@@ -4,10 +4,10 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Separator } from "@/components/ui/separator";
 import { trpc } from "@/lib/trpc";
 import {
   Bot,
+  Camera,
   Cloud,
   FileText,
   Home,
@@ -35,9 +35,13 @@ export default function Chat() {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [uploadedFileIds, setUploadedFileIds] = useState<number[]>([]);
+  const [isDragging, setIsDragging] = useState(false);
+  const [showCamera, setShowCamera] = useState(false);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const cameraInputRef = useRef<HTMLInputElement>(null);
+  const chatAreaRef = useRef<HTMLDivElement>(null);
 
   // 查詢
   const conversationsQuery = trpc.conversation.list.useQuery({ limit: 50 });
@@ -60,6 +64,49 @@ export default function Chat() {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messagesQuery.data]);
 
+  // 貼上圖片處理
+  useEffect(() => {
+    const handlePaste = (e: ClipboardEvent) => {
+      const items = e.clipboardData?.items;
+      if (!items) return;
+
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        if (item.type.indexOf("image") !== -1) {
+          const file = item.getAsFile();
+          if (file) {
+            handleFileUpload([file]);
+            toast.success("圖片已貼上");
+          }
+        }
+      }
+    };
+
+    document.addEventListener("paste", handlePaste);
+    return () => document.removeEventListener("paste", handlePaste);
+  }, [conversationId]);
+
+  // 拖放處理
+  const handleDragOver = (e: React.DragEvent) => {
+    e.preventDefault();
+    setIsDragging(true);
+  };
+
+  const handleDragLeave = (e: React.DragEvent) => {
+    e.preventDefault();
+    setIsDragging(false);
+  };
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    setIsDragging(false);
+
+    const files = Array.from(e.dataTransfer.files);
+    if (files.length > 0) {
+      handleFileUpload(files);
+    }
+  };
+
   // 建立新對話
   const handleNewConversation = async () => {
     try {
@@ -75,6 +122,14 @@ export default function Chat() {
   const handleFileUpload = async (files: File[]) => {
     if (!conversationId) {
       toast.error("請先建立對話");
+      return;
+    }
+
+    // 檢查檔案大小（限制16MB）
+    const maxSize = 16 * 1024 * 1024;
+    const oversizedFiles = files.filter((f) => f.size > maxSize);
+    if (oversizedFiles.length > 0) {
+      toast.error(`檔案 ${oversizedFiles[0].name} 超過16MB限制`);
       return;
     }
 
@@ -101,6 +156,14 @@ export default function Chat() {
       } catch (error) {
         toast.error(`${file.name} 上傳失敗`);
       }
+    }
+  };
+
+  // 相機拍照
+  const handleCameraCapture = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (files && files.length > 0) {
+      handleFileUpload(Array.from(files));
     }
   };
 
@@ -230,68 +293,91 @@ export default function Chat() {
             </div>
 
             {/* 訊息列表 */}
-            <ScrollArea className="flex-1 p-4">
-              {messagesQuery.isLoading ? (
-                <div className="flex items-center justify-center h-full">
-                  <Loader2 className="w-8 h-8 animate-spin" />
-                </div>
-              ) : messagesQuery.data && messagesQuery.data.length > 0 ? (
-                <div className="space-y-4 max-w-4xl mx-auto">
-                  {messagesQuery.data.map((msg) => (
-                    <div
-                      key={msg.id}
-                      className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}
-                    >
-                      <Card
-                        className={`max-w-[80%] p-4 ${
-                          msg.role === "user"
-                            ? "bg-primary text-primary-foreground"
-                            : "bg-muted"
-                        }`}
-                      >
-                        <div className="flex items-start gap-2 mb-2">
-                          {msg.role === "assistant" && (
-                            <div className="flex items-center gap-1 text-xs text-muted-foreground">
-                              {msg.aiModel === "ollama" ? (
-                                <>
-                                  <Home className="w-3 h-3" />
-                                  <span>本地Ollama</span>
-                                </>
-                              ) : (
-                                <>
-                                  <Cloud className="w-3 h-3" />
-                                  <span>Manus AI</span>
-                                </>
-                              )}
-                            </div>
-                          )}
-                        </div>
-                        <Streamdown>{msg.content}</Streamdown>
-                        {msg.attachments && msg.attachments.length > 0 && (
-                          <div className="mt-2 space-y-1">
-                            {msg.attachments.map((att, idx) => (
-                              <div key={idx} className="flex items-center gap-2 text-xs">
-                                <FileText className="w-3 h-3" />
-                                <span>{att.fileName}</span>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </Card>
-                    </div>
-                  ))}
-                  <div ref={messagesEndRef} />
-                </div>
-              ) : (
-                <div className="flex flex-col items-center justify-center h-full text-center">
-                  <Bot className="w-16 h-16 text-muted-foreground mb-4" />
-                  <h3 className="text-lg font-semibold mb-2">開始對話</h3>
-                  <p className="text-sm text-muted-foreground max-w-md">
-                    上傳題目或直接輸入問題，AI會幫助你解答學習上的疑問
-                  </p>
+            <div
+              ref={chatAreaRef}
+              className={`flex-1 overflow-auto relative ${isDragging ? "bg-primary/5" : ""}`}
+              onDragOver={handleDragOver}
+              onDragLeave={handleDragLeave}
+              onDrop={handleDrop}
+            >
+              {isDragging && (
+                <div className="absolute inset-0 flex items-center justify-center bg-primary/10 border-2 border-dashed border-primary z-10">
+                  <div className="text-center">
+                    <Upload className="w-16 h-16 mx-auto mb-4 text-primary" />
+                    <p className="text-lg font-semibold">拖放檔案到這裡</p>
+                    <p className="text-sm text-muted-foreground">支援圖片、PDF、Word、TXT</p>
+                  </div>
                 </div>
               )}
-            </ScrollArea>
+
+              <ScrollArea className="h-full p-4">
+                {messagesQuery.isLoading ? (
+                  <div className="flex items-center justify-center h-full">
+                    <Loader2 className="w-8 h-8 animate-spin" />
+                  </div>
+                ) : messagesQuery.data && messagesQuery.data.length > 0 ? (
+                  <div className="space-y-4 max-w-4xl mx-auto">
+                    {messagesQuery.data.map((msg) => (
+                      <div
+                        key={msg.id}
+                        className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}
+                      >
+                        <Card
+                          className={`max-w-[80%] p-4 ${
+                            msg.role === "user"
+                              ? "bg-primary text-primary-foreground"
+                              : "bg-muted"
+                          }`}
+                        >
+                          <div className="flex items-start gap-2 mb-2">
+                            {msg.role === "assistant" && (
+                              <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                                {msg.aiModel === "ollama" ? (
+                                  <>
+                                    <Home className="w-3 h-3" />
+                                    <span>本地Ollama</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Cloud className="w-3 h-3" />
+                                    <span>Manus AI</span>
+                                  </>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                          <Streamdown>{msg.content}</Streamdown>
+                          {msg.attachments && msg.attachments.length > 0 && (
+                            <div className="mt-2 space-y-1">
+                              {msg.attachments.map((att, idx) => (
+                                <div key={idx} className="flex items-center gap-2 text-xs">
+                                  <FileText className="w-3 h-3" />
+                                  <span>{att.fileName}</span>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </Card>
+                      </div>
+                    ))}
+                    <div ref={messagesEndRef} />
+                  </div>
+                ) : (
+                  <div className="flex flex-col items-center justify-center h-full text-center">
+                    <Bot className="w-16 h-16 text-muted-foreground mb-4" />
+                    <h3 className="text-lg font-semibold mb-2">開始對話</h3>
+                    <p className="text-sm text-muted-foreground max-w-md mb-4">
+                      上傳題目或直接輸入問題，AI會幫助你解答學習上的疑問
+                    </p>
+                    <div className="flex gap-2 text-xs text-muted-foreground">
+                      <span>💡 支援拖放檔案</span>
+                      <span>📋 支援Ctrl+V貼上圖片</span>
+                      <span>📸 支援相機拍照</span>
+                    </div>
+                  </div>
+                )}
+              </ScrollArea>
+            </div>
 
             {/* 輸入區域 */}
             <div className="border-t border-border p-4">
@@ -356,11 +442,20 @@ export default function Chat() {
                     }
                   }}
                 />
+                <input
+                  ref={cameraInputRef}
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  className="hidden"
+                  onChange={handleCameraCapture}
+                />
                 <Button
                   variant="outline"
                   size="icon"
                   onClick={() => fileInputRef.current?.click()}
                   disabled={uploadFileMutation.isPending}
+                  title="上傳檔案"
                 >
                   {uploadFileMutation.isPending ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
@@ -368,8 +463,16 @@ export default function Chat() {
                     <Upload className="w-4 h-4" />
                   )}
                 </Button>
+                <Button
+                  variant="outline"
+                  size="icon"
+                  onClick={() => cameraInputRef.current?.click()}
+                  title="拍照"
+                >
+                  <Camera className="w-4 h-4" />
+                </Button>
                 <Input
-                  placeholder="輸入訊息..."
+                  placeholder="輸入訊息... (Ctrl+V可貼上圖片)"
                   value={message}
                   onChange={(e) => setMessage(e.target.value)}
                   onKeyDown={(e) => {

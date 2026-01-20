@@ -3,9 +3,10 @@ import { COOKIE_NAME } from "@shared/const";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { publicProcedure, protectedProcedure, router } from "./_core/trpc";
+import { observable } from "@trpc/server/observable";
 import { invokeLLM } from "./_core/llm";
 import * as db from "./db";
-import { generateResponse, solveQuestion, checkOllamaHealth } from "./ollama";
+import { generateResponse, solveQuestion, checkOllamaHealth, chatWithOllama } from "./ollama";
 import { extractTextFromPDF, extractTextFromDOCX, extractTextFromImageBuffer } from "./fileProcessor";
 import { storagePut } from "./storage";
 
@@ -137,6 +138,7 @@ export const appRouter = router({
 
   // ==================== 訊息管理 ====================
   message: router({
+
     // 發送訊息並獲取AI回應
     send: protectedProcedure
       .input(
@@ -191,35 +193,38 @@ export const appRouter = router({
           }
         }
 
-        // 生成AI回應
-        let aiResponse: string;
+        // 生成AI回應（串流模式）
+        let aiResponse = "";
         let modelName: string;
 
         try {
           if (input.aiModel === "ollama") {
             // 使用本地Ollama
+            modelName = "qwen2.5:14b";
             const fullPrompt = fileContext
               ? `${fileContext}\n\n學生問題：${input.content}`
               : input.content;
 
-            const ollamaMessages: Array<{role: 'system' | 'user' | 'assistant', content: string}> = [
-              { role: 'system', content: '你是一位專業的課輔老師，擅長數學、物理、化學、統計、經濟、會計等科目。' },
-              ...context.slice(0, -1).map(m => ({
-                role: m.role as 'user' | 'assistant',
-                content: m.content
-              })),
-              { role: 'user', content: fullPrompt }
+            const messages = [
+              ...context.slice(0, -1),
+              { role: 'user' as const, content: fullPrompt }
             ];
-            const result = await generateResponse(ollamaMessages);
-            aiResponse = result.message.content;
-            modelName = "qwen2.5:14b";
+
+            // 串流模式
+            const stream = chatWithOllama(messages, true);
+            for await (const chunk of stream) {
+              if (chunk.done) break;
+              if (chunk.message?.content) {
+                aiResponse += chunk.message.content;
+              }
+            }
           } else {
             // 使用Manus AI (GPT-4o)
+            modelName = "gpt-4o";
             const messages = [
               {
                 role: "system" as const,
-                content:
-                  "你是一位專業的課輔老師，擅長數學、物理、化學、統計、經濟、會計等科目。請用清晰、詳細的方式解答學生的問題，並提供解題步驟。",
+                content: "你是一位專業的課輔老師，擅長數學、物理、化學、統計、經濟、會計等科目。請用清晰、詳細的方式解答學生的問題，並提供解題步驟。",
               },
               ...context,
             ];
@@ -231,13 +236,9 @@ export const appRouter = router({
               });
             }
 
-            const response = await invokeLLM({
-              messages,
-            });
-
+            const response = await invokeLLM({ messages });
             const content = response.choices[0]?.message?.content;
             aiResponse = typeof content === 'string' ? content : "抱歉，我無法生成回應。";
-            modelName = "gpt-4o";
           }
         } catch (error) {
           console.error("[Message] AI generation error:", error);

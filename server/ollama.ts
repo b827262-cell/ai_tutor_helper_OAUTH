@@ -37,6 +37,66 @@ export interface OllamaGenerateResponse {
 }
 
 /**
+ * Chat with Ollama (supports streaming)
+ */
+export async function* chatWithOllama(
+  messages: Array<{ role: "user" | "assistant"; content: string }>,
+  stream: boolean = false
+): AsyncGenerator<OllamaGenerateResponse> {
+  const ollamaMessages: OllamaMessage[] = [
+    {
+      role: "system",
+      content: "你是一個專業的AI課輔老師，擅長數學、物理、化學、統計、經濟、會計等多個科目。請用清晰、詳細的方式解答學生的問題，並提供解題步驟。",
+    },
+    ...messages.map((m) => ({
+      role: m.role as "user" | "assistant",
+      content: m.content,
+    })),
+  ];
+
+  try {
+    const response = await axios.post(
+      `${OLLAMA_BASE_URL}/api/chat`,
+      {
+        model: DEFAULT_MODEL,
+        messages: ollamaMessages,
+        stream,
+        options: {
+          temperature: 0.7,
+          top_p: 0.9,
+          num_predict: 4096,
+        },
+      },
+      {
+        responseType: stream ? "stream" : "json",
+        timeout: 300000,
+      }
+    );
+
+    if (stream && response.data) {
+      // 處理串流響應
+      for await (const chunk of response.data) {
+        const lines = chunk.toString().split("\n").filter((line: string) => line.trim());
+        for (const line of lines) {
+          try {
+            const data = JSON.parse(line);
+            yield data;
+          } catch (e) {
+            // 忽略無法解析的行
+          }
+        }
+      }
+    } else {
+      // 非串流響應
+      yield response.data;
+    }
+  } catch (error) {
+    console.error("[Ollama] Chat error:", error);
+    throw new Error("Failed to chat with Ollama");
+  }
+}
+
+/**
  * Generate a response from Ollama
  */
 export async function generateResponse(
@@ -150,33 +210,22 @@ export async function solveQuestion(
   const messages: OllamaMessage[] = [
     {
       role: 'system',
-      content: `你是一位專業的課輔老師，擅長解答各科目的題目，包括數學、物理、化學、統計、經濟、會計等。
-      
-請提供詳細的解題步驟，包括：
-1. 題目分析：理解題意和已知條件
-2. 解題思路：說明解題方法和策略
-3. 詳細步驟：逐步展示計算或推理過程
-4. 最終答案：給出明確的答案
-
-請以JSON格式返回：
+      content: `你是一個專業的解題助手。${subjectHint}請提供詳細的解題步驟，並以JSON格式返回：
 {
-  "summary": "簡短的解答摘要",
+  "content": "完整的解答說明",
   "steps": [
     {
       "step": 1,
       "title": "步驟標題",
-      "content": "步驟詳細說明",
-      "formula": "相關公式（如果有）"
+      "content": "步驟說明",
+      "formula": "相關公式（可選）"
     }
   ]
-}
-
-對於數學公式，請使用LaTeX格式（用$包圍）。
-對於化學方程式，請使用正確的化學符號。`,
+}`,
     },
     {
       role: 'user',
-      content: `${subjectHint}\n\n題目：\n${questionContent}\n\n請提供詳細的解答步驟。`,
+      content: `請解答以下題目：\n\n${questionContent}`,
     },
   ];
 
@@ -188,56 +237,47 @@ export async function solveQuestion(
   try {
     const jsonMatch = response.message.content.match(/\{[\s\S]*\}/);
     if (!jsonMatch) {
-      // Fallback: return raw content
       return {
         content: response.message.content,
-        steps: [
-          {
-            step: 1,
-            title: '解答',
-            content: response.message.content,
-          },
-        ],
+        steps: [],
       };
     }
 
     const parsed = JSON.parse(jsonMatch[0]);
     return {
-      content: parsed.summary || response.message.content,
-      steps: parsed.steps || [
-        {
-          step: 1,
-          title: '解答',
-          content: response.message.content,
-        },
-      ],
+      content: parsed.content || response.message.content,
+      steps: parsed.steps || [],
     };
   } catch (error) {
     console.error('[Ollama] Failed to parse solution response:', error);
     return {
       content: response.message.content,
-      steps: [
-        {
-          step: 1,
-          title: '解答',
-          content: response.message.content,
-        },
-      ],
+      steps: [],
     };
   }
 }
 
 /**
- * Check if Ollama service is available
+ * Check Ollama health status
  */
-export async function checkOllamaHealth(): Promise<boolean> {
+export async function checkOllamaHealth(): Promise<{ healthy: boolean; model?: string; error?: string }> {
   try {
     const response = await axios.get(`${OLLAMA_BASE_URL}/api/tags`, {
       timeout: 5000,
     });
-    return response.status === 200;
-  } catch (error) {
-    console.error('[Ollama] Health check failed:', error);
-    return false;
+
+    const models = response.data.models || [];
+    const hasQwen = models.some((m: any) => m.name.includes('qwen2.5:14b'));
+
+    return {
+      healthy: true,
+      model: hasQwen ? 'qwen2.5:14b' : models[0]?.name,
+    };
+  } catch (error: any) {
+    console.error('[Ollama] Health check failed:', error.message);
+    return {
+      healthy: false,
+      error: error.message,
+    };
   }
 }
