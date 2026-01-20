@@ -2,167 +2,154 @@ import { useAuth } from "@/_core/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { getLoginUrl } from "@/const";
-import { Upload, FileText, Image, FileCode, BookOpen, History } from "lucide-react";
-import { Link } from "wouter";
+import { Bot, Brain, Cloud, FileText, Home as HomeIcon, MessageSquare, Zap } from "lucide-react";
+import { useLocation } from "wouter";
 
 export default function Home() {
-  const { user, loading, isAuthenticated } = useAuth();
+  const { user, loading } = useAuth();
+  const [, setLocation] = useLocation();
 
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary mx-auto mb-4"></div>
-          <p className="text-muted-foreground">載入中...</p>
-        </div>
-      </div>
-    );
-  }
-
-  if (!isAuthenticated) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-background via-background to-secondary">
-        <Card className="w-full max-w-md mx-4">
-          <CardHeader className="text-center">
-            <div className="mx-auto mb-4 w-16 h-16 bg-primary/10 rounded-full flex items-center justify-center">
-              <BookOpen className="w-8 h-8 text-primary" />
-            </div>
-            <CardTitle className="text-3xl">AI課輔助教系統</CardTitle>
-            <CardDescription className="text-base mt-2">
-              上傳題目，獲得詳細解答
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="space-y-2 text-sm text-muted-foreground">
-              <div className="flex items-center gap-2">
-                <Upload className="w-4 h-4 text-primary" />
-                <span>支援圖片、PDF、WORD、TXT格式</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <FileText className="w-4 h-4 text-primary" />
-                <span>AI自動拆解多題並逐步解答</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <History className="w-4 h-4 text-primary" />
-                <span>保存歷史記錄，隨時查看</span>
-              </div>
-            </div>
-            <Button asChild className="w-full" size="lg">
-              <a href={getLoginUrl()}>登入開始使用</a>
-            </Button>
-          </CardContent>
-        </Card>
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary"></div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-background">
-      <header className="border-b border-border bg-card">
-        <div className="container py-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 bg-primary/10 rounded-lg flex items-center justify-center">
-                <BookOpen className="w-6 h-6 text-primary" />
+    <div className="min-h-screen bg-gradient-to-br from-background via-background to-muted">
+      {/* 導航欄 */}
+      <nav className="border-b border-border bg-background/80 backdrop-blur-sm">
+        <div className="container mx-auto px-4 py-4 flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Bot className="w-8 h-8 text-primary" />
+            <h1 className="text-2xl font-bold">AI課輔助教</h1>
+          </div>
+          <div className="flex items-center gap-4">
+            {user ? (
+              <>
+                <span className="text-sm text-muted-foreground">歡迎, {user.name}</span>
+                <Button onClick={() => setLocation("/chat")}>
+                  <MessageSquare className="w-4 h-4 mr-2" />
+                  開始對話
+                </Button>
+              </>
+            ) : (
+              <Button onClick={() => (window.location.href = getLoginUrl())}>登入</Button>
+            )}
+          </div>
+        </div>
+      </nav>
+
+      {/* 主要內容 */}
+      <main className="container mx-auto px-4 py-16">
+        {/* Hero區域 */}
+        <div className="text-center mb-16">
+          <div className="inline-flex items-center justify-center w-20 h-20 rounded-full bg-primary/10 mb-6">
+            <Brain className="w-10 h-10 text-primary" />
+          </div>
+          <h2 className="text-4xl md:text-5xl font-bold mb-4">
+            智能課輔，隨時隨地
+          </h2>
+          <p className="text-xl text-muted-foreground max-w-2xl mx-auto mb-8">
+            結合本地Ollama和雲端AI，提供專業的多科目解題服務。
+            支援數學、物理、化學、統計、經濟、會計等科目。
+          </p>
+          {user ? (
+            <Button size="lg" onClick={() => setLocation("/chat")}>
+              <MessageSquare className="w-5 h-5 mr-2" />
+              開始學習
+            </Button>
+          ) : (
+            <Button size="lg" onClick={() => (window.location.href = getLoginUrl())}>
+              立即開始
+            </Button>
+          )}
+        </div>
+
+        {/* 功能特色 */}
+        <div className="grid md:grid-cols-3 gap-6 mb-16">
+          <Card>
+            <CardHeader>
+              <div className="w-12 h-12 rounded-lg bg-primary/10 flex items-center justify-center mb-4">
+                <HomeIcon className="w-6 h-6 text-primary" />
               </div>
-              <div>
-                <h1 className="text-xl font-bold">AI課輔助教</h1>
-                <p className="text-sm text-muted-foreground">智能解題助手</p>
+              <CardTitle>本地Ollama</CardTitle>
+              <CardDescription>
+                使用qwen2.5:14b模型，本地運行，快速響應，數據不外傳
+              </CardDescription>
+            </CardHeader>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <div className="w-12 h-12 rounded-lg bg-primary/10 flex items-center justify-center mb-4">
+                <Cloud className="w-6 h-6 text-primary" />
               </div>
+              <CardTitle>Manus AI</CardTitle>
+              <CardDescription>
+                整合GPT-4o雲端模型，提供更強大的推理和解題能力
+              </CardDescription>
+            </CardHeader>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <div className="w-12 h-12 rounded-lg bg-primary/10 flex items-center justify-center mb-4">
+                <FileText className="w-6 h-6 text-primary" />
+              </div>
+              <CardTitle>多格式支援</CardTitle>
+              <CardDescription>
+                支援圖片、PDF、Word、文字檔案上傳，自動提取題目內容
+              </CardDescription>
+            </CardHeader>
+          </Card>
+        </div>
+
+        {/* 使用流程 */}
+        <div className="max-w-4xl mx-auto">
+          <h3 className="text-2xl font-bold text-center mb-8">簡單三步驟</h3>
+          <div className="grid md:grid-cols-3 gap-8">
+            <div className="text-center">
+              <div className="w-16 h-16 rounded-full bg-primary text-primary-foreground flex items-center justify-center text-2xl font-bold mx-auto mb-4">
+                1
+              </div>
+              <h4 className="font-semibold mb-2">建立對話</h4>
+              <p className="text-sm text-muted-foreground">
+                點擊「新對話」開始，選擇AI模式
+              </p>
             </div>
-            <div className="flex items-center gap-4">
-              <span className="text-sm text-muted-foreground">
-                歡迎，{user?.name || user?.email}
-              </span>
+
+            <div className="text-center">
+              <div className="w-16 h-16 rounded-full bg-primary text-primary-foreground flex items-center justify-center text-2xl font-bold mx-auto mb-4">
+                2
+              </div>
+              <h4 className="font-semibold mb-2">上傳題目</h4>
+              <p className="text-sm text-muted-foreground">
+                上傳圖片或文件，或直接輸入問題
+              </p>
+            </div>
+
+            <div className="text-center">
+              <div className="w-16 h-16 rounded-full bg-primary text-primary-foreground flex items-center justify-center text-2xl font-bold mx-auto mb-4">
+                3
+              </div>
+              <h4 className="font-semibold mb-2">獲得解答</h4>
+              <p className="text-sm text-muted-foreground">
+                AI提供詳細解題步驟和說明
+              </p>
             </div>
           </div>
         </div>
-      </header>
-
-      <main className="container py-8">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-8">
-          <Link href="/upload">
-            <Card className="hover:border-primary transition-colors cursor-pointer h-full">
-              <CardHeader>
-                <div className="w-12 h-12 bg-primary/10 rounded-lg flex items-center justify-center mb-3">
-                  <Upload className="w-6 h-6 text-primary" />
-                </div>
-                <CardTitle>上傳題目</CardTitle>
-                <CardDescription>
-                  上傳圖片、PDF、WORD或TXT檔案，AI將自動識別並解答
-                </CardDescription>
-              </CardHeader>
-            </Card>
-          </Link>
-
-          <Link href="/questions">
-            <Card className="hover:border-primary transition-colors cursor-pointer h-full">
-              <CardHeader>
-                <div className="w-12 h-12 bg-accent/10 rounded-lg flex items-center justify-center mb-3">
-                  <FileText className="w-6 h-6 text-accent" />
-                </div>
-                <CardTitle>題目歷史</CardTitle>
-                <CardDescription>
-                  查看所有已上傳的題目和解答記錄
-                </CardDescription>
-              </CardHeader>
-            </Card>
-          </Link>
-
-          <Link href="/tags">
-            <Card className="hover:border-primary transition-colors cursor-pointer h-full">
-              <CardHeader>
-                <div className="w-12 h-12 bg-secondary/50 rounded-lg flex items-center justify-center mb-3">
-                  <FileCode className="w-6 h-6 text-muted-foreground" />
-                </div>
-                <CardTitle>分類管理</CardTitle>
-                <CardDescription>
-                  按科目、難度、題型管理題目
-                </CardDescription>
-              </CardHeader>
-            </Card>
-          </Link>
-        </div>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>支援的檔案格式</CardTitle>
-            <CardDescription>系統支援以下格式的題目上傳</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-              <div className="flex items-center gap-3 p-3 bg-secondary/30 rounded-lg">
-                <Image className="w-5 h-5 text-primary" />
-                <div>
-                  <p className="font-medium text-sm">圖片</p>
-                  <p className="text-xs text-muted-foreground">JPG, PNG</p>
-                </div>
-              </div>
-              <div className="flex items-center gap-3 p-3 bg-secondary/30 rounded-lg">
-                <FileText className="w-5 h-5 text-primary" />
-                <div>
-                  <p className="font-medium text-sm">PDF</p>
-                  <p className="text-xs text-muted-foreground">文件檔案</p>
-                </div>
-              </div>
-              <div className="flex items-center gap-3 p-3 bg-secondary/30 rounded-lg">
-                <FileCode className="w-5 h-5 text-primary" />
-                <div>
-                  <p className="font-medium text-sm">WORD</p>
-                  <p className="text-xs text-muted-foreground">DOC, DOCX</p>
-                </div>
-              </div>
-              <div className="flex items-center gap-3 p-3 bg-secondary/30 rounded-lg">
-                <FileText className="w-5 h-5 text-primary" />
-                <div>
-                  <p className="font-medium text-sm">文字</p>
-                  <p className="text-xs text-muted-foreground">TXT</p>
-                </div>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
       </main>
+
+      {/* 頁尾 */}
+      <footer className="border-t border-border mt-16">
+        <div className="container mx-auto px-4 py-8 text-center text-sm text-muted-foreground">
+          <p>AI課輔助教系統 - 讓學習更輕鬆</p>
+        </div>
+      </footer>
     </div>
   );
 }

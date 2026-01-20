@@ -1,0 +1,413 @@
+import { useAuth } from "@/_core/hooks/useAuth";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Separator } from "@/components/ui/separator";
+import { trpc } from "@/lib/trpc";
+import {
+  Bot,
+  Cloud,
+  FileText,
+  Home,
+  Loader2,
+  MessageSquare,
+  PlusCircle,
+  Search,
+  Send,
+  Upload,
+  X,
+} from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { useLocation, useRoute } from "wouter";
+import { Streamdown } from "streamdown";
+import { toast } from "sonner";
+
+export default function Chat() {
+  const { user } = useAuth();
+  const [, setLocation] = useLocation();
+  const [, params] = useRoute("/chat/:id");
+  const conversationId = params?.id ? parseInt(params.id) : null;
+
+  const [message, setMessage] = useState("");
+  const [aiModel, setAiModel] = useState<"ollama" | "manus">("ollama");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
+  const [uploadedFileIds, setUploadedFileIds] = useState<number[]>([]);
+
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // 查詢
+  const conversationsQuery = trpc.conversation.list.useQuery({ limit: 50 });
+  const conversationQuery = trpc.conversation.getById.useQuery(
+    { id: conversationId! },
+    { enabled: !!conversationId }
+  );
+  const messagesQuery = trpc.message.list.useQuery(
+    { conversationId: conversationId! },
+    { enabled: !!conversationId }
+  );
+
+  // 突變
+  const createConversationMutation = trpc.conversation.create.useMutation();
+  const sendMessageMutation = trpc.message.send.useMutation();
+  const uploadFileMutation = trpc.file.upload.useMutation();
+
+  // 自動滾動到最新訊息
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messagesQuery.data]);
+
+  // 建立新對話
+  const handleNewConversation = async () => {
+    try {
+      const result = await createConversationMutation.mutateAsync({});
+      setLocation(`/chat/${result.conversationId}`);
+      conversationsQuery.refetch();
+    } catch (error) {
+      toast.error("建立對話失敗");
+    }
+  };
+
+  // 上傳檔案
+  const handleFileUpload = async (files: File[]) => {
+    if (!conversationId) {
+      toast.error("請先建立對話");
+      return;
+    }
+
+    setSelectedFiles([...selectedFiles, ...files]);
+
+    for (const file of files) {
+      try {
+        const reader = new FileReader();
+        reader.onload = async (e) => {
+          const base64Data = e.target?.result as string;
+          const base64 = base64Data.split(",")[1];
+
+          const result = await uploadFileMutation.mutateAsync({
+            conversationId,
+            fileData: base64,
+            fileName: file.name,
+            mimeType: file.type,
+          });
+
+          setUploadedFileIds((prev) => [...prev, result.fileId]);
+          toast.success(`${file.name} 上傳成功`);
+        };
+        reader.readAsDataURL(file);
+      } catch (error) {
+        toast.error(`${file.name} 上傳失敗`);
+      }
+    }
+  };
+
+  // 發送訊息
+  const handleSendMessage = async () => {
+    if (!message.trim() && selectedFiles.length === 0) return;
+    if (!conversationId) {
+      toast.error("請先建立對話");
+      return;
+    }
+
+    const content = message.trim();
+    const attachments = uploadedFileIds.map((fileId, index) => ({
+      fileId,
+      fileName: selectedFiles[index]?.name || "file",
+      fileUrl: "",
+      mimeType: selectedFiles[index]?.type || "application/octet-stream",
+    }));
+
+    setMessage("");
+    setSelectedFiles([]);
+    setUploadedFileIds([]);
+
+    try {
+      await sendMessageMutation.mutateAsync({
+        conversationId,
+        content,
+        aiModel,
+        attachments: attachments.length > 0 ? attachments : undefined,
+      });
+
+      messagesQuery.refetch();
+      conversationsQuery.refetch();
+    } catch (error) {
+      toast.error("發送訊息失敗");
+    }
+  };
+
+  // 搜尋對話
+  const filteredConversations = conversationsQuery.data?.filter((conv) =>
+    conv.title?.toLowerCase().includes(searchQuery.toLowerCase())
+  );
+
+  if (!user) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <p>請先登入</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex h-screen bg-background">
+      {/* 側邊欄 */}
+      <div className="w-80 border-r border-border flex flex-col">
+        {/* 側邊欄標題 */}
+        <div className="p-4 border-b border-border">
+          <div className="flex items-center justify-between mb-4">
+            <h2 className="text-lg font-semibold">AI課輔助教</h2>
+            <Button variant="ghost" size="icon" onClick={() => setLocation("/")}>
+              <Home className="w-4 h-4" />
+            </Button>
+          </div>
+          <Button onClick={handleNewConversation} className="w-full" disabled={createConversationMutation.isPending}>
+            <PlusCircle className="w-4 h-4 mr-2" />
+            新對話
+          </Button>
+        </div>
+
+        {/* 搜尋框 */}
+        <div className="p-4 border-b border-border">
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+            <Input
+              placeholder="搜尋對話..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="pl-10"
+            />
+          </div>
+        </div>
+
+        {/* 對話列表 */}
+        <ScrollArea className="flex-1">
+          {conversationsQuery.isLoading ? (
+            <div className="flex items-center justify-center p-8">
+              <Loader2 className="w-6 h-6 animate-spin" />
+            </div>
+          ) : filteredConversations && filteredConversations.length > 0 ? (
+            <div className="p-2">
+              {filteredConversations.map((conv) => (
+                <Button
+                  key={conv.id}
+                  variant={conversationId === conv.id ? "secondary" : "ghost"}
+                  className="w-full justify-start mb-1 h-auto py-3"
+                  onClick={() => setLocation(`/chat/${conv.id}`)}
+                >
+                  <MessageSquare className="w-4 h-4 mr-2 flex-shrink-0" />
+                  <div className="flex-1 text-left overflow-hidden">
+                    <p className="text-sm font-medium truncate">{conv.title || "新對話"}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {new Date(conv.lastMessageAt).toLocaleDateString("zh-TW")}
+                    </p>
+                  </div>
+                </Button>
+              ))}
+            </div>
+          ) : (
+            <div className="flex flex-col items-center justify-center p-8 text-center">
+              <MessageSquare className="w-12 h-12 text-muted-foreground mb-4" />
+              <p className="text-sm text-muted-foreground">還沒有對話記錄</p>
+            </div>
+          )}
+        </ScrollArea>
+      </div>
+
+      {/* 對話區域 */}
+      <div className="flex-1 flex flex-col">
+        {conversationId && conversationQuery.data ? (
+          <>
+            {/* 對話標題 */}
+            <div className="p-4 border-b border-border">
+              <h1 className="text-xl font-semibold">{conversationQuery.data.title || "新對話"}</h1>
+              {conversationQuery.data.subject && (
+                <p className="text-sm text-muted-foreground">{conversationQuery.data.subject}</p>
+              )}
+            </div>
+
+            {/* 訊息列表 */}
+            <ScrollArea className="flex-1 p-4">
+              {messagesQuery.isLoading ? (
+                <div className="flex items-center justify-center h-full">
+                  <Loader2 className="w-8 h-8 animate-spin" />
+                </div>
+              ) : messagesQuery.data && messagesQuery.data.length > 0 ? (
+                <div className="space-y-4 max-w-4xl mx-auto">
+                  {messagesQuery.data.map((msg) => (
+                    <div
+                      key={msg.id}
+                      className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}
+                    >
+                      <Card
+                        className={`max-w-[80%] p-4 ${
+                          msg.role === "user"
+                            ? "bg-primary text-primary-foreground"
+                            : "bg-muted"
+                        }`}
+                      >
+                        <div className="flex items-start gap-2 mb-2">
+                          {msg.role === "assistant" && (
+                            <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                              {msg.aiModel === "ollama" ? (
+                                <>
+                                  <Home className="w-3 h-3" />
+                                  <span>本地Ollama</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Cloud className="w-3 h-3" />
+                                  <span>Manus AI</span>
+                                </>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                        <Streamdown>{msg.content}</Streamdown>
+                        {msg.attachments && msg.attachments.length > 0 && (
+                          <div className="mt-2 space-y-1">
+                            {msg.attachments.map((att, idx) => (
+                              <div key={idx} className="flex items-center gap-2 text-xs">
+                                <FileText className="w-3 h-3" />
+                                <span>{att.fileName}</span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </Card>
+                    </div>
+                  ))}
+                  <div ref={messagesEndRef} />
+                </div>
+              ) : (
+                <div className="flex flex-col items-center justify-center h-full text-center">
+                  <Bot className="w-16 h-16 text-muted-foreground mb-4" />
+                  <h3 className="text-lg font-semibold mb-2">開始對話</h3>
+                  <p className="text-sm text-muted-foreground max-w-md">
+                    上傳題目或直接輸入問題，AI會幫助你解答學習上的疑問
+                  </p>
+                </div>
+              )}
+            </ScrollArea>
+
+            {/* 輸入區域 */}
+            <div className="border-t border-border p-4">
+              {/* AI模式選擇 */}
+              <div className="mb-3 flex items-center gap-2">
+                <span className="text-sm text-muted-foreground">AI模式:</span>
+                <Select value={aiModel} onValueChange={(v: "ollama" | "manus") => setAiModel(v)}>
+                  <SelectTrigger className="w-48">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="ollama">
+                      <div className="flex items-center gap-2">
+                        <Home className="w-4 h-4" />
+                        <span>本地Ollama (qwen2.5:14b)</span>
+                      </div>
+                    </SelectItem>
+                    <SelectItem value="manus">
+                      <div className="flex items-center gap-2">
+                        <Cloud className="w-4 h-4" />
+                        <span>Manus AI (GPT-4o)</span>
+                      </div>
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              {/* 已選檔案 */}
+              {selectedFiles.length > 0 && (
+                <div className="mb-3 flex flex-wrap gap-2">
+                  {selectedFiles.map((file, idx) => (
+                    <div key={idx} className="flex items-center gap-2 bg-muted px-3 py-1 rounded-md text-sm">
+                      <FileText className="w-4 h-4" />
+                      <span>{file.name}</span>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-5 w-5"
+                        onClick={() => {
+                          setSelectedFiles(selectedFiles.filter((_, i) => i !== idx));
+                          setUploadedFileIds(uploadedFileIds.filter((_, i) => i !== idx));
+                        }}
+                      >
+                        <X className="w-3 h-3" />
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* 輸入框 */}
+              <div className="flex gap-2">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  multiple
+                  accept="image/*,.pdf,.doc,.docx,.txt"
+                  className="hidden"
+                  onChange={(e) => {
+                    if (e.target.files) {
+                      handleFileUpload(Array.from(e.target.files));
+                    }
+                  }}
+                />
+                <Button
+                  variant="outline"
+                  size="icon"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={uploadFileMutation.isPending}
+                >
+                  {uploadFileMutation.isPending ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Upload className="w-4 h-4" />
+                  )}
+                </Button>
+                <Input
+                  placeholder="輸入訊息..."
+                  value={message}
+                  onChange={(e) => setMessage(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !e.shiftKey) {
+                      e.preventDefault();
+                      handleSendMessage();
+                    }
+                  }}
+                  disabled={sendMessageMutation.isPending}
+                  className="flex-1"
+                />
+                <Button
+                  onClick={handleSendMessage}
+                  disabled={sendMessageMutation.isPending || (!message.trim() && selectedFiles.length === 0)}
+                >
+                  {sendMessageMutation.isPending ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Send className="w-4 h-4" />
+                  )}
+                </Button>
+              </div>
+            </div>
+          </>
+        ) : (
+          <div className="flex-1 flex flex-col items-center justify-center text-center p-8">
+            <MessageSquare className="w-20 h-20 text-muted-foreground mb-6" />
+            <h2 className="text-2xl font-bold mb-2">歡迎使用AI課輔助教</h2>
+            <p className="text-muted-foreground mb-6 max-w-md">
+              選擇左側的對話或建立新對話開始學習
+            </p>
+            <Button onClick={handleNewConversation} size="lg">
+              <PlusCircle className="w-5 h-5 mr-2" />
+              開始新對話
+            </Button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

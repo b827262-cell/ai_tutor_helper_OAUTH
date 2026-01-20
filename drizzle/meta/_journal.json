@@ -15,6 +15,13 @@
       "when": 1768878856469,
       "tag": "0001_rainy_onslaught",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "5",
+      "when": 1768882514433,
+      "tag": "0002_round_santa_claus",
+      "breakpoints": true
     }
   ]
 }

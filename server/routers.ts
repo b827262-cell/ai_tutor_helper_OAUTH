@@ -1,31 +1,19 @@
+import { z } from "zod";
 import { COOKIE_NAME } from "@shared/const";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { publicProcedure, protectedProcedure, router } from "./_core/trpc";
-import { z } from "zod";
-import {
-  createQuestion,
-  getQuestionById,
-  getQuestionsByUserId,
-  updateQuestion,
-  createSolution,
-  getSolutionsByQuestionId,
-  createTag,
-  getAllTags,
-  getTagByName,
-  addTagToQuestion,
-  getTagsByQuestionId,
-  getQuestionsByTagId,
-} from "./db";
+import { invokeLLM } from "./_core/llm";
+import * as db from "./db";
+import { generateResponse, solveQuestion, checkOllamaHealth } from "./ollama";
+import { extractTextFromPDF, extractTextFromDOCX, extractTextFromImageBuffer } from "./fileProcessor";
 import { storagePut } from "./storage";
-import { processUploadedFile } from "./fileProcessor";
-import { splitMultiQuestions, solveQuestion, checkOllamaHealth } from "./ollama";
-import { nanoid } from "nanoid";
 
 export const appRouter = router({
   system: systemRouter,
+  
   auth: router({
-    me: publicProcedure.query(opts => opts.ctx.user),
+    me: publicProcedure.query((opts) => opts.ctx.user),
     logout: publicProcedure.mutation(({ ctx }) => {
       const cookieOptions = getSessionCookieOptions(ctx.req);
       ctx.res.clearCookie(COOKIE_NAME, { ...cookieOptions, maxAge: -1 });
@@ -35,173 +23,360 @@ export const appRouter = router({
     }),
   }),
 
-  // Ollama health check
-  ollama: router({
-    health: publicProcedure.query(async () => {
-      const isHealthy = await checkOllamaHealth();
-      return { healthy: isHealthy };
-    }),
-  }),
-
-  // Question management
-  question: router({
-    // Upload and create question
-    upload: protectedProcedure
+  // ==================== 對話管理 ====================
+  conversation: router({
+    // 建立新對話
+    create: protectedProcedure
       .input(
         z.object({
-          fileData: z.string(), // base64 encoded file
-          fileName: z.string(),
-          mimeType: z.string(),
           subject: z.string().optional(),
-          difficulty: z.enum(["easy", "medium", "hard"]).optional(),
-          questionType: z.string().optional(),
         })
       )
       .mutation(async ({ ctx, input }) => {
-        try {
-          // Decode base64 file data
-          const buffer = Buffer.from(input.fileData, 'base64');
+        const conversationId = await db.createConversation({
+          userId: ctx.user.id,
+          subject: input.subject,
+          title: "新對話", // 預設標題，後續會自動生成
+        });
 
-          // Process file to extract text
-          const { text, fileType } = await processUploadedFile(buffer, input.mimeType);
-
-          // Upload file to S3
-          const fileKey = `${ctx.user.id}/questions/${nanoid()}-${input.fileName}`;
-          const { url: fileUrl } = await storagePut(fileKey, buffer, input.mimeType);
-
-          // Try to split multi-questions
-          const subQuestions = await splitMultiQuestions(text);
-          const isMultiQuestion = subQuestions.length > 1 ? 1 : 0;
-
-          // Create question record
-          const questionId = await createQuestion({
-            userId: ctx.user.id,
-            title: input.fileName,
-            content: text,
-            fileUrl,
-            fileKey,
-            fileType,
-            fileName: input.fileName,
-            subject: input.subject,
-            difficulty: input.difficulty,
-            questionType: input.questionType,
-            isMultiQuestion,
-            subQuestions: subQuestions.length > 1 ? subQuestions : undefined,
-          });
-
-          return {
-            questionId,
-            content: text,
-            isMultiQuestion,
-            subQuestions: subQuestions.length > 1 ? subQuestions : undefined,
-          };
-        } catch (error) {
-          console.error('[Question Upload] Error:', error);
-          throw new Error('Failed to upload and process question');
-        }
+        return { conversationId };
       }),
 
-    // Get question by ID
+    // 獲取對話詳情
     getById: protectedProcedure
       .input(z.object({ id: z.number() }))
-      .query(async ({ input }) => {
-        const question = await getQuestionById(input.id);
-        if (!question) {
-          throw new Error('Question not found');
-        }
-        return question;
-      }),
-
-    // Get user's questions
-    list: protectedProcedure
-      .input(z.object({ limit: z.number().optional() }))
       .query(async ({ ctx, input }) => {
-        return await getQuestionsByUserId(ctx.user.id, input.limit);
+        const conversation = await db.getConversationById(input.id);
+        
+        if (!conversation) {
+          throw new Error("Conversation not found");
+        }
+
+        if (conversation.userId !== ctx.user.id) {
+          throw new Error("Unauthorized");
+        }
+
+        return conversation;
       }),
 
-    // Update question metadata
-    update: protectedProcedure
+    // 獲取使用者的所有對話
+    list: protectedProcedure
+      .input(
+        z.object({
+          limit: z.number().optional().default(50),
+        })
+      )
+      .query(async ({ ctx, input }) => {
+        return db.getConversationsByUserId(ctx.user.id, input.limit);
+      }),
+
+    // 更新對話標題
+    updateTitle: protectedProcedure
       .input(
         z.object({
           id: z.number(),
-          subject: z.string().optional(),
-          difficulty: z.enum(["easy", "medium", "hard"]).optional(),
-          questionType: z.string().optional(),
-        })
-      )
-      .mutation(async ({ input }) => {
-        await updateQuestion(input.id, {
-          subject: input.subject,
-          difficulty: input.difficulty,
-          questionType: input.questionType,
-        });
-        return { success: true };
-      }),
-
-    // Get questions by tag
-    getByTag: protectedProcedure
-      .input(z.object({ tagId: z.number() }))
-      .query(async ({ ctx, input }) => {
-        return await getQuestionsByTagId(input.tagId, ctx.user.id);
-      }),
-  }),
-
-  // Solution management
-  solution: router({
-    // Solve a question
-    solve: protectedProcedure
-      .input(
-        z.object({
-          questionId: z.number(),
-          questionContent: z.string(),
-          subject: z.string().optional(),
+          title: z.string(),
         })
       )
       .mutation(async ({ ctx, input }) => {
-        try {
-          const startTime = Date.now();
-
-          // Generate solution using Ollama
-          const { content, steps } = await solveQuestion(
-            input.questionContent,
-            input.subject
-          );
-
-          const responseTime = Date.now() - startTime;
-
-          // Save solution to database
-          const solutionId = await createSolution({
-            questionId: input.questionId,
-            userId: ctx.user.id,
-            content,
-            steps,
-            model: 'qwen2.5:14b',
-            responseTime,
-          });
-
-          return {
-            solutionId,
-            content,
-            steps,
-            responseTime,
-          };
-        } catch (error) {
-          console.error('[Solution] Solve error:', error);
-          throw new Error('Failed to generate solution');
+        const conversation = await db.getConversationById(input.id);
+        
+        if (!conversation || conversation.userId !== ctx.user.id) {
+          throw new Error("Unauthorized");
         }
+
+        await db.updateConversation(input.id, { title: input.title });
+        return { success: true };
       }),
 
-    // Get solutions for a question
-    getByQuestionId: protectedProcedure
-      .input(z.object({ questionId: z.number() }))
-      .query(async ({ input }) => {
-        return await getSolutionsByQuestionId(input.questionId);
+    // 刪除對話
+    delete: protectedProcedure
+      .input(z.object({ id: z.number() }))
+      .mutation(async ({ ctx, input }) => {
+        const conversation = await db.getConversationById(input.id);
+        
+        if (!conversation || conversation.userId !== ctx.user.id) {
+          throw new Error("Unauthorized");
+        }
+
+        await db.deleteConversation(input.id);
+        return { success: true };
+      }),
+
+    // 搜尋對話
+    search: protectedProcedure
+      .input(
+        z.object({
+          query: z.string(),
+          limit: z.number().optional().default(20),
+        })
+      )
+      .query(async ({ ctx, input }) => {
+        return db.searchConversations(ctx.user.id, input.query, input.limit);
+      }),
+
+    // 更新學習時間
+    updateStudyTime: protectedProcedure
+      .input(
+        z.object({
+          conversationId: z.number(),
+          minutes: z.number(),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        const conversation = await db.getConversationById(input.conversationId);
+        
+        if (!conversation || conversation.userId !== ctx.user.id) {
+          throw new Error("Unauthorized");
+        }
+
+        await db.updateConversationStudyTime(input.conversationId, input.minutes);
+        return { success: true };
       }),
   }),
 
-  // Tag management
+  // ==================== 訊息管理 ====================
+  message: router({
+    // 發送訊息並獲取AI回應
+    send: protectedProcedure
+      .input(
+        z.object({
+          conversationId: z.number(),
+          content: z.string().min(1),
+          aiModel: z.enum(["ollama", "manus"]).default("ollama"),
+          attachments: z
+            .array(
+              z.object({
+                fileId: z.number(),
+                fileName: z.string(),
+                fileUrl: z.string(),
+                mimeType: z.string(),
+              })
+            )
+            .optional(),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        const conversation = await db.getConversationById(input.conversationId);
+        
+        if (!conversation || conversation.userId !== ctx.user.id) {
+          throw new Error("Unauthorized");
+        }
+
+        // 儲存使用者訊息
+        const userMessageId = await db.createMessage({
+          conversationId: input.conversationId,
+          role: "user",
+          content: input.content,
+          attachments: input.attachments,
+        });
+
+        // 獲取對話歷史（最近10條訊息）
+        const recentMessages = await db.getRecentMessages(input.conversationId, 10);
+
+        // 構建上下文
+        const context = recentMessages.map((m) => ({
+          role: m.role as "user" | "assistant",
+          content: m.content,
+        }));
+
+        // 如果有附件，提取內容並加入上下文
+        let fileContext = "";
+        if (input.attachments && input.attachments.length > 0) {
+          for (const attachment of input.attachments) {
+            const file = await db.getFileById(attachment.fileId);
+            if (file && file.extractedContent) {
+              fileContext += `\n\n[檔案: ${file.fileName}]\n${file.extractedContent}\n`;
+            }
+          }
+        }
+
+        // 生成AI回應
+        let aiResponse: string;
+        let modelName: string;
+
+        try {
+          if (input.aiModel === "ollama") {
+            // 使用本地Ollama
+            const fullPrompt = fileContext
+              ? `${fileContext}\n\n學生問題：${input.content}`
+              : input.content;
+
+            const ollamaMessages: Array<{role: 'system' | 'user' | 'assistant', content: string}> = [
+              { role: 'system', content: '你是一位專業的課輔老師，擅長數學、物理、化學、統計、經濟、會計等科目。' },
+              ...context.slice(0, -1).map(m => ({
+                role: m.role as 'user' | 'assistant',
+                content: m.content
+              })),
+              { role: 'user', content: fullPrompt }
+            ];
+            const result = await generateResponse(ollamaMessages);
+            aiResponse = result.message.content;
+            modelName = "qwen2.5:14b";
+          } else {
+            // 使用Manus AI (GPT-4o)
+            const messages = [
+              {
+                role: "system" as const,
+                content:
+                  "你是一位專業的課輔老師，擅長數學、物理、化學、統計、經濟、會計等科目。請用清晰、詳細的方式解答學生的問題，並提供解題步驟。",
+              },
+              ...context,
+            ];
+
+            if (fileContext) {
+              messages.push({
+                role: "user" as const,
+                content: fileContext,
+              });
+            }
+
+            const response = await invokeLLM({
+              messages,
+            });
+
+            const content = response.choices[0]?.message?.content;
+            aiResponse = typeof content === 'string' ? content : "抱歉，我無法生成回應。";
+            modelName = "gpt-4o";
+          }
+        } catch (error) {
+          console.error("[Message] AI generation error:", error);
+          aiResponse = "抱歉，生成回應時發生錯誤。請稍後再試。";
+          modelName = input.aiModel === "ollama" ? "qwen2.5:14b" : "gpt-4o";
+        }
+
+        // 儲存AI回應
+        const assistantMessageId = await db.createMessage({
+          conversationId: input.conversationId,
+          role: "assistant",
+          content: aiResponse,
+          aiModel: input.aiModel,
+          modelName,
+        });
+
+        // 如果是第一次對話，自動生成標題
+        if (conversation.messageCount === 0 || !conversation.title || conversation.title === "新對話") {
+          try {
+            const titleResponse = await invokeLLM({
+              messages: [
+                {
+                  role: "system",
+                  content: "根據以下對話內容，生成一個簡短的標題（不超過20字）。只回覆標題，不要其他內容。",
+                },
+                {
+                  role: "user",
+                  content: `學生問題：${input.content}\nAI回答：${aiResponse}`,
+                },
+              ],
+            });
+
+            const titleContent = titleResponse.choices[0]?.message?.content;
+            const generatedTitle = typeof titleContent === 'string' ? titleContent.trim() : "新對話";
+            await db.updateConversation(input.conversationId, {
+              title: generatedTitle.replace(/^["']|["']$/g, ""), // 移除引號
+            });
+          } catch (error) {
+            console.error("[Message] Title generation error:", error);
+          }
+        }
+
+        return {
+          userMessageId,
+          assistantMessageId,
+          aiResponse,
+          modelName,
+        };
+      }),
+
+    // 獲取對話的所有訊息
+    list: protectedProcedure
+      .input(z.object({ conversationId: z.number() }))
+      .query(async ({ ctx, input }) => {
+        const conversation = await db.getConversationById(input.conversationId);
+        
+        if (!conversation || conversation.userId !== ctx.user.id) {
+          throw new Error("Unauthorized");
+        }
+
+        return db.getMessagesByConversationId(input.conversationId);
+      }),
+  }),
+
+  // ==================== 檔案管理 ====================
+  file: router({
+    // 上傳檔案
+    upload: protectedProcedure
+      .input(
+        z.object({
+          conversationId: z.number(),
+          fileData: z.string(), // base64
+          fileName: z.string(),
+          mimeType: z.string(),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        const conversation = await db.getConversationById(input.conversationId);
+        
+        if (!conversation || conversation.userId !== ctx.user.id) {
+          throw new Error("Unauthorized");
+        }
+
+        // 解碼base64並上傳到S3
+        const buffer = Buffer.from(input.fileData, "base64");
+        const fileKey = `conversations/${input.conversationId}/${Date.now()}-${input.fileName}`;
+        const { url } = await storagePut(fileKey, buffer, input.mimeType);
+
+        // 提取檔案內容
+        let extractedContent = "";
+        try {
+          if (input.mimeType === 'application/pdf') {
+            extractedContent = await extractTextFromPDF(buffer);
+          } else if (input.mimeType.includes('word') || input.mimeType.includes('document')) {
+            extractedContent = await extractTextFromDOCX(buffer);
+          } else if (input.mimeType.startsWith('image/')) {
+            extractedContent = await extractTextFromImageBuffer(buffer);
+          } else if (input.mimeType === 'text/plain') {
+            extractedContent = buffer.toString('utf-8');
+          }
+        } catch (error) {
+          console.error("[File] Extraction error:", error);
+        }
+
+        // 儲存檔案記錄
+        const fileId = await db.createConversationFile({
+          conversationId: input.conversationId,
+          fileName: input.fileName,
+          fileUrl: url,
+          fileKey,
+          mimeType: input.mimeType,
+          fileSize: buffer.length,
+          extractedContent,
+        });
+
+        return {
+          fileId,
+          fileUrl: url,
+          fileName: input.fileName,
+          extractedContent,
+        };
+      }),
+
+    // 獲取對話的所有檔案
+    list: protectedProcedure
+      .input(z.object({ conversationId: z.number() }))
+      .query(async ({ ctx, input }) => {
+        const conversation = await db.getConversationById(input.conversationId);
+        
+        if (!conversation || conversation.userId !== ctx.user.id) {
+          throw new Error("Unauthorized");
+        }
+
+        return db.getFilesByConversationId(input.conversationId);
+      }),
+  }),
+
+  // ==================== 標籤管理 ====================
   tag: router({
-    // Create a new tag
     create: protectedProcedure
       .input(
         z.object({
@@ -211,45 +386,50 @@ export const appRouter = router({
         })
       )
       .mutation(async ({ input }) => {
-        // Check if tag already exists
-        const existing = await getTagByName(input.name);
-        if (existing) {
-          return { tagId: existing.id, existed: true };
-        }
-
-        const tagId = await createTag({
-          name: input.name,
-          category: input.category,
-          color: input.color,
-        });
-
-        return { tagId, existed: false };
+        const tagId = await db.createTag(input);
+        return { tagId };
       }),
 
-    // Get all tags
     list: protectedProcedure.query(async () => {
-      return await getAllTags();
+      return db.getAllTags();
     }),
 
-    // Add tag to question
-    addToQuestion: protectedProcedure
+    addToConversation: protectedProcedure
       .input(
         z.object({
-          questionId: z.number(),
+          conversationId: z.number(),
           tagId: z.number(),
         })
       )
-      .mutation(async ({ input }) => {
-        await addTagToQuestion(input.questionId, input.tagId);
+      .mutation(async ({ ctx, input }) => {
+        const conversation = await db.getConversationById(input.conversationId);
+        
+        if (!conversation || conversation.userId !== ctx.user.id) {
+          throw new Error("Unauthorized");
+        }
+
+        await db.addTagToConversation(input.conversationId, input.tagId);
         return { success: true };
       }),
 
-    // Get tags for a question
-    getByQuestionId: protectedProcedure
-      .input(z.object({ questionId: z.number() }))
-      .query(async ({ input }) => {
-        return await getTagsByQuestionId(input.questionId);
+    getByConversation: protectedProcedure
+      .input(z.object({ conversationId: z.number() }))
+      .query(async ({ ctx, input }) => {
+        const conversation = await db.getConversationById(input.conversationId);
+        
+        if (!conversation || conversation.userId !== ctx.user.id) {
+          throw new Error("Unauthorized");
+        }
+
+        return db.getTagsByConversationId(input.conversationId);
       }),
+  }),
+
+  // ==================== Ollama健康檢查 ====================
+  ollama: router({
+    health: protectedProcedure.query(async () => {
+      return checkOllamaHealth();
+    }),
   }),
 });
 
