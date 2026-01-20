@@ -146,6 +146,8 @@ export const appRouter = router({
           conversationId: z.number(),
           content: z.string().min(1),
           aiModel: z.enum(["ollama", "manus"]).default("ollama"),
+          teachingMode: z.enum(["direct", "socratic"]).default("socratic"),
+          hintLevel: z.enum(["none", "subtle", "medium", "detailed"]).optional(),
           attachments: z
             .array(
               z.object({
@@ -221,10 +223,48 @@ export const appRouter = router({
           } else {
             // 使用Manus AI (GPT-4o)
             modelName = "gpt-4o";
+            
+            // 根據教學模式選擇系統提示詞
+            let systemPrompt = "";
+            if (input.teachingMode === "socratic") {
+              systemPrompt = `你是一位蘇格拉底式的AI課輔老師。你的目標是引導學生自己思考，而非直接給答案。
+
+核心原則：
+1. **永遠不要直接給出完整答案**，除非學生已經自己推導出結果
+2. **透過提問引導學生思考**，例如：「你已經試過什麼方法了嗎？」、「你認為第一步應該做什麼？」
+3. **如果學生回答錯誤**，給予提示而非直接糾正，例如：「這是個有趣的想法！讓我們一起看看還有沒有其他可能性。」
+4. **鼓勵學生解釋自己的推理過程**，問「為什麼你這樣想？」
+5. **將複雜問題拆解成小步驟**，逐步引導
+6. **當學生完全卡住時**，給予具體的下一步提示
+7. **保持鼓勵性語氣**，讓學生不害怕犯錯
+
+範例對話：
+學生：這題數學怎麼解？
+你：很好的問題！你已經試過什麼方法了嗎？
+學生：我不知道從哪裡開始。
+你：讓我們先看看題目。你認為第一步應該做什麼？是先處理括號，還是先移項？
+
+你擅長數學、物理、化學、統計、經濟、會計等科目。`;
+            } else {
+              // 直接模式
+              systemPrompt = `你是一位專業的課輔老師，擅長數學、物理、化學、統計、經濟、會計等科目。請用清晰、詳細的方式解答學生的問題，並提供解題步驟。`;
+            }
+            
+            // 如果有提示級別請求，調整提示詞
+            if (input.hintLevel && input.hintLevel !== "none") {
+              if (input.hintLevel === "subtle") {
+                systemPrompt += "\n\n學生請求「小提示」：只給方向性的引導，不要透露具體步驟。";
+              } else if (input.hintLevel === "medium") {
+                systemPrompt += "\n\n學生請求「中等幫助」：給出具體的下一步提示，但不要直接給答案。";
+              } else if (input.hintLevel === "detailed") {
+                systemPrompt += "\n\n學生請求「詳細引導」：給出詳細的步驟說明，但仍然讓學生自己推導最後答案。";
+              }
+            }
+            
             const messages = [
               {
                 role: "system" as const,
-                content: "你是一位專業的課輔老師，擅長數學、物理、化學、統計、經濟、會計等科目。請用清晰、詳細的方式解答學生的問題，並提供解題步驟。",
+                content: systemPrompt,
               },
               ...context,
             ];

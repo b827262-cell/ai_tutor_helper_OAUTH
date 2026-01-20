@@ -32,6 +32,8 @@ export default function Chat() {
 
   const [message, setMessage] = useState("");
   const [aiModel, setAiModel] = useState<"ollama" | "manus">("ollama");
+  const [teachingMode, setTeachingMode] = useState<"direct" | "socratic">("socratic");
+  const [hintLevel, setHintLevel] = useState<"none" | "subtle" | "medium" | "detailed">("none");
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [uploadedFileIds, setUploadedFileIds] = useState<number[]>([]);
@@ -192,9 +194,14 @@ export default function Chat() {
         conversationId,
         content,
         aiModel,
+        teachingMode,
+        hintLevel: hintLevel !== "none" ? hintLevel : undefined,
         attachments: attachments.length > 0 ? attachments : undefined,
       });
 
+      // 重置提示級別
+      setHintLevel("none");
+      
       messagesQuery.refetch();
       conversationsQuery.refetch();
     } catch (error) {
@@ -382,28 +389,84 @@ export default function Chat() {
             {/* 輸入區域 */}
             <div className="border-t border-border p-4">
               {/* AI模式選擇 */}
-              <div className="mb-3 flex items-center gap-2">
-                <span className="text-sm text-muted-foreground">AI模式:</span>
-                <Select value={aiModel} onValueChange={(v: "ollama" | "manus") => setAiModel(v)}>
-                  <SelectTrigger className="w-48">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="ollama">
-                      <div className="flex items-center gap-2">
-                        <Home className="w-4 h-4" />
-                        <span>本地Ollama (qwen2.5:14b)</span>
-                      </div>
-                    </SelectItem>
-                    <SelectItem value="manus">
-                      <div className="flex items-center gap-2">
-                        <Cloud className="w-4 h-4" />
-                        <span>Manus AI (GPT-4o)</span>
-                      </div>
-                    </SelectItem>
-                  </SelectContent>
-                </Select>
+              <div className="mb-3 flex flex-wrap items-center gap-3">
+                <div className="flex items-center gap-2">
+                  <span className="text-sm text-muted-foreground">AI模式:</span>
+                  <Select value={aiModel} onValueChange={(v: "ollama" | "manus") => setAiModel(v)}>
+                    <SelectTrigger className="w-52">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="ollama">
+                        <div className="flex items-center gap-2">
+                          <Home className="w-4 h-4" />
+                          <span>本地Ollama (qwen2.5:14b)</span>
+                        </div>
+                      </SelectItem>
+                      <SelectItem value="manus">
+                        <div className="flex items-center gap-2">
+                          <Cloud className="w-4 h-4" />
+                          <span>Manus AI (GPT-4o)</span>
+                        </div>
+                      </SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                
+                <div className="flex items-center gap-2">
+                  <span className="text-sm text-muted-foreground">教學模式:</span>
+                  <Select value={teachingMode} onValueChange={(v: "direct" | "socratic") => setTeachingMode(v)}>
+                    <SelectTrigger className="w-44">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="socratic">
+                        <div className="flex items-center gap-2">
+                          <Bot className="w-4 h-4" />
+                          <span>🎯 引導式教學</span>
+                        </div>
+                      </SelectItem>
+                      <SelectItem value="direct">
+                        <div className="flex items-center gap-2">
+                          <MessageSquare className="w-4 h-4" />
+                          <span>💡 直接解答</span>
+                        </div>
+                      </SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
+              
+              {/* 提示系統 */}
+              {teachingMode === "socratic" && (
+                <div className="mb-3 flex flex-wrap gap-2">
+                  <span className="text-xs text-muted-foreground">需要幫助？</span>
+                  <Button
+                    variant={hintLevel === "subtle" ? "default" : "outline"}
+                    size="sm"
+                    className="h-7 text-xs"
+                    onClick={() => setHintLevel(hintLevel === "subtle" ? "none" : "subtle")}
+                  >
+                    👁️ 給我一個小提示
+                  </Button>
+                  <Button
+                    variant={hintLevel === "medium" ? "default" : "outline"}
+                    size="sm"
+                    className="h-7 text-xs"
+                    onClick={() => setHintLevel(hintLevel === "medium" ? "none" : "medium")}
+                  >
+                    👋 我需要更多幫助
+                  </Button>
+                  <Button
+                    variant={hintLevel === "detailed" ? "default" : "outline"}
+                    size="sm"
+                    className="h-7 text-xs"
+                    onClick={() => setHintLevel(hintLevel === "detailed" ? "none" : "detailed")}
+                  >
+                    📖 詳細引導我
+                  </Button>
+                </div>
+              )}
 
               {/* 已選檔案 */}
               {selectedFiles.length > 0 && (
