@@ -1,11 +1,21 @@
-import { eq } from "drizzle-orm";
+import { eq, desc, and, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
-import { InsertUser, users } from "../drizzle/schema";
+import { 
+  InsertUser, 
+  users, 
+  questions, 
+  solutions, 
+  tags, 
+  questionTags,
+  InsertQuestion,
+  InsertSolution,
+  InsertTag,
+  InsertQuestionTag
+} from "../drizzle/schema";
 import { ENV } from './_core/env';
 
 let _db: ReturnType<typeof drizzle> | null = null;
 
-// Lazily create the drizzle instance so local tooling can run without a DB.
 export async function getDb() {
   if (!_db && process.env.DATABASE_URL) {
     try {
@@ -89,4 +99,124 @@ export async function getUserByOpenId(openId: string) {
   return result.length > 0 ? result[0] : undefined;
 }
 
-// TODO: add feature queries here as your schema grows.
+// Question operations
+export async function createQuestion(question: InsertQuestion) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  const result = await db.insert(questions).values(question);
+  return result[0].insertId;
+}
+
+export async function getQuestionById(id: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  const result = await db.select().from(questions).where(eq(questions.id, id)).limit(1);
+  return result[0];
+}
+
+export async function getQuestionsByUserId(userId: number, limit: number = 50) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  return db.select().from(questions).where(eq(questions.userId, userId)).orderBy(desc(questions.createdAt)).limit(limit);
+}
+
+export async function updateQuestion(id: number, updates: Partial<InsertQuestion>) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  await db.update(questions).set(updates).where(eq(questions.id, id));
+}
+
+// Solution operations
+export async function createSolution(solution: InsertSolution) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  const result = await db.insert(solutions).values(solution);
+  return result[0].insertId;
+}
+
+export async function getSolutionsByQuestionId(questionId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  return db.select().from(solutions).where(eq(solutions.questionId, questionId)).orderBy(desc(solutions.createdAt));
+}
+
+export async function getSolutionById(id: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  const result = await db.select().from(solutions).where(eq(solutions.id, id)).limit(1);
+  return result[0];
+}
+
+// Tag operations
+export async function createTag(tag: InsertTag) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  const result = await db.insert(tags).values(tag);
+  return result[0].insertId;
+}
+
+export async function getAllTags() {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  return db.select().from(tags).orderBy(tags.name);
+}
+
+export async function getTagById(id: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  const result = await db.select().from(tags).where(eq(tags.id, id)).limit(1);
+  return result[0];
+}
+
+export async function getTagByName(name: string) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  const result = await db.select().from(tags).where(eq(tags.name, name)).limit(1);
+  return result[0];
+}
+
+// Question-Tag relationship operations
+export async function addTagToQuestion(questionId: number, tagId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  await db.insert(questionTags).values({ questionId, tagId });
+}
+
+export async function getTagsByQuestionId(questionId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  const result = await db
+    .select({ tag: tags })
+    .from(questionTags)
+    .innerJoin(tags, eq(questionTags.tagId, tags.id))
+    .where(eq(questionTags.questionId, questionId));
+
+  return result.map(r => r.tag);
+}
+
+export async function getQuestionsByTagId(tagId: number, userId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  const result = await db
+    .select({ question: questions })
+    .from(questionTags)
+    .innerJoin(questions, eq(questionTags.questionId, questions.id))
+    .where(and(eq(questionTags.tagId, tagId), eq(questions.userId, userId)))
+    .orderBy(desc(questions.createdAt));
+
+  return result.map(r => r.question);
+}
