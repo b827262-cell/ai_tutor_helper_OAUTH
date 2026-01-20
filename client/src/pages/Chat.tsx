@@ -216,9 +216,9 @@ export default function Chat() {
   }
 
   return (
-    <div className="flex h-screen bg-background">
+    <div className="flex h-screen bg-background overflow-hidden">
       {/* 側邊欄 */}
-      <div className="w-80 border-r border-border flex flex-col">
+      <div className="w-80 border-r border-border flex flex-col h-screen overflow-hidden">
         {/* 側邊欄標題 */}
         <div className="p-4 border-b border-border">
           <div className="flex items-center justify-between mb-4">
@@ -247,7 +247,7 @@ export default function Chat() {
         </div>
 
         {/* 對話列表 */}
-        <ScrollArea className="flex-1">
+        <div className="flex-1 overflow-y-auto">
           {conversationsQuery.isLoading ? (
             <div className="flex items-center justify-center p-8">
               <Loader2 className="w-6 h-6 animate-spin" />
@@ -277,7 +277,7 @@ export default function Chat() {
               <p className="text-sm text-muted-foreground">還沒有對話記錄</p>
             </div>
           )}
-        </ScrollArea>
+        </div>
       </div>
 
       {/* 對話區域 */}
@@ -374,10 +374,10 @@ export default function Chat() {
                       <span>📋 支援Ctrl+V貼上圖片</span>
                       <span>📸 支援相機拍照</span>
                     </div>
-                  </div>
-                )}
-              </ScrollArea>
-            </div>
+                 </div>
+            )}
+          </ScrollArea>
+        </div>
 
             {/* 輸入區域 */}
             <div className="border-t border-border p-4">

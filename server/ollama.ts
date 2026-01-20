@@ -1,6 +1,6 @@
 import axios from 'axios';
 
-const OLLAMA_BASE_URL = process.env.OLLAMA_BASE_URL || 'http://host.docker.internal:11434';
+const OLLAMA_BASE_URL = process.env.OLLAMA_BASE_URL || 'http://localhost:11434';
 const DEFAULT_MODEL = 'qwen2.5:14b';
 
 export interface OllamaMessage {
