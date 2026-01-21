@@ -153,13 +153,13 @@ export async function getAdminStats(startDate?: Date, endDate?: Date) {
 
   const dailyTrend = await db
     .select({
-      date: sql<string>`DATE(${conversations.createdAt})`,
+      date: sql<string>`DATE_FORMAT(${conversations.createdAt}, '%Y-%m-%d')`,
       count: sql<number>`count(*)`,
     })
     .from(conversations)
     .where(gte(conversations.createdAt, thirtyDaysAgo))
-    .groupBy(sql`DATE(${conversations.createdAt})`)
-    .orderBy(sql`DATE(${conversations.createdAt})`);
+    .groupBy(sql`DATE_FORMAT(${conversations.createdAt}, '%Y-%m-%d')`)
+    .orderBy(sql`DATE_FORMAT(${conversations.createdAt}, '%Y-%m-%d')`);
 
   return {
     totalUsers: Number(totalUsers),
