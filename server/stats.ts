@@ -151,15 +151,24 @@ export async function getAdminStats(startDate?: Date, endDate?: Date) {
   const thirtyDaysAgo = new Date();
   thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
 
-  const dailyTrend = await db
+  // 查詢所有對話，在應用層處理日期分組
+  const allConversations = await db
     .select({
-      date: sql<string>`DATE_FORMAT(${conversations.createdAt}, '%Y-%m-%d')`,
-      count: sql<number>`count(*)`,
+      createdAt: conversations.createdAt,
     })
     .from(conversations)
-    .where(gte(conversations.createdAt, thirtyDaysAgo))
-    .groupBy(sql`DATE_FORMAT(${conversations.createdAt}, '%Y-%m-%d')`)
-    .orderBy(sql`DATE_FORMAT(${conversations.createdAt}, '%Y-%m-%d')`);
+    .where(gte(conversations.createdAt, thirtyDaysAgo));
+
+  // 在應用層按日期分組
+  const dailyMap = new Map<string, number>();
+  allConversations.forEach((conv: any) => {
+    const date = new Date(conv.createdAt).toISOString().split('T')[0];
+    dailyMap.set(date, (dailyMap.get(date) || 0) + 1);
+  });
+
+  const dailyTrend = Array.from(dailyMap.entries())
+    .map(([date, count]) => ({ date, count }))
+    .sort((a, b) => a.date.localeCompare(b.date));
 
   return {
     totalUsers: Number(totalUsers),
