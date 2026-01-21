@@ -61,11 +61,11 @@ export async function getUserStats(userId: number, startDate?: Date, endDate?: D
   const fourWeeksAgo = new Date();
   fourWeeksAgo.setDate(fourWeeksAgo.getDate() - 28);
 
-  const weeklyTrend = await db
+  // 查詢所有對話，在應用層處理週分組
+  const allUserConversations = await db
     .select({
-      week: sql<string>`DATE_FORMAT(${conversations.createdAt}, '%Y-%u')`,
-      count: sql<number>`count(*)`,
-      minutes: sql<number>`sum(${conversations.studyMinutes})`,
+      createdAt: conversations.createdAt,
+      studyMinutes: conversations.studyMinutes,
     })
     .from(conversations)
     .where(
@@ -73,9 +73,29 @@ export async function getUserStats(userId: number, startDate?: Date, endDate?: D
         eq(conversations.userId, userId),
         gte(conversations.createdAt, fourWeeksAgo)
       )
-    )
-    .groupBy(sql`DATE_FORMAT(${conversations.createdAt}, '%Y-%u')`)
-    .orderBy(sql`DATE_FORMAT(${conversations.createdAt}, '%Y-%u')`);
+    );
+
+  // 在應用層按週分組
+  const weeklyMap = new Map<string, { count: number; minutes: number }>();
+  allUserConversations.forEach((conv: any) => {
+    const date = new Date(conv.createdAt);
+    // 計算週數（ISO 8601）
+    const year = date.getFullYear();
+    const onejan = new Date(year, 0, 1);
+    const weekNum = Math.ceil((((date.getTime() - onejan.getTime()) / 86400000) + onejan.getDay() + 1) / 7);
+    const weekKey = `${year}-${weekNum.toString().padStart(2, '0')}`;
+    
+    if (!weeklyMap.has(weekKey)) {
+      weeklyMap.set(weekKey, { count: 0, minutes: 0 });
+    }
+    const weekData = weeklyMap.get(weekKey)!;
+    weekData.count++;
+    weekData.minutes += Number(conv.studyMinutes) || 0;
+  });
+
+  const weeklyTrend = Array.from(weeklyMap.entries())
+    .map(([week, data]) => ({ week, count: data.count, minutes: data.minutes }))
+    .sort((a, b) => a.week.localeCompare(b.week));
 
   return {
     conversationCount,
