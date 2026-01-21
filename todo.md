@@ -818,3 +818,11 @@
 - [x] 修改 handleSendMessage 支援傳入自訂訊息
 - [ ] 測試修改後的行為
 - [ ] 創建 checkpoint（v1.35）
+
+## 修復空字串 src 屬性錯誤（v1.36）
+
+- [x] 搜尋 Chat.tsx 中所有使用 src 屬性的元素
+- [x] 找出可能傳入空字串的 src 屬性（第 893 行）
+- [x] 修改為條件渲染：isImage && att.fileUrl ?
+- [ ] 測試修復後是否還有錯誤
+- [ ] 創建 checkpoint（v1.36）

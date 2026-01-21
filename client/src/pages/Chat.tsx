@@ -886,7 +886,7 @@ export default function Chat() {
                                 const isImage = att.mimeType?.startsWith('image/');
                                 const imageKey = `${msg.id}-${idx}`;
                                 const rotation = imageRotations[imageKey] || 0;
-                                return isImage ? (
+                                return isImage && att.fileUrl ? (
                                   <div key={idx} className="relative group">
                                     <div className="relative inline-block">
                                       <img 
