@@ -59,6 +59,7 @@ export default function Chat() {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [uploadedFileIds, setUploadedFileIds] = useState<number[]>([]);
+  const [isUploadingFiles, setIsUploadingFiles] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [showCamera, setShowCamera] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
@@ -302,40 +303,58 @@ export default function Chat() {
     }
 
     setSelectedFiles([...selectedFiles, ...files]);
+    setIsUploadingFiles(true);
 
-    for (const file of files) {
-      try {
-        const reader = new FileReader();
-        reader.onload = async (e) => {
-          const base64Data = e.target?.result as string;
-          const base64 = base64Data.split(",")[1];
+    try {
+      // 使用 Promise.all 等待所有檔案上傳完成
+      await Promise.all(
+        files.map(file => {
+          return new Promise<void>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = async (e) => {
+              try {
+                const base64Data = e.target?.result as string;
+                const base64 = base64Data.split(",")[1];
 
-          const result = await uploadFileMutation.mutateAsync({
-            conversationId,
-            fileData: base64,
-            fileName: file.name,
-            mimeType: file.type,
+                const result = await uploadFileMutation.mutateAsync({
+                  conversationId,
+                  fileData: base64,
+                  fileName: file.name,
+                  mimeType: file.type,
+                });
+
+                setUploadedFileIds((prev) => [...prev, result.fileId]);
+                
+                // 如果是 PDF 或 Word 檔案，顯示提取的文字內容
+                if (file.type === 'application/pdf' || file.type.includes('word')) {
+                  const previewText = result.extractedContent.length > 200 
+                    ? result.extractedContent.substring(0, 200) + '...' 
+                    : result.extractedContent;
+                  toast.success(
+                    `${file.name} 上傳成功\n\n提取的內容預覽：\n${previewText}`,
+                    { duration: 8000 }
+                  );
+                } else {
+                  toast.success(`${file.name} 上傳成功`);
+                }
+                resolve();
+              } catch (error) {
+                toast.error(`${file.name} 上傳失敗`);
+                reject(error);
+              }
+            };
+            reader.onerror = () => {
+              toast.error(`${file.name} 讀取失敗`);
+              reject(new Error('File read error'));
+            };
+            reader.readAsDataURL(file);
           });
-
-          setUploadedFileIds((prev) => [...prev, result.fileId]);
-          
-          // 如果是 PDF 或 Word 檔案，顯示提取的文字內容
-          if (file.type === 'application/pdf' || file.type.includes('word')) {
-            const previewText = result.extractedContent.length > 200 
-              ? result.extractedContent.substring(0, 200) + '...' 
-              : result.extractedContent;
-            toast.success(
-              `${file.name} 上傳成功\n\n提取的內容預覽：\n${previewText}`,
-              { duration: 8000 }
-            );
-          } else {
-            toast.success(`${file.name} 上傳成功`);
-          }
-        };
-        reader.readAsDataURL(file);
-      } catch (error) {
-        toast.error(`${file.name} 上傳失敗`);
-      }
+        })
+      );
+    } catch (error) {
+      console.error('檔案上傳錯誤:', error);
+    } finally {
+      setIsUploadingFiles(false);
     }
   };
 
@@ -1078,7 +1097,7 @@ export default function Chat() {
                   )}
                 </Button>
                 <Textarea
-                  placeholder="輸入訊息... (Ctrl+V可貼上圖片，Shift+Enter換行)"
+                  placeholder={isUploadingFiles ? "檔案上傳中，請稍候..." : "輸入訊息... (Ctrl+V可貼上圖片，Shift+Enter換行)"}
                   value={message}
                   onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => {
                     setMessage(e.target.value);
@@ -1092,13 +1111,14 @@ export default function Chat() {
                       handleSendMessage();
                     }
                   }}
-                  disabled={sendMessageMutation.isPending}
+                  disabled={sendMessageMutation.isPending || isUploadingFiles}
                   className="flex-1 min-h-[40px] max-h-[200px] resize-none"
                   rows={1}
                 />
                 <Button
                   onClick={handleSendMessage}
-                  disabled={sendMessageMutation.isPending || (!message.trim() && selectedFiles.length === 0)}
+                  disabled={sendMessageMutation.isPending || (!message.trim() && selectedFiles.length === 0) || isUploadingFiles}
+                  title={isUploadingFiles ? "檔案上傳中，請稍候..." : "發送訊息"}
                 >
                   {sendMessageMutation.isPending ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
