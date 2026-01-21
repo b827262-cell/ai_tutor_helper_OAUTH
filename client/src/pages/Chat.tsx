@@ -17,6 +17,7 @@ import {
   Mic,
   MicOff,
   PlusCircle,
+  RotateCw,
   Search,
   Send,
   Upload,
@@ -49,8 +50,17 @@ export default function Chat() {
   const [recordingTime, setRecordingTime] = useState(0);
   const [mediaRecorder, setMediaRecorder] = useState<MediaRecorder | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [imageRotations, setImageRotations] = useState<Record<string, number>>({});
 
-  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const messagesEndRef = useRef<HTMLDivElement>(null);  
+  
+  // 旋轉圖片
+  const rotateImage = (imageKey: string) => {
+    setImageRotations(prev => ({
+      ...prev,
+      [imageKey]: ((prev[imageKey] || 0) + 90) % 360
+    }));
+  };
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const chatAreaRef = useRef<HTMLDivElement>(null);
@@ -481,17 +491,50 @@ export default function Chat() {
                               </div>
                             )}
                           </div>
-                          <Streamdown>{msg.content}</Streamdown>
+                          {/* 附件預覽（圖片） */}
                           {msg.attachments && msg.attachments.length > 0 && (
-                            <div className="mt-2 space-y-1">
-                              {msg.attachments.map((att, idx) => (
-                                <div key={idx} className="flex items-center gap-2 text-xs">
-                                  <FileText className="w-3 h-3" />
-                                  <span>{att.fileName}</span>
-                                </div>
-                              ))}
+                            <div className="mt-3 space-y-2">
+                              {msg.attachments.map((att, idx) => {
+                                const isImage = att.mimeType?.startsWith('image/');
+                                const imageKey = `${msg.id}-${idx}`;
+                                const rotation = imageRotations[imageKey] || 0;
+                                return isImage ? (
+                                  <div key={idx} className="relative group">
+                                    <div className="relative inline-block">
+                                      <img 
+                                        src={att.fileUrl} 
+                                        alt={att.fileName}
+                                        className="max-w-full max-h-64 rounded-lg border border-border cursor-pointer hover:opacity-90 transition-all"
+                                        style={{ transform: `rotate(${rotation}deg)` }}
+                                        onClick={() => window.open(att.fileUrl, '_blank')}
+                                      />
+                                      <Button
+                                        size="icon"
+                                        variant="secondary"
+                                        className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 transition-opacity"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          rotateImage(imageKey);
+                                        }}
+                                      >
+                                        <RotateCw className="w-4 h-4" />
+                                      </Button>
+                                    </div>
+                                    <div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
+                                      <FileText className="w-3 h-3" />
+                                      <span>{att.fileName}</span>
+                                    </div>
+                                  </div>
+                                ) : (
+                                  <div key={idx} className="flex items-center gap-2 text-xs">
+                                    <FileText className="w-3 h-3" />
+                                    <span>{att.fileName}</span>
+                                  </div>
+                                );
+                              })}
                             </div>
                           )}
+                          <Streamdown>{msg.content}</Streamdown>
                           {/* Token 使用統計（僅 AI 回應） */}
                           {msg.role === "assistant" && msg.totalTokens && msg.totalTokens > 0 && (
                             <div className="mt-3 pt-3 border-t border-border/50">
