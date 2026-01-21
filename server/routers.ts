@@ -575,7 +575,8 @@ export const appRouter = router({
           const { transcribeAudio } = await import('./_core/voiceTranscription');
           const result = await transcribeAudio({
             audioUrl,
-            language: 'zh', // 中文
+            language: 'zh',
+            prompt: '這是一段學生的中文語音提問，請將其轉換為繁體中文文字。', // 明確的中文 prompt
           });
           
           // 檢查是否為錯誤

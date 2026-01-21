@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { AudioWaveform } from "@/components/AudioWaveform";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -802,14 +803,8 @@ export default function Chat() {
 
             {/* 輸入區域 */}
             <div className="border-t border-border p-4">
-              {/* AI模式說明 */}
+              {/* 教學模式選擇 */}
               <div className="mb-3 flex flex-wrap items-center gap-3">
-                <div className="flex items-center gap-2 bg-primary/10 px-3 py-2 rounded-lg">
-                  <Cloud className="w-4 h-4 text-primary" />
-                  <span className="text-sm font-medium">Manus AI (GPT-4o)</span>
-                  <span className="text-xs text-muted-foreground ml-2">• 免費使用，包含在訂閱中</span>
-                </div>
-                
                 <div className="flex items-center gap-2">
                   <span className="text-sm text-muted-foreground">教學模式:</span>
                   <Select value={teachingMode} onValueChange={(v: "direct" | "socratic") => setTeachingMode(v)}>
@@ -981,18 +976,24 @@ export default function Chat() {
                     <Mic className="w-4 h-4" />
                   )}
                 </Button>
-                <Input
-                  placeholder="輸入訊息... (Ctrl+V可貼上圖片)"
+                <Textarea
+                  placeholder="輸入訊息... (Ctrl+V可貼上圖片，Shift+Enter換行)"
                   value={message}
-                  onChange={(e) => setMessage(e.target.value)}
-                  onKeyDown={(e) => {
+                  onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => {
+                    setMessage(e.target.value);
+                    // 自動調整高度
+                    e.target.style.height = 'auto';
+                    e.target.style.height = Math.min(e.target.scrollHeight, 200) + 'px';
+                  }}
+                  onKeyDown={(e: React.KeyboardEvent<HTMLTextAreaElement>) => {
                     if (e.key === "Enter" && !e.shiftKey) {
                       e.preventDefault();
                       handleSendMessage();
                     }
                   }}
                   disabled={sendMessageMutation.isPending}
-                  className="flex-1"
+                  className="flex-1 min-h-[40px] max-h-[200px] resize-none"
+                  rows={1}
                 />
                 <Button
                   onClick={handleSendMessage}
