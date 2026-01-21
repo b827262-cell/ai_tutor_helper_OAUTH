@@ -458,3 +458,12 @@
 - [x] 修復後台載入問題（添加日期篩選和優化查詢）
 - [ ] 測試後台功能
 - [ ] 創建 checkpoint（v1.15.1）
+
+## 修復管理後台無限重複調用 API 問題（v1.15.2）
+
+- [x] 診斷 API 無限重複調用的原因（Network 面板顯示 stats.getAdminStats 被調用超過 30 次）
+- [x] 檢查前端 React Query 配置（refetchInterval, retry, staleTime 等）
+- [x] 檢查 dateRange 狀態變化是否導致無限重新渲染
+- [x] 修復無限調用問題（使用 useMemo 穩定化日期範圍引用）
+- [x] 測試後台功能（成功載入，顯示所有統計數據）
+- [ ] 創建 checkpoint（v1.15.2）

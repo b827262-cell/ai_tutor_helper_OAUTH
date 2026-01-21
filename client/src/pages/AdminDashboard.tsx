@@ -21,7 +21,7 @@ import {
   TrendingUp,
   Users,
 } from "lucide-react";
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { useLocation } from "wouter";
 import {
   BarChart,
@@ -47,8 +47,8 @@ export default function AdminDashboard() {
   const [questionPage, setQuestionPage] = useState(0);
   const pageSize = 20;
 
-  // 計算日期範圍
-  const getDateRange = () => {
+  // 計算日期範圍（使用 useMemo 避免每次渲染都創建新的 Date 物件）
+  const { startDate, endDate } = useMemo(() => {
     const endDate = new Date();
     let startDate = new Date();
 
@@ -64,9 +64,7 @@ export default function AdminDashboard() {
       startDate: startDate.toISOString(),
       endDate: endDate.toISOString(),
     };
-  };
-
-  const { startDate, endDate } = getDateRange();
+  }, [dateRange]);
 
   // 查詢統計數據
   const adminStatsQuery = trpc.stats.getAdminStats.useQuery({
