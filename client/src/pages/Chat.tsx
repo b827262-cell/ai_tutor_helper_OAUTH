@@ -12,6 +12,7 @@ import {
   FileText,
   Home,
   Loader2,
+  Menu,
   MessageSquare,
   Mic,
   MicOff,
@@ -20,6 +21,7 @@ import {
   Send,
   Upload,
   X,
+  Zap,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useRoute } from "wouter";
@@ -46,6 +48,7 @@ export default function Chat() {
   const [isRecording, setIsRecording] = useState(false);
   const [recordingTime, setRecordingTime] = useState(0);
   const [mediaRecorder, setMediaRecorder] = useState<MediaRecorder | null>(null);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -331,15 +334,30 @@ export default function Chat() {
 
   return (
     <div className="flex h-screen bg-background overflow-hidden">
+      {/* 遮罩層（手機版） */}
+      {sidebarOpen && (
+        <div 
+          className="fixed inset-0 bg-black/50 z-40 md:hidden" 
+          onClick={() => setSidebarOpen(false)}
+        />
+      )}
+      
       {/* 側邊欄 */}
-      <div className="w-80 border-r border-border flex flex-col h-screen overflow-hidden">
+      <div className={`w-80 border-r border-border flex flex-col h-screen overflow-hidden transition-transform duration-300 md:translate-x-0 ${
+        sidebarOpen ? 'translate-x-0' : '-translate-x-full'
+      } fixed md:relative z-50 bg-background`}>
         {/* 側邊欄標題 */}
         <div className="p-4 border-b border-border">
           <div className="flex items-center justify-between mb-4">
             <h2 className="text-lg font-semibold">AI課輔助教</h2>
-            <Button variant="ghost" size="icon" onClick={() => setLocation("/")}>
-              <Home className="w-4 h-4" />
-            </Button>
+            <div className="flex gap-2">
+              <Button variant="ghost" size="icon" className="md:hidden" onClick={() => setSidebarOpen(false)}>
+                <X className="w-4 h-4" />
+              </Button>
+              <Button variant="ghost" size="icon" onClick={() => setLocation("/")}>
+                <Home className="w-4 h-4" />
+                </Button>
+            </div>
           </div>
           <Button onClick={handleNewConversation} className="w-full" disabled={createConversationMutation.isPending}>
             <PlusCircle className="w-4 h-4 mr-2" />
@@ -399,11 +417,21 @@ export default function Chat() {
         {conversationId && conversationQuery.data ? (
           <>
             {/* 對話標題 */}
-            <div className="p-4 border-b border-border">
-              <h1 className="text-xl font-semibold">{conversationQuery.data.title || "新對話"}</h1>
-              {conversationQuery.data.subject && (
-                <p className="text-sm text-muted-foreground">{conversationQuery.data.subject}</p>
-              )}
+            <div className="p-4 border-b border-border flex items-center gap-3">
+              <Button 
+                variant="ghost" 
+                size="icon" 
+                className="md:hidden" 
+                onClick={() => setSidebarOpen(true)}
+              >
+                <Menu className="w-5 h-5" />
+              </Button>
+              <div className="flex-1">
+                <h1 className="text-xl font-semibold">{conversationQuery.data.title || "新對話"}</h1>
+                {conversationQuery.data.subject && (
+                  <p className="text-sm text-muted-foreground">{conversationQuery.data.subject}</p>
+                )}
+              </div>
             </div>
 
             {/* 訊息列表 */}
@@ -462,6 +490,30 @@ export default function Chat() {
                                   <span>{att.fileName}</span>
                                 </div>
                               ))}
+                            </div>
+                          )}
+                          {/* Token 使用統計（僅 AI 回應） */}
+                          {msg.role === "assistant" && msg.totalTokens && msg.totalTokens > 0 && (
+                            <div className="mt-3 pt-3 border-t border-border/50">
+                              <div className="flex items-center justify-between text-xs">
+                                <div className="flex items-center gap-2 text-muted-foreground">
+                                  <Zap className="w-3 h-3" />
+                                  <span>{msg.totalTokens.toLocaleString()} tokens</span>
+                                </div>
+                                <div className="flex items-center gap-3">
+                                  <div className="text-muted-foreground">
+                                    <span className="line-through">
+                                      市價: ${((msg.inputTokens || 0) * 0.000005 + (msg.outputTokens || 0) * 0.000015).toFixed(4)}
+                                    </span>
+                                  </div>
+                                  <div className="font-semibold text-green-600 dark:text-green-400">
+                                    您的費用: $0.00
+                                  </div>
+                                </div>
+                              </div>
+                              <div className="mt-1 text-xs text-muted-foreground">
+                                🎉 使用 Manus AI 完全免費，節省 {(((msg.inputTokens || 0) * 0.000005 + (msg.outputTokens || 0) * 0.000015) * 100).toFixed(0)}% 成本
+                              </div>
                             </div>
                           )}
                         </Card>

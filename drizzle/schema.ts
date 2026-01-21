@@ -77,6 +77,11 @@ export const messages = mysqlTable("messages", {
     mimeType: string;
   }>>(),
   
+  // Token 使用統計（僅 assistant 訊息）
+  inputTokens: int("inputTokens").default(0), // 輸入 token 數量
+  outputTokens: int("outputTokens").default(0), // 輸出 token 數量
+  totalTokens: int("totalTokens").default(0), // 總 token 數量
+  
   // 元數據（可選，用於存儲額外資訊）
   metadata: json("metadata").$type<Record<string, any>>(),
   

@@ -199,6 +199,7 @@ export const appRouter = router({
         // 生成AI回應（串流模式）
         let aiResponse = "";
         let modelName: string;
+        let tokenUsage = { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 };
 
         try {
             // 使用Manus AI (GPT-4o)
@@ -271,19 +272,25 @@ export const appRouter = router({
             const response = await invokeLLM({ messages });
             const content = response.choices[0]?.message?.content;
             aiResponse = typeof content === 'string' ? content : "抱歉，我無法生成回應。";
+            
+            // 記錄 token 使用量
+            tokenUsage = response.usage || { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 };
         } catch (error) {
           console.error("[Message] AI generation error:", error);
           aiResponse = "抱歉，生成回應時發生錯誤。請稍後再試。";
           modelName = "gpt-4o";
         }
 
-        // 儲存AI回應
+        // 儲存AI回應（包含 token 統計）
         const assistantMessageId = await db.createMessage({
           conversationId: input.conversationId,
           role: "assistant",
           content: aiResponse,
           aiModel: input.aiModel,
           modelName,
+          inputTokens: tokenUsage.prompt_tokens,
+          outputTokens: tokenUsage.completion_tokens,
+          totalTokens: tokenUsage.total_tokens,
         });
 
         // 如果是第一次對話，自動生成標題
