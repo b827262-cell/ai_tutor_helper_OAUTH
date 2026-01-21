@@ -514,9 +514,12 @@ export default function Chat() {
   };
 
   // 發送訊息
-  const handleSendMessage = async () => {
+  const handleSendMessage = async (customMessage?: string) => {
+    // 如果有自訂訊息，直接使用；否則使用輸入框的內容
+    const messageToSend = customMessage !== undefined ? customMessage : message;
+    
     // 驗證：至少要有文字或圖片
-    if (!message.trim() && selectedFiles.length === 0) {
+    if (!messageToSend.trim() && selectedFiles.length === 0) {
       toast.error("請輸入訊息或上傳圖片");
       return;
     }
@@ -526,7 +529,7 @@ export default function Chat() {
     }
 
     // 如果只有圖片沒有文字，使用預設文字
-    const content = message.trim() || (selectedFiles.length > 0 ? "請幫我看看這張圖片" : "");
+    const content = messageToSend.trim() || (selectedFiles.length > 0 ? "請幫我看看這張圖片" : "");
     const attachments = uploadedFileIds.map((fileId, index) => ({
       fileId,
       fileName: selectedFiles[index]?.name || "file",
@@ -961,8 +964,7 @@ export default function Chat() {
                           return;
                         }
                         setHintLevel("subtle");
-                        setMessage("👁️ 小提示");
-                        setTimeout(() => handleSendMessage(), 100);
+                        handleSendMessage("👁️ 小提示");
                       }}
                     >
                       👁️ 小提示
@@ -977,8 +979,7 @@ export default function Chat() {
                           return;
                         }
                         setHintLevel("medium");
-                        setMessage("👋 幫更多");
-                        setTimeout(() => handleSendMessage(), 100);
+                        handleSendMessage("👋 幫更多");
                       }}
                     >
                       👋 幫更多
@@ -993,8 +994,7 @@ export default function Chat() {
                           return;
                         }
                         setHintLevel("detailed");
-                        setMessage("📖 引導我");
-                        setTimeout(() => handleSendMessage(), 100);
+                        handleSendMessage("📖 引導我");
                       }}
                     >
                       📖 引導我
@@ -1146,7 +1146,7 @@ export default function Chat() {
                 </Button>
                 <div className="flex-1" />
                 <Button
-                  onClick={handleSendMessage}
+                  onClick={() => handleSendMessage()}
                   disabled={sendMessageMutation.isPending || (!message.trim() && selectedFiles.length === 0) || isUploadingFiles}
                   title={isUploadingFiles ? "檔案上傳中，請稍候..." : "發送訊息"}
                 >
