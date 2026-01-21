@@ -1,56 +1,14 @@
-import mammoth from 'mammoth';
+/**
+ * 檔案處理工具（簡化版）
+ * 支援：圖片（透過Ollama vision）、純文字
+ * 暫時移除：PDF、Word處理（避免依賴問題）
+ */
+
 import { extractTextFromImage } from './ollama';
 
-let pdfjsLib: any = null;
-
-// Lazy load pdfjs to avoid DOMMatrix error
-async function getPdfjs() {
-  if (!pdfjsLib) {
-    pdfjsLib = await import('pdfjs-dist');
-    pdfjsLib.GlobalWorkerOptions.workerSrc = `pdfjs-dist/build/pdf.worker.mjs`;
-  }
-  return pdfjsLib;
-}
-
-/**
- * Extract text from PDF buffer
- */
-export async function extractTextFromPDF(buffer: Buffer): Promise<string> {
-  try {
-    const pdfjs = await getPdfjs();
-    const data = new Uint8Array(buffer);
-    const loadingTask = pdfjs.getDocument({ data });
-    const pdf = await loadingTask.promise;
-    
-    let fullText = '';
-    
-    for (let i = 1; i <= pdf.numPages; i++) {
-      const page = await pdf.getPage(i);
-      const textContent = await page.getTextContent();
-      const pageText = textContent.items
-        .map((item: any) => item.str)
-        .join(' ');
-      fullText += pageText + '\n\n';
-    }
-    
-    return fullText.trim();
-  } catch (error) {
-    console.error('[FileProcessor] PDF extraction error:', error);
-    throw new Error('Failed to extract text from PDF');
-  }
-}
-
-/**
- * Extract text from DOCX buffer
- */
-export async function extractTextFromDOCX(buffer: Buffer): Promise<string> {
-  try {
-    const result = await mammoth.extractRawText({ buffer });
-    return result.value;
-  } catch (error) {
-    console.error('[FileProcessor] DOCX extraction error:', error);
-    throw new Error('Failed to extract text from DOCX');
-  }
+export interface ExtractedContent {
+  text: string;
+  type: 'text' | 'image' | 'unsupported';
 }
 
 /**
@@ -76,23 +34,21 @@ export async function processUploadedFile(
   let text = '';
   let fileType = 'unknown';
 
-  if (mimeType === 'application/pdf') {
-    text = await extractTextFromPDF(buffer);
-    fileType = 'pdf';
-  } else if (
-    mimeType === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' ||
-    mimeType === 'application/msword'
-  ) {
-    text = await extractTextFromDOCX(buffer);
-    fileType = 'docx';
-  } else if (mimeType.startsWith('image/')) {
+  if (mimeType.startsWith('image/')) {
     text = await extractTextFromImageBuffer(buffer);
     fileType = 'image';
   } else if (mimeType === 'text/plain') {
     text = buffer.toString('utf-8');
     fileType = 'text';
+  } else if (mimeType === 'application/pdf') {
+    throw new Error('PDF檔案暫不支援，請將PDF轉換為圖片後上傳');
+  } else if (
+    mimeType === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' ||
+    mimeType === 'application/msword'
+  ) {
+    throw new Error('Word檔案暫不支援，請將內容複製為純文字或截圖上傳');
   } else {
-    throw new Error(`Unsupported file type: ${mimeType}`);
+    throw new Error(`不支援的檔案類型: ${mimeType}`);
   }
 
   return { text, fileType };
@@ -103,4 +59,38 @@ export async function processUploadedFile(
  */
 export function imageBufferToBase64(buffer: Buffer, mimeType: string): string {
   return `data:${mimeType};base64,${buffer.toString('base64')}`;
+}
+
+/**
+ * 檢查檔案類型是否支援
+ */
+export function isSupportedFileType(mimeType: string): boolean {
+  const supported = [
+    'text/plain',
+    'image/jpeg',
+    'image/png',
+    'image/gif',
+    'image/webp',
+  ];
+
+  return supported.includes(mimeType);
+}
+
+/**
+ * 取得檔案類型的友善名稱
+ */
+export function getFileTypeName(mimeType: string): string {
+  const typeMap: Record<string, string> = {
+    'text/plain': '純文字',
+    'image/jpeg': 'JPEG圖片',
+    'image/png': 'PNG圖片',
+    'image/gif': 'GIF圖片',
+    'image/webp': 'WebP圖片',
+    'application/pdf': 'PDF文件（暫不支援）',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document':
+      'Word文件（暫不支援）',
+    'application/msword': 'Word文件（暫不支援）',
+  };
+
+  return typeMap[mimeType] || '未知格式';
 }

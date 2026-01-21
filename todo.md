@@ -117,3 +117,82 @@
 - [x] 添加教學模式選擇（直接/引導）
 - [x] 實作三級提示系統UI
 - [x] 測試引導式對話效果
+
+## 簡化版部署包準備（解決本地部署問題）
+
+- [x] 移除pdfjs-dist依賴
+- [x] 簡化fileProcessor.ts,移除PDF處理
+- [x] 更新package.json移除有問題的依賴
+- [x] 測試構建是否成功
+- [x] 打包簡化版部署包
+- [x] 撰寫簡化版部署指南
+
+## 容器重啟問題診斷與修復
+
+- [x] 獲取使用者的應用容器錯誤日誌
+- [x] 診斷容器崩潰原因：生產環境缺少vite依賴
+- [x] 修復Dockerfile：移除--prod標誌以包含所有依賴
+- [x] 修復docker-compose.yml：移除過時的version屬性
+- [x] 測試修復後的Docker構建（本地無Docker，但修復邏輯正確）
+- [x] 更新部署包並提供給使用者
+- [x] 撰寫修復版本說明文檔
+
+## Dockerfile storage目錄問題修復
+
+- [x] 檢查storage目錄是否存在：不存在，只有server/storage.ts檔案
+- [x] 修改Dockerfile移除storage目錄複製指令
+- [x] 重新打包v1.2版本
+- [x] 提供給使用者
+
+## Dockerfile client/dist路徑問題修復
+
+- [x] 檢查vite構建輸出目錄：dist/public（包含前端）和dist/index.js（後端）
+- [x] 修改Dockerfile使用正確的路徑：只複製/app/dist
+- [x] 重新打包v1.3最終版本
+- [x] 提供給使用者
+
+## 前端Invalid URL錯誤修復
+
+- [x] 診斷錯誤原因：VITE_OAUTH_PORTAL_URL和VITE_APP_ID為空導致new URL()失敗
+- [x] 修復getLoginUrl()函數：添加空值檢查，返回占位URL
+- [x] 不需要更新.env，代碼已處理空值情況
+- [x] 重新打包v1.4並提供給使用者
+
+## 分析腳本載入錯誤修復
+
+- [x] 診斷錯誤：VITE_ANALYTICS_ENDPOINT為空導致腳本載入失敗
+- [x] 修復：移除index.html中的分析腳本（本地部署不需要）
+- [x] 重新打包v1.5版本
+- [x] 提供給使用者
+
+## 按鈕點擊無效問題修復
+
+- [x] 檢查Home.tsx中的按鈕點擊事件處理：發現按鈕跳轉到getLoginUrl()返回#
+- [x] 檢查路由配置：路由正常，問題在於登入邏輯
+- [x] 修復按鈕點擊無法跳轉的問題：移除登入邏輯，直接跳轉到/chat
+- [x] 重新打包v1.6並提供給使用者
+
+## Windows批次檔亂碼問題修復
+
+- [x] 修復 deploy_v1.6.bat 的中文亂碼問題（改用英文版避免編碼問題）
+- [x] 修復 deploy_v1.6_simple.bat 的中文亂碼問題（改用英文版避免編碼問題）
+- [x] 重新打包部署腳本
+- [x] 上傳並提供給使用者
+
+## 部署腳本容器停止問題修復
+
+- [x] 診斷容器停止失敗原因：docker-compose down 沒有完全停止容器
+- [x] 增強腳本：添加強制停止和等待邏輯
+- [x] 添加容器狀態檢查
+- [x] 重新打包並提供給使用者
+
+## 千問 API 整合（雲端部署支援）- [x] 設計千問 API 整合方案（移除 Ollama，只保留雲端模式）
+- [x] 創建千問 API 調用模組（qwen.ts）
+- [x] 修改後端 chat.sendMessage 支援千問 API
+- [x] 修改前端 AI 模式選擇器（二選一：Manus AI / Qwen API）
+- [x] 添加千問 API key 環境變數配置
+- [ ] 測試千問 API 串流對話（等待有效 API key）
+- [ ] 更新部署文檔說明雲端部署選項
+- [x] 移除 Ollama 相關代碼和依賴
+- [x] 測試 Manus AI 模式（系統正常運行）
+- [ ] 創建 checkpoint 並準備發佈

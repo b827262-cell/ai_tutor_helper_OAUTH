@@ -29,18 +29,16 @@ RUN npm install -g pnpm@10.4.1
 COPY package.json pnpm-lock.yaml ./
 COPY patches ./patches
 
-# Install production dependencies only
-RUN pnpm install --frozen-lockfile --prod
+# Install all dependencies (including devDependencies needed for vite)
+RUN pnpm install --frozen-lockfile
 
-# Copy built frontend from builder
+# Copy built files from builder (backend + frontend)
 COPY --from=frontend-builder /app/dist ./dist
-COPY --from=frontend-builder /app/client/dist ./client/dist
 
 # Copy server code
 COPY server ./server
 COPY drizzle ./drizzle
 COPY shared ./shared
-COPY storage ./storage
 
 # Expose port
 EXPOSE 5000

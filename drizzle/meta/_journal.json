@@ -22,6 +22,20 @@
       "when": 1768882514433,
       "tag": "0002_round_santa_claus",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "5",
+      "when": 1768966694080,
+      "tag": "0003_tiresome_rocket_racer",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "5",
+      "when": 1768968111909,
+      "tag": "0004_cheerful_sprite",
+      "breakpoints": true
     }
   ]
 }

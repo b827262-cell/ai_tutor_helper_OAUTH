@@ -7,7 +7,8 @@ import { observable } from "@trpc/server/observable";
 import { invokeLLM } from "./_core/llm";
 import * as db from "./db";
 import { generateResponse, solveQuestion, checkOllamaHealth, chatWithOllama } from "./ollama";
-import { extractTextFromPDF, extractTextFromDOCX, extractTextFromImageBuffer } from "./fileProcessor";
+import { chatWithQwenStream } from "./qwen";
+import { extractTextFromImageBuffer, processUploadedFile } from "./fileProcessor";
 import { storagePut } from "./storage";
 
 export const appRouter = router({
@@ -145,7 +146,7 @@ export const appRouter = router({
         z.object({
           conversationId: z.number(),
           content: z.string().min(1),
-          aiModel: z.enum(["ollama", "manus"]).default("ollama"),
+          aiModel: z.enum(["manus", "qwen"]).default("manus"),
           teachingMode: z.enum(["direct", "socratic"]).default("socratic"),
           hintLevel: z.enum(["none", "subtle", "medium", "detailed"]).optional(),
           attachments: z
@@ -200,26 +201,71 @@ export const appRouter = router({
         let modelName: string;
 
         try {
-          if (input.aiModel === "ollama") {
-            // 使用本地Ollama
-            modelName = "qwen2.5:14b";
-            const fullPrompt = fileContext
-              ? `${fileContext}\n\n學生問題：${input.content}`
-              : input.content;
+          if (input.aiModel === "qwen") {
+            // 使用千問 API
+            modelName = "qwen-turbo";
+            const qwenApiKey = process.env.QWEN_API_KEY;
+            
+            if (!qwenApiKey) {
+              throw new Error("QWEN_API_KEY not configured");
+            }
+            
+            // 根據教學模式選擇系統提示詞
+            let systemPrompt = "";
+            if (input.teachingMode === "socratic") {
+              systemPrompt = `你是一位蘇格拉底式的AI課輔老師。你的目標是引導學生自己思考，而非直接給答案。
 
-            const messages = [
-              ...context.slice(0, -1),
-              { role: 'user' as const, content: fullPrompt }
-            ];
+核心原則：
+1. **永遠不要直接給出完整答案**，除非學生已經自己推導出結果
+2. **透過提問引導學生思考**，例如：「你已經試過什麼方法了嗎？」、「你認為第一步應該做什麼？」
+3. **如果學生回答錯誤**，給予提示而非直接糾正
+4. **鼓勵學生解釋自己的推理過程**
+5. **將複雜問題拆解成小步驟**，逐步引導
+6. **保持鼓勵性語氣**，讓學生不害怕犯錯
 
-            // 串流模式
-            const stream = chatWithOllama(messages, true);
-            for await (const chunk of stream) {
-              if (chunk.done) break;
-              if (chunk.message?.content) {
-                aiResponse += chunk.message.content;
+你擅長數學、物理、化學、統計、經濟、會計等科目。`;
+            } else {
+              systemPrompt = `你是一位專業的課輔老師，擅長數學、物理、化學、統計、經濟、會計等科目。請用清晰、詳細的方式解答學生的問題，並提供解題步驟。`;
+            }
+            
+            // 如果有提示級別請求，調整提示詞
+            if (input.hintLevel && input.hintLevel !== "none") {
+              if (input.hintLevel === "subtle") {
+                systemPrompt += "\n\n學生請求「小提示」：只給方向性的引導，不要透露具體步驟。";
+              } else if (input.hintLevel === "medium") {
+                systemPrompt += "\n\n學生請求「中等幫助」：給出具體的下一步提示，但不要直接給答案。";
+              } else if (input.hintLevel === "detailed") {
+                systemPrompt += "\n\n學生請求「詳細引導」：給出詳細的步驟說明，但仍然讓學生自己推導最後答案。";
               }
             }
+            
+            const messages = [
+              {
+                role: "system" as const,
+                content: systemPrompt,
+              },
+              ...context,
+            ];
+
+            if (fileContext) {
+              messages.push({
+                role: "user" as const,
+                content: fileContext,
+              });
+            }
+
+            // 串流模式
+            const stream = chatWithQwenStream({
+              apiKey: qwenApiKey,
+              model: "qwen-turbo",
+              messages,
+            });
+            
+            let lastContent = "";
+            for await (const content of stream) {
+              lastContent = content;
+            }
+            aiResponse = lastContent;
           } else {
             // 使用Manus AI (GPT-4o)
             modelName = "gpt-4o";
@@ -283,7 +329,7 @@ export const appRouter = router({
         } catch (error) {
           console.error("[Message] AI generation error:", error);
           aiResponse = "抱歉，生成回應時發生錯誤。請稍後再試。";
-          modelName = input.aiModel === "ollama" ? "qwen2.5:14b" : "gpt-4o";
+          modelName = input.aiModel === "qwen" ? "qwen-turbo" : "gpt-4o";
         }
 
         // 儲存AI回應
@@ -370,17 +416,14 @@ export const appRouter = router({
         // 提取檔案內容
         let extractedContent = "";
         try {
-          if (input.mimeType === 'application/pdf') {
-            extractedContent = await extractTextFromPDF(buffer);
-          } else if (input.mimeType.includes('word') || input.mimeType.includes('document')) {
-            extractedContent = await extractTextFromDOCX(buffer);
-          } else if (input.mimeType.startsWith('image/')) {
-            extractedContent = await extractTextFromImageBuffer(buffer);
-          } else if (input.mimeType === 'text/plain') {
-            extractedContent = buffer.toString('utf-8');
-          }
+          const result = await processUploadedFile(buffer, input.mimeType);
+          extractedContent = result.text;
         } catch (error) {
           console.error("[File] Extraction error:", error);
+          // 如果是不支援的格式，記錄錯誤訊息
+          if (error instanceof Error) {
+            extractedContent = `[檔案處理錯誤: ${error.message}]`;
+          }
         }
 
         // 儲存檔案記錄

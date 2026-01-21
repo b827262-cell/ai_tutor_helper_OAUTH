@@ -31,7 +31,7 @@ export default function Chat() {
   const conversationId = params?.id ? parseInt(params.id) : null;
 
   const [message, setMessage] = useState("");
-  const [aiModel, setAiModel] = useState<"ollama" | "manus">("ollama");
+  const [aiModel, setAiModel] = useState<"manus" | "qwen">("manus");
   const [teachingMode, setTeachingMode] = useState<"direct" | "socratic">("socratic");
   const [hintLevel, setHintLevel] = useState<"none" | "subtle" | "medium" | "detailed">("none");
   const [searchQuery, setSearchQuery] = useState("");
@@ -339,10 +339,10 @@ export default function Chat() {
                           <div className="flex items-start gap-2 mb-2">
                             {msg.role === "assistant" && (
                               <div className="flex items-center gap-1 text-xs text-muted-foreground">
-                                {msg.aiModel === "ollama" ? (
+                                {msg.aiModel === "qwen" ? (
                                   <>
-                                    <Home className="w-3 h-3" />
-                                    <span>本地Ollama</span>
+                                    <Cloud className="w-3 h-3" />
+                                    <span>千問 API</span>
                                   </>
                                 ) : (
                                   <>
@@ -392,21 +392,21 @@ export default function Chat() {
               <div className="mb-3 flex flex-wrap items-center gap-3">
                 <div className="flex items-center gap-2">
                   <span className="text-sm text-muted-foreground">AI模式:</span>
-                  <Select value={aiModel} onValueChange={(v: "ollama" | "manus") => setAiModel(v)}>
+                  <Select value={aiModel} onValueChange={(v: "manus" | "qwen") => setAiModel(v)}>
                     <SelectTrigger className="w-52">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="ollama">
-                        <div className="flex items-center gap-2">
-                          <Home className="w-4 h-4" />
-                          <span>本地Ollama (qwen2.5:14b)</span>
-                        </div>
-                      </SelectItem>
                       <SelectItem value="manus">
                         <div className="flex items-center gap-2">
                           <Cloud className="w-4 h-4" />
                           <span>Manus AI (GPT-4o)</span>
+                        </div>
+                      </SelectItem>
+                      <SelectItem value="qwen">
+                        <div className="flex items-center gap-2">
+                          <Cloud className="w-4 h-4" />
+                          <span>千問 API (qwen-turbo)</span>
                         </div>
                       </SelectItem>
                     </SelectContent>

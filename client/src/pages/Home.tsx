@@ -27,17 +27,11 @@ export default function Home() {
             <h1 className="text-2xl font-bold">AI課輔助教</h1>
           </div>
           <div className="flex items-center gap-4">
-            {user ? (
-              <>
-                <span className="text-sm text-muted-foreground">歡迎, {user.name}</span>
-                <Button onClick={() => setLocation("/chat")}>
-                  <MessageSquare className="w-4 h-4 mr-2" />
-                  開始對話
-                </Button>
-              </>
-            ) : (
-              <Button onClick={() => (window.location.href = getLoginUrl())}>登入</Button>
-            )}
+            {user && <span className="text-sm text-muted-foreground">歡迎, {user.name}</span>}
+            <Button onClick={() => setLocation("/chat")}>
+              <MessageSquare className="w-4 h-4 mr-2" />
+              開始對話
+            </Button>
           </div>
         </div>
       </nav>
@@ -53,35 +47,17 @@ export default function Home() {
             智能課輔，隨時隨地
           </h2>
           <p className="text-xl text-muted-foreground max-w-2xl mx-auto mb-8">
-            結合本地Ollama和雲端AI，提供專業的多科目解題服務。
+            結合強大的雲端AI模型，提供專業的多科目解題服務。
             支援數學、物理、化學、統計、經濟、會計等科目。
           </p>
-          {user ? (
-            <Button size="lg" onClick={() => setLocation("/chat")}>
-              <MessageSquare className="w-5 h-5 mr-2" />
-              開始學習
-            </Button>
-          ) : (
-            <Button size="lg" onClick={() => (window.location.href = getLoginUrl())}>
-              立即開始
-            </Button>
-          )}
+          <Button size="lg" onClick={() => setLocation("/chat")}>
+            <MessageSquare className="w-5 h-5 mr-2" />
+            立即開始
+          </Button>
         </div>
 
         {/* 功能特色 */}
-        <div className="grid md:grid-cols-3 gap-6 mb-16">
-          <Card>
-            <CardHeader>
-              <div className="w-12 h-12 rounded-lg bg-primary/10 flex items-center justify-center mb-4">
-                <HomeIcon className="w-6 h-6 text-primary" />
-              </div>
-              <CardTitle>本地Ollama</CardTitle>
-              <CardDescription>
-                使用qwen2.5:14b模型，本地運行，快速響應，數據不外傳
-              </CardDescription>
-            </CardHeader>
-          </Card>
-
+        <div className="grid md:grid-cols-2 gap-6 mb-16 max-w-3xl mx-auto">
           <Card>
             <CardHeader>
               <div className="w-12 h-12 rounded-lg bg-primary/10 flex items-center justify-center mb-4">
