@@ -36,6 +36,13 @@
       "when": 1768968111909,
       "tag": "0004_cheerful_sprite",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "5",
+      "when": 1768968898187,
+      "tag": "0005_hot_next_avengers",
+      "breakpoints": true
     }
   ]
 }

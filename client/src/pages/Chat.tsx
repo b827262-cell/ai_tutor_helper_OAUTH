@@ -31,7 +31,8 @@ export default function Chat() {
   const conversationId = params?.id ? parseInt(params.id) : null;
 
   const [message, setMessage] = useState("");
-  const [aiModel, setAiModel] = useState<"manus" | "qwen">("manus");
+  // 只使用 Manus AI (GPT-4o)
+  const aiModel = "manus";
   const [teachingMode, setTeachingMode] = useState<"direct" | "socratic">("socratic");
   const [hintLevel, setHintLevel] = useState<"none" | "subtle" | "medium" | "detailed">("none");
   const [searchQuery, setSearchQuery] = useState("");
@@ -339,17 +340,10 @@ export default function Chat() {
                           <div className="flex items-start gap-2 mb-2">
                             {msg.role === "assistant" && (
                               <div className="flex items-center gap-1 text-xs text-muted-foreground">
-                                {msg.aiModel === "qwen" ? (
                                   <>
-                                    <Cloud className="w-3 h-3" />
-                                    <span>千問 API</span>
-                                  </>
-                                ) : (
-                                  <>
-                                    <Cloud className="w-3 h-3" />
-                                    <span>Manus AI</span>
-                                  </>
-                                )}
+                                  <Cloud className="w-3 h-3" />
+                                  <span>Manus AI (GPT-4o)</span>
+                                </>
                               </div>
                             )}
                           </div>
@@ -388,29 +382,12 @@ export default function Chat() {
 
             {/* 輸入區域 */}
             <div className="border-t border-border p-4">
-              {/* AI模式選擇 */}
+              {/* AI模式說明 */}
               <div className="mb-3 flex flex-wrap items-center gap-3">
-                <div className="flex items-center gap-2">
-                  <span className="text-sm text-muted-foreground">AI模式:</span>
-                  <Select value={aiModel} onValueChange={(v: "manus" | "qwen") => setAiModel(v)}>
-                    <SelectTrigger className="w-52">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="manus">
-                        <div className="flex items-center gap-2">
-                          <Cloud className="w-4 h-4" />
-                          <span>Manus AI (GPT-4o)</span>
-                        </div>
-                      </SelectItem>
-                      <SelectItem value="qwen">
-                        <div className="flex items-center gap-2">
-                          <Cloud className="w-4 h-4" />
-                          <span>千問 API (qwen-turbo)</span>
-                        </div>
-                      </SelectItem>
-                    </SelectContent>
-                  </Select>
+                <div className="flex items-center gap-2 bg-primary/10 px-3 py-2 rounded-lg">
+                  <Cloud className="w-4 h-4 text-primary" />
+                  <span className="text-sm font-medium">Manus AI (GPT-4o)</span>
+                  <span className="text-xs text-muted-foreground ml-2">• 免費使用，包含在訂閱中</span>
                 </div>
                 
                 <div className="flex items-center gap-2">

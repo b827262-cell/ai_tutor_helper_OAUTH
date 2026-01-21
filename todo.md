@@ -195,4 +195,13 @@
 - [ ] 更新部署文檔說明雲端部署選項
 - [x] 移除 Ollama 相關代碼和依賴
 - [x] 測試 Manus AI 模式（系統正常運行）
-- [ ] 創建 checkpoint 並準備發佈
+- [x] 創建 checkpoint 並準備發佈（v1.7 雲端版本）
+
+## 簡化為只使用 Manus AI
+
+- [x] 移除千問 API 相關代碼（qwen.ts, qwen.test.ts）
+- [x] 從前端移除千問 API 選項
+- [x] 從後端路由移除千問 API 支援
+- [x] 從 schema 移除 qwen 選項
+- [x] 更新首頁和對話頁面說明，強調 GPT-4o 免費（包含在訂閱中）
+- [ ] 創建最終 checkpoint（v1.8 純 Manus AI 版本）

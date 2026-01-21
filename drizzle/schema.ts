@@ -65,7 +65,7 @@ export const messages = mysqlTable("messages", {
   content: text("content").notNull(),
   
   // AI模型資訊（僅assistant訊息）
-  aiModel: mysqlEnum("aiModel", ["manus", "qwen"]),
+  aiModel: mysqlEnum("aiModel", ["manus"]),
   modelName: varchar("modelName", { length: 100 }), // 如 "qwen2.5:14b" 或 "gpt-4o"
   
   // 附件資訊（JSON array）

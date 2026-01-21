@@ -46,9 +46,12 @@ export default function Home() {
           <h2 className="text-4xl md:text-5xl font-bold mb-4">
             智能課輔，隨時隨地
           </h2>
-          <p className="text-xl text-muted-foreground max-w-2xl mx-auto mb-8">
-            結合強大的雲端AI模型，提供專業的多科目解題服務。
+          <p className="text-xl text-muted-foreground max-w-2xl mx-auto mb-4">
+            採用 <span className="font-semibold text-primary">GPT-4o</span> 最強大模型，提供專業的多科目解題服務。
             支援數學、物理、化學、統計、經濟、會計等科目。
+          </p>
+          <p className="text-sm text-muted-foreground mb-8">
+            🎉 <span className="font-medium text-primary">完全免費使用</span>，只需維持 Manus 訂閱，無需額外付費
           </p>
           <Button size="lg" onClick={() => setLocation("/chat")}>
             <MessageSquare className="w-5 h-5 mr-2" />
@@ -63,9 +66,9 @@ export default function Home() {
               <div className="w-12 h-12 rounded-lg bg-primary/10 flex items-center justify-center mb-4">
                 <Cloud className="w-6 h-6 text-primary" />
               </div>
-              <CardTitle>Manus AI</CardTitle>
+              <CardTitle>Manus AI (GPT-4o)</CardTitle>
               <CardDescription>
-                整合GPT-4o雲端模型，提供更強大的推理和解題能力
+                最強大的雲端模型，免費使用（包含在 Manus 訂閱中），提供卓越的推理和解題能力
               </CardDescription>
             </CardHeader>
           </Card>
