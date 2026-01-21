@@ -212,6 +212,95 @@ export default function Chat() {
       return;
     }
 
+    // 前端檔案類型和限制檢查
+    for (const file of files) {
+      const fileName = file.name.toLowerCase();
+      const fileType = file.type;
+      const fileSize = file.size;
+
+      // 檢查檔案類型
+      const allowedTypes = [
+        'image/jpeg', 'image/png', 'image/gif', 'image/webp',
+        'application/pdf',
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'application/msword',
+        'text/plain'
+      ];
+      
+      const allowedExtensions = ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.pdf', '.doc', '.docx', '.txt'];
+      const hasValidExtension = allowedExtensions.some(ext => fileName.endsWith(ext));
+      const hasValidType = allowedTypes.includes(fileType);
+
+      if (!hasValidExtension && !hasValidType) {
+        toast.error(
+          `不支援的檔案類型：${file.name}\n\n` +
+          `支援的格式：\n` +
+          `• 圖片：JPG, PNG, GIF, WebP\n` +
+          `• 文件：PDF, Word (.doc/.docx), TXT`,
+          { duration: 6000 }
+        );
+        return;
+      }
+
+      // PDF 檔案頁數預估（基於檔案大小）
+      if (fileName.endsWith('.pdf') || fileType === 'application/pdf') {
+        // 一般 PDF 每頁約 50-200KB，我們使用保守估計 50KB/頁
+        const estimatedPages = Math.ceil(fileSize / (50 * 1024));
+        
+        if (estimatedPages > 10) {
+          toast.error(
+            `PDF 檔案 ${file.name} 預估有 ${estimatedPages} 頁，超過 10 頁限制。\n\n` +
+            `建議使用線上工具分割 PDF：\n` +
+            `• iLovePDF: https://www.ilovepdf.com/zh-tw/split_pdf\n` +
+            `• Smallpdf: https://smallpdf.com/tw/split-pdf\n\n` +
+            `或者，請只截圖/拍照您要問的那幾頁上傳。`,
+            { duration: 10000 }
+          );
+          return;
+        }
+        
+        if (estimatedPages > 2) {
+          toast.info(
+            `此 PDF 有約 ${estimatedPages} 頁，建議您明確指定要討論的頁數，\n` +
+            `例如：「請解釋第 3-4 頁的內容」`,
+            { duration: 6000 }
+          );
+        }
+      }
+
+      // Word 檔案字數預估（基於檔案大小）
+      if (fileName.endsWith('.doc') || fileName.endsWith('.docx') || 
+          fileType === 'application/msword' || 
+          fileType === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document') {
+        // 一般 Word 文件每 1000 字約 10-20KB，我們使用保守估計 10KB/1000字
+        const estimatedChars = Math.ceil(fileSize / (10 * 1024)) * 1000;
+        
+        if (estimatedChars > 2000) {
+          toast.error(
+            `Word 文件 ${file.name} 預估有 ${estimatedChars} 字，超過 2000 字限制。\n\n` +
+            `請只上傳包含問題的相關段落，或截圖/拍照上傳。`,
+            { duration: 8000 }
+          );
+          return;
+        }
+      }
+
+      // TXT 檔案字數預估（基於檔案大小）
+      if (fileName.endsWith('.txt') || fileType === 'text/plain') {
+        // TXT 文件每個字元約 1-2 bytes（UTF-8 中文 3 bytes），我們使用保守估計 2 bytes/字
+        const estimatedChars = Math.ceil(fileSize / 2);
+        
+        if (estimatedChars > 2000) {
+          toast.error(
+            `文字檔案 ${file.name} 預估有 ${estimatedChars} 字，超過 2000 字限制。\n\n` +
+            `請只上傳包含問題的相關段落。`,
+            { duration: 8000 }
+          );
+          return;
+        }
+      }
+    }
+
     setSelectedFiles([...selectedFiles, ...files]);
 
     for (const file of files) {
