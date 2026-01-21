@@ -954,26 +954,50 @@ export default function Chat() {
                 <div className="mb-3 flex flex-wrap gap-2">
                   <span className="text-xs text-muted-foreground">需要幫助？</span>
                   <Button
-                    variant={hintLevel === "subtle" ? "default" : "outline"}
+                    variant="outline"
                     size="sm"
                     className="h-7 text-xs"
-                    onClick={() => setHintLevel(hintLevel === "subtle" ? "none" : "subtle")}
+                    onClick={() => {
+                      if (!conversationId) {
+                        toast.error("請先建立對話");
+                        return;
+                      }
+                      setHintLevel("subtle");
+                      setMessage("👁️ 給我一個小提示");
+                      setTimeout(() => handleSendMessage(), 100);
+                    }}
                   >
                     👁️ 給我一個小提示
                   </Button>
                   <Button
-                    variant={hintLevel === "medium" ? "default" : "outline"}
+                    variant="outline"
                     size="sm"
                     className="h-7 text-xs"
-                    onClick={() => setHintLevel(hintLevel === "medium" ? "none" : "medium")}
+                    onClick={() => {
+                      if (!conversationId) {
+                        toast.error("請先建立對話");
+                        return;
+                      }
+                      setHintLevel("medium");
+                      setMessage("👋 我需要更多幫助");
+                      setTimeout(() => handleSendMessage(), 100);
+                    }}
                   >
                     👋 我需要更多幫助
                   </Button>
                   <Button
-                    variant={hintLevel === "detailed" ? "default" : "outline"}
+                    variant="outline"
                     size="sm"
                     className="h-7 text-xs"
-                    onClick={() => setHintLevel(hintLevel === "detailed" ? "none" : "detailed")}
+                    onClick={() => {
+                      if (!conversationId) {
+                        toast.error("請先建立對話");
+                        return;
+                      }
+                      setHintLevel("detailed");
+                      setMessage("📖 詳細引導我");
+                      setTimeout(() => handleSendMessage(), 100);
+                    }}
                   >
                     📖 詳細引導我
                   </Button>
