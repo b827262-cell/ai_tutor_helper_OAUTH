@@ -255,6 +255,20 @@ export async function getRecentMessages(
   return result.reverse(); // 返回正序
 }
 
+export async function getMessageCountByConversationId(conversationId: number): Promise<number> {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database not available");
+  }
+
+  const result = await db
+    .select({ count: sql<number>`count(*)` })
+    .from(messages)
+    .where(eq(messages.conversationId, conversationId));
+
+  return result[0]?.count || 0;
+}
+
 // ==================== 檔案操作 ====================
 
 export async function createConversationFile(data: InsertConversationFile): Promise<number> {

@@ -320,8 +320,9 @@ export const appRouter = router({
           totalTokens: tokenUsage.total_tokens,
         });
 
-        // 如果是第一次對話，自動生成標題
-        if (conversation.messageCount === 0 || !conversation.title || conversation.title === "新對話") {
+        // 如果是第一次對話（檢查訊息數量），自動生成標題
+        const messageCount = await db.getMessageCountByConversationId(input.conversationId);
+        if (messageCount <= 2 && (!conversation.title || conversation.title === "新對話")) {
           try {
             const titleResponse = await invokeLLM({
               messages: [
