@@ -903,7 +903,7 @@ export default function Chat() {
         </div>
 
             {/* 輸入區域 */}
-            <div className="border-t border-border p-4">
+            <div className="border-t border-border p-4 pb-8 md:pb-4">
               {/* 教學模式選擇 */}
               <div className="mb-3 flex flex-wrap items-center gap-3">
                 <div className="flex items-center gap-2">
