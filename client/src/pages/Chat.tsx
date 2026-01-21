@@ -4,6 +4,7 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Checkbox } from "@/components/ui/checkbox";
 import { trpc } from "@/lib/trpc";
 import {
   Bot,
@@ -23,6 +24,8 @@ import {
   Trash2,
   Upload,
   X,
+  Check,
+  Edit2,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useRoute } from "wouter";
@@ -63,6 +66,11 @@ export default function Chat() {
   const [imageRotations, setImageRotations] = useState<Record<string, number>>({});
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [conversationToDelete, setConversationToDelete] = useState<number | null>(null);
+  const [batchMode, setBatchMode] = useState(false);
+  const [selectedConversations, setSelectedConversations] = useState<Set<number>>(new Set());
+  const [batchDeleteDialogOpen, setBatchDeleteDialogOpen] = useState(false);
+  const [editingConversationId, setEditingConversationId] = useState<number | null>(null);
+  const [editingTitle, setEditingTitle] = useState("");
 
   const messagesEndRef = useRef<HTMLDivElement>(null);  
   
@@ -106,6 +114,15 @@ export default function Chat() {
     },
     onError: (error) => {
       toast.error("刪除失敗：" + error.message);
+    },
+  });
+  const updateTitleMutation = trpc.conversation.updateTitle.useMutation({
+    onSuccess: () => {
+      utils.conversation.list.invalidate();
+      toast.success("對話標題已更新");
+    },
+    onError: (error) => {
+      toast.error("更新失敗：" + error.message);
     },
   });
 
@@ -228,6 +245,66 @@ export default function Chat() {
     if (conversationToDelete) {
       deleteConversationMutation.mutate({ id: conversationToDelete });
     }
+  };
+
+  // 批量刪除
+  const toggleBatchMode = () => {
+    setBatchMode(!batchMode);
+    setSelectedConversations(new Set());
+  };
+
+  const toggleConversationSelection = (convId: number) => {
+    const newSelected = new Set(selectedConversations);
+    if (newSelected.has(convId)) {
+      newSelected.delete(convId);
+    } else {
+      newSelected.add(convId);
+    }
+    setSelectedConversations(newSelected);
+  };
+
+  const selectAllConversations = () => {
+    if (filteredConversations) {
+      const allIds = new Set(filteredConversations.map(c => c.id));
+      setSelectedConversations(allIds);
+    }
+  };
+
+  const handleBatchDelete = () => {
+    if (selectedConversations.size > 0) {
+      setBatchDeleteDialogOpen(true);
+    }
+  };
+
+  const handleConfirmBatchDelete = async () => {
+    const idsToDelete = Array.from(selectedConversations);
+    for (const id of idsToDelete) {
+      await deleteConversationMutation.mutateAsync({ id });
+    }
+    setBatchDeleteDialogOpen(false);
+    setBatchMode(false);
+    setSelectedConversations(new Set());
+    toast.success(`已刪除 ${idsToDelete.length} 個對話`);
+  };
+
+  // 重命名對話
+  const handleEditClick = (convId: number, currentTitle: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setEditingConversationId(convId);
+    setEditingTitle(currentTitle);
+  };
+
+  const handleSaveTitle = async (convId: number) => {
+    if (editingTitle.trim()) {
+      await updateTitleMutation.mutateAsync({ id: convId, title: editingTitle.trim() });
+      setEditingConversationId(null);
+      setEditingTitle("");
+    }
+  };
+
+  const handleCancelEdit = () => {
+    setEditingConversationId(null);
+    setEditingTitle("");
   };
 
   // 開始錄音
@@ -418,7 +495,7 @@ export default function Chat() {
 
         {/* 搜尋框 */}
         <div className="p-4 border-b border-border">
-          <div className="relative">
+          <div className="relative mb-3">
             <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-muted-foreground" />
             <Input
               placeholder="搜尋對話..."
@@ -426,6 +503,38 @@ export default function Chat() {
               onChange={(e) => setSearchQuery(e.target.value)}
               className="pl-10"
             />
+          </div>
+          {/* 批量操作按鈕 */}
+          <div className="flex gap-2">
+            <Button
+              variant={batchMode ? "secondary" : "outline"}
+              size="sm"
+              onClick={toggleBatchMode}
+              className="flex-1"
+            >
+              {batchMode ? "取消選擇" : "批量管理"}
+            </Button>
+            {batchMode && (
+              <>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={selectAllConversations}
+                  disabled={!filteredConversations || filteredConversations.length === 0}
+                >
+                  全選
+                </Button>
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  onClick={handleBatchDelete}
+                  disabled={selectedConversations.size === 0}
+                >
+                  <Trash2 className="w-4 h-4 mr-1" />
+                  刪除 ({selectedConversations.size})
+                </Button>
+              </>
+            )}
           </div>
         </div>
 
@@ -438,29 +547,109 @@ export default function Chat() {
           ) : filteredConversations && filteredConversations.length > 0 ? (
             <div className="p-2">
               {filteredConversations.map((conv) => (
-                <div key={conv.id} className="relative group">
-                  <Button
-                    variant={conversationId === conv.id ? "secondary" : "ghost"}
-                    className="w-full justify-start mb-1 h-auto py-3 pr-10"
-                    onClick={() => setLocation(`/chat/${conv.id}`)}
-                  >
-                    <MessageSquare className="w-4 h-4 mr-2 flex-shrink-0" />
-                    <div className="flex-1 text-left overflow-hidden">
-                      <p className="text-sm font-medium truncate">{conv.title || "新對話"}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {new Date(conv.lastMessageAt).toLocaleDateString("zh-TW")}
-                      </p>
+                <div key={conv.id} className="relative group flex items-start gap-2 mb-1">
+                  {/* 批量選擇 checkbox */}
+                  {batchMode && (
+                    <div className="pt-3">
+                      <Checkbox
+                        checked={selectedConversations.has(conv.id)}
+                        onCheckedChange={() => toggleConversationSelection(conv.id)}
+                      />
                     </div>
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="absolute right-1 top-1/2 -translate-y-1/2 h-8 w-8 hover:bg-destructive/10"
-                    onClick={(e) => handleDeleteClick(conv.id, e)}
-                    title="刪除對話"
-                  >
-                    <Trash2 className="w-4 h-4 text-destructive" />
-                  </Button>
+                  )}
+                  
+                  {/* 對話內容 */}
+                  <div className="flex-1 relative">
+                    <Button
+                      variant={conversationId === conv.id ? "secondary" : "ghost"}
+                      className="w-full justify-start h-auto py-3 pr-20"
+                      onClick={() => !batchMode && setLocation(`/chat/${conv.id}`)}
+                      disabled={batchMode}
+                    >
+                      <MessageSquare className="w-4 h-4 mr-2 flex-shrink-0" />
+                      <div className="flex-1 text-left overflow-hidden">
+                        {editingConversationId === conv.id ? (
+                          <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+                            <Input
+                              value={editingTitle}
+                              onChange={(e) => setEditingTitle(e.target.value)}
+                              className="h-7 text-sm"
+                              autoFocus
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") {
+                                  handleSaveTitle(conv.id);
+                                } else if (e.key === "Escape") {
+                                  handleCancelEdit();
+                                }
+                              }}
+                            />
+                          </div>
+                        ) : (
+                          <>
+                            <p className="text-sm font-medium truncate">{conv.title || "新對話"}</p>
+                            <p className="text-xs text-muted-foreground">
+                              {new Date(conv.lastMessageAt).toLocaleDateString("zh-TW")}
+                            </p>
+                          </>
+                        )}
+                      </div>
+                    </Button>
+                    
+                    {/* 操作按鈕 */}
+                    {!batchMode && (
+                      <div className="absolute right-1 top-1/2 -translate-y-1/2 flex gap-1">
+                        {editingConversationId === conv.id ? (
+                          <>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8 hover:bg-green-500/10"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleSaveTitle(conv.id);
+                              }}
+                              title="保存"
+                            >
+                              <Check className="w-4 h-4 text-green-600" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8 hover:bg-muted"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleCancelEdit();
+                              }}
+                              title="取消"
+                            >
+                              <X className="w-4 h-4" />
+                            </Button>
+                          </>
+                        ) : (
+                          <>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8 hover:bg-blue-500/10"
+                              onClick={(e) => handleEditClick(conv.id, conv.title || "新對話", e)}
+                              title="重命名"
+                            >
+                              <Edit2 className="w-4 h-4 text-blue-600" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8 hover:bg-destructive/10"
+                              onClick={(e) => handleDeleteClick(conv.id, e)}
+                              title="刪除對話"
+                            >
+                              <Trash2 className="w-4 h-4 text-destructive" />
+                            </Button>
+                          </>
+                        )}
+                      </div>
+                    )}
+                  </div>
                 </div>
               ))}
             </div>
@@ -842,6 +1031,27 @@ export default function Chat() {
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
               刪除
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* 批量刪除確認對話框 */}
+      <AlertDialog open={batchDeleteDialogOpen} onOpenChange={setBatchDeleteDialogOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>確認批量刪除</AlertDialogTitle>
+            <AlertDialogDescription>
+              您即將刪除 {selectedConversations.size} 個對話。此操作無法復原，所有選中對話的訊息都將永久刪除。
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>取消</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleConfirmBatchDelete}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              刪除 {selectedConversations.size} 個對話
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
