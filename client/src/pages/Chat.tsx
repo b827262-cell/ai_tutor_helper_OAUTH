@@ -229,7 +229,19 @@ export default function Chat() {
           });
 
           setUploadedFileIds((prev) => [...prev, result.fileId]);
-          toast.success(`${file.name} 上傳成功`);
+          
+          // 如果是 PDF 或 Word 檔案，顯示提取的文字內容
+          if (file.type === 'application/pdf' || file.type.includes('word')) {
+            const previewText = result.extractedContent.length > 200 
+              ? result.extractedContent.substring(0, 200) + '...' 
+              : result.extractedContent;
+            toast.success(
+              `${file.name} 上傳成功\n\n提取的內容預覽：\n${previewText}`,
+              { duration: 8000 }
+            );
+          } else {
+            toast.success(`${file.name} 上傳成功`);
+          }
         };
         reader.readAsDataURL(file);
       } catch (error) {

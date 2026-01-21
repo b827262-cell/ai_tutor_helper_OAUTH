@@ -231,7 +231,13 @@ export const appRouter = router({
 - 你可以直接查看和分析學生上傳的**圖片**（題目照片、手寫筆記等）
 - 你可以直接讀取和理解學生上傳的**PDF檔案**內容
 - 當學生上傳檔案時，檔案內容已經自動提取並包含在對話中，你可以直接引用和討論檔案內容
-- 不需要告訴學生你無法處理檔案，因為系統已經為你處理好了`;
+- 不需要告訴學生你無法處理檔案，因為系統已經為你處理好了
+
+**關於 PDF 檔案的重要原則**：
+1. **只根據 PDF 實際內容回答**：絕對不能編造或猜測 PDF 中沒有的內容
+2. **引用來源**：回答時請標註「根據 PDF 第 X 頁...」或「根據檔案中的 [XX] 段落...」
+3. **不確定時誠實說明**：如果 PDF 中沒有相關資訊，請說「我在 PDF 中沒有找到相關內容」，而不是猜測或編造
+4. **區分 PDF 內容和自己的知識**：如果需要補充說明，請明確標註「根據我的知識...」或「補充說明...」`;
             } else {
               // 直接模式
               systemPrompt = `你是一位專業的課輔老師，擅長數學、物理、化學、統計、經濟、會計等科目。請用清晰、詳細的方式解答學生的問題，並提供解題步驟。
@@ -240,7 +246,13 @@ export const appRouter = router({
 - 你可以直接查看和分析學生上傳的**圖片**（題目照片、手寫筆記等）
 - 你可以直接讀取和理解學生上傳的**PDF檔案**內容
 - 當學生上傳檔案時，檔案內容已經自動提取並包含在對話中，你可以直接引用和討論檔案內容
-- 不需要告訴學生你無法處理檔案，因為系統已經為你處理好了`;
+- 不需要告訴學生你無法處理檔案，因為系統已經為你處理好了
+
+**關於 PDF 檔案的重要原則**：
+1. **只根據 PDF 實際內容回答**：絕對不能編造或猜測 PDF 中沒有的內容
+2. **引用來源**：回答時請標註「根據 PDF 第 X 頁...」或「根據檔案中的 [XX] 段落...」
+3. **不確定時誠實說明**：如果 PDF 中沒有相關資訊，請說「我在 PDF 中沒有找到相關內容」，而不是猜測或編造
+4. **區分 PDF 內容和自己的知識**：如果需要補充說明，請明確標註「根據我的知識...」或「補充說明...」`;
             }
             
             // 如果有提示級別請求，調整提示詞
@@ -366,14 +378,37 @@ export const appRouter = router({
         const { url } = await storagePut(fileKey, buffer, input.mimeType);
 
         // 提取檔案內容
+        // 根據檔案副檔名修正 MIME type（備用方案）
+        let mimeType = input.mimeType;
+        const fileExtension = input.fileName.toLowerCase().split('.').pop();
+        if (fileExtension === 'pdf' && !mimeType.includes('pdf')) {
+          mimeType = 'application/pdf';
+          console.log('[File] Corrected MIME type to application/pdf based on file extension');
+        } else if ((fileExtension === 'docx' || fileExtension === 'doc') && !mimeType.includes('word')) {
+          mimeType = fileExtension === 'docx' 
+            ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+            : 'application/msword';
+          console.log(`[File] Corrected MIME type to ${mimeType} based on file extension`);
+        } else if (fileExtension === 'txt' && !mimeType.includes('text')) {
+          mimeType = 'text/plain';
+          console.log('[File] Corrected MIME type to text/plain based on file extension');
+        }
+
         let extractedContent = "";
         try {
-          const result = await processUploadedFile(buffer, input.mimeType);
+          const result = await processUploadedFile(buffer, mimeType);
           extractedContent = result.text;
         } catch (error) {
           console.error("[File] Extraction error:", error);
-          // 如果是不支援的格式，記錄錯誤訊息
+          // 如果是頁數超過限制或字數超過限制，直接拋出錯誤阻止上傳
           if (error instanceof Error) {
+            const errorMsg = error.message;
+            // 檢查是否是頁數或字數限制錯誤
+            if (errorMsg.includes('超過') && (errorMsg.includes('頁') || errorMsg.includes('字'))) {
+              // 直接拋出錯誤，阻止上傳
+              throw error;
+            }
+            // 其他錯誤（如格式不支援），記錄錯誤但仍然允許上傳
             extractedContent = `[檔案處理錯誤: ${error.message}]`;
           }
         }
@@ -384,7 +419,7 @@ export const appRouter = router({
           fileName: input.fileName,
           fileUrl: url,
           fileKey,
-          mimeType: input.mimeType,
+          mimeType, // 使用修正後的 MIME type
           fileSize: buffer.length,
           extractedContent,
         });

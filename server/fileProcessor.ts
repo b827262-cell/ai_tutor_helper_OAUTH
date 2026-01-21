@@ -36,9 +36,6 @@ export async function processUploadedFile(
   if (mimeType.startsWith('image/')) {
     text = await extractTextFromImageBuffer(buffer);
     fileType = 'image';
-  } else if (mimeType === 'text/plain') {
-    text = buffer.toString('utf-8');
-    fileType = 'text';
   } else if (mimeType === 'application/pdf') {
     // PDF 使用 pdfjs-dist 提取文字
     console.log('[FileProcessor] Processing PDF with pdfjs-dist, buffer size:', buffer.length);
@@ -51,10 +48,16 @@ export async function processUploadedFile(
         useSystemFonts: true,
       });
       const pdfDocument = await loadingTask.promise;
+      const totalPages = pdfDocument.numPages;
+      
+      // 檢查頁數限制
+      if (totalPages > 10) {
+        throw new Error(`PDF 有 ${totalPages} 頁，超過 10 頁限制。請使用線上工具分割：\n- iLovePDF: https://www.ilovepdf.com/zh-tw/split_pdf\n- Smallpdf: https://smallpdf.com/tw/split-pdf\n或者，請只截圖/拍照您要問的那幾頁上傳。`);
+      }
       
       // 提取所有頁面的文字
       const textParts: string[] = [];
-      for (let i = 1; i <= pdfDocument.numPages; i++) {
+      for (let i = 1; i <= totalPages; i++) {
         const page = await pdfDocument.getPage(i);
         const textContent = await page.getTextContent();
         const pageText = textContent.items
@@ -67,6 +70,11 @@ export async function processUploadedFile(
       
       text = textParts.join('\n\n');
       fileType = 'pdf';
+      
+      // 如果超過 2 頁，添加提示
+      if (totalPages > 2) {
+        text = `[此 PDF 有 ${totalPages} 頁，建議您明確指定要討論的頁數，例如：「請解釋第 3-4 頁的內容」]\n\n` + text;
+      }
       
       if (!text.trim()) {
         throw new Error('PDF中沒有可識別的文字，可能是掃描檔');
@@ -93,11 +101,34 @@ export async function processUploadedFile(
         throw new Error('Word文件中沒有可讀取的文字內容');
       }
       
+      // 檢查字數限制（2000 字）
+      const wordCount = text.length;
+      if (wordCount > 2000) {
+        throw new Error(`Word 文件有 ${wordCount} 字，超過 2000 字限制。請只上傳包含問題的相關段落，或截圖/拍照上傳。`);
+      }
+      
       console.log('[FileProcessor] Word text extracted successfully, length:', text.length);
     } catch (error: any) {
       console.error('[FileProcessor] Word extraction error:', error);
       throw new Error(`Word檔案讀取失敗: ${error.message}。請確認檔案格式正確。`);
     }
+  } else if (mimeType === 'text/plain') {
+    // 純文字檔案處理
+    console.log('[FileProcessor] Processing text file, buffer size:', buffer.length);
+    text = buffer.toString('utf-8');
+    fileType = 'text';
+    
+    if (!text.trim()) {
+      throw new Error('文字檔案中沒有內容');
+    }
+    
+    // 檢查字數限制（2000 字）
+    const wordCount = text.length;
+    if (wordCount > 2000) {
+      throw new Error(`文字檔案有 ${wordCount} 字，超過 2000 字限制。請只上傳包含問題的相關段落。`);
+    }
+    
+    console.log('[FileProcessor] Text file processed successfully, length:', text.length);
   } else {
     throw new Error(`不支援的檔案類型: ${mimeType}`);
   }
