@@ -173,13 +173,18 @@ export default function Chat() {
 
   // 發送訊息
   const handleSendMessage = async () => {
-    if (!message.trim() && selectedFiles.length === 0) return;
+    // 驗證：至少要有文字或圖片
+    if (!message.trim() && selectedFiles.length === 0) {
+      toast.error("請輸入訊息或上傳圖片");
+      return;
+    }
     if (!conversationId) {
       toast.error("請先建立對話");
       return;
     }
 
-    const content = message.trim();
+    // 如果只有圖片沒有文字，使用預設文字
+    const content = message.trim() || (selectedFiles.length > 0 ? "請幫我看看這張圖片" : "");
     const attachments = uploadedFileIds.map((fileId, index) => ({
       fileId,
       fileName: selectedFiles[index]?.name || "file",
