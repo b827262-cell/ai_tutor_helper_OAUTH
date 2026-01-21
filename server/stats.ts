@@ -190,15 +190,26 @@ export async function getAdminStats(startDate?: Date, endDate?: Date) {
     .map(([date, count]) => ({ date, count }))
     .sort((a, b) => a.date.localeCompare(b.date));
 
-  // Token 統計
+  // Token 統計（只統計有 token 數據的記錄）
+  const messageDateFilter = startDate && endDate
+    ? and(
+        gte(messages.createdAt, startDate),
+        sql`${messages.createdAt} <= ${endDate}`
+      )
+    : undefined;
+
+  const tokenStatsFilter = messageDateFilter
+    ? and(eq(messages.role, "assistant"), messageDateFilter, sql`${messages.totalTokens} > 0`)
+    : and(eq(messages.role, "assistant"), sql`${messages.totalTokens} > 0`);
+
   const tokenStats = await db
     .select({
-      totalTokens: sql<number>`sum(${messages.totalTokens})`,
-      inputTokens: sql<number>`sum(${messages.inputTokens})`,
-      outputTokens: sql<number>`sum(${messages.outputTokens})`,
+      totalTokens: sql<number>`COALESCE(sum(${messages.totalTokens}), 0)`,
+      inputTokens: sql<number>`COALESCE(sum(${messages.inputTokens}), 0)`,
+      outputTokens: sql<number>`COALESCE(sum(${messages.outputTokens}), 0)`,
     })
     .from(messages)
-    .where(eq(messages.role, "assistant"))
+    .where(tokenStatsFilter)
     .then((rows: any[]) => rows[0] || { totalTokens: 0, inputTokens: 0, outputTokens: 0 });
 
   // 計算市價（GPT-4o 價格）
