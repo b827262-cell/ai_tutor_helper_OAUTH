@@ -951,13 +951,13 @@ export default function Chat() {
               
               {/* 提示系統 */}
               {teachingMode === "socratic" && (
-                <div className="mb-3">
-                  <div className="mb-2 flex items-center gap-2">
+                <div className="mb-2">
+                  <div className="mb-2 flex items-center gap-1.5">
                     <span className="text-xs text-muted-foreground">需要幫助？</span>
                     <Button
                       variant="outline"
                       size="sm"
-                      className="h-7 text-xs"
+                      className="h-6 text-xs px-2 py-0"
                       onClick={() => {
                         if (!conversationId) {
                           toast.error("請先建立對話");
@@ -973,7 +973,7 @@ export default function Chat() {
                     <Button
                       variant="outline"
                       size="sm"
-                      className="h-7 text-xs"
+                      className="h-6 text-xs px-2 py-0"
                       onClick={() => {
                         if (!conversationId) {
                           toast.error("請先建立對話");
@@ -989,7 +989,7 @@ export default function Chat() {
                     <Button
                       variant="outline"
                       size="sm"
-                      className="h-7 text-xs"
+                      className="h-6 text-xs px-2 py-0"
                       onClick={() => {
                         if (!conversationId) {
                           toast.error("請先建立對話");
