@@ -190,7 +190,22 @@ export default function AdminDashboard() {
 
         {adminStatsQuery.isLoading ? (
           <div className="flex items-center justify-center py-12">
-            <Loader2 className="w-8 h-8 animate-spin" />
+            <div className="text-center">
+              <Loader2 className="w-8 h-8 animate-spin mx-auto mb-4" />
+              <p className="text-muted-foreground">載入統計數據中...</p>
+            </div>
+          </div>
+        ) : adminStatsQuery.isError ? (
+          <div className="flex items-center justify-center py-12">
+            <Card>
+              <CardContent className="pt-6">
+                <h2 className="text-xl font-bold mb-2 text-destructive">載入失敗</h2>
+                <p className="text-muted-foreground mb-4">
+                  {adminStatsQuery.error?.message || "無法載入統計數據，請稍後再試"}
+                </p>
+                <Button onClick={() => adminStatsQuery.refetch()}>重試</Button>
+              </CardContent>
+            </Card>
           </div>
         ) : stats ? (
           <div className="space-y-6">
@@ -240,6 +255,52 @@ export default function AdminDashboard() {
                 </CardContent>
               </Card>
             </div>
+
+            {/* Token 使用統計 */}
+            {stats.tokenStats && (
+              <Card className="border-2 border-primary/20">
+                <CardHeader>
+                  <CardTitle className="flex items-center gap-2">
+                    <BarChart3 className="w-5 h-5" />
+                    Token 使用統計
+                  </CardTitle>
+                  <CardDescription>
+                    系統總 Token 使用量和節省費用
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                    <div>
+                      <div className="text-sm text-muted-foreground mb-1">總 Token 使用量</div>
+                      <div className="text-3xl font-bold">
+                        {stats.tokenStats.totalTokens.toLocaleString()}
+                      </div>
+                      <div className="text-xs text-muted-foreground mt-1">
+                        輸入: {stats.tokenStats.inputTokens.toLocaleString()} | 輸出: {stats.tokenStats.outputTokens.toLocaleString()}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-sm text-muted-foreground mb-1">如果使用 OpenAI API</div>
+                      <div className="text-3xl font-bold line-through text-muted-foreground">
+                        ${stats.tokenStats.marketPrice.toFixed(2)}
+                      </div>
+                      <div className="text-xs text-muted-foreground mt-1">
+                        GPT-4o 市價
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-sm text-muted-foreground mb-1">使用 Manus AI</div>
+                      <div className="text-3xl font-bold text-green-600 dark:text-green-400">
+                        $0.00
+                      </div>
+                      <div className="text-xs text-green-600 dark:text-green-400 mt-1">
+                        🎉 節省 ${stats.tokenStats.savedCost.toFixed(2)}
+                      </div>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            )}
 
             {/* 每日對話趨勢 */}
             {stats.dailyTrend && stats.dailyTrend.length > 0 && (

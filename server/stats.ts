@@ -190,6 +190,20 @@ export async function getAdminStats(startDate?: Date, endDate?: Date) {
     .map(([date, count]) => ({ date, count }))
     .sort((a, b) => a.date.localeCompare(b.date));
 
+  // Token 統計
+  const tokenStats = await db
+    .select({
+      totalTokens: sql<number>`sum(${messages.totalTokens})`,
+      inputTokens: sql<number>`sum(${messages.inputTokens})`,
+      outputTokens: sql<number>`sum(${messages.outputTokens})`,
+    })
+    .from(messages)
+    .where(eq(messages.role, "assistant"))
+    .then((rows: any[]) => rows[0] || { totalTokens: 0, inputTokens: 0, outputTokens: 0 });
+
+  // 計算市價（GPT-4o 價格）
+  const marketPrice = (Number(tokenStats.inputTokens || 0) * 0.000005) + (Number(tokenStats.outputTokens || 0) * 0.000015);
+
   return {
     totalUsers: Number(totalUsers),
     totalConversations: Number(totalConversations),
@@ -203,6 +217,13 @@ export async function getAdminStats(startDate?: Date, endDate?: Date) {
       date: item.date,
       count: Number(item.count),
     })),
+    tokenStats: {
+      totalTokens: Number(tokenStats.totalTokens || 0),
+      inputTokens: Number(tokenStats.inputTokens || 0),
+      outputTokens: Number(tokenStats.outputTokens || 0),
+      marketPrice: marketPrice,
+      savedCost: marketPrice, // 節省的費用等於市價（因為 Manus 免費）
+    },
   };
 }
 

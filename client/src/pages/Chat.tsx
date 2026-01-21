@@ -22,7 +22,6 @@ import {
   Send,
   Upload,
   X,
-  Zap,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useRoute } from "wouter";
@@ -536,29 +535,7 @@ export default function Chat() {
                           )}
                           <Streamdown>{msg.content}</Streamdown>
                           {/* Token 使用統計（僅 AI 回應） */}
-                          {msg.role === "assistant" && msg.totalTokens && msg.totalTokens > 0 && (
-                            <div className="mt-3 pt-3 border-t border-border/50">
-                              <div className="flex items-center justify-between text-xs">
-                                <div className="flex items-center gap-2 text-muted-foreground">
-                                  <Zap className="w-3 h-3" />
-                                  <span>{msg.totalTokens.toLocaleString()} tokens</span>
-                                </div>
-                                <div className="flex items-center gap-3">
-                                  <div className="text-muted-foreground">
-                                    <span className="line-through">
-                                      市價: ${((msg.inputTokens || 0) * 0.000005 + (msg.outputTokens || 0) * 0.000015).toFixed(4)}
-                                    </span>
-                                  </div>
-                                  <div className="font-semibold text-green-600 dark:text-green-400">
-                                    您的費用: $0.00
-                                  </div>
-                                </div>
-                              </div>
-                              <div className="mt-1 text-xs text-muted-foreground">
-                                🎉 使用 Manus AI 完全免費，節省 {(((msg.inputTokens || 0) * 0.000005 + (msg.outputTokens || 0) * 0.000015) * 100).toFixed(0)}% 成本
-                              </div>
-                            </div>
-                          )}
+
                         </Card>
                       </div>
                     ))}
