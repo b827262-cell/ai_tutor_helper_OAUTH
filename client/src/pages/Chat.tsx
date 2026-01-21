@@ -1,5 +1,6 @@
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Button } from "@/components/ui/button";
+import { AudioWaveform } from "@/components/AudioWaveform";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -123,6 +124,16 @@ export default function Chat() {
     },
     onError: (error) => {
       toast.error("更新失敗：" + error.message);
+    },
+  });
+  const transcribeMutation = trpc.voice.transcribe.useMutation({
+    onSuccess: (result) => {
+      setMessage((prev) => prev + (prev ? ' ' : '') + result.text);
+      toast.success('語音轉文字完成');
+    },
+    onError: (error) => {
+      console.error('Transcription error:', error);
+      toast.error('語音轉文字失敗，請再試一次');
     },
   });
 
@@ -368,21 +379,11 @@ export default function Chat() {
         const base64Data = e.target?.result as string;
         const base64 = base64Data.split(',')[1];
 
-        try {
-          // 調用後端 API 進行語音轉文字
-          const transcribeMutation = trpc.voice.transcribe.useMutation();
-          const result = await transcribeMutation.mutateAsync({
-            audioData: base64,
-            mimeType: 'audio/webm',
-          });
-
-          // 將轉換後的文字填入輸入框
-          setMessage((prev) => prev + (prev ? ' ' : '') + result.text);
-          toast.success('語音轉文字完成');
-        } catch (error) {
-          console.error('Transcription error:', error);
-          toast.error('語音轉文字失敗，請再試一次');
-        }
+        // 使用已定義的 mutation
+        transcribeMutation.mutate({
+          audioData: base64,
+          mimeType: 'audio/webm',
+        });
       };
       reader.readAsDataURL(audioBlob);
     } catch (error) {
@@ -934,6 +935,12 @@ export default function Chat() {
                   className="hidden"
                   onChange={handleCameraCapture}
                 />
+                {/* 音波視覺效果 */}
+                {isRecording && (
+                  <div className="mb-3">
+                    <AudioWaveform mediaRecorder={mediaRecorder} isRecording={isRecording} />
+                  </div>
+                )}
                 <Button
                   variant="outline"
                   size="icon"
