@@ -52,12 +52,8 @@ export default function Home() {
           <h2 className="text-4xl md:text-5xl font-bold mb-4">
             隨身的智能助教，24 小時不間斷
           </h2>
-          <p className="text-xl text-muted-foreground max-w-2xl mx-auto mb-4">
-            採用 <span className="font-semibold text-primary">引導式學習法</span>，不直接給答案，引導你思考。
-            支援數學、物理、化學、統計、經濟、會計等科目，隨時隨地學習。
-          </p>
-          <p className="text-sm text-muted-foreground mb-8">
-            🎉 <span className="font-medium text-primary">完全免費使用</span>，只需維持 Manus 訂閱，無需額外付費
+          <p className="text-xl text-muted-foreground max-w-2xl mx-auto mb-8">
+            採用 <span className="font-semibold text-primary">引導式學習法</span>，不直接給答案，引導你思考，隨時隨地學習。
           </p>
           <Button size="lg" onClick={() => setLocation("/chat")}>
             <MessageSquare className="w-5 h-5 mr-2" />
