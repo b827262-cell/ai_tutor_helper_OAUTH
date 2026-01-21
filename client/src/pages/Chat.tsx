@@ -951,56 +951,58 @@ export default function Chat() {
               
               {/* 提示系統 */}
               {teachingMode === "socratic" && (
-                <div className="mb-3 flex flex-wrap gap-2">
-                  <span className="text-xs text-muted-foreground">需要幫助？</span>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="h-7 text-xs"
-                    onClick={() => {
-                      if (!conversationId) {
-                        toast.error("請先建立對話");
-                        return;
-                      }
-                      setHintLevel("subtle");
-                      setMessage("👁️ 給我一個小提示");
-                      setTimeout(() => handleSendMessage(), 100);
-                    }}
-                  >
-                    👁️ 給我一個小提示
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="h-7 text-xs"
-                    onClick={() => {
-                      if (!conversationId) {
-                        toast.error("請先建立對話");
-                        return;
-                      }
-                      setHintLevel("medium");
-                      setMessage("👋 我需要更多幫助");
-                      setTimeout(() => handleSendMessage(), 100);
-                    }}
-                  >
-                    👋 我需要更多幫助
-                  </Button>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="h-7 text-xs"
-                    onClick={() => {
-                      if (!conversationId) {
-                        toast.error("請先建立對話");
-                        return;
-                      }
-                      setHintLevel("detailed");
-                      setMessage("📖 詳細引導我");
-                      setTimeout(() => handleSendMessage(), 100);
-                    }}
-                  >
-                    📖 詳細引導我
-                  </Button>
+                <div className="mb-3">
+                  <div className="mb-2 flex items-center gap-2">
+                    <span className="text-xs text-muted-foreground">需要幫助？</span>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-7 text-xs"
+                      onClick={() => {
+                        if (!conversationId) {
+                          toast.error("請先建立對話");
+                          return;
+                        }
+                        setHintLevel("subtle");
+                        setMessage("👁️ 小提示");
+                        setTimeout(() => handleSendMessage(), 100);
+                      }}
+                    >
+                      👁️ 小提示
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-7 text-xs"
+                      onClick={() => {
+                        if (!conversationId) {
+                          toast.error("請先建立對話");
+                          return;
+                        }
+                        setHintLevel("medium");
+                        setMessage("👋 幫更多");
+                        setTimeout(() => handleSendMessage(), 100);
+                      }}
+                    >
+                      👋 幫更多
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-7 text-xs"
+                      onClick={() => {
+                        if (!conversationId) {
+                          toast.error("請先建立對話");
+                          return;
+                        }
+                        setHintLevel("detailed");
+                        setMessage("📖 引導我");
+                        setTimeout(() => handleSendMessage(), 100);
+                      }}
+                    >
+                      📖 引導我
+                    </Button>
+                  </div>
                 </div>
               )}
 
