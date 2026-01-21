@@ -13,6 +13,8 @@ import {
   Home,
   Loader2,
   MessageSquare,
+  Mic,
+  MicOff,
   PlusCircle,
   Search,
   Send,
@@ -41,6 +43,9 @@ export default function Chat() {
   const [uploadedFileIds, setUploadedFileIds] = useState<number[]>([]);
   const [isDragging, setIsDragging] = useState(false);
   const [showCamera, setShowCamera] = useState(false);
+  const [isRecording, setIsRecording] = useState(false);
+  const [recordingTime, setRecordingTime] = useState(0);
+  const [mediaRecorder, setMediaRecorder] = useState<MediaRecorder | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -168,6 +173,90 @@ export default function Chat() {
     const files = e.target.files;
     if (files && files.length > 0) {
       handleFileUpload(Array.from(files));
+    }
+  };
+
+  // 開始錄音
+  const startRecording = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const recorder = new MediaRecorder(stream);
+      const audioChunks: Blob[] = [];
+
+      recorder.ondataavailable = (event) => {
+        audioChunks.push(event.data);
+      };
+
+      recorder.onstop = async () => {
+        const audioBlob = new Blob(audioChunks, { type: 'audio/webm' });
+        await handleAudioTranscription(audioBlob);
+        stream.getTracks().forEach(track => track.stop());
+      };
+
+      recorder.start();
+      setMediaRecorder(recorder);
+      setIsRecording(true);
+      setRecordingTime(0);
+
+      // 錄音計時器（1分鐘限制）
+      const timer = setInterval(() => {
+        setRecordingTime((prev) => {
+          if (prev >= 60) {
+            stopRecording();
+            clearInterval(timer);
+            return 60;
+          }
+          return prev + 1;
+        });
+      }, 1000);
+
+      toast.success('開始錄音（最多1分鐘）');
+    } catch (error) {
+      console.error('Error starting recording:', error);
+      toast.error('無法啟動麥克風，請檢查權限設定');
+    }
+  };
+
+  // 停止錄音
+  const stopRecording = () => {
+    if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+      mediaRecorder.stop();
+      setIsRecording(false);
+      setRecordingTime(0);
+    }
+  };
+
+  // 語音轉文字
+  const handleAudioTranscription = async (audioBlob: Blob) => {
+    try {
+      toast.info('正在轉換語音為文字...');
+      
+      // 將 audio blob 轉換為 base64
+      const reader = new FileReader();
+      reader.onload = async (e) => {
+        const base64Data = e.target?.result as string;
+        const base64 = base64Data.split(',')[1];
+
+        try {
+          // 調用後端 API 進行語音轉文字
+          const transcribeMutation = trpc.voice.transcribe.useMutation();
+          const result = await transcribeMutation.mutateAsync({
+            audioData: base64,
+            mimeType: 'audio/webm',
+          });
+
+          // 將轉換後的文字填入輸入框
+          setMessage((prev) => prev + (prev ? ' ' : '') + result.text);
+          toast.success('語音轉文字完成');
+        } catch (error) {
+          console.error('Transcription error:', error);
+          toast.error('語音轉文字失敗，請再試一次');
+        }
+      };
+      reader.readAsDataURL(audioBlob);
+    } catch (error) {
+      console.error('Error handling audio:', error);
+      toast.error('處理語音檔案失敗');
     }
   };
 
@@ -552,6 +641,25 @@ export default function Chat() {
                   title="拍照"
                 >
                   <Camera className="w-4 h-4" />
+                </Button>
+                <Button
+                  variant={isRecording ? "destructive" : "outline"}
+                  size="icon"
+                  onClick={isRecording ? stopRecording : startRecording}
+                  title={isRecording ? `停止錄音 (${recordingTime}s)` : "錄音 (限制1分鐘)"}
+                >
+                  {isRecording ? (
+                    <>
+                      <MicOff className="w-4 h-4 animate-pulse" />
+                      {recordingTime > 0 && (
+                        <span className="absolute -top-1 -right-1 bg-destructive text-destructive-foreground text-xs rounded-full w-5 h-5 flex items-center justify-center">
+                          {recordingTime}
+                        </span>
+                      )}
+                    </>
+                  ) : (
+                    <Mic className="w-4 h-4" />
+                  )}
                 </Button>
                 <Input
                   placeholder="輸入訊息... (Ctrl+V可貼上圖片)"

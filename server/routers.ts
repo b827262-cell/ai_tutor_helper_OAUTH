@@ -544,6 +544,48 @@ export const appRouter = router({
         return getCommonKeywords();
       }),
   }),
+
+  // ==================== 語音轉文字 ====================
+  voice: router({
+    // 語音轉文字
+    transcribe: protectedProcedure
+      .input(
+        z.object({
+          audioData: z.string(), // base64 encoded audio
+          mimeType: z.string(),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        try {
+          // 將 base64 轉換為 Buffer
+          const audioBuffer = Buffer.from(input.audioData, 'base64');
+          
+          // 上傳到 S3 以便 Whisper API 可以訪問
+          const audioKey = `voice/${ctx.user.id}/${Date.now()}.webm`;
+          const { url: audioUrl } = await storagePut(audioKey, audioBuffer, input.mimeType);
+          
+          // 使用 Whisper API 進行語音識別
+          const { transcribeAudio } = await import('./_core/voiceTranscription');
+          const result = await transcribeAudio({
+            audioUrl,
+            language: 'zh', // 中文
+          });
+          
+          // 檢查是否為錯誤
+          if ('error' in result) {
+            throw new Error(result.error);
+          }
+          
+          return {
+            text: result.text,
+            language: result.language,
+          };
+        } catch (error: any) {
+          console.error('[Voice] Transcription error:', error);
+          throw new Error(`語音轉文字失敗: ${error.message}`);
+        }
+      }),
+  }),
 });
 
 export type AppRouter = typeof appRouter;

@@ -81,8 +81,23 @@ export async function processUploadedFile(
     mimeType === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' ||
     mimeType === 'application/msword'
   ) {
-    // Word 檔案暫不支援，建議轉換為 PDF
-    throw new Error('Word檔案暫不支援，請將Word轉換為 PDF 或圖片後上傳。');
+    // Word 檔案處理：使用 mammoth 提取文字
+    console.log('[FileProcessor] Processing Word document with mammoth, buffer size:', buffer.length);
+    try {
+      const mammoth = await import('mammoth');
+      const result = await mammoth.extractRawText({ buffer });
+      text = result.value;
+      fileType = 'word';
+      
+      if (!text.trim()) {
+        throw new Error('Word文件中沒有可讀取的文字內容');
+      }
+      
+      console.log('[FileProcessor] Word text extracted successfully, length:', text.length);
+    } catch (error: any) {
+      console.error('[FileProcessor] Word extraction error:', error);
+      throw new Error(`Word檔案讀取失敗: ${error.message}。請確認檔案格式正確。`);
+    }
   } else {
     throw new Error(`不支援的檔案類型: ${mimeType}`);
   }
@@ -108,6 +123,8 @@ export function isSupportedFileType(mimeType: string): boolean {
     'image/gif',
     'image/webp',
     'application/pdf',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'application/msword',
   ];
 
   return supported.includes(mimeType);
@@ -124,6 +141,8 @@ export function getFileTypeName(mimeType: string): string {
     'image/gif': 'GIF圖片',
     'image/webp': 'WebP圖片',
     'application/pdf': 'PDF文件',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'Word文件',
+    'application/msword': 'Word文件',
   };
 
   return typeMap[mimeType] || '未知格式';
