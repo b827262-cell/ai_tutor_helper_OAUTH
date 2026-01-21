@@ -804,6 +804,29 @@ export default function Chat() {
                   <p className="text-sm text-muted-foreground">{conversationQuery.data.subject}</p>
                 )}
               </div>
+              {/* 教學模式選擇器 */}
+              <div className="flex items-center gap-2">
+                <span className="text-sm text-muted-foreground hidden md:inline">教學模式:</span>
+                <Select value={teachingMode} onValueChange={(v: "direct" | "socratic") => setTeachingMode(v)}>
+                  <SelectTrigger className="w-36">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="socratic">
+                      <div className="flex items-center gap-2">
+                        <Bot className="w-4 h-4" />
+                        <span>🎯 引導式教學</span>
+                      </div>
+                    </SelectItem>
+                    <SelectItem value="direct">
+                      <div className="flex items-center gap-2">
+                        <MessageSquare className="w-4 h-4" />
+                        <span>💡 直接解答</span>
+                      </div>
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
 
             {/* 訊息列表 */}
@@ -923,36 +946,10 @@ export default function Chat() {
 
             {/* 輸入區域 */}
             <div className="border-t border-border p-4 pb-8 md:pb-4">
-              {/* 教學模式選擇 */}
-              <div className="mb-3 flex flex-wrap items-center gap-3">
-                <div className="flex items-center gap-2">
-                  <span className="text-sm text-muted-foreground">教學模式:</span>
-                  <Select value={teachingMode} onValueChange={(v: "direct" | "socratic") => setTeachingMode(v)}>
-                    <SelectTrigger className="w-44">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="socratic">
-                        <div className="flex items-center gap-2">
-                          <Bot className="w-4 h-4" />
-                          <span>🎯 引導式教學</span>
-                        </div>
-                      </SelectItem>
-                      <SelectItem value="direct">
-                        <div className="flex items-center gap-2">
-                          <MessageSquare className="w-4 h-4" />
-                          <span>💡 直接解答</span>
-                        </div>
-                      </SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-              
               {/* 提示系統 */}
               {teachingMode === "socratic" && (
-                <div className="mb-2">
-                  <div className="mb-2 flex items-center gap-1.5">
+                <div className="mb-3">
+                  <div className="flex items-center gap-1.5">
                     <span className="text-xs text-muted-foreground">需要幫助？</span>
                     <Button
                       variant="outline"
@@ -1055,33 +1052,58 @@ export default function Chat() {
               )}
 
               {/* 輸入框 */}
-              <div className="flex gap-2">
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  multiple
-                  accept="image/*,.pdf,.doc,.docx,.txt"
-                  className="hidden"
-                  onChange={(e) => {
-                    if (e.target.files) {
-                      handleFileUpload(Array.from(e.target.files));
+              <input
+                ref={fileInputRef}
+                type="file"
+                multiple
+                accept="image/*,.pdf,.doc,.docx,.txt"
+                className="hidden"
+                onChange={(e) => {
+                  if (e.target.files) {
+                    handleFileUpload(Array.from(e.target.files));
+                  }
+                }}
+              />
+              <input
+                ref={cameraInputRef}
+                type="file"
+                accept="image/*"
+                capture="environment"
+                className="hidden"
+                onChange={handleCameraCapture}
+              />
+              {/* 音波視覺效果 */}
+              {isRecording && (
+                <div className="mb-3">
+                  <AudioWaveform mediaRecorder={mediaRecorder} isRecording={isRecording} />
+                </div>
+              )}
+              
+              {/* 輸入訊息框（獨立一行） */}
+              <div className="mb-2">
+                <Textarea
+                  placeholder={isUploadingFiles ? "檔案上傳中，請稍候..." : "輸入訊息... (Ctrl+V可貼上圖片，Shift+Enter換行)"}
+                  value={message}
+                  onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => {
+                    setMessage(e.target.value);
+                    // 自動調整高度
+                    e.target.style.height = 'auto';
+                    e.target.style.height = Math.min(e.target.scrollHeight, 200) + 'px';
+                  }}
+                  onKeyDown={(e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+                    if (e.key === "Enter" && !e.shiftKey) {
+                      e.preventDefault();
+                      handleSendMessage();
                     }
                   }}
+                  disabled={sendMessageMutation.isPending || isUploadingFiles}
+                  className="w-full min-h-[40px] max-h-[200px] resize-none"
+                  rows={1}
                 />
-                <input
-                  ref={cameraInputRef}
-                  type="file"
-                  accept="image/*"
-                  capture="environment"
-                  className="hidden"
-                  onChange={handleCameraCapture}
-                />
-                {/* 音波視覺效果 */}
-                {isRecording && (
-                  <div className="mb-3">
-                    <AudioWaveform mediaRecorder={mediaRecorder} isRecording={isRecording} />
-                  </div>
-                )}
+              </div>
+              
+              {/* 功能按鈕列（獨立一行） */}
+              <div className="flex gap-2">
                 <Button
                   variant="outline"
                   size="icon"
@@ -1122,25 +1144,7 @@ export default function Chat() {
                     <Mic className="w-4 h-4" />
                   )}
                 </Button>
-                <Textarea
-                  placeholder={isUploadingFiles ? "檔案上傳中，請稍候..." : "輸入訊息... (Ctrl+V可貼上圖片，Shift+Enter換行)"}
-                  value={message}
-                  onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => {
-                    setMessage(e.target.value);
-                    // 自動調整高度
-                    e.target.style.height = 'auto';
-                    e.target.style.height = Math.min(e.target.scrollHeight, 200) + 'px';
-                  }}
-                  onKeyDown={(e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-                    if (e.key === "Enter" && !e.shiftKey) {
-                      e.preventDefault();
-                      handleSendMessage();
-                    }
-                  }}
-                  disabled={sendMessageMutation.isPending || isUploadingFiles}
-                  className="flex-1 min-h-[40px] max-h-[200px] resize-none"
-                  rows={1}
-                />
+                <div className="flex-1" />
                 <Button
                   onClick={handleSendMessage}
                   disabled={sendMessageMutation.isPending || (!message.trim() && selectedFiles.length === 0) || isUploadingFiles}
