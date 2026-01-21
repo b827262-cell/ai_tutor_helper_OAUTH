@@ -20,6 +20,7 @@ import {
   RotateCw,
   Search,
   Send,
+  Trash2,
   Upload,
   X,
 } from "lucide-react";
@@ -28,6 +29,16 @@ import { useLocation, useRoute } from "wouter";
 import { Streamdown } from "streamdown";
 import { toast } from "sonner";
 import { getLoginUrl } from "@/const";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 
 export default function Chat() {
   const { user } = useAuth();
@@ -50,6 +61,8 @@ export default function Chat() {
   const [mediaRecorder, setMediaRecorder] = useState<MediaRecorder | null>(null);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [imageRotations, setImageRotations] = useState<Record<string, number>>({});
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [conversationToDelete, setConversationToDelete] = useState<number | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);  
   
@@ -76,9 +89,25 @@ export default function Chat() {
   );
 
   // 突變
+  const utils = trpc.useUtils();
   const createConversationMutation = trpc.conversation.create.useMutation();
   const sendMessageMutation = trpc.message.send.useMutation();
   const uploadFileMutation = trpc.file.upload.useMutation();
+  const deleteConversationMutation = trpc.conversation.delete.useMutation({
+    onSuccess: () => {
+      utils.conversation.list.invalidate();
+      toast.success("對話已刪除");
+      // 如果刪除的是當前對話，跳轉到首頁
+      if (conversationToDelete === conversationId) {
+        setLocation("/chat");
+      }
+      setDeleteDialogOpen(false);
+      setConversationToDelete(null);
+    },
+    onError: (error) => {
+      toast.error("刪除失敗：" + error.message);
+    },
+  });
 
   // 自動滾動到最新訊息
   useEffect(() => {
@@ -185,6 +214,19 @@ export default function Chat() {
     const files = e.target.files;
     if (files && files.length > 0) {
       handleFileUpload(Array.from(files));
+    }
+  };
+
+  // 刪除對話
+  const handleDeleteClick = (convId: number, e: React.MouseEvent) => {
+    e.stopPropagation(); // 防止觸發對話切換
+    setConversationToDelete(convId);
+    setDeleteDialogOpen(true);
+  };
+
+  const handleConfirmDelete = () => {
+    if (conversationToDelete) {
+      deleteConversationMutation.mutate({ id: conversationToDelete });
     }
   };
 
@@ -396,20 +438,30 @@ export default function Chat() {
           ) : filteredConversations && filteredConversations.length > 0 ? (
             <div className="p-2">
               {filteredConversations.map((conv) => (
-                <Button
-                  key={conv.id}
-                  variant={conversationId === conv.id ? "secondary" : "ghost"}
-                  className="w-full justify-start mb-1 h-auto py-3"
-                  onClick={() => setLocation(`/chat/${conv.id}`)}
-                >
-                  <MessageSquare className="w-4 h-4 mr-2 flex-shrink-0" />
-                  <div className="flex-1 text-left overflow-hidden">
-                    <p className="text-sm font-medium truncate">{conv.title || "新對話"}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {new Date(conv.lastMessageAt).toLocaleDateString("zh-TW")}
-                    </p>
-                  </div>
-                </Button>
+                <div key={conv.id} className="relative group">
+                  <Button
+                    variant={conversationId === conv.id ? "secondary" : "ghost"}
+                    className="w-full justify-start mb-1 h-auto py-3 pr-10"
+                    onClick={() => setLocation(`/chat/${conv.id}`)}
+                  >
+                    <MessageSquare className="w-4 h-4 mr-2 flex-shrink-0" />
+                    <div className="flex-1 text-left overflow-hidden">
+                      <p className="text-sm font-medium truncate">{conv.title || "新對話"}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {new Date(conv.lastMessageAt).toLocaleDateString("zh-TW")}
+                      </p>
+                    </div>
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="absolute right-1 top-1/2 -translate-y-1/2 h-8 w-8 hover:bg-destructive/10"
+                    onClick={(e) => handleDeleteClick(conv.id, e)}
+                    title="刪除對話"
+                  >
+                    <Trash2 className="w-4 h-4 text-destructive" />
+                  </Button>
+                </div>
               ))}
             </div>
           ) : (
@@ -773,6 +825,27 @@ export default function Chat() {
           </div>
         )}
       </div>
+
+      {/* 刪除確認對話框 */}
+      <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>確認刪除對話</AlertDialogTitle>
+            <AlertDialogDescription>
+              此操作無法復原。刪除後，此對話的所有訊息都將永久刪除。
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>取消</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleConfirmDelete}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              刪除
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
