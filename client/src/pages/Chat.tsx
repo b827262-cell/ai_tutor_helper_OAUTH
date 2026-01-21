@@ -23,6 +23,7 @@ import { useEffect, useRef, useState } from "react";
 import { useLocation, useRoute } from "wouter";
 import { Streamdown } from "streamdown";
 import { toast } from "sonner";
+import { getLoginUrl } from "@/const";
 
 export default function Chat() {
   const { user } = useAuth();
@@ -215,10 +216,21 @@ export default function Chat() {
     conv.title?.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
+  // 登入檢查：未登入時跳轉到登入頁面
+  useEffect(() => {
+    if (!user) {
+      // 跳轉到 Manus OAuth 登入頁面
+      window.location.href = getLoginUrl();
+    }
+  }, [user]);
+
   if (!user) {
     return (
       <div className="min-h-screen flex items-center justify-center">
-        <p>請先登入</p>
+        <div className="text-center">
+          <Loader2 className="w-8 h-8 animate-spin mx-auto mb-4" />
+          <p className="text-muted-foreground">正在跳轉到登入頁面...</p>
+        </div>
       </div>
     );
   }

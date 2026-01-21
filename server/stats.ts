@@ -1,0 +1,292 @@
+/**
+ * 統計相關的資料庫查詢函數
+ */
+
+import { getDb } from "./db";
+import { conversations, messages, users } from "../drizzle/schema";
+import { eq, and, gte, sql, desc } from "drizzle-orm";
+
+/**
+ * 獲取用戶的學習統計
+ */
+export async function getUserStats(userId: number, startDate?: Date, endDate?: Date) {
+  const dateFilter = startDate && endDate
+    ? and(
+        gte(messages.createdAt, startDate),
+        sql`${messages.createdAt} <= ${endDate}`
+      )
+    : undefined;
+
+  // 獲取對話數量
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  const conversationCount = await db
+    .select({ count: sql<number>`count(*)` })
+    .from(conversations)
+    .where(eq(conversations.userId, userId))
+    .then((rows: any[]) => rows[0]?.count || 0);
+
+  // 獲取訊息數量（只計算用戶發送的）
+  const messageCountQuery = db
+    .select({ count: sql<number>`count(*)` })
+    .from(messages)
+    .innerJoin(conversations, eq(messages.conversationId, conversations.id))
+    .where(
+      and(
+        eq(conversations.userId, userId),
+        eq(messages.role, "user"),
+        dateFilter
+      )
+    );
+
+  const messageCount = await messageCountQuery.then((rows: any[]) => rows[0]?.count || 0); // 獲取科目分布
+  const subjectDistribution = await db
+    .select({
+      subject: conversations.subject,
+      count: sql<number>`count(*)`,
+    })
+    .from(conversations)
+    .where(eq(conversations.userId, userId))
+    .groupBy(conversations.subject)
+    .orderBy(desc(sql`count(*)`));
+
+  // 獲取學習時間（以分鐘為單位）
+  const studyMinutes = await db
+    .select({ total: sql<number>`sum(${conversations.studyMinutes})` })
+    .from(conversations)
+    .where(eq(conversations.userId, userId))
+    .then((rows: any[]) => rows[0]?.count || 0);
+
+  // 獲取每週學習趨勢（最近4週）
+  const fourWeeksAgo = new Date();
+  fourWeeksAgo.setDate(fourWeeksAgo.getDate() - 28);
+
+  const weeklyTrend = await db
+    .select({
+      week: sql<string>`DATE_FORMAT(${conversations.createdAt}, '%Y-%u')`,
+      count: sql<number>`count(*)`,
+      minutes: sql<number>`sum(${conversations.studyMinutes})`,
+    })
+    .from(conversations)
+    .where(
+      and(
+        eq(conversations.userId, userId),
+        gte(conversations.createdAt, fourWeeksAgo)
+      )
+    )
+    .groupBy(sql`DATE_FORMAT(${conversations.createdAt}, '%Y-%u')`)
+    .orderBy(sql`DATE_FORMAT(${conversations.createdAt}, '%Y-%u')`);
+
+  return {
+    conversationCount,
+    messageCount,
+    studyMinutes,
+    subjectDistribution: subjectDistribution.map((item: any) => ({
+      subject: item.subject || "未分類",
+      count: Number(item.count),
+    })),
+    weeklyTrend: weeklyTrend.map((item: any) => ({
+      week: item.week,
+      count: Number(item.count),
+      minutes: Number(item.minutes),
+    })),
+  };
+}
+
+/**
+ * 獲取管理員統計（全體數據）
+ */
+export async function getAdminStats(startDate?: Date, endDate?: Date) {
+  const dateFilter = startDate && endDate
+    ? and(
+        gte(conversations.createdAt, startDate),
+        sql`${conversations.createdAt} <= ${endDate}`
+      )
+    : undefined;
+
+  // 總用戶數
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  const totalUsers = await db
+    .select({ count: sql<number>`count(*)` })
+    .from(users)
+    .then((rows: any[]) => rows[0]?.count || 0);
+
+  // 總對話數
+  const totalConversations = await db
+    .select({ count: sql<number>`count(*)` })
+    .from(conversations)
+    .where(dateFilter)
+    .then((rows: any[]) => rows[0]?.count || 0);
+
+  // 總訊息數
+  const totalMessages = await db
+    .select({ count: sql<number>`count(*)` })
+    .from(messages)
+    .then((rows: any[]) => rows[0]?.count || 0);
+
+  // 科目分布
+  const subjectDistribution = await db
+    .select({
+      subject: conversations.subject,
+      count: sql<number>`count(*)`,
+    })
+    .from(conversations)
+    .where(dateFilter)
+    .groupBy(conversations.subject)
+    .orderBy(desc(sql`count(*)`))
+    .limit(10);
+
+  // 活躍用戶（最近7天有對話的用戶）
+  const sevenDaysAgo = new Date();
+  sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+
+  const activeUsers = await db
+    .select({ count: sql<number>`count(distinct ${conversations.userId})` })
+    .from(conversations)
+    .where(gte(conversations.lastMessageAt, sevenDaysAgo))
+    .then((rows: any[]) => rows[0]?.count || 0);
+
+  // 每日對話趨勢（最近30天）
+  const thirtyDaysAgo = new Date();
+  thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+
+  const dailyTrend = await db
+    .select({
+      date: sql<string>`DATE(${conversations.createdAt})`,
+      count: sql<number>`count(*)`,
+    })
+    .from(conversations)
+    .where(gte(conversations.createdAt, thirtyDaysAgo))
+    .groupBy(sql`DATE(${conversations.createdAt})`)
+    .orderBy(sql`DATE(${conversations.createdAt})`);
+
+  return {
+    totalUsers: Number(totalUsers),
+    totalConversations: Number(totalConversations),
+    totalMessages: Number(totalMessages),
+    activeUsers: Number(activeUsers),
+    subjectDistribution: subjectDistribution.map((item: any) => ({
+      subject: item.subject || "未分類",
+      count: Number(item.count),
+    })),
+    dailyTrend: dailyTrend.map((item: any) => ({
+      date: item.date,
+      count: Number(item.count),
+    })),
+  };
+}
+
+/**
+ * 獲取所有學生的問題列表（管理員用）
+ */
+export async function getAllQuestions(params: {
+  limit?: number;
+  offset?: number;
+  startDate?: Date;
+  endDate?: Date;
+  subject?: string;
+}) {
+  const { limit = 100, offset = 0, startDate, endDate, subject } = params;
+
+  const dateFilter = startDate && endDate
+    ? and(
+        gte(messages.createdAt, startDate),
+        sql`${messages.createdAt} <= ${endDate}`
+      )
+    : undefined;
+
+  const subjectFilter = subject ? eq(conversations.subject, subject) : undefined;
+
+  const filters = [
+    eq(messages.role, "user"),
+    dateFilter,
+    subjectFilter,
+  ].filter(Boolean);
+
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  const questions = await db
+    .select({
+      id: messages.id,
+      content: messages.content,
+      createdAt: messages.createdAt,
+      conversationId: conversations.id,
+      subject: conversations.subject,
+      userId: users.id,
+      userName: users.name,
+    })
+    .from(messages)
+    .innerJoin(conversations, eq(messages.conversationId, conversations.id))
+    .innerJoin(users, eq(conversations.userId, users.id))
+    .where(and(...filters))
+    .orderBy(desc(messages.createdAt))
+    .limit(limit)
+    .offset(offset);
+
+  // 獲取總數
+  const totalCount = await db
+    .select({ count: sql<number>`count(*)` })
+    .from(messages)
+    .innerJoin(conversations, eq(messages.conversationId, conversations.id))
+    .where(and(...filters))
+    .then((rows: any[]) => rows[0]?.count || 0);
+
+  return {
+    questions,
+    total: Number(totalCount),
+    limit,
+    offset,
+  };
+}
+
+/**
+ * 獲取常見問題關鍵字（簡單版本，基於內容長度和頻率）
+ */
+export async function getCommonKeywords(limit: number = 20) {
+  // 獲取最近的用戶訊息
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  const recentMessages = await db
+    .select({
+      content: messages.content,
+      subject: conversations.subject,
+    })
+    .from(messages)
+    .innerJoin(conversations, eq(messages.conversationId, conversations.id))
+    .where(eq(messages.role, "user"))
+    .orderBy(desc(messages.createdAt))
+    .limit(1000);
+
+  // 簡單的關鍵字提取（這裡可以後續優化使用 NLP）
+  const keywords: Record<string, { count: number; subjects: Set<string> }> = {};
+
+  recentMessages.forEach((msg: any) => {
+    // 提取較短的問題（可能是關鍵概念）
+    const words = msg.content
+      .split(/[\s,，。！？、；：]+/)
+      .filter((w: string) => w.length >= 2 && w.length <= 10);
+
+    words.forEach((word: string) => {
+      if (!keywords[word]) {
+        keywords[word] = { count: 0, subjects: new Set() };
+      }
+      keywords[word].count++;
+      if (msg.subject) {
+        keywords[word].subjects.add(msg.subject);
+      }
+    });
+  });
+
+  // 排序並返回前N個
+  const sortedKeywords = Object.entries(keywords)
+    .map(([keyword, data]) => ({
+      keyword,
+      count: data.count,
+      subjects: Array.from(data.subjects),
+    }))
+    .sort((a, b) => b.count - a.count)
+    .slice(0, limit);
+
+  return sortedKeywords;
+}

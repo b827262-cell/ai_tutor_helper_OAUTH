@@ -2,7 +2,7 @@ import { useAuth } from "@/_core/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { getLoginUrl } from "@/const";
-import { Bot, Brain, Cloud, FileText, Home as HomeIcon, MessageSquare, Zap } from "lucide-react";
+import { BarChart3, Bot, Brain, Cloud, FileText, Home as HomeIcon, MessageSquare, Zap } from "lucide-react";
 import { useLocation } from "wouter";
 
 export default function Home() {
@@ -69,6 +69,18 @@ export default function Home() {
               <CardTitle>Manus AI (GPT-4o)</CardTitle>
               <CardDescription>
                 最強大的雲端模型，免費使用（包含在 Manus 訂閱中），提供卓越的推理和解題能力
+              </CardDescription>
+            </CardHeader>
+          </Card>
+
+          <Card className="cursor-pointer hover:border-primary transition-colors" onClick={() => setLocation("/dashboard")}>
+            <CardHeader>
+              <div className="w-12 h-12 rounded-lg bg-primary/10 flex items-center justify-center mb-4">
+                <BarChart3 className="w-6 h-6 text-primary" />
+              </div>
+              <CardTitle>學習統計</CardTitle>
+              <CardDescription>
+                查看你的學習時間、解題數量、科目分布等統計資訊，追蹤學習進度
               </CardDescription>
             </CardHeader>
           </Card>

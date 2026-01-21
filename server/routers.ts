@@ -448,6 +448,90 @@ export const appRouter = router({
       return checkOllamaHealth();
     }),
   }),
+
+  // ==================== 統計功能 ====================
+  stats: router({
+    // 獲取用戶個人統計
+    getUserStats: protectedProcedure
+      .input(
+        z.object({
+          startDate: z.string().optional(),
+          endDate: z.string().optional(),
+        })
+      )
+      .query(async ({ ctx, input }) => {
+        const { getUserStats } = await import("./stats");
+        const startDate = input.startDate ? new Date(input.startDate) : undefined;
+        const endDate = input.endDate ? new Date(input.endDate) : undefined;
+        return getUserStats(ctx.user.id, startDate, endDate);
+      }),
+
+    // 獲取管理員統計（全體數據）
+    getAdminStats: protectedProcedure
+      .input(
+        z.object({
+          startDate: z.string().optional(),
+          endDate: z.string().optional(),
+        })
+      )
+      .query(async ({ ctx, input }) => {
+        // 檢查是否為管理員
+        if (ctx.user.role !== "admin") {
+          throw new Error("Unauthorized: Admin only");
+        }
+
+        const { getAdminStats } = await import("./stats");
+        const startDate = input.startDate ? new Date(input.startDate) : undefined;
+        const endDate = input.endDate ? new Date(input.endDate) : undefined;
+        return getAdminStats(startDate, endDate);
+      }),
+
+    // 獲取所有學生問題列表（管理員用）
+    getAllQuestions: protectedProcedure
+      .input(
+        z.object({
+          limit: z.number().optional(),
+          offset: z.number().optional(),
+          startDate: z.string().optional(),
+          endDate: z.string().optional(),
+          subject: z.string().optional(),
+        })
+      )
+      .query(async ({ ctx, input }) => {
+        // 檢查是否為管理員
+        if (ctx.user.role !== "admin") {
+          throw new Error("Unauthorized: Admin only");
+        }
+
+        const { getAllQuestions } = await import("./stats");
+        const startDate = input.startDate ? new Date(input.startDate) : undefined;
+        const endDate = input.endDate ? new Date(input.endDate) : undefined;
+        return getAllQuestions({
+          limit: input.limit,
+          offset: input.offset,
+          startDate,
+          endDate,
+          subject: input.subject,
+        });
+      }),
+
+    // 獲取常見問題關鍵字（管理員用）
+    getCommonKeywords: protectedProcedure
+      .input(
+        z.object({
+          limit: z.number().optional(),
+        })
+      )
+      .query(async ({ ctx }) => {
+        // 檢查是否為管理員
+        if (ctx.user.role !== "admin") {
+          throw new Error("Unauthorized: Admin only");
+        }
+
+        const { getCommonKeywords } = await import("./stats");
+        return getCommonKeywords();
+      }),
+  }),
 });
 
 export type AppRouter = typeof appRouter;
