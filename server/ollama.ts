@@ -130,23 +130,38 @@ export async function generateResponse(
 }
 
 /**
- * Extract text from image using Ollama vision capability
+ * Extract text from image using Manus AI Vision (GPT-4o)
  */
 export async function extractTextFromImage(base64Image: string): Promise<string> {
-  const messages: OllamaMessage[] = [
-    {
-      role: 'system',
-      content: '你是一個專業的OCR助手。請仔細識別圖片中的所有文字內容，包括數學公式、化學符號、統計符號等特殊符號。保持原有的格式和結構。',
-    },
-    {
-      role: 'user',
-      content: '請識別這張圖片中的所有文字和符號內容：',
-      images: [base64Image],
-    },
-  ];
+  // 使用 Manus AI (GPT-4o) 的 Vision 功能
+  const { invokeLLM } = await import('./_core/llm');
+  
+  const response = await invokeLLM({
+    messages: [
+      {
+        role: 'system',
+        content: '你是一個專業的OCR助手。請仔細識別圖片中的所有文字內容，包括數學公式、化學符號、統計符號等特殊符號。保持原有的格式和結構。直接輸出識別的文字，不需要額外的說明。',
+      },
+      {
+        role: 'user',
+        content: [
+          {
+            type: 'text' as const,
+            text: '請識別這張圖片中的所有文字和符號內容：',
+          },
+          {
+            type: 'image_url' as const,
+            image_url: {
+              url: `data:image/jpeg;base64,${base64Image}`,
+            },
+          },
+        ] as const,
+      },
+    ],
+  });
 
-  const response = await generateResponse(messages);
-  return response.message.content;
+  const content = response.choices[0].message.content;
+  return typeof content === 'string' ? content : '';
 }
 
 /**

@@ -260,4 +260,65 @@
 - [x] 更新系統提示詞，告訴 AI 它可以處理圖片和 PDF
 - [x] 移除「無法處理 PDF」的錯誤提示
 - [x] 測試圖片和 PDF 上傳（TypeScript 編譯通過，系統正常運行）
-- [ ] 創建 checkpoint
+- [x] 創建 checkpoint（v1.10.1 - 92099fa1）
+
+## Word 文件支援
+
+- [x] 安裝 mammoth 套件（用於提取 .docx 文字）
+- [x] 修改 fileProcessor.ts 添加 Word 文件處理
+- [x] 更新支援的檔案類型列表
+- [ ] 測試 Word 文件上傳
+
+## 檔案預覽功能
+
+- [x] 修改前端顯示已上傳檔案的縮圖
+- [x] 為不同檔案類型顯示適當的圖標（圖片顯示縮圖，PDF/Word 顯示圖標）
+- [x] 添加檔案名稱和大小顯示
+- [x] 添加刪除已上傳檔案的功能
+
+## 多檔案同時上傳
+
+- [ ] 修改前端檔案選擇器支援多選
+- [ ] 修改前端狀態管理支援多個檔案
+- [ ] 修改後端 API 支援接收多個檔案
+- [ ] 修改 AI 提示詞處理多個檔案內容
+- [ ] 測試多檔案上傳和分析
+
+## 最終測試
+
+- [ ] 測試所有檔案類型（圖片、PDF、Word）
+- [ ] 測試多檔案上傳
+- [ ] 測試檔案預覽和刪除
+- [ ] 創建最終 checkpoint
+
+## 修復 PDF 處理錯誤
+
+- [ ] 檢查 pdf-parse 模組導入問題
+- [ ] 測試 pdf-parse 是否能正常工作
+- [ ] 添加更詳細的錯誤日誌
+- [ ] 修復 PDF 文字提取邏輯
+- [ ] 測試實際 PDF 檔案上傳
+
+## 修復 pdf-parse 模組導入問題
+
+- [ ] 移除 pdf-parse 套件（ESM 不相容）
+- [ ] 改用 GPT-4o Vision 直接識別 PDF（將 PDF 當作圖片）
+- [ ] 或使用其他 ESM 相容的 PDF 處理庫
+- [ ] 測試 PDF 上傳功能
+
+## 修復 PDF 和圖片處理功能（v1.11）
+
+- [x] 移除 Word 檔案支援（暫時不支援）
+- [x] 修復圖片 OCR 功能：改用 Manus AI Vision (GPT-4o)
+- [x] 修復 PDF 處理功能：改用 pdfjs-dist legacy build
+- [x] 移除 pdf-parse 套件（ESM 不相容）
+- [x] 安裝 pdfjs-dist 套件
+- [x] 修改 fileProcessor.ts 使用 pdfjs-dist/legacy/build/pdf.mjs
+- [x] 修改 ollama.ts 的 extractTextFromImage 使用 Manus AI Vision
+- [x] 創建檔案處理測試（fileProcessor.test.ts）
+- [x] 創建 PDF 處理整合測試（pdfProcessing.test.ts）
+- [x] 測試 PDF 文字提取功能（成功提取測試 PDF 文字）
+- [x] 測試純文字檔案處理（通過）
+- [x] 測試檔案類型檢查（通過）
+- [x] 運行所有測試（27/30 通過，3 個失敗是資料庫重複鍵問題）
+- [ ] 創建 checkpoint（v1.11）

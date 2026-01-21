@@ -465,23 +465,48 @@ export default function Chat() {
               {/* 已選檔案 */}
               {selectedFiles.length > 0 && (
                 <div className="mb-3 flex flex-wrap gap-2">
-                  {selectedFiles.map((file, idx) => (
-                    <div key={idx} className="flex items-center gap-2 bg-muted px-3 py-1 rounded-md text-sm">
-                      <FileText className="w-4 h-4" />
-                      <span>{file.name}</span>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-5 w-5"
-                        onClick={() => {
-                          setSelectedFiles(selectedFiles.filter((_, i) => i !== idx));
-                          setUploadedFileIds(uploadedFileIds.filter((_, i) => i !== idx));
-                        }}
-                      >
-                        <X className="w-3 h-3" />
-                      </Button>
-                    </div>
-                  ))}
+                  {selectedFiles.map((file, idx) => {
+                    const isImage = file.type.startsWith('image/');
+                    const previewUrl = isImage ? URL.createObjectURL(file) : null;
+                    
+                    return (
+                      <div key={idx} className="relative group">
+                        <div className="flex items-center gap-2 bg-muted px-3 py-2 rounded-lg text-sm border border-border hover:border-primary transition-colors">
+                          {isImage && previewUrl ? (
+                            <img 
+                              src={previewUrl} 
+                              alt={file.name}
+                              className="w-12 h-12 object-cover rounded"
+                              onLoad={() => URL.revokeObjectURL(previewUrl)}
+                            />
+                          ) : (
+                            <div className="w-12 h-12 flex items-center justify-center bg-background rounded">
+                              <FileText className="w-6 h-6 text-muted-foreground" />
+                            </div>
+                          )}
+                          <div className="flex flex-col min-w-0">
+                            <span className="font-medium truncate max-w-[150px]" title={file.name}>
+                              {file.name}
+                            </span>
+                            <span className="text-xs text-muted-foreground">
+                              {(file.size / 1024).toFixed(1)} KB
+                            </span>
+                          </div>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-6 w-6 ml-2"
+                            onClick={() => {
+                              setSelectedFiles(selectedFiles.filter((_, i) => i !== idx));
+                              setUploadedFileIds(uploadedFileIds.filter((_, i) => i !== idx));
+                            }}
+                          >
+                            <X className="w-4 h-4" />
+                          </Button>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               )}
 

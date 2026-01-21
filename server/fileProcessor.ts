@@ -4,9 +4,6 @@
  */
 
 import { extractTextFromImage } from './ollama';
-import { createRequire } from 'module';
-const require = createRequire(import.meta.url);
-const pdfParse = require('pdf-parse');
 
 export interface ExtractedContent {
   text: string;
@@ -43,26 +40,49 @@ export async function processUploadedFile(
     text = buffer.toString('utf-8');
     fileType = 'text';
   } else if (mimeType === 'application/pdf') {
+    // PDF 使用 pdfjs-dist 提取文字
+    console.log('[FileProcessor] Processing PDF with pdfjs-dist, buffer size:', buffer.length);
     try {
-      const pdfData = await pdfParse(buffer);
-      text = pdfData.text.trim();
+      // 使用 legacy build for Node.js
+      const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+      // 加載 PDF 文件
+      const loadingTask = pdfjs.getDocument({
+        data: new Uint8Array(buffer),
+        useSystemFonts: true,
+      });
+      const pdfDocument = await loadingTask.promise;
       
-      if (!text || text.length < 10) {
-        throw new Error('PDF檔案中沒有可讀取的文字，可能是掃描檔。請將PDF轉換為圖片後上傳。');
+      // 提取所有頁面的文字
+      const textParts: string[] = [];
+      for (let i = 1; i <= pdfDocument.numPages; i++) {
+        const page = await pdfDocument.getPage(i);
+        const textContent = await page.getTextContent();
+        const pageText = textContent.items
+          .map((item: any) => item.str)
+          .join(' ');
+        if (pageText.trim()) {
+          textParts.push(`--- 第 ${i} 頁 ---\n${pageText}`);
+        }
       }
       
+      text = textParts.join('\n\n');
       fileType = 'pdf';
-    } catch (error: any) {
-      if (error.message.includes('掃描檔')) {
-        throw error;
+      
+      if (!text.trim()) {
+        throw new Error('PDF中沒有可識別的文字，可能是掃描檔');
       }
-      throw new Error('PDF檔案讀取失敗，請嘗試將PDF轉換為圖片後上傳');
+      
+      console.log('[FileProcessor] PDF text extracted successfully, length:', text.length);
+    } catch (error: any) {
+      console.error('[FileProcessor] PDF extraction error:', error);
+      throw new Error(`PDF檔案讀取失敗: ${error.message}。如果是掃描檔PDF，請轉換為圖片後上傳。`);
     }
   } else if (
     mimeType === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' ||
     mimeType === 'application/msword'
   ) {
-    throw new Error('Word檔案暫不支援，請將內容複製為純文字或截圖上傳');
+    // Word 檔案暫不支援，建議轉換為 PDF
+    throw new Error('Word檔案暫不支援，請將Word轉換為 PDF 或圖片後上傳。');
   } else {
     throw new Error(`不支援的檔案類型: ${mimeType}`);
   }
@@ -104,9 +124,6 @@ export function getFileTypeName(mimeType: string): string {
     'image/gif': 'GIF圖片',
     'image/webp': 'WebP圖片',
     'application/pdf': 'PDF文件',
-    'application/vnd.openxmlformats-officedocument.wordprocessingml.document':
-      'Word文件（暫不支援）',
-    'application/msword': 'Word文件（暫不支援）',
   };
 
   return typeMap[mimeType] || '未知格式';
