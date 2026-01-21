@@ -1,10 +1,12 @@
 /**
- * 檔案處理工具（簡化版）
- * 支援：圖片（透過Ollama vision）、純文字
- * 暫時移除：PDF、Word處理（避免依賴問題）
+ * 檔案處理工具
+ * 支援：圖片（Manus AI vision）、純文字、PDF（文字提取）
  */
 
 import { extractTextFromImage } from './ollama';
+import { createRequire } from 'module';
+const require = createRequire(import.meta.url);
+const pdfParse = require('pdf-parse');
 
 export interface ExtractedContent {
   text: string;
@@ -41,7 +43,21 @@ export async function processUploadedFile(
     text = buffer.toString('utf-8');
     fileType = 'text';
   } else if (mimeType === 'application/pdf') {
-    throw new Error('PDF檔案暫不支援，請將PDF轉換為圖片後上傳');
+    try {
+      const pdfData = await pdfParse(buffer);
+      text = pdfData.text.trim();
+      
+      if (!text || text.length < 10) {
+        throw new Error('PDF檔案中沒有可讀取的文字，可能是掃描檔。請將PDF轉換為圖片後上傳。');
+      }
+      
+      fileType = 'pdf';
+    } catch (error: any) {
+      if (error.message.includes('掃描檔')) {
+        throw error;
+      }
+      throw new Error('PDF檔案讀取失敗，請嘗試將PDF轉換為圖片後上傳');
+    }
   } else if (
     mimeType === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' ||
     mimeType === 'application/msword'
@@ -71,6 +87,7 @@ export function isSupportedFileType(mimeType: string): boolean {
     'image/png',
     'image/gif',
     'image/webp',
+    'application/pdf',
   ];
 
   return supported.includes(mimeType);
@@ -86,7 +103,7 @@ export function getFileTypeName(mimeType: string): string {
     'image/png': 'PNG圖片',
     'image/gif': 'GIF圖片',
     'image/webp': 'WebP圖片',
-    'application/pdf': 'PDF文件（暫不支援）',
+    'application/pdf': 'PDF文件',
     'application/vnd.openxmlformats-officedocument.wordprocessingml.document':
       'Word文件（暫不支援）',
     'application/msword': 'Word文件（暫不支援）',

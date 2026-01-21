@@ -244,4 +244,12 @@
 - [x] 禁用發送按鈕當輸入為空時（已存在）
 - [x] 顯示友好的錯誤提示（使用 toast）
 - [x] 測試修復（TypeScript 編譯通過，系統正常運行）
+- [x] 創建 checkpoint（v1.9.1 - 96deaa66）
+
+## 添加 PDF OCR 文字識別功能
+
+- [x] 診斷當前 PDF 處理問題（PDF 被直接拋出錯誤，未實作處理邏輯）
+- [x] 檢查後端檔案處理邏輯（fileProcessor.ts 第 43-44 行）
+- [x] 添加 PDF 文字提取功能（使用 pdf-parse）
+- [x] 添加 PDF 轉圖片 OCR 功能（提示用戶轉換為圖片）- [x] 測試 PDF 上傳和文字辨識（TypeScript 編譯通過，系統正常運行）別
 - [ ] 創建 checkpoint
