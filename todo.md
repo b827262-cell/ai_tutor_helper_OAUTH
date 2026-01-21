@@ -252,4 +252,12 @@
 - [x] 檢查後端檔案處理邏輯（fileProcessor.ts 第 43-44 行）
 - [x] 添加 PDF 文字提取功能（使用 pdf-parse）
 - [x] 添加 PDF 轉圖片 OCR 功能（提示用戶轉換為圖片）- [x] 測試 PDF 上傳和文字辨識（TypeScript 編譯通過，系統正常運行）別
+- [x] 創建 checkpoint（v1.10 - 8a55f6ed）
+
+## 修復 AI 系統提示詞問題
+
+- [x] 查找 AI 系統提示詞的位置（routers.ts 第 210-236 行）
+- [x] 更新系統提示詞，告訴 AI 它可以處理圖片和 PDF
+- [x] 移除「無法處理 PDF」的錯誤提示
+- [x] 測試圖片和 PDF 上傳（TypeScript 編譯通過，系統正常運行）
 - [ ] 創建 checkpoint
