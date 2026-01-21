@@ -50,11 +50,11 @@ export default function Home() {
             <Brain className="w-10 h-10 text-primary" />
           </div>
           <h2 className="text-4xl md:text-5xl font-bold mb-4">
-            智能課輔，隨時隨地
+            隨身的智能助教，24 小時不間斷
           </h2>
           <p className="text-xl text-muted-foreground max-w-2xl mx-auto mb-4">
-            採用 <span className="font-semibold text-primary">GPT-4o</span> 最強大模型，提供專業的多科目解題服務。
-            支援數學、物理、化學、統計、經濟、會計等科目。
+            採用 <span className="font-semibold text-primary">引導式學習法</span>，不直接給答案，引導你思考。
+            支援數學、物理、化學、統計、經濟、會計等科目，隨時隨地學習。
           </p>
           <p className="text-sm text-muted-foreground mb-8">
             🎉 <span className="font-medium text-primary">完全免費使用</span>，只需維持 Manus 訂閱，無需額外付費
@@ -65,44 +65,7 @@ export default function Home() {
           </Button>
         </div>
 
-        {/* 功能特色 */}
-        <div className="grid md:grid-cols-2 gap-6 mb-16 max-w-3xl mx-auto">
-          <Card>
-            <CardHeader>
-              <div className="w-12 h-12 rounded-lg bg-primary/10 flex items-center justify-center mb-4">
-                <Cloud className="w-6 h-6 text-primary" />
-              </div>
-              <CardTitle>Manus AI (GPT-4o)</CardTitle>
-              <CardDescription>
-                最強大的雲端模型，免費使用（包含在 Manus 訂閱中），提供卓越的推理和解題能力
-              </CardDescription>
-            </CardHeader>
-          </Card>
 
-          <Card className="cursor-pointer hover:border-primary transition-colors" onClick={() => setLocation("/dashboard")}>
-            <CardHeader>
-              <div className="w-12 h-12 rounded-lg bg-primary/10 flex items-center justify-center mb-4">
-                <BarChart3 className="w-6 h-6 text-primary" />
-              </div>
-              <CardTitle>學習統計</CardTitle>
-              <CardDescription>
-                查看你的學習時間、解題數量、科目分布等統計資訊，追蹤學習進度
-              </CardDescription>
-            </CardHeader>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <div className="w-12 h-12 rounded-lg bg-primary/10 flex items-center justify-center mb-4">
-                <FileText className="w-6 h-6 text-primary" />
-              </div>
-              <CardTitle>多格式支援</CardTitle>
-              <CardDescription>
-                支援圖片、PDF、Word、文字檔案上傳，自動提取題目內容
-              </CardDescription>
-            </CardHeader>
-          </Card>
-        </div>
 
         {/* 使用流程 */}
         <div className="max-w-4xl mx-auto">
