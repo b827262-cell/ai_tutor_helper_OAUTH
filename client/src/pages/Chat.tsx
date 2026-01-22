@@ -712,7 +712,7 @@ export default function Chat() {
                       disabled={batchMode}
                     >
                       <MessageSquare className="w-4 h-4 mr-2 flex-shrink-0" />
-                      <div className="flex-1 text-left overflow-hidden">
+                      <div className="flex-1 text-left overflow-hidden max-w-[calc(100%-6rem)]">
                         {editingConversationId === conv.id ? (
                           <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
                             <Input
@@ -731,7 +731,7 @@ export default function Chat() {
                           </div>
                         ) : (
                           <>
-                            <p className="text-sm font-medium truncate">{conv.title || "新對話"}</p>
+                            <p className="text-sm font-medium break-words line-clamp-2">{conv.title || "新對話"}</p>
                             <p className="text-xs text-muted-foreground">
                               {new Date(conv.lastMessageAt).toLocaleDateString("zh-TW")}
                             </p>
