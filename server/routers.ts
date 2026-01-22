@@ -1058,6 +1058,30 @@ export const appRouter = router({
 
         return db.createExamQuestion(input);
       }),
+
+    // 隨機抽取含圖片的題目（用於 AI 出題）
+    getRandomQuestionsWithImages: publicProcedure
+      .input(
+        z.object({
+          subjectId: z.number().optional(),
+          count: z.number().optional().default(1),
+        })
+      )
+      .query(async ({ input }) => {
+        return db.getRandomQuestionsWithImages(input.subjectId, input.count);
+      }),
+
+    // 隨機抽取題組（含圖片和子題目）
+    getRandomQuestionGroupsWithImages: publicProcedure
+      .input(
+        z.object({
+          subjectId: z.number().optional(),
+          count: z.number().optional().default(1),
+        })
+      )
+      .query(async ({ input }) => {
+        return db.getRandomQuestionGroupsWithImages(input.subjectId, input.count);
+      }),
   }),
 });
 

@@ -1,0 +1,10 @@
+{
+  "query": "SELECT COUNT(*) as total_questions FROM exam_questions;\nSELECT COUNT(*) as questions_with_images FROM exam_questions WHERE imageUrl IS NOT NULL AND imageUrl != '';\nSELECT id, content, imageUrl FROM exam_questions WHERE imageUrl IS NOT NULL AND imageUrl != '' LIMIT 3;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT COUNT(*) as total_questions FROM exam_questions;\nSELECT COUNT(*) as questions_with_images FROM exam_questions WHERE imageUrl IS NOT NULL AND imageUrl != '';\nSELECT id, content, imageUrl FROM exam_questions WHERE imageUrl IS NOT NULL AND imageUrl != '' LIMIT 3;",
+  "returncode": 1,
+  "logs": [
+    "total_questions",
+    "13",
+    "ERROR 1054 (42S22) at line 2: Unknown column 'imageurl' in 'where clause'"
+  ]
+}

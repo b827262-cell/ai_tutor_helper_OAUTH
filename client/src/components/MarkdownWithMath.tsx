@@ -1,0 +1,59 @@
+import ReactMarkdown from "react-markdown";
+import remarkMath from "remark-math";
+import remarkGfm from "remark-gfm";
+import rehypeKatex from "rehype-katex";
+import "katex/dist/katex.min.css";
+
+interface MarkdownWithMathProps {
+  children: string;
+}
+
+export function MarkdownWithMath({ children }: MarkdownWithMathProps) {
+  return (
+    <ReactMarkdown
+      remarkPlugins={[remarkMath, remarkGfm]}
+      rehypePlugins={[rehypeKatex]}
+      components={{
+        // 自定義圖片渲染，支援題目中的圖片
+        img: ({ node, ...props }) => (
+          <img
+            {...props}
+            className="max-w-full h-auto my-4 rounded-lg border border-border"
+            loading="lazy"
+          />
+        ),
+        // 自定義程式碼區塊
+        code: ({ node, inline, className, children, ...props }: any) => {
+          if (inline) {
+            return (
+              <code className="px-1 py-0.5 rounded bg-muted text-sm font-mono" {...props}>
+                {children}
+              </code>
+            );
+          }
+          return (
+            <pre className="p-4 rounded-lg bg-muted overflow-x-auto my-4">
+              <code className={className} {...props}>
+                {children}
+              </code>
+            </pre>
+          );
+        },
+        // 自定義表格樣式
+        table: ({ node, ...props }) => (
+          <div className="overflow-x-auto my-4">
+            <table className="min-w-full border-collapse border border-border" {...props} />
+          </div>
+        ),
+        th: ({ node, ...props }) => (
+          <th className="border border-border px-4 py-2 bg-muted font-semibold text-left" {...props} />
+        ),
+        td: ({ node, ...props }) => (
+          <td className="border border-border px-4 py-2" {...props} />
+        ),
+      }}
+    >
+      {children}
+    </ReactMarkdown>
+  );
+}

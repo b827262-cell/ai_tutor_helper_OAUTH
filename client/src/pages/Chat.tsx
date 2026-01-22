@@ -31,7 +31,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useRoute } from "wouter";
-import { Streamdown } from "streamdown";
+import { MarkdownWithMath } from "@/components/MarkdownWithMath";
 import { toast } from "sonner";
 import { getLoginUrl } from "@/const";
 import {
@@ -951,7 +951,7 @@ export default function Chat() {
                               })}
                             </div>
                           )}
-                          <Streamdown>{msg.content}</Streamdown>
+                          <MarkdownWithMath>{msg.content}</MarkdownWithMath>
                           {/* Token 使用統計（僅 AI 回應） */}
                           </Card>
                         </div>

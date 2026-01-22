@@ -1258,3 +1258,129 @@ export async function deleteQuestionImage(id: number): Promise<void> {
   
   await db.delete(questionImages).where(eq(questionImages.id, id));
 }
+
+
+/**
+ * 隨機抽取含圖片的題目（用於 AI 出題）
+ * @param subjectId 科目 ID（可選）
+ * @param count 抽取數量
+ * @returns 題目列表（包含圖片資訊）
+ */
+export async function getRandomQuestionsWithImages(
+  subjectId?: number,
+  count: number = 1
+): Promise<Array<ExamQuestion & { images: Array<{ imageUrl: string; displayOrder: number }> }>> {
+  const db = await getDb();
+  if (!db) return [];
+
+  // 先找出所有有圖片的題目 ID
+  const questionsWithImages = await db
+    .select({ questionId: questionImages.questionId })
+    .from(questionImages)
+    .where(sql`${questionImages.questionId} IS NOT NULL`)
+    .groupBy(questionImages.questionId);
+
+  if (questionsWithImages.length === 0) {
+    return [];
+  }
+
+  const questionIds = questionsWithImages.map((q) => q.questionId!);
+
+  // 構建查詢條件
+  let whereConditions = [sql`${examQuestions.id} IN (${sql.join(questionIds.map((id) => sql`${id}`), sql`, `)})`];
+
+  if (subjectId) {
+    whereConditions.push(eq(examQuestions.subjectId, subjectId));
+  }
+
+  // 隨機排序並限制數量
+  const questions = await db
+    .select()
+    .from(examQuestions)
+    .where(sql`${sql.join(whereConditions, sql` AND `)}`)
+    .orderBy(sql`RAND()`)
+    .limit(count);
+
+  // 為每個題目獲取圖片
+  const result = [];
+  for (const question of questions) {
+    const images = await db
+      .select({
+        imageUrl: questionImages.imageUrl,
+        displayOrder: questionImages.displayOrder,
+      })
+      .from(questionImages)
+      .where(eq(questionImages.questionId, question.id))
+      .orderBy(asc(questionImages.displayOrder));
+
+    result.push({
+      ...question,
+      images,
+    });
+  }
+
+  return result;
+}
+
+/**
+ * 隨機抽取題組（含圖片和子題目）
+ * @param subjectId 科目 ID（可選）
+ * @param count 抽取數量
+ * @returns 題組列表（包含圖片和子題目）
+ */
+export async function getRandomQuestionGroupsWithImages(
+  subjectId?: number,
+  count: number = 1
+): Promise<Array<QuestionGroup & { 
+  images: Array<{ imageUrl: string; displayOrder: number }>;
+  subQuestions: Array<ExamQuestion>;
+}>> {
+  const db = await getDb();
+  if (!db) return [];
+
+  // 構建查詢條件
+  let groups;
+  if (subjectId) {
+    groups = await db
+      .select()
+      .from(questionGroups)
+      .where(eq(questionGroups.subjectId, subjectId))
+      .orderBy(sql`RAND()`)
+      .limit(count);
+  } else {
+    groups = await db
+      .select()
+      .from(questionGroups)
+      .orderBy(sql`RAND()`)
+      .limit(count);
+  }
+
+  // 為每個題組獲取圖片和子題目
+  const result = [];
+  for (const group of groups) {
+    // 獲取題組圖片
+    const images = await db
+      .select({
+        imageUrl: questionImages.imageUrl,
+        displayOrder: questionImages.displayOrder,
+      })
+      .from(questionImages)
+      .where(eq(questionImages.groupId, group.id))
+      .orderBy(asc(questionImages.displayOrder));
+
+    // 獲取子題目
+    const subQuestions = await db
+      .select()
+      .from(examQuestions)
+      .where(eq(examQuestions.groupId, group.id))
+      .orderBy(asc(examQuestions.subQuestionNumber));
+
+    result.push({
+      ...group,
+      images,
+      subQuestions,
+    });
+  }
+
+  return result;
+}
