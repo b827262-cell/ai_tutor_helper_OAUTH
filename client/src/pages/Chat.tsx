@@ -622,7 +622,7 @@ export default function Chat() {
         {/* 側邊欄標題 */}
         <div className="p-4 border-b border-border">
           <div className="flex items-center justify-between mb-4">
-            <h2 className="text-lg font-semibold">AI課輔助教</h2>
+            <h2 className="text-lg font-semibold">iBrain智能助教</h2>
             <div className="flex gap-2">
               <Button variant="ghost" size="icon" className="md:hidden" onClick={() => setSidebarOpen(false)}>
                 <X className="w-4 h-4" />
@@ -1208,7 +1208,7 @@ export default function Chat() {
         ) : (
           <div className="flex-1 flex flex-col items-center justify-center text-center p-8">
             <MessageSquare className="w-20 h-20 text-muted-foreground mb-6" />
-            <h2 className="text-2xl font-bold mb-2">歡迎使用AI課輔助教</h2>
+            <h2 className="text-2xl font-bold mb-2">歡迎使用iBrain智能助教</h2>
             <p className="text-muted-foreground mb-6 max-w-md">
               選擇左側的對話或建立新對話開始學習
             </p>

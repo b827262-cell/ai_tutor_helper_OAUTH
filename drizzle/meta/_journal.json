@@ -78,6 +78,13 @@
       "when": 1769058394126,
       "tag": "0010_bouncy_luckman",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "5",
+      "when": 1769061038951,
+      "tag": "0011_normal_blade",
+      "breakpoints": true
     }
   ]
 }

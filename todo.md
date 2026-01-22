@@ -1147,3 +1147,16 @@
 - [x] 設計題組型題目資料結構
 - [x] 撰寫完整的技術架構文檔
 - [x] 創建 checkpoint（v1.48）
+
+### 對話頁面標題修正（v1.48.1）
+- [x] 修改對話頁面左側標題為「iBrain智能助教」
+- [x] 創建 checkpoint（v1.48.1）
+
+### PDF 拆題系統資料庫 Schema 實作（v1.49）
+- [x] 創建 question_groups 資料表
+- [x] 創建 question_images 資料表
+- [x] 修改 exam_questions 資料表添加 group_id 和 sub_question_number 欄位
+- [x] 執行資料庫遷移（pnpm db:push）
+- [x] 創建資料庫操作函數（insertQuestionGroup, getQuestionGroup 等）
+- [x] 創建單元測試驗證資料庫操作
+- [x] 創建 checkpoint（v1.49）

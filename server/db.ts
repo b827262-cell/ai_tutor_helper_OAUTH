@@ -1,4 +1,4 @@
-import { eq, desc, and, or, like, sql, notInArray } from "drizzle-orm";
+import { eq, desc, asc, and, or, like, sql, notInArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import {
   users,
@@ -22,6 +22,12 @@ import {
   userUsageStats,
   UserUsageStats,
   InsertUserUsageStats,
+  questionGroups,
+  QuestionGroup,
+  InsertQuestionGroup,
+  questionImages,
+  QuestionImage,
+  InsertQuestionImage,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 
@@ -1137,4 +1143,118 @@ export async function getQuestionStats(userId?: number) {
   }
 
   return query;
+}
+
+// ==================== 題組操作 ====================
+
+/**
+ * 創建題組
+ */
+export async function insertQuestionGroup(group: InsertQuestionGroup): Promise<number> {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  
+  const result = await db.insert(questionGroups).values(group);
+  return result[0].insertId;
+}
+
+/**
+ * 根據 ID 取得題組
+ */
+export async function getQuestionGroupById(id: number): Promise<QuestionGroup | null> {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  
+  const result = await db.select().from(questionGroups).where(eq(questionGroups.id, id)).limit(1);
+  return result[0] || null;
+}
+
+/**
+ * 取得題組的所有小題
+ */
+export async function getQuestionsByGroupId(groupId: number): Promise<ExamQuestion[]> {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  
+  return db.select().from(examQuestions).where(eq(examQuestions.groupId, groupId)).orderBy(asc(examQuestions.subQuestionNumber));
+}
+
+/**
+ * 更新題組
+ */
+export async function updateQuestionGroup(id: number, data: Partial<InsertQuestionGroup>): Promise<void> {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  
+  await db.update(questionGroups).set(data).where(eq(questionGroups.id, id));
+}
+
+/**
+ * 刪除題組（會級聯刪除相關的小題和圖片）
+ */
+export async function deleteQuestionGroup(id: number): Promise<void> {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  
+  // 刪除題組的圖片
+  await db.delete(questionImages).where(eq(questionImages.groupId, id));
+  
+  // 刪除題組的小題
+  await db.delete(examQuestions).where(eq(examQuestions.groupId, id));
+  
+  // 刪除題組
+  await db.delete(questionGroups).where(eq(questionGroups.id, id));
+}
+
+// ==================== 圖片操作 ====================
+
+/**
+ * 添加圖片
+ */
+export async function insertQuestionImage(image: InsertQuestionImage): Promise<number> {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  
+  const result = await db.insert(questionImages).values(image);
+  return result[0].insertId;
+}
+
+/**
+ * 根據題目 ID 取得圖片
+ */
+export async function getImagesByQuestionId(questionId: number): Promise<QuestionImage[]> {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  
+  return db.select().from(questionImages).where(eq(questionImages.questionId, questionId)).orderBy(asc(questionImages.displayOrder));
+}
+
+/**
+ * 根據題組 ID 取得圖片
+ */
+export async function getImagesByGroupId(groupId: number): Promise<QuestionImage[]> {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  
+  return db.select().from(questionImages).where(eq(questionImages.groupId, groupId)).orderBy(asc(questionImages.displayOrder));
+}
+
+/**
+ * 更新圖片
+ */
+export async function updateQuestionImage(id: number, data: Partial<InsertQuestionImage>): Promise<void> {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  
+  await db.update(questionImages).set(data).where(eq(questionImages.id, id));
+}
+
+/**
+ * 刪除圖片
+ */
+export async function deleteQuestionImage(id: number): Promise<void> {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  
+  await db.delete(questionImages).where(eq(questionImages.id, id));
 }

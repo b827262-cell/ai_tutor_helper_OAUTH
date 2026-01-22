@@ -239,6 +239,10 @@ export const examQuestions = mysqlTable("exam_questions", {
   questionType: mysqlEnum("questionType", ["multiple_choice", "essay"]).notNull(),
   difficulty: mysqlEnum("difficulty", ["easy", "medium", "hard"]).notNull(),
   
+  // 題組關聯（用於題組型題目）
+  groupId: int("groupId"), // 題組 ID（可為 NULL，表示不屬於題組）
+  subQuestionNumber: int("subQuestionNumber"), // 小題編號（1, 2, 3...）
+  
   // 題目內容
   questionText: text("questionText").notNull(),
   
@@ -267,6 +271,60 @@ export const examQuestions = mysqlTable("exam_questions", {
 
 export type ExamQuestion = typeof examQuestions.$inferSelect;
 export type InsertExamQuestion = typeof examQuestions.$inferInsert;
+
+// ==================== 題組資料表 ====================
+export const questionGroups = mysqlTable("question_groups", {
+  id: int("id").autoincrement().primaryKey(),
+  categoryId: int("categoryId").notNull(),
+  subjectId: int("subjectId").notNull(),
+  year: int("year"), // 考試年度（可選）
+  
+  // 題幹內容（富文本 HTML）
+  stemContent: text("stemContent").notNull(),
+  
+  // 題幹圖片 URL（JSON 陣列）
+  stemImages: json("stemImages").$type<string[]>(),
+  
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (table) => ({
+  categoryIdIdx: index("categoryId_idx").on(table.categoryId),
+  subjectIdIdx: index("subjectId_idx").on(table.subjectId),
+  yearIdx: index("year_idx").on(table.year),
+}));
+
+export type QuestionGroup = typeof questionGroups.$inferSelect;
+export type InsertQuestionGroup = typeof questionGroups.$inferInsert;
+
+// ==================== 圖片資料表 ====================
+export const questionImages = mysqlTable("question_images", {
+  id: int("id").autoincrement().primaryKey(),
+  questionId: int("questionId"), // 題目 ID（可為 NULL，表示屬於題組）
+  groupId: int("groupId"), // 題組 ID（可為 NULL，表示屬於題目）
+  
+  // 圖片資訊
+  imageUrl: text("imageUrl").notNull(), // 圖片 URL（S3 路徑）
+  imageKey: text("imageKey").notNull(), // S3 儲存 key
+  
+  // 裁切資訊（JSON: {x, y, width, height}）
+  cropInfo: json("cropInfo").$type<{
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+  }>(),
+  
+  // 顯示順序
+  displayOrder: int("displayOrder").default(0).notNull(),
+  
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (table) => ({
+  questionIdIdx: index("questionId_idx").on(table.questionId),
+  groupIdIdx: index("groupId_idx").on(table.groupId),
+}));
+
+export type QuestionImage = typeof questionImages.$inferSelect;
+export type InsertQuestionImage = typeof questionImages.$inferInsert;
 
 // ==================== 用戶練習記錄表 ====================
 export const userPracticeHistory = mysqlTable("user_practice_history", {
