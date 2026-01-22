@@ -424,3 +424,28 @@ export const knowledgeBasePdfs = mysqlTable("knowledge_base_pdfs", {
 
 export type KnowledgeBasePdf = typeof knowledgeBasePdfs.$inferSelect;
 export type InsertKnowledgeBasePdf = typeof knowledgeBasePdfs.$inferInsert;
+
+// ==================== PDF 類科管理表 ====================
+export const pdfCategories = mysqlTable("pdf_categories", {
+  id: int("id").autoincrement().primaryKey(),
+  
+  // 類科資訊
+  name: varchar("name", { length: 100 }).notNull().unique(), // 類科名稱（如：法律、會計、數理等）
+  displayName: varchar("displayName", { length: 100 }).notNull(), // 顯示名稱（繁體中文）
+  description: text("description"), // 描述
+  color: varchar("color", { length: 20 }), // 顏色代碼（用於 UI 顯示）
+  icon: varchar("icon", { length: 50 }), // 圖示（可選）
+  
+  // 顯示順序
+  displayOrder: int("displayOrder").default(0).notNull(),
+  
+  // 狀態
+  isActive: mysqlEnum("isActive", ["true", "false"]).default("true").notNull(),
+  
+  // 時間戳記
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export type PdfCategory = typeof pdfCategories.$inferSelect;
+export type InsertPdfCategory = typeof pdfCategories.$inferInsert;

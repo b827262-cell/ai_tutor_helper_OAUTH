@@ -31,6 +31,9 @@ import {
   knowledgeBasePdfs,
   KnowledgeBasePdf,
   InsertKnowledgeBasePdf,
+  pdfCategories,
+  PdfCategory,
+  InsertPdfCategory,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 
@@ -1481,4 +1484,168 @@ export async function searchKnowledgeBasePdfs(keyword: string) {
       )
     )
     .orderBy(desc(knowledgeBasePdfs.createdAt));
+}
+
+// ==================== PDF 類科管理操作 ====================
+
+/**
+ * 創建 PDF 類科
+ */
+export async function createPdfCategory(data: InsertPdfCategory): Promise<PdfCategory> {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  const [result] = await db.insert(pdfCategories).values(data);
+  const [created] = await db
+    .select()
+    .from(pdfCategories)
+    .where(eq(pdfCategories.id, result.insertId))
+    .limit(1);
+
+  if (!created) throw new Error("Failed to create PDF category");
+  return created;
+}
+
+/**
+ * 獲取所有 PDF 類科（包含已停用的）
+ */
+export async function getAllPdfCategories(): Promise<PdfCategory[]> {
+  const db = await getDb();
+  if (!db) return [];
+
+  return await db
+    .select()
+    .from(pdfCategories)
+    .orderBy(asc(pdfCategories.displayOrder), asc(pdfCategories.id));
+}
+
+/**
+ * 獲取所有啟用的 PDF 類科
+ */
+export async function getActivePdfCategories(): Promise<PdfCategory[]> {
+  const db = await getDb();
+  if (!db) return [];
+
+  return await db
+    .select()
+    .from(pdfCategories)
+    .where(eq(pdfCategories.isActive, "true"))
+    .orderBy(asc(pdfCategories.displayOrder), asc(pdfCategories.id));
+}
+
+/**
+ * 根據 ID 獲取 PDF 類科
+ */
+export async function getPdfCategoryById(id: number): Promise<PdfCategory | undefined> {
+  const db = await getDb();
+  if (!db) return undefined;
+
+  const [result] = await db
+    .select()
+    .from(pdfCategories)
+    .where(eq(pdfCategories.id, id))
+    .limit(1);
+
+  return result;
+}
+
+/**
+ * 根據名稱獲取 PDF 類科
+ */
+export async function getPdfCategoryByName(name: string): Promise<PdfCategory | undefined> {
+  const db = await getDb();
+  if (!db) return undefined;
+
+  const [result] = await db
+    .select()
+    .from(pdfCategories)
+    .where(eq(pdfCategories.name, name))
+    .limit(1);
+
+  return result;
+}
+
+/**
+ * 更新 PDF 類科
+ */
+export async function updatePdfCategory(id: number, data: Partial<InsertPdfCategory>): Promise<void> {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  await db
+    .update(pdfCategories)
+    .set(data)
+    .where(eq(pdfCategories.id, id));
+}
+
+/**
+ * 刪除 PDF 類科
+ */
+export async function deletePdfCategory(id: number): Promise<void> {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  await db.delete(pdfCategories).where(eq(pdfCategories.id, id));
+}
+
+/**
+ * 初始化預設的 PDF 類科
+ */
+export async function initializeDefaultPdfCategories(): Promise<void> {
+  const db = await getDb();
+  if (!db) return;
+
+  // 檢查是否已經有類科
+  const existing = await getAllPdfCategories();
+  if (existing.length > 0) return;
+
+  // 創建預設類科
+  const defaultCategories: InsertPdfCategory[] = [
+    {
+      name: "law",
+      displayName: "法律",
+      description: "法律相關教材",
+      color: "#3b82f6",
+      displayOrder: 1,
+      isActive: "true",
+    },
+    {
+      name: "accounting",
+      displayName: "會計",
+      description: "會計相關教材",
+      color: "#10b981",
+      displayOrder: 2,
+      isActive: "true",
+    },
+    {
+      name: "math",
+      displayName: "數理",
+      description: "數學和理科相關教材",
+      color: "#f59e0b",
+      displayOrder: 3,
+      isActive: "true",
+    },
+    {
+      name: "medical",
+      displayName: "醫護",
+      description: "醫學和護理相關教材",
+      color: "#ef4444",
+      displayOrder: 4,
+      isActive: "true",
+    },
+    {
+      name: "other",
+      displayName: "其他",
+      description: "其他類型教材",
+      color: "#6b7280",
+      displayOrder: 5,
+      isActive: "true",
+    },
+  ];
+
+  for (const category of defaultCategories) {
+    await db.insert(pdfCategories).values(category);
+  }
+
+  console.log("[Database] Initialized default PDF categories");
 }

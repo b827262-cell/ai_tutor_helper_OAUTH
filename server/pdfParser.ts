@@ -28,19 +28,47 @@ export async function parsePdf(pdfBuffer: Buffer): Promise<PdfParseResult> {
     
     console.log('[PDF Parser] PDF uploaded to S3:', pdfUrl);
     
-    // 2. 使用 Manus AI Vision 識別 PDF 內容
+    // 2. 使用 Manus AI Vision 識別 PDF 內容（優化的提示詞）
     const response = await invokeLLM({
       messages: [
         {
           role: 'system',
-          content: '你是一個專業的 PDF 文字提取助手。請仔細閱讀 PDF 文件，並提取其中的所有文字內容。保持原有的格式和結構。',
+          content: `你是一個專業的 PDF 文字提取助手，擅長處理各種複雜內容。
+
+請仔細閱讀 PDF 文件，並提取其中的所有文字內容，特別注意以下點：
+
+1. **數學公式**：
+   - 使用 LaTeX 格式表示數學公式，例如：$x^2 + y^2 = z^2$
+   - 保持公式的完整性和準確性
+   - 區分行內公式（$...$）和獨立公式（$$...$$）
+
+2. **表格**：
+   - 使用 Markdown 表格格式
+   - 保持表格的結構和對齊
+   - 清楚標記表頭和數據列
+
+3. **列表和編號**：
+   - 保持原有的列表結構（有序、無序）
+   - 保持編號的連續性
+
+4. **段落和格式**：
+   - 保持原有的段落分隔
+   - 保持標題的階層結構
+   - 保持粗體、斜體等格式
+
+5. **特殊內容**：
+   - 圖表標題和編號
+   - 參考文獻和腳註
+   - 代碼塊（使用代碼塊格式）
+
+請確保提取的內容完整、準確、易於閱讀。`,
         },
         {
           role: 'user',
           content: [
             {
               type: 'text',
-              text: '請提取這個 PDF 文件中的所有文字內容：',
+              text: '請按照上述要求，提取這個 PDF 文件中的所有文字內容：',
             },
             {
               type: 'file_url',

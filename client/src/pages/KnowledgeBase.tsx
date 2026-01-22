@@ -8,9 +8,11 @@ import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
-import { Upload, Trash2, FileText, Search } from "lucide-react";
+import { Upload, Trash2, FileText, Search, Settings } from "lucide-react";
+import { useLocation } from "wouter";
 
 export function KnowledgeBase() {
+  const [, setLocation] = useLocation();
   const [searchKeyword, setSearchKeyword] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<string | undefined>();
   const [isUploadDialogOpen, setIsUploadDialogOpen] = useState(false);
@@ -122,9 +124,14 @@ export function KnowledgeBase() {
           </p>
         </div>
         
-        <Dialog open={isUploadDialogOpen} onOpenChange={setIsUploadDialogOpen}>
-          <DialogTrigger asChild>
-            <Button>
+        <div className="flex items-center gap-2">
+          <Button variant="outline" onClick={() => setLocation("/admin/pdf-categories")}>
+            <Settings className="mr-2 h-4 w-4" />
+            類科管理
+          </Button>
+          <Dialog open={isUploadDialogOpen} onOpenChange={setIsUploadDialogOpen}>
+            <DialogTrigger asChild>
+              <Button>
               <Upload className="mr-2 h-4 w-4" />
               上傳 PDF
             </Button>
@@ -183,7 +190,8 @@ export function KnowledgeBase() {
               </DialogFooter>
             </form>
           </DialogContent>
-        </Dialog>
+          </Dialog>
+        </div>
       </div>
 
       {/* 搜尋和篩選 */}

@@ -1286,6 +1286,123 @@ export const appRouter = router({
 
         return db.searchKnowledgeBasePdfs(input.keyword);
       }),
+
+    // ==================== 類科管理 ====================
+    // 獲取所有類科
+    getAllCategories: protectedProcedure.query(async ({ ctx }) => {
+      // 檢查是否為 admin
+      if (ctx.user.role !== "admin") {
+        throw new Error("僅限管理員使用");
+      }
+
+      return db.getAllPdfCategories();
+    }),
+
+    // 獲取啟用的類科
+    getActiveCategories: protectedProcedure.query(async ({ ctx }) => {
+      // 檢查是否為 admin
+      if (ctx.user.role !== "admin") {
+        throw new Error("僅限管理員使用");
+      }
+
+      return db.getActivePdfCategories();
+    }),
+
+    // 創建類科
+    createCategory: protectedProcedure
+      .input(
+        z.object({
+          name: z.string(),
+          displayName: z.string(),
+          description: z.string().optional(),
+          color: z.string().optional(),
+          displayOrder: z.number().optional(),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        // 檢查是否為 admin
+        if (ctx.user.role !== "admin") {
+          throw new Error("僅限管理員使用");
+        }
+
+        // 檢查名稱是否已存在
+        const existing = await db.getPdfCategoryByName(input.name);
+        if (existing) {
+          throw new Error("類科名稱已存在");
+        }
+
+        const result = await db.createPdfCategory({
+          name: input.name,
+          displayName: input.displayName,
+          description: input.description,
+          color: input.color || "#6b7280",
+          displayOrder: input.displayOrder || 999,
+          isActive: "true",
+        });
+
+        return { success: true, category: result };
+      }),
+
+    // 更新類科
+    updateCategory: protectedProcedure
+      .input(
+        z.object({
+          id: z.number(),
+          name: z.string().optional(),
+          displayName: z.string().optional(),
+          description: z.string().optional(),
+          color: z.string().optional(),
+          displayOrder: z.number().optional(),
+          isActive: z.enum(["true", "false"]).optional(),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        // 檢查是否為 admin
+        if (ctx.user.role !== "admin") {
+          throw new Error("僅限管理員使用");
+        }
+
+        const { id, ...updateData } = input;
+
+        // 檢查類科是否存在
+        const existing = await db.getPdfCategoryById(id);
+        if (!existing) {
+          throw new Error("類科不存在");
+        }
+
+        // 如果要更新名稱，檢查新名稱是否已被其他類科使用
+        if (updateData.name && updateData.name !== existing.name) {
+          const duplicate = await db.getPdfCategoryByName(updateData.name);
+          if (duplicate && duplicate.id !== id) {
+            throw new Error("類科名稱已存在");
+          }
+        }
+
+        await db.updatePdfCategory(id, updateData);
+        return { success: true };
+      }),
+
+    // 刪除類科
+    deleteCategory: protectedProcedure
+      .input(z.object({ id: z.number() }))
+      .mutation(async ({ ctx, input }) => {
+        // 檢查是否為 admin
+        if (ctx.user.role !== "admin") {
+          throw new Error("僅限管理員使用");
+        }
+
+        // 檢查類科是否存在
+        const existing = await db.getPdfCategoryById(input.id);
+        if (!existing) {
+          throw new Error("類科不存在");
+        }
+
+        // TODO: 檢查是否有 PDF 使用此類科，如果有則不允許刪除
+        // 這裡可以添加額外的檢查邏輯
+
+        await db.deletePdfCategory(input.id);
+        return { success: true };
+      }),
   }),
 });
 export type AppRouter = typeof appRouter;

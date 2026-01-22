@@ -1292,7 +1292,7 @@
 - [ ] 檢查 PDF 解析模組是否正常運作
 - [ ] 檢查 S3 檔案上傳功能
 - [ ] 修復問題並測試上傳功能
-- [ ] 創建 checkpoint（v2.6）
+- [x] 創建 checkpoint（v2.6） - 版本: 6e5b19c2
 
 ### 修復 PDF 知識庫上傳失敗問題（v2.6）
 - [x] 檢查後端 API 錯誤日誌
@@ -1304,4 +1304,96 @@
 - [x] 修復 pdf-parse ENOENT 錯誤（改用 Manus AI Vision）
 - [x] 測試上傳功能 - 成功！
 - [x] 移除調試代碼和測試頁面
-- [ ] 創建 checkpoint（v2.6）
+- [x] 創建 checkpoint（v2.6） - 版本: 6e5b19c2
+
+### 增強 PDF 知識庫功能（v2.7）
+
+#### 1. 優化 PDF 文字提取精度
+- [x] 為 AI Vision 添加詳細的提示詞
+- [x] 改善對數學公式的識別（使用 LaTeX 格式）
+- [x] 改善對表格的識別（使用 Markdown 表格）
+- [ ] 測試文字提取精度
+
+#### 2. 類科管理功能
+- [ ] 創建類科管理數據表（categories）
+- [ ] 實作類科 CRUD API（新增、查詢、編輯、刪除）
+- [ ] 創建類科管理頁面 UI
+- [ ] 將現有的硬編碼類科遷移到數據庫
+- [ ] 更新上傳表單使用動態類科列表
+- [ ] 測試類科管理功能
+
+#### 3. 批量上傳功能
+- [ ] 修改前端支持多文件選擇
+- [ ] 實作批量上傳 UI（進度條、狀態顯示）
+- [ ] 優化後端處理多文件上傳
+- [ ] 測試批量上傳功能
+
+#### 4. PDF 智能問答功能（RAG）
+- [ ] 設計 PDF 向量化存儲方案
+- [ ] 實作文本分塊和向量化
+- [ ] 實作語義搜索功能
+- [ ] 創建問答 API
+- [ ] 創建問答 UI 界面
+- [ ] 測試問答功能
+
+#### 5. PDF 內容搜索功能
+- [ ] 實作全文搜索 API
+- [ ] 在知識庫頁面添加搜索功能
+- [ ] 高亮顯示搜索結果
+- [ ] 測試搜索功能
+
+#### 6. 自動生成題目功能
+- [ ] 設計題目生成 API
+- [ ] 實作基於 PDF 內容的題目生成
+- [ ] 創建題目生成 UI
+- [ ] 將生成的題目保存到題庫
+- [ ] 測試題目生成功能
+
+#### 7. 內容摘要和知識點提取功能
+- [ ] 實作內容摘要 API
+- [ ] 實作知識點提取 API
+- [ ] 在 PDF 詳情頁面顯示摘要和知識點
+- [ ] 測試摘要和知識點提取功能
+
+#### 8. 最終測試和 checkpoint
+- [ ] 完整測試所有新功能
+- [ ] 修復發現的問題
+- [ ] 創建 checkpoint（v2.7）
+
+
+## PDF 知識庫類科管理功能（v2.7）
+
+### 已完成
+- [x] 創建 pdf_categories 資料庫表
+- [x] 實作類科管理的數據庫操作函數（db.ts）
+  - createPdfCategory
+  - getAllPdfCategories
+  - getActivePdfCategories
+  - getPdfCategoryById
+  - getPdfCategoryByName
+  - updatePdfCategory
+  - deletePdfCategory
+  - initializeDefaultPdfCategories
+- [x] 實作類科管理的 tRPC API（routers.ts）
+  - getAllCategories
+  - getActiveCategories
+  - createCategory
+  - updateCategory
+  - deleteCategory
+- [x] 初始化預設類科（法律、會計、數理、醫護、其他）
+- [x] 創建類科管理前端頁面（AdminPdfCategories.tsx）
+  - 類科列表顯示
+  - 新增類科對話框
+  - 編輯類科對話框
+  - 刪除確認對話框
+  - 顏色選擇器
+  - 排序順序管理
+  - 啟用/停用狀態切換
+- [x] 在 App.tsx 中添加路由（/admin/pdf-categories）
+- [x] 在知識庫管理頁面添加「類科管理」按鈕
+
+### 待完成
+- [ ] 更新 PDF 上傳表單的類科選擇器，使用動態類科列表（目前使用硬編碼）
+- [ ] 實作批量上傳功能
+- [ ] 實作 PDF 功能擴展（智能問答、內容搜索、自動生成題目、內容摘要、知識點提取）
+- [ ] 創建 checkpoint（v2.7）
