@@ -1268,3 +1268,10 @@
 - [x] 檢查表格顯示問題的原因（overflow-x-auto 導致雙滾動條）
 - [x] 修正表格滾動條和切版問題（移除 overflow-x-auto，改用 w-full）
 - [x] 創建 checkpoint（v2.2）
+
+### 徹底解決雙滾動條問題 + PDF 知識庫功能（v2.3）
+- [x] 檢查外層容器的 overflow 設定（發現兩層 overflow）
+- [x] 修正外層容器的滾動條問題（移除內層 overflow-y-auto）
+- [ ] 實作 PDF 知識庫 AI 引用功能
+- [ ] 測試修正後的功能
+- [ ] 創建 checkpoint（v2.3）

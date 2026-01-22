@@ -878,7 +878,7 @@ export default function Chat() {
                 </div>
               )}
 
-              <div className="h-full p-4 overflow-y-auto">
+              <div className="h-full p-4">
                 {messagesQuery.isLoading ? (
                   <div className="flex items-center justify-center h-full">
                     <Loader2 className="w-8 h-8 animate-spin" />
