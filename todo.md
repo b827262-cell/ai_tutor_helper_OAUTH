@@ -856,3 +856,13 @@
 ### 階段 5：測試並保存
 - [x] 測試所有功能
 - [ ] 創建 checkpoint（v1.37）
+
+## 修正簡體拼音問題並更新考科範圍（v1.38）
+
+- [x] 瀏覽考選部網站了解所有考科
+- [x] 修改 system prompt 禁止使用簡體字
+- [x] 修改 system prompt 禁止使用漢語拼音
+- [x] 修改 system prompt 強制使用繁體中文
+- [x] 在所有三個 system prompt 中添加禁止簡體字和拼音的規則
+- [x] 測試 AI 回應是否還有拼音
+- [ ] 創建 checkpoint（v1.38）
