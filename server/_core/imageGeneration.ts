@@ -25,6 +25,7 @@ export type GenerateImageOptions = {
     b64Json?: string;
     mimeType?: string;
   }>;
+  model?: string; // Optional: specify model (e.g., "nano_banana_pro")
 };
 
 export type GenerateImageResponse = {
@@ -61,6 +62,7 @@ export async function generateImage(
     body: JSON.stringify({
       prompt: options.prompt,
       original_images: options.originalImages || [],
+      model: options.model || "nano_banana_pro", // Use Nano Banana Pro by default
     }),
   });
 
