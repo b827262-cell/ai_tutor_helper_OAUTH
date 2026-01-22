@@ -362,10 +362,23 @@ export default function PdfDetail() {
                           <Label className="text-sm font-semibold">
                             已生成 {generateQuestionsMutation.data.questions.length} 道題目
                           </Label>
-                          <Button variant="outline" size="sm" onClick={handleDownloadQuestions}>
-                            <Download className="w-4 h-4 mr-2" />
-                            下載 JSON
-                          </Button>
+                          <div className="flex gap-2">
+                            <Button 
+                              variant="default" 
+                              size="sm" 
+                              onClick={handleSaveToQuestionBank}
+                              disabled={saveQuestionsMutation.isPending}
+                            >
+                              {saveQuestionsMutation.isPending && (
+                                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                              )}
+                              儲存到題目庫
+                            </Button>
+                            <Button variant="outline" size="sm" onClick={handleDownloadQuestions}>
+                              <Download className="w-4 h-4 mr-2" />
+                              下載 JSON
+                            </Button>
+                          </div>
                         </div>
                         <div className="space-y-4 max-h-96 overflow-y-auto">
                           {generateQuestionsMutation.data.questions.map((q: any, index: number) => (

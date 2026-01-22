@@ -1504,4 +1504,14 @@
 - [x] 完整測試所有新功能
 - [x] 修復發現的問題
 - [x] 更新 todo.md 標記完成項目
-- [ ] 創建 checkpoint（v2.9）
+- [x] 創建 checkpoint（v2.9）
+
+
+## 題目庫儲存功能（v2.10）
+
+### 在 PDF 詳情頁面添加「儲存到題目庫」按鈕
+- [x] 在 PdfDetail.tsx 中添加「儲存到題目庫」按鈕
+- [x] 實作批量儲存題目的邏輯（使用 batchSaveQuestions API）
+- [x] 添加儲存成功/失敗的提示
+- [x] 測試儲存功能
+- [ ] 創建 checkpoint（v2.10）
