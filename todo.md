@@ -1222,3 +1222,10 @@
 - [x] 調整對話框圓角（從 16px 改為 19px）
 - [x] 修正重複的 style 屬性問題
 - [x] 創建 checkpoint（v1.57.1）
+
+### 修正圖片生成中文顯示問題（v1.58）
+- [x] 修改系統提示詞，要求圖片生成時優先使用繁體中文
+- [x] 如果繁體中文不支援，改用英文標註
+- [x] 避免使用簡體中文（絕對禁止）
+- [x] 在圖片描述中明確指定語言（"with Traditional Chinese labels" 或 "with English labels"）
+- [x] 創建 checkpoint（v1.58）
