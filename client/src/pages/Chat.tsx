@@ -980,7 +980,7 @@ export default function Chat() {
             <div className="border-t border-border p-4 pb-8 md:pb-4">
               {/* 提示系統 */}
               {teachingMode === "socratic" && (
-                <div className="mb-2">
+                <div className="mb-0">
                   <div className="flex items-center gap-1.5">
                     <span className="text-xs text-muted-foreground">需要幫助？</span>
                     <Button

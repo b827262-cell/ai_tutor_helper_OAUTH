@@ -398,10 +398,13 @@ export const appRouter = router({
             (async () => {
               try {
                 const { generateImage } = await import("./_core/imageGeneration");
+                console.log(`[Message] Generating image with prompt: "${prompt}"`);
                 const { url } = await generateImage({ prompt });
+                console.log(`[Message] Image generated successfully: ${url}`);
                 return { placeholder, imageUrl: url || "" };
               } catch (error) {
                 console.error("[Message] Image generation error:", error);
+                console.error("[Message] Failed prompt:", prompt);
                 return { placeholder, imageUrl: "" };
               }
             })()
