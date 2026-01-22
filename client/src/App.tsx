@@ -9,6 +9,9 @@ import Chat from "./pages/Chat";
 import Dashboard from "./pages/Dashboard";
 import AdminDashboard from "./pages/AdminDashboard";
 import Practice from "./pages/Practice";
+import Stats from "./pages/Stats";
+import AdminQuestions from "./pages/AdminQuestions";
+import WrongQuestions from "./pages/WrongQuestions";
 
 function Router() {
   return (
@@ -19,6 +22,9 @@ function Router() {
       <Route path="/chat" component={Chat} />
       <Route path="/chat/:id" component={Chat} />
       <Route path="/practice" component={Practice} />
+      <Route path="/stats" component={Stats} />
+      <Route path="/admin/questions" component={AdminQuestions} />
+      <Route path="/wrong-questions" component={WrongQuestions} />
       <Route path={"/404"} component={NotFound} />
       {/* Final fallback route */}
       <Route component={NotFound} />
