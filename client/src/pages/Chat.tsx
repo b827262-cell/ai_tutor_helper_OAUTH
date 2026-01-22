@@ -882,23 +882,32 @@ export default function Chat() {
                         key={msg.id}
                         className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}
                       >
-                        <Card
-                          className={`max-w-[80%] p-4 ${
-                            msg.role === "user"
-                              ? "bg-primary text-primary-foreground"
-                              : "bg-muted"
-                          }`}
-                        >
-                          <div className="flex items-start gap-2 mb-2">
-                            {msg.role === "assistant" && (
-                              <div className="flex items-center gap-1 text-xs text-muted-foreground">
-                                  <>
-                                  <Cloud className="w-3 h-3" />
-                                  <span>Manus AI (GPT-4o)</span>
-                                </>
-                              </div>
-                            )}
-                          </div>
+                        <div className="flex flex-col gap-1 max-w-[80%]">
+                          {/* 用戶暱稱標籤 */}
+                          {msg.role === "user" && (
+                            <div className="flex justify-end">
+                              <span className="text-xs text-muted-foreground px-2">
+                                {user?.name || "學習者"}
+                              </span>
+                            </div>
+                          )}
+                          <Card
+                            className={`p-4 ${
+                              msg.role === "user"
+                                ? "bg-primary text-primary-foreground"
+                                : "bg-muted"
+                            }`}
+                          >
+                            <div className="flex items-start gap-2 mb-2">
+                              {msg.role === "assistant" && (
+                                <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                                    <>
+                                    <Cloud className="w-3 h-3" />
+                                    <span>Manus AI (gemini-2.5-flash)</span>
+                                  </>
+                                </div>
+                              )}
+                            </div>
                           {/* 附件預覽（圖片） */}
                           {msg.attachments && msg.attachments.length > 0 && (
                             <div className="mt-3 space-y-2">
@@ -944,8 +953,8 @@ export default function Chat() {
                           )}
                           <Streamdown>{msg.content}</Streamdown>
                           {/* Token 使用統計（僅 AI 回應） */}
-
-                        </Card>
+                          </Card>
+                        </div>
                       </div>
                     ))}
                     <div ref={messagesEndRef} />
@@ -962,10 +971,10 @@ export default function Chat() {
                       <span>📋 支援Ctrl+V貼上圖片</span>
                       <span>📸 支援相機拍照</span>
                     </div>
-                 </div>
-            )}
-          </ScrollArea>
-        </div>
+                  </div>
+                )}
+              </ScrollArea>
+            </div>
 
             {/* 輸入區域 */}
             <div className="border-t border-border p-4 pb-8 md:pb-4">
