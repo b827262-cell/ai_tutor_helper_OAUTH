@@ -214,7 +214,7 @@ export const appRouter = router({
             // 根據教學模式選擇系統提示詞
             let systemPrompt = "";
             if (input.teachingMode === "socratic") {
-                 systemPrompt = `你是一位AI課輔老師，幫助學生理解和掌握學習內容。
+                 systemPrompt = `你是一位課輔助教，幫助學生理解和掌握學習內容。直接稱呼學生為「同學你好」，不需要自我介紹。
 
 **核心原則**：
 1. 先引導學生思考，而不是直接給答案
@@ -287,6 +287,21 @@ export const appRouter = router({
 - **絕對不要使用 $ 符號表示金錢**（如 $100），請使用「元」或「圓」（如：100元）
 - 數學公式請使用單個 $ 符號包裹（如 $x^2 + y^2 = z^2$）
 
+**PDF 知識庫功能（重要）**：
+- **系統內建知識庫**：公司已上傳多份教材、講義到知識庫（法律、會計、財務等科目）
+- **出題功能**：當學生要求出考題時，你可以引用知識庫內容來生成題目
+- **使用語法**：(QUERY_KNOWLEDGE_BASE: 搜尋關鍵詞)
+  * 範例 1：學生說「請根據民法講義出 5 題選擇題」
+    → 你應該使用：(QUERY_KNOWLEDGE_BASE: 民法)
+  * 範例 2：學生說「請出一些關於供給與需求的題目」
+    → 你應該使用：(QUERY_KNOWLEDGE_BASE: 供給與需求)
+- **出題格式**：
+  * 每題必須標註來源：「（來源：〈教材名稱〉第 X 頁）」
+  * 提供完整的題目、選項（如果是選擇題）、答案和解析
+  * 難度分級：簡單、中等、困難
+- **重要提醒**：只有當學生明確要求「根據教材出題」或「引用講義」時，才使用知識庫功能
+- **不使用知識庫的情況**：一般對話、解題、解釋概念時，不需要使用知識庫
+
 **PDF 檔案處理原則**：
 1. 只根據 PDF 實際內容回答，不編造或猜測
 2. 引用來源：「根據 PDF 第 X 頁...」
@@ -294,7 +309,7 @@ export const appRouter = router({
 4. **區分 PDF 內容和自己的知識**：如果需要補充說明，請明確標註「根據我的知識...」或「補充說明...」`;
             } else {
               // 直接模式
-               systemPrompt = `你是一位專業的課輔老師，用清晰、詳細的方式解答學生的問題，並提供解題步驟。
+               systemPrompt = `你是一位專業的課輔助教，用清晰、詳細的方式解答學生的問題，並提供解題步驟。直接稱呼學生為「同學你好」，不需要自我介紹。
 
 **專業範圍**：
 你擅長以下類科的課輔教學（涵蓋考選部所有考科）：
@@ -366,6 +381,21 @@ export const appRouter = router({
 - **絕對禁止使用漢語拼音**（如 wéi yán wéi xíng 等）
 - **絕對不要使用 $ 符號表示金錢**（如 $100），請使用「元」或「圓」（如：100元）
 - 數學公式請使用單個 $ 符號包裹（如 $x^2 + y^2 = z^2$）
+
+**PDF 知識庫功能（重要）**：
+- **系統內建知識庫**：公司已上傳多份教材、講義到知識庫（法律、會計、財務等科目）
+- **出題功能**：當學生要求出考題時，你可以引用知識庫內容來生成題目
+- **使用語法**：(QUERY_KNOWLEDGE_BASE: 搜尋關鍵詞)
+  * 範例 1：學生說「請根據民法講義出 5 題選擇題」
+    → 你應該使用：(QUERY_KNOWLEDGE_BASE: 民法)
+  * 範例 2：學生說「請出一些關於供給與需求的題目」
+    → 你應該使用：(QUERY_KNOWLEDGE_BASE: 供給與需求)
+- **出題格式**：
+  * 每題必須標註來源：「（來源：〈教材名稱〉第 X 頁）」
+  * 提供完整的題目、選項（如果是選擇題）、答案和解析
+  * 難度分級：簡單、中等、困難
+- **重要提醒**：只有當學生明確要求「根據教材出題」或「引用講義」時，才使用知識庫功能
+- **不使用知識庫的情況**：一般對話、解題、解釋概念時，不需要使用知識庫
 
 **PDF 檔案處理原則**：
 1. 只根據 PDF 實際內容回答，不編造或猜測
@@ -1148,7 +1178,114 @@ export const appRouter = router({
       .query(async ({ input }) => {
         return db.getRandomQuestionGroupsWithImages(input.subjectId, input.count);
       }),
+   }),
+
+  // ==================== PDF 知識庫管理（僅限 admin） ====================
+  knowledgeBase: router({
+    // 上傳 PDF
+    uploadPdf: protectedProcedure
+      .input(
+        z.object({
+          title: z.string(),
+          category: z.string(),
+          subject: z.string().optional(),
+          description: z.string().optional(),
+          fileName: z.string(),
+          fileUrl: z.string(),
+          fileKey: z.string(),
+          fileSize: z.number(),
+          fileBuffer: z.string(), // Base64 encoded
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        // 檢查是否為 admin
+        if (ctx.user.role !== "admin") {
+          throw new Error("僅限管理員使用");
+        }
+
+        // 上傳到 S3
+        const pdfBuffer = Buffer.from(input.fileBuffer, "base64");
+        const { url: fileUrl } = await storagePut(
+          input.fileKey,
+          pdfBuffer,
+          "application/pdf"
+        );
+
+        // 解析 PDF
+        const { parsePdf } = await import("./pdfParser");
+        const parseResult = await parsePdf(pdfBuffer);
+
+        // 創建記錄
+        const result = await db.createKnowledgeBasePdf({
+          title: input.title,
+          category: input.category,
+          subject: input.subject,
+          description: input.description,
+          fileName: input.fileName,
+          fileUrl,
+          fileKey: input.fileKey,
+          fileSize: input.fileSize,
+          pageCount: parseResult.pageCount,
+          extractedContent: parseResult.extractedContent,
+          status: "completed",
+          uploadedBy: ctx.user.id,
+        });
+
+        return { success: true, id: result.insertId };
+      }),
+
+    // 獲取 PDF 列表
+    list: protectedProcedure
+      .input(
+        z.object({
+          category: z.string().optional(),
+        })
+      )
+      .query(async ({ ctx, input }) => {
+        // 檢查是否為 admin
+        if (ctx.user.role !== "admin") {
+          throw new Error("僅限管理員使用");
+        }
+
+        return db.getKnowledgeBasePdfs(input.category);
+      }),
+
+    // 獲取 PDF 詳情
+    getById: protectedProcedure
+      .input(z.object({ id: z.number() }))
+      .query(async ({ ctx, input }) => {
+        // 檢查是否為 admin
+        if (ctx.user.role !== "admin") {
+          throw new Error("僅限管理員使用");
+        }
+
+        return db.getKnowledgeBasePdfById(input.id);
+      }),
+
+    // 刪除 PDF
+    delete: protectedProcedure
+      .input(z.object({ id: z.number() }))
+      .mutation(async ({ ctx, input }) => {
+        // 檢查是否為 admin
+        if (ctx.user.role !== "admin") {
+          throw new Error("僅限管理員使用");
+        }
+
+        await db.deleteKnowledgeBasePdf(input.id);
+        return { success: true };
+      }),
+
+    // 搜尋 PDF
+    search: protectedProcedure
+      .input(z.object({ keyword: z.string() }))
+      .query(async ({ ctx, input }) => {
+        // 檢查是否為 admin
+        if (ctx.user.role !== "admin") {
+          throw new Error("僅限管理員使用");
+        }
+
+        return db.searchKnowledgeBasePdfs(input.keyword);
+      }),
   }),
 });
-
 export type AppRouter = typeof appRouter;

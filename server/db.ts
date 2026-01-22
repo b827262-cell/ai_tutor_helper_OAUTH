@@ -1,4 +1,4 @@
-import { eq, desc, asc, and, or, like, sql, notInArray } from "drizzle-orm";
+import { eq, desc, asc, and, or, like, sql, notInArray, gte, lte } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import {
   users,
@@ -28,6 +28,9 @@ import {
   questionImages,
   QuestionImage,
   InsertQuestionImage,
+  knowledgeBasePdfs,
+  KnowledgeBasePdf,
+  InsertKnowledgeBasePdf,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 
@@ -1383,4 +1386,99 @@ export async function getRandomQuestionGroupsWithImages(
   }
 
   return result;
+}
+
+// ==================== PDF 知識庫操作 ====================
+
+/**
+ * 創建 PDF 知識庫記錄
+ */
+export async function createKnowledgeBasePdf(data: InsertKnowledgeBasePdf) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  const [result] = await db.insert(knowledgeBasePdfs).values(data);
+  return result;
+}
+
+/**
+ * 更新 PDF 知識庫記錄
+ */
+export async function updateKnowledgeBasePdf(
+  id: number,
+  data: Partial<InsertKnowledgeBasePdf>
+) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  await db
+    .update(knowledgeBasePdfs)
+    .set(data)
+    .where(eq(knowledgeBasePdfs.id, id));
+}
+
+/**
+ * 獲取所有 PDF 知識庫記錄（支援分類篩選）
+ */
+export async function getKnowledgeBasePdfs(category?: string) {
+  const db = await getDb();
+  if (!db) return [];
+
+  if (category) {
+    return await db
+      .select()
+      .from(knowledgeBasePdfs)
+      .where(eq(knowledgeBasePdfs.category, category))
+      .orderBy(desc(knowledgeBasePdfs.createdAt));
+  }
+
+  return await db
+    .select()
+    .from(knowledgeBasePdfs)
+    .orderBy(desc(knowledgeBasePdfs.createdAt));
+}
+
+/**
+ * 根據 ID 獲取 PDF 知識庫記錄
+ */
+export async function getKnowledgeBasePdfById(id: number) {
+  const db = await getDb();
+  if (!db) return null;
+
+  const [result] = await db
+    .select()
+    .from(knowledgeBasePdfs)
+    .where(eq(knowledgeBasePdfs.id, id))
+    .limit(1);
+
+  return result || null;
+}
+
+/**
+ * 刪除 PDF 知識庫記錄
+ */
+export async function deleteKnowledgeBasePdf(id: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  await db.delete(knowledgeBasePdfs).where(eq(knowledgeBasePdfs.id, id));
+}
+
+/**
+ * 搜尋 PDF 知識庫（根據標題或內容）
+ */
+export async function searchKnowledgeBasePdfs(keyword: string) {
+  const db = await getDb();
+  if (!db) return [];
+
+  return await db
+    .select()
+    .from(knowledgeBasePdfs)
+    .where(
+      or(
+        sql`${knowledgeBasePdfs.title} LIKE ${`%${keyword}%`}`,
+        sql`${knowledgeBasePdfs.extractedContent} LIKE ${`%${keyword}%`}`
+      )
+    )
+    .orderBy(desc(knowledgeBasePdfs.createdAt));
 }

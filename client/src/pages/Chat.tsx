@@ -157,10 +157,18 @@ export default function Chat() {
   //   },
   // });
 
-  // 自動滾動到最新訊息
+  // 自動滾動到最新訊息（僅當訊息數量改變時）
+  const prevMessageCountRef = useRef<number>(0);
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messagesQuery.data]);
+    const currentMessageCount = messagesQuery.data?.length || 0;
+    if (currentMessageCount > prevMessageCountRef.current) {
+      // 只有當有新訊息時才滾動
+      setTimeout(() => {
+        messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+      }, 100); // 稍微延遲，等待 DOM 更新
+    }
+    prevMessageCountRef.current = currentMessageCount;
+  }, [messagesQuery.data?.length]);
 
   // 貼上圖片處理
   useEffect(() => {

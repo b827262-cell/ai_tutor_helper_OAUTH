@@ -387,3 +387,40 @@ export const systemSettings = mysqlTable("system_settings", {
 
 export type SystemSetting = typeof systemSettings.$inferSelect;
 export type InsertSystemSetting = typeof systemSettings.$inferInsert;
+
+// ==================== PDF 知識庫表（公司內部管理）====================
+export const knowledgeBasePdfs = mysqlTable("knowledge_base_pdfs", {
+  id: int("id").autoincrement().primaryKey(),
+  
+  // PDF 資訊
+  title: varchar("title", { length: 255 }).notNull(), // PDF 標題
+  category: varchar("category", { length: 100 }).notNull(), // 分類（民法、刑法、會計等）
+  subject: varchar("subject", { length: 100 }), // 細分科目
+  description: text("description"), // 描述
+  
+  // 檔案資訊
+  fileName: varchar("fileName", { length: 255 }).notNull(), // 原始檔名
+  fileUrl: text("fileUrl").notNull(), // PDF 檔案 URL (S3)
+  fileKey: text("fileKey").notNull(), // S3 key
+  fileSize: int("fileSize"), // bytes
+  pageCount: int("pageCount"), // 總頁數
+  
+  // 提取的內容（用於 AI 引用）
+  extractedContent: text("extractedContent"), // 全文內容
+  
+  // 狀態
+  status: mysqlEnum("status", ["processing", "completed", "failed"]).default("processing").notNull(),
+  
+  // 上傳者（admin）
+  uploadedBy: int("uploadedBy").notNull(), // 上傳者 user ID
+  
+  // 時間戳記
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (table) => ({
+  categoryIdx: index("category_idx").on(table.category),
+  statusIdx: index("status_idx").on(table.status),
+}));
+
+export type KnowledgeBasePdf = typeof knowledgeBasePdfs.$inferSelect;
+export type InsertKnowledgeBasePdf = typeof knowledgeBasePdfs.$inferInsert;
