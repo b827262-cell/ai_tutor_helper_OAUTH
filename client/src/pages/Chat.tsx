@@ -870,7 +870,7 @@ export default function Chat() {
                 </div>
               )}
 
-              <ScrollArea className="h-full p-4">
+              <div className="h-full p-4 overflow-y-auto">
                 {messagesQuery.isLoading ? (
                   <div className="flex items-center justify-center h-full">
                     <Loader2 className="w-8 h-8 animate-spin" />
@@ -973,14 +973,14 @@ export default function Chat() {
                     </div>
                   </div>
                 )}
-              </ScrollArea>
+              </div>
             </div>
 
             {/* 輸入區域 */}
             <div className="border-t border-border p-4 pb-8 md:pb-4">
               {/* 提示系統 */}
               {teachingMode === "socratic" && (
-                <div className="mb-3">
+                <div className="mb-2">
                   <div className="flex items-center gap-1.5">
                     <span className="text-xs text-muted-foreground">需要幫助？</span>
                     <Button
