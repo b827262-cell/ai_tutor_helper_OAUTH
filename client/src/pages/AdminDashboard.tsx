@@ -274,40 +274,22 @@ export default function AdminDashboard() {
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
                     <div>
                       <div className="text-sm text-muted-foreground mb-1">總 Token 使用量</div>
-                      <div className="text-3xl font-bold">
+                      <div className="text-4xl font-bold">
                         {stats.tokenStats.totalTokens.toLocaleString()}
                       </div>
-                      <div className="text-xs text-muted-foreground mt-1">
+                      <div className="text-sm text-muted-foreground mt-2">
                         輸入: {stats.tokenStats.inputTokens.toLocaleString()} | 輸出: {stats.tokenStats.outputTokens.toLocaleString()}
                       </div>
                     </div>
                     <div>
-                      <div className="text-sm text-muted-foreground mb-1">直接使用 OpenAI API</div>
-                      <div className="text-3xl font-bold line-through text-muted-foreground">
-                        ${stats.tokenStats.openaiCost.toFixed(4)}
-                      </div>
-                      <div className="text-xs text-muted-foreground mt-1">
-                        GPT-4o-mini 官方價格
-                      </div>
-                    </div>
-                    <div>
                       <div className="text-sm text-muted-foreground mb-1">使用 Manus AI</div>
-                      <div className="text-3xl font-bold text-green-600 dark:text-green-400">
-                        ${stats.tokenStats.manusCost.toFixed(4)}
+                      <div className="text-2xl font-bold text-primary mt-2">
+                        查看實際費用
                       </div>
-                      <div className="text-xs text-muted-foreground mt-1">
-                        <a href="https://manus.im/app/settings/website-usage-billing" target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">
-                          查看 Manus 實際費用 →
+                      <div className="text-sm text-muted-foreground mt-2">
+                        <a href="https://manus.im/app/settings/website-usage-billing" target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline inline-flex items-center gap-1">
+                          前往 Manus 後台查看 →
                         </a>
-                      </div>
-                    </div>
-                    <div>
-                      <div className="text-sm text-muted-foreground mb-1">節省成本</div>
-                      <div className="text-3xl font-bold text-green-600 dark:text-green-400">
-                        ${stats.tokenStats.savedCost.toFixed(4)}
-                      </div>
-                      <div className="text-xs text-green-600 dark:text-green-400 mt-1">
-                        🎉 節省 {stats.tokenStats.savedPercentage.toFixed(1)}%
                       </div>
                     </div>
                   </div>
