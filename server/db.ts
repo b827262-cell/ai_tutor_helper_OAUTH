@@ -1,4 +1,4 @@
-import { eq, desc, and, or, like, sql } from "drizzle-orm";
+import { eq, desc, and, or, like, sql, notInArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import {
   users,
@@ -532,4 +532,340 @@ export async function checkDailyLimit(userId: number, subscriptionPlan: string):
     limit,
     remaining: Math.max(0, limit - currentCount),
   };
+}
+
+
+// ==================== 考試類型操作 ====================
+
+import {
+  examCategories,
+  ExamCategory,
+  InsertExamCategory,
+  examSubjects,
+  ExamSubject,
+  InsertExamSubject,
+  examQuestions,
+  ExamQuestion,
+  InsertExamQuestion,
+  userPracticeHistory,
+  UserPracticeHistory,
+  InsertUserPracticeHistory,
+  userQuestionStats,
+  UserQuestionStats,
+  InsertUserQuestionStats,
+} from "../drizzle/schema";
+
+/**
+ * 創建考試類型
+ */
+export async function createExamCategory(category: InsertExamCategory): Promise<ExamCategory> {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  const [result] = await db.insert(examCategories).values(category);
+  const [created] = await db
+    .select()
+    .from(examCategories)
+    .where(eq(examCategories.id, result.insertId));
+  return created;
+}
+
+/**
+ * 獲取所有考試類型
+ */
+export async function getAllExamCategories(): Promise<ExamCategory[]> {
+  const db = await getDb();
+  if (!db) return [];
+
+  return await db.select().from(examCategories);
+}
+
+/**
+ * 創建考試科目
+ */
+export async function createExamSubject(subject: InsertExamSubject): Promise<ExamSubject> {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  const [result] = await db.insert(examSubjects).values(subject);
+  const [created] = await db
+    .select()
+    .from(examSubjects)
+    .where(eq(examSubjects.id, result.insertId));
+  return created;
+}
+
+/**
+ * 獲取指定類型的所有科目
+ */
+export async function getSubjectsByCategory(categoryId: number): Promise<ExamSubject[]> {
+  const db = await getDb();
+  if (!db) return [];
+
+  return await db
+    .select()
+    .from(examSubjects)
+    .where(eq(examSubjects.categoryId, categoryId));
+}
+
+/**
+ * 獲取所有科目
+ */
+export async function getAllExamSubjects(): Promise<ExamSubject[]> {
+  const db = await getDb();
+  if (!db) return [];
+
+  return await db.select().from(examSubjects);
+}
+
+/**
+ * 創建考題
+ */
+export async function createExamQuestion(question: InsertExamQuestion): Promise<ExamQuestion> {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  const [result] = await db.insert(examQuestions).values(question);
+  const [created] = await db
+    .select()
+    .from(examQuestions)
+    .where(eq(examQuestions.id, result.insertId));
+  return created;
+}
+
+/**
+ * 獲取指定科目的題目列表（支援分頁和篩選）
+ */
+export async function getQuestionsBySubject(
+  subjectId: number,
+  options?: {
+    year?: number;
+    difficulty?: "easy" | "medium" | "hard";
+    questionType?: "multiple_choice" | "essay";
+    limit?: number;
+    offset?: number;
+  }
+): Promise<ExamQuestion[]> {
+  const db = await getDb();
+  if (!db) return [];
+
+  const conditions = [eq(examQuestions.subjectId, subjectId)];
+
+  if (options?.year) {
+    conditions.push(eq(examQuestions.year, options.year));
+  }
+  if (options?.difficulty) {
+    conditions.push(eq(examQuestions.difficulty, options.difficulty));
+  }
+  if (options?.questionType) {
+    conditions.push(eq(examQuestions.questionType, options.questionType));
+  }
+
+  const query = db.select().from(examQuestions).where(and(...conditions));
+
+  const limitValue = options?.limit || 100;
+  const offsetValue = options?.offset || 0;
+
+  return await query.limit(limitValue).offset(offsetValue);
+}
+
+/**
+ * 獲取題目詳情
+ */
+export async function getQuestionById(questionId: number): Promise<ExamQuestion | null> {
+  const db = await getDb();
+  if (!db) return null;
+
+  const [question] = await db
+    .select()
+    .from(examQuestions)
+    .where(eq(examQuestions.id, questionId));
+  return question || null;
+}
+
+/**
+ * 記錄用戶答題
+ */
+export async function recordPractice(practice: InsertUserPracticeHistory): Promise<void> {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  await db.insert(userPracticeHistory).values(practice);
+
+  // 更新用戶答題統計
+  await updateUserQuestionStats(practice.userId, practice.questionId, practice.isCorrect === "true");
+}
+
+/**
+ * 更新用戶答題統計
+ */
+async function updateUserQuestionStats(
+  userId: number,
+  questionId: number,
+  isCorrect: boolean
+): Promise<void> {
+  const db = await getDb();
+  if (!db) return;
+
+  // 獲取題目的科目
+  const question = await getQuestionById(questionId);
+  if (!question) return;
+
+  const subjectId = question.subjectId;
+
+  // 查詢現有統計
+  const [existingStats] = await db
+    .select()
+    .from(userQuestionStats)
+    .where(
+      and(eq(userQuestionStats.userId, userId), eq(userQuestionStats.subjectId, subjectId))
+    );
+
+  if (existingStats) {
+    // 更新統計
+    const newTotalQuestions = existingStats.totalQuestions + 1;
+    const newCorrectCount = existingStats.correctCount + (isCorrect ? 1 : 0);
+    const newAccuracyRate = Math.round((newCorrectCount / newTotalQuestions) * 100);
+
+    await db
+      .update(userQuestionStats)
+      .set({
+        totalQuestions: newTotalQuestions,
+        correctCount: newCorrectCount,
+        accuracyRate: newAccuracyRate,
+        lastPracticeAt: new Date(),
+      })
+      .where(eq(userQuestionStats.id, existingStats.id));
+  } else {
+    // 創建新統計
+    await db.insert(userQuestionStats).values({
+      userId,
+      subjectId,
+      totalQuestions: 1,
+      correctCount: isCorrect ? 1 : 0,
+      accuracyRate: isCorrect ? 100 : 0,
+      lastPracticeAt: new Date(),
+    });
+  }
+}
+
+/**
+ * 獲取用戶答題統計
+ */
+export async function getUserQuestionStats(userId: number): Promise<UserQuestionStats[]> {
+  const db = await getDb();
+  if (!db) return [];
+
+  return await db
+    .select()
+    .from(userQuestionStats)
+    .where(eq(userQuestionStats.userId, userId));
+}
+
+/**
+ * 獲取用戶在指定科目的統計
+ */
+export async function getUserSubjectStats(
+  userId: number,
+  subjectId: number
+): Promise<UserQuestionStats | null> {
+  const db = await getDb();
+  if (!db) return null;
+
+  const [stats] = await db
+    .select()
+    .from(userQuestionStats)
+    .where(
+      and(eq(userQuestionStats.userId, userId), eq(userQuestionStats.subjectId, subjectId))
+    );
+  return stats || null;
+}
+
+/**
+ * 獲取用戶的錯題記錄
+ */
+export async function getUserWrongQuestions(
+  userId: number,
+  limit: number = 20
+): Promise<UserPracticeHistory[]> {
+  const db = await getDb();
+  if (!db) return [];
+
+  return await db
+    .select()
+    .from(userPracticeHistory)
+    .where(and(eq(userPracticeHistory.userId, userId), eq(userPracticeHistory.isCorrect, "false")))
+    .orderBy(desc(userPracticeHistory.createdAt))
+    .limit(limit);
+}
+
+/**
+ * AI 智能推薦題目
+ * 基於用戶的學習歷史和答題統計，推薦適合的題目
+ */
+export async function getRecommendedQuestions(
+  userId: number,
+  limit: number = 10
+): Promise<ExamQuestion[]> {
+  const db = await getDb();
+  if (!db) return [];
+
+  // 1. 獲取用戶答題統計，找出弱點科目（正確率 < 70%）
+  const stats = await getUserQuestionStats(userId);
+  const weakSubjects = stats
+    .filter((s) => s.accuracyRate < 70)
+    .sort((a, b) => a.accuracyRate - b.accuracyRate)
+    .slice(0, 3)
+    .map((s) => s.subjectId);
+
+  // 2. 獲取用戶已答過的題目 ID
+  const practiceHistory = await db
+    .select({ questionId: userPracticeHistory.questionId })
+    .from(userPracticeHistory)
+    .where(eq(userPracticeHistory.userId, userId));
+  const answeredQuestionIds = practiceHistory.map((p) => p.questionId);
+
+  // 3. 推薦邏輯：
+  //    - 優先推薦弱點科目的題目
+  //    - 排除已答過的題目
+  //    - 難度適中（medium）優先
+  let recommendedQuestions: ExamQuestion[] = [];
+
+  if (weakSubjects.length > 0) {
+    // 從弱點科目中推薦
+    for (const subjectId of weakSubjects) {
+      const conditions = [
+        eq(examQuestions.subjectId, subjectId),
+        eq(examQuestions.difficulty, "medium"),
+      ];
+      
+      if (answeredQuestionIds.length > 0) {
+        conditions.push(notInArray(examQuestions.id, answeredQuestionIds));
+      }
+
+      const questions = await db
+        .select()
+        .from(examQuestions)
+        .where(and(...conditions))
+        .limit(Math.ceil(limit / weakSubjects.length));
+
+      recommendedQuestions.push(...questions);
+    }
+  } else {
+    // 沒有弱點科目，隨機推薦未答過的題目
+    if (answeredQuestionIds.length > 0) {
+      recommendedQuestions = await db
+        .select()
+        .from(examQuestions)
+        .where(notInArray(examQuestions.id, answeredQuestionIds))
+        .limit(limit);
+    } else {
+      recommendedQuestions = await db
+        .select()
+        .from(examQuestions)
+        .limit(limit);
+    }
+  }
+
+  return recommendedQuestions.slice(0, limit);
 }

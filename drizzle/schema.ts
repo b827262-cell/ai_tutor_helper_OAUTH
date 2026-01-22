@@ -199,3 +199,114 @@ export const userUsageStats = mysqlTable("user_usage_stats", {
 
 export type UserUsageStats = typeof userUsageStats.$inferSelect;
 export type InsertUserUsageStats = typeof userUsageStats.$inferInsert;
+
+// ==================== 考試類型表 ====================
+export const examCategories = mysqlTable("exam_categories", {
+  id: int("id").autoincrement().primaryKey(),
+  name: varchar("name", { length: 100 }).notNull(),
+  description: text("description"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export type ExamCategory = typeof examCategories.$inferSelect;
+export type InsertExamCategory = typeof examCategories.$inferInsert;
+
+// ==================== 考試科目表 ====================
+export const examSubjects = mysqlTable("exam_subjects", {
+  id: int("id").autoincrement().primaryKey(),
+  categoryId: int("categoryId").notNull(),
+  name: varchar("name", { length: 100 }).notNull(),
+  description: text("description"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (table) => ({
+  categoryIdIdx: index("categoryId_idx").on(table.categoryId),
+}));
+
+export type ExamSubject = typeof examSubjects.$inferSelect;
+export type InsertExamSubject = typeof examSubjects.$inferInsert;
+
+// ==================== 考題表 ====================
+export const examQuestions = mysqlTable("exam_questions", {
+  id: int("id").autoincrement().primaryKey(),
+  subjectId: int("subjectId").notNull(),
+  year: int("year").notNull(), // 考試年度
+  questionType: mysqlEnum("questionType", ["multiple_choice", "essay"]).notNull(),
+  difficulty: mysqlEnum("difficulty", ["easy", "medium", "hard"]).notNull(),
+  
+  // 題目內容
+  questionText: text("questionText").notNull(),
+  
+  // 選擇題選項（申論題為空）
+  optionA: text("optionA"),
+  optionB: text("optionB"),
+  optionC: text("optionC"),
+  optionD: text("optionD"),
+  
+  // 正確答案（選擇題：A/B/C/D，申論題為空）
+  correctAnswer: varchar("correctAnswer", { length: 10 }),
+  
+  // 解析
+  explanation: text("explanation"),
+  
+  // 來源資訊
+  sourceUrl: text("sourceUrl"),
+  
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (table) => ({
+  subjectIdIdx: index("subjectId_idx").on(table.subjectId),
+  yearIdx: index("year_idx").on(table.year),
+  difficultyIdx: index("difficulty_idx").on(table.difficulty),
+}));
+
+export type ExamQuestion = typeof examQuestions.$inferSelect;
+export type InsertExamQuestion = typeof examQuestions.$inferInsert;
+
+// ==================== 用戶練習記錄表 ====================
+export const userPracticeHistory = mysqlTable("user_practice_history", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("userId").notNull(),
+  questionId: int("questionId").notNull(),
+  
+  // 用戶答案
+  userAnswer: varchar("userAnswer", { length: 10 }),
+  
+  // 是否正確
+  isCorrect: mysqlEnum("isCorrect", ["true", "false"]),
+  
+  // 答題時間（秒）
+  timeSpent: int("timeSpent"),
+  
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (table) => ({
+  userIdIdx: index("userId_idx").on(table.userId),
+  questionIdIdx: index("questionId_idx").on(table.questionId),
+  createdAtIdx: index("createdAt_idx").on(table.createdAt),
+}));
+
+export type UserPracticeHistory = typeof userPracticeHistory.$inferSelect;
+export type InsertUserPracticeHistory = typeof userPracticeHistory.$inferInsert;
+
+// ==================== 用戶答題統計表 ====================
+export const userQuestionStats = mysqlTable("user_question_stats", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("userId").notNull(),
+  subjectId: int("subjectId").notNull(),
+  
+  // 統計資料
+  totalQuestions: int("totalQuestions").default(0).notNull(),
+  correctCount: int("correctCount").default(0).notNull(),
+  accuracyRate: int("accuracyRate").default(0).notNull(), // 百分比 0-100
+  
+  // 最後練習時間
+  lastPracticeAt: timestamp("lastPracticeAt"),
+  
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (table) => ({
+  userIdIdx: index("userId_idx").on(table.userId),
+  subjectIdIdx: index("subjectId_idx").on(table.subjectId),
+  userSubjectIdx: index("user_subject_idx").on(table.userId, table.subjectId),
+}));
+
+export type UserQuestionStats = typeof userQuestionStats.$inferSelect;
+export type InsertUserQuestionStats = typeof userQuestionStats.$inferInsert;

@@ -2,7 +2,7 @@ import { useAuth } from "@/_core/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { getLoginUrl } from "@/const";
-import { BarChart3, Bot, Brain, Cloud, FileText, Home as HomeIcon, MessageSquare, Settings, Zap } from "lucide-react";
+import { BarChart3, Bot, Brain, Cloud, FileText, Home as HomeIcon, MessageSquare, Settings, Zap, BookOpen } from "lucide-react";
 import { useLocation } from "wouter";
 
 export default function Home() {
@@ -34,6 +34,10 @@ export default function Home() {
                 管理後台
               </Button>
             )}
+            <Button variant="outline" onClick={() => setLocation("/practice")}>
+              <BookOpen className="w-4 h-4 mr-2" />
+              考題練習
+            </Button>
             <Button onClick={() => setLocation("/chat")}>
               <MessageSquare className="w-4 h-4 mr-2" />
               開始對話

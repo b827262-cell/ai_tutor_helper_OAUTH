@@ -8,6 +8,7 @@ import Home from "./pages/Home";
 import Chat from "./pages/Chat";
 import Dashboard from "./pages/Dashboard";
 import AdminDashboard from "./pages/AdminDashboard";
+import Practice from "./pages/Practice";
 
 function Router() {
   return (
@@ -17,6 +18,7 @@ function Router() {
       <Route path="/admin" component={AdminDashboard} />
       <Route path="/chat" component={Chat} />
       <Route path="/chat/:id" component={Chat} />
+      <Route path="/practice" component={Practice} />
       <Route path={"/404"} component={NotFound} />
       {/* Final fallback route */}
       <Route component={NotFound} />

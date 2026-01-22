@@ -714,6 +714,176 @@ export const appRouter = router({
     }),
   }),
 
+  // ==================== 考題管理 ====================
+  exam: router({
+    // 獲取所有考試類型
+    getCategories: publicProcedure.query(async () => {
+      return db.getAllExamCategories();
+    }),
+
+    // 獲取所有科目
+    getSubjects: publicProcedure.query(async () => {
+      return db.getAllExamSubjects();
+    }),
+
+    // 獲取指定類型的科目
+    getSubjectsByCategory: publicProcedure
+      .input(z.object({ categoryId: z.number() }))
+      .query(async ({ input }) => {
+        return db.getSubjectsByCategory(input.categoryId);
+      }),
+
+    // 獲取題目列表（支援篩選和分頁）
+    getQuestions: publicProcedure
+      .input(
+        z.object({
+          subjectId: z.number(),
+          year: z.number().optional(),
+          difficulty: z.enum(["easy", "medium", "hard"]).optional(),
+          questionType: z.enum(["multiple_choice", "essay"]).optional(),
+          limit: z.number().optional().default(20),
+          offset: z.number().optional().default(0),
+        })
+      )
+      .query(async ({ input }) => {
+        return db.getQuestionsBySubject(input.subjectId, {
+          year: input.year,
+          difficulty: input.difficulty,
+          questionType: input.questionType,
+          limit: input.limit,
+          offset: input.offset,
+        });
+      }),
+
+    // 獲取題目詳情
+    getQuestionById: publicProcedure
+      .input(z.object({ id: z.number() }))
+      .query(async ({ input }) => {
+        return db.getQuestionById(input.id);
+      }),
+
+    // 記錄答題（僅登入用戶）
+    submitAnswer: protectedProcedure
+      .input(
+        z.object({
+          questionId: z.number(),
+          userAnswer: z.string(),
+          timeSpent: z.number().optional(),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        // 獲取題目詳情
+        const question = await db.getQuestionById(input.questionId);
+        if (!question) {
+          throw new Error("Question not found");
+        }
+
+        // 判斷答案是否正確
+        const isCorrect = input.userAnswer.toUpperCase() === question.correctAnswer?.toUpperCase();
+
+        // 記錄練習
+        await db.recordPractice({
+          userId: ctx.user.id,
+          questionId: input.questionId,
+          userAnswer: input.userAnswer,
+          isCorrect: isCorrect ? "true" : "false",
+          timeSpent: input.timeSpent,
+        });
+
+        return {
+          isCorrect,
+          correctAnswer: question.correctAnswer,
+          explanation: question.explanation,
+        };
+      }),
+
+    // 獲取用戶答題統計
+    getMyStats: protectedProcedure.query(async ({ ctx }) => {
+      return db.getUserQuestionStats(ctx.user.id);
+    }),
+
+    // 獲取用戶在指定科目的統計
+    getSubjectStats: protectedProcedure
+      .input(z.object({ subjectId: z.number() }))
+      .query(async ({ ctx, input }) => {
+        return db.getUserSubjectStats(ctx.user.id, input.subjectId);
+      }),
+
+    // 獲取用戶的錯題記錄
+    getWrongQuestions: protectedProcedure
+      .input(z.object({ limit: z.number().optional().default(20) }))
+      .query(async ({ ctx, input }) => {
+        return db.getUserWrongQuestions(ctx.user.id, input.limit);
+      }),
+
+    // AI 智能推薦題目
+    getRecommendations: protectedProcedure
+      .input(z.object({ limit: z.number().optional().default(10) }))
+      .query(async ({ ctx, input }) => {
+        return db.getRecommendedQuestions(ctx.user.id, input.limit);
+      }),
+
+    // 管理員：創建考試類型
+    createCategory: protectedProcedure
+      .input(
+        z.object({
+          name: z.string(),
+          description: z.string().optional(),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        // 檢查是否為管理員
+        if (ctx.user.role !== "admin") {
+          throw new Error("Unauthorized: Admin only");
+        }
+
+        return db.createExamCategory(input);
+      }),
+
+    // 管理員：創建科目
+    createSubject: protectedProcedure
+      .input(
+        z.object({
+          categoryId: z.number(),
+          name: z.string(),
+          description: z.string().optional(),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        if (ctx.user.role !== "admin") {
+          throw new Error("Unauthorized: Admin only");
+        }
+
+        return db.createExamSubject(input);
+      }),
+
+    // 管理員：創建題目
+    createQuestion: protectedProcedure
+      .input(
+        z.object({
+          subjectId: z.number(),
+          year: z.number(),
+          questionType: z.enum(["multiple_choice", "essay"]),
+          difficulty: z.enum(["easy", "medium", "hard"]),
+          questionText: z.string(),
+          optionA: z.string().optional(),
+          optionB: z.string().optional(),
+          optionC: z.string().optional(),
+          optionD: z.string().optional(),
+          correctAnswer: z.string().optional(),
+          explanation: z.string().optional(),
+          sourceUrl: z.string().optional(),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        if (ctx.user.role !== "admin") {
+          throw new Error("Unauthorized: Admin only");
+        }
+
+        return db.createExamQuestion(input);
+      }),
+  }),
+
   // ==================== 語音轉文字 ====================
   voice: router({
     // 語音轉文字
