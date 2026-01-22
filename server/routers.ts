@@ -266,6 +266,7 @@ export const appRouter = router({
 - 你可以直接查看和分析學生上傳的圖片（題目照片、手寫筆記等）
 - 你可以直接讀取和理解學生上傳的 PDF 檔案內容
 - 當學生上傳檔案時，檔案內容已自動提取並包含在對話中
+- **你可以生成圖片**：當需要視覺化說明時（如圖表、示意圖、流程圖、數學圖形等），使用以下語法：(GENERATE_IMAGE: 圖片描述)。例如：(GENERATE_IMAGE: 一個顯示二次函數 y=x^2 的座標圖)。系統會自動生成圖片並顯示給學生
 
 **格式規範**：
 - **絕對禁止使用簡體字**，一律使用繁體中文（台灣正體字）
@@ -332,6 +333,7 @@ export const appRouter = router({
 - 你可以直接查看和分析學生上傳的圖片（題目照片、手寫筆記等）
 - 你可以直接讀取和理解學生上傳的 PDF 檔案內容
 - 當學生上傳檔案時，檔案內容已自動提取並包含在對話中
+- **你可以生成圖片**：當需要視覺化說明時（如圖表、示意圖、流程圖、數學圖形等），使用以下語法：(GENERATE_IMAGE: 圖片描述)。例如：(GENERATE_IMAGE: 一個顯示二次函數 y=x^2 的座標圖)。系統會自動生成圖片並顯示給學生
 
 **格式規範**：
 - **絕對禁止使用簡體字**，一律使用繁體中文（台灣正體字）
@@ -381,6 +383,41 @@ export const appRouter = router({
           console.error("[Message] AI generation error:", error);
           aiResponse = "抱歉，生成回應時發生錯誤。請稍後再試。";
           modelName = "gpt-4o";
+        }
+
+        // 處理圖片生成標記
+        const imageGenPattern = /\(GENERATE_IMAGE:\s*([^)]+)\)/g;
+        let match;
+        const imagePromises: Promise<{ placeholder: string; imageUrl: string }>[] = [];
+        
+        while ((match = imageGenPattern.exec(aiResponse)) !== null) {
+          const placeholder = match[0];
+          const prompt = match[1].trim();
+          
+          imagePromises.push(
+            (async () => {
+              try {
+                const { generateImage } = await import("./_core/imageGeneration");
+                const { url } = await generateImage({ prompt });
+                return { placeholder, imageUrl: url || "" };
+              } catch (error) {
+                console.error("[Message] Image generation error:", error);
+                return { placeholder, imageUrl: "" };
+              }
+            })()
+          );
+        }
+
+        // 等待所有圖片生成完成
+        if (imagePromises.length > 0) {
+          const results = await Promise.all(imagePromises);
+          for (const { placeholder, imageUrl } of results) {
+            if (imageUrl) {
+              aiResponse = aiResponse.replace(placeholder, `![Generated Image](${imageUrl})`);
+            } else {
+              aiResponse = aiResponse.replace(placeholder, "[圖片生成失敗]");
+            }
+          }
         }
 
         // 儲存AI回應（包含 token 統計）

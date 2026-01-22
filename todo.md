@@ -1196,3 +1196,10 @@
 - [x] 減少「引導我」按鈕上方的空白（mb-3 → mb-2）
 - [x] 測試修改效果
 - [x] 創建 checkpoint（v1.54）
+
+### AI 圖片生成功能（v1.55）
+- [x] 修改系統提示詞，告訴 AI 可以使用 (GENERATE_IMAGE: ...) 語法生成圖片
+- [x] 實作圖片生成的後端處理邏輯（檢測標記、調用 generateImage、替換為 Markdown）
+- [x] 確認前端 Markdown 渲染支援圖片顯示
+- [x] 創建單元測試驗證圖片生成功能
+- [x] 創建 checkpoint（v1.55）
