@@ -707,12 +707,12 @@ export default function Chat() {
                   <div className="flex-1 relative">
                     <Button
                       variant={conversationId === conv.id ? "secondary" : "ghost"}
-                      className="w-full justify-start h-auto py-3 pr-20"
+                      className="w-full justify-start h-auto py-3 pr-20 min-h-[3rem]"
                       onClick={() => !batchMode && setLocation(`/chat/${conv.id}`)}
                       disabled={batchMode}
                     >
-                      <MessageSquare className="w-4 h-4 mr-2 flex-shrink-0" />
-                      <div className="flex-1 text-left overflow-hidden max-w-[calc(100%-6rem)]">
+                      <MessageSquare className="w-4 h-4 mr-2 flex-shrink-0 mt-0.5" />
+                      <div className="flex-1 text-left min-w-0">
                         {editingConversationId === conv.id ? (
                           <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
                             <Input
@@ -731,8 +731,8 @@ export default function Chat() {
                           </div>
                         ) : (
                           <>
-                            <p className="text-sm font-medium break-words line-clamp-2">{conv.title || "新對話"}</p>
-                            <p className="text-xs text-muted-foreground">
+                            <p className="text-sm font-medium whitespace-normal break-words">{conv.title || "新對話"}</p>
+                            <p className="text-xs text-muted-foreground mt-0.5">
                               {new Date(conv.lastMessageAt).toLocaleDateString("zh-TW")}
                             </p>
                           </>
