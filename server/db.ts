@@ -19,6 +19,9 @@ import {
   InsertConversationTag,
   studySessions,
   InsertStudySession,
+  userUsageStats,
+  UserUsageStats,
+  InsertUserUsageStats,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 
@@ -388,4 +391,145 @@ export async function updateConversationStudyTime(conversationId: number, minute
       studyMinutes: minutes,
     })
     .where(eq(conversations.id, conversationId));
+}
+
+// ==================== 用戶使用統計操作 ====================
+
+/**
+ * 獲取用戶今日使用統計
+ */
+export async function getTodayUsageStats(userId: number): Promise<UserUsageStats | null> {
+  const db = await getDb();
+  if (!db) return null;
+
+  // 獲取今天的開始時間（00:00:00）
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+
+  const stats = await db
+    .select()
+    .from(userUsageStats)
+    .where(
+      and(
+        eq(userUsageStats.userId, userId),
+        eq(userUsageStats.date, today)
+      )
+    )
+    .limit(1);
+
+  return stats[0] || null;
+}
+
+/**
+ * 更新或創建用戶今日使用統計
+ */
+export async function updateTodayUsageStats(
+  userId: number,
+  updates: {
+    conversationCount?: number;
+    messageCount?: number;
+    inputTokens?: number;
+    outputTokens?: number;
+    totalTokens?: number;
+    filesUploaded?: number;
+  }
+): Promise<void> {
+  const db = await getDb();
+  if (!db) return;
+
+  // 獲取今天的開始時間（00:00:00）
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+
+  // 嘗試獲取今日統計
+  const existing = await getTodayUsageStats(userId);
+
+  if (existing) {
+    // 更新現有記錄（累加）
+    await db
+      .update(userUsageStats)
+      .set({
+        conversationCount: sql`${userUsageStats.conversationCount} + ${updates.conversationCount || 0}`,
+        messageCount: sql`${userUsageStats.messageCount} + ${updates.messageCount || 0}`,
+        inputTokens: sql`${userUsageStats.inputTokens} + ${updates.inputTokens || 0}`,
+        outputTokens: sql`${userUsageStats.outputTokens} + ${updates.outputTokens || 0}`,
+        totalTokens: sql`${userUsageStats.totalTokens} + ${updates.totalTokens || 0}`,
+        filesUploaded: sql`${userUsageStats.filesUploaded} + ${updates.filesUploaded || 0}`,
+        updatedAt: new Date(),
+      })
+      .where(eq(userUsageStats.id, existing.id));
+  } else {
+    // 創建新記錄
+    await db.insert(userUsageStats).values({
+      userId,
+      date: today,
+      conversationCount: updates.conversationCount || 0,
+      messageCount: updates.messageCount || 0,
+      inputTokens: updates.inputTokens || 0,
+      outputTokens: updates.outputTokens || 0,
+      totalTokens: updates.totalTokens || 0,
+      filesUploaded: updates.filesUploaded || 0,
+    });
+  }
+}
+
+/**
+ * 獲取用戶的歷史使用統計（最近 N 天）
+ */
+export async function getUsageStatsHistory(userId: number, days: number = 30): Promise<UserUsageStats[]> {
+  const db = await getDb();
+  if (!db) return [];
+
+  const startDate = new Date();
+  startDate.setDate(startDate.getDate() - days);
+  startDate.setHours(0, 0, 0, 0);
+
+  const stats = await db
+    .select()
+    .from(userUsageStats)
+    .where(
+      and(
+        eq(userUsageStats.userId, userId),
+        sql`${userUsageStats.date} >= ${startDate}`
+      )
+    )
+    .orderBy(desc(userUsageStats.date));
+
+  return stats;
+}
+
+/**
+ * 檢查用戶是否達到今日使用限制
+ */
+export async function checkDailyLimit(userId: number, subscriptionPlan: string): Promise<{
+  isLimitReached: boolean;
+  currentCount: number;
+  limit: number;
+  remaining: number;
+}> {
+  const stats = await getTodayUsageStats(userId);
+  const currentCount = stats?.messageCount || 0;
+
+  // 根據訂閱方案設定限制
+  let limit: number;
+  switch (subscriptionPlan) {
+    case "free":
+      limit = 20; // 免費用戶每日 20 次對話
+      break;
+    case "standard":
+      limit = 100; // 標準用戶每日 100 次對話
+      break;
+    case "premium":
+      limit = 999999; // 進階用戶無限制（設定一個很大的數字）
+      break;
+    default:
+      limit = 20;
+  }
+
+  return {
+    isLimitReached: currentCount >= limit,
+    currentCount,
+    limit,
+    remaining: Math.max(0, limit - currentCount),
+  };
 }

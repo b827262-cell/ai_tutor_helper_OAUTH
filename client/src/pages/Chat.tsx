@@ -98,11 +98,29 @@ export default function Chat() {
     { conversationId: conversationId! },
     { enabled: !!conversationId }
   );
+  const usageStatsQuery = trpc.usage.getTodayStats.useQuery(undefined, {
+    refetchInterval: 10000, // 每 10 秒重新獲取
+  });
 
   // 突變
   const utils = trpc.useUtils();
   const createConversationMutation = trpc.conversation.create.useMutation();
-  const sendMessageMutation = trpc.message.send.useMutation();
+  const sendMessageMutation = trpc.message.send.useMutation({
+    onSuccess: () => {
+      // 重新獲取使用統計
+      usageStatsQuery.refetch();
+    },
+    onError: (error) => {
+      // 如果是達到限制的錯誤，顯示特殊提示
+      if (error.message.includes("已達到今日對話次數上限")) {
+        toast.error(error.message, { duration: 5000 });
+        // 重新獲取使用統計
+        usageStatsQuery.refetch();
+      } else {
+        toast.error("發送訊息失敗：" + error.message);
+      }
+    },
+  });
   const uploadFileMutation = trpc.file.upload.useMutation();
   const deleteConversationMutation = trpc.conversation.delete.useMutation({
     onSuccess: () => {
@@ -1076,6 +1094,23 @@ export default function Chat() {
               {isRecording && (
                 <div className="mb-3">
                   <AudioWaveform mediaRecorder={mediaRecorder} isRecording={isRecording} />
+                </div>
+              )}
+              
+              {/* 剩餘次數顯示 */}
+              {usageStatsQuery.data && (
+                <div className="mb-2 text-sm text-muted-foreground flex items-center justify-between">
+                  <span>
+                    今日已使用 <span className="font-semibold text-foreground">{usageStatsQuery.data.limit.currentCount}</span> / {usageStatsQuery.data.limit.limit} 次對話
+                    {usageStatsQuery.data.limit.remaining <= 5 && usageStatsQuery.data.limit.remaining > 0 && (
+                      <span className="ml-2 text-orange-500">（剩餘 {usageStatsQuery.data.limit.remaining} 次）</span>
+                    )}
+                  </span>
+                  {usageStatsQuery.data.subscriptionPlan === "free" && (
+                    <Button variant="link" size="sm" className="h-auto p-0 text-xs" onClick={() => toast.info("升級功能即將推出，敷請期待！")}>
+                      升級到付費方案
+                    </Button>
+                  )}
                 </div>
               )}
               

@@ -168,6 +168,12 @@ export const appRouter = router({
           throw new Error("Unauthorized");
         }
 
+        // 檢查每日使用限制
+        const limitCheck = await db.checkDailyLimit(ctx.user.id, ctx.user.subscriptionPlan || "free");
+        if (limitCheck.isLimitReached) {
+          throw new Error(`您已達到今日對話次數上限（${limitCheck.limit} 次）。請明天再來，或升級到付費方案以獲得更多使用次數。`);
+        }
+
         // 儲存使用者訊息
         const userMessageId = await db.createMessage({
           conversationId: input.conversationId,
@@ -361,6 +367,14 @@ export const appRouter = router({
           content: aiResponse,
           aiModel: input.aiModel,
           modelName,
+          inputTokens: tokenUsage.prompt_tokens,
+          outputTokens: tokenUsage.completion_tokens,
+          totalTokens: tokenUsage.total_tokens,
+        });
+
+        // 更新用戶使用統計
+        await db.updateTodayUsageStats(ctx.user.id, {
+          messageCount: 1, // 累加 1 次對話
           inputTokens: tokenUsage.prompt_tokens,
           outputTokens: tokenUsage.completion_tokens,
           totalTokens: tokenUsage.total_tokens,
@@ -647,6 +661,34 @@ export const appRouter = router({
         const { getCommonKeywords } = await import("./stats");
         return getCommonKeywords();
       }),
+  }),
+
+  // ==================== 使用統計 ====================
+  usage: router({
+    // 獲取今日使用統計和限制資訊
+    getTodayStats: protectedProcedure.query(async ({ ctx }) => {
+      const stats = await db.getTodayUsageStats(ctx.user.id);
+      const limitCheck = await db.checkDailyLimit(ctx.user.id, ctx.user.subscriptionPlan || "free");
+      
+      return {
+        stats: stats || {
+          messageCount: 0,
+          conversationCount: 0,
+          inputTokens: 0,
+          outputTokens: 0,
+          totalTokens: 0,
+          filesUploaded: 0,
+        },
+        limit: limitCheck,
+        subscriptionPlan: ctx.user.subscriptionPlan || "free",
+      };
+    }),
+
+    // 獲取歷史使用統計（最近 30 天）
+    getHistory: protectedProcedure.query(async ({ ctx }) => {
+      const history = await db.getUsageStatsHistory(ctx.user.id, 30);
+      return history;
+    }),
   }),
 
   // ==================== 語音轉文字 ====================

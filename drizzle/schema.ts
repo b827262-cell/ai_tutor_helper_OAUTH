@@ -13,6 +13,11 @@ export const users = mysqlTable("users", {
   email: varchar("email", { length: 320 }),
   loginMethod: varchar("loginMethod", { length: 64 }),
   role: mysqlEnum("role", ["user", "admin"]).default("user").notNull(),
+  
+  // 訂閱狀態（用於付費牆功能）
+  subscriptionPlan: mysqlEnum("subscriptionPlan", ["free", "standard", "premium"]).default("free").notNull(),
+  subscriptionExpiresAt: timestamp("subscriptionExpiresAt"),
+  
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
   lastSignedIn: timestamp("lastSignedIn").defaultNow().notNull(),
@@ -167,3 +172,30 @@ export const studySessions = mysqlTable("study_sessions", {
 
 export type StudySession = typeof studySessions.$inferSelect;
 export type InsertStudySession = typeof studySessions.$inferInsert;
+
+// ==================== 用戶使用統計表（用於每日對話次數限制）====================
+export const userUsageStats = mysqlTable("user_usage_stats", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("userId").notNull(),
+  date: timestamp("date").notNull(), // 統計日期（只記錄日期，不記錄時間）
+  
+  // 對話統計
+  conversationCount: int("conversationCount").default(0).notNull(), // 建立的對話數
+  messageCount: int("messageCount").default(0).notNull(), // 發送的訊息數
+  
+  // Token 使用統計
+  inputTokens: int("inputTokens").default(0).notNull(),
+  outputTokens: int("outputTokens").default(0).notNull(),
+  totalTokens: int("totalTokens").default(0).notNull(),
+  
+  // 檔案上傳統計
+  filesUploaded: int("filesUploaded").default(0).notNull(),
+  
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (table) => ({
+  userIdDateIdx: index("userId_date_idx").on(table.userId, table.date),
+}));
+
+export type UserUsageStats = typeof userUsageStats.$inferSelect;
+export type InsertUserUsageStats = typeof userUsageStats.$inferInsert;
