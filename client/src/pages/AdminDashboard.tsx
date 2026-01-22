@@ -156,6 +156,10 @@ export default function AdminDashboard() {
               <BookOpen className="w-4 h-4 mr-2" />
               試題管理
             </Button>
+            <Button variant="outline" onClick={() => setLocation("/admin/question-management")}>
+              <MessageSquare className="w-4 h-4 mr-2" />
+              問題管理
+            </Button>
             <Button variant="outline" onClick={() => setLocation("/dashboard")}>
               個人統計
             </Button>

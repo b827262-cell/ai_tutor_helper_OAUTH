@@ -13,6 +13,7 @@ import Stats from "./pages/Stats";
 import AdminQuestions from "./pages/AdminQuestions";
 import WrongQuestions from "./pages/WrongQuestions";
 import AdminCategories from "./pages/AdminCategories";
+import AdminQuestionManagement from "./pages/AdminQuestionManagement";
 
 function Router() {
   return (
@@ -26,6 +27,7 @@ function Router() {
       <Route path="/stats" component={Stats} />
       <Route path="/admin/questions" component={AdminQuestions} />
       <Route path="/admin/categories" component={AdminCategories} />
+      <Route path="/admin/question-management" component={AdminQuestionManagement} />
       <Route path="/wrong-questions" component={WrongQuestions} />
       <Route path={"/404"} component={NotFound} />
       {/* Final fallback route */}
