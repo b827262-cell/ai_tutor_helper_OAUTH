@@ -1403,6 +1403,238 @@ export const appRouter = router({
         await db.deletePdfCategory(input.id);
         return { success: true };
       }),
+
+    // ==================== PDF 智能功能 ====================
+    // 智能問答：基於 PDF 內容回答問題
+    askQuestion: protectedProcedure
+      .input(
+        z.object({
+          pdfId: z.number(),
+          question: z.string(),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        // 檢查是否為 admin
+        if (ctx.user.role !== "admin") {
+          throw new Error("僅限管理員使用");
+        }
+
+        // 獲取 PDF 內容
+        const pdf = await db.getKnowledgeBasePdfById(input.pdfId);
+        if (!pdf) {
+          throw new Error("PDF 不存在");
+        }
+
+        // 使用 LLM 生成答案
+        const response = await invokeLLM({
+          messages: [
+            {
+              role: "system",
+              content: `你是一個專業的教學助手。以下是一份 PDF 教材的內容：\n\n${pdf.extractedContent}\n\n請基於以上內容回答學生的問題。如果內容中沒有相關資訊，請誠實告知學生。`,
+            },
+            {
+              role: "user",
+              content: input.question,
+            },
+          ],
+        });
+
+        const answer = response.choices[0]?.message?.content || "無法生成答案";
+
+        return { answer };
+      }),
+
+    // 自動生成練習題：基於 PDF 內容生成題目
+    generateQuestions: protectedProcedure
+      .input(
+        z.object({
+          pdfId: z.number(),
+          questionType: z.enum(["multiple_choice", "short_answer", "essay"]),
+          count: z.number().min(1).max(20).default(5),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        // 檢查是否為 admin
+        if (ctx.user.role !== "admin") {
+          throw new Error("僅限管理員使用");
+        }
+
+        // 獲取 PDF 內容
+        const pdf = await db.getKnowledgeBasePdfById(input.pdfId);
+        if (!pdf) {
+          throw new Error("PDF 不存在");
+        }
+
+        const questionTypeMap = {
+          multiple_choice: "多選題（提供 4 個選項，標記正確答案）",
+          short_answer: "簡答題（提供標準答案）",
+          essay: "申論題（提供評分要點）",
+        };
+
+        // 使用 LLM 生成題目
+        const response = await invokeLLM({
+          messages: [
+            {
+              role: "system",
+              content: `你是一個專業的題目設計師。以下是一份 PDF 教材的內容：\n\n${pdf.extractedContent}\n\n請基於以上內容生成 ${input.count} 道 ${questionTypeMap[input.questionType]}。\n\n請以 JSON 格式輸出，結構如下：\n{
+  "questions": [
+    {
+      "question": "題目內容",
+      "options": ["A", "B", "C", "D"], // 僅多選題需要
+      "correctAnswer": "正確答案",
+      "explanation": "解析"
+    }
+  ]
+}`,
+            },
+            {
+              role: "user",
+              content: `請生成 ${input.count} 道 ${questionTypeMap[input.questionType]}`,
+            },
+          ],
+          response_format: {
+            type: "json_schema",
+            json_schema: {
+              name: "questions",
+              strict: true,
+              schema: {
+                type: "object",
+                properties: {
+                  questions: {
+                    type: "array",
+                    items: {
+                      type: "object",
+                      properties: {
+                        question: { type: "string" },
+                        options: {
+                          type: "array",
+                          items: { type: "string" },
+                        },
+                        correctAnswer: { type: "string" },
+                        explanation: { type: "string" },
+                      },
+                      required: ["question", "correctAnswer", "explanation"],
+                      additionalProperties: false,
+                    },
+                  },
+                },
+                required: ["questions"],
+                additionalProperties: false,
+              },
+            },
+          },
+        });
+
+        const content = response.choices[0]?.message?.content;
+        if (typeof content !== 'string') {
+          throw new Error("無法生成結果");
+        }
+        const result = JSON.parse(content);
+
+        return result;
+      }),
+
+    // 內容摘要：生成 PDF 內容摘要
+    generateSummary: protectedProcedure
+      .input(z.object({ pdfId: z.number() }))
+      .mutation(async ({ ctx, input }) => {
+        // 檢查是否為 admin
+        if (ctx.user.role !== "admin") {
+          throw new Error("僅限管理員使用");
+        }
+
+        // 獲取 PDF 內容
+        const pdf = await db.getKnowledgeBasePdfById(input.pdfId);
+        if (!pdf) {
+          throw new Error("PDF 不存在");
+        }
+
+        // 使用 LLM 生成摘要
+        const response = await invokeLLM({
+          messages: [
+            {
+              role: "system",
+              content: `你是一個專業的文字摘要師。請將以下 PDF 教材的內容整理成一份簡潔的摘要，包含：\n1. 主要主題\n2. 核心內容\n3. 重點概念\n\n教材內容：\n${pdf.extractedContent}`,
+            },
+            {
+              role: "user",
+              content: "請生成摘要",
+            },
+          ],
+        });
+
+        const summary = response.choices[0]?.message?.content || "無法生成摘要";
+
+        return { summary };
+      }),
+
+    // 知識點提取：提取 PDF 中的關鍵知識點
+    extractKeyPoints: protectedProcedure
+      .input(z.object({ pdfId: z.number() }))
+      .mutation(async ({ ctx, input }) => {
+        // 檢查是否為 admin
+        if (ctx.user.role !== "admin") {
+          throw new Error("僅限管理員使用");
+        }
+
+        // 獲取 PDF 內容
+        const pdf = await db.getKnowledgeBasePdfById(input.pdfId);
+        if (!pdf) {
+          throw new Error("PDF 不存在");
+        }
+
+        // 使用 LLM 提取知識點
+        const response = await invokeLLM({
+          messages: [
+            {
+              role: "system",
+              content: `你是一個專業的知識點提取師。請從以下 PDF 教材中提取關鍵知識點，每個知識點應該：\n1. 簡潔明瞭\n2. 包含核心概念\n3. 易於理解和記憶\n\n請以 JSON 格式輸出，結構如下：\n{\n  "keyPoints": [\n    {\n      "title": "知識點標題",\n      "content": "知識點內容",\n      "importance": "high|medium|low"\n    }\n  ]\n}\n\n教材內容：\n${pdf.extractedContent}`,
+            },
+            {
+              role: "user",
+              content: "請提取知識點",
+            },
+          ],
+          response_format: {
+            type: "json_schema",
+            json_schema: {
+              name: "key_points",
+              strict: true,
+              schema: {
+                type: "object",
+                properties: {
+                  keyPoints: {
+                    type: "array",
+                    items: {
+                      type: "object",
+                      properties: {
+                        title: { type: "string" },
+                        content: { type: "string" },
+                        importance: {
+                          type: "string",
+                          enum: ["high", "medium", "low"],
+                        },
+                      },
+                      required: ["title", "content", "importance"],
+                      additionalProperties: false,
+                    },
+                  },
+                },
+                required: ["keyPoints"],
+                additionalProperties: false,
+              },
+            },
+          },
+        });
+
+        const content = response.choices[0]?.message?.content;
+        if (typeof content !== 'string') {
+          throw new Error("無法生成結果");
+        }
+        const result = JSON.parse(content);
+
+        return result;
+      }),
   }),
 });
 export type AppRouter = typeof appRouter;

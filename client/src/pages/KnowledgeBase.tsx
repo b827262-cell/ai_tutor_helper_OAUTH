@@ -17,11 +17,16 @@ export function KnowledgeBase() {
   const [selectedCategory, setSelectedCategory] = useState<string | undefined>();
   const [isUploadDialogOpen, setIsUploadDialogOpen] = useState(false);
   const [uploadCategory, setUploadCategory] = useState<string>("");
+  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
+  const [uploadProgress, setUploadProgress] = useState<{ [key: string]: { status: 'pending' | 'uploading' | 'success' | 'error', message?: string } }>({});
 
   // 獲取 PDF 列表
   const { data: pdfs, isLoading, refetch } = trpc.knowledgeBase.list.useQuery({
     category: selectedCategory,
   });
+
+  // 獲取啟用的類科列表
+  const { data: categories } = trpc.knowledgeBase.getActiveCategories.useQuery();
 
   // 上傳 PDF mutation
   const uploadPdfMutation = trpc.knowledgeBase.uploadPdf.useMutation({
@@ -46,55 +51,90 @@ export function KnowledgeBase() {
     },
   });
 
-  // 處理檔案上傳
-  const handleFileUpload = async (e: React.FormEvent<HTMLFormElement>) => {
+  // 處理批量檔案上傳
+  const handleBatchUpload = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const formData = new FormData(e.currentTarget);
     
-    const title = formData.get("title") as string;
     const subject = formData.get("subject") as string;
     const description = formData.get("description") as string;
-    const file = formData.get("file") as File;
 
-    if (!title || !uploadCategory) {
-      toast.error("請填寫標題和選擇分類");
+    if (!uploadCategory) {
+      toast.error("請選擇分類");
       return;
     }
 
-    if (!file) {
+    if (selectedFiles.length === 0) {
       toast.error("請選擇檔案");
       return;
     }
 
-    try {
-      // 讀取檔案為 Base64
-      const arrayBuffer = await file.arrayBuffer();
-      const bytes = new Uint8Array(arrayBuffer);
-      let binary = '';
-      for (let i = 0; i < bytes.byteLength; i++) {
-        binary += String.fromCharCode(bytes[i]);
-      }
-      const fileBuffer = btoa(binary);
+    let successCount = 0;
+    let errorCount = 0;
 
-      // 調用 API（後端會處理 S3 上傳）
-      await uploadPdfMutation.mutateAsync({
-        title,
-        category: uploadCategory,
-        subject: subject || undefined,
-        description: description || undefined,
-        fileName: file.name,
-        fileUrl: "", // 後端會生成
-        fileKey: `knowledge-base/${Date.now()}-${file.name}`,
-        fileSize: file.size,
-        fileBuffer,
-      });
-      
-      // 重置表單
-      console.log('Upload successful!');
+    // 逐個上傳檔案
+    for (const file of selectedFiles) {
+      try {
+        // 更新狀態為上傳中
+        setUploadProgress(prev => ({
+          ...prev,
+          [file.name]: { status: 'uploading' }
+        }));
+
+        // 讀取檔案為 Base64
+        const arrayBuffer = await file.arrayBuffer();
+        const bytes = new Uint8Array(arrayBuffer);
+        let binary = '';
+        for (let i = 0; i < bytes.byteLength; i++) {
+          binary += String.fromCharCode(bytes[i]);
+        }
+        const fileBuffer = btoa(binary);
+
+        // 調用 API（後端會處理 S3 上傳）
+        await uploadPdfMutation.mutateAsync({
+          title: file.name.replace('.pdf', ''), // 使用檔案名作為標題
+          category: uploadCategory,
+          subject: subject || undefined,
+          description: description || undefined,
+          fileName: file.name,
+          fileUrl: "", // 後端會生成
+          fileKey: `knowledge-base/${Date.now()}-${file.name}`,
+          fileSize: file.size,
+          fileBuffer,
+        });
+
+        // 更新狀態為成功
+        setUploadProgress(prev => ({
+          ...prev,
+          [file.name]: { status: 'success' }
+        }));
+        successCount++;
+      } catch (error) {
+        console.error(`Upload error for ${file.name}:`, error);
+        // 更新狀態為失敗
+        setUploadProgress(prev => ({
+          ...prev,
+          [file.name]: { status: 'error', message: error instanceof Error ? error.message : '未知錯誤' }
+        }));
+        errorCount++;
+      }
+    }
+
+    // 顯示結果
+    if (successCount > 0) {
+      toast.success(`成功上傳 ${successCount} 個檔案`);
+    }
+    if (errorCount > 0) {
+      toast.error(`${errorCount} 個檔案上傳失敗`);
+    }
+
+    // 如果全部成功，關閉對話框並重置
+    if (errorCount === 0) {
+      setIsUploadDialogOpen(false);
       setUploadCategory("");
-    } catch (error) {
-      console.error("Upload error:", error);
-      toast.error(`上傳失敗：${error instanceof Error ? error.message : '未知錯誤'}`);
+      setSelectedFiles([]);
+      setUploadProgress({});
+      refetch();
     }
   };
 
@@ -141,14 +181,11 @@ export function KnowledgeBase() {
               <DialogHeader>
                 <DialogTitle>上傳 PDF 到知識庫</DialogTitle>
                 <DialogDescription>
-                  上傳教材或講義，AI 將自動解析內容
+                  支援批量上傳多個 PDF 檔案，系統將自動處理
                 </DialogDescription>
               </DialogHeader>
               <div className="grid gap-4 py-4">
-                <div className="grid gap-2">
-                  <Label htmlFor="title">標題 *</Label>
-                  <Input id="title" name="title" required placeholder="例如：民法總則講義" />
-                </div>
+
                 <div className="grid gap-2">
                   <Label htmlFor="category">分類 *</Label>
                   <Select value={uploadCategory} onValueChange={setUploadCategory}>
@@ -156,11 +193,15 @@ export function KnowledgeBase() {
                       <SelectValue placeholder="選擇分類" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="law">法律</SelectItem>
-                      <SelectItem value="accounting">會計</SelectItem>
-                      <SelectItem value="finance">財務</SelectItem>
-                      <SelectItem value="management">管理</SelectItem>
-                      <SelectItem value="other">其他</SelectItem>
+                      {categories && categories.length > 0 ? (
+                        categories.map((cat: any) => (
+                          <SelectItem key={cat.id} value={cat.name}>
+                            {cat.displayName}
+                          </SelectItem>
+                        ))
+                      ) : (
+                        <SelectItem value="other">其他</SelectItem>
+                      )}
                     </SelectContent>
                   </Select>
                 </div>
@@ -174,7 +215,50 @@ export function KnowledgeBase() {
                 </div>
                 <div className="grid gap-2">
                   <Label htmlFor="file">PDF 檔案 *</Label>
-                  <Input id="file" name="file" type="file" accept=".pdf" required />
+                  <Input 
+                    id="file" 
+                    name="file" 
+                    type="file" 
+                    accept=".pdf" 
+                    multiple
+                    onChange={(e) => {
+                      const files = Array.from(e.target.files || []);
+                      setSelectedFiles(files);
+                      // 初始化上傳進度
+                      const progress: any = {};
+                      files.forEach(file => {
+                        progress[file.name] = { status: 'pending' };
+                      });
+                      setUploadProgress(progress);
+                    }}
+                    required 
+                  />
+                  {selectedFiles.length > 0 && (
+                    <div className="mt-2 space-y-1">
+                      <p className="text-sm text-muted-foreground">已選擇 {selectedFiles.length} 個檔案</p>
+                      <div className="max-h-32 overflow-y-auto space-y-1">
+                        {selectedFiles.map((file, index) => (
+                          <div key={index} className="flex items-center justify-between text-xs p-2 bg-muted rounded">
+                            <span className="truncate flex-1">{file.name}</span>
+                            <span className="text-muted-foreground ml-2">{(file.size / 1024 / 1024).toFixed(2)} MB</span>
+                            {uploadProgress[file.name] && (
+                              <span className={`ml-2 px-2 py-0.5 rounded text-xs ${
+                                uploadProgress[file.name].status === 'success' ? 'bg-green-100 text-green-700' :
+                                uploadProgress[file.name].status === 'error' ? 'bg-red-100 text-red-700' :
+                                uploadProgress[file.name].status === 'uploading' ? 'bg-blue-100 text-blue-700' :
+                                'bg-gray-100 text-gray-700'
+                              }`}>
+                                {uploadProgress[file.name].status === 'success' ? '✓ 成功' :
+                                 uploadProgress[file.name].status === 'error' ? '✗ 失敗' :
+                                 uploadProgress[file.name].status === 'uploading' ? '上傳中...' :
+                                 '等待中'}
+                              </span>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
               <DialogFooter>
@@ -182,7 +266,7 @@ export function KnowledgeBase() {
                   e.preventDefault();
                   const form = document.getElementById('upload-form') as HTMLFormElement;
                   if (form) {
-                    handleFileUpload({ preventDefault: () => {}, currentTarget: form } as any);
+                    handleBatchUpload({ preventDefault: () => {}, currentTarget: form } as any);
                   }
                 }} disabled={uploadPdfMutation.isPending}>
                   {uploadPdfMutation.isPending ? "上傳中..." : "上傳"}
@@ -250,11 +334,19 @@ export function KnowledgeBase() {
                     {pdf.description}
                   </p>
                 )}
-                <div className="text-xs text-muted-foreground space-y-1">
+                <div className="text-xs text-muted-foreground space-y-1 mb-4">
                   <div>頁數：{pdf.pageCount || "未知"}</div>
                   <div>檔案大小：{pdf.fileSize ? `${(pdf.fileSize / 1024 / 1024).toFixed(2)} MB` : "未知"}</div>
                   <div>上傳時間：{new Date(pdf.createdAt).toLocaleDateString("zh-TW")}</div>
                 </div>
+                <Button
+                  className="w-full"
+                  variant="outline"
+                  onClick={() => setLocation(`/pdf/${pdf.id}`)}
+                >
+                  <FileText className="w-4 h-4 mr-2" />
+                  查看詳情與智能功能
+                </Button>
               </CardContent>
             </Card>
           ))}
