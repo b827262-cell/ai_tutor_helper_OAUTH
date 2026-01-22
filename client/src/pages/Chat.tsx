@@ -121,7 +121,7 @@ export default function Chat() {
       }
     },
   });
-  const uploadFileMutation = trpc.file.upload.useMutation();
+  // const uploadFileMutation = trpc.file.upload.useMutation();
   const deleteConversationMutation = trpc.conversation.delete.useMutation({
     onSuccess: () => {
       utils.conversation.list.invalidate();
@@ -146,16 +146,16 @@ export default function Chat() {
       toast.error("更新失敗：" + error.message);
     },
   });
-  const transcribeMutation = trpc.voice.transcribe.useMutation({
-    onSuccess: (result) => {
-      setMessage((prev) => prev + (prev ? ' ' : '') + result.text);
-      toast.success('語音轉文字完成');
-    },
-    onError: (error) => {
-      console.error('Transcription error:', error);
-      toast.error('語音轉文字失敗，請再試一次');
-    },
-  });
+  // const transcribeMutation = trpc.voice.transcribe.useMutation({
+  //   onSuccess: (result: any) => {
+  //     setMessage((prev) => prev + (prev ? ' ' : '') + result.text);
+  //     toast.success('語音轉文字完成');
+  //   },
+  //   onError: (error: any) => {
+  //     console.error('Transcription error:', error);
+  //     toast.error('語音轉文字失敗，請再試一次');
+  //   },
+  // });
 
   // 自動滾動到最新訊息
   useEffect(() => {
@@ -334,27 +334,28 @@ export default function Chat() {
                 const base64Data = e.target?.result as string;
                 const base64 = base64Data.split(",")[1];
 
-                const result = await uploadFileMutation.mutateAsync({
-                  conversationId,
-                  fileData: base64,
-                  fileName: file.name,
-                  mimeType: file.type,
-                });
+                // const result = await uploadFileMutation.mutateAsync({
+                //   conversationId,
+                //   fileData: base64,
+                //   fileName: file.name,
+                //   mimeType: file.type,
+                // });
 
-                setUploadedFileIds((prev) => [...prev, result.fileId]);
+                // setUploadedFileIds((prev) => [...prev, result.fileId]);
                 
-                // 如果是 PDF 或 Word 檔案，顯示提取的文字內容
-                if (file.type === 'application/pdf' || file.type.includes('word')) {
-                  const previewText = result.extractedContent.length > 200 
-                    ? result.extractedContent.substring(0, 200) + '...' 
-                    : result.extractedContent;
-                  toast.success(
-                    `${file.name} 上傳成功\n\n提取的內容預覽：\n${previewText}`,
-                    { duration: 8000 }
-                  );
-                } else {
-                  toast.success(`${file.name} 上傳成功`);
-                }
+                // // 如果是 PDF 或 Word 檔案，顯示提取的文字內容
+                // if (file.type === 'application/pdf' || file.type.includes('word')) {
+                //   const previewText = result.extractedContent.length > 200 
+                //     ? result.extractedContent.substring(0, 200) + '...' 
+                //     : result.extractedContent;
+                //   toast.success(
+                //     `${file.name} 上傳成功\n\n提取的內容預覽：\n${previewText}`,
+                //     { duration: 8000 }
+                //   );
+                // } else {
+                //   toast.success(`${file.name} 上傳成功`);
+                // }
+                toast.success(`檔案上傳功能開發中`);
                 resolve();
               } catch (error) {
                 toast.error(`${file.name} 上傳失敗`);
@@ -519,10 +520,11 @@ export default function Chat() {
         const base64 = base64Data.split(',')[1];
 
         // 使用已定義的 mutation
-        transcribeMutation.mutate({
-          audioData: base64,
-          mimeType: 'audio/webm',
-        });
+        // transcribeMutation.mutate({
+        //   audioData: base64,
+        //   mimeType: 'audio/webm',
+        // });
+        toast.info('語音轉文字功能開發中');
       };
       reader.readAsDataURL(audioBlob);
     } catch (error) {
@@ -1143,10 +1145,10 @@ export default function Chat() {
                   variant="outline"
                   size="icon"
                   onClick={() => fileInputRef.current?.click()}
-                  disabled={uploadFileMutation.isPending}
+                  disabled={false}
                   title="上傳檔案"
                 >
-                  {uploadFileMutation.isPending ? (
+                  {false ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
                   ) : (
                     <Upload className="w-4 h-4" />

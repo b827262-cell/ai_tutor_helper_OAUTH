@@ -90,6 +90,12 @@ export const messages = mysqlTable("messages", {
   // 元數據（可選，用於存儲額外資訊）
   metadata: json("metadata").$type<Record<string, any>>(),
   
+  // 內容標記（管理員用於標記問題內容）
+  contentFlag: mysqlEnum("contentFlag", ["normal", "inappropriate", "offtopic", "spam"]).default("normal"),
+  flaggedBy: int("flaggedBy"), // 標記人 ID
+  flaggedAt: timestamp("flaggedAt"), // 標記時間
+  flagNote: text("flagNote"), // 標記說明
+  
   // 時間戳記
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 }, (table) => ({

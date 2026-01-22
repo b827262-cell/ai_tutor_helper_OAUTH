@@ -981,3 +981,160 @@ export async function getAllSystemSettings(): Promise<Array<{ key: string; value
 
   return db.select().from(systemSettings);
 }
+
+// ==================== 問題管理（管理員） ====================
+
+/**
+ * 獲取所有學生問題列表（支援篩選和搜尋）
+ */
+export async function getStudentQuestions(filters: {
+  userId?: number;
+  subject?: string;
+  keyword?: string;
+  contentFlag?: string;
+  limit?: number;
+  offset?: number;
+}) {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database not available");
+  }
+
+  let query = db
+    .select({
+      id: messages.id,
+      conversationId: messages.conversationId,
+      userId: conversations.userId,
+      userName: users.name,
+      subject: conversations.subject,
+      content: messages.content,
+      contentFlag: messages.contentFlag,
+      flaggedBy: messages.flaggedBy,
+      flaggedAt: messages.flaggedAt,
+      flagNote: messages.flagNote,
+      createdAt: messages.createdAt,
+    })
+    .from(messages)
+    .innerJoin(conversations, eq(messages.conversationId, conversations.id))
+    .innerJoin(users, eq(conversations.userId, users.id))
+    .where(eq(messages.role, "user"))
+    .$dynamic();
+
+  // 應用篩選條件
+  const conditions = [eq(messages.role, "user")];
+  if (filters.userId) {
+    conditions.push(eq(conversations.userId, filters.userId));
+  }
+  if (filters.subject) {
+    conditions.push(eq(conversations.subject, filters.subject));
+  }
+  if (filters.contentFlag) {
+    conditions.push(eq(messages.contentFlag, filters.contentFlag as any));
+  }
+  if (filters.keyword) {
+    conditions.push(like(messages.content, `%${filters.keyword}%`));
+  }
+
+  if (conditions.length > 1) {
+    query = query.where(and(...conditions));
+  }
+
+  // 排序和分頁
+  query = query.orderBy(desc(messages.createdAt));
+  if (filters.limit) {
+    query = query.limit(filters.limit);
+  }
+  if (filters.offset) {
+    query = query.offset(filters.offset);
+  }
+
+  return query;
+}
+
+/**
+ * 標記問題內容
+ */
+export async function flagMessage(params: {
+  messageId: number;
+  contentFlag: "normal" | "inappropriate" | "offtopic" | "spam";
+  flaggedBy: number;
+  flagNote?: string;
+}) {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database not available");
+  }
+
+  await db
+    .update(messages)
+    .set({
+      contentFlag: params.contentFlag,
+      flaggedBy: params.flaggedBy,
+      flaggedAt: new Date(),
+      flagNote: params.flagNote,
+    })
+    .where(eq(messages.id, params.messageId));
+
+  return { success: true };
+}
+
+/**
+ * 批量標記問題
+ */
+export async function batchFlagMessages(params: {
+  messageIds: number[];
+  contentFlag: "normal" | "inappropriate" | "offtopic" | "spam";
+  flaggedBy: number;
+  flagNote?: string;
+}) {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database not available");
+  }
+
+  // 使用 IN 子句批量更新
+  for (const messageId of params.messageIds) {
+    await db
+      .update(messages)
+      .set({
+        contentFlag: params.contentFlag,
+        flaggedBy: params.flaggedBy,
+        flaggedAt: new Date(),
+        flagNote: params.flagNote,
+      })
+      .where(eq(messages.id, messageId));
+  }
+
+  return { success: true };
+}
+
+/**
+ * 獲取問題統計
+ */
+export async function getQuestionStats(userId?: number) {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database not available");
+  }
+
+  let query = db
+    .select({
+      userId: conversations.userId,
+      userName: users.name,
+      totalQuestions: sql<number>`count(${messages.id})`,
+      flaggedQuestions: sql<number>`sum(case when ${messages.contentFlag} != 'normal' then 1 else 0 end)`,
+      subjects: sql<string>`group_concat(distinct ${conversations.subject})`,
+    })
+    .from(messages)
+    .innerJoin(conversations, eq(messages.conversationId, conversations.id))
+    .innerJoin(users, eq(conversations.userId, users.id))
+    .where(eq(messages.role, "user"))
+    .groupBy(conversations.userId, users.name)
+    .$dynamic();
+
+  if (userId) {
+    query = query.where(and(eq(messages.role, "user"), eq(conversations.userId, userId)));
+  }
+
+  return query;
+}

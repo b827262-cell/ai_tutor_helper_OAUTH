@@ -491,10 +491,91 @@ export const appRouter = router({
       }
       return db.getAllSystemSettings();
     }),
+  }),  // ==================== 問題管理（管理員） ====================
+  questions: router({
+    // 獲取學生問題列表
+    getList: protectedProcedure
+      .input(
+        z.object({
+          userId: z.number().optional(),
+          subject: z.string().optional(),
+          keyword: z.string().optional(),
+          contentFlag: z.enum(["normal", "inappropriate", "offtopic", "spam"]).optional(),
+          limit: z.number().default(50),
+          offset: z.number().default(0),
+        })
+      )
+      .query(async ({ ctx, input }) => {
+        // 檢查是否為管理員
+        if (ctx.user.role !== "admin") {
+          throw new Error("Unauthorized: Admin only");
+        }
+
+        return db.getStudentQuestions(input);
+      }),
+
+    // 標記問題
+    flag: protectedProcedure
+      .input(
+        z.object({
+          messageId: z.number(),
+          contentFlag: z.enum(["normal", "inappropriate", "offtopic", "spam"]),
+          flagNote: z.string().optional(),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        if (ctx.user.role !== "admin") {
+          throw new Error("Unauthorized: Admin only");
+        }
+
+        return db.flagMessage({
+          messageId: input.messageId,
+          contentFlag: input.contentFlag,
+          flaggedBy: ctx.user.id,
+          flagNote: input.flagNote,
+        });
+      }),
+
+    // 批量標記問題
+    batchFlag: protectedProcedure
+      .input(
+        z.object({
+          messageIds: z.array(z.number()),
+          contentFlag: z.enum(["normal", "inappropriate", "offtopic", "spam"]),
+          flagNote: z.string().optional(),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        if (ctx.user.role !== "admin") {
+          throw new Error("Unauthorized: Admin only");
+        }
+
+        return db.batchFlagMessages({
+          messageIds: input.messageIds,
+          contentFlag: input.contentFlag,
+          flaggedBy: ctx.user.id,
+          flagNote: input.flagNote,
+        });
+      }),
+
+    // 獲取問題統計
+    getStats: protectedProcedure
+      .input(
+        z.object({
+          userId: z.number().optional(),
+        })
+      )
+      .query(async ({ ctx, input }) => {
+        if (ctx.user.role !== "admin") {
+          throw new Error("Unauthorized: Admin only");
+        }
+
+        return db.getQuestionStats(input.userId);
+      }),
   }),
 
-  // ==================== 檔案管理 ====================
-  file: router({
+  // ==================== 語音轉文字 ====================
+  voice: router({
     // 上傳檔案
     upload: protectedProcedure
       .input(
@@ -976,49 +1057,6 @@ export const appRouter = router({
         }
 
         return db.createExamQuestion(input);
-      }),
-  }),
-
-  // ==================== 語音轉文字 ====================
-  voice: router({
-    // 語音轉文字
-    transcribe: protectedProcedure
-      .input(
-        z.object({
-          audioData: z.string(), // base64 encoded audio
-          mimeType: z.string(),
-        })
-      )
-      .mutation(async ({ ctx, input }) => {
-        try {
-          // 將 base64 轉換為 Buffer
-          const audioBuffer = Buffer.from(input.audioData, 'base64');
-          
-          // 上傳到 S3 以便 Whisper API 可以訪問
-          const audioKey = `voice/${ctx.user.id}/${Date.now()}.webm`;
-          const { url: audioUrl } = await storagePut(audioKey, audioBuffer, input.mimeType);
-          
-          // 使用 Whisper API 進行語音識別
-          const { transcribeAudio } = await import('./_core/voiceTranscription');
-          const result = await transcribeAudio({
-            audioUrl,
-            language: 'zh',
-            prompt: '這是一段學生的中文語音提問，請將其轉換為繁體中文文字。', // 明確的中文 prompt
-          });
-          
-          // 檢查是否為錯誤
-          if ('error' in result) {
-            throw new Error(result.error);
-          }
-          
-          return {
-            text: result.text,
-            language: result.language,
-          };
-        } catch (error: any) {
-          console.error('[Voice] Transcription error:', error);
-          throw new Error(`語音轉文字失敗: ${error.message}`);
-        }
       }),
   }),
 });
