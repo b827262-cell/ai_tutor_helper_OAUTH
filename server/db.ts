@@ -516,20 +516,20 @@ export async function checkDailyLimit(userId: number, subscriptionPlan: string):
   const stats = await getTodayUsageStats(userId);
   const currentCount = stats?.messageCount || 0;
 
-  // 根據訂閱方案設定限制
+  // 根據訂閱方案設定限制（已解除所有限制）
   let limit: number;
   switch (subscriptionPlan) {
     case "free":
-      limit = 20; // 免費用戶每日 20 次對話
+      limit = 999999; // 免費用戶無限制
       break;
     case "standard":
-      limit = 100; // 標準用戶每日 100 次對話
+      limit = 999999; // 標準用戶無限制
       break;
     case "premium":
-      limit = 999999; // 進階用戶無限制（設定一個很大的數字）
+      limit = 999999; // 進階用戶無限制
       break;
     default:
-      limit = 20;
+      limit = 999999; // 預設無限制
   }
 
   return {

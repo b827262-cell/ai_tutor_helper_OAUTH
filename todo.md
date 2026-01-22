@@ -1160,3 +1160,9 @@
 - [x] 創建資料庫操作函數（insertQuestionGroup, getQuestionGroup 等）
 - [x] 創建單元測試驗證資料庫操作
 - [x] 創建 checkpoint（v1.49）
+
+### 解除對話次數限制（v1.50）
+- [x] 檢查現有的次數限制邏輯（routers.ts, db.ts）
+- [x] 移除或調整次數限制設定
+- [x] 測試次數限制是否已解除
+- [x] 創建 checkpoint（v1.50）
