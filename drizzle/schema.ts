@@ -310,3 +310,16 @@ export const userQuestionStats = mysqlTable("user_question_stats", {
 
 export type UserQuestionStats = typeof userQuestionStats.$inferSelect;
 export type InsertUserQuestionStats = typeof userQuestionStats.$inferInsert;
+
+// ==================== 系統設定表 ====================
+export const systemSettings = mysqlTable("system_settings", {
+  id: int("id").autoincrement().primaryKey(),
+  key: varchar("key", { length: 100 }).notNull().unique(),
+  value: text("value").notNull(),
+  description: text("description"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export type SystemSetting = typeof systemSettings.$inferSelect;
+export type InsertSystemSetting = typeof systemSettings.$inferInsert;

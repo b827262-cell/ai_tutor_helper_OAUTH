@@ -869,3 +869,53 @@ export async function getRecommendedQuestions(
 
   return recommendedQuestions.slice(0, limit);
 }
+
+
+// ==================== 系統設定 ====================
+
+import { systemSettings } from "../drizzle/schema";
+
+/**
+ * 獲取系統設定
+ */
+export async function getSystemSetting(key: string): Promise<string | null> {
+  const db = await getDb();
+  if (!db) return null;
+
+  const [setting] = await db
+    .select()
+    .from(systemSettings)
+    .where(eq(systemSettings.key, key))
+    .limit(1);
+
+  return setting?.value || null;
+}
+
+/**
+ * 設定系統設定
+ */
+export async function setSystemSetting(key: string, value: string, description?: string): Promise<void> {
+  const db = await getDb();
+  if (!db) return;
+
+  const existing = await getSystemSetting(key);
+
+  if (existing) {
+    await db
+      .update(systemSettings)
+      .set({ value, description, updatedAt: new Date() })
+      .where(eq(systemSettings.key, key));
+  } else {
+    await db.insert(systemSettings).values({ key, value, description });
+  }
+}
+
+/**
+ * 獲取所有系統設定
+ */
+export async function getAllSystemSettings(): Promise<Array<{ key: string; value: string; description: string | null }>> {
+  const db = await getDb();
+  if (!db) return [];
+
+  return db.select().from(systemSettings);
+}

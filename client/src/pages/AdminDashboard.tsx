@@ -282,21 +282,32 @@ export default function AdminDashboard() {
                       </div>
                     </div>
                     <div>
-                      <div className="text-sm text-muted-foreground mb-1">如果使用 OpenAI API</div>
+                      <div className="text-sm text-muted-foreground mb-1">直接使用 OpenAI API</div>
                       <div className="text-3xl font-bold line-through text-muted-foreground">
-                        ${stats.tokenStats.marketPrice.toFixed(2)}
+                        ${stats.tokenStats.openaiCost.toFixed(4)}
                       </div>
                       <div className="text-xs text-muted-foreground mt-1">
-                        GPT-4o 市價
+                        GPT-4o-mini 官方價格
                       </div>
                     </div>
                     <div>
                       <div className="text-sm text-muted-foreground mb-1">使用 Manus AI</div>
                       <div className="text-3xl font-bold text-green-600 dark:text-green-400">
-                        $0.00
+                        ${stats.tokenStats.manusCost.toFixed(4)}
+                      </div>
+                      <div className="text-xs text-muted-foreground mt-1">
+                        <a href="https://manus.im/app/settings/website-usage-billing" target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">
+                          查看 Manus 實際費用 →
+                        </a>
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-sm text-muted-foreground mb-1">節省成本</div>
+                      <div className="text-3xl font-bold text-green-600 dark:text-green-400">
+                        ${stats.tokenStats.savedCost.toFixed(4)}
                       </div>
                       <div className="text-xs text-green-600 dark:text-green-400 mt-1">
-                        🎉 節省 ${stats.tokenStats.savedCost.toFixed(2)}
+                        🎉 節省 {stats.tokenStats.savedPercentage.toFixed(1)}%
                       </div>
                     </div>
                   </div>

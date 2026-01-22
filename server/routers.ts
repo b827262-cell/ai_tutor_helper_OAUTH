@@ -452,6 +452,47 @@ export const appRouter = router({
       }),
   }),
 
+  // ==================== 系統設定 ====================
+  settings: router({
+    // 獲取系統設定
+    get: protectedProcedure
+      .input(z.object({ key: z.string() }))
+      .query(async ({ ctx, input }) => {
+        // 檢查是否為管理員
+        if (ctx.user.role !== "admin") {
+          throw new Error("Unauthorized: Admin only");
+        }
+        return db.getSystemSetting(input.key);
+      }),
+
+    // 設定系統設定
+    set: protectedProcedure
+      .input(
+        z.object({
+          key: z.string(),
+          value: z.string(),
+          description: z.string().optional(),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        // 檢查是否為管理員
+        if (ctx.user.role !== "admin") {
+          throw new Error("Unauthorized: Admin only");
+        }
+        await db.setSystemSetting(input.key, input.value, input.description);
+        return { success: true };
+      }),
+
+    // 獲取所有系統設定
+    getAll: protectedProcedure.query(async ({ ctx }) => {
+      // 檢查是否為管理員
+      if (ctx.user.role !== "admin") {
+        throw new Error("Unauthorized: Admin only");
+      }
+      return db.getAllSystemSettings();
+    }),
+  }),
+
   // ==================== 檔案管理 ====================
   file: router({
     // 上傳檔案

@@ -212,8 +212,18 @@ export async function getAdminStats(startDate?: Date, endDate?: Date) {
     .where(tokenStatsFilter)
     .then((rows: any[]) => rows[0] || { totalTokens: 0, inputTokens: 0, outputTokens: 0 });
 
-  // 計算市價（GPT-4o 價格）
-  const marketPrice = (Number(tokenStats.inputTokens || 0) * 0.000005) + (Number(tokenStats.outputTokens || 0) * 0.000015);
+  // 計算 OpenAI 直接使用費用（使用 GPT-4o-mini 價格）
+  // GPT-4o-mini: $0.150/1M input tokens, $0.600/1M output tokens
+  const openaiCost = (Number(tokenStats.inputTokens || 0) / 1000000 * 0.15) + (Number(tokenStats.outputTokens || 0) / 1000000 * 0.60);
+  
+  // Manus 內建 API 費用（目前免費）
+  const manusCost = 0;
+  
+  // 節省費用
+  const savedCost = openaiCost - manusCost;
+  
+  // 節省百分比
+  const savedPercentage = openaiCost > 0 ? (savedCost / openaiCost) * 100 : 0;
 
   return {
     totalUsers: Number(totalUsers),
@@ -232,8 +242,10 @@ export async function getAdminStats(startDate?: Date, endDate?: Date) {
       totalTokens: Number(tokenStats.totalTokens || 0),
       inputTokens: Number(tokenStats.inputTokens || 0),
       outputTokens: Number(tokenStats.outputTokens || 0),
-      marketPrice: marketPrice,
-      savedCost: marketPrice, // 節省的費用等於市價（因為 Manus 免費）
+      openaiCost: Number(openaiCost.toFixed(4)),
+      manusCost: Number(manusCost.toFixed(4)),
+      savedCost: Number(savedCost.toFixed(4)),
+      savedPercentage: Number(savedPercentage.toFixed(2)),
     },
   };
 }
