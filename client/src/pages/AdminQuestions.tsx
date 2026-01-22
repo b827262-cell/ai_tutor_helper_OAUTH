@@ -33,6 +33,8 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Loader2, Plus, Edit, Trash2, Search } from "lucide-react";
 import { toast } from "sonner";
+import RichTextEditor from "@/components/RichTextEditor";
+import RichTextDisplay from "@/components/RichTextDisplay";
 
 export default function AdminQuestions() {
   const [selectedSubject, setSelectedSubject] = useState<number | null>(null);
@@ -195,7 +197,9 @@ export default function AdminQuestions() {
                             {question.questionType === "multiple_choice" ? "選擇題" : "申論題"}
                           </Badge>
                         </div>
-                        <div className="font-medium mb-2">{question.questionText}</div>
+                        <div className="mb-2">
+                          <RichTextDisplay content={question.questionText} />
+                        </div>
                         {question.questionType === "multiple_choice" && (
                           <div className="text-sm text-muted-foreground space-y-1">
                             <div>A. {question.optionA}</div>
@@ -227,7 +231,8 @@ export default function AdminQuestions() {
                     </div>
                     {question.explanation && (
                       <div className="text-sm text-muted-foreground mt-2 p-2 bg-blue-50 rounded">
-                        <strong>解析：</strong>{question.explanation}
+                        <strong>解析：</strong>
+                        <RichTextDisplay content={question.explanation} />
                       </div>
                     )}
                   </div>
@@ -319,42 +324,50 @@ export default function AdminQuestions() {
 
             <div>
               <Label>題目內容 *</Label>
-              <Textarea
-                value={formData.questionText}
-                onChange={(e) => setFormData({ ...formData, questionText: e.target.value })}
-                rows={3}
+              <RichTextEditor
+                content={formData.questionText}
+                onChange={(content) => setFormData({ ...formData, questionText: content })}
+                placeholder="輸入題目內容，支援數學公式、圖片等格式"
               />
             </div>
 
             {formData.questionType === "multiple_choice" && (
               <>
-                <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-4">
                   <div>
                     <Label>選項 A *</Label>
-                    <Input
-                      value={formData.optionA}
-                      onChange={(e) => setFormData({ ...formData, optionA: e.target.value })}
+                    <RichTextEditor
+                      content={formData.optionA}
+                      onChange={(content) => setFormData({ ...formData, optionA: content })}
+                      placeholder="選項 A 內容"
+                      className="min-h-[100px]"
                     />
                   </div>
                   <div>
                     <Label>選項 B *</Label>
-                    <Input
-                      value={formData.optionB}
-                      onChange={(e) => setFormData({ ...formData, optionB: e.target.value })}
+                    <RichTextEditor
+                      content={formData.optionB}
+                      onChange={(content) => setFormData({ ...formData, optionB: content })}
+                      placeholder="選項 B 內容"
+                      className="min-h-[100px]"
                     />
                   </div>
                   <div>
                     <Label>選項 C *</Label>
-                    <Input
-                      value={formData.optionC}
-                      onChange={(e) => setFormData({ ...formData, optionC: e.target.value })}
+                    <RichTextEditor
+                      content={formData.optionC}
+                      onChange={(content) => setFormData({ ...formData, optionC: content })}
+                      placeholder="選項 C 內容"
+                      className="min-h-[100px]"
                     />
                   </div>
                   <div>
                     <Label>選項 D *</Label>
-                    <Input
-                      value={formData.optionD}
-                      onChange={(e) => setFormData({ ...formData, optionD: e.target.value })}
+                    <RichTextEditor
+                      content={formData.optionD}
+                      onChange={(content) => setFormData({ ...formData, optionD: content })}
+                      placeholder="選項 D 內容"
+                      className="min-h-[100px]"
                     />
                   </div>
                 </div>
@@ -381,10 +394,10 @@ export default function AdminQuestions() {
 
             <div>
               <Label>解析</Label>
-              <Textarea
-                value={formData.explanation}
-                onChange={(e) => setFormData({ ...formData, explanation: e.target.value })}
-                rows={3}
+              <RichTextEditor
+                content={formData.explanation}
+                onChange={(content) => setFormData({ ...formData, explanation: content })}
+                placeholder="輸入題目解析，支援數學公式、圖片等格式"
               />
             </div>
           </div>
