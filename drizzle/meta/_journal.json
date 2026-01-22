@@ -106,6 +106,13 @@
       "when": 1769101088318,
       "tag": "0014_wide_hercules",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "5",
+      "when": 1769104061203,
+      "tag": "0015_tricky_guardian",
+      "breakpoints": true
     }
   ]
 }

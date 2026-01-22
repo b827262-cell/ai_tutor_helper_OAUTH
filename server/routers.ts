@@ -1777,5 +1777,121 @@ export const appRouter = router({
         return db.searchQuestionsInBank(input.keyword);
       }),
   }),
+
+  // ==================== 對話題目練習 ====================
+  practice: router({
+    // 隨機抽取題目
+    getRandomQuestions: protectedProcedure
+      .input(z.object({
+        category: z.string().optional(),
+        difficulty: z.enum(["easy", "medium", "hard"]).optional(),
+        type: z.enum(["multiple_choice", "short_answer", "essay"]).optional(),
+        count: z.number().min(1).max(20).default(5),
+      }))
+      .query(async ({ ctx, input }) => {
+        return db.getRandomQuestions(input);
+      }),
+
+    // 記錄作答
+    submitAnswer: protectedProcedure
+      .input(z.object({
+        questionId: z.number(),
+        userAnswer: z.string(),
+        isCorrect: z.boolean(),
+        conversationId: z.number().optional(),
+        timeSpent: z.number().optional(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        const attemptId = await db.recordQuestionAttempt({
+          userId: ctx.user.id,
+          questionId: input.questionId,
+          userAnswer: input.userAnswer,
+          isCorrect: input.isCorrect ? 1 : 0,
+          conversationId: input.conversationId,
+          timeSpent: input.timeSpent,
+        });
+
+        return { id: attemptId };
+      }),
+
+    // 獲取用戶作答記錄
+    getMyAttempts: protectedProcedure
+      .input(z.object({
+        limit: z.number().optional().default(50),
+      }))
+      .query(async ({ ctx, input }) => {
+        return db.getQuestionBankAttempts(ctx.user.id, input.limit);
+      }),
+
+    // 獲取錯題記錄
+    getMyWrongQuestions: protectedProcedure
+      .input(z.object({
+        limit: z.number().optional().default(20),
+      }))
+      .query(async ({ ctx, input }) => {
+        return db.getQuestionBankWrongQuestions(ctx.user.id, input.limit);
+      }),
+
+    // 智能推薦題目
+    getRecommended: protectedProcedure
+      .input(z.object({
+        count: z.number().optional().default(5),
+      }))
+      .query(async ({ ctx, input }) => {
+        return db.getSmartRecommendedQuestions(ctx.user.id, input.count);
+      }),
+
+    // 根據 PDF 內容生成題目
+    generateFromPdf: protectedProcedure
+      .input(z.object({
+        pdfId: z.number(),
+        questionType: z.enum(["multiple_choice", "short_answer", "essay"]),
+        count: z.number().min(1).max(10).default(3),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        // 獲取 PDF 內容
+        const pdf = await db.getKnowledgeBasePdfById(input.pdfId);
+        if (!pdf) {
+          throw new Error("PDF 不存在");
+        }
+
+        if (!pdf.extractedContent) {
+          throw new Error("此 PDF 尚未提取內容");
+        }
+
+        // 使用 LLM 生成題目
+        const prompt = `根據以下 PDF 內容生成 ${input.count} 道${input.questionType === "multiple_choice" ? "多選題" : input.questionType === "short_answer" ? "簡答題" : "申論題"}：
+
+PDF 內容：
+${pdf.extractedContent.substring(0, 3000)}
+
+請以 JSON 格式回傳，格式為：
+{
+  "questions": [
+    {
+      "question": "題目內容",
+      "options": ["A. 選項", "B. 選項", "C. 選項", "D. 選項"], // 僅多選題需要
+      "correctAnswer": "正確答案",
+      "explanation": "解析"
+    }
+  ]
+}`;
+
+        const response = await invokeLLM({
+          messages: [
+            { role: "system", content: "你是一個專業的題目生成助手。" },
+            { role: "user", content: prompt },
+          ],
+        });
+
+        const content = response.choices[0].message.content;
+        if (typeof content !== 'string') {
+          throw new Error("無法生成結果");
+        }
+        const result = JSON.parse(content);
+
+        return result;
+      }),
+  }),
 });
 export type AppRouter = typeof appRouter;

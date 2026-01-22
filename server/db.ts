@@ -37,6 +37,9 @@ import {
   questionBank,
   QuestionBank,
   InsertQuestionBank,
+  questionAttempts,
+  QuestionAttempt,
+  InsertQuestionAttempt,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 
@@ -1816,4 +1819,161 @@ export async function batchSaveQuestions(questions: InsertQuestionBank[]) {
 
   const result = await db.insert(questionBank).values(questions);
   return result;
+}
+
+
+// ==================== 題目練習操作 ====================
+
+/**
+ * 隨機抽取題目
+ */
+export async function getRandomQuestions(filters: {
+  category?: string;
+  difficulty?: "easy" | "medium" | "hard";
+  type?: "multiple_choice" | "short_answer" | "essay";
+  count: number;
+}) {
+  const db = await getDb();
+  if (!db) return [];
+
+  let query = db.select().from(questionBank);
+
+  // 應用篩選條件
+  const conditions = [];
+  if (filters.category) {
+    conditions.push(eq(questionBank.category, filters.category));
+  }
+  if (filters.difficulty) {
+    conditions.push(eq(questionBank.difficulty, filters.difficulty));
+  }
+  if (filters.type) {
+    conditions.push(eq(questionBank.type, filters.type));
+  }
+
+  if (conditions.length > 0) {
+    query = query.where(and(...conditions)) as any;
+  }
+
+  // 隨機排序並限制數量
+  const results = await query.orderBy(sql`RAND()`).limit(filters.count);
+  return results;
+}
+
+/**
+ * 記錄作答
+ */
+export async function recordQuestionAttempt(data: InsertQuestionAttempt) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  const [result] = await db.insert(questionAttempts).values(data);
+  return result.insertId;
+}
+
+/**
+ * 獲取用戶的作答記錄（題目庫）
+ */
+export async function getQuestionBankAttempts(userId: number, limit: number = 50) {
+  const db = await getDb();
+  if (!db) return [];
+
+  return await db
+    .select()
+    .from(questionAttempts)
+    .where(eq(questionAttempts.userId, userId))
+    .orderBy(desc(questionAttempts.createdAt))
+    .limit(limit);
+}
+
+/**
+ * 獲取用戶的錯題記錄（題目庫）
+ */
+export async function getQuestionBankWrongQuestions(userId: number, limit: number = 20) {
+  const db = await getDb();
+  if (!db) return [];
+
+  return await db
+    .select()
+    .from(questionAttempts)
+    .where(and(
+      eq(questionAttempts.userId, userId),
+      eq(questionAttempts.isCorrect, 0)
+    ))
+    .orderBy(desc(questionAttempts.createdAt))
+    .limit(limit);
+}
+
+/**
+ * 獲取單一題目的統計資訊（正確率、作答次數等）
+ */
+export async function getSingleQuestionStats(questionId: number) {
+  const db = await getDb();
+  if (!db) return null;
+
+  const attempts = await db
+    .select()
+    .from(questionAttempts)
+    .where(eq(questionAttempts.questionId, questionId));
+
+  const totalAttempts = attempts.length;
+  const correctAttempts = attempts.filter(a => a.isCorrect === 1).length;
+  const correctRate = totalAttempts > 0 ? (correctAttempts / totalAttempts) * 100 : 0;
+
+  return {
+    totalAttempts,
+    correctAttempts,
+    correctRate,
+  };
+}
+
+/**
+ * 智能推薦題目（根據錯題記錄和難度）
+ */
+export async function getSmartRecommendedQuestions(userId: number, count: number = 5) {
+  const db = await getDb();
+  if (!db) return [];
+
+  // 獲取用戶的錯題類科和類型
+  const wrongAttempts = await getQuestionBankWrongQuestions(userId, 50);
+  
+  if (wrongAttempts.length === 0) {
+    // 如果沒有錯題記錄，隨機推薦中等難度的題目
+    return await getRandomQuestions({
+      difficulty: "medium",
+      count,
+    });
+  }
+
+  // 統計錯題的類科和類型
+  const questionIds = wrongAttempts.map(a => a.questionId);
+  const wrongQuestions = await db
+    .select()
+    .from(questionBank)
+    .where(sql`${questionBank.id} IN (${sql.join(questionIds, sql`, `)})`);
+
+  // 找出最常錯的類科
+  const categoryCount: Record<string, number> = {};
+  wrongQuestions.forEach(q => {
+    if (q.category) {
+      categoryCount[q.category] = (categoryCount[q.category] || 0) + 1;
+    }
+  });
+
+  const mostWrongCategory = Object.keys(categoryCount).reduce((a, b) => 
+    categoryCount[a] > categoryCount[b] ? a : b
+  , "");
+
+  // 推薦相同類科但難度較低的題目
+  return await db
+    .select()
+    .from(questionBank)
+    .where(and(
+      eq(questionBank.category, mostWrongCategory),
+      or(
+        eq(questionBank.difficulty, "easy"),
+        eq(questionBank.difficulty, "medium")
+      )
+    ))
+    .orderBy(sql`RAND()`)
+    .limit(count);
 }

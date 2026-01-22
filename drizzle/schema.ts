@@ -1,4 +1,4 @@
-import { int, mysqlEnum, mysqlTable, text, timestamp, varchar, json, index } from "drizzle-orm/mysql-core";
+import { int, mysqlEnum, mysqlTable, text, timestamp, varchar, json, index, tinyint } from "drizzle-orm/mysql-core";
 
 /**
  * 對話式AI課輔助教系統 - 資料庫Schema
@@ -479,3 +479,29 @@ export const questionBank = mysqlTable("question_bank", {
 
 export type QuestionBank = typeof questionBank.$inferSelect;
 export type InsertQuestionBank = typeof questionBank.$inferInsert;
+
+
+// ==================== 作答記錄表 ====================
+export const questionAttempts = mysqlTable("question_attempts", {
+  id: int("id").autoincrement().primaryKey(),
+  
+  // 關聯
+  userId: int("userId").notNull(), // 作答學生
+  questionId: int("questionId").notNull(), // 題目 ID（來自 questionBank 或 examQuestions）
+  conversationId: int("conversationId"), // 對話 ID（如果是在對話中作答）
+  
+  // 作答內容
+  userAnswer: text("userAnswer").notNull(), // 學生的答案
+  isCorrect: tinyint("isCorrect").notNull(), // 是否正確 (0=錯誤, 1=正確)
+  
+  // 評分和回饋
+  score: int("score"), // 分數（申論題可能需要）
+  feedback: text("feedback"), // AI 給的回饋
+  
+  // 時間記錄
+  timeSpent: int("timeSpent"), // 作答時間（秒）
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+});
+
+export type QuestionAttempt = typeof questionAttempts.$inferSelect;
+export type InsertQuestionAttempt = typeof questionAttempts.$inferInsert;
