@@ -16,6 +16,7 @@ import AdminCategories from "./pages/AdminCategories";
 import AdminQuestionManagement from "./pages/AdminQuestionManagement";
 import { KnowledgeBase } from "./pages/KnowledgeBase";
 
+
 function Router() {
   return (
     <Switch>
@@ -30,6 +31,7 @@ function Router() {
       <Route path="/admin/categories" component={AdminCategories} />
       <Route path="/admin/question-management" component={AdminQuestionManagement} />
       <Route path="/admin/knowledge-base" component={KnowledgeBase} />
+
       <Route path="/wrong-questions" component={WrongQuestions} />
       <Route path={"/404"} component={NotFound} />
       {/* Final fallback route */}

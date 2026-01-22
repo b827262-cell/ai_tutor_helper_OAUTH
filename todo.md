@@ -1285,3 +1285,23 @@
 - [x] 檢查管理後台頁面結構
 - [x] 添加「知識庫管理」按鈕到管理後台
 - [x] 創建 checkpoint（v2.5）
+
+### 修復 PDF 知識庫上傳失敗問題（v2.6）
+- [ ] 檢查後端 API 錯誤日誌
+- [ ] 檢查前端上傳邏輯和錯誤處理
+- [ ] 檢查 PDF 解析模組是否正常運作
+- [ ] 檢查 S3 檔案上傳功能
+- [ ] 修復問題並測試上傳功能
+- [ ] 創建 checkpoint（v2.6）
+
+### 修復 PDF 知識庫上傳失敗問題（v2.6）
+- [x] 檢查後端 API 錯誤日誌
+- [x] 檢查前端上傳邏輯和錯誤處理
+- [x] 檢查 PDF 解析模組是否正常運作 - 發現 DOMMatrix is not defined 錯誤
+- [x] 檢查 S3 檔案上傳功能
+- [x] 修復 DOMMatrix 錯誤（改用 pdf-parse）
+- [x] 修復 require is not defined 錯誤（改用 pdf-parse 1.1.1）
+- [x] 修復 pdf-parse ENOENT 錯誤（改用 Manus AI Vision）
+- [x] 測試上傳功能 - 成功！
+- [x] 移除調試代碼和測試頁面
+- [ ] 創建 checkpoint（v2.6）

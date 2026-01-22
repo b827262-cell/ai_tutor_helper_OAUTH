@@ -14,6 +14,7 @@ export function KnowledgeBase() {
   const [searchKeyword, setSearchKeyword] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<string | undefined>();
   const [isUploadDialogOpen, setIsUploadDialogOpen] = useState(false);
+  const [uploadCategory, setUploadCategory] = useState<string>("");
 
   // 獲取 PDF 列表
   const { data: pdfs, isLoading, refetch } = trpc.knowledgeBase.list.useQuery({
@@ -49,10 +50,14 @@ export function KnowledgeBase() {
     const formData = new FormData(e.currentTarget);
     
     const title = formData.get("title") as string;
-    const category = formData.get("category") as string;
     const subject = formData.get("subject") as string;
     const description = formData.get("description") as string;
     const file = formData.get("file") as File;
+
+    if (!title || !uploadCategory) {
+      toast.error("請填寫標題和選擇分類");
+      return;
+    }
 
     if (!file) {
       toast.error("請選擇檔案");
@@ -60,15 +65,19 @@ export function KnowledgeBase() {
     }
 
     try {
-      // 讀取檔案為 Buffer
+      // 讀取檔案為 Base64
       const arrayBuffer = await file.arrayBuffer();
-      const buffer = Buffer.from(arrayBuffer);
-      const fileBuffer = buffer.toString("base64");
+      const bytes = new Uint8Array(arrayBuffer);
+      let binary = '';
+      for (let i = 0; i < bytes.byteLength; i++) {
+        binary += String.fromCharCode(bytes[i]);
+      }
+      const fileBuffer = btoa(binary);
 
       // 調用 API（後端會處理 S3 上傳）
       await uploadPdfMutation.mutateAsync({
         title,
-        category,
+        category: uploadCategory,
         subject: subject || undefined,
         description: description || undefined,
         fileName: file.name,
@@ -77,9 +86,13 @@ export function KnowledgeBase() {
         fileSize: file.size,
         fileBuffer,
       });
+      
+      // 重置表單
+      console.log('Upload successful!');
+      setUploadCategory("");
     } catch (error) {
       console.error("Upload error:", error);
-      toast.error("上傳失敗");
+      toast.error(`上傳失敗：${error instanceof Error ? error.message : '未知錯誤'}`);
     }
   };
 
@@ -117,7 +130,7 @@ export function KnowledgeBase() {
             </Button>
           </DialogTrigger>
           <DialogContent className="sm:max-w-[500px]">
-            <form onSubmit={handleFileUpload}>
+            <form id="upload-form">
               <DialogHeader>
                 <DialogTitle>上傳 PDF 到知識庫</DialogTitle>
                 <DialogDescription>
@@ -131,7 +144,7 @@ export function KnowledgeBase() {
                 </div>
                 <div className="grid gap-2">
                   <Label htmlFor="category">分類 *</Label>
-                  <Select name="category" required>
+                  <Select value={uploadCategory} onValueChange={setUploadCategory}>
                     <SelectTrigger>
                       <SelectValue placeholder="選擇分類" />
                     </SelectTrigger>
@@ -158,7 +171,13 @@ export function KnowledgeBase() {
                 </div>
               </div>
               <DialogFooter>
-                <Button type="submit" disabled={uploadPdfMutation.isPending}>
+                <Button type="button" onClick={(e) => {
+                  e.preventDefault();
+                  const form = document.getElementById('upload-form') as HTMLFormElement;
+                  if (form) {
+                    handleFileUpload({ preventDefault: () => {}, currentTarget: form } as any);
+                  }
+                }} disabled={uploadPdfMutation.isPending}>
                   {uploadPdfMutation.isPending ? "上傳中..." : "上傳"}
                 </Button>
               </DialogFooter>
