@@ -1275,3 +1275,8 @@
 - [ ] 實作 PDF 知識庫 AI 引用功能
 - [ ] 測試修正後的功能
 - [ ] 創建 checkpoint（v2.3）
+
+### 修正首頁 UI 問題（v2.4）
+- [x] 移除左上方的「iBrain智能助教」標題
+- [x] 修正橫向滾動問題（添加 overflow-x-hidden，按鈕區域使用 flex-wrap）
+- [x] 創建 checkpoint（v2.4）

@@ -18,15 +18,14 @@ export default function Home() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-background via-background to-muted">
+    <div className="min-h-screen bg-gradient-to-br from-background via-background to-muted overflow-x-hidden">
       {/* 導航欄 */}
       <nav className="border-b border-border bg-background/80 backdrop-blur-sm">
         <div className="container mx-auto px-4 py-4 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <Bot className="w-8 h-8 text-primary" />
-            <h1 className="text-2xl font-bold">iBrain智能助教</h1>
+            {/* Logo removed for better button distribution */}
           </div>
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center gap-2 md:gap-4">
             {user && <span className="text-sm text-muted-foreground">歡迎, {user.name}</span>}
             {user?.role === 'admin' && (
               <Button variant="outline" onClick={() => setLocation("/admin")}>
