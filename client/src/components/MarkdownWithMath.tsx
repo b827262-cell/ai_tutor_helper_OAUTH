@@ -41,8 +41,8 @@ export function MarkdownWithMath({ children }: MarkdownWithMathProps) {
         },
         // 自定義表格樣式
         table: ({ node, ...props }) => (
-          <div className="overflow-x-auto my-4">
-            <table className="min-w-full border-collapse border border-border" {...props} />
+          <div className="my-4">
+            <table className="w-full border-collapse border border-border" {...props} />
           </div>
         ),
         th: ({ node, ...props }) => (
