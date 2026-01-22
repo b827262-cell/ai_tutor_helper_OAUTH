@@ -24,7 +24,7 @@ export default function Home() {
         <div className="container mx-auto px-4 py-4 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Bot className="w-8 h-8 text-primary" />
-            <h1 className="text-2xl font-bold">AI課輔助教</h1>
+            <h1 className="text-2xl font-bold">iBrain智能助教</h1>
           </div>
           <div className="flex items-center gap-4">
             {user && <span className="text-sm text-muted-foreground">歡迎, {user.name}</span>}
@@ -61,11 +61,11 @@ export default function Home() {
           <div className="inline-flex items-center justify-center w-20 h-20 rounded-full bg-primary/10 mb-6">
             <Brain className="w-10 h-10 text-primary" />
           </div>
-          <h2 className="text-4xl md:text-5xl font-bold mb-4">
-            隨身的智能助教，24 小時不間斷
+          <h2 className="text-4xl md:text-5xl font-bold mb-6">
+            iBrain智能助教
           </h2>
           <p className="text-xl text-muted-foreground max-w-2xl mx-auto mb-8">
-            採用 <span className="font-semibold text-primary">引導式學習法</span>，不直接給答案，引導你思考，隨時隨地學習。
+            隨身的智能助教，24 小時不間斷。採用 <span className="font-semibold text-primary">引導式學習法</span>，不直接給答案，引導你思考，隨時隨地學習。
           </p>
           <Button size="lg" onClick={() => setLocation("/chat")}>
             <MessageSquare className="w-5 h-5 mr-2" />
