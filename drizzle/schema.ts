@@ -449,3 +449,33 @@ export const pdfCategories = mysqlTable("pdf_categories", {
 
 export type PdfCategory = typeof pdfCategories.$inferSelect;
 export type InsertPdfCategory = typeof pdfCategories.$inferInsert;
+
+// ==================== 題目庫表 ====================
+export const questionBank = mysqlTable("question_bank", {
+  id: int("id").autoincrement().primaryKey(),
+  
+  // 來源 PDF（可選）
+  pdfId: int("pdfId"),
+  
+  // 題目內容
+  question: text("question").notNull(), // 題目內容
+  type: mysqlEnum("type", ["multiple_choice", "short_answer", "essay"]).notNull(), // 題目類型
+  options: json("options"), // 選項（JSON 格式，僅多選題需要）
+  correctAnswer: text("correctAnswer").notNull(), // 正確答案
+  explanation: text("explanation"), // 解析
+  
+  // 分類和標籤
+  category: varchar("category", { length: 100 }), // 類科（法律、會計等）
+  tags: json("tags"), // 標籤（JSON 格式）
+  difficulty: mysqlEnum("difficulty", ["easy", "medium", "hard"]).default("medium").notNull(), // 難度
+  
+  // 創建者
+  createdBy: int("createdBy").notNull(),
+  
+  // 時間戳記
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export type QuestionBank = typeof questionBank.$inferSelect;
+export type InsertQuestionBank = typeof questionBank.$inferInsert;

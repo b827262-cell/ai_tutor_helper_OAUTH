@@ -19,10 +19,20 @@ export function KnowledgeBase() {
   const [uploadCategory, setUploadCategory] = useState<string>("");
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [uploadProgress, setUploadProgress] = useState<{ [key: string]: { status: 'pending' | 'uploading' | 'success' | 'error', message?: string } }>({});
+  const [isSearchMode, setIsSearchMode] = useState(false);
 
   // 獲取 PDF 列表
   const { data: pdfs, isLoading, refetch } = trpc.knowledgeBase.list.useQuery({
     category: selectedCategory,
+  }, {
+    enabled: !isSearchMode,
+  });
+
+  // 搜索 PDF
+  const { data: searchResults, isLoading: isSearching } = trpc.knowledgeBase.search.useQuery({
+    keyword: searchKeyword,
+  }, {
+    enabled: isSearchMode && searchKeyword.length > 0,
   });
 
   // 獲取啟用的類科列表
@@ -31,7 +41,7 @@ export function KnowledgeBase() {
   // 上傳 PDF mutation
   const uploadPdfMutation = trpc.knowledgeBase.uploadPdf.useMutation({
     onSuccess: () => {
-      toast.success("PDF 上傳成功！");
+      toast.success("上傳成功");
       setIsUploadDialogOpen(false);
       refetch();
     },
@@ -43,7 +53,7 @@ export function KnowledgeBase() {
   // 刪除 PDF mutation
   const deletePdfMutation = trpc.knowledgeBase.delete.useMutation({
     onSuccess: () => {
-      toast.success("PDF 已刪除");
+      toast.success("刪除成功");
       refetch();
     },
     onError: (error) => {
@@ -145,14 +155,9 @@ export function KnowledgeBase() {
     }
   };
 
-  // 篩選後的 PDF 列表
-  const filteredPdfs = pdfs?.filter((pdf) => {
-    if (!searchKeyword) return true;
-    return (
-      pdf.title.toLowerCase().includes(searchKeyword.toLowerCase()) ||
-      pdf.category.toLowerCase().includes(searchKeyword.toLowerCase())
-    );
-  });
+  // 顯示的 PDF 列表（搜索模式或一般模式）
+  const displayPdfs = isSearchMode ? searchResults : pdfs;
+  const displayLoading = isSearchMode ? isSearching : isLoading;
 
   return (
     <div className="container mx-auto py-8">
@@ -283,11 +288,31 @@ export function KnowledgeBase() {
         <div className="flex-1 relative">
           <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
           <Input
-            placeholder="搜尋標題或分類..."
+            placeholder="搜尋 PDF 內容..."
             value={searchKeyword}
-            onChange={(e) => setSearchKeyword(e.target.value)}
+            onChange={(e) => {
+              const value = e.target.value;
+              setSearchKeyword(value);
+              setIsSearchMode(value.length > 0);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && searchKeyword.length > 0) {
+                setIsSearchMode(true);
+              }
+            }}
             className="pl-10"
           />
+          {searchKeyword && (
+            <button
+              onClick={() => {
+                setSearchKeyword("");
+                setIsSearchMode(false);
+              }}
+              className="absolute right-3 top-3 text-muted-foreground hover:text-foreground"
+            >
+              ×
+            </button>
+          )}
         </div>
         <Select value={selectedCategory} onValueChange={(value) => setSelectedCategory(value === "all" ? undefined : value)}>
           <SelectTrigger className="w-[180px]">
@@ -305,11 +330,11 @@ export function KnowledgeBase() {
       </div>
 
       {/* PDF 列表 */}
-      {isLoading ? (
+      {displayLoading ? (
         <div className="text-center py-12">載入中...</div>
-      ) : filteredPdfs && filteredPdfs.length > 0 ? (
+      ) : displayPdfs && displayPdfs.length > 0 ? (
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {filteredPdfs.map((pdf) => (
+          {displayPdfs.map((pdf) => (
             <Card key={pdf.id}>
               <CardHeader>
                 <div className="flex items-start justify-between">
@@ -333,6 +358,24 @@ export function KnowledgeBase() {
                   <p className="text-sm text-muted-foreground mb-2">
                     {pdf.description}
                   </p>
+                )}
+                {isSearchMode && (pdf as any).snippets && (pdf as any).snippets.length > 0 && (
+                  <div className="mb-3 p-3 bg-yellow-50 rounded-lg border border-yellow-200">
+                    <p className="text-xs font-semibold text-yellow-800 mb-2">搜索結果摘錄：</p>
+                    <div className="space-y-1">
+                      {(pdf as any).snippets.map((snippet: string, index: number) => (
+                        <p key={index} className="text-xs text-gray-700 leading-relaxed">
+                          {snippet.split(new RegExp(`(${searchKeyword})`, 'gi')).map((part: string, i: number) => 
+                            part.toLowerCase() === searchKeyword.toLowerCase() ? (
+                              <mark key={i} className="bg-yellow-300 px-1">{part}</mark>
+                            ) : (
+                              part
+                            )
+                          )}
+                        </p>
+                      ))}
+                    </div>
+                  </div>
                 )}
                 <div className="text-xs text-muted-foreground space-y-1 mb-4">
                   <div>頁數：{pdf.pageCount || "未知"}</div>

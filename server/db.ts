@@ -34,6 +34,9 @@ import {
   pdfCategories,
   PdfCategory,
   InsertPdfCategory,
+  questionBank,
+  QuestionBank,
+  InsertQuestionBank,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 
@@ -1474,7 +1477,7 @@ export async function searchKnowledgeBasePdfs(keyword: string) {
   const db = await getDb();
   if (!db) return [];
 
-  return await db
+  const results = await db
     .select()
     .from(knowledgeBasePdfs)
     .where(
@@ -1484,6 +1487,39 @@ export async function searchKnowledgeBasePdfs(keyword: string) {
       )
     )
     .orderBy(desc(knowledgeBasePdfs.createdAt));
+
+  // 為每個結果生成段落摘錄
+  return results.map(pdf => {
+    const snippets: string[] = [];
+    
+    if (pdf.extractedContent) {
+      // 將內容分割成句子
+      const sentences = pdf.extractedContent.split(/[\n.!?。！？]+/).filter(s => s.trim());
+      
+      // 找到包含關鍵字的句子，最多 3 個
+      for (const sentence of sentences) {
+        if (sentence.toLowerCase().includes(keyword.toLowerCase())) {
+          // 截取關鍵字前後各 50 個字元
+          const index = sentence.toLowerCase().indexOf(keyword.toLowerCase());
+          const start = Math.max(0, index - 50);
+          const end = Math.min(sentence.length, index + keyword.length + 50);
+          let snippet = sentence.substring(start, end);
+          
+          if (start > 0) snippet = '...' + snippet;
+          if (end < sentence.length) snippet = snippet + '...';
+          
+          snippets.push(snippet);
+          
+          if (snippets.length >= 3) break;
+        }
+      }
+    }
+    
+    return {
+      ...pdf,
+      snippets,
+    };
+  });
 }
 
 // ==================== PDF 類科管理操作 ====================
@@ -1648,4 +1684,136 @@ export async function initializeDefaultPdfCategories(): Promise<void> {
   }
 
   console.log("[Database] Initialized default PDF categories");
+}
+
+
+// ==================== 題目庫操作 ====================
+
+/**
+ * 儲存題目到題目庫
+ */
+export async function saveQuestionToBank(data: InsertQuestionBank) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  const [result] = await db.insert(questionBank).values(data);
+  return result.insertId;
+}
+
+/**
+ * 獲取題目列表（支援篩選）
+ */
+export async function listQuestionsFromBank(filters?: {
+  category?: string;
+  difficulty?: "easy" | "medium" | "hard";
+  type?: "multiple_choice" | "short_answer" | "essay";
+  pdfId?: number;
+  createdBy?: number;
+}) {
+  const db = await getDb();
+  if (!db) return [];
+
+  let query = db.select().from(questionBank);
+
+  // 應用篩選條件
+  const conditions = [];
+  if (filters?.category) {
+    conditions.push(eq(questionBank.category, filters.category));
+  }
+  if (filters?.difficulty) {
+    conditions.push(eq(questionBank.difficulty, filters.difficulty));
+  }
+  if (filters?.type) {
+    conditions.push(eq(questionBank.type, filters.type));
+  }
+  if (filters?.pdfId) {
+    conditions.push(eq(questionBank.pdfId, filters.pdfId));
+  }
+  if (filters?.createdBy) {
+    conditions.push(eq(questionBank.createdBy, filters.createdBy));
+  }
+
+  if (conditions.length > 0) {
+    query = query.where(and(...conditions)) as any;
+  }
+
+  return await query.orderBy(desc(questionBank.createdAt));
+}
+
+/**
+ * 根據 ID 獲取題目庫題目詳情
+ */
+export async function getQuestionBankById(id: number) {
+  const db = await getDb();
+  if (!db) return null;
+
+  const results = await db
+    .select()
+    .from(questionBank)
+    .where(eq(questionBank.id, id))
+    .limit(1);
+
+  return results[0] || null;
+}
+
+/**
+ * 更新題目庫題目
+ */
+export async function updateQuestionBank(id: number, data: Partial<InsertQuestionBank>) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  await db
+    .update(questionBank)
+    .set(data)
+    .where(eq(questionBank.id, id));
+
+  return true;
+}
+
+/**
+ * 刪除題目庫題目
+ */
+export async function deleteQuestionBank(id: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  await db
+    .delete(questionBank)
+    .where(eq(questionBank.id, id));
+
+  return true;
+}
+
+/**
+ * 搜索題目（根據題目內容或標籤）
+ */
+export async function searchQuestionsInBank(keyword: string) {
+  const db = await getDb();
+  if (!db) return [];
+
+  return await db
+    .select()
+    .from(questionBank)
+    .where(
+      or(
+        sql`${questionBank.question} LIKE ${`%${keyword}%`}`,
+        sql`${questionBank.correctAnswer} LIKE ${`%${keyword}%`}`,
+        sql`${questionBank.explanation} LIKE ${`%${keyword}%`}`
+      )
+    )
+    .orderBy(desc(questionBank.createdAt));
+}
+
+/**
+ * 批量儲存題目
+ */
+export async function batchSaveQuestions(questions: InsertQuestionBank[]) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  if (questions.length === 0) return [];
+
+  const result = await db.insert(questionBank).values(questions);
+  return result;
 }

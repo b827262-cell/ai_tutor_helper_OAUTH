@@ -1636,5 +1636,146 @@ export const appRouter = router({
         return result;
       }),
   }),
+
+  // ==================== 題目庫管理 ====================
+  questionBank: router({
+    // 儲存題目到題目庫
+    saveQuestion: protectedProcedure
+      .input(z.object({
+        pdfId: z.number().optional(),
+        question: z.string(),
+        type: z.enum(["multiple_choice", "short_answer", "essay"]),
+        options: z.any().optional(),
+        correctAnswer: z.string(),
+        explanation: z.string().optional(),
+        category: z.string().optional(),
+        tags: z.any().optional(),
+        difficulty: z.enum(["easy", "medium", "hard"]),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        // 檢查是否為 admin
+        if (ctx.user.role !== "admin") {
+          throw new Error("僅限管理員使用");
+        }
+
+        const questionId = await db.saveQuestionToBank({
+          ...input,
+          createdBy: ctx.user.id,
+        });
+
+        return { id: questionId };
+      }),
+
+    // 批量儲存題目
+    batchSaveQuestions: protectedProcedure
+      .input(z.object({
+        questions: z.array(z.object({
+          pdfId: z.number().optional(),
+          question: z.string(),
+          type: z.enum(["multiple_choice", "short_answer", "essay"]),
+          options: z.any().optional(),
+          correctAnswer: z.string(),
+          explanation: z.string().optional(),
+          category: z.string().optional(),
+          tags: z.any().optional(),
+          difficulty: z.enum(["easy", "medium", "hard"]),
+        }))
+      }))
+      .mutation(async ({ ctx, input }) => {
+        // 檢查是否為 admin
+        if (ctx.user.role !== "admin") {
+          throw new Error("僅限管理員使用");
+        }
+
+        const questionsWithCreator = input.questions.map(q => ({
+          ...q,
+          createdBy: ctx.user.id,
+        }));
+
+        await db.batchSaveQuestions(questionsWithCreator);
+
+        return { success: true, count: input.questions.length };
+      }),
+
+    // 獲取題目列表
+    listQuestions: protectedProcedure
+      .input(z.object({
+        category: z.string().optional(),
+        difficulty: z.enum(["easy", "medium", "hard"]).optional(),
+        type: z.enum(["multiple_choice", "short_answer", "essay"]).optional(),
+        pdfId: z.number().optional(),
+      }))
+      .query(async ({ ctx, input }) => {
+        // 檢查是否為 admin
+        if (ctx.user.role !== "admin") {
+          throw new Error("僅限管理員使用");
+        }
+
+        return db.listQuestionsFromBank(input);
+      }),
+
+    // 獲取題目詳情
+    getQuestion: protectedProcedure
+      .input(z.object({ id: z.number() }))
+      .query(async ({ ctx, input }) => {
+        // 檢查是否為 admin
+        if (ctx.user.role !== "admin") {
+          throw new Error("僅限管理員使用");
+        }
+
+        return db.getQuestionBankById(input.id);
+      }),
+
+    // 更新題目
+    updateQuestion: protectedProcedure
+      .input(z.object({
+        id: z.number(),
+        question: z.string().optional(),
+        type: z.enum(["multiple_choice", "short_answer", "essay"]).optional(),
+        options: z.any().optional(),
+        correctAnswer: z.string().optional(),
+        explanation: z.string().optional(),
+        category: z.string().optional(),
+        tags: z.any().optional(),
+        difficulty: z.enum(["easy", "medium", "hard"]).optional(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        // 檢查是否為 admin
+        if (ctx.user.role !== "admin") {
+          throw new Error("僅限管理員使用");
+        }
+
+        const { id, ...data } = input;
+        await db.updateQuestionBank(id, data);
+
+        return { success: true };
+      }),
+
+    // 刪除題目
+    deleteQuestion: protectedProcedure
+      .input(z.object({ id: z.number() }))
+      .mutation(async ({ ctx, input }) => {
+        // 檢查是否為 admin
+        if (ctx.user.role !== "admin") {
+          throw new Error("僅限管理員使用");
+        }
+
+        await db.deleteQuestionBank(input.id);
+
+        return { success: true };
+      }),
+
+    // 搜索題目
+    searchQuestions: protectedProcedure
+      .input(z.object({ keyword: z.string() }))
+      .query(async ({ ctx, input }) => {
+        // 檢查是否為 admin
+        if (ctx.user.role !== "admin") {
+          throw new Error("僅限管理員使用");
+        }
+
+        return db.searchQuestionsInBank(input.keyword);
+      }),
+  }),
 });
 export type AppRouter = typeof appRouter;

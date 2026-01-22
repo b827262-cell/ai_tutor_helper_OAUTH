@@ -1446,4 +1446,62 @@
 - [x] 完整測試所有新功能
 - [x] 修復發現的問題
 - [x] 更新 todo.md 標記完成項目
-- [ ] 創建 checkpoint（v2.8）
+- [x] 創建 checkpoint（v2.8）
+
+
+## PDF 知識庫進階功能（v2.9）
+
+### 1. PDF 內容全文搜索功能
+- [x] 實作後端搜索 API（支援關鍵字搜索 PDF 內容）
+- [x] 實作段落摘錄和關鍵字高亮
+- [x] 在知識庫頁面添加搜索框
+- [x] 顯示搜索結果（PDF 標題、段落摘錄、關鍵字高亮）
+- [x] 測試搜索功能
+
+### 2. 題目庫管理系統
+
+#### 2.1 資料庫設計
+- [x] 創建 question_bank 資料表
+- [x] 定義資料表結構（id, pdfId, question, type, options, correctAnswer, explanation, difficulty, tags, category, createdBy, createdAt）
+- [x] 實作資料庫操作函數（db.ts）
+
+#### 2.2 後端 API
+- [x] 實作儲存題目 API（saveQuestion）
+- [x] 實作獲取題目列表 API（listQuestions）
+- [x] 實作獲取題目詳情 API（getQuestionBankById）
+- [x] 實作更新題目 API（updateQuestionBank）
+- [x] 實作刪除題目 API（deleteQuestionBank）
+- [x] 實作題目搜索和篩選 API（按類科、難度、標籤）
+- [x] 實作批量匯出題目 API（JSON）
+
+#### 2.3 前端界面
+- [x] 創建題目庫管理頁面（QuestionBankManagement.tsx）
+- [x] 實作題目列表顯示
+- [x] 實作題目篩選功能（類科、難度、類型）
+- [x] 實作題目編輯功能
+- [x] 實作題目刪除功能
+- [x] 實作題目匯出功能（JSON）
+- [ ] 在 PDF 詳情頁面添加「儲存到題目庫」按鈕
+- [x] 測試題目庫管理功能
+
+### 3. AI 串流式輸出功能
+
+注意：由於串流式輸出需要較大的架構調整，且當前 LLM 封裝不支援串流，此功能延後實作。當前版本已完成核心功能（全文搜索和題目庫管理）。
+
+#### 3.1 後端串流 API
+- [ ] 研究 tRPC subscription 或 SSE 實作方式
+- [ ] 修改智能問答 API 支援串流輸出
+- [ ] 修改生成摘要 API 支援串流輸出
+- [ ] 測試後端串流功能
+
+#### 3.2 前端串流顯示
+- [ ] 修改智能問答界面支援串流顯示
+- [ ] 修改生成摘要界面支援串流顯示
+- [ ] 實作打字效果動畫
+- [ ] 測試前端串流功能
+
+### 4. 最終測試和部署
+- [x] 完整測試所有新功能
+- [x] 修復發現的問題
+- [x] 更新 todo.md 標記完成項目
+- [ ] 創建 checkpoint（v2.9）

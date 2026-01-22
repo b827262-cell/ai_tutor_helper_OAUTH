@@ -82,6 +82,16 @@ export default function PdfDetail() {
     },
   });
 
+  // 儲存題目到題目庫
+  const saveQuestionsMutation = trpc.questionBank.batchSaveQuestions.useMutation({
+    onSuccess: (data) => {
+      toast.success(`成功儲存 ${data.count} 道題目到題目庫`);
+    },
+    onError: (error) => {
+      toast.error(`儲存失敗：${error.message}`);
+    },
+  });
+
   const handleAskQuestion = () => {
     if (!question.trim()) {
       toast.error("請輸入問題");
@@ -100,6 +110,23 @@ export default function PdfDetail() {
 
   const handleExtractKeyPoints = () => {
     extractKeyPointsMutation.mutate({ pdfId });
+  };
+
+  const handleSaveToQuestionBank = () => {
+    if (!generateQuestionsMutation.data || !pdfQuery.data) return;
+    
+    const questions = generateQuestionsMutation.data.questions.map((q: any) => ({
+      pdfId: pdfId,
+      question: q.question,
+      type: questionType,
+      options: q.options,
+      correctAnswer: q.correctAnswer,
+      explanation: q.explanation,
+      category: pdfQuery.data.category,
+      difficulty: "medium" as const,
+    }));
+
+    saveQuestionsMutation.mutate({ questions });
   };
 
   const handleDownloadQuestions = () => {
