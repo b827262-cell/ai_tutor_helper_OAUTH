@@ -619,6 +619,68 @@ export async function getAllExamSubjects(): Promise<ExamSubject[]> {
 }
 
 /**
+ * 更新考試類型
+ */
+export async function updateExamCategory(
+  id: number,
+  data: Partial<InsertExamCategory>
+): Promise<ExamCategory> {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  await db.update(examCategories).set(data).where(eq(examCategories.id, id));
+  const [updated] = await db
+    .select()
+    .from(examCategories)
+    .where(eq(examCategories.id, id));
+  return updated;
+}
+
+/**
+ * 刪除考試類型
+ */
+export async function deleteExamCategory(id: number): Promise<void> {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  // 先刪除該類型下的所有科目
+  await db.delete(examSubjects).where(eq(examSubjects.categoryId, id));
+  // 再刪除類型
+  await db.delete(examCategories).where(eq(examCategories.id, id));
+}
+
+/**
+ * 更新考試科目
+ */
+export async function updateExamSubject(
+  id: number,
+  data: Partial<InsertExamSubject>
+): Promise<ExamSubject> {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  await db.update(examSubjects).set(data).where(eq(examSubjects.id, id));
+  const [updated] = await db
+    .select()
+    .from(examSubjects)
+    .where(eq(examSubjects.id, id));
+  return updated;
+}
+
+/**
+ * 刪除考試科目
+ */
+export async function deleteExamSubject(id: number): Promise<void> {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  // 先刪除該科目下的所有題目
+  await db.delete(examQuestions).where(eq(examQuestions.subjectId, id));
+  // 再刪除科目
+  await db.delete(examSubjects).where(eq(examSubjects.id, id));
+}
+
+/**
  * 創建考題
  */
 export async function createExamQuestion(question: InsertExamQuestion): Promise<ExamQuestion> {

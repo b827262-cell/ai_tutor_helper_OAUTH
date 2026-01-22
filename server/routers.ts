@@ -762,10 +762,98 @@ export const appRouter = router({
       return db.getAllExamCategories();
     }),
 
+    // 創建考試類型（管理員專用）
+    createCategory: protectedProcedure
+      .input(
+        z.object({
+          name: z.string().min(1),
+          description: z.string().optional(),
+        })
+      )
+      .mutation(async ({ input, ctx }) => {
+        if (ctx.user.role !== "admin") {
+          throw new Error("Unauthorized: Admin only");
+        }
+        return db.createExamCategory(input);
+      }),
+
+    // 更新考試類型（管理員專用）
+    updateCategory: protectedProcedure
+      .input(
+        z.object({
+          id: z.number(),
+          name: z.string().min(1).optional(),
+          description: z.string().optional(),
+        })
+      )
+      .mutation(async ({ input, ctx }) => {
+        if (ctx.user.role !== "admin") {
+          throw new Error("Unauthorized: Admin only");
+        }
+        const { id, ...data } = input;
+        return db.updateExamCategory(id, data);
+      }),
+
+    // 刪除考試類型（管理員專用）
+    deleteCategory: protectedProcedure
+      .input(z.object({ id: z.number() }))
+      .mutation(async ({ input, ctx }) => {
+        if (ctx.user.role !== "admin") {
+          throw new Error("Unauthorized: Admin only");
+        }
+        await db.deleteExamCategory(input.id);
+        return { success: true };
+      }),
+
     // 獲取所有科目
     getSubjects: publicProcedure.query(async () => {
       return db.getAllExamSubjects();
     }),
+
+    // 創建考試科目（管理員專用）
+    createSubject: protectedProcedure
+      .input(
+        z.object({
+          categoryId: z.number(),
+          name: z.string().min(1),
+          description: z.string().optional(),
+        })
+      )
+      .mutation(async ({ input, ctx }) => {
+        if (ctx.user.role !== "admin") {
+          throw new Error("Unauthorized: Admin only");
+        }
+        return db.createExamSubject(input);
+      }),
+
+    // 更新考試科目（管理員專用）
+    updateSubject: protectedProcedure
+      .input(
+        z.object({
+          id: z.number(),
+          categoryId: z.number().optional(),
+          name: z.string().min(1).optional(),
+          description: z.string().optional(),
+        })
+      )
+      .mutation(async ({ input, ctx }) => {
+        if (ctx.user.role !== "admin") {
+          throw new Error("Unauthorized: Admin only");
+        }
+        const { id, ...data } = input;
+        return db.updateExamSubject(id, data);
+      }),
+
+    // 刪除考試科目（管理員專用）
+    deleteSubject: protectedProcedure
+      .input(z.object({ id: z.number() }))
+      .mutation(async ({ input, ctx }) => {
+        if (ctx.user.role !== "admin") {
+          throw new Error("Unauthorized: Admin only");
+        }
+        await db.deleteExamSubject(input.id);
+        return { success: true };
+      }),
 
     // 獲取指定類型的科目
     getSubjectsByCategory: publicProcedure
@@ -862,40 +950,6 @@ export const appRouter = router({
       .input(z.object({ limit: z.number().optional().default(10) }))
       .query(async ({ ctx, input }) => {
         return db.getRecommendedQuestions(ctx.user.id, input.limit);
-      }),
-
-    // 管理員：創建考試類型
-    createCategory: protectedProcedure
-      .input(
-        z.object({
-          name: z.string(),
-          description: z.string().optional(),
-        })
-      )
-      .mutation(async ({ ctx, input }) => {
-        // 檢查是否為管理員
-        if (ctx.user.role !== "admin") {
-          throw new Error("Unauthorized: Admin only");
-        }
-
-        return db.createExamCategory(input);
-      }),
-
-    // 管理員：創建科目
-    createSubject: protectedProcedure
-      .input(
-        z.object({
-          categoryId: z.number(),
-          name: z.string(),
-          description: z.string().optional(),
-        })
-      )
-      .mutation(async ({ ctx, input }) => {
-        if (ctx.user.role !== "admin") {
-          throw new Error("Unauthorized: Admin only");
-        }
-
-        return db.createExamSubject(input);
       }),
 
     // 管理員：創建題目

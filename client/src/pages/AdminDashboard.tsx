@@ -149,6 +149,9 @@ export default function AdminDashboard() {
             <h1 className="text-xl font-bold">管理員後台</h1>
           </div>
           <div className="flex items-center gap-2">
+            <Button variant="outline" onClick={() => setLocation("/admin/categories")}>
+              類科管理
+            </Button>
             <Button variant="outline" onClick={() => setLocation("/admin/questions")}>
               <BookOpen className="w-4 h-4 mr-2" />
               試題管理
