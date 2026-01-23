@@ -23,7 +23,6 @@ export function KnowledgeBase() {
   const [isSearchMode, setIsSearchMode] = useState(false);
   const [selectedPdfIds, setSelectedPdfIds] = useState<Set<number>>(new Set());
   const [isBatchExtracting, setIsBatchExtracting] = useState(false);
-  const [selectedForDelete, setSelectedForDelete] = useState<number[]>([]);
 
   // 獲取 PDF 列表
   const { data: pdfs, isLoading, refetch } = trpc.knowledgeBase.list.useQuery({
@@ -78,12 +77,24 @@ export function KnowledgeBase() {
   // 批次刪除 mutation
   const batchDeleteMutation = trpc.knowledgeBase.batchDelete.useMutation({
     onSuccess: (data) => {
-      toast.success(`已刪除 ${data.count} 個 PDF`);
-      setSelectedForDelete([]);
+      toast.success(`成功刪除 ${data.count} 個 PDF`);
+      setSelectedPdfIds(new Set());
       refetch();
     },
     onError: (error) => {
       toast.error(`批次刪除失敗：${error.message}`);
+    },
+  });
+
+  // 解析 PDF 內容 mutation
+  const parsePdfContentMutation = trpc.knowledgeBase.parsePdfContent.useMutation({
+    onSuccess: (data) => {
+      toast.success(`解析成功，共 ${data.pageCount} 頁`);
+      refetch();
+    },
+    onError: (error) => {
+      toast.error(`解析失敗：${error.message}`);
+      refetch();
     },
   });
 
@@ -592,38 +603,7 @@ export function KnowledgeBase() {
         </div>
       )}
 
-      {/* 批次刪除按鈕 */}
-      {selectedForDelete.length > 0 && (
-        <Card className="p-4 mb-6 bg-red-50 border-red-200">
-          <div className="flex items-center justify-between">
-            <div className="text-sm font-medium">
-              已選擇 {selectedForDelete.length} 個 PDF
-            </div>
-            <div className="flex gap-2">
-              <Button
-                size="sm"
-                variant="destructive"
-                onClick={() => {
-                  if (confirm(`確定要刪除 ${selectedForDelete.length} 個 PDF 嗎？此操作無法復原！`)) {
-                    batchDeleteMutation.mutate({ ids: selectedForDelete });
-                  }
-                }}
-                disabled={batchDeleteMutation.isPending}
-              >
-                <Trash2 className="w-4 h-4 mr-1" />
-                批次刪除
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => setSelectedForDelete([])}
-              >
-                取消選擇
-              </Button>
-            </div>
-          </div>
-        </Card>
-      )}
+
 
       {/* PDF 列表 */}
       {displayLoading ? (
@@ -636,7 +616,7 @@ export function KnowledgeBase() {
               <input
                 type="checkbox"
                 className="w-4 h-4"
-                checked={selectedPdfIds.size === displayPdfs.length && displayPdfs.length > 0}
+                checked={displayPdfs.every(p => selectedPdfIds.has(p.id)) && displayPdfs.length > 0}
                 onChange={(e) => {
                   if (e.target.checked) {
                     setSelectedPdfIds(new Set(displayPdfs.map(p => p.id)));
@@ -644,28 +624,16 @@ export function KnowledgeBase() {
                     setSelectedPdfIds(new Set());
                   }
                 }}
-                title="批次提取"
-              />
-              <input
-                type="checkbox"
-                className="w-4 h-4"
-                checked={selectedForDelete.length === displayPdfs.length && displayPdfs.length > 0}
-                onChange={(e) => {
-                  if (e.target.checked) {
-                    setSelectedForDelete(displayPdfs.map(p => p.id));
-                  } else {
-                    setSelectedForDelete([]);
-                  }
-                }}
-                title="批次刪除"
+                title="全選/取消全選"
               />
             </div>
             <div className="flex-1 min-w-0">標題</div>
             <div className="w-24">類科</div>
             <div className="w-16 text-center">頁數</div>
             <div className="w-20 text-center">檔案大小</div>
+            <div className="w-32 text-center">解析狀態</div>
             <div className="w-32 text-center">拆解狀態</div>
-            <div className="w-32 text-center">操作</div>
+            <div className="w-48 text-center">操作</div>
           </div>
 
           {/* 列表項目 */}
@@ -677,40 +645,38 @@ export function KnowledgeBase() {
                   className="w-4 h-4"
                   checked={selectedPdfIds.has(pdf.id)}
                   onChange={(e) => {
-                    const newSet = new Set(selectedPdfIds);
+                    const newSelected = new Set(selectedPdfIds);
                     if (e.target.checked) {
-                      newSet.add(pdf.id);
+                      newSelected.add(pdf.id);
                     } else {
-                      newSet.delete(pdf.id);
+                      newSelected.delete(pdf.id);
                     }
-                    setSelectedPdfIds(newSet);
+                    setSelectedPdfIds(newSelected);
                   }}
-                  title="批次提取"
-                />
-                <input
-                  type="checkbox"
-                  className="w-4 h-4"
-                  checked={selectedForDelete.includes(pdf.id)}
-                  onChange={(e) => {
-                    if (e.target.checked) {
-                      setSelectedForDelete([...selectedForDelete, pdf.id]);
-                    } else {
-                      setSelectedForDelete(selectedForDelete.filter(id => id !== pdf.id));
-                    }
-                  }}
-                  title="批次刪除"
+                  title="選擇此 PDF"
                 />
               </div>
               <div className="flex-1 min-w-0">
                 <div className="font-medium truncate">{pdf.title}</div>
                 {pdf.subject && <div className="text-xs text-muted-foreground truncate">{pdf.subject}</div>}
               </div>
-              <div className="w-24 text-sm truncate">{pdf.category}</div>
-              <div className="w-16 text-sm text-center">{pdf.pageCount || "-"}</div>
-              <div className="w-20 text-sm text-center">
-                {pdf.fileSize ? `${(pdf.fileSize / 1024 / 1024).toFixed(1)}MB` : "-"}
-              </div>
-              <div className="w-32 text-center">
+            <div className="w-24 text-sm truncate">{pdf.category}</div>
+            <div className="w-16 text-sm text-center">{pdf.pageCount || "-"}</div>
+            <div className="w-20 text-sm text-center">
+              {pdf.fileSize ? `${(pdf.fileSize / 1024 / 1024).toFixed(1)}MB` : "-"}
+            </div>
+            <div className="w-32 text-center">
+              {pdf.status === "pending" ? (
+                <span className="text-xs px-2 py-1 bg-yellow-100 text-yellow-700 rounded">未解析</span>
+              ) : pdf.status === "processing" ? (
+                <span className="text-xs px-2 py-1 bg-blue-100 text-blue-700 rounded">解析中...</span>
+              ) : pdf.status === "completed" ? (
+                <span className="text-xs px-2 py-1 bg-green-100 text-green-700 rounded">已解析</span>
+              ) : (
+                <span className="text-xs px-2 py-1 bg-red-100 text-red-700 rounded">解析失敗</span>
+              )}
+            </div>
+            <div className="w-32 text-center">
                 {(pdf as any).extractedQuestionCount > 0 ? (
                   <span className="text-xs px-2 py-1 bg-green-100 text-green-700 rounded">
                     已拆解 {(pdf as any).extractedQuestionCount} 題
@@ -719,25 +685,38 @@ export function KnowledgeBase() {
                   <span className="text-xs px-2 py-1 bg-gray-100 text-gray-600 rounded">未拆解</span>
                 )}
               </div>
-              <div className="w-32 flex items-center justify-center gap-1">
+            <div className="w-48 flex items-center justify-center gap-1">
+              {pdf.status === "pending" || pdf.status === "failed" ? (
                 <Button
-                  variant="ghost"
+                  variant="outline"
                   size="sm"
-                  onClick={() => setLocation(`/pdf/${pdf.id}`)}
-                  title="查看詳情"
+                  onClick={() => parsePdfContentMutation.mutate({ id: pdf.id })}
+                  disabled={parsePdfContentMutation.isPending}
+                  title="解析 PDF 內容"
                 >
-                  <FileText className="w-4 h-4" />
+                  <FileText className="w-4 h-4 mr-1" />
+                  解析
                 </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => handleDelete(pdf.id)}
-                  disabled={deletePdfMutation.isPending}
-                  title="刪除"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </Button>
-              </div>
+              ) : null}
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setLocation(`/pdf/${pdf.id}`)}
+                disabled={pdf.status === "pending"}
+                title={pdf.status === "pending" ? "請先解析 PDF" : "查看內容"}
+              >
+                <FileText className="w-4 h-4" />
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => handleDelete(pdf.id)}
+                disabled={deletePdfMutation.isPending}
+                title="刪除"
+              >
+                <Trash2 className="w-4 h-4" />
+              </Button>
+            </div>
             </div>
           ))}
         </div>

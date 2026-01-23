@@ -447,7 +447,7 @@ export const knowledgeBasePdfs = mysqlTable("knowledge_base_pdfs", {
   extractedContent: text("extractedContent"), // 全文內容
   
   // 狀態
-  status: mysqlEnum("status", ["processing", "completed", "failed"]).default("processing").notNull(),
+  status: mysqlEnum("status", ["pending", "processing", "completed", "failed"]).default("pending").notNull(),
   
   // 考題拆解狀態
   extractedQuestionCount: int("extractedQuestionCount").default(0).notNull(), // 已拆解的考題數量

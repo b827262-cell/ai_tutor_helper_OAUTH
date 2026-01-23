@@ -27,7 +27,7 @@ export function PdfViewer({ pdfId, initialPage = 1 }: PdfViewerProps) {
   });
 
   // 獲取 PDF 資訊（用於獲取原始 PDF URL）
-  const { data: pdfInfo } = trpc.knowledgeBase.getById.useQuery({ id: pdfId });
+  const { data: pdfInfo, isLoading: isPdfInfoLoading } = trpc.knowledgeBase.getById.useQuery({ id: pdfId });
 
   // 更新頁面內容 mutation
   const updatePageMutation = trpc.knowledgeBase.updatePageContent.useMutation({
@@ -82,7 +82,7 @@ export function PdfViewer({ pdfId, initialPage = 1 }: PdfViewerProps) {
     }
   };
 
-  if (isLoading) {
+  if (isLoading || isPdfInfoLoading) {
     return (
       <div className="flex items-center justify-center h-96">
         <Loader2 className="w-8 h-8 animate-spin text-primary" />
@@ -91,10 +91,55 @@ export function PdfViewer({ pdfId, initialPage = 1 }: PdfViewerProps) {
   }
 
   if (!pageData) {
+    // 如果有保留原始 PDF，顯示原始 PDF
+    if (pdfInfo?.originalPdfUrl) {
+      return (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center justify-between">
+              <span>{pdfInfo.title}</span>
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    const a = document.createElement('a');
+                    a.href = pdfInfo.originalPdfUrl!;
+                    a.download = pdfInfo.fileName;
+                    a.click();
+                  }}
+                >
+                  <Download className="w-4 h-4 mr-1" />
+                  下載
+                </Button>
+              </div>
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-4">
+              <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
+                <p className="text-sm text-yellow-800">
+                  此 PDF 尚未解析或解析失敗，以下顯示原始 PDF 檔案。
+                </p>
+              </div>
+              <iframe
+                src={pdfInfo.originalPdfUrl}
+                className="w-full h-[800px] border rounded-lg"
+                title="原始 PDF"
+              />
+            </div>
+          </CardContent>
+        </Card>
+      );
+    }
+    
     return (
       <Card>
         <CardContent className="p-6">
           <p className="text-center text-muted-foreground">無法載入頁面內容</p>
+          <p className="text-sm text-center text-muted-foreground mt-2">
+            此 PDF 尚未解析，且未保留原始 PDF 檔案。
+          </p>
         </CardContent>
       </Card>
     );

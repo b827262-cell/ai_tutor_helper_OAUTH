@@ -1,0 +1,1 @@
+ALTER TABLE `knowledge_base_pdfs` MODIFY COLUMN `status` enum('pending','processing','completed','failed') NOT NULL DEFAULT 'pending';

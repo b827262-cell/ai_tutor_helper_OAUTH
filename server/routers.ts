@@ -1532,56 +1532,67 @@ export const appRouter = router({
         })
       )
       .mutation(async ({ ctx, input }) => {
-        // 檢查是否為 admin
-        if (ctx.user.role !== "admin") {
-          throw new Error("僅限管理員使用");
-        }
+        try {
+          // 檢查是否為 admin
+          if (ctx.user.role !== "admin") {
+            throw new Error("僅限管理員使用");
+          }
 
-        const pdfBuffer = Buffer.from(input.fileBuffer, "base64");
+          console.log(`[uploadPdf] Starting upload for file: ${input.fileName}`);
+          const pdfBuffer = Buffer.from(input.fileBuffer, "base64");
         
-        // 如果選擇保留原始 PDF，先上傳原始檔案
-        let originalPdfUrl: string | undefined;
-        let originalPdfKey: string | undefined;
-        if (input.keepOriginalPdf) {
-          originalPdfKey = `knowledge-base/original/${Date.now()}-${input.fileName}`;
-          const { url } = await storagePut(
-            originalPdfKey,
+          // 如果選擇保留原始 PDF，先上傳原始檔案
+          let originalPdfUrl: string | undefined;
+          let originalPdfKey: string | undefined;
+          if (input.keepOriginalPdf) {
+            console.log(`[uploadPdf] Uploading original PDF to S3...`);
+            originalPdfKey = `knowledge-base/original/${Date.now()}-${input.fileName}`;
+            const { url } = await storagePut(
+              originalPdfKey,
+              pdfBuffer,
+              "application/pdf"
+            );
+            originalPdfUrl = url;
+            console.log(`[uploadPdf] Original PDF uploaded: ${originalPdfUrl}`);
+          }
+
+          // 上傳提取後的版本到 S3
+          console.log(`[uploadPdf] Uploading PDF to S3...`);
+          const { url: fileUrl } = await storagePut(
+            input.fileKey,
             pdfBuffer,
             "application/pdf"
           );
-          originalPdfUrl = url;
+          console.log(`[uploadPdf] PDF uploaded: ${fileUrl}`);
+
+          // 不再在上傳時解析 PDF，由用戶手動解析
+          console.log(`[uploadPdf] Skipping PDF parsing, will parse later`);
+
+          // 創建記錄（不包含解析內容）
+          console.log(`[uploadPdf] Creating database record...`);
+          const result = await db.createKnowledgeBasePdf({
+            title: input.title,
+            category: input.category,
+            subject: input.subject,
+            description: input.description,
+            fileName: input.fileName,
+            fileUrl,
+            fileKey: input.fileKey,
+            originalPdfUrl,
+            originalPdfKey,
+            fileSize: input.fileSize,
+            pageCount: 0, // 將在解析後更新
+            extractedContent: "", // 將在解析後更新
+            status: "pending", // 狀態為「待解析」
+            uploadedBy: ctx.user.id,
+          });
+
+          console.log(`[uploadPdf] Upload completed successfully: ${result.insertId}`);
+          return { success: true, id: result.insertId };
+        } catch (error) {
+          console.error(`[uploadPdf] Upload failed for ${input.fileName}:`, error);
+          throw new Error(`上傳失敗：${error instanceof Error ? error.message : '未知錯誤'}`);
         }
-
-        // 上傳提取後的版本到 S3
-        const { url: fileUrl } = await storagePut(
-          input.fileKey,
-          pdfBuffer,
-          "application/pdf"
-        );
-
-        // 解析 PDF
-        const { parsePdf } = await import("./pdfParser");
-        const parseResult = await parsePdf(pdfBuffer);
-
-        // 創建記錄
-        const result = await db.createKnowledgeBasePdf({
-          title: input.title,
-          category: input.category,
-          subject: input.subject,
-          description: input.description,
-          fileName: input.fileName,
-          fileUrl,
-          fileKey: input.fileKey,
-          originalPdfUrl,
-          originalPdfKey,
-          fileSize: input.fileSize,
-          pageCount: parseResult.pageCount,
-          extractedContent: parseResult.extractedContent,
-          status: "completed",
-          uploadedBy: ctx.user.id,
-        });
-
-        return { success: true, id: result.insertId };
       }),
 
     // 獲取 PDF 列表
@@ -2445,6 +2456,59 @@ export const appRouter = router({
       }),
 
     // 批次刪除 PDF
+    // 解析 PDF 內容
+    parsePdfContent: protectedProcedure
+      .input(z.object({ id: z.number() }))
+      .mutation(async ({ ctx, input }) => {
+        try {
+          // 檢查是否為 admin
+          if (ctx.user.role !== "admin") {
+            throw new Error("僅限管理員使用");
+          }
+
+          console.log(`[parsePdfContent] Starting parse for PDF ID: ${input.id}`);
+
+          // 獲取 PDF 記錄
+          const pdf = await db.getKnowledgeBasePdfById(input.id);
+          if (!pdf) {
+            throw new Error("PDF 不存在");
+          }
+
+          // 更新狀態為「解析中」
+          await db.updateKnowledgeBasePdf(input.id, { status: "processing" });
+
+          // 下載 PDF 檔案
+          console.log(`[parsePdfContent] Downloading PDF from: ${pdf.fileUrl}`);
+          const response = await fetch(pdf.fileUrl);
+          if (!response.ok) {
+            throw new Error(`下載 PDF 失敗：${response.statusText}`);
+          }
+          const arrayBuffer = await response.arrayBuffer();
+          const pdfBuffer = Buffer.from(arrayBuffer);
+
+          // 解析 PDF
+          console.log(`[parsePdfContent] Parsing PDF...`);
+          const { parsePdf } = await import("./pdfParser");
+          const parseResult = await parsePdf(pdfBuffer);
+          console.log(`[parsePdfContent] PDF parsed: ${parseResult.pageCount} pages`);
+
+          // 更新記錄
+          await db.updateKnowledgeBasePdf(input.id, {
+            pageCount: parseResult.pageCount,
+            extractedContent: parseResult.extractedContent,
+            status: "completed",
+          });
+
+          console.log(`[parsePdfContent] Parse completed successfully`);
+          return { success: true, pageCount: parseResult.pageCount };
+        } catch (error) {
+          console.error(`[parsePdfContent] Parse failed:`, error);
+          // 更新狀態為「失敗」
+          await db.updateKnowledgeBasePdf(input.id, { status: "failed" });
+          throw new Error(`解析失敗：${error instanceof Error ? error.message : '未知錯誤'}`);
+        }
+      }),
+
     batchDelete: protectedProcedure
       .input(z.object({ ids: z.array(z.number()) }))
       .mutation(async ({ ctx, input }) => {
