@@ -73,6 +73,27 @@ export function KnowledgeBase() {
     },
   });
 
+  // 批次提取分頁 mutation
+  const batchExtractAllMutation = trpc.knowledgeBase.batchExtractPdfPages.useMutation({
+    onSuccess: (data) => {
+      if (data.errorCount > 0) {
+        toast.warning(
+          `批次提取完成！\n成功: ${data.successCount}, 跳過: ${data.skippedCount}, 失敗: ${data.errorCount}`,
+          { duration: 5000 }
+        );
+        if (data.errors.length > 0) {
+          console.error("批次提取錯誤:", data.errors);
+        }
+      } else {
+        toast.success(data.message);
+      }
+      refetch();
+    },
+    onError: (error) => {
+      toast.error(`批次提取失敗：${error.message}`);
+    },
+  });
+
   // 處理批量檔案上傳
   const handleBatchUpload = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -215,6 +236,14 @@ export function KnowledgeBase() {
     refetch();
   };
 
+  // 批次提取所有 PDF 分頁
+  const handleBatchExtractAll = () => {
+    if (!confirm("將提取所有 PDF 的分頁內容，已提取的將被跳過。\n\n此操作可能需要幾分鐘，確定繼續？")) {
+      return;
+    }
+    batchExtractAllMutation.mutate();
+  };
+
   // 批次刪除
   const handleBatchDelete = async () => {
     if (selectedPdfIds.size === 0) {
@@ -268,6 +297,14 @@ export function KnowledgeBase() {
           <Button variant="outline" onClick={() => setLocation("/admin/pdf-categories")}>
             <Settings className="mr-2 h-4 w-4" />
             類科管理
+          </Button>
+          <Button 
+            variant="outline" 
+            onClick={handleBatchExtractAll}
+            disabled={batchExtractAllMutation.isPending}
+          >
+            <FileText className="mr-2 h-4 w-4" />
+            {batchExtractAllMutation.isPending ? "提取中..." : "批次提取分頁"}
           </Button>
           <Dialog open={isUploadDialogOpen} onOpenChange={setIsUploadDialogOpen}>
             <DialogTrigger asChild>

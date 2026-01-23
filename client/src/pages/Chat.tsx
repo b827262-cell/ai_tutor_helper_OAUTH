@@ -982,10 +982,10 @@ export default function Chat() {
                               </div>
                               <div className="space-y-2">
                                 {referencedPdfs.map((pdf) => (
-                                   <a
+                                   <div
                                     key={`${pdf.id}-${pdf.pageNumber || 0}`}
-                                    href={`/pdf/${pdf.id}`}
-                                    className="block p-3 rounded-lg bg-accent/50 hover:bg-accent transition-colors"
+                                    onClick={() => setLocation(`/pdf/${pdf.id}${pdf.pageNumber ? `?page=${pdf.pageNumber}` : ''}`)}
+                                    className="block p-3 rounded-lg bg-accent/50 hover:bg-accent transition-colors cursor-pointer"
                                   >
                                     <div className="flex items-center gap-2">
                                       <FileText className="w-4 h-4 text-primary" />
@@ -995,7 +995,7 @@ export default function Chat() {
                                       )}
                                       <span className="text-xs text-muted-foreground">({pdf.category})</span>
                                     </div>
-                                  </a>
+                                  </div>
                                 ))}
                               </div>
                             </div>

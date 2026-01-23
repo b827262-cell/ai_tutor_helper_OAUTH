@@ -2189,27 +2189,28 @@ export const appRouter = router({
         const response = await fetch(pdf.fileUrl);
         const pdfBuffer = Buffer.from(await response.arrayBuffer());
 
-        // 使用 pdf-parse 提取文字內容
-        const pdfParse = require("pdf-parse");
-        const pdfData = await pdfParse(pdfBuffer);
-
-        // pdf-parse 不支援分頁提取，我們需要使用其他方法
-        // 這裡使用簡化版本：將全文內容按頁數平均分割
-        const totalPages = pdfData.numpages;
-        const fullText = pdfData.text;
-        const avgCharsPerPage = Math.ceil(fullText.length / totalPages);
+        // 使用 pdfjs-dist 精確提取每一頁的文字內容
+        const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+        const loadingTask = pdfjs.getDocument({
+          data: new Uint8Array(pdfBuffer),
+          useSystemFonts: true,
+        });
+        const pdfDocument = await loadingTask.promise;
+        const totalPages = pdfDocument.numPages;
 
         const pages: any[] = [];
-        for (let i = 0; i < totalPages; i++) {
-          const start = i * avgCharsPerPage;
-          const end = Math.min((i + 1) * avgCharsPerPage, fullText.length);
-          const pageContent = fullText.substring(start, end);
+        for (let i = 1; i <= totalPages; i++) {
+          const page = await pdfDocument.getPage(i);
+          const textContent = await page.getTextContent();
+          const pageText = textContent.items
+            .map((item: any) => item.str)
+            .join(' ');
 
           pages.push({
             pdfId: input.pdfId,
-            pageNumber: i + 1,
-            pageContent,
-            characterCount: pageContent.length,
+            pageNumber: i,
+            pageContent: pageText.trim(),
+            characterCount: pageText.trim().length,
           });
         }
 
@@ -2226,6 +2227,117 @@ export const appRouter = router({
           message: `成功提取 ${totalPages} 頁內容！`,
           pagesExtracted: totalPages,
           skipped: false,
+        };
+      }),
+
+    // 批次提取所有 PDF 分頁
+    batchExtractPdfPages: protectedProcedure
+      .mutation(async ({ ctx }) => {
+        // 檢查是否為 admin
+        if (ctx.user.role !== "admin") {
+          throw new Error("僅限管理員使用");
+        }
+
+        // 獲取所有 PDF
+        const allPdfs = await db.getKnowledgeBasePdfs();
+        
+        let successCount = 0;
+        let skippedCount = 0;
+        let errorCount = 0;
+        const errors: string[] = [];
+
+        for (const pdf of allPdfs) {
+          try {
+            // 檢查是否已經提取過
+            const existingPages = await db.getKnowledgeBasePagesByPdfId(pdf.id);
+            if (existingPages.length > 0) {
+              skippedCount++;
+              continue;
+            }
+
+            // 下載 PDF 檔案
+            const response = await fetch(pdf.fileUrl);
+            const pdfBuffer = Buffer.from(await response.arrayBuffer());
+
+            // 使用 pdfjs-dist 精確提取每一頁的文字內容
+            const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+            const loadingTask = pdfjs.getDocument({
+              data: new Uint8Array(pdfBuffer),
+              useSystemFonts: true,
+            });
+            const pdfDocument = await loadingTask.promise;
+            const totalPages = pdfDocument.numPages;
+
+            const pages: any[] = [];
+            for (let i = 1; i <= totalPages; i++) {
+              const page = await pdfDocument.getPage(i);
+              const textContent = await page.getTextContent();
+              const pageText = textContent.items
+                .map((item: any) => item.str)
+                .join(' ');
+
+              pages.push({
+                pdfId: pdf.id,
+                pageNumber: i,
+                pageContent: pageText.trim(),
+                characterCount: pageText.trim().length,
+              });
+            }
+
+            // 批次儲存分頁內容
+            await db.createKnowledgeBasePages(pages);
+
+            // 更新 PDF 狀態
+            await db.updateKnowledgeBasePdf(pdf.id, {
+              status: "completed",
+            });
+
+            successCount++;
+          } catch (error) {
+            errorCount++;
+            errors.push(`${pdf.title}: ${error instanceof Error ? error.message : '未知錯誤'}`);
+            console.error(`[batchExtractPdfPages] Error processing PDF ${pdf.id}:`, error);
+          }
+        }
+
+        return {
+          success: true,
+          message: `批次提取完成！成功: ${successCount}, 跳過: ${skippedCount}, 失敗: ${errorCount}`,
+          successCount,
+          skippedCount,
+          errorCount,
+          errors,
+          totalPdfs: allPdfs.length,
+        };
+      }),
+
+    // 獲取 PDF 特定頁的內容（用於閱讀器）
+    getPageContent: protectedProcedure
+      .input(
+        z.object({
+          pdfId: z.number(),
+          pageNumber: z.number(),
+        })
+      )
+      .query(async ({ ctx, input }) => {
+        // 獲取 PDF 資訊
+        const pdf = await db.getKnowledgeBasePdfById(input.pdfId);
+        if (!pdf) {
+          throw new Error("PDF 不存在");
+        }
+
+        // 獲取分頁內容
+        const page = await db.getKnowledgeBasePage(input.pdfId, input.pageNumber);
+        if (!page) {
+          throw new Error(`第 ${input.pageNumber} 頁不存在`);
+        }
+
+        return {
+          pdfId: input.pdfId,
+          pdfTitle: pdf.title,
+          pageNumber: input.pageNumber,
+          pageContent: page.pageContent,
+          totalPages: pdf.pageCount,
         };
       }),
   }),
