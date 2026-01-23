@@ -553,6 +553,11 @@ export const questionBank = mysqlTable("question_bank", {
   validationWarnings: json("validationWarnings"), // 驗證警告列表（JSON 格式）
   hasImages: tinyint("hasImages").default(0).notNull(), // 是否有圖片 (0=無, 1=有)
   needsImageUpload: tinyint("needsImageUpload").default(0).notNull(), // 是否需要上傳圖片 (0=不需要, 1=需要)
+  imageDescription: text("imageDescription"), // 圖片描述（AI 識別）
+  
+  // 題組支援
+  isGroupQuestion: tinyint("isGroupQuestion").default(0).notNull(), // 是否為題組 (0=否, 1=是)
+  groupStem: text("groupStem"), // 題組共用題幹
   
   // 創建者和審核者
   createdBy: int("createdBy").notNull(),

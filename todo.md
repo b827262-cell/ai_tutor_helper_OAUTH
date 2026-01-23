@@ -2428,3 +2428,36 @@ AI 錯誤識別了肌肉收縮的選擇題圖片，將其識別為「人體缺�
 - [x] 重新安裝 pdfjs-dist（用於 PDF 解析）
 - [x] 測試 TypeScript 編譯和單元測試
 - [ ] 創建 checkpoint（v3.10）
+
+## 參考 exam-module-docs 改進題目識別（v3.11）
+
+### JSON Schema 改進
+- [x] 添加 hasImage 和 imageDescription 欄位
+- [x] 添加 isGroupQuestion 和 groupStem 欄位（題組支援）
+- [x] 將 options 改為陣列格式，每個選項包含 label、content、hasImage
+
+### System Prompt 改進
+- [x] 添加明確的圖片識別規則（「如下圖」、「如圖所示」等關鍵字）
+- [x] 添加題組結構識別規則
+- [x] 改進題型判斷規則（參考 exam-module-docs 的 prompt）
+
+### 批次處理流程改進
+- [ ] 檢查是否已有題目（避免重複識別）
+- [ ] 添加試卷格式統計（格式、圖片數量、題組數量）
+- [ ] 改進錯誤處理和結果回報
+
+### 資料庫 Schema 更新
+- [x] 在 questionBank 表添加 imageDescription 欄位
+- [x] 在 questionBank 表添加 isGroupQuestion、groupStem 欄位
+- [x] 執行資料庫遷移
+
+### API 更新
+- [x] 修改 extractQuestions API，支援新的 options 格式
+- [x] 修改 saveExtractedQuestions API，支援新的欄位
+- [x] 修改預覽數據生成邏輯，支援新的格式
+
+### 測試和部署
+- [ ] 測試改進後的題目識別準確度
+- [ ] 測試圖片識別功能
+- [ ] 測試題組識別功能
+- [ ] 創建 checkpoint（v3.11）

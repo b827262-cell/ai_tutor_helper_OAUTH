@@ -2125,18 +2125,21 @@ export const appRouter = router({
           messages: [
             {
               role: "system",
-              content: `你是一個考題拆解助手。請分析以下 PDF 文字內容，識別所有考題並輸出結構化資料。
+              content: `你是一個專業的考試題目解析助手。你的任務是從給定的文字中提取考試題目，並以結構化的 JSON 格式輸出。
 
-**識別規則**：
-1. 題號格式：阿拉伯數字 + 句點（例如：1. 2. 3.）
-2. 分數格式：括號內的百分比（例如：(15%)）
-3. 題型判斷：
-   - 如果題目包含選項（A. B. C. D.），則為 multiple_choice
-   - 如果題目要求「請說明」、「請解釋」、「請畫圖」，則為 short_answer
-   - 其他情況為 essay
-4. 圖片判斷：如果題目文字中提到「圖」、「圖表」、「圖形」，則 hasImage 為 true
-5. 繪圖判斷：如果題目要求「畫圖」、「繪圖」，則 requiresDrawing 為 true
-6. **完整識別**：請完整識別每一題的所有內容，包括題目、選項等。不要略過任何題目。`,
+請遵循以下規則：
+1. 識別每一道題目的題號、題目內容、選項（如果有）、答案（如果有）
+2. 識別題組結構：如果有共用題幹的題目，將它們歸為一組
+3. 判斷題目類型：single_choice（單選題）、multiple_choice（複選題）、fill_blank（填空題）、essay（申論題）、calculation（計算題）
+4. 保持原始格式，包括數學公式、特殊符號等
+5. 如果無法確定答案，answer 欄位留空
+6. **重要：識別題目中是否包含圖片**：
+   - 如果題目文字中提到「如下圖」、「如圖所示」、「參考下圖」、「見圖」、「圖示」等，設定 hasImage: true
+   - 如果題目文字中提到「圖A」、「圖B」、「圖一」、「圖二」等，設定 hasImage: true
+   - 如果題目描述需要看圖才能作答（如圖表題、電路圖、解剖圖等），設定 hasImage: true
+   - 如果選項中提到「如圖」、「參考圖」等，設定該選項的 hasImage: true
+   - 在 imageDescription 欄位描述圖片內容（如「牙齒解剖圖」、「電路圖」、「統計圖表」等）
+7. **完整識別**：請完整識別每一題的所有內容，包括題目、選項、圖片等。不要略過任何題目。`,
             },
             {
               role: "user",
@@ -2160,19 +2163,32 @@ export const appRouter = router({
                         question: { type: "string", description: "題目內容" },
                         type: {
                           type: "string",
-                          enum: ["multiple_choice", "short_answer", "essay"],
+                          enum: ["single_choice", "multiple_choice", "fill_blank", "essay", "calculation"],
                           description: "題型",
                         },
                         score: { type: "string", description: "分數（例如：15%）" },
-                        optionA: { type: "string", description: "選項 A 內容（僅選擇題）" },
-                        optionB: { type: "string", description: "選項 B 內容（僅選擇題）" },
-                        optionC: { type: "string", description: "選項 C 內容（僅選擇題）" },
-                        optionD: { type: "string", description: "選項 D 內容（僅選擇題）" },
+                        options: {
+                          type: "array",
+                          description: "選項列表（僅選擇題）",
+                          items: {
+                            type: "object",
+                            properties: {
+                              label: { type: "string", description: "選項標籤（A/B/C/D/E）" },
+                              content: { type: "string", description: "選項內容" },
+                              hasImage: { type: "boolean", description: "選項是否包含圖片" },
+                            },
+                            required: ["label", "content"],
+                            additionalProperties: false,
+                          },
+                        },
                         correctAnswer: { type: "string", description: "正確答案（選擇題填 A/B/C/D）" },
                         hasImage: { type: "boolean", description: "是否包含圖片" },
+                        imageDescription: { type: "string", description: "圖片描述（如果有）" },
+                        isGroupQuestion: { type: "boolean", description: "是否為題組" },
+                        groupStem: { type: "string", description: "題組共用題幹（如果有）" },
                         requiresDrawing: { type: "boolean", description: "是否需要繪圖" },
                       },
-                      required: ["number", "question", "type", "score", "hasImage", "requiresDrawing"],
+                      required: ["number", "question", "type", "score", "hasImage"],
                       additionalProperties: false,
                     },
                   },
@@ -2196,28 +2212,43 @@ export const appRouter = router({
         const validationSummary = getValidationSummary(validationResults);
 
         // 準備預覽數據（不直接儲存到資料庫）
-        const previewQuestions = extractedData.questions.map((q: any, index: number) => ({
-          // 原始數據
-          number: q.number,
-          question: q.question,
-          type: q.type,
-          score: q.score,
-          optionA: q.optionA || "",
-          optionB: q.optionB || "",
-          optionC: q.optionC || "",
-          optionD: q.optionD || "",
-          correctAnswer: q.correctAnswer || "",
-          hasImage: q.hasImage,
-          requiresDrawing: q.requiresDrawing,
-          // 驗證結果
-          validationStatus: validationResults[index].validationStatus,
-          validationIssues: validationResults[index].issues,
-          validationWarnings: validationResults[index].warnings,
-          isValid: validationResults[index].isValid,
-          // 其他資訊
-          pdfId: input.pdfId,
-          category: pdf.category || "未分類",
-        }));
+        const previewQuestions = extractedData.questions.map((q: any, index: number) => {
+          // 處理選項格式：將陣列轉換為 optionA/B/C/D 格式
+          const optionsMap: Record<string, string> = {};
+          if (q.options && Array.isArray(q.options)) {
+            q.options.forEach((opt: any) => {
+              if (opt.label && opt.content) {
+                optionsMap[`option${opt.label}`] = opt.content;
+              }
+            });
+          }
+
+          return {
+            // 原始數據
+            number: q.number,
+            question: q.question,
+            type: q.type,
+            score: q.score,
+            optionA: optionsMap.optionA || "",
+            optionB: optionsMap.optionB || "",
+            optionC: optionsMap.optionC || "",
+            optionD: optionsMap.optionD || "",
+            correctAnswer: q.correctAnswer || "",
+            hasImage: q.hasImage,
+            imageDescription: q.imageDescription || "",
+            isGroupQuestion: q.isGroupQuestion || false,
+            groupStem: q.groupStem || "",
+            requiresDrawing: q.requiresDrawing || false,
+            // 驗證結果
+            validationStatus: validationResults[index].validationStatus,
+            validationIssues: validationResults[index].issues,
+            validationWarnings: validationResults[index].warnings,
+            isValid: validationResults[index].isValid,
+            // 其他資訊
+            pdfId: input.pdfId,
+            category: pdf.category || "未分類",
+          };
+        });
 
         console.log(`[extractQuestions] Validation summary:`, validationSummary);
 
@@ -2252,6 +2283,9 @@ export const appRouter = router({
               optionD: z.string().optional(),
               correctAnswer: z.string().optional(),
               hasImage: z.boolean(),
+              imageDescription: z.string().optional(),
+              isGroupQuestion: z.boolean().optional(),
+              groupStem: z.string().optional(),
               requiresDrawing: z.boolean(),
               validationStatus: z.enum(["valid", "incomplete", "needs_review"]),
               validationIssues: z.array(z.string()),
@@ -2295,6 +2329,9 @@ export const appRouter = router({
             validationWarnings: q.validationWarnings,
             hasImages: q.hasImage ? 1 : 0,
             needsImageUpload: q.hasImage ? 1 : 0,
+            imageDescription: q.imageDescription || "",
+            isGroupQuestion: q.isGroupQuestion ? 1 : 0,
+            groupStem: q.groupStem || "",
             createdBy: ctx.user.id,
           };
 
