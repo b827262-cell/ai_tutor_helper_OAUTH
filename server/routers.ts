@@ -326,6 +326,19 @@ export const appRouter = router({
 - **重要提醒**：只有當學生明確要求「根據教材出題」或「引用講義」時，才使用知識庫功能
 - **不使用知識庫的情況**：一般對話、解題、解釋概念時，不需要使用知識庫
 
+**考題庫功能（新功能）**：
+- **系統內建考題庫**：公司已建立考題資料庫，包含各科目的精選題目
+- **引用考題**：當學生需要練習題目時，你可以引用考題庫中的題目
+- **使用語法**：(SUGGEST_QUESTION: 考題 ID)
+  * 範例：學生說「我想練習民法的題目」
+    → 你應該使用：(SUGGEST_QUESTION: 123)
+  * 系統會自動將這個標記轉換成可點擊的連結：[📝 查看完整題目](/question/123)
+- **引用時機**：
+  * 學生說「我想練習 XXX 的題目」
+  * 學生說「有沒有相關的題目可以做？」
+  * 學生問完問題後，你可以主動推薦：「我找到一題適合的題目，你可以試試看：(SUGGEST_QUESTION: 123)」
+- **重要提醒**：引用考題時，不要直接顯示題目內容，只需使用 (SUGGEST_QUESTION: ID) 語法，讓學生點擊連結查看完整題目並作答
+
 **PDF 檔案處理原則**：
 1. 只根據 PDF 實際內容回答，不編造或猜測
 2. 引用來源：「根據 PDF 第 X 頁...」
@@ -420,6 +433,19 @@ export const appRouter = router({
   * 難度分級：簡單、中等、困難
 - **重要提醒**：只有當學生明確要求「根據教材出題」或「引用講義」時，才使用知識庫功能
 - **不使用知識庫的情況**：一般對話、解題、解釋概念時，不需要使用知識庫
+
+**考題庫功能（新功能）**：
+- **系統內建考題庫**：公司已建立考題資料庫，包含各科目的精選題目
+- **引用考題**：當學生需要練習題目時，你可以引用考題庫中的題目
+- **使用語法**：(SUGGEST_QUESTION: 考題 ID)
+  * 範例：學生說「我想練習民法的題目」
+    → 你應該使用：(SUGGEST_QUESTION: 123)
+  * 系統會自動將這個標記轉換成可點擊的連結：[📝 查看完整題目](/question/123)
+- **引用時機**：
+  * 學生說「我想練習 XXX 的題目」
+  * 學生說「有沒有相關的題目可以做？」
+  * 學生問完問題後，你可以主動推薦：「我找到一題適合的題目，你可以試試看：(SUGGEST_QUESTION: 123)」
+- **重要提醒**：引用考題時，不要直接顯示題目內容，只需使用 (SUGGEST_QUESTION: ID) 語法，讓學生點擊連結查看完整題目並作答
 
 **PDF 檔案處理原則**：
 1. 只根據 PDF 實際內容回答，不編造或猜測
@@ -517,6 +543,54 @@ export const appRouter = router({
           const kbResults = await Promise.all(kbSearchPromises);
           for (const { placeholder, searchResults } of kbResults) {
             aiResponse = aiResponse.replace(placeholder, searchResults);
+          }
+        }
+
+        // 處理考題引用標記
+        const questionPattern = /\(SUGGEST_QUESTION:\s*(\d+)\)/g;
+        let questionMatch;
+        const questionPromises: Promise<{ placeholder: string; questionLink: string }>[] = [];
+        
+        while ((questionMatch = questionPattern.exec(aiResponse)) !== null) {
+          const placeholder = questionMatch[0];
+          const questionId = parseInt(questionMatch[1]);
+          
+          questionPromises.push(
+            (async () => {
+              try {
+                console.log(`[Message] Fetching question ${questionId}`);
+                const question = await db.getQuestionBankById(questionId);
+                
+                if (!question) {
+                  return { placeholder, questionLink: "[考題不存在]" };
+                }
+                
+                // 格式化考題連結
+                const questionLink = `\n\n📝 **推薦題目**：[${question.question.substring(0, 30)}...](/question/${questionId})\n`;
+                
+                // 記錄引用
+                await db.createQuestionReference({
+                  conversationId: input.conversationId,
+                  messageId: 0, // 會在儲存訊息後更新
+                  questionBankId: questionId,
+                  referenceType: "suggested",
+                });
+                
+                console.log(`[Message] Question ${questionId} referenced`);
+                return { placeholder, questionLink };
+              } catch (error) {
+                console.error("[Message] Question fetch error:", error);
+                return { placeholder, questionLink: "[無法載入考題]" };
+              }
+            })()
+          );
+        }
+
+        // 等待所有考題搜索完成
+        if (questionPromises.length > 0) {
+          const questionResults = await Promise.all(questionPromises);
+          for (const { placeholder, questionLink } of questionResults) {
+            aiResponse = aiResponse.replace(placeholder, questionLink);
           }
         }
 

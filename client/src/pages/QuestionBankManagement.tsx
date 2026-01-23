@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -20,6 +20,7 @@ import {
   AlertCircle,
   Filter,
   Home,
+  RotateCw,
 } from "lucide-react";
 import { useLocation } from "wouter";
 
@@ -361,11 +362,59 @@ function QuestionEditor({
     needsImageUpload: false,
   });
 
+  const [uploadedImages, setUploadedImages] = useState<Array<{
+    id?: number;
+    url: string;
+    rotation: number;
+    file?: File;
+  }>>([]);
+  const [isUploading, setIsUploading] = useState(false);
+
   // 如果是編輯模式，載入現有資料
   const questionQuery = trpc.questionBankManagement.getById.useQuery(
     { id: questionId! },
     { enabled: !!questionId }
   );
+
+  // 當考題資料載入完成時，載入圖片
+  useEffect(() => {
+    if (questionQuery.data?.images && questionQuery.data.images.length > 0) {
+      setUploadedImages(
+        questionQuery.data.images.map((img: any) => ({
+          id: img.id,
+          url: img.imageUrl,
+          rotation: img.rotation || 0,
+        }))
+      );
+    }
+  }, [questionQuery.data]);
+
+  const uploadImageMutation = trpc.questionBankManagement.uploadImage.useMutation({
+    onSuccess: (result) => {
+      toast.success("圖片上傳成功");
+    },
+    onError: (error) => {
+      toast.error("上傳失敗：" + error.message);
+    },
+  });
+
+  const deleteImageMutation = trpc.questionBankManagement.deleteImage.useMutation({
+    onSuccess: () => {
+      toast.success("圖片刪除成功");
+    },
+    onError: (error) => {
+      toast.error("刪除失敗：" + error.message);
+    },
+  });
+
+  const rotateImageMutation = trpc.questionBankManagement.rotateImage.useMutation({
+    onSuccess: () => {
+      toast.success("圖片已旋轉");
+    },
+    onError: (error) => {
+      toast.error("旋轉失敗：" + error.message);
+    },
+  });
 
   const createMutation = trpc.questionBankManagement.create.useMutation({
     onSuccess: () => {
@@ -389,7 +438,80 @@ function QuestionEditor({
     },
   });
 
-  const handleSubmit = () => {
+  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files || files.length === 0) return;
+
+    // 如果是編輯模式且已有 questionId，直接上傳
+    if (questionId) {
+      setIsUploading(true);
+      for (const file of Array.from(files)) {
+        try {
+          const reader = new FileReader();
+          reader.onload = async (event) => {
+            const base64 = event.target?.result as string;
+            const result = await uploadImageMutation.mutateAsync({
+              questionBankId: questionId,
+              imageData: base64,
+              fileName: file.name,
+              mimeType: file.type,
+              displayOrder: uploadedImages.length,
+            });
+            setUploadedImages((prev) => [
+              ...prev,
+              { id: result.id, url: result.url, rotation: 0 },
+            ]);
+          };
+          reader.readAsDataURL(file);
+        } catch (error) {
+          console.error("上傳失敗", error);
+        }
+      }
+      setIsUploading(false);
+    } else {
+      // 創建模式，先暫存在前端
+      for (const file of Array.from(files)) {
+        const reader = new FileReader();
+        reader.onload = (event) => {
+          const url = event.target?.result as string;
+          setUploadedImages((prev) => [...prev, { url, rotation: 0, file }]);
+        };
+        reader.readAsDataURL(file);
+      }
+    }
+  };
+
+  const handleRotateImage = async (index: number) => {
+    const image = uploadedImages[index];
+    const newRotation = (image.rotation + 90) % 360;
+
+    if (image.id) {
+      // 已上傳的圖片，調用 API
+      await rotateImageMutation.mutateAsync({
+        imageId: image.id,
+        rotation: newRotation,
+      });
+    }
+
+    // 更新前端狀態
+    setUploadedImages((prev) =>
+      prev.map((img, i) => (i === index ? { ...img, rotation: newRotation } : img))
+    );
+  };
+
+  const handleDeleteImage = async (index: number) => {
+    const image = uploadedImages[index];
+
+    if (image.id) {
+      // 已上傳的圖片，調用 API
+      await deleteImageMutation.mutateAsync({ imageId: image.id });
+    }
+
+    // 更新前端狀態
+    setUploadedImages((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  const handleSubmit = async () => {
     if (!formData.question.trim()) {
       toast.error("請輸入題目");
       return;
@@ -404,10 +526,39 @@ function QuestionEditor({
       options: formData.type === "multiple_choice" ? formData.options.filter((o) => o.trim()) : undefined,
     };
 
-    if (questionId) {
-      updateMutation.mutate({ id: questionId, ...data });
-    } else {
-      createMutation.mutate(data);
+    try {
+      if (questionId) {
+        await updateMutation.mutateAsync({ id: questionId, ...data });
+      } else {
+        // 創建考題
+        const result = await createMutation.mutateAsync(data);
+        const newQuestionId = result.id;
+
+        // 上傳暫存的圖片
+        if (uploadedImages.length > 0) {
+          setIsUploading(true);
+          for (let i = 0; i < uploadedImages.length; i++) {
+            const image = uploadedImages[i];
+            if (image.file) {
+              const reader = new FileReader();
+              reader.onload = async (event) => {
+                const base64 = event.target?.result as string;
+                await uploadImageMutation.mutateAsync({
+                  questionBankId: newQuestionId,
+                  imageData: base64,
+                  fileName: image.file!.name,
+                  mimeType: image.file!.type,
+                  displayOrder: i,
+                });
+              };
+              reader.readAsDataURL(image.file);
+            }
+          }
+          setIsUploading(false);
+        }
+      }
+    } catch (error) {
+      console.error("提交失敗", error);
     }
   };
 
@@ -529,6 +680,72 @@ function QuestionEditor({
             <label htmlFor="needsImageUpload" className="text-sm">
               此題需要上傳圖片
             </label>
+          </div>
+
+          {/* 圖片上傳 */}
+          <div>
+            <label className="text-sm font-medium mb-2 block">考題圖片</label>
+            <div className="space-y-4">
+              {/* 已上傳的圖片 */}
+              {uploadedImages.length > 0 && (
+                <div className="grid grid-cols-2 gap-4">
+                  {uploadedImages.map((image, index) => (
+                    <div key={index} className="relative border rounded-lg overflow-hidden">
+                      <img
+                        src={image.url}
+                        alt={`考題圖片 ${index + 1}`}
+                        className="w-full h-auto"
+                        style={{
+                          transform: `rotate(${image.rotation}deg)`,
+                        }}
+                      />
+                      <div className="absolute top-2 right-2 flex gap-2">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => handleRotateImage(index)}
+                          className="h-8 w-8 p-0"
+                        >
+                          <RotateCw className="w-4 h-4" />
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="destructive"
+                          onClick={() => handleDeleteImage(index)}
+                          className="h-8 w-8 p-0"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </Button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* 上傳按鈕 */}
+              <div>
+                <input
+                  type="file"
+                  id="imageUpload"
+                  accept="image/*"
+                  multiple
+                  onChange={handleImageUpload}
+                  className="hidden"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => document.getElementById("imageUpload")?.click()}
+                  disabled={isUploading}
+                  className="w-full"
+                >
+                  <Upload className="w-4 h-4 mr-2" />
+                  {isUploading ? "上傳中..." : "上傳圖片"}
+                </Button>
+              </div>
+            </div>
           </div>
         </div>
 
