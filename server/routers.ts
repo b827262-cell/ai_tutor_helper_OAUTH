@@ -255,12 +255,44 @@ export const appRouter = router({
           }
         }
 
-        // 自動搜索相關講義（RAG 整合 - 使用分頁搜索）
+        // 自動搜索相關講義（RAG 整合 - 使用改進版搜索）
         let knowledgeBaseContext = "";
         let relevantPages: Awaited<ReturnType<typeof db.searchKnowledgeBasePages>> = [];
         try {
           console.log(`[Message] Searching knowledge base pages for: "${input.content}"`);
-          relevantPages = await db.searchKnowledgeBasePages(input.content, 3); // 最多 3 頁
+          
+          // 使用改進版搜索（TF-IDF）
+          const { searchDocuments } = await import('./searchImproved');
+          const allPages = await db.getAllKnowledgeBasePages();
+          
+          // 過濾掉 pageContent 為 null 的頁面
+          const validPages = allPages.filter(p => p.pageContent !== null) as Array<{
+            id: number;
+            pdfId: number;
+            pageNumber: number;
+            pageContent: string;
+            characterCount: number;
+            pdfTitle: string;
+            pdfCategory: string;
+            pdfSubject: string | null;
+          }>;
+          
+          const searchResults = searchDocuments(input.content, validPages, 3); // 最多 3 頁
+          
+          // 轉換為原本的格式
+          relevantPages = searchResults.map(r => ({
+            pageId: r.id,
+            pdfId: r.pdfId,
+            pageNumber: r.pageNumber,
+            pageContent: r.pageContent,
+            characterCount: r.characterCount,
+            pdfTitle: r.pdfTitle || '',
+            pdfCategory: r.pdfCategory || '',
+            pdfSubject: r.pdfSubject,
+            snippet: r.pageContent.substring(0, 200) + '...',
+          }));
+          
+          console.log(`[Message] TF-IDF search results:`, searchResults.map(r => ({ title: r.pdfTitle, page: r.pageNumber, score: r.score })));
           
           if (relevantPages.length > 0) {
             knowledgeBaseContext = "\n\n=== 相關講義內容 ===\n";

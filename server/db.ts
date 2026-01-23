@@ -1603,6 +1603,31 @@ export async function deleteKnowledgeBasePagesByPdfId(pdfId: number) {
 }
 
 /**
+ * 獲取所有 PDF 分頁（用於 TF-IDF 搜索）
+ */
+export async function getAllKnowledgeBasePages() {
+  const db = await getDb();
+  if (!db) return [];
+
+  const pages = await db
+    .select({
+      id: knowledgeBasePages.id,
+      pdfId: knowledgeBasePages.pdfId,
+      pageNumber: knowledgeBasePages.pageNumber,
+      pageContent: knowledgeBasePages.pageContent,
+      characterCount: knowledgeBasePages.characterCount,
+      pdfTitle: knowledgeBasePdfs.title,
+      pdfCategory: knowledgeBasePdfs.category,
+      pdfSubject: knowledgeBasePdfs.subject,
+    })
+    .from(knowledgeBasePages)
+    .innerJoin(knowledgeBasePdfs, eq(knowledgeBasePages.pdfId, knowledgeBasePdfs.id))
+    .where(eq(knowledgeBasePdfs.status, "completed"));
+
+  return pages;
+}
+
+/**
  * 搜尋 PDF 分頁內容（根據關鍵字）
  * 返回匹配的分頁，包含 PDF 資訊和頁碼
  */
