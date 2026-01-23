@@ -2021,6 +2021,12 @@ export const appRouter = router({
           insertedQuestions.push(insertId);
         }
 
+        // 更新 PDF 的拆解狀態
+        await db.updateKnowledgeBasePdf(input.pdfId, {
+          extractedQuestionCount: extractedData.questions.length,
+          lastExtractedAt: new Date(),
+        });
+
         return {
           success: true,
           message: `成功拆解 ${extractedData.questions.length} 道考題！`,

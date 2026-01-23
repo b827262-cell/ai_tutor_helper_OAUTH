@@ -134,6 +134,13 @@
       "when": 1769135691538,
       "tag": "0018_smooth_professor_monster",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "5",
+      "when": 1769145324097,
+      "tag": "0019_bored_warpath",
+      "breakpoints": true
     }
   ]
 }
