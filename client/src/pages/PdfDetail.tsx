@@ -92,12 +92,27 @@ export default function PdfDetail() {
     },
   });
 
+  // 分析題目類型
+  const [pdfType, setPdfType] = useState<string | null>(null);
+  const [pdfTypeReason, setPdfTypeReason] = useState<string | null>(null);
+  
+  const analyzePdfTypeMutation = trpc.knowledgeBase.analyzePdfType.useMutation({
+    onSuccess: (data) => {
+      setPdfType(data.type);
+      setPdfTypeReason(data.reason);
+      toast.success(`題目類型：${data.type === 'pure_text' ? '純文字' : data.type === 'with_tables' ? '包含表格' : '包含專業圖片'}`);
+    },
+    onError: (error) => {
+      toast.error(`分析失敗：${error.message}`);
+    },
+  });
+
   // 自動拆解考題
   const extractQuestionsMutation = trpc.knowledgeBase.extractQuestions.useMutation({
     onSuccess: (data) => {
       if (data.questionsExtracted > 0) {
         toast.success(`成功拆解 ${data.questionsExtracted} 道考題！`);
-        setLocation("/question-bank-management");
+        setLocation("/admin/question-bank");
       } else {
         toast.info(data.message);
       }
@@ -156,6 +171,10 @@ export default function PdfDetail() {
     a.download = `questions_${pdfId}.json`;
     a.click();
     URL.revokeObjectURL(url);
+  };
+
+  const handleAnalyzePdfType = () => {
+    analyzePdfTypeMutation.mutate({ pdfId });
   };
 
   const handleExtractQuestions = () => {
@@ -377,6 +396,20 @@ export default function PdfDetail() {
                         生成題目
                       </Button>
                       <Button
+                        onClick={handleAnalyzePdfType}
+                        disabled={analyzePdfTypeMutation.isPending}
+                        variant="outline"
+                        className="flex-1"
+                      >
+                        {analyzePdfTypeMutation.isPending && (
+                          <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                        )}
+                        {!analyzePdfTypeMutation.isPending && (
+                          <Lightbulb className="w-4 h-4 mr-2" />
+                        )}
+                        分析題目類型
+                      </Button>
+                      <Button
                         onClick={handleExtractQuestions}
                         disabled={extractQuestionsMutation.isPending}
                         variant="outline"
@@ -391,6 +424,21 @@ export default function PdfDetail() {
                         自動拆解考題
                       </Button>
                     </div>
+                    {pdfType && (
+                      <div className="mt-4 p-4 bg-muted rounded-lg">
+                        <div className="flex items-center justify-between">
+                          <div>
+                            <Label className="text-sm font-semibold">
+                              題目類型：
+                              {pdfType === 'pure_text' && '🟢 純文字題目'}
+                              {pdfType === 'with_tables' && '🟡 包含表格'}
+                              {pdfType === 'with_professional_images' && '🔴 包含專業圖片'}
+                            </Label>
+                            <p className="text-sm text-muted-foreground mt-1">{pdfTypeReason}</p>
+                          </div>
+                        </div>
+                      </div>
+                    )}
                     {generateQuestionsMutation.data && (
                       <div className="mt-4 space-y-4">
                         <div className="flex items-center justify-between">

@@ -1818,6 +1818,93 @@ export const appRouter = router({
       }),
 
     // 自動拆解 PDF 考題
+    analyzePdfType: protectedProcedure
+      .input(
+        z.object({
+          pdfId: z.number(),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        // 檢查是否為 admin
+        if (ctx.user.role !== "admin") {
+          throw new Error("僅限管理員使用");
+        }
+
+        // 獲取 PDF 資訊
+        const pdf = await db.getKnowledgeBasePdfById(input.pdfId);
+        if (!pdf) {
+          throw new Error("PDF 不存在");
+        }
+
+        // 下載 PDF 檔案
+        const response = await fetch(pdf.fileUrl);
+        const pdfBuffer = Buffer.from(await response.arrayBuffer());
+
+        // 讀取 PDF 文字內容
+        const { parsePdf } = await import("./pdfParser");
+        const parseResult = await parsePdf(pdfBuffer);
+
+        // 使用 LLM 分析題目類型
+        const llmResponse = await invokeLLM({
+          messages: [
+            {
+              role: "system",
+              content: `你是一個考題分析助手。請分析以下 PDF 的第一頁內容，判斷題目類型。
+
+**分類標準**：
+1. **pure_text**：純文字題目，無表格、圖片、公式（例如：國文、公民、法學）
+2. **with_tables**：包含統計表格、會計表格、數據表格（例如：統計學、經濟學、會計學）
+3. **with_professional_images**：包含專業圖片（化學結構式、物理圖表、醫學影像、工程圖）
+
+**判斷依據**：
+- 如果文字中出現「如下表」、「調查結果如下」，則為 with_tables
+- 如果文字中出現「如圖」、「下圖」、「畫圖」，且是化學、物理、醫學科目，則為 with_professional_images
+- 其他情況為 pure_text`,
+            },
+            {
+              role: "user",
+              content: `PDF 第一頁內容（前 2000 字）：\n${parseResult.extractedContent.substring(0, 2000)}`,
+            },
+          ],
+          response_format: {
+            type: "json_schema",
+            json_schema: {
+              name: "pdf_type_analysis",
+              strict: true,
+              schema: {
+                type: "object",
+                properties: {
+                  type: {
+                    type: "string",
+                    enum: ["pure_text", "with_tables", "with_professional_images"],
+                    description: "題目類型",
+                  },
+                  confidence: {
+                    type: "string",
+                    enum: ["high", "medium", "low"],
+                    description: "判斷信心度",
+                  },
+                  reason: { type: "string", description: "判斷理由" },
+                },
+                required: ["type", "confidence", "reason"],
+                additionalProperties: false,
+              },
+            },
+          },
+        });
+
+        const content = llmResponse.choices[0]?.message?.content;
+        if (typeof content !== "string") {
+          throw new Error("無法分析 PDF 類型");
+        }
+        const analysisResult = JSON.parse(content);
+
+        return {
+          pdfId: input.pdfId,
+          ...analysisResult,
+        };
+      }),
+
     extractQuestions: protectedProcedure
       .input(
         z.object({
