@@ -18,6 +18,7 @@ import {
   Home,
   Loader2,
   MessageSquare,
+  MessageCircle,
   TrendingUp,
   Users,
 } from "lucide-react";
@@ -159,6 +160,10 @@ export default function AdminDashboard() {
             <Button variant="outline" onClick={() => setLocation("/admin/knowledge-base")}>
               <BookOpen className="w-4 h-4 mr-2" />
               知識庫管理
+            </Button>
+            <Button variant="outline" onClick={() => setLocation("/admin/feedback")}>
+              <MessageCircle className="w-4 h-4 mr-2" />
+              意見回饋
             </Button>
             <Button variant="outline" onClick={() => setLocation("/dashboard")}>
               個人統計
