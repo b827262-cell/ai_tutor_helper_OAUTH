@@ -162,6 +162,13 @@
       "when": 1769157963323,
       "tag": "0022_friendly_skaar",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "5",
+      "when": 1769160667594,
+      "tag": "0023_reflective_banshee",
+      "breakpoints": true
     }
   ]
 }

@@ -23,6 +23,7 @@ import {
   RotateCw,
 } from "lucide-react";
 import { useLocation } from "wouter";
+import RichTextEditor from "@/components/RichTextEditor";
 
 export function QuestionBankManagement() {
   const [, setLocation] = useLocation();
@@ -34,6 +35,7 @@ export function QuestionBankManagement() {
   });
   const [editingQuestion, setEditingQuestion] = useState<number | null>(null);
   const [isCreating, setIsCreating] = useState(false);
+  const [selectedQuestions, setSelectedQuestions] = useState<number[]>([]);
 
   // 查詢
   const questionsQuery = trpc.questionBankManagement.list.useQuery({
@@ -74,6 +76,59 @@ export function QuestionBankManagement() {
     },
     onError: (error) => {
       toast.error("刪除失敗：" + error.message);
+    },
+  });
+
+  const approveMutation = trpc.questionBankManagement.approve.useMutation({
+    onSuccess: () => {
+      toast.success("審核通過");
+      questionsQuery.refetch();
+    },
+    onError: (error) => {
+      toast.error("審核失敗：" + error.message);
+    },
+  });
+
+  const rejectMutation = trpc.questionBankManagement.reject.useMutation({
+    onSuccess: () => {
+      toast.success("已駁回");
+      questionsQuery.refetch();
+    },
+    onError: (error) => {
+      toast.error("駁回失敗：" + error.message);
+    },
+  });
+
+  const batchApproveMutation = trpc.questionBankManagement.batchApprove.useMutation({
+    onSuccess: (data) => {
+      toast.success(`已審核通過 ${data.count} 道題目`);
+      setSelectedQuestions([]);
+      questionsQuery.refetch();
+    },
+    onError: (error) => {
+      toast.error("批次審核失敗：" + error.message);
+    },
+  });
+
+  const batchRejectMutation = trpc.questionBankManagement.batchReject.useMutation({
+    onSuccess: (data) => {
+      toast.success(`已駁回 ${data.count} 道題目`);
+      setSelectedQuestions([]);
+      questionsQuery.refetch();
+    },
+    onError: (error) => {
+      toast.error("批次駁回失敗：" + error.message);
+    },
+  });
+
+  const batchDeleteMutation = trpc.questionBankManagement.batchDelete.useMutation({
+    onSuccess: (data) => {
+      toast.success(`已刪除 ${data.count} 道題目`);
+      setSelectedQuestions([]);
+      questionsQuery.refetch();
+    },
+    onError: (error) => {
+      toast.error("批次刪除失敗：" + error.message);
     },
   });
 
@@ -169,6 +224,65 @@ export function QuestionBankManagement() {
         </div>
       </Card>
 
+      {/* 批次操作按鈕 */}
+      {selectedQuestions.length > 0 && (
+        <Card className="p-4 mb-6 bg-blue-50 border-blue-200">
+          <div className="flex items-center justify-between">
+            <div className="text-sm font-medium">
+              已選擇 {selectedQuestions.length} 道題目
+            </div>
+            <div className="flex gap-2">
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  if (confirm(`確定要審核通過 ${selectedQuestions.length} 道題目嗎？`)) {
+                    batchApproveMutation.mutate({ ids: selectedQuestions });
+                  }
+                }}
+                disabled={batchApproveMutation.isPending}
+              >
+                <Check className="w-4 h-4 mr-1" />
+                批次審核通過
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  if (confirm(`確定要駁回 ${selectedQuestions.length} 道題目嗎？`)) {
+                    batchRejectMutation.mutate({ ids: selectedQuestions });
+                  }
+                }}
+                disabled={batchRejectMutation.isPending}
+              >
+                <X className="w-4 h-4 mr-1" />
+                批次駁回
+              </Button>
+              <Button
+                size="sm"
+                variant="destructive"
+                onClick={() => {
+                  if (confirm(`確定要刪除 ${selectedQuestions.length} 道題目嗎？此操作無法復原！`)) {
+                    batchDeleteMutation.mutate({ ids: selectedQuestions });
+                  }
+                }}
+                disabled={batchDeleteMutation.isPending}
+              >
+                <Trash2 className="w-4 h-4 mr-1" />
+                批次刪除
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => setSelectedQuestions([])}
+              >
+                取消選擇
+              </Button>
+            </div>
+          </div>
+        </Card>
+      )}
+
       {/* 考題列表 */}
       {questionsQuery.isLoading ? (
         <div className="text-center py-12">
@@ -187,10 +301,45 @@ export function QuestionBankManagement() {
         </Card>
       ) : (
         <>
+          {/* 全選 checkbox */}
+          <div className="flex items-center gap-2 mb-4 p-3 bg-gray-50 rounded-lg">
+            <input
+              type="checkbox"
+              checked={selectedQuestions.length === questions.length && questions.length > 0}
+              onChange={(e) => {
+                if (e.target.checked) {
+                  setSelectedQuestions(questions.map(q => q.id));
+                } else {
+                  setSelectedQuestions([]);
+                }
+              }}
+              className="w-4 h-4 rounded border-gray-300"
+            />
+            <span className="text-sm font-medium">
+              全選 ({questions.length} 道題目)
+            </span>
+          </div>
+
           <div className="space-y-4">
             {questions.map((question) => (
               <Card key={question.id} className="p-4">
-                <div className="flex items-start justify-between">
+                <div className="flex items-start gap-4">
+                  {/* 批次選擇 checkbox */}
+                  <div className="flex items-center pt-1">
+                    <input
+                      type="checkbox"
+                      checked={selectedQuestions.includes(question.id)}
+                      onChange={(e) => {
+                        if (e.target.checked) {
+                          setSelectedQuestions([...selectedQuestions, question.id]);
+                        } else {
+                          setSelectedQuestions(selectedQuestions.filter(id => id !== question.id));
+                        }
+                      }}
+                      className="w-4 h-4 rounded border-gray-300"
+                    />
+                  </div>
+
                   <div className="flex-1">
                     <div className="flex items-center gap-2 mb-2 flex-wrap">
                       {/* 審核狀態 */}
@@ -272,25 +421,57 @@ export function QuestionBankManagement() {
                     )}
                   </div>
 
-                  <div className="flex gap-2 ml-4">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setEditingQuestion(question.id)}
-                    >
-                      <Edit2 className="w-4 h-4" />
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => {
-                        if (confirm("確定要刪除此考題嗎？")) {
-                          deleteMutation.mutate({ id: question.id });
-                        }
-                      }}
+                  <div className="flex flex-col gap-2 ml-4">
+                    <div className="flex gap-2">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setEditingQuestion(question.id)}
+                      >
+                        <Edit2 className="w-4 h-4" />
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          if (confirm("確定要刪除此考題嗎？")) {
+                            deleteMutation.mutate({ id: question.id });
+                          }
+                        }}
                     >
                       <Trash2 className="w-4 h-4" />
                     </Button>
+                    </div>
+
+                    {/* 審核按鈕（僅待審核狀態顯示） */}
+                    {question.reviewStatus === "pending" && (
+                      <div className="flex gap-2">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="text-green-600 border-green-300 hover:bg-green-50"
+                          onClick={() => {
+                            if (confirm("確定要審核通過此題目嗎？")) {
+                              approveMutation.mutate({ id: question.id });
+                            }
+                          }}
+                        >
+                          <Check className="w-4 h-4" />
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="text-red-600 border-red-300 hover:bg-red-50"
+                          onClick={() => {
+                            if (confirm("確定要駁回此題目嗎？")) {
+                              rejectMutation.mutate({ id: question.id });
+                            }
+                          }}
+                        >
+                          <X className="w-4 h-4" />
+                        </Button>
+                      </div>
+                    )}
                   </div>
                 </div>
               </Card>
@@ -531,10 +712,7 @@ function QuestionEditor({
       toast.error("請輸入題目");
       return;
     }
-    if (!formData.correctAnswer.trim()) {
-      toast.error("請輸入正確答案");
-      return;
-    }
+    // 答案欄位不再必填，允許空答案
 
     const data = {
       ...formData,
@@ -606,11 +784,10 @@ function QuestionEditor({
           {/* 題目內容 */}
           <div>
             <label className="text-sm font-medium mb-2 block">題目內容</label>
-            <Textarea
-              placeholder="輸入題目..."
-              value={formData.question}
-              onChange={(e) => setFormData({ ...formData, question: e.target.value })}
-              rows={4}
+            <RichTextEditor
+              content={formData.question}
+              onChange={(content) => setFormData({ ...formData, question: content })}
+              placeholder="輸入題目，支援圖片、數學公式等格式"
             />
           </div>
 
@@ -619,26 +796,30 @@ function QuestionEditor({
             <div>
               <label className="text-sm font-medium mb-2 block">選項</label>
               {formData.options.map((option, index) => (
-                <Input
-                  key={index}
-                  placeholder={`選項 ${String.fromCharCode(65 + index)}`}
-                  value={option}
-                  onChange={(e) => {
-                    const newOptions = [...formData.options];
-                    newOptions[index] = e.target.value;
-                    setFormData({ ...formData, options: newOptions });
-                  }}
-                  className="mb-2"
-                />
+                <div key={index} className="mb-3">
+                  <label className="text-xs text-muted-foreground mb-1 block">
+                    選項 {String.fromCharCode(65 + index)}
+                  </label>
+                  <RichTextEditor
+                    content={option}
+                    onChange={(content) => {
+                      const newOptions = [...formData.options];
+                      newOptions[index] = content;
+                      setFormData({ ...formData, options: newOptions });
+                    }}
+                    placeholder={`選項 ${String.fromCharCode(65 + index)} 內容`}
+                    className="min-h-[80px]"
+                  />
+                </div>
               ))}
             </div>
           )}
 
           {/* 正確答案 */}
           <div>
-            <label className="text-sm font-medium mb-2 block">正確答案</label>
+            <label className="text-sm font-medium mb-2 block">正確答案（選填）</label>
             <Input
-              placeholder="輸入正確答案..."
+              placeholder="輸入正確答案（如果有）..."
               value={formData.correctAnswer}
               onChange={(e) => setFormData({ ...formData, correctAnswer: e.target.value })}
             />
@@ -647,11 +828,11 @@ function QuestionEditor({
           {/* 解析 */}
           <div>
             <label className="text-sm font-medium mb-2 block">解析（選填）</label>
-            <Textarea
-              placeholder="輸入解析..."
-              value={formData.explanation}
-              onChange={(e) => setFormData({ ...formData, explanation: e.target.value })}
-              rows={3}
+            <RichTextEditor
+              content={formData.explanation || ""}
+              onChange={(content) => setFormData({ ...formData, explanation: content })}
+              placeholder="輸入解析，支援圖片、數學公式等格式"
+              className="min-h-[120px]"
             />
           </div>
 

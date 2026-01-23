@@ -2196,3 +2196,49 @@ AI 錯誤識別了肌肉收縮的選擇題圖片，將其識別為「人體缺�
 - [x] 測試左右分割編輯模式（已實作）
 - [x] 測試文字複製和儲存（已實作）
 - [x] 創建 checkpoint（v3.4）
+
+## 題目編輯器和審核機制（v3.5）
+
+### 題目編輯器富文本功能
+- [x] 將題目內容欄位改為富文本編輯器（RichTextEditor）
+- [x] 將選項欄位改為富文本編輯器（A/B/C/D）
+- [x] 將解析欄位改為富文本編輯器
+- [x] 支援圖片插入功能（RichTextEditor 已內建）
+- [x] 支援數學公式插入功能（RichTextEditor 已內建）
+- [x] 支援基本格式化功能（粗體、斜體、底線等）
+- [x] 移除答案欄位必填驗證
+
+### 審核機制
+- [x] 修改 question_bank schema，添加 reviewStatus 欄位（已存在）
+- [x] 修改 correctAnswer 欄位，允許 NULL
+- [x] 執行資料庫遷移（pnpm db:push）
+- [x] 修改 create API，預設狀態為 pending
+- [x] 添加 approve API（審核通過）
+- [x] 添加 reject API（駁回）
+- [x] 添加 batchApprove API（批次審核通過）
+- [x] 添加 batchReject API（批次駁回）
+- [x] 添加 batchDelete API（批次刪除）
+- [x] 在題目列表顯示審核狀態標籤（已存在）
+- [x] 添加「審核通過」按鈕
+- [x] 添加「駁回」按鈕
+- [ ] 修改 AI 對話搜尋邏輯，只搜尋已審核的題目（待實作）
+
+### 批次操作功能
+- [x] 在題目列表添加批次選擇 checkbox
+- [x] 添加「全選」checkbox
+- [x] 添加「批次刪除」按鈕
+- [x] 添加「批次審核通過」按鈕
+- [x] 添加「批次駁回」按鈕
+- [x] 實作 batchDelete API
+- [x] 實作 batchApprove API
+- [x] 實作 batchReject API
+- [x] 在題目列表添加審核按鈕（待審核狀態）
+- [x] 在知識庫頁面添加批次選擇功能
+- [x] 在知識庫頁面添加「批次刪除」按鈕
+- [x] 實作 batchDelete API（知識庫）
+
+### 測試和驗證
+- [x] 測試富文本編輯器功能（單元測試通過）
+- [x] 測試審核機制（單元測試通過）
+- [x] 測試批次操作功能（單元測試通過）
+- [x] 創建 checkpoint（v3.5）

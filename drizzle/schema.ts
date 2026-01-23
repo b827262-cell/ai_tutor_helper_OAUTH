@@ -538,7 +538,7 @@ export const questionBank = mysqlTable("question_bank", {
   question: text("question").notNull(), // 題目內容
   type: mysqlEnum("type", ["multiple_choice", "short_answer", "essay"]).notNull(), // 題目類型
   options: json("options"), // 選項（JSON 格式，僅多選題需要）
-  correctAnswer: text("correctAnswer").notNull(), // 正確答案
+  correctAnswer: text("correctAnswer"), // 正確答案（選填）
   explanation: text("explanation"), // 解析
   
   // 分類和標籤

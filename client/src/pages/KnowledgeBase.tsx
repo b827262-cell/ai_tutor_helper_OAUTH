@@ -23,6 +23,7 @@ export function KnowledgeBase() {
   const [isSearchMode, setIsSearchMode] = useState(false);
   const [selectedPdfIds, setSelectedPdfIds] = useState<Set<number>>(new Set());
   const [isBatchExtracting, setIsBatchExtracting] = useState(false);
+  const [selectedForDelete, setSelectedForDelete] = useState<number[]>([]);
 
   // 獲取 PDF 列表
   const { data: pdfs, isLoading, refetch } = trpc.knowledgeBase.list.useQuery({
@@ -71,6 +72,18 @@ export function KnowledgeBase() {
     },
     onError: (error) => {
       toast.error(`拆解失敗：${error.message}`);
+    },
+  });
+
+  // 批次刪除 mutation
+  const batchDeleteMutation = trpc.knowledgeBase.batchDelete.useMutation({
+    onSuccess: (data) => {
+      toast.success(`已刪除 ${data.count} 個 PDF`);
+      setSelectedForDelete([]);
+      refetch();
+    },
+    onError: (error) => {
+      toast.error(`批次刪除失敗：${error.message}`);
     },
   });
 
@@ -579,6 +592,39 @@ export function KnowledgeBase() {
         </div>
       )}
 
+      {/* 批次刪除按鈕 */}
+      {selectedForDelete.length > 0 && (
+        <Card className="p-4 mb-6 bg-red-50 border-red-200">
+          <div className="flex items-center justify-between">
+            <div className="text-sm font-medium">
+              已選擇 {selectedForDelete.length} 個 PDF
+            </div>
+            <div className="flex gap-2">
+              <Button
+                size="sm"
+                variant="destructive"
+                onClick={() => {
+                  if (confirm(`確定要刪除 ${selectedForDelete.length} 個 PDF 嗎？此操作無法復原！`)) {
+                    batchDeleteMutation.mutate({ ids: selectedForDelete });
+                  }
+                }}
+                disabled={batchDeleteMutation.isPending}
+              >
+                <Trash2 className="w-4 h-4 mr-1" />
+                批次刪除
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => setSelectedForDelete([])}
+              >
+                取消選擇
+              </Button>
+            </div>
+          </div>
+        </Card>
+      )}
+
       {/* PDF 列表 */}
       {displayLoading ? (
         <div className="text-center py-12">載入中...</div>
@@ -586,18 +632,34 @@ export function KnowledgeBase() {
         <div className="space-y-2">
           {/* 表頭 */}
           <div className="flex items-center gap-3 px-4 py-2 bg-muted/50 rounded-lg text-sm font-medium text-muted-foreground">
-            <input
-              type="checkbox"
-              className="w-4 h-4"
-              checked={selectedPdfIds.size === displayPdfs.length && displayPdfs.length > 0}
-              onChange={(e) => {
-                if (e.target.checked) {
-                  setSelectedPdfIds(new Set(displayPdfs.map(p => p.id)));
-                } else {
-                  setSelectedPdfIds(new Set());
-                }
-              }}
-            />
+            <div className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                className="w-4 h-4"
+                checked={selectedPdfIds.size === displayPdfs.length && displayPdfs.length > 0}
+                onChange={(e) => {
+                  if (e.target.checked) {
+                    setSelectedPdfIds(new Set(displayPdfs.map(p => p.id)));
+                  } else {
+                    setSelectedPdfIds(new Set());
+                  }
+                }}
+                title="批次提取"
+              />
+              <input
+                type="checkbox"
+                className="w-4 h-4"
+                checked={selectedForDelete.length === displayPdfs.length && displayPdfs.length > 0}
+                onChange={(e) => {
+                  if (e.target.checked) {
+                    setSelectedForDelete(displayPdfs.map(p => p.id));
+                  } else {
+                    setSelectedForDelete([]);
+                  }
+                }}
+                title="批次刪除"
+              />
+            </div>
             <div className="flex-1 min-w-0">標題</div>
             <div className="w-24">類科</div>
             <div className="w-16 text-center">頁數</div>
@@ -609,20 +671,36 @@ export function KnowledgeBase() {
           {/* 列表項目 */}
           {displayPdfs.map((pdf) => (
             <div key={pdf.id} className="flex items-center gap-3 px-4 py-3 bg-card rounded-lg border hover:bg-accent/50 transition-colors">
-              <input
-                type="checkbox"
-                className="w-4 h-4"
-                checked={selectedPdfIds.has(pdf.id)}
-                onChange={(e) => {
-                  const newSet = new Set(selectedPdfIds);
-                  if (e.target.checked) {
-                    newSet.add(pdf.id);
-                  } else {
-                    newSet.delete(pdf.id);
-                  }
-                  setSelectedPdfIds(newSet);
-                }}
-              />
+              <div className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  className="w-4 h-4"
+                  checked={selectedPdfIds.has(pdf.id)}
+                  onChange={(e) => {
+                    const newSet = new Set(selectedPdfIds);
+                    if (e.target.checked) {
+                      newSet.add(pdf.id);
+                    } else {
+                      newSet.delete(pdf.id);
+                    }
+                    setSelectedPdfIds(newSet);
+                  }}
+                  title="批次提取"
+                />
+                <input
+                  type="checkbox"
+                  className="w-4 h-4"
+                  checked={selectedForDelete.includes(pdf.id)}
+                  onChange={(e) => {
+                    if (e.target.checked) {
+                      setSelectedForDelete([...selectedForDelete, pdf.id]);
+                    } else {
+                      setSelectedForDelete(selectedForDelete.filter(id => id !== pdf.id));
+                    }
+                  }}
+                  title="批次刪除"
+                />
+              </div>
               <div className="flex-1 min-w-0">
                 <div className="font-medium truncate">{pdf.title}</div>
                 {pdf.subject && <div className="text-xs text-muted-foreground truncate">{pdf.subject}</div>}

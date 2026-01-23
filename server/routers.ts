@@ -2443,6 +2443,23 @@ export const appRouter = router({
 
         return { success: true };
       }),
+
+    // 批次刪除 PDF
+    batchDelete: protectedProcedure
+      .input(z.object({ ids: z.array(z.number()) }))
+      .mutation(async ({ ctx, input }) => {
+        // 檢查是否為 admin
+        if (ctx.user.role !== "admin") {
+          throw new Error("僅限管理員使用");
+        }
+
+        // 刪除 PDF 和相關數據
+        for (const id of input.ids) {
+          await db.deleteKnowledgeBasePdf(id);
+        }
+
+        return { count: input.ids.length };
+      }),
   }),
 
   // ==================== 題目庫管理 ====================
@@ -2783,7 +2800,7 @@ ${pdf.extractedContent.substring(0, 3000)}
         question: z.string(),
         type: z.enum(["multiple_choice", "short_answer", "essay"]),
         options: z.array(z.string()).optional(),
-        correctAnswer: z.string(),
+        correctAnswer: z.string().optional(),
         explanation: z.string().optional(),
         category: z.string().optional(),
         tags: z.array(z.string()).optional(),
@@ -2925,6 +2942,126 @@ ${pdf.extractedContent.substring(0, 3000)}
       .mutation(async ({ ctx, input }) => {
         await db.updateQuestionImageRotation(input.imageId, input.rotation);
         return { success: true };
+      }),
+
+    // 審核通過
+    approve: protectedProcedure
+      .input(z.object({
+        id: z.number(),
+        reviewNote: z.string().optional(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        // 只有管理員可以審核
+        if (ctx.user.role !== "admin") {
+          throw new Error("僅限管理員使用");
+        }
+
+        const question = await db.getQuestionBankById(input.id);
+        if (!question) {
+          throw new Error("考題不存在");
+        }
+
+        await db.updateQuestionBank(input.id, {
+          reviewStatus: "approved",
+          reviewedBy: ctx.user.id,
+          reviewedAt: new Date(),
+          reviewNote: input.reviewNote,
+        });
+
+        return { success: true };
+      }),
+
+    // 駁回
+    reject: protectedProcedure
+      .input(z.object({
+        id: z.number(),
+        reviewNote: z.string().optional(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        // 只有管理員可以審核
+        if (ctx.user.role !== "admin") {
+          throw new Error("僅限管理員使用");
+        }
+
+        const question = await db.getQuestionBankById(input.id);
+        if (!question) {
+          throw new Error("考題不存在");
+        }
+
+        await db.updateQuestionBank(input.id, {
+          reviewStatus: "rejected",
+          reviewedBy: ctx.user.id,
+          reviewedAt: new Date(),
+          reviewNote: input.reviewNote,
+        });
+
+        return { success: true };
+      }),
+
+    // 批次審核通過
+    batchApprove: protectedProcedure
+      .input(z.object({
+        ids: z.array(z.number()),
+        reviewNote: z.string().optional(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        // 只有管理員可以審核
+        if (ctx.user.role !== "admin") {
+          throw new Error("僅限管理員使用");
+        }
+
+        for (const id of input.ids) {
+          await db.updateQuestionBank(id, {
+            reviewStatus: "approved",
+            reviewedBy: ctx.user.id,
+            reviewedAt: new Date(),
+            reviewNote: input.reviewNote,
+          });
+        }
+
+        return { success: true, count: input.ids.length };
+      }),
+
+    // 批次駁回
+    batchReject: protectedProcedure
+      .input(z.object({
+        ids: z.array(z.number()),
+        reviewNote: z.string().optional(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        // 只有管理員可以審核
+        if (ctx.user.role !== "admin") {
+          throw new Error("僅限管理員使用");
+        }
+
+        for (const id of input.ids) {
+          await db.updateQuestionBank(id, {
+            reviewStatus: "rejected",
+            reviewedBy: ctx.user.id,
+            reviewedAt: new Date(),
+            reviewNote: input.reviewNote,
+          });
+        }
+
+        return { success: true, count: input.ids.length };
+      }),
+
+    // 批次刪除
+    batchDelete: protectedProcedure
+      .input(z.object({
+        ids: z.array(z.number()),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        // 只有管理員可以批次刪除
+        if (ctx.user.role !== "admin") {
+          throw new Error("僅限管理員使用");
+        }
+
+        for (const id of input.ids) {
+          await db.deleteQuestionBank(id);
+        }
+
+        return { success: true, count: input.ids.length };
       }),
   }),
 });

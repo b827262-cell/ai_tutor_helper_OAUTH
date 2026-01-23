@@ -68,7 +68,9 @@ export default function QuestionDetail() {
     }
 
     // 檢查答案是否正確
-    const correct = userAnswer.trim().toLowerCase() === question.correctAnswer.trim().toLowerCase();
+    const correct = question.correctAnswer 
+      ? userAnswer.trim().toLowerCase() === question.correctAnswer.trim().toLowerCase()
+      : false; // 如果沒有正確答案，預設為錯誤
     setIsCorrect(correct);
     setIsSubmitted(true);
 
