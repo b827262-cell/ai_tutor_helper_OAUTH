@@ -1840,16 +1840,105 @@ export const appRouter = router({
         const response = await fetch(pdf.fileUrl);
         const pdfBuffer = Buffer.from(await response.arrayBuffer());
 
-        // 將 PDF 轉換成圖片（每頁一張）
+        // 將 PDF 轉換成圖片（使用現有的 parsePdf 功能）
         const { parsePdf } = await import("./pdfParser");
         const parseResult = await parsePdf(pdfBuffer);
 
-        // TODO: 實作 PDF 轉圖片功能
-        // 目前先返回模擬資料
+        // 使用多模態 LLM 識別考題
+        // 需要將 PDF 轉成圖片 URL，但目前 parsePdf 只返回文字
+        // 所以我們需要使用其他方法將 PDF 轉成圖片
+        
+        // 暫時使用簡化版本：直接讀取 PDF 文字內容，使用 LLM 拆解
+        const llmResponse = await invokeLLM({
+          messages: [
+            {
+              role: "system",
+              content: `你是一個考題拆解助手。請分析以下 PDF 的文字內容，識別所有考題並輸出結構化資料。
+
+**識別規則**：
+1. 題號格式：阿拉伯數字 + 句點（例如：1. 2. 3.）
+2. 分數格式：括號內的百分比（例如：(15%)）
+3. 題型判斷：
+   - 如果題目包含選項（A. B. C. D.），則為 multiple_choice
+   - 如果題目要求「請說明」、「請解釋」、「請畫圖」，則為 short_answer
+   - 其他情況為 essay
+4. 圖片判斷：如果題目中提到「如圖」、「下圖」、「畫圖」，則 hasImage 為 true
+5. 繪圖判斷：如果題目要求「畫圖」、「繪圖」，則 requiresDrawing 為 true`,
+            },
+            {
+              role: "user",
+              content: `PDF 文字內容：\n${parseResult.extractedContent}`,
+            },
+          ],
+          response_format: {
+            type: "json_schema",
+            json_schema: {
+              name: "question_extraction",
+              strict: true,
+              schema: {
+                type: "object",
+                properties: {
+                  questions: {
+                    type: "array",
+                    items: {
+                      type: "object",
+                      properties: {
+                        number: { type: "string", description: "題號" },
+                        question: { type: "string", description: "題目內容" },
+                        type: {
+                          type: "string",
+                          enum: ["multiple_choice", "short_answer", "essay"],
+                          description: "題型",
+                        },
+                        score: { type: "string", description: "分數（例如：15%）" },
+                        hasImage: { type: "boolean", description: "是否包含圖片" },
+                        requiresDrawing: { type: "boolean", description: "是否需要繪圖" },
+                      },
+                      required: ["number", "question", "type", "score", "hasImage", "requiresDrawing"],
+                      additionalProperties: false,
+                    },
+                  },
+                },
+                required: ["questions"],
+                additionalProperties: false,
+              },
+            },
+          },
+        });
+
+        const content = llmResponse.choices[0]?.message?.content;
+        if (typeof content !== "string") {
+          throw new Error("無法識別考題");
+        }
+        const extractedData = JSON.parse(content);
+
+        // 儲存考題到資料庫
+        const insertedQuestions = [];
+        for (const q of extractedData.questions) {
+          const questionData = {
+            pdfId: input.pdfId,
+            questionNumberInPdf: q.number,
+            question: q.question,
+            type: q.type as "multiple_choice" | "short_answer" | "essay",
+            correctAnswer: "", // 需要教師後續填寫
+            explanation: "", // 需要教師後續填寫
+            category: pdf.category || "未分類",
+            difficulty: "medium" as const,
+            reviewStatus: "pending" as const,
+            hasImages: q.hasImage ? 1 : 0,
+            needsImageUpload: q.hasImage ? 1 : 0,
+            createdBy: ctx.user.id,
+          };
+
+          const insertId = await db.saveQuestionToBank(questionData);
+          insertedQuestions.push(insertId);
+        }
+
         return {
           success: true,
-          message: "自動拆解功能正在開發中，敵請期待！",
-          questionsExtracted: 0,
+          message: `成功拆解 ${extractedData.questions.length} 道考題！`,
+          questionsExtracted: extractedData.questions.length,
+          questionIds: insertedQuestions,
         };
       }),
   }),
