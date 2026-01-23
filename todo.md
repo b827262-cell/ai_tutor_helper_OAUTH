@@ -2538,11 +2538,35 @@ AI 錯誤識別了肌肉收縮的選擇題圖片，將其識別為「人體缺�
 - [x] 改進 PDF 解析邏輯（保留部分結果，智能選擇最佳方法）
 - [x] 測試「法學」 PDF 確保能成功解析（OCR 識別成功）
 - [x] 驗證解析結果與 examdocs 一致（內容正確顯示）
-- [ ] 創建 checkpoint（v3.18）
+- [x] 創建 checkpoint（v3.18）
 
 ## 優化 PDF 頁面載入速度和快取（v3.19）
 
 - [x] 添加 tRPC 查詢快取配置（staleTime: 5分鐘, gcTime: 10分鐘）
 - [x] 優化 PDF 頁面資料載入策略（禁用自動重新查詢）
 - [x] 測試切換頁面後的快取效果
-- [ ] 創建 checkpoint（v3.18-v3.19）
+- [x] 創建 checkpoint（v3.18-v3.19）
+## 實作符合 exam-module-docs 範本的題目解析（v3.20）
+
+- [ ] 查看 exam-module-docs repository 的題目解析邏輯和資料結構
+- [ ] 分析題目資料模型（drizzle schema）
+- [ ] 實作題目解析功能（從 PDF 提取題目、選項、答案）
+- [ ] 整合到現有的 PDF 解析流程
+- [ ] 測試「法學」PDF 的題目解析效果
+- [ ] 創建 checkpoint（v3.20）
+
+
+## 整合 exam-module-docs 題目解析邏輯（v3.20）
+
+- [x] 查看 exam-module-docs 專案的題目解析範本
+- [x] 分析題目資料結構（ParsedQuestion）
+- [x] 創建 questionParser.ts 模組
+- [x] 實作 parseQuestionsFromText 函數（支援題組、中英文混合試卷）
+- [x] 實作 parseAnswersFromText 函數
+- [x] 實作 mergeQuestionsWithAnswers 函數
+- [x] 更新 routers.ts 的 extractQuestions API
+- [ ] 測試題目解析功能（中英文混合試卷）
+- [ ] 測試題組識別和拆解
+- [ ] 更新前端 QuestionPreviewDialog 組件
+- [ ] 測試題組顯示和子題目結構
+- [ ] 創建 checkpoint（v3.20）
