@@ -2130,6 +2130,11 @@ export const appRouter = router({
                           description: "題型",
                         },
                         score: { type: "string", description: "分數（例如：15%）" },
+                        optionA: { type: "string", description: "選項 A 內容（僅選擇題）" },
+                        optionB: { type: "string", description: "選項 B 內容（僅選擇題）" },
+                        optionC: { type: "string", description: "選項 C 內容（僅選擇題）" },
+                        optionD: { type: "string", description: "選項 D 內容（僅選擇題）" },
+                        correctAnswer: { type: "string", description: "正確答案（選擇題填 A/B/C/D）" },
                         hasImage: { type: "boolean", description: "是否包含圖片" },
                         requiresDrawing: { type: "boolean", description: "是否需要繪圖" },
                       },
@@ -2159,7 +2164,11 @@ export const appRouter = router({
             questionNumberInPdf: q.number,
             question: q.question,
             type: q.type as "multiple_choice" | "short_answer" | "essay",
-            correctAnswer: "", // 需要教師後續填寫
+            optionA: q.optionA || "",
+            optionB: q.optionB || "",
+            optionC: q.optionC || "",
+            optionD: q.optionD || "",
+            correctAnswer: q.correctAnswer || "", // LLM 識別的答案，需要教師後續確認
             explanation: "", // 需要教師後續填寫
             category: pdf.category || "未分類",
             difficulty: "medium" as const,
@@ -2238,20 +2247,25 @@ export const appRouter = router({
             .map((item: any) => item.str)
             .join(' ');
 
+          // 清理文字格式
+          const { cleanPdfText } = await import('./textCleaner');
+          const cleanedText = cleanPdfText(pageText);
+
           pages.push({
             pdfId: input.pdfId,
             pageNumber: i,
-            pageContent: pageText.trim(),
-            characterCount: pageText.trim().length,
+            pageContent: cleanedText,
+            characterCount: cleanedText.length,
           });
         }
 
         // 批次儲存分頁內容
         await db.createKnowledgeBasePages(pages);
 
-        // 更新 PDF 狀態
+        // 更新 PDF 狀態和分頁數量
         await db.updateKnowledgeBasePdf(input.pdfId, {
           status: "completed",
+          pagesExtracted: totalPages,
         });
 
         return {
@@ -2308,20 +2322,25 @@ export const appRouter = router({
                 .map((item: any) => item.str)
                 .join(' ');
 
+              // 清理文字內容
+              const { cleanPdfText } = await import('./textCleaner');
+              const cleanedText = cleanPdfText(pageText);
+
               pages.push({
                 pdfId: pdf.id,
                 pageNumber: i,
-                pageContent: pageText.trim(),
-                characterCount: pageText.trim().length,
+                pageContent: cleanedText,
+                characterCount: cleanedText.length,
               });
             }
 
             // 批次儲存分頁內容
             await db.createKnowledgeBasePages(pages);
 
-            // 更新 PDF 狀態
+            // 更新 PDF 狀態和分頁數量
             await db.updateKnowledgeBasePdf(pdf.id, {
               status: "completed",
+              pagesExtracted: totalPages,
             });
 
             successCount++;

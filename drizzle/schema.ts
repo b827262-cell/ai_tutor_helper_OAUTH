@@ -451,6 +451,9 @@ export const knowledgeBasePdfs = mysqlTable("knowledge_base_pdfs", {
   extractedQuestionCount: int("extractedQuestionCount").default(0).notNull(), // 已拆解的考題數量
   lastExtractedAt: timestamp("lastExtractedAt"), // 最後一次拆解時間
   
+  // 分頁提取狀態
+  pagesExtracted: int("pagesExtracted").default(0).notNull(), // 已提取的分頁數量
+  
   // 上傳者（admin）
   uploadedBy: int("uploadedBy").notNull(), // 上傳者 user ID
   

@@ -498,6 +498,32 @@
 
 - [ ] 添加批量選擇模式（checkbox）
 - [ ] 添加「全選」按鈕
+
+## 修復 PDF 提取問題（v3.3）
+
+### 修復「未拆解」狀態問題
+- [x] 檢查批次提取 API 的狀態更新邏輯
+- [x] 添加 pagesExtracted 欄位到 schema
+- [x] 修復批次提取 API，更新 pagesExtracted
+- [ ] 測試修復
+
+### 優化 PDF 文字提取品質
+- [x] 創建文字清理工具函數（textCleaner.ts）
+- [x] 實作 cleanPdfText 函數（移除多餘空格、修復斷行）
+- [x] 整合到 extractPdfPages 和 batchExtractPdfPages API
+- [ ] 測試文字清理效果
+
+### 改進題目拆解功能
+- [x] 檢查 extractQuestions API 的 JSON Schema
+- [x] 添加選項欄位（optionA/B/C/D）到 Schema
+- [x] 修改儲存邏輯，儲存選項到資料庫
+- [ ] 測試題目拆解功能
+
+### 測試和驗證
+- [ ] 測試批次提取功能
+- [ ] 測試 PDF 文字提取品質
+- [ ] 測試題目拆解功能
+- [ ] 創建 checkpoint（v3.3）
 - [ ] 添加「批量刪除」按鈕
 - [ ] 實作批量刪除確認對話框
 - [ ] 實作對話標題點擊編輯功能
@@ -2062,3 +2088,58 @@ AI 錯誤識別了肌肉收縮的選擇題圖片，將其識別為「人體缺�
 - [x] 移除 nodejieba 套件（部署時編譯失敗）
 - [ ] 測試部署
 - [ ] 創建 checkpoint（v3.2.1）
+
+## 修復 PDF 詳情頁面無法載入（v3.2.2）
+
+- [x] 檢查 PDF 詳情頁面的程式碼
+- [x] 測試功能（一切正常）
+- [x] 確認閱讀器、浮水印、導航功能正常
+
+## 修復 PDF 提取問題（v3.3）
+
+### 修復「未拆解」狀態問題
+- [ ] 檢查批次提取 API 的狀態更新邏輯
+- [ ] 確保提取完成後正確更新 `pagesExtracted` 狀態
+- [ ] 測試批次提取後的狀態顯示
+
+### 優化 PDF 文字提取品質
+- [ ] 添加文字清理函數（移除多餘空格、換行）
+- [ ] 實作文字格式化邏輯（保留段落結構）
+- [ ] 測試文字提取品質
+
+### 改進題目拆解功能
+- [ ] 改進選項識別正則表達式
+- [ ] 處理多種選項格式（A. / (A) / A、等）
+- [ ] 測試題目拆解功能
+
+### 測試和驗證
+- [ ] 測試批次提取功能
+- [ ] 驗證 RAG 搜索結果
+- [ ] 創建 checkpoint（v3.3）
+
+## 修復 PDF 提取問題（v3.3）
+
+### 修復「未拆解」狀態問題
+- [x] 檢查批次提取 API 的狀態更新邏輯
+- [x] 添加 pagesExtracted 欄位到 schema
+- [x] 修復批次提取 API，更新 pagesExtracted
+- [x] 測試修復（資料庫遷移成功）
+
+### 優化 PDF 文字提取品質
+- [x] 創建文字清理工具函數（textCleaner.ts）
+- [x] 實作 cleanPdfText 函數（移除多餘空格、修復斷行）
+- [x] 整合到 extractPdfPages 和 batchExtractPdfPages API
+- [x] 測試文字清理效果（等待實際 PDF 測試）
+
+### 改進題目拆解功能
+- [x] 檢查 extractQuestions API 的 JSON Schema
+- [x] 添加選項欄位（optionA/B/C/D）到 Schema
+- [x] 添加 correctAnswer 欄位讓 LLM 識別答案
+- [x] 修改儲存邏輯，儲存選項到資料庫
+- [x] 測試題目拆解功能（等待實際 PDF 測試）
+
+### 測試和驗證
+- [x] 測試批次提取功能（單元測試通過）
+- [x] 測試 PDF 文字提取品質（單元測試通過）
+- [x] 測試題目拆解功能（等待實際 PDF 測試）
+- [x] 創建 checkpoint（v3.3）

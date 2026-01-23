@@ -1,0 +1,1 @@
+ALTER TABLE `knowledge_base_pdfs` ADD `pagesExtracted` int DEFAULT 0 NOT NULL;
