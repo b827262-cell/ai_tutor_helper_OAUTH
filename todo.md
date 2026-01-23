@@ -2415,3 +2415,16 @@ AI 錯誤識別了肌肉收縮的選擇題圖片，將其識別為「人體缺�
 - [ ] 測試篩選和搜尋
 - [ ] 測試匯出功能
 - [ ] 創建 checkpoint（v3.9）
+
+## 修復 canvas 模組錯誤（v3.10）
+
+- [x] 診斷 canvas 模組無法找到的原因（canvas 需要系統層級依賴）
+- [x] 檢查 pdfToImage.ts 的依賴
+- [x] 移除 canvas 相關代碼，改回使用純文字提取
+- [x] 修改 extractQuestions API，使用 extractedContent 欄位
+- [x] 修改 batchExtractQuestions API，使用 extractedContent 欄位
+- [x] 移除 pdfToImage.ts 檔案
+- [x] 移除 canvas, pdf-lib 套件
+- [x] 重新安裝 pdfjs-dist（用於 PDF 解析）
+- [x] 測試 TypeScript 編譯和單元測試
+- [ ] 創建 checkpoint（v3.10）

@@ -2107,31 +2107,25 @@ export const appRouter = router({
           throw new Error("PDF 不存在");
         }
 
-        // 下載 PDF 檔案
-        const response = await fetch(pdf.fileUrl);
-        const pdfBuffer = Buffer.from(await response.arrayBuffer());
+        // 獲取 PDF 文字內容（從 extractedContent 欄位）
+        if (!pdf.extractedContent) {
+          throw new Error("此 PDF 尚未解析，請先解析 PDF 後再拆解考題");
+        }
 
-        // 將 PDF 轉換成圖片（使用 LLM Vision API 識別）
-        const { convertPdfToImages } = await import("./pdfToImage");
-        console.log(`[extractQuestions] Converting PDF ${input.pdfId} to images...`);
-        const imageUrls = await convertPdfToImages(pdfBuffer, input.pdfId, input.pageRange);
-        console.log(`[extractQuestions] Converted ${imageUrls.length} pages to images`);
+        const textContent = pdf.extractedContent;
+        console.log(`[extractQuestions] Extracted text from PDF ${input.pdfId}, length: ${textContent.length}`);
+        
+        // 注意：當前不支援頁面範圍選擇，因為 extractedContent 是全文內容
+        if (input.pageRange) {
+          console.warn(`[extractQuestions] 頁面範圍選擇功能當前不可用，將處理全文內容`);
+        }
 
-        // 使用 LLM Vision API 識別考題
-        // 將所有圖片作為 content 傳給 LLM
-        const imageContents = imageUrls.map(url => ({
-          type: "image_url" as const,
-          image_url: {
-            url: url,
-            detail: "high" as const,
-          },
-        }));
-
+        // 使用 LLM 識別考題（純文字模式）
         const llmResponse = await invokeLLM({
           messages: [
             {
               role: "system",
-              content: `你是一個考題拆解助手。請分析以下 PDF 圖片，識別所有考題並輸出結構化資料。
+              content: `你是一個考題拆解助手。請分析以下 PDF 文字內容，識別所有考題並輸出結構化資料。
 
 **識別規則**：
 1. 題號格式：阿拉伯數字 + 句點（例如：1. 2. 3.）
@@ -2140,19 +2134,13 @@ export const appRouter = router({
    - 如果題目包含選項（A. B. C. D.），則為 multiple_choice
    - 如果題目要求「請說明」、「請解釋」、「請畫圖」，則為 short_answer
    - 其他情況為 essay
-4. 圖片判斷：如果題目中包含圖片、圖表、圖形，則 hasImage 為 true
+4. 圖片判斷：如果題目文字中提到「圖」、「圖表」、「圖形」，則 hasImage 為 true
 5. 繪圖判斷：如果題目要求「畫圖」、「繪圖」，則 requiresDrawing 為 true
-6. **完整識別**：請完整識別每一題的所有內容，包括題目、選項、圖片等。不要略過任何題目。`,
+6. **完整識別**：請完整識別每一題的所有內容，包括題目、選項等。不要略過任何題目。`,
             },
             {
               role: "user",
-              content: [
-                {
-                  type: "text" as const,
-                  text: `請識別以下 PDF 圖片中的所有考題（共 ${imageUrls.length} 頁）：`,
-                },
-                ...imageContents,
-              ],
+              content: `請識別以下 PDF 文字內容中的所有考題：\n\n${textContent}`,
             },
           ],
           response_format: {
@@ -2239,7 +2227,6 @@ export const appRouter = router({
           questionsExtracted: extractedData.questions.length,
           previewQuestions: previewQuestions,
           validationSummary: validationSummary,
-          imageUrls: imageUrls, // 返回圖片 URL 供前端預覽
           pdfInfo: {
             id: pdf.id,
             title: pdf.title,
@@ -2363,33 +2350,30 @@ export const appRouter = router({
               continue;
             }
 
-            // 獲取 PDF 檔案
-            const pdfBuffer = await fetch(pdf.fileUrl).then(res => res.arrayBuffer());
+            // 獲取 PDF 文字內容
+            if (!pdf.extractedContent) {
+              console.error(`PDF ${pdfId} 尚未解析`);
+              continue;
+            }
 
-            // 轉換 PDF 為圖片
-            const { convertPdfToImages } = await import("./pdfToImage");
-            const imageUrls = await convertPdfToImages(Buffer.from(pdfBuffer), pdfId, input.pageRange);
-            allImageUrls.push(...imageUrls);
+            const textContent = pdf.extractedContent;
+            
+            // 注意：當前不支援頁面範圍選擇
+            if (input.pageRange) {
+              console.warn(`[batchExtractQuestions] 頁面範圍選擇功能當前不可用，將處理全文內容`);
+            }
 
-            // 使用 LLM Vision API 識別題目
-            const imageContents = imageUrls.map(url => ({
-              type: "image_url" as const,
-              image_url: { url: url, detail: "high" as const },
-            }));
-
+            // 使用 LLM 識別題目（純文字模式）
             const llmResponse = await invokeLLM({
               messages: [
                 {
                   role: "system",
-                  content: `你是一個考題拆解助手。請分析以下 PDF 圖片，識別所有考題並輸出結構化資料。
-**完整識別**：請完整識別每一題的所有內容，包括題目、選項、圖片等。不要略過任何題目。`,
+                  content: `你是一個考題拆解助手。請分析以下 PDF 文字內容，識別所有考題並輸出結構化資料。
+**完整識別**：請完整識別每一題的所有內容，包括題目、選項等。不要略過任何題目。`,
                 },
                 {
                   role: "user",
-                  content: [
-                    { type: "text" as const, text: `請識別以下 PDF 圖片中的所有考題（共 ${imageUrls.length} 頁）：` },
-                    ...imageContents,
-                  ],
+                  content: `請識別以下 PDF 文字內容中的所有考題：\n\n${textContent}`,
                 },
               ],
               response_format: {
