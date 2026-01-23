@@ -1135,6 +1135,8 @@ export default function Chat() {
                 onChange={(e) => {
                   if (e.target.files) {
                     handleFileUpload(Array.from(e.target.files));
+                    // 重置 input value 以支援連續上傳相同檔案
+                    e.target.value = '';
                   }
                 }}
               />
