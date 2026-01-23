@@ -78,11 +78,12 @@ export default function Navbar() {
         {user && (
           <Button
             variant="ghost"
-            size="icon"
+            size="sm"
             onClick={() => setFeedbackOpen(true)}
-            title="意見回饋"
+            className="gap-2"
           >
-            <MessageCircle className="w-5 h-5" />
+            <MessageCircle className="w-4 h-4" />
+            <span className="hidden sm:inline">意見回饋</span>
           </Button>
         )}
 
