@@ -135,6 +135,50 @@ export const appRouter = router({
         await db.updateConversationStudyTime(input.conversationId, input.minutes);
         return { success: true };
       }),
+
+    // 上傳檔案
+    uploadFile: protectedProcedure
+      .input(
+        z.object({
+          conversationId: z.number(),
+          fileData: z.string(), // base64
+          fileName: z.string(),
+          mimeType: z.string(),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        const conversation = await db.getConversationById(input.conversationId);
+        
+        if (!conversation || conversation.userId !== ctx.user.id) {
+          throw new Error("Unauthorized");
+        }
+
+        // 將 base64 轉換為 Buffer
+        const buffer = Buffer.from(input.fileData, "base64");
+        
+        // 上傳到 S3
+        const fileKey = `conversations/${input.conversationId}/files/${Date.now()}-${input.fileName}`;
+        const { url: fileUrl } = await storagePut(fileKey, buffer, input.mimeType);
+
+        // 儲存檔案資訊到資料庫
+        const fileId = await db.createConversationFile({
+          conversationId: input.conversationId,
+          fileName: input.fileName,
+          fileUrl,
+          fileKey,
+          mimeType: input.mimeType,
+          fileSize: buffer.length,
+        });
+
+        // 如果是圖片，返回檔案資訊
+        return {
+          fileId,
+          fileName: input.fileName,
+          fileUrl,
+          mimeType: input.mimeType,
+          extractedContent: "", // 圖片不提取文字
+        };
+      }),
   }),
 
   // ==================== 訊息管理 ====================
@@ -303,6 +347,11 @@ export const appRouter = router({
 - 你可以直接查看和分析學生上傳的圖片（題目照片、手寫筆記等）
 - 你可以直接讀取和理解學生上傳的 PDF 檔案內容
 - 當學生上傳檔案時，檔案內容已自動提取並包含在對話中
+
+**圖片上傳驗證**：
+- 如果學生提到「上傳的圖片」、「這張圖」、「這個題目」等，但你沒有收到任何檔案內容，**必須明確告知**：「抱歉，我沒有收到你的圖片，請重新上傳。」
+- **絕對不可以在沒有圖片的情況下隨便編造內容或猜測圖片內容**
+- 如果學生提到「幫我看這個題目」但沒有上傳圖片，應請求：「請上傳題目的照片，我才能幫你分析喔！」
 - **你可以且應該積極使用圖片生成功能**：當需要視覺化說明時，**強烈建議生成圖片**以幫助學生理解。使用語法：(GENERATE_IMAGE: 詳細的圖片描述)。
   - **適用場景**：生物細胞結構、化學分子結構、數學函數圖形、物理實驗裝置、流程圖、心智圖、時間軸、地圖、圖表等
   - **範例**：(GENERATE_IMAGE: A complete animal cell structure diagram with clear English labels)
@@ -410,6 +459,11 @@ export const appRouter = router({
 - 你可以直接查看和分析學生上傳的圖片（題目照片、手寫筆記等）
 - 你可以直接讀取和理解學生上傳的 PDF 檔案內容
 - 當學生上傳檔案時，檔案內容已自動提取並包含在對話中
+
+**圖片上傳驗證**：
+- 如果學生提到「上傳的圖片」、「這張圖」、「這個題目」等，但你沒有收到任何檔案內容，**必須明確告知**：「抱歉，我沒有收到你的圖片，請重新上傳。」
+- **絕對不可以在沒有圖片的情況下隨便編造內容或猜測圖片內容**
+- 如果學生提到「幫我看這個題目」但沒有上傳圖片，應請求：「請上傳題目的照片，我才能幫你分析喔！」
 - **你可以且應該積極使用圖片生成功能**：當需要視覺化說明時，**強烈建議生成圖片**以幫助學生理解。使用語法：(GENERATE_IMAGE: 詳細的圖片描述)。
   - **適用場景**：生物細胞結構、化學分子結構、數學函數圖形、物理實驗裝置、流程圖、心智圖、時間軸、地圖、圖表等
   - **範例**：(GENERATE_IMAGE: A complete animal cell structure diagram with clear English labels)

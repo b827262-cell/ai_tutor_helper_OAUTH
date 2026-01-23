@@ -7,6 +7,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { trpc } from "@/lib/trpc";
 import {
   Bot,
@@ -74,6 +75,7 @@ export default function Chat() {
   const [batchDeleteDialogOpen, setBatchDeleteDialogOpen] = useState(false);
   const [editingConversationId, setEditingConversationId] = useState<number | null>(null);
   const [editingTitle, setEditingTitle] = useState("");
+  const [previewImage, setPreviewImage] = useState<string | null>(null);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);  
   
@@ -129,7 +131,7 @@ export default function Chat() {
       }
     },
   });
-  // const uploadFileMutation = trpc.file.upload.useMutation();
+  const uploadFileMutation = trpc.conversation.uploadFile.useMutation();
   const deleteConversationMutation = trpc.conversation.delete.useMutation({
     onSuccess: () => {
       utils.conversation.list.invalidate();
@@ -350,28 +352,27 @@ export default function Chat() {
                 const base64Data = e.target?.result as string;
                 const base64 = base64Data.split(",")[1];
 
-                // const result = await uploadFileMutation.mutateAsync({
-                //   conversationId,
-                //   fileData: base64,
-                //   fileName: file.name,
-                //   mimeType: file.type,
-                // });
+                const result = await uploadFileMutation.mutateAsync({
+                  conversationId,
+                  fileData: base64,
+                  fileName: file.name,
+                  mimeType: file.type,
+                });
 
-                // setUploadedFileIds((prev) => [...prev, result.fileId]);
+                setUploadedFileIds((prev) => [...prev, result.fileId]);
                 
-                // // 如果是 PDF 或 Word 檔案，顯示提取的文字內容
-                // if (file.type === 'application/pdf' || file.type.includes('word')) {
-                //   const previewText = result.extractedContent.length > 200 
-                //     ? result.extractedContent.substring(0, 200) + '...' 
-                //     : result.extractedContent;
-                //   toast.success(
-                //     `${file.name} 上傳成功\n\n提取的內容預覽：\n${previewText}`,
-                //     { duration: 8000 }
-                //   );
-                // } else {
-                //   toast.success(`${file.name} 上傳成功`);
-                // }
-                toast.success(`檔案上傳功能開發中`);
+                // 如果是 PDF 或 Word 檔案，顯示提取的文字內容
+                if (file.type === 'application/pdf' || file.type.includes('word')) {
+                  const previewText = result.extractedContent.length > 200 
+                    ? result.extractedContent.substring(0, 200) + '...' 
+                    : result.extractedContent;
+                  toast.success(
+                    `${file.name} 上傳成功\n\n提取的內容預覽：\n${previewText}`,
+                    { duration: 8000 }
+                  );
+                } else {
+                  toast.success(`${file.name} 上傳成功`);
+                }
                 resolve();
               } catch (error) {
                 toast.error(`${file.name} 上傳失敗`);
@@ -1089,7 +1090,8 @@ export default function Chat() {
                             <img 
                               src={previewUrl} 
                               alt={file.name}
-                              className="w-12 h-12 object-cover rounded"
+                              className="w-12 h-12 object-cover rounded cursor-pointer hover:opacity-80 transition-opacity"
+                              onClick={() => setPreviewImage(previewUrl)}
                               onLoad={() => URL.revokeObjectURL(previewUrl)}
                             />
                           ) : (
@@ -1304,6 +1306,24 @@ export default function Chat() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {/* 圖片預覽 Dialog */}
+      <Dialog open={previewImage !== null} onOpenChange={() => setPreviewImage(null)}>
+        <DialogContent className="max-w-4xl">
+          <DialogHeader>
+            <DialogTitle>圖片預覽</DialogTitle>
+          </DialogHeader>
+          {previewImage && (
+            <div className="flex items-center justify-center p-4">
+              <img 
+                src={previewImage} 
+                alt="預覽" 
+                className="max-w-full max-h-[70vh] object-contain"
+              />
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
