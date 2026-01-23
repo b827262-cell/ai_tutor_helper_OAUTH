@@ -505,3 +505,53 @@ export const questionAttempts = mysqlTable("question_attempts", {
 
 export type QuestionAttempt = typeof questionAttempts.$inferSelect;
 export type InsertQuestionAttempt = typeof questionAttempts.$inferInsert;
+
+
+// ==================== 考古題資料表 ====================
+export const pastExamPapers = mysqlTable("past_exam_papers", {
+  id: int("id").autoincrement().primaryKey(),
+  
+  // 基本資訊
+  title: varchar("title", { length: 255 }).notNull(), // 標題
+  school: varchar("school", { length: 100 }).notNull(), // 學校名稱
+  year: int("year").notNull(), // 年份
+  semester: mysqlEnum("semester", ["上學期", "下學期", "暑期", "全年"]), // 學期
+  examType: mysqlEnum("examType", ["碩士班", "轉學考", "研究所", "博士班", "其他"]).notNull(), // 考試類型
+  subject: varchar("subject", { length: 100 }).notNull(), // 科目
+  department: varchar("department", { length: 100 }), // 系所
+  
+  // 檔案資訊
+  fileUrl: text("fileUrl").notNull(), // 檔案 URL
+  fileKey: text("fileKey").notNull(), // S3 檔案 key
+  fileName: varchar("fileName", { length: 255 }).notNull(), // 原始檔名
+  fileSize: int("fileSize"), // 檔案大小（bytes）
+  mimeType: varchar("mimeType", { length: 100 }), // MIME 類型
+  
+  // PDF 內容（用於搜索）
+  extractedContent: text("extractedContent"), // 提取的文字內容
+  pageCount: int("pageCount"), // 頁數
+  
+  // 分類和標籤
+  category: varchar("category", { length: 50 }), // 類科（法律、會計、數理等）
+  tags: text("tags"), // 標籤（JSON 格式）
+  
+  // 元數據
+  description: text("description"), // 描述
+  difficulty: mysqlEnum("difficulty", ["簡單", "中等", "困難"]), // 難度
+  downloadCount: int("downloadCount").default(0), // 下載次數
+  viewCount: int("viewCount").default(0), // 查看次數
+  
+  // 來源資訊
+  sourceUrl: text("sourceUrl"), // 原始下載連結
+  uploadedBy: int("uploadedBy").notNull(), // 上傳者 ID
+  
+  // 狀態
+  status: mysqlEnum("status", ["active", "archived", "deleted"]).default("active").notNull(),
+  
+  // 時間戳記
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export type PastExamPaper = typeof pastExamPapers.$inferSelect;
+export type InsertPastExamPaper = typeof pastExamPapers.$inferInsert;
