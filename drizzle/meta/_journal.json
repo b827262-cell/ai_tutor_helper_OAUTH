@@ -113,6 +113,20 @@
       "when": 1769104061203,
       "tag": "0015_tricky_guardian",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "5",
+      "when": 1769130360881,
+      "tag": "0016_nasty_iron_lad",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "5",
+      "when": 1769130473482,
+      "tag": "0017_sudden_maddog",
+      "breakpoints": true
     }
   ]
 }

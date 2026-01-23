@@ -1,0 +1,8 @@
+{
+  "query": "UPDATE users SET role = 'student' WHERE role = 'user';\nUPDATE users SET role = 'admin' WHERE role = 'admin';",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute UPDATE users SET role = 'student' WHERE role = 'user';\nUPDATE users SET role = 'admin' WHERE role = 'admin';",
+  "returncode": 1,
+  "logs": [
+    "ERROR 1265 (01000) at line 1: Data truncated for column '%s' at row %d"
+  ]
+}

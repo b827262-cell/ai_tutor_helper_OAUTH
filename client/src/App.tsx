@@ -18,6 +18,7 @@ import { KnowledgeBase } from "./pages/KnowledgeBase";
 import AdminPdfCategories from "./pages/AdminPdfCategories";
 import PdfDetail from "./pages/PdfDetail";
 import { QuestionBankManagement } from "./pages/QuestionBankManagement";
+import Navbar from "./components/Navbar";
 
 
 function Router() {
@@ -52,6 +53,7 @@ function App() {
       <ThemeProvider defaultTheme="light">
         <TooltipProvider>
           <Toaster />
+          <Navbar />
           <Router />
         </TooltipProvider>
       </ThemeProvider>
