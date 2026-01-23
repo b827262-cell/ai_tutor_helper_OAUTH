@@ -40,6 +40,9 @@ import {
   questionAttempts,
   QuestionAttempt,
   InsertQuestionAttempt,
+  questionReferences,
+  QuestionReference,
+  InsertQuestionReference,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 
@@ -1976,4 +1979,106 @@ export async function getSmartRecommendedQuestions(userId: number, count: number
     ))
     .orderBy(sql`RAND()`)
     .limit(count);
+}
+
+
+// ==================== 考題圖片操作 ====================
+
+/**
+ * 為考題添加圖片
+ */
+export async function addQuestionBankImage(data: InsertQuestionImage) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  const [result] = await db.insert(questionImages).values(data);
+  return result.insertId;
+}
+
+/**
+ * 獲取考題的所有圖片
+ */
+export async function getQuestionBankImages(questionBankId: number) {
+  const db = await getDb();
+  if (!db) return [];
+
+  return await db
+    .select()
+    .from(questionImages)
+    .where(eq(questionImages.questionBankId, questionBankId))
+    .orderBy(questionImages.displayOrder);
+}
+
+/**
+ * 刪除考題圖片
+ */
+export async function deleteQuestionBankImage(imageId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  await db
+    .delete(questionImages)
+    .where(eq(questionImages.id, imageId));
+
+  return true;
+}
+
+/**
+ * 更新圖片旋轉角度
+ */
+export async function updateQuestionImageRotation(imageId: number, rotation: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  await db
+    .update(questionImages)
+    .set({ rotation })
+    .where(eq(questionImages.id, imageId));
+
+  return true;
+}
+
+// ==================== 考題引用操作 ====================
+
+/**
+ * 記錄 AI 引用考題
+ */
+export async function createQuestionReference(data: InsertQuestionReference) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  const [result] = await db.insert(questionReferences).values(data);
+  return result.insertId;
+}
+
+/**
+ * 獲取對話中引用的考題
+ */
+export async function getQuestionReferencesByConversation(conversationId: number) {
+  const db = await getDb();
+  if (!db) return [];
+
+  return await db
+    .select()
+    .from(questionReferences)
+    .where(eq(questionReferences.conversationId, conversationId))
+    .orderBy(desc(questionReferences.createdAt));
+}
+
+/**
+ * 更新考題引用狀態（從 suggested 改為 answered）
+ */
+export async function updateQuestionReferenceStatus(
+  referenceId: number,
+  referenceType: "suggested" | "answered"
+) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  await db
+    .update(questionReferences)
+    .set({ referenceType })
+    .where(eq(questionReferences.id, referenceId));
+
+  return true;
 }

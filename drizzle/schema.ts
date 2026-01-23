@@ -301,10 +301,14 @@ export const questionImages = mysqlTable("question_images", {
   id: int("id").autoincrement().primaryKey(),
   questionId: int("questionId"), // 題目 ID（可為 NULL，表示屬於題組）
   groupId: int("groupId"), // 題組 ID（可為 NULL，表示屬於題目）
+  questionBankId: int("questionBankId"), // 題庫 ID（可為 NULL，表示屬於 questionBank）
   
   // 圖片資訊
   imageUrl: text("imageUrl").notNull(), // 圖片 URL（S3 路徑）
   imageKey: text("imageKey").notNull(), // S3 儲存 key
+  fileName: varchar("fileName", { length: 255 }), // 原始檔名
+  fileSize: int("fileSize"), // 檔案大小（bytes）
+  mimeType: varchar("mimeType", { length: 100 }), // MIME 類型
   
   // 裁切資訊（JSON: {x, y, width, height}）
   cropInfo: json("cropInfo").$type<{
@@ -314,17 +318,49 @@ export const questionImages = mysqlTable("question_images", {
     height: number;
   }>(),
   
+  // 旋轉角度（0, 90, 180, 270）
+  rotation: int("rotation").default(0).notNull(),
+  
   // 顯示順序
   displayOrder: int("displayOrder").default(0).notNull(),
+  
+  // 上傳者
+  uploadedBy: int("uploadedBy"),
   
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 }, (table) => ({
   questionIdIdx: index("questionId_idx").on(table.questionId),
   groupIdIdx: index("groupId_idx").on(table.groupId),
+  questionBankIdIdx: index("questionBankId_idx").on(table.questionBankId),
 }));
 
 export type QuestionImage = typeof questionImages.$inferSelect;
 export type InsertQuestionImage = typeof questionImages.$inferInsert;
+
+// ==================== 考題引用記錄表 ====================
+// 用於追蹤 AI 在對話中引用了哪些考題
+export const questionReferences = mysqlTable("question_references", {
+  id: int("id").autoincrement().primaryKey(),
+  
+  // 關聯
+  conversationId: int("conversationId").notNull(), // 對話 ID
+  messageId: int("messageId").notNull(), // 訊息 ID（AI 回應）
+  questionBankId: int("questionBankId").notNull(), // 考題 ID
+  
+  // 引用類型
+  referenceType: mysqlEnum("referenceType", ["suggested", "answered"]).default("suggested").notNull(),
+  // suggested: AI 建議學生做這題
+  // answered: 學生已經作答
+  
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (table) => ({
+  conversationIdIdx: index("conversationId_idx").on(table.conversationId),
+  messageIdIdx: index("messageId_idx").on(table.messageId),
+  questionBankIdIdx: index("questionBankId_idx").on(table.questionBankId),
+}));
+
+export type QuestionReference = typeof questionReferences.$inferSelect;
+export type InsertQuestionReference = typeof questionReferences.$inferInsert;
 
 // ==================== 用戶練習記錄表 ====================
 export const userPracticeHistory = mysqlTable("user_practice_history", {
@@ -456,6 +492,8 @@ export const questionBank = mysqlTable("question_bank", {
   
   // 來源 PDF（可選）
   pdfId: int("pdfId"),
+  pdfPageNumber: int("pdfPageNumber"), // PDF 頁碼
+  questionNumberInPdf: varchar("questionNumberInPdf", { length: 50 }), // 在 PDF 中的題號（例如："1", "2-1", "A"）
   
   // 題目內容
   question: text("question").notNull(), // 題目內容
@@ -469,13 +507,26 @@ export const questionBank = mysqlTable("question_bank", {
   tags: json("tags"), // 標籤（JSON 格式）
   difficulty: mysqlEnum("difficulty", ["easy", "medium", "hard"]).default("medium").notNull(), // 難度
   
-  // 創建者
+  // 審核狀態
+  reviewStatus: mysqlEnum("reviewStatus", ["pending", "approved", "rejected"]).default("pending").notNull(), // 審核狀態
+  hasImages: tinyint("hasImages").default(0).notNull(), // 是否有圖片 (0=無, 1=有)
+  needsImageUpload: tinyint("needsImageUpload").default(0).notNull(), // 是否需要上傳圖片 (0=不需要, 1=需要)
+  
+  // 創建者和審核者
   createdBy: int("createdBy").notNull(),
+  reviewedBy: int("reviewedBy"), // 審核者 ID
+  reviewedAt: timestamp("reviewedAt"), // 審核時間
+  reviewNote: text("reviewNote"), // 審核註記
   
   // 時間戳記
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
-});
+}, (table) => ({
+  pdfIdIdx: index("pdfId_idx").on(table.pdfId),
+  reviewStatusIdx: index("reviewStatus_idx").on(table.reviewStatus),
+  categoryIdx: index("category_idx").on(table.category),
+}));
+
 
 export type QuestionBank = typeof questionBank.$inferSelect;
 export type InsertQuestionBank = typeof questionBank.$inferInsert;

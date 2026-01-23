@@ -1980,5 +1980,231 @@ ${pdf.extractedContent.substring(0, 3000)}
         return result;
       }),
   }),
+
+  // ==================== 考題管理（後台） ====================
+  questionBankManagement: router({
+    // 獲取考題列表（支援篩選和分頁）
+    list: protectedProcedure
+      .input(z.object({
+        category: z.string().optional(),
+        reviewStatus: z.enum(["pending", "approved", "rejected"]).optional(),
+        needsImageUpload: z.boolean().optional(),
+        pdfId: z.number().optional(),
+        page: z.number().optional().default(1),
+        pageSize: z.number().optional().default(20),
+      }))
+      .query(async ({ ctx, input }) => {
+        // 只有管理員可以查看所有考題，一般用戶只能查看自己創建的
+        const filters: any = {
+          category: input.category,
+          pdfId: input.pdfId,
+        };
+
+        if (ctx.user.role !== "admin") {
+          filters.createdBy = ctx.user.id;
+        }
+
+        const allQuestions = await db.listQuestionsFromBank(filters);
+
+        // 篩選 reviewStatus 和 needsImageUpload
+        let filteredQuestions = allQuestions;
+        if (input.reviewStatus) {
+          filteredQuestions = filteredQuestions.filter(q => q.reviewStatus === input.reviewStatus);
+        }
+        if (input.needsImageUpload !== undefined) {
+          filteredQuestions = filteredQuestions.filter(q => q.needsImageUpload === (input.needsImageUpload ? 1 : 0));
+        }
+
+        // 分頁
+        const total = filteredQuestions.length;
+        const start = (input.page - 1) * input.pageSize;
+        const end = start + input.pageSize;
+        const questions = filteredQuestions.slice(start, end);
+
+        return {
+          questions,
+          total,
+          page: input.page,
+          pageSize: input.pageSize,
+          totalPages: Math.ceil(total / input.pageSize),
+        };
+      }),
+
+    // 獲取考題詳情（包含圖片）
+    getById: protectedProcedure
+      .input(z.object({ id: z.number() }))
+      .query(async ({ ctx, input }) => {
+        const question = await db.getQuestionBankById(input.id);
+        if (!question) {
+          throw new Error("考題不存在");
+        }
+
+        // 檢查權限
+        if (ctx.user.role !== "admin" && question.createdBy !== ctx.user.id) {
+          throw new Error("無權查看此考題");
+        }
+
+        // 獲取圖片
+        const images = await db.getQuestionBankImages(input.id);
+
+        return {
+          ...question,
+          images,
+        };
+      }),
+
+    // 創建考題
+    create: protectedProcedure
+      .input(z.object({
+        pdfId: z.number().optional(),
+        pdfPageNumber: z.number().optional(),
+        questionNumberInPdf: z.string().optional(),
+        question: z.string(),
+        type: z.enum(["multiple_choice", "short_answer", "essay"]),
+        options: z.array(z.string()).optional(),
+        correctAnswer: z.string(),
+        explanation: z.string().optional(),
+        category: z.string().optional(),
+        tags: z.array(z.string()).optional(),
+        difficulty: z.enum(["easy", "medium", "hard"]).optional().default("medium"),
+        needsImageUpload: z.boolean().optional().default(false),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        const questionId = await db.saveQuestionToBank({
+          ...input,
+          createdBy: ctx.user.id,
+          reviewStatus: "pending",
+          hasImages: 0,
+          needsImageUpload: input.needsImageUpload ? 1 : 0,
+        });
+
+        return { id: questionId };
+      }),
+
+    // 更新考題
+    update: protectedProcedure
+      .input(z.object({
+        id: z.number(),
+        question: z.string().optional(),
+        type: z.enum(["multiple_choice", "short_answer", "essay"]).optional(),
+        options: z.array(z.string()).optional(),
+        correctAnswer: z.string().optional(),
+        explanation: z.string().optional(),
+        category: z.string().optional(),
+        tags: z.array(z.string()).optional(),
+        difficulty: z.enum(["easy", "medium", "hard"]).optional(),
+        reviewStatus: z.enum(["pending", "approved", "rejected"]).optional(),
+        needsImageUpload: z.boolean().optional(),
+        reviewNote: z.string().optional(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        const { id, ...data } = input;
+        
+        // 檢查權限
+        const question = await db.getQuestionBankById(id);
+        if (!question) {
+          throw new Error("考題不存在");
+        }
+        if (ctx.user.role !== "admin" && question.createdBy !== ctx.user.id) {
+          throw new Error("無權編輯此考題");
+        }
+
+        // 如果是審核操作，記錄審核者
+        const updateData: any = { ...data };
+        if (data.reviewStatus && ctx.user.role === "admin") {
+          updateData.reviewedBy = ctx.user.id;
+          updateData.reviewedAt = new Date();
+        }
+        if (data.needsImageUpload !== undefined) {
+          updateData.needsImageUpload = data.needsImageUpload ? 1 : 0;
+        }
+
+        await db.updateQuestionBank(id, updateData);
+        return { success: true };
+      }),
+
+    // 刪除考題
+    delete: protectedProcedure
+      .input(z.object({ id: z.number() }))
+      .mutation(async ({ ctx, input }) => {
+        // 檢查權限
+        const question = await db.getQuestionBankById(input.id);
+        if (!question) {
+          throw new Error("考題不存在");
+        }
+        if (ctx.user.role !== "admin" && question.createdBy !== ctx.user.id) {
+          throw new Error("無權刪除此考題");
+        }
+
+        await db.deleteQuestionBank(input.id);
+        return { success: true };
+      }),
+
+    // 上傳考題圖片
+    uploadImage: protectedProcedure
+      .input(z.object({
+        questionBankId: z.number(),
+        imageData: z.string(), // base64
+        fileName: z.string(),
+        mimeType: z.string(),
+        displayOrder: z.number().optional().default(0),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        // 檢查權限
+        const question = await db.getQuestionBankById(input.questionBankId);
+        if (!question) {
+          throw new Error("考題不存在");
+        }
+        if (ctx.user.role !== "admin" && question.createdBy !== ctx.user.id) {
+          throw new Error("無權上傳圖片");
+        }
+
+        // 將 base64 轉換為 Buffer
+        const base64Data = input.imageData.replace(/^data:image\/\w+;base64,/, "");
+        const buffer = Buffer.from(base64Data, "base64");
+
+        // 上傳到 S3
+        const fileKey = `question-images/${input.questionBankId}/${Date.now()}-${input.fileName}`;
+        const { url } = await storagePut(fileKey, buffer, input.mimeType);
+
+        // 儲存圖片記錄
+        const imageId = await db.addQuestionBankImage({
+          questionBankId: input.questionBankId,
+          imageUrl: url,
+          imageKey: fileKey,
+          fileName: input.fileName,
+          fileSize: buffer.length,
+          mimeType: input.mimeType,
+          displayOrder: input.displayOrder,
+          uploadedBy: ctx.user.id,
+          rotation: 0,
+        });
+
+        // 更新考題的 hasImages 標記
+        await db.updateQuestionBank(input.questionBankId, { hasImages: 1 });
+
+        return { id: imageId, url };
+      }),
+
+    // 刪除考題圖片
+    deleteImage: protectedProcedure
+      .input(z.object({ imageId: z.number() }))
+      .mutation(async ({ ctx, input }) => {
+        // TODO: 檢查權限
+        await db.deleteQuestionBankImage(input.imageId);
+        return { success: true };
+      }),
+
+    // 旋轉圖片
+    rotateImage: protectedProcedure
+      .input(z.object({
+        imageId: z.number(),
+        rotation: z.number(), // 0, 90, 180, 270
+      }))
+      .mutation(async ({ ctx, input }) => {
+        await db.updateQuestionImageRotation(input.imageId, input.rotation);
+        return { success: true };
+      }),
+  }),
 });
 export type AppRouter = typeof appRouter;
