@@ -31,6 +31,9 @@ import {
   knowledgeBasePdfs,
   KnowledgeBasePdf,
   InsertKnowledgeBasePdf,
+  knowledgeBasePages,
+  KnowledgeBasePage,
+  InsertKnowledgeBasePage,
   pdfCategories,
   PdfCategory,
   InsertPdfCategory,
@@ -1524,6 +1527,139 @@ export async function searchKnowledgeBasePdfs(keyword: string) {
     return {
       ...pdf,
       snippets,
+    };
+  });
+}
+
+// ==================== PDF 分頁內容操作 ====================
+
+/**
+ * 創建 PDF 分頁記錄
+ */
+export async function createKnowledgeBasePage(data: InsertKnowledgeBasePage) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  const [result] = await db.insert(knowledgeBasePages).values(data);
+  return result.insertId;
+}
+
+/**
+ * 批次創建 PDF 分頁記錄
+ */
+export async function createKnowledgeBasePages(pages: InsertKnowledgeBasePage[]) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  if (pages.length === 0) return [];
+
+  await db.insert(knowledgeBasePages).values(pages);
+  return pages;
+}
+
+/**
+ * 獲取指定 PDF 的所有分頁
+ */
+export async function getKnowledgeBasePagesByPdfId(pdfId: number) {
+  const db = await getDb();
+  if (!db) return [];
+
+  return await db
+    .select()
+    .from(knowledgeBasePages)
+    .where(eq(knowledgeBasePages.pdfId, pdfId))
+    .orderBy(knowledgeBasePages.pageNumber);
+}
+
+/**
+ * 獲取指定 PDF 的特定頁
+ */
+export async function getKnowledgeBasePage(pdfId: number, pageNumber: number) {
+  const db = await getDb();
+  if (!db) return null;
+
+  const [result] = await db
+    .select()
+    .from(knowledgeBasePages)
+    .where(
+      and(
+        eq(knowledgeBasePages.pdfId, pdfId),
+        eq(knowledgeBasePages.pageNumber, pageNumber)
+      )
+    )
+    .limit(1);
+
+  return result || null;
+}
+
+/**
+ * 刪除指定 PDF 的所有分頁
+ */
+export async function deleteKnowledgeBasePagesByPdfId(pdfId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  await db.delete(knowledgeBasePages).where(eq(knowledgeBasePages.pdfId, pdfId));
+}
+
+/**
+ * 搜尋 PDF 分頁內容（根據關鍵字）
+ * 返回匹配的分頁，包含 PDF 資訊和頁碼
+ */
+export async function searchKnowledgeBasePages(keyword: string, limit: number = 5) {
+  const db = await getDb();
+  if (!db) return [];
+
+  // 搜尋包含關鍵字的分頁
+  const pages = await db
+    .select({
+      pageId: knowledgeBasePages.id,
+      pdfId: knowledgeBasePages.pdfId,
+      pageNumber: knowledgeBasePages.pageNumber,
+      pageContent: knowledgeBasePages.pageContent,
+      characterCount: knowledgeBasePages.characterCount,
+      pdfTitle: knowledgeBasePdfs.title,
+      pdfCategory: knowledgeBasePdfs.category,
+      pdfSubject: knowledgeBasePdfs.subject,
+    })
+    .from(knowledgeBasePages)
+    .innerJoin(knowledgeBasePdfs, eq(knowledgeBasePages.pdfId, knowledgeBasePdfs.id))
+    .where(
+      and(
+        sql`${knowledgeBasePages.pageContent} LIKE ${`%${keyword}%`}`,
+        eq(knowledgeBasePdfs.status, "completed")
+      )
+    )
+    .orderBy(desc(knowledgeBasePdfs.createdAt))
+    .limit(limit);
+
+  // 為每個分頁生成摘錄
+  return pages.map(page => {
+    let snippet = "";
+    
+    if (page.pageContent) {
+      // 找到關鍵字在內容中的位置
+      const lowerContent = page.pageContent.toLowerCase();
+      const lowerKeyword = keyword.toLowerCase();
+      const index = lowerContent.indexOf(lowerKeyword);
+      
+      if (index !== -1) {
+        // 截取關鍵字前後各 100 個字元
+        const start = Math.max(0, index - 100);
+        const end = Math.min(page.pageContent.length, index + keyword.length + 100);
+        snippet = page.pageContent.substring(start, end);
+        
+        if (start > 0) snippet = '...' + snippet;
+        if (end < page.pageContent.length) snippet = snippet + '...';
+      } else {
+        // 如果找不到（可能是大小寫問題），取前 200 字
+        snippet = page.pageContent.substring(0, 200) + '...';
+      }
+    }
+    
+    return {
+      ...page,
+      snippet,
     };
   });
 }

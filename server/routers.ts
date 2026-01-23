@@ -255,25 +255,23 @@ export const appRouter = router({
           }
         }
 
-        // 自動搜索相關講義（RAG 整合）
+        // 自動搜索相關講義（RAG 整合 - 使用分頁搜索）
         let knowledgeBaseContext = "";
-        let relevantPdfs: Awaited<ReturnType<typeof db.searchKnowledgeBasePdfs>> = [];
+        let relevantPages: Awaited<ReturnType<typeof db.searchKnowledgeBasePages>> = [];
         try {
-          console.log(`[Message] Searching knowledge base for: "${input.content}"`);
-          relevantPdfs = await db.searchKnowledgeBasePdfs(input.content);
+          console.log(`[Message] Searching knowledge base pages for: "${input.content}"`);
+          relevantPages = await db.searchKnowledgeBasePages(input.content, 3); // 最多 3 頁
           
-          if (relevantPdfs.length > 0) {
+          if (relevantPages.length > 0) {
             knowledgeBaseContext = "\n\n=== 相關講義內容 ===\n";
-            for (const pdf of relevantPdfs.slice(0, 2)) { // 最多使用 2 個講義
-              knowledgeBaseContext += `\n[講義: ${pdf.title} (${pdf.category})]\n`;
-              if (pdf.extractedContent) {
-                // 提取相關段落（最多 1000 字）
-                const excerpt = pdf.extractedContent.substring(0, 1000);
-                knowledgeBaseContext += `${excerpt}...\n`;
+            for (const page of relevantPages) {
+              knowledgeBaseContext += `\n[講義: ${page.pdfTitle} (${page.pdfCategory}) - 第 ${page.pageNumber} 頁]\n`;
+              if (page.snippet) {
+                knowledgeBaseContext += `${page.snippet}\n`;
               }
             }
-            knowledgeBaseContext += "\n=== 請根據以上講義內容回答學生的問題 ===\n";
-            console.log(`[Message] Found ${relevantPdfs.length} relevant PDFs`);
+            knowledgeBaseContext += "\n=== 請根據以上講義內容回答學生的問題，並明確標註出處（例如：「根據《115第二回_蘇威泰》第 3 頁的內容...」） ===\n";
+            console.log(`[Message] Found ${relevantPages.length} relevant pages`);
           }
         } catch (error) {
           console.error("[Message] Knowledge base search error:", error);
@@ -820,11 +818,12 @@ export const appRouter = router({
           }
         }
 
-        // 準備返回的參考講義資訊
-        const referencedPdfs = knowledgeBaseContext ? relevantPdfs.slice(0, 2).map(pdf => ({
-          id: pdf.id,
-          title: pdf.title,
-          category: pdf.category,
+        // 準備返回的參考講義資訊（使用分頁資訊）
+        const referencedPdfs = knowledgeBaseContext ? relevantPages.map(page => ({
+          id: page.pdfId,
+          title: page.pdfTitle,
+          category: page.pdfCategory,
+          pageNumber: page.pageNumber, // 添加頁碼資訊
         })) : [];
 
         return {
@@ -2153,6 +2152,80 @@ export const appRouter = router({
           message: `成功拆解 ${extractedData.questions.length} 道考題！`,
           questionsExtracted: extractedData.questions.length,
           questionIds: insertedQuestions,
+        };
+      }),
+
+    // 提取 PDF 分頁內容（用於 RAG）
+    extractPdfPages: protectedProcedure
+      .input(
+        z.object({
+          pdfId: z.number(),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        // 檢查是否為 admin
+        if (ctx.user.role !== "admin") {
+          throw new Error("僅限管理員使用");
+        }
+
+        // 獲取 PDF 資訊
+        const pdf = await db.getKnowledgeBasePdfById(input.pdfId);
+        if (!pdf) {
+          throw new Error("PDF 不存在");
+        }
+
+        // 檢查是否已經提取過
+        const existingPages = await db.getKnowledgeBasePagesByPdfId(input.pdfId);
+        if (existingPages.length > 0) {
+          return {
+            success: true,
+            message: `此 PDF 已經提取過 ${existingPages.length} 頁內容`,
+            pagesExtracted: existingPages.length,
+            skipped: true,
+          };
+        }
+
+        // 下載 PDF 檔案
+        const response = await fetch(pdf.fileUrl);
+        const pdfBuffer = Buffer.from(await response.arrayBuffer());
+
+        // 使用 pdf-parse 提取文字內容
+        const pdfParse = require("pdf-parse");
+        const pdfData = await pdfParse(pdfBuffer);
+
+        // pdf-parse 不支援分頁提取，我們需要使用其他方法
+        // 這裡使用簡化版本：將全文內容按頁數平均分割
+        const totalPages = pdfData.numpages;
+        const fullText = pdfData.text;
+        const avgCharsPerPage = Math.ceil(fullText.length / totalPages);
+
+        const pages: any[] = [];
+        for (let i = 0; i < totalPages; i++) {
+          const start = i * avgCharsPerPage;
+          const end = Math.min((i + 1) * avgCharsPerPage, fullText.length);
+          const pageContent = fullText.substring(start, end);
+
+          pages.push({
+            pdfId: input.pdfId,
+            pageNumber: i + 1,
+            pageContent,
+            characterCount: pageContent.length,
+          });
+        }
+
+        // 批次儲存分頁內容
+        await db.createKnowledgeBasePages(pages);
+
+        // 更新 PDF 狀態
+        await db.updateKnowledgeBasePdf(input.pdfId, {
+          status: "completed",
+        });
+
+        return {
+          success: true,
+          message: `成功提取 ${totalPages} 頁內容！`,
+          pagesExtracted: totalPages,
+          skipped: false,
         };
       }),
   }),

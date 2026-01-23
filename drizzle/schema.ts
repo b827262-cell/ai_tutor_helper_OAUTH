@@ -465,6 +465,36 @@ export const knowledgeBasePdfs = mysqlTable("knowledge_base_pdfs", {
 export type KnowledgeBasePdf = typeof knowledgeBasePdfs.$inferSelect;
 export type InsertKnowledgeBasePdf = typeof knowledgeBasePdfs.$inferInsert;
 
+// ==================== PDF 分頁內容表（用於 RAG 精確定位）====================
+export const knowledgeBasePages = mysqlTable("knowledge_base_pages", {
+  id: int("id").autoincrement().primaryKey(),
+  
+  // 關聯到 PDF
+  pdfId: int("pdfId").notNull(), // 關聯到 knowledge_base_pdfs.id
+  
+  // 頁碼資訊
+  pageNumber: int("pageNumber").notNull(), // 頁碼（從 1 開始）
+  
+  // 頁面內容
+  pageContent: text("pageContent"), // 該頁的文字內容
+  pageImageUrl: text("pageImageUrl"), // 該頁的圖片 URL（可選，用於顯示）
+  
+  // 內容統計
+  characterCount: int("characterCount").default(0).notNull(), // 字數
+  
+  // 時間戳記
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (table) => ({
+  pdfIdIdx: index("pdf_id_idx").on(table.pdfId),
+  pageNumberIdx: index("page_number_idx").on(table.pageNumber),
+  // 複合索引：用於快速查詢特定 PDF 的特定頁
+  pdfPageIdx: index("pdf_page_idx").on(table.pdfId, table.pageNumber),
+}));
+
+export type KnowledgeBasePage = typeof knowledgeBasePages.$inferSelect;
+export type InsertKnowledgeBasePage = typeof knowledgeBasePages.$inferInsert;
+
 // ==================== PDF 類科管理表 ====================
 export const pdfCategories = mysqlTable("pdf_categories", {
   id: int("id").autoincrement().primaryKey(),

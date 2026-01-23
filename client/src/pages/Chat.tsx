@@ -107,7 +107,7 @@ export default function Chat() {
   // 突變
   const utils = trpc.useUtils();
   const createConversationMutation = trpc.conversation.create.useMutation();
-  const [referencedPdfs, setReferencedPdfs] = useState<Array<{ id: number; title: string; category: string }>>([]);
+  const [referencedPdfs, setReferencedPdfs] = useState<Array<{ id: number; title: string; category: string; pageNumber?: number }>>([]);
   
   const sendMessageMutation = trpc.message.send.useMutation({
     onSuccess: (data) => {
@@ -982,14 +982,17 @@ export default function Chat() {
                               </div>
                               <div className="space-y-2">
                                 {referencedPdfs.map((pdf) => (
-                                  <a
-                                    key={pdf.id}
+                                   <a
+                                    key={`${pdf.id}-${pdf.pageNumber || 0}`}
                                     href={`/pdf/${pdf.id}`}
                                     className="block p-3 rounded-lg bg-accent/50 hover:bg-accent transition-colors"
                                   >
                                     <div className="flex items-center gap-2">
                                       <FileText className="w-4 h-4 text-primary" />
                                       <span className="text-sm font-medium">{pdf.title}</span>
+                                      {pdf.pageNumber && (
+                                        <span className="text-xs font-semibold text-primary">第 {pdf.pageNumber} 頁</span>
+                                      )}
                                       <span className="text-xs text-muted-foreground">({pdf.category})</span>
                                     </div>
                                   </a>

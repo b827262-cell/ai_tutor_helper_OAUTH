@@ -122,6 +122,21 @@ export default function PdfDetail() {
     },
   });
 
+  // 提取 PDF 分頁內容
+  const extractPdfPagesMutation = trpc.knowledgeBase.extractPdfPages.useMutation({
+    onSuccess: (data) => {
+      if (data.skipped) {
+        toast.info(data.message);
+      } else {
+        toast.success(data.message);
+      }
+      pdfQuery.refetch(); // 重新載入 PDF 資訊
+    },
+    onError: (error) => {
+      toast.error(`提取失敗：${error.message}`);
+    },
+  });
+
   const handleAskQuestion = () => {
     if (!question.trim()) {
       toast.error("請輸入問題");
@@ -179,6 +194,10 @@ export default function PdfDetail() {
 
   const handleExtractQuestions = () => {
     extractQuestionsMutation.mutate({ pdfId });
+  };
+
+  const handleExtractPdfPages = () => {
+    extractPdfPagesMutation.mutate({ pdfId });
   };
 
   if (!user || user.role !== "admin") {
@@ -422,6 +441,20 @@ export default function PdfDetail() {
                           <FileQuestion className="w-4 h-4 mr-2" />
                         )}
                         自動拆解考題
+                      </Button>
+                      <Button
+                        onClick={handleExtractPdfPages}
+                        disabled={extractPdfPagesMutation.isPending}
+                        variant="outline"
+                        className="flex-1"
+                      >
+                        {extractPdfPagesMutation.isPending && (
+                          <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                        )}
+                        {!extractPdfPagesMutation.isPending && (
+                          <FileText className="w-4 h-4 mr-2" />
+                        )}
+                        提取分頁內容
                       </Button>
                     </div>
                     {pdfType && (

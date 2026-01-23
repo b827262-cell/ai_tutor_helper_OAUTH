@@ -141,6 +141,13 @@
       "when": 1769145324097,
       "tag": "0019_bored_warpath",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "5",
+      "when": 1769151334127,
+      "tag": "0020_cheerful_salo",
+      "breakpoints": true
     }
   ]
 }
