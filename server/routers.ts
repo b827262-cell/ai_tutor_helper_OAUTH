@@ -237,11 +237,20 @@ export const appRouter = router({
 
         // 如果有附件，提取內容並加入上下文
         let fileContext = "";
+        let imageAttachments: { url: string; fileName: string }[] = [];
         if (input.attachments && input.attachments.length > 0) {
           for (const attachment of input.attachments) {
             const file = await db.getFileById(attachment.fileId);
-            if (file && file.extractedContent) {
-              fileContext += `\n\n[檔案: ${file.fileName}]\n${file.extractedContent}\n`;
+            if (file) {
+              // 區分圖片和文字檔案
+              const isImage = file.mimeType?.startsWith('image/');
+              if (isImage && file.fileUrl) {
+                // 圖片檔案：傳遞 URL 給 LLM
+                imageAttachments.push({ url: file.fileUrl, fileName: file.fileName });
+              } else if (file.extractedContent) {
+                // 文字檔案：使用提取的內容
+                fileContext += `\n\n[檔案: ${file.fileName}]\n${file.extractedContent}\n`;
+              }
             }
           }
         }
@@ -578,6 +587,22 @@ export const appRouter = router({
               },
               ...context,
             ];
+
+            // 如果有圖片附件，添加到最後一條 user 訊息
+            if (imageAttachments.length > 0) {
+              const lastMessage = messages[messages.length - 1] as any;
+              if (lastMessage && lastMessage.role === 'user') {
+                // 將最後一條 user 訊息轉換為 multimodal 格式
+                const textContent = typeof lastMessage.content === 'string' ? lastMessage.content : '';
+                lastMessage.content = [
+                  { type: 'text', text: textContent },
+                  ...imageAttachments.map(img => ({
+                    type: 'image_url',
+                    image_url: { url: img.url }
+                  }))
+                ];
+              }
+            }
 
             if (fileContext) {
               messages.push({

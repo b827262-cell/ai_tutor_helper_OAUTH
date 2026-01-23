@@ -1092,7 +1092,6 @@ export default function Chat() {
                               alt={file.name}
                               className="w-12 h-12 object-cover rounded cursor-pointer hover:opacity-80 transition-opacity"
                               onClick={() => setPreviewImage(previewUrl)}
-                              onLoad={() => URL.revokeObjectURL(previewUrl)}
                             />
                           ) : (
                             <div className="w-12 h-12 flex items-center justify-center bg-background rounded">
