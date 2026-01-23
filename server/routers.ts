@@ -2794,7 +2794,12 @@ export const appRouter = router({
           console.log(`[parsePdfContent] Parsing PDF...`);
           const { parsePdf } = await import("./pdfParser");
           const parseResult = await parsePdf(pdfBuffer);
-          console.log(`[parsePdfContent] PDF parsed: ${parseResult.pageCount} pages`);
+          console.log(`[parsePdfContent] PDF parsed: ${parseResult.pageCount} pages, method: ${parseResult.method}`);
+          
+          // 記錄警告訊息
+          if (parseResult.warnings && parseResult.warnings.length > 0) {
+            console.warn(`[parsePdfContent] Warnings:`, parseResult.warnings);
+          }
 
           // 更新記錄
           await db.updateKnowledgeBasePdf(input.id, {
@@ -2804,7 +2809,12 @@ export const appRouter = router({
           });
 
           console.log(`[parsePdfContent] Parse completed successfully`);
-          return { success: true, pageCount: parseResult.pageCount };
+          return { 
+            success: true, 
+            pageCount: parseResult.pageCount,
+            method: parseResult.method,
+            warnings: parseResult.warnings,
+          };
         } catch (error) {
           console.error(`[parsePdfContent] Parse failed:`, error);
           // 更新狀態為「失敗」

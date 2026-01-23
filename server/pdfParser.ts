@@ -1,6 +1,7 @@
 /**
  * PDF 解析工具
  * 使用 Manus AI Vision (GPT-4o) 提取 PDF 文字內容
+ * 備用方案：使用 pdfjs-dist 直接提取文字
  */
 import { invokeLLM } from './_core/llm';
 import { storagePut } from './storage';
@@ -12,28 +13,84 @@ export interface PdfParseResult {
     pageNumber: number;
     text: string;
   }>;
+  method?: 'llm' | 'pdfjs' | 'hybrid';
+  warnings?: string[];
 }
 
 /**
- * 解析 PDF 檔案，提取文字內容
- * @param pdfBuffer PDF 檔案的 Buffer
- * @returns 解析結果
+ * 使用 pdfjs-dist 提取 PDF 文字（備用方案）
  */
-export async function parsePdf(pdfBuffer: Buffer): Promise<PdfParseResult> {
+async function extractTextWithPdfjs(pdfBuffer: Buffer): Promise<{
+  text: string;
+  pageCount: number;
+  pages: Array<{ pageNumber: number; text: string }>;
+}> {
+  console.log('[PDF Parser] Using pdfjs-dist fallback method');
+  
   try {
-    // 1. 上傳 PDF 到 S3
-    const randomSuffix = Math.random().toString(36).substring(7);
-    const pdfKey = `temp/pdf-parse-${Date.now()}-${randomSuffix}.pdf`;
-    const { url: pdfUrl } = await storagePut(pdfKey, pdfBuffer, 'application/pdf');
+    const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+    const loadingTask = pdfjs.getDocument({
+      data: new Uint8Array(pdfBuffer),
+      useSystemFonts: true,
+    });
     
-    console.log('[PDF Parser] PDF uploaded to S3:', pdfUrl);
+    const pdfDocument = await loadingTask.promise;
+    const pageCount = pdfDocument.numPages;
     
-    // 2. 使用 Manus AI Vision 識別 PDF 內容（優化的提示詞）
-    const response = await invokeLLM({
-      messages: [
-        {
-          role: 'system',
-          content: `你是一個專業的 PDF 文字提取助手，擅長處理各種複雜內容。
+    console.log('[PDF Parser] PDF has', pageCount, 'pages');
+    
+    const pages: Array<{ pageNumber: number; text: string }> = [];
+    let fullText = '';
+    
+    for (let i = 1; i <= pageCount; i++) {
+      const page = await pdfDocument.getPage(i);
+      const textContent = await page.getTextContent();
+      const pageText = textContent.items
+        .map((item: any) => item.str)
+        .join(' ')
+        .trim();
+      
+      if (pageText) {
+        pages.push({
+          pageNumber: i,
+          text: pageText,
+        });
+        fullText += `\n\n--- 第 ${i} 頁 ---\n\n${pageText}`;
+      } else {
+        console.warn(`[PDF Parser] Page ${i} has no text content`);
+        pages.push({
+          pageNumber: i,
+          text: `[第 ${i} 頁無文字內容，可能是圖片或掃描頁面]`,
+        });
+      }
+    }
+    
+    return {
+      text: fullText.trim(),
+      pageCount,
+      pages,
+    };
+  } catch (error) {
+    console.error('[PDF Parser] pdfjs-dist extraction failed:', error);
+    throw new Error(`pdfjs-dist 文字提取失敗: ${error instanceof Error ? error.message : '未知錯誤'}`);
+  }
+}
+
+/**
+ * 使用 LLM Vision 提取 PDF 內容（主要方案）
+ */
+async function extractTextWithLLM(pdfBuffer: Buffer, pdfUrl: string): Promise<{
+  text: string;
+  pageCount: number;
+  pages: Array<{ pageNumber: number; text: string }>;
+}> {
+  console.log('[PDF Parser] Using LLM Vision method');
+  
+  const response = await invokeLLM({
+    messages: [
+      {
+        role: 'system',
+        content: `你是一個專業的 PDF 文字提取助手，擅長處理各種複雜內容。
 
 請仔細閱讀 PDF 文件，並提取其中的所有文字內容，特別注意以下點：
 
@@ -62,56 +119,153 @@ export async function parsePdf(pdfBuffer: Buffer): Promise<PdfParseResult> {
    - 代碼塊（使用代碼塊格式）
 
 請確保提取的內容完整、準確、易於閱讀。`,
-        },
-        {
-          role: 'user',
-          content: [
-            {
-              type: 'text',
-              text: '請按照上述要求，提取這個 PDF 文件中的所有文字內容：',
+      },
+      {
+        role: 'user',
+        content: [
+          {
+            type: 'text',
+            text: '請按照上述要求，提取這個 PDF 文件中的所有文字內容：',
+          },
+          {
+            type: 'file_url',
+            file_url: {
+              url: pdfUrl,
+              mime_type: 'application/pdf',
             },
-            {
-              type: 'file_url',
-              file_url: {
-                url: pdfUrl,
-                mime_type: 'application/pdf',
-              },
-            },
-          ],
-        },
-      ],
+          },
+        ],
+      },
+    ],
+  });
+  
+  const extractedContent = typeof response.choices[0].message.content === 'string' 
+    ? response.choices[0].message.content 
+    : '';
+  
+  console.log('[PDF Parser] LLM extracted content length:', extractedContent.length);
+  
+  if (!extractedContent || extractedContent.length < 50) {
+    throw new Error('LLM 提取的內容過短或為空');
+  }
+  
+  // 簡單地將內容分為單頁（因為我們無法準確知道頁數）
+  // 假設每 2000 個字符為一頁
+  const charsPerPage = 2000;
+  const estimatedPageCount = Math.max(1, Math.ceil(extractedContent.length / charsPerPage));
+  
+  const pages: Array<{ pageNumber: number; text: string }> = [];
+  for (let i = 0; i < estimatedPageCount; i++) {
+    const start = i * charsPerPage;
+    const end = Math.min((i + 1) * charsPerPage, extractedContent.length);
+    const pageText = extractedContent.substring(start, end);
+    
+    pages.push({
+      pageNumber: i + 1,
+      text: pageText,
     });
+  }
+  
+  return {
+    text: extractedContent.trim(),
+    pageCount: estimatedPageCount,
+    pages,
+  };
+}
+
+/**
+ * 解析 PDF 檔案，提取文字內容
+ * @param pdfBuffer PDF 檔案的 Buffer
+ * @returns 解析結果
+ */
+export async function parsePdf(pdfBuffer: Buffer): Promise<PdfParseResult> {
+  const warnings: string[] = [];
+  let method: 'llm' | 'pdfjs' | 'hybrid' = 'llm';
+  
+  try {
+    // 步驟 1: 上傳 PDF 到 S3（LLM 需要 URL）
+    console.log('[PDF Parser] Step 1: Uploading PDF to S3');
+    const randomSuffix = Math.random().toString(36).substring(7);
+    const pdfKey = `temp/pdf-parse-${Date.now()}-${randomSuffix}.pdf`;
     
-    const extractedContent = typeof response.choices[0].message.content === 'string' 
-      ? response.choices[0].message.content 
-      : '';
-    
-    console.log('[PDF Parser] Extracted content length:', extractedContent.length);
-    
-    // 3. 簡單地將內容分為單頁（因為我們無法準確知道頁數）
-    // 假設每 2000 個字符為一頁
-    const charsPerPage = 2000;
-    const estimatedPageCount = Math.max(1, Math.ceil(extractedContent.length / charsPerPage));
-    
-    const pages: Array<{ pageNumber: number; text: string }> = [];
-    for (let i = 0; i < estimatedPageCount; i++) {
-      const start = i * charsPerPage;
-      const end = Math.min((i + 1) * charsPerPage, extractedContent.length);
-      const pageText = extractedContent.substring(start, end);
-      
-      pages.push({
-        pageNumber: i + 1,
-        text: pageText,
-      });
+    let pdfUrl: string | null = null;
+    try {
+      const result = await storagePut(pdfKey, pdfBuffer, 'application/pdf');
+      pdfUrl = result.url;
+      console.log('[PDF Parser] PDF uploaded to S3:', pdfUrl);
+    } catch (s3Error) {
+      console.error('[PDF Parser] S3 upload failed:', s3Error);
+      warnings.push('S3 上傳失敗，將使用本地解析方法');
     }
     
-    return {
-      pageCount: estimatedPageCount,
-      extractedContent: extractedContent.trim(),
-      pages,
-    };
+    // 步驟 2: 嘗試使用 LLM Vision 提取（如果有 URL）
+    if (pdfUrl) {
+      try {
+        console.log('[PDF Parser] Step 2: Attempting LLM Vision extraction');
+        const llmResult = await extractTextWithLLM(pdfBuffer, pdfUrl);
+        
+        return {
+          pageCount: llmResult.pageCount,
+          extractedContent: llmResult.text,
+          pages: llmResult.pages,
+          method: 'llm',
+          warnings: warnings.length > 0 ? warnings : undefined,
+        };
+      } catch (llmError) {
+        console.error('[PDF Parser] LLM extraction failed:', llmError);
+        warnings.push(`LLM 解析失敗: ${llmError instanceof Error ? llmError.message : '未知錯誤'}`);
+        warnings.push('正在嘗試備用方案（pdfjs-dist）...');
+      }
+    }
+    
+    // 步驟 3: 備用方案 - 使用 pdfjs-dist 直接提取
+    console.log('[PDF Parser] Step 3: Using pdfjs-dist fallback');
+    try {
+      const pdfjsResult = await extractTextWithPdfjs(pdfBuffer);
+      method = pdfUrl ? 'hybrid' : 'pdfjs';
+      
+      if (!pdfjsResult.text || pdfjsResult.text.length < 50) {
+        throw new Error('pdfjs-dist 提取的內容過短，可能是掃描版 PDF');
+      }
+      
+      return {
+        pageCount: pdfjsResult.pageCount,
+        extractedContent: pdfjsResult.text,
+        pages: pdfjsResult.pages,
+        method,
+        warnings: warnings.length > 0 ? warnings : undefined,
+      };
+    } catch (pdfjsError) {
+      console.error('[PDF Parser] pdfjs-dist extraction also failed:', pdfjsError);
+      warnings.push(`pdfjs-dist 解析失敗: ${pdfjsError instanceof Error ? pdfjsError.message : '未知錯誤'}`);
+      
+      // 兩種方法都失敗了
+      throw new Error(
+        `PDF 解析完全失敗。可能原因：\n` +
+        `1. 這是掃描版 PDF（圖片格式），沒有可提取的文字層\n` +
+        `2. PDF 檔案損壞或格式不支援\n` +
+        `3. PDF 內容被加密或受保護\n\n` +
+        `建議：\n` +
+        `- 如果是掃描版，請使用 OCR 工具轉換後再上傳\n` +
+        `- 如果是加密 PDF，請先解除保護\n` +
+        `- 或者直接截圖/拍照上傳圖片檔案`
+      );
+    }
   } catch (error) {
-    console.error('PDF parsing error:', error);
-    throw new Error(`PDF 解析失敗: ${error instanceof Error ? error.message : '未知錯誤'}`);
+    console.error('[PDF Parser] Fatal error:', error);
+    
+    // 如果是我們自己拋出的詳細錯誤，直接傳遞
+    if (error instanceof Error && error.message.includes('PDF 解析完全失敗')) {
+      throw error;
+    }
+    
+    // 否則包裝成通用錯誤
+    throw new Error(
+      `PDF 解析過程發生錯誤: ${error instanceof Error ? error.message : '未知錯誤'}\n\n` +
+      `請檢查：\n` +
+      `1. PDF 檔案是否完整且未損壞\n` +
+      `2. 檔案大小是否在合理範圍內（建議 < 10MB）\n` +
+      `3. 是否為標準 PDF 格式`
+    );
   }
 }

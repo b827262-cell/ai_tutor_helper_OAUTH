@@ -118,9 +118,25 @@ export function PdfViewer({ pdfId, initialPage = 1 }: PdfViewerProps) {
           <CardContent>
             <div className="space-y-4">
               <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
-                <p className="text-sm text-yellow-800">
-                  此 PDF 尚未解析或解析失敗，以下顯示原始 PDF 檔案。
+                <p className="text-sm font-medium text-yellow-800 mb-2">
+                  ⚠️ 此 PDF 尚未解析或解析失敗
                 </p>
+                <p className="text-xs text-yellow-700">
+                  可能原因：
+                </p>
+                <ul className="text-xs text-yellow-700 list-disc list-inside mt-1 space-y-1">
+                  <li>這是掃描版 PDF（圖片格式），沒有可提取的文字層</li>
+                  <li>PDF 檔案損壞或格式不支援</li>
+                  <li>PDF 內容被加密或受保護</li>
+                </ul>
+                <p className="text-xs text-yellow-700 mt-2">
+                  以下顯示原始 PDF 檔案。如需解析，請嘗試：
+                </p>
+                <ul className="text-xs text-yellow-700 list-disc list-inside mt-1 space-y-1">
+                  <li>使用 OCR 工具轉換後再上傳</li>
+                  <li>如果是加密 PDF，請先解除保護</li>
+                  <li>或者直接截圖/拍照上傳圖片檔案</li>
+                </ul>
               </div>
               <iframe
                 src={pdfInfo.originalPdfUrl}
