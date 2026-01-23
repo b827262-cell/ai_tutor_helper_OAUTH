@@ -1,6 +1,6 @@
 import { Link, useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
-import { Brain, Home, MessageSquare, BookOpen, Library, BarChart3, AlertCircle, LogOut } from "lucide-react";
+import { Brain, Home, MessageSquare, BookOpen, Library, BarChart3, AlertCircle, LogOut, MessageCircle } from "lucide-react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
@@ -13,10 +13,13 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
+import { FeedbackDialog } from "@/components/FeedbackDialog";
+import { useState } from "react";
 
 export default function Navbar() {
   const [location, setLocation] = useLocation();
   const { user } = useAuth();
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
   const logoutMutation = trpc.auth.logout.useMutation({
     onSuccess: () => {
       toast.success("已登出");
@@ -71,6 +74,18 @@ export default function Navbar() {
           })}
         </div>
 
+        {/* Feedback Button */}
+        {user && (
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => setFeedbackOpen(true)}
+            title="意見回饋"
+          >
+            <MessageCircle className="w-5 h-5" />
+          </Button>
+        )}
+
         {/* User Menu */}
         {user && (
           <DropdownMenu>
@@ -112,6 +127,9 @@ export default function Navbar() {
           </DropdownMenu>
         )}
       </div>
+      
+      {/* Feedback Dialog */}
+      <FeedbackDialog open={feedbackOpen} onOpenChange={setFeedbackOpen} />
     </nav>
   );
 }

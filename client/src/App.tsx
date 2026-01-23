@@ -1,5 +1,5 @@
 import { Toaster } from "sonner";
-import { FeedbackButton } from "./components/FeedbackButton";
+
 import { TooltipProvider } from "@/components/ui/tooltip";
 import NotFound from "@/pages/NotFound";
 import { Route, Switch } from "wouter";
@@ -61,7 +61,6 @@ function App() {
           <Toaster />
           <Navbar />
           <Router />
-          <FeedbackButton />
         </TooltipProvider>
       </ThemeProvider>
     </ErrorBoundary>
