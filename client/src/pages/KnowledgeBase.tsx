@@ -138,14 +138,13 @@ export function KnowledgeBase() {
       toast.error(`${errorCount} 個檔案上傳失敗`);
     }
 
-    // 如果全部成功，關閉對話框並重置
-    if (errorCount === 0) {
-      setIsUploadDialogOpen(false);
-      setUploadCategory("");
-      setSelectedFiles([]);
-      setUploadProgress({});
-      refetch();
-    }
+    // 上傳完成後，重置檔案選擇和進度，但保持對話框開啟
+    setSelectedFiles([]);
+    setUploadProgress({});
+    refetch();
+    
+    // 不關閉對話框，讓用戶可以繼續上傳更多檔案
+    // setIsUploadDialogOpen(false);
   };
 
   // 處理刪除
