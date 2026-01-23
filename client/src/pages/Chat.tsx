@@ -1024,7 +1024,7 @@ export default function Chat() {
             </div>
 
             {/* 輸入區域 */}
-            <div className="border-t border-border p-4 pb-8 md:pb-4">
+            <div className="border-t border-border p-4">
               {/* 提示系統 */}
               {teachingMode === "socratic" && (
                 <div className="mb-0">

@@ -2823,6 +2823,96 @@ export const appRouter = router({
         }
       }),
 
+    // 批次重新解析 PDF
+    batchReparse: protectedProcedure
+      .input(z.object({ ids: z.array(z.number()) }))
+      .mutation(async ({ ctx, input }) => {
+        // 檢查是否為 admin
+        if (ctx.user.role !== "admin") {
+          throw new Error("僅限管理員使用");
+        }
+
+        console.log(`[batchReparse] Starting batch reparse for ${input.ids.length} PDFs`);
+
+        const results: Array<{
+          id: number;
+          success: boolean;
+          pageCount?: number;
+          method?: string;
+          warnings?: string[];
+          error?: string;
+        }> = [];
+
+        // 逐個解析 PDF
+        for (const id of input.ids) {
+          try {
+            // 獲取 PDF 記錄
+            const pdf = await db.getKnowledgeBasePdfById(id);
+            if (!pdf) {
+              results.push({
+                id,
+                success: false,
+                error: "PDF 不存在",
+              });
+              continue;
+            }
+
+            // 更新狀態為「解析中」
+            await db.updateKnowledgeBasePdf(id, { status: "processing" });
+
+            // 下載 PDF 檔案
+            const response = await fetch(pdf.fileUrl);
+            if (!response.ok) {
+              throw new Error(`下載 PDF 失敗：${response.statusText}`);
+            }
+            const arrayBuffer = await response.arrayBuffer();
+            const pdfBuffer = Buffer.from(arrayBuffer);
+
+            // 解析 PDF
+            const { parsePdf } = await import("./pdfParser");
+            const parseResult = await parsePdf(pdfBuffer);
+
+            // 更新記錄
+            await db.updateKnowledgeBasePdf(id, {
+              pageCount: parseResult.pageCount,
+              extractedContent: parseResult.extractedContent,
+              status: "completed",
+            });
+
+            results.push({
+              id,
+              success: true,
+              pageCount: parseResult.pageCount,
+              method: parseResult.method,
+              warnings: parseResult.warnings,
+            });
+
+            console.log(`[batchReparse] PDF ${id} parsed successfully`);
+          } catch (error) {
+            console.error(`[batchReparse] PDF ${id} failed:`, error);
+            // 更新狀態為「失敗」
+            await db.updateKnowledgeBasePdf(id, { status: "failed" });
+            results.push({
+              id,
+              success: false,
+              error: error instanceof Error ? error.message : '未知錯誤',
+            });
+          }
+        }
+
+        const successCount = results.filter(r => r.success).length;
+        const failCount = results.filter(r => !r.success).length;
+
+        console.log(`[batchReparse] Completed: ${successCount} success, ${failCount} failed`);
+
+        return {
+          total: input.ids.length,
+          successCount,
+          failCount,
+          results,
+        };
+      }),
+
     batchDelete: protectedProcedure
       .input(z.object({ ids: z.array(z.number()) }))
       .mutation(async ({ ctx, input }) => {

@@ -94,10 +94,38 @@ export function KnowledgeBase() {
     },
   });
 
+  // 批次重新解析 mutation
+  const batchReparseMutation = trpc.knowledgeBase.batchReparse.useMutation({
+    onSuccess: (data) => {
+      toast.success(`批次解析完成：成功 ${data.successCount} 個，失敗 ${data.failCount} 個`);
+      // 顯示詳細結果
+      data.results.forEach((result) => {
+        if (result.success) {
+          const methodText = result.method === 'llm' ? 'LLM' : result.method === 'pdfjs' ? 'pdfjs' : result.method === 'ocr' ? 'OCR' : result.method === 'hybrid' ? '混合' : '未知';
+          console.log(`PDF ${result.id}: 成功 (${result.pageCount} 頁, ${methodText})`);
+          if (result.warnings && result.warnings.length > 0) {
+            console.warn(`PDF ${result.id} 警告:`, result.warnings);
+          }
+        } else {
+          console.error(`PDF ${result.id}: 失敗 - ${result.error}`);
+        }
+      });
+      setSelectedPdfIds(new Set());
+      refetch();
+    },
+    onError: (error) => {
+      toast.error(`批次重新解析失敗：${error.message}`);
+    },
+  });
+
   // 解析 PDF 內容 mutation
   const parsePdfContentMutation = trpc.knowledgeBase.parsePdfContent.useMutation({
     onSuccess: (data) => {
-      toast.success(`解析成功，共 ${data.pageCount} 頁`);
+      const methodText = data.method === 'llm' ? 'LLM Vision' : data.method === 'pdfjs' ? 'pdfjs-dist' : data.method === 'ocr' ? 'OCR' : data.method === 'hybrid' ? '混合方法' : '未知';
+      toast.success(`解析成功，共 ${data.pageCount} 頁（使用 ${methodText}）`);
+      if (data.warnings && data.warnings.length > 0) {
+        toast.warning(`警告：${data.warnings.join(', ')}`);
+      }
       refetch();
     },
     onError: (error) => {
@@ -573,6 +601,18 @@ export function KnowledgeBase() {
         <div className="flex items-center gap-3 mb-4 p-3 bg-blue-50 border border-blue-200 rounded-lg">
           <span className="text-sm font-medium text-blue-900">已選擇 {selectedPdfIds.size} 個 PDF</span>
           <div className="flex-1" />
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              if (confirm(`確定要重新解析 ${selectedPdfIds.size} 個 PDF 嗎？這可能需要一段時間。`)) {
+                batchReparseMutation.mutate({ ids: Array.from(selectedPdfIds) });
+              }
+            }}
+            disabled={batchReparseMutation.isPending}
+          >
+            {batchReparseMutation.isPending ? "解析中..." : "批次重新解析"}
+          </Button>
           <Button
             variant="outline"
             size="sm"

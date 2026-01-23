@@ -13,8 +13,101 @@ export interface PdfParseResult {
     pageNumber: number;
     text: string;
   }>;
-  method?: 'llm' | 'pdfjs' | 'hybrid';
+  method?: 'llm' | 'pdfjs' | 'ocr' | 'hybrid';
   warnings?: string[];
+}
+
+/**
+ * 使用 LLM Vision 識別 PDF 圖片（OCR 方案）
+ */
+async function extractTextWithOCR(pdfBuffer: Buffer, pdfUrl: string): Promise<{
+  text: string;
+  pageCount: number;
+  pages: Array<{ pageNumber: number; text: string }>;
+}> {
+  console.log('[PDF Parser] Using OCR method (LLM Vision)');
+  
+  try {
+    const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+    const loadingTask = pdfjs.getDocument({
+      data: new Uint8Array(pdfBuffer),
+      useSystemFonts: true,
+    });
+    
+    const pdfDocument = await loadingTask.promise;
+    const pageCount = pdfDocument.numPages;
+    
+    console.log(`[PDF Parser] OCR processing ${pageCount} pages...`);
+    
+    const pages: Array<{ pageNumber: number; text: string }> = [];
+    let fullText = '';
+    
+    // 對每一頁使用 LLM Vision 識別
+    for (let i = 1; i <= Math.min(pageCount, 20); i++) { // 限制最多 20 頁，避免過長時間
+      try {
+        const response = await invokeLLM({
+          messages: [
+            {
+              role: 'system',
+              content: '你是一個專業的 OCR 助手，擅長識別圖片中的文字。請提取圖片中的所有文字內容，保持原有的格式和結構。如果有數學公式，請使用 LaTeX 格式。',
+            },
+            {
+              role: 'user',
+              content: [
+                {
+                  type: 'text',
+                  text: `請識別這個 PDF 的第 ${i} 頁內容：`,
+                },
+                {
+                  type: 'file_url',
+                  file_url: {
+                    url: `${pdfUrl}#page=${i}`,
+                    mime_type: 'application/pdf',
+                  },
+                },
+              ],
+            },
+          ],
+        });
+        
+        const pageText = typeof response.choices[0].message.content === 'string'
+          ? response.choices[0].message.content
+          : '';
+        
+        if (pageText && pageText.length > 10) {
+          pages.push({ pageNumber: i, text: pageText });
+          fullText += `\n\n--- 第 ${i} 頁 ---\n\n${pageText}`;
+          console.log(`[PDF Parser] OCR page ${i} completed (${pageText.length} chars)`);
+        } else {
+          console.warn(`[PDF Parser] OCR page ${i} returned empty or too short content`);
+          pages.push({
+            pageNumber: i,
+            text: `[第 ${i} 頁 OCR 識別失敗或無內容]`,
+          });
+        }
+      } catch (ocrError) {
+        console.error(`[PDF Parser] OCR page ${i} failed:`, ocrError);
+        pages.push({
+          pageNumber: i,
+          text: `[第 ${i} 頁 OCR 識別失敗]`,
+        });
+      }
+    }
+    
+    if (pageCount > 20) {
+      console.warn(`[PDF Parser] PDF has ${pageCount} pages, only processed first 20 pages`);
+      fullText += `\n\n[注意：此 PDF 共 ${pageCount} 頁，僅處理前 20 頁]`;
+    }
+    
+    return {
+      text: fullText.trim(),
+      pageCount,
+      pages,
+    };
+  } catch (error) {
+    console.error('[PDF Parser] OCR method failed:', error);
+    throw new Error(`OCR 識別失敗: ${error instanceof Error ? error.message : '未知錯誤'}`);
+  }
 }
 
 /**
@@ -225,6 +318,33 @@ export async function parsePdf(pdfBuffer: Buffer): Promise<PdfParseResult> {
       method = pdfUrl ? 'hybrid' : 'pdfjs';
       
       if (!pdfjsResult.text || pdfjsResult.text.length < 50) {
+        console.warn('[PDF Parser] pdfjs-dist extracted content is too short, may be scanned PDF');
+        warnings.push('pdfjs-dist 提取的內容過短，可能是掃描版 PDF');
+        
+        // 步驟 4: 嘗試 OCR 識別（如果有 URL）
+        if (pdfUrl) {
+          console.log('[PDF Parser] Step 4: Attempting OCR recognition');
+          warnings.push('正在嘗試 OCR 識別...');
+          
+          try {
+            const ocrResult = await extractTextWithOCR(pdfBuffer, pdfUrl);
+            method = 'hybrid';
+            warnings.push('OCR 識別成功');
+            
+            return {
+              pageCount: ocrResult.pageCount,
+              extractedContent: ocrResult.text,
+              pages: ocrResult.pages,
+              method,
+              warnings: warnings.length > 0 ? warnings : undefined,
+            };
+          } catch (ocrError) {
+            console.error('[PDF Parser] OCR also failed:', ocrError);
+            warnings.push(`OCR 識別失敗: ${ocrError instanceof Error ? ocrError.message : '未知錯誤'}`);
+            // OCR 也失敗，繼續拋出錯誤
+          }
+        }
+        
         throw new Error('pdfjs-dist 提取的內容過短，可能是掃描版 PDF');
       }
       
