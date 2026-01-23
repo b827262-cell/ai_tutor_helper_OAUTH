@@ -92,6 +92,21 @@ export default function PdfDetail() {
     },
   });
 
+  // 自動拆解考題
+  const extractQuestionsMutation = trpc.knowledgeBase.extractQuestions.useMutation({
+    onSuccess: (data) => {
+      if (data.questionsExtracted > 0) {
+        toast.success(`成功拆解 ${data.questionsExtracted} 道考題！`);
+        setLocation("/question-bank-management");
+      } else {
+        toast.info(data.message);
+      }
+    },
+    onError: (error) => {
+      toast.error(`拆解失敗：${error.message}`);
+    },
+  });
+
   const handleAskQuestion = () => {
     if (!question.trim()) {
       toast.error("請輸入問題");
@@ -141,6 +156,10 @@ export default function PdfDetail() {
     a.download = `questions_${pdfId}.json`;
     a.click();
     URL.revokeObjectURL(url);
+  };
+
+  const handleExtractQuestions = () => {
+    extractQuestionsMutation.mutate({ pdfId });
   };
 
   if (!user || user.role !== "admin") {
@@ -346,16 +365,32 @@ export default function PdfDetail() {
                         onChange={(e) => setQuestionCount(parseInt(e.target.value) || 5)}
                       />
                     </div>
-                    <Button
-                      onClick={handleGenerateQuestions}
-                      disabled={generateQuestionsMutation.isPending}
-                      className="w-full"
-                    >
-                      {generateQuestionsMutation.isPending && (
-                        <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                      )}
-                      生成題目
-                    </Button>
+                    <div className="flex gap-2">
+                      <Button
+                        onClick={handleGenerateQuestions}
+                        disabled={generateQuestionsMutation.isPending}
+                        className="flex-1"
+                      >
+                        {generateQuestionsMutation.isPending && (
+                          <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                        )}
+                        生成題目
+                      </Button>
+                      <Button
+                        onClick={handleExtractQuestions}
+                        disabled={extractQuestionsMutation.isPending}
+                        variant="outline"
+                        className="flex-1"
+                      >
+                        {extractQuestionsMutation.isPending && (
+                          <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                        )}
+                        {!extractQuestionsMutation.isPending && (
+                          <FileQuestion className="w-4 h-4 mr-2" />
+                        )}
+                        自動拆解考題
+                      </Button>
+                    </div>
                     {generateQuestionsMutation.data && (
                       <div className="mt-4 space-y-4">
                         <div className="flex items-center justify-between">

@@ -226,6 +226,19 @@ export const appRouter = router({
           console.error("[Message] Knowledge base search error:", error);
         }
 
+        // 自動搜索相關考題
+        let relevantQuestions: Awaited<ReturnType<typeof db.searchQuestionsInBank>> = [];
+        try {
+          console.log(`[Message] Searching question bank for: "${input.content}"`);
+          relevantQuestions = await db.searchQuestionsInBank(input.content);
+          
+          if (relevantQuestions.length > 0) {
+            console.log(`[Message] Found ${relevantQuestions.length} relevant questions`);
+          }
+        } catch (error) {
+          console.error("[Message] Question bank search error:", error);
+        }
+
         // 生成AI回應（串流模式）
         let aiResponse = "";
         let modelName: string;
@@ -326,17 +339,16 @@ export const appRouter = router({
 - **重要提醒**：只有當學生明確要求「根據教材出題」或「引用講義」時，才使用知識庫功能
 - **不使用知識庫的情況**：一般對話、解題、解釋概念時，不需要使用知識庫
 
-**考題庫功能（新功能）**：
+**考題庫功能（自動搜索）**：
 - **系統內建考題庫**：公司已建立考題資料庫，包含各科目的精選題目
-- **引用考題**：當學生需要練習題目時，你可以引用考題庫中的題目
+- **自動搜索**：系統已自動根據學生的問題搜索相關考題，你可以主動推薦適合的題目
+- **引用考題**：當找到適合的考題時，使用 (SUGGEST_QUESTION: 考題 ID) 語法引用
 - **使用語法**：(SUGGEST_QUESTION: 考題 ID)
-  * 範例：學生說「我想練習民法的題目」
-    → 你應該使用：(SUGGEST_QUESTION: 123)
   * 系統會自動將這個標記轉換成可點擊的連結：[📝 查看完整題目](/question/123)
 - **引用時機**：
   * 學生說「我想練習 XXX 的題目」
   * 學生說「有沒有相關的題目可以做？」
-  * 學生問完問題後，你可以主動推薦：「我找到一題適合的題目，你可以試試看：(SUGGEST_QUESTION: 123)」
+  * 學生問完問題後，如果系統找到相關考題，你可以主動推薦：「這裡有一題相關的題目，你可以試試看：(SUGGEST_QUESTION: [ID])」
 - **重要提醒**：引用考題時，不要直接顯示題目內容，只需使用 (SUGGEST_QUESTION: ID) 語法，讓學生點擊連結查看完整題目並作答
 
 **PDF 檔案處理原則**：
@@ -434,17 +446,16 @@ export const appRouter = router({
 - **重要提醒**：只有當學生明確要求「根據教材出題」或「引用講義」時，才使用知識庫功能
 - **不使用知識庫的情況**：一般對話、解題、解釋概念時，不需要使用知識庫
 
-**考題庫功能（新功能）**：
+**考題庫功能（自動搜索）**：
 - **系統內建考題庫**：公司已建立考題資料庫，包含各科目的精選題目
-- **引用考題**：當學生需要練習題目時，你可以引用考題庫中的題目
+- **自動搜索**：系統已自動根據學生的問題搜索相關考題，你可以主動推薦適合的題目
+- **引用考題**：當找到適合的考題時，使用 (SUGGEST_QUESTION: 考題 ID) 語法引用
 - **使用語法**：(SUGGEST_QUESTION: 考題 ID)
-  * 範例：學生說「我想練習民法的題目」
-    → 你應該使用：(SUGGEST_QUESTION: 123)
   * 系統會自動將這個標記轉換成可點擊的連結：[📝 查看完整題目](/question/123)
 - **引用時機**：
   * 學生說「我想練習 XXX 的題目」
   * 學生說「有沒有相關的題目可以做？」
-  * 學生問完問題後，你可以主動推薦：「我找到一題適合的題目，你可以試試看：(SUGGEST_QUESTION: 123)」
+  * 學生問完問題後，如果系統找到相關考題，你可以主動推薦：「這裡有一題相關的題目，你可以試試看：(SUGGEST_QUESTION: [ID])」
 - **重要提醒**：引用考題時，不要直接顯示題目內容，只需使用 (SUGGEST_QUESTION: ID) 語法，讓學生點擊連結查看完整題目並作答
 
 **PDF 檔案處理原則**：
@@ -484,6 +495,15 @@ export const appRouter = router({
               messages.push({
                 role: "user" as const,
                 content: knowledgeBaseContext,
+              });
+            }
+
+            // 如果有相關考題，加入 context
+            if (relevantQuestions.length > 0) {
+              const questionsList = relevantQuestions.slice(0, 3).map(q => `ID: ${q.id}, 題目: ${q.question.substring(0, 50)}...`).join("\n");
+              messages.push({
+                role: "user" as const,
+                content: `\n\n=== 系統已搜索到相關考題 ===\n${questionsList}\n\n如果適合，你可以使用 (SUGGEST_QUESTION: ID) 語法引用這些考題。`,
               });
             }
 
@@ -1795,6 +1815,42 @@ export const appRouter = router({
         const result = JSON.parse(content);
 
         return result;
+      }),
+
+    // 自動拆解 PDF 考題
+    extractQuestions: protectedProcedure
+      .input(
+        z.object({
+          pdfId: z.number(),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        // 檢查是否為 admin
+        if (ctx.user.role !== "admin") {
+          throw new Error("僅限管理員使用");
+        }
+
+        // 獲取 PDF 資訊
+        const pdf = await db.getKnowledgeBasePdfById(input.pdfId);
+        if (!pdf) {
+          throw new Error("PDF 不存在");
+        }
+
+        // 下載 PDF 檔案
+        const response = await fetch(pdf.fileUrl);
+        const pdfBuffer = Buffer.from(await response.arrayBuffer());
+
+        // 將 PDF 轉換成圖片（每頁一張）
+        const { parsePdf } = await import("./pdfParser");
+        const parseResult = await parsePdf(pdfBuffer);
+
+        // TODO: 實作 PDF 轉圖片功能
+        // 目前先返回模擬資料
+        return {
+          success: true,
+          message: "自動拆解功能正在開發中，敵請期待！",
+          questionsExtracted: 0,
+        };
       }),
   }),
 
