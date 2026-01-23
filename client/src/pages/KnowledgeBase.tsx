@@ -8,7 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
-import { Upload, Trash2, FileText, Search, Settings } from "lucide-react";
+import { Upload, Trash2, FileText, Search, Settings, Loader2 } from "lucide-react";
 import { useLocation } from "wouter";
 import { QuestionPreviewDialog } from "@/components/QuestionPreviewDialog";
 import { ExtractConfigDialog } from "@/components/ExtractConfigDialog";
@@ -606,12 +606,20 @@ export function KnowledgeBase() {
             size="sm"
             onClick={() => {
               if (confirm(`確定要重新解析 ${selectedPdfIds.size} 個 PDF 嗎？這可能需要一段時間。`)) {
+                toast.info(`正在批次解析 ${selectedPdfIds.size} 個 PDF...`);
                 batchReparseMutation.mutate({ ids: Array.from(selectedPdfIds) });
               }
             }}
             disabled={batchReparseMutation.isPending}
           >
-            {batchReparseMutation.isPending ? "解析中..." : "批次重新解析"}
+            {batchReparseMutation.isPending ? (
+              <>
+                <Loader2 className="w-4 h-4 mr-1 animate-spin" />
+                解析中...
+              </>
+            ) : (
+              "批次重新解析"
+            )}
           </Button>
           <Button
             variant="outline"
@@ -726,12 +734,19 @@ export function KnowledgeBase() {
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => parsePdfContentMutation.mutate({ id: pdf.id })}
+                  onClick={() => {
+                    toast.info(`正在解析「${pdf.title}」...`);
+                    parsePdfContentMutation.mutate({ id: pdf.id });
+                  }}
                   disabled={parsePdfContentMutation.isPending}
                   title="解析 PDF 內容"
                 >
-                  <FileText className="w-4 h-4 mr-1" />
-                  解析
+                  {parsePdfContentMutation.isPending ? (
+                    <Loader2 className="w-4 h-4 mr-1 animate-spin" />
+                  ) : (
+                    <FileText className="w-4 h-4 mr-1" />
+                  )}
+                  {parsePdfContentMutation.isPending ? "解析中..." : "解析"}
                 </Button>
               ) : null}
               <Button
