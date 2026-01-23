@@ -18,7 +18,8 @@ export function KnowledgeBase() {
   const [isUploadDialogOpen, setIsUploadDialogOpen] = useState(false);
   const [uploadCategory, setUploadCategory] = useState<string>("");
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
-  const [uploadProgress, setUploadProgress] = useState<{ [key: string]: { status: 'pending' | 'uploading' | 'success' | 'error', message?: string } }>({});
+  const [uploadProgress, setUploadProgress] = useState<{ [key: string]: { status: 'pending' | 'uploading' | 'success' | 'error', progress?: number, message?: string } }>({});
+  const [keepOriginalPdf, setKeepOriginalPdf] = useState<boolean>(true); // 預設保留原始 PDF
   const [isSearchMode, setIsSearchMode] = useState(false);
   const [selectedPdfIds, setSelectedPdfIds] = useState<Set<number>>(new Set());
   const [isBatchExtracting, setIsBatchExtracting] = useState(false);
@@ -117,21 +118,46 @@ export function KnowledgeBase() {
 
     // 逐個上傳檔案
     for (const file of selectedFiles) {
+      // 跳過已成功上傳的檔案
+      if (uploadProgress[file.name]?.status === 'success') {
+        successCount++;
+        continue;
+      }
+
       try {
-        // 更新狀態為上傳中
+        // 檢查檔案大小（限制 50MB）
+        if (file.size > 50 * 1024 * 1024) {
+          throw new Error('檔案大小超過 50MB 限制');
+        }
+
+        // 檢查檔案類型
+        if (!file.name.toLowerCase().endsWith('.pdf')) {
+          throw new Error('只支援 PDF 格式');
+        }
+
+        // 更新狀態為上傳中（0%）
         setUploadProgress(prev => ({
           ...prev,
-          [file.name]: { status: 'uploading' }
+          [file.name]: { status: 'uploading', progress: 0 }
         }));
 
-        // 讀取檔案為 Base64
+        // 讀取檔案為 Base64（模擬進度）
         const arrayBuffer = await file.arrayBuffer();
+        setUploadProgress(prev => ({
+          ...prev,
+          [file.name]: { status: 'uploading', progress: 30 }
+        }));
+
         const bytes = new Uint8Array(arrayBuffer);
         let binary = '';
         for (let i = 0; i < bytes.byteLength; i++) {
           binary += String.fromCharCode(bytes[i]);
         }
         const fileBuffer = btoa(binary);
+        setUploadProgress(prev => ({
+          ...prev,
+          [file.name]: { status: 'uploading', progress: 60 }
+        }));
 
         // 調用 API（後端會處理 S3 上傳）
         await uploadPdfMutation.mutateAsync({
@@ -144,20 +170,22 @@ export function KnowledgeBase() {
           fileKey: `knowledge-base/${Date.now()}-${file.name}`,
           fileSize: file.size,
           fileBuffer,
+          keepOriginalPdf, // 傳遞保留原始 PDF 選項
         });
 
-        // 更新狀態為成功
+        // 更新狀態為成功（100%）
         setUploadProgress(prev => ({
           ...prev,
-          [file.name]: { status: 'success' }
+          [file.name]: { status: 'success', progress: 100 }
         }));
         successCount++;
       } catch (error) {
         console.error(`Upload error for ${file.name}:`, error);
         // 更新狀態為失敗
+        const errorMessage = error instanceof Error ? error.message : '未知錯誤';
         setUploadProgress(prev => ({
           ...prev,
-          [file.name]: { status: 'error', message: error instanceof Error ? error.message : '未知錯誤' }
+          [file.name]: { status: 'error', message: errorMessage }
         }));
         errorCount++;
       }
@@ -350,6 +378,18 @@ export function KnowledgeBase() {
                   <Label htmlFor="description">描述</Label>
                   <Textarea id="description" name="description" placeholder="簡短描述這份教材..." />
                 </div>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    id="keepOriginalPdf"
+                    checked={keepOriginalPdf}
+                    onChange={(e) => setKeepOriginalPdf(e.target.checked)}
+                    className="w-4 h-4"
+                  />
+                  <Label htmlFor="keepOriginalPdf" className="cursor-pointer">
+                    保留原始 PDF（可查看原始檔案和比對編輯）
+                  </Label>
+                </div>
                 <div className="grid gap-2">
                   <Label htmlFor="file">PDF 檔案 *</Label>
                   <Input 
@@ -373,26 +413,73 @@ export function KnowledgeBase() {
                   {selectedFiles.length > 0 && (
                     <div className="mt-2 space-y-1">
                       <p className="text-sm text-muted-foreground">已選擇 {selectedFiles.length} 個檔案</p>
-                      <div className="max-h-32 overflow-y-auto space-y-1">
-                        {selectedFiles.map((file, index) => (
-                          <div key={index} className="flex items-center justify-between text-xs p-2 bg-muted rounded">
-                            <span className="truncate flex-1">{file.name}</span>
-                            <span className="text-muted-foreground ml-2">{(file.size / 1024 / 1024).toFixed(2)} MB</span>
-                            {uploadProgress[file.name] && (
-                              <span className={`ml-2 px-2 py-0.5 rounded text-xs ${
-                                uploadProgress[file.name].status === 'success' ? 'bg-green-100 text-green-700' :
-                                uploadProgress[file.name].status === 'error' ? 'bg-red-100 text-red-700' :
-                                uploadProgress[file.name].status === 'uploading' ? 'bg-blue-100 text-blue-700' :
-                                'bg-gray-100 text-gray-700'
-                              }`}>
-                                {uploadProgress[file.name].status === 'success' ? '✓ 成功' :
-                                 uploadProgress[file.name].status === 'error' ? '✗ 失敗' :
-                                 uploadProgress[file.name].status === 'uploading' ? '上傳中...' :
-                                 '等待中'}
-                              </span>
-                            )}
-                          </div>
-                        ))}
+                      <div className="max-h-48 overflow-y-auto space-y-2">
+                        {selectedFiles.map((file, index) => {
+                          const progress = uploadProgress[file.name];
+                          return (
+                            <div key={index} className="p-2 bg-muted rounded space-y-1">
+                              <div className="flex items-center justify-between text-xs">
+                                <span className="truncate flex-1">{file.name}</span>
+                                <span className="text-muted-foreground ml-2">{(file.size / 1024 / 1024).toFixed(2)} MB</span>
+                              </div>
+                              
+                              {progress && (
+                                <div className="space-y-1">
+                                  {/* 狀態標籤 */}
+                                  <div className="flex items-center gap-2">
+                                    <span className={`px-2 py-0.5 rounded text-xs ${
+                                      progress.status === 'success' ? 'bg-green-100 text-green-700' :
+                                      progress.status === 'error' ? 'bg-red-100 text-red-700' :
+                                      progress.status === 'uploading' ? 'bg-blue-100 text-blue-700' :
+                                      'bg-gray-100 text-gray-700'
+                                    }`}>
+                                      {progress.status === 'success' ? '✓ 成功' :
+                                       progress.status === 'error' ? '✗ 失敗' :
+                                       progress.status === 'uploading' ? `上傳中 ${progress.progress || 0}%` :
+                                       '等待中'}
+                                    </span>
+                                    
+                                    {/* 重試按鈕 */}
+                                    {progress.status === 'error' && (
+                                      <button
+                                        onClick={async () => {
+                                          // 重置狀態並重新上傳
+                                          setUploadProgress(prev => ({
+                                            ...prev,
+                                            [file.name]: { status: 'pending' }
+                                          }));
+                                          // 觸發重新上傳
+                                          const form = document.getElementById('upload-form') as HTMLFormElement;
+                                          if (form) {
+                                            await handleBatchUpload({ preventDefault: () => {}, currentTarget: form } as any);
+                                          }
+                                        }}
+                                        className="text-xs text-blue-600 hover:text-blue-800 underline"
+                                      >
+                                        重試
+                                      </button>
+                                    )}
+                                  </div>
+                                  
+                                  {/* 進度條 */}
+                                  {progress.status === 'uploading' && progress.progress !== undefined && (
+                                    <div className="w-full bg-gray-200 rounded-full h-1.5">
+                                      <div 
+                                        className="bg-blue-600 h-1.5 rounded-full transition-all duration-300"
+                                        style={{ width: `${progress.progress}%` }}
+                                      />
+                                    </div>
+                                  )}
+                                  
+                                  {/* 錯誤訊息 */}
+                                  {progress.status === 'error' && progress.message && (
+                                    <p className="text-xs text-red-600">{progress.message}</p>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
                       </div>
                     </div>
                   )}

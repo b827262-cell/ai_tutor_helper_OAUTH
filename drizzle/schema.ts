@@ -436,8 +436,10 @@ export const knowledgeBasePdfs = mysqlTable("knowledge_base_pdfs", {
   
   // 檔案資訊
   fileName: varchar("fileName", { length: 255 }).notNull(), // 原始檔名
-  fileUrl: text("fileUrl").notNull(), // PDF 檔案 URL (S3)
+  fileUrl: text("fileUrl").notNull(), // PDF 檔案 URL (S3) - 提取後的文字版本
   fileKey: text("fileKey").notNull(), // S3 key
+  originalPdfUrl: text("originalPdfUrl"), // 原始 PDF URL (S3) - 保留原始檔案
+  originalPdfKey: text("originalPdfKey"), // 原始 PDF S3 key
   fileSize: int("fileSize"), // bytes
   pageCount: int("pageCount"), // 總頁數
   

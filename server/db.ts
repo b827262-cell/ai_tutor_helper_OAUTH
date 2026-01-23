@@ -1593,6 +1593,22 @@ export async function getKnowledgeBasePage(pdfId: number, pageNumber: number) {
 }
 
 /**
+ * 更新分頁內容
+ */
+export async function updateKnowledgeBasePage(
+  id: number,
+  data: Partial<typeof knowledgeBasePages.$inferInsert>
+) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  await db
+    .update(knowledgeBasePages)
+    .set(data)
+    .where(eq(knowledgeBasePages.id, id));
+}
+
+/**
  * 刪除指定 PDF 的所有分頁
  */
 export async function deleteKnowledgeBasePagesByPdfId(pdfId: number) {

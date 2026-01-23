@@ -1528,6 +1528,7 @@ export const appRouter = router({
           fileKey: z.string(),
           fileSize: z.number(),
           fileBuffer: z.string(), // Base64 encoded
+          keepOriginalPdf: z.boolean().optional().default(true), // 是否保留原始 PDF
         })
       )
       .mutation(async ({ ctx, input }) => {
@@ -1536,8 +1537,22 @@ export const appRouter = router({
           throw new Error("僅限管理員使用");
         }
 
-        // 上傳到 S3
         const pdfBuffer = Buffer.from(input.fileBuffer, "base64");
+        
+        // 如果選擇保留原始 PDF，先上傳原始檔案
+        let originalPdfUrl: string | undefined;
+        let originalPdfKey: string | undefined;
+        if (input.keepOriginalPdf) {
+          originalPdfKey = `knowledge-base/original/${Date.now()}-${input.fileName}`;
+          const { url } = await storagePut(
+            originalPdfKey,
+            pdfBuffer,
+            "application/pdf"
+          );
+          originalPdfUrl = url;
+        }
+
+        // 上傳提取後的版本到 S3
         const { url: fileUrl } = await storagePut(
           input.fileKey,
           pdfBuffer,
@@ -1557,6 +1572,8 @@ export const appRouter = router({
           fileName: input.fileName,
           fileUrl,
           fileKey: input.fileKey,
+          originalPdfUrl,
+          originalPdfKey,
           fileSize: input.fileSize,
           pageCount: parseResult.pageCount,
           extractedContent: parseResult.extractedContent,
@@ -2390,6 +2407,41 @@ export const appRouter = router({
           pageContent: page.pageContent,
           totalPages: pdf.pageCount,
         };
+      }),
+
+    // 更新頁面內容
+    updatePageContent: protectedProcedure
+      .input(
+        z.object({
+          pdfId: z.number(),
+          pageNumber: z.number(),
+          content: z.string(),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        // 檢查是否為 admin
+        if (ctx.user.role !== "admin") {
+          throw new Error("僅限管理員使用");
+        }
+
+        // 獲取 PDF 資訊
+        const pdf = await db.getKnowledgeBasePdfById(input.pdfId);
+        if (!pdf) {
+          throw new Error("PDF 不存在");
+        }
+
+        // 獲取分頁內容
+        const page = await db.getKnowledgeBasePage(input.pdfId, input.pageNumber);
+        if (!page) {
+          throw new Error(`第 ${input.pageNumber} 頁不存在`);
+        }
+
+        // 更新內容
+        await db.updateKnowledgeBasePage(page.id, {
+          pageContent: input.content,
+        });
+
+        return { success: true };
       }),
   }),
 
