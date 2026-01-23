@@ -105,8 +105,16 @@ export default function Chat() {
   // 突變
   const utils = trpc.useUtils();
   const createConversationMutation = trpc.conversation.create.useMutation();
+  const [referencedPdfs, setReferencedPdfs] = useState<Array<{ id: number; title: string; category: string }>>([]);
+  
   const sendMessageMutation = trpc.message.send.useMutation({
-    onSuccess: () => {
+    onSuccess: (data) => {
+      // 儲存參考講義資訊
+      if (data.referencedPdfs && data.referencedPdfs.length > 0) {
+        setReferencedPdfs(data.referencedPdfs);
+      } else {
+        setReferencedPdfs([]);
+      }
       // 重新獲取使用統計
       usageStatsQuery.refetch();
     },
@@ -960,7 +968,34 @@ export default function Chat() {
                             </div>
                           )}
                           <MarkdownWithMath>{msg.content}</MarkdownWithMath>
-                          {/* Token 使用統計（僅 AI 回應） */}
+                          
+                          {/* 參考講義（僅顯示最新的 AI 回應） */}
+                          {msg.role === "assistant" && 
+                           messagesQuery.data && 
+                           msg.id === messagesQuery.data[messagesQuery.data.length - 1]?.id && 
+                           referencedPdfs.length > 0 && (
+                            <div className="mt-4 pt-4 border-t border-border">
+                              <div className="flex items-center gap-2 mb-2">
+                                <FileText className="w-4 h-4 text-muted-foreground" />
+                                <span className="text-sm font-medium text-muted-foreground">參考講義</span>
+                              </div>
+                              <div className="space-y-2">
+                                {referencedPdfs.map((pdf) => (
+                                  <a
+                                    key={pdf.id}
+                                    href={`/pdf/${pdf.id}`}
+                                    className="block p-3 rounded-lg bg-accent/50 hover:bg-accent transition-colors"
+                                  >
+                                    <div className="flex items-center gap-2">
+                                      <FileText className="w-4 h-4 text-primary" />
+                                      <span className="text-sm font-medium">{pdf.title}</span>
+                                      <span className="text-xs text-muted-foreground">({pdf.category})</span>
+                                    </div>
+                                  </a>
+                                ))}
+                              </div>
+                            </div>
+                          )}
                           </Card>
                         </div>
                       </div>

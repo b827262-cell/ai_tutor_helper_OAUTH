@@ -202,6 +202,30 @@ export const appRouter = router({
           }
         }
 
+        // 自動搜索相關講義（RAG 整合）
+        let knowledgeBaseContext = "";
+        let relevantPdfs: Awaited<ReturnType<typeof db.searchKnowledgeBasePdfs>> = [];
+        try {
+          console.log(`[Message] Searching knowledge base for: "${input.content}"`);
+          relevantPdfs = await db.searchKnowledgeBasePdfs(input.content);
+          
+          if (relevantPdfs.length > 0) {
+            knowledgeBaseContext = "\n\n=== 相關講義內容 ===\n";
+            for (const pdf of relevantPdfs.slice(0, 2)) { // 最多使用 2 個講義
+              knowledgeBaseContext += `\n[講義: ${pdf.title} (${pdf.category})]\n`;
+              if (pdf.extractedContent) {
+                // 提取相關段落（最多 1000 字）
+                const excerpt = pdf.extractedContent.substring(0, 1000);
+                knowledgeBaseContext += `${excerpt}...\n`;
+              }
+            }
+            knowledgeBaseContext += "\n=== 請根據以上講義內容回答學生的問題 ===\n";
+            console.log(`[Message] Found ${relevantPdfs.length} relevant PDFs`);
+          }
+        } catch (error) {
+          console.error("[Message] Knowledge base search error:", error);
+        }
+
         // 生成AI回應（串流模式）
         let aiResponse = "";
         let modelName: string;
@@ -429,6 +453,14 @@ export const appRouter = router({
               });
             }
 
+            // 如果有相關講義，加入 context
+            if (knowledgeBaseContext) {
+              messages.push({
+                role: "user" as const,
+                content: knowledgeBaseContext,
+              });
+            }
+
             const response = await invokeLLM({ messages });
             const content = response.choices[0]?.message?.content;
             aiResponse = typeof content === 'string' ? content : "抱歉，我無法生成回應。";
@@ -439,6 +471,53 @@ export const appRouter = router({
           console.error("[Message] AI generation error:", error);
           aiResponse = "抱歉，生成回應時發生錯誤。請稍後再試。";
           modelName = "gpt-4o";
+        }
+
+        // 處理知識庫查詢標記
+        const knowledgeBasePattern = /\(QUERY_KNOWLEDGE_BASE:\s*([^)]+)\)/g;
+        let kbMatch;
+        const kbSearchPromises: Promise<{ placeholder: string; searchResults: string }>[] = [];
+        
+        while ((kbMatch = knowledgeBasePattern.exec(aiResponse)) !== null) {
+          const placeholder = kbMatch[0];
+          const searchQuery = kbMatch[1].trim();
+          
+          kbSearchPromises.push(
+            (async () => {
+              try {
+                console.log(`[Message] Searching knowledge base with query: "${searchQuery}"`);
+                const results = await db.searchKnowledgeBasePdfs(searchQuery);
+                
+                if (results.length === 0) {
+                  return { placeholder, searchResults: "[未找到相關講義]" };
+                }
+                
+                // 格式化搜索結果
+                let searchResultsText = "\n\n📚 **參考講義**：\n";
+                for (const pdf of results.slice(0, 3)) { // 最多顯示 3 個結果
+                  searchResultsText += `- [${pdf.title}](/pdf/${pdf.id}) (${pdf.category})\n`;
+                  if (pdf.snippets && pdf.snippets.length > 0) {
+                    // 顯示包含關鍵字的段落
+                    searchResultsText += `  摘錄：${pdf.snippets[0]}\n`;
+                  }
+                }
+                
+                console.log(`[Message] Found ${results.length} PDFs in knowledge base`);
+                return { placeholder, searchResults: searchResultsText };
+              } catch (error) {
+                console.error("[Message] Knowledge base search error:", error);
+                return { placeholder, searchResults: "[知識庫搜索失敗]" };
+              }
+            })()
+          );
+        }
+
+        // 等待所有知識庫搜索完成
+        if (kbSearchPromises.length > 0) {
+          const kbResults = await Promise.all(kbSearchPromises);
+          for (const { placeholder, searchResults } of kbResults) {
+            aiResponse = aiResponse.replace(placeholder, searchResults);
+          }
         }
 
         // 處理圖片生成標記
@@ -526,11 +605,19 @@ export const appRouter = router({
           }
         }
 
+        // 準備返回的參考講義資訊
+        const referencedPdfs = knowledgeBaseContext ? relevantPdfs.slice(0, 2).map(pdf => ({
+          id: pdf.id,
+          title: pdf.title,
+          category: pdf.category,
+        })) : [];
+
         return {
           userMessageId,
           assistantMessageId,
           aiResponse,
           modelName,
+          referencedPdfs, // 添加參考講義資訊
         };
       }),
 

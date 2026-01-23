@@ -122,7 +122,7 @@ export default function PdfDetail() {
       options: q.options,
       correctAnswer: q.correctAnswer,
       explanation: q.explanation,
-      category: pdfQuery.data.category,
+      category: pdfQuery.data?.category || "其他",
       difficulty: "medium" as const,
     }));
 
