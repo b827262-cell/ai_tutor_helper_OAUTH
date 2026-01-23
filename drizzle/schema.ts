@@ -648,3 +648,41 @@ export const pastExamPapers = mysqlTable("past_exam_papers", {
 
 export type PastExamPaper = typeof pastExamPapers.$inferSelect;
 export type InsertPastExamPaper = typeof pastExamPapers.$inferInsert;
+
+// ==================== 問題意見回饋資料表 ====================
+export const feedback = mysqlTable("feedback", {
+  id: int("id").autoincrement().primaryKey(),
+  
+  // 用戶資訊
+  userId: int("userId").notNull(), // 提交者 ID
+  
+  // 回饋類型
+  type: mysqlEnum("type", ["bug", "feature_request", "ui_ux", "other"]).notNull(), // 問題類型
+  
+  // 回饋內容
+  title: varchar("title", { length: 255 }).notNull(), // 標題
+  description: text("description").notNull(), // 詳細描述
+  
+  // 截圖
+  screenshotUrl: text("screenshotUrl"), // 截圖 URL
+  screenshotKey: text("screenshotKey"), // S3 檔案 key
+  
+  // 上下文資訊
+  pageUrl: text("pageUrl"), // 當前頁面 URL
+  browserInfo: text("browserInfo"), // 瀏覽器資訊（JSON 格式）
+  
+  // 狀態
+  status: mysqlEnum("status", ["pending", "in_progress", "completed", "ignored"]).default("pending").notNull(),
+  
+  // 管理員回覆
+  adminReply: text("adminReply"), // 管理員回覆內容
+  repliedBy: int("repliedBy"), // 回覆者 ID
+  repliedAt: timestamp("repliedAt"), // 回覆時間
+  
+  // 時間戳記
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+});
+
+export type Feedback = typeof feedback.$inferSelect;
+export type InsertFeedback = typeof feedback.$inferInsert;

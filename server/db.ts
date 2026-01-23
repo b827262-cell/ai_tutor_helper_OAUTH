@@ -46,6 +46,9 @@ import {
   questionReferences,
   QuestionReference,
   InsertQuestionReference,
+  feedback,
+  Feedback,
+  InsertFeedback,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 
@@ -2258,4 +2261,144 @@ export async function updateQuestionReferenceStatus(
     .where(eq(questionReferences.id, referenceId));
 
   return true;
+}
+
+// ==================== 問題意見回饋操作 ====================
+
+/**
+ * 創建回饋
+ */
+export async function createFeedback(data: InsertFeedback) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  const [result] = await db.insert(feedback).values(data);
+  return result.insertId;
+}
+
+/**
+ * 獲取所有回饋（支援篩選）
+ */
+export async function listFeedback(filters?: {
+  status?: "pending" | "in_progress" | "completed" | "ignored";
+  type?: "bug" | "feature_request" | "ui_ux" | "other";
+  userId?: number;
+}) {
+  const db = await getDb();
+  if (!db) return [];
+
+  let query = db.select().from(feedback);
+
+  if (filters?.status) {
+    query = query.where(eq(feedback.status, filters.status)) as any;
+  }
+  if (filters?.type) {
+    query = query.where(eq(feedback.type, filters.type)) as any;
+  }
+  if (filters?.userId) {
+    query = query.where(eq(feedback.userId, filters.userId)) as any;
+  }
+
+  return await query.orderBy(desc(feedback.createdAt));
+}
+
+/**
+ * 獲取單個回饋
+ */
+export async function getFeedbackById(id: number) {
+  const db = await getDb();
+  if (!db) return null;
+
+  const results = await db
+    .select()
+    .from(feedback)
+    .where(eq(feedback.id, id))
+    .limit(1);
+
+  return results[0] || null;
+}
+
+/**
+ * 更新回饋狀態
+ */
+export async function updateFeedbackStatus(
+  id: number,
+  status: "pending" | "in_progress" | "completed" | "ignored"
+) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  await db
+    .update(feedback)
+    .set({ status })
+    .where(eq(feedback.id, id));
+
+  return true;
+}
+
+/**
+ * 更新回饋（包含管理員回覆）
+ */
+export async function updateFeedback(
+  id: number,
+  data: {
+    status?: "pending" | "in_progress" | "completed" | "ignored";
+    adminReply?: string;
+    repliedBy?: number;
+    repliedAt?: Date;
+  }
+) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  await db
+    .update(feedback)
+    .set(data)
+    .where(eq(feedback.id, id));
+
+  return true;
+}
+
+/**
+ * 刪除回饋
+ */
+export async function deleteFeedback(id: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  await db.delete(feedback).where(eq(feedback.id, id));
+
+  return true;
+}
+
+/**
+ * 批次刪除回饋
+ */
+export async function batchDeleteFeedback(ids: number[]) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  for (const id of ids) {
+    await db.delete(feedback).where(eq(feedback.id, id));
+  }
+
+  return true;
+}
+
+/**
+ * 獲取回饋統計
+ */
+export async function getFeedbackStats() {
+  const db = await getDb();
+  if (!db) return { total: 0, pending: 0, inProgress: 0, completed: 0, ignored: 0 };
+
+  const all = await db.select().from(feedback);
+
+  return {
+    total: all.length,
+    pending: all.filter((f) => f.status === "pending").length,
+    inProgress: all.filter((f) => f.status === "in_progress").length,
+    completed: all.filter((f) => f.status === "completed").length,
+    ignored: all.filter((f) => f.status === "ignored").length,
+  };
 }

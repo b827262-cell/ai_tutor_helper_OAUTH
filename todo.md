@@ -2367,3 +2367,51 @@ AI 錯誤識別了肌肉收縮的選擇題圖片，將其識別為「人體缺�
 - [ ] 測試圖片上傳功能
 - [ ] 測試圖片旋轉功能
 - [ ] 創建 checkpoint（v3.8）
+
+## 問題意見回饋功能（v3.9）
+
+### 資料庫 Schema
+- [x] 創建 feedback 表（id, userId, type, title, description, screenshotUrl, pageUrl, browserInfo, status, createdAt, updatedAt）
+- [x] 添加 status 欄位（pending, in_progress, completed, ignored）
+- [x] 添加 type 欄位（bug, feature_request, ui_ux, other）
+- [x] 執行資料庫遷移
+
+### 後端 API
+- [x] 實作 feedback.create API（創建回饋）
+- [x] 實作 feedback.list API（列出所有回饋，支援篩選）
+- [x] 實作 feedback.updateStatus API（更新回饋狀態）
+- [x] 實作 feedback.delete API（刪除回饋）
+- [x] 實作 feedback.exportMarkdown 和 feedback.exportJson API（匯出選中的回饋）
+- [x] 整合 storage.uploadImage API（上傳截圖）
+
+### 前端回饋表單
+- [x] 創建 FeedbackButton 組件（浮動按鈕，固定在右下角）
+- [x] 創建 FeedbackDialog 組件（回饋表單對話框）
+- [x] 實作問題類型選擇器（Bug、功能建議、UI/UX 改進、其他）
+- [x] 實作標題和描述輸入框
+- [x] 整合 ImageUploader 組件（支援截圖上傳）
+- [x] 自動收集上下文資訊（頁面 URL、瀏覽器資訊）
+- [x] 在 App.tsx 中添加 FeedbackButton
+
+### 後台管理頁面
+- [x] 創建 FeedbackManagement 頁面
+- [x] 顯示回饋列表（表格形式）
+- [x] 實作篩選功能（狀態、類型）
+- [x] 實作勾選功能（批次選擇回饋）
+- [x] 實作狀態更新功能（下拉選單）
+- [x] 實作刪除功能（批次）
+- [x] 添加路由到 App.tsx
+
+### 匯出功能
+- [x] 實作 Markdown 格式匯出（包含截圖連結）
+- [x] 實作 JSON 格式匯出（完整資料）
+- [x] 支援批次匯出選中的回饋
+- [x] 自動下載匯出檔案
+
+### 測試和部署
+- [ ] 測試回饋表單提交
+- [ ] 測試截圖上傳
+- [ ] 測試後台管理功能
+- [ ] 測試篩選和搜尋
+- [ ] 測試匯出功能
+- [ ] 創建 checkpoint（v3.9）

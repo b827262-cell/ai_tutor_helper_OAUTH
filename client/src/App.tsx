@@ -1,4 +1,5 @@
-import { Toaster } from "@/components/ui/sonner";
+import { Toaster } from "sonner";
+import { FeedbackButton } from "./components/FeedbackButton";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import NotFound from "@/pages/NotFound";
 import { Route, Switch } from "wouter";
@@ -20,6 +21,7 @@ import PdfDetail from "./pages/PdfDetail";
 import PdfReader from "./pages/PdfReader";
 import { QuestionBankManagement } from "./pages/QuestionBankManagement";
 import QuestionDetail from "./pages/QuestionDetail";
+import { FeedbackManagement } from "./pages/FeedbackManagement";
 import Navbar from "./components/Navbar";
 
 
@@ -41,6 +43,7 @@ function Router() {
       <Route path="/pdf/:id" component={PdfReader} />
       <Route path="/admin/question-bank" component={QuestionBankManagement} />
       <Route path="/question/:id" component={QuestionDetail} />
+      <Route path="/admin/feedback" component={FeedbackManagement} />
 
       <Route path="/wrong-questions" component={WrongQuestions} />
       <Route path={"/404"} component={NotFound} />
@@ -58,6 +61,7 @@ function App() {
           <Toaster />
           <Navbar />
           <Router />
+          <FeedbackButton />
         </TooltipProvider>
       </ThemeProvider>
     </ErrorBoundary>

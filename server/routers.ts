@@ -3412,6 +3412,188 @@ ${pdf.extractedContent.substring(0, 3000)}
       }),
   }),
 
+  // 問題意見回饋
+  feedback: router({
+    // 創建回饋
+    create: protectedProcedure
+      .input(
+        z.object({
+          type: z.enum(["bug", "feature_request", "ui_ux", "other"]),
+          title: z.string().min(1),
+          description: z.string().min(1),
+          screenshotUrl: z.string().optional(),
+          screenshotKey: z.string().optional(),
+          pageUrl: z.string().optional(),
+          browserInfo: z.string().optional(),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        const feedbackId = await db.createFeedback({
+          userId: ctx.user.id,
+          type: input.type,
+          title: input.title,
+          description: input.description,
+          screenshotUrl: input.screenshotUrl || null,
+          screenshotKey: input.screenshotKey || null,
+          pageUrl: input.pageUrl || null,
+          browserInfo: input.browserInfo || null,
+          status: "pending",
+        });
+
+        console.log(`[feedback.create] Created feedback: ${feedbackId}`);
+
+        return {
+          success: true,
+          feedbackId,
+        };
+      }),
+
+    // 獲取回饋列表
+    list: protectedProcedure
+      .input(
+        z.object({
+          status: z.enum(["pending", "in_progress", "completed", "ignored"]).optional(),
+          type: z.enum(["bug", "feature_request", "ui_ux", "other"]).optional(),
+        })
+      )
+      .query(async ({ ctx, input }) => {
+        // 只有管理員可以查看所有回饋
+        const filters: any = {};
+        if (ctx.user.role !== "admin") {
+          filters.userId = ctx.user.id;
+        }
+        if (input.status) {
+          filters.status = input.status;
+        }
+        if (input.type) {
+          filters.type = input.type;
+        }
+
+        const feedbackList = await db.listFeedback(filters);
+
+        return feedbackList;
+      }),
+
+    // 獲取回饋統計
+    stats: protectedProcedure.query(async ({ ctx }) => {
+      // 只有管理員可以查看統計
+      if (ctx.user.role !== "admin") {
+        throw new Error("僅限管理員使用");
+      }
+
+      return await db.getFeedbackStats();
+    }),
+
+    // 更新回饋狀態
+    updateStatus: protectedProcedure
+      .input(
+        z.object({
+          id: z.number(),
+          status: z.enum(["pending", "in_progress", "completed", "ignored"]),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        // 只有管理員可以更新狀態
+        if (ctx.user.role !== "admin") {
+          throw new Error("僅限管理員使用");
+        }
+
+        await db.updateFeedbackStatus(input.id, input.status);
+
+        return { success: true };
+      }),
+
+    // 刪除回饋
+    delete: protectedProcedure
+      .input(z.object({ id: z.number() }))
+      .mutation(async ({ ctx, input }) => {
+        // 只有管理員可以刪除
+        if (ctx.user.role !== "admin") {
+          throw new Error("僅限管理員使用");
+        }
+
+        await db.deleteFeedback(input.id);
+
+        return { success: true };
+      }),
+
+    // 批次刪除回饋
+    batchDelete: protectedProcedure
+      .input(z.object({ ids: z.array(z.number()) }))
+      .mutation(async ({ ctx, input }) => {
+        // 只有管理員可以批次刪除
+        if (ctx.user.role !== "admin") {
+          throw new Error("僅限管理員使用");
+        }
+
+        await db.batchDeleteFeedback(input.ids);
+
+        return { success: true, count: input.ids.length };
+      }),
+
+    // 匯出回饋（Markdown 格式）
+    exportMarkdown: protectedProcedure
+      .input(z.object({ ids: z.array(z.number()) }))
+      .query(async ({ ctx, input }) => {
+        // 只有管理員可以匯出
+        if (ctx.user.role !== "admin") {
+          throw new Error("僅限管理員使用");
+        }
+
+        const feedbackList = await db.listFeedback({});
+        const selectedFeedback = feedbackList.filter((f) => input.ids.includes(f.id));
+
+        // 生成 Markdown 內容
+        let markdown = `# 問題意見回饋報告\n\n`;
+        markdown += `匯出時間：${new Date().toLocaleString("zh-TW")}\n\n`;
+        markdown += `總計：${selectedFeedback.length} 筆回饋\n\n`;
+        markdown += `---\n\n`;
+
+        for (const f of selectedFeedback) {
+          markdown += `## ${f.title}\n\n`;
+          markdown += `- **類型**：${f.type}\n`;
+          markdown += `- **狀態**：${f.status}\n`;
+          markdown += `- **提交時間**：${f.createdAt}\n`;
+          if (f.pageUrl) {
+            markdown += `- **頁面 URL**：${f.pageUrl}\n`;
+          }
+          markdown += `\n### 問題描述\n\n${f.description}\n\n`;
+          if (f.screenshotUrl) {
+            markdown += `### 截圖\n\n![Screenshot](${f.screenshotUrl})\n\n`;
+          }
+          if (f.adminReply) {
+            markdown += `### 管理員回覆\n\n${f.adminReply}\n\n`;
+          }
+          markdown += `---\n\n`;
+        }
+
+        return {
+          success: true,
+          markdown,
+          filename: `feedback-export-${Date.now()}.md`,
+        };
+      }),
+
+    // 匯出回饋（JSON 格式）
+    exportJson: protectedProcedure
+      .input(z.object({ ids: z.array(z.number()) }))
+      .query(async ({ ctx, input }) => {
+        // 只有管理員可以匯出
+        if (ctx.user.role !== "admin") {
+          throw new Error("僅限管理員使用");
+        }
+
+        const feedbackList = await db.listFeedback({});
+        const selectedFeedback = feedbackList.filter((f) => input.ids.includes(f.id));
+
+        return {
+          success: true,
+          data: selectedFeedback,
+          filename: `feedback-export-${Date.now()}.json`,
+        };
+      }),
+  }),
+
   // 儲存管理
   storage: router({
     // 上傳圖片
