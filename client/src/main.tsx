@@ -8,7 +8,17 @@ import App from "./App";
 import { getLoginUrl } from "./const";
 import "./index.css";
 
-const queryClient = new QueryClient();
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 5 * 60 * 1000, // 5 分鐘內視為新鮮資料，不重新查詢
+      gcTime: 10 * 60 * 1000, // 快取保留 10 分鐘（React Query v5 使用 gcTime 取代 cacheTime）
+      refetchOnWindowFocus: false, // 當視窗重新獲得焦點時不自動重新查詢
+      refetchOnMount: false, // 當組件重新掛載時不自動重新查詢（如果資料仍然新鮮）
+      retry: 1, // 失敗時重試 1 次（預設是 3 次）
+    },
+  },
+});
 
 const redirectToLoginIfUnauthorized = (error: unknown) => {
   if (!(error instanceof TRPCClientError)) return;

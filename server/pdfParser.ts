@@ -317,9 +317,10 @@ export async function parsePdf(pdfBuffer: Buffer): Promise<PdfParseResult> {
       const pdfjsResult = await extractTextWithPdfjs(pdfBuffer);
       method = pdfUrl ? 'hybrid' : 'pdfjs';
       
-      if (!pdfjsResult.text || pdfjsResult.text.length < 50) {
-        console.warn('[PDF Parser] pdfjs-dist extracted content is too short, may be scanned PDF');
-        warnings.push('pdfjs-dist 提取的內容過短，可能是掃描版 PDF');
+      // 如果 pdfjs-dist 提取的內容過短，嘗試 OCR（但不丟棄結果）
+      if (!pdfjsResult.text || pdfjsResult.text.length < 100) {
+        console.warn('[PDF Parser] pdfjs-dist extracted content is short:', pdfjsResult.text.length, 'chars');
+        warnings.push(`pdfjs-dist 提取內容較短（${pdfjsResult.text.length} 字元），可能是掃描版 PDF`);
         
         // 步驟 4: 嘗試 OCR 識別（如果有 URL）
         if (pdfUrl) {
@@ -328,24 +329,33 @@ export async function parsePdf(pdfBuffer: Buffer): Promise<PdfParseResult> {
           
           try {
             const ocrResult = await extractTextWithOCR(pdfBuffer, pdfUrl);
-            method = 'hybrid';
-            warnings.push('OCR 識別成功');
             
-            return {
-              pageCount: ocrResult.pageCount,
-              extractedContent: ocrResult.text,
-              pages: ocrResult.pages,
-              method,
-              warnings: warnings.length > 0 ? warnings : undefined,
-            };
+            // OCR 成功，使用 OCR 結果
+            if (ocrResult.text.length > pdfjsResult.text.length) {
+              method = 'hybrid';
+              warnings.push(`OCR 識別成功（${ocrResult.text.length} 字元），優於 pdfjs-dist`);
+              
+              return {
+                pageCount: ocrResult.pageCount,
+                extractedContent: ocrResult.text,
+                pages: ocrResult.pages,
+                method,
+                warnings: warnings.length > 0 ? warnings : undefined,
+              };
+            } else {
+              warnings.push(`OCR 識別成功但內容較短，使用 pdfjs-dist 結果`);
+            }
           } catch (ocrError) {
             console.error('[PDF Parser] OCR also failed:', ocrError);
             warnings.push(`OCR 識別失敗: ${ocrError instanceof Error ? ocrError.message : '未知錯誤'}`);
-            // OCR 也失敗，繼續拋出錯誤
+            warnings.push('將使用 pdfjs-dist 的部分結果');
           }
         }
         
-        throw new Error('pdfjs-dist 提取的內容過短，可能是掃描版 PDF');
+        // 即使內容較短，也返回 pdfjs-dist 的結果（不拋出錯誤）
+        if (pdfjsResult.text.length === 0) {
+          warnings.push('警告：pdfjs-dist 無法提取任何內容，可能需要手動 OCR 處理');
+        }
       }
       
       return {
