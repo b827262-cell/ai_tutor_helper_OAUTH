@@ -376,16 +376,31 @@ function QuestionEditor({
     { enabled: !!questionId }
   );
 
-  // 當考題資料載入完成時，載入圖片
+  // 當考題資料載入完成時，載入所有欄位
   useEffect(() => {
-    if (questionQuery.data?.images && questionQuery.data.images.length > 0) {
-      setUploadedImages(
-        questionQuery.data.images.map((img: any) => ({
-          id: img.id,
-          url: img.imageUrl,
-          rotation: img.rotation || 0,
-        }))
-      );
+    if (questionQuery.data) {
+      const data = questionQuery.data;
+      setFormData({
+        question: data.question || "",
+        type: data.type || "multiple_choice",
+        options: Array.isArray(data.options) ? data.options : ["", "", "", ""],
+        correctAnswer: data.correctAnswer || "",
+        explanation: data.explanation || "",
+        category: data.category || "",
+        difficulty: data.difficulty || "medium",
+        needsImageUpload: !!data.needsImageUpload,
+      });
+      
+      // 載入圖片
+      if (data.images && data.images.length > 0) {
+        setUploadedImages(
+          data.images.map((img: any) => ({
+            id: img.id,
+            url: img.imageUrl,
+            rotation: img.rotation || 0,
+          }))
+        );
+      }
     }
   }, [questionQuery.data]);
 
