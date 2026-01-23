@@ -548,6 +548,9 @@ export const questionBank = mysqlTable("question_bank", {
   
   // 審核狀態
   reviewStatus: mysqlEnum("reviewStatus", ["pending", "approved", "rejected"]).default("pending").notNull(), // 審核狀態
+  validationStatus: mysqlEnum("validationStatus", ["valid", "incomplete", "needs_review"]).default("needs_review").notNull(), // 驗證狀態
+  validationIssues: json("validationIssues"), // 驗證問題列表（JSON 格式）
+  validationWarnings: json("validationWarnings"), // 驗證警告列表（JSON 格式）
   hasImages: tinyint("hasImages").default(0).notNull(), // 是否有圖片 (0=無, 1=有)
   needsImageUpload: tinyint("needsImageUpload").default(0).notNull(), // 是否需要上傳圖片 (0=不需要, 1=需要)
   

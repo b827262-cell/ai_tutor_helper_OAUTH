@@ -176,6 +176,13 @@
       "when": 1769164782751,
       "tag": "0024_good_aqueduct",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "5",
+      "when": 1769167964248,
+      "tag": "0025_tearful_ghost_rider",
+      "breakpoints": true
     }
   ]
 }

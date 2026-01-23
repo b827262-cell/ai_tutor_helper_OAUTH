@@ -2107,20 +2107,27 @@ export const appRouter = router({
         const response = await fetch(pdf.fileUrl);
         const pdfBuffer = Buffer.from(await response.arrayBuffer());
 
-        // 將 PDF 轉換成圖片（使用現有的 parsePdf 功能）
-        const { parsePdf } = await import("./pdfParser");
-        const parseResult = await parsePdf(pdfBuffer);
+        // 將 PDF 轉換成圖片（使用 LLM Vision API 識別）
+        const { convertPdfToImages } = await import("./pdfToImage");
+        console.log(`[extractQuestions] Converting PDF ${input.pdfId} to images...`);
+        const imageUrls = await convertPdfToImages(pdfBuffer, input.pdfId);
+        console.log(`[extractQuestions] Converted ${imageUrls.length} pages to images`);
 
-        // 使用多模態 LLM 識別考題
-        // 需要將 PDF 轉成圖片 URL，但目前 parsePdf 只返回文字
-        // 所以我們需要使用其他方法將 PDF 轉成圖片
-        
-        // 暫時使用簡化版本：直接讀取 PDF 文字內容，使用 LLM 拆解
+        // 使用 LLM Vision API 識別考題
+        // 將所有圖片作為 content 傳給 LLM
+        const imageContents = imageUrls.map(url => ({
+          type: "image_url" as const,
+          image_url: {
+            url: url,
+            detail: "high" as const,
+          },
+        }));
+
         const llmResponse = await invokeLLM({
           messages: [
             {
               role: "system",
-              content: `你是一個考題拆解助手。請分析以下 PDF 的文字內容，識別所有考題並輸出結構化資料。
+              content: `你是一個考題拆解助手。請分析以下 PDF 圖片，識別所有考題並輸出結構化資料。
 
 **識別規則**：
 1. 題號格式：阿拉伯數字 + 句點（例如：1. 2. 3.）
@@ -2129,12 +2136,19 @@ export const appRouter = router({
    - 如果題目包含選項（A. B. C. D.），則為 multiple_choice
    - 如果題目要求「請說明」、「請解釋」、「請畫圖」，則為 short_answer
    - 其他情況為 essay
-4. 圖片判斷：如果題目中提到「如圖」、「下圖」、「畫圖」，則 hasImage 為 true
-5. 繪圖判斷：如果題目要求「畫圖」、「繪圖」，則 requiresDrawing 為 true`,
+4. 圖片判斷：如果題目中包含圖片、圖表、圖形，則 hasImage 為 true
+5. 繪圖判斷：如果題目要求「畫圖」、「繪圖」，則 requiresDrawing 為 true
+6. **完整識別**：請完整識別每一題的所有內容，包括題目、選項、圖片等。不要略過任何題目。`,
             },
             {
               role: "user",
-              content: `PDF 文字內容：\n${parseResult.extractedContent}`,
+              content: [
+                {
+                  type: "text" as const,
+                  text: `請識別以下 PDF 圖片中的所有考題（共 ${imageUrls.length} 頁）：`,
+                },
+                ...imageContents,
+              ],
             },
           ],
           response_format: {
@@ -2184,9 +2198,93 @@ export const appRouter = router({
         }
         const extractedData = JSON.parse(content);
 
-        // 儲存考題到資料庫
+        // 驗證題目完整性
+        const { validateQuestions, getValidationSummary } = await import("./questionValidator");
+        const validationResults = validateQuestions(extractedData.questions);
+        const validationSummary = getValidationSummary(validationResults);
+
+        // 準備預覽數據（不直接儲存到資料庫）
+        const previewQuestions = extractedData.questions.map((q: any, index: number) => ({
+          // 原始數據
+          number: q.number,
+          question: q.question,
+          type: q.type,
+          score: q.score,
+          optionA: q.optionA || "",
+          optionB: q.optionB || "",
+          optionC: q.optionC || "",
+          optionD: q.optionD || "",
+          correctAnswer: q.correctAnswer || "",
+          hasImage: q.hasImage,
+          requiresDrawing: q.requiresDrawing,
+          // 驗證結果
+          validationStatus: validationResults[index].validationStatus,
+          validationIssues: validationResults[index].issues,
+          validationWarnings: validationResults[index].warnings,
+          isValid: validationResults[index].isValid,
+          // 其他資訊
+          pdfId: input.pdfId,
+          category: pdf.category || "未分類",
+        }));
+
+        console.log(`[extractQuestions] Validation summary:`, validationSummary);
+
+        return {
+          success: true,
+          message: `識別到 ${extractedData.questions.length} 道考題，請確認後儲存`,
+          questionsExtracted: extractedData.questions.length,
+          previewQuestions: previewQuestions,
+          validationSummary: validationSummary,
+          imageUrls: imageUrls, // 返回圖片 URL 供前端預覽
+          pdfInfo: {
+            id: pdf.id,
+            title: pdf.title,
+            category: pdf.category,
+          },
+        };
+      }),
+
+    // 批次儲存拆解的考題
+    saveExtractedQuestions: protectedProcedure
+      .input(
+        z.object({
+          pdfId: z.number(),
+          questions: z.array(
+            z.object({
+              number: z.string(),
+              question: z.string(),
+              type: z.enum(["multiple_choice", "short_answer", "essay"]),
+              score: z.string(),
+              optionA: z.string().optional(),
+              optionB: z.string().optional(),
+              optionC: z.string().optional(),
+              optionD: z.string().optional(),
+              correctAnswer: z.string().optional(),
+              hasImage: z.boolean(),
+              requiresDrawing: z.boolean(),
+              validationStatus: z.enum(["valid", "incomplete", "needs_review"]),
+              validationIssues: z.array(z.string()),
+              validationWarnings: z.array(z.string()),
+              category: z.string(),
+            })
+          ),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        // 檢查是否為 admin
+        if (ctx.user.role !== "admin") {
+          throw new Error("僅限管理員使用");
+        }
+
+        // 獲取 PDF 資訊
+        const pdf = await db.getKnowledgeBasePdfById(input.pdfId);
+        if (!pdf) {
+          throw new Error("PDF 不存在");
+        }
+
+        // 批次儲存考題到資料庫
         const insertedQuestions = [];
-        for (const q of extractedData.questions) {
+        for (const q of input.questions) {
           const questionData = {
             pdfId: input.pdfId,
             questionNumberInPdf: q.number,
@@ -2196,11 +2294,14 @@ export const appRouter = router({
             optionB: q.optionB || "",
             optionC: q.optionC || "",
             optionD: q.optionD || "",
-            correctAnswer: q.correctAnswer || "", // LLM 識別的答案，需要教師後續確認
+            correctAnswer: q.correctAnswer || "",
             explanation: "", // 需要教師後續填寫
-            category: pdf.category || "未分類",
+            category: q.category || pdf.category || "未分類",
             difficulty: "medium" as const,
             reviewStatus: "pending" as const,
+            validationStatus: q.validationStatus,
+            validationIssues: q.validationIssues,
+            validationWarnings: q.validationWarnings,
             hasImages: q.hasImage ? 1 : 0,
             needsImageUpload: q.hasImage ? 1 : 0,
             createdBy: ctx.user.id,
@@ -2212,14 +2313,14 @@ export const appRouter = router({
 
         // 更新 PDF 的拆解狀態
         await db.updateKnowledgeBasePdf(input.pdfId, {
-          extractedQuestionCount: extractedData.questions.length,
+          extractedQuestionCount: input.questions.length,
           lastExtractedAt: new Date(),
         });
 
         return {
           success: true,
-          message: `成功拆解 ${extractedData.questions.length} 道考題！`,
-          questionsExtracted: extractedData.questions.length,
+          message: `成功儲存 ${input.questions.length} 道考題！`,
+          questionsSaved: input.questions.length,
           questionIds: insertedQuestions,
         };
       }),

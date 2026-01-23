@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { toast } from "sonner";
 import { Upload, Trash2, FileText, Search, Settings } from "lucide-react";
 import { useLocation } from "wouter";
+import { QuestionPreviewDialog } from "@/components/QuestionPreviewDialog";
 
 export function KnowledgeBase() {
   const [, setLocation] = useLocation();
@@ -23,6 +24,8 @@ export function KnowledgeBase() {
   const [isSearchMode, setIsSearchMode] = useState(false);
   const [selectedPdfIds, setSelectedPdfIds] = useState<Set<number>>(new Set());
   const [isBatchExtracting, setIsBatchExtracting] = useState(false);
+  const [isPreviewDialogOpen, setIsPreviewDialogOpen] = useState(false);
+  const [previewData, setPreviewData] = useState<any>(null);
 
   // 獲取 PDF 列表
   const { data: pdfs, isLoading, refetch } = trpc.knowledgeBase.list.useQuery({
@@ -66,8 +69,11 @@ export function KnowledgeBase() {
 
   // 拆解考題 mutation
   const extractQuestionsMutation = trpc.knowledgeBase.extractQuestions.useMutation({
-    onSuccess: () => {
-      refetch();
+    onSuccess: (data) => {
+      // 顯示預覽對話框
+      setPreviewData(data);
+      setIsPreviewDialogOpen(true);
+      toast.success(data.message);
     },
     onError: (error) => {
       toast.error(`拆解失敗：${error.message}`);
@@ -730,6 +736,22 @@ export function KnowledgeBase() {
             </p>
           </CardContent>
         </Card>
+      )}
+
+      {/* 題目預覽對話框 */}
+      {previewData && (
+        <QuestionPreviewDialog
+          open={isPreviewDialogOpen}
+          onOpenChange={setIsPreviewDialogOpen}
+          previewQuestions={previewData.previewQuestions}
+          validationSummary={previewData.validationSummary}
+          pdfId={previewData.pdfInfo.id}
+          pdfTitle={previewData.pdfInfo.title}
+          onSaveSuccess={() => {
+            refetch();
+            setPreviewData(null);
+          }}
+        />
       )}
     </div>
   );

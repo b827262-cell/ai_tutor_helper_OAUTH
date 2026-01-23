@@ -2281,3 +2281,42 @@ AI 錯誤識別了肌肉收縮的選擇題圖片，將其識別為「人體缺�
 - [x] 勾選框修改沒有生效（程式碼正確，可能是快取問題）
 - [x] PDF 閱讀器無法顯示內容（已修復：顯示原始 PDF）
 - [x] PDF 閱讀器沒有顯示原始 PDF（已修復）
+
+## 改進題目拆解功能（v3.7）
+
+### PDF 轉圖片功能
+- [x] 安裝 pdf-lib 和 canvas 套件
+- [x] 實作 convertPdfToImages 函數（每頁轉換成一張圖片）
+- [x] 將圖片上傳到 S3 儲存
+- [x] 返回圖片 URL 陣列
+
+### 使用 LLM Vision API 識別題目
+- [x] 修改 extractQuestions API，使用 PDF 圖片而非純文字
+- [x] 調用 invokeLLM 並傳入圖片 URL（image_url 格式）
+- [x] 更新 LLM prompt，告訴它正在分析圖片中的題目
+- [x] 保留 JSON Schema 結構（題號、題目、選項、答案等）
+
+### 題目驗證機制
+- [x] 實作 validateQuestion 函數，檢查題目完整性
+- [x] 檢查必填欄位：question（題目內容）不為空
+- [x] 檢查選擇題：如果 type 為 multiple_choice，至少要有 2 個選項
+- [x] 檢查答案：如果有 correctAnswer，必須是有效的選項（A/B/C/D）
+- [x] 為不完整的題目添加 validationStatus 標記
+- [x] 在資料庫添加 validationStatus 欄位（valid/incomplete/needs_review）
+
+### 題目預覽功能
+- [x] 修改 extractQuestions API，不直接儲存到資料庫
+- [x] 返回題目預覽數據（包含驗證結果）
+- [x] 實作前端預覽對話框（顯示拆解的題目列表）
+- [x] 顯示每個題目的驗證狀態（完整/不完整/需要審核）
+- [x] 允許用戶勾選要儲存的題目
+- [x] 實作 saveExtractedQuestions API（批次儲存選中的題目）
+- [x] 添加「全選/取消全選/只選完整題目」選項
+
+### 測試和部署
+- [ ] 測試 PDF 轉圖片功能
+- [ ] 測試 LLM Vision 識別準確度
+- [ ] 測試題目驗證機制
+- [ ] 測試題目預覽功能
+- [ ] 測試批次儲存功能
+- [ ] 創建 checkpoint（v3.7）
