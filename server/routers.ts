@@ -2089,6 +2089,10 @@ export const appRouter = router({
       .input(
         z.object({
           pdfId: z.number(),
+          pageRange: z.object({
+            start: z.number().optional(),
+            end: z.number().optional(),
+          }).optional(),
         })
       )
       .mutation(async ({ ctx, input }) => {
@@ -2110,7 +2114,7 @@ export const appRouter = router({
         // 將 PDF 轉換成圖片（使用 LLM Vision API 識別）
         const { convertPdfToImages } = await import("./pdfToImage");
         console.log(`[extractQuestions] Converting PDF ${input.pdfId} to images...`);
-        const imageUrls = await convertPdfToImages(pdfBuffer, input.pdfId);
+        const imageUrls = await convertPdfToImages(pdfBuffer, input.pdfId, input.pageRange);
         console.log(`[extractQuestions] Converted ${imageUrls.length} pages to images`);
 
         // 使用 LLM Vision API 識別考題
@@ -2322,6 +2326,184 @@ export const appRouter = router({
           message: `成功儲存 ${input.questions.length} 道考題！`,
           questionsSaved: input.questions.length,
           questionIds: insertedQuestions,
+        };
+      }),
+
+    // 批次拆解多個 PDF 的考題
+    batchExtractQuestions: protectedProcedure
+      .input(
+        z.object({
+          pdfIds: z.array(z.number()),
+          pageRange: z.object({
+            start: z.number().optional(),
+            end: z.number().optional(),
+          }).optional(),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        // 檢查是否為 admin
+        if (ctx.user.role !== "admin") {
+          throw new Error("僅限管理員使用");
+        }
+
+        const allPreviewQuestions: any[] = [];
+        const allImageUrls: string[] = [];
+        const pdfInfos: any[] = [];
+        let totalValid = 0;
+        let totalIncomplete = 0;
+        let totalNeedsReview = 0;
+
+        // 依序處理每個 PDF
+        for (const pdfId of input.pdfIds) {
+          try {
+            // 獲取 PDF 資訊
+            const pdf = await db.getKnowledgeBasePdfById(pdfId);
+            if (!pdf) {
+              console.error(`PDF ${pdfId} 不存在`);
+              continue;
+            }
+
+            // 獲取 PDF 檔案
+            const pdfBuffer = await fetch(pdf.fileUrl).then(res => res.arrayBuffer());
+
+            // 轉換 PDF 為圖片
+            const { convertPdfToImages } = await import("./pdfToImage");
+            const imageUrls = await convertPdfToImages(Buffer.from(pdfBuffer), pdfId, input.pageRange);
+            allImageUrls.push(...imageUrls);
+
+            // 使用 LLM Vision API 識別題目
+            const imageContents = imageUrls.map(url => ({
+              type: "image_url" as const,
+              image_url: { url: url, detail: "high" as const },
+            }));
+
+            const llmResponse = await invokeLLM({
+              messages: [
+                {
+                  role: "system",
+                  content: `你是一個考題拆解助手。請分析以下 PDF 圖片，識別所有考題並輸出結構化資料。
+**完整識別**：請完整識別每一題的所有內容，包括題目、選項、圖片等。不要略過任何題目。`,
+                },
+                {
+                  role: "user",
+                  content: [
+                    { type: "text" as const, text: `請識別以下 PDF 圖片中的所有考題（共 ${imageUrls.length} 頁）：` },
+                    ...imageContents,
+                  ],
+                },
+              ],
+              response_format: {
+                type: "json_schema",
+                json_schema: {
+                  name: "question_extraction",
+                  strict: true,
+                  schema: {
+                    type: "object",
+                    properties: {
+                      questions: {
+                        type: "array",
+                        items: {
+                          type: "object",
+                          properties: {
+                            number: { type: "string", description: "題號（例如：1, 2, 3）" },
+                            question: { type: "string", description: "題目內容" },
+                            type: {
+                              type: "string",
+                              enum: ["multiple_choice", "short_answer", "essay"],
+                              description: "題型：選擇題/簡答題/申論題",
+                            },
+                            score: { type: "string", description: "分數（例如：10分, 15%）" },
+                            optionA: { type: "string", description: "選項A（僅選擇題）" },
+                            optionB: { type: "string", description: "選項B（僅選擇題）" },
+                            optionC: { type: "string", description: "選項C（僅選擇題）" },
+                            optionD: { type: "string", description: "選項D（僅選擇題）" },
+                            correctAnswer: { type: "string", description: "正確答案（A/B/C/D）" },
+                            hasImage: { type: "boolean", description: "是否包含圖片" },
+                            requiresDrawing: { type: "boolean", description: "是否需要作圖" },
+                          },
+                          required: ["number", "question", "type", "score", "hasImage", "requiresDrawing"],
+                          additionalProperties: false,
+                        },
+                      },
+                    },
+                    required: ["questions"],
+                    additionalProperties: false,
+                  },
+                },
+              },
+            });
+
+            const content = llmResponse.choices[0]?.message?.content;
+            if (typeof content !== "string") {
+              console.error(`PDF ${pdfId} 無法識別考題`);
+              continue;
+            }
+            const extractedData = JSON.parse(content);
+
+            // 驗證題目完整性
+            const { validateQuestions, getValidationSummary } = await import("./questionValidator");
+            const validationResults = validateQuestions(extractedData.questions);
+            const validationSummary = getValidationSummary(validationResults);
+
+            totalValid += validationSummary.valid;
+            totalIncomplete += validationSummary.incomplete;
+            totalNeedsReview += validationSummary.needsReview;
+
+            // 準備預覽數據（添加 PDF 來源資訊）
+            const previewQuestions = extractedData.questions.map((q: any, index: number) => ({
+              number: q.number,
+              question: q.question,
+              type: q.type,
+              score: q.score,
+              optionA: q.optionA || "",
+              optionB: q.optionB || "",
+              optionC: q.optionC || "",
+              optionD: q.optionD || "",
+              correctAnswer: q.correctAnswer || "",
+              hasImage: q.hasImage,
+              requiresDrawing: q.requiresDrawing,
+              validationStatus: validationResults[index].validationStatus,
+              validationIssues: validationResults[index].issues,
+              validationWarnings: validationResults[index].warnings,
+              isValid: validationResults[index].isValid,
+              pdfId: pdfId,
+              pdfTitle: pdf.title, // 添加 PDF 標題
+              category: pdf.category || "未分類",
+            }));
+
+            allPreviewQuestions.push(...previewQuestions);
+            pdfInfos.push({
+              id: pdf.id,
+              title: pdf.title,
+              category: pdf.category,
+              questionsCount: previewQuestions.length,
+            });
+
+            console.log(`[batchExtractQuestions] PDF ${pdfId} (「${pdf.title}」) 識別到 ${previewQuestions.length} 道題目`);
+          } catch (error) {
+            console.error(`[batchExtractQuestions] PDF ${pdfId} 處理失敗:`, error);
+          }
+        }
+
+        const totalQuestions = allPreviewQuestions.length;
+        const validationSummary = {
+          total: totalQuestions,
+          valid: totalValid,
+          incomplete: totalIncomplete,
+          needsReview: totalNeedsReview,
+          validPercentage: totalQuestions > 0 ? Math.round((totalValid / totalQuestions) * 100) : 0,
+        };
+
+        console.log(`[batchExtractQuestions] 總計識別 ${totalQuestions} 道題目，來自 ${pdfInfos.length} 個 PDF`);
+
+        return {
+          success: true,
+          message: `識別到 ${totalQuestions} 道考題（來自 ${pdfInfos.length} 個 PDF），請確認後儲存`,
+          questionsExtracted: totalQuestions,
+          previewQuestions: allPreviewQuestions,
+          validationSummary: validationSummary,
+          imageUrls: allImageUrls,
+          pdfInfos: pdfInfos,
         };
       }),
 
@@ -3227,6 +3409,40 @@ ${pdf.extractedContent.substring(0, 3000)}
         }
 
         return { success: true, count: input.ids.length };
+      }),
+  }),
+
+  // 儲存管理
+  storage: router({
+    // 上傳圖片
+    uploadImage: protectedProcedure
+      .input(
+        z.object({
+          filename: z.string(),
+          contentType: z.string(),
+          base64Data: z.string(),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        // 將 base64 轉換為 Buffer
+        const buffer = Buffer.from(input.base64Data, "base64");
+
+        // 生成隨機檔名，防止覆蓋
+        const randomSuffix = Math.random().toString(36).substring(2, 15);
+        const ext = input.filename.split(".").pop();
+        const fileKey = `question-images/${ctx.user.id}/${Date.now()}-${randomSuffix}.${ext}`;
+
+        // 上傳到 S3
+        const { storagePut } = await import("./storage");
+        const { url } = await storagePut(fileKey, buffer, input.contentType);
+
+        console.log(`[storage.uploadImage] Uploaded image: ${url}`);
+
+        return {
+          success: true,
+          url: url,
+          fileKey: fileKey,
+        };
       }),
   }),
 });

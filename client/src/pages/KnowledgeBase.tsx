@@ -11,6 +11,7 @@ import { toast } from "sonner";
 import { Upload, Trash2, FileText, Search, Settings } from "lucide-react";
 import { useLocation } from "wouter";
 import { QuestionPreviewDialog } from "@/components/QuestionPreviewDialog";
+import { ExtractConfigDialog } from "@/components/ExtractConfigDialog";
 
 export function KnowledgeBase() {
   const [, setLocation] = useLocation();
@@ -26,6 +27,7 @@ export function KnowledgeBase() {
   const [isBatchExtracting, setIsBatchExtracting] = useState(false);
   const [isPreviewDialogOpen, setIsPreviewDialogOpen] = useState(false);
   const [previewData, setPreviewData] = useState<any>(null);
+  const [isExtractConfigDialogOpen, setIsExtractConfigDialogOpen] = useState(false);
 
   // 獲取 PDF 列表
   const { data: pdfs, isLoading, refetch } = trpc.knowledgeBase.list.useQuery({
@@ -245,6 +247,21 @@ export function KnowledgeBase() {
     }
   };
 
+  // 批次拆解 mutation
+  const batchExtractQuestionsMutation = trpc.knowledgeBase.batchExtractQuestions.useMutation({
+    onSuccess: (data) => {
+      // 顯示預覽對話框
+      setPreviewData(data);
+      setIsPreviewDialogOpen(true);
+      toast.success(data.message);
+      setIsBatchExtracting(false);
+    },
+    onError: (error) => {
+      toast.error(`批次拆解失敗：${error.message}`);
+      setIsBatchExtracting(false);
+    },
+  });
+
   // 批次拆解
   const handleBatchExtract = async () => {
     if (selectedPdfIds.size === 0) {
@@ -252,46 +269,19 @@ export function KnowledgeBase() {
       return;
     }
 
-    // 篩選出未拆解的 PDF
-    const pdfsToExtract = Array.from(selectedPdfIds).filter(id => {
-      const pdf = displayPdfs?.find(p => p.id === id);
-      return pdf && (pdf as any).extractedQuestionCount === 0;
-    });
+    // 顯示配置對話框
+    setIsExtractConfigDialogOpen(true);
+  };
 
-    if (pdfsToExtract.length === 0) {
-      toast.info("所選 PDF 已全部拆解過");
-      return;
-    }
-
-    if (!confirm(`將拆解 ${pdfsToExtract.length} 個未拆解的 PDF，確定繼續？`)) {
-      return;
-    }
+  // 確認拆解配置後執行
+  const handleConfirmExtract = (config: { pageRange?: { start?: number; end?: number } }) => {
+    const pdfsToExtract = Array.from(selectedPdfIds);
 
     setIsBatchExtracting(true);
-    let successCount = 0;
-    let errorCount = 0;
-
-    for (const pdfId of pdfsToExtract) {
-      try {
-        await extractQuestionsMutation.mutateAsync({ pdfId });
-        successCount++;
-      } catch (error) {
-        console.error(`PDF ${pdfId} 拆解失敗:`, error);
-        errorCount++;
-      }
-    }
-
-    setIsBatchExtracting(false);
-    
-    if (successCount > 0) {
-      toast.success(`成功拆解 ${successCount} 個 PDF`);
-    }
-    if (errorCount > 0) {
-      toast.error(`${errorCount} 個 PDF 拆解失敗`);
-    }
-
-    setSelectedPdfIds(new Set());
-    refetch();
+    batchExtractQuestionsMutation.mutate({ 
+      pdfIds: pdfsToExtract,
+      pageRange: config.pageRange,
+    });
   };
 
   // 批次提取所有 PDF 分頁
@@ -753,6 +743,13 @@ export function KnowledgeBase() {
           }}
         />
       )}
+
+      {/* 拆解配置對話框 */}
+      <ExtractConfigDialog
+        open={isExtractConfigDialogOpen}
+        onOpenChange={setIsExtractConfigDialogOpen}
+        onConfirm={handleConfirmExtract}
+      />
     </div>
   );
 }

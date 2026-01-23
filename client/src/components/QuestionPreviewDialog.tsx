@@ -9,9 +9,13 @@ import { Button } from "./ui/button";
 import { Checkbox } from "./ui/checkbox";
 import { Badge } from "./ui/badge";
 import { ScrollArea } from "./ui/scroll-area";
-import { AlertCircle, CheckCircle, AlertTriangle } from "lucide-react";
+import { Input } from "./ui/input";
+import { Textarea } from "./ui/textarea";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
+import { AlertCircle, CheckCircle, AlertTriangle, Edit, Save, X } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
+import { ImageUploader } from "./ImageUploader";
 
 interface PreviewQuestion {
   number: string;
@@ -25,11 +29,13 @@ interface PreviewQuestion {
   correctAnswer?: string;
   hasImage: boolean;
   requiresDrawing: boolean;
+  imageUrl?: string; // 題目圖片 URL
   validationStatus: "valid" | "incomplete" | "needs_review";
   validationIssues: string[];
   validationWarnings: string[];
   isValid: boolean;
   pdfId: number;
+  pdfTitle?: string; // 來源 PDF 標題（批次拆解時使用）
   category: string;
 }
 
@@ -63,6 +69,8 @@ export function QuestionPreviewDialog({
   const [selectedQuestions, setSelectedQuestions] = useState<Set<number>>(
     new Set(previewQuestions.map((_, index) => index))
   );
+  const [editingIndex, setEditingIndex] = useState<number | null>(null);
+  const [editedQuestions, setEditedQuestions] = useState<PreviewQuestion[]>(previewQuestions);
 
   const saveQuestionsMutation = trpc.knowledgeBase.saveExtractedQuestions.useMutation({
     onSuccess: (data) => {
@@ -101,7 +109,7 @@ export function QuestionPreviewDialog({
   };
 
   const handleSave = () => {
-    const questionsToSave = Array.from(selectedQuestions).map(index => previewQuestions[index]);
+    const questionsToSave = Array.from(selectedQuestions).map(index => editedQuestions[index]);
     
     if (questionsToSave.length === 0) {
       toast.error("請至少選擇一道題目");
@@ -111,6 +119,33 @@ export function QuestionPreviewDialog({
     saveQuestionsMutation.mutate({
       pdfId,
       questions: questionsToSave,
+    });
+  };
+
+  const handleStartEdit = (index: number) => {
+    setEditingIndex(index);
+  };
+
+  const handleSaveEdit = (index: number) => {
+    setEditingIndex(null);
+    toast.success("題目已更新");
+  };
+
+  const handleCancelEdit = (index: number) => {
+    // 恢復原始數據
+    setEditedQuestions(prev => {
+      const newQuestions = [...prev];
+      newQuestions[index] = previewQuestions[index];
+      return newQuestions;
+    });
+    setEditingIndex(null);
+  };
+
+  const handleQuestionChange = (index: number, field: keyof PreviewQuestion, value: any) => {
+    setEditedQuestions(prev => {
+      const newQuestions = [...prev];
+      newQuestions[index] = { ...newQuestions[index], [field]: value };
+      return newQuestions;
     });
   };
 
@@ -170,7 +205,7 @@ export function QuestionPreviewDialog({
 
         <ScrollArea className="flex-1 pr-4">
           <div className="space-y-4">
-            {previewQuestions.map((q, index) => (
+            {editedQuestions.map((q, index) => (
               <div
                 key={index}
                 className={`border rounded-lg p-4 ${
@@ -184,31 +219,167 @@ export function QuestionPreviewDialog({
                     className="mt-1"
                   />
                   <div className="flex-1 space-y-2">
-                    <div className="flex items-center gap-2">
-                      <span className="font-semibold">題號 {q.number}</span>
-                      {getValidationBadge(q.validationStatus)}
-                      {getValidationIcon(q.validationStatus)}
-                      <Badge variant="secondary">{q.type === "multiple_choice" ? "選擇題" : q.type === "short_answer" ? "簡答題" : "申論題"}</Badge>
-                      {q.score && <Badge variant="outline">{q.score}</Badge>}
-                    </div>
-
-                    <div className="text-sm">
-                      <strong>題目：</strong>
-                      {q.question || <span className="text-red-500">（題目內容為空）</span>}
-                    </div>
-
-                    {q.type === "multiple_choice" && (
-                      <div className="text-sm space-y-1">
-                        {q.optionA && <div><strong>A.</strong> {q.optionA}</div>}
-                        {q.optionB && <div><strong>B.</strong> {q.optionB}</div>}
-                        {q.optionC && <div><strong>C.</strong> {q.optionC}</div>}
-                        {q.optionD && <div><strong>D.</strong> {q.optionD}</div>}
-                        {q.correctAnswer && (
-                          <div className="text-green-600">
-                            <strong>答案：</strong>{q.correctAnswer}
-                          </div>
+                    <div className="flex items-center gap-2 justify-between">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-semibold">題號 {q.number}</span>
+                        {q.pdfTitle && <Badge variant="outline" className="bg-blue-50 text-blue-700 border-blue-200">{q.pdfTitle}</Badge>}
+                        {getValidationBadge(q.validationStatus)}
+                        {getValidationIcon(q.validationStatus)}
+                        <Badge variant="secondary">{q.type === "multiple_choice" ? "選擇題" : q.type === "short_answer" ? "簡答題" : "申論題"}</Badge>
+                        {q.score && <Badge variant="outline">{q.score}</Badge>}
+                      </div>
+                      <div className="flex items-center gap-1">
+                        {editingIndex === index ? (
+                          <>
+                            <Button variant="ghost" size="sm" onClick={() => handleSaveEdit(index)}>
+                              <Save className="w-4 h-4 mr-1" />
+                              儲存
+                            </Button>
+                            <Button variant="ghost" size="sm" onClick={() => handleCancelEdit(index)}>
+                              <X className="w-4 h-4 mr-1" />
+                              取消
+                            </Button>
+                          </>
+                        ) : (
+                          <Button variant="ghost" size="sm" onClick={() => handleStartEdit(index)}>
+                            <Edit className="w-4 h-4 mr-1" />
+                            編輯
+                          </Button>
                         )}
                       </div>
+                    </div>
+
+                    {editingIndex === index ? (
+                      // 編輯模式
+                      <div className="space-y-3">
+                        <div>
+                          <label className="text-sm font-medium">題號</label>
+                          <Input
+                            value={q.number}
+                            onChange={(e) => handleQuestionChange(index, "number", e.target.value)}
+                            className="mt-1"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-sm font-medium">題目</label>
+                          <Textarea
+                            value={q.question}
+                            onChange={(e) => handleQuestionChange(index, "question", e.target.value)}
+                            className="mt-1"
+                            rows={3}
+                          />
+                        </div>
+                        <div className="grid grid-cols-2 gap-2">
+                          <div>
+                            <label className="text-sm font-medium">題型</label>
+                            <Select
+                              value={q.type}
+                              onValueChange={(value) => handleQuestionChange(index, "type", value)}
+                            >
+                              <SelectTrigger className="mt-1">
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="multiple_choice">選擇題</SelectItem>
+                                <SelectItem value="short_answer">簡答題</SelectItem>
+                                <SelectItem value="essay">申論題</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          </div>
+                          <div>
+                            <label className="text-sm font-medium">分數</label>
+                            <Input
+                              value={q.score}
+                              onChange={(e) => handleQuestionChange(index, "score", e.target.value)}
+                              className="mt-1"
+                            />
+                          </div>
+                        </div>
+                        {q.type === "multiple_choice" && (
+                          <div className="space-y-2">
+                            <div>
+                              <label className="text-sm font-medium">選項 A</label>
+                              <Input
+                                value={q.optionA || ""}
+                                onChange={(e) => handleQuestionChange(index, "optionA", e.target.value)}
+                                className="mt-1"
+                              />
+                            </div>
+                            <div>
+                              <label className="text-sm font-medium">選項 B</label>
+                              <Input
+                                value={q.optionB || ""}
+                                onChange={(e) => handleQuestionChange(index, "optionB", e.target.value)}
+                                className="mt-1"
+                              />
+                            </div>
+                            <div>
+                              <label className="text-sm font-medium">選項 C</label>
+                              <Input
+                                value={q.optionC || ""}
+                                onChange={(e) => handleQuestionChange(index, "optionC", e.target.value)}
+                                className="mt-1"
+                              />
+                            </div>
+                            <div>
+                              <label className="text-sm font-medium">選項 D</label>
+                              <Input
+                                value={q.optionD || ""}
+                                onChange={(e) => handleQuestionChange(index, "optionD", e.target.value)}
+                                className="mt-1"
+                              />
+                            </div>
+                            <div>
+                              <label className="text-sm font-medium">正確答案</label>
+                              <Select
+                                value={q.correctAnswer || ""}
+                                onValueChange={(value) => handleQuestionChange(index, "correctAnswer", value)}
+                              >
+                                <SelectTrigger className="mt-1">
+                                  <SelectValue placeholder="選擇正確答案" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                  <SelectItem value="A">A</SelectItem>
+                                  <SelectItem value="B">B</SelectItem>
+                                  <SelectItem value="C">C</SelectItem>
+                                  <SelectItem value="D">D</SelectItem>
+                                </SelectContent>
+                              </Select>
+                            </div>
+                          </div>
+                        )}
+                        <div>
+                          <label className="text-sm font-medium">題目圖片</label>
+                          <div className="mt-1">
+                            <ImageUploader
+                              currentImageUrl={q.imageUrl}
+                              onImageUploaded={(url) => handleQuestionChange(index, "imageUrl", url)}
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    ) : (
+                      // 查看模式
+                      <>
+                        <div className="text-sm">
+                          <strong>題目：</strong>
+                          {q.question || <span className="text-red-500">（題目內容為空）</span>}
+                        </div>
+
+                        {q.type === "multiple_choice" && (
+                          <div className="text-sm space-y-1">
+                            {q.optionA && <div><strong>A.</strong> {q.optionA}</div>}
+                            {q.optionB && <div><strong>B.</strong> {q.optionB}</div>}
+                            {q.optionC && <div><strong>C.</strong> {q.optionC}</div>}
+                            {q.optionD && <div><strong>D.</strong> {q.optionD}</div>}
+                            {q.correctAnswer && (
+                              <div className="text-green-600">
+                                <strong>答案：</strong>{q.correctAnswer}
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </>
                     )}
 
                     {q.validationIssues.length > 0 && (

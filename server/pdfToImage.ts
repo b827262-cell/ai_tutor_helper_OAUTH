@@ -15,11 +15,13 @@ const pdfjsLib = pdfjs as any;
  * 將 PDF 轉換成圖片
  * @param pdfBuffer PDF 檔案的 Buffer
  * @param pdfId PDF ID（用於生成儲存路徑）
+ * @param pageRange 頁面範圍（可選），例如：{ start: 1, end: 5 }
  * @returns 圖片 URL 陣列
  */
 export async function convertPdfToImages(
   pdfBuffer: Buffer,
-  pdfId: number
+  pdfId: number,
+  pageRange?: { start?: number; end?: number }
 ): Promise<string[]> {
   const imageUrls: string[] = [];
 
@@ -31,10 +33,18 @@ export async function convertPdfToImages(
     const pdfDoc = await loadingTask.promise;
     const numPages = pdfDoc.numPages;
 
-    console.log(`[PDF to Image] Converting ${numPages} pages to images...`);
+    // 決定轉換的頁面範圍
+    const startPage = pageRange?.start && pageRange.start >= 1 ? pageRange.start : 1;
+    const endPage = pageRange?.end && pageRange.end <= numPages ? pageRange.end : numPages;
+
+    if (startPage > endPage) {
+      throw new Error(`起始頁 (${startPage}) 不能大於結束頁 (${endPage})`);
+    }
+
+    console.log(`[PDF to Image] Converting pages ${startPage}-${endPage} (total ${numPages} pages)...`);
 
     // 逐頁轉換
-    for (let pageNum = 1; pageNum <= numPages; pageNum++) {
+    for (let pageNum = startPage; pageNum <= endPage; pageNum++) {
       const page = await pdfDoc.getPage(pageNum);
       
       // 設定縮放比例（2.0 = 高解析度）
