@@ -42,11 +42,9 @@ export default function Navbar() {
     <nav className="border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60 sticky top-0 z-50">
       <div className="container flex h-16 items-center justify-between">
         {/* Logo */}
-        <Link href="/">
-          <a className="flex items-center gap-2 font-bold text-lg hover:opacity-80 transition-opacity">
-            <Brain className="w-6 h-6 text-primary" />
-            <span>iBrain智能助教</span>
-          </a>
+        <Link href="/" className="flex items-center gap-2 font-bold text-lg hover:opacity-80 transition-opacity">
+          <Brain className="w-6 h-6 text-primary" />
+          <span>iBrain智能助教</span>
         </Link>
 
         {/* Navigation Links */}

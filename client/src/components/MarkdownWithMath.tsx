@@ -14,6 +14,15 @@ export function MarkdownWithMath({ children }: MarkdownWithMathProps) {
       remarkPlugins={[remarkMath, remarkGfm]}
       rehypePlugins={[rehypeKatex]}
       components={{
+        // 自定義連結渲染，防止嵌套 a 標籤
+        a: ({ node, ...props }) => (
+          <a
+            {...props}
+            className="text-primary hover:underline"
+            target="_blank"
+            rel="noopener noreferrer"
+          />
+        ),
         // 自定義圖片渲染，支援題目中的圖片
         img: ({ node, ...props }) => (
           <img
