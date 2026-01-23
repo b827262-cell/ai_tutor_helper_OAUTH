@@ -27,8 +27,8 @@ export default function Navbar() {
   const navItems = [
     { path: "/", label: "首頁", icon: Home },
     { path: "/chat", label: "對話", icon: MessageSquare },
-    { path: "/knowledge-base", label: "知識庫", icon: Library, adminOnly: true },
-    { path: "/question-bank", label: "題目庫", icon: BookOpen },
+    { path: "/admin/knowledge-base", label: "知識庫", icon: Library, adminOnly: true },
+    { path: "/admin/question-bank", label: "題目庫", icon: BookOpen, adminOnly: true },
     { path: "/stats", label: "學習統計", icon: BarChart3 },
     { path: "/wrong-questions", label: "錯題本", icon: AlertCircle },
   ];

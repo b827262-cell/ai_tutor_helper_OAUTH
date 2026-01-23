@@ -1,8 +1,6 @@
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { getLoginUrl } from "@/const";
-import { BarChart3, Bot, Brain, Cloud, FileText, Home as HomeIcon, MessageSquare, Settings, Zap, BookOpen, TrendingUp, AlertCircle } from "lucide-react";
+import { Brain, MessageSquare } from "lucide-react";
 import { useLocation } from "wouter";
 
 export default function Home() {
@@ -19,39 +17,6 @@ export default function Home() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-background via-background to-muted overflow-x-hidden">
-      {/* 導航欄 */}
-      <nav className="border-b border-border bg-background/80 backdrop-blur-sm">
-        <div className="container mx-auto px-4 py-4 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            {/* Logo removed for better button distribution */}
-          </div>
-          <div className="flex flex-wrap items-center gap-2 md:gap-4">
-            {user && <span className="text-sm text-muted-foreground">歡迎, {user.name}</span>}
-            {user?.role === 'admin' && (
-              <Button variant="outline" onClick={() => setLocation("/admin")}>
-                <Settings className="w-4 h-4 mr-2" />
-                管理後台
-              </Button>
-            )}
-            <Button variant="outline" onClick={() => setLocation("/practice")}>
-              <BookOpen className="w-4 h-4 mr-2" />
-              考題練習
-            </Button>
-            <Button variant="outline" onClick={() => setLocation("/stats")}>
-              <TrendingUp className="w-4 h-4 mr-2" />
-              學習統計
-            </Button>
-            <Button variant="outline" onClick={() => setLocation("/wrong-questions")}>
-              <AlertCircle className="w-4 h-4 mr-2" />
-              錯題本
-            </Button>
-            <Button onClick={() => setLocation("/chat")}>
-              <MessageSquare className="w-4 h-4 mr-2" />
-              開始對話
-            </Button>
-          </div>
-        </div>
-      </nav>
 
       {/* 主要內容 */}
       <main className="container mx-auto px-4 py-16">
