@@ -4,12 +4,14 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Loader2, AlertCircle, CheckCircle2, RotateCcw, BookOpen } from "lucide-react";
+import { Loader2, AlertCircle, CheckCircle2, RotateCcw, BookOpen, Home } from "lucide-react";
+import { useLocation } from "wouter";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 
 export default function WrongQuestions() {
+  const [, setLocation] = useLocation();
   const [selectedTab, setSelectedTab] = useState<string>("all");
   const [reviewingQuestion, setReviewingQuestion] = useState<any>(null);
   const [selectedAnswer, setSelectedAnswer] = useState<string>("");
@@ -251,11 +253,21 @@ export default function WrongQuestions() {
   // 錯題列表模式
   return (
     <div className="container max-w-7xl py-8">
-      <div className="mb-8">
-        <h1 className="text-3xl font-bold mb-2">錯題本</h1>
-        <p className="text-muted-foreground">
-          複習你答錯的題目，加強弱點知識
-        </p>
+      <div className="mb-8 flex items-center gap-4">
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={() => setLocation("/")}
+          title="返回首頁"
+        >
+          <Home className="w-5 h-5" />
+        </Button>
+        <div>
+          <h1 className="text-3xl font-bold mb-2">錯題本</h1>
+          <p className="text-muted-foreground">
+            複習你答錯的題目，加強弱點知識
+          </p>
+        </div>
       </div>
 
       {/* 統計卡片 */}

@@ -8,9 +8,11 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "sonner";
-import { Search, Plus, Edit, Trash2, FileDown, BookOpen } from "lucide-react";
+import { Search, Plus, Edit, Trash2, FileDown, BookOpen, Home } from "lucide-react";
+import { useLocation } from "wouter";
 
 export function QuestionBankManagement() {
+  const [, setLocation] = useLocation();
   const [searchKeyword, setSearchKeyword] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<string | undefined>();
   const [selectedDifficulty, setSelectedDifficulty] = useState<"easy" | "medium" | "hard" | undefined>();
@@ -129,9 +131,19 @@ export function QuestionBankManagement() {
   return (
     <div className="container mx-auto py-8">
       <div className="flex justify-between items-center mb-6">
-        <div>
-          <h1 className="text-3xl font-bold">題目庫管理</h1>
-          <p className="text-muted-foreground mt-2">管理和瀏覽所有儲存的題目</p>
+        <div className="flex items-center gap-4">
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => setLocation("/")}
+            title="返回首頁"
+          >
+            <Home className="w-5 h-5" />
+          </Button>
+          <div>
+            <h1 className="text-3xl font-bold">題目庫管理</h1>
+            <p className="text-muted-foreground mt-2">管理和瀏覽所有儲存的題目</p>
+          </div>
         </div>
         <Button onClick={handleExportJSON} variant="outline">
           <FileDown className="w-4 h-4 mr-2" />

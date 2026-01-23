@@ -1,12 +1,15 @@
 import { trpc } from "@/lib/trpc";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Loader2, TrendingUp, Target, Clock, Award, AlertCircle } from "lucide-react";
+import { Loader2, TrendingUp, Target, Clock, Award, AlertCircle, Home } from "lucide-react";
+import { useLocation } from "wouter";
+import { Button } from "@/components/ui/button";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend } from "recharts";
 import { Badge } from "@/components/ui/badge";
 
 const COLORS = ["#3b82f6", "#10b981", "#f59e0b", "#ef4444", "#8b5cf6", "#ec4899"];
 
 export default function Stats() {
+  const [, setLocation] = useLocation();
   // 獲取用戶答題統計
   const { data: stats, isLoading: statsLoading } = trpc.exam.getMyStats.useQuery();
   
@@ -53,11 +56,21 @@ export default function Stats() {
 
   return (
     <div className="container max-w-7xl py-8">
-      <div className="mb-8">
-        <h1 className="text-3xl font-bold mb-2">學習統計</h1>
-        <p className="text-muted-foreground">
-          追蹤你的學習進度，了解自己的強項和弱點
-        </p>
+      <div className="mb-8 flex items-center gap-4">
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={() => setLocation("/")}
+          title="返回首頁"
+        >
+          <Home className="w-5 h-5" />
+        </Button>
+        <div>
+          <h1 className="text-3xl font-bold mb-2">學習統計</h1>
+          <p className="text-muted-foreground">
+            追蹤你的學習進度，了解自己的強項和弱點
+          </p>
+        </div>
       </div>
 
       {/* 總體統計卡片 */}
