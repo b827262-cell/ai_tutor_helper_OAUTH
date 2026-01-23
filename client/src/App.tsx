@@ -18,6 +18,7 @@ import { KnowledgeBase } from "./pages/KnowledgeBase";
 import AdminPdfCategories from "./pages/AdminPdfCategories";
 import PdfDetail from "./pages/PdfDetail";
 import { QuestionBankManagement } from "./pages/QuestionBankManagement";
+import QuestionDetail from "./pages/QuestionDetail";
 import Navbar from "./components/Navbar";
 
 
@@ -38,6 +39,7 @@ function Router() {
       <Route path="/admin/pdf-categories" component={AdminPdfCategories} />
       <Route path="/pdf/:id" component={PdfDetail} />
       <Route path="/admin/question-bank" component={QuestionBankManagement} />
+      <Route path="/question/:id" component={QuestionDetail} />
 
       <Route path="/wrong-questions" component={WrongQuestions} />
       <Route path={"/404"} component={NotFound} />
