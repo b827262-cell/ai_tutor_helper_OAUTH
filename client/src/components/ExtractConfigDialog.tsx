@@ -13,7 +13,7 @@ import { Checkbox } from "./ui/checkbox";
 interface ExtractConfigDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onConfirm: (config: { pageRange?: { start?: number; end?: number } }) => void;
+  onConfirm: (config: { pageRange?: { start?: number; end?: number }, skipExtracted?: boolean }) => void;
   totalPages?: number;
   pdfTitle?: string;
 }
@@ -26,12 +26,13 @@ export function ExtractConfigDialog({
   pdfTitle,
 }: ExtractConfigDialogProps) {
   const [useAllPages, setUseAllPages] = useState(true);
+  const [skipExtracted, setSkipExtracted] = useState(true);
   const [startPage, setStartPage] = useState<string>("1");
   const [endPage, setEndPage] = useState<string>(totalPages?.toString() || "");
 
   const handleConfirm = () => {
     if (useAllPages) {
-      onConfirm({});
+      onConfirm({ skipExtracted });
     } else {
       const start = parseInt(startPage);
       const end = parseInt(endPage);
@@ -58,6 +59,7 @@ export function ExtractConfigDialog({
 
       onConfirm({
         pageRange: { start, end },
+        skipExtracted,
       });
     }
 
@@ -84,6 +86,20 @@ export function ExtractConfigDialog({
               拆解全部頁面
             </Label>
           </div>
+
+          <div className="flex items-center space-x-2">
+            <Checkbox
+              id="skipExtracted"
+              checked={skipExtracted}
+              onCheckedChange={(checked) => setSkipExtracted(checked as boolean)}
+            />
+            <Label htmlFor="skipExtracted" className="cursor-pointer">
+              跳過已拆解的頁面
+            </Label>
+          </div>
+          <p className="text-xs text-muted-foreground pl-6">
+            已拆解過的頁面將被跳過，避免重複處理
+          </p>
 
           {!useAllPages && (
             <div className="space-y-3 pl-6">

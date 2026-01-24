@@ -27,6 +27,7 @@ export function KnowledgeBase() {
   const [isSearchMode, setIsSearchMode] = useState(false);
   const [selectedPdfIds, setSelectedPdfIds] = useState<Set<number>>(new Set());
   const [isBatchExtracting, setIsBatchExtracting] = useState(false);
+  const [batchProgress, setBatchProgress] = useState({ current: 0, total: 0 });
   const [isPreviewDialogOpen, setIsPreviewDialogOpen] = useState(false);
   const [previewData, setPreviewData] = useState<any>(null);
   const [isExtractConfigDialogOpen, setIsExtractConfigDialogOpen] = useState(false);
@@ -289,10 +290,12 @@ export function KnowledgeBase() {
       setIsPreviewDialogOpen(true);
       toast.success(data.message);
       setIsBatchExtracting(false);
+      setBatchProgress({ current: 0, total: 0 });
     },
     onError: (error) => {
       toast.error(`批次拆解失敗：${error.message}`);
       setIsBatchExtracting(false);
+      setBatchProgress({ current: 0, total: 0 });
     },
   });
 
@@ -308,10 +311,23 @@ export function KnowledgeBase() {
   };
 
   // 確認拆解配置後執行
-  const handleConfirmExtract = (config: { pageRange?: { start?: number; end?: number } }) => {
+  const handleConfirmExtract = (config: { pageRange?: { start?: number; end?: number }, skipExtracted?: boolean }) => {
     const pdfsToExtract = Array.from(selectedPdfIds);
 
     setIsBatchExtracting(true);
+    setBatchProgress({ current: 0, total: pdfsToExtract.length });
+    
+    // 模擬進度更新（實際應該從後端接收進度）
+    let currentProgress = 0;
+    const progressInterval = setInterval(() => {
+      if (currentProgress < pdfsToExtract.length && isBatchExtracting) {
+        currentProgress++;
+        setBatchProgress({ current: currentProgress, total: pdfsToExtract.length });
+      } else {
+        clearInterval(progressInterval);
+      }
+    }, 10000); // 每 10 秒更新一次進度
+
     batchExtractQuestionsMutation.mutate({ 
       pdfIds: pdfsToExtract,
       pageRange: config.pageRange,
@@ -458,7 +474,11 @@ export function KnowledgeBase() {
               title={!displayPdfs?.some(pdf => (pdf as any).pagesExtracted > 0) ? "需先完成提取分頁" : "拆解考題或建立知識索引"}
             >
               <FileText className="mr-1 h-3 w-3" />
-              {isBatchExtracting ? "處理中..." : "2. 拆解/建索引"}
+              {isBatchExtracting ? (
+                batchProgress.total > 0 ? 
+                  `處理中 ${batchProgress.current}/${batchProgress.total}` : 
+                  "處理中..."
+              ) : "2. 拆解/建索引"}
             </Button>
           </div>
           <Dialog open={isUploadDialogOpen} onOpenChange={setIsUploadDialogOpen}>
@@ -782,7 +802,29 @@ export function KnowledgeBase() {
                 />
               </div>
               <div className="flex-1 min-w-0">
-                <div className="font-medium truncate">{pdf.title}</div>
+                <div className="flex items-center gap-2">
+                  <div className="font-medium truncate">{pdf.title}</div>
+                  {/* PDF 類型標籤 */}
+                  {(pdf as any).pdfType === 'exam' ? (
+                    <span className="text-xs px-2 py-0.5 bg-blue-100 text-blue-700 rounded-full whitespace-nowrap">
+                      📝 考題
+                    </span>
+                  ) : (pdf as any).pdfType === 'book' ? (
+                    <span className="text-xs px-2 py-0.5 bg-green-100 text-green-700 rounded-full whitespace-nowrap">
+                      📚 電子書
+                    </span>
+                  ) : (pdf as any).pdfType === 'handout' ? (
+                    <span className="text-xs px-2 py-0.5 bg-yellow-100 text-yellow-700 rounded-full whitespace-nowrap">
+                      📄 講義
+                    </span>
+                  ) : null}
+                  {/* 包含考題標記 */}
+                  {(pdf as any).pdfType !== 'exam' && (pdf as any).hasQuestions === 1 && (
+                    <span className="text-xs px-2 py-0.5 bg-purple-100 text-purple-700 rounded-full whitespace-nowrap">
+                      +題目
+                    </span>
+                  )}
+                </div>
                 {pdf.subject && <div className="text-xs text-muted-foreground truncate">{pdf.subject}</div>}
               </div>
             <div className="w-24 text-sm truncate">{pdf.category}</div>
