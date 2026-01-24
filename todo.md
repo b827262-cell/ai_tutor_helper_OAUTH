@@ -20,22 +20,22 @@
 - [ ] 測試語音合成 API
 
 ### Phase 3: 創建語音對話 UI 組件
-- [ ] 創建 VoiceRecorder 組件
+- [x] 創建 VoiceRecorder 組件
   - 錄音按鈕（按住說話）
   - 錄音狀態顯示
   - 音頻波形動畫
-- [ ] 創建 AudioPlayer 組件
+- [x] 創建 AudioPlayer 組件（已整合在 VoiceRecorder 中）
   - 播放 AI 語音回答
   - 播放進度條
   - 播放/暫停按鈕
-- [ ] 創建 VoiceChat 組件
+- [x] 創建 VoiceChat 組件（已整合在 VoiceRecorder 中）
   - 整合 VoiceRecorder 和 AudioPlayer
   - 顯示對話記錄（語音轉文字）
   - 顯示 AI 回答
 
 ### Phase 4: 集成到對話頁面並測試
-- [ ] 在對話頁面添加「語音對話」按鈕
-- [ ] 點擊按鈕切換到語音對話模式
+- [x] 在對話頁面添加「語音對話」按鈕
+- [x] 點擊按鈕切換到語音對話模式
 - [ ] 測試完整的語音對話流程
   - 錄音 → 語音識別 → AI 回答 → 語音合成 → 播放
 - [ ] 優化用戶體驗（載入狀態、錯誤提示）

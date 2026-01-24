@@ -1,6 +1,7 @@
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { AudioWaveform } from "@/components/AudioWaveform";
+import { VoiceRecorder } from "@/components/VoiceRecorder";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -1239,6 +1240,18 @@ export default function Chat() {
                     <Mic className="w-4 h-4" />
                   )}
                 </Button>
+                {/* 語音對話按鈕（即時語音識別） */}
+                <VoiceRecorder
+                  onTranscript={(text) => {
+                    // 將識別的文字填入輸入框
+                    setMessage(text);
+                    // 自動發送訊息
+                    handleSendMessage(text);
+                  }}
+                  onError={(error) => {
+                    toast.error(error);
+                  }}
+                />
                 <div className="flex-1" />
                 <Button
                   onClick={() => handleSendMessage()}
