@@ -96,3 +96,15 @@
 - [x] 創建學員後台入口頁面
 - [x] 設計三大功能卡片（考試練題、學習統計、錯題本）
 - [x] 顯示快速統計數據
+
+### Phase 5: 集成阿里雲百煉語音對話功能
+- [ ] 研究 RealTimeDialog API 文檔
+- [ ] 創建後端 API：voice.startConversation（開始語音對話）
+- [ ] 創建後端 API：voice.sendAudio（發送音頻）
+- [ ] 創建後端 API：voice.receiveAudio（接收音頻）
+- [ ] 創建前端語音對話組件
+  - 錄音按鈕
+  - 音頻播放器
+  - 實時轉寫顯示
+- [ ] 集成到對話頁面
+- [ ] 測試語音對話功能
