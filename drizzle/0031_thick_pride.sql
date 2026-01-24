@@ -1,0 +1,1 @@
+ALTER TABLE `external_resources` MODIFY COLUMN `source` enum('ibrain','gaodian','yuanzhao','betamedia') NOT NULL;

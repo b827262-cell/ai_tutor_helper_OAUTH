@@ -14,6 +14,11 @@ export const users = mysqlTable("users", {
   loginMethod: varchar("loginMethod", { length: 64 }),
   role: mysqlEnum("role", ["user", "admin"]).default("user").notNull(),
   
+  // 學員身份和考試目標
+  examType: mysqlEnum("examType", ["national_exam", "professional_license", "transfer_exam", "graduate_school", "in_service_training", "other"]), // 考試類型
+  examTarget: varchar("examTarget", { length: 100 }), // 考試目標（律師、會計師、轉學考等）
+  studentStatus: mysqlEnum("studentStatus", ["full_time_student", "working_professional", "in_school_student", "other"]), // 學員身份
+  
   // 訂閱狀態（用於付費牆功能）
   subscriptionPlan: mysqlEnum("subscriptionPlan", ["free", "standard", "premium"]).default("free").notNull(),
   subscriptionExpiresAt: timestamp("subscriptionExpiresAt"),
@@ -693,3 +698,128 @@ export const feedback = mysqlTable("feedback", {
 
 export type Feedback = typeof feedback.$inferSelect;
 export type InsertFeedback = typeof feedback.$inferInsert;
+
+// ==================== 公告表 ====================
+export const announcements = mysqlTable("announcements", {
+  id: int("id").autoincrement().primaryKey(),
+  
+  // 公告類型
+  type: mysqlEnum("type", ["edm", "exam_info", "reminder", "recommendation"]).notNull(), // 類型：EDM、考情、提醒、推薦
+  
+  // 公告內容
+  title: varchar("title", { length: 255 }).notNull(), // 標題
+  content: text("content").notNull(), // 內容
+  link: text("link"), // 連結（可選）
+  imageUrl: text("imageUrl"), // 圖片 URL（可選）
+  
+  // 優先級和目標受眾
+  priority: mysqlEnum("priority", ["low", "medium", "high", "urgent"]).default("medium").notNull(), // 優先級
+  targetAudience: mysqlEnum("targetAudience", ["all", "specific"]).default("all").notNull(), // 目標受眾
+  targetUserIds: json("targetUserIds").$type<number[]>(), // 特定用戶 ID 列表
+  
+  // 來源
+  source: mysqlEnum("source", ["manual", "ai", "crawler"]).default("manual").notNull(), // 來源：手動、AI、爬蟲
+  resourceId: int("resourceId"), // 關聯的外部資源 ID（可選）
+  
+  // 發佈時間和過期時間
+  publishedAt: timestamp("publishedAt"), // 發佈時間
+  expiresAt: timestamp("expiresAt"), // 過期時間
+  
+  // 創建者
+  createdBy: int("createdBy").notNull(), // 創建者 ID
+  
+  // 時間戳記
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (table) => ({
+  typeIdx: index("type_idx").on(table.type),
+  publishedAtIdx: index("publishedAt_idx").on(table.publishedAt),
+}));
+
+export type Announcement = typeof announcements.$inferSelect;
+export type InsertAnnouncement = typeof announcements.$inferInsert;
+
+// ==================== 公告已讀記錄表 ====================
+export const announcementReads = mysqlTable("announcement_reads", {
+  id: int("id").autoincrement().primaryKey(),
+  
+  announcementId: int("announcementId").notNull(), // 公告 ID
+  userId: int("userId").notNull(), // 用戶 ID
+  
+  readAt: timestamp("readAt").defaultNow().notNull(), // 閱讀時間
+}, (table) => ({
+  announcementIdIdx: index("announcementId_idx").on(table.announcementId),
+  userIdIdx: index("userId_idx").on(table.userId),
+}));
+
+export type AnnouncementRead = typeof announcementReads.$inferSelect;
+export type InsertAnnouncementRead = typeof announcementReads.$inferInsert;
+
+// ==================== 外部資源表 ====================
+export const externalResources = mysqlTable("external_resources", {
+  id: int("id").autoincrement().primaryKey(),
+  
+  // 來源
+  source: mysqlEnum("source", ["ibrain", "gaodian", "yuanzhao", "betamedia"]).notNull(), // 來源：知識達、高點、元照、Beta多媒體
+  type: mysqlEnum("type", ["course", "book", "article", "event"]).notNull(), // 類型：課程、書籍、文章、活動
+  
+  // 資源內容
+  title: varchar("title", { length: 255 }).notNull(), // 標題
+  description: text("description"), // 描述
+  link: text("link").notNull(), // 連結
+  imageUrl: text("imageUrl"), // 圖片 URL
+  
+  // 分類和標籤
+  category: varchar("category", { length: 100 }), // 類科（法律、會計等）
+  tags: json("tags").$type<string[]>(), // 標籤列表
+  
+  // 考試類型匹配（用於智能推薦）
+  targetExamTypes: json("targetExamTypes").$type<string[]>(), // 目標考試類型列表
+  targetExamTargets: json("targetExamTargets").$type<string[]>(), // 目標考試目標列表（律師、會計師等）
+  
+  // 爬取時間
+  crawledAt: timestamp("crawledAt").defaultNow().notNull(), // 爬取時間
+  
+  // 時間戳記
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (table) => ({
+  sourceIdx: index("source_idx").on(table.source),
+  typeIdx: index("type_idx").on(table.type),
+  categoryIdx: index("category_idx").on(table.category),
+}));
+
+export type ExternalResource = typeof externalResources.$inferSelect;
+export type InsertExternalResource = typeof externalResources.$inferInsert;
+
+// ==================== 推薦記錄表 ====================
+export const recommendationLogs = mysqlTable("recommendation_logs", {
+  id: int("id").autoincrement().primaryKey(),
+  
+  // 關聯
+  userId: int("userId").notNull(), // 目標用戶 ID
+  resourceId: int("resourceId").notNull(), // 外部資源 ID
+  
+  // 推薦理由和分數
+  reason: text("reason"), // 推薦理由（AI 生成）
+  score: int("score").default(0).notNull(), // 匹配分數（0-100）
+  
+  // 審核狀態
+  status: mysqlEnum("status", ["pending", "approved", "rejected", "sent"]).default("pending").notNull(), // 狀態
+  reviewedBy: int("reviewedBy"), // 審核者 ID
+  reviewedAt: timestamp("reviewedAt"), // 審核時間
+  reviewNote: text("reviewNote"), // 審核註記
+  
+  // 發送時間
+  sentAt: timestamp("sentAt"), // 發送時間
+  
+  // 時間戳記
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (table) => ({
+  userIdIdx: index("userId_idx").on(table.userId),
+  resourceIdIdx: index("resourceId_idx").on(table.resourceId),
+  statusIdx: index("status_idx").on(table.status),
+}));
+
+export type RecommendationLog = typeof recommendationLogs.$inferSelect;
+export type InsertRecommendationLog = typeof recommendationLogs.$inferInsert;

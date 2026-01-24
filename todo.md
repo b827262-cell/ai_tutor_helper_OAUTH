@@ -1,81 +1,94 @@
 # AI 課輔助教系統 - 待辦事項
 
-## 系統架構完整規劃（v4.0）
+## 公告欄系統和智能推薦系統（v4.0）
 
 ### Phase 1: 設計資料庫 schema
-- [ ] 設計 exam_papers 表（試卷表）
-  - id, title, description, categoryId, subjectId, questionCount, timeLimit, difficulty, createdBy, createdAt
-- [ ] 設計 exam_paper_questions 表（試卷題目關聯表）
-  - id, paperId, questionId, orderIndex
-- [ ] 設計 announcements 表（公告表）
-  - id, type (edm/exam_info/reminder), title, content, priority, targetAudience, publishedAt, expiresAt, createdBy
-- [ ] 設計 student_exam_records 表（學員考試記錄表）
-  - id, userId, paperId, score, correctRate, timeSpent, startedAt, completedAt
-- [ ] 設計 student_answers 表（學員答案表）
-  - id, examRecordId, questionId, answer, isCorrect, timeSpent
-- [ ] 設計 wrong_questions 表（錯題本表）
-  - id, userId, questionId, examRecordId, wrongCount, lastReviewedAt, createdAt
-- [ ] 執行資料庫遷移（pnpm db:push）
+- [x] 設計 announcements 表（公告表）
+  - id, type (edm/exam_info/reminder/recommendation), title, content, link, imageUrl, priority, targetAudience (all/specific), targetUserIds, source (manual/ai/crawler), publishedAt, expiresAt, createdBy, createdAt
+- [x] 設計 announcement_reads 表（公告已讀記錄表）
+  - id, announcementId, userId, readAt
+- [x] 設計 external_resources 表（外部資源表）
+  - id, source (ibrain/gaodian/yuanzhao/betamedia), type (course/book/article/event), title, description, link, imageUrl, category, tags, targetExamTypes, targetExamTargets, crawledAt, createdAt
+- [x] 設計 recommendation_logs 表（推薦記錄表）
+  - id, userId, resourceId, reason, score, status (pending/approved/rejected/sent), reviewedBy, reviewedAt, sentAt, createdAt
+- [x] 在 users 表中添加 examType, examTarget, studentStatus 欄位
+- [x] 執行資料庫遷移（pnpm db:push）
 
-### Phase 2: 實現公告欄系統
+### Phase 2: 實現外部資源爬蟲系統
+- [ ] 創建 crawler/ibrain.ts（知識達爬蟲）
+  - 抓取新課試聽資訊
+  - 抓取課程上架通知
+  - 抓取優惠活動
+- [ ] 創建 crawler/gaodian.ts（高點網路書店爬蟲）
+  - 抓取新書上架資訊
+  - 抓取好書推薦
+  - 抓取折扣活動
+- [ ] 創建 crawler/yuanzhao.ts（元照爬蟲）
+  - 抓取法律學習資訊
+  - 抓取考試用書推薦
+  - 抓取學習資源
+- [ ] 創建 crawler/betamedia.ts（Beta多媒體爬蟲）
+  - 抓取英文學習資源
+  - 抓取課程資訊
+  - 抓取學習活動
+- [ ] 創建後端 API：crawler.runAll（執行所有爬蟲）
+- [ ] 創建後端 API：crawler.getResources（查詢外部資源）
+- [ ] 創建定時任務：每天自動執行爬蟲
+- [ ] 測試爬蟲功能
+
+### Phase 3: 實現 AI 智能匹配系統
+- [ ] 創建 AI 學員畫像分析邏輯：
+  - 分析正在練習的科目
+  - 分析錯題分布（薄弱環節）
+  - 分析考試成績趨勢
+  - 分析學習頻率
+- [ ] 創建 AI 智能匹配邏輯：
+  - 學員練習「法律」→ 推薦元照的法律學習資訊
+  - 學員「英文」成績下降 → 推薦知識達的英文課程
+  - 學員錯題本有「公民」錯題 → 推薦高點的公民參考書
+- [ ] 創建後端 API：recommendation.generate（AI 生成推薦列表）
+- [ ] 創建後端 API：recommendation.list（查詢推薦列表）
+- [ ] 測試 AI 匹配邏輯
+
+### Phase 4: 實現管理員審核和發送功能
+- [ ] 創建 AdminRecommendations.tsx 組件（管理員推薦審核頁面）
+  - 顯示 AI 生成的推薦列表
+  - 顯示推薦理由和匹配分數
+  - 支援批次審核（通過/拒絕）
+  - 支援編輯推薦內容
+  - 支援批次發送
+- [ ] 創建後端 API：recommendation.approve（審核通過）
+- [ ] 創建後端 API：recommendation.reject（審核拒絕）
+- [ ] 創建後端 API：recommendation.send（發送推薦）
+- [ ] 創建後端 API：announcements.create（創建公告）
 - [ ] 創建後端 API：announcements.list（查詢公告列表）
-- [ ] 創建後端 API：announcements.create（管理員創建公告）
 - [ ] 創建後端 API：announcements.markAsRead（標記已讀）
-- [ ] 創建 AnnouncementList.tsx 組件（公告列表）
+- [ ] 測試管理員審核和發送功能
+
+### Phase 5: 實現學員端公告欄顯示
 - [ ] 在 StudentPortal 頁面添加公告欄區域
-- [ ] 實現公告類型圖標和顏色區分（EDM/考情/提醒）
+- [ ] 創建 AnnouncementList.tsx 組件（公告列表）
+  - 顯示公告標題、內容、圖片
+  - 顯示公告類型圖標（EDM/考情/提醒/推薦）
+  - 支援點擊查看詳情
+  - 支援標記已讀
+  - 顯示未讀數量徽章
+- [ ] 創建 AnnouncementDetail.tsx 組件（公告詳情）
+  - 顯示完整內容
+  - 支援點擊連結跳轉
+  - 自動標記已讀
 - [ ] 實現 AI 智能提醒邏輯：
   - 檢測學員 3 天未登入 → 發送學習提醒
   - 檢測錯題本有 10+ 題 → 發送複習提醒
   - 檢測考試成績下降 → 發送鼓勵訊息
-- [ ] 創建管理員公告管理頁面（AdminAnnouncements.tsx）
-- [ ] 測試公告發布和顯示功能
+- [ ] 測試學員端公告欄顯示
 
-### Phase 3: 實現試卷管理系統
-- [ ] 創建後端 API：examPapers.list（查詢試卷列表）
-- [ ] 創建後端 API：examPapers.create（管理員創建試卷）
-- [ ] 創建後端 API：examPapers.addQuestions（添加題目到試卷）
-- [ ] 創建後端 API：examPapers.getById（查詢試卷詳情）
-- [ ] 創建 ExamPaperList.tsx 組件（試卷列表）
-- [ ] 創建 ExamPaperDetail.tsx 組件（試卷詳情）
-- [ ] 創建管理員試卷管理頁面（AdminExamPapers.tsx）
-- [ ] 實現組卷功能：
-  - 選擇科目/類科
-  - 從題目庫中選擇題目
-  - 設定試卷名稱、時間限制、難度
-- [ ] 測試試卷創建和查詢功能
-
-### Phase 4: 實現考試功能
-- [ ] 創建後端 API：exam.start（開始考試，創建考試記錄）
-- [ ] 創建後端 API：exam.submitAnswer（提交單題答案）
-- [ ] 創建後端 API：exam.submit（提交整份試卷）
-- [ ] 創建後端 API：exam.grade（批改試卷）
-- [ ] 創建 ExamPage.tsx 組件（考試頁面）
-  - 顯示題目（單選、多選、填空、申論）
-  - 答案選擇/輸入
-  - 計時器（考試模式）
-  - 進度條
-  - 上一題/下一題按鈕
-  - 交卷按鈕
-- [ ] 創建 ExamResultPage.tsx 組件（成績頁面）
-  - 顯示總分、正確率、用時
-  - 顯示每題的正確/錯誤狀態
-  - 顯示錯題解析
-  - 「加入錯題本」按鈕
-- [ ] 實現錯題自動收集功能
-- [ ] 實現錯題本頁面（WrongQuestionsPage.tsx）
-  - 顯示錯題列表
-  - 按科目/類科篩選
-  - 「重新練習」按鈕
-  - 「移除」按鈕
-- [ ] 測試完整考試流程
-
-### Phase 5: 測試完整流程並創建 checkpoint
-- [ ] 測試公告發布和 AI 智能提醒
-- [ ] 測試試卷創建和發布
-- [ ] 測試學員考試流程（選擇試卷 → 答題 → 交卷 → 查看成績 → 錯題收集）
-- [ ] 測試錯題本功能
-- [ ] 測試學習統計數據更新
+### Phase 6: 測試完整流程並創建 checkpoint
+- [ ] 測試爬蟲抓取外部資源
+- [ ] 測試 AI 生成推薦列表
+- [ ] 測試管理員審核和發送
+- [ ] 測試學員端公告欄顯示
+- [ ] 測試 AI 智能提醒
 - [ ] 創建 checkpoint（v4.0）
 
 ## 已完成功能（v3.5）

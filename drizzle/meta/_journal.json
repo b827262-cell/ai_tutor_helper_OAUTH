@@ -211,6 +211,20 @@
       "when": 1769242794049,
       "tag": "0029_equal_blob",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "5",
+      "when": 1769250829640,
+      "tag": "0030_groovy_beast",
+      "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "5",
+      "when": 1769250941060,
+      "tag": "0031_thick_pride",
+      "breakpoints": true
     }
   ]
 }
