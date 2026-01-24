@@ -971,11 +971,12 @@ export default function Chat() {
                           )}
                           <MarkdownWithMath>{msg.content}</MarkdownWithMath>
                           
-                          {/* 參考講義（僅顯示最新的 AI 回應） */}
+                          {/* 參考講義（僅管理員可見） */}
                           {msg.role === "assistant" && 
                            messagesQuery.data && 
                            msg.id === messagesQuery.data[messagesQuery.data.length - 1]?.id && 
-                           referencedPdfs.length > 0 && (
+                           referencedPdfs.length > 0 && 
+                           user?.role === "admin" && (
                             <div className="mt-4 pt-4 border-t border-border">
                               <div className="flex items-center gap-2 mb-2">
                                 <FileText className="w-4 h-4 text-muted-foreground" />

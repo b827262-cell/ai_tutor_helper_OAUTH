@@ -211,6 +211,7 @@ export const appRouter = router({
         })
       )
       .mutation(async ({ ctx, input }) => {
+        const isAdmin = ctx.user.role === "admin";
         const conversation = await db.getConversationById(input.conversationId);
         
         if (!conversation || conversation.userId !== ctx.user.id) {
@@ -856,11 +857,12 @@ export const appRouter = router({
         }
 
         // 準備返回的參考講義資訊（使用分頁資訊）
-        const referencedPdfs = knowledgeBaseContext ? relevantPages.map(page => ({
+        // 只有管理員才能看到 PDF 來源資訊
+        const referencedPdfs = (isAdmin && knowledgeBaseContext) ? relevantPages.map(page => ({
           id: page.pdfId,
           title: page.pdfTitle,
           category: page.pdfCategory,
-          pageNumber: page.pageNumber, // 添加頁碼資訊
+          pageNumber: page.pageNumber,
         })) : [];
 
         return {
@@ -1021,6 +1023,7 @@ export const appRouter = router({
         })
       )
       .mutation(async ({ ctx, input }) => {
+        const isAdmin = ctx.user.role === "admin";
         const conversation = await db.getConversationById(input.conversationId);
         
         if (!conversation || conversation.userId !== ctx.user.id) {
