@@ -405,6 +405,7 @@ export function KnowledgeBase() {
               onClick={handleBatchExtractAll}
               disabled={
                 batchExtractAllMutation.isPending || 
+                isBatchExtracting || 
                 (displayPdfs && displayPdfs.length > 0 && displayPdfs.every(pdf => (pdf as any).pagesExtracted > 0))
               }
               className="h-8"
@@ -432,19 +433,19 @@ export function KnowledgeBase() {
                   return;
                 }
                 // 檢查 PDF 類型，分類處理
-                // 1. 考題 PDF
+                // 1. 考題 PDF（添加空值檢查）
                 const examPdfs = displayPdfs.filter(pdf => 
-                  (pdf as any).pagesExtracted > 0 && (pdf as any).pdfType === 'exam'
+                  pdf && pdf.id && (pdf as any).pagesExtracted > 0 && (pdf as any).pdfType === 'exam'
                 );
-                // 2. 電子書/講義且包含考題
+                // 2. 電子書/講義且包含考題（添加空值檢查）
                 const booksWithQuestions = displayPdfs.filter(pdf => 
-                  (pdf as any).pagesExtracted > 0 && 
+                  pdf && pdf.id && (pdf as any).pagesExtracted > 0 && 
                   (pdf as any).pdfType !== 'exam' && 
                   (pdf as any).hasQuestions === 1
                 );
-                // 3. 電子書/講義且不包含考題
+                // 3. 電子書/講義且不包含考題（添加空值檢查）
                 const booksWithoutQuestions = displayPdfs.filter(pdf => 
-                  (pdf as any).pagesExtracted > 0 && 
+                  pdf && pdf.id && (pdf as any).pagesExtracted > 0 && 
                   (pdf as any).pdfType !== 'exam' && 
                   (pdf as any).hasQuestions !== 1
                 );
@@ -453,8 +454,8 @@ export function KnowledgeBase() {
                 const pdfsToExtract = [...examPdfs, ...booksWithQuestions];
                 
                 if (pdfsToExtract.length > 0) {
-                  // 執行拂解考題（添加空值檢查）
-                  const extractedPdfIds = pdfsToExtract.filter(pdf => pdf && pdf.id).map(pdf => pdf.id);
+                  // 執行拂解考題（已經過濾過，不需要再檢查）
+                  const extractedPdfIds = pdfsToExtract.map(pdf => pdf.id);
                   setSelectedPdfIds(new Set(extractedPdfIds));
                   handleBatchExtract();
                   
@@ -469,7 +470,7 @@ export function KnowledgeBase() {
                   toast.success(`已提取 ${booksWithoutQuestions.length} 個電子書/講義的分頁，可供 AI 檢索引用！`);
                 }
               }}
-              disabled={isBatchExtracting || !displayPdfs?.some(pdf => (pdf as any).pagesExtracted > 0)}
+              disabled={isBatchExtracting || batchExtractAllMutation.isPending || !displayPdfs?.some(pdf => (pdf as any).pagesExtracted > 0)}
               className="h-8"
               title={!displayPdfs?.some(pdf => (pdf as any).pagesExtracted > 0) ? "需先完成提取分頁" : "拆解考題或建立知識索引"}
             >
