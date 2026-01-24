@@ -20,6 +20,13 @@ export default function Navbar() {
   const [location, setLocation] = useLocation();
   const { user } = useAuth();
   const [feedbackOpen, setFeedbackOpen] = useState(false);
+  
+  // 獲取未讀公告數量
+  const unreadCountQuery = trpc.announcement.getUnreadCount.useQuery(undefined, {
+    enabled: !!user,
+    refetchInterval: 60000, // 每 60 秒重新獲取
+  });
+  
   const logoutMutation = trpc.auth.logout.useMutation({
     onSuccess: () => {
       toast.success("已登出");
@@ -51,17 +58,26 @@ export default function Navbar() {
         <div className="flex items-center gap-1">
           {navItems.map((item) => {
             const Icon = item.icon;
+            const isStudentPortal = item.path === "/student";
+            const unreadCount = unreadCountQuery.data?.unreadCount || 0;
+            
             return (
               <Button
                 key={item.path}
                 variant={isActive(item.path) ? "default" : "ghost"}
                 size="sm"
                 onClick={() => setLocation(item.path)}
-                className="gap-1 flex-col sm:flex-row h-auto py-1 px-2 sm:px-3"
+                className="gap-1 flex-col sm:flex-row h-auto py-1 px-2 sm:px-3 relative"
                 title={item.label}
               >
                 <Icon className="w-4 h-4" />
                 <span className="text-[10px] sm:text-sm">{item.label}</span>
+                {/* 未讀公告徵章 */}
+                {isStudentPortal && unreadCount > 0 && (
+                  <span className="absolute -top-1 -right-1 flex items-center justify-center w-5 h-5 text-[10px] font-bold text-white bg-red-500 rounded-full">
+                    {unreadCount > 99 ? "99+" : unreadCount}
+                  </span>
+                )}
               </Button>
             );
           })}

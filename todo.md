@@ -505,3 +505,27 @@
 - [ ] 測試串流錯誤處理
 - [ ] 測試中斷串流功能
 - [ ] 創建 checkpoint
+
+## 新公告提醒功能 + 外部資源爬蟲定時任務（v3.23）
+
+### Phase 1: 實現新公告提醒功能
+- [x] 在 announcements 表中添加 readBy 欄位（使用 announcementReads 關聯表，已存在）
+- [x] 創建 announcement.getUnreadCount API（已存在）
+- [x] 創建 announcement.markAsRead API（已存在）
+- [x] 在導航欄的「學員後台」按鈕上顯示未讀數量徵章
+- [x] AnnouncementList 組件已自動處理標記已讀（點擊查看詳情時）
+- [x] TypeScript 編譯通過
+
+### Phase 2: 實現外部資源爬蟲定時任務
+- [ ] 創建 server/crawler.ts 爬蟲模組
+- [ ] 實現知識達課程資訊爬蟲
+- [ ] 實現高點課程資訊爬蟲
+- [ ] 實現元照課程資訊爬蟲
+- [ ] 實現 Beta 課程資訊爬蟲
+- [ ] 創建定時任務（每日執行）
+- [ ] 將爬取的資料儲存到知識庫
+
+### Phase 3: 測試並保存 checkpoint
+- [ ] 測試新公告提醒功能
+- [ ] 測試爬蟲功能
+- [ ] 創建 checkpoint
