@@ -2729,4 +2729,11 @@ AI 錯誤識別了肌肉收縮的選擇題圖片，將其識別為「人體缺�
 - [x] 測試類型標籤顯示
 - [x] 測試批次處理進度條
 - [x] 測試拆解配置對話框
+- [x] 創建 checkpoint (v5.6 - cdac5eb6)
+
+## 修復「拆解/建索引」按鈕的 TypeError 錯誤（v5.7）
+
+- [x] 診斷 TypeError: Cannot read properties of undefined (reading 'id') 錯誤
+- [x] 修復相關代碼（添加空值檢查）
+- [x] 測試修復後的功能
 - [ ] 創建 checkpoint

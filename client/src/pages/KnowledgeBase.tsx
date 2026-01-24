@@ -449,12 +449,12 @@ export function KnowledgeBase() {
                   (pdf as any).hasQuestions !== 1
                 );
                 
-                // 合併需要拆解考題的 PDF
+                // 合併需要拂解考題的 PDF
                 const pdfsToExtract = [...examPdfs, ...booksWithQuestions];
                 
                 if (pdfsToExtract.length > 0) {
-                  // 執行拆解考題
-                  const extractedPdfIds = pdfsToExtract.map(pdf => pdf.id);
+                  // 執行拂解考題（添加空值檢查）
+                  const extractedPdfIds = pdfsToExtract.filter(pdf => pdf && pdf.id).map(pdf => pdf.id);
                   setSelectedPdfIds(new Set(extractedPdfIds));
                   handleBatchExtract();
                   
