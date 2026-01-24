@@ -919,7 +919,7 @@ export function KnowledgeBase() {
       )}
 
       {/* 題目預覽對話框 */}
-      {previewData && (
+      {previewData && previewData.pdfInfo && (
         <QuestionPreviewDialog
           open={isPreviewDialogOpen}
           onOpenChange={setIsPreviewDialogOpen}
