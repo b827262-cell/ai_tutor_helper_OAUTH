@@ -60,12 +60,12 @@ export function VoiceRecorder({ onTranscript, onError, className }: VoiceRecorde
 
   // 處理音頻（發送到後端進行語音識別）
   const processAudio = async (audioBlob: Blob) => {
-    try {
-      // 將 Blob 轉換為 Base64
-      const reader = new FileReader();
-      reader.readAsDataURL(audioBlob);
-      
-      reader.onloadend = async () => {
+    // 將 Blob 轉換為 Base64
+    const reader = new FileReader();
+    reader.readAsDataURL(audioBlob);
+    
+    reader.onloadend = async () => {
+      try {
         const base64Audio = reader.result as string;
         const base64Data = base64Audio.split(",")[1]; // 移除 "data:audio/webm;base64," 前綴
 
@@ -81,13 +81,14 @@ export function VoiceRecorder({ onTranscript, onError, className }: VoiceRecorde
         } else {
           throw new Error("語音識別失敗");
         }
-      };
-    } catch (error) {
-      console.error("[VoiceRecorder] Failed to process audio:", error);
-      onError?.("語音識別失敗，請重試");
-    } finally {
-      setIsProcessing(false);
-    }
+      } catch (error) {
+        console.error("[VoiceRecorder] Failed to process audio:", error);
+        onError?.("語音識別失敗，請重試");
+      } finally {
+        setIsProcessing(false);
+        audioChunksRef.current = []; // 清空音頻緩衝
+      }
+    };
   };
 
   // 清理資源
