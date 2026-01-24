@@ -37,7 +37,7 @@ export default function Navbar() {
   const navItems = [
     { path: "/", label: "首頁", icon: Home },
     { path: "/chat", label: "對話", icon: MessageSquare },
-    { path: "/student", label: "學員後台", icon: BarChart3 },
+    { path: "/student", label: "智能專區", icon: BarChart3 },
   ];
 
   const isActive = (path: string) => {
@@ -51,7 +51,7 @@ export default function Navbar() {
         {/* Logo */}
         <Link href="/" className="flex items-center gap-2 font-bold text-lg hover:opacity-80 transition-opacity">
           <Brain className="w-6 h-6 text-primary" />
-          <span>iBrain智能助教</span>
+          <span>iBrain 智匯</span>
         </Link>
 
         {/* Navigation Links */}

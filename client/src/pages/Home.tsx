@@ -26,10 +26,13 @@ export default function Home() {
             <Brain className="w-10 h-10 text-primary" />
           </div>
           <h2 className="text-4xl md:text-5xl font-bold mb-6">
-            iBrain智能助教
+            iBrain 智匯
           </h2>
-          <p className="text-xl text-muted-foreground max-w-2xl mx-auto mb-8">
-            隨身的智能助教，24 小時不間斷。採用 <span className="font-semibold text-primary">引導式學習法</span>，不直接給答案，引導你思考，隨時隨地學習。
+          <p className="text-lg text-muted-foreground max-w-3xl mx-auto mb-4">
+            整合智能、知識、學習與備考的全方位平台
+          </p>
+          <p className="text-base text-muted-foreground max-w-3xl mx-auto mb-8">
+            匯聚豐沛知識庫與專業師資，整合智能科技、多元知識、高效學習與精準備考，打造您的全方位學習中心。
           </p>
           <Button size="lg" onClick={() => setLocation("/chat")}>
             <MessageSquare className="w-5 h-5 mr-2" />

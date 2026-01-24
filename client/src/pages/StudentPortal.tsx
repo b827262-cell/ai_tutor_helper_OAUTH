@@ -36,7 +36,7 @@ export default function StudentPortal() {
         {/* 標題區域 */}
         <div className="flex items-center justify-between mb-8">
           <div>
-            <h1 className="text-3xl font-bold mb-2">學員後台</h1>
+            <h1 className="text-3xl font-bold mb-2">智能專區</h1>
             <p className="text-muted-foreground">
               歡迎回來，{user.name}！開始你的學習之旅
             </p>
