@@ -126,6 +126,45 @@ export const announcementRouter = router({
   }),
 
   /**
+   * 更新公告（管理員專用）
+   */
+  updateAnnouncement: protectedProcedure
+    .input(
+      z.object({
+        id: z.number(),
+        type: z.enum(["edm", "exam_info", "reminder", "recommendation"]).optional(),
+        title: z.string().min(1, "標題不能為空").optional(),
+        content: z.string().min(1, "內容不能為空").optional(),
+        targetAudience: z.enum(["all", "specific"]).optional(),
+        targetUserIds: z.array(z.number()).optional(),
+        expiresAt: z.number().optional(), // Unix timestamp
+      })
+    )
+    .mutation(async ({ input, ctx }) => {
+      // 檢查是否為管理員
+      if (ctx.user.role !== "admin") {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "只有管理員可以更新公告",
+        });
+      }
+
+      const announcement = await db.updateAnnouncement(input.id, {
+        type: input.type,
+        title: input.title,
+        content: input.content,
+        targetAudience: input.targetAudience,
+        targetUserIds: input.targetUserIds || null,
+        expiresAt: input.expiresAt || null,
+      });
+
+      return {
+        success: true,
+        announcement,
+      };
+    }),
+
+  /**
    * 刪除公告（管理員專用）
    */
   deleteAnnouncement: protectedProcedure

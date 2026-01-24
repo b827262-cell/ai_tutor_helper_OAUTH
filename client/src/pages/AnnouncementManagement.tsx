@@ -6,7 +6,8 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
-import { Megaphone, Newspaper, Bell, Sparkles, Trash2, Plus } from "lucide-react";
+import { Megaphone, Newspaper, Bell, Sparkles, Trash2, Plus, Edit } from "lucide-react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 
 /**
  * 管理員公告管理頁面
@@ -17,6 +18,14 @@ export function AnnouncementManagement() {
   const [content, setContent] = useState("");
   const [type, setType] = useState<"edm" | "exam_info" | "reminder" | "recommendation">("edm");
   const [targetAudience, setTargetAudience] = useState<"all" | "specific">("all");
+
+  // 編輯狀態
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [editTitle, setEditTitle] = useState("");
+  const [editContent, setEditContent] = useState("");
+  const [editType, setEditType] = useState<"edm" | "exam_info" | "reminder" | "recommendation">("edm");
+  const [editTargetAudience, setEditTargetAudience] = useState<"all" | "specific">("all");
+  const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
 
   // 獲取所有公告（管理員專用）
   const { data: announcements, refetch } = trpc.announcement.getAllAnnouncements.useQuery({
@@ -48,6 +57,19 @@ export function AnnouncementManagement() {
     },
   });
 
+  // 更新公告
+  const updateAnnouncementMutation = trpc.announcement.updateAnnouncement.useMutation({
+    onSuccess: () => {
+      toast.success("公告更新成功");
+      setIsEditDialogOpen(false);
+      setEditingId(null);
+      refetch();
+    },
+    onError: (error) => {
+      toast.error(`更新失敗：${error.message}`);
+    },
+  });
+
   const handleCreateAnnouncement = () => {
     if (!title.trim() || !content.trim()) {
       toast.error("標題和內容不能為空");
@@ -66,6 +88,32 @@ export function AnnouncementManagement() {
     if (confirm("確定要刪除這則公告嗎？")) {
       deleteAnnouncementMutation.mutate({ id });
     }
+  };
+
+  const handleEditAnnouncement = (announcement: any) => {
+    setEditingId(announcement.id);
+    setEditTitle(announcement.title);
+    setEditContent(announcement.content);
+    setEditType(announcement.type);
+    setEditTargetAudience(announcement.targetAudience);
+    setIsEditDialogOpen(true);
+  };
+
+  const handleUpdateAnnouncement = () => {
+    if (!editTitle.trim() || !editContent.trim()) {
+      toast.error("標題和內容不能為空");
+      return;
+    }
+
+    if (editingId === null) return;
+
+    updateAnnouncementMutation.mutate({
+      id: editingId,
+      type: editType,
+      title: editTitle.trim(),
+      content: editContent.trim(),
+      targetAudience: editTargetAudience,
+    });
   };
 
   const getTypeIcon = (announcementType: string) => {
@@ -234,15 +282,25 @@ export function AnnouncementManagement() {
                     <p className="text-muted-foreground whitespace-pre-wrap">{announcement.content}</p>
                   </div>
 
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    onClick={() => handleDeleteAnnouncement(announcement.id)}
-                    disabled={deleteAnnouncementMutation.isPending}
-                    className="text-destructive hover:text-destructive hover:bg-destructive/10"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </Button>
+                  <div className="flex gap-2">
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => handleEditAnnouncement(announcement)}
+                      className="hover:bg-primary/10"
+                    >
+                      <Edit className="w-4 h-4" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={() => handleDeleteAnnouncement(announcement.id)}
+                      disabled={deleteAnnouncementMutation.isPending}
+                      className="text-destructive hover:text-destructive hover:bg-destructive/10"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </Button>
+                  </div>
                 </div>
               </Card>
             ))}
@@ -253,6 +311,104 @@ export function AnnouncementManagement() {
           </Card>
         )}
       </div>
+
+      {/* 編輯公告對話框 */}
+      <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>編輯公告</DialogTitle>
+          </DialogHeader>
+
+          <div className="space-y-4">
+            {/* 公告類型選擇 */}
+            <div>
+              <label className="block text-sm font-medium mb-2">公告類型</label>
+              <Select value={editType} onValueChange={(value: any) => setEditType(value)}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="edm">
+                    <div className="flex items-center gap-2">
+                      <Megaphone className="w-4 h-4" />
+                      EDM
+                    </div>
+                  </SelectItem>
+                  <SelectItem value="exam_info">
+                    <div className="flex items-center gap-2">
+                      <Newspaper className="w-4 h-4" />
+                      考情
+                    </div>
+                  </SelectItem>
+                  <SelectItem value="reminder">
+                    <div className="flex items-center gap-2">
+                      <Bell className="w-4 h-4" />
+                      提醒
+                    </div>
+                  </SelectItem>
+                  <SelectItem value="recommendation">
+                    <div className="flex items-center gap-2">
+                      <Sparkles className="w-4 h-4" />
+                      推薦
+                    </div>
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            {/* 目標受眾選擇 */}
+            <div>
+              <label className="block text-sm font-medium mb-2">目標受眾</label>
+              <Select value={editTargetAudience} onValueChange={(value: any) => setEditTargetAudience(value)}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">全部學員</SelectItem>
+                  <SelectItem value="specific">特定學員</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            {/* 公告標題 */}
+            <div>
+              <label className="block text-sm font-medium mb-2">公告標題</label>
+              <Input
+                placeholder="請輸入公告標題"
+                value={editTitle}
+                onChange={(e) => setEditTitle(e.target.value)}
+              />
+            </div>
+
+            {/* 公告內容 */}
+            <div>
+              <label className="block text-sm font-medium mb-2">公告內容</label>
+              <Textarea
+                placeholder="請輸入公告內容"
+                value={editContent}
+                onChange={(e) => setEditContent(e.target.value)}
+                rows={6}
+              />
+            </div>
+
+            {/* 更新按鈕 */}
+            <div className="flex gap-2 justify-end">
+              <Button
+                variant="outline"
+                onClick={() => setIsEditDialogOpen(false)}
+              >
+                取消
+              </Button>
+              <Button
+                onClick={handleUpdateAnnouncement}
+                disabled={updateAnnouncementMutation.isPending}
+              >
+                {updateAnnouncementMutation.isPending ? "更新中..." : "更新公告"}
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

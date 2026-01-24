@@ -407,3 +407,40 @@
 
 ### Phase 3: 保存 checkpoint 並交付修復結果
 - [ ] 創建 checkpoint
+
+## 添加管理員公告管理功能（v3.19）
+
+### Phase 1: 設計公告資料庫 schema 和 API
+- [x] 在 drizzle/schema.ts 中創建 announcements 表（已存在）
+  - [x] id, title, content, type (edm/exam_info/reminder/recommendation)
+  - [x] createdAt, updatedAt, publishedAt
+  - [x] priority, isPinned, targetAudience
+- [x] 在 server/routers/announcement.ts 中添加公告 API（已存在）
+  - [x] announcement.getAllAnnouncements（列出所有公告，管理員專用）
+  - [x] announcement.createAnnouncement（創建公告）
+  - [x] announcement.updateAnnouncement（更新公告） ← 新增
+  - [x] announcement.deleteAnnouncement（刪除公告）
+  - [x] announcement.getAnnouncementById（獲取單個公告）
+- [x] 在 server/db.ts 中添加 updateAnnouncement 函數 ← 新增
+
+### Phase 2: 實現管理員公告管理頁面
+- [x] client/src/pages/AnnouncementManagement.tsx（已存在）
+  - [x] 公告列表（Card 顯示，按類型分類）
+  - [x] 新增公告表單（標題、內容、類型、目標受眾）
+  - [x] 編輯公告功能（Dialog 對話框） ← 新增
+  - [x] 刪除公告功能（確認對話框）
+- [x] 在 AdminDashboard.tsx 中添加「公告管理」導航按鈕 ← 新增
+- [x] 在 App.tsx 中註冊路由 /admin/announcements（已存在）
+
+### Phase 3: 測試公告功能並保存 checkpoint
+- [x] 編寫公告 API 的單元測試（已存在，7 個測試全部通過）
+  - [x] 創建公告
+  - [x] 獲取公告詳情
+  - [x] 獲取公告列表
+  - [x] 標記已讀
+  - [x] 獲取未讀數量
+  - [x] 刪除公告
+  - [x] 按類型篩選公告
+- [ ] 手動測試公告的新增、編輯、刪除功能
+- [ ] 手動測試學員後台的公告顯示
+- [ ] 創建 checkpoint

@@ -19,6 +19,7 @@ import {
   Loader2,
   MessageSquare,
   MessageCircle,
+  Megaphone,
   TrendingUp,
   Users,
 } from "lucide-react";
@@ -164,6 +165,10 @@ export default function AdminDashboard() {
             <Button variant="outline" onClick={() => setLocation("/admin/feedback")}>
               <MessageCircle className="w-4 h-4 mr-2" />
               意見回饋
+            </Button>
+            <Button variant="outline" onClick={() => setLocation("/admin/announcements")}>
+              <Megaphone className="w-4 h-4 mr-2" />
+              公告管理
             </Button>
             <Button variant="outline" onClick={() => setLocation("/dashboard")}>
               個人統計

@@ -2640,6 +2640,53 @@ export async function getUnreadAnnouncementCount(userId: number): Promise<number
 }
 
 /**
+ * 更新公告
+ */
+export async function updateAnnouncement(
+  id: number,
+  updates: {
+    type?: "edm" | "exam_info" | "reminder" | "recommendation";
+    title?: string;
+    content?: string;
+    targetAudience?: "all" | "specific";
+    targetUserIds?: number[] | null;
+    expiresAt?: number | null;
+  }
+) {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database not available");
+  }
+
+  // 準備更新數據，只更新提供的欄位
+  const updateData: any = {};
+  
+  if (updates.type !== undefined) updateData.type = updates.type;
+  if (updates.title !== undefined) updateData.title = updates.title;
+  if (updates.content !== undefined) updateData.content = updates.content;
+  if (updates.targetAudience !== undefined) updateData.targetAudience = updates.targetAudience;
+  if (updates.targetUserIds !== undefined) updateData.targetUserIds = updates.targetUserIds;
+  if (updates.expiresAt !== undefined) {
+    updateData.expiresAt = updates.expiresAt ? new Date(updates.expiresAt) : null;
+  }
+
+  // 更新公告
+  await db
+    .update(announcements)
+    .set(updateData)
+    .where(eq(announcements.id, id));
+
+  // 返回更新後的公告
+  const updatedAnnouncement = await db
+    .select()
+    .from(announcements)
+    .where(eq(announcements.id, id))
+    .limit(1);
+
+  return updatedAnnouncement[0];
+}
+
+/**
  * 刪除公告
  */
 export async function deleteAnnouncement(id: number) {
