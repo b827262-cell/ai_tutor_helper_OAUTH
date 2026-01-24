@@ -220,6 +220,7 @@ export function KnowledgeBase() {
         }));
 
         // 調用 API（後端會處理 S3 上傳）
+        console.log('[Frontend] Calling uploadPdfMutation.mutateAsync...');
         const result = await uploadPdfMutation.mutateAsync({
           title: file.name.replace('.pdf', ''), // 使用檔案名作為標題
           category: uploadCategory,
@@ -232,6 +233,7 @@ export function KnowledgeBase() {
           fileBuffer,
           keepOriginalPdf, // 傳遞保留原始 PDF 選項
         });
+        console.log('[Frontend] uploadPdfMutation.mutateAsync completed:', result);
         
         // 更新狀態為成功（100%）
         setUploadProgress(prev => ({
@@ -368,7 +370,6 @@ export function KnowledgeBase() {
             管理公司內部教材和講義
           </p>
         </div>
-        
         <div className="flex items-center gap-2">
           <Button variant="outline" onClick={() => setLocation("/admin/pdf-categories")}>
             <Settings className="mr-2 h-4 w-4" />
@@ -407,7 +408,7 @@ export function KnowledgeBase() {
                     </SelectTrigger>
                     <SelectContent>
                       {categories && categories.length > 0 ? (
-                        categories.map((cat: any) => (
+                        categories.filter((cat: any) => cat && cat.id && cat.name).map((cat: any) => (
                           <SelectItem key={cat.id} value={cat.name}>
                             {cat.displayName}
                           </SelectItem>

@@ -1,0 +1,50 @@
+{
+  "query": "SELECT id, title, category, pageCount, status, createdAt FROM knowledge_base_pdfs ORDER BY createdAt DESC LIMIT 10;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, title, category, pageCount, status, createdAt FROM knowledge_base_pdfs ORDER BY createdAt DESC LIMIT 10;",
+  "rows": [
+    {
+      "id": "210031",
+      "title": "115初等-統計學大意",
+      "category": "math",
+      "pageCount": "0",
+      "status": "pending",
+      "createdAt": "2026-01-24 04:05:21"
+    },
+    {
+      "id": "210030",
+      "title": "115初等-經濟學大意",
+      "category": "math",
+      "pageCount": "0",
+      "status": "pending",
+      "createdAt": "2026-01-24 04:03:42"
+    },
+    {
+      "id": "210029",
+      "title": "115初等-資料處理大意",
+      "category": "math",
+      "pageCount": "0",
+      "status": "pending",
+      "createdAt": "2026-01-24 03:59:41"
+    },
+    {
+      "id": "210027",
+      "title": "115初等-經濟學大意",
+      "category": "medical",
+      "pageCount": "4",
+      "status": "completed",
+      "createdAt": "2026-01-24 03:25:05"
+    },
+    {
+      "id": "210026",
+      "title": "115初等-統計學大意",
+      "category": "math",
+      "pageCount": "8",
+      "status": "completed",
+      "createdAt": "2026-01-24 03:14:04"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttitle\tcategory\tpageCount\tstatus\tcreatedAt\n210031\t115初等-統計學大意\tmath\t0\tpending\t2026-01-24 04:05:21\n210030\t115初等-經濟學大意\tmath\t0\tpending\t2026-01-24 04:03:42\n210029\t115初等-資料處理大意\tmath\t0\tpending\t2026-01-24 03:59:41\n210027\t115初等-經濟學大意\tmedical\t4\tcompleted\t2026-01-24 03:25:05\n210026\t115初等-統計學大意\tmath\t8\tcompleted\t2026-01-24 03:14:04\n",
+  "stderr": "",
+  "execution_time_ms": 1612
+}

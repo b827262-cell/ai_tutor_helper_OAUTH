@@ -1,0 +1,125 @@
+/**
+ * PDF 上傳和解析模組
+ * 
+ * 這個模組負責處理 PDF 文件的上傳、S3 存儲和自動解析
+ */
+
+import { z } from "zod";
+import { TRPCError } from "@trpc/server";
+import { storagePut } from "./storage";
+import { parsePdf } from "./pdfParser";
+import * as db from "./db";
+
+// 輸入參數的 Zod schema
+export const uploadPdfInputSchema = z.object({
+  title: z.string(),
+  category: z.string(),
+  subject: z.string().optional(),
+  description: z.string().optional(),
+  fileName: z.string(),
+  fileUrl: z.string(),
+  fileKey: z.string(),
+  fileSize: z.number(),
+  fileBuffer: z.string(), // Base64 encoded
+  keepOriginalPdf: z.boolean().optional().default(true),
+});
+
+export type UploadPdfInput = z.infer<typeof uploadPdfInputSchema>;
+
+// 返回值的類型
+export interface UploadPdfResult {
+  success: boolean;
+  id: number;
+  status: "completed" | "failed" | "pending";
+  pageCount: number;
+}
+
+/**
+ * 上傳 PDF 並自動解析
+ */
+export async function uploadPdfHandler(
+  input: UploadPdfInput,
+  userId: number
+): Promise<UploadPdfResult> {
+  console.log(`\n========== [uploadPdfHandler] START ==========`);
+  console.log(`[uploadPdfHandler] User ID: ${userId}`);
+  console.log(`[uploadPdfHandler] File: ${input.fileName}, Size: ${input.fileSize} bytes`);
+
+  try {
+    // 1. 解碼 Base64
+    const pdfBuffer = Buffer.from(input.fileBuffer, "base64");
+    console.log(`[uploadPdfHandler] Buffer decoded: ${pdfBuffer.length} bytes`);
+
+    // 2. 上傳到 S3
+    console.log(`[uploadPdfHandler] Uploading to S3...`);
+    const { url: fileUrl } = await storagePut(input.fileKey, pdfBuffer, "application/pdf");
+    console.log(`[uploadPdfHandler] S3 upload completed: ${fileUrl}`);
+
+    // 3. 上傳原始 PDF（如果需要）
+    let originalPdfUrl: string | undefined;
+    let originalPdfKey: string | undefined;
+    if (input.keepOriginalPdf) {
+      const key = `knowledge-base/original/${Date.now()}-${input.fileName}`;
+      const { url } = await storagePut(key, pdfBuffer, "application/pdf");
+      originalPdfUrl = url;
+      originalPdfKey = key;
+      console.log(`[uploadPdfHandler] Original PDF uploaded: ${originalPdfUrl}`);
+    }
+
+    // 4. 解析 PDF
+    console.log(`[uploadPdfHandler] Parsing PDF...`);
+    let pageCount = 0;
+    let extractedContent = "";
+    let status: "completed" | "failed" | "pending" = "pending";
+
+    try {
+      const parseResult = await parsePdf(pdfBuffer);
+      pageCount = parseResult.pageCount;
+      extractedContent = parseResult.extractedContent;
+      status = "completed";
+      console.log(`[uploadPdfHandler] Parse SUCCESS: ${pageCount} pages, ${extractedContent.length} chars`);
+    } catch (error) {
+      console.error(`[uploadPdfHandler] Parse FAILED:`, error);
+      status = "failed";
+    }
+
+    // 5. 保存到資料庫
+    console.log(`[uploadPdfHandler] Saving to database...`);
+    const result = await db.createKnowledgeBasePdf({
+      title: input.title,
+      category: input.category,
+      subject: input.subject,
+      description: input.description,
+      fileName: input.fileName,
+      fileUrl,
+      fileKey: input.fileKey,
+      originalPdfUrl,
+      originalPdfKey,
+      fileSize: input.fileSize,
+      pageCount,
+      extractedContent,
+      status,
+      uploadedBy: userId,
+    });
+
+    // 6. 返回結果
+    const returnValue: UploadPdfResult = {
+      success: true,
+      id: result.insertId,
+      status,
+      pageCount,
+    };
+
+    console.log(`[uploadPdfHandler] SUCCESS! Returning:`, JSON.stringify(returnValue));
+    console.log(`========== [uploadPdfHandler] END ==========\n`);
+
+    return returnValue;
+  } catch (error) {
+    console.error(`[uploadPdfHandler] ERROR:`, error);
+    console.log(`========== [uploadPdfHandler] END (ERROR) ==========\n`);
+    throw new TRPCError({
+      code: "INTERNAL_SERVER_ERROR",
+      message: error instanceof Error ? error.message : "Unknown error",
+    });
+  }
+}
