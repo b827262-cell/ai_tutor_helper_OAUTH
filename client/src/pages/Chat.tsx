@@ -896,7 +896,7 @@ export default function Chat() {
                 </div>
               )}
 
-              <div className="h-full p-4">
+              <div className="h-full p-4 pb-[200px] md:pb-4">
                 {messagesQuery.isLoading ? (
                   <div className="flex items-center justify-center h-full">
                     <Loader2 className="w-8 h-8 animate-spin" />
@@ -1051,7 +1051,7 @@ export default function Chat() {
             </div>
 
             {/* 輸入區域 */}
-            <div className="border-t border-border p-4">
+            <div className="border-t border-border p-4 bg-background" style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom))' }}>
               {/* 提示系統 */}
               {teachingMode === "socratic" && (
                 <div className="mb-0">

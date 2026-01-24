@@ -301,3 +301,21 @@
 - [ ] 驗證串流回應穩定性
 - [ ] 驗證 RAG 快取效果
 - [ ] 創建 checkpoint
+
+## 修復手機版 RWD 問題（v3.14）
+
+### Phase 1: 修復手機版對話輸入框被遮住的問題
+- [x] 檢查 Chat.tsx 的 CSS 樣式
+- [x] 修改輸入框的定位方式（fixed bottom）
+- [x] 添加 safe-area-inset-bottom 支援
+- [x] 調整訊息列表的 padding-bottom，避免被輸入框遮住
+- [ ] 測試不同手機尺寸的顯示效果
+
+### Phase 2: 測試手機版對話功能
+- [ ] 測試手機版輸入框是否可見
+- [ ] 測試手機版語音功能
+- [ ] 測試手機版錄音功能
+- [ ] 測試手機版圖片上傳功能
+
+### Phase 3: 保存 checkpoint 並交付
+- [ ] 創建 checkpoint
