@@ -2268,6 +2268,7 @@ export const appRouter = router({
         const allPreviewQuestions: any[] = [];
         const allImageUrls: string[] = [];
         const pdfInfos: any[] = [];
+        const failedPdfs: { id: number; name: string; error: string }[] = [];
         let totalValid = 0;
         let totalIncomplete = 0;
         let totalNeedsReview = 0;
@@ -2397,7 +2398,24 @@ export const appRouter = router({
 
             console.log(`[batchExtractQuestions] PDF ${pdfId} (「${pdf.title}」) 識別到 ${previewQuestions.length} 道題目`);
           } catch (error) {
+            const errorMessage = error instanceof Error ? error.message : '未知錯誤';
             console.error(`[batchExtractQuestions] PDF ${pdfId} 處理失敗:`, error);
+            
+            // 記錄失敗的 PDF
+            try {
+              const pdf = await db.getKnowledgeBasePdfById(pdfId);
+              failedPdfs.push({
+                id: pdfId,
+                name: pdf?.title || `PDF ${pdfId}`,
+                error: errorMessage,
+              });
+            } catch {
+              failedPdfs.push({
+                id: pdfId,
+                name: `PDF ${pdfId}`,
+                error: errorMessage,
+              });
+            }
           }
         }
 
@@ -2412,14 +2430,25 @@ export const appRouter = router({
 
         console.log(`[batchExtractQuestions] 總計識別 ${totalQuestions} 道題目，來自 ${pdfInfos.length} 個 PDF`);
 
+        // 生成結果消息
+        let message = `識別到 ${totalQuestions} 道考題（來自 ${pdfInfos.length} 個 PDF）`;
+        if (failedPdfs.length > 0) {
+          message += `，${failedPdfs.length} 個 PDF 處理失敗`;
+        }
+        message += '，請確認後儲存';
+
         return {
           success: true,
-          message: `識別到 ${totalQuestions} 道考題（來自 ${pdfInfos.length} 個 PDF），請確認後儲存`,
+          message,
           questionsExtracted: totalQuestions,
           previewQuestions: allPreviewQuestions,
           validationSummary: validationSummary,
           imageUrls: allImageUrls,
           pdfInfos: pdfInfos,
+          failedPdfs: failedPdfs,
+          successCount: pdfInfos.length,
+          failureCount: failedPdfs.length,
+          totalCount: input.pdfIds.length,
         };
       }),
 

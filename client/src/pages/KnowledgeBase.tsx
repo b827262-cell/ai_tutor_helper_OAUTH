@@ -8,6 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
+import { Progress } from "@/components/ui/progress";
 import { Upload, Trash2, FileText, Search, Settings, Loader2 } from "lucide-react";
 import { useLocation } from "wouter";
 import { QuestionPreviewDialog } from "@/components/QuestionPreviewDialog";
@@ -27,8 +28,27 @@ export function KnowledgeBase() {
   const [isSearchMode, setIsSearchMode] = useState(false);
   const [selectedPdfIds, setSelectedPdfIds] = useState<Set<number>>(new Set());
   const [isBatchExtracting, setIsBatchExtracting] = useState(false);
-  const [batchProgress, setBatchProgress] = useState({ current: 0, total: 0 });
+  const [batchProgress, setBatchProgress] = useState<{
+    current: number;
+    total: number;
+    currentPdfName?: string;
+    status: 'idle' | 'processing' | 'completed' | 'failed';
+  }>({ current: 0, total: 0, status: 'idle' });
   const [extractingPdfIds, setExtractingPdfIds] = useState<Set<number>>(new Set()); // 追蹤正在拆解的 PDF ID
+  
+  // 批次操作歷史記錄
+  interface BatchOperationHistory {
+    id: string;
+    type: 'extract' | 'delete';
+    timestamp: Date;
+    totalCount: number;
+    successCount: number;
+    failureCount: number;
+    successList: string[];
+    failureList: { name: string; error: string }[];
+  }
+  const [operationHistory, setOperationHistory] = useState<BatchOperationHistory[]>([]);
+  const [isHistoryDialogOpen, setIsHistoryDialogOpen] = useState(false);
   const [isPreviewDialogOpen, setIsPreviewDialogOpen] = useState(false);
   const [previewData, setPreviewData] = useState<any>(null);
   const [isExtractConfigDialogOpen, setIsExtractConfigDialogOpen] = useState(false);
@@ -291,13 +311,34 @@ export function KnowledgeBase() {
       setIsPreviewDialogOpen(true);
       toast.success(data.message);
       setIsBatchExtracting(false);
-      setBatchProgress({ current: 0, total: 0 });
-      setExtractingPdfIds(new Set()); // 清除正在拆解的 PDF ID
+      setBatchProgress({ current: 0, total: 0, status: 'idle' });
+      setExtractingPdfIds(new Set()); // 清除正在拂解的 PDF ID
+      
+      // 添加到歷史記錄
+      if (data.totalCount && data.totalCount > 0) {
+        const successList = data.pdfInfos?.map((info: any) => info.title) || [];
+        const failureList = data.failedPdfs?.map((pdf: any) => ({
+          name: pdf.name,
+          error: pdf.error,
+        })) || [];
+        
+        const historyEntry: BatchOperationHistory = {
+          id: Date.now().toString(),
+          type: 'extract',
+          timestamp: new Date(),
+          totalCount: data.totalCount,
+          successCount: data.successCount || 0,
+          failureCount: data.failureCount || 0,
+          successList,
+          failureList,
+        };
+        setOperationHistory(prev => [historyEntry, ...prev]);
+      }
     },
     onError: (error) => {
       toast.error(`批次拆解失敗：${error.message}`);
       setIsBatchExtracting(false);
-      setBatchProgress({ current: 0, total: 0 });
+      setBatchProgress({ current: 0, total: 0, status: 'idle' });
       setExtractingPdfIds(new Set()); // 清除正在拆解的 PDF ID
     },
   });
@@ -318,7 +359,7 @@ export function KnowledgeBase() {
     const pdfsToExtract = Array.from(selectedPdfIds);
 
     setIsBatchExtracting(true);
-    setBatchProgress({ current: 0, total: pdfsToExtract.length });
+    setBatchProgress({ current: 0, total: pdfsToExtract.length, status: 'processing' });
     // 添加正在拆解的 PDF ID
     setExtractingPdfIds(new Set(pdfsToExtract));
     
@@ -327,7 +368,7 @@ export function KnowledgeBase() {
     const progressInterval = setInterval(() => {
       if (currentProgress < pdfsToExtract.length && isBatchExtracting) {
         currentProgress++;
-        setBatchProgress({ current: currentProgress, total: pdfsToExtract.length });
+        setBatchProgress({ current: currentProgress, total: pdfsToExtract.length, status: 'processing' });
       } else {
         clearInterval(progressInterval);
       }
@@ -358,25 +399,65 @@ export function KnowledgeBase() {
       return;
     }
 
+    const pdfsToDelete = Array.from(selectedPdfIds);
+    const pdfMap = new Map(displayPdfs?.filter(p => p && p.id).map(p => [p.id, p.title]) || []);
+    
     let successCount = 0;
     let errorCount = 0;
+    const successList: string[] = [];
+    const failureList: { name: string; error: string }[] = [];
 
-    for (const pdfId of Array.from(selectedPdfIds)) {
+    // 設置進度條
+    setBatchProgress({ current: 0, total: pdfsToDelete.length, status: 'processing' });
+
+    for (let i = 0; i < pdfsToDelete.length; i++) {
+      const pdfId = pdfsToDelete[i];
+      const pdfName = pdfMap.get(pdfId) || `PDF ${pdfId}`;
+      
+      // 更新當前處理的 PDF
+      setBatchProgress({ 
+        current: i, 
+        total: pdfsToDelete.length, 
+        currentPdfName: pdfName,
+        status: 'processing' 
+      });
+
       try {
         await deletePdfMutation.mutateAsync({ id: pdfId });
         successCount++;
+        successList.push(pdfName);
       } catch (error) {
+        const errorMessage = error instanceof Error ? error.message : '未知錯誤';
         console.error(`PDF ${pdfId} 刪除失敗:`, error);
         errorCount++;
+        failureList.push({ name: pdfName, error: errorMessage });
       }
     }
 
-    if (successCount > 0) {
+    // 完成後重置進度條
+    setBatchProgress({ current: 0, total: 0, status: 'idle' });
+
+    // 顯示結果摘要
+    if (successCount > 0 && errorCount === 0) {
       toast.success(`成功刪除 ${successCount} 個 PDF`);
+    } else if (successCount > 0 && errorCount > 0) {
+      toast.info(`成功刪除 ${successCount} 個，${errorCount} 個失敗`);
+    } else if (errorCount > 0) {
+      toast.error(`所有 PDF 刪除失敗`);
     }
-    if (errorCount > 0) {
-      toast.error(`${errorCount} 個 PDF 刪除失敗`);
-    }
+
+    // 將結果添加到歷史記錄
+    const historyEntry: BatchOperationHistory = {
+      id: Date.now().toString(),
+      type: 'delete',
+      timestamp: new Date(),
+      totalCount: pdfsToDelete.length,
+      successCount,
+      failureCount: errorCount,
+      successList,
+      failureList,
+    };
+    setOperationHistory(prev => [historyEntry, ...prev]);
 
     setSelectedPdfIds(new Set());
     refetch();
@@ -399,6 +480,21 @@ export function KnowledgeBase() {
           <Button variant="outline" onClick={() => setLocation("/admin/pdf-categories")}>
             <Settings className="mr-2 h-4 w-4" />
             類科管理
+          </Button>
+          
+          {/* 操作歷史按鈕 */}
+          <Button 
+            variant="outline" 
+            onClick={() => setIsHistoryDialogOpen(true)}
+            className="relative"
+          >
+            <FileText className="mr-2 h-4 w-4" />
+            操作歷史
+            {operationHistory.length > 0 && (
+              <span className="ml-1 px-1.5 py-0.5 text-xs bg-blue-500 text-white rounded-full">
+                {operationHistory.length}
+              </span>
+            )}
           </Button>
           
           {/* 批次處理流程按鈕 */}
@@ -487,6 +583,27 @@ export function KnowledgeBase() {
               ) : "2. 拆解/建索引"}
             </Button>
           </div>
+          
+          {/* 批次操作進度條 */}
+          {batchProgress.status === 'processing' && batchProgress.total > 0 && (
+            <div className="px-4 py-3 bg-blue-50 border border-blue-200 rounded-lg">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-sm font-medium text-blue-900">
+                  {batchProgress.currentPdfName ? 
+                    `正在處理：${batchProgress.currentPdfName}` : 
+                    '正在處理...'}
+                </span>
+                <span className="text-sm text-blue-700">
+                  {batchProgress.current}/{batchProgress.total}
+                </span>
+              </div>
+              <Progress 
+                value={(batchProgress.current / batchProgress.total) * 100} 
+                className="h-2"
+              />
+            </div>
+          )}
+          
           <Dialog open={isUploadDialogOpen} onOpenChange={setIsUploadDialogOpen}>
             <DialogTrigger asChild>
               <Button>
@@ -940,6 +1057,99 @@ export function KnowledgeBase() {
         onOpenChange={setIsExtractConfigDialogOpen}
         onConfirm={handleConfirmExtract}
       />
+
+      {/* 操作歷史對話框 */}
+      <Dialog open={isHistoryDialogOpen} onOpenChange={setIsHistoryDialogOpen}>
+        <DialogContent className="max-w-4xl max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>批次操作歷史</DialogTitle>
+            <DialogDescription>
+              查看批次拆解和批次刪除的歷史記錄
+            </DialogDescription>
+          </DialogHeader>
+          
+          {operationHistory.length === 0 ? (
+            <div className="py-12 text-center text-muted-foreground">
+              尚無操作歷史記錄
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {operationHistory.map((history) => (
+                <Card key={history.id}>
+                  <CardHeader>
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <CardTitle className="text-base">
+                          {history.type === 'delete' ? '批次刪除' : '批次拆解'}
+                        </CardTitle>
+                        <span className="text-sm text-muted-foreground">
+                          {history.timestamp.toLocaleString('zh-TW', {
+                            year: 'numeric',
+                            month: '2-digit',
+                            day: '2-digit',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-4 text-sm">
+                        <span className="text-green-600">
+                          成功: {history.successCount}
+                        </span>
+                        {history.failureCount > 0 && (
+                          <span className="text-red-600">
+                            失敗: {history.failureCount}
+                          </span>
+                        )}
+                        <span className="text-muted-foreground">
+                          總計: {history.totalCount}
+                        </span>
+                      </div>
+                    </div>
+                  </CardHeader>
+                  <CardContent>
+                    {/* 成功列表 */}
+                    {history.successList.length > 0 && (
+                      <div className="mb-4">
+                        <h4 className="text-sm font-medium text-green-600 mb-2">
+                          成功 ({history.successList.length})
+                        </h4>
+                        <div className="text-sm text-muted-foreground space-y-1">
+                          {history.successList.slice(0, 5).map((name, idx) => (
+                            <div key={idx}>• {name}</div>
+                          ))}
+                          {history.successList.length > 5 && (
+                            <div className="text-xs text-muted-foreground">
+                              ... 及其他 {history.successList.length - 5} 個
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                    
+                    {/* 失敗列表 */}
+                    {history.failureList.length > 0 && (
+                      <div>
+                        <h4 className="text-sm font-medium text-red-600 mb-2">
+                          失敗 ({history.failureList.length})
+                        </h4>
+                        <div className="text-sm space-y-2">
+                          {history.failureList.map((item, idx) => (
+                            <div key={idx} className="p-2 bg-red-50 rounded">
+                              <div className="font-medium text-red-900">{item.name}</div>
+                              <div className="text-xs text-red-600 mt-1">{item.error}</div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
