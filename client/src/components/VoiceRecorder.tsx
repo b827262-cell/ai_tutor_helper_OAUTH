@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Mic, Square, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { trpc } from "@/lib/trpc";
 
 interface VoiceRecorderProps {
   onTranscript: (text: string) => void;
@@ -14,6 +15,9 @@ export function VoiceRecorder({ onTranscript, onError, className }: VoiceRecorde
   const [isProcessing, setIsProcessing] = useState(false);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
+  
+  // 語音識別 mutation
+  const transcribeMutation = trpc.voice.transcribe.useMutation();
 
   // 開始錄音
   const startRecording = async () => {
@@ -66,23 +70,14 @@ export function VoiceRecorder({ onTranscript, onError, className }: VoiceRecorde
         const base64Data = base64Audio.split(",")[1]; // 移除 "data:audio/webm;base64," 前綴
 
         // 調用後端 API 進行語音識別
-        const response = await fetch("/api/trpc/voice.transcribe", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            audioBase64: base64Data,
-            filename: `recording-${Date.now()}.webm`,
-          }),
+        const result = await transcribeMutation.mutateAsync({
+          audioBase64: base64Data,
+          filename: `recording-${Date.now()}.webm`,
         });
-
-        const result = await response.json();
         
-        if (result.result?.data?.success) {
-          const transcribedText = result.result.data.text;
-          console.log("[VoiceRecorder] Transcribed:", transcribedText);
-          onTranscript(transcribedText);
+        if (result.success) {
+          console.log("[VoiceRecorder] Transcribed:", result.text);
+          onTranscript(result.text);
         } else {
           throw new Error("語音識別失敗");
         }

@@ -133,6 +133,7 @@ export default function Chat() {
     },
   });
   const uploadFileMutation = trpc.conversation.uploadFile.useMutation();
+  const transcribeMutation = trpc.voice.transcribe.useMutation();
   const deleteConversationMutation = trpc.conversation.delete.useMutation({
     onSuccess: () => {
       utils.conversation.list.invalidate();
@@ -537,12 +538,19 @@ export default function Chat() {
         const base64Data = e.target?.result as string;
         const base64 = base64Data.split(',')[1];
 
-        // 使用已定義的 mutation
-        // transcribeMutation.mutate({
-        //   audioData: base64,
-        //   mimeType: 'audio/webm',
-        // });
-        toast.info('語音轉文字功能開發中');
+        // 使用 tRPC mutation 進行語音識別
+        const result = await transcribeMutation.mutateAsync({
+          audioBase64: base64,
+          filename: `recording-${Date.now()}.webm`,
+        });
+        
+        if (result.success) {
+          // 將識別的文字填入輸入框
+          setMessage(result.text);
+          toast.success('語音轉文字完成');
+        } else {
+          toast.error('語音識別失敗');
+        }
       };
       reader.readAsDataURL(audioBlob);
     } catch (error) {
