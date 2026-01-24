@@ -96,12 +96,18 @@ export function KnowledgeBase() {
   // 拆解考題 mutation
   const extractQuestionsMutation = trpc.knowledgeBase.extractQuestions.useMutation({
     onSuccess: (data) => {
+      console.log('[extractQuestions] API 返回数据：', data);
+      console.log('[extractQuestions] pdfInfo:', data.pdfInfo);
+      console.log('[extractQuestions] previewQuestions 数量:', data.previewQuestions?.length);
+      console.log('[extractQuestions] validationSummary:', data.validationSummary);
+      
       // 顯示預覽對話框
       setPreviewData(data);
       setIsPreviewDialogOpen(true);
       toast.success(data.message);
     },
     onError: (error) => {
+      console.error('[extractQuestions] 错误：', error);
       toast.error(`拆解失敗：${error.message}`);
     },
   });
@@ -306,10 +312,24 @@ export function KnowledgeBase() {
   // 批次拆解 mutation
   const batchExtractQuestionsMutation = trpc.knowledgeBase.batchExtractQuestions.useMutation({
     onSuccess: (data) => {
-      // 顯示預覽對話框
-      setPreviewData(data);
-      setIsPreviewDialogOpen(true);
-      toast.success(data.message);
+      console.log('[batchExtractQuestions] API 返回数据：', data);
+      console.log('[batchExtractQuestions] pdfInfo:', data.pdfInfo);
+      console.log('[batchExtractQuestions] pdfInfos:', data.pdfInfos);
+      console.log('[batchExtractQuestions] previewQuestions 数量:', data.previewQuestions?.length);
+      console.log('[batchExtractQuestions] validationSummary:', data.validationSummary);
+
+      if (data.success && data.previewQuestions && data.previewQuestions.length > 0) {
+        toast.success(data.message || '題目拆解完成');
+        // 設置預覽數據（使用 pdfInfos[0] 作為 pdfInfo）
+        const pdfInfo = data.pdfInfo || (data.pdfInfos && data.pdfInfos.length > 0 ? data.pdfInfos[0] : null);
+        setPreviewData({
+          ...data,
+          pdfInfo: pdfInfo,
+        });
+        // 打開預覽對話框
+        setIsPreviewDialogOpen(true);
+      }
+      
       setIsBatchExtracting(false);
       setBatchProgress({ current: 0, total: 0, status: 'idle' });
       setExtractingPdfIds(new Set()); // 清除正在拂解的 PDF ID
@@ -995,6 +1015,28 @@ export function KnowledgeBase() {
                   {parsePdfContentMutation.isPending ? "解析中..." : "解析"}
                 </Button>
               ) : null}
+              {/* 拆解題目按鈕（僅在已解析且未拆解時顯示） */}
+              {pdf.status === "completed" && (pdf as any).extractedQuestionCount === 0 && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    toast.info(`正在拆解「${pdf.title}」的題目，請稍候...`);
+                    extractQuestionsMutation.mutate({ pdfId: pdf.id });
+                  }}
+                  disabled={extractQuestionsMutation.isPending}
+                  title="使用 AI 辨識拆解題目"
+                  className="text-blue-600 hover:text-blue-700 hover:bg-blue-50"
+                >
+                  {extractQuestionsMutation.isPending ? (
+                    <Loader2 className="w-4 h-4 mr-1 animate-spin" />
+                  ) : (
+                    <Settings className="w-4 h-4 mr-1" />
+                  )}
+                  {extractQuestionsMutation.isPending ? "拆解中..." : "拆解題目"}
+                </Button>
+              )}
+              {/* 查看內容按鈕 */}
               <Button
                 variant="ghost"
                 size="sm"
@@ -1007,6 +1049,7 @@ export function KnowledgeBase() {
               >
                 <FileText className="w-4 h-4" />
               </Button>
+              {/* 刪除按鈕 */}
               <Button
                 variant="ghost"
                 size="sm"
@@ -1036,7 +1079,7 @@ export function KnowledgeBase() {
       )}
 
       {/* 題目預覽對話框 */}
-      {previewData && previewData.pdfInfo && (
+      {previewData && previewData.pdfInfo && previewData.previewQuestions && previewData.previewQuestions.length > 0 && (
         <QuestionPreviewDialog
           open={isPreviewDialogOpen}
           onOpenChange={setIsPreviewDialogOpen}

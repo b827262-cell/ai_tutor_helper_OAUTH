@@ -2105,22 +2105,23 @@ export const appRouter = router({
           throw new Error("PDF 不存在");
         }
 
-        // 獲取 PDF 文字內容（從 extractedContent 欄位）
-        if (!pdf.extractedContent) {
-          throw new Error("此 PDF 尚未解析，請先解析 PDF 後再拆解考題");
+        // 確認 PDF 檔案存在
+        if (!pdf.fileUrl) {
+          throw new Error("PDF 檔案 URL 不存在");
         }
 
-        const textContent = pdf.extractedContent;
-        console.log(`[extractQuestions] Extracted text from PDF ${input.pdfId}, length: ${textContent.length}`);
+        console.log(`[extractQuestions] 開始拆解 PDF ${input.pdfId}，使用 Vision API 辨識`);
         
-        // 注意：當前不支援頁面範圍選擇，因為 extractedContent 是全文內容
-        if (input.pageRange) {
-          console.warn(`[extractQuestions] 頁面範圍選擇功能當前不可用，將處理全文內容`);
-        }
-
-        // 使用新的題目解析模組
-        const { parseQuestionsFromText } = await import("./questionParser");
-        const parseResult = await parseQuestionsFromText(textContent);
+        // 步驟 1：將 PDF 轉換成圖片並上傳到 S3
+        const { convertPdfToImages } = await import("./pdfToImage");
+        console.log(`[extractQuestions] 正在將 PDF 轉換成圖片...`);
+        const imageUrls = await convertPdfToImages(pdf.fileUrl, input.pdfId);
+        console.log(`[extractQuestions] PDF 已轉換成 ${imageUrls.length} 張圖片`);
+        
+        // 步驟 2：使用 Vision API 解析題目
+        const { parseQuestionsFromImages } = await import("./questionParser");
+        const textContent = pdf.extractedContent || undefined; // 提供文字內容作為輔助（可選）
+        const parseResult = await parseQuestionsFromImages(imageUrls, textContent);
         
         if (!parseResult.success || parseResult.questions.length === 0) {
           throw new Error(`題目解析失敗：${parseResult.errors?.join(", ") || "未知錯誤"}`);
@@ -2130,22 +2131,82 @@ export const appRouter = router({
 
         // 準備預覽數據（扁平化題組結構）
         const previewQuestions: any[] = [];
+        let validCount = 0;
+        let incompleteCount = 0;
+        let needsReviewCount = 0;
+        
+        // 類型轉換函數：AI 解析類型 -> 資料庫類型
+        const convertQuestionType = (aiType: string): "multiple_choice" | "short_answer" | "essay" => {
+          if (aiType === "single_choice" || aiType === "multiple_choice") {
+            return "multiple_choice";
+          } else if (aiType === "fill_blank" || aiType === "calculation") {
+            return "short_answer";
+          } else {
+            return "essay";
+          }
+        };
+        
+        // 驗證題目的函數
+        const validateQuestion = (q: any) => {
+          const issues: string[] = [];
+          const warnings: string[] = [];
+          
+          // 檢查必填欄位
+          if (!q.content || q.content.trim() === "") {
+            issues.push("題目內容不可為空");
+          }
+          
+          // 檢查選擇題的選項
+          if (q.questionType === "multiple_choice") {
+            const hasOptions = q.options && q.options.length > 0;
+            if (!hasOptions) {
+              issues.push("選擇題必須有選項");
+            }
+            if (!q.answer || q.answer.trim() === "") {
+              warnings.push("建議填寫答案");
+            }
+          }
+          
+          // 檢查圖片描述
+          if (q.hasImage && (!q.imageDescription || q.imageDescription.trim() === "")) {
+            warnings.push("建議添加圖片描述");
+          }
+          
+          // 決定驗證狀態
+          let validationStatus: "valid" | "incomplete" | "needs_review";
+          if (issues.length > 0) {
+            validationStatus = "incomplete";
+            incompleteCount++;
+          } else if (warnings.length > 0) {
+            validationStatus = "needs_review";
+            needsReviewCount++;
+          } else {
+            validationStatus = "valid";
+            validCount++;
+          }
+          
+          return { validationStatus, validationIssues: issues, validationWarnings: warnings };
+        };
         
         for (const q of parseResult.questions) {
           // 處理題組
           if (q.isGroupQuestion && q.subQuestions && q.subQuestions.length > 0) {
             // 添加題組本身（用於顯示題幹）
+            const groupValidation = validateQuestion(q);
             previewQuestions.push({
-              questionNumber: q.questionNumber,
-              questionType: q.questionType,
-              content: q.content,
+              number: q.questionNumber,
+              question: q.content,
+              type: convertQuestionType(q.questionType),
+              score: q.score?.toString() || "0",
               isGroupQuestion: true,
               groupStem: q.groupStem || q.content,
-              groupName: q.groupName,
               hasImage: q.hasImage || false,
+              requiresDrawing: false,
               imageDescription: q.imageDescription || "",
               pdfId: input.pdfId,
               category: pdf.category || "未分類",
+              ...groupValidation,
+              isValid: groupValidation.validationStatus === "valid",
             });
             
             // 添加子題目
@@ -2159,23 +2220,26 @@ export const appRouter = router({
                 });
               }
               
+              const subValidation = validateQuestion(subQ);
               previewQuestions.push({
-                questionNumber: subQ.questionNumber,
-                questionType: subQ.questionType,
-                content: subQ.content,
+                number: subQ.questionNumber,
+                question: subQ.content,
+                type: convertQuestionType(subQ.questionType),
+                score: subQ.score?.toString() || "0",
                 optionA: optionsMap.optionA || "",
                 optionB: optionsMap.optionB || "",
                 optionC: optionsMap.optionC || "",
                 optionD: optionsMap.optionD || "",
-                answer: subQ.answer || "",
-                explanation: subQ.explanation || "",
-                score: subQ.score,
+                correctAnswer: subQ.answer || "",
                 hasImage: subQ.hasImage || false,
+                requiresDrawing: false,
                 imageDescription: subQ.imageDescription || "",
                 isGroupQuestion: false,
                 parentGroupNumber: q.questionNumber,
                 pdfId: input.pdfId,
                 category: pdf.category || "未分類",
+                ...subValidation,
+                isValid: subValidation.validationStatus === "valid",
               });
             }
           } else {
@@ -2189,22 +2253,25 @@ export const appRouter = router({
               });
             }
             
+            const validation = validateQuestion(q);
             previewQuestions.push({
-              questionNumber: q.questionNumber,
-              questionType: q.questionType,
-              content: q.content,
+              number: q.questionNumber,
+              question: q.content,
+              type: convertQuestionType(q.questionType),
+              score: q.score?.toString() || "0",
               optionA: optionsMap.optionA || "",
               optionB: optionsMap.optionB || "",
               optionC: optionsMap.optionC || "",
               optionD: optionsMap.optionD || "",
-              answer: q.answer || "",
-              explanation: q.explanation || "",
-              score: q.score,
+              correctAnswer: q.answer || "",
               hasImage: q.hasImage || false,
+              requiresDrawing: false,
               imageDescription: q.imageDescription || "",
               isGroupQuestion: false,
               pdfId: input.pdfId,
               category: pdf.category || "未分類",
+              ...validation,
+              isValid: validation.validationStatus === "valid",
             });
           }
         }
@@ -2216,6 +2283,13 @@ export const appRouter = router({
           message: `識別到 ${parseResult.totalQuestions} 道考題，請確認後儲存`,
           questionsExtracted: parseResult.totalQuestions,
           previewQuestions: previewQuestions,
+          validationSummary: {
+            total: previewQuestions.length,
+            valid: validCount,
+            incomplete: incompleteCount,
+            needsReview: needsReviewCount,
+            validPercentage: previewQuestions.length > 0 ? Math.round((validCount / previewQuestions.length) * 100) : 0,
+          },
           pdfInfo: {
             id: pdf.id,
             title: pdf.title,
@@ -2500,6 +2574,13 @@ export const appRouter = router({
         }
         message += '，請確認後儲存';
 
+        // 為了兼容 QuestionPreviewDialog，添加 pdfInfo 欄位（使用第一個 PDF 的資訊）
+        const pdfInfo = pdfInfos.length > 0 ? {
+          id: pdfInfos[0].id,
+          title: pdfInfos.length === 1 ? pdfInfos[0].title : `${pdfInfos.length} 個 PDF`,
+          category: pdfInfos[0].category,
+        } : null;
+        
         return {
           success: true,
           message,
@@ -2507,6 +2588,7 @@ export const appRouter = router({
           previewQuestions: allPreviewQuestions,
           validationSummary: validationSummary,
           imageUrls: allImageUrls,
+          pdfInfo: pdfInfo, // 添加此欄位以兼容 QuestionPreviewDialog
           pdfInfos: pdfInfos,
           failedPdfs: failedPdfs,
           successCount: pdfInfos.length,

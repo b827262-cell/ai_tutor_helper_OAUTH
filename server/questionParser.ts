@@ -1,11 +1,13 @@
 /**
- * AI 輔助 PDF 題目辨識模組
+ * AI 輔助 PDF 題目辨識模組（使用 Vision API）
  * 
- * 使用 LLM 自動辨識 PDF 中的題目內容，支援：
- * - 選擇題自動解析
- * - 題組結構辨識
+ * 使用 LLM Vision API 直接「看」PDF 圖片，自動辨識題目內容，支援：
+ * - 選擇題自動解析（單選、多選）
+ * - 題組結構辨識（克漏字、閱讀測驗）
  * - 答案與解析提取
+ * - 表格題、圖表題處理
  * - 中英文混合試卷處理
+ * - 數學公式、特殊符號識別
  */
 
 import { invokeLLM } from "./_core/llm";
@@ -46,9 +48,301 @@ export interface ParseResult {
 }
 
 /**
- * 使用 LLM 解析 PDF 文字內容中的題目
+ * 使用 LLM Vision API 解析 PDF 圖片中的題目
+ * 
+ * @param imageUrls - PDF 每一頁的圖片 URL 陣列
+ * @param text - PDF 文字內容（可選，用於輔助辨識）
+ */
+export async function parseQuestionsFromImages(imageUrls: string[], text?: string): Promise<ParseResult> {
+  const systemPrompt = `你是一個專業的考試題目解析助手。你的任務是從給定的 PDF 圖片中提取考試題目，並以結構化的 JSON 格式輸出。
+
+**重要：你會收到多張 PDF 圖片，請按照順序解析所有頁面的題目，題號必須連續。**
+
+## 基本規則
+
+1. **題號辨識**：
+   - 識別每一道題目的題號（1, 2, 3... 或 (一), (二), (三)...）
+   - 題號必須連續，不要重複或跳號
+   - 如果 PDF 有多頁，題號應該跨頁連續
+
+2. **題目類型判斷**：
+   - single_choice：單選題（只有一個正確答案）
+   - multiple_choice：複選題（有多個正確答案）
+   - fill_blank：填空題（有空格 ___ 或 (  )）
+   - essay：申論題/問答題/簡答題（需要文字作答）
+   - calculation：計算題（需要數學計算）
+
+3. **題目內容提取**：
+   - 完整提取題幹文字
+   - 保留數學公式、特殊符號、上下標
+   - 如果題目包含表格，在 content 中描述表格結構和內容
+   - 如果題目包含圖表，設定 hasImage: true，並在 imageDescription 描述圖表內容
+
+4. **選項提取**（單選/複選題）：
+   - 識別選項標籤：(A), (B), (C), (D) 或 ①, ②, ③, ④ 或 1., 2., 3., 4.
+   - 完整提取每個選項的內容
+   - 如果選項包含圖片，設定 hasImage: true
+
+5. **答案提取**（如果 PDF 中有答案）：
+   - 單選題：答案為單一選項（如 "B"）
+   - 複選題：答案為多個選項（如 "AB" 或 "A,B"）
+   - 填空題：答案為填入的文字
+   - 如果 PDF 中沒有答案，answer 欄位留空
+
+## 題組結構識別（極度重要！）
+
+請特別注意以下題組類型：
+
+### 1. 克漏字測驗 (Cloze Test)
+- **特徵**：一篇文章中有多個編號空格（如 (21)___, (22)___, ...）
+- **處理方式**：
+  - 設定 isGroupQuestion: true
+  - groupName: "克漏字測驗" 或 "Cloze Test"
+  - groupStem: 存放完整文章內容（包含空格標記）
+  - subQuestions: 每個空格是一個子題，questionNumber 為空格編號
+
+### 2. 閱讀測驗 (Reading Comprehension)
+- **特徵**：一篇文章後面跟著多道問題
+- **處理方式**：
+  - 設定 isGroupQuestion: true
+  - groupName: "閱讀測驗" 或 "Reading Comprehension"
+  - groupStem: 存放完整文章內容
+  - subQuestions: 文章後的每個問題是一個子題
+
+### 3. 題組題（共用題幹）
+- **特徵**：多道題目共用同一個題幹（如圖表、表格、資料）
+- **處理方式**：
+  - 設定 isGroupQuestion: true
+  - groupStem: 存放共用的題幹內容
+  - subQuestions: 每個基於題幹的問題是一個子題
+
+### 4. 獨立題目（不是題組）
+- **特徵**：每題是獨立的，沒有共用題幹
+- **處理方式**：設定 isGroupQuestion: false
+
+## 特殊格式處理
+
+### 表格題
+- 在 content 中描述表格結構：「下表顯示...」
+- 使用 Markdown 表格格式描述表格內容
+- 設定 hasImage: true，imageDescription 描述表格
+
+### 圖表題
+- 在 content 中提到「如下圖」、「如圖所示」
+- 設定 hasImage: true
+- imageDescription 詳細描述圖表內容（座標軸、數據、趨勢等）
+
+### 數學公式
+- 保留原始格式：x², √2, ∫, ∑, π 等
+- 如果是複雜公式，使用 LaTeX 格式：$x^2 + y^2 = r^2$
+
+## 中英文混合試卷處理
+
+### 題號延續規則（最重要！）
+- **全卷題號必須連續**：如果中文部分有 25 題，英文部分應從第 26 題開始
+- **不要重新從 1 開始編號**：即使英文部分標題寫「1. In the title...」，也要根據全卷位置重新編號
+- **先計算前面的題目數量**：在解析後面的題目前，先確認前面有幾題
+
+## 輸出格式
+
+輸出格式必須是有效的 JSON，結構如下：
+
+\`\`\`json
+{
+  "questions": [
+    {
+      "questionNumber": 1,
+      "questionType": "single_choice",
+      "content": "下列何者不屬於公民參與的方式？",
+      "options": [
+        {"label": "A", "content": "投票選舉", "hasImage": false},
+        {"label": "B", "content": "參加公聽會", "hasImage": false},
+        {"label": "C", "content": "在家看電視", "hasImage": false},
+        {"label": "D", "content": "加入社區組織", "hasImage": false}
+      ],
+      "answer": "C",
+      "explanation": "在家看電視不是公民參與的方式",
+      "score": 2,
+      "hasImage": false,
+      "imageDescription": "",
+      "isGroupQuestion": false
+    },
+    {
+      "questionNumber": 2,
+      "questionType": "single_choice",
+      "content": "我國憲法規定，中華民國主權屬於何者？",
+      "options": [
+        {"label": "A", "content": "總統", "hasImage": false},
+        {"label": "B", "content": "國會", "hasImage": false},
+        {"label": "C", "content": "全體國民", "hasImage": false},
+        {"label": "D", "content": "政府", "hasImage": false}
+      ],
+      "answer": "C",
+      "explanation": "憲法第2條規定：中華民國之主權屬於國民全體",
+      "score": 2,
+      "hasImage": false,
+      "imageDescription": "",
+      "isGroupQuestion": false
+    }
+  ],
+  "totalQuestions": 2
+}
+\`\`\`
+
+**注意**：
+- 請確保輸出的 JSON 格式正確，可以被 JSON.parse() 解析
+- 所有欄位都必須符合上述結構
+- 如果某個欄位沒有值，使用空字串 "" 或 false，不要省略欄位`;
+
+  try {
+    // 構建 Vision API 的 messages
+    const imageContents = imageUrls.map(url => ({
+      type: "image_url" as const,
+      image_url: {
+        url: url,
+        detail: "high" as const  // 使用高解析度模式，確保能看清楚題目細節
+      }
+    }));
+
+    const userMessage = text 
+      ? `請解析以下 PDF 圖片中的考試題目。\n\n輔助文字內容（可能不完整，請以圖片為準）：\n${text.substring(0, 2000)}`
+      : `請解析以下 PDF 圖片中的考試題目。`;
+
+    const response = await invokeLLM({
+      messages: [
+        { role: "system", content: systemPrompt },
+        { 
+          role: "user", 
+          content: [
+            { type: "text", text: userMessage },
+            ...imageContents
+          ]
+        },
+      ],
+      response_format: {
+        type: "json_schema",
+        json_schema: {
+          name: "exam_questions",
+          strict: true,
+          schema: {
+            type: "object",
+            properties: {
+              questions: {
+                type: "array",
+                items: {
+                  type: "object",
+                  properties: {
+                    questionNumber: { type: "integer" },
+                    questionType: { 
+                      type: "string",
+                      enum: ["single_choice", "multiple_choice", "fill_blank", "essay", "calculation"]
+                    },
+                    content: { type: "string" },
+                    options: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        properties: {
+                          label: { type: "string" },
+                          content: { type: "string" },
+                          hasImage: { type: "boolean" }
+                        },
+                        required: ["label", "content"],
+                        additionalProperties: false
+                      }
+                    },
+                    answer: { type: "string" },
+                    explanation: { type: "string" },
+                    score: { type: "number" },
+                    hasImage: { type: "boolean" },
+                    imageDescription: { type: "string" },
+                    isGroupQuestion: { type: "boolean" },
+                    groupName: { type: "string" },
+                    groupStem: { type: "string" },
+                    subQuestions: {
+                      type: "array",
+                      items: {
+                        type: "object",
+                        properties: {
+                          questionNumber: { type: "integer" },
+                          questionType: { 
+                            type: "string",
+                            enum: ["single_choice", "multiple_choice", "fill_blank", "essay", "calculation"]
+                          },
+                          content: { type: "string" },
+                          options: {
+                            type: "array",
+                            items: {
+                              type: "object",
+                              properties: {
+                                label: { type: "string" },
+                                content: { type: "string" },
+                                hasImage: { type: "boolean" }
+                              },
+                              required: ["label", "content"],
+                              additionalProperties: false
+                            }
+                          },
+                          answer: { type: "string" },
+                          explanation: { type: "string" },
+                          score: { type: "number" },
+                          hasImage: { type: "boolean" },
+                          imageDescription: { type: "string" }
+                        },
+                        required: ["questionNumber", "questionType", "content"],
+                        additionalProperties: false
+                      }
+                    }
+                  },
+                  required: ["questionNumber", "questionType", "content"],
+                  additionalProperties: false
+                }
+              },
+              totalQuestions: { type: "integer" }
+            },
+            required: ["questions", "totalQuestions"],
+            additionalProperties: false
+          }
+        }
+      }
+    });
+
+    const content = response.choices[0]?.message?.content;
+    if (!content) {
+      return {
+        success: false,
+        questions: [],
+        totalQuestions: 0,
+        errors: ["LLM 回應為空"]
+      };
+    }
+
+    const parsed = JSON.parse(content as string);
+    return {
+      success: true,
+      questions: parsed.questions,
+      totalQuestions: parsed.totalQuestions,
+      rawText: text
+    };
+  } catch (error) {
+    console.error("解析題目失敗:", error);
+    return {
+      success: false,
+      questions: [],
+      totalQuestions: 0,
+      errors: [error instanceof Error ? error.message : "未知錯誤"]
+    };
+  }
+}
+
+/**
+ * 使用 LLM 解析 PDF 文字內容中的題目（舊版，保留向後兼容）
+ * 
+ * @deprecated 建議使用 parseQuestionsFromImages 以獲得更好的辨識效果
  */
 export async function parseQuestionsFromText(text: string): Promise<ParseResult> {
+  console.warn("[parseQuestionsFromText] 警告：使用舊版文字解析，建議改用 parseQuestionsFromImages 以獲得更好的辨識效果");
+  
   const systemPrompt = `你是一個專業的考試題目解析助手。你的任務是從給定的文字中提取考試題目，並以結構化的 JSON 格式輸出。
 
 請遵循以下規則：
@@ -178,6 +472,7 @@ export async function parseQuestionsFromText(text: string): Promise<ParseResult>
                           },
                           answer: { type: "string" },
                           explanation: { type: "string" },
+                          score: { type: "number" },
                           hasImage: { type: "boolean" },
                           imageDescription: { type: "string" }
                         },
