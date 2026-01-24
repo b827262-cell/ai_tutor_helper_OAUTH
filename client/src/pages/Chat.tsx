@@ -518,6 +518,86 @@ export default function Chat() {
     }
   };
 
+  // 發送訊息（串流模式）
+  const sendMessageWithStream = async (params: {
+    conversationId: number;
+    content: string;
+    aiModel: string;
+    teachingMode: string;
+    hintLevel?: string;
+    attachments?: Array<{ fileId: number; fileName: string; fileUrl: string; mimeType: string }>;
+  }) => {
+    setIsStreaming(true);
+    setStreamingMessage("");
+
+    try {
+      const response = await fetch("/api/stream/message", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(params),
+      });
+
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+
+      const reader = response.body?.getReader();
+      const decoder = new TextDecoder();
+
+      if (!reader) {
+        throw new Error("No reader available");
+      }
+
+      let accumulatedMessage = "";
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        const chunk = decoder.decode(value);
+        const lines = chunk.split("\n");
+
+        for (const line of lines) {
+          if (line.startsWith("data: ")) {
+            const data = line.slice(6);
+            if (data === "[DONE]") {
+              setIsStreaming(false);
+              // 重新獲取訊息列表
+              messagesQuery.refetch();
+              conversationsQuery.refetch();
+              usageStatsQuery.refetch();
+              return;
+            }
+
+            try {
+              const parsed = JSON.parse(data);
+              if (parsed.content) {
+                accumulatedMessage += parsed.content;
+                setStreamingMessage(accumulatedMessage);
+                // 自動滾動到底部
+                setTimeout(() => {
+                  messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+                }, 50);
+              }
+              if (parsed.referencedPdfs) {
+                setReferencedPdfs(parsed.referencedPdfs);
+              }
+            } catch (e) {
+              console.error("Failed to parse SSE data:", e);
+            }
+          }
+        }
+      }
+    } catch (error) {
+      console.error("Stream error:", error);
+      toast.error("串流回應失敗，請重試");
+      setIsStreaming(false);
+      setStreamingMessage("");
+    }
+  };
+
   // 發送訊息
   const handleSendMessage = async (customMessage?: string) => {
     // 如果有自訂訊息，直接使用；否則使用輸入框的內容
@@ -547,7 +627,8 @@ export default function Chat() {
     setUploadedFileIds([]);
 
     try {
-      await sendMessageMutation.mutateAsync({
+      // 使用串流模式發送訊息
+      await sendMessageWithStream({
         conversationId,
         content,
         aiModel,
@@ -558,9 +639,6 @@ export default function Chat() {
 
       // 重置提示級別
       setHintLevel("none");
-      
-      messagesQuery.refetch();
-      conversationsQuery.refetch();
     } catch (error) {
       toast.error("發送訊息失敗");
     }
@@ -974,8 +1052,27 @@ export default function Chat() {
                       </div>
                     ))}
                     
-                    {/* AI 正在思考的載入動畫 */}
-                    {sendMessageMutation.isPending && (
+                    {/* 串流訊息顯示 */}
+                    {isStreaming && streamingMessage && (
+                      <div className="flex justify-start">
+                        <div className="flex flex-col gap-1 max-w-[80%]">
+                          <Card className="p-4 bg-muted" style={{paddingTop: '0px', borderRadius: '19px'}}>
+                            <div className="flex items-start gap-2 mb-2">
+                              <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                                <Cloud className="w-3 h-3" />
+                                <span>Manus AI (gemini-2.5-flash)</span>
+                              </div>
+                            </div>
+                            <MarkdownWithMath>{streamingMessage}</MarkdownWithMath>
+                            {/* 打字機游標 */}
+                            <span className="inline-block w-2 h-4 bg-primary animate-pulse ml-1" />
+                          </Card>
+                        </div>
+                      </div>
+                    )}
+                    
+                    {/* AI 正在思考的載入動畫（只在未串流時顯示） */}
+                    {!isStreaming && sendMessageMutation.isPending && (
                       <div className="flex gap-3 mb-4">
                         <div className="flex-shrink-0 w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center">
                           <Bot className="w-5 h-5 text-primary" />

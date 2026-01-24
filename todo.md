@@ -483,3 +483,25 @@
 - [ ] 手動測試 iPhone 上的輸入框自動滾動
 - [ ] 手動測試串流回應速度和穩定性
 - [ ] 創建 checkpoint
+
+## 完成串流回應前端集成（v3.22）
+
+### Phase 1: 實現 SSE 客戶端邏輯
+- [x] 在 Chat.tsx 中創建 sendMessageWithStream 函數
+- [x] 使用 Fetch API + ReadableStream 讀取串流回應
+- [x] 處理 SSE 事件（data, [DONE]）
+- [x] 實現串流訊息累積邏輯
+- [x] 添加自動滾動到底部
+
+### Phase 2: 修改訊息顯示邏輯支援串流
+- [x] 在訊息列表中顯示串流中的訊息
+- [x] 添加打字機效果（逐字顯示 + 游標動畫）
+- [x] 修改 handleSendMessage 使用串流模式
+- [x] TypeScript 編譯通過
+- [ ] 添加中斷串流按鈕（可選）
+
+### Phase 3: 測試串流功能並保存 checkpoint
+- [ ] 手動測試串流回應速度
+- [ ] 測試串流錯誤處理
+- [ ] 測試中斷串流功能
+- [ ] 創建 checkpoint
