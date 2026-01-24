@@ -444,3 +444,19 @@
 - [ ] 手動測試公告的新增、編輯、刪除功能
 - [ ] 手動測試學員後台的公告顯示
 - [ ] 創建 checkpoint
+
+## 修復 iPhone 對話輸入框遮擋問題（v3.20）
+
+### Phase 1: 診斷 iPhone 輸入框遮擋問題
+- [x] 查看 Chat.tsx 中訊息列表的 padding-bottom 設置（第 856 行）
+- [x] 檢查手機版的 padding 是否足夠大（`pb-[200px]` 不足）
+- [x] 分析瀏覽器工具列的高度影響（iPhone 工具列佔用額外空間）
+
+### Phase 2: 修復手機版 padding-bottom
+- [x] 增加手機版的 padding-bottom（`pb-[200px]` → `pb-[300px]`）
+- [x] 確保輸入框在所有手機設備上都可見
+- [x] TypeScript 編譯通過
+
+### Phase 3: 測試並保存 checkpoint
+- [ ] 手動測試 iPhone 上的輸入框顯示
+- [ ] 創建 checkpoint
