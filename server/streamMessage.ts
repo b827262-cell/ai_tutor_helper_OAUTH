@@ -1,0 +1,126 @@
+import { Request, Response } from "express";
+import { invokeLLMStream } from "./_core/llm";
+import * as db from "./db";
+
+/**
+ * Stream message endpoint for Server-Sent Events (SSE)
+ * This endpoint handles streaming AI responses
+ */
+export async function streamMessageHandler(req: Request, res: Response) {
+  try {
+    // Set SSE headers
+    res.setHeader("Content-Type", "text/event-stream");
+    res.setHeader("Cache-Control", "no-cache");
+    res.setHeader("Connection", "keep-alive");
+    res.setHeader("X-Accel-Buffering", "no"); // Disable nginx buffering
+
+    const { conversationId, content, aiModel = "manus", teachingMode = "socratic", hintLevel, attachments } = req.body;
+    const userId = (req as any).user?.id; // Assuming auth middleware sets req.user
+
+    if (!userId) {
+      res.write(`data: ${JSON.stringify({ error: "Unauthorized" })}\n\n`);
+      res.end();
+      return;
+    }
+
+    if (!conversationId || !content) {
+      res.write(`data: ${JSON.stringify({ error: "Missing required fields" })}\n\n`);
+      res.end();
+      return;
+    }
+
+    // Verify conversation ownership
+    const conversation = await db.getConversationById(conversationId);
+    if (!conversation || conversation.userId !== userId) {
+      res.write(`data: ${JSON.stringify({ error: "Unauthorized" })}\n\n`);
+      res.end();
+      return;
+    }
+
+    // Check daily limit
+    const userRole = (req as any).user?.role || "user";
+    const subscriptionPlan = (req as any).user?.subscriptionPlan || "free";
+    const limitCheck = await db.checkDailyLimit(userId, subscriptionPlan);
+    if (limitCheck.isLimitReached) {
+      res.write(`data: ${JSON.stringify({ error: `您已達到今日對話次數上限（${limitCheck.limit} 次）。請明天再來，或升級到付費方案以獲得更多使用次數。` })}\n\n`);
+      res.end();
+      return;
+    }
+
+    // Save user message
+    const userMessageId = await db.createMessage({
+      conversationId,
+      role: "user",
+      content,
+      attachments,
+    });
+
+    // Get recent messages (last 10)
+    const recentMessages = await db.getRecentMessages(conversationId, 10);
+
+    // Build context
+    const context = recentMessages.map((m) => ({
+      role: m.role as "user" | "assistant",
+      content: m.content,
+    }));
+
+    // Build system prompt based on role and teaching mode
+    const isAdmin = userRole === "admin";
+    let systemPrompt = "";
+
+    if (isAdmin) {
+      systemPrompt = "你是一位專業的AI課輔助教，專門協助管理員管理知識庫和回答學員問題。你可以引用講義內容，並提供詳細的來源資訊。";
+    } else {
+      if (teachingMode === "socratic") {
+        const hintLevelPrompts = {
+          none: "",
+          subtle: "請給予學員一些小提示，引導他們思考。",
+          medium: "請給予學員更多幫助，但仍保持引導式教學。",
+          detailed: "請給予學員詳細的引導，幫助他們理解問題。",
+        };
+        systemPrompt = `你是一位採用蘇格拉底式教學法的AI課輔助教。不要直接給答案，而是透過提問引導學員自己思考和發現答案。${hintLevel && hintLevel in hintLevelPrompts ? hintLevelPrompts[hintLevel as keyof typeof hintLevelPrompts] : ""}`;
+      } else {
+        systemPrompt = "你是一位專業的AI課輔助教，專門協助學員學習和解答問題。請提供清晰、準確的答案。";
+      }
+    }
+
+    // Build messages for LLM
+    const messages = [
+      { role: "system" as const, content: systemPrompt },
+      ...context,
+      { role: "user" as const, content },
+    ];
+
+    // Stream AI response
+    let fullResponse = "";
+    
+    try {
+      for await (const chunk of invokeLLMStream({ messages })) {
+        fullResponse += chunk;
+        // Send chunk to client
+        res.write(`data: ${JSON.stringify({ chunk })}\n\n`);
+      }
+
+      // Save AI message to database
+      await db.createMessage({
+        conversationId,
+        role: "assistant",
+        content: fullResponse,
+      });
+
+      // Send completion signal
+      res.write(`data: ${JSON.stringify({ done: true, fullResponse })}\n\n`);
+      res.end();
+
+    } catch (error) {
+      console.error("[streamMessage] Error:", error);
+      res.write(`data: ${JSON.stringify({ error: error instanceof Error ? error.message : "Unknown error" })}\n\n`);
+      res.end();
+    }
+
+  } catch (error) {
+    console.error("[streamMessage] Error:", error);
+    res.write(`data: ${JSON.stringify({ error: error instanceof Error ? error.message : "Unknown error" })}\n\n`);
+    res.end();
+  }
+}

@@ -73,6 +73,8 @@ export default function Chat() {
   const [editingConversationId, setEditingConversationId] = useState<number | null>(null);
   const [editingTitle, setEditingTitle] = useState("");
   const [previewImage, setPreviewImage] = useState<string | null>(null);
+  const [streamingMessage, setStreamingMessage] = useState<string>(""); // 串流回應的訊息
+  const [isStreaming, setIsStreaming] = useState(false); // 是否正在串流
 
   const messagesEndRef = useRef<HTMLDivElement>(null);  
   
@@ -1169,6 +1171,13 @@ export default function Chat() {
                       e.preventDefault();
                       handleSendMessage();
                     }
+                  }}
+                  onFocus={() => {
+                    // 當用戶點擊輸入框時，自動滾動到最底部
+                    // 使用 setTimeout 確保鍵盤彈出後再滾動
+                    setTimeout(() => {
+                      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+                    }, 300);
                   }}
                   disabled={sendMessageMutation.isPending || isUploadingFiles}
                   className="w-full min-h-[40px] max-h-[200px] resize-none"

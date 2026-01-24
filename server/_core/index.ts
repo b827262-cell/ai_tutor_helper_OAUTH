@@ -6,6 +6,7 @@ import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { registerOAuthRoutes } from "./oauth";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
+import { streamMessageHandler } from "../streamMessage";
 import { serveStatic, setupVite } from "./vite";
 import { initializeDefaultPdfCategories } from "../db";
 
@@ -39,6 +40,9 @@ async function startServer() {
   app.use(express.urlencoded({ limit: "50mb", extended: true }));
   // OAuth callback under /api/oauth/callback
   registerOAuthRoutes(app);
+  
+  // Stream message endpoint for SSE
+  app.post("/api/stream/message", streamMessageHandler);
   // tRPC API
   app.use("/api/trpc", (req, res, next) => {
     console.log(`\n========== [tRPC REQUEST] ==========`);

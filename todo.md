@@ -460,3 +460,26 @@
 ### Phase 3: 測試並保存 checkpoint
 - [ ] 手動測試 iPhone 上的輸入框顯示
 - [ ] 創建 checkpoint
+
+## 修復 iPhone 輸入框遮擋問題（自動滾動）+ 實現串流回應（v3.21）
+
+### Phase 1: 修復 iPhone 輸入框被鍵盤遮擋問題（自動滾動）
+- [x] 在 Chat.tsx 的輸入框添加 onFocus 事件
+- [x] 當用戶點擊輸入框時，自動滾動到最底部
+- [x] 使用 scrollIntoView API 實現平滑滾動
+- [x] 添加 300ms 延遲，確保鍵盤彈出後再滾動
+- [x] TypeScript 編譯通過
+- [ ] 手動測試 iPhone 上的效果
+
+### Phase 2: 實現串流回應（SSE）
+- [x] 在 server/_core/llm.ts 中添加 invokeLLMStream 函數
+- [x] 創建 server/streamMessage.ts 串流 handler
+- [x] 在 Express 中註冊串流 endpoint（/api/stream/message）
+- [x] 在 Chat.tsx 中添加串流狀態（streamingMessage, isStreaming）
+- [ ] 在 Chat.tsx 中添加 SSE 客戶端邏輯
+- [ ] 修改 handleSendMessage 使用串流模式
+- [ ] 實現串流訊息顯示（逐字顯示）
+- [ ] 測試串流功能# Phase 3: 測試並保存 checkpoint
+- [ ] 手動測試 iPhone 上的輸入框自動滾動
+- [ ] 手動測試串流回應速度和穩定性
+- [ ] 創建 checkpoint
