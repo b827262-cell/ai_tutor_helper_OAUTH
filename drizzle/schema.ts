@@ -431,6 +431,7 @@ export const knowledgeBasePdfs = mysqlTable("knowledge_base_pdfs", {
   // PDF 資訊
   title: varchar("title", { length: 255 }).notNull(), // PDF 標題
   pdfType: mysqlEnum("pdfType", ["exam", "book", "handout"]).default("exam").notNull(), // PDF 類型：exam=考題, book=電子書, handout=講義
+  hasQuestions: tinyint("hasQuestions").default(0).notNull(), // 是否包含考題（用於電子書/講義）
   category: varchar("category", { length: 100 }).notNull(), // 分類（民法、刑法、會計等）
   subject: varchar("subject", { length: 100 }), // 細分科目
   description: text("description"), // 描述

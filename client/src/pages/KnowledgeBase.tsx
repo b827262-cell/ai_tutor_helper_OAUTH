@@ -20,6 +20,7 @@ export function KnowledgeBase() {
   const [isUploadDialogOpen, setIsUploadDialogOpen] = useState(false);
   const [uploadCategory, setUploadCategory] = useState<string>("");
   const [uploadPdfType, setUploadPdfType] = useState<string>("exam"); // 預設為考題
+  const [uploadHasQuestions, setUploadHasQuestions] = useState<boolean>(false); // 是否包含考題
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [uploadProgress, setUploadProgress] = useState<{ [key: string]: { status: 'pending' | 'uploading' | 'success' | 'error', progress?: number, message?: string } }>({});
   const [keepOriginalPdf, setKeepOriginalPdf] = useState<boolean>(true); // 預設保留原始 PDF
@@ -225,6 +226,7 @@ export function KnowledgeBase() {
         const result = await uploadPdfMutation.mutateAsync({
           title: file.name.replace('.pdf', ''), // 使用檔案名作為標題
           pdfType: uploadPdfType as "exam" | "book" | "handout", // PDF 類型
+          hasQuestions: uploadHasQuestions, // 是否包含考題
           category: uploadCategory,
           subject: subject || undefined,
           description: description || undefined,
@@ -403,18 +405,42 @@ export function KnowledgeBase() {
                   toast.error("請先完成『批次提取分頁』，才能進行後續處理");
                   return;
                 }
-                // 檢查 PDF 類型
-                const examPdfs = displayPdfs.filter(pdf => (pdf as any).pagesExtracted > 0 && (pdf as any).pdfType === 'exam');
-                const otherPdfs = displayPdfs.filter(pdf => (pdf as any).pagesExtracted > 0 && (pdf as any).pdfType !== 'exam');
+                // 檢查 PDF 類型，分類處理
+                // 1. 考題 PDF
+                const examPdfs = displayPdfs.filter(pdf => 
+                  (pdf as any).pagesExtracted > 0 && (pdf as any).pdfType === 'exam'
+                );
+                // 2. 電子書/講義且包含考題
+                const booksWithQuestions = displayPdfs.filter(pdf => 
+                  (pdf as any).pagesExtracted > 0 && 
+                  (pdf as any).pdfType !== 'exam' && 
+                  (pdf as any).hasQuestions === 1
+                );
+                // 3. 電子書/講義且不包含考題
+                const booksWithoutQuestions = displayPdfs.filter(pdf => 
+                  (pdf as any).pagesExtracted > 0 && 
+                  (pdf as any).pdfType !== 'exam' && 
+                  (pdf as any).hasQuestions !== 1
+                );
                 
-                if (examPdfs.length > 0) {
-                  // 有考題 PDF，執行拆解考題
-                  const extractedPdfIds = examPdfs.map(pdf => pdf.id);
+                // 合併需要拆解考題的 PDF
+                const pdfsToExtract = [...examPdfs, ...booksWithQuestions];
+                
+                if (pdfsToExtract.length > 0) {
+                  // 執行拆解考題
+                  const extractedPdfIds = pdfsToExtract.map(pdf => pdf.id);
                   setSelectedPdfIds(new Set(extractedPdfIds));
                   handleBatchExtract();
-                } else if (otherPdfs.length > 0) {
-                  // 只有電子書/講義，建立知識索引
-                  toast.success(`已提取 ${otherPdfs.length} 個電子書/講義的分頁，可供 AI 檢索引用！`);
+                  
+                  // 如果有不需要拆解的電子書/講義，也提示
+                  if (booksWithoutQuestions.length > 0) {
+                    setTimeout(() => {
+                      toast.success(`另外 ${booksWithoutQuestions.length} 個電子書/講義已建立知識索引，可供 AI 檢索引用！`);
+                    }, 1000);
+                  }
+                } else if (booksWithoutQuestions.length > 0) {
+                  // 只有不包含考題的電子書/講義
+                  toast.success(`已提取 ${booksWithoutQuestions.length} 個電子書/講義的分頁，可供 AI 檢索引用！`);
                 }
               }}
               disabled={isBatchExtracting || !displayPdfs?.some(pdf => (pdf as any).pagesExtracted > 0)}
@@ -454,9 +480,27 @@ export function KnowledgeBase() {
                       <SelectItem value="handout">📄 講義（上課筆記、重點整理）</SelectItem>
                     </SelectContent>
                   </Select>
+                  
+                  {/* 只在選擇電子書或講義時顯示 */}
+                  {(uploadPdfType === 'book' || uploadPdfType === 'handout') && (
+                    <div className="flex items-center gap-2 mt-2 p-2 bg-amber-50 border border-amber-200 rounded">
+                      <input
+                        type="checkbox"
+                        id="hasQuestions"
+                        checked={uploadHasQuestions}
+                        onChange={(e) => setUploadHasQuestions(e.target.checked)}
+                        className="w-4 h-4"
+                      />
+                      <Label htmlFor="hasQuestions" className="cursor-pointer text-sm">
+                        📝 包含考題（同時拆解題目）
+                      </Label>
+                    </div>
+                  )}
+                  
                   <p className="text-xs text-muted-foreground">
                     • 考題：將拆解成單道題目供練習<br/>
-                    • 電子書/講義：建立知識索引供 AI 檢索引用
+                    • 電子書/講義：建立知識索引供 AI 檢索引用<br/>
+                    • 勾選「包含考題」：同時建立索引和拆解題目
                   </p>
                 </div>
                 <div className="grid gap-2">

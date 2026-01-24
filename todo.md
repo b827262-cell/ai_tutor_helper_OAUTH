@@ -2663,4 +2663,26 @@ AI 錯誤識別了肌肉收縮的選擇題圖片，將其識別為「人體缺�
 ### 測試和部署
 - [x] 測試上傳不同類型的 PDF
 - [x] 測試批次處理流程（考題 vs 電子書/講義）
+- [x] 創建 checkpoint (v5.3 - b2df1d31)
+
+## 實現混合類型 PDF 處理（v5.4）
+
+### 設計資料庫 schema
+- [x] 添加 hasQuestions 欄位（boolean）到 knowledge_base_pdfs 表
+- [x] 執行資料庫遷移
+
+### 修改上傳對話框
+- [x] 添加「包含考題（同時拆解題目）」checkbox
+- [x] 只在選擇「電子書」或「講義」時顯示此選項
+- [x] 更新 uploadPdf mutation 接收 hasQuestions 參數
+
+### 修改批次處理邏輯
+- [x] 修改「拆解/建索引」按鈕邏輯
+  - 考題 PDF：執行拆解考題
+  - 電子書/講義（hasQuestions=true）：執行拆解考題
+  - 電子書/講義（hasQuestions=false）：只建立知識索引
+
+### 測試和部署
+- [x] 測試上傳電子書並勾選「包含考題」
+- [x] 測試批次處理混合類型 PDF
 - [ ] 創建 checkpoint

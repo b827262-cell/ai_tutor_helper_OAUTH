@@ -14,6 +14,7 @@ import * as db from "./db";
 export const uploadPdfInputSchema = z.object({
   title: z.string(),
   pdfType: z.enum(["exam", "book", "handout"]).default("exam"), // PDF 類型
+  hasQuestions: z.boolean().default(false), // 是否包含考題（用於電子書/講義）
   category: z.string(),
   subject: z.string().optional(),
   description: z.string().optional(),
@@ -89,6 +90,7 @@ export async function uploadPdfHandler(
     const result = await db.createKnowledgeBasePdf({
       title: input.title,
       pdfType: input.pdfType, // PDF 類型
+      hasQuestions: input.hasQuestions ? 1 : 0, // 是否包含考題
       category: input.category,
       subject: input.subject,
       description: input.description,
