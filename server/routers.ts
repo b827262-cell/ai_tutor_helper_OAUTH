@@ -262,8 +262,10 @@ export const appRouter = router({
         }
 
         // 自動搜索相關講義（RAG 整合 - 使用改進版搜索）
+        // 只有管理員才能搜索知識庫
         let knowledgeBaseContext = "";
         let relevantPages: Awaited<ReturnType<typeof db.searchKnowledgeBasePages>> = [];
+        if (isAdmin) {
         try {
           console.log(`[Message] Searching knowledge base pages for: "${input.content}"`);
           
@@ -314,9 +316,12 @@ export const appRouter = router({
         } catch (error) {
           console.error("[Message] Knowledge base search error:", error);
         }
+        } // 結束 isAdmin 檢查
 
         // 自動搜索相關考題
+        // 只有管理員才能搜索考題庫
         let relevantQuestions: Awaited<ReturnType<typeof db.searchQuestionsInBank>> = [];
+        if (isAdmin) {
         try {
           console.log(`[Message] Searching question bank for: "${input.content}"`);
           relevantQuestions = await db.searchQuestionsInBank(input.content);
@@ -327,6 +332,7 @@ export const appRouter = router({
         } catch (error) {
           console.error("[Message] Question bank search error:", error);
         }
+        } // 結束 isAdmin 檢查
 
         // 生成AI回應（串流模式）
         let aiResponse = "";

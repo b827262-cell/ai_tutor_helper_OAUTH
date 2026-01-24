@@ -1006,6 +1006,23 @@ export default function Chat() {
                         </div>
                       </div>
                     ))}
+                    
+                    {/* AI 正在思考的載入動畫 */}
+                    {sendMessageMutation.isPending && (
+                      <div className="flex gap-3 mb-4">
+                        <div className="flex-shrink-0 w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center">
+                          <Bot className="w-5 h-5 text-primary" />
+                        </div>
+                        <Card className="flex-1 p-4">
+                          <div className="flex items-center gap-2 text-muted-foreground">
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                            <span className="text-sm">
+                              {user?.role === "admin" ? "AI 正在搜尋知識庫並思考中..." : "AI 正在思考中..."}
+                            </span>
+                          </div>
+                        </Card>
+                      </div>
+                    )}
                     <div ref={messagesEndRef} />
                   </div>
                 ) : (
