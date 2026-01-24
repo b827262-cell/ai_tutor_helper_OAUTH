@@ -762,10 +762,10 @@ export function KnowledgeBase() {
               <input
                 type="checkbox"
                 className="w-4 h-4"
-                checked={displayPdfs.every(p => selectedPdfIds.has(p.id)) && displayPdfs.length > 0}
+                checked={displayPdfs.every(p => p && p.id && selectedPdfIds.has(p.id)) && displayPdfs.length > 0}
                 onChange={(e) => {
                   if (e.target.checked) {
-                    setSelectedPdfIds(new Set(displayPdfs.map(p => p.id)));
+                    setSelectedPdfIds(new Set(displayPdfs.filter(p => p && p.id).map(p => p.id)));
                   } else {
                     setSelectedPdfIds(new Set());
                   }
@@ -783,7 +783,7 @@ export function KnowledgeBase() {
           </div>
 
           {/* 列表項目 */}
-          {displayPdfs.map((pdf) => (
+          {displayPdfs.filter(pdf => pdf && pdf.id).map((pdf) => (
             <div key={pdf.id} className="flex items-center gap-3 px-4 py-3 bg-card rounded-lg border hover:bg-accent/50 transition-colors">
               <div className="flex items-center gap-2">
                 <input

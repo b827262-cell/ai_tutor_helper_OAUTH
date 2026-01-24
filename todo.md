@@ -2742,7 +2742,15 @@ AI 錯誤識別了肌肉收縮的選擇題圖片，將其識別為「人體缺�
 
 - [x] 實現處理中時鎖住兩個批次處理按鈕
 - [x] 添加 isBatchExtracting 狀態檢查到「1. 提取分頁」按鈕
-- [x] 添加 batchExtractAllMutation.isPending 狀態檢查到「2. 拆解/建索引」按鈕
-- [x] 徹底修復拆解功能的 TypeError 錯誤（在過濾 PDF 時添加 pdf && pdf.id 檢查）
+- [x] 添加 batchExtractAllMutation.isPending 狀態檢查到「2. 拂解/建索引」按鈕
+- [x] 徹底修復拂解功能的 TypeError 錯誤（在過濾 PDF 時添加 pdf && pdf.id 檢查）
 - [ ] 測試修復後的功能
+- [x] 創建 checkpoint (v5.8 - 124fba68)
+
+## 修復知識庫頁面 TypeError 錯誤（v5.8.1）
+
+- [x] 診斷頁面載入時出現的 TypeError: Cannot read properties of undefined (reading 'id')
+- [x] 檢查是否是 v5.8 的修改導致的新問題（不是，是原本就存在的問題）
+- [x] 修復相關代碼（在「全選」checkbox 和 displayPdfs.map 添加空值檢查）
+- [ ] 測試頁面能正常載入
 - [ ] 創建 checkpoint
