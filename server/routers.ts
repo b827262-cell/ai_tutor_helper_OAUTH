@@ -1096,6 +1096,57 @@ export const appRouter = router({
 
         return db.getFilesByConversationId(input.conversationId);
       }),
+
+    // 語音識別（語音轉文字）
+    transcribe: protectedProcedure
+      .input(
+        z.object({
+          audioBase64: z.string(), // Base64 編碼的音頻檔案
+          filename: z.string(), // 檔案名（需要包含副檔名，例如 "audio.webm"）
+        })
+      )
+      .mutation(async ({ input }) => {
+        const { transcribeAudio } = await import("./voice");
+        
+        // 將 Base64 轉換為 Buffer
+        const audioBuffer = Buffer.from(input.audioBase64, "base64");
+        
+        // 調用 Whisper API 進行語音識別
+        const text = await transcribeAudio(audioBuffer, input.filename);
+        
+        console.log(`[voice.transcribe] Transcribed audio: ${text}`);
+        
+        return {
+          success: true,
+          text: text,
+        };
+      }),
+
+    // 語音合成（文字轉語音）
+    synthesize: protectedProcedure
+      .input(
+        z.object({
+          text: z.string(), // 要合成的文字
+          voice: z.enum(["alloy", "echo", "fable", "onyx", "nova", "shimmer"]).optional(), // 音色
+        })
+      )
+      .mutation(async ({ input }) => {
+        const { synthesizeSpeech } = await import("./voice");
+        
+        // 調用 TTS API 進行語音合成
+        const audioBuffer = await synthesizeSpeech(input.text, input.voice);
+        
+        // 將 Buffer 轉換為 Base64
+        const audioBase64 = audioBuffer.toString("base64");
+        
+        console.log(`[voice.synthesize] Synthesized speech for text: ${input.text.substring(0, 50)}...`);
+        
+        return {
+          success: true,
+          audioBase64: audioBase64,
+          mimeType: "audio/mpeg",
+        };
+      }),
   }),
 
   // ==================== 標籤管理 ====================

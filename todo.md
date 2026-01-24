@@ -1,110 +1,84 @@
 # AI 課輔助教系統 - 待辦事項
 
-## 公告欄系統和智能推薦系統（v4.0）
+## 語音對話功能開發（v3.6）
 
-### Phase 1: 設計資料庫 schema
-- [x] 設計 announcements 表（公告表）
-  - id, type (edm/exam_info/reminder/recommendation), title, content, link, imageUrl, priority, targetAudience (all/specific), targetUserIds, source (manual/ai/crawler), publishedAt, expiresAt, createdBy, createdAt
-- [x] 設計 announcement_reads 表（公告已讀記錄表）
-  - id, announcementId, userId, readAt
-- [x] 設計 external_resources 表（外部資源表）
-  - id, source (ibrain/gaodian/yuanzhao/betamedia), type (course/book/article/event), title, description, link, imageUrl, category, tags, targetExamTypes, targetExamTargets, crawledAt, createdAt
-- [x] 設計 recommendation_logs 表（推薦記錄表）
-  - id, userId, resourceId, reason, score, status (pending/approved/rejected/sent), reviewedBy, reviewedAt, sentAt, createdAt
-- [x] 在 users 表中添加 examType, examTarget, studentStatus 欄位
-- [x] 執行資料庫遷移（pnpm db:push）
+### Phase 1: 實現語音識別功能（Whisper API）
+- [x] 檢查 OpenAI API Key 是否已配置
+- [x] 創建 voice.ts 模組（transcribeAudio 函數）
+- [x] 創建後端 API：voice.transcribe（語音轉文字）
+  - 接收 Base64 編碼的音頻檔案
+  - 調用 OpenAI Whisper API
+  - 返回識別結果
+- [ ] 測試語音識別 API
 
-### Phase 2: 實現外部資源爬蟲系統
-- [ ] 創建 crawler/ibrain.ts（知識達爬蟲）
-  - 抓取新課試聽資訊
-  - 抓取課程上架通知
-  - 抓取優惠活動
-- [ ] 創建 crawler/gaodian.ts（高點網路書店爬蟲）
-  - 抓取新書上架資訊
-  - 抓取好書推薦
-  - 抓取折扣活動
-- [ ] 創建 crawler/yuanzhao.ts（元照爬蟲）
-  - 抓取法律學習資訊
-  - 抓取考試用書推薦
-  - 抓取學習資源
-- [ ] 創建 crawler/betamedia.ts（Beta多媒體爬蟲）
-  - 抓取英文學習資源
-  - 抓取課程資訊
-  - 抓取學習活動
-- [ ] 創建後端 API：crawler.runAll（執行所有爬蟲）
-- [ ] 創建後端 API：crawler.getResources（查詢外部資源）
-- [ ] 創建定時任務：每天自動執行爬蟲
-- [ ] 測試爬蟲功能
+### Phase 2: 實現語音合成功能（OpenAI TTS API）
+- [x] 創建 voice.ts 模組（synthesizeSpeech 函數）
+- [x] 創建後端 API：voice.synthesize（文字轉語音）
+  - 接收文字內容和音色選擇
+  - 調用 OpenAI TTS API
+  - 返回 Base64 編碼的音頻檔案
+- [ ] 測試語音合成 API
 
-### Phase 3: 實現 AI 智能匹配系統
-- [ ] 創建 AI 學員畫像分析邏輯：
-  - 分析正在練習的科目
-  - 分析錯題分布（薄弱環節）
-  - 分析考試成績趨勢
-  - 分析學習頻率
-- [ ] 創建 AI 智能匹配邏輯：
-  - 學員練習「法律」→ 推薦元照的法律學習資訊
-  - 學員「英文」成績下降 → 推薦知識達的英文課程
-  - 學員錯題本有「公民」錯題 → 推薦高點的公民參考書
-- [ ] 創建後端 API：recommendation.generate（AI 生成推薦列表）
-- [ ] 創建後端 API：recommendation.list（查詢推薦列表）
-- [ ] 測試 AI 匹配邏輯
+### Phase 3: 創建語音對話 UI 組件
+- [ ] 創建 VoiceRecorder 組件
+  - 錄音按鈕（按住說話）
+  - 錄音狀態顯示
+  - 音頻波形動畫
+- [ ] 創建 AudioPlayer 組件
+  - 播放 AI 語音回答
+  - 播放進度條
+  - 播放/暫停按鈕
+- [ ] 創建 VoiceChat 組件
+  - 整合 VoiceRecorder 和 AudioPlayer
+  - 顯示對話記錄（語音轉文字）
+  - 顯示 AI 回答
 
-### Phase 4: 實現管理員審核和發送功能
-- [ ] 創建 AdminRecommendations.tsx 組件（管理員推薦審核頁面）
-  - 顯示 AI 生成的推薦列表
-  - 顯示推薦理由和匹配分數
-  - 支援批次審核（通過/拒絕）
-  - 支援編輯推薦內容
-  - 支援批次發送
-- [ ] 創建後端 API：recommendation.approve（審核通過）
-- [ ] 創建後端 API：recommendation.reject（審核拒絕）
-- [ ] 創建後端 API：recommendation.send（發送推薦）
-- [ ] 創建後端 API：announcements.create（創建公告）
-- [ ] 創建後端 API：announcements.list（查詢公告列表）
-- [ ] 創建後端 API：announcements.markAsRead（標記已讀）
-- [ ] 測試管理員審核和發送功能
+### Phase 4: 集成到對話頁面並測試
+- [ ] 在對話頁面添加「語音對話」按鈕
+- [ ] 點擊按鈕切換到語音對話模式
+- [ ] 測試完整的語音對話流程
+  - 錄音 → 語音識別 → AI 回答 → 語音合成 → 播放
+- [ ] 優化用戶體驗（載入狀態、錯誤提示）
 
-### Phase 5: 實現學員端公告欄顯示
-- [ ] 在 StudentPortal 頁面添加公告欄區域
-- [ ] 創建 AnnouncementList.tsx 組件（公告列表）
-  - 顯示公告標題、內容、圖片
-  - 顯示公告類型圖標（EDM/考情/提醒/推薦）
-  - 支援點擊查看詳情
-  - 支援標記已讀
-  - 顯示未讀數量徽章
-- [ ] 創建 AnnouncementDetail.tsx 組件（公告詳情）
-  - 顯示完整內容
-  - 支援點擊連結跳轉
-  - 自動標記已讀
-- [ ] 實現 AI 智能提醒邏輯：
-  - 檢測學員 3 天未登入 → 發送學習提醒
-  - 檢測錯題本有 10+ 題 → 發送複習提醒
-  - 檢測考試成績下降 → 發送鼓勵訊息
-- [ ] 測試學員端公告欄顯示
+### Phase 5: 實現公告欄系統
+- [ ] 創建管理員公告發送頁面
+  - 公告類型選擇（EDM/考情/提醒/推薦）
+  - 公告內容編輯器
+  - 目標學員選擇（全部/特定考試類型）
+  - 發送按鈕
+- [ ] 創建學員端公告欄組件
+  - 顯示公告列表
+  - 未讀標記
+  - 點擊查看公告詳情
+- [ ] 集成到學員後台頁面
 
 ### Phase 6: 測試完整流程並創建 checkpoint
-- [ ] 測試爬蟲抓取外部資源
-- [ ] 測試 AI 生成推薦列表
-- [ ] 測試管理員審核和發送
-- [ ] 測試學員端公告欄顯示
-- [ ] 測試 AI 智能提醒
-- [ ] 創建 checkpoint（v4.0）
-
-## 已完成功能（v3.5）
-- [x] 重新設計導覽列（只保留首頁、對話、學員後台）
-- [x] 創建學員後台入口頁面
-- [x] 設計三大功能卡片（考試練題、學習統計、錯題本）
-- [x] 顯示快速統計數據
-
-### Phase 5: 集成阿里雲百煉語音對話功能
-- [ ] 研究 RealTimeDialog API 文檔
-- [ ] 創建後端 API：voice.startConversation（開始語音對話）
-- [ ] 創建後端 API：voice.sendAudio（發送音頻）
-- [ ] 創建後端 API：voice.receiveAudio（接收音頻）
-- [ ] 創建前端語音對話組件
-  - 錄音按鈕
-  - 音頻播放器
-  - 實時轉寫顯示
-- [ ] 集成到對話頁面
 - [ ] 測試語音對話功能
+- [ ] 測試公告欄系統
+- [ ] 創建 checkpoint
+
+---
+
+## 已完成功能
+
+### 題目編輯器（v3.3）
+- [x] 創建全屏分欄題目編輯器頁面
+- [x] 優化題目卡片 UI
+- [x] 實現在線編輯和儲存功能
+- [x] 測試完整流程
+
+### 系統架構重新設計（v3.5）
+- [x] 重新設計導覽列（學員端：首頁、對話、學員後台）
+- [x] 創建學員後台入口頁面
+- [x] 修復對話框輸入框被遮住的問題
+- [x] 修復手機版導覽列無法辨識功能的問題
+
+### 公告欄系統資料庫設計（v3.5.1）
+- [x] 設計 announcements 表（公告表）
+- [x] 設計 announcement_reads 表（公告已讀記錄表）
+- [x] 設計 external_resources 表（外部資源表）
+- [x] 設計 recommendation_logs 表（推薦記錄表）
+- [x] 在 users 表中添加 examType, examTarget, studentStatus 欄位
+- [x] 執行資料庫遷移（pnpm db:push）
+- [x] 完成知識達網站結構分析
+- [x] 調研阿里雲百煉語音對話功能
