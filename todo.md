@@ -375,3 +375,18 @@
 
 ### Phase 4: 保存 checkpoint 並交付修復結果
 - [ ] 創建 checkpoint
+
+## 移除語音回答功能（v3.17）
+
+### Phase 1: 移除語音回答功能（TTS）
+- [x] 移除語音對話模式開關按鈕（Volume2/VolumeX）
+- [x] 移除 voiceChatMode 狀態
+- [x] 移除 isVoiceInput 狀態
+- [x] 移除 synthesizeMutation（TTS API 調用）
+- [x] 移除 sendMessage 的 onSuccess 中的自動 TTS 邏輯
+- [x] 移除 base64ToBlob 函數
+- [x] 保留 VoiceRecorder 組件（語音輸入功能）
+- [x] TypeScript 編譯通過，無錯誤
+
+### Phase 2: 保存 checkpoint 並交付修復結果
+- [ ] 創建 checkpoint

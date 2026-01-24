@@ -28,21 +28,8 @@ import {
   X,
   Check,
   Edit2,
-  Volume2,
-  VolumeX,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-
-// 將 Base64 轉換為 Blob
-function base64ToBlob(base64: string, mimeType: string): Blob {
-  const byteCharacters = atob(base64);
-  const byteNumbers = new Array(byteCharacters.length);
-  for (let i = 0; i < byteCharacters.length; i++) {
-    byteNumbers[i] = byteCharacters.charCodeAt(i);
-  }
-  const byteArray = new Uint8Array(byteNumbers);
-  return new Blob([byteArray], { type: mimeType });
-}
 import { useLocation, useRoute } from "wouter";
 import { MarkdownWithMath } from "@/components/MarkdownWithMath";
 import { toast } from "sonner";
@@ -76,8 +63,6 @@ export default function Chat() {
   const [isDragging, setIsDragging] = useState(false);
   const [showCamera, setShowCamera] = useState(false);
   // 錄音功能已移除，統一使用 VoiceRecorder 組件
-  const [voiceChatMode, setVoiceChatMode] = useState(false); // 語音對話模式
-  const [isVoiceInput, setIsVoiceInput] = useState(false); // 是否使用語音輸入
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [imageRotations, setImageRotations] = useState<Record<string, number>>({});
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
@@ -131,37 +116,6 @@ export default function Chat() {
       }
       // 重新獲取使用統計
       usageStatsQuery.refetch();
-      
-      // 如果是語音輸入或語音對話模式，自動播放 AI 回答的語音
-      if ((isVoiceInput || voiceChatMode) && data.aiResponse) {
-        try {
-          const result = await synthesizeMutation.mutateAsync({
-            text: data.aiResponse,
-            voice: "nova", // 使用 nova 音色（女聲，自然）
-          });
-          
-          if (result.success && result.audioBase64) {
-            // 將 Base64 轉換為 Blob
-            const audioBlob = base64ToBlob(result.audioBase64, result.mimeType);
-            const audioUrl = URL.createObjectURL(audioBlob);
-            
-            // 播放音頻
-            const audio = new Audio(audioUrl);
-            audio.play();
-            
-            // 播放完成後清理資源
-            audio.onended = () => {
-              URL.revokeObjectURL(audioUrl);
-            };
-          }
-        } catch (error) {
-          console.error("語音合成失敗：", error);
-          // 語音合成失敗不影響對話流程，只記錄錯誤
-        }
-      }
-      
-      // 重置語音輸入標記
-      setIsVoiceInput(false);
     },
     onError: (error) => {
       // 如果是達到限制的錯誤，顯示特殊提示
@@ -176,7 +130,6 @@ export default function Chat() {
   });
   const uploadFileMutation = trpc.conversation.uploadFile.useMutation();
   const transcribeMutation = trpc.voice.transcribe.useMutation();
-  const synthesizeMutation = trpc.voice.synthesize.useMutation();
   const deleteConversationMutation = trpc.conversation.delete.useMutation({
     onSuccess: () => {
       utils.conversation.list.invalidate();
@@ -1237,11 +1190,9 @@ export default function Chat() {
                 >
                   <Camera className="w-4 h-4" />
                 </Button>
-                {/* 語音對話按鈕（按住說話） */}
+                {/* 語音輸入按鈕（按住說話） */}
                 <VoiceRecorder
                   onTranscript={(text) => {
-                    // 標記為語音輸入
-                    setIsVoiceInput(true);
                     // 將識別的文字填入輸入框
                     setMessage(text);
                     // 自動發送訊息
@@ -1251,18 +1202,7 @@ export default function Chat() {
                     toast.error(error);
                   }}
                 />
-                {/* 語音對話模式開關 */}
-                <Button
-                  variant={voiceChatMode ? "default" : "outline"}
-                  size="icon"
-                  onClick={() => {
-                    setVoiceChatMode(!voiceChatMode);
-                    toast.success(voiceChatMode ? "已關閉語音對話模式" : "已啟用語音對話模式\uFF0cAI 將自動播放語音回答");
-                  }}
-                  title={voiceChatMode ? "關閉語音對話模式" : "啟用語音對話模式（AI 自動語音回答）"}
-                >
-                  {voiceChatMode ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
-                </Button>
+
                 <div className="flex-1" />
                 <Button
                   onClick={() => handleSendMessage()}
