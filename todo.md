@@ -390,3 +390,20 @@
 
 ### Phase 2: 保存 checkpoint 並交付修復結果
 - [ ] 創建 checkpoint
+
+## 修復 AI 思考載入動畫被遮擋問題（v3.18）
+
+### Phase 1: 診斷 AI 思考載入動畫被遮擋的問題
+- [x] 查找「AI 正在思考...」載入動畫的位置（第 966-981 行）
+- [x] 檢查是否被其他元素遮擋（被輸入框遮擋）
+- [x] 檢查是否在可視區域外（padding-bottom 不足）
+- [x] 檢查自動滾動邏輯（缺少 isPending 觸發）
+
+### Phase 2: 修復載入動畫的顯示位置和 z-index
+- [x] 增加桌面版的 padding-bottom（`pb-[200px] md:pb-4` → `pb-[200px] md:pb-32`）
+- [x] 添加當 `sendMessageMutation.isPending` 變化時的自動滾動
+- [x] 確保載入動畫在所有設備上都可見
+- [x] TypeScript 編譯通過，無錯誤
+
+### Phase 3: 保存 checkpoint 並交付修復結果
+- [ ] 創建 checkpoint

@@ -178,6 +178,15 @@ export default function Chat() {
     prevMessageCountRef.current = currentMessageCount;
   }, [messagesQuery.data?.length]);
 
+  // 當 AI 開始思考時，自動滾動到底部（顯示載入動畫）
+  useEffect(() => {
+    if (sendMessageMutation.isPending) {
+      setTimeout(() => {
+        messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+      }, 100);
+    }
+  }, [sendMessageMutation.isPending]);
+
   // 貼上圖片處理
   useEffect(() => {
     const handlePaste = (e: ClipboardEvent) => {
@@ -844,7 +853,7 @@ export default function Chat() {
                 </div>
               )}
 
-              <div className="h-full p-4 pb-[200px] md:pb-4">
+              <div className="h-full p-4 pb-[200px] md:pb-32">
                 {messagesQuery.isLoading ? (
                   <div className="flex items-center justify-center h-full">
                     <Loader2 className="w-8 h-8 animate-spin" />
