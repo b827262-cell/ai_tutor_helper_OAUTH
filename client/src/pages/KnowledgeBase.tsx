@@ -998,7 +998,7 @@ export function KnowledgeBase() {
               <Button
                 variant="ghost"
                 size="sm"
-                onClick={() => setLocation(`/pdf/${pdf.id}`)}
+                onClick={() => setLocation(`/admin/question-editor/${pdf.id}`)}
                 disabled={pdf.status === "pending" || extractingPdfIds.has(pdf.id)}
                 title={
                   extractingPdfIds.has(pdf.id) ? "拆解中，請稍後" :

@@ -22,6 +22,7 @@ import PdfReader from "./pages/PdfReader";
 import { QuestionBankManagement } from "./pages/QuestionBankManagement";
 import QuestionDetail from "./pages/QuestionDetail";
 import { FeedbackManagement } from "./pages/FeedbackManagement";
+import QuestionEditor from "./pages/QuestionEditor";
 import Navbar from "./components/Navbar";
 
 
@@ -44,6 +45,7 @@ function Router() {
       <Route path="/admin/question-bank" component={QuestionBankManagement} />
       <Route path="/question/:id" component={QuestionDetail} />
       <Route path="/admin/feedback" component={FeedbackManagement} />
+      <Route path="/admin/question-editor/:pdfId" component={QuestionEditor} />
 
       <Route path="/wrong-questions" component={WrongQuestions} />
       <Route path={"/404"} component={NotFound} />

@@ -1,0 +1,455 @@
+/**
+ * 題目編輯器頁面
+ * 左右分欄設計：左側顯示 PDF 原始檔，右側顯示結構化題目列表
+ */
+
+import { useState, useEffect } from "react";
+import { useParams, useLocation } from "wouter";
+import { trpc } from "@/lib/trpc";
+import { Button } from "@/components/ui/button";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Badge } from "@/components/ui/badge";
+import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Loader2, ArrowLeft, ChevronDown, ChevronUp, Edit, Save, X } from "lucide-react";
+import { toast } from "sonner";
+
+interface Question {
+  id: number;
+  pdfId: number | null;
+  pdfPageNumber: number | null;
+  questionNumberInPdf: string | null;
+  question: string;
+  type: "multiple_choice" | "short_answer" | "essay";
+  options: any;
+  correctAnswer: string | null;
+  explanation: string | null;
+  category: string | null;
+  difficulty: "easy" | "medium" | "hard";
+  reviewStatus: "pending" | "approved" | "rejected";
+  validationStatus: "valid" | "incomplete" | "needs_review";
+  validationIssues: any;
+  validationWarnings: any;
+  hasImages: number;
+  needsImageUpload: number;
+  imageDescription: string | null;
+  isGroupQuestion: number;
+  groupStem: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export default function QuestionEditor() {
+  const params = useParams();
+  const pdfId = params.pdfId ? parseInt(params.pdfId) : 0;
+  const [, setLocation] = useLocation();
+  
+  const [expandedQuestions, setExpandedQuestions] = useState<Set<number>>(new Set());
+  const [editingQuestion, setEditingQuestion] = useState<number | null>(null);
+  const [editForm, setEditForm] = useState<{
+    question: string;
+    options: any;
+    correctAnswer: string;
+    explanation: string;
+  }>({ question: "", options: {}, correctAnswer: "", explanation: "" });
+
+  // 查詢 PDF 資訊
+  const { data: pdfInfo, isLoading: isPdfLoading } = trpc.knowledgeBase.getById.useQuery(
+    { id: pdfId },
+    { enabled: pdfId > 0 }
+  );
+
+  // 查詢題目列表
+  const { data: questions, isLoading: isQuestionsLoading, refetch: refetchQuestions } = 
+    trpc.questionBank.listQuestions.useQuery(
+      { pdfId },
+      { enabled: pdfId > 0 }
+    );
+
+  const handleToggleExpand = (questionId: number) => {
+    const newExpanded = new Set(expandedQuestions);
+    if (newExpanded.has(questionId)) {
+      newExpanded.delete(questionId);
+    } else {
+      newExpanded.add(questionId);
+    }
+    setExpandedQuestions(newExpanded);
+  };
+
+  // 更新題目 mutation
+  const updateQuestionMutation = trpc.questionBank.updateQuestion.useMutation({
+    onSuccess: () => {
+      toast.success("題目已儲存");
+      setEditingQuestion(null);
+      refetchQuestions();
+    },
+    onError: (error) => {
+      toast.error(`儲存失敗：${error.message}`);
+    },
+  });
+
+  const handleStartEdit = (question: Question) => {
+    setEditingQuestion(question.id);
+    setEditForm({
+      question: question.question,
+      options: question.options || {},
+      correctAnswer: question.correctAnswer || "",
+      explanation: question.explanation || "",
+    });
+  };
+
+  const handleCancelEdit = () => {
+    setEditingQuestion(null);
+    setEditForm({ question: "", options: {}, correctAnswer: "", explanation: "" });
+  };
+
+  const handleSaveEdit = () => {
+    if (!editingQuestion) return;
+    
+    updateQuestionMutation.mutate({
+      id: editingQuestion,
+      question: editForm.question,
+      options: editForm.options,
+      correctAnswer: editForm.correctAnswer,
+      explanation: editForm.explanation,
+    });
+  };
+
+  const handleUpdateOption = (key: string, value: string) => {
+    setEditForm(prev => ({
+      ...prev,
+      options: {
+        ...prev.options,
+        [key]: value,
+      },
+    }));
+  };
+
+  const getQuestionTypeBadge = (type: string) => {
+    const typeMap: Record<string, { label: string; color: string }> = {
+      multiple_choice: { label: "單選題", color: "bg-blue-100 text-blue-700 border-blue-200" },
+      short_answer: { label: "簡答題", color: "bg-green-100 text-green-700 border-green-200" },
+      essay: { label: "申論題", color: "bg-purple-100 text-purple-700 border-purple-200" },
+    };
+    const typeInfo = typeMap[type] || { label: type, color: "bg-gray-100 text-gray-700 border-gray-200" };
+    return (
+      <Badge variant="outline" className={typeInfo.color}>
+        {typeInfo.label}
+      </Badge>
+    );
+  };
+
+  const getValidationBadge = (status: string) => {
+    switch (status) {
+      case "valid":
+        return <Badge variant="outline" className="bg-green-50 text-green-700 border-green-200">完整</Badge>;
+      case "incomplete":
+        return <Badge variant="outline" className="bg-red-50 text-red-700 border-red-200">不完整</Badge>;
+      case "needs_review":
+        return <Badge variant="outline" className="bg-yellow-50 text-yellow-700 border-yellow-200">需查看</Badge>;
+      default:
+        return null;
+    }
+  };
+
+  if (isPdfLoading || isQuestionsLoading) {
+    return (
+      <div className="flex items-center justify-center h-screen">
+        <Loader2 className="w-8 h-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  if (!pdfInfo) {
+    return (
+      <div className="flex flex-col items-center justify-center h-screen gap-4">
+        <p className="text-muted-foreground">找不到 PDF 資料</p>
+        <Button onClick={() => setLocation("/admin/knowledge-base")}>
+          <ArrowLeft className="w-4 h-4 mr-2" />
+          返回知識庫
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="h-screen flex flex-col">
+      {/* 頂部工具列 */}
+      <div className="border-b bg-background px-4 py-3 flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          <Button variant="ghost" size="sm" onClick={() => setLocation("/admin/knowledge-base")}>
+            <ArrowLeft className="w-4 h-4 mr-2" />
+            返回
+          </Button>
+          <div className="h-6 w-px bg-border" />
+          <h1 className="text-lg font-semibold">{pdfInfo.title}</h1>
+          <Badge variant="outline">{pdfInfo.category}</Badge>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="text-sm text-muted-foreground">
+            AI 產出的題目 共 {questions?.length || 0} 題
+          </span>
+        </div>
+      </div>
+
+      {/* 主要內容區域：左右分欄 */}
+      <div className="flex-1 flex overflow-hidden">
+        {/* 左側：PDF 預覽 */}
+        <div className="w-1/2 border-r bg-muted/30 flex flex-col">
+          <div className="border-b bg-background px-4 py-2 flex items-center justify-between">
+            <span className="text-sm font-medium">試題 PDF</span>
+            <div className="flex items-center gap-2">
+              <Button variant="outline" size="sm">
+                100%
+              </Button>
+              <span className="text-sm text-muted-foreground">1 / {pdfInfo.pageCount || 1}</span>
+            </div>
+          </div>
+          <div className="flex-1 overflow-auto p-4">
+            {pdfInfo.fileUrl ? (
+              <iframe
+                src={pdfInfo.fileUrl}
+                className="w-full h-full border rounded-lg bg-white"
+                title="PDF Preview"
+              />
+            ) : (
+              <div className="flex items-center justify-center h-full text-muted-foreground">
+                無法載入 PDF 預覽
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* 右側：題目列表 */}
+        <div className="w-1/2 flex flex-col">
+          <ScrollArea className="flex-1">
+            <div className="p-4 space-y-3">
+              {questions && questions.length > 0 ? (
+                questions.map((question: Question) => (
+                  <Card key={question.id} className="p-6 hover:shadow-lg transition-all border border-gray-200 rounded-xl">
+                    {/* 題目卡片頭部 */}
+                    <div className="flex items-start gap-4">
+                      {/* 題號 */}
+                      <div className="flex-shrink-0">
+                        <div className="w-10 h-10 rounded-full bg-blue-500 text-white flex items-center justify-center font-bold text-lg shadow-sm">
+                          {question.questionNumberInPdf || question.id}
+                        </div>
+                      </div>
+                      
+                      {/* 題目內容 */}
+                      <div className="flex-1 space-y-3">
+                        {/* 題型和狀態標籤 */}
+                        <div className="flex items-center gap-2 flex-wrap">
+                          {getQuestionTypeBadge(question.type)}
+                          {getValidationBadge(question.validationStatus)}
+                        </div>
+                        
+                        {/* 題幹 */}
+                        {editingQuestion === question.id ? (
+                          <Textarea
+                            value={editForm.question}
+                            onChange={(e) => setEditForm(prev => ({ ...prev, question: e.target.value }))}
+                            className="text-base leading-relaxed font-medium min-h-[80px]"
+                            placeholder="輸入題目內容..."
+                          />
+                        ) : (
+                          <p className="text-base leading-relaxed text-gray-900 font-medium">{question.question}</p>
+                        )}
+                        
+                        {/* 選項（單選/複選題默認顯示） */}
+                        {question.type === "multiple_choice" && (
+                          editingQuestion === question.id ? (
+                            <div className="space-y-2 mt-3">
+                              {["A", "B", "C", "D"].map((key) => (
+                                <div key={key} className="flex items-start gap-3">
+                                  <span className="flex-shrink-0 w-6 h-6 rounded-full bg-gray-300 text-gray-700 flex items-center justify-center text-xs font-bold mt-2">
+                                    {key}
+                                  </span>
+                                  <Input
+                                    value={editForm.options[key] || ""}
+                                    onChange={(e) => handleUpdateOption(key, e.target.value)}
+                                    placeholder={`選項 ${key}`}
+                                    className="flex-1"
+                                  />
+                                </div>
+                              ))}
+                              <div className="flex items-center gap-3 mt-3">
+                                <span className="text-sm font-medium text-gray-700">正確答案：</span>
+                                <Input
+                                  value={editForm.correctAnswer}
+                                  onChange={(e) => setEditForm(prev => ({ ...prev, correctAnswer: e.target.value }))}
+                                  placeholder="輸入正確答案（例：A）"
+                                  className="w-24"
+                                />
+                              </div>
+                            </div>
+                          ) : question.options ? (
+                          <div className="space-y-2 mt-3">
+                            {Array.isArray(question.options) ? (
+                              question.options.map((option: any, idx: number) => {
+                                const optionLabel = option.label || String.fromCharCode(65 + idx);
+                                const isCorrect = question.correctAnswer === optionLabel;
+                                return (
+                                  <div 
+                                    key={idx} 
+                                    className={`flex items-start gap-3 p-3 rounded-lg border transition-colors ${
+                                      isCorrect 
+                                        ? 'bg-green-50 border-green-300' 
+                                        : 'bg-gray-50 border-gray-200 hover:bg-gray-100'
+                                    }`}
+                                  >
+                                    <span className={`flex-shrink-0 w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold ${
+                                      isCorrect 
+                                        ? 'bg-green-500 text-white' 
+                                        : 'bg-gray-300 text-gray-700'
+                                    }`}>
+                                      {optionLabel}
+                                    </span>
+                                    <span className="text-sm leading-relaxed flex-1">{option.content || option}</span>
+                                    {isCorrect && (
+                                      <span className="flex-shrink-0 text-xs font-semibold text-green-700">✓ 正確</span>
+                                    )}
+                                  </div>
+                                );
+                              })
+                            ) : typeof question.options === 'object' ? (
+                              Object.entries(question.options).map(([key, value]: [string, any]) => {
+                                const isCorrect = question.correctAnswer === key;
+                                return (
+                                  <div 
+                                    key={key} 
+                                    className={`flex items-start gap-3 p-3 rounded-lg border transition-colors ${
+                                      isCorrect 
+                                        ? 'bg-green-50 border-green-300' 
+                                        : 'bg-gray-50 border-gray-200 hover:bg-gray-100'
+                                    }`}
+                                  >
+                                    <span className={`flex-shrink-0 w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold ${
+                                      isCorrect 
+                                        ? 'bg-green-500 text-white' 
+                                        : 'bg-gray-300 text-gray-700'
+                                    }`}>
+                                      {key}
+                                    </span>
+                                    <span className="text-sm leading-relaxed flex-1">{value}</span>
+                                    {isCorrect && (
+                                      <span className="flex-shrink-0 text-xs font-semibold text-green-700">✓ 正確</span>
+                                    )}
+                                  </div>
+                                );
+                              })
+                            ) : null}
+                          </div>
+                          ) : null
+                        )}
+                        
+                        {/* 展開後的內容（解析） */}
+                        {expandedQuestions.has(question.id) && (
+                          <div className="mt-4 space-y-3 pt-4 border-t border-gray-200">
+                            {/* 解析 */}
+                            {editingQuestion === question.id ? (
+                              <div>
+                                <p className="text-sm font-medium text-gray-700 mb-2">解析：</p>
+                                <Textarea
+                                  value={editForm.explanation}
+                                  onChange={(e) => setEditForm(prev => ({ ...prev, explanation: e.target.value }))}
+                                  className="min-h-[100px]"
+                                  placeholder="輸入題目解析..."
+                                />
+                              </div>
+                            ) : question.explanation && (
+                              <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
+                                <p className="text-sm font-semibold text-blue-900 mb-2">📝 解析</p>
+                                <p className="text-sm text-blue-800 leading-relaxed">{question.explanation}</p>
+                              </div>
+                            )}
+                            
+                            {/* 簡答題/申論題的答案 */}
+                            {(question.type === "short_answer" || question.type === "essay") && question.correctAnswer && (
+                              <div className="bg-green-50 border border-green-200 rounded-lg p-4">
+                                <p className="text-sm font-semibold text-green-900 mb-2">✓ 參考答案</p>
+                                <p className="text-sm text-green-800 leading-relaxed">{question.correctAnswer}</p>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                      
+                      {/* 操作按鈕 */}
+                      <div className="flex flex-col items-center gap-2">
+                        {editingQuestion === question.id ? (
+                          <>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={handleSaveEdit}
+                              className="hover:bg-green-50 hover:text-green-600"
+                              title="儲存修改"
+                              disabled={updateQuestionMutation.isPending}
+                            >
+                              {updateQuestionMutation.isPending ? (
+                                <Loader2 className="w-4 h-4 animate-spin" />
+                              ) : (
+                                <Save className="w-4 h-4" />
+                              )}
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={handleCancelEdit}
+                              className="hover:bg-red-50 hover:text-red-600"
+                              title="取消編輯"
+                            >
+                              <X className="w-4 h-4" />
+                            </Button>
+                          </>
+                        ) : (
+                          <>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => handleStartEdit(question)}
+                              className="hover:bg-blue-50 hover:text-blue-600"
+                              title="編輯題目"
+                            >
+                              <Edit className="w-4 h-4" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => handleToggleExpand(question.id)}
+                              className="hover:bg-gray-100"
+                              title={expandedQuestions.has(question.id) ? "收起解析" : "查看解析"}
+                            >
+                              {expandedQuestions.has(question.id) ? (
+                                <ChevronUp className="w-4 h-4" />
+                              ) : (
+                                <ChevronDown className="w-4 h-4" />
+                              )}
+                            </Button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  </Card>
+                ))
+              ) : (
+                <div className="flex flex-col items-center justify-center h-64 text-muted-foreground">
+                  <p>此 PDF 尚未拆解題目</p>
+                  <Button
+                    variant="outline"
+                    className="mt-4"
+                    onClick={() => setLocation("/admin/knowledge-base")}
+                  >
+                    返回知識庫進行拆解
+                  </Button>
+                </div>
+              )}
+            </div>
+          </ScrollArea>
+        </div>
+      </div>
+    </div>
+  );
+}
