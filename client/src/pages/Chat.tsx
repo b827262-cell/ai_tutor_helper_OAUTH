@@ -623,7 +623,7 @@ export default function Chat() {
   }
 
   return (
-    <div className="flex h-screen bg-background overflow-hidden">
+    <div className="flex h-screen bg-background">
       {/* 遮罩層（手機版） */}
       {sidebarOpen && (
         <div 
@@ -825,7 +825,7 @@ export default function Chat() {
       </div>
 
       {/* 對話區域 */}
-      <div className="flex-1 flex flex-col">
+      <div className="flex-1 flex flex-col overflow-hidden">
         {conversationId && conversationQuery.data ? (
           <>
             {/* 對話標題 */}

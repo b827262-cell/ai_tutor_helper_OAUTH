@@ -65,10 +65,11 @@ export default function Navbar() {
                 variant={isActive(item.path) ? "default" : "ghost"}
                 size="sm"
                 onClick={() => setLocation(item.path)}
-                className="gap-2"
+                className="gap-1 flex-col sm:flex-row h-auto py-1 px-2 sm:px-3"
+                title={item.label}
               >
                 <Icon className="w-4 h-4" />
-                <span className="hidden sm:inline">{item.label}</span>
+                <span className="text-[10px] sm:text-sm">{item.label}</span>
               </Button>
             );
           })}
