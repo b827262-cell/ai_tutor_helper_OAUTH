@@ -13,6 +13,7 @@ import * as db from "./db";
 // 輸入參數的 Zod schema
 export const uploadPdfInputSchema = z.object({
   title: z.string(),
+  pdfType: z.enum(["exam", "book", "handout"]).default("exam"), // PDF 類型
   category: z.string(),
   subject: z.string().optional(),
   description: z.string().optional(),
@@ -87,6 +88,7 @@ export async function uploadPdfHandler(
     console.log(`[uploadPdfHandler] Saving to database...`);
     const result = await db.createKnowledgeBasePdf({
       title: input.title,
+      pdfType: input.pdfType, // PDF 類型
       category: input.category,
       subject: input.subject,
       description: input.description,

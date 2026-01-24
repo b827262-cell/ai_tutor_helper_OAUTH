@@ -19,6 +19,7 @@ export function KnowledgeBase() {
   const [selectedCategory, setSelectedCategory] = useState<string | undefined>();
   const [isUploadDialogOpen, setIsUploadDialogOpen] = useState(false);
   const [uploadCategory, setUploadCategory] = useState<string>("");
+  const [uploadPdfType, setUploadPdfType] = useState<string>("exam"); // 預設為考題
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [uploadProgress, setUploadProgress] = useState<{ [key: string]: { status: 'pending' | 'uploading' | 'success' | 'error', progress?: number, message?: string } }>({});
   const [keepOriginalPdf, setKeepOriginalPdf] = useState<boolean>(true); // 預設保留原始 PDF
@@ -223,6 +224,7 @@ export function KnowledgeBase() {
         console.log('[Frontend] Calling uploadPdfMutation.mutateAsync...');
         const result = await uploadPdfMutation.mutateAsync({
           title: file.name.replace('.pdf', ''), // 使用檔案名作為標題
+          pdfType: uploadPdfType as "exam" | "book" | "handout", // PDF 類型
           category: uploadCategory,
           subject: subject || undefined,
           description: description || undefined,
@@ -375,14 +377,54 @@ export function KnowledgeBase() {
             <Settings className="mr-2 h-4 w-4" />
             類科管理
           </Button>
-          <Button 
-            variant="outline" 
-            onClick={handleBatchExtractAll}
-            disabled={batchExtractAllMutation.isPending}
-          >
-            <FileText className="mr-2 h-4 w-4" />
-            {batchExtractAllMutation.isPending ? "提取中..." : "批次提取分頁"}
-          </Button>
+          
+          {/* 批次處理流程按鈕 */}
+          <div className="flex items-center gap-2 px-3 py-1 bg-blue-50 border border-blue-200 rounded-lg">
+            <span className="text-xs text-blue-700 font-medium">批次處理：</span>
+            <Button 
+              variant="outline" 
+              size="sm"
+              onClick={handleBatchExtractAll}
+              disabled={batchExtractAllMutation.isPending}
+              className="h-8"
+            >
+              <FileText className="mr-1 h-3 w-3" />
+              {batchExtractAllMutation.isPending ? "提取中..." : "1. 提取分頁"}
+            </Button>
+            <span className="text-blue-400">→</span>
+            <Button 
+              variant="outline" 
+              size="sm"
+              onClick={() => {
+                if (!displayPdfs) return;
+                // 檢查是否有已提取分頁的 PDF
+                const hasExtractedPages = displayPdfs.some(pdf => (pdf as any).pagesExtracted > 0);
+                if (!hasExtractedPages) {
+                  toast.error("請先完成『批次提取分頁』，才能進行後續處理");
+                  return;
+                }
+                // 檢查 PDF 類型
+                const examPdfs = displayPdfs.filter(pdf => (pdf as any).pagesExtracted > 0 && (pdf as any).pdfType === 'exam');
+                const otherPdfs = displayPdfs.filter(pdf => (pdf as any).pagesExtracted > 0 && (pdf as any).pdfType !== 'exam');
+                
+                if (examPdfs.length > 0) {
+                  // 有考題 PDF，執行拆解考題
+                  const extractedPdfIds = examPdfs.map(pdf => pdf.id);
+                  setSelectedPdfIds(new Set(extractedPdfIds));
+                  handleBatchExtract();
+                } else if (otherPdfs.length > 0) {
+                  // 只有電子書/講義，建立知識索引
+                  toast.success(`已提取 ${otherPdfs.length} 個電子書/講義的分頁，可供 AI 檢索引用！`);
+                }
+              }}
+              disabled={isBatchExtracting || !displayPdfs?.some(pdf => (pdf as any).pagesExtracted > 0)}
+              className="h-8"
+              title={!displayPdfs?.some(pdf => (pdf as any).pagesExtracted > 0) ? "需先完成提取分頁" : "拆解考題或建立知識索引"}
+            >
+              <FileText className="mr-1 h-3 w-3" />
+              {isBatchExtracting ? "處理中..." : "2. 拆解/建索引"}
+            </Button>
+          </div>
           <Dialog open={isUploadDialogOpen} onOpenChange={setIsUploadDialogOpen}>
             <DialogTrigger asChild>
               <Button>
@@ -400,6 +442,23 @@ export function KnowledgeBase() {
               </DialogHeader>
               <div className="grid gap-4 py-4">
 
+                <div className="grid gap-2">
+                  <Label htmlFor="pdfType">PDF 類型 *</Label>
+                  <Select value={uploadPdfType} onValueChange={setUploadPdfType}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="選擇 PDF 類型" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="exam">📝 考題（考古題、模擬試題）</SelectItem>
+                      <SelectItem value="book">📚 電子書（教科書、參考書）</SelectItem>
+                      <SelectItem value="handout">📄 講義（上課筆記、重點整理）</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <p className="text-xs text-muted-foreground">
+                    • 考題：將拆解成單道題目供練習<br/>
+                    • 電子書/講義：建立知識索引供 AI 檢索引用
+                  </p>
+                </div>
                 <div className="grid gap-2">
                   <Label htmlFor="category">分類 *</Label>
                   <Select value={uploadCategory} onValueChange={setUploadCategory}>
