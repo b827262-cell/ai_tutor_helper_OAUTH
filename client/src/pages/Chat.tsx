@@ -830,7 +830,7 @@ export default function Chat() {
 
       {/* 對話區域 */}
       <div className="flex-1 flex flex-col overflow-hidden">
-        {conversationId && conversationQuery.data ? (
+        {conversationId ? (
           <>
             {/* 對話標題 */}
             <div className="p-4 border-b border-border flex items-center gap-3">
@@ -843,8 +843,8 @@ export default function Chat() {
                 <Menu className="w-5 h-5" />
               </Button>
               <div className="flex-1">
-                <h1 className="text-xl font-semibold">{conversationQuery.data.title || "新對話"}</h1>
-                {conversationQuery.data.subject && (
+                <h1 className="text-xl font-semibold">{conversationQuery.data?.title || "新對話"}</h1>
+                {conversationQuery.data?.subject && (
                   <p className="text-sm text-muted-foreground">{conversationQuery.data.subject}</p>
                 )}
               </div>
@@ -1280,15 +1280,34 @@ export default function Chat() {
           </>
         ) : (
           <div className="flex-1 flex flex-col items-center justify-center text-center p-8">
-            <MessageSquare className="w-20 h-20 text-muted-foreground mb-6" />
-            <h2 className="text-2xl font-bold mb-2">歡迎使用iBrain智能助教</h2>
-            <p className="text-muted-foreground mb-6 max-w-md">
-              選擇左側的對話或建立新對話開始學習
-            </p>
-            <Button onClick={handleNewConversation} size="lg">
-              <PlusCircle className="w-5 h-5 mr-2" />
-              開始新對話
-            </Button>
+            {conversationQuery.isLoading ? (
+              <div className="flex flex-col items-center gap-4">
+                <Loader2 className="w-12 h-12 text-primary animate-spin" />
+                <p className="text-sm text-muted-foreground">載入對話中...</p>
+              </div>
+            ) : conversationQuery.isError ? (
+              <div className="flex flex-col items-center gap-4">
+                <MessageSquare className="w-20 h-20 text-muted-foreground mb-2" />
+                <h3 className="text-lg font-semibold text-destructive">載入失敗</h3>
+                <p className="text-sm text-muted-foreground">無法載入對話，請重新整理頁面</p>
+                <Button onClick={() => conversationQuery.refetch()} variant="outline">
+                  <RotateCw className="w-4 h-4 mr-2" />
+                  重試
+                </Button>
+              </div>
+            ) : (
+              <div className="flex flex-col items-center">
+                <MessageSquare className="w-20 h-20 text-muted-foreground mb-6" />
+                <h2 className="text-2xl font-bold mb-2">歡迎使用iBrain智能助教</h2>
+                <p className="text-muted-foreground mb-6 max-w-md">
+                  選擇左側的對話或建立新對話開始學習
+                </p>
+                <Button onClick={handleNewConversation} size="lg">
+                  <PlusCircle className="w-5 h-5 mr-2" />
+                  開始新對話
+                </Button>
+              </div>
+            )}
           </div>
         )}
       </div>
