@@ -28,6 +28,7 @@ export function KnowledgeBase() {
   const [selectedPdfIds, setSelectedPdfIds] = useState<Set<number>>(new Set());
   const [isBatchExtracting, setIsBatchExtracting] = useState(false);
   const [batchProgress, setBatchProgress] = useState({ current: 0, total: 0 });
+  const [extractingPdfIds, setExtractingPdfIds] = useState<Set<number>>(new Set()); // 追蹤正在拆解的 PDF ID
   const [isPreviewDialogOpen, setIsPreviewDialogOpen] = useState(false);
   const [previewData, setPreviewData] = useState<any>(null);
   const [isExtractConfigDialogOpen, setIsExtractConfigDialogOpen] = useState(false);
@@ -291,11 +292,13 @@ export function KnowledgeBase() {
       toast.success(data.message);
       setIsBatchExtracting(false);
       setBatchProgress({ current: 0, total: 0 });
+      setExtractingPdfIds(new Set()); // 清除正在拆解的 PDF ID
     },
     onError: (error) => {
       toast.error(`批次拆解失敗：${error.message}`);
       setIsBatchExtracting(false);
       setBatchProgress({ current: 0, total: 0 });
+      setExtractingPdfIds(new Set()); // 清除正在拆解的 PDF ID
     },
   });
 
@@ -316,6 +319,8 @@ export function KnowledgeBase() {
 
     setIsBatchExtracting(true);
     setBatchProgress({ current: 0, total: pdfsToExtract.length });
+    // 添加正在拆解的 PDF ID
+    setExtractingPdfIds(new Set(pdfsToExtract));
     
     // 模擬進度更新（實際應該從後端接收進度）
     let currentProgress = 0;
@@ -406,18 +411,18 @@ export function KnowledgeBase() {
               disabled={
                 batchExtractAllMutation.isPending || 
                 isBatchExtracting || 
-                (displayPdfs && displayPdfs.length > 0 && displayPdfs.every(pdf => (pdf as any).pagesExtracted > 0))
+                (displayPdfs && displayPdfs.length > 0 && displayPdfs.every(pdf => pdf && (pdf as any).pagesExtracted > 0))
               }
               className="h-8"
               title={
-                displayPdfs && displayPdfs.length > 0 && displayPdfs.every(pdf => (pdf as any).pagesExtracted > 0)
+                displayPdfs && displayPdfs.length > 0 && displayPdfs.every(pdf => pdf && (pdf as any).pagesExtracted > 0)
                   ? "✓ 所有 PDF 已提取分頁"
                   : "將所有 PDF 拆成單獨的頁面"
               }
             >
               <FileText className="mr-1 h-3 w-3" />
               {batchExtractAllMutation.isPending ? "提取中..." : 
-               displayPdfs && displayPdfs.length > 0 && displayPdfs.every(pdf => (pdf as any).pagesExtracted > 0) ? 
+               displayPdfs && displayPdfs.length > 0 && displayPdfs.every(pdf => pdf && (pdf as any).pagesExtracted > 0) ? 
                "1. ✓ 已完成" : "1. 提取分頁"}
             </Button>
             <span className="text-blue-400">→</span>
@@ -427,7 +432,7 @@ export function KnowledgeBase() {
               onClick={() => {
                 if (!displayPdfs) return;
                 // 檢查是否有已提取分頁的 PDF
-                const hasExtractedPages = displayPdfs.some(pdf => (pdf as any).pagesExtracted > 0);
+                const hasExtractedPages = displayPdfs.some(pdf => pdf && (pdf as any).pagesExtracted > 0);
                 if (!hasExtractedPages) {
                   toast.error("請先完成『批次提取分頁』，才能進行後續處理");
                   return;
@@ -470,9 +475,9 @@ export function KnowledgeBase() {
                   toast.success(`已提取 ${booksWithoutQuestions.length} 個電子書/講義的分頁，可供 AI 檢索引用！`);
                 }
               }}
-              disabled={isBatchExtracting || batchExtractAllMutation.isPending || !displayPdfs?.some(pdf => (pdf as any).pagesExtracted > 0)}
+              disabled={isBatchExtracting || batchExtractAllMutation.isPending || !displayPdfs?.some(pdf => pdf && (pdf as any).pagesExtracted > 0)}
               className="h-8"
-              title={!displayPdfs?.some(pdf => (pdf as any).pagesExtracted > 0) ? "需先完成提取分頁" : "拆解考題或建立知識索引"}
+              title={!displayPdfs?.some(pdf => pdf && (pdf as any).pagesExtracted > 0) ? "需先完成提取分頁" : "拆解考題或建立知識索引"}
             >
               <FileText className="mr-1 h-3 w-3" />
               {isBatchExtracting ? (
@@ -877,8 +882,11 @@ export function KnowledgeBase() {
                 variant="ghost"
                 size="sm"
                 onClick={() => setLocation(`/pdf/${pdf.id}`)}
-                disabled={pdf.status === "pending"}
-                title={pdf.status === "pending" ? "請先解析 PDF" : "查看內容"}
+                disabled={pdf.status === "pending" || extractingPdfIds.has(pdf.id)}
+                title={
+                  extractingPdfIds.has(pdf.id) ? "拆解中，請稍後" :
+                  pdf.status === "pending" ? "請先解析 PDF" : "查看內容"
+                }
               >
                 <FileText className="w-4 h-4" />
               </Button>
@@ -886,8 +894,11 @@ export function KnowledgeBase() {
                 variant="ghost"
                 size="sm"
                 onClick={() => handleDelete(pdf.id)}
-                disabled={deletePdfMutation.isPending}
-                title="刪除"
+                disabled={deletePdfMutation.isPending || extractingPdfIds.has(pdf.id)}
+                title={
+                  extractingPdfIds.has(pdf.id) ? "拆解中，請稍後" :
+                  deletePdfMutation.isPending ? "刪除中..." : "刪除"
+                }
               >
                 <Trash2 className="w-4 h-4" />
               </Button>
