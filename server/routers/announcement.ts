@@ -1,9 +1,9 @@
 import { z } from "zod";
 import { publicProcedure, protectedProcedure, router } from "../_core/trpc";
 import * as db from "../db";
+import { TRPCError } from "@trpc/server";
 import { announcements, announcementReads } from "../../drizzle/schema";
 import { eq, and, desc, inArray, isNull, or, sql } from "drizzle-orm";
-import { TRPCError } from "@trpc/server";
 
 /**
  * 公告欄系統路由
@@ -169,5 +169,51 @@ export const announcementRouter = router({
       });
 
       return announcementList;
+    }),
+
+  /**
+   * 置頂/取消置頂公告
+   * 只有管理員可以執行
+   */
+  togglePin: protectedProcedure
+    .input(
+      z.object({
+        announcementId: z.number(),
+        isPinned: z.boolean(),
+      })
+    )
+    .mutation(async ({ input, ctx }) => {
+      // 檢查是否為管理員
+      if (ctx.user.role !== "admin") {
+        throw new Error("Only admin can pin announcements");
+      }
+
+      const announcement = await db.toggleAnnouncementPin(input.announcementId, input.isPinned);
+
+      return {
+        success: true,
+        announcement,
+      };
+    }),
+
+  /**
+   * 獲取公告統計
+   */
+  getStatistics: protectedProcedure
+    .input(
+      z.object({
+        announcementId: z.number().optional(),
+      })
+    )
+    .query(async ({ input }) => {
+      if (input.announcementId) {
+        // 獲取單個公告的統計
+        const stats = await db.getAnnouncementStatistics(input.announcementId);
+        return stats;
+      } else {
+        // 獲取所有公告的統計
+        const stats = await db.getAllAnnouncementsStatistics();
+        return stats;
+      }
     }),
 });

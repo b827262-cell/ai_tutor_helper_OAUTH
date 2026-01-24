@@ -13,6 +13,8 @@ import { storagePut } from "./storage";
 import { parsePdf } from "./pdfParser";
 import { uploadPdfHandler, uploadPdfInputSchema } from "./knowledge-base-upload";
 import { announcementRouter } from "./routers/announcement";
+import { crawlerRouter } from "./routers/crawler";
+import { recommendationRouter } from "./routers/recommendation";
 
 export const appRouter = router({
   system: systemRouter,
@@ -3727,5 +3729,11 @@ ${pdf.extractedContent.substring(0, 3000)}
 
   // ==================== 公告欄系統 ====================
   announcement: announcementRouter,
+  
+  // ==================== 爬蟲系統 ====================
+  crawler: crawlerRouter,
+  
+  // ==================== AI 智能推薦系統 ====================
+  recommendation: recommendationRouter,
 });
 export type AppRouter = typeof appRouter;

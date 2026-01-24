@@ -55,6 +55,7 @@ import {
   announcementReads,
   AnnouncementRead,
   InsertAnnouncementRead,
+  externalResources,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 
@@ -2674,4 +2675,400 @@ export async function getAllAnnouncements(params: {
     .orderBy(desc(announcements.createdAt))
     .limit(params.limit)
     .offset(params.offset);
+}
+
+// ==================== 外部資源爬蟲系統 ====================
+
+/**
+ * 保存爬取的外部資源
+ */
+export async function saveExternalResource(resource: {
+  source: "ibrain" | "gaodian" | "yuanzhao" | "betamedia";
+  type: "course" | "book" | "article" | "event";
+  title: string;
+  description: string | null;
+  link: string;
+  imageUrl: string | null;
+  category: string | null;
+  tags: string[] | null;
+  targetExamTypes: string[] | null;
+  targetExamTargets: string[] | null;
+}) {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database not available");
+  }
+
+  // 檢查是否已存在相同的資源（根據 link）
+  const existing = await db
+    .select()
+    .from(externalResources)
+    .where(eq(externalResources.link, resource.link))
+    .limit(1);
+
+  if (existing.length > 0) {
+    // 更新現有資源
+    await db
+      .update(externalResources)
+      .set({
+        title: resource.title,
+        description: resource.description,
+        imageUrl: resource.imageUrl,
+        category: resource.category,
+        tags: resource.tags,
+        targetExamTypes: resource.targetExamTypes,
+        targetExamTargets: resource.targetExamTargets,
+        crawledAt: new Date(),
+        updatedAt: new Date(),
+      })
+      .where(eq(externalResources.id, existing[0].id));
+
+    return existing[0];
+  }
+
+  // 插入新資源
+  const [result] = await db.insert(externalResources).values({
+    source: resource.source,
+    type: resource.type,
+    title: resource.title,
+    description: resource.description,
+    link: resource.link,
+    imageUrl: resource.imageUrl,
+    category: resource.category,
+    tags: resource.tags,
+    targetExamTypes: resource.targetExamTypes,
+    targetExamTargets: resource.targetExamTargets,
+    crawledAt: new Date(),
+  });
+
+  const [newResource] = await db
+    .select()
+    .from(externalResources)
+    .where(eq(externalResources.id, result.insertId))
+    .limit(1);
+
+  return newResource;
+}
+
+/**
+ * 批量保存爬取的外部資源
+ */
+export async function saveExternalResources(resources: Array<{
+  source: "ibrain" | "gaodian" | "yuanzhao" | "betamedia";
+  type: "course" | "book" | "article" | "event";
+  title: string;
+  description: string | null;
+  link: string;
+  imageUrl: string | null;
+  category: string | null;
+  tags: string[] | null;
+  targetExamTypes: string[] | null;
+  targetExamTargets: string[] | null;
+}>) {
+  const savedResources = [];
+
+  for (const resource of resources) {
+    try {
+      const saved = await saveExternalResource(resource);
+      savedResources.push(saved);
+    } catch (error: any) {
+      console.error(`Failed to save resource: ${resource.title}`, error.message);
+    }
+  }
+
+  return savedResources;
+}
+
+/**
+ * 獲取外部資源列表
+ */
+export async function getExternalResources(params: {
+  source?: "ibrain" | "gaodian" | "yuanzhao" | "betamedia";
+  type?: "course" | "book" | "article" | "event";
+  category?: string;
+  limit: number;
+  offset: number;
+}) {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database not available");
+  }
+
+  const conditions = [];
+
+  if (params.source) {
+    conditions.push(eq(externalResources.source, params.source));
+  }
+
+  if (params.type) {
+    conditions.push(eq(externalResources.type, params.type));
+  }
+
+  if (params.category) {
+    conditions.push(eq(externalResources.category, params.category));
+  }
+
+  let query = db.select().from(externalResources);
+
+  if (conditions.length > 0) {
+    query = query.where(and(...conditions)) as any;
+  }
+
+  return query
+    .orderBy(desc(externalResources.crawledAt))
+    .limit(params.limit)
+    .offset(params.offset);
+}
+
+/**
+ * 獲取外部資源詳情
+ */
+export async function getExternalResourceById(id: number) {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database not available");
+  }
+
+  const [resource] = await db
+    .select()
+    .from(externalResources)
+    .where(eq(externalResources.id, id))
+    .limit(1);
+
+  return resource || null;
+}
+
+/**
+ * 刪除外部資源
+ */
+export async function deleteExternalResource(id: number) {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database not available");
+  }
+
+  await db.delete(externalResources).where(eq(externalResources.id, id));
+}
+
+/**
+ * 獲取外部資源統計
+ */
+export async function getExternalResourceStats() {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database not available");
+  }
+
+  const allResources = await db.select().from(externalResources);
+
+  const stats = {
+    total: allResources.length,
+    bySource: {
+      ibrain: allResources.filter((r) => r.source === "ibrain").length,
+      gaodian: allResources.filter((r) => r.source === "gaodian").length,
+      yuanzhao: allResources.filter((r) => r.source === "yuanzhao").length,
+      betamedia: allResources.filter((r) => r.source === "betamedia").length,
+    },
+    byType: {
+      course: allResources.filter((r) => r.type === "course").length,
+      book: allResources.filter((r) => r.type === "book").length,
+      article: allResources.filter((r) => r.type === "article").length,
+      event: allResources.filter((r) => r.type === "event").length,
+    },
+  };
+
+  return stats;
+}
+
+/**
+ * 置頂/取消置頂公告
+ */
+export async function toggleAnnouncementPin(announcementId: number, isPinned: boolean) {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database not available");
+  }
+
+  await db
+    .update(announcements)
+    .set({ isPinned: isPinned ? 1 : 0 })
+    .where(eq(announcements.id, announcementId));
+
+  const [updated] = await db
+    .select()
+    .from(announcements)
+    .where(eq(announcements.id, announcementId))
+    .limit(1);
+
+  return updated;
+}
+
+/**
+ * 獲取公告統計（閱讀率）
+ */
+export async function getAnnouncementStatistics(announcementId: number) {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database not available");
+  }
+
+  // 獲取公告詳情
+  const [announcement] = await db
+    .select()
+    .from(announcements)
+    .where(eq(announcements.id, announcementId))
+    .limit(1);
+
+  if (!announcement) {
+    return null;
+  }
+
+  // 計算閱讀數
+  const reads = await db
+    .select()
+    .from(announcementReads)
+    .where(eq(announcementReads.announcementId, announcementId));
+
+  // 計算目標受眾數量
+  let targetCount = 0;
+  if (announcement.targetAudience === "all") {
+    const allUsers = await db.select().from(users);
+    targetCount = allUsers.length;
+  } else if (announcement.targetUserIds) {
+    targetCount = announcement.targetUserIds.length;
+  }
+
+  // 計算閱讀率
+  const readCount = reads.length;
+  const readRate = targetCount > 0 ? (readCount / targetCount) * 100 : 0;
+
+  return {
+    announcementId,
+    title: announcement.title,
+    type: announcement.type,
+    targetCount,
+    readCount,
+    readRate: Math.round(readRate * 100) / 100, // 保留兩位小數
+    createdAt: announcement.createdAt,
+  };
+}
+
+/**
+ * 獲取所有公告的統計摘要
+ */
+export async function getAllAnnouncementsStatistics() {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database not available");
+  }
+
+  const allAnnouncements = await db.select().from(announcements);
+
+  const stats = await Promise.all(
+    allAnnouncements.map(async (announcement) => {
+      return await getAnnouncementStatistics(announcement.id);
+    })
+  );
+
+  return stats.filter((s) => s !== null);
+}
+
+// ==================== AI 智能推薦系統 ====================
+
+/**
+ * 保存推薦記錄
+ */
+export async function saveRecommendation(data: {
+  userId: number;
+  resourceId: number;
+  reason: string;
+  score: number;
+  status: "pending" | "approved" | "rejected" | "sent";
+}) {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database not available");
+  }
+
+  const { recommendationLogs } = await import("../drizzle/schema");
+
+  const [result] = await db.insert(recommendationLogs).values({
+    userId: data.userId,
+    resourceId: data.resourceId,
+    reason: data.reason,
+    score: data.score,
+    status: data.status,
+  });
+
+  const [newRecommendation] = await db
+    .select()
+    .from(recommendationLogs)
+    .where(eq(recommendationLogs.id, result.insertId))
+    .limit(1);
+
+  return newRecommendation;
+}
+
+/**
+ * 獲取待發送的推薦（status = "approved"）
+ */
+export async function getPendingRecommendations() {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database not available");
+  }
+
+  const { recommendationLogs } = await import("../drizzle/schema");
+
+  return db
+    .select()
+    .from(recommendationLogs)
+    .where(eq(recommendationLogs.status, "approved"));
+}
+
+/**
+ * 更新推薦狀態
+ */
+export async function updateRecommendationStatus(
+  recommendationId: number,
+  status: "pending" | "approved" | "rejected" | "sent"
+) {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database not available");
+  }
+
+  const { recommendationLogs } = await import("../drizzle/schema");
+
+  await db
+    .update(recommendationLogs)
+    .set({ status, sentAt: status === "sent" ? new Date() : null })
+    .where(eq(recommendationLogs.id, recommendationId));
+}
+
+/**
+ * 獲取所有用戶
+ */
+export async function getAllUsers() {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database not available");
+  }
+
+  return db.select().from(users);
+}
+
+/**
+ * 獲取用戶的學習記錄
+ */
+export async function getStudySessionsByUserId(userId: number) {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database not available");
+  }
+
+  return db
+    .select()
+    .from(studySessions)
+    .where(eq(studySessions.userId, userId));
 }

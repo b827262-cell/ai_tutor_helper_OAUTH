@@ -225,6 +225,13 @@
       "when": 1769250941060,
       "tag": "0031_thick_pride",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "5",
+      "when": 1769255743760,
+      "tag": "0032_mysterious_vin_gonzales",
+      "breakpoints": true
     }
   ]
 }

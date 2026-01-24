@@ -714,6 +714,7 @@ export const announcements = mysqlTable("announcements", {
   
   // 優先級和目標受眾
   priority: mysqlEnum("priority", ["low", "medium", "high", "urgent"]).default("medium").notNull(), // 優先級
+  isPinned: tinyint("isPinned").default(0).notNull(), // 是否置頂（0=否，1=是）
   targetAudience: mysqlEnum("targetAudience", ["all", "specific"]).default("all").notNull(), // 目標受眾
   targetUserIds: json("targetUserIds").$type<number[]>(), // 特定用戶 ID 列表
   

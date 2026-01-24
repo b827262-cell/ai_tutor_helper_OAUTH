@@ -25,6 +25,7 @@ import { FeedbackManagement } from "./pages/FeedbackManagement";
 import QuestionEditor from "./pages/QuestionEditor";
 import StudentPortal from "./pages/StudentPortal";
 import { AnnouncementManagement } from "./pages/AnnouncementManagement";
+import { CrawlerManagement } from "./pages/CrawlerManagement";
 import Navbar from "./components/Navbar";
 
 
@@ -50,6 +51,7 @@ function Router() {
       <Route path="/admin/question-editor/:pdfId" component={QuestionEditor} />
       <Route path="/student" component={StudentPortal} />
       <Route path="/admin/announcements" component={AnnouncementManagement} />
+      <Route path="/admin/crawler" component={CrawlerManagement} />
 
       <Route path="/wrong-questions" component={WrongQuestions} />
       <Route path={"/404"} component={NotFound} />
