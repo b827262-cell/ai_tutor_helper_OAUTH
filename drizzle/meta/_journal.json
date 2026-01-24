@@ -232,6 +232,13 @@
       "when": 1769255743760,
       "tag": "0032_mysterious_vin_gonzales",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "5",
+      "when": 1769297401173,
+      "tag": "0033_hot_vampiro",
+      "breakpoints": true
     }
   ]
 }

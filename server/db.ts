@@ -147,6 +147,15 @@ export async function getUserByOpenId(openId: string) {
   return result.length > 0 ? result[0] : undefined;
 }
 
+export async function updateUser(userId: number, data: Partial<InsertUser>): Promise<void> {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database not available");
+  }
+
+  await db.update(users).set(data).where(eq(users.id, userId));
+}
+
 // ==================== 對話操作 ====================
 
 export async function createConversation(data: InsertConversation): Promise<number> {

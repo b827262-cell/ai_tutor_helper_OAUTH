@@ -28,6 +28,12 @@ export const appRouter = router({
         success: true,
       } as const;
     }),
+    updateNickname: protectedProcedure
+      .input(z.object({ nickname: z.string().min(1).max(50) }))
+      .mutation(async ({ ctx, input }) => {
+        await db.updateUser(ctx.user.id, { nickname: input.nickname });
+        return { success: true, nickname: input.nickname };
+      }),
   }),
 
   // ==================== 對話管理 ====================

@@ -7,7 +7,7 @@
 
 import { exec } from "child_process";
 import { promisify } from "util";
-import { readFile, unlink, mkdtemp } from "fs/promises";
+import { readFile, unlink, mkdtemp, writeFile } from "fs/promises";
 import { join } from "path";
 import { tmpdir } from "os";
 import { storagePut } from "./storage";
@@ -33,10 +33,14 @@ export async function convertPdfToImages(pdfUrl: string, pdfId: number): Promise
     const pdfPath = join(tempDir, "input.pdf");
     console.log(`[pdfToImage] 下載 PDF: ${pdfUrl}`);
     
-    const downloadResult = await execAsync(`curl -L -o "${pdfPath}" "${pdfUrl}"`);
-    if (downloadResult.stderr) {
-      console.warn(`[pdfToImage] 下載警告: ${downloadResult.stderr}`);
+    // 使用 fetch API 下載 PDF
+    const response = await fetch(pdfUrl);
+    if (!response.ok) {
+      throw new Error(`下載 PDF 失敗: ${response.statusText}`);
     }
+    const pdfBuffer = Buffer.from(await response.arrayBuffer());
+    await writeFile(pdfPath, pdfBuffer);
+    console.log(`[pdfToImage] PDF 下載完成: ${pdfPath}`);
     
     // 使用 pdf2image 轉換 PDF 為圖片
     console.log(`[pdfToImage] 開始轉換 PDF 為圖片...`);

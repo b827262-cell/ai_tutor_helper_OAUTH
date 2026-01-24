@@ -1,0 +1,8 @@
+{
+  "query": "SELECT id, title, category, status FROM pdfs ORDER BY id DESC LIMIT 10;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, title, category, status FROM pdfs ORDER BY id DESC LIMIT 10;",
+  "returncode": 1,
+  "logs": [
+    "ERROR 1146 (42S02) at line 1: Table 'ha3j4ewqxarqlg5a4hqrr2.pdfs' doesn't exist"
+  ]
+}
