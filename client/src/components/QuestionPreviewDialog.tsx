@@ -178,9 +178,9 @@ export function QuestionPreviewDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-4xl max-h-[80vh] flex flex-col">
-        <DialogHeader>
-          <DialogTitle>題目預覽 - {pdfTitle}</DialogTitle>
-          <div className="flex items-center gap-4 text-sm text-muted-foreground mt-2">
+        <DialogHeader className="space-y-3">
+          <DialogTitle className="text-lg">題目預覽 - {pdfTitle}</DialogTitle>
+          <div className="flex items-center flex-wrap gap-3 text-sm text-muted-foreground">
             <span>共 {validationSummary.total} 題</span>
             <span className="text-green-600">完整：{validationSummary.valid} 題</span>
             <span className="text-yellow-600">需審核：{validationSummary.needsReview} 題</span>
@@ -203,7 +203,7 @@ export function QuestionPreviewDialog({
           </span>
         </div>
 
-        <ScrollArea className="flex-1 pr-4">
+        <div className="flex-1 pr-4 overflow-y-auto" style={{ maxHeight: 'calc(80vh - 250px)' }}>
           <div className="space-y-4">
             {editedQuestions.map((q, index) => (
               <div
@@ -408,7 +408,7 @@ export function QuestionPreviewDialog({
               </div>
             ))}
           </div>
-        </ScrollArea>
+        </div>
 
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
