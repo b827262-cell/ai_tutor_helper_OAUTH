@@ -387,11 +387,21 @@ export function KnowledgeBase() {
               variant="outline" 
               size="sm"
               onClick={handleBatchExtractAll}
-              disabled={batchExtractAllMutation.isPending}
+              disabled={
+                batchExtractAllMutation.isPending || 
+                (displayPdfs && displayPdfs.length > 0 && displayPdfs.every(pdf => (pdf as any).pagesExtracted > 0))
+              }
               className="h-8"
+              title={
+                displayPdfs && displayPdfs.length > 0 && displayPdfs.every(pdf => (pdf as any).pagesExtracted > 0)
+                  ? "✓ 所有 PDF 已提取分頁"
+                  : "將所有 PDF 拆成單獨的頁面"
+              }
             >
               <FileText className="mr-1 h-3 w-3" />
-              {batchExtractAllMutation.isPending ? "提取中..." : "1. 提取分頁"}
+              {batchExtractAllMutation.isPending ? "提取中..." : 
+               displayPdfs && displayPdfs.length > 0 && displayPdfs.every(pdf => (pdf as any).pagesExtracted > 0) ? 
+               "1. ✓ 已完成" : "1. 提取分頁"}
             </Button>
             <span className="text-blue-400">→</span>
             <Button 
@@ -694,44 +704,17 @@ export function KnowledgeBase() {
         </Select>
       </div>
 
-      {/* 批次操作按鈕 */}
+      {/* 批次刪除按鈕（保留此功能） */}
       {selectedPdfIds.size > 0 && (
-        <div className="flex items-center gap-3 mb-4 p-3 bg-blue-50 border border-blue-200 rounded-lg">
-          <span className="text-sm font-medium text-blue-900">已選擇 {selectedPdfIds.size} 個 PDF</span>
+        <div className="flex items-center gap-3 mb-4 p-3 bg-red-50 border border-red-200 rounded-lg">
+          <span className="text-sm font-medium text-red-900">已選擇 {selectedPdfIds.size} 個 PDF</span>
           <div className="flex-1" />
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              if (confirm(`確定要重新解析 ${selectedPdfIds.size} 個 PDF 嗎？這可能需要一段時間。`)) {
-                toast.info(`正在批次解析 ${selectedPdfIds.size} 個 PDF...`);
-                batchReparseMutation.mutate({ ids: Array.from(selectedPdfIds) });
-              }
-            }}
-            disabled={batchReparseMutation.isPending}
-          >
-            {batchReparseMutation.isPending ? (
-              <>
-                <Loader2 className="w-4 h-4 mr-1 animate-spin" />
-                解析中...
-              </>
-            ) : (
-              "批次重新解析"
-            )}
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleBatchExtract}
-            disabled={isBatchExtracting}
-          >
-            {isBatchExtracting ? "拆解中..." : "批次拆解考題"}
-          </Button>
           <Button
             variant="outline"
             size="sm"
             onClick={handleBatchDelete}
             disabled={deletePdfMutation.isPending}
+            className="text-red-600 hover:text-red-700 hover:bg-red-100"
           >
             批次刪除
           </Button>
