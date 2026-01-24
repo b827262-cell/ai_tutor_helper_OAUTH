@@ -19,8 +19,6 @@ import {
   Loader2,
   Menu,
   MessageSquare,
-  Mic,
-  MicOff,
   PlusCircle,
   RotateCw,
   Search,
@@ -30,8 +28,21 @@ import {
   X,
   Check,
   Edit2,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+
+// 將 Base64 轉換為 Blob
+function base64ToBlob(base64: string, mimeType: string): Blob {
+  const byteCharacters = atob(base64);
+  const byteNumbers = new Array(byteCharacters.length);
+  for (let i = 0; i < byteCharacters.length; i++) {
+    byteNumbers[i] = byteCharacters.charCodeAt(i);
+  }
+  const byteArray = new Uint8Array(byteNumbers);
+  return new Blob([byteArray], { type: mimeType });
+}
 import { useLocation, useRoute } from "wouter";
 import { MarkdownWithMath } from "@/components/MarkdownWithMath";
 import { toast } from "sonner";
@@ -64,9 +75,9 @@ export default function Chat() {
   const [isUploadingFiles, setIsUploadingFiles] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [showCamera, setShowCamera] = useState(false);
-  const [isRecording, setIsRecording] = useState(false);
-  const [recordingTime, setRecordingTime] = useState(0);
-  const [mediaRecorder, setMediaRecorder] = useState<MediaRecorder | null>(null);
+  // 錄音功能已移除，統一使用 VoiceRecorder 組件
+  const [voiceChatMode, setVoiceChatMode] = useState(false); // 語音對話模式
+  const [isVoiceInput, setIsVoiceInput] = useState(false); // 是否使用語音輸入
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [imageRotations, setImageRotations] = useState<Record<string, number>>({});
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
@@ -111,7 +122,7 @@ export default function Chat() {
   const [referencedPdfs, setReferencedPdfs] = useState<Array<{ id: number; title: string; category: string; pageNumber?: number }>>([]);
   
   const sendMessageMutation = trpc.message.send.useMutation({
-    onSuccess: (data) => {
+    onSuccess: async (data) => {
       // 儲存參考講義資訊
       if (data.referencedPdfs && data.referencedPdfs.length > 0) {
         setReferencedPdfs(data.referencedPdfs);
@@ -120,6 +131,37 @@ export default function Chat() {
       }
       // 重新獲取使用統計
       usageStatsQuery.refetch();
+      
+      // 如果是語音輸入或語音對話模式，自動播放 AI 回答的語音
+      if ((isVoiceInput || voiceChatMode) && data.aiResponse) {
+        try {
+          const result = await synthesizeMutation.mutateAsync({
+            text: data.aiResponse,
+            voice: "nova", // 使用 nova 音色（女聲，自然）
+          });
+          
+          if (result.success && result.audioBase64) {
+            // 將 Base64 轉換為 Blob
+            const audioBlob = base64ToBlob(result.audioBase64, result.mimeType);
+            const audioUrl = URL.createObjectURL(audioBlob);
+            
+            // 播放音頻
+            const audio = new Audio(audioUrl);
+            audio.play();
+            
+            // 播放完成後清理資源
+            audio.onended = () => {
+              URL.revokeObjectURL(audioUrl);
+            };
+          }
+        } catch (error) {
+          console.error("語音合成失敗：", error);
+          // 語音合成失敗不影響對話流程，只記錄錯誤
+        }
+      }
+      
+      // 重置語音輸入標記
+      setIsVoiceInput(false);
     },
     onError: (error) => {
       // 如果是達到限制的錯誤，顯示特殊提示
@@ -134,6 +176,7 @@ export default function Chat() {
   });
   const uploadFileMutation = trpc.conversation.uploadFile.useMutation();
   const transcribeMutation = trpc.voice.transcribe.useMutation();
+  const synthesizeMutation = trpc.voice.synthesize.useMutation();
   const deleteConversationMutation = trpc.conversation.delete.useMutation({
     onSuccess: () => {
       utils.conversation.list.invalidate();
@@ -477,55 +520,7 @@ export default function Chat() {
     setEditingTitle("");
   };
 
-  // 開始錄音
-  const startRecording = async () => {
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const recorder = new MediaRecorder(stream);
-      const audioChunks: Blob[] = [];
-
-      recorder.ondataavailable = (event) => {
-        audioChunks.push(event.data);
-      };
-
-      recorder.onstop = async () => {
-        const audioBlob = new Blob(audioChunks, { type: 'audio/webm' });
-        await handleAudioTranscription(audioBlob);
-        stream.getTracks().forEach(track => track.stop());
-      };
-
-      recorder.start();
-      setMediaRecorder(recorder);
-      setIsRecording(true);
-      setRecordingTime(0);
-
-      // 錄音計時器（1分鐘限制）
-      const timer = setInterval(() => {
-        setRecordingTime((prev) => {
-          if (prev >= 60) {
-            stopRecording();
-            clearInterval(timer);
-            return 60;
-          }
-          return prev + 1;
-        });
-      }, 1000);
-
-      toast.success('開始錄音（最多1分鐘）');
-    } catch (error) {
-      console.error('Error starting recording:', error);
-      toast.error('無法啟動麥克風，請檢查權限設定');
-    }
-  };
-
-  // 停止錄音
-  const stopRecording = () => {
-    if (mediaRecorder && mediaRecorder.state !== 'inactive') {
-      mediaRecorder.stop();
-      setIsRecording(false);
-      setRecordingTime(0);
-    }
-  };
+  // 錄音功能已移除，統一使用 VoiceRecorder 組件
 
   // 語音轉文字
   const handleAudioTranscription = async (audioBlob: Blob) => {
@@ -1177,12 +1172,7 @@ export default function Chat() {
                 className="hidden"
                 onChange={handleCameraCapture}
               />
-              {/* 音波視覺效果 */}
-              {isRecording && (
-                <div className="mb-3">
-                  <AudioWaveform mediaRecorder={mediaRecorder} isRecording={isRecording} />
-                </div>
-              )}
+              {/* 音波視覺效果已移至 VoiceRecorder 組件 */}
               
               {/* 剩餘次數顯示 */}
               {usageStatsQuery.data && (
@@ -1247,28 +1237,11 @@ export default function Chat() {
                 >
                   <Camera className="w-4 h-4" />
                 </Button>
-                <Button
-                  variant={isRecording ? "destructive" : "outline"}
-                  size="icon"
-                  onClick={isRecording ? stopRecording : startRecording}
-                  title={isRecording ? `停止錄音 (${recordingTime}s)` : "錄音 (限制1分鐘)"}
-                >
-                  {isRecording ? (
-                    <>
-                      <MicOff className="w-4 h-4 animate-pulse" />
-                      {recordingTime > 0 && (
-                        <span className="absolute -top-1 -right-1 bg-destructive text-destructive-foreground text-xs rounded-full w-5 h-5 flex items-center justify-center">
-                          {recordingTime}
-                        </span>
-                      )}
-                    </>
-                  ) : (
-                    <Mic className="w-4 h-4" />
-                  )}
-                </Button>
-                {/* 語音對話按鈕（即時語音識別） */}
+                {/* 語音對話按鈕（按住說話） */}
                 <VoiceRecorder
                   onTranscript={(text) => {
+                    // 標記為語音輸入
+                    setIsVoiceInput(true);
                     // 將識別的文字填入輸入框
                     setMessage(text);
                     // 自動發送訊息
@@ -1278,6 +1251,18 @@ export default function Chat() {
                     toast.error(error);
                   }}
                 />
+                {/* 語音對話模式開關 */}
+                <Button
+                  variant={voiceChatMode ? "default" : "outline"}
+                  size="icon"
+                  onClick={() => {
+                    setVoiceChatMode(!voiceChatMode);
+                    toast.success(voiceChatMode ? "已關閉語音對話模式" : "已啟用語音對話模式\uFF0cAI 將自動播放語音回答");
+                  }}
+                  title={voiceChatMode ? "關閉語音對話模式" : "啟用語音對話模式（AI 自動語音回答）"}
+                >
+                  {voiceChatMode ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+                </Button>
                 <div className="flex-1" />
                 <Button
                   onClick={() => handleSendMessage()}

@@ -319,3 +319,33 @@
 
 ### Phase 3: 保存 checkpoint 並交付
 - [ ] 創建 checkpoint
+
+## 改進語音對話功能（v3.15）
+
+### Phase 1: 合併語音功能，移除重複的錄音按鈕
+- [x] 移除 Chat.tsx 中的錄音按鈕（麥克風圖標）
+- [x] 保留 VoiceRecorder 組件（按住說話）
+- [x] 調整 UI 佈局，讓 VoiceRecorder 更明顯
+
+### Phase 2: 實現自動語音回答（TTS）
+- [x] 在 Chat.tsx 中添加「語音對話模式」狀態（voiceChatMode, isVoiceInput）
+- [x] 當使用語音輸入時，標記該訊息為「需要語音回答」
+- [x] AI 回答後，自動調用 TTS API 生成語音
+- [x] 自動播放生成的語音（使用 Audio API）
+- [x] 添加 base64ToBlob 輔助函數
+
+### Phase 3: 添加語音對話模式開關
+- [x] 在對話頁面添加「語音對話模式」開關（Volume2/VolumeX 圖標）
+- [x] 啟用後，所有 AI 回答都自動播放語音
+- [x] 添加按鈕狀態切換（default/outline variant）
+- [x] 添加 Toast 提示（啟用/關閉語音對話模式）
+
+### Phase 4: 測試和交付
+- [x] 編寫語音對話功能單元測試（7 個測試用例全部通過）
+  - [x] 語音識別測試（Whisper API）
+  - [x] 語音合成測試（TTS API，6 種音色）
+  - [x] 完整流程整合測試
+  - [x] MIME 類型處理測試
+- [ ] 手動測試語音輸入 → AI 回答 → 自動播放語音的完整流程
+- [ ] 手動測試語音對話模式開關
+- [ ] 創建 checkpoint
