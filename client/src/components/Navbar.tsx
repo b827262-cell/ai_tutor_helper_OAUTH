@@ -30,10 +30,7 @@ export default function Navbar() {
   const navItems = [
     { path: "/", label: "首頁", icon: Home },
     { path: "/chat", label: "對話", icon: MessageSquare },
-    { path: "/admin/knowledge-base", label: "知識庫", icon: Library, adminOnly: true },
-    { path: "/admin/question-bank", label: "題目庫", icon: BookOpen, adminOnly: true },
-    { path: "/stats", label: "學習統計", icon: BarChart3 },
-    { path: "/wrong-questions", label: "錯題本", icon: AlertCircle },
+    { path: "/student", label: "學員後台", icon: BarChart3 },
   ];
 
   const isActive = (path: string) => {
@@ -53,11 +50,6 @@ export default function Navbar() {
         {/* Navigation Links */}
         <div className="flex items-center gap-1">
           {navItems.map((item) => {
-            // 如果是管理員專用功能，檢查權限
-            if (item.adminOnly && user?.role !== "admin") {
-              return null;
-            }
-
             const Icon = item.icon;
             return (
               <Button

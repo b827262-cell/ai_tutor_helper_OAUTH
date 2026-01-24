@@ -23,6 +23,7 @@ import { QuestionBankManagement } from "./pages/QuestionBankManagement";
 import QuestionDetail from "./pages/QuestionDetail";
 import { FeedbackManagement } from "./pages/FeedbackManagement";
 import QuestionEditor from "./pages/QuestionEditor";
+import StudentPortal from "./pages/StudentPortal";
 import Navbar from "./components/Navbar";
 
 
@@ -46,6 +47,7 @@ function Router() {
       <Route path="/question/:id" component={QuestionDetail} />
       <Route path="/admin/feedback" component={FeedbackManagement} />
       <Route path="/admin/question-editor/:pdfId" component={QuestionEditor} />
+      <Route path="/student" component={StudentPortal} />
 
       <Route path="/wrong-questions" component={WrongQuestions} />
       <Route path={"/404"} component={NotFound} />
