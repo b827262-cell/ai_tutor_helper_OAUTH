@@ -1,0 +1,37 @@
+{
+  "query": "SELECT id, title, category, fileSize, status, extractedContent IS NOT NULL as hasContent, createdAt FROM knowledge_base_pdfs ORDER BY createdAt DESC LIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, title, category, fileSize, status, extractedContent IS NOT NULL as hasContent, createdAt FROM knowledge_base_pdfs ORDER BY createdAt DESC LIMIT 5;",
+  "rows": [
+    {
+      "id": "210019",
+      "title": "114後中醫中國醫-國文",
+      "category": "medical",
+      "fileSize": "1040947",
+      "status": "pending",
+      "hasContent": "1",
+      "createdAt": "2026-01-24 02:21:15"
+    },
+    {
+      "id": "210018",
+      "title": "114後中醫中國醫-化學",
+      "category": "medical",
+      "fileSize": "741935",
+      "status": "pending",
+      "hasContent": "1",
+      "createdAt": "2026-01-24 02:17:41"
+    },
+    {
+      "id": "210017",
+      "title": "114放射師-放射線器材學",
+      "category": "math",
+      "fileSize": "840916",
+      "status": "pending",
+      "hasContent": "1",
+      "createdAt": "2026-01-24 02:13:57"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttitle\tcategory\tfileSize\tstatus\thasContent\tcreatedAt\n210019\t114後中醫中國醫-國文\tmedical\t1040947\tpending\t1\t2026-01-24 02:21:15\n210018\t114後中醫中國醫-化學\tmedical\t741935\tpending\t1\t2026-01-24 02:17:41\n210017\t114放射師-放射線器材學\tmath\t840916\tpending\t1\t2026-01-24 02:13:57\n",
+  "stderr": "",
+  "execution_time_ms": 1499
+}

@@ -220,7 +220,7 @@ export function KnowledgeBase() {
         }));
 
         // 調用 API（後端會處理 S3 上傳）
-        await uploadPdfMutation.mutateAsync({
+        const result = await uploadPdfMutation.mutateAsync({
           title: file.name.replace('.pdf', ''), // 使用檔案名作為標題
           category: uploadCategory,
           subject: subject || undefined,
@@ -232,7 +232,7 @@ export function KnowledgeBase() {
           fileBuffer,
           keepOriginalPdf, // 傳遞保留原始 PDF 選項
         });
-
+        
         // 更新狀態為成功（100%）
         setUploadProgress(prev => ({
           ...prev,
@@ -390,7 +390,7 @@ export function KnowledgeBase() {
             </Button>
           </DialogTrigger>
           <DialogContent className="sm:max-w-[500px]">
-            <form id="upload-form">
+            <form id="upload-form" onSubmit={handleBatchUpload}>
               <DialogHeader>
                 <DialogTitle>上傳 PDF 到知識庫</DialogTitle>
                 <DialogDescription>
@@ -534,13 +534,7 @@ export function KnowledgeBase() {
                 </div>
               </div>
               <DialogFooter>
-                <Button type="button" onClick={(e) => {
-                  e.preventDefault();
-                  const form = document.getElementById('upload-form') as HTMLFormElement;
-                  if (form) {
-                    handleBatchUpload({ preventDefault: () => {}, currentTarget: form } as any);
-                  }
-                }} disabled={uploadPdfMutation.isPending}>
+                <Button type="submit" disabled={uploadPdfMutation.isPending}>
                   {uploadPdfMutation.isPending ? "上傳中..." : "上傳"}
                 </Button>
               </DialogFooter>

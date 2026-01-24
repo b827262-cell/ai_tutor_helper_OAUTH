@@ -10,6 +10,7 @@ import { generateResponse, solveQuestion, checkOllamaHealth, chatWithOllama } fr
 
 import { extractTextFromImageBuffer, processUploadedFile } from "./fileProcessor";
 import { storagePut } from "./storage";
+import { parsePdf } from "./pdfParser";
 
 export const appRouter = router({
   system: systemRouter,
@@ -1532,9 +1533,16 @@ export const appRouter = router({
         })
       )
       .mutation(async ({ ctx, input }) => {
+        console.log(`\n\n========== [uploadPdf] MUTATION CALLED ==========`);
+        console.log(`[uploadPdf] User: ${ctx.user.name} (${ctx.user.email}), Role: ${ctx.user.role}`);
+        console.log(`[uploadPdf] File: ${input.fileName}, Size: ${input.fileSize} bytes`);
+        console.log(`[uploadPdf] Category: ${input.category}`);
+        console.log(`=================================================\n`);
+        
         try {
           // 檢查是否為 admin
           if (ctx.user.role !== "admin") {
+            console.error(`[uploadPdf] Permission denied: user role is ${ctx.user.role}, not admin`);
             throw new Error("僅限管理員使用");
           }
 
@@ -1565,11 +1573,30 @@ export const appRouter = router({
           );
           console.log(`[uploadPdf] PDF uploaded: ${fileUrl}`);
 
-          // 不再在上傳時解析 PDF，由用戶手動解析
-          console.log(`[uploadPdf] Skipping PDF parsing, will parse later`);
+          // 自動解析 PDF
+          console.log(`[uploadPdf] Parsing PDF automatically...`);
+          let pageCount = 0;
+          let extractedContent = "";
+          let status: "completed" | "failed" | "pending" = "pending";
+          
+          try {
+            const parseResult = await parsePdf(pdfBuffer);
+            pageCount = parseResult.pageCount;
+            extractedContent = parseResult.extractedContent;
+            status = "completed";
+            console.log(`[uploadPdf] PDF parsed successfully: ${pageCount} pages, method: ${parseResult.method}`);
+            
+            if (parseResult.warnings && parseResult.warnings.length > 0) {
+              console.warn(`[uploadPdf] Parse warnings:`, parseResult.warnings);
+            }
+          } catch (parseError) {
+            console.error(`[uploadPdf] PDF parsing failed:`, parseError);
+            status = "failed";
+            // 繼續創建記錄，但狀態為 failed
+          }
 
-          // 創建記錄（不包含解析內容）
-          console.log(`[uploadPdf] Creating database record...`);
+          // 創建記錄（包含解析內容）
+          console.log(`[uploadPdf] Creating database record with status: ${status}...`);
           const result = await db.createKnowledgeBasePdf({
             title: input.title,
             category: input.category,
@@ -1581,18 +1608,98 @@ export const appRouter = router({
             originalPdfUrl,
             originalPdfKey,
             fileSize: input.fileSize,
-            pageCount: 0, // 將在解析後更新
-            extractedContent: "", // 將在解析後更新
-            status: "pending", // 狀態為「待解析」
+            pageCount,
+            extractedContent,
+            status,
             uploadedBy: ctx.user.id,
           });
 
           console.log(`[uploadPdf] Upload completed successfully: ${result.insertId}`);
-          return { success: true, id: result.insertId };
+          return { success: true, id: result.insertId, status, pageCount };
         } catch (error) {
           console.error(`[uploadPdf] Upload failed for ${input.fileName}:`, error);
           throw new Error(`上傳失敗：${error instanceof Error ? error.message : '未知錯誤'}`);
         }
+      }),
+
+    // 上傳 PDF（V2 - 重寫版本）
+    uploadPdfV2: protectedProcedure
+      .input(
+        z.object({
+          title: z.string(),
+          category: z.string(),
+          subject: z.string().optional(),
+          description: z.string().optional(),
+          fileName: z.string(),
+          fileUrl: z.string(),
+          fileKey: z.string(),
+          fileSize: z.number(),
+          fileBuffer: z.string(),
+          keepOriginalPdf: z.boolean().optional().default(true),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        console.log(`\n\n========== [uploadPdfV2] START ==========`);
+        console.log(`[uploadPdfV2] User: ${ctx.user.name}, Role: ${ctx.user.role}`);
+        console.log(`[uploadPdfV2] File: ${input.fileName}, Size: ${input.fileSize} bytes`);
+        
+        if (ctx.user.role !== "admin") {
+          throw new Error("Only admin can upload");
+        }
+
+        const pdfBuffer = Buffer.from(input.fileBuffer, "base64");
+        
+        let originalPdfUrl: string | undefined;
+        let originalPdfKey: string | undefined;
+        if (input.keepOriginalPdf) {
+          console.log(`[uploadPdfV2] Uploading original PDF...`);
+          originalPdfKey = `knowledge-base/original/${Date.now()}-${input.fileName}`;
+          const { url } = await storagePut(originalPdfKey, pdfBuffer, "application/pdf");
+          originalPdfUrl = url;
+          console.log(`[uploadPdfV2] Original PDF uploaded: ${originalPdfUrl}`);
+        }
+
+        console.log(`[uploadPdfV2] Uploading PDF...`);
+        const { url: fileUrl } = await storagePut(input.fileKey, pdfBuffer, "application/pdf");
+        console.log(`[uploadPdfV2] PDF uploaded: ${fileUrl}`);
+
+        console.log(`[uploadPdfV2] Parsing PDF...`);
+        let pageCount = 0;
+        let extractedContent = "";
+        let status: "completed" | "failed" | "pending" = "pending";
+        
+        try {
+          const parseResult = await parsePdf(pdfBuffer);
+          pageCount = parseResult.pageCount;
+          extractedContent = parseResult.extractedContent;
+          status = "completed";
+          console.log(`[uploadPdfV2] PDF parsed: ${pageCount} pages, ${extractedContent.length} chars`);
+        } catch (parseError) {
+          console.error(`[uploadPdfV2] Parse failed:`, parseError);
+          status = "failed";
+        }
+
+        console.log(`[uploadPdfV2] Creating database record...`);
+        const result = await db.createKnowledgeBasePdf({
+          title: input.title,
+          category: input.category,
+          subject: input.subject,
+          description: input.description,
+          fileName: input.fileName,
+          fileUrl,
+          fileKey: input.fileKey,
+          originalPdfUrl,
+          originalPdfKey,
+          fileSize: input.fileSize,
+          pageCount,
+          extractedContent,
+          status,
+          uploadedBy: ctx.user.id,
+        });
+
+        console.log(`[uploadPdfV2] SUCCESS: ID ${result.insertId}, status: ${status}`);
+        console.log(`========== [uploadPdfV2] END ==========\n\n`);
+        return { success: true, id: result.insertId, status, pageCount };
       }),
 
     // 獲取 PDF 列表

@@ -40,6 +40,28 @@ async function startServer() {
   // OAuth callback under /api/oauth/callback
   registerOAuthRoutes(app);
   // tRPC API
+  app.use("/api/trpc", (req, res, next) => {
+    console.log(`\n========== [tRPC REQUEST] ==========`);
+    console.log(`Method: ${req.method}`);
+    console.log(`URL: ${req.url}`);
+    console.log(`Body size: ${JSON.stringify(req.body).length} bytes`);
+    
+    // Log batch requests
+    if (req.body && typeof req.body === 'object') {
+      const keys = Object.keys(req.body);
+      if (keys.length > 0) {
+        console.log(`Request keys:`, keys);
+        // Log first 500 chars of each key's value
+        keys.forEach(key => {
+          const value = JSON.stringify(req.body[key]);
+          console.log(`${key}: ${value.substring(0, 500)}${value.length > 500 ? '...' : ''}`);
+        });
+      }
+    }
+    console.log(`====================================\n`);
+    
+    next();
+  });
   app.use(
     "/api/trpc",
     createExpressMiddleware({

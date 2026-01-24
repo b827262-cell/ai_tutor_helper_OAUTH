@@ -1,0 +1,50 @@
+{
+  "query": "SELECT id, title, status, pageCount, LENGTH(extractedContent) as contentLength, createdAt FROM knowledge_base_pdfs ORDER BY id DESC LIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, title, status, pageCount, LENGTH(extractedContent) as contentLength, createdAt FROM knowledge_base_pdfs ORDER BY id DESC LIMIT 5;",
+  "rows": [
+    {
+      "id": "210022",
+      "title": "114記帳士-會計學概要",
+      "status": "pending",
+      "pageCount": "0",
+      "contentLength": "0",
+      "createdAt": "2026-01-24 02:46:52"
+    },
+    {
+      "id": "210021",
+      "title": "114後西醫高醫-英文",
+      "status": "pending",
+      "pageCount": "0",
+      "contentLength": "0",
+      "createdAt": "2026-01-24 02:41:25"
+    },
+    {
+      "id": "210020",
+      "title": "114後西醫高醫-物理及化學",
+      "status": "pending",
+      "pageCount": "0",
+      "contentLength": "0",
+      "createdAt": "2026-01-24 02:28:06"
+    },
+    {
+      "id": "210019",
+      "title": "114後中醫中國醫-國文",
+      "status": "pending",
+      "pageCount": "0",
+      "contentLength": "0",
+      "createdAt": "2026-01-24 02:21:15"
+    },
+    {
+      "id": "210018",
+      "title": "114後中醫中國醫-化學",
+      "status": "pending",
+      "pageCount": "0",
+      "contentLength": "0",
+      "createdAt": "2026-01-24 02:17:41"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttitle\tstatus\tpageCount\tcontentLength\tcreatedAt\n210022\t114記帳士-會計學概要\tpending\t0\t0\t2026-01-24 02:46:52\n210021\t114後西醫高醫-英文\tpending\t0\t0\t2026-01-24 02:41:25\n210020\t114後西醫高醫-物理及化學\tpending\t0\t0\t2026-01-24 02:28:06\n210019\t114後中醫中國醫-國文\tpending\t0\t0\t2026-01-24 02:21:15\n210018\t114後中醫中國醫-化學\tpending\t0\t0\t2026-01-24 02:17:41\n",
+  "stderr": "",
+  "execution_time_ms": 1494
+}

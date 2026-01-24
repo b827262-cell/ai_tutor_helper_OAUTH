@@ -2570,3 +2570,33 @@ AI 錯誤識別了肌肉收縮的選擇題圖片，將其識別為「人體缺�
 - [ ] 更新前端 QuestionPreviewDialog 組件
 - [ ] 測試題組顯示和子題目結構
 - [ ] 創建 checkpoint（v3.20）
+
+## 修復 PDF 自動解析功能（v3.4）
+
+- [x] 檢查 uploadPdf mutation 的自動解析邏輯（第 1575-1576 行被註釋掉）
+- [x] 啟用自動解析功能，使用 pdfParser 自動提取 PDF 內容
+- [x] 移除前端測試日誌，修復表單提交事件
+- [ ] 測試 PDF 上傳後的自動解析流程
+- [ ] 創建 checkpoint（v3.4）
+
+## 修復 PDF 上傳後自動解析功能未執行的問題（v3.20.1）
+
+- [x] 檢查 uploadPdf mutation 的自動解析邏輯（server/routers.ts）
+- [x] 確認 parsePdf 函數是否被正確調用
+- [x] 檢查為什麼所有 PDF 狀態停留在 pending
+- [x] 重寫 PDF 上傳和自動解析功能（使用新的 API 名稱）
+- [x] 修改前端調用新的 API 端點
+- [x] 發現 tRPC 類型同步問題，改為直接修改現有 uploadPdf mutation
+- [ ] 簡化現有的 uploadPdf mutation 實現
+- [ ] 測試修復後的上傳和自動解析功能
+- [ ] 驗證修復後 PDF 能自動解析並顯示「已解析」狀態
+
+## 修復 PDF 上傳後自動解析功能未執行的問題（v3.20.1）
+
+- [x] 診斷自動解析功能未執行的根本原因
+- [x] 發現前端調用的 uploadPdf mutation 沒有執行後端代碼
+- [x] 嘗試創建新的 uploadPdfV2 API（失敗：tRPC 類型同步問題）
+- [x] 改為直接修改現有 uploadPdf mutation 實現
+- [x] 測試修復後的上傳和自動解析功能（成功：新上傳的 PDF 顯示綠色「已解析」標籤，頁數正確顯示）
+- [x] 驗證修復結果（使用瀏覽器自動化測試，從 Google Drive 下載 PDF 並上傳）
+- [ ] 創建 checkpoint（v3.20.1）

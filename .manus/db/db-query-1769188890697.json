@@ -1,0 +1,24 @@
+{
+  "query": "SELECT id, title, status, pagesExtracted, createdAt FROM knowledge_base_pdfs ORDER BY id DESC LIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, title, status, pagesExtracted, createdAt FROM knowledge_base_pdfs ORDER BY id DESC LIMIT 5;",
+  "rows": [
+    {
+      "id": "180035",
+      "title": "115初等-資料處理大意",
+      "status": "pending",
+      "pagesExtracted": "0",
+      "createdAt": "2026-01-23 17:14:50"
+    },
+    {
+      "id": "180034",
+      "title": "115初等-公民與英文",
+      "status": "completed",
+      "pagesExtracted": "0",
+      "createdAt": "2026-01-23 17:13:10"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttitle\tstatus\tpagesExtracted\tcreatedAt\n180035\t115初等-資料處理大意\tpending\t0\t2026-01-23 17:14:50\n180034\t115初等-公民與英文\tcompleted\t0\t2026-01-23 17:13:10\n",
+  "stderr": "",
+  "execution_time_ms": 1623
+}
