@@ -2,6 +2,7 @@ import { useAuth } from "@/_core/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { BookOpen, BarChart3, AlertCircle, Home, Loader2 } from "lucide-react";
+import { AnnouncementList } from "@/components/AnnouncementList";
 import { useLocation } from "wouter";
 import { getLoginUrl } from "@/const";
 import { useEffect } from "react";
@@ -94,6 +95,11 @@ export default function StudentPortal() {
               <Button variant="outline" className="w-full">查看錯題</Button>
             </CardContent>
           </Card>
+        </div>
+
+        {/* 公告欄 */}
+        <div className="mt-12">
+          <AnnouncementList />
         </div>
 
         {/* 快速統計 */}

@@ -1,4 +1,4 @@
-import { eq, desc, asc, and, or, like, sql, notInArray, gte, lte } from "drizzle-orm";
+import { eq, desc, asc, and, or, like, sql, notInArray, gte, lte, isNull, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import {
   users,
@@ -49,6 +49,12 @@ import {
   feedback,
   Feedback,
   InsertFeedback,
+  announcements,
+  Announcement,
+  InsertAnnouncement,
+  announcementReads,
+  AnnouncementRead,
+  InsertAnnouncementRead,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 
@@ -2401,4 +2407,271 @@ export async function getFeedbackStats() {
     completed: all.filter((f) => f.status === "completed").length,
     ignored: all.filter((f) => f.status === "ignored").length,
   };
+}
+
+// ==================== 公告欄系統 ====================
+
+/**
+ * 創建公告
+ */
+export async function createAnnouncement(params: {
+  type: "edm" | "exam_info" | "reminder" | "recommendation";
+  title: string;
+  content: string;
+  targetAudience: "all" | "specific";
+  targetUserIds: number[] | null;
+  source: "manual" | "ai" | "crawler";
+  expiresAt: number | null;
+  createdBy: number;
+}) {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database not available");
+  }
+
+  const [result] = await db
+    .insert(announcements)
+    .values({
+      type: params.type,
+      title: params.title,
+      content: params.content,
+      targetAudience: params.targetAudience,
+      targetUserIds: params.targetUserIds,
+      source: params.source,
+      expiresAt: params.expiresAt ? new Date(params.expiresAt) : null,
+      createdBy: params.createdBy,
+    });
+
+  // 獲取創建的公告 ID
+  const announcementId = result.insertId;
+
+  // 查詢創建的公告
+  const [announcement] = await db
+    .select()
+    .from(announcements)
+    .where(eq(announcements.id, announcementId))
+    .limit(1);
+
+  return announcement;
+}
+
+/**
+ * 獲取公告列表（學員端）
+ */
+export async function getAnnouncementsForUser(params: {
+  userId: number;
+  type?: "edm" | "exam_info" | "reminder" | "recommendation";
+  limit: number;
+  offset: number;
+}) {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database not available");
+  }
+
+  // 構建查詢條件
+  const conditions = [];
+
+  // 過濾公告類型
+  if (params.type) {
+    conditions.push(eq(announcements.type, params.type));
+  }
+
+  // 過濾目標受眾（簡化處理，只檢查 targetAudience = 'all'）
+  conditions.push(eq(announcements.targetAudience, "all"));
+
+  // 過濾過期公告（簡化處理，使用 SQL 直接比較）
+  const now = Date.now();
+  conditions.push(
+    or(
+      isNull(announcements.expiresAt),
+      sql`${announcements.expiresAt} > ${now}`
+    )
+  );
+
+  // 查詢公告
+  const announcementList = await db
+    .select()
+    .from(announcements)
+    .where(and(...conditions))
+    .orderBy(desc(announcements.createdAt))
+    .limit(params.limit)
+    .offset(params.offset);
+
+  // 查詢已讀狀態
+  const announcementIds = announcementList.map((a) => a.id);
+  if (announcementIds.length === 0) {
+    return [];
+  }
+
+  const readRecords = await db
+    .select()
+    .from(announcementReads)
+    .where(
+      and(
+        eq(announcementReads.userId, params.userId),
+        inArray(announcementReads.announcementId, announcementIds)
+      )
+    );
+
+  const readSet = new Set(readRecords.map((r) => r.announcementId));
+
+  // 組合結果
+  return announcementList.map((announcement) => ({
+    ...announcement,
+    isRead: readSet.has(announcement.id),
+  }));
+}
+
+/**
+ * 獲取公告詳情
+ */
+export async function getAnnouncementById(id: number) {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database not available");
+  }
+
+  const [announcement] = await db
+    .select()
+    .from(announcements)
+    .where(eq(announcements.id, id))
+    .limit(1);
+
+  return announcement || null;
+}
+
+/**
+ * 檢查公告是否已讀
+ */
+export async function isAnnouncementRead(params: {
+  announcementId: number;
+  userId: number;
+}): Promise<boolean> {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database not available");
+  }
+
+  const [record] = await db
+    .select()
+    .from(announcementReads)
+    .where(
+      and(
+        eq(announcementReads.announcementId, params.announcementId),
+        eq(announcementReads.userId, params.userId)
+      )
+    )
+    .limit(1);
+
+  return !!record;
+}
+
+/**
+ * 標記公告為已讀
+ */
+export async function markAnnouncementAsRead(params: {
+  announcementId: number;
+  userId: number;
+}) {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database not available");
+  }
+
+  // 檢查是否已經標記為已讀
+  const existing = await db
+    .select()
+    .from(announcementReads)
+    .where(
+      and(
+        eq(announcementReads.announcementId, params.announcementId),
+        eq(announcementReads.userId, params.userId)
+      )
+    )
+    .limit(1);
+
+  if (existing.length > 0) {
+    return; // 已經標記為已讀
+  }
+
+  // 插入已讀記錄
+  await db.insert(announcementReads).values({
+    announcementId: params.announcementId,
+    userId: params.userId,
+    readAt: new Date(),
+  });
+}
+
+/**
+ * 獲取未讀公告數量
+ */
+export async function getUnreadAnnouncementCount(userId: number): Promise<number> {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database not available");
+  }
+
+  // 獲取所有目標受眾包含當前用戶的公告（簡化處理）
+  const allAnnouncements = await db
+    .select({ id: announcements.id })
+    .from(announcements)
+    .where(eq(announcements.targetAudience, "all"));
+
+  const announcementIds = allAnnouncements.map((a) => a.id);
+
+  if (announcementIds.length === 0) {
+    return 0;
+  }
+
+  // 獲取已讀記錄
+  const readRecords = await db
+    .select()
+    .from(announcementReads)
+    .where(
+      and(
+        eq(announcementReads.userId, userId),
+        inArray(announcementReads.announcementId, announcementIds)
+      )
+    );
+
+  return announcementIds.length - readRecords.length;
+}
+
+/**
+ * 刪除公告
+ */
+export async function deleteAnnouncement(id: number) {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database not available");
+  }
+
+  // 刪除公告
+  await db.delete(announcements).where(eq(announcements.id, id));
+
+  // 刪除相關的已讀記錄
+  await db
+    .delete(announcementReads)
+    .where(eq(announcementReads.announcementId, id));
+}
+
+/**
+ * 獲取所有公告（管理員專用）
+ */
+export async function getAllAnnouncements(params: {
+  limit: number;
+  offset: number;
+}) {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database not available");
+  }
+
+  return db
+    .select()
+    .from(announcements)
+    .orderBy(desc(announcements.createdAt))
+    .limit(params.limit)
+    .offset(params.offset);
 }

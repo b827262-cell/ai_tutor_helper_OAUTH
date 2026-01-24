@@ -12,6 +12,7 @@ import { extractTextFromImageBuffer, processUploadedFile } from "./fileProcessor
 import { storagePut } from "./storage";
 import { parsePdf } from "./pdfParser";
 import { uploadPdfHandler, uploadPdfInputSchema } from "./knowledge-base-upload";
+import { announcementRouter } from "./routers/announcement";
 
 export const appRouter = router({
   system: systemRouter,
@@ -3723,5 +3724,8 @@ ${pdf.extractedContent.substring(0, 3000)}
         };
       }),
   }),
+
+  // ==================== 公告欄系統 ====================
+  announcement: announcementRouter,
 });
 export type AppRouter = typeof appRouter;

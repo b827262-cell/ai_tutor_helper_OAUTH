@@ -82,3 +82,44 @@
 - [x] 執行資料庫遷移（pnpm db:push）
 - [x] 完成知識達網站結構分析
 - [x] 調研阿里雲百煉語音對話功能
+
+## 公告欄系統開發（v3.7）
+
+### Phase 1: 創建後端 API 和資料庫操作
+- [x] 創建 announcement.ts 路由模組
+  - [x] createAnnouncement（創建公告）
+  - [x] getAnnouncements（獲取公告列表）
+  - [x] getAnnouncementById（獲取公告詳情）
+  - [x] markAsRead（標記為已讀）
+  - [x] getUnreadCount（獲取未讀數量）
+  - [x] deleteAnnouncement（刪除公告）
+- [x] 在 routers.ts 中註冊 announcement 路由
+
+### Phase### Phase 2: 創建管理員公告發送頁面
+- [x] 創建 AnnouncementManagement.tsx 頁面
+  - [x] 公告類型選擇（EDM/考情/提醒/推薦）
+  - [x] 公告標題和內容編輯器
+  - [x] 目標受眾選擇（全部/特定學員）
+  - [x] 發送按鈕和已發送公告列表
+- [x] 在 App.tsx 中添加路由由
+
+### Phase 3: 創建學員端公告欄組件
+- [x] 創建 AnnouncementList.tsx 組件
+  - [x] 顯示公告列表（按類型分類）
+  - [x] 未讀標記（紅點或數字徽章）
+  - [x] 點擊查看公告詳情
+  - [x] 標記已讀功能
+- [x] 創建 AnnouncementDetail.tsx 組件（已整合在 AnnouncementList 中）
+  - [x] 顯示公告完整內容
+  - [x] 顯示發送時間
+  - [x] 自動標記為已讀
+
+### Phase 4: 集成到學員後台並測試
+- [x] 在 StudentPortal.tsx 中添加公告欄區域
+- [x] 顯示未讀數量徽章
+- [x] 測試完整流程
+  - [x] 管理員創建公告
+  - [x] 學員查看公告
+  - [x] 標記已讀功能
+  - [ ] 未讀數量更新
+- [ ] 創建 checkpoint
