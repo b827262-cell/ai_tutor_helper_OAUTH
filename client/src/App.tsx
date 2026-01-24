@@ -13,6 +13,8 @@ import Practice from "./pages/Practice";
 import Stats from "./pages/Stats";
 import AdminQuestions from "./pages/AdminQuestions";
 import WrongQuestions from "./pages/WrongQuestions";
+import ExamPractice from "./pages/ExamPractice";
+import LearningStats from "./pages/LearningStats";
 import AdminCategories from "./pages/AdminCategories";
 import AdminQuestionManagement from "./pages/AdminQuestionManagement";
 import { KnowledgeBase } from "./pages/KnowledgeBase";
@@ -50,6 +52,9 @@ function Router() {
       <Route path="/admin/feedback" component={FeedbackManagement} />
       <Route path="/admin/question-editor/:pdfId" component={QuestionEditor} />
       <Route path="/student" component={StudentPortal} />
+      <Route path="/student/exam" component={ExamPractice} />
+      <Route path="/student/stats" component={LearningStats} />
+      <Route path="/student/wrong-questions" component={WrongQuestions} />
       <Route path="/admin/announcements" component={AnnouncementManagement} />
       <Route path="/admin/crawler" component={CrawlerManagement} />
 

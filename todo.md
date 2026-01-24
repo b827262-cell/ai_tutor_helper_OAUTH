@@ -529,3 +529,61 @@
 - [ ] 測試新公告提醒功能
 - [ ] 測試爬蟲功能
 - [ ] 創建 checkpoint
+
+## 修復學員專區 404 + 實現基礎考題系統（v3.24-v3.28）
+
+### Phase 1: 修復 404 問題，創建基礎頁面
+- [x] 創建 /student/exam 考試練題頁面（ExamPractice.tsx）
+- [x] 創建 /student/stats 學習統計頁面（LearningStats.tsx）
+- [x] /student/wrong-questions 錯題本頁面（WrongQuestions.tsx 已存在）
+- [x] 在 App.tsx 中註冊路由
+- [x] TypeScript 編譯通過
+- [ ] 手動測試所有頁面是否正常顯示
+
+### Phase 2: 實現基礎考題系統（題庫、練習、統計）
+- [ ] 設計 questions 表（題目表）
+  - [ ] id, source, examYear, examType, subject
+  - [ ] questionType, content, options, answer
+  - [ ] explanation, difficulty, tags
+  - [ ] createdBy, status, accessControl
+- [ ] 設計 exam_sessions 表（考試記錄表）
+- [ ] 設計 exam_answers 表（答題記錄表）
+- [ ] 創建題庫 API（CRUD）
+- [ ] 創建考試 API（開始考試、提交答案、獲取成績）
+- [ ] 實現考試練題功能（選擇科目、題數、開始考試）
+- [ ] 實現學習統計功能（正確率、進度、趨勢圖）
+- [ ] 實現錯題本功能（錯題列表、重新練習）
+- [ ] 執行 pnpm db:push 推送資料庫變更
+
+### Phase 3: 實現公告富文本編輯器
+- [ ] 安裝 Tiptap 依賴（@tiptap/react, @tiptap/starter-kit）
+- [ ] 創建 RichTextEditor 組件
+- [ ] 支援圖片上傳（S3）
+- [ ] 支援超連結、格式化（粗體、斜體、列表）
+- [ ] 在 AnnouncementManagement.tsx 中集成編輯器
+- [ ] 在 AnnouncementList.tsx 中顯示富文本內容
+- [ ] 測試富文本功能
+
+### Phase 4: 學員專區改進（改名、批次刪除、意見回饋）
+- [ ] 將「學員後台」改名為「學員專區」（所有地方）
+- [ ] 在 AnnouncementList 中添加批次選擇功能
+- [ ] 添加批次刪除按鈕
+- [ ] 添加一鍵刪除所有已讀公告按鈕
+- [ ] 將意見回饋移到學員專區
+- [ ] 添加管理員回覆功能
+- [ ] 測試批次刪除和意見回饋功能
+
+### Phase 5: 考古題爬蟲 + AI 解析系統
+- [ ] 創建 server/crawler/examCrawler.ts 爬蟲模組
+- [ ] 實現考選部考古題爬蟲
+- [ ] 實現研究所考古題爬蟲
+- [ ] 創建 AI 解析模組（使用 GPT-4o 解析 PDF）
+- [ ] 創建管理員考古題管理頁面
+- [ ] 添加爬蟲排程功能
+- [ ] 添加 AI 解析結果審核功能
+- [ ] 測試爬蟲和 AI 解析功能
+
+### Phase 6: 測試並保存 checkpoint
+- [ ] 編寫考題系統單元測試
+- [ ] 手動測試所有功能
+- [ ] 創建 checkpoint
