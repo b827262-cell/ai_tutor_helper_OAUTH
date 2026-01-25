@@ -6,25 +6,36 @@
 import { Button } from "@/components/ui/button";
 import { Home, BookOpen, MessageSquare, BarChart3, Image } from "lucide-react";
 import { useLocation } from "wouter";
+import { trpc } from "@/lib/trpc";
 
 export function AdminNavbar() {
   const [location, setLocation] = useLocation();
+  
+  // 獲取當前用戶的權限
+  const { data: permissionsData } = trpc.auth.getPermissions.useQuery();
+  const permissions = permissionsData?.permissions || {};
 
   const navItems = [
-    { path: "/admin", label: "管理員後台", icon: Home },
-    { path: "/admin/categories", label: "類科管理", icon: null },
-    { path: "/admin", label: "問題管理", icon: BookOpen },
-    { path: "/admin/exam-questions", label: "考題管理", icon: BookOpen },
-    { path: "/admin/knowledge-base", label: "知識庫管理", icon: BookOpen },
-    { path: "/admin/feedback", label: "意見回饋", icon: MessageSquare },
-    { path: "/admin/announcements", label: "公告管理", icon: null },
-    { path: "/admin/banners", label: "Banner管理", icon: Image },
+    { path: "/admin", label: "管理員後台", icon: Home, permission: "view_dashboard" },
+    { path: "/admin/categories", label: "類科管理", icon: null, permission: "manage_categories" },
+    { path: "/admin", label: "問題管理", icon: BookOpen, permission: "view_student_questions" },
+    { path: "/admin/exam-questions", label: "考題管理", icon: BookOpen, permission: "view_exam_questions" },
+    { path: "/admin/knowledge-base", label: "知識庫管理", icon: BookOpen, permission: "view_knowledge_base" },
+    { path: "/admin/feedback", label: "意見回饋", icon: MessageSquare, permission: "view_feedback" },
+    { path: "/admin/announcements", label: "公告管理", icon: null, permission: "manage_announcements" },
+    { path: "/admin/banners", label: "Banner管理", icon: Image, permission: "manage_banners" },
   ];
+  
+  // 篩選有權限的導航項目
+  const filteredNavItems = navItems.filter(item => {
+    if (!item.permission) return true; // 沒有權限要求的項目一律顯示
+    return permissions[item.permission] === true;
+  });
 
   return (
     <nav className="border-b bg-card sticky top-16 z-40">
       <div className="container mx-auto px-4 py-3 flex items-center gap-2 overflow-x-auto">
-        {navItems.map((item) => {
+        {filteredNavItems.map((item) => {
           const isActive = location === item.path || (item.path !== "/admin" && location.startsWith(item.path));
           const Icon = item.icon;
           

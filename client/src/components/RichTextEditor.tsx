@@ -39,6 +39,8 @@ interface RichTextEditorProps {
   onChange: (content: string) => void;
   placeholder?: string;
   className?: string;
+  insertImageUrl?: string | null; // 外部插入圖片 URL
+  onImageInserted?: () => void; // 圖片插入完成回調
 }
 
 export default function RichTextEditor({
@@ -46,6 +48,8 @@ export default function RichTextEditor({
   onChange,
   placeholder = "輸入內容...",
   className = "",
+  insertImageUrl,
+  onImageInserted,
 }: RichTextEditorProps) {
   const editor = useEditor({
     extensions: [
@@ -82,6 +86,14 @@ export default function RichTextEditor({
       editor.commands.setContent(content);
     }
   }, [content, editor]);
+  
+  // 外部插入圖片 URL
+  useEffect(() => {
+    if (editor && insertImageUrl) {
+      editor.chain().focus().setImage({ src: insertImageUrl }).run();
+      onImageInserted?.();
+    }
+  }, [insertImageUrl, editor, onImageInserted]);
 
   const uploadImageMutation = trpc.storage.uploadImage.useMutation();
 

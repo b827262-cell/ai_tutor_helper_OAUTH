@@ -16,6 +16,7 @@ import { announcementRouter } from "./routers/announcement";
 import { crawlerRouter } from "./routers/crawler";
 import { recommendationRouter } from "./routers/recommendation";
 import { bannerRouter } from "./routers/banner";
+import { requirePermission, requireAnyPermission, hasPermission } from "./permissions";
 
 export const appRouter = router({
   system: systemRouter,
@@ -35,6 +36,30 @@ export const appRouter = router({
         await db.updateUser(ctx.user.id, { nickname: input.nickname });
         return { success: true, nickname: input.nickname };
       }),
+    // 獲取當前用戶的權限列表
+    getPermissions: protectedProcedure.query(({ ctx }) => {
+      const permissions = [
+        "view_dashboard",
+        "view_student_questions",
+        "manage_categories",
+        "view_exam_questions",
+        "manage_exam_questions",
+        "view_knowledge_base",
+        "manage_knowledge_base",
+        "view_feedback",
+        "manage_announcements",
+        "manage_banners",
+        "manage_users",
+      ] as const;
+      
+      return {
+        role: ctx.user.role,
+        permissions: permissions.reduce((acc, permission) => {
+          acc[permission] = hasPermission(ctx.user, permission);
+          return acc;
+        }, {} as Record<string, boolean>),
+      };
+    }),
   }),
 
   // ==================== 對話管理 ====================
@@ -955,10 +980,8 @@ export const appRouter = router({
         })
       )
       .query(async ({ ctx, input }) => {
-        // 檢查是否為管理員
-        if (ctx.user.role !== "admin") {
-          throw new Error("Unauthorized: Admin only");
-        }
+        // 檢查權限：查看學生問題列表
+        requirePermission(ctx.user, "view_student_questions");
 
         return db.getStudentQuestions(input);
       }),
@@ -973,9 +996,8 @@ export const appRouter = router({
         })
       )
       .mutation(async ({ ctx, input }) => {
-        if (ctx.user.role !== "admin") {
-          throw new Error("Unauthorized: Admin only");
-        }
+        // 檢查權限：查看學生問題列表
+        requirePermission(ctx.user, "view_student_questions");
 
         return db.flagMessage({
           messageId: input.messageId,
@@ -995,9 +1017,8 @@ export const appRouter = router({
         })
       )
       .mutation(async ({ ctx, input }) => {
-        if (ctx.user.role !== "admin") {
-          throw new Error("Unauthorized: Admin only");
-        }
+        // 檢查權限：查看學生問題列表
+        requirePermission(ctx.user, "view_student_questions");
 
         return db.batchFlagMessages({
           messageIds: input.messageIds,
@@ -1015,9 +1036,8 @@ export const appRouter = router({
         })
       )
       .query(async ({ ctx, input }) => {
-        if (ctx.user.role !== "admin") {
-          throw new Error("Unauthorized: Admin only");
-        }
+        // 檢查權限：查看學生問題列表
+        requirePermission(ctx.user, "view_student_questions");
 
         return db.getQuestionStats(input.userId);
       }),
