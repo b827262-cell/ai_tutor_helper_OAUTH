@@ -98,7 +98,9 @@ export async function streamMessageHandler(req: Request, res: Response) {
       for await (const chunk of invokeLLMStream({ messages })) {
         fullResponse += chunk;
         // Send chunk to client
-        res.write(`data: ${JSON.stringify({ chunk })}\n\n`);
+          res.write(`data: ${JSON.stringify({ content: chunk })}
+
+`);
       }
 
       // Save AI message to database

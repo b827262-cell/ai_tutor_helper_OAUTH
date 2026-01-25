@@ -649,6 +649,36 @@ export default function Chat() {
       mimeType: selectedFiles[index]?.type || "application/octet-stream",
     }));
 
+    // 樂觀更新：立即顯示用戶訊息
+    const optimisticUserMessage = {
+      id: Date.now(), // 臨時 ID
+      conversationId,
+      role: "user" as const,
+      content,
+      attachments: attachments.length > 0 ? attachments : null,
+      createdAt: new Date(),
+      aiModel: null,
+      modelName: null,
+      inputTokens: null,
+      outputTokens: null,
+      totalCost: null,
+      teachingMode: null,
+      hintLevel: null,
+      flagged: false,
+      flagNote: null,
+      totalTokens: null,
+      metadata: null,
+      contentFlag: null,
+      flaggedBy: null,
+      flaggedAt: null,
+    };
+
+    // 使用 tRPC utils 更新緩存
+    utils.message.list.setData(
+      { conversationId },
+      (old) => old ? [...old, optimisticUserMessage] : [optimisticUserMessage]
+    );
+
     setMessage("");
     setSelectedFiles([]);
     setUploadedFileIds([]);
@@ -898,9 +928,11 @@ export default function Chat() {
       </div>
 
       {/* 對話區域 */}
-      <div className="flex-1 flex flex-col">
-        {/* 文字輪播 Banner */}
-        <TextBannerCarousel />
+      <div className="flex-1 flex flex-col relative">
+        {/* 文字輪播 Banner - 固定在頂部 */}
+        <div className="sticky top-0 z-30 bg-background">
+          <TextBannerCarousel />
+        </div>
         
         {conversationId ? (
           <>
@@ -1170,7 +1202,7 @@ export default function Chat() {
         )}
         
         {/* 輸入區域（始終顯示，固定在底部） */}
-        <div className="border-t border-border p-4 bg-background flex-shrink-0" style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom))' }}>
+        <div className="fixed bottom-0 left-0 right-0 md:left-80 border-t border-border p-4 bg-background z-30" style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom))' }}>
           {/* 輸入訊息框 */}
           <div className="mb-2">
             <Textarea
