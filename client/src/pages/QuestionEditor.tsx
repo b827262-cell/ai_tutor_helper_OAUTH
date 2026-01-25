@@ -43,7 +43,23 @@ interface Question {
 export default function QuestionEditor() {
   const params = useParams();
   const pdfId = params.pdfId ? parseInt(params.pdfId) : 0;
-  const [, setLocation] = useLocation();
+  const [location, setLocation] = useLocation();
+  
+  // 判斷來源頁面：從 URL 或 sessionStorage 獲取
+  const getReturnPath = () => {
+    const storedPath = sessionStorage.getItem('questionEditorReturnPath');
+    if (storedPath) {
+      return storedPath;
+    }
+    // 預設返回考題管理
+    return '/admin/exam-questions';
+  };
+  
+  const handleReturn = () => {
+    const returnPath = getReturnPath();
+    sessionStorage.removeItem('questionEditorReturnPath');
+    setLocation(returnPath);
+  };
   
   const [expandedQuestions, setExpandedQuestions] = useState<Set<number>>(new Set());
   const [editingQuestion, setEditingQuestion] = useState<number | null>(null);
@@ -165,20 +181,20 @@ export default function QuestionEditor() {
     return (
       <div className="flex flex-col items-center justify-center h-screen gap-4">
         <p className="text-muted-foreground">找不到 PDF 資料</p>
-        <Button onClick={() => setLocation("/admin/knowledge-base")}>
+        <Button onClick={handleReturn}>
           <ArrowLeft className="w-4 h-4 mr-2" />
-          返回知識庫
+          返回
         </Button>
       </div>
     );
   }
 
   return (
-    <div className="h-screen flex flex-col">
+    <div className="min-h-[calc(100vh-4rem)] flex flex-col">
       {/* 頂部工具列 */}
       <div className="border-b bg-background px-4 py-3 flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <Button variant="ghost" size="sm" onClick={() => setLocation("/admin/knowledge-base")}>
+          <Button variant="ghost" size="sm" onClick={handleReturn}>
             <ArrowLeft className="w-4 h-4 mr-2" />
             返回
           </Button>
@@ -442,7 +458,7 @@ export default function QuestionEditor() {
                     className="mt-4"
                     onClick={() => setLocation("/admin/knowledge-base")}
                   >
-                    返回知識庫進行拆解
+                    返回進行拆解
                   </Button>
                 </div>
               )}

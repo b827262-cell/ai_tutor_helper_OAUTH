@@ -363,6 +363,8 @@ export default function ExamQuestions() {
 
   // 處理查看題目
   const handleViewQuestions = (pdfId: number) => {
+    // 記錄返回路徑，以便題目編輯頁面知道要返回哪裡
+    sessionStorage.setItem('questionEditorReturnPath', '/admin/exam-questions');
     setLocation(`/admin/question-editor/${pdfId}`);
   };
 

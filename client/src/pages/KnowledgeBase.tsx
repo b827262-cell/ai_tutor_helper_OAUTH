@@ -1157,7 +1157,11 @@ export function KnowledgeBase() {
               <Button
                 variant="ghost"
                 size="sm"
-                onClick={() => setLocation(`/admin/question-editor/${pdf.id}`)}
+                onClick={() => {
+                  // 記錄返回路徑，以便題目編輯頁面知道要返回哪裡
+                  sessionStorage.setItem('questionEditorReturnPath', '/admin/knowledge-base');
+                  setLocation(`/admin/question-editor/${pdf.id}`);
+                }}
                 disabled={pdf.status === "pending" || extractingPdfIds.has(pdf.id)}
                 title={
                   extractingPdfIds.has(pdf.id) ? "拆解中，請稍後" :
