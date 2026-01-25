@@ -149,3 +149,12 @@
   * 根本原因：QuestionPreviewDialog 組件的 selectedQuestions 狀態只在組件首次渲染時初始化，如果 previewQuestions 在組件渲染後才更新， selectedQuestions 不會自動更新
   * 解決方案：添加 useEffect 監聽 previewQuestions 的變化，當它更新時重新初始化 selectedQuestions 和 editedQuestions
   * 實施細節：在 QuestionPreviewDialog.tsx 中添加 useEffect hook，監聽 previewQuestions 變化，確保所有題目都被預設選中
+
+### 新增需求（2026/01/25 - 調整 PDF 上傳來源選項）
+- [x] 調整 PDF 上傳對話框的來源選項順序，並新增選項：
+  * 當前順序：手動上傳、月旦知識庫、月旦判庫、裁判書知識庫、其他
+  * 期望順序：手動上傳、歷屆考古題、電子講義、電子書、月旦知識庫、裁判庫、高等教育
+  * 新增選項：📖 歷屆考古題 (past_exams)、📄 電子講義 (lecture_notes)、📚 電子書 (ebook)
+  * 調整選項：⚖️ 月旦裁判庫 → 裁判庫，🎓 高等教育知識庫 → 高等教育
+  * 移除選項：📁 其他
+  * 實施細節：修改 KnowledgeBase.tsx 的第 656-663 行，調整 SelectContent 中的選項順序和內容

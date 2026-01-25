@@ -654,10 +654,12 @@ export function KnowledgeBase() {
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="manual_upload">📝 手動上傳</SelectItem>
+                      <SelectItem value="past_exams">📖 歷屆考古題</SelectItem>
+                      <SelectItem value="lecture_notes">📄 電子講義</SelectItem>
+                      <SelectItem value="ebook">📚 電子書</SelectItem>
                       <SelectItem value="lawdata">📚 月旦知識庫</SelectItem>
-                      <SelectItem value="lawwise">⚖️ 月旦裁判庫</SelectItem>
-                      <SelectItem value="ericdata">🎓 高等教育知識庫</SelectItem>
-                      <SelectItem value="other">📁 其他</SelectItem>
+                      <SelectItem value="lawwise">⚖️ 裁判庫</SelectItem>
+                      <SelectItem value="ericdata">🎓 高等教育</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
