@@ -1,5 +1,5 @@
 import { useAuth } from "@/_core/hooks/useAuth";
-import Navbar from "@/components/Navbar";
+// import Navbar from "@/components/Navbar"; // 移除，避免重複導航列
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -142,8 +142,8 @@ export default function AdminDashboard() {
 
   return (
     <div className="min-h-screen bg-background">
-      {/* 主導航列 */}
-      <Navbar />
+      {/* 主導航列（已移除，避免重複） */}
+      {/* <Navbar /> */}
       
       {/* 管理後台子導航 */}
       <nav className="border-b bg-card">

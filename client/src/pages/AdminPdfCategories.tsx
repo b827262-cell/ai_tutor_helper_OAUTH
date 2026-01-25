@@ -1,5 +1,5 @@
 import { useAuth } from "@/_core/hooks/useAuth";
-import Navbar from "@/components/Navbar";
+// import Navbar from "@/components/Navbar"; // 移除，避免重複導航列
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {

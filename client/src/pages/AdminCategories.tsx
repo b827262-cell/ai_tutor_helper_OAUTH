@@ -10,7 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Loader2, Plus, Edit, Trash2, Home, BookOpen } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/_core/hooks/useAuth";
-import Navbar from "@/components/Navbar";
+// import Navbar from "@/components/Navbar"; // 移除，避免重複導航列
 
 export default function AdminCategories() {
   const [, setLocation] = useLocation();
@@ -207,7 +207,7 @@ export default function AdminCategories() {
   return (
     <div className="min-h-screen bg-background">
       {/* 主導航列 */}
-      <Navbar />
+      {/* <Navbar /> 移除，避免重複導航列 */}
       
       {/* 管理後台子導航 */}
       <nav className="border-b bg-card">
