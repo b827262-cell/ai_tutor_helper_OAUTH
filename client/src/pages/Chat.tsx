@@ -65,7 +65,8 @@ export default function Chat() {
   const [isDragging, setIsDragging] = useState(false);
   const [showCamera, setShowCamera] = useState(false);
   // 錄音功能已移除，統一使用 VoiceRecorder 組件
-  const [sidebarOpen, setSidebarOpen] = useState(false);
+  // 桁面版預設展開，移動版預設收合
+  const [sidebarOpen, setSidebarOpen] = useState(true);
   const [imageRotations, setImageRotations] = useState<Record<string, number>>({});
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [conversationToDelete, setConversationToDelete] = useState<number | null>(null);
@@ -928,16 +929,16 @@ export default function Chat() {
       </div>
 
       {/* 對話區域 */}
-      <div className="flex-1 flex flex-col">
+      <div className="flex-1 flex flex-col overflow-hidden">
         {/* 文字輪播 Banner - 固定在頂部 */}
-        <div className="fixed top-0 left-0 right-0 z-30 bg-background">
+        <div className="flex-shrink-0 z-30 bg-background border-b border-border">
           <TextBannerCarousel />
         </div>
         
         {conversationId ? (
           <>
             {/* 對話標題 */}
-            <div className="p-4 pt-16 border-b border-border flex items-center gap-3">
+            <div className="flex-shrink-0 p-4 border-b border-border flex items-center gap-3">
               <Button 
                 variant="ghost" 
                 size="icon" 
@@ -1202,7 +1203,9 @@ export default function Chat() {
         )}
         
         {/* 輸入區域（始終顯示，固定在底部） */}
-        <div className="fixed bottom-0 left-0 right-0 md:left-80 border-t border-border p-4 bg-background z-30" style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom))' }}>
+        <div className={`fixed bottom-0 left-0 right-0 border-t border-border p-4 bg-background z-30 transition-all duration-300 ${
+          sidebarOpen ? 'md:left-80' : 'md:left-0'
+        }`} style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom))' }}>
           {/* 輸入訊息框 */}
           <div className="mb-2">
             <Textarea
