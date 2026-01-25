@@ -35,6 +35,7 @@ import { Loader2, Plus, Edit, Trash2, Search } from "lucide-react";
 import { toast } from "sonner";
 import RichTextEditor from "@/components/RichTextEditor";
 import RichTextDisplay from "@/components/RichTextDisplay";
+import { AdminNavbar } from "@/components/AdminNavbar";
 
 export default function AdminQuestions() {
   const [selectedSubject, setSelectedSubject] = useState<number | null>(null);
@@ -118,7 +119,9 @@ export default function AdminQuestions() {
   );
 
   return (
-    <div className="container max-w-7xl py-8">
+    <>
+      <AdminNavbar />
+      <div className="container max-w-7xl py-8">
       <div className="mb-8">
         <h1 className="text-3xl font-bold mb-2">試題管理</h1>
         <p className="text-muted-foreground">
@@ -441,6 +444,7 @@ export default function AdminQuestions() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+      </div>
+    </>
   );
 }
