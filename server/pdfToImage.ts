@@ -64,7 +64,7 @@ except Exception as e:
     const pythonFilePath = join(tempDir, "convert.py");
     await writeFile(pythonFilePath, pythonScript);
     
-    const { stdout, stderr } = await execAsync(`python3 "${pythonFilePath}"`);
+    const { stdout, stderr } = await execAsync(`/usr/bin/python3 "${pythonFilePath}"`);
     
     if (stderr && stderr.includes("ERROR:")) {
       throw new Error(`PDF 轉圖片失敗: ${stderr}`);
@@ -159,7 +159,7 @@ except Exception as e:
     const pythonFilePath = join(tempDir, "convert.py");
     await writeFile(pythonFilePath, pythonScript);
     
-    const { stdout, stderr } = await execAsync(`python3 "${pythonFilePath}"`);
+    const { stdout, stderr } = await execAsync(`/usr/bin/python3 "${pythonFilePath}"`);
     
     if (stderr && stderr.includes("ERROR:")) {
       throw new Error(`PDF 轉圖片失敗: ${stderr}`);

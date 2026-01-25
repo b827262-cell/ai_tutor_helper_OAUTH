@@ -708,7 +708,7 @@ export default function Chat() {
       {/* 側邊欄 */}
       <div className={`w-80 border-r border-border flex flex-col h-screen overflow-hidden transition-transform duration-300 md:translate-x-0 ${
         sidebarOpen ? 'translate-x-0' : '-translate-x-full'
-      } fixed md:relative z-50 bg-background`}>
+      } fixed md:relative md:z-0 z-50 bg-background`}>
         {/* 側邊欄標題 */}
         <div className="p-4 border-b border-border">
           <div className="flex items-center justify-between mb-4">
@@ -1137,7 +1137,7 @@ export default function Chat() {
             </div>
 
             {/* 輸入區域 */}
-            <div className="border-t border-border p-4 bg-background" style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom))' }}>
+            <div className="border-t border-border p-4 bg-background flex-shrink-0" style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom))' }}>
               {/* 提示系統 */}
               {teachingMode === "socratic" && (
                 <div className="mb-0">
