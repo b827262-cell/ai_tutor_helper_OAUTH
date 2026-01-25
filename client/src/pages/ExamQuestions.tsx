@@ -274,10 +274,19 @@ export default function ExamQuestions() {
           ...prev,
           [file.name]: { status: 'success', progress: 100 }
         }));
-        successCount++;
-      } catch (error) {
-        console.error(`Upload error for ${file.name}:`, error);
-        const errorMessage = error instanceof Error ? error.message : '未知錯誤';
+           } catch (error) {
+        console.error(`[ExamQuestions] Upload error for ${file.name}:`, error);
+        console.error(`[ExamQuestions] Error details:`, JSON.stringify(error, null, 2));
+        
+        // 提取詳細的錯誤訊息
+        let errorMessage = '未知錯誤';
+        if (error instanceof Error) {
+          errorMessage = error.message;
+        } else if (typeof error === 'object' && error !== null && 'message' in error) {
+          errorMessage = String((error as any).message);
+        }
+        
+        // 更新狀態為失敗
         setUploadProgress(prev => ({
           ...prev,
           [file.name]: { status: 'error', message: errorMessage }

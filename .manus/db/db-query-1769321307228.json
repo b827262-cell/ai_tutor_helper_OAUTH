@@ -1,0 +1,46 @@
+{
+  "query": "SELECT id, name, displayName, isActive FROM pdf_categories;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, name, displayName, isActive FROM pdf_categories;",
+  "rows": [
+    {
+      "id": "1",
+      "name": "law",
+      "displayName": "法律",
+      "isActive": "true"
+    },
+    {
+      "id": "2",
+      "name": "accounting",
+      "displayName": "會計",
+      "isActive": "true"
+    },
+    {
+      "id": "3",
+      "name": "math",
+      "displayName": "數理",
+      "isActive": "true"
+    },
+    {
+      "id": "4",
+      "name": "medical",
+      "displayName": "醫護",
+      "isActive": "true"
+    },
+    {
+      "id": "5",
+      "name": "other",
+      "displayName": "其他",
+      "isActive": "true"
+    },
+    {
+      "id": "30001",
+      "name": "Management",
+      "displayName": "管理學",
+      "isActive": "true"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tname\tdisplayName\tisActive\n1\tlaw\t法律\ttrue\n2\taccounting\t會計\ttrue\n3\tmath\t數理\ttrue\n4\tmedical\t醫護\ttrue\n5\tother\t其他\ttrue\n30001\tManagement\t管理學\ttrue\n",
+  "stderr": "",
+  "execution_time_ms": 1516
+}

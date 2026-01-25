@@ -376,3 +376,9 @@
 - [x] 測試修復結果
   * TypeScript 編譯通過（0 errors）
   * 項目狀態檢查正常
+
+### 緊急修復 - 知識庫管理（2026/01/25）
+- [x] 改進錯誤提示，顯示具體的失敗原因
+  * 修改 ExamQuestions.tsx 的錯誤處理邏輯
+  * 修改 KnowledgeBase.tsx 的錯誤處理邏輯
+  * 在前端 console 中記錄完整的錯誤對象
