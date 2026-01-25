@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { AdminNavbar } from "@/components/AdminNavbar";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
@@ -58,6 +58,9 @@ export function KnowledgeBase() {
   const [isPreviewDialogOpen, setIsPreviewDialogOpen] = useState(false);
   const [previewData, setPreviewData] = useState<any>(null);
   const [isExtractConfigDialogOpen, setIsExtractConfigDialogOpen] = useState(false);
+  const [isAutoExtracting, setIsAutoExtracting] = useState(false); // 標記是否為自動拆解
+  const [testSearchKeyword, setTestSearchKeyword] = useState(""); // 測試搜尋關鍵字
+  const [testSearchResults, setTestSearchResults] = useState<any[]>([]); // 測試搜尋結果
 
   // 獲取 PDF 列表（只顯示知識庫類型）
   const { data: pdfs, isLoading, refetch } = trpc.knowledgeBase.list.useQuery({
@@ -86,6 +89,7 @@ export function KnowledgeBase() {
       
       // 自動觸發拆解
       if (data && data.id) {
+        setIsAutoExtracting(true); // 設定為自動拆解模式
         extractQuestionsMutation.mutate({ 
           pdfId: data.id,
           pageRange: undefined // 拆解全部頁面
@@ -116,13 +120,29 @@ export function KnowledgeBase() {
       console.log('[extractQuestions] previewQuestions 数量:', data.previewQuestions?.length);
       console.log('[extractQuestions] validationSummary:', data.validationSummary);
       
-      // 顯示預覽對話框
-      setPreviewData(data);
-      setIsPreviewDialogOpen(true);
-      toast.success(data.message);
+      // 如果是自動拆解，直接保存，不顯示預覽
+      if (isAutoExtracting) {
+        setIsAutoExtracting(false);
+        // 自動保存拆解的考題
+        if (data.previewQuestions && data.previewQuestions.length > 0) {
+          saveExtractedQuestionsMutation.mutate({
+            pdfId: data.pdfInfo.id,
+            questions: data.previewQuestions,
+          });
+        } else {
+          toast.info("拆解完成，但未識別到考題");
+          refetch();
+        }
+      } else {
+        // 手動拆解，顯示預覽對話框
+        setPreviewData(data);
+        setIsPreviewDialogOpen(true);
+        toast.success(data.message);
+      }
     },
     onError: (error) => {
       console.error('[extractQuestions] 错误：', error);
+      setIsAutoExtracting(false);
       toast.error(`拆解失敗：${error.message}`);
     },
   });
@@ -335,13 +355,43 @@ export function KnowledgeBase() {
     }
   };
 
+  // 測試搜尋 query（預設禁用，手動觸發）
+  const testSearchQuery = trpc.questionBank.searchQuestions.useQuery(
+    { keyword: testSearchKeyword },
+    { enabled: false } // 預設禁用，手動觸發
+  );
+
+  // 處理搜尋結果
+  useEffect(() => {
+    if (testSearchQuery.data) {
+      setTestSearchResults(testSearchQuery.data);
+      toast.success(`搜尋到 ${testSearchQuery.data.length} 道考題`);
+    }
+    if (testSearchQuery.error) {
+      toast.error(`搜尋失敗：${testSearchQuery.error.message}`);
+    }
+  }, [testSearchQuery.data, testSearchQuery.error]);
+
+  // 測試搜尋功能：手動觸發
+  const handleTestSearch = () => {
+    if (!testSearchKeyword.trim()) {
+      toast.error("請輸入搜尋關鍵字");
+      return;
+    }
+    // 使用 refetch 手動觸發搜尋
+    testSearchQuery.refetch();
+  };
+
   // 保存拆解的題目 mutation
   const saveExtractedQuestionsMutation = trpc.knowledgeBase.saveExtractedQuestions.useMutation({
     onSuccess: (data) => {
       console.log('[saveExtractedQuestions] 保存成功:', data);
+      toast.success(`自動拆解完成！已保存 ${data.questionsSaved} 道考題`);
+      refetch(); // 重新獲取 PDF 列表
     },
     onError: (error) => {
       console.error('[saveExtractedQuestions] 保存失敗:', error);
+      toast.error(`保存考題失敗：${error.message}`);
     },
   });
 
