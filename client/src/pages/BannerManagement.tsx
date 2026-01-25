@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { AdminNavbar } from "@/components/AdminNavbar";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -187,7 +188,9 @@ export default function BannerManagement() {
   }
 
   return (
-    <div className="container mx-auto py-8">
+    <>
+      <AdminNavbar />
+      <div className="container mx-auto py-8">
       <div className="flex items-center justify-between mb-6">
         <div>
           <h1 className="text-3xl font-bold">Banner 管理</h1>
@@ -389,7 +392,8 @@ export default function BannerManagement() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </div>
+      </div>
+    </>
   );
 }
 

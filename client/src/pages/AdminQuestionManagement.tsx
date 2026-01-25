@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { AdminNavbar } from "@/components/AdminNavbar";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -156,7 +157,9 @@ export default function AdminQuestionManagement() {
     : [];
 
   return (
-    <div className="container mx-auto py-8">
+    <>
+      <AdminNavbar />
+      <div className="container mx-auto py-8">
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
@@ -389,6 +392,7 @@ export default function AdminQuestionManagement() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
+      </div>
+    </>
   );
 }

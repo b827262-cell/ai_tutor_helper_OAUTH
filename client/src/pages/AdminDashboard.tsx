@@ -1,5 +1,6 @@
 import { useAuth } from "@/_core/hooks/useAuth";
 // import Navbar from "@/components/Navbar"; // 移除，避免重複導航列
+import { AdminNavbar } from "@/components/AdminNavbar";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -142,56 +143,8 @@ export default function AdminDashboard() {
 
   return (
     <div className="min-h-screen bg-background">
-      {/* 主導航列（已移除，避免重複） */}
-      {/* <Navbar /> */}
-      
-      {/* 管理後台子導航 */}
-      <nav className="border-b bg-card">
-        <div className="container mx-auto px-4 py-4 flex items-center justify-between">
-          <div className="flex items-center gap-4">
-            <Button variant="ghost" size="icon" onClick={() => setLocation("/")}>
-              <Home className="w-5 h-5" />
-            </Button>
-            <h1 className="text-xl font-bold">管理員後台</h1>
-          </div>
-          <div className="flex items-center gap-2">
-            <Button variant="outline" onClick={() => setLocation("/admin/categories")}>
-              類科管理
-            </Button>
-            <Button variant="outline" onClick={() => setLocation("/admin/questions")}>
-              <BookOpen className="w-4 h-4 mr-2" />
-              問題管理
-            </Button>
-            <Button variant="outline" onClick={() => setLocation("/admin/exam-questions")}>
-              <BookOpen className="w-4 h-4 mr-2" />
-              考題管理
-            </Button>
-            <Button variant="outline" onClick={() => setLocation("/admin/knowledge-base")}>
-              <BookOpen className="w-4 h-4 mr-2" />
-              知識庫管理
-            </Button>
-            <Button variant="outline" onClick={() => setLocation("/admin/feedback")}>
-              <MessageCircle className="w-4 h-4 mr-2" />
-              意見回饋
-            </Button>
-            <Button variant="outline" onClick={() => setLocation("/admin/announcements")}>
-              <Megaphone className="w-4 h-4 mr-2" />
-              公告管理
-            </Button>
-            <Button variant="outline" onClick={() => setLocation("/admin/banners")}>
-              <Megaphone className="w-4 h-4 mr-2" />
-              Banner 管理
-            </Button>
-            <Button variant="outline" onClick={() => setLocation("/dashboard")}>
-              個人統計
-            </Button>
-            <Button onClick={() => setLocation("/chat")}>
-              <MessageSquare className="w-4 h-4 mr-2" />
-              開始對話
-            </Button>
-          </div>
-        </div>
-      </nav>
+      {/* 管理後台導航列 */}
+      <AdminNavbar />
 
       <div className="container mx-auto px-4 py-8">
         {/* 日期範圍選擇器 */}

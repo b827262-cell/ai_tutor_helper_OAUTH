@@ -11,6 +11,7 @@ import { Loader2, Plus, Edit, Trash2, Home, BookOpen } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/_core/hooks/useAuth";
 // import Navbar from "@/components/Navbar"; // 移除，避免重複導航列
+import { AdminNavbar } from "@/components/AdminNavbar";
 
 export default function AdminCategories() {
   const [, setLocation] = useLocation();
@@ -206,30 +207,8 @@ export default function AdminCategories() {
 
   return (
     <div className="min-h-screen bg-background">
-      {/* 主導航列 */}
-      {/* <Navbar /> 移除，避免重複導航列 */}
-      
-      {/* 管理後台子導航 */}
-      <nav className="border-b bg-card">
-        <div className="container mx-auto px-4 py-4 flex items-center justify-between">
-          <div className="flex items-center gap-4">
-            <Button variant="ghost" size="icon" onClick={() => setLocation("/admin")}>
-              <Home className="w-5 h-5" />
-            </Button>
-            <h1 className="text-xl font-bold">類科管理</h1>
-          </div>
-          <div className="flex items-center gap-2">
-            <Button variant="outline" onClick={() => setLocation("/admin/questions")}>
-              <BookOpen className="w-4 h-4 mr-2" />
-              試題管理
-            </Button>
-            <Button onClick={handleCreateCategory}>
-              <Plus className="w-4 h-4 mr-2" />
-              新增類科
-            </Button>
-          </div>
-        </div>
-      </nav>
+      {/* 管理後台導航列 */}
+      <AdminNavbar />
 
       <div className="container mx-auto px-4 py-8">
         {categoriesQuery.isLoading || subjectsQuery.isLoading ? (

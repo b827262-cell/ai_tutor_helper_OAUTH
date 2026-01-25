@@ -1,4 +1,5 @@
 import { useState, useMemo } from "react";
+import { AdminNavbar } from "@/components/AdminNavbar";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
@@ -392,7 +393,9 @@ export default function ExamQuestions() {
   };
 
   return (
-    <div className="container mx-auto py-8">
+    <>
+      <AdminNavbar />
+      <div className="container mx-auto py-8">
       <div className="flex items-center justify-between mb-6">
         <div>
           <h1 className="text-3xl font-bold">考題管理</h1>
@@ -722,6 +725,7 @@ export default function ExamQuestions() {
           setIsPreviewDialogOpen(false);
         }}
       />
-    </div>
+      </div>
+    </>
   );
 }

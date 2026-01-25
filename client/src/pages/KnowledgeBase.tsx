@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { AdminNavbar } from "@/components/AdminNavbar";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -570,7 +571,9 @@ export function KnowledgeBase() {
   const displayLoading = isSearchMode ? isSearching : isLoading;
 
   return (
-    <div className="container mx-auto py-8">
+    <>
+      <AdminNavbar />
+      <div className="container mx-auto py-8">
       <div className="flex justify-between items-center mb-6">
         <div>
           <h1 className="text-3xl font-bold">PDF 知識庫管理</h1>
@@ -1314,6 +1317,7 @@ export function KnowledgeBase() {
           )}
         </DialogContent>
       </Dialog>
-    </div>
+      </div>
+    </>
   );
 }

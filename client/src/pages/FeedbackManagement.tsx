@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { AdminNavbar } from "@/components/AdminNavbar";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -77,7 +78,9 @@ export function FeedbackManagement() {
   };
 
   return (
-    <div className="container py-4 md:py-8">
+    <>
+      <AdminNavbar />
+      <div className="container py-4 md:py-8">
       <h1 className="text-2xl md:text-3xl font-bold mb-4 md:mb-6">問題意見回饋管理</h1>
 
       {/* 統計卡片 - 響應式網格 */}
@@ -307,6 +310,7 @@ export function FeedbackManagement() {
           </Card>
         )}
       </div>
-    </div>
+      </div>
+    </>
   );
 }
