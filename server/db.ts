@@ -55,6 +55,9 @@ import {
   announcementReads,
   AnnouncementRead,
   InsertAnnouncementRead,
+  banners,
+  Banner,
+  InsertBanner,
   externalResources,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
@@ -3127,4 +3130,190 @@ export async function getStudySessionsByUserId(userId: number) {
     .select()
     .from(studySessions)
     .where(eq(studySessions.userId, userId));
+}
+
+// ==================== Banner 廣告系統 ====================
+
+/**
+ * 創建 Banner
+ */
+export async function createBanner(params: {
+  title: string;
+  description?: string;
+  imageUrl: string;
+  imageKey: string;
+  linkUrl?: string;
+  displayOrder?: number;
+  isActive?: boolean;
+  targetAudience?: "all" | "student" | "admin";
+  createdBy: number;
+}) {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database not available");
+  }
+
+  const [result] = await db
+    .insert(banners)
+    .values({
+      title: params.title,
+      description: params.description || null,
+      imageUrl: params.imageUrl,
+      imageKey: params.imageKey,
+      linkUrl: params.linkUrl || null,
+      displayOrder: params.displayOrder || 0,
+      isActive: params.isActive !== undefined ? (params.isActive ? 1 : 0) : 1,
+      targetAudience: params.targetAudience || "all",
+      createdBy: params.createdBy,
+    });
+
+  const [banner] = await db
+    .select()
+    .from(banners)
+    .where(eq(banners.id, result.insertId))
+    .limit(1);
+
+  return banner;
+}
+
+/**
+ * 獲取所有 Banner（管理員專用）
+ */
+export async function getAllBanners() {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database not available");
+  }
+
+  return db
+    .select()
+    .from(banners)
+    .orderBy(banners.displayOrder, banners.createdAt);
+}
+
+/**
+ * 獲取啟用的 Banner（學生端）
+ */
+export async function getActiveBanners(targetAudience: "all" | "student" | "admin" = "all") {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database not available");
+  }
+
+  const conditions = [
+    eq(banners.isActive, 1),
+  ];
+
+  // 如果指定了目標受眾，則過濾
+  if (targetAudience !== "all") {
+    conditions.push(
+      or(
+        eq(banners.targetAudience, "all"),
+        eq(banners.targetAudience, targetAudience)
+      )!
+    );
+  }
+
+  return db
+    .select()
+    .from(banners)
+    .where(and(...conditions))
+    .orderBy(banners.displayOrder, banners.createdAt)
+    .limit(10); // 最多返回 10 個 Banner
+}
+
+/**
+ * 更新 Banner
+ */
+export async function updateBanner(
+  id: number,
+  updates: {
+    title?: string;
+    description?: string;
+    imageUrl?: string;
+    imageKey?: string;
+    linkUrl?: string;
+    displayOrder?: number;
+    isActive?: boolean;
+    targetAudience?: "all" | "student" | "admin";
+  }
+) {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database not available");
+  }
+
+  // 準備更新數據，只更新提供的欄位
+  const updateData: any = {};
+  
+  if (updates.title !== undefined) updateData.title = updates.title;
+  if (updates.description !== undefined) updateData.description = updates.description;
+  if (updates.imageUrl !== undefined) updateData.imageUrl = updates.imageUrl;
+  if (updates.imageKey !== undefined) updateData.imageKey = updates.imageKey;
+  if (updates.linkUrl !== undefined) updateData.linkUrl = updates.linkUrl;
+  if (updates.displayOrder !== undefined) updateData.displayOrder = updates.displayOrder;
+  if (updates.isActive !== undefined) updateData.isActive = updates.isActive ? 1 : 0;
+  if (updates.targetAudience !== undefined) updateData.targetAudience = updates.targetAudience;
+
+  await db
+    .update(banners)
+    .set(updateData)
+    .where(eq(banners.id, id));
+
+  const [banner] = await db
+    .select()
+    .from(banners)
+    .where(eq(banners.id, id))
+    .limit(1);
+
+  return banner;
+}
+
+/**
+ * 刪除 Banner
+ */
+export async function deleteBanner(id: number) {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database not available");
+  }
+
+  await db.delete(banners).where(eq(banners.id, id));
+}
+
+/**
+ * 切換 Banner 啟用狀態
+ */
+export async function toggleBannerStatus(id: number) {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database not available");
+  }
+
+  // 獲取當前狀態
+  const [banner] = await db
+    .select()
+    .from(banners)
+    .where(eq(banners.id, id))
+    .limit(1);
+
+  if (!banner) {
+    throw new Error("Banner not found");
+  }
+
+  // 切換狀態
+  const newStatus = banner.isActive === 1 ? 0 : 1;
+  
+  await db
+    .update(banners)
+    .set({ isActive: newStatus })
+    .where(eq(banners.id, id));
+
+  const [updated] = await db
+    .select()
+    .from(banners)
+    .where(eq(banners.id, id))
+    .limit(1);
+
+  return updated;
 }

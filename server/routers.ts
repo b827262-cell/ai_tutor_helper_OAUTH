@@ -15,6 +15,7 @@ import { uploadPdfHandler, uploadPdfInputSchema } from "./knowledge-base-upload"
 import { announcementRouter } from "./routers/announcement";
 import { crawlerRouter } from "./routers/crawler";
 import { recommendationRouter } from "./routers/recommendation";
+import { bannerRouter } from "./routers/banner";
 
 export const appRouter = router({
   system: systemRouter,
@@ -3826,6 +3827,9 @@ ${pdf.extractedContent.substring(0, 3000)}
 
   // ==================== 公告欄系統 ====================
   announcement: announcementRouter,
+  
+  // ==================== Banner 廣告系統 ====================
+  banner: bannerRouter,
   
   // ==================== 爬蟲系統 ====================
   crawler: crawlerRouter,

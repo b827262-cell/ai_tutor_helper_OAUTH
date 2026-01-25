@@ -762,6 +762,42 @@ export const announcementReads = mysqlTable("announcement_reads", {
 export type AnnouncementRead = typeof announcementReads.$inferSelect;
 export type InsertAnnouncementRead = typeof announcementReads.$inferInsert;
 
+// ==================== Banner 廣告表 ====================
+export const banners = mysqlTable("banners", {
+  id: int("id").autoincrement().primaryKey(),
+  
+  // Banner 基本資訊
+  title: varchar("title", { length: 255 }).notNull(), // Banner 標題
+  description: text("description"), // 描述
+  
+  // 圖片資訊
+  imageUrl: text("imageUrl").notNull(), // Banner 圖片 URL
+  imageKey: text("imageKey").notNull(), // S3 儲存鍵
+  
+  // 連結
+  linkUrl: text("linkUrl"), // 點擊連結（可選）
+  
+  // 顯示設定
+  displayOrder: int("displayOrder").default(0).notNull(), // 顯示順序（數字越小越前面）
+  isActive: tinyint("isActive").default(1).notNull(), // 是否啟用（0=否，1=是）
+  
+  // 目標受眾
+  targetAudience: mysqlEnum("targetAudience", ["all", "student", "admin"]).default("all").notNull(), // 目標受眾
+  
+  // 創建者
+  createdBy: int("createdBy").notNull(), // 創建者 ID
+  
+  // 時間戳記
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (table) => ({
+  displayOrderIdx: index("displayOrder_idx").on(table.displayOrder),
+  isActiveIdx: index("isActive_idx").on(table.isActive),
+}));
+
+export type Banner = typeof banners.$inferSelect;
+export type InsertBanner = typeof banners.$inferInsert;
+
 // ==================== 外部資源表 ====================
 export const externalResources = mysqlTable("external_resources", {
   id: int("id").autoincrement().primaryKey(),

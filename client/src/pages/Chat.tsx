@@ -1,5 +1,6 @@
 import { useAuth } from "@/_core/hooks/useAuth";
 import { NicknameDialog } from "@/components/NicknameDialog";
+import { TextBannerCarousel } from "@/components/TextBannerCarousel";
 import { Button } from "@/components/ui/button";
 import { AudioWaveform } from "@/components/AudioWaveform";
 import { VoiceRecorder } from "@/components/VoiceRecorder";
@@ -178,6 +179,13 @@ export default function Chat() {
   //     toast.error('語音轉文字失敗，請再試一次');
   //   },
   // });
+
+  // 檢查用戶是否有暱稱，如果沒有則顯示對話框
+  useEffect(() => {
+    if (user && !user.nickname) {
+      setShowNicknameDialog(true);
+    }
+  }, [user]);
 
   // 自動滾動到最新訊息（僅當訊息數量改變時）
   const prevMessageCountRef = useRef<number>(0);
@@ -891,6 +899,9 @@ export default function Chat() {
 
       {/* 對話區域 */}
       <div className="flex-1 flex flex-col overflow-hidden">
+        {/* 文字輪播 Banner */}
+        <TextBannerCarousel />
+        
         {conversationId ? (
           <>
             {/* 對話標題 */}

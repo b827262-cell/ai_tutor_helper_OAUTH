@@ -41,8 +41,18 @@ async function startServer() {
   // OAuth callback under /api/oauth/callback
   registerOAuthRoutes(app);
   
-  // Stream message endpoint for SSE
-  app.post("/api/stream/message", streamMessageHandler);
+  // Stream message endpoint for SSE (需要認證)
+  app.post("/api/stream/message", async (req, res, next) => {
+    // 使用 tRPC 的 createContext 來獲取用戶資訊
+    const ctx = await createContext({ req, res, info: {} as any });
+    if (!ctx.user) {
+      res.status(401).json({ error: "Unauthorized" });
+      return;
+    }
+    // 將用戶資訊附加到 req 對象
+    (req as any).user = ctx.user;
+    next();
+  }, streamMessageHandler);
   // tRPC API
   app.use("/api/trpc", (req, res, next) => {
     console.log(`\n========== [tRPC REQUEST] ==========`);

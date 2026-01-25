@@ -28,6 +28,7 @@ import QuestionEditor from "./pages/QuestionEditor";
 import StudentPortal from "./pages/StudentPortal";
 import { AnnouncementManagement } from "./pages/AnnouncementManagement";
 import { CrawlerManagement } from "./pages/CrawlerManagement";
+import BannerManagement from "./pages/BannerManagement";
 import Navbar from "./components/Navbar";
 
 
@@ -56,6 +57,7 @@ function Router() {
       <Route path="/student/stats" component={LearningStats} />
       <Route path="/student/wrong-questions" component={WrongQuestions} />
       <Route path="/admin/announcements" component={AnnouncementManagement} />
+      <Route path="/admin/banners" component={BannerManagement} />
       <Route path="/admin/crawler" component={CrawlerManagement} />
 
       <Route path="/wrong-questions" component={WrongQuestions} />

@@ -170,6 +170,10 @@ export default function AdminDashboard() {
               <Megaphone className="w-4 h-4 mr-2" />
               公告管理
             </Button>
+            <Button variant="outline" onClick={() => setLocation("/admin/banners")}>
+              <Megaphone className="w-4 h-4 mr-2" />
+              Banner 管理
+            </Button>
             <Button variant="outline" onClick={() => setLocation("/dashboard")}>
               個人統計
             </Button>

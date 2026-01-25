@@ -2,7 +2,6 @@ import { useAuth } from "@/_core/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { Brain, MessageSquare } from "lucide-react";
 import { useLocation } from "wouter";
-import { HomeBanner } from "@/components/HomeBanner";
 
 export default function Home() {
   const { user, loading } = useAuth();
@@ -21,9 +20,6 @@ export default function Home() {
 
       {/* 主要內容 */}
       <main className="container mx-auto px-4 py-16">
-        {/* 輪播 Banner */}
-        <HomeBanner />
-        
         {/* Hero區域 */}
         <div className="text-center mb-16">
           <div className="inline-flex items-center justify-center w-20 h-20 rounded-full bg-primary/10 mb-6">
