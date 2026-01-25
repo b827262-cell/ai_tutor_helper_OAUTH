@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
@@ -32,6 +32,7 @@ export default function ExamQuestions() {
   const [, setLocation] = useLocation();
   const [selectedCategory, setSelectedCategory] = useState<string | undefined>();
   const [searchQuery, setSearchQuery] = useState("");
+  const [selectedReviewStatus, setSelectedReviewStatus] = useState<string>("all");
   const [isUploadDialogOpen, setIsUploadDialogOpen] = useState(false);
   const [selectedPdfIds, setSelectedPdfIds] = useState<Set<number>>(new Set());
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
@@ -54,12 +55,34 @@ export default function ExamQuestions() {
     category: selectedCategory === "all" ? undefined : selectedCategory,
   });
 
-  // 過濾考題（搜索）
-  const filteredPdfs = searchQuery
-    ? pdfs.filter((pdf) =>
+  // 查詢題目列表（用於獲取審核狀態）
+  const { data: allQuestions = [] } = trpc.questionBank.listQuestions.useQuery({});
+
+  // 過濾考題（搜索 + 審核狀態）
+  const filteredPdfs = useMemo(() => {
+    let result = pdfs;
+
+    // 按搜索關鍵字過濾
+    if (searchQuery) {
+      result = result.filter((pdf) =>
         pdf.title.toLowerCase().includes(searchQuery.toLowerCase())
-      )
-    : pdfs;
+      );
+    }
+
+    // 按審核狀態過濾
+    if (selectedReviewStatus !== "all") {
+      // 獲取符合審核狀態的題目所屬的 PDF ID
+      const pdfIdsWithStatus = new Set(
+        allQuestions
+          .filter((q) => q.reviewStatus === selectedReviewStatus)
+          .map((q) => q.pdfId)
+          .filter((id): id is number => id !== null)
+      );
+      result = result.filter((pdf) => pdfIdsWithStatus.has(pdf.id));
+    }
+
+    return result;
+  }, [pdfs, searchQuery, selectedReviewStatus, allQuestions]);
 
   // 上傳 PDF mutation
   const uploadPdfMutation = trpc.knowledgeBase.uploadPdf.useMutation();
@@ -405,6 +428,17 @@ export default function ExamQuestions() {
             <SelectItem value="engineering">工程</SelectItem>
             <SelectItem value="business">商業</SelectItem>
             <SelectItem value="other">其他</SelectItem>
+          </SelectContent>
+        </Select>
+        <Select value={selectedReviewStatus} onValueChange={setSelectedReviewStatus}>
+          <SelectTrigger className="w-[200px]">
+            <SelectValue placeholder="審核狀態" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">所有狀態</SelectItem>
+            <SelectItem value="pending">⏳ 待審核</SelectItem>
+            <SelectItem value="approved">✓ 已通過</SelectItem>
+            <SelectItem value="rejected">✕ 已駁回</SelectItem>
           </SelectContent>
         </Select>
       </div>

@@ -12,7 +12,8 @@ import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { Loader2, ArrowLeft, ChevronDown, ChevronUp, Edit, Save, X, Check, Ban } from "lucide-react";
+import { Loader2, ArrowLeft, ChevronDown, ChevronUp, Edit, Save, X, Check, Ban, CheckCircle2, XCircle } from "lucide-react";
+import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "sonner";
 
 interface Question {
@@ -63,6 +64,7 @@ export default function QuestionEditor() {
   
   const [expandedQuestions, setExpandedQuestions] = useState<Set<number>>(new Set());
   const [editingQuestion, setEditingQuestion] = useState<number | null>(null);
+  const [selectedQuestionIds, setSelectedQuestionIds] = useState<Set<number>>(new Set());
   const [editForm, setEditForm] = useState<{
     question: string;
     options: any;
@@ -127,6 +129,30 @@ export default function QuestionEditor() {
     },
   });
 
+  // 批量審核通過 mutation
+  const batchApproveMutation = (trpc.questionBank as any).batchApprove.useMutation({
+    onSuccess: (data: any) => {
+      toast.success(`批量審核通過成功：${data.count} 題`);
+      setSelectedQuestionIds(new Set());
+      refetchQuestions();
+    },
+    onError: (error: any) => {
+      toast.error(`批量審核失敗：${error.message}`);
+    },
+  });
+
+  // 批量駁回 mutation
+  const batchRejectMutation = (trpc.questionBank as any).batchReject.useMutation({
+    onSuccess: (data: any) => {
+      toast.success(`批量駁回成功：${data.count} 題`);
+      setSelectedQuestionIds(new Set());
+      refetchQuestions();
+    },
+    onError: (error: any) => {
+      toast.error(`批量駁回失敗：${error.message}`);
+    },
+  });
+
   const handleStartEdit = (question: Question) => {
     setEditingQuestion(question.id);
     setEditForm({
@@ -162,6 +188,44 @@ export default function QuestionEditor() {
         [key]: value,
       },
     }));
+  };
+
+  const handleToggleSelectQuestion = (questionId: number) => {
+    const newSelected = new Set(selectedQuestionIds);
+    if (newSelected.has(questionId)) {
+      newSelected.delete(questionId);
+    } else {
+      newSelected.add(questionId);
+    }
+    setSelectedQuestionIds(newSelected);
+  };
+
+  const handleSelectAll = () => {
+    if (questions && selectedQuestionIds.size < questions.length) {
+      setSelectedQuestionIds(new Set(questions.map(q => q.id)));
+    } else {
+      setSelectedQuestionIds(new Set());
+    }
+  };
+
+  const handleBatchApprove = () => {
+    if (selectedQuestionIds.size === 0) {
+      toast.error("請選擇至少一題");
+      return;
+    }
+    if (confirm(`確定要審核通過選中的 ${selectedQuestionIds.size} 題嗎？`)) {
+      batchApproveMutation.mutate({ questionIds: Array.from(selectedQuestionIds) });
+    }
+  };
+
+  const handleBatchReject = () => {
+    if (selectedQuestionIds.size === 0) {
+      toast.error("請選擇至少一題");
+      return;
+    }
+    if (confirm(`確定要駁回選中的 ${selectedQuestionIds.size} 題嗎？`)) {
+      batchRejectMutation.mutate({ questionIds: Array.from(selectedQuestionIds) });
+    }
   };
 
   const getQuestionTypeBadge = (type: string) => {
@@ -238,9 +302,51 @@ export default function QuestionEditor() {
           <Badge variant="outline">{pdfInfo.category}</Badge>
         </div>
         <div className="flex items-center gap-2">
-          <span className="text-sm text-muted-foreground">
-            AI 產出的題目 共 {questions?.length || 0} 題
-          </span>
+          {selectedQuestionIds.size > 0 ? (
+            <>
+              <span className="text-sm font-medium text-blue-600">
+                已選擇 {selectedQuestionIds.size} 題
+              </span>
+              <Button
+                size="sm"
+                variant="default"
+                onClick={handleBatchApprove}
+                disabled={batchApproveMutation.isPending}
+              >
+                <CheckCircle2 className="w-4 h-4 mr-1" />
+                批量通過
+              </Button>
+              <Button
+                size="sm"
+                variant="destructive"
+                onClick={handleBatchReject}
+                disabled={batchRejectMutation.isPending}
+              >
+                <XCircle className="w-4 h-4 mr-1" />
+                批量駁回
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setSelectedQuestionIds(new Set())}
+              >
+                取消選擇
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={handleSelectAll}
+              >
+                全選
+              </Button>
+              <span className="text-sm text-muted-foreground">
+                AI 產出的題目 共 {questions?.length || 0} 題
+              </span>
+            </>
+          )}
         </div>
       </div>
 
@@ -281,6 +387,13 @@ export default function QuestionEditor() {
                   <Card key={question.id} className="p-6 hover:shadow-lg transition-all border border-gray-200 rounded-xl">
                     {/* 題目卡片頭部 */}
                     <div className="flex items-start gap-4">
+                      {/* 選擇框 */}
+                      <div className="flex-shrink-0 pt-1">
+                        <Checkbox
+                          checked={selectedQuestionIds.has(question.id)}
+                          onCheckedChange={() => handleToggleSelectQuestion(question.id)}
+                        />
+                      </div>
                       {/* 題號 */}
                       <div className="flex-shrink-0">
                         <div className="w-10 h-10 rounded-full bg-blue-500 text-white flex items-center justify-center font-bold text-lg shadow-sm">
