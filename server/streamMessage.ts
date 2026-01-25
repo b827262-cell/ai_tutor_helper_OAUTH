@@ -111,7 +111,7 @@ export async function streamMessageHandler(req: Request, res: Response) {
       });
 
       // Send completion signal
-      res.write(`data: ${JSON.stringify({ done: true, fullResponse })}\n\n`);
+      res.write(`data: [DONE]\n\n`);
       res.end();
 
     } catch (error) {
