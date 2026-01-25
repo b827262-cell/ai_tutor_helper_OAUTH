@@ -930,7 +930,7 @@ export default function Chat() {
       {/* 對話區域 */}
       <div className="flex-1 flex flex-col">
         {/* 文字輪播 Banner - 固定在頂部 */}
-        <div className="fixed top-0 left-0 right-0 md:left-80 z-30 bg-background">
+        <div className="fixed top-0 left-0 right-0 z-30 bg-background">
           <TextBannerCarousel />
         </div>
         
