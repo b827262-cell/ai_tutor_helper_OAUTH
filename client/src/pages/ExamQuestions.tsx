@@ -22,19 +22,33 @@ import {
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "sonner";
-import { Upload, Search, Trash2, FileText, Download } from "lucide-react";
+import { Upload, Search, Trash2, FileText, Loader2, CheckCircle2, XCircle } from "lucide-react";
+import { useLocation } from "wouter";
+import { QuestionPreviewDialog } from "@/components/QuestionPreviewDialog";
+import { ExtractConfigDialog } from "@/components/ExtractConfigDialog";
 
 export default function ExamQuestions() {
   const { user } = useAuth();
+  const [, setLocation] = useLocation();
   const [selectedCategory, setSelectedCategory] = useState<string | undefined>();
   const [searchQuery, setSearchQuery] = useState("");
   const [isUploadDialogOpen, setIsUploadDialogOpen] = useState(false);
   const [selectedPdfIds, setSelectedPdfIds] = useState<Set<number>>(new Set());
+  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
+  const [uploadProgress, setUploadProgress] = useState<{ [key: string]: { status: 'pending' | 'uploading' | 'success' | 'error', progress?: number, message?: string } }>({});
+  const [uploadCategory, setUploadCategory] = useState("law");
+  const [uploadSource, setUploadSource] = useState("manual_upload_exam");
+  const [subject, setSubject] = useState("");
+  const [description, setDescription] = useState("");
+  const [isPreviewDialogOpen, setIsPreviewDialogOpen] = useState(false);
+  const [previewData, setPreviewData] = useState<any>(null);
+  const [isExtractConfigDialogOpen, setIsExtractConfigDialogOpen] = useState(false);
+  const [extractingPdfIds, setExtractingPdfIds] = useState<Set<number>>(new Set());
 
   // 查詢考題列表
   const { data: pdfs = [], refetch: refetchPdfs } = trpc.knowledgeBase.list.useQuery({
     type: "exam",
-    category: selectedCategory,
+    category: selectedCategory === "all" ? undefined : selectedCategory,
   });
 
   // 過濾考題（搜索）
@@ -44,149 +58,287 @@ export default function ExamQuestions() {
       )
     : pdfs;
 
-  // 上傳對話框組件
-  const UploadDialog = () => {
-    const [files, setFiles] = useState<File[]>([]);
-    const [category, setCategory] = useState("law");
-    const [source, setSource] = useState("manual_upload_exam");
-    const [subject, setSubject] = useState("");
-    const [description, setDescription] = useState("");
+  // 上傳 PDF mutation
+  const uploadPdfMutation = trpc.knowledgeBase.uploadPdf.useMutation();
 
-    const uploadMutation = trpc.knowledgeBase.uploadPdf.useMutation({
-      onSuccess: () => {
-        toast.success("考題上傳成功！");
-        setIsUploadDialogOpen(false);
-        setFiles([]);
-        refetchPdfs();
-      },
-      onError: (error) => {
-        toast.error(`上傳失敗：${error.message}`);
-      },
-    });
+  // 刪除 PDF mutation
+  const deletePdfMutation = trpc.knowledgeBase.delete.useMutation({
+    onSuccess: () => {
+      toast.success("刪除成功");
+      refetchPdfs();
+    },
+    onError: (error) => {
+      toast.error(`刪除失敗：${error.message}`);
+    },
+  });
 
-    const handleUpload = async () => {
-      if (files.length === 0) {
-        toast.error("請選擇至少一個 PDF 文件");
-        return;
+  // 拆解考題 mutation
+  const extractQuestionsMutation = trpc.knowledgeBase.extractQuestions.useMutation({
+    onSuccess: (data) => {
+      console.log('[extractQuestions] 拆解成功:', data);
+      
+      // 顯示統計
+      const summary = data.validationSummary;
+      const statsMessage = `✅ 成功：${summary.valid} 題 | ⚠️ 需審核：${summary.needsReview} 題 | ❌ 不完整：${summary.incomplete} 題`;
+      toast.success(`拆解完成！\n${statsMessage}`, { duration: 5000 });
+      
+      // 設置預覽數據
+      setPreviewData(data);
+      setIsPreviewDialogOpen(true);
+      
+      // 移除正在拆解的標記
+      setExtractingPdfIds(prev => {
+        const newSet = new Set(prev);
+        if (data.pdfInfo?.id) {
+          newSet.delete(data.pdfInfo.id);
+        }
+        return newSet;
+      });
+      
+      refetchPdfs();
+    },
+    onError: (error) => {
+      console.error('[extractQuestions] 拆解失敗:', error);
+      toast.error(`拆解失敗：${error.message}`);
+      setExtractingPdfIds(new Set());
+    },
+  });
+
+  // 批次拆解 mutation
+  const batchExtractQuestionsMutation = trpc.knowledgeBase.batchExtractQuestions.useMutation({
+    onSuccess: async (data) => {
+      console.log('[batchExtractQuestions] 批次拆解完成:', data);
+      
+      // 顯示統計
+      const summary = data.validationSummary;
+      const statsMessage = `✅ 成功：${summary.valid} 題 | ⚠️ 需審核：${summary.needsReview} 題 | ❌ 不完整：${summary.incomplete} 題`;
+      toast.success(`批次拆解完成！\n${statsMessage}`, { duration: 5000 });
+      
+      if (data.failureCount && data.failureCount > 0) {
+        setTimeout(() => {
+          toast.error(`${data.failureCount} 個 PDF 處理失敗，請檢查檔案格式或內容`);
+        }, 1000);
       }
-
-      for (const file of files) {
-        const formData = new FormData();
-        formData.append("file", file);
-        formData.append("type", "exam");
-        formData.append("category", category);
-        formData.append("source", source);
-        formData.append("subject", subject);
-        formData.append("description", description);
-
-        // TODO: 實現文件上傳邏輯
-        console.log("上傳文件：", file.name);
+      
+      // 按 PDF 分組題目並自動保存
+      const questionsByPdf = new Map<number, any[]>();
+      data.previewQuestions.forEach((q: any) => {
+        if (!questionsByPdf.has(q.pdfId)) {
+          questionsByPdf.set(q.pdfId, []);
+        }
+        questionsByPdf.get(q.pdfId)!.push(q);
+      });
+      
+      // 逐個 PDF 保存題目
+      toast.info(`正在保存題目到數據庫...`);
+      let savedCount = 0;
+      let failedCount = 0;
+      
+      for (const [pdfId, questions] of Array.from(questionsByPdf.entries())) {
+        try {
+          await saveExtractedQuestionsMutation.mutateAsync({
+            pdfId,
+            questions: questions.map((q: any) => ({
+              number: q.number,
+              question: q.question,
+              type: q.type,
+              score: q.score,
+              optionA: q.optionA,
+              optionB: q.optionB,
+              optionC: q.optionC,
+              optionD: q.optionD,
+              correctAnswer: q.correctAnswer,
+              hasImage: q.hasImage,
+              imageDescription: q.imageDescription,
+              isGroupQuestion: q.isGroupQuestion,
+              groupStem: q.groupStem,
+              requiresDrawing: q.requiresDrawing,
+              validationStatus: q.validationStatus,
+              validationIssues: q.validationIssues,
+              validationWarnings: q.validationWarnings,
+              category: q.category,
+            })),
+          });
+          savedCount++;
+        } catch (error) {
+          console.error(`[batchExtractQuestions] 保存 PDF ${pdfId} 的題目失敗:`, error);
+          failedCount++;
+        }
       }
-    };
+      
+      // 顯示最終結果
+      if (failedCount === 0) {
+        toast.success(`✅ 成功保存 ${savedCount} 個 PDF 的題目！`);
+      } else {
+        toast.warning(`部分成功：${savedCount} 個 PDF 保存成功，${failedCount} 個失敗`);
+      }
+      
+      // 刷新列表
+      refetchPdfs();
+      
+      // 清理狀態
+      setExtractingPdfIds(new Set());
+      setSelectedPdfIds(new Set());
+    },
+    onError: (error) => {
+      console.error('[batchExtractQuestions] 批次拆解失敗:', error);
+      toast.error(`批次拆解失敗：${error.message}`);
+      setExtractingPdfIds(new Set());
+    },
+  });
 
-    return (
-      <Dialog open={isUploadDialogOpen} onOpenChange={setIsUploadDialogOpen}>
-        <DialogContent className="max-w-2xl max-h-[90vh] flex flex-col">
-          <DialogHeader>
-            <DialogTitle>上傳考題 PDF</DialogTitle>
-            <DialogDescription>
-              支援批次上傳多個 PDF 文件，系統會自動識別並拆解考題。
-            </DialogDescription>
-          </DialogHeader>
+  // 保存拆解的題目 mutation
+  const saveExtractedQuestionsMutation = trpc.knowledgeBase.saveExtractedQuestions.useMutation({
+    onSuccess: (data) => {
+      console.log('[saveExtractedQuestions] 保存成功:', data);
+    },
+    onError: (error) => {
+      console.error('[saveExtractedQuestions] 保存失敗:', error);
+    },
+  });
 
-          <div className="flex-1 overflow-y-auto space-y-4 py-4">
-            {/* 來源選擇 */}
-            <div className="space-y-2">
-              <Label htmlFor="source">PDF 來源 *</Label>
-              <Select value={source} onValueChange={setSource}>
-                <SelectTrigger>
-                  <SelectValue placeholder="選擇來源" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="manual_upload_exam">📝 手動上傳</SelectItem>
-                  <SelectItem value="exam_gov_crawler" disabled>
-                    🤖 考選部（即將推出）
-                  </SelectItem>
-                  <SelectItem value="school_crawler" disabled>
-                    🎓 指定學校（即將推出）
-                  </SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
+  // 處理上傳
+  const handleUpload = async (e: React.FormEvent) => {
+    e.preventDefault();
+    
+    if (selectedFiles.length === 0) {
+      toast.error("請選擇至少一個 PDF 文件");
+      return;
+    }
 
-            {/* 分類選擇 */}
-            <div className="space-y-2">
-              <Label htmlFor="category">分類 *</Label>
-              <Select value={category} onValueChange={setCategory}>
-                <SelectTrigger>
-                  <SelectValue placeholder="選擇分類" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="law">法律</SelectItem>
-                  <SelectItem value="medicine">醫學</SelectItem>
-                  <SelectItem value="engineering">工程</SelectItem>
-                  <SelectItem value="business">商業</SelectItem>
-                  <SelectItem value="other">其他</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
+    let successCount = 0;
+    let errorCount = 0;
 
-            {/* 科目 */}
-            <div className="space-y-2">
-              <Label htmlFor="subject">科目</Label>
-              <Input
-                id="subject"
-                placeholder="例如：民法總則、刑法分則"
-                value={subject}
-                onChange={(e) => setSubject(e.target.value)}
-              />
-            </div>
+    for (const file of selectedFiles) {
+      try {
+        if (!file.name.toLowerCase().endsWith('.pdf')) {
+          throw new Error('只支援 PDF 格式');
+        }
 
-            {/* 描述 */}
-            <div className="space-y-2">
-              <Label htmlFor="description">描述</Label>
-              <textarea
-                id="description"
-                className="w-full min-h-[80px] px-3 py-2 text-sm rounded-md border border-input bg-background"
-                placeholder="簡短描述這份考題的內容或來源..."
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-              />
-            </div>
+        // 更新狀態為上傳中
+        setUploadProgress(prev => ({
+          ...prev,
+          [file.name]: { status: 'uploading', progress: 0 }
+        }));
 
-            {/* 文件選擇 */}
-            <div className="space-y-2">
-              <Label>PDF 檔案 *</Label>
-              <Input
-                type="file"
-                accept=".pdf"
-                multiple
-                onChange={(e) => {
-                  const fileList = e.target.files;
-                  if (fileList) {
-                    setFiles(Array.from(fileList));
-                  }
-                }}
-              />
-              {files.length > 0 && (
-                <div className="text-sm text-muted-foreground">
-                  已選擇 {files.length} 個檔案
-                </div>
-              )}
-            </div>
-          </div>
+        // 讀取檔案為 Base64
+        const arrayBuffer = await file.arrayBuffer();
+        setUploadProgress(prev => ({
+          ...prev,
+          [file.name]: { status: 'uploading', progress: 30 }
+        }));
 
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setIsUploadDialogOpen(false)}>
-              取消
-            </Button>
-            <Button onClick={handleUpload} disabled={uploadMutation.isPending}>
-              {uploadMutation.isPending ? "上傳中..." : "上傳"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    );
+        const bytes = new Uint8Array(arrayBuffer);
+        let binary = '';
+        for (let i = 0; i < bytes.byteLength; i++) {
+          binary += String.fromCharCode(bytes[i]);
+        }
+        const fileBuffer = btoa(binary);
+        setUploadProgress(prev => ({
+          ...prev,
+          [file.name]: { status: 'uploading', progress: 60 }
+        }));
+
+        // 調用 API
+        await uploadPdfMutation.mutateAsync({
+          title: file.name.replace('.pdf', ''),
+          pdfType: "exam", // 考題類型
+          hasQuestions: true, // 考題類型預設包含考題
+          source: uploadSource as "manual_upload_exam" | "exam_gov_crawler" | "school_crawler" | "manual_upload_knowledge" | "mocat_knowledge" | "mocat_judgment" | "higher_edu" | "ebook" | "lecture_notes",
+          category: uploadCategory,
+          subject: subject || undefined,
+          description: description || undefined,
+          fileName: file.name,
+          fileUrl: "",
+          fileKey: `exam-questions/${Date.now()}-${file.name}`,
+          fileSize: file.size,
+          fileBuffer,
+          keepOriginalPdf: true,
+        });
+        
+        // 更新狀態為成功
+        setUploadProgress(prev => ({
+          ...prev,
+          [file.name]: { status: 'success', progress: 100 }
+        }));
+        successCount++;
+      } catch (error) {
+        console.error(`Upload error for ${file.name}:`, error);
+        const errorMessage = error instanceof Error ? error.message : '未知錯誤';
+        setUploadProgress(prev => ({
+          ...prev,
+          [file.name]: { status: 'error', message: errorMessage }
+        }));
+        errorCount++;
+      }
+    }
+
+    // 顯示結果
+    if (successCount > 0) {
+      toast.success(`成功上傳 ${successCount} 個檔案`);
+    }
+    if (errorCount > 0) {
+      toast.error(`${errorCount} 個檔案上傳失敗`);
+    }
+
+    // 重置狀態
+    setSelectedFiles([]);
+    setUploadProgress({});
+    refetchPdfs();
+  };
+
+  // 處理單個拆解
+  const handleExtract = (pdfId: number) => {
+    setExtractingPdfIds(prev => new Set(prev).add(pdfId));
+    extractQuestionsMutation.mutate({ pdfId });
+  };
+
+  // 處理批次拆解
+  const handleBatchExtract = () => {
+    if (selectedPdfIds.size === 0) {
+      toast.error("請選擇至少一個 PDF");
+      return;
+    }
+    
+    const pdfIds = Array.from(selectedPdfIds);
+    setExtractingPdfIds(new Set(pdfIds));
+    batchExtractQuestionsMutation.mutate({ pdfIds });
+  };
+
+  // 處理刪除
+  const handleDelete = (id: number) => {
+    if (confirm("確定要刪除這個考題嗎？")) {
+      deletePdfMutation.mutate({ id });
+    }
+  };
+
+  // 處理批次刪除
+  const handleBatchDelete = () => {
+    if (selectedPdfIds.size === 0) {
+      toast.error("請選擇至少一個 PDF");
+      return;
+    }
+    
+    if (confirm(`確定要刪除選中的 ${selectedPdfIds.size} 個考題嗎？`)) {
+      const deletePromises = Array.from(selectedPdfIds).map(id =>
+        deletePdfMutation.mutateAsync({ id })
+      );
+      
+      Promise.all(deletePromises)
+        .then(() => {
+          toast.success(`成功刪除 ${selectedPdfIds.size} 個考題`);
+          setSelectedPdfIds(new Set());
+          refetchPdfs();
+        })
+        .catch((error) => {
+          toast.error(`刪除失敗：${error.message}`);
+        });
+    }
+  };
+
+  // 處理查看題目
+  const handleViewQuestions = (pdfId: number) => {
+    setLocation(`/admin/question-editor/${pdfId}`);
   };
 
   return (
@@ -238,10 +390,20 @@ export default function ExamQuestions() {
               已選擇 {selectedPdfIds.size} 個考題
             </span>
             <div className="flex gap-2">
-              <Button size="sm" variant="default">
-                批次拆解題目
+              <Button 
+                size="sm" 
+                variant="default"
+                onClick={handleBatchExtract}
+                disabled={batchExtractQuestionsMutation.isPending}
+              >
+                {batchExtractQuestionsMutation.isPending ? "處理中..." : "批次拆解題目"}
               </Button>
-              <Button size="sm" variant="destructive">
+              <Button 
+                size="sm" 
+                variant="destructive"
+                onClick={handleBatchDelete}
+                disabled={deletePdfMutation.isPending}
+              >
                 <Trash2 className="w-4 h-4 mr-1" />
                 批次刪除
               </Button>
@@ -273,49 +435,228 @@ export default function ExamQuestions() {
           </Card>
         ) : (
           <div className="grid gap-4">
-            {filteredPdfs.map((pdf) => (
-              <Card key={pdf.id} className="p-4">
-                <div className="flex items-start gap-4">
-                  <Checkbox
-                    checked={selectedPdfIds.has(pdf.id)}
-                    onCheckedChange={(checked) => {
-                      const newSet = new Set(selectedPdfIds);
-                      if (checked) {
-                        newSet.add(pdf.id);
-                      } else {
-                        newSet.delete(pdf.id);
-                      }
-                      setSelectedPdfIds(newSet);
-                    }}
-                  />
-                  <div className="flex-1">
-                    <h3 className="font-semibold text-lg">{pdf.title}</h3>
-                    <div className="flex gap-4 mt-2 text-sm text-muted-foreground">
-                      <span>分類：{pdf.category}</span>
-                      <span>頁數：{pdf.pageCount || 0}</span>
-                      <span>題目數：{pdf.extractedQuestionCount || 0}</span>
+            {filteredPdfs.map((pdf) => {
+              const isExtracting = extractingPdfIds.has(pdf.id);
+              const questionCount = (pdf as any).extractedQuestionCount || 0;
+              
+              return (
+                <Card key={pdf.id} className="p-4">
+                  <div className="flex items-start gap-4">
+                    <Checkbox
+                      checked={selectedPdfIds.has(pdf.id)}
+                      onCheckedChange={(checked) => {
+                        const newSet = new Set(selectedPdfIds);
+                        if (checked) {
+                          newSet.add(pdf.id);
+                        } else {
+                          newSet.delete(pdf.id);
+                        }
+                        setSelectedPdfIds(newSet);
+                      }}
+                    />
+                    <div className="flex-1">
+                      <h3 className="font-semibold text-lg">{pdf.title}</h3>
+                      <div className="flex gap-4 mt-2 text-sm text-muted-foreground">
+                        <span>分類：{pdf.category}</span>
+                        <span>頁數：{pdf.pageCount || 0}</span>
+                        <span>題目數：{questionCount}</span>
+                        <span>來源：{
+                          pdf.source === "manual_upload_exam" ? "手動上傳" :
+                          pdf.source === "exam_gov_crawler" ? "考選部" :
+                          pdf.source === "school_crawler" ? "指定學校" :
+                          pdf.source
+                        }</span>
+                      </div>
+                    </div>
+                    <div className="flex gap-2">
+                      {questionCount > 0 ? (
+                        <Button 
+                          size="sm" 
+                          variant="outline"
+                          onClick={() => handleViewQuestions(pdf.id)}
+                        >
+                          查看題目 ({questionCount})
+                        </Button>
+                      ) : (
+                        <Button 
+                          size="sm" 
+                          variant="default"
+                          onClick={() => handleExtract(pdf.id)}
+                          disabled={isExtracting}
+                        >
+                          {isExtracting ? (
+                            <>
+                              <Loader2 className="w-4 h-4 mr-1 animate-spin" />
+                              拆解中...
+                            </>
+                          ) : (
+                            "拆解題目"
+                          )}
+                        </Button>
+                      )}
+                      <Button 
+                        size="sm" 
+                        variant="ghost"
+                        onClick={() => handleDelete(pdf.id)}
+                        disabled={deletePdfMutation.isPending}
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </Button>
                     </div>
                   </div>
-                  <div className="flex gap-2">
-                    <Button size="sm" variant="outline">
-                      拆解題目
-                    </Button>
-                    <Button size="sm" variant="outline">
-                      查看題目
-                    </Button>
-                    <Button size="sm" variant="ghost">
-                      <Trash2 className="w-4 h-4" />
-                    </Button>
-                  </div>
-                </div>
-              </Card>
-            ))}
+                </Card>
+              );
+            })}
           </div>
         )}
       </div>
 
       {/* 上傳對話框 */}
-      <UploadDialog />
+      <Dialog open={isUploadDialogOpen} onOpenChange={setIsUploadDialogOpen}>
+        <DialogContent className="max-w-2xl max-h-[90vh] flex flex-col">
+          <DialogHeader>
+            <DialogTitle>上傳考題 PDF</DialogTitle>
+            <DialogDescription>
+              支援批次上傳多個 PDF 文件，系統會自動識別並拆解考題。
+            </DialogDescription>
+          </DialogHeader>
+
+          <form onSubmit={handleUpload} className="flex flex-col flex-1 overflow-hidden">
+            <div className="flex-1 overflow-y-auto space-y-4 py-4">
+              {/* 來源選擇 */}
+              <div className="space-y-2">
+                <Label htmlFor="source">PDF 來源 *</Label>
+                <Select value={uploadSource} onValueChange={setUploadSource}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="選擇來源" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="manual_upload_exam">📝 手動上傳</SelectItem>
+                    <SelectItem value="exam_gov_crawler" disabled>🤖 考選部（即將推出）</SelectItem>
+                    <SelectItem value="school_crawler" disabled>🎓 指定學校（即將推出）</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              {/* 分類選擇 */}
+              <div className="space-y-2">
+                <Label htmlFor="category">分類 *</Label>
+                <Select value={uploadCategory} onValueChange={setUploadCategory}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="選擇分類" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="law">法律</SelectItem>
+                    <SelectItem value="medicine">醫學</SelectItem>
+                    <SelectItem value="engineering">工程</SelectItem>
+                    <SelectItem value="business">商業</SelectItem>
+                    <SelectItem value="other">其他</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              {/* 科目 */}
+              <div className="space-y-2">
+                <Label htmlFor="subject">科目</Label>
+                <Input
+                  id="subject"
+                  placeholder="例如：民法總則、刑法分則"
+                  value={subject}
+                  onChange={(e) => setSubject(e.target.value)}
+                />
+              </div>
+
+              {/* 描述 */}
+              <div className="space-y-2">
+                <Label htmlFor="description">描述</Label>
+                <textarea
+                  id="description"
+                  className="w-full min-h-[80px] px-3 py-2 text-sm rounded-md border border-input bg-background"
+                  placeholder="簡短描述這份考題的內容或來源..."
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                />
+              </div>
+
+              {/* 文件選擇 */}
+              <div className="space-y-2">
+                <Label>PDF 檔案 *</Label>
+                <Input
+                  type="file"
+                  accept=".pdf"
+                  multiple
+                  onChange={(e) => {
+                    const fileList = e.target.files;
+                    if (fileList) {
+                      setSelectedFiles(Array.from(fileList));
+                    }
+                  }}
+                />
+                {selectedFiles.length > 0 && (
+                  <div className="space-y-2 mt-2">
+                    <div className="text-sm text-muted-foreground">
+                      已選擇 {selectedFiles.length} 個檔案
+                    </div>
+                    {Object.entries(uploadProgress).map(([fileName, progress]) => (
+                      <div key={fileName} className="flex items-center gap-2 text-sm">
+                        {progress.status === 'uploading' && (
+                          <Loader2 className="w-4 h-4 animate-spin text-blue-500" />
+                        )}
+                        {progress.status === 'success' && (
+                          <CheckCircle2 className="w-4 h-4 text-green-500" />
+                        )}
+                        {progress.status === 'error' && (
+                          <XCircle className="w-4 h-4 text-red-500" />
+                        )}
+                        <span className={
+                          progress.status === 'success' ? 'text-green-600' :
+                          progress.status === 'error' ? 'text-red-600' :
+                          ''
+                        }>
+                          {fileName}
+                        </span>
+                        {progress.status === 'error' && progress.message && (
+                          <span className="text-xs text-red-500">({progress.message})</span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <DialogFooter>
+              <Button 
+                type="button" 
+                variant="outline" 
+                onClick={() => setIsUploadDialogOpen(false)}
+              >
+                取消
+              </Button>
+              <Button 
+                type="submit" 
+                disabled={uploadPdfMutation.isPending || selectedFiles.length === 0}
+              >
+                {uploadPdfMutation.isPending ? "上傳中..." : "上傳"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* 題目預覽對話框 */}
+      <QuestionPreviewDialog
+        open={isPreviewDialogOpen}
+        onOpenChange={setIsPreviewDialogOpen}
+        previewQuestions={previewData?.previewQuestions || []}
+        validationSummary={previewData?.validationSummary || { total: 0, valid: 0, incomplete: 0, needsReview: 0, validPercentage: 0 }}
+        pdfId={previewData?.pdfInfo?.id || 0}
+        pdfTitle={previewData?.pdfInfo?.title || ""}
+        onSaveSuccess={() => {
+          refetchPdfs();
+          setIsPreviewDialogOpen(false);
+        }}
+      />
     </div>
   );
 }

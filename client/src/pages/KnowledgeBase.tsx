@@ -20,9 +20,9 @@ export function KnowledgeBase() {
   const [selectedCategory, setSelectedCategory] = useState<string | undefined>();
   const [isUploadDialogOpen, setIsUploadDialogOpen] = useState(false);
   const [uploadCategory, setUploadCategory] = useState<string>("");
-  const [uploadPdfType, setUploadPdfType] = useState<string>("exam"); // 預設為考題
+  const [uploadPdfType, setUploadPdfType] = useState<string>("book"); // 預設為知識庫
   const [uploadHasQuestions, setUploadHasQuestions] = useState<boolean>(false); // 是否包含考題
-  const [uploadSource, setUploadSource] = useState<string>("manual_upload"); // 來源
+  const [uploadSource, setUploadSource] = useState<string>("manual_upload_knowledge"); // 來源
   const [uploadSourceCategory, setUploadSourceCategory] = useState<string>(""); // 來源分類
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [uploadProgress, setUploadProgress] = useState<{ [key: string]: { status: 'pending' | 'uploading' | 'success' | 'error', progress?: number, message?: string } }>({});
@@ -55,8 +55,9 @@ export function KnowledgeBase() {
   const [previewData, setPreviewData] = useState<any>(null);
   const [isExtractConfigDialogOpen, setIsExtractConfigDialogOpen] = useState(false);
 
-  // 獲取 PDF 列表
+  // 獲取 PDF 列表（只顯示知識庫類型）
   const { data: pdfs, isLoading, refetch } = trpc.knowledgeBase.list.useQuery({
+    type: "knowledge",
     category: selectedCategory,
   }, {
     enabled: !isSearchMode,
@@ -717,13 +718,12 @@ export function KnowledgeBase() {
                       <SelectValue placeholder="選擇來源" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="manual_upload">📝 手動上傳</SelectItem>
-                      <SelectItem value="past_exams">📖 歷屆考古題</SelectItem>
-                      <SelectItem value="lecture_notes">📄 電子講義</SelectItem>
+                      <SelectItem value="manual_upload_knowledge">📝 手動上傳</SelectItem>
+                      <SelectItem value="mocat_knowledge">📚 月旦知識庫</SelectItem>
+                      <SelectItem value="mocat_judgment">⚖️ 月旦裁判庫</SelectItem>
+                      <SelectItem value="higher_edu">🎓 高等教育</SelectItem>
                       <SelectItem value="ebook">📚 電子書</SelectItem>
-                      <SelectItem value="lawdata">📚 月旦知識庫</SelectItem>
-                      <SelectItem value="lawwise">⚖️ 裁判庫</SelectItem>
-                      <SelectItem value="ericdata">🎓 高等教育</SelectItem>
+                      <SelectItem value="lecture_notes">📄 電子講義</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -749,7 +749,6 @@ export function KnowledgeBase() {
                       <SelectValue placeholder="選擇 PDF 類型" />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="exam">📝 考題（考古題、模擬試題）</SelectItem>
                       <SelectItem value="book">📚 電子書（教科書、參考書）</SelectItem>
                       <SelectItem value="handout">📄 講義（上課筆記、重點整理）</SelectItem>
                     </SelectContent>
@@ -772,9 +771,8 @@ export function KnowledgeBase() {
                   )}
                   
                   <p className="text-xs text-muted-foreground">
-                    • 考題：將拆解成單道題目供練習<br/>
                     • 電子書/講義：建立知識索引供 AI 檢索引用<br/>
-                    • 勾選「包含考題」：同時建立索引和拆解題目
+                    • 勾選「包含考題」：同時建立索引和拆解題目（考題請使用「考題管理」功能）
                   </p>
                 </div>
                 <div className="grid gap-2">

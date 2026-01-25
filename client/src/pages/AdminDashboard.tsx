@@ -162,6 +162,10 @@ export default function AdminDashboard() {
               <BookOpen className="w-4 h-4 mr-2" />
               問題管理
             </Button>
+            <Button variant="outline" onClick={() => setLocation("/admin/exam-questions")}>
+              <BookOpen className="w-4 h-4 mr-2" />
+              考題管理
+            </Button>
             <Button variant="outline" onClick={() => setLocation("/admin/knowledge-base")}>
               <BookOpen className="w-4 h-4 mr-2" />
               知識庫管理

@@ -18,6 +18,7 @@ import LearningStats from "./pages/LearningStats";
 import AdminCategories from "./pages/AdminCategories";
 import AdminQuestionManagement from "./pages/AdminQuestionManagement";
 import { KnowledgeBase } from "./pages/KnowledgeBase";
+import ExamQuestions from "./pages/ExamQuestions";
 import AdminPdfCategories from "./pages/AdminPdfCategories";
 import PdfDetail from "./pages/PdfDetail";
 import PdfReader from "./pages/PdfReader";
@@ -45,6 +46,7 @@ function Router() {
       <Route path="/admin/questions" component={AdminQuestions} />
       <Route path="/admin/categories" component={AdminCategories} />
       <Route path="/admin/question-management" component={AdminQuestionManagement} />
+      <Route path="/admin/exam-questions" component={ExamQuestions} />
       <Route path="/admin/knowledge-base" component={KnowledgeBase} />
       <Route path="/admin/pdf-categories" component={AdminPdfCategories} />
       <Route path="/pdf/:id" component={PdfReader} />
