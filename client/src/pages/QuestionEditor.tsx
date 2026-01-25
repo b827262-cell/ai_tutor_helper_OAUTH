@@ -13,6 +13,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import RichTextEditor from "@/components/RichTextEditor";
 import { Loader2, ArrowLeft, ChevronDown, ChevronUp, Edit, Save, X, Check, Ban, CheckCircle2, XCircle } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "sonner";
@@ -415,31 +416,33 @@ export default function QuestionEditor() {
                         
                         {/* 題幹 */}
                         {editingQuestion === question.id ? (
-                          <Textarea
-                            value={editForm.question}
-                            onChange={(e) => setEditForm(prev => ({ ...prev, question: e.target.value }))}
-                            className="text-base leading-relaxed font-medium min-h-[80px]"
+                          <RichTextEditor
+                            content={editForm.question}
+                            onChange={(html) => setEditForm(prev => ({ ...prev, question: html }))}
                             placeholder="輸入題目內容..."
+                            className="min-h-[150px]"
                           />
                         ) : (
-                          <p className="text-base leading-relaxed text-gray-900 font-medium">{question.question}</p>
+                          <div className="text-base leading-relaxed text-gray-900 font-medium prose prose-sm max-w-none" dangerouslySetInnerHTML={{ __html: question.question }} />
                         )}
                         
                         {/* 選項（單選/複選題默認顯示） */}
                         {question.type === "multiple_choice" && (
                           editingQuestion === question.id ? (
-                            <div className="space-y-2 mt-3">
+                            <div className="space-y-3 mt-3">
                               {["A", "B", "C", "D"].map((key) => (
                                 <div key={key} className="flex items-start gap-3">
                                   <span className="flex-shrink-0 w-6 h-6 rounded-full bg-gray-300 text-gray-700 flex items-center justify-center text-xs font-bold mt-2">
                                     {key}
                                   </span>
-                                  <Input
-                                    value={editForm.options[key] || ""}
-                                    onChange={(e) => handleUpdateOption(key, e.target.value)}
-                                    placeholder={`選項 ${key}`}
-                                    className="flex-1"
-                                  />
+                                  <div className="flex-1">
+                                    <RichTextEditor
+                                      content={editForm.options[key] || ""}
+                                      onChange={(html) => handleUpdateOption(key, html)}
+                                      placeholder={`選項 ${key}`}
+                                      className="min-h-[80px]"
+                                    />
+                                  </div>
                                 </div>
                               ))}
                               <div className="flex items-center gap-3 mt-3">
@@ -474,7 +477,7 @@ export default function QuestionEditor() {
                                     }`}>
                                       {optionLabel}
                                     </span>
-                                    <span className="text-sm leading-relaxed flex-1">{option.content || option}</span>
+                                    <div className="text-sm leading-relaxed flex-1 prose prose-sm max-w-none" dangerouslySetInnerHTML={{ __html: option.content || option }} />
                                     {isCorrect && (
                                       <span className="flex-shrink-0 text-xs font-semibold text-green-700">✓ 正確</span>
                                     )}
@@ -500,7 +503,7 @@ export default function QuestionEditor() {
                                     }`}>
                                       {key}
                                     </span>
-                                    <span className="text-sm leading-relaxed flex-1">{value}</span>
+                                    <div className="text-sm leading-relaxed flex-1 prose prose-sm max-w-none" dangerouslySetInnerHTML={{ __html: value }} />
                                     {isCorrect && (
                                       <span className="flex-shrink-0 text-xs font-semibold text-green-700">✓ 正確</span>
                                     )}
@@ -519,17 +522,17 @@ export default function QuestionEditor() {
                             {editingQuestion === question.id ? (
                               <div>
                                 <p className="text-sm font-medium text-gray-700 mb-2">解析：</p>
-                                <Textarea
-                                  value={editForm.explanation}
-                                  onChange={(e) => setEditForm(prev => ({ ...prev, explanation: e.target.value }))}
-                                  className="min-h-[100px]"
+                                <RichTextEditor
+                                  content={editForm.explanation}
+                                  onChange={(html) => setEditForm(prev => ({ ...prev, explanation: html }))}
                                   placeholder="輸入題目解析..."
+                                  className="min-h-[120px]"
                                 />
                               </div>
                             ) : question.explanation && (
                               <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
                                 <p className="text-sm font-semibold text-blue-900 mb-2">📝 解析</p>
-                                <p className="text-sm text-blue-800 leading-relaxed">{question.explanation}</p>
+                                <div className="text-sm text-blue-800 leading-relaxed prose prose-sm max-w-none" dangerouslySetInnerHTML={{ __html: question.explanation }} />
                               </div>
                             )}
                             

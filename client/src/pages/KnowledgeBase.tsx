@@ -38,6 +38,9 @@ export function KnowledgeBase() {
     status: 'idle' | 'processing' | 'completed' | 'failed';
   }>({ current: 0, total: 0, status: 'idle' });
   const [extractingPdfIds, setExtractingPdfIds] = useState<Set<number>>(new Set()); // 追蹤正在拆解的 PDF ID
+  const [isPageRangeDialogOpen, setIsPageRangeDialogOpen] = useState(false);
+  const [selectedPdfForExtract, setSelectedPdfForExtract] = useState<any>(null);
+  const [extractPageRange, setExtractPageRange] = useState<{ mode: 'all' | 'range', startPage: number, endPage: number }>({ mode: 'all', startPage: 1, endPage: 1 });
   
   // 批次操作歷史記錄
   interface BatchOperationHistory {
@@ -1141,8 +1144,9 @@ export function KnowledgeBase() {
                   variant="outline"
                   size="sm"
                   onClick={() => {
-                    toast.info(`正在拆解「${pdf.title}」的題目，請稍候...`);
-                    extractQuestionsMutation.mutate({ pdfId: pdf.id });
+                    setSelectedPdfForExtract(pdf);
+                    setExtractPageRange({ mode: 'all', startPage: 1, endPage: (pdf as any).pageCount || 1 });
+                    setIsPageRangeDialogOpen(true);
                   }}
                   disabled={extractQuestionsMutation.isPending}
                   title="使用 AI 辨識拆解題目"
@@ -1315,6 +1319,124 @@ export function KnowledgeBase() {
               ))}
             </div>
           )}
+        </DialogContent>
+      </Dialog>
+
+      {/* 頁面範圍選擇對話框 */}
+      <Dialog open={isPageRangeDialogOpen} onOpenChange={setIsPageRangeDialogOpen}>
+        <DialogContent className="sm:max-w-[500px]">
+          <DialogHeader>
+            <DialogTitle>選擇拆解範圍</DialogTitle>
+            <DialogDescription>
+              請選擇要拆解的頁面範圍，或拆解所有頁面
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            {selectedPdfForExtract && (
+              <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
+                <p className="text-sm font-medium text-blue-900">{selectedPdfForExtract.title}</p>
+                <p className="text-xs text-blue-700 mt-1">總頁數：{(selectedPdfForExtract as any).pageCount || '未知'} 頁</p>
+              </div>
+            )}
+            <div className="space-y-3">
+              <div className="flex items-center space-x-2">
+                <input
+                  type="radio"
+                  id="mode-all"
+                  checked={extractPageRange.mode === 'all'}
+                  onChange={() => setExtractPageRange(prev => ({ ...prev, mode: 'all' }))}
+                  className="w-4 h-4"
+                />
+                <Label htmlFor="mode-all" className="cursor-pointer">
+                  拆解所有頁面
+                </Label>
+              </div>
+              <div className="flex items-center space-x-2">
+                <input
+                  type="radio"
+                  id="mode-range"
+                  checked={extractPageRange.mode === 'range'}
+                  onChange={() => setExtractPageRange(prev => ({ ...prev, mode: 'range' }))}
+                  className="w-4 h-4"
+                />
+                <Label htmlFor="mode-range" className="cursor-pointer">
+                  指定頁面範圍
+                </Label>
+              </div>
+              {extractPageRange.mode === 'range' && (
+                <div className="ml-6 space-y-2">
+                  <div className="flex items-center gap-3">
+                    <div className="flex-1">
+                      <Label htmlFor="startPage" className="text-xs">起始頁</Label>
+                      <Input
+                        id="startPage"
+                        type="number"
+                        min={1}
+                        max={(selectedPdfForExtract as any)?.pageCount || 1}
+                        value={extractPageRange.startPage}
+                        onChange={(e) => setExtractPageRange(prev => ({ ...prev, startPage: parseInt(e.target.value) || 1 }))}
+                        className="mt-1"
+                      />
+                    </div>
+                    <div className="flex-1">
+                      <Label htmlFor="endPage" className="text-xs">結束頁</Label>
+                      <Input
+                        id="endPage"
+                        type="number"
+                        min={extractPageRange.startPage}
+                        max={(selectedPdfForExtract as any)?.pageCount || 1}
+                        value={extractPageRange.endPage}
+                        onChange={(e) => setExtractPageRange(prev => ({ ...prev, endPage: parseInt(e.target.value) || 1 }))}
+                        className="mt-1"
+                      />
+                    </div>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    將拆解第 {extractPageRange.startPage} 頁到第 {extractPageRange.endPage} 頁（共 {extractPageRange.endPage - extractPageRange.startPage + 1} 頁）
+                  </p>
+                </div>
+              )}
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsPageRangeDialogOpen(false)}>
+              取消
+            </Button>
+            <Button
+              onClick={() => {
+                if (!selectedPdfForExtract) return;
+                
+                // 驗證頁面範圍
+                if (extractPageRange.mode === 'range') {
+                  if (extractPageRange.startPage > extractPageRange.endPage) {
+                    toast.error('起始頁不能大於結束頁');
+                    return;
+                  }
+                  if (extractPageRange.startPage < 1 || extractPageRange.endPage > ((selectedPdfForExtract as any).pageCount || 1)) {
+                    toast.error('頁面範圍超出 PDF 總頁數');
+                    return;
+                  }
+                }
+                
+                const extractParams: any = { pdfId: selectedPdfForExtract.id };
+                if (extractPageRange.mode === 'range') {
+                  extractParams.pageRange = {
+                    start: extractPageRange.startPage,
+                    end: extractPageRange.endPage,
+                  };
+                  toast.info(`正在拆解「${selectedPdfForExtract.title}」的第 ${extractPageRange.startPage}-${extractPageRange.endPage} 頁，請稍候...`);
+                } else {
+                  toast.info(`正在拆解「${selectedPdfForExtract.title}」的所有頁面，請稍候...`);
+                }
+                
+                extractQuestionsMutation.mutate(extractParams);
+                setIsPageRangeDialogOpen(false);
+              }}
+              disabled={extractQuestionsMutation.isPending}
+            >
+              {extractQuestionsMutation.isPending ? '拆解中...' : '開始拆解'}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
       </div>

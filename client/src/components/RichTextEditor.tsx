@@ -31,6 +31,7 @@ import {
   Calculator,
 } from "lucide-react";
 import { useCallback, useEffect } from "react";
+import { trpc } from "@/lib/trpc";
 import "katex/dist/katex.min.css";
 
 interface RichTextEditorProps {
@@ -82,12 +83,44 @@ export default function RichTextEditor({
     }
   }, [content, editor]);
 
+  const uploadImageMutation = trpc.storage.uploadImage.useMutation();
+
   const addImage = useCallback(() => {
-    const url = window.prompt("輸入圖片 URL:");
-    if (url && editor) {
-      editor.chain().focus().setImage({ src: url }).run();
-    }
-  }, [editor]);
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'image/*';
+    input.onchange = async (e) => {
+      const file = (e.target as HTMLInputElement).files?.[0];
+      if (!file || !editor) return;
+
+      try {
+        // 將文件轉換為 base64
+        const reader = new FileReader();
+        reader.onload = async (event) => {
+          const base64WithPrefix = event.target?.result as string;
+          // 移除 data:image/xxx;base64, 前綴
+          const base64Data = base64WithPrefix.split(',')[1];
+          
+          // 上傳到 S3
+          const result = await uploadImageMutation.mutateAsync({
+            filename: file.name,
+            contentType: file.type,
+            base64Data,
+          });
+
+          // 插入圖片
+          if (result.url) {
+            editor.chain().focus().setImage({ src: result.url }).run();
+          }
+        };
+        reader.readAsDataURL(file);
+      } catch (error) {
+        console.error('圖片上傳失敗:', error);
+        alert('圖片上傳失敗，請稍後再試');
+      }
+    };
+    input.click();
+  }, [editor, uploadImageMutation]);
 
   const addLink = useCallback(() => {
     const url = window.prompt("輸入連結 URL:");

@@ -589,3 +589,133 @@
   * 測試各個角色的權限是否正確
   * 優化權限檢查邏輯，確保性能
   * 編寫權限相關的單元測試
+
+## 當前開發任務（2026/01/25）
+
+### 1. 實施富文本編輯器（Tiptap）
+
+- [x] 安裝 Tiptap 相關依賴套件
+  * @tiptap/react
+  * @tiptap/starter-kit
+  * @tiptap/extension-image
+  * @tiptap/extension-mathematics（數學公式支援）
+  * @tiptap/extension-placeholder
+
+- [x] 創建 Tiptap 編輯器組件
+  * 創建 `client/src/components/RichTextEditor.tsx`
+  * 支援基本文字格式（粗體、斜體、底線、刪除線）
+  * 支援標題、列表、引用
+  * 支援圖片插入（上傳到 S3）
+  * 支援數學公式（LaTeX）
+  * 支援代碼塊
+  * 提供工具列（Toolbar）
+
+- [x] 整合 Tiptap 到題目編輯頁面
+  * 替換「題目內容」欄位為 RichTextEditor
+  * 替換「選項 A/B/C/D」欄位為 RichTextEditor
+  * 替換「解析」欄位為 RichTextEditor
+  * 更新數據庫 Schema（如果需要）
+  * 更新後端 API（處理 HTML 內容）
+
+- [x] 測試富文本編輯器功能（已驗證工具列和編輯器顯示正常）
+  * 測試圖片上傳功能（待測試）
+  * 測試數學公式渲染（待測試）
+  * 測試內容保存和讀取（待測試）
+  * 測試在對話中顯示富文本內容（待測試）
+
+### 2. 優化知識庫拆解流程（分頁拆解）
+
+- [x] 添加頁面範圍選擇器到知識庫管理頁面
+  * 在「拆解題目」按鈕旁添加「選擇頁面範圍」選項
+  * 提供兩種模式：「全部頁面」和「指定範圍」
+  * 指定範圍模式：提供起始頁和結束頁輸入框
+
+- [x] 更新後端 API 支援分頁拆解（API 已有 pageRange 參數，前端已修復參數格式）
+  * 修改 `server/routers.ts` 中的拆解題目 API
+  * 添加 `startPage` 和 `endPage` 參數
+  * 更新 AI 拆解邏輯，只處理指定頁面範圍
+
+- [ ] 優化拆解進度顯示
+  * 顯示當前處理的頁面範圍
+  * 顯示預估剩餘時間
+  * 支援取消拆解操作
+
+- [x] 測試分頁拆解功能（已驗證對話框和輸入欄位顯示正常）
+  * 測試全部頁面拆解（待測試）
+  * 測試指定範圍拆解（例如：第 1-10 頁）（待測試）
+  * 測試邊界情況（例如：起始頁大於結束頁）（已實施前端驗證）
+
+### 3. 實施多角色權限管理系統
+
+#### 階段 1：數據庫 Schema 調整
+
+- [x] 更新 `users` 表 Schema
+  * 添加 `role` 欄位（enum: 'admin' | 'assistant' | 'teacher' | 'academic_affairs' | 'editor'）
+  * 設定預設值為 'user'（一般學生）
+  * 執行數據庫遷移（`pnpm db:push`）
+
+- [x] 創建角色常量定義
+  * 創建 `shared/constants/roles.ts`
+  * 定義角色枚舉和權限矩陣
+
+#### 階段 2：後端權限中間件
+
+- [ ] 創建權限檢查中間件
+  * 創建 `server/middleware/permissions.ts`
+  * 實現 `requireRole()` 函數
+  * 實現 `requireAnyRole()` 函數
+  * 實現 `requirePermission()` 函數
+
+- [ ] 為 tRPC procedures 添加權限檢查
+  * 創建 `assistantProcedure`（助教權限）
+  * 創建 `teacherProcedure`（老師權限）
+  * 創建 `academicAffairsProcedure`（教務權限）
+  * 創建 `editorProcedure`（編輯權限）
+  * 更新現有的 `adminProcedure`
+
+- [ ] 為各個 API 添加適當的權限檢查
+  * 學生問題列表：assistant, teacher, academic_affairs, admin
+  * 試題管理（查看）：所有角色
+  * 試題管理（上傳/編輯）：academic_affairs, editor, admin
+  * 知識庫管理（查看）：所有角色
+  * 知識庫管理（上傳/編輯）：academic_affairs, editor, admin
+
+#### 階段 3：前端權限控制
+
+- [ ] 創建權限檢查 Hook
+  * 創建 `client/src/hooks/usePermission.ts`
+  * 實現 `hasRole()` 函數
+  * 實現 `hasAnyRole()` 函數
+  * 實現 `hasPermission()` 函數
+
+- [ ] 更新 AdminNavbar 組件
+  * 根據用戶角色顯示/隱藏導覽按鈕
+  * 管理員後台首頁：僅管理員可見
+  * 學生問題列表：assistant, teacher, academic_affairs, admin 可見
+  * 其他按鈕：根據權限矩陣調整
+
+- [ ] 更新各個管理頁面
+  * 根據用戶角色顯示/隱藏操作按鈕
+  * 試題管理：編輯/刪除按鈕僅 academic_affairs, editor, admin 可見
+  * 知識庫管理：上傳/拆解按鈕僅 academic_affairs, editor, admin 可見
+
+- [ ] 添加權限不足提示
+  * 創建 `client/src/components/PermissionDenied.tsx`
+  * 當用戶嘗試訪問無權限的頁面時顯示提示
+
+#### 階段 4：角色管理介面（未來）
+
+- [ ] 創建角色管理頁面
+  * 顯示所有用戶及其角色
+  * 支援搜尋和篩選
+  * 支援批次操作
+
+- [ ] 實現角色分配功能
+  * 管理員可以修改用戶的角色
+  * 添加角色變更確認對話框
+  * 記錄角色變更日誌
+
+- [ ] 測試角色管理功能
+  * 測試角色分配
+  * 測試權限檢查
+  * 測試角色變更日誌

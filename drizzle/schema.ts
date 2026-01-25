@@ -13,7 +13,7 @@ export const users = mysqlTable("users", {
   nickname: varchar("nickname", { length: 50 }), // 用戶暱稱（首次對話時詢問）
   email: varchar("email", { length: 320 }),
   loginMethod: varchar("loginMethod", { length: 64 }),
-  role: mysqlEnum("role", ["user", "admin"]).default("user").notNull(),
+  role: mysqlEnum("role", ["user", "admin", "assistant", "teacher", "academic_affairs", "editor"]).default("user").notNull(),
   
   // 學員身份和考試目標
   examType: mysqlEnum("examType", ["national_exam", "professional_license", "transfer_exam", "graduate_school", "in_service_training", "other"]), // 考試類型
