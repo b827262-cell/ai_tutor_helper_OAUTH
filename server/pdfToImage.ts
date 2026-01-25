@@ -46,9 +46,8 @@ export async function convertPdfToImages(pdfUrl: string, pdfId: number): Promise
     console.log(`[pdfToImage] 開始轉換 PDF 為圖片...`);
     const outputPrefix = join(tempDir, "page");
     
-    // 調用 Python pdf2image
-    const pythonScript = `
-import sys
+    // 調用 Python pdf2image（使用臨時檔案避免引號轉義問題）
+    const pythonScript = `import sys
 from pdf2image import convert_from_path
 
 try:
@@ -61,7 +60,11 @@ except Exception as e:
     sys.exit(1)
 `;
     
-    const { stdout, stderr } = await execAsync(`python3 -c '${pythonScript.replace(/'/g, "'\\''")}'`);
+    // 寫入臨時 Python 檔案
+    const pythonFilePath = join(tempDir, "convert.py");
+    await writeFile(pythonFilePath, pythonScript);
+    
+    const { stdout, stderr } = await execAsync(`python3 "${pythonFilePath}"`);
     
     if (stderr && stderr.includes("ERROR:")) {
       throw new Error(`PDF 轉圖片失敗: ${stderr}`);
@@ -138,9 +141,8 @@ export async function convertLocalPdfToImages(pdfPath: string, pdfId: number): P
     console.log(`[pdfToImage] 開始轉換 PDF 為圖片: ${pdfPath}`);
     const outputPrefix = join(tempDir, "page");
     
-    // 調用 Python pdf2image
-    const pythonScript = `
-import sys
+    // 調用 Python pdf2image（使用臨時檔案避免引號轉義問題）
+    const pythonScript = `import sys
 from pdf2image import convert_from_path
 
 try:
@@ -153,7 +155,11 @@ except Exception as e:
     sys.exit(1)
 `;
     
-    const { stdout, stderr } = await execAsync(`python3 -c '${pythonScript.replace(/'/g, "'\\''")}'`);
+    // 寫入臨時 Python 檔案
+    const pythonFilePath = join(tempDir, "convert.py");
+    await writeFile(pythonFilePath, pythonScript);
+    
+    const { stdout, stderr } = await execAsync(`python3 "${pythonFilePath}"`);
     
     if (stderr && stderr.includes("ERROR:")) {
       throw new Error(`PDF 轉圖片失敗: ${stderr}`);
