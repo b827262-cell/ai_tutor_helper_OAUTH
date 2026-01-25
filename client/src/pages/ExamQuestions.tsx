@@ -307,6 +307,9 @@ export default function ExamQuestions() {
     setSelectedFiles([]);
     setUploadProgress({});
     refetchPdfs();
+    
+    // 關閉對話框
+    setIsUploadDialogOpen(false);
   };
 
   // 處理單個拆解
