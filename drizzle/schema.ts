@@ -770,9 +770,9 @@ export const banners = mysqlTable("banners", {
   title: varchar("title", { length: 255 }).notNull(), // Banner 標題
   description: text("description"), // 描述
   
-  // 圖片資訊
-  imageUrl: text("imageUrl").notNull(), // Banner 圖片 URL
-  imageKey: text("imageKey").notNull(), // S3 儲存鍵
+  // 圖片資訊（可選，支援文字輪播）
+  imageUrl: text("imageUrl"), // Banner 圖片 URL（可選）
+  imageKey: text("imageKey"), // S3 儲存鍵（可選）
   
   // 連結
   linkUrl: text("linkUrl"), // 點擊連結（可選）

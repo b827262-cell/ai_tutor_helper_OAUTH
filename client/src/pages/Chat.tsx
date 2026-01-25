@@ -898,7 +898,7 @@ export default function Chat() {
       </div>
 
       {/* 對話區域 */}
-      <div className="flex-1 flex flex-col overflow-hidden">
+      <div className="flex-1 flex flex-col">
         {/* 文字輪播 Banner */}
         <TextBannerCarousel />
         

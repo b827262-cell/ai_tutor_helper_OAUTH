@@ -1,0 +1,8 @@
+{
+  "query": "INSERT INTO banners (content, link, priority, isActive, createdAt, updatedAt) VALUES \n('📢 最新考情：2026年國家考試報名即將開始！', 'https://www.exam.gov.tw', 1, 1, NOW(), NOW()),\n('🎓 智能學習：AI 助教 24 小時陪伴您的學習之旅', '', 2, 1, NOW(), NOW()),\n('💡 學習技巧：如何高效記憶法律條文？點擊查看', 'https://example.com/tips', 3, 1, NOW(), NOW()),\n('📚 新課程上線：民法總則精華班開課囉！', 'https://example.com/course', 4, 1, NOW(), NOW()),\n('🔥 限時優惠：課程折扣最後三天！', 'https://example.com/sale', 5, 1, NOW(), NOW());",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute INSERT INTO banners (content, link, priority, isActive, createdAt, updatedAt) VALUES \n('📢 最新考情：2026年國家考試報名即將開始！', 'https://www.exam.gov.tw', 1, 1, NOW(), NOW()),\n('🎓 智能學習：AI 助教 24 小時陪伴您的學習之旅', '', 2, 1, NOW(), NOW()),\n('💡 學習技巧：如何高效記憶法律條文？點擊查看', 'https://example.com/tips', 3, 1, NOW(), NOW()),\n('📚 新課程上線：民法總則精華班開課囉！', 'https://example.com/course', 4, 1, NOW(), NOW()),\n('🔥 限時優惠：課程折扣最後三天！', 'https://example.com/sale', 5, 1, NOW(), NOW());",
+  "returncode": 1,
+  "logs": [
+    "ERROR 1054 (42S22) at line 1: Unknown column 'content' in 'field list'"
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "query": "INSERT INTO banners (title, description, linkUrl, displayOrder, isActive, targetAudience, createdBy, createdAt, updatedAt) VALUES \n('📢 最新考情：2026年國家考試報名即將開始！', '點擊查看詳情', 'https://www.exam.gov.tw', 1, 1, 'all', 1, NOW(), NOW()),\n('🎓 智能學習：AI 助教 24 小時陪伴您的學習之旅', '', '', 2, 1, 'all', 1, NOW(), NOW()),\n('💡 學習技巧：如何高效記憶法律條文？點擊查看', '', 'https://example.com/tips', 3, 1, 'all', 1, NOW(), NOW()),\n('📚 新課程上線：民法總則精華班開課囉！', '', 'https://example.com/course', 4, 1, 'all', 1, NOW(), NOW()),\n('🔥 限時優惠：課程折扣最後三天！', '', 'https://example.com/sale', 5, 1, 'all', 1, NOW(), NOW());",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute INSERT INTO banners (title, description, linkUrl, displayOrder, isActive, targetAudience, createdBy, createdAt, updatedAt) VALUES \n('📢 最新考情：2026年國家考試報名即將開始！', '點擊查看詳情', 'https://www.exam.gov.tw', 1, 1, 'all', 1, NOW(), NOW()),\n('🎓 智能學習：AI 助教 24 小時陪伴您的學習之旅', '', '', 2, 1, 'all', 1, NOW(), NOW()),\n('💡 學習技巧：如何高效記憶法律條文？點擊查看', '', 'https://example.com/tips', 3, 1, 'all', 1, NOW(), NOW()),\n('📚 新課程上線：民法總則精華班開課囉！', '', 'https://example.com/course', 4, 1, 'all', 1, NOW(), NOW()),\n('🔥 限時優惠：課程折扣最後三天！', '', 'https://example.com/sale', 5, 1, 'all', 1, NOW(), NOW());",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1615
+}

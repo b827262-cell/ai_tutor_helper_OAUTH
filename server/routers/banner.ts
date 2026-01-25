@@ -46,8 +46,8 @@ export const bannerRouter = router({
       z.object({
         title: z.string().min(1, "標題不能為空"),
         description: z.string().optional(),
-        imageUrl: z.string().min(1, "圖片 URL 不能為空"),
-        imageKey: z.string().min(1, "圖片 Key 不能為空"),
+        imageUrl: z.string().optional(), // 圖片 URL（可選，支援文字輪播）
+        imageKey: z.string().optional(), // 圖片 Key（可選，支援文字輪播）
         linkUrl: z.string().optional(),
         displayOrder: z.number().default(0),
         isActive: z.boolean().default(true),

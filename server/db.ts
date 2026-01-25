@@ -3140,8 +3140,8 @@ export async function getStudySessionsByUserId(userId: number) {
 export async function createBanner(params: {
   title: string;
   description?: string;
-  imageUrl: string;
-  imageKey: string;
+  imageUrl?: string; // 可選，支援文字輪播
+  imageKey?: string; // 可選，支援文字輪播
   linkUrl?: string;
   displayOrder?: number;
   isActive?: boolean;
