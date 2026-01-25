@@ -827,3 +827,41 @@
 **進度更新（2026/01/25）：**
 - [x] PDF 上傳後自動觸發拆解（uploadPdfMutation onSuccess 自動調用 extractQuestionsMutation）
 - [x] 拆解完成後提供測試機制（QuestionPreviewDialog 已實現預覽和批次審核）
+
+
+## 當前開發任務（2026/01/25 - 第三階段）
+
+### 1. 實施 Banner 批次刪除功能
+- [x] 添加批次刪除後端 API（banner.batchDelete）
+- [x] 添加批次選擇狀態（selectedBannerIds, batchDeleteDialogOpen）
+- [x] 添加批次選擇相關函數（handleToggleSelect, handleSelectAll, handleBatchDelete, confirmBatchDelete）
+- [x] 添加全選/取消全選按鈕
+- [x] 添加批次刪除按鈕（顯示已選擇數量）
+- [x] 在每個 Banner 卡片添加勾選框
+- [x] 添加批次刪除確認對話框
+
+### 2. 優化知識庫流程
+- [x] PDF 上傳後自動觸發拆解（uploadPdfMutation onSuccess 自動調用 extractQuestionsMutation）
+- [x] 拆解完成後提供測試機制（QuestionPreviewDialog 已實現預覽和批次審核）
+
+### 3. 實施 PDF 裁圖功能
+- [ ] 創建 PDF 裁圖組件（支援框選區域）
+- [ ] 整合裁圖功能到題目編輯頁面
+- [ ] 支援將裁圖直接插入到富文本編輯器
+
+### 4. 優化智能專區考題練習
+- [ ] 顯示目前可用的考科列表
+- [ ] 添加考科篩選功能
+
+### 5. 優化試題下載
+- [ ] 從考選部和研究所下載時，可以挑選現有考題
+
+
+### PDF 裁圖功能實施（2026/01/25 - 第七輪）
+- [x] 從 exam-module-docs 項目複製 PDF 裁圖組件（PdfViewerWithCrop, ImageEditorDialog, PdfViewer）
+- [x] 安裝 react-pdf 和 pdfjs-dist 依賴套件
+- [ ] 整合 PDF 裁圖功能到題目編輯頁面（QuestionEditor.tsx）
+  * 添加 PDF 預覽區域
+  * 整合框選截圖功能
+  * 整合圖片編輯功能（塗白、裁切、旋轉）
+  * 將截圖插入到富文本編輯器

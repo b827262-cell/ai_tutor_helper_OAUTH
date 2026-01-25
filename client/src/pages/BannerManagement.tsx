@@ -193,6 +193,37 @@ export default function BannerManagement() {
     toggleStatusMutation.mutate({ id });
   };
 
+  // 批次選擇相關函數
+  const handleToggleSelect = (id: number) => {
+    const newSelected = new Set(selectedBannerIds);
+    if (newSelected.has(id)) {
+      newSelected.delete(id);
+    } else {
+      newSelected.add(id);
+    }
+    setSelectedBannerIds(newSelected);
+  };
+
+  const handleSelectAll = () => {
+    if (selectedBannerIds.size === banners?.length) {
+      setSelectedBannerIds(new Set());
+    } else {
+      setSelectedBannerIds(new Set(banners?.map(b => b.id) || []));
+    }
+  };
+
+  const handleBatchDelete = () => {
+    if (selectedBannerIds.size === 0) {
+      toast.error("請至少選擇一個 Banner");
+      return;
+    }
+    setBatchDeleteDialogOpen(true);
+  };
+
+  const confirmBatchDelete = () => {
+    batchDeleteMutation.mutate({ ids: Array.from(selectedBannerIds) });
+  };
+
   if (isLoading) {
     return (
       <div className="flex items-center justify-center h-full">
@@ -210,10 +241,39 @@ export default function BannerManagement() {
           <h1 className="text-3xl font-bold">Banner 管理</h1>
           <p className="text-muted-foreground mt-1">管理網站頂部的文字輪播廣告</p>
         </div>
-        <Button onClick={handleOpenCreateDialog}>
-          <Plus className="w-4 h-4 mr-2" />
-          新增 Banner
-        </Button>
+        <div className="flex items-center gap-2">
+          {selectedBannerIds.size > 0 && (
+            <>
+              <span className="text-sm text-muted-foreground">
+                已選擇 {selectedBannerIds.size} 個
+              </span>
+              <Button
+                variant="destructive"
+                size="sm"
+                onClick={handleBatchDelete}
+                disabled={batchDeleteMutation.isPending}
+              >
+                {batchDeleteMutation.isPending ? (
+                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                ) : (
+                  <Trash2 className="w-4 h-4 mr-2" />
+                )}
+                批次刪除
+              </Button>
+            </>
+          )}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleSelectAll}
+          >
+            {selectedBannerIds.size === banners?.length ? "取消全選" : "全選"}
+          </Button>
+          <Button onClick={handleOpenCreateDialog}>
+            <Plus className="w-4 h-4 mr-2" />
+            新增 Banner
+          </Button>
+        </div>
       </div>
 
       {/* Banner 列表 */}
@@ -222,6 +282,13 @@ export default function BannerManagement() {
           banners.map((banner) => (
             <Card key={banner.id} className="p-4">
               <div className="flex items-start gap-4">
+                {/* 勾選框 */}
+                <input
+                  type="checkbox"
+                  checked={selectedBannerIds.has(banner.id)}
+                  onChange={() => handleToggleSelect(banner.id)}
+                  className="mt-1 w-4 h-4 cursor-pointer"
+                />
                 {/* 內容 */}
                 <div className="flex-1">
                   <div className="flex items-center gap-2 mb-2">
@@ -401,6 +468,33 @@ export default function BannerManagement() {
                 </>
               ) : (
                 "刪除"
+              )}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* 批次刪除確認對話框 */}
+      <AlertDialog open={batchDeleteDialogOpen} onOpenChange={setBatchDeleteDialogOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>確定要刪除選中的 {selectedBannerIds.size} 個 Banner 嗎？</AlertDialogTitle>
+            <AlertDialogDescription>此操作無法復原。</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>取消</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={confirmBatchDelete}
+              disabled={batchDeleteMutation.isPending}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              {batchDeleteMutation.isPending ? (
+                <>
+                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                  刪除中...
+                </>
+              ) : (
+                "批次刪除"
               )}
             </AlertDialogAction>
           </AlertDialogFooter>

@@ -1,6 +1,6 @@
 import { useParams } from "wouter";
 import { useSearch } from "wouter/use-browser-location";
-import { PdfViewer } from "@/components/PdfViewer";
+import PdfViewer from "@/components/PdfViewer";
 import { Button } from "@/components/ui/button";
 import { ArrowLeft } from "lucide-react";
 import { useLocation } from "wouter";
