@@ -1920,6 +1920,7 @@ export async function listQuestionsFromBank(filters?: {
   type?: "multiple_choice" | "short_answer" | "essay";
   pdfId?: number;
   createdBy?: number;
+  status?: "pending" | "approved" | "rejected";
 }) {
   const db = await getDb();
   if (!db) return [];
@@ -1942,6 +1943,9 @@ export async function listQuestionsFromBank(filters?: {
   }
   if (filters?.createdBy) {
     conditions.push(eq(questionBank.createdBy, filters.createdBy));
+  }
+  if (filters?.status) {
+    conditions.push(eq(questionBank.status, filters.status));
   }
 
   if (conditions.length > 0) {
@@ -2032,7 +2036,7 @@ export async function searchQuestionsInBank(keyword: string) {
     .from(questionBank)
     .where(
       and(
-        eq(questionBank.reviewStatus, "approved"),
+        eq(questionBank.status, "approved"),
         or(
           sql`${questionBank.question} LIKE ${`%${keyword}%`}`,
           sql`${questionBank.correctAnswer} LIKE ${`%${keyword}%`}`,
@@ -2073,8 +2077,8 @@ export async function getRandomQuestions(filters: {
 
   let query = db.select().from(questionBank);
 
-  // 應用篩選條件
-  const conditions = [];
+  // 應用篩選條件（只返回已審核通過的題目）
+  const conditions = [eq(questionBank.status, "approved")];
   if (filters.category) {
     conditions.push(eq(questionBank.category, filters.category));
   }

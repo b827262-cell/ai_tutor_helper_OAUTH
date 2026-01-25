@@ -267,6 +267,12 @@ export const examQuestions = mysqlTable("exam_questions", {
   // 來源資訊
   sourceUrl: text("sourceUrl"),
   
+  // 審核狀態
+  status: mysqlEnum("status", ["pending", "approved", "rejected"]).default("pending").notNull(),
+  reviewedBy: int("reviewedBy"), // 審核者 ID
+  reviewedAt: timestamp("reviewedAt"), // 審核時間
+  reviewNote: text("reviewNote"), // 審核註記
+  
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 }, (table) => ({
@@ -589,7 +595,7 @@ export const questionBank = mysqlTable("question_bank", {
   difficulty: mysqlEnum("difficulty", ["easy", "medium", "hard"]).default("medium").notNull(), // 難度
   
   // 審核狀態
-  reviewStatus: mysqlEnum("reviewStatus", ["pending", "approved", "rejected"]).default("pending").notNull(), // 審核狀態
+  status: mysqlEnum("status", ["pending", "approved", "rejected"]).default("pending").notNull(), // 審核狀態
   validationStatus: mysqlEnum("validationStatus", ["valid", "incomplete", "needs_review"]).default("needs_review").notNull(), // 驗證狀態
   validationIssues: json("validationIssues"), // 驗證問題列表（JSON 格式）
   validationWarnings: json("validationWarnings"), // 驗證警告列表（JSON 格式）
@@ -612,7 +618,7 @@ export const questionBank = mysqlTable("question_bank", {
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 }, (table) => ({
   pdfIdIdx: index("pdfId_idx").on(table.pdfId),
-  reviewStatusIdx: index("reviewStatus_idx").on(table.reviewStatus),
+  statusIdx: index("status_idx").on(table.status),
   categoryIdx: index("category_idx").on(table.category),
 }));
 

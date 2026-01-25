@@ -30,7 +30,7 @@ interface Question {
   explanation: string | null;
   category: string | null;
   difficulty: "easy" | "medium" | "hard";
-  reviewStatus: "pending" | "approved" | "rejected";
+  status: "pending" | "approved" | "rejected";
   validationStatus: "valid" | "incomplete" | "needs_review";
   validationIssues: any;
   validationWarnings: any;
@@ -110,7 +110,7 @@ export default function QuestionEditor() {
   });
 
   // 審核通過 mutation
-  const approveMutation = (trpc.questionBank as any).approve.useMutation({
+  const approveMutation = (trpc.questionBank as any).approveQuestion.useMutation({
     onSuccess: () => {
       toast.success("已審核通過");
       refetchQuestions();
@@ -121,7 +121,7 @@ export default function QuestionEditor() {
   });
 
   // 駁回 mutation
-  const rejectMutation = (trpc.questionBank as any).reject.useMutation({
+  const rejectMutation = (trpc.questionBank as any).rejectQuestion.useMutation({
     onSuccess: () => {
       toast.success("已駁回");
       refetchQuestions();
@@ -411,7 +411,7 @@ export default function QuestionEditor() {
                         <div className="flex items-center gap-2 flex-wrap">
                           {getQuestionTypeBadge(question.type)}
                           {getValidationBadge(question.validationStatus)}
-                          {getReviewStatusBadge(question.reviewStatus)}
+                          {getReviewStatusBadge(question.status)}
                         </div>
                         
                         {/* 題幹 */}
@@ -600,7 +600,7 @@ export default function QuestionEditor() {
                               )}
                             </Button>
                             {/* 審核按鈕 */}
-                            {question.reviewStatus !== "approved" && (
+                            {question.status !== "approved" && (
                               <Button
                                 variant="ghost"
                                 size="sm"
@@ -616,7 +616,7 @@ export default function QuestionEditor() {
                                 )}
                               </Button>
                             )}
-                            {question.reviewStatus !== "rejected" && (
+                            {question.status !== "rejected" && (
                               <Button
                                 variant="ghost"
                                 size="sm"

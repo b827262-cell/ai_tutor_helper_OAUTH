@@ -719,3 +719,83 @@
   * 測試角色分配
   * 測試權限檢查
   * 測試角色變更日誌
+
+## 當前開發任務（2026/01/25 - 第二階段）
+
+### 1. 實施題目審核機制
+
+#### 數據庫 Schema 調整
+
+- [ ] 更新 `exam_questions` 表 Schema
+  * 添加 `status` 欄位（enum: 'pending' | 'approved' | 'rejected'）
+  * 設定預設值為 'pending'（待審核）
+  * 添加 `reviewedBy` 欄位（審核者 ID）
+  * 添加 `reviewedAt` 欄位（審核時間）
+  * 添加 `reviewNote` 欄位（審核註記）
+  * 執行數據庫遷移
+
+#### 後端 API 更新
+
+- [ ] 更新題目查詢 API
+  * AI 搜尋時只返回 status='approved' 的題目
+  * 管理後台可以查看所有狀態的題目
+  * 添加按狀態篩選功能
+
+- [ ] 創建題目審核 API
+  * 單個審核：`approveQuestion`、`rejectQuestion`
+  * 批次審核：`batchApproveQuestions`、`batchRejectQuestions`
+  * 記錄審核者和審核時間
+  * 支援審核註記
+
+#### 前端界面更新
+
+- [ ] 更新題目編輯頁面
+  * 顯示題目狀態標籤（待審核/已通過/已駁回）
+  * 添加「審核通過」和「駁回」按鈕
+  * 添加審核註記輸入框
+  * 添加批次審核功能（全選、批次通過、批次駁回）
+
+- [ ] 更新題目列表頁面
+  * 添加狀態篩選器（全部/待審核/已通過/已駁回）
+  * 顯示審核狀態標籤
+  * 顯示審核者和審核時間
+
+### 2. 展示學生端考題預覽畫面
+
+- [ ] 創建學生端考題預覽頁面
+  * 模擬學生在對話中看到的考題呈現效果
+  * 顯示題目內容、選項、解析（富文本格式）
+  * 測試圖片、數學公式的渲染效果
+
+### 3. 實施 PDF 裁圖功能
+
+#### 創建 PDF 裁圖組件
+
+- [ ] 創建 `PDFCropper` 組件
+  * 基於之前提供的範本程式碼
+  * 支援在 PDF 上框選區域
+  * 支援裁剪並導出為圖片
+  * 支援旋轉和縮放
+
+#### 整合到題目編輯頁面
+
+- [ ] 在題目編輯頁面添加「從 PDF 裁圖」按鈕
+  * 打開 PDF 裁圖對話框
+  * 選擇 PDF 文件和頁面
+  * 框選區域並裁剪
+  * 將裁剪的圖片插入到富文本編輯器
+
+- [ ] 優化裁圖體驗
+  * 支援多次裁剪
+  * 支援預覽裁剪結果
+  * 支援調整裁剪區域
+
+
+**進度更新（2026/01/25）：**
+- [x] 更新 `exam_questions` 表 Schema（已添加 status, reviewedBy, reviewedAt, reviewNote 欄位）
+- [x] 創建題目審核 API（approveQuestion, rejectQuestion, batchApproveQuestions, batchRejectQuestions）
+- [x] 更新題目查詢 API（AI 搜尋只返回 status='approved' 的題目）
+- [x] 添加按狀態篩選功能（listQuestions API 支援 status 參數）
+- [x] 修復前端 API 名稱（approveQuestion, rejectQuestion）
+- [x] 前端界面已有審核按鈕（審核通過、駁回）
+- [x] 前端界面已有狀態標籤顯示（待審核/已通過/已駁回）

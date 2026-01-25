@@ -2351,7 +2351,7 @@ export const appRouter = router({
             explanation: "", // 需要教師後續填寫
             category: q.category || pdf.category || "未分類",
             difficulty: "medium" as const,
-            reviewStatus: "pending" as const,
+            status: "pending" as const,
             validationStatus: q.validationStatus,
             validationIssues: q.validationIssues,
             validationWarnings: q.validationWarnings,
@@ -3109,6 +3109,7 @@ export const appRouter = router({
         difficulty: z.enum(["easy", "medium", "hard"]).optional(),
         type: z.enum(["multiple_choice", "short_answer", "essay"]).optional(),
         pdfId: z.number().optional(),
+        status: z.enum(["pending", "approved", "rejected"]).optional(),
       }))
       .query(async ({ ctx, input }) => {
         // 檢查是否為 admin
@@ -3180,6 +3181,98 @@ export const appRouter = router({
         }
 
         return db.searchQuestionsInBank(input.keyword);
+      }),
+
+    // 審核通過題目
+    approveQuestion: protectedProcedure
+      .input(z.object({ 
+        id: z.number(),
+        reviewNote: z.string().optional(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        // 檢查是否為 admin
+        if (ctx.user.role !== "admin") {
+          throw new Error("僅限管理員使用");
+        }
+
+        await db.updateQuestionBank(input.id, {
+          status: "approved",
+          reviewedBy: ctx.user.id,
+          reviewedAt: new Date(),
+          reviewNote: input.reviewNote,
+        });
+
+        return { success: true };
+      }),
+
+    // 駁回題目
+    rejectQuestion: protectedProcedure
+      .input(z.object({ 
+        id: z.number(),
+        reviewNote: z.string().optional(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        // 檢查是否為 admin
+        if (ctx.user.role !== "admin") {
+          throw new Error("僅限管理員使用");
+        }
+
+        await db.updateQuestionBank(input.id, {
+          status: "rejected",
+          reviewedBy: ctx.user.id,
+          reviewedAt: new Date(),
+          reviewNote: input.reviewNote,
+        });
+
+        return { success: true };
+      }),
+
+    // 批次審核通過
+    batchApproveQuestions: protectedProcedure
+      .input(z.object({ 
+        ids: z.array(z.number()),
+        reviewNote: z.string().optional(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        // 檢查是否為 admin
+        if (ctx.user.role !== "admin") {
+          throw new Error("僅限管理員使用");
+        }
+
+        for (const id of input.ids) {
+          await db.updateQuestionBank(id, {
+            status: "approved",
+            reviewedBy: ctx.user.id,
+            reviewedAt: new Date(),
+            reviewNote: input.reviewNote,
+          });
+        }
+
+        return { success: true, count: input.ids.length };
+      }),
+
+    // 批次駁回
+    batchRejectQuestions: protectedProcedure
+      .input(z.object({ 
+        ids: z.array(z.number()),
+        reviewNote: z.string().optional(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        // 檢查是否為 admin
+        if (ctx.user.role !== "admin") {
+          throw new Error("僅限管理員使用");
+        }
+
+        for (const id of input.ids) {
+          await db.updateQuestionBank(id, {
+            status: "rejected",
+            reviewedBy: ctx.user.id,
+            reviewedAt: new Date(),
+            reviewNote: input.reviewNote,
+          });
+        }
+
+        return { success: true, count: input.ids.length };
       }),
   }),
 
@@ -3305,7 +3398,7 @@ ${pdf.extractedContent.substring(0, 3000)}
     list: protectedProcedure
       .input(z.object({
         category: z.string().optional(),
-        reviewStatus: z.enum(["pending", "approved", "rejected"]).optional(),
+        status: z.enum(["pending", "approved", "rejected"]).optional(),
         needsImageUpload: z.boolean().optional(),
         pdfId: z.number().optional(),
         page: z.number().optional().default(1),
@@ -3324,10 +3417,10 @@ ${pdf.extractedContent.substring(0, 3000)}
 
         const allQuestions = await db.listQuestionsFromBank(filters);
 
-        // 篩選 reviewStatus 和 needsImageUpload
+        // 篩選 status 和 needsImageUpload
         let filteredQuestions = allQuestions;
-        if (input.reviewStatus) {
-          filteredQuestions = filteredQuestions.filter(q => q.reviewStatus === input.reviewStatus);
+        if (input.status) {
+          filteredQuestions = filteredQuestions.filter(q => q.status === input.status);
         }
         if (input.needsImageUpload !== undefined) {
           filteredQuestions = filteredQuestions.filter(q => q.needsImageUpload === (input.needsImageUpload ? 1 : 0));
@@ -3391,7 +3484,7 @@ ${pdf.extractedContent.substring(0, 3000)}
         const questionId = await db.saveQuestionToBank({
           ...input,
           createdBy: ctx.user.id,
-          reviewStatus: "pending",
+          status: "pending",
           hasImages: 0,
           needsImageUpload: input.needsImageUpload ? 1 : 0,
         });
@@ -3411,7 +3504,7 @@ ${pdf.extractedContent.substring(0, 3000)}
         category: z.string().optional(),
         tags: z.array(z.string()).optional(),
         difficulty: z.enum(["easy", "medium", "hard"]).optional(),
-        reviewStatus: z.enum(["pending", "approved", "rejected"]).optional(),
+        status: z.enum(["pending", "approved", "rejected"]).optional(),
         needsImageUpload: z.boolean().optional(),
         reviewNote: z.string().optional(),
       }))
@@ -3429,7 +3522,7 @@ ${pdf.extractedContent.substring(0, 3000)}
 
         // 如果是審核操作，記錄審核者
         const updateData: any = { ...data };
-        if (data.reviewStatus && ctx.user.role === "admin") {
+        if (data.status && ctx.user.role === "admin") {
           updateData.reviewedBy = ctx.user.id;
           updateData.reviewedAt = new Date();
         }
@@ -3542,7 +3635,7 @@ ${pdf.extractedContent.substring(0, 3000)}
         }
 
         await db.updateQuestionBank(input.id, {
-          reviewStatus: "approved",
+          status: "approved",
           reviewedBy: ctx.user.id,
           reviewedAt: new Date(),
           reviewNote: input.reviewNote,
@@ -3569,7 +3662,7 @@ ${pdf.extractedContent.substring(0, 3000)}
         }
 
         await db.updateQuestionBank(input.id, {
-          reviewStatus: "rejected",
+          status: "rejected",
           reviewedBy: ctx.user.id,
           reviewedAt: new Date(),
           reviewNote: input.reviewNote,
@@ -3592,7 +3685,7 @@ ${pdf.extractedContent.substring(0, 3000)}
 
         for (const id of input.ids) {
           await db.updateQuestionBank(id, {
-            reviewStatus: "approved",
+            status: "approved",
             reviewedBy: ctx.user.id,
             reviewedAt: new Date(),
             reviewNote: input.reviewNote,
@@ -3616,7 +3709,7 @@ ${pdf.extractedContent.substring(0, 3000)}
 
         for (const id of input.ids) {
           await db.updateQuestionBank(id, {
-            reviewStatus: "rejected",
+            status: "rejected",
             reviewedBy: ctx.user.id,
             reviewedAt: new Date(),
             reviewNote: input.reviewNote,

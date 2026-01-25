@@ -29,7 +29,7 @@ export function QuestionBankManagement() {
   const [, setLocation] = useLocation();
   const [page, setPage] = useState(1);
   const [filters, setFilters] = useState({
-    reviewStatus: undefined as "pending" | "approved" | "rejected" | undefined,
+    status: undefined as "pending" | "approved" | "rejected" | undefined,
     needsImageUpload: undefined as boolean | undefined,
     category: undefined as string | undefined,
   });
@@ -168,9 +168,9 @@ export function QuestionBankManagement() {
           <div>
             <label className="text-sm text-muted-foreground mb-2 block">審核狀態</label>
             <Select
-              value={filters.reviewStatus || "all"}
+              value={filters.status || "all"}
               onValueChange={(value) =>
-                setFilters({ ...filters, reviewStatus: value === "all" ? undefined : value as any })
+                setFilters({ ...filters, status: value === "all" ? undefined : value as any })
               }
             >
               <SelectTrigger>
@@ -343,19 +343,19 @@ export function QuestionBankManagement() {
                   <div className="flex-1">
                     <div className="flex items-center gap-2 mb-2 flex-wrap">
                       {/* 審核狀態 */}
-                      {question.reviewStatus === "pending" && (
+                      {question.status === "pending" && (
                         <Badge variant="outline" className="bg-yellow-50 text-yellow-700 border-yellow-200">
                           <AlertCircle className="w-3 h-3 mr-1" />
                           待審核
                         </Badge>
                       )}
-                      {question.reviewStatus === "approved" && (
+                      {question.status === "approved" && (
                         <Badge variant="outline" className="bg-green-50 text-green-700 border-green-200">
                           <Check className="w-3 h-3 mr-1" />
                           已審核
                         </Badge>
                       )}
-                      {question.reviewStatus === "rejected" && (
+                      {question.status === "rejected" && (
                         <Badge variant="outline" className="bg-red-50 text-red-700 border-red-200">
                           <X className="w-3 h-3 mr-1" />
                           已拒絕
@@ -444,7 +444,7 @@ export function QuestionBankManagement() {
                     </div>
 
                     {/* 審核按鈕（僅待審核狀態顯示） */}
-                    {question.reviewStatus === "pending" && (
+                    {question.status === "pending" && (
                       <div className="flex gap-2">
                         <Button
                           variant="outline"
