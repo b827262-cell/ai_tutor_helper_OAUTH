@@ -3991,5 +3991,217 @@ ${pdf.extractedContent.substring(0, 3000)}
   
   // ==================== AI 智能推薦系統 ====================
   recommendation: recommendationRouter,
+  
+  // ==================== 練習考試系統 ====================
+  practiceExams: router({
+    // 獲取練習考卷列表
+    list: publicProcedure
+      .input(
+        z
+          .object({
+            status: z.enum(["draft", "published", "archived"]).optional(),
+            category: z.string().optional(),
+            subject: z.string().optional(),
+            year: z.number().optional(),
+          })
+          .optional()
+      )
+      .query(async ({ input }) => {
+        return await db.getPracticeExams(input);
+      }),
+
+    // 獲取練習考卷詳情
+    getById: publicProcedure
+      .input(z.object({ id: z.number() }))
+      .query(async ({ input }) => {
+        return await db.getPracticeExamById(input.id);
+      }),
+
+    // 獲取練習考卷的題目列表
+    getQuestions: publicProcedure
+      .input(z.object({ practiceExamId: z.number() }))
+      .query(async ({ input }) => {
+        return await db.getPracticeExamQuestions(input.practiceExamId);
+      }),
+
+    // 創建練習考卷（管理員）
+    create: protectedProcedure
+      .input(
+        z.object({
+          title: z.string(),
+          description: z.string().optional(),
+          category: z.string().optional(),
+          subject: z.string().optional(),
+          year: z.number().optional(),
+          difficulty: z.enum(["easy", "medium", "hard"]).optional(),
+          timeLimit: z.number().optional(),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        // 只有管理員和教務可以創建考卷
+        if (ctx.user.role !== "admin" && ctx.user.role !== "academic_affairs") {
+          throw new Error("僅限管理員和教務使用");
+        }
+
+        const examId = await db.createPracticeExam(input);
+        return { success: true, examId };
+      }),
+
+    // 更新練習考卷（管理員）
+    update: protectedProcedure
+      .input(
+        z.object({
+          id: z.number(),
+          title: z.string().optional(),
+          description: z.string().optional(),
+          category: z.string().optional(),
+          subject: z.string().optional(),
+          year: z.number().optional(),
+          difficulty: z.enum(["easy", "medium", "hard"]).optional(),
+          timeLimit: z.number().optional(),
+          status: z.enum(["draft", "published", "archived"]).optional(),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        if (ctx.user.role !== "admin" && ctx.user.role !== "academic_affairs") {
+          throw new Error("僅限管理員和教務使用");
+        }
+
+        const { id, ...data } = input;
+        const exam = await db.updatePracticeExam(id, data);
+        return { success: true, exam };
+      }),
+
+    // 刪除練習考卷（管理員）
+    delete: protectedProcedure
+      .input(z.object({ id: z.number() }))
+      .mutation(async ({ ctx, input }) => {
+        if (ctx.user.role !== "admin" && ctx.user.role !== "academic_affairs") {
+          throw new Error("僅限管理員和教務使用");
+        }
+
+        await db.deletePracticeExam(input.id);
+        return { success: true };
+      }),
+
+    // 發布練習考卷（管理員）
+    publish: protectedProcedure
+      .input(z.object({ id: z.number() }))
+      .mutation(async ({ ctx, input }) => {
+        if (ctx.user.role !== "admin" && ctx.user.role !== "academic_affairs") {
+          throw new Error("僅限管理員和教務使用");
+        }
+
+        const exam = await db.publishPracticeExam(input.id);
+        return { success: true, exam };
+      }),
+
+    // 添加題目到練習考卷（管理員）
+    addQuestion: protectedProcedure
+      .input(
+        z.object({
+          practiceExamId: z.number(),
+          questionId: z.number(),
+          questionNumber: z.number(),
+          score: z.number().optional(),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        if (ctx.user.role !== "admin" && ctx.user.role !== "academic_affairs") {
+          throw new Error("僅限管理員和教務使用");
+        }
+
+        const id = await db.addQuestionToPracticeExam(input);
+        return { success: true, id };
+      }),
+
+    // 批量添加題目到練習考卷（管理員）
+    batchAddQuestions: protectedProcedure
+      .input(
+        z.object({
+          practiceExamId: z.number(),
+          questionIds: z.array(z.number()),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        if (ctx.user.role !== "admin" && ctx.user.role !== "academic_affairs") {
+          throw new Error("僅限管理員和教務使用");
+        }
+
+        await db.batchAddQuestionsToPracticeExam(
+          input.practiceExamId,
+          input.questionIds
+        );
+        return { success: true };
+      }),
+
+    // 從練習考卷中移除題目（管理員）
+    removeQuestion: protectedProcedure
+      .input(z.object({ id: z.number() }))
+      .mutation(async ({ ctx, input }) => {
+        if (ctx.user.role !== "admin" && ctx.user.role !== "academic_affairs") {
+          throw new Error("僅限管理員和教務使用");
+        }
+
+        await db.removeQuestionFromPracticeExam(input.id);
+        return { success: true };
+      }),
+
+    // 開始練習（創建練習記錄）
+    start: protectedProcedure
+      .input(
+        z.object({
+          practiceExamId: z.number(),
+          totalScore: z.number(),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        const recordId = await db.startPracticeRecord({
+          userId: ctx.user.id,
+          practiceExamId: input.practiceExamId,
+          totalScore: input.totalScore,
+        });
+        return { success: true, recordId };
+      }),
+
+    // 提交練習（計算分數）
+    submit: protectedProcedure
+      .input(
+        z.object({
+          recordId: z.number(),
+          answers: z.array(
+            z.object({
+              questionId: z.number(),
+              userAnswer: z.string(),
+              timeSpent: z.number().optional(),
+            })
+          ),
+        })
+      )
+      .mutation(async ({ input }) => {
+        const result = await db.submitPracticeRecord(
+          input.recordId,
+          input.answers
+        );
+        return { success: true, result };
+      }),
+
+    // 獲取我的練習記錄
+    getMyRecords: protectedProcedure.query(async ({ ctx }) => {
+      return await db.getUserPracticeRecords(ctx.user.id);
+    }),
+
+    // 獲取練習記錄詳情
+    getRecordById: protectedProcedure
+      .input(z.object({ recordId: z.number() }))
+      .query(async ({ input }) => {
+        return await db.getPracticeRecordById(input.recordId);
+      }),
+
+    // 獲取練習統計數據
+    getStatistics: protectedProcedure.query(async ({ ctx }) => {
+      return await db.getPracticeStatistics(ctx.user.id);
+    }),
+  }),
 });
 export type AppRouter = typeof appRouter;

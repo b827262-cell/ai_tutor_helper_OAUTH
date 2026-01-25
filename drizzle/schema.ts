@@ -901,3 +901,113 @@ export const recommendationLogs = mysqlTable("recommendation_logs", {
 
 export type RecommendationLog = typeof recommendationLogs.$inferSelect;
 export type InsertRecommendationLog = typeof recommendationLogs.$inferInsert;
+
+
+// ==================== 考試練題系統 ====================
+
+// 練習考卷表（組織題目成考卷）
+export const practiceExams = mysqlTable("practice_exams", {
+  id: int("id").autoincrement().primaryKey(),
+  
+  // 基本信息
+  title: varchar("title", { length: 255 }).notNull(), // 考卷標題（例如：114記帳士-會計學概要）
+  description: text("description"), // 考卷描述
+  category: varchar("category", { length: 100 }), // 類別（例如：記帳士、會計師）
+  subject: varchar("subject", { length: 100 }), // 科目（例如：會計學概要、民法）
+  year: int("year"), // 年度（例如：114）
+  
+  // 考試設置
+  difficulty: mysqlEnum("difficulty", ["easy", "medium", "hard"]).default("medium"), // 難度
+  totalQuestions: int("totalQuestions").default(0).notNull(), // 總題數
+  totalScore: int("totalScore").default(100).notNull(), // 總分
+  timeLimit: int("timeLimit"), // 時間限制（分鐘）
+  
+  // 狀態
+  status: mysqlEnum("status", ["draft", "published", "archived"]).default("draft").notNull(), // 狀態
+  
+  // 時間戳記
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (table) => ({
+  categoryIdx: index("category_idx").on(table.category),
+  subjectIdx: index("subject_idx").on(table.subject),
+  statusIdx: index("status_idx").on(table.status),
+  yearIdx: index("year_idx").on(table.year),
+}));
+
+export type PracticeExam = typeof practiceExams.$inferSelect;
+export type InsertPracticeExam = typeof practiceExams.$inferInsert;
+
+// 練習考卷題目關聯表（記錄哪些題目屬於哪張考卷）
+export const practiceExamQuestions = mysqlTable("practice_exam_questions", {
+  id: int("id").autoincrement().primaryKey(),
+  
+  // 關聯
+  practiceExamId: int("practiceExamId").notNull(), // 練習考卷 ID
+  questionId: int("questionId").notNull(), // 題目 ID（來自 examQuestions 表）
+  
+  // 題目信息
+  questionNumber: int("questionNumber").notNull(), // 題號（1, 2, 3...）
+  score: int("score").default(1).notNull(), // 分數
+  
+  // 時間戳記
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (table) => ({
+  practiceExamIdIdx: index("practiceExamId_idx").on(table.practiceExamId),
+  questionIdIdx: index("questionId_idx").on(table.questionId),
+}));
+
+export type PracticeExamQuestion = typeof practiceExamQuestions.$inferSelect;
+export type InsertPracticeExamQuestion = typeof practiceExamQuestions.$inferInsert;
+
+// 練習記錄表
+export const practiceRecords = mysqlTable("practice_records", {
+  id: int("id").autoincrement().primaryKey(),
+  
+  // 關聯
+  userId: int("userId").notNull(), // 用戶 ID
+  practiceExamId: int("practiceExamId").notNull(), // 練習考卷 ID
+  
+  // 測試信息
+  startTime: timestamp("startTime").notNull(), // 開始時間
+  endTime: timestamp("endTime"), // 結束時間
+  totalScore: int("totalScore").notNull(), // 總分
+  userScore: int("userScore").default(0).notNull(), // 用戶得分
+  
+  // 狀態
+  status: mysqlEnum("status", ["in_progress", "completed", "abandoned"]).default("in_progress").notNull(), // 狀態
+  
+  // 時間戳記
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (table) => ({
+  userIdIdx: index("userId_idx").on(table.userId),
+  practiceExamIdIdx: index("practiceExamId_idx").on(table.practiceExamId),
+  statusIdx: index("status_idx").on(table.status),
+}));
+
+export type PracticeRecord = typeof practiceRecords.$inferSelect;
+export type InsertPracticeRecord = typeof practiceRecords.$inferInsert;
+
+// 練習作答記錄表
+export const practiceAnswers = mysqlTable("practice_answers", {
+  id: int("id").autoincrement().primaryKey(),
+  
+  // 關聯
+  practiceRecordId: int("practiceRecordId").notNull(), // 練習記錄 ID
+  questionId: int("questionId").notNull(), // 題目 ID（來自 examQuestions 表）
+  
+  // 作答信息
+  userAnswer: text("userAnswer"), // 用戶答案
+  isCorrect: tinyint("isCorrect").default(0).notNull(), // 是否正確（0=錯誤，1=正確）
+  score: int("score").default(0).notNull(), // 得分
+  timeSpent: int("timeSpent"), // 作答時間（秒）
+  
+  // 時間戳記
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (table) => ({
+  practiceRecordIdIdx: index("practiceRecordId_idx").on(table.practiceRecordId),
+  questionIdIdx: index("questionId_idx").on(table.questionId),
+}));
+
+export type PracticeAnswer = typeof practiceAnswers.$inferSelect;
+export type InsertPracticeAnswer = typeof practiceAnswers.$inferInsert;

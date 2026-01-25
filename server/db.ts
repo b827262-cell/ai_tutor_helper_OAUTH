@@ -59,6 +59,19 @@ import {
   Banner,
   InsertBanner,
   externalResources,
+  practiceExams,
+  PracticeExam,
+  InsertPracticeExam,
+  practiceExamQuestions,
+  PracticeExamQuestion,
+  InsertPracticeExamQuestion,
+  practiceRecords,
+  PracticeRecord,
+  InsertPracticeRecord,
+  practiceAnswers,
+  PracticeAnswer,
+  InsertPracticeAnswer,
+  examQuestions,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 
@@ -590,7 +603,6 @@ import {
   examSubjects,
   ExamSubject,
   InsertExamSubject,
-  examQuestions,
   ExamQuestion,
   InsertExamQuestion,
   userPracticeHistory,
@@ -3377,4 +3389,443 @@ export async function toggleBannerStatus(id: number) {
     .limit(1);
 
   return updated;
+}
+
+
+// ==================== 練習考試系統 ====================
+
+/**
+ * 獲取練習考卷列表
+ */
+export async function getPracticeExams(filters?: {
+  status?: "draft" | "published" | "archived";
+  category?: string;
+  subject?: string;
+  year?: number;
+}) {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database not available");
+  }
+
+  // 應用篩選條件
+  const conditions = [];
+  if (filters?.status) {
+    conditions.push(eq(practiceExams.status, filters.status));
+  }
+  if (filters?.category) {
+    conditions.push(eq(practiceExams.category, filters.category));
+  }
+  if (filters?.subject) {
+    conditions.push(eq(practiceExams.subject, filters.subject));
+  }
+  if (filters?.year) {
+    conditions.push(eq(practiceExams.year, filters.year));
+  }
+
+  let query = db.select().from(practiceExams);
+  if (conditions.length > 0) {
+    query = query.where(and(...conditions)) as any;
+  }
+
+  const exams = await query.orderBy(desc(practiceExams.createdAt));
+  return exams;
+}
+
+/**
+ * 根據 ID 獲取練習考卷詳情
+ */
+export async function getPracticeExamById(id: number) {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database not available");
+  }
+
+  const [exam] = await db
+    .select()
+    .from(practiceExams)
+    .where(eq(practiceExams.id, id))
+    .limit(1);
+
+  return exam;
+}
+
+/**
+ * 創建練習考卷
+ */
+export async function createPracticeExam(data: {
+  title: string;
+  description?: string;
+  category?: string;
+  subject?: string;
+  year?: number;
+  difficulty?: "easy" | "medium" | "hard";
+  timeLimit?: number;
+}) {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database not available");
+  }
+
+  const [result] = await db.insert(practiceExams).values(data);
+  return result.insertId;
+}
+
+/**
+ * 更新練習考卷
+ */
+export async function updatePracticeExam(
+  id: number,
+  data: {
+    title?: string;
+    description?: string;
+    category?: string;
+    subject?: string;
+    year?: number;
+    difficulty?: "easy" | "medium" | "hard";
+    timeLimit?: number;
+    status?: "draft" | "published" | "archived";
+  }
+) {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database not available");
+  }
+
+  await db.update(practiceExams).set(data).where(eq(practiceExams.id, id));
+
+  return getPracticeExamById(id);
+}
+
+/**
+ * 刪除練習考卷
+ */
+export async function deletePracticeExam(id: number) {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database not available");
+  }
+
+  // 刪除考卷相關的題目關聯
+  await db
+    .delete(practiceExamQuestions)
+    .where(eq(practiceExamQuestions.practiceExamId, id));
+
+  // 刪除考卷
+  await db.delete(practiceExams).where(eq(practiceExams.id, id));
+}
+
+/**
+ * 發布練習考卷
+ */
+export async function publishPracticeExam(id: number) {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database not available");
+  }
+
+  await db
+    .update(practiceExams)
+    .set({ status: "published" })
+    .where(eq(practiceExams.id, id));
+
+  return getPracticeExamById(id);
+}
+
+/**
+ * 獲取練習考卷的題目列表
+ */
+export async function getPracticeExamQuestions(practiceExamId: number) {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database not available");
+  }
+
+  // 聯合查詢練習考卷題目關聯表和題目表
+  const questions = await db
+    .select({
+      id: practiceExamQuestions.id,
+      practiceExamId: practiceExamQuestions.practiceExamId,
+      questionId: practiceExamQuestions.questionId,
+      questionNumber: practiceExamQuestions.questionNumber,
+      score: practiceExamQuestions.score,
+      // 題目詳情
+      questionText: examQuestions.questionText,
+      questionType: examQuestions.questionType,
+      optionA: examQuestions.optionA,
+      optionB: examQuestions.optionB,
+      optionC: examQuestions.optionC,
+      optionD: examQuestions.optionD,
+      correctAnswer: examQuestions.correctAnswer,
+      explanation: examQuestions.explanation,
+    })
+    .from(practiceExamQuestions)
+    .leftJoin(
+      examQuestions,
+      eq(practiceExamQuestions.questionId, examQuestions.id)
+    )
+    .where(eq(practiceExamQuestions.practiceExamId, practiceExamId))
+    .orderBy(asc(practiceExamQuestions.questionNumber));
+
+  return questions;
+}
+
+/**
+ * 添加題目到練習考卷
+ */
+export async function addQuestionToPracticeExam(data: {
+  practiceExamId: number;
+  questionId: number;
+  questionNumber: number;
+  score?: number;
+}) {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database not available");
+  }
+
+  const [result] = await db.insert(practiceExamQuestions).values(data);
+  return result.insertId;
+}
+
+/**
+ * 批量添加題目到練習考卷
+ */
+export async function batchAddQuestionsToPracticeExam(
+  practiceExamId: number,
+  questionIds: number[]
+) {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database not available");
+  }
+
+  // 創建批量插入數據
+  const values = questionIds.map((questionId, index) => ({
+    practiceExamId,
+    questionId,
+    questionNumber: index + 1,
+    score: 1,
+  }));
+
+  await db.insert(practiceExamQuestions).values(values);
+
+  // 更新考卷的總題數和總分
+  await db
+    .update(practiceExams)
+    .set({
+      totalQuestions: questionIds.length,
+      totalScore: questionIds.length,
+    })
+    .where(eq(practiceExams.id, practiceExamId));
+}
+
+/**
+ * 從練習考卷中移除題目
+ */
+export async function removeQuestionFromPracticeExam(id: number) {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database not available");
+  }
+
+  await db.delete(practiceExamQuestions).where(eq(practiceExamQuestions.id, id));
+}
+
+/**
+ * 開始練習（創建練習記錄）
+ */
+export async function startPracticeRecord(data: {
+  userId: number;
+  practiceExamId: number;
+  totalScore: number;
+}) {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database not available");
+  }
+
+  const [result] = await db.insert(practiceRecords).values({
+    ...data,
+    startTime: new Date(),
+    status: "in_progress",
+  });
+
+  return result.insertId;
+}
+
+/**
+ * 提交練習（計算分數）
+ */
+export async function submitPracticeRecord(
+  recordId: number,
+  answers: Array<{
+    questionId: number;
+    userAnswer: string;
+    timeSpent?: number;
+  }>
+) {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database not available");
+  }
+
+  // 獲取練習記錄
+  const [record] = await db
+    .select()
+    .from(practiceRecords)
+    .where(eq(practiceRecords.id, recordId))
+    .limit(1);
+
+  if (!record) {
+    throw new Error("Practice record not found");
+  }
+
+  // 獲取考卷的所有題目
+  const questions = await getPracticeExamQuestions(record.practiceExamId);
+
+  // 計算分數
+  let totalScore = 0;
+  const answerRecords = [];
+
+  for (const answer of answers) {
+    const question = questions.find((q) => q.questionId === answer.questionId);
+    if (!question) continue;
+
+    const isCorrect =
+      answer.userAnswer.trim().toUpperCase() ===
+      question.correctAnswer?.trim().toUpperCase();
+    const score = isCorrect ? question.score : 0;
+    totalScore += score;
+
+    answerRecords.push({
+      practiceRecordId: recordId,
+      questionId: answer.questionId,
+      userAnswer: answer.userAnswer,
+      isCorrect: isCorrect ? 1 : 0,
+      score,
+      timeSpent: answer.timeSpent,
+    });
+  }
+
+  // 保存作答記錄
+  if (answerRecords.length > 0) {
+    await db.insert(practiceAnswers).values(answerRecords);
+  }
+
+  // 更新練習記錄
+  await db
+    .update(practiceRecords)
+    .set({
+      endTime: new Date(),
+      userScore: totalScore,
+      status: "completed",
+    })
+    .where(eq(practiceRecords.id, recordId));
+
+  return {
+    recordId,
+    totalScore: record.totalScore,
+    userScore: totalScore,
+    correctCount: answerRecords.filter((a) => a.isCorrect === 1).length,
+    totalCount: answerRecords.length,
+  };
+}
+
+/**
+ * 獲取用戶的練習記錄列表
+ */
+export async function getUserPracticeRecords(userId: number) {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database not available");
+  }
+
+  const records = await db
+    .select({
+      id: practiceRecords.id,
+      practiceExamId: practiceRecords.practiceExamId,
+      startTime: practiceRecords.startTime,
+      endTime: practiceRecords.endTime,
+      totalScore: practiceRecords.totalScore,
+      userScore: practiceRecords.userScore,
+      status: practiceRecords.status,
+      createdAt: practiceRecords.createdAt,
+      // 考卷信息
+      examTitle: practiceExams.title,
+      examCategory: practiceExams.category,
+      examSubject: practiceExams.subject,
+    })
+    .from(practiceRecords)
+    .leftJoin(
+      practiceExams,
+      eq(practiceRecords.practiceExamId, practiceExams.id)
+    )
+    .where(eq(practiceRecords.userId, userId))
+    .orderBy(desc(practiceRecords.createdAt));
+
+  return records;
+}
+
+/**
+ * 獲取練習記錄詳情
+ */
+export async function getPracticeRecordById(recordId: number) {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database not available");
+  }
+
+  const [record] = await db
+    .select()
+    .from(practiceRecords)
+    .where(eq(practiceRecords.id, recordId))
+    .limit(1);
+
+  if (!record) {
+    return null;
+  }
+
+  // 獲取作答記錄
+  const answers = await db
+    .select()
+    .from(practiceAnswers)
+    .where(eq(practiceAnswers.practiceRecordId, recordId));
+
+  return {
+    ...record,
+    answers,
+  };
+}
+
+/**
+ * 獲取練習統計數據
+ */
+export async function getPracticeStatistics(userId: number) {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database not available");
+  }
+
+  // 獲取所有已完成的練習記錄
+  const records = await db
+    .select()
+    .from(practiceRecords)
+    .where(
+      and(
+        eq(practiceRecords.userId, userId),
+        eq(practiceRecords.status, "completed")
+      )
+    );
+
+  const totalPractices = records.length;
+  const totalScore = records.reduce((sum, r) => sum + r.userScore, 0);
+  const averageScore =
+    totalPractices > 0 ? Math.round(totalScore / totalPractices) : 0;
+
+  return {
+    totalPractices,
+    averageScore,
+    totalScore,
+  };
 }
