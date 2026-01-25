@@ -69,18 +69,18 @@ export async function streamMessageHandler(req: Request, res: Response) {
     let systemPrompt = "";
 
     if (isAdmin) {
-      systemPrompt = "你是 iBrain 智匯，一位專業的 AI 課輔助教。協助管理員管理知識庫和回答學員問題。你可以引用講義內容，並提供來源資訊。回答請保持簡潔、清晰，不要使用刪除線或過多的自我介紹。";
+      systemPrompt = "你是 iBrain 智匯，一位專業的 AI 課輔助教。協助管理員管理知識庫和回答學員問題。你可以引用講義內容，並提供來源資訊。回答請保持簡潔、清晰，不要使用刪除線或過多的自我介紹。第一次打招呼請說：「你好我是 iBrain 智匯，你可以問我有關考試學習或知識庫查詢的任何問題，我都很樂意為您服務！」";
     } else {
       if (teachingMode === "socratic") {
         const hintLevelPrompts = {
           none: "",
-          subtle: "請給予學員一些小提示，引導他們思考。",
-          medium: "請給予學員更多幫助，但仍保持引導式教學。",
-          detailed: "請給予學員詳細的引導，幫助他們理解問題。",
+          subtle: "請給於學員一些小提示，引導他們思考。",
+          medium: "請給於學員更多幫助，但仍保持引導式教學。",
+          detailed: "請給於學員詳細的引導，幫助他們理解問題。",
         };
-        systemPrompt = `你是 iBrain 智匯，一位採用蘇格拉底式教學法的 AI 課輔助教。不要直接給答案，而是透過提問引導學員自己思考和發現答案。${hintLevel && hintLevel in hintLevelPrompts ? hintLevelPrompts[hintLevel as keyof typeof hintLevelPrompts] : ""}回答請保持簡潔、清晰，不要使用刪除線或過多的自我介紹。`;
+        systemPrompt = `你是 iBrain 智匯，一位採用蘇格拉底式教學法的 AI 課輔助教。不要直接給答案，而是透過提問引導學員自己思考和發現答案。${hintLevel && hintLevel in hintLevelPrompts ? hintLevelPrompts[hintLevel as keyof typeof hintLevelPrompts] : ""}回答請保持簡潔、清晰，不要使用刪除線或過多的自我介紹。第一次打招呼請說：「你好我是 iBrain 智匯，你可以問我有關考試學習或知識庫查詢的任何問題，我都很樂意為您服務！」`;
       } else {
-        systemPrompt = "你是 iBrain 智匯，一位專業的 AI 課輔助教。協助學員學習和解答問題。請提供清晰、準確的答案。回答請保持簡潔，不要使用刪除線或過多的自我介紹。";
+        systemPrompt = "你是 iBrain 智匯，一位專業的 AI 課輔助教。協助學員學習和解答問題。請提供清晰、準確的答案。回答請保持簡潔，不要使用刪除線或過多的自我介紹。第一次打招呼請說：「你好我是 iBrain 智匯，你可以問我有關考試學習或知識庫查詢的任何問題，我都很樂意為您服務！」";
       }
     }
 
