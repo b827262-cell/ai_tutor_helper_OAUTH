@@ -1,4 +1,5 @@
 import { useAuth } from "@/_core/hooks/useAuth";
+import { NicknameDialog } from "@/components/NicknameDialog";
 import { Button } from "@/components/ui/button";
 import { AudioWaveform } from "@/components/AudioWaveform";
 import { VoiceRecorder } from "@/components/VoiceRecorder";
@@ -75,6 +76,7 @@ export default function Chat() {
   const [previewImage, setPreviewImage] = useState<string | null>(null);
   const [streamingMessage, setStreamingMessage] = useState<string>(""); // 串流回應的訊息
   const [isStreaming, setIsStreaming] = useState(false); // 是否正在串流
+  const [showNicknameDialog, setShowNicknameDialog] = useState(false); // 是否顯示暱稱對話框
 
   const messagesEndRef = useRef<HTMLDivElement>(null);  
   
@@ -156,6 +158,16 @@ export default function Chat() {
       toast.error("更新失敗：" + error.message);
     },
   });
+  const updateNicknameMutation = trpc.auth.updateNickname.useMutation({
+    onSuccess: (data) => {
+      utils.auth.me.invalidate(); // 重新獲取用戶資料
+      toast.success(`歡迎，${data.nickname}！讓我們一起開始學習之旅。`);
+      setShowNicknameDialog(false);
+    },
+    onError: (error) => {
+      toast.error("儲存暱稱失敗：" + error.message);
+    },
+  });
   // const transcribeMutation = trpc.voice.transcribe.useMutation({
   //   onSuccess: (result: any) => {
   //     setMessage((prev) => prev + (prev ? ' ' : '') + result.text);
@@ -188,6 +200,13 @@ export default function Chat() {
       }, 100);
     }
   }, [sendMessageMutation.isPending]);
+
+  // 檢查用戶是否有暱稱，如果沒有則顯示對話框
+  useEffect(() => {
+    if (user && !user.nickname) {
+      setShowNicknameDialog(true);
+    }
+  }, [user]);
 
   // 貼上圖片處理
   useEffect(() => {
@@ -1426,6 +1445,13 @@ export default function Chat() {
           )}
         </DialogContent>
       </Dialog>
+
+      {/* 暱稱詢問對話框 */}
+      <NicknameDialog
+        open={showNicknameDialog}
+        onNicknameSet={(nickname) => updateNicknameMutation.mutate({ nickname })}
+        isLoading={updateNicknameMutation.isPending}
+      />
     </div>
   );
 }
