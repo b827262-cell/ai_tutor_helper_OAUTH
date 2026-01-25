@@ -22,8 +22,15 @@ RUN pnpm build
 FROM node:22-alpine
 WORKDIR /app
 
-# Install system dependencies for PDF processing
-RUN apk add --no-cache poppler-utils
+# Install system dependencies for PDF processing and Puppeteer
+RUN apk add --no-cache \
+    poppler-utils \
+    chromium \
+    nss \
+    freetype \
+    harfbuzz \
+    ca-certificates \
+    ttf-freefont
 
 # Install pnpm
 RUN npm install -g pnpm@10.4.1
@@ -34,6 +41,10 @@ COPY patches ./patches
 
 # Install all dependencies (including devDependencies needed for vite)
 RUN pnpm install --frozen-lockfile
+
+# Set Puppeteer to use system Chromium
+ENV PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium-browser
+ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true
 
 # Copy built files from builder (backend + frontend)
 COPY --from=frontend-builder /app/dist ./dist

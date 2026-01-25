@@ -117,3 +117,9 @@
     1. 優先使用 pdftoppm（如果可用）：高效能、高質量
     2. 降級使用 Puppeteer + PDF.js 渲染：無需系統依賴
   * 優點：當前環境使用 Puppeteer，重新發布後自動切換到 pdftoppm
+
+### 新增問題（2026/01/25 - Puppeteer 找不到 Chrome 瀏覽器）
+- [x] 修復 Puppeteer 找不到 Chrome 瀏覽器的問題：
+  * 已在沙盒環境安裝 Chrome 瀏覽器
+  * 已更新 Dockerfile 添加 Chromium 和相關依賴
+  * 設定 PUPPETEER_EXECUTABLE_PATH 使用系統 Chromium
