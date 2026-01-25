@@ -313,22 +313,31 @@ export function KnowledgeBase() {
     }
   };
 
-  // 批次拆解 mutation
-  const batchExtractQuestionsMutation = trpc.knowledgeBase.batchExtractQuestions.useMutation({
+  // 保存拆解的題目 mutation
+  const saveExtractedQuestionsMutation = trpc.knowledgeBase.saveExtractedQuestions.useMutation({
     onSuccess: (data) => {
+      console.log('[saveExtractedQuestions] 保存成功:', data);
+    },
+    onError: (error) => {
+      console.error('[saveExtractedQuestions] 保存失敗:', error);
+    },
+  });
+
+  // 批次拂解 mutation
+  const batchExtractQuestionsMutation = trpc.knowledgeBase.batchExtractQuestions.useMutation({
+    onSuccess: async (data) => {
       console.log('[batchExtractQuestions] API 返回数据：', data);
-      console.log('[batchExtractQuestions] pdfInfo:', data.pdfInfo);
       console.log('[batchExtractQuestions] pdfInfos:', data.pdfInfos);
       console.log('[batchExtractQuestions] previewQuestions 数量:', data.previewQuestions?.length);
-      console.log('[batchExtractQuestions] validationSummary:', data.validationSummary);
 
       if (data.success && data.previewQuestions && data.previewQuestions.length > 0) {
         // 顯示詳細統計
         const summary = data.validationSummary;
-        const statsMessage = `✅ 成功拆解：${summary.valid} 題 | ⚠️ 需審核：${summary.needsReview} 題 | ❌ 不完整：${summary.incomplete} 題`;
-        toast.success(`${data.message}\n${statsMessage}`, {
-          duration: 5000, // 5 秒
+        const statsMessage = `✅ 成功拂解：${summary.valid} 題 | ⚠️ 需審核：${summary.needsReview} 題 | ❌ 不完整：${summary.incomplete} 題`;
+        toast.success(`批次拂解完成！\n${statsMessage}`, {
+          duration: 5000,
         });
+        
         // 如果有失敗的 PDF，顯示額外提示
         if (data.failureCount && data.failureCount > 0) {
           setTimeout(() => {
@@ -336,19 +345,66 @@ export function KnowledgeBase() {
           }, 1000);
         }
         
-        // 設置預覽數據（使用 pdfInfos[0] 作為 pdfInfo）
-        const pdfInfo = data.pdfInfo || (data.pdfInfos && data.pdfInfos.length > 0 ? data.pdfInfos[0] : null);
-        setPreviewData({
-          ...data,
-          pdfInfo: pdfInfo,
+        // 按 PDF 分組題目
+        const questionsByPdf = new Map<number, any[]>();
+        data.previewQuestions.forEach((q: any) => {
+          if (!questionsByPdf.has(q.pdfId)) {
+            questionsByPdf.set(q.pdfId, []);
+          }
+          questionsByPdf.get(q.pdfId)!.push(q);
         });
-        // 打開預覽對話框
-        setIsPreviewDialogOpen(true);
+        
+        // 逐個 PDF 保存題目
+        toast.info(`正在保存題目到數據庫...`);
+        let savedCount = 0;
+        let failedCount = 0;
+        
+        for (const [pdfId, questions] of Array.from(questionsByPdf.entries())) {
+          try {
+            await saveExtractedQuestionsMutation.mutateAsync({
+              pdfId,
+              questions: questions.map((q: any) => ({
+                number: q.number,
+                question: q.question,
+                type: q.type,
+                score: q.score,
+                optionA: q.optionA,
+                optionB: q.optionB,
+                optionC: q.optionC,
+                optionD: q.optionD,
+                correctAnswer: q.correctAnswer,
+                hasImage: q.hasImage,
+                imageDescription: q.imageDescription,
+                isGroupQuestion: q.isGroupQuestion,
+                groupStem: q.groupStem,
+                requiresDrawing: q.requiresDrawing,
+                validationStatus: q.validationStatus,
+                validationIssues: q.validationIssues,
+                validationWarnings: q.validationWarnings,
+                category: q.category,
+              })),
+            });
+            savedCount++;
+          } catch (error) {
+            console.error(`[batchExtractQuestions] 保存 PDF ${pdfId} 的題目失敗:`, error);
+            failedCount++;
+          }
+        }
+        
+        // 顯示最終結果
+        if (failedCount === 0) {
+          toast.success(`✅ 成功保存 ${savedCount} 個 PDF 的題目！`);
+        } else {
+          toast.warning(`部分成功：${savedCount} 個 PDF 保存成功，${failedCount} 個失敗`);
+        }
+        
+        // 刷新列表
+        refetch();
       }
       
       setIsBatchExtracting(false);
       setBatchProgress({ current: 0, total: 0, status: 'idle' });
-      setExtractingPdfIds(new Set()); // 清除正在拂解的 PDF ID
+      setExtractingPdfIds(new Set());
       
       // 添加到歷史記錄
       if (data.totalCount && data.totalCount > 0) {
