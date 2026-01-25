@@ -66,7 +66,13 @@ export default function Chat() {
   const [showCamera, setShowCamera] = useState(false);
   // 錄音功能已移除，統一使用 VoiceRecorder 組件
   // 桁面版預設展開，移動版預設收合
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useState(() => {
+    // 在初始化時檢查螢幕寬度，桁面版（>= 768px）預設展開
+    if (typeof window !== 'undefined') {
+      return window.innerWidth >= 768;
+    }
+    return false;
+  });
   const [imageRotations, setImageRotations] = useState<Record<string, number>>({});
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [conversationToDelete, setConversationToDelete] = useState<number | null>(null);
@@ -995,7 +1001,7 @@ export default function Chat() {
                 </div>
               )}
 
-              <div className="h-full p-4 pb-[300px] md:pb-32">
+              <div className="h-full p-4 pb-40">
                 {messagesQuery.isLoading ? (
                   <div className="flex items-center justify-center h-full">
                     <Loader2 className="w-8 h-8 animate-spin" />
