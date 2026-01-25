@@ -697,24 +697,24 @@ export default function Chat() {
 
   return (
     <div className="flex h-screen bg-background">
-      {/* 遮罩層（手機版） */}
+      {/* 遮罩層（全平台） */}
       {sidebarOpen && (
         <div 
-          className="fixed inset-0 bg-black/50 z-40 md:hidden" 
+          className="fixed inset-0 bg-black/50 z-40" 
           onClick={() => setSidebarOpen(false)}
         />
       )}
       
-      {/* 側邊欄 */}
-      <div className={`w-80 border-r border-border flex flex-col h-screen overflow-hidden transition-transform duration-300 md:translate-x-0 ${
+      {/* 側邊欄（全平台可收合） */}
+      <div className={`w-80 border-r border-border flex flex-col h-screen overflow-hidden bg-background fixed inset-y-0 left-0 z-50 transition-transform duration-300 ${
         sidebarOpen ? 'translate-x-0' : '-translate-x-full'
-      } fixed md:relative md:z-0 z-50 bg-background`}>
+      }`}>
         {/* 側邊欄標題 */}
         <div className="p-4 border-b border-border">
           <div className="flex items-center justify-between mb-4">
             <h2 className="text-lg font-semibold">iBrain智能助教</h2>
             <div className="flex gap-2">
-              <Button variant="ghost" size="icon" className="md:hidden" onClick={() => setSidebarOpen(false)}>
+              <Button variant="ghost" size="icon" onClick={() => setSidebarOpen(false)}>
                 <X className="w-4 h-4" />
               </Button>
               <Button variant="ghost" size="icon" onClick={() => setLocation("/")}>
@@ -909,7 +909,6 @@ export default function Chat() {
               <Button 
                 variant="ghost" 
                 size="icon" 
-                className="md:hidden" 
                 onClick={() => setSidebarOpen(true)}
               >
                 <Menu className="w-5 h-5" />

@@ -80,8 +80,8 @@ export function TextBannerCarousel() {
           onClick={() => handleBannerClick(currentBanner.linkUrl)}
         >
           {/* 標題 */}
-          <div className="flex-1">
-            <div className="flex items-center gap-2">
+          <div className="flex-1 text-center">
+            <div className="flex items-center justify-center gap-2">
               <span className="font-medium text-sm text-foreground">
                 {currentBanner.title}
               </span>
