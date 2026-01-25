@@ -10,6 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Loader2, Plus, Edit, Trash2, Home, BookOpen } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/_core/hooks/useAuth";
+import Navbar from "@/components/Navbar";
 
 export default function AdminCategories() {
   const [, setLocation] = useLocation();
@@ -205,7 +206,10 @@ export default function AdminCategories() {
 
   return (
     <div className="min-h-screen bg-background">
-      {/* 頂部導航 */}
+      {/* 主導航列 */}
+      <Navbar />
+      
+      {/* 管理後台子導航 */}
       <nav className="border-b bg-card">
         <div className="container mx-auto px-4 py-4 flex items-center justify-between">
           <div className="flex items-center gap-4">
