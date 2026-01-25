@@ -222,8 +222,8 @@ export default function QuestionEditor() {
         </div>
 
         {/* 右側：題目列表 */}
-        <div className="w-1/2 flex flex-col">
-          <ScrollArea className="flex-1">
+        <div className="w-1/2 flex flex-col overflow-hidden">
+          <ScrollArea className="flex-1 h-full">
             <div className="p-4 space-y-3">
               {questions && questions.length > 0 ? (
                 questions.map((question: Question) => (

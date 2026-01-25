@@ -422,3 +422,16 @@
 - [x] 修復上傳完成後對話框不自動關閉的問題
   * 在 handleUpload 函數的最後添加 setIsUploadDialogOpen(false)
   * 確保對話框在所有文件上傳完成後自動關閉
+
+### 緊急修復 - 題目編輯頁面（2026/01/25 - 第二輪）
+- [x] 診斷題目順序、數量和滾動問題
+  * 問題 1：題目順序錯誤（顯示 50、1、2，而不是 1、2、3...） - 原因：db.ts 中按 createdAt 降序排列
+  * 問題 2：只顯示 3 題（PDF 明確寫「本試題共 10 題」） - 可能是 LLM 拆解時只提取了 3 題
+  * 問題 3：右側題目列表無法滾動 - ScrollArea 需要明確的高度限制
+- [x] 修復題目顯示邏輯
+  * 修改 db.ts 中的 listQuestionsFromBank 函數，按 questionNumberInPdf 升序排列
+  * 修改 QuestionEditor.tsx，添加 overflow-hidden 和 h-full 以修復滾動問題
+- [ ] 測試修復結果
+  * 驗證題目順序是否正確
+  * 驗證所有 10 題都顯示（如果只有 3 題，需要重新上傳和拆解 PDF）
+  * 驗證可以滾動查看所有題目

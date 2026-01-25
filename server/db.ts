@@ -1948,7 +1948,12 @@ export async function listQuestionsFromBank(filters?: {
     query = query.where(and(...conditions)) as any;
   }
 
-  return await query.orderBy(desc(questionBank.createdAt));
+  // 按題號或頁碼升序排列，如果沒有題號則按創建時間升序
+  return await query.orderBy(
+    asc(questionBank.questionNumberInPdf),
+    asc(questionBank.pdfPageNumber),
+    asc(questionBank.createdAt)
+  );
 }
 
 /**
