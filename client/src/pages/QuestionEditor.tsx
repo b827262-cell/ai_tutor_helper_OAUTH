@@ -12,7 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { Loader2, ArrowLeft, ChevronDown, ChevronUp, Edit, Save, X } from "lucide-react";
+import { Loader2, ArrowLeft, ChevronDown, ChevronUp, Edit, Save, X, Check, Ban } from "lucide-react";
 import { toast } from "sonner";
 
 interface Question {
@@ -105,6 +105,28 @@ export default function QuestionEditor() {
     },
   });
 
+  // 審核通過 mutation
+  const approveMutation = (trpc.questionBank as any).approve.useMutation({
+    onSuccess: () => {
+      toast.success("已審核通過");
+      refetchQuestions();
+    },
+    onError: (error: any) => {
+      toast.error(`審核失敗：${error.message}`);
+    },
+  });
+
+  // 駁回 mutation
+  const rejectMutation = (trpc.questionBank as any).reject.useMutation({
+    onSuccess: () => {
+      toast.success("已駁回");
+      refetchQuestions();
+    },
+    onError: (error: any) => {
+      toast.error(`駁回失敗：${error.message}`);
+    },
+  });
+
   const handleStartEdit = (question: Question) => {
     setEditingQuestion(question.id);
     setEditForm({
@@ -164,6 +186,19 @@ export default function QuestionEditor() {
         return <Badge variant="outline" className="bg-red-50 text-red-700 border-red-200">不完整</Badge>;
       case "needs_review":
         return <Badge variant="outline" className="bg-yellow-50 text-yellow-700 border-yellow-200">需查看</Badge>;
+      default:
+        return null;
+    }
+  };
+
+  const getReviewStatusBadge = (status: string) => {
+    switch (status) {
+      case "approved":
+        return <Badge variant="outline" className="bg-green-100 text-green-800 border-green-300">✓ 已通過</Badge>;
+      case "rejected":
+        return <Badge variant="outline" className="bg-red-100 text-red-800 border-red-300">✕ 已駁回</Badge>;
+      case "pending":
+        return <Badge variant="outline" className="bg-gray-100 text-gray-800 border-gray-300">⏳ 待審核</Badge>;
       default:
         return null;
     }
@@ -259,6 +294,7 @@ export default function QuestionEditor() {
                         <div className="flex items-center gap-2 flex-wrap">
                           {getQuestionTypeBadge(question.type)}
                           {getValidationBadge(question.validationStatus)}
+                          {getReviewStatusBadge(question.reviewStatus)}
                         </div>
                         
                         {/* 題幹 */}
@@ -444,6 +480,39 @@ export default function QuestionEditor() {
                                 <ChevronDown className="w-4 h-4" />
                               )}
                             </Button>
+                            {/* 審核按鈕 */}
+                            {question.reviewStatus !== "approved" && (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => approveMutation.mutate({ id: question.id })}
+                                className="hover:bg-green-50 hover:text-green-600"
+                                title="審核通過"
+                                disabled={approveMutation.isPending}
+                              >
+                                {approveMutation.isPending ? (
+                                  <Loader2 className="w-4 h-4 animate-spin" />
+                                ) : (
+                                  <Check className="w-4 h-4" />
+                                )}
+                              </Button>
+                            )}
+                            {question.reviewStatus !== "rejected" && (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => rejectMutation.mutate({ id: question.id })}
+                                className="hover:bg-red-50 hover:text-red-600"
+                                title="駁回"
+                                disabled={rejectMutation.isPending}
+                              >
+                                {rejectMutation.isPending ? (
+                                  <Loader2 className="w-4 h-4 animate-spin" />
+                                ) : (
+                                  <Ban className="w-4 h-4" />
+                                )}
+                              </Button>
+                            )}
                           </>
                         )}
                       </div>

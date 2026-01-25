@@ -2021,6 +2021,7 @@ export async function deleteQuestionBank(id: number) {
 
 /**
  * 搜索題目（根據題目內容或標籤）
+ * 只檢索「已通過」的題目，確保題庫質量
  */
 export async function searchQuestionsInBank(keyword: string) {
   const db = await getDb();
@@ -2030,10 +2031,13 @@ export async function searchQuestionsInBank(keyword: string) {
     .select()
     .from(questionBank)
     .where(
-      or(
-        sql`${questionBank.question} LIKE ${`%${keyword}%`}`,
-        sql`${questionBank.correctAnswer} LIKE ${`%${keyword}%`}`,
-        sql`${questionBank.explanation} LIKE ${`%${keyword}%`}`
+      and(
+        eq(questionBank.reviewStatus, "approved"),
+        or(
+          sql`${questionBank.question} LIKE ${`%${keyword}%`}`,
+          sql`${questionBank.correctAnswer} LIKE ${`%${keyword}%`}`,
+          sql`${questionBank.explanation} LIKE ${`%${keyword}%`}`
+        )
       )
     )
     .orderBy(desc(questionBank.createdAt));
