@@ -54,7 +54,7 @@ export default function Chat() {
   const conversationId = params?.id ? parseInt(params.id) : null;
 
   const [message, setMessage] = useState("");
-  // 只使用 Manus AI (GPT-4o)
+  // 只使用 iBrain 智匯
   const aiModel = "manus";
   const [teachingMode, setTeachingMode] = useState<"direct" | "socratic">("socratic");
   const [hintLevel, setHintLevel] = useState<"none" | "subtle" | "medium" | "detailed">("none");
@@ -928,16 +928,16 @@ export default function Chat() {
       </div>
 
       {/* 對話區域 */}
-      <div className="flex-1 flex flex-col relative">
+      <div className="flex-1 flex flex-col">
         {/* 文字輪播 Banner - 固定在頂部 */}
-        <div className="sticky top-0 z-30 bg-background">
+        <div className="fixed top-0 left-0 right-0 md:left-80 z-30 bg-background">
           <TextBannerCarousel />
         </div>
         
         {conversationId ? (
           <>
             {/* 對話標題 */}
-            <div className="p-4 border-b border-border flex items-center gap-3">
+            <div className="p-4 pt-16 border-b border-border flex items-center gap-3">
               <Button 
                 variant="ghost" 
                 size="icon" 
@@ -1027,7 +1027,7 @@ export default function Chat() {
                                 <div className="flex items-center gap-1 text-xs text-muted-foreground">
                                     <>
                                     <Cloud className="w-3 h-3" />
-                                    <span>Manus AI (gemini-2.5-flash)</span>
+                                    <span>iBrain 智匯</span>
                                   </>
                                 </div>
                               )}
@@ -1121,7 +1121,7 @@ export default function Chat() {
                             <div className="flex items-start gap-2 mb-2">
                               <div className="flex items-center gap-1 text-xs text-muted-foreground">
                                 <Cloud className="w-3 h-3" />
-                                <span>Manus AI (gemini-2.5-flash)</span>
+                                <span>iBrain 智匯</span>
                               </div>
                             </div>
                             <MarkdownWithMath>{streamingMessage}</MarkdownWithMath>

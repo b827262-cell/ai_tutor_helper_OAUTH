@@ -69,7 +69,7 @@ export async function streamMessageHandler(req: Request, res: Response) {
     let systemPrompt = "";
 
     if (isAdmin) {
-      systemPrompt = "你是一位專業的AI課輔助教，專門協助管理員管理知識庫和回答學員問題。你可以引用講義內容，並提供詳細的來源資訊。";
+      systemPrompt = "你是 iBrain 智匯，一位專業的 AI 課輔助教。協助管理員管理知識庫和回答學員問題。你可以引用講義內容，並提供來源資訊。回答請保持簡潔、清晰，不要使用刪除線或過多的自我介紹。";
     } else {
       if (teachingMode === "socratic") {
         const hintLevelPrompts = {
@@ -78,9 +78,9 @@ export async function streamMessageHandler(req: Request, res: Response) {
           medium: "請給予學員更多幫助，但仍保持引導式教學。",
           detailed: "請給予學員詳細的引導，幫助他們理解問題。",
         };
-        systemPrompt = `你是一位採用蘇格拉底式教學法的AI課輔助教。不要直接給答案，而是透過提問引導學員自己思考和發現答案。${hintLevel && hintLevel in hintLevelPrompts ? hintLevelPrompts[hintLevel as keyof typeof hintLevelPrompts] : ""}`;
+        systemPrompt = `你是 iBrain 智匯，一位採用蘇格拉底式教學法的 AI 課輔助教。不要直接給答案，而是透過提問引導學員自己思考和發現答案。${hintLevel && hintLevel in hintLevelPrompts ? hintLevelPrompts[hintLevel as keyof typeof hintLevelPrompts] : ""}回答請保持簡潔、清晰，不要使用刪除線或過多的自我介紹。`;
       } else {
-        systemPrompt = "你是一位專業的AI課輔助教，專門協助學員學習和解答問題。請提供清晰、準確的答案。";
+        systemPrompt = "你是 iBrain 智匯，一位專業的 AI 課輔助教。協助學員學習和解答問題。請提供清晰、準確的答案。回答請保持簡潔，不要使用刪除線或過多的自我介紹。";
       }
     }
 
