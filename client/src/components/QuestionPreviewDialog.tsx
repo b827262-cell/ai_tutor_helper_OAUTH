@@ -3,7 +3,7 @@
  * 顯示拆解的題目列表，讓用戶確認後再儲存
  */
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "./ui/dialog";
 import { Button } from "./ui/button";
 import { Checkbox } from "./ui/checkbox";
@@ -71,6 +71,12 @@ export function QuestionPreviewDialog({
   );
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
   const [editedQuestions, setEditedQuestions] = useState<PreviewQuestion[]>(previewQuestions);
+
+  // 當 previewQuestions 變化時，重新初始化 selectedQuestions 和 editedQuestions
+  useEffect(() => {
+    setSelectedQuestions(new Set(previewQuestions.map((_, index) => index)));
+    setEditedQuestions(previewQuestions);
+  }, [previewQuestions]);
 
   const saveQuestionsMutation = trpc.knowledgeBase.saveExtractedQuestions.useMutation({
     onSuccess: (data) => {

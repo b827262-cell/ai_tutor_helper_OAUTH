@@ -140,3 +140,12 @@
   * 可能原因：LLM 在解析 PDF 文字時識別錯誤
   * 解決方案：優化 LLM 提示詞，改善題號和選項的識別準確率
   * 實施細節：明確指示題號格式（"1."、"2."、"3."），強調選項必須完整提取，提供具體的輸入輸出範例，同時更新單一拆解和批次拆解的 LLM 提示詞
+
+### 新增問題（2026/01/25 - 題目保存和顯示問題）
+- [x] 修復題目保存和顯示問題：拆解 50 題但只保存/顯示 4 題
+  * 現象：預覽對話框顯示「共 50 題」，但題目編輯頁面只顯示 4 題（48、49、50、1）
+  * 問題 1：題目順序錯誤（不是 1、2、3...50 的順序）
+  * 問題 2：只保存/顯示了 4 題，其他 46 題丟失
+  * 根本原因：QuestionPreviewDialog 組件的 selectedQuestions 狀態只在組件首次渲染時初始化，如果 previewQuestions 在組件渲染後才更新， selectedQuestions 不會自動更新
+  * 解決方案：添加 useEffect 監聽 previewQuestions 的變化，當它更新時重新初始化 selectedQuestions 和 editedQuestions
+  * 實施細節：在 QuestionPreviewDialog.tsx 中添加 useEffect hook，監聽 previewQuestions 變化，確保所有題目都被預設選中
