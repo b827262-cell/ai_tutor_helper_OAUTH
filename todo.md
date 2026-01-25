@@ -95,4 +95,8 @@
   * 添加遮罩層，點擊遮罩層可關閉側邊欄
   * 移除漢堡選單按鈕的 `md:hidden`，桌面版也顯示
 - [x] 修復文字 Banner 沒有置中的問題（已添加 `text-center` 和 `justify-center`）
-- [x] 修復 PDF 拆解 Python 路徑錯誤：在 Dockerfile 中添加 Python 3 和 pdf2image 安裝指令
+-- [x] 修復 PDF 拆解 Python 路徑錯誤：在 Dockerfile 中添加 Python 3 和pdf2image 安裝指令
+- [x] 改用 Node.js 的 PDF 處理庫（無需 Python 3）：
+  * 已安裝 pdfjs-dist 和 canvas 庫
+  * 已重寫 pdfToImage.ts 使用 Node.js 實現
+  * 優點：純 JavaScript 實現，無需 Python 3 和外部依賴
