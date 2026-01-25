@@ -865,3 +865,37 @@
   * 整合框選截圖功能
   * 整合圖片編輯功能（塗白、裁切、旋轉）
   * 將截圖插入到富文本編輯器
+
+
+### 當前開發任務（2026/01/25 - 第八輪）
+- [ ] 修復 PDF 組件的導入導出問題
+  * 修復 PdfViewer.tsx 的導出方式
+  * 修復 PdfReader.tsx 的導入語法
+  * 確保 TypeScript 編譯通過
+- [ ] 整合 PDF 裁圖功能到題目編輯頁面
+  * 在題目編輯頁面添加 PDF 預覽區域
+  * 整合 PdfViewerWithCrop 組件
+  * 實現框選截圖功能
+  * 整合 ImageEditorDialog 組件（塗白、裁切、旋轉）
+  * 將截圖插入到富文本編輯器
+- [ ] 優化智能專區考題練習
+  * 顯示目前可用的考科列表
+  * 添加考科篩選功能
+  * 優化考題練習頁面 UI
+- [ ] 實施試題下載優化
+  * 實現考選部爬蟲基礎架構
+  * 提供現有考題挑選功能
+  * 支援批次匯入和自動分類
+
+
+**進度更新（2026/01/25 - PDF 組件修復）：**
+- [x] 修復 PdfViewer.tsx 的導出方式（使用 export default）
+- [x] 修復 PdfReader.tsx 的導入語法和 API 調用（使用 trpc.knowledgeBase.getById）
+- [x] TypeScript 編譯錯誤已修復
+
+
+**進度更新（2026/01/25 - 智能專區優化）：**
+- [x] 創建後端 API `practice.getAvailableCategories`（獲取可用考科列表和題目數量）
+- [x] 實現 `getAvailableCategories` 函數（查詢已審核通過的題目並按類別分組）
+- [x] 更新 ExamPractice 頁面使用動態考科列表（顯示考科名稱和題目數量）
+- [x] 添加載入狀態和空狀態處理

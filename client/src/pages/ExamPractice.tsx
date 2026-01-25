@@ -3,14 +3,18 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
-import { BookOpen, Clock, Target, ArrowLeft } from "lucide-react";
+import { BookOpen, Clock, Target, ArrowLeft, Loader2 } from "lucide-react";
 import { useLocation } from "wouter";
+import { trpc } from "@/lib/trpc";
 
 export default function ExamPractice() {
   const [, setLocation] = useLocation();
   const [subject, setSubject] = useState<string>("");
   const [questionCount, setQuestionCount] = useState<string>("10");
   const [difficulty, setDifficulty] = useState<string>("medium");
+
+  // 獲取可用考科列表
+  const { data: categories, isLoading: categoriesLoading } = trpc.practice.getAvailableCategories.useQuery();
 
   const handleStartExam = () => {
     if (!subject) {
@@ -57,11 +61,22 @@ export default function ExamPractice() {
                   <SelectValue placeholder="請選擇科目" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="law">法律</SelectItem>
-                  <SelectItem value="politics">政治</SelectItem>
-                  <SelectItem value="economics">經濟</SelectItem>
-                  <SelectItem value="management">管理</SelectItem>
-                  <SelectItem value="accounting">會計</SelectItem>
+                  {categoriesLoading ? (
+                    <div className="flex items-center justify-center p-2">
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span className="ml-2">載入中...</span>
+                    </div>
+                  ) : categories && categories.length > 0 ? (
+                    categories.map((cat) => (
+                      <SelectItem key={cat.category} value={cat.category}>
+                        {cat.category} ({cat.count} 題)
+                      </SelectItem>
+                    ))
+                  ) : (
+                    <div className="p-2 text-sm text-muted-foreground">
+                      目前沒有可用的考科
+                    </div>
+                  )}
                 </SelectContent>
               </Select>
             </div>

@@ -3278,6 +3278,12 @@ export const appRouter = router({
 
   // ==================== 對話題目練習 ====================
   practice: router({
+    // 獲取可用考科列表（含題目數量）
+    getAvailableCategories: protectedProcedure
+      .query(async ({ ctx }) => {
+        return db.getAvailableCategories();
+      }),
+
     // 隨機抽取題目
     getRandomQuestions: protectedProcedure
       .input(z.object({

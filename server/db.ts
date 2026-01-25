@@ -2064,6 +2064,30 @@ export async function batchSaveQuestions(questions: InsertQuestionBank[]) {
 // ==================== 題目練習操作 ====================
 
 /**
+ * 獲取可用考科列表（含題目數量）
+ */
+export async function getAvailableCategories() {
+  const db = await getDb();
+  if (!db) return [];
+
+  // 查詢所有已審核通過的題目，按類別分組並計數
+  const results = await db
+    .select({
+      category: questionBank.category,
+      count: sql<number>`count(*)`
+    })
+    .from(questionBank)
+    .where(eq(questionBank.status, "approved"))
+    .groupBy(questionBank.category)
+    .orderBy(sql`count(*) DESC`);
+
+  return results.map(r => ({
+    category: r.category || "未分類",
+    count: Number(r.count)
+  }));
+}
+
+/**
  * 隨機抽取題目
  */
 export async function getRandomQuestions(filters: {
