@@ -323,7 +323,19 @@ export function KnowledgeBase() {
       console.log('[batchExtractQuestions] validationSummary:', data.validationSummary);
 
       if (data.success && data.previewQuestions && data.previewQuestions.length > 0) {
-        toast.success(data.message || '題目拆解完成');
+        // 顯示詳細統計
+        const summary = data.validationSummary;
+        const statsMessage = `✅ 成功拆解：${summary.valid} 題 | ⚠️ 需審核：${summary.needsReview} 題 | ❌ 不完整：${summary.incomplete} 題`;
+        toast.success(`${data.message}\n${statsMessage}`, {
+          duration: 5000, // 5 秒
+        });
+        // 如果有失敗的 PDF，顯示額外提示
+        if (data.failureCount && data.failureCount > 0) {
+          setTimeout(() => {
+            toast.error(`${data.failureCount} 個 PDF 處理失敗，請檢查檔案格式或內容`);
+          }, 1000);
+        }
+        
         // 設置預覽數據（使用 pdfInfos[0] 作為 pdfInfo）
         const pdfInfo = data.pdfInfo || (data.pdfInfos && data.pdfInfos.length > 0 ? data.pdfInfos[0] : null);
         setPreviewData({
@@ -537,7 +549,7 @@ export function KnowledgeBase() {
               title={
                 displayPdfs && displayPdfs.length > 0 && displayPdfs.every(pdf => pdf && (pdf as any).pagesExtracted > 0)
                   ? "✓ 所有 PDF 已提取分頁"
-                  : "將所有 PDF 拆成單獨的頁面"
+                  : "建立 RAG 知識庫：將 PDF 拆成單獨的頁面，供 AI 檢索引用（適用於電子書、講義等參考資料）"
               }
             >
               <FileText className="mr-1 h-3 w-3" />
@@ -593,7 +605,7 @@ export function KnowledgeBase() {
               }}
               disabled={isBatchExtracting || batchExtractAllMutation.isPending}
               className="h-8"
-              title="拆解考題或建立知識索引"
+              title="拆解考題並建立題庫：從 PDF 中識別題目、選項、答案等結構化資料（適用於考古題、測驗卷等考題資料）"
             >
               <FileText className="mr-1 h-3 w-3" />
               {isBatchExtracting ? (
@@ -631,7 +643,7 @@ export function KnowledgeBase() {
               上傳 PDF
             </Button>
           </DialogTrigger>
-          <DialogContent className="sm:max-w-[500px]">
+          <DialogContent className="sm:max-w-[500px] max-h-[90vh] flex flex-col">
             <form id="upload-form" onSubmit={handleBatchUpload}>
               <DialogHeader>
                 <DialogTitle>上傳 PDF 到知識庫</DialogTitle>
@@ -639,7 +651,7 @@ export function KnowledgeBase() {
                   支援批量上傳多個 PDF 檔案，系統將自動處理
                 </DialogDescription>
               </DialogHeader>
-              <div className="grid gap-4 py-4">
+              <div className="grid gap-4 py-4 overflow-y-auto flex-1">
 
                 {/* 來源選項 */}
                 <div className="grid gap-2">
