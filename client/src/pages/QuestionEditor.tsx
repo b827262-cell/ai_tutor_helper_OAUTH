@@ -146,8 +146,8 @@ export default function QuestionEditor() {
   });
 
   // 批量審核通過 mutation
-  const batchApproveMutation = (trpc.questionBank as any).batchApprove.useMutation({
-    onSuccess: (data: any) => {
+  const batchApproveMutation = trpc.questionBankManagement.batchApprove.useMutation({
+    onSuccess: (data) => {
       toast.success(`批量審核通過成功：${data.count} 題`);
       setSelectedQuestionIds(new Set());
       refetchQuestions();
@@ -158,8 +158,8 @@ export default function QuestionEditor() {
   });
 
   // 批量駁回 mutation
-  const batchRejectMutation = (trpc.questionBank as any).batchReject.useMutation({
-    onSuccess: (data: any) => {
+  const batchRejectMutation = trpc.questionBankManagement.batchReject.useMutation({
+    onSuccess: (data) => {
       toast.success(`批量駁回成功：${data.count} 題`);
       setSelectedQuestionIds(new Set());
       refetchQuestions();
@@ -230,7 +230,7 @@ export default function QuestionEditor() {
       return;
     }
     if (confirm(`確定要審核通過選中的 ${selectedQuestionIds.size} 題嗎？`)) {
-      batchApproveMutation.mutate({ questionIds: Array.from(selectedQuestionIds) });
+      batchApproveMutation.mutate({ ids: Array.from(selectedQuestionIds) });
     }
   };
 
@@ -240,7 +240,7 @@ export default function QuestionEditor() {
       return;
     }
     if (confirm(`確定要駁回選中的 ${selectedQuestionIds.size} 題嗎？`)) {
-      batchRejectMutation.mutate({ questionIds: Array.from(selectedQuestionIds) });
+      batchRejectMutation.mutate({ ids: Array.from(selectedQuestionIds), reviewNote: "批量駁回" });
     }
   };
 
