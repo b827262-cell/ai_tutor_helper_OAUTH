@@ -36,7 +36,7 @@ export default function ExamQuestions() {
   const [selectedPdfIds, setSelectedPdfIds] = useState<Set<number>>(new Set());
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [uploadProgress, setUploadProgress] = useState<{ [key: string]: { status: 'pending' | 'uploading' | 'success' | 'error', progress?: number, message?: string } }>({});
-  const [uploadCategory, setUploadCategory] = useState("law");
+  const [uploadCategory, setUploadCategory] = useState("");
   const [uploadSource, setUploadSource] = useState("manual_upload_exam");
   const [subject, setSubject] = useState("");
   const [description, setDescription] = useState("");
@@ -44,6 +44,9 @@ export default function ExamQuestions() {
   const [previewData, setPreviewData] = useState<any>(null);
   const [isExtractConfigDialogOpen, setIsExtractConfigDialogOpen] = useState(false);
   const [extractingPdfIds, setExtractingPdfIds] = useState<Set<number>>(new Set());
+
+  // 獲取啟用的類科列表
+  const { data: categories } = trpc.knowledgeBase.getActiveCategories.useQuery();
 
   // 查詢考題列表
   const { data: pdfs = [], refetch: refetchPdfs } = trpc.knowledgeBase.list.useQuery({
@@ -203,6 +206,16 @@ export default function ExamQuestions() {
     
     if (selectedFiles.length === 0) {
       toast.error("請選擇至少一個 PDF 文件");
+      return;
+    }
+
+    if (!uploadCategory) {
+      toast.error("請選擇分類");
+      return;
+    }
+
+    if (!uploadSource) {
+      toast.error("請選擇 PDF 來源");
       return;
     }
 
@@ -546,11 +559,15 @@ export default function ExamQuestions() {
                     <SelectValue placeholder="選擇分類" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="law">法律</SelectItem>
-                    <SelectItem value="medicine">醫學</SelectItem>
-                    <SelectItem value="engineering">工程</SelectItem>
-                    <SelectItem value="business">商業</SelectItem>
-                    <SelectItem value="other">其他</SelectItem>
+                    {categories && categories.length > 0 ? (
+                      categories.filter((cat: any) => cat && cat.id && cat.name).map((cat: any) => (
+                        <SelectItem key={cat.id} value={cat.name}>
+                          {cat.displayName}
+                        </SelectItem>
+                      ))
+                    ) : (
+                      <SelectItem value="other">其他</SelectItem>
+                    )}
                   </SelectContent>
                 </Select>
               </div>
