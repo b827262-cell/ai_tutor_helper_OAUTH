@@ -100,7 +100,11 @@
   * 已安裝 pdfjs-dist 和canvas 庫
   * 已重寫 pdfToImage.ts 使用 Node.js 實現
   * 優點：純 JavaScript 實現，無需 Python 3 和外部依賴
-- [x] 修復 canvas 庫的系統依賴問題：
-  * 已在 Dockerfile 中添加 cairo-dev、jpeg-dev、pango-dev、giflib-dev、pixman-dev、python3、make、g++、pkgconfig
-  * 用戶需要執行 `docker-compose build` 重新構建映像
-  * 重新構建後 PDF 轉圖片功能將正常工作
+- [x] 修復 canvas 庫的系統依賴問題（失敗）：
+  * 嘗試在 Dockerfile 中添加系統依賴，但仍然無法編譯
+  * canvas 庫的系統依賴問題過於複雜
+- [x] 改用 poppler-utils 的 pdftoppm 命令（無需 canvas）：
+  * 已移除 canvas 依賴，保留 pdfjs-dist 用於文字提取
+  * 已重寫 pdfToImage.ts 使用 pdftoppm 命令
+  * 已更新 Dockerfile 添加 poppler-utils
+  * 優點：無需編譯，直接使用系統工具，最可靠的方案

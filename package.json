@@ -58,7 +58,6 @@
     "@types/multer": "^2.0.0",
     "@types/pdf-parse": "^1.1.5",
     "axios": "^1.12.2",
-    "canvas": "^3.2.1",
     "cheerio": "^1.2.0",
     "chromadb": "^3.2.2",
     "class-variance-authority": "^0.7.1",
