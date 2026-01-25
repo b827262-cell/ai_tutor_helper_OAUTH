@@ -108,3 +108,12 @@
   * 已重寫 pdfToImage.ts 使用 pdftoppm 命令
   * 已更新 Dockerfile 添加 poppler-utils
   * 優點：無需編譯，直接使用系統工具，最可靠的方案
+
+### 新增問題（2026/01/25 - 部署環境缺少 poppler-utils）
+- [x] 實現智能降級方案（當前和未來都能用）：
+  * 已安裝 Puppeteer 作為降級方案
+  * 已重寫 pdfToImage.ts 實現智能降級邏輯
+  * 邏輯：
+    1. 優先使用 pdftoppm（如果可用）：高效能、高質量
+    2. 降級使用 Puppeteer + PDF.js 渲染：無需系統依賴
+  * 優點：當前環境使用 Puppeteer，重新發布後自動切換到 pdftoppm
