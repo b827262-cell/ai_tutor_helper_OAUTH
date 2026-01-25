@@ -1,0 +1,2 @@
+ALTER TABLE `knowledge_base_pdfs` ADD `source` enum('manual_upload','lawdata','lawwise','ericdata','other') DEFAULT 'manual_upload' NOT NULL;--> statement-breakpoint
+ALTER TABLE `knowledge_base_pdfs` ADD `sourceCategory` varchar(100);

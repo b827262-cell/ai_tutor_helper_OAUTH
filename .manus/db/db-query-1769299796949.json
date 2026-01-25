@@ -1,0 +1,40 @@
+{
+  "query": "SELECT id, name, nickname, email FROM users LIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, name, nickname, email FROM users LIMIT 5;",
+  "rows": [
+    {
+      "id": "1",
+      "name": "飛翔 愛",
+      "nickname": "竑廷",
+      "email": "iamflashon@gmail.com"
+    },
+    {
+      "id": "390126",
+      "name": "Hung Ting Liu",
+      "nickname": "竑廷",
+      "email": "2nyqvxvxjt@privaterelay.appleid.com"
+    },
+    {
+      "id": "570061",
+      "name": "Title Test User",
+      "nickname": "NULL",
+      "email": "NULL"
+    },
+    {
+      "id": "570070",
+      "name": "Category Test User",
+      "nickname": "NULL",
+      "email": "NULL"
+    },
+    {
+      "id": "660004",
+      "name": "測試用戶",
+      "nickname": "NULL",
+      "email": "test@example.com"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tname\tnickname\temail\n1\t飛翔 愛\t竑廷\tiamflashon@gmail.com\n390126\tHung Ting Liu\t竑廷\t2nyqvxvxjt@privaterelay.appleid.com\n570061\tTitle Test User\tNULL\tNULL\n570070\tCategory Test User\tNULL\tNULL\n660004\t測試用戶\tNULL\ttest@example.com\n",
+  "stderr": "",
+  "execution_time_ms": 1580
+}

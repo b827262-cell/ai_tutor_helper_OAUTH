@@ -22,6 +22,8 @@ export function KnowledgeBase() {
   const [uploadCategory, setUploadCategory] = useState<string>("");
   const [uploadPdfType, setUploadPdfType] = useState<string>("exam"); // 預設為考題
   const [uploadHasQuestions, setUploadHasQuestions] = useState<boolean>(false); // 是否包含考題
+  const [uploadSource, setUploadSource] = useState<string>("manual_upload"); // 來源
+  const [uploadSourceCategory, setUploadSourceCategory] = useState<string>(""); // 來源分類
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [uploadProgress, setUploadProgress] = useState<{ [key: string]: { status: 'pending' | 'uploading' | 'success' | 'error', progress?: number, message?: string } }>({});
   const [keepOriginalPdf, setKeepOriginalPdf] = useState<boolean>(true); // 預設保留原始 PDF
@@ -255,6 +257,8 @@ export function KnowledgeBase() {
           title: file.name.replace('.pdf', ''), // 使用檔案名作為標題
           pdfType: uploadPdfType as "exam" | "book" | "handout", // PDF 類型
           hasQuestions: uploadHasQuestions, // 是否包含考題
+          source: uploadSource as "manual_upload" | "lawdata" | "lawwise" | "ericdata" | "other", // 來源
+          sourceCategory: uploadSourceCategory || undefined, // 來源分類
           category: uploadCategory,
           subject: subject || undefined,
           description: description || undefined,
@@ -640,6 +644,37 @@ export function KnowledgeBase() {
                 </DialogDescription>
               </DialogHeader>
               <div className="grid gap-4 py-4">
+
+                {/* 來源選項 */}
+                <div className="grid gap-2">
+                  <Label htmlFor="source">來源 *</Label>
+                  <Select value={uploadSource} onValueChange={setUploadSource}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="選擇來源" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="manual_upload">📝 手動上傳</SelectItem>
+                      <SelectItem value="lawdata">📚 月旦知識庫</SelectItem>
+                      <SelectItem value="lawwise">⚖️ 月旦裁判庫</SelectItem>
+                      <SelectItem value="ericdata">🎓 高等教育知識庫</SelectItem>
+                      <SelectItem value="other">📁 其他</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                {/* 來源分類（可選） */}
+                <div className="grid gap-2">
+                  <Label htmlFor="sourceCategory">來源分類（可選）</Label>
+                  <Input
+                    id="sourceCategory"
+                    placeholder="例：裁判資料、期刊、法律論文等"
+                    value={uploadSourceCategory}
+                    onChange={(e) => setUploadSourceCategory(e.target.value)}
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    可以更細緻地區分來源類型，例如「裁判資料」、「期刊」等
+                  </p>
+                </div>
 
                 <div className="grid gap-2">
                   <Label htmlFor="pdfType">PDF 類型 *</Label>

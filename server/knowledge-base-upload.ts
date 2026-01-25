@@ -15,6 +15,8 @@ export const uploadPdfInputSchema = z.object({
   title: z.string(),
   pdfType: z.enum(["exam", "book", "handout"]).default("exam"), // PDF 類型
   hasQuestions: z.boolean().default(false), // 是否包含考題（用於電子書/講義）
+  source: z.enum(["manual_upload", "lawdata", "lawwise", "ericdata", "other"]).default("manual_upload"), // 來源
+  sourceCategory: z.string().optional(), // 來源分類
   category: z.string(),
   subject: z.string().optional(),
   description: z.string().optional(),
@@ -91,6 +93,8 @@ export async function uploadPdfHandler(
       title: input.title,
       pdfType: input.pdfType, // PDF 類型
       hasQuestions: input.hasQuestions ? 1 : 0, // 是否包含考題
+      source: input.source, // 來源
+      sourceCategory: input.sourceCategory, // 來源分類
       category: input.category,
       subject: input.subject,
       description: input.description,
