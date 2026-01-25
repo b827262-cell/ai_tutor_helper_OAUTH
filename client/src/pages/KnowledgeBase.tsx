@@ -918,6 +918,15 @@ export function KnowledgeBase() {
           <span className="text-sm font-medium text-red-900">已選擇 {selectedPdfIds.size} 個 PDF</span>
           <div className="flex-1" />
           <Button
+            variant="default"
+            size="sm"
+            onClick={handleBatchExtract}
+            disabled={isBatchExtracting || batchExtractQuestionsMutation.isPending}
+            className="bg-blue-600 hover:bg-blue-700 text-white"
+          >
+            {isBatchExtracting ? "處理中..." : "批次拆解題目"}
+          </Button>
+          <Button
             variant="outline"
             size="sm"
             onClick={handleBatchDelete}

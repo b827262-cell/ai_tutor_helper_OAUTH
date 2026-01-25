@@ -1,0 +1,46 @@
+{
+  "query": "SELECT id, title, category, subject, source, sourceCategory, pdfType, fileSize, status, createdAt FROM knowledge_base_pdfs ORDER BY id DESC LIMIT 3;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, title, category, subject, source, sourceCategory, pdfType, fileSize, status, createdAt FROM knowledge_base_pdfs ORDER BY id DESC LIMIT 3;",
+  "rows": [
+    {
+      "id": "420009",
+      "title": "114後中醫中國醫-國文",
+      "category": "law",
+      "subject": "NULL",
+      "source": "manual_upload",
+      "sourceCategory": "NULL",
+      "pdfType": "exam",
+      "fileSize": "1040947",
+      "status": "completed",
+      "createdAt": "2026-01-25 04:31:23"
+    },
+    {
+      "id": "420008",
+      "title": "114後中醫中國醫-化學",
+      "category": "law",
+      "subject": "NULL",
+      "source": "manual_upload",
+      "sourceCategory": "NULL",
+      "pdfType": "exam",
+      "fileSize": "741935",
+      "status": "completed",
+      "createdAt": "2026-01-25 04:30:49"
+    },
+    {
+      "id": "420007",
+      "title": "114放射師-放射線器材學",
+      "category": "law",
+      "subject": "NULL",
+      "source": "manual_upload",
+      "sourceCategory": "NULL",
+      "pdfType": "exam",
+      "fileSize": "840916",
+      "status": "completed",
+      "createdAt": "2026-01-25 04:30:21"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttitle\tcategory\tsubject\tsource\tsourceCategory\tpdfType\tfileSize\tstatus\tcreatedAt\n420009\t114後中醫中國醫-國文\tlaw\tNULL\tmanual_upload\tNULL\texam\t1040947\tcompleted\t2026-01-25 04:31:23\n420008\t114後中醫中國醫-化學\tlaw\tNULL\tmanual_upload\tNULL\texam\t741935\tcompleted\t2026-01-25 04:30:49\n420007\t114放射師-放射線器材學\tlaw\tNULL\tmanual_upload\tNULL\texam\t840916\tcompleted\t2026-01-25 04:30:21\n",
+  "stderr": "",
+  "execution_time_ms": 1491
+}

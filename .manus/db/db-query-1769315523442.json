@@ -1,0 +1,37 @@
+{
+  "query": "SELECT id, title, category, source, fileSize, createdAt, status FROM knowledge_base_pdfs ORDER BY createdAt DESC LIMIT 10;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, title, category, source, fileSize, createdAt, status FROM knowledge_base_pdfs ORDER BY createdAt DESC LIMIT 10;",
+  "rows": [
+    {
+      "id": "420009",
+      "title": "114後中醫中國醫-國文",
+      "category": "law",
+      "source": "manual_upload",
+      "fileSize": "1040947",
+      "createdAt": "2026-01-25 04:31:23",
+      "status": "completed"
+    },
+    {
+      "id": "420008",
+      "title": "114後中醫中國醫-化學",
+      "category": "law",
+      "source": "manual_upload",
+      "fileSize": "741935",
+      "createdAt": "2026-01-25 04:30:49",
+      "status": "completed"
+    },
+    {
+      "id": "420007",
+      "title": "114放射師-放射線器材學",
+      "category": "law",
+      "source": "manual_upload",
+      "fileSize": "840916",
+      "createdAt": "2026-01-25 04:30:21",
+      "status": "completed"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttitle\tcategory\tsource\tfileSize\tcreatedAt\tstatus\n420009\t114後中醫中國醫-國文\tlaw\tmanual_upload\t1040947\t2026-01-25 04:31:23\tcompleted\n420008\t114後中醫中國醫-化學\tlaw\tmanual_upload\t741935\t2026-01-25 04:30:49\tcompleted\n420007\t114放射師-放射線器材學\tlaw\tmanual_upload\t840916\t2026-01-25 04:30:21\tcompleted\n",
+  "stderr": "",
+  "execution_time_ms": 1550
+}
