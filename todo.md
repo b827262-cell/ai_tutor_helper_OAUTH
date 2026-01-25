@@ -205,3 +205,14 @@
   * 根本原因：DialogContent 的 flex 布局沒有正確應用到 form 元素上，導致 DialogFooter 不會固定在底部
   * 解決方案：將 DialogHeader 移到 form 外面，為 form 添加 flex flex-col flex-1 overflow-hidden，表單內容區域保持 overflow-y-auto flex-1
   * 實施細節：修改 KnowledgeBase.tsx 的第 647-654 行，調整對話框結構
+
+### 新增問題（2026/01/25 - 批次上傳失敗）
+- [x] 修復批次上傳失敗問題：
+  * 錯誤訊息：`"invalid option: expected one of \"manual_upload\", \"lawdata\", \"lawwise\", \"ericdata\", \"other\""`
+  * 根本原因：前端添加了新的來源選項（`past_exams`、`lecture_notes`、`ebook`），但後端驗證邏輯和數據庫 schema 還在使用舊的選項列表
+  * 解決方案：同步更新三個地方的 source 選項：後端驗證、前端類型、數據庫 schema
+  * 實施細節：
+    - 修改 server/knowledge-base-upload.ts 的第 18 行
+    - 修改 client/src/pages/KnowledgeBase.tsx 的第 260 行
+    - 修改 drizzle/schema.ts 的第 443 行
+    - 執行 pnpm db:push 更新數據庫

@@ -440,7 +440,7 @@ export const knowledgeBasePdfs = mysqlTable("knowledge_base_pdfs", {
   hasQuestions: tinyint("hasQuestions").default(0).notNull(), // 是否包含考題（用於電子書/講義）
   
   // 來源分類（新增）
-  source: mysqlEnum("source", ["manual_upload", "lawdata", "lawwise", "ericdata", "other"]).default("manual_upload").notNull(), // 來源：manual_upload=手動上傳, lawdata=月旦知識庫, lawwise=月旦裁判庫, ericdata=高等教育知識庫
+  source: mysqlEnum("source", ["manual_upload", "past_exams", "lecture_notes", "ebook", "lawdata", "lawwise", "ericdata"]).default("manual_upload").notNull(), // 來源：manual_upload=手動上傳, past_exams=歷屆考古題, lecture_notes=電子講義, ebook=電子書, lawdata=月旦知識庫, lawwise=裁判庫, ericdata=高等教育
   sourceCategory: varchar("sourceCategory", { length: 100 }), // 來源分類（裁判資料、期刊、月旦知識庫等）
   
   category: varchar("category", { length: 100 }).notNull(), // 分類（民法、刑法、會計等）
