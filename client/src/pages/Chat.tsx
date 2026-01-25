@@ -1136,232 +1136,6 @@ export default function Chat() {
               </div>
             </div>
 
-            {/* 輸入區域 */}
-            <div className="border-t border-border p-4 bg-background flex-shrink-0" style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom))' }}>
-              {/* 提示系統 */}
-              {teachingMode === "socratic" && (
-                <div className="mb-0">
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-xs text-muted-foreground">需要幫助？</span>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="h-6 text-xs px-2 py-0"
-                      onClick={() => {
-                        if (!conversationId) {
-                          toast.error("請先建立對話");
-                          return;
-                        }
-                        setHintLevel("subtle");
-                        handleSendMessage("👁️ 小提示");
-                      }}
-                    >
-                      👁️ 小提示
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="h-6 text-xs px-2 py-0"
-                      onClick={() => {
-                        if (!conversationId) {
-                          toast.error("請先建立對話");
-                          return;
-                        }
-                        setHintLevel("medium");
-                        handleSendMessage("👋 幫更多");
-                      }}
-                    >
-                      👋 幫更多
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="h-6 text-xs px-2 py-0"
-                      onClick={() => {
-                        if (!conversationId) {
-                          toast.error("請先建立對話");
-                          return;
-                        }
-                        setHintLevel("detailed");
-                        handleSendMessage("📖 引導我");
-                      }}
-                    >
-                      📖 引導我
-                    </Button>
-                  </div>
-                </div>
-              )}
-
-              {/* 已選檔案 */}
-              {selectedFiles.length > 0 && (
-                <div className="mb-3 flex flex-wrap gap-2">
-                  {selectedFiles.map((file, idx) => {
-                    const isImage = file.type.startsWith('image/');
-                    const previewUrl = isImage ? URL.createObjectURL(file) : null;
-                    
-                    return (
-                      <div key={idx} className="relative group">
-                        <div className="flex items-center gap-2 bg-muted px-3 py-2 rounded-lg text-sm border border-border hover:border-primary transition-colors">
-                          {isImage && previewUrl ? (
-                            <img 
-                              src={previewUrl} 
-                              alt={file.name}
-                              className="w-12 h-12 object-cover rounded cursor-pointer hover:opacity-80 transition-opacity"
-                              onClick={() => setPreviewImage(previewUrl)}
-                            />
-                          ) : (
-                            <div className="w-12 h-12 flex items-center justify-center bg-background rounded">
-                              <FileText className="w-6 h-6 text-muted-foreground" />
-                            </div>
-                          )}
-                          <div className="flex flex-col min-w-0">
-                            <span className="font-medium truncate max-w-[150px]" title={file.name}>
-                              {file.name}
-                            </span>
-                            <span className="text-xs text-muted-foreground">
-                              {(file.size / 1024).toFixed(1)} KB
-                            </span>
-                          </div>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            className="h-6 w-6 ml-2"
-                            onClick={() => {
-                              setSelectedFiles(selectedFiles.filter((_, i) => i !== idx));
-                              setUploadedFileIds(uploadedFileIds.filter((_, i) => i !== idx));
-                            }}
-                          >
-                            <X className="w-4 h-4" />
-                          </Button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-
-              {/* 輸入框 */}
-              <input
-                ref={fileInputRef}
-                type="file"
-                multiple
-                accept="image/*,.pdf,.doc,.docx,.txt"
-                className="hidden"
-                onChange={(e) => {
-                  if (e.target.files) {
-                    handleFileUpload(Array.from(e.target.files));
-                    // 重置 input value 以支援連續上傳相同檔案
-                    e.target.value = '';
-                  }
-                }}
-              />
-              <input
-                ref={cameraInputRef}
-                type="file"
-                accept="image/*"
-                capture="environment"
-                className="hidden"
-                onChange={handleCameraCapture}
-              />
-              {/* 音波視覺效果已移至 VoiceRecorder 組件 */}
-              
-              {/* 剩餘次數顯示 */}
-              {usageStatsQuery.data && (
-                <div className="mb-2 text-sm text-muted-foreground flex items-center justify-between">
-                  <span>
-                    今日已使用 <span className="font-semibold text-foreground">{usageStatsQuery.data.limit.currentCount}</span> / {usageStatsQuery.data.limit.limit} 次對話
-                    {usageStatsQuery.data.limit.remaining <= 5 && usageStatsQuery.data.limit.remaining > 0 && (
-                      <span className="ml-2 text-orange-500">（剩餘 {usageStatsQuery.data.limit.remaining} 次）</span>
-                    )}
-                  </span>
-                  {usageStatsQuery.data.subscriptionPlan === "free" && (
-                    <Button variant="link" size="sm" className="h-auto p-0 text-xs" onClick={() => toast.info("升級功能即將推出，敷請期待！")}>
-                      升級到付費方案
-                    </Button>
-                  )}
-                </div>
-              )}
-              
-              {/* 輸入訊息框（獨立一行） */}
-              <div className="mb-2">
-                <Textarea
-                  placeholder={isUploadingFiles ? "檔案上傳中，請稍候..." : "輸入訊息... (Ctrl+V可貼上圖片，Shift+Enter換行)"}
-                  value={message}
-                  onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => {
-                    setMessage(e.target.value);
-                    // 自動調整高度
-                    e.target.style.height = 'auto';
-                    e.target.style.height = Math.min(e.target.scrollHeight, 200) + 'px';
-                  }}
-                  onKeyDown={(e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-                    if (e.key === "Enter" && !e.shiftKey) {
-                      e.preventDefault();
-                      handleSendMessage();
-                    }
-                  }}
-                  onFocus={() => {
-                    // 當用戶點擊輸入框時，自動滾動到最底部
-                    // 使用 setTimeout 確保鍵盤彈出後再滾動
-                    setTimeout(() => {
-                      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-                    }, 300);
-                  }}
-                  disabled={sendMessageMutation.isPending || isUploadingFiles}
-                  className="w-full min-h-[40px] max-h-[200px] resize-none"
-                  rows={1}
-                />
-              </div>
-              
-              {/* 功能按鈕列（獨立一行） */}
-              <div className="flex gap-2">
-                <Button
-                  variant="outline"
-                  size="icon"
-                  onClick={() => fileInputRef.current?.click()}
-                  disabled={false}
-                  title="上傳檔案"
-                >
-                  {false ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : (
-                    <Upload className="w-4 h-4" />
-                  )}
-                </Button>
-                <Button
-                  variant="outline"
-                  size="icon"
-                  onClick={() => cameraInputRef.current?.click()}
-                  title="拍照"
-                >
-                  <Camera className="w-4 h-4" />
-                </Button>
-                {/* 語音輸入按鈕（按住說話） */}
-                <VoiceRecorder
-                  onTranscript={(text) => {
-                    // 將識別的文字填入輸入框
-                    setMessage(text);
-                    // 自動發送訊息
-                    handleSendMessage(text);
-                  }}
-                  onError={(error) => {
-                    toast.error(error);
-                  }}
-                />
-
-                <div className="flex-1" />
-                <Button
-                  onClick={() => handleSendMessage()}
-                  disabled={sendMessageMutation.isPending || (!message.trim() && selectedFiles.length === 0) || isUploadingFiles}
-                  title={isUploadingFiles ? "檔案上傳中，請稍候..." : "發送訊息"}
-                >
-                  {sendMessageMutation.isPending ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : (
-                    <Send className="w-4 h-4" />
-                  )}
-                </Button>
-              </div>
-            </div>
           </>
         ) : (
           <div className="flex-1 flex flex-col items-center justify-center text-center p-8">
@@ -1395,6 +1169,73 @@ export default function Chat() {
             )}
           </div>
         )}
+        
+        {/* 輸入區域（始終顯示） */}
+        <div className="border-t border-border p-4 bg-background flex-shrink-0" style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom))' }}>
+          {/* 輸入訊息框 */}
+          <div className="mb-2">
+            <Textarea
+              placeholder={isUploadingFiles ? "檔案上傳中，請稍候..." : "輸入訊息... (Ctrl+V可貼上圖片，Shift+Enter換行)"}
+              value={message}
+              onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => {
+                setMessage(e.target.value);
+                e.target.style.height = 'auto';
+                e.target.style.height = Math.min(e.target.scrollHeight, 200) + 'px';
+              }}
+              onKeyDown={(e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  handleSendMessage();
+                }
+              }}
+              disabled={sendMessageMutation.isPending || isUploadingFiles}
+              className="w-full min-h-[40px] max-h-[200px] resize-none"
+              rows={1}
+            />
+          </div>
+          
+          {/* 功能按鈕列 */}
+          <div className="flex gap-2">
+            <Button
+              variant="outline"
+              size="icon"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={false}
+              title="上傳檔案"
+            >
+              <Upload className="w-4 h-4" />
+            </Button>
+            <Button
+              variant="outline"
+              size="icon"
+              onClick={() => cameraInputRef.current?.click()}
+              title="拍照"
+            >
+              <Camera className="w-4 h-4" />
+            </Button>
+            <VoiceRecorder
+              onTranscript={(text) => {
+                setMessage(text);
+                handleSendMessage(text);
+              }}
+              onError={(error) => {
+                toast.error(error);
+              }}
+            />
+            <div className="flex-1" />
+            <Button
+              onClick={() => handleSendMessage()}
+              disabled={sendMessageMutation.isPending || (!message.trim() && selectedFiles.length === 0) || isUploadingFiles}
+              title={isUploadingFiles ? "檔案上傳中，請稍候..." : "發送訊息"}
+            >
+              {sendMessageMutation.isPending ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Send className="w-4 h-4" />
+              )}
+            </Button>
+          </div>
+        </div>
       </div>
 
       {/* 刪除確認對話框 */}
