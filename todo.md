@@ -382,3 +382,14 @@
   * 修改 ExamQuestions.tsx 的錯誤處理邏輯
   * 修改 KnowledgeBase.tsx 的錯誤處理邏輯
   * 在前端 console 中記錄完整的錯誤對象
+### 緊急修復 - 資料庫表結構（2026/01/25）
+- [x] 診斷資料庫表結構問題
+  * 檢查 knowledge_base_pdfs 表的實際結構
+  * 對比 schema.ts 中的定義
+  * 找出缺少的欄位（sourceUrl, sourceMetadata, contentStatus, abstract, keywords 等）
+- [x] 修復資料庫表結構
+  * 刪除舊表（DROP TABLE）
+  * 使用 SQL 腳本重建表，確保所有欄位都存在
+- [x] 測試修復結果
+  * 重新測試上傳功能
+  * 考題管理頁面可以正常顯示，不再出現 500 錯誤
