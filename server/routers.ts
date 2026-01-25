@@ -2117,185 +2117,122 @@ export const appRouter = router({
           throw new Error("PDF 檔案 URL 不存在");
         }
 
-        console.log(`[extractQuestions] 開始拆解 PDF ${input.pdfId}，使用 Vision API 辨識`);
+        console.log(`[extractQuestions] 開始拆解 PDF ${input.pdfId}，使用文字提取 + LLM 解析`);
         
-        // 步驟 1：將 PDF 轉換成圖片並上傳到 S3
-        const { convertPdfToImages } = await import("./pdfToImage");
-        console.log(`[extractQuestions] 正在將 PDF 轉換成圖片...`);
-        const imageUrls = await convertPdfToImages(pdf.fileUrl, input.pdfId);
-        console.log(`[extractQuestions] PDF 已轉換成 ${imageUrls.length} 張圖片`);
-        
-        // 步驟 2：使用 Vision API 解析題目
-        const { parseQuestionsFromImages } = await import("./questionParser");
-        const textContent = pdf.extractedContent || undefined; // 提供文字內容作為輔助（可選）
-        const parseResult = await parseQuestionsFromImages(imageUrls, textContent);
-        
-        if (!parseResult.success || parseResult.questions.length === 0) {
-          throw new Error(`題目解析失敗：${parseResult.errors?.join(", ") || "未知錯誤"}`);
+        // 獲取 PDF 文字內容
+        if (!pdf.extractedContent) {
+          throw new Error("PDF 尚未解析，請先上傳並等待文字提取完成");
         }
-        
-        console.log(`[extractQuestions] 成功解析 ${parseResult.totalQuestions} 道題目`);
 
-        // 準備預覽數據（扁平化題組結構）
-        const previewQuestions: any[] = [];
-        let validCount = 0;
-        let incompleteCount = 0;
-        let needsReviewCount = 0;
+        const textContent = pdf.extractedContent;
         
-        // 類型轉換函數：AI 解析類型 -> 資料庫類型
-        const convertQuestionType = (aiType: string): "multiple_choice" | "short_answer" | "essay" => {
-          if (aiType === "single_choice" || aiType === "multiple_choice") {
-            return "multiple_choice";
-          } else if (aiType === "fill_blank" || aiType === "calculation") {
-            return "short_answer";
-          } else {
-            return "essay";
-          }
-        };
-        
-        // 驗證題目的函數
-        const validateQuestion = (q: any) => {
-          const issues: string[] = [];
-          const warnings: string[] = [];
-          
-          // 檢查必填欄位
-          if (!q.content || q.content.trim() === "") {
-            issues.push("題目內容不可為空");
-          }
-          
-          // 檢查選擇題的選項
-          if (q.questionType === "multiple_choice") {
-            const hasOptions = q.options && q.options.length > 0;
-            if (!hasOptions) {
-              issues.push("選擇題必須有選項");
-            }
-            if (!q.answer || q.answer.trim() === "") {
-              warnings.push("建議填寫答案");
-            }
-          }
-          
-          // 檢查圖片描述
-          if (q.hasImage && (!q.imageDescription || q.imageDescription.trim() === "")) {
-            warnings.push("建議添加圖片描述");
-          }
-          
-          // 決定驗證狀態
-          let validationStatus: "valid" | "incomplete" | "needs_review";
-          if (issues.length > 0) {
-            validationStatus = "incomplete";
-            incompleteCount++;
-          } else if (warnings.length > 0) {
-            validationStatus = "needs_review";
-            needsReviewCount++;
-          } else {
-            validationStatus = "valid";
-            validCount++;
-          }
-          
-          return { validationStatus, validationIssues: issues, validationWarnings: warnings };
-        };
-        
-        for (const q of parseResult.questions) {
-          // 處理題組
-          if (q.isGroupQuestion && q.subQuestions && q.subQuestions.length > 0) {
-            // 添加題組本身（用於顯示題幹）
-            const groupValidation = validateQuestion(q);
-            previewQuestions.push({
-              number: q.questionNumber,
-              question: q.content,
-              type: convertQuestionType(q.questionType),
-              score: q.score?.toString() || "0",
-              isGroupQuestion: true,
-              groupStem: q.groupStem || q.content,
-              hasImage: q.hasImage || false,
-              requiresDrawing: false,
-              imageDescription: q.imageDescription || "",
-              pdfId: input.pdfId,
-              category: pdf.category || "未分類",
-              ...groupValidation,
-              isValid: groupValidation.validationStatus === "valid",
-            });
-            
-            // 添加子題目
-            for (const subQ of q.subQuestions) {
-              const optionsMap: Record<string, string> = {};
-              if (subQ.options && Array.isArray(subQ.options)) {
-                subQ.options.forEach((opt: any) => {
-                  if (opt.label && opt.content) {
-                    optionsMap[`option${opt.label}`] = opt.content;
-                  }
-                });
-              }
-              
-              const subValidation = validateQuestion(subQ);
-              previewQuestions.push({
-                number: subQ.questionNumber,
-                question: subQ.content,
-                type: convertQuestionType(subQ.questionType),
-                score: subQ.score?.toString() || "0",
-                optionA: optionsMap.optionA || "",
-                optionB: optionsMap.optionB || "",
-                optionC: optionsMap.optionC || "",
-                optionD: optionsMap.optionD || "",
-                correctAnswer: subQ.answer || "",
-                hasImage: subQ.hasImage || false,
-                requiresDrawing: false,
-                imageDescription: subQ.imageDescription || "",
-                isGroupQuestion: false,
-                parentGroupNumber: q.questionNumber,
-                pdfId: input.pdfId,
-                category: pdf.category || "未分類",
-                ...subValidation,
-                isValid: subValidation.validationStatus === "valid",
-              });
-            }
-          } else {
-            // 處理獨立題目
-            const optionsMap: Record<string, string> = {};
-            if (q.options && Array.isArray(q.options)) {
-              q.options.forEach((opt: any) => {
-                if (opt.label && opt.content) {
-                  optionsMap[`option${opt.label}`] = opt.content;
-                }
-              });
-            }
-            
-            const validation = validateQuestion(q);
-            previewQuestions.push({
-              number: q.questionNumber,
-              question: q.content,
-              type: convertQuestionType(q.questionType),
-              score: q.score?.toString() || "0",
-              optionA: optionsMap.optionA || "",
-              optionB: optionsMap.optionB || "",
-              optionC: optionsMap.optionC || "",
-              optionD: optionsMap.optionD || "",
-              correctAnswer: q.answer || "",
-              hasImage: q.hasImage || false,
-              requiresDrawing: false,
-              imageDescription: q.imageDescription || "",
-              isGroupQuestion: false,
-              pdfId: input.pdfId,
-              category: pdf.category || "未分類",
-              ...validation,
-              isValid: validation.validationStatus === "valid",
-            });
-          }
+        // 注意：當前不支援頁面範圍選擇
+        if (input.pageRange) {
+          console.warn(`[extractQuestions] 頁面範圍選擇功能當前不可用，將處理全文內容`);
         }
+
+        // 使用 LLM 識別題目（純文字模式）
+        const llmResponse = await invokeLLM({
+          messages: [
+            {
+              role: "system",
+              content: `你是一個考題拆解助手。請分析以下 PDF 文字內容，識別所有考題並輸出結構化資料。
+**完整識別**：請完整識別每一題的所有內容，包括題目、選項等。不要略過任何題目。`,
+            },
+            {
+              role: "user",
+              content: `請識別以下 PDF 文字內容中的所有考題：\n\n${textContent}`,
+            },
+          ],
+          response_format: {
+            type: "json_schema",
+            json_schema: {
+              name: "question_extraction",
+              strict: true,
+              schema: {
+                type: "object",
+                properties: {
+                  questions: {
+                    type: "array",
+                    items: {
+                      type: "object",
+                      properties: {
+                        number: { type: "string", description: "題號（例如：1, 2, 3）" },
+                        question: { type: "string", description: "題目內容" },
+                        type: {
+                          type: "string",
+                          enum: ["multiple_choice", "short_answer", "essay"],
+                          description: "題型：選擇題/簡答題/申論題",
+                        },
+                        score: { type: "string", description: "分數（例如：10分, 15%）" },
+                        optionA: { type: "string", description: "選項A（僅選擇題）" },
+                        optionB: { type: "string", description: "選項B（僅選擇題）" },
+                        optionC: { type: "string", description: "選項C（僅選擇題）" },
+                        optionD: { type: "string", description: "選項D（僅選擇題）" },
+                        correctAnswer: { type: "string", description: "正確答案（A/B/C/D）" },
+                        hasImage: { type: "boolean", description: "是否包含圖片" },
+                        requiresDrawing: { type: "boolean", description: "是否需要作圖" },
+                      },
+                      required: ["number", "question", "type", "score", "hasImage", "requiresDrawing"],
+                      additionalProperties: false,
+                    },
+                  },
+                },
+                required: ["questions"],
+                additionalProperties: false,
+              },
+            },
+          },
+        });
+
+        const content = llmResponse.choices[0]?.message?.content;
+        if (typeof content !== "string") {
+          throw new Error("無法識別考題");
+        }
+        const extractedData = JSON.parse(content);
         
-        console.log(`[extractQuestions] 準備預覽數據：${previewQuestions.length} 個項目（包含題組和子題）`);
+        console.log(`[extractQuestions] 成功解析 ${extractedData.questions.length} 道題目`);
+
+        // 驗證題目完整性
+        const { validateQuestions, getValidationSummary } = await import("./questionValidator");
+        const validationResults = validateQuestions(extractedData.questions);
+        const validationSummary = getValidationSummary(validationResults);
+
+        // 準備預覽數據（添加 PDF 來源資訊）
+        const previewQuestions = extractedData.questions.map((q: any, index: number) => ({
+          number: q.number,
+          question: q.question,
+          type: q.type,
+          score: q.score,
+          optionA: q.optionA || "",
+          optionB: q.optionB || "",
+          optionC: q.optionC || "",
+          optionD: q.optionD || "",
+          correctAnswer: q.correctAnswer || "",
+          hasImage: q.hasImage,
+          requiresDrawing: q.requiresDrawing,
+          validationStatus: validationResults[index].validationStatus,
+          validationIssues: validationResults[index].issues,
+          validationWarnings: validationResults[index].warnings,
+          isValid: validationResults[index].isValid,
+          pdfId: input.pdfId,
+          pdfTitle: pdf.title,
+          category: pdf.category || "未分類",
+        }));
+        
+        console.log(`[extractQuestions] 準備預覽數據：${previewQuestions.length} 道題目`);
 
         return {
           success: true,
-          message: `識別到 ${parseResult.totalQuestions} 道考題，請確認後儲存`,
-          questionsExtracted: parseResult.totalQuestions,
+          message: `識別到 ${extractedData.questions.length} 道考題，請確認後儲存`,
+          questionsExtracted: extractedData.questions.length,
           previewQuestions: previewQuestions,
           validationSummary: {
             total: previewQuestions.length,
-            valid: validCount,
-            incomplete: incompleteCount,
-            needsReview: needsReviewCount,
-            validPercentage: previewQuestions.length > 0 ? Math.round((validCount / previewQuestions.length) * 100) : 0,
+            valid: validationSummary.valid,
+            incomplete: validationSummary.incomplete,
+            needsReview: validationSummary.needsReview,
+            validPercentage: validationSummary.validPercentage,
           },
           pdfInfo: {
             id: pdf.id,

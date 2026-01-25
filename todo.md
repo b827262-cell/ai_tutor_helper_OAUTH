@@ -123,3 +123,11 @@
   * 已在沙盒環境安裝 Chrome 瀏覽器
   * 已更新 Dockerfile 添加 Chromium 和相關依賴
   * 設定 PUPPETEER_EXECUTABLE_PATH 使用系統 Chromium
+
+### 新增需求（2026/01/25 - 單一拆解改用批次拆解邏輯）
+- [x] 修改單一拆解功能使用批次拆解的邏輯：
+  * 發現：批次拆解功能成功識別出 50 道題目，使用文字提取 + LLM 解析
+  * 問題：單一拆解使用 PDF 轉圖片 + Vision API，但 Puppeteer 方案過於複雜且不穩定
+  * 解決方案：讓單一拆解也使用文字提取 + LLM 解析，無需 PDF 轉圖片
+  * 優點：簡單、穩定、無需額外依賴
+  * 實現細節：移除 PDF 轉圖片邏輯，直接從 pdf.extractedContent 獲取文字內容，使用 LLM 結構化輸出識別題目，使用 questionValidator 驗證題目完整性
