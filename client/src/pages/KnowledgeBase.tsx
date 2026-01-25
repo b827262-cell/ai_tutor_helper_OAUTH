@@ -644,13 +644,13 @@ export function KnowledgeBase() {
             </Button>
           </DialogTrigger>
           <DialogContent className="sm:max-w-[500px] max-h-[90vh] flex flex-col">
-            <form id="upload-form" onSubmit={handleBatchUpload}>
-              <DialogHeader>
+            <DialogHeader>
                 <DialogTitle>上傳 PDF 到知識庫</DialogTitle>
                 <DialogDescription>
                   支援批量上傳多個 PDF 檔案，系統將自動處理
                 </DialogDescription>
-              </DialogHeader>
+            </DialogHeader>
+            <form id="upload-form" onSubmit={handleBatchUpload} className="flex flex-col flex-1 overflow-hidden">
               <div className="grid gap-4 py-4 overflow-y-auto flex-1">
 
                 {/* 來源選項 */}

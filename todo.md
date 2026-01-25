@@ -198,3 +198,10 @@
     - ❌ 不完整：Z 題（缺少必要字段）
   * 位置：批次拂解完成後顯示 toast 通知
   * 實施細節：修改 KnowledgeBase.tsx 的第 326-337 行，添加詳細統計信息和失敗 PDF 提示
+
+### 新增問題（2026/01/25 - 上傳對話框按鈕仍然不可見）
+- [x] 修復上傳對話框上傳按鈕仍然不可見的問題：
+  * 問題：選擇 2 個 PDF 後，上傳按鈕仍然不可見（被遮擋或超出視窗範圍）
+  * 根本原因：DialogContent 的 flex 布局沒有正確應用到 form 元素上，導致 DialogFooter 不會固定在底部
+  * 解決方案：將 DialogHeader 移到 form 外面，為 form 添加 flex flex-col flex-1 overflow-hidden，表單內容區域保持 overflow-y-auto flex-1
+  * 實施細節：修改 KnowledgeBase.tsx 的第 647-654 行，調整對話框結構
