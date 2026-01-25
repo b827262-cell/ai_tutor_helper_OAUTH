@@ -1455,24 +1455,30 @@ export async function updateKnowledgeBasePdf(
 }
 
 /**
- * 獲取所有 PDF 知識庫記錄（支援分類篩選）
+ * 獲取所有 PDF 知識庫記錄（支援類型和分類篩選）
  */
-export async function getKnowledgeBasePdfs(category?: string) {
+export async function getKnowledgeBasePdfs(type?: "exam" | "knowledge", category?: string) {
   const db = await getDb();
   if (!db) return [];
 
-  if (category) {
-    return await db
-      .select()
-      .from(knowledgeBasePdfs)
-      .where(eq(knowledgeBasePdfs.category, category))
-      .orderBy(desc(knowledgeBasePdfs.createdAt));
+  let query = db.select().from(knowledgeBasePdfs);
+
+  // 添加類型篩選
+  if (type) {
+    query = query.where(eq(knowledgeBasePdfs.type, type)) as any;
   }
 
-  return await db
-    .select()
-    .from(knowledgeBasePdfs)
-    .orderBy(desc(knowledgeBasePdfs.createdAt));
+  // 添加分類篩選
+  if (category) {
+    if (type) {
+      // 如果已經有 type 篩選，使用 and
+      query = query.where(eq(knowledgeBasePdfs.category, category)) as any;
+    } else {
+      query = query.where(eq(knowledgeBasePdfs.category, category)) as any;
+    }
+  }
+
+  return await query.orderBy(desc(knowledgeBasePdfs.createdAt));
 }
 
 /**

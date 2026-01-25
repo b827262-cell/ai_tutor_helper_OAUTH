@@ -15,7 +15,7 @@ export const uploadPdfInputSchema = z.object({
   title: z.string(),
   pdfType: z.enum(["exam", "book", "handout"]).default("exam"), // PDF 類型
   hasQuestions: z.boolean().default(false), // 是否包含考題（用於電子書/講義）
-  source: z.enum(["manual_upload", "past_exams", "lecture_notes", "ebook", "lawdata", "lawwise", "ericdata"]).default("manual_upload"), // 來源
+  source: z.enum(["manual_upload_exam", "exam_gov_crawler", "school_crawler", "manual_upload_knowledge", "mocat_knowledge", "mocat_judgment", "higher_edu", "ebook", "lecture_notes"]).default("manual_upload_exam"), // 來源
   sourceCategory: z.string().optional(), // 來源分類
   category: z.string(),
   subject: z.string().optional(),
@@ -91,8 +91,7 @@ export async function uploadPdfHandler(
     console.log(`[uploadPdfHandler] Saving to database...`);
     const result = await db.createKnowledgeBasePdf({
       title: input.title,
-      pdfType: input.pdfType, // PDF 類型
-      hasQuestions: input.hasQuestions ? 1 : 0, // 是否包含考題
+      type: input.pdfType === "exam" ? "exam" : "knowledge", // PDF 類型：exam 或 knowledge
       source: input.source, // 來源
       sourceCategory: input.sourceCategory, // 來源分類
       category: input.category,

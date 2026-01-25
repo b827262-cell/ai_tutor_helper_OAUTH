@@ -1604,6 +1604,7 @@ export const appRouter = router({
     list: protectedProcedure
       .input(
         z.object({
+          type: z.enum(["exam", "knowledge"]).optional(), // 類型篩選
           category: z.string().optional(),
         })
       )
@@ -1613,7 +1614,7 @@ export const appRouter = router({
           throw new Error("僅限管理員使用");
         }
 
-        return db.getKnowledgeBasePdfs(input.category);
+        return db.getKnowledgeBasePdfs(input.type, input.category);
       }),
 
     // 獲取 PDF 詳情

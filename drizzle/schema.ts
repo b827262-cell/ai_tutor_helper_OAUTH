@@ -436,11 +436,40 @@ export const knowledgeBasePdfs = mysqlTable("knowledge_base_pdfs", {
   
   // PDF 資訊
   title: varchar("title", { length: 255 }).notNull(), // PDF 標題
-  pdfType: mysqlEnum("pdfType", ["exam", "book", "handout"]).default("exam").notNull(), // PDF 類型：exam=考題, book=電子書, handout=講義
-  hasQuestions: tinyint("hasQuestions").default(0).notNull(), // 是否包含考題（用於電子書/講義）
   
-  // 來源分類（新增）
-  source: mysqlEnum("source", ["manual_upload", "past_exams", "lecture_notes", "ebook", "lawdata", "lawwise", "ericdata"]).default("manual_upload").notNull(), // 來源：manual_upload=手動上傳, past_exams=歷屆考古題, lecture_notes=電子講義, ebook=電子書, lawdata=月旦知識庫, lawwise=裁判庫, ericdata=高等教育
+  // 類型區分：考題 vs 知識庫
+  type: mysqlEnum("type", ["exam", "knowledge"]).default("exam").notNull(), // 類型：exam=考題, knowledge=知識庫
+  
+  // 來源區分
+  source: mysqlEnum("source", [
+    // 考題來源
+    "manual_upload_exam",      // 手動上傳考題
+    "exam_gov_crawler",        // 考選部爬蟲
+    "school_crawler",          // 學校爬蟲
+    // 知識庫來源
+    "manual_upload_knowledge", // 手動上傳知識庫
+    "mocat_knowledge",         // 月旦知識庫
+    "mocat_judgment",          // 月旦裁判庫
+    "higher_edu",              // 高等教育
+    "ebook",                   // 電子書
+    "lecture_notes"            // 電子講義
+  ]).default("manual_upload_exam").notNull(),
+  
+  // 來源元數據（爬蟲抓取時使用）
+  sourceUrl: text("sourceUrl"), // 原始來源 URL
+  sourceMetadata: text("sourceMetadata"), // JSON 格式的元數據（例如：案號、文章編號、關鍵字等）
+  
+  // 內容完整性狀態
+  contentStatus: mysqlEnum("contentStatus", [
+    "full",           // 完整內容（有 PDF 檔案）
+    "index_only",     // 僅索引（只有標題、摘要、關鍵字）
+    "pending_upload"  // 等待上傳（爬蟲抓取了索引，但需要手動上傳完整 PDF）
+  ]).default("full").notNull(),
+  
+  // 索引信息（即使沒有完整內容，也可以保存）
+  abstract: text("abstract"), // 摘要
+  keywords: text("keywords"), // 關鍵字（以逗號分隔）
+  
   sourceCategory: varchar("sourceCategory", { length: 100 }), // 來源分類（裁判資料、期刊、月旦知識庫等）
   
   category: varchar("category", { length: 100 }).notNull(), // 分類（民法、刑法、會計等）

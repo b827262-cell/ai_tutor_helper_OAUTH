@@ -257,7 +257,7 @@ export function KnowledgeBase() {
           title: file.name.replace('.pdf', ''), // 使用檔案名作為標題
           pdfType: uploadPdfType as "exam" | "book" | "handout", // PDF 類型
           hasQuestions: uploadHasQuestions, // 是否包含考題
-          source: uploadSource as "manual_upload" | "past_exams" | "lecture_notes" | "ebook" | "lawdata" | "lawwise" | "ericdata", // 來源
+          source: uploadSource as "manual_upload_exam" | "exam_gov_crawler" | "school_crawler" | "manual_upload_knowledge" | "mocat_knowledge" | "mocat_judgment" | "higher_edu" | "ebook" | "lecture_notes", // 來源
           sourceCategory: uploadSourceCategory || undefined, // 來源分類
           category: uploadCategory,
           subject: subject || undefined,
