@@ -75,7 +75,7 @@ export default function ExamQuestions() {
       // 獲取符合審核狀態的題目所屬的 PDF ID
       const pdfIdsWithStatus = new Set(
         allQuestions
-          .filter((q) => q.reviewStatus === selectedReviewStatus)
+          .filter((q) => q.status === selectedReviewStatus)
           .map((q) => q.pdfId)
           .filter((id): id is number => id !== null)
       );

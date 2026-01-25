@@ -132,4 +132,26 @@ export const bannerRouter = router({
 
       return await db.toggleBannerStatus(input.id);
     }),
+
+  /**
+   * 批次刪除 Banner（管理員專用）
+   */
+  batchDelete: protectedProcedure
+    .input(z.object({ ids: z.array(z.number()) }))
+    .mutation(async ({ ctx, input }) => {
+      // 檢查是否為管理員
+      if (ctx.user.role !== "admin") {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "只有管理員可以批次刪除 Banner",
+        });
+      }
+
+      // 刪除所有選中的 Banner
+      for (const id of input.ids) {
+        await db.deleteBanner(id);
+      }
+
+      return { success: true, count: input.ids.length };
+    }),
 });

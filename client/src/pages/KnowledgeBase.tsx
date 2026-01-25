@@ -79,10 +79,18 @@ export function KnowledgeBase() {
 
   // 上傳 PDF mutation
   const uploadPdfMutation = trpc.knowledgeBase.uploadPdf.useMutation({
-    onSuccess: () => {
-      toast.success("上傳成功");
+    onSuccess: (data) => {
+      toast.success("上傳成功，正在自動拆解題目...");
       setIsUploadDialogOpen(false);
       refetch();
+      
+      // 自動觸發拆解
+      if (data && data.id) {
+        extractQuestionsMutation.mutate({ 
+          pdfId: data.id,
+          pageRange: undefined // 拆解全部頁面
+        });
+      }
     },
     onError: (error) => {
       toast.error(`上傳失敗：${error.message}`);

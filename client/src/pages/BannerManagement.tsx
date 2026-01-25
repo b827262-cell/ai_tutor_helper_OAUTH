@@ -41,6 +41,8 @@ export default function BannerManagement() {
   const [editingBanner, setEditingBanner] = useState<any>(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [bannerToDelete, setBannerToDelete] = useState<number | null>(null);
+  const [selectedBannerIds, setSelectedBannerIds] = useState<Set<number>>(new Set());
+  const [batchDeleteDialogOpen, setBatchDeleteDialogOpen] = useState(false);
 
   // 表單狀態
   const [title, setTitle] = useState("");
@@ -95,6 +97,18 @@ export default function BannerManagement() {
     },
     onError: (error) => {
       toast.error("狀態更新失敗：" + error.message);
+    },
+  });
+
+  const batchDeleteMutation = trpc.banner.batchDelete.useMutation({
+    onSuccess: (data) => {
+      toast.success(`成功刪除 ${data.count} 個 Banner`);
+      setSelectedBannerIds(new Set());
+      setBatchDeleteDialogOpen(false);
+      utils.banner.getAllBanners.invalidate();
+    },
+    onError: (error) => {
+      toast.error("批次刪除失敗：" + error.message);
     },
   });
 
