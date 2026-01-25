@@ -393,3 +393,15 @@
 - [x] 測試修復結果
   * 重新測試上傳功能
   * 考題管理頁面可以正常顯示，不再出現 500 錯誤
+
+### 緊急修復 - 重啟伺服器（2026/01/25）
+- [x] 重啟開發伺服器，確保資料庫表結構變更生效
+
+### 緊急修復 - 驗證資料庫表（2026/01/25）
+- [x] 驗證 knowledge_base_pdfs 表是否正確創建
+- [x] 檢查表結構是否包含所有必要欄位
+  * 發現缺少 lastExtractedAt 和 pagesExtracted 欄位
+  * 發現 status enum 缺少 'processing' 值
+  * 發現 fileSize 和 pageCount 的 NULL 約束不一致
+- [x] 重建表，確保與 schema.ts 完全一致
+- [x] 重啟開發伺服器
