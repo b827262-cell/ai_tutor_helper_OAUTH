@@ -551,26 +551,20 @@ export function KnowledgeBase() {
               size="sm"
               onClick={() => {
                 if (!displayPdfs) return;
-                // 檢查是否有已提取分頁的 PDF
-                const hasExtractedPages = displayPdfs.some(pdf => pdf && (pdf as any).pagesExtracted > 0);
-                if (!hasExtractedPages) {
-                  toast.error("請先完成『批次提取分頁』，才能進行後續處理");
-                  return;
-                }
-                // 檢查 PDF 類型，分類處理
+                // 檢查 PDF 類型，分類處理（不再檢查是否已提取分頁）
                 // 1. 考題 PDF（添加空值檢查）
                 const examPdfs = displayPdfs.filter(pdf => 
-                  pdf && pdf.id && (pdf as any).pagesExtracted > 0 && (pdf as any).pdfType === 'exam'
+                  pdf && pdf.id && (pdf as any).pdfType === 'exam'
                 );
                 // 2. 電子書/講義且包含考題（添加空值檢查）
                 const booksWithQuestions = displayPdfs.filter(pdf => 
-                  pdf && pdf.id && (pdf as any).pagesExtracted > 0 && 
+                  pdf && pdf.id && 
                   (pdf as any).pdfType !== 'exam' && 
                   (pdf as any).hasQuestions === 1
                 );
                 // 3. 電子書/講義且不包含考題（添加空值檢查）
                 const booksWithoutQuestions = displayPdfs.filter(pdf => 
-                  pdf && pdf.id && (pdf as any).pagesExtracted > 0 && 
+                  pdf && pdf.id && 
                   (pdf as any).pdfType !== 'exam' && 
                   (pdf as any).hasQuestions !== 1
                 );
@@ -593,11 +587,13 @@ export function KnowledgeBase() {
                 } else if (booksWithoutQuestions.length > 0) {
                   // 只有不包含考題的電子書/講義
                   toast.success(`已提取 ${booksWithoutQuestions.length} 個電子書/講義的分頁，可供 AI 檢索引用！`);
+                } else {
+                  toast.error("沒有可拆解的 PDF");
                 }
               }}
-              disabled={isBatchExtracting || batchExtractAllMutation.isPending || !displayPdfs?.some(pdf => pdf && (pdf as any).pagesExtracted > 0)}
+              disabled={isBatchExtracting || batchExtractAllMutation.isPending}
               className="h-8"
-              title={!displayPdfs?.some(pdf => pdf && (pdf as any).pagesExtracted > 0) ? "需先完成提取分頁" : "拆解考題或建立知識索引"}
+              title="拆解考題或建立知識索引"
             >
               <FileText className="mr-1 h-3 w-3" />
               {isBatchExtracting ? (
