@@ -22,11 +22,17 @@ RUN pnpm build
 FROM node:22-alpine
 WORKDIR /app
 
-# Install system dependencies for PDF processing
-RUN apk add --no-cache python3 py3-pip poppler-utils
-
-# Install Python pdf2image package
-RUN pip3 install --break-system-packages pdf2image
+# Install system dependencies for PDF processing and canvas
+RUN apk add --no-cache \
+    cairo-dev \
+    jpeg-dev \
+    pango-dev \
+    giflib-dev \
+    pixman-dev \
+    python3 \
+    make \
+    g++ \
+    pkgconfig
 
 # Install pnpm
 RUN npm install -g pnpm@10.4.1
