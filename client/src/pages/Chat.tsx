@@ -898,7 +898,7 @@ export default function Chat() {
       </div>
 
       {/* 對話區域 */}
-      <div className="flex-1 flex flex-col relative">
+      <div className="flex-1 flex flex-col">
         {/* 文字輪播 Banner */}
         <TextBannerCarousel />
         
@@ -949,7 +949,6 @@ export default function Chat() {
             <div
               ref={chatAreaRef}
               className={`flex-1 overflow-auto relative ${isDragging ? "bg-primary/5" : ""}`}
-              style={{ paddingBottom: '180px' }}
               onDragOver={handleDragOver}
               onDragLeave={handleDragLeave}
               onDrop={handleDrop}
@@ -1171,8 +1170,8 @@ export default function Chat() {
           </div>
         )}
         
-        {/* 輸入區域（始終顯示，絕對定位固定在底部） */}
-        <div className="absolute bottom-0 left-0 right-0 border-t border-border p-4 bg-background z-10" style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom))' }}>
+        {/* 輸入區域（始終顯示，固定在底部） */}
+        <div className="border-t border-border p-4 bg-background flex-shrink-0" style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom))' }}>
           {/* 輸入訊息框 */}
           <div className="mb-2">
             <Textarea
