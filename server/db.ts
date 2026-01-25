@@ -1948,12 +1948,30 @@ export async function listQuestionsFromBank(filters?: {
     query = query.where(and(...conditions)) as any;
   }
 
-  // 按題號或頁碼升序排列，如果沒有題號則按創建時間升序
-  return await query.orderBy(
-    asc(questionBank.questionNumberInPdf),
-    asc(questionBank.pdfPageNumber),
-    asc(questionBank.createdAt)
-  );
+  // 先查詢所有題目，然後在 JavaScript 中排序
+  const results = await query;
+  
+  // 將字串題號轉換為數字進行排序
+  return results.sort((a, b) => {
+    // 嘗試將 questionNumberInPdf 轉換為數字
+    const numA = a.questionNumberInPdf ? parseInt(a.questionNumberInPdf, 10) : 999999;
+    const numB = b.questionNumberInPdf ? parseInt(b.questionNumberInPdf, 10) : 999999;
+    
+    // 如果題號相同或都無效，則按頁碼排序
+    if (numA === numB) {
+      const pageA = a.pdfPageNumber || 999999;
+      const pageB = b.pdfPageNumber || 999999;
+      
+      // 如果頁碼也相同，則按創建時間排序
+      if (pageA === pageB) {
+        return new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
+      }
+      
+      return pageA - pageB;
+    }
+    
+    return numA - numB;
+  });
 }
 
 /**

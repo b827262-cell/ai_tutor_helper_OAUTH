@@ -222,11 +222,11 @@ export default function QuestionEditor() {
               <span className="text-sm text-muted-foreground">1 / {pdfInfo.pageCount || 1}</span>
             </div>
           </div>
-          <div className="flex-1 overflow-y-auto p-4">
+          <div className="flex-1 overflow-y-auto">
             {pdfInfo.fileUrl ? (
               <iframe
                 src={pdfInfo.fileUrl}
-                className="w-full h-full border rounded-lg bg-white"
+                className="w-full h-full border-0 bg-white"
                 title="PDF Preview"
               />
             ) : (
