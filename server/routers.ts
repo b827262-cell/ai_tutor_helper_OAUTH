@@ -2330,15 +2330,19 @@ export const appRouter = router({
         // 批次儲存考題到資料庫
         const insertedQuestions = [];
         for (const q of input.questions) {
+          // 將四個獨立的選項欄位合併成一個 options 物件
+          const options: Record<string, string> = {};
+          if (q.optionA) options.A = q.optionA;
+          if (q.optionB) options.B = q.optionB;
+          if (q.optionC) options.C = q.optionC;
+          if (q.optionD) options.D = q.optionD;
+
           const questionData = {
             pdfId: input.pdfId,
             questionNumberInPdf: q.number,
             question: q.question,
             type: q.type as "multiple_choice" | "short_answer" | "essay",
-            optionA: q.optionA || "",
-            optionB: q.optionB || "",
-            optionC: q.optionC || "",
-            optionD: q.optionD || "",
+            options: Object.keys(options).length > 0 ? options : null, // 合併後的選項
             correctAnswer: q.correctAnswer || "",
             explanation: "", // 需要教師後續填寫
             category: q.category || pdf.category || "未分類",

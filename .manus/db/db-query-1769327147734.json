@@ -1,0 +1,16 @@
+{
+  "query": "SELECT id, question, options, correctAnswer FROM question_bank WHERE pdfId = 1 LIMIT 1",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, question, options, correctAnswer FROM question_bank WHERE pdfId = 1 LIMIT 1",
+  "rows": [
+    {
+      "id": "120376",
+      "question": "下列文句「」中的成語，何者使用正確？",
+      "options": "{\"A\": \"\"}",
+      "correctAnswer": ""
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tquestion\toptions\tcorrectAnswer\n120376\t下列文句「」中的成語，何者使用正確？\t{\"A\": \"\"}\t\n",
+  "stderr": "",
+  "execution_time_ms": 1528
+}

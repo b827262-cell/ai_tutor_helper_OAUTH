@@ -405,3 +405,15 @@
   * 發現 fileSize 和 pageCount 的 NULL 約束不一致
 - [x] 重建表，確保與 schema.ts 完全一致
 - [x] 重啟開發伺服器
+
+### 緊急修復 - 題目編輯頁面（2026/01/25）
+- [x] 診斷選項載入問題
+  * 檢查題目編輯頁面的 API 調用
+  * 檢查選項資料結構
+  * 發現問題：saveExtractedQuestions API 使用 optionA/B/C/D 四個獨立欄位，但 schema 只有 options JSON 欄位
+- [x] 修復選項顯示邏輯
+  * 修改 saveExtractedQuestions API，將四個獨立選項合併成 options 物件
+  * 確保選項正確儲存到資料庫
+- [ ] 測試修復結果
+  * 重新上傳和拆解 PDF
+  * 驗證選項是否正確顯示
