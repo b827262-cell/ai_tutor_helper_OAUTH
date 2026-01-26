@@ -29,9 +29,11 @@ import {
   Subscript as SubscriptIcon,
   Superscript as SuperscriptIcon,
   Calculator,
+  FileText,
 } from "lucide-react";
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { trpc } from "@/lib/trpc";
+import PdfExtractDialog from "./PdfExtractDialog";
 import "katex/dist/katex.min.css";
 
 interface RichTextEditorProps {
@@ -96,6 +98,7 @@ export default function RichTextEditor({
   }, [insertImageUrl, editor, onImageInserted]);
 
   const uploadImageMutation = trpc.storage.uploadImage.useMutation();
+  const [isPdfDialogOpen, setIsPdfDialogOpen] = useState(false);
 
   const addImage = useCallback(() => {
     const input = document.createElement('input');
@@ -147,6 +150,43 @@ export default function RichTextEditor({
       editor.chain().focus().insertContent(`<span data-type="mathematics">${latex}</span>`).run();
     }
   }, [editor]);
+
+  const handlePdfExtract = useCallback(() => {
+    setIsPdfDialogOpen(true);
+  }, []);
+
+  const handleImageSelected = useCallback(async (imageDataUrl: string) => {
+    if (!editor) return;
+
+    try {
+      // 將 Data URL 轉換為 Blob
+      const response = await fetch(imageDataUrl);
+      const blob = await response.blob();
+      
+      // 轉換為 base64
+      const reader = new FileReader();
+      reader.onload = async (event) => {
+        const base64WithPrefix = event.target?.result as string;
+        const base64Data = base64WithPrefix.split(',')[1];
+        
+        // 上傳到 S3
+        const result = await uploadImageMutation.mutateAsync({
+          filename: `pdf-extract-${Date.now()}.png`,
+          contentType: 'image/png',
+          base64Data,
+        });
+
+        // 插入圖片
+        if (result.url) {
+          editor.chain().focus().setImage({ src: result.url }).run();
+        }
+      };
+      reader.readAsDataURL(blob);
+    } catch (error) {
+      console.error('圖片上傳失敗:', error);
+      alert('圖片上傳失敗，請稍後再試');
+    }
+  }, [editor, uploadImageMutation]);
 
   if (!editor) {
     return null;
@@ -299,6 +339,9 @@ export default function RichTextEditor({
         <Button size="sm" variant="ghost" onClick={addImage} title="插入圖片">
           <ImageIcon className="w-4 h-4" />
         </Button>
+        <Button size="sm" variant="ghost" onClick={handlePdfExtract} title="PDF拆圖">
+          <FileText className="w-4 h-4" />
+        </Button>
         <Button size="sm" variant="ghost" onClick={addLink} title="插入連結">
           <LinkIcon className="w-4 h-4" />
         </Button>
@@ -325,6 +368,13 @@ export default function RichTextEditor({
 
       {/* 編輯區域 */}
       <EditorContent editor={editor} className="rich-text-editor" />
+      
+      {/* PDF 拆圖對話框 */}
+      <PdfExtractDialog
+        open={isPdfDialogOpen}
+        onOpenChange={setIsPdfDialogOpen}
+        onImageSelected={handleImageSelected}
+      />
     </div>
   );
 }

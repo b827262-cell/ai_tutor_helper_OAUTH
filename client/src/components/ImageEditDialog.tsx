@@ -10,6 +10,7 @@ interface ImageEditDialogProps {
   onOpenChange: (open: boolean) => void;
   imageUrl: string;
   pageNumber: number;
+  onConfirm?: (imageDataUrl: string) => void; // 新增：確認後回傳圖片 Data URL
 }
 
 type Tool = 'whiteout' | 'crop' | null;
@@ -27,6 +28,7 @@ export default function ImageEditDialog({
   onOpenChange,
   imageUrl,
   pageNumber,
+  onConfirm,
 }: ImageEditDialogProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [originalImage, setOriginalImage] = useState<HTMLImageElement | null>(null);
@@ -205,21 +207,28 @@ export default function ImageEditDialog({
     setStartPos(null);
   };
 
-  // 確認使用 - 複製到剪貼簿
+  // 確認使用
   const handleConfirm = async () => {
     if (!canvasRef.current) return;
 
     try {
       const canvas = canvasRef.current;
       
-      // 將 Canvas 轉換為 Blob
+      // 如果有 onConfirm 回調，則回傳圖片 Data URL
+      if (onConfirm) {
+        const dataUrl = canvas.toDataURL('image/png');
+        onConfirm(dataUrl);
+        onOpenChange(false);
+        return;
+      }
+      
+      // 否則複製到剪貼簿（舊行為）
       canvas.toBlob(async (blob) => {
         if (!blob) {
           toast.error('無法生成圖片');
           return;
         }
 
-        // 複製到剪貼簿
         try {
           await navigator.clipboard.write([
             new ClipboardItem({
