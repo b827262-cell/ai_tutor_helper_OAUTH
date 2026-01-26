@@ -5,7 +5,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
-import { Loader2, Download, CheckCircle, XCircle, Clock, Trash2, RefreshCw, ChevronDown, ChevronRight } from 'lucide-react';
+import { Loader2, Download, CheckCircle, XCircle, Clock, Trash2, RefreshCw, ChevronDown, ChevronRight, ExternalLink, Copy } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   Dialog,
@@ -17,16 +17,19 @@ import {
 } from '@/components/ui/dialog';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 
 export default function ExamDownloader() {
   const [selectedYear, setSelectedYear] = useState<number>(2025);
   const [selectedExamCode, setSelectedExamCode] = useState<string>('');
-  const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
+  const [selectedSubjects, setSelectedSubjects] = useState<Array<{
+    categoryCode: string;
+    subjectCode: string;
+  }>>([]);
   const [autoUpload, setAutoUpload] = useState(true);
   const [downloadDialogOpen, setDownloadDialogOpen] = useState(false);
   const [selectedExam, setSelectedExam] = useState<any>(null);
   const [expandedExams, setExpandedExams] = useState<Set<string>>(new Set());
+  const [expandedCategories, setExpandedCategories] = useState<Set<string>>(new Set());
 
   // 獲取可下載的考試列表
   const { data: examData, isLoading: isLoadingExams, refetch: refetchExams } = trpc.examDownloader.listAvailableExams.useQuery({
@@ -45,7 +48,7 @@ export default function ExamDownloader() {
         description: `任務 ID: ${data.taskId}`,
       });
       setDownloadDialogOpen(false);
-      setSelectedCategories([]);
+      setSelectedSubjects([]);
       refetchTasks();
     },
     onError: (error) => {
@@ -78,29 +81,50 @@ export default function ExamDownloader() {
     setExpandedExams(newExpanded);
   };
 
+  const toggleCategoryExpanded = (categoryCode: string) => {
+    const newExpanded = new Set(expandedCategories);
+    if (newExpanded.has(categoryCode)) {
+      newExpanded.delete(categoryCode);
+    } else {
+      newExpanded.add(categoryCode);
+    }
+    setExpandedCategories(newExpanded);
+  };
+
   const handleDownloadClick = (exam: any) => {
     setSelectedExam(exam);
     setSelectedExamCode(exam.exam_code);
-    setSelectedCategories([]);
+    setSelectedSubjects([]);
+    setExpandedCategories(new Set());
     setDownloadDialogOpen(true);
   };
 
-  const handleCategoryToggle = (categoryCode: string) => {
-    setSelectedCategories(prev => {
-      if (prev.includes(categoryCode)) {
-        return prev.filter(c => c !== categoryCode);
+  const handleSubjectToggle = (categoryCode: string, subjectCode: string) => {
+    setSelectedSubjects(prev => {
+      const exists = prev.some(s => s.categoryCode === categoryCode && s.subjectCode === subjectCode);
+      if (exists) {
+        return prev.filter(s => !(s.categoryCode === categoryCode && s.subjectCode === subjectCode));
       } else {
-        return [...prev, categoryCode];
+        return [...prev, { categoryCode, subjectCode }];
       }
     });
   };
 
+  const isSubjectSelected = (categoryCode: string, subjectCode: string) => {
+    return selectedSubjects.some(s => s.categoryCode === categoryCode && s.subjectCode === subjectCode);
+  };
+
   const getTotalSubjects = () => {
-    if (!selectedExam) return 0;
-    return selectedCategories.reduce((total, catCode) => {
-      const category = selectedExam.categories.find((c: any) => c.category_code === catCode);
-      return total + (category?.subjects.length || 0);
-    }, 0);
+    return selectedSubjects.length;
+  };
+
+  const getPdfUrl = (examCode: string, categoryCode: string, subjectCode: string, type: 'Q' | 'S') => {
+    return `https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=${type}&code=${examCode}&c=${categoryCode}&s=${subjectCode}&q=1`;
+  };
+
+  const handleCopyUrl = (url: string) => {
+    navigator.clipboard.writeText(url);
+    toast.success('連結已複製到剪貼簿');
   };
 
   const handleConfirmDownload = () => {
@@ -109,15 +133,16 @@ export default function ExamDownloader() {
       return;
     }
 
-    if (selectedCategories.length === 0) {
-      toast.error('請至少選擇一個類科');
+    if (selectedSubjects.length === 0) {
+      toast.error('請至少選擇一個科目');
       return;
     }
 
-    const totalSubjects = getTotalSubjects();
-    if (totalSubjects > 8) {
-      toast.error('選擇的科目總數超過 8 個', {
-        description: `目前選擇了 ${totalSubjects} 個科目，考選部限制最多 8 個科目`,
+    // 計算總文件數（每個科目有試題和答案兩個文件）
+    const totalFiles = selectedSubjects.length * 2;
+    if (totalFiles > 16) {
+      toast.error('選擇的文件總數超過 16 個', {
+        description: `目前選擇了 ${selectedSubjects.length} 個科目（${totalFiles} 個文件），考選部限制最多 8 個科目（16 個文件）`,
       });
       return;
     }
@@ -125,7 +150,7 @@ export default function ExamDownloader() {
     startDownloadMutation.mutate({
       year: selectedYear,
       examCode: selectedExamCode,
-      categories: selectedCategories,
+      subjects: selectedSubjects,
       autoUpload,
     });
   };
@@ -303,6 +328,11 @@ export default function ExamDownloader() {
                             已下載: {task.downloadedFiles} / {task.totalFiles} 個文件
                             {task.failedFiles > 0 && ` | 失敗: ${task.failedFiles}`}
                           </p>
+                          {task.status === 'running' && (
+                            <p>
+                              下載中: {task.downloadingFiles} 個 | 等待中: {task.pendingFiles} 個
+                            </p>
+                          )}
                           <p>
                             用時: {formatDuration(task.startTime, task.endTime)}
                           </p>
@@ -324,7 +354,45 @@ export default function ExamDownloader() {
                       </div>
                     </div>
                     {task.status === 'running' && (
-                      <Progress value={task.progress} className="h-2" />
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between text-sm">
+                          <span>整體進度</span>
+                          <span className="font-medium">{task.progress}%</span>
+                        </div>
+                        <Progress value={task.progress} className="h-2" />
+                      </div>
+                    )}
+                    {task.files && task.files.length > 0 && (
+                      <div className="mt-4 border-t pt-4">
+                        <details className="group">
+                          <summary className="cursor-pointer text-sm font-medium flex items-center gap-2">
+                            <ChevronRight className="w-4 h-4 group-open:rotate-90 transition-transform" />
+                            文件列表 ({task.files.length} 個文件)
+                          </summary>
+                          <div className="mt-3 space-y-2 max-h-60 overflow-y-auto">
+                            {task.files.map((file: any) => (
+                              <div key={file.id} className="flex items-center gap-2 text-sm p-2 hover:bg-accent rounded-md">
+                                {file.status === 'pending' && <Clock className="w-4 h-4 text-muted-foreground" />}
+                                {file.status === 'downloading' && <Loader2 className="w-4 h-4 animate-spin text-blue-500" />}
+                                {file.status === 'completed' && <CheckCircle className="w-4 h-4 text-green-500" />}
+                                {file.status === 'failed' && <XCircle className="w-4 h-4 text-destructive" />}
+                                <div className="flex-1 min-w-0">
+                                  <p className="truncate">{file.fileName}</p>
+                                  {file.error && (
+                                    <p className="text-xs text-destructive truncate">{file.error}</p>
+                                  )}
+                                </div>
+                                <Badge variant="outline" className="text-xs">
+                                  {file.status === 'pending' && '等待中'}
+                                  {file.status === 'downloading' && '下載中'}
+                                  {file.status === 'completed' && '已完成'}
+                                  {file.status === 'failed' && '失敗'}
+                                </Badge>
+                              </div>
+                            ))}
+                          </div>
+                        </details>
+                      </div>
                     )}
                   </CardContent>
                 </Card>
@@ -340,11 +408,11 @@ export default function ExamDownloader() {
 
       {/* 下載確認對話框 */}
       <Dialog open={downloadDialogOpen} onOpenChange={setDownloadDialogOpen}>
-        <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
+        <DialogContent className="max-w-4xl max-h-[80vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>選擇要下載的類科</DialogTitle>
+            <DialogTitle>選擇要下載的科目</DialogTitle>
             <DialogDescription>
-              請選擇要下載的類科（考選部限制最多 8 個科目）
+              請選擇要下載的科目（考選部限制最多 8 個科目，共 16 個文件）
             </DialogDescription>
           </DialogHeader>
           {selectedExam && (
@@ -355,7 +423,7 @@ export default function ExamDownloader() {
                   <p>考試代碼: {selectedExam.exam_code}</p>
                   <p>類科數量: {selectedExam.categories.length}</p>
                   <p className="font-medium">
-                    已選擇: {selectedCategories.length} 個類科，共 {getTotalSubjects()} 個科目
+                    已選擇: {getTotalSubjects()} 個科目（{getTotalSubjects() * 2} 個文件）
                     {getTotalSubjects() > 8 && (
                       <span className="text-destructive ml-2">（超過 8 個科目限制）</span>
                     )}
@@ -363,26 +431,103 @@ export default function ExamDownloader() {
                 </div>
               </div>
               
-              <div className="border rounded-lg p-4 space-y-3 max-h-[400px] overflow-y-auto">
-                {selectedExam.categories.map((category: any) => (
-                  <div key={category.category_code} className="flex items-start space-x-3 p-2 hover:bg-accent rounded-md">
-                    <Checkbox
-                      id={category.category_code}
-                      checked={selectedCategories.includes(category.category_code)}
-                      onCheckedChange={() => handleCategoryToggle(category.category_code)}
-                    />
-                    <div className="flex-1">
-                      <Label htmlFor={category.category_code} className="cursor-pointer font-medium">
-                        {category.category_name}
-                      </Label>
-                      <p className="text-sm text-muted-foreground">
-                        {category.subjects.length} 個科目：
-                        {category.subjects.slice(0, 3).map((s: any) => s.subject_name).join('、')}
-                        {category.subjects.length > 3 && '...'}
-                      </p>
+              <div className="border rounded-lg p-4 space-y-4 max-h-[500px] overflow-y-auto">
+                {selectedExam.categories.map((category: any) => {
+                  const isCategoryExpanded = expandedCategories.has(category.category_code);
+                  return (
+                    <div key={category.category_code} className="border-b pb-3 last:border-b-0">
+                      <div className="flex items-center gap-2 mb-2">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="h-6 w-6 p-0"
+                          onClick={() => toggleCategoryExpanded(category.category_code)}
+                        >
+                          {isCategoryExpanded ? (
+                            <ChevronDown className="w-4 h-4" />
+                          ) : (
+                            <ChevronRight className="w-4 h-4" />
+                          )}
+                        </Button>
+                        <Label className="font-medium text-base cursor-pointer" onClick={() => toggleCategoryExpanded(category.category_code)}>
+                          {category.category_name}
+                        </Label>
+                        <span className="text-sm text-muted-foreground">
+                          ({category.subjects.length} 科)
+                        </span>
+                      </div>
+                      
+                      {isCategoryExpanded && (
+                        <div className="ml-8 space-y-3">
+                          {category.subjects.map((subject: any) => {
+                            const questionUrl = getPdfUrl(selectedExam.exam_code, category.category_code, subject.subject_code, 'Q');
+                            const answerUrl = getPdfUrl(selectedExam.exam_code, category.category_code, subject.subject_code, 'S');
+                            
+                            return (
+                              <div key={subject.subject_code} className="flex items-start space-x-3 p-2 hover:bg-accent rounded-md">
+                                <Checkbox
+                                  id={`${category.category_code}-${subject.subject_code}`}
+                                  checked={isSubjectSelected(category.category_code, subject.subject_code)}
+                                  onCheckedChange={() => handleSubjectToggle(category.category_code, subject.subject_code)}
+                                />
+                                <div className="flex-1">
+                                  <Label 
+                                    htmlFor={`${category.category_code}-${subject.subject_code}`} 
+                                    className="cursor-pointer font-medium"
+                                  >
+                                    {subject.subject_name}
+                                  </Label>
+                                  <div className="text-xs text-muted-foreground mt-1 space-y-1">
+                                    <div className="flex items-center gap-2">
+                                      <span>試題：</span>
+                                      <a 
+                                        href={questionUrl} 
+                                        target="_blank" 
+                                        rel="noopener noreferrer"
+                                        className="text-blue-500 hover:underline flex items-center gap-1"
+                                      >
+                                        <ExternalLink className="w-3 h-3" />
+                                        開啟連結
+                                      </a>
+                                      <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        className="h-5 px-2"
+                                        onClick={() => handleCopyUrl(questionUrl)}
+                                      >
+                                        <Copy className="w-3 h-3" />
+                                      </Button>
+                                    </div>
+                                    <div className="flex items-center gap-2">
+                                      <span>答案：</span>
+                                      <a 
+                                        href={answerUrl} 
+                                        target="_blank" 
+                                        rel="noopener noreferrer"
+                                        className="text-blue-500 hover:underline flex items-center gap-1"
+                                      >
+                                        <ExternalLink className="w-3 h-3" />
+                                        開啟連結
+                                      </a>
+                                      <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        className="h-5 px-2"
+                                        onClick={() => handleCopyUrl(answerUrl)}
+                                      >
+                                        <Copy className="w-3 h-3" />
+                                      </Button>
+                                    </div>
+                                  </div>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
 
               <div className="flex items-center space-x-2">
@@ -403,12 +548,12 @@ export default function ExamDownloader() {
             </Button>
             <Button
               onClick={handleConfirmDownload}
-              disabled={startDownloadMutation.isPending || selectedCategories.length === 0 || getTotalSubjects() > 8}
+              disabled={startDownloadMutation.isPending || getTotalSubjects() === 0 || getTotalSubjects() > 8}
             >
               {startDownloadMutation.isPending && (
                 <Loader2 className="w-4 h-4 mr-2 animate-spin" />
               )}
-              確認下載（{getTotalSubjects()} 個科目）
+              確認下載（{getTotalSubjects()} 個科目，{getTotalSubjects() * 2} 個文件）
             </Button>
           </DialogFooter>
         </DialogContent>

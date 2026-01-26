@@ -10,24 +10,51 @@ import https from 'https';
 
 const execAsync = promisify(exec);
 
+// 文件下載狀態
+interface FileDownloadStatus {
+  id: string; // 文件唯一 ID
+  url: string; // 下載 URL
+  fileName: string; // 文件名
+  examName: string; // 考試名稱
+  categoryName: string; // 類科名稱
+  subjectName: string; // 科目名稱
+  type: 'question' | 'answer'; // 類型（試題或答案）
+  status: 'pending' | 'downloading' | 'completed' | 'failed'; // 狀態
+  progress: number; // 下載進度（0-100）
+  error?: string; // 錯誤信息
+  startTime?: number; // 開始時間
+  endTime?: number; // 結束時間
+}
+
 // 下載任務狀態
 interface DownloadTask {
   id: string;
   year: number;
   examCode: string;
-  categories?: string[]; // 選擇的類科代碼列表
+  categories?: string[]; // 選擇的類科代碼列表（舊版）
+  subjects?: Array<{ categoryCode: string; subjectCode: string }>; // 選擇的科目列表（新版）
   status: 'pending' | 'running' | 'completed' | 'failed';
   progress: number;
   totalFiles: number;
   downloadedFiles: number;
   failedFiles: number;
+  pendingFiles: number; // 等待中的文件數
+  downloadingFiles: number; // 下載中的文件數
+  files: FileDownloadStatus[]; // 文件列表
   startTime: number;
   endTime?: number;
   error?: string;
+  autoUpload: boolean; // 是否自動上傳
 }
 
-// 內存中的任務隊列（生產環境應該使用 Redis 或數據庫）
+// 並發控制：最多同時下載 5 個文件
+const MAX_CONCURRENT_DOWNLOADS = 5;
+
+// 內存中的任務佇列（生產環境應該使用 Redis 或數據庫）
 const downloadTasks = new Map<string, DownloadTask>();
+
+// 正在下載的文件追蹤（用於並發控制）
+const activeDownloads = new Map<string, Promise<void>>();
 
 export const examDownloaderRouter = router({
   /**
@@ -91,12 +118,16 @@ export const examDownloaderRouter = router({
     .input(z.object({
       year: z.number(),
       examCode: z.string(),
-      categories: z.array(z.string()).optional(), // 選擇的類科代碼列表
+      categories: z.array(z.string()).optional(), // 選擇的類科代碼列表（舊版）
+      subjects: z.array(z.object({
+        categoryCode: z.string(),
+        subjectCode: z.string(),
+      })).optional(), // 選擇的科目列表（新版）
       autoUpload: z.boolean().default(false),
     }))
     .mutation(async ({ input, ctx }) => {
       try {
-        const { year, examCode, categories, autoUpload } = input;
+        const { year, examCode, categories, subjects, autoUpload } = input;
         
         // 檢查權限（只有管理員和教務可以下載）
         if (ctx.user.role !== 'admin' && ctx.user.role !== 'academic_affairs') {
@@ -115,18 +146,23 @@ export const examDownloaderRouter = router({
           year,
           examCode,
           categories,
+          subjects,
           status: 'pending',
           progress: 0,
           totalFiles: 0,
           downloadedFiles: 0,
           failedFiles: 0,
+          pendingFiles: 0,
+          downloadingFiles: 0,
+          files: [],
           startTime: Date.now(),
+          autoUpload,
         };
         
         downloadTasks.set(taskId, task);
         
         // 異步執行下載
-        executeDownload(taskId, year, examCode, categories, autoUpload).catch(error => {
+        executeDownload(taskId, year, examCode, categories, subjects, autoUpload).catch(error => {
           console.error('下載失敗:', error);
           const task = downloadTasks.get(taskId);
           if (task) {
@@ -214,13 +250,14 @@ export const examDownloaderRouter = router({
 });
 
 /**
- * 執行下載任務
+ * 執行下載任務（帶並發控制和自動遞補）
  */
 async function executeDownload(
   taskId: string, 
   year: number, 
   examCode: string, 
   categories: string[] | undefined,
+  subjects: Array<{ categoryCode: string; subjectCode: string }> | undefined,
   autoUpload: boolean
 ) {
   const task = downloadTasks.get(taskId);
@@ -240,11 +277,6 @@ async function executeDownload(
       throw new Error(`找不到考試代碼 ${examCode}`);
     }
     
-    // 篩選要下載的類科
-    const targetCategories = categories && categories.length > 0
-      ? exam.categories.filter((c: any) => categories.includes(c.category_code))
-      : exam.categories;
-    
     // 構建下載列表
     const downloadList: Array<{
       url: string;
@@ -254,8 +286,16 @@ async function executeDownload(
       type: 'question' | 'answer';
     }> = [];
     
-    for (const category of targetCategories) {
-      for (const subject of category.subjects) {
+    // 優先使用 subjects 參數（新版）
+    if (subjects && subjects.length > 0) {
+      // 按科目下載
+      for (const subjectRef of subjects) {
+        const category = exam.categories.find((c: any) => c.category_code === subjectRef.categoryCode);
+        if (!category) continue;
+        
+        const subject = category.subjects.find((s: any) => s.subject_code === subjectRef.subjectCode);
+        if (!subject) continue;
+        
         // 試題 URL
         const questionUrl = `https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=${examCode}&c=${category.category_code}&s=${subject.subject_code}&q=1`;
         downloadList.push({
@@ -276,57 +316,211 @@ async function executeDownload(
           type: 'answer',
         });
       }
+    } else if (categories && categories.length > 0) {
+      // 按類科下載（舊版）
+      const targetCategories = exam.categories.filter((c: any) => categories.includes(c.category_code));
+      
+      for (const category of targetCategories) {
+        for (const subject of category.subjects) {
+          // 試題 URL
+          const questionUrl = `https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=${examCode}&c=${category.category_code}&s=${subject.subject_code}&q=1`;
+          downloadList.push({
+            url: questionUrl,
+            examName: exam.exam_name,
+            categoryName: category.category_name,
+            subjectName: subject.subject_name,
+            type: 'question',
+          });
+          
+          // 答案 URL
+          const answerUrl = `https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=${examCode}&c=${category.category_code}&s=${subject.subject_code}&q=1`;
+          downloadList.push({
+            url: answerUrl,
+            examName: exam.exam_name,
+            categoryName: category.category_name,
+            subjectName: subject.subject_name,
+            type: 'answer',
+          });
+        }
+      }
+    } else {
+      // 下載所有科目
+      for (const category of exam.categories) {
+        for (const subject of category.subjects) {
+          // 試題 URL
+          const questionUrl = `https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=${examCode}&c=${category.category_code}&s=${subject.subject_code}&q=1`;
+          downloadList.push({
+            url: questionUrl,
+            examName: exam.exam_name,
+            categoryName: category.category_name,
+            subjectName: subject.subject_name,
+            type: 'question',
+          });
+          
+          // 答案 URL
+          const answerUrl = `https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=${examCode}&c=${category.category_code}&s=${subject.subject_code}&q=1`;
+          downloadList.push({
+            url: answerUrl,
+            examName: exam.exam_name,
+            categoryName: category.category_name,
+            subjectName: subject.subject_name,
+            type: 'answer',
+          });
+        }
+      }
     }
     
-    task.totalFiles = downloadList.length;
-    console.log(`準備下載 ${downloadList.length} 個文件`);
+    // 初始化文件列表
+    task.files = downloadList.map((item, index) => {
+      const typeName = item.type === 'question' ? '試題' : '答案';
+      return {
+        id: `${taskId}_${index}`,
+        url: item.url,
+        fileName: `${item.subjectName}_${typeName}.pdf`,
+        examName: item.examName,
+        categoryName: item.categoryName,
+        subjectName: item.subjectName,
+        type: item.type,
+        status: 'pending' as const,
+        progress: 0,
+      };
+    });
+    
+    task.totalFiles = task.files.length;
+    task.downloadedFiles = 0;
+    task.failedFiles = 0;
+    task.pendingFiles = task.files.length;
+    task.downloadingFiles = 0;
+    
+    console.log(`準備下載 ${task.files.length} 個文件，並發數: ${MAX_CONCURRENT_DOWNLOADS}`);
     
     // 創建下載目錄
     const outputDir = path.join(process.cwd(), 'downloads', `${year}_${examCode}`);
     await fs.mkdir(outputDir, { recursive: true });
     
-    // 下載文件
-    for (let i = 0; i < downloadList.length; i++) {
-      const item = downloadList[i];
-      
-      try {
-        // 創建子目錄
-        const categoryDir = path.join(outputDir, item.examName, item.categoryName);
-        await fs.mkdir(categoryDir, { recursive: true });
-        
-        // 生成文件名
-        const typeName = item.type === 'question' ? '試題' : '答案';
-        const fileName = `${item.subjectName}_${typeName}.pdf`;
-        const filePath = path.join(categoryDir, fileName);
-        
-        // 下載文件
-        await downloadFile(item.url, filePath);
-        
-        task.downloadedFiles++;
-        console.log(`已下載 (${task.downloadedFiles}/${task.totalFiles}): ${fileName}`);
-        
-      } catch (error) {
-        console.error(`下載失敗: ${item.subjectName} ${item.type}`, error);
-        task.failedFiles++;
-      }
-      
-      // 更新進度
-      task.progress = Math.floor((i + 1) / task.totalFiles * 100);
-    }
+    // 使用並發控制下載文件
+    await downloadFilesWithConcurrency(task, outputDir, autoUpload);
     
-    task.status = 'completed';
+    // 更新任務狀態
+    task.status = task.failedFiles > 0 ? 'failed' : 'completed';
     task.endTime = Date.now();
+    task.progress = 100;
     
-    // 如果啟用自動上傳，上傳到知識庫
-    if (autoUpload && task.downloadedFiles > 0) {
-      await uploadToKnowledgeBase(outputDir, year, examCode);
-    }
+    console.log(`下載任務完成: ${task.downloadedFiles} 成功, ${task.failedFiles} 失敗`)
     
   } catch (error) {
     console.error('下載執行失敗:', error);
     task.status = 'failed';
     task.error = error instanceof Error ? error.message : '下載失敗';
     task.endTime = Date.now();
+  }
+}
+
+/**
+ * 使用並發控制下載文件
+ */
+async function downloadFilesWithConcurrency(
+  task: DownloadTask,
+  outputDir: string,
+  autoUpload: boolean
+) {
+  const queue = [...task.files];
+  const activeDownloads: Array<{ file: FileDownloadStatus; promise: Promise<void> }> = [];
+  
+  while (queue.length > 0 || activeDownloads.length > 0) {
+    // 啟動新的下載任務（直到達到並發限制）
+    while (activeDownloads.length < MAX_CONCURRENT_DOWNLOADS && queue.length > 0) {
+      const file = queue.shift()!;
+      
+      // 更新狀態為下載中
+      file.status = 'downloading';
+      file.startTime = Date.now();
+      task.pendingFiles--;
+      task.downloadingFiles++;
+      
+      // 啟動下載
+      const downloadPromise = downloadSingleFile(task, file, outputDir, autoUpload)
+        .then(() => {
+          // 下載成功
+          file.status = 'completed';
+          file.progress = 100;
+          file.endTime = Date.now();
+          task.downloadedFiles++;
+          task.downloadingFiles--;
+          
+          // 更新整體進度
+          task.progress = Math.round((task.downloadedFiles + task.failedFiles) / task.totalFiles * 100);
+          
+          console.log(`已下載 (${task.downloadedFiles}/${task.totalFiles}): ${file.fileName}`);
+        })
+        .catch((error) => {
+          // 下載失敗
+          file.status = 'failed';
+          file.error = error instanceof Error ? error.message : String(error);
+          file.endTime = Date.now();
+          task.failedFiles++;
+          task.downloadingFiles--;
+          
+          // 更新整體進度
+          task.progress = Math.round((task.downloadedFiles + task.failedFiles) / task.totalFiles * 100);
+          
+          console.error(`下載失敗: ${file.fileName}`, error);
+        });
+      
+      activeDownloads.push({ file, promise: downloadPromise });
+    }
+    
+    // 等待任意一個下載完成
+    if (activeDownloads.length > 0) {
+      await Promise.race(activeDownloads.map(d => d.promise));
+      
+      // 移除已完成的下載
+      for (let i = activeDownloads.length - 1; i >= 0; i--) {
+        const { file } = activeDownloads[i];
+        if (file.status === 'completed' || file.status === 'failed') {
+          activeDownloads.splice(i, 1);
+        }
+      }
+    }
+  }
+}
+
+/**
+ * 下載單個文件
+ */
+async function downloadSingleFile(
+  task: DownloadTask,
+  file: FileDownloadStatus,
+  outputDir: string,
+  autoUpload: boolean
+): Promise<void> {
+  // 創建子目錄
+  const categoryDir = path.join(outputDir, file.examName, file.categoryName);
+  await fs.mkdir(categoryDir, { recursive: true });
+  
+  // 生成文件路徑
+  const filePath = path.join(categoryDir, file.fileName);
+  
+  // 下載文件
+  await downloadFile(file.url, filePath);
+  
+  // 如果啟用自動上傳，上傳到知識庫
+  if (autoUpload) {
+    try {
+      await uploadSingleFileToKnowledgeBase(filePath, {
+        year: task.year,
+        examCode: task.examCode,
+        examName: file.examName,
+        categoryName: file.categoryName,
+        subjectName: file.subjectName,
+        type: file.type,
+        fileName: file.fileName,
+      });
+      console.log(`已上傳到知識庫: ${file.fileName}`);
+    } catch (error) {
+      console.error(`上傳到知識庫失敗: ${file.fileName}`, error);
+      // 上傳失敗不影響下載狀態
+    }
   }
 }
 
@@ -375,7 +569,66 @@ function downloadFile(url: string, outputPath: string): Promise<void> {
 }
 
 /**
- * 上傳到知識庫
+ * 上傳單個文件到知識庫
+ */
+async function uploadSingleFileToKnowledgeBase(
+  filePath: string,
+  metadata: {
+    year: number;
+    examCode: string;
+    examName: string;
+    categoryName: string;
+    subjectName: string;
+    type: 'question' | 'answer';
+    fileName: string;
+  }
+): Promise<void> {
+  // 讀取文件
+  const fileBuffer = await fs.readFile(filePath);
+  
+  // 生成 S3 文件名
+  const s3Key = `exam-pdfs/${metadata.year}/${metadata.examCode}/${metadata.fileName}`;
+  
+  // 上傳到 S3
+  const { url: fileUrl } = await storagePut(s3Key, fileBuffer, 'application/pdf');
+  
+  // 創建知識庫記錄
+  const title = `${metadata.examName} - ${metadata.categoryName} - ${metadata.subjectName} (${metadata.type === 'question' ? '試題' : '答案'})`;
+  
+  // 動態導入 db 模塊
+  const db = await import('./db');
+  
+  // 檢查是否已存在（根據 fileKey 去重）
+  const existingPdfs = await db.getKnowledgeBasePdfs('exam');
+  const exists = existingPdfs.some(pdf => pdf.fileKey === s3Key);
+  
+  if (exists) {
+    console.log(`PDF 已存在，跳過: ${title}`);
+    return;
+  }
+  
+  // 創建知識庫記錄
+  const pdfId = await db.createKnowledgeBasePdf({
+    title,
+    fileName: metadata.fileName,
+    fileUrl,
+    fileKey: s3Key,
+    type: 'exam',
+    category: metadata.examName,
+    source: 'exam_gov_crawler',
+    status: 'pending',
+    uploadedBy: 1, // 系統自動上傳
+  });
+  
+  console.log(`已創建知識庫記錄: ${title} (ID: ${pdfId})`);
+  
+  // TODO: 觸發自動拆解
+  // 這部分需要調用 extractQuestions API
+  // 由於是後台任務，可以異步執行
+}
+
+/**
+ * 上傳到知識庫（舊版，批量上傳）
  */
 async function uploadToKnowledgeBase(downloadDir: string, year: number, examCode: string) {
   try {
