@@ -3855,7 +3855,7 @@ export async function createExamDownloadHistory(history: InsertExamDownloadHisto
  */
 export async function getExamDownloadHistory(options?: {
   year?: number;
-  examCode?: string;
+  exam_code?: string;
   limit?: number;
   offset?: number;
 }) {
@@ -3868,8 +3868,8 @@ export async function getExamDownloadHistory(options?: {
   if (options?.year) {
     conditions.push(eq(examDownloadHistory.year, options.year));
   }
-  if (options?.examCode) {
-    conditions.push(eq(examDownloadHistory.examCode, options.examCode));
+  if (options?.exam_code) {
+    conditions.push(eq(examDownloadHistory.exam_code, options.exam_code));
   }
 
   if (conditions.length > 0) {
@@ -3893,9 +3893,9 @@ export async function getExamDownloadHistory(options?: {
  */
 export async function checkExamDownloaded(
   year: number,
-  examCode: string,
-  categoryCode: string,
-  subjectCode: string
+  exam_code: string,
+  category_code: string,
+  subject_code: string
 ): Promise<boolean> {
   const db = await getDb();
   if (!db) throw new Error("Database not available");
@@ -3906,9 +3906,9 @@ export async function checkExamDownloaded(
     .where(
       and(
         eq(examDownloadHistory.year, year),
-        eq(examDownloadHistory.examCode, examCode),
-        eq(examDownloadHistory.categoryCode, categoryCode),
-        eq(examDownloadHistory.subjectCode, subjectCode)
+        eq(examDownloadHistory.exam_code, exam_code),
+        eq(examDownloadHistory.category_code, category_code),
+        eq(examDownloadHistory.subject_code, subject_code)
       )
     )
     .limit(1);
@@ -3926,9 +3926,9 @@ export async function getExamDownloadStatistics() {
   const records = await db.select().from(examDownloadHistory);
 
   const totalDownloads = records.length;
-  const totalFiles = records.reduce((sum, r) => sum + r.fileCount, 0);
-  const totalSuccess = records.reduce((sum, r) => sum + r.successCount, 0);
-  const totalFailed = records.reduce((sum, r) => sum + r.failedCount, 0);
+  const totalFiles = records.reduce((sum, r) => sum + r.file_count, 0);
+  const totalSuccess = records.reduce((sum, r) => sum + r.success_count, 0);
+  const totalFailed = records.reduce((sum, r) => sum + r.failed_count, 0);
 
   return {
     totalDownloads,

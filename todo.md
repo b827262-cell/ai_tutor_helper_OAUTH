@@ -631,3 +631,29 @@
 - [ ] 實現排程啟用/停用功能
 - [ ] 測試定時自動下載功能
 - [ ] 保存 checkpoint
+
+### 系統命名修正和月旦知識庫整合（2026/01/26）
+
+#### 問題：
+1. 數據庫表和代碼中使用了中文拼音命名（如 `rocYear`、`examName`），應該使用純英文
+2. 系統名稱不統一，應該統一為「iBrain 智匯」，不是「AI 課輔助教」
+3. 月旦知識庫（Yueh-Dan Knowledge Base）需要整合到系統中
+
+#### 修正任務：
+- [x] 修正數據庫表命名（examDownloadHistory 表的字段改為純英文）
+- [x] 更新所有代碼中的變量命名（移除中文拼音）
+- [x] 更新系統標題和描述，統一為「iBrain 智匯」
+- [x] 更新 Home 頁面的系統介紹文字（已經使用正確名稱）
+- [ ] 規劃外部資源整合功能（共 7 個資源）
+  - lawdata（月旦知識庫）- 帳號：lawdata / 密碼：lawdata123
+  - GET（高點）
+  - publish（高點出版）
+  - iBrain（知識達）
+  - edubook（高教智勝）
+  - bestwise（智勝）
+  - lawwise（月旦經典裁判庫）- 帳號：lawegg / 密碼：lawegglawegeg
+    - 前台：https://www.lawwise.com.tw/
+    - 後台：https://back-lawwise.angle.com.tw/
+- [ ] 創建外部資源管理界面（快速連結、搜尋整合）
+- [ ] 測試修正後的功能
+- [ ] 保存 checkpoint

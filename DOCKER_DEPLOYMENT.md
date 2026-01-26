@@ -1,6 +1,6 @@
-# AI課輔助教系統 - Docker部署指南
+# iBrain 智匯 - Docker部署指南
 
-本文檔說明如何使用Docker在本地端部署AI課輔助教系統。
+本文檔說明如何使用Docker在本地端部署 iBrain 智匯系統。
 
 ## 系統需求
 

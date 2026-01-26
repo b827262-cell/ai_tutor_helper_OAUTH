@@ -1,7 +1,7 @@
 import { int, mysqlEnum, mysqlTable, text, timestamp, varchar, json, index, tinyint } from "drizzle-orm/mysql-core";
 
 /**
- * 對話式AI課輔助教系統 - 資料庫Schema
+ * iBrain 智匯 - 資料庫Schema
  * 核心概念：conversations (對話會話) -> messages (訊息) -> files (附件)
  */
 
@@ -1018,33 +1018,33 @@ export const examDownloadHistory = mysqlTable("exam_download_history", {
   
   // 下載信息
   year: int("year").notNull(), // 年度（西元年）
-  rocYear: int("rocYear").notNull(), // 民國年
-  examCode: varchar("examCode", { length: 50 }).notNull(), // 考試代碼
-  examName: text("examName").notNull(), // 考試名稱
-  categoryCode: varchar("categoryCode", { length: 50 }).notNull(), // 類科代碼
-  categoryName: text("categoryName").notNull(), // 類科名稱
-  subjectCode: varchar("subjectCode", { length: 50 }).notNull(), // 科目代碼
-  subjectName: text("subjectName").notNull(), // 科目名稱
+  year_roc: int("year_roc").notNull(), // 民國年
+  exam_code: varchar("exam_code", { length: 50 }).notNull(), // 考試代碼
+  exam_title: text("exam_title").notNull(), // 考試名稱
+  category_code: varchar("category_code", { length: 50 }).notNull(), // 類科代碼
+  category_title: text("category_title").notNull(), // 類科名稱
+  subject_code: varchar("subject_code", { length: 50 }).notNull(), // 科目代碼
+  subject_title: text("subject_title").notNull(), // 科目名稱
   
   // 下載結果
-  fileCount: int("fileCount").notNull(), // 下載的文件數量（試題 + 答案）
-  successCount: int("successCount").notNull(), // 成功下載的文件數量
-  failedCount: int("failedCount").notNull(), // 失敗的文件數量
+  file_count: int("file_count").notNull(), // 下載的文件數量（試題 + 答案）
+  success_count: int("success_count").notNull(), // 成功下載的文件數量
+  failed_count: int("failed_count").notNull(), // 失敗的文件數量
   
   // 上傳到知識庫的 PDF ID（如果有）
-  pdfId: int("pdfId"),
+  pdf_id: int("pdf_id"),
   
   // 下載任務 ID
-  taskId: varchar("taskId", { length: 100 }).notNull(),
+  task_id: varchar("task_id", { length: 100 }).notNull(),
   
   // 時間戳記
   createdAt: timestamp("createdAt").defaultNow().notNull(),
 }, (table) => ({
   yearIdx: index("year_idx").on(table.year),
-  examCodeIdx: index("examCode_idx").on(table.examCode),
-  categoryCodeIdx: index("categoryCode_idx").on(table.categoryCode),
-  subjectCodeIdx: index("subjectCode_idx").on(table.subjectCode),
-  taskIdIdx: index("taskId_idx").on(table.taskId),
+  examCodeIdx: index("exam_code_idx").on(table.exam_code),
+  categoryCodeIdx: index("category_code_idx").on(table.category_code),
+  subjectCodeIdx: index("subject_code_idx").on(table.subject_code),
+  taskIdIdx: index("task_id_idx").on(table.task_id),
 }));
 
 export type ExamDownloadHistory = typeof examDownloadHistory.$inferSelect;
