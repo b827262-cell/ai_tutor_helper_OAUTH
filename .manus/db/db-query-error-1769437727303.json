@@ -1,0 +1,8 @@
+{
+  "query": "INSERT INTO knowledge_base_pdfs (title, type, source, contentStatus, category, fileName, fileUrl, fileKey, createdAt, updatedAt) VALUES ('測試PDF文件', 'exam', 'manual_upload_exam', 'full', '測試', 'test.pdf', 'https://d2xsxph8kpxj0f.cloudfront.net/pdf/c6a6b4e9-0a6f-4c8d-8a6f-4c8d8a6f4c8d.pdf', 'test-pdf-key', NOW(), NOW());",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute INSERT INTO knowledge_base_pdfs (title, type, source, contentStatus, category, fileName, fileUrl, fileKey, createdAt, updatedAt) VALUES ('測試PDF文件', 'exam', 'manual_upload_exam', 'full', '測試', 'test.pdf', 'https://d2xsxph8kpxj0f.cloudfront.net/pdf/c6a6b4e9-0a6f-4c8d-8a6f-4c8d8a6f4c8d.pdf', 'test-pdf-key', NOW(), NOW());",
+  "returncode": 1,
+  "logs": [
+    "ERROR 1364 (HY000) at line 1: Field 'uploadedBy' doesn't have a default value"
+  ]
+}

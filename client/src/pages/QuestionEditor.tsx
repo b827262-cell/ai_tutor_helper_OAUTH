@@ -25,6 +25,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import PdfViewerWithCrop from "@/components/PdfViewerWithCrop";
+import ImageCropDialog from "@/components/ImageCropDialog";
 
 interface Question {
   id: number;
@@ -86,6 +87,11 @@ export default function QuestionEditor() {
     optionD?: string | null;
   }>({});
   
+  // 剪貼簿貼上圖片裁切功能
+  const [pastedImageUrl, setPastedImageUrl] = useState<string | null>(null);
+  const [showImageCropDialog, setShowImageCropDialog] = useState(false);
+  const [currentFocusedField, setCurrentFocusedField] = useState<'question' | 'explanation' | 'optionA' | 'optionB' | 'optionC' | 'optionD' | null>(null);
+  
   // 圖片上傳 mutation
   const uploadImageMutation = trpc.storage.uploadImage.useMutation();
   const [editForm, setEditForm] = useState<{
@@ -94,6 +100,36 @@ export default function QuestionEditor() {
     correctAnswer: string;
     explanation: string;
   }>({ question: "", options: {}, correctAnswer: "", explanation: "" });
+
+  // 監聽剪貼簿貼上事件
+  useEffect(() => {
+    const handlePaste = (e: ClipboardEvent) => {
+      // 只在編輯對話框開啟且有焦點欄位時處理
+      if (!editingQuestion || !currentFocusedField) return;
+      
+      const items = e.clipboardData?.items;
+      if (!items) return;
+
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        if (item.type.indexOf('image') !== -1) {
+          e.preventDefault();
+          const blob = item.getAsFile();
+          if (blob) {
+            const url = URL.createObjectURL(blob);
+            setPastedImageUrl(url);
+            setShowImageCropDialog(true);
+          }
+          break;
+        }
+      }
+    };
+
+    document.addEventListener('paste', handlePaste);
+    return () => {
+      document.removeEventListener('paste', handlePaste);
+    };
+  }, [editingQuestion, currentFocusedField]);
 
   // 查詢 PDF 資訊
   const { data: pdfInfo, isLoading: isPdfLoading } = trpc.knowledgeBase.getById.useQuery(
@@ -513,6 +549,7 @@ export default function QuestionEditor() {
                               onImageInserted={() => {
                                 setInsertImageUrls(prev => ({ ...prev, question: null }));
                               }}
+                              onFocus={() => setCurrentFocusedField('question')}
                             />
                           </div>
                         ) : (
@@ -554,6 +591,7 @@ export default function QuestionEditor() {
                                       onImageInserted={() => {
                                         setInsertImageUrls(prev => ({ ...prev, [`option${key}`]: null }));
                                       }}
+                                      onFocus={() => setCurrentFocusedField(`option${key}` as 'optionA' | 'optionB' | 'optionC' | 'optionD')}
                                     />
                                   </div>
                                 </div>
@@ -659,6 +697,7 @@ export default function QuestionEditor() {
                                   }}
                                   placeholder="輸入題目解析..."
                                   className="min-h-[120px]"
+                                  onFocus={() => setCurrentFocusedField('explanation')}
                                 />
                               </div>
                             ) : question.explanation && (
@@ -788,7 +827,48 @@ export default function QuestionEditor() {
       </div>
       </div>
 
-
+      {/* 剪貼簿貼上圖片裁切對話框 */}
+      {pastedImageUrl && (
+        <ImageCropDialog
+          open={showImageCropDialog}
+          onOpenChange={setShowImageCropDialog}
+          imageUrl={pastedImageUrl}
+          onConfirm={async (croppedImageBlob) => {
+            try {
+              // 將 Blob 轉換為 base64
+              const reader = new FileReader();
+              reader.onloadend = async () => {
+                const base64Data = reader.result as string;
+                const base64Content = base64Data.split(',')[1];
+                
+                // 上傳到 S3
+                const result = await uploadImageMutation.mutateAsync({
+                  filename: `pasted-${Date.now()}.png`,
+                  contentType: 'image/png',
+                  base64Data: base64Content,
+                });
+                
+                // 插入到當前焦點欄位
+                if (currentFocusedField && result.url) {
+                  setInsertImageUrls(prev => ({
+                    ...prev,
+                    [currentFocusedField]: result.url,
+                  }));
+                  toast.success('圖片已插入');
+                }
+                
+                // 清理狀態
+                setPastedImageUrl(null);
+                setShowImageCropDialog(false);
+              };
+              reader.readAsDataURL(croppedImageBlob);
+            } catch (error) {
+              console.error('上傳圖片失敗:', error);
+              toast.error('上傳圖片失敗');
+            }
+          }}
+        />
+      )}
     </>
   );
 }

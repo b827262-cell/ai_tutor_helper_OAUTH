@@ -1003,7 +1003,10 @@ export default function PdfViewerWithCrop({
 
           {/* 框選截圖按鈕 */}
           <div className="flex items-center gap-1">
-            {cropMode || batchMode ? (
+            {(() => {
+              console.log('[Render] cropMode:', cropMode, 'batchMode:', batchMode, 'selection:', selection);
+              return cropMode || batchMode;
+            })() ? (
               <>
                 <Button
                   variant="ghost"

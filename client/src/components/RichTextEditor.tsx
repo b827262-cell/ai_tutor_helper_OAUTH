@@ -43,11 +43,13 @@ interface RichTextEditorProps {
   className?: string;
   insertImageUrl?: string | null; // 外部插入圖片 URL
   onImageInserted?: () => void; // 圖片插入完成回調
+  onFocus?: () => void; // 焦點事件回調
 }
 
 export default function RichTextEditor({
   content,
   onChange,
+  onFocus,
   placeholder = "輸入內容...",
   className = "",
   insertImageUrl,
@@ -367,7 +369,9 @@ export default function RichTextEditor({
       </div>
 
       {/* 編輯區域 */}
-      <EditorContent editor={editor} className="rich-text-editor" />
+      <div onFocus={onFocus}>
+        <EditorContent editor={editor} className="rich-text-editor" />
+      </div>
       
       {/* PDF 拆圖對話框 */}
       <PdfExtractDialog
