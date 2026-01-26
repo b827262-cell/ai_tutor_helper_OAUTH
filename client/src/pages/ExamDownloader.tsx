@@ -211,17 +211,36 @@ export default function ExamDownloader() {
       return;
     }
 
-    // 生成所有下載連結
-    const urls: string[] = [];
+    // 生成所有下載連結和檔名
+    const lines: string[] = [];
     selectedSubjects.forEach(subject => {
-      // 試題連結
-      urls.push(getPdfUrl(selectedExamCode, subject.categoryCode, subject.subjectCode, 'Q'));
-      // 答案連結
-      urls.push(getPdfUrl(selectedExamCode, subject.categoryCode, subject.subjectCode, 'S'));
+      // 找到對應的類科和科目資訊
+      const category = selectedExam.categories.find((c: any) => c.category_code === subject.categoryCode);
+      const subjectInfo = category?.subjects.find((s: any) => s.subject_code === subject.subjectCode);
+      
+      if (category && subjectInfo) {
+        const examName = selectedExam.exam_name;
+        const categoryName = category.category_name;
+        const subjectName = subjectInfo.subject_name;
+        
+        // 試題連結和檔名
+        const questionUrl = getPdfUrl(selectedExamCode, subject.categoryCode, subject.subjectCode, 'Q');
+        const questionFilename = `${examName}_${categoryName}_${subjectName}_試題.pdf`;
+        lines.push(questionUrl);
+        lines.push(`out=${questionFilename}`);
+        lines.push(''); // 空行分隔
+        
+        // 答案連結和檔名
+        const answerUrl = getPdfUrl(selectedExamCode, subject.categoryCode, subject.subjectCode, 'S');
+        const answerFilename = `${examName}_${categoryName}_${subjectName}_答案.pdf`;
+        lines.push(answerUrl);
+        lines.push(`out=${answerFilename}`);
+        lines.push(''); // 空行分隔
+      }
     });
 
-    // 生成 TXT 文件內容（每行一個連結）
-    const linksText = urls.join('\n');
+    // 生成 TXT 文件內容
+    const linksText = lines.join('\n');
     
     // 創建 Blob 對象
     const blob = new Blob([linksText], { type: 'text/plain;charset=utf-8' });
@@ -244,7 +263,7 @@ export default function ExamDownloader() {
     URL.revokeObjectURL(url);
     
     toast.success(`已生成下載連結文字檔`, {
-      description: `包含 ${urls.length} 個 PDF 下載連結，請將此文件導入 Free Download Manager 進行批量下載`,
+      description: `包含 ${selectedSubjects.length * 2} 個 PDF 下載連結，請將此文件導入 Free Download Manager 進行批量下載`,
     });
   };
 
