@@ -622,9 +622,37 @@ async function uploadSingleFileToKnowledgeBase(
   
   console.log(`已創建知識庫記錄: ${title} (ID: ${pdfId})`);
   
-  // TODO: 觸發自動拆解
-  // 這部分需要調用 extractQuestions API
-  // 由於是後台任務，可以異步執行
+  // 異步觸發文字提取和題目拆解（不阻塞下載流程）
+  (async () => {
+    try {
+      console.log(`[自動拆解] 開始處理 PDF: ${title}`);
+      
+      // 1. 提取 PDF 文字內容
+      const { parsePdf } = await import('./pdfParser');
+      const parseResult = await parsePdf(fileBuffer);
+      
+      console.log(`[自動拆解] 文字提取完成: ${parseResult.pageCount} 頁, ${parseResult.extractedContent.length} 字元`);
+      
+      // 2. 更新知識庫記錄
+      await db.updateKnowledgeBasePdf(Number(pdfId), {
+        pageCount: parseResult.pageCount,
+        extractedContent: parseResult.extractedContent,
+        status: 'completed',
+      });
+      
+      console.log(`[自動文字提取] 已更新 extractedContent 字段，文字提取完成`);
+      console.log(`[自動文字提取] PDF 已準備好，可以在知識庫頁面手動觸發拆解`);
+      
+      // 注意：自動拆解功能需要 subjectId 和 year 等字段，
+      // 由於當前下載流程中沒有這些信息，
+      // 所以只做文字提取，不自動拆解題目。
+      // 用戶可以在知識庫頁面手動點擊「拆解題目」按鈕。
+      
+    } catch (error) {
+      console.error(`[自動拆解] 錯誤:`, error);
+      // 不拋出錯誤，避免影響下載流程
+    }
+  })();
 }
 
 /**

@@ -1011,3 +1011,41 @@ export const practiceAnswers = mysqlTable("practice_answers", {
 
 export type PracticeAnswer = typeof practiceAnswers.$inferSelect;
 export type InsertPracticeAnswer = typeof practiceAnswers.$inferInsert;
+
+// ==================== 考古題下載歷史記錄表 ====================
+export const examDownloadHistory = mysqlTable("exam_download_history", {
+  id: int("id").autoincrement().primaryKey(),
+  
+  // 下載信息
+  year: int("year").notNull(), // 年度（西元年）
+  rocYear: int("rocYear").notNull(), // 民國年
+  examCode: varchar("examCode", { length: 50 }).notNull(), // 考試代碼
+  examName: text("examName").notNull(), // 考試名稱
+  categoryCode: varchar("categoryCode", { length: 50 }).notNull(), // 類科代碼
+  categoryName: text("categoryName").notNull(), // 類科名稱
+  subjectCode: varchar("subjectCode", { length: 50 }).notNull(), // 科目代碼
+  subjectName: text("subjectName").notNull(), // 科目名稱
+  
+  // 下載結果
+  fileCount: int("fileCount").notNull(), // 下載的文件數量（試題 + 答案）
+  successCount: int("successCount").notNull(), // 成功下載的文件數量
+  failedCount: int("failedCount").notNull(), // 失敗的文件數量
+  
+  // 上傳到知識庫的 PDF ID（如果有）
+  pdfId: int("pdfId"),
+  
+  // 下載任務 ID
+  taskId: varchar("taskId", { length: 100 }).notNull(),
+  
+  // 時間戳記
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (table) => ({
+  yearIdx: index("year_idx").on(table.year),
+  examCodeIdx: index("examCode_idx").on(table.examCode),
+  categoryCodeIdx: index("categoryCode_idx").on(table.categoryCode),
+  subjectCodeIdx: index("subjectCode_idx").on(table.subjectCode),
+  taskIdIdx: index("taskId_idx").on(table.taskId),
+}));
+
+export type ExamDownloadHistory = typeof examDownloadHistory.$inferSelect;
+export type InsertExamDownloadHistory = typeof examDownloadHistory.$inferInsert;

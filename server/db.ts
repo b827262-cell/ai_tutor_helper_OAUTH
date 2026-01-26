@@ -72,6 +72,9 @@ import {
   PracticeAnswer,
   InsertPracticeAnswer,
   examQuestions,
+  examDownloadHistory,
+  ExamDownloadHistory,
+  InsertExamDownloadHistory,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 
@@ -3827,5 +3830,111 @@ export async function getPracticeStatistics(userId: number) {
     totalPractices,
     averageScore,
     totalScore,
+  };
+}
+
+// ==================== 考古題下載歷史記錄 ====================
+
+/**
+ * 創建下載歷史記錄
+ */
+export async function createExamDownloadHistory(history: InsertExamDownloadHistory): Promise<ExamDownloadHistory> {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  const [result] = await db.insert(examDownloadHistory).values(history);
+  const [created] = await db
+    .select()
+    .from(examDownloadHistory)
+    .where(eq(examDownloadHistory.id, result.insertId));
+  return created;
+}
+
+/**
+ * 獲取下載歷史記錄列表
+ */
+export async function getExamDownloadHistory(options?: {
+  year?: number;
+  examCode?: string;
+  limit?: number;
+  offset?: number;
+}) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  let query = db.select().from(examDownloadHistory);
+
+  const conditions = [];
+  if (options?.year) {
+    conditions.push(eq(examDownloadHistory.year, options.year));
+  }
+  if (options?.examCode) {
+    conditions.push(eq(examDownloadHistory.examCode, options.examCode));
+  }
+
+  if (conditions.length > 0) {
+    query = query.where(and(...conditions)) as any;
+  }
+
+  query = query.orderBy(desc(examDownloadHistory.createdAt)) as any;
+
+  if (options?.limit) {
+    query = query.limit(options.limit) as any;
+  }
+  if (options?.offset) {
+    query = query.offset(options.offset) as any;
+  }
+
+  return await query;
+}
+
+/**
+ * 檢查是否已下載過某個科目
+ */
+export async function checkExamDownloaded(
+  year: number,
+  examCode: string,
+  categoryCode: string,
+  subjectCode: string
+): Promise<boolean> {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  const [record] = await db
+    .select()
+    .from(examDownloadHistory)
+    .where(
+      and(
+        eq(examDownloadHistory.year, year),
+        eq(examDownloadHistory.examCode, examCode),
+        eq(examDownloadHistory.categoryCode, categoryCode),
+        eq(examDownloadHistory.subjectCode, subjectCode)
+      )
+    )
+    .limit(1);
+
+  return !!record;
+}
+
+/**
+ * 獲取下載統計數據
+ */
+export async function getExamDownloadStatistics() {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  const records = await db.select().from(examDownloadHistory);
+
+  const totalDownloads = records.length;
+  const totalFiles = records.reduce((sum, r) => sum + r.fileCount, 0);
+  const totalSuccess = records.reduce((sum, r) => sum + r.successCount, 0);
+  const totalFailed = records.reduce((sum, r) => sum + r.failedCount, 0);
+
+  return {
+    totalDownloads,
+    totalFiles,
+    totalSuccess,
+    totalFailed,
+    successRate: totalFiles > 0 ? Math.round((totalSuccess / totalFiles) * 100) : 0,
   };
 }

@@ -1,0 +1,9 @@
+{
+  "query": "CREATE TABLE IF NOT EXISTS `exam_download_history` (\n  `id` INT AUTO_INCREMENT PRIMARY KEY,\n  `year` INT NOT NULL,\n  `rocYear` INT NOT NULL,\n  `examCode` VARCHAR(50) NOT NULL,\n  `examName` TEXT NOT NULL,\n  `categoryCode` VARCHAR(50) NOT NULL,\n  `categoryName` TEXT NOT NULL,\n  `subjectCode` VARCHAR(50) NOT NULL,\n  `subjectName` TEXT NOT NULL,\n  `fileCount` INT NOT NULL,\n  `successCount` INT NOT NULL,\n  `failedCount` INT NOT NULL,\n  `pdfId` INT,\n  `taskId` VARCHAR(100) NOT NULL,\n  `createdAt` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,\n  INDEX `year_idx` (`year`),\n  INDEX `examCode_idx` (`examCode`),\n  INDEX `categoryCode_idx` (`categoryCode`),\n  INDEX `subjectCode_idx` (`subjectCode`),\n  INDEX `taskId_idx` (`taskId`)\n);",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute CREATE TABLE IF NOT EXISTS `exam_download_history` (\n  `id` INT AUTO_INCREMENT PRIMARY KEY,\n  `year` INT NOT NULL,\n  `rocYear` INT NOT NULL,\n  `examCode` VARCHAR(50) NOT NULL,\n  `examName` TEXT NOT NULL,\n  `categoryCode` VARCHAR(50) NOT NULL,\n  `categoryName` TEXT NOT NULL,\n  `subjectCode` VARCHAR(50) NOT NULL,\n  `subjectName` TEXT NOT NULL,\n  `fileCount` INT NOT NULL,\n  `successCount` INT NOT NULL,\n  `failedCount` INT NOT NULL,\n  `pdfId` INT,\n  `taskId` VARCHAR(100) NOT NULL,\n  `createdAt` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,\n  INDEX `year_idx` (`year`),\n  INDEX `examCode_idx` (`examCode`),\n  INDEX `categoryCode_idx` (`categoryCode`),\n  INDEX `subjectCode_idx` (`subjectCode`),\n  INDEX `taskId_idx` (`taskId`)\n);",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1747
+}
