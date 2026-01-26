@@ -6,6 +6,7 @@ import { promisify } from 'util';
 import fs from 'fs/promises';
 import path from 'path';
 import { storagePut } from './storage';
+import https from 'https';
 
 const execAsync = promisify(exec);
 
@@ -14,6 +15,7 @@ interface DownloadTask {
   id: string;
   year: number;
   examCode: string;
+  categories?: string[]; // 選擇的類科代碼列表
   status: 'pending' | 'running' | 'completed' | 'failed';
   progress: number;
   totalFiles: number;
@@ -48,31 +50,31 @@ export const examDownloaderRouter = router({
             const data = JSON.parse(content);
             return [data];
           } catch (error) {
-            // 文件不存在，嘗試解析
-            console.log(`JSON 文件不存在，開始解析 ${year} 年度...`);
-            await execAsync(`python3 scripts/moex_parser.py --year ${year} --output data/exam_structure_${year}.json`, {
-              cwd: process.cwd(),
-            });
-            
-            const content = await fs.readFile(jsonPath, 'utf-8');
-            const data = JSON.parse(content);
-            return [data];
+            // 文件不存在，返回空數組
+            console.log(`JSON 文件不存在: ${jsonPath}`);
+            return [];
           }
         }
         
         // 未指定年度，列出所有已解析的年度
         const dataDir = path.join(process.cwd(), 'data');
-        const files = await fs.readdir(dataDir);
-        const examFiles = files.filter(f => f.startsWith('exam_structure_') && f.endsWith('.json'));
         
-        const results = [];
-        for (const file of examFiles) {
-          const content = await fs.readFile(path.join(dataDir, file), 'utf-8');
-          const data = JSON.parse(content);
-          results.push(data);
+        try {
+          const files = await fs.readdir(dataDir);
+          const examFiles = files.filter(f => f.startsWith('exam_structure_') && f.endsWith('.json'));
+          
+          const results = [];
+          for (const file of examFiles) {
+            const content = await fs.readFile(path.join(dataDir, file), 'utf-8');
+            const data = JSON.parse(content);
+            results.push(data);
+          }
+          
+          return results.sort((a, b) => b.year - a.year);
+        } catch (error) {
+          console.error('讀取 data 目錄失敗:', error);
+          return [];
         }
-        
-        return results.sort((a, b) => b.year - a.year);
       } catch (error) {
         console.error('列出可下載考試失敗:', error);
         throw new TRPCError({
@@ -89,11 +91,12 @@ export const examDownloaderRouter = router({
     .input(z.object({
       year: z.number(),
       examCode: z.string(),
+      categories: z.array(z.string()).optional(), // 選擇的類科代碼列表
       autoUpload: z.boolean().default(false),
     }))
     .mutation(async ({ input, ctx }) => {
       try {
-        const { year, examCode, autoUpload } = input;
+        const { year, examCode, categories, autoUpload } = input;
         
         // 檢查權限（只有管理員和教務可以下載）
         if (ctx.user.role !== 'admin' && ctx.user.role !== 'academic_affairs') {
@@ -111,6 +114,7 @@ export const examDownloaderRouter = router({
           id: taskId,
           year,
           examCode,
+          categories,
           status: 'pending',
           progress: 0,
           totalFiles: 0,
@@ -122,7 +126,7 @@ export const examDownloaderRouter = router({
         downloadTasks.set(taskId, task);
         
         // 異步執行下載
-        executeDownload(taskId, year, examCode, autoUpload).catch(error => {
+        executeDownload(taskId, year, examCode, categories, autoUpload).catch(error => {
           console.error('下載失敗:', error);
           const task = downloadTasks.get(taskId);
           if (task) {
@@ -212,43 +216,104 @@ export const examDownloaderRouter = router({
 /**
  * 執行下載任務
  */
-async function executeDownload(taskId: string, year: number, examCode: string, autoUpload: boolean) {
+async function executeDownload(
+  taskId: string, 
+  year: number, 
+  examCode: string, 
+  categories: string[] | undefined,
+  autoUpload: boolean
+) {
   const task = downloadTasks.get(taskId);
   if (!task) return;
   
   try {
     task.status = 'running';
     
+    // 讀取考試結構 JSON
+    const jsonPath = path.join(process.cwd(), `data/exam_structure_${year}.json`);
+    const content = await fs.readFile(jsonPath, 'utf-8');
+    const examData = JSON.parse(content);
+    
+    // 找到對應的考試
+    const exam = examData.exams.find((e: any) => e.exam_code === examCode);
+    if (!exam) {
+      throw new Error(`找不到考試代碼 ${examCode}`);
+    }
+    
+    // 篩選要下載的類科
+    const targetCategories = categories && categories.length > 0
+      ? exam.categories.filter((c: any) => categories.includes(c.category_code))
+      : exam.categories;
+    
+    // 構建下載列表
+    const downloadList: Array<{
+      url: string;
+      examName: string;
+      categoryName: string;
+      subjectName: string;
+      type: 'question' | 'answer';
+    }> = [];
+    
+    for (const category of targetCategories) {
+      for (const subject of category.subjects) {
+        // 試題 URL
+        const questionUrl = `https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=Q&code=${examCode}&c=${category.category_code}&s=${subject.subject_code}&q=1`;
+        downloadList.push({
+          url: questionUrl,
+          examName: exam.exam_name,
+          categoryName: category.category_name,
+          subjectName: subject.subject_name,
+          type: 'question',
+        });
+        
+        // 答案 URL
+        const answerUrl = `https://wwwq.moex.gov.tw/exam/wHandExamQandA_File.ashx?t=S&code=${examCode}&c=${category.category_code}&s=${subject.subject_code}&q=1`;
+        downloadList.push({
+          url: answerUrl,
+          examName: exam.exam_name,
+          categoryName: category.category_name,
+          subjectName: subject.subject_name,
+          type: 'answer',
+        });
+      }
+    }
+    
+    task.totalFiles = downloadList.length;
+    console.log(`準備下載 ${downloadList.length} 個文件`);
+    
     // 創建下載目錄
     const outputDir = path.join(process.cwd(), 'downloads', `${year}_${examCode}`);
     await fs.mkdir(outputDir, { recursive: true });
     
-    // 執行 Python 下載腳本
-    const command = `python3 scripts/moex_downloader_simple.py --code ${examCode} --download-all --output ${outputDir}`;
-    
-    console.log(`執行下載命令: ${command}`);
-    
-    const { stdout, stderr } = await execAsync(command, {
-      cwd: process.cwd(),
-      maxBuffer: 10 * 1024 * 1024, // 10MB
-    });
-    
-    console.log('下載輸出:', stdout);
-    if (stderr) console.error('下載錯誤:', stderr);
-    
-    // 解析下載結果
-    const successMatch = stdout.match(/成功: (\d+) 個文件/);
-    const failedMatch = stdout.match(/失敗: (\d+) 個文件/);
-    
-    if (successMatch) {
-      task.downloadedFiles = parseInt(successMatch[1]);
+    // 下載文件
+    for (let i = 0; i < downloadList.length; i++) {
+      const item = downloadList[i];
+      
+      try {
+        // 創建子目錄
+        const categoryDir = path.join(outputDir, item.examName, item.categoryName);
+        await fs.mkdir(categoryDir, { recursive: true });
+        
+        // 生成文件名
+        const typeName = item.type === 'question' ? '試題' : '答案';
+        const fileName = `${item.subjectName}_${typeName}.pdf`;
+        const filePath = path.join(categoryDir, fileName);
+        
+        // 下載文件
+        await downloadFile(item.url, filePath);
+        
+        task.downloadedFiles++;
+        console.log(`已下載 (${task.downloadedFiles}/${task.totalFiles}): ${fileName}`);
+        
+      } catch (error) {
+        console.error(`下載失敗: ${item.subjectName} ${item.type}`, error);
+        task.failedFiles++;
+      }
+      
+      // 更新進度
+      task.progress = Math.floor((i + 1) / task.totalFiles * 100);
     }
-    if (failedMatch) {
-      task.failedFiles = parseInt(failedMatch[1]);
-    }
     
-    task.totalFiles = task.downloadedFiles + task.failedFiles;
-    task.progress = 100;
     task.status = 'completed';
     task.endTime = Date.now();
     
@@ -266,11 +331,55 @@ async function executeDownload(taskId: string, year: number, examCode: string, a
 }
 
 /**
+ * 使用 Node.js 下載文件
+ */
+function downloadFile(url: string, outputPath: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    https.get(url, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+      },
+      // 跳過 SSL 驗證（考選部網站證書可能有問題）
+      rejectUnauthorized: false,
+    }, (response) => {
+      // 處理重定向
+      if (response.statusCode === 301 || response.statusCode === 302) {
+        const redirectUrl = response.headers.location;
+        if (redirectUrl) {
+          downloadFile(redirectUrl, outputPath).then(resolve).catch(reject);
+          return;
+        }
+      }
+      
+      if (response.statusCode !== 200) {
+        reject(new Error(`HTTP ${response.statusCode}: ${url}`));
+        return;
+      }
+      
+      const fileStream = require('fs').createWriteStream(outputPath);
+      response.pipe(fileStream);
+      
+      fileStream.on('finish', () => {
+        fileStream.close();
+        resolve();
+      });
+      
+      fileStream.on('error', (error: Error) => {
+        require('fs').unlink(outputPath, () => {});
+        reject(error);
+      });
+    }).on('error', (error) => {
+      reject(error);
+    });
+  });
+}
+
+/**
  * 上傳到知識庫
  */
 async function uploadToKnowledgeBase(downloadDir: string, year: number, examCode: string) {
   try {
-    console.log(`開始上傳 ${downloadDir} 到矧識庫...`);
+    console.log(`開始上傳 ${downloadDir} 到知識庫...`);
     
     // 遞迴讀取所有 PDF 文件
     const pdfFiles = await findPdfFiles(downloadDir);
@@ -295,7 +404,7 @@ async function uploadToKnowledgeBase(downloadDir: string, year: number, examCode
         const examName = pathParts[0] || `${year}年考試`;
         const categoryName = pathParts[1] || '未分類';
         const fileNamePart = pathParts[pathParts.length - 1];
-        const subjectName = fileNamePart.replace(/_(\u8a66\u984c|\u7b54\u6848)\.pdf$/, '');
+        const subjectName = fileNamePart.replace(/_(試題|答案)\.pdf$/, '');
         
         // 生成標題
         const title = `${examName} - ${categoryName} - ${subjectName}`;

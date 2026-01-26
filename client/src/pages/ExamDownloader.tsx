@@ -5,7 +5,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
 import { Progress } from '@/components/ui/progress';
-import { Loader2, Download, CheckCircle, XCircle, Clock, Trash2, RefreshCw } from 'lucide-react';
+import { Loader2, Download, CheckCircle, XCircle, Clock, Trash2, RefreshCw, ChevronDown, ChevronRight } from 'lucide-react';
 import { toast } from 'sonner';
 import {
   Dialog,
@@ -17,13 +17,16 @@ import {
 } from '@/components/ui/dialog';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 
 export default function ExamDownloader() {
   const [selectedYear, setSelectedYear] = useState<number>(2025);
   const [selectedExamCode, setSelectedExamCode] = useState<string>('');
+  const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
   const [autoUpload, setAutoUpload] = useState(true);
   const [downloadDialogOpen, setDownloadDialogOpen] = useState(false);
   const [selectedExam, setSelectedExam] = useState<any>(null);
+  const [expandedExams, setExpandedExams] = useState<Set<string>>(new Set());
 
   // 獲取可下載的考試列表
   const { data: examData, isLoading: isLoadingExams, refetch: refetchExams } = trpc.examDownloader.listAvailableExams.useQuery({
@@ -42,6 +45,7 @@ export default function ExamDownloader() {
         description: `任務 ID: ${data.taskId}`,
       });
       setDownloadDialogOpen(false);
+      setSelectedCategories([]);
       refetchTasks();
     },
     onError: (error) => {
@@ -64,10 +68,39 @@ export default function ExamDownloader() {
     },
   });
 
+  const toggleExamExpanded = (examCode: string) => {
+    const newExpanded = new Set(expandedExams);
+    if (newExpanded.has(examCode)) {
+      newExpanded.delete(examCode);
+    } else {
+      newExpanded.add(examCode);
+    }
+    setExpandedExams(newExpanded);
+  };
+
   const handleDownloadClick = (exam: any) => {
     setSelectedExam(exam);
     setSelectedExamCode(exam.exam_code);
+    setSelectedCategories([]);
     setDownloadDialogOpen(true);
+  };
+
+  const handleCategoryToggle = (categoryCode: string) => {
+    setSelectedCategories(prev => {
+      if (prev.includes(categoryCode)) {
+        return prev.filter(c => c !== categoryCode);
+      } else {
+        return [...prev, categoryCode];
+      }
+    });
+  };
+
+  const getTotalSubjects = () => {
+    if (!selectedExam) return 0;
+    return selectedCategories.reduce((total, catCode) => {
+      const category = selectedExam.categories.find((c: any) => c.category_code === catCode);
+      return total + (category?.subjects.length || 0);
+    }, 0);
   };
 
   const handleConfirmDownload = () => {
@@ -76,9 +109,23 @@ export default function ExamDownloader() {
       return;
     }
 
+    if (selectedCategories.length === 0) {
+      toast.error('請至少選擇一個類科');
+      return;
+    }
+
+    const totalSubjects = getTotalSubjects();
+    if (totalSubjects > 8) {
+      toast.error('選擇的科目總數超過 8 個', {
+        description: `目前選擇了 ${totalSubjects} 個科目，考選部限制最多 8 個科目`,
+      });
+      return;
+    }
+
     startDownloadMutation.mutate({
       year: selectedYear,
       examCode: selectedExamCode,
+      categories: selectedCategories,
       autoUpload,
     });
   };
@@ -166,37 +213,56 @@ export default function ExamDownloader() {
               <Loader2 className="w-8 h-8 animate-spin text-muted-foreground" />
             </div>
           ) : examData && examData.length > 0 && examData[0].exams.length > 0 ? (
-            <div className="grid gap-4">
-              {examData[0].exams.map((exam: any) => (
-                <Card key={exam.exam_code}>
-                  <CardHeader>
-                    <div className="flex items-start justify-between">
-                      <div>
-                        <CardTitle className="text-lg">{exam.exam_name}</CardTitle>
-                        <CardDescription>
-                          考試代碼: {exam.exam_code} | {exam.categories.length} 個類科
-                        </CardDescription>
+            <div className="space-y-4">
+              {examData[0].exams.map((exam: any) => {
+                const isExpanded = expandedExams.has(exam.exam_code);
+                return (
+                  <Card key={exam.exam_code}>
+                    <CardHeader>
+                      <div className="flex items-start justify-between">
+                        <div className="flex-1">
+                          <div className="flex items-center gap-2">
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="h-6 w-6 p-0"
+                              onClick={() => toggleExamExpanded(exam.exam_code)}
+                            >
+                              {isExpanded ? (
+                                <ChevronDown className="w-4 h-4" />
+                              ) : (
+                                <ChevronRight className="w-4 h-4" />
+                              )}
+                            </Button>
+                            <CardTitle className="text-lg">{exam.exam_name}</CardTitle>
+                          </div>
+                          <CardDescription className="ml-8">
+                            考試代碼: {exam.exam_code} | {exam.categories.length} 個類科
+                          </CardDescription>
+                        </div>
+                        <Button onClick={() => handleDownloadClick(exam)} size="sm">
+                          <Download className="w-4 h-4 mr-2" />
+                          下載
+                        </Button>
                       </div>
-                      <Button onClick={() => handleDownloadClick(exam)} size="sm">
-                        <Download className="w-4 h-4 mr-2" />
-                        下載
-                      </Button>
-                    </div>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="text-sm text-muted-foreground">
-                      類科：
-                      {exam.categories.slice(0, 3).map((cat: any, idx: number) => (
-                        <span key={cat.category_code}>
-                          {idx > 0 && '、'}
-                          {cat.category_name}（{cat.subjects.length} 科）
-                        </span>
-                      ))}
-                      {exam.categories.length > 3 && ` 等 ${exam.categories.length} 個類科`}
-                    </div>
-                  </CardContent>
-                </Card>
-              ))}
+                    </CardHeader>
+                    {isExpanded && (
+                      <CardContent>
+                        <div className="ml-8 space-y-2">
+                          {exam.categories.map((cat: any, idx: number) => (
+                            <div key={cat.category_code} className="text-sm">
+                              <span className="font-medium">{cat.category_name}</span>
+                              <span className="text-muted-foreground ml-2">
+                                （{cat.subjects.length} 科）
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </CardContent>
+                    )}
+                  </Card>
+                );
+              })}
             </div>
           ) : (
             <div className="text-center py-8 text-muted-foreground">
@@ -274,11 +340,11 @@ export default function ExamDownloader() {
 
       {/* 下載確認對話框 */}
       <Dialog open={downloadDialogOpen} onOpenChange={setDownloadDialogOpen}>
-        <DialogContent>
+        <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>確認下載</DialogTitle>
+            <DialogTitle>選擇要下載的類科</DialogTitle>
             <DialogDescription>
-              您即將下載以下考試的所有試題和答案 PDF
+              請選擇要下載的類科（考選部限制最多 8 個科目）
             </DialogDescription>
           </DialogHeader>
           {selectedExam && (
@@ -288,16 +354,37 @@ export default function ExamDownloader() {
                 <div className="text-sm text-muted-foreground space-y-1">
                   <p>考試代碼: {selectedExam.exam_code}</p>
                   <p>類科數量: {selectedExam.categories.length}</p>
-                  <p>
-                    預計下載:{' '}
-                    {selectedExam.categories.reduce(
-                      (sum: number, cat: any) => sum + cat.subjects.length * 2,
-                      0
-                    )}{' '}
-                    個文件（試題 + 答案）
+                  <p className="font-medium">
+                    已選擇: {selectedCategories.length} 個類科，共 {getTotalSubjects()} 個科目
+                    {getTotalSubjects() > 8 && (
+                      <span className="text-destructive ml-2">（超過 8 個科目限制）</span>
+                    )}
                   </p>
                 </div>
               </div>
+              
+              <div className="border rounded-lg p-4 space-y-3 max-h-[400px] overflow-y-auto">
+                {selectedExam.categories.map((category: any) => (
+                  <div key={category.category_code} className="flex items-start space-x-3 p-2 hover:bg-accent rounded-md">
+                    <Checkbox
+                      id={category.category_code}
+                      checked={selectedCategories.includes(category.category_code)}
+                      onCheckedChange={() => handleCategoryToggle(category.category_code)}
+                    />
+                    <div className="flex-1">
+                      <Label htmlFor={category.category_code} className="cursor-pointer font-medium">
+                        {category.category_name}
+                      </Label>
+                      <p className="text-sm text-muted-foreground">
+                        {category.subjects.length} 個科目：
+                        {category.subjects.slice(0, 3).map((s: any) => s.subject_name).join('、')}
+                        {category.subjects.length > 3 && '...'}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
               <div className="flex items-center space-x-2">
                 <Checkbox
                   id="autoUpload"
@@ -316,12 +403,12 @@ export default function ExamDownloader() {
             </Button>
             <Button
               onClick={handleConfirmDownload}
-              disabled={startDownloadMutation.isPending}
+              disabled={startDownloadMutation.isPending || selectedCategories.length === 0 || getTotalSubjects() > 8}
             >
               {startDownloadMutation.isPending && (
                 <Loader2 className="w-4 h-4 mr-2 animate-spin" />
               )}
-              確認下載
+              確認下載（{getTotalSubjects()} 個科目）
             </Button>
           </DialogFooter>
         </DialogContent>
