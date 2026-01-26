@@ -1,0 +1,22 @@
+{
+  "query": "SELECT * FROM graduate_schools LIMIT 1;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT * FROM graduate_schools LIMIT 1;",
+  "rows": [
+    {
+      "id": "1",
+      "examType": "master",
+      "schoolName": "國立臺灣大學",
+      "websiteUrl": "https://exam.lib.ntu.edu.tw/graduate",
+      "displayMethod": "年度＋系所＋科目列表  → 右側點PDF下載",
+      "notes": "NULL",
+      "crawlerStatus": "not_started",
+      "lastCrawledAt": "NULL",
+      "createdAt": "2026-01-26 09:38:16",
+      "updatedAt": "2026-01-26 09:38:16"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\texamType\tschoolName\twebsiteUrl\tdisplayMethod\tnotes\tcrawlerStatus\tlastCrawledAt\tcreatedAt\tupdatedAt\n1\tmaster\t國立臺灣大學\thttps://exam.lib.ntu.edu.tw/graduate\t年度＋系所＋科目列表  → 右側點PDF下載\tNULL\tnot_started\tNULL\t2026-01-26 09:38:16\t2026-01-26 09:38:16\n",
+  "stderr": "",
+  "execution_time_ms": 1493
+}

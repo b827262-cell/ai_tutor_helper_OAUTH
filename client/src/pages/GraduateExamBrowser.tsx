@@ -5,8 +5,9 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
-import { ExternalLink, Search, BookOpen, GraduationCap } from "lucide-react";
+import { Download, Search, BookOpen, GraduationCap } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
+import { toast as showToast } from "sonner";
 
 export default function GraduateExamBrowser() {
   const [examType, setExamType] = useState<"master" | "transfer">("master");
@@ -29,6 +30,54 @@ export default function GraduateExamBrowser() {
   const handleClearSearch = () => {
     setSearchInput("");
     setSearchKeyword("");
+  };
+
+  // 下載 PDF 連結 TXT 檔案
+  const utils = trpc.useUtils();
+
+  const handleDownloadLinks = async (school: any) => {
+    try {
+      showToast.info(`正在從 ${school.schoolName} 網站爬取 PDF 連結，請稍候...`);
+
+      // 調用 API 爬取連結
+      const result = await utils.graduateExam.fetchPdfLinks.fetch({
+        url: school.websiteUrl,
+        schoolName: school.schoolName,
+      });
+
+      if (!result.success || result.links.length === 0) {
+        showToast.error(result.error || "未找到 PDF 連結");
+        return;
+      }
+
+      // 生成 TXT 檔案內容
+      const txtContent = [
+        `${school.schoolName} 考古題 PDF 連結`,
+        `總共：${result.total} 個檔案`,
+        `爬取時間：${new Date().toLocaleString('zh-TW')}`,
+        `來源網址：${school.websiteUrl}`,
+        '',
+        '='.repeat(80),
+        '',
+        ...result.links.map((link: { title: string; url: string }, index: number) => `${index + 1}. ${link.title}\n   ${link.url}`),
+      ].join('\n');
+
+      // 創建 Blob 並下載
+      const blob = new Blob([txtContent], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${school.schoolName}_考古題連結_${new Date().toISOString().split('T')[0]}.txt`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+
+      showToast.success(`已下載 ${result.total} 個 PDF 連結`);
+    } catch (error) {
+      console.error('下載連結失敗:', error);
+      showToast.error("下載失敗，請稍後再試");
+    }
   };
 
   return (
@@ -115,16 +164,16 @@ export default function GraduateExamBrowser() {
                       {school.schoolName}
                     </CardTitle>
                     <CardDescription className="line-clamp-2">
-                      {school.displayMethod || "點擊下方按鈕前往考古題網站"}
+                      {school.displayMethod || "點擊下方按鈕下載 PDF 連結列表"}
                     </CardDescription>
                   </CardHeader>
                   <CardContent>
                     <Button
                       className="w-full"
-                      onClick={() => window.open(school.websiteUrl, "_blank")}
+                      onClick={() => handleDownloadLinks(school)}
                     >
-                      <ExternalLink className="h-4 w-4 mr-2" />
-                      前往考古題網站
+                      <Download className="h-4 w-4 mr-2" />
+                      下載連結 TXT
                     </Button>
                     {school.notes && (
                       <p className="text-xs text-muted-foreground mt-2">{school.notes}</p>
@@ -153,8 +202,8 @@ export default function GraduateExamBrowser() {
         <CardContent className="space-y-2 text-sm text-muted-foreground">
           <p>1. 選擇考試類型（碩士班或轉學考）</p>
           <p>2. 使用搜尋欄快速找到目標學校</p>
-          <p>3. 點擊「前往考古題網站」按鈕，系統會在新分頁中打開該校的考古題網站</p>
-          <p>4. 每個學校的考古題網站結構不同，請參考「網頁呈現方式」說明進行瀏覽</p>
+          <p>3. 點擊「下載連結 TXT」按鈕，系統會自動爬取該校網站的所有 PDF 連結</p>
+          <p>4. 下載完成後，會得到一個 TXT 檔案，包含所有考古題 PDF 的連結列表</p>
         </CardContent>
       </Card>
     </div>

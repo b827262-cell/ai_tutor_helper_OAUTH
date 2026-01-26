@@ -4204,3 +4204,74 @@ export async function importNTUExams(exams: {
     errors,
   };
 }
+
+
+/**
+ * 爬取學校考古題網站的 PDF 連結
+ */
+export async function fetchPdfLinksFromUrl(url: string, schoolName: string): Promise<{
+  success: boolean;
+  links: Array<{ title: string; url: string }>;
+  total: number;
+  error?: string;
+}> {
+  try {
+    // 使用 fetch 獲取網頁內容
+    const response = await fetch(url);
+    if (!response.ok) {
+      return {
+        success: false,
+        links: [],
+        total: 0,
+        error: `無法訪問網站：HTTP ${response.status}`,
+      };
+    }
+
+    const html = await response.text();
+
+    // 使用正則表達式提取 PDF 連結
+    // 匹配 <a> 標籤中包含 .pdf 的 href 屬性
+    const linkRegex = /<a[^>]*href=["']([^"']*\.pdf[^"']*)["'][^>]*>(.*?)<\/a>/gi;
+    const links: Array<{ title: string; url: string }> = [];
+    let match;
+
+    while ((match = linkRegex.exec(html)) !== null) {
+      let pdfUrl = match[1];
+      const linkText = match[2].replace(/<[^>]*>/g, '').trim(); // 移除 HTML 標籤
+
+      // 處理相對路徑
+      if (!pdfUrl.startsWith('http')) {
+        const baseUrl = new URL(url);
+        if (pdfUrl.startsWith('/')) {
+          pdfUrl = `${baseUrl.protocol}//${baseUrl.host}${pdfUrl}`;
+        } else {
+          pdfUrl = `${baseUrl.protocol}//${baseUrl.host}${baseUrl.pathname.replace(/[^/]*$/, '')}${pdfUrl}`;
+        }
+      }
+
+      // 嘗試從 hint 或 title 屬性提取更詳細的標題
+      const hintMatch = match[0].match(/hint=["']([^"']*\.pdf)[^"']*["']/i);
+      const titleMatch = match[0].match(/title=["']([^"']*\.pdf)[^"']*["']/i);
+      const detailedTitle = hintMatch?.[1] || titleMatch?.[1] || linkText;
+
+      links.push({
+        title: detailedTitle || '未命名',
+        url: pdfUrl,
+      });
+    }
+
+    return {
+      success: true,
+      links,
+      total: links.length,
+    };
+  } catch (error) {
+    console.error('爬取 PDF 連結失敗:', error);
+    return {
+      success: false,
+      links: [],
+      total: 0,
+      error: error instanceof Error ? error.message : '未知錯誤',
+    };
+  }
+}

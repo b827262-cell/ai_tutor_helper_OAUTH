@@ -4283,6 +4283,18 @@ ${pdf.extractedContent.substring(0, 3000)}
       .mutation(async ({ input }) => {
         return await db.importNTUExams(input.exams);
       }),
+
+    // 爬取學校考古題網站的 PDF 連結
+    fetchPdfLinks: publicProcedure
+      .input(
+        z.object({
+          url: z.string().url(),
+          schoolName: z.string(),
+        })
+      )
+      .query(async ({ input }) => {
+        return await db.fetchPdfLinksFromUrl(input.url, input.schoolName);
+      }),
   }),
 });
 export type AppRouter = typeof appRouter;
