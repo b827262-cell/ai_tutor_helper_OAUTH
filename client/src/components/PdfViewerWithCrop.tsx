@@ -828,16 +828,22 @@ export default function PdfViewerWithCrop({
     }
   }, [showPreviewDialog, previewCanvas]);
 
-  const selectionRect = getSelectionRect();
+  const selectionRect = useMemo(() => getSelectionRect(), [selection]);
   
   // 調試日誌：檢查確認按鈕的顯示條件
   useEffect(() => {
-    if (cropMode && selection && selectionRect) {
+    if (cropMode) {
       console.log('[PdfViewerWithCrop] 框選狀態:', {
         cropMode,
-        selection,
-        selectionRect,
-        isValid: selectionRect.width > 10 && selectionRect.height > 10,
+        hasSelection: !!selection,
+        selection: selection ? JSON.stringify(selection) : null,
+        hasSelectionRect: !!selectionRect,
+        selectionRect_width: selectionRect?.width,
+        selectionRect_height: selectionRect?.height,
+        selectionRect_full: selectionRect ? JSON.stringify(selectionRect) : null,
+        width_gt_10: selectionRect ? selectionRect.width > 10 : false,
+        height_gt_10: selectionRect ? selectionRect.height > 10 : false,
+        isValid: selectionRect ? (selectionRect.width > 10 && selectionRect.height > 10) : false,
         shouldShowButton: !!(selection && selectionRect && selectionRect.width > 10 && selectionRect.height > 10),
       });
     }
