@@ -25,6 +25,7 @@ import {
   RotateCcw,
   FlipVertical2,
   Scissors,
+  Droplets,
 } from "lucide-react";
 import {
   Dialog,
@@ -120,6 +121,10 @@ export default function PdfViewerWithCrop({
   const [isCropping, setIsCropping] = useState(false);
   const [cropSelection, setCropSelection] = useState<SelectionRect | null>(null);
   const [isSelectingCrop, setIsSelectingCrop] = useState(false);
+  
+  // 移除浮水印模式
+  const [isRemovingWatermark, setIsRemovingWatermark] = useState(false);
+  const [watermarkThreshold, setWatermarkThreshold] = useState(200); // 亮度閾值 0-255
   
   // 批次截圖模式狀態
   const [batchImages, setBatchImages] = useState<{ blob: Blob; preview: string }[]>([]);
@@ -503,6 +508,45 @@ export default function PdfViewerWithCrop({
     setPreviewImageUrl(canvas.toDataURL('image/png'));
   }, [editHistory]);
 
+  // 移除浮水印功能
+  const handleRemoveWatermark = useCallback(() => {
+    if (!previewCanvasRef.current) return;
+    
+    const canvas = previewCanvasRef.current;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    
+    // 儲存當前狀態到歷史記錄
+    const currentImageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    setEditHistory(prev => [...prev, currentImageData]);
+    
+    // 取得圖片數據
+    const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const data = imageData.data;
+    
+    // 遍歷每個像素，將亮度高於閾值的像素變成白色
+    for (let i = 0; i < data.length; i += 4) {
+      const r = data[i];
+      const g = data[i + 1];
+      const b = data[i + 2];
+      
+      // 計算亮度（使用標準公式）
+      const brightness = 0.299 * r + 0.587 * g + 0.114 * b;
+      
+      // 如果亮度高於閾值，變成白色
+      if (brightness > watermarkThreshold) {
+        data[i] = 255;     // R
+        data[i + 1] = 255; // G
+        data[i + 2] = 255; // B
+      }
+    }
+    
+    // 將處理後的數據寫回 canvas
+    ctx.putImageData(imageData, 0, 0);
+    setPreviewImageUrl(canvas.toDataURL('image/png'));
+    setIsRemovingWatermark(false);
+  }, [watermarkThreshold]);
+  
   // 旋轉圖片
   const handleRotate = useCallback((degrees: number) => {
     if (!previewCanvasRef.current) return;
@@ -1295,6 +1339,7 @@ export default function PdfViewerWithCrop({
                   setIsErasing(!isErasing || isRectErasing);
                   setIsRectErasing(false);
                   setIsCropping(false);
+                  setIsRemovingWatermark(false);
                 }}
                 className={isErasing && !isRectErasing ? "bg-red-500 hover:bg-red-600" : ""}
               >
@@ -1310,6 +1355,7 @@ export default function PdfViewerWithCrop({
                   setIsRectErasing(!isRectErasing);
                   setIsErasing(false);
                   setIsCropping(false);
+                  setIsRemovingWatermark(false);
                 }}
                 className={isRectErasing ? "bg-orange-500 hover:bg-orange-600" : ""}
               >
@@ -1335,6 +1381,40 @@ export default function PdfViewerWithCrop({
               
               <div className="border-l border-border h-6 mx-1" />
               
+              {/* 移除浮水印 */}
+              <Button
+                variant={isRemovingWatermark ? "default" : "outline"}
+                size="sm"
+                onClick={() => {
+                  setIsRemovingWatermark(!isRemovingWatermark);
+                  setIsErasing(false);
+                  setIsRectErasing(false);
+                  setIsCropping(false);
+                }}
+                className={isRemovingWatermark ? "bg-purple-500 hover:bg-purple-600" : ""}
+              >
+                <Droplets className="w-4 h-4 mr-1" />
+                移除浮水印
+              </Button>
+              
+              {/* 浮水印閾值調整 */}
+              {isRemovingWatermark && (
+                <div className="flex items-center gap-2">
+                  <span className="text-sm text-muted-foreground">閾值:</span>
+                  <Slider
+                    value={[watermarkThreshold]}
+                    onValueChange={(value) => setWatermarkThreshold(value[0])}
+                    min={100}
+                    max={240}
+                    step={10}
+                    className="w-24"
+                  />
+                  <span className="text-sm text-muted-foreground w-8">{watermarkThreshold}</span>
+                </div>
+              )}
+              
+              <div className="border-l border-border h-6 mx-1" />
+              
               {/* 裁切工具 */}
               <Button
                 variant={isCropping ? "default" : "outline"}
@@ -1343,6 +1423,7 @@ export default function PdfViewerWithCrop({
                   setIsCropping(!isCropping);
                   setIsErasing(false);
                   setIsRectErasing(false);
+                  setIsRemovingWatermark(false);
                   setCropSelection(null);
                 }}
                 className={isCropping ? "bg-blue-500 hover:bg-blue-600" : ""}
@@ -1427,6 +1508,22 @@ export default function PdfViewerWithCrop({
                 >
                   <Check className="w-4 h-4 mr-1" />
                   確認裁切
+                </Button>
+              </div>
+            )}
+            {isRemovingWatermark && (
+              <div className="flex flex-col items-center gap-2">
+                <p className="text-sm text-muted-foreground text-center">
+                  調整閾值以移除浮水印（亮度高於閾值的像素會變成白色）
+                </p>
+                <Button
+                  variant="default"
+                  size="sm"
+                  onClick={handleRemoveWatermark}
+                  className="bg-purple-500 hover:bg-purple-600"
+                >
+                  <Check className="w-4 h-4 mr-1" />
+                  確認移除
                 </Button>
               </div>
             )}
