@@ -75,9 +75,16 @@ export default function QuestionEditor() {
   const [expandedQuestions, setExpandedQuestions] = useState<Set<number>>(new Set());
   const [editingQuestion, setEditingQuestion] = useState<number | null>(null);
   const [selectedQuestionIds, setSelectedQuestionIds] = useState<Set<number>>(new Set());
-  const [isCropDialogOpen, setIsCropDialogOpen] = useState(false);
+  const [isCropMode, setIsCropMode] = useState(false);
   const [targetField, setTargetField] = useState<'question' | 'explanation' | 'optionA' | 'optionB' | 'optionC' | 'optionD' | null>(null);
-  const [croppedImageUrl, setCroppedImageUrl] = useState<string | null>(null);
+  const [insertImageUrls, setInsertImageUrls] = useState<{
+    question?: string | null;
+    explanation?: string | null;
+    optionA?: string | null;
+    optionB?: string | null;
+    optionC?: string | null;
+    optionD?: string | null;
+  }>({});
   
   // 圖片上傳 mutation
   const uploadImageMutation = trpc.storage.uploadImage.useMutation();
@@ -374,19 +381,55 @@ export default function QuestionEditor() {
         <div className="w-1/2 border-r bg-muted/30 flex flex-col overflow-hidden">
           <div className="border-b bg-background px-4 py-2 flex items-center justify-between flex-shrink-0">
             <span className="text-sm font-medium">試題 PDF</span>
-            <div className="flex items-center gap-2">
-              <Button variant="outline" size="sm">
-                100%
-              </Button>
-              <span className="text-sm text-muted-foreground">1 / {pdfInfo.pageCount || 1}</span>
-            </div>
+            {isCropMode && (
+              <Badge variant="secondary" className="text-xs">
+                截圖模式：請在 PDF 上框選區域
+              </Badge>
+            )}
           </div>
-          <div className="flex-1 overflow-y-auto">
-            {pdfInfo.fileUrl ? (
-              <iframe
-                src={pdfInfo.fileUrl}
-                className="w-full h-full border-0 bg-white"
-                title="PDF Preview"
+          <div className="flex-1 overflow-hidden">
+            {pdfInfo?.fileUrl ? (
+              <PdfViewerWithCrop
+                url={pdfInfo.fileUrl}
+                cropMode={isCropMode}
+                onCropModeChange={setIsCropMode}
+                showToolbar={false}
+                onCropComplete={async (croppedImageBlob) => {
+                  try {
+                    // 將 Blob 轉換為 base64
+                    const reader = new FileReader();
+                    reader.onloadend = async () => {
+                      const base64Data = reader.result as string;
+                      const base64Content = base64Data.split(',')[1];
+                      
+                      // 上傳到 S3
+                      const result = await uploadImageMutation.mutateAsync({
+                        filename: `cropped-${Date.now()}.png`,
+                        contentType: 'image/png',
+                        base64Data: base64Content,
+                      });
+                      
+                      if (result.success && result.url) {
+                        // 設定要插入的圖片 URL
+                        if (targetField) {
+                          setInsertImageUrls(prev => ({
+                            ...prev,
+                            [targetField]: result.url
+                          }));
+                          toast.success('截圖已插入到欄位');
+                        }
+                        setIsCropMode(false);
+                        setTargetField(null);
+                      } else {
+                        toast.error('上傳失敗，請重試');
+                      }
+                    };
+                    reader.readAsDataURL(croppedImageBlob);
+                  } catch (error) {
+                    console.error('Upload error:', error);
+                    toast.error('上傳失敗，請重試');
+                  }
+                }}
               />
             ) : (
               <div className="flex items-center justify-center h-full text-muted-foreground">
@@ -438,7 +481,8 @@ export default function QuestionEditor() {
                                 variant="outline"
                                 onClick={() => {
                                   setTargetField('question');
-                                  setIsCropDialogOpen(true);
+                                  setIsCropMode(true);
+                                  // TODO: 記錄編輯器引用
                                 }}
                                 className="gap-1"
                               >
@@ -451,10 +495,9 @@ export default function QuestionEditor() {
                               onChange={(html) => setEditForm(prev => ({ ...prev, question: html }))}
                               placeholder="輸入題目內容..."
                               className="min-h-[150px]"
-                              insertImageUrl={targetField === 'question' ? croppedImageUrl : null}
+                              insertImageUrl={insertImageUrls.question}
                               onImageInserted={() => {
-                                setCroppedImageUrl(null);
-                                setTargetField(null);
+                                setInsertImageUrls(prev => ({ ...prev, question: null }));
                               }}
                             />
                           </div>
@@ -479,7 +522,8 @@ export default function QuestionEditor() {
                                         variant="ghost"
                                         onClick={() => {
                                           setTargetField(`option${key}` as any);
-                                          setIsCropDialogOpen(true);
+                                          setIsCropMode(true);
+                                          // TODO: 記錄編輯器引用
                                         }}
                                         className="gap-1 h-7 px-2"
                                       >
@@ -492,10 +536,9 @@ export default function QuestionEditor() {
                                       onChange={(html) => handleUpdateOption(key, html)}
                                       placeholder={`選項 ${key}`}
                                       className="min-h-[80px]"
-                                      insertImageUrl={targetField === `option${key}` ? croppedImageUrl : null}
+                                      insertImageUrl={insertImageUrls[`option${key}` as keyof typeof insertImageUrls]}
                                       onImageInserted={() => {
-                                        setCroppedImageUrl(null);
-                                        setTargetField(null);
+                                        setInsertImageUrls(prev => ({ ...prev, [`option${key}`]: null }));
                                       }}
                                     />
                                   </div>
@@ -584,7 +627,8 @@ export default function QuestionEditor() {
                                     variant="outline"
                                     onClick={() => {
                                       setTargetField('explanation');
-                                      setIsCropDialogOpen(true);
+                                      setIsCropMode(true);
+                                      // TODO: 記錄編輯器引用
                                     }}
                                     className="gap-1"
                                   >
@@ -595,10 +639,9 @@ export default function QuestionEditor() {
                                 <RichTextEditor
                                   content={editForm.explanation}
                                   onChange={(html) => setEditForm(prev => ({ ...prev, explanation: html }))}
-                                  insertImageUrl={targetField === 'explanation' ? croppedImageUrl : null}
+                                  insertImageUrl={insertImageUrls.explanation}
                                   onImageInserted={() => {
-                                    setCroppedImageUrl(null);
-                                    setTargetField(null);
+                                    setInsertImageUrls(prev => ({ ...prev, explanation: null }));
                                   }}
                                   placeholder="輸入題目解析..."
                                   className="min-h-[120px]"
@@ -731,53 +774,7 @@ export default function QuestionEditor() {
       </div>
       </div>
 
-      {/* PDF 截圖對話框 */}
-      <Dialog open={isCropDialogOpen} onOpenChange={setIsCropDialogOpen}>
-        <DialogContent className="max-w-6xl max-h-[90vh] overflow-hidden flex flex-col">
-          <DialogHeader>
-            <DialogTitle>從 PDF 截圖</DialogTitle>
-            <DialogDescription>
-              框選要截取的區域，然後點擊「確認截圖」。截圖後可以進行編輯（塗白、裁切、旋轉）。
-            </DialogDescription>
-          </DialogHeader>
-          <div className="flex-1 overflow-hidden">
-            {pdfInfo?.fileUrl && (
-              <PdfViewerWithCrop
-                url={pdfInfo.fileUrl}
-                onCropComplete={async (croppedImageBlob) => {
-                  try {
-                    // 將 Blob 轉換為 base64
-                    const reader = new FileReader();
-                    reader.onloadend = async () => {
-                      const base64Data = reader.result as string;
-                      const base64Content = base64Data.split(',')[1]; // 移除 "data:image/png;base64," 前綴
-                      
-                      // 上傳到 S3
-                      const result = await uploadImageMutation.mutateAsync({
-                        filename: `cropped-${Date.now()}.png`,
-                        contentType: 'image/png',
-                        base64Data: base64Content,
-                      });
-                      
-                      if (result.success && result.url) {
-                        setCroppedImageUrl(result.url);
-                        toast.success('截圖成功！請在編輯模式下點擊「插入截圖」按鈕');
-                        setIsCropDialogOpen(false);
-                      } else {
-                        toast.error('上傳失敗，請重試');
-                      }
-                    };
-                    reader.readAsDataURL(croppedImageBlob);
-                  } catch (error) {
-                    console.error('Upload error:', error);
-                    toast.error('上傳失敗，請重試');
-                  }
-                }}
-              />
-            )}
-          </div>
-        </DialogContent>
-      </Dialog>
+
     </>
   );
 }
