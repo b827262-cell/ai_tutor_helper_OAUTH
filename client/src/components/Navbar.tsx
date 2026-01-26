@@ -1,6 +1,6 @@
 import { Link, useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
-import { Brain, Home, MessageSquare, BookOpen, Library, BarChart3, AlertCircle, LogOut, MessageCircle } from "lucide-react";
+import { Brain, Home, MessageSquare, BookOpen, Library, BarChart3, AlertCircle, LogOut, MessageCircle, GraduationCap, FileEdit } from "lucide-react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
@@ -37,6 +37,8 @@ export default function Navbar() {
   const navItems = [
     { path: "/", label: "首頁", icon: Home },
     { path: "/chat", label: "對話", icon: MessageSquare },
+    { path: "/graduate-exam", label: "研究所考古題", icon: GraduationCap },
+    { path: "/pdf-editor", label: "PDF編輯", icon: FileEdit },
     { path: "/student", label: "智能專區", icon: BarChart3 },
   ];
 

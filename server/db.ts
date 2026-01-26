@@ -48,6 +48,12 @@ import {
   InsertQuestionReference,
   feedback,
   Feedback,
+  graduateSchools,
+  GraduateSchool,
+  InsertGraduateSchool,
+  graduateExams,
+  GraduateExam,
+  InsertGraduateExam,
   InsertFeedback,
   announcements,
   Announcement,
@@ -3936,5 +3942,180 @@ export async function getExamDownloadStatistics() {
     totalSuccess,
     totalFailed,
     successRate: totalFiles > 0 ? Math.round((totalSuccess / totalFiles) * 100) : 0,
+  };
+}
+
+// ==================== 研究所考古題相關函數 ====================
+
+/**
+ * 獲取研究所學校列表
+ */
+export async function getGraduateSchools(filters?: {
+  examType?: "master" | "transfer";
+  searchKeyword?: string;
+  limit?: number;
+  offset?: number;
+}): Promise<GraduateSchool[]> {
+  const db = await getDb();
+  if (!db) return [];
+
+  const { examType, searchKeyword, limit = 100, offset = 0 } = filters || {};
+
+  let query = db.select().from(graduateSchools);
+
+  // 篩選考試類型
+  if (examType) {
+    query = query.where(eq(graduateSchools.examType, examType)) as any;
+  }
+
+  // 搜尋學校名稱（支援「台」和「臺」互相搜尋）
+  if (searchKeyword) {
+    // 將搜尋關鍵字中的「台」和「臺」都轉換為模糊搜尋模式
+    const normalizedKeyword = searchKeyword.replace(/[台臺]/g, '[台臺]');
+    query = query.where(sql`${graduateSchools.schoolName} REGEXP ${normalizedKeyword}`) as any;
+  }
+
+  // 排序和分頁
+  query = query.orderBy(graduateSchools.schoolName).limit(limit).offset(offset) as any;
+
+  return await query;
+}
+
+/**
+ * 根據 ID 獲取學校資訊
+ */
+export async function getGraduateSchoolById(id: number): Promise<GraduateSchool | null> {
+  const db = await getDb();
+  if (!db) return null;
+
+  const results = await db
+    .select()
+    .from(graduateSchools)
+    .where(eq(graduateSchools.id, id))
+    .limit(1);
+
+  return results[0] || null;
+}
+
+/**
+ * 獲取研究所考古題列表
+ */
+export async function getGraduateExams(filters?: {
+  schoolId?: number;
+  year?: number;
+  department?: string;
+  subject?: string;
+  limit?: number;
+  offset?: number;
+}): Promise<GraduateExam[]> {
+  const db = await getDb();
+  if (!db) return [];
+
+  const { schoolId, year, department, subject, limit = 100, offset = 0 } = filters || {};
+
+  let query = db.select().from(graduateExams);
+
+  // 篩選學校
+  if (schoolId) {
+    query = query.where(eq(graduateExams.schoolId, schoolId)) as any;
+  }
+
+  // 篩選年度
+  if (year) {
+    query = query.where(eq(graduateExams.year, year)) as any;
+  }
+
+  // 篩選系所
+  if (department) {
+    query = query.where(like(graduateExams.department, `%${department}%`)) as any;
+  }
+
+  // 篩選科目
+  if (subject) {
+    query = query.where(like(graduateExams.subject, `%${subject}%`)) as any;
+  }
+
+  // 排序和分頁
+  query = query.orderBy(desc(graduateExams.year), graduateExams.department, graduateExams.subject).limit(limit).offset(offset) as any;
+
+  return await query;
+}
+
+/**
+ * 創建研究所考古題記錄
+ */
+export async function createGraduateExam(data: InsertGraduateExam): Promise<GraduateExam> {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  const result = await db.insert(graduateExams).values(data);
+  const insertedId = Number(result[0].insertId);
+
+  const inserted = await db
+    .select()
+    .from(graduateExams)
+    .where(eq(graduateExams.id, insertedId))
+    .limit(1);
+
+  return inserted[0];
+}
+
+/**
+ * 批量創建研究所考古題記錄
+ */
+export async function batchCreateGraduateExams(exams: InsertGraduateExam[]): Promise<void> {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  if (exams.length === 0) return;
+
+  await db.insert(graduateExams).values(exams);
+}
+
+/**
+ * 更新研究所考古題記錄
+ */
+export async function updateGraduateExam(id: number, data: Partial<InsertGraduateExam>): Promise<void> {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  await db.update(graduateExams).set(data).where(eq(graduateExams.id, id));
+}
+
+/**
+ * 獲取研究所考古題統計資訊
+ */
+export async function getGraduateExamStats(): Promise<{
+  totalSchools: number;
+  masterSchools: number;
+  transferSchools: number;
+  totalExams: number;
+}> {
+  const db = await getDb();
+  if (!db) return { totalSchools: 0, masterSchools: 0, transferSchools: 0, totalExams: 0 };
+
+  const [totalSchoolsResult] = await db
+    .select({ count: sql<number>`count(*)` })
+    .from(graduateSchools);
+
+  const [masterSchoolsResult] = await db
+    .select({ count: sql<number>`count(*)` })
+    .from(graduateSchools)
+    .where(eq(graduateSchools.examType, "master"));
+
+  const [transferSchoolsResult] = await db
+    .select({ count: sql<number>`count(*)` })
+    .from(graduateSchools)
+    .where(eq(graduateSchools.examType, "transfer"));
+
+  const [totalExamsResult] = await db
+    .select({ count: sql<number>`count(*)` })
+    .from(graduateExams);
+
+  return {
+    totalSchools: Number(totalSchoolsResult?.count || 0),
+    masterSchools: Number(masterSchoolsResult?.count || 0),
+    transferSchools: Number(transferSchoolsResult?.count || 0),
+    totalExams: Number(totalExamsResult?.count || 0),
   };
 }

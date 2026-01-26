@@ -1049,3 +1049,70 @@ export const examDownloadHistory = mysqlTable("exam_download_history", {
 
 export type ExamDownloadHistory = typeof examDownloadHistory.$inferSelect;
 export type InsertExamDownloadHistory = typeof examDownloadHistory.$inferInsert;
+
+
+// ==================== 研究所考古題系統 ====================
+
+// 研究所學校表（存儲 Excel 中的學校資訊）
+export const graduateSchools = mysqlTable("graduate_schools", {
+  id: int("id").autoincrement().primaryKey(),
+  
+  // 基本資訊
+  examType: mysqlEnum("examType", ["master", "transfer"]).notNull(), // 考試類型：碩士班、轉學考
+  schoolName: varchar("schoolName", { length: 100 }).notNull(), // 學校名稱
+  websiteUrl: text("websiteUrl").notNull(), // 考古題網站連結
+  displayMethod: text("displayMethod"), // 網頁呈現方式
+  notes: text("notes"), // 備註
+  
+  // 爬蟲狀態
+  crawlerStatus: mysqlEnum("crawlerStatus", ["not_started", "in_progress", "completed", "failed"]).default("not_started").notNull(),
+  lastCrawledAt: timestamp("lastCrawledAt"), // 最後爬取時間
+  
+  // 時間戳記
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (table) => ({
+  examTypeIdx: index("examType_idx").on(table.examType),
+  schoolNameIdx: index("schoolName_idx").on(table.schoolName),
+}));
+
+export type GraduateSchool = typeof graduateSchools.$inferSelect;
+export type InsertGraduateSchool = typeof graduateSchools.$inferInsert;
+
+// 研究所考古題表（存儲爬取的考古題資訊）
+export const graduateExams = mysqlTable("graduate_exams", {
+  id: int("id").autoincrement().primaryKey(),
+  
+  // 關聯
+  schoolId: int("schoolId").notNull(), // 學校 ID
+  
+  // 考試資訊
+  year: int("year").notNull(), // 年度（西元年）
+  department: varchar("department", { length: 100 }).notNull(), // 系所名稱
+  subject: varchar("subject", { length: 100 }).notNull(), // 科目名稱
+  
+  // PDF 連結
+  questionUrl: text("questionUrl"), // 試題 PDF 連結
+  answerUrl: text("answerUrl"), // 答案 PDF 連結
+  
+  // 檔案資訊（如果已下載）
+  questionFileKey: text("questionFileKey"), // 試題 S3 檔案 key
+  questionFileUrl: text("questionFileUrl"), // 試題 S3 URL
+  answerFileKey: text("answerFileKey"), // 答案 S3 檔案 key
+  answerFileUrl: text("answerFileUrl"), // 答案 S3 URL
+  
+  // 狀態
+  status: mysqlEnum("status", ["pending", "downloaded", "failed"]).default("pending").notNull(),
+  
+  // 時間戳記
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (table) => ({
+  schoolIdIdx: index("schoolId_idx").on(table.schoolId),
+  yearIdx: index("year_idx").on(table.year),
+  departmentIdx: index("department_idx").on(table.department),
+  subjectIdx: index("subject_idx").on(table.subject),
+}));
+
+export type GraduateExam = typeof graduateExams.$inferSelect;
+export type InsertGraduateExam = typeof graduateExams.$inferInsert;

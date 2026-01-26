@@ -1,0 +1,40 @@
+{
+  "query": "SELECT schoolName FROM graduate_schools LIMIT 10;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT schoolName FROM graduate_schools LIMIT 10;",
+  "rows": [
+    {
+      "schoolName": "國立中央大學"
+    },
+    {
+      "schoolName": "國立中央大學"
+    },
+    {
+      "schoolName": "國立中山大學"
+    },
+    {
+      "schoolName": "國立中山大學"
+    },
+    {
+      "schoolName": "國立中正大學"
+    },
+    {
+      "schoolName": "國立嘉義大學"
+    },
+    {
+      "schoolName": "國立嘉義大學"
+    },
+    {
+      "schoolName": "國立宜蘭大學"
+    },
+    {
+      "schoolName": "國立宜蘭大學"
+    },
+    {
+      "schoolName": "國立屏東大學"
+    }
+  ],
+  "messages": [],
+  "stdout": "schoolName\n國立中央大學\n國立中央大學\n國立中山大學\n國立中山大學\n國立中正大學\n國立嘉義大學\n國立嘉義大學\n國立宜蘭大學\n國立宜蘭大學\n國立屏東大學\n",
+  "stderr": "",
+  "execution_time_ms": 1562
+}

@@ -4221,5 +4221,50 @@ ${pdf.extractedContent.substring(0, 3000)}
       return await db.getPracticeStatistics(ctx.user.id);
     }),
   }),
+
+  // ==================== 研究所考古題 ====================
+  graduateExam: router({
+    // 獲取學校列表
+    getSchools: publicProcedure
+      .input(
+        z.object({
+          examType: z.enum(["master", "transfer"]).optional(),
+          searchKeyword: z.string().optional(),
+          limit: z.number().optional(),
+          offset: z.number().optional(),
+        })
+      )
+      .query(async ({ input }) => {
+        return await db.getGraduateSchools(input);
+      }),
+
+    // 獲取學校詳情
+    getSchoolById: publicProcedure
+      .input(z.object({ id: z.number() }))
+      .query(async ({ input }) => {
+        return await db.getGraduateSchoolById(input.id);
+      }),
+
+    // 獲取考古題列表
+    getExams: publicProcedure
+      .input(
+        z.object({
+          schoolId: z.number().optional(),
+          year: z.number().optional(),
+          department: z.string().optional(),
+          subject: z.string().optional(),
+          limit: z.number().optional(),
+          offset: z.number().optional(),
+        })
+      )
+      .query(async ({ input }) => {
+        return await db.getGraduateExams(input);
+      }),
+
+    // 獲取統計資訊
+    getStats: publicProcedure.query(async () => {
+      return await db.getGraduateExamStats();
+    }),
+  }),
 });
 export type AppRouter = typeof appRouter;

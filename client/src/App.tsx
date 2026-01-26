@@ -31,6 +31,8 @@ import { AnnouncementManagement } from "./pages/AnnouncementManagement";
 import { CrawlerManagement } from "./pages/CrawlerManagement";
 import BannerManagement from "./pages/BannerManagement";
 import ExamDownloader from "./pages/ExamDownloader";
+import GraduateExamBrowser from "./pages/GraduateExamBrowser";
+import PdfEditor from "./pages/PdfEditor";
 import Navbar from "./components/Navbar";
 
 
@@ -63,6 +65,8 @@ function Router() {
       <Route path="/admin/banners" component={BannerManagement} />
       <Route path="/admin/crawler" component={CrawlerManagement} />
       <Route path="/admin/exam-downloader" component={ExamDownloader} />
+      <Route path="/graduate-exam" component={GraduateExamBrowser} />
+      <Route path="/pdf-editor" component={PdfEditor} />
 
       <Route path="/wrong-questions" component={WrongQuestions} />
       <Route path={"/404"} component={NotFound} />
