@@ -190,6 +190,12 @@
 - [x] 用戶提供另一個系統的截圖（顯示「取消」和「確認截圖」按鈕並排顯示）
 - [x] 診斷問題：selectionRect 不是 React 狀態，可能導致重新渲染問題
 - [x] 將 selectionRect 改為使用 useMemo 確保依賴追蹤
+- [x] 用戶測試：控制台顯示 hasSelection: true, hasSelectionRect: true
+- [x] 用戶回報：確認按鈕仍然沒有顯示
+- [x] 檢查控制台日誌中的 shouldShowButton 值（顯示 true）
+- [x] 檢查按鈕渲染邏輯和 DOM 結構（DOM 中沒有「確認截圖」按鈕）
+- [x] 診斷問題：React 條件渲染沒有正確評估 selectionRect 條件
+- [x] 修復：簡化渲染條件，直接使用 selection.startX 和 selection.endX 判斷
 - [ ] 測試修復後的截圖功能（框選 → 確認按鈕顯示 → 點擊確認）
 - [ ] 測試框選 → 確認 → 編輯工具對話框彈出的完整流程
 

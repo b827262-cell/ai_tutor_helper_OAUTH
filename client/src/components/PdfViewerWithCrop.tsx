@@ -1020,7 +1020,7 @@ export default function PdfViewerWithCrop({
                     {batchTargetCount > 0 && ` / ${batchTargetCount}`}
                   </span>
                 )}
-                {selection && selectionRect && selectionRect.width > 10 && selectionRect.height > 10 && (
+                {selection && selection.startX !== null && selection.endX !== null && (
                   <Button
                     variant="default"
                     size="sm"
