@@ -829,6 +829,19 @@ export default function PdfViewerWithCrop({
   }, [showPreviewDialog, previewCanvas]);
 
   const selectionRect = getSelectionRect();
+  
+  // 調試日誌：檢查確認按鈕的顯示條件
+  useEffect(() => {
+    if (cropMode && selection && selectionRect) {
+      console.log('[PdfViewerWithCrop] 框選狀態:', {
+        cropMode,
+        selection,
+        selectionRect,
+        isValid: selectionRect.width > 10 && selectionRect.height > 10,
+        shouldShowButton: !!(selection && selectionRect && selectionRect.width > 10 && selectionRect.height > 10),
+      });
+    }
+  }, [cropMode, selection, selectionRect]);
 
   // 自動截圖功能 - 根據 AI 辨識的座標自動截取圖片，並開啟預覽對話框讓用戶編輯
   const handleAutoCrop = useCallback(async () => {

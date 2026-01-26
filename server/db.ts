@@ -4119,3 +4119,88 @@ export async function getGraduateExamStats(): Promise<{
     totalExams: Number(totalExamsResult?.count || 0),
   };
 }
+
+/**
+ * 導入台大考古題數據
+ */
+export async function importNTUExams(exams: {
+  year: string;
+  department: string;
+  subject: string;
+  pdfUrl: string | null;
+}[]): Promise<{
+  success: boolean;
+  inserted: number;
+  skipped: number;
+  errors: number;
+}> {
+  const db = await getDb();
+  if (!db) return { success: false, inserted: 0, skipped: 0, errors: 0 };
+
+  // 獲取台大的 schoolId
+  const ntuSchool = await db
+    .select()
+    .from(graduateSchools)
+    .where(
+      and(
+        like(graduateSchools.schoolName, "%臺灣大學%"),
+        eq(graduateSchools.examType, "master")
+      )
+    )
+    .limit(1);
+
+  if (ntuSchool.length === 0) {
+    throw new Error("找不到台大學校記錄");
+  }
+
+  const schoolId = ntuSchool[0].id;
+  let inserted = 0;
+  let skipped = 0;
+  let errors = 0;
+
+  for (const exam of exams) {
+    try {
+      // 檢查是否已存在
+      const existing = await db
+        .select()
+        .from(graduateExams)
+        .where(
+          and(
+            eq(graduateExams.schoolId, schoolId),
+            eq(graduateExams.year, parseInt(exam.year)),
+            eq(graduateExams.department, exam.department),
+            eq(graduateExams.subject, exam.subject)
+          )
+        )
+        .limit(1);
+
+      if (existing.length > 0) {
+        skipped++;
+        continue;
+      }
+
+      // 插入新記錄
+      await db.insert(graduateExams).values({
+        schoolId,
+        year: parseInt(exam.year), // 轉換為數字
+        department: exam.department,
+        subject: exam.subject,
+        questionUrl: exam.pdfUrl, // 使用 questionUrl 欄位
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+
+      inserted++;
+    } catch (error) {
+      console.error(`導入失敗：${exam.year} - ${exam.department} - ${exam.subject}`, error);
+      errors++;
+    }
+  }
+
+  return {
+    success: true,
+    inserted,
+    skipped,
+    errors,
+  };
+}

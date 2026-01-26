@@ -4265,6 +4265,24 @@ ${pdf.extractedContent.substring(0, 3000)}
     getStats: publicProcedure.query(async () => {
       return await db.getGraduateExamStats();
     }),
+
+    // 導入台大考古題數據
+    importNTUExams: protectedProcedure
+      .input(
+        z.object({
+          exams: z.array(
+            z.object({
+              year: z.string(),
+              department: z.string(),
+              subject: z.string(),
+              pdfUrl: z.string().nullable(),
+            })
+          ),
+        })
+      )
+      .mutation(async ({ input }) => {
+        return await db.importNTUExams(input.exams);
+      }),
   }),
 });
 export type AppRouter = typeof appRouter;
