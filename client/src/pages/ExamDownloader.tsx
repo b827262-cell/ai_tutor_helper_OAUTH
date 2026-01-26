@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { trpc } from '@/lib/trpc';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -17,6 +17,11 @@ import {
 } from '@/components/ui/dialog';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from '@/components/ui/collapsible';
 
 export default function ExamDownloader() {
   const [selectedYear, setSelectedYear] = useState<number>(2025);
@@ -195,6 +200,8 @@ export default function ExamDownloader() {
     toast.success('連結已複製到剪貼簿');
   };
 
+  const [downloadProgress, setDownloadProgress] = React.useState<{ current: number; total: number } | null>(null);
+
   const handleDownloadLinksFile = () => {
     if (!selectedExamCode) {
       toast.error('請選擇考試');
@@ -215,34 +222,35 @@ export default function ExamDownloader() {
       urls.push(getPdfUrl(selectedExamCode, subject.categoryCode, subject.subjectCode, 'S'));
     });
 
-    // 方案 A：嘗試直接觸發 FDM 批次下載
-    // 連續打開多個下載連結，讓 FDM 擴充功能自動捕獲
+    // 初始化進度
+    setDownloadProgress({ current: 0, total: urls.length });
+
+    // 優化後的 FDM 觸發邏輯：在新視窗中打開連結，讓 FDM 擴充功能捕獲
     let openedCount = 0;
     const openInterval = setInterval(() => {
       if (openedCount >= urls.length) {
         clearInterval(openInterval);
+        // 完成後 2 秒隱藏進度條
+        setTimeout(() => {
+          setDownloadProgress(null);
+        }, 2000);
         return;
       }
       
-      // 在隱藏的 iframe 中打開連結，觸發下載
-      const iframe = document.createElement('iframe');
-      iframe.style.display = 'none';
-      iframe.src = urls[openedCount];
-      document.body.appendChild(iframe);
-      
-      // 1 秒後移除 iframe
-      setTimeout(() => {
-        document.body.removeChild(iframe);
-      }, 1000);
+      // 在新視窗中打開 PDF 連結，FDM 會自動捕獲
+      window.open(urls[openedCount], '_blank');
       
       openedCount++;
-    }, 200); // 每 200ms 打開一個連結
+      // 更新進度
+      setDownloadProgress({ current: openedCount, total: urls.length });
+    }, 500); // 每 500ms 打開一個連結
 
     toast.success(`正在觸發 FDM 批次下載`, {
-      description: `共 ${urls.length} 個 PDF 文件，請稍候...如果 FDM 未自動捕獲，請再次點擊按鈕並選擇「下載 TXT 文件」`,
+      description: `共 ${urls.length} 個 PDF 文件，請稍候...`,
     });
 
-    // 備用方案：3 秒後提供 TXT 文件下載選項
+    // 備用方案：所有下載觸發完成後 3 秒，提供 TXT 文件下載選項
+    const totalTime = urls.length * 500 + 3000;
     setTimeout(() => {
       const shouldDownloadTxt = confirm('如果 FDM 未自動捕獲下載，點擊「確定」下載 TXT 文件，然後手動導入 FDM。');
       
@@ -274,7 +282,7 @@ export default function ExamDownloader() {
           description: `包含 ${urls.length} 個 PDF 下載連結，請使用 FDM 的「從文件導入」功能批量下載`,
         });
       }
-    }, 3000);
+    }, totalTime);
   };
 
   const handleConfirmDownload = () => {
@@ -579,8 +587,54 @@ export default function ExamDownloader() {
         <DialogContent className="max-w-4xl max-h-[80vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>選擇要下載的科目</DialogTitle>
-            <DialogDescription>
-              點擊「下載連結文字檔」後，系統會自動下載一個 TXT 文件，包含所有選中的 PDF 下載連結，您可以使用下載管理器（如 IDM、Free Download Manager）批量下載。
+            <DialogDescription className="space-y-3">
+              <p>點擊「下載連結文字檔」後，系統會在新視窗中打開所有 PDF 下載連結，Free Download Manager 會自動捕獲並批量下載。</p>
+              
+              {/* 使用教學區塊 */}
+              <Collapsible>
+                <CollapsibleTrigger className="flex items-center gap-2 text-sm text-blue-600 hover:text-blue-700 hover:underline">
+                  <ChevronRight className="w-4 h-4" />
+                  如何使用 Free Download Manager？
+                </CollapsibleTrigger>
+                <CollapsibleContent className="mt-2 space-y-2 text-sm text-muted-foreground">
+                  <div className="border rounded-lg p-3 bg-muted/50 space-y-2">
+                    <p className="font-medium text-foreground">步驟 1：安裝 FDM</p>
+                    <ul className="list-disc list-inside space-y-1 ml-2">
+                      <li>
+                        <a href="https://www.freedownloadmanager.org/" target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">
+                          下載 FDM 軟體
+                        </a>（Windows/Mac/Linux）
+                      </li>
+                      <li>
+                        <a href="https://chromewebstore.google.com/detail/free-download-manager/ahmpjcflkgiildlgicmcieglgoilbfdp" target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">
+                          安裝 Chrome 擴充功能
+                        </a>
+                      </li>
+                    </ul>
+                    
+                    <p className="font-medium text-foreground mt-3">步驟 2：設定 FDM</p>
+                    <ul className="list-disc list-inside space-y-1 ml-2">
+                      <li>打開 FDM 擴充功能設定</li>
+                      <li>啟用「捕獲瀏覽器下載」</li>
+                      <li>啟用「批次新增」功能</li>
+                    </ul>
+                    
+                    <p className="font-medium text-foreground mt-3">步驟 3：下載檔案</p>
+                    <ul className="list-disc list-inside space-y-1 ml-2">
+                      <li>點擊「下載連結文字檔」按鈕</li>
+                      <li>FDM 會自動彈出批次下載對話框</li>
+                      <li>點擊「確定」開始批量下載</li>
+                    </ul>
+                    
+                    <p className="font-medium text-foreground mt-3">如果 FDM 未自動捕獲：</p>
+                    <ul className="list-disc list-inside space-y-1 ml-2">
+                      <li>系統會提供 TXT 文件下載</li>
+                      <li>在 FDM 中點擊「從文件導入」</li>
+                      <li>選擇下載的 TXT 文件即可</li>
+                    </ul>
+                  </div>
+                </CollapsibleContent>
+              </Collapsible>
             </DialogDescription>
           </DialogHeader>
           {selectedExam && (
@@ -726,13 +780,31 @@ export default function ExamDownloader() {
               {/* 自動上傳功能已移除，因為改用瀏覽器直接下載 */}
             </div>
           )}
+          {/* 下載進度顯示 */}
+          {downloadProgress && (
+            <div className="space-y-2 px-6 pb-4">
+              <div className="flex items-center justify-between text-sm">
+                <span className="text-muted-foreground">
+                  正在觸發下載：{downloadProgress.current} / {downloadProgress.total} 個文件
+                </span>
+                <span className="font-medium">
+                  {Math.round((downloadProgress.current / downloadProgress.total) * 100)}%
+                </span>
+              </div>
+              <Progress 
+                value={(downloadProgress.current / downloadProgress.total) * 100} 
+                className="h-2"
+              />
+            </div>
+          )}
+          
           <DialogFooter>
             <Button variant="outline" onClick={() => setDownloadDialogOpen(false)}>
               取消
             </Button>
             <Button
               onClick={handleDownloadLinksFile}
-              disabled={getTotalSubjects() === 0}
+              disabled={getTotalSubjects() === 0 || downloadProgress !== null}
             >
               <Download className="w-4 h-4 mr-2" />
               下載連結文字檔（{getTotalSubjects()} 個科目，{getTotalSubjects() * 2} 個文件）
