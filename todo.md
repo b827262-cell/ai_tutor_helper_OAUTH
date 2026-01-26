@@ -476,6 +476,6 @@
 - [ ] 保存 checkpoint
 
 ### Bug 修復
-- [x] 修復對話頁面的廣告 Banner 不應隨對話內容滾動（使用 sticky top-0 固定）
-- [x] 修復對話區域無法往下滾動的問題（修改 overflow 設置）
+- [x] 重新修復對話頁面的廣告 Banner 滾動問題（修改為 flex-shrink-0）
+- [x] 修正公司英文名稱：在 system prompt 中添加規範（GET/Angle/iBrain）
 - [ ] 修復考試練題系統篩選方式：改為按考卷名稱篩選，而非按科目篩選
