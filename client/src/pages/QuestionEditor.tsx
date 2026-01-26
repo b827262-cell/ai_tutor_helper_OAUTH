@@ -525,21 +525,7 @@ export default function QuestionEditor() {
                         {editingQuestion === question.id ? (
                           <div className="space-y-2">
                             <div className="flex items-center justify-between mb-2">
-                              <p className="text-sm font-medium text-gray-700">題幹：</p>
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() => {
-                                  setTargetField('question');
-                                  setIsCropMode(true);
-                                  // TODO: 記錄編輯器引用
-                                }}
-                                className="gap-1"
-                              >
-                                <Scissors className="w-3 h-3" />
-                                從 PDF 截圖
-                              </Button>
-                            </div>
+                                             {/* 從 PDF 截圖按鈕已隱藏，用戶使用外部工具裁切 */}  </div>
                             <RichTextEditor
                               content={editForm.question}
                               onChange={(html) => setEditForm(prev => ({ ...prev, question: html }))}
@@ -565,22 +551,10 @@ export default function QuestionEditor() {
                                   <span className="flex-shrink-0 w-6 h-6 rounded-full bg-gray-300 text-gray-700 flex items-center justify-center text-xs font-bold mt-2">
                                     {key}
                                   </span>
-                                  <div className="flex-1 space-y-2">
-                                    <div className="flex items-center justify-between">
-                                      <span className="text-xs text-gray-500">選項 {key}</span>
-                                      <Button
-                                        size="sm"
-                                        variant="ghost"
-                                        onClick={() => {
-                                          setTargetField(`option${key}` as any);
-                                          setIsCropMode(true);
-                                          // TODO: 記錄編輯器引用
-                                        }}
-                                        className="gap-1 h-7 px-2"
-                                      >
-                                        <Scissors className="w-3 h-3" />
-                                        截圖
-                                      </Button>
+                                  <div className="flex-1 space-y-1">
+                                    <div className="flex items-center justify-between mb-1">
+                                      <span className="text-sm font-medium text-gray-700">選項 {key}:</span>
+                                      {/* 截圖按鈕已隱藏，用戶使用外部工具裁切 */}
                                     </div>
                                     <RichTextEditor
                                       content={editForm.options[key] || ""}
@@ -674,19 +648,7 @@ export default function QuestionEditor() {
                               <div>
                                 <div className="flex items-center justify-between mb-2">
                                   <p className="text-sm font-medium text-gray-700">解析：</p>
-                                  <Button
-                                    size="sm"
-                                    variant="outline"
-                                    onClick={() => {
-                                      setTargetField('explanation');
-                                      setIsCropMode(true);
-                                      // TODO: 記錄編輯器引用
-                                    }}
-                                    className="gap-1"
-                                  >
-                                    <Scissors className="w-3 h-3" />
-                                    從 PDF 截圖
-                                  </Button>
+                                  {/* 從 PDF 截圖按鈕已隱藏，用戶使用外部工具裁切 */}
                                 </div>
                                 <RichTextEditor
                                   content={editForm.explanation}

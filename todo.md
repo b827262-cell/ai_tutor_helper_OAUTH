@@ -228,3 +228,9 @@
 - [x] 右方向鍵：切換到下一頁（goToNextPage）
 - [x] 過濾修飾鍵（Ctrl/Meta/Shift/Alt）避免衝突
 - [x] 使用 preventDefault 阻止預設滾動行為
+
+## 隱藏「從 PDF 截圖」按鈕（2026/01/26）
+
+- [x] 在 QuestionEditor 中隱藏「從 PDF 截圖」按鈕（題幹、解析）
+- [x] 在選項編輯區域隱藏「截圖」按鈕（選項 A/B/C/D）
+- [x] 保留註解說明用戶使用外部工具裁切
