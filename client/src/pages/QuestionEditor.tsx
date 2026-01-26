@@ -432,8 +432,22 @@ export default function QuestionEditor() {
                 }}
               />
             ) : (
-              <div className="flex items-center justify-center h-full text-muted-foreground">
-                無法載入 PDF 預覽
+              <div className="flex flex-col items-center justify-center h-full text-muted-foreground p-4">
+                <p className="text-lg font-medium mb-2">無法載入 PDF 預覽</p>
+                {pdfInfo && (
+                  <div className="text-xs text-left space-y-1 bg-muted p-3 rounded max-w-md">
+                    <p><strong>PDF ID:</strong> {pdfId}</p>
+                    <p><strong>Title:</strong> {pdfInfo.title || 'N/A'}</p>
+                    <p><strong>Status:</strong> {pdfInfo.status || 'N/A'}</p>
+                    <p><strong>File URL:</strong> {pdfInfo.fileUrl ? '存在' : '不存在'}</p>
+                    {pdfInfo.fileUrl && (
+                      <p className="break-all"><strong>URL:</strong> {pdfInfo.fileUrl.substring(0, 100)}...</p>
+                    )}
+                  </div>
+                )}
+                {!pdfInfo && (
+                  <p className="text-sm">無法獲取 PDF 資訊</p>
+                )}
               </div>
             )}
           </div>

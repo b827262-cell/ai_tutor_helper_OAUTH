@@ -1025,17 +1025,19 @@ export default function PdfViewerWithCrop({
               </>
             ) : (
               <>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => onCropModeChange?.(true)}
-                  className="h-8"
-                  title="框選截圖"
-                >
-                  <Crop className="w-4 h-4 mr-1" />
-                  框選截圖
-                </Button>
-                {onBatchCropComplete && (
+                {showToolbar && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => onCropModeChange?.(true)}
+                    className="h-8"
+                    title="框選截圖"
+                  >
+                    <Crop className="w-4 h-4 mr-1" />
+                    框選截圖
+                  </Button>
+                )}
+                {showToolbar && onBatchCropComplete && (
                   <Button
                     variant="outline"
                     size="sm"
@@ -1097,8 +1099,8 @@ export default function PdfViewerWithCrop({
         </div>
       )}
 
-      {/* 獨立工具列 - 當 showToolbar 為 false 時顯示頁面導航、AI 自動截圖按鈕和框選相關按鈕 */}
-      {!showToolbar && (
+      {/* 獨立工具列 - 當 showToolbar 為 false 時只顯示頁面導航和縮放控制 */}
+      {!showToolbar && !cropMode && !batchMode && (
         <div className="flex items-center justify-between gap-2 p-2 bg-card/50 border border-border rounded-t-lg">
           {/* 左側：頁面導航 */}
           <div className="flex items-center gap-1">
@@ -1149,89 +1151,13 @@ export default function PdfViewerWithCrop({
             </Button>
           </div>
           
-          {/* 中間：框選模式按鈕 */}
+          {/* 右側：在新分頁開啟 */}
           <div className="flex items-center gap-1">
-            {cropMode || batchMode ? (
-              <>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={batchMode ? handleBatchCancel : handleCropCancel}
-                  className="h-8 text-red-600 hover:text-red-700 hover:bg-red-50"
-                >
-                  <X className="w-4 h-4 mr-1" />
-                  取消
-                </Button>
-                {batchMode && batchImages.length > 0 && (
-                  <span className="text-sm text-muted-foreground px-2">
-                    已截取 {batchImages.length} 張
-                    {batchTargetCount > 0 && ` / ${batchTargetCount}`}
-                  </span>
-                )}
-                {selection && selectionRect && selectionRect.width > 10 && selectionRect.height > 10 && (
-                  <Button
-                    variant="default"
-                    size="sm"
-                    onClick={handleCropConfirm}
-                    className="h-8 bg-green-600 hover:bg-green-700"
-                  >
-                    <Check className="w-4 h-4 mr-1" />
-                    {batchMode ? '添加' : '確認截圖'}
-                  </Button>
-                )}
-                {batchMode && batchImages.length > 0 && (
-                  <Button
-                    variant="default"
-                    size="sm"
-                    onClick={handleBatchComplete}
-                    className="h-8 bg-blue-600 hover:bg-blue-700"
-                  >
-                    完成批次截圖
-                  </Button>
-                )}
-              </>
-            ) : (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => onCropModeChange?.(true)}
-                className="h-8"
-                title="框選截圖"
-              >
-                <Crop className="w-4 h-4 mr-1" />
-                框選截圖
-              </Button>
-            )}
-          </div>
-          
-          {/* 右側：AI 自動截圖按鈕和在新分頁開啟 */}
-          <div className="flex items-center gap-1">
-            {autoCropBounds && autoCropBounds.length > 0 && !cropMode && !batchMode && (
-              <Button
-                variant="default"
-                size="sm"
-                onClick={handleAutoCrop}
-                disabled={isAutoCropping}
-                className="h-8 bg-purple-600 hover:bg-purple-700"
-                title="AI 自動截圖"
-              >
-                {isAutoCropping ? (
-                  <>
-                    <Loader2 className="w-4 h-4 mr-1 animate-spin" />
-                    截圖中 ({autoCropProgress}/{autoCropTotal})
-                  </>
-                ) : (
-                  <>
-                    <Crop className="w-4 h-4 mr-1" />
-                    AI 自動截圖 ({autoCropBounds.length})
-                  </>
-                )}
-              </Button>
-            )}
             <Button
               variant="ghost"
               size="icon"
-              onClick={openInNewTab}
+              onClick={() => window.open(url, "_blank")}
+              disabled={!url}
               className="h-8 w-8"
               title="在新分頁開啟"
             >
