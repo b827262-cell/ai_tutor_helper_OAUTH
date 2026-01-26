@@ -215,32 +215,66 @@ export default function ExamDownloader() {
       urls.push(getPdfUrl(selectedExamCode, subject.categoryCode, subject.subjectCode, 'S'));
     });
 
-    // 生成 TXT 文件內容（每行一個連結）
-    const linksText = urls.join('\n');
-    
-    // 創建 Blob 對象
-    const blob = new Blob([linksText], { type: 'text/plain;charset=utf-8' });
-    
-    // 創建下載連結
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    
-    // 生成文件名：考試名稱_下載連結.txt
-    const examName = selectedExam?.exam_name || '考試';
-    link.download = `${examName}_下載連結.txt`;
-    
-    // 觸發下載
-    document.body.appendChild(link);
-    link.click();
-    
-    // 清理
-    document.body.removeChild(link);
-    URL.revokeObjectURL(url);
-    
-    toast.success(`已生成下載連結文字檔`, {
-      description: `包含 ${urls.length} 個 PDF 下載連結，請使用下載管理器（如 IDM、Free Download Manager）批量下載`,
+    // 方案 A：嘗試直接觸發 FDM 批次下載
+    // 連續打開多個下載連結，讓 FDM 擴充功能自動捕獲
+    let openedCount = 0;
+    const openInterval = setInterval(() => {
+      if (openedCount >= urls.length) {
+        clearInterval(openInterval);
+        return;
+      }
+      
+      // 在隱藏的 iframe 中打開連結，觸發下載
+      const iframe = document.createElement('iframe');
+      iframe.style.display = 'none';
+      iframe.src = urls[openedCount];
+      document.body.appendChild(iframe);
+      
+      // 1 秒後移除 iframe
+      setTimeout(() => {
+        document.body.removeChild(iframe);
+      }, 1000);
+      
+      openedCount++;
+    }, 200); // 每 200ms 打開一個連結
+
+    toast.success(`正在觸發 FDM 批次下載`, {
+      description: `共 ${urls.length} 個 PDF 文件，請稍候...如果 FDM 未自動捕獲，請再次點擊按鈕並選擇「下載 TXT 文件」`,
     });
+
+    // 備用方案：3 秒後提供 TXT 文件下載選項
+    setTimeout(() => {
+      const shouldDownloadTxt = confirm('如果 FDM 未自動捕獲下載，點擊「確定」下載 TXT 文件，然後手動導入 FDM。');
+      
+      if (shouldDownloadTxt) {
+        // 生成 TXT 文件內容（每行一個連結）
+        const linksText = urls.join('\n');
+        
+        // 創建 Blob 對象
+        const blob = new Blob([linksText], { type: 'text/plain;charset=utf-8' });
+        
+        // 創建下載連結
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        
+        // 生成文件名：考試名稱_下載連結.txt
+        const examName = selectedExam?.exam_name || '考試';
+        link.download = `${examName}_下載連結.txt`;
+        
+        // 觸發下載
+        document.body.appendChild(link);
+        link.click();
+        
+        // 清理
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+        
+        toast.success(`已生成下載連結文字檔`, {
+          description: `包含 ${urls.length} 個 PDF 下載連結，請使用 FDM 的「從文件導入」功能批量下載`,
+        });
+      }
+    }, 3000);
   };
 
   const handleConfirmDownload = () => {
