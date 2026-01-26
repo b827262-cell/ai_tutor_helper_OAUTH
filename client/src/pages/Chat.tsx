@@ -935,9 +935,9 @@ export default function Chat() {
       </div>
 
       {/* 對話區域 */}
-      <div className="flex-1 flex flex-col overflow-hidden">
+      <div className="flex-1 flex flex-col relative">
         {/* 文字輪播 Banner - 固定在頂部 */}
-        <div className="flex-shrink-0 z-30 bg-background border-b border-border">
+        <div className="sticky top-0 z-30 bg-background border-b border-border flex-shrink-0">
           <TextBannerCarousel />
         </div>
         
@@ -986,7 +986,7 @@ export default function Chat() {
             {/* 訊息列表 */}
             <div
               ref={chatAreaRef}
-              className={`flex-1 overflow-auto relative ${isDragging ? "bg-primary/5" : ""}`}
+              className={`flex-1 overflow-y-auto overflow-x-hidden relative ${isDragging ? "bg-primary/5" : ""}`}
               onDragOver={handleDragOver}
               onDragLeave={handleDragLeave}
               onDrop={handleDrop}
