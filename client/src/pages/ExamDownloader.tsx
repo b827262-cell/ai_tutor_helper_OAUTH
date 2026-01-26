@@ -200,8 +200,6 @@ export default function ExamDownloader() {
     toast.success('連結已複製到剪貼簿');
   };
 
-  const [downloadProgress, setDownloadProgress] = React.useState<{ current: number; total: number } | null>(null);
-
   const handleDownloadLinksFile = () => {
     if (!selectedExamCode) {
       toast.error('請選擇考試');
@@ -222,67 +220,32 @@ export default function ExamDownloader() {
       urls.push(getPdfUrl(selectedExamCode, subject.categoryCode, subject.subjectCode, 'S'));
     });
 
-    // 初始化進度
-    setDownloadProgress({ current: 0, total: urls.length });
-
-    // 優化後的 FDM 觸發邏輯：在新視窗中打開連結，讓 FDM 擴充功能捕獲
-    let openedCount = 0;
-    const openInterval = setInterval(() => {
-      if (openedCount >= urls.length) {
-        clearInterval(openInterval);
-        // 完成後 2 秒隱藏進度條
-        setTimeout(() => {
-          setDownloadProgress(null);
-        }, 2000);
-        return;
-      }
-      
-      // 在新視窗中打開 PDF 連結，FDM 會自動捕獲
-      window.open(urls[openedCount], '_blank');
-      
-      openedCount++;
-      // 更新進度
-      setDownloadProgress({ current: openedCount, total: urls.length });
-    }, 500); // 每 500ms 打開一個連結
-
-    toast.success(`正在觸發 FDM 批次下載`, {
-      description: `共 ${urls.length} 個 PDF 文件，請稍候...`,
+    // 生成 TXT 文件內容（每行一個連結）
+    const linksText = urls.join('\n');
+    
+    // 創建 Blob 對象
+    const blob = new Blob([linksText], { type: 'text/plain;charset=utf-8' });
+    
+    // 創建下載連結
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    
+    // 生成文件名：考試名稱_下載連結.txt
+    const examName = selectedExam?.exam_name || '考試';
+    link.download = `${examName}_下載連結.txt`;
+    
+    // 觸發下載
+    document.body.appendChild(link);
+    link.click();
+    
+    // 清理
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    
+    toast.success(`已生成下載連結文字檔`, {
+      description: `包含 ${urls.length} 個 PDF 下載連結，請將此文件導入 Free Download Manager 進行批量下載`,
     });
-
-    // 備用方案：所有下載觸發完成後 3 秒，提供 TXT 文件下載選項
-    const totalTime = urls.length * 500 + 3000;
-    setTimeout(() => {
-      const shouldDownloadTxt = confirm('如果 FDM 未自動捕獲下載，點擊「確定」下載 TXT 文件，然後手動導入 FDM。');
-      
-      if (shouldDownloadTxt) {
-        // 生成 TXT 文件內容（每行一個連結）
-        const linksText = urls.join('\n');
-        
-        // 創建 Blob 對象
-        const blob = new Blob([linksText], { type: 'text/plain;charset=utf-8' });
-        
-        // 創建下載連結
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = url;
-        
-        // 生成文件名：考試名稱_下載連結.txt
-        const examName = selectedExam?.exam_name || '考試';
-        link.download = `${examName}_下載連結.txt`;
-        
-        // 觸發下載
-        document.body.appendChild(link);
-        link.click();
-        
-        // 清理
-        document.body.removeChild(link);
-        URL.revokeObjectURL(url);
-        
-        toast.success(`已生成下載連結文字檔`, {
-          description: `包含 ${urls.length} 個 PDF 下載連結，請使用 FDM 的「從文件導入」功能批量下載`,
-        });
-      }
-    }, totalTime);
   };
 
   const handleConfirmDownload = () => {
@@ -588,7 +551,7 @@ export default function ExamDownloader() {
           <DialogHeader>
             <DialogTitle>選擇要下載的科目</DialogTitle>
             <DialogDescription className="space-y-3">
-              <p>點擊「下載連結文字檔」後，系統會在新視窗中打開所有 PDF 下載連結，Free Download Manager 會自動捕獲並批量下載。</p>
+              <p>點擊「下載連結文字檔」後，系統會自動下載一個 TXT 文件，您可以將此文件導入 Free Download Manager 進行批量下載。</p>
               
               {/* 使用教學區塊 */}
               <Collapsible>
@@ -780,31 +743,13 @@ export default function ExamDownloader() {
               {/* 自動上傳功能已移除，因為改用瀏覽器直接下載 */}
             </div>
           )}
-          {/* 下載進度顯示 */}
-          {downloadProgress && (
-            <div className="space-y-2 px-6 pb-4">
-              <div className="flex items-center justify-between text-sm">
-                <span className="text-muted-foreground">
-                  正在觸發下載：{downloadProgress.current} / {downloadProgress.total} 個文件
-                </span>
-                <span className="font-medium">
-                  {Math.round((downloadProgress.current / downloadProgress.total) * 100)}%
-                </span>
-              </div>
-              <Progress 
-                value={(downloadProgress.current / downloadProgress.total) * 100} 
-                className="h-2"
-              />
-            </div>
-          )}
-          
           <DialogFooter>
             <Button variant="outline" onClick={() => setDownloadDialogOpen(false)}>
               取消
             </Button>
             <Button
               onClick={handleDownloadLinksFile}
-              disabled={getTotalSubjects() === 0 || downloadProgress !== null}
+              disabled={getTotalSubjects() === 0}
             >
               <Download className="w-4 h-4 mr-2" />
               下載連結文字檔（{getTotalSubjects()} 個科目，{getTotalSubjects() * 2} 個文件）
