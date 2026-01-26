@@ -127,6 +127,39 @@ export default function ExamDownloader() {
     toast.success('連結已複製到剪貼簿');
   };
 
+  const handleCopyAllLinks = () => {
+    if (!selectedExamCode) {
+      toast.error('請選擇考試');
+      return;
+    }
+
+    if (selectedSubjects.length === 0) {
+      toast.error('請至少選擇一個科目');
+      return;
+    }
+
+    // 生成所有下載連結
+    const urls: string[] = [];
+    selectedSubjects.forEach(subject => {
+      // 試題連結
+      urls.push(getPdfUrl(selectedExamCode, subject.categoryCode, subject.subjectCode, 'Q'));
+      // 答案連結
+      urls.push(getPdfUrl(selectedExamCode, subject.categoryCode, subject.subjectCode, 'S'));
+    });
+
+    // 將連結複製到剪貼簿（每行一個連結）
+    const linksText = urls.join('\n');
+    navigator.clipboard.writeText(linksText).then(() => {
+      toast.success(`已複製 ${urls.length} 個下載連結到剪貼簿`, {
+        description: '您可以使用下載管理器（如 IDM、Free Download Manager）批量下載',
+      });
+    }).catch((err) => {
+      toast.error('複製連結失敗', {
+        description: err.message,
+      });
+    });
+  };
+
   const handleConfirmDownload = () => {
     if (!selectedExamCode) {
       toast.error('請選擇考試');
@@ -554,6 +587,14 @@ export default function ExamDownloader() {
           <DialogFooter>
             <Button variant="outline" onClick={() => setDownloadDialogOpen(false)}>
               取消
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={handleCopyAllLinks}
+              disabled={getTotalSubjects() === 0}
+            >
+              <Copy className="w-4 h-4 mr-2" />
+              複製所有連結
             </Button>
             <Button
               onClick={handleConfirmDownload}
