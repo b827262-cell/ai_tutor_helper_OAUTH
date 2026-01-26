@@ -220,3 +220,11 @@
 - [x] 將圖片 URL 插入到當前焦點的富文本編輯器
 - [x] 添加 onFocus 事件追蹤當前焦點欄位
 - [ ] 測試完整流程：截圖 → Ctrl+V → 裁切 → 插入
+
+## 鍵盤左右鍵切換 PDF 頁面（2026/01/26）
+
+- [x] 在 PdfViewerWithCrop 組件中添加 keydown 事件監聽
+- [x] 左方向鍵：切換到上一頁（goToPrevPage）
+- [x] 右方向鍵：切換到下一頁（goToNextPage）
+- [x] 過濾修飾鍵（Ctrl/Meta/Shift/Alt）避免衝突
+- [x] 使用 preventDefault 阻止預設滾動行為

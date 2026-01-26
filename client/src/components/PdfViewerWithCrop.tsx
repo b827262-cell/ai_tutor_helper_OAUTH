@@ -830,6 +830,28 @@ export default function PdfViewerWithCrop({
 
   const selectionRect = useMemo(() => getSelectionRect(), [selection]);
   
+  // 鍵盤左右鍵切換頁面
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      // 只在沒有按下修飾鍵時處理
+      if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+      
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        goToPrevPage();
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        goToNextPage();
+      }
+    };
+
+    // 監聽鍵盤事件
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [pageNumber, numPages, loading]);
+
   // 調試日誌：檢查確認按鈕的顯示條件
   useEffect(() => {
     if (cropMode) {
