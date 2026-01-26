@@ -1,0 +1,22 @@
+{
+  "query": "SELECT id, title, status, fileUrl FROM knowledge_base_pdfs ORDER BY id DESC LIMIT 10;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, title, status, fileUrl FROM knowledge_base_pdfs ORDER BY id DESC LIMIT 10;",
+  "rows": [
+    {
+      "id": "90001",
+      "title": "114後中醫中國醫-化學",
+      "status": "completed",
+      "fileUrl": "https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/exam-questions/1769418869889-114後中醫中國醫-化學.pdf"
+    },
+    {
+      "id": "60001",
+      "title": "115第一回",
+      "status": "completed",
+      "fileUrl": "https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/knowledge-base/1769350041893-115第一回.pdf"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttitle\tstatus\tfileUrl\n90001\t114後中醫中國醫-化學\tcompleted\thttps://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/exam-questions/1769418869889-114後中醫中國醫-化學.pdf\n60001\t115第一回\tcompleted\thttps://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/knowledge-base/1769350041893-115第一回.pdf\n",
+  "stderr": "",
+  "execution_time_ms": 1613
+}

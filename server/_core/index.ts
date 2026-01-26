@@ -9,6 +9,7 @@ import { createContext } from "./context";
 import { streamMessageHandler } from "../streamMessage";
 import { serveStatic, setupVite } from "./vite";
 import { initializeDefaultPdfCategories } from "../db";
+import pdfProxyRouter from "../pdf-proxy";
 
 function isPortAvailable(port: number): Promise<boolean> {
   return new Promise(resolve => {
@@ -40,6 +41,9 @@ async function startServer() {
   app.use(express.urlencoded({ limit: "50mb", extended: true }));
   // OAuth callback under /api/oauth/callback
   registerOAuthRoutes(app);
+  
+  // PDF proxy endpoint
+  app.use("/api", pdfProxyRouter);
   
   // Stream message endpoint for SSE (需要認證)
   app.post("/api/stream/message", async (req, res, next) => {
