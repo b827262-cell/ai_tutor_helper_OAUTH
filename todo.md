@@ -485,3 +485,10 @@
 - [x] 移除輸入框的奇怪元素：確認代碼中沒有「顯示歷史對話」按鈕（可能是瀏覽器功能）
 - [x] 添加高教智勝到公司名稱規範：edubook 或 bestwise（在 system prompt 中）
 - [ ] 創建高教智勝爬蟲：爬取 https://www.edubook.com.tw/ 的課程和教材資訊
+
+### 緊急修復
+- [x] 徹底修復對話頁面滾動問題：將輸入框從 fixed 改為 flex-shrink-0
+  - Banner（頂部）使用 flex-shrink-0 固定
+  - 輸入框（底部）使用 flex-shrink-0 固定
+  - 訊息列表使用 flex-1 overflow-y-auto 可滾動
+  - 移除訊息列表的 pb-40 padding

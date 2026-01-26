@@ -1001,7 +1001,7 @@ export default function Chat() {
                 </div>
               )}
 
-              <div className="h-full p-4 pb-40">
+              <div className="h-full p-4">
                 {messagesQuery.isLoading ? (
                   <div className="flex items-center justify-center h-full">
                     <Loader2 className="w-8 h-8 animate-spin" />
@@ -1208,10 +1208,8 @@ export default function Chat() {
           </div>
         )}
         
-        {/* 輸入區域（始終顯示，固定在底部） */}
-        <div className={`fixed bottom-0 left-0 right-0 border-t border-border p-4 bg-background z-30 transition-all duration-300 ${
-          sidebarOpen ? 'md:left-80' : 'md:left-0'
-        }`} style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom))' }}>
+        {/* 輸入區域（固定在底部） */}
+        <div className="flex-shrink-0 border-t border-border p-4 bg-background z-30" style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom))' }}>
           {/* 輸入訊息框 */}
           <div className="mb-2">
             <Textarea
