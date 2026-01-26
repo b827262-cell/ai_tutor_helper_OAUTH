@@ -147,12 +147,30 @@ export default function ExamDownloader() {
       return;
     }
 
-    startDownloadMutation.mutate({
-      year: selectedYear,
-      examCode: selectedExamCode,
-      subjects: selectedSubjects,
-      autoUpload,
+    // 改為直接在瀏覽器中打開下載連結
+    const urls: string[] = [];
+    selectedSubjects.forEach(subject => {
+      // 試題連結
+      urls.push(getPdfUrl(selectedExamCode, subject.categoryCode, subject.subjectCode, 'Q'));
+      // 答案連結
+      urls.push(getPdfUrl(selectedExamCode, subject.categoryCode, subject.subjectCode, 'S'));
     });
+
+    // 在新標籤頁中打開所有連結
+    urls.forEach((url, index) => {
+      // 稍微延遲打開，避免瀏覽器阻止彈出視窗
+      setTimeout(() => {
+        window.open(url, '_blank');
+      }, index * 100);
+    });
+
+    toast.success(`已打開 ${urls.length} 個下載連結`, {
+      description: '瀏覽器會自動下載 PDF 文件，請檢查下載文件夾',
+    });
+
+    // 關閉對話框
+    setDownloadDialogOpen(false);
+    setSelectedSubjects([]);
   };
 
   const getStatusBadge = (status: string) => {
@@ -190,7 +208,7 @@ export default function ExamDownloader() {
       <div className="mb-6">
         <h1 className="text-3xl font-bold mb-2">考古題下載管理</h1>
         <p className="text-muted-foreground">
-          自動從考選部網站下載歷年考古題 PDF，並可選擇自動上傳到知識庫
+          瀏覽考選部歷年考古題，點擊下載按鈕後系統會自動打開 PDF 下載連結
         </p>
       </div>
 
@@ -412,7 +430,7 @@ export default function ExamDownloader() {
           <DialogHeader>
             <DialogTitle>選擇要下載的科目</DialogTitle>
             <DialogDescription>
-              請選擇要下載的科目（考選部限制最多 8 個科目，共 16 個文件）
+              點擊「確認下載」後，系統會在新標籤頁中打開所有選中的 PDF 下載連結，瀏覽器會自動下載文件。（考選部限制最多 8 個科目，共 16 個文件）
             </DialogDescription>
           </DialogHeader>
           {selectedExam && (
@@ -530,16 +548,7 @@ export default function ExamDownloader() {
                 })}
               </div>
 
-              <div className="flex items-center space-x-2">
-                <Checkbox
-                  id="autoUpload"
-                  checked={autoUpload}
-                  onCheckedChange={(checked) => setAutoUpload(checked as boolean)}
-                />
-                <Label htmlFor="autoUpload" className="text-sm font-normal cursor-pointer">
-                  下載完成後自動上傳到知識庫
-                </Label>
-              </div>
+              {/* 自動上傳功能已移除，因為改用瀏覽器直接下載 */}
             </div>
           )}
           <DialogFooter>
