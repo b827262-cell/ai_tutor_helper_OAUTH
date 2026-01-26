@@ -110,6 +110,74 @@ export default function ExamDownloader() {
     });
   };
 
+  // 批次勾選：選中/取消整個類科的所有科目
+  const handleCategoryToggle = (category: any) => {
+    const categorySubjects = category.subjects.map((subject: any) => ({
+      categoryCode: category.category_code,
+      subjectCode: subject.subject_code,
+    }));
+
+    // 檢查該類科是否所有科目都已選中
+    const allSelected = categorySubjects.every((cs: any) =>
+      selectedSubjects.some(s => s.categoryCode === cs.categoryCode && s.subjectCode === cs.subjectCode)
+    );
+
+    if (allSelected) {
+      // 取消選中該類科的所有科目
+      setSelectedSubjects(prev =>
+        prev.filter(s => s.categoryCode !== category.category_code)
+      );
+    } else {
+      // 選中該類科的所有科目
+      setSelectedSubjects(prev => {
+        // 移除該類科已選中的科目
+        const filtered = prev.filter(s => s.categoryCode !== category.category_code);
+        // 添加該類科的所有科目
+        return [...filtered, ...categorySubjects];
+      });
+    }
+  };
+
+  // 全選所有科目
+  const handleSelectAll = () => {
+    if (!selectedExam) return;
+    
+    const allSubjects: Array<{ categoryCode: string; subjectCode: string }> = [];
+    selectedExam.categories.forEach((category: any) => {
+      category.subjects.forEach((subject: any) => {
+        allSubjects.push({
+          categoryCode: category.category_code,
+          subjectCode: subject.subject_code,
+        });
+      });
+    });
+    
+    setSelectedSubjects(allSubjects);
+    toast.success(`已選中所有科目（共 ${allSubjects.length} 個科目）`);
+  };
+
+  // 取消全選
+  const handleDeselectAll = () => {
+    setSelectedSubjects([]);
+    toast.success('已取消所有選擇');
+  };
+
+  // 檢查類科的選中狀態
+  const getCategoryCheckState = (category: any): 'checked' | 'unchecked' | 'indeterminate' => {
+    const categorySubjects = category.subjects.map((subject: any) => ({
+      categoryCode: category.category_code,
+      subjectCode: subject.subject_code,
+    }));
+
+    const selectedCount = categorySubjects.filter((cs: any) =>
+      selectedSubjects.some(s => s.categoryCode === cs.categoryCode && s.subjectCode === cs.subjectCode)
+    ).length;
+
+    if (selectedCount === 0) return 'unchecked';
+    if (selectedCount === categorySubjects.length) return 'checked';
+    return 'indeterminate';
+  };
+
   const isSubjectSelected = (categoryCode: string, subjectCode: string) => {
     return selectedSubjects.some(s => s.categoryCode === categoryCode && s.subjectCode === subjectCode);
   };
@@ -478,7 +546,7 @@ export default function ExamDownloader() {
           <DialogHeader>
             <DialogTitle>選擇要下載的科目</DialogTitle>
             <DialogDescription>
-              點擊「確認下載」後，系統會在新標籤頁中打開所有選中的 PDF 下載連結，瀏覽器會自動下載文件。（考選部限制最多 8 個科目，共 16 個文件）
+              點擊「下載連結文字檔」後，系統會自動下載一個 TXT 文件，包含所有選中的 PDF 下載連結，您可以使用下載管理器（如 IDM、Free Download Manager）批量下載。
             </DialogDescription>
           </DialogHeader>
           {selectedExam && (
@@ -490,10 +558,24 @@ export default function ExamDownloader() {
                   <p>類科數量: {selectedExam.categories.length}</p>
                   <p className="font-medium">
                     已選擇: {getTotalSubjects()} 個科目（{getTotalSubjects() * 2} 個文件）
-                    {getTotalSubjects() > 8 && (
-                      <span className="text-destructive ml-2">（超過 8 個科目限制）</span>
-                    )}
                   </p>
+                  <div className="flex gap-2 mt-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={handleSelectAll}
+                    >
+                      全選
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={handleDeselectAll}
+                      disabled={getTotalSubjects() === 0}
+                    >
+                      取消全選
+                    </Button>
+                  </div>
                 </div>
               </div>
               
@@ -503,6 +585,17 @@ export default function ExamDownloader() {
                   return (
                     <div key={category.category_code} className="border-b pb-3 last:border-b-0">
                       <div className="flex items-center gap-2 mb-2">
+                        <Checkbox
+                          checked={getCategoryCheckState(category) === 'checked'}
+                          ref={(el) => {
+                            if (el) {
+                              const checkState = getCategoryCheckState(category);
+                              // 使用類型斷言來設置 indeterminate 屬性
+                              (el as any).indeterminate = checkState === 'indeterminate';
+                            }
+                          }}
+                          onCheckedChange={() => handleCategoryToggle(category)}
+                        />
                         <Button
                           variant="ghost"
                           size="sm"
@@ -604,21 +697,11 @@ export default function ExamDownloader() {
               取消
             </Button>
             <Button
-              variant="secondary"
               onClick={handleDownloadLinksFile}
               disabled={getTotalSubjects() === 0}
             >
               <Download className="w-4 h-4 mr-2" />
-              下載連結文字檔
-            </Button>
-            <Button
-              onClick={handleConfirmDownload}
-              disabled={startDownloadMutation.isPending || getTotalSubjects() === 0 || getTotalSubjects() > 8}
-            >
-              {startDownloadMutation.isPending && (
-                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-              )}
-              確認下載（{getTotalSubjects()} 個科目，{getTotalSubjects() * 2} 個文件）
+              下載連結文字檔（{getTotalSubjects()} 個科目，{getTotalSubjects() * 2} 個文件）
             </Button>
           </DialogFooter>
         </DialogContent>
