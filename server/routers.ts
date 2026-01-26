@@ -16,6 +16,7 @@ import { announcementRouter } from "./routers/announcement";
 import { crawlerRouter } from "./routers/crawler";
 import { recommendationRouter } from "./routers/recommendation";
 import { bannerRouter } from "./routers/banner";
+import { examDownloaderRouter } from "./examDownloader";
 import { requirePermission, requireAnyPermission, hasPermission } from "./permissions";
 
 export const appRouter = router({
@@ -4005,6 +4006,9 @@ ${pdf.extractedContent.substring(0, 3000)}
   
   // ==================== AI 智能推薦系統 ====================
   recommendation: recommendationRouter,
+  
+  // ==================== 考古題下載系統 ====================
+  examDownloader: examDownloaderRouter,
   
   // ==================== 練習考試系統 ====================
   practiceExams: router({

@@ -1,0 +1,371 @@
+import { z } from 'zod';
+import { publicProcedure, protectedProcedure, router } from './_core/trpc';
+import { TRPCError } from '@trpc/server';
+import { exec } from 'child_process';
+import { promisify } from 'util';
+import fs from 'fs/promises';
+import path from 'path';
+import { storagePut } from './storage';
+
+const execAsync = promisify(exec);
+
+// 下載任務狀態
+interface DownloadTask {
+  id: string;
+  year: number;
+  examCode: string;
+  status: 'pending' | 'running' | 'completed' | 'failed';
+  progress: number;
+  totalFiles: number;
+  downloadedFiles: number;
+  failedFiles: number;
+  startTime: number;
+  endTime?: number;
+  error?: string;
+}
+
+// 內存中的任務隊列（生產環境應該使用 Redis 或數據庫）
+const downloadTasks = new Map<string, DownloadTask>();
+
+export const examDownloaderRouter = router({
+  /**
+   * 列出可下載的考試
+   */
+  listAvailableExams: publicProcedure
+    .input(z.object({
+      year: z.number().optional(),
+    }))
+    .query(async ({ input }) => {
+      try {
+        const { year } = input;
+        
+        // 如果指定年度，讀取該年度的 JSON 文件
+        if (year) {
+          const jsonPath = path.join(process.cwd(), `data/exam_structure_${year}.json`);
+          
+          try {
+            const content = await fs.readFile(jsonPath, 'utf-8');
+            const data = JSON.parse(content);
+            return [data];
+          } catch (error) {
+            // 文件不存在，嘗試解析
+            console.log(`JSON 文件不存在，開始解析 ${year} 年度...`);
+            await execAsync(`python3 scripts/moex_parser.py --year ${year} --output data/exam_structure_${year}.json`, {
+              cwd: process.cwd(),
+            });
+            
+            const content = await fs.readFile(jsonPath, 'utf-8');
+            const data = JSON.parse(content);
+            return [data];
+          }
+        }
+        
+        // 未指定年度，列出所有已解析的年度
+        const dataDir = path.join(process.cwd(), 'data');
+        const files = await fs.readdir(dataDir);
+        const examFiles = files.filter(f => f.startsWith('exam_structure_') && f.endsWith('.json'));
+        
+        const results = [];
+        for (const file of examFiles) {
+          const content = await fs.readFile(path.join(dataDir, file), 'utf-8');
+          const data = JSON.parse(content);
+          results.push(data);
+        }
+        
+        return results.sort((a, b) => b.year - a.year);
+      } catch (error) {
+        console.error('列出可下載考試失敗:', error);
+        throw new TRPCError({
+          code: 'INTERNAL_SERVER_ERROR',
+          message: '列出可下載考試失敗',
+        });
+      }
+    }),
+
+  /**
+   * 觸發下載任務
+   */
+  startDownload: protectedProcedure
+    .input(z.object({
+      year: z.number(),
+      examCode: z.string(),
+      autoUpload: z.boolean().default(false),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      try {
+        const { year, examCode, autoUpload } = input;
+        
+        // 檢查權限（只有管理員和教務可以下載）
+        if (ctx.user.role !== 'admin' && ctx.user.role !== 'academic_affairs') {
+          throw new TRPCError({
+            code: 'FORBIDDEN',
+            message: '您沒有權限執行此操作',
+          });
+        }
+        
+        // 生成任務 ID
+        const taskId = `${year}_${examCode}_${Date.now()}`;
+        
+        // 創建任務
+        const task: DownloadTask = {
+          id: taskId,
+          year,
+          examCode,
+          status: 'pending',
+          progress: 0,
+          totalFiles: 0,
+          downloadedFiles: 0,
+          failedFiles: 0,
+          startTime: Date.now(),
+        };
+        
+        downloadTasks.set(taskId, task);
+        
+        // 異步執行下載
+        executeDownload(taskId, year, examCode, autoUpload).catch(error => {
+          console.error('下載失敗:', error);
+          const task = downloadTasks.get(taskId);
+          if (task) {
+            task.status = 'failed';
+            task.error = error.message;
+            task.endTime = Date.now();
+          }
+        });
+        
+        return { taskId, message: '下載任務已啟動' };
+      } catch (error) {
+        console.error('啟動下載任務失敗:', error);
+        throw new TRPCError({
+          code: 'INTERNAL_SERVER_ERROR',
+          message: error instanceof Error ? error.message : '啟動下載任務失敗',
+        });
+      }
+    }),
+
+  /**
+   * 查詢下載進度
+   */
+  getDownloadStatus: protectedProcedure
+    .input(z.object({
+      taskId: z.string(),
+    }))
+    .query(async ({ input }) => {
+      const task = downloadTasks.get(input.taskId);
+      
+      if (!task) {
+        throw new TRPCError({
+          code: 'NOT_FOUND',
+          message: '找不到該下載任務',
+        });
+      }
+      
+      return task;
+    }),
+
+  /**
+   * 列出所有下載任務
+   */
+  listDownloadTasks: protectedProcedure
+    .query(async () => {
+      return Array.from(downloadTasks.values()).sort((a, b) => b.startTime - a.startTime);
+    }),
+
+  /**
+   * 刪除下載任務
+   */
+  deleteDownloadTask: protectedProcedure
+    .input(z.object({
+      taskId: z.string(),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      // 檢查權限
+      if (ctx.user.role !== 'admin' && ctx.user.role !== 'academic_affairs') {
+        throw new TRPCError({
+          code: 'FORBIDDEN',
+          message: '您沒有權限執行此操作',
+        });
+      }
+      
+      const task = downloadTasks.get(input.taskId);
+      
+      if (!task) {
+        throw new TRPCError({
+          code: 'NOT_FOUND',
+          message: '找不到該下載任務',
+        });
+      }
+      
+      // 只能刪除已完成或失敗的任務
+      if (task.status === 'running') {
+        throw new TRPCError({
+          code: 'BAD_REQUEST',
+          message: '無法刪除正在運行的任務',
+        });
+      }
+      
+      downloadTasks.delete(input.taskId);
+      
+      return { success: true };
+    }),
+});
+
+/**
+ * 執行下載任務
+ */
+async function executeDownload(taskId: string, year: number, examCode: string, autoUpload: boolean) {
+  const task = downloadTasks.get(taskId);
+  if (!task) return;
+  
+  try {
+    task.status = 'running';
+    
+    // 創建下載目錄
+    const outputDir = path.join(process.cwd(), 'downloads', `${year}_${examCode}`);
+    await fs.mkdir(outputDir, { recursive: true });
+    
+    // 執行 Python 下載腳本
+    const command = `python3 scripts/moex_downloader_simple.py --code ${examCode} --download-all --output ${outputDir}`;
+    
+    console.log(`執行下載命令: ${command}`);
+    
+    const { stdout, stderr } = await execAsync(command, {
+      cwd: process.cwd(),
+      maxBuffer: 10 * 1024 * 1024, // 10MB
+    });
+    
+    console.log('下載輸出:', stdout);
+    if (stderr) console.error('下載錯誤:', stderr);
+    
+    // 解析下載結果
+    const successMatch = stdout.match(/成功: (\d+) 個文件/);
+    const failedMatch = stdout.match(/失敗: (\d+) 個文件/);
+    
+    if (successMatch) {
+      task.downloadedFiles = parseInt(successMatch[1]);
+    }
+    if (failedMatch) {
+      task.failedFiles = parseInt(failedMatch[1]);
+    }
+    
+    task.totalFiles = task.downloadedFiles + task.failedFiles;
+    task.progress = 100;
+    task.status = 'completed';
+    task.endTime = Date.now();
+    
+    // 如果啟用自動上傳，上傳到知識庫
+    if (autoUpload && task.downloadedFiles > 0) {
+      await uploadToKnowledgeBase(outputDir, year, examCode);
+    }
+    
+  } catch (error) {
+    console.error('下載執行失敗:', error);
+    task.status = 'failed';
+    task.error = error instanceof Error ? error.message : '下載失敗';
+    task.endTime = Date.now();
+  }
+}
+
+/**
+ * 上傳到知識庫
+ */
+async function uploadToKnowledgeBase(downloadDir: string, year: number, examCode: string) {
+  try {
+    console.log(`開始上傳 ${downloadDir} 到矧識庫...`);
+    
+    // 遞迴讀取所有 PDF 文件
+    const pdfFiles = await findPdfFiles(downloadDir);
+    
+    console.log(`找到 ${pdfFiles.length} 個 PDF 文件`);
+    
+    // 動態導入 db 模塊
+    const db = await import('./db');
+    
+    for (const pdfPath of pdfFiles) {
+      try {
+        // 讀取 PDF 文件
+        const pdfBuffer = await fs.readFile(pdfPath);
+        
+        // 生成文件名（保留目錄結構）
+        const relativePath = path.relative(downloadDir, pdfPath);
+        const fileName = relativePath.replace(/\//g, '_');
+        
+        // 提取文件信息（從路徑中提取）
+        // 路徑格式：考試名稱/類科名稱/科目名稱_試題.pdf
+        const pathParts = relativePath.split(path.sep);
+        const examName = pathParts[0] || `${year}年考試`;
+        const categoryName = pathParts[1] || '未分類';
+        const fileNamePart = pathParts[pathParts.length - 1];
+        const subjectName = fileNamePart.replace(/_(\u8a66\u984c|\u7b54\u6848)\.pdf$/, '');
+        
+        // 生成標題
+        const title = `${examName} - ${categoryName} - ${subjectName}`;
+        
+        // 上傳到 S3
+        const fileKey = `exam-pdfs/${year}/${examCode}/${fileName}`;
+        const { url } = await storagePut(
+          fileKey,
+          pdfBuffer,
+          'application/pdf'
+        );
+        
+        console.log(`已上傳: ${fileName} -> ${url}`);
+        
+        // 檢查是否已存在（根據 fileKey 去重）
+        const existingPdfs = await db.getKnowledgeBasePdfs('exam');
+        const exists = existingPdfs.some(pdf => pdf.fileKey === fileKey);
+        
+        if (exists) {
+          console.log(`PDF 已存在，跳過: ${title}`);
+          continue;
+        }
+        
+        // 創建知識庫記錄
+        const pdfId = await db.createKnowledgeBasePdf({
+          title,
+          fileName,
+          fileUrl: url,
+          fileKey,
+          type: 'exam',
+          category: examName,
+          source: 'exam_gov_crawler',
+          status: 'pending',
+          uploadedBy: 1, // 系統自動上傳
+        });
+        
+        console.log(`已創建知識庫記錄: ${title} (ID: ${pdfId})`);
+        
+        // TODO: 觸發自動拆解
+        // 這部分需要調用 extractQuestions API
+        // 由於是後台任務，可以異步執行
+        
+      } catch (error) {
+        console.error(`上傳 ${pdfPath} 失敗:`, error);
+      }
+    }
+    
+  } catch (error) {
+    console.error('上傳到知識庫失敗:', error);
+  }
+}
+
+/**
+ * 遞歸查找所有 PDF 文件
+ */
+async function findPdfFiles(dir: string): Promise<string[]> {
+  const results: string[] = [];
+  
+  const entries = await fs.readdir(dir, { withFileTypes: true });
+  
+  for (const entry of entries) {
+    const fullPath = path.join(dir, entry.name);
+    
+    if (entry.isDirectory()) {
+      const subResults = await findPdfFiles(fullPath);
+      results.push(...subResults);
+    } else if (entry.isFile() && entry.name.endsWith('.pdf')) {
+      results.push(fullPath);
+    }
+  }
+  
+  return results;
+}
