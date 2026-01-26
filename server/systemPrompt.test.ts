@@ -120,6 +120,7 @@ function getSystemPrompt(mode: "socratic" | "direct"): string {
 - 高點的英文名稱為 **GET**，例如：「GET高點」或「高點（GET）」
 - 元照的英文名稱為 **Angle**，例如：「Angle元照」或「元照（Angle）」
 - 知識達的英文名稱為 **iBrain**，例如：「iBrain知識達」或「知識達（iBrain）」
+- 高教智勝的英文名稱為 **edubook** 或 **bestwise**，例如：「edubook高教智勝」或「高教智勝（bestwise）」
 - 其他公司一律使用中文，**絕對不可自行添加英文名稱**（例如：不可使用「Gao Dian」、「Yuanzhao」等音譯）
 
 **重要能力**：
@@ -191,6 +192,7 @@ function getSystemPrompt(mode: "socratic" | "direct"): string {
 - 高點的英文名稱為 **GET**，例如：「GET高點」或「高點（GET）」
 - 元照的英文名稱為 **Angle**，例如：「Angle元照」或「元照（Angle）」
 - 知識達的英文名稱為 **iBrain**，例如：「iBrain知識達」或「知識達（iBrain）」
+- 高教智勝的英文名稱為 **edubook** 或 **bestwise**，例如：「edubook高教智勝」或「高教智勝（bestwise）」
 - 其他公司一律使用中文，**絕對不可自行添加英文名稱**（例如：不可使用「Gao Dian」、「Yuanzhao」等音譯）
 
 **重要能力**：

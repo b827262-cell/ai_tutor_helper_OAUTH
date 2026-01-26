@@ -2,10 +2,22 @@ import { useAuth } from "@/_core/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { Brain, MessageSquare } from "lucide-react";
 import { useLocation } from "wouter";
+import { trpc } from "@/lib/trpc";
+import { toast } from "sonner";
 
 export default function Home() {
   const { user, loading } = useAuth();
   const [, setLocation] = useLocation();
+  const createConversationMutation = trpc.conversation.create.useMutation();
+
+  const handleStartChat = async () => {
+    try {
+      const result = await createConversationMutation.mutateAsync({});
+      setLocation(`/chat/${result.conversationId}`);
+    } catch (error) {
+      toast.error("創建對話失敗，請稍後再試");
+    }
+  };
 
   if (loading) {
     return (
@@ -34,7 +46,7 @@ export default function Home() {
           <p className="text-base text-muted-foreground max-w-3xl mx-auto mb-8">
             匯聚豐沛知識庫與專業師資，整合智能科技、多元知識、高效學習與精準備考，打造您的全方位學習中心。
           </p>
-          <Button size="lg" onClick={() => setLocation("/chat")}>
+          <Button size="lg" onClick={handleStartChat} disabled={createConversationMutation.isPending}>
             <MessageSquare className="w-5 h-5 mr-2" />
             立即開始
           </Button>
