@@ -127,7 +127,7 @@ export default function ExamDownloader() {
     toast.success('連結已複製到剪貼簿');
   };
 
-  const handleCopyAllLinks = () => {
+  const handleDownloadLinksFile = () => {
     if (!selectedExamCode) {
       toast.error('請選擇考試');
       return;
@@ -147,16 +147,31 @@ export default function ExamDownloader() {
       urls.push(getPdfUrl(selectedExamCode, subject.categoryCode, subject.subjectCode, 'S'));
     });
 
-    // 將連結複製到剪貼簿（每行一個連結）
+    // 生成 TXT 文件內容（每行一個連結）
     const linksText = urls.join('\n');
-    navigator.clipboard.writeText(linksText).then(() => {
-      toast.success(`已複製 ${urls.length} 個下載連結到剪貼簿`, {
-        description: '您可以使用下載管理器（如 IDM、Free Download Manager）批量下載',
-      });
-    }).catch((err) => {
-      toast.error('複製連結失敗', {
-        description: err.message,
-      });
+    
+    // 創建 Blob 對象
+    const blob = new Blob([linksText], { type: 'text/plain;charset=utf-8' });
+    
+    // 創建下載連結
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    
+    // 生成文件名：考試名稱_下載連結.txt
+    const examName = selectedExam?.exam_name || '考試';
+    link.download = `${examName}_下載連結.txt`;
+    
+    // 觸發下載
+    document.body.appendChild(link);
+    link.click();
+    
+    // 清理
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    
+    toast.success(`已生成下載連結文字檔`, {
+      description: `包含 ${urls.length} 個 PDF 下載連結，請使用下載管理器（如 IDM、Free Download Manager）批量下載`,
     });
   };
 
@@ -590,11 +605,11 @@ export default function ExamDownloader() {
             </Button>
             <Button
               variant="secondary"
-              onClick={handleCopyAllLinks}
+              onClick={handleDownloadLinksFile}
               disabled={getTotalSubjects() === 0}
             >
-              <Copy className="w-4 h-4 mr-2" />
-              複製所有連結
+              <Download className="w-4 h-4 mr-2" />
+              下載連結文字檔
             </Button>
             <Button
               onClick={handleConfirmDownload}
