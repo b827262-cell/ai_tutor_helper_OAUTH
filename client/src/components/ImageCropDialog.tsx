@@ -13,7 +13,7 @@ import {
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Slider } from '@/components/ui/slider';
-import { RotateCw, Crop, Eraser, Droplet, Undo, Redo } from 'lucide-react';
+import { RotateCw, Crop, Eraser, Droplet, Undo, Redo, Pipette } from 'lucide-react';
 import { toast } from 'sonner';
 
 interface ImageCropDialogProps {
@@ -23,7 +23,7 @@ interface ImageCropDialogProps {
   onConfirm: (croppedImageBlob: Blob) => void;
 }
 
-type EditMode = 'none' | 'crop' | 'paint' | 'watermark';
+type EditMode = 'none' | 'crop' | 'paint' | 'watermark' | 'colorPicker';
 
 interface CropRect {
   x: number;
@@ -47,6 +47,8 @@ export default function ImageCropDialog({
   const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
   const [paintBrushSize, setPaintBrushSize] = useState(20);
   const [watermarkThreshold, setWatermarkThreshold] = useState(200);
+  const [selectedColor, setSelectedColor] = useState<{ r: number; g: number; b: number } | null>(null);
+  const [colorTolerance, setColorTolerance] = useState(30);
   const [history, setHistory] = useState<ImageData[]>([]);
   const [historyIndex, setHistoryIndex] = useState(-1);
 
@@ -202,6 +204,53 @@ export default function ImageCropDialog({
     toast.success('已移除浮水印');
   };
 
+  // 應用顏色移除：將相似顏色變成白色
+  const applyColorRemoval = () => {
+    if (!selectedColor) {
+      toast.error('請先點擊圖片選擇要移除的顏色');
+      return;
+    }
+
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const data = imageData.data;
+
+    // 計算顏色相似度（歐幾里得距離）
+    const colorDistance = (r1: number, g1: number, b1: number, r2: number, g2: number, b2: number) => {
+      return Math.sqrt(
+        Math.pow(r1 - r2, 2) +
+        Math.pow(g1 - g2, 2) +
+        Math.pow(b1 - b2, 2)
+      );
+    };
+
+    let removedPixels = 0;
+    for (let i = 0; i < data.length; i += 4) {
+      const r = data[i];
+      const g = data[i + 1];
+      const b = data[i + 2];
+
+      const distance = colorDistance(r, g, b, selectedColor.r, selectedColor.g, selectedColor.b);
+
+      // 如果顏色距離小於容差，則變成白色
+      if (distance <= colorTolerance) {
+        data[i] = 255;
+        data[i + 1] = 255;
+        data[i + 2] = 255;
+        removedPixels++;
+      }
+    }
+
+    ctx.putImageData(imageData, 0, 0);
+    saveToHistory();
+    toast.success(`已移除 ${Math.floor(removedPixels / 4)} 個相似像素`);
+  };
+
   // 滑鼠按下
   const handleMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;
@@ -210,6 +259,19 @@ export default function ImageCropDialog({
     const rect = canvas.getBoundingClientRect();
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
+
+    if (editMode === 'colorPicker') {
+      // 顏色選擇器模式：吸取顏色
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+
+      const imageData = ctx.getImageData(x, y, 1, 1);
+      const pixel = imageData.data;
+      const color = { r: pixel[0], g: pixel[1], b: pixel[2] };
+      setSelectedColor(color);
+      toast.success(`已選中顏色: RGB(${color.r}, ${color.g}, ${color.b})`);
+      return;
+    }
 
     setIsDragging(true);
     setDragStart({ x, y });
@@ -338,6 +400,19 @@ export default function ImageCropDialog({
               <Droplet className="w-4 h-4 mr-1" />
               移除浮水印
             </Button>
+            <Button
+              size="sm"
+              variant={editMode === 'colorPicker' ? 'default' : 'outline'}
+              onClick={() => {
+                setEditMode(editMode === 'colorPicker' ? 'none' : 'colorPicker');
+                if (editMode !== 'colorPicker') {
+                  setSelectedColor(null);
+                }
+              }}
+            >
+              <Pipette className="w-4 h-4 mr-1" />
+              吸取顏色
+            </Button>
             <div className="h-6 w-px bg-border" />
             <Button
               size="sm"
@@ -407,6 +482,41 @@ export default function ImageCropDialog({
             />
           </div>
 
+          {/* 顏色選擇器控制 */}
+          {editMode === 'colorPicker' && (
+            <div className="flex items-center gap-4 p-3 bg-blue-50 border border-blue-200 rounded-lg">
+              <div className="flex items-center gap-2">
+                <span className="text-sm">容差值：</span>
+                <Slider
+                  value={[colorTolerance]}
+                  onValueChange={(value) => setColorTolerance(value[0])}
+                  min={0}
+                  max={100}
+                  step={1}
+                  className="w-48"
+                />
+                <span className="text-sm">{colorTolerance}</span>
+              </div>
+              {selectedColor && (
+                <>
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm">已選顏色：</span>
+                    <div
+                      className="w-8 h-8 border-2 border-gray-300 rounded"
+                      style={{ backgroundColor: `rgb(${selectedColor.r}, ${selectedColor.g}, ${selectedColor.b})` }}
+                    />
+                    <span className="text-xs text-gray-600">
+                      RGB({selectedColor.r}, {selectedColor.g}, {selectedColor.b})
+                    </span>
+                  </div>
+                  <Button size="sm" onClick={applyColorRemoval}>
+                    應用移除
+                  </Button>
+                </>
+              )}
+            </div>
+          )}
+
           {/* 提示 */}
           {editMode === 'crop' && (
             <p className="text-sm text-muted-foreground">
@@ -421,6 +531,11 @@ export default function ImageCropDialog({
           {editMode === 'watermark' && (
             <p className="text-sm text-muted-foreground">
               調整亮度閾值，然後點擊「應用移除浮水印」
+            </p>
+          )}
+          {editMode === 'colorPicker' && (
+            <p className="text-sm text-muted-foreground">
+              點擊圖片上的浮水印顏色，調整容差值，然後點擊「應用移除」
             </p>
           )}
         </div>
