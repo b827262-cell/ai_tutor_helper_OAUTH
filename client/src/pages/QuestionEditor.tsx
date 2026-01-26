@@ -76,7 +76,7 @@ export default function QuestionEditor() {
   const [editingQuestion, setEditingQuestion] = useState<number | null>(null);
   const [selectedQuestionIds, setSelectedQuestionIds] = useState<Set<number>>(new Set());
   const [isCropDialogOpen, setIsCropDialogOpen] = useState(false);
-  const [targetField, setTargetField] = useState<'question' | 'explanation' | null>(null);
+  const [targetField, setTargetField] = useState<'question' | 'explanation' | 'optionA' | 'optionB' | 'optionC' | 'optionD' | null>(null);
   const [croppedImageUrl, setCroppedImageUrl] = useState<string | null>(null);
   
   // 圖片上傳 mutation
@@ -375,15 +375,6 @@ export default function QuestionEditor() {
           <div className="border-b bg-background px-4 py-2 flex items-center justify-between flex-shrink-0">
             <span className="text-sm font-medium">試題 PDF</span>
             <div className="flex items-center gap-2">
-              <Button 
-                variant="outline" 
-                size="sm"
-                onClick={() => setIsCropDialogOpen(true)}
-                title="從 PDF 截圖"
-              >
-                <Scissors className="w-4 h-4 mr-1" />
-                截圖
-              </Button>
               <Button variant="outline" size="sm">
                 100%
               </Button>
@@ -440,28 +431,21 @@ export default function QuestionEditor() {
                         {/* 題幹 */}
                         {editingQuestion === question.id ? (
                           <div className="space-y-2">
-                            {croppedImageUrl && (
-                              <div className="flex items-center gap-2 p-2 bg-blue-50 border border-blue-200 rounded">
-                                <span className="text-sm text-blue-700">截圖已準備好！點擊「插入截圖」按鈕將其插入到編輯器。</span>
-                                <Button
-                                  size="sm"
-                                  variant="outline"
-                                  onClick={() => {
-                                    setTargetField('question');
-                                    // 觸發插入（通過設置 targetField 來傳遞 insertImageUrl）
-                                  }}
-                                >
-                                  插入截圖到題幹
-                                </Button>
-                                <Button
-                                  size="sm"
-                                  variant="ghost"
-                                  onClick={() => setCroppedImageUrl(null)}
-                                >
-                                  <X className="w-4 h-4" />
-                                </Button>
-                              </div>
-                            )}
+                            <div className="flex items-center justify-between mb-2">
+                              <p className="text-sm font-medium text-gray-700">題幹：</p>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => {
+                                  setTargetField('question');
+                                  setIsCropDialogOpen(true);
+                                }}
+                                className="gap-1"
+                              >
+                                <Scissors className="w-3 h-3" />
+                                從 PDF 截圖
+                              </Button>
+                            </div>
                             <RichTextEditor
                               content={editForm.question}
                               onChange={(html) => setEditForm(prev => ({ ...prev, question: html }))}
@@ -487,12 +471,32 @@ export default function QuestionEditor() {
                                   <span className="flex-shrink-0 w-6 h-6 rounded-full bg-gray-300 text-gray-700 flex items-center justify-center text-xs font-bold mt-2">
                                     {key}
                                   </span>
-                                  <div className="flex-1">
+                                  <div className="flex-1 space-y-2">
+                                    <div className="flex items-center justify-between">
+                                      <span className="text-xs text-gray-500">選項 {key}</span>
+                                      <Button
+                                        size="sm"
+                                        variant="ghost"
+                                        onClick={() => {
+                                          setTargetField(`option${key}` as any);
+                                          setIsCropDialogOpen(true);
+                                        }}
+                                        className="gap-1 h-7 px-2"
+                                      >
+                                        <Scissors className="w-3 h-3" />
+                                        截圖
+                                      </Button>
+                                    </div>
                                     <RichTextEditor
                                       content={editForm.options[key] || ""}
                                       onChange={(html) => handleUpdateOption(key, html)}
                                       placeholder={`選項 ${key}`}
                                       className="min-h-[80px]"
+                                      insertImageUrl={targetField === `option${key}` ? croppedImageUrl : null}
+                                      onImageInserted={() => {
+                                        setCroppedImageUrl(null);
+                                        setTargetField(null);
+                                      }}
                                     />
                                   </div>
                                 </div>
@@ -573,22 +577,21 @@ export default function QuestionEditor() {
                             {/* 解析 */}
                             {editingQuestion === question.id ? (
                               <div>
-                                <p className="text-sm font-medium text-gray-700 mb-2">解析：</p>
-                                {croppedImageUrl && targetField === 'explanation' && (
-                                  <div className="flex items-center gap-2 p-2 bg-blue-50 border border-blue-200 rounded mb-2">
-                                    <span className="text-sm text-blue-700">截圖已準備好！</span>
-                                    <Button
-                                      size="sm"
-                                      variant="ghost"
-                                      onClick={() => {
-                                        setCroppedImageUrl(null);
-                                        setTargetField(null);
-                                      }}
-                                    >
-                                      <X className="w-4 h-4" />
-                                    </Button>
-                                  </div>
-                                )}
+                                <div className="flex items-center justify-between mb-2">
+                                  <p className="text-sm font-medium text-gray-700">解析：</p>
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() => {
+                                      setTargetField('explanation');
+                                      setIsCropDialogOpen(true);
+                                    }}
+                                    className="gap-1"
+                                  >
+                                    <Scissors className="w-3 h-3" />
+                                    從 PDF 截圖
+                                  </Button>
+                                </div>
                                 <RichTextEditor
                                   content={editForm.explanation}
                                   onChange={(html) => setEditForm(prev => ({ ...prev, explanation: html }))}

@@ -37,9 +37,12 @@ export default function Navbar() {
   const navItems = [
     { path: "/", label: "首頁", icon: Home },
     { path: "/chat", label: "對話", icon: MessageSquare },
-    { path: "/graduate-exam", label: "研究所考古題", icon: GraduationCap },
-    { path: "/pdf-editor", label: "PDF編輯", icon: FileEdit },
     { path: "/student", label: "智能專區", icon: BarChart3 },
+  ];
+
+  // 管理員專用選項（在側邊導覽列顯示）
+  const adminNavItems = [
+    { path: "/graduate-exam", label: "研究所考古題", icon: GraduationCap },
   ];
 
   const isActive = (path: string) => {
