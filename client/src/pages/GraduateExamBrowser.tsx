@@ -9,8 +9,39 @@ import { Download, Search, BookOpen, GraduationCap } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast as showToast } from "sonner";
 
+// 生成合法的檔名
+function generateSafeFilename(title: string, schoolName?: string): string {
+  // 移除特殊字元（保留中文、英文、數字、連字號、底線、空格）
+  let filename = title.replace(/[^\u4e00-\u9fa5a-zA-Z0-9\-_ ]/g, '');
+  
+  // 移除多餘的空格
+  filename = filename.replace(/\s+/g, ' ').trim();
+  
+  // 限制長度（最多 100 字元）
+  if (filename.length > 100) {
+    filename = filename.substring(0, 100);
+  }
+  
+  // 如果檔名為空，使用學校名稱
+  if (!filename && schoolName) {
+    filename = schoolName;
+  }
+  
+  // 如果仍然為空，使用預設名稱
+  if (!filename) {
+    filename = '未命名';
+  }
+  
+  // 確保有 .pdf 副檔名
+  if (!filename.toLowerCase().endsWith('.pdf')) {
+    filename += '.pdf';
+  }
+  
+  return filename;
+}
+
 export default function GraduateExamBrowser() {
-  const [examType, setExamType] = useState<"master" | "transfer">("master");
+  const [examType, setExamType] = useState<'master' | 'transfer'>('master');
   const [searchKeyword, setSearchKeyword] = useState("");
   const [searchInput, setSearchInput] = useState("");
 
@@ -34,6 +65,65 @@ export default function GraduateExamBrowser() {
 
   // 下載 PDF 連結 TXT 檔案
   const utils = trpc.useUtils();
+
+  // 批次下載所有學校
+  const batchDownloadMutation = trpc.graduateExam.batchFetchAllSchools.useMutation();
+
+  const handleBatchDownloadAll = async () => {
+    try {
+      showToast.info(`正在爬取所有學校的 PDF 連結，請稍候...（預計需要 5-10 分鐘）`);
+
+      // 調用 API 批次爬取
+      const result = await batchDownloadMutation.mutateAsync({
+        examType: examType,
+      });
+
+      // 生成合併的 TXT 檔案內容
+      const txtContent = [
+        `研究所考古題 PDF 連結合集（${examType === 'master' ? '碩士班' : '轉學考'}）`,
+        `總共：${result.totalSchools} 所學校`,
+        `爬取時間：${new Date().toLocaleString('zh-TW')}`,
+        '',
+        '='.repeat(80),
+        '',
+        ...result.results.flatMap((school) => {
+          if (!school.success || school.links.length === 0) {
+            return [
+              `${school.schoolName}：爬取失敗（${school.error || '未知錯誤'}）`,
+              '',
+            ];
+          }
+          return [
+            `${school.schoolName}（${school.total} 個檔案）`,
+            '-'.repeat(80),
+            ...school.links.map((link, index) => {
+              const filename = generateSafeFilename(link.title, school.schoolName);
+              return `${index + 1}. ${link.title}\n   ${link.url}\t${filename}`;
+            }),
+            '',
+          ];
+        }),
+      ].join('\n');
+
+      // 創建 Blob 並下載
+      const blob = new Blob([txtContent], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `研究所考古題連結合集_${examType === 'master' ? '碩士班' : '轉學考'}_${new Date().toISOString().split('T')[0]}.txt`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+
+      const successCount = result.results.filter(r => r.success).length;
+      const totalLinks = result.results.reduce((sum, r) => sum + r.total, 0);
+      showToast.success(`已下載！成功爬取 ${successCount}/${result.totalSchools} 所學校，共 ${totalLinks} 個 PDF 連結`);
+    } catch (error) {
+      console.error('批次下載失敗:', error);
+      showToast.error("批次下載失敗，請稍後再試");
+    }
+  };
 
   const handleDownloadLinks = async (school: any) => {
     try {
@@ -59,7 +149,10 @@ export default function GraduateExamBrowser() {
         '',
         '='.repeat(80),
         '',
-        ...result.links.map((link: { title: string; url: string }, index: number) => `${index + 1}. ${link.title}\n   ${link.url}`),
+        ...result.links.map((link: { title: string; url: string }, index: number) => {
+          const filename = generateSafeFilename(link.title, school.schoolName);
+          return `${index + 1}. ${link.title}\n   ${link.url}\t${filename}`;
+        }),
       ].join('\n');
 
       // 創建 Blob 並下載
@@ -130,6 +223,18 @@ export default function GraduateExamBrowser() {
           </div>
         </CardContent>
       </Card>
+
+      {/* 批次下載按鈕 */}
+      <div className="flex justify-end">
+        <Button
+          variant="outline"
+          onClick={handleBatchDownloadAll}
+          disabled={batchDownloadMutation.isPending}
+        >
+          <Download className="mr-2 h-4 w-4" />
+          {batchDownloadMutation.isPending ? '正在爬取...' : '批次下載所有學校'}
+        </Button>
+      </div>
 
       {/* 考試類型分頁 */}
       <Tabs value={examType} onValueChange={(value) => setExamType(value as "master" | "transfer")}>

@@ -1,4 +1,4 @@
-import { eq, desc, asc, and, or, like, sql, notInArray, gte, lte, isNull, inArray } from "drizzle-orm";
+import { eq, desc, asc, and, or, like, sql, notInArray, gte, lte, isNull, inArray, gt } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import {
   users,
@@ -81,6 +81,7 @@ import {
   examDownloadHistory,
   ExamDownloadHistory,
   InsertExamDownloadHistory,
+  graduatePdfLinksCache,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 
@@ -4206,8 +4207,9 @@ export async function importNTUExams(exams: {
 }
 
 
+
 /**
- * 爬取學校考古題網站的 PDF 連結
+ * 爬取學校考古題網站的 PDF 連結(帶快取)
  */
 export async function fetchPdfLinksFromUrl(url: string, schoolName: string): Promise<{
   success: boolean;
@@ -4215,15 +4217,80 @@ export async function fetchPdfLinksFromUrl(url: string, schoolName: string): Pro
   total: number;
   error?: string;
 }> {
+  const db = await getDb();
+  if (!db) {
+    return {
+      success: false,
+      links: [],
+      total: 0,
+      error: 'Database not available',
+    };
+  }
+
+  // 先嘗試從快取中獲取
+  const [school] = await db
+    .select()
+    .from(graduateSchools)
+    .where(eq(graduateSchools.schoolName, schoolName))
+    .limit(1);
+
   try {
+    if (school) {
+      // 查詢快取
+      const [cache] = await db
+        .select()
+        .from(graduatePdfLinksCache)
+        .where(
+          and(
+            eq(graduatePdfLinksCache.schoolId, school.id),
+            gt(graduatePdfLinksCache.expiresAt, new Date()) // 未過期
+          )
+        )
+        .orderBy(desc(graduatePdfLinksCache.crawledAt))
+        .limit(1);
+
+      if (cache) {
+        console.log(`使用快取：${schoolName}`);
+        return {
+          success: cache.success === 1,
+          links: cache.links as Array<{ title: string; url: string }>,
+          total: cache.total,
+          error: cache.error || undefined,
+        };
+      }
+    }
+
+    console.log(`爬取網站：${schoolName}`);
     // 使用 fetch 獲取網頁內容
     const response = await fetch(url);
     if (!response.ok) {
+      const errorMsg = `無法訪問網站：HTTP ${response.status}`;
+      
+      // 儲存失敗結果到快取
+      if (school) {
+        try {
+          const expiresAt = new Date();
+          expiresAt.setDate(expiresAt.getDate() + 1); // 失敗結果 1 天後過期
+
+          await db.insert(graduatePdfLinksCache).values({
+            schoolId: school.id,
+            links: [] as any,
+            total: 0,
+            success: 0,
+            error: errorMsg,
+            crawledAt: new Date(),
+            expiresAt,
+          });
+        } catch (cacheError) {
+          console.error('儲存失敗結果到快取失敗:', cacheError);
+        }
+      }
+      
       return {
         success: false,
         links: [],
         total: 0,
-        error: `無法訪問網站：HTTP ${response.status}`,
+        error: errorMsg,
       };
     }
 
@@ -4260,18 +4327,57 @@ export async function fetchPdfLinksFromUrl(url: string, schoolName: string): Pro
       });
     }
 
+    // 儲存到快取
+    if (school) {
+      try {
+        const expiresAt = new Date();
+        expiresAt.setDate(expiresAt.getDate() + 7); // 7 天後過期
+
+        await db.insert(graduatePdfLinksCache).values({
+          schoolId: school.id,
+          links: links as any,
+          total: links.length,
+          success: 1,
+          crawledAt: new Date(),
+          expiresAt,
+        });
+      } catch (cacheError) {
+        console.error('儲存成功結果到快取失敗:', cacheError);
+      }
+    }
+
     return {
       success: true,
       links,
       total: links.length,
     };
-  } catch (error) {
+  } catch (error: any) {
+    // 儲存失敗結果到快取
+    if (school) {
+      try {
+        const expiresAt = new Date();
+        expiresAt.setDate(expiresAt.getDate() + 1); // 失敗結果 1 天後過期
+
+        await db.insert(graduatePdfLinksCache).values({
+          schoolId: school.id,
+          links: [] as any,
+          total: 0,
+          success: 0,
+          error: error.message || '未知錯誤',
+          crawledAt: new Date(),
+          expiresAt,
+        });
+      } catch (cacheError) {
+        console.error('儲存失敗結果到快取失敗:', cacheError);
+      }
+    }
+    
     console.error('爬取 PDF 連結失敗:', error);
     return {
       success: false,
       links: [],
       total: 0,
-      error: error instanceof Error ? error.message : '未知錯誤',
+      error: error.message || '未知錯誤',
     };
   }
 }

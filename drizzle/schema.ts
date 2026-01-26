@@ -1116,3 +1116,29 @@ export const graduateExams = mysqlTable("graduate_exams", {
 
 export type GraduateExam = typeof graduateExams.$inferSelect;
 export type InsertGraduateExam = typeof graduateExams.$inferInsert;
+
+// 研究所 PDF 連結快取表（儲存爬取的 PDF 連結列表）
+export const graduatePdfLinksCache = mysqlTable("graduate_pdf_links_cache", {
+  id: int("id").autoincrement().primaryKey(),
+  
+  // 關聯
+  schoolId: int("schoolId").notNull(), // 學校 ID
+  
+  // 爬取結果
+  links: json("links").$type<Array<{ title: string; url: string }>>().notNull(), // PDF 連結列表
+  total: int("total").notNull(), // 連結總數
+  
+  // 爬取狀態
+  success: tinyint("success").notNull(), // 爬取是否成功 (0=失敗, 1=成功)
+  error: text("error"), // 錯誤訊息（如果失敗）
+  
+  // 時間戳記
+  crawledAt: timestamp("crawledAt").defaultNow().notNull(), // 爬取時間
+  expiresAt: timestamp("expiresAt").notNull(), // 過期時間（預設 7 天）
+}, (table) => ({
+  schoolIdIdx: index("schoolId_idx").on(table.schoolId),
+  expiresAtIdx: index("expiresAt_idx").on(table.expiresAt),
+}));
+
+export type GraduatePdfLinksCache = typeof graduatePdfLinksCache.$inferSelect;
+export type InsertGraduatePdfLinksCache = typeof graduatePdfLinksCache.$inferInsert;

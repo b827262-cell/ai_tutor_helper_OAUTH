@@ -2201,6 +2201,13 @@ export const appRouter = router({
    - **保持題目的原始順序**，從 1 到最後一題
    - **如果識別的題目數量少於 PDF 中標註的題數，請重新檢查整個文字內容！**
 
+5. **LaTeX 數學公式支援**：
+   - **必須完整保留 LaTeX 格式**，不可轉換成純文字
+   - 行內公式格式：\`\$...\$\`（例如：\`\$x^2 + y^2 = r^2\$\`）
+   - 獨立公式格式：\`\$\$...\$\$\` 或 \`\\[...\\]\`（例如：\`\$\$\\int_0^\\infty e^{-x^2} dx\$\$\`）
+   - **如果題目中包含數學公式，必須使用 LaTeX 格式包裹**
+   - 常見 LaTeX 符號：\`\\frac{a}{b}\`（分數）、\`\\sqrt{x}\`（根號）、\`\\sum\`（求和）、\`\\int\`（積分）、\`\\alpha, \\beta, \\gamma\`（希臘字母）
+
 **範例**：
 如果 PDF 內容是：
 """
@@ -2416,6 +2423,268 @@ export const appRouter = router({
         };
       }),
 
+    // 批次拆解並直接儲存（不需預覽）
+    batchExtractAndSaveQuestions: protectedProcedure
+      .input(
+        z.object({
+          pdfIds: z.array(z.number()),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        // 檢查是否為 admin
+        if (ctx.user.role !== "admin") {
+          throw new Error("僅限管理員使用");
+        }
+
+        const results: {
+          pdfId: number;
+          pdfTitle: string;
+          success: boolean;
+          questionsCount?: number;
+          error?: string;
+        }[] = [];
+
+        let totalQuestionsExtracted = 0;
+        let totalQuestionsSaved = 0;
+        let successCount = 0;
+        let failureCount = 0;
+
+        // 依序處理每個 PDF
+        for (const pdfId of input.pdfIds) {
+          try {
+            // 獲取 PDF 資訊
+            const pdf = await db.getKnowledgeBasePdfById(pdfId);
+            if (!pdf) {
+              results.push({
+                pdfId,
+                pdfTitle: `PDF ${pdfId}`,
+                success: false,
+                error: "PDF 不存在",
+              });
+              failureCount++;
+              continue;
+            }
+
+            // 獲取 PDF 文字內容
+            if (!pdf.extractedContent) {
+              results.push({
+                pdfId,
+                pdfTitle: pdf.title,
+                success: false,
+                error: "PDF 尚未解析",
+              });
+              failureCount++;
+              continue;
+            }
+
+            const textContent = pdf.extractedContent;
+
+            // 使用 LLM 識別題目（純文字模式）
+            const llmResponse = await invokeLLM({
+              messages: [
+                {
+                  role: "system",
+                  content: `你是一個考題拆解助手。請分析以下 PDF 文字內容，識別所有考題並輸出結構化資料。
+
+**核心原則：完整識別每一題，不可略過任何題目！**
+
+**重要識別規則**：
+
+1. **題號格式**：
+   - 題號通常是阿拉伯數字 + 句點，例如："1."、"2."、"3."
+   - 或者是中文數字，例如："一、"、"二、"、"三、"
+   - 請按照 PDF 中的原始順序識別，從第一題開始到最後一題
+
+2. **選項格式**：
+   - 選項通常以 (A)、(B)、(C)、(D) 開頭
+   - 或者是 A.、B.、C.、D. 格式
+   - **必須完整提取每個選項的內容**
+
+3. **LaTeX 支援**：
+   - **如果題目包含數學公式，必須使用 LaTeX 格式**
+   - 行內公式使用 $...$ 包裹，例如：$x^2 + y^2 = r^2$
+   - 獨立公式使用 $$...$$ 包裹，例如：$$\\int_0^1 x^2 dx$$
+   - **保留原始的 LaTeX 語法，不要轉換成純文字**
+
+**範例**：
+如果 PDF 內容是：
+"""
+1. 求 $\\lim_{x \\to 0} \\frac{\\sin x}{x}$ 的值：
+(A) 0
+(B) 1
+(C) $\\infty$
+(D) 不存在
+"""
+
+應該輸出：
+{
+  "number": "1",
+  "question": "求 $\\lim_{x \\to 0} \\frac{\\sin x}{x}$ 的值：",
+  "type": "multiple_choice",
+  "optionA": "0",
+  "optionB": "1",
+  "optionC": "$\\infty$",
+  "optionD": "不存在"
+}`,
+                },
+                {
+                  role: "user",
+                  content: `請識別以下 PDF 文字內容中的所有考題：\n\n${textContent}`,
+                },
+              ],
+              response_format: {
+                type: "json_schema",
+                json_schema: {
+                  name: "question_extraction",
+                  strict: true,
+                  schema: {
+                    type: "object",
+                    properties: {
+                      questions: {
+                        type: "array",
+                        items: {
+                          type: "object",
+                          properties: {
+                            number: { type: "string", description: "題號（例如：1, 2, 3）" },
+                            question: { type: "string", description: "題目內容（支援 LaTeX 格式）" },
+                            type: {
+                              type: "string",
+                              enum: ["multiple_choice", "short_answer", "essay"],
+                              description: "題型：選擇題/簡答題/申論題",
+                            },
+                            score: { type: "string", description: "分數（例如：10分, 15%）" },
+                            optionA: { type: "string", description: "選項A（僅選擇題，支援 LaTeX）" },
+                            optionB: { type: "string", description: "選項B（僅選擇題，支援 LaTeX）" },
+                            optionC: { type: "string", description: "選項C（僅選擇題，支援 LaTeX）" },
+                            optionD: { type: "string", description: "選項D（僅選擇題，支援 LaTeX）" },
+                            correctAnswer: { type: "string", description: "正確答案（A/B/C/D）" },
+                            hasImage: { type: "boolean", description: "是否包含圖片" },
+                            requiresDrawing: { type: "boolean", description: "是否需要作圖" },
+                          },
+                          required: ["number", "question", "type", "score", "hasImage", "requiresDrawing"],
+                          additionalProperties: false,
+                        },
+                      },
+                    },
+                    required: ["questions"],
+                    additionalProperties: false,
+                  },
+                },
+              },
+            });
+
+            const content = llmResponse.choices[0]?.message?.content;
+            if (typeof content !== "string") {
+              results.push({
+                pdfId,
+                pdfTitle: pdf.title,
+                success: false,
+                error: "無法識別考題",
+              });
+              failureCount++;
+              continue;
+            }
+            const extractedData = JSON.parse(content);
+            const questions = extractedData.questions;
+
+            totalQuestionsExtracted += questions.length;
+
+            // 驗證題目完整性
+            const { validateQuestions } = await import("./questionValidator");
+            const validationResults = validateQuestions(questions);
+
+            // 批次儲存考題到資料庫
+            const insertedQuestions = [];
+            for (let i = 0; i < questions.length; i++) {
+              const q = questions[i];
+              const validation = validationResults[i];
+
+              // 將四個獨立的選項欄位合併成一個 options 物件
+              const options: Record<string, string> = {};
+              if (q.optionA) options.A = q.optionA;
+              if (q.optionB) options.B = q.optionB;
+              if (q.optionC) options.C = q.optionC;
+              if (q.optionD) options.D = q.optionD;
+
+              const questionData = {
+                pdfId: pdfId,
+                questionNumberInPdf: q.number,
+                question: q.question,
+                type: q.type as "multiple_choice" | "short_answer" | "essay",
+                options: Object.keys(options).length > 0 ? options : null,
+                correctAnswer: q.correctAnswer || "",
+                explanation: "",
+                category: pdf.category || "未分類",
+                difficulty: "medium" as const,
+                status: "pending" as const,
+                validationStatus: validation.validationStatus,
+                validationIssues: validation.issues,
+                validationWarnings: validation.warnings,
+                hasImages: q.hasImage ? 1 : 0,
+                needsImageUpload: q.hasImage ? 1 : 0,
+                imageDescription: "",
+                isGroupQuestion: 0,
+                groupStem: "",
+                createdBy: ctx.user.id,
+              };
+
+              const insertId = await db.saveQuestionToBank(questionData);
+              insertedQuestions.push(insertId);
+            }
+
+            totalQuestionsSaved += insertedQuestions.length;
+
+            // 更新 PDF 的拆解狀態
+            await db.updateKnowledgeBasePdf(pdfId, {
+              extractedQuestionCount: questions.length,
+              lastExtractedAt: new Date(),
+            });
+
+            results.push({
+              pdfId,
+              pdfTitle: pdf.title,
+              success: true,
+              questionsCount: questions.length,
+            });
+            successCount++;
+
+            console.log(`[batchExtractAndSaveQuestions] PDF ${pdfId} (「${pdf.title}」) 成功儲存 ${questions.length} 道題目`);
+          } catch (error) {
+            const errorMessage = error instanceof Error ? error.message : '未知錯誤';
+            console.error(`[batchExtractAndSaveQuestions] PDF ${pdfId} 處理失敗:`, error);
+
+            try {
+              const pdf = await db.getKnowledgeBasePdfById(pdfId);
+              results.push({
+                pdfId,
+                pdfTitle: pdf?.title || `PDF ${pdfId}`,
+                success: false,
+                error: errorMessage,
+              });
+            } catch {
+              results.push({
+                pdfId,
+                pdfTitle: `PDF ${pdfId}`,
+                success: false,
+                error: errorMessage,
+              });
+            }
+            failureCount++;
+          }
+        }
+
+        return {
+          success: true,
+          message: `批次拆解完成！成功 ${successCount} 個 PDF，失敗 ${failureCount} 個。總計儲存 ${totalQuestionsSaved} 道題目。`,
+          totalQuestionsExtracted,
+          totalQuestionsSaved,
+          successCount,
+          failureCount,
+          totalCount: input.pdfIds.length,
+          results,
+        };
+      }),
+
     // 批次拆解多個 PDF 的考題
     batchExtractQuestions: protectedProcedure
       .input(
@@ -2497,6 +2766,13 @@ export const appRouter = router({
    - **不可略過任何題目**，即使題目很長或格式複雜
    - **保持題目的原始順序**，從 1 到最後一題
    - **如果識別的題目數量少於 PDF 中標註的題數，請重新檢查整個文字內容！**
+
+5. **LaTeX 數學公式支援**：
+   - **必須完整保留 LaTeX 格式**，不可轉換成純文字
+   - 行內公式格式：\`\$...\$\`（例如：\`\$x^2 + y^2 = r^2\$\`）
+   - 獨立公式格式：\`\$\$...\$\$\` 或 \`\\[...\\]\`（例如：\`\$\$\\int_0^\\infty e^{-x^2} dx\$\$\`）
+   - **如果題目中包含數學公式，必須使用 LaTeX 格式包裹**
+   - 常見 LaTeX 符號：\`\\frac{a}{b}\`（分數）、\`\\sqrt{x}\`（根號）、\`\\sum\`（求和）、\`\\int\`（積分）、\`\\alpha, \\beta, \\gamma\`（希臘字母）
 
 **範例**：
 如果 PDF 內容是：
@@ -4294,6 +4570,55 @@ ${pdf.extractedContent.substring(0, 3000)}
       )
       .query(async ({ input }) => {
         return await db.fetchPdfLinksFromUrl(input.url, input.schoolName);
+      }),
+
+    // 批次爬取所有學校的 PDF 連結
+    batchFetchAllSchools: publicProcedure
+      .input(
+        z.object({
+          examType: z.enum(["master", "transfer"]).optional(),
+        })
+      )
+      .mutation(async ({ input }) => {
+        // 獲取所有學校
+        const schools = await db.getGraduateSchools({
+          examType: input.examType,
+        });
+
+        const results: Array<{
+          schoolName: string;
+          success: boolean;
+          total: number;
+          links: Array<{ title: string; url: string }>;
+          error?: string;
+        }> = [];
+
+        // 依序爬取每個學校
+        for (const school of schools) {
+          try {
+            const result = await db.fetchPdfLinksFromUrl(school.websiteUrl, school.schoolName);
+            results.push({
+              schoolName: school.schoolName,
+              success: result.success,
+              total: result.total,
+              links: result.links,
+              error: result.error,
+            });
+          } catch (error) {
+            results.push({
+              schoolName: school.schoolName,
+              success: false,
+              total: 0,
+              links: [],
+              error: error instanceof Error ? error.message : '未知錯誤',
+            });
+          }
+        }
+
+        return {
+          totalSchools: schools.length,
+          results,
+        };
       }),
   }),
 });

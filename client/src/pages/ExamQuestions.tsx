@@ -131,6 +131,52 @@ export default function ExamQuestions() {
     },
   });
 
+  // 一鍵批次拆解並儲存 mutation
+  const batchExtractAndSaveMutation = trpc.knowledgeBase.batchExtractAndSaveQuestions.useMutation({
+    onSuccess: (data) => {
+      console.log('[batchExtractAndSaveQuestions] 批次拆解並儲存完成:', data);
+      
+      toast.success(
+        `✅ ${data.message}`,
+        { duration: 5000 }
+      );
+      
+      // 顯示詳細結果
+      if (data.results && data.results.length > 0) {
+        const successResults = data.results.filter(r => r.success);
+        const failureResults = data.results.filter(r => !r.success);
+        
+        if (successResults.length > 0) {
+          const successMessage = successResults.map(r => 
+            `✅ ${r.pdfTitle}: ${r.questionsCount} 道題目`
+          ).join('\n');
+          setTimeout(() => {
+            toast.info(`成功詳情：\n${successMessage}`, { duration: 8000 });
+          }, 1000);
+        }
+        
+        if (failureResults.length > 0) {
+          const failureMessage = failureResults.map(r => 
+            `❌ ${r.pdfTitle}: ${r.error}`
+          ).join('\n');
+          setTimeout(() => {
+            toast.error(`失敗詳情：\n${failureMessage}`, { duration: 8000 });
+          }, 2000);
+        }
+      }
+      
+      // 清空選擇
+      setSelectedPdfIds(new Set());
+      setExtractingPdfIds(new Set());
+      refetchPdfs();
+    },
+    onError: (error) => {
+      console.error('[batchExtractAndSaveQuestions] 批次拆解失敗:', error);
+      toast.error(`批次拆解失敗：${error.message}`);
+      setExtractingPdfIds(new Set());
+    },
+  });
+
   // 批次拆解 mutation
   const batchExtractQuestionsMutation = trpc.knowledgeBase.batchExtractQuestions.useMutation({
     onSuccess: async (data) => {
@@ -354,6 +400,19 @@ export default function ExamQuestions() {
     batchExtractQuestionsMutation.mutate({ pdfIds });
   };
 
+  // 處理一鍵批次拆解並儲存
+  const handleBatchExtractAndSave = () => {
+    if (selectedPdfIds.size === 0) {
+      toast.error("請選擇至少一個 PDF");
+      return;
+    }
+    
+    const pdfIds = Array.from(selectedPdfIds);
+    setExtractingPdfIds(new Set(pdfIds));
+    toast.info(`正在處理 ${pdfIds.length} 個 PDF，請稍候...`);
+    batchExtractAndSaveMutation.mutate({ pdfIds });
+  };
+
   // 處理刪除
   const handleDelete = (id: number) => {
     if (confirm("確定要刪除這個考題嗎？")) {
@@ -460,7 +519,16 @@ export default function ExamQuestions() {
                 onClick={handleBatchExtract}
                 disabled={batchExtractQuestionsMutation.isPending}
               >
-                {batchExtractQuestionsMutation.isPending ? "處理中..." : "批次拆解題目"}
+                {batchExtractQuestionsMutation.isPending ? "處理中..." : "批次拆解（預覽）"}
+              </Button>
+              <Button 
+                size="sm" 
+                variant="default"
+                onClick={handleBatchExtractAndSave}
+                disabled={batchExtractAndSaveMutation.isPending}
+                className="bg-green-600 hover:bg-green-700"
+              >
+                {batchExtractAndSaveMutation.isPending ? "處理中..." : "一鍵批次拆解並儲存"}
               </Button>
               <Button 
                 size="sm" 
