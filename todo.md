@@ -487,8 +487,7 @@
 - [ ] 創建高教智勝爬蟲：爬取 https://www.edubook.com.tw/ 的課程和教材資訊
 
 ### 緊急修復
-- [x] 徹底修復對話頁面滾動問題：將輸入框從 fixed 改為 flex-shrink-0
-  - Banner（頂部）使用 flex-shrink-0 固定
-  - 輸入框（底部）使用 flex-shrink-0 固定
-  - 訊息列表使用 flex-1 overflow-y-auto 可滾動
-  - 移除訊息列表的 pb-40 padding
+- [x] 徹底修復對話頁面滾動問題：修改 Chat.tsx 高度為 calc(100vh-4rem) 扣除 Navbar
+  - Chat 容器高度：h-[calc(100vh-4rem)]
+  - 側邊欄高度：h-[calc(100vh-4rem)] + top-16
+  - 確保對話區域的高度不超出視窗

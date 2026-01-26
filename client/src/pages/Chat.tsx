@@ -733,7 +733,7 @@ export default function Chat() {
   }
 
   return (
-    <div className="flex h-screen bg-background">
+    <div className="flex h-[calc(100vh-4rem)] bg-background">
       {/* 遮罩層（全平台） */}
       {sidebarOpen && (
         <div 
@@ -743,7 +743,7 @@ export default function Chat() {
       )}
       
       {/* 側邊欄（全平台可收合） */}
-      <div className={`w-80 border-r border-border flex flex-col h-screen overflow-hidden bg-background fixed inset-y-0 left-0 z-50 transition-transform duration-300 ${
+      <div className={`w-80 border-r border-border flex flex-col h-[calc(100vh-4rem)] overflow-hidden bg-background fixed top-16 bottom-0 left-0 z-50 transition-transform duration-300 ${
         sidebarOpen ? 'translate-x-0' : '-translate-x-full'
       }`}>
         {/* 側邊欄標題 */}
