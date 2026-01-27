@@ -1,11 +1,11 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
-import { Download, Search, BookOpen, GraduationCap } from "lucide-react";
+import { Download, Search, BookOpen, GraduationCap, Star } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast as showToast } from "sonner";
 
@@ -46,13 +46,62 @@ export default function GraduateExamBrowser() {
   const [searchInput, setSearchInput] = useState("");
 
   // 獲取學校列表
-  const { data: schools, isLoading } = trpc.graduateExam.getSchools.useQuery({
+  const { data: rawSchools, isLoading } = trpc.graduateExam.getSchools.useQuery({
     examType,
     searchKeyword: searchKeyword || undefined,
   });
 
   // 獲取統計資訊
   const { data: stats } = trpc.graduateExam.getStats.useQuery();
+
+  // 獲取收藏列表
+  const { data: favorites } = trpc.graduateExam.getFavorites.useQuery();
+
+  // 將收藏的學校置頂
+  const schools = useMemo(() => {
+    if (!rawSchools || !favorites) return rawSchools;
+
+    const favoriteIds = new Set(favorites.map((fav) => fav.schoolId));
+    const favoriteSchools = rawSchools.filter((school) => favoriteIds.has(school.id));
+    const otherSchools = rawSchools.filter((school) => !favoriteIds.has(school.id));
+
+    return [...favoriteSchools, ...otherSchools];
+  }, [rawSchools, favorites]);
+
+  // 收藏/取消收藏
+  const addFavoriteMutation = trpc.graduateExam.addFavorite.useMutation({
+    onSuccess: () => {
+      utils.graduateExam.getFavorites.invalidate();
+      showToast.success('已添加到收藏');
+    },
+    onError: () => {
+      showToast.error('收藏失敗');
+    },
+  });
+
+  const removeFavoriteMutation = trpc.graduateExam.removeFavorite.useMutation({
+    onSuccess: () => {
+      utils.graduateExam.getFavorites.invalidate();
+      showToast.success('已取消收藏');
+    },
+    onError: () => {
+      showToast.error('取消收藏失敗');
+    },
+  });
+
+  // 檢查是否已收藏
+  const isFavorite = (schoolId: number) => {
+    return favorites?.some((fav) => fav.schoolId === schoolId) || false;
+  };
+
+  // 切換收藏狀態
+  const toggleFavorite = (schoolId: number) => {
+    if (isFavorite(schoolId)) {
+      removeFavoriteMutation.mutate({ schoolId });
+    } else {
+      addFavoriteMutation.mutate({ schoolId });
+    }
+  };
 
   const handleSearch = () => {
     setSearchKeyword(searchInput);
@@ -274,9 +323,28 @@ export default function GraduateExamBrowser() {
               {schools.map((school) => (
                 <Card key={school.id} className="hover:shadow-lg transition-shadow">
                   <CardHeader>
-                    <CardTitle className="flex items-center gap-2">
-                      <BookOpen className="h-5 w-5 text-primary" />
-                      {school.schoolName}
+                    <CardTitle className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <BookOpen className="h-5 w-5 text-primary" />
+                        {school.schoolName}
+                      </div>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleFavorite(school.id);
+                        }}
+                        className="h-8 w-8 p-0"
+                      >
+                        <Star
+                          className={`h-5 w-5 ${
+                            isFavorite(school.id)
+                              ? 'fill-yellow-400 text-yellow-400'
+                              : 'text-muted-foreground'
+                          }`}
+                        />
+                      </Button>
                     </CardTitle>
                     <CardDescription className="line-clamp-2">
                       {school.displayMethod || "點擊下方按鈕下載 PDF 連結列表"}

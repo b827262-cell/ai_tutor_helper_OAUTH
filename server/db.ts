@@ -51,6 +51,7 @@ import {
   graduateSchools,
   GraduateSchool,
   InsertGraduateSchool,
+  graduateSchoolFavorites,
   graduateExams,
   GraduateExam,
   InsertGraduateExam,
@@ -4380,4 +4381,72 @@ export async function fetchPdfLinksFromUrl(url: string, schoolName: string): Pro
       error: error.message || '未知錯誤',
     };
   }
+}
+
+// ==================== 研究所學校收藏功能 ====================
+
+/**
+ * 添加收藏學校
+ */
+export async function addGraduateSchoolFavorite(userId: number, schoolId: number) {
+  const db = await getDb();
+  if (!db) throw new Error('資料庫連線失敗');
+  
+  try {
+    await db.insert(graduateSchoolFavorites).values({
+      userId,
+      schoolId,
+    });
+    
+    return { success: true };
+  } catch (error: any) {
+    // 如果是重複收藏錯誤（唯一約束衝突），返回成功
+    if (error.code === 'ER_DUP_ENTRY') {
+      return { success: true, message: '已經收藏過此學校' };
+    }
+    throw error;
+  }
+}
+
+/**
+ * 移除收藏學校
+ */
+export async function removeGraduateSchoolFavorite(userId: number, schoolId: number) {
+  const db = await getDb();
+  if (!db) throw new Error('資料庫連線失敗');
+  
+  await db
+    .delete(graduateSchoolFavorites)
+    .where(
+      and(
+        eq(graduateSchoolFavorites.userId, userId),
+        eq(graduateSchoolFavorites.schoolId, schoolId)
+      )
+    );
+  
+  return { success: true };
+}
+
+/**
+ * 獲取用戶的收藏學校列表
+ */
+export async function getGraduateSchoolFavorites(userId: number) {
+  const db = await getDb();
+  if (!db) throw new Error('資料庫連線失敗');
+  
+  const favorites = await db
+    .select({
+      id: graduateSchoolFavorites.id,
+      schoolId: graduateSchoolFavorites.schoolId,
+      schoolName: graduateSchools.schoolName,
+      examType: graduateSchools.examType,
+      websiteUrl: graduateSchools.websiteUrl,
+      createdAt: graduateSchoolFavorites.createdAt,
+    })
+    .from(graduateSchoolFavorites)
+    .innerJoin(graduateSchools, eq(graduateSchoolFavorites.schoolId, graduateSchools.id))
+    .where(eq(graduateSchoolFavorites.userId, userId))
+    .orderBy(desc(graduateSchoolFavorites.createdAt));
+  
+  return favorites;
 }

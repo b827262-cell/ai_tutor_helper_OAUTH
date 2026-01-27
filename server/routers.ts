@@ -4572,6 +4572,33 @@ ${pdf.extractedContent.substring(0, 3000)}
         return await db.fetchPdfLinksFromUrl(input.url, input.schoolName);
       }),
 
+    // 添加收藏學校
+    addFavorite: protectedProcedure
+      .input(
+        z.object({
+          schoolId: z.number(),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        return await db.addGraduateSchoolFavorite(ctx.user.id, input.schoolId);
+      }),
+
+    // 移除收藏學校
+    removeFavorite: protectedProcedure
+      .input(
+        z.object({
+          schoolId: z.number(),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        return await db.removeGraduateSchoolFavorite(ctx.user.id, input.schoolId);
+      }),
+
+    // 獲取用戶的收藏學校列表
+    getFavorites: protectedProcedure.query(async ({ ctx }) => {
+      return await db.getGraduateSchoolFavorites(ctx.user.id);
+    }),
+
     // 批次爬取所有學校的 PDF 連結
     batchFetchAllSchools: publicProcedure
       .input(

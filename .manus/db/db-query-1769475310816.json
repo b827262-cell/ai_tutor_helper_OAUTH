@@ -1,0 +1,9 @@
+{
+  "query": "CREATE TABLE IF NOT EXISTS `graduate_exam_downloads` (\n  `id` INT AUTO_INCREMENT PRIMARY KEY,\n  `userId` INT NOT NULL,\n  `schoolId` INT NOT NULL,\n  `pdfUrl` TEXT NOT NULL,\n  `pdfTitle` VARCHAR(255) NOT NULL,\n  `suggestedFilename` VARCHAR(255),\n  `status` ENUM('pending', 'success', 'failed') DEFAULT 'pending' NOT NULL,\n  `fileSize` BIGINT,\n  `errorMessage` TEXT,\n  `downloadedAt` TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,\n  INDEX `userId_idx` (`userId`),\n  INDEX `schoolId_idx` (`schoolId`),\n  INDEX `status_idx` (`status`),\n  INDEX `downloadedAt_idx` (`downloadedAt`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute CREATE TABLE IF NOT EXISTS `graduate_exam_downloads` (\n  `id` INT AUTO_INCREMENT PRIMARY KEY,\n  `userId` INT NOT NULL,\n  `schoolId` INT NOT NULL,\n  `pdfUrl` TEXT NOT NULL,\n  `pdfTitle` VARCHAR(255) NOT NULL,\n  `suggestedFilename` VARCHAR(255),\n  `status` ENUM('pending', 'success', 'failed') DEFAULT 'pending' NOT NULL,\n  `fileSize` BIGINT,\n  `errorMessage` TEXT,\n  `downloadedAt` TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,\n  INDEX `userId_idx` (`userId`),\n  INDEX `schoolId_idx` (`schoolId`),\n  INDEX `status_idx` (`status`),\n  INDEX `downloadedAt_idx` (`downloadedAt`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1656
+}

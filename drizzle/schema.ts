@@ -1,4 +1,4 @@
-import { int, mysqlEnum, mysqlTable, text, timestamp, varchar, json, index, tinyint } from "drizzle-orm/mysql-core";
+import { int, mysqlEnum, mysqlTable, text, timestamp, varchar, json, index, tinyint, bigint } from "drizzle-orm/mysql-core";
 
 /**
  * iBrain 智匯 - 資料庫Schema
@@ -1142,3 +1142,53 @@ export const graduatePdfLinksCache = mysqlTable("graduate_pdf_links_cache", {
 
 export type GraduatePdfLinksCache = typeof graduatePdfLinksCache.$inferSelect;
 export type InsertGraduatePdfLinksCache = typeof graduatePdfLinksCache.$inferInsert;
+
+// 研究所學校收藏表（用戶收藏的學校）
+export const graduateSchoolFavorites = mysqlTable("graduate_school_favorites", {
+  id: int("id").autoincrement().primaryKey(),
+  
+  // 關聯
+  userId: int("userId").notNull(), // 用戶 ID
+  schoolId: int("schoolId").notNull(), // 學校 ID
+  
+  // 時間戳記
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (table) => ({
+  userIdIdx: index("userId_idx").on(table.userId),
+  schoolIdIdx: index("schoolId_idx").on(table.schoolId),
+  // 唯一約束：同一用戶不能重複收藏同一學校
+  userSchoolUnique: index("user_school_unique").on(table.userId, table.schoolId),
+}));
+
+export type GraduateSchoolFavorite = typeof graduateSchoolFavorites.$inferSelect;
+export type InsertGraduateSchoolFavorite = typeof graduateSchoolFavorites.$inferInsert;
+
+// 研究所考古題下載記錄表（追蹤用戶下載的 PDF）
+export const graduateExamDownloads = mysqlTable("graduate_exam_downloads", {
+  id: int("id").autoincrement().primaryKey(),
+  
+  // 關聯
+  userId: int("userId").notNull(), // 用戶 ID
+  schoolId: int("schoolId").notNull(), // 學校 ID
+  
+  // PDF 資訊
+  pdfUrl: text("pdfUrl").notNull(), // PDF 連結
+  pdfTitle: varchar("pdfTitle", { length: 255 }).notNull(), // PDF 標題
+  suggestedFilename: varchar("suggestedFilename", { length: 255 }), // 建議檔名
+  
+  // 下載狀態
+  status: mysqlEnum("status", ["pending", "success", "failed"]).default("pending").notNull(),
+  fileSize: bigint("fileSize", { mode: "number" }), // 檔案大小（bytes）
+  errorMessage: text("errorMessage"), // 錯誤訊息（如果失敗）
+  
+  // 時間戳記
+  downloadedAt: timestamp("downloadedAt").defaultNow().notNull(),
+}, (table) => ({
+  userIdIdx: index("userId_idx").on(table.userId),
+  schoolIdIdx: index("schoolId_idx").on(table.schoolId),
+  statusIdx: index("status_idx").on(table.status),
+  downloadedAtIdx: index("downloadedAt_idx").on(table.downloadedAt),
+}));
+
+export type GraduateExamDownload = typeof graduateExamDownloads.$inferSelect;
+export type InsertGraduateExamDownload = typeof graduateExamDownloads.$inferInsert;

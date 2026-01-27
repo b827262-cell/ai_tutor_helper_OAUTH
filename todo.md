@@ -348,3 +348,28 @@
 - [x] 修改 GraduateExamBrowser.tsx 的單一學校下載邏輯，改為 aria2 格式
 - [x] 更新使用說明，說明 aria2 格式的使用方法（FDM Browse + aria2c -i）
 - [ ] 測試新格式在 FDM 和 aria2 中是否正常工作
+
+## 研究所考古題新功能（2026/01/27）
+
+### 功能一：收藏學校
+- [x] 設計資料庫表：graduateSchoolFavorites（userId, schoolId, createdAt）
+- [x] 添加 tRPC 程序：addFavorite、removeFavorite、getFavorites
+- [x] 在研究所考古題頁面添加「收藏」按鈕（星號圖標）
+- [x] 收藏的學校在列表中優先顯示（置頂）
+- [ ] 測試收藏功能
+
+### 功能二：年份篩選
+- [ ] 在單一學校的考古題列表中添加年份篩選器
+- [ ] 從 PDF 標題中提取年份資訊（正則表達式）
+- [ ] 提供年份範圍選擇器（起始年份 - 結束年份）
+- [ ] 根據選擇的年份範圍過濾 PDF 列表
+- [ ] 測試年份篩選功能
+
+### 功能三：下載進度追蹤
+- [x] 設計資料庫表：graduateExamDownloads（userId, schoolId, pdfUrl, pdfTitle, downloadedAt, status, fileSize）
+- [ ] 添加 tRPC 程序：recordDownload、getDownloadHistory、getDownloadStats
+- [ ] 創建「下載記錄」頁面（/graduate-exam/downloads）
+- [ ] 顯示下載清單（學校、檔案名稱、下載時間、狀態）
+- [ ] 顯示統計資訊（總下載數、成功/失敗數、總檔案大小）
+- [ ] 添加篩選功能（按學校、按狀態、按日期）
+- [ ] 測試下載追蹤功能
