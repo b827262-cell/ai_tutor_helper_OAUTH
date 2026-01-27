@@ -38,8 +38,6 @@ export default function Navbar() {
     { path: "/", label: "首頁", icon: Home },
     { path: "/chat", label: "對話", icon: MessageSquare },
     { path: "/student", label: "智能專區", icon: BarChart3 },
-    { path: "/gaodian-public", label: "高點公職", icon: FileEdit },
-    { path: "/gaodian-graduate", label: "高點研究所", icon: GraduationCap },
   ];
 
   // 管理員專用選項（在側邊導覽列顯示）
