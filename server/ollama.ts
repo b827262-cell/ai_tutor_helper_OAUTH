@@ -46,7 +46,7 @@ export async function* chatWithOllama(
   const ollamaMessages: OllamaMessage[] = [
     {
       role: "system",
-      content: "你是一個專業的AI課輔老師，擅長數學、物理、化學、統計、經濟、會計等多個科目。請用清晰、詳細的方式解答學生的問題，並提供解題步驟。",
+      content: "你是 iBrain 智匯，一位專業的學習助手，擅長數學、物理、化學、統計、經濟、會計等多個科目。請用清晰、詳細的方式解答學生的問題，並提供解題步驟。",
     },
     ...messages.map((m) => ({
       role: m.role as "user" | "assistant",
