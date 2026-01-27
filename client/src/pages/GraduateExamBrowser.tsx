@@ -252,30 +252,55 @@ export default function GraduateExamBrowser() {
     ));
   };
 
+  // TXT 檔案格式選擇
+  const [txtFormat, setTxtFormat] = useState<'aria2' | 'idm'>('aria2');
+
   // 下載 TXT 檔案
   const handleDownloadTxt = () => {
     if (!selectedSchool) return;
 
-    // 生成 TXT 檔案內容（aria2 格式：URL + 換行 + out=檔名 + 空行）
-    const txtContent = [
-      `# ${selectedSchool.schoolName} 考古題 PDF 連結`,
-      `# 總共：${pdfLinks.length} 個檔案`,
-      `# 爬取時間：${new Date().toLocaleString('zh-TW')}`,
-      `# 來源網址：${selectedSchool.websiteUrl}`,
-      `# 使用方法：`,
-      `#   1. 在 FDM 中點選「新增下載」→「輸入 URL 或選擇 Torrent 檔案」→「Browse...」`,
-      `#   2. 選擇此 TXT 檔案，FDM 會自動讀取所有 URL 並使用建議的檔名`,
-      `#   3. 或者使用 aria2 下載器：aria2c -i 此檔案路徑.txt`,
-      '',
-      ...pdfLinks.flatMap((link) => {
-        const filename = generateSafeFilename(link.title, selectedSchool.schoolName);
-        return [
-          link.url,
-          `out=${filename}`,
-          '', // 空行分隔
-        ];
-      }),
-    ].join('\n');
+    // 生成 TXT 檔案內容（根據選擇的格式）
+    let txtContent: string;
+    
+    if (txtFormat === 'aria2') {
+      // aria2 格式：URL + 換行 + out=檔名 + 空行
+      txtContent = [
+        `# ${selectedSchool.schoolName} 考古題 PDF 連結`,
+        `# 總共：${pdfLinks.length} 個檔案`,
+        `# 爬取時間：${new Date().toLocaleString('zh-TW')}`,
+        `# 來源網址：${selectedSchool.websiteUrl}`,
+        `# 使用方法：`,
+        `#   1. 在 FDM 中點選「新增下載」→「輸入 URL 或選擇 Torrent 檔案」→「Browse...」`,
+        `#   2. 選擇此 TXT 檔案，FDM 會自動讀取所有 URL 並使用建議的檔名`,
+        `#   3. 或者使用 aria2 下載器：aria2c -i 此檔案路徑.txt`,
+        '',
+        ...pdfLinks.flatMap((link) => {
+          const filename = generateSafeFilename(link.title, selectedSchool.schoolName);
+          return [
+            link.url,
+            `out=${filename}`,
+            '', // 空行分隔
+          ];
+        }),
+      ].join('\n');
+    } else {
+      // IDM 格式：檔名.pdf,URL
+      txtContent = [
+        `# ${selectedSchool.schoolName} 考古題 PDF 連結`,
+        `# 總共：${pdfLinks.length} 個檔案`,
+        `# 爬取時間：${new Date().toLocaleString('zh-TW')}`,
+        `# 來源網址：${selectedSchool.websiteUrl}`,
+        `# 使用方法：`,
+        `#   1. 下載 IDM 批量推送輔助工具：https://www.52pojie.cn/thread-1427977-1-1.html`,
+        `#   2. 打開輔助工具，將此 TXT 檔案的內容貼上（不包含 # 開頭的註解行）`,
+        `#   3. 點擊「推入」，IDM 就會自動新增下載任務並使用自訂檔名`,
+        '',
+        ...pdfLinks.map((link) => {
+          const filename = generateSafeFilename(link.title, selectedSchool.schoolName);
+          return `${filename},${link.url}`;
+        }),
+      ].join('\n');
+    }
 
     // 創建 Blob 並下載
     const blob = new Blob([txtContent], { type: 'text/plain;charset=utf-8' });
@@ -974,14 +999,27 @@ export default function GraduateExamBrowser() {
             </div>
           </div>
 
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setShowLinksDialog(false)}>
-              取消
-            </Button>
-            <Button onClick={handleDownloadTxt}>
-              <Download className="mr-2 h-4 w-4" />
-              下載 TXT 檔案
-            </Button>
+          <DialogFooter className="flex-col sm:flex-row gap-4">
+            <div className="flex items-center gap-2 mr-auto">
+              <label className="text-sm font-medium">檔案格式：</label>
+              <select
+                value={txtFormat}
+                onChange={(e) => setTxtFormat(e.target.value as 'aria2' | 'idm')}
+                className="border rounded px-3 py-1.5 text-sm"
+              >
+                <option value="aria2">aria2 / FDM 格式</option>
+                <option value="idm">IDM 格式</option>
+              </select>
+            </div>
+            <div className="flex gap-2">
+              <Button variant="outline" onClick={() => setShowLinksDialog(false)}>
+                取消
+              </Button>
+              <Button onClick={handleDownloadTxt}>
+                <Download className="mr-2 h-4 w-4" />
+                下載 TXT 檔案
+              </Button>
+            </div>
           </DialogFooter>
         </DialogContent>
       </Dialog>
