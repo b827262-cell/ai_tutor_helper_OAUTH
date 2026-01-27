@@ -38,6 +38,8 @@ export default function Navbar() {
     { path: "/", label: "首頁", icon: Home },
     { path: "/chat", label: "對話", icon: MessageSquare },
     { path: "/student", label: "智能專區", icon: BarChart3 },
+    { path: "/gaodian-public", label: "高點公職", icon: FileEdit },
+    { path: "/gaodian-graduate", label: "高點研究所", icon: GraduationCap },
   ];
 
   // 管理員專用選項（在側邊導覽列顯示）
@@ -127,12 +129,6 @@ export default function Navbar() {
                 <>
                   <DropdownMenuItem onClick={() => setLocation("/admin")}>
                     管理後台
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => setLocation("/gaodian-public")}>
-                    高點公職考古題
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => setLocation("/gaodian-graduate")}>
-                    高點研究所考古題
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
                 </>
