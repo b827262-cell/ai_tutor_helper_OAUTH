@@ -503,13 +503,13 @@ export default function GraduateExamBrowser() {
                 const linksCell = cells[2];
                 
                 // 更新系所名稱（如果有的話）
-                const departmentText = departmentCell.textContent?.trim();
+                const departmentText = departmentCell.textContent?.trim().replace(/\s+/g, ' ');
                 if (departmentText && departmentText.length > 0) {
                   currentDepartment = departmentText;
                 }
                 
-                // 提取科目名稱
-                const subjectName = subjectCell.textContent?.trim() || '';
+                // 提取科目名稱（處理 <br> 標籤造成的換行）
+                const subjectName = subjectCell.textContent?.trim().replace(/\s+/g, ' ') || '';
                 
                 // 提取所有連結
                 const anchors = linksCell.querySelectorAll('a[href]');
@@ -561,7 +561,7 @@ export default function GraduateExamBrowser() {
                 // 簡化格式：第一欄＝科目、第二欄＝連結（rowspan 情況）
                 const subjectCell = cells[0];
                 const linksCell = cells[1];
-                const subjectName = subjectCell.textContent?.trim() || '';
+                const subjectName = subjectCell.textContent?.trim().replace(/\s+/g, ' ') || '';
                 
                 const anchors = linksCell.querySelectorAll('a[href]');
                 anchors.forEach((a) => {
