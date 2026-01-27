@@ -1030,7 +1030,7 @@ export default function Chat() {
                               msg.role === "user"
                                 ? "bg-primary text-primary-foreground"
                                 : "bg-muted"
-                            }`} style={{paddingTop: '0px', borderRadius: '19px'}}
+                            }`} style={{paddingTop: '0px', borderRadius: '19px', paddingBottom: '26px'}}
                           >
                             <div className="flex items-start gap-2 mb-2">
                               {msg.role === "assistant" && (
