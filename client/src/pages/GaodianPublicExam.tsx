@@ -6,47 +6,146 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Download, FileText, Loader2, AlertCircle } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import { toast } from 'sonner';
 
 export default function GaodianPublicExam() {
   const [htmlContent, setHtmlContent] = useState('');
   const [parsedExams, setParsedExams] = useState<any[]>([]);
-  const [txtContent, setTxtContent] = useState('');
 
-  const parseHtmlMutation = trpc.gaodianExam.parsePublicHtml.useMutation({
-    onSuccess: (data) => {
-      setParsedExams(data.exams);
-      setTxtContent(data.txtContent);
-    },
-  });
-
-  const handleParse = () => {
+  const handleParseHtml = () => {
     if (!htmlContent.trim()) {
-      alert('請貼上網頁原始碼');
+      toast.error("請貼上 HTML 內容");
       return;
     }
 
-    parseHtmlMutation.mutate({
-      html: htmlContent,
-      format: 'simple',
-    });
+    // 使用 DOMParser 在前端解析 HTML
+    try {
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(htmlContent, 'text/html');
+      
+      const exams: any[] = [];
+      const rows = doc.querySelectorAll('table tr, tr');
+      
+      let idCounter = 1;
+      rows.forEach((row) => {
+        const cells = row.querySelectorAll('td');
+        if (cells.length >= 4) {
+          const firstCellText = cells[0]?.textContent?.trim() || '';
+          const secondCellText = cells[1]?.textContent?.trim() || '';
+          if (firstCellText === '編號' || secondCellText === '考試類組' || secondCellText.includes('考試科目')) {
+            return;
+          }
+          
+          const examCategory = cells[1]?.textContent?.trim() || '';
+          const subject = cells[2]?.textContent?.trim() || '';
+          const yearText = cells[3]?.textContent?.trim() || '';
+          
+          const downloadLink = row.querySelector('a[href*="Download"]') || 
+                              row.querySelector('a[href*=".pdf"]') ||
+                              cells[4]?.querySelector('a');
+          
+          if (examCategory && subject && downloadLink) {
+            const yearMatch = yearText.match(/\d+/);
+            const year = yearMatch ? parseInt(yearMatch[0]) : new Date().getFullYear() - 1911;
+            
+            let pdfUrl = downloadLink.getAttribute('href') || '';
+            
+            if (pdfUrl && !pdfUrl.startsWith('http')) {
+              if (pdfUrl.startsWith('/')) {
+                pdfUrl = `https://goldensun.get.com.tw${pdfUrl}`;
+              } else {
+                pdfUrl = `https://goldensun.get.com.tw/exam/${pdfUrl}`;
+              }
+            }
+            
+            if (pdfUrl) {
+              exams.push({
+                id: idCounter++,
+                examCategory,
+                subjectName: subject,
+                title: subject,
+                year,
+                pdfUrl,
+                category: 'html_import',
+              });
+            }
+          }
+        }
+      });
+      
+      if (exams.length === 0) {
+        toast.error("未找到 PDF 連結，請確認 HTML 內容是否包含表格和下載連結");
+        return;
+      }
+      
+      setParsedExams(exams);
+      toast.success(`解析成功！共找到 ${exams.length} 筆考古題`);
+    } catch (error) {
+      console.error('HTML 解析錯誤:', error);
+      toast.error("解析 HTML 失敗，請檢查內容格式");
+    }
   };
 
   const handleDownloadTxt = () => {
-    if (!txtContent) {
-      alert('請先解析 HTML');
+    if (parsedExams.length === 0) {
+      toast.error('請先解析 HTML');
       return;
     }
 
-    // 創建 Blob 並下載
+    // 生成 aria2 格式的 TXT 內容
+    let txtContent = '# 高點公職考古題下載連結\n';
+    txtContent += '# 使用方法：\n';
+    txtContent += '# 方法一（FDM 推薦）：在 FDM 中點選「新增下載」→「Browse...」→ 選擇此 TXT 檔案\n';
+    txtContent += '# 方法二（aria2）：aria2c -i 檔案路徑.txt\n\n';
+
+    parsedExams.forEach((exam) => {
+      // 生成檔名
+      const filename = generateSafeFilename(exam);
+      txtContent += `${exam.pdfUrl}\n`;
+      txtContent += `out=${filename}\n\n`;
+    });
+
     const blob = new Blob([txtContent], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `gaodian_public_exams_${new Date().getTime()}.txt`;
+    link.download = `高點公職考古題_${new Date().getTime()}.txt`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
+    
+    toast.success('TXT 檔案已下載');
+  };
+
+  const generateSafeFilename = (exam: any): string => {
+    const parts = [];
+    if (exam.examCategory) parts.push(exam.examCategory);
+    if (exam.subjectName) parts.push(exam.subjectName);
+    if (exam.year) parts.push(`${exam.year}年`);
+    
+    let filename = parts.join('_');
+    
+    // 移除特殊字元
+    filename = filename.replace(/[<>:"/\\|?*]/g, '');
+    filename = filename.replace(/\s+/g, '_');
+    
+    // 限制長度
+    if (filename.length > 100) {
+      filename = filename.substring(0, 100);
+    }
+    
+    // 確保有檔名
+    if (!filename) {
+      filename = `考古題_${Date.now()}`;
+    }
+    
+    // 確保有 .pdf 副檔名
+    if (!filename.endsWith('.pdf')) {
+      filename += '.pdf';
+    }
+    
+    return filename;
   };
 
   return (
@@ -54,7 +153,7 @@ export default function GaodianPublicExam() {
       <div className="mb-8">
         <h1 className="text-3xl font-bold mb-2">高點公職考古題</h1>
         <p className="text-muted-foreground">
-          從高點網站複製網頁原始碼，系統將自動解析 PDF 連結並生成 IDM 下載檔案
+          從高點網站複製網頁原始碼，系統將自動解析 PDF 連結並生成下載檔案
         </p>
       </div>
 
@@ -74,7 +173,7 @@ export default function GaodianPublicExam() {
               <li>在網頁上按右鍵 → 選擇「檢視網頁原始碼」（或按 Ctrl+U）</li>
               <li>全選（Ctrl+A）並複製（Ctrl+C）所有原始碼</li>
               <li>貼上到下方的文字框中，點擊「解析 HTML」按鈕</li>
-              <li>下載生成的 TXT 檔案，使用 IDM 批次下載所有 PDF</li>
+              <li>下載生成的 TXT 檔案，使用 FDM 或 aria2 批次下載所有 PDF</li>
             </ol>
           </CardContent>
         </Card>
@@ -91,10 +190,9 @@ export default function GaodianPublicExam() {
               </div>
               <div className="flex gap-2">
                 <Button
-                  onClick={handleParse}
-                  disabled={parseHtmlMutation.isPending || !htmlContent.trim()}
+                  onClick={handleParseHtml}
+                  disabled={!htmlContent.trim()}
                 >
-                  {parseHtmlMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                   <FileText className="mr-2 h-4 w-4" />
                   解析 HTML
                 </Button>
@@ -103,7 +201,6 @@ export default function GaodianPublicExam() {
                   onClick={() => {
                     setHtmlContent('');
                     setParsedExams([]);
-                    setTxtContent('');
                   }}
                 >
                   清除
@@ -118,15 +215,6 @@ export default function GaodianPublicExam() {
               onChange={(e) => setHtmlContent(e.target.value)}
               className="min-h-[120px] font-mono text-sm"
             />
-
-            {parseHtmlMutation.isError && (
-              <Alert variant="destructive">
-                <AlertCircle className="h-4 w-4" />
-                <AlertDescription>
-                  解析失敗：{parseHtmlMutation.error.message}
-                </AlertDescription>
-              </Alert>
-            )}
           </CardContent>
         </Card>
 
@@ -143,7 +231,7 @@ export default function GaodianPublicExam() {
                 </div>
                 <Button onClick={handleDownloadTxt}>
                   <Download className="mr-2 h-4 w-4" />
-                  下載 TXT（供 IDM 使用）
+                  下載 TXT（供 FDM/aria2 使用）
                 </Button>
               </div>
             </CardHeader>
