@@ -30,6 +30,9 @@ import {
   X,
   Check,
   Edit2,
+  Lightbulb,
+  Target,
+  BookOpen,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useRoute } from "wouter";
@@ -1260,6 +1263,55 @@ export default function Chat() {
                 toast.error(error);
               }}
             />
+            
+            {/* 蘇格拉底式教學模式的提示/引導/幫助按鈕 */}
+            {teachingMode === "socratic" && (
+              <>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setHintLevel("subtle");
+                    handleSendMessage("請給我一些提示");
+                  }}
+                  disabled={sendMessageMutation.isPending || isUploadingFiles}
+                  title="獲得輕微的提示，幫助思考方向"
+                  className="gap-1"
+                >
+                  <Lightbulb className="w-4 h-4" />
+                  <span className="hidden sm:inline">提示</span>
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setHintLevel("medium");
+                    handleSendMessage("請給我更多引導");
+                  }}
+                  disabled={sendMessageMutation.isPending || isUploadingFiles}
+                  title="獲得更多的引導，逐步接近答案"
+                  className="gap-1"
+                >
+                  <Target className="w-4 h-4" />
+                  <span className="hidden sm:inline">引導</span>
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setHintLevel("detailed");
+                    handleSendMessage("請給我完整的解答");
+                  }}
+                  disabled={sendMessageMutation.isPending || isUploadingFiles}
+                  title="獲得完整的解答和答案"
+                  className="gap-1"
+                >
+                  <BookOpen className="w-4 h-4" />
+                  <span className="hidden sm:inline">幫助</span>
+                </Button>
+              </>
+            )}
+            
             <div className="flex-1" />
             <Button
               onClick={() => handleSendMessage()}
