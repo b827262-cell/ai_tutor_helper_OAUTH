@@ -4,8 +4,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
-import { Download, Search, BookOpen, GraduationCap, Star } from "lucide-react";
+import { Download, Search, BookOpen, GraduationCap, Star, CheckCircle2, XCircle, Loader2, Edit } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast as showToast } from "sonner";
 import { AdminNavbar } from "@/components/AdminNavbar";
@@ -41,10 +43,20 @@ function generateSafeFilename(title: string, schoolName?: string): string {
   return filename;
 }
 
+type PdfLink = {
+  title: string;
+  url: string;
+  validationStatus?: 'idle' | 'checking' | 'valid' | 'invalid';
+  validationError?: string;
+};
+
 export default function GraduateExamBrowser() {
   const [examType, setExamType] = useState<'master' | 'transfer'>('master');
   const [searchKeyword, setSearchKeyword] = useState("");
   const [searchInput, setSearchInput] = useState("");
+  const [selectedSchool, setSelectedSchool] = useState<any>(null);
+  const [pdfLinks, setPdfLinks] = useState<PdfLink[]>([]);
+  const [showLinksDialog, setShowLinksDialog] = useState(false);
 
   // 獲取學校列表
   const { data: rawSchools, isLoading } = trpc.graduateExam.getSchools.useQuery({
@@ -182,6 +194,98 @@ export default function GraduateExamBrowser() {
     }
   };
 
+  // 驗證單個 PDF 網址
+  const validatePdfUrl = async (url: string): Promise<{ valid: boolean; error?: string }> => {
+    try {
+      const response = await fetch(url, { method: 'HEAD', mode: 'no-cors' });
+      return { valid: true };
+    } catch (error) {
+      return { valid: false, error: '無法訪問此網址' };
+    }
+  };
+
+  // 驗證所有 PDF 網址
+  const handleValidateUrls = async () => {
+    showToast.info('正在驗證 PDF 網址...');
+
+    // 更新所有連結狀態為 checking
+    setPdfLinks(prev => prev.map(link => ({ ...link, validationStatus: 'checking' as const })));
+
+    // 批次驗證
+    const results = await Promise.all(
+      pdfLinks.map(async (link, index) => {
+        const result = await validatePdfUrl(link.url);
+        return { index, ...result };
+      })
+    );
+
+    // 更新驗證結果
+    setPdfLinks(prev => prev.map((link, index) => {
+      const result = results[index];
+      return {
+        ...link,
+        validationStatus: result.valid ? 'valid' as const : 'invalid' as const,
+        validationError: result.error,
+      };
+    }));
+
+    const validCount = results.filter(r => r.valid).length;
+    const invalidCount = results.length - validCount;
+
+    if (invalidCount === 0) {
+      showToast.success(`所有 ${validCount} 個網址都有效`);
+    } else {
+      showToast.warning(`驗證完成：${validCount} 個有效，${invalidCount} 個無效`);
+    }
+  };
+
+  // 更新 PDF 網址
+  const handleUpdatePdfUrl = (index: number, newUrl: string) => {
+    setPdfLinks(prev => prev.map((link, i) => 
+      i === index ? { ...link, url: newUrl, validationStatus: 'idle' as const } : link
+    ));
+  };
+
+  // 下載 TXT 檔案
+  const handleDownloadTxt = () => {
+    if (!selectedSchool) return;
+
+    // 生成 TXT 檔案內容（aria2 格式：URL + 換行 + out=檔名 + 空行）
+    const txtContent = [
+      `# ${selectedSchool.schoolName} 考古題 PDF 連結`,
+      `# 總共：${pdfLinks.length} 個檔案`,
+      `# 爬取時間：${new Date().toLocaleString('zh-TW')}`,
+      `# 來源網址：${selectedSchool.websiteUrl}`,
+      `# 使用方法：`,
+      `#   1. 在 FDM 中點選「新增下載」→「輸入 URL 或選擇 Torrent 檔案」→「Browse...」`,
+      `#   2. 選擇此 TXT 檔案，FDM 會自動讀取所有 URL 並使用建議的檔名`,
+      `#   3. 或者使用 aria2 下載器：aria2c -i 此檔案路徑.txt`,
+      '',
+      ...pdfLinks.flatMap((link) => {
+        const filename = generateSafeFilename(link.title, selectedSchool.schoolName);
+        return [
+          link.url,
+          `out=${filename}`,
+          '', // 空行分隔
+        ];
+      }),
+    ].join('\n');
+
+    // 創建 Blob 並下載
+    const blob = new Blob([txtContent], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${selectedSchool.schoolName}_考古題連結_${new Date().toISOString().split('T')[0]}.txt`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+
+    showToast.success(`已下載 ${pdfLinks.length} 個 PDF 連結`);
+    setShowLinksDialog(false);
+  };
+
   const handleDownloadLinks = async (school: any) => {
     try {
       showToast.info(`正在從 ${school.schoolName} 網站爬取 PDF 連結，請稍候...`);
@@ -192,49 +296,20 @@ export default function GraduateExamBrowser() {
         schoolName: school.schoolName,
       });
 
-      // 調試：輸出 API 返回結果
-      console.log('API 返回結果:', result);
-      console.log('result.success:', result.success);
-      console.log('result.links.length:', result.links?.length);
-
       if (!result.success || result.links.length === 0) {
         showToast.error(result.error || "未找到 PDF 連結");
         return;
       }
 
-      // 生成 TXT 檔案內容（aria2 格式：URL + 換行 + out=檔名 + 空行）
-      const txtContent = [
-        `# ${school.schoolName} 考古題 PDF 連結`,
-        `# 總共：${result.total} 個檔案`,
-        `# 爬取時間：${new Date().toLocaleString('zh-TW')}`,
-        `# 來源網址：${school.websiteUrl}`,
-        `# 使用方法：`,
-        `#   1. 在 FDM 中點選「新增下載」→「輸入 URL 或選擇 Torrent 檔案」→「Browse...」`,
-        `#   2. 選擇此 TXT 檔案，FDM 會自動讀取所有 URL 並使用建議的檔名`,
-        `#   3. 或者使用 aria2 下載器：aria2c -i 此檔案路徑.txt`,
-        '',
-        ...result.links.flatMap((link: { title: string; url: string }) => {
-          const filename = generateSafeFilename(link.title, school.schoolName);
-          return [
-            link.url,
-            `out=${filename}`,
-            '', // 空行分隔
-          ];
-        }),
-      ].join('\n');
+      // 設置選中的學校和 PDF 連結
+      setSelectedSchool(school);
+      setPdfLinks(result.links.map((link: { title: string; url: string }) => ({
+        ...link,
+        validationStatus: 'idle' as const,
+      })));
+      setShowLinksDialog(true);
 
-      // 創建 Blob 並下載
-      const blob = new Blob([txtContent], { type: 'text/plain;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `${school.schoolName}_考古題連結_${new Date().toISOString().split('T')[0]}.txt`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-
-      showToast.success(`已下載 ${result.total} 個 PDF 連結`);
+      showToast.success(`已找到 ${result.total} 個 PDF 連結`);
     } catch (error) {
       console.error('下載連結失敗:', error);
       showToast.error("下載失敗，請稍後再試");
@@ -400,6 +475,80 @@ export default function GraduateExamBrowser() {
           <p>4. 下載完成後，會得到一個 TXT 檔案，包含所有考古題 PDF 的連結列表</p>
         </CardContent>
       </Card>
+
+      {/* PDF 連結編輯和驗證對話框 */}
+      <Dialog open={showLinksDialog} onOpenChange={setShowLinksDialog}>
+        <DialogContent className="max-w-4xl max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>{selectedSchool?.schoolName} - PDF 連結列表</DialogTitle>
+            <DialogDescription>
+              共 {pdfLinks.length} 個 PDF 檔案。您可以編輯網址、驗證有效性，然後下載 TXT 檔案。
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4">
+            {/* 驗證按鈕 */}
+            <div className="flex justify-end">
+              <Button onClick={handleValidateUrls} variant="outline">
+                <CheckCircle2 className="mr-2 h-4 w-4" />
+                驗證所有網址
+              </Button>
+            </div>
+
+            {/* PDF 連結表格 */}
+            <div className="border rounded-md">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="w-[50px]">#</TableHead>
+                    <TableHead className="w-[200px]">標題</TableHead>
+                    <TableHead>PDF 網址</TableHead>
+                    <TableHead className="w-[80px]">狀態</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {pdfLinks.map((link, index) => (
+                    <TableRow key={index}>
+                      <TableCell>{index + 1}</TableCell>
+                      <TableCell className="font-medium">{link.title}</TableCell>
+                      <TableCell>
+                        <Input
+                          value={link.url}
+                          onChange={(e) => handleUpdatePdfUrl(index, e.target.value)}
+                          className="font-mono text-xs"
+                        />
+                      </TableCell>
+                      <TableCell>
+                        {link.validationStatus === 'checking' && (
+                          <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+                        )}
+                        {link.validationStatus === 'valid' && (
+                          <CheckCircle2 className="h-5 w-5 text-green-500" />
+                        )}
+                        {link.validationStatus === 'invalid' && (
+                          <div className="flex items-center gap-1">
+                            <XCircle className="h-5 w-5 text-red-500" />
+                          </div>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowLinksDialog(false)}>
+              取消
+            </Button>
+            <Button onClick={handleDownloadTxt}>
+              <Download className="mr-2 h-4 w-4" />
+              下載 TXT 檔案
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
     </>
   );
