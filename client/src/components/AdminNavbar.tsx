@@ -18,7 +18,7 @@ export function AdminNavbar() {
   const navItems = [
     { path: "/admin", label: "管理員後台", icon: Home, permission: "view_dashboard" },
     { path: "/admin/categories", label: "類科管理", icon: null, permission: "manage_categories" },
-    { path: "/admin", label: "問題管理", icon: BookOpen, permission: "view_student_questions" },
+    { path: "/admin/questions", label: "問題管理", icon: BookOpen, permission: "view_student_questions" },
     { path: "/admin/exam-questions", label: "考題管理", icon: BookOpen, permission: "view_exam_questions" },
     { path: "/admin/knowledge-base", label: "知識庫管理", icon: BookOpen, permission: "view_knowledge_base" },
     { path: "/admin/feedback", label: "意見回饋", icon: MessageSquare, permission: "view_feedback" },
