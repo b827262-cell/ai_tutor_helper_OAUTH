@@ -1,0 +1,9 @@
+{
+  "query": "CREATE TABLE IF NOT EXISTS `gaodian_pdf_links_cache` (\n  `id` INT AUTO_INCREMENT PRIMARY KEY,\n  `cacheKey` VARCHAR(255) NOT NULL UNIQUE,\n  `examType` ENUM('public_service', 'graduate_school') NOT NULL,\n  `year` INT,\n  `page` INT,\n  `keyword` VARCHAR(100),\n  `links` JSON NOT NULL,\n  `total` INT NOT NULL,\n  `success` TINYINT NOT NULL,\n  `error` TEXT,\n  `crawledAt` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,\n  `expiresAt` TIMESTAMP NOT NULL,\n  INDEX `examType_idx` (`examType`),\n  INDEX `year_idx` (`year`),\n  INDEX `expiresAt_idx` (`expiresAt`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute CREATE TABLE IF NOT EXISTS `gaodian_pdf_links_cache` (\n  `id` INT AUTO_INCREMENT PRIMARY KEY,\n  `cacheKey` VARCHAR(255) NOT NULL UNIQUE,\n  `examType` ENUM('public_service', 'graduate_school') NOT NULL,\n  `year` INT,\n  `page` INT,\n  `keyword` VARCHAR(100),\n  `links` JSON NOT NULL,\n  `total` INT NOT NULL,\n  `success` TINYINT NOT NULL,\n  `error` TEXT,\n  `crawledAt` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,\n  `expiresAt` TIMESTAMP NOT NULL,\n  INDEX `examType_idx` (`examType`),\n  INDEX `year_idx` (`year`),\n  INDEX `expiresAt_idx` (`expiresAt`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1754
+}

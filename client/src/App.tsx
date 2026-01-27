@@ -33,6 +33,8 @@ import BannerManagement from "./pages/BannerManagement";
 import ExamDownloader from "./pages/ExamDownloader";
 import GraduateExamBrowser from "./pages/GraduateExamBrowser";
 import PdfEditor from "./pages/PdfEditor";
+import GaodianPublicExam from "./pages/GaodianPublicExam";
+import GaodianGraduateExam from "./pages/GaodianGraduateExam";
 import Navbar from "./components/Navbar";
 
 
@@ -67,6 +69,8 @@ function Router() {
       <Route path="/admin/exam-downloader" component={ExamDownloader} />
       <Route path="/graduate-exam" component={GraduateExamBrowser} />
       <Route path="/pdf-editor" component={PdfEditor} />
+      <Route path="/gaodian-public" component={GaodianPublicExam} />
+      <Route path="/gaodian-graduate" component={GaodianGraduateExam} />
 
       <Route path="/wrong-questions" component={WrongQuestions} />
       <Route path={"/404"} component={NotFound} />

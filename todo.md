@@ -426,3 +426,90 @@
 - [x] 在 Array 和 Object 格式的選項中都添加預覽按鈕
 - [x] 實作預覽對話框（顯示用戶實際看到的畫面）
 - [ ] 測試預覽功能
+
+## 研究所考古題爬蟲修復（2026/01/27）
+
+### 診斷空 TXT 檔案問題
+- [ ] 在前端添加 console.log 檢查 API 回應
+- [ ] 檢查 result.links 是否為空陣列
+- [ ] 檢查 result.success 是否為 false
+- [ ] 檢查後端 fetchPdfLinksFromUrl 函數的返回值
+- [ ] 測試爬蟲邏輯，確認是否正確抓取 PDF 連結
+- [ ] 修復問題並重新測試
+
+## 連結檢查器功能（2026/01/27）
+
+### 學校名稱可點擊
+- [ ] 將學校名稱改為可點擊的連結
+- [ ] 點擊後在新分頁開啟學校考古題網站
+- [ ] 添加外部連結圖標提示
+
+### URL 編輯功能
+- [ ] 在學校卡片中添加「編輯 URL」按鈕
+- [ ] 彈出對話框讓用戶修改考古題網站 URL
+- [ ] 實作後端 API：updateSchoolUrl
+- [ ] 儲存修改後的 URL 到資料庫
+- [ ] 更新前端顯示
+
+### 測試下載按鈕
+- [ ] 在學校卡片中添加「測試下載」按鈕
+- [ ] 實作後端 API：testPdfLinks（檢查連結有效性）
+- [ ] 顯示測試結果（成功/失敗數量、錯誤訊息）
+- [ ] 添加載入動畫和進度提示
+
+## 選項預覽功能測試（2026/01/27）
+
+- [ ] 上傳測試考題 PDF
+- [ ] 拆解 PDF 為結構化題目
+- [ ] 進入題目編輯頁面
+- [ ] 點擊選項預覽按鈕（眼睛圖標）
+- [ ] 驗證預覽對話框顯示正確
+- [ ] 檢查 HTML、LaTeX、圖片渲染效果
+- [ ] 確認關閉按鈕功能正常
+
+## 高點考古題管理功能（2026/01/27）
+
+### 階段一：瀏覽網站並了解結構
+- [ ] 瀏覽 https://goldensun.get.com.tw/exam/List.aspx（高點考古題）
+- [ ] 瀏覽 https://master.get.com.tw/exam/List.aspx（高點研究所）
+- [ ] 分析頁面結構和 PDF 連結格式
+- [ ] 確認是否有答案和解析的 PDF
+- [ ] 記錄爬蟲需求
+
+### 階段二：設計資料庫 Schema
+- [x] 新增 gaodian_exams 表（高點考古題）
+- [x] 新增 gaodian_pdf_links_cache 表（PDF 連結快取）
+- [x] 更新 exam_questions 表，新增 detailedAnswer、examPointReference、gaodianExamId 欄位
+- [x] 執行資料庫遷移
+### 階段三：實作 HTML 解析功能（貼上網頁原始碼）
+- [x] 實作 parseGaodianPublicHtml 和 parseGaodianGraduateHtml 函數
+- [x] 生成 IDM 下載用的 TXT 檔案（每行一個 URL）
+- [x] 支援公職考試和研究所兩種網頁格式
+- [x] 添加 tRPC API 端點（parsePublicHtml, parseGraduateHtml）
+- [x] 測試 HTML 解析功能（所有測試通過）
+
+### 階段四：增強 PDF 拆解功能
+- [ ] 修改 PDF 拆解 API，支援答案 PDF 輸入
+- [ ] 修改 PDF 拆解 API，支援解析 PDF 輸入
+- [ ] 更新 LLM prompt，識別答案和解析內容
+- [ ] 將答案和解析儲存到 exam_questions 表
+- [ ] 測試拆解功能
+
+### 階段五：前端實作
+- [ ] 在導覽列新增「高點考古題」項目
+- [ ] 創建 GaodianExamBrowser.tsx 頁面
+- [ ] 顯示高點考古題和高點研究所兩個 Tab
+- [ ] 實作爬蟲和下載功能
+- [ ] 在考題管理頁面顯示答案和解析
+- [ ] 在題目編輯器顯示答案和解析欄位
+- [ ] 測試前端功能
+
+### 階段四：新增前端導覽列和搜尋頁面
+- [x] 在導覽列中添加「高點考古題」選項
+- [x] 創建 GaodianPublicExam.tsx 頁面（公職考試）
+- [x] 創建 GaodianGraduateExam.tsx 頁面（研究所）
+- [x] 實作 HTML 貼上表單
+- [x] 顯示解析結果列表（表格顯示）
+- [x] 添加 TXT 下載功能（供 IDM 使用）
+- [x] 添加路由到 App.tsx
+- [x] 測試功能（後端測試通過）

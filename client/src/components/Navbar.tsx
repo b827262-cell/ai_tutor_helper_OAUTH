@@ -128,6 +128,12 @@ export default function Navbar() {
                   <DropdownMenuItem onClick={() => setLocation("/admin")}>
                     管理後台
                   </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => setLocation("/gaodian-public")}>
+                    高點公職考古題
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => setLocation("/gaodian-graduate")}>
+                    高點研究所考古題
+                  </DropdownMenuItem>
                   <DropdownMenuSeparator />
                 </>
               )}

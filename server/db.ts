@@ -622,6 +622,12 @@ import {
   userQuestionStats,
   UserQuestionStats,
   InsertUserQuestionStats,
+  gaodianExams,
+  GaodianExam,
+  InsertGaodianExam,
+  gaodianPdfLinksCache,
+  GaodianPdfLinksCache,
+  InsertGaodianPdfLinksCache,
 } from "../drizzle/schema";
 
 /**
@@ -3959,9 +3965,13 @@ export async function getGraduateSchools(filters?: {
   offset?: number;
 }): Promise<GraduateSchool[]> {
   const db = await getDb();
-  if (!db) return [];
+  if (!db) {
+    console.error('getGraduateSchools: 資料庫連接失敗');
+    return [];
+  }
 
   const { examType, searchKeyword, limit = 100, offset = 0 } = filters || {};
+  console.log('getGraduateSchools 查詢參數:', { examType, searchKeyword, limit, offset });
 
   let query = db.select().from(graduateSchools);
 
@@ -3980,7 +3990,9 @@ export async function getGraduateSchools(filters?: {
   // 排序和分頁
   query = query.orderBy(graduateSchools.schoolName).limit(limit).offset(offset) as any;
 
-  return await query;
+  const results = await query;
+  console.log(`getGraduateSchools 查詢結果：找到 ${results.length} 所學校`);
+  return results;
 }
 
 /**
@@ -4296,6 +4308,7 @@ export async function fetchPdfLinksFromUrl(url: string, schoolName: string): Pro
     }
 
     const html = await response.text();
+    console.log(`網頁內容長度：${html.length} 字元`);
 
     // 使用正則表達式提取 PDF 連結
     // 匹配 <a> 標籤中包含 .pdf 的 href 屬性
@@ -4326,6 +4339,11 @@ export async function fetchPdfLinksFromUrl(url: string, schoolName: string): Pro
         title: detailedTitle || '未命名',
         url: pdfUrl,
       });
+    }
+
+    console.log(`爬取完成：找到 ${links.length} 個 PDF 連結`);
+    if (links.length > 0) {
+      console.log('第一個連結：', links[0]);
     }
 
     // 儲存到快取
@@ -4449,4 +4467,447 @@ export async function getGraduateSchoolFavorites(userId: number) {
     .orderBy(desc(graduateSchoolFavorites.createdAt));
   
   return favorites;
+}
+
+
+// ==================== 高點考古題相關函數 ====================
+
+/**
+ * 爬取高點考古題列表（公職考試）- 使用 Puppeteer
+ */
+export async function fetchGaodianPublicExams(params: {
+  year?: number;
+  page?: number;
+  keyword?: string;
+}): Promise<{
+  success: boolean;
+  exams: Array<{
+    examCategory: string;
+    subjectName: string;
+    year: number;
+    pdfUrl: string;
+  }>;
+  total: number;
+  error?: string;
+}> {
+  const db = await getDb();
+  if (!db) {
+    return {
+      success: false,
+      exams: [],
+      total: 0,
+      error: 'Database not available',
+    };
+  }
+
+  const { year, page = 1, keyword } = params;
+  const cacheKey = `public_service_${year || 'all'}_${page}_${keyword || 'none'}`;
+
+  try {
+    // 先嘗試從快取中獲取
+    const [cache] = await db
+      .select()
+      .from(gaodianPdfLinksCache)
+      .where(
+        and(
+          eq(gaodianPdfLinksCache.cacheKey, cacheKey),
+          gt(gaodianPdfLinksCache.expiresAt, new Date()) // 未過期
+        )
+      )
+      .limit(1);
+
+    if (cache) {
+      console.log(`使用快取：${cacheKey}`);
+      return {
+        success: cache.success === 1,
+        exams: cache.links as any,
+        total: cache.total,
+        error: cache.error || undefined,
+      };
+    }
+
+    console.log(`爬取高點公職考古題：${cacheKey}`);
+    
+    // 構建 URL
+    let url = 'https://goldensun.get.com.tw/exam/List.aspx';
+    const urlParams = new URLSearchParams();
+    if (year) urlParams.append('year', year.toString());
+    if (page > 1) urlParams.append('page', page.toString());
+    if (keyword) urlParams.append('keyword', keyword);
+    
+    if (urlParams.toString()) {
+      url += '?' + urlParams.toString();
+    }
+
+    // 使用 fetch 獲取網頁內容
+    const response = await fetch(url);
+    if (!response.ok) {
+      const errorMsg = `無法訪問網站：HTTP ${response.status}`;
+      
+      // 儲存失敗結果到快取
+      const expiresAt = new Date();
+      expiresAt.setDate(expiresAt.getDate() + 1); // 失敗結果 1 天後過期
+
+      await db.insert(gaodianPdfLinksCache).values({
+        cacheKey,
+        examType: 'public_service',
+        year: year || null,
+        page,
+        keyword: keyword || null,
+        links: [] as any,
+        total: 0,
+        success: 0,
+        error: errorMsg,
+        crawledAt: new Date(),
+        expiresAt,
+      });
+      
+      return {
+        success: false,
+        exams: [],
+        total: 0,
+        error: errorMsg,
+      };
+    }
+
+    const html = await response.text();
+    console.log(`網頁內容長度：${html.length} 字元`);
+
+    // 使用正則表達式提取表格內容
+    // 匹配表格行：<tr>...</tr>
+    const rowRegex = /<tr[^>]*>[\s\S]*?<\/tr>/gi;
+    const rows = html.match(rowRegex) || [];
+    
+    const exams: Array<{
+      examCategory: string;
+      subjectName: string;
+      year: number;
+      pdfUrl: string;
+    }> = [];
+
+    for (const row of rows) {
+      // 跳過表頭
+      if (row.includes('<th') || row.includes('編號') || row.includes('考試類組')) {
+        continue;
+      }
+
+      // 提取表格單元格
+      const cellRegex = /<td[^>]*>([\s\S]*?)<\/td>/gi;
+      const cells: string[] = [];
+      let cellMatch;
+      
+      while ((cellMatch = cellRegex.exec(row)) !== null) {
+        // 移除 HTML 標籤，保留文字內容
+        const cellText = cellMatch[1].replace(/<[^>]*>/g, '').trim();
+        cells.push(cellText);
+      }
+
+      // 表格結構：編號 | 考試類組 | 考試科目 | 年度 | 下載
+      if (cells.length >= 5) {
+        const examCategory = cells[1];
+        const subjectName = cells[2];
+        const yearStr = cells[3];
+        
+        // 提取 PDF 連結
+        const linkMatch = row.match(/href=["']([^"']*\.pdf[^"']*)["']/i);
+        if (linkMatch) {
+          let pdfUrl = linkMatch[1];
+          
+          // 處理相對路徑
+          if (!pdfUrl.startsWith('http')) {
+            const baseUrl = new URL(url);
+            if (pdfUrl.startsWith('/')) {
+              pdfUrl = `${baseUrl.protocol}//${baseUrl.host}${pdfUrl}`;
+            } else {
+              pdfUrl = `${baseUrl.protocol}//${baseUrl.host}${baseUrl.pathname.replace(/[^/]*$/, '')}${pdfUrl}`;
+            }
+          }
+
+          exams.push({
+            examCategory,
+            subjectName,
+            year: parseInt(yearStr) || year || new Date().getFullYear(),
+            pdfUrl,
+          });
+        }
+      }
+    }
+
+    console.log(`爬取完成：找到 ${exams.length} 筆考古題`);
+    if (exams.length > 0) {
+      console.log('第一筆考古題：', exams[0]);
+    }
+
+    // 儲存到快取
+    const expiresAt = new Date();
+    expiresAt.setDate(expiresAt.getDate() + 7); // 7 天後過期
+
+    await db.insert(gaodianPdfLinksCache).values({
+      cacheKey,
+      examType: 'public_service',
+      year: year || null,
+      page,
+      keyword: keyword || null,
+      links: exams as any,
+      total: exams.length,
+      success: 1,
+      crawledAt: new Date(),
+      expiresAt,
+    });
+
+    return {
+      success: true,
+      exams,
+      total: exams.length,
+    };
+  } catch (error: any) {
+    // 儲存失敗結果到快取
+    const expiresAt = new Date();
+    expiresAt.setDate(expiresAt.getDate() + 1); // 失敗結果 1 天後過期
+
+    await db.insert(gaodianPdfLinksCache).values({
+      cacheKey,
+      examType: 'public_service',
+      year: year || null,
+      page,
+      keyword: keyword || null,
+      links: [] as any,
+      total: 0,
+      success: 0,
+      error: error.message || '未知錯誤',
+      crawledAt: new Date(),
+      expiresAt,
+    });
+    
+    console.error('爬取高點公職考古題失敗:', error);
+    return {
+      success: false,
+      exams: [],
+      total: 0,
+      error: error.message || '未知錯誤',
+    };
+  }
+}
+
+/**
+ * 爬取高點研究所考古題列表
+ */
+export async function fetchGaodianGraduateExams(params: {
+  year?: number;
+  page?: number;
+  keyword?: string;
+}): Promise<{
+  success: boolean;
+  exams: Array<{
+    schoolName: string;
+    departmentName: string;
+    subjectName: string;
+    year: number;
+    pdfUrl: string;
+  }>;
+  total: number;
+  error?: string;
+}> {
+  const db = await getDb();
+  if (!db) {
+    return {
+      success: false,
+      exams: [],
+      total: 0,
+      error: 'Database not available',
+    };
+  }
+
+  const { year, page = 1, keyword } = params;
+  const cacheKey = `graduate_school_${year || 'all'}_${page}_${keyword || 'none'}`;
+
+  try {
+    // 先嘗試從快取中獲取
+    const [cache] = await db
+      .select()
+      .from(gaodianPdfLinksCache)
+      .where(
+        and(
+          eq(gaodianPdfLinksCache.cacheKey, cacheKey),
+          gt(gaodianPdfLinksCache.expiresAt, new Date()) // 未過期
+        )
+      )
+      .limit(1);
+
+    if (cache) {
+      console.log(`使用快取：${cacheKey}`);
+      return {
+        success: cache.success === 1,
+        exams: cache.links as any,
+        total: cache.total,
+        error: cache.error || undefined,
+      };
+    }
+
+    console.log(`爬取高點研究所考古題：${cacheKey}`);
+    
+    // 構建 URL
+    let url = 'https://master.get.com.tw/exam/List.aspx';
+    const urlParams = new URLSearchParams();
+    if (year) urlParams.append('year', year.toString());
+    if (page > 1) urlParams.append('page', page.toString());
+    if (keyword) urlParams.append('keyword', keyword);
+    
+    if (urlParams.toString()) {
+      url += '?' + urlParams.toString();
+    }
+
+    // 使用 fetch 獲取網頁內容
+    const response = await fetch(url);
+    if (!response.ok) {
+      const errorMsg = `無法訪問網站：HTTP ${response.status}`;
+      
+      // 儲存失敗結果到快取
+      const expiresAt = new Date();
+      expiresAt.setDate(expiresAt.getDate() + 1); // 失敗結果 1 天後過期
+
+      await db.insert(gaodianPdfLinksCache).values({
+        cacheKey,
+        examType: 'graduate_school',
+        year: year || null,
+        page,
+        keyword: keyword || null,
+        links: [] as any,
+        total: 0,
+        success: 0,
+        error: errorMsg,
+        crawledAt: new Date(),
+        expiresAt,
+      });
+      
+      return {
+        success: false,
+        exams: [],
+        total: 0,
+        error: errorMsg,
+      };
+    }
+
+    const html = await response.text();
+    console.log(`網頁內容長度：${html.length} 字元`);
+
+    // 使用正則表達式提取表格內容
+    const rowRegex = /<tr[^>]*>[\s\S]*?<\/tr>/gi;
+    const rows = html.match(rowRegex) || [];
+    
+    const exams: Array<{
+      schoolName: string;
+      departmentName: string;
+      subjectName: string;
+      year: number;
+      pdfUrl: string;
+    }> = [];
+
+    for (const row of rows) {
+      // 跳過表頭
+      if (row.includes('<th') || row.includes('編號') || row.includes('學校系所')) {
+        continue;
+      }
+
+      // 提取表格單元格
+      const cellRegex = /<td[^>]*>([\s\S]*?)<\/td>/gi;
+      const cells: string[] = [];
+      let cellMatch;
+      
+      while ((cellMatch = cellRegex.exec(row)) !== null) {
+        const cellText = cellMatch[1].replace(/<[^>]*>/g, '').trim();
+        cells.push(cellText);
+      }
+
+      // 表格結構：編號 | 學校系所 | 考試科目 | 年度 | 下載
+      if (cells.length >= 5) {
+        const schoolDept = cells[1]; // 例如：「私立長庚大學-資訊管理學系碩士班」
+        const subjectName = cells[2];
+        const yearStr = cells[3];
+        
+        // 分離學校名稱和系所名稱
+        const parts = schoolDept.split('-');
+        const schoolName = parts[0] || schoolDept;
+        const departmentName = parts[1] || '';
+        
+        // 提取 PDF 連結
+        const linkMatch = row.match(/href=["']([^"']*\.pdf[^"']*)["']/i);
+        if (linkMatch) {
+          let pdfUrl = linkMatch[1];
+          
+          // 處理相對路徑
+          if (!pdfUrl.startsWith('http')) {
+            const baseUrl = new URL(url);
+            if (pdfUrl.startsWith('/')) {
+              pdfUrl = `${baseUrl.protocol}//${baseUrl.host}${pdfUrl}`;
+            } else {
+              pdfUrl = `${baseUrl.protocol}//${baseUrl.host}${baseUrl.pathname.replace(/[^/]*$/, '')}${pdfUrl}`;
+            }
+          }
+
+          exams.push({
+            schoolName,
+            departmentName,
+            subjectName,
+            year: parseInt(yearStr) || year || new Date().getFullYear(),
+            pdfUrl,
+          });
+        }
+      }
+    }
+
+    console.log(`爬取完成：找到 ${exams.length} 筆考古題`);
+    if (exams.length > 0) {
+      console.log('第一筆考古題：', exams[0]);
+    }
+
+    // 儲存到快取
+    const expiresAt = new Date();
+    expiresAt.setDate(expiresAt.getDate() + 7); // 7 天後過期
+
+    await db.insert(gaodianPdfLinksCache).values({
+      cacheKey,
+      examType: 'graduate_school',
+      year: year || null,
+      page,
+      keyword: keyword || null,
+      links: exams as any,
+      total: exams.length,
+      success: 1,
+      crawledAt: new Date(),
+      expiresAt,
+    });
+
+    return {
+      success: true,
+      exams,
+      total: exams.length,
+    };
+  } catch (error: any) {
+    // 儲存失敗結果到快取
+    const expiresAt = new Date();
+    expiresAt.setDate(expiresAt.getDate() + 1); // 失敗結果 1 天後過期
+
+    await db.insert(gaodianPdfLinksCache).values({
+      cacheKey,
+      examType: 'graduate_school',
+      year: year || null,
+      page,
+      keyword: keyword || null,
+      links: [] as any,
+      total: 0,
+      success: 0,
+      error: error.message || '未知錯誤',
+      crawledAt: new Date(),
+      expiresAt,
+    });
+    
+    console.error('爬取高點研究所考古題失敗:', error);
+    return {
+      success: false,
+      exams: [],
+      total: 0,
+      error: error.message || '未知錯誤',
+    };
+  }
 }

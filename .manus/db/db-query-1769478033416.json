@@ -1,0 +1,40 @@
+{
+  "query": "SELECT id, schoolName, websiteUrl, examType FROM graduate_schools LIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, schoolName, websiteUrl, examType FROM graduate_schools LIMIT 5;",
+  "rows": [
+    {
+      "id": "1",
+      "schoolName": "國立臺灣大學",
+      "websiteUrl": "https://exam.lib.ntu.edu.tw/graduate",
+      "examType": "master"
+    },
+    {
+      "id": "2",
+      "schoolName": "國立政治大學",
+      "websiteUrl": "https://www.lib.nccu.edu.tw/p/426-1000-3.php?Lang=zh-tw",
+      "examType": "master"
+    },
+    {
+      "id": "3",
+      "schoolName": "國立清華大學",
+      "websiteUrl": "https://www.lib.nthu.edu.tw/library/department/lrs/exam/",
+      "examType": "master"
+    },
+    {
+      "id": "4",
+      "schoolName": "國立中山大學",
+      "websiteUrl": "https://lis.nsysu.edu.tw/p/412-1001-6014.php?Lang=zh-tw",
+      "examType": "master"
+    },
+    {
+      "id": "5",
+      "schoolName": "國立中央大學",
+      "websiteUrl": "https://rapid.lib.ncu.edu.tw/cexamn/",
+      "examType": "master"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tschoolName\twebsiteUrl\texamType\n1\t國立臺灣大學\thttps://exam.lib.ntu.edu.tw/graduate\tmaster\n2\t國立政治大學\thttps://www.lib.nccu.edu.tw/p/426-1000-3.php?Lang=zh-tw\tmaster\n3\t國立清華大學\thttps://www.lib.nthu.edu.tw/library/department/lrs/exam/\tmaster\n4\t國立中山大學\thttps://lis.nsysu.edu.tw/p/412-1001-6014.php?Lang=zh-tw\tmaster\n5\t國立中央大學\thttps://rapid.lib.ncu.edu.tw/cexamn/\tmaster\n",
+  "stderr": "",
+  "execution_time_ms": 1517
+}

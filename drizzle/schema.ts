@@ -264,8 +264,13 @@ export const examQuestions = mysqlTable("exam_questions", {
   // 解析
   explanation: text("explanation"),
   
+  // 高點考古題專用欄位
+  detailedAnswer: text("detailedAnswer"), // 詳細答案（高點考古題的「試題詳析」）
+  examPointReference: text("examPointReference"), // 考點命中（高點考古題的「考點命中」）
+  
   // 來源資訊
   sourceUrl: text("sourceUrl"),
+  gaodianExamId: int("gaodianExamId"), // 高點考古題 ID（如果來自高點）
   
   // 審核狀態
   status: mysqlEnum("status", ["pending", "approved", "rejected"]).default("pending").notNull(),
@@ -1192,3 +1197,94 @@ export const graduateExamDownloads = mysqlTable("graduate_exam_downloads", {
 
 export type GraduateExamDownload = typeof graduateExamDownloads.$inferSelect;
 export type InsertGraduateExamDownload = typeof graduateExamDownloads.$inferInsert;
+
+// ==================== 高點考古題系統 ====================
+
+// 高點考古題表（存儲高點公職和研究所考古題）
+export const gaodianExams = mysqlTable("gaodian_exams", {
+  id: int("id").autoincrement().primaryKey(),
+  
+  // 基本資訊
+  examType: mysqlEnum("examType", ["public_service", "graduate_school"]).notNull(), // 考試類型：公職、研究所
+  year: int("year").notNull(), // 年度（西元年）
+  
+  // 公職考試資訊
+  examCategory: varchar("examCategory", { length: 100 }), // 考試類組（例如：地方政府特考四等-土木工程）
+  
+  // 研究所考試資訊
+  schoolName: varchar("schoolName", { length: 100 }), // 學校名稱（研究所用）
+  departmentName: varchar("departmentName", { length: 100 }), // 系所名稱（研究所用）
+  
+  // 科目資訊
+  subjectName: varchar("subjectName", { length: 100 }).notNull(), // 科目名稱
+  
+  // PDF 連結
+  pdfUrl: text("pdfUrl").notNull(), // 題目 PDF 連結（包含題目+答案+解析）
+  
+  // 檔案資訊（如果已下載）
+  fileKey: text("fileKey"), // S3 檔案 key
+  fileUrl: text("fileUrl"), // S3 URL
+  
+  // 拆解狀態
+  parseStatus: mysqlEnum("parseStatus", ["not_started", "in_progress", "completed", "failed"]).default("not_started").notNull(),
+  parsedAt: timestamp("parsedAt"), // 拆解時間
+  parseError: text("parseError"), // 拆解錯誤訊息
+  
+  // 統計資訊
+  questionCount: int("questionCount").default(0), // 題目數量
+  
+  // 時間戳記
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (table) => ({
+  examTypeIdx: index("examType_idx").on(table.examType),
+  yearIdx: index("year_idx").on(table.year),
+  examCategoryIdx: index("examCategory_idx").on(table.examCategory),
+  schoolNameIdx: index("schoolName_idx").on(table.schoolName),
+  subjectNameIdx: index("subjectName_idx").on(table.subjectName),
+}));
+
+export type GaodianExam = typeof gaodianExams.$inferSelect;
+export type InsertGaodianExam = typeof gaodianExams.$inferInsert;
+
+// 高點 PDF 連結快取表（快取爬取的 PDF 連結列表）
+export const gaodianPdfLinksCache = mysqlTable("gaodian_pdf_links_cache", {
+  id: int("id").autoincrement().primaryKey(),
+  
+  // 快取鍵（用於識別不同的查詢）
+  cacheKey: varchar("cacheKey", { length: 255 }).notNull().unique(), // 例如：public_service_114_page_1
+  
+  // 考試類型
+  examType: mysqlEnum("examType", ["public_service", "graduate_school"]).notNull(),
+  
+  // 查詢參數
+  year: int("year"), // 年度
+  page: int("page"), // 頁碼
+  keyword: varchar("keyword", { length: 100 }), // 搜尋關鍵字
+  
+  // 爬取結果
+  links: json("links").$type<Array<{
+    examCategory?: string; // 考試類組（公職用）
+    schoolName?: string; // 學校名稱（研究所用）
+    departmentName?: string; // 系所名稱（研究所用）
+    subjectName: string; // 科目名稱
+    year: number; // 年度
+    pdfUrl: string; // PDF 連結
+  }>>().notNull(),
+  total: int("total").notNull(), // 總筆數
+  
+  // 爬取狀態
+  success: tinyint("success").notNull(), // 1: 成功, 0: 失敗
+  error: text("error"), // 錯誤訊息
+  
+  // 時間戳記
+  crawledAt: timestamp("crawledAt").defaultNow().notNull(),
+  expiresAt: timestamp("expiresAt").notNull(), // 過期時間（7天後）
+}, (table) => ({
+  examTypeIdx: index("examType_idx").on(table.examType),
+  yearIdx: index("year_idx").on(table.year),
+  expiresAtIdx: index("expiresAt_idx").on(table.expiresAt),
+}));
+
+export type GaodianPdfLinksCache = typeof gaodianPdfLinksCache.$inferSelect;
+export type InsertGaodianPdfLinksCache = typeof gaodianPdfLinksCache.$inferInsert;

@@ -1,0 +1,18 @@
+{
+  "query": "SELECT examType, COUNT(*) as count FROM graduate_schools GROUP BY examType;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT examType, COUNT(*) as count FROM graduate_schools GROUP BY examType;",
+  "rows": [
+    {
+      "examType": "transfer",
+      "count": "26"
+    },
+    {
+      "examType": "master",
+      "count": "34"
+    }
+  ],
+  "messages": [],
+  "stdout": "examType\tcount\ntransfer\t26\nmaster\t34\n",
+  "stderr": "",
+  "execution_time_ms": 1497
+}

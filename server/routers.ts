@@ -4648,5 +4648,56 @@ ${pdf.extractedContent.substring(0, 3000)}
         };
       }),
   }),
+
+  // ==================== 高點考古題 ====================
+  gaodianExam: router({
+    // 解析高點公職考古題 HTML
+    parsePublicHtml: publicProcedure
+      .input(
+        z.object({
+          html: z.string(),
+          format: z.enum(['simple', 'with_filenames']).optional(),
+        })
+      )
+      .mutation(async ({ input }) => {
+        const { parseGaodianPublicHtml, generateIdmTxt, generateIdmTxtWithFilenames } = await import('./gaodian-html-parser');
+        
+        const exams = parseGaodianPublicHtml(input.html);
+        const txtContent = input.format === 'with_filenames' 
+          ? generateIdmTxtWithFilenames(exams)
+          : generateIdmTxt(exams);
+        
+        return {
+          success: true,
+          exams,
+          txtContent,
+          total: exams.length,
+        };
+      }),
+
+    // 解析高點研究所考古題 HTML
+    parseGraduateHtml: publicProcedure
+      .input(
+        z.object({
+          html: z.string(),
+          format: z.enum(['simple', 'with_filenames']).optional(),
+        })
+      )
+      .mutation(async ({ input }) => {
+        const { parseGaodianGraduateHtml, generateIdmTxt, generateIdmTxtWithFilenames } = await import('./gaodian-html-parser');
+        
+        const exams = parseGaodianGraduateHtml(input.html);
+        const txtContent = input.format === 'with_filenames'
+          ? generateIdmTxtWithFilenames(exams)
+          : generateIdmTxt(exams);
+        
+        return {
+          success: true,
+          exams,
+          txtContent,
+          total: exams.length,
+        };
+      }),
+  }),
 });
 export type AppRouter = typeof appRouter;
