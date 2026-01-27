@@ -47,6 +47,10 @@ export default function ExamQuestions() {
   const [previewData, setPreviewData] = useState<any>(null);
   const [isExtractConfigDialogOpen, setIsExtractConfigDialogOpen] = useState(false);
   const [extractingPdfIds, setExtractingPdfIds] = useState<Set<number>>(new Set());
+  const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
+  const [editingPdf, setEditingPdf] = useState<any>(null);
+  const [editTitle, setEditTitle] = useState("");
+  const [editCategory, setEditCategory] = useState("");
 
   // 獲取啟用的類科列表
   const { data: categories } = trpc.knowledgeBase.getActiveCategories.useQuery();
@@ -115,6 +119,19 @@ export default function ExamQuestions() {
     },
     onError: (error) => {
       toast.error(`刪除失敗：${error.message}`);
+    },
+  });
+
+  // 更新 PDF mutation
+  const updatePdfMutation = trpc.knowledgeBase.updatePdf.useMutation({
+    onSuccess: () => {
+      toast.success("更新成功");
+      setIsEditDialogOpen(false);
+      setEditingPdf(null);
+      refetchPdfs();
+    },
+    onError: (error) => {
+      toast.error(`更新失敗：${error.message}`);
     },
   });
 
@@ -477,6 +494,25 @@ export default function ExamQuestions() {
     setLocation(`/admin/question-editor/${pdfId}`);
   };
 
+  // 處理編輯 PDF
+  const handleEditPdf = (pdf: any) => {
+    setEditingPdf(pdf);
+    setEditTitle(pdf.title);
+    setEditCategory(pdf.category);
+    setIsEditDialogOpen(true);
+  };
+
+  // 處理保存編輯
+  const handleSaveEdit = () => {
+    if (!editingPdf) return;
+    
+    updatePdfMutation.mutate({
+      id: editingPdf.id,
+      title: editTitle,
+      category: editCategory,
+    });
+  };
+
   return (
     <>
       <AdminNavbar />
@@ -666,6 +702,13 @@ export default function ExamQuestions() {
                       )}
                       <Button 
                         size="sm" 
+                        variant="outline"
+                        onClick={() => handleEditPdf(pdf)}
+                      >
+                        編輯
+                      </Button>
+                      <Button 
+                        size="sm" 
                         variant="ghost"
                         onClick={() => handleDelete(pdf.id)}
                         disabled={deletePdfMutation.isPending}
@@ -831,6 +874,52 @@ export default function ExamQuestions() {
           setIsPreviewDialogOpen(false);
         }}
       />
+
+      {/* 編輯對話框 */}
+      <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>編輯考題</DialogTitle>
+            <DialogDescription>
+              修改考題的檔名和分類
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="edit-title">檔名</Label>
+              <Input
+                id="edit-title"
+                value={editTitle}
+                onChange={(e) => setEditTitle(e.target.value)}
+                placeholder="請輸入檔名"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="edit-category">分類</Label>
+              <Select value={editCategory} onValueChange={setEditCategory}>
+                <SelectTrigger id="edit-category">
+                  <SelectValue placeholder="選擇分類" />
+                </SelectTrigger>
+                <SelectContent>
+                  {categories?.map((cat) => (
+                    <SelectItem key={cat.name} value={cat.name}>
+                      {cat.displayName}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsEditDialogOpen(false)}>
+              取消
+            </Button>
+            <Button onClick={handleSaveEdit} disabled={updatePdfMutation.isPending}>
+              {updatePdfMutation.isPending ? "保存中..." : "保存"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       </div>
     </>
   );

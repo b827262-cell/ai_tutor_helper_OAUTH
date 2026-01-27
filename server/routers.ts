@@ -1689,6 +1689,26 @@ export const appRouter = router({
         return { success: true };
       }),
 
+    // 更新 PDF
+    updatePdf: protectedProcedure
+      .input(z.object({ 
+        id: z.number(),
+        title: z.string().optional(),
+        category: z.string().optional(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        // 檢查是否為 admin
+        if (ctx.user.role !== "admin") {
+          throw new Error("僅限管理員使用");
+        }
+
+        await db.updateKnowledgeBasePdf(input.id, {
+          title: input.title,
+          category: input.category,
+        });
+        return { success: true };
+      }),
+
     // 搜尋 PDF
     search: protectedProcedure
       .input(z.object({ keyword: z.string() }))

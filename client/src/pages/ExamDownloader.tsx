@@ -365,7 +365,7 @@ export default function ExamDownloader() {
                 <SelectValue placeholder="選擇年度" />
               </SelectTrigger>
               <SelectContent>
-                {[2025, 2024, 2023, 2022, 2021, 2020].map((year) => (
+                {[2026, 2025, 2024, 2023, 2022, 2021, 2020, 2019, 2018, 2017, 2016, 2015, 2014, 2013, 2012, 2011].map((year) => (
                   <SelectItem key={year} value={year.toString()}>
                     {year} 年（民國 {year - 1911} 年）
                   </SelectItem>
