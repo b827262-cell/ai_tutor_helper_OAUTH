@@ -57,6 +57,9 @@ export default function GraduateExamBrowser() {
   // 獲取收藏列表
   const { data: favorites } = trpc.graduateExam.getFavorites.useQuery();
 
+  // tRPC utils（必須在所有 mutation 之前定義）
+  const utils = trpc.useUtils();
+
   // 將收藏的學校置頂
   const schools = useMemo(() => {
     if (!rawSchools || !favorites) return rawSchools;
@@ -94,6 +97,9 @@ export default function GraduateExamBrowser() {
     return favorites?.some((fav) => fav.schoolId === schoolId) || false;
   };
 
+  // 爬取 PDF 連結 mutation
+  const fetchPdfLinksMutation = trpc.graduateExam.fetchPdfLinks.useMutation();
+
   // 切換收藏狀態
   const toggleFavorite = (schoolId: number) => {
     if (isFavorite(schoolId)) {
@@ -111,9 +117,6 @@ export default function GraduateExamBrowser() {
     setSearchInput("");
     setSearchKeyword("");
   };
-
-  // 下載 PDF 連結 TXT 檔案
-  const utils = trpc.useUtils();
 
   // 批次下載所有學校
   const batchDownloadMutation = trpc.graduateExam.batchFetchAllSchools.useMutation();
@@ -183,10 +186,15 @@ export default function GraduateExamBrowser() {
       showToast.info(`正在從 ${school.schoolName} 網站爬取 PDF 連結，請稍候...`);
 
       // 調用 API 爬取連結
-      const result = await utils.graduateExam.fetchPdfLinks.fetch({
+      const result = await fetchPdfLinksMutation.mutateAsync({
         url: school.websiteUrl,
         schoolName: school.schoolName,
       });
+
+      // 調試：輸出 API 返回結果
+      console.log('API 返回結果:', result);
+      console.log('result.success:', result.success);
+      console.log('result.links.length:', result.links?.length);
 
       if (!result.success || result.links.length === 0) {
         showToast.error(result.error || "未找到 PDF 連結");

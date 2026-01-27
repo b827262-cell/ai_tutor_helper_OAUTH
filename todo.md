@@ -373,3 +373,37 @@
 - [ ] 顯示統計資訊（總下載數、成功/失敗數、總檔案大小）
 - [ ] 添加篩選功能（按學校、按狀態、按日期）
 - [ ] 測試下載追蹤功能
+
+## 研究所考古題爬蟲失敗問題（2026/01/27）
+
+### 問題描述
+- 用戶報告：很多 TXT 的連結是失敗的
+- 前端顯示「fetch failed」錯誤
+- 需要檢查爬蟲功能並修復
+
+### 診斷任務
+- [x] 檢查瀏覽器開發者工具的錯誤訊息（無錯誤）
+- [x] 檢查後端日誌，查看具體錯誤（無日誌）
+- [x] 測試單一學校的爬蝦功能（點擊按鈕無反應）
+- [x] 確認是否為 CORS 問題、網路問題或代碼錯誤（代碼錯誤）
+
+**診斷結果**：
+- 前端使用 `utils.graduateExam.fetchPdfLinks.fetch()` 是錯誤的
+- tRPC query 應該使用 `.useQuery()` hook，而不是 `.fetch()` 方法
+- 需要將 `fetchPdfLinks` 改為 mutation，或者修改前端使用 `.useQuery()`
+
+### 修復任務
+- [x] 根據診斷結果修復代碼：
+  - 將 `fetchPdfLinks` 從 `.query()` 改為 `.mutation()`
+  - 添加 `fetchPdfLinksMutation` hook
+  - 修改 `handleDownloadLinks` 使用 `.mutateAsync()`
+- [x] 修復 `utils` 變數定義順序問題（移到所有 mutation 之前）
+- [x] 測試修復後的功能（爬蝦功能已運行，但 TXT 檔案為空）
+
+**新問題**：
+- 爬蝦功能已成功觸發，顯示「已下載 92 個 PDF 連結」
+- 但下載的 TXT 檔案大小為 0 bytes（空檔案）
+- 可能原因：
+  1. `result.links` 是空陣列
+  2. `result.success` 是 false
+  3. 後端爬蝦邏輯有問題

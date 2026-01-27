@@ -4568,7 +4568,7 @@ ${pdf.extractedContent.substring(0, 3000)}
           schoolName: z.string(),
         })
       )
-      .query(async ({ input }) => {
+      .mutation(async ({ input }) => {
         return await db.fetchPdfLinksFromUrl(input.url, input.schoolName);
       }),
 
