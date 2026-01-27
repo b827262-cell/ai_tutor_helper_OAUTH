@@ -4223,6 +4223,99 @@ export async function importNTUExams(exams: {
 
 
 /**
+ * 獲取快取的 PDF 連結
+ */
+export async function getCachedPdfLinks(schoolId: number): Promise<{
+  success: boolean;
+  links: Array<{ title: string; url: string }>;
+  total: number;
+  cachedAt?: string;
+  isManuallyEdited?: boolean;
+} | null> {
+  const db = await getDb();
+  if (!db) return null;
+
+  try {
+    const cache = await db
+      .select()
+      .from(graduatePdfLinksCache)
+      .where(eq(graduatePdfLinksCache.schoolId, schoolId))
+      .limit(1);
+
+    if (cache.length === 0) {
+      return null;
+    }
+
+    const cacheData = cache[0];
+    return {
+      success: true,
+      links: cacheData.links as Array<{ title: string; url: string }>,
+      total: cacheData.total,
+      cachedAt: cacheData.crawledAt.toISOString(),
+      isManuallyEdited: cacheData.isManuallyEdited === 1,
+    };
+  } catch (error) {
+    console.error('獲取快取失敗:', error);
+    return null;
+  }
+}
+
+/**
+ * 儲存 PDF 連結到快取
+ */
+export async function savePdfLinksCache(
+  schoolId: number,
+  links: Array<{ title: string; url: string }>,
+  isManuallyEdited: boolean = false
+): Promise<{ success: boolean; error?: string }> {
+  const db = await getDb();
+  if (!db) {
+    return { success: false, error: '資料庫連線失敗' };
+  }
+
+  try {
+    // 檢查是否已存在
+    const existing = await db
+      .select()
+      .from(graduatePdfLinksCache)
+      .where(eq(graduatePdfLinksCache.schoolId, schoolId))
+      .limit(1);
+
+    if (existing.length > 0) {
+      // 更新現有快取
+      await db
+        .update(graduatePdfLinksCache)
+        .set({
+          links: links as any,
+          total: links.length,
+          success: 1, // 成功
+          isManuallyEdited: isManuallyEdited ? 1 : 0,
+          expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000), // 7 天後過期
+        })
+        .where(eq(graduatePdfLinksCache.schoolId, schoolId));
+    } else {
+      // 創建新快取
+      await db.insert(graduatePdfLinksCache).values({
+        schoolId: schoolId,
+        links: links as any,
+        total: links.length,
+        success: 1, // 成功
+        isManuallyEdited: isManuallyEdited ? 1 : 0,
+        expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000), // 7 天後過期
+      });
+    }
+
+    return { success: true };
+  } catch (error) {
+    console.error('儲存快取失敗:', error);
+    return {
+      success: false,
+      error: error instanceof Error ? error.message : '未知錯誤',
+    };
+  }
+}
+
+/**
  * 爬取學校考古題網站的 PDF 連結(帶快取)
  */
 export async function fetchPdfLinksFromUrl(url: string, schoolName: string): Promise<{

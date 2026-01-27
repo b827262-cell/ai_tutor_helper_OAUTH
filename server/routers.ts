@@ -4572,6 +4572,39 @@ ${pdf.extractedContent.substring(0, 3000)}
         return await db.fetchPdfLinksFromUrl(input.url, input.schoolName);
       }),
 
+    // 獲取快取的 PDF 連結
+    getCachedPdfLinks: publicProcedure
+      .input(
+        z.object({
+          schoolId: z.number(),
+        })
+      )
+      .query(async ({ input }) => {
+        return await db.getCachedPdfLinks(input.schoolId);
+      }),
+
+    // 儲存 PDF 連結到快取
+    savePdfLinksCache: publicProcedure
+      .input(
+        z.object({
+          schoolId: z.number(),
+          links: z.array(
+            z.object({
+              title: z.string(),
+              url: z.string(),
+            })
+          ),
+          isManuallyEdited: z.boolean().optional(),
+        })
+      )
+      .mutation(async ({ input }) => {
+        return await db.savePdfLinksCache(
+          input.schoolId,
+          input.links,
+          input.isManuallyEdited || false
+        );
+      }),
+
     // 添加收藏學校
     addFavorite: protectedProcedure
       .input(

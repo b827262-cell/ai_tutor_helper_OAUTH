@@ -115,6 +115,9 @@ export default function GraduateExamBrowser() {
 
   // 爬取 PDF 連結 mutation
   const fetchPdfLinksMutation = trpc.graduateExam.fetchPdfLinks.useMutation();
+  
+  // 儲存 PDF 連結到快取 mutation
+  const savePdfLinksCacheMutation = trpc.graduateExam.savePdfLinksCache.useMutation();
 
   // 切換收藏狀態
   const toggleFavorite = (schoolId: number) => {
@@ -290,8 +293,30 @@ export default function GraduateExamBrowser() {
   };
 
   const handleDownloadLinks = async (school: any) => {
-    // 設置選中的學校並顯示選擇對話框
     setSelectedSchool(school);
+    
+    // 先檢查快取
+    try {
+      const cache = await utils.graduateExam.getCachedPdfLinks.fetch({ schoolId: school.id });
+      
+      if (cache && cache.links.length > 0) {
+        // 有快取，直接顯示
+        setPdfLinks(cache.links.map((link: any) => ({
+          ...link,
+          validationStatus: 'idle' as const,
+        })));
+        setShowLinksDialog(true);
+        
+        const cacheDate = new Date(cache.cachedAt!).toLocaleString('zh-TW');
+        const cacheType = cache.isManuallyEdited ? '手動輸入' : '自動爬取';
+        showToast.info(`已載入快取的連結（${cacheType}，${cacheDate}）`);
+        return;
+      }
+    } catch (error) {
+      console.error('獲取快取失敗:', error);
+    }
+    
+    // 沒有快取，顯示模式選擇對話框
     setShowModeSelectionDialog(true);
   };
 
@@ -335,6 +360,113 @@ export default function GraduateExamBrowser() {
     setShowManualInputDialog(true);
   };
 
+  // 批次深入爬取：對 HTML 連結進行深入提取
+  const handleBatchDeepCrawl = async () => {
+    const htmlLinks = pdfLinks.filter(link => link.url.includes('.html'));
+    
+    if (htmlLinks.length === 0) {
+      showToast.error('沒有找到 HTML 連結，無法進行批次爬取');
+      return;
+    }
+
+    try {
+      showToast.info(`正在爬取 ${htmlLinks.length} 個系所的 PDF 連結，請稍候...`);
+      
+      const allPdfLinks: Array<{ title: string; url: string; department: string }> = [];
+      let successCount = 0;
+      let failCount = 0;
+
+      // 逐個爬取系所
+      for (let i = 0; i < htmlLinks.length; i++) {
+        const htmlLink = htmlLinks[i];
+        
+        try {
+          // 使用 fetch 獲取 HTML
+          const response = await fetch(htmlLink.url, {
+            headers: {
+              'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+            },
+          });
+          
+          if (!response.ok) {
+            throw new Error(`HTTP ${response.status}`);
+          }
+          
+          const html = await response.text();
+          
+          // 使用 DOMParser 解析 HTML
+          const parser = new DOMParser();
+          const doc = parser.parseFromString(html, 'text/html');
+          const anchors = doc.querySelectorAll('a[href]');
+          
+          // 提取 PDF 連結
+          const pdfLinksInPage: Array<{ title: string; url: string }> = [];
+          anchors.forEach((a) => {
+            const href = a.getAttribute('href');
+            const text = a.textContent?.trim() || '';
+            
+            if (href && href.includes('.pdf')) {
+              let fullUrl = href;
+              
+              // 處理相對路徑
+              if (!href.startsWith('http')) {
+                try {
+                  const base = new URL(htmlLink.url);
+                  if (href.startsWith('/')) {
+                    fullUrl = `${base.protocol}//${base.host}${href}`;
+                  } else {
+                    const basePath = base.pathname.endsWith('/') 
+                      ? base.pathname 
+                      : base.pathname.replace(/\/[^\/]*$/, '/');
+                    fullUrl = `${base.protocol}//${base.host}${basePath}${href}`;
+                  }
+                } catch (urlError) {
+                  console.warn(`無法解析網址: ${href}`, urlError);
+                }
+              }
+              
+              pdfLinksInPage.push({
+                title: text || href.split('/').pop() || href,
+                url: fullUrl,
+              });
+            }
+          });
+          
+          // 添加到總列表，並記錄系所名稱
+          pdfLinksInPage.forEach(link => {
+            allPdfLinks.push({
+              ...link,
+              department: htmlLink.title,
+            });
+          });
+          
+          successCount++;
+          showToast.info(`已爬取 ${i + 1}/${htmlLinks.length}：${htmlLink.title}（${pdfLinksInPage.length} 個 PDF）`);
+        } catch (error) {
+          console.error(`爬取 ${htmlLink.title} 失敗:`, error);
+          failCount++;
+        }
+      }
+      
+      if (allPdfLinks.length === 0) {
+        showToast.error('沒有找到任何 PDF 連結');
+        return;
+      }
+      
+      // 更新連結列表（只保留 PDF）
+      setPdfLinks(allPdfLinks.map((link) => ({
+        title: `${link.department} - ${link.title}`,
+        url: link.url,
+        validationStatus: 'idle' as const,
+      })));
+      
+      showToast.success(`批次爬取完成！成功 ${successCount}/${htmlLinks.length} 個系所，共 ${allPdfLinks.length} 個 PDF 連結`);
+    } catch (error) {
+      console.error('批次爬取失敗:', error);
+      showToast.error('批次爫取失敗，請稍後再試');
+    }
+  };
+
   // 解析手動輸入的內容
   const handleParseManualInput = () => {
     if (!manualInputContent.trim()) {
@@ -347,61 +479,177 @@ export default function GraduateExamBrowser() {
       const baseUrl = selectedSchool?.websiteUrl || '';
 
       // 判斷是 HTML 原始碼還是網址列表
-      if (manualInputContent.includes('<html') || manualInputContent.includes('<a')) {
+      if (manualInputContent.includes('<html') || manualInputContent.includes('<a') || manualInputContent.includes('<table')) {
         // HTML 原始碼模式：使用 DOMParser 解析
         const parser = new DOMParser();
         const doc = parser.parseFromString(manualInputContent, 'text/html');
-        const anchors = doc.querySelectorAll('a[href]');
         
-        anchors.forEach((a) => {
-          const href = a.getAttribute('href');
-          const text = a.textContent?.trim() || '';
-          
-          // 提取所有 .pdf 和 .html 連結
-          if (href && (href.includes('.pdf') || href.includes('.html'))) {
-            // 建立完整網址
-            let fullUrl = href;
+        // 嘗試解析表格結構（用於提取科目名稱和年度）
+        const tables = doc.querySelectorAll('table');
+        let hasTableData = false;
+        
+        if (tables.length > 0) {
+          tables.forEach((table) => {
+            const rows = table.querySelectorAll('tr');
+            let currentDepartment = ''; // 當前系所名稱（處理 rowspan）
             
-            if (!href.startsWith('http')) {
-              try {
-                // 處理相對路徑
-                if (baseUrl) {
-                  const base = new URL(baseUrl);
+            rows.forEach((row) => {
+              const cells = row.querySelectorAll('td');
+              
+              if (cells.length >= 3) {
+                // 標準格式：第一欄＝系所、第二欄＝科目、第三欄＝連結
+                const departmentCell = cells[0];
+                const subjectCell = cells[1];
+                const linksCell = cells[2];
+                
+                // 更新系所名稱（如果有的話）
+                const departmentText = departmentCell.textContent?.trim();
+                if (departmentText && departmentText.length > 0) {
+                  currentDepartment = departmentText;
+                }
+                
+                // 提取科目名稱
+                const subjectName = subjectCell.textContent?.trim() || '';
+                
+                // 提取所有連結
+                const anchors = linksCell.querySelectorAll('a[href]');
+                anchors.forEach((a) => {
+                  const href = a.getAttribute('href');
+                  const yearText = a.textContent?.trim() || ''; // 年度（例如：114）
                   
+                  if (href && href.includes('.pdf')) {
+                    hasTableData = true;
+                    
+                    // 建立完整網址
+                    let fullUrl = href;
+                    if (!href.startsWith('http') && baseUrl) {
+                      try {
+                        const base = new URL(baseUrl);
+                        if (href.startsWith('/')) {
+                          fullUrl = `${base.protocol}//${base.host}${href}`;
+                        } else {
+                          const basePath = base.pathname.endsWith('/') 
+                            ? base.pathname 
+                            : base.pathname.replace(/\/[^\/]*$/, '/');
+                          fullUrl = `${base.protocol}//${base.host}${basePath}${href}`;
+                        }
+                      } catch (urlError) {
+                        console.warn(`無法解析網址: ${href}`, urlError);
+                        fullUrl = href;
+                      }
+                    }
+                    
+                    // 組合標題：系所 - 科目 - 年度學年度
+                    let title = '';
+                    if (currentDepartment) title += currentDepartment;
+                    if (subjectName) title += (title ? ' - ' : '') + subjectName;
+                    if (yearText) title += (title ? ' - ' : '') + yearText + '學年度';
+                    
+                    // 如果標題為空，使用檔名
+                    if (!title) {
+                      const urlParts = fullUrl.split('/');
+                      title = urlParts[urlParts.length - 1] || fullUrl;
+                    }
+                    
+                    links.push({
+                      title: title,
+                      url: fullUrl,
+                    });
+                  }
+                });
+              } else if (cells.length === 2) {
+                // 簡化格式：第一欄＝科目、第二欄＝連結（rowspan 情況）
+                const subjectCell = cells[0];
+                const linksCell = cells[1];
+                const subjectName = subjectCell.textContent?.trim() || '';
+                
+                const anchors = linksCell.querySelectorAll('a[href]');
+                anchors.forEach((a) => {
+                  const href = a.getAttribute('href');
+                  const yearText = a.textContent?.trim() || '';
+                  
+                  if (href && href.includes('.pdf')) {
+                    hasTableData = true;
+                    
+                    let fullUrl = href;
+                    if (!href.startsWith('http') && baseUrl) {
+                      try {
+                        const base = new URL(baseUrl);
+                        if (href.startsWith('/')) {
+                          fullUrl = `${base.protocol}//${base.host}${href}`;
+                        } else {
+                          const basePath = base.pathname.endsWith('/') 
+                            ? base.pathname 
+                            : base.pathname.replace(/\/[^\/]*$/, '/');
+                          fullUrl = `${base.protocol}//${base.host}${basePath}${href}`;
+                        }
+                      } catch (urlError) {
+                        console.warn(`無法解析網址: ${href}`, urlError);
+                        fullUrl = href;
+                      }
+                    }
+                    
+                    let title = '';
+                    if (currentDepartment) title += currentDepartment;
+                    if (subjectName) title += (title ? ' - ' : '') + subjectName;
+                    if (yearText) title += (title ? ' - ' : '') + yearText + '學年度';
+                    
+                    if (!title) {
+                      const urlParts = fullUrl.split('/');
+                      title = urlParts[urlParts.length - 1] || fullUrl;
+                    }
+                    
+                    links.push({
+                      title: title,
+                      url: fullUrl,
+                    });
+                  }
+                });
+              }
+            });
+          });
+        }
+        
+        // 如果沒有表格資料，使用簡單的連結提取
+        if (!hasTableData) {
+          const anchors = doc.querySelectorAll('a[href]');
+          anchors.forEach((a) => {
+            const href = a.getAttribute('href');
+            const text = a.textContent?.trim() || '';
+            
+            if (href && (href.includes('.pdf') || href.includes('.html'))) {
+              let fullUrl = href;
+              
+              if (!href.startsWith('http') && baseUrl) {
+                try {
+                  const base = new URL(baseUrl);
                   if (href.startsWith('/')) {
-                    // 絕對路徑（從網站根目錄開始）
                     fullUrl = `${base.protocol}//${base.host}${href}`;
                   } else {
-                    // 相對路徑（從當前目錄開始）
                     const basePath = base.pathname.endsWith('/') 
                       ? base.pathname 
                       : base.pathname.replace(/\/[^\/]*$/, '/');
                     fullUrl = `${base.protocol}//${base.host}${basePath}${href}`;
                   }
-                } else {
-                  // 沒有 baseUrl，保持原始連結
+                } catch (urlError) {
+                  console.warn(`無法解析網址: ${href}`, urlError);
                   fullUrl = href;
                 }
-              } catch (urlError) {
-                console.warn(`無法解析網址: ${href}`, urlError);
-                fullUrl = href;
               }
+              
+              let title = text;
+              if (!title || title.length === 0) {
+                const urlParts = fullUrl.split('/');
+                title = urlParts[urlParts.length - 1] || fullUrl;
+              }
+              
+              links.push({
+                title: title,
+                url: fullUrl,
+              });
             }
-            
-            // 提取標題：優先使用連結文字，其次使用檔名
-            let title = text;
-            if (!title || title.length === 0) {
-              // 從網址提取檔名
-              const urlParts = fullUrl.split('/');
-              title = urlParts[urlParts.length - 1] || fullUrl;
-            }
-            
-            links.push({
-              title: title,
-              url: fullUrl,
-            });
-          }
-        });
+          });
+        }
       } else {
         // 網址列表模式：每行一個網址
         const lines = manualInputContent.split('\n');
@@ -465,6 +713,15 @@ export default function GraduateExamBrowser() {
         showToast.success(`已解析 ${pdfLinks.length} 個 PDF 連結`);
       } else {
         showToast.success(`已解析 ${htmlLinks.length} 個 HTML 連結`);
+      }
+      
+      // 儲存到快取（只儲存 PDF 連結）
+      if (selectedSchool && pdfLinks.length > 0) {
+        savePdfLinksCacheMutation.mutate({
+          schoolId: selectedSchool.id,
+          links: pdfLinks,
+          isManuallyEdited: true,
+        });
       }
     } catch (error) {
       console.error('解析失敗:', error);
@@ -651,8 +908,14 @@ export default function GraduateExamBrowser() {
           </DialogHeader>
 
           <div className="space-y-4">
-            {/* 驗證按鈕 */}
-            <div className="flex justify-end">
+            {/* 驗證和批次爬取按鈕 */}
+            <div className="flex justify-end gap-2">
+              {pdfLinks.some(link => link.url.includes('.html')) && (
+                <Button onClick={handleBatchDeepCrawl} variant="default">
+                  <Download className="mr-2 h-4 w-4" />
+                  批次深入爬取 PDF
+                </Button>
+              )}
               <Button onClick={handleValidateUrls} variant="outline">
                 <CheckCircle2 className="mr-2 h-4 w-4" />
                 驗證所有網址
