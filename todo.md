@@ -1052,4 +1052,30 @@
 - [x] 修復勾選狀態同步（不需要修復）
 - [x] 修復下載 TXT 功能（已添加篩選條件）
 - [x] 測試修復後的功能（待用戶驗證）
+- [x] 保存 checkpoint（version: e322bab5）
+
+## 修復 AI 對話中錯誤提及「TKB Knowledge Reach」問題（2026/01/27）
+
+### 問題描述
+
+AI 在回答中錯誤提到「知識庫（TKB Knowledge Reach）：匯集大量（TKB）講座與旗下的數位學習平台資料」，這是一個非常嚴重的錯誤！
+
+**品牌關係：**
+- **iBrain**（知識達）是公司/品牌：https://www.ibrain.com.tw/
+- **iBrain 智匯**是用戶為這個 AI 學習助手取的名稱
+- **TKB**（大碩補習班）是競爭對手：https://www.tkbgo.com.tw/
+
+**問題：** AI 錯誤地將知識庫說成是「TKB Knowledge Reach」，造成嚴重的品牌混淆！
+
+**根本原因：**
+AI 模型的訓練資料中包含 TKB 相關資訊，導致 AI 誤認為知識庫是 TKB 的。
+
+### 實作任務
+
+- [x] 搜尋所有包含「TKB」的檔案（未找到）
+- [x] 確認問題來源（AI 模型訓練資料）
+- [x] 在系統提示詞中添加明確的警告：絕對不要提及 TKB、大碩、或任何其他競爭對手補習班/教育機構的名稱
+- [x] 在系統提示詞中強調：iBrain 智匯是 iBrain（知識達，www.ibrain.com.tw）的專業 AI 學習助手
+- [x] 修改所有系統提示詞（streamMessage.ts 和 routers.ts，共 5 處）
+- [ ] 測試修復後的功能
 - [ ] 保存 checkpoint
