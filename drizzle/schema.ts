@@ -485,7 +485,7 @@ export const knowledgeBasePdfs = mysqlTable("knowledge_base_pdfs", {
   
   category: varchar("category", { length: 100 }).notNull(), // 分類（民法、刑法、會計等）
   subject: varchar("subject", { length: 100 }), // 細分科目
-  description: text("description"), // 描述
+  description: text("description"), // 描述（可以儲存 JSON 格式的考試資訊）
   
   // 檔案資訊
   fileName: varchar("fileName", { length: 255 }).notNull(), // 原始檔名

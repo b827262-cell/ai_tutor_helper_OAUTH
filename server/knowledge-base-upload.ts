@@ -9,6 +9,7 @@ import { TRPCError } from "@trpc/server";
 import { storagePut } from "./storage";
 import { parsePdf } from "./pdfParser";
 import * as db from "./db";
+import { extractExamInfo, composeTitle, composeCategory } from "./examInfoExtractor";
 
 // 輸入參數的 Zod schema
 export const uploadPdfInputSchema = z.object({
@@ -28,6 +29,7 @@ export const uploadPdfInputSchema = z.object({
   fileSize: z.number(),
   fileBuffer: z.string(), // Base64 encoded
   keepOriginalPdf: z.boolean().optional().default(true),
+  autoExtractInfo: z.boolean().optional().default(false), // 是否自動提取考試資訊
 });
 
 export type UploadPdfInput = z.infer<typeof uploadPdfInputSchema>;
@@ -89,12 +91,46 @@ export async function uploadPdfHandler(
       status = "failed";
     }
 
-    // 5. 處理 examCode 和 subjectCode（如果有）
+    // 5. 自動提取考試資訊（如果啟用）
     let finalTitle = input.title;
     let finalCategory = input.category;
     let finalSubject = input.subject;
+    let finalDescription = input.description;
+    let extractedExamInfo: any = null;
     
-    if (input.examCode && input.subjectCode) {
+    if (input.autoExtractInfo && extractedContent && extractedContent.length > 50) {
+      console.log(`[uploadPdfHandler] Auto-extracting exam info...`);
+      try {
+        const examInfo = await extractExamInfo(extractedContent);
+        extractedExamInfo = examInfo;
+        
+        // 自動組合標題和分類
+        if (examInfo.confidence === 'high' || examInfo.confidence === 'medium') {
+          finalTitle = composeTitle(examInfo);
+          finalCategory = composeCategory(examInfo);
+          finalSubject = examInfo.subject !== '未知' ? examInfo.subject : input.subject;
+          
+          // 將考試資訊儲存到 description 欄位（JSON 格式）
+          finalDescription = JSON.stringify({
+            examName: examInfo.examName,
+            department: examInfo.department,
+            subject: examInfo.subject,
+            confidence: examInfo.confidence,
+            extractedAt: new Date().toISOString(),
+          });
+          
+          console.log(`[uploadPdfHandler] Exam info extracted (confidence: ${examInfo.confidence}):`);
+          console.log(`  - Title: ${finalTitle}`);
+          console.log(`  - Category: ${finalCategory}`);
+          console.log(`  - Subject: ${finalSubject}`);
+        } else {
+          console.log(`[uploadPdfHandler] Exam info confidence too low (${examInfo.confidence}), using manual input`);
+        }
+      } catch (error) {
+        console.error(`[uploadPdfHandler] Auto-extraction failed:`, error);
+        // 繼續使用手動輸入的資訊
+      }
+    } else if (input.examCode && input.subjectCode) {
       console.log(`[uploadPdfHandler] Found exam code: ${input.examCode}, subject code: ${input.subjectCode}`);
       // 未來可以在這裡查詢考選部資料庫，獲取完整的考試名稱和科目名稱
       // 目前先使用檔名作為 title
@@ -111,7 +147,7 @@ export async function uploadPdfHandler(
       sourceCategory: input.sourceCategory, // 來源分類
       category: finalCategory,
       subject: finalSubject,
-      description: input.description,
+      description: finalDescription,
       fileName: input.fileName,
       fileUrl,
       fileKey: input.fileKey,

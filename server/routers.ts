@@ -1695,6 +1695,20 @@ export const appRouter = router({
         id: z.number(),
         title: z.string().optional(),
         category: z.string().optional(),
+        subject: z.string().optional(),
+        description: z.string().optional(),
+        source: z.enum([
+          "manual_upload_exam",
+          "exam_gov_crawler",
+          "school_crawler",
+          "manual_upload_knowledge",
+          "mocat_knowledge",
+          "mocat_judgment",
+          "higher_edu",
+          "ebook",
+          "lecture_notes"
+        ]).optional(),
+        sourceCategory: z.string().optional(),
       }))
       .mutation(async ({ ctx, input }) => {
         // 檢查是否為 admin
@@ -1705,6 +1719,10 @@ export const appRouter = router({
         await db.updateKnowledgeBasePdf(input.id, {
           title: input.title,
           category: input.category,
+          subject: input.subject,
+          description: input.description,
+          source: input.source,
+          sourceCategory: input.sourceCategory,
         });
         return { success: true };
       }),
@@ -1719,6 +1737,31 @@ export const appRouter = router({
         }
 
         return db.searchKnowledgeBasePdfs(input.keyword);
+      }),
+
+    // 獲取學校來源選項（用於 sourceCategory 下拉選單）
+    getSchoolSources: protectedProcedure
+      .input(z.object({ 
+        searchKeyword: z.string().optional(),
+        limit: z.number().optional().default(100),
+      }))
+      .query(async ({ ctx, input }) => {
+        // 檢查是否為 admin
+        if (ctx.user.role !== "admin") {
+          throw new Error("僅限管理員使用");
+        }
+
+        const schools = await db.getGraduateSchools({
+          searchKeyword: input.searchKeyword,
+          limit: input.limit,
+        });
+
+        // 轉換為來源選項格式
+        return schools.map(school => ({
+          value: school.schoolName,
+          label: `${school.schoolName} (${school.examType === 'master' ? '硕士班' : '轉學考'})`,
+          examType: school.examType,
+        }));
       }),
 
     // ==================== 類科管理 ====================

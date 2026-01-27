@@ -1222,3 +1222,56 @@ AI 模型的訓練資料中包含 TKB 相關資訊，導致 AI 誤認為知識�
 - [x] 修改後端 API 支援 examCode 和 subjectCode 參數
 - [x] 測試批次上傳功能（測試全部通過）
 - [x] 保存 checkpoint
+
+## 實作考題管理 PDF 自動資訊提取功能（2026/01/27）
+
+### 需求描述
+- 從 PDF 內容中自動提取考試名稱、類科名稱、科目名稱
+- 標題格式：`{考試名稱} - {科目名稱}`
+- 分類格式：`{類科名稱}`
+- 來源選項：考選部、高點考古題、高點研究所、學校（使用研究所考古題的學校資料表）
+
+### 待完成項目
+- [ ] 查看研究所考古題的資料表結構（schools 表）
+- [ ] 實作 PDF 內容提取功能（使用 OCR 或 PDF 解析）
+- [ ] 實作考試資訊識別邏輯（使用 LLM 或正則表達式）
+- [ ] 修改上傳流程，自動組合標題和分類
+- [ ] 擴充編輯功能，允許修改考試名稱、類科、科目、來源
+- [ ] 整合研究所學校資料表作為來源選項（支援搜尋）
+- [ ] 測試完整功能
+- [ ] 保存 checkpoint
+
+
+## 實作考題管理 PDF 自動資訊提取功能（2026/01/27）
+
+### 需求描述
+- 從 PDF 內容中自動提取考試名稱、類科名稱、科目名稱
+- 標題格式：`{考試名稱} - {科目名稱}`
+- 分類格式：`{類科名稱}`
+- 來源選項：考選部、高點考古題、高點研究所、學校（使用研究所考古題的學校資料表）
+
+### 已完成項目
+- [x] 查看研究所考古題的資料表結構（graduateSchools 表）
+- [x] 實作 PDF 內容提取功能（使用 pdfParser.ts 和 LLM Vision）
+- [x] 實作考試資訊識別邏輯（使用 LLM 的 JSON Schema 功能）
+- [x] 修改上傳流程，自動組合標題和分類（knowledge-base-upload.ts）
+- [x] 擴充編輯功能，允許修改考試名稱、類科、科目、來源（updatePdf API）
+- [x] 整合研究所學校資料表作為來源選項（getSchoolSources API）
+- [x] 測試完整功能（examInfoExtractor.test.ts 測試通過）
+- [ ] 保存 checkpoint
+
+### 技術實作
+1. **examInfoExtractor.ts**：使用 LLM 的 JSON Schema 功能，從 PDF 文字中提取考試資訊
+2. **knowledge-base-upload.ts**：添加 `autoExtractInfo` 參數，自動提取並組合標題和分類
+3. **routers.ts**：擴充 `updatePdf` API，支援修改 subject、description、source、sourceCategory
+4. **routers.ts**：添加 `getSchoolSources` API，從 graduateSchools 表中獲取學校列表作為來源選項
+
+### 測試結果
+- ✅ 成功從 PDF 文字中提取考試資訊
+- ✅ 正確識別考試名稱：「112年公務人員高等考試三級考試試題」
+- ✅ 正確識別類科：「土木工程」
+- ✅ 正確識別科目：「結構學」
+- ✅ 信心度：high
+- ✅ 標題組合功能正常
+- ✅ 分類組合功能正常
+- ✅ 未知值處理正常
