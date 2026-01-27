@@ -1,5 +1,6 @@
 import { eq, desc, asc, and, or, like, sql, notInArray, gte, lte, isNull, inArray, gt } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
+import * as cheerio from 'cheerio';
 import {
   users,
   InsertUser,
@@ -4274,8 +4275,16 @@ export async function fetchPdfLinksFromUrl(url: string, schoolName: string): Pro
     }
 
     console.log(`爬取網站：${schoolName}`);
-    // 使用 fetch 獲取網頁內容
-    const response = await fetch(url);
+    // 使用 fetch 獲取網頁內容，添加 User-Agent 避免被阻擋
+    const response = await fetch(url, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8',
+        'Accept-Language': 'zh-TW,zh;q=0.9,en-US;q=0.8,en;q=0.7',
+      },
+      // 30 秒 timeout
+      signal: AbortSignal.timeout(30000),
+    });
     if (!response.ok) {
       const errorMsg = `無法訪問網站：HTTP ${response.status}`;
       
@@ -4310,19 +4319,20 @@ export async function fetchPdfLinksFromUrl(url: string, schoolName: string): Pro
     const html = await response.text();
     console.log(`網頁內容長度：${html.length} 字元`);
 
-    // 使用正則表達式提取 PDF 連結
-    // 匹配 <a> 標籤中包含 .pdf 的 href 屬性
-    const linkRegex = /<a[^>]*href=["']([^"']*\.pdf[^"']*)["'][^>]*>(.*?)<\/a>/gi;
+    // 使用 cheerio 解析 HTML
+    const $ = cheerio.load(html);
     const links: Array<{ title: string; url: string }> = [];
-    let match;
+    const baseUrl = new URL(url);
 
-    while ((match = linkRegex.exec(html)) !== null) {
-      let pdfUrl = match[1];
-      const linkText = match[2].replace(/<[^>]*>/g, '').trim(); // 移除 HTML 標籤
+    // 查找所有包含 .pdf 的 <a> 標籤
+    $('a[href*=".pdf"]').each((_, element) => {
+      const $link = $(element);
+      let pdfUrl = $link.attr('href');
+      
+      if (!pdfUrl) return;
 
       // 處理相對路徑
       if (!pdfUrl.startsWith('http')) {
-        const baseUrl = new URL(url);
         if (pdfUrl.startsWith('/')) {
           pdfUrl = `${baseUrl.protocol}//${baseUrl.host}${pdfUrl}`;
         } else {
@@ -4330,16 +4340,14 @@ export async function fetchPdfLinksFromUrl(url: string, schoolName: string): Pro
         }
       }
 
-      // 嘗試從 hint 或 title 屬性提取更詳細的標題
-      const hintMatch = match[0].match(/hint=["']([^"']*\.pdf)[^"']*["']/i);
-      const titleMatch = match[0].match(/title=["']([^"']*\.pdf)[^"']*["']/i);
-      const detailedTitle = hintMatch?.[1] || titleMatch?.[1] || linkText;
+      // 提取標題：優先使用 title 屬性，其次使用連結文字
+      const title = $link.attr('title') || $link.text().trim() || '未命名';
 
       links.push({
-        title: detailedTitle || '未命名',
+        title: title,
         url: pdfUrl,
       });
-    }
+    });
 
     console.log(`爬取完成：找到 ${links.length} 個 PDF 連結`);
     if (links.length > 0) {

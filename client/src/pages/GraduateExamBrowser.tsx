@@ -311,8 +311,9 @@ export default function GraduateExamBrowser() {
 
       showToast.success(`已找到 ${result.total} 個 PDF 連結`);
     } catch (error) {
-      console.error('下載連結失敗:', error);
-      showToast.error("下載失敗，請稍後再試");
+      console.error('爬取 PDF 連結失敗:', error);
+      const errorMessage = error instanceof Error ? error.message : '未知錯誤';
+      showToast.error(`爬取失敗：${errorMessage}`);
     }
   };
 
@@ -412,7 +413,15 @@ export default function GraduateExamBrowser() {
                     <CardTitle className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
                         <BookOpen className="h-5 w-5 text-primary" />
-                        {school.schoolName}
+                        <a
+                          href={school.websiteUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="hover:text-primary hover:underline"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          {school.schoolName}
+                        </a>
                       </div>
                       <Button
                         variant="ghost"
@@ -478,7 +487,7 @@ export default function GraduateExamBrowser() {
 
       {/* PDF 連結編輯和驗證對話框 */}
       <Dialog open={showLinksDialog} onOpenChange={setShowLinksDialog}>
-        <DialogContent className="max-w-4xl max-h-[80vh] overflow-y-auto">
+        <DialogContent className="max-w-6xl max-h-[80vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{selectedSchool?.schoolName} - PDF 連結列表</DialogTitle>
             <DialogDescription>
@@ -510,13 +519,22 @@ export default function GraduateExamBrowser() {
                   {pdfLinks.map((link, index) => (
                     <TableRow key={index}>
                       <TableCell>{index + 1}</TableCell>
-                      <TableCell className="font-medium">{link.title}</TableCell>
+                      <TableCell className="font-medium">
+                        <a
+                          href={link.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="hover:text-primary hover:underline"
+                        >
+                          {link.title}
+                        </a>
+                      </TableCell>
                       <TableCell>
-                        <Input
-                          value={link.url}
-                          onChange={(e) => handleUpdatePdfUrl(index, e.target.value)}
-                          className="font-mono text-xs"
-                        />
+                  <Input
+                    value={link.url}
+                    onChange={(e) => handleUpdatePdfUrl(index, e.target.value)}
+                    className="w-full min-w-0"
+                  />
                       </TableCell>
                       <TableCell>
                         {link.validationStatus === 'checking' && (
