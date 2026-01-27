@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Download, Search, BookOpen, GraduationCap, Star } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast as showToast } from "sonner";
+import { AdminNavbar } from "@/components/AdminNavbar";
 
 // 生成合法的檔名
 function generateSafeFilename(title: string, schoolName?: string): string {
@@ -241,7 +242,9 @@ export default function GraduateExamBrowser() {
   };
 
   return (
-    <div className="container mx-auto py-8 space-y-6">
+    <>
+      <AdminNavbar />
+      <div className="container mx-auto py-8 space-y-6">
       {/* 頁面標題和統計 */}
       <div className="space-y-2">
         <div className="flex items-center gap-2">
@@ -398,5 +401,6 @@ export default function GraduateExamBrowser() {
         </CardContent>
       </Card>
     </div>
+    </>
   );
 }

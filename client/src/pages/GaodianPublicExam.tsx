@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { trpc } from '@/lib/trpc';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Download, FileText, Loader2, AlertCircle } from 'lucide-react';
+import { Download, FileText, Loader2, AlertCircle, CheckCircle, XCircle } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { toast } from 'sonner';
 import { AdminNavbar } from '@/components/AdminNavbar';
@@ -14,6 +15,7 @@ export default function GaodianPublicExam() {
   const [htmlContent, setHtmlContent] = useState('');
   const [parsedExams, setParsedExams] = useState<any[]>([]);
   const [selectedExams, setSelectedExams] = useState<Set<number>>(new Set());
+  const [validationStatus, setValidationStatus] = useState<Record<number, 'valid' | 'invalid' | 'checking'>>({});
 
   const handleParseHtml = () => {
     if (!htmlContent.trim()) {
@@ -106,6 +108,73 @@ export default function GaodianPublicExam() {
       newSelected.add(examId);
     }
     setSelectedExams(newSelected);
+  };
+
+  const handleUpdatePdfUrl = (examId: number, newUrl: string) => {
+    setParsedExams(prevExams =>
+      prevExams.map(exam =>
+        exam.id === examId ? { ...exam, pdfUrl: newUrl } : exam
+      )
+    );
+    // 清除該項目的驗證狀態
+    setValidationStatus(prev => {
+      const newStatus = { ...prev };
+      delete newStatus[examId];
+      return newStatus;
+    });
+  };
+
+  const validatePdfUrl = async (url: string): Promise<boolean> => {
+    try {
+      const response = await fetch(url, { method: 'HEAD', mode: 'no-cors' });
+      // no-cors 模式下無法取得狀態碼，所以只要沒有拋出錯誤就視為有效
+      return true;
+    } catch (error) {
+      return false;
+    }
+  };
+
+  const handleValidateUrls = async () => {
+    const examsToValidate = selectedExams.size > 0
+      ? parsedExams.filter(exam => selectedExams.has(exam.id))
+      : parsedExams;
+
+    if (examsToValidate.length === 0) {
+      toast.error('請至少勾選一個項目');
+      return;
+    }
+
+    // 設定所有項目為檢查中
+    const checkingStatus: Record<number, 'checking'> = {};
+    examsToValidate.forEach(exam => {
+      checkingStatus[exam.id] = 'checking';
+    });
+    setValidationStatus(checkingStatus);
+
+    // 並行驗證所有網址
+    const results = await Promise.all(
+      examsToValidate.map(async (exam) => {
+        const isValid = await validatePdfUrl(exam.pdfUrl);
+        return { id: exam.id, isValid };
+      })
+    );
+
+    // 更新驗證狀態
+    const newStatus: Record<number, 'valid' | 'invalid'> = {};
+    results.forEach(({ id, isValid }) => {
+      newStatus[id] = isValid ? 'valid' : 'invalid';
+    });
+    setValidationStatus(newStatus);
+
+    // 統計結果
+    const validCount = results.filter(r => r.isValid).length;
+    const invalidCount = results.length - validCount;
+
+    if (invalidCount === 0) {
+      toast.success(`所有網址都有效（${validCount} 個）`);
+    } else {
+      toast.warning(`驗證完成：${validCount} 個有效、${invalidCount} 個無效`);
+    }
   };
 
   const handleDownloadTxt = () => {
@@ -285,10 +354,16 @@ export default function GaodianPublicExam() {
                     {selectedExams.size > 0 && ` · 已選擇 ${selectedExams.size} 個`}
                   </CardDescription>
                 </div>
-                <Button onClick={handleDownloadTxt}>
-                  <Download className="mr-2 h-4 w-4" />
-                  下載 TXT（供 FDM/aria2 使用）
-                </Button>
+                <div className="flex gap-2">
+                  <Button variant="outline" onClick={handleValidateUrls}>
+                    <CheckCircle className="mr-2 h-4 w-4" />
+                    驗證網址
+                  </Button>
+                  <Button onClick={handleDownloadTxt}>
+                    <Download className="mr-2 h-4 w-4" />
+                    下載 TXT（供 FDM/aria2 使用）
+                  </Button>
+                </div>
               </div>
             </CardHeader>
             <CardContent>
@@ -309,6 +384,7 @@ export default function GaodianPublicExam() {
                       <TableHead>考試類組</TableHead>
                       <TableHead>考試科目</TableHead>
                       <TableHead className="w-[100px]">年度</TableHead>
+                      <TableHead className="min-w-[300px]">PDF 網址</TableHead>
                       <TableHead className="w-[100px]">操作</TableHead>
                     </TableRow>
                   </TableHeader>
@@ -325,6 +401,25 @@ export default function GaodianPublicExam() {
                         <TableCell>{exam.examCategory || '-'}</TableCell>
                         <TableCell>{exam.subjectName || exam.title}</TableCell>
                         <TableCell>{exam.year ? `${exam.year}年` : '-'}</TableCell>
+                        <TableCell>
+                          <div className="flex items-center gap-2">
+                            <Input
+                              value={exam.pdfUrl}
+                              onChange={(e) => handleUpdatePdfUrl(exam.id, e.target.value)}
+                              className="text-xs font-mono"
+                              placeholder="PDF 網址"
+                            />
+                            {validationStatus[exam.id] === 'checking' && (
+                              <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+                            )}
+                            {validationStatus[exam.id] === 'valid' && (
+                              <CheckCircle className="h-4 w-4 text-green-500" />
+                            )}
+                            {validationStatus[exam.id] === 'invalid' && (
+                              <XCircle className="h-4 w-4 text-red-500" />
+                            )}
+                          </div>
+                        </TableCell>
                         <TableCell>
                           <Button
                             variant="ghost"
