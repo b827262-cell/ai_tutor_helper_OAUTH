@@ -105,6 +105,10 @@ export default function QuestionEditor() {
   const [isOptionPreviewOpen, setIsOptionPreviewOpen] = useState(false);
   const [previewOptionContent, setPreviewOptionContent] = useState<string>("");
   const [previewOptionLabel, setPreviewOptionLabel] = useState<string>("");
+  
+  // 整道題目預覽對話框
+  const [isQuestionPreviewOpen, setIsQuestionPreviewOpen] = useState(false);
+  const [previewQuestion, setPreviewQuestion] = useState<Question | null>(null);
 
   // 監聽剪貼簿貼上事件
   useEffect(() => {
@@ -742,6 +746,18 @@ export default function QuestionEditor() {
                             <Button
                               variant="ghost"
                               size="sm"
+                              onClick={() => {
+                                setPreviewQuestion(question);
+                                setIsQuestionPreviewOpen(true);
+                              }}
+                              className="hover:bg-purple-50 hover:text-purple-600"
+                              title="預覽題目"
+                            >
+                              <Eye className="w-4 h-4" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="sm"
                               onClick={() => handleStartEdit(question)}
                               className="hover:bg-blue-50 hover:text-blue-600"
                               title="編輯題目"
@@ -879,6 +895,116 @@ export default function QuestionEditor() {
           </div>
           <div className="mt-4 flex justify-end">
             <Button onClick={() => setIsOptionPreviewOpen(false)}>
+              關閉
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* 整道題目預覽對話框 */}
+      <Dialog open={isQuestionPreviewOpen} onOpenChange={setIsQuestionPreviewOpen}>
+        <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="text-xl font-bold">題目預覽</DialogTitle>
+            <DialogDescription>
+              完整預覽題目呈現給學生的樣子
+            </DialogDescription>
+          </DialogHeader>
+          {previewQuestion && (
+            <div className="mt-4 space-y-6">
+              {/* 題幹 */}
+              <div className="p-6 bg-gray-50 border-2 border-gray-200 rounded-lg">
+                <div className="flex items-start gap-4">
+                  <div className="flex-shrink-0 w-10 h-10 rounded-full bg-blue-500 text-white flex items-center justify-center font-bold text-lg">
+                    {previewQuestion.questionNumberInPdf || previewQuestion.id}
+                  </div>
+                  <div className="flex-1">
+                    <div className="text-base leading-relaxed text-gray-900 font-medium prose prose-base max-w-none" dangerouslySetInnerHTML={{ __html: previewQuestion.question }} />
+                  </div>
+                </div>
+              </div>
+
+              {/* 選項 */}
+              {previewQuestion.type === "multiple_choice" && previewQuestion.options && (
+                <div className="space-y-3">
+                  {Array.isArray(previewQuestion.options) ? (
+                    previewQuestion.options.map((option: any, idx: number) => {
+                      const optionLabel = option.label || String.fromCharCode(65 + idx);
+                      const isCorrect = previewQuestion.correctAnswer === optionLabel;
+                      return (
+                        <div 
+                          key={idx} 
+                          className={`flex items-start gap-4 p-4 rounded-lg border-2 transition-all ${
+                            isCorrect 
+                              ? 'bg-green-50 border-green-400 shadow-sm' 
+                              : 'bg-white border-gray-200'
+                          }`}
+                        >
+                          <span className={`flex-shrink-0 w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold ${
+                            isCorrect 
+                              ? 'bg-green-500 text-white' 
+                              : 'bg-gray-300 text-gray-700'
+                          }`}>
+                            {optionLabel}
+                          </span>
+                          <div className="flex-1 text-base leading-relaxed prose prose-base max-w-none" dangerouslySetInnerHTML={{ __html: option.content || option }} />
+                          {isCorrect && (
+                            <CheckCircle2 className="flex-shrink-0 w-5 h-5 text-green-600" />
+                          )}
+                        </div>
+                      );
+                    })
+                  ) : (
+                    Object.entries(previewQuestion.options).map(([key, value]) => {
+                      const isCorrect = previewQuestion.correctAnswer === key;
+                      return (
+                        <div 
+                          key={key} 
+                          className={`flex items-start gap-4 p-4 rounded-lg border-2 transition-all ${
+                            isCorrect 
+                              ? 'bg-green-50 border-green-400 shadow-sm' 
+                              : 'bg-white border-gray-200'
+                          }`}
+                        >
+                          <span className={`flex-shrink-0 w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold ${
+                            isCorrect 
+                              ? 'bg-green-500 text-white' 
+                              : 'bg-gray-300 text-gray-700'
+                          }`}>
+                            {key}
+                          </span>
+                          <div className="flex-1 text-base leading-relaxed prose prose-base max-w-none" dangerouslySetInnerHTML={{ __html: value as string }} />
+                          {isCorrect && (
+                            <CheckCircle2 className="flex-shrink-0 w-5 h-5 text-green-600" />
+                          )}
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              )}
+
+              {/* 答案 */}
+              {previewQuestion.correctAnswer && (
+                <div className="p-4 bg-blue-50 border-2 border-blue-200 rounded-lg">
+                  <div className="flex items-center gap-2">
+                    <span className="font-bold text-blue-700">正確答案：</span>
+                    <span className="text-lg font-bold text-blue-900">{previewQuestion.correctAnswer}</span>
+                  </div>
+                </div>
+              )}
+
+              {/* 解析 */}
+              {previewQuestion.explanation && (
+                <div className="p-6 bg-yellow-50 border-2 border-yellow-200 rounded-lg">
+                  <div className="font-bold text-yellow-800 mb-3 text-lg">題目解析：</div>
+                  <div className="text-base leading-relaxed prose prose-base max-w-none" dangerouslySetInnerHTML={{ __html: previewQuestion.explanation }} />
+                </div>
+              )}
+            </div>
+          )}
+          <div className="mt-6 flex justify-end">
+            <Button onClick={() => setIsQuestionPreviewOpen(false)}>
               關閉
             </Button>
           </div>
