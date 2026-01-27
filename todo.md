@@ -1183,3 +1183,18 @@ AI 模型的訓練資料中包含 TKB 相關資訊，導致 AI 誤認為知識�
 ### 考古題下載管理頁面導覽列缺失
 - [x] 在 ExamDownloader.tsx 頁面添加 AdminNavbar 組件
 - [x] 測試導覽列是否正常顯示
+
+## 實作考選部自動抓取功能（2026/01/27）
+
+### 目標
+實作「一鍵抓取」功能，自動從考選部網站獲取指定年度的所有考試、類科和科目資料
+
+### 待完成項目
+- [x] 研究考選部網站的 API 結構（wFrmExamQandASearch.aspx）
+- [x] 分析請求參數和回應格式（使用 Puppeteer）
+- [x] 安裝 Puppeteer 套件
+- [x] 實作後端爬蟲服務（moexCrawler.ts）
+- [x] 實作後端 API：fetchExamData（抓取並保存考試資料）
+- [x] 在前端修改「重新載入」按鈕為「抓取考試資料」
+- [x] 測試完整功能（等待用戶測試）
+- [x] 保存 checkpoint

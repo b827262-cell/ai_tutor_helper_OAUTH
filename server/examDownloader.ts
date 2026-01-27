@@ -319,6 +319,59 @@ export const examDownloaderRouter = router({
         });
       }
     }),
+
+  /**
+   * 抓取考選部考試資料（使用 Puppeteer 爬蟲）
+   */
+  fetchExamData: protectedProcedure
+    .input(z.object({
+      year: z.number(),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      try {
+        // 檢查權限
+        if (ctx.user.role !== 'admin' && ctx.user.role !== 'academic_affairs') {
+          throw new TRPCError({
+            code: 'FORBIDDEN',
+            message: '您沒有權限執行此操作',
+          });
+        }
+
+        const { year } = input;
+        
+        // 動態引入 moexCrawler
+        const { fetchMoexExamData } = await import('./moexCrawler');
+        
+        // 爬取考選部資料
+        const examData = await fetchMoexExamData(year);
+        
+        // 儲存到 JSON 檔案
+        const jsonPath = path.join(process.cwd(), `data/exam_structure_${year}.json`);
+        
+        // 確保 data 目錄存在
+        const dataDir = path.join(process.cwd(), 'data');
+        try {
+          await fs.access(dataDir);
+        } catch {
+          await fs.mkdir(dataDir, { recursive: true });
+        }
+
+        // 儲存 JSON 檔案
+        await fs.writeFile(jsonPath, JSON.stringify(examData, null, 2), 'utf-8');
+
+        return { 
+          success: true, 
+          message: `成功抓取 ${examData.exams.length} 個考試資料`,
+          examCount: examData.exams.length,
+        };
+      } catch (error) {
+        console.error('抓取考試資料失敗:', error);
+        throw new TRPCError({
+          code: 'INTERNAL_SERVER_ERROR',
+          message: error instanceof Error ? error.message : '抓取考試資料失敗',
+        });
+      }
+    }),
 });
 
 /**

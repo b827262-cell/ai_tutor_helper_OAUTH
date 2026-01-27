@@ -102,6 +102,21 @@ export default function ExamDownloader() {
     },
   });
 
+  // 抓取考選部考試資料
+  const fetchExamDataMutation = trpc.examDownloader.fetchExamData.useMutation({
+    onSuccess: (data) => {
+      toast.success('抓取成功！', {
+        description: `成功抓取 ${data.examCount} 個考試資料`,
+      });
+      refetchExams();
+    },
+    onError: (error) => {
+      toast.error('抓取失敗', {
+        description: error.message,
+      });
+    },
+  });
+
   const toggleExamExpanded = (examCode: string) => {
     const newExpanded = new Set(expandedExams);
     if (newExpanded.has(examCode)) {
@@ -400,9 +415,20 @@ export default function ExamDownloader() {
                 ))}
               </SelectContent>
             </Select>
-            <Button onClick={() => refetchExams()} variant="outline" size="sm">
-              <RefreshCw className="w-4 h-4 mr-2" />
-              重新載入
+            <Button 
+              onClick={() => {
+                fetchExamDataMutation.mutate({ year: selectedYear });
+              }} 
+              variant="outline" 
+              size="sm"
+              disabled={fetchExamDataMutation.isPending}
+            >
+              {fetchExamDataMutation.isPending ? (
+                <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+              ) : (
+                <RefreshCw className="w-4 h-4 mr-2" />
+              )}
+              {fetchExamDataMutation.isPending ? '抓取中...' : '抓取考試資料'}
             </Button>
           </div>
         </CardContent>
