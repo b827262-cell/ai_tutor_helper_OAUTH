@@ -266,8 +266,14 @@ export default function GraduateExamBrowser() {
   const handleDownloadTxt = () => {
     if (!selectedSchool || pdfLinks.length === 0) return;
 
-    // 只下載已勾選的 PDF
-    const checkedLinks = pdfLinks.filter(link => link.checked);
+    // 只下載已勾選的 PDF（並應用篩選條件）
+    const checkedLinks = pdfLinks.filter(link => {
+      // 應用篩選條件
+      if (filteredDepartment !== 'all' && link.department !== filteredDepartment) return false;
+      if (filteredYear !== 'all' && link.year !== filteredYear) return false;
+      // 只保留已勾選的
+      return link.checked;
+    });
     
     if (checkedLinks.length === 0) {
       showToast.error('請至少勾選一個 PDF');
