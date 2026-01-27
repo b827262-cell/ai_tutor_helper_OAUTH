@@ -420,6 +420,13 @@ export default function ExamQuestions() {
     }
   };
 
+  // 處理全選
+  const handleSelectAll = () => {
+    const allPdfIds = new Set(filteredPdfs.map(pdf => pdf.id));
+    setSelectedPdfIds(allPdfIds);
+    toast.success(`已選擇 ${allPdfIds.size} 個考題`);
+  };
+
   // 處理批次刪除
   const handleBatchDelete = () => {
     if (selectedPdfIds.size === 0) {
@@ -509,18 +516,20 @@ export default function ExamQuestions() {
       {selectedPdfIds.size > 0 && (
         <Card className="p-4 mb-4 bg-blue-50 border-blue-200">
           <div className="flex items-center justify-between">
-            <span className="text-sm font-medium">
-              已選擇 {selectedPdfIds.size} 個考題
-            </span>
-            <div className="flex gap-2">
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-medium">
+                已選擇 {selectedPdfIds.size} 個考題
+              </span>
               <Button 
                 size="sm" 
-                variant="default"
-                onClick={handleBatchExtract}
-                disabled={batchExtractQuestionsMutation.isPending}
+                variant="outline"
+                onClick={handleSelectAll}
+                className="h-7 px-2 text-xs"
               >
-                {batchExtractQuestionsMutation.isPending ? "處理中..." : "批次拆解（預覽）"}
+                全選
               </Button>
+            </div>
+            <div className="flex gap-2">
               <Button 
                 size="sm" 
                 variant="default"

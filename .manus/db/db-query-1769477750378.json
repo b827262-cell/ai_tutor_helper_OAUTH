@@ -1,0 +1,55 @@
+{
+  "query": "SELECT id, questionText, optionA, optionB, optionC, optionD, correctAnswer FROM exam_questions LIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, questionText, optionA, optionB, optionC, optionD, correctAnswer FROM exam_questions LIMIT 5;",
+  "rows": [
+    {
+      "id": "1",
+      "questionText": "下列何者為民法上的自然人？",
+      "optionA": "公司",
+      "optionB": "政府機關",
+      "optionC": "未成年人",
+      "optionD": "財團法人",
+      "correctAnswer": "C"
+    },
+    {
+      "id": "2",
+      "questionText": "民法規定，完全行為能力人的年齡為？",
+      "optionA": "滿16歲",
+      "optionB": "滿18歲",
+      "optionC": "滿20歲",
+      "optionD": "滿22歲",
+      "correctAnswer": "C"
+    },
+    {
+      "id": "3",
+      "questionText": "甲向乙借款100萬元，約定年利率20%，此約定之效力為何？",
+      "optionA": "完全有效",
+      "optionB": "完全無效",
+      "optionC": "超過法定利率部分無效",
+      "optionD": "需經法院核准才有效",
+      "correctAnswer": "C"
+    },
+    {
+      "id": "4",
+      "questionText": "行政處分之撤銷，原則上應由何機關為之？",
+      "optionA": "原處分機關",
+      "optionB": "上級機關",
+      "optionC": "監察院",
+      "optionD": "司法院",
+      "correctAnswer": "A"
+    },
+    {
+      "id": "5",
+      "questionText": "行政處分之送達，應向何人為之？",
+      "optionA": "相對人",
+      "optionB": "利害關係人",
+      "optionC": "代理人",
+      "optionD": "以上皆是",
+      "correctAnswer": "A"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tquestionText\toptionA\toptionB\toptionC\toptionD\tcorrectAnswer\n1\t下列何者為民法上的自然人？\t公司\t政府機關\t未成年人\t財團法人\tC\n2\t民法規定，完全行為能力人的年齡為？\t滿16歲\t滿18歲\t滿20歲\t滿22歲\tC\n3\t甲向乙借款100萬元，約定年利率20%，此約定之效力為何？\t完全有效\t完全無效\t超過法定利率部分無效\t需經法院核准才有效\tC\n4\t行政處分之撤銷，原則上應由何機關為之？\t原處分機關\t上級機關\t監察院\t司法院\tA\n5\t行政處分之送達，應向何人為之？\t相對人\t利害關係人\t代理人\t以上皆是\tA\n",
+  "stderr": "",
+  "execution_time_ms": 1561
+}

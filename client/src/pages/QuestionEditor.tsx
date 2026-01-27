@@ -14,7 +14,7 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import RichTextEditor from "@/components/RichTextEditor";
-import { Loader2, ArrowLeft, ChevronDown, ChevronUp, Edit, Save, X, Check, Ban, CheckCircle2, XCircle, Scissors } from "lucide-react";
+import { Loader2, ArrowLeft, ChevronDown, ChevronUp, Edit, Save, X, Check, Ban, CheckCircle2, XCircle, Scissors, Eye } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "sonner";
 import {
@@ -100,6 +100,11 @@ export default function QuestionEditor() {
     correctAnswer: string;
     explanation: string;
   }>({ question: "", options: {}, correctAnswer: "", explanation: "" });
+  
+  // 預覽對話框
+  const [isOptionPreviewOpen, setIsOptionPreviewOpen] = useState(false);
+  const [previewOptionContent, setPreviewOptionContent] = useState<string>("");
+  const [previewOptionLabel, setPreviewOptionLabel] = useState<string>("");
 
   // 監聽剪貼簿貼上事件
   useEffect(() => {
@@ -603,6 +608,18 @@ export default function QuestionEditor() {
                                       {optionLabel}
                                     </span>
                                     <div className="text-sm leading-relaxed flex-1 prose prose-sm max-w-none" dangerouslySetInnerHTML={{ __html: option.content || option }} />
+                                    <Button
+                                      size="sm"
+                                      variant="ghost"
+                                      className="flex-shrink-0 h-6 w-6 p-0"
+                                      onClick={() => {
+                                        setPreviewOptionLabel(optionLabel);
+                                        setPreviewOptionContent(option.content || option);
+                                        setIsOptionPreviewOpen(true);
+                                      }}
+                                    >
+                                      <Eye className="h-4 w-4" />
+                                    </Button>
                                     {isCorrect && (
                                       <span className="flex-shrink-0 text-xs font-semibold text-green-700">✓ 正確</span>
                                     )}
@@ -629,6 +646,18 @@ export default function QuestionEditor() {
                                       {key}
                                     </span>
                                     <div className="text-sm leading-relaxed flex-1 prose prose-sm max-w-none" dangerouslySetInnerHTML={{ __html: value }} />
+                                    <Button
+                                      size="sm"
+                                      variant="ghost"
+                                      className="flex-shrink-0 h-6 w-6 p-0"
+                                      onClick={() => {
+                                        setPreviewOptionLabel(key);
+                                        setPreviewOptionContent(value);
+                                        setIsOptionPreviewOpen(true);
+                                      }}
+                                    >
+                                      <Eye className="h-4 w-4" />
+                                    </Button>
                                     {isCorrect && (
                                       <span className="flex-shrink-0 text-xs font-semibold text-green-700">✓ 正確</span>
                                     )}
@@ -831,6 +860,30 @@ export default function QuestionEditor() {
           }}
         />
       )}
+
+      {/* 選項預覽對話框 */}
+      <Dialog open={isOptionPreviewOpen} onOpenChange={setIsOptionPreviewOpen}>
+        <DialogContent className="max-w-3xl max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>選項 {previewOptionLabel} 預覽</DialogTitle>
+          </DialogHeader>
+          <div className="mt-4">
+            <div className="p-6 bg-white border rounded-lg">
+              <div className="flex items-start gap-4">
+                <span className="flex-shrink-0 w-8 h-8 rounded-full bg-blue-500 text-white flex items-center justify-center font-bold">
+                  {previewOptionLabel}
+                </span>
+                <div className="flex-1 text-base leading-relaxed prose prose-base max-w-none" dangerouslySetInnerHTML={{ __html: previewOptionContent }} />
+              </div>
+            </div>
+          </div>
+          <div className="mt-4 flex justify-end">
+            <Button onClick={() => setIsOptionPreviewOpen(false)}>
+              關閉
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </>
   );
 }
