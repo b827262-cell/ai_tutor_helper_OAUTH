@@ -1079,3 +1079,34 @@ AI 模型的訓練資料中包含 TKB 相關資訊，導致 AI 誤認為知識�
 - [x] 修改所有系統提示詞（streamMessage.ts 和 routers.ts，共 5 處）
 - [ ] 測試修復後的功能
 - [ ] 保存 checkpoint
+
+## 更新競爭對手禁止名單（2026/01/27）
+
+### 需求說明
+
+用戶提供了完整的集團品牌關係和競爭對手資訊，需要更新系統提示詞。
+
+**iBrain（知識達）集團旗下品牌（可以推薦）：**
+1. iBrain（知識達） - https://www.ibrain.com.tw/ - 線上課程平台
+2. 高點（GET） - https://www.get.com.tw/ - 補習班/書籍
+3. 元照（Angle） - https://www.angle.com.tw/ - 出版社
+4. 月旦知識庫 - https://www.lawdata.com.tw/ - 法律知識庫
+5. 元照波斯納 - https://www.angle.com.tw/posner/ - 法律教學平台
+6. 高點高上 - https://goldensun.get.com.tw/ - 補習班
+7. 高點會計網 - https://cpa.get.com.tw/ - 會計專業網站
+
+**競爭對手（絕對不可提及）：**
+1. TKB（大碩） - https://www.tkbgo.com.tw/
+2. 三元 - https://www.3dollars.com.tw/
+3. 北一 - http://www.pei-i.com.tw/
+4. 考神 - https://www.5138.com.tw/
+
+### 實作任務
+
+- [x] 更新所有系統提示詞，將「TKB、大碩、三元、北一、考神」加入禁止提及名單
+- [x] 添加「保持中立客觀，不批評任何補習班或教育機構」的指示
+- [x] 添加「只回答與學習相關的問題，對於與學習無關的問題請禮貌地說明」的指示
+- [x] 建立品牌關係文件（BRAND_GUIDELINES.md）
+- [x] 更新所有系統提示詞（streamMessage.ts 和 routers.ts，共 5 處）
+- [ ] 測試修復後的功能
+- [ ] 保存 checkpoint
