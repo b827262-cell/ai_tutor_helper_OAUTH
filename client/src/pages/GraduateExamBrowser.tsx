@@ -14,8 +14,11 @@ import { AdminNavbar } from "@/components/AdminNavbar";
 
 // 生成合法的檔名
 function generateSafeFilename(title: string, schoolName?: string): string {
-  // 移除特殊字元（保留中文、英文、數字、連字號、底線、空格）
-  let filename = title.replace(/[^\u4e00-\u9fa5a-zA-Z0-9\-_ ]/g, '');
+  // 如果 title 已經包含完整資訊（例如：「資訊工程學系碩士班 - 資料結構與演算法 - 114學年度」），直接使用
+  // 如果 title 只是簡單的檔名（例如：「114」或「114.pdf」），需要警告用戶
+  
+  // 移除特殊字元（保留中文、英文、數字、連字號、底線、空格、點號）
+  let filename = title.replace(/[^\u4e00-\u9fa5a-zA-Z0-9\-_ .]/g, '');
   
   // 移除多餘的空格
   filename = filename.replace(/\s+/g, ' ').trim();
@@ -266,6 +269,11 @@ export default function GraduateExamBrowser() {
       `# 共 ${pdfLinks.length} 個 PDF 檔案`,
       `# 來源網址：${selectedSchool.websiteUrl}`,
       ``,
+      `# === 重要提醒 ===`,
+      `# ⚠️ 如果您使用「自動爬取」模式，檔名可能只有年度（例如：114.pdf）`,
+      `# ⚠️ 如果您想要智能檔名（例如：資訊工程學系碩士班 - 資料結構與演算法 - 114學年度.pdf）`,
+      `#    請使用「手動輸入」模式，貼上學校網站的 HTML 原始碼（view-source:）`,
+      ``,
       `# === 使用方法 ===`,
       `# 方法一：使用 aria2c 命令行工具（推薦，支援自動改檔名）`,
       `#   1. 安裝 aria2：`,
@@ -274,12 +282,12 @@ export default function GraduateExamBrowser() {
       `#      - Linux：執行 sudo apt install aria2（Ubuntu/Debian）或 sudo yum install aria2（CentOS/RHEL）`,
       `#   2. 打開終端機（Windows 使用 PowerShell 或 CMD），執行：`,
       `#      aria2c -i "${selectedSchool.schoolName}_考古題連結_${new Date().toISOString().split('T')[0]}.txt" -d "./downloads"`,
-      `#   3. aria2c 會自動下載所有 PDF 並使用智能檔名（例如：資訊工程學系碩士班 - 資料結構與演算法 - 114學年度.pdf）`,
+      `#   3. aria2c 會自動下載所有 PDF 並使用 out= 參數指定的檔名`,
       ``,
       `# 方法二：使用 FDM（Free Download Manager）的 Browse 功能`,
       `#   1. 打開 FDM，點擊「+」按鈕 → 選擇「Browse for URLs」`,
       `#   2. 選擇此 TXT 檔案，FDM 會自動讀取所有 URL`,
-      `#   3. 注意：FDM 會使用智能檔名下載`,
+      `#   3. 注意：FDM 不支援 aria2 格式的 out= 參數，會使用原始檔名`,
       ``,
       ...pdfLinks.flatMap((link) => {
         const filename = generateSafeFilename(link.title, selectedSchool.schoolName);
@@ -1038,6 +1046,7 @@ export default function GraduateExamBrowser() {
                   <li>• 適用於結構簡單的網站</li>
                   <li>• 可能需要等待 10-30 秒</li>
                   <li>• 部分網站可能爬取失敗</li>
+                  <li className="text-orange-600 font-medium">⚠️ 檔名可能只有年度（例如：114.pdf）</li>
                 </ul>
               </CardContent>
             </Card>
@@ -1061,6 +1070,7 @@ export default function GraduateExamBrowser() {
                   <li>• 支援 HTML 原始碼（view-source:）</li>
                   <li>• 支援網址列表（每行一個）</li>
                   <li>• 更準確、更快速</li>
+                  <li className="text-green-600 font-medium">✅ 支援智能檔名（系所 - 科目 - 年度）</li>
                 </ul>
               </CardContent>
             </Card>
