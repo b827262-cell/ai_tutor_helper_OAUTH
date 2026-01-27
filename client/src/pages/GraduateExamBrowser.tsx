@@ -252,55 +252,44 @@ export default function GraduateExamBrowser() {
     ));
   };
 
-  // TXT 檔案格式選擇
-  const [txtFormat, setTxtFormat] = useState<'aria2' | 'idm'>('aria2');
+  // TXT 檔案格式：只使用 aria2 格式（唯一支援自動改檔名的方法）
 
   // 下載 TXT 檔案
   const handleDownloadTxt = () => {
     if (!selectedSchool) return;
 
     // 生成 TXT 檔案內容（根據選擇的格式）
-    let txtContent: string;
-    
-    if (txtFormat === 'aria2') {
-      // aria2 格式：URL + 換行 + out=檔名 + 空行
-      txtContent = [
-        `# ${selectedSchool.schoolName} 考古題 PDF 連結`,
-        `# 總共：${pdfLinks.length} 個檔案`,
-        `# 爬取時間：${new Date().toLocaleString('zh-TW')}`,
-        `# 來源網址：${selectedSchool.websiteUrl}`,
-        `# 使用方法：`,
-        `#   1. 在 FDM 中點選「新增下載」→「輸入 URL 或選擇 Torrent 檔案」→「Browse...」`,
-        `#   2. 選擇此 TXT 檔案，FDM 會自動讀取所有 URL 並使用建議的檔名`,
-        `#   3. 或者使用 aria2 下載器：aria2c -i 此檔案路徑.txt`,
-        '',
-        ...pdfLinks.flatMap((link) => {
-          const filename = generateSafeFilename(link.title, selectedSchool.schoolName);
-          return [
-            link.url,
-            `out=${filename}`,
-            '', // 空行分隔
-          ];
-        }),
-      ].join('\n');
-    } else {
-      // IDM 格式：檔名.pdf,URL
-      txtContent = [
-        `# ${selectedSchool.schoolName} 考古題 PDF 連結`,
-        `# 總共：${pdfLinks.length} 個檔案`,
-        `# 爬取時間：${new Date().toLocaleString('zh-TW')}`,
-        `# 來源網址：${selectedSchool.websiteUrl}`,
-        `# 使用方法：`,
-        `#   1. 下載 IDM 批量推送輔助工具：https://www.52pojie.cn/thread-1427977-1-1.html`,
-        `#   2. 打開輔助工具，將此 TXT 檔案的內容貼上（不包含 # 開頭的註解行）`,
-        `#   3. 點擊「推入」，IDM 就會自動新增下載任務並使用自訂檔名`,
-        '',
-        ...pdfLinks.map((link) => {
-          const filename = generateSafeFilename(link.title, selectedSchool.schoolName);
-          return `${filename},${link.url}`;
-        }),
-      ].join('\n');
-    }
+    // aria2 格式：URL + 換行 + out=檔名 + 空行（唯一支援自動改檔名的方法）
+    const txtContent = [
+      `# ${selectedSchool.schoolName} 考古題 PDF 連結`,
+      `# 生成時間：${new Date().toLocaleString('zh-TW')}`,
+      `# 共 ${pdfLinks.length} 個 PDF 檔案`,
+      `# 來源網址：${selectedSchool.websiteUrl}`,
+      ``,
+      `# === 使用方法 ===`,
+      `# 方法一：使用 aria2c 命令行工具（推薦，支援自動改檔名）`,
+      `#   1. 安裝 aria2：`,
+      `#      - Windows：下載 https://github.com/aria2/aria2/releases，解壓縮後將 aria2c.exe 放到系統路徑`,
+      `#      - Mac：執行 brew install aria2`,
+      `#      - Linux：執行 sudo apt install aria2（Ubuntu/Debian）或 sudo yum install aria2（CentOS/RHEL）`,
+      `#   2. 打開終端機（Windows 使用 PowerShell 或 CMD），執行：`,
+      `#      aria2c -i "${selectedSchool.schoolName}_考古題連結_${new Date().toISOString().split('T')[0]}.txt" -d "./downloads"`,
+      `#   3. aria2c 會自動下載所有 PDF 並使用智能檔名（例如：資訊工程學系碩士班 - 資料結構與演算法 - 114學年度.pdf）`,
+      ``,
+      `# 方法二：使用 FDM（Free Download Manager）的 Browse 功能`,
+      `#   1. 打開 FDM，點擊「+」按鈕 → 選擇「Browse for URLs」`,
+      `#   2. 選擇此 TXT 檔案，FDM 會自動讀取所有 URL`,
+      `#   3. 注意：FDM 會使用智能檔名下載`,
+      ``,
+      ...pdfLinks.flatMap((link) => {
+        const filename = generateSafeFilename(link.title, selectedSchool.schoolName);
+        return [
+          link.url,
+          `out=${filename}`,
+          ''
+        ];
+      })
+    ].join('\n');
 
     // 創建 Blob 並下載
     const blob = new Blob([txtContent], { type: 'text/plain;charset=utf-8' });
@@ -1002,14 +991,9 @@ export default function GraduateExamBrowser() {
           <DialogFooter className="flex-col sm:flex-row gap-4">
             <div className="flex items-center gap-2 mr-auto">
               <label className="text-sm font-medium">檔案格式：</label>
-              <select
-                value={txtFormat}
-                onChange={(e) => setTxtFormat(e.target.value as 'aria2' | 'idm')}
-                className="border rounded px-3 py-1.5 text-sm"
-              >
-                <option value="aria2">aria2 / FDM 格式</option>
-                <option value="idm">IDM 格式</option>
-              </select>
+              <div className="text-sm text-muted-foreground">
+                aria2 格式（支援自動改檔名）
+              </div>
             </div>
             <div className="flex gap-2">
               <Button variant="outline" onClick={() => setShowLinksDialog(false)}>

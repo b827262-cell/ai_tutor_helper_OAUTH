@@ -34,6 +34,7 @@ export default function ExamQuestions() {
   const [selectedCategory, setSelectedCategory] = useState<string | undefined>();
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedReviewStatus, setSelectedReviewStatus] = useState<string>("all");
+  const [selectedExtractStatus, setSelectedExtractStatus] = useState<string>("all");
   const [isUploadDialogOpen, setIsUploadDialogOpen] = useState(false);
   const [selectedPdfIds, setSelectedPdfIds] = useState<Set<number>>(new Set());
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
@@ -82,8 +83,26 @@ export default function ExamQuestions() {
       result = result.filter((pdf) => pdfIdsWithStatus.has(pdf.id));
     }
 
+    // 按拆解狀態過濾
+    if (selectedExtractStatus !== "all") {
+      // 獲取所有已拆解的 PDF ID（存在於 questions 表中）
+      const extractedPdfIds = new Set(
+        allQuestions
+          .map((q) => q.pdfId)
+          .filter((id): id is number => id !== null)
+      );
+      
+      if (selectedExtractStatus === "extracted") {
+        // 已拆解：只顯示已拆解的 PDF
+        result = result.filter((pdf) => extractedPdfIds.has(pdf.id));
+      } else if (selectedExtractStatus === "not_extracted") {
+        // 未拆解：只顯示未拆解的 PDF
+        result = result.filter((pdf) => !extractedPdfIds.has(pdf.id));
+      }
+    }
+
     return result;
-  }, [pdfs, searchQuery, selectedReviewStatus, allQuestions]);
+  }, [pdfs, searchQuery, selectedReviewStatus, selectedExtractStatus, allQuestions]);
 
   // 上傳 PDF mutation
   const uploadPdfMutation = trpc.knowledgeBase.uploadPdf.useMutation();
@@ -497,6 +516,16 @@ export default function ExamQuestions() {
             <SelectItem value="engineering">工程</SelectItem>
             <SelectItem value="business">商業</SelectItem>
             <SelectItem value="other">其他</SelectItem>
+          </SelectContent>
+        </Select>
+        <Select value={selectedExtractStatus} onValueChange={setSelectedExtractStatus}>
+          <SelectTrigger className="w-[200px]">
+            <SelectValue placeholder="拆解狀態" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">所有狀態</SelectItem>
+            <SelectItem value="extracted">✓ 已拆解</SelectItem>
+            <SelectItem value="not_extracted">✕ 未拆解</SelectItem>
           </SelectContent>
         </Select>
         <Select value={selectedReviewStatus} onValueChange={setSelectedReviewStatus}>
