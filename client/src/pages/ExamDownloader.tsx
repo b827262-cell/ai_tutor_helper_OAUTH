@@ -1,6 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { trpc } from '@/lib/trpc';
 import { Button } from '@/components/ui/button';
+import { AdminNavbar } from '@/components/AdminNavbar';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
@@ -35,6 +36,12 @@ export default function ExamDownloader() {
   const [selectedExam, setSelectedExam] = useState<any>(null);
   const [expandedExams, setExpandedExams] = useState<Set<string>>(new Set());
   const [expandedCategories, setExpandedCategories] = useState<Set<string>>(new Set());
+  const [addExamDialogOpen, setAddExamDialogOpen] = useState(false);
+  const [newExamData, setNewExamData] = useState({
+    examCode: '',
+    examName: '',
+    categories: [{ categoryCode: '', categoryName: '', subjects: [{ subjectCode: '', subjectName: '' }] }]
+  });
 
   // 獲取可下載的考試列表
   const { data: examData, isLoading: isLoadingExams, refetch: refetchExams } = trpc.examDownloader.listAvailableExams.useQuery({
@@ -71,6 +78,25 @@ export default function ExamDownloader() {
     },
     onError: (error) => {
       toast.error('刪除任務失敗', {
+        description: error.message,
+      });
+    },
+  });
+
+  // 添加考試
+  const addExamMutation = trpc.examDownloader.addExam.useMutation({
+    onSuccess: () => {
+      toast.success('考試添加成功！');
+      setAddExamDialogOpen(false);
+      setNewExamData({
+        examCode: '',
+        examName: '',
+        categories: [{ categoryCode: '', categoryName: '', subjects: [{ subjectCode: '', subjectName: '' }] }]
+      });
+      refetchExams();
+    },
+    onError: (error) => {
+      toast.error('添加考試失敗', {
         description: error.message,
       });
     },
@@ -344,13 +370,15 @@ export default function ExamDownloader() {
   };
 
   return (
-    <div className="container mx-auto py-6">
-      <div className="mb-6">
-        <h1 className="text-3xl font-bold mb-2">考古題下載管理</h1>
-        <p className="text-muted-foreground">
-          瀏覽考選部歷年考古題，點擊下載按鈕後系統會自動打開 PDF 下載連結
-        </p>
-      </div>
+    <>
+      <AdminNavbar />
+      <div className="container mx-auto py-6">
+        <div className="mb-6">
+          <h1 className="text-3xl font-bold mb-2">考古題下載管理</h1>
+          <p className="text-muted-foreground">
+            瀏覽考選部歷年考古題，點擊下載按鈕後系統會自動打開 PDF 下載連結
+          </p>
+        </div>
 
       {/* 年度選擇器 */}
       <Card className="mb-6">
@@ -448,9 +476,12 @@ export default function ExamDownloader() {
               })}
             </div>
           ) : (
-            <div className="text-center py-8 text-muted-foreground">
-              <p>暫無可下載的考試</p>
-              <p className="text-sm mt-2">請選擇其他年度或稍後再試</p>
+            <div className="text-center py-8">
+              <p className="text-muted-foreground mb-4">暫無可下載的考試</p>
+              <Button onClick={() => setAddExamDialogOpen(true)}>
+                添加考試
+              </Button>
+              <p className="text-sm text-muted-foreground mt-2">或選擇其他年度</p>
             </div>
           )}
         </CardContent>
@@ -776,6 +807,76 @@ export default function ExamDownloader() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
+
+      {/* 添加考試對話框 */}
+      <Dialog open={addExamDialogOpen} onOpenChange={setAddExamDialogOpen}>
+        <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>添加考試</DialogTitle>
+            <DialogDescription>
+              為 {selectedYear} 年添加新的考試資料
+            </DialogDescription>
+          </DialogHeader>
+          
+          <div className="space-y-4">
+            <div>
+              <Label htmlFor="examCode">考試代碼</Label>
+              <input
+                id="examCode"
+                type="text"
+                className="w-full mt-1 px-3 py-2 border rounded-md"
+                placeholder="例如：114010"
+                value={newExamData.examCode}
+                onChange={(e) => setNewExamData({ ...newExamData, examCode: e.target.value })}
+              />
+            </div>
+            
+            <div>
+              <Label htmlFor="examName">考試名稱</Label>
+              <input
+                id="examName"
+                type="text"
+                className="w-full mt-1 px-3 py-2 border rounded-md"
+                placeholder="例如：114年公務人員初等考試"
+                value={newExamData.examName}
+                onChange={(e) => setNewExamData({ ...newExamData, examName: e.target.value })}
+              />
+            </div>
+            
+            <div className="text-sm text-muted-foreground">
+              <p>提示：添加考試後，系統會自動生成 PDF 下載連結。</p>
+              <p>連結格式：https://wwwc.moex.gov.tw/ExamQuesFiles/Question/[考試代碼]/[類科代碼][科目代碼]Q.pdf</p>
+            </div>
+          </div>
+          
+          <DialogFooter>
+            <Button variant="outline" onClick={() => {
+              setAddExamDialogOpen(false);
+              setNewExamData({
+                examCode: '',
+                examName: '',
+                categories: [{ categoryCode: '', categoryName: '', subjects: [{ subjectCode: '', subjectName: '' }] }]
+              });
+            }}>
+              取消
+            </Button>
+            <Button
+              onClick={() => {
+                addExamMutation.mutate({
+                  year: selectedYear,
+                  examCode: newExamData.examCode,
+                  examName: newExamData.examName,
+                });
+              }}
+              disabled={!newExamData.examCode || !newExamData.examName || addExamMutation.isPending}
+            >
+              {addExamMutation.isPending ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : null}
+              添加
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      </div>
+    </>
   );
 }

@@ -247,6 +247,78 @@ export const examDownloaderRouter = router({
       
       return { success: true };
     }),
+
+  /**
+   * 添加考試（手動添加考試資料）
+   */
+  addExam: protectedProcedure
+    .input(z.object({
+      year: z.number(),
+      examCode: z.string(),
+      examName: z.string(),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      try {
+        // 檢查權限
+        if (ctx.user.role !== 'admin' && ctx.user.role !== 'academic_affairs') {
+          throw new TRPCError({
+            code: 'FORBIDDEN',
+            message: '您沒有權限執行此操作',
+          });
+        }
+
+        const { year, examCode, examName } = input;
+        const jsonPath = path.join(process.cwd(), `data/exam_structure_${year}.json`);
+        
+        // 讀取或創建 JSON 檔案
+        let examData: any;
+        try {
+          const content = await fs.readFile(jsonPath, 'utf-8');
+          examData = JSON.parse(content);
+        } catch (error) {
+          // 檔案不存在，創建新的
+          examData = {
+            year,
+            exams: [],
+          };
+        }
+
+        // 檢查考試是否已存在
+        const existingExam = examData.exams.find((e: any) => e.exam_code === examCode);
+        if (existingExam) {
+          throw new TRPCError({
+            code: 'BAD_REQUEST',
+            message: '該考試代碼已存在',
+          });
+        }
+
+        // 添加新考試
+        examData.exams.push({
+          exam_code: examCode,
+          exam_name: examName,
+          categories: [], // 空的類科列表，後續可以手動添加
+        });
+
+        // 確保 data 目錄存在
+        const dataDir = path.join(process.cwd(), 'data');
+        try {
+          await fs.access(dataDir);
+        } catch {
+          await fs.mkdir(dataDir, { recursive: true });
+        }
+
+        // 儲存 JSON 檔案
+        await fs.writeFile(jsonPath, JSON.stringify(examData, null, 2), 'utf-8');
+
+        return { success: true, message: '考試添加成功' };
+      } catch (error) {
+        console.error('添加考試失敗:', error);
+        throw new TRPCError({
+          code: 'INTERNAL_SERVER_ERROR',
+          message: error instanceof Error ? error.message : '添加考試失敗',
+        });
+      }
+    }),
 });
 
 /**
