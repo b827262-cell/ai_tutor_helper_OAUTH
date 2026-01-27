@@ -1136,6 +1136,7 @@ export const graduatePdfLinksCache = mysqlTable("graduate_pdf_links_cache", {
   // 爬取狀態
   success: tinyint("success").notNull(), // 爬取是否成功 (0=失敗, 1=成功)
   error: text("error"), // 錯誤訊息（如果失敗）
+  isManuallyEdited: tinyint("isManuallyEdited").default(0).notNull(), // 是否手動編輯 (0=爬取, 1=手動)
   
   // 時間戳記
   crawledAt: timestamp("crawledAt").defaultNow().notNull(), // 爬取時間

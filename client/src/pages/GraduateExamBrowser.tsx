@@ -57,6 +57,9 @@ export default function GraduateExamBrowser() {
   const [selectedSchool, setSelectedSchool] = useState<any>(null);
   const [pdfLinks, setPdfLinks] = useState<PdfLink[]>([]);
   const [showLinksDialog, setShowLinksDialog] = useState(false);
+  const [showModeSelectionDialog, setShowModeSelectionDialog] = useState(false);
+  const [showManualInputDialog, setShowManualInputDialog] = useState(false);
+  const [manualInputContent, setManualInputContent] = useState('');
 
   // 獲取學校列表
   const { data: rawSchools, isLoading } = trpc.graduateExam.getSchools.useQuery({
@@ -287,13 +290,23 @@ export default function GraduateExamBrowser() {
   };
 
   const handleDownloadLinks = async (school: any) => {
+    // 設置選中的學校並顯示選擇對話框
+    setSelectedSchool(school);
+    setShowModeSelectionDialog(true);
+  };
+
+  // 自動爬取模式
+  const handleAutoCrawl = async () => {
+    if (!selectedSchool) return;
+    
     try {
-      showToast.info(`正在從 ${school.schoolName} 網站爬取 PDF 連結，請稍候...`);
+      setShowModeSelectionDialog(false);
+      showToast.info(`正在從 ${selectedSchool.schoolName} 網站爬取 PDF 連結，請稍候...`);
 
       // 調用 API 爬取連結
       const result = await fetchPdfLinksMutation.mutateAsync({
-        url: school.websiteUrl,
-        schoolName: school.schoolName,
+        url: selectedSchool.websiteUrl,
+        schoolName: selectedSchool.schoolName,
       });
 
       if (!result.success || result.links.length === 0) {
@@ -301,8 +314,7 @@ export default function GraduateExamBrowser() {
         return;
       }
 
-      // 設置選中的學校和 PDF 連結
-      setSelectedSchool(school);
+      // 設置 PDF 連結
       setPdfLinks(result.links.map((link: { title: string; url: string }) => ({
         ...link,
         validationStatus: 'idle' as const,
@@ -314,6 +326,149 @@ export default function GraduateExamBrowser() {
       console.error('爬取 PDF 連結失敗:', error);
       const errorMessage = error instanceof Error ? error.message : '未知錯誤';
       showToast.error(`爬取失敗：${errorMessage}`);
+    }
+  };
+
+  // 手動輸入模式
+  const handleManualInput = () => {
+    setShowModeSelectionDialog(false);
+    setShowManualInputDialog(true);
+  };
+
+  // 解析手動輸入的內容
+  const handleParseManualInput = () => {
+    if (!manualInputContent.trim()) {
+      showToast.error('請輸入內容');
+      return;
+    }
+
+    try {
+      const links: Array<{ title: string; url: string }> = [];
+      const baseUrl = selectedSchool?.websiteUrl || '';
+
+      // 判斷是 HTML 原始碼還是網址列表
+      if (manualInputContent.includes('<html') || manualInputContent.includes('<a')) {
+        // HTML 原始碼模式：使用 DOMParser 解析
+        const parser = new DOMParser();
+        const doc = parser.parseFromString(manualInputContent, 'text/html');
+        const anchors = doc.querySelectorAll('a[href]');
+        
+        anchors.forEach((a) => {
+          const href = a.getAttribute('href');
+          const text = a.textContent?.trim() || '';
+          
+          // 提取所有 .pdf 和 .html 連結
+          if (href && (href.includes('.pdf') || href.includes('.html'))) {
+            // 建立完整網址
+            let fullUrl = href;
+            
+            if (!href.startsWith('http')) {
+              try {
+                // 處理相對路徑
+                if (baseUrl) {
+                  const base = new URL(baseUrl);
+                  
+                  if (href.startsWith('/')) {
+                    // 絕對路徑（從網站根目錄開始）
+                    fullUrl = `${base.protocol}//${base.host}${href}`;
+                  } else {
+                    // 相對路徑（從當前目錄開始）
+                    const basePath = base.pathname.endsWith('/') 
+                      ? base.pathname 
+                      : base.pathname.replace(/\/[^\/]*$/, '/');
+                    fullUrl = `${base.protocol}//${base.host}${basePath}${href}`;
+                  }
+                } else {
+                  // 沒有 baseUrl，保持原始連結
+                  fullUrl = href;
+                }
+              } catch (urlError) {
+                console.warn(`無法解析網址: ${href}`, urlError);
+                fullUrl = href;
+              }
+            }
+            
+            // 提取標題：優先使用連結文字，其次使用檔名
+            let title = text;
+            if (!title || title.length === 0) {
+              // 從網址提取檔名
+              const urlParts = fullUrl.split('/');
+              title = urlParts[urlParts.length - 1] || fullUrl;
+            }
+            
+            links.push({
+              title: title,
+              url: fullUrl,
+            });
+          }
+        });
+      } else {
+        // 網址列表模式：每行一個網址
+        const lines = manualInputContent.split('\n');
+        lines.forEach((line) => {
+          let url = line.trim();
+          
+          // 跳過空行和註解
+          if (!url || url.startsWith('#')) return;
+          
+          // 處理相對路徑
+          if (!url.startsWith('http') && baseUrl) {
+            try {
+              const base = new URL(baseUrl);
+              if (url.startsWith('/')) {
+                url = `${base.protocol}//${base.host}${url}`;
+              } else {
+                const basePath = base.pathname.endsWith('/') 
+                  ? base.pathname 
+                  : base.pathname.replace(/\/[^\/]*$/, '/');
+                url = `${base.protocol}//${base.host}${basePath}${url}`;
+              }
+            } catch (urlError) {
+              console.warn(`無法解析網址: ${url}`, urlError);
+            }
+          }
+          
+          // 只接受 .pdf 和 .html 連結
+          if (url.includes('.pdf') || url.includes('.html')) {
+            // 從網址提取檔名作為標題
+            const filename = url.split('/').pop() || url;
+            links.push({
+              title: filename,
+              url: url,
+            });
+          }
+        });
+      }
+
+      if (links.length === 0) {
+        showToast.error('未找到任何 PDF 或 HTML 連結，請檢查輸入內容');
+        return;
+      }
+
+      // 分類連結：PDF 和 HTML
+      const pdfLinks = links.filter(link => link.url.includes('.pdf'));
+      const htmlLinks = links.filter(link => link.url.includes('.html'));
+
+      // 設置連結
+      setPdfLinks(links.map((link) => ({
+        ...link,
+        validationStatus: 'idle' as const,
+      })));
+      setShowManualInputDialog(false);
+      setShowLinksDialog(true);
+      setManualInputContent(''); // 清空輸入
+
+      // 顯示統計資訊
+      if (htmlLinks.length > 0 && pdfLinks.length > 0) {
+        showToast.success(`已解析 ${links.length} 個連結（${pdfLinks.length} 個 PDF、${htmlLinks.length} 個 HTML）`);
+      } else if (pdfLinks.length > 0) {
+        showToast.success(`已解析 ${pdfLinks.length} 個 PDF 連結`);
+      } else {
+        showToast.success(`已解析 ${htmlLinks.length} 個 HTML 連結`);
+      }
+    } catch (error) {
+      console.error('解析失敗:', error);
+      showToast.error('解析失敗，請檢查輸入格式');
     }
   };
 
@@ -510,9 +665,9 @@ export default function GraduateExamBrowser() {
                 <TableHeader>
                   <TableRow>
                     <TableHead className="w-[50px]">#</TableHead>
-                    <TableHead className="w-[200px]">標題</TableHead>
-                    <TableHead>PDF 網址</TableHead>
-                    <TableHead className="w-[80px]">狀態</TableHead>
+                    <TableHead className="w-[250px]">標題</TableHead>
+                    <TableHead className="min-w-[400px]">PDF 網址</TableHead>
+                    <TableHead className="w-[100px]">狀態</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -563,6 +718,119 @@ export default function GraduateExamBrowser() {
             <Button onClick={handleDownloadTxt}>
               <Download className="mr-2 h-4 w-4" />
               下載 TXT 檔案
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 提取模式選擇對話框 */}
+      <Dialog open={showModeSelectionDialog} onOpenChange={setShowModeSelectionDialog}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>{selectedSchool?.schoolName} - 選擇提取模式</DialogTitle>
+            <DialogDescription>
+              請選擇您想要使用的連結提取方式
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 py-4">
+            {/* 自動爬取 */}
+            <Card 
+              className="cursor-pointer hover:border-primary transition-colors"
+              onClick={handleAutoCrawl}
+            >
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <span className="text-2xl">🤖</span>
+                  自動爬取
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className="text-sm text-muted-foreground">
+                  系統自動訪問學校網站並爬取所有 PDF 連結
+                </p>
+                <ul className="mt-2 text-xs text-muted-foreground space-y-1">
+                  <li>• 適用於結構簡單的網站</li>
+                  <li>• 可能需要等待 10-30 秒</li>
+                  <li>• 部分網站可能爬取失敗</li>
+                </ul>
+              </CardContent>
+            </Card>
+
+            {/* 手動輸入 */}
+            <Card 
+              className="cursor-pointer hover:border-primary transition-colors"
+              onClick={handleManualInput}
+            >
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <span className="text-2xl">✏️</span>
+                  手動輸入
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className="text-sm text-muted-foreground">
+                  貼上 HTML 原始碼或網址列表，系統自動解析
+                </p>
+                <ul className="mt-2 text-xs text-muted-foreground space-y-1">
+                  <li>• 支援 HTML 原始碼（view-source:）</li>
+                  <li>• 支援網址列表（每行一個）</li>
+                  <li>• 更準確、更快速</li>
+                </ul>
+              </CardContent>
+            </Card>
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowModeSelectionDialog(false)}>
+              取消
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 手動輸入對話框 */}
+      <Dialog open={showManualInputDialog} onOpenChange={setShowManualInputDialog}>
+        <DialogContent className="max-w-4xl max-h-[80vh]">
+          <DialogHeader>
+            <DialogTitle>{selectedSchool?.schoolName} - 手動輸入連結</DialogTitle>
+            <DialogDescription>
+              請貼上 HTML 原始碼或網址列表（每行一個）
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4">
+            <div>
+              <label className="text-sm font-medium mb-2 block">
+                輸入內容
+              </label>
+              <textarea
+                className="w-full h-[400px] p-3 border rounded-md font-mono text-sm"
+                placeholder={`支援兩種格式：\n\n1. HTML 原始碼：\n<html>\n  <a href="exam/LA01_104_01.pdf">104</a>\n  <a href="exam/LA01_103_01.pdf">103</a>\n</html>\n\n2. 網址列表：\nhttps://rapid.lib.ncu.edu.tw/cexamn/exam/LA01_104_01.pdf\nhttps://rapid.lib.ncu.edu.tw/cexamn/exam/LA01_103_01.pdf`}
+                value={manualInputContent}
+                onChange={(e) => setManualInputContent(e.target.value)}
+              />
+            </div>
+
+            <div className="bg-muted p-3 rounded-md text-sm text-muted-foreground">
+              <p className="font-medium mb-2">使用說明：</p>
+              <ul className="space-y-1">
+                <li>• <strong>HTML 原始碼</strong>：在瀏覽器按 Ctrl+U 或在網址前加 view-source: 查看原始碼</li>
+                <li>• <strong>網址列表</strong>：每行一個網址，支援完整網址或相對路徑</li>
+                <li>• 系統會自動識別格式並提取所有 PDF 連結</li>
+              </ul>
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => {
+              setShowManualInputDialog(false);
+              setManualInputContent('');
+            }}>
+              取消
+            </Button>
+            <Button onClick={handleParseManualInput}>
+              解析連結
             </Button>
           </DialogFooter>
         </DialogContent>
