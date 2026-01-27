@@ -51,6 +51,9 @@ type PdfLink = {
   url: string;
   validationStatus?: 'idle' | 'checking' | 'valid' | 'invalid';
   validationError?: string;
+  checked?: boolean; // 是否勾選
+  department?: string; // 系所名稱
+  year?: string; // 年份
 };
 
 export default function GraduateExamBrowser() {
@@ -59,6 +62,8 @@ export default function GraduateExamBrowser() {
   const [searchInput, setSearchInput] = useState("");
   const [selectedSchool, setSelectedSchool] = useState<any>(null);
   const [pdfLinks, setPdfLinks] = useState<PdfLink[]>([]);
+  const [filteredDepartment, setFilteredDepartment] = useState<string>('all'); // 篩選的系所
+  const [filteredYear, setFilteredYear] = useState<string>('all'); // 篩選的年份
   const [showLinksDialog, setShowLinksDialog] = useState(false);
   const [showModeSelectionDialog, setShowModeSelectionDialog] = useState(false);
   const [showManualInputDialog, setShowManualInputDialog] = useState(false);
@@ -259,14 +264,22 @@ export default function GraduateExamBrowser() {
 
   // 下載 TXT 檔案
   const handleDownloadTxt = () => {
-    if (!selectedSchool) return;
+    if (!selectedSchool || pdfLinks.length === 0) return;
+
+    // 只下載已勾選的 PDF
+    const checkedLinks = pdfLinks.filter(link => link.checked);
+    
+    if (checkedLinks.length === 0) {
+      showToast.error('請至少勾選一個 PDF');
+      return;
+    }
 
     // 生成 TXT 檔案內容（根據選擇的格式）
     // aria2 格式：URL + 換行 + out=檔名 + 空行（唯一支援自動改檔名的方法）
     const txtContent = [
       `# ${selectedSchool.schoolName} 考古題 PDF 連結`,
       `# 生成時間：${new Date().toLocaleString('zh-TW')}`,
-      `# 共 ${pdfLinks.length} 個 PDF 檔案`,
+      `# 共 ${checkedLinks.length} 個 PDF 檔案（已勾選）`,
       `# 來源網址：${selectedSchool.websiteUrl}`,
       ``,
       `# === 重要提醒 ===`,
@@ -289,7 +302,7 @@ export default function GraduateExamBrowser() {
       `#   2. 選擇此 TXT 檔案，FDM 會自動讀取所有 URL`,
       `#   3. 注意：FDM 不支援 aria2 格式的 out= 參數，會使用原始檔名`,
       ``,
-      ...pdfLinks.flatMap((link) => {
+      ...checkedLinks.flatMap((link) => {
         const filename = generateSafeFilename(link.title, selectedSchool.schoolName);
         return [
           link.url,
@@ -310,35 +323,20 @@ export default function GraduateExamBrowser() {
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
 
-    showToast.success(`已下載 ${pdfLinks.length} 個 PDF 連結`);
+    showToast.success(`已下載 ${checkedLinks.length} 個 PDF 連結`);
     setShowLinksDialog(false);
   };
 
   const handleDownloadLinks = async (school: any) => {
     setSelectedSchool(school);
     
-    // 先檢查快取
-    try {
-      const cache = await utils.graduateExam.getCachedPdfLinks.fetch({ schoolId: school.id });
-      
-      if (cache && cache.links.length > 0) {
-        // 有快取，直接顯示
-        setPdfLinks(cache.links.map((link: any) => ({
-          ...link,
-          validationStatus: 'idle' as const,
-        })));
-        setShowLinksDialog(true);
-        
-        const cacheDate = new Date(cache.cachedAt!).toLocaleString('zh-TW');
-        const cacheType = cache.isManuallyEdited ? '手動輸入' : '自動爬取';
-        showToast.info(`已載入快取的連結（${cacheType}，${cacheDate}）`);
-        return;
-      }
-    } catch (error) {
-      console.error('獲取快取失敗:', error);
-    }
+    // 清空狀態，每次都重新輸入
+    setPdfLinks([]);
+    setFilteredDepartment('all');
+    setFilteredYear('all');
+    setManualInputContent('');
     
-    // 沒有快取，顯示模式選擇對話框
+    // 直接顯示模式選擇對話框，不再檢查快取
     setShowModeSelectionDialog(true);
   };
 
@@ -497,7 +495,7 @@ export default function GraduateExamBrowser() {
     }
 
     try {
-      const links: Array<{ title: string; url: string }> = [];
+      const links: Array<{ title: string; url: string; checked?: boolean; department?: string; year?: string }> = [];
       const baseUrl = selectedSchool?.websiteUrl || '';
 
       // 判斷是 HTML 原始碼還是網址列表
@@ -573,9 +571,13 @@ export default function GraduateExamBrowser() {
                       title = urlParts[urlParts.length - 1] || fullUrl;
                     }
                     
+                    // 提取系所和年份用於篩選
                     links.push({
                       title: title,
                       url: fullUrl,
+                      checked: true, // 預設全部勾選
+                      department: currentDepartment || '未分類',
+                      year: yearText || '未知',
                     });
                   }
                 });
@@ -621,9 +623,13 @@ export default function GraduateExamBrowser() {
                       title = urlParts[urlParts.length - 1] || fullUrl;
                     }
                     
+                    // 提取系所和年份用於篩選
                     links.push({
                       title: title,
                       url: fullUrl,
+                      checked: true, // 預設全部勾選
+                      department: currentDepartment || '未分類',
+                      year: yearText || '未知',
                     });
                   }
                 });
@@ -921,15 +927,80 @@ export default function GraduateExamBrowser() {
 
       {/* PDF 連結編輯和驗證對話框 */}
       <Dialog open={showLinksDialog} onOpenChange={setShowLinksDialog}>
-        <DialogContent className="max-w-6xl max-h-[80vh] overflow-y-auto">
+        <DialogContent className="max-w-[90vw] max-h-[85vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{selectedSchool?.schoolName} - PDF 連結列表</DialogTitle>
             <DialogDescription>
-              共 {pdfLinks.length} 個 PDF 檔案。您可以編輯網址、驗證有效性，然後下載 TXT 檔案。
+              共 {pdfLinks.length} 個 PDF 檔案，已勾選 {pdfLinks.filter(link => link.checked).length} 個。您可以篩選、編輯網址、驗證有效性，然後下載 TXT 檔案。
             </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-4">
+            {/* 篩選和批次勾選 UI */}
+            <div className="flex flex-wrap gap-4 items-center bg-muted/50 p-4 rounded-md">
+              {/* 系所篩選 */}
+              <div className="flex items-center gap-2">
+                <label className="text-sm font-medium">系所：</label>
+                <select
+                  value={filteredDepartment}
+                  onChange={(e) => setFilteredDepartment(e.target.value)}
+                  className="border rounded px-2 py-1 text-sm"
+                >
+                  <option value="all">全部</option>
+                  {Array.from(new Set(pdfLinks.map(link => link.department).filter(Boolean))).map(dept => (
+                    <option key={dept} value={dept}>{dept}</option>
+                  ))}
+                </select>
+              </div>
+
+              {/* 年份篩選 */}
+              <div className="flex items-center gap-2">
+                <label className="text-sm font-medium">年份：</label>
+                <select
+                  value={filteredYear}
+                  onChange={(e) => setFilteredYear(e.target.value)}
+                  className="border rounded px-2 py-1 text-sm"
+                >
+                  <option value="all">全部</option>
+                  {Array.from(new Set(pdfLinks.map(link => link.year).filter(Boolean))).sort((a, b) => (b || '').localeCompare(a || '')).map(year => (
+                    <option key={year} value={year}>{year}</option>
+                  ))}
+                </select>
+              </div>
+
+              {/* 批次勾選按鈕 */}
+              <div className="flex gap-2 ml-auto">
+                <Button size="sm" variant="outline" onClick={() => {
+                  setPdfLinks(pdfLinks.map(link => ({ ...link, checked: true })));
+                }}>
+                  全選
+                </Button>
+                <Button size="sm" variant="outline" onClick={() => {
+                  setPdfLinks(pdfLinks.map(link => ({ ...link, checked: false })));
+                }}>
+                  取消全選
+                </Button>
+                <Button size="sm" variant="outline" onClick={() => {
+                  if (filteredDepartment !== 'all') {
+                    setPdfLinks(pdfLinks.map(link => 
+                      link.department === filteredDepartment ? { ...link, checked: true } : link
+                    ));
+                  }
+                }}>
+                  勾選當前系所
+                </Button>
+                <Button size="sm" variant="outline" onClick={() => {
+                  if (filteredYear !== 'all') {
+                    setPdfLinks(pdfLinks.map(link => 
+                      link.year === filteredYear ? { ...link, checked: true } : link
+                    ));
+                  }
+                }}>
+                  勾選當前年份
+                </Button>
+              </div>
+            </div>
+
             {/* 驗證和批次爬取按鈕 */}
             <div className="flex justify-end gap-2">
               {pdfLinks.some(link => link.url.includes('.html')) && (
@@ -949,16 +1020,43 @@ export default function GraduateExamBrowser() {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead className="w-[50px]">#</TableHead>
+                    <TableHead className="w-[50px]">
+                      <input
+                        type="checkbox"
+                        checked={pdfLinks.every(link => link.checked)}
+                        onChange={(e) => {
+                          setPdfLinks(pdfLinks.map(link => ({ ...link, checked: e.target.checked })));
+                        }}
+                        className="cursor-pointer"
+                      />
+                    </TableHead>
                     <TableHead className="w-[250px]">標題</TableHead>
                     <TableHead className="min-w-[400px]">PDF 網址</TableHead>
                     <TableHead className="w-[100px]">狀態</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {pdfLinks.map((link, index) => (
+                  {pdfLinks
+                    .filter(link => {
+                      if (filteredDepartment !== 'all' && link.department !== filteredDepartment) return false;
+                      if (filteredYear !== 'all' && link.year !== filteredYear) return false;
+                      return true;
+                    })
+                    .map((link, index) => (
                     <TableRow key={index}>
-                      <TableCell>{index + 1}</TableCell>
+                      <TableCell>
+                        <input
+                          type="checkbox"
+                          checked={link.checked || false}
+                          onChange={(e) => {
+                            const originalIndex = pdfLinks.findIndex(l => l.url === link.url);
+                            const newLinks = [...pdfLinks];
+                            newLinks[originalIndex] = { ...newLinks[originalIndex], checked: e.target.checked };
+                            setPdfLinks(newLinks);
+                          }}
+                          className="cursor-pointer"
+                        />
+                      </TableCell>
                       <TableCell className="font-medium">
                         <a
                           href={link.url}
