@@ -81,38 +81,42 @@ export default function GaodianGraduateExam() {
         {/* HTML 輸入區 */}
         <Card>
           <CardHeader>
-            <CardTitle>貼上網頁原始碼</CardTitle>
-            <CardDescription>
-              從高點研究所網站複製的完整 HTML 內容
-            </CardDescription>
+            <div className="flex items-center justify-between">
+              <div>
+                <CardTitle>貼上網頁原始碼</CardTitle>
+                <CardDescription>
+                  從高點研究所網站複製的 HTML 內容
+                </CardDescription>
+              </div>
+              <div className="flex gap-2">
+                <Button
+                  onClick={handleParse}
+                  disabled={parseHtmlMutation.isPending || !htmlContent.trim()}
+                >
+                  {parseHtmlMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                  <FileText className="mr-2 h-4 w-4" />
+                  解析 HTML
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setHtmlContent('');
+                    setParsedExams([]);
+                    setTxtContent('');
+                  }}
+                >
+                  清除
+                </Button>
+              </div>
+            </div>
           </CardHeader>
           <CardContent className="space-y-4">
             <Textarea
               placeholder="在此貼上網頁原始碼..."
               value={htmlContent}
               onChange={(e) => setHtmlContent(e.target.value)}
-              className="min-h-[200px] font-mono text-sm"
+              className="min-h-[120px] font-mono text-sm"
             />
-            <div className="flex gap-2">
-              <Button
-                onClick={handleParse}
-                disabled={parseHtmlMutation.isPending || !htmlContent.trim()}
-              >
-                {parseHtmlMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                <FileText className="mr-2 h-4 w-4" />
-                解析 HTML
-              </Button>
-              <Button
-                variant="outline"
-                onClick={() => {
-                  setHtmlContent('');
-                  setParsedExams([]);
-                  setTxtContent('');
-                }}
-              >
-                清除
-              </Button>
-            </div>
 
             {parseHtmlMutation.isError && (
               <Alert variant="destructive">
