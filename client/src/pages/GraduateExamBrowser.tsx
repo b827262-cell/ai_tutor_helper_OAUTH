@@ -312,7 +312,7 @@ export default function GraduateExamBrowser() {
         const filename = generateSafeFilename(link.title, selectedSchool.schoolName);
         return [
           link.url,
-          `out=${filename}`,
+          ` out=${filename}`,
           ''
         ];
       })
