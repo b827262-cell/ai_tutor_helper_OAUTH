@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Download, FileText, Loader2, AlertCircle } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { toast } from 'sonner';
@@ -11,6 +12,7 @@ import { toast } from 'sonner';
 export default function GaodianPublicExam() {
   const [htmlContent, setHtmlContent] = useState('');
   const [parsedExams, setParsedExams] = useState<any[]>([]);
+  const [selectedExams, setSelectedExams] = useState<Set<number>>(new Set());
 
   const handleParseHtml = () => {
     if (!htmlContent.trim()) {
@@ -79,6 +81,7 @@ export default function GaodianPublicExam() {
       }
       
       setParsedExams(exams);
+      setSelectedExams(new Set()); // 清空選擇
       toast.success(`解析成功！共找到 ${exams.length} 筆考古題`);
     } catch (error) {
       console.error('HTML 解析錯誤:', error);
@@ -86,9 +89,37 @@ export default function GaodianPublicExam() {
     }
   };
 
+  const handleToggleAll = () => {
+    if (selectedExams.size === parsedExams.length) {
+      setSelectedExams(new Set());
+    } else {
+      setSelectedExams(new Set(parsedExams.map(exam => exam.id)));
+    }
+  };
+
+  const handleToggleExam = (examId: number) => {
+    const newSelected = new Set(selectedExams);
+    if (newSelected.has(examId)) {
+      newSelected.delete(examId);
+    } else {
+      newSelected.add(examId);
+    }
+    setSelectedExams(newSelected);
+  };
+
   const handleDownloadTxt = () => {
     if (parsedExams.length === 0) {
       toast.error('請先解析 HTML');
+      return;
+    }
+
+    // 如果沒有勾選任何項目，下載全部
+    const examsToDownload = selectedExams.size > 0 
+      ? parsedExams.filter(exam => selectedExams.has(exam.id))
+      : parsedExams;
+
+    if (examsToDownload.length === 0) {
+      toast.error('請至少勾選一個項目');
       return;
     }
 
@@ -98,7 +129,7 @@ export default function GaodianPublicExam() {
     txtContent += '# 方法一（FDM 推薦）：在 FDM 中點選「新增下載」→「Browse...」→ 選擇此 TXT 檔案\n';
     txtContent += '# 方法二（aria2）：aria2c -i 檔案路徑.txt\n\n';
 
-    parsedExams.forEach((exam) => {
+    examsToDownload.forEach((exam) => {
       // 生成檔名
       const filename = generateSafeFilename(exam);
       txtContent += `${exam.pdfUrl}\n`;
@@ -115,7 +146,7 @@ export default function GaodianPublicExam() {
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
     
-    toast.success('TXT 檔案已下載');
+    toast.success(`TXT 檔案已下載（${examsToDownload.length} 個項目）`);
   };
 
   const generateSafeFilename = (exam: any): string => {
@@ -173,7 +204,7 @@ export default function GaodianPublicExam() {
               <li>在網頁上按右鍵 → 選擇「檢視網頁原始碼」（或按 Ctrl+U）</li>
               <li>全選（Ctrl+A）並複製（Ctrl+C）所有原始碼</li>
               <li>貼上到下方的文字框中，點擊「解析 HTML」按鈕</li>
-              <li>下載生成的 TXT 檔案，使用 FDM 或 aria2 批次下載所有 PDF</li>
+              <li>勾選需要的項目（或全選），下載生成的 TXT 檔案，使用 FDM 或 aria2 批次下載所有 PDF</li>
             </ol>
           </CardContent>
         </Card>
@@ -201,6 +232,7 @@ export default function GaodianPublicExam() {
                   onClick={() => {
                     setHtmlContent('');
                     setParsedExams([]);
+                    setSelectedExams(new Set());
                   }}
                 >
                   清除
@@ -213,7 +245,7 @@ export default function GaodianPublicExam() {
               placeholder="在此貼上網頁原始碼..."
               value={htmlContent}
               onChange={(e) => setHtmlContent(e.target.value)}
-              className="min-h-[120px] font-mono text-sm"
+              className="min-h-[500px] font-mono text-sm"
             />
           </CardContent>
         </Card>
@@ -227,6 +259,7 @@ export default function GaodianPublicExam() {
                   <CardTitle>解析結果</CardTitle>
                   <CardDescription>
                     找到 {parsedExams.length} 個 PDF 檔案
+                    {selectedExams.size > 0 && ` · 已選擇 ${selectedExams.size} 個`}
                   </CardDescription>
                 </div>
                 <Button onClick={handleDownloadTxt}>
@@ -240,6 +273,12 @@ export default function GaodianPublicExam() {
                 <Table>
                   <TableHeader>
                     <TableRow>
+                      <TableHead className="w-[50px]">
+                        <Checkbox
+                          checked={selectedExams.size === parsedExams.length}
+                          onCheckedChange={handleToggleAll}
+                        />
+                      </TableHead>
                       <TableHead className="w-[50px]">#</TableHead>
                       <TableHead>考試類組</TableHead>
                       <TableHead>考試科目</TableHead>
@@ -249,7 +288,13 @@ export default function GaodianPublicExam() {
                   </TableHeader>
                   <TableBody>
                     {parsedExams.map((exam, index) => (
-                      <TableRow key={index}>
+                      <TableRow key={exam.id}>
+                        <TableCell>
+                          <Checkbox
+                            checked={selectedExams.has(exam.id)}
+                            onCheckedChange={() => handleToggleExam(exam.id)}
+                          />
+                        </TableCell>
                         <TableCell className="font-medium">{index + 1}</TableCell>
                         <TableCell>{exam.examCategory || '-'}</TableCell>
                         <TableCell>{exam.subjectName || exam.title}</TableCell>
