@@ -149,11 +149,33 @@ export default function GaodianGraduateExam() {
       txtContent += `out=${filename}\n\n`;
     });
 
+    // 生成 TXT 檔名
+    let txtFilename = '高點研究所考古題';
+    if (examsToDownload.length === 1) {
+      // 單個下載：學校_系所_考試科目_年度.txt
+      const exam = examsToDownload[0];
+      const parts = [];
+      if (exam.schoolName) parts.push(exam.schoolName);
+      if (exam.departmentName) parts.push(exam.departmentName);
+      if (exam.subjectName) parts.push(exam.subjectName);
+      if (exam.year) parts.push(`${exam.year}年`);
+      txtFilename = parts.join('_') || '高點研究所考古題';
+    } else {
+      // 批次下載：學校_系所_年度_批次下載.txt（取第一個項目的資訊）
+      const firstExam = examsToDownload[0];
+      const parts = [];
+      if (firstExam.schoolName) parts.push(firstExam.schoolName);
+      if (firstExam.departmentName) parts.push(firstExam.departmentName);
+      if (firstExam.year) parts.push(`${firstExam.year}年`);
+      parts.push('批次下載');
+      txtFilename = parts.join('_') || '高點研究所考古題_批次下載';
+    }
+
     const blob = new Blob([txtContent], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `高點研究所考古題_${new Date().getTime()}.txt`;
+    link.download = `${txtFilename}.txt`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
