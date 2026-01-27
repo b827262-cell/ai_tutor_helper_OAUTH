@@ -20,6 +20,8 @@ export const uploadPdfInputSchema = z.object({
   category: z.string(),
   subject: z.string().optional(),
   description: z.string().optional(),
+  examCode: z.string().optional(), // 考試代碼（從檔名解析）
+  subjectCode: z.string().optional(), // 科目代碼（從檔名解析）
   fileName: z.string(),
   fileUrl: z.string(),
   fileKey: z.string(),
@@ -87,15 +89,28 @@ export async function uploadPdfHandler(
       status = "failed";
     }
 
-    // 5. 保存到資料庫
+    // 5. 處理 examCode 和 subjectCode（如果有）
+    let finalTitle = input.title;
+    let finalCategory = input.category;
+    let finalSubject = input.subject;
+    
+    if (input.examCode && input.subjectCode) {
+      console.log(`[uploadPdfHandler] Found exam code: ${input.examCode}, subject code: ${input.subjectCode}`);
+      // 未來可以在這裡查詢考選部資料庫，獲取完整的考試名稱和科目名稱
+      // 目前先使用檔名作為 title
+      finalTitle = `${input.examCode}_${input.subjectCode}`;
+      finalCategory = "exam";
+    }
+    
+    // 6. 保存到資料庫
     console.log(`[uploadPdfHandler] Saving to database...`);
     const result = await db.createKnowledgeBasePdf({
-      title: input.title,
+      title: finalTitle,
       type: input.pdfType === "exam" ? "exam" : "knowledge", // PDF 類型：exam 或 knowledge
       source: input.source, // 來源
       sourceCategory: input.sourceCategory, // 來源分類
-      category: input.category,
-      subject: input.subject,
+      category: finalCategory,
+      subject: finalSubject,
       description: input.description,
       fileName: input.fileName,
       fileUrl,
@@ -109,7 +124,7 @@ export async function uploadPdfHandler(
       uploadedBy: userId,
     });
 
-    // 6. 返回結果
+    // 7. 返回結果
     const returnValue: UploadPdfResult = {
       success: true,
       id: result.insertId,

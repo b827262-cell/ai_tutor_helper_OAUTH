@@ -315,16 +315,6 @@ export default function ExamQuestions() {
       return;
     }
 
-    if (!uploadCategory) {
-      toast.error("請選擇分類");
-      return;
-    }
-
-    if (!uploadSource) {
-      toast.error("請選擇 PDF 來源");
-      return;
-    }
-
     let successCount = 0;
     let errorCount = 0;
 
@@ -358,15 +348,21 @@ export default function ExamQuestions() {
           [file.name]: { status: 'uploading', progress: 60 }
         }));
 
+        // 解析檔名（格式：{examCode}_{subjectCode}.pdf）
+        const fileNameWithoutExt = file.name.replace('.pdf', '');
+        const parts = fileNameWithoutExt.split('_');
+        const examCode = parts[0] || '';
+        const subjectCode = parts[1] || '';
+        
         // 調用 API
         await uploadPdfMutation.mutateAsync({
-          title: file.name.replace('.pdf', ''),
-          pdfType: "exam", // 考題類型
-          hasQuestions: true, // 考題類型預設包含考題
-          source: uploadSource as "manual_upload_exam" | "exam_gov_crawler" | "school_crawler" | "manual_upload_knowledge" | "mocat_knowledge" | "mocat_judgment" | "higher_edu" | "ebook" | "lecture_notes",
-          category: uploadCategory,
-          subject: subject || undefined,
-          description: description || undefined,
+          title: fileNameWithoutExt,
+          pdfType: "exam",
+          hasQuestions: true,
+          source: "manual_upload_exam",
+          category: "exam", // 預設分類
+          examCode: examCode || undefined,
+          subjectCode: subjectCode || undefined,
           fileName: file.name,
           fileUrl: "",
           fileKey: `exam-questions/${Date.now()}-${file.name}`,
@@ -736,65 +732,6 @@ export default function ExamQuestions() {
 
           <form onSubmit={handleUpload} className="flex flex-col flex-1 overflow-hidden">
             <div className="flex-1 overflow-y-auto space-y-4 py-4">
-              {/* 來源選擇 */}
-              <div className="space-y-2">
-                <Label htmlFor="source">PDF 來源 *</Label>
-                <Select value={uploadSource} onValueChange={setUploadSource}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="選擇來源" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="manual_upload_exam">📝 手動上傳</SelectItem>
-                    <SelectItem value="exam_gov_crawler" disabled>🤖 考選部（即將推出）</SelectItem>
-                    <SelectItem value="school_crawler" disabled>🎓 指定學校（即將推出）</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-
-              {/* 分類選擇 */}
-              <div className="space-y-2">
-                <Label htmlFor="category">分類 *</Label>
-                <Select value={uploadCategory} onValueChange={setUploadCategory}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="選擇分類" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {categories && categories.length > 0 ? (
-                      categories.filter((cat: any) => cat && cat.id && cat.name).map((cat: any) => (
-                        <SelectItem key={cat.id} value={cat.name}>
-                          {cat.displayName}
-                        </SelectItem>
-                      ))
-                    ) : (
-                      <SelectItem value="other">其他</SelectItem>
-                    )}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              {/* 科目 */}
-              <div className="space-y-2">
-                <Label htmlFor="subject">科目</Label>
-                <Input
-                  id="subject"
-                  placeholder="例如：民法總則、刑法分則"
-                  value={subject}
-                  onChange={(e) => setSubject(e.target.value)}
-                />
-              </div>
-
-              {/* 描述 */}
-              <div className="space-y-2">
-                <Label htmlFor="description">描述</Label>
-                <textarea
-                  id="description"
-                  className="w-full min-h-[80px] px-3 py-2 text-sm rounded-md border border-input bg-background"
-                  placeholder="簡短描述這份考題的內容或來源..."
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                />
-              </div>
-
               {/* 文件選擇 */}
               <div className="space-y-2">
                 <Label>PDF 檔案 *</Label>
