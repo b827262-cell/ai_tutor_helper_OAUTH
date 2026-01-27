@@ -78,16 +78,15 @@ export default function GraduateExamBrowser() {
         examType: examType,
       });
 
-      // 生成合併的 TXT 檔案內容（簡潔格式：URL + Tab + 檔名）
+      // 生成合併的 TXT 檔案內容（aria2 格式：URL + 換行 + out=檔名 + 空行）
       const txtContent = [
         `# 研究所考古題 PDF 連結合集（${examType === 'master' ? '碩士班' : '轉學考'}）`,
         `# 總共：${result.totalSchools} 所學校`,
         `# 爬取時間：${new Date().toLocaleString('zh-TW')}`,
         `# 使用方法：`,
-        `#   1. 複製所有 URL（不含 # 開頭的註解）`,
-        `#   2. 在 FDM 中開啟「剪貼簿監控」功能`,
-        `#   3. FDM 會自動捕獲所有 URL 並使用建議的檔名`,
-        `# 或者：使用 PowerShell 腳本批次下載（見文件末尾）`,
+        `#   1. 在 FDM 中點選「新增下載」→「輸入 URL 或選擇 Torrent 檔案」→「Browse...」`,
+        `#   2. 選擇此 TXT 檔案，FDM 會自動讀取所有 URL 並使用建議的檔名`,
+        `#   3. 或者使用 aria2 下載器：aria2c -i 此檔案路徑.txt`,
         '',
         ...result.results.flatMap((school) => {
           if (!school.success || school.links.length === 0) {
@@ -98,16 +97,16 @@ export default function GraduateExamBrowser() {
           }
           return [
             `# ${school.schoolName}（${school.total} 個檔案）`,
-            ...school.links.map((link) => {
+            ...school.links.flatMap((link) => {
               const filename = generateSafeFilename(link.title, school.schoolName);
-              return `${link.url}\t${filename}`;
+              return [
+                link.url,
+                `out=${filename}`,
+                '', // 空行分隔
+              ];
             }),
-            '',
           ];
         }),
-        '',
-        '# PowerShell 批次下載腳本：',
-        '# Get-Content "此檔案路徑.txt" | Where-Object { $_ -notmatch "^#" -and $_ -ne "" } | ForEach-Object { $parts = $_ -split "\\t"; Start-Process "fdm.exe" -ArgumentList $parts[0] }',
       ].join('\n');
 
       // 創建 Blob 並下載
@@ -145,25 +144,25 @@ export default function GraduateExamBrowser() {
         return;
       }
 
-      // 生成 TXT 檔案內容（簡潔格式：URL + Tab + 檔名）
+      // 生成 TXT 檔案內容（aria2 格式：URL + 換行 + out=檔名 + 空行）
       const txtContent = [
         `# ${school.schoolName} 考古題 PDF 連結`,
         `# 總共：${result.total} 個檔案`,
         `# 爬取時間：${new Date().toLocaleString('zh-TW')}`,
         `# 來源網址：${school.websiteUrl}`,
         `# 使用方法：`,
-        `#   1. 複製所有 URL（不含 # 開頭的註解）`,
-        `#   2. 在 FDM 中開啟「剪貼簿監控」功能`,
-        `#   3. FDM 會自動捕獲所有 URL 並使用建議的檔名`,
-        `# 或者：使用 PowerShell 腳本批次下載（見文件末尾）`,
+        `#   1. 在 FDM 中點選「新增下載」→「輸入 URL 或選擇 Torrent 檔案」→「Browse...」`,
+        `#   2. 選擇此 TXT 檔案，FDM 會自動讀取所有 URL 並使用建議的檔名`,
+        `#   3. 或者使用 aria2 下載器：aria2c -i 此檔案路徑.txt`,
         '',
-        ...result.links.map((link: { title: string; url: string }) => {
+        ...result.links.flatMap((link: { title: string; url: string }) => {
           const filename = generateSafeFilename(link.title, school.schoolName);
-          return `${link.url}\t${filename}`;
+          return [
+            link.url,
+            `out=${filename}`,
+            '', // 空行分隔
+          ];
         }),
-        '',
-        '# PowerShell 批次下載腳本：',
-        '# Get-Content "此檔案路徑.txt" | Where-Object { $_ -notmatch "^#" -and $_ -ne "" } | ForEach-Object { $parts = $_ -split "\\t"; Start-Process "fdm.exe" -ArgumentList $parts[0] }',
       ].join('\n');
 
       // 創建 Blob 並下載

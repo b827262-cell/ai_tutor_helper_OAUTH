@@ -335,3 +335,16 @@
 - [x] 修復格式問題：改為簡潔格式（每行：URL + Tab + 檔名）
 - [x] 添加使用說明（剪貼簿監控 + PowerShell 腳本）
 - [ ] 測試修復後的 TXT 檔案在 FDM 中是否正常工作
+
+## 統一下載格式為 aria2 格式（2026/01/27）
+
+### 問題發現
+- FDM 的剪貼簿監控不支援讀取 Tab 分隔的檔名
+- 公務人員考試使用 aria2 格式（`URL\nout=檔名.pdf\n`），支援自動改檔名
+- 研究所考古題使用簡單格式（`URL\t檔名.pdf`），不支援自動改檔名
+
+### 實作任務
+- [x] 修改 GraduateExamBrowser.tsx 的批次下載邏輯，改為 aria2 格式
+- [x] 修改 GraduateExamBrowser.tsx 的單一學校下載邏輯，改為 aria2 格式
+- [x] 更新使用說明，說明 aria2 格式的使用方法（FDM Browse + aria2c -i）
+- [ ] 測試新格式在 FDM 和 aria2 中是否正常工作
