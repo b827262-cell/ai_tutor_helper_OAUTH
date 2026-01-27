@@ -78,31 +78,36 @@ export default function GraduateExamBrowser() {
         examType: examType,
       });
 
-      // 生成合併的 TXT 檔案內容
+      // 生成合併的 TXT 檔案內容（簡潔格式：URL + Tab + 檔名）
       const txtContent = [
-        `研究所考古題 PDF 連結合集（${examType === 'master' ? '碩士班' : '轉學考'}）`,
-        `總共：${result.totalSchools} 所學校`,
-        `爬取時間：${new Date().toLocaleString('zh-TW')}`,
-        '',
-        '='.repeat(80),
+        `# 研究所考古題 PDF 連結合集（${examType === 'master' ? '碩士班' : '轉學考'}）`,
+        `# 總共：${result.totalSchools} 所學校`,
+        `# 爬取時間：${new Date().toLocaleString('zh-TW')}`,
+        `# 使用方法：`,
+        `#   1. 複製所有 URL（不含 # 開頭的註解）`,
+        `#   2. 在 FDM 中開啟「剪貼簿監控」功能`,
+        `#   3. FDM 會自動捕獲所有 URL 並使用建議的檔名`,
+        `# 或者：使用 PowerShell 腳本批次下載（見文件末尾）`,
         '',
         ...result.results.flatMap((school) => {
           if (!school.success || school.links.length === 0) {
             return [
-              `${school.schoolName}：爬取失敗（${school.error || '未知錯誤'}）`,
+              `# ${school.schoolName}：爬取失敗（${school.error || '未知錯誤'}）`,
               '',
             ];
           }
           return [
-            `${school.schoolName}（${school.total} 個檔案）`,
-            '-'.repeat(80),
-            ...school.links.map((link, index) => {
+            `# ${school.schoolName}（${school.total} 個檔案）`,
+            ...school.links.map((link) => {
               const filename = generateSafeFilename(link.title, school.schoolName);
-              return `${index + 1}. ${link.title}\n   ${link.url}\t${filename}`;
+              return `${link.url}\t${filename}`;
             }),
             '',
           ];
         }),
+        '',
+        '# PowerShell 批次下載腳本：',
+        '# Get-Content "此檔案路徑.txt" | Where-Object { $_ -notmatch "^#" -and $_ -ne "" } | ForEach-Object { $parts = $_ -split "\\t"; Start-Process "fdm.exe" -ArgumentList $parts[0] }',
       ].join('\n');
 
       // 創建 Blob 並下載
@@ -140,19 +145,25 @@ export default function GraduateExamBrowser() {
         return;
       }
 
-      // 生成 TXT 檔案內容
+      // 生成 TXT 檔案內容（簡潔格式：URL + Tab + 檔名）
       const txtContent = [
-        `${school.schoolName} 考古題 PDF 連結`,
-        `總共：${result.total} 個檔案`,
-        `爬取時間：${new Date().toLocaleString('zh-TW')}`,
-        `來源網址：${school.websiteUrl}`,
+        `# ${school.schoolName} 考古題 PDF 連結`,
+        `# 總共：${result.total} 個檔案`,
+        `# 爬取時間：${new Date().toLocaleString('zh-TW')}`,
+        `# 來源網址：${school.websiteUrl}`,
+        `# 使用方法：`,
+        `#   1. 複製所有 URL（不含 # 開頭的註解）`,
+        `#   2. 在 FDM 中開啟「剪貼簿監控」功能`,
+        `#   3. FDM 會自動捕獲所有 URL 並使用建議的檔名`,
+        `# 或者：使用 PowerShell 腳本批次下載（見文件末尾）`,
         '',
-        '='.repeat(80),
-        '',
-        ...result.links.map((link: { title: string; url: string }, index: number) => {
+        ...result.links.map((link: { title: string; url: string }) => {
           const filename = generateSafeFilename(link.title, school.schoolName);
-          return `${index + 1}. ${link.title}\n   ${link.url}\t${filename}`;
+          return `${link.url}\t${filename}`;
         }),
+        '',
+        '# PowerShell 批次下載腳本：',
+        '# Get-Content "此檔案路徑.txt" | Where-Object { $_ -notmatch "^#" -and $_ -ne "" } | ForEach-Object { $parts = $_ -split "\\t"; Start-Process "fdm.exe" -ArgumentList $parts[0] }',
       ].join('\n');
 
       // 創建 Blob 並下載
