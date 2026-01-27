@@ -8,6 +8,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Download, FileText, Loader2, AlertCircle } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { toast } from 'sonner';
+import { AdminNavbar } from '@/components/AdminNavbar';
 
 export default function GaodianPublicExam() {
   const [htmlContent, setHtmlContent] = useState('');
@@ -180,8 +181,10 @@ export default function GaodianPublicExam() {
   };
 
   return (
-    <div className="container mx-auto py-8">
-      <div className="mb-8">
+    <div className="min-h-screen bg-background">
+      <AdminNavbar />
+      <div className="container mx-auto py-8">
+        <div className="mb-8">
         <h1 className="text-3xl font-bold mb-2">高點公職考古題</h1>
         <p className="text-muted-foreground">
           從高點網站複製網頁原始碼，系統將自動解析 PDF 連結並生成下載檔案
@@ -245,7 +248,7 @@ export default function GaodianPublicExam() {
               placeholder="在此貼上網頁原始碼..."
               value={htmlContent}
               onChange={(e) => setHtmlContent(e.target.value)}
-              className="min-h-[500px] font-mono text-sm"
+              className="h-[500px] font-mono text-sm overflow-y-auto resize-none"
             />
           </CardContent>
         </Card>
@@ -273,11 +276,14 @@ export default function GaodianPublicExam() {
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead className="w-[50px]">
-                        <Checkbox
-                          checked={selectedExams.size === parsedExams.length}
-                          onCheckedChange={handleToggleAll}
-                        />
+                      <TableHead className="w-[80px]">
+                        <div className="flex items-center gap-2">
+                          <Checkbox
+                            checked={selectedExams.size === parsedExams.length}
+                            onCheckedChange={handleToggleAll}
+                          />
+                          <span className="text-sm">全選</span>
+                        </div>
                       </TableHead>
                       <TableHead className="w-[50px]">#</TableHead>
                       <TableHead>考試類組</TableHead>
@@ -316,6 +322,7 @@ export default function GaodianPublicExam() {
             </CardContent>
           </Card>
         )}
+      </div>
       </div>
     </div>
   );

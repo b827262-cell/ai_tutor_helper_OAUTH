@@ -585,3 +585,18 @@
 - [x] 實作批次下載 TXT 功能（將勾選的項目彙整成一個 TXT 檔案）
 - [x] 自動生成檔名格式：`學校_系所_考試科目_年度.pdf`
 - [x] 測試批次勾選和下載功能（UI 已驗證，等待用戶測試實際 HTML）
+
+## 修復高點考古題頁面問題（2026/01/27）
+
+### 需求說明
+- HTML 欄位高度固定為 500px（不隨內容變動，使用 max-h 限制並添加滾動條）
+- 管理者導覽列消失了，需要恢復顯示
+- 確保全選 checkbox 明顯可見
+
+### 實作任務
+- [x] 修復 GaodianGraduateExam.tsx 的 HTML 欄位高度（使用 h-[500px] 和 overflow-y-auto）
+- [x] 修復 GaodianPublicExam.tsx 的 HTML 欄位高度（使用 h-[500px] 和 overflow-y-auto）
+- [x] 檢查管理者導覽列為何消失（缺少 AdminNavbar 組件）
+- [x] 恢復管理者導覽列顯示（添加 AdminNavbar 組件）
+- [x] 在全選 checkbox 旁邊添加「全選」文字
+- [x] 測試修復後的功能（UI 已驗證）
