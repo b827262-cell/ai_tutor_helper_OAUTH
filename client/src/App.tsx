@@ -67,6 +67,7 @@ function Router() {
       <Route path="/admin/banners" component={BannerManagement} />
       <Route path="/admin/crawler" component={CrawlerManagement} />
       <Route path="/admin/exam-downloader" component={ExamDownloader} />
+      <Route path="/admin/google-drive-sync" component={lazy(() => import("./pages/GoogleDriveSync"))} />
       <Route path="/graduate-exam" component={GraduateExamBrowser} />
       <Route path="/pdf-editor" component={PdfEditor} />
       <Route path="/gaodian-public" component={GaodianPublicExam} />

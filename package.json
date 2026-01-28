@@ -74,6 +74,7 @@
     "express": "^4.21.2",
     "file-type": "^21.3.0",
     "framer-motion": "^12.23.22",
+    "googleapis": "^170.1.0",
     "input-otp": "^1.4.2",
     "jose": "6.1.0",
     "katex": "^0.16.27",

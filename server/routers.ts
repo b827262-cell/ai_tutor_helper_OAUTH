@@ -4807,5 +4807,120 @@ ${pdf.extractedContent.substring(0, 3000)}
         };
       }),
   }),
+
+  // Google Drive 整合
+  googleDrive: router({
+    // 取得 OAuth 授權 URL
+    getAuthUrl: protectedProcedure.query(() => {
+      const { getAuthUrl } = require('./googleDrive');
+      return { url: getAuthUrl() };
+    }),
+
+    // OAuth 回調處理（從前端傳遞 code）
+    handleCallback: protectedProcedure
+      .input(z.object({ code: z.string() }))
+      .mutation(async ({ ctx, input }) => {
+        const { getTokenFromCode } = require('./googleDrive');
+        const tokens = await getTokenFromCode(input.code);
+        
+        // TODO: 儲存 tokens 到資料庫（目前暫時返回）
+        return {
+          success: true,
+          accessToken: tokens.accessToken,
+          refreshToken: tokens.refreshToken,
+        };
+      }),
+
+    // 列出資料夾
+    listFolders: protectedProcedure
+      .input(z.object({ accessToken: z.string() }))
+      .query(async ({ input }) => {
+        const { listFolders } = require('./googleDrive');
+        const folders = await listFolders(input.accessToken);
+        return { folders };
+      }),
+
+    // 列出資料夾中的 PDF 檔案
+    listPdfFiles: protectedProcedure
+      .input(z.object({
+        accessToken: z.string(),
+        folderId: z.string(),
+      }))
+      .query(async ({ input }) => {
+        const { listPdfFiles } = require('./googleDrive');
+        const files = await listPdfFiles(input.accessToken, input.folderId);
+        return { files };
+      }),
+
+    // 立即執行同步（下載並處理 PDF）
+    syncNow: protectedProcedure
+      .input(z.object({
+        accessToken: z.string(),
+        folderId: z.string(),
+        category: z.string().optional(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        const { listPdfFiles, downloadFile } = require('./googleDrive');
+        const { uploadPdfHandler } = require('./knowledge-base-upload');
+        
+        // 列出所有 PDF 檔案
+        const files = await listPdfFiles(input.accessToken, input.folderId);
+        
+        const results = [];
+        let successCount = 0;
+        let errorCount = 0;
+        
+        // 並行處理（每次 10 個）
+        const BATCH_SIZE = 10;
+        for (let i = 0; i < files.length; i += BATCH_SIZE) {
+          const batch = files.slice(i, i + BATCH_SIZE);
+          
+          await Promise.all(batch.map(async (file: any) => {
+            try {
+              // 下載檔案
+              const fileBuffer = await downloadFile(input.accessToken, file.id);
+              const base64Buffer = fileBuffer.toString('base64');
+              
+              // 上傳並處理
+              await uploadPdfHandler({
+                title: file.name.replace('.pdf', ''),
+                pdfType: 'exam',
+                hasQuestions: true,
+                source: 'manual_upload_exam',
+                category: input.category || 'exam',
+                fileName: file.name,
+                fileUrl: '',
+                fileKey: `google-drive-sync/${Date.now()}-${file.name}`,
+                fileSize: parseInt(file.size || '0'),
+                fileBuffer: base64Buffer,
+                keepOriginalPdf: true,
+                autoExtractInfo: true,
+              });
+              
+              results.push({
+                fileName: file.name,
+                status: 'success',
+              });
+              successCount++;
+            } catch (error: any) {
+              results.push({
+                fileName: file.name,
+                status: 'failed',
+                error: error.message,
+              });
+              errorCount++;
+            }
+          }));
+        }
+        
+        return {
+          success: true,
+          total: files.length,
+          successCount,
+          errorCount,
+          results,
+        };
+      }),
+  }),
 });
 export type AppRouter = typeof appRouter;

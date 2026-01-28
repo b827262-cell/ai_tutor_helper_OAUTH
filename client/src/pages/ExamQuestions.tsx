@@ -51,6 +51,11 @@ export default function ExamQuestions() {
   const [editingPdf, setEditingPdf] = useState<any>(null);
   const [editTitle, setEditTitle] = useState("");
   const [editCategory, setEditCategory] = useState("");
+  const [editSubject, setEditSubject] = useState("");
+  const [editSource, setEditSource] = useState("");
+  const [editSourceCategory, setEditSourceCategory] = useState("");
+  const [editDescription, setEditDescription] = useState("");
+  const [autoExtractInfo, setAutoExtractInfo] = useState(true); // 預設啟用自動提取
 
   // 獲取啟用的類科列表
   const { data: categories } = trpc.knowledgeBase.getActiveCategories.useQuery();
@@ -315,86 +320,102 @@ export default function ExamQuestions() {
       return;
     }
 
+    // 限制上傳數量
+    if (selectedFiles.length > 50) {
+      toast.error("批次上傳上限 50 個檔案，請使用 Google Drive 自動化功能處理大量檔案");
+      return;
+    }
+
     let successCount = 0;
     let errorCount = 0;
 
-    for (const file of selectedFiles) {
-      try {
-        if (!file.name.toLowerCase().endsWith('.pdf')) {
-          throw new Error('只支援 PDF 格式');
+    // 並行上傳（每次 5 個）
+    const BATCH_SIZE = 5;
+    for (let i = 0; i < selectedFiles.length; i += BATCH_SIZE) {
+      const batch = selectedFiles.slice(i, i + BATCH_SIZE);
+      
+      await Promise.all(batch.map(async (file) => {
+        try {
+          if (!file.name.toLowerCase().endsWith('.pdf')) {
+            throw new Error('只支援 PDF 格式');
+          }
+
+          // 更新狀態為上傳中
+          setUploadProgress(prev => ({
+            ...prev,
+            [file.name]: { status: 'uploading', progress: 0 }
+          }));
+
+          // 讀取檔案為 Base64
+          const arrayBuffer = await file.arrayBuffer();
+          setUploadProgress(prev => ({
+            ...prev,
+            [file.name]: { status: 'uploading', progress: 30 }
+          }));
+
+          const bytes = new Uint8Array(arrayBuffer);
+          let binary = '';
+          for (let i = 0; i < bytes.byteLength; i++) {
+            binary += String.fromCharCode(bytes[i]);
+          }
+          const fileBuffer = btoa(binary);
+          setUploadProgress(prev => ({
+            ...prev,
+            [file.name]: { status: 'uploading', progress: 60 }
+          }));
+
+          // 解析檔名（格式：{examCode}_{subjectCode}.pdf）
+          const fileNameWithoutExt = file.name.replace('.pdf', '');
+          const parts = fileNameWithoutExt.split('_');
+          const examCode = parts[0] || '';
+          const subjectCode = parts[1] || '';
+          
+          // 調用 API
+          await uploadPdfMutation.mutateAsync({
+            title: fileNameWithoutExt,
+            pdfType: "exam",
+            hasQuestions: true,
+            source: "manual_upload_exam",
+            category: uploadCategory || "exam", // 使用用戶選擇的分類，預設為 exam
+            subject: subject || undefined,
+            description: description || undefined,
+            examCode: examCode || undefined,
+            subjectCode: subjectCode || undefined,
+            fileName: file.name,
+            fileUrl: "",
+            fileKey: `exam-questions/${Date.now()}-${file.name}`,
+            fileSize: file.size,
+            fileBuffer,
+            keepOriginalPdf: true,
+            autoExtractInfo, // 啟用自動提取資訊
+          });
+          
+          // 更新狀態為成功
+          setUploadProgress(prev => ({
+            ...prev,
+            [file.name]: { status: 'success', progress: 100 }
+          }));
+          successCount++;
+        } catch (error) {
+          console.error(`[ExamQuestions] Upload error for ${file.name}:`, error);
+          console.error(`[ExamQuestions] Error details:`, JSON.stringify(error, null, 2));
+          
+          // 提取詳細的錯誤訊息
+          let errorMessage = '未知錯誤';
+          if (error instanceof Error) {
+            errorMessage = error.message;
+          } else if (typeof error === 'object' && error !== null && 'message' in error) {
+            errorMessage = String((error as any).message);
+          }
+          
+          // 更新狀態為失敗
+          setUploadProgress(prev => ({
+            ...prev,
+            [file.name]: { status: 'error', message: errorMessage }
+          }));
+          errorCount++;
         }
-
-        // 更新狀態為上傳中
-        setUploadProgress(prev => ({
-          ...prev,
-          [file.name]: { status: 'uploading', progress: 0 }
-        }));
-
-        // 讀取檔案為 Base64
-        const arrayBuffer = await file.arrayBuffer();
-        setUploadProgress(prev => ({
-          ...prev,
-          [file.name]: { status: 'uploading', progress: 30 }
-        }));
-
-        const bytes = new Uint8Array(arrayBuffer);
-        let binary = '';
-        for (let i = 0; i < bytes.byteLength; i++) {
-          binary += String.fromCharCode(bytes[i]);
-        }
-        const fileBuffer = btoa(binary);
-        setUploadProgress(prev => ({
-          ...prev,
-          [file.name]: { status: 'uploading', progress: 60 }
-        }));
-
-        // 解析檔名（格式：{examCode}_{subjectCode}.pdf）
-        const fileNameWithoutExt = file.name.replace('.pdf', '');
-        const parts = fileNameWithoutExt.split('_');
-        const examCode = parts[0] || '';
-        const subjectCode = parts[1] || '';
-        
-        // 調用 API
-        await uploadPdfMutation.mutateAsync({
-          title: fileNameWithoutExt,
-          pdfType: "exam",
-          hasQuestions: true,
-          source: "manual_upload_exam",
-          category: "exam", // 預設分類
-          examCode: examCode || undefined,
-          subjectCode: subjectCode || undefined,
-          fileName: file.name,
-          fileUrl: "",
-          fileKey: `exam-questions/${Date.now()}-${file.name}`,
-          fileSize: file.size,
-          fileBuffer,
-          keepOriginalPdf: true,
-        });
-        
-        // 更新狀態為成功
-        setUploadProgress(prev => ({
-          ...prev,
-          [file.name]: { status: 'success', progress: 100 }
-        }));
-           } catch (error) {
-        console.error(`[ExamQuestions] Upload error for ${file.name}:`, error);
-        console.error(`[ExamQuestions] Error details:`, JSON.stringify(error, null, 2));
-        
-        // 提取詳細的錯誤訊息
-        let errorMessage = '未知錯誤';
-        if (error instanceof Error) {
-          errorMessage = error.message;
-        } else if (typeof error === 'object' && error !== null && 'message' in error) {
-          errorMessage = String((error as any).message);
-        }
-        
-        // 更新狀態為失敗
-        setUploadProgress(prev => ({
-          ...prev,
-          [file.name]: { status: 'error', message: errorMessage }
-        }));
-        errorCount++;
-      }
+      }));
     }
 
     // 顯示結果
@@ -495,6 +516,27 @@ export default function ExamQuestions() {
     setEditingPdf(pdf);
     setEditTitle(pdf.title);
     setEditCategory(pdf.category);
+    setEditSubject(pdf.subject || "");
+    setEditSource(pdf.source || "manual_upload_exam");
+    setEditSourceCategory(pdf.sourceCategory || "");
+    
+    // 嘗試從 description 中解析 JSON 格式的考試資訊
+    try {
+      if (pdf.description) {
+        const parsed = JSON.parse(pdf.description);
+        if (parsed.examName || parsed.department || parsed.subject) {
+          // 如果是 JSON 格式，不顯示原始 JSON
+          setEditDescription("");
+        } else {
+          setEditDescription(pdf.description);
+        }
+      } else {
+        setEditDescription("");
+      }
+    } catch {
+      setEditDescription(pdf.description || "");
+    }
+    
     setIsEditDialogOpen(true);
   };
 
@@ -506,6 +548,10 @@ export default function ExamQuestions() {
       id: editingPdf.id,
       title: editTitle,
       category: editCategory,
+      subject: editSubject || undefined,
+      source: (editSource as any) || undefined,
+      sourceCategory: editSourceCategory || undefined,
+      description: editDescription || undefined,
     });
   };
 
@@ -746,10 +792,76 @@ export default function ExamQuestions() {
                     }
                   }}
                 />
-                {selectedFiles.length > 0 && (
-                  <div className="space-y-2 mt-2">
-                    <div className="text-sm text-muted-foreground">
-                      已選擇 {selectedFiles.length} 個檔案
+                <p className="text-xs text-muted-foreground">
+                  支援批次上傳多個 PDF 檔案（建議上限 50 個）
+                </p>
+              </div>
+
+              {/* 自動提取資訊 */}
+              <div className="flex items-center gap-2 p-3 bg-blue-50 border border-blue-200 rounded">
+                <Checkbox
+                  id="autoExtractInfo"
+                  checked={autoExtractInfo}
+                  onCheckedChange={(checked) => setAutoExtractInfo(checked as boolean)}
+                />
+                <Label htmlFor="autoExtractInfo" className="cursor-pointer text-sm">
+                  🤖 自動識別考試資訊（考試名稱、類科、科目）
+                </Label>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                啟用後，系統會自動從 PDF 內容中識別考試名稱、類科和科目，並自動組合標題和分類。
+              </p>
+
+              {/* 來源固定為手動上傳，不顯示選擇器 */}
+
+              {/* 分類 */}
+              <div className="space-y-2">
+                <Label htmlFor="category">分類</Label>
+                <Select value={uploadCategory} onValueChange={setUploadCategory}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="選擇分類" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {categories && categories.length > 0 ? (
+                      categories.map((cat: any) => (
+                        <SelectItem key={cat.name} value={cat.name}>
+                          {cat.displayName}
+                        </SelectItem>
+                      ))
+                    ) : (
+                      <SelectItem value="exam">考題</SelectItem>
+                    )}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              {/* 科目 */}
+              <div className="space-y-2">
+                <Label htmlFor="subject">科目（可選）</Label>
+                <Input
+                  id="subject"
+                  value={subject}
+                  onChange={(e) => setSubject(e.target.value)}
+                  placeholder="例如：民法總則"
+                />
+              </div>
+
+              {/* 描述 */}
+              <div className="space-y-2">
+                <Label htmlFor="description">描述（可選）</Label>
+                <Input
+                  id="description"
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  placeholder="簡短描述這份考題..."
+                />
+              </div>
+
+              {/* 上傳進度 */}
+              {selectedFiles.length > 0 && Object.keys(uploadProgress).length > 0 && (
+                  <div className="space-y-2">
+                    <div className="text-sm font-medium">
+                      上傳進度：{selectedFiles.length} 個檔案
                     </div>
                     {Object.entries(uploadProgress).map(([fileName, progress]) => (
                       <div key={fileName} className="flex items-center gap-2 text-sm">
@@ -776,7 +888,6 @@ export default function ExamQuestions() {
                     ))}
                   </div>
                 )}
-              </div>
             </div>
 
             <DialogFooter>
@@ -814,25 +925,28 @@ export default function ExamQuestions() {
 
       {/* 編輯對話框 */}
       <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
-        <DialogContent>
+        <DialogContent className="max-w-2xl max-h-[90vh] flex flex-col">
           <DialogHeader>
-            <DialogTitle>編輯考題</DialogTitle>
+            <DialogTitle>編輯考題資訊</DialogTitle>
             <DialogDescription>
-              修改考題的檔名和分類
+              修改考題的標題、分類、科目、來源等資訊
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-4">
+          <div className="flex-1 overflow-y-auto space-y-4 py-4">
             <div className="space-y-2">
-              <Label htmlFor="edit-title">檔名</Label>
+              <Label htmlFor="edit-title">標題 *</Label>
               <Input
                 id="edit-title"
                 value={editTitle}
                 onChange={(e) => setEditTitle(e.target.value)}
-                placeholder="請輸入檔名"
+                placeholder="例如：112年公務人員高等考試三級考試 - 結構學"
               />
+              <p className="text-xs text-muted-foreground">
+                建議格式：「考試名稱 - 科目名稱」
+              </p>
             </div>
             <div className="space-y-2">
-              <Label htmlFor="edit-category">分類</Label>
+              <Label htmlFor="edit-category">分類 *</Label>
               <Select value={editCategory} onValueChange={setEditCategory}>
                 <SelectTrigger id="edit-category">
                   <SelectValue placeholder="選擇分類" />
@@ -845,6 +959,40 @@ export default function ExamQuestions() {
                   ))}
                 </SelectContent>
               </Select>
+              <p className="text-xs text-muted-foreground">
+                建議使用類科名稱（例如：土木工程）
+              </p>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="edit-subject">科目（可選）</Label>
+              <Input
+                id="edit-subject"
+                value={editSubject}
+                onChange={(e) => setEditSubject(e.target.value)}
+                placeholder="例如：結構學、民法總則"
+              />
+            </div>
+            {/* 來源固定為手動上傳，不顯示選擇器 */}
+            <div className="space-y-2">
+              <Label htmlFor="edit-source-category">來源分類（可選）</Label>
+              <Input
+                id="edit-source-category"
+                value={editSourceCategory}
+                onChange={(e) => setEditSourceCategory(e.target.value)}
+                placeholder="例如：台灣大學、成功大學"
+              />
+              <p className="text-xs text-muted-foreground">
+                用於更細緻地區分來源，例如學校名稱
+              </p>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="edit-description">描述（可選）</Label>
+              <Input
+                id="edit-description"
+                value={editDescription}
+                onChange={(e) => setEditDescription(e.target.value)}
+                placeholder="簡短描述這份考題..."
+              />
             </div>
           </div>
           <DialogFooter>
