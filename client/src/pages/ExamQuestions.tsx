@@ -916,49 +916,7 @@ export default function ExamQuestions() {
               </p>
 
               {/* 來源固定為手動上傳，不顯示選擇器 */}
-
-              {/* 分類 */}
-              <div className="space-y-2">
-                <Label htmlFor="category">分類</Label>
-                <Select value={uploadCategory} onValueChange={setUploadCategory}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="選擇分類" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {categories && categories.length > 0 ? (
-                      categories.map((cat: any) => (
-                        <SelectItem key={cat.name} value={cat.name}>
-                          {cat.displayName}
-                        </SelectItem>
-                      ))
-                    ) : (
-                      <SelectItem value="exam">考題</SelectItem>
-                    )}
-                  </SelectContent>
-                </Select>
-              </div>
-
-              {/* 科目 */}
-              <div className="space-y-2">
-                <Label htmlFor="subject">科目（可選）</Label>
-                <Input
-                  id="subject"
-                  value={subject}
-                  onChange={(e) => setSubject(e.target.value)}
-                  placeholder="例如：民法總則"
-                />
-              </div>
-
-              {/* 描述 */}
-              <div className="space-y-2">
-                <Label htmlFor="description">描述（可選）</Label>
-                <Input
-                  id="description"
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  placeholder="簡短描述這份考題..."
-                />
-              </div>
+              {/* 分類、科目、描述等欄位已移除，可在事後編輯 */}
 
               {/* 上傳進度 */}
               {selectedFiles.length > 0 && Object.keys(uploadProgress).length > 0 && (
@@ -1050,20 +1008,14 @@ export default function ExamQuestions() {
             </div>
             <div className="space-y-2">
               <Label htmlFor="edit-category">分類 *</Label>
-              <Select value={editCategory} onValueChange={setEditCategory}>
-                <SelectTrigger id="edit-category">
-                  <SelectValue placeholder="選擇分類" />
-                </SelectTrigger>
-                <SelectContent>
-                  {categories?.map((cat) => (
-                    <SelectItem key={cat.name} value={cat.name}>
-                      {cat.displayName}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <Input
+                id="edit-category"
+                value={editCategory}
+                onChange={(e) => setEditCategory(e.target.value)}
+                placeholder="例如：土木工程、法律系、電機工程"
+              />
               <p className="text-xs text-muted-foreground">
-                建議使用類科名稱（例如：土木工程）
+                建議使用類科名稱（例如：土木工程），系統已自動識別並填入
               </p>
             </div>
             <div className="space-y-2">
