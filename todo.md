@@ -1576,15 +1576,18 @@ AI 模型的訓練資料中包含 TKB 相關資訊，導致 AI 誤認為知識�
 - [x] 修改資料庫 schema，添加 source、accessControl 等欄位
 - [ ] 執行資料庫遷移（pnpm db:push）—— 需要手動確認多個欄位，建議用戶自行執行
 - [x] 撰寫資料包格式文件（docs/private_data_package_format.md）
+- [x] 保存 checkpoint（version: 0f065f1d）
 
 ### Phase 2：開發本地端 PDF 拆解工具（Python CLI）
-- [ ] 建立 Python 專案結構（ibrain-extractor/）
-- [ ] 實作 PDF 文字提取（PyMuPDF）
-- [ ] 實作 OCR 功能（Tesseract）
-- [ ] 整合 Ollama + Qwen 拆解考題
-- [ ] 實作資料清洗（移除敏感資訊）
-- [ ] 實作批次處理功能
-- [ ] 生成 JSON 資料包
+- [x] 建立 Python 專案結構（ibrain-extractor/）
+- [x] 建立配置檔（prompts.yaml, cleaning_rules.yaml, .env.example）
+- [x] 實作工具函數模組（utils.py）
+- [x] 實作 PDF 文字提取（pdf_extractor.py）
+- [ ] 實作 OCR 功能（ocr_processor.py）
+- [ ] 整合 Ollama + Qwen 拆解考題（ai_parser.py）
+- [ ] 實作資料清洗（data_cleaner.py）
+- [ ] 實作資料包生成（package_generator.py）
+- [ ] 實作主程式（main.py）
 - [ ] 測試本地端工具
 
 ### Phase 3：開發雲端上傳 API
