@@ -1056,14 +1056,19 @@ export default function ExamQuestions() {
             {/* 來源固定為手動上傳，不顯示選擇器 */}
             <div className="space-y-2">
               <Label htmlFor="edit-source-category">來源分類（可選）</Label>
-              <Input
-                id="edit-source-category"
-                value={editSourceCategory}
-                onChange={(e) => setEditSourceCategory(e.target.value)}
-                placeholder="例如：台灣大學、成功大學"
-              />
+              <Select value={editSourceCategory} onValueChange={setEditSourceCategory}>
+                <SelectTrigger id="edit-source-category">
+                  <SelectValue placeholder="選擇來源分類" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="考選部">考選部</SelectItem>
+                  <SelectItem value="各校研究所">各校研究所</SelectItem>
+                  <SelectItem value="高點網站">高點網站</SelectItem>
+                  <SelectItem value="暫未分類">暫未分類</SelectItem>
+                </SelectContent>
+              </Select>
               <p className="text-xs text-muted-foreground">
-                用於更細緻地區分來源，例如學校名稱
+                選擇考題的來源分類
               </p>
             </div>
             <div className="space-y-2">
