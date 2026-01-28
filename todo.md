@@ -1658,4 +1658,301 @@ AI 模型的訓練資料中包含 TKB 相關資訊，導致 AI 誤認為知識�
 - [x] 撰寫編碼問題解決方案（ENCODING_FIX.md）
 - [x] 更新 README.md，添加編碼問題說明
 - [x] 重新打包並提供給用戶（ibrain-extractor-fixed.zip）
-- [ ] 保存 checkpoint
+- [x] 保存 checkpoint（version: 681dfd8b）
+
+
+## 修復 Python 依賴安裝問題（2026/01/28）
+
+### 問題描述
+- 用戶報告：執行 `python gui.py` 時出現 `ModuleNotFoundError: No module named 'fitz'` 錯誤
+- 原因：PyMuPDF 1.23.8 需要從源碼編譯，需要 Microsoft Visual Studio
+- Python 版本：3.13.7（較新，PyMuPDF 可能還沒有預編譯的 wheel）
+
+### 修復任務
+- [x] 指導用戶重新安裝依賴
+- [x] 診斷問題：Python 3.13 + PyMuPDF 1.23.8 編譯失敗（缺少 Visual Studio）
+- [x] 解決方案 1：使用預編譯的 wheel 版本（最新版 PyMuPDF）- 成功安裝 1.26.7
+- [ ] 安裝其他缺少的依賴（loguru 等）
+- [ ] 測試 GUI 是否正常啟動
+
+### 技術細節
+- 錯誤原因：PyMuPDF 1.23.8 需要從源碼編譯，需要 Microsoft Visual Studio
+- Python 版本：3.13.7（較新，PyMuPDF 可能還沒有預編譯的 wheel）
+- 解決方案：使用最新版 PyMuPDF（可能有 Python 3.13 的 wheel）或降級 Python
+
+
+## 修復本地端工具代碼問題（2026/01/28）
+
+### 問題描述
+- 依賴安裝成功，但 gui.py 無法導入 `load_config` 函數
+- 錯誤：`ImportError: cannot import name 'load_config' from 'utils'`
+- 原因：utils.py 可能缺少某些函數
+
+### 修復任務
+- [x] 檢查 utils.py 是否有 load_config 函數 - 缺少
+- [x] 檢查 utils.py 是否有 setup_logger 函數 - 缺少
+- [x] 補充缺少的函數
+- [x] 重新打包專案（ibrain-extractor-fixed-v2.zip）
+- [ ] 用戶測試 GUI 是否正常啟動
+
+
+## 修復 GUI AIParser 參數錯誤（2026/01/28）
+
+### 問題描述
+- GUI 啟動成功，但拆解 PDF 時出現錯誤
+- 錯誤：`AIParser.__init__() got an unexpected keyword argument 'model_name'`
+- 原因：gui.py 使用了錯誤的參數名稱 `model_name`，應該是 `model`
+
+### AIParser 正確的初始化參數
+```python
+__init__(
+    self,
+    ollama_url: str = 'http://localhost:11434',
+    model: str = 'qwen2.5:14b'
+)
+```
+
+### 修復任務
+- [x] 在 gui.py 中搜尋所有 `model_name` 參數 - 找到 1 處（第 294 行）
+- [x] 將 `model_name` 改為 `model`
+- [x] 創建修復後的 gui.py 檔案
+- [ ] 用戶更換檔案並重新測試
+
+
+## 診斷 PDF 讀取失敗問題（2026/01/28）
+
+### 問題描述
+- GUI 成功啟動，模型下載完成，但拆解 PDF 時失敗
+- 錯誤：「處理失敗：無法讀入 PDF 檔案」
+- 測試檔案：112010_2501.pdf（4頁，公務人員考試試題）
+- PDF 檔案本身正常，可以正常讀取
+
+### 診斷任務
+- [x] 檢查 pdf_extractor.py 的 extract_text 方法 - 方法本身沒問題
+- [x] 檢查錯誤處理邏輯 - 問題在 gui.py 的調用方式
+- [x] 找到問題：gui.py 直接調用 extract_text(pdf_file)，但應該先 load(pdf_file)
+- [x] 修復：在 extract_text() 之前添加 load() 調用
+- [x] 創建修復後的 gui_fixed_v2.py
+- [ ] 用戶更換檔案並重新測試
+
+
+## 修復 AIParser 方法調用錯誤（2026/01/28）
+
+### 問題描述
+- PDF 讀取成功，但 AI 拆解步驟失敗
+- 錯誤：`'AIParser' object has no attribute 'parse_exam'`
+- gui.py 調用了不存在的方法 `parse_exam()`
+
+### 修復任務
+- [x] 檢查 ai_parser.py 的可用方法 - 找到 batch_parse()
+- [x] 找到正確的方法名稱 - batch_parse(text, enrich=True)
+- [x] 更新 gui.py 中的方法調用 - 已修改為 batch_parse
+- [x] 創建最終修復版本 gui_fixed_final.py
+- [ ] 用戶重新測試完整流程
+
+
+## 修復 DataCleaner 和其他方法調用錯誤（2026/01/28）
+
+### 問題描述
+- AI 拆解步驟已通過，但資料清洗步驟失敗
+- 錯誤：`'DataCleaner' object has no attribute 'clean'`
+- 需要檢查所有類別的正確方法名稱
+
+### 修復任務
+- [x] 檢查 data_cleaner.py 的可用方法 - 找到 clean_all()
+- [x] 更新 gui.py 中的 DataCleaner 調用 - 已改為 clean_all
+- [x] 創建完整修復版本 gui_complete_fix.py
+- [ ] 用戶重新測試完整流程
+
+
+## 所有方法調用錯誤已修復（2026/01/28）
+
+### 已修復的問題列表
+1. ✅ AIParser 初始化參數：`model_name` → `model`
+2. ✅ PDFExtractor 調用：添加 `load()` 步驟
+3. ✅ AIParser 方法：`parse_exam()` → `batch_parse()`
+4. ✅ DataCleaner 方法：`clean()` → `clean_all()`
+5. ✅ PackageGenerator 方法：`generate()` → `generate_package()` + `save_package()`
+
+### 最終版本
+- 檔案：gui_all_fixed.py
+- 狀態：所有已知的方法調用錯誤已修復
+- 待測試：完整流程是否可以運行
+
+
+## 修復 AI 拆解配置問題（2026/01/28）
+
+### 問題描述
+- 程式成功運行，但 AI 拆解結果為 0 題
+- 錯誤：AI 回應不是有效的 JSON
+- 原因：prompts.yaml 中的 key 名稱與 ai_parser.py 中的不匹配
+
+### 診斷結果
+- prompts.yaml 使用的 key：
+  * `extract_questions_prompt`
+  * `extract_metadata_prompt`
+- ai_parser.py 期望的 key：
+  * `parse_questions_system` 和 `parse_questions_user`
+  * `extract_metadata_system` 和 `extract_metadata_user`
+
+### 修復任務
+- [x] 診斷問題：prompts.yaml 的 key 名稱與 ai_parser.py 不匹配
+- [x] 創建修復後的 prompts_fixed.yaml
+- [ ] 用戶更換 prompts.yaml 檔案
+- [ ] 重新測試 AI 拆解功能
+
+
+## 改造網頁系統知識庫管理功能（2026/01/28）
+
+### 需求說明
+- 原本：直接在網頁上傳 PDF，由網頁系統拆解
+- 現在：在本地端拆解成 .ibrain 資料包後上傳到網頁系統
+- 需要取代「知識庫管理」頁面（/admin/knowledge-base）
+
+### 功能需求
+
+#### 1. .ibrain 資料包上傳
+- [ ] 設計 .ibrain 檔案上傳介面
+- [ ] 支援拖放上傳
+- [ ] 支援批次上傳多個 .ibrain 檔案
+- [ ] 顯示上傳進度
+- [ ] 驗證 .ibrain 檔案格式
+
+#### 2. 資料包解析與匯入
+- [ ] 設計資料庫 Schema（支援多種文件類型）
+  * 考題類（questions）
+  * 講義類（lectures）
+  * 電子書類（ebooks）
+  * 筆記類（notes）
+  * 文章類（articles）
+- [ ] 實作 .ibrain 檔案解析邏輯
+- [ ] 實作解密功能（如果檔案加密）
+- [ ] 根據文件類型分別處理並儲存到資料庫
+
+#### 3. 知識庫管理介面
+- [ ] 列表顯示所有已上傳的知識庫項目
+- [ ] 支援搜尋、篩選、排序
+- [ ] 顯示項目詳細資訊（標題、類型、題數/頁數、上傳時間）
+- [ ] 支援預覽功能
+- [ ] 支援編輯功能
+- [ ] 支援刪除功能
+- [ ] 支援批次操作（批次刪除、批次審核）
+
+#### 4. AI 對話整合
+- [ ] 確保 AI 可以檢索知識庫內容
+- [ ] 只有「已審核」的內容可被 AI 搜尋
+- [ ] 實作審核機制（待審核/已審核/已拒絕）
+
+### 技術實作
+
+#### 資料庫 Schema 設計
+```typescript
+// knowledge_base 表
+- id
+- title (標題)
+- type (類型：exam/lecture/ebook/note/article)
+- source_file (原始檔案名稱)
+- source_hash (檔案 hash)
+- metadata (JSON，包含分類、科目、年度等)
+- status (狀態：pending/approved/rejected)
+- created_at
+- updated_at
+
+// knowledge_items 表（具體內容項目）
+- id
+- knowledge_base_id (外鍵)
+- item_type (項目類型：question/section/chapter/paragraph)
+- content (內容，rich text)
+- metadata (JSON，包含選項、答案、標籤等)
+- order_index (排序)
+- created_at
+```
+
+#### API 端點
+- POST /api/knowledge/upload - 上傳 .ibrain 檔案
+- GET /api/knowledge/list - 獲取知識庫列表
+- GET /api/knowledge/:id - 獲取知識庫詳情
+- PUT /api/knowledge/:id - 更新知識庫
+- DELETE /api/knowledge/:id - 刪除知識庫
+- POST /api/knowledge/:id/approve - 審核知識庫
+
+### 優先順序
+1. 先完成考題類型的支援（最重要）
+2. 再擴展支援講義、電子書等類型
+3. 最後完善 AI 對話整合
+
+
+## 🚀 iBrain 資料包整合功能（2026/01/28）
+
+### 需求說明
+整合本地端 iBrain Extractor 工具，支援上傳和管理 .ibrain 資料包，取代原有的 PDF 知識庫管理功能。
+
+### 階段一：本地端工具修復（✅ 已完成）
+- [x] 修復 prompts.yaml 配置（key 名稱匹配 ai_parser.py）
+- [x] 修復 GUI 程式的所有方法調用錯誤
+- [x] 生成修復檔案（prompts_fixed.yaml, gui_all_fixed.py）
+- [ ] 用戶測試本地端工具（等待用戶反饋）
+
+### 階段二：設計 .ibrain 資料包的資料庫 Schema（✅ 已完成）
+- [x] 設計 ibrainPackages 表（資料包元數據）
+  - id, userId, fileName, fileUrl, fileKey, fileSize
+  - packageHash（SHA-256，用於去重）
+  - metadata（JSON：考試名稱、類科、科目、年度、題數）
+  - uploadedAt, processedAt, status（pending/processing/completed/failed）
+- [x] 設計 ibrainQuestions 表（從資料包提取的題目）
+  - id, packageId, questionIndex
+  - questionType（multiple_choice/essay/short_answer）
+  - questionText, optionA, optionB, optionC, optionD
+  - correctAnswer, explanation
+  - rawData（JSON：原始資料）
+  - status（pending/approved/rejected）
+  - reviewedBy, reviewedAt, reviewNote
+- [x] 執行資料庫遷移（使用手動 SQL 創建資料表）
+
+### 階段三：實作 .ibrain 上傳功能（✅ 已完成）
+- [x] 創建 /admin/ibrain-packages 頁面（管理員專用）
+- [x] 實作檔案上傳 UI（檔案選擇 + 上傳按鈕）
+- [x] 實作後端 API：uploadIbrainPackage
+  - 上傳檔案到 S3
+  - 解析 .ibrain 檔案（JSON 格式）
+  - 驗證資料包格式和完整性
+  - 儲存元數據到 ibrainPackages 表
+  - 提取題目到 ibrainQuestions 表
+- [x] 實作資料包列表顯示（檔名、狀態、統計）
+- [x] 實作刪除功能
+- [x] 整合路由（/admin/ibrain-packages）
+- [ ] 測試上傳功能（等待用戶測試）
+
+### 階段四：實作知識庫管理功能（✅ 已完成）
+- [x] 創建資料包列表頁面
+  - 顯示所有已上傳的資料包
+  - 顯示元數據（檔名、考試名稱、類科、科目、題數、上傳時間）
+  - 支援刪除資料包
+- [x] 創建題目審核頁面
+  - 顯示從資料包提取的題目列表
+  - 支援批次審核（批准/拒絕）
+  - 顯示審核狀態（待審核/已批准/已拒絕）
+  - 支援分頁顯示
+- [ ] 實作 AI 檢索功能
+  - 只檢索已批准（approved）的題目
+  - 整合到現有的對話 AI 功能
+- [ ] 測試完整流程
+
+### 階段五：擴展本地端工具支援多種文件類型
+- [ ] 設計不同文件類型的拆解邏輯
+  - 考題：題目 + 選項 + 答案 + 解析
+  - 講義：章節 + 內容 + 圖片
+  - 電子書：章節 + 內容 + 目錄
+  - 筆記：標題 + 內容 + 標籤
+  - 文章：標題 + 內容 + 摘要
+- [ ] 為不同文件類型設計不同的 prompts
+- [ ] 修改本地端工具支援文件類型選擇
+- [ ] 測試不同文件類型的拆解功能
+
+### 階段六：測試和優化
+- [ ] 測試完整的上傳和管理流程
+- [ ] 測試 AI 檢索功能
+- [ ] 優化效能（批次處理、快取）
+- [ ] 撰寫使用文件
+- [ ] 交付給用戶測試
+

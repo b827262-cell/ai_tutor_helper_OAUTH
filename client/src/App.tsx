@@ -36,6 +36,8 @@ import GraduateExamBrowser from "./pages/GraduateExamBrowser";
 import PdfEditor from "./pages/PdfEditor";
 import GaodianPublicExam from "./pages/GaodianPublicExam";
 import GaodianGraduateExam from "./pages/GaodianGraduateExam";
+import IbrainPackages from "./pages/IbrainPackages";
+import IbrainQuestionReview from "./pages/IbrainQuestionReview";
 import Navbar from "./components/Navbar";
 
 
@@ -72,6 +74,8 @@ function Router() {
       <Route path="/pdf-editor" component={PdfEditor} />
       <Route path="/gaodian-public" component={GaodianPublicExam} />
       <Route path="/gaodian-graduate" component={GaodianGraduateExam} />
+      <Route path="/admin/ibrain-packages" component={IbrainPackages} />
+      <Route path="/admin/ibrain-question-review" component={IbrainQuestionReview} />
 
       <Route path="/wrong-questions" component={WrongQuestions} />
       <Route path={"/404"} component={NotFound} />

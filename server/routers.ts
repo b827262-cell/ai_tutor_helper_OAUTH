@@ -18,6 +18,7 @@ import { recommendationRouter } from "./routers/recommendation";
 import { bannerRouter } from "./routers/banner";
 import { examDownloaderRouter } from "./examDownloader";
 import { requirePermission, requireAnyPermission, hasPermission } from "./permissions";
+import { ibrainPackageRouter } from "./routers/ibrainPackage";
 
 export const appRouter = router({
   system: systemRouter,
@@ -4922,5 +4923,8 @@ ${pdf.extractedContent.substring(0, 3000)}
         };
       }),
   }),
+  
+  // ==================== iBrain 資料包管理 ====================
+  ibrainPackage: ibrainPackageRouter,
 });
 export type AppRouter = typeof appRouter;

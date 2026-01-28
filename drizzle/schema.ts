@@ -1215,6 +1215,113 @@ export const graduateExamDownloads = mysqlTable("graduate_exam_downloads", {
 export type GraduateExamDownload = typeof graduateExamDownloads.$inferSelect;
 export type InsertGraduateExamDownload = typeof graduateExamDownloads.$inferInsert;
 
+// ==================== iBrain 資料包表 ====================
+export const ibrainPackages = mysqlTable("ibrain_packages", {
+  id: int("id").autoincrement().primaryKey(),
+  
+  // 上傳者資訊
+  userId: int("userId").notNull(), // 上傳者 ID
+  
+  // 檔案資訊
+  fileName: varchar("fileName", { length: 255 }).notNull(), // 原始檔名（例如：112010_2501.ibrain）
+  fileUrl: text("fileUrl").notNull(), // S3 檔案 URL
+  fileKey: text("fileKey").notNull(), // S3 檔案 key
+  fileSize: int("fileSize"), // 檔案大小（bytes）
+  
+  // 資料包 hash（用於去重）
+  packageHash: varchar("packageHash", { length: 64 }).notNull(), // SHA-256 hash
+  
+  // 資料包元數據（從 .ibrain 檔案中提取）
+  metadata: json("metadata").$type<{
+    examName?: string; // 考試名稱
+    category?: string; // 類科
+    subject?: string; // 科目
+    year?: number; // 年度
+    questionCount?: number; // 題數
+    documentType?: string; // 文件類型（exam/lecture/ebook/note/article）
+    extractedAt?: string; // 拆解時間
+    version?: string; // 資料包版本
+  }>(),
+  
+  // 處理狀態
+  status: mysqlEnum("status", ["pending", "processing", "completed", "failed"]).default("pending").notNull(),
+  errorMessage: text("errorMessage"), // 錯誤訊息（如果處理失敗）
+  
+  // 處理結果統計
+  totalQuestions: int("totalQuestions").default(0).notNull(), // 總題數
+  approvedQuestions: int("approvedQuestions").default(0).notNull(), // 已批准題數
+  rejectedQuestions: int("rejectedQuestions").default(0).notNull(), // 已拒絕題數
+  pendingQuestions: int("pendingQuestions").default(0).notNull(), // 待審核題數
+  
+  // 時間戳記
+  uploadedAt: timestamp("uploadedAt").defaultNow().notNull(), // 上傳時間
+  processedAt: timestamp("processedAt"), // 處理完成時間
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (table) => ({
+  userIdIdx: index("userId_idx").on(table.userId),
+  statusIdx: index("status_idx").on(table.status),
+  packageHashIdx: index("packageHash_idx").on(table.packageHash),
+}));
+
+export type IbrainPackage = typeof ibrainPackages.$inferSelect;
+export type InsertIbrainPackage = typeof ibrainPackages.$inferInsert;
+
+// ==================== iBrain 題目表 ====================
+export const ibrainQuestions = mysqlTable("ibrain_questions", {
+  id: int("id").autoincrement().primaryKey(),
+  
+  // 關聯到資料包
+  packageId: int("packageId").notNull(), // 關聯到 ibrain_packages.id
+  
+  // 題目在資料包中的索引
+  questionIndex: int("questionIndex").notNull(), // 題目編號（從 0 開始）
+  
+  // 題目類型
+  questionType: mysqlEnum("questionType", ["multiple_choice", "essay", "short_answer"]).notNull(),
+  
+  // 題目內容
+  questionText: text("questionText").notNull(), // 題目內容
+  
+  // 選擇題選項（申論題為空）
+  optionA: text("optionA"),
+  optionB: text("optionB"),
+  optionC: text("optionC"),
+  optionD: text("optionD"),
+  
+  // 正確答案
+  correctAnswer: varchar("correctAnswer", { length: 10 }), // 選擇題：A/B/C/D，申論題為空
+  
+  // 解析
+  explanation: text("explanation"),
+  
+  // 原始資料（JSON 格式，保留完整的原始資料）
+  rawData: json("rawData").$type<{
+    question?: string;
+    options?: string[];
+    answer?: string;
+    explanation?: string;
+    metadata?: Record<string, any>;
+  }>(),
+  
+  // 審核狀態
+  status: mysqlEnum("status", ["pending", "approved", "rejected"]).default("pending").notNull(),
+  reviewedBy: int("reviewedBy"), // 審核者 ID
+  reviewedAt: timestamp("reviewedAt"), // 審核時間
+  reviewNote: text("reviewNote"), // 審核註記
+  
+  // 時間戳記
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (table) => ({
+  packageIdIdx: index("packageId_idx").on(table.packageId),
+  statusIdx: index("status_idx").on(table.status),
+  packageQuestionIdx: index("package_question_idx").on(table.packageId, table.questionIndex),
+}));
+
+export type IbrainQuestion = typeof ibrainQuestions.$inferSelect;
+export type InsertIbrainQuestion = typeof ibrainQuestions.$inferInsert;
+
 // ==================== 高點考古題系統 ====================
 
 // 高點考古題表（存儲高點公職和研究所考古題）
