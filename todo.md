@@ -1411,6 +1411,7 @@ AI 模型的訓練資料中包含 TKB 相關資訊，導致 AI 誤認為知識�
 - [x] 在 Express 主檔案中註冊 Google Drive 路由
 - [x] 修改前端 OAuth 流程，使用彈出視窗和 postMessage 傳遞 token
 - [x] 移除舊的 URL 參數處理邏輯（handleCallbackMutation）
+- [x] 保存 checkpoint（version: 3b1d027e）
 - [ ] 測試完整的 OAuth 流程：連接 → 授權 → 取得 token → 選擇資料夾 → 同步 PDF
 - [ ] 驗證自動資訊提取功能是否正常運作
 
@@ -1419,3 +1420,28 @@ AI 模型的訓練資料中包含 TKB 相關資訊，導致 AI 誤認為知識�
 - 使用 postMessage 在彈出視窗和主視窗之間傳遞 token
 - 前端監聽 `message` 事件接收 token
 - 後端返回 HTML 頁面，使用 JavaScript 發送 postMessage
+
+
+## 修復「問問題 AI 跑兩次對話」問題（2026/01/28）
+
+### 問題描述
+- 用戶報告：在對話頁面問問題時，訊息會「瞬間出現 → 消失 → 再次出現」
+- 根本原因：樂觀更新（optimistic update）與實際回應的衝突
+  1. 樂觀更新立即顯示用戶訊息（臨時 ID）
+  2. 串流開始時可能觸發查詢重新獲取
+  3. 串流完成後 refetch() 替換掉樂觀更新的訊息
+
+### 修復方案
+- 移除樂觀更新機制，改為依賴後端保存的訊息
+- 用戶發送訊息後，立即調用 messagesQuery.refetch() 顯示後端已保存的用戶訊息
+- 串流完成後再次 refetch() 顯示 AI 回應
+- 這樣可以避免視覺上的「閃現」效果
+
+### 修復任務
+- [x] 調查對話頁面的程式碼（Chat.tsx 或相關組件）
+- [x] 檢查 useEffect 的依賴陣列是否正確
+- [x] 檢查是否有重複的事件監聽器
+- [x] 檢查 React.StrictMode 是否導致開發環境下的雙重渲染
+- [x] 修復重複調用問題（移除樂觀更新機制）
+- [ ] 測試修復後的對話功能
+- [ ] 保存 checkpoint

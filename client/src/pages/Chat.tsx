@@ -141,6 +141,8 @@ export default function Chat() {
       } else {
         toast.error("發送訊息失敗：" + error.message);
       }
+      // 錯誤時移除樂觀更新的訊息
+      utils.message.list.invalidate({ conversationId: conversationId! });
     },
   });
   const uploadFileMutation = trpc.conversation.uploadFile.useMutation();
@@ -601,8 +603,9 @@ export default function Chat() {
             const data = line.slice(6);
             if (data === "[DONE]") {
               setIsStreaming(false);
-              // 重新獲取訊息列表
-              messagesQuery.refetch();
+              setStreamingMessage("");
+              // 重新獲取訊息列表（這會替換掉樂觀更新的訊息）
+              await messagesQuery.refetch();
               conversationsQuery.refetch();
               usageStatsQuery.refetch();
               return;
@@ -620,6 +623,14 @@ export default function Chat() {
               }
               if (parsed.referencedPdfs) {
                 setReferencedPdfs(parsed.referencedPdfs);
+              }
+              if (parsed.error) {
+                toast.error(parsed.error);
+                setIsStreaming(false);
+                setStreamingMessage("");
+                // 錯誤時重新獲取訊息列表
+                messagesQuery.refetch();
+                return;
               }
             } catch (e) {
               console.error("Failed to parse SSE data:", e);
@@ -659,39 +670,14 @@ export default function Chat() {
       mimeType: selectedFiles[index]?.type || "application/octet-stream",
     }));
 
-    // 樂觀更新：立即顯示用戶訊息
-    const optimisticUserMessage = {
-      id: Date.now(), // 臨時 ID
-      conversationId,
-      role: "user" as const,
-      content,
-      attachments: attachments.length > 0 ? attachments : null,
-      createdAt: new Date(),
-      aiModel: null,
-      modelName: null,
-      inputTokens: null,
-      outputTokens: null,
-      totalCost: null,
-      teachingMode: null,
-      hintLevel: null,
-      flagged: false,
-      flagNote: null,
-      totalTokens: null,
-      metadata: null,
-      contentFlag: null,
-      flaggedBy: null,
-      flaggedAt: null,
-    };
-
-    // 使用 tRPC utils 更新緩存
-    utils.message.list.setData(
-      { conversationId },
-      (old) => old ? [...old, optimisticUserMessage] : [optimisticUserMessage]
-    );
-
+    // 清空輸入框和附件
     setMessage("");
     setSelectedFiles([]);
     setUploadedFileIds([]);
+
+    // 立即重新獲取訊息列表，顯示後端已保存的用戶訊息
+    // 這樣可以避免樂觀更新與實際回應的衝突
+    messagesQuery.refetch();
 
     try {
       // 使用串流模式發送訊息
@@ -708,6 +694,8 @@ export default function Chat() {
       setHintLevel("none");
     } catch (error) {
       toast.error("發送訊息失敗");
+      // 錯誤時重新獲取訊息列表
+      messagesQuery.refetch();
     }
   };
 
