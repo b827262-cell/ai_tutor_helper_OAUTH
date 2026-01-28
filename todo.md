@@ -1640,6 +1640,22 @@ AI 模型的訓練資料中包含 TKB 相關資訊，導致 AI 誤認為知識�
 - [x] 創建啟動腳本（run_gui.bat）
 - [x] 撰寫 GUI 使用說明（GUI_GUIDE.md）
 - [x] 更新安裝腳本（install.bat）
-- [ ] 用戶測試 GUI 功能
+- [x] 保存 checkpoint（version: b6eeb2a5）
+- [ ] 用戶下載並測試 GUI 功能
 - [ ] 打包成 Windows 執行檔（.exe）—— 可選，需要 PyInstaller
+
+
+## 修復 Windows 終端機編碼問題（2026/01/28）
+
+### 問題描述
+- 用戶回報：Windows 終端機顯示中文亂碼
+- 原因：Windows 終端機預設編碼是 GBK，而不是 UTF-8
+- 影響：install.bat 和其他批次檔的中文訊息無法正確顯示
+
+### 修復任務
+- [x] 創建 PowerShell 版本的安裝腳本（install.ps1）
+- [x] 創建 PowerShell 版本的 GUI 啟動腳本（run_gui.ps1）
+- [x] 撰寫編碼問題解決方案（ENCODING_FIX.md）
+- [x] 更新 README.md，添加編碼問題說明
+- [x] 重新打包並提供給用戶（ibrain-extractor-fixed.zip）
 - [ ] 保存 checkpoint
