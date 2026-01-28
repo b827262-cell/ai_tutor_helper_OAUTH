@@ -1130,20 +1130,25 @@ export default function Chat() {
                       </div>
                     )}
                     
-                    {/* AI 正在思考的載入動畫（只在未串流時顯示） */}
-                    {!isStreaming && sendMessageMutation.isPending && (
-                      <div className="flex gap-3 mb-4">
-                        <div className="flex-shrink-0 w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center">
-                          <Bot className="w-5 h-5 text-primary" />
+                    {/* AI 正在思考的載入動畫（在串流開始前顯示） */}
+                    {isStreaming && !streamingMessage && (
+                      <div className="flex justify-start">
+                        <div className="flex flex-col gap-1 max-w-[80%]">
+                          <Card className="p-4 bg-muted" style={{paddingTop: '0px', borderRadius: '19px', paddingBottom: '26px'}}>
+                            <div className="flex items-start gap-2 mb-2">
+                              <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                                <Cloud className="w-3 h-3" />
+                                <span>iBrain 智匯</span>
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-2 text-muted-foreground">
+                              <Loader2 className="w-4 h-4 animate-spin" />
+                              <span className="text-sm">
+                                {user?.role === "admin" ? "正在搜尋知識庫並思考中..." : "正在思考中..."}
+                              </span>
+                            </div>
+                          </Card>
                         </div>
-                        <Card className="flex-1 p-4">
-                          <div className="flex items-center gap-2 text-muted-foreground">
-                            <Loader2 className="w-4 h-4 animate-spin" />
-                            <span className="text-sm">
-                              {user?.role === "admin" ? "AI 正在搜尋知識庫並思考中..." : "AI 正在思考中..."}
-                            </span>
-                          </div>
-                        </Card>
                       </div>
                     )}
                     <div ref={messagesEndRef} />

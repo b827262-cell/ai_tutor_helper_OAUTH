@@ -663,10 +663,11 @@ export default function ExamQuestions() {
           </p>
         </div>
         <div className="flex gap-2">
-          <Button variant="outline" onClick={() => setIsGoogleDriveDialogOpen(true)}>
+          {/* Google Drive 功能暫時隱藏 */}
+          {/* <Button variant="outline" onClick={() => setIsGoogleDriveDialogOpen(true)}>
             <Cloud className="w-4 h-4 mr-2" />
             Google Drive
-          </Button>
+          </Button> */}
           <Button onClick={() => setIsUploadDialogOpen(true)}>
             <Upload className="w-4 h-4 mr-2" />
             上傳考題
