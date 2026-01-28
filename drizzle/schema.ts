@@ -269,8 +269,18 @@ export const examQuestions = mysqlTable("exam_questions", {
   examPointReference: text("examPointReference"), // 考點命中（高點考古題的「考點命中」）
   
   // 來源資訊
+  source: mysqlEnum("source", ["public", "private"]).default("public").notNull(), // 資料來源：public=公開考古題, private=私有資料
   sourceUrl: text("sourceUrl"),
   gaodianExamId: int("gaodianExamId"), // 高點考古題 ID（如果來自高點）
+  sourceHash: varchar("sourceHash", { length: 64 }), // 來源 hash（用於去重，SHA-256）
+  
+  // 存取權限控制（僅用於 source="private"）
+  accessControl: json("accessControl").$type<{
+    type: "public" | "restricted" | "private";
+    allowedUsers?: string[]; // 允許存取的用戶 Email 列表
+    allowedGroups?: string[]; // 允許存取的群組列表
+    expiresAt?: string; // 權限過期時間（ISO 8601 格式）
+  }>(), // 存取權限設定
   
   // 審核狀態
   status: mysqlEnum("status", ["pending", "approved", "rejected"]).default("pending").notNull(),
@@ -450,6 +460,12 @@ export const knowledgeBasePdfs = mysqlTable("knowledge_base_pdfs", {
   
   // 類型區分：考題 vs 知識庫
   type: mysqlEnum("type", ["exam", "knowledge"]).default("exam").notNull(), // 類型：exam=考題, knowledge=知識庫
+  
+  // PDF 類型：試卷 vs 答案（僅用於 type="exam"）
+  pdfType: mysqlEnum("pdfType", ["exam", "answer"]).default("exam").notNull(), // PDF 類型：exam=試卷, answer=答案
+  
+  // 關聯的試卷 ID（僅當 pdfType="answer" 時使用）
+  relatedExamPdfId: int("relatedExamPdfId"), // 關聯的試卷 PDF ID
   
   // 來源區分
   source: mysqlEnum("source", [

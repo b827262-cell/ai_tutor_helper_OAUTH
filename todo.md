@@ -1499,5 +1499,116 @@ AI 模型的訓練資料中包含 TKB 相關資訊，導致 AI 誤認為知識�
 ### 實作任務
 - [x] 修改 ExamQuestions.tsx 的上傳對話框
 - [x] 修改編輯對話框的分類欄位
-- [ ] 測試上傳和編輯功能
+- [x] 保存 checkpoint（version: 2102c750）
+- [ ] 用戶測試上傳和編輯功能
+
+
+## 修復 "require is not defined" 錯誤（2026/01/28）
+
+### 錯誤描述
+- 頁面：/admin/exam-questions
+- 錯誤訊息：`require is not defined`
+- 錯誤類型：TRPCClientError
+- 發生時間：2026-01-28T04:59:37.406Z
+
+### 可能原因
+- 在瀏覽器環境中使用了 Node.js 的 `require` 語法
+- 可能是在 ExamQuestions.tsx 或相關檔案中引入了不相容的模組
+
+### 實作任務
+- [ ] 檢查 ExamQuestions.tsx 的 import 語句
+- [ ] 檢查是否有使用 `require()` 的地方
+- [ ] 修復錯誤
+- [ ] 測試頁面是否正常運作
+- [ ] 保存 checkpoint
+
+
+## 實作試卷/答案分離上傳功能（2026/01/28）
+
+### 需求描述
+- 用戶請求：支援試卷和答案分開上傳的情況
+- 功能：在上傳對話框中添加「上傳類型」選項（試卷/答案）
+- 如果選擇「答案」，顯示下拉選單讓用戶選擇要關聯的試卷
+- 系統使用 AI 從答案 PDF 中提取答案，並根據題號匹配到試卷的題目
+
+### 功能設計
+
+#### 1. 資料庫 Schema 修改
+- [ ] 在 `exam_pdfs` 表中添加 `pdfType` 欄位（'exam' | 'answer'）
+- [ ] 在 `exam_pdfs` 表中添加 `relatedExamPdfId` 欄位（關聯的試卷 ID）
+
+#### 2. 後端 API
+- [ ] 創建 `answerExtractor.ts` 模組，使用 AI 從答案 PDF 提取答案
+- [ ] 創建 `answerMatcher.ts` 模組，根據題號匹配答案到題目
+- [ ] 修改 `routers.ts`，添加上傳答案 PDF 的路由
+- [ ] 實作答案匹配和更新題目的邏輯
+
+#### 3. 前端介面
+- [ ] 在上傳對話框中添加「上傳類型」選項（試卷/答案）
+- [ ] 如果選擇「答案」，顯示下拉選單選擇要關聯的試卷
+- [ ] 上傳答案後，自動觸發 AI 匹配流程
+- [ ] 顯示匹配進度和結果
+
+#### 4. 測試
+- [ ] 測試上傳試卷 PDF
+- [ ] 測試上傳答案 PDF 並關聯到試卷
+- [ ] 測試 AI 答案匹配功能
+- [ ] 保存 checkpoint
+
+
+## 開發「私有資料管理」功能（2026/01/28）
+
+### 功能需求
+- **目的**：支援本地拆解私有 PDF（補習班教材），僅上傳結構化資料到雲端，保護原始 PDF 不外洩
+- **雙軌系統**：
+  * 軌道 1：公開考古題（直接上傳 PDF，雲端拆解）
+  * 軌道 2：私有資料（本地拆解，上傳結構化資料）
+
+### 用戶本地端環境
+- ✅ RTX 4090 24GB
+- ✅ 64GB RAM
+- ✅ Docker
+- ✅ Ollama
+- ✅ Qwen LLM
+
+### Phase 1：設計資料包格式和資料庫 schema
+- [x] 設計 JSON 資料包格式（包含 metadata 和 questions）
+- [x] 修改資料庫 schema，添加 source、accessControl 等欄位
+- [ ] 執行資料庫遷移（pnpm db:push）—— 需要手動確認多個欄位，建議用戶自行執行
+- [x] 撰寫資料包格式文件（docs/private_data_package_format.md）
+
+### Phase 2：開發本地端 PDF 拆解工具（Python CLI）
+- [ ] 建立 Python 專案結構（ibrain-extractor/）
+- [ ] 實作 PDF 文字提取（PyMuPDF）
+- [ ] 實作 OCR 功能（Tesseract）
+- [ ] 整合 Ollama + Qwen 拆解考題
+- [ ] 實作資料清洗（移除敏感資訊）
+- [ ] 實作批次處理功能
+- [ ] 生成 JSON 資料包
+- [ ] 測試本地端工具
+
+### Phase 3：開發雲端上傳 API
+- [ ] 創建 privateData router（tRPC）
+- [ ] 實作 upload mutation（上傳資料包）
+- [ ] 實作 list query（查詢私有資料包列表）
+- [ ] 實作 delete mutation（刪除私有資料包）
+- [ ] 添加審計日誌記錄
+
+### Phase 3：開發「私有資料管理」頁面
+- [ ] 創建 PrivateDataManagement.tsx 頁面
+- [ ] 實作上傳資料包介面（JSON 檔案上傳）
+- [ ] 實作資料包列表顯示（Table）
+- [ ] 實作編輯和刪除功能
+- [ ] 在 DashboardLayout 側邊欄添加導航連結
+
+### Phase 4：實作存取權限控制
+- [ ] 修改 AI 搜尋邏輯，加入權限檢查
+- [ ] 實作權限管理介面（設定哪些學生可存取）
+- [ ] 測試權限過濾功能
+
+### Phase 5：測試並交付功能
+- [ ] 準備測試資料包（JSON 範例）
+- [ ] 測試上傳流程
+- [ ] 測試權限控制
+- [ ] 撰寫使用文件
 - [ ] 保存 checkpoint
