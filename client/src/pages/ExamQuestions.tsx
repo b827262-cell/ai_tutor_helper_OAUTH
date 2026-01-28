@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { AdminNavbar } from "@/components/AdminNavbar";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
@@ -23,7 +23,7 @@ import {
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "sonner";
-import { Upload, Search, Trash2, FileText, Loader2, CheckCircle2, XCircle } from "lucide-react";
+import { Upload, Search, Trash2, FileText, Loader2, CheckCircle2, XCircle, Cloud, FolderOpen } from "lucide-react";
 import { useLocation } from "wouter";
 import { QuestionPreviewDialog } from "@/components/QuestionPreviewDialog";
 import { ExtractConfigDialog } from "@/components/ExtractConfigDialog";
@@ -57,8 +57,83 @@ export default function ExamQuestions() {
   const [editDescription, setEditDescription] = useState("");
   const [autoExtractInfo, setAutoExtractInfo] = useState(true); // 預設啟用自動提取
 
+  // Google Drive 相關狀態
+  const [accessToken, setAccessToken] = useState("");
+  const [refreshToken, setRefreshToken] = useState("");
+  const [isGoogleDriveDialogOpen, setIsGoogleDriveDialogOpen] = useState(false);
+  const [selectedFolderId, setSelectedFolderId] = useState("");
+  const [selectedFolderName, setSelectedFolderName] = useState("");
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [syncResults, setSyncResults] = useState<any[]>([]);
+
   // 獲取啟用的類科列表
   const { data: categories } = trpc.knowledgeBase.getActiveCategories.useQuery();
+
+  // Google Drive API
+  const { data: authUrlData } = trpc.googleDrive.getAuthUrl.useQuery();
+  const { data: foldersData } = trpc.googleDrive.listFolders.useQuery(
+    { accessToken },
+    { enabled: !!accessToken }
+  );
+  const { data: filesData } = trpc.googleDrive.listPdfFiles.useQuery(
+    { accessToken, folderId: selectedFolderId },
+    { enabled: !!accessToken && !!selectedFolderId }
+  );
+  const handleCallbackMutation = trpc.googleDrive.handleCallback.useMutation({
+    onSuccess: (result) => {
+      setAccessToken(result.accessToken);
+      setRefreshToken(result.refreshToken);
+      toast.success("成功連接 Google Drive！");
+      window.history.replaceState({}, document.title, window.location.pathname);
+    },
+    onError: (error) => {
+      toast.error(`連接失敗：${error.message}`);
+    },
+  });
+  const syncNowMutation = trpc.googleDrive.syncNow.useMutation({
+    onSuccess: (data) => {
+      toast.success(`同步完成！成功 ${data.successCount} 個，失敗 ${data.errorCount} 個`);
+      setSyncResults(data.results);
+      setIsSyncing(false);
+      refetchPdfs();
+      setIsGoogleDriveDialogOpen(false);
+    },
+    onError: (error) => {
+      toast.error(`同步失敗：${error.message}`);
+      setIsSyncing(false);
+    },
+  });
+
+  // 處理 OAuth 回調
+  useEffect(() => {
+    const urlParams = new URLSearchParams(window.location.search);
+    const code = urlParams.get('code');
+    if (code && !accessToken) {
+      handleCallbackMutation.mutate({ code });
+    }
+  }, []);
+
+  // 連接 Google Drive
+  const handleConnectGoogleDrive = () => {
+    if (authUrlData?.url) {
+      window.location.href = authUrlData.url;
+    }
+  };
+
+  // 立即執行同步
+  const handleSyncNow = () => {
+    if (!selectedFolderId) {
+      toast.error("請先選擇資料夾");
+      return;
+    }
+    setIsSyncing(true);
+    setSyncResults([]);
+    syncNowMutation.mutate({
+      accessToken,
+      folderId: selectedFolderId,
+      category: uploadCategory || "exam",
+    });
+  };
 
   // 查詢考題列表
   const { data: pdfs = [], refetch: refetchPdfs } = trpc.knowledgeBase.list.useQuery({
@@ -566,10 +641,16 @@ export default function ExamQuestions() {
             管理考古題、模擬試題等考題資源
           </p>
         </div>
-        <Button onClick={() => setIsUploadDialogOpen(true)}>
-          <Upload className="w-4 h-4 mr-2" />
-          上傳考題
-        </Button>
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={() => setIsGoogleDriveDialogOpen(true)}>
+            <Cloud className="w-4 h-4 mr-2" />
+            Google Drive
+          </Button>
+          <Button onClick={() => setIsUploadDialogOpen(true)}>
+            <Upload className="w-4 h-4 mr-2" />
+            上傳考題
+          </Button>
+        </div>
       </div>
 
       {/* 搜索和篩選 */}
@@ -1002,6 +1083,145 @@ export default function ExamQuestions() {
             <Button onClick={handleSaveEdit} disabled={updatePdfMutation.isPending}>
               {updatePdfMutation.isPending ? "保存中..." : "保存"}
             </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Google Drive 同步對話框 */}
+      <Dialog open={isGoogleDriveDialogOpen} onOpenChange={setIsGoogleDriveDialogOpen}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Google Drive 自動同步</DialogTitle>
+            <DialogDescription>
+              連接 Google Drive，自動下載並處理 PDF 考題
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4">
+            {/* 連接狀態 */}
+            {!accessToken ? (
+              <div className="text-center py-8">
+                <Cloud className="w-16 h-16 mx-auto mb-4 text-muted-foreground" />
+                <h3 className="text-lg font-semibold mb-2">連接 Google Drive</h3>
+                <p className="text-sm text-muted-foreground mb-4">
+                  點擊下方按鈕連接您的 Google Drive 帳號
+                </p>
+                <Button onClick={handleConnectGoogleDrive}>
+                  <Cloud className="w-4 h-4 mr-2" />
+                  連接 Google Drive
+                </Button>
+              </div>
+            ) : (
+              <>
+                {/* 資料夾選擇 */}
+                <div className="space-y-2">
+                  <Label>選擇資料夾</Label>
+                  <Select value={selectedFolderId} onValueChange={(value) => {
+                    setSelectedFolderId(value);
+                    const folder = foldersData?.folders.find((f: any) => f.id === value);
+                    setSelectedFolderName(folder?.name || "");
+                  }}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="選擇資料夾" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {foldersData?.folders.map((folder: any) => (
+                        <SelectItem key={folder.id} value={folder.id}>
+                          <div className="flex items-center gap-2">
+                            <FolderOpen className="w-4 h-4" />
+                            {folder.name}
+                          </div>
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                {/* 分類選擇 */}
+                {selectedFolderId && (
+                  <>
+                    <div className="space-y-2">
+                      <Label>目標分類</Label>
+                      <Select value={uploadCategory} onValueChange={setUploadCategory}>
+                        <SelectTrigger>
+                          <SelectValue placeholder="選擇分類" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {categories?.map((cat) => (
+                            <SelectItem key={cat.name} value={cat.name}>
+                              {cat.displayName}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    {/* 檔案列表 */}
+                    <div>
+                      <Label>資料夾中的 PDF 檔案：{filesData?.files.length || 0} 個</Label>
+                      {filesData && filesData.files.length > 0 && (
+                        <div className="max-h-48 overflow-y-auto border rounded-md p-3 space-y-2 mt-2">
+                          {filesData.files.map((file: any) => (
+                            <div key={file.id} className="flex items-center gap-2 text-sm">
+                              <FileText className="w-4 h-4 text-blue-500" />
+                              <span>{file.name}</span>
+                              <span className="text-muted-foreground text-xs ml-auto">
+                                {(parseInt(file.size) / 1024 / 1024).toFixed(2)} MB
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* 同步結果 */}
+                    {syncResults.length > 0 && (
+                      <div className="space-y-2">
+                        <Label>同步結果</Label>
+                        <div className="max-h-48 overflow-y-auto border rounded-md p-3 space-y-2">
+                          {syncResults.map((result, index) => (
+                            <div key={index} className="flex items-center gap-2 text-sm">
+                              {result.status === 'success' ? (
+                                <CheckCircle2 className="w-4 h-4 text-green-500" />
+                              ) : (
+                                <XCircle className="w-4 h-4 text-red-500" />
+                              )}
+                              <span className={result.status === 'success' ? 'text-green-600' : 'text-red-600'}>
+                                {result.fileName}
+                              </span>
+                              {result.error && (
+                                <span className="text-xs text-red-500 ml-auto">({result.error})</span>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </>
+                )}
+              </>
+            )}
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsGoogleDriveDialogOpen(false)}>
+              取消
+            </Button>
+            {accessToken && selectedFolderId && (
+              <Button onClick={handleSyncNow} disabled={isSyncing || !filesData?.files.length}>
+                {isSyncing ? (
+                  <>
+                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                    同步中...
+                  </>
+                ) : (
+                  <>
+                    <Cloud className="w-4 h-4 mr-2" />
+                    立即執行同步
+                  </>
+                )}
+              </Button>
+            )}
           </DialogFooter>
         </DialogContent>
       </Dialog>

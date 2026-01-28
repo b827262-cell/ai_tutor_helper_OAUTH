@@ -28,7 +28,6 @@ export function AdminNavbar() {
     { path: "/gaodian-public", label: "高點公職", icon: FileEdit, permission: "view_exam_questions" },
     { path: "/gaodian-graduate", label: "高點研究所", icon: GraduationCap, permission: "view_exam_questions" },
     { path: "/admin/exam-downloader", label: "考古題下載", icon: Download, permission: "manage_exam_questions" },
-    { path: "/admin/google-drive-sync", label: "Google Drive 同步", icon: Cloud, permission: "manage_exam_questions" },
   ];
   
   // 篩選有權限的導航項目

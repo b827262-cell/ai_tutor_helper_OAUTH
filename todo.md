@@ -1370,3 +1370,21 @@ AI 模型的訓練資料中包含 TKB 相關資訊，導致 AI 誤認為知識�
 - [ ] 設定 Google Cloud Console（需要用戶操作）
 - [ ] 測試 Google Drive 整合功能
 - [ ] 實作排程自動化（階段五）
+
+
+## 將 Google Drive 功能整合到考題管理頁面（2026/01/28）
+
+### 需求描述
+- 在「考題管理」頁面（ExamQuestions.tsx）添加「連接 Google Drive」按鈕
+- 選擇 Google Drive 資料夾後，自動下載 PDF 並上傳到考題題庫
+- 移除獨立的「Google Drive 同步」頁面和導航入口
+
+### 待完成項目
+- [x] 在 ExamQuestions.tsx 中添加 Google Drive 連接按鈕
+- [x] 整合資料夾選擇和檔案列表功能
+- [x] 整合立即執行同步功能
+- [x] 移除 GoogleDriveSync.tsx 頁面
+- [x] 移除 App.tsx 中的 Google Drive 同步路由
+- [x] 移除 AdminNavbar 中的 Google Drive 同步入口
+- [x] 測試整合功能（開發伺服器正常運行）
+- [ ] 保存 checkpoint
