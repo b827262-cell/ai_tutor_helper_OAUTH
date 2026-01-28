@@ -4,6 +4,7 @@ import { createServer } from "http";
 import net from "net";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { registerOAuthRoutes } from "./oauth";
+import { registerGoogleDriveRoutes } from "../googleDriveRoutes";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { streamMessageHandler } from "../streamMessage";
@@ -41,6 +42,9 @@ async function startServer() {
   app.use(express.urlencoded({ limit: "50mb", extended: true }));
   // OAuth callback under /api/oauth/callback
   registerOAuthRoutes(app);
+  
+  // Google Drive OAuth callback under /api/google-drive/callback
+  registerGoogleDriveRoutes(app);
   
   // PDF proxy endpoint
   app.use("/api", pdfProxyRouter);

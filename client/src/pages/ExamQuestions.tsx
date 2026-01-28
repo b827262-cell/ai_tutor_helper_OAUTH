@@ -104,19 +104,40 @@ export default function ExamQuestions() {
     },
   });
 
-  // 處理 OAuth 回調
+  // 處理 OAuth 回調（透過 postMessage）
   useEffect(() => {
-    const urlParams = new URLSearchParams(window.location.search);
-    const code = urlParams.get('code');
-    if (code && !accessToken) {
-      handleCallbackMutation.mutate({ code });
-    }
+    const handleMessage = (event: MessageEvent) => {
+      // 檢查訊息來源（安全性考量）
+      if (event.origin !== window.location.origin) {
+        return;
+      }
+
+      if (event.data.type === 'google-drive-auth-success') {
+        setAccessToken(event.data.accessToken);
+        setRefreshToken(event.data.refreshToken || '');
+        toast.success("成功連接 Google Drive！");
+      } else if (event.data.type === 'google-drive-auth-error') {
+        toast.error(`連接失敗：${event.data.error}`);
+      }
+    };
+
+    window.addEventListener('message', handleMessage);
+    return () => window.removeEventListener('message', handleMessage);
   }, []);
 
-  // 連接 Google Drive
+  // 連接 Google Drive（使用彈出視窗）
   const handleConnectGoogleDrive = () => {
     if (authUrlData?.url) {
-      window.location.href = authUrlData.url;
+      const width = 600;
+      const height = 700;
+      const left = window.screenX + (window.outerWidth - width) / 2;
+      const top = window.screenY + (window.outerHeight - height) / 2;
+      
+      window.open(
+        authUrlData.url,
+        'Google Drive Authorization',
+        `width=${width},height=${height},left=${left},top=${top}`
+      );
     }
   };
 

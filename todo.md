@@ -1398,3 +1398,24 @@ AI 模型的訓練資料中包含 TKB 相關資訊，導致 AI 誤認為知識�
 ### 待完成項目
 - [x] 修改編輯對話框的來源分類選項
 - [ ] 保存 checkpoint
+
+## Google Drive OAuth 認證修復（2026/01/28）
+
+### 問題描述
+- 錯誤訊息：「已封鎖存取權：這個應用程式的要求無效」，錯誤代碼 400: redirect_uri_mismatch
+- 原因：後端沒有實作 `/api/google-drive/callback` HTTP 路由來處理 OAuth 回調
+- Google OAuth 需要一個 HTTP GET 端點來接收授權碼
+
+### 修復任務
+- [x] 創建 googleDriveRoutes.ts 模組，實作 `/api/google-drive/callback` HTTP 路由
+- [x] 在 Express 主檔案中註冊 Google Drive 路由
+- [x] 修改前端 OAuth 流程，使用彈出視窗和 postMessage 傳遞 token
+- [x] 移除舊的 URL 參數處理邏輯（handleCallbackMutation）
+- [ ] 測試完整的 OAuth 流程：連接 → 授權 → 取得 token → 選擇資料夾 → 同步 PDF
+- [ ] 驗證自動資訊提取功能是否正常運作
+
+### 技術細節
+- OAuth 回調端點：`/api/google-drive/callback`
+- 使用 postMessage 在彈出視窗和主視窗之間傳遞 token
+- 前端監聽 `message` 事件接收 token
+- 後端返回 HTML 頁面，使用 JavaScript 發送 postMessage
