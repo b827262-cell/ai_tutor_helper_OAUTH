@@ -1,0 +1,8 @@
+{
+  "query": "ALTER TABLE knowledge_base_pdfs \nADD COLUMN uploadMetadata TEXT NULL AFTER uploadSource,\nADD COLUMN hasVectorIndex INT NOT NULL DEFAULT 0 AFTER uploadMetadata,\nADD COLUMN vectorIndexMetadata TEXT NULL AFTER hasVectorIndex;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute ALTER TABLE knowledge_base_pdfs \nADD COLUMN uploadMetadata TEXT NULL AFTER uploadSource,\nADD COLUMN hasVectorIndex INT NOT NULL DEFAULT 0 AFTER uploadMetadata,\nADD COLUMN vectorIndexMetadata TEXT NULL AFTER hasVectorIndex;",
+  "returncode": 1,
+  "logs": [
+    "ERROR 1054 (42S22) at line 1: Unknown column 'uploadmetadata' in 'knowledge_base_pdfs'"
+  ]
+}

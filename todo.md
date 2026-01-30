@@ -2027,3 +2027,58 @@ __init__(
 - ✅ 考題管理頁面正常載入
 - ✅ 顯示考題列表（1 筆記錄）
 - ✅ 沒有 SQL 錯誤
+
+
+## SQL 查詢錯誤修復（2026-01-30）
+
+### 問題描述
+- [ ] 考題管理頁面仍然出現 SQL 查詢錯誤
+- [ ] 錯誤訊息：Failed query: select 'id', 'title', 'type', 'pdfType'...（使用單引號而非反引號）
+- [ ] 上傳考題失敗（1 個無法上傳失敗）
+
+### 診斷任務
+- [ ] 重新檢查 server/db.ts 中的 getKnowledgeBasePdfs 函數
+- [ ] 搜尋所有使用 knowledgeBasePdfs 的查詢代碼
+- [ ] 找出生成錯誤 SQL 的根本原因
+- [ ] 檢查 Drizzle ORM 的 select() 使用方式
+
+### 修復任務
+- [ ] 修復所有錯誤的查詢邏輯
+- [ ] 確保使用正確的 Drizzle ORM API
+- [ ] 重啟伺服器並測試
+- [ ] 驗證考題上傳功能正常
+
+
+## SQL 查詢錯誤修復（2026-01-30）✅ 已完成
+
+### 問題描述
+- [x] 考題管理頁面載入時出現 SQL 查詢錯誤
+- [x] 錯誤訊息：Failed query: select `id`, `title`, `type`, `pdfType`, `relatedExamField`, `source`, `sourceId`...
+- [x] 問題根源：資料庫結構與 schema.ts 定義不一致
+
+### 診斷過程
+- [x] 檢查錯誤訊息中的欄位名稱
+- [x] 查詢實際資料庫表結構（使用 DESCRIBE 和 INFORMATION_SCHEMA）
+- [x] 對比 schema.ts 中的定義
+- [x] 發現缺少欄位：relatedExamPdfId, uploadSource, uploadMetadata, hasVectorIndex, vectorIndexMetadata
+
+### 修復步驟
+- [x] 使用 ALTER TABLE 逐一添加缺少的欄位
+  - relatedExamPdfId INT NULL
+  - uploadSource ENUM('web', 'local_gui', 'api') NOT NULL DEFAULT 'web'
+  - uploadMetadata TEXT NULL
+  - hasVectorIndex INT NOT NULL DEFAULT 0
+  - vectorIndexMetadata TEXT NULL
+- [x] 清除 Node.js 快取（node_modules/.cache）
+- [x] 重啟伺服器以應用資料庫結構變更
+- [x] 測試考題管理頁面載入功能（成功）
+- [x] 測試 PDF 上傳功能（成功）
+- [x] 驗證修復成功
+
+### 技術細節
+**問題根源**：資料庫表 `knowledge_base_pdfs` 缺少 schema.ts 中定義的部分欄位，導致 Drizzle ORM 無法正確生成 SQL 查詢。
+
+**解決方案**：手動執行 SQL ALTER TABLE 語句添加缺少的欄位，避免使用互動式遷移工具（drizzle-kit push）。
+
+**修改檔案**：
+- 資料庫：knowledge_base_pdfs 表（添加 5 個欄位）
