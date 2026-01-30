@@ -1,6 +1,6 @@
 # AI 課輔助教系統 - 快速開始指南
 
-**版本：** 1.0.0
+**版本：** 1.1.0
 **更新日期：** 2026-01-30
 
 ---
@@ -69,6 +69,12 @@ pip install -r requirements.txt
     "api_endpoint": "https://your-app.com/api/trpc",
     "api_key": "your-api-key"
   },
+  "embedding": {
+    "provider": "openai",
+    "model": "text-embedding-3-small",
+    "api_key": "sk-YOUR_OPENAI_API_KEY",
+    "api_base": "https://api.openai.com/v1"
+  },
   "output": {
     "default_dir": "output",
     "auto_naming": true
@@ -80,6 +86,7 @@ pip install -r requirements.txt
 - `services.ocr_url`: dots.ocr 服務位址
 - `cloud.api_endpoint`: Manus Web App API 端點
 - `cloud.api_key`: API 認證金鑰
+- `embedding.api_key`: **（新）** OpenAI API 金鑰（用於向量索引）
 
 ### 步驟 5：啟動應用程式
 
@@ -105,10 +112,12 @@ python ai_tutor_gui.py
    - 選擇輸出格式（Text, Markdown, JSON, LaTeX）
    - 點擊「開始處理」
 
-3. **上傳到雲端**
+3. **上傳到雲端（含向量索引）**
    - 切換到「雲端上傳」分頁
    - 選擇處理後的檔案
    - 填寫標題和分類
+   - **（新）** 勾選「☑ 建立向量索引」
+   - **（新）** 調整參數（Embedding 模型、Chunk Size、Overlap）
    - 點擊「上傳到雲端」
 
 ---
@@ -225,7 +234,7 @@ curl -X POST https://your-app.com/api/trpc/knowledgeBase.upload \
 - `example.md` - Markdown 版本
 - `example.meta.json` - 元數據檔案
 
-### 範例 2：上傳到雲端知識庫
+### 範例 2：上傳到雲端知識庫（含向量索引）
 
 1. 在「PDF 處理」分頁完成 OCR 處理
 2. 切換到「雲端上傳」分頁
@@ -234,14 +243,17 @@ curl -X POST https://your-app.com/api/trpc/knowledgeBase.upload \
    - 標題：「範例文件」
    - 類型：「knowledge」
    - 分類：「教學資料」
-5. 點擊「上傳到雲端」
-6. 等待上傳完成
-7. 記下返回的 PDF ID
+5. **（新）** 勾選「☑ 建立向量索引」
+6. **（新）** 保持預設參數（Embedding 模型：text-embedding-3-small，Chunk Size：1000，Overlap：200）
+7. 點擊「上傳到雲端」
+8. 等待處理完成（會顯示「正在建立向量索引...」和「正在上傳到雲端...」）
+9. 記下返回的 PDF ID
 
 **預期結果：**
 - 上傳成功訊息
 - PDF ID（如：123）
-- 可在 Manus Web App 中查看
+- 向量索引已建立（`hasVectorIndex = true`）
+- 可在 Manus Web App 中查看和使用 RAG 問答
 
 ### 範例 3：批次處理多個檔案
 
