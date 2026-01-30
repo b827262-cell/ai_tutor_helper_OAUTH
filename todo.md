@@ -2155,3 +2155,72 @@ __init__(
   - [ ] 同時解析答案 PDF 的內容
   - [ ] 使用 AI 自動配對題目和答案
   - [ ] 將答案填入 correctAnswer 欄位
+
+
+## 完成試卷與答案關聯功能（2026-01-30）
+
+### 任務清單
+- [x] 實作 AI 自動配對答案功能
+  - [x] 在 extractQuestions 中添加解析答案 PDF 的邏輯
+  - [x] 使用 AI 配對題目和答案
+  - [x] 將答案填入 correctAnswer 欄位
+
+- [ ] 實作同時上傳試卷和答案功能（新增）
+  - [ ] 修改上傳對話框支援選擇兩個 PDF 檔案
+  - [ ] 添加「試卷 PDF」和「答案 PDF」兩個檔案選擇器
+  - [ ] 修改後端上傳邏輯支援同時處理兩個檔案
+  - [ ] 自動建立試卷和答案的關聯關係
+  
+- [ ] 測試兩種上傳方式
+  - [ ] 測試同時上傳試卷和答案
+  - [ ] 測試分別上傳並事後關聯
+  - [ ] 拆解試卷並驗證答案自動配對
+  
+- [ ] 優化上傳體驗
+  - [ ] 添加上傳進度提示
+  - [ ] 添加錯誤處理和錯誤提示
+  - [ ] 添加成功提示
+
+
+## 試卷與答案 PDF 關聯功能（2026-01-30）
+
+### 已完成功能
+- [x] 前端上傳對話框添加 PDF 類型選擇器（試卷/答案）
+- [x] 當選擇答案時顯示試卷列表選擇器
+- [x] 修改後端上傳邏輯支援 pdfType 和 relatedExamPdfId
+- [x] 修改 getKnowledgeBasePdfs 函數支援 relatedExamPdfId 參數
+- [x] 更新所有調用 getKnowledgeBasePdfs 的地方
+- [x] 實作 AI 自動配對答案功能
+  - 在 extractQuestions 中檢查是否有關聯的答案 PDF
+  - 獲取答案 PDF 的文字內容
+  - 修改 LLM prompt 以支援答案配對
+  - 將答案填入 correctAnswer 欄位
+
+### 未完成功能（因伺服器錯誤暫停）
+- [ ] 實作同時上傳試卷和答案功能
+  - [x] 添加上傳模式狀態（uploadMode）
+  - [x] 添加試卷和答案檔案狀態（examPdfFile, answerPdfFile）
+  - [ ] 修改上傳對話框 UI 支援兩種模式
+  - [ ] 修改後端上傳邏輯支援同時處理兩個檔案
+  - [ ] 自動建立試卷和答案的關聯關係
+
+### 測試任務
+- [ ] 測試分別上傳並事後關聯的流程
+  1. 上傳試卷 PDF（選擇類型：試卷）
+  2. 上傳答案 PDF（選擇類型：答案，關聯到試卷）
+  3. 拆解試卷並驗證答案自動配對
+
+### 技術細節
+**資料庫欄位**：
+- `pdfType`: ENUM('exam', 'answer', 'book', 'handout') - PDF 類型
+- `relatedExamPdfId`: INT NULL - 關聯的試卷 PDF ID（當 pdfType='answer' 時使用）
+
+**AI 配對邏輯**：
+- 當拆解試卷時，檢查是否有 `relatedExamPdfId`
+- 如果有，查詢答案 PDF 並獲取其 `extractedContent`
+- 將答案內容添加到 LLM prompt 中
+- LLM 自動配對題目和答案，並填入 `correctAnswer` 欄位
+
+**已知問題**：
+- 伺服器持續出現 "too many open files" 錯誤，影響開發和測試
+- 建議重啟開發環境或先測試現有功能

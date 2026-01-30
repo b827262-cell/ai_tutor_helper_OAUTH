@@ -56,9 +56,12 @@ export default function ExamQuestions() {
   const [editSourceCategory, setEditSourceCategory] = useState("");
   const [editDescription, setEditDescription] = useState("");
   const [autoExtractInfo, setAutoExtractInfo] = useState(true); // 預設啟用自動提取
+  const [uploadMode, setUploadMode] = useState<'single' | 'pair'>('single'); // 上傳模式（單一/配對）
   const [pdfType, setPdfType] = useState<'exam' | 'answer'>('exam'); // PDF 類型（試卷/答案）
   const [relatedExamPdfId, setRelatedExamPdfId] = useState<number | null>(null); // 關聯的試卷 ID
   const [examPdfList, setExamPdfList] = useState<Array<{ id: number; title: string }>>([]); // 試卷列表
+  const [examPdfFile, setExamPdfFile] = useState<File | null>(null); // 試卷 PDF 檔案（配對模式）
+  const [answerPdfFile, setAnswerPdfFile] = useState<File | null>(null); // 答案 PDF 檔案（配對模式）
 
   // Google Drive 相關狀態
   const [accessToken, setAccessToken] = useState("");

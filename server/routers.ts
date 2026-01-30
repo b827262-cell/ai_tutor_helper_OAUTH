@@ -2418,7 +2418,17 @@ export const appRouter = router({
             },
             {
               role: "user",
-              content: `請識別以下 PDF 文字內容中的所有考題：\n\n${textContent}`,
+              content: answerTextContent 
+                ? `請識別以下 PDF 文字內容中的所有考題，並從答案 PDF 中配對正確答案：
+
+**試卷內容**：
+${textContent}
+
+**答案 PDF 內容**：
+${answerTextContent}
+
+**注意**：請根據答案 PDF 中的內容，自動填入每一題的 correctAnswer 欄位。如果答案 PDF 中有明確的答案（例如：1.B  2.A  3.D），請直接使用。如果答案 PDF 中沒有明確的答案，則留空 correctAnswer 欄位。`
+                : `請識別以下 PDF 文字內容中的所有考題：\n\n${textContent}`,
             },
           ],
           response_format: {
