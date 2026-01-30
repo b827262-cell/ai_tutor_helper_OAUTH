@@ -1956,3 +1956,39 @@ __init__(
 - [ ] 撰寫使用文件
 - [ ] 交付給用戶測試
 
+
+
+---
+
+## 知識庫上傳功能（本地端 GUI 整合）（2026/01/30）
+
+### 需求說明
+為了支援本地端 GUI 上傳 OCR 識別結果，需要在雲端 Web 應用中建立知識庫接收和管理功能。
+
+### 階段 1: 資料庫結構
+- [x] 使用現有的 knowledge_base_pdfs 表
+- [x] 設定 type="knowledge", source="manual_upload_knowledge"
+- [x] 支援儲存文字文件內容
+
+### 階段 2: tRPC API 端點
+- [x] knowledgeBase.uploadDocument - 上傳文件（支援 Markdown/JSON/Text/LaTeX）
+- [x] knowledgeBase.list - 列出所有文件（已有）
+- [x] knowledgeBase.getById - 獲取單一文件詳情（已有）
+- [x] knowledgeBase.delete - 刪除文件（已有）
+- [ ] knowledge.search - 語意搜尋（可選）
+
+### 階段 3: 前端頁面
+- [x] 知識庫列表頁面（已有）
+- [x] 文件詳情頁面（已有）
+- [x] 搜尋和篩選功能（已有）
+- [x] 刪除功能（已有）
+
+### 階段 4: 測試和文件
+- [x] 提供 API 使用說明（KNOWLEDGE_UPLOAD_API.md）
+- [x] 本地端 GUI 調用範例程式碼（Python + JavaScript）
+- [x] curl 測試範例
+
+### 階段 5: 交付
+- [ ] 保存 checkpoint
+- [x] 提供完整 API 文件（KNOWLEDGE_UPLOAD_API.md）
+- [x] 提供測試端點和範例

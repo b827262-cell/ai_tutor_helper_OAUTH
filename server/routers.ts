@@ -1635,6 +1635,56 @@ export const appRouter = router({
 
   // ==================== PDF 知識庫管理（僅限 admin） ====================
   knowledgeBase: router({
+    // 上傳文件（來自本地端 GUI）
+    uploadDocument: protectedProcedure
+      .input(
+        z.object({
+          title: z.string(),
+          content: z.string(),
+          format: z.enum(["text", "markdown", "json", "latex"]),
+          category: z.string(),
+          subject: z.string().optional(),
+          metadata: z.record(z.any()).optional(), // 元數據：來源檔名、頁數、處理時間等
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        // 將文件內容儲存到 S3
+        const fileExtension = input.format === "markdown" ? "md" : input.format === "json" ? "json" : "txt";
+        const fileName = `${input.title}_${Date.now()}.${fileExtension}`;
+        const fileKey = `knowledge/${ctx.user.id}/${fileName}`;
+        
+        const { url } = await storagePut(
+          fileKey,
+          input.content,
+          `text/${input.format === "markdown" ? "markdown" : "plain"}`
+        );
+
+        // 創建知識庫記錄
+        const pdfId = await db.createKnowledgeBasePdf({
+          title: input.title,
+          type: "knowledge",
+          pdfType: "exam", // 預設值
+          source: "manual_upload_knowledge",
+          category: input.category,
+          subject: input.subject,
+          description: JSON.stringify(input.metadata || {}),
+          fileName,
+          fileUrl: url,
+          fileKey,
+          fileSize: Buffer.byteLength(input.content, "utf8"),
+          pageCount: 1, // 文字文件視為單頁
+          extractedContent: input.content,
+          status: "completed",
+          uploadedBy: ctx.user.id,
+        });
+
+        return { 
+          success: true, 
+          pdfId,
+          fileUrl: url,
+        };
+      }),
+
     // 上傳 PDF（使用獨立模組）
     uploadPdf: protectedProcedure
       .input(uploadPdfInputSchema)
