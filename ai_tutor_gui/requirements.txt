@@ -1,0 +1,18 @@
+# AI 課輔助教系統 - 本地端 GUI 依賴套件
+
+# HTTP 請求
+requests>=2.31.0
+
+# 圖片處理（可選，用於未來擴展）
+Pillow>=10.0.0
+
+# 環境變數管理（可選）
+python-dotenv>=1.0.0
+
+# 加密（用於 API 金鑰加密，可選）
+cryptography>=41.0.0
+
+# Qdrant 客戶端（可選，用於向量索引）
+qdrant-client>=1.7.0
+
+# 注意：tkinter 是 Python 內建模組，無需安裝

@@ -12,6 +12,18 @@ import { extractTextFromImageBuffer, processUploadedFile } from "./fileProcessor
 import { storagePut } from "./storage";
 import { parsePdf } from "./pdfParser";
 import { uploadPdfHandler, uploadPdfInputSchema } from "./knowledge-base-upload";
+import {
+  uploadKnowledgeHandler,
+  uploadKnowledgeInputSchema,
+  listKnowledgeHandler,
+  listKnowledgeInputSchema,
+  getKnowledgeByIdHandler,
+  getKnowledgeByIdInputSchema,
+  deleteKnowledgeHandler,
+  deleteKnowledgeInputSchema,
+  searchKnowledgeHandler,
+  searchKnowledgeInputSchema,
+} from "./knowledge-base-api";
 import { announcementRouter } from "./routers/announcement";
 import { crawlerRouter } from "./routers/crawler";
 import { recommendationRouter } from "./routers/recommendation";
@@ -1788,6 +1800,42 @@ export const appRouter = router({
         }
 
         return db.searchKnowledgeBasePdfs(input.keyword);
+      }),
+
+    // ==================== 本地端 GUI 上傳 API ====================
+    // 上傳知識庫內容（支援本地端 GUI）
+    upload: protectedProcedure
+      .input(uploadKnowledgeInputSchema)
+      .mutation(async ({ ctx, input }) => {
+        return uploadKnowledgeHandler(input, ctx.user.id);
+      }),
+
+    // 列出知識庫項目（支援過濾）
+    listItems: protectedProcedure
+      .input(listKnowledgeInputSchema)
+      .query(async ({ ctx, input }) => {
+        return listKnowledgeHandler(input);
+      }),
+
+    // 取得單一知識庫項目
+    getItem: protectedProcedure
+      .input(getKnowledgeByIdInputSchema)
+      .query(async ({ ctx, input }) => {
+        return getKnowledgeByIdHandler(input);
+      }),
+
+    // 刪除知識庫項目
+    deleteItem: protectedProcedure
+      .input(deleteKnowledgeInputSchema)
+      .mutation(async ({ ctx, input }) => {
+        return deleteKnowledgeHandler(input, ctx.user.id);
+      }),
+
+    // 搜尋知識庫
+    searchItems: protectedProcedure
+      .input(searchKnowledgeInputSchema)
+      .query(async ({ ctx, input }) => {
+        return searchKnowledgeHandler(input);
       }),
 
     // 獲取學校來源選項（用於 sourceCategory 下拉選單）

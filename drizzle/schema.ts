@@ -528,6 +528,12 @@ export const knowledgeBasePdfs = mysqlTable("knowledge_base_pdfs", {
   // 上傳者（admin）
   uploadedBy: int("uploadedBy").notNull(), // 上傳者 user ID
   
+  // 本地端上傳支援欄位
+  uploadSource: mysqlEnum("uploadSource", ["web", "local_gui", "api"]).default("web").notNull(), // 上傳來源
+  uploadMetadata: text("uploadMetadata"), // JSON 格式的上傳元數據（客戶端版本、OCR 引擎等）
+  hasVectorIndex: int("hasVectorIndex").default(0).notNull(), // 是否已建立向量索引
+  vectorIndexMetadata: text("vectorIndexMetadata"), // JSON 格式的向量索引元數據
+  
   // 時間戳記
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
