@@ -2327,6 +2327,11 @@ export const appRouter = router({
           throw new Error("PDF 檔案 URL 不存在");
         }
 
+        // 檢查 pdfType，如果是 answer 則不允許拆解
+        if (pdf.pdfType === 'answer') {
+          throw new Error("答案 PDF 不能直接拆解成題目，請使用「配對上傳」功能或先上傳試卷 PDF。");
+        }
+
         console.log(`[extractQuestions] 開始拆解 PDF ${input.pdfId}，使用文字提取 + LLM 解析`);
         
         // 檢查是否有關聯的答案 PDF
@@ -2339,6 +2344,7 @@ export const appRouter = router({
             answerPdf = answerPdfs[0];
             answerTextContent = answerPdf.extractedContent || "";
             console.log(`[extractQuestions] 找到關聯的答案 PDF: ${answerPdf.title}`);
+            console.log(`[extractQuestions] 答案 PDF 內容長度: ${answerTextContent.length} 字元`);
           }
         }
         

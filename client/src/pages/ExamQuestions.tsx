@@ -981,15 +981,26 @@ export default function ExamQuestions() {
                           pdf.source
                         }</span>
                       </div>
-                    </div>
-                    <div className="flex gap-2">
+                      <div className="flex gap-2 mt-3">
                       {questionCount > 0 ? (
                         <Button 
                           size="sm" 
                           variant="outline"
-                          onClick={() => handleViewQuestions(pdf.id)}
+                          onClick={() => {
+                            setSelectedPdfId(pdf.id);
+                            refetchQuestions();
+                          }}
                         >
                           查看題目 ({questionCount})
+                        </Button>
+                      ) : pdf.pdfType === 'answer' ? (
+                        <Button 
+                          size="sm" 
+                          variant="outline"
+                          disabled
+                          title="答案 PDF 不能直接拆解，請先拆解試卷 PDF"
+                        >
+                          答案 PDF
                         </Button>
                       ) : (
                         <Button 
@@ -1023,6 +1034,7 @@ export default function ExamQuestions() {
                       >
                         <Trash2 className="w-4 h-4" />
                       </Button>
+                      </div>
                     </div>
                   </div>
                 </Card>

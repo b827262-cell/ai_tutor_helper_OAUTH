@@ -265,6 +265,7 @@ export const examQuestions = mysqlTable("exam_questions", {
   explanation: text("explanation"),
   
   // 高點考古題專用欄位
+  questionAnalysis: text("questionAnalysis"), // 試題評析（高點考古題的「試題評析」）
   detailedAnswer: text("detailedAnswer"), // 詳細答案（高點考古題的「試題詳析」）
   examPointReference: text("examPointReference"), // 考點命中（高點考古題的「考點命中」）
   
