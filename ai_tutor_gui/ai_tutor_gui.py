@@ -20,6 +20,7 @@ from modules.ocr_processor import OCRProcessor, OCRFormat
 from modules.file_manager import FileManager
 from modules.cloud_uploader import CloudUploader
 from modules.vector_indexer import VectorIndexer
+from modules.batch_processor import BatchProcessor, BatchConfig, FileStatus
 
 
 class AITutorGUI:
@@ -121,6 +122,7 @@ class AITutorGUI:
         # 建立各個分頁
         self.create_service_status_tab()
         self.create_pdf_processing_tab()
+        self.create_batch_processing_tab()
         self.create_cloud_upload_tab()
         self.create_settings_tab()
         
@@ -357,6 +359,224 @@ class AITutorGUI:
         self.progress_label_var = tk.StringVar(value="等待處理...")
         progress_label = ttk.Label(tab, textvariable=self.progress_label_var)
         progress_label.grid(row=row, column=0, sticky=tk.W)
+    
+    def create_batch_processing_tab(self):
+        """建立批次處理分頁"""
+        tab = ttk.Frame(self.notebook, padding="10")
+        self.notebook.add(tab, text="批次處理")
+        
+        # 初始化批次處理器
+        self.batch_processor = BatchProcessor(
+            ocr_processor=self.ocr_processor,
+            file_manager=self.file_manager,
+            vector_indexer=self.vector_indexer,
+            cloud_uploader=self.cloud_uploader
+        )
+        
+        row = 0
+        
+        # 標題
+        title_label = ttk.Label(
+            tab,
+            text="批次 OCR 處理 + 雲端上傳",
+            font=("Arial", 14, "bold")
+        )
+        title_label.grid(row=row, column=0, columnspan=2, pady=(0, 20), sticky=tk.W)
+        row += 1
+        
+        # 檔案選擇區
+        file_frame = ttk.LabelFrame(tab, text="檔案選擇", padding="10")
+        file_frame.grid(row=row, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 10))
+        row += 1
+        
+        btn_frame = ttk.Frame(file_frame)
+        btn_frame.grid(row=0, column=0, sticky=(tk.W, tk.E))
+        
+        ttk.Button(
+            btn_frame,
+            text="選擇多個 PDF 檔案",
+            command=self.select_batch_files
+        ).pack(side=tk.LEFT, padx=(0, 10))
+        
+        ttk.Button(
+            btn_frame,
+            text="清空清單",
+            command=self.clear_batch_files
+        ).pack(side=tk.LEFT)
+        
+        # 檔案清單
+        list_frame = ttk.LabelFrame(tab, text="檔案清單", padding="10")
+        list_frame.grid(row=row, column=0, columnspan=2, sticky=(tk.W, tk.E, tk.N, tk.S), pady=(0, 10))
+        list_frame.columnconfigure(0, weight=1)
+        list_frame.rowconfigure(0, weight=1)
+        row += 1
+        
+        # 建立 Treeview
+        columns = ("status", "filename", "pages", "progress")
+        self.batch_tree = ttk.Treeview(list_frame, columns=columns, show="tree headings", height=8)
+        
+        self.batch_tree.heading("#0", text="#")
+        self.batch_tree.heading("status", text="狀態")
+        self.batch_tree.heading("filename", text="檔案名稱")
+        self.batch_tree.heading("pages", text="頁數")
+        self.batch_tree.heading("progress", text="進度")
+        
+        self.batch_tree.column("#0", width=40, stretch=False)
+        self.batch_tree.column("status", width=100)
+        self.batch_tree.column("filename", width=300)
+        self.batch_tree.column("pages", width=80)
+        self.batch_tree.column("progress", width=100)
+        
+        self.batch_tree.grid(row=0, column=0, sticky=(tk.W, tk.E, tk.N, tk.S))
+        
+        # 滾動條
+        scrollbar = ttk.Scrollbar(list_frame, orient=tk.VERTICAL, command=self.batch_tree.yview)
+        scrollbar.grid(row=0, column=1, sticky=(tk.N, tk.S))
+        self.batch_tree.configure(yscrollcommand=scrollbar.set)
+        
+        # 設定區
+        settings_frame = ttk.LabelFrame(tab, text="統一設定", padding="10")
+        settings_frame.grid(row=row, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 10))
+        row += 1
+        
+        settings_row = 0
+        
+        # 輸出格式
+        ttk.Label(settings_frame, text="輸出格式:").grid(
+            row=settings_row, column=0, sticky=tk.W, pady=5
+        )
+        self.batch_format_var = tk.StringVar(value="markdown")
+        format_combo = ttk.Combobox(
+            settings_frame,
+            textvariable=self.batch_format_var,
+            values=["text", "markdown", "json", "latex"],
+            state="readonly",
+            width=20
+        )
+        format_combo.grid(row=settings_row, column=1, sticky=tk.W, pady=5, padx=(10, 0))
+        settings_row += 1
+        
+        # 分類
+        ttk.Label(settings_frame, text="分類:").grid(
+            row=settings_row, column=0, sticky=tk.W, pady=5
+        )
+        self.batch_category_var = tk.StringVar()
+        category_combo = ttk.Combobox(
+            settings_frame,
+            textvariable=self.batch_category_var,
+            values=["講義", "電子書", "考古題", "參考資料"],
+            width=20
+        )
+        category_combo.grid(row=settings_row, column=1, sticky=tk.W, pady=5, padx=(10, 0))
+        settings_row += 1
+        
+        # 來源
+        ttk.Label(settings_frame, text="來源:").grid(
+            row=settings_row, column=0, sticky=tk.W, pady=5
+        )
+        self.batch_source_var = tk.StringVar()
+        ttk.Entry(
+            settings_frame,
+            textvariable=self.batch_source_var,
+            width=23
+        ).grid(row=settings_row, column=1, sticky=tk.W, pady=5, padx=(10, 0))
+        settings_row += 1
+        
+        # 科目
+        ttk.Label(settings_frame, text="科目:").grid(
+            row=settings_row, column=0, sticky=tk.W, pady=5
+        )
+        self.batch_subject_var = tk.StringVar()
+        ttk.Entry(
+            settings_frame,
+            textvariable=self.batch_subject_var,
+            width=23
+        ).grid(row=settings_row, column=1, sticky=tk.W, pady=5, padx=(10, 0))
+        settings_row += 1
+        
+        # 選項
+        self.batch_vector_index_var = tk.BooleanVar(value=False)
+        ttk.Checkbutton(
+            settings_frame,
+            text="建立向量索引",
+            variable=self.batch_vector_index_var
+        ).grid(row=settings_row, column=0, columnspan=2, sticky=tk.W, pady=5)
+        settings_row += 1
+        
+        self.batch_cloud_upload_var = tk.BooleanVar(value=True)
+        ttk.Checkbutton(
+            settings_frame,
+            text="自動上傳到雲端",
+            variable=self.batch_cloud_upload_var
+        ).grid(row=settings_row, column=0, columnspan=2, sticky=tk.W, pady=5)
+        settings_row += 1
+        
+        self.batch_auto_title_var = tk.BooleanVar(value=True)
+        ttk.Checkbutton(
+            settings_frame,
+            text="自動從檔名提取標題",
+            variable=self.batch_auto_title_var
+        ).grid(row=settings_row, column=0, columnspan=2, sticky=tk.W, pady=5)
+        
+        # 統計資訊區
+        stats_frame = ttk.LabelFrame(tab, text="處理統計", padding="10")
+        stats_frame.grid(row=row, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 10))
+        row += 1
+        
+        self.batch_stats_var = tk.StringVar(value="尚未開始處理")
+        ttk.Label(
+            stats_frame,
+            textvariable=self.batch_stats_var,
+            font=("Arial", 10)
+        ).grid(row=0, column=0, sticky=tk.W)
+        
+        # 進度區
+        progress_frame = ttk.LabelFrame(tab, text="處理進度", padding="10")
+        progress_frame.grid(row=row, column=0, columnspan=2, sticky=(tk.W, tk.E), pady=(0, 10))
+        row += 1
+        
+        self.batch_progress_var = tk.DoubleVar(value=0)
+        self.batch_progress_bar = ttk.Progressbar(
+            progress_frame,
+            variable=self.batch_progress_var,
+            maximum=100,
+            mode="determinate",
+            length=400
+        )
+        self.batch_progress_bar.grid(row=0, column=0, sticky=(tk.W, tk.E), pady=(0, 5))
+        
+        self.batch_progress_label_var = tk.StringVar(value="等待開始...")
+        ttk.Label(
+            progress_frame,
+            textvariable=self.batch_progress_label_var
+        ).grid(row=1, column=0, sticky=tk.W)
+        
+        # 操作按鈕
+        button_frame = ttk.Frame(tab)
+        button_frame.grid(row=row, column=0, columnspan=2, pady=(10, 0))
+        
+        self.batch_start_btn = ttk.Button(
+            button_frame,
+            text="開始批次處理",
+            command=self.start_batch_processing
+        )
+        self.batch_start_btn.pack(side=tk.LEFT, padx=(0, 10))
+        
+        self.batch_pause_btn = ttk.Button(
+            button_frame,
+            text="暫停",
+            command=self.pause_batch_processing,
+            state=tk.DISABLED
+        )
+        self.batch_pause_btn.pack(side=tk.LEFT, padx=(0, 10))
+        
+        self.batch_stop_btn = ttk.Button(
+            button_frame,
+            text="停止",
+            command=self.stop_batch_processing,
+            state=tk.DISABLED
+        )
+        self.batch_stop_btn.pack(side=tk.LEFT)
     
     def create_cloud_upload_tab(self):
         """建立雲端上傳分頁"""
@@ -1183,6 +1403,188 @@ class AITutorGUI:
         self.root.after(0, lambda: self.upload_progress_var.set(percentage))
         self.root.after(0, lambda: self.upload_status_var.set(message))
         self.logger.info(f"[上傳 {percentage}%] {message}")
+    
+    # ========== 批次處理相關方法 ==========
+    
+    def select_batch_files(self):
+        """選擇多個 PDF 檔案"""
+        file_paths = filedialog.askopenfilenames(
+            title="選擇 PDF 檔案",
+            filetypes=[("PDF 檔案", "*.pdf"), ("所有檔案", "*.*")]
+        )
+        
+        if file_paths:
+            self.batch_processor.add_files(list(file_paths))
+            self.update_batch_file_list()
+            self.logger.info(f"已添加 {len(file_paths)} 個檔案到批次處理清單")
+    
+    def clear_batch_files(self):
+        """清空檔案清單"""
+        if self.batch_processor.is_processing():
+            messagebox.showwarning("警告", "正在處理中，無法清空清單")
+            return
+        
+        self.batch_processor.clear_files()
+        self.update_batch_file_list()
+        self.logger.info("已清空批次處理清單")
+    
+    def update_batch_file_list(self):
+        """更新檔案清單顯示"""
+        # 清空現有項目
+        for item in self.batch_tree.get_children():
+            self.batch_tree.delete(item)
+        
+        # 添加檔案
+        for index, file in enumerate(self.batch_processor.files):
+            status_text = self.get_status_text(file.status)
+            progress_text = f"{file.progress:.0f}%" if file.progress > 0 else "-"
+            pages_text = str(file.page_count) if file.page_count > 0 else "-"
+            
+            self.batch_tree.insert(
+                "",
+                "end",
+                text=str(index + 1),
+                values=(status_text, file.file_name, pages_text, progress_text)
+            )
+        
+        # 更新統計
+        self.update_batch_stats()
+    
+    def get_status_text(self, status: FileStatus) -> str:
+        """取得狀態文字"""
+        status_map = {
+            FileStatus.PENDING: "等待",
+            FileStatus.PROCESSING_OCR: "OCR 中",
+            FileStatus.PROCESSING_INDEX: "索引中",
+            FileStatus.UPLOADING: "上傳中",
+            FileStatus.COMPLETED: "✓ 完成",
+            FileStatus.FAILED: "✗ 失敗",
+            FileStatus.SKIPPED: "跳過"
+        }
+        return status_map.get(status, "未知")
+    
+    def update_batch_stats(self):
+        """更新統計資訊"""
+        stats = self.batch_processor.get_stats()
+        
+        stats_text = (
+            f"總計: {stats.total_files} 份  |  "
+            f"完成: {stats.completed_files}  |  "
+            f"處理中: {stats.processing_files}  |  "
+            f"失敗: {stats.failed_files}  |  "
+            f"等待: {stats.pending_files}"
+        )
+        
+        if stats.total_pages > 0:
+            stats_text += f"  |  總頁數: {stats.total_pages}"
+        
+        self.batch_stats_var.set(stats_text)
+    
+    def start_batch_processing(self):
+        """開始批次處理"""
+        if len(self.batch_processor.files) == 0:
+            messagebox.showwarning("警告", "請先選擇要處理的檔案")
+            return
+        
+        # 設定批次處理參數
+        config = BatchConfig(
+            output_format=self.batch_format_var.get(),
+            enable_vector_index=self.batch_vector_index_var.get(),
+            enable_cloud_upload=self.batch_cloud_upload_var.get(),
+            auto_extract_title=self.batch_auto_title_var.get(),
+            upload_type="knowledge",
+            category=self.batch_category_var.get(),
+            source=self.batch_source_var.get(),
+            subject=self.batch_subject_var.get()
+        )
+        
+        self.batch_processor.set_config(config)
+        
+        # 設定回調
+        self.batch_processor.set_status_callback(self.on_batch_file_status_change)
+        self.batch_processor.set_complete_callback(self.on_batch_processing_complete)
+        
+        # 更新按鈕狀態
+        self.batch_start_btn.config(state=tk.DISABLED)
+        self.batch_pause_btn.config(state=tk.NORMAL)
+        self.batch_stop_btn.config(state=tk.NORMAL)
+        
+        # 開始處理
+        self.batch_processor.start_processing()
+        self.logger.info("開始批次處理...")
+    
+    def pause_batch_processing(self):
+        """暫停批次處理"""
+        if self.batch_processor.is_paused():
+            self.batch_processor.resume_processing()
+            self.batch_pause_btn.config(text="暫停")
+            self.logger.info("繼續批次處理")
+        else:
+            self.batch_processor.pause_processing()
+            self.batch_pause_btn.config(text="繼續")
+            self.logger.info("已暫停批次處理")
+    
+    def stop_batch_processing(self):
+        """停止批次處理"""
+        if messagebox.askyesno("確認", "確定要停止批次處理？"):
+            self.batch_processor.stop_processing()
+            self.logger.info("已停止批次處理")
+    
+    def on_batch_file_status_change(self, file, stats):
+        """檔案狀態變更回調"""
+        # 在主執行緒中更新 GUI
+        self.root.after(0, lambda: self._update_batch_file_status(file, stats))
+    
+    def _update_batch_file_status(self, file, stats):
+        """更新檔案狀態（在主執行緒中）"""
+        # 更新檔案清單
+        self.update_batch_file_list()
+        
+        # 更新進度
+        if stats.total_files > 0:
+            overall_progress = (stats.completed_files / stats.total_files) * 100
+            self.batch_progress_var.set(overall_progress)
+        
+        # 更新狀態文字
+        status_text = f"正在處理: {file.file_name} ({file.progress:.0f}%)"
+        self.batch_progress_label_var.set(status_text)
+        
+        # 記錄日誌
+        if file.status == FileStatus.COMPLETED:
+            self.logger.info(f"✓ 完成: {file.file_name}")
+        elif file.status == FileStatus.FAILED:
+            self.logger.error(f"✗ 失敗: {file.file_name} - {file.error_message}")
+    
+    def on_batch_processing_complete(self, stats):
+        """批次處理完成回調"""
+        # 在主執行緒中更新 GUI
+        self.root.after(0, lambda: self._on_batch_processing_complete(stats))
+    
+    def _on_batch_processing_complete(self, stats):
+        """批次處理完成（在主執行緒中）"""
+        # 更新按鈕狀態
+        self.batch_start_btn.config(state=tk.NORMAL)
+        self.batch_pause_btn.config(state=tk.DISABLED, text="暫停")
+        self.batch_stop_btn.config(state=tk.DISABLED)
+        
+        # 更新進度
+        self.batch_progress_var.set(100)
+        self.batch_progress_label_var.set("批次處理完成")
+        
+        # 顯示結果
+        result_msg = (
+            f"批次處理完成！\n\n"
+            f"總計: {stats.total_files} 份\n"
+            f"完成: {stats.completed_files} 份\n"
+            f"失敗: {stats.failed_files} 份\n"
+            f"總頁數: {stats.total_pages} 頁"
+        )
+        
+        if stats.total_duration > 0:
+            result_msg += f"\n總耗時: {stats.total_duration:.1f} 秒"
+        
+        messagebox.showinfo("完成", result_msg)
+        self.logger.info("批次處理完成")
     
     def on_closing(self):
         """視窗關閉事件"""
