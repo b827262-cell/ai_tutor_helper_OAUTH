@@ -1,58 +1,62 @@
 @echo off
-chcp 65001 >nul
+REM ========================================
+REM    dots.ocr Service Startup Script
+REM    AI Tutor Helper System v1.0.0
+REM ========================================
+
 echo ========================================
-echo    dots.ocr 服務啟動腳本
-echo    AI 課輔助教系統 v1.0.0
+echo    dots.ocr Service Startup
+echo    AI Tutor Helper System v1.0.0
 echo ========================================
 echo.
 
-REM 檢查 Docker 是否運行
-echo [1/4] 檢查 Docker 服務...
+REM Check if Docker is running
+echo [1/4] Checking Docker service...
 docker info >nul 2>&1
 if %errorlevel% neq 0 (
-    echo [錯誤] Docker 未運行！
+    echo [ERROR] Docker is not running!
     echo.
-    echo 請先啟動 Docker Desktop，然後重新執行此腳本。
+    echo Please start Docker Desktop first, then run this script again.
     echo.
     pause
     exit /b 1
 )
-echo [✓] Docker 服務正常運行
+echo [OK] Docker service is running
 echo.
 
-REM 檢查 NVIDIA GPU 支援
-echo [2/4] 檢查 NVIDIA GPU 支援...
+REM Check NVIDIA GPU support
+echo [2/4] Checking NVIDIA GPU support...
 docker run --rm --gpus all nvidia/cuda:11.8.0-base-ubuntu22.04 nvidia-smi >nul 2>&1
 if %errorlevel% neq 0 (
-    echo [警告] 無法檢測到 GPU 支援
+    echo [WARNING] GPU support not detected
     echo.
-    echo 這可能是因為：
-    echo - 未安裝 NVIDIA Container Toolkit
-    echo - GPU 驅動未正確安裝
-    echo - Docker 未啟用 GPU 支援
+    echo This may be because:
+    echo - NVIDIA Container Toolkit not installed
+    echo - GPU driver not properly installed
+    echo - Docker GPU support not enabled
     echo.
-    echo 是否繼續使用 CPU 模式？（速度會較慢）
-    choice /C YN /M "繼續 (Y) 或 取消 (N)"
+    echo Continue with CPU mode? (slower)
+    choice /C YN /M "Continue (Y) or Cancel (N)"
     if errorlevel 2 exit /b 1
     set GPU_FLAG=
 ) else (
-    echo [✓] GPU 支援正常
+    echo [OK] GPU support detected
     set GPU_FLAG=--gpus all
 )
 echo.
 
-REM 停止現有容器
-echo [3/4] 停止現有的 dots.ocr 容器...
+REM Stop existing container
+echo [3/4] Stopping existing dots.ocr container...
 docker stop dots-ocr-service >nul 2>&1
 docker rm dots-ocr-service >nul 2>&1
-echo [✓] 清理完成
+echo [OK] Cleanup complete
 echo.
 
-REM 啟動 dots.ocr 服務
-echo [4/4] 啟動 dots.ocr 服務...
+REM Start dots.ocr service
+echo [4/4] Starting dots.ocr service...
 echo.
-echo 正在拉取並啟動 Docker 容器...
-echo （首次運行會下載約 10GB 的模型，請耐心等待）
+echo Pulling and starting Docker container...
+echo (First run will download ~10GB model, please be patient)
 echo.
 
 docker run -d ^
@@ -70,12 +74,12 @@ docker run -d ^
 
 if %errorlevel% neq 0 (
     echo.
-    echo [錯誤] 啟動失敗！
+    echo [ERROR] Failed to start service!
     echo.
-    echo 請檢查：
-    echo 1. Docker Desktop 是否正常運行
-    echo 2. 8000 端口是否被佔用
-    echo 3. 磁碟空間是否足夠（需要約 15GB）
+    echo Please check:
+    echo 1. Docker Desktop is running properly
+    echo 2. Port 8000 is not in use
+    echo 3. Sufficient disk space (need ~15GB)
     echo.
     pause
     exit /b 1
@@ -83,18 +87,18 @@ if %errorlevel% neq 0 (
 
 echo.
 echo ========================================
-echo [✓] dots.ocr 服務啟動成功！
+echo [OK] dots.ocr service started!
 echo ========================================
 echo.
-echo 服務資訊：
-echo - 容器名稱: dots-ocr-service
-echo - API 端點: http://localhost:8000
-echo - 健康檢查: http://localhost:8000/health
+echo Service Information:
+echo - Container name: dots-ocr-service
+echo - API endpoint: http://localhost:8000
+echo - Health check: http://localhost:8000/health
 echo.
-echo 等待服務初始化（約 30-60 秒）...
+echo Waiting for service initialization (30-60 seconds)...
 echo.
 
-REM 等待服務就緒
+REM Wait for service to be ready
 set /a count=0
 :wait_loop
 timeout /t 5 /nobreak >nul
@@ -103,27 +107,27 @@ curl -s http://localhost:8000/health >nul 2>&1
 if %errorlevel% equ 0 goto service_ready
 if %count% lss 12 goto wait_loop
 
-echo [警告] 服務可能需要更多時間啟動
-echo 請稍後手動檢查服務狀態
+echo [WARNING] Service may need more time to start
+echo Please check service status manually later
 goto end_script
 
 :service_ready
-echo [✓] 服務已就緒！
+echo [OK] Service is ready!
 echo.
-echo 您現在可以：
-echo 1. 啟動 AI 課輔助教 GUI（執行 start_gui.bat）
-echo 2. 在 GUI 中檢查服務狀態
-echo 3. 開始處理 PDF 文件
+echo You can now:
+echo 1. Start AI Tutor GUI (run start_gui.bat)
+echo 2. Check service status in GUI
+echo 3. Start processing PDF files
 echo.
 
 :end_script
 echo ========================================
-echo 常用命令：
+echo Common Commands:
 echo ========================================
-echo 查看日誌: docker logs -f dots-ocr-service
-echo 停止服務: docker stop dots-ocr-service
-echo 重啟服務: docker restart dots-ocr-service
-echo 刪除容器: docker rm -f dots-ocr-service
+echo View logs: docker logs -f dots-ocr-service
+echo Stop service: docker stop dots-ocr-service
+echo Restart service: docker restart dots-ocr-service
+echo Remove container: docker rm -f dots-ocr-service
 echo ========================================
 echo.
 pause

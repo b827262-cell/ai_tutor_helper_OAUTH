@@ -1,50 +1,53 @@
 @echo off
-chcp 65001 >nul
+REM ========================================
+REM AI Tutor Helper System - Local GUI
+REM ========================================
+
 echo ========================================
-echo AI 課輔助教系統 - 本地端 GUI
+echo AI Tutor Helper System - Local GUI
 echo ========================================
 echo.
 
-REM 檢查 Python 是否安裝
+REM Check if Python is installed
 python --version >nul 2>&1
 if errorlevel 1 (
-    echo [錯誤] 未檢測到 Python，請先安裝 Python 3.8+
+    echo [ERROR] Python not detected. Please install Python 3.8+
     echo.
-    echo 請前往 https://www.python.org/downloads/ 下載並安裝 Python
+    echo Download from: https://www.python.org/downloads/
     pause
     exit /b 1
 )
 
-echo [1/3] 檢查 Python 版本...
+echo [1/3] Checking Python version...
 python --version
 
 echo.
-echo [2/3] 檢查依賴套件...
+echo [2/3] Installing dependencies...
 pip install -r requirements.txt --quiet
 if errorlevel 1 (
-    echo [警告] 安裝依賴套件時發生錯誤
-    echo 嘗試繼續啟動...
+    echo [WARNING] Error occurred while installing dependencies
+    echo Attempting to continue...
 )
 
 echo.
-echo [3/3] 檢查設定檔...
+echo [3/3] Checking configuration file...
 if not exist config.json (
-    echo [提示] 未找到 config.json，將使用預設設定
-    echo 首次啟動後，請在「設定」分頁中配置服務 URL 和 API 金鑰
+    echo [INFO] config.json not found, using default settings
+    echo Please configure service URLs and API keys in Settings tab after first launch
 )
 
 echo.
 echo ========================================
-echo 正在啟動 GUI...
+echo Starting GUI...
 echo ========================================
 echo.
 
-REM 啟動 GUI
+REM Start GUI
 python ai_tutor_gui.py
 
-REM 如果程式異常退出，暫停以查看錯誤訊息
+REM If program exits abnormally, pause to view error messages
 if errorlevel 1 (
     echo.
-    echo [錯誤] 程式異常退出
+    echo [ERROR] Program exited abnormally
     pause
 )
