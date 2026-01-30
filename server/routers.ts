@@ -2401,6 +2401,16 @@ export const appRouter = router({
    - **如果題目中包含數學公式，必須使用 LaTeX 格式包裹**
    - 常見 LaTeX 符號：\`\\frac{a}{b}\`（分數）、\`\\sqrt{x}\`（根號）、\`\\sum\`（求和）、\`\\int\`（積分）、\`\\alpha, \\beta, \\gamma\`（希臘字母）
 
+6. **高點考古題格式識別**（如果有）：
+   - **試題評析**：通常在題目後面，灰色背景框，內容是對題目的整體評析
+     - 例：「本題單就考點而言是舊的，課本裡有類對照的答案...」
+     - 提取到 **questionAnalysis** 欄位
+   - **考點命中**：通常在試題評析後面，灰色背景框，列出參考書目和頁碼
+     - 例：「1. 《地方政府與政治解題完全制霸》，頁2-25~2-29。」
+     - 提取到 **examPointReference** 欄位
+   - **答案/解析**：標題為「答：」，後面是詳細的答案解析
+     - 提取到 **explanation** 欄位
+
 **範例**：
 如果 PDF 內容是：
 """
@@ -2465,6 +2475,9 @@ ${answerTextContent}
                         correctAnswer: { type: "string", description: "正確答案（A/B/C/D）" },
                         hasImage: { type: "boolean", description: "是否包含圖片" },
                         requiresDrawing: { type: "boolean", description: "是否需要作圖" },
+                        questionAnalysis: { type: "string", description: "試題評析（高點考古題專用，如果有）" },
+                        examPointReference: { type: "string", description: "考點命中（高點考古題專用，如果有）" },
+                        explanation: { type: "string", description: "答案解析（如果有）" },
                       },
                       required: ["number", "question", "type", "score", "hasImage", "requiresDrawing"],
                       additionalProperties: false,
@@ -2976,6 +2989,16 @@ ${answerTextContent}
    - 獨立公式格式：\`\$\$...\$\$\` 或 \`\\[...\\]\`（例如：\`\$\$\\int_0^\\infty e^{-x^2} dx\$\$\`）
    - **如果題目中包含數學公式，必須使用 LaTeX 格式包裹**
    - 常見 LaTeX 符號：\`\\frac{a}{b}\`（分數）、\`\\sqrt{x}\`（根號）、\`\\sum\`（求和）、\`\\int\`（積分）、\`\\alpha, \\beta, \\gamma\`（希臘字母）
+
+6. **高點考古題格式識別**（如果有）：
+   - **試題評析**：通常在題目後面，灰色背景框，內容是對題目的整體評析
+     - 例：「本題單就考點而言是舊的，課本裡有類對照的答案...」
+     - 提取到 **questionAnalysis** 欄位
+   - **考點命中**：通常在試題評析後面，灰色背景框，列出參考書目和頁碼
+     - 例：「1. 《地方政府與政治解題完全制霸》，頁2-25~2-29。」
+     - 提取到 **examPointReference** 欄位
+   - **答案/解析**：標題為「答：」，後面是詳細的答案解析
+     - 提取到 **explanation** 欄位
 
 **範例**：
 如果 PDF 內容是：

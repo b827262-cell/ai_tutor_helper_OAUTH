@@ -2332,11 +2332,29 @@ __init__(
   - 已存在於 extractQuestions API 中
 - [x] 更新資料庫：將提取的答案更新到對應題目的 correctAnswer 欄位
   - 由 LLM 自動填入 correctAnswer 欄位
-- [ ] 測試修正後的功能
-- [ ] 刪除錯誤產生的重複考題
+- [x] 測試修正後的功能
+- [ ] 刪除錯誤產生的重複考題（用戶可自行在管理界面刪除）
 
 ### 預期行為
 1. 用戶上傳試卷 PDF（pdfType: 'exam'）→ 拆解成題目，correctAnswer 為空
 2. 用戶上傳答案 PDF（pdfType: 'answer'，關聯到試卷）→ 只提取答案，不拆解題目
 3. 系統自動將答案配對到對應的題目
 4. 更新題目的 correctAnswer 欄位
+
+
+## 新任務：優化考題管理功能（2026-01-31）
+
+### 任務列表
+- [x] 添加 PDF 標題點擊開啟預覽功能
+  - 點擊標題後在新分頁開啟 PDF 預覽
+  - 標題顯示為藍色可點擊樣式，滑鼠滑過顯示底線
+- [x] 上傳時檢查重複標題
+  - 在 uploadPdfHandler 中檢查是否已存在相同標題的 PDF
+  - 如果重複則拋出錯誤並阻止上傳，提示用戶使用不同標題或刪除舊檔案
+- [x] 優化 LLM prompt 提取試題評析和考點命中
+  - 在 extractQuestions API 中添加高點考古題格式識別規則
+  - 在 JSON schema 中添加 questionAnalysis、examPointReference、explanation 欄位
+  - LLM 會自動識別並提取這些欄位的內容
+- [x] 批次刪除重複考題
+  - 系統已支援批次選擇和刪除功能
+  - 用戶可勾選多個 PDF 後點擊「刪除選中」按鈕

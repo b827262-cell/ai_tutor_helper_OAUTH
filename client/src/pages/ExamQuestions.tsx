@@ -969,7 +969,13 @@ export default function ExamQuestions() {
                       }}
                     />
                     <div className="flex-1">
-                      <h3 className="font-semibold text-lg">{pdf.title}</h3>
+                      <h3 
+                        className="font-semibold text-lg text-primary hover:underline cursor-pointer" 
+                        onClick={() => window.open(pdf.fileUrl, '_blank')}
+                        title="點擊開啟 PDF 預覽"
+                      >
+                        {pdf.title}
+                      </h3>
                       <div className="flex gap-4 mt-2 text-sm text-muted-foreground">
                         <span>分類：{pdf.category}</span>
                         <span>頁數：{pdf.pageCount || 0}</span>

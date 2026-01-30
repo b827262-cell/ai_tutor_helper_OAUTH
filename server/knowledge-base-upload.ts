@@ -55,6 +55,19 @@ export async function uploadPdfHandler(
   console.log(`[uploadPdfHandler] File: ${input.fileName}, Size: ${input.fileSize} bytes`);
 
   try {
+    // 0. 檢查重複標題
+    console.log(`[uploadPdfHandler] Checking for duplicate title: ${input.title}`);
+    const existingPdfs = await db.getKnowledgeBasePdfs({});
+    const duplicatePdf = existingPdfs.find(pdf => pdf.title === input.title);
+    if (duplicatePdf) {
+      console.log(`[uploadPdfHandler] Duplicate title found: ${input.title} (ID: ${duplicatePdf.id})`);
+      throw new TRPCError({
+        code: 'BAD_REQUEST',
+        message: `標題「${input.title}」已存在，請使用不同的標題或刪除舊檔案。`,
+      });
+    }
+    console.log(`[uploadPdfHandler] No duplicate title found, proceeding...`);
+
     // 1. 解碼 Base64
     const pdfBuffer = Buffer.from(input.fileBuffer, "base64");
     console.log(`[uploadPdfHandler] Buffer decoded: ${pdfBuffer.length} bytes`);
