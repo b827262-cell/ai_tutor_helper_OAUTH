@@ -18,18 +18,48 @@ class VectorIndexer:
     
     def __init__(
         self,
-        embedding_service: EmbeddingService,
-        text_chunker: TextChunker
+        embedding_service: Optional[EmbeddingService] = None,
+        text_chunker: Optional[TextChunker] = None,
+        provider: str = "openai",
+        model: str = "text-embedding-3-small",
+        api_key: Optional[str] = None,
+        api_base: Optional[str] = None,
+        chunk_size: int = 1000,
+        chunk_overlap: int = 200
     ):
         """
         初始化向量索引器
         
         Args:
-            embedding_service: Embedding 服務
-            text_chunker: 文字切分器
+            embedding_service: Embedding 服務（可選，如未提供則自動建立）
+            text_chunker: 文字切分器（可選，如未提供則自動建立）
+            provider: Embedding 提供者
+            model: Embedding 模型
+            api_key: API 金鑰
+            api_base: API 基礎 URL
+            chunk_size: 切分大小
+            chunk_overlap: 重疊大小
         """
-        self.embedding_service = embedding_service
-        self.text_chunker = text_chunker
+        # 如果沒有提供 embedding_service，則建立一個
+        if embedding_service is None:
+            self.embedding_service = EmbeddingService(
+                provider=provider,
+                model=model,
+                api_key=api_key,
+                api_base=api_base if api_base else "https://api.openai.com/v1"
+            )
+        else:
+            self.embedding_service = embedding_service
+        
+        # 如果沒有提供 text_chunker，則建立一個
+        if text_chunker is None:
+            self.text_chunker = TextChunker(
+                chunk_size=chunk_size,
+                chunk_overlap=chunk_overlap,
+                strategy="fixed"
+            )
+        else:
+            self.text_chunker = text_chunker
     
     def index_file(
         self,
@@ -332,6 +362,55 @@ class VectorIndexer:
         """
         with open(index_path, 'r', encoding='utf-8') as f:
             return json.load(f)
+    
+    def create_index(
+        self,
+        text: str,
+        source_file: str = "unknown",
+        chunk_size: Optional[int] = None,
+        chunk_overlap: Optional[int] = None,
+        progress_callback: Optional[Callable[[str, int], None]] = None
+    ) -> Dict:
+        """
+        為文字建立向量索引（便捷方法）
+        
+        Args:
+            text: 輸入文字
+            source_file: 來源檔案名稱
+            chunk_size: 切分大小（可選，覆蓋預設值）
+            chunk_overlap: 重疊大小（可選，覆蓋預設值）
+            progress_callback: 進度回調函數 (message, percentage)
+        
+        Returns:
+            向量索引結果
+        """
+        try:
+            # 更新 chunker 參數（如果提供）
+            if chunk_size is not None:
+                self.text_chunker.chunk_size = chunk_size
+            if chunk_overlap is not None:
+                self.text_chunker.chunk_overlap = chunk_overlap
+            
+            # 包裝進度回調函數以適應內部格式
+            def internal_callback(pct, total, msg):
+                if progress_callback:
+                    progress_callback(msg, pct)
+            
+            # 建立索引
+            data = {"text": text}
+            result = self.index_data(
+                data,
+                source_file=source_file,
+                progress_callback=internal_callback if progress_callback else None
+            )
+            
+            return result
+        
+        except Exception as e:
+            return {
+                "success": False,
+                "error": str(e)
+            }
 
 
 # 便利函數
