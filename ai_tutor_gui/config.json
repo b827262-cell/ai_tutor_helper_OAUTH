@@ -9,6 +9,22 @@
     "api_endpoint": "https://example.com/api/trpc",
     "api_key": ""
   },
+  "embedding": {
+    "provider": "openai",
+    "model": "text-embedding-3-small",
+    "api_key": "",
+    "api_base": "https://api.openai.com/v1",
+    "dimension": 1536
+  },
+  "chunking": {
+    "chunk_size": 1000,
+    "chunk_overlap": 200,
+    "strategy": "fixed"
+  },
+  "vector_index": {
+    "enabled": true,
+    "auto_upload": false
+  },
   "output": {
     "default_dir": "output",
     "auto_naming": true,

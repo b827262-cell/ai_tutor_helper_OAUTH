@@ -19,6 +19,7 @@ from modules.service_checker import ServiceChecker, ServiceStatus
 from modules.ocr_processor import OCRProcessor, OCRFormat
 from modules.file_manager import FileManager
 from modules.cloud_uploader import CloudUploader
+from modules.vector_indexer import VectorIndexer
 
 
 class AITutorGUI:
@@ -83,6 +84,18 @@ class AITutorGUI:
             )
         else:
             self.cloud_uploader = None
+        
+        # 初始化向量索引器
+        embedding_config = config.get("embedding", {})
+        if embedding_config.get("api_key"):
+            self.vector_indexer = VectorIndexer(
+                provider=embedding_config.get("provider", "openai"),
+                model=embedding_config.get("model", "text-embedding-3-small"),
+                api_key=embedding_config.get("api_key"),
+                api_base=embedding_config.get("api_base")
+            )
+        else:
+            self.vector_indexer = None
         
         # 建立 GUI
         self.create_widgets()
@@ -446,6 +459,84 @@ class AITutorGUI:
         )
         row += 1
         
+        # 向量索引選項
+        ttk.Separator(tab, orient=tk.HORIZONTAL).grid(
+            row=row, column=0, sticky=(tk.W, tk.E), pady=10
+        )
+        row += 1
+        
+        ttk.Label(tab, text="向量索引選項:", font=("Arial", 10, "bold")).grid(
+            row=row, column=0, sticky=tk.W, pady=(0, 10)
+        )
+        row += 1
+        
+        # 啟用向量索引
+        self.enable_vector_index_var = tk.BooleanVar(value=False)
+        vector_index_check = ttk.Checkbutton(
+            tab,
+            text="☑ 建立向量索引",
+            variable=self.enable_vector_index_var,
+            command=self.toggle_vector_index_options
+        )
+        vector_index_check.grid(row=row, column=0, sticky=tk.W, pady=(0, 10))
+        row += 1
+        
+        # 向量索引設定框架
+        self.vector_index_frame = ttk.Frame(tab)
+        self.vector_index_frame.grid(row=row, column=0, sticky=(tk.W, tk.E), pady=(0, 15))
+        row += 1
+        
+        vi_row = 0
+        
+        # Embedding 模型
+        ttk.Label(self.vector_index_frame, text="  Embedding 模型:").grid(
+            row=vi_row, column=0, sticky=tk.W, pady=5
+        )
+        vi_row += 1
+        
+        self.embedding_model_var = tk.StringVar(value="text-embedding-3-small")
+        embedding_combo = ttk.Combobox(
+            self.vector_index_frame,
+            textvariable=self.embedding_model_var,
+            values=["text-embedding-3-small", "text-embedding-3-large"],
+            state="readonly",
+            width=47
+        )
+        embedding_combo.grid(row=vi_row, column=0, sticky=(tk.W, tk.E), pady=(0, 10))
+        vi_row += 1
+        
+        # Chunk Size
+        chunk_frame = ttk.Frame(self.vector_index_frame)
+        chunk_frame.grid(row=vi_row, column=0, sticky=(tk.W, tk.E), pady=(0, 10))
+        vi_row += 1
+        
+        ttk.Label(chunk_frame, text="  Chunk Size:").pack(side=tk.LEFT)
+        self.chunk_size_var = tk.IntVar(value=1000)
+        chunk_size_spin = ttk.Spinbox(
+            chunk_frame,
+            from_=500,
+            to=2000,
+            increment=100,
+            textvariable=self.chunk_size_var,
+            width=10
+        )
+        chunk_size_spin.pack(side=tk.LEFT, padx=(10, 20))
+        
+        ttk.Label(chunk_frame, text="Overlap:").pack(side=tk.LEFT)
+        self.chunk_overlap_var = tk.IntVar(value=200)
+        chunk_overlap_spin = ttk.Spinbox(
+            chunk_frame,
+            from_=0,
+            to=500,
+            increment=50,
+            textvariable=self.chunk_overlap_var,
+            width=10
+        )
+        chunk_overlap_spin.pack(side=tk.LEFT, padx=(10, 0))
+        
+        # 初始隱藏向量索引選項
+        self.vector_index_frame.grid_remove()
+        
         # 操作按鈕
         upload_button_frame = ttk.Frame(tab)
         upload_button_frame.grid(row=row, column=0, pady=15)
@@ -781,12 +872,23 @@ class AITutorGUI:
         self.progress_label_var.set("等待處理...")
         self.logger.info("已清除處理表單")
     
+    def toggle_vector_index_options(self):
+        """切換向量索引選項的顯示/隱藏"""
+        if self.enable_vector_index_var.get():
+            self.vector_index_frame.grid()
+            self.logger.info("已啟用向量索引功能")
+        else:
+            self.vector_index_frame.grid_remove()
+            self.logger.info("已關閉向量索引功能")
+    
     def clear_upload(self):
         """清除上傳表單"""
         self.upload_file_var.set("")
         self.upload_title_var.set("")
         self.upload_category_var.set("")
         self.upload_subject_var.set("")
+        self.enable_vector_index_var.set(False)
+        self.vector_index_frame.grid_remove()
         self.upload_progress_var.set(0)
         self.upload_status_var.set("等待上傳...")
         self.logger.info("已清除上傳表單")
@@ -990,11 +1092,66 @@ class AITutorGUI:
                 }
             }
             
+            # 如果啟用向量索引，先建立索引
+            vector_index_result = None
+            if self.enable_vector_index_var.get():
+                if not self.vector_indexer:
+                    self.logger.error("向量索引器未初始化，請在設定中配置 OpenAI API Key")
+                    self.root.after(
+                        0,
+                        lambda: messagebox.showerror("錯誤", "向量索引器未初始化\n請在「設定」分頁中配置 OpenAI API Key")
+                    )
+                    return
+                
+                self._update_upload_progress("正在建立向量索引...", 10)
+                
+                # 更新 embedding 模型
+                embedding_model = self.embedding_model_var.get()
+                self.vector_indexer.embedding_service.model = embedding_model
+                
+                # 建立向量索引
+                vector_index_result = self.vector_indexer.create_index(
+                    text=content,
+                    source_file=file_path,
+                    chunk_size=self.chunk_size_var.get(),
+                    chunk_overlap=self.chunk_overlap_var.get(),
+                    progress_callback=lambda msg, pct: self._update_upload_progress(
+                        f"向量索引: {msg}", 10 + int(pct * 0.4)
+                    )
+                )
+                
+                if not vector_index_result.get("success"):
+                    error_msg = vector_index_result.get("error", "未知錯誤")
+                    self.logger.error(f"建立向量索引失敗: {error_msg}")
+                    self.root.after(
+                        0,
+                        lambda: messagebox.showerror("錯誤", f"建立向量索引失敗:\n{error_msg}")
+                    )
+                    return
+                
+                self.logger.success(f"向量索引建立完成，共 {vector_index_result.get('total_chunks')} 個 chunks")
+                self._update_upload_progress("向量索引建立完成", 50)
+            
             # 上傳
-            result = self.cloud_uploader.upload_knowledge(
-                data=upload_data,
-                progress_callback=self._update_upload_progress
-            )
+            self._update_upload_progress("正在上傳到雲端...", 60)
+            
+            if vector_index_result:
+                # 上傳包含向量索引的資料
+                result = self.cloud_uploader.upload_with_vector_index(
+                    data=upload_data,
+                    vector_index=vector_index_result,
+                    progress_callback=lambda msg, pct: self._update_upload_progress(
+                        msg, 60 + int(pct * 0.4)
+                    )
+                )
+            else:
+                # 上傳不含向量索引的資料
+                result = self.cloud_uploader.upload_knowledge(
+                    data=upload_data,
+                    progress_callback=lambda msg, pct: self._update_upload_progress(
+                        msg, 60 + int(pct * 0.4)
+                    )
+                )
             
             if result["success"]:
                 self.logger.success(f"上傳成功，PDF ID: {result.get('pdfId')}")
