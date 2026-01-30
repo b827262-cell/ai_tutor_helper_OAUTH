@@ -131,7 +131,6 @@ export const ibrainPackageRouter = router({
    * 上傳 .ibrain 資料包
    */
   upload: protectedProcedure
-    .use(requirePermission("manage_knowledge_base"))
     .input(
       z.object({
         fileName: z.string(),
@@ -139,6 +138,8 @@ export const ibrainPackageRouter = router({
       })
     )
     .mutation(async ({ ctx, input }) => {
+      // 檢查權限
+      requirePermission(ctx.user, "manage_knowledge_base");
       try {
         // 1. 解碼檔案內容
         const fileBuffer = Buffer.from(input.fileContent, "base64");
@@ -237,7 +238,6 @@ export const ibrainPackageRouter = router({
    * 獲取資料包列表
    */
   list: protectedProcedure
-    .use(requirePermission("view_knowledge_base"))
     .input(
       z.object({
         limit: z.number().min(1).max(100).default(20),
@@ -245,7 +245,9 @@ export const ibrainPackageRouter = router({
         status: z.enum(["pending", "processing", "completed", "failed"]).optional(),
       })
     )
-    .query(async ({ input }) => {
+    .query(async ({ ctx, input }) => {
+      // 檢查權限
+      requirePermission(ctx.user, "view_knowledge_base");
       const db = await getDb();
       if (!db) throw new Error("資料庫不可用");
       
@@ -267,9 +269,10 @@ export const ibrainPackageRouter = router({
    * 獲取資料包詳情
    */
   getById: protectedProcedure
-    .use(requirePermission("view_knowledge_base"))
     .input(z.object({ id: z.number() }))
-    .query(async ({ input }) => {
+    .query(async ({ ctx, input }) => {
+      // 檢查權限
+      requirePermission(ctx.user, "view_knowledge_base");
       const db = await getDb();
       if (!db) throw new Error("資料庫不可用");
       
@@ -300,9 +303,10 @@ export const ibrainPackageRouter = router({
    * 刪除資料包
    */
   delete: protectedProcedure
-    .use(requirePermission("manage_knowledge_base"))
     .input(z.object({ id: z.number() }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ ctx, input }) => {
+      // 檢查權限
+      requirePermission(ctx.user, "manage_knowledge_base");
       const db = await getDb();
       if (!db) throw new Error("資料庫不可用");
       
@@ -319,13 +323,14 @@ export const ibrainPackageRouter = router({
    * 批次批准題目
    */
   approveQuestions: protectedProcedure
-    .use(requirePermission("manage_knowledge_base"))
     .input(
       z.object({
         questionIds: z.array(z.number()),
       })
     )
     .mutation(async ({ ctx, input }) => {
+      // 檢查權限
+      requirePermission(ctx.user, "manage_knowledge_base");
       const db = await getDb();
       if (!db) throw new Error("資料庫不可用");
       
@@ -350,7 +355,6 @@ export const ibrainPackageRouter = router({
    * 批次拒絕題目
    */
   rejectQuestions: protectedProcedure
-    .use(requirePermission("manage_knowledge_base"))
     .input(
       z.object({
         questionIds: z.array(z.number()),
@@ -358,6 +362,8 @@ export const ibrainPackageRouter = router({
       })
     )
     .mutation(async ({ ctx, input }) => {
+      // 檢查權限
+      requirePermission(ctx.user, "manage_knowledge_base");
       const db = await getDb();
       if (!db) throw new Error("資料庫不可用");
       
