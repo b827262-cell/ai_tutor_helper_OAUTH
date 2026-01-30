@@ -98,6 +98,7 @@ class CloudUploader:
                 "extractedContent": str,
                 "pageCount": int,
                 "uploadMetadata": dict (optional),
+                "vectorIndex": dict (optional) - 向量索引資料,
                 "pages": list (optional),
                 "vectorIndexMetadata": dict (optional)
             }
@@ -416,3 +417,52 @@ if __name__ == "__main__":
     #     print(f"✗ 上傳失敗: {result['error']}")
     
     print("\n測試完成")
+
+    def upload_with_vector_index(
+        self,
+        data: Dict,
+        vector_index: Dict,
+        progress_callback: Optional[Callable[[str, int], None]] = None
+    ) -> Dict[str, any]:
+        """
+        上傳知識庫內容（包含向量索引）
+        
+        Args:
+            data: 基本資料字典
+            vector_index: 向量索引資料
+            progress_callback: 進度回調函數
+        
+        Returns:
+            上傳結果
+        """
+        # 合併資料
+        upload_data = {
+            **data,
+            "hasVectorIndex": True,
+            "vectorIndexMetadata": {
+                "embeddingModel": vector_index.get("embedding_model"),
+                "embeddingDimension": vector_index.get("embedding_dimension"),
+                "totalChunks": vector_index.get("total_chunks"),
+                "chunkSize": vector_index.get("chunk_size"),
+                "chunkOverlap": vector_index.get("chunk_overlap")
+            }
+        }
+        
+        # 提取 chunks 資料
+        chunks = vector_index.get("chunks", [])
+        if chunks:
+            # 將 chunks 轉換為頁面格式
+            pages = []
+            for chunk in chunks:
+                page_data = {
+                    "pageNumber": chunk.get("page_number", chunk.get("chunk_id")),
+                    "content": chunk.get("text", ""),
+                    "embedding": chunk.get("embedding", []),
+                    "metadata": chunk.get("metadata", {})
+                }
+                pages.append(page_data)
+            
+            upload_data["pages"] = pages
+        
+        # 上傳
+        return self.upload_knowledge(upload_data, progress_callback)
