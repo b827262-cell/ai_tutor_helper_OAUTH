@@ -413,7 +413,7 @@ class AITutorGUI:
         
         # 建立 Treeview
         columns = ("status", "filename", "pages", "progress")
-        self.batch_tree = ttk.Treeview(list_frame, columns=columns, show="tree headings", height=8)
+        self.batch_tree = ttk.Treeview(list_frame, columns=columns, show="tree headings", height=5)
         
         self.batch_tree.heading("#0", text="#")
         self.batch_tree.heading("status", text="狀態")
