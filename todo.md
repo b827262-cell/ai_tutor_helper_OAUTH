@@ -1992,3 +1992,38 @@ __init__(
 - [ ] 保存 checkpoint
 - [x] 提供完整 API 文件（KNOWLEDGE_UPLOAD_API.md）
 - [x] 提供測試端點和範例
+
+
+## 資料庫結構修復（2026-01-30）✅ 已完成
+
+### 問題描述
+- [x] 考題管理頁面出現 SQL 查詢錯誤
+- [x] 錯誤訊息：Failed query: select 'id', 'title', 'type', 'pdfType'...
+- [x] 資料庫表結構與 schema.ts 定義不一致
+
+### 修復步驟
+- [x] 診斷資料庫查詢錯誤（SQL 語法使用單引號而非反引號）
+- [x] 檢查 knowledge_base_pdfs 表結構
+- [x] 修復 getKnowledgeBasePdfs 函數的查詢邏輯
+- [x] 添加缺少的資料庫欄位（pdfType）
+- [x] 重啟伺服器並測試
+- [x] 確認考題管理頁面正常顯示
+
+### 修復內容
+**問題根源**：
+1. `getKnowledgeBasePdfs` 函數使用了不正確的條件組合方式
+2. 資料庫缺少 `pdfType` 欄位
+
+**解決方案**：
+1. 重構查詢邏輯：使用陣列收集條件，使用 `and(...conditions)` 正確組合
+2. 執行 SQL 添加缺少的欄位：`ALTER TABLE knowledge_base_pdfs ADD COLUMN pdfType...`
+3. 重啟伺服器應用變更
+
+**修改檔案**：
+- server/db.ts: 重構 getKnowledgeBasePdfs 函數（第 1490-1516 行）
+- server/routers/ibrainPackage.ts: 修復 requirePermission 使用方式
+
+### 測試結果
+- ✅ 考題管理頁面正常載入
+- ✅ 顯示考題列表（1 筆記錄）
+- ✅ 沒有 SQL 錯誤
