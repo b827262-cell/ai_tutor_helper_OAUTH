@@ -210,10 +210,10 @@ export async function listKnowledgeHandler(
 
   try {
     // 取得知識庫列表
-    const items = await db.getKnowledgeBasePdfs(
-      input.type,
-      input.category
-    );
+    const items = await db.getKnowledgeBasePdfs({
+      type: input.type,
+      category: input.category
+    });
 
     // 過濾上傳來源（如果指定）
     let filteredItems = items;

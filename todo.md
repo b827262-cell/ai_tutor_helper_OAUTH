@@ -2082,3 +2082,76 @@ __init__(
 
 **修改檔案**：
 - 資料庫：knowledge_base_pdfs 表（添加 5 個欄位）
+
+
+## 試卷與答案 PDF 關聯功能（2026-01-30）
+
+### 功能說明
+支援上傳試卷和答案分開的 PDF，並在拆解時自動配對答案。
+
+### 實作任務
+
+#### 階段一：上傳對話框添加 PDF 類型選擇
+- [ ] 在 UploadPdfDialog 中添加 PDF 類型選擇器（試卷/答案）
+- [ ] 添加 pdfType 狀態（exam/answer）
+- [ ] 當選擇「答案」時，顯示試卷列表選擇器
+- [ ] 添加 relatedExamPdfId 狀態
+
+#### 階段二：試卷列表選擇器
+- [ ] 創建 tRPC API：getExamPdfList（獲取所有試卷類型的 PDF）
+- [ ] 實作試卷列表下拉選單
+- [ ] 顯示試卷標題和基本資訊
+- [ ] 支援搜尋和篩選
+
+#### 階段三：後端上傳邏輯修改
+- [ ] 修改 uploadPdfHandler 接受 pdfType 和 relatedExamPdfId 參數
+- [ ] 修改 createKnowledgeBasePdf 函數儲存這兩個欄位
+- [ ] 驗證 relatedExamPdfId 的有效性
+
+#### 階段四：拆解邏輯修改
+- [ ] 修改 extractQuestionsFromPdf 函數
+- [ ] 當拆解試卷時，檢查是否有關聯的答案 PDF
+- [ ] 如果有答案 PDF，同時解析答案內容
+- [ ] 自動配對題目和答案
+- [ ] 將答案填入 correctAnswer 欄位
+
+#### 階段五：測試與優化
+- [ ] 測試上傳試卷 PDF
+- [ ] 測試上傳答案 PDF 並關聯試卷
+- [ ] 測試拆解功能（自動配對答案）
+- [ ] 驗證答案正確性
+- [ ] 保存 checkpoint
+
+
+### 進度更新（2026-01-30 18:50）
+
+#### 已完成
+- [x] 階段一：在上傳對話框添加 PDF 類型選擇功能
+  - 添加 pdfType 狀態（exam/answer）
+  - 添加 PDF 類型選擇器（試卷/答案）
+  - 當選擇「答案」時，顯示試卷列表選擇器
+  - 添加 relatedExamPdfId 狀態
+  
+- [x] 階段二：實作試卷列表選擇器
+  - 創建 examPdfList 狀態
+  - 使用 useEffect 在對話框開啟時獲取試卷列表
+  - 實作試卷列表下拉選單
+  
+- [x] 階段三：修改後端上傳邏輯
+  - 在 uploadPdfInputSchema 添加 pdfType（新增 answer 類型）
+  - 在 uploadPdfInputSchema 添加 relatedExamPdfId 欄位
+  - 修改 createKnowledgeBasePdf 調用以傳遞這兩個欄位
+  - 修改前端上傳處理函數以傳遞 pdfType 和 relatedExamPdfId
+
+- [x] 階段三：修改後端上傳邏輯
+  - 修改 getKnowledgeBasePdfs 函數簽名以支援 relatedExamPdfId 參數
+  - 更新所有調用 getKnowledgeBasePdfs 的地方（routers.ts, knowledge-base-api.ts, examDownloader.ts, rag.test.ts）
+  - 修改 uploadPdfHandler 以傳遞 pdfType 和 relatedExamPdfId
+  - 修改 createKnowledgeBasePdf 調用以支援這兩個欄位
+
+#### 進行中
+- [ ] 階段四：修改拆解邏輯以自動配對答案 PDF
+  - [x] 檢查試卷是否有關聯的答案 PDF（已在 extractQuestions 中添加）
+  - [ ] 同時解析答案 PDF 的內容
+  - [ ] 使用 AI 自動配對題目和答案
+  - [ ] 將答案填入 correctAnswer 欄位

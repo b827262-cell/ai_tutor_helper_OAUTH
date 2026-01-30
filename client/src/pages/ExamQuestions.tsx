@@ -56,6 +56,9 @@ export default function ExamQuestions() {
   const [editSourceCategory, setEditSourceCategory] = useState("");
   const [editDescription, setEditDescription] = useState("");
   const [autoExtractInfo, setAutoExtractInfo] = useState(true); // 預設啟用自動提取
+  const [pdfType, setPdfType] = useState<'exam' | 'answer'>('exam'); // PDF 類型（試卷/答案）
+  const [relatedExamPdfId, setRelatedExamPdfId] = useState<number | null>(null); // 關聯的試卷 ID
+  const [examPdfList, setExamPdfList] = useState<Array<{ id: number; title: string }>>([]); // 試卷列表
 
   // Google Drive 相關狀態
   const [accessToken, setAccessToken] = useState("");
@@ -161,6 +164,18 @@ export default function ExamQuestions() {
     type: "exam",
     category: selectedCategory === "all" ? undefined : selectedCategory,
   });
+
+  // 當上傳對話框開啟時，獲取試卷列表
+  useEffect(() => {
+    if (isUploadDialogOpen && pdfType === 'answer') {
+      // 獲取所有試卷類型的 PDF
+      const examPdfs = pdfs.filter(pdf => pdf.pdfType === 'exam').map(pdf => ({
+        id: pdf.id,
+        title: pdf.title
+      }));
+      setExamPdfList(examPdfs);
+    }
+  }, [isUploadDialogOpen, pdfType, pdfs]);
 
   // 查詢題目列表（用於獲取審核狀態）
   const { data: allQuestions = [] } = trpc.questionBank.listQuestions.useQuery({});
@@ -469,8 +484,8 @@ export default function ExamQuestions() {
           // 調用 API
           await uploadPdfMutation.mutateAsync({
             title: fileNameWithoutExt,
-            pdfType: "exam",
-            hasQuestions: true,
+            pdfType: pdfType, // 使用用戶選擇的 PDF 類型（exam/answer）
+            hasQuestions: pdfType === 'exam', // 只有試卷才有題目
             source: "manual_upload_exam",
             category: uploadCategory || "exam", // 使用用戶選擇的分類，預設為 exam
             subject: subject || undefined,
@@ -484,6 +499,7 @@ export default function ExamQuestions() {
             fileBuffer,
             keepOriginalPdf: true,
             autoExtractInfo, // 啟用自動提取資訊
+            relatedExamPdfId: pdfType === 'answer' ? relatedExamPdfId : undefined, // 如果是答案，傳遞關聯的試卷 ID
           });
           
           // 更新狀態為成功
@@ -899,6 +915,45 @@ export default function ExamQuestions() {
                   支援批次上傳多個 PDF 檔案（建議上限 50 個）
                 </p>
               </div>
+
+              {/* PDF 類型選擇 */}
+              <div className="space-y-2">
+                <Label>PDF 類型 *</Label>
+                <Select value={pdfType} onValueChange={(value: 'exam' | 'answer') => setPdfType(value)}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="選擇 PDF 類型" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="exam">📝 試卷（題目）</SelectItem>
+                    <SelectItem value="answer">✅ 答案</SelectItem>
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-muted-foreground">
+                  {pdfType === 'exam' ? '上傳包含題目的試卷 PDF' : '上傳包含答案的 PDF，需要關聯到對應的試卷'}
+                </p>
+              </div>
+
+              {/* 當選擇答案類型時，顯示試卷選擇器 */}
+              {pdfType === 'answer' && (
+                <div className="space-y-2">
+                  <Label>關聯試卷 *</Label>
+                  <Select value={relatedExamPdfId?.toString() || ''} onValueChange={(value) => setRelatedExamPdfId(value ? parseInt(value) : null)}>
+                    <SelectTrigger>
+                      <SelectValue placeholder="選擇要關聯的試卷" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {examPdfList.map((pdf) => (
+                        <SelectItem key={pdf.id} value={pdf.id.toString()}>
+                          {pdf.title}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <p className="text-xs text-muted-foreground">
+                    選擇這份答案對應的試卷，系統會在拆解時自動配對答案
+                  </p>
+                </div>
+              )}
 
               {/* 自動提取資訊 */}
               <div className="flex items-center gap-2 p-3 bg-blue-50 border border-blue-200 rounded">

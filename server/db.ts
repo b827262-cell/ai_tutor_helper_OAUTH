@@ -1487,17 +1487,20 @@ export async function updateKnowledgeBasePdf(
 /**
  * 獲取所有 PDF 知識庫記錄（支援類型和分類篩選）
  */
-export async function getKnowledgeBasePdfs(type?: "exam" | "knowledge", category?: string) {
+export async function getKnowledgeBasePdfs(params?: { type?: "exam" | "knowledge", category?: string, relatedExamPdfId?: number }) {
   const db = await getDb();
   if (!db) return [];
 
   // 構建查詢條件
   const conditions = [];
-  if (type) {
-    conditions.push(eq(knowledgeBasePdfs.type, type));
+  if (params?.type) {
+    conditions.push(eq(knowledgeBasePdfs.type, params.type));
   }
-  if (category) {
-    conditions.push(eq(knowledgeBasePdfs.category, category));
+  if (params?.category) {
+    conditions.push(eq(knowledgeBasePdfs.category, params.category));
+  }
+  if (params?.relatedExamPdfId !== undefined) {
+    conditions.push(eq(knowledgeBasePdfs.relatedExamPdfId, params.relatedExamPdfId));
   }
 
   // 執行查詢

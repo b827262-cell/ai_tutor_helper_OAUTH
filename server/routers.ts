@@ -1724,7 +1724,7 @@ export const appRouter = router({
           throw new Error("僅限管理員使用");
         }
 
-        return db.getKnowledgeBasePdfs(input.type, input.category);
+        return db.getKnowledgeBasePdfs({ type: input.type, category: input.category });
       }),
 
     // 獲取 PDF 詳情
@@ -2328,6 +2328,19 @@ export const appRouter = router({
         }
 
         console.log(`[extractQuestions] 開始拆解 PDF ${input.pdfId}，使用文字提取 + LLM 解析`);
+        
+        // 檢查是否有關聯的答案 PDF
+        let answerPdf = null;
+        let answerTextContent = "";
+        if (pdf.pdfType === 'exam') {
+          // 查詢是否有答案 PDF 關聯到這個試卷
+          const answerPdfs = await db.getKnowledgeBasePdfs({ relatedExamPdfId: input.pdfId });
+          if (answerPdfs.length > 0) {
+            answerPdf = answerPdfs[0];
+            answerTextContent = answerPdf.extractedContent || "";
+            console.log(`[extractQuestions] 找到關聯的答案 PDF: ${answerPdf.title}`);
+          }
+        }
         
         // 獲取 PDF 文字內容
         if (!pdf.extractedContent) {
@@ -3214,7 +3227,7 @@ export const appRouter = router({
         }
 
         // 獲取所有 PDF
-        const allPdfs = await db.getKnowledgeBasePdfs();
+        const allPdfs = await db.getKnowledgeBasePdfs({});
         
         let successCount = 0;
         let skippedCount = 0;

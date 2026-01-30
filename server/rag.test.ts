@@ -6,7 +6,7 @@ describe("RAG 功能測試", () => {
 
   beforeAll(async () => {
     // 獲取第一個 PDF 用於測試
-    const pdfs = await db.getKnowledgeBasePdfs();
+    const pdfs = await db.getKnowledgeBasePdfs({});
     if (pdfs.length === 0) {
       throw new Error("資料庫中沒有 PDF，請先上傳 PDF");
     }
@@ -15,7 +15,7 @@ describe("RAG 功能測試", () => {
   });
 
   it("應該能夠獲取 PDF 列表", async () => {
-    const pdfs = await db.getKnowledgeBasePdfs();
+    const pdfs = await db.getKnowledgeBasePdfs({});
     expect(pdfs).toBeDefined();
     expect(pdfs.length).toBeGreaterThan(0);
   });

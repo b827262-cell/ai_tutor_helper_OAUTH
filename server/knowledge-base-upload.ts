@@ -14,7 +14,7 @@ import { extractExamInfo, composeTitle, composeCategory } from "./examInfoExtrac
 // 輸入參數的 Zod schema
 export const uploadPdfInputSchema = z.object({
   title: z.string(),
-  pdfType: z.enum(["exam", "book", "handout"]).default("exam"), // PDF 類型
+  pdfType: z.enum(["exam", "book", "handout", "answer"]).default("exam"), // PDF 類型（新增 answer）
   hasQuestions: z.boolean().default(false), // 是否包含考題（用於電子書/講義）
   source: z.enum(["manual_upload_exam", "exam_gov_crawler", "school_crawler", "manual_upload_knowledge", "mocat_knowledge", "mocat_judgment", "higher_edu", "ebook", "lecture_notes"]).default("manual_upload_exam"), // 來源
   sourceCategory: z.string().optional(), // 來源分類
@@ -30,6 +30,7 @@ export const uploadPdfInputSchema = z.object({
   fileBuffer: z.string(), // Base64 encoded
   keepOriginalPdf: z.boolean().optional().default(true),
   autoExtractInfo: z.boolean().optional().default(false), // 是否自動提取考試資訊
+  relatedExamPdfId: z.number().optional(), // 關聯的試卷 ID（當 pdfType 為 answer 時使用）
 });
 
 export type UploadPdfInput = z.infer<typeof uploadPdfInputSchema>;
@@ -143,6 +144,7 @@ export async function uploadPdfHandler(
     const result = await db.createKnowledgeBasePdf({
       title: finalTitle,
       type: input.pdfType === "exam" ? "exam" : "knowledge", // PDF 類型：exam 或 knowledge
+      pdfType: input.pdfType, // PDF 細分類型：exam/answer/book/handout
       source: input.source, // 來源
       sourceCategory: input.sourceCategory, // 來源分類
       category: finalCategory,
@@ -158,6 +160,7 @@ export async function uploadPdfHandler(
       extractedContent,
       status,
       uploadedBy: userId,
+      relatedExamPdfId: input.relatedExamPdfId, // 關聯的試卷 ID
     });
 
     // 7. 返回結果

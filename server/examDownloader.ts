@@ -724,7 +724,7 @@ async function uploadSingleFileToKnowledgeBase(
   const db = await import('./db');
   
   // 檢查是否已存在（根據 fileKey 去重）
-  const existingPdfs = await db.getKnowledgeBasePdfs('exam');
+  const existingPdfs = await db.getKnowledgeBasePdfs({ type: 'exam' });
   const exists = existingPdfs.some(pdf => pdf.fileKey === s3Key);
   
   if (exists) {
@@ -826,7 +826,7 @@ async function uploadToKnowledgeBase(downloadDir: string, year: number, examCode
         console.log(`已上傳: ${fileName} -> ${url}`);
         
         // 檢查是否已存在（根據 fileKey 去重）
-        const existingPdfs = await db.getKnowledgeBasePdfs('exam');
+        const existingPdfs = await db.getKnowledgeBasePdfs({ type: 'exam' });
         const exists = existingPdfs.some(pdf => pdf.fileKey === fileKey);
         
         if (exists) {
