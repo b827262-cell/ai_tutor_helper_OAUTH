@@ -1,6 +1,6 @@
 # AI 課輔助教系統 - 快速開始指南
 
-**版本：** 1.1.0
+**版本：** 1.2.0
 **更新日期：** 2026-01-30
 
 ---
@@ -56,37 +56,21 @@ pip install -r requirements.txt
 
 ### 步驟 4：設定應用程式
 
-編輯 `config.json` 檔案（或使用 `config.json.template` 作為範本）：
+編輯 `config.json` 檔案，確認 `embedding` 設定：
 
 ```json
 {
-  "services": {
-    "ocr_url": "http://localhost:8000",
-    "enable_qdrant": false
-  },
-  "cloud": {
-    "enable_upload": true,
-    "api_endpoint": "https://your-app.com/api/trpc",
-    "api_key": "your-api-key"
-  },
   "embedding": {
-    "provider": "openai",
-    "model": "text-embedding-3-small",
-    "api_key": "sk-YOUR_OPENAI_API_KEY",
-    "api_base": "https://api.openai.com/v1"
-  },
-  "output": {
-    "default_dir": "output",
-    "auto_naming": true
+    "provider": "local",
+    "model": "paraphrase-multilingual-MiniLM-L12-v2",
+    "dimension": 384,
+    "batch_size": 32
   }
 }
 ```
 
 **重要設定：**
-- `services.ocr_url`: dots.ocr 服務位址
-- `cloud.api_endpoint`: Manus Web App API 端點
-- `cloud.api_key`: API 認證金鑰
-- `embedding.api_key`: **（新）** OpenAI API 金鑰（用於向量索引）
+- **向量索引功能已改為免費本地模型，無需任何 API Key。**
 
 ### 步驟 5：啟動應用程式
 
@@ -116,8 +100,8 @@ python ai_tutor_gui.py
    - 切換到「雲端上傳」分頁
    - 選擇處理後的檔案
    - 填寫標題和分類
-   - **（新）** 勾選「☑ 建立向量索引」
-   - **（新）** 調整參數（Embedding 模型、Chunk Size、Overlap）
+   - **勾選「☑ 建立向量索引」**
+   - （可選）調整參數（Embedding 模型、Chunk Size、Overlap）
    - 點擊「上傳到雲端」
 
 ---
@@ -243,10 +227,10 @@ curl -X POST https://your-app.com/api/trpc/knowledgeBase.upload \
    - 標題：「範例文件」
    - 類型：「knowledge」
    - 分類：「教學資料」
-5. **（新）** 勾選「☑ 建立向量索引」
-6. **（新）** 保持預設參數（Embedding 模型：text-embedding-3-small，Chunk Size：1000，Overlap：200）
+5. **勾選「☑ 建立向量索引」**
+6. 保持預設參數（Embedding 模型：paraphrase-multilingual-MiniLM-L12-v2，Chunk Size：1000，Overlap：200）
 7. 點擊「上傳到雲端」
-8. 等待處理完成（會顯示「正在建立向量索引...」和「正在上傳到雲端...」）
+8. 等待處理完成（首次使用會自動下載模型，約 400MB）
 9. 記下返回的 PDF ID
 
 **預期結果：**

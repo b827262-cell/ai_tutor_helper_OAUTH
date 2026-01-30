@@ -48,14 +48,23 @@ class EmbeddingService:
         
         # 模型維度映射
         self.dimension_map = {
+            # OpenAI 模型
             "text-embedding-3-small": 1536,
             "text-embedding-3-large": 3072,
             "text-embedding-ada-002": 1536,
+            # Sentence Transformers 模型
+            "paraphrase-multilingual-MiniLM-L12-v2": 384,
+            "distiluse-base-multilingual-cased-v2": 512,
+            "all-MiniLM-L6-v2": 384,
         }
         
         # 驗證配置
         if provider == "openai" and not self.api_key:
             raise ValueError("OpenAI provider requires api_key")
+        
+        # 本地模型不需要 API key
+        if provider == "local":
+            self.api_key = None
     
     def get_dimension(self) -> int:
         """
@@ -64,7 +73,12 @@ class EmbeddingService:
         Returns:
             維度數
         """
-        return self.dimension_map.get(self.model, 1536)
+        # 如果是本地模型且已載入，直接從模型獲取維度
+        if self.provider == "local" and hasattr(self, '_local_model'):
+            return self._local_model.get_sentence_embedding_dimension()
+        
+        # 否則從映射表獲取
+        return self.dimension_map.get(self.model, 384)
     
     def embed_text(self, text: str) -> List[float]:
         """
@@ -193,7 +207,7 @@ class EmbeddingService:
         batch_size: int
     ) -> List[List[float]]:
         """
-        使用本地模型批次生成 embeddings
+        使用本地 Sentence Transformers 模型批次生成 embeddings
         
         Args:
             texts: 文字列表
@@ -202,8 +216,29 @@ class EmbeddingService:
         Returns:
             embeddings 列表
         """
-        # TODO: 實作本地模型支援（Ollama 或 HuggingFace）
-        raise NotImplementedError("本地模型支援尚未實作")
+        try:
+            from sentence_transformers import SentenceTransformer
+        except ImportError:
+            raise ImportError(
+                "請安裝 sentence-transformers: pip install sentence-transformers"
+            )
+        
+        # 懶載入模型（只在第一次呼叫時載入）
+        if not hasattr(self, '_local_model'):
+            print(f"正在載入本地 Embedding 模型: {self.model}...")
+            self._local_model = SentenceTransformer(self.model)
+            print("✓ 模型載入完成")
+        
+        # 生成 embeddings
+        embeddings = self._local_model.encode(
+            texts,
+            batch_size=batch_size,
+            show_progress_bar=False,
+            convert_to_numpy=True
+        )
+        
+        # 轉換為 list 格式
+        return [emb.tolist() for emb in embeddings]
     
     def test_connection(self) -> Dict[str, any]:
         """

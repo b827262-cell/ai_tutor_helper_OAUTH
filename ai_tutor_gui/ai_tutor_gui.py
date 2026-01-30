@@ -85,17 +85,12 @@ class AITutorGUI:
         else:
             self.cloud_uploader = None
         
-        # 初始化向量索引器
+        # 初始化向量索引器（本地模型不需要 API key）
         embedding_config = config.get("embedding", {})
-        if embedding_config.get("api_key"):
-            self.vector_indexer = VectorIndexer(
-                provider=embedding_config.get("provider", "openai"),
-                model=embedding_config.get("model", "text-embedding-3-small"),
-                api_key=embedding_config.get("api_key"),
-                api_base=embedding_config.get("api_base")
-            )
-        else:
-            self.vector_indexer = None
+        self.vector_indexer = VectorIndexer(
+            provider=embedding_config.get("provider", "local"),
+            model=embedding_config.get("model", "paraphrase-multilingual-MiniLM-L12-v2")
+        )
         
         # 建立 GUI
         self.create_widgets()
@@ -494,11 +489,15 @@ class AITutorGUI:
         )
         vi_row += 1
         
-        self.embedding_model_var = tk.StringVar(value="text-embedding-3-small")
+        self.embedding_model_var = tk.StringVar(value="paraphrase-multilingual-MiniLM-L12-v2")
         embedding_combo = ttk.Combobox(
             self.vector_index_frame,
             textvariable=self.embedding_model_var,
-            values=["text-embedding-3-small", "text-embedding-3-large"],
+            values=[
+                "paraphrase-multilingual-MiniLM-L12-v2",
+                "distiluse-base-multilingual-cased-v2",
+                "all-MiniLM-L6-v2"
+            ],
             state="readonly",
             width=47
         )

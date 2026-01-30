@@ -22,5 +22,9 @@ qdrant-client>=1.7.0
 # 向量處理
 numpy>=1.24.0
 
+# Sentence Transformers （本地 Embedding 模型）
+sentence-transformers>=2.2.0
+torch>=2.0.0
+
 # 注意：tkinter 是 Python 內建模組，無需安裝
 # 注意：pdf2image 需要系統安裝 poppler-utils（Windows 需要額外設定）

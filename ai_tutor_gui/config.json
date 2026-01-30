@@ -10,11 +10,10 @@
     "api_key": ""
   },
   "embedding": {
-    "provider": "openai",
-    "model": "text-embedding-3-small",
-    "api_key": "",
-    "api_base": "https://api.openai.com/v1",
-    "dimension": 1536
+    "provider": "local",
+    "model": "paraphrase-multilingual-MiniLM-L12-v2",
+    "dimension": 384,
+    "batch_size": 32
   },
   "chunking": {
     "chunk_size": 1000,
