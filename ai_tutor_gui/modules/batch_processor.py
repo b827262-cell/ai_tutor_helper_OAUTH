@@ -10,6 +10,8 @@ from dataclasses import dataclass, field
 from enum import Enum
 import time
 
+from .ocr_processor import OCRFormat
+
 
 class FileStatus(Enum):
     """檔案處理狀態"""
@@ -286,27 +288,35 @@ class BatchProcessor:
     def _do_ocr(self, file: BatchFile) -> Optional[Dict]:
         """執行 OCR 處理"""
         try:
-            # 讀取 PDF
-            with open(file.file_path, 'rb') as f:
-                pdf_data = f.read()
-            
             # 執行 OCR
-            result = self.ocr_processor.process_pdf(
-                pdf_data=pdf_data,
-                output_format=self.config.output_format
+            result = self.ocr_processor.process_file(
+                file_path=file.file_path,
+                output_formats=[OCRFormat(self.config.output_format)],
+                progress_callback=lambda msg, pct: self._update_file_progress(file, pct, msg)
             )
             
             if not result.get("success"):
                 raise Exception(result.get("error", "OCR 處理失敗"))
             
             # 更新頁數
-            file.page_count = result.get("pageCount", 0)
+            metadata = result.get("metadata", {})
+            file.page_count = metadata.get("total_pages", 0)
             
             # 儲存檔案
-            output_file = self.file_manager.save_ocr_result(
-                result=result,
-                source_file=file.file_path,
+            results = result.get("results", {})
+            content_for_naming = results.get("markdown") or results.get("text") or ""
+            
+            filename = self.file_manager.generate_filename(
+                content=content_for_naming,
+                original_name=Path(file.file_path).name,
                 auto_naming=self.config.auto_extract_title
+            )
+            
+            output_file = self.file_manager.save_file(
+                content=results.get(self.config.output_format, ""),
+                filename=filename,
+                format=self.config.output_format,
+                metadata=metadata
             )
             
             file.output_file = output_file
