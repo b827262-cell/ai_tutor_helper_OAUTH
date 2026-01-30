@@ -5,9 +5,13 @@ OCR 處理模組
 
 import requests
 import time
+import base64
 from pathlib import Path
 from typing import Dict, List, Optional, Callable
 from enum import Enum
+from pdf2image import convert_from_path
+from PIL import Image
+import io
 
 
 class OCRFormat(Enum):
@@ -41,6 +45,7 @@ class OCRProcessor:
         self.timeout = timeout
         self.max_retries = max_retries
         self.retry_delay = retry_delay
+        self.model_name = "rednote-hilab/dots.ocr"
     
     def check_service(self) -> bool:
         """
@@ -166,32 +171,65 @@ class OCRProcessor:
         """
         for attempt in range(self.max_retries):
             try:
-                # 準備請求
-                with open(file_path, "rb") as f:
-                    files = {"file": (file_path.name, f, self._get_mime_type(file_path))}
-                    data = {"output_format": output_format.value}
-                    
-                    # 發送請求
-                    response = requests.post(
-                        f"{self.ocr_url}/ocr",
-                        files=files,
-                        data=data,
-                        timeout=self.timeout
-                    )
+                # 將檔案轉換為 base64 圖片
+                image_data = self._file_to_base64(file_path)
+                
+                if not image_data:
+                    return {
+                        "success": False,
+                        "error": "無法讀取檔案或轉換為圖片"
+                    }
+                
+                # 根據格式構建提示詞
+                prompt = self._build_prompt(output_format)
+                
+                # 準備 OpenAI 相容的請求
+                payload = {
+                    "model": self.model_name,
+                    "messages": [
+                        {
+                            "role": "user",
+                            "content": [
+                                {
+                                    "type": "text",
+                                    "text": prompt
+                                },
+                                {
+                                    "type": "image_url",
+                                    "image_url": {
+                                        "url": f"data:image/jpeg;base64,{image_data}"
+                                    }
+                                }
+                            ]
+                        }
+                    ],
+                    "max_tokens": 8192,
+                    "temperature": 0.1
+                }
+                
+                # 發送請求到 dots.ocr API
+                response = requests.post(
+                    f"{self.ocr_url}/v1/chat/completions",
+                    json=payload,
+                    timeout=self.timeout,
+                    headers={"Content-Type": "application/json"}
+                )
                 
                 # 檢查回應
                 if response.status_code == 200:
                     result = response.json()
                     
-                    if result.get("success"):
+                    # 提取內容
+                    if "choices" in result and len(result["choices"]) > 0:
+                        content = result["choices"][0]["message"]["content"]
                         return {
                             "success": True,
-                            "content": result.get("content", "")
+                            "content": content
                         }
                     else:
                         return {
                             "success": False,
-                            "error": result.get("error", "OCR 處理失敗")
+                            "error": "API 回應格式錯誤"
                         }
                 else:
                     error_msg = f"HTTP {response.status_code}"
@@ -201,49 +239,137 @@ class OCRProcessor:
                     except:
                         pass
                     
-                    if attempt < self.max_retries - 1:
-                        time.sleep(self.retry_delay)
-                        continue
-                    else:
+                    # 如果是最後一次嘗試，返回錯誤
+                    if attempt == self.max_retries - 1:
                         return {
                             "success": False,
                             "error": error_msg
                         }
+                    
+                    # 否則等待後重試
+                    time.sleep(self.retry_delay)
             
             except requests.exceptions.Timeout:
-                if attempt < self.max_retries - 1:
-                    time.sleep(self.retry_delay)
-                    continue
-                else:
+                if attempt == self.max_retries - 1:
                     return {
                         "success": False,
                         "error": "請求超時"
                     }
-            
-            except requests.exceptions.ConnectionError:
-                if attempt < self.max_retries - 1:
-                    time.sleep(self.retry_delay)
-                    continue
-                else:
-                    return {
-                        "success": False,
-                        "error": "無法連接到 OCR 服務"
-                    }
+                time.sleep(self.retry_delay)
             
             except Exception as e:
-                return {
-                    "success": False,
-                    "error": f"處理錯誤: {str(e)}"
-                }
+                if attempt == self.max_retries - 1:
+                    return {
+                        "success": False,
+                        "error": f"處理失敗: {str(e)}"
+                    }
+                time.sleep(self.retry_delay)
         
         return {
             "success": False,
             "error": "達到最大重試次數"
         }
     
+    def _file_to_base64(self, file_path: Path) -> Optional[str]:
+        """
+        將檔案轉換為 base64 編碼的圖片
+        
+        Args:
+            file_path: 檔案路徑
+        
+        Returns:
+            base64 編碼的圖片字串，失敗返回 None
+        """
+        try:
+            if file_path.suffix.lower() == ".pdf":
+                # PDF 轉圖片（只處理第一頁）
+                images = convert_from_path(str(file_path), first_page=1, last_page=1, dpi=200)
+                if not images:
+                    return None
+                
+                # 將 PIL Image 轉為 base64
+                img = images[0]
+                buffered = io.BytesIO()
+                img.save(buffered, format="JPEG", quality=95)
+                img_bytes = buffered.getvalue()
+                return base64.b64encode(img_bytes).decode('utf-8')
+            else:
+                # 直接讀取圖片檔案
+                with open(file_path, "rb") as f:
+                    img_bytes = f.read()
+                return base64.b64encode(img_bytes).decode('utf-8')
+        
+        except Exception as e:
+            print(f"轉換檔案失敗: {e}")
+            return None
+    
+    def _build_prompt(self, output_format: OCRFormat) -> str:
+        """
+        根據輸出格式構建提示詞
+        
+        Args:
+            output_format: 輸出格式
+        
+        Returns:
+            提示詞字串
+        """
+        prompts = {
+            OCRFormat.TEXT: "請識別這張圖片中的所有文字內容，以純文字格式輸出。保持原有的段落結構和排版。",
+            OCRFormat.MARKDOWN: "請識別這張圖片中的所有文字內容，以 Markdown 格式輸出。包括標題、段落、列表、表格等結構。如果有數學公式，請使用 LaTeX 格式（$...$）。",
+            OCRFormat.JSON: "請識別這張圖片中的所有文字內容，以 JSON 格式輸出。結構應包含：{'content': '文字內容', 'structure': {...}}。",
+            OCRFormat.LATEX: "請識別這張圖片中的所有文字內容，以 LaTeX 格式輸出。特別注意數學公式、表格和特殊符號的正確標記。"
+        }
+        
+        return prompts.get(output_format, prompts[OCRFormat.TEXT])
+    
+    def _extract_metadata(
+        self,
+        file_path: Path,
+        results: Dict[str, str]
+    ) -> Dict[str, any]:
+        """
+        提取元數據
+        
+        Args:
+            file_path: 檔案路徑
+            results: 處理結果
+        
+        Returns:
+            元數據字典
+        """
+        metadata = {
+            "source_file": str(file_path),
+            "file_name": file_path.name,
+            "file_size": file_path.stat().st_size,
+            "file_type": file_path.suffix.lower(),
+            "processed_time": time.strftime("%Y-%m-%d %H:%M:%S"),
+            "formats": list(results.keys()),
+            "total_length": sum(len(content) for content in results.values())
+        }
+        
+        # 如果是 PDF，嘗試獲取頁數
+        if file_path.suffix.lower() == ".pdf":
+            try:
+                from PyPDF2 import PdfReader
+                reader = PdfReader(str(file_path))
+                metadata["page_count"] = len(reader.pages)
+            except:
+                metadata["page_count"] = 1  # 預設為 1 頁
+        else:
+            metadata["page_count"] = 1
+        
+        return metadata
+    
     def _get_mime_type(self, file_path: Path) -> str:
-        """取得檔案 MIME 類型"""
-        extension = file_path.suffix.lower()
+        """
+        獲取檔案的 MIME 類型
+        
+        Args:
+            file_path: 檔案路徑
+        
+        Returns:
+            MIME 類型字串
+        """
         mime_types = {
             ".pdf": "application/pdf",
             ".png": "image/png",
@@ -252,109 +378,5 @@ class OCRProcessor:
             ".tiff": "image/tiff",
             ".bmp": "image/bmp"
         }
-        return mime_types.get(extension, "application/octet-stream")
-    
-    def _extract_metadata(
-        self,
-        file_path: Path,
-        results: Dict[str, str]
-    ) -> Dict[str, any]:
-        """
-        提取文件元數據
         
-        Args:
-            file_path: 檔案路徑
-            results: OCR 結果
-        
-        Returns:
-            元數據字典
-        """
-        # 基本檔案資訊
-        file_stat = file_path.stat()
-        
-        metadata = {
-            "fileName": file_path.name,
-            "fileSize": file_stat.st_size,
-            "filePath": str(file_path.absolute()),
-            "mimeType": self._get_mime_type(file_path),
-            "processedAt": time.strftime("%Y-%m-%d %H:%M:%S"),
-            "ocrEngine": "dots.ocr",
-            "formats": list(results.keys())
-        }
-        
-        # 嘗試估算頁數（基於內容長度）
-        if "text" in results:
-            text_content = results["text"]
-            # 粗略估算：每 2000 字元約為一頁
-            estimated_pages = max(1, len(text_content) // 2000)
-            metadata["estimatedPageCount"] = estimated_pages
-            metadata["characterCount"] = len(text_content)
-        
-        # 嘗試提取標題（從 markdown 或 text）
-        if "markdown" in results:
-            title = self._extract_title_from_markdown(results["markdown"])
-            if title:
-                metadata["extractedTitle"] = title
-        elif "text" in results:
-            title = self._extract_title_from_text(results["text"])
-            if title:
-                metadata["extractedTitle"] = title
-        
-        return metadata
-    
-    def _extract_title_from_markdown(self, content: str) -> Optional[str]:
-        """從 Markdown 內容提取標題"""
-        lines = content.split("\n")
-        for line in lines[:20]:  # 只檢查前 20 行
-            line = line.strip()
-            if line.startswith("# "):
-                return line[2:].strip()
-        return None
-    
-    def _extract_title_from_text(self, content: str) -> Optional[str]:
-        """從純文字內容提取標題"""
-        lines = content.split("\n")
-        for line in lines[:10]:  # 只檢查前 10 行
-            line = line.strip()
-            if line and len(line) < 100:  # 標題通常較短
-                return line
-        return None
-
-
-# 測試程式碼
-if __name__ == "__main__":
-    def progress_callback(message: str, percentage: int):
-        print(f"[{percentage}%] {message}")
-    
-    # 建立 OCR 處理器
-    processor = OCRProcessor(
-        ocr_url="http://localhost:8000",
-        timeout=300,
-        max_retries=3
-    )
-    
-    # 檢查服務
-    print("檢查 OCR 服務...")
-    if processor.check_service():
-        print("✓ OCR 服務正常")
-    else:
-        print("✗ OCR 服務離線")
-    
-    # 測試處理檔案（需要實際檔案）
-    # test_file = "test.pdf"
-    # if Path(test_file).exists():
-    #     print(f"\n處理檔案: {test_file}")
-    #     result = processor.process_file(
-    #         file_path=test_file,
-    #         output_formats=[OCRFormat.TEXT, OCRFormat.MARKDOWN],
-    #         progress_callback=progress_callback
-    #     )
-    #     
-    #     if result["success"]:
-    #         print("\n✓ 處理成功")
-    #         print(f"格式: {list(result['results'].keys())}")
-    #         print(f"元數據: {result['metadata']}")
-    #     else:
-    #         print(f"\n✗ 處理失敗: {result['error']}")
-    
-    print("\n測試完成")
+        return mime_types.get(file_path.suffix.lower(), "application/octet-stream")

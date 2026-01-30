@@ -3,8 +3,12 @@
 # HTTP 請求
 requests>=2.31.0
 
-# 圖片處理（可選，用於未來擴展）
+# 圖片處理
 Pillow>=10.0.0
+
+# PDF 處理
+pdf2image>=1.16.3
+PyPDF2>=3.0.1
 
 # 環境變數管理（可選）
 python-dotenv>=1.0.0
@@ -16,3 +20,4 @@ cryptography>=41.0.0
 qdrant-client>=1.7.0
 
 # 注意：tkinter 是 Python 內建模組，無需安裝
+# 注意：pdf2image 需要系統安裝 poppler-utils（Windows 需要額外設定）
