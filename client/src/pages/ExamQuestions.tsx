@@ -429,19 +429,163 @@ export default function ExamQuestions() {
   const handleUpload = async (e: React.FormEvent) => {
     e.preventDefault();
     
-    if (selectedFiles.length === 0) {
+    // 檢查不同模式的檔案選擇
+    if (uploadMode === 'single' && selectedFiles.length === 0) {
       toast.error("請選擇至少一個 PDF 文件");
       return;
     }
+    
+    if (uploadMode === 'pair' && (!examPdfFile || !answerPdfFile)) {
+      toast.error("請同時選擇試卷和答案 PDF");
+      return;
+    }
 
-    // 限制上傳數量
-    if (selectedFiles.length > 50) {
+    // 檔案大小驗證（16MB 限制）
+    const MAX_FILE_SIZE = 16 * 1024 * 1024; // 16MB
+    
+    if (uploadMode === 'single') {
+      const oversizedFiles = selectedFiles.filter(file => file.size > MAX_FILE_SIZE);
+      if (oversizedFiles.length > 0) {
+        toast.error(`以下檔案超過 16MB 限制：${oversizedFiles.map(f => f.name).join(', ')}`);
+        return;
+      }
+    } else if (uploadMode === 'pair') {
+      if (examPdfFile && examPdfFile.size > MAX_FILE_SIZE) {
+        toast.error(`試卷 PDF 超過 16MB 限制：${examPdfFile.name}`);
+        return;
+      }
+      if (answerPdfFile && answerPdfFile.size > MAX_FILE_SIZE) {
+        toast.error(`答案 PDF 超過 16MB 限制：${answerPdfFile.name}`);
+        return;
+      }
+    }
+
+    // 限制上傳數量（只在單一模式下檢查）
+    if (uploadMode === 'single' && selectedFiles.length > 50) {
       toast.error("批次上傳上限 50 個檔案，請使用 Google Drive 自動化功能處理大量檔案");
       return;
     }
 
     let successCount = 0;
     let errorCount = 0;
+
+    // 配對上傳模式：先上傳試卷，再上傳答案並關聯
+    if (uploadMode === 'pair') {
+      try {
+        // 上傳試卷
+        const examFile = examPdfFile!;
+        setUploadProgress(prev => ({
+          ...prev,
+          [examFile.name]: { status: 'uploading', progress: 0 }
+        }));
+
+        const examArrayBuffer = await examFile.arrayBuffer();
+        const examBytes = new Uint8Array(examArrayBuffer);
+        let examBinary = '';
+        for (let i = 0; i < examBytes.byteLength; i++) {
+          examBinary += String.fromCharCode(examBytes[i]);
+        }
+        const examFileBuffer = btoa(examBinary);
+        
+        setUploadProgress(prev => ({
+          ...prev,
+          [examFile.name]: { status: 'uploading', progress: 30 }
+        }));
+
+        const examFileNameWithoutExt = examFile.name.replace('.pdf', '');
+        
+        const examResult = await uploadPdfMutation.mutateAsync({
+          title: examFileNameWithoutExt,
+          pdfType: 'exam',
+          hasQuestions: true,
+          source: "manual_upload_exam",
+          category: uploadCategory || "exam",
+          subject: subject || undefined,
+          description: description || undefined,
+          fileName: examFile.name,
+          fileUrl: "",
+          fileKey: `exam-questions/${Date.now()}-${examFile.name}`,
+          fileSize: examFile.size,
+          fileBuffer: examFileBuffer,
+          keepOriginalPdf: true,
+          autoExtractInfo,
+        });
+        
+        setUploadProgress(prev => ({
+          ...prev,
+          [examFile.name]: { status: 'success', progress: 100 }
+        }));
+        successCount++;
+
+        // 上傳答案並關聯到試卷
+        const answerFile = answerPdfFile!;
+        setUploadProgress(prev => ({
+          ...prev,
+          [answerFile.name]: { status: 'uploading', progress: 0 }
+        }));
+
+        const answerArrayBuffer = await answerFile.arrayBuffer();
+        const answerBytes = new Uint8Array(answerArrayBuffer);
+        let answerBinary = '';
+        for (let i = 0; i < answerBytes.byteLength; i++) {
+          answerBinary += String.fromCharCode(answerBytes[i]);
+        }
+        const answerFileBuffer = btoa(answerBinary);
+        
+        setUploadProgress(prev => ({
+          ...prev,
+          [answerFile.name]: { status: 'uploading', progress: 30 }
+        }));
+
+        const answerFileNameWithoutExt = answerFile.name.replace('.pdf', '');
+        
+        await uploadPdfMutation.mutateAsync({
+          title: answerFileNameWithoutExt,
+          pdfType: 'answer',
+          hasQuestions: false,
+          source: "manual_upload_exam",
+          category: uploadCategory || "exam",
+          subject: subject || undefined,
+          description: description || undefined,
+          fileName: answerFile.name,
+          fileUrl: "",
+          fileKey: `exam-questions/${Date.now()}-${answerFile.name}`,
+          fileSize: answerFile.size,
+          fileBuffer: answerFileBuffer,
+          keepOriginalPdf: true,
+          autoExtractInfo,
+          relatedExamPdfId: examResult.id, // 關聯到剛才上傳的試卷
+        });
+        
+        setUploadProgress(prev => ({
+          ...prev,
+          [answerFile.name]: { status: 'success', progress: 100 }
+        }));
+        successCount++;
+
+        toast.success(`成功上傳試卷和答案，並自動建立關聯`);
+      } catch (error) {
+        console.error('[ExamQuestions] Pair upload error:', error);
+        
+        let errorMessage = '未知錯誤';
+        if (error instanceof Error) {
+          errorMessage = error.message;
+        } else if (typeof error === 'object' && error !== null && 'message' in error) {
+          errorMessage = String((error as any).message);
+        }
+        
+        toast.error(`上傳失敗：${errorMessage}`);
+        errorCount++;
+      }
+
+      // 重置狀態
+      setExamPdfFile(null);
+      setAnswerPdfFile(null);
+      setUploadProgress({});
+      refetchPdfs();
+      setIsUploadDialogOpen(false);
+      return;
+    }
 
     // 並行上傳（每次 5 個）
     const BATCH_SIZE = 5;
@@ -900,62 +1044,143 @@ export default function ExamQuestions() {
 
           <form onSubmit={handleUpload} className="flex flex-col flex-1 overflow-hidden">
             <div className="flex-1 overflow-y-auto space-y-4 py-4">
-              {/* 文件選擇 */}
+              {/* 上傳模式選擇 */}
               <div className="space-y-2">
-                <Label>PDF 檔案 *</Label>
-                <Input
-                  type="file"
-                  accept=".pdf"
-                  multiple
-                  onChange={(e) => {
-                    const fileList = e.target.files;
-                    if (fileList) {
-                      setSelectedFiles(Array.from(fileList));
-                    }
-                  }}
-                />
-                <p className="text-xs text-muted-foreground">
-                  支援批次上傳多個 PDF 檔案（建議上限 50 個）
-                </p>
-              </div>
-
-              {/* PDF 類型選擇 */}
-              <div className="space-y-2">
-                <Label>PDF 類型 *</Label>
-                <Select value={pdfType} onValueChange={(value: 'exam' | 'answer') => setPdfType(value)}>
+                <Label>上傳模式 *</Label>
+                <Select value={uploadMode} onValueChange={(value: 'single' | 'pair') => {
+                  setUploadMode(value);
+                  // 切換模式時重置狀態
+                  setSelectedFiles([]);
+                  setExamPdfFile(null);
+                  setAnswerPdfFile(null);
+                  setPdfType('exam');
+                  setRelatedExamPdfId(null);
+                }}>
                   <SelectTrigger>
-                    <SelectValue placeholder="選擇 PDF 類型" />
+                    <SelectValue placeholder="選擇上傳模式" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="exam">📝 試卷（題目）</SelectItem>
-                    <SelectItem value="answer">✅ 答案</SelectItem>
+                    <SelectItem value="single">📄 單一上傳（分別上傳試卷或答案）</SelectItem>
+                    <SelectItem value="pair">📋 配對上傳（同時上傳試卷+答案）</SelectItem>
                   </SelectContent>
                 </Select>
                 <p className="text-xs text-muted-foreground">
-                  {pdfType === 'exam' ? '上傳包含題目的試卷 PDF' : '上傳包含答案的 PDF，需要關聯到對應的試卷'}
+                  {uploadMode === 'single' ? '分別上傳試卷或答案，可事後關聯' : '一次上傳試卷和答案，系統自動建立關聯'}
                 </p>
               </div>
 
-              {/* 當選擇答案類型時，顯示試卷選擇器 */}
-              {pdfType === 'answer' && (
-                <div className="space-y-2">
-                  <Label>關聯試卷 *</Label>
-                  <Select value={relatedExamPdfId?.toString() || ''} onValueChange={(value) => setRelatedExamPdfId(value ? parseInt(value) : null)}>
-                    <SelectTrigger>
-                      <SelectValue placeholder="選擇要關聯的試卷" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {examPdfList.map((pdf) => (
-                        <SelectItem key={pdf.id} value={pdf.id.toString()}>
-                          {pdf.title}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <p className="text-xs text-muted-foreground">
-                    選擇這份答案對應的試卷，系統會在拆解時自動配對答案
-                  </p>
-                </div>
+              {/* 單一上傳模式 */}
+              {uploadMode === 'single' && (
+                <>
+                  {/* 文件選擇 */}
+                  <div className="space-y-2">
+                    <Label>PDF 檔案 *</Label>
+                    <Input
+                      type="file"
+                      accept=".pdf"
+                      multiple
+                      onChange={(e) => {
+                        const fileList = e.target.files;
+                        if (fileList) {
+                          setSelectedFiles(Array.from(fileList));
+                        }
+                      }}
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      支援批次上傳多個 PDF 檔案（建議上限 50 個，單檔上限 16MB）
+                    </p>
+                  </div>
+
+                  {/* PDF 類型選擇 */}
+                  <div className="space-y-2">
+                    <Label>PDF 類型 *</Label>
+                    <Select value={pdfType} onValueChange={(value: 'exam' | 'answer') => setPdfType(value)}>
+                      <SelectTrigger>
+                        <SelectValue placeholder="選擇 PDF 類型" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="exam">📝 試卷（題目）</SelectItem>
+                        <SelectItem value="answer">✅ 答案</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <p className="text-xs text-muted-foreground">
+                      {pdfType === 'exam' ? '上傳包含題目的試卷 PDF' : '上傳包含答案的 PDF，需要關聯到對應的試卷'}
+                    </p>
+                  </div>
+
+                  {/* 當選擇答案類型時，顯示試卷選擇器 */}
+                  {pdfType === 'answer' && (
+                    <div className="space-y-2">
+                      <Label>關聯試卷 *</Label>
+                      <Select value={relatedExamPdfId?.toString() || ''} onValueChange={(value) => setRelatedExamPdfId(value ? parseInt(value) : null)}>
+                        <SelectTrigger>
+                          <SelectValue placeholder="選擇要關聯的試卷" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {examPdfList.map((pdf) => (
+                            <SelectItem key={pdf.id} value={pdf.id.toString()}>
+                              {pdf.title}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <p className="text-xs text-muted-foreground">
+                        選擇這份答案對應的試卷，系統會在拆解時自動配對答案
+                      </p>
+                    </div>
+                  )}
+                </>
+              )}
+
+              {/* 配對上傳模式 */}
+              {uploadMode === 'pair' && (
+                <>
+                  {/* 試卷檔案選擇 */}
+                  <div className="space-y-2">
+                    <Label>試卷 PDF *</Label>
+                    <Input
+                      type="file"
+                      accept=".pdf"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) {
+                          setExamPdfFile(file);
+                        }
+                      }}
+                    />
+                    {examPdfFile && (
+                      <p className="text-xs text-green-600">
+                        ✓ 已選擇：{examPdfFile.name}
+                      </p>
+                    )}
+                    <p className="text-xs text-muted-foreground">
+                      選擇包含題目的試卷 PDF（上限 16MB）
+                    </p>
+                  </div>
+
+                  {/* 答案檔案選擇 */}
+                  <div className="space-y-2">
+                    <Label>答案 PDF *</Label>
+                    <Input
+                      type="file"
+                      accept=".pdf"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) {
+                          setAnswerPdfFile(file);
+                        }
+                      }}
+                    />
+                    {answerPdfFile && (
+                      <p className="text-xs text-green-600">
+                        ✓ 已選擇：{answerPdfFile.name}
+                      </p>
+                    )}
+                    <p className="text-xs text-muted-foreground">
+                      選擇包含答案的 PDF，系統會自動關聯到試卷（上限 16MB）
+                    </p>
+                  </div>
+                </>
               )}
 
               {/* 自動提取資訊 */}
@@ -1019,7 +1244,11 @@ export default function ExamQuestions() {
               </Button>
               <Button 
                 type="submit" 
-                disabled={uploadPdfMutation.isPending || selectedFiles.length === 0}
+                disabled={
+                  uploadPdfMutation.isPending || 
+                  (uploadMode === 'single' && selectedFiles.length === 0) ||
+                  (uploadMode === 'pair' && (!examPdfFile || !answerPdfFile))
+                }
               >
                 {uploadPdfMutation.isPending ? "上傳中..." : "上傳"}
               </Button>
