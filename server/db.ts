@@ -1491,24 +1491,28 @@ export async function getKnowledgeBasePdfs(type?: "exam" | "knowledge", category
   const db = await getDb();
   if (!db) return [];
 
-  let query = db.select().from(knowledgeBasePdfs);
-
-  // 添加類型篩選
+  // 構建查詢條件
+  const conditions = [];
   if (type) {
-    query = query.where(eq(knowledgeBasePdfs.type, type)) as any;
+    conditions.push(eq(knowledgeBasePdfs.type, type));
   }
-
-  // 添加分類篩選
   if (category) {
-    if (type) {
-      // 如果已經有 type 篩選，使用 and
-      query = query.where(eq(knowledgeBasePdfs.category, category)) as any;
-    } else {
-      query = query.where(eq(knowledgeBasePdfs.category, category)) as any;
-    }
+    conditions.push(eq(knowledgeBasePdfs.category, category));
   }
 
-  return await query.orderBy(desc(knowledgeBasePdfs.createdAt));
+  // 執行查詢
+  if (conditions.length > 0) {
+    return await db
+      .select()
+      .from(knowledgeBasePdfs)
+      .where(and(...conditions))
+      .orderBy(desc(knowledgeBasePdfs.createdAt));
+  } else {
+    return await db
+      .select()
+      .from(knowledgeBasePdfs)
+      .orderBy(desc(knowledgeBasePdfs.createdAt));
+  }
 }
 
 /**
