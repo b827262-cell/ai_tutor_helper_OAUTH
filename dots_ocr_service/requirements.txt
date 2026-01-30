@@ -1,0 +1,23 @@
+# dots.ocr 服務依賴套件
+
+# Web 框架
+fastapi==0.104.1
+uvicorn[standard]==0.24.0
+python-multipart==0.0.6
+
+# OCR 引擎
+paddleocr==2.7.0.3
+paddlepaddle-gpu==2.5.2  # 如果有 GPU
+# paddlepaddle==2.5.2  # 如果只有 CPU，請註解上面一行並取消註解這行
+
+# PDF 處理
+pdf2image==1.16.3
+PyPDF2==3.0.1
+
+# 圖片處理
+Pillow==10.1.0
+opencv-python==4.8.1.78
+
+# 其他工具
+pydantic==2.5.0
+python-dotenv==1.0.0
