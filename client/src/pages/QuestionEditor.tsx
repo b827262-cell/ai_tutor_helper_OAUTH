@@ -13,6 +13,13 @@ import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import RichTextEditor from "@/components/RichTextEditor";
 import { Loader2, ArrowLeft, ChevronDown, ChevronUp, Edit, Save, X, Check, Ban, CheckCircle2, XCircle, Scissors, Eye } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -37,6 +44,8 @@ interface Question {
   options: any;
   correctAnswer: string | null;
   explanation: string | null;
+  questionAnalysis: string | null;
+  examPointReference: string | null;
   category: string | null;
   difficulty: "easy" | "medium" | "hard";
   status: "pending" | "approved" | "rejected";
@@ -92,14 +101,30 @@ export default function QuestionEditor() {
   const [showImageCropDialog, setShowImageCropDialog] = useState(false);
   const [currentFocusedField, setCurrentFocusedField] = useState<'question' | 'explanation' | 'optionA' | 'optionB' | 'optionC' | 'optionD' | null>(null);
   
-  // 圖片上傳 mutation
+  // 篩選器狀態
+  const [filterType, setFilterType] = useState<'all' | 'multiple_choice' | 'short_answer' | 'essay'>('all');
+  const [filterAnswerStatus, setFilterAnswerStatus] = useState<'all' | 'has_answer' | 'no_answer'>('all');
+  
+  // 篩選邏輯
+  const filteredQuestions = questions?.filter(q => {
+    // 題型篩選
+    if (filterType !== 'all' && q.type !== filterType) return false;
+    // 答案狀態篩選
+    if (filterAnswerStatus === 'has_answer' && !q.correctAnswer) return false;
+    if (filterAnswerStatus === 'no_answer' && q.correctAnswer) return false;
+    return true;
+  }) || [];
+  
+  // 圖片上傳 mutationn
   const uploadImageMutation = trpc.storage.uploadImage.useMutation();
   const [editForm, setEditForm] = useState<{
     question: string;
     options: any;
     correctAnswer: string;
     explanation: string;
-  }>({ question: "", options: {}, correctAnswer: "", explanation: "" });
+    questionAnalysis: string;
+    examPointReference: string;
+  }>({ question: "", options: {}, correctAnswer: "", explanation: "", questionAnalysis: "", examPointReference: "" });
   
   // 預覽對話框
   const [isOptionPreviewOpen, setIsOptionPreviewOpen] = useState(false);
@@ -228,12 +253,14 @@ export default function QuestionEditor() {
       options: question.options || {},
       correctAnswer: question.correctAnswer || "",
       explanation: question.explanation || "",
+      questionAnalysis: question.questionAnalysis || "",
+      examPointReference: question.examPointReference || "",
     });
   };
 
   const handleCancelEdit = () => {
     setEditingQuestion(null);
-    setEditForm({ question: "", options: {}, correctAnswer: "", explanation: "" });
+    setEditForm({ question: "", options: {}, correctAnswer: "", explanation: "", questionAnalysis: "", examPointReference: "" });
   };
 
   const handleSaveEdit = () => {
@@ -245,6 +272,8 @@ export default function QuestionEditor() {
       options: editForm.options,
       correctAnswer: editForm.correctAnswer,
       explanation: editForm.explanation,
+      questionAnalysis: editForm.questionAnalysis,
+      examPointReference: editForm.examPointReference,
     });
   };
 
@@ -422,9 +451,39 @@ export default function QuestionEditor() {
 
       {/* 主要內容區域：左右分欄 */}
       <div className="flex-1 flex overflow-hidden">
-        {/* 左側：PDF 預覽 */}
-        <div className="w-1/2 border-r bg-muted/30 flex flex-col overflow-hidden">
-          <div className="border-b bg-background px-4 py-2 flex items-center justify-between flex-shrink-0">
+          {/* 右側：題目列表 */}
+      <div className="w-1/2 flex flex-col overflow-hidden">
+        {/* 篩選器 */}
+        <div className="border-b bg-background px-4 py-3 flex items-center gap-4 flex-shrink-0">
+          <span className="text-sm font-medium text-gray-700">篩選：</span>
+          <Select value={filterType} onValueChange={(value: any) => setFilterType(value)}>
+            <SelectTrigger className="w-[140px]">
+              <SelectValue placeholder="選擇題型" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">全部</SelectItem>
+              <SelectItem value="multiple_choice">選擇題</SelectItem>
+              <SelectItem value="short_answer">簡答題</SelectItem>
+              <SelectItem value="essay">申論題</SelectItem>
+            </SelectContent>
+          </Select>
+          <Select value={filterAnswerStatus} onValueChange={(value: any) => setFilterAnswerStatus(value)}>
+            <SelectTrigger className="w-[140px]">
+              <SelectValue placeholder="答案狀態" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">全部</SelectItem>
+              <SelectItem value="has_answer">有答案</SelectItem>
+              <SelectItem value="no_answer">無答案</SelectItem>
+            </SelectContent>
+          </Select>
+          <span className="text-sm text-muted-foreground">
+            共 {filteredQuestions.length} 題
+          </span>
+        </div>
+        
+        {/* 批量操作按鈕 */}
+        <div className="border-b bg-background px-4 py-3 flex items-center justify-between flex-shrink-0">
             <span className="text-sm font-medium">試題 PDF</span>
             {isCropMode && (
               <Badge variant="secondary" className="text-xs">
@@ -503,7 +562,7 @@ export default function QuestionEditor() {
           <div className="flex-1 overflow-y-auto">
             <div className="p-4 space-y-3">
               {questions && questions.length > 0 ? (
-                questions.map((question: Question) => (
+                filteredQuestions.map((question: Question) => (
                   <Card key={question.id} className="p-6 hover:shadow-lg transition-all border border-gray-200 rounded-xl">
                     {/* 題目卡片頭部 */}
                     <div className="flex items-start gap-4">
@@ -699,6 +758,42 @@ export default function QuestionEditor() {
                               <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
                                 <p className="text-sm font-semibold text-blue-900 mb-2">📝 解析</p>
                                 <div className="text-sm text-blue-800 leading-relaxed prose prose-sm max-w-none" dangerouslySetInnerHTML={{ __html: question.explanation }} />
+                              </div>
+                             )}
+                            
+                            {/* 試題評析 */}
+                            {editingQuestion === question.id ? (
+                              <div>
+                                <p className="text-sm font-medium text-gray-700 mb-2">試題評析：</p>
+                                <Textarea
+                                  value={editForm.questionAnalysis}
+                                  onChange={(e) => setEditForm(prev => ({ ...prev, questionAnalysis: e.target.value }))}
+                                  placeholder="輸入試題評析..."
+                                  className="min-h-[100px]"
+                                />
+                              </div>
+                            ) : question.questionAnalysis && (
+                              <div className="bg-purple-50 border border-purple-200 rounded-lg p-4">
+                                <p className="text-sm font-semibold text-purple-900 mb-2">📋 試題評析</p>
+                                <div className="text-sm text-purple-800 leading-relaxed whitespace-pre-wrap">{question.questionAnalysis}</div>
+                              </div>
+                            )}
+                            
+                            {/* 考點命中 */}
+                            {editingQuestion === question.id ? (
+                              <div>
+                                <p className="text-sm font-medium text-gray-700 mb-2">考點命中：</p>
+                                <Textarea
+                                  value={editForm.examPointReference}
+                                  onChange={(e) => setEditForm(prev => ({ ...prev, examPointReference: e.target.value }))}
+                                  placeholder="輸入考點命中資訊..."
+                                  className="min-h-[100px]"
+                                />
+                              </div>
+                            ) : question.examPointReference && (
+                              <div className="bg-teal-50 border border-teal-200 rounded-lg p-4">
+                                <p className="text-sm font-semibold text-teal-900 mb-2">🎯 考點命中</p>
+                                <div className="text-sm text-teal-800 leading-relaxed whitespace-pre-wrap">{question.examPointReference}</div>
                               </div>
                             )}
                             
