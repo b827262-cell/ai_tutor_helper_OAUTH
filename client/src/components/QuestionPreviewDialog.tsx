@@ -30,6 +30,9 @@ interface PreviewQuestion {
   hasImage: boolean;
   requiresDrawing: boolean;
   imageUrl?: string; // 題目圖片 URL
+  questionAnalysis?: string; // 試題評析（高點考古題專用）
+  keyPoints?: string; // 考點命中（高點考古題專用）
+  explanation?: string; // 答案解析
   validationStatus: "valid" | "incomplete" | "needs_review";
   validationIssues: string[];
   validationWarnings: string[];
@@ -381,6 +384,45 @@ export function QuestionPreviewDialog({
                             {q.correctAnswer && (
                               <div className="text-green-600">
                                 <strong>答案：</strong>{q.correctAnswer}
+                              </div>
+                            )}
+                          </div>
+                        )}
+
+                        {/* 試題評析、考點命中、答案解析（非選擇題才顯示） */}
+                        {q.type !== "multiple_choice" && (
+                          <div className="text-sm space-y-2 mt-3 pt-3 border-t">
+                            {q.questionAnalysis ? (
+                              <div>
+                                <strong className="text-blue-600">試題評析：</strong>
+                                <div className="mt-1 text-gray-700 whitespace-pre-wrap">{q.questionAnalysis}</div>
+                              </div>
+                            ) : (
+                              <div className="bg-yellow-50 border border-yellow-200 rounded p-2">
+                                <AlertTriangle className="w-4 h-4 text-yellow-600 inline mr-1" />
+                                <span className="text-yellow-700 text-xs">「試題評析」未提取，請手動補充</span>
+                              </div>
+                            )}
+                            {q.keyPoints ? (
+                              <div>
+                                <strong className="text-purple-600">考點命中：</strong>
+                                <div className="mt-1 text-gray-700 whitespace-pre-wrap">{q.keyPoints}</div>
+                              </div>
+                            ) : (
+                              <div className="bg-yellow-50 border border-yellow-200 rounded p-2">
+                                <AlertTriangle className="w-4 h-4 text-yellow-600 inline mr-1" />
+                                <span className="text-yellow-700 text-xs">「考點命中」未提取，請手動補充</span>
+                              </div>
+                            )}
+                            {q.explanation ? (
+                              <div>
+                                <strong className="text-green-600">答案解析：</strong>
+                                <div className="mt-1 text-gray-700 whitespace-pre-wrap">{q.explanation}</div>
+                              </div>
+                            ) : (
+                              <div className="bg-yellow-50 border border-yellow-200 rounded p-2">
+                                <AlertTriangle className="w-4 h-4 text-yellow-600 inline mr-1" />
+                                <span className="text-yellow-700 text-xs">「答案解析」未提取，請手動補充</span>
                               </div>
                             )}
                           </div>

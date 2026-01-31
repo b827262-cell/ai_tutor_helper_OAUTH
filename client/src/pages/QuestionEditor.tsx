@@ -739,12 +739,19 @@ export default function QuestionEditor() {
                             {/* 試題評析 */}
                             {editingQuestion === question.id ? (
                               <div>
-                                <p className="text-sm font-medium text-gray-700 mb-2">試題評析：</p>
+                                <div className="flex items-center justify-between mb-2">
+                                  <p className="text-sm font-medium text-gray-700">試題評析：</p>
+                                  {!editForm.questionAnalysis && (
+                                    <span className="text-xs text-yellow-600 bg-yellow-50 px-2 py-1 rounded">
+                                      ⚠️ 未提取，請手動補充
+                                    </span>
+                                  )}
+                                </div>
                                 <Textarea
                                   value={editForm.questionAnalysis}
                                   onChange={(e) => setEditForm(prev => ({ ...prev, questionAnalysis: e.target.value }))}
                                   placeholder="輸入試題評析..."
-                                  className="min-h-[100px]"
+                                  className={`min-h-[100px] ${!editForm.questionAnalysis ? 'border-yellow-300 bg-yellow-50/50' : ''}`}
                                 />
                               </div>
                             ) : question.questionAnalysis && (
@@ -757,12 +764,19 @@ export default function QuestionEditor() {
                             {/* 考點命中 */}
                             {editingQuestion === question.id ? (
                               <div>
-                                <p className="text-sm font-medium text-gray-700 mb-2">考點命中：</p>
+                                <div className="flex items-center justify-between mb-2">
+                                  <p className="text-sm font-medium text-gray-700">考點命中：</p>
+                                  {!editForm.keyPoints && (
+                                    <span className="text-xs text-yellow-600 bg-yellow-50 px-2 py-1 rounded">
+                                      ⚠️ 未提取，請手動補充
+                                    </span>
+                                  )}
+                                </div>
                                 <Textarea
                                   value={editForm.keyPoints}
                                   onChange={(e) => setEditForm(prev => ({ ...prev, keyPoints: e.target.value }))}
                                   placeholder="輸入考點命中資訊..."
-                                  className="min-h-[100px]"
+                                  className={`min-h-[100px] ${!editForm.keyPoints ? 'border-yellow-300 bg-yellow-50/50' : ''}`}
                                 />
                               </div>
                             ) : question.keyPoints && (

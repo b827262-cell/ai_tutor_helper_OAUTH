@@ -2571,6 +2571,9 @@ ${answerTextContent}
           pdfId: input.pdfId,
           pdfTitle: pdf.title,
           category: pdf.category || "未分類",
+          questionAnalysis: q.questionAnalysis || "",
+          keyPoints: q.keyPoints || "",
+          explanation: q.explanation || "",
         }));
         
         console.log(`[extractQuestions] 準備預覽數據：${previewQuestions.length} 道題目`);
@@ -3164,6 +3167,9 @@ ${answerTextContent}
               pdfId: pdfId,
               pdfTitle: pdf.title, // 添加 PDF 標題
               category: pdf.category || "未分類",
+              questionAnalysis: q.questionAnalysis || "",
+              keyPoints: q.keyPoints || "",
+              explanation: q.explanation || "",
             }));
 
             allPreviewQuestions.push(...previewQuestions);

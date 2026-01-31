@@ -5,6 +5,31 @@ import { int, mysqlEnum, mysqlTable, text, timestamp, varchar, json, index, tiny
  * 核心概念：conversations (對話會話) -> messages (訊息) -> files (附件)
  */
 
+// ==================== 拆解日誌表 ====================
+export const extractionLogs = mysqlTable("extraction_logs", {
+  id: int("id").autoincrement().primaryKey(),
+  pdfId: int("pdfId").notNull(), // 關聯的 PDF ID
+  pdfTitle: varchar("pdfTitle", { length: 500 }), // PDF 標題（快速查詢）
+  
+  // LLM 輸出資訊
+  llmRawOutput: text("llmRawOutput"), // LLM 原始 JSON 輸出
+  questionsExtracted: int("questionsExtracted").default(0), // 提取的題目數量
+  
+  // 執行狀態
+  status: mysqlEnum("status", ["success", "partial", "failed"]).default("success").notNull(),
+  errorMessage: text("errorMessage"), // 錯誤訊息（如果有）
+  
+  // 時間記錄
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  executionTime: int("executionTime"), // 執行時間（毫秒）
+}, (table) => ({
+  pdfIdIdx: index("pdfId_idx").on(table.pdfId),
+  createdAtIdx: index("createdAt_idx").on(table.createdAt),
+}));
+
+export type ExtractionLog = typeof extractionLogs.$inferSelect;
+export type InsertExtractionLog = typeof extractionLogs.$inferInsert;
+
 // ==================== 使用者表 ====================
 export const users = mysqlTable("users", {
   id: int("id").autoincrement().primaryKey(),
