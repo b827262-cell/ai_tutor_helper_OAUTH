@@ -166,10 +166,13 @@ class CloudUploader:
                 if progress_callback:
                     progress_callback(f"上傳中... (嘗試 {attempt + 1}/{self.max_retries})", 50)
                 
+                # 轉換資料格式以符合雲端 API
+                api_data = self._convert_to_api_format(data)
+                
                 # 發送請求
                 response = requests.post(
                     f"{self.api_endpoint}/knowledge.upload",
-                    json=data,
+                    json=api_data,
                     headers=self._get_headers(),
                     timeout=self.timeout
                 )
@@ -273,11 +276,61 @@ class CloudUploader:
         
         return self._upload_direct(data, progress_callback)
     
+    def _convert_to_api_format(self, data: Dict) -> Dict:
+        """
+        轉換資料格式以符合雲端 API
+        
+        從舊格式：
+        {
+            "title": str,
+            "type": str,
+            "category": str,
+            "vectorIndexData": [{"chunk_id": int, "text": str, "embedding": list, ...}]
+        }
+        
+        轉換為新格式：
+        {
+            "apiKey": str,
+            "documentId": str,
+            "documentTitle": str,
+            "documentType": str,
+            "chunks": [{"text": str, "embedding": list, "index": int, "metadata": dict}]
+        }
+        """
+        # 基本資訊
+        api_data = {
+            "apiKey": self.api_key,
+            "documentId": data.get("fileName", "").replace(".pdf", ""),
+            "documentTitle": data.get("title", ""),
+            "documentType": data.get("category", "unknown"),
+            "embeddingModel": "paraphrase-multilingual-MiniLM-L12-v2",
+        }
+        
+        # 轉換向量索引資料
+        chunks = []
+        vector_index_data = data.get("vectorIndexData", [])
+        
+        if vector_index_data:
+            for chunk_data in vector_index_data:
+                chunk = {
+                    "text": chunk_data.get("text", ""),
+                    "embedding": chunk_data.get("embedding", []),
+                    "index": chunk_data.get("chunk_id", 0),
+                    "metadata": {
+                        "page_number": chunk_data.get("metadata", {}).get("page_number"),
+                        "char_count": chunk_data.get("char_count"),
+                    }
+                }
+                chunks.append(chunk)
+        
+        api_data["chunks"] = chunks
+        
+        return api_data
+    
     def _get_headers(self) -> Dict[str, str]:
         """取得請求標頭"""
         return {
             "Content-Type": "application/json",
-            "Authorization": f"Bearer {self.api_key}",
             "User-Agent": "AITutorGUI/1.0"
         }
     
