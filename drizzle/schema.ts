@@ -616,6 +616,8 @@ export const questionBank = mysqlTable("question_bank", {
   options: json("options"), // 選項（JSON 格式，僅多選題需要）
   correctAnswer: text("correctAnswer"), // 正確答案（選填）
   explanation: text("explanation"), // 解析
+  questionAnalysis: text("questionAnalysis"), // 試題評析（高點考古題專用）
+  keyPoints: text("keyPoints"), // 考點命中（高點考古題專用）
   
   // 分類和標籤
   category: varchar("category", { length: 100 }), // 類科（法律、會計等）

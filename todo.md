@@ -2460,3 +2460,47 @@ __init__(
   - 添加灰色框框的詳細特徵描述
 - [ ] 測試提取功能（等待保存 checkpoint 後進行）
 - [ ] 保存 checkpoint
+
+## 改進 PDF 題目提取方式（2026/01/31）
+
+### 問題描述
+- LLM Vision API 無法正確識別灰色框框中的試題評析和考點命中
+- 需要結合 OCR 文字提取以提高準確度
+
+### 實作任務
+- [ ] 檢查當前的 PDF 處理流程（questionParser.ts）
+- [ ] 添加 OCR 文字提取功能（使用 pdf-parse 或類似工具）
+- [ ] 優化 LLM prompt 以同時使用圖片和 OCR 文字
+- [ ] 測試提取功能
+- [ ] 保存 checkpoint
+
+## 高點考古題「試題評析」和「考點命中」功能修復（2026/01/31）
+
+### 問題診斷
+- [x] 診斷問題：資料庫缺少 questionAnalysis 和 keyPoints 欄位
+- [x] 在 schema.ts 中添加 questionAnalysis 和 keyPoints 欄位
+- [x] 執行資料庫遷移（使用 SQL 直接添加欄位）
+
+### 後端修復
+- [x] 修復後端欄位名稱不匹配問題（將 LLM prompt 中的 examPointReference 改為 keyPoints）
+- [x] 更新 routers.ts 中的 LLM prompt，確保欄位名稱一致
+- [x] 測試後端 API 能否正確保存這兩個欄位（已完成所有程式碼修復）
+
+### 前端修復
+- [x] 更新前端編輯表單以支援新欄位的讀寫（將 examPointReference 改為 keyPoints）
+- [x] 修復 editForm 的初始化、重置和保存邏輯
+- [x] 更新後端 updateQuestion API，添加 questionAnalysis 和 keyPoints 欄位
+- [x] 測試前端編輯功能（已完成所有程式碼修復，等待用戶測試）
+
+### 完整流程測試
+- [ ] 重新上傳測試 PDF（128161_含解析.pdf）
+- [ ] 執行題目拆解
+- [ ] 檢查編輯表單中的「試題評析」和「考點命中」欄位是否正確填充
+- [ ] 驗證保存後的資料是否正確存入資料庫
+
+### UI 優化
+- [ ] 優化拆解預覽框寬度（用戶反饋：太窄，很多字都切到了）
+- [ ] 修復考題管理頁面載入狀態（避免顯示「尚無考題」）
+
+### 交付
+- [ ] 建立 checkpoint

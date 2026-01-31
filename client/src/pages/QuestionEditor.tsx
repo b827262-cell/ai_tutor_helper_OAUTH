@@ -100,8 +100,8 @@ export default function QuestionEditor() {
     correctAnswer: string;
     explanation: string;
     questionAnalysis: string;
-    examPointReference: string;
-  }>({ question: "", options: {}, correctAnswer: "", explanation: "", questionAnalysis: "", examPointReference: "" });
+    keyPoints: string;
+  }>({ question: "", options: {}, correctAnswer: "", explanation: "", questionAnalysis: "", keyPoints: "" });
   
   // 預覽對話框
   const [isOptionPreviewOpen, setIsOptionPreviewOpen] = useState(false);
@@ -231,7 +231,7 @@ export default function QuestionEditor() {
       correctAnswer: question.correctAnswer || "",
       explanation: question.explanation || "",
       questionAnalysis: question.questionAnalysis || "",
-      examPointReference: question.examPointReference || "",
+      keyPoints: question.keyPoints || "",
     });
     // 自動展開以顯示所有編輯欄位
     const newExpanded = new Set(expandedQuestions);
@@ -241,7 +241,7 @@ export default function QuestionEditor() {
 
   const handleCancelEdit = () => {
     setEditingQuestion(null);
-    setEditForm({ question: "", options: {}, correctAnswer: "", explanation: "", questionAnalysis: "", examPointReference: "" });
+    setEditForm({ question: "", options: {}, correctAnswer: "", explanation: "", questionAnalysis: "", keyPoints: "" });
   };
 
   const handleSaveEdit = () => {
@@ -254,7 +254,7 @@ export default function QuestionEditor() {
       correctAnswer: editForm.correctAnswer,
       explanation: editForm.explanation,
       questionAnalysis: editForm.questionAnalysis,
-      examPointReference: editForm.examPointReference,
+      keyPoints: editForm.keyPoints,
     });
   };
 
@@ -268,7 +268,7 @@ export default function QuestionEditor() {
       correctAnswer: editForm.correctAnswer,
       explanation: editForm.explanation,
       questionAnalysis: editForm.questionAnalysis,
-      examPointReference: editForm.examPointReference,
+      keyPoints: editForm.keyPoints,
     }, {
       onSuccess: () => {
         // 保存成功後自動開啟預覽
@@ -759,16 +759,16 @@ export default function QuestionEditor() {
                               <div>
                                 <p className="text-sm font-medium text-gray-700 mb-2">考點命中：</p>
                                 <Textarea
-                                  value={editForm.examPointReference}
-                                  onChange={(e) => setEditForm(prev => ({ ...prev, examPointReference: e.target.value }))}
+                                  value={editForm.keyPoints}
+                                  onChange={(e) => setEditForm(prev => ({ ...prev, keyPoints: e.target.value }))}
                                   placeholder="輸入考點命中資訊..."
                                   className="min-h-[100px]"
                                 />
                               </div>
-                            ) : question.examPointReference && (
+                            ) : question.keyPoints && (
                               <div className="bg-teal-50 border border-teal-200 rounded-lg p-4">
                                 <p className="text-sm font-semibold text-teal-900 mb-2">🎯 考點命中</p>
-                                <div className="text-sm text-teal-800 leading-relaxed whitespace-pre-wrap">{question.examPointReference}</div>
+                                <div className="text-sm text-teal-800 leading-relaxed whitespace-pre-wrap">{question.keyPoints}</div>
                               </div>
                             )}
                             
@@ -1107,10 +1107,10 @@ export default function QuestionEditor() {
               )}
 
               {/* 考點命中 */}
-              {previewQuestion.examPointReference && (
+              {previewQuestion.keyPoints && (
                 <div className="p-6 bg-indigo-50 border-2 border-indigo-200 rounded-lg">
                   <div className="font-bold text-indigo-800 mb-3 text-lg">考點命中：</div>
-                  <div className="text-base leading-relaxed whitespace-pre-wrap text-gray-800">{previewQuestion.examPointReference}</div>
+                  <div className="text-base leading-relaxed whitespace-pre-wrap text-gray-800">{previewQuestion.keyPoints}</div>
                 </div>
               )}
             </div>
