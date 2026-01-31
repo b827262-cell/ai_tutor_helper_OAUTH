@@ -5,10 +5,11 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
-import { Copy, RefreshCw, Loader2, Upload, Clock } from "lucide-react";
+import { Copy, RefreshCw, Loader2, Upload, Clock, TestTube } from "lucide-react";
 
 export function CloudKnowledgeBaseConfig() {
   const [isGenerating, setIsGenerating] = useState(false);
+  const [isTesting, setIsTesting] = useState(false);
 
   // 獲取當前配置
   const { data: configData, refetch } = trpc.cloudKnowledgeBase.getConfig.useQuery();
@@ -48,6 +49,67 @@ export function CloudKnowledgeBaseConfig() {
   const handleCopyToClipboard = (text: string, label: string) => {
     navigator.clipboard.writeText(text);
     toast.success(`${label}已複製到剪貼簿`);
+  };
+
+  const handleTestVectorSearch = async () => {
+    if (!config) {
+      toast.error("請先生成 API 金鑰");
+      return;
+    }
+
+    setIsTesting(true);
+    try {
+      // 使用 tRPC 調用後端 API 上傳測試數據
+      const testData = {
+        apiKey: config.apiKey,
+        documentId: "test-doc-" + Date.now(),
+        documentTitle: "民法總則測試講義",
+        documentSource: "測試來源",
+        embeddingModel: "text-embedding-3-small",
+        chunks: [
+          {
+            text: "民法的無效是指法律行為自始、確定、當然不發生效力。無效的法律行為，任何人都可以主張其無效，不受時間限制。常見的無效原因包括：違反強制規定、違反公序良俗、標的不能等。",
+            embedding: [], // 將由後端生成
+            index: 0,
+            metadata: { page: 1, chapter: "第一章 法律行為" }
+          },
+          {
+            text: "民法的撤銷是指法律行為因意思表示有瑕疵，得由當事人撤銷。撤銷權的行使有除斥期間的限制，通常為一年。常見的撤銷原因包括：錯誤、詐欺、脅迫等。撤銷後，法律行為溯及既往失效。",
+            embedding: [],
+            index: 1,
+            metadata: { page: 2, chapter: "第一章 法律行為" }
+          },
+          {
+            text: "民法第88條規定：「意思表示之內容有錯誤，或表意人若知其事情即不為意思表示者，表意人得將其意思表示撤銷之。但以其錯誤或不知事情，非由表意人自己之過失者為限。」",
+            embedding: [],
+            index: 2,
+            metadata: { page: 3, chapter: "第一章 法律行為", article: "第88條" }
+          }
+        ]
+      };
+
+      // 調用後端 API 上傳數據
+      const response = await fetch(`${window.location.origin}/api/trpc/cloudKnowledgeBase.uploadChunks`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(testData)
+      });
+
+      if (response.ok) {
+        toast.success("測試數據上傳成功！");
+        toast.info("請前往 AI 對話頁面，提問：「什麼是民法的無效和撤銷？有什麼差別？」");
+        refetch(); // 重新獲取配置和統計
+      } else {
+        const error = await response.json();
+        toast.error(`上傳失敗：${error.message || '未知錯誤'}`);
+      }
+    } catch (error: any) {
+      toast.error(`測試失敗：${error.message}`);
+    } finally {
+      setIsTesting(false);
+    }
   };
 
   // 獲取 API 端點 URL
@@ -118,24 +180,41 @@ export function CloudKnowledgeBaseConfig() {
               </div>
 
               {/* 重新生成按鈕 */}
-              <Button
-                variant="outline"
-                onClick={handleGenerateApiKey}
-                disabled={isGenerating}
-                className="w-full"
-              >
-                {isGenerating ? (
-                  <>
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                    生成中...
-                  </>
-                ) : (
-                  <>
-                    <RefreshCw className="mr-2 h-4 w-4" />
-                    重新生成金鑰
-                  </>
-                )}
-              </Button>
+              <div className="grid grid-cols-2 gap-2">
+                <Button
+                  variant="outline"
+                  onClick={handleGenerateApiKey}
+                  disabled={isGenerating}
+                >
+                  {isGenerating ? (
+                    <>
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      生成中...
+                    </>
+                  ) : (
+                    <>
+                      <RefreshCw className="mr-2 h-4 w-4" />
+                      重新生成金鑰
+                    </>
+                  )}
+                </Button>
+                <Button
+                  onClick={handleTestVectorSearch}
+                  disabled={isTesting}
+                >
+                  {isTesting ? (
+                    <>
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      測試中...
+                    </>
+                  ) : (
+                    <>
+                      <TestTube className="mr-2 h-4 w-4" />
+                      測試向量搜索
+                    </>
+                  )}
+                </Button>
+              </div>
             </>
           ) : (
             <div className="text-center py-8">

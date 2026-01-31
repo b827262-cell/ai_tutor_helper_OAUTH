@@ -5281,7 +5281,7 @@ ${pdf.extractedContent.substring(0, 3000)}
         embeddingModel: z.string().optional(),
         chunks: z.array(z.object({
           text: z.string(),
-          embedding: z.array(z.number()),
+          embedding: z.array(z.number()).optional(), // 支援空陣列，後端自動生成
           index: z.number().optional(),
           metadata: z.any().optional(),
         })),
@@ -5298,12 +5298,21 @@ ${pdf.extractedContent.substring(0, 3000)}
         
         // 批次插入 chunks
         const insertedChunks = [];
+        const { generateEmbedding } = await import('./embeddingHelper');
+        
         for (let i = 0; i < input.chunks.length; i++) {
           const chunk = input.chunks[i];
           const chunkHash = require('crypto')
             .createHash('sha256')
             .update(chunk.text)
             .digest('hex');
+          
+          // 如果沒有提供 embedding，則自動生成
+          let embedding = chunk.embedding;
+          if (!embedding || embedding.length === 0) {
+            console.log(`[Upload] Generating embedding for chunk ${i}...`);
+            embedding = await generateEmbedding(chunk.text);
+          }
           
           const chunkId = await db.createKnowledgeChunk({
             userId,
@@ -5313,8 +5322,8 @@ ${pdf.extractedContent.substring(0, 3000)}
             chunkText: chunk.text,
             chunkIndex: chunk.index ?? i,
             chunkHash,
-            embedding: JSON.stringify(chunk.embedding),
-            embeddingModel: input.embeddingModel || null,
+            embedding: JSON.stringify(embedding),
+            embeddingModel: input.embeddingModel || 'text-embedding-3-small',
             metadata: chunk.metadata ? JSON.stringify(chunk.metadata) : null,
             uploadBatchId,
           });

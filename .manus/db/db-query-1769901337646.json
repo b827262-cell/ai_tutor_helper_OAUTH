@@ -1,0 +1,9 @@
+{
+  "query": "DROP TABLE IF EXISTS cloud_knowledge_base_config;\n\nCREATE TABLE `cloud_knowledge_base_config` (\n  `id` INT AUTO_INCREMENT PRIMARY KEY,\n  `userId` INT NOT NULL,\n  `apiKey` VARCHAR(64) NOT NULL UNIQUE,\n  `isActive` TINYINT NOT NULL DEFAULT 1,\n  `totalUploads` INT DEFAULT 0,\n  `totalChunks` INT DEFAULT 0,\n  `createdAt` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,\n  `lastUsedAt` TIMESTAMP NULL,\n  INDEX `userId_idx` (`userId`),\n  INDEX `apiKey_idx` (`apiKey`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute DROP TABLE IF EXISTS cloud_knowledge_base_config;\n\nCREATE TABLE `cloud_knowledge_base_config` (\n  `id` INT AUTO_INCREMENT PRIMARY KEY,\n  `userId` INT NOT NULL,\n  `apiKey` VARCHAR(64) NOT NULL UNIQUE,\n  `isActive` TINYINT NOT NULL DEFAULT 1,\n  `totalUploads` INT DEFAULT 0,\n  `totalChunks` INT DEFAULT 0,\n  `createdAt` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,\n  `lastUsedAt` TIMESTAMP NULL,\n  INDEX `userId_idx` (`userId`),\n  INDEX `apiKey_idx` (`apiKey`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 2603
+}

@@ -1,0 +1,9 @@
+{
+  "query": "DROP TABLE IF EXISTS knowledge_chunks;\n\nCREATE TABLE `knowledge_chunks` (\n  `id` INT AUTO_INCREMENT PRIMARY KEY,\n  `userId` INT NOT NULL,\n  `documentId` VARCHAR(255) NOT NULL,\n  `documentTitle` VARCHAR(500) NOT NULL,\n  `documentType` VARCHAR(100) NULL,\n  `chunkText` TEXT NOT NULL,\n  `chunkIndex` INT NOT NULL,\n  `chunkHash` VARCHAR(64) NOT NULL,\n  `embedding` JSON NOT NULL,\n  `embeddingModel` VARCHAR(100) NOT NULL,\n  `metadata` JSON NULL,\n  `uploadBatchId` VARCHAR(255) NOT NULL,\n  `createdAt` BIGINT NOT NULL,\n  INDEX `idx_userId` (`userId`),\n  INDEX `idx_documentId` (`documentId`),\n  INDEX `idx_uploadBatchId` (`uploadBatchId`),\n  UNIQUE KEY `unique_chunk` (`userId`, `documentId`, `chunkHash`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute DROP TABLE IF EXISTS knowledge_chunks;\n\nCREATE TABLE `knowledge_chunks` (\n  `id` INT AUTO_INCREMENT PRIMARY KEY,\n  `userId` INT NOT NULL,\n  `documentId` VARCHAR(255) NOT NULL,\n  `documentTitle` VARCHAR(500) NOT NULL,\n  `documentType` VARCHAR(100) NULL,\n  `chunkText` TEXT NOT NULL,\n  `chunkIndex` INT NOT NULL,\n  `chunkHash` VARCHAR(64) NOT NULL,\n  `embedding` JSON NOT NULL,\n  `embeddingModel` VARCHAR(100) NOT NULL,\n  `metadata` JSON NULL,\n  `uploadBatchId` VARCHAR(255) NOT NULL,\n  `createdAt` BIGINT NOT NULL,\n  INDEX `idx_userId` (`userId`),\n  INDEX `idx_documentId` (`documentId`),\n  INDEX `idx_uploadBatchId` (`uploadBatchId`),\n  UNIQUE KEY `unique_chunk` (`userId`, `documentId`, `chunkHash`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 2311
+}
