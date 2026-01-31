@@ -1,4 +1,5 @@
 import { z } from "zod";
+import crypto from "crypto";
 import { COOKIE_NAME } from "@shared/const";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
@@ -5294,7 +5295,7 @@ ${pdf.extractedContent.substring(0, 3000)}
         }
         
         const userId = config.userId;
-        const uploadBatchId = require('crypto').randomBytes(16).toString('hex');
+        const uploadBatchId = crypto.randomBytes(16).toString('hex');
         
         // 批次插入 chunks
         const insertedChunks = [];
@@ -5302,7 +5303,7 @@ ${pdf.extractedContent.substring(0, 3000)}
         
         for (let i = 0; i < input.chunks.length; i++) {
           const chunk = input.chunks[i];
-          const chunkHash = require('crypto')
+          const chunkHash = crypto
             .createHash('sha256')
             .update(chunk.text)
             .digest('hex');
