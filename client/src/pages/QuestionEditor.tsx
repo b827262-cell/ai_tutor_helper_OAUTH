@@ -233,6 +233,10 @@ export default function QuestionEditor() {
       questionAnalysis: question.questionAnalysis || "",
       examPointReference: question.examPointReference || "",
     });
+    // 自動展開以顯示所有編輯欄位
+    const newExpanded = new Set(expandedQuestions);
+    newExpanded.add(question.id);
+    setExpandedQuestions(newExpanded);
   };
 
   const handleCancelEdit = () => {
