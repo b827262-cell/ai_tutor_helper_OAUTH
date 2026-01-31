@@ -99,7 +99,9 @@ export default function QuestionEditor() {
     options: any;
     correctAnswer: string;
     explanation: string;
-  }>({ question: "", options: {}, correctAnswer: "", explanation: "" });
+    questionAnalysis: string;
+    examPointReference: string;
+  }>({ question: "", options: {}, correctAnswer: "", explanation: "", questionAnalysis: "", examPointReference: "" });
   
   // 預覽對話框
   const [isOptionPreviewOpen, setIsOptionPreviewOpen] = useState(false);
@@ -228,12 +230,14 @@ export default function QuestionEditor() {
       options: question.options || {},
       correctAnswer: question.correctAnswer || "",
       explanation: question.explanation || "",
+      questionAnalysis: question.questionAnalysis || "",
+      examPointReference: question.examPointReference || "",
     });
   };
 
   const handleCancelEdit = () => {
     setEditingQuestion(null);
-    setEditForm({ question: "", options: {}, correctAnswer: "", explanation: "" });
+    setEditForm({ question: "", options: {}, correctAnswer: "", explanation: "", questionAnalysis: "", examPointReference: "" });
   };
 
   const handleSaveEdit = () => {
@@ -245,6 +249,8 @@ export default function QuestionEditor() {
       options: editForm.options,
       correctAnswer: editForm.correctAnswer,
       explanation: editForm.explanation,
+      questionAnalysis: editForm.questionAnalysis,
+      examPointReference: editForm.examPointReference,
     });
   };
 
@@ -702,12 +708,60 @@ export default function QuestionEditor() {
                               </div>
                             )}
                             
-                            {/* 簡答題/申論題的答案 */}
-                            {(question.type === "short_answer" || question.type === "essay") && question.correctAnswer && (
-                              <div className="bg-green-50 border border-green-200 rounded-lg p-4">
-                                <p className="text-sm font-semibold text-green-900 mb-2">✓ 參考答案</p>
-                                <p className="text-sm text-green-800 leading-relaxed">{question.correctAnswer}</p>
+                            {/* 試題評析 */}
+                            {editingQuestion === question.id ? (
+                              <div>
+                                <p className="text-sm font-medium text-gray-700 mb-2">試題評析：</p>
+                                <Textarea
+                                  value={editForm.questionAnalysis}
+                                  onChange={(e) => setEditForm(prev => ({ ...prev, questionAnalysis: e.target.value }))}
+                                  placeholder="輸入試題評析..."
+                                  className="min-h-[100px]"
+                                />
                               </div>
+                            ) : question.questionAnalysis && (
+                              <div className="bg-amber-50 border border-amber-200 rounded-lg p-4">
+                                <p className="text-sm font-semibold text-amber-900 mb-2">💡 試題評析</p>
+                                <div className="text-sm text-amber-800 leading-relaxed whitespace-pre-wrap">{question.questionAnalysis}</div>
+                              </div>
+                            )}
+                            
+                            {/* 考點命中 */}
+                            {editingQuestion === question.id ? (
+                              <div>
+                                <p className="text-sm font-medium text-gray-700 mb-2">考點命中：</p>
+                                <Textarea
+                                  value={editForm.examPointReference}
+                                  onChange={(e) => setEditForm(prev => ({ ...prev, examPointReference: e.target.value }))}
+                                  placeholder="輸入考點命中資訊..."
+                                  className="min-h-[100px]"
+                                />
+                              </div>
+                            ) : question.examPointReference && (
+                              <div className="bg-teal-50 border border-teal-200 rounded-lg p-4">
+                                <p className="text-sm font-semibold text-teal-900 mb-2">🎯 考點命中</p>
+                                <div className="text-sm text-teal-800 leading-relaxed whitespace-pre-wrap">{question.examPointReference}</div>
+                              </div>
+                            )}
+                            
+                            {/* 簡答題/申論題的答案 */}
+                            {(question.type === "short_answer" || question.type === "essay") && (
+                              editingQuestion === question.id ? (
+                                <div>
+                                  <p className="text-sm font-medium text-gray-700 mb-2">參考答案：</p>
+                                  <Textarea
+                                    value={editForm.correctAnswer}
+                                    onChange={(e) => setEditForm(prev => ({ ...prev, correctAnswer: e.target.value }))}
+                                    placeholder="輸入參考答案..."
+                                    className="min-h-[150px]"
+                                  />
+                                </div>
+                              ) : question.correctAnswer && (
+                                <div className="bg-green-50 border border-green-200 rounded-lg p-4">
+                                  <p className="text-sm font-semibold text-green-900 mb-2">✓ 參考答案</p>
+                                  <div className="text-sm text-green-800 leading-relaxed whitespace-pre-wrap">{question.correctAnswer}</div>
+                                </div>
+                              )
                             )}
                           </div>
                         )}
