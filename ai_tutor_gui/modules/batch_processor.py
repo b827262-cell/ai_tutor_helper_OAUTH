@@ -292,7 +292,7 @@ class BatchProcessor:
             result = self.ocr_processor.process_file(
                 file_path=file.file_path,
                 output_formats=[OCRFormat(self.config.output_format)],
-                progress_callback=lambda msg, pct: self._update_file_progress(file, pct)
+                progress_callback=lambda msg, pct: self._update_file_progress(file, pct, msg)
             )
             
             if not result.get("success"):
