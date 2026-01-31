@@ -27,6 +27,8 @@ export interface ParsedQuestion {
   }[];
   answer?: string;
   explanation?: string;
+  questionAnalysis?: string;    // 試題評析（高點考古題專用）
+  examPointReference?: string;  // 考點命中（高點考古題專用）
   score?: number;
   // 題組相關欄位
   isGroupQuestion?: boolean;    // 是否為題組
@@ -88,6 +90,13 @@ export async function parseQuestionsFromImages(imageUrls: string[], text?: strin
    - 複選題：答案為多個選項（如 "AB" 或 "A,B"）
    - 填空題：答案為填入的文字
    - 如果 PDF 中沒有答案，answer 欄位留空
+
+6. **試題評析和考點命中提取**（高點考古題專用）：
+   - **試題評析**：通常出現在灰色框框中，標題為「試題評析」，包含對題目的分析和解題思路
+   - **考點命中**：通常出現在灰色框框中，標題為「考點命中」，列出相關的法條、考點或參考資料
+   - 這些內容通常位於題目下方或答案解析附近，請仔細識別並提取
+   - 如果找到這些內容，分別填入 questionAnalysis 和 examPointReference 欄位
+   - 如果沒有找到，這兩個欄位留空
 
 ## 題組結構識別（極度重要！）
 
@@ -162,6 +171,8 @@ export async function parseQuestionsFromImages(imageUrls: string[], text?: strin
       ],
       "answer": "C",
       "explanation": "在家看電視不是公民參與的方式",
+      "questionAnalysis": "",
+      "examPointReference": "",
       "score": 2,
       "hasImage": false,
       "imageDescription": "",
@@ -178,7 +189,9 @@ export async function parseQuestionsFromImages(imageUrls: string[], text?: strin
         {"label": "D", "content": "政府", "hasImage": false}
       ],
       "answer": "C",
-      "explanation": "憲法第2條規定：中華民國之主權屬於國民全體",
+      "explanation": "憂法的2條規定：中華民國之主權屬於國民全體",
+      "questionAnalysis": "",
+      "examPointReference": "",
       "score": 2,
       "hasImage": false,
       "imageDescription": "",
@@ -253,6 +266,8 @@ export async function parseQuestionsFromImages(imageUrls: string[], text?: strin
                     },
                     answer: { type: "string" },
                     explanation: { type: "string" },
+                    questionAnalysis: { type: "string" },
+                    examPointReference: { type: "string" },
                     score: { type: "number" },
                     hasImage: { type: "boolean" },
                     imageDescription: { type: "string" },
@@ -440,6 +455,8 @@ export async function parseQuestionsFromText(text: string): Promise<ParseResult>
                     },
                     answer: { type: "string" },
                     explanation: { type: "string" },
+                    questionAnalysis: { type: "string" },
+                    examPointReference: { type: "string" },
                     score: { type: "number" },
                     hasImage: { type: "boolean" },
                     imageDescription: { type: "string" },

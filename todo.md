@@ -2393,3 +2393,17 @@ __init__(
 - [x] 修改 handleStartEdit 函數，點擊編輯時自動展開顯示所有欄位
 - [ ] 測試編輯功能（上傳 PDF → 拆解 → 編輯 → 保存）
 - [ ] 驗證 PDF 標題是否正確顯示
+
+## LLM Prompt 優化（2026/01/31）
+
+### 問題描述
+- PDF 中的試題評析和考點命中內容（灰色框框）沒有被自動提取到編輯欄位中
+- 需要優化 LLM prompt 以識別並提取這些特殊格式的內容
+
+### 實作任務
+- [x] 檢查當前 LLM prompt 的提取邏輯（questionParser.ts）
+- [x] 優化 prompt 以識別灰色框框內的「試題評析」和「考點命中」內容
+- [x] 在 ParsedQuestion 接口中添加 questionAnalysis 和 examPointReference 欄位
+- [x] 在 JSON schema 中添加這兩個欄位
+- [ ] 測試提取功能（上傳 PDF → 拆解 → 檢查欄位是否自動填充）
+- [ ] 驗證提取準確度
