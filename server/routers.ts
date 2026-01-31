@@ -2444,19 +2444,17 @@ export const appRouter = router({
   "optionB": "陳醫師醫術精湛",
   "optionC": "用極端負面的評論",
   "optionD": "聽聞親人驟逝的噴耗"
-}
-
-**範例 2：高點考古題申論題（包含試題評析和考點命中）**
+**範例 2：高點考古題申論題**
 如果 PDF 內容是：
 """
 一、請說明跨域治理的法制上可能的合作阻礙與可能的解決途徑？（25分）
 
 試題評析 題，相信各位考生可以知道，典試委員想要的是「接近實務」的答案，因此，請把課本的內容當作參
 考，針對法制規範進行剖析與提出解決方式。
-1.《地方政府與政治（含地方自治概要）解題完全制霸》，高點文化出版，方彥鈞編著，頁2-25~2-29。
+1.《地方政府與政治（含地方自治概要）解題完全制霸》，高點文化出版，方彥鈞編著，頁 2-25~2-29。
 考點命中 2.《高點‧高上地方政府與政治總複習講義》第一回，方彥鈞編撰，第2堂課。
-3.《地方政府與政治申論高分方程式》Law說微課，第5與6堂課，方彥鈞編授。
-4.《地方政府與政治（含地方自治概要）重點整理》，高點文化出版，方彥鈞編著，頂11-16~11-18。
+3.《地方政府與政治申論高分方程式》Law說微課，第5與 6堂課，方彥鈞編授。
+4.《地方政府與政治（含地方自治概要）重點整理》，高點文化出版，方彥鈞編著，頂 11-16~11-18。
 答：
 當今公共事務更為複雜且涉及的範圍愈來愈廣，許多事項已非單一地方政府能夠解決...
 """
@@ -2468,16 +2466,11 @@ export const appRouter = router({
   "type": "essay",
   "score": "25分",
   "hasImage": false,
-  "requiresDrawing": false,
-  "questionAnalysis": "題，相信各位考生可以知道，典試委員想要的是「接近實務」的答案，因此，請把課本的內容當作參考，針對法制規範進行剖析與提出解決方式。",
-  "keyPoints": "1.《地方政府與政治（含地方自治概要）解題完全制霸》，高點文化出版，方彥鈞編著，頁2-25~2-29。\n2.《高點‧高上地方政府與政治總複習講義》第一回，方彥鈞編撰，第2堂課。\n3.《地方政府與政治申論高分方程式》Law說微課，第5與6堂課，方彥鈞編授。\n4.《地方政府與政治（含地方自治概要）重點整理》，高點文化出版，方彥鈞編著，頂11-16~11-18。",
-  "explanation": "當今公共事務更為複雜且涉及的範圍愈來愈廣，許多事項已非單一地方政府能夠解決..."
+  "requiresDrawing": false
 }
 
 **注意**：
-- 試題評析：從「試題評析」開頭，到第一個數字編號項目之前的內容
-- 考點命中：所有數字編號項目（1. 2. 3. 4.），移除中間的「考點命中」標題，用 \n 分隔各項
-- 答案解析：從「答：」開頭的所有內容`,
+- 試題評析、考點命中、答案解析等欄位將由系統後續自動提取，不需要在 JSON 中包含`,
             },
             {
               role: "user",
@@ -2522,9 +2515,6 @@ ${answerTextContent}
                         correctAnswer: { type: "string", description: "正確答案（A/B/C/D）" },
                         hasImage: { type: "boolean", description: "是否包含圖片" },
                         requiresDrawing: { type: "boolean", description: "是否需要作圖" },
-                        questionAnalysis: { type: "string", description: "試題評析（高點考古題專用，如果有）" },
-                        keyPoints: { type: "string", description: "考點命中（高點考古題專用，如果有）" },
-                        explanation: { type: "string", description: "答案解析（如果有）" },
                       },
                       required: ["number", "question", "type", "score", "hasImage", "requiresDrawing"],
                       additionalProperties: false,
@@ -2542,9 +2532,43 @@ ${answerTextContent}
         if (typeof content !== "string") {
           throw new Error("無法識別考題");
         }
-        const extractedData = JSON.parse(content);
+        
+        console.log(`[extractQuestions] LLM 返回內容長度: ${content.length} 字元`);
+        console.log(`[extractQuestions] LLM 返回內容前 500 字元: ${content.substring(0, 500)}`);
+        console.log(`[extractQuestions] LLM 返回內容後 500 字元: ${content.substring(content.length - 500)}`);
+        
+        let extractedData;
+        try {
+          extractedData = JSON.parse(content);
+        } catch (parseError: any) {
+          console.error(`[extractQuestions] JSON 解析失敗:`, parseError.message);
+          console.error(`[extractQuestions] 錯誤位置附近的內容:`, content.substring(Math.max(0, parseError.message.match(/\d+/)?.[0] - 100), parseError.message.match(/\d+/)?.[0] + 100));
+          throw new Error(`JSON 解析失敗: ${parseError.message}`);
+        }
         
         console.log(`[extractQuestions] 成功解析 ${extractedData.questions.length} 道題目`);
+        
+        // 使用純文字提取補充「試題評析」、「考點命中」和「參考答案」欄位
+        console.log(`[extractQuestions] 準備調用 batchExtractHighPointFields，題號列表: ${extractedData.questions.map((q: any) => q.number).join(', ')}`);
+        console.log(`[extractQuestions] textContent 長度: ${textContent.length} 字元`);
+        
+        const { batchExtractHighPointFields } = await import("./textExtractor");
+        const extractedFields = batchExtractHighPointFields(textContent, extractedData.questions);
+        
+        console.log(`[extractQuestions] batchExtractHighPointFields 返回結果數量: ${extractedFields.length}`);
+        extractedFields.forEach((f, i) => {
+          console.log(`[extractQuestions] 題號 ${extractedData.questions[i].number}: questionAnalysis=${f.questionAnalysis.length}, keyPoints=${f.keyPoints.length}, explanation=${f.explanation.length}`);
+        });
+        
+        // 將提取的欄位合併到 LLM 輸出中
+        extractedData.questions.forEach((q: any, index: number) => {
+          const fields = extractedFields[index];
+          if (fields.questionAnalysis) q.questionAnalysis = fields.questionAnalysis;
+          if (fields.keyPoints) q.keyPoints = fields.keyPoints;
+          if (fields.explanation) q.explanation = fields.explanation;
+        });
+        
+        console.log(`[extractQuestions] 純文字提取完成，補充了 ${extractedFields.filter(f => f.questionAnalysis || f.keyPoints || f.explanation).length} 道題目的額外欄位`);
 
         // 驗證題目完整性
         const { validateQuestions, getValidationSummary } = await import("./questionValidator");
@@ -2623,6 +2647,9 @@ ${answerTextContent}
               validationIssues: z.array(z.string()),
               validationWarnings: z.array(z.string()),
               category: z.string(),
+              questionAnalysis: z.string().optional(),
+              keyPoints: z.string().optional(),
+              explanation: z.string().optional(),
             })
           ),
         })
@@ -2656,7 +2683,9 @@ ${answerTextContent}
             type: q.type as "multiple_choice" | "short_answer" | "essay",
             options: Object.keys(options).length > 0 ? options : null, // 合併後的選項
             correctAnswer: q.correctAnswer || "",
-            explanation: "", // 需要教師後續填寫
+            explanation: q.explanation || "", // 從純文字提取的答案解析
+            questionAnalysis: q.questionAnalysis || "", // 從純文字提取的試題評析
+            keyPoints: q.keyPoints || "", // 從純文字提取的考點命中
             category: q.category || pdf.category || "未分類",
             difficulty: "medium" as const,
             status: "pending" as const,
@@ -5140,6 +5169,169 @@ ${pdf.extractedContent.substring(0, 3000)}
           errorCount,
           results,
         };
+      }),
+  }),
+  
+  // ==================== 知識庫雲端上傳系統 ====================
+  cloudKnowledgeBase: router({
+    // 生成 API 金鑰
+    generateApiKey: protectedProcedure
+      .mutation(async ({ ctx }) => {
+        const userId = ctx.user.id;
+        
+        // 檢查是否已有 API 金鑰
+        const existing = await db.getCloudKnowledgeBaseConfig(userId);
+        if (existing) {
+          // 停用舊金鑰
+          await db.updateCloudKnowledgeBaseConfig(existing.id, { isActive: 0 });
+        }
+        
+        // 生成新金鑰（使用 crypto.randomBytes）
+        const { randomBytes } = await import('crypto');
+        const apiKey = randomBytes(32).toString('hex');
+        
+        // 儲存到資料庫
+        const configId = await db.createCloudKnowledgeBaseConfig({
+          userId,
+          apiKey,
+          isActive: 1,
+          totalUploads: 0,
+          totalChunks: 0,
+        });
+        
+        return {
+          success: true,
+          apiKey,
+          configId,
+        };
+      }),
+    
+    // 獲取當前 API 金鑰設定
+    getConfig: protectedProcedure
+      .query(async ({ ctx }) => {
+        const config = await db.getCloudKnowledgeBaseConfig(ctx.user.id);
+        return { config };
+      }),
+    
+    // 上傳 chunks（公開 API，需驗證金鑰）
+    uploadChunks: publicProcedure
+      .input(z.object({
+        apiKey: z.string(),
+        documentId: z.string().optional(),
+        documentTitle: z.string().optional(),
+        documentType: z.string().optional(),
+        embeddingModel: z.string().optional(),
+        chunks: z.array(z.object({
+          text: z.string(),
+          embedding: z.array(z.number()),
+          index: z.number().optional(),
+          metadata: z.any().optional(),
+        })),
+      }))
+      .mutation(async ({ input }) => {
+        // 驗證 API 金鑰
+        const config = await db.getCloudKnowledgeBaseConfigByApiKey(input.apiKey);
+        if (!config || config.isActive !== 1) {
+          throw new Error('Invalid or inactive API key');
+        }
+        
+        const userId = config.userId;
+        const uploadBatchId = require('crypto').randomBytes(16).toString('hex');
+        
+        // 批次插入 chunks
+        const insertedChunks = [];
+        for (let i = 0; i < input.chunks.length; i++) {
+          const chunk = input.chunks[i];
+          const chunkHash = require('crypto')
+            .createHash('sha256')
+            .update(chunk.text)
+            .digest('hex');
+          
+          const chunkId = await db.createKnowledgeChunk({
+            userId,
+            documentId: input.documentId || null,
+            documentTitle: input.documentTitle || null,
+            documentType: input.documentType || null,
+            chunkText: chunk.text,
+            chunkIndex: chunk.index ?? i,
+            chunkHash,
+            embedding: JSON.stringify(chunk.embedding),
+            embeddingModel: input.embeddingModel || null,
+            metadata: chunk.metadata ? JSON.stringify(chunk.metadata) : null,
+            uploadBatchId,
+          });
+          
+          insertedChunks.push(chunkId);
+        }
+        
+        // 記錄上傳歷史
+        await db.createKnowledgeUploadHistory({
+          userId,
+          uploadBatchId,
+          documentId: input.documentId || null,
+          documentTitle: input.documentTitle || null,
+          chunksCount: input.chunks.length,
+          totalSize: JSON.stringify(input.chunks).length,
+          status: 'success',
+        });
+        
+        // 更新統計資訊
+        await db.updateCloudKnowledgeBaseConfig(config.id, {
+          totalUploads: config.totalUploads + 1,
+          totalChunks: config.totalChunks + input.chunks.length,
+          lastUsedAt: new Date(),
+        });
+        
+        return {
+          success: true,
+          uploadBatchId,
+          chunksInserted: insertedChunks.length,
+        };
+      }),
+    
+    // 獲取上傳歷史
+    getUploadHistory: protectedProcedure
+      .input(z.object({
+        limit: z.number().optional().default(20),
+        offset: z.number().optional().default(0),
+      }))
+      .query(async ({ ctx, input }) => {
+        const history = await db.getKnowledgeUploadHistory(ctx.user.id, input.limit, input.offset);
+        return { history };
+      }),
+    
+    // 向量搜索（用於 RAG）
+    searchChunks: protectedProcedure
+      .input(z.object({
+        queryEmbedding: z.array(z.number()),
+        topK: z.number().optional().default(5),
+        documentId: z.string().optional(),
+      }))
+      .query(async ({ ctx, input }) => {
+        // 獲取所有 chunks（後續可優化為向量資料庫）
+        const allChunks = await db.getAllKnowledgeChunks(ctx.user.id, input.documentId);
+        
+        // 計算餘弦相似度
+        const cosineSimilarity = (a: number[], b: number[]) => {
+          const dotProduct = a.reduce((sum, val, i) => sum + val * b[i], 0);
+          const magnitudeA = Math.sqrt(a.reduce((sum, val) => sum + val * val, 0));
+          const magnitudeB = Math.sqrt(b.reduce((sum, val) => sum + val * val, 0));
+          return dotProduct / (magnitudeA * magnitudeB);
+        };
+        
+        // 計算每個 chunk 的相似度
+        const chunksWithScores = allChunks.map((chunk) => {
+          const embedding = JSON.parse(chunk.embedding);
+          const score = cosineSimilarity(input.queryEmbedding, embedding);
+          return { ...chunk, score };
+        });
+        
+        // 排序並返回 top K
+        const topChunks = chunksWithScores
+          .sort((a, b) => b.score - a.score)
+          .slice(0, input.topK);
+        
+        return { chunks: topChunks };
       }),
   }),
   

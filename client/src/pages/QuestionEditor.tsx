@@ -790,12 +790,19 @@ export default function QuestionEditor() {
                             {(question.type === "short_answer" || question.type === "essay") && (
                               editingQuestion === question.id ? (
                                 <div>
-                                  <p className="text-sm font-medium text-gray-700 mb-2">參考答案：</p>
+                                  <div className="flex items-center justify-between mb-2">
+                                    <p className="text-sm font-medium text-gray-700">參考答案：</p>
+                                    {!editForm.correctAnswer && (
+                                      <span className="text-xs text-yellow-600 bg-yellow-50 px-2 py-1 rounded">
+                                        ⚠️ 未提取，請手動補充
+                                      </span>
+                                    )}
+                                  </div>
                                   <Textarea
                                     value={editForm.correctAnswer}
                                     onChange={(e) => setEditForm(prev => ({ ...prev, correctAnswer: e.target.value }))}
                                     placeholder="輸入參考答案..."
-                                    className="min-h-[150px]"
+                                    className={`min-h-[150px] ${!editForm.correctAnswer ? 'border-yellow-300 bg-yellow-50/50' : ''}`}
                                   />
                                 </div>
                               ) : question.correctAnswer && (

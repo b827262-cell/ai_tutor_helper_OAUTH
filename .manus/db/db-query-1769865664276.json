@@ -1,0 +1,9 @@
+{
+  "query": "\nSELECT \n  id,\n  questionNumberInPdf,\n  SUBSTRING(question, 1, 50) as question_preview,\n  LENGTH(questionAnalysis) as questionAnalysis_length,\n  LENGTH(keyPoints) as keyPoints_length,\n  LENGTH(explanation) as explanation_length,\n  createdAt\nFROM question_bank \nWHERE createdAt >= DATE_SUB(NOW(), INTERVAL 5 MINUTE)\nORDER BY createdAt DESC;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute \nSELECT \n  id,\n  questionNumberInPdf,\n  SUBSTRING(question, 1, 50) as question_preview,\n  LENGTH(questionAnalysis) as questionAnalysis_length,\n  LENGTH(keyPoints) as keyPoints_length,\n  LENGTH(explanation) as explanation_length,\n  createdAt\nFROM question_bank \nWHERE createdAt >= DATE_SUB(NOW(), INTERVAL 5 MINUTE)\nORDER BY createdAt DESC;\n",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1527
+}

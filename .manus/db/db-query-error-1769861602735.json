@@ -1,0 +1,8 @@
+{
+  "query": "\nSELECT \n  id,\n  number,\n  LEFT(question, 50) as question_preview,\n  questionAnalysis,\n  keyPoints,\n  LEFT(explanation, 100) as explanation_preview,\n  createdAt\nFROM exam_questions\nORDER BY createdAt DESC\nLIMIT 5;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute \nSELECT \n  id,\n  number,\n  LEFT(question, 50) as question_preview,\n  questionAnalysis,\n  keyPoints,\n  LEFT(explanation, 100) as explanation_preview,\n  createdAt\nFROM exam_questions\nORDER BY createdAt DESC\nLIMIT 5;\n",
+  "returncode": 1,
+  "logs": [
+    "ERROR 1054 (42S22) at line 2: Unknown column 'number' in 'field list'"
+  ]
+}

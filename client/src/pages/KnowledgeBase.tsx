@@ -14,9 +14,12 @@ import { Upload, Trash2, FileText, Search, Settings, Loader2 } from "lucide-reac
 import { useLocation } from "wouter";
 import { QuestionPreviewDialog } from "@/components/QuestionPreviewDialog";
 import { ExtractConfigDialog } from "@/components/ExtractConfigDialog";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { CloudKnowledgeBaseConfig } from "@/components/CloudKnowledgeBaseConfig";
 
 export function KnowledgeBase() {
   const [, setLocation] = useLocation();
+  const [activeTab, setActiveTab] = useState("pdf-management");
   const [searchKeyword, setSearchKeyword] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<string | undefined>();
   const [isUploadDialogOpen, setIsUploadDialogOpen] = useState(false);
@@ -454,6 +457,9 @@ export function KnowledgeBase() {
                 validationIssues: q.validationIssues,
                 validationWarnings: q.validationWarnings,
                 category: q.category,
+                questionAnalysis: q.questionAnalysis || "",
+                keyPoints: q.keyPoints || "",
+                explanation: q.explanation || "",
               })),
             });
             savedCount++;
@@ -635,13 +641,23 @@ export function KnowledgeBase() {
     <>
       <AdminNavbar />
       <div className="container mx-auto py-8">
-      <div className="flex justify-between items-center mb-6">
-        <div>
-          <h1 className="text-3xl font-bold">PDF 知識庫管理</h1>
-          <p className="text-muted-foreground mt-2">
-            管理公司內部教材和講義
-          </p>
+        <div className="flex justify-between items-center mb-6">
+          <div>
+            <h1 className="text-3xl font-bold">知識庫管理</h1>
+            <p className="text-muted-foreground mt-2">
+              管理 PDF 教材和雲端知識庫上傳
+            </p>
+          </div>
         </div>
+
+        <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
+          <TabsList>
+            <TabsTrigger value="pdf-management">PDF 管理</TabsTrigger>
+            <TabsTrigger value="cloud-config">雲端設定</TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="pdf-management" className="space-y-6">
+            <div className="flex justify-between items-center">
         <div className="flex items-center gap-2">
           <Button variant="outline" onClick={() => setLocation("/admin/pdf-categories")}>
             <Settings className="mr-2 h-4 w-4" />
@@ -1497,6 +1513,12 @@ export function KnowledgeBase() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+          </TabsContent>
+
+          <TabsContent value="cloud-config">
+            <CloudKnowledgeBaseConfig />
+          </TabsContent>
+        </Tabs>
       </div>
     </>
   );

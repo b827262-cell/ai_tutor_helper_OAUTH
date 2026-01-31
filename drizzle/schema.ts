@@ -1527,3 +1527,106 @@ export const autoSyncLogs = mysqlTable("auto_sync_logs", {
 
 export type AutoSyncLog = typeof autoSyncLogs.$inferSelect;
 export type InsertAutoSyncLog = typeof autoSyncLogs.$inferInsert;
+
+// ==================== 知識庫雲端上傳系統 ====================
+
+/**
+ * 雲端知識庫 API 金鑰設定
+ * 每個使用者可以生成一個 API 金鑰，用於從本地端上傳知識庫數據
+ */
+export const cloudKnowledgeBaseConfig = mysqlTable("cloud_knowledge_base_config", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("userId").notNull(),
+  
+  // API 金鑰（系統生成，用於驗證上傳請求）
+  apiKey: varchar("apiKey", { length: 64 }).notNull().unique(),
+  
+  // 狀態
+  isActive: tinyint("isActive").default(1).notNull(), // 1: 啟用, 0: 停用
+  
+  // 統計資訊
+  totalUploads: int("totalUploads").default(0), // 總上傳次數
+  totalChunks: int("totalChunks").default(0), // 總 chunk 數量
+  
+  // 時間戳記
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  lastUsedAt: timestamp("lastUsedAt"), // 最後使用時間
+}, (table) => ({
+  userIdIdx: index("userId_idx").on(table.userId),
+  apiKeyIdx: index("apiKey_idx").on(table.apiKey),
+}));
+
+export type CloudKnowledgeBaseConfig = typeof cloudKnowledgeBaseConfig.$inferSelect;
+export type InsertCloudKnowledgeBaseConfig = typeof cloudKnowledgeBaseConfig.$inferInsert;
+
+/**
+ * 知識庫 chunks 和 embeddings
+ * 儲存從本地端上傳的文檔分塊和向量嵌入數據
+ */
+export const knowledgeChunks = mysqlTable("knowledge_chunks", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("userId").notNull(),
+  
+  // 文檔資訊
+  documentId: varchar("documentId", { length: 255 }), // 來源文檔 ID（由上傳者提供）
+  documentTitle: varchar("documentTitle", { length: 500 }), // 文檔標題
+  documentType: varchar("documentType", { length: 50 }), // 文檔類型（講義、電子書等）
+  
+  // Chunk 資訊
+  chunkText: text("chunkText").notNull(), // 分塊文字內容
+  chunkIndex: int("chunkIndex").notNull(), // 分塊索引（在文檔中的順序）
+  chunkHash: varchar("chunkHash", { length: 64 }), // 內容雜湊值（用於去重）
+  
+  // 向量嵌入（JSON 格式儲存，例如：[0.1, 0.2, 0.3, ...]）
+  embedding: text("embedding").notNull(),
+  embeddingModel: varchar("embeddingModel", { length: 100 }), // 使用的嵌入模型（例如：text-embedding-3-small）
+  
+  // 元數據（JSON 格式，可包含頁碼、章節、標籤等）
+  metadata: text("metadata"),
+  
+  // 上傳資訊
+  uploadBatchId: varchar("uploadBatchId", { length: 64 }), // 上傳批次 ID（同一次上傳的 chunks 共用）
+  
+  // 時間戳記
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (table) => ({
+  userIdIdx: index("userId_idx").on(table.userId),
+  documentIdIdx: index("documentId_idx").on(table.documentId),
+  uploadBatchIdIdx: index("uploadBatchId_idx").on(table.uploadBatchId),
+  chunkHashIdx: index("chunkHash_idx").on(table.chunkHash),
+}));
+
+export type KnowledgeChunk = typeof knowledgeChunks.$inferSelect;
+export type InsertKnowledgeChunk = typeof knowledgeChunks.$inferInsert;
+
+/**
+ * 知識庫上傳歷史
+ * 記錄每次上傳的詳細資訊
+ */
+export const knowledgeUploadHistory = mysqlTable("knowledge_upload_history", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("userId").notNull(),
+  
+  // 上傳資訊
+  uploadBatchId: varchar("uploadBatchId", { length: 64 }).notNull().unique(), // 上傳批次 ID
+  documentId: varchar("documentId", { length: 255 }), // 文檔 ID
+  documentTitle: varchar("documentTitle", { length: 500 }), // 文檔標題
+  
+  // 統計資訊
+  chunksCount: int("chunksCount").notNull(), // 上傳的 chunk 數量
+  totalSize: int("totalSize"), // 總大小（bytes）
+  
+  // 狀態
+  status: mysqlEnum("status", ["success", "partial", "failed"]).default("success").notNull(),
+  errorMessage: text("errorMessage"), // 錯誤訊息（如果有）
+  
+  // 時間戳記
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (table) => ({
+  userIdIdx: index("userId_idx").on(table.userId),
+  uploadBatchIdIdx: index("uploadBatchId_idx").on(table.uploadBatchId),
+  createdAtIdx: index("createdAt_idx").on(table.createdAt),
+}));
+
+export type KnowledgeUploadHistory = typeof knowledgeUploadHistory.$inferSelect;
+export type InsertKnowledgeUploadHistory = typeof knowledgeUploadHistory.$inferInsert;

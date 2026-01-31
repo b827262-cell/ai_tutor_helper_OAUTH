@@ -84,6 +84,15 @@ import {
   ExamDownloadHistory,
   InsertExamDownloadHistory,
   graduatePdfLinksCache,
+  cloudKnowledgeBaseConfig,
+  CloudKnowledgeBaseConfig,
+  InsertCloudKnowledgeBaseConfig,
+  knowledgeChunks,
+  KnowledgeChunk,
+  InsertKnowledgeChunk,
+  knowledgeUploadHistory,
+  KnowledgeUploadHistory,
+  InsertKnowledgeUploadHistory,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 
@@ -5018,4 +5027,102 @@ export async function fetchGaodianGraduateExams(params: {
       error: error.message || '未知錯誤',
     };
   }
+}
+
+// ==================== 知識庫雲端上傳系統 ====================
+
+/**
+ * 創建雲端知識庫 API 金鑰設定
+ */
+export async function createCloudKnowledgeBaseConfig(data: InsertCloudKnowledgeBaseConfig) {
+  const db = await getDb();
+  const result = await db.insert(cloudKnowledgeBaseConfig).values(data);
+  return result[0].insertId;
+}
+
+/**
+ * 獲取用戶的雲端知識庫設定
+ */
+export async function getCloudKnowledgeBaseConfig(userId: number): Promise<CloudKnowledgeBaseConfig | null> {
+  const db = await getDb();
+  const results = await db
+    .select()
+    .from(cloudKnowledgeBaseConfig)
+    .where(eq(cloudKnowledgeBaseConfig.userId, userId))
+    .where(eq(cloudKnowledgeBaseConfig.isActive, 1))
+    .limit(1);
+  return results[0] || null;
+}
+
+/**
+ * 根據 API 金鑰獲取設定
+ */
+export async function getCloudKnowledgeBaseConfigByApiKey(apiKey: string): Promise<CloudKnowledgeBaseConfig | null> {
+  const db = await getDb();
+  const results = await db
+    .select()
+    .from(cloudKnowledgeBaseConfig)
+    .where(eq(cloudKnowledgeBaseConfig.apiKey, apiKey))
+    .limit(1);
+  return results[0] || null;
+}
+
+/**
+ * 更新雲端知識庫設定
+ */
+export async function updateCloudKnowledgeBaseConfig(id: number, data: Partial<InsertCloudKnowledgeBaseConfig>) {
+  const db = await getDb();
+  await db
+    .update(cloudKnowledgeBaseConfig)
+    .set(data)
+    .where(eq(cloudKnowledgeBaseConfig.id, id));
+}
+
+/**
+ * 創建知識庫 chunk
+ */
+export async function createKnowledgeChunk(data: InsertKnowledgeChunk) {
+  const db = await getDb();
+  const result = await db.insert(knowledgeChunks).values(data);
+  return result[0].insertId;
+}
+
+/**
+ * 獲取所有知識庫 chunks（用於向量搜索）
+ */
+export async function getAllKnowledgeChunks(userId: number, documentId?: string): Promise<KnowledgeChunk[]> {
+  const db = await getDb();
+  let query = db
+    .select()
+    .from(knowledgeChunks)
+    .where(eq(knowledgeChunks.userId, userId));
+  
+  if (documentId) {
+    query = query.where(eq(knowledgeChunks.documentId, documentId)) as any;
+  }
+  
+  return await query;
+}
+
+/**
+ * 創建知識庫上傳歷史記錄
+ */
+export async function createKnowledgeUploadHistory(data: InsertKnowledgeUploadHistory) {
+  const db = await getDb();
+  const result = await db.insert(knowledgeUploadHistory).values(data);
+  return result[0].insertId;
+}
+
+/**
+ * 獲取知識庫上傳歷史
+ */
+export async function getKnowledgeUploadHistory(userId: number, limit: number, offset: number): Promise<KnowledgeUploadHistory[]> {
+  const db = await getDb();
+  return await db
+    .select()
+    .from(knowledgeUploadHistory)
+    .where(eq(knowledgeUploadHistory.userId, userId))
+    .orderBy(desc(knowledgeUploadHistory.createdAt))
+    .limit(limit)
+    .offset(offset);
 }

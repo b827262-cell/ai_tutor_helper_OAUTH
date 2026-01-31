@@ -1,0 +1,9 @@
+{
+  "query": "\nALTER TABLE knowledge_upload_history ADD COLUMN documentId VARCHAR(255) AFTER uploadBatchId;\nALTER TABLE knowledge_upload_history ADD COLUMN documentTitle VARCHAR(500) AFTER documentId;\nALTER TABLE knowledge_upload_history ADD COLUMN totalSize INT AFTER chunkCount;\nALTER TABLE knowledge_upload_history ADD COLUMN status ENUM('success', 'partial', 'failed') DEFAULT 'success' NOT NULL AFTER totalSize;\nALTER TABLE knowledge_upload_history ADD COLUMN errorMessage TEXT AFTER status;\nALTER TABLE knowledge_upload_history ADD COLUMN createdAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL AFTER errorMessage;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute \nALTER TABLE knowledge_upload_history ADD COLUMN documentId VARCHAR(255) AFTER uploadBatchId;\nALTER TABLE knowledge_upload_history ADD COLUMN documentTitle VARCHAR(500) AFTER documentId;\nALTER TABLE knowledge_upload_history ADD COLUMN totalSize INT AFTER chunkCount;\nALTER TABLE knowledge_upload_history ADD COLUMN status ENUM('success', 'partial', 'failed') DEFAULT 'success' NOT NULL AFTER totalSize;\nALTER TABLE knowledge_upload_history ADD COLUMN errorMessage TEXT AFTER status;\nALTER TABLE knowledge_upload_history ADD COLUMN createdAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL AFTER errorMessage;\n",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 5947
+}

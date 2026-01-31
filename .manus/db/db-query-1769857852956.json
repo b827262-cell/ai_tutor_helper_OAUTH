@@ -1,0 +1,50 @@
+{
+  "query": "SELECT \n  id,\n  LEFT(question, 30) AS question_preview,\n  CASE \n    WHEN \"questionAnalysis\" IS NULL OR \"questionAnalysis\" = '' THEN 'NULL/空'\n    ELSE CONCAT('有內容 (', LENGTH(\"questionAnalysis\"), ' 字元)')\n  END AS questionAnalysis_status,\n  CASE \n    WHEN \"keyPoints\" IS NULL OR \"keyPoints\" = '' THEN 'NULL/空'\n    ELSE CONCAT('有內容 (', LENGTH(\"keyPoints\"), ' 字元)')\n  END AS keyPoints_status,\n  CASE \n    WHEN explanation IS NULL OR explanation = '' THEN 'NULL/空'\n    ELSE CONCAT('有內容 (', LENGTH(explanation), ' 字元)')\n  END AS explanation_status,\n  \"createdAt\"\nFROM question_bank\nORDER BY id DESC\nLIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT \n  id,\n  LEFT(question, 30) AS question_preview,\n  CASE \n    WHEN \"questionAnalysis\" IS NULL OR \"questionAnalysis\" = '' THEN 'NULL/空'\n    ELSE CONCAT('有內容 (', LENGTH(\"questionAnalysis\"), ' 字元)')\n  END AS questionAnalysis_status,\n  CASE \n    WHEN \"keyPoints\" IS NULL OR \"keyPoints\" = '' THEN 'NULL/空'\n    ELSE CONCAT('有內容 (', LENGTH(\"keyPoints\"), ' 字元)')\n  END AS keyPoints_status,\n  CASE \n    WHEN explanation IS NULL OR explanation = '' THEN 'NULL/空'\n    ELSE CONCAT('有內容 (', LENGTH(explanation), ' 字元)')\n  END AS explanation_status,\n  \"createdAt\"\nFROM question_bank\nORDER BY id DESC\nLIMIT 5;",
+  "rows": [
+    {
+      "id": "360178",
+      "question_preview": "若直轄市長想要增設組織並增加公務人力來落實競選承諾，請問依現",
+      "questionAnalysis_status": "有內容 (16 字元)",
+      "keyPoints_status": "有內容 (9 字元)",
+      "explanation_status": "NULL/空",
+      "createdAt": "createdAt"
+    },
+    {
+      "id": "360177",
+      "question_preview": "地方立法機關除了審議預算與行政機關提案事項外，尚有那些影響地",
+      "questionAnalysis_status": "有內容 (16 字元)",
+      "keyPoints_status": "有內容 (9 字元)",
+      "explanation_status": "NULL/空",
+      "createdAt": "createdAt"
+    },
+    {
+      "id": "360176",
+      "question_preview": "某縣政府若希望透過開徵臨時稅課來增加縣府公庫收入，請問需要考",
+      "questionAnalysis_status": "有內容 (16 字元)",
+      "keyPoints_status": "有內容 (9 字元)",
+      "explanation_status": "NULL/空",
+      "createdAt": "createdAt"
+    },
+    {
+      "id": "360175",
+      "question_preview": "「地方自治團體間應該相互合作,共同提升區域民眾權益」。此說法",
+      "questionAnalysis_status": "有內容 (16 字元)",
+      "keyPoints_status": "有內容 (9 字元)",
+      "explanation_status": "NULL/空",
+      "createdAt": "createdAt"
+    },
+    {
+      "id": "360174",
+      "question_preview": "若直轄市長想要增設組織並增加公務人力來落實競選承諾,請問依現",
+      "questionAnalysis_status": "有內容 (16 字元)",
+      "keyPoints_status": "有內容 (9 字元)",
+      "explanation_status": "NULL/空",
+      "createdAt": "createdAt"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tquestion_preview\tquestionAnalysis_status\tkeyPoints_status\texplanation_status\tcreatedAt\n360178\t若直轄市長想要增設組織並增加公務人力來落實競選承諾，請問依現\t有內容 (16 字元)\t有內容 (9 字元)\tNULL/空\tcreatedAt\n360177\t地方立法機關除了審議預算與行政機關提案事項外，尚有那些影響地\t有內容 (16 字元)\t有內容 (9 字元)\tNULL/空\tcreatedAt\n360176\t某縣政府若希望透過開徵臨時稅課來增加縣府公庫收入，請問需要考\t有內容 (16 字元)\t有內容 (9 字元)\tNULL/空\tcreatedAt\n360175\t「地方自治團體間應該相互合作,共同提升區域民眾權益」。此說法\t有內容 (16 字元)\t有內容 (9 字元)\tNULL/空\tcreatedAt\n360174\t若直轄市長想要增設組織並增加公務人力來落實競選承諾,請問依現\t有內容 (16 字元)\t有內容 (9 字元)\tNULL/空\tcreatedAt\n",
+  "stderr": "",
+  "execution_time_ms": 1527
+}

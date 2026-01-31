@@ -1,0 +1,36 @@
+{
+  "query": "SELECT id, questionAnalysis, keyPoints, SUBSTRING(explanation, 1, 100) as explanation_preview\nFROM question_bank \nORDER BY id DESC \nLIMIT 4;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, questionAnalysis, keyPoints, SUBSTRING(explanation, 1, 100) as explanation_preview\nFROM question_bank \nORDER BY id DESC \nLIMIT 4;",
+  "rows": [
+    {
+      "id": "360166",
+      "questionAnalysis": "NULL",
+      "keyPoints": "NULL",
+      "explanation_preview": ""
+    },
+    {
+      "id": "360165",
+      "questionAnalysis": "NULL",
+      "keyPoints": "NULL",
+      "explanation_preview": ""
+    },
+    {
+      "id": "360164",
+      "questionAnalysis": "NULL",
+      "keyPoints": "NULL",
+      "explanation_preview": ""
+    }
+  ],
+  "messages": [
+    "360163\t本題單就考點而言是舊的，課本裡有相對應的答案，但那些答案「很學術」。拿到考卷審完這四題申論",
+    "題，相信各位考生可以知道，典試委員想要的是「接近實務」的答案，因此，請把課本的內容當作參",
+    "考，針對法制規範進行剖析與提出解決方式\t1.《地方政府與政治（含地方自治概要）解題完全制霸》，高點文化出版，方彥鈞編著，頁2-25~2-",
+    "29、頁A-18~A-21。",
+    "2.《高點‧高上地方政府與政治總複習講義》第一回，方彥鈞編撰，第2堂課。",
+    "3.《地方政府與政治申論高分方程式》Law說微課，第5與6堂課，方彥鈞編授。",
+    "4.《地方政府與政治（含地方自治概要）重點整理》，高點文化出版，方彥鈞編著，頁11-16~11-18。\t"
+  ],
+  "stdout": "id\tquestionAnalysis\tkeyPoints\texplanation_preview\n360166\tNULL\tNULL\t\n360165\tNULL\tNULL\t\n360164\tNULL\tNULL\t\n360163\t本題單就考點而言是舊的，課本裡有相對應的答案，但那些答案「很學術」。拿到考卷審完這四題申論\n題，相信各位考生可以知道，典試委員想要的是「接近實務」的答案，因此，請把課本的內容當作參\n考，針對法制規範進行剖析與提出解決方式\t1.《地方政府與政治（含地方自治概要）解題完全制霸》，高點文化出版，方彥鈞編著，頁2-25~2-\n29、頁A-18~A-21。\n2.《高點‧高上地方政府與政治總複習講義》第一回，方彥鈞編撰，第2堂課。\n3.《地方政府與政治申論高分方程式》Law說微課，第5與6堂課，方彥鈞編授。\n4.《地方政府與政治（含地方自治概要）重點整理》，高點文化出版，方彥鈞編著，頁11-16~11-18。\t\n",
+  "stderr": "",
+  "execution_time_ms": 1537
+}

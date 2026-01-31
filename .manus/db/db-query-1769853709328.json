@@ -1,0 +1,50 @@
+{
+  "query": "SELECT \n  id,\n  LEFT(question, 50) AS question_preview,\n  CASE \n    WHEN \"questionAnalysis\" IS NULL THEN 'NULL'\n    ELSE CONCAT('有內容 (', LENGTH(\"questionAnalysis\"), ' 字元)')\n  END AS questionAnalysis_status,\n  CASE \n    WHEN \"keyPoints\" IS NULL THEN 'NULL'\n    ELSE CONCAT('有內容 (', LENGTH(\"keyPoints\"), ' 字元)')\n  END AS keyPoints_status,\n  CASE \n    WHEN explanation IS NULL THEN 'NULL'\n    ELSE CONCAT('有內容 (', LENGTH(explanation), ' 字元)')\n  END AS explanation_status,\n  \"createdAt\"\nFROM question_bank\nORDER BY id DESC\nLIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT \n  id,\n  LEFT(question, 50) AS question_preview,\n  CASE \n    WHEN \"questionAnalysis\" IS NULL THEN 'NULL'\n    ELSE CONCAT('有內容 (', LENGTH(\"questionAnalysis\"), ' 字元)')\n  END AS questionAnalysis_status,\n  CASE \n    WHEN \"keyPoints\" IS NULL THEN 'NULL'\n    ELSE CONCAT('有內容 (', LENGTH(\"keyPoints\"), ' 字元)')\n  END AS keyPoints_status,\n  CASE \n    WHEN explanation IS NULL THEN 'NULL'\n    ELSE CONCAT('有內容 (', LENGTH(explanation), ' 字元)')\n  END AS explanation_status,\n  \"createdAt\"\nFROM question_bank\nORDER BY id DESC\nLIMIT 5;",
+  "rows": [
+    {
+      "id": "360170",
+      "question_preview": "若直轄市長想要增設組織並增加公務人力來落實競選承諾,請問依現行地方制度法及相關法制規定,應符合那些條",
+      "questionAnalysis_status": "有內容 (16 字元)",
+      "keyPoints_status": "有內容 (9 字元)",
+      "explanation_status": "有內容 (0 字元)",
+      "createdAt": "createdAt"
+    },
+    {
+      "id": "360169",
+      "question_preview": "地方立法機關除了審議預算與行政機關提案事項外,尚有那些影響地方行政機關運作的途徑?",
+      "questionAnalysis_status": "有內容 (16 字元)",
+      "keyPoints_status": "有內容 (9 字元)",
+      "explanation_status": "有內容 (0 字元)",
+      "createdAt": "createdAt"
+    },
+    {
+      "id": "360168",
+      "question_preview": "某縣政府若希望透過開徵臨時稅課來增加縣府公庫收入,請問需要考量那些因素並依據什麼程序來執行?",
+      "questionAnalysis_status": "有內容 (16 字元)",
+      "keyPoints_status": "有內容 (9 字元)",
+      "explanation_status": "有內容 (0 字元)",
+      "createdAt": "createdAt"
+    },
+    {
+      "id": "360167",
+      "question_preview": "「地方自治團體間應該相互合作,共同提升區域民眾權益」。此說法看似「理所當然」,但實際上卻要克服許多障",
+      "questionAnalysis_status": "有內容 (16 字元)",
+      "keyPoints_status": "有內容 (9 字元)",
+      "explanation_status": "有內容 (0 字元)",
+      "createdAt": "createdAt"
+    },
+    {
+      "id": "360166",
+      "question_preview": "若直轄市長想要增設組織並增加公務人力來落實競選承諾，請問依現行地方制度法及相關法制規定，應符合那些條",
+      "questionAnalysis_status": "有內容 (16 字元)",
+      "keyPoints_status": "有內容 (9 字元)",
+      "explanation_status": "有內容 (0 字元)",
+      "createdAt": "createdAt"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tquestion_preview\tquestionAnalysis_status\tkeyPoints_status\texplanation_status\tcreatedAt\n360170\t若直轄市長想要增設組織並增加公務人力來落實競選承諾,請問依現行地方制度法及相關法制規定,應符合那些條\t有內容 (16 字元)\t有內容 (9 字元)\t有內容 (0 字元)\tcreatedAt\n360169\t地方立法機關除了審議預算與行政機關提案事項外,尚有那些影響地方行政機關運作的途徑?\t有內容 (16 字元)\t有內容 (9 字元)\t有內容 (0 字元)\tcreatedAt\n360168\t某縣政府若希望透過開徵臨時稅課來增加縣府公庫收入,請問需要考量那些因素並依據什麼程序來執行?\t有內容 (16 字元)\t有內容 (9 字元)\t有內容 (0 字元)\tcreatedAt\n360167\t「地方自治團體間應該相互合作,共同提升區域民眾權益」。此說法看似「理所當然」,但實際上卻要克服許多障\t有內容 (16 字元)\t有內容 (9 字元)\t有內容 (0 字元)\tcreatedAt\n360166\t若直轄市長想要增設組織並增加公務人力來落實競選承諾，請問依現行地方制度法及相關法制規定，應符合那些條\t有內容 (16 字元)\t有內容 (9 字元)\t有內容 (0 字元)\tcreatedAt\n",
+  "stderr": "",
+  "execution_time_ms": 1539
+}

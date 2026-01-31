@@ -1,0 +1,16 @@
+{
+  "query": "SELECT id, questionAnalysis, keyPoints, SUBSTRING(explanation, 1, 50) as explanation_preview\nFROM question_bank \nWHERE id = 330021;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, questionAnalysis, keyPoints, SUBSTRING(explanation, 1, 50) as explanation_preview\nFROM question_bank \nWHERE id = 330021;",
+  "rows": [
+    {
+      "id": "330021",
+      "questionAnalysis": "NULL",
+      "keyPoints": "NULL",
+      "explanation_preview": ""
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tquestionAnalysis\tkeyPoints\texplanation_preview\n330021\tNULL\tNULL\t\n",
+  "stderr": "",
+  "execution_time_ms": 1574
+}

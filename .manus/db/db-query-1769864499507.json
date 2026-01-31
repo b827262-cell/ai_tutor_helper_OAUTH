@@ -1,0 +1,61 @@
+{
+  "query": "\nSELECT \n  id,\n  questionNumberInPdf,\n  SUBSTRING(question, 1, 50) as question_preview,\n  SUBSTRING(questionAnalysis, 1, 100) as questionAnalysis_preview,\n  SUBSTRING(keyPoints, 1, 100) as keyPoints_preview,\n  SUBSTRING(explanation, 1, 100) as explanation_preview,\n  LENGTH(questionAnalysis) as questionAnalysis_length,\n  LENGTH(keyPoints) as keyPoints_length,\n  LENGTH(explanation) as explanation_length,\n  createdAt\nFROM question_bank \nORDER BY createdAt DESC \nLIMIT 5;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute \nSELECT \n  id,\n  questionNumberInPdf,\n  SUBSTRING(question, 1, 50) as question_preview,\n  SUBSTRING(questionAnalysis, 1, 100) as questionAnalysis_preview,\n  SUBSTRING(keyPoints, 1, 100) as keyPoints_preview,\n  SUBSTRING(explanation, 1, 100) as explanation_preview,\n  LENGTH(questionAnalysis) as questionAnalysis_length,\n  LENGTH(keyPoints) as keyPoints_length,\n  LENGTH(explanation) as explanation_length,\n  createdAt\nFROM question_bank \nORDER BY createdAt DESC \nLIMIT 5;\n",
+  "rows": [
+    {
+      "id": "360190",
+      "questionNumberInPdf": "四",
+      "question_preview": "若直轄市長想要增設組織並增加公務人力來落實競選承諾，請問依現行地方制度法及相關法制規定，應符合那些條",
+      "questionAnalysis_preview": "NULL",
+      "keyPoints_preview": "NULL",
+      "explanation_preview": "",
+      "questionAnalysis_length": "NULL",
+      "keyPoints_length": "NULL",
+      "explanation_length": "0",
+      "createdAt": "2026-01-31 12:59:38"
+    },
+    {
+      "id": "360189",
+      "questionNumberInPdf": "三",
+      "question_preview": "地方立法機關除了審議預算與行政機關提案事項外，尚有那些影響地方行政機關運作的途徑？",
+      "questionAnalysis_preview": "NULL",
+      "keyPoints_preview": "NULL",
+      "explanation_preview": "",
+      "questionAnalysis_length": "NULL",
+      "keyPoints_length": "NULL",
+      "explanation_length": "0",
+      "createdAt": "2026-01-31 12:59:38"
+    },
+    {
+      "id": "360188",
+      "questionNumberInPdf": "二",
+      "question_preview": "某縣政府若希望透過開徵臨時稅課來增加縣府公庫收入，請問需要考量那些因素並依據什麼程序來執行？",
+      "questionAnalysis_preview": "NULL",
+      "keyPoints_preview": "NULL",
+      "explanation_preview": "",
+      "questionAnalysis_length": "NULL",
+      "keyPoints_length": "NULL",
+      "explanation_length": "0",
+      "createdAt": "2026-01-31 12:59:38"
+    },
+    {
+      "id": "360187",
+      "questionNumberInPdf": "一",
+      "question_preview": "「地方自治團體間應該相互合作，共同提升區域民眾權益」。此說法看似「理所當然」，但實際上卻要克服許多障",
+      "questionAnalysis_preview": "NULL",
+      "keyPoints_preview": "NULL",
+      "explanation_preview": "",
+      "questionAnalysis_length": "NULL",
+      "keyPoints_length": "NULL",
+      "explanation_length": "0",
+      "createdAt": "2026-01-31 12:59:38"
+    }
+  ],
+  "messages": [
+    "360184\t二\t某縣政府若希望透過開徵臨時稅課來增加縣府公庫收入，請問需要考量那些因素並依據什麼程序來執行？\t**",
+    "關於第一個問題，112年高考三級已考過類似題目，該題直接給予三個因素思考可作為回答本題的借鏡；第二個問題則是依據地方制度法與地方稅法通則之規定回答即可，但請詳細且從實務制定自治條例至自治條例生效\t\t\t321\t0\t0\t2026-01-31 12:18:31"
+  ],
+  "stdout": "id\tquestionNumberInPdf\tquestion_preview\tquestionAnalysis_preview\tkeyPoints_preview\texplanation_preview\tquestionAnalysis_length\tkeyPoints_length\texplanation_length\tcreatedAt\n360190\t四\t若直轄市長想要增設組織並增加公務人力來落實競選承諾，請問依現行地方制度法及相關法制規定，應符合那些條\tNULL\tNULL\t\tNULL\tNULL\t0\t2026-01-31 12:59:38\n360189\t三\t地方立法機關除了審議預算與行政機關提案事項外，尚有那些影響地方行政機關運作的途徑？\tNULL\tNULL\t\tNULL\tNULL\t0\t2026-01-31 12:59:38\n360188\t二\t某縣政府若希望透過開徵臨時稅課來增加縣府公庫收入，請問需要考量那些因素並依據什麼程序來執行？\tNULL\tNULL\t\tNULL\tNULL\t0\t2026-01-31 12:59:38\n360187\t一\t「地方自治團體間應該相互合作，共同提升區域民眾權益」。此說法看似「理所當然」，但實際上卻要克服許多障\tNULL\tNULL\t\tNULL\tNULL\t0\t2026-01-31 12:59:38\n360184\t二\t某縣政府若希望透過開徵臨時稅課來增加縣府公庫收入，請問需要考量那些因素並依據什麼程序來執行？\t**\n關於第一個問題，112年高考三級已考過類似題目，該題直接給予三個因素思考可作為回答本題的借鏡；第二個問題則是依據地方制度法與地方稅法通則之規定回答即可，但請詳細且從實務制定自治條例至自治條例生效\t\t\t321\t0\t0\t2026-01-31 12:18:31\n",
+  "stderr": "",
+  "execution_time_ms": 1560
+}
