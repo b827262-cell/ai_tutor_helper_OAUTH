@@ -258,6 +258,30 @@ export default function QuestionEditor() {
     });
   };
 
+  const handleSaveAndPreview = () => {
+    if (!editingQuestion) return;
+    
+    updateQuestionMutation.mutate({
+      id: editingQuestion,
+      question: editForm.question,
+      options: editForm.options,
+      correctAnswer: editForm.correctAnswer,
+      explanation: editForm.explanation,
+      questionAnalysis: editForm.questionAnalysis,
+      examPointReference: editForm.examPointReference,
+    }, {
+      onSuccess: () => {
+        // 保存成功後自動開啟預覽
+        const savedQuestion = questions?.find(q => q.id === editingQuestion);
+        if (savedQuestion) {
+          setPreviewQuestion(savedQuestion);
+          setIsQuestionPreviewOpen(true);
+        }
+        setEditingQuestion(null);
+      }
+    });
+  };
+
   const handleUpdateOption = (key: string, value: string) => {
     setEditForm(prev => ({
       ...prev,
@@ -792,6 +816,20 @@ export default function QuestionEditor() {
                             <Button
                               variant="ghost"
                               size="sm"
+                              onClick={handleSaveAndPreview}
+                              className="hover:bg-blue-50 hover:text-blue-600"
+                              title="儲存並預覽"
+                              disabled={updateQuestionMutation.isPending}
+                            >
+                              {updateQuestionMutation.isPending ? (
+                                <Loader2 className="w-4 h-4 animate-spin" />
+                              ) : (
+                                <Eye className="w-4 h-4" />
+                              )}
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="sm"
                               onClick={handleCancelEdit}
                               className="hover:bg-red-50 hover:text-red-600"
                               title="取消編輯"
@@ -1057,6 +1095,22 @@ export default function QuestionEditor() {
                 <div className="p-6 bg-yellow-50 border-2 border-yellow-200 rounded-lg">
                   <div className="font-bold text-yellow-800 mb-3 text-lg">題目解析：</div>
                   <div className="text-base leading-relaxed prose prose-base max-w-none" dangerouslySetInnerHTML={{ __html: previewQuestion.explanation }} />
+                </div>
+              )}
+
+              {/* 試題評析 */}
+              {previewQuestion.questionAnalysis && (
+                <div className="p-6 bg-purple-50 border-2 border-purple-200 rounded-lg">
+                  <div className="font-bold text-purple-800 mb-3 text-lg">試題評析：</div>
+                  <div className="text-base leading-relaxed whitespace-pre-wrap text-gray-800">{previewQuestion.questionAnalysis}</div>
+                </div>
+              )}
+
+              {/* 考點命中 */}
+              {previewQuestion.examPointReference && (
+                <div className="p-6 bg-indigo-50 border-2 border-indigo-200 rounded-lg">
+                  <div className="font-bold text-indigo-800 mb-3 text-lg">考點命中：</div>
+                  <div className="text-base leading-relaxed whitespace-pre-wrap text-gray-800">{previewQuestion.examPointReference}</div>
                 </div>
               )}
             </div>
