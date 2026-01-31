@@ -989,13 +989,10 @@ export default function ExamQuestions() {
                       </div>
                       <div className="flex gap-2 mt-3">
                       {questionCount > 0 ? (
-                        <Button 
-                          size="sm" 
+                        <Button
+                          size="sm"
                           variant="outline"
-                          onClick={() => {
-                            setSelectedPdfId(pdf.id);
-                            refetchQuestions();
-                          }}
+                          onClick={() => handleViewQuestions(pdf.id)}
                         >
                           查看題目 ({questionCount})
                         </Button>
