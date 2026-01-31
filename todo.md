@@ -190,3 +190,34 @@
 2. [ ] 用戶測試：點擊「測試向量搜索」按鈕上傳測試數據
 3. [ ] 用戶測試：在 AI 對話中提問：「什麼是民法的無效和撤銷？有什麼差別？」
 4. [ ] 用戶測試：檢查 AI 回答是否引用了知識庫內容
+
+
+## knowledge.upload API 整合（2026/02/01 新增）
+
+### 與另一個 AI 的協作整合
+
+- [x] 另一個 AI 新增 `knowledge.upload` API 別名
+- [x] 映射到 `cloudKnowledgeBase.uploadChunks` 實作
+- [x] 支援本地端 GUI 上傳格式
+- [x] 修正 ES 模組 import 問題（crypto）
+- [x] 重啟開發伺服器
+
+### API 路徑對照
+
+| 功能 | 本地端 GUI 路徑 | 雲端管理路徑 | 狀態 |
+|------|----------------|-------------|------|
+| 上傳知識庫 | `knowledge.upload` | `cloudKnowledgeBase.uploadChunks` | ✅ 已整合 |
+| 生成 API 金鑰 | - | `cloudKnowledgeBase.generateApiKey` | ✅ 可用 |
+| 取得設定 | - | `cloudKnowledgeBase.getConfig` | ✅ 可用 |
+
+### 測試步驟
+
+1. [ ] 本地端 GUI 測試：設定 API 端點和金鑰
+2. [ ] 本地端 GUI 測試：上傳 PDF 檔案
+3. [ ] 雲端測試：查看上傳歷史
+4. [ ] AI 對話測試：驗證向量搜索功能
+
+### 相關文件
+
+- `INTEGRATION_COMPLETE.md` - 整合完成說明
+- `VECTOR_SEARCH_COMPARISON.md` - 對比分析
