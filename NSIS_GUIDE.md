@@ -80,9 +80,37 @@ ai_tutor_helper/
 
 ### 步驟 4：編譯安裝程式
 
-這是最關鍵的一步。打開命令提示字元，並切換到您的專案根目錄 (`ai_tutor_helper/`)。
+這是最關鍵的一步。我們提供了**三種方法**來編譯 NSIS 腳本，您可以選擇最適合的方式。
 
-執行以下命令來編譯 NSIS 腳本：
+#### 方法 1：使用一鍵批次腳本（推薦）
+
+我們已經為您準備了一個自動化批次腳本 `build_installer.bat`，它會自動尋找 NSIS 安裝路徑並編譯。
+
+在專案根目錄雙擊執行：
+```
+build_installer.bat
+```
+
+腳本會自動完成以下操作：
+- 檢查 `installer.nsi` 是否存在
+- 檢查 `dist\AI課輔助教.exe` 是否存在
+- 自動尋找 NSIS 安裝路徑
+- 執行編譯並顯示結果
+
+#### 方法 2：使用 NSIS 圖形介面
+
+如果命令列出現問題，您可以使用 NSIS 的圖形介面：
+
+1. 在 Windows 開始選單搜尋「**NSIS**」
+2. 開啟「**NSIS Menu**」或「**Compile NSI scripts**」
+3. 在 NSIS Menu 視窗中，點擊「**Compiler**」區域的「**Compile NSI scripts**」
+4. 在檔案選擇對話框中，瀏覽到您的專案目錄，選擇 `installer.nsi`
+5. 點擊「開啟」開始編譯
+6. 編譯完成後會顯示詳細日誌
+
+#### 方法 3：使用命令列（需要設定 PATH）
+
+如果您的系統 PATH 已正確設定，可以直接使用命令列：
 
 ```bash
 cd D:\path\to\your\ai_tutor_helper
@@ -122,7 +150,7 @@ Process finished successfully.
 
 | 問題 | 可能原因與解決方案 |
 | :--- | :--- |
-| **`makensis` 命令找不到** | - **原因**：NSIS 未正確安裝或環境變數未設定。 <br> - **解決方案**：重新安裝 NSIS，並確保在安裝過程中勾選「新增到系統 PATH」。重新啟動命令提示字元。 |
+| **`makensis` 命令找不到** | - **原因**：NSIS 未正確安裝或環境變數未設定。 <br> - **解決方案 1**：使用 `build_installer.bat` 批次腳本（會自動尋找 NSIS）。 <br> - **解決方案 2**：使用 NSIS 圖形介面（見上方「方法 2」）。 <br> - **解決方案 3**：手動設定 PATH：將 `C:\Program Files (x86)\NSIS` 加入系統環境變數，然後重啟 PowerShell。 |
 | **編譯時出現 `File not found` 錯誤** | - **原因**：腳本中指定的檔案（如 `dist\AI課輔助教.exe`）不存在。 <br> - **解決方案**：確認您已成功執行 `python build_exe.py`，並且 `dist` 目錄下有 `AI課輔助教.exe` 檔案。 |
 | **安裝後的程式無法啟動** | - **原因**：PyInstaller 打包時可能遺漏了某些依賴。 <br> - **解決方案**：回到 PyInstaller 打包階段，使用 `--onedir` 模式進行偵錯，檢查 `dist` 目錄中的檔案是否齊全。 |
 
