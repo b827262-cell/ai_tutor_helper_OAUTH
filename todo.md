@@ -114,4 +114,71 @@
 - [x] 編寫單元測試
 
 ### 已知問題
-- [ ] 資料表結構需要透過正確的 Drizzle 遷移流程來創建，手動創建的資料表欄位名稱不一致（如 chunkCount vs chunksCount）
+- [ ] 資料表結構需要透過正確的 Drizzle 遷移流程來創建，手動創建的資料表欄位名稱不一致
+  - knowledge_chunks: documentid vs documentId
+  - knowledge_upload_history: chunkCount vs chunksCount
+- [ ] 缺少 db.ts 中的輔助函數：getActiveCloudKnowledgeBaseConfig, uploadKnowledgeChunks, deleteKnowledgeChunksByDocumentId
+
+### 修復步驟
+1. 刪除現有的 knowledge_chunks, knowledge_upload_history, cloud_knowledge_base_config 資料表
+2. 執行 `pnpm db:push` 讓 Drizzle 自動創建正確的資料表結構
+3. 實現缺少的 db.ts 函數
+
+
+## API 架構說明（2026/01/31）
+
+系統保留兩個不同用途的上傳 API：
+
+### 1. knowledge.uploadDocument（已存在）
+- **用途**：上傳完整文檔內容到知識庫管理系統
+- **資料表**：knowledgeBasePdfs、knowledgeBasePages
+- **功能**：
+  - 文檔管理（標題、分類、來源）
+  - 分頁內容儲存
+  - 頁面級別的 embedding
+- **使用場景**：本地端 GUI 上傳 OCR 結果
+
+### 2. cloudKnowledgeBase.uploadChunks（新實現）
+- **用途**：上傳文檔分塊和 embeddings 到向量搜索系統
+- **資料表**：knowledge_chunks、knowledge_upload_history、cloud_knowledge_base_config
+- **功能**：
+  - 向量搜索（RAG）
+  - API 金鑰管理
+  - 上傳歷史追蹤
+- **使用場景**：本地端 GUI 上傳向量索引結果
+
+### 整合建議
+- [ ] 本地端 GUI 在上傳時同時調用兩個 API
+- [ ] 在 AI 對話系統中整合向量搜索功能
+- [ ] 統一文檔 ID，確保兩個系統的資料可以關聯
+
+
+## 向量搜索與 AI 對話整合（2026/01/31 新增）
+
+### 整合任務
+- [x] 檢查現有 AI 對話系統的實現（找到對話相關的 tRPC procedures）
+- [x] 在 AI 對話流程中添加向量搜索步驟
+  - [x] 將用戶問題轉換為 embedding
+  - [x] 調用向量搜索功能檢索相關內容
+  - [x] 將檢索結果作為上下文傳給 LLM
+- [x] 實現混合搜索策略（向量搜索 + TF-IDF 備選）
+- [ ] 統一文檔 ID 管理
+  - [ ] 確保 knowledge.uploadDocument 和 cloudKnowledgeBase.uploadChunks 使用相同的 documentId
+  - [ ] 在資料表中添加關聯欄位
+- [ ] 測試完整的 RAG 流程
+  - [ ] 上傳測試文檔（使用兩個 API）
+  - [ ] 測試向量搜索是否正確檢索
+  - [ ] 測試 AI 對話是否使用檢索結果
+  - 注：由於資料表結構問題，需要先使用 `pnpm db:push` 重新創建資料表
+- [ ] 前端 UI 優化（未來優化）
+  - [ ] 在對話介面顯示引用來源
+  - [ ] 添加「使用知識庫」開關
+
+### 已完成功能
+- [x] 向量搜索 API（cloudKnowledgeBase.uploadChunks, searchChunks）
+- [x] API 金鑰管理（生成、查詢、重新生成）
+- [x] 上傳歷史記錄
+- [x] AI 對話混合搜索（向量搜索 + TF-IDF 備選）
+- [x] Embedding 生成輔助函數
+- [x] 前端雲端設定介面
+- [x] 完整的使用說明文件

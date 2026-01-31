@@ -307,57 +307,115 @@ export const appRouter = router({
           }
         }
 
-        // 自動搜索相關講義（RAG 整合 - 使用改進版搜索）
+        // 自動搜索相關講義（RAG 整合 - 優先使用向量搜索）
         // 只有管理員才能搜索知識庫
         let knowledgeBaseContext = "";
         let relevantPages: Awaited<ReturnType<typeof db.searchKnowledgeBasePages>> = [];
+        let vectorSearchResults: any[] = [];
         if (isAdmin) {
         try {
-          console.log(`[Message] Searching knowledge base pages for: "${input.content}"`);
+          console.log(`[Message] Searching knowledge base for: "${input.content}"`);
           
-          // 使用改進版搜索（TF-IDF）
-          const { searchDocuments } = await import('./searchImproved');
-          const allPages = await db.getAllKnowledgeBasePages();
-          
-          // 過濾掉 pageContent 為 null 的頁面
-          const validPages = allPages.filter(p => p.pageContent !== null) as Array<{
-            id: number;
-            pdfId: number;
-            pageNumber: number;
-            pageContent: string;
-            characterCount: number;
-            pdfTitle: string;
-            pdfCategory: string;
-            pdfSubject: string | null;
-          }>;
-          
-          const searchResults = searchDocuments(input.content, validPages, 3); // 最多 3 頁
-          
-          // 轉換為原本的格式
-          relevantPages = searchResults.map(r => ({
-            pageId: r.id,
-            pdfId: r.pdfId,
-            pageNumber: r.pageNumber,
-            pageContent: r.pageContent,
-            characterCount: r.characterCount,
-            pdfTitle: r.pdfTitle || '',
-            pdfCategory: r.pdfCategory || '',
-            pdfSubject: r.pdfSubject,
-            snippet: r.pageContent.substring(0, 200) + '...',
-          }));
-          
-          console.log(`[Message] TF-IDF search results:`, searchResults.map(r => ({ title: r.pdfTitle, page: r.pageNumber, score: r.score })));
-          
-          if (relevantPages.length > 0) {
-            knowledgeBaseContext = "\n\n=== 相關講義內容 ===\n";
-            for (const page of relevantPages) {
-              knowledgeBaseContext += `\n[講義: ${page.pdfTitle} (${page.pdfCategory}) - 第 ${page.pageNumber} 頁]\n`;
-              if (page.snippet) {
-                knowledgeBaseContext += `${page.snippet}\n`;
+          // 1. 嘗試向量搜索（如果有 chunks 資料）
+          try {
+            const { generateEmbedding } = await import('./embeddingHelper');
+            const queryEmbedding = await generateEmbedding(input.content);
+            
+            // 獲取所有 chunks
+            const allChunks = await db.getAllKnowledgeChunks(ctx.user.id);
+            
+            if (allChunks.length > 0) {
+              console.log(`[Message] Using vector search with ${allChunks.length} chunks`);
+              
+              // 計算餘弦相似度
+              const cosineSimilarity = (a: number[], b: number[]) => {
+                const dotProduct = a.reduce((sum, val, i) => sum + val * b[i], 0);
+                const magnitudeA = Math.sqrt(a.reduce((sum, val) => sum + val * val, 0));
+                const magnitudeB = Math.sqrt(b.reduce((sum, val) => sum + val * val, 0));
+                return dotProduct / (magnitudeA * magnitudeB);
+              };
+              
+              // 計算每個 chunk 的相似度
+              const chunksWithScores = allChunks.map((chunk) => {
+                const embedding = JSON.parse(chunk.embedding);
+                const score = cosineSimilarity(queryEmbedding, embedding);
+                return { ...chunk, score };
+              });
+              
+              // 排序並返回 top 5
+              vectorSearchResults = chunksWithScores
+                .sort((a, b) => b.score - a.score)
+                .slice(0, 5);
+              
+              console.log(`[Message] Vector search results:`, vectorSearchResults.map(r => ({ 
+                documentTitle: r.documentTitle, 
+                score: r.score.toFixed(4),
+                text: r.text.substring(0, 50) + '...',
+              })));
+              
+              if (vectorSearchResults.length > 0 && vectorSearchResults[0].score > 0.5) {
+                knowledgeBaseContext = "\n\n=== 相關知識庫內容（向量搜索） ===\n";
+                for (const chunk of vectorSearchResults) {
+                  if (chunk.score > 0.5) { // 只使用相似度 > 0.5 的結果
+                    knowledgeBaseContext += `\n[文檔: ${chunk.documentTitle} (${chunk.documentSource || '未分類'})${chunk.metadata ? ` - ${JSON.parse(chunk.metadata).page ? '第 ' + JSON.parse(chunk.metadata).page + ' 頁' : ''}` : ''}]\n`;
+                    knowledgeBaseContext += `${chunk.text}\n`;
+                    knowledgeBaseContext += `(相似度: ${(chunk.score * 100).toFixed(1)}%)\n`;
+                  }
+                }
+                knowledgeBaseContext += "\n=== 請根據以上知識庫內容回答學生的問題，並明確標註出處 ===\n";
+                console.log(`[Message] Using ${vectorSearchResults.filter(r => r.score > 0.5).length} vector search results`);
               }
             }
-            knowledgeBaseContext += "\n=== 請根據以上講義內容回答學生的問題，並明確標註出處（例如：「根據《115第二回_蘇威泰》第 3 頁的內容...」） ===\n";
-            console.log(`[Message] Found ${relevantPages.length} relevant pages`);
+          } catch (vectorError) {
+            console.log(`[Message] Vector search not available, falling back to TF-IDF:`, vectorError);
+          }
+          
+          // 2. 如果向量搜索沒有結果，使用 TF-IDF 備選方案
+          if (!knowledgeBaseContext) {
+            console.log(`[Message] Falling back to TF-IDF search`);
+            const { searchDocuments } = await import('./searchImproved');
+            const allPages = await db.getAllKnowledgeBasePages();
+            
+            // 過濾掉 pageContent 為 null 的頁面
+            const validPages = allPages.filter(p => p.pageContent !== null) as Array<{
+              id: number;
+              pdfId: number;
+              pageNumber: number;
+              pageContent: string;
+              characterCount: number;
+              pdfTitle: string;
+              pdfCategory: string;
+              pdfSubject: string | null;
+            }>;
+            
+            const searchResults = searchDocuments(input.content, validPages, 3); // 最多 3 頁
+            
+            // 轉換為原本的格式
+            relevantPages = searchResults.map(r => ({
+              pageId: r.id,
+              pdfId: r.pdfId,
+              pageNumber: r.pageNumber,
+              pageContent: r.pageContent,
+              characterCount: r.characterCount,
+              pdfTitle: r.pdfTitle || '',
+              pdfCategory: r.pdfCategory || '',
+              pdfSubject: r.pdfSubject,
+              snippet: r.pageContent.substring(0, 200) + '...',
+            }));
+            
+            console.log(`[Message] TF-IDF search results:`, searchResults.map(r => ({ title: r.pdfTitle, page: r.pageNumber, score: r.score })));
+            
+            if (relevantPages.length > 0) {
+              knowledgeBaseContext = "\n\n=== 相關講義內容（TF-IDF 搜索） ===\n";
+              for (const page of relevantPages) {
+                knowledgeBaseContext += `\n[講義: ${page.pdfTitle} (${page.pdfCategory}) - 第 ${page.pageNumber} 頁]\n`;
+                if (page.snippet) {
+                  knowledgeBaseContext += `${page.snippet}\n`;
+                }
+              }
+              knowledgeBaseContext += "\n=== 請根據以上講義內容回答學生的問題，並明確標註出處（例如：「根據《115第二回_蘇威泰》第 3 頁的內容...」） ===\n";
+              console.log(`[Message] Found ${relevantPages.length} relevant pages`);
+            }
           }
         } catch (error) {
           console.error("[Message] Knowledge base search error:", error);
