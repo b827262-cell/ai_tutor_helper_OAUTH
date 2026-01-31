@@ -5404,5 +5404,97 @@ ${pdf.extractedContent.substring(0, 3000)}
   
   // ==================== iBrain 資料包管理 ====================
   ibrainPackage: ibrainPackageRouter,
+  
+  // ==================== 知識庫 API（別名，支援本地端 GUI） ====================
+  // 為了支援本地端 GUI 使用 knowledge.upload 路徑
+  // 映射到 cloudKnowledgeBase.uploadChunks
+  knowledge: router({
+    // 上傳知識庫內容（支援本地端 GUI）
+    upload: publicProcedure
+      .input(z.object({
+        apiKey: z.string(),
+        documentId: z.string().optional(),
+        documentTitle: z.string().optional(),
+        documentType: z.string().optional(),
+        embeddingModel: z.string().optional(),
+        chunks: z.array(z.object({
+          text: z.string(),
+          embedding: z.array(z.number()).optional(),
+          index: z.number().optional(),
+          metadata: z.any().optional(),
+        })),
+      }))
+      .mutation(async ({ input }) => {
+        // 直接轉發到 cloudKnowledgeBase.uploadChunks
+        // 驗證 API 金鑰
+        const config = await db.getCloudKnowledgeBaseConfigByApiKey(input.apiKey);
+        if (!config || config.isActive !== 1) {
+          throw new Error('Invalid or inactive API key');
+        }
+        
+        const userId = config.userId;
+        const uploadBatchId = require('crypto').randomBytes(16).toString('hex');
+        
+        // 批次插入 chunks
+        const insertedChunks = [];
+        const { generateEmbedding } = await import('./embeddingHelper');
+        
+        for (let i = 0; i < input.chunks.length; i++) {
+          const chunk = input.chunks[i];
+          const chunkHash = require('crypto')
+            .createHash('sha256')
+            .update(chunk.text)
+            .digest('hex');
+          
+          // 如果沒有提供 embedding，則自動生成
+          let embedding = chunk.embedding;
+          if (!embedding || embedding.length === 0) {
+            console.log(`[Upload] Generating embedding for chunk ${i}...`);
+            embedding = await generateEmbedding(chunk.text);
+          }
+          
+          const chunkId = await db.createKnowledgeChunk({
+            userId,
+            documentId: input.documentId || null,
+            documentTitle: input.documentTitle || null,
+            documentType: input.documentType || null,
+            chunkText: chunk.text,
+            chunkIndex: chunk.index ?? i,
+            chunkHash,
+            embedding: JSON.stringify(embedding),
+            embeddingModel: input.embeddingModel || 'text-embedding-3-small',
+            metadata: chunk.metadata ? JSON.stringify(chunk.metadata) : null,
+            uploadBatchId,
+          });
+          
+          insertedChunks.push(chunkId);
+        }
+        
+        // 記錄上傳歷史
+        await db.createKnowledgeUploadHistory({
+          userId,
+          uploadBatchId,
+          documentId: input.documentId || null,
+          documentTitle: input.documentTitle || null,
+          chunksCount: input.chunks.length,
+          totalSize: JSON.stringify(input.chunks).length,
+          status: 'success',
+        });
+        
+        // 更新統計資訊
+        await db.updateCloudKnowledgeBaseConfig(config.id, {
+          totalUploads: config.totalUploads + 1,
+          totalChunks: config.totalChunks + input.chunks.length,
+          lastUsedAt: new Date(),
+        });
+        
+        return {
+          success: true,
+          uploadBatchId,
+          insertedChunks,
+          message: `Successfully uploaded ${input.chunks.length} chunks`,
+        };
+      }),
+  }),
 });
 export type AppRouter = typeof appRouter;
