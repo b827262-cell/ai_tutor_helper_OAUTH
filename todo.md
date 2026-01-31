@@ -2504,3 +2504,21 @@ __init__(
 
 ### 交付
 - [ ] 建立 checkpoint
+
+## 問題診斷：欄位仍然為空（2026/01/31）
+
+### 現象
+- 用戶測試後發現編輯表單中的「試題評析」、「考點命中」和「參考答案」欄位仍然是空的
+- Console 顯示 JSON 解析錯誤：`Unterminated string in JSON at position 43335`
+- 多個 tRPC 請求失敗（500 錯誤）
+
+### 診斷步驟
+- [x] 檢查資料庫中該題目的 questionAnalysis 和 keyPoints 欄位是否有值（結果：均為 NULL）
+- [x] 檢查 LLM 返回的原始 JSON 是否格式正確（Console 顯示 JSON 解析錯誤）
+- [x] 檢查 extractQuestions API 的錯誤日誌（未找到日誌）
+- [x] 驗證 LLM prompt 是否正確觸發欄位提取（發現 prompt 不一致）
+
+### 根本原因
+- [x] **Prompt 不一致**：prompt 說明中要求提取到 `examPointReference` 欄位，但 JSON schema 定義的是 `keyPoints`，導致 LLM 混淆
+- [x] 已修復：將 prompt 中的 `examPointReference` 改為 `keyPoints`（第 2421 行和第 3057 行）
+- [x] 已重啟伺服器以應用修復

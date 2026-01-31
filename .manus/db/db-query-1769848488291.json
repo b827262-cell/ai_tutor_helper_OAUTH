@@ -1,0 +1,16 @@
+{
+  "query": "SELECT id, questionAnalysis, keyPoints, explanation FROM question_bank WHERE id = 330017;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, questionAnalysis, keyPoints, explanation FROM question_bank WHERE id = 330017;",
+  "rows": [
+    {
+      "id": "330017",
+      "questionAnalysis": "NULL",
+      "keyPoints": "NULL",
+      "explanation": ""
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tquestionAnalysis\tkeyPoints\texplanation\n330017\tNULL\tNULL\t\n",
+  "stderr": "",
+  "execution_time_ms": 1577
+}
