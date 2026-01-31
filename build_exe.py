@@ -37,7 +37,7 @@ def build_exe():
         '--name=AI課輔助教',
         '--windowed',  # 不顯示命令列視窗
         '--onefile',  # 打包成單一執行檔
-        '--icon=icon.ico',  # 應用程式圖示（需要準備）
+        # '--icon=icon.ico',  # 應用程式圖示（暫時停用，避免找不到檔案錯誤）
         
         # 包含資料檔案
         '--add-data=ai_tutor_gui/config.json;ai_tutor_gui',
