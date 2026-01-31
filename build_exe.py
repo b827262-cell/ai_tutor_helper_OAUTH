@@ -39,6 +39,9 @@ def build_exe():
         '--onefile',  # 打包成單一執行檔
         # '--icon=icon.ico',  # 應用程式圖示（暫時停用，避免找不到檔案錯誤）
         
+        # 添加模組搜尋路徑
+        '--paths=ai_tutor_gui',
+        
         # 包含資料檔案
         '--add-data=ai_tutor_gui/config.json;ai_tutor_gui',
         '--add-data=ai_tutor_gui/modules;ai_tutor_gui/modules',
