@@ -471,9 +471,11 @@ class BatchProcessor:
             raise Exception(f"格式匯出失敗: {str(e)}")
     
     def _do_vector_index(self, file: BatchFile, ocr_result: Dict) -> Optional[Dict]:
-        """建立向量索引（完全不變）"""
+        """建立向量索引"""
         try:
-            content = ocr_result.get("text", "")
+            # 從 OCR 結果中提取文字內容
+            results = ocr_result.get("results", {})
+            content = results.get("text", "") or results.get("markdown", "")
             if not content:
                 return None
             
