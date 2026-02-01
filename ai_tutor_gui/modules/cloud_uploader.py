@@ -134,7 +134,8 @@ class CloudUploader:
             "uploadSource": "local_gui",
             "uploadMetadata": data.get("uploadMetadata", {}),
             "pages": data.get("pages", []),
-            "vectorIndexMetadata": data.get("vectorIndexMetadata", {})
+            "vectorIndexMetadata": data.get("vectorIndexMetadata", {}),
+            "vectorIndexData": data.get("vectorIndexData", [])  # 添加向量索引資料
         }
         
         # 添加客戶端版本資訊
