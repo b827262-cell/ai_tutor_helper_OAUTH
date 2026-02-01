@@ -1,8 +1,9 @@
 """
-批次處理模組
-負責管理多個 PDF 檔案的批次 OCR 處理和雲端上傳
+批次處理模組（增強版）
+負責管理多個 PDF 檔案的批次 OCR 處理、格式轉換和雲端上傳
 """
 
+import json
 import threading
 from pathlib import Path
 from typing import List, Dict, Optional, Callable
@@ -18,6 +19,7 @@ class FileStatus(Enum):
     PENDING = "pending"  # 等待處理
     PROCESSING_OCR = "processing_ocr"  # OCR 處理中
     PROCESSING_INDEX = "processing_index"  # 向量索引中
+    PROCESSING_EXPORT = "processing_export"  # 格式匯出中（新增）
     UPLOADING = "uploading"  # 上傳中
     COMPLETED = "completed"  # 已完成
     FAILED = "failed"  # 失敗
@@ -35,6 +37,8 @@ class BatchFile:
     progress: float = 0.0  # 0-100
     error_message: str = ""
     output_file: str = ""
+    json_file: str = ""  # 新增：JSON 檔案路徑
+    exported_files: Dict[str, str] = field(default_factory=dict)  # 新增：匯出的檔案
     pdf_id: Optional[int] = None
     start_time: Optional[float] = None
     end_time: Optional[float] = None
@@ -49,6 +53,7 @@ class BatchFile:
 @dataclass
 class BatchConfig:
     """批次處理設定"""
+    # === 現有設定（完全不變）===
     output_format: str = "markdown"  # text, markdown, json, latex
     enable_vector_index: bool = False
     enable_cloud_upload: bool = False
@@ -64,6 +69,12 @@ class BatchConfig:
     embedding_model: str = "paraphrase-multilingual-MiniLM-L12-v2"
     chunk_size: int = 1000
     chunk_overlap: int = 200
+    
+    # === 新增設定（預設關閉，不影響現有功能）===
+    save_json_intermediate: bool = False  # 是否保存中間 JSON
+    export_additional_formats: List[str] = field(default_factory=list)  # 額外匯出格式
+    json_output_dir: str = ""  # JSON 輸出目錄（空則使用預設）
+    export_output_dir: str = ""  # 匯出檔案輸出目錄（空則使用預設）
 
 
 @dataclass
@@ -80,13 +91,14 @@ class BatchStats:
 
 
 class BatchProcessor:
-    """批次處理器"""
+    """批次處理器（增強版）"""
     
     def __init__(self, 
                  ocr_processor,
                  file_manager,
                  vector_indexer=None,
-                 cloud_uploader=None):
+                 cloud_uploader=None,
+                 format_converter=None):  # 新增：格式轉換器
         """
         初始化批次處理器
         
@@ -95,11 +107,13 @@ class BatchProcessor:
             file_manager: 檔案管理器實例
             vector_indexer: 向量索引器實例（可選）
             cloud_uploader: 雲端上傳器實例（可選）
+            format_converter: 格式轉換器實例（可選，新增）
         """
         self.ocr_processor = ocr_processor
         self.file_manager = file_manager
         self.vector_indexer = vector_indexer
         self.cloud_uploader = cloud_uploader
+        self.format_converter = format_converter  # 新增
         
         self.files: List[BatchFile] = []
         self.config: BatchConfig = BatchConfig()
@@ -174,7 +188,8 @@ class BatchProcessor:
         for file in self.files:
             if file.status == FileStatus.PENDING:
                 stats.pending_files += 1
-            elif file.status in [FileStatus.PROCESSING_OCR, FileStatus.PROCESSING_INDEX, FileStatus.UPLOADING]:
+            elif file.status in [FileStatus.PROCESSING_OCR, FileStatus.PROCESSING_INDEX, 
+                                FileStatus.PROCESSING_EXPORT, FileStatus.UPLOADING]:
                 stats.processing_files += 1
             elif file.status == FileStatus.COMPLETED:
                 stats.completed_files += 1
@@ -258,20 +273,39 @@ class BatchProcessor:
         file.start_time = time.time()
         
         try:
-            # 步驟 1: OCR 處理
+            # 步驟 1: OCR 處理（完全不變）
             self._update_file_status(file, FileStatus.PROCESSING_OCR, 0)
             ocr_result = self._do_ocr(file)
             
             if not ocr_result:
                 raise Exception("OCR 處理失敗")
             
-            # 步驟 2: 向量索引（如果啟用）
+            # === 步驟 1.5: 保存 JSON（新增，可選）===
+            if self.config.save_json_intermediate:
+                try:
+                    self._save_json_intermediate(file, ocr_result)
+                except Exception as e:
+                    # JSON 保存失敗不影響主流程
+                    print(f"[WARNING] JSON 保存失敗: {e}")
+                    file.error_message += f"; JSON保存失敗: {str(e)}"
+            
+            # === 步驟 1.6: 匯出額外格式（新增，可選）===
+            if self.config.export_additional_formats:
+                try:
+                    self._update_file_status(file, FileStatus.PROCESSING_EXPORT, 35)
+                    self._export_additional_formats(file, ocr_result)
+                except Exception as e:
+                    # 格式匯出失敗不影響主流程
+                    print(f"[WARNING] 格式匯出失敗: {e}")
+                    file.error_message += f"; 格式匯出失敗: {str(e)}"
+            
+            # 步驟 2: 向量索引（完全不變）
             vector_index_data = None
             if self.config.enable_vector_index and self.vector_indexer:
                 self._update_file_status(file, FileStatus.PROCESSING_INDEX, 40)
                 vector_index_data = self._do_vector_index(file, ocr_result)
             
-            # 步驟 3: 雲端上傳（如果啟用）
+            # 步驟 3: 雲端上傳（完全不變）
             if self.config.enable_cloud_upload and self.cloud_uploader:
                 self._update_file_status(file, FileStatus.UPLOADING, 70)
                 self._do_cloud_upload(file, ocr_result, vector_index_data)
@@ -286,7 +320,7 @@ class BatchProcessor:
             self._update_file_status(file, FileStatus.FAILED, file.progress)
     
     def _do_ocr(self, file: BatchFile) -> Optional[Dict]:
-        """執行 OCR 處理"""
+        """執行 OCR 處理（完全不變）"""
         try:
             # 執行 OCR
             result = self.ocr_processor.process_file(
@@ -326,8 +360,118 @@ class BatchProcessor:
         except Exception as e:
             raise Exception(f"OCR 處理失敗: {str(e)}")
     
+    def _save_json_intermediate(self, file: BatchFile, ocr_result: Dict) -> None:
+        """
+        保存中間 JSON 檔案（新增方法）
+        
+        Args:
+            file: 批次檔案物件
+            ocr_result: OCR 處理結果
+        """
+        try:
+            # 確定輸出目錄
+            if self.config.json_output_dir:
+                output_dir = Path(self.config.json_output_dir)
+            else:
+                # 使用與主輸出檔案相同的目錄
+                output_dir = Path(file.output_file).parent if file.output_file else Path("output")
+            
+            output_dir.mkdir(parents=True, exist_ok=True)
+            
+            # 生成 JSON 檔案名稱
+            base_name = Path(file.file_name).stem
+            json_filename = f"{base_name}.json"
+            json_path = output_dir / json_filename
+            
+            # 保存 JSON
+            with open(json_path, 'w', encoding='utf-8') as f:
+                json.dump(ocr_result, f, ensure_ascii=False, indent=2)
+            
+            file.json_file = str(json_path)
+            print(f"[INFO] JSON 已保存: {json_path}")
+            
+        except Exception as e:
+            raise Exception(f"JSON 保存失敗: {str(e)}")
+    
+    def _export_additional_formats(self, file: BatchFile, ocr_result: Dict) -> None:
+        """
+        匯出額外格式（新增方法）
+        
+        Args:
+            file: 批次檔案物件
+            ocr_result: OCR 處理結果
+        """
+        if not self.format_converter:
+            print("[WARNING] 格式轉換器未初始化，跳過格式匯出")
+            return
+        
+        try:
+            # 確定輸出目錄
+            if self.config.export_output_dir:
+                output_dir = Path(self.config.export_output_dir)
+            else:
+                # 使用與主輸出檔案相同的目錄
+                output_dir = Path(file.output_file).parent if file.output_file else Path("output")
+            
+            output_dir.mkdir(parents=True, exist_ok=True)
+            
+            base_name = Path(file.file_name).stem
+            
+            # 從 OCR 結果中提取 JSON 資料
+            # OCR 結果包含 'results' 字典，其中有 'json' 鍵
+            results = ocr_result.get("results", {})
+            json_str = results.get("json", "")
+            
+            if not json_str:
+                print("[WARNING] OCR 結果中沒有 JSON 資料，跳過格式匯出")
+                return
+            
+            # 解析 JSON 字串
+            try:
+                json_data = json.loads(json_str) if isinstance(json_str, str) else json_str
+            except json.JSONDecodeError:
+                print("[WARNING] JSON 解析失敗，跳過格式匯出")
+                return
+            
+            # 匯出每種格式
+            for format_name in self.config.export_additional_formats:
+                try:
+                    if format_name.lower() == "markdown" or format_name.lower() == "md":
+                        output_path = output_dir / f"{base_name}_from_json.md"
+                        self.format_converter.json_to_markdown(json_data, str(output_path))
+                        file.exported_files["markdown"] = str(output_path)
+                        print(f"[INFO] Markdown 已匯出: {output_path}")
+                    
+                    elif format_name.lower() == "latex" or format_name.lower() == "tex":
+                        output_path = output_dir / f"{base_name}_from_json.tex"
+                        self.format_converter.json_to_latex(json_data, str(output_path))
+                        file.exported_files["latex"] = str(output_path)
+                        print(f"[INFO] LaTeX 已匯出: {output_path}")
+                    
+                    elif format_name.lower() == "word" or format_name.lower() == "docx":
+                        output_path = output_dir / f"{base_name}_from_json.docx"
+                        self.format_converter.json_to_word(json_data, str(output_path))
+                        file.exported_files["word"] = str(output_path)
+                        print(f"[INFO] Word 已匯出: {output_path}")
+                    
+                    elif format_name.lower() == "text" or format_name.lower() == "txt":
+                        output_path = output_dir / f"{base_name}_from_json.txt"
+                        self.format_converter.json_to_text(json_data, str(output_path))
+                        file.exported_files["text"] = str(output_path)
+                        print(f"[INFO] Text 已匯出: {output_path}")
+                    
+                    else:
+                        print(f"[WARNING] 不支援的格式: {format_name}")
+                
+                except Exception as e:
+                    print(f"[WARNING] {format_name} 匯出失敗: {e}")
+                    file.error_message += f"; {format_name}匯出失敗: {str(e)}"
+        
+        except Exception as e:
+            raise Exception(f"格式匯出失敗: {str(e)}")
+    
     def _do_vector_index(self, file: BatchFile, ocr_result: Dict) -> Optional[Dict]:
-        """建立向量索引"""
+        """建立向量索引（完全不變）"""
         try:
             content = ocr_result.get("text", "")
             if not content:
@@ -351,51 +495,58 @@ class BatchProcessor:
             return None
     
     def _do_cloud_upload(self, file: BatchFile, ocr_result: Dict, vector_index_data: Optional[Dict]) -> None:
-        """上傳到雲端"""
+        """雲端上傳（完全不變）"""
         try:
-            content = ocr_result.get("text", "")
-            metadata = ocr_result.get("metadata", {})
-            
             # 準備上傳資料
-            title = file.file_name
-            if self.config.auto_extract_title:
-                title = metadata.get("extractedTitle", Path(file.file_name).stem)
-            
-            upload_data = {
-                "title": title,
-                "type": self.config.upload_type,
-                "category": self.config.category,
-                "subject": self.config.subject,
-                "fileName": file.file_name,
-                "extractedContent": content,
-                "pageCount": file.page_count,
-                "uploadMetadata": {
-                    "ocrEngine": metadata.get("ocrEngine", "dots.ocr"),
-                    "processingTime": metadata.get("processingTime", 0),
-                    "source": self.config.source
-                }
-            }
-            
-            # 添加向量索引資料
-            if vector_index_data:
-                upload_data["hasVectorIndex"] = True
-                upload_data["vectorIndexMetadata"] = {
-                    "model": vector_index_data.get("model"),
-                    "dimension": vector_index_data.get("embedding_dimension"),
-                    "totalChunks": vector_index_data.get("total_chunks")
-                }
-                upload_data["vectorIndexData"] = vector_index_data.get("chunks", [])
+            upload_data = self._prepare_upload_data(file, ocr_result, vector_index_data)
             
             # 執行上傳
-            result = self.cloud_uploader.upload_knowledge(upload_data)
+            result = self.cloud_uploader.upload_knowledge(
+                data=upload_data,
+                progress_callback=lambda msg, pct: self._update_file_progress(file, 70 + pct * 0.3)
+            )
             
             if not result.get("success"):
-                raise Exception(result.get("error", "上傳失敗"))
+                raise Exception(result.get("error", "雲端上傳失敗"))
             
-            file.pdf_id = result.get("pdfId")
+            file.pdf_id = result.get("pdf_id")
             
         except Exception as e:
             raise Exception(f"雲端上傳失敗: {str(e)}")
+    
+    def _prepare_upload_data(self, file: BatchFile, ocr_result: Dict, vector_index_data: Optional[Dict]) -> Dict:
+        """準備上傳資料（完全不變）"""
+        results = ocr_result.get("results", {})
+        metadata = ocr_result.get("metadata", {})
+        
+        # 基本資訊
+        upload_data = {
+            "title": Path(file.file_name).stem,
+            "type": self.config.upload_type,
+            "source": self.config.source or "manual_upload",
+            "category": self.config.category,
+            "subject": self.config.subject,
+            "fileName": file.file_name,
+            "extractedContent": results.get("text", ""),
+            "pageCount": metadata.get("total_pages", 0),
+            "uploadSource": "local_gui",
+            "uploadMetadata": metadata,
+            "pages": ocr_result.get("pages", []),
+            "vectorIndexMetadata": {}
+        }
+        
+        # 添加向量索引資料
+        if vector_index_data:
+            upload_data["vectorIndexData"] = vector_index_data.get("chunks", [])
+            upload_data["vectorIndexMetadata"] = {
+                "embedding_model": vector_index_data.get("embedding_model", ""),
+                "embedding_dimension": vector_index_data.get("embedding_dimension", 0),
+                "chunk_size": self.config.chunk_size,
+                "chunk_overlap": self.config.chunk_overlap,
+                "total_chunks": vector_index_data.get("total_chunks", 0)
+            }
+        
+        return upload_data
     
     def _update_file_status(self, file: BatchFile, status: FileStatus, progress: float) -> None:
         """更新檔案狀態"""

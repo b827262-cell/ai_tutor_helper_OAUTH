@@ -20,7 +20,7 @@ from modules.ocr_processor import OCRProcessor, OCRFormat
 from modules.file_manager import FileManager
 from modules.cloud_uploader import CloudUploader
 from modules.vector_indexer import VectorIndexer
-from modules.batch_processor_enhanced import BatchProcessor, BatchConfig, FileStatus
+from modules.batch_processor import BatchProcessor, BatchConfig, FileStatus
 from modules.format_converter import FormatConverter
 
 
