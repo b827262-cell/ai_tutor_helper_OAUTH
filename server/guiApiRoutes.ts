@@ -88,7 +88,7 @@ router.post("/knowledge/upload", async (req, res) => {
           userId,
           documentId: documentId || null,
           documentTitle: documentTitle || null,
-          documentType: documentType || null,
+          documentType: documentType && documentType.trim() !== "" ? documentType : null,
           chunkText: chunk.text,
           chunkIndex: chunk.index ?? i,
           chunkHash,
