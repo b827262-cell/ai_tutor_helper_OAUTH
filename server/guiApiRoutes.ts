@@ -26,6 +26,12 @@ router.post("/knowledge/upload", async (req, res) => {
       embeddingModel,
       chunks
     } = req.body;
+    
+    // Debug: Show received documentType
+    console.log(`[GUI API] Received documentType: ${JSON.stringify(documentType)}`);
+    console.log(`[GUI API] documentType type: ${typeof documentType}`);
+    console.log(`[GUI API] documentType === null: ${documentType === null}`);
+    console.log(`[GUI API] documentType === "": ${documentType === ""}`);
 
     // 驗證必要欄位
     if (!apiKey) {
@@ -84,11 +90,14 @@ router.post("/knowledge/upload", async (req, res) => {
       console.log(`[GUI API]   - embedding JSON length: ${JSON.stringify(embedding).length}`);
 
       try {
+        const finalDocType = documentType && documentType.trim() !== "" ? documentType : null;
+        console.log(`[GUI API] Chunk ${i} - finalDocType: ${JSON.stringify(finalDocType)}`);
+        
         const chunkData = {
           userId,
           documentId: documentId || null,
           documentTitle: documentTitle || null,
-          documentType: documentType && documentType.trim() !== "" ? documentType : null,
+          documentType: finalDocType,
           chunkText: chunk.text,
           chunkIndex: chunk.index ?? i,
           chunkHash,
