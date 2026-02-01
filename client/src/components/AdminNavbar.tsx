@@ -4,7 +4,7 @@
  */
 
 import { Button } from "@/components/ui/button";
-import { Home, BookOpen, MessageSquare, BarChart3, Image, Download, GraduationCap, FileEdit, Cloud } from "lucide-react";
+import { Home, BookOpen, MessageSquare, BarChart3, Image, Download, GraduationCap, FileEdit, Cloud, Library } from "lucide-react";
 import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 
@@ -21,6 +21,7 @@ export function AdminNavbar() {
     { path: "/admin/questions", label: "問題管理", icon: BookOpen, permission: "view_student_questions" },
     { path: "/admin/exam-questions", label: "考題管理", icon: BookOpen, permission: "view_exam_questions" },
     { path: "/admin/knowledge-base", label: "知識庫管理", icon: BookOpen, permission: "view_knowledge_base" },
+    { path: "/admin/learning-resources", label: "學習資源管理", icon: Library, permission: "view_dashboard" },
     { path: "/admin/feedback", label: "意見回饋", icon: MessageSquare, permission: "view_feedback" },
     { path: "/admin/announcements", label: "公告管理", icon: null, permission: "manage_announcements" },
     { path: "/admin/banners", label: "Banner管理", icon: Image, permission: "manage_banners" },
