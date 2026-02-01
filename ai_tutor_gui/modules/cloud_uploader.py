@@ -322,7 +322,7 @@ class CloudUploader:
             "apiKey": self.api_key,
             "documentId": data.get("fileName", "").replace(".pdf", ""),
             "documentTitle": data.get("title", ""),
-            "documentType": data.get("category", "unknown"),
+            "documentType": data.get("category") or None,  # 空字串轉換為 None
             "embeddingModel": "paraphrase-multilingual-MiniLM-L12-v2",
         }
         
