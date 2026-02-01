@@ -102,8 +102,8 @@ export function CloudKnowledgeBaseConfig() {
     }
   };
 
-  // 獲取 API 端點 URL
-  const apiEndpoint = `${window.location.origin}/api/trpc/cloudKnowledgeBase.uploadChunks`;
+  // 獲取 API 端點 URL（REST API 格式，供本地端 GUI 使用）
+  const apiEndpoint = `${window.location.origin}/api/gui/knowledge/upload`;
 
   return (
     <div className="space-y-6">

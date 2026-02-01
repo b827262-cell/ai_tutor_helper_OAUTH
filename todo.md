@@ -255,7 +255,9 @@
 - 應該顯示：`https://.../api/gui/knowledge/upload`
 
 ### 解決方案
-- [ ] 修改 CloudKnowledgeBaseConfig.tsx 組件
-- [ ] 更新 API 端點顯示邏輯
-- [ ] 測試前端顯示是否正確
+- [x] 修改 CloudKnowledgeBaseConfig.tsx 組件
+- [x] 更新 API 端點顯示邏輯（從 tRPC 格式改為 REST API 格式）
+- [x] 測試前端顯示是否正確（已驗證，顯示 /api/gui/knowledge/upload）
 - [x] 創建 checkpoint 以便發布
+- [x] 發布到正式網站（https://aitutorapp-ha3j4ewq.manus.space）
+- [x] 驗證 GUI API 端點正常運作（/api/gui/knowledge/upload）
