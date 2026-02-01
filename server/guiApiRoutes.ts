@@ -62,6 +62,12 @@ router.post("/knowledge/upload", async (req, res) => {
 
     for (let i = 0; i < chunks.length; i++) {
       const chunk = chunks[i];
+      
+      console.log(`[GUI API] Processing chunk ${i}:`);
+      console.log(`[GUI API]   - text length: ${chunk.text?.length || 0}`);
+      console.log(`[GUI API]   - embedding length: ${chunk.embedding?.length || 0}`);
+      console.log(`[GUI API]   - metadata: ${JSON.stringify(chunk.metadata)}`);
+      
       const chunkHash = crypto
         .createHash("sha256")
         .update(chunk.text)
@@ -73,22 +79,43 @@ router.post("/knowledge/upload", async (req, res) => {
         console.log(`[GUI API] Generating embedding for chunk ${i}...`);
         embedding = await generateEmbedding(chunk.text);
       }
+      
+      console.log(`[GUI API]   - final embedding length: ${embedding.length}`);
+      console.log(`[GUI API]   - embedding JSON length: ${JSON.stringify(embedding).length}`);
 
-      const chunkId = await db.createKnowledgeChunk({
-        userId,
-        documentId: documentId || null,
-        documentTitle: documentTitle || null,
-        documentType: documentType || null,
-        chunkText: chunk.text,
-        chunkIndex: chunk.index ?? i,
-        chunkHash,
-        embedding: JSON.stringify(embedding),
-        embeddingModel: embeddingModel || "paraphrase-multilingual-MiniLM-L12-v2",
-        metadata: chunk.metadata ? JSON.stringify(chunk.metadata) : null,
-        uploadBatchId,
-      });
-
-      insertedChunks.push(chunkId);
+      try {
+        const chunkData = {
+          userId,
+          documentId: documentId || null,
+          documentTitle: documentTitle || null,
+          documentType: documentType || null,
+          chunkText: chunk.text,
+          chunkIndex: chunk.index ?? i,
+          chunkHash,
+          embedding: JSON.stringify(embedding),
+          embeddingModel: embeddingModel || "paraphrase-multilingual-MiniLM-L12-v2",
+          metadata: chunk.metadata ? JSON.stringify(chunk.metadata) : null,
+          uploadBatchId,
+        };
+        
+        console.log(`[GUI API]   - chunkData keys: ${Object.keys(chunkData).join(", ")}`);
+        
+        const chunkId = await db.createKnowledgeChunk(chunkData);
+        
+        console.log(`[GUI API]   - chunk ${i} inserted with ID: ${chunkId}`);
+        insertedChunks.push(chunkId);
+      } catch (chunkError) {
+        console.error(`[GUI API] Error inserting chunk ${i}:`, chunkError);
+        console.error(`[GUI API] Chunk data:`, {
+          textLength: chunk.text?.length,
+          embeddingLength: embedding.length,
+          embeddingJSONLength: JSON.stringify(embedding).length,
+          documentId,
+          documentTitle,
+          documentType,
+        });
+        throw chunkError; // 重新拋出錯誤，讓外層 catch 處理
+      }
     }
 
     // 記錄上傳歷史
