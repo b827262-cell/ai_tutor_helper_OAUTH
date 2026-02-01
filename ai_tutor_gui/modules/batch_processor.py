@@ -301,9 +301,18 @@ class BatchProcessor:
             
             # 步驟 2: 向量索引（完全不變）
             vector_index_data = None
+            print(f"[DEBUG] enable_vector_index: {self.config.enable_vector_index}")
+            print(f"[DEBUG] vector_indexer exists: {self.vector_indexer is not None}")
             if self.config.enable_vector_index and self.vector_indexer:
+                print(f"[INFO] 開始建立向量索引...")
                 self._update_file_status(file, FileStatus.PROCESSING_INDEX, 40)
                 vector_index_data = self._do_vector_index(file, ocr_result)
+                print(f"[DEBUG] vector_index_data result: {vector_index_data is not None}")
+                if vector_index_data:
+                    chunks_count = len(vector_index_data.get('chunks', []))
+                    print(f"[INFO] 向量索引建立成功，chunks 數量: {chunks_count}")
+            else:
+                print(f"[WARNING] 向量索引建立被跳過！")
             
             # 步驟 3: 雲端上傳（完全不變）
             if self.config.enable_cloud_upload and self.cloud_uploader:
