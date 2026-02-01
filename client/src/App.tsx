@@ -38,6 +38,7 @@ import GaodianPublicExam from "./pages/GaodianPublicExam";
 import GaodianGraduateExam from "./pages/GaodianGraduateExam";
 import IbrainPackages from "./pages/IbrainPackages";
 import IbrainQuestionReview from "./pages/IbrainQuestionReview";
+import LearningResourcesManagement from "./pages/LearningResourcesManagement";
 import Navbar from "./components/Navbar";
 
 
@@ -76,6 +77,7 @@ function Router() {
       <Route path="/gaodian-graduate" component={GaodianGraduateExam} />
       <Route path="/admin/ibrain-packages" component={IbrainPackages} />
       <Route path="/admin/ibrain-question-review" component={IbrainQuestionReview} />
+      <Route path="/admin/learning-resources" component={LearningResourcesManagement} />
 
       <Route path="/wrong-questions" component={WrongQuestions} />
       <Route path={"/404"} component={NotFound} />
