@@ -241,6 +241,31 @@ class FormatConverter:
         
         return "\n".join(lines)
     
+    # 別名方法（用於 json_batch_converter.py）
+    def convert_to_markdown(self, json_path: str, output_path: str) -> None:
+        """別名方法：將 JSON 檔案轉換為 Markdown"""
+        with open(json_path, 'r', encoding='utf-8') as f:
+            json_data = json.load(f)
+        self.json_to_markdown(json_data, output_path)
+    
+    def convert_to_latex(self, json_path: str, output_path: str) -> None:
+        """別名方法：將 JSON 檔案轉換為 LaTeX"""
+        with open(json_path, 'r', encoding='utf-8') as f:
+            json_data = json.load(f)
+        self.json_to_latex(json_data, output_path)
+    
+    def convert_to_word(self, json_path: str, output_path: str) -> None:
+        """別名方法：將 JSON 檔案轉換為 Word"""
+        with open(json_path, 'r', encoding='utf-8') as f:
+            json_data = json.load(f)
+        self.json_to_word(json_data, output_path)
+    
+    def convert_to_text(self, json_path: str, output_path: str) -> None:
+        """別名方法：將 JSON 檔案轉換為 Text"""
+        with open(json_path, 'r', encoding='utf-8') as f:
+            json_data = json.load(f)
+        self.json_to_text(json_data, output_path)
+    
     def _escape_latex(self, text: str) -> str:
         """
         轉義 LaTeX 特殊字符
