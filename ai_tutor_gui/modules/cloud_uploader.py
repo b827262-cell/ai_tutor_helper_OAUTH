@@ -175,6 +175,10 @@ class CloudUploader:
                 
                 api_data = self._convert_to_api_format(data)
                 
+                # 調試：顯示 documentType 的實際值
+                print(f"[DEBUG] documentType value: {repr(api_data.get('documentType'))}")
+                print(f"[DEBUG] documentType type: {type(api_data.get('documentType'))}")
+                
                 # 使用簡單的 REST API（不是 tRPC）
                 # 提取 base URL（去除所有 /api 之後的路徑）
                 if '/api/' in self.api_endpoint:
