@@ -139,8 +139,9 @@ class JSONBatchConverter:
         for item in self.tree.get_children():
             self.tree.delete(item)
             
-        # 掃描 JSON 檔案
-        self.json_files = list(input_dir.glob("*.json"))
+        # 掃描 JSON 檔案（排除 .meta.json）
+        all_json_files = list(input_dir.glob("*.json"))
+        self.json_files = [f for f in all_json_files if not f.name.endswith(".meta.json")]
         
         if not self.json_files:
             messagebox.showinfo("提示", f"在 {input_dir} 中沒有找到 JSON 檔案")
