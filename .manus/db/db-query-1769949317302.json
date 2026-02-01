@@ -1,0 +1,34 @@
+{
+  "query": "SHOW CREATE TABLE knowledge_chunks;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SHOW CREATE TABLE knowledge_chunks;",
+  "rows": [
+    {
+      "Table": "knowledge_chunks",
+      "Create Table": "CREATE TABLE `knowledge_chunks` ("
+    }
+  ],
+  "messages": [
+    "  `id` int(11) NOT NULL AUTO_INCREMENT,",
+    "  `userId` int(11) NOT NULL,",
+    "  `documentId` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,",
+    "  `documentTitle` varchar(500) COLLATE utf8mb4_unicode_ci NOT NULL,",
+    "  `documentType` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,",
+    "  `chunkText` text COLLATE utf8mb4_unicode_ci NOT NULL,",
+    "  `chunkIndex` int(11) NOT NULL,",
+    "  `chunkHash` varchar(64) COLLATE utf8mb4_unicode_ci NOT NULL,",
+    "  `embedding` json NOT NULL,",
+    "  `embeddingModel` varchar(100) COLLATE utf8mb4_unicode_ci NOT NULL,",
+    "  `metadata` json DEFAULT NULL,",
+    "  `uploadBatchId` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,",
+    "  `createdAt` bigint(20) NOT NULL,",
+    "  PRIMARY KEY (`id`) /*T![clustered_index] CLUSTERED */,",
+    "  KEY `idx_userId` (`userId`),",
+    "  KEY `idx_documentId` (`documentId`),",
+    "  KEY `idx_uploadBatchId` (`uploadBatchId`),",
+    "  UNIQUE KEY `unique_chunk` (`userId`,`documentId`,`chunkHash`)",
+    ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+  ],
+  "stdout": "Table\tCreate Table\nknowledge_chunks\tCREATE TABLE `knowledge_chunks` (\n  `id` int(11) NOT NULL AUTO_INCREMENT,\n  `userId` int(11) NOT NULL,\n  `documentId` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,\n  `documentTitle` varchar(500) COLLATE utf8mb4_unicode_ci NOT NULL,\n  `documentType` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,\n  `chunkText` text COLLATE utf8mb4_unicode_ci NOT NULL,\n  `chunkIndex` int(11) NOT NULL,\n  `chunkHash` varchar(64) COLLATE utf8mb4_unicode_ci NOT NULL,\n  `embedding` json NOT NULL,\n  `embeddingModel` varchar(100) COLLATE utf8mb4_unicode_ci NOT NULL,\n  `metadata` json DEFAULT NULL,\n  `uploadBatchId` varchar(255) COLLATE utf8mb4_unicode_ci NOT NULL,\n  `createdAt` bigint(20) NOT NULL,\n  PRIMARY KEY (`id`) /*T![clustered_index] CLUSTERED */,\n  KEY `idx_userId` (`userId`),\n  KEY `idx_documentId` (`documentId`),\n  KEY `idx_uploadBatchId` (`uploadBatchId`),\n  UNIQUE KEY `unique_chunk` (`userId`,`documentId`,`chunkHash`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci\n",
+  "stderr": "",
+  "execution_time_ms": 1533
+}

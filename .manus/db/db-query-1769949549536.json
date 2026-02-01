@@ -1,0 +1,9 @@
+{
+  "query": "DROP TABLE IF EXISTS knowledge_upload_history;\nCREATE TABLE `knowledge_upload_history` (\n  `id` int(11) NOT NULL AUTO_INCREMENT,\n  `userId` int(11) NOT NULL,\n  `uploadBatchId` varchar(64) NOT NULL UNIQUE,\n  `documentId` varchar(255) DEFAULT NULL,\n  `documentTitle` varchar(500) DEFAULT NULL,\n  `chunksCount` int(11) NOT NULL,\n  `totalSize` int(11) DEFAULT NULL,\n  `status` enum('success', 'partial', 'failed') NOT NULL DEFAULT 'success',\n  `errorMessage` text DEFAULT NULL,\n  `createdAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,\n  PRIMARY KEY (`id`),\n  KEY `userId_idx` (`userId`),\n  KEY `uploadBatchId_idx` (`uploadBatchId`),\n  KEY `createdAt_idx` (`createdAt`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute DROP TABLE IF EXISTS knowledge_upload_history;\nCREATE TABLE `knowledge_upload_history` (\n  `id` int(11) NOT NULL AUTO_INCREMENT,\n  `userId` int(11) NOT NULL,\n  `uploadBatchId` varchar(64) NOT NULL UNIQUE,\n  `documentId` varchar(255) DEFAULT NULL,\n  `documentTitle` varchar(500) DEFAULT NULL,\n  `chunksCount` int(11) NOT NULL,\n  `totalSize` int(11) DEFAULT NULL,\n  `status` enum('success', 'partial', 'failed') NOT NULL DEFAULT 'success',\n  `errorMessage` text DEFAULT NULL,\n  `createdAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,\n  PRIMARY KEY (`id`),\n  KEY `userId_idx` (`userId`),\n  KEY `uploadBatchId_idx` (`uploadBatchId`),\n  KEY `createdAt_idx` (`createdAt`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 2369
+}

@@ -261,3 +261,36 @@
 - [x] 創建 checkpoint 以便發布
 - [x] 發布到正式網站（https://aitutorapp-ha3j4ewq.manus.space）
 - [x] 驗證 GUI API 端點正常運作（/api/gui/knowledge/upload）
+
+
+## 本地端 GUI 上傳失敗問題（2026/02/01）
+
+### 問題描述
+- 本地端 GUI 上傳 PDF 到雲端時出現 500 錯誤
+- 錯誤訊息：`Failed query: insert into knowledge_chunks...`
+
+### 根本原因
+1. **資料庫 Schema 不一致**：
+   - 資料庫中的 `knowledge_chunks` 表是舊版本結構（手動創建）
+   - 多個欄位設定為 NOT NULL，但代碼中傳送 NULL 值
+   - `embedding` 欄位類型是 `json`，但代碼傳送 JSON 字串
+   - `createdAt` 欄位類型是 `bigint`，但代碼期望 `timestamp`
+
+2. **欄位類型不匹配**：
+   - documentId: NOT NULL（資料庫） vs 可為 NULL（代碼）
+   - documentTitle: NOT NULL（資料庫） vs 可為 NULL（代碼）
+   - chunkHash: NOT NULL（資料庫） vs 可為 NULL（代碼）
+   - embeddingModel: NOT NULL（資料庫） vs 可為 NULL（代碼）
+   - uploadBatchId: NOT NULL（資料庫） vs 可為 NULL（代碼）
+   - embedding: json（資料庫） vs text（代碼）
+   - createdAt: bigint（資料庫） vs timestamp（代碼）
+
+### 解決方案
+- [x] 刪除舊的 `knowledge_chunks` 表
+- [x] 重建 `knowledge_chunks` 表（正確的結構）
+- [x] 重建 `knowledge_upload_history` 表（正確的結構）
+- [x] 驗證 `cloud_knowledge_base_config` 表結構正確
+- [x] 驗證 guiApiRoutes.ts 中 embedding 處理正確（使用 JSON.stringify）
+- [x] 重啟開發伺服器
+- [ ] 創建 checkpoint 並發布到正式網站
+- [ ] 測試本地端 GUI 上傳功能

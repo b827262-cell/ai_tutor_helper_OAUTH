@@ -1,0 +1,28 @@
+{
+  "query": "SHOW CREATE TABLE cloud_knowledge_base_config;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SHOW CREATE TABLE cloud_knowledge_base_config;",
+  "rows": [
+    {
+      "Table": "cloud_knowledge_base_config",
+      "Create Table": "CREATE TABLE `cloud_knowledge_base_config` ("
+    }
+  ],
+  "messages": [
+    "  `id` int(11) NOT NULL AUTO_INCREMENT,",
+    "  `userId` int(11) NOT NULL,",
+    "  `apiKey` varchar(64) COLLATE utf8mb4_unicode_ci NOT NULL,",
+    "  `isActive` tinyint(4) NOT NULL DEFAULT '1',",
+    "  `totalUploads` int(11) DEFAULT '0',",
+    "  `totalChunks` int(11) DEFAULT '0',",
+    "  `createdAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,",
+    "  `lastUsedAt` timestamp NULL DEFAULT NULL,",
+    "  PRIMARY KEY (`id`) /*T![clustered_index] CLUSTERED */,",
+    "  KEY `userId_idx` (`userId`),",
+    "  KEY `apiKey_idx` (`apiKey`),",
+    "  UNIQUE KEY `apiKey` (`apiKey`)",
+    ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci AUTO_INCREMENT=30001"
+  ],
+  "stdout": "Table\tCreate Table\ncloud_knowledge_base_config\tCREATE TABLE `cloud_knowledge_base_config` (\n  `id` int(11) NOT NULL AUTO_INCREMENT,\n  `userId` int(11) NOT NULL,\n  `apiKey` varchar(64) COLLATE utf8mb4_unicode_ci NOT NULL,\n  `isActive` tinyint(4) NOT NULL DEFAULT '1',\n  `totalUploads` int(11) DEFAULT '0',\n  `totalChunks` int(11) DEFAULT '0',\n  `createdAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,\n  `lastUsedAt` timestamp NULL DEFAULT NULL,\n  PRIMARY KEY (`id`) /*T![clustered_index] CLUSTERED */,\n  KEY `userId_idx` (`userId`),\n  KEY `apiKey_idx` (`apiKey`),\n  UNIQUE KEY `apiKey` (`apiKey`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci AUTO_INCREMENT=30001\n",
+  "stderr": "",
+  "execution_time_ms": 1600
+}
