@@ -169,17 +169,10 @@ class CloudUploader:
                 # 轉換資料格式以符合雲端 API
                 api_data = self._convert_to_api_format(data)
                 
-                # tRPC 請求格式：需要包裝在 {"0": {"json": {...}}}
-                trpc_payload = {
-                    "0": {
-                        "json": api_data
-                    }
-                }
-                
-                # 發送請求
+                # 使用簡單的 REST API（不是 tRPC）
                 response = requests.post(
-                    f"{self.api_endpoint}/knowledge.upload",
-                    json=trpc_payload,
+                    f"{self.api_endpoint.replace('/api/trpc', '/api/gui')}/knowledge/upload",
+                    json=api_data,
                     headers=self._get_headers(),
                     timeout=self.timeout
                 )
@@ -189,13 +182,7 @@ class CloudUploader:
                 
                 # 檢查回應
                 if response.status_code == 200:
-                    response_data = response.json()
-                    
-                    # tRPC 回應格式：[{"result": {"data": {"json": {...}}}}]
-                    if isinstance(response_data, list) and len(response_data) > 0:
-                        result = response_data[0].get("result", {}).get("data", {}).get("json", {})
-                    else:
-                        result = response_data
+                    result = response.json()
                     
                     if progress_callback:
                         progress_callback("上傳完成", 100)
@@ -203,7 +190,7 @@ class CloudUploader:
                     if result.get("success"):
                         return {
                             "success": True,
-                            "pdfId": result.get("uploadBatchId"),  # tRPC 回傳 uploadBatchId
+                            "pdfId": result.get("uploadBatchId"),
                             "message": result.get("message", "上傳成功")
                         }
                     else:

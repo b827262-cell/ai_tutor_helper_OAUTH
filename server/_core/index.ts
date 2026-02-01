@@ -11,6 +11,7 @@ import { streamMessageHandler } from "../streamMessage";
 import { serveStatic, setupVite } from "./vite";
 import { initializeDefaultPdfCategories } from "../db";
 import pdfProxyRouter from "../pdf-proxy";
+import guiApiRouter from "../guiApiRoutes";
 
 function isPortAvailable(port: number): Promise<boolean> {
   return new Promise(resolve => {
@@ -48,6 +49,9 @@ async function startServer() {
   
   // PDF proxy endpoint
   app.use("/api", pdfProxyRouter);
+  
+  // GUI API endpoint (簡單的 REST API 給本地端 GUI 使用)
+  app.use("/api/gui", guiApiRouter);
   
   // Stream message endpoint for SSE (需要認證)
   app.post("/api/stream/message", async (req, res, next) => {
