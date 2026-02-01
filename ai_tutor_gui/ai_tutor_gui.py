@@ -20,7 +20,8 @@ from modules.ocr_processor import OCRProcessor, OCRFormat
 from modules.file_manager import FileManager
 from modules.cloud_uploader import CloudUploader
 from modules.vector_indexer import VectorIndexer
-from modules.batch_processor import BatchProcessor, BatchConfig, FileStatus
+from modules.batch_processor_enhanced import BatchProcessor, BatchConfig, FileStatus
+from modules.format_converter import FormatConverter
 
 
 class AITutorGUI:
@@ -92,6 +93,9 @@ class AITutorGUI:
             provider=embedding_config.get("provider", "local"),
             model=embedding_config.get("model", "paraphrase-multilingual-MiniLM-L12-v2")
         )
+        
+        # 初始化格式轉換器
+        self.format_converter = FormatConverter()
         
         # 建立 GUI
         self.create_widgets()
@@ -370,7 +374,8 @@ class AITutorGUI:
             ocr_processor=self.ocr_processor,
             file_manager=self.file_manager,
             vector_indexer=self.vector_indexer,
-            cloud_uploader=self.cloud_uploader
+            cloud_uploader=self.cloud_uploader,
+            format_converter=self.format_converter
         )
         
         row = 0
@@ -517,6 +522,53 @@ class AITutorGUI:
             text="自動從檔名提取標題",
             variable=self.batch_auto_title_var
         ).grid(row=settings_row, column=0, columnspan=2, sticky=tk.W, pady=5)
+        settings_row += 1
+        
+        # 新增：JSON 保存選項
+        self.batch_save_json_var = tk.BooleanVar(value=False)
+        ttk.Checkbutton(
+            settings_frame,
+            text="保存 JSON 中間檔案",
+            variable=self.batch_save_json_var
+        ).grid(row=settings_row, column=0, columnspan=2, sticky=tk.W, pady=5)
+        settings_row += 1
+        
+        # 新增：格式匯出選項
+        ttk.Label(settings_frame, text="同時匯出格式:").grid(
+            row=settings_row, column=0, sticky=tk.W, pady=5
+        )
+        
+        export_frame = ttk.Frame(settings_frame)
+        export_frame.grid(row=settings_row, column=1, sticky=tk.W, pady=5, padx=(10, 0))
+        
+        self.batch_export_markdown_var = tk.BooleanVar(value=False)
+        self.batch_export_latex_var = tk.BooleanVar(value=False)
+        self.batch_export_word_var = tk.BooleanVar(value=False)
+        self.batch_export_text_var = tk.BooleanVar(value=False)
+        
+        ttk.Checkbutton(
+            export_frame,
+            text="Markdown",
+            variable=self.batch_export_markdown_var
+        ).pack(side=tk.LEFT, padx=(0, 5))
+        
+        ttk.Checkbutton(
+            export_frame,
+            text="LaTeX",
+            variable=self.batch_export_latex_var
+        ).pack(side=tk.LEFT, padx=(0, 5))
+        
+        ttk.Checkbutton(
+            export_frame,
+            text="Word",
+            variable=self.batch_export_word_var
+        ).pack(side=tk.LEFT, padx=(0, 5))
+        
+        ttk.Checkbutton(
+            export_frame,
+            text="Text",
+            variable=self.batch_export_text_var
+        ).pack(side=tk.LEFT)
         
         # 統計資訊區
         stats_frame = ttk.LabelFrame(tab, text="處理統計", padding="10")
@@ -1487,6 +1539,17 @@ class AITutorGUI:
             return
         
         # 設定批次處理參數
+        # 收集匯出格式
+        export_formats = []
+        if self.batch_export_markdown_var.get():
+            export_formats.append("markdown")
+        if self.batch_export_latex_var.get():
+            export_formats.append("latex")
+        if self.batch_export_word_var.get():
+            export_formats.append("word")
+        if self.batch_export_text_var.get():
+            export_formats.append("text")
+        
         config = BatchConfig(
             output_format=self.batch_format_var.get(),
             enable_vector_index=self.batch_vector_index_var.get(),
@@ -1495,7 +1558,9 @@ class AITutorGUI:
             upload_type="knowledge",
             category=self.batch_category_var.get(),
             source=self.batch_source_var.get(),
-            subject=self.batch_subject_var.get()
+            subject=self.batch_subject_var.get(),
+            save_json_intermediate=self.batch_save_json_var.get(),  # 新增
+            export_additional_formats=export_formats  # 新增
         )
         
         self.batch_processor.set_config(config)
