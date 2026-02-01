@@ -167,10 +167,21 @@ class CloudUploader:
                     progress_callback(f"上傳中... (嘗試 {attempt + 1}/{self.max_retries})", 50)
                 
                 # 轉換資料格式以符合雲端 API
+                print(f"[DEBUG] Original data keys: {list(data.keys())}")
+                print(f"[DEBUG] vectorIndexData exists: {'vectorIndexData' in data}")
+                if 'vectorIndexData' in data:
+                    print(f"[DEBUG] vectorIndexData length: {len(data['vectorIndexData'])}")
+                
                 api_data = self._convert_to_api_format(data)
                 
                 # 使用簡單的 REST API（不是 tRPC）
-                upload_url = f"{self.api_endpoint.replace('/api/trpc', '/api/gui')}/knowledge/upload"
+                # 提取 base URL（去除所有 /api 之後的路徑）
+                if '/api/' in self.api_endpoint:
+                    base_url = self.api_endpoint.split('/api/')[0]
+                else:
+                    base_url = self.api_endpoint
+                
+                upload_url = f"{base_url}/api/gui/knowledge/upload"
                 print(f"[DEBUG] Upload URL: {upload_url}")
                 print(f"[DEBUG] API data keys: {list(api_data.keys())}")
                 print(f"[DEBUG] Chunks count: {len(api_data.get('chunks', []))}")
