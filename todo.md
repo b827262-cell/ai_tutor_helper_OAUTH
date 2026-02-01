@@ -245,3 +245,17 @@
 - `REST_API_FOR_GUI.md` - REST API 說明文件
 - `DATA_FORMAT_FIX.md` - 資料格式修正說明
 - `server/guiApiRoutes.ts` - GUI API 實現
+
+
+## 雲端設定頁面 API 端點顯示錯誤（2026/02/01）
+
+### 問題
+- 雲端設定頁面顯示的 API 端點是舊的 tRPC 端點
+- 顯示：`https://.../api/trpc/cloudKnowledgeBase.uploadChunks`
+- 應該顯示：`https://.../api/gui/knowledge/upload`
+
+### 解決方案
+- [ ] 修改 CloudKnowledgeBaseConfig.tsx 組件
+- [ ] 更新 API 端點顯示邏輯
+- [ ] 測試前端顯示是否正確
+- [x] 創建 checkpoint 以便發布
