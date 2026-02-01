@@ -170,8 +170,13 @@ class CloudUploader:
                 api_data = self._convert_to_api_format(data)
                 
                 # 使用簡單的 REST API（不是 tRPC）
+                upload_url = f"{self.api_endpoint.replace('/api/trpc', '/api/gui')}/knowledge/upload"
+                print(f"[DEBUG] Upload URL: {upload_url}")
+                print(f"[DEBUG] API data keys: {list(api_data.keys())}")
+                print(f"[DEBUG] Chunks count: {len(api_data.get('chunks', []))}")
+                
                 response = requests.post(
-                    f"{self.api_endpoint.replace('/api/trpc', '/api/gui')}/knowledge/upload",
+                    upload_url,
                     json=api_data,
                     headers=self._get_headers(),
                     timeout=self.timeout
@@ -179,6 +184,10 @@ class CloudUploader:
                 
                 if progress_callback:
                     progress_callback("處理回應...", 90)
+                
+                print(f"[DEBUG] Response status: {response.status_code}")
+                print(f"[DEBUG] Response headers: {dict(response.headers)}")
+                print(f"[DEBUG] Response text (first 500 chars): {response.text[:500]}")
                 
                 # 檢查回應
                 if response.status_code == 200:
