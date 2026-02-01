@@ -221,3 +221,27 @@
 
 - `INTEGRATION_COMPLETE.md` - 整合完成說明
 - `VECTOR_SEARCH_COMPARISON.md` - 對比分析
+
+
+## 本地端上傳失敗問題修復（2026/02/01）
+
+### 問題描述
+- 本地端 GUI 調用 `knowledge.upload` API 失敗
+- 錯誤：`Invalid input: expected object, received undefined`
+- 原因：tRPC API 需要特殊的請求格式，不支援標準 HTTP POST
+
+### 解決方案
+- [x] 創建 Express 路由 `/api/gui/knowledge/upload`（支援標準 HTTP POST）
+- [x] 保留 tRPC `knowledge.upload`（供前端使用）
+- [x] 本地端 GUI 已更新使用新的 Express 路由
+- [x] 伺服器已重啟並載入新的 GUI API
+
+### 測試步驟
+- [x] 健康檢查端點測試通過（/api/gui/health）
+- [ ] 本地端 GUI 重新上傳測試（需要有效的 API 金鑰）
+- [ ] 驗證上傳歷史記錄
+
+### 相關文件
+- `REST_API_FOR_GUI.md` - REST API 說明文件
+- `DATA_FORMAT_FIX.md` - 資料格式修正說明
+- `server/guiApiRoutes.ts` - GUI API 實現

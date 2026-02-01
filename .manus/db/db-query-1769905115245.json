@@ -1,0 +1,13 @@
+{
+  "query": "SELECT apiKey FROM cloud_knowledge_base_config WHERE isActive = 1 LIMIT 1;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT apiKey FROM cloud_knowledge_base_config WHERE isActive = 1 LIMIT 1;",
+  "rows": [
+    {
+      "apiKey": "f6f75e9534d65d6d023e1704f2c7ed053e63e535a6d5ba508b297ebee7f24b41"
+    }
+  ],
+  "messages": [],
+  "stdout": "apiKey\nf6f75e9534d65d6d023e1704f2c7ed053e63e535a6d5ba508b297ebee7f24b41\n",
+  "stderr": "",
+  "execution_time_ms": 1556
+}
