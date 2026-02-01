@@ -1630,3 +1630,186 @@ export const knowledgeUploadHistory = mysqlTable("knowledge_upload_history", {
 
 export type KnowledgeUploadHistory = typeof knowledgeUploadHistory.$inferSelect;
 export type InsertKnowledgeUploadHistory = typeof knowledgeUploadHistory.$inferInsert;
+
+// ==================== 學習資源管理（師資、書籍、課程） ====================
+
+/**
+ * 師資表
+ */
+export const teachers = mysqlTable("teachers", {
+  id: varchar("id", { length: 64 }).primaryKey().$defaultFn(() => nanoid()),
+  
+  // 基本資訊
+  name: varchar("name", { length: 100 }).notNull(), // 師資姓名
+  aliases: text("aliases"), // 別名（逗號分隔）
+  
+  // 詳細資訊
+  education: text("education"), // 學歷
+  experience: text("experience"), // 經歷
+  specialties: text("specialties"), // 專長領域（逗號分隔）
+  categories: text("categories"), // 分類（例如：律師司法官、會計師、研究所）
+  introduction: text("introduction"), // 師資介紹
+  
+  // 媒體
+  photoUrl: varchar("photoUrl", { length: 500 }), // 照片 URL
+  
+  // 來源資訊
+  sourceUrl: varchar("sourceUrl", { length: 500 }), // 來源網址
+  sourceWebsite: varchar("sourceWebsite", { length: 100 }), // 來源網站（例如：高點、知識達）
+  
+  // 統計
+  booksCount: int("booksCount").default(0).notNull(), // 相關書籍數量
+  coursesCount: int("coursesCount").default(0).notNull(), // 相關課程數量
+  
+  // 時間戳記
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (table) => ({
+  nameIdx: index("name_idx").on(table.name),
+  categoriesIdx: index("categories_idx").on(table.categories),
+}));
+
+export type Teacher = typeof teachers.$inferSelect;
+export type InsertTeacher = typeof teachers.$inferInsert;
+
+/**
+ * 書籍表
+ */
+export const books = mysqlTable("books", {
+  id: varchar("id", { length: 64 }).primaryKey().$defaultFn(() => nanoid()),
+  
+  // 基本資訊
+  title: varchar("title", { length: 500 }).notNull(), // 書名
+  author: varchar("author", { length: 200 }), // 作者
+  category: varchar("category", { length: 100 }), // 分類
+  examType: varchar("examType", { length: 200 }), // 適用考試類型
+  
+  // 詳細資訊
+  description: text("description"), // 簡介
+  tableOfContents: text("tableOfContents"), // 目錄
+  
+  // 媒體
+  coverImage: varchar("coverImage", { length: 500 }), // 封面圖片 URL
+  
+  // 購買資訊
+  productUrl: varchar("productUrl", { length: 500 }), // 商品連結
+  
+  // 來源資訊
+  sourceWebsite: varchar("sourceWebsite", { length: 100 }), // 來源網站（例如：高點網路書店）
+  
+  // 時間戳記
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (table) => ({
+  titleIdx: index("title_idx").on(table.title),
+  categoryIdx: index("category_idx").on(table.category),
+  examTypeIdx: index("examType_idx").on(table.examType),
+}));
+
+export type Book = typeof books.$inferSelect;
+export type InsertBook = typeof books.$inferInsert;
+
+/**
+ * 課程表
+ */
+export const courses = mysqlTable("courses", {
+  id: varchar("id", { length: 64 }).primaryKey().$defaultFn(() => nanoid()),
+  
+  // 基本資訊
+  title: varchar("title", { length: 500 }).notNull(), // 課程名稱
+  instructor: varchar("instructor", { length: 200 }), // 講師
+  courseType: mysqlEnum("courseType", ["video", "audio", "live", "recording"]), // 課程類型
+  category: varchar("category", { length: 100 }), // 分類
+  examType: varchar("examType", { length: 200 }), // 適用考試類型
+  targetAudience: varchar("targetAudience", { length: 200 }), // 目標學員
+  
+  // 詳細資訊
+  syllabus: text("syllabus"), // 課程大綱
+  duration: varchar("duration", { length: 100 }), // 課程時數
+  
+  // 媒體
+  previewUrl: varchar("previewUrl", { length: 500 }), // 試聽連結
+  
+  // 購買資訊
+  productUrl: varchar("productUrl", { length: 500 }), // 商品連結
+  
+  // 來源資訊
+  sourceWebsite: varchar("sourceWebsite", { length: 100 }), // 來源網站（例如：知識達購課館）
+  
+  // 時間戳記
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (table) => ({
+  titleIdx: index("title_idx").on(table.title),
+  categoryIdx: index("category_idx").on(table.category),
+  examTypeIdx: index("examType_idx").on(table.examType),
+  courseTypeIdx: index("courseType_idx").on(table.courseType),
+}));
+
+export type Course = typeof courses.$inferSelect;
+export type InsertCourse = typeof courses.$inferInsert;
+
+/**
+ * 師資-書籍關聯表
+ */
+export const teacherBooks = mysqlTable("teacher_books", {
+  id: varchar("id", { length: 64 }).primaryKey().$defaultFn(() => nanoid()),
+  teacherId: varchar("teacherId", { length: 64 }).notNull().references(() => teachers.id, { onDelete: "cascade" }),
+  bookId: varchar("bookId", { length: 64 }).notNull().references(() => books.id, { onDelete: "cascade" }),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (table) => ({
+  teacherIdIdx: index("teacherId_idx").on(table.teacherId),
+  bookIdIdx: index("bookId_idx").on(table.bookId),
+  uniquePair: index("unique_teacher_book").on(table.teacherId, table.bookId),
+}));
+
+export type TeacherBook = typeof teacherBooks.$inferSelect;
+export type InsertTeacherBook = typeof teacherBooks.$inferInsert;
+
+/**
+ * 師資-課程關聯表
+ */
+export const teacherCourses = mysqlTable("teacher_courses", {
+  id: varchar("id", { length: 64 }).primaryKey().$defaultFn(() => nanoid()),
+  teacherId: varchar("teacherId", { length: 64 }).notNull().references(() => teachers.id, { onDelete: "cascade" }),
+  courseId: varchar("courseId", { length: 64 }).notNull().references(() => courses.id, { onDelete: "cascade" }),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (table) => ({
+  teacherIdIdx: index("teacherId_idx").on(table.teacherId),
+  courseIdIdx: index("courseId_idx").on(table.courseId),
+  uniquePair: index("unique_teacher_course").on(table.teacherId, table.courseId),
+}));
+
+export type TeacherCourse = typeof teacherCourses.$inferSelect;
+export type InsertTeacherCourse = typeof teacherCourses.$inferInsert;
+
+/**
+ * 爬蟲日誌表
+ */
+export const scrapingLogs = mysqlTable("scraping_logs", {
+  id: varchar("id", { length: 64 }).primaryKey().$defaultFn(() => nanoid()),
+  
+  // 爬蟲資訊
+  targetWebsite: varchar("targetWebsite", { length: 100 }).notNull(), // 目標網站
+  scrapingType: mysqlEnum("scrapingType", ["teachers", "books", "courses"]).notNull(), // 爬蟲類型
+  
+  // 結果統計
+  itemsAdded: int("itemsAdded").default(0).notNull(), // 新增項目數量
+  itemsUpdated: int("itemsUpdated").default(0).notNull(), // 更新項目數量
+  itemsFailed: int("itemsFailed").default(0).notNull(), // 失敗項目數量
+  
+  // 狀態
+  status: mysqlEnum("status", ["running", "completed", "failed"]).default("running").notNull(),
+  errorMessage: text("errorMessage"), // 錯誤訊息
+  
+  // 時間戳記
+  startedAt: timestamp("startedAt").defaultNow().notNull(),
+  completedAt: timestamp("completedAt"),
+}, (table) => ({
+  targetWebsiteIdx: index("targetWebsite_idx").on(table.targetWebsite),
+  statusIdx: index("status_idx").on(table.status),
+  startedAtIdx: index("startedAt_idx").on(table.startedAt),
+}));
+
+export type ScrapingLog = typeof scrapingLogs.$inferSelect;
+export type InsertScrapingLog = typeof scrapingLogs.$inferInsert;

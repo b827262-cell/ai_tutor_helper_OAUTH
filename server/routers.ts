@@ -32,6 +32,7 @@ import { bannerRouter } from "./routers/banner";
 import { examDownloaderRouter } from "./examDownloader";
 import { requirePermission, requireAnyPermission, hasPermission } from "./permissions";
 import { ibrainPackageRouter } from "./routers/ibrainPackage";
+import { learningResourcesRouter } from "./routers/learningResources";
 
 export const appRouter = router({
   system: systemRouter,
@@ -5405,6 +5406,9 @@ ${pdf.extractedContent.substring(0, 3000)}
   
   // ==================== iBrain 資料包管理 ====================
   ibrainPackage: ibrainPackageRouter,
+
+  // ==================== 學習資源管理（師資、書籍、課程） ====================
+  learningResources: learningResourcesRouter,
   
   // ==================== 知識庫 API（別名，支援本地端 GUI） ====================
   // 為了支援本地端 GUI 使用 knowledge.upload 路徑

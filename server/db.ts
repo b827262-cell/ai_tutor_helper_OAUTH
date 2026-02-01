@@ -93,6 +93,21 @@ import {
   knowledgeUploadHistory,
   KnowledgeUploadHistory,
   InsertKnowledgeUploadHistory,
+  teachers,
+  Teacher,
+  InsertTeacher,
+  books,
+  Book,
+  InsertBook,
+  courses,
+  Course,
+  InsertCourse,
+  teacherBooks,
+  TeacherBook,
+  InsertTeacherBook,
+  teacherCourses,
+  TeacherCourse,
+  InsertTeacherCourse,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 
@@ -5125,4 +5140,224 @@ export async function getKnowledgeUploadHistory(userId: number, limit: number, o
     .orderBy(desc(knowledgeUploadHistory.createdAt))
     .limit(limit)
     .offset(offset);
+}
+
+// ==================== 學習資源管理 ====================
+
+/**
+ * 創建師資
+ */
+export async function createTeacher(data: {
+  name: string;
+  aliases?: string;
+  education?: string;
+  experience?: string;
+  specialties?: string;
+  categories?: string;
+  introduction?: string;
+  photoUrl?: string;
+  sourceUrl?: string;
+}): Promise<Teacher> {
+  const db = await getDb();
+  const [result] = await db.insert(teachers).values(data).returning();
+  return result;
+}
+
+/**
+ * 更新師資
+ */
+export async function updateTeacher(
+  id: string,
+  data: Partial<Omit<Teacher, "id" | "createdAt" | "updatedAt">>
+): Promise<Teacher> {
+  const db = await getDb();
+  const [result] = await db
+    .update(teachers)
+    .set({ ...data, updatedAt: new Date() })
+    .where(eq(teachers.id, id))
+    .returning();
+  
+  if (!result) {
+    throw new Error("師資不存在");
+  }
+  
+  return result;
+}
+
+/**
+ * 刪除師資
+ */
+export async function deleteTeacher(id: string): Promise<void> {
+  const db = await getDb();
+  
+  // 先刪除關聯
+  await db.delete(teacherBooks).where(eq(teacherBooks.teacherId, id));
+  await db.delete(teacherCourses).where(eq(teacherCourses.teacherId, id));
+  
+  // 再刪除師資
+  await db.delete(teachers).where(eq(teachers.id, id));
+}
+
+/**
+ * 創建書籍
+ */
+export async function createBook(
+  data: {
+    title: string;
+    author?: string;
+    category?: string;
+    examType?: string;
+    description?: string;
+    tableOfContents?: string;
+    coverImage?: string;
+    productUrl?: string;
+    sourceWebsite?: string;
+  },
+  teacherIds?: string[]
+): Promise<Book> {
+  const db = await getDb();
+  const [result] = await db.insert(books).values(data).returning();
+  
+  // 建立師資關聯
+  if (teacherIds && teacherIds.length > 0) {
+    await db.insert(teacherBooks).values(
+      teacherIds.map((teacherId) => ({
+        teacherId,
+        bookId: result.id,
+      }))
+    );
+  }
+  
+  return result;
+}
+
+/**
+ * 更新書籍
+ */
+export async function updateBook(
+  id: string,
+  data: Partial<Omit<Book, "id" | "createdAt" | "updatedAt">>,
+  teacherIds?: string[]
+): Promise<Book> {
+  const db = await getDb();
+  const [result] = await db
+    .update(books)
+    .set({ ...data, updatedAt: new Date() })
+    .where(eq(books.id, id))
+    .returning();
+  
+  if (!result) {
+    throw new Error("書籍不存在");
+  }
+  
+  // 更新師資關聯
+  if (teacherIds !== undefined) {
+    await db.delete(teacherBooks).where(eq(teacherBooks.bookId, id));
+    if (teacherIds.length > 0) {
+      await db.insert(teacherBooks).values(
+        teacherIds.map((teacherId) => ({
+          teacherId,
+          bookId: id,
+        }))
+      );
+    }
+  }
+  
+  return result;
+}
+
+/**
+ * 刪除書籍
+ */
+export async function deleteBook(id: string): Promise<void> {
+  const db = await getDb();
+  
+  // 先刪除關聯
+  await db.delete(teacherBooks).where(eq(teacherBooks.bookId, id));
+  
+  // 再刪除書籍
+  await db.delete(books).where(eq(books.id, id));
+}
+
+/**
+ * 創建課程
+ */
+export async function createCourse(
+  data: {
+    title: string;
+    instructor?: string;
+    courseType?: "video" | "audio" | "live" | "recording";
+    category?: string;
+    examType?: string;
+    targetAudience?: string;
+    syllabus?: string;
+    duration?: string;
+    previewUrl?: string;
+    productUrl?: string;
+    sourceWebsite?: string;
+  },
+  teacherIds?: string[]
+): Promise<Course> {
+  const db = await getDb();
+  const [result] = await db.insert(courses).values(data).returning();
+  
+  // 建立師資關聯
+  if (teacherIds && teacherIds.length > 0) {
+    await db.insert(teacherCourses).values(
+      teacherIds.map((teacherId) => ({
+        teacherId,
+        courseId: result.id,
+      }))
+    );
+  }
+  
+  return result;
+}
+
+/**
+ * 更新課程
+ */
+export async function updateCourse(
+  id: string,
+  data: Partial<Omit<Course, "id" | "createdAt" | "updatedAt">>,
+  teacherIds?: string[]
+): Promise<Course> {
+  const db = await getDb();
+  const [result] = await db
+    .update(courses)
+    .set({ ...data, updatedAt: new Date() })
+    .where(eq(courses.id, id))
+    .returning();
+  
+  if (!result) {
+    throw new Error("課程不存在");
+  }
+  
+  // 更新師資關聯
+  if (teacherIds !== undefined) {
+    await db.delete(teacherCourses).where(eq(teacherCourses.courseId, id));
+    if (teacherIds.length > 0) {
+      await db.insert(teacherCourses).values(
+        teacherIds.map((teacherId) => ({
+          teacherId,
+          courseId: id,
+        }))
+      );
+    }
+  }
+  
+  return result;
+}
+
+/**
+ * 刪除課程
+ */
+export async function deleteCourse(id: string): Promise<void> {
+  const db = await getDb();
+  
+  // 先刪除關聯
+  await db.delete(teacherCourses).where(eq(teacherCourses.courseId, id));
+  
+  // 再刪除課程
+  await db.delete(courses).where(eq(courses.id, id));
 }
