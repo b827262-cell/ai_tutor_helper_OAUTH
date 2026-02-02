@@ -2368,6 +2368,7 @@ export const appRouter = router({
             start: z.number().optional(),
             end: z.number().optional(),
           }).optional(),
+          jsonContent: z.string().optional(), // OCR JSON 內容（可選，用於 JSON 優先解析）
         })
       )
       .mutation(async ({ ctx, input }) => {
@@ -2392,6 +2393,62 @@ export const appRouter = router({
           throw new Error("答案 PDF 不能直接拆解成題目，請使用「配對上傳」功能或先上傳試卷 PDF。");
         }
 
+        // 檢查是否有 JSON 內容（JSON 優先解析）
+        if (input.jsonContent) {
+          console.log(`[extractQuestions] 檢測到 JSON 內容，使用 JSON 優先解析模式`);
+          
+          try {
+            const { parseQuestionsFromJson, isValidQuestionJson } = require('./jsonQuestionParser');
+            
+            // 驗證 JSON 格式
+            if (!isValidQuestionJson(input.jsonContent)) {
+              console.warn(`[extractQuestions] JSON 格式無效，回退到 LLM 解析模式`);
+            } else {
+              // 使用 JSON 解析
+              const parsedQuestions = parseQuestionsFromJson(input.jsonContent);
+              console.log(`[extractQuestions] JSON 解析成功，共 ${parsedQuestions.length} 題`);
+              
+              // 轉換成資料庫格式並儲存
+              const savedQuestions = [];
+              for (const q of parsedQuestions) {
+                const questionId = await db.createExamQuestion({
+                  subjectId: pdf.subjectId || 0, // 如果沒有 subjectId，使用 0
+                  year: pdf.year || new Date().getFullYear(),
+                  questionType: 'essay', // 高點考古題通常是申論題
+                  difficulty: 'medium',
+                  questionText: q.content,
+                  questionAnalysis: q.questionAnalysis,
+                  keyPoints: q.keyPoints,
+                  explanation: q.explanation,
+                  sourceUrl: pdf.fileUrl,
+                  sourcePdfId: input.pdfId,
+                });
+                
+                savedQuestions.push({
+                  id: questionId,
+                  questionNumber: q.questionNumber,
+                  content: q.content,
+                  questionAnalysis: q.questionAnalysis,
+                  keyPoints: q.keyPoints,
+                  explanation: q.explanation,
+                });
+              }
+              
+              console.log(`[extractQuestions] 成功儲存 ${savedQuestions.length} 題到資料庫`);
+              
+              return {
+                success: true,
+                questions: savedQuestions,
+                totalQuestions: savedQuestions.length,
+                parseMethod: 'json',
+              };
+            }
+          } catch (error: any) {
+            console.error(`[extractQuestions] JSON 解析失敗: ${error.message}`);
+            console.log(`[extractQuestions] 回退到 LLM 解析模式`);
+          }
+        }
+        
         console.log(`[extractQuestions] 開始拆解 PDF ${input.pdfId}，使用文字提取 + LLM 解析`);
         
         // 檢查是否有關聯的答案 PDF

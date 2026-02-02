@@ -62,6 +62,7 @@ export default function ExamQuestions() {
   const [examPdfList, setExamPdfList] = useState<Array<{ id: number; title: string }>>([]); // 試卷列表
   const [examPdfFile, setExamPdfFile] = useState<File | null>(null); // 試卷 PDF 檔案（配對模式）
   const [answerPdfFile, setAnswerPdfFile] = useState<File | null>(null); // 答案 PDF 檔案（配對模式）
+  const [jsonFile, setJsonFile] = useState<File | null>(null); // JSON 檔案（可選，用於 JSON 優先解析）
 
   // Google Drive 相關狀態
   const [accessToken, setAccessToken] = useState("");
@@ -604,7 +605,7 @@ export default function ExamQuestions() {
             [file.name]: { status: 'uploading', progress: 0 }
           }));
 
-          // 讀取檔案為 Base64
+          // 讀取 PDF 檔案為 Base64
           const arrayBuffer = await file.arrayBuffer();
           setUploadProgress(prev => ({
             ...prev,
@@ -621,6 +622,14 @@ export default function ExamQuestions() {
             ...prev,
             [file.name]: { status: 'uploading', progress: 60 }
           }));
+
+          // 讀取 JSON 檔案（如果有）
+          let jsonContent: string | undefined;
+          if (jsonFile) {
+            const jsonText = await jsonFile.text();
+            jsonContent = jsonText;
+            console.log(`[ExamQuestions] JSON 檔案已讀取: ${jsonFile.name}`);
+          }
 
           // 解析檔名（格式：{examCode}_{subjectCode}.pdf）
           const fileNameWithoutExt = file.name.replace('.pdf', '');
@@ -647,6 +656,7 @@ export default function ExamQuestions() {
             keepOriginalPdf: true,
             autoExtractInfo, // 啟用自動提取資訊
             relatedExamPdfId: pdfType === 'answer' ? relatedExamPdfId : undefined, // 如果是答案，傳遞關聯的試卷 ID
+            jsonContent, // JSON 內容（可選，用於 JSON 優先解析）
           });
           
           // 更新狀態為成功
@@ -1104,6 +1114,29 @@ export default function ExamQuestions() {
                     <p className="text-xs text-muted-foreground">
                       支援批次上傳多個 PDF 檔案（建議上限 50 個，單檔上限 16MB）
                     </p>
+                  </div>
+
+                  {/* JSON 檔案選擇（可選） */}
+                  <div className="space-y-2">
+                    <Label>JSON 檔案（可選，提升準確率）</Label>
+                    <Input
+                      type="file"
+                      accept=".json"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) {
+                          setJsonFile(file);
+                        }
+                      }}
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      🚀 如果您有 OCR 輸出的 JSON 檔案，上傳後系統將優先使用 JSON 解析（更快、更準確）
+                    </p>
+                    {jsonFile && (
+                      <p className="text-xs text-green-600">
+                        ✅ 已選擇：{jsonFile.name}
+                      </p>
+                    )}
                   </div>
 
                   {/* PDF 類型選擇 */}

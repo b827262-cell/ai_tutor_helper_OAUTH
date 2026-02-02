@@ -31,6 +31,7 @@ export const uploadPdfInputSchema = z.object({
   keepOriginalPdf: z.boolean().optional().default(true),
   autoExtractInfo: z.boolean().optional().default(false), // 是否自動提取考試資訊
   relatedExamPdfId: z.number().optional(), // 關聯的試卷 ID（當 pdfType 為 answer 時使用）
+  jsonContent: z.string().optional(), // OCR JSON 內容（可選，用於 JSON 優先解析）
 });
 
 export type UploadPdfInput = z.infer<typeof uploadPdfInputSchema>;
