@@ -2418,7 +2418,7 @@ export const appRouter = router({
                   difficulty: 'medium',
                   questionText: q.content,
                   questionAnalysis: q.questionAnalysis,
-                  keyPoints: q.keyPoints,
+                  examPointReference: q.keyPoints, // 考點命中
                   explanation: q.explanation,
                   sourceUrl: pdf.fileUrl,
                   sourcePdfId: input.pdfId,

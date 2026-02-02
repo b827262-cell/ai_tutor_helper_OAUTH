@@ -450,3 +450,19 @@
 - [x] 重啟伺服器
 - [ ] 測試完整流程（待用戶驗證）
 - [x] 創建 checkpoint
+
+
+## 修復 JSON 解析試題評析和考點命中提取問題（2026/02/02）
+
+### 問題描述
+- JSON 上傳成功並自動拆解考題，但試題評析和考點命中顯示「未提取、請手動填寫」
+- 控制台顯示 500 錯誤和重複上傳錯誤
+
+### 需要檢查的部分
+- [x] 檢查 JSON 解析模組（jsonQuestionParser.ts）是否正確提取試題評析和考點命中（✅ 正確）
+- [x] 檢查後端 extractQuestions 是否正確將提取的資訊儲存到資料庫
+- [x] 檢查資料庫欄位是否正確對應（questionAnalysis, examPointReference）
+- [x] 修復問題：將 keyPoints 改為 examPointReference
+- [x] 重啟伺服器
+- [ ] 測試並驗證（待用戶驗證）
+- [x] 創建 checkpoint
