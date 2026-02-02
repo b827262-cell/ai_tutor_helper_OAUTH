@@ -4994,6 +4994,36 @@ ${pdf.extractedContent.substring(0, 3000)}
     getStatistics: protectedProcedure.query(async ({ ctx }) => {
       return await db.getPracticeStatistics(ctx.user.id);
     }),
+
+    // 即時提交單題答案（支援標記功能）
+    submitAnswer: protectedProcedure
+      .input(
+        z.object({
+          practiceRecordId: z.number(),
+          questionId: z.number(),
+          userAnswer: z.string(),
+          isMarked: z.boolean(),
+        })
+      )
+      .mutation(async ({ input }) => {
+        const answerId = await db.submitPracticeAnswer(input);
+        return { success: true, answerId };
+      }),
+
+    // 完成考試（計算分數）
+    complete: protectedProcedure
+      .input(z.object({ recordId: z.number() }))
+      .mutation(async ({ input }) => {
+        const result = await db.completePracticeRecord(input.recordId);
+        return { success: true, result };
+      }),
+
+    // 獲取練習記錄的答案列表
+    getAnswers: protectedProcedure
+      .input(z.object({ recordId: z.number() }))
+      .query(async ({ input }) => {
+        return await db.getPracticeAnswers(input.recordId);
+      }),
   }),
 
   // ==================== 研究所考古題 ====================

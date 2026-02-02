@@ -3605,6 +3605,13 @@ export async function getPracticeExamQuestions(practiceExamId: number) {
       optionB: examQuestions.optionB,
       optionC: examQuestions.optionC,
       optionD: examQuestions.optionD,
+      optionE: examQuestions.optionE,
+      optionAImage: examQuestions.optionAImage,
+      optionBImage: examQuestions.optionBImage,
+      optionCImage: examQuestions.optionCImage,
+      optionDImage: examQuestions.optionDImage,
+      optionEImage: examQuestions.optionEImage,
+      stemImage: examQuestions.stemImage,
       correctAnswer: examQuestions.correctAnswer,
       explanation: examQuestions.explanation,
     })
@@ -5360,4 +5367,155 @@ export async function deleteCourse(id: string): Promise<void> {
   
   // 再刪除課程
   await db.delete(courses).where(eq(courses.id, id));
+}
+
+/**
+ * 即時提交單題答案（支援標記功能）
+ */
+export async function submitPracticeAnswer(data: {
+  practiceRecordId: number;
+  questionId: number;
+  userAnswer: string;
+  isMarked: boolean;
+}) {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database not available");
+  }
+
+  // 檢查是否已有該題的答案記錄
+  const [existing] = await db
+    .select()
+    .from(practiceAnswers)
+    .where(
+      and(
+        eq(practiceAnswers.practiceRecordId, data.practiceRecordId),
+        eq(practiceAnswers.questionId, data.questionId)
+      )
+    )
+    .limit(1);
+
+  if (existing) {
+    // 更新現有記錄
+    await db
+      .update(practiceAnswers)
+      .set({
+        userAnswer: data.userAnswer,
+        isMarked: data.isMarked ? 1 : 0,
+      })
+      .where(eq(practiceAnswers.id, existing.id));
+    
+    return existing.id;
+  } else {
+    // 創建新記錄
+    const [result] = await db.insert(practiceAnswers).values({
+      practiceRecordId: data.practiceRecordId,
+      questionId: data.questionId,
+      userAnswer: data.userAnswer,
+      isMarked: data.isMarked ? 1 : 0,
+      isCorrect: 0, // 暫時設為 0，完成考試時再計算
+      score: 0,
+    });
+    
+    return result.insertId;
+  }
+}
+
+/**
+ * 完成考試（計算分數）
+ */
+export async function completePracticeRecord(recordId: number) {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database not available");
+  }
+
+  // 獲取練習記錄
+  const [record] = await db
+    .select()
+    .from(practiceRecords)
+    .where(eq(practiceRecords.id, recordId))
+    .limit(1);
+
+  if (!record) {
+    throw new Error("Practice record not found");
+  }
+
+  // 獲取考卷的所有題目
+  const questions = await getPracticeExamQuestions(record.practiceExamId);
+
+  // 獲取所有答案記錄
+  const answers = await db
+    .select()
+    .from(practiceAnswers)
+    .where(eq(practiceAnswers.practiceRecordId, recordId));
+
+  // 計算分數
+  let totalScore = 0;
+  let correctCount = 0;
+  let wrongCount = 0;
+  let unansweredCount = questions.length - answers.length;
+
+  for (const answer of answers) {
+    const question = questions.find((q) => q.questionId === answer.questionId);
+    if (!question) continue;
+
+    const isCorrect =
+      answer.userAnswer.trim().toUpperCase() ===
+      question.correctAnswer?.trim().toUpperCase();
+    const score = isCorrect ? question.score : 0;
+    totalScore += score;
+
+    if (isCorrect) {
+      correctCount++;
+    } else {
+      wrongCount++;
+    }
+
+    // 更新答案記錄的正確性和分數
+    await db
+      .update(practiceAnswers)
+      .set({
+        isCorrect: isCorrect ? 1 : 0,
+        score,
+      })
+      .where(eq(practiceAnswers.id, answer.id));
+  }
+
+  // 更新練習記錄
+  await db
+    .update(practiceRecords)
+    .set({
+      endTime: new Date(),
+      userScore: totalScore,
+      status: "completed",
+    })
+    .where(eq(practiceRecords.id, recordId));
+
+  return {
+    recordId,
+    totalScore: record.totalScore,
+    userScore: totalScore,
+    correctCount,
+    wrongCount,
+    unansweredCount,
+    totalQuestions: questions.length,
+  };
+}
+
+/**
+ * 獲取練習記錄的答案列表
+ */
+export async function getPracticeAnswers(recordId: number) {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database not available");
+  }
+
+  const answers = await db
+    .select()
+    .from(practiceAnswers)
+    .where(eq(practiceAnswers.practiceRecordId, recordId));
+
+  return answers;
 }

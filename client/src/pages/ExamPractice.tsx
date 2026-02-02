@@ -1,236 +1,790 @@
-import { useState, useMemo } from "react";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Label } from "@/components/ui/label";
-import { Input } from "@/components/ui/input";
-import { BookOpen, Clock, Target, ArrowLeft, Loader2, Search } from "lucide-react";
-import { useLocation } from "wouter";
+/**
+ * 前台考試練題頁面
+ * 支援歷屆考題練習、計時、標記、練錯題功能
+ */
+
+import { useState, useEffect, useCallback, useMemo } from "react";
+import { motion, AnimatePresence } from "framer-motion";
 import { trpc } from "@/lib/trpc";
+import { useAuth } from "@/_core/hooks/useAuth";
+import {
+  Clock,
+  Star,
+  ChevronLeft,
+  ChevronRight,
+  CheckCircle2,
+  XCircle,
+  AlertCircle,
+  Flag,
+  RotateCcw,
+  Send,
+  BookOpen,
+  Target,
+  Trophy,
+  ArrowLeft,
+} from "lucide-react";
 import { toast } from "sonner";
 
-export default function ExamPractice() {
-  const [, setLocation] = useLocation();
-  const [examId, setExamId] = useState<string>("");
-  const [searchQuery, setSearchQuery] = useState<string>("");
+type ViewMode = "select" | "exam" | "result";
 
-  // 獲取可用考卷列表（只顯示已發布的）
-  const { data: exams, isLoading: examsLoading } = trpc.practiceExams.list.useQuery({
-    status: "published",
+interface Question {
+  id: number;
+  questionNumber: number;
+  questionType: "single" | "multiple" | "essay" | "fill";
+  questionText: string;
+  stemImage?: string | null;
+  optionA?: string | null;
+  optionB?: string | null;
+  optionC?: string | null;
+  optionD?: string | null;
+  optionE?: string | null;
+  optionAImage?: string | null;
+  optionBImage?: string | null;
+  optionCImage?: string | null;
+  optionDImage?: string | null;
+  optionEImage?: string | null;
+  correctAnswer: string | null;
+}
+
+// 題型標籤對應
+const questionTypeLabels: Record<string, string> = {
+  single: "單選題",
+  multiple: "複選題",
+  essay: "申論題",
+  fill: "填空題",
+};
+
+const questionTypeColors: Record<string, string> = {
+  single: "bg-blue-500/10 text-blue-400",
+  multiple: "bg-purple-500/10 text-purple-400",
+  essay: "bg-amber-500/10 text-amber-400",
+  fill: "bg-green-500/10 text-green-400",
+};
+
+interface UserAnswerState {
+  questionId: number;
+  answer: string;
+  isMarked: boolean;
+}
+
+export default function Practice() {
+  const { user, isAuthenticated } = useAuth();
+  const [viewMode, setViewMode] = useState<ViewMode>("select");
+  const [selectedPaperId, setSelectedPaperId] = useState<number | null>(null);
+  const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
+  const [userAnswers, setUserAnswers] = useState<Map<number, UserAnswerState>>(new Map());
+  const [timeRemaining, setTimeRemaining] = useState(3600); // 60 minutes
+  const [practiceRecordId, setPracticeRecordId] = useState<number | null>(null);
+  const [showAnswerCard, setShowAnswerCard] = useState(true);
+  const [onlyChoiceQuestions, setOnlyChoiceQuestions] = useState(false);
+  
+  // 篩選狀態
+  const [searchKeyword, setSearchKeyword] = useState("");
+  const [selectedYear, setSelectedYear] = useState<string>("all");
+  const [selectedSubject, setSelectedSubject] = useState<string>("all");
+
+  // 取得已發布的試卷列表
+  const { data: papers } = trpc.practiceExams.list.useQuery({ status: "published" });
+
+  // 從試卷標題中提取科目名稱（最後一個 " - " 後面的內容）
+  const extractSubject = (title: string): string => {
+    const parts = title.split(" - ");
+    return parts.length > 1 ? parts[parts.length - 1] : title;
+  };
+
+  // 取得所有不重複的年度
+  const availableYears = papers
+    ? Array.from(new Set(papers.map((p) => p.year).filter((y): y is number => y !== null))).sort((a, b) => b - a)
+    : [];
+
+  // 取得所有不重複的科目
+  const availableSubjects = papers
+    ? Array.from(new Set(papers.map((p) => extractSubject(p.title)))).sort()
+    : [];
+
+  // 篩選後的試卷列表
+  const filteredPapers = papers?.filter((paper) => {
+    // 關鍵字搜尋
+    if (searchKeyword && !paper.title.toLowerCase().includes(searchKeyword.toLowerCase())) {
+      return false;
+    }
+    // 年度篩選
+    if (selectedYear !== "all" && paper.year !== parseInt(selectedYear)) {
+      return false;
+    }
+    // 科目篩選
+    if (selectedSubject !== "all" && extractSubject(paper.title) !== selectedSubject) {
+      return false;
+    }
+    return true;
   });
 
-  // 獲取練習統計
-  const { data: stats } = trpc.practiceExams.getStatistics.useQuery();
+  // 取得選中試卷的題目
+  const { data: allQuestions } = trpc.practiceExams.getQuestions.useQuery(
+    { practiceExamId: selectedPaperId! },
+    { enabled: !!selectedPaperId }
+  );
 
-  // 過濾考卷（支援多關鍵字搜尋）
-  const filteredExams = useMemo(() => {
-    if (!exams) return [];
-    if (!searchQuery.trim()) return exams;
+  // 根據篩選條件過濾題目
+  const questions = allQuestions?.filter((q) => {
+    if (onlyChoiceQuestions) {
+      // 只保留選擇題（單選、複選）
+      return q.questionType === "single" || q.questionType === "multiple";
+    }
+    return true;
+  });
 
-    const keywords = searchQuery.toLowerCase().split(' ').filter(k => k.trim());
-    return exams.filter((exam) => {
-      const searchableText = [
-        exam.title,
-        exam.description || '',
-        exam.category || '',
-        exam.subject || '',
-        exam.year?.toString() || ''
-      ].join(' ').toLowerCase();
-      
-      // 所有關鍵字都必須匹配
-      return keywords.every(keyword => searchableText.includes(keyword));
-    });
-  }, [exams, searchQuery]);
-
-  // 開始練習 mutation
-  const startPracticeMutation = trpc.practiceExams.start.useMutation({
+  // 開始測驗
+  const startTest = trpc.practiceExams.start.useMutation({
     onSuccess: (data) => {
-      toast.success("練習已開始");
-      // 導航到練習頁面（TODO: 創建練習頁面）
-      setLocation(`/student/exam/practice/${data.recordId}`);
-    },
-    onError: (error) => {
-      toast.error(error.message || "開始練習失敗");
+      setPracticeRecordId(data.recordId);
     },
   });
 
-  const handleStartExam = () => {
-    if (!examId) {
-      toast.error("請選擇考卷");
-      return;
+  // 提交答案
+  const submitAnswer = trpc.practiceExams.submitAnswer.useMutation();
+
+  // 完成測驗
+  const completeTest = trpc.practiceExams.complete.useMutation();
+
+  // 計時器
+  useEffect(() => {
+    if (viewMode !== "exam") return;
+
+    const timer = setInterval(() => {
+      setTimeRemaining((prev) => {
+        if (prev <= 0) {
+          handleSubmitExam();
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+
+    return () => clearInterval(timer);
+  }, [viewMode]);
+
+  // 格式化時間
+  const formatTime = (seconds: number) => {
+    const mins = Math.floor(seconds / 60);
+    const secs = seconds % 60;
+    return `${mins.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")}`;
+  };
+
+  // 開始考試
+  const handleStartExam = async (paperId: number) => {
+    setSelectedPaperId(paperId);
+    setViewMode("exam");
+    setCurrentQuestionIndex(0);
+    setUserAnswers(new Map());
+    setTimeRemaining(3600);
+
+    if (isAuthenticated) {
+      const selectedPaper = papers?.find(p => p.id === paperId);
+      const totalScore = selectedPaper?.totalQuestions || 100;
+      await startTest.mutateAsync({ practiceExamId: paperId, totalScore });
     }
-    // 獲取選中的考卷資訊
-    const selectedExam = exams?.find(e => e.id === parseInt(examId));
-    if (!selectedExam) {
-      toast.error("找不到考卷");
-      return;
+  };
+
+  // 選擇答案
+  const handleSelectAnswer = (questionId: number, answer: string) => {
+    setUserAnswers((prev) => {
+      const newMap = new Map(prev);
+      const existing = newMap.get(questionId);
+      newMap.set(questionId, {
+        questionId,
+        answer,
+        isMarked: existing?.isMarked ?? false,
+      });
+      return newMap;
+    });
+
+    // 提交答案到後端
+    if (practiceRecordId) {
+      submitAnswer.mutate({
+        practiceRecordId,
+        questionId,
+        userAnswer: answer,
+        isMarked: userAnswers.get(questionId)?.isMarked ?? false,
+      });
     }
-    // 計算總分（假設每題 1 分）
-    const totalScore = selectedExam.totalQuestions;
-    startPracticeMutation.mutate({ 
-      practiceExamId: parseInt(examId),
-      totalScore 
+  };
+
+  // 標記題目
+  const handleMarkQuestion = (questionId: number) => {
+    setUserAnswers((prev) => {
+      const newMap = new Map(prev);
+      const existing = newMap.get(questionId);
+      const newIsMarked = !existing?.isMarked;
+      newMap.set(questionId, {
+        questionId,
+        answer: existing?.answer ?? "",
+        isMarked: newIsMarked,
+      });
+      
+      // 同步到後端
+      if (practiceRecordId) {
+        submitAnswer.mutate({
+          practiceRecordId,
+          questionId,
+          userAnswer: existing?.answer ?? "",
+          isMarked: newIsMarked,
+        });
+      }
+      
+      return newMap;
     });
   };
 
+  // 提交考試
+  const handleSubmitExam = async () => {
+    if (practiceRecordId) {
+      await completeTest.mutateAsync({ recordId: practiceRecordId });
+    }
+    setViewMode("result");
+  };
+
+  // 計算成績
+  const calculateScore = () => {
+    if (!questions) return { correct: 0, wrong: 0, unanswered: 0, score: 0 };
+
+    let correct = 0;
+    let wrong = 0;
+    let unanswered = 0;
+
+    questions.forEach((q) => {
+      const userAnswer = userAnswers.get(q.id);
+      if (!userAnswer?.answer) {
+        unanswered++;
+      } else if (userAnswer.answer === q.correctAnswer) {
+        correct++;
+      } else {
+        wrong++;
+      }
+    });
+
+    const score = questions.length > 0 ? Math.round((correct / questions.length) * 100) : 0;
+    return { correct, wrong, unanswered, score };
+  };
+
+  const currentQuestion = questions?.[currentQuestionIndex];
+  const currentAnswer = currentQuestion ? userAnswers.get(currentQuestion.id) : null;
+
   return (
-    <div className="min-h-screen bg-gradient-to-br from-background via-background to-muted">
-      <div className="container mx-auto py-12 px-4">
-        {/* 標題區域 */}
-        <div className="flex items-center justify-between mb-8">
-          <div>
-            <h1 className="text-3xl font-bold mb-2">考試練題系統</h1>
-            <p className="text-muted-foreground">
-              選擇科目和題目數量，開始練習考試
-            </p>
-          </div>
-          <Button variant="ghost" size="icon" onClick={() => setLocation("/student")} title="返回學員專區">
-            <ArrowLeft className="w-5 h-5" />
-          </Button>
-        </div>
+    <div className="min-h-screen bg-white">
+        <AnimatePresence mode="wait">
+          {/* 選擇試卷 */}
+          {viewMode === "select" && (
+            <motion.div
+              key="select"
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -20 }}
+              className="py-8 px-6 lg:px-12"
+            >
+              <div className="max-w-4xl mx-auto">
+                {/* 返回首頁按鈕 */}
+                <button
+                  onClick={() => window.location.href = '/student'}
+                  className="flex items-center gap-2 text-muted-foreground hover:text-foreground transition-colors mb-4"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                  <span>返回學員專區</span>
+                </button>
+                
+                <h1 className="text-2xl lg:text-3xl font-bold text-foreground mb-2">
+                  考試練題
+                </h1>
+                <p className="text-muted-foreground mb-4">
+                  選擇一份試卷開始練習
+                </p>
 
-        {/* 考試設置卡片 */}
-        <Card className="max-w-2xl mx-auto">
-          <CardHeader>
-            <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center mb-4">
-              <BookOpen className="w-6 h-6 text-primary" />
-            </div>
-            <CardTitle>設置考試參數</CardTitle>
-            <CardDescription>
-              選擇你想練習的考卷，題目自動匹配考卷內容
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-6">
-            {/* 考卷搜尋 */}
-            <div className="space-y-2">
-              <Label htmlFor="exam-search">考卷搜尋</Label>
-              <div className="relative">
-                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                <Input
-                  id="exam-search"
-                  placeholder="搜尋考卷（支援多關鍵字，例如：114 高考 國文）"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="pl-10"
-                />
-              </div>
-            </div>
-
-            {/* 考卷列表 */}
-            <div className="space-y-2">
-              <Label>可用考卷</Label>
-              <div className="border rounded-md max-h-[300px] overflow-y-auto">
-                {examsLoading ? (
-                  <div className="flex items-center justify-center p-4">
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    <span className="ml-2">載入中...</span>
+                {/* 篩選選項 */}
+                <div className="flex flex-col gap-4 mb-8 p-4 rounded-xl bg-card/50 border border-border">
+                  {/* 搜尋框 */}
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      placeholder="搜尋考試名稱..."
+                      value={searchKeyword}
+                      onChange={(e) => setSearchKeyword(e.target.value)}
+                      className="flex-1 px-4 py-2 rounded-lg bg-background border border-border text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                    />
                   </div>
-                ) : filteredExams.length > 0 ? (
-                  <div className="divide-y">
-                    {filteredExams.map((exam) => (
-                      <div
-                        key={exam.id}
-                        className={`p-3 cursor-pointer hover:bg-accent transition-colors ${
-                          examId === exam.id.toString() ? 'bg-accent border-l-4 border-primary' : ''
-                        }`}
-                        onClick={() => setExamId(exam.id.toString())}
+                  
+                  {/* 篩選條件 */}
+                  <div className="flex flex-wrap items-center gap-4">
+                    {/* 年度篩選 */}
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm text-muted-foreground">年度：</span>
+                      <select
+                        value={selectedYear}
+                        onChange={(e) => setSelectedYear(e.target.value)}
+                        className="px-3 py-1.5 rounded-lg bg-background border border-border text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
                       >
-                        <div className="font-medium">{exam.title}</div>
-                        <div className="text-sm text-muted-foreground mt-1">
-                          {exam.totalQuestions} 題
-                          {exam.description && ` · ${exam.description}`}
+                        <option value="all">全部年度</option>
+                        {availableYears.map((year) => (
+                          <option key={year} value={year}>
+                            {year} 年
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    
+                    {/* 科目篩選 */}
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm text-muted-foreground">科目：</span>
+                      <select
+                        value={selectedSubject}
+                        onChange={(e) => setSelectedSubject(e.target.value)}
+                        className="px-3 py-1.5 rounded-lg bg-background border border-border text-foreground focus:outline-none focus:ring-2 focus:ring-primary max-w-[200px]"
+                      >
+                        <option value="all">全部科目</option>
+                        {availableSubjects.map((subject) => (
+                          <option key={subject} value={subject}>
+                            {subject}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    
+                    {/* 只練習選擇題 */}
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={onlyChoiceQuestions}
+                        onChange={(e) => setOnlyChoiceQuestions(e.target.checked)}
+                        className="w-4 h-4 rounded border-border text-primary focus:ring-primary"
+                      />
+                      <span className="text-sm text-foreground">只練習選擇題</span>
+                    </label>
+                  </div>
+                  
+                  {/* 篩選結果統計 */}
+                  {filteredPapers && (
+                    <div className="text-sm text-muted-foreground">
+                      找到 {filteredPapers.length} 份試卷
+                      {(searchKeyword || selectedYear !== "all" || selectedSubject !== "all") && (
+                        <button
+                          onClick={() => {
+                            setSearchKeyword("");
+                            setSelectedYear("all");
+                            setSelectedSubject("all");
+                          }}
+                          className="ml-2 text-primary hover:underline"
+                        >
+                          清除篩選
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {filteredPapers && filteredPapers.length > 0 ? (
+                  <div className="grid gap-4">
+                    {filteredPapers.map((paper) => (
+                      <div
+                        key={paper.id}
+                        className="p-6 rounded-xl bg-card border border-border hover:border-primary/50 transition-all cursor-pointer group"
+                        onClick={() => handleStartExam(paper.id)}
+                      >
+                        <div className="flex items-center justify-between">
+                          <div>
+                            <h3 className="text-lg font-semibold text-foreground group-hover:text-primary transition-colors">
+                              {paper.title}
+                            </h3>
+                            <div className="flex items-center gap-4 mt-2 text-sm text-muted-foreground">
+                              <span className="flex items-center gap-1">
+                                <BookOpen className="w-4 h-4" />
+                                {paper.totalQuestions || 0} 題
+                              </span>
+                              <span className="flex items-center gap-1">
+                                <Clock className="w-4 h-4" />
+                                {paper.timeLimit || 60} 分鐘
+                              </span>
+                              {paper.year && (
+                                <span className="flex items-center gap-1">
+                                  <Target className="w-4 h-4" />
+                                  {paper.year} 年
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                          <ChevronRight className="w-6 h-6 text-muted-foreground group-hover:text-primary transition-colors" />
                         </div>
                       </div>
                     ))}
                   </div>
                 ) : (
-                  <div className="p-4 text-sm text-muted-foreground text-center">
-                    {searchQuery ? '沒有找到匹配的考卷' : '目前沒有可用的考卷'}
+                  <div className="text-center py-16">
+                    <BookOpen className="w-16 h-16 text-muted-foreground mx-auto mb-4" />
+                    <p className="text-muted-foreground text-lg">尚無可用的試卷</p>
+                    <p className="text-sm text-muted-foreground mt-2">
+                      請先至後台上架試卷
+                    </p>
                   </div>
                 )}
               </div>
-            </div>
+            </motion.div>
+          )}
 
-            {/* 難度選擇 */}
-            <div className="space-y-2">
-              <Label htmlFor="difficulty">難度</Label>
-              <Select value="中等" disabled>
-                <SelectTrigger id="difficulty">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="中等">中等</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            {/* 開始考試按鈕 */}
-            <Button 
-              className="w-full" 
-              size="lg"
-              onClick={handleStartExam}
-              disabled={startPracticeMutation.isPending}
+          {/* 考試介面 */}
+          {viewMode === "exam" && questions && (
+            <motion.div
+              key="exam"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              className="h-screen flex flex-col"
             >
-              {startPracticeMutation.isPending ? (
-                <>
-                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                  準備中...
-                </>
-              ) : (
-                <>
-                  <Target className="w-4 h-4 mr-2" />
-                  開始練習
-                </>
-              )}
-            </Button>
-          </CardContent>
-        </Card>
-
-        {/* 快速統計 */}
-        <div className="mt-12 max-w-2xl mx-auto">
-          <h2 className="text-xl font-bold mb-4">練習記錄</h2>
-          <div className="grid md:grid-cols-3 gap-4">
-            <Card>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-medium text-muted-foreground">總練習次數</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold">{stats?.totalPractices || 0}</div>
-                <p className="text-xs text-muted-foreground mt-1">
-                  <Clock className="w-3 h-3 inline mr-1" />
-                  {stats?.totalPractices ? "持續努力中" : "尚未開始練習"}
-                </p>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-medium text-muted-foreground">平均正確率</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold">
-                  {stats?.averageScore !== undefined ? `${Math.round(stats.averageScore)}%` : "--"}
+              {/* 頂部工具列 */}
+              <div className="flex items-center justify-between px-6 py-4 bg-card border-b border-border">
+                <button
+                  onClick={() => setViewMode("select")}
+                  className="flex items-center gap-2 text-muted-foreground hover:text-foreground transition-colors"
+                >
+                  <ArrowLeft className="w-5 h-5" />
+                  返回
+                </button>
+                <div className="flex items-center gap-4">
+                  <div className={`flex items-center gap-2 px-4 py-2 rounded-lg ${
+                    timeRemaining < 300 ? "bg-red-500/10 text-red-400" : "bg-card"
+                  }`}>
+                    <Clock className="w-5 h-5" />
+                    <span className="font-mono text-lg">{formatTime(timeRemaining)}</span>
+                  </div>
+                  <button
+                    onClick={handleSubmitExam}
+                    className="flex items-center gap-2 px-4 py-2 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors"
+                  >
+                    <Send className="w-4 h-4" />
+                    交卷
+                  </button>
                 </div>
-                <p className="text-xs text-muted-foreground mt-1">
-                  {stats?.averageScore !== undefined ? "繼續加油" : "開始練習後顯示"}
-                </p>
-              </CardContent>
-            </Card>
+              </div>
 
-            <Card>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-medium text-muted-foreground">累計題數</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-bold">{stats?.totalScore || 0}</div>
-                <p className="text-xs text-muted-foreground mt-1">
-                  題目
-                </p>
-              </CardContent>
-            </Card>
-          </div>
-        </div>
-      </div>
+              <div className="flex-1 flex overflow-hidden">
+                {/* 左側答案卡 */}
+                {showAnswerCard && (
+                  <div className="w-64 bg-card border-r border-border p-4 overflow-y-auto">
+                    <div className="flex items-center justify-between mb-4">
+                      <h3 className="font-semibold text-foreground">答案卡</h3>
+                      <button
+                        onClick={() => setShowAnswerCard(false)}
+                        className="text-muted-foreground hover:text-foreground"
+                      >
+                        收起
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-5 gap-2">
+                      {questions.map((q, index) => {
+                        const answer = userAnswers.get(q.id);
+                        const isAnswered = !!answer?.answer;
+                        const isMarked = answer?.isMarked;
+                        const isCurrent = index === currentQuestionIndex;
+
+                        return (
+                          <button
+                            key={q.id}
+                            onClick={() => setCurrentQuestionIndex(index)}
+                            className={`relative w-10 h-10 rounded-lg text-sm font-medium transition-all ${
+                              isCurrent
+                                ? "bg-primary text-primary-foreground"
+                                : isAnswered
+                                ? "bg-blue-500/20 text-blue-400 border border-blue-500/30"
+                                : "bg-card border border-border text-muted-foreground hover:border-primary/50"
+                            }`}
+                          >
+                            {q.questionNumber}
+                            {isMarked && (
+                              <Star className="absolute -top-1 -right-1 w-3 h-3 text-amber-400 fill-amber-400" />
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <div className="mt-6 space-y-2 text-xs text-muted-foreground">
+                      <div className="flex items-center gap-2">
+                        <div className="w-4 h-4 rounded bg-blue-500/20 border border-blue-500/30" />
+                        <span>已作答</span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <div className="w-4 h-4 rounded bg-card border border-border" />
+                        <span>未作答</span>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Star className="w-4 h-4 text-amber-400 fill-amber-400" />
+                        <span>已標記</span>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* 答案卡展開按鈕（當答案卡收起時顯示） */}
+                {!showAnswerCard && (
+                  <button
+                    onClick={() => setShowAnswerCard(true)}
+                    className="fixed left-0 top-1/2 -translate-y-1/2 z-10 px-2 py-4 bg-primary text-primary-foreground rounded-r-lg shadow-lg hover:bg-primary/90 transition-colors"
+                  >
+                    <ChevronRight className="w-5 h-5" />
+                  </button>
+                )}
+
+                {/* 右側題目區 */}
+                <div className="flex-1 overflow-y-auto p-6 lg:p-12">
+                  {currentQuestion && (
+                    <div className="max-w-3xl mx-auto">
+                      {/* 題號與標記 */}
+                      <div className="flex items-center justify-between mb-6">
+                        <div className="flex items-center gap-3">
+                          <span className="text-2xl font-bold text-foreground">
+                            第 {currentQuestion.questionNumber} 題
+                          </span>
+                          <span className={`px-2 py-1 rounded-full text-xs ${questionTypeColors[currentQuestion.questionType] || "bg-primary/10 text-primary"}`}>
+                            {questionTypeLabels[currentQuestion.questionType] || "單選題"}
+                          </span>
+                        </div>
+                        <button
+                          onClick={() => handleMarkQuestion(currentQuestion.id)}
+                          className={`flex items-center gap-2 px-3 py-1.5 rounded-lg transition-colors ${
+                            currentAnswer?.isMarked
+                              ? "bg-amber-500/20 text-amber-400"
+                              : "bg-card border border-border text-muted-foreground hover:text-foreground"
+                          }`}
+                        >
+                          <Star className={`w-4 h-4 ${currentAnswer?.isMarked ? "fill-amber-400" : ""}`} />
+                          {currentAnswer?.isMarked ? "已標記" : "標記"}
+                        </button>
+                      </div>
+
+                      {/* 題幹 */}
+                      <div className="p-6 rounded-xl bg-card/50 border border-border mb-6">
+                        <p className="text-lg text-foreground whitespace-pre-wrap leading-relaxed">
+                          {currentQuestion.questionText}
+                        </p>
+                        {/* 題目圖片 */}
+                        {currentQuestion.stemImage && (
+                          <div className="mt-4">
+                            <img 
+                              src={currentQuestion.stemImage} 
+                              alt="題目圖片" 
+                              className="max-w-full h-auto rounded-lg border border-border"
+                              style={{ maxHeight: '400px' }}
+                            />
+                          </div>
+                        )}
+                      </div>
+
+                      {/* 選項（僅選擇題顯示） */}
+                      {(currentQuestion.questionType === "single" || currentQuestion.questionType === "multiple") && (
+                        <div className="space-y-3">
+                          {[
+                            { key: 'A', value: currentQuestion.optionA, image: currentQuestion.optionAImage },
+                            { key: 'B', value: currentQuestion.optionB, image: currentQuestion.optionBImage },
+                            { key: 'C', value: currentQuestion.optionC, image: currentQuestion.optionCImage },
+                            { key: 'D', value: currentQuestion.optionD, image: currentQuestion.optionDImage },
+                            { key: 'E', value: currentQuestion.optionE, image: currentQuestion.optionEImage },
+                          ].map(({ key, value, image }) => {
+                            if (!value) return null;
+                            const isSelected = currentAnswer?.answer?.includes(key);
+
+                            return (
+                              <button
+                                key={key}
+                                onClick={() => {
+                                  if (currentQuestion.questionType === "multiple") {
+                                    // 複選題：切換選項
+                                    const currentAnswerStr = currentAnswer?.answer || "";
+                                    const newAnswer = currentAnswerStr.includes(key)
+                                      ? currentAnswerStr.replace(key, "")
+                                      : currentAnswerStr + key;
+                                    handleSelectAnswer(currentQuestion.id, newAnswer.split("").sort().join(""));
+                                  } else {
+                                    handleSelectAnswer(currentQuestion.id, key);
+                                  }
+                                }}
+                                className={`w-full text-left p-4 rounded-xl border transition-all ${
+                                  isSelected
+                                    ? "bg-primary/10 border-primary text-foreground"
+                                    : "bg-card border-border hover:border-primary/50 text-muted-foreground hover:text-foreground"
+                                }`}
+                              >
+                                <div className="flex items-start gap-3">
+                                  <span className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-background border border-border font-semibold flex-shrink-0">
+                                    {key}
+                                  </span>
+                                  <div className="flex-1">
+                                    <span>{value}</span>
+                                    {/* 選項圖片 */}
+                                    {image && (
+                                      <img 
+                                        src={image} 
+                                        alt={`選項 ${key} 圖片`}
+                                        className="mt-2 max-w-full h-auto rounded-lg border border-border"
+                                        style={{ maxHeight: '200px' }}
+                                      />
+                                    )}
+                                  </div>
+                                </div>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      {/* 申論題/作文題文字輸入欄位 */}
+                      {currentQuestion.questionType === "essay" && (
+                        <div className="space-y-3">
+                          <label className="text-sm text-muted-foreground">請在下方輸入您的答案：</label>
+                          <textarea
+                            value={currentAnswer?.answer || ""}
+                            onChange={(e) => handleSelectAnswer(currentQuestion.id, e.target.value)}
+                            placeholder="請輸入您的答案..."
+                            className="w-full h-64 p-4 rounded-xl bg-card border border-border text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary resize-none"
+                          />
+                          <div className="text-xs text-muted-foreground text-right">
+                            已輸入 {(currentAnswer?.answer || "").length} 字
+                          </div>
+                        </div>
+                      )}
+
+                      {/* 填空題輸入欄位 */}
+                      {currentQuestion.questionType === "fill" && (
+                        <div className="space-y-3">
+                          <label className="text-sm text-muted-foreground">請填寫答案：</label>
+                          <input
+                            type="text"
+                            value={currentAnswer?.answer || ""}
+                            onChange={(e) => handleSelectAnswer(currentQuestion.id, e.target.value)}
+                            placeholder="請輸入答案..."
+                            className="w-full p-4 rounded-xl bg-card border border-border text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                          />
+                        </div>
+                      )}
+
+                      {/* 導航按鈕 */}
+                      <div className="flex items-center justify-between mt-8">
+                        <button
+                          onClick={() => setCurrentQuestionIndex((prev) => Math.max(0, prev - 1))}
+                          disabled={currentQuestionIndex === 0}
+                          className="flex items-center gap-2 px-4 py-2 rounded-lg bg-card border border-border text-foreground hover:bg-card/80 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                          <ChevronLeft className="w-5 h-5" />
+                          上一題
+                        </button>
+                        <div className="flex items-center gap-2">
+                          <button
+                            onClick={() => {
+                              const markedIndex = questions.findIndex(
+                                (q, i) => i > currentQuestionIndex && userAnswers.get(q.id)?.isMarked
+                              );
+                              if (markedIndex !== -1) {
+                                setCurrentQuestionIndex(markedIndex);
+                              } else {
+                                toast.info("沒有更多標記題目");
+                              }
+                            }}
+                            className="flex items-center gap-2 px-4 py-2 rounded-lg bg-card border border-border text-muted-foreground hover:text-foreground transition-colors"
+                          >
+                            <Flag className="w-4 h-4" />
+                            到標記題
+                          </button>
+                          <button
+                            onClick={() => {
+                              setUserAnswers((prev) => {
+                                const newMap = new Map(prev);
+                                newMap.delete(currentQuestion.id);
+                                return newMap;
+                              });
+                            }}
+                            className="flex items-center gap-2 px-4 py-2 rounded-lg bg-card border border-border text-muted-foreground hover:text-foreground transition-colors"
+                          >
+                            <RotateCcw className="w-4 h-4" />
+                            重做
+                          </button>
+                        </div>
+                        <button
+                          onClick={() =>
+                            setCurrentQuestionIndex((prev) => Math.min(questions.length - 1, prev + 1))
+                          }
+                          disabled={currentQuestionIndex === questions.length - 1}
+                          className="flex items-center gap-2 px-4 py-2 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                        >
+                          下一題
+                          <ChevronRight className="w-5 h-5" />
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </motion.div>
+          )}
+
+          {/* 結果頁面 */}
+          {viewMode === "result" && (
+            <motion.div
+              key="result"
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -20 }}
+              className="py-12 px-6 lg:px-12"
+            >
+              <div className="max-w-2xl mx-auto text-center">
+                <Trophy className="w-20 h-20 text-amber-400 mx-auto mb-6" />
+                <h1 className="text-3xl font-bold text-foreground mb-4">測驗完成！</h1>
+
+                {(() => {
+                  const { correct, wrong, unanswered, score } = calculateScore();
+                  return (
+                    <>
+                      <div className="text-6xl font-bold text-primary mb-8">{score} 分</div>
+
+                      <div className="grid grid-cols-3 gap-4 mb-8">
+                        <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30">
+                          <CheckCircle2 className="w-8 h-8 text-emerald-400 mx-auto mb-2" />
+                          <p className="text-2xl font-bold text-emerald-400">{correct}</p>
+                          <p className="text-sm text-muted-foreground">答對</p>
+                        </div>
+                        <div className="p-4 rounded-xl bg-red-500/10 border border-red-500/30">
+                          <XCircle className="w-8 h-8 text-red-400 mx-auto mb-2" />
+                          <p className="text-2xl font-bold text-red-400">{wrong}</p>
+                          <p className="text-sm text-muted-foreground">答錯</p>
+                        </div>
+                        <div className="p-4 rounded-xl bg-gray-500/10 border border-gray-500/30">
+                          <AlertCircle className="w-8 h-8 text-gray-400 mx-auto mb-2" />
+                          <p className="text-2xl font-bold text-gray-400">{unanswered}</p>
+                          <p className="text-sm text-muted-foreground">未作答</p>
+                        </div>
+                      </div>
+                    </>
+                  );
+                })()}
+
+                <div className="flex items-center justify-center gap-4">
+                  <button
+                    onClick={() => setViewMode("select")}
+                    className="flex items-center gap-2 px-6 py-3 rounded-lg bg-card border border-border text-foreground hover:bg-card/80 transition-colors"
+                  >
+                    <ArrowLeft className="w-5 h-5" />
+                    返回列表
+                  </button>
+                  <button
+                    onClick={() => {
+                      if (selectedPaperId) {
+                        handleStartExam(selectedPaperId);
+                      }
+                    }}
+                    className="flex items-center gap-2 px-6 py-3 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors"
+                  >
+                    <RotateCcw className="w-5 h-5" />
+                    再做一次
+                  </button>
+                </div>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
     </div>
   );
 }

@@ -1054,6 +1054,7 @@ export const practiceAnswers = mysqlTable("practice_answers", {
   // 作答信息
   userAnswer: text("userAnswer"), // 用戶答案
   isCorrect: tinyint("isCorrect").default(0).notNull(), // 是否正確（0=錯誤，1=正確）
+  isMarked: tinyint("isMarked").default(0).notNull(), // 是否標記（0=未標記，1=已標記）
   score: int("score").default(0).notNull(), // 得分
   timeSpent: int("timeSpent"), // 作答時間（秒）
   

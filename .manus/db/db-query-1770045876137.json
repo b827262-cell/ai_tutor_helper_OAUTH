@@ -1,0 +1,20 @@
+{
+  "query": "SELECT id, questionType, questionText, optionA, optionB, optionC, optionD, correctAnswer FROM exam_questions WHERE id = 1;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, questionType, questionText, optionA, optionB, optionC, optionD, correctAnswer FROM exam_questions WHERE id = 1;",
+  "rows": [
+    {
+      "id": "1",
+      "questionType": "multiple_choice",
+      "questionText": "下列何者為民法上的自然人？",
+      "optionA": "公司",
+      "optionB": "政府機關",
+      "optionC": "未成年人",
+      "optionD": "財團法人",
+      "correctAnswer": "C"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tquestionType\tquestionText\toptionA\toptionB\toptionC\toptionD\tcorrectAnswer\n1\tmultiple_choice\t下列何者為民法上的自然人？\t公司\t政府機關\t未成年人\t財團法人\tC\n",
+  "stderr": "",
+  "execution_time_ms": 1515
+}
