@@ -365,12 +365,17 @@ class AITutorGUI:
         tab = ttk.Frame(self.notebook, padding="10")
         self.notebook.add(tab, text="批次處理")
         
+        # 初始化圖片提取器
+        from modules.pdf_image_extractor import PDFImageExtractor
+        self.image_extractor = PDFImageExtractor()
+        
         # 初始化批次處理器
         self.batch_processor = BatchProcessor(
             ocr_processor=self.ocr_processor,
             file_manager=self.file_manager,
             vector_indexer=self.vector_indexer,
-            cloud_uploader=self.cloud_uploader
+            cloud_uploader=self.cloud_uploader,
+            image_extractor=self.image_extractor
         )
         
         row = 0
@@ -516,6 +521,15 @@ class AITutorGUI:
             settings_frame,
             text="自動從檔名提取標題",
             variable=self.batch_auto_title_var
+        ).grid(row=settings_row, column=0, columnspan=2, sticky=tk.W, pady=5)
+        settings_row += 1
+        
+        # 圖片提取選項
+        self.batch_extract_images_var = tk.BooleanVar(value=False)
+        ttk.Checkbutton(
+            settings_frame,
+            text="提取 PDF 中的圖片",
+            variable=self.batch_extract_images_var
         ).grid(row=settings_row, column=0, columnspan=2, sticky=tk.W, pady=5)
         
         # 統計資訊區
@@ -1492,6 +1506,7 @@ class AITutorGUI:
             enable_vector_index=self.batch_vector_index_var.get(),
             enable_cloud_upload=self.batch_cloud_upload_var.get(),
             auto_extract_title=self.batch_auto_title_var.get(),
+            extract_images=self.batch_extract_images_var.get(),
             upload_type="knowledge",
             category=self.batch_category_var.get(),
             source=self.batch_source_var.get(),
