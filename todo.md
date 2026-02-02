@@ -458,11 +458,129 @@
 - JSON 上傳成功並自動拆解考題，但試題評析和考點命中顯示「未提取、請手動填寫」
 - 控制台顯示 500 錯誤和重複上傳錯誤
 
-### 需要檢查的部分
+### 修復結果
 - [x] 檢查 JSON 解析模組（jsonQuestionParser.ts）是否正確提取試題評析和考點命中（✅ 正確）
 - [x] 檢查後端 extractQuestions 是否正確將提取的資訊儲存到資料庫
 - [x] 檢查資料庫欄位是否正確對應（questionAnalysis, examPointReference）
 - [x] 修復問題：將 keyPoints 改為 examPointReference
+- [x] 修復 savedQuestions 組裝邏輯（直接使用資料庫返回的完整物件）
+- [x] 修復 validationSummary 欄位名稱（從 keyPoints 改為 examPointReference）
 - [x] 重啟伺服器
 - [ ] 測試並驗證（待用戶驗證）
-- [x] 創建 checkpoint
+- [ ] 創建 checkpoint
+
+
+## 修復 validationSummary 缺失錯誤（2026/02/02）
+
+### 問題描述
+- 前端調用 extractQuestions 後出現錯誤：`Cannot read properties of undefined (reading 'valid')`
+- 後端返回的資料結構中缺少 `validationSummary` 欄位
+
+### 修復結果
+- [x] 在後端 extractQuestions 返回結構中添加 validationSummary 欄位
+- [x] 計算驗證統計（total, valid, incomplete, needsReview, validPercentage）
+- [x] 修正 validationSummary 使用正確的資料庫欄位名稱（questionText, examPointReference）
+- [x] 重啟伺服器並測試
+- [ ] 測試並驗證（待用戶驗證）
+- [ ] 創建 checkpoint
+
+
+## 修復不同格式 JSON 檔案解析問題（2026/02/02）
+
+### 問題描述
+- 用戶上傳新的 JSON 檔案（115初等-經濟學大意_20260201_225816.json）無法解析
+- 之前的 JSON 檔案（128161_含解析_20260202_083909.json）可以正常解析
+- 需要檢查兩個檔案的結構差異
+
+### 修復結果
+- [x] 查看新 JSON 檔案的內容結構
+- [x] 對比兩個 JSON 檔案的差異
+  - 舊檔案（128161_含解析）：中文數字題號（一、二、三）+ HTML 表格（試題評析、考點命中）
+  - 新檔案（115初等-經濟學大意）：阿拉伯數字題號（1. 2. 3.）+ 選擇題格式
+- [x] 找出解析失敗的原因：題號格式不同
+- [x] 修改 jsonQuestionParser.ts 以支援不同格式
+  - [x] 添加題號格式檢測邏輯
+  - [x] 創建 extractChineseNumberQuestions 函數（處理中文數字題號）
+  - [x] 創建 extractArabicNumberQuestions 函數（處理阿拉伯數字題號）
+- [x] 重啟伺服器
+- [ ] 測試兩個 JSON 檔案都能正確解析（待用戶驗證）
+- [ ] 創建 checkpoint
+
+- [x] 修改 jsonQuestionParser.ts 以支援不同格式
+  - [x] 添加題號格式檢測邏輯
+  - [x] 創建 extractChineseNumberQuestions 函數（處理中文數字題號）
+  - [x] 創建 extractArabicNumberQuestions 函數（處理阿拉伯數字題號）
+- [x] 修改正則表達式，支援有句點和沒有句點的題號格式
+- [x] 修改題號檢測正則表達式，移除行首限制
+- [ ] 測試兩個 JSON 檔案都能正確解析（待用戶驗證）
+- [ ] 創建 checkpoint
+
+
+## 改進考試練題系統的考卷搜尋功能（2026/02/02）
+
+### 需求描述
+- 目前使用下拉選單選擇考卷
+- 當考卷很多時，下拉選單很難找到想要的考卷
+- 希望改為搜尋輸入框，支援關鍵字搜尋
+- 例如：輸入「114 高考 國文」就能找到對應的考卷
+
+### 實作結果
+- [x] 查看考試練題系統頁面（ExamPractice.tsx）
+- [x] 分析目前的考卷選擇邏輯和資料結構
+- [x] 設計搜尋輸入框 + 考卷列表的 UI
+- [x] 實作關鍵字搜尋邏輯（支援多關鍵字、標題、描述）
+- [x] 替換下拉選單為搜尋輸入框 + 可點擊的考卷列表
+- [x] 重啟伺服器
+- [ ] 測試搜尋功能（待用戶驗證）
+- [ ] 創建 checkpoint
+
+## 改進考題管理頁面的篩選功能（2026/02/02）
+
+### 需求描述
+- 目前使用三個下拉選單：所屬分類、所有狀態、所有狀態
+- 當考卷很多時，下拉選單很難找到想要的考卷
+- 希望改為搜尋輸入框，支援關鍵字搜尋
+- 例如：輸入「114 高考 國文」就能找到對應的考卷
+
+### 實作結果
+- [x] 查看現有的考題管理頁面（ExamQuestions.tsx）
+- [x] 分析目前的篩選邏輯和資料結構
+- [x] 發現已有搜尋輸入框（使用 shadcn/ui 的 Input 組件）
+- [x] 增強關鍵字搜尋邏輯（支援類科、年度、科目、多關鍵字）
+- [x] 更新 placeholder 提示支援多關鍵字搜尋
+- [x] 重啟伺服器
+- [ ] 測試搜尋功能（待用戶驗證）
+- [ ] 創建 checkpoint
+
+
+## 修復考試練題系統考卷無法顯示問題（2026/02/02）
+
+### 問題描述
+- 用戶已創建考卷「114高點・高上公職 高普考命分詳解 - 國文(作文與測驗)」
+- 考卷已審核通過
+- 但在考試練題系統中搜尋「114 高考 國文」時，顯示「沒有找到匹配的考卷」
+
+### 診斷步驟
+- [ ] 檢查考卷的 status 欄位是否為 "published"
+- [ ] 檢查後端 practiceExams.list 查詢是否正確返回考卷
+- [ ] 檢查前端是否正確接收考卷列表
+- [ ] 檢查搜尋邏輯是否有 bug
+- [ ] 修復問題
+- [ ] 測試並驗證
+- [ ] 創建 checkpoint
+
+
+## 修復考試練題系統搜尋功能無法找到已創建考卷的問題（2026/02/02）
+
+### 問題描述
+- 用戶輸入「114 高考 國文」搜尋，顯示「沒有找到匹配的考卷」
+- 但用戶說已經創建了考卷並審核通過
+
+### 診斷結果
+- [x] 資料庫中沒有 practiceExams 表
+- [x] 創建 practiceExams 和 practice_exam_questions 表
+- [x] 創建測試考卷（114高點・高上公職 高普考命分詳解 - 國文）
+- [x] 發現搜尋邏輯只搜尋 title 和 description 欄位
+- [x] 修復搜尋邏輯（擴大搜尋範圍，包含 category、subject、year 欄位）
+- [x] 測試搜尋功能（成功找到考卷）
+- [ ] 創建 checkpoint

@@ -188,11 +188,20 @@ export default function ExamQuestions() {
   const filteredPdfs = useMemo(() => {
     let result = pdfs;
 
-    // 按搜索關鍵字過濾
+    // 按搜索關鍵字過濾（支援多關鍵字搜尋）
     if (searchQuery) {
-      result = result.filter((pdf) =>
-        pdf.title.toLowerCase().includes(searchQuery.toLowerCase())
-      );
+      const keywords = searchQuery.toLowerCase().split(' ').filter(k => k.trim());
+      result = result.filter((pdf) => {
+        const searchableText = [
+          pdf.title,
+          pdf.category || '',
+          pdf.subject || '',
+          pdf.sourceCategory || ''
+        ].join(' ').toLowerCase();
+        
+        // 所有關鍵字都必須匹配
+        return keywords.every(keyword => searchableText.includes(keyword));
+      });
     }
 
     // 按審核狀態過濾
@@ -594,6 +603,8 @@ export default function ExamQuestions() {
       const jsonText = await jsonFile.text();
       jsonContent = jsonText;
       console.log(`[ExamQuestions] JSON 檔案已讀取: ${jsonFile.name}`);
+      console.log(`[ExamQuestions] JSON 內容長度: ${jsonContent.length} 字元`);
+      console.log(`[ExamQuestions] JSON 前 500 字元: ${jsonContent.substring(0, 500)}`);
     }
 
     // 如果只有 JSON 沒有 PDF，直接處理 JSON
@@ -932,7 +943,7 @@ export default function ExamQuestions() {
         <div className="flex-1 relative">
           <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-muted-foreground" />
           <Input
-            placeholder="搜尋考題內容..."
+            placeholder="搜尋考題（支援多關鍵字，例如：114 高考 國文）"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="pl-10"

@@ -1,9 +1,10 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
-import { BookOpen, Clock, Target, ArrowLeft, Loader2 } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { BookOpen, Clock, Target, ArrowLeft, Loader2, Search } from "lucide-react";
 import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
@@ -11,6 +12,7 @@ import { toast } from "sonner";
 export default function ExamPractice() {
   const [, setLocation] = useLocation();
   const [examId, setExamId] = useState<string>("");
+  const [searchQuery, setSearchQuery] = useState<string>("");
 
   // 獲取可用考卷列表（只顯示已發布的）
   const { data: exams, isLoading: examsLoading } = trpc.practiceExams.list.useQuery({
@@ -19,6 +21,26 @@ export default function ExamPractice() {
 
   // 獲取練習統計
   const { data: stats } = trpc.practiceExams.getStatistics.useQuery();
+
+  // 過濾考卷（支援多關鍵字搜尋）
+  const filteredExams = useMemo(() => {
+    if (!exams) return [];
+    if (!searchQuery.trim()) return exams;
+
+    const keywords = searchQuery.toLowerCase().split(' ').filter(k => k.trim());
+    return exams.filter((exam) => {
+      const searchableText = [
+        exam.title,
+        exam.description || '',
+        exam.category || '',
+        exam.subject || '',
+        exam.year?.toString() || ''
+      ].join(' ').toLowerCase();
+      
+      // 所有關鍵字都必須匹配
+      return keywords.every(keyword => searchableText.includes(keyword));
+    });
+  }, [exams, searchQuery]);
 
   // 開始練習 mutation
   const startPracticeMutation = trpc.practiceExams.start.useMutation({
@@ -79,32 +101,54 @@ export default function ExamPractice() {
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-6">
-            {/* 考卷選擇 */}
+            {/* 考卷搜尋 */}
             <div className="space-y-2">
-              <Label htmlFor="exam">考卷</Label>
-              <Select value={examId} onValueChange={setExamId}>
-                <SelectTrigger id="exam">
-                  <SelectValue placeholder="請選擇考卷" />
-                </SelectTrigger>
-                <SelectContent>
-                  {examsLoading ? (
-                    <div className="flex items-center justify-center p-2">
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                      <span className="ml-2">載入中...</span>
-                    </div>
-                  ) : exams && exams.length > 0 ? (
-                    exams.map((exam) => (
-                      <SelectItem key={exam.id} value={exam.id.toString()}>
-                        {exam.title} ({exam.totalQuestions} 題)
-                      </SelectItem>
-                    ))
-                  ) : (
-                    <div className="p-2 text-sm text-muted-foreground">
-                      目前沒有可用的考卷
-                    </div>
-                  )}
-                </SelectContent>
-              </Select>
+              <Label htmlFor="exam-search">考卷搜尋</Label>
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                <Input
+                  id="exam-search"
+                  placeholder="搜尋考卷（支援多關鍵字，例如：114 高考 國文）"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="pl-10"
+                />
+              </div>
+            </div>
+
+            {/* 考卷列表 */}
+            <div className="space-y-2">
+              <Label>可用考卷</Label>
+              <div className="border rounded-md max-h-[300px] overflow-y-auto">
+                {examsLoading ? (
+                  <div className="flex items-center justify-center p-4">
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span className="ml-2">載入中...</span>
+                  </div>
+                ) : filteredExams.length > 0 ? (
+                  <div className="divide-y">
+                    {filteredExams.map((exam) => (
+                      <div
+                        key={exam.id}
+                        className={`p-3 cursor-pointer hover:bg-accent transition-colors ${
+                          examId === exam.id.toString() ? 'bg-accent border-l-4 border-primary' : ''
+                        }`}
+                        onClick={() => setExamId(exam.id.toString())}
+                      >
+                        <div className="font-medium">{exam.title}</div>
+                        <div className="text-sm text-muted-foreground mt-1">
+                          {exam.totalQuestions} 題
+                          {exam.description && ` · ${exam.description}`}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="p-4 text-sm text-muted-foreground text-center">
+                    {searchQuery ? '沒有找到匹配的考卷' : '目前沒有可用的考卷'}
+                  </div>
+                )}
+              </div>
             </div>
 
             {/* 難度選擇 */}

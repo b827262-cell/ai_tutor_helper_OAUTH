@@ -1,0 +1,9 @@
+{
+  "query": "INSERT INTO practice_exams (title, description, category, subject, year, difficulty, totalQuestions, status) \nVALUES ('114高點・高上公職 高普考命分詳解 - 國文(作文與測驗)', '114年度高普考國文科目練習考卷', '高考三級/普考', '國文', 114, 'medium', 12, 'published');",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute INSERT INTO practice_exams (title, description, category, subject, year, difficulty, totalQuestions, status) \nVALUES ('114高點・高上公職 高普考命分詳解 - 國文(作文與測驗)', '114年度高普考國文科目練習考卷', '高考三級/普考', '國文', 114, 'medium', 12, 'published');",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1526
+}

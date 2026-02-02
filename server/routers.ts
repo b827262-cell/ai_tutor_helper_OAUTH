@@ -2374,6 +2374,12 @@ export const appRouter = router({
         })
       )
       .mutation(async ({ ctx, input }) => {
+        console.log(`[extractQuestions] 收到請求:`, {
+          pdfId: input.pdfId,
+          hasJsonContent: !!input.jsonContent,
+          jsonContentLength: input.jsonContent ? input.jsonContent.length : 0,
+        });
+        
         // 檢查是否為 admin
         if (ctx.user.role !== "admin") {
           throw new Error("僅限管理員使用");
@@ -2399,19 +2405,42 @@ export const appRouter = router({
         if (input.jsonContent) {
           console.log(`[extractQuestions] 檢測到 JSON 內容，使用 JSON 優先解析模式`);
           
+          console.log(`[extractQuestions] 檢查 jsonContent:`, input.jsonContent ? `長度 ${input.jsonContent.length}` : '無');
+          
           try {
             // 驗證 JSON 格式
-            if (!isValidQuestionJson(input.jsonContent)) {
+            const isValid = isValidQuestionJson(input.jsonContent);
+            console.log(`[extractQuestions] isValidQuestionJson 結果:`, isValid);
+            
+            if (!isValid) {
               console.warn(`[extractQuestions] JSON 格式無效，回退到 LLM 解析模式`);
             } else {
               // 使用 JSON 解析
               const parsedQuestions = parseQuestionsFromJson(input.jsonContent);
               console.log(`[extractQuestions] JSON 解析成功，共 ${parsedQuestions.length} 題`);
               
+              // 顯示每一題的詳細資訊
+              parsedQuestions.forEach((q, i) => {
+                console.log(`[extractQuestions] 題目 ${i + 1}:`);
+                console.log(`  - 題號: ${q.questionNumber}`);
+                console.log(`  - 內容長度: ${q.content ? q.content.length : 0}`);
+                console.log(`  - questionAnalysis: ${q.questionAnalysis ? q.questionAnalysis.length + ' 字元' : '無'}`);
+                console.log(`  - keyPoints: ${q.keyPoints ? q.keyPoints.length + ' 字元' : '無'}`);
+                console.log(`  - explanation: ${q.explanation ? q.explanation.length + ' 字元' : '無'}`);
+              });
+              
               // 轉換成資料庫格式並儲存
               const savedQuestions = [];
+              const errors = [];
               for (const q of parsedQuestions) {
-                const questionId = await db.createExamQuestion({
+                try {
+                  console.log(`[extractQuestions] 處理題目: ${q.questionNumber}`);
+                  console.log(`  - 內容長度: ${q.content.length}`);
+                  console.log(`  - 試題評析: ${q.questionAnalysis ? q.questionAnalysis.length + ' 字元' : '無'}`);
+                  console.log(`  - 考點命中: ${q.keyPoints ? q.keyPoints.length + ' 字元' : '無'}`);
+                  console.log(`  - 答案解析: ${q.explanation ? q.explanation.length + ' 字元' : '無'}`);
+                  
+                  const createdQuestion = await db.createExamQuestion({
                   subjectId: pdf.subjectId || 0, // 如果沒有 subjectId，使用 0
                   year: pdf.year || new Date().getFullYear(),
                   questionType: 'essay', // 高點考古題通常是申論題
@@ -2424,27 +2453,55 @@ export const appRouter = router({
                   sourcePdfId: input.pdfId,
                 });
                 
-                savedQuestions.push({
-                  id: questionId,
-                  questionNumber: q.questionNumber,
-                  content: q.content,
-                  questionAnalysis: q.questionAnalysis,
-                  keyPoints: q.keyPoints,
-                  explanation: q.explanation,
-                });
+                  // 直接使用資料庫返回的完整物件
+                  savedQuestions.push(createdQuestion);
+                } catch (error: any) {
+                  const errorMsg = `題目 ${q.questionNumber} 儲存失敗: ${error.message}`;
+                  console.error(`[extractQuestions] ${errorMsg}`);
+                  errors.push(errorMsg);
+                  // 繼續處理下一題
+                }
               }
               
               console.log(`[extractQuestions] 成功儲存 ${savedQuestions.length} 題到資料庫`);
+              
+              // 計算驗證統計（使用資料庫欄位名稱）
+              const validationSummary = {
+                total: savedQuestions.length,
+                valid: savedQuestions.filter(q => 
+                  q.questionText && q.questionAnalysis && q.examPointReference
+                ).length,
+                incomplete: savedQuestions.filter(q => 
+                  !q.questionText || q.questionText.length < 10
+                ).length,
+                needsReview: savedQuestions.filter(q => 
+                  q.questionText && (!q.questionAnalysis || !q.examPointReference)
+                ).length,
+                validPercentage: savedQuestions.length > 0 
+                  ? Math.round((savedQuestions.filter(q => 
+                      q.questionText && q.questionAnalysis && q.examPointReference
+                    ).length / savedQuestions.length) * 100)
+                  : 0,
+              };
               
               return {
                 success: true,
                 questions: savedQuestions,
                 totalQuestions: savedQuestions.length,
                 parseMethod: 'json',
+                validationSummary,
+                errors: errors.length > 0 ? errors : undefined,
+                debugInfo: {
+                  parsedQuestionsCount: parsedQuestions.length,
+                  savedQuestionsCount: savedQuestions.length,
+                  errorsCount: errors.length,
+                },
               };
             }
           } catch (error: any) {
-            console.error(`[extractQuestions] JSON 解析失敗: ${error.message}`);
+            console.error(`[extractQuestions] JSON 解析失敗:`, error);
+            console.error(`[extractQuestions] 錯誤訊息: ${error.message}`);
+            console.error(`[extractQuestions] 錯誤堆疊:`, error.stack);
             console.log(`[extractQuestions] 回退到 LLM 解析模式`);
           }
         }

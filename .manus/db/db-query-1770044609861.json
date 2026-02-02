@@ -1,0 +1,25 @@
+{
+  "query": "SELECT * FROM practice_exams;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT * FROM practice_exams;",
+  "rows": [
+    {
+      "id": "1",
+      "title": "114高點・高上公職 高普考命分詳解 - 國文(作文與測驗)",
+      "description": "114年度高普考國文科目練習考卷",
+      "category": "高考三級/普考",
+      "subject": "國文",
+      "year": "114",
+      "difficulty": "medium",
+      "totalQuestions": "12",
+      "totalScore": "100",
+      "timeLimit": "NULL",
+      "status": "published",
+      "createdAt": "2026-02-02 15:01:45",
+      "updatedAt": "2026-02-02 15:01:45"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttitle\tdescription\tcategory\tsubject\tyear\tdifficulty\ttotalQuestions\ttotalScore\ttimeLimit\tstatus\tcreatedAt\tupdatedAt\n1\t114高點・高上公職 高普考命分詳解 - 國文(作文與測驗)\t114年度高普考國文科目練習考卷\t高考三級/普考\t國文\t114\tmedium\t12\t100\tNULL\tpublished\t2026-02-02 15:01:45\t2026-02-02 15:01:45\n",
+  "stderr": "",
+  "execution_time_ms": 1565
+}

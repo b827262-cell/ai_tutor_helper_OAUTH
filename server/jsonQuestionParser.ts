@@ -70,12 +70,47 @@ export function parseQuestionsFromJson(jsonContent: string | JsonDocument): Pars
 function extractQuestions(fullText: string, subject: string): ParsedQuestion[] {
   const questions: ParsedQuestion[] = [];
 
+  console.log('[extractQuestions] 開始提取題目');
+  console.log('[extractQuestions] 完整文字長度:', fullText.length);
+  console.log('[extractQuestions] 科目:', subject);
+  console.log('[extractQuestions] 前 500 字元:', fullText.substring(0, 500));
+
+  // 檢測題號格式：中文數字（一、二、三）或阿拉伯數字（1. 2. 3.）
+  const hasChineseNumbers = /[一二三四五六七八九十百]+、/.test(fullText);
+  // 修改：移除 ^ 行首限制，使用 \n\d+ 匹配換行後的題號
+  const hasArabicNumbers = /\n\d+\.?\s/.test(fullText);
+  
+  console.log('[extractQuestions] 題號格式檢測:');
+  console.log('  - 中文數字:', hasChineseNumbers);
+  console.log('  - 阿拉伯數字:', hasArabicNumbers);
+
+  if (hasChineseNumbers) {
+    // 格式 1：中文數字題號 + HTML 表格（高點考古題格式）
+    return extractChineseNumberQuestions(fullText, subject);
+  } else if (hasArabicNumbers) {
+    // 格式 2：阿拉伯數字題號 + 選擇題格式（初等考試格式）
+    return extractArabicNumberQuestions(fullText, subject);
+  } else {
+    console.warn('[extractQuestions] 無法識別題號格式');
+    return [];
+  }
+}
+
+/**
+ * 提取中文數字題號的題目（高點考古題格式）
+ */
+function extractChineseNumberQuestions(fullText: string, subject: string): ParsedQuestion[] {
+  const questions: ParsedQuestion[] = [];
+  
   // 使用正則表達式匹配題號（一、二、三、四、等）
-  // 匹配模式：題號 + 題目內容 + 表格（試題評析、考點命中）+ 答案
-  const questionPattern = /([一二三四五六七八九十百]+)、(.+?)(?=(?:[一二三四五六七八九十百]+)、|$)/gs;
+  const questionPattern = /([一二三四五六七八九十百]+)、(.+?)(?=(?:[一二三四五六七八九十百]+)、.+?<table>|$)/gs;
 
   let match;
+  let matchCount = 0;
+  console.log('[extractChineseNumberQuestions] 開始正則匹配...');
   while ((match = questionPattern.exec(fullText)) !== null) {
+    matchCount++;
+    console.log(`[extractChineseNumberQuestions] 匹配到第 ${matchCount} 個題號: ${match[1]}`);
     const questionNumber = match[1];
     const questionBlock = match[2];
 
@@ -95,6 +130,13 @@ function extractQuestions(fullText: string, subject: string): ParsedQuestion[] {
     const answerMatch = questionBlock.match(/答：\s*\n\n(.+?)(?=\n\n[一二三四五六七八九十百]+、|$)/s);
     const explanation = answerMatch ? answerMatch[1].trim() : undefined;
 
+    console.log(`[extractChineseNumberQuestions] 題號 ${questionNumber}:`);
+    console.log(`  - 內容: ${content.substring(0, 50)}...`);
+    console.log(`  - 內容長度: ${content.length}`);
+    console.log(`  - 試題評析: ${questionAnalysis ? questionAnalysis.substring(0, 30) + '... (' + questionAnalysis.length + ' 字元)' : '無'}`);
+    console.log(`  - 考點命中: ${keyPoints ? keyPoints.substring(0, 30) + '... (' + keyPoints.length + ' 字元)' : '無'}`);
+    console.log(`  - 答案解析: ${explanation ? explanation.substring(0, 30) + '... (' + explanation.length + ' 字元)' : '無'}`);
+
     questions.push({
       questionNumber,
       content,
@@ -105,6 +147,51 @@ function extractQuestions(fullText: string, subject: string): ParsedQuestion[] {
     });
   }
 
+  console.log(`[extractChineseNumberQuestions] 共提取 ${questions.length} 題`);
+  return questions;
+}
+
+/**
+ * 提取阿拉伯數字題號的題目（選擇題格式）
+ */
+function extractArabicNumberQuestions(fullText: string, subject: string): ParsedQuestion[] {
+  const questions: ParsedQuestion[] = [];
+  
+  // 匹配模式：\n數字. 題目內容 + 選項 (A)(B)(C)(D)
+  // 支援兩種格式：
+  //   1. 有句點："1. 題目..."
+  //   2. 無句點："22 題目..."
+  // 修改：使用更明確的匹配模式，匹配換行符號 + 題號 + 題目內容
+  const questionPattern = /\n+(\d+)\.?\s+([^\n]+(?:\n(?!\d+\.?\s)[^\n]+)*)/g;
+
+  let match;
+  let matchCount = 0;
+  console.log('[extractArabicNumberQuestions] 開始正則匹配...');
+  while ((match = questionPattern.exec(fullText)) !== null) {
+    matchCount++;
+    const questionNumber = match[1];
+    const questionBlock = match[2].trim();
+    
+    console.log(`[extractArabicNumberQuestions] 匹配到第 ${matchCount} 個題號: ${questionNumber}`);
+    console.log(`[extractArabicNumberQuestions] 題目區塊長度: ${questionBlock.length}`);
+    console.log(`[extractArabicNumberQuestions] 題目區塊前 100 字元: ${questionBlock.substring(0, 100)}`);
+
+    // 提取題目內容（從開始到第一個選項之前）
+    const contentMatch = questionBlock.match(/^(.+?)(?=\n\(A\))/s);
+    const content = contentMatch ? contentMatch[1].trim() : questionBlock;
+
+    console.log(`[extractArabicNumberQuestions] 題號 ${questionNumber}:`);
+    console.log(`  - 內容: ${content.substring(0, 100)}...`);
+    console.log(`  - 內容長度: ${content.length}`);
+
+    questions.push({
+      questionNumber,
+      content,
+      subject,
+    });
+  }
+
+  console.log(`[extractArabicNumberQuestions] 共提取 ${questions.length} 題`);
   return questions;
 }
 

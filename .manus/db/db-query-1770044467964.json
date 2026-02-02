@@ -1,0 +1,9 @@
+{
+  "query": "CREATE TABLE IF NOT EXISTS practice_exams (\n  id INT AUTO_INCREMENT PRIMARY KEY,\n  title VARCHAR(255) NOT NULL,\n  description TEXT,\n  category VARCHAR(100),\n  subject VARCHAR(100),\n  year INT,\n  difficulty ENUM('easy', 'medium', 'hard') DEFAULT 'medium',\n  totalQuestions INT DEFAULT 0 NOT NULL,\n  totalScore INT DEFAULT 100 NOT NULL,\n  timeLimit INT,\n  status ENUM('draft', 'published', 'archived') DEFAULT 'draft' NOT NULL,\n  createdAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,\n  updatedAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP NOT NULL,\n  INDEX category_idx (category),\n  INDEX subject_idx (subject),\n  INDEX status_idx (status),\n  INDEX year_idx (year)\n);",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute CREATE TABLE IF NOT EXISTS practice_exams (\n  id INT AUTO_INCREMENT PRIMARY KEY,\n  title VARCHAR(255) NOT NULL,\n  description TEXT,\n  category VARCHAR(100),\n  subject VARCHAR(100),\n  year INT,\n  difficulty ENUM('easy', 'medium', 'hard') DEFAULT 'medium',\n  totalQuestions INT DEFAULT 0 NOT NULL,\n  totalScore INT DEFAULT 100 NOT NULL,\n  timeLimit INT,\n  status ENUM('draft', 'published', 'archived') DEFAULT 'draft' NOT NULL,\n  createdAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,\n  updatedAt TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP NOT NULL,\n  INDEX category_idx (category),\n  INDEX subject_idx (subject),\n  INDEX status_idx (status),\n  INDEX year_idx (year)\n);",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1538
+}
