@@ -28,11 +28,13 @@ import {
 import { announcementRouter } from "./routers/announcement";
 import { crawlerRouter } from "./routers/crawler";
 import { recommendationRouter } from "./routers/recommendation";
+import { getAuthUrl, getTokenFromCode, listFolders, listPdfFiles, downloadFile } from "./googleDrive";
 import { bannerRouter } from "./routers/banner";
 import { examDownloaderRouter } from "./examDownloader";
 import { requirePermission, requireAnyPermission, hasPermission } from "./permissions";
 import { ibrainPackageRouter } from "./routers/ibrainPackage";
 import { learningResourcesRouter } from "./routers/learningResources";
+import { parseQuestionsFromJson, isValidQuestionJson } from "./jsonQuestionParser";
 
 export const appRouter = router({
   system: systemRouter,
@@ -2383,9 +2385,9 @@ export const appRouter = router({
           throw new Error("PDF 不存在");
         }
 
-        // 確認 PDF 檔案存在
-        if (!pdf.fileUrl) {
-          throw new Error("PDF 檔案 URL 不存在");
+        // 確認 PDF 檔案存在（如果沒有 JSON，則必須有 PDF）
+        if (!pdf.fileUrl && !input.jsonContent) {
+          throw new Error("PDF 檔案 URL 不存在，且沒有提供 JSON 內容");
         }
 
         // 檢查 pdfType，如果是 answer 則不允許拆解
@@ -2398,8 +2400,6 @@ export const appRouter = router({
           console.log(`[extractQuestions] 檢測到 JSON 內容，使用 JSON 優先解析模式`);
           
           try {
-            const { parseQuestionsFromJson, isValidQuestionJson } = require('./jsonQuestionParser');
-            
             // 驗證 JSON 格式
             if (!isValidQuestionJson(input.jsonContent)) {
               console.warn(`[extractQuestions] JSON 格式無效，回退到 LLM 解析模式`);
@@ -2466,11 +2466,11 @@ export const appRouter = router({
         }
         
         // 獲取 PDF 文字內容
-        if (!pdf.extractedContent) {
+        if (!pdf.extractedContent && !input.jsonContent) {
           throw new Error("PDF 尚未解析，請先上傳並等待文字提取完成");
         }
 
-        const textContent = pdf.extractedContent;
+        const textContent = pdf.extractedContent || "";
         
         // 注意：當前不支援頁面範圍選擇
         if (input.pageRange) {
@@ -5178,7 +5178,6 @@ ${pdf.extractedContent.substring(0, 3000)}
   googleDrive: router({
     // 取得 OAuth 授權 URL
     getAuthUrl: protectedProcedure.query(() => {
-      const { getAuthUrl } = require('./googleDrive');
       return { url: getAuthUrl() };
     }),
 
@@ -5186,7 +5185,6 @@ ${pdf.extractedContent.substring(0, 3000)}
     handleCallback: protectedProcedure
       .input(z.object({ code: z.string() }))
       .mutation(async ({ ctx, input }) => {
-        const { getTokenFromCode } = require('./googleDrive');
         const tokens = await getTokenFromCode(input.code);
         
         // TODO: 儲存 tokens 到資料庫（目前暫時返回）
@@ -5201,7 +5199,6 @@ ${pdf.extractedContent.substring(0, 3000)}
     listFolders: protectedProcedure
       .input(z.object({ accessToken: z.string() }))
       .query(async ({ input }) => {
-        const { listFolders } = require('./googleDrive');
         const folders = await listFolders(input.accessToken);
         return { folders };
       }),
@@ -5213,7 +5210,6 @@ ${pdf.extractedContent.substring(0, 3000)}
         folderId: z.string(),
       }))
       .query(async ({ input }) => {
-        const { listPdfFiles } = require('./googleDrive');
         const files = await listPdfFiles(input.accessToken, input.folderId);
         return { files };
       }),
@@ -5226,8 +5222,6 @@ ${pdf.extractedContent.substring(0, 3000)}
         category: z.string().optional(),
       }))
       .mutation(async ({ ctx, input }) => {
-        const { listPdfFiles, downloadFile } = require('./googleDrive');
-        const { uploadPdfHandler } = require('./knowledge-base-upload');
         
         // 列出所有 PDF 檔案
         const files = await listPdfFiles(input.accessToken, input.folderId);

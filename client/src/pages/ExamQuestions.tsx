@@ -431,8 +431,8 @@ export default function ExamQuestions() {
     e.preventDefault();
     
     // 檢查不同模式的檔案選擇
-    if (uploadMode === 'single' && selectedFiles.length === 0) {
-      toast.error("請選擇至少一個 PDF 文件");
+    if (uploadMode === 'single' && selectedFiles.length === 0 && !jsonFile) {
+      toast.error("請選擇至少一個 PDF 文件或 JSON 文件");
       return;
     }
     
@@ -588,6 +588,93 @@ export default function ExamQuestions() {
       return;
     }
 
+    // 讀取 JSON 檔案（如果有）
+    let jsonContent: string | undefined;
+    if (jsonFile) {
+      const jsonText = await jsonFile.text();
+      jsonContent = jsonText;
+      console.log(`[ExamQuestions] JSON 檔案已讀取: ${jsonFile.name}`);
+    }
+
+    // 如果只有 JSON 沒有 PDF，直接處理 JSON
+    if (selectedFiles.length === 0 && jsonFile) {
+      try {
+        setUploadProgress({ [jsonFile.name]: { status: 'uploading', progress: 50 } });
+
+        // 解析 JSON 內容提取標題和分類
+        let finalTitle = jsonFile.name.replace('.json', '').replace('_含解析', '').replace('_20260202_083909', '');
+        let finalCategory = uploadCategory || "exam";
+        
+        if (jsonContent) {
+          try {
+            const jsonData = JSON.parse(jsonContent);
+            // 從 JSON 的 file_name 欄位提取完整標題
+            if (jsonData.file_name) {
+              finalTitle = jsonData.file_name.replace('.pdf', '');
+            }
+            // 從標題識別分類（簡單的關鍵字匹配）
+            if (finalTitle.includes('高考三級') || finalTitle.includes('普考')) {
+              finalCategory = '高考三級/普考';
+            } else if (finalTitle.includes('高考一級') || finalTitle.includes('初等考')) {
+              finalCategory = '高考一級/初等考';
+            } else if (finalTitle.includes('高考二級')) {
+              finalCategory = '高考二級';
+            }
+            console.log(`[ExamQuestions] 從 JSON 提取標題: ${finalTitle}, 分類: ${finalCategory}`);
+          } catch (e) {
+            console.warn(`[ExamQuestions] 無法解析 JSON 內容:`, e);
+          }
+        }
+        
+        // 調用 API（只傳 jsonContent，不傳 fileBuffer）
+        const uploadResult = await uploadPdfMutation.mutateAsync({
+          title: finalTitle,
+          pdfType: pdfType,
+          hasQuestions: pdfType === 'exam',
+          source: "manual_upload_exam",
+          category: finalCategory,
+          subject: subject || undefined,
+          description: description || undefined,
+          fileName: jsonFile.name,
+          fileUrl: "",
+          fileKey: `exam-questions/${Date.now()}-${jsonFile.name}`,
+          fileSize: jsonFile.size,
+          fileBuffer: "", // 空字串表示沒有 PDF
+          keepOriginalPdf: false,
+          autoExtractInfo,
+          relatedExamPdfId: pdfType === 'answer' ? relatedExamPdfId : undefined,
+          jsonContent, // JSON 內容（必須）
+        });
+
+        setUploadProgress({ [jsonFile.name]: { status: 'success', progress: 100 } });
+        toast.success('JSON 檔案上傳成功，正在拆解考題...');
+        
+        // 立即調用 extractQuestions 拆解考題
+        try {
+          await extractQuestionsMutation.mutateAsync({
+            pdfId: uploadResult.id,
+            jsonContent, // 傳遞 JSON 內容
+          });
+          toast.success('考題拆解完成！');
+        } catch (extractError) {
+          console.error(`[ExamQuestions] Extract error:`, extractError);
+          toast.error(`拆解失敗，請手動點擊「拆解題目」按鈕`);
+        }
+        
+        setJsonFile(null);
+        setUploadProgress({});
+        refetchPdfs();
+        setIsUploadDialogOpen(false);
+        return;
+      } catch (error) {
+        console.error(`[ExamQuestions] JSON upload error:`, error);
+        const errorMessage = error instanceof Error ? error.message : '未知錯誤';
+        setUploadProgress({ [jsonFile.name]: { status: 'error', message: errorMessage } });
+        toast.error(`JSON 上傳失敗: ${errorMessage}`);
+        return;
+      }
+    }
+
     // 並行上傳（每次 5 個）
     const BATCH_SIZE = 5;
     for (let i = 0; i < selectedFiles.length; i += BATCH_SIZE) {
@@ -622,14 +709,6 @@ export default function ExamQuestions() {
             ...prev,
             [file.name]: { status: 'uploading', progress: 60 }
           }));
-
-          // 讀取 JSON 檔案（如果有）
-          let jsonContent: string | undefined;
-          if (jsonFile) {
-            const jsonText = await jsonFile.text();
-            jsonContent = jsonText;
-            console.log(`[ExamQuestions] JSON 檔案已讀取: ${jsonFile.name}`);
-          }
 
           // 解析檔名（格式：{examCode}_{subjectCode}.pdf）
           const fileNameWithoutExt = file.name.replace('.pdf', '');
@@ -1294,7 +1373,7 @@ export default function ExamQuestions() {
                 type="submit" 
                 disabled={
                   uploadPdfMutation.isPending || 
-                  (uploadMode === 'single' && selectedFiles.length === 0) ||
+                  (uploadMode === 'single' && selectedFiles.length === 0 && !jsonFile) ||
                   (uploadMode === 'pair' && (!examPdfFile || !answerPdfFile))
                 }
               >

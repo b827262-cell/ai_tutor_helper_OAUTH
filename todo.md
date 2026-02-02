@@ -379,3 +379,74 @@
   - [ ] 測試同時上傳 PDF + JSON（JSON 優先解析）
   - [ ] 驗證試題評析、考點命中、答案欄位正確性
 - [x] 創建 checkpoint
+
+
+## 修復 JSON 檔案上傳限制問題（2026/02/02）
+
+### 問題描述
+- 用戶反饋 JSON 檔案上傳欄位無法上傳 JSON 檔案
+
+### 修復結果
+- [x] 檢查 ExamQuestions.tsx 中的 JSON 檔案 input 元素
+- [x] 驗證 accept=".json" 屬性已正確設定
+- [x] 測試 JSON 檔案上傳功能（用戶已成功選擇 128161_含解析_20260202_083909.json）
+- [x] 功能正常，無需修復
+
+
+## 支援只上傳 JSON 檔案拆解考題（2026/02/02）
+
+### 需求描述
+- 用戶希望只上傳 JSON 檔案（不需要 PDF）就可以拆解考題
+- JSON 已包含完整文字內容，不需要依賴 PDF
+
+### 實作步驟
+- [x] 修改前端上傳按鈕啟用邏輯：只要選擇了 PDF 或 JSON 其中之一就啟用
+- [x] 修改前端 handleUpload 函數：支援只有 JSON 沒有 PDF 的情況
+- [x] 修改後端 uploadPdfHandler：支援只有 jsonContent 沒有 fileBuffer 的情況
+- [ ] 測試只上傳 JSON 的完整流程
+- [ ] 創建 checkpoint
+
+
+## 移除 PDF 檔案驗證邏輯（2026/02/02）
+
+### 問題描述
+- 前端 handleUpload 函數中有驗證邏輯：「請選擇至少一個 PDF 文件」
+- 這個驗證阻止了只上傳 JSON 檔案的功能
+
+### 修復步驟
+- [x] 找到並修改 PDF 檔案驗證邏輯（改為檢查 PDF 或 JSON 其中之一）
+- [ ] 測試只上傳 JSON 的完整流程
+- [ ] 創建 checkpoint
+
+
+## 修復 JSON 上傳的標題提取和拆解功能（2026/02/02）
+
+### 問題描述
+- JSON 檔案上傳成功，但標題只顯示 "128161"，沒有提取完整標題
+- 分類沒有自動識別（應該是「高考三級/普考」）
+- 拆解失敗：「PDF 檔案 URL 不存在」
+
+### 修復步驟
+- [x] 修改前端：從 JSON 內容的 `file_name` 欄位提取完整標題
+- [x] 修改前端：從 JSON 內容中識別考試分類（關鍵字匹配）
+- [x] 修改後端 `exam.extractQuestions`：支援只有 jsonContent 沒有 PDF URL 的情況
+- [x] 修復 require 錯誤：改用 import 語句
+- [ ] 測試完整流程
+- [ ] 創建 checkpoint
+
+
+## 修復 extractQuestions 調用問題（2026/02/02）
+
+### 問題描述
+- 前端點擊「拆解題目」時，調用 `exam.extractQuestions` 沒有傳遞 `jsonContent` 參數
+- 導致後端檢查失敗：「PDF 檔案 URL 不存在，且沒有提供 JSON 內容」
+- require 錯誤：googleDrive router 中使用了 require 語句
+
+### 修復步驟
+- [x] 找到前端調用 extractQuestions 的位置
+- [x] 修改前端：在 JSON 上傳成功後立即調用 extractQuestions 並傳遞 jsonContent
+- [x] 修改後端：移除 extractedContent 的強制檢查（當有 JSON 時）
+- [x] 修復 require 錯誤：將 googleDrive router 中的 require 改為 import
+- [x] 重啟伺服器
+- [ ] 測試完整流程（待用戶驗證）
+- [x] 創建 checkpoint

@@ -69,41 +69,48 @@ export async function uploadPdfHandler(
     }
     console.log(`[uploadPdfHandler] No duplicate title found, proceeding...`);
 
-    // 1. 解碼 Base64
-    const pdfBuffer = Buffer.from(input.fileBuffer, "base64");
-    console.log(`[uploadPdfHandler] Buffer decoded: ${pdfBuffer.length} bytes`);
-
-    // 2. 上傳到 S3
-    console.log(`[uploadPdfHandler] Uploading to S3...`);
-    const { url: fileUrl } = await storagePut(input.fileKey, pdfBuffer, "application/pdf");
-    console.log(`[uploadPdfHandler] S3 upload completed: ${fileUrl}`);
-
-    // 3. 上傳原始 PDF（如果需要）
+    // 1. 處理 PDF（如果有）
+    let pdfBuffer: Buffer | null = null;
+    let fileUrl = "";
     let originalPdfUrl: string | undefined;
     let originalPdfKey: string | undefined;
-    if (input.keepOriginalPdf) {
-      const key = `knowledge-base/original/${Date.now()}-${input.fileName}`;
-      const { url } = await storagePut(key, pdfBuffer, "application/pdf");
-      originalPdfUrl = url;
-      originalPdfKey = key;
-      console.log(`[uploadPdfHandler] Original PDF uploaded: ${originalPdfUrl}`);
-    }
-
-    // 4. 解析 PDF
-    console.log(`[uploadPdfHandler] Parsing PDF...`);
     let pageCount = 0;
     let extractedContent = "";
-    let status: "completed" | "failed" | "pending" = "pending";
 
-    try {
-      const parseResult = await parsePdf(pdfBuffer);
-      pageCount = parseResult.pageCount;
-      extractedContent = parseResult.extractedContent;
-      status = "completed";
-      console.log(`[uploadPdfHandler] Parse SUCCESS: ${pageCount} pages, ${extractedContent.length} chars`);
-    } catch (error) {
-      console.error(`[uploadPdfHandler] Parse FAILED:`, error);
-      status = "failed";
+    if (input.fileBuffer && input.fileBuffer.length > 0) {
+      // 有 PDF 檔案
+      pdfBuffer = Buffer.from(input.fileBuffer, "base64");
+      console.log(`[uploadPdfHandler] Buffer decoded: ${pdfBuffer.length} bytes`);
+
+      // 2. 上傳到 S3
+      console.log(`[uploadPdfHandler] Uploading to S3...`);
+      const { url } = await storagePut(input.fileKey, pdfBuffer, "application/pdf");
+      fileUrl = url;
+      console.log(`[uploadPdfHandler] S3 upload completed: ${fileUrl}`);
+
+      // 3. 上傳原始 PDF（如果需要）
+      if (input.keepOriginalPdf) {
+        const key = `knowledge-base/original/${Date.now()}-${input.fileName}`;
+        const { url } = await storagePut(key, pdfBuffer, "application/pdf");
+        originalPdfUrl = url;
+        originalPdfKey = key;
+        console.log(`[uploadPdfHandler] Original PDF uploaded: ${originalPdfUrl}`);
+      }
+
+      // 4. 解析 PDF
+      console.log(`[uploadPdfHandler] Parsing PDF...`);
+      try {
+        const parseResult = await parsePdf(pdfBuffer);
+        pageCount = parseResult.pageCount;
+        extractedContent = parseResult.extractedContent;
+        console.log(`[uploadPdfHandler] Parse SUCCESS: ${pageCount} pages, ${extractedContent.length} chars`);
+      } catch (error) {
+        console.error(`[uploadPdfHandler] Parse FAILED:`, error);
+      }
+    } else {
+      // 沒有 PDF，只有 JSON
+      console.log(`[uploadPdfHandler] No PDF provided, using JSON only`);
+      pageCount = 0; // JSON 檔案沒有頁數
     }
 
     // 5. 自動提取考試資訊（如果啟用）
@@ -155,6 +162,7 @@ export async function uploadPdfHandler(
     
     // 6. 保存到資料庫
     console.log(`[uploadPdfHandler] Saving to database...`);
+    const status: "completed" | "failed" | "pending" = input.jsonContent ? "completed" : (extractedContent ? "completed" : "pending");
     const result = await db.createKnowledgeBasePdf({
       title: finalTitle,
       type: input.pdfType === "exam" ? "exam" : "knowledge", // PDF 類型：exam 或 knowledge
