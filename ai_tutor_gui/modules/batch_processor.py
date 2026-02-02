@@ -65,6 +65,10 @@ class BatchConfig:
     embedding_model: str = "paraphrase-multilingual-MiniLM-L12-v2"
     chunk_size: int = 1000
     chunk_overlap: int = 200
+    
+    # 圖片提取設定
+    extract_images: bool = False  # 是否提取 PDF 中的圖片
+    min_image_size: int = 100  # 最小圖片尺寸（像素）
 
 
 @dataclass
@@ -87,7 +91,8 @@ class BatchProcessor:
                  ocr_processor,
                  file_manager,
                  vector_indexer=None,
-                 cloud_uploader=None):
+                 cloud_uploader=None,
+                 image_extractor=None):
         """
         初始化批次處理器
         
@@ -96,11 +101,13 @@ class BatchProcessor:
             file_manager: 檔案管理器實例
             vector_indexer: 向量索引器實例（可選）
             cloud_uploader: 雲端上傳器實例（可選）
+            image_extractor: 圖片提取器實例（可選）
         """
         self.ocr_processor = ocr_processor
         self.file_manager = file_manager
         self.vector_indexer = vector_indexer
         self.cloud_uploader = cloud_uploader
+        self.image_extractor = image_extractor
         
         self.files: List[BatchFile] = []
         self.config: BatchConfig = BatchConfig()
@@ -265,6 +272,10 @@ class BatchProcessor:
             
             if not ocr_result:
                 raise Exception("OCR 處理失敗")
+            
+            # 步驟 1.5: 圖片提取（如果啟用）
+            if self.config.extract_images and self.image_extractor:
+                self._do_image_extraction(file)
             
             # 步驟 2: 向量索引（如果啟用）
             vector_index_data = None
@@ -491,6 +502,38 @@ class BatchProcessor:
             
         except Exception as e:
             raise Exception(f"雲端上傳失敗: {str(e)}")
+    
+    def _do_image_extraction(self, file: BatchFile) -> None:
+        """提取 PDF 中的圖片"""
+        try:
+            from pathlib import Path
+            
+            # 設定圖片輸出目錄
+            file_stem = Path(file.file_name).stem
+            output_dir = Path("output") / f"{file_stem}_images"
+            
+            print(f"[INFO] 開始提取圖片: {file.file_name}")
+            
+            # 設定最小圖片尺寸
+            self.image_extractor.min_width = self.config.min_image_size
+            self.image_extractor.min_height = self.config.min_image_size
+            
+            # 提取圖片
+            result = self.image_extractor.extract_images(
+                pdf_path=file.file_path,
+                output_dir=str(output_dir),
+                save_info=True
+            )
+            
+            if result["success"]:
+                print(f"[INFO] 圖片提取成功: {result['total_images']} 張圖片")
+                print(f"[INFO] 輸出目錄: {result['output_dir']}")
+            else:
+                print(f"[WARNING] 圖片提取失敗: {result.get('error', '未知錯誤')}")
+                
+        except Exception as e:
+            print(f"[WARNING] 圖片提取異常: {str(e)}")
+            # 不拋出異常，繼續處理
     
     def _update_file_status(self, file: BatchFile, status: FileStatus, progress: float) -> None:
         """更新檔案狀態"""
