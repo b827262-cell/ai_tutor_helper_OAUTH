@@ -330,3 +330,17 @@
 - [x] 添加「學習資源管理」導航項目
 - [x] 測試導航是否正常顯示和跳轉（成功）
 - [ ] 創建 checkpoint
+
+
+## 學習資源管理頁面佈局修改（2026/02/02）
+
+### 需求
+- 學習資源管理頁面上方要有導覽列（AdminNavbar）
+- 移除左側的 Page 1 和 Page 2 側邊欄（移除 DashboardLayout）
+
+### 實作
+- [x] 修改 LearningResourcesManagement.tsx，移除 DashboardLayout
+- [x] 添加 AdminNavbar 到頁面頂部
+- [x] 調整頁面樣式，確保內容正常顯示
+- [x] 測試頁面佈局是否正確
+- [ ] 創建 checkpoint

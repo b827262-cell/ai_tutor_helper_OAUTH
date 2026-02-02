@@ -1,5 +1,5 @@
 import { useState } from "react";
-import DashboardLayout from "@/components/DashboardLayout";
+import { AdminNavbar } from "@/components/AdminNavbar";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -220,7 +220,8 @@ export default function LearningResourcesManagement() {
   };
 
   return (
-    <DashboardLayout>
+    <>
+      <AdminNavbar />
       <div className="container mx-auto py-8">
         <div className="flex justify-between items-center mb-6">
           <div>
@@ -782,6 +783,6 @@ export default function LearningResourcesManagement() {
           </DialogContent>
         </Dialog>
       </div>
-    </DashboardLayout>
+    </>
   );
 }
