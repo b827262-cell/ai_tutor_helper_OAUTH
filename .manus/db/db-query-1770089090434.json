@@ -1,0 +1,142 @@
+{
+  "query": "\nSELECT id, questionText, questionType, optionA, optionB, optionC, optionD, correctAnswer, status\nFROM exam_questions\nLIMIT 12;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute \nSELECT id, questionText, questionType, optionA, optionB, optionC, optionD, correctAnswer, status\nFROM exam_questions\nLIMIT 12;\n",
+  "rows": [
+    {
+      "id": "1",
+      "questionText": "下列何者為民法上的自然人？",
+      "questionType": "multiple_choice",
+      "optionA": "(A) 法人",
+      "optionB": "(B) 胎兒",
+      "optionC": "(C) 公司",
+      "optionD": "(D) 政府機關",
+      "correctAnswer": "B",
+      "status": "pending"
+    },
+    {
+      "id": "2",
+      "questionText": "下列何者不屬於民法上的物權？",
+      "questionType": "multiple_choice",
+      "optionA": "(A) 所有權",
+      "optionB": "(B) 抵押權",
+      "optionC": "(C) 債權",
+      "optionD": "(D) 地上權",
+      "correctAnswer": "C",
+      "status": "pending"
+    },
+    {
+      "id": "3",
+      "questionText": "民法規定，完全行為能力人的年齡為幾歲？",
+      "questionType": "multiple_choice",
+      "optionA": "(A) 16歲",
+      "optionB": "(B) 18歲",
+      "optionC": "(C) 20歲",
+      "optionD": "(D) 22歲",
+      "correctAnswer": "C",
+      "status": "pending"
+    },
+    {
+      "id": "4",
+      "questionText": "下列何者為民法上的無效行為？",
+      "questionType": "multiple_choice",
+      "optionA": "(A) 限制行為能力人未經法定代理人同意所為之行為",
+      "optionB": "(B) 違反強制規定之行為",
+      "optionC": "(C) 錯誤之意思表示",
+      "optionD": "(D) 受詐欺之意思表示",
+      "correctAnswer": "B",
+      "status": "pending"
+    },
+    {
+      "id": "5",
+      "questionText": "民法規定，契約成立的要件為何？",
+      "questionType": "multiple_choice",
+      "optionA": "(A) 僅需要約",
+      "optionB": "(B) 僅需承諾",
+      "optionC": "(C) 要約與承諾合致",
+      "optionD": "(D) 需經公證",
+      "correctAnswer": "C",
+      "status": "pending"
+    },
+    {
+      "id": "6",
+      "questionText": "行政機關作成限制人民權利之行政處分時，應遵守何種原則？",
+      "questionType": "multiple_choice",
+      "optionA": "比例原則",
+      "optionB": "信賴保護原則",
+      "optionC": "平等原則",
+      "optionD": "以上皆是",
+      "correctAnswer": "D",
+      "status": "pending"
+    },
+    {
+      "id": "7",
+      "questionText": "下列何者屬於流動資產？",
+      "questionType": "multiple_choice",
+      "optionA": "現金",
+      "optionB": "應收帳款",
+      "optionC": "存貨",
+      "optionD": "以上皆是",
+      "correctAnswer": "D",
+      "status": "pending"
+    },
+    {
+      "id": "8",
+      "questionText": "會計恆等式為？",
+      "questionType": "multiple_choice",
+      "optionA": "資產 = 負債 + 權益",
+      "optionB": "資產 = 負債 - 權益",
+      "optionC": "資產 + 負債 = 權益",
+      "optionD": "資產 - 負債 = 權益",
+      "correctAnswer": "A",
+      "status": "pending"
+    },
+    {
+      "id": "9",
+      "questionText": "公司以成本100萬元購入設備，估計耐用年限10年，殘值10萬元，採直線法提列折舊，第一年折舊費用為？",
+      "questionType": "multiple_choice",
+      "optionA": "9萬元",
+      "optionB": "10萬元",
+      "optionC": "11萬元",
+      "optionD": "12萬元",
+      "correctAnswer": "A",
+      "status": "pending"
+    },
+    {
+      "id": "10",
+      "questionText": "我國憲法規定，總統任期為幾年？",
+      "questionType": "multiple_choice",
+      "optionA": "3年",
+      "optionB": "4年",
+      "optionC": "5年",
+      "optionD": "6年",
+      "correctAnswer": "B",
+      "status": "pending"
+    },
+    {
+      "id": "11",
+      "questionText": "我國憲法規定，人民有言論自由，此屬於何種權利？",
+      "questionType": "multiple_choice",
+      "optionA": "自由權",
+      "optionB": "平等權",
+      "optionC": "受益權",
+      "optionD": "參政權",
+      "correctAnswer": "A",
+      "status": "pending"
+    },
+    {
+      "id": "12",
+      "questionText": "依司法院大法官解釋，下列何者不屬於憲法第8條人身自由之保障範圍？",
+      "questionType": "multiple_choice",
+      "optionA": "身體自由",
+      "optionB": "行動自由",
+      "optionC": "居住自由",
+      "optionD": "財產自由",
+      "correctAnswer": "D",
+      "status": "pending"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tquestionText\tquestionType\toptionA\toptionB\toptionC\toptionD\tcorrectAnswer\tstatus\n1\t下列何者為民法上的自然人？\tmultiple_choice\t(A) 法人\t(B) 胎兒\t(C) 公司\t(D) 政府機關\tB\tpending\n2\t下列何者不屬於民法上的物權？\tmultiple_choice\t(A) 所有權\t(B) 抵押權\t(C) 債權\t(D) 地上權\tC\tpending\n3\t民法規定，完全行為能力人的年齡為幾歲？\tmultiple_choice\t(A) 16歲\t(B) 18歲\t(C) 20歲\t(D) 22歲\tC\tpending\n4\t下列何者為民法上的無效行為？\tmultiple_choice\t(A) 限制行為能力人未經法定代理人同意所為之行為\t(B) 違反強制規定之行為\t(C) 錯誤之意思表示\t(D) 受詐欺之意思表示\tB\tpending\n5\t民法規定，契約成立的要件為何？\tmultiple_choice\t(A) 僅需要約\t(B) 僅需承諾\t(C) 要約與承諾合致\t(D) 需經公證\tC\tpending\n6\t行政機關作成限制人民權利之行政處分時，應遵守何種原則？\tmultiple_choice\t比例原則\t信賴保護原則\t平等原則\t以上皆是\tD\tpending\n7\t下列何者屬於流動資產？\tmultiple_choice\t現金\t應收帳款\t存貨\t以上皆是\tD\tpending\n8\t會計恆等式為？\tmultiple_choice\t資產 = 負債 + 權益\t資產 = 負債 - 權益\t資產 + 負債 = 權益\t資產 - 負債 = 權益\tA\tpending\n9\t公司以成本100萬元購入設備，估計耐用年限10年，殘值10萬元，採直線法提列折舊，第一年折舊費用為？\tmultiple_choice\t9萬元\t10萬元\t11萬元\t12萬元\tA\tpending\n10\t我國憲法規定，總統任期為幾年？\tmultiple_choice\t3年\t4年\t5年\t6年\tB\tpending\n11\t我國憲法規定，人民有言論自由，此屬於何種權利？\tmultiple_choice\t自由權\t平等權\t受益權\t參政權\tA\tpending\n12\t依司法院大法官解釋，下列何者不屬於憲法第8條人身自由之保障範圍？\tmultiple_choice\t身體自由\t行動自由\t居住自由\t財產自由\tD\tpending\n",
+  "stderr": "",
+  "execution_time_ms": 1496
+}

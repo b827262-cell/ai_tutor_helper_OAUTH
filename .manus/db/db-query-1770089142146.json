@@ -1,0 +1,9 @@
+{
+  "query": "\nINSERT INTO practice_exams (title, description, totalQuestions, totalScore, timeLimit, status, createdAt, updatedAt)\nVALUES ('測試考卷 - 國文單選題', '包含 12 題國文單選題的測試考卷', 12, 100, 60, 'published', NOW(), NOW());\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute \nINSERT INTO practice_exams (title, description, totalQuestions, totalScore, timeLimit, status, createdAt, updatedAt)\nVALUES ('測試考卷 - 國文單選題', '包含 12 題國文單選題的測試考卷', 12, 100, 60, 'published', NOW(), NOW());\n",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1636
+}

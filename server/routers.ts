@@ -4827,6 +4827,8 @@ ${pdf.extractedContent.substring(0, 3000)}
           year: z.number().optional(),
           difficulty: z.enum(["easy", "medium", "hard"]).optional(),
           timeLimit: z.number().optional(),
+          totalScore: z.number().optional(),
+          status: z.enum(["draft", "published", "archived"]).optional(),
         })
       )
       .mutation(async ({ ctx, input }) => {
@@ -4851,6 +4853,7 @@ ${pdf.extractedContent.substring(0, 3000)}
           year: z.number().optional(),
           difficulty: z.enum(["easy", "medium", "hard"]).optional(),
           timeLimit: z.number().optional(),
+          totalScore: z.number().optional(),
           status: z.enum(["draft", "published", "archived"]).optional(),
         })
       )

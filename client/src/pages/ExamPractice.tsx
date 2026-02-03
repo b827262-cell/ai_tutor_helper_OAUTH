@@ -83,8 +83,8 @@ export default function Practice() {
   const [selectedYear, setSelectedYear] = useState<string>("all");
   const [selectedSubject, setSelectedSubject] = useState<string>("all");
 
-  // 取得已發布的試卷列表
-  const { data: papers } = trpc.practiceExams.list.useQuery({ status: "published" });
+  // 取得所有試卷列表（不限制 status）
+  const { data: papers } = trpc.practiceExams.list.useQuery({});
 
   // 從試卷標題中提取科目名稱（最後一個 " - " 後面的內容）
   const extractSubject = (title: string): string => {
@@ -133,6 +133,12 @@ export default function Practice() {
     }
     return true;
   });
+
+  // 調試：打印資料
+  console.log("[ExamPractice] viewMode:", viewMode);
+  console.log("[ExamPractice] selectedPaperId:", selectedPaperId);
+  console.log("[ExamPractice] allQuestions:", allQuestions);
+  console.log("[ExamPractice] questions:", questions);
 
   // 開始測驗
   const startTest = trpc.practiceExams.start.useMutation({
@@ -429,7 +435,7 @@ export default function Practice() {
           )}
 
           {/* 考試介面 */}
-          {viewMode === "exam" && questions && (
+          {viewMode === "exam" && (
             <motion.div
               key="exam"
               initial={{ opacity: 0 }}
@@ -437,6 +443,35 @@ export default function Practice() {
               exit={{ opacity: 0 }}
               className="h-screen flex flex-col"
             >
+              {/* 載入狀態檢查 */}
+              {!questions ? (
+                <div className="flex-1 flex items-center justify-center">
+                  <div className="text-center">
+                    <Clock className="w-16 h-16 text-muted-foreground mx-auto mb-4 animate-spin" />
+                    <p className="text-muted-foreground text-lg">載入題目中...</p>
+                    <p className="text-sm text-muted-foreground mt-2">
+                      selectedPaperId: {selectedPaperId}, allQuestions: {allQuestions ? allQuestions.length : 'null'}
+                    </p>
+                  </div>
+                </div>
+              ) : questions.length === 0 ? (
+                <div className="flex-1 flex items-center justify-center">
+                  <div className="text-center">
+                    <AlertCircle className="w-16 h-16 text-amber-500 mx-auto mb-4" />
+                    <p className="text-foreground text-lg">此考卷沒有題目</p>
+                    <p className="text-sm text-muted-foreground mt-2">
+                      請聯繫管理員添加題目
+                    </p>
+                    <button
+                      onClick={() => setViewMode("select")}
+                      className="mt-4 px-4 py-2 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors"
+                    >
+                      返回列表
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <>
               {/* 頂部工具列 */}
               <div className="flex items-center justify-between px-6 py-4 bg-card border-b border-border">
                 <button
@@ -718,6 +753,8 @@ export default function Practice() {
                   )}
                 </div>
               </div>
+              </>
+              )}
             </motion.div>
           )}
 
