@@ -3591,36 +3591,53 @@ export async function getPracticeExamQuestions(practiceExamId: number) {
     throw new Error("Database not available");
   }
 
-  // 使用 Drizzle ORM 的正確方式查詢
+  // 使用 Drizzle ORM 的正確方式查詢（從 questionBank 表）
   try {
     const questions = await db
       .select({
-        id: examQuestions.id,
+        id: questionBank.id,
         practiceExamId: practiceExamQuestions.practiceExamId,
         questionNumber: practiceExamQuestions.questionNumber,
         score: practiceExamQuestions.score,
-        questionText: examQuestions.questionText,
-        questionType: examQuestions.questionType,
-        optionA: examQuestions.optionA,
-        optionB: examQuestions.optionB,
-        optionC: examQuestions.optionC,
-        optionD: examQuestions.optionD,
-        correctAnswer: examQuestions.correctAnswer,
-        explanation: examQuestions.explanation,
+        questionText: questionBank.question,
+        questionType: questionBank.type,
+        options: questionBank.options,
+        correctAnswer: questionBank.correctAnswer,
+        explanation: questionBank.explanation,
+        questionAnalysis: questionBank.questionAnalysis,
+        keyPoints: questionBank.keyPoints,
       })
       .from(practiceExamQuestions)
       .leftJoin(
-        examQuestions,
-        eq(practiceExamQuestions.questionId, examQuestions.id)
+        questionBank,
+        eq(practiceExamQuestions.questionId, questionBank.id)
       )
       .where(eq(practiceExamQuestions.practiceExamId, practiceExamId))
       .orderBy(asc(practiceExamQuestions.questionNumber));
 
     console.log("[getPracticeExamQuestions] questions.length:", questions.length);
-    if (questions.length > 0) {
-      console.log("[getPracticeExamQuestions] first question:", JSON.stringify(questions[0], null, 2));
+    
+    // 將 options JSON 拆解為 optionA, optionB 等欄位（前端相容）
+    const formattedQuestions = questions.map(q => {
+      const options = q.options as Record<string, string> | null;
+      return {
+        ...q,
+        optionA: options?.A || null,
+        optionB: options?.B || null,
+        optionC: options?.C || null,
+        optionD: options?.D || null,
+        optionE: options?.E || null,
+        // 注意：questionType 需要轉換格式
+        questionType: q.questionType === 'multiple_choice' ? 'single' : 
+                      q.questionType === 'short_answer' ? 'fill' : 
+                      q.questionType === 'essay' ? 'essay' : 'single',
+      };
+    });
+    
+    if (formattedQuestions.length > 0) {
+      console.log("[getPracticeExamQuestions] first question:", JSON.stringify(formattedQuestions[0], null, 2));
     }
-    return questions;
+    return formattedQuestions;
   } catch (error) {
     console.error("[getPracticeExamQuestions] Error:", error);
     throw error;

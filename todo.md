@@ -1047,3 +1047,13 @@
 - [x] 修復題目關聯邏輯（修正函數調用參數）
 - [x] 修復 React key 警告（選項渲染使用 filter 過濾空選項）
 - [ ] 測試考卷是否正確顯示題目（待用戶驗證）
+
+
+## 修復考卷題目內容沒有顯示的問題（2026/02/03）
+
+- [x] 檢查 practice_exam_questions 表中的題目關聯（questionId 正確）
+- [x] 檢查題目資料是否從 question_bank 表中正確讀取（資料存在且完整）
+- [x] 檢查前端 API 調用（getPracticeExamQuestions）是否正確（找到問題：查詢 examQuestions 表而不是 questionBank）
+- [x] 修復 getPracticeExamQuestions 函數（改為查詢 questionBank 表並使用正確的欄位名稱）
+- [x] 將 options JSON 拆解為 optionA, optionB 等欄位（前端相容）
+- [ ] 測試考卷是否正確顯示題目（待用戶驗證）

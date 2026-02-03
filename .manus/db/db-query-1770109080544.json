@@ -1,0 +1,50 @@
+{
+  "query": "SELECT * FROM practice_exam_questions \nWHERE practiceExamId = (SELECT id FROM practice_exams WHERE title LIKE '%中國醫藥大學%' LIMIT 1) \nLIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT * FROM practice_exam_questions \nWHERE practiceExamId = (SELECT id FROM practice_exams WHERE title LIKE '%中國醫藥大學%' LIMIT 1) \nLIMIT 5;",
+  "rows": [
+    {
+      "id": "30023",
+      "practiceExamId": "30004",
+      "questionId": "450046",
+      "questionNumber": "1",
+      "score": "1",
+      "createdAt": "2026-02-03 08:50:21"
+    },
+    {
+      "id": "30024",
+      "practiceExamId": "30004",
+      "questionId": "450047",
+      "questionNumber": "2",
+      "score": "1",
+      "createdAt": "2026-02-03 08:50:21"
+    },
+    {
+      "id": "30025",
+      "practiceExamId": "30004",
+      "questionId": "450048",
+      "questionNumber": "3",
+      "score": "1",
+      "createdAt": "2026-02-03 08:50:21"
+    },
+    {
+      "id": "30026",
+      "practiceExamId": "30004",
+      "questionId": "450049",
+      "questionNumber": "4",
+      "score": "1",
+      "createdAt": "2026-02-03 08:50:21"
+    },
+    {
+      "id": "30027",
+      "practiceExamId": "30004",
+      "questionId": "450050",
+      "questionNumber": "5",
+      "score": "1",
+      "createdAt": "2026-02-03 08:50:21"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tpracticeExamId\tquestionId\tquestionNumber\tscore\tcreatedAt\n30023\t30004\t450046\t1\t1\t2026-02-03 08:50:21\n30024\t30004\t450047\t2\t1\t2026-02-03 08:50:21\n30025\t30004\t450048\t3\t1\t2026-02-03 08:50:21\n30026\t30004\t450049\t4\t1\t2026-02-03 08:50:21\n30027\t30004\t450050\t5\t1\t2026-02-03 08:50:21\n",
+  "stderr": "",
+  "execution_time_ms": 1520
+}
