@@ -1845,3 +1845,37 @@ export const scrapingLogs = mysqlTable("scraping_logs", {
 
 export type ScrapingLog = typeof scrapingLogs.$inferSelect;
 export type InsertScrapingLog = typeof scrapingLogs.$inferInsert;
+
+/**
+ * 批次拆解歷史記錄表
+ */
+export const batchExtractLogs = mysqlTable("batch_extract_logs", {
+  id: int("id").autoincrement().primaryKey(),
+  
+  // 執行者資訊
+  userId: int("userId").notNull(), // 執行拆解的用戶 ID
+  
+  // 處理資訊
+  totalPdfs: int("totalPdfs").notNull(), // 總 PDF 數量
+  successCount: int("successCount").default(0).notNull(), // 成功數量
+  failureCount: int("failureCount").default(0).notNull(), // 失敗數量
+  totalQuestionsExtracted: int("totalQuestionsExtracted").default(0).notNull(), // 總題目數
+  totalQuestionsSaved: int("totalQuestionsSaved").default(0).notNull(), // 儲存的題目數
+  
+  // 詳細結果（JSON 格式）
+  results: json("results"), // 每個 PDF 的處理結果
+  
+  // 狀態
+  status: mysqlEnum("status", ["success", "partial", "failed"]).default("success").notNull(),
+  
+  // 時間記錄
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  executionTime: int("executionTime"), // 執行時間（毫秒）
+}, (table) => ({
+  userIdIdx: index("userId_idx").on(table.userId),
+  createdAtIdx: index("createdAt_idx").on(table.createdAt),
+  statusIdx: index("status_idx").on(table.status),
+}));
+
+export type BatchExtractLog = typeof batchExtractLogs.$inferSelect;
+export type InsertBatchExtractLog = typeof batchExtractLogs.$inferInsert;

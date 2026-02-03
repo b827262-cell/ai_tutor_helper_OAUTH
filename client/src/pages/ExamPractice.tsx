@@ -24,6 +24,7 @@ import {
   ArrowLeft,
 } from "lucide-react";
 import { toast } from "sonner";
+import { RichTextRenderer } from "@/components/RichTextRenderer";
 
 type ViewMode = "select" | "exam" | "result";
 
@@ -583,9 +584,10 @@ export default function Practice() {
 
                       {/* 題幹 */}
                       <div className="p-6 rounded-xl bg-card/50 border border-border mb-6">
-                        <p className="text-lg text-foreground whitespace-pre-wrap leading-relaxed">
-                          {currentQuestion.questionText}
-                        </p>
+                        <RichTextRenderer 
+                          content={currentQuestion.questionText} 
+                          className="text-lg text-foreground leading-relaxed"
+                        />
                         {/* 題目圖片 */}
                         {currentQuestion.stemImage && (
                           <div className="mt-4">
@@ -637,7 +639,7 @@ export default function Practice() {
                                     {key}
                                   </span>
                                   <div className="flex-1">
-                                    <span>{value}</span>
+                                    <RichTextRenderer content={value} />
                                     {/* 選項圖片 */}
                                     {image && (
                                       <img 
