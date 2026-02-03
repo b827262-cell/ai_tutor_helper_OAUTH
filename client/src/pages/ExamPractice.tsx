@@ -618,8 +618,7 @@ export default function Practice() {
                             { key: 'C', value: currentQuestion.optionC, image: currentQuestion.optionCImage },
                             { key: 'D', value: currentQuestion.optionD, image: currentQuestion.optionDImage },
                             { key: 'E', value: currentQuestion.optionE, image: currentQuestion.optionEImage },
-                          ].map(({ key, value, image }) => {
-                            if (!value) return null;
+                          ].filter(({ value }) => !!value).map(({ key, value, image }) => {
                             const isSelected = currentAnswer?.answer?.includes(key);
 
                             return (

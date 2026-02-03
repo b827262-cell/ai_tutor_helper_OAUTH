@@ -1,0 +1,9 @@
+{
+  "query": "SELECT * FROM practice_exam_questions WHERE practiceExamId = (SELECT id FROM practice_exams WHERE title LIKE '%中國醫藥大學%' LIMIT 1);",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT * FROM practice_exam_questions WHERE practiceExamId = (SELECT id FROM practice_exams WHERE title LIKE '%中國醫藥大學%' LIMIT 1);",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1771
+}

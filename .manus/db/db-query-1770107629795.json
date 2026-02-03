@@ -1,0 +1,388 @@
+{
+  "query": "SELECT id, LEFT(question, 30) as question_preview, status, pdfId, reviewedBy, reviewedAt FROM question_bank ORDER BY id DESC LIMIT 50;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, LEFT(question, 30) as question_preview, status, pdfId, reviewedBy, reviewedAt FROM question_bank ORDER BY id DESC LIMIT 50;",
+  "rows": [
+    {
+      "id": "450095",
+      "question_preview": "文中「金烏」是何種事物的代稱?",
+      "status": "approved",
+      "pdfId": "450002",
+      "reviewedBy": "1",
+      "reviewedAt": "2026-02-03 08:31:50"
+    },
+    {
+      "id": "450094",
+      "question_preview": "下列詞語的典源,皆和音樂有關,何者意涵明顯與其他選項不同?",
+      "status": "approved",
+      "pdfId": "450002",
+      "reviewedBy": "1",
+      "reviewedAt": "2026-02-03 08:31:50"
+    },
+    {
+      "id": "450092",
+      "question_preview": "古文有時因應修辭、音韻、節奏等需要,在行文往往不直接說出,而",
+      "status": "approved",
+      "pdfId": "450002",
+      "reviewedBy": "1",
+      "reviewedAt": "2026-02-03 08:31:50"
+    },
+    {
+      "id": "450091",
+      "question_preview": "下列選項,何者與「洗眼看輕薄,虛懷任屈伸」的「洗眼」語義相同",
+      "status": "approved",
+      "pdfId": "450002",
+      "reviewedBy": "1",
+      "reviewedAt": "2026-02-03 08:31:50"
+    },
+    {
+      "id": "450090",
+      "question_preview": "下列句子中,「肢體心膂無不病者」的「膂」;「今疾已成,非三月",
+      "status": "approved",
+      "pdfId": "450002",
+      "reviewedBy": "1",
+      "reviewedAt": "2026-02-03 08:31:50"
+    },
+    {
+      "id": "450089",
+      "question_preview": "文章最後「三折肱而成良醫」的用意為何?",
+      "status": "approved",
+      "pdfId": "450002",
+      "reviewedBy": "1",
+      "reviewedAt": "2026-02-03 08:31:50"
+    },
+    {
+      "id": "450088",
+      "question_preview": "根據本文,下列哪一個情境最能呼應「君子之所深畏」的觀點?",
+      "status": "approved",
+      "pdfId": "450002",
+      "reviewedBy": "1",
+      "reviewedAt": "2026-02-03 08:31:50"
+    },
+    {
+      "id": "450087",
+      "question_preview": "本文使用了何種章法來增強說明效果?",
+      "status": "approved",
+      "pdfId": "450002",
+      "reviewedBy": "1",
+      "reviewedAt": "2026-02-03 08:31:50"
+    },
+    {
+      "id": "450086",
+      "question_preview": "本文以「鄭君拇疾」為喻,其主要寓意為何?",
+      "status": "approved",
+      "pdfId": "450002",
+      "reviewedBy": "1",
+      "reviewedAt": "2026-02-03 08:31:50"
+    },
+    {
+      "id": "450085",
+      "question_preview": "下列各組「」中的字,讀音不同的是:",
+      "status": "approved",
+      "pdfId": "450002",
+      "reviewedBy": "1",
+      "reviewedAt": "2026-02-03 08:31:50"
+    },
+    {
+      "id": "450084",
+      "question_preview": "下列選項「」何者與書信無關?",
+      "status": "approved",
+      "pdfId": "450002",
+      "reviewedBy": "1",
+      "reviewedAt": "2026-02-03 08:31:50"
+    },
+    {
+      "id": "450083",
+      "question_preview": "「不才明主棄,多病故人疏」並未使用「因為」、「所以」,但前後",
+      "status": "approved",
+      "pdfId": "450002",
+      "reviewedBy": "1",
+      "reviewedAt": "2026-02-03 08:31:50"
+    },
+    {
+      "id": "450082",
+      "question_preview": "下列選項文句中的「見」字用法,何者與眾不同?",
+      "status": "approved",
+      "pdfId": "450002",
+      "reviewedBy": "1",
+      "reviewedAt": "2026-02-03 08:31:50"
+    },
+    {
+      "id": "450081",
+      "question_preview": "「將心比心」是同理心的核心價值,能夠設身處地為他人著想。下列",
+      "status": "approved",
+      "pdfId": "450002",
+      "reviewedBy": "1",
+      "reviewedAt": "2026-02-03 08:31:50"
+    },
+    {
+      "id": "450080",
+      "question_preview": "詩文使用的數目字,有的是實數,表示「確有其數」;有的卻是虛數",
+      "status": "approved",
+      "pdfId": "450002",
+      "reviewedBy": "1",
+      "reviewedAt": "2026-02-03 08:31:50"
+    },
+    {
+      "id": "450079",
+      "question_preview": "下列哪一選項最能反映〈鐘擺〉與〈微笑〉的語言風格?",
+      "status": "approved",
+      "pdfId": "450002",
+      "reviewedBy": "1",
+      "reviewedAt": "2026-02-03 08:31:50"
+    },
+    {
+      "id": "450078",
+      "question_preview": "〈微笑〉這首詩運用了豐富的比喻來描寫,下列選項對詩中將「頑石",
+      "status": "approved",
+      "pdfId": "450002",
+      "reviewedBy": "1",
+      "reviewedAt": "2026-02-03 08:31:50"
+    },
+    {
+      "id": "450077",
+      "question_preview": "〈鐘擺〉這首詩透過鐘擺的運動,表達人與時間、夢想之間的關聯。",
+      "status": "approved",
+      "pdfId": "450002",
+      "reviewedBy": "1",
+      "reviewedAt": "2026-02-03 08:31:50"
+    },
+    {
+      "id": "450076",
+      "question_preview": "詞的下片,使用的藥名,有「當歸」、「遠至(志)」、「櫻桃」、",
+      "status": "approved",
+      "pdfId": "450002",
+      "reviewedBy": "1",
+      "reviewedAt": "2026-02-03 08:31:50"
+    },
+    {
+      "id": "450075",
+      "question_preview": "詩中女子回憶曾與心上人約定「當歸」,但至「菊花時」仍不見歸來",
+      "status": "approved",
+      "pdfId": "450002",
+      "reviewedBy": "1",
+      "reviewedAt": "2026-02-03 08:31:50"
+    },
+    {
+      "id": "450074",
+      "question_preview": "詩中巧妙運用藥名的諧音雙關來表達女子的相思之情。下列選項,對",
+      "status": "approved",
+      "pdfId": "450002",
+      "reviewedBy": "1",
+      "reviewedAt": "2026-02-03 08:31:50"
+    },
+    {
+      "id": "450073",
+      "question_preview": "「用典」常見於古典韻文,藉由事典、語典,達到言簡意賅的效果。",
+      "status": "approved",
+      "pdfId": "450002",
+      "reviewedBy": "1",
+      "reviewedAt": "2026-02-03 08:31:50"
+    },
+    {
+      "id": "450072",
+      "question_preview": "下列「」內的讀音寫成國字後,何者兩兩相同?",
+      "status": "approved",
+      "pdfId": "450002",
+      "reviewedBy": "1",
+      "reviewedAt": "2026-02-03 08:31:50"
+    },
+    {
+      "id": "450071",
+      "question_preview": "《論語‧憲問》:「古之學者為己,今之學者為人」,下列選項的闡",
+      "status": "approved",
+      "pdfId": "450002",
+      "reviewedBy": "1",
+      "reviewedAt": "2026-02-03 08:31:50"
+    },
+    {
+      "id": "450070",
+      "question_preview": "下列選項,何者最符合「善用兵者」的作為?",
+      "status": "approved",
+      "pdfId": "450002",
+      "reviewedBy": "1",
+      "reviewedAt": "2026-02-03 08:31:50"
+    },
+    {
+      "id": "450069",
+      "question_preview": "上文意旨,主要在說明:",
+      "status": "approved",
+      "pdfId": "450002",
+      "reviewedBy": "1",
+      "reviewedAt": "2026-02-03 08:31:50"
+    },
+    {
+      "id": "450068",
+      "question_preview": "下列敘述與上文相吻合的選項是:",
+      "status": "approved",
+      "pdfId": "450002",
+      "reviewedBy": "1",
+      "reviewedAt": "2026-02-03 08:31:50"
+    },
+    {
+      "id": "450067",
+      "question_preview": "根據上文,下列選項何者不是嗜鹽菌食物中毒的症狀?",
+      "status": "approved",
+      "pdfId": "450002",
+      "reviewedBy": "1",
+      "reviewedAt": "2026-02-03 08:31:50"
+    },
+    {
+      "id": "450066",
+      "question_preview": "一日,老婆跟我鬧了點彆扭,跑回娘家去了。不久丈人就打來電話,",
+      "status": "approved",
+      "pdfId": "450002",
+      "reviewedBy": "1",
+      "reviewedAt": "2026-02-03 08:31:50"
+    },
+    {
+      "id": "450065",
+      "question_preview": "「我們處理人生的破洞,難道還不及補襪的女郎嗎?」文中這句話採",
+      "status": "approved",
+      "pdfId": "450002",
+      "reviewedBy": "1",
+      "reviewedAt": "2026-02-03 08:31:50"
+    },
+    {
+      "id": "450064",
+      "question_preview": "根據上文,作者認為成功者應具有下列何種精神?",
+      "status": "approved",
+      "pdfId": "450002",
+      "reviewedBy": "1",
+      "reviewedAt": "2026-02-03 08:31:50"
+    },
+    {
+      "id": "450063",
+      "question_preview": "嚴羽《滄浪詩話》曰:「律詩難於古詩,絕句難於八句;七言律詩難",
+      "status": "approved",
+      "pdfId": "450002",
+      "reviewedBy": "1",
+      "reviewedAt": "2026-02-03 08:31:50"
+    },
+    {
+      "id": "450062",
+      "question_preview": "下列選項,各組成語意涵全部屬於正面、讚美的是:",
+      "status": "approved",
+      "pdfId": "450002",
+      "reviewedBy": "1",
+      "reviewedAt": "2026-02-03 08:31:50"
+    },
+    {
+      "id": "450060",
+      "question_preview": "李惠任雍州刺史,人有負鹽負薪者,同釋重擔息樹陰。少時,且行,",
+      "status": "approved",
+      "pdfId": "450002",
+      "reviewedBy": "1",
+      "reviewedAt": "2026-02-03 08:31:50"
+    },
+    {
+      "id": "450058",
+      "question_preview": "吾聞竹工云:「竹之為瓦,僅十稔。若重覆之,得二十稔」。噫!吾",
+      "status": "approved",
+      "pdfId": "450002",
+      "reviewedBy": "1",
+      "reviewedAt": "2026-02-03 08:31:50"
+    },
+    {
+      "id": "450057",
+      "question_preview": "陶侃任廣州刺史時,嘗出遊,見人持一把未熟稻,侃問:「用此何為",
+      "status": "approved",
+      "pdfId": "450002",
+      "reviewedBy": "1",
+      "reviewedAt": "2026-02-03 08:31:50"
+    },
+    {
+      "id": "450056",
+      "question_preview": "大學之道,在明明德,在親民, (甲)安而後能慮 (乙)定而後",
+      "status": "approved",
+      "pdfId": "450002",
+      "reviewedBy": "1",
+      "reviewedAt": "2026-02-03 08:31:50"
+    },
+    {
+      "id": "450055",
+      "question_preview": "本文主旨在說明:",
+      "status": "approved",
+      "pdfId": "450002",
+      "reviewedBy": "1",
+      "reviewedAt": "2026-02-03 08:31:50"
+    },
+    {
+      "id": "450054",
+      "question_preview": "依據本文,下列選項敘述不正確的是:",
+      "status": "approved",
+      "pdfId": "450002",
+      "reviewedBy": "1",
+      "reviewedAt": "2026-02-03 08:31:50"
+    },
+    {
+      "id": "450052",
+      "question_preview": "下列文句「」中的成語使用,正確的選項是:",
+      "status": "approved",
+      "pdfId": "450002",
+      "reviewedBy": "1",
+      "reviewedAt": "2026-02-03 08:31:50"
+    },
+    {
+      "id": "450051",
+      "question_preview": "「沒有人願意終其生平淡,也沒有人願意被人忽視,我們脫離不了欲",
+      "status": "approved",
+      "pdfId": "450002",
+      "reviewedBy": "1",
+      "reviewedAt": "2026-02-03 08:31:50"
+    },
+    {
+      "id": "450050",
+      "question_preview": "依據下列詩句的內容判斷,最有可能用「紅顏」一詞代稱「美人」的",
+      "status": "approved",
+      "pdfId": "450002",
+      "reviewedBy": "1",
+      "reviewedAt": "2026-02-03 08:31:50"
+    },
+    {
+      "id": "450049",
+      "question_preview": "下列各組「」中的字詞,前後意思相同的是:",
+      "status": "approved",
+      "pdfId": "450002",
+      "reviewedBy": "1",
+      "reviewedAt": "2026-02-03 08:31:50"
+    },
+    {
+      "id": "450048",
+      "question_preview": "下列選項「」內之詞性,與其他三者不同的是:",
+      "status": "approved",
+      "pdfId": "450002",
+      "reviewedBy": "1",
+      "reviewedAt": "2026-02-03 08:31:50"
+    },
+    {
+      "id": "450047",
+      "question_preview": "下列各組詞語,用字完全正確的選項是:",
+      "status": "approved",
+      "pdfId": "450002",
+      "reviewedBy": "1",
+      "reviewedAt": "2026-02-03 08:31:49"
+    },
+    {
+      "id": "450046",
+      "question_preview": "下列選項中,沒有錯別字的是:",
+      "status": "approved",
+      "pdfId": "450002",
+      "reviewedBy": "1",
+      "reviewedAt": "2026-02-03 08:31:49"
+    }
+  ],
+  "messages": [
+    "450093\t甲骨文 小篆",
+    "甘草是中醫臨床時常應用的藥品之一。甘草性平,味\tapproved\t450002\t1\t2026-02-03 08:31:50",
+    "450061\t下列成語含有「求才殷切」意涵的是:",
+    "(甲) 千金市骨",
+    "(乙)\tapproved\t450002\t1\t2026-02-03 08:31:50",
+    "450059\t三十年前\\你從柳樹梢頭望我\\我正年少\\你圓\\人也圓",
+    "三十年後\tapproved\t450002\t1\t2026-02-03 08:31:50",
+    "450053\t下列詩句□中的量詞依序應是:",
+    "(甲) 離別幾宵魂耿耿,相思一\tapproved\t450002\t1\t2026-02-03 08:31:50"
+  ],
+  "stdout": "id\tquestion_preview\tstatus\tpdfId\treviewedBy\treviewedAt\n450095\t文中「金烏」是何種事物的代稱?\tapproved\t450002\t1\t2026-02-03 08:31:50\n450094\t下列詞語的典源,皆和音樂有關,何者意涵明顯與其他選項不同?\tapproved\t450002\t1\t2026-02-03 08:31:50\n450093\t甲骨文 小篆\n甘草是中醫臨床時常應用的藥品之一。甘草性平,味\tapproved\t450002\t1\t2026-02-03 08:31:50\n450092\t古文有時因應修辭、音韻、節奏等需要,在行文往往不直接說出,而\tapproved\t450002\t1\t2026-02-03 08:31:50\n450091\t下列選項,何者與「洗眼看輕薄,虛懷任屈伸」的「洗眼」語義相同\tapproved\t450002\t1\t2026-02-03 08:31:50\n450090\t下列句子中,「肢體心膂無不病者」的「膂」;「今疾已成,非三月\tapproved\t450002\t1\t2026-02-03 08:31:50\n450089\t文章最後「三折肱而成良醫」的用意為何?\tapproved\t450002\t1\t2026-02-03 08:31:50\n450088\t根據本文,下列哪一個情境最能呼應「君子之所深畏」的觀點?\tapproved\t450002\t1\t2026-02-03 08:31:50\n450087\t本文使用了何種章法來增強說明效果?\tapproved\t450002\t1\t2026-02-03 08:31:50\n450086\t本文以「鄭君拇疾」為喻,其主要寓意為何?\tapproved\t450002\t1\t2026-02-03 08:31:50\n450085\t下列各組「」中的字,讀音不同的是:\tapproved\t450002\t1\t2026-02-03 08:31:50\n450084\t下列選項「」何者與書信無關?\tapproved\t450002\t1\t2026-02-03 08:31:50\n450083\t「不才明主棄,多病故人疏」並未使用「因為」、「所以」,但前後\tapproved\t450002\t1\t2026-02-03 08:31:50\n450082\t下列選項文句中的「見」字用法,何者與眾不同?\tapproved\t450002\t1\t2026-02-03 08:31:50\n450081\t「將心比心」是同理心的核心價值,能夠設身處地為他人著想。下列\tapproved\t450002\t1\t2026-02-03 08:31:50\n450080\t詩文使用的數目字,有的是實數,表示「確有其數」;有的卻是虛數\tapproved\t450002\t1\t2026-02-03 08:31:50\n450079\t下列哪一選項最能反映〈鐘擺〉與〈微笑〉的語言風格?\tapproved\t450002\t1\t2026-02-03 08:31:50\n450078\t〈微笑〉這首詩運用了豐富的比喻來描寫,下列選項對詩中將「頑石\tapproved\t450002\t1\t2026-02-03 08:31:50\n450077\t〈鐘擺〉這首詩透過鐘擺的運動,表達人與時間、夢想之間的關聯。\tapproved\t450002\t1\t2026-02-03 08:31:50\n450076\t詞的下片,使用的藥名,有「當歸」、「遠至(志)」、「櫻桃」、\tapproved\t450002\t1\t2026-02-03 08:31:50\n450075\t詩中女子回憶曾與心上人約定「當歸」,但至「菊花時」仍不見歸來\tapproved\t450002\t1\t2026-02-03 08:31:50\n450074\t詩中巧妙運用藥名的諧音雙關來表達女子的相思之情。下列選項,對\tapproved\t450002\t1\t2026-02-03 08:31:50\n450073\t「用典」常見於古典韻文,藉由事典、語典,達到言簡意賅的效果。\tapproved\t450002\t1\t2026-02-03 08:31:50\n450072\t下列「」內的讀音寫成國字後,何者兩兩相同?\tapproved\t450002\t1\t2026-02-03 08:31:50\n450071\t《論語‧憲問》:「古之學者為己,今之學者為人」,下列選項的闡\tapproved\t450002\t1\t2026-02-03 08:31:50\n450070\t下列選項,何者最符合「善用兵者」的作為?\tapproved\t450002\t1\t2026-02-03 08:31:50\n450069\t上文意旨,主要在說明:\tapproved\t450002\t1\t2026-02-03 08:31:50\n450068\t下列敘述與上文相吻合的選項是:\tapproved\t450002\t1\t2026-02-03 08:31:50\n450067\t根據上文,下列選項何者不是嗜鹽菌食物中毒的症狀?\tapproved\t450002\t1\t2026-02-03 08:31:50\n450066\t一日,老婆跟我鬧了點彆扭,跑回娘家去了。不久丈人就打來電話,\tapproved\t450002\t1\t2026-02-03 08:31:50\n450065\t「我們處理人生的破洞,難道還不及補襪的女郎嗎?」文中這句話採\tapproved\t450002\t1\t2026-02-03 08:31:50\n450064\t根據上文,作者認為成功者應具有下列何種精神?\tapproved\t450002\t1\t2026-02-03 08:31:50\n450063\t嚴羽《滄浪詩話》曰:「律詩難於古詩,絕句難於八句;七言律詩難\tapproved\t450002\t1\t2026-02-03 08:31:50\n450062\t下列選項,各組成語意涵全部屬於正面、讚美的是:\tapproved\t450002\t1\t2026-02-03 08:31:50\n450061\t下列成語含有「求才殷切」意涵的是:\n(甲) 千金市骨\n(乙)\tapproved\t450002\t1\t2026-02-03 08:31:50\n450060\t李惠任雍州刺史,人有負鹽負薪者,同釋重擔息樹陰。少時,且行,\tapproved\t450002\t1\t2026-02-03 08:31:50\n450059\t三十年前\\你從柳樹梢頭望我\\我正年少\\你圓\\人也圓\n三十年後\tapproved\t450002\t1\t2026-02-03 08:31:50\n450058\t吾聞竹工云:「竹之為瓦,僅十稔。若重覆之,得二十稔」。噫!吾\tapproved\t450002\t1\t2026-02-03 08:31:50\n450057\t陶侃任廣州刺史時,嘗出遊,見人持一把未熟稻,侃問:「用此何為\tapproved\t450002\t1\t2026-02-03 08:31:50\n450056\t大學之道,在明明德,在親民, (甲)安而後能慮 (乙)定而後\tapproved\t450002\t1\t2026-02-03 08:31:50\n450055\t本文主旨在說明:\tapproved\t450002\t1\t2026-02-03 08:31:50\n450054\t依據本文,下列選項敘述不正確的是:\tapproved\t450002\t1\t2026-02-03 08:31:50\n450053\t下列詩句□中的量詞依序應是:\n(甲) 離別幾宵魂耿耿,相思一\tapproved\t450002\t1\t2026-02-03 08:31:50\n450052\t下列文句「」中的成語使用,正確的選項是:\tapproved\t450002\t1\t2026-02-03 08:31:50\n450051\t「沒有人願意終其生平淡,也沒有人願意被人忽視,我們脫離不了欲\tapproved\t450002\t1\t2026-02-03 08:31:50\n450050\t依據下列詩句的內容判斷,最有可能用「紅顏」一詞代稱「美人」的\tapproved\t450002\t1\t2026-02-03 08:31:50\n450049\t下列各組「」中的字詞,前後意思相同的是:\tapproved\t450002\t1\t2026-02-03 08:31:50\n450048\t下列選項「」內之詞性,與其他三者不同的是:\tapproved\t450002\t1\t2026-02-03 08:31:50\n450047\t下列各組詞語,用字完全正確的選項是:\tapproved\t450002\t1\t2026-02-03 08:31:49\n450046\t下列選項中,沒有錯別字的是:\tapproved\t450002\t1\t2026-02-03 08:31:49\n",
+  "stderr": "",
+  "execution_time_ms": 1520
+}

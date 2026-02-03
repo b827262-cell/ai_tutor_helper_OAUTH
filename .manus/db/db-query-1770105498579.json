@@ -1,0 +1,15 @@
+{
+  "query": "SELECT COUNT(*) as total, COUNT(pdfId) as has_pdfId, COUNT(DISTINCT pdfId) as unique_pdfs FROM question_bank WHERE status = 'approved';",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT COUNT(*) as total, COUNT(pdfId) as has_pdfId, COUNT(DISTINCT pdfId) as unique_pdfs FROM question_bank WHERE status = 'approved';",
+  "rows": [
+    {
+      "total": "135",
+      "has_pdfId": "135",
+      "unique_pdfs": "5"
+    }
+  ],
+  "messages": [],
+  "stdout": "total\thas_pdfId\tunique_pdfs\n135\t135\t5\n",
+  "stderr": "",
+  "execution_time_ms": 1543
+}

@@ -1014,3 +1014,36 @@
 - [x] 修改篩選邏輯支援模糊搜尋
 - [x] 擴大關鍵字搜尋範圍（標題、分類、科目、年度）
 - [ ] 測試搜尋功能是否正常
+
+## 修復 questionBankManagement.batchApprove API（2026/02/03）
+
+**問題**：
+- 前端調用的是 `questionBankManagement.batchApprove`，但這個 API 沒有自動創建考卷的邏輯
+- 之前修復的是 `questionBank.batchApproveQuestions`，但前端沒有使用這個 API
+
+**任務**：
+- [ ] 將 `questionBank.batchApproveQuestions` 中的自動創建考卷邏輯複製到 `questionBankManagement.batchApprove`
+- [ ] 測試批次審核功能
+- [ ] 確認考卷自動創建
+
+## 調查批量審核後沒有自動創建考卷的問題（2026/02/03）
+
+**現象**：
+- 用戶批量審核了 50 題（中國醫藥大學114學年度學士後中醫學系入學招生考試 - 國文）
+- Console 顯示 `questionsExtracted: 50` 和 `validationSummary`
+- 考試練題頁面顯示「尚無可用的試卷」
+
+**任務**：
+- [ ] 檢查資料庫中這 50 題的 pdfId 是否正確設定
+- [ ] 檢查這 50 題的審核狀態是否為 "approved"
+- [ ] 檢查後端 API 執行日誌，看看是否有錯誤
+- [ ] 修復問題並測試
+
+
+## 修復考卷創建後題目沒有正確關聯的問題（2026/02/03）
+
+- [x] 檢查 practice_exam_questions 表中是否有題目（確認沒有題目）
+- [x] 檢查 batchAddQuestionsToPracticeExam 函數的實作（找到參數錯誤）
+- [x] 修復題目關聯邏輯（修正函數調用參數）
+- [x] 修復 React key 警告（選項渲染使用 filter 過濾空選項）
+- [ ] 測試考卷是否正確顯示題目（待用戶驗證）

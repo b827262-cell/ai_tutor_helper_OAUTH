@@ -202,7 +202,14 @@ export default function QuestionEditor() {
   // 批量審核通過 mutation
   const batchApproveMutation = trpc.questionBankManagement.batchApprove.useMutation({
     onSuccess: (data) => {
-      toast.success(`批量審核通過成功：${data.count} 題`);
+      if (data.examCreated) {
+        toast.success(
+          `批量審核通過成功：${data.count} 題\n\n✅ 已自動創建考卷：${data.examTitle}\n請前往「考試練題」頁面查看！`,
+          { duration: 6000 }
+        );
+      } else {
+        toast.success(`批量審核通過成功：${data.count} 題`);
+      }
       setSelectedQuestionIds(new Set());
       refetchQuestions();
     },
