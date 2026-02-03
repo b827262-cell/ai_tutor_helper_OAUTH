@@ -104,17 +104,30 @@ export default function Practice() {
 
   // 篩選後的試卷列表
   const filteredPapers = papers?.filter((paper) => {
-    // 關鍵字搜尋
-    if (searchKeyword && !paper.title.toLowerCase().includes(searchKeyword.toLowerCase())) {
-      return false;
+    // 關鍵字搜尋（搜尋標題、分類、科目、年度）
+    if (searchKeyword) {
+      const keyword = searchKeyword.toLowerCase();
+      const title = paper.title.toLowerCase();
+      const category = (paper.category || "").toLowerCase();
+      const subject = (paper.subject || "").toLowerCase();
+      const year = paper.year ? paper.year.toString() : "";
+      
+      if (!title.includes(keyword) && !category.includes(keyword) && !subject.includes(keyword) && !year.includes(keyword)) {
+        return false;
+      }
     }
-    // 年度篩選
-    if (selectedYear !== "all" && paper.year !== parseInt(selectedYear)) {
-      return false;
+    // 年度篩選（模糊搜尋）
+    if (selectedYear !== "all" && paper.year) {
+      if (!paper.year.toString().includes(selectedYear)) {
+        return false;
+      }
     }
-    // 科目篩選
-    if (selectedSubject !== "all" && extractSubject(paper.title) !== selectedSubject) {
-      return false;
+    // 科目篩選（模糊搜尋）
+    if (selectedSubject !== "all") {
+      const subject = extractSubject(paper.title).toLowerCase();
+      if (!subject.includes(selectedSubject.toLowerCase())) {
+        return false;
+      }
     }
     return true;
   });
@@ -319,35 +332,25 @@ export default function Practice() {
                     {/* 年度篩選 */}
                     <div className="flex items-center gap-2">
                       <span className="text-sm text-muted-foreground">年度：</span>
-                      <select
-                        value={selectedYear}
-                        onChange={(e) => setSelectedYear(e.target.value)}
-                        className="px-3 py-1.5 rounded-lg bg-background border border-border text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
-                      >
-                        <option value="all">全部年度</option>
-                        {availableYears.map((year) => (
-                          <option key={year} value={year}>
-                            {year} 年
-                          </option>
-                        ))}
-                      </select>
+                      <input
+                        type="text"
+                        value={selectedYear === "all" ? "" : selectedYear}
+                        onChange={(e) => setSelectedYear(e.target.value || "all")}
+                        placeholder="全部年度"
+                        className="px-3 py-1.5 rounded-lg bg-background border border-border text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary w-32"
+                      />
                     </div>
                     
                     {/* 科目篩選 */}
                     <div className="flex items-center gap-2">
                       <span className="text-sm text-muted-foreground">科目：</span>
-                      <select
-                        value={selectedSubject}
-                        onChange={(e) => setSelectedSubject(e.target.value)}
-                        className="px-3 py-1.5 rounded-lg bg-background border border-border text-foreground focus:outline-none focus:ring-2 focus:ring-primary max-w-[200px]"
-                      >
-                        <option value="all">全部科目</option>
-                        {availableSubjects.map((subject) => (
-                          <option key={subject} value={subject}>
-                            {subject}
-                          </option>
-                        ))}
-                      </select>
+                      <input
+                        type="text"
+                        value={selectedSubject === "all" ? "" : selectedSubject}
+                        onChange={(e) => setSelectedSubject(e.target.value || "all")}
+                        placeholder="全部科目"
+                        className="px-3 py-1.5 rounded-lg bg-background border border-border text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary w-40"
+                      />
                     </div>
                     
                     {/* 只練習選擇題 */}

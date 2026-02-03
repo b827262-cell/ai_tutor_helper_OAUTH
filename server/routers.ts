@@ -2467,7 +2467,7 @@ export const appRouter = router({
                   examPointReference: q.keyPoints, // 考點命中
                   explanation: q.explanation,
                   sourceUrl: pdf.fileUrl,
-                  sourcePdfId: input.pdfId,
+                  pdfId: input.pdfId,
                 });
                 
                   // 直接使用資料庫返回的完整物件
@@ -4053,7 +4053,7 @@ ${answerTextContent}
         return { success: true };
       }),
 
-    // 批次審核通過
+    // 批次批准
     batchApproveQuestions: protectedProcedure
       .input(z.object({ 
         ids: z.array(z.number()),
@@ -4065,6 +4065,7 @@ ${answerTextContent}
           throw new Error("僅限管理員使用");
         }
 
+        // 批次審核題目
         for (const id of input.ids) {
           await db.updateQuestionBank(id, {
             status: "approved",
@@ -4074,7 +4075,66 @@ ${answerTextContent}
           });
         }
 
-        return { success: true, count: input.ids.length };
+        // 檢查這批題目是否都來自同一個 PDF
+        const questions = await db.getQuestionsByIds(input.ids);
+        const pdfIds = [...new Set(questions.map(q => q.pdfId).filter(Boolean))];
+        
+        // 如果所有題目都來自同一個 PDF，且這個 PDF 的所有題目都已審核，則自動創建考卷
+        if (pdfIds.length === 1 && pdfIds[0]) {
+          const pdfId = pdfIds[0];
+          
+          // 檢查這個 PDF 的所有題目是否都已審核
+          const allPdfQuestions = await db.getQuestionsByPdfId(pdfId);
+          const allApproved = allPdfQuestions.every(q => q.status === "approved");
+          
+          if (allApproved && allPdfQuestions.length > 0) {
+            // 獲取 PDF 資訊
+            const pdf = await db.getPdfById(pdfId);
+            if (pdf) {
+              // 檢查是否已經存在考卷
+              const existingExam = await db.getPracticeExamByPdfId(pdfId);
+              
+              if (!existingExam) {
+                // 創建考卷
+                const examData = {
+                  title: pdf.title,
+                  description: pdf.category || "",
+                  subject: pdf.category || "國文",
+                  year: pdf.year || new Date().getFullYear(),
+                  duration: 60, // 預設 60 分鐘
+                  totalScore: allPdfQuestions.length * 5, // 每題 5 分
+                  totalQuestions: allPdfQuestions.length,
+                  status: "published" as const,
+                  createdBy: ctx.user.id,
+                };
+                
+                const examId = await db.createPracticeExam(examData);
+                
+                // 添加題目到考卷
+                const questionData = allPdfQuestions.map((q, index) => ({
+                  practiceExamId: examId,
+                  questionId: q.id,
+                  questionNumber: index + 1,
+                  score: 5,
+                }));
+                
+                await db.batchAddQuestionsToPracticeExam(questionData);
+                
+                console.log(`[批次審核] 自動創建考卷：${pdf.title}，共 ${allPdfQuestions.length} 題`);
+                
+                return { 
+                  success: true, 
+                  count: input.ids.length,
+                  examCreated: true,
+                  examId,
+                  examTitle: pdf.title,
+                };
+              }
+            }
+          }
+        }
+
+        return { success: true, count: input.ids.length, examCreated: false };
       }),
 
     // 批次駁回

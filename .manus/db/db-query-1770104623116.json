@@ -1,0 +1,80 @@
+{
+  "query": "SELECT id, LEFT(question, 50) as question_preview, status, pdfId, createdAt FROM question_bank WHERE status = 'approved' ORDER BY createdAt DESC LIMIT 10;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, LEFT(question, 50) as question_preview, status, pdfId, createdAt FROM question_bank WHERE status = 'approved' ORDER BY createdAt DESC LIMIT 10;",
+  "rows": [
+    {
+      "id": "450045",
+      "question_preview": "「可信度是新聞成立的要素，消息來源是專家因經驗豐富，對於事件提出的主張或詮釋具有可信度，因為他的話比",
+      "status": "approved",
+      "pdfId": "450001",
+      "createdAt": "2026-02-03 07:30:31"
+    },
+    {
+      "id": "450044",
+      "question_preview": "「為了避免氣候變遷帶來最可怕的後果，全球居民必須在本世紀中葉達成淨零排放的目標。這表示我們需要負排放",
+      "status": "approved",
+      "pdfId": "450001",
+      "createdAt": "2026-02-03 07:30:31"
+    },
+    {
+      "id": "450042",
+      "question_preview": "「十多年前，臺灣最慢的火車，最短區間的里程，最便宜的旅次，票價是11元。比如，池上至富里、壽豐至志學",
+      "status": "approved",
+      "pdfId": "450001",
+      "createdAt": "2026-02-03 07:30:30"
+    },
+    {
+      "id": "450043",
+      "question_preview": "「如果你吃了自己覺得不好吃的東西，或者是覺得消化不了的東西，本能的反應就是想吐。這時候嚼點薑，讓薑汁",
+      "status": "approved",
+      "pdfId": "450001",
+      "createdAt": "2026-02-03 07:30:30"
+    },
+    {
+      "id": "450039",
+      "question_preview": "「『凡事豫則立，不豫則廢』，是《禮記‧中庸》裡的一句話，這裡的『豫』是預先的意思。講的是：不論做什麼",
+      "status": "approved",
+      "pdfId": "450001",
+      "createdAt": "2026-02-03 07:30:30"
+    },
+    {
+      "id": "450041",
+      "question_preview": "「人的思想具有懶惰性，一旦受思維慣性的影響，或其注意力發散，就會在判斷或決策時，懶於深入分析，忽略當",
+      "status": "approved",
+      "pdfId": "450001",
+      "createdAt": "2026-02-03 07:30:30"
+    },
+    {
+      "id": "450040",
+      "question_preview": "「脂肪酸可分為飽和脂肪酸、不飽和脂肪酸，兩者化學結構不同，性質也不同。飽和脂肪酸的形狀平直，可使油品",
+      "status": "approved",
+      "pdfId": "450001",
+      "createdAt": "2026-02-03 07:30:30"
+    },
+    {
+      "id": "450038",
+      "question_preview": "「出門在外，凡事要□□□□，不要讓長輩失望。」根據語意邏輯，□□□處適合填入的成語是：",
+      "status": "approved",
+      "pdfId": "450001",
+      "createdAt": "2026-02-03 07:30:29"
+    },
+    {
+      "id": "450036",
+      "question_preview": "下列文句「」中的成語，使用適當的是：",
+      "status": "approved",
+      "pdfId": "450001",
+      "createdAt": "2026-02-03 07:30:29"
+    },
+    {
+      "id": "450035",
+      "question_preview": "「光陰推移到了後臉書年代，『朋友』對我們而言到底算什麼？只消指尖點擊邀請，加入名單，認識的不認識的，",
+      "status": "approved",
+      "pdfId": "450001",
+      "createdAt": "2026-02-03 07:30:29"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tquestion_preview\tstatus\tpdfId\tcreatedAt\n450045\t「可信度是新聞成立的要素，消息來源是專家因經驗豐富，對於事件提出的主張或詮釋具有可信度，因為他的話比\tapproved\t450001\t2026-02-03 07:30:31\n450044\t「為了避免氣候變遷帶來最可怕的後果，全球居民必須在本世紀中葉達成淨零排放的目標。這表示我們需要負排放\tapproved\t450001\t2026-02-03 07:30:31\n450042\t「十多年前，臺灣最慢的火車，最短區間的里程，最便宜的旅次，票價是11元。比如，池上至富里、壽豐至志學\tapproved\t450001\t2026-02-03 07:30:30\n450043\t「如果你吃了自己覺得不好吃的東西，或者是覺得消化不了的東西，本能的反應就是想吐。這時候嚼點薑，讓薑汁\tapproved\t450001\t2026-02-03 07:30:30\n450039\t「『凡事豫則立，不豫則廢』，是《禮記‧中庸》裡的一句話，這裡的『豫』是預先的意思。講的是：不論做什麼\tapproved\t450001\t2026-02-03 07:30:30\n450041\t「人的思想具有懶惰性，一旦受思維慣性的影響，或其注意力發散，就會在判斷或決策時，懶於深入分析，忽略當\tapproved\t450001\t2026-02-03 07:30:30\n450040\t「脂肪酸可分為飽和脂肪酸、不飽和脂肪酸，兩者化學結構不同，性質也不同。飽和脂肪酸的形狀平直，可使油品\tapproved\t450001\t2026-02-03 07:30:30\n450038\t「出門在外，凡事要□□□□，不要讓長輩失望。」根據語意邏輯，□□□處適合填入的成語是：\tapproved\t450001\t2026-02-03 07:30:29\n450036\t下列文句「」中的成語，使用適當的是：\tapproved\t450001\t2026-02-03 07:30:29\n450035\t「光陰推移到了後臉書年代，『朋友』對我們而言到底算什麼？只消指尖點擊邀請，加入名單，認識的不認識的，\tapproved\t450001\t2026-02-03 07:30:29\n",
+  "stderr": "",
+  "execution_time_ms": 1611
+}

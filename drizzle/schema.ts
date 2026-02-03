@@ -295,6 +295,7 @@ export const examQuestions = mysqlTable("exam_questions", {
   examPointReference: text("examPointReference"), // 考點命中（高點考古題的「考點命中」）
   
   // 來源資訊
+  pdfId: int("pdfId"), // PDF 來源 ID（關聯到 pdfs 表）
   source: mysqlEnum("source", ["public", "private"]).default("public").notNull(), // 資料來源：public=公開考古題, private=私有資料
   sourceUrl: text("sourceUrl"),
   gaodianExamId: int("gaodianExamId"), // 高點考古題 ID（如果來自高點）

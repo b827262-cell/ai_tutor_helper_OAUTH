@@ -5557,3 +5557,77 @@ export async function getAllExamQuestions(options: {
     throw error;
   }
 }
+
+
+/**
+ * 根據 ID 列表獲取題目（用於批次審核後檢查）
+ */
+export async function getQuestionsByIds(ids: number[]) {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database not available");
+  }
+
+  const results = await db
+    .select()
+    .from(questionBank)
+    .where(sql`${questionBank.id} IN (${sql.join(ids.map(id => sql`${id}`), sql`, `)})`);
+
+  return results;
+}
+
+/**
+ * 根據 PDF ID 獲取所有題目
+ */
+export async function getQuestionsByPdfId(pdfId: number) {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database not available");
+  }
+
+  const results = await db
+    .select()
+    .from(questionBank)
+    .where(eq(questionBank.pdfId, pdfId));
+
+  return results;
+}
+
+/**
+ * 根據 ID 獲取 PDF 資訊
+ */
+export async function getPdfById(pdfId: number) {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database not available");
+  }
+
+  const [result] = await db
+    .select()
+    .from(knowledgeBasePdfs)
+    .where(eq(knowledgeBasePdfs.id, pdfId));
+
+  return result;
+}
+
+/**
+ * 根據 PDF ID 獲取考卷（檢查是否已創建）
+ */
+export async function getPracticeExamByPdfId(pdfId: number) {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database not available");
+  }
+
+  // 使用 title 或 description 來匹配（因為沒有直接的 pdfId 欄位）
+  // 這裡假設考卷的 title 與 PDF 的 title 相同
+  const pdf = await getPdfById(pdfId);
+  if (!pdf) return null;
+
+  const [result] = await db
+    .select()
+    .from(practiceExams)
+    .where(eq(practiceExams.title, pdf.title));
+
+  return result;
+}

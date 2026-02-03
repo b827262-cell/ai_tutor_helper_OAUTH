@@ -984,3 +984,33 @@
   - 資料庫 schema 與實際表結構不一致，缺少 sourceHash 欄位，已添加
 - [x] 測試修復後的功能：API 正常運作
 - [x] 創建 checkpoint
+
+
+## 修改考題管理流程，審核完成後自動創建考卷（2026/02/03）
+
+### 需求描述
+- 用戶上傳 PDF 拆解成題目後，經過審核，應該自動創建考卷
+- 流程：上傳 PDF → 拆解題目 → 審核題目 → 自動創建考卷 → 學生考試
+
+### 實作步驟
+- [ ] 檢查現有的題目審核機制
+- [ ] 修改審核 API，當一批題目全部審核完成時，自動創建考卷
+- [ ] 測試完整流程：上傳 PDF → 審核 → 查看考卷
+- [ ] 創建 checkpoint
+
+## 修復考試練題系統問題（2026/02/03）
+
+### 問題 1：批次審核後沒有自動創建考卷
+- [x] 檢查資料庫中的題目是否有 pdfId 欄位（缺少，已添加）
+- [x] 檢查 batchApproveQuestions API 是否正確執行（邏輯已實作）
+- [x] 檢查是否缺少資料庫函數（getQuestionsByPdfId, getPdfById, getPracticeExamByPdfId）（已存在但查詢錯誤的表，已修復）
+- [x] 修復自動創建考卷的邏輯（修正 extractQuestions 中的 pdfId 欄位名稱）
+- [x] 修正資料庫函數查詢的表（從 examQuestions 改為 questionBank）
+- [ ] 測試完整流程
+
+### 問題 2：考試練題頁面的年度和科目欄位應該是可搜尋輸入框
+- [x] 修改 ExamPractice.tsx 中的年度欄位（從 Select 改為 Input）
+- [x] 修改 ExamPractice.tsx 中的科目欄位（從 Select 改為 Input）
+- [x] 修改篩選邏輯支援模糊搜尋
+- [x] 擴大關鍵字搜尋範圍（標題、分類、科目、年度）
+- [ ] 測試搜尋功能是否正常
