@@ -2966,6 +2966,8 @@ ${answerTextContent}
             const textContent = pdf.extractedContent;
 
             // 使用 LLM 識別題目（純文字模式）
+            console.log(`[batchExtractAndSaveQuestions] 正在處理 PDF ${pdfId} (「${pdf.title}」)，內容長度: ${textContent.length} 字元`);
+            
             const llmResponse = await invokeLLM({
               messages: [
                 {
@@ -3061,17 +3063,37 @@ ${answerTextContent}
 
             const content = llmResponse.choices[0]?.message?.content;
             if (typeof content !== "string") {
+              console.error(`[batchExtractAndSaveQuestions] PDF ${pdfId} LLM 返回內容不是字串:`, llmResponse.choices[0]?.message);
               results.push({
                 pdfId,
                 pdfTitle: pdf.title,
                 success: false,
-                error: "無法識別考題",
+                error: "無法識別考題：LLM 返回內容格式錯誤",
               });
               failureCount++;
               continue;
             }
-            const extractedData = JSON.parse(content);
+            
+            console.log(`[batchExtractAndSaveQuestions] PDF ${pdfId} LLM 返回內容長度: ${content.length} 字元`);
+            
+            let extractedData;
+            try {
+              extractedData = JSON.parse(content);
+            } catch (parseError) {
+              console.error(`[batchExtractAndSaveQuestions] PDF ${pdfId} JSON 解析失敗:`, parseError);
+              console.error(`[batchExtractAndSaveQuestions] 內容前 500 字元:`, content.substring(0, 500));
+              results.push({
+                pdfId,
+                pdfTitle: pdf.title,
+                success: false,
+                error: `JSON 解析失敗: ${parseError instanceof Error ? parseError.message : '未知錯誤'}`,
+              });
+              failureCount++;
+              continue;
+            }
+            
             const questions = extractedData.questions;
+            console.log(`[batchExtractAndSaveQuestions] PDF ${pdfId} 識別到 ${questions.length} 道題目`)
 
             totalQuestionsExtracted += questions.length;
 

@@ -1196,3 +1196,17 @@
 - [x] 移除 onlyChoiceQuestions 狀態和相關邏輯
 - [ ] 測試頁面顯示是否正常（待用戶驗證）
 - [ ] 創建 checkpoint
+
+
+## 修復批次拆解考題失敗的問題（2026/02/03）
+
+### 問題描述
+- 批次拆解考題時出現錯誤：`TRPCClientError: Unexpected token '<', "<!DOCTYPE "... is not valid JSON`
+- 後端返回的不是 JSON 格式，而是 HTML 錯誤頁面
+- 需要檢查後端批次拆解 API 的邏輯
+
+### 實作步驟
+- [x] 檢查後端批次拆解 API（knowledgeBase.batchExtractAndSaveQuestions）
+- [x] 添加詳細的錯誤處理和日誌
+- [ ] 測試批次拆解功能（待用戶驗證）
+- [ ] 創建 checkpoint
