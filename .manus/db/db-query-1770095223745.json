@@ -1,0 +1,18 @@
+{
+  "query": "SELECT status, COUNT(*) as count FROM exam_questions GROUP BY status;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT status, COUNT(*) as count FROM exam_questions GROUP BY status;",
+  "rows": [
+    {
+      "status": "approved",
+      "count": "12"
+    },
+    {
+      "status": "pending",
+      "count": "8"
+    }
+  ],
+  "messages": [],
+  "stdout": "status\tcount\napproved\t12\npending\t8\n",
+  "stderr": "",
+  "execution_time_ms": 1556
+}

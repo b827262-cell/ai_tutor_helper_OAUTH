@@ -1,0 +1,35 @@
+{
+  "query": "SELECT id, status, LEFT(questionText, 50) as questionText_preview FROM exam_questions LIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, status, LEFT(questionText, 50) as questionText_preview FROM exam_questions LIMIT 5;",
+  "rows": [
+    {
+      "id": "1",
+      "status": "approved",
+      "questionText_preview": "下列何者為民法上的自然人？"
+    },
+    {
+      "id": "2",
+      "status": "approved",
+      "questionText_preview": "下列何者不屬於民法上的物權？"
+    },
+    {
+      "id": "3",
+      "status": "pending",
+      "questionText_preview": "民法規定，完全行為能力人的年齡為幾歲？"
+    },
+    {
+      "id": "4",
+      "status": "approved",
+      "questionText_preview": "下列何者為民法上的無效行為？"
+    },
+    {
+      "id": "5",
+      "status": "approved",
+      "questionText_preview": "民法規定，契約成立的要件為何？"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tstatus\tquestionText_preview\n1\tapproved\t下列何者為民法上的自然人？\n2\tapproved\t下列何者不屬於民法上的物權？\n3\tpending\t民法規定，完全行為能力人的年齡為幾歲？\n4\tapproved\t下列何者為民法上的無效行為？\n5\tapproved\t民法規定，契約成立的要件為何？\n",
+  "stderr": "",
+  "execution_time_ms": 1600
+}

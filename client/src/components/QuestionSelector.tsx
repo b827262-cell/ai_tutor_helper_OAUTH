@@ -45,9 +45,8 @@ export function QuestionSelector({
   const [filterType, setFilterType] = useState<string>("all");
   const [selectedQuestions, setSelectedQuestions] = useState<number[]>([]);
 
-  // 查詢已審核的考題
-  const { data: questions } = trpc.exam.getQuestions.useQuery({
-    status: "approved",
+  // 查詢所有考題（不限制狀態）
+  const { data: questions } = trpc.exam.getAllQuestions.useQuery({
     subject: filterSubject === "all" ? undefined : filterSubject,
     year: filterYear === "all" ? undefined : parseInt(filterYear),
     questionType: filterType === "all" ? undefined : filterType,

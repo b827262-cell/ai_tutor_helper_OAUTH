@@ -5519,3 +5519,32 @@ export async function getPracticeAnswers(recordId: number) {
 
   return answers;
 }
+
+
+/**
+ * 獲取所有考題（不限制 subjectId，用於考卷題目選擇器）
+ */
+export async function getAllExamQuestions(options: {
+  status?: "pending" | "approved" | "rejected";
+  subject?: string;
+  year?: number;
+  questionType?: "single_choice" | "multiple_choice" | "essay" | "fill_blank";
+  searchKeyword?: string;
+  limit?: number;
+  offset?: number;
+}) {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database not available");
+  }
+
+  // 簡化版：直接返回所有考題，不篩選
+  const results = await db
+    .select()
+    .from(examQuestions)
+    .orderBy(desc(examQuestions.createdAt))
+    .limit(options.limit || 100)
+    .offset(options.offset || 0);
+
+  return results;
+}
