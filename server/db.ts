@@ -3620,6 +3620,19 @@ export async function getPracticeExamQuestions(practiceExamId: number) {
     // 將 options JSON 拆解為 optionA, optionB 等欄位（前端相容）
     const formattedQuestions = questions.map(q => {
       const options = q.options as Record<string, string> | null;
+      
+      // 根據 options 是否為空來判斷題型（修復資料庫中 type 欄位不準確的問題）
+      let questionType: 'single' | 'multiple' | 'essay' | 'fill';
+      if (options && Object.keys(options).length > 0) {
+        // 有選項 → 單選題（預設）
+        questionType = 'single';
+      } else if (q.questionType === 'short_answer') {
+        questionType = 'fill';
+      } else {
+        // 沒有選項 → 申論題
+        questionType = 'essay';
+      }
+      
       return {
         ...q,
         optionA: options?.A || null,
@@ -3627,10 +3640,7 @@ export async function getPracticeExamQuestions(practiceExamId: number) {
         optionC: options?.C || null,
         optionD: options?.D || null,
         optionE: options?.E || null,
-        // 注意：questionType 需要轉換格式
-        questionType: q.questionType === 'multiple_choice' ? 'single' : 
-                      q.questionType === 'short_answer' ? 'fill' : 
-                      q.questionType === 'essay' ? 'essay' : 'single',
+        questionType,
       };
     });
     

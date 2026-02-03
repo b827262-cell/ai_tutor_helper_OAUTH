@@ -1,0 +1,15 @@
+{
+  "query": "\nSELECT MIN(id) as min_id, MAX(id) as max_id, COUNT(*) as total\nFROM question_bank\nWHERE pdfId = 450002;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute \nSELECT MIN(id) as min_id, MAX(id) as max_id, COUNT(*) as total\nFROM question_bank\nWHERE pdfId = 450002;\n",
+  "rows": [
+    {
+      "min_id": "450046",
+      "max_id": "450095",
+      "total": "50"
+    }
+  ],
+  "messages": [],
+  "stdout": "min_id\tmax_id\ttotal\n450046\t450095\t50\n",
+  "stderr": "",
+  "execution_time_ms": 1598
+}

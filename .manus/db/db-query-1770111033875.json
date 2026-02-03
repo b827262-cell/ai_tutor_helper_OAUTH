@@ -1,0 +1,16 @@
+{
+  "query": "\nSELECT id, type, LEFT(question, 100) as question_preview, options\nFROM question_bank\nWHERE id = 450046;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute \nSELECT id, type, LEFT(question, 100) as question_preview, options\nFROM question_bank\nWHERE id = 450046;\n",
+  "rows": [
+    {
+      "id": "450046",
+      "type": "multiple_choice",
+      "question_preview": "下列選項中,沒有錯別字的是:",
+      "options": "{\"A\": \"在民眾缺乏警剔的前提下,要釐清假新聞的謬誤並不容易\", \"B\": \"陳醫師醫術精湛,又能視病如親,美好聲譽早已不徑而走\", \"C\": \"用極端負面的評論一筆抹殺別人功勞,既失公允又不厚道\", \"D\": \"聽聞親人驟逝的噩耗,他攤坐在地上痛哭,久久不能自己\"}"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttype\tquestion_preview\toptions\n450046\tmultiple_choice\t下列選項中,沒有錯別字的是:\t{\"A\": \"在民眾缺乏警剔的前提下,要釐清假新聞的謬誤並不容易\", \"B\": \"陳醫師醫術精湛,又能視病如親,美好聲譽早已不徑而走\", \"C\": \"用極端負面的評論一筆抹殺別人功勞,既失公允又不厚道\", \"D\": \"聽聞親人驟逝的噩耗,他攤坐在地上痛哭,久久不能自己\"}\n",
+  "stderr": "",
+  "execution_time_ms": 1644
+}

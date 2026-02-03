@@ -1,0 +1,16 @@
+{
+  "query": "\nSELECT id, practiceExamId, questionId, questionNumber\nFROM practice_exam_questions\nWHERE practiceExamId = 30004 AND questionNumber = 1;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute \nSELECT id, practiceExamId, questionId, questionNumber\nFROM practice_exam_questions\nWHERE practiceExamId = 30004 AND questionNumber = 1;\n",
+  "rows": [
+    {
+      "id": "30023",
+      "practiceExamId": "30004",
+      "questionId": "450046",
+      "questionNumber": "1"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tpracticeExamId\tquestionId\tquestionNumber\n30023\t30004\t450046\t1\n",
+  "stderr": "",
+  "execution_time_ms": 1533
+}

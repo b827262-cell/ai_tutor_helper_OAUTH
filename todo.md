@@ -1057,3 +1057,11 @@
 - [x] 修復 getPracticeExamQuestions 函數（改為查詢 questionBank 表並使用正確的欄位名稱）
 - [x] 將 options JSON 拆解為 optionA, optionB 等欄位（前端相容）
 - [ ] 測試考卷是否正確顯示題目（待用戶驗證）
+
+
+## 修復考卷選項沒有顯示的問題（2026/02/03）
+
+- [ ] 檢查後端返回的選項資料格式（Console 日誌）
+- [ ] 檢查資料庫中的 options 資料格式
+- [ ] 修復選項拆解邏輯（options JSON 轉換為 optionA, optionB）
+- [ ] 測試選項是否正確顯示
