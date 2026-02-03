@@ -79,6 +79,9 @@ import {
   practiceAnswers,
   PracticeAnswer,
   InsertPracticeAnswer,
+  wrongQuestions,
+  WrongQuestion,
+  InsertWrongQuestion,
   examQuestions,
   examDownloadHistory,
   ExamDownloadHistory,
@@ -5501,6 +5504,15 @@ export async function completePracticeRecord(recordId: number) {
       correctCount++;
     } else {
       wrongCount++;
+      
+      // 自動記錄錯題
+      await recordWrongQuestion({
+        userId: record.userId,
+        questionId: answer.questionId,
+        practiceRecordId: recordId,
+        userAnswer: answer.userAnswer,
+        correctAnswer: question.correctAnswer || "",
+      });
     }
 
     // 更新答案記錄的正確性和分數
@@ -5660,4 +5672,184 @@ export async function getPracticeExamByPdfId(pdfId: number) {
     .where(eq(practiceExams.title, pdf.title));
 
   return result;
+}
+
+// ==================== 錯題本操作 ====================
+
+/**
+ * 記錄錯題（如果已存在則增加錯誤次數）
+ */
+export async function recordWrongQuestion(data: {
+  userId: number;
+  questionId: number;
+  practiceRecordId?: number;
+  userAnswer: string;
+  correctAnswer: string;
+}) {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database not available");
+  }
+
+  // 檢查是否已存在該錯題（active 狀態）
+  const [existing] = await db
+    .select()
+    .from(wrongQuestions)
+    .where(
+      and(
+        eq(wrongQuestions.userId, data.userId),
+        eq(wrongQuestions.questionId, data.questionId),
+        eq(wrongQuestions.status, "active")
+      )
+    )
+    .limit(1);
+
+  if (existing) {
+    // 已存在，增加錯誤次數
+    await db
+      .update(wrongQuestions)
+      .set({
+        wrongCount: existing.wrongCount + 1,
+        userAnswer: data.userAnswer, // 更新最新的錯誤答案
+        updatedAt: new Date(),
+      })
+      .where(eq(wrongQuestions.id, existing.id));
+    
+    return existing.id;
+  } else {
+    // 不存在，新增錯題記錄
+    const [result] = await db
+      .insert(wrongQuestions)
+      .values({
+        userId: data.userId,
+        questionId: data.questionId,
+        practiceRecordId: data.practiceRecordId,
+        userAnswer: data.userAnswer,
+        correctAnswer: data.correctAnswer,
+        wrongCount: 1,
+        status: "active",
+      });
+    
+    return result.insertId;
+  }
+}
+
+/**
+ * 查詢用戶的錯題列表
+ */
+export async function getWrongQuestions(
+  userId: number,
+  status?: "active" | "archived"
+) {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database not available");
+  }
+
+  const conditions = [eq(wrongQuestions.userId, userId)];
+  if (status) {
+    conditions.push(eq(wrongQuestions.status, status));
+  }
+
+  // 查詢錯題並關聯題目詳情
+  const results = await db
+    .select({
+      id: wrongQuestions.id,
+      questionId: wrongQuestions.questionId,
+      practiceRecordId: wrongQuestions.practiceRecordId,
+      userAnswer: wrongQuestions.userAnswer,
+      correctAnswer: wrongQuestions.correctAnswer,
+      wrongCount: wrongQuestions.wrongCount,
+      status: wrongQuestions.status,
+      createdAt: wrongQuestions.createdAt,
+      updatedAt: wrongQuestions.updatedAt,
+      // 題目詳情
+      question: questionBank.question,
+      questionType: questionBank.type,
+      options: questionBank.options,
+      explanation: questionBank.explanation,
+      questionAnalysis: questionBank.questionAnalysis,
+      keyPoints: questionBank.keyPoints,
+      category: questionBank.category,
+      subject: questionBank.subject,
+    })
+    .from(wrongQuestions)
+    .leftJoin(questionBank, eq(wrongQuestions.questionId, questionBank.id))
+    .where(and(...conditions))
+    .orderBy(desc(wrongQuestions.updatedAt));
+
+  return results;
+}
+
+/**
+ * 標記錯題為已學會（移到封存區）
+ */
+export async function markWrongQuestionAsLearned(id: number, userId: number) {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database not available");
+  }
+
+  await db
+    .update(wrongQuestions)
+    .set({
+      status: "archived",
+      updatedAt: new Date(),
+    })
+    .where(and(eq(wrongQuestions.id, id), eq(wrongQuestions.userId, userId)));
+}
+
+/**
+ * 刪除錯題
+ */
+export async function deleteWrongQuestion(id: number, userId: number) {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database not available");
+  }
+
+  await db
+    .delete(wrongQuestions)
+    .where(and(eq(wrongQuestions.id, id), eq(wrongQuestions.userId, userId)));
+}
+
+/**
+ * 獲取錯題統計
+ */
+export async function getWrongQuestionStats(userId: number) {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database not available");
+  }
+
+  // 活躍錯題數量
+  const [activeResult] = await db
+    .select({ count: sql<number>`count(*)` })
+    .from(wrongQuestions)
+    .where(
+      and(eq(wrongQuestions.userId, userId), eq(wrongQuestions.status, "active"))
+    );
+
+  // 封存錯題數量
+  const [archivedResult] = await db
+    .select({ count: sql<number>`count(*)` })
+    .from(wrongQuestions)
+    .where(
+      and(
+        eq(wrongQuestions.userId, userId),
+        eq(wrongQuestions.status, "archived")
+      )
+    );
+
+  // 總錯誤次數
+  const [totalWrongCountResult] = await db
+    .select({ total: sql<number>`sum(${wrongQuestions.wrongCount})` })
+    .from(wrongQuestions)
+    .where(eq(wrongQuestions.userId, userId));
+
+  return {
+    activeCount: activeResult?.count || 0,
+    archivedCount: archivedResult?.count || 0,
+    totalWrongCount: totalWrongCountResult?.total || 0,
+  };
 }

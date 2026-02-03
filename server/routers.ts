@@ -5160,6 +5160,61 @@ ${pdf.extractedContent.substring(0, 3000)}
       }),
   }),
 
+  // ==================== 錯題本系統 ====================
+  wrongQuestions: router({
+    // 記錄錯題（自動呼叫，不對外暴露）
+    record: protectedProcedure
+      .input(
+        z.object({
+          questionId: z.number(),
+          practiceRecordId: z.number().optional(),
+          userAnswer: z.string(),
+          correctAnswer: z.string(),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        const id = await db.recordWrongQuestion({
+          userId: ctx.user.id,
+          ...input,
+        });
+        return { success: true, id };
+      }),
+
+    // 查詢錯題列表
+    list: protectedProcedure
+      .input(
+        z
+          .object({
+            status: z.enum(["active", "archived"]).optional(),
+          })
+          .optional()
+      )
+      .query(async ({ ctx, input }) => {
+        return await db.getWrongQuestions(ctx.user.id, input?.status);
+      }),
+
+    // 標記為已學會（移到封存區）
+    markAsLearned: protectedProcedure
+      .input(z.object({ id: z.number() }))
+      .mutation(async ({ ctx, input }) => {
+        await db.markWrongQuestionAsLearned(input.id, ctx.user.id);
+        return { success: true };
+      }),
+
+    // 刪除錯題
+    delete: protectedProcedure
+      .input(z.object({ id: z.number() }))
+      .mutation(async ({ ctx, input }) => {
+        await db.deleteWrongQuestion(input.id, ctx.user.id);
+        return { success: true };
+      }),
+
+    // 獲取錯題統計
+    getStats: protectedProcedure.query(async ({ ctx }) => {
+      return await db.getWrongQuestionStats(ctx.user.id);
+    }),
+  }),
+
   // ==================== 研究所考古題 ====================
   graduateExam: router({
     // 獲取學校列表

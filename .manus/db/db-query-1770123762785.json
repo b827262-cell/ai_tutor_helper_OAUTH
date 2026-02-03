@@ -1,0 +1,9 @@
+{
+  "query": "CREATE TABLE IF NOT EXISTS `wrong_questions` (\n  `id` int AUTO_INCREMENT PRIMARY KEY,\n  `userId` int NOT NULL,\n  `questionId` int NOT NULL,\n  `practiceRecordId` int,\n  `userAnswer` text,\n  `correctAnswer` text,\n  `wrongCount` int NOT NULL DEFAULT 1,\n  `status` enum('active', 'archived') NOT NULL DEFAULT 'active',\n  `createdAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,\n  `updatedAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,\n  INDEX `userId_idx` (`userId`),\n  INDEX `questionId_idx` (`questionId`),\n  INDEX `status_idx` (`status`),\n  INDEX `user_question_idx` (`userId`, `questionId`)\n);",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute CREATE TABLE IF NOT EXISTS `wrong_questions` (\n  `id` int AUTO_INCREMENT PRIMARY KEY,\n  `userId` int NOT NULL,\n  `questionId` int NOT NULL,\n  `practiceRecordId` int,\n  `userAnswer` text,\n  `correctAnswer` text,\n  `wrongCount` int NOT NULL DEFAULT 1,\n  `status` enum('active', 'archived') NOT NULL DEFAULT 'active',\n  `createdAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,\n  `updatedAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,\n  INDEX `userId_idx` (`userId`),\n  INDEX `questionId_idx` (`questionId`),\n  INDEX `status_idx` (`status`),\n  INDEX `user_question_idx` (`userId`, `questionId`)\n);",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1907
+}

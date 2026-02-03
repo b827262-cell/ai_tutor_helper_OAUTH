@@ -1069,6 +1069,36 @@ export const practiceAnswers = mysqlTable("practice_answers", {
 export type PracticeAnswer = typeof practiceAnswers.$inferSelect;
 export type InsertPracticeAnswer = typeof practiceAnswers.$inferInsert;
 
+// 錯題本表
+export const wrongQuestions = mysqlTable("wrong_questions", {
+  id: int("id").autoincrement().primaryKey(),
+  
+  // 關聯
+  userId: int("userId").notNull(), // 用戶 ID
+  questionId: int("questionId").notNull(), // 題目 ID
+  practiceRecordId: int("practiceRecordId"), // 練習記錄 ID（可選，追蹤錯誤來源）
+  
+  // 錯誤資訊
+  userAnswer: text("userAnswer"), // 用戶答案
+  correctAnswer: text("correctAnswer"), // 正確答案
+  wrongCount: int("wrongCount").default(1).notNull(), // 錯誤次數
+  
+  // 狀態
+  status: mysqlEnum("status", ["active", "archived"]).default("active").notNull(), // 狀態（active=活躍, archived=封存）
+  
+  // 時間戳記
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (table) => ({
+  userIdIdx: index("userId_idx").on(table.userId),
+  questionIdIdx: index("questionId_idx").on(table.questionId),
+  statusIdx: index("status_idx").on(table.status),
+  userQuestionIdx: index("user_question_idx").on(table.userId, table.questionId),
+}));
+
+export type WrongQuestion = typeof wrongQuestions.$inferSelect;
+export type InsertWrongQuestion = typeof wrongQuestions.$inferInsert;
+
 // ==================== 考古題下載歷史記錄表 ====================
 export const examDownloadHistory = mysqlTable("exam_download_history", {
   id: int("id").autoincrement().primaryKey(),

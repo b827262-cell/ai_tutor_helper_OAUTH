@@ -44,6 +44,9 @@ interface Question {
   optionDImage?: string | null;
   optionEImage?: string | null;
   correctAnswer: string | null;
+  explanation?: string | null;
+  questionAnalysis?: string | null;
+  keyPoints?: string | null;
 }
 
 // 題型標籤對應
@@ -770,57 +773,180 @@ export default function Practice() {
               exit={{ opacity: 0, y: -20 }}
               className="py-12 px-6 lg:px-12"
             >
-              <div className="max-w-2xl mx-auto text-center">
-                <Trophy className="w-20 h-20 text-amber-400 mx-auto mb-6" />
-                <h1 className="text-3xl font-bold text-foreground mb-4">測驗完成！</h1>
+              <div className="max-w-4xl mx-auto">
+                {/* 成績統計 */}
+                <div className="text-center mb-12">
+                  <Trophy className="w-20 h-20 text-amber-400 mx-auto mb-6" />
+                  <h1 className="text-3xl font-bold text-foreground mb-4">測驗完成！</h1>
 
+                  {(() => {
+                    const { correct, wrong, unanswered, score } = calculateScore();
+                    const totalQuestions = questions?.length || 0;
+                    const accuracy = totalQuestions > 0 ? Math.round((correct / totalQuestions) * 100) : 0;
+                    
+                    return (
+                      <>
+                        <div className="text-6xl font-bold text-primary mb-2">{score} 分</div>
+                        <p className="text-muted-foreground mb-8">答對率：{accuracy}%</p>
+
+                        <div className="grid grid-cols-3 gap-4 mb-8">
+                          <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30">
+                            <CheckCircle2 className="w-8 h-8 text-emerald-400 mx-auto mb-2" />
+                            <p className="text-2xl font-bold text-emerald-400">{correct}</p>
+                            <p className="text-sm text-muted-foreground">答對</p>
+                          </div>
+                          <div className="p-4 rounded-xl bg-red-500/10 border border-red-500/30">
+                            <XCircle className="w-8 h-8 text-red-400 mx-auto mb-2" />
+                            <p className="text-2xl font-bold text-red-400">{wrong}</p>
+                            <p className="text-sm text-muted-foreground">答錯</p>
+                          </div>
+                          <div className="p-4 rounded-xl bg-gray-500/10 border border-gray-500/30">
+                            <AlertCircle className="w-8 h-8 text-gray-400 mx-auto mb-2" />
+                            <p className="text-2xl font-bold text-gray-400">{unanswered}</p>
+                            <p className="text-sm text-muted-foreground">未作答</p>
+                          </div>
+                        </div>
+                      </>
+                    );
+                  })()}
+
+                  <div className="flex items-center justify-center gap-4 mb-12">
+                    <button
+                      onClick={() => setViewMode("select")}
+                      className="flex items-center gap-2 px-6 py-3 rounded-lg bg-card border border-border text-foreground hover:bg-card/80 transition-colors"
+                    >
+                      <ArrowLeft className="w-5 h-5" />
+                      返回列表
+                    </button>
+                    <button
+                      onClick={() => {
+                        if (selectedPaperId) {
+                          handleStartExam(selectedPaperId);
+                        }
+                      }}
+                      className="flex items-center gap-2 px-6 py-3 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors"
+                    >
+                      <RotateCcw className="w-5 h-5" />
+                      再做一次
+                    </button>
+                  </div>
+                </div>
+
+                {/* 錯題列表 */}
                 {(() => {
-                  const { correct, wrong, unanswered, score } = calculateScore();
-                  return (
-                    <>
-                      <div className="text-6xl font-bold text-primary mb-8">{score} 分</div>
+                  const wrongQuestions = questions?.filter(q => {
+                    const userAnswer = userAnswers.get(q.id);
+                    return userAnswer?.answer && userAnswer.answer !== q.correctAnswer;
+                  }) || [];
 
-                      <div className="grid grid-cols-3 gap-4 mb-8">
-                        <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30">
-                          <CheckCircle2 className="w-8 h-8 text-emerald-400 mx-auto mb-2" />
-                          <p className="text-2xl font-bold text-emerald-400">{correct}</p>
-                          <p className="text-sm text-muted-foreground">答對</p>
-                        </div>
-                        <div className="p-4 rounded-xl bg-red-500/10 border border-red-500/30">
-                          <XCircle className="w-8 h-8 text-red-400 mx-auto mb-2" />
-                          <p className="text-2xl font-bold text-red-400">{wrong}</p>
-                          <p className="text-sm text-muted-foreground">答錯</p>
-                        </div>
-                        <div className="p-4 rounded-xl bg-gray-500/10 border border-gray-500/30">
-                          <AlertCircle className="w-8 h-8 text-gray-400 mx-auto mb-2" />
-                          <p className="text-2xl font-bold text-gray-400">{unanswered}</p>
-                          <p className="text-sm text-muted-foreground">未作答</p>
-                        </div>
+                  if (wrongQuestions.length === 0) {
+                    return (
+                      <div className="text-center py-12">
+                        <CheckCircle2 className="w-16 h-16 text-emerald-400 mx-auto mb-4" />
+                        <p className="text-xl font-semibold text-foreground">全部答對！太棒了！</p>
                       </div>
-                    </>
+                    );
+                  }
+
+                  return (
+                    <div>
+                      <h2 className="text-2xl font-bold text-foreground mb-6">錯題列表（{wrongQuestions.length} 題）</h2>
+                      <div className="space-y-6">
+                        {wrongQuestions.map((q, index) => {
+                          const userAnswer = userAnswers.get(q.id);
+                          return (
+                            <div key={q.id} className="p-6 rounded-xl bg-card border border-border">
+                              {/* 題目標題 */}
+                              <div className="flex items-center gap-3 mb-4">
+                                <span className="text-lg font-semibold text-foreground">第 {q.questionNumber} 題</span>
+                                <span className={`px-2 py-1 rounded-full text-xs ${questionTypeColors[q.questionType] || "bg-primary/10 text-primary"}`}>
+                                  {questionTypeLabels[q.questionType] || "單選題"}
+                                </span>
+                              </div>
+
+                              {/* 題目內容 */}
+                              <div className="mb-4">
+                                <p className="text-foreground whitespace-pre-wrap">{q.questionText}</p>
+                                {q.stemImage && (
+                                  <div className="mt-4">
+                                    <img 
+                                      src={q.stemImage} 
+                                      alt="題目圖片" 
+                                      className="max-w-full h-auto rounded-lg border border-border"
+                                      style={{ maxHeight: '300px' }}
+                                    />
+                                  </div>
+                                )}
+                              </div>
+
+                              {/* 選項 */}
+                              {(q.questionType === "single" || q.questionType === "multiple") && (
+                                <div className="space-y-2 mb-4">
+                                  {[
+                                    { key: 'A', value: q.optionA },
+                                    { key: 'B', value: q.optionB },
+                                    { key: 'C', value: q.optionC },
+                                    { key: 'D', value: q.optionD },
+                                    { key: 'E', value: q.optionE },
+                                  ].filter(({ value }) => !!value).map(({ key, value }) => {
+                                    const isUserAnswer = userAnswer?.answer?.includes(key);
+                                    const isCorrectAnswer = q.correctAnswer?.includes(key);
+                                    
+                                    return (
+                                      <div
+                                        key={key}
+                                        className={`p-3 rounded-lg border ${
+                                          isCorrectAnswer
+                                            ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-400"
+                                            : isUserAnswer
+                                            ? "bg-red-500/10 border-red-500/30 text-red-400"
+                                            : "bg-card border-border text-muted-foreground"
+                                        }`}
+                                      >
+                                        <div className="flex items-start gap-3">
+                                          <span className="inline-flex items-center justify-center w-6 h-6 rounded bg-background border border-border font-semibold flex-shrink-0">
+                                            {key}
+                                          </span>
+                                          <span className="flex-1">{value}</span>
+                                          {isCorrectAnswer && (
+                                            <CheckCircle2 className="w-5 h-5 flex-shrink-0" />
+                                          )}
+                                          {isUserAnswer && !isCorrectAnswer && (
+                                            <XCircle className="w-5 h-5 flex-shrink-0" />
+                                          )}
+                                        </div>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              )}
+
+                              {/* 答案資訊 */}
+                              <div className="grid grid-cols-2 gap-4 p-4 rounded-lg bg-background/50 mb-4">
+                                <div>
+                                  <p className="text-sm text-muted-foreground mb-1">你的答案</p>
+                                  <p className="text-lg font-semibold text-red-400">{userAnswer?.answer || "未作答"}</p>
+                                </div>
+                                <div>
+                                  <p className="text-sm text-muted-foreground mb-1">正確答案</p>
+                                  <p className="text-lg font-semibold text-emerald-400">{q.correctAnswer}</p>
+                                </div>
+                              </div>
+
+                              {/* 解析 */}
+                              {q.explanation && (
+                                <div className="p-4 rounded-lg bg-blue-500/5 border border-blue-500/20">
+                                  <p className="text-sm font-semibold text-blue-400 mb-2">解析</p>
+                                  <p className="text-sm text-muted-foreground whitespace-pre-wrap">{q.explanation}</p>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
                   );
                 })()}
-
-                <div className="flex items-center justify-center gap-4">
-                  <button
-                    onClick={() => setViewMode("select")}
-                    className="flex items-center gap-2 px-6 py-3 rounded-lg bg-card border border-border text-foreground hover:bg-card/80 transition-colors"
-                  >
-                    <ArrowLeft className="w-5 h-5" />
-                    返回列表
-                  </button>
-                  <button
-                    onClick={() => {
-                      if (selectedPaperId) {
-                        handleStartExam(selectedPaperId);
-                      }
-                    }}
-                    className="flex items-center gap-2 px-6 py-3 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors"
-                  >
-                    <RotateCcw className="w-5 h-5" />
-                    再做一次
-                  </button>
-                </div>
               </div>
             </motion.div>
           )}
