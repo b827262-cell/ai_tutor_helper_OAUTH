@@ -954,3 +954,33 @@
 - [x] 診斷問題：系統設計正確，用戶創建考卷後沒有添加題目
 - [x] 刪除考卷 ID 30001
 - [x] 創建 checkpoint
+
+
+## 修復考卷管理頁面 API 錯誤（2026/02/03）
+
+### 問題描述
+- 考卷管理頁面點擊「添加題目」時出現錯誤：`No procedure found on path "exam.getAllQuestions"`
+- QuestionSelector 組件調用了不存在的 API
+
+### 實作步驟
+- [ ] 檢查後端是否有 exam.getAllQuestions API
+- [ ] 如果沒有，創建該 API 或修改前端使用正確的 API
+- [ ] 測試題目選擇器功能
+- [ ] 創建 checkpoint
+
+
+
+## 修復考卷管理頁面 API 錯誤（2026/02/03）
+
+### 問題描述
+- 考卷管理頁面的「添加題目」功能報錯：No procedure found on path "exam.getAllQuestions"
+- 需要修復 API 路由註冊問題
+
+### 實作步驟
+- [x] 檢查 exam.getAllQuestions API 是否存在
+- [x] 檢查 API 是否正確註冊到 exam router 中
+- [x] 修復發現的問題：
+  - getAllQuestions 被錯誤放在 knowledgeBase router 中，已移至 exam router
+  - 資料庫 schema 與實際表結構不一致，缺少 sourceHash 欄位，已添加
+- [x] 測試修復後的功能：API 正常運作
+- [x] 創建 checkpoint

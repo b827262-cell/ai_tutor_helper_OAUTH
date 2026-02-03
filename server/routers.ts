@@ -1705,6 +1705,23 @@ export const appRouter = router({
       .query(async ({ input }) => {
         return db.getRandomQuestionGroupsWithImages(input.subjectId, input.count);
       }),
+
+    // 獲取所有考題（不限制 subjectId，用於考卷題目選擇器）
+    getAllQuestions: publicProcedure
+      .input(
+        z.object({
+          status: z.enum(["pending", "approved", "rejected"]).optional(),
+          subject: z.string().optional(),
+          year: z.number().optional(),
+          questionType: z.enum(["single_choice", "multiple_choice", "essay", "fill_blank"]).optional(),
+          searchKeyword: z.string().optional(),
+          limit: z.number().optional().default(100),
+          offset: z.number().optional().default(0),
+        })
+      )
+      .query(async ({ input }) => {
+        return await db.getAllExamQuestions(input);
+      }),
    }),
 
   // ==================== PDF 知識庫管理（僅限 admin） ====================
@@ -3846,23 +3863,6 @@ ${answerTextContent}
         }
 
         return { count: input.ids.length };
-      }),
-
-    // 獲取所有考題（不限制 subjectId，用於考卷題目選擇器）
-    getAllQuestions: publicProcedure
-      .input(
-        z.object({
-          status: z.enum(["pending", "approved", "rejected"]).optional(),
-          subject: z.string().optional(),
-          year: z.number().optional(),
-          questionType: z.enum(["single_choice", "multiple_choice", "essay", "fill_blank"]).optional(),
-          searchKeyword: z.string().optional(),
-          limit: z.number().optional().default(100),
-          offset: z.number().optional().default(0),
-        })
-      )
-      .query(async ({ input }) => {
-        return await db.getAllExamQuestions(input);
       }),
   }),
 

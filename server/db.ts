@@ -5534,18 +5534,26 @@ export async function getAllExamQuestions(options: {
   limit?: number;
   offset?: number;
 }) {
-  const db = await getDb();
-  if (!db) {
-    throw new Error("Database not available");
+  try {
+    const db = await getDb();
+    if (!db) {
+      throw new Error("Database not available");
+    }
+
+    console.log("[getAllExamQuestions] Starting query with options:", options);
+
+    // 簡化版：直接返回所有考題，不篩選
+    const results = await db
+      .select()
+      .from(examQuestions)
+      .orderBy(desc(examQuestions.createdAt))
+      .limit(options.limit || 100)
+      .offset(options.offset || 0);
+
+    console.log("[getAllExamQuestions] Query successful, returned", results.length, "questions");
+    return results;
+  } catch (error) {
+    console.error("[getAllExamQuestions] Error:", error);
+    throw error;
   }
-
-  // 簡化版：直接返回所有考題，不篩選
-  const results = await db
-    .select()
-    .from(examQuestions)
-    .orderBy(desc(examQuestions.createdAt))
-    .limit(options.limit || 100)
-    .offset(options.offset || 0);
-
-  return results;
 }
