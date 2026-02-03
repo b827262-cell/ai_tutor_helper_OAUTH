@@ -3618,31 +3618,34 @@ export async function getPracticeExamQuestions(practiceExamId: number) {
     console.log("[getPracticeExamQuestions] questions.length:", questions.length);
     
     // 將 options JSON 拆解為 optionA, optionB 等欄位（前端相容）
-    const formattedQuestions = questions.map(q => {
-      const options = q.options as Record<string, string> | null;
-      
-      // 根據 options 是否為空來判斷題型（修復資料庫中 type 欄位不準確的問題）
-      let questionType: 'single' | 'multiple' | 'essay' | 'fill';
-      if (options && Object.keys(options).length > 0) {
-        // 有選項 → 單選題（預設）
-        questionType = 'single';
-      } else if (q.questionType === 'short_answer') {
-        questionType = 'fill';
-      } else {
-        // 沒有選項 → 申論題
-        questionType = 'essay';
-      }
-      
-      return {
-        ...q,
-        optionA: options?.A || null,
-        optionB: options?.B || null,
-        optionC: options?.C || null,
-        optionD: options?.D || null,
-        optionE: options?.E || null,
-        questionType,
-      };
-    });
+    const formattedQuestions = questions
+      .map(q => {
+        const options = q.options as Record<string, string> | null;
+        
+        // 根據 options 是否為空來判斷題型（修復資料庫中 type 欄位不準確的問題）
+        let questionType: 'single' | 'multiple' | 'essay' | 'fill';
+        if (options && Object.keys(options).length > 0) {
+          // 有選項 → 單選題（預設）
+          questionType = 'single';
+        } else if (q.questionType === 'short_answer') {
+          questionType = 'fill';
+        } else {
+          // 沒有選項 → 申論題
+          questionType = 'essay';
+        }
+        
+        return {
+          ...q,
+          optionA: options?.A || null,
+          optionB: options?.B || null,
+          optionC: options?.C || null,
+          optionD: options?.D || null,
+          optionE: options?.E || null,
+          questionType,
+        };
+      })
+      // 過濾掉申論題和填空題，只保留選擇題（單選和複選）
+      .filter(q => q.questionType === 'single' || q.questionType === 'multiple');
     
     if (formattedQuestions.length > 0) {
       console.log("[getPracticeExamQuestions] first question:", JSON.stringify(formattedQuestions[0], null, 2));

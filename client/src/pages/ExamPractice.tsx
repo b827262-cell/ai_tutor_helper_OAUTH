@@ -473,13 +473,18 @@ export default function Practice() {
                 <>
               {/* 頂部工具列 */}
               <div className="flex items-center justify-between px-6 py-4 bg-card border-b border-border">
-                <button
-                  onClick={() => setViewMode("select")}
-                  className="flex items-center gap-2 text-muted-foreground hover:text-foreground transition-colors"
-                >
-                  <ArrowLeft className="w-5 h-5" />
-                  返回
-                </button>
+                <div className="flex items-center gap-4">
+                  <button
+                    onClick={() => setViewMode("select")}
+                    className="flex items-center gap-2 text-muted-foreground hover:text-foreground transition-colors"
+                  >
+                    <ArrowLeft className="w-5 h-5" />
+                    返回
+                  </button>
+                  <span className="text-sm text-muted-foreground">
+                    📝 目前以選擇題練習為主
+                  </span>
+                </div>
                 <div className="flex items-center gap-4">
                   <div className={`flex items-center gap-2 px-4 py-2 rounded-lg ${
                     timeRemaining < 300 ? "bg-red-500/10 text-red-400" : "bg-card"
