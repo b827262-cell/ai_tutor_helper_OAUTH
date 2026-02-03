@@ -1065,3 +1065,17 @@
 - [ ] 檢查資料庫中的 options 資料格式
 - [ ] 修復選項拆解邏輯（options JSON 轉換為 optionA, optionB）
 - [ ] 測試選項是否正確顯示
+
+
+## 修復考試練題系統選項顯示條件判斷錯誤（2026/02/03）
+
+### 問題描述
+- 前端代碼檢查 `questionType === "multiple_choice"` 來決定是否顯示選項
+- 但後端返回的是 `questionType: "single"`（單選題）或 `"multiple"`（複選題）
+- 導致所有選擇題的選項都不顯示
+
+### 修復步驟
+- [x] 修改前端 ExamPractice.tsx 第 613 行的條件判斷
+- [x] 改為檢查 `questionType === "single" || questionType === "multiple"`
+- [ ] 測試選項是否正確顯示（待用戶驗證）
+- [ ] 創建 checkpoint

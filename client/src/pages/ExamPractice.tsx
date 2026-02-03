@@ -610,7 +610,7 @@ export default function Practice() {
                       </div>
 
                       {/* 選項（僅選擇題顯示） */}
-                      {currentQuestion.questionType === "multiple_choice" && (
+                      {(currentQuestion.questionType === "single" || currentQuestion.questionType === "multiple") && (
                         <div className="space-y-3">
                           {[
                             { key: 'A', value: currentQuestion.optionA, image: currentQuestion.optionAImage },
