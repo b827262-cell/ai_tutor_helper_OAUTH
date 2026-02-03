@@ -3585,45 +3585,46 @@ export async function publishPracticeExam(id: number) {
  * 獲取練習考卷的題目列表
  */
 export async function getPracticeExamQuestions(practiceExamId: number) {
+  console.log("[getPracticeExamQuestions] practiceExamId:", practiceExamId);
   const db = await getDb();
   if (!db) {
     throw new Error("Database not available");
   }
 
-  // 聯合查詢練習考卷題目關聯表和題目表
-  const questions = await db
-    .select({
-      id: practiceExamQuestions.id,
-      practiceExamId: practiceExamQuestions.practiceExamId,
-      questionId: practiceExamQuestions.questionId,
-      questionNumber: practiceExamQuestions.questionNumber,
-      score: practiceExamQuestions.score,
-      // 題目詳情
-      questionText: examQuestions.questionText,
-      questionType: examQuestions.questionType,
-      optionA: examQuestions.optionA,
-      optionB: examQuestions.optionB,
-      optionC: examQuestions.optionC,
-      optionD: examQuestions.optionD,
-      optionE: examQuestions.optionE,
-      optionAImage: examQuestions.optionAImage,
-      optionBImage: examQuestions.optionBImage,
-      optionCImage: examQuestions.optionCImage,
-      optionDImage: examQuestions.optionDImage,
-      optionEImage: examQuestions.optionEImage,
-      stemImage: examQuestions.stemImage,
-      correctAnswer: examQuestions.correctAnswer,
-      explanation: examQuestions.explanation,
-    })
-    .from(practiceExamQuestions)
-    .leftJoin(
-      examQuestions,
-      eq(practiceExamQuestions.questionId, examQuestions.id)
-    )
-    .where(eq(practiceExamQuestions.practiceExamId, practiceExamId))
-    .orderBy(asc(practiceExamQuestions.questionNumber));
+  // 使用 Drizzle ORM 的正確方式查詢
+  try {
+    const questions = await db
+      .select({
+        id: examQuestions.id,
+        practiceExamId: practiceExamQuestions.practiceExamId,
+        questionNumber: practiceExamQuestions.questionNumber,
+        score: practiceExamQuestions.score,
+        questionText: examQuestions.questionText,
+        questionType: examQuestions.questionType,
+        optionA: examQuestions.optionA,
+        optionB: examQuestions.optionB,
+        optionC: examQuestions.optionC,
+        optionD: examQuestions.optionD,
+        correctAnswer: examQuestions.correctAnswer,
+        explanation: examQuestions.explanation,
+      })
+      .from(practiceExamQuestions)
+      .leftJoin(
+        examQuestions,
+        eq(practiceExamQuestions.questionId, examQuestions.id)
+      )
+      .where(eq(practiceExamQuestions.practiceExamId, practiceExamId))
+      .orderBy(asc(practiceExamQuestions.questionNumber));
 
-  return questions;
+    console.log("[getPracticeExamQuestions] questions.length:", questions.length);
+    if (questions.length > 0) {
+      console.log("[getPracticeExamQuestions] first question:", JSON.stringify(questions[0], null, 2));
+    }
+    return questions;
+  } catch (error) {
+    console.error("[getPracticeExamQuestions] Error:", error);
+    throw error;
+  }
 }
 
 /**

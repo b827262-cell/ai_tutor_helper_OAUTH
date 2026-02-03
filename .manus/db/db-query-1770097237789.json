@@ -1,0 +1,30 @@
+{
+  "query": "SELECT id, questionText FROM exam_questions WHERE id IN (1, 2, 3, 4, 5);",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, questionText FROM exam_questions WHERE id IN (1, 2, 3, 4, 5);",
+  "rows": [
+    {
+      "id": "1",
+      "questionText": "下列何者為民法上的自然人？"
+    },
+    {
+      "id": "2",
+      "questionText": "下列何者不屬於民法上的物權？"
+    },
+    {
+      "id": "3",
+      "questionText": "民法規定，完全行為能力人的年齡為幾歲？"
+    },
+    {
+      "id": "4",
+      "questionText": "下列何者為民法上的無效行為？"
+    },
+    {
+      "id": "5",
+      "questionText": "民法規定，契約成立的要件為何？"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tquestionText\n1\t下列何者為民法上的自然人？\n2\t下列何者不屬於民法上的物權？\n3\t民法規定，完全行為能力人的年齡為幾歲？\n4\t下列何者為民法上的無效行為？\n5\t民法規定，契約成立的要件為何？\n",
+  "stderr": "",
+  "execution_time_ms": 1477
+}

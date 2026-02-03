@@ -911,3 +911,32 @@
    - `questionId`: 考題 ID
    - `questionOrder`: 題目順序（1, 2, 3...）
    - `score`: 分數（例如 8.33）
+
+
+## 參考用戶另一個專案修復考卷管理功能（2026/02/03）
+
+### 參考專案分析
+- [x] 解壓縮並查看 exam-module-docs-main.zip
+- [x] 找到 Practice.tsx 檔案
+- [x] 分析 API 結構和資料流
+
+### 關鍵差異
+1. **API 名稱不一致**：
+   - 參考專案：`trpc.questions.list`
+   - 當前系統：`trpc.exam.getQuestions`
+
+2. **API 參數不一致**：
+   - 參考專案：`{ examPaperId, status: "published" }`
+   - 當前系統：`{ subjectId, year, questionType }`
+
+3. **不必要的題目選擇器**：
+   - 參考專案：直接顯示所有題目
+   - 當前系統：多了一個「題目選擇器」組件
+
+### 修復步驟
+- [ ] 查看參考專案的後端 API 實作（server/routers.ts）
+- [ ] 修復當前系統的後端 API，讓 API 名稱和參數與參考專案一致
+- [ ] 修復當前系統的前端考試練習頁面（ExamPractice.tsx）
+- [ ] 移除不必要的題目選擇器組件
+- [ ] 測試完整流程
+- [ ] 創建 checkpoint

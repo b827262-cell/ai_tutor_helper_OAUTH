@@ -1,0 +1,50 @@
+{
+  "query": "SELECT * FROM practice_exam_questions WHERE practiceExamId = 2 LIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT * FROM practice_exam_questions WHERE practiceExamId = 2 LIMIT 5;",
+  "rows": [
+    {
+      "id": "30001",
+      "practiceExamId": "2",
+      "questionId": "2",
+      "questionNumber": "1",
+      "score": "8",
+      "createdAt": "2026-02-03 03:26:05"
+    },
+    {
+      "id": "30002",
+      "practiceExamId": "2",
+      "questionId": "5",
+      "questionNumber": "2",
+      "score": "8",
+      "createdAt": "2026-02-03 03:26:05"
+    },
+    {
+      "id": "30003",
+      "practiceExamId": "2",
+      "questionId": "8",
+      "questionNumber": "3",
+      "score": "8",
+      "createdAt": "2026-02-03 03:26:05"
+    },
+    {
+      "id": "30004",
+      "practiceExamId": "2",
+      "questionId": "11",
+      "questionNumber": "4",
+      "score": "8",
+      "createdAt": "2026-02-03 03:26:05"
+    },
+    {
+      "id": "30005",
+      "practiceExamId": "2",
+      "questionId": "1",
+      "questionNumber": "5",
+      "score": "8",
+      "createdAt": "2026-02-03 03:26:05"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tpracticeExamId\tquestionId\tquestionNumber\tscore\tcreatedAt\n30001\t2\t2\t1\t8\t2026-02-03 03:26:05\n30002\t2\t5\t2\t8\t2026-02-03 03:26:05\n30003\t2\t8\t3\t8\t2026-02-03 03:26:05\n30004\t2\t11\t4\t8\t2026-02-03 03:26:05\n30005\t2\t1\t5\t8\t2026-02-03 03:26:05\n",
+  "stderr": "",
+  "execution_time_ms": 1574
+}

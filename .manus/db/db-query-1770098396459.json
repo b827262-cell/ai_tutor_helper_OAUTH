@@ -1,0 +1,22 @@
+{
+  "query": "SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'exam_questions' AND COLUMN_NAME LIKE 'option%' ORDER BY COLUMN_NAME;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'exam_questions' AND COLUMN_NAME LIKE 'option%' ORDER BY COLUMN_NAME;",
+  "rows": [
+    {
+      "COLUMN_NAME": "optionA"
+    },
+    {
+      "COLUMN_NAME": "optionB"
+    },
+    {
+      "COLUMN_NAME": "optionC"
+    },
+    {
+      "COLUMN_NAME": "optionD"
+    }
+  ],
+  "messages": [],
+  "stdout": "COLUMN_NAME\noptionA\noptionB\noptionC\noptionD\n",
+  "stderr": "",
+  "execution_time_ms": 1574
+}

@@ -128,17 +128,13 @@ export default function Practice() {
   // 根據篩選條件過濾題目
   const questions = allQuestions?.filter((q) => {
     if (onlyChoiceQuestions) {
-      // 只保留選擇題（單選、複選）
-      return q.questionType === "single" || q.questionType === "multiple";
+      // 只保留選擇題（multiple_choice），排除申論題（essay）
+      return q.questionType === "multiple_choice";
     }
     return true;
   });
 
-  // 調試：打印資料
-  console.log("[ExamPractice] viewMode:", viewMode);
-  console.log("[ExamPractice] selectedPaperId:", selectedPaperId);
-  console.log("[ExamPractice] allQuestions:", allQuestions);
-  console.log("[ExamPractice] questions:", questions);
+
 
   // 開始測驗
   const startTest = trpc.practiceExams.start.useMutation({
@@ -611,7 +607,7 @@ export default function Practice() {
                       </div>
 
                       {/* 選項（僅選擇題顯示） */}
-                      {(currentQuestion.questionType === "single" || currentQuestion.questionType === "multiple") && (
+                      {currentQuestion.questionType === "multiple_choice" && (
                         <div className="space-y-3">
                           {[
                             { key: 'A', value: currentQuestion.optionA, image: currentQuestion.optionAImage },
