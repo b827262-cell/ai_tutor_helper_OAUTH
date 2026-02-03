@@ -79,7 +79,6 @@ export default function Practice() {
   const [timeRemaining, setTimeRemaining] = useState(3600); // 60 minutes
   const [practiceRecordId, setPracticeRecordId] = useState<number | null>(null);
   const [showAnswerCard, setShowAnswerCard] = useState(true);
-  const [onlyChoiceQuestions, setOnlyChoiceQuestions] = useState(false);
   
   // 篩選狀態
   const [searchKeyword, setSearchKeyword] = useState("");
@@ -141,14 +140,8 @@ export default function Practice() {
     { enabled: !!selectedPaperId }
   );
 
-  // 根據篩選條件過濾題目
-  const questions = allQuestions?.filter((q) => {
-    if (onlyChoiceQuestions) {
-      // 只保留選擇題（multiple_choice），排除申論題（essay）
-      return q.questionType === "multiple_choice";
-    }
-    return true;
-  });
+  // 使用全部題目（後端已過濾只保留選擇題）
+  const questions = allQuestions;
 
 
 
@@ -355,17 +348,6 @@ export default function Practice() {
                         className="px-3 py-1.5 rounded-lg bg-background border border-border text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary w-40"
                       />
                     </div>
-                    
-                    {/* 只練習選擇題 */}
-                    <label className="flex items-center gap-2 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={onlyChoiceQuestions}
-                        onChange={(e) => setOnlyChoiceQuestions(e.target.checked)}
-                        className="w-4 h-4 rounded border-border text-primary focus:ring-primary"
-                      />
-                      <span className="text-sm text-foreground">只練習選擇題</span>
-                    </label>
                   </div>
                   
                   {/* 篩選結果統計 */}
