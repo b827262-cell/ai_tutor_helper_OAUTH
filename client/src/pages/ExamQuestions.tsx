@@ -301,6 +301,10 @@ export default function ExamQuestions() {
     onSuccess: (data) => {
       console.log('[batchExtractAndSaveQuestions] 批次拆解並儲存完成:', data);
       
+      // 關閉進度提示
+      toast.dismiss('batch-extract-progress');
+      
+      // 顯示成功訊息
       toast.success(
         `✅ ${data.message}`,
         { duration: 5000 }
@@ -337,7 +341,12 @@ export default function ExamQuestions() {
     },
     onError: (error) => {
       console.error('[batchExtractAndSaveQuestions] 批次拆解失敗:', error);
-      toast.error(`批次拆解失敗：${error.message}`);
+      
+      // 關閉進度提示
+      toast.dismiss('batch-extract-progress');
+      
+      // 顯示錯誤訊息
+      toast.error(`❗ 批次拆解失敗：${error.message}`);
       setExtractingPdfIds(new Set());
     },
   });
@@ -821,7 +830,19 @@ export default function ExamQuestions() {
     
     const pdfIds = Array.from(selectedPdfIds);
     setExtractingPdfIds(new Set(pdfIds));
-    toast.info(`正在處理 ${pdfIds.length} 個 PDF，請稍候...`);
+    
+    // 顯示詳細的進度提示
+    toast.loading(
+      `🚀 批次拆解中...
+• 共 ${pdfIds.length} 個 PDF 正在處理
+• 預計需要 ${Math.ceil(pdfIds.length * 30 / 60)} 分鐘
+• 請保持頁面開啟，不要關閉`,
+      { 
+        duration: Infinity, // 持續顯示直到完成
+        id: 'batch-extract-progress' // 給定 ID 以便後續關閉
+      }
+    );
+    
     batchExtractAndSaveMutation.mutate({ pdfIds });
   };
 
