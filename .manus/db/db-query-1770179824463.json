@@ -1,0 +1,60 @@
+{
+  "query": "SELECT name, specialties, sourceWebsite FROM teachers ORDER BY name LIMIT 10;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT name, specialties, sourceWebsite FROM teachers ORDER BY name LIMIT 10;",
+  "rows": [
+    {
+      "name": "宮家宇",
+      "specialties": "稅務, 租稅",
+      "sourceWebsite": "高點"
+    },
+    {
+      "name": "尹崇恩",
+      "specialties": "護理",
+      "sourceWebsite": "高點"
+    },
+    {
+      "name": "張鏡榮",
+      "specialties": "刑法, 法律",
+      "sourceWebsite": "高點"
+    },
+    {
+      "name": "戴羽晨",
+      "specialties": "社會工作, 社會政策",
+      "sourceWebsite": "高點"
+    },
+    {
+      "name": "方彥鈞",
+      "specialties": "行政學, 公共政策",
+      "sourceWebsite": "高點"
+    },
+    {
+      "name": "曾榮耀",
+      "specialties": "不動產",
+      "sourceWebsite": "高點"
+    },
+    {
+      "name": "曾繁宇",
+      "specialties": "護理",
+      "sourceWebsite": "高點"
+    },
+    {
+      "name": "歐律師",
+      "specialties": "憲法, 法律",
+      "sourceWebsite": "高點"
+    },
+    {
+      "name": "王貞",
+      "specialties": "未分類",
+      "sourceWebsite": "高點"
+    },
+    {
+      "name": "程怡",
+      "specialties": "未分類",
+      "sourceWebsite": "高點"
+    }
+  ],
+  "messages": [],
+  "stdout": "name\tspecialties\tsourceWebsite\n宮家宇\t稅務, 租稅\t高點\n尹崇恩\t護理\t高點\n張鏡榮\t刑法, 法律\t高點\n戴羽晨\t社會工作, 社會政策\t高點\n方彥鈞\t行政學, 公共政策\t高點\n曾榮耀\t不動產\t高點\n曾繁宇\t護理\t高點\n歐律師\t憲法, 法律\t高點\n王貞\t未分類\t高點\n程怡\t未分類\t高點\n",
+  "stderr": "",
+  "execution_time_ms": 1594
+}

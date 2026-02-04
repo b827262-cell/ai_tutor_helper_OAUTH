@@ -1,0 +1,70 @@
+{
+  "query": "SELECT title, author, category, sourceWebsite FROM books ORDER BY title LIMIT 10;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT title, author, category, sourceWebsite FROM books ORDER BY title LIMIT 10;",
+  "rows": [
+    {
+      "title": "公共政策",
+      "author": "方彥鈞",
+      "category": "公共政策",
+      "sourceWebsite": "高點"
+    },
+    {
+      "title": "公共政策申論題完全制霸",
+      "author": "方彥鈞",
+      "category": "公共政策",
+      "sourceWebsite": "高點"
+    },
+    {
+      "title": "刑事訴訟法實戰解題書",
+      "author": "黎台大",
+      "category": "刑事訴訟法",
+      "sourceWebsite": "高點"
+    },
+    {
+      "title": "刑事訴訟法研析",
+      "author": "黎台大",
+      "category": "刑事訴訟法",
+      "sourceWebsite": "高點"
+    },
+    {
+      "title": "商事法二試全真模擬解題一本通",
+      "author": "篁月",
+      "category": "商事法",
+      "sourceWebsite": "高點"
+    },
+    {
+      "title": "審計學測驗題實戰解析",
+      "author": "陳友心",
+      "category": "審計學",
+      "sourceWebsite": "高點"
+    },
+    {
+      "title": "審計學申論題實戰解析",
+      "author": "陳友心",
+      "category": "審計學",
+      "sourceWebsite": "高點"
+    },
+    {
+      "title": "後中國文新趨勢(模擬試題：含小學、國學、閱讀測驗)",
+      "author": "簡正崇",
+      "category": "國文",
+      "sourceWebsite": "高點"
+    },
+    {
+      "title": "憲法爭點解題",
+      "author": "詹承宗",
+      "category": "書籍",
+      "sourceWebsite": "高點"
+    },
+    {
+      "title": "憲法爭點解題一本通",
+      "author": "詹承宗",
+      "category": "憲法",
+      "sourceWebsite": "高點"
+    }
+  ],
+  "messages": [],
+  "stdout": "title\tauthor\tcategory\tsourceWebsite\n公共政策\t方彥鈞\t公共政策\t高點\n公共政策申論題完全制霸\t方彥鈞\t公共政策\t高點\n刑事訴訟法實戰解題書\t黎台大\t刑事訴訟法\t高點\n刑事訴訟法研析\t黎台大\t刑事訴訟法\t高點\n商事法二試全真模擬解題一本通\t篁月\t商事法\t高點\n審計學測驗題實戰解析\t陳友心\t審計學\t高點\n審計學申論題實戰解析\t陳友心\t審計學\t高點\n後中國文新趨勢(模擬試題：含小學、國學、閱讀測驗)\t簡正崇\t國文\t高點\n憲法爭點解題\t詹承宗\t書籍\t高點\n憲法爭點解題一本通\t詹承宗\t憲法\t高點\n",
+  "stderr": "",
+  "execution_time_ms": 1590
+}
