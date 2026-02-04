@@ -1,0 +1,60 @@
+{
+  "query": "SELECT title, author, category FROM books LIMIT 10;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT title, author, category FROM books LIMIT 10;",
+  "rows": [
+    {
+      "title": "透明的刑法解題書",
+      "author": "張鏡榮",
+      "category": "刑法"
+    },
+    {
+      "title": "審計學測驗題實戰解析",
+      "author": "陳友心",
+      "category": "審計學"
+    },
+    {
+      "title": "後中國文新趨勢(模擬試題：含小學、國學、閱讀測驗)",
+      "author": "簡正崇",
+      "category": "國文"
+    },
+    {
+      "title": "憲法爭點解題一本通",
+      "author": "詹承宗",
+      "category": "憲法"
+    },
+    {
+      "title": "刑事訴訟法實戰解題書",
+      "author": "黎台大",
+      "category": "刑事訴訟法"
+    },
+    {
+      "title": "財政學(概要)解題完全制霸",
+      "author": "陳敬博士",
+      "category": "財政學"
+    },
+    {
+      "title": "刑事訴訟法研析",
+      "author": "黎台大",
+      "category": "刑事訴訟法"
+    },
+    {
+      "title": "智慧財產權法爭點解讀",
+      "author": "陳琮勛",
+      "category": "智慧財產權法"
+    },
+    {
+      "title": "商事法二試全真模擬解題一本通",
+      "author": "篁月",
+      "category": "商事法"
+    },
+    {
+      "title": "政府會計(概要)解題完全制霸",
+      "author": "陳友心",
+      "category": "審計學"
+    }
+  ],
+  "messages": [],
+  "stdout": "title\tauthor\tcategory\n透明的刑法解題書\t張鏡榮\t刑法\n審計學測驗題實戰解析\t陳友心\t審計學\n後中國文新趨勢(模擬試題：含小學、國學、閱讀測驗)\t簡正崇\t國文\n憲法爭點解題一本通\t詹承宗\t憲法\n刑事訴訟法實戰解題書\t黎台大\t刑事訴訟法\n財政學(概要)解題完全制霸\t陳敬博士\t財政學\n刑事訴訟法研析\t黎台大\t刑事訴訟法\n智慧財產權法爭點解讀\t陳琮勛\t智慧財產權法\n商事法二試全真模擬解題一本通\t篁月\t商事法\n政府會計(概要)解題完全制霸\t陳友心\t審計學\n",
+  "stderr": "",
+  "execution_time_ms": 1626
+}
