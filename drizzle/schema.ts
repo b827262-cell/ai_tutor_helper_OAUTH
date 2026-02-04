@@ -682,6 +682,46 @@ export const questionBank = mysqlTable("question_bank", {
 export type QuestionBank = typeof questionBank.$inferSelect;
 export type InsertQuestionBank = typeof questionBank.$inferInsert;
 
+// ==================== 題目版本歷史表 ====================
+export const questionBankHistory = mysqlTable("question_bank_history", {
+  id: int("id").autoincrement().primaryKey(),
+  
+  // 關聯的題目 ID
+  questionId: int("questionId").notNull(),
+  
+  // 版本資訊
+  version: int("version").notNull(), // 版本號（從 1 開始）
+  changeType: mysqlEnum("changeType", ["created", "updated", "deleted"]).notNull(), // 變更類型
+  changeDescription: text("changeDescription"), // 變更說明
+  
+  // 快照資料（儲存當時的完整題目資料）
+  question: text("question").notNull(),
+  type: mysqlEnum("type", ["multiple_choice", "short_answer", "essay"]).notNull(),
+  options: json("options"),
+  correctAnswer: text("correctAnswer"),
+  explanation: text("explanation"),
+  questionAnalysis: text("questionAnalysis"),
+  keyPoints: text("keyPoints"),
+  category: varchar("category", { length: 100 }),
+  tags: json("tags"),
+  difficulty: mysqlEnum("difficulty", ["easy", "medium", "hard"]).notNull(),
+  status: mysqlEnum("status", ["pending", "approved", "rejected"]).notNull(),
+  
+  // 操作者資訊
+  changedBy: int("changedBy").notNull(), // 操作者 ID
+  changedByName: varchar("changedByName", { length: 100 }), // 操作者名稱（快照）
+  
+  // 時間戳記
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (table) => ({
+  questionIdIdx: index("questionId_idx").on(table.questionId),
+  versionIdx: index("version_idx").on(table.version),
+  createdAtIdx: index("createdAt_idx").on(table.createdAt),
+}));
+
+export type QuestionBankHistory = typeof questionBankHistory.$inferSelect;
+export type InsertQuestionBankHistory = typeof questionBankHistory.$inferInsert;
+
 
 // ==================== 作答記錄表 ====================
 export const questionAttempts = mysqlTable("question_attempts", {

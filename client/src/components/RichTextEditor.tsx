@@ -34,6 +34,7 @@ import {
 import { useCallback, useEffect, useState } from "react";
 import { trpc } from "@/lib/trpc";
 import PdfExtractDialog from "./PdfExtractDialog";
+import { LatexSymbolPicker } from "./LatexSymbolPicker";
 import "katex/dist/katex.min.css";
 
 interface RichTextEditorProps {
@@ -151,6 +152,11 @@ export default function RichTextEditor({
     if (latex && editor) {
       editor.chain().focus().insertContent(`<span data-type="mathematics">${latex}</span>`).run();
     }
+  }, [editor]);
+
+  const handleLatexInsert = useCallback((latex: string, cursorOffset?: number) => {
+    if (!editor) return;
+    editor.chain().focus().insertContent(latex).run();
   }, [editor]);
 
   const handlePdfExtract = useCallback(() => {
@@ -338,6 +344,7 @@ export default function RichTextEditor({
         <Button size="sm" variant="ghost" onClick={addMath} title="插入數學公式">
           <Calculator className="w-4 h-4" />
         </Button>
+        <LatexSymbolPicker onInsert={handleLatexInsert} />
         <Button size="sm" variant="ghost" onClick={addImage} title="插入圖片">
           <ImageIcon className="w-4 h-4" />
         </Button>

@@ -4000,7 +4000,25 @@ ${answerTextContent}
         }
 
         const { id, ...data } = input;
+        
+        // 獲取更新前的題目資料
+        const oldQuestion = await db.getQuestionBankById(id);
+        if (!oldQuestion) {
+          throw new Error("題目不存在");
+        }
+        
+        // 更新題目
         await db.updateQuestionBank(id, data);
+        
+        // 保存版本歷史
+        const { saveQuestionHistory } = await import("./questionVersionControl");
+        await saveQuestionHistory({
+          questionId: id,
+          changeType: "updated",
+          changedBy: ctx.user.id,
+          changedByName: ctx.user.name || ctx.user.nickname || "未知",
+          questionData: oldQuestion,
+        });
 
         return { success: true };
       }),
@@ -4073,6 +4091,117 @@ ${answerTextContent}
         });
 
         return { success: true };
+      }),
+
+    // 計算題目品質分數
+    calculateQualityScore: protectedProcedure
+      .input(z.object({
+        questionId: z.number(),
+      }))
+      .query(async ({ ctx, input }) => {
+        // 檢查是否為 admin
+        if (ctx.user.role !== "admin") {
+          throw new Error("僅限管理員使用");
+        }
+
+        const { calculateQuestionQuality } = await import("./questionQualityScorer");
+        
+        // 獲取題目
+        const question = await db.getQuestionBankById(input.questionId);
+        if (!question) {
+          throw new Error("題目不存在");
+        }
+        
+        // 計算品質分數
+        const qualityScore = calculateQuestionQuality(question);
+        
+        return qualityScore;
+      }),
+
+    // 獲取題目的版本歷史
+    getQuestionHistory: protectedProcedure
+      .input(z.object({
+        questionId: z.number(),
+      }))
+      .query(async ({ ctx, input }) => {
+        // 檢查是否為 admin
+        if (ctx.user.role !== "admin") {
+          throw new Error("僅限管理員使用");
+        }
+
+        const { getQuestionHistory } = await import("./questionVersionControl");
+        const history = await getQuestionHistory(input.questionId);
+        
+        return history;
+      }),
+
+    // 還原題目到指定版本
+    restoreQuestionVersion: protectedProcedure
+      .input(z.object({
+        questionId: z.number(),
+        version: z.number(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        // 檢查是否為 admin
+        if (ctx.user.role !== "admin") {
+          throw new Error("僅限管理員使用");
+        }
+
+        const { restoreQuestionVersion } = await import("./questionVersionControl");
+        await restoreQuestionVersion(
+          input.questionId,
+          input.version,
+          ctx.user.id,
+          ctx.user.name || ctx.user.nickname || "未知"
+        );
+        
+        return { success: true };
+      }),
+
+    // 批量計算品質分數
+    calculateQualityScoreBatch: protectedProcedure
+      .input(z.object({
+        pdfId: z.number().optional(),
+        category: z.string().optional(),
+        status: z.enum(["pending", "approved", "rejected"]).optional(),
+      }))
+      .query(async ({ ctx, input }) => {
+        // 檢查是否為 admin
+        if (ctx.user.role !== "admin") {
+          throw new Error("僅限管理員使用");
+        }
+
+        const { calculateQuestionQuality } = await import("./questionQualityScorer");
+        
+        // 獲取題目列表
+        const questions = await db.listQuestionsFromBank(input);
+        
+        // 計算每個題目的品質分數
+        const results = questions.map(q => ({
+          questionId: q.id,
+          questionNumber: q.questionNumberInPdf || `題目 ${q.id}`,
+          qualityScore: calculateQuestionQuality(q),
+        }));
+        
+        // 統計結果
+        const totalQuestions = results.length;
+        const averageScore = results.reduce((sum, r) => sum + r.qualityScore.totalScore, 0) / totalQuestions;
+        const gradeDistribution = {
+          A: results.filter(r => r.qualityScore.grade === 'A').length,
+          B: results.filter(r => r.qualityScore.grade === 'B').length,
+          C: results.filter(r => r.qualityScore.grade === 'C').length,
+          D: results.filter(r => r.qualityScore.grade === 'D').length,
+          F: results.filter(r => r.qualityScore.grade === 'F').length,
+        };
+        const lowQualityQuestions = results.filter(r => r.qualityScore.totalScore < 70);
+        
+        return {
+          totalQuestions,
+          averageScore,
+          gradeDistribution,
+          lowQualityQuestions,
+          allResults: results,
+        };
       }),
 
     // 批量檢測 LaTeX 語法錯誤

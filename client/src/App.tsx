@@ -41,6 +41,7 @@ import IbrainQuestionReview from "./pages/IbrainQuestionReview";
 import LearningResourcesManagement from "./pages/LearningResourcesManagement";
 import PracticeExamManagement from "./pages/PracticeExamManagement";
 import LatexValidationReport from "./pages/LatexValidationReport";
+import QualityReport from "./pages/QualityReport";
 import Navbar from "./components/Navbar";
 
 
@@ -82,6 +83,7 @@ function Router() {
       <Route path="/admin/learning-resources" component={LearningResourcesManagement} />
       <Route path="/admin/practice-exams" component={PracticeExamManagement} />
       <Route path="/admin/latex-validation" component={LatexValidationReport} />
+      <Route path="/admin/quality-report" component={QualityReport} />
 
       <Route path="/wrong-questions" component={WrongQuestions} />
       <Route path={"/404"} component={NotFound} />
