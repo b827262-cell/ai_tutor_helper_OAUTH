@@ -1,0 +1,58 @@
+{
+  "query": "SELECT name, sourceWebsite FROM teachers WHERE sourceWebsite = '高點文化' ORDER BY name LIMIT 15;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT name, sourceWebsite FROM teachers WHERE sourceWebsite = '高點文化' ORDER BY name LIMIT 15;",
+  "rows": [
+    {
+      "name": "劉芳梅",
+      "sourceWebsite": "高點文化"
+    },
+    {
+      "name": "張國華",
+      "sourceWebsite": "高點文化"
+    },
+    {
+      "name": "曾志翰",
+      "sourceWebsite": "高點文化"
+    },
+    {
+      "name": "李家豪",
+      "sourceWebsite": "高點文化"
+    },
+    {
+      "name": "李欣怡",
+      "sourceWebsite": "高點文化"
+    },
+    {
+      "name": "林子昊",
+      "sourceWebsite": "高點文化"
+    },
+    {
+      "name": "王俊傑",
+      "sourceWebsite": "高點文化"
+    },
+    {
+      "name": "王志強",
+      "sourceWebsite": "高點文化"
+    },
+    {
+      "name": "許榮棋",
+      "sourceWebsite": "高點文化"
+    },
+    {
+      "name": "陳光明",
+      "sourceWebsite": "高點文化"
+    },
+    {
+      "name": "陳怡如",
+      "sourceWebsite": "高點文化"
+    },
+    {
+      "name": "黃文彬",
+      "sourceWebsite": "高點文化"
+    }
+  ],
+  "messages": [],
+  "stdout": "name\tsourceWebsite\n劉芳梅\t高點文化\n張國華\t高點文化\n曾志翰\t高點文化\n李家豪\t高點文化\n李欣怡\t高點文化\n林子昊\t高點文化\n王俊傑\t高點文化\n王志強\t高點文化\n許榮棋\t高點文化\n陳光明\t高點文化\n陳怡如\t高點文化\n黃文彬\t高點文化\n",
+  "stderr": "",
+  "execution_time_ms": 1594
+}

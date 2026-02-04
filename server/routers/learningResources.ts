@@ -20,7 +20,7 @@ export const learningResourcesRouter = router({
           category: z.string().optional(),
           limit: z.number().min(1).max(100).default(20),
           offset: z.number().min(0).default(0),
-        })
+        }).optional().default({})
       )
       .query(async ({ input }) => {
         const dbInstance = db.getDb();
@@ -48,13 +48,36 @@ export const learningResourcesRouter = router({
           .limit(input.limit)
           .offset(input.offset);
 
+        // 添加書籍和課程統計
+        const itemsWithCounts = await Promise.all(
+          results.map(async (teacher) => {
+            // 統計書籍數量（使用 author 欄位匹配）
+            const booksCount = await dbInstance
+              .select({ count: sql<number>`count(*)` })
+              .from(books)
+              .where(eq(books.author, teacher.name));
+            
+            // 統計課程數量（使用 instructor 欄位匹配）
+            const coursesCount = await dbInstance
+              .select({ count: sql<number>`count(*)` })
+              .from(courses)
+              .where(eq(courses.instructor, teacher.name));
+            
+            return {
+              ...teacher,
+              booksCount: booksCount[0]?.count || 0,
+              coursesCount: coursesCount[0]?.count || 0,
+            };
+          })
+        );
+
         const total = await dbInstance
           .select({ count: sql<number>`count(*)` })
           .from(teachers)
           .where(conditions.length > 0 ? and(...conditions) : undefined);
 
         return {
-          items: results,
+          items: itemsWithCounts,
           total: total[0]?.count || 0,
         };
       }),

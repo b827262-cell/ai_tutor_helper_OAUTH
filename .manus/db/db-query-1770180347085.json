@@ -1,0 +1,45 @@
+{
+  "query": "SELECT id, name, specialties, sourceWebsite, createdAt FROM teachers LIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, name, specialties, sourceWebsite, createdAt FROM teachers LIMIT 5;",
+  "rows": [
+    {
+      "id": "32pBc88mycVmqaJicPPx5",
+      "name": "陳義龍",
+      "specialties": "民法, 法律",
+      "sourceWebsite": "高點",
+      "createdAt": "2026-02-04 03:53:15"
+    },
+    {
+      "id": "4Z2hbLZ7bFMzy5zZ_BZEG",
+      "name": "篁月",
+      "specialties": "商事法, 法律",
+      "sourceWebsite": "高點",
+      "createdAt": "2026-02-04 03:53:17"
+    },
+    {
+      "id": "7w5zIJxXgnSmV2Alv8vPR",
+      "name": "尹崇恩",
+      "specialties": "護理",
+      "sourceWebsite": "高點",
+      "createdAt": "2026-02-04 03:53:12"
+    },
+    {
+      "id": "ammBxPcqG5O-_wojDDw7z",
+      "name": "陳敬博士",
+      "specialties": "財政學",
+      "sourceWebsite": "高點",
+      "createdAt": "2026-02-04 03:53:13"
+    },
+    {
+      "id": "b7e7OVOaYzJxaimD_kCAD",
+      "name": "陳仁易",
+      "specialties": "審計學",
+      "sourceWebsite": "高點",
+      "createdAt": "2026-02-04 03:53:23"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tname\tspecialties\tsourceWebsite\tcreatedAt\n32pBc88mycVmqaJicPPx5\t陳義龍\t民法, 法律\t高點\t2026-02-04 03:53:15\n4Z2hbLZ7bFMzy5zZ_BZEG\t篁月\t商事法, 法律\t高點\t2026-02-04 03:53:17\n7w5zIJxXgnSmV2Alv8vPR\t尹崇恩\t護理\t高點\t2026-02-04 03:53:12\nammBxPcqG5O-_wojDDw7z\t陳敬博士\t財政學\t高點\t2026-02-04 03:53:13\nb7e7OVOaYzJxaimD_kCAD\t陳仁易\t審計學\t高點\t2026-02-04 03:53:23\n",
+  "stderr": "",
+  "execution_time_ms": 1619
+}
