@@ -14,6 +14,7 @@ import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import RichTextEditor from "@/components/RichTextEditor";
+import { RichTextRenderer } from "@/components/RichTextRenderer";
 import { Loader2, ArrowLeft, ChevronDown, ChevronUp, Edit, Save, X, Check, Ban, CheckCircle2, XCircle, Scissors, Eye } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "sonner";
@@ -589,7 +590,9 @@ export default function QuestionEditor() {
                             />
                           </div>
                         ) : (
-                          <div className="text-base leading-relaxed text-gray-900 font-medium prose prose-sm max-w-none" dangerouslySetInnerHTML={{ __html: question.question }} />
+                          <div className="text-base leading-relaxed text-gray-900 font-medium">
+                            <RichTextRenderer content={question.question} />
+                          </div>
                         )}
                         
                         {/* 選項（單選/複選題默認顯示） */}
@@ -652,7 +655,9 @@ export default function QuestionEditor() {
                                     }`}>
                                       {optionLabel}
                                     </span>
-                                    <div className="text-sm leading-relaxed flex-1 prose prose-sm max-w-none" dangerouslySetInnerHTML={{ __html: option.content || option }} />
+                                     <div className="text-sm leading-relaxed flex-1">
+                                       <RichTextRenderer content={option.content || option} />
+                                     </div>
                                     <Button
                                       size="sm"
                                       variant="ghost"
@@ -690,7 +695,9 @@ export default function QuestionEditor() {
                                     }`}>
                                       {key}
                                     </span>
-                                    <div className="text-sm leading-relaxed flex-1 prose prose-sm max-w-none" dangerouslySetInnerHTML={{ __html: value }} />
+                                    <div className="text-sm leading-relaxed flex-1">
+                                      <RichTextRenderer content={value} />
+                                    </div>
                                     <Button
                                       size="sm"
                                       variant="ghost"
@@ -739,7 +746,9 @@ export default function QuestionEditor() {
                             ) : question.explanation && (
                               <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
                                 <p className="text-sm font-semibold text-blue-900 mb-2">📝 解析</p>
-                                <div className="text-sm text-blue-800 leading-relaxed prose prose-sm max-w-none" dangerouslySetInnerHTML={{ __html: question.explanation }} />
+                                <div className="text-sm text-blue-800 leading-relaxed">
+                                  <RichTextRenderer content={question.explanation} />
+                                </div>
                               </div>
                             )}
                             
@@ -1013,7 +1022,9 @@ export default function QuestionEditor() {
                 <span className="flex-shrink-0 w-8 h-8 rounded-full bg-blue-500 text-white flex items-center justify-center font-bold">
                   {previewOptionLabel}
                 </span>
-                <div className="flex-1 text-base leading-relaxed prose prose-base max-w-none" dangerouslySetInnerHTML={{ __html: previewOptionContent }} />
+                <div className="flex-1 text-base leading-relaxed">
+                  <RichTextRenderer content={previewOptionContent} />
+                </div>
               </div>
             </div>
           </div>
@@ -1043,7 +1054,9 @@ export default function QuestionEditor() {
                     {previewQuestion.questionNumberInPdf || previewQuestion.id}
                   </div>
                   <div className="flex-1">
-                    <div className="text-base leading-relaxed text-gray-900 font-medium prose prose-base max-w-none" dangerouslySetInnerHTML={{ __html: previewQuestion.question }} />
+                    <div className="text-base leading-relaxed text-gray-900 font-medium">
+                      <RichTextRenderer content={previewQuestion.question} />
+                    </div>
                   </div>
                 </div>
               </div>
@@ -1071,7 +1084,9 @@ export default function QuestionEditor() {
                           }`}>
                             {optionLabel}
                           </span>
-                          <div className="flex-1 text-base leading-relaxed prose prose-base max-w-none" dangerouslySetInnerHTML={{ __html: option.content || option }} />
+                          <div className="flex-1 text-base leading-relaxed">
+                            <RichTextRenderer content={option.content || option} />
+                          </div>
                           {isCorrect && (
                             <CheckCircle2 className="flex-shrink-0 w-5 h-5 text-green-600" />
                           )}
@@ -1097,7 +1112,9 @@ export default function QuestionEditor() {
                           }`}>
                             {key}
                           </span>
-                          <div className="flex-1 text-base leading-relaxed prose prose-base max-w-none" dangerouslySetInnerHTML={{ __html: value as string }} />
+                          <div className="flex-1 text-base leading-relaxed">
+                            <RichTextRenderer content={value as string} />
+                          </div>
                           {isCorrect && (
                             <CheckCircle2 className="flex-shrink-0 w-5 h-5 text-green-600" />
                           )}
@@ -1122,7 +1139,9 @@ export default function QuestionEditor() {
               {previewQuestion.explanation && (
                 <div className="p-6 bg-yellow-50 border-2 border-yellow-200 rounded-lg">
                   <div className="font-bold text-yellow-800 mb-3 text-lg">題目解析：</div>
-                  <div className="text-base leading-relaxed prose prose-base max-w-none" dangerouslySetInnerHTML={{ __html: previewQuestion.explanation }} />
+                  <div className="text-base leading-relaxed">
+                    <RichTextRenderer content={previewQuestion.explanation} />
+                  </div>
                 </div>
               )}
 

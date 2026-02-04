@@ -1283,3 +1283,17 @@
 - [ ] 在考題編輯頁面添加預覽功能（下一個任務）
 - [ ] 測試功能（待用戶驗證）
 - [ ] 創建 checkpoint
+
+
+## 修復考題管理頁面的 LaTeX 渲染問題（2026/02/04）
+
+### 問題描述
+- 考題管理頁面（QuestionEditor.tsx）的選項顯示 `$\hat{y}$` 而不是渲染後的數學符號
+- 需要檢查是否所有地方都使用了 RichTextRenderer
+
+### 實作步驟
+- [x] 檢查 QuestionEditor.tsx 是否使用 RichTextRenderer
+- [x] 修復選項內容的渲染邏輯（替換所有 dangerouslySetInnerHTML 為 RichTextRenderer）
+- [x] 修復題目內容和解析的渲染邏輯
+- [ ] 測試功能（待用戶驗證）
+- [ ] 創建 checkpoint
