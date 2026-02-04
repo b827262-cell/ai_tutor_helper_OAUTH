@@ -366,7 +366,7 @@ export const appRouter = router({
                     knowledgeBaseContext += `(相似度: ${(chunk.score * 100).toFixed(1)}%)\n`;
                   }
                 }
-                knowledgeBaseContext += "\n=== 請根據以上知識庫內容回答學生的問題，並明確標註出處 ===\n";
+                knowledgeBaseContext += "\n=== 請根據以上知識庫內容回答學生的問題，並明確標註出處。如果以上內容與學生的問題無關，請誠實回答『根據目前的知識庫，我找不到相關資訊』，絕對不要編造或猜測答案。===\n";
                 console.log(`[Message] Using ${vectorSearchResults.filter(r => r.score > 0.5).length} vector search results`);
               }
             }
@@ -417,7 +417,7 @@ export const appRouter = router({
                   knowledgeBaseContext += `${page.snippet}\n`;
                 }
               }
-              knowledgeBaseContext += "\n=== 請根據以上講義內容回答學生的問題，並明確標註出處（例如：「根據《115第二回_蘇威泰》第 3 頁的內容...」） ===\n";
+              knowledgeBaseContext += "\n=== 請根據以上講義內容回答學生的問題，並明確標註出處（例如：「根據《115第二回_蘇威泰》第 3 頁的內容...」）。如果以上內容與學生的問題無關，請誠實回答『根據目前的知識庫，我找不到相關資訊』，絕對不要編造或猜測答案。===\n";
               console.log(`[Message] Found ${relevantPages.length} relevant pages`);
             }
           }
@@ -425,6 +425,17 @@ export const appRouter = router({
           console.error("[Message] Knowledge base search error:", error);
         }
         } // 結束 isAdmin 檢查
+
+        // 如果是管理員但沒有找到任何知識庫內容，且問題像是在詢問特定資訊（例如老師、課程、教材等），則添加提示
+        if (isAdmin && !knowledgeBaseContext) {
+          // 檢查是否是詢問特定資訊的問題（包含老師、教授、課程、教材、講義等關鍵詞）
+          const isSpecificInfoQuery = /(老師|教授|講師|課程|教材|講義|教|主要教授|教什麼|教哪些)/i.test(input.content);
+          
+          if (isSpecificInfoQuery) {
+            console.log(`[Message] Specific info query detected but no knowledge base results found`);
+            knowledgeBaseContext = "\n\n=== 知識庫搜索結果 ===\n根據目前的知識庫，我找不到與「" + input.content + "」相關的資訊。\n\n【重要】請你誠實告訴學生「根據目前的知識庫，我找不到相關資訊」，並建議他們提供更多線索或詢問其他問題。絕對不要編造或猜測答案。===\n";
+          }
+        }
 
         // 自動搜索相關考題
         // 只有管理員才能搜索考題庫
@@ -461,6 +472,7 @@ export const appRouter = router({
 2. 知識庫是 iBrain 的專屬知識庫，不是任何其他機構的。
 3. 保持中立客觀，不批評任何補習班或教育機構。
 4. 只回答與學習相關的問題（例如：考試、課程、知識點、解題方法等），對於與學習無關的問題請禮貌地說明「抱歉，我只能回答與學習相關的問題」。
+5. **【最重要】如果知識庫中找不到相關資訊，必須誠實回答「根據目前的知識庫，我找不到相關資訊」，絕對不要編造或猜測答案。寧可承認不知道，也不要誤導學生。**
 
 **核心原則**：
 1. 先引導學生思考，而不是直接給答案
@@ -607,6 +619,7 @@ export const appRouter = router({
 2. 知識庫是 iBrain 的專屬知識庫，不是任何其他機構的。
 3. 保持中立客觀，不批評任何補習班或教育機構。
 4. 只回答與學習相關的問題（例如：考試、課程、知識點、解題方法等），對於與學習無關的問題請禮貌地說明「抱歉，我只能回答與學習相關的問題」。
+5. **【最重要】如果知識庫中找不到相關資訊，必須誠實回答「根據目前的知識庫，我找不到相關資訊」，絕對不要編造或猜測答案。寧可承認不知道，也不要誤導學生。**
 
 **專業範圍**：
 你擅長以下類科的教學（涵蓋考選部所有考科）：
