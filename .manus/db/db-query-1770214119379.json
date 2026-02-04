@@ -1,0 +1,20 @@
+{
+  "query": "SELECT COLUMN_NAME, COLUMN_TYPE, CHARACTER_MAXIMUM_LENGTH FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'question_bank_history' AND COLUMN_NAME IN ('type', 'change_type')",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT COLUMN_NAME, COLUMN_TYPE, CHARACTER_MAXIMUM_LENGTH FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'question_bank_history' AND COLUMN_NAME IN ('type', 'change_type')",
+  "rows": [
+    {
+      "COLUMN_NAME": "change_type",
+      "COLUMN_TYPE": "enum('created','updated','deleted')",
+      "CHARACTER_MAXIMUM_LENGTH": "7"
+    },
+    {
+      "COLUMN_NAME": "type",
+      "COLUMN_TYPE": "enum('multiple_choice','short_answer','essay')",
+      "CHARACTER_MAXIMUM_LENGTH": "15"
+    }
+  ],
+  "messages": [],
+  "stdout": "COLUMN_NAME\tCOLUMN_TYPE\tCHARACTER_MAXIMUM_LENGTH\nchange_type\tenum('created','updated','deleted')\t7\ntype\tenum('multiple_choice','short_answer','essay')\t15\n",
+  "stderr": "",
+  "execution_time_ms": 1500
+}

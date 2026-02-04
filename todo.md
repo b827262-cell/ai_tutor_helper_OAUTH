@@ -1648,3 +1648,18 @@
 - **問題 2**：`courses` 表不存在
   - **解決方案**：使用 SQL 直接創建 `courses` 表
 - **成果**：學習資源管理頁面現在正確顯示 37 位師資資料
+- **Checkpoint**：561bf51e
+
+
+## 修復題目編輯器無法儲存的問題（2026/02/04）
+
+### 錯誤訊息
+- `Failed query: SELECT MAX(version) as max_version FROM question_bank_history WHERE question_id = ?`
+- 發生在題目編輯器儲存時
+- 頁面：`/admin/question-editor/480010`
+
+### 實施步驟
+- [ ] 診斷錯誤原因（檢查 question_bank_history 表是否存在）
+- [ ] 修復資料庫表結構（創建或修復 question_bank_history 表）
+- [ ] 測試題目編輯和儲存功能
+- [ ] 創建 checkpoint
