@@ -1350,3 +1350,63 @@
    - 希臘字母（\alpha, \beta, \gamma 等）
    - 下標和上標（\beta_0, X^2 等）
    - 自動將圓括號轉換為花括號（LaTeX 標準語法）
+
+
+## 實作三個 LaTeX 相關功能（2026/02/04）
+
+### 功能 1：考題編輯頁面的 LaTeX 公式即時預覽 ✅ 已完成
+**目標**：在考題編輯頁面的富文本編輯器中添加即時預覽面板，讓管理員在輸入 LaTeX 公式時能立即看到渲染效果，減少語法錯誤。
+
+**實作步驟**：
+- [x] 檢查現有的富文本編輯器（Tiptap）配置
+- [x] 在編輯器下方或側邊添加即時預覽面板
+- [x] 使用 RichTextRenderer 組件渲染預覽內容
+- [x] 添加「插入 LaTeX 公式」快捷按鈕和輔助工具
+- [x] 測試功能
+
+**實作細節**：
+- 創建 LatexPreviewPanel 組件，支援展開/收起和顯示/隱藏
+- 在 QuestionEditor 中整合預覽面板，顯示在題目和解析編輯器下方
+- 自動檢測內容中是否包含 LaTeX 語法，沒有 LaTeX 時不顯示
+- 使用 RichTextRenderer 渲染，確保與實際顯示效果一致
+
+### 功能 2：批量檢測題目 LaTeX 語法錯誤 ✅ 已完成
+**目標**：實作後台工具掃描所有題目，檢測可能的 LaTeX 語法錯誤（如未閉合的括號、不支援的命令），並生成報告供管理員修正。
+
+**實作步驟**：
+- [x] 設計 LaTeX 語法檢測邏輯（檢測未閉合的括號、不支援的命令等）
+- [x] 創建後端 API 端點掃描所有題目
+- [x] 在考題管理頁面添加「檢測 LaTeX 錯誤」按鈕
+- [x] 顯示檢測結果報告（錯誤題目列表、錯誤類型、建議修正）
+- [x] 支援一鍵跳轉到錯誤題目進行編輯
+- [x] 測試功能
+
+**實作細節**：
+- 創建 latexValidator.ts 模塊，實作多種檢測邏輯
+- 檢測類型：未閉合的括號、未閉合的 $ 符號、不支援的命令、格式錯誤的環境、警告
+- 在 routers.ts 中添加 questionBank.validateLatexBatch API
+- 創建 LatexValidationReport 頁面，顯示統計數據和詳細問題列表
+- 支援篩選條件（PDF ID、分類、狀態）
+- 使用 Accordion 組件展示問題詳情，支援一鍵跳轉編輯
+
+### 功能 3：擴展 RichTextRenderer 支援進階 LaTeX 語法 ✅ 已完成
+**目標**：擴展 RichTextRenderer 支援矩陣、多行公式、化學方程式等進階 LaTeX 語法，滿足更多學科的需求。
+
+**實作步驟**：
+- [x] 研究並列出需要支援的進階 LaTeX 語法（矩陣、多行公式、化學方程式等）
+- [x] 更新 RichTextRenderer 的 LaTeX 模式匹配規則
+- [x] 添加對 `\begin{...}...\end{...}` 環境的支援
+- [x] 測試各種進階 LaTeX 語法的渲染效果
+- [x] 更新文檔說明支援的 LaTeX 語法
+
+**實作細節**：
+- 擴展 LaTeX 命令匹配：更多數學函數（sin, cos, log, lim 等）
+- 擴展希臘字母：包括變體（varepsilon, vartheta 等）和大寫字母（Gamma, Delta 等）
+- 擴展數學符號：運算符（⊕, ⊗, ⊙）、關係符號（≤, ≥, ≈, ≡）、箭頭（→, ⇒, ↔）
+- 支援字體命令：mathbb, mathcal, mathbf, mathrm 等
+- 支援 LaTeX 環境：矩陣（matrix, pmatrix, bmatrix）、分段函數（cases）、多行公式（align, gather）
+
+### 整體測試
+- [x] 測試所有三個功能的整合效果
+- [x] 確保不影響現有功能
+- [x] 創建 checkpoint

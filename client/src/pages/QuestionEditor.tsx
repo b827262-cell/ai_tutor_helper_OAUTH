@@ -15,6 +15,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import RichTextEditor from "@/components/RichTextEditor";
 import { RichTextRenderer } from "@/components/RichTextRenderer";
+import { LatexPreviewPanel } from "@/components/LatexPreviewPanel";
 import { Loader2, ArrowLeft, ChevronDown, ChevronUp, Edit, Save, X, Check, Ban, CheckCircle2, XCircle, Scissors, Eye } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "sonner";
@@ -588,6 +589,10 @@ export default function QuestionEditor() {
                               }}
                               onFocus={() => setCurrentFocusedField('question')}
                             />
+                            <LatexPreviewPanel
+                              content={editForm.question}
+                              title="題目預覽"
+                            />
                           </div>
                         ) : (
                           <div className="text-base leading-relaxed text-gray-900 font-medium">
@@ -741,6 +746,10 @@ export default function QuestionEditor() {
                                   placeholder="輸入題目解析..."
                                   className="min-h-[120px]"
                                   onFocus={() => setCurrentFocusedField('explanation')}
+                                />
+                                <LatexPreviewPanel
+                                  content={editForm.explanation}
+                                  title="解析預覽"
                                 />
                               </div>
                             ) : question.explanation && (

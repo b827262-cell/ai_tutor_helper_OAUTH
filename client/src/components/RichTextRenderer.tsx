@@ -45,12 +45,20 @@ export const RichTextRenderer: React.FC<RichTextRendererProps> = ({ content, cla
       // 匹配像 \hat{Y}, \hat(Y), \beta_0, \beta_1 等
       const latexPatterns = [
         // 匹配 \command{...} 或 \command(...)
-        /\\(hat|bar|tilde|vec|dot|ddot|frac|sqrt|sum|int|prod)[\{\(][^\}\)]+[\}\)]/g,
+        /\\(hat|bar|tilde|vec|dot|ddot|frac|sqrt|sum|int|prod|lim|log|ln|sin|cos|tan|sec|csc|cot|arcsin|arccos|arctan|sinh|cosh|tanh|exp|max|min|sup|inf|det|dim|ker|deg|gcd|lcm|mod|bmod|pmod)[\{\(][^\}\)]+[\}\)]/g,
         // 匹配希臘字母和其他符號
-        /\\(alpha|beta|gamma|delta|epsilon|theta|lambda|mu|sigma|omega|pi|tau|phi|psi|chi|rho|nu|xi|zeta|eta|kappa)/g,
+        /\\(alpha|beta|gamma|delta|epsilon|varepsilon|theta|vartheta|lambda|mu|sigma|varsigma|omega|pi|varpi|tau|phi|varphi|psi|chi|rho|varrho|nu|xi|zeta|eta|kappa|varkappa|Gamma|Delta|Theta|Lambda|Xi|Pi|Sigma|Upsilon|Phi|Psi|Omega)/g,
+        // 匹配數學運算符和關係符號
+        /\\(le|ge|ne|approx|equiv|cong|sim|simeq|propto|pm|mp|times|div|cdot|ast|star|circ|bullet|oplus|ominus|otimes|oslash|odot|cap|cup|sqcap|sqcup|vee|wedge|setminus|wr|diamond|bigtriangleup|bigtriangledown|triangleleft|triangleright|lhd|rhd|unlhd|unrhd|infty|partial|nabla|forall|exists|nexists|emptyset|varnothing|in|notin|ni|subset|subseteq|supset|supseteq|subsetneq|supsetneq|nsubseteq|nsupseteq)/g,
+        // 匹配箭頭符號
+        /\\(leftarrow|rightarrow|leftrightarrow|Leftarrow|Rightarrow|Leftrightarrow|mapsto|longmapsto|hookleftarrow|hookrightarrow|leftharpoonup|rightharpoonup|leftharpoondown|rightharpoondown|rightleftharpoons|uparrow|downarrow|updownarrow|Uparrow|Downarrow|Updownarrow|nearrow|searrow|swarrow|nwarrow)/g,
         // 匹配下標和上標（如 \beta_0, X^2）
         /\\?(beta|alpha|gamma|delta|epsilon|theta|lambda|mu|sigma|omega|pi|tau|phi|psi|chi|rho|nu|xi|zeta|eta|kappa|[A-Z])_\{?[0-9a-zA-Z]+\}?/g,
         /\\?(beta|alpha|gamma|delta|epsilon|theta|lambda|mu|sigma|omega|pi|tau|phi|psi|chi|rho|nu|xi|zeta|eta|kappa|[A-Z])\^\{?[0-9a-zA-Z]+\}?/g,
+        // 匹配 \text{...} 命令
+        /\\text\{[^\}]+\}/g,
+        // 匹配 \mathbb{...}, \mathcal{...}, \mathbf{...} 等字體命令
+        /\\(mathbb|mathcal|mathbf|mathrm|mathit|mathsf|mathtt)\{[^\}]+\}/g,
       ];
       
       // 標記已經被 $ 包裹的區域，避免重複處理
@@ -91,7 +99,19 @@ export const RichTextRenderer: React.FC<RichTextRendererProps> = ({ content, cla
         }
       }
       
-      // 步驟 3：處理 LaTeX 公式
+      // 步驟 3：處理 LaTeX 環境（如 \begin{matrix}...\end{matrix}）
+      // 自動包裹 LaTeX 環境為 $$...$$
+      const envRegex = /\\begin\{(matrix|pmatrix|bmatrix|vmatrix|Vmatrix|cases|align|aligned|gather|gathered|split|multline|equation|eqnarray)\}[\s\S]*?\\end\{\1\}/g;
+      processedContent = processedContent.replace(envRegex, (match) => {
+        // 檢查是否已經被 $ 包裹
+        const index = processedContent.indexOf(match);
+        if (isInDollarRegion(index)) {
+          return match;
+        }
+        return `$$${match}$$`;
+      });
+      
+      // 步驟 4：處理 LaTeX 公式
       const parts: React.ReactNode[] = [];
       let lastIndex = 0;
       

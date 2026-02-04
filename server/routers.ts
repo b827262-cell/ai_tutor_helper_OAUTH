@@ -4075,6 +4075,42 @@ ${answerTextContent}
         return { success: true };
       }),
 
+    // 批量檢測 LaTeX 語法錯誤
+    validateLatexBatch: protectedProcedure
+      .input(z.object({
+        pdfId: z.number().optional(),
+        category: z.string().optional(),
+        status: z.enum(["pending", "approved", "rejected"]).optional(),
+      }))
+      .query(async ({ ctx, input }) => {
+        // 檢查是否為 admin
+        if (ctx.user.role !== "admin") {
+          throw new Error("僅限管理員使用");
+        }
+
+        const { validateQuestionLatex } = await import("./latexValidator");
+        
+        // 獲取題目列表
+        const questions = await db.listQuestionsFromBank(input);
+        
+        // 檢測每個題目的 LaTeX 語法
+        const validationResults = questions.map(q => validateQuestionLatex(q));
+        
+        // 統計結果
+        const totalQuestions = validationResults.length;
+        const questionsWithErrors = validationResults.filter(r => r.hasErrors).length;
+        const questionsWithWarnings = validationResults.filter(r => r.hasWarnings).length;
+        const questionsWithIssues = validationResults.filter(r => r.hasErrors || r.hasWarnings);
+        
+        return {
+          totalQuestions,
+          questionsWithErrors,
+          questionsWithWarnings,
+          questionsWithIssues,
+          allResults: validationResults,
+        };
+      }),
+
     // 批次批准
     batchApproveQuestions: protectedProcedure
       .input(z.object({ 
