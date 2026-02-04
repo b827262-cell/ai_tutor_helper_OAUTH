@@ -23,7 +23,13 @@ export const learningResourcesRouter = router({
         }).optional().default({})
       )
       .query(async ({ input }) => {
-        const dbInstance = db.getDb();
+        const dbInstance = await db.getDb();
+        if (!dbInstance) {
+          throw new TRPCError({
+            code: 'INTERNAL_SERVER_ERROR',
+            message: 'Database connection failed',
+          });
+        }
         const conditions = [];
         
         if (input.search) {
@@ -86,7 +92,13 @@ export const learningResourcesRouter = router({
     getById: publicProcedure
       .input(z.object({ id: z.string() }))
       .query(async ({ input }) => {
-        const dbInstance = db.getDb();
+        const dbInstance = await db.getDb();
+        if (!dbInstance) {
+          throw new TRPCError({
+            code: 'INTERNAL_SERVER_ERROR',
+            message: 'Database connection failed',
+          });
+        }
         const result = await dbInstance
           .select()
           .from(teachers)
@@ -217,7 +229,13 @@ export const learningResourcesRouter = router({
         })
       )
       .query(async ({ input }) => {
-        const dbInstance = db.getDb();
+        const dbInstance = await db.getDb();
+        if (!dbInstance) {
+          throw new TRPCError({
+            code: 'INTERNAL_SERVER_ERROR',
+            message: 'Database connection failed',
+          });
+        }
         const conditions = [];
         
         if (input.search) {
@@ -260,7 +278,13 @@ export const learningResourcesRouter = router({
     getById: publicProcedure
       .input(z.object({ id: z.string() }))
       .query(async ({ input }) => {
-        const dbInstance = db.getDb();
+        const dbInstance = await db.getDb();
+        if (!dbInstance) {
+          throw new TRPCError({
+            code: 'INTERNAL_SERVER_ERROR',
+            message: 'Database connection failed',
+          });
+        }
         const result = await dbInstance
           .select()
           .from(books)
@@ -381,7 +405,13 @@ export const learningResourcesRouter = router({
         })
       )
       .query(async ({ input }) => {
-        const dbInstance = db.getDb();
+        const dbInstance = await db.getDb();
+        if (!dbInstance) {
+          throw new TRPCError({
+            code: 'INTERNAL_SERVER_ERROR',
+            message: 'Database connection failed',
+          });
+        }
         const conditions = [];
         
         if (input.search) {
@@ -428,7 +458,13 @@ export const learningResourcesRouter = router({
     getById: publicProcedure
       .input(z.object({ id: z.string() }))
       .query(async ({ input }) => {
-        const dbInstance = db.getDb();
+        const dbInstance = await db.getDb();
+        if (!dbInstance) {
+          throw new TRPCError({
+            code: 'INTERNAL_SERVER_ERROR',
+            message: 'Database connection failed',
+          });
+        }
         const result = await dbInstance
           .select()
           .from(courses)
@@ -549,7 +585,13 @@ export const learningResourcesRouter = router({
         })
       )
       .query(async ({ input }) => {
-        const dbInstance = db.getDb();
+        const dbInstance = await db.getDb();
+        if (!dbInstance) {
+          throw new TRPCError({
+            code: 'INTERNAL_SERVER_ERROR',
+            message: 'Database connection failed',
+          });
+        }
         const searchPattern = input.keywords.join("|");
         
         // 推薦書籍
