@@ -2459,73 +2459,61 @@ export const appRouter = router({
                 console.log(`  - explanation: ${q.explanation ? q.explanation.length + ' 字元' : '無'}`);
               });
               
-              // 轉換成資料庫格式並儲存
-              const savedQuestions = [];
-              const errors = [];
-              for (const q of parsedQuestions) {
-                try {
-                  console.log(`[extractQuestions] 處理題目: ${q.questionNumber}`);
-                  console.log(`  - 內容長度: ${q.content.length}`);
-                  console.log(`  - 試題評析: ${q.questionAnalysis ? q.questionAnalysis.length + ' 字元' : '無'}`);
-                  console.log(`  - 考點命中: ${q.keyPoints ? q.keyPoints.length + ' 字元' : '無'}`);
-                  console.log(`  - 答案解析: ${q.explanation ? q.explanation.length + ' 字元' : '無'}`);
-                  
-                  const createdQuestion = await db.createExamQuestion({
-                  subjectId: pdf.subjectId || 0, // 如果沒有 subjectId，使用 0
-                  year: pdf.year || new Date().getFullYear(),
-                  questionType: 'essay', // 高點考古題通常是申論題
-                  difficulty: 'medium',
-                  questionText: q.content,
-                  questionAnalysis: q.questionAnalysis,
-                  examPointReference: q.keyPoints, // 考點命中
-                  explanation: q.explanation,
-                  sourceUrl: pdf.fileUrl,
-                  pdfId: input.pdfId,
-                });
-                
-                  // 直接使用資料庫返回的完整物件
-                  savedQuestions.push(createdQuestion);
-                } catch (error: any) {
-                  const errorMsg = `題目 ${q.questionNumber} 儲存失敗: ${error.message}`;
-                  console.error(`[extractQuestions] ${errorMsg}`);
-                  errors.push(errorMsg);
-                  // 繼續處理下一題
-                }
-              }
+              // 轉換為預覽格式（不直接儲存，與 LLM 解析模式保持一致）
+              console.log(`[extractQuestions] 準備預覽數據：${parsedQuestions.length} 道題目`);
               
-              console.log(`[extractQuestions] 成功儲存 ${savedQuestions.length} 題到資料庫`);
+              const previewQuestions = parsedQuestions.map((q, index) => ({
+                number: q.questionNumber || `${index + 1}`,
+                question: q.content || "",
+                type: "essay" as const,
+                score: "",
+                correctAnswer: "",
+                hasImage: false,
+                requiresDrawing: false,
+                validationStatus: (q.content && q.questionAnalysis && q.keyPoints) 
+                  ? "valid" as const
+                  : (!q.content || q.content.length < 10)
+                    ? "incomplete" as const
+                    : "needs_review" as const,
+                validationIssues: !q.content || q.content.length < 10 
+                  ? ["題目內容不完整"]
+                  : [],
+                validationWarnings: (!q.questionAnalysis || !q.keyPoints)
+                  ? ["缺少試題評析或考點命中"]
+                  : [],
+                isValid: !!(q.content && q.questionAnalysis && q.keyPoints),
+                pdfId: input.pdfId,
+                category: pdf.category || "未分類",
+                questionAnalysis: q.questionAnalysis || "",
+                keyPoints: q.keyPoints || "",
+                explanation: q.explanation || "",
+              }));
               
-              // 計算驗證統計（使用資料庫欄位名稱）
+              // 計算驗證統計
               const validationSummary = {
-                total: savedQuestions.length,
-                valid: savedQuestions.filter(q => 
-                  q.questionText && q.questionAnalysis && q.examPointReference
-                ).length,
-                incomplete: savedQuestions.filter(q => 
-                  !q.questionText || q.questionText.length < 10
-                ).length,
-                needsReview: savedQuestions.filter(q => 
-                  q.questionText && (!q.questionAnalysis || !q.examPointReference)
-                ).length,
-                validPercentage: savedQuestions.length > 0 
-                  ? Math.round((savedQuestions.filter(q => 
-                      q.questionText && q.questionAnalysis && q.examPointReference
-                    ).length / savedQuestions.length) * 100)
+                total: previewQuestions.length,
+                valid: previewQuestions.filter(q => q.validationStatus === "valid").length,
+                incomplete: previewQuestions.filter(q => q.validationStatus === "incomplete").length,
+                needsReview: previewQuestions.filter(q => q.validationStatus === "needs_review").length,
+                validPercentage: previewQuestions.length > 0 
+                  ? Math.round((previewQuestions.filter(q => q.validationStatus === "valid").length / previewQuestions.length) * 100)
                   : 0,
               };
               
+              console.log(`[extractQuestions] 預覽數據準備完成，等待用戶確認`);
+              
               return {
                 success: true,
-                questions: savedQuestions,
-                totalQuestions: savedQuestions.length,
-                parseMethod: 'json',
-                validationSummary,
-                errors: errors.length > 0 ? errors : undefined,
-                debugInfo: {
-                  parsedQuestionsCount: parsedQuestions.length,
-                  savedQuestionsCount: savedQuestions.length,
-                  errorsCount: errors.length,
+                message: `識別到 ${parsedQuestions.length} 道考題，請確認後儲存`,
+                questionsExtracted: parsedQuestions.length,
+                previewQuestions: previewQuestions,
+                validationSummary: validationSummary,
+                pdfInfo: {
+                  id: pdf.id,
+                  title: pdf.title,
+                  category: pdf.category,
                 },
+                parseMethod: 'json',
               };
             }
           } catch (error: any) {

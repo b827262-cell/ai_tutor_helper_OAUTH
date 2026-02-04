@@ -103,7 +103,9 @@ function extractChineseNumberQuestions(fullText: string, subject: string): Parse
   const questions: ParsedQuestion[] = [];
   
   // 使用正則表達式匹配題號（一、二、三、四、等）
-  const questionPattern = /([一二三四五六七八九十百]+)、(.+?)(?=(?:[一二三四五六七八九十百]+)、.+?<table>|$)/gs;
+  // 修改：只匹配帶有 <table> 標籤的題目（高點考古題格式）
+  // 匹配模式：題號 + 題目內容 + <table> + 答案
+  const questionPattern = /([一二三四五六七八九十百]+)、([\s\S]+?)<table>([\s\S]+?)<\/table>([\s\S]+?)(?=(?:[一二三四五六七八九十百]+)、[\s\S]+?<table>|$)/g;
 
   let match;
   let matchCount = 0;
@@ -112,22 +114,23 @@ function extractChineseNumberQuestions(fullText: string, subject: string): Parse
     matchCount++;
     console.log(`[extractChineseNumberQuestions] 匹配到第 ${matchCount} 個題號: ${match[1]}`);
     const questionNumber = match[1];
-    const questionBlock = match[2];
+    const questionContent = match[2];  // 題目內容（題號到 <table> 之前）
+    const tableContent = match[3];     // <table> 內容
+    const answerContent = match[4];    // 答案內容（<table> 之後）
 
-    // 提取題目內容（從題號到表格之前）
-    const contentMatch = questionBlock.match(/^(.+?)(?=<table>|$)/s);
-    const content = contentMatch ? contentMatch[1].trim() : questionBlock.trim();
+    // 題目內容已經是題號到 <table> 之前的部分
+    const content = questionContent.trim();
 
-    // 提取試題評析
-    const analysisMatch = questionBlock.match(/<td>試題評析<\/td><td>(.+?)<\/td>/s);
+    // 從 <table> 內容中提取試題評析
+    const analysisMatch = tableContent.match(/<td>試題評析<\/td><td>([\s\S]+?)<\/td>/s);
     const questionAnalysis = analysisMatch ? cleanHtmlContent(analysisMatch[1]) : undefined;
 
-    // 提取考點命中
-    const keyPointsMatch = questionBlock.match(/<td>考點命中<\/td><td>(.+?)<\/td>/s);
+    // 從 <table> 內容中提取考點命中
+    const keyPointsMatch = tableContent.match(/<td>考點命中<\/td><td>([\s\S]+?)<\/td>/s);
     const keyPoints = keyPointsMatch ? cleanHtmlContent(keyPointsMatch[1]) : undefined;
 
-    // 提取答案（答：後的內容）
-    const answerMatch = questionBlock.match(/答：\s*\n\n(.+?)(?=\n\n[一二三四五六七八九十百]+、|$)/s);
+    // 從答案內容中提取答案（答：後的內容）
+    const answerMatch = answerContent.match(/答：\s*([\s\S]+?)(?=【版權所有|$)/s);
     const explanation = answerMatch ? answerMatch[1].trim() : undefined;
 
     console.log(`[extractChineseNumberQuestions] 題號 ${questionNumber}:`);

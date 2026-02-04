@@ -1663,3 +1663,19 @@
 - [ ] 修復資料庫表結構（創建或修復 question_bank_history 表）
 - [ ] 測試題目編輯和儲存功能
 - [ ] 創建 checkpoint
+
+
+## 修復 JSON 上傳預覽對話框儲存按鈕無作用問題## 修復 JSON 上傳解析功能（2026/02/04）
+
+### 問題描述
+- JSON 檔案上傳成功，正確解析出 2 道題目
+- 預覽對話框顯示正確的統計資訊（共 2 題，完整 2 題）
+- 但點擊「儲存標中的 0 題」按鈕沒有任何反應
+
+### 修復結果（✅ 已完成）
+- [x] 修復 jsonQuestionParser.ts 的正則表達式，確保只匹配真正的題目
+- [x] 修復 extractQuestions API 的返回結構，使 JSON 模式與 LLM 模式保持一致
+- [x] 添加 previewQuestions 和 pdfInfo 欄位
+- [x] 修改 JSON 模式為只返回預覽數據，不直接儲存（與 LLM 模式一致）
+- [x] 測試修復後的代碼（本地測試腳本成功）
+- [x] 創建 checkpoint
