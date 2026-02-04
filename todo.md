@@ -1324,3 +1324,29 @@
    - 將題目內容的 `<p>` 標籤改為 RichTextRenderer
    - 將選項內容的 `<span>` 標籤改為 RichTextRenderer
    - 將解析內容的 `<p>` 標籤改為 RichTextRenderer
+
+## 修復考試練題頁面題目的 LaTeX 渲染問題（2026/02/04）
+
+### 問題描述
+- 用戶反饋題目中的 LaTeX 語法仍然顯示為原始文字（如 `\hat(Y)`、`\beta_0`、`\beta_1`、`\epsilon`）
+- 選項已經正確渲染，但題目部分沒有正確渲染
+- 之前的修復可能沒有生效
+
+### 實作步驟
+- [x] 檢查題目渲染的實際 HTML 結構
+- [x] 診斷問題原因（檢查 RichTextRenderer 是否被調用）
+- [x] 修復問題並測試
+- [x] 創建 checkpoint
+
+### 修復內容
+1. **重寫 RichTextRenderer 組件**：
+   - 使用自定義 HTML 實體解碼函數，避免 SSR 問題
+   - 改進 LaTeX 命令識別邏輯，支援更多格式（\hat{Y}, \hat(Y), \beta_0 等）
+   - 避免重複處理已被 $ 包裹的 LaTeX 公式
+   - 從後往前替換，避免索引偏移問題
+
+2. **修復的 LaTeX 模式**：
+   - \command{...} 和 \command(...) 格式
+   - 希臘字母（\alpha, \beta, \gamma 等）
+   - 下標和上標（\beta_0, X^2 等）
+   - 自動將圓括號轉換為花括號（LaTeX 標準語法）
