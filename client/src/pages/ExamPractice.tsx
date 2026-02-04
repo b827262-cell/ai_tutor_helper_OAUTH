@@ -176,6 +176,60 @@ export default function Practice() {
     return () => clearInterval(timer);
   }, [viewMode]);
 
+  // 鍵盤快捷鍵
+  useEffect(() => {
+    if (viewMode !== "exam") return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      // 如果用戶正在輸入文字（申論題/填空題），不處理快捷鍵
+      const target = e.target as HTMLElement;
+      if (target.tagName === "INPUT" || target.tagName === "TEXTAREA") {
+        return;
+      }
+
+      // 左右鍵：切換上下題
+      if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        handlePreviousQuestion();
+      } else if (e.key === "ArrowRight") {
+        e.preventDefault();
+        handleNextQuestion();
+      }
+      // 1-5：快速選擇 A-E 選項
+      else if (["1", "2", "3", "4", "5"].includes(e.key)) {
+        e.preventDefault();
+        const optionMap: Record<string, string> = { "1": "A", "2": "B", "3": "C", "4": "D", "5": "E" };
+        const option = optionMap[e.key];
+        if (currentQuestion && (currentQuestion.questionType === "single" || currentQuestion.questionType === "multiple")) {
+          handleSelectAnswer(currentQuestion.id, option);
+        }
+      }
+      // M：標記題目
+      else if (e.key.toLowerCase() === "m") {
+        e.preventDefault();
+        if (currentQuestion) {
+          handleToggleMark(currentQuestion.id);
+        }
+      }
+      // R：清除答案（重作）
+      else if (e.key.toLowerCase() === "r") {
+        e.preventDefault();
+        if (currentQuestion) {
+          handleSelectAnswer(currentQuestion.id, "");
+          toast.success("已清除答案");
+        }
+      }
+      // G：跳到下一個標記題
+      else if (e.key.toLowerCase() === "g") {
+        e.preventDefault();
+        handleGoToNextMarked();
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [viewMode, currentQuestionIndex, userAnswers]);
+
   // 格式化時間
   const formatTime = (seconds: number) => {
     const mins = Math.floor(seconds / 60);
@@ -222,7 +276,73 @@ export default function Practice() {
     }
   };
 
-  // 標記題目
+  // 上一題
+  const handlePreviousQuestion = () => {
+    if (currentQuestionIndex > 0) {
+      setCurrentQuestionIndex(currentQuestionIndex - 1);
+    }
+  };
+
+  // 下一題
+  const handleNextQuestion = () => {
+    if (questions && currentQuestionIndex < questions.length - 1) {
+      setCurrentQuestionIndex(currentQuestionIndex + 1);
+    }
+  };
+
+  // 標記題目（切換）
+  const handleToggleMark = (questionId: number) => {
+    setUserAnswers((prev) => {
+      const newMap = new Map(prev);
+      const existing = newMap.get(questionId);
+      const newIsMarked = !existing?.isMarked;
+      newMap.set(questionId, {
+        questionId,
+        answer: existing?.answer ?? "",
+        isMarked: newIsMarked,
+      });
+      
+      // 同步到後端
+      if (practiceRecordId) {
+        submitAnswer.mutate({
+          practiceRecordId,
+          questionId,
+          userAnswer: existing?.answer ?? "",
+          isMarked: newIsMarked,
+        });
+      }
+      
+      toast.success(newIsMarked ? "已標記" : "取消標記");
+      return newMap;
+    });
+  };
+
+  // 跳到下一個標記題
+  const handleGoToNextMarked = () => {
+    if (!questions) return;
+    
+    // 從當前題目的下一題開始搜尋
+    for (let i = currentQuestionIndex + 1; i < questions.length; i++) {
+      if (userAnswers.get(questions[i].id)?.isMarked) {
+        setCurrentQuestionIndex(i);
+        toast.success(`跳到第 ${i + 1} 題（標記題）`);
+        return;
+      }
+    }
+    
+    // 如果沒有找到，從頭開始搜尋
+    for (let i = 0; i <= currentQuestionIndex; i++) {
+      if (userAnswers.get(questions[i].id)?.isMarked) {
+        setCurrentQuestionIndex(i);
+        toast.success(`跳到第 ${i + 1} 題（標記題）`);
+        return;
+      }
+    }
+    
+    toast.info("沒有標記的題目");
+  };
+
+  // 標記題目（舊版，保留兼容）
   const handleMarkQuestion = (questionId: number) => {
     setUserAnswers((prev) => {
       const newMap = new Map(prev);

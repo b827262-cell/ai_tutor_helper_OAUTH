@@ -19,6 +19,19 @@ export const RichTextRenderer: React.FC<RichTextRendererProps> = ({ content, cla
   // 解析內容，提取 LaTeX 公式和 HTML
   const renderContent = () => {
     try {
+      // 預處理：自動識別並包裹 LaTeX 語法
+      let processedContent = content;
+      
+      // 匹配常見的 LaTeX 命令（未被 $ 包裹的）
+      // 匹配像 \hat{Y}, \frac{a}{b}, \sqrt{x}, \alpha, \beta 等
+      const latexCommandRegex = /(?<!\$)\\(?:hat|bar|tilde|vec|dot|ddot|frac|sqrt|sum|int|prod|alpha|beta|gamma|delta|epsilon|theta|lambda|mu|sigma|omega|pi|tau|phi|psi|chi|rho|nu|xi|zeta|eta|kappa|le|ge|ne|approx|equiv|pm|times|div|cdot|infty|partial|nabla|forall|exists|in|subset|subseteq|cup|cap|emptyset|mathbb|mathcal|text|left|right|big|Big)\{[^}]+\}|(?<!\$)\\(?:alpha|beta|gamma|delta|epsilon|theta|lambda|mu|sigma|omega|pi|tau|phi|psi|chi|rho|nu|xi|zeta|eta|kappa|le|ge|ne|approx|equiv|pm|times|div|cdot|infty|partial|nabla|forall|exists)(?![a-zA-Z])/g;
+      
+      // 自動包裹 LaTeX 命令
+      processedContent = processedContent.replace(latexCommandRegex, (match) => {
+        // 如果已經在 $ 內，不處理
+        return `$${match}$`;
+      });
+      
       // 先處理 LaTeX 公式
       const parts: React.ReactNode[] = [];
       let lastIndex = 0;
@@ -27,10 +40,10 @@ export const RichTextRenderer: React.FC<RichTextRendererProps> = ({ content, cla
       const latexRegex = /(\$\$[\s\S]+?\$\$|\$[^\$]+?\$)/g;
       let match;
       
-      while ((match = latexRegex.exec(content)) !== null) {
+      while ((match = latexRegex.exec(processedContent)) !== null) {
         // 添加公式前的內容
         if (match.index > lastIndex) {
-          const beforeText = content.substring(lastIndex, match.index);
+          const beforeText = processedContent.substring(lastIndex, match.index);
           parts.push(
             <span key={`text-${lastIndex}`} dangerouslySetInnerHTML={{ __html: beforeText }} />
           );
@@ -60,8 +73,8 @@ export const RichTextRenderer: React.FC<RichTextRendererProps> = ({ content, cla
       }
       
       // 添加剩餘的內容
-      if (lastIndex < content.length) {
-        const remainingText = content.substring(lastIndex);
+      if (lastIndex < processedContent.length) {
+        const remainingText = processedContent.substring(lastIndex);
         parts.push(
           <span key={`text-${lastIndex}`} dangerouslySetInnerHTML={{ __html: remainingText }} />
         );
