@@ -1,0 +1,67 @@
+{
+  "query": "SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'question_bank_history' ORDER BY ORDINAL_POSITION;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'question_bank_history' ORDER BY ORDINAL_POSITION;",
+  "rows": [
+    {
+      "COLUMN_NAME": "id"
+    },
+    {
+      "COLUMN_NAME": "questionId"
+    },
+    {
+      "COLUMN_NAME": "version"
+    },
+    {
+      "COLUMN_NAME": "changeType"
+    },
+    {
+      "COLUMN_NAME": "changeDescription"
+    },
+    {
+      "COLUMN_NAME": "question"
+    },
+    {
+      "COLUMN_NAME": "type"
+    },
+    {
+      "COLUMN_NAME": "options"
+    },
+    {
+      "COLUMN_NAME": "correctAnswer"
+    },
+    {
+      "COLUMN_NAME": "explanation"
+    },
+    {
+      "COLUMN_NAME": "questionAnalysis"
+    },
+    {
+      "COLUMN_NAME": "keyPoints"
+    },
+    {
+      "COLUMN_NAME": "category"
+    },
+    {
+      "COLUMN_NAME": "tags"
+    },
+    {
+      "COLUMN_NAME": "difficulty"
+    },
+    {
+      "COLUMN_NAME": "status"
+    },
+    {
+      "COLUMN_NAME": "changedBy"
+    },
+    {
+      "COLUMN_NAME": "changedByName"
+    },
+    {
+      "COLUMN_NAME": "createdAt"
+    }
+  ],
+  "messages": [],
+  "stdout": "COLUMN_NAME\nid\nquestionId\nversion\nchangeType\nchangeDescription\nquestion\ntype\noptions\ncorrectAnswer\nexplanation\nquestionAnalysis\nkeyPoints\ncategory\ntags\ndifficulty\nstatus\nchangedBy\nchangedByName\ncreatedAt\n",
+  "stderr": "",
+  "execution_time_ms": 1622
+}

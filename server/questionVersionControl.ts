@@ -23,34 +23,34 @@ export async function saveQuestionHistory(params: SaveHistoryParams): Promise<vo
   // 獲取當前最大版本號
   const dbInstance = await db.getDb();
   const maxVersionResult = await dbInstance.execute(`
-    SELECT MAX(version) as max_version
+    SELECT MAX(version) as maxVersion
     FROM question_bank_history
-    WHERE question_id = ?
+    WHERE questionId = ?
   `, [questionId]);
 
-  const maxVersion = (maxVersionResult[0] as any)?.max_version || 0;
+  const maxVersion = (maxVersionResult[0] as any)?.maxVersion || 0;
   const newVersion = maxVersion + 1;
 
   // 插入版本歷史
   await dbInstance.execute(`
     INSERT INTO question_bank_history (
-      question_id,
+      questionId,
       version,
-      change_type,
-      change_description,
+      changeType,
+      changeDescription,
       question,
       type,
       options,
-      correct_answer,
+      correctAnswer,
       explanation,
-      question_analysis,
-      key_points,
+      questionAnalysis,
+      keyPoints,
       category,
       tags,
       difficulty,
       status,
-      changed_by,
-      changed_by_name
+      changedBy,
+      changedByName
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `, [
     questionId,
@@ -81,7 +81,7 @@ export async function getQuestionHistory(questionId: number): Promise<any[]> {
   const result = await dbInstance.execute(`
     SELECT *
     FROM question_bank_history
-    WHERE question_id = ?
+    WHERE questionId = ?
     ORDER BY version DESC
   `, [questionId]);
 
@@ -96,7 +96,7 @@ export async function getQuestionVersion(questionId: number, version: number): P
   const result = await dbInstance.execute(`
     SELECT *
     FROM question_bank_history
-    WHERE question_id = ? AND version = ?
+    WHERE questionId = ? AND version = ?
   `, [questionId, version]);
 
   return (result as any[])[0] || null;

@@ -1476,3 +1476,28 @@
 - 問題原因：SQL 查詢使用 camelCase 欄位名稱（questionId），但資料表使用 snake_case（question_id）
 - 修復方法：將 questionVersionControl.ts 中所有 SQL 查詢的欄位名稱改為 snake_case
 - 修改的欄位：questionId → question_id, changeType → change_type, changeDescription → change_description, correctAnswer → correct_answer, questionAnalysis → question_analysis, keyPoints → key_points, changedBy → changed_by, changedByName → changed_by_name
+
+
+## 再次修復題目版本控制功能的資料庫查詢錯誤（2026/02/04）
+
+### 問題描述
+- 用戶報告儲存題目仍然失敗，出現相同的錯誤訊息
+- 錯誤：「Failed query: SELECT MAX(version) as max_version FROM question_bank_history WHERE question_id = ?」
+- 之前的修復可能沒有生效
+
+### 可能原因
+1. 開發伺服器沒有正確重啟或緩存問題
+2. 用戶訪問的是生產環境，而生產環境還在使用舊版本代碼
+3. 代碼修改不完整或有其他地方也需要修復
+
+### 實作步驟
+- [x] 檢查 questionVersionControl.ts 的當前內容
+- [x] 確認修復是否已應用
+- [x] 檢查是否有其他地方也使用了錯誤的欄位名稱
+- [x] 重啟開發伺服器並測試
+- [x] 創建 checkpoint 並提醒用戶部署到生產環境
+
+### 修復內容
+- 真正的問題原因：手動創建的資料表使用 camelCase 欄位名稱，但代碼中使用了 snake_case
+- 修復方法：將 questionVersionControl.ts 中所有 SQL 查詢的欄位名稱改回 camelCase，與資料表結構一致
+- 修改的欄位：question_id → questionId, change_type → changeType, change_description → changeDescription, correct_answer → correctAnswer, question_analysis → questionAnalysis, key_points → keyPoints, changed_by → changedBy, changed_by_name → changedByName
