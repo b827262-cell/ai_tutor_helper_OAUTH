@@ -687,36 +687,36 @@ export const questionBankHistory = mysqlTable("question_bank_history", {
   id: int("id").autoincrement().primaryKey(),
   
   // 關聯的題目 ID
-  questionId: int("questionId").notNull(),
+  questionId: int("question_id").notNull(),
   
   // 版本資訊
   version: int("version").notNull(), // 版本號（從 1 開始）
-  changeType: mysqlEnum("changeType", ["created", "updated", "deleted"]).notNull(), // 變更類型
-  changeDescription: text("changeDescription"), // 變更說明
+  changeType: mysqlEnum("change_type", ["created", "updated", "deleted"]).notNull(), // 變更類型
+  changeDescription: text("change_description"), // 變更說明
   
   // 快照資料（儲存當時的完整題目資料）
   question: text("question").notNull(),
   type: mysqlEnum("type", ["multiple_choice", "short_answer", "essay"]).notNull(),
   options: json("options"),
-  correctAnswer: text("correctAnswer"),
+  correctAnswer: text("correct_answer"),
   explanation: text("explanation"),
-  questionAnalysis: text("questionAnalysis"),
-  keyPoints: text("keyPoints"),
+  questionAnalysis: text("question_analysis"),
+  keyPoints: text("key_points"),
   category: varchar("category", { length: 100 }),
   tags: json("tags"),
   difficulty: mysqlEnum("difficulty", ["easy", "medium", "hard"]).notNull(),
   status: mysqlEnum("status", ["pending", "approved", "rejected"]).notNull(),
   
   // 操作者資訊
-  changedBy: int("changedBy").notNull(), // 操作者 ID
-  changedByName: varchar("changedByName", { length: 100 }), // 操作者名稱（快照）
+  changedBy: int("changed_by").notNull(), // 操作者 ID
+  changedByName: varchar("changed_by_name", { length: 100 }), // 操作者名稱（快照）
   
   // 時間戳記
-  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
 }, (table) => ({
-  questionIdIdx: index("questionId_idx").on(table.questionId),
+  questionIdIdx: index("question_id_idx").on(table.questionId),
   versionIdx: index("version_idx").on(table.version),
-  createdAtIdx: index("createdAt_idx").on(table.createdAt),
+  createdAtIdx: index("created_at_idx").on(table.createdAt),
 }));
 
 export type QuestionBankHistory = typeof questionBankHistory.$inferSelect;

@@ -1501,3 +1501,18 @@
 - 真正的問題原因：手動創建的資料表使用 camelCase 欄位名稱，但代碼中使用了 snake_case
 - 修復方法：將 questionVersionControl.ts 中所有 SQL 查詢的欄位名稱改回 camelCase，與資料表結構一致
 - 修改的欄位：question_id → questionId, change_type → changeType, change_description → changeDescription, correct_answer → correctAnswer, question_analysis → questionAnalysis, key_points → keyPoints, changed_by → changedBy, changed_by_name → changedByName
+
+
+## 統一資料庫命名規範並重建版本歷史表（2026/02/04）
+
+### 目標
+統一資料庫命名規範，使用 Drizzle 的 `pnpm db:push` 重建 `question_bank_history` 表，確保欄位名稱與 schema 定義一致（自動轉換為 snake_case），避免未來的命名混淆。
+
+### 實作步驟
+- [ ] 備份現有的版本歷史資料（如果有）
+- [ ] 修改 `drizzle/schema.ts` 中的 `question_bank_history` 表定義，明確指定使用 snake_case 欄位名稱
+- [ ] 刪除舊的 `question_bank_history` 表
+- [ ] 使用 `pnpm db:push` 重建表結構
+- [ ] 更新 `questionVersionControl.ts` 中的 SQL 查詢，使用 snake_case 欄位名稱
+- [ ] 測試題目編輯功能
+- [ ] 創建 checkpoint
