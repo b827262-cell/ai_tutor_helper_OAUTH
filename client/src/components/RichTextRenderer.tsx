@@ -23,13 +23,16 @@ export const RichTextRenderer: React.FC<RichTextRendererProps> = ({ content, cla
       let processedContent = content;
       
       // 匹配常見的 LaTeX 命令（未被 $ 包裹的）
-      // 匹配像 \hat{Y}, \frac{a}{b}, \sqrt{x}, \alpha, \beta 等
-      const latexCommandRegex = /(?<!\$)\\(?:hat|bar|tilde|vec|dot|ddot|frac|sqrt|sum|int|prod|alpha|beta|gamma|delta|epsilon|theta|lambda|mu|sigma|omega|pi|tau|phi|psi|chi|rho|nu|xi|zeta|eta|kappa|le|ge|ne|approx|equiv|pm|times|div|cdot|infty|partial|nabla|forall|exists|in|subset|subseteq|cup|cap|emptyset|mathbb|mathcal|text|left|right|big|Big)\{[^}]+\}|(?<!\$)\\(?:alpha|beta|gamma|delta|epsilon|theta|lambda|mu|sigma|omega|pi|tau|phi|psi|chi|rho|nu|xi|zeta|eta|kappa|le|ge|ne|approx|equiv|pm|times|div|cdot|infty|partial|nabla|forall|exists)(?![a-zA-Z])/g;
+      // 匹配像 \hat{Y}, \hat(Y), \frac{a}{b}, \sqrt{x}, \alpha, \beta 等
+      // 支援花括號 {} 和圓括號 () 兩種格式
+      const latexCommandRegex = /(?<!\$)\\(?:hat|bar|tilde|vec|dot|ddot|frac|sqrt|sum|int|prod|alpha|beta|gamma|delta|epsilon|theta|lambda|mu|sigma|omega|pi|tau|phi|psi|chi|rho|nu|xi|zeta|eta|kappa|le|ge|ne|approx|equiv|pm|times|div|cdot|infty|partial|nabla|forall|exists|in|subset|subseteq|cup|cap|emptyset|mathbb|mathcal|text|left|right|big|Big)[\{\(][^\}\)]+[\}\)]|(?<!\$)\\(?:alpha|beta|gamma|delta|epsilon|theta|lambda|mu|sigma|omega|pi|tau|phi|psi|chi|rho|nu|xi|zeta|eta|kappa|le|ge|ne|approx|equiv|pm|times|div|cdot|infty|partial|nabla|forall|exists)(?![a-zA-Z])/g;
       
-      // 自動包裹 LaTeX 命令
+      // 自動包裹 LaTeX 命令，並將圓括號轉換為花括號
       processedContent = processedContent.replace(latexCommandRegex, (match) => {
         // 如果已經在 $ 內，不處理
-        return `$${match}$`;
+        // 將圓括號 () 轉換為花括號 {}
+        const normalized = match.replace(/\(/g, '{').replace(/\)/g, '}');
+        return `$${normalized}$`;
       });
       
       // 先處理 LaTeX 公式

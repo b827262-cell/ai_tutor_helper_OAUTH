@@ -970,7 +970,10 @@ export default function Practice() {
 
                               {/* 題目內容 */}
                               <div className="mb-4">
-                                <p className="text-foreground whitespace-pre-wrap">{q.questionText}</p>
+                                <RichTextRenderer 
+                                  content={q.questionText} 
+                                  className="text-foreground"
+                                />
                                 {q.stemImage && (
                                   <div className="mt-4">
                                     <img 
@@ -1011,7 +1014,10 @@ export default function Practice() {
                                           <span className="inline-flex items-center justify-center w-6 h-6 rounded bg-background border border-border font-semibold flex-shrink-0">
                                             {key}
                                           </span>
-                                          <span className="flex-1">{value}</span>
+                                          <RichTextRenderer 
+                                            content={value || ''} 
+                                            className="flex-1"
+                                          />
                                           {isCorrectAnswer && (
                                             <CheckCircle2 className="w-5 h-5 flex-shrink-0" />
                                           )}
@@ -1041,7 +1047,10 @@ export default function Practice() {
                               {q.explanation && (
                                 <div className="p-4 rounded-lg bg-blue-500/5 border border-blue-500/20">
                                   <p className="text-sm font-semibold text-blue-400 mb-2">解析</p>
-                                  <p className="text-sm text-muted-foreground whitespace-pre-wrap">{q.explanation}</p>
+                                  <RichTextRenderer 
+                                    content={q.explanation} 
+                                    className="text-sm text-muted-foreground"
+                                  />
                                 </div>
                               )}
                             </div>

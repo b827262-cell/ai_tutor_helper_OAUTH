@@ -1297,3 +1297,30 @@
 - [x] 修復題目內容和解析的渲染邏輯
 - [ ] 測試功能（待用戶驗證）
 - [ ] 創建 checkpoint
+
+
+## 修復考試練題頁面的題目 LaTeX 渲染問題（2026/02/04）✅ 已完成
+
+### 問題描述
+- 考試練題頁面（ExamPractice.tsx）的題目顯示 `\hat(Y)` 而不是正確的數學符號
+- 選項已經正確渲染，但題目部分還沒有使用 RichTextRenderer
+
+### 實作步驟
+- [x] 檢查 ExamPractice.tsx 中題目的渲染邏輯
+- [x] 確認題目是否使用 RichTextRenderer
+- [x] 修復題目顯示為 RichTextRenderer
+- [x] 更新 RichTextRenderer 支援圓括號 LaTeX 語法
+- [x] 修復成績結果頁面的渲染
+- [x] 測試功能
+- [x] 創建 checkpoint
+
+### 修復內容
+1. **更新 RichTextRenderer 支援圓括號 LaTeX 語法**：
+   - 修改正則表達式，支援 `\hat(Y)` 和 `\hat{Y}` 兩種格式
+   - 自動將圓括號轉換為花括號（LaTeX 標準語法）
+   - 自動包裹未被 `$` 包裹的 LaTeX 命令
+
+2. **修復成績結果頁面的渲染**：
+   - 將題目內容的 `<p>` 標籤改為 RichTextRenderer
+   - 將選項內容的 `<span>` 標籤改為 RichTextRenderer
+   - 將解析內容的 `<p>` 標籤改為 RichTextRenderer
