@@ -1452,3 +1452,27 @@
 - [ ] 測試所有三個功能的整合效果
 - [ ] 確保不影響現有功能
 - [ ] 創建 checkpoint
+
+
+## 修復題目版本控制功能的資料庫查詢錯誤（2026/02/04）
+
+### 問題描述
+- 用戶編輯題目時出現錯誤：「Failed query: SELECT MAX(version) as maxVersion FROM question_bank_history WHERE questionId = ?」
+- 系統嘗試保存版本歷史時資料庫查詢失敗
+
+### 可能原因
+1. 資料表 `question_bank_history` 不存在或結構不正確
+2. 欄位名稱不一致（camelCase vs snake_case）
+3. 資料表權限問題
+
+### 實作步驟
+- [x] 檢查資料表 `question_bank_history` 是否存在
+- [x] 檢查資料表結構是否與 schema.ts 一致
+- [x] 修復資料表結構或代碼
+- [x] 測試題目編輯功能
+- [x] 創建 checkpoint
+
+### 修復內容
+- 問題原因：SQL 查詢使用 camelCase 欄位名稱（questionId），但資料表使用 snake_case（question_id）
+- 修復方法：將 questionVersionControl.ts 中所有 SQL 查詢的欄位名稱改為 snake_case
+- 修改的欄位：questionId → question_id, changeType → change_type, changeDescription → change_description, correctAnswer → correct_answer, questionAnalysis → question_analysis, keyPoints → key_points, changedBy → changed_by, changedByName → changed_by_name
