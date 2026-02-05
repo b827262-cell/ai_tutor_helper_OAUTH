@@ -20,6 +20,12 @@ interface JsonDocument {
 interface ParsedQuestion {
   questionNumber: string;
   content: string;
+  type?: 'multiple_choice' | 'essay'; // 題目類型
+  optionA?: string; // 選項 A
+  optionB?: string; // 選項 B
+  optionC?: string; // 選項 C
+  optionD?: string; // 選項 D
+  optionE?: string; // 選項 E
   questionAnalysis?: string;
   keyPoints?: string;
   explanation?: string;
@@ -160,16 +166,17 @@ function extractChineseNumberQuestions(fullText: string, subject: string): Parse
 function extractArabicNumberQuestions(fullText: string, subject: string): ParsedQuestion[] {
   const questions: ParsedQuestion[] = [];
   
-  // 匹配模式：\n數字. 題目內容 + 選項 (A)(B)(C)(D)
+  // 匹配模式：\n數字. 題目內容 + 選項 (A)(B)(C)(D)(E)
   // 支援兩種格式：
   //   1. 有句點："1. 題目..."
   //   2. 無句點："22 題目..."
-  // 修改：使用更明確的匹配模式，匹配換行符號 + 題號 + 題目內容
-  const questionPattern = /\n+(\d+)\.?\s+([^\n]+(?:\n(?!\d+\.?\s)[^\n]+)*)/g;
+  // 使用 lookahead 匹配下一個題號或文末
+  const questionPattern = /\n+(\d+)\.?\s+([\s\S]+?)(?=\n+\d+\.?\s+|$)/g;
 
   let match;
   let matchCount = 0;
   console.log('[extractArabicNumberQuestions] 開始正則匹配...');
+  
   while ((match = questionPattern.exec(fullText)) !== null) {
     matchCount++;
     const questionNumber = match[1];
@@ -177,19 +184,47 @@ function extractArabicNumberQuestions(fullText: string, subject: string): Parsed
     
     console.log(`[extractArabicNumberQuestions] 匹配到第 ${matchCount} 個題號: ${questionNumber}`);
     console.log(`[extractArabicNumberQuestions] 題目區塊長度: ${questionBlock.length}`);
-    console.log(`[extractArabicNumberQuestions] 題目區塊前 100 字元: ${questionBlock.substring(0, 100)}`);
+    console.log(`[extractArabicNumberQuestions] 題目區塊前 200 字元: ${questionBlock.substring(0, 200)}`);
 
     // 提取題目內容（從開始到第一個選項之前）
-    const contentMatch = questionBlock.match(/^(.+?)(?=\n\(A\))/s);
+    const contentMatch = questionBlock.match(/^([\s\S]+?)(?=\n\s*\([A-E]\))/s);
     const content = contentMatch ? contentMatch[1].trim() : questionBlock;
+
+    // 提取選項（如果有）
+    const optionAMatch = questionBlock.match(/\(A\)\s*([^\n]+(?:\n(?!\([B-E]\))[^\n]+)*)/s);
+    const optionBMatch = questionBlock.match(/\(B\)\s*([^\n]+(?:\n(?!\([C-E]\))[^\n]+)*)/s);
+    const optionCMatch = questionBlock.match(/\(C\)\s*([^\n]+(?:\n(?!\([D-E]\))[^\n]+)*)/s);
+    const optionDMatch = questionBlock.match(/\(D\)\s*([^\n]+(?:\n(?!\(E\))[^\n]+)*)/s);
+    const optionEMatch = questionBlock.match(/\(E\)\s*([^\n]+)/s);
+
+    const optionA = optionAMatch ? optionAMatch[1].trim() : undefined;
+    const optionB = optionBMatch ? optionBMatch[1].trim() : undefined;
+    const optionC = optionCMatch ? optionCMatch[1].trim() : undefined;
+    const optionD = optionDMatch ? optionDMatch[1].trim() : undefined;
+    const optionE = optionEMatch ? optionEMatch[1].trim() : undefined;
+
+    // 判斷題目類型：如果有選項則為選擇題，否則為申論題
+    const type = (optionA || optionB || optionC || optionD || optionE) ? 'multiple_choice' : 'essay';
 
     console.log(`[extractArabicNumberQuestions] 題號 ${questionNumber}:`);
     console.log(`  - 內容: ${content.substring(0, 100)}...`);
     console.log(`  - 內容長度: ${content.length}`);
+    console.log(`  - 題目類型: ${type}`);
+    console.log(`  - 選項 A: ${optionA ? optionA.substring(0, 50) + '...' : '無'}`);
+    console.log(`  - 選項 B: ${optionB ? optionB.substring(0, 50) + '...' : '無'}`);
+    console.log(`  - 選項 C: ${optionC ? optionC.substring(0, 50) + '...' : '無'}`);
+    console.log(`  - 選項 D: ${optionD ? optionD.substring(0, 50) + '...' : '無'}`);
+    console.log(`  - 選項 E: ${optionE ? optionE.substring(0, 50) + '...' : '無'}`);
 
     questions.push({
       questionNumber,
       content,
+      type,
+      optionA,
+      optionB,
+      optionC,
+      optionD,
+      optionE,
       subject,
     });
   }
