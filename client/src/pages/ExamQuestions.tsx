@@ -449,7 +449,7 @@ export default function ExamQuestions() {
     e.preventDefault();
     
     // 檢查不同模式的檔案選擇
-    if (uploadMode === 'single' && selectedFiles.length === 0 && !jsonFile) {
+    if (uploadMode === 'single' && selectedFiles.length === 0 && jsonFiles.length === 0) {
       toast.error("請選擇至少一個 PDF 文件或 JSON 文件");
       return;
     }
@@ -774,7 +774,6 @@ export default function ExamQuestions() {
             keepOriginalPdf: true,
             autoExtractInfo, // 啟用自動提取資訊
             relatedExamPdfId: pdfType === 'answer' ? relatedExamPdfId : undefined, // 如果是答案，傳遞關聯的試卷 ID
-            jsonContent, // JSON 內容（可選，用於 JSON 優先解析）
           });
           
           // 更新狀態為成功
