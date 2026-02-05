@@ -1171,6 +1171,10 @@ export const appRouter = router({
           }
         }
 
+        // 在 AI 回答最下方添加版本標記（用於驗證是否為最新版本）
+        const versionTag = "\n\n---\n\n<sub>🔖 v4.0 | " + new Date().toISOString().slice(0, 16).replace('T', ' ') + "</sub>";
+        aiResponse = aiResponse + versionTag;
+        
         // 儲存AI回應（包含 token 統計）
         const assistantMessageId = await db.createMessage({
           conversationId: input.conversationId,
