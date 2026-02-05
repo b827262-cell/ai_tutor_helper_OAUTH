@@ -426,14 +426,65 @@ export const appRouter = router({
         }
         } // 結束 isAdmin 檢查
 
-        // 如果是管理員但沒有找到任何知識庫內容，且問題像是在詢問特定資訊（例如老師、課程、教材等），則添加提示
-        if (isAdmin && !knowledgeBaseContext) {
+        // 自動搜索老師資料庫（當問題包含老師相關關鍵詞時）
+        let teacherContext = "";
+        if (isAdmin) {
+          const isTeacherQuery = /(老師|教授|講師|師資|教什麼|教哪些|主要教授)/i.test(input.content);
+          
+          if (isTeacherQuery) {
+            try {
+              console.log(`[Message] Searching teacher database for: "${input.content}"`);
+              
+              // 提取老師名字（簡單的正則匹配）
+              const teacherNameMatch = input.content.match(/([\u4e00-\u9fa5]{2,4})(老師|教授|講師)?/);
+              const searchTerm = teacherNameMatch ? teacherNameMatch[1] : input.content;
+              
+              // 調用老師搜尋 API
+              const dbInstance = await db.getDb();
+              if (dbInstance) {
+                const teacherResults = await dbInstance
+                  .select()
+                  .from((await import('../../drizzle/schema')).teachers)
+                  .where(
+                    (await import('drizzle-orm')).or(
+                      (await import('drizzle-orm')).like((await import('../../drizzle/schema')).teachers.name, `%${searchTerm}%`),
+                      (await import('drizzle-orm')).like((await import('../../drizzle/schema')).teachers.aliases, `%${searchTerm}%`)
+                    )
+                  )
+                  .limit(5);
+                
+                if (teacherResults.length > 0) {
+                  teacherContext = "\n\n=== 師資資料庫搜索結果 ===\n";
+                  for (const teacher of teacherResults) {
+                    teacherContext += `\n【老師】${teacher.name}${teacher.aliases ? ` (${teacher.aliases})` : ''}\n`;
+                    teacherContext += `【專長科目】${teacher.specialties || '未提供'}\n`;
+                    teacherContext += `【教學類別】${teacher.categories || '未提供'}\n`;
+                    if (teacher.description) {
+                      teacherContext += `【簡介】${teacher.description}\n`;
+                    }
+                    if (teacher.website) {
+                      teacherContext += `【網站】${teacher.website}\n`;
+                    }
+                    teacherContext += "\n";
+                  }
+                  teacherContext += "=== 請根據以上師資資料回答學生的問題，並提供準確的資訊。如果學生詢問的老師不在以上列表中，請誠實告訴學生「根據目前的師資資料庫，我找不到相關資訊」。===\n";
+                  console.log(`[Message] Found ${teacherResults.length} teachers`);
+                }
+              }
+            } catch (error) {
+              console.error("[Message] Teacher database search error:", error);
+            }
+          }
+        }
+        
+        // 如果是管理員但沒有找到任何知識庫內容或老師資料，且問題像是在詢問特定資訊，則添加提示
+        if (isAdmin && !knowledgeBaseContext && !teacherContext) {
           // 檢查是否是詢問特定資訊的問題（包含老師、教授、課程、教材、講義等關鍵詞）
           const isSpecificInfoQuery = /(老師|教授|講師|課程|教材|講義|教|主要教授|教什麼|教哪些)/i.test(input.content);
           
           if (isSpecificInfoQuery) {
-            console.log(`[Message] Specific info query detected but no knowledge base results found`);
-            knowledgeBaseContext = "\n\n=== 知識庫搜索結果 ===\n根據目前的知識庫，我找不到與「" + input.content + "」相關的資訊。\n\n【重要】請你誠實告訴學生「根據目前的知識庫，我找不到相關資訊」，並建議他們提供更多線索或詢問其他問題。絕對不要編造或猜測答案。===\n";
+            console.log(`[Message] Specific info query detected but no knowledge base or teacher results found`);
+            knowledgeBaseContext = "\n\n=== 搜索結果 ===\n根據目前的知識庫和師資資料庫，我找不到與「" + input.content + "」相關的資訊。\n\n【重要】請你誠實告訴學生「根據目前的資料庫，我找不到相關資訊」，並建議他們提供更多線索或詢問其他問題。絕對不要編造或猜測答案。===\n";
           }
         }
 
@@ -805,6 +856,14 @@ export const appRouter = router({
               messages.push({
                 role: "user" as const,
                 content: knowledgeBaseContext,
+              });
+            }
+            
+            // 如果有老師資料，加入 context
+            if (teacherContext) {
+              messages.push({
+                role: "user" as const,
+                content: teacherContext,
               });
             }
 
@@ -2454,6 +2513,9 @@ export const appRouter = router({
                 console.log(`[extractQuestions] 題目 ${i + 1}:`);
                 console.log(`  - 題號: ${q.questionNumber}`);
                 console.log(`  - 內容長度: ${q.content ? q.content.length : 0}`);
+                console.log(`  - 題目類型: ${q.type || '未設定'}`);
+                console.log(`  - 選項 A: ${q.optionA ? '有' : '無'}`);
+                console.log(`  - 選項 B: ${q.optionB ? '有' : '無'}`);
                 console.log(`  - questionAnalysis: ${q.questionAnalysis ? q.questionAnalysis.length + ' 字元' : '無'}`);
                 console.log(`  - keyPoints: ${q.keyPoints ? q.keyPoints.length + ' 字元' : '無'}`);
                 console.log(`  - explanation: ${q.explanation ? q.explanation.length + ' 字元' : '無'}`);
@@ -2465,7 +2527,7 @@ export const appRouter = router({
               const previewQuestions = parsedQuestions.map((q, index) => ({
                 number: q.questionNumber || `${index + 1}`,
                 question: q.content || "",
-                type: q.type || "essay" as const, // 使用解析器返回的類型
+                type: (q.type || "essay") as "multiple_choice" | "short_answer" | "essay", // 使用解析器返回的類型
                 score: "",
                 correctAnswer: "",
                 optionA: q.optionA || "", // 選項 A
