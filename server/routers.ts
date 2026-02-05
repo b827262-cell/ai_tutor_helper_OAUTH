@@ -294,6 +294,9 @@ export const appRouter = router({
         // 如果有附件，提取內容並加入上下文
         let fileContext = "";
         let imageAttachments: { url: string; fileName: string }[] = [];
+        
+        // 檢查是否為老師相關問題（在最外層定義，確保作用域正確）
+        const isTeacherQuery = /(老師|教授|講師|師資|教什麼|教哪些|主要教授)/i.test(input.content);
         if (input.attachments && input.attachments.length > 0) {
           for (const attachment of input.attachments) {
             const file = await db.getFileById(attachment.fileId);
@@ -429,7 +432,7 @@ export const appRouter = router({
         // 自動搜索老師資料庫（當問題包含老師相關關鍵詞時）
         let teacherContext = "";
         // 移除 isAdmin 限制，讓所有用戶都能搜尋老師資料
-        const isTeacherQuery = /(老師|教授|講師|師資|教什麼|教哪些|主要教授)/i.test(input.content);
+        // isTeacherQuery 已在最外層定義
           
           if (isTeacherQuery) {
             try {
@@ -457,6 +460,7 @@ export const appRouter = router({
                 console.log(`[老師搜尋] 資料庫查詢完成，結果數量: ${teacherResults.length}`);
                 
                 if (teacherResults.length > 0) {
+                  // 建立 teacherContext 給 AI
                   teacherContext = "\n\n=== 師資資料庫搜索結果 ===\n";
                   for (const teacher of teacherResults) {
                     teacherContext += `\n【老師】${teacher.name}${teacher.aliases ? ` (${teacher.aliases})` : ''}\n`;
@@ -470,10 +474,18 @@ export const appRouter = router({
                     }
                     teacherContext += "\n";
                   }
-                  teacherContext += "=== 請根據以上師資資料回答學生的問題，並提供準確的資訊。如果學生詢問的老師不在以上列表中，請誠實告訴學生「根據目前的師資資料庫，我找不到相關資訊」。===\n";
+                  teacherContext += "\n\n【重要指示】\n";
+                  teacherContext += "1. 你必須在回答開頭顯示：「［資料庫搜尋］ 找到 " + teacherResults.length + " 筆老師資料：" + teacherResults.map(t => `${t.name}（${t.specialties}）`).join('、') + "」\n";
+                  teacherContext += "2. 然後根據以上資料回答學生的問題。\n";
+                  teacherContext += "3. 如果學生詢問的老師不在以上列表中，必須誠實告訴學生「根據目前的師資資料庫，我找不到相關資訊」。\n";
+                  teacherContext += "4. 絕對禁止編造、猜測或假設任何資訊！\n";
                   console.log(`[老師搜尋] 找到 ${teacherResults.length} 筆老師資料`);
                   console.log(`[老師搜尋] teacherContext 已建立，長度: ${teacherContext.length} 字元`);
                   console.log(`[老師搜尋] 老師名單: ${teacherResults.map(t => t.name).join(', ')}`);
+                } else {
+                  // 沒有找到老師資料，也要顯示調試訊息
+                  teacherContext = "\n\n【資料庫搜尋】搜尋關鍵詞：" + searchTerm + "，找到 0 筆老師資料。\n\n【重要指示】你必須在回答開頭顯示：「［資料庫搜尋］ 搜尋關鍵詞：" + searchTerm + "，找到 0 筆資料。抱歉，根據目前的師資資料庫，我找不到相關資訊。」\n\n絕對禁止編造、猜測或假設任何資訊！\n";
+                  console.log(`[老師搜尋] 未找到老師資料，搜尋關鍵詞: ${searchTerm}`);
                 }
               }
             } catch (error) {
@@ -832,14 +844,7 @@ export const appRouter = router({
               },
             ];
             
-            // 如果有老師搜尋結果，添加為獨立的 system 訊息
-            if (teacherContext) {
-              messages.push({
-                role: "system" as const,
-                content: teacherContext,
-              });
-              console.log(`[訊息構建] 已添加 teacherContext，長度: ${teacherContext.length}`);
-            }
+            // 移除重複的 system 訊息，teacherContext 將在後面作為 user 訊息添加
             
             // 如果有知識庫搜尋結果，添加為獨立的 system 訊息
             if (knowledgeBaseContext) {
@@ -876,20 +881,31 @@ export const appRouter = router({
               });
             }
 
-            // 如果有相關講義，加入 context
-            if (knowledgeBaseContext) {
-              messages.push({
-                role: "user" as const,
-                content: knowledgeBaseContext,
-              });
-            }
+            // 移除重複的 knowledgeBaseContext，已在前面作為 system 訊息添加
             
-            // 如果有老師資料，加入 context
+            // 如果有老師資料，直接附加到用戶的最後一條訊息
             if (teacherContext) {
-              messages.push({
-                role: "user" as const,
-                content: teacherContext,
-              });
+              const lastMessage = messages[messages.length - 1] as any;
+              if (lastMessage && lastMessage.role === 'user') {
+                // 如果最後一條是 user 訊息，直接附加
+                if (typeof lastMessage.content === 'string') {
+                  lastMessage.content += "\n\n" + teacherContext;
+                } else if (Array.isArray(lastMessage.content)) {
+                  // 如果是 multimodal 格式，找到 text 部分附加
+                  const textPart = lastMessage.content.find((part: any) => part.type === 'text');
+                  if (textPart) {
+                    textPart.text += "\n\n" + teacherContext;
+                  }
+                }
+                console.log(`[訊息構建] 已將 teacherContext 附加到用戶訊息，長度: ${teacherContext.length}`);
+              } else {
+                // 如果最後一條不是 user 訊息，創建新的 user 訊息
+                messages.push({
+                  role: "user" as const,
+                  content: teacherContext,
+                });
+                console.log(`[訊息構建] 已創建新的 user 訊息包含 teacherContext，長度: ${teacherContext.length}`);
+              }
             }
 
             // 如果有相關考題，加入 context

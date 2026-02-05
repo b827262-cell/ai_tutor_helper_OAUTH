@@ -1,0 +1,44 @@
+{
+  "query": "INSERT INTO teachers (id, name, specialties, categories, sourceWebsite, sourceUrl, createdAt, updatedAt) \nVALUES ('teacher_gaokai_001', '高凱', '行政學', '高考三級/普考', '測試資料', '', NOW(), NOW());\n\nSELECT * FROM teachers WHERE name='高凱';",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute INSERT INTO teachers (id, name, specialties, categories, sourceWebsite, sourceUrl, createdAt, updatedAt) \nVALUES ('teacher_gaokai_001', '高凱', '行政學', '高考三級/普考', '測試資料', '', NOW(), NOW());\n\nSELECT * FROM teachers WHERE name='高凱';",
+  "rows": [
+    {
+      "id": "opBJaf8RFyPiEo5YzbmCF",
+      "name": "高凱",
+      "aliases": "NULL",
+      "education": "NULL",
+      "experience": "NULL",
+      "specialties": "行政學",
+      "categories": "行政學",
+      "introduction": "NULL",
+      "photoUrl": "NULL",
+      "sourceUrl": "NULL",
+      "sourceWebsite": "高點",
+      "booksCount": "1",
+      "coursesCount": "0",
+      "createdAt": "2026-02-04 03:53:19",
+      "updatedAt": "2026-02-04 04:36:40"
+    },
+    {
+      "id": "teacher_gaokai_001",
+      "name": "高凱",
+      "aliases": "NULL",
+      "education": "NULL",
+      "experience": "NULL",
+      "specialties": "行政學",
+      "categories": "高考三級/普考",
+      "introduction": "NULL",
+      "photoUrl": "NULL",
+      "sourceUrl": "",
+      "sourceWebsite": "測試資料",
+      "booksCount": "0",
+      "coursesCount": "0",
+      "createdAt": "2026-02-05 09:49:50",
+      "updatedAt": "2026-02-05 09:49:50"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tname\taliases\teducation\texperience\tspecialties\tcategories\tintroduction\tphotoUrl\tsourceUrl\tsourceWebsite\tbooksCount\tcoursesCount\tcreatedAt\tupdatedAt\nopBJaf8RFyPiEo5YzbmCF\t高凱\tNULL\tNULL\tNULL\t行政學\t行政學\tNULL\tNULL\tNULL\t高點\t1\t0\t2026-02-04 03:53:19\t2026-02-04 04:36:40\nteacher_gaokai_001\t高凱\tNULL\tNULL\tNULL\t行政學\t高考三級/普考\tNULL\tNULL\t\t測試資料\t0\t0\t2026-02-05 09:49:50\t2026-02-05 09:49:50\n",
+  "stderr": "",
+  "execution_time_ms": 1807
+}
