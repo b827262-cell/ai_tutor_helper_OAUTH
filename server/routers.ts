@@ -917,9 +917,79 @@ export const appRouter = router({
               });
             }
 
-            const response = await invokeLLM({ messages });
-            const content = response.choices[0]?.message?.content;
-            aiResponse = typeof content === 'string' ? content : "抱歉，我無法生成回應。";
+            // 如果有老師搜尋結果，使用結構化輸出強制約束
+            let response;
+            if (isTeacherQuery && teacherContext) {
+              console.log(`[結構化輸出] 使用 JSON Schema 強制約束 AI 回答`);
+              response = await invokeLLM({
+                messages,
+                response_format: {
+                  type: "json_schema",
+                  json_schema: {
+                    name: "teacher_query_response",
+                    strict: true,
+                    schema: {
+                      type: "object",
+                      properties: {
+                        searchResults: {
+                          type: "object",
+                          description: "資料庫搜尋結果",
+                          properties: {
+                            found: {
+                              type: "boolean",
+                              description: "是否找到老師資料"
+                            },
+                            teachers: {
+                              type: "array",
+                              description: "找到的老師名單和專長",
+                              items: {
+                                type: "string"
+                              }
+                            }
+                          },
+                          required: ["found", "teachers"],
+                          additionalProperties: false
+                        },
+                        answer: {
+                          type: "string",
+                          description: "給學生的回答，必須基於 searchResults 中的資料"
+                        }
+                      },
+                      required: ["searchResults", "answer"],
+                      additionalProperties: false
+                    }
+                  }
+                }
+              });
+              
+              const content = response.choices[0]?.message?.content;
+              if (content) {
+                try {
+                  const parsed = JSON.parse(content);
+                  console.log(`[結構化輸出] 解析結果:`, parsed);
+                  
+                  // 將搜尋結果顯示在回答開頭
+                  let debugInfo = "\n\n🔍 [資料庫搜尋] ";
+                  if (parsed.searchResults.found && parsed.searchResults.teachers.length > 0) {
+                    debugInfo += `找到 ${parsed.searchResults.teachers.length} 筆老師資料：${parsed.searchResults.teachers.join('、')}\n\n`;
+                  } else {
+                    debugInfo += "未找到老師資料\n\n";
+                  }
+                  
+                  aiResponse = debugInfo + parsed.answer;
+                } catch (error) {
+                  console.error(`[結構化輸出] JSON 解析失敗:`, error);
+                  aiResponse = content;
+                }
+              } else {
+                aiResponse = "抱歉，我無法生成回應。";
+              }
+            } else {
+              // 沒有老師搜尋結果，使用正常回答
+              response = await invokeLLM({ messages });
+              const content = response.choices[0]?.message?.content;
+              aiResponse = typeof content === 'string' ? content : "抱歉，我無法生成回應。";
+            }
             
             // 記錄 token 使用量
             tokenUsage = response.usage || { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 };
