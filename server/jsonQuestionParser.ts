@@ -274,11 +274,23 @@ export function extractTitleFromJson(jsonContent: string | JsonDocument): string
       return '';
     }
     
-    // 嘗試匹配常見的標題格式：
-    // 1. 「114高點・高上公職 高普考國分詳解 - 國文(作文與測驗)」
-    // 2. 「115年公務人員初等考試 - 統計學大意」
-    // 3. 「114高點・高上公職」
-    // 4. # 《地方政府與政治》
+    // 嘗試匹配常見的標題格式（優先順序從高到低）：
+    // 1. # 《地方政府與政治》 → 「地方政府與政治」（最優先）
+    // 2. 「114高點・高上公職 高普考國分詳解 - 國文(作文與測驗)」
+    // 3. 「115年公務人員初等考試 - 統計學大意」
+    // 4. 從考點命中表格中提取：《地方政府與政治(...)解題完全制霸》，高點文化出版
+    // 5. 檔案名稱（最後備選）
+    
+    // 優先匹配 # 《...》 格式（科目名稱）
+    const subjectMatch = firstTwoPages.match(/[#\s]*《([^》]+)》/);
+    if (subjectMatch && subjectMatch[1].trim()) {
+      let title = subjectMatch[1].trim();
+      // 移除括號內容（例如：「地方政府與政治(含地方自治概要)」 → 「地方政府與政治」）
+      title = title.replace(/\([^)]*\)/g, '').trim();
+      // 移除「解題完全制霸」等後綴
+      title = title.replace(/解題完全制霸$/g, '').trim();
+      return title;
+    }
     
     // 匹配「【標題】」格式
     const titleMatch1 = firstTwoPages.match(/【([^】]+)】/);
@@ -298,10 +310,20 @@ export function extractTitleFromJson(jsonContent: string | JsonDocument): string
       return titleMatch3[1].trim();
     }
     
-    // 匹配《...》格式（科目名稱）
-    const titleMatch4 = firstTwoPages.match(/[#\s]*《([^》]+)》/);
-    if (titleMatch4 && titleMatch4[1].trim()) {
-      return titleMatch4[1].trim();
+    // 從考點命中表格中提取：《...》，高點文化出版 或 《...》解題完全制霸
+    const tableMatch = firstTwoPages.match(/《([^》]+)》[^，。]*(?:，高點|解題完全制霸)/);
+    if (tableMatch && tableMatch[1].trim()) {
+      let title = tableMatch[1].trim();
+      // 移除括號內容
+      title = title.replace(/\([^)]*\)/g, '').trim();
+      // 移除「解題完全制霸」等後綴
+      title = title.replace(/解題完全制霸$/g, '').trim();
+      return title;
+    }
+    
+    // 最後備選：使用檔案名稱（移除副檔名）
+    if (jsonDoc.file_name) {
+      return jsonDoc.file_name.replace(/\.json$/i, '');
     }
     
     // 如果都找不到，返回空字串
