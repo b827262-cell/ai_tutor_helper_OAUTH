@@ -81,6 +81,8 @@ export function QuestionPreviewDialog({
     setEditedQuestions(previewQuestions);
   }, [previewQuestions]);
 
+  const updatePdfMutation = trpc.knowledgeBase.updatePdf.useMutation();
+
   const saveQuestionsMutation = trpc.knowledgeBase.saveExtractedQuestions.useMutation({
     onSuccess: (data) => {
       toast.success(data.message);
@@ -117,7 +119,7 @@ export function QuestionPreviewDialog({
     setSelectedQuestions(new Set(validIndices));
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
     const questionsToSave = Array.from(selectedQuestions).map(index => editedQuestions[index]);
     
     if (questionsToSave.length === 0) {
@@ -125,10 +127,23 @@ export function QuestionPreviewDialog({
       return;
     }
 
-    saveQuestionsMutation.mutate({
-      pdfId,
-      questions: questionsToSave,
-    });
+    try {
+      // 先更新 PDF 標題（如果標題不是預設的檔案名）
+      if (pdfTitle && !pdfTitle.includes('.pdf')) {
+        await updatePdfMutation.mutateAsync({
+          id: pdfId,
+          title: pdfTitle,
+        });
+      }
+
+      // 再儲存題目
+      saveQuestionsMutation.mutate({
+        pdfId,
+        questions: questionsToSave,
+      });
+    } catch (error) {
+      toast.error(`更新標題失敗：${error instanceof Error ? error.message : '未知錯誤'}`);
+    }
   };
 
   const handleStartEdit = (index: number) => {

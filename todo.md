@@ -1693,3 +1693,17 @@
 - [x] 修改 routers.ts，在 JSON 解析成功後提取標題
 - [x] 測試修復後的標題提取功能（成功提取「地方政府與政治」）
 - [x] 創建 checkpoint
+
+
+## 修復 JSON 上傳後儲存題目時標題沒有自動填入的問題（2026/02/05）
+
+### 問題描述
+- JSON 上傳後，預覽對話框中顯示正確的標題「地方政府與政治」
+- 但點擊「儲存選中的 2 題」後，編輯考題資訊對話框中標題欄位仍然顯示「128161_含解析」
+
+### 修復結果（✅ 已完成）
+- [x] 檢查前端 QuestionPreviewDialog 組件的儲存邏輯
+- [x] 發現 saveExtractedQuestions API 不負責更新 PDF 標題
+- [x] 添加 updatePdfMutation 在 handleSave 中先更新 PDF 標題
+- [x] 測試完整的 JSON 上傳和儲存流程（成功）
+- [x] 創建 checkpoint
