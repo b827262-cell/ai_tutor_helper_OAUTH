@@ -237,7 +237,7 @@ export function isValidQuestionJson(jsonContent: string | object): boolean {
 
 /**
  * 從 JSON 中提取 PDF 檔名
- * @param jsonContent JSON 內容
+ * @param jsonContent JSON 檔案內容（字串或物件）
  * @returns PDF 檔名
  */
 export function extractPdfFileName(jsonContent: string | JsonDocument): string {
@@ -247,6 +247,65 @@ export function extractPdfFileName(jsonContent: string | JsonDocument): string {
       : jsonContent;
     
     return jsonDoc.file_name || '';
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * 從 JSON 文字內容中提取考卷標題
+ * @param jsonContent JSON 檔案內容（字串或物件）
+ * @returns 考卷標題，如果找不到則返回空字串
+ */
+export function extractTitleFromJson(jsonContent: string | JsonDocument): string {
+  try {
+    const jsonDoc: JsonDocument = typeof jsonContent === 'string' 
+      ? JSON.parse(jsonContent) 
+      : jsonContent;
+    
+    // 合併前兩頁的文字（標題通常在前兩頁）
+    const firstTwoPages = jsonDoc.pages
+      .filter(page => page.success && page.text)
+      .slice(0, 2)
+      .map(page => page.text)
+      .join('\n');
+    
+    if (!firstTwoPages.trim()) {
+      return '';
+    }
+    
+    // 嘗試匹配常見的標題格式：
+    // 1. 「114高點・高上公職 高普考國分詳解 - 國文(作文與測驗)」
+    // 2. 「115年公務人員初等考試 - 統計學大意」
+    // 3. 「114高點・高上公職」
+    // 4. # 《地方政府與政治》
+    
+    // 匹配「【標題】」格式
+    const titleMatch1 = firstTwoPages.match(/【([^】]+)】/);
+    if (titleMatch1 && titleMatch1[1].trim()) {
+      return titleMatch1[1].trim();
+    }
+    
+    // 匹配「114高點・高上公職...」格式（在 <table> 之前）
+    const titleMatch2 = firstTwoPages.match(/「([0-9]{3,4}[^」]+)」(?=[\s\S]*?<table>)/);
+    if (titleMatch2 && titleMatch2[1].trim()) {
+      return titleMatch2[1].trim();
+    }
+    
+    // 匹配「115年...」格式
+    const titleMatch3 = firstTwoPages.match(/「([0-9]{3,4}年[^」]+)」/);
+    if (titleMatch3 && titleMatch3[1].trim()) {
+      return titleMatch3[1].trim();
+    }
+    
+    // 匹配《...》格式（科目名稱）
+    const titleMatch4 = firstTwoPages.match(/[#\s]*《([^》]+)》/);
+    if (titleMatch4 && titleMatch4[1].trim()) {
+      return titleMatch4[1].trim();
+    }
+    
+    // 如果都找不到，返回空字串
+    return '';
   } catch {
     return '';
   }

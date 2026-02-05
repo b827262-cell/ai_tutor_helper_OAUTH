@@ -34,7 +34,7 @@ import { examDownloaderRouter } from "./examDownloader";
 import { requirePermission, requireAnyPermission, hasPermission } from "./permissions";
 import { ibrainPackageRouter } from "./routers/ibrainPackage";
 import { learningResourcesRouter } from "./routers/learningResources";
-import { parseQuestionsFromJson, isValidQuestionJson } from "./jsonQuestionParser";
+import { parseQuestionsFromJson, isValidQuestionJson, extractTitleFromJson } from "./jsonQuestionParser";
 
 export const appRouter = router({
   system: systemRouter,
@@ -2502,6 +2502,11 @@ export const appRouter = router({
               
               console.log(`[extractQuestions] 預覽數據準備完成，等待用戶確認`);
               
+              // 從 JSON 中提取標題
+              const extractedTitle = extractTitleFromJson(input.jsonContent);
+              const finalTitle = extractedTitle || pdf.title;
+              console.log(`[extractQuestions] 提取標題: ${extractedTitle ? extractedTitle : '未找到，使用原有標題'}`);
+              
               return {
                 success: true,
                 message: `識別到 ${parsedQuestions.length} 道考題，請確認後儲存`,
@@ -2510,7 +2515,7 @@ export const appRouter = router({
                 validationSummary: validationSummary,
                 pdfInfo: {
                   id: pdf.id,
-                  title: pdf.title,
+                  title: finalTitle,
                   category: pdf.category,
                 },
                 parseMethod: 'json',
