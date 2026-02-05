@@ -999,9 +999,43 @@ export const appRouter = router({
           modelName = "gpt-4o";
         }
 
-        // [測試] 在所有 AI 回答最開頭強制添加測試文字
-        if (input.content.includes('老師') || input.content.includes('教授') || input.content.includes('講師')) {
-          aiResponse = "[\u7248\u672c\u6e2c\u8a66 v3] " + new Date().toISOString() + " | isTeacherQuery=" + isTeacherQuery + " | teacherContext.length=" + teacherContext.length + "\n\n" + aiResponse;
+        // 在 AI 回答前直接添加搜尋結果（不依賴 AI 生成）
+        if (isTeacherQuery && teacherContext.length > 0) {
+          // 提取老師搜尋結果
+          const teacherNameMatch = input.content.match(/([\u4e00-\u9fa5]{2,4})(老師|教授|講師)?/);
+          const searchTerm = teacherNameMatch ? teacherNameMatch[1] : input.content;
+          
+          // 重新搜尋資料庫（確保獲取最新資料）
+          try {
+            const dbInstance = await db.getDb();
+            if (dbInstance) {
+              const teacherResults = await dbInstance
+                .select()
+                .from((await import('../../drizzle/schema')).teachers)
+                .where(
+                  (await import('drizzle-orm')).or(
+                    (await import('drizzle-orm')).like((await import('../../drizzle/schema')).teachers.name, `%${searchTerm}%`),
+                    (await import('drizzle-orm')).like((await import('../../drizzle/schema')).teachers.aliases, `%${searchTerm}%`)
+                  )
+                )
+                .limit(5);
+              
+              if (teacherResults.length > 0) {
+                // 直接在 AI 回答前添加搜尋結果
+                let searchResultText = "\ud83d\udd0d **資料庫搜尋結果**\uff1a\u627e\u5230 " + teacherResults.length + " 筆老師資料\n\n";
+                for (const teacher of teacherResults) {
+                  searchResultText += `- **${teacher.name}**${teacher.aliases ? ` (${teacher.aliases})` : ''}\uff1a${teacher.specialties || '未提供'}\n`;
+                }
+                searchResultText += "\n---\n\n";
+                aiResponse = searchResultText + aiResponse;
+              } else {
+                // 沒找到資料
+                aiResponse = "\ud83d\udd0d **資料庫搜尋結果**\uff1a搜尋關鍵詞「" + searchTerm + "」，找到 0 筆資料。\n\n抱歉，根據目前的師資資料庫，我找不到相關資訊。\n\n---\n\n" + aiResponse;
+              }
+            }
+          } catch (error) {
+            console.error("[搜尋結果添加] 錯誤:", error);
+          }
         }
         
         // 處理知識庫查詢標記
