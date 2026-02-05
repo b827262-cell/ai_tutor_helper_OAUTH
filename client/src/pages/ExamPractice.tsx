@@ -3,7 +3,7 @@
  * 支援歷屆考題練習、計時、標記、練錯題功能
  */
 
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
@@ -80,6 +80,9 @@ export default function Practice() {
   const [timeRemaining, setTimeRemaining] = useState(3600); // 60 minutes
   const [practiceRecordId, setPracticeRecordId] = useState<number | null>(null);
   const [showAnswerCard, setShowAnswerCard] = useState(true);
+  
+  // 容器 ref，用於自動聚焦以啟用快速鍵
+  const containerRef = useRef<HTMLDivElement>(null);
   
   // 篩選狀態
   const [searchKeyword, setSearchKeyword] = useState("");
@@ -229,6 +232,13 @@ export default function Practice() {
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [viewMode, currentQuestionIndex, userAnswers]);
+
+  // 頁面載入時自動聚焦，啟用快速鍵
+  useEffect(() => {
+    if (viewMode === "exam" && containerRef.current) {
+      containerRef.current.focus();
+    }
+  }, [viewMode]);
 
   // 格式化時間
   const formatTime = (seconds: number) => {
@@ -543,10 +553,12 @@ export default function Practice() {
           {viewMode === "exam" && (
             <motion.div
               key="exam"
+              ref={containerRef}
+              tabIndex={-1}
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              className="h-screen flex flex-col"
+              className="h-screen flex flex-col outline-none"
             >
               {/* 載入狀態檢查 */}
               {!questions ? (
@@ -815,7 +827,7 @@ export default function Practice() {
                           className="flex items-center gap-2 px-4 py-2 rounded-lg bg-card border border-border text-foreground hover:bg-card/80 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                           <ChevronLeft className="w-5 h-5" />
-                          上一題
+                          <span>上一題 <span className="text-xs text-muted-foreground">(←)</span></span>
                         </button>
                         <div className="flex items-center gap-2">
                           <button
@@ -832,7 +844,7 @@ export default function Practice() {
                             className="flex items-center gap-2 px-4 py-2 rounded-lg bg-card border border-border text-muted-foreground hover:text-foreground transition-colors"
                           >
                             <Flag className="w-4 h-4" />
-                            到標記題
+                            <span>到標記題 <span className="text-xs text-muted-foreground">(G)</span></span>
                           </button>
                           <button
                             onClick={() => {
@@ -845,7 +857,7 @@ export default function Practice() {
                             className="flex items-center gap-2 px-4 py-2 rounded-lg bg-card border border-border text-muted-foreground hover:text-foreground transition-colors"
                           >
                             <RotateCcw className="w-4 h-4" />
-                            重做
+                            <span>重做 <span className="text-xs text-muted-foreground">(R)</span></span>
                           </button>
                         </div>
                         <button
@@ -855,7 +867,7 @@ export default function Practice() {
                           disabled={currentQuestionIndex === questions.length - 1}
                           className="flex items-center gap-2 px-4 py-2 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                         >
-                          下一題
+                          <span>下一題 <span className="text-xs opacity-80">(→)</span></span>
                           <ChevronRight className="w-5 h-5" />
                         </button>
                       </div>
