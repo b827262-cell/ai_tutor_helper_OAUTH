@@ -999,6 +999,11 @@ export const appRouter = router({
           modelName = "gpt-4o";
         }
 
+        // [測試] 在所有 AI 回答最開頭強制添加測試文字
+        if (input.content.includes('老師') || input.content.includes('教授') || input.content.includes('講師')) {
+          aiResponse = "[\u7248\u672c\u6e2c\u8a66 v3] " + new Date().toISOString() + " | isTeacherQuery=" + isTeacherQuery + " | teacherContext.length=" + teacherContext.length + "\n\n" + aiResponse;
+        }
+        
         // 處理知識庫查詢標記
         const knowledgeBasePattern = /\(QUERY_KNOWLEDGE_BASE:\s*([^)]+)\)/g;
         let kbMatch;
