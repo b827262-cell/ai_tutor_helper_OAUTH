@@ -433,11 +433,12 @@ export const appRouter = router({
           
           if (isTeacherQuery) {
             try {
-              console.log(`[Message] Searching teacher database for: "${input.content}"`);
+              console.log(`[老師搜尋] 檢測到老師相關問題: "${input.content}"`);
               
               // 提取老師名字（簡單的正則匹配）
               const teacherNameMatch = input.content.match(/([\u4e00-\u9fa5]{2,4})(老師|教授|講師)?/);
               const searchTerm = teacherNameMatch ? teacherNameMatch[1] : input.content;
+              console.log(`[老師搜尋] 提取的搜尋關鍵詞: "${searchTerm}"`);
               
               // 調用老師搜尋 API
               const dbInstance = await db.getDb();
@@ -452,6 +453,8 @@ export const appRouter = router({
                     )
                   )
                   .limit(5);
+                
+                console.log(`[老師搜尋] 資料庫查詢完成，結果數量: ${teacherResults.length}`);
                 
                 if (teacherResults.length > 0) {
                   teacherContext = "\n\n=== 師資資料庫搜索結果 ===\n";
@@ -468,7 +471,9 @@ export const appRouter = router({
                     teacherContext += "\n";
                   }
                   teacherContext += "=== 請根據以上師資資料回答學生的問題，並提供準確的資訊。如果學生詢問的老師不在以上列表中，請誠實告訴學生「根據目前的師資資料庫，我找不到相關資訊」。===\n";
-                  console.log(`[Message] Found ${teacherResults.length} teachers`);
+                  console.log(`[老師搜尋] 找到 ${teacherResults.length} 筆老師資料`);
+                  console.log(`[老師搜尋] teacherContext 已建立，長度: ${teacherContext.length} 字元`);
+                  console.log(`[老師搜尋] 老師名單: ${teacherResults.map(t => t.name).join(', ')}`);
                 }
               }
             } catch (error) {
@@ -819,13 +824,34 @@ export const appRouter = router({
               }
             }
             
+            // 建立 messages 陣列，將 teacherContext 和 knowledgeBaseContext 作為獨立的 system 訊息
             const messages = [
               {
                 role: "system" as const,
                 content: systemPrompt,
               },
-              ...context,
             ];
+            
+            // 如果有老師搜尋結果，添加為獨立的 system 訊息
+            if (teacherContext) {
+              messages.push({
+                role: "system" as const,
+                content: teacherContext,
+              });
+              console.log(`[訊息構建] 已添加 teacherContext，長度: ${teacherContext.length}`);
+            }
+            
+            // 如果有知識庫搜尋結果，添加為獨立的 system 訊息
+            if (knowledgeBaseContext) {
+              messages.push({
+                role: "system" as const,
+                content: knowledgeBaseContext,
+              });
+              console.log(`[訊息構建] 已添加 knowledgeBaseContext，長度: ${knowledgeBaseContext.length}`);
+            }
+            
+            // 添加歷史對話記錄
+            messages.push(...context);
 
             // 如果有圖片附件，添加到最後一條 user 訊息
             if (imageAttachments.length > 0) {
