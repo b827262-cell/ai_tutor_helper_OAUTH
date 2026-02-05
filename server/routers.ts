@@ -2465,9 +2465,14 @@ export const appRouter = router({
               const previewQuestions = parsedQuestions.map((q, index) => ({
                 number: q.questionNumber || `${index + 1}`,
                 question: q.content || "",
-                type: "essay" as const,
+                type: q.type || "essay" as const, // 使用解析器返回的類型
                 score: "",
                 correctAnswer: "",
+                optionA: q.optionA || "", // 選項 A
+                optionB: q.optionB || "", // 選項 B
+                optionC: q.optionC || "", // 選項 C
+                optionD: q.optionD || "", // 選項 D
+                optionE: q.optionE || "", // 選項 E
                 hasImage: false,
                 requiresDrawing: false,
                 validationStatus: (q.content && q.questionAnalysis && q.keyPoints) 
