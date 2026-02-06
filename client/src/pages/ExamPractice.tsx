@@ -92,7 +92,12 @@ export default function Practice() {
   const [selectedYear, setSelectedYear] = useState<string>("all");
   const [selectedSubject, setSelectedSubject] = useState<string>("all");
   
-  // AI 對話狀態（已移除，現在跳轉到 Chat 頁面）
+  // AI 對話狀態
+  const [showAIDialog, setShowAIDialog] = useState(false);
+  const [aiDialogQuestionId, setAiDialogQuestionId] = useState<number | null>(null);
+  const [aiUserInput, setAiUserInput] = useState("");
+  const [aiMessages, setAiMessages] = useState<Array<{ role: "user" | "assistant"; content: string; timestamp: number }>>([]);
+  const [isAiLoading, setIsAiLoading] = useState(false);
 
   // 取得所有試卷列表（不限制 status）
   const { data: papers } = trpc.practiceExams.list.useQuery({});
@@ -256,39 +261,67 @@ export default function Practice() {
     return `${mins.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")}`;
   };
 
+  // 發送 AI 訊息
+  const askQuestionMutation = trpc.questionLearning.askQuestion.useMutation();
+  
+  const handleSendAIMessage = async (questionId: number, message: string) => {
+    if (!message.trim()) return;
+    
+    setIsAiLoading(true);
+    
+    // 添加用戶訊息到界面
+    const userMessage = {
+      role: "user" as const,
+      content: message,
+      timestamp: Date.now(),
+    };
+    setAiMessages(prev => [...prev, userMessage]);
+    setAiUserInput("");
+    
+    try {
+      const response = await askQuestionMutation.mutateAsync({
+        questionId,
+        userMessage: message,
+      });
+      
+      // 添加 AI 訊息到界面
+      const aiMessage = {
+        role: "assistant" as const,
+        content: response.aiMessage,
+        timestamp: Date.now(),
+      };
+      setAiMessages(prev => [...prev, aiMessage]);
+    } catch (error) {
+      console.error('發送訊息失敗:', error);
+      toast.error('發送訊息失敗');
+    } finally {
+      setIsAiLoading(false);
+    }
+  };
+
   // 詢問 AI
-  const handleAskAI = (question: any, userAnswer: UserAnswerState | undefined) => {
-    // 構建提示詞
-    const prompt = `以下是我在練習時標記的題目，請提供學習建議和解題思路：
-
-**題目類型**：${question.questionType === 'single' ? '單選題' : question.questionType === 'multiple' ? '複選題' : '簡答題'}
-
-**題目內容**：
-${question.questionText}
-
-${question.optionA ? `**選項**：
-(A) ${question.optionA}
-(B) ${question.optionB}
-(C) ${question.optionC}
-(D) ${question.optionD}
-${question.optionE ? `(E) ${question.optionE}` : ''}` : ''}
-
-**我的答案**：${userAnswer?.answer || '未作答'}
-
-${question.explanation ? `**解析**：
-${question.explanation}` : ''}
-
-請你：
-1. 分析這道題目的考點和重點
-2. 提供解題思路和步驟
-3. 給出學習建議和相關知識點
-4. 如果我的答案有誤，請指出可能的誤解或盲點`;
+  const handleAskAI = async (question: any, userAnswer: UserAnswerState | undefined) => {
+    setAiDialogQuestionId(question.id);
+    setShowAIDialog(true);
     
-    // 將提示詞儲存到 localStorage，供 Chat 頁面讀取
-    localStorage.setItem('aiQuestionPrompt', prompt);
-    
-    // 跳轉到 Chat 頁面
-    setLocation('/chat');
+    // 加載歷史對話記錄
+    try {
+      const conversation = await trpc.questionLearning.getConversation.query({
+        questionId: question.id,
+      });
+      
+      if (conversation.exists) {
+        setAiMessages(conversation.messages);
+      } else {
+        setAiMessages([]);
+        // 如果沒有歷史記錄，自動發送預設問題
+        const defaultQuestion = `請幫我分析這道題目，我的答案是 ${userAnswer?.answer || '未作答'}，請提供學習建議和解題思路。`;
+        await handleSendAIMessage(question.id, defaultQuestion);
+      }
+    } catch (error) {
+      console.error('加載對話記錄失敗:', error);
+      toast.error('加載對話記錄失敗');
+    }
   };
 
   // 開始考試
@@ -1215,7 +1248,101 @@ ${question.explanation}` : ''}
           )}
         </AnimatePresence>
         
-        {/* AI 對話 Dialog 已移除，現在跳轉到 Chat 頁面 */}
+        {/* AI 對話框 */}
+        {showAIDialog && aiDialogQuestionId && (
+          <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+            <div className="bg-white rounded-xl shadow-2xl w-full max-w-3xl max-h-[80vh] flex flex-col">
+              {/* 對話框標題 */}
+              <div className="p-4 border-b border-border flex items-center justify-between">
+                <h3 className="text-lg font-semibold text-foreground">AI 學習助教</h3>
+                <button
+                  onClick={() => {
+                    setShowAIDialog(false);
+                    setAiDialogQuestionId(null);
+                    setAiMessages([]);
+                    setAiUserInput("");
+                  }}
+                  className="text-muted-foreground hover:text-foreground transition-colors"
+                >
+                  <XCircle className="w-6 h-6" />
+                </button>
+              </div>
+
+              {/* 對話記錄 */}
+              <div className="flex-1 overflow-y-auto p-4 space-y-4">
+                {aiMessages.length === 0 && !isAiLoading && (
+                  <div className="text-center text-muted-foreground py-8">
+                    <MessageCircle className="w-12 h-12 mx-auto mb-2 opacity-50" />
+                    <p>正在加載對話記錄...</p>
+                  </div>
+                )}
+                
+                {aiMessages.map((msg, index) => (
+                  <div
+                    key={index}
+                    className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}
+                  >
+                    <div
+                      className={`max-w-[80%] p-3 rounded-lg ${
+                        msg.role === "user"
+                          ? "bg-blue-600 text-white"
+                          : "bg-gray-100 text-gray-900"
+                      }`}
+                    >
+                      <div className="text-sm whitespace-pre-wrap">{msg.content}</div>
+                      <div className="text-xs mt-1 opacity-70">
+                        {new Date(msg.timestamp).toLocaleTimeString('zh-TW', {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+                
+                {isAiLoading && (
+                  <div className="flex justify-start">
+                    <div className="bg-gray-100 text-gray-900 p-3 rounded-lg">
+                      <div className="flex items-center gap-2">
+                        <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
+                        <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
+                        <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* 輸入框 */}
+              <div className="p-4 border-t border-border">
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={aiUserInput}
+                    onChange={(e) => setAiUserInput(e.target.value)}
+                    onKeyPress={(e) => {
+                      if (e.key === 'Enter' && !e.shiftKey && aiDialogQuestionId) {
+                        e.preventDefault();
+                        handleSendAIMessage(aiDialogQuestionId, aiUserInput);
+                      }
+                    }}
+                    placeholder="繼續問問題..."
+                    className="flex-1 px-4 py-2 border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    disabled={isAiLoading}
+                  />
+                  <button
+                    onClick={() => aiDialogQuestionId && handleSendAIMessage(aiDialogQuestionId, aiUserInput)}
+                    disabled={isAiLoading || !aiUserInput.trim()}
+                    className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-2"
+                  >
+                    <Send className="w-4 h-4" />
+                    發送
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
     </div>
   );
 }

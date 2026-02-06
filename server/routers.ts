@@ -6319,6 +6319,109 @@ ${pdf.extractedContent.substring(0, 3000)}
 
   // ==================== 學習資源管理（師資、書籍、課程） ====================
   learningResources: learningResourcesRouter,
+
+  // ==================== 題目學習對話記錄 ====================
+  questionLearning: router({
+    // 學生問題目相關問題，獲取 AI 回答
+    askQuestion: protectedProcedure
+      .input(
+        z.object({
+          questionId: z.number(),
+          userMessage: z.string(),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        // 獲取或創建學習對話記錄
+        const conversation = await db.getOrCreateLearningConversation(
+          ctx.user.id,
+          input.questionId
+        );
+
+        // 獲取題目詳情（用於提供給 AI 作為上下文）
+        const question = await db.getExamQuestionById(input.questionId);
+        if (!question) {
+          throw new Error("題目不存在");
+        }
+
+        // 添加學生的訊息到對話記錄
+        await db.addMessageToLearningConversation(conversation.id, {
+          role: "user",
+          content: input.userMessage,
+        });
+
+        // 構建給 AI 的提示詞（包含題目資訊）
+        const systemPrompt = `你是一個專業的學習助教，幫助學生理解和學習考試題目。
+
+題目資訊：
+- 題型：${question.type === "multiple_choice" ? "單選題" : question.type === "multi_select" ? "複選題" : "簡答題"}
+- 題目：${question.question}
+${question.optionA ? `- 選項 A：${question.optionA}` : ""}
+${question.optionB ? `- 選項 B：${question.optionB}` : ""}
+${question.optionC ? `- 選項 C：${question.optionC}` : ""}
+${question.optionD ? `- 選項 D：${question.optionD}` : ""}
+${question.correctAnswer ? `- 正確答案：${question.correctAnswer}` : ""}
+${question.explanation ? `- 解析：${question.explanation}` : ""}
+
+請根據學生的問題，提供清晰、有幫助的解答。如果學生的答案錯誤，請引導他們思考，而不是直接給出答案。`;
+
+        // 獲取歷史對話記錄（用於多輪對話）
+        const messages = conversation.messages || [];
+        const conversationHistory = messages.map((msg) => ({
+          role: msg.role,
+          content: msg.content,
+        }));
+
+        // 調用 LLM 獲取 AI 回答
+        const aiResponse = await invokeLLM({
+          messages: [
+            { role: "system", content: systemPrompt },
+            ...conversationHistory,
+            { role: "user", content: input.userMessage },
+          ],
+        });
+
+        const aiMessage = aiResponse.choices[0].message.content || "抱歉，我無法回答這個問題。";
+
+        // 添加 AI 的訊息到對話記錄
+        await db.addMessageToLearningConversation(conversation.id, {
+          role: "assistant",
+          content: aiMessage,
+        });
+
+        return {
+          success: true,
+          aiMessage,
+          conversationId: conversation.id,
+        };
+      }),
+
+    // 獲取某個題目的歷史對話記錄
+    getConversation: protectedProcedure
+      .input(
+        z.object({
+          questionId: z.number(),
+        })
+      )
+      .query(async ({ ctx, input }) => {
+        const conversation = await db.getLearningConversation(
+          ctx.user.id,
+          input.questionId
+        );
+
+        if (!conversation) {
+          return {
+            exists: false,
+            messages: [],
+          };
+        }
+
+        return {
+          exists: true,
+          messages: conversation.messages || [],
+          conversationId: conversation.id,
+        };
+      }),
+  }),
   
   // ==================== 知識庫 API（別名，支援本地端 GUI） ====================
   // 為了支援本地端 GUI 使用 knowledge.upload 路徑
