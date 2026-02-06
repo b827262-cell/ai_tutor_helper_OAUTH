@@ -1532,18 +1532,49 @@ export async function getKnowledgeBasePdfs(params?: { type?: "exam" | "knowledge
   }
 
   // 執行查詢
+  let pdfs;
   if (conditions.length > 0) {
-    return await db
+    pdfs = await db
       .select()
       .from(knowledgeBasePdfs)
       .where(and(...conditions))
       .orderBy(desc(knowledgeBasePdfs.createdAt));
   } else {
-    return await db
+    pdfs = await db
       .select()
       .from(knowledgeBasePdfs)
       .orderBy(desc(knowledgeBasePdfs.createdAt));
   }
+
+  // 為每個 PDF 添加審核狀態統計
+  const pdfsWithStats = await Promise.all(pdfs.map(async (pdf) => {
+    // 查詢該 PDF 中的題目審核狀態統計
+    const statusStats = await db
+      .select({
+        status: questionBank.status,
+        count: sql<number>`count(*)`
+      })
+      .from(questionBank)
+      .where(eq(questionBank.pdfId, pdf.id))
+      .groupBy(questionBank.status);
+
+    // 轉換為物件格式
+    const reviewStats = {
+      pending: 0,
+      approved: 0,
+      rejected: 0
+    };
+    statusStats.forEach(stat => {
+      reviewStats[stat.status as keyof typeof reviewStats] = Number(stat.count);
+    });
+
+    return {
+      ...pdf,
+      reviewStats
+    };
+  }));
+
+  return pdfsWithStats;
 }
 
 /**

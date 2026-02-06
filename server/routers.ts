@@ -3420,6 +3420,81 @@ ${answerTextContent}
         };
       }),
 
+    // 批次審核通過 PDF 中的所有題目
+    batchApproveQuestions: protectedProcedure
+      .input(
+        z.object({
+          pdfIds: z.array(z.number()),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        // 檢查是否為 admin
+        if (ctx.user.role !== "admin") {
+          throw new Error("僅限管理員使用");
+        }
+
+        let totalCount = 0;
+
+        // 依序處理每個 PDF
+        for (const pdfId of input.pdfIds) {
+          // 獲取該 PDF 中的所有題目
+          const questions = await db.getQuestionsByPdfId(pdfId);
+          
+          // 批次審核通過
+          for (const question of questions) {
+            await db.updateQuestionBank(question.id, {
+              status: "approved",
+              reviewedBy: ctx.user.id,
+              reviewedAt: new Date(),
+            });
+            totalCount++;
+          }
+        }
+
+        return {
+          success: true,
+          count: totalCount,
+        };
+      }),
+
+    // 批次駁回 PDF 中的所有題目
+    batchRejectQuestions: protectedProcedure
+      .input(
+        z.object({
+          pdfIds: z.array(z.number()),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        // 檢查是否為 admin
+        if (ctx.user.role !== "admin") {
+          throw new Error("僅限管理員使用");
+        }
+
+        let totalCount = 0;
+
+        // 依序處理每個 PDF
+        for (const pdfId of input.pdfIds) {
+          // 獲取該 PDF 中的所有題目
+          const questions = await db.getQuestionsByPdfId(pdfId);
+          
+          // 批次駁回
+          for (const question of questions) {
+            await db.updateQuestionBank(question.id, {
+              status: "rejected",
+              reviewedBy: ctx.user.id,
+              reviewedAt: new Date(),
+              reviewNote: "批次駁回",
+            });
+            totalCount++;
+          }
+        }
+
+        return {
+          success: true,
+          count: totalCount,
+        };
+      }),
+
     // 批次拆解多個 PDF 的考題
     batchExtractQuestions: protectedProcedure
       .input(

@@ -204,16 +204,22 @@ export default function ExamQuestions() {
       });
     }
 
-    // 按審核狀態過濾
+    // 按審核狀態過濾（使用 reviewStats）
     if (selectedReviewStatus !== "all") {
-      // 獲取符合審核狀態的題目所屬的 PDF ID
-      const pdfIdsWithStatus = new Set(
-        allQuestions
-          .filter((q) => q.status === selectedReviewStatus)
-          .map((q) => q.pdfId)
-          .filter((id): id is number => id !== null)
-      );
-      result = result.filter((pdf) => pdfIdsWithStatus.has(pdf.id));
+      result = result.filter((pdf) => {
+        const reviewStats = (pdf as any).reviewStats;
+        if (!reviewStats) return false;
+        
+        // 根據選擇的審核狀態篩選
+        if (selectedReviewStatus === "pending") {
+          return reviewStats.pending > 0;
+        } else if (selectedReviewStatus === "approved") {
+          return reviewStats.approved > 0;
+        } else if (selectedReviewStatus === "rejected") {
+          return reviewStats.rejected > 0;
+        }
+        return false;
+      });
     }
 
     // 按拆解狀態過濾
@@ -293,6 +299,30 @@ export default function ExamQuestions() {
       console.error('[extractQuestions] 拆解失敗:', error);
       toast.error(`拆解失敗：${error.message}`);
       setExtractingPdfIds(new Set());
+    },
+  });
+
+  // 批次審核通過 mutation
+  const batchApproveMutation = trpc.knowledgeBase.batchApproveQuestions.useMutation({
+    onSuccess: (data) => {
+      toast.success(`批次審核通過成功：${data.count} 道題目`);
+      setSelectedPdfIds(new Set());
+      refetchPdfs();
+    },
+    onError: (error) => {
+      toast.error(`批次審核失敗：${error.message}`);
+    },
+  });
+
+  // 批次駁回 mutation
+  const batchRejectMutation = trpc.knowledgeBase.batchRejectQuestions.useMutation({
+    onSuccess: (data) => {
+      toast.success(`批次駁回成功：${data.count} 道題目`);
+      setSelectedPdfIds(new Set());
+      refetchPdfs();
+    },
+    onError: (error) => {
+      toast.error(`批次駁回失敗：${error.message}`);
     },
   });
 
@@ -878,6 +908,32 @@ export default function ExamQuestions() {
     toast.success(`已選擇 ${allPdfIds.size} 個考題`);
   };
 
+  // 處理批次審核通過
+  const handleBatchApprove = () => {
+    if (selectedPdfIds.size === 0) {
+      toast.error("請選擇至少一個 PDF");
+      return;
+    }
+    
+    if (confirm(`確定要審核通過選中的 ${selectedPdfIds.size} 個 PDF 中的所有題目嗎？`)) {
+      const pdfIds = Array.from(selectedPdfIds);
+      batchApproveMutation.mutate({ pdfIds });
+    }
+  };
+
+  // 處理批次駁回
+  const handleBatchReject = () => {
+    if (selectedPdfIds.size === 0) {
+      toast.error("請選擇至少一個 PDF");
+      return;
+    }
+    
+    if (confirm(`確定要駁回選中的 ${selectedPdfIds.size} 個 PDF 中的所有題目嗎？`)) {
+      const pdfIds = Array.from(selectedPdfIds);
+      batchRejectMutation.mutate({ pdfIds });
+    }
+  };
+
   // 處理批次刪除
   const handleBatchDelete = () => {
     if (selectedPdfIds.size === 0) {
@@ -1053,6 +1109,25 @@ export default function ExamQuestions() {
               </Button>
               <Button 
                 size="sm" 
+                variant="default"
+                onClick={handleBatchApprove}
+                disabled={batchApproveMutation.isPending}
+                className="bg-blue-600 hover:bg-blue-700"
+              >
+                <CheckCircle2 className="w-4 h-4 mr-1" />
+                {batchApproveMutation.isPending ? "審核中..." : "批次審核通過"}
+              </Button>
+              <Button 
+                size="sm" 
+                variant="destructive"
+                onClick={handleBatchReject}
+                disabled={batchRejectMutation.isPending}
+              >
+                <XCircle className="w-4 h-4 mr-1" />
+                {batchRejectMutation.isPending ? "駁回中..." : "批次駁回"}
+              </Button>
+              <Button 
+                size="sm" 
                 variant="destructive"
                 onClick={handleBatchDelete}
                 disabled={deletePdfMutation.isPending}
@@ -1126,6 +1201,26 @@ export default function ExamQuestions() {
                           pdf.source
                         }</span>
                       </div>
+                      {/* 審核狀態統計 */}
+                      {(pdf as any).reviewStats && (
+                        <div className="flex gap-2 mt-2">
+                          {(pdf as any).reviewStats.pending > 0 && (
+                            <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-gray-100 text-gray-800 border border-gray-300">
+                              ⏳ 待審核 {(pdf as any).reviewStats.pending}
+                            </span>
+                          )}
+                          {(pdf as any).reviewStats.approved > 0 && (
+                            <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800 border border-green-300">
+                              ✓ 已通過 {(pdf as any).reviewStats.approved}
+                            </span>
+                          )}
+                          {(pdf as any).reviewStats.rejected > 0 && (
+                            <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-red-100 text-red-800 border border-red-300">
+                              ✕ 已駁回 {(pdf as any).reviewStats.rejected}
+                            </span>
+                          )}
+                        </div>
+                      )}
                       <div className="flex gap-2 mt-3">
                       {/* 如果有題目，顯示「查看題目」按鈕 */}
                       {questionCount > 0 && (
