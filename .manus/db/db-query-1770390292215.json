@@ -1,0 +1,37 @@
+{
+  "query": "SELECT \n  kbp.id,\n  kbp.title,\n  kbp.category,\n  COUNT(eq.id) as question_count,\n  SUM(CASE WHEN eq.status = 'pending' THEN 1 ELSE 0 END) as pending_count,\n  SUM(CASE WHEN eq.status = 'approved' THEN 1 ELSE 0 END) as approved_count,\n  SUM(CASE WHEN eq.status = 'rejected' THEN 1 ELSE 0 END) as rejected_count\nFROM knowledge_base_pdfs kbp\nLEFT JOIN exam_questions eq ON eq.pdfId = kbp.id\nWHERE kbp.category = 'exam'\nGROUP BY kbp.id\nORDER BY kbp.id DESC\nLIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT \n  kbp.id,\n  kbp.title,\n  kbp.category,\n  COUNT(eq.id) as question_count,\n  SUM(CASE WHEN eq.status = 'pending' THEN 1 ELSE 0 END) as pending_count,\n  SUM(CASE WHEN eq.status = 'approved' THEN 1 ELSE 0 END) as approved_count,\n  SUM(CASE WHEN eq.status = 'rejected' THEN 1 ELSE 0 END) as rejected_count\nFROM knowledge_base_pdfs kbp\nLEFT JOIN exam_questions eq ON eq.pdfId = kbp.id\nWHERE kbp.category = 'exam'\nGROUP BY kbp.id\nORDER BY kbp.id DESC\nLIMIT 5;",
+  "rows": [
+    {
+      "id": "540061",
+      "title": "測試 JSON 導入考題",
+      "category": "exam",
+      "question_count": "2",
+      "pending_count": "0",
+      "approved_count": "0",
+      "rejected_count": "2"
+    },
+    {
+      "id": "540025",
+      "title": "115初等-統計學大意",
+      "category": "exam",
+      "question_count": "0",
+      "pending_count": "0",
+      "approved_count": "0",
+      "rejected_count": "0"
+    },
+    {
+      "id": "540024",
+      "title": "115初等-國文",
+      "category": "exam",
+      "question_count": "0",
+      "pending_count": "0",
+      "approved_count": "0",
+      "rejected_count": "0"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttitle\tcategory\tquestion_count\tpending_count\tapproved_count\trejected_count\n540061\t測試 JSON 導入考題\texam\t2\t0\t0\t2\n540025\t115初等-統計學大意\texam\t0\t0\t0\t0\n540024\t115初等-國文\texam\t0\t0\t0\t0\n",
+  "stderr": "",
+  "execution_time_ms": 1632
+}

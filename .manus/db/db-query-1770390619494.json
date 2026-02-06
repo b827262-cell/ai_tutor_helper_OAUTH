@@ -1,0 +1,17 @@
+{
+  "query": "SELECT COLUMN_NAME, DATA_TYPE, COLUMN_TYPE, IS_NULLABLE, COLUMN_DEFAULT \nFROM INFORMATION_SCHEMA.COLUMNS \nWHERE TABLE_NAME = 'knowledge_base_pdfs' AND COLUMN_NAME = 'uploadedBy';",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT COLUMN_NAME, DATA_TYPE, COLUMN_TYPE, IS_NULLABLE, COLUMN_DEFAULT \nFROM INFORMATION_SCHEMA.COLUMNS \nWHERE TABLE_NAME = 'knowledge_base_pdfs' AND COLUMN_NAME = 'uploadedBy';",
+  "rows": [
+    {
+      "COLUMN_NAME": "uploadedBy",
+      "DATA_TYPE": "int",
+      "COLUMN_TYPE": "int(11)",
+      "IS_NULLABLE": "NO",
+      "COLUMN_DEFAULT": "NULL"
+    }
+  ],
+  "messages": [],
+  "stdout": "COLUMN_NAME\tDATA_TYPE\tCOLUMN_TYPE\tIS_NULLABLE\tCOLUMN_DEFAULT\nuploadedBy\tint\tint(11)\tNO\tNULL\n",
+  "stderr": "",
+  "execution_time_ms": 1677
+}

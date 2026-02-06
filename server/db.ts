@@ -815,7 +815,11 @@ export async function getQuestionsBySubject(
   const db = await getDb();
   if (!db) return [];
 
-  const conditions = [eq(examQuestions.subjectId, subjectId)];
+  // 只返回已審核通過的題目
+  const conditions = [
+    eq(examQuestions.subjectId, subjectId),
+    eq(examQuestions.status, "approved")
+  ];
 
   if (options?.year) {
     conditions.push(eq(examQuestions.year, options.year));

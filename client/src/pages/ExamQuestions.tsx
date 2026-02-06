@@ -1165,7 +1165,11 @@ export default function ExamQuestions() {
           <div className="grid gap-4">
             {filteredPdfs.map((pdf) => {
               const isExtracting = extractingPdfIds.has(pdf.id);
-              const questionCount = (pdf as any).extractedQuestionCount || 0;
+              // 使用 reviewStats 統計題目數，支援 JSON 導入和 PDF 拆解兩種來源
+              const reviewStats = (pdf as any).reviewStats;
+              const questionCount = reviewStats 
+                ? (reviewStats.pending + reviewStats.approved + reviewStats.rejected)
+                : ((pdf as any).extractedQuestionCount || 0);
               
               return (
                 <Card key={pdf.id} className="p-4">
