@@ -1,0 +1,46 @@
+{
+  "query": "\nSELECT id, questionNumberInPdf, question, createdAt\nFROM question_bank\nWHERE pdfId = 480008 AND questionNumberInPdf IN ('1', '2', '3')\nORDER BY questionNumberInPdf, id;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute \nSELECT id, questionNumberInPdf, question, createdAt\nFROM question_bank\nWHERE pdfId = 480008 AND questionNumberInPdf IN ('1', '2', '3')\nORDER BY questionNumberInPdf, id;\n",
+  "rows": [
+    {
+      "id": "481121",
+      "questionNumberInPdf": "1",
+      "question": "一家合成石材生產廠商將未經處理的工業廢水排入河流中,經民眾舉發後,政府要求該廠商限期改善並處以罰鍰。依上所述推判,下列敘述何者正確?",
+      "createdAt": "2026-02-03 15:43:14"
+    },
+    {
+      "id": "510698",
+      "questionNumberInPdf": "1",
+      "question": "一家合成石材生產廠商將未經處理的工業廢水排入河流中,經民眾舉發後,政府要求該廠商限期改善並處以罰鍰。依上所述推判,下列敘述何者正確?",
+      "createdAt": "2026-02-06 07:15:53"
+    },
+    {
+      "id": "481122",
+      "questionNumberInPdf": "2",
+      "question": "臺灣對美國貿易長年處於順差,所謂貿易順差是指:",
+      "createdAt": "2026-02-03 15:43:14"
+    },
+    {
+      "id": "510699",
+      "questionNumberInPdf": "2",
+      "question": "臺灣對美國貿易長年處於順差,所謂貿易順差是指:",
+      "createdAt": "2026-02-06 07:15:53"
+    },
+    {
+      "id": "481123",
+      "questionNumberInPdf": "3",
+      "question": "<p>下表是某製衣廠四位員工每小時可生產衣服和長褲的數量,若以機會成本的觀念來比較,在其他條件不變下,那一位員工生產長褲具有比較利益?&lt;table&gt;&lt;thead&gt;&lt;tr&gt;&lt;th&gt;員工&lt;/th&gt;&lt;th&gt;甲&lt;/th&gt;&lt;th&gt;乙&lt;/th&gt;&lt;th&gt;丙&lt;/th&gt;&lt;th&gt;丁&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;&lt;tbody&gt;&lt;tr&gt;&lt;th&gt;衣服&lt;/th&gt;&lt;td&gt;8&lt;/td&gt;&lt;td&gt;12&lt;/td&gt;&lt;td&gt;4&lt;/td&gt;&lt;td&gt;5&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;th&gt;長褲&lt;/th&gt;&lt;td&gt;4&lt;/td&gt;&lt;td&gt;14&lt;/td&gt;&lt;td&gt;6&lt;/td&gt;&lt;td&gt;12&lt;/td&gt;&lt;/tr&gt;&lt;/tbody&gt;&lt;/table&gt;</p>",
+      "createdAt": "2026-02-03 15:43:14"
+    },
+    {
+      "id": "510700",
+      "questionNumberInPdf": "3",
+      "question": "下表是某製衣廠四位員工每小時可生產衣服和長褲的數量,若以機會成本的觀念來比較,在其他條件不變下,那一位員工生產長褲具有比較利益?",
+      "createdAt": "2026-02-06 07:15:53"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tquestionNumberInPdf\tquestion\tcreatedAt\n481121\t1\t一家合成石材生產廠商將未經處理的工業廢水排入河流中,經民眾舉發後,政府要求該廠商限期改善並處以罰鍰。依上所述推判,下列敘述何者正確?\t2026-02-03 15:43:14\n510698\t1\t一家合成石材生產廠商將未經處理的工業廢水排入河流中,經民眾舉發後,政府要求該廠商限期改善並處以罰鍰。依上所述推判,下列敘述何者正確?\t2026-02-06 07:15:53\n481122\t2\t臺灣對美國貿易長年處於順差,所謂貿易順差是指:\t2026-02-03 15:43:14\n510699\t2\t臺灣對美國貿易長年處於順差,所謂貿易順差是指:\t2026-02-06 07:15:53\n481123\t3\t<p>下表是某製衣廠四位員工每小時可生產衣服和長褲的數量,若以機會成本的觀念來比較,在其他條件不變下,那一位員工生產長褲具有比較利益?&lt;table&gt;&lt;thead&gt;&lt;tr&gt;&lt;th&gt;員工&lt;/th&gt;&lt;th&gt;甲&lt;/th&gt;&lt;th&gt;乙&lt;/th&gt;&lt;th&gt;丙&lt;/th&gt;&lt;th&gt;丁&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;&lt;tbody&gt;&lt;tr&gt;&lt;th&gt;衣服&lt;/th&gt;&lt;td&gt;8&lt;/td&gt;&lt;td&gt;12&lt;/td&gt;&lt;td&gt;4&lt;/td&gt;&lt;td&gt;5&lt;/td&gt;&lt;/tr&gt;&lt;tr&gt;&lt;th&gt;長褲&lt;/th&gt;&lt;td&gt;4&lt;/td&gt;&lt;td&gt;14&lt;/td&gt;&lt;td&gt;6&lt;/td&gt;&lt;td&gt;12&lt;/td&gt;&lt;/tr&gt;&lt;/tbody&gt;&lt;/table&gt;</p>\t2026-02-03 15:43:14\n510700\t3\t下表是某製衣廠四位員工每小時可生產衣服和長褲的數量,若以機會成本的觀念來比較,在其他條件不變下,那一位員工生產長褲具有比較利益?\t2026-02-06 07:15:53\n",
+  "stderr": "",
+  "execution_time_ms": 1625
+}

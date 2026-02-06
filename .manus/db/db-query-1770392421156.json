@@ -1,0 +1,210 @@
+{
+  "query": "\nSELECT questionNumberInPdf, COUNT(*) as count\nFROM question_bank\nWHERE pdfId = 480008\nGROUP BY questionNumberInPdf\nHAVING count > 1;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute \nSELECT questionNumberInPdf, COUNT(*) as count\nFROM question_bank\nWHERE pdfId = 480008\nGROUP BY questionNumberInPdf\nHAVING count > 1;\n",
+  "rows": [
+    {
+      "questionNumberInPdf": "35",
+      "count": "2"
+    },
+    {
+      "questionNumberInPdf": "40",
+      "count": "2"
+    },
+    {
+      "questionNumberInPdf": "32",
+      "count": "2"
+    },
+    {
+      "questionNumberInPdf": "3",
+      "count": "2"
+    },
+    {
+      "questionNumberInPdf": "36",
+      "count": "2"
+    },
+    {
+      "questionNumberInPdf": "48",
+      "count": "2"
+    },
+    {
+      "questionNumberInPdf": "20",
+      "count": "2"
+    },
+    {
+      "questionNumberInPdf": "18",
+      "count": "2"
+    },
+    {
+      "questionNumberInPdf": "9",
+      "count": "2"
+    },
+    {
+      "questionNumberInPdf": "37",
+      "count": "2"
+    },
+    {
+      "questionNumberInPdf": "25",
+      "count": "2"
+    },
+    {
+      "questionNumberInPdf": "5",
+      "count": "2"
+    },
+    {
+      "questionNumberInPdf": "46",
+      "count": "2"
+    },
+    {
+      "questionNumberInPdf": "1",
+      "count": "2"
+    },
+    {
+      "questionNumberInPdf": "50",
+      "count": "2"
+    },
+    {
+      "questionNumberInPdf": "22",
+      "count": "2"
+    },
+    {
+      "questionNumberInPdf": "34",
+      "count": "2"
+    },
+    {
+      "questionNumberInPdf": "23",
+      "count": "2"
+    },
+    {
+      "questionNumberInPdf": "31",
+      "count": "2"
+    },
+    {
+      "questionNumberInPdf": "49",
+      "count": "2"
+    },
+    {
+      "questionNumberInPdf": "24",
+      "count": "2"
+    },
+    {
+      "questionNumberInPdf": "13",
+      "count": "2"
+    },
+    {
+      "questionNumberInPdf": "30",
+      "count": "2"
+    },
+    {
+      "questionNumberInPdf": "17",
+      "count": "2"
+    },
+    {
+      "questionNumberInPdf": "6",
+      "count": "2"
+    },
+    {
+      "questionNumberInPdf": "45",
+      "count": "2"
+    },
+    {
+      "questionNumberInPdf": "44",
+      "count": "2"
+    },
+    {
+      "questionNumberInPdf": "15",
+      "count": "2"
+    },
+    {
+      "questionNumberInPdf": "41",
+      "count": "2"
+    },
+    {
+      "questionNumberInPdf": "27",
+      "count": "2"
+    },
+    {
+      "questionNumberInPdf": "14",
+      "count": "2"
+    },
+    {
+      "questionNumberInPdf": "29",
+      "count": "2"
+    },
+    {
+      "questionNumberInPdf": "39",
+      "count": "2"
+    },
+    {
+      "questionNumberInPdf": "42",
+      "count": "2"
+    },
+    {
+      "questionNumberInPdf": "7",
+      "count": "2"
+    },
+    {
+      "questionNumberInPdf": "4",
+      "count": "2"
+    },
+    {
+      "questionNumberInPdf": "28",
+      "count": "2"
+    },
+    {
+      "questionNumberInPdf": "38",
+      "count": "2"
+    },
+    {
+      "questionNumberInPdf": "11",
+      "count": "2"
+    },
+    {
+      "questionNumberInPdf": "26",
+      "count": "2"
+    },
+    {
+      "questionNumberInPdf": "10",
+      "count": "2"
+    },
+    {
+      "questionNumberInPdf": "12",
+      "count": "2"
+    },
+    {
+      "questionNumberInPdf": "43",
+      "count": "2"
+    },
+    {
+      "questionNumberInPdf": "21",
+      "count": "2"
+    },
+    {
+      "questionNumberInPdf": "19",
+      "count": "2"
+    },
+    {
+      "questionNumberInPdf": "8",
+      "count": "2"
+    },
+    {
+      "questionNumberInPdf": "47",
+      "count": "2"
+    },
+    {
+      "questionNumberInPdf": "2",
+      "count": "2"
+    },
+    {
+      "questionNumberInPdf": "33",
+      "count": "2"
+    },
+    {
+      "questionNumberInPdf": "16",
+      "count": "2"
+    }
+  ],
+  "messages": [],
+  "stdout": "questionNumberInPdf\tcount\n35\t2\n40\t2\n32\t2\n3\t2\n36\t2\n48\t2\n20\t2\n18\t2\n9\t2\n37\t2\n25\t2\n5\t2\n46\t2\n1\t2\n50\t2\n22\t2\n34\t2\n23\t2\n31\t2\n49\t2\n24\t2\n13\t2\n30\t2\n17\t2\n6\t2\n45\t2\n44\t2\n15\t2\n41\t2\n27\t2\n14\t2\n29\t2\n39\t2\n42\t2\n7\t2\n4\t2\n28\t2\n38\t2\n11\t2\n26\t2\n10\t2\n12\t2\n43\t2\n21\t2\n19\t2\n8\t2\n47\t2\n2\t2\n33\t2\n16\t2\n",
+  "stderr": "",
+  "execution_time_ms": 1503
+}

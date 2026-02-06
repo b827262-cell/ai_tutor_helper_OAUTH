@@ -1,0 +1,45 @@
+{
+  "query": "\nSELECT id, openId, name, role, lastSignedIn\nFROM users\nORDER BY lastSignedIn DESC\nLIMIT 5;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute \nSELECT id, openId, name, role, lastSignedIn\nFROM users\nORDER BY lastSignedIn DESC\nLIMIT 5;\n",
+  "rows": [
+    {
+      "id": "1",
+      "openId": "YCfC5xMh3dt7HiTUCNtDhR",
+      "name": "飛翔 愛",
+      "role": "admin",
+      "lastSignedIn": "2026-02-06 15:45:26"
+    },
+    {
+      "id": "750081",
+      "openId": "eMurnxqT9zBigLVevPugMX",
+      "name": "Kahlen",
+      "role": "user",
+      "lastSignedIn": "2026-02-06 07:51:33"
+    },
+    {
+      "id": "750062",
+      "openId": "FLhfzK7ue9NwXL4FNXm6e4",
+      "name": "小編 劉",
+      "role": "user",
+      "lastSignedIn": "2026-01-28 19:13:15"
+    },
+    {
+      "id": "390126",
+      "openId": "eHgnrQiDT54oh7jqZkK78e",
+      "name": "Hung Ting Liu",
+      "role": "user",
+      "lastSignedIn": "2026-01-28 03:00:01"
+    },
+    {
+      "id": "1590059",
+      "openId": "G2T9uCn9ipQsNhHpLasapq",
+      "name": "SRM IM",
+      "role": "user",
+      "lastSignedIn": "2026-01-25 14:07:33"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\topenId\tname\trole\tlastSignedIn\n1\tYCfC5xMh3dt7HiTUCNtDhR\t飛翔 愛\tadmin\t2026-02-06 15:45:26\n750081\teMurnxqT9zBigLVevPugMX\tKahlen\tuser\t2026-02-06 07:51:33\n750062\tFLhfzK7ue9NwXL4FNXm6e4\t小編 劉\tuser\t2026-01-28 19:13:15\n390126\teHgnrQiDT54oh7jqZkK78e\tHung Ting Liu\tuser\t2026-01-28 03:00:01\n1590059\tG2T9uCn9ipQsNhHpLasapq\tSRM IM\tuser\t2026-01-25 14:07:33\n",
+  "stderr": "",
+  "execution_time_ms": 1848
+}

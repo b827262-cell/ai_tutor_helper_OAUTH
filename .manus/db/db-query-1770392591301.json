@@ -1,0 +1,40 @@
+{
+  "query": "\nSELECT id, openId, name, role\nFROM users\nORDER BY lastSignedIn DESC\nLIMIT 5;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute \nSELECT id, openId, name, role\nFROM users\nORDER BY lastSignedIn DESC\nLIMIT 5;\n",
+  "rows": [
+    {
+      "id": "1",
+      "openId": "YCfC5xMh3dt7HiTUCNtDhR",
+      "name": "飛翔 愛",
+      "role": "admin"
+    },
+    {
+      "id": "750081",
+      "openId": "eMurnxqT9zBigLVevPugMX",
+      "name": "Kahlen",
+      "role": "user"
+    },
+    {
+      "id": "750062",
+      "openId": "FLhfzK7ue9NwXL4FNXm6e4",
+      "name": "小編 劉",
+      "role": "user"
+    },
+    {
+      "id": "390126",
+      "openId": "eHgnrQiDT54oh7jqZkK78e",
+      "name": "Hung Ting Liu",
+      "role": "user"
+    },
+    {
+      "id": "1590059",
+      "openId": "G2T9uCn9ipQsNhHpLasapq",
+      "name": "SRM IM",
+      "role": "user"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\topenId\tname\trole\n1\tYCfC5xMh3dt7HiTUCNtDhR\t飛翔 愛\tadmin\n750081\teMurnxqT9zBigLVevPugMX\tKahlen\tuser\n750062\tFLhfzK7ue9NwXL4FNXm6e4\t小編 劉\tuser\n390126\teHgnrQiDT54oh7jqZkK78e\tHung Ting Liu\tuser\n1590059\tG2T9uCn9ipQsNhHpLasapq\tSRM IM\tuser\n",
+  "stderr": "",
+  "execution_time_ms": 1518
+}

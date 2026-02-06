@@ -1,0 +1,16 @@
+{
+  "query": "\nSELECT id, title, category, extractedQuestionCount\nFROM knowledge_base_pdfs\nWHERE id = 480008;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute \nSELECT id, title, category, extractedQuestionCount\nFROM knowledge_base_pdfs\nWHERE id = 480008;\n",
+  "rows": [
+    {
+      "id": "480008",
+      "title": "115年公務人員初等考試 - 公民與英文",
+      "category": "各類科",
+      "extractedQuestionCount": "50"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttitle\tcategory\textractedQuestionCount\n480008\t115年公務人員初等考試 - 公民與英文\t各類科\t50\n",
+  "stderr": "",
+  "execution_time_ms": 1481
+}

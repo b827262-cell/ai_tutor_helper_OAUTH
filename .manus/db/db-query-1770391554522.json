@@ -1,0 +1,150 @@
+{
+  "query": "SELECT id, pdfId, questionNumberInPdf, LEFT(question, 50) as question_preview, status\nFROM question_bank\nWHERE pdfId = 480008\nORDER BY id\nLIMIT 20;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, pdfId, questionNumberInPdf, LEFT(question, 50) as question_preview, status\nFROM question_bank\nWHERE pdfId = 480008\nORDER BY id\nLIMIT 20;",
+  "rows": [
+    {
+      "id": "481121",
+      "pdfId": "480008",
+      "questionNumberInPdf": "1",
+      "question_preview": "一家合成石材生產廠商將未經處理的工業廢水排入河流中,經民眾舉發後,政府要求該廠商限期改善並處以罰鍰。",
+      "status": "approved"
+    },
+    {
+      "id": "481122",
+      "pdfId": "480008",
+      "questionNumberInPdf": "2",
+      "question_preview": "臺灣對美國貿易長年處於順差,所謂貿易順差是指:",
+      "status": "approved"
+    },
+    {
+      "id": "481123",
+      "pdfId": "480008",
+      "questionNumberInPdf": "3",
+      "question_preview": "<p>下表是某製衣廠四位員工每小時可生產衣服和長褲的數量,若以機會成本的觀念來比較,在其他條件不變下",
+      "status": "approved"
+    },
+    {
+      "id": "481124",
+      "pdfId": "480008",
+      "questionNumberInPdf": "4",
+      "question_preview": "新興的物聯網掀起工業革命4.0 (又稱第四次工業革命),被認為將影響且改變未來工業生產樣貌,其透過技",
+      "status": "approved"
+    },
+    {
+      "id": "481125",
+      "pdfId": "480008",
+      "questionNumberInPdf": "5",
+      "question_preview": "高雄市在2014年發生嚴重氣爆的事件,事件後民眾才知道原來在周遭生活環境的馬路底下埋藏著危險石化管線",
+      "status": "approved"
+    },
+    {
+      "id": "481126",
+      "pdfId": "480008",
+      "questionNumberInPdf": "6",
+      "question_preview": "甲在公司的某場研討會擔任講師,會後參加的成員多給予正向回饋,認為其邏輯思路清晰、口語表達能力優異,自",
+      "status": "approved"
+    },
+    {
+      "id": "481127",
+      "pdfId": "480008",
+      "questionNumberInPdf": "7",
+      "question_preview": "2021年,美國、日本、印度與澳洲4國領袖進行「四方安全對話」(Quad)峰會,討論氣候危機、新冠肺",
+      "status": "approved"
+    },
+    {
+      "id": "481128",
+      "pdfId": "480008",
+      "questionNumberInPdf": "8",
+      "question_preview": "甲和乙是同居多年的同志情侶;乙個性好強又常常情緒管理不良,面對工作壓力時,經常對甲言語謾罵並遷怒他,",
+      "status": "approved"
+    },
+    {
+      "id": "481129",
+      "pdfId": "480008",
+      "questionNumberInPdf": "9",
+      "question_preview": "「公民參與」的本質是試圖由下而上的去影響公共事務與地方治理等面向,並從中展現公民的力量。下列何者無助",
+      "status": "approved"
+    },
+    {
+      "id": "481130",
+      "pdfId": "480008",
+      "questionNumberInPdf": "10",
+      "question_preview": "經濟學家 Raj Chetty 在2016年的研究指出,30歲的人若生於1940年代,有九成機會能得",
+      "status": "approved"
+    },
+    {
+      "id": "481131",
+      "pdfId": "480008",
+      "questionNumberInPdf": "11",
+      "question_preview": "日本國會眾議院選舉採單一選區並立制並於 2021年舉行大選,各政黨依政黨得票率所分配的比例代表席次共",
+      "status": "approved"
+    },
+    {
+      "id": "481132",
+      "pdfId": "480008",
+      "questionNumberInPdf": "12",
+      "question_preview": "下表為2008年以後,我國某屆不分區立法委員選舉得票率前6名政黨及其席次的統計。根據表中資料推論,下",
+      "status": "approved"
+    },
+    {
+      "id": "481133",
+      "pdfId": "480008",
+      "questionNumberInPdf": "13",
+      "question_preview": "司法院釋字第807號解釋:「勞動基準法第 49 條規定:雇主不得使女工於午後10時至翌晨6時之時間內",
+      "status": "approved"
+    },
+    {
+      "id": "481134",
+      "pdfId": "480008",
+      "questionNumberInPdf": "14",
+      "question_preview": "根據我國現行中央政府體制,下列機關所行使之權力,何者不屬於中央政府司法權之範疇?",
+      "status": "approved"
+    },
+    {
+      "id": "481135",
+      "pdfId": "480008",
+      "questionNumberInPdf": "15",
+      "question_preview": "在民主政治下,聯合內閣的優點為何?",
+      "status": "approved"
+    },
+    {
+      "id": "481136",
+      "pdfId": "480008",
+      "questionNumberInPdf": "16",
+      "question_preview": "甲國元首由人民選舉產生,除了代表國家也是國內最高行政首長,他所任命的內閣首長須接受國會監督、質詢。國",
+      "status": "approved"
+    },
+    {
+      "id": "481137",
+      "pdfId": "480008",
+      "questionNumberInPdf": "17",
+      "question_preview": "在我國公民投票是政治參與的重要管道之一,下列敘述何者正確?",
+      "status": "approved"
+    },
+    {
+      "id": "481138",
+      "pdfId": "480008",
+      "questionNumberInPdf": "18",
+      "question_preview": "關於中央與地方關係,下列觀點何者最有充分事實證據支持?",
+      "status": "approved"
+    },
+    {
+      "id": "481139",
+      "pdfId": "480008",
+      "questionNumberInPdf": "19",
+      "question_preview": "有學者認為,「臺灣移工治理政策具私有化的特徵,政府將管理移工的職責外包給私有仲介公司,這可以解釋,臺",
+      "status": "approved"
+    },
+    {
+      "id": "481140",
+      "pdfId": "480008",
+      "questionNumberInPdf": "20",
+      "question_preview": "我國於2020年三讀通過國民法官法。關於國民法官的相關敘述,下列何者正確?",
+      "status": "approved"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tpdfId\tquestionNumberInPdf\tquestion_preview\tstatus\n481121\t480008\t1\t一家合成石材生產廠商將未經處理的工業廢水排入河流中,經民眾舉發後,政府要求該廠商限期改善並處以罰鍰。\tapproved\n481122\t480008\t2\t臺灣對美國貿易長年處於順差,所謂貿易順差是指:\tapproved\n481123\t480008\t3\t<p>下表是某製衣廠四位員工每小時可生產衣服和長褲的數量,若以機會成本的觀念來比較,在其他條件不變下\tapproved\n481124\t480008\t4\t新興的物聯網掀起工業革命4.0 (又稱第四次工業革命),被認為將影響且改變未來工業生產樣貌,其透過技\tapproved\n481125\t480008\t5\t高雄市在2014年發生嚴重氣爆的事件,事件後民眾才知道原來在周遭生活環境的馬路底下埋藏著危險石化管線\tapproved\n481126\t480008\t6\t甲在公司的某場研討會擔任講師,會後參加的成員多給予正向回饋,認為其邏輯思路清晰、口語表達能力優異,自\tapproved\n481127\t480008\t7\t2021年,美國、日本、印度與澳洲4國領袖進行「四方安全對話」(Quad)峰會,討論氣候危機、新冠肺\tapproved\n481128\t480008\t8\t甲和乙是同居多年的同志情侶;乙個性好強又常常情緒管理不良,面對工作壓力時,經常對甲言語謾罵並遷怒他,\tapproved\n481129\t480008\t9\t「公民參與」的本質是試圖由下而上的去影響公共事務與地方治理等面向,並從中展現公民的力量。下列何者無助\tapproved\n481130\t480008\t10\t經濟學家 Raj Chetty 在2016年的研究指出,30歲的人若生於1940年代,有九成機會能得\tapproved\n481131\t480008\t11\t日本國會眾議院選舉採單一選區並立制並於 2021年舉行大選,各政黨依政黨得票率所分配的比例代表席次共\tapproved\n481132\t480008\t12\t下表為2008年以後,我國某屆不分區立法委員選舉得票率前6名政黨及其席次的統計。根據表中資料推論,下\tapproved\n481133\t480008\t13\t司法院釋字第807號解釋:「勞動基準法第 49 條規定:雇主不得使女工於午後10時至翌晨6時之時間內\tapproved\n481134\t480008\t14\t根據我國現行中央政府體制,下列機關所行使之權力,何者不屬於中央政府司法權之範疇?\tapproved\n481135\t480008\t15\t在民主政治下,聯合內閣的優點為何?\tapproved\n481136\t480008\t16\t甲國元首由人民選舉產生,除了代表國家也是國內最高行政首長,他所任命的內閣首長須接受國會監督、質詢。國\tapproved\n481137\t480008\t17\t在我國公民投票是政治參與的重要管道之一,下列敘述何者正確?\tapproved\n481138\t480008\t18\t關於中央與地方關係,下列觀點何者最有充分事實證據支持?\tapproved\n481139\t480008\t19\t有學者認為,「臺灣移工治理政策具私有化的特徵,政府將管理移工的職責外包給私有仲介公司,這可以解釋,臺\tapproved\n481140\t480008\t20\t我國於2020年三讀通過國民法官法。關於國民法官的相關敘述,下列何者正確?\tapproved\n",
+  "stderr": "",
+  "execution_time_ms": 1664
+}

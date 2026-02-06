@@ -2021,15 +2021,16 @@ export const appRouter = router({
         z.object({
           type: z.enum(["exam", "knowledge"]).optional(), // 類型篩選
           category: z.string().optional(),
-        })
+        }).optional()
       )
       .query(async ({ ctx, input }) => {
+        const params = input || {};
         // 檢查是否為 admin
         if (ctx.user.role !== "admin") {
           throw new Error("僅限管理員使用");
         }
 
-        return db.getKnowledgeBasePdfs({ type: input.type, category: input.category });
+        return db.getKnowledgeBasePdfs({ type: params.type, category: params.category });
       }),
 
     // 獲取 PDF 詳情

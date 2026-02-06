@@ -1,0 +1,9 @@
+{
+  "query": "\nDELETE t1 FROM question_bank t1\nINNER JOIN question_bank t2 \nWHERE t1.pdfId = 480008 \n  AND t2.pdfId = 480008\n  AND t1.questionNumberInPdf = t2.questionNumberInPdf\n  AND t1.id > t2.id;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute \nDELETE t1 FROM question_bank t1\nINNER JOIN question_bank t2 \nWHERE t1.pdfId = 480008 \n  AND t2.pdfId = 480008\n  AND t1.questionNumberInPdf = t2.questionNumberInPdf\n  AND t1.id > t2.id;\n",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1675
+}

@@ -30,6 +30,12 @@ import { ExtractConfigDialog } from "@/components/ExtractConfigDialog";
 
 export default function ExamQuestions() {
   const { user } = useAuth();
+  
+  // 調試：檢查用戶資訊
+  useEffect(() => {
+    console.log('Current user:', user);
+    console.log('User role:', user?.role);
+  }, [user]);
   const [, setLocation] = useLocation();
   const [selectedCategory, setSelectedCategory] = useState<string | undefined>();
   const [searchQuery, setSearchQuery] = useState("");
@@ -164,10 +170,17 @@ export default function ExamQuestions() {
   };
 
   // 查詢考題列表
-  const { data: pdfs = [], refetch: refetchPdfs } = trpc.knowledgeBase.list.useQuery({
+  const { data: pdfs = [], refetch: refetchPdfs, isLoading, error } = trpc.knowledgeBase.list.useQuery({
     type: "exam",
     category: selectedCategory === "all" ? undefined : selectedCategory,
   });
+
+  // 添加錯誤日誌
+  useEffect(() => {
+    if (error) {
+      console.error('Failed to fetch PDFs:', error);
+    }
+  }, [error]);
 
   // 當上傳對話框開啟時，獲取試卷列表
   useEffect(() => {

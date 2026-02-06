@@ -1,0 +1,16 @@
+{
+  "query": "SELECT id, title, category, source FROM knowledge_base_pdfs WHERE id = 480008;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, title, category, source FROM knowledge_base_pdfs WHERE id = 480008;",
+  "rows": [
+    {
+      "id": "480008",
+      "title": "115年公務人員初等考試 - 公民與英文",
+      "category": "各類科",
+      "source": "manual_upload_exam"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttitle\tcategory\tsource\n480008\t115年公務人員初等考試 - 公民與英文\t各類科\tmanual_upload_exam\n",
+  "stderr": "",
+  "execution_time_ms": 1566
+}

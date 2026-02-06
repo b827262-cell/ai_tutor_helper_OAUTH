@@ -1,0 +1,80 @@
+{
+  "query": "\nSELECT id, title, type, category, extractedQuestionCount\nFROM knowledge_base_pdfs\nWHERE type = 'exam'\nORDER BY createdAt DESC\nLIMIT 10;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute \nSELECT id, title, type, category, extractedQuestionCount\nFROM knowledge_base_pdfs\nWHERE type = 'exam'\nORDER BY createdAt DESC\nLIMIT 10;\n",
+  "rows": [
+    {
+      "id": "540061",
+      "title": "測試 JSON 導入考題",
+      "type": "exam",
+      "category": "exam",
+      "extractedQuestionCount": "0"
+    },
+    {
+      "id": "540025",
+      "title": "115初等-統計學大意",
+      "type": "exam",
+      "category": "exam",
+      "extractedQuestionCount": "0"
+    },
+    {
+      "id": "540024",
+      "title": "115初等-國文",
+      "type": "exam",
+      "category": "exam",
+      "extractedQuestionCount": "0"
+    },
+    {
+      "id": "480011",
+      "title": "114高點・高上公職 高普考高分詳解 - 國文(作文與測驗)",
+      "type": "exam",
+      "category": "高普考",
+      "extractedQuestionCount": "12"
+    },
+    {
+      "id": "480008",
+      "title": "115年公務人員初等考試 - 公民與英文",
+      "type": "exam",
+      "category": "各類科",
+      "extractedQuestionCount": "50"
+    },
+    {
+      "id": "480007",
+      "title": "115年公務人員初等考試 - 經濟學大意",
+      "type": "exam",
+      "category": "初等考試 經建行政",
+      "extractedQuestionCount": "50"
+    },
+    {
+      "id": "480006",
+      "title": "115年公務人員初等考試 - 資料處理大意",
+      "type": "exam",
+      "category": "初等考試 統計",
+      "extractedQuestionCount": "50"
+    },
+    {
+      "id": "480005",
+      "title": "114學年度學士後醫學系招生考試 - 物理及化學",
+      "type": "exam",
+      "category": "學士後醫學系",
+      "extractedQuestionCount": "90"
+    },
+    {
+      "id": "480004",
+      "title": "中國醫藥大學 114 學年度 學士後中醫學系入學招生考試 - 化學",
+      "type": "exam",
+      "category": "學士後中醫學系",
+      "extractedQuestionCount": "50"
+    },
+    {
+      "id": "480003",
+      "title": "114學年度學士後醫學系招生考試 - 英文",
+      "type": "exam",
+      "category": "學士後醫學系",
+      "extractedQuestionCount": "51"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttitle\ttype\tcategory\textractedQuestionCount\n540061\t測試 JSON 導入考題\texam\texam\t0\n540025\t115初等-統計學大意\texam\texam\t0\n540024\t115初等-國文\texam\texam\t0\n480011\t114高點・高上公職 高普考高分詳解 - 國文(作文與測驗)\texam\t高普考\t12\n480008\t115年公務人員初等考試 - 公民與英文\texam\t各類科\t50\n480007\t115年公務人員初等考試 - 經濟學大意\texam\t初等考試 經建行政\t50\n480006\t115年公務人員初等考試 - 資料處理大意\texam\t初等考試 統計\t50\n480005\t114學年度學士後醫學系招生考試 - 物理及化學\texam\t學士後醫學系\t90\n480004\t中國醫藥大學 114 學年度 學士後中醫學系入學招生考試 - 化學\texam\t學士後中醫學系\t50\n480003\t114學年度學士後醫學系招生考試 - 英文\texam\t學士後醫學系\t51\n",
+  "stderr": "",
+  "execution_time_ms": 1583
+}

@@ -2039,6 +2039,27 @@ export async function listQuestionsFromBank(filters?: {
   const db = await getDb();
   if (!db) return [];
 
+  // 如果有 pdfId，先查詢 PDF 的分類
+  if (filters?.pdfId) {
+    const pdf = await getKnowledgeBasePdfById(filters.pdfId);
+    if (pdf && pdf.category === 'exam') {
+      // JSON 導入的題目，查詢 examQuestions 表
+      let query = db.select().from(examQuestions);
+      const conditions = [];
+      conditions.push(eq(examQuestions.pdfId, filters.pdfId));
+      if (filters?.status) {
+        conditions.push(eq(examQuestions.status, filters.status));
+      }
+      if (conditions.length > 0) {
+        query = query.where(and(...conditions)) as any;
+      }
+      const results = await query;
+      // examQuestions 表的題目已經按順序排列，直接返回
+      return results;
+    }
+  }
+
+  // PDF 拆解的題目，查詢 questionBank 表
   let query = db.select().from(questionBank);
 
   // 應用篩選條件

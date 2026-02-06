@@ -1,0 +1,9 @@
+{
+  "query": "SELECT id, pdfId, questionNumberInPdf, LEFT(question, 100) as question_preview, status\nFROM question_bank\nWHERE pdfId = 480008 AND question LIKE '%一家合成石材主營商%'\nORDER BY id;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, pdfId, questionNumberInPdf, LEFT(question, 100) as question_preview, status\nFROM question_bank\nWHERE pdfId = 480008 AND question LIKE '%一家合成石材主營商%'\nORDER BY id;",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1667
+}
