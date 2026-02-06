@@ -1,0 +1,70 @@
+{
+  "query": "\nSELECT id, title, category, createdAt\nFROM knowledge_base_pdfs\nWHERE category = 'exam'\nORDER BY createdAt DESC\nLIMIT 10;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute \nSELECT id, title, category, createdAt\nFROM knowledge_base_pdfs\nWHERE category = 'exam'\nORDER BY createdAt DESC\nLIMIT 10;\n",
+  "rows": [
+    {
+      "id": "540073",
+      "title": "115初等-資料處理大意",
+      "category": "exam",
+      "createdAt": "2026-02-06 16:06:46"
+    },
+    {
+      "id": "540072",
+      "title": "115初等-統計學大意",
+      "category": "exam",
+      "createdAt": "2026-02-06 16:06:45"
+    },
+    {
+      "id": "540071",
+      "title": "115初等-國文",
+      "category": "exam",
+      "createdAt": "2026-02-06 16:06:44"
+    },
+    {
+      "id": "540069",
+      "title": "114高考-法學知識與英文",
+      "category": "exam",
+      "createdAt": "2026-02-06 16:06:43"
+    },
+    {
+      "id": "540070",
+      "title": "115初等-公民與英文",
+      "category": "exam",
+      "createdAt": "2026-02-06 16:06:43"
+    },
+    {
+      "id": "540068",
+      "title": "114記帳士-會計學概要",
+      "category": "exam",
+      "createdAt": "2026-02-06 16:06:42"
+    },
+    {
+      "id": "540067",
+      "title": "114後西醫高醫-英文",
+      "category": "exam",
+      "createdAt": "2026-02-06 16:06:41"
+    },
+    {
+      "id": "540066",
+      "title": "114後中醫中國醫-國文",
+      "category": "exam",
+      "createdAt": "2026-02-06 16:06:40"
+    },
+    {
+      "id": "540065",
+      "title": "114後中醫中國醫-化學",
+      "category": "exam",
+      "createdAt": "2026-02-06 16:06:39"
+    },
+    {
+      "id": "540064",
+      "title": "114放射師-放射線器材學",
+      "category": "exam",
+      "createdAt": "2026-02-06 16:06:38"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttitle\tcategory\tcreatedAt\n540073\t115初等-資料處理大意\texam\t2026-02-06 16:06:46\n540072\t115初等-統計學大意\texam\t2026-02-06 16:06:45\n540071\t115初等-國文\texam\t2026-02-06 16:06:44\n540069\t114高考-法學知識與英文\texam\t2026-02-06 16:06:43\n540070\t115初等-公民與英文\texam\t2026-02-06 16:06:43\n540068\t114記帳士-會計學概要\texam\t2026-02-06 16:06:42\n540067\t114後西醫高醫-英文\texam\t2026-02-06 16:06:41\n540066\t114後中醫中國醫-國文\texam\t2026-02-06 16:06:40\n540065\t114後中醫中國醫-化學\texam\t2026-02-06 16:06:39\n540064\t114放射師-放射線器材學\texam\t2026-02-06 16:06:38\n",
+  "stderr": "",
+  "execution_time_ms": 1561
+}

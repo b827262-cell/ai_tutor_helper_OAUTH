@@ -1,0 +1,46 @@
+{
+  "query": "\nSELECT \n  e.pdfId,\n  p.title,\n  COUNT(e.id) as questionCount,\n  SUM(CASE WHEN e.status = 'approved' THEN 1 ELSE 0 END) as approved\nFROM exam_questions e\nLEFT JOIN knowledge_base_pdfs p ON e.pdfId = p.id\nGROUP BY e.pdfId, p.title\nORDER BY e.pdfId;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute \nSELECT \n  e.pdfId,\n  p.title,\n  COUNT(e.id) as questionCount,\n  SUM(CASE WHEN e.status = 'approved' THEN 1 ELSE 0 END) as approved\nFROM exam_questions e\nLEFT JOIN knowledge_base_pdfs p ON e.pdfId = p.id\nGROUP BY e.pdfId, p.title\nORDER BY e.pdfId;\n",
+  "rows": [
+    {
+      "pdfId": "NULL",
+      "title": "NULL",
+      "questionCount": "505",
+      "approved": "12"
+    },
+    {
+      "pdfId": "510001",
+      "title": "NULL",
+      "questionCount": "2",
+      "approved": "0"
+    },
+    {
+      "pdfId": "510002",
+      "title": "NULL",
+      "questionCount": "2",
+      "approved": "0"
+    },
+    {
+      "pdfId": "510003",
+      "title": "NULL",
+      "questionCount": "2",
+      "approved": "0"
+    },
+    {
+      "pdfId": "540061",
+      "title": "NULL",
+      "questionCount": "2",
+      "approved": "0"
+    },
+    {
+      "pdfId": "540062",
+      "title": "NULL",
+      "questionCount": "2",
+      "approved": "0"
+    }
+  ],
+  "messages": [],
+  "stdout": "pdfId\ttitle\tquestionCount\tapproved\nNULL\tNULL\t505\t12\n510001\tNULL\t2\t0\n510002\tNULL\t2\t0\n510003\tNULL\t2\t0\n540061\tNULL\t2\t0\n540062\tNULL\t2\t0\n",
+  "stderr": "",
+  "execution_time_ms": 1592
+}

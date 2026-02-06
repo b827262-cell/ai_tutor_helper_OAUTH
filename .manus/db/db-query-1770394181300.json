@@ -1,0 +1,52 @@
+{
+  "query": "\nSELECT \n  pdfId,\n  COUNT(*) AS questionCount,\n  SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) AS pending,\n  SUM(CASE WHEN status = 'approved' THEN 1 ELSE 0 END) AS approved,\n  SUM(CASE WHEN status = 'rejected' THEN 1 ELSE 0 END) AS rejected\nFROM exam_questions\nGROUP BY pdfId\nORDER BY pdfId;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute \nSELECT \n  pdfId,\n  COUNT(*) AS questionCount,\n  SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) AS pending,\n  SUM(CASE WHEN status = 'approved' THEN 1 ELSE 0 END) AS approved,\n  SUM(CASE WHEN status = 'rejected' THEN 1 ELSE 0 END) AS rejected\nFROM exam_questions\nGROUP BY pdfId\nORDER BY pdfId;\n",
+  "rows": [
+    {
+      "pdfId": "NULL",
+      "questionCount": "505",
+      "pending": "493",
+      "approved": "12",
+      "rejected": "0"
+    },
+    {
+      "pdfId": "510001",
+      "questionCount": "2",
+      "pending": "2",
+      "approved": "0",
+      "rejected": "0"
+    },
+    {
+      "pdfId": "510002",
+      "questionCount": "2",
+      "pending": "2",
+      "approved": "0",
+      "rejected": "0"
+    },
+    {
+      "pdfId": "510003",
+      "questionCount": "2",
+      "pending": "2",
+      "approved": "0",
+      "rejected": "0"
+    },
+    {
+      "pdfId": "540061",
+      "questionCount": "2",
+      "pending": "0",
+      "approved": "0",
+      "rejected": "2"
+    },
+    {
+      "pdfId": "540062",
+      "questionCount": "2",
+      "pending": "0",
+      "approved": "0",
+      "rejected": "2"
+    }
+  ],
+  "messages": [],
+  "stdout": "pdfId\tquestionCount\tpending\tapproved\trejected\nNULL\t505\t493\t12\t0\n510001\t2\t2\t0\t0\n510002\t2\t2\t0\t0\n510003\t2\t2\t0\t0\n540061\t2\t0\t0\t2\n540062\t2\t0\t0\t2\n",
+  "stderr": "",
+  "execution_time_ms": 1621
+}

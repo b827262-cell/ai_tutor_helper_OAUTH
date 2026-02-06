@@ -3087,6 +3087,11 @@ ${answerTextContent}
 
         // 批次儲存考題到資料庫
         const insertedQuestions = [];
+        
+        // 根據 PDF 的 category 決定保存到哪個表
+        const isExamPdf = pdf.category === 'exam';
+        console.log(`[saveExtractedQuestions] PDF category: ${pdf.category}, 將保存到 ${isExamPdf ? 'examQuestions' : 'questionBank'} 表`);
+        
         for (const q of input.questions) {
           // 將四個獨立的選項欄位合併成一個 options 物件
           const options: Record<string, string> = {};
@@ -3095,32 +3100,61 @@ ${answerTextContent}
           if (q.optionC) options.C = q.optionC;
           if (q.optionD) options.D = q.optionD;
 
-          const questionData = {
-            pdfId: input.pdfId,
-            questionNumberInPdf: q.number,
-            question: q.question,
-            type: q.type as "multiple_choice" | "short_answer" | "essay",
-            options: Object.keys(options).length > 0 ? options : null, // 合併後的選項
-            correctAnswer: q.correctAnswer || "",
-            explanation: q.explanation || "", // 從純文字提取的答案解析
-            questionAnalysis: q.questionAnalysis || "", // 從純文字提取的試題評析
-            keyPoints: q.keyPoints || "", // 從純文字提取的考點命中
-            category: q.category || pdf.category || "未分類",
-            difficulty: "medium" as const,
-            status: "pending" as const,
-            validationStatus: q.validationStatus,
-            validationIssues: q.validationIssues,
-            validationWarnings: q.validationWarnings,
-            hasImages: q.hasImage ? 1 : 0,
-            needsImageUpload: q.hasImage ? 1 : 0,
-            imageDescription: q.imageDescription || "",
-            isGroupQuestion: q.isGroupQuestion ? 1 : 0,
-            groupStem: q.groupStem || "",
-            createdBy: ctx.user.id,
-          };
-
-          const insertId = await db.saveQuestionToBank(questionData);
-          insertedQuestions.push(insertId);
+          if (isExamPdf) {
+            // 保存到 examQuestions 表
+            const examQuestionData = {
+              pdfId: input.pdfId,
+              questionNumberInPdf: q.number,
+              question: q.question,
+              type: q.type as "multiple_choice" | "short_answer" | "essay",
+              options: Object.keys(options).length > 0 ? options : null,
+              correctAnswer: q.correctAnswer || "",
+              explanation: q.explanation || "",
+              questionAnalysis: q.questionAnalysis || "",
+              keyPoints: q.keyPoints || "",
+              category: q.category || pdf.category || "未分類",
+              difficulty: "medium" as const,
+              status: "pending" as const,
+              validationStatus: q.validationStatus,
+              validationIssues: q.validationIssues,
+              validationWarnings: q.validationWarnings,
+              hasImages: q.hasImage ? 1 : 0,
+              needsImageUpload: q.hasImage ? 1 : 0,
+              imageDescription: q.imageDescription || "",
+              isGroupQuestion: q.isGroupQuestion ? 1 : 0,
+              groupStem: q.groupStem || "",
+              createdBy: ctx.user.id,
+            };
+            const insertId = await db.createExamQuestion(examQuestionData);
+            insertedQuestions.push(insertId);
+          } else {
+            // 保存到 questionBank 表
+            const questionData = {
+              pdfId: input.pdfId,
+              questionNumberInPdf: q.number,
+              question: q.question,
+              type: q.type as "multiple_choice" | "short_answer" | "essay",
+              options: Object.keys(options).length > 0 ? options : null,
+              correctAnswer: q.correctAnswer || "",
+              explanation: q.explanation || "",
+              questionAnalysis: q.questionAnalysis || "",
+              keyPoints: q.keyPoints || "",
+              category: q.category || pdf.category || "未分類",
+              difficulty: "medium" as const,
+              status: "pending" as const,
+              validationStatus: q.validationStatus,
+              validationIssues: q.validationIssues,
+              validationWarnings: q.validationWarnings,
+              hasImages: q.hasImage ? 1 : 0,
+              needsImageUpload: q.hasImage ? 1 : 0,
+              imageDescription: q.imageDescription || "",
+              isGroupQuestion: q.isGroupQuestion ? 1 : 0,
+              groupStem: q.groupStem || "",
+              createdBy: ctx.user.id,
+            };
+            const insertId = await db.saveQuestionToBank(questionData);
+            insertedQuestions.push(insertId);
+          }
         }
 
         // 更新 PDF 的拆解狀態

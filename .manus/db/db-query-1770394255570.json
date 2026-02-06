@@ -1,0 +1,35 @@
+{
+  "query": "\nSELECT \n  p.id AS pdfId,\n  p.title,\n  COUNT(e.id) AS questionCount\nFROM knowledge_base_pdfs p\nLEFT JOIN exam_questions e ON p.id = e.pdfId\nWHERE p.title IN (\n  '115初等-資料處理大意',\n  '115初等-統計學大意',\n  '115初等-國文',\n  '114高考-法學知識與英文',\n  '115初等-公民與英文'\n)\nGROUP BY p.id, p.title;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute \nSELECT \n  p.id AS pdfId,\n  p.title,\n  COUNT(e.id) AS questionCount\nFROM knowledge_base_pdfs p\nLEFT JOIN exam_questions e ON p.id = e.pdfId\nWHERE p.title IN (\n  '115初等-資料處理大意',\n  '115初等-統計學大意',\n  '115初等-國文',\n  '114高考-法學知識與英文',\n  '115初等-公民與英文'\n)\nGROUP BY p.id, p.title;\n",
+  "rows": [
+    {
+      "pdfId": "540070",
+      "title": "115初等-公民與英文",
+      "questionCount": "0"
+    },
+    {
+      "pdfId": "540071",
+      "title": "115初等-國文",
+      "questionCount": "0"
+    },
+    {
+      "pdfId": "540072",
+      "title": "115初等-統計學大意",
+      "questionCount": "0"
+    },
+    {
+      "pdfId": "540073",
+      "title": "115初等-資料處理大意",
+      "questionCount": "0"
+    },
+    {
+      "pdfId": "540069",
+      "title": "114高考-法學知識與英文",
+      "questionCount": "0"
+    }
+  ],
+  "messages": [],
+  "stdout": "pdfId\ttitle\tquestionCount\n540070\t115初等-公民與英文\t0\n540071\t115初等-國文\t0\n540072\t115初等-統計學大意\t0\n540073\t115初等-資料處理大意\t0\n540069\t114高考-法學知識與英文\t0\n",
+  "stderr": "",
+  "execution_time_ms": 1838
+}

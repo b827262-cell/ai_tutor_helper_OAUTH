@@ -1,0 +1,70 @@
+{
+  "query": "\nSELECT \n  p.id AS pdfId,\n  p.title,\n  p.category,\n  COUNT(e.id) AS questionCount\nFROM knowledge_base_pdfs p\nLEFT JOIN exam_questions e ON p.id = e.pdfId\nWHERE p.category = 'exam'\nGROUP BY p.id, p.title, p.category\nORDER BY p.createdAt DESC;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute \nSELECT \n  p.id AS pdfId,\n  p.title,\n  p.category,\n  COUNT(e.id) AS questionCount\nFROM knowledge_base_pdfs p\nLEFT JOIN exam_questions e ON p.id = e.pdfId\nWHERE p.category = 'exam'\nGROUP BY p.id, p.title, p.category\nORDER BY p.createdAt DESC;\n",
+  "rows": [
+    {
+      "pdfId": "540073",
+      "title": "115初等-資料處理大意",
+      "category": "exam",
+      "questionCount": "0"
+    },
+    {
+      "pdfId": "540072",
+      "title": "115初等-統計學大意",
+      "category": "exam",
+      "questionCount": "0"
+    },
+    {
+      "pdfId": "540071",
+      "title": "115初等-國文",
+      "category": "exam",
+      "questionCount": "0"
+    },
+    {
+      "pdfId": "540069",
+      "title": "114高考-法學知識與英文",
+      "category": "exam",
+      "questionCount": "0"
+    },
+    {
+      "pdfId": "540070",
+      "title": "115初等-公民與英文",
+      "category": "exam",
+      "questionCount": "0"
+    },
+    {
+      "pdfId": "540068",
+      "title": "114記帳士-會計學概要",
+      "category": "exam",
+      "questionCount": "0"
+    },
+    {
+      "pdfId": "540067",
+      "title": "114後西醫高醫-英文",
+      "category": "exam",
+      "questionCount": "0"
+    },
+    {
+      "pdfId": "540066",
+      "title": "114後中醫中國醫-國文",
+      "category": "exam",
+      "questionCount": "0"
+    },
+    {
+      "pdfId": "540065",
+      "title": "114後中醫中國醫-化學",
+      "category": "exam",
+      "questionCount": "0"
+    },
+    {
+      "pdfId": "540064",
+      "title": "114放射師-放射線器材學",
+      "category": "exam",
+      "questionCount": "0"
+    }
+  ],
+  "messages": [],
+  "stdout": "pdfId\ttitle\tcategory\tquestionCount\n540073\t115初等-資料處理大意\texam\t0\n540072\t115初等-統計學大意\texam\t0\n540071\t115初等-國文\texam\t0\n540069\t114高考-法學知識與英文\texam\t0\n540070\t115初等-公民與英文\texam\t0\n540068\t114記帳士-會計學概要\texam\t0\n540067\t114後西醫高醫-英文\texam\t0\n540066\t114後中醫中國醫-國文\texam\t0\n540065\t114後中醫中國醫-化學\texam\t0\n540064\t114放射師-放射線器材學\texam\t0\n",
+  "stderr": "",
+  "execution_time_ms": 1589
+}

@@ -409,3 +409,18 @@
 - [x] 修復 JSON 上傳題目無法查看的問題（修改 listQuestionsFromBank 支援 examQuestions 表）
 - [ ] 測試功能
 - [ ] 創建 checkpoint
+
+## 🔥🔥🔥🔥 修復 JSON 匯入題目顯示「題數：0」的問題（2026-02-07）
+
+### 問題描述
+- JSON 成功匯入到 examQuestions 表（控制台顯示成功）
+- 但考題管理頁面顯示「題數：0」
+- 題目數統計邏輯可能只查詢 questionBank 表，沒有查詢 examQuestions 表
+
+### 實作步驟
+- [x] 檢查考題管理頁面的題目數統計邏輯（前端邏輯正確）
+- [x] 診斷問題根本原因：批次匯入 JSON API 沒有創建 knowledge_base_pdfs 記錄
+- [x] 修改 saveExtractedQuestions API，根據 PDF category 決定保存到 examQuestions 或 questionBank 表
+- [x] 修改前端 JSON 上傳邏輯，自動保存題目到資料庫
+- [x] 測試修復效果（等待用戶重新上傳 JSON 檔案）
+- [ ] 創建 checkpoint

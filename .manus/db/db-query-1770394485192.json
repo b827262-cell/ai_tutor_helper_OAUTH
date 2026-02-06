@@ -1,0 +1,40 @@
+{
+  "query": "\nSELECT pdfId, COUNT(*) as count, MIN(createdAt) as firstCreated\nFROM exam_questions\nGROUP BY pdfId\nORDER BY firstCreated DESC;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute \nSELECT pdfId, COUNT(*) as count, MIN(createdAt) as firstCreated\nFROM exam_questions\nGROUP BY pdfId\nORDER BY firstCreated DESC;\n",
+  "rows": [
+    {
+      "pdfId": "540062",
+      "count": "2",
+      "firstCreated": "2026-02-06 14:52:51"
+    },
+    {
+      "pdfId": "540061",
+      "count": "2",
+      "firstCreated": "2026-02-06 14:51:53"
+    },
+    {
+      "pdfId": "510003",
+      "count": "2",
+      "firstCreated": "2026-02-04 15:10:04"
+    },
+    {
+      "pdfId": "510002",
+      "count": "2",
+      "firstCreated": "2026-02-04 15:01:58"
+    },
+    {
+      "pdfId": "510001",
+      "count": "2",
+      "firstCreated": "2026-02-04 14:52:43"
+    },
+    {
+      "pdfId": "NULL",
+      "count": "505",
+      "firstCreated": "2026-01-22 02:27:10"
+    }
+  ],
+  "messages": [],
+  "stdout": "pdfId\tcount\tfirstCreated\n540062\t2\t2026-02-06 14:52:51\n540061\t2\t2026-02-06 14:51:53\n510003\t2\t2026-02-04 15:10:04\n510002\t2\t2026-02-04 15:01:58\n510001\t2\t2026-02-04 14:52:43\nNULL\t505\t2026-01-22 02:27:10\n",
+  "stderr": "",
+  "execution_time_ms": 1566
+}

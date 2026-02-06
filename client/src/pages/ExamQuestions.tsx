@@ -720,12 +720,35 @@ export default function ExamQuestions() {
           
           // 立即調用 extractQuestions 拆解考題
           try {
-            await extractQuestionsMutation.mutateAsync({
+            const extractResult = await extractQuestionsMutation.mutateAsync({
               pdfId: uploadResult.id,
               jsonContent, // 傳遞 JSON 內容
             });
-            successCount++;
-            toast.success(`[${i+1}/${jsonFiles.length}] ${jsonFile.name} 處理完成`);
+            
+            console.log(`[ExamQuestions] Extract result:`, extractResult);
+            
+            // 自動保存題目到資料庫
+            if (extractResult.success && extractResult.previewQuestions && extractResult.previewQuestions.length > 0) {
+              console.log(`[ExamQuestions] 正在保存 ${extractResult.previewQuestions.length} 道題目...`);
+              
+              try {
+                await saveExtractedQuestionsMutation.mutateAsync({
+                  pdfId: uploadResult.id,
+                  questions: extractResult.previewQuestions,
+                });
+                console.log(`[ExamQuestions] 題目保存成功`);
+                successCount++;
+                toast.success(`[${i+1}/${jsonFiles.length}] ${jsonFile.name} 處理完成（${extractResult.previewQuestions.length} 道題目）`);
+              } catch (saveError) {
+                console.error(`[ExamQuestions] Save error:`, saveError);
+                errorCount++;
+                toast.error(`[${i+1}/${jsonFiles.length}] ${jsonFile.name} 保存失敗`);
+              }
+            } else {
+              console.warn(`[ExamQuestions] 沒有提取到題目`);
+              errorCount++;
+              toast.error(`[${i+1}/${jsonFiles.length}] ${jsonFile.name} 沒有提取到題目`);
+            }
           } catch (extractError) {
             console.error(`[ExamQuestions] Extract error:`, extractError);
             errorCount++;

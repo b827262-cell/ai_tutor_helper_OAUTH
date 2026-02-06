@@ -1,0 +1,9 @@
+{
+  "query": "\nSELECT \n  category,\n  COUNT(*) AS questionCount,\n  MIN(createdAt) AS firstCreated,\n  MAX(createdAt) AS lastCreated\nFROM question_bank\nWHERE pdfId IS NULL OR pdfId = 0\nGROUP BY category\nORDER BY questionCount DESC;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute \nSELECT \n  category,\n  COUNT(*) AS questionCount,\n  MIN(createdAt) AS firstCreated,\n  MAX(createdAt) AS lastCreated\nFROM question_bank\nWHERE pdfId IS NULL OR pdfId = 0\nGROUP BY category\nORDER BY questionCount DESC;\n",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1594
+}

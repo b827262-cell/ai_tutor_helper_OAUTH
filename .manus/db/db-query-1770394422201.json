@@ -1,0 +1,45 @@
+{
+  "query": "\nSELECT \n  p.id,\n  p.title,\n  p.category,\n  COUNT(e.id) AS examQuestionCount,\n  p.createdAt\nFROM knowledge_base_pdfs p\nLEFT JOIN exam_questions e ON p.id = e.pdfId\nWHERE p.title IN ('115初等-資料處理大意', '115初等-統計學大意', '115初等-國文', '114高考-法學知識與英文', '115初等-公民與英文')\nGROUP BY p.id, p.title, p.category, p.createdAt;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute \nSELECT \n  p.id,\n  p.title,\n  p.category,\n  COUNT(e.id) AS examQuestionCount,\n  p.createdAt\nFROM knowledge_base_pdfs p\nLEFT JOIN exam_questions e ON p.id = e.pdfId\nWHERE p.title IN ('115初等-資料處理大意', '115初等-統計學大意', '115初等-國文', '114高考-法學知識與英文', '115初等-公民與英文')\nGROUP BY p.id, p.title, p.category, p.createdAt;\n",
+  "rows": [
+    {
+      "id": "540072",
+      "title": "115初等-統計學大意",
+      "category": "exam",
+      "examQuestionCount": "0",
+      "createdAt": "2026-02-06 16:06:45"
+    },
+    {
+      "id": "540070",
+      "title": "115初等-公民與英文",
+      "category": "exam",
+      "examQuestionCount": "0",
+      "createdAt": "2026-02-06 16:06:43"
+    },
+    {
+      "id": "540073",
+      "title": "115初等-資料處理大意",
+      "category": "exam",
+      "examQuestionCount": "0",
+      "createdAt": "2026-02-06 16:06:46"
+    },
+    {
+      "id": "540071",
+      "title": "115初等-國文",
+      "category": "exam",
+      "examQuestionCount": "0",
+      "createdAt": "2026-02-06 16:06:44"
+    },
+    {
+      "id": "540069",
+      "title": "114高考-法學知識與英文",
+      "category": "exam",
+      "examQuestionCount": "0",
+      "createdAt": "2026-02-06 16:06:43"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttitle\tcategory\texamQuestionCount\tcreatedAt\n540072\t115初等-統計學大意\texam\t0\t2026-02-06 16:06:45\n540070\t115初等-公民與英文\texam\t0\t2026-02-06 16:06:43\n540073\t115初等-資料處理大意\texam\t0\t2026-02-06 16:06:46\n540071\t115初等-國文\texam\t0\t2026-02-06 16:06:44\n540069\t114高考-法學知識與英文\texam\t0\t2026-02-06 16:06:43\n",
+  "stderr": "",
+  "execution_time_ms": 1574
+}
