@@ -1127,7 +1127,8 @@ export default function ExamQuestions() {
                         }</span>
                       </div>
                       <div className="flex gap-2 mt-3">
-                      {questionCount > 0 ? (
+                      {/* 如果有題目，顯示「查看題目」按鈕 */}
+                      {questionCount > 0 && (
                         <Button
                           size="sm"
                           variant="outline"
@@ -1135,19 +1136,13 @@ export default function ExamQuestions() {
                         >
                           查看題目 ({questionCount})
                         </Button>
-                      ) : pdf.pdfType === 'answer' ? (
+                      )}
+                      
+                      {/* 如果有 PDF 且不是答案 PDF，顯示「拆解題目」或「重新拆解」按鈕 */}
+                      {pdf.pdfUrl && pdf.pdfType !== 'answer' && (
                         <Button 
                           size="sm" 
-                          variant="outline"
-                          disabled
-                          title="答案 PDF 不能直接拆解，請先拆解試卷 PDF"
-                        >
-                          答案 PDF
-                        </Button>
-                      ) : (
-                        <Button 
-                          size="sm" 
-                          variant="default"
+                          variant={questionCount > 0 ? "outline" : "default"}
                           onClick={() => handleExtract(pdf.id)}
                           disabled={isExtracting}
                         >
@@ -1156,9 +1151,23 @@ export default function ExamQuestions() {
                               <Loader2 className="w-4 h-4 mr-1 animate-spin" />
                               拆解中...
                             </>
+                          ) : questionCount > 0 ? (
+                            "重新拆解"
                           ) : (
                             "拆解題目"
                           )}
+                        </Button>
+                      )}
+                      
+                      {/* 如果是答案 PDF，顯示禁用的「答案 PDF」按鈕 */}
+                      {pdf.pdfType === 'answer' && (
+                        <Button 
+                          size="sm" 
+                          variant="outline"
+                          disabled
+                          title="答案 PDF 不能直接拆解，請先拆解試卷 PDF"
+                        >
+                          答案 PDF
                         </Button>
                       )}
                       <Button 
