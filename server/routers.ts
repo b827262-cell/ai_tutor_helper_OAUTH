@@ -6350,7 +6350,11 @@ ${pdf.extractedContent.substring(0, 3000)}
         });
 
         // 構建給 AI 的提示詞（包含題目資訊）
-        const systemPrompt = `你是一個專業的學習助教，幫助學生理解和學習考試題目。
+        // 根據是否有標準答案，採用不同的教學策略
+        const hasCorrectAnswer = !!question.correctAnswer;
+        
+        const systemPrompt = hasCorrectAnswer
+          ? `你是一個專業的學習助教，幫助學生理解和學習考試題目。
 
 題目資訊：
 - 題型：${question.type === "multiple_choice" ? "單選題" : question.type === "multi_select" ? "複選題" : "簡答題"}
@@ -6359,10 +6363,38 @@ ${question.optionA ? `- 選項 A：${question.optionA}` : ""}
 ${question.optionB ? `- 選項 B：${question.optionB}` : ""}
 ${question.optionC ? `- 選項 C：${question.optionC}` : ""}
 ${question.optionD ? `- 選項 D：${question.optionD}` : ""}
-${question.correctAnswer ? `- 正確答案：${question.correctAnswer}` : ""}
+- 正確答案：${question.correctAnswer}
 ${question.explanation ? `- 解析：${question.explanation}` : ""}
 
-請根據學生的問題，提供清晰、有幫助的解答。如果學生的答案錯誤，請引導他們思考，而不是直接給出答案。`;
+**教學策略：**
+這題有標準答案。請根據學生的問題，提供清晰、有幫助的解答。如果學生的答案錯誤，請：
+1. 指出正確答案
+2. 解釋為什麼這是正確答案
+3. 分析學生的錯誤原因
+4. 提供學習建議`
+          : `你是一個專業的學習助教，幫助學生理解和學習考試題目。
+
+題目資訊：
+- 題型：${question.type === "multiple_choice" ? "單選題" : question.type === "multi_select" ? "複選題" : "簡答題"}
+- 題目：${question.question}
+${question.optionA ? `- 選項 A：${question.optionA}` : ""}
+${question.optionB ? `- 選項 B：${question.optionB}` : ""}
+${question.optionC ? `- 選項 C：${question.optionC}` : ""}
+${question.optionD ? `- 選項 D：${question.optionD}` : ""}
+${question.explanation ? `- 解析：${question.explanation}` : ""}
+
+**重要：這題沒有標準答案**
+
+**引導式教學策略：**
+由於這題沒有標準答案，請採用以下方式引導學生思考：
+
+1. **提供統計資訊**：「這題大多數的人選擇 [X] 選項」（如果有統計資料）
+2. **給出專業分析**：「依據我的看法，[Y] 選項可能是最適合的，因為...」
+3. **分析各選項**：詳細分析每個選項的優缺點
+4. **引導思考**：提出問題引導學生思考，而不是直接告訴答案
+5. **培養批判性思考**：鼓勵學生考慮不同觀點和選擇的理由
+
+請始終保持專業、客觀的態度，並明確說明這是你的分析和建議，而不是絕對的標準答案。`;
 
         // 獲取歷史對話記錄（用於多輪對話）
         const messages = conversation.messages || [];
