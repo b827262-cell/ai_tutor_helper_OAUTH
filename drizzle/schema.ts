@@ -1919,3 +1919,32 @@ export const batchExtractLogs = mysqlTable("batch_extract_logs", {
 
 export type BatchExtractLog = typeof batchExtractLogs.$inferSelect;
 export type InsertBatchExtractLog = typeof batchExtractLogs.$inferInsert;
+
+// ==================== 題目學習對話記錄表 ====================
+export const questionLearningConversations = mysqlTable("question_learning_conversations", {
+  id: int("id").autoincrement().primaryKey(),
+  
+  // 關聯
+  userId: int("userId").notNull(), // 學生 ID
+  questionId: int("questionId").notNull(), // 題目 ID（來自 examQuestions 表）
+  
+  // 對話內容（JSON 陣列，儲存完整的對話記錄）
+  // 格式：[{ role: "user" | "assistant", content: string, timestamp: number }, ...]
+  messages: json("messages").$type<Array<{
+    role: "user" | "assistant";
+    content: string;
+    timestamp: number;
+  }>>().notNull(),
+  
+  // 時間戳記
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (table) => ({
+  userIdIdx: index("userId_idx").on(table.userId),
+  questionIdIdx: index("questionId_idx").on(table.questionId),
+  // 複合索引：查詢某個學生對某個題目的所有對話記錄
+  userQuestionIdx: index("user_question_idx").on(table.userId, table.questionId),
+}));
+
+export type QuestionLearningConversation = typeof questionLearningConversations.$inferSelect;
+export type InsertQuestionLearningConversation = typeof questionLearningConversations.$inferInsert;

@@ -1,0 +1,9 @@
+{
+  "query": "CREATE TABLE IF NOT EXISTS `question_learning_conversations` (\n  `id` INT AUTO_INCREMENT PRIMARY KEY,\n  `userId` INT NOT NULL,\n  `questionId` INT NOT NULL,\n  `messages` JSON NOT NULL,\n  `createdAt` TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,\n  `updatedAt` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP NOT NULL,\n  INDEX `userId_idx` (`userId`),\n  INDEX `questionId_idx` (`questionId`),\n  INDEX `user_question_idx` (`userId`, `questionId`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute CREATE TABLE IF NOT EXISTS `question_learning_conversations` (\n  `id` INT AUTO_INCREMENT PRIMARY KEY,\n  `userId` INT NOT NULL,\n  `questionId` INT NOT NULL,\n  `messages` JSON NOT NULL,\n  `createdAt` TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,\n  `updatedAt` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP NOT NULL,\n  INDEX `userId_idx` (`userId`),\n  INDEX `questionId_idx` (`questionId`),\n  INDEX `user_question_idx` (`userId`, `questionId`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1892
+}

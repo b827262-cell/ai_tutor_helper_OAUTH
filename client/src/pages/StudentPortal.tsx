@@ -1,7 +1,7 @@
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { BookOpen, BarChart3, AlertCircle, Home, Loader2 } from "lucide-react";
+import { BookOpen, Home, Loader2 } from "lucide-react";
 import { AnnouncementList } from "@/components/AnnouncementList";
 import { useLocation } from "wouter";
 import { getLoginUrl } from "@/const";
@@ -47,7 +47,7 @@ export default function StudentPortal() {
         </div>
 
         {/* 功能卡片 */}
-        <div className="grid md:grid-cols-3 gap-6">
+        <div className="grid md:grid-cols-1 gap-6 max-w-md">
           {/* 考試練題系統 */}
           <Card className="hover:shadow-lg transition-shadow cursor-pointer" onClick={() => setLocation("/student/exam")}>
             <CardHeader>
@@ -56,43 +56,11 @@ export default function StudentPortal() {
               </div>
               <CardTitle>考試練題系統</CardTitle>
               <CardDescription>
-                選擇科目和題目數量，開始練習考試
+                選擇科目和題目數量，開始練習考試。每個題目都會記錄你的學習對話，方便複習時查看。
               </CardDescription>
             </CardHeader>
             <CardContent>
               <Button className="w-full">開始練習</Button>
-            </CardContent>
-          </Card>
-
-          {/* 學習統計 */}
-          <Card className="hover:shadow-lg transition-shadow cursor-pointer" onClick={() => setLocation("/student/stats")}>
-            <CardHeader>
-              <div className="w-12 h-12 rounded-full bg-blue-500/10 flex items-center justify-center mb-4">
-                <BarChart3 className="w-6 h-6 text-blue-500" />
-              </div>
-              <CardTitle>學習統計</CardTitle>
-              <CardDescription>
-                查看你的學習進度和成績趨勢
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <Button variant="outline" className="w-full">查看統計</Button>
-            </CardContent>
-          </Card>
-
-          {/* 錯題本 */}
-          <Card className="hover:shadow-lg transition-shadow cursor-pointer" onClick={() => setLocation("/student/wrong-questions")}>
-            <CardHeader>
-              <div className="w-12 h-12 rounded-full bg-red-500/10 flex items-center justify-center mb-4">
-                <AlertCircle className="w-6 h-6 text-red-500" />
-              </div>
-              <CardTitle>錯題本</CardTitle>
-              <CardDescription>
-                複習你的錯題，加強薄弱環節
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <Button variant="outline" className="w-full">查看錯題</Button>
             </CardContent>
           </Card>
         </div>
@@ -102,51 +70,7 @@ export default function StudentPortal() {
           <AnnouncementList />
         </div>
 
-        {/* 快速統計 */}
-        <div className="mt-12">
-          <h2 className="text-2xl font-bold mb-6">快速統計</h2>
-          <div className="grid md:grid-cols-4 gap-4">
-            <Card>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-medium text-muted-foreground">總練習次數</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="text-3xl font-bold">0</div>
-                <p className="text-xs text-muted-foreground mt-1">累計練習次數</p>
-              </CardContent>
-            </Card>
 
-            <Card>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-medium text-muted-foreground">總題目數</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="text-3xl font-bold">0</div>
-                <p className="text-xs text-muted-foreground mt-1">累計作答題目</p>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-medium text-muted-foreground">平均正確率</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="text-3xl font-bold">0%</div>
-                <p className="text-xs text-muted-foreground mt-1">整體答題正確率</p>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-sm font-medium text-muted-foreground">錯題數量</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="text-3xl font-bold text-red-500">0</div>
-                <p className="text-xs text-muted-foreground mt-1">待複習錯題</p>
-              </CardContent>
-            </Card>
-          </div>
-        </div>
       </div>
     </div>
   );

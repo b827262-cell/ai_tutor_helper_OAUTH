@@ -5945,3 +5945,104 @@ export async function saveQuestionToBankWithGroup(data: {
 
   return result.insertId;
 }
+
+
+// ==================== 題目學習對話記錄 ====================
+
+/**
+ * 創建或獲取學習對話記錄
+ */
+export async function getOrCreateLearningConversation(userId: number, questionId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  // 先查找是否已存在
+  const existing = await db
+    .select()
+    .from(questionLearningConversations)
+    .where(
+      and(
+        eq(questionLearningConversations.userId, userId),
+        eq(questionLearningConversations.questionId, questionId)
+      )
+    )
+    .limit(1);
+
+  if (existing[0]) {
+    return existing[0];
+  }
+
+  // 不存在則創建新的
+  const [result] = await db.insert(questionLearningConversations).values({
+    userId,
+    questionId,
+    messages: [],
+  });
+
+  return {
+    id: result.insertId,
+    userId,
+    questionId,
+    messages: [],
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  };
+}
+
+/**
+ * 添加訊息到學習對話
+ */
+export async function addMessageToLearningConversation(
+  conversationId: number,
+  message: { role: "user" | "assistant"; content: string }
+) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  // 獲取當前對話
+  const conversation = await db
+    .select()
+    .from(questionLearningConversations)
+    .where(eq(questionLearningConversations.id, conversationId))
+    .limit(1);
+
+  if (!conversation[0]) {
+    throw new Error("Conversation not found");
+  }
+
+  // 添加新訊息
+  const messages = conversation[0].messages || [];
+  messages.push({
+    ...message,
+    timestamp: Date.now(),
+  });
+
+  // 更新資料庫
+  await db
+    .update(questionLearningConversations)
+    .set({ messages })
+    .where(eq(questionLearningConversations.id, conversationId));
+
+  return messages;
+}
+
+/**
+ * 獲取學習對話記錄
+ */
+export async function getLearningConversation(userId: number, questionId: number) {
+  const db = await getDb();
+  if (!db) return null;
+
+  const results = await db
+    .select()
+    .from(questionLearningConversations)
+    .where(
+      and(
+        eq(questionLearningConversations.userId, userId),
+        eq(questionLearningConversations.questionId, questionId)
+      )
+    )
+    .limit(1);
+
+  return results[0] || null;
+}
