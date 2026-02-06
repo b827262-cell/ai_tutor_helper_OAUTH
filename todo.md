@@ -2034,3 +2034,20 @@ AI 在詢問老師相關問題時，即使資料庫中沒有資料，仍然編�
 - [ ] 添加載入狀態和錯誤處理
 - [ ] 測試完整流程
 - [ ] 創建 checkpoint
+
+
+---
+
+## 修復交卷錯誤（2026/02/06）
+
+### 問題描述
+- 交卷時出現「An unexpected error occurred」錯誤
+- 根本原因：`completePracticeRecord` 函數中嘗試比對 `userAnswer` 和 `correctAnswer`
+- 但考題沒有提供答案，`correctAnswer` 為 `null`，導致程式崩潰
+
+### 修復步驟
+- [x] 修改 `completePracticeRecord` 函數，移除答對/答錯的計算邏輯
+- [x] 只記錄作答統計（已作答、未作答、標記題數）
+- [x] 移除自動記錄錯題的邏輯（因為沒有正確答案）
+- [ ] 測試交卷功能（等待發布後測試）
+- [ ] 創建 checkpoint

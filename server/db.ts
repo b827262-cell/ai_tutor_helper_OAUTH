@@ -5484,63 +5484,26 @@ export async function completePracticeRecord(recordId: number) {
     .from(practiceAnswers)
     .where(eq(practiceAnswers.practiceRecordId, recordId));
 
-  // 計算分數
-  let totalScore = 0;
-  let correctCount = 0;
-  let wrongCount = 0;
-  let unansweredCount = questions.length - answers.length;
+  // 計算作答統計（不計算分數，因為沒有正確答案）
+  const answeredCount = answers.length;
+  const unansweredCount = questions.length - answers.length;
 
-  for (const answer of answers) {
-    const question = questions.find((q) => q.questionId === answer.questionId);
-    if (!question) continue;
-
-    const isCorrect =
-      answer.userAnswer.trim().toUpperCase() ===
-      question.correctAnswer?.trim().toUpperCase();
-    const score = isCorrect ? question.score : 0;
-    totalScore += score;
-
-    if (isCorrect) {
-      correctCount++;
-    } else {
-      wrongCount++;
-      
-      // 自動記錄錯題
-      await recordWrongQuestion({
-        userId: record.userId,
-        questionId: answer.questionId,
-        practiceRecordId: recordId,
-        userAnswer: answer.userAnswer,
-        correctAnswer: question.correctAnswer || "",
-      });
-    }
-
-    // 更新答案記錄的正確性和分數
-    await db
-      .update(practiceAnswers)
-      .set({
-        isCorrect: isCorrect ? 1 : 0,
-        score,
-      })
-      .where(eq(practiceAnswers.id, answer.id));
-  }
+  // 不再計算答對/答錯，因為考題沒有提供答案
+  // 只記錄作答統計
 
   // 更新練習記錄
   await db
     .update(practiceRecords)
     .set({
       endTime: new Date(),
-      userScore: totalScore,
+      userScore: 0, // 不計算分數
       status: "completed",
     })
     .where(eq(practiceRecords.id, recordId));
 
   return {
     recordId,
-    totalScore: record.totalScore,
-    userScore: totalScore,
-    correctCount,
-    wrongCount,
+    answeredCount,
     unansweredCount,
     totalQuestions: questions.length,
   };
