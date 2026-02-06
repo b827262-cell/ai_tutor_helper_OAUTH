@@ -2067,3 +2067,19 @@ AI 在詢問老師相關問題時，即使資料庫中沒有資料，仍然編�
 - [x] 修復未定義的變數引用（改用 userAnswers 中的 isMarked 屬性）
 - [ ] 測試交卷功能（等待發布後測試）
 - [ ] 創建 checkpoint
+
+
+---
+
+## 修復 Bookmark 未導入錯誤（2026/02/06）
+
+### 問題描述
+- 交卷時出現「ReferenceError: Bookmark is not defined」錯誤
+- 錯誤位置：ExamPractice.tsx 的結果頁面渲染邏輯中
+- 原因：使用了 Bookmark 圖標組件，但沒有從 lucide-react 中導入
+
+### 修復步驟
+- [x] 檢查 ExamPractice.tsx 的 import 語句
+- [x] 添加 Bookmark 到 lucide-react 的導入列表
+- [ ] 測試交卷功能（等待發布後測試）
+- [ ] 創建 checkpoint

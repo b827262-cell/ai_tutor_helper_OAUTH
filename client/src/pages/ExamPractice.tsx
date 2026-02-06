@@ -23,6 +23,7 @@ import {
   Trophy,
   ArrowLeft,
   MessageCircle,
+  Bookmark,
 } from "lucide-react";
 import { toast } from "sonner";
 import { RichTextRenderer } from "@/components/RichTextRenderer";
