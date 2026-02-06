@@ -297,3 +297,18 @@
   - [ ] 修復拍照功能
 - [ ] 測試完整流程
 - [ ] 創建 checkpoint
+
+
+## 🔥🔥🔥🔥🔥🔥🔥🔥 修復 AI 對話框錯誤並顯示題目選項（2026/02/06）
+
+### 問題描述
+1. 控制台錯誤：`questionLearningConversations is not defined`、`TRPCClientError: questionLearning.getConversation is not defined`
+2. AI 對話框應該要顯示題目和選項，讓學生可以一邊看題目一邊與 AI 討論
+
+### 實作步驟
+- [x] 檢查 schema.ts 中的 questionLearningConversations 表是否正確導出
+- [x] 檢查 db.ts 中是否正確導入 questionLearningConversations（已修復）
+- [x] 檢查 routers.ts 中的 questionLearning API 是否正確實作
+- [x] 在 AI 對話框的標題下方添加題目資訊區塊（題號、題型、題目、選項）
+- [ ] 測試 AI 對話功能是否正常運作
+- [ ] 創建 checkpoint

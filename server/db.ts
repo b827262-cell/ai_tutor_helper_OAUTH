@@ -111,6 +111,7 @@ import {
   teacherCourses,
   TeacherCourse,
   InsertTeacherCourse,
+  questionLearningConversations,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 

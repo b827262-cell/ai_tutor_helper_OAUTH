@@ -1268,6 +1268,45 @@ export default function Practice() {
                 </button>
               </div>
 
+              {/* 題目資訊區塊 */}
+              {(() => {
+                const question = questions.find(q => q.id === aiDialogQuestionId);
+                if (!question) return null;
+                
+                return (
+                  <div className="p-4 bg-muted/30 border-b border-border">
+                    <div className="space-y-2">
+                      {/* 題號和題型 */}
+                      <div className="flex items-center gap-3 text-sm">
+                        <span className="font-semibold text-primary">第 {question.questionNumber} 題</span>
+                        <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-primary/10 text-primary">
+                          {question.questionType === 'single_choice' ? '單選題' : 
+                           question.questionType === 'multiple_choice' ? '複選題' : '簡答題'}
+                        </span>
+                      </div>
+                      
+                      {/* 題目 */}
+                      <div className="text-sm text-foreground">
+                        <span className="font-medium">題目：</span>
+                        <span>{question.questionText}</span>
+                      </div>
+                      
+                      {/* 選項 */}
+                      {question.options && question.options.length > 0 && (
+                        <div className="space-y-1">
+                          {question.options.map((option, index) => (
+                            <div key={index} className="text-sm text-muted-foreground flex items-start gap-2">
+                              <span className="font-medium min-w-[20px]">{String.fromCharCode(65 + index)}.</span>
+                              <span>{option}</span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
+
               {/* 對話記錄 */}
               <div className="flex-1 overflow-y-auto p-4 space-y-4">
                 {aiMessages.length === 0 && !isAiLoading && (
