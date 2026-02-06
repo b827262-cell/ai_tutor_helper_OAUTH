@@ -27,6 +27,8 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { RichTextRenderer } from "@/components/RichTextRenderer";
+import { Streamdown } from "streamdown";
+import { Copy, Check } from "lucide-react";
 
 type ViewMode = "select" | "exam" | "result";
 
@@ -98,6 +100,8 @@ export default function Practice() {
   const [aiUserInput, setAiUserInput] = useState("");
   const [aiMessages, setAiMessages] = useState<Array<{ role: "user" | "assistant"; content: string; timestamp: number }>>([]);
   const [isAiLoading, setIsAiLoading] = useState(false);
+  const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
+  const messagesEndRef = useRef<HTMLDivElement>(null);
 
   // 取得所有試卷列表（不限制 status）
   const { data: papers } = trpc.practiceExams.list.useQuery({});
@@ -263,6 +267,25 @@ export default function Practice() {
 
   // 發送 AI 訊息
   const askQuestionMutation = trpc.questionLearning.askQuestion.useMutation();
+  
+  // 複製訊息內容
+  const handleCopyMessage = async (content: string, index: number) => {
+    try {
+      await navigator.clipboard.writeText(content);
+      setCopiedIndex(index);
+      toast.success("已複製到剪貼簿");
+      setTimeout(() => setCopiedIndex(null), 2000);
+    } catch (error) {
+      toast.error("複製失敗");
+    }
+  };
+  
+  // 自動滾動到最新訊息
+  useEffect(() => {
+    if (messagesEndRef.current) {
+      messagesEndRef.current.scrollIntoView({ behavior: "smooth" });
+    }
+  }, [aiMessages, isAiLoading]);
   
   const handleSendAIMessage = async (questionId: number, message: string) => {
     if (!message.trim()) return;
@@ -1322,18 +1345,44 @@ export default function Practice() {
                     className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}
                   >
                     <div
-                      className={`max-w-[80%] p-3 rounded-lg ${
+                      className={`max-w-[80%] p-3 rounded-lg relative group ${
                         msg.role === "user"
                           ? "bg-blue-600 text-white"
                           : "bg-gray-100 text-gray-900"
                       }`}
                     >
-                      <div className="text-sm whitespace-pre-wrap">{msg.content}</div>
-                      <div className="text-xs mt-1 opacity-70">
-                        {new Date(msg.timestamp).toLocaleTimeString('zh-TW', {
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        })}
+                      {/* 內容區塊 */}
+                      <div className="text-sm">
+                        {msg.role === "assistant" ? (
+                          <Streamdown>{msg.content}</Streamdown>
+                        ) : (
+                          <div className="whitespace-pre-wrap">{msg.content}</div>
+                        )}
+                      </div>
+                      
+                      {/* 時間戳記和複製按鈕 */}
+                      <div className="flex items-center justify-between mt-2 gap-2">
+                        <div className="text-xs opacity-70">
+                          {new Date(msg.timestamp).toLocaleTimeString('zh-TW', {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </div>
+                        
+                        {/* 複製按鈕（只顯示在 AI 回答上） */}
+                        {msg.role === "assistant" && (
+                          <button
+                            onClick={() => handleCopyMessage(msg.content, index)}
+                            className="opacity-0 group-hover:opacity-100 transition-opacity p-1 hover:bg-white/20 rounded"
+                            title="複製內容"
+                          >
+                            {copiedIndex === index ? (
+                              <Check className="w-4 h-4" />
+                            ) : (
+                              <Copy className="w-4 h-4" />
+                            )}
+                          </button>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -1350,6 +1399,9 @@ export default function Practice() {
                     </div>
                   </div>
                 )}
+                
+                {/* 自動滾動到最新訊息的參考點 */}
+                <div ref={messagesEndRef} />
               </div>
 
               {/* 輸入框 */}
