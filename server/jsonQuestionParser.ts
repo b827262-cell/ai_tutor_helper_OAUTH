@@ -212,21 +212,23 @@ function extractArabicNumberQuestions(fullText: string, subject: string): Parsed
     console.log(`[extractArabicNumberQuestions] 題目區塊前 200 字元: ${questionBlock.substring(0, 200)}`);
 
     // 提取題目內容（從開始到第一個選項之前）
-    const contentMatch = questionBlock.match(/^([\s\S]+?)(?=\n\s*\([A-E]\))/s);
+    // 支援兩種格式：(A) 或 A.
+    const contentMatch = questionBlock.match(/^([\s\S]+?)(?=\n\s*(?:\([A-E]\)|[A-E]\.\s))/s);
     const content = contentMatch ? contentMatch[1].trim() : questionBlock;
 
     // 提取選項（如果有）
-    const optionAMatch = questionBlock.match(/\(A\)\s*([^\n]+(?:\n(?!\([B-E]\))[^\n]+)*)/s);
-    const optionBMatch = questionBlock.match(/\(B\)\s*([^\n]+(?:\n(?!\([C-E]\))[^\n]+)*)/s);
-    const optionCMatch = questionBlock.match(/\(C\)\s*([^\n]+(?:\n(?!\([D-E]\))[^\n]+)*)/s);
-    const optionDMatch = questionBlock.match(/\(D\)\s*([^\n]+(?:\n(?!\(E\))[^\n]+)*)/s);
-    const optionEMatch = questionBlock.match(/\(E\)\s*([^\n]+)/s);
+    // 支援兩種格式：(A) 或 A.
+    const optionAMatch = questionBlock.match(/(?:\(A\)|A\.)\s*([^\n]+(?:\n(?!(?:\([B-E]\)|[B-E]\.\s))[^\n]+)*)/s);
+    const optionBMatch = questionBlock.match(/(?:\(B\)|B\.)\s*([^\n]+(?:\n(?!(?:\([C-E]\)|[C-E]\.\s))[^\n]+)*)/s);
+    const optionCMatch = questionBlock.match(/(?:\(C\)|C\.)\s*([^\n]+(?:\n(?!(?:\([D-E]\)|[D-E]\.\s))[^\n]+)*)/s);
+    const optionDMatch = questionBlock.match(/(?:\(D\)|D\.)\s*([^\n]+(?:\n(?!(?:\(E\)|E\.\s))[^\n]+)*)/s);
+    const optionEMatch = questionBlock.match(/(?:\(E\)|E\.)\s*([^\n]+)/s);
 
-    const optionA = optionAMatch ? optionAMatch[1].trim() : undefined;
-    const optionB = optionBMatch ? optionBMatch[1].trim() : undefined;
-    const optionC = optionCMatch ? optionCMatch[1].trim() : undefined;
-    const optionD = optionDMatch ? optionDMatch[1].trim() : undefined;
-    const optionE = optionEMatch ? optionEMatch[1].trim() : undefined;
+    const optionA = optionAMatch ? optionAMatch[1].trim().replace(/^\s*/, '') : undefined;
+    const optionB = optionBMatch ? optionBMatch[1].trim().replace(/^\s*/, '') : undefined;
+    const optionC = optionCMatch ? optionCMatch[1].trim().replace(/^\s*/, '') : undefined;
+    const optionD = optionDMatch ? optionDMatch[1].trim().replace(/^\s*/, '') : undefined;
+    const optionE = optionEMatch ? optionEMatch[1].trim().replace(/^\s*/, '') : undefined;
 
     // 判斷題目類型：如果有選項則為選擇題，否則為申論題
     const type = (optionA || optionB || optionC || optionD || optionE) ? 'multiple_choice' : 'essay';

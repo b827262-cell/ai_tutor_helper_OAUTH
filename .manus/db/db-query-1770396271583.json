@@ -1,0 +1,14 @@
+{
+  "query": "SELECT COUNT(*) as total_count, COUNT(DISTINCT questionText) as unique_count FROM exam_questions WHERE pdfId = 540075;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT COUNT(*) as total_count, COUNT(DISTINCT questionText) as unique_count FROM exam_questions WHERE pdfId = 540075;",
+  "rows": [
+    {
+      "total_count": "106",
+      "unique_count": "53"
+    }
+  ],
+  "messages": [],
+  "stdout": "total_count\tunique_count\n106\t53\n",
+  "stderr": "",
+  "execution_time_ms": 1631
+}

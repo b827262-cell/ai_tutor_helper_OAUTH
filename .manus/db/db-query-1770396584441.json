@@ -1,0 +1,15 @@
+{
+  "query": "SELECT * FROM exam_questions WHERE pdfId = 540075 ORDER BY id LIMIT 1;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT * FROM exam_questions WHERE pdfId = 540075 ORDER BY id LIMIT 1;",
+  "rows": [],
+  "messages": [
+    "240490\t1\t114\tessay\tmedium\t下列何者為最常用於電腦放射攝影(computed radiography, CR)片匣中之增感屏磷光體材料？",
+    "A. 氟溴化鋇：銻(BaFBr:Eu)",
+    "B. 溴化銀(AgBr)",
+    "C. 鎢酸鈣(CaWO₄)",
+    "D. 氈(gadolinium)\tNULL\tNULL\tNULL\tNULL\tNULL\tNULL\tNULL\tNULL\t2026-02-06 16:42:18\t2026-02-06 16:42:18\tNULL\tNULL\tpending\tNULL\tNULL\tNULL\tNULL\tNULL\t540075\tpublic\tNULL\tNULL\tpublic"
+  ],
+  "stdout": "id\tsubjectId\tyear\tquestionType\tdifficulty\tquestionText\toptionA\toptionB\toptionC\toptionD\tcorrectAnswer\texplanation\tquestionAnalysis\tsourceUrl\tcreatedAt\tupdatedAt\tgroupId\tsubQuestionNumber\tstatus\treviewedBy\treviewedAt\treviewNote\tdetailedAnswer\texamPointReference\tpdfId\tsource\tgaodianExamId\tsourceHash\taccessControl\n240490\t1\t114\tessay\tmedium\t下列何者為最常用於電腦放射攝影(computed radiography, CR)片匣中之增感屏磷光體材料？\n\nA. 氟溴化鋇：銻(BaFBr:Eu)\n\nB. 溴化銀(AgBr)\n\nC. 鎢酸鈣(CaWO₄)\n\nD. 氈(gadolinium)\tNULL\tNULL\tNULL\tNULL\tNULL\tNULL\tNULL\tNULL\t2026-02-06 16:42:18\t2026-02-06 16:42:18\tNULL\tNULL\tpending\tNULL\tNULL\tNULL\tNULL\tNULL\t540075\tpublic\tNULL\tNULL\tpublic\n",
+  "stderr": "",
+  "execution_time_ms": 1518
+}

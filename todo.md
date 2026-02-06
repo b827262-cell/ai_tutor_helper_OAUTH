@@ -437,4 +437,22 @@ Failed query: insert into exam_questions ... values (default, default, default, 
 - [x] 檢查 createExamQuestion 函數的實現
 - [x] 修復數據格式問題：修正欄位名稱匹配 schema，添加 subjectId 和 year 必填欄位
 - [x] 測試修復效果（等待用戶重新上傳 JSON 檔案）
+- [x] 創建 checkpoint
+
+## 🔥🔥🔥🔥 修復 JSON 匯入題目後的重複保存和題目編輯器顯示異常問題
+
+### 問題描述
+用戶上傳 JSON 檔案後：
+1. 題目數量變成雙倍（實際 53 題，顯示 106 題）
+2. 題目編輯器中題目卡片只顯示「需查核」標籤，沒有題目內容
+
+### 實作步驟
+- [x] 檢查資料庫中是否有重複的題目記錄：有 106 筆記錄，懷疑是重複保存
+- [x] 找出題目重複保存的原因：前端可能調用了兩次 saveExtractedQuestions
+- [x] 檢查題目編輯器的數據讀取邏輯：題目預覽對話框空白，無法顯示內容
+- [x] 找到根本原因：jsonQuestionParser 不支援 "A." 格式的選項，只支援 "(A)" 格式
+- [x] 修改 jsonQuestionParser.ts 支援兩種選項格式：(A) 和 A.
+- [x] 刪除重複的題目記錄（pdfId 480008 的 106 筆記錄已刪除）
+- [ ] 重新上傳 JSON 檔案測試修復效果
+- [ ] 測試修復效果
 - [ ] 創建 checkpoint

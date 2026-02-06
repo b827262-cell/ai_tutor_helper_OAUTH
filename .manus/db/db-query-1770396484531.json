@@ -1,0 +1,108 @@
+{
+  "query": "SELECT id, LEFT(questionText, 50) as question_preview FROM exam_questions WHERE pdfId = 540075 ORDER BY id LIMIT 20;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, LEFT(questionText, 50) as question_preview FROM exam_questions WHERE pdfId = 540075 ORDER BY id LIMIT 20;",
+  "rows": [
+    {
+      "id": "240490",
+      "question_preview": "下列何者為最常用於電腦放射攝影(computed radiography, CR)片匣中之增感屏磷光"
+    },
+    {
+      "id": "240491",
+      "question_preview": "使用楔形濾器(wedge filter)進行足部X光照射時，下列何者正確？"
+    },
+    {
+      "id": "240492",
+      "question_preview": "乳房攝影合適的 source-to-image receptor distance (SID) 距離"
+    },
+    {
+      "id": "240493",
+      "question_preview": "比較不同時間的影像變化，以兩個相連時段的影像相減，所得影像是對比劑在體內隨時間的變化，此種技術為DS"
+    },
+    {
+      "id": "240494",
+      "question_preview": "下列何者最不常用於X光血管攝影？"
+    },
+    {
+      "id": "240495",
+      "question_preview": "在乳房攝影上，下列何種靶材／濾片不建議使用？"
+    },
+    {
+      "id": "240496",
+      "question_preview": "關於乳房攝影的輻射劑量，下列敘述何者錯誤？"
+    },
+    {
+      "id": "240497",
+      "question_preview": "目前臨床上 CT 常用管電流自動調控方法以降低病患輻射劑量，如圖為某一病患掃描情況，其中橫軸為 z "
+    },
+    {
+      "id": "240498",
+      "question_preview": "如圖是利用下列何者 3D 影像重建技術？"
+    },
+    {
+      "id": "240499",
+      "question_preview": "使用 multiple-slice helical CT 的 helical mode 掃描一位病人"
+    },
+    {
+      "id": "240500",
+      "question_preview": "假設下列選項是一個圈選 3×3 畫素 ROI 的水假體 CT 影像，下列何者之影像雜訊最大？"
+    },
+    {
+      "id": "240501",
+      "question_preview": "關於量測 computed tomography dose index (CTDI) 進行品保的敘述"
+    },
+    {
+      "id": "240502",
+      "question_preview": "有關螺旋電腦斷層掃描 (helical CT)，下列敘述何者最不適當？"
+    },
+    {
+      "id": "240503",
+      "question_preview": "下列何者不是診斷用 X 光機以準直儀 (collimator) 限制照野的優點？"
+    },
+    {
+      "id": "240504",
+      "question_preview": "如圖所示為診斷用X光機的成像配置，其中目標物a、b與c具相同尺寸，下列敘述何者正確？"
+    },
+    {
+      "id": "240505",
+      "question_preview": "常規診斷用X光機的雙能量影像(dual-energy imaging)，是將兩組不同kVp的掃描處理"
+    },
+    {
+      "id": "240506",
+      "question_preview": "關於電腦放射攝影(CR)系統，用來激發光激發磷光體(PSP)之雷射光，下列敘述何者正確？"
+    },
+    {
+      "id": "240507",
+      "question_preview": "關於超音波彩色都卜勒影像的敘述，下列何者最不適當？"
+    },
+    {
+      "id": "240508",
+      "question_preview": "超音波功率都卜勒影像的亮度，主要是依據下列那種資訊量來決定？"
+    },
+    {
+      "id": "240509",
+      "question_preview": "根據美國食品衛生藥物管理局 (FDA) 規範，診斷用超音波影像的強度上限 (空間峰值時間平均，簡稱 "
+    }
+  ],
+  "messages": [
+    "A. 足跟部分比較厚可",
+    "A. gadolinium",
+    "B. guidewires",
+    "C.",
+    "A. Mo / Mo",
+    "B. Rh / Mo",
+    "C.",
+    "A. DgN 為轉換因子，可將平均乳腺曝露轉換成表面皮",
+    "A. multi-planar reformation ",
+    "A.",
+    "A. z-directio",
+    "A. 減少病人劑",
+    "A. 目標物",
+    "A.為單",
+    "A. 自相關 (autocorrelation",
+    "A. 都卜勒頻率偏移",
+    "B. 都卜勒"
+  ],
+  "stdout": "id\tquestion_preview\n240490\t下列何者為最常用於電腦放射攝影(computed radiography, CR)片匣中之增感屏磷光\n240491\t使用楔形濾器(wedge filter)進行足部X光照射時，下列何者正確？\n\nA. 足跟部分比較厚可\n240492\t乳房攝影合適的 source-to-image receptor distance (SID) 距離\n240493\t比較不同時間的影像變化，以兩個相連時段的影像相減，所得影像是對比劑在體內隨時間的變化，此種技術為DS\n240494\t下列何者最不常用於X光血管攝影？\n\nA. gadolinium\n\nB. guidewires\n\nC.\n240495\t在乳房攝影上，下列何種靶材／濾片不建議使用？\n\nA. Mo / Mo\n\nB. Rh / Mo\n\nC.\n240496\t關於乳房攝影的輻射劑量，下列敘述何者錯誤？\n\nA. DgN 為轉換因子，可將平均乳腺曝露轉換成表面皮\n240497\t目前臨床上 CT 常用管電流自動調控方法以降低病患輻射劑量，如圖為某一病患掃描情況，其中橫軸為 z \n240498\t如圖是利用下列何者 3D 影像重建技術？\n\nA. multi-planar reformation \n240499\t使用 multiple-slice helical CT 的 helical mode 掃描一位病人\n240500\t假設下列選項是一個圈選 3×3 畫素 ROI 的水假體 CT 影像，下列何者之影像雜訊最大？\n\nA.\n240501\t關於量測 computed tomography dose index (CTDI) 進行品保的敘述\n240502\t有關螺旋電腦斷層掃描 (helical CT)，下列敘述何者最不適當？\n\nA. z-directio\n240503\t下列何者不是診斷用 X 光機以準直儀 (collimator) 限制照野的優點？\n\nA. 減少病人劑\n240504\t如圖所示為診斷用X光機的成像配置，其中目標物a、b與c具相同尺寸，下列敘述何者正確？\n\nA. 目標物\n240505\t常規診斷用X光機的雙能量影像(dual-energy imaging)，是將兩組不同kVp的掃描處理\n240506\t關於電腦放射攝影(CR)系統，用來激發光激發磷光體(PSP)之雷射光，下列敘述何者正確？\n\nA.為單\n240507\t關於超音波彩色都卜勒影像的敘述，下列何者最不適當？\n\nA. 自相關 (autocorrelation\n240508\t超音波功率都卜勒影像的亮度，主要是依據下列那種資訊量來決定？\n\nA. 都卜勒頻率偏移\n\nB. 都卜勒\n240509\t根據美國食品衛生藥物管理局 (FDA) 規範，診斷用超音波影像的強度上限 (空間峰值時間平均，簡稱 \n",
+  "stderr": "",
+  "execution_time_ms": 1589
+}
