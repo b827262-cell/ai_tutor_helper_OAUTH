@@ -3102,28 +3102,29 @@ ${answerTextContent}
 
           if (isExamPdf) {
             // 保存到 examQuestions 表
+            // 從 PDF 標題中提取年度（例如："114高點考古題" → 114）
+            const yearMatch = pdf.title.match(/(\d{3})/);
+            const year = yearMatch ? parseInt(yearMatch[1]) : new Date().getFullYear() - 1911; // 預設為當前民國年
+            
+            // 預設 subjectId 為 1（如果沒有專門的科目管理）
+            const subjectId = 1;
+            
             const examQuestionData = {
+              subjectId: subjectId,
+              year: year,
               pdfId: input.pdfId,
-              questionNumberInPdf: q.number,
-              question: q.question,
-              type: q.type as "multiple_choice" | "short_answer" | "essay",
-              options: Object.keys(options).length > 0 ? options : null,
-              correctAnswer: q.correctAnswer || "",
-              explanation: q.explanation || "",
-              questionAnalysis: q.questionAnalysis || "",
-              keyPoints: q.keyPoints || "",
-              category: q.category || pdf.category || "未分類",
+              questionText: q.question,
+              questionType: q.type === "multiple_choice" ? "multiple_choice" as const : "essay" as const,
+              optionA: options.A || null,
+              optionB: options.B || null,
+              optionC: options.C || null,
+              optionD: options.D || null,
+              correctAnswer: q.correctAnswer || null,
+              explanation: q.explanation || null,
+              questionAnalysis: q.questionAnalysis || null,
+              examPointReference: q.keyPoints || null,
               difficulty: "medium" as const,
               status: "pending" as const,
-              validationStatus: q.validationStatus,
-              validationIssues: q.validationIssues,
-              validationWarnings: q.validationWarnings,
-              hasImages: q.hasImage ? 1 : 0,
-              needsImageUpload: q.hasImage ? 1 : 0,
-              imageDescription: q.imageDescription || "",
-              isGroupQuestion: q.isGroupQuestion ? 1 : 0,
-              groupStem: q.groupStem || "",
-              createdBy: ctx.user.id,
             };
             const insertId = await db.createExamQuestion(examQuestionData);
             insertedQuestions.push(insertId);

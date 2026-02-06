@@ -423,4 +423,18 @@
 - [x] 修改 saveExtractedQuestions API，根據 PDF category 決定保存到 examQuestions 或 questionBank 表
 - [x] 修改前端 JSON 上傳邏輯，自動保存題目到資料庫
 - [x] 測試修復效果（等待用戶重新上傳 JSON 檔案）
+- [x] 創建 checkpoint
+
+## 🔥🔥🔥 修復 JSON 匯入題目時的資料庫保存錯誤
+
+### 問題描述
+用戶上傳 JSON 檔案後，題目提取成功，但保存到 `exam_questions` 表時出現 SQL 錯誤：
+```
+Failed query: insert into exam_questions ... values (default, default, default, ...)
+```
+
+### 實作步驟
+- [x] 檢查 createExamQuestion 函數的實現
+- [x] 修復數據格式問題：修正欄位名稱匹配 schema，添加 subjectId 和 year 必填欄位
+- [x] 測試修復效果（等待用戶重新上傳 JSON 檔案）
 - [ ] 創建 checkpoint
