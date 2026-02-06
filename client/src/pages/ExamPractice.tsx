@@ -1296,6 +1296,15 @@ export default function Practice() {
                 const question = questions.find(q => q.id === aiDialogQuestionId);
                 if (!question) return null;
                 
+                // 將 optionA/B/C/D/E 轉換為 options 陣列
+                const options = [
+                  { label: 'A', text: question.optionA },
+                  { label: 'B', text: question.optionB },
+                  { label: 'C', text: question.optionC },
+                  { label: 'D', text: question.optionD },
+                  { label: 'E', text: question.optionE },
+                ].filter(opt => opt.text);
+                
                 return (
                   <div className="p-4 bg-muted/30 border-b border-border">
                     <div className="space-y-2">
@@ -1315,12 +1324,12 @@ export default function Practice() {
                       </div>
                       
                       {/* 選項 */}
-                      {question.options && question.options.length > 0 && (
+                      {options.length > 0 && (
                         <div className="space-y-1">
-                          {question.options.map((option, index) => (
+                          {options.map((option, index) => (
                             <div key={index} className="text-sm text-muted-foreground flex items-start gap-2">
-                              <span className="font-medium min-w-[20px]">{String.fromCharCode(65 + index)}.</span>
-                              <span>{option}</span>
+                              <span className="font-medium min-w-[20px]">{option.label}.</span>
+                              <span>{option.text}</span>
                             </div>
                           ))}
                         </div>
