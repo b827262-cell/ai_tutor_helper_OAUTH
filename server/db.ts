@@ -1548,15 +1548,29 @@ export async function getKnowledgeBasePdfs(params?: { type?: "exam" | "knowledge
 
   // 為每個 PDF 添加審核狀態統計
   const pdfsWithStats = await Promise.all(pdfs.map(async (pdf) => {
-    // 查詢該 PDF 中的題目審核狀態統計
-    const statusStats = await db
-      .select({
-        status: questionBank.status,
-        count: sql<number>`count(*)`
-      })
-      .from(questionBank)
-      .where(eq(questionBank.pdfId, pdf.id))
-      .groupBy(questionBank.status);
+    // 根據 PDF 分類決定查詢哪個表
+    let statusStats;
+    if (pdf.category === 'exam') {
+      // JSON 導入的題目，查詢 examQuestions 表
+      statusStats = await db
+        .select({
+          status: examQuestions.status,
+          count: sql<number>`count(*)`
+        })
+        .from(examQuestions)
+        .where(eq(examQuestions.pdfId, pdf.id))
+        .groupBy(examQuestions.status);
+    } else {
+      // PDF 拆解的題目，查詢 questionBank 表
+      statusStats = await db
+        .select({
+          status: questionBank.status,
+          count: sql<number>`count(*)`
+        })
+        .from(questionBank)
+        .where(eq(questionBank.pdfId, pdf.id))
+        .groupBy(questionBank.status);
+    }
 
     // 轉換為物件格式
     const reviewStats = {
@@ -2122,6 +2136,21 @@ export async function updateQuestionBank(id: number, data: Partial<InsertQuestio
 }
 
 /**
+ * 更新 examQuestions 表中的題目
+ */
+export async function updateExamQuestion(id: number, data: Partial<InsertExamQuestion>) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  await db
+    .update(examQuestions)
+    .set(data)
+    .where(eq(examQuestions.id, id));
+
+  return true;
+}
+
+/**
  * 刪除題目庫題目
  */
 export async function deleteQuestionBank(id: number) {
@@ -2131,6 +2160,20 @@ export async function deleteQuestionBank(id: number) {
   await db
     .delete(questionBank)
     .where(eq(questionBank.id, id));
+
+  return true;
+}
+
+/**
+ * 刪除 examQuestions 表中的題目
+ */
+export async function deleteExamQuestion(id: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  await db
+    .delete(examQuestions)
+    .where(eq(examQuestions.id, id));
 
   return true;
 }
@@ -5638,12 +5681,28 @@ export async function getQuestionsByPdfId(pdfId: number) {
     throw new Error("Database not available");
   }
 
-  const results = await db
-    .select()
-    .from(questionBank)
-    .where(eq(questionBank.pdfId, pdfId));
+  // 先查詢 PDF 的分類
+  const pdf = await getKnowledgeBasePdfById(pdfId);
+  if (!pdf) {
+    throw new Error("PDF not found");
+  }
 
-  return results;
+  // 根據分類查詢不同的表
+  if (pdf.category === 'exam') {
+    // JSON 導入的題目，查詢 examQuestions 表
+    const results = await db
+      .select()
+      .from(examQuestions)
+      .where(eq(examQuestions.pdfId, pdfId));
+    return results;
+  } else {
+    // PDF 拆解的題目，查詢 questionBank 表
+    const results = await db
+      .select()
+      .from(questionBank)
+      .where(eq(questionBank.pdfId, pdfId));
+    return results;
+  }
 }
 
 /**

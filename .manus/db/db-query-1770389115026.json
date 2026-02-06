@@ -1,0 +1,20 @@
+{
+  "query": "SELECT status, COUNT(*) as total, COUNT(DISTINCT pdfId) as pdf_count FROM exam_questions GROUP BY status;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT status, COUNT(*) as total, COUNT(DISTINCT pdfId) as pdf_count FROM exam_questions GROUP BY status;",
+  "rows": [
+    {
+      "status": "approved",
+      "total": "12",
+      "pdf_count": "0"
+    },
+    {
+      "status": "pending",
+      "total": "499",
+      "pdf_count": "3"
+    }
+  ],
+  "messages": [],
+  "stdout": "status\ttotal\tpdf_count\napproved\t12\t0\npending\t499\t3\n",
+  "stderr": "",
+  "execution_time_ms": 1532
+}

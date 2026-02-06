@@ -1,0 +1,20 @@
+{
+  "query": "SELECT id, title, category FROM knowledge_base_pdfs WHERE category = 'exam' LIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, title, category FROM knowledge_base_pdfs WHERE category = 'exam' LIMIT 5;",
+  "rows": [
+    {
+      "id": "540024",
+      "title": "115初等-國文",
+      "category": "exam"
+    },
+    {
+      "id": "540025",
+      "title": "115初等-統計學大意",
+      "category": "exam"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttitle\tcategory\n540024\t115初等-國文\texam\n540025\t115初等-統計學大意\texam\n",
+  "stderr": "",
+  "execution_time_ms": 1502
+}

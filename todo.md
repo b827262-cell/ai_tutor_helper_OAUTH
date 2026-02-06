@@ -363,4 +363,20 @@
 - [x] 在批次操作區域添加「批次拒絕」按鈕
 - [x] 實作後端 API：批次審核 PDF 中的所有題目
 - [x] 測試批次審核功能（所有測試通過 4/4）
+- [x] 創建 checkpoint（version: 55c2ff04）
+
+## 🔥🔥🔥🔥 修復 JSON 匯入題目的審核功能（2026-02-06）
+
+### 問題描述
+- JSON 匯入的題目（分類為 exam）存放在 `examQuestions` 表中
+- 目前審核功能只支援 `questionBank` 表（PDF 拆解的題目）
+- 導致 JSON 匯入的 PDF 顯示「題數：0」，無法查看題目和審核
+
+### 實作步驟
+- [x] 檢查 `examQuestions` 表的結構和數據（確認有 2 個 PDF 的題目）
+- [x] 修改 `getKnowledgeBasePdfs` 函數，根據分類查詢不同的表
+- [x] 修改 `getQuestionsByPdfId` 函數，支援查詢 `examQuestions` 表
+- [x] 新增 `updateExamQuestion` 函數，用於更新 `examQuestions` 表
+- [x] 修改批次審核 API，支援 `examQuestions` 表
+- [x] 測試 JSON 導入題目的審核功能（所有測試通過 4/4）
 - [ ] 創建 checkpoint

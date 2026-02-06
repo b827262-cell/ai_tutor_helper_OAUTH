@@ -3437,16 +3437,32 @@ ${answerTextContent}
 
         // 依序處理每個 PDF
         for (const pdfId of input.pdfIds) {
+          // 先查詢 PDF 的分類
+          const pdf = await db.getKnowledgeBasePdfById(pdfId);
+          if (!pdf) {
+            continue;
+          }
+
           // 獲取該 PDF 中的所有題目
           const questions = await db.getQuestionsByPdfId(pdfId);
           
           // 批次審核通過
           for (const question of questions) {
-            await db.updateQuestionBank(question.id, {
-              status: "approved",
-              reviewedBy: ctx.user.id,
-              reviewedAt: new Date(),
-            });
+            if (pdf.category === 'exam') {
+              // JSON 導入的題目，更新 examQuestions 表
+              await db.updateExamQuestion(question.id, {
+                status: "approved",
+                reviewedBy: ctx.user.id,
+                reviewedAt: new Date(),
+              });
+            } else {
+              // PDF 拆解的題目，更新 questionBank 表
+              await db.updateQuestionBank(question.id, {
+                status: "approved",
+                reviewedBy: ctx.user.id,
+                reviewedAt: new Date(),
+              });
+            }
             totalCount++;
           }
         }
@@ -3474,17 +3490,34 @@ ${answerTextContent}
 
         // 依序處理每個 PDF
         for (const pdfId of input.pdfIds) {
+          // 先查詢 PDF 的分類
+          const pdf = await db.getKnowledgeBasePdfById(pdfId);
+          if (!pdf) {
+            continue;
+          }
+
           // 獲取該 PDF 中的所有題目
           const questions = await db.getQuestionsByPdfId(pdfId);
           
           // 批次駁回
           for (const question of questions) {
-            await db.updateQuestionBank(question.id, {
-              status: "rejected",
-              reviewedBy: ctx.user.id,
-              reviewedAt: new Date(),
-              reviewNote: "批次駁回",
-            });
+            if (pdf.category === 'exam') {
+              // JSON 導入的題目，更新 examQuestions 表
+              await db.updateExamQuestion(question.id, {
+                status: "rejected",
+                reviewedBy: ctx.user.id,
+                reviewedAt: new Date(),
+                reviewNote: "批次駁回",
+              });
+            } else {
+              // PDF 拆解的題目，更新 questionBank 表
+              await db.updateQuestionBank(question.id, {
+                status: "rejected",
+                reviewedBy: ctx.user.id,
+                reviewedAt: new Date(),
+                reviewNote: "批次駁回",
+              });
+            }
             totalCount++;
           }
         }
