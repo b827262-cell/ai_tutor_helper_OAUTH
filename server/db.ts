@@ -2043,6 +2043,22 @@ export async function listQuestionsFromBank(filters?: {
 }
 
 /**
+ * 根據題目內容查找是否已存在
+ */
+export async function findQuestionByContent(content: string) {
+  const db = await getDb();
+  if (!db) return null;
+
+  const results = await db
+    .select()
+    .from(questionBank)
+    .where(eq(questionBank.question, content))
+    .limit(1);
+
+  return results[0] || null;
+}
+
+/**
  * 根據 ID 獲取題目庫題目詳情
  */
 export async function getQuestionBankById(id: number) {

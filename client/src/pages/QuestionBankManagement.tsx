@@ -36,6 +36,13 @@ export function QuestionBankManagement() {
   const [editingQuestion, setEditingQuestion] = useState<number | null>(null);
   const [isCreating, setIsCreating] = useState(false);
   const [selectedQuestions, setSelectedQuestions] = useState<number[]>([]);
+  const [isImportDialogOpen, setIsImportDialogOpen] = useState(false);
+  const [importFiles, setImportFiles] = useState<File[]>([]);
+  const [importProgress, setImportProgress] = useState<{
+    total: number;
+    current: number;
+    results: Array<{ fileName: string; success: boolean; questionCount: number; error?: string }>;
+  } | null>(null);
 
   // 查詢
   const questionsQuery = trpc.questionBankManagement.list.useQuery({
@@ -152,10 +159,16 @@ export function QuestionBankManagement() {
             <p className="text-muted-foreground mt-1">管理和編輯考題庫</p>
           </div>
         </div>
-        <Button onClick={() => setIsCreating(true)}>
-          <Plus className="w-4 h-4 mr-2" />
-          新增考題
-        </Button>
+        <div className="flex gap-2">
+          <Button onClick={() => setIsImportDialogOpen(true)} variant="outline">
+            <Upload className="w-4 h-4 mr-2" />
+            批次匯入 JSON
+          </Button>
+          <Button onClick={() => setIsCreating(true)}>
+            <Plus className="w-4 h-4 mr-2" />
+            新增考題
+          </Button>
+        </div>
       </div>
 
       {/* 篩選器 */}
@@ -518,6 +531,15 @@ export function QuestionBankManagement() {
           }}
         />
       )}
+
+      {/* 批次匯入 JSON 對話框 */}
+      <BatchImportDialog
+        open={isImportDialogOpen}
+        onClose={() => setIsImportDialogOpen(false)}
+        onSuccess={() => {
+          questionsQuery.refetch();
+        }}
+      />
     </div>
   );
 }
@@ -954,6 +976,204 @@ function QuestionEditor({
             disabled={createMutation.isPending || updateMutation.isPending}
           >
             {createMutation.isPending || updateMutation.isPending ? "儲存中..." : "儲存"}
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// 批次匯入 JSON 對話框
+function BatchImportDialog({
+  open,
+  onClose,
+  onSuccess,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onSuccess: () => void;
+}) {
+  const [files, setFiles] = useState<File[]>([]);
+  const [isImporting, setIsImporting] = useState(false);
+  const [progress, setProgress] = useState<{
+    total: number;
+    current: number;
+    results: Array<{ fileName: string; success: boolean; questionCount: number; error?: string }>;
+  } | null>(null);
+
+  const importMutation = trpc.questionBankManagement.batchImportJson.useMutation({
+    onSuccess: (data) => {
+      toast.success(`匯入完成！成功 ${data.totalSuccess} 個檔案，失敗 ${data.totalFailed} 個`);
+      setIsImporting(false);
+      setProgress({
+        total: data.totalFiles,
+        current: data.totalFiles,
+        results: data.results,
+      });
+      onSuccess();
+    },
+    onError: (error) => {
+      toast.error("匯入失敗：" + error.message);
+      setIsImporting(false);
+    },
+  });
+
+  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const selectedFiles = Array.from(e.target.files || []);
+    const jsonFiles = selectedFiles.filter(f => f.name.endsWith('.json'));
+    
+    if (jsonFiles.length !== selectedFiles.length) {
+      toast.error("請只選擇 JSON 檔案");
+    }
+    
+    setFiles(jsonFiles);
+    setProgress(null);
+  };
+
+  const handleImport = async () => {
+    if (files.length === 0) {
+      toast.error("請選擇檔案");
+      return;
+    }
+
+    setIsImporting(true);
+    setProgress({ total: files.length, current: 0, results: [] });
+
+    try {
+      // 讀取所有檔案內容
+      const jsonFiles = await Promise.all(
+        files.map(async (file) => {
+          const content = await file.text();
+          return {
+            fileName: file.name,
+            content,
+          };
+        })
+      );
+
+      // 呼叫 API
+      importMutation.mutate({ jsonFiles });
+    } catch (error: any) {
+      toast.error("讀取檔案失敗：" + error.message);
+      setIsImporting(false);
+    }
+  };
+
+  const handleClose = () => {
+    if (!isImporting) {
+      setFiles([]);
+      setProgress(null);
+      onClose();
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={handleClose}>
+      <DialogContent className="max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>批次匯入 JSON 檔案</DialogTitle>
+        </DialogHeader>
+
+        <div className="space-y-4">
+          {/* 檔案選擇 */}
+          <div>
+            <label className="text-sm font-medium mb-2 block">選擇 JSON 檔案</label>
+            <input
+              type="file"
+              accept=".json"
+              multiple
+              onChange={handleFileSelect}
+              disabled={isImporting}
+              className="block w-full text-sm text-gray-500
+                file:mr-4 file:py-2 file:px-4
+                file:rounded-md file:border-0
+                file:text-sm file:font-semibold
+                file:bg-primary file:text-primary-foreground
+                hover:file:bg-primary/90
+                disabled:opacity-50 disabled:cursor-not-allowed"
+            />
+            <p className="text-xs text-muted-foreground mt-2">
+              可以選擇多個 JSON 檔案一次匯入
+            </p>
+          </div>
+
+          {/* 檔案清單 */}
+          {files.length > 0 && (
+            <div>
+              <label className="text-sm font-medium mb-2 block">
+                已選擇 {files.length} 個檔案
+              </label>
+              <div className="max-h-40 overflow-y-auto border rounded-md p-2 space-y-1">
+                {files.map((file, index) => (
+                  <div key={index} className="text-sm text-muted-foreground flex items-center gap-2">
+                    <FileText className="w-4 h-4" />
+                    {file.name}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* 進度顯示 */}
+          {progress && (
+            <div className="space-y-2">
+              <div className="flex items-center justify-between text-sm">
+                <span>處理進度</span>
+                <span className="font-medium">
+                  {progress.current} / {progress.total}
+                </span>
+              </div>
+              <div className="w-full bg-gray-200 rounded-full h-2">
+                <div
+                  className="bg-primary h-2 rounded-full transition-all"
+                  style={{ width: `${(progress.current / progress.total) * 100}%` }}
+                />
+              </div>
+
+              {/* 結果清單 */}
+              {progress.results.length > 0 && (
+                <div className="mt-4 max-h-60 overflow-y-auto border rounded-md p-3 space-y-2">
+                  {progress.results.map((result, index) => (
+                    <div
+                      key={index}
+                      className={`text-sm p-2 rounded-md ${
+                        result.success
+                          ? 'bg-green-50 text-green-700'
+                          : 'bg-red-50 text-red-700'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2">
+                        {result.success ? (
+                          <Check className="w-4 h-4" />
+                        ) : (
+                          <X className="w-4 h-4" />
+                        )}
+                        <span className="font-medium">{result.fileName}</span>
+                      </div>
+                      {result.success ? (
+                        <p className="text-xs mt-1 ml-6">
+                          成功匯入 {result.questionCount} 道題目
+                        </p>
+                      ) : (
+                        <p className="text-xs mt-1 ml-6">{result.error}</p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        <div className="flex justify-end gap-2 mt-6">
+          <Button variant="outline" onClick={handleClose} disabled={isImporting}>
+            {progress && progress.current === progress.total ? '關閉' : '取消'}
+          </Button>
+          <Button
+            onClick={handleImport}
+            disabled={isImporting || files.length === 0}
+          >
+            {isImporting ? '匯入中...' : '開始匯入'}
           </Button>
         </div>
       </DialogContent>

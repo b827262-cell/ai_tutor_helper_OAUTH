@@ -5096,6 +5096,127 @@ ${pdf.extractedContent.substring(0, 3000)}
 
         return { success: true, count: input.ids.length };
       }),
+
+    // 批次匯入 JSON 檔案
+    batchImportJson: protectedProcedure
+      .input(z.object({
+        jsonFiles: z.array(z.object({
+          fileName: z.string(),
+          content: z.string(), // JSON 內容（字串）
+        })),
+        category: z.string().optional(), // 類科
+        year: z.number().optional(), // 年份
+      }))
+      .mutation(async ({ ctx, input }) => {
+        // 只有管理員可以匯入
+        if (ctx.user.role !== "admin") {
+          throw new Error("僅限管理員使用");
+        }
+
+        const results: Array<{
+          fileName: string;
+          success: boolean;
+          questionCount: number;
+          error?: string;
+        }> = [];
+
+        let totalSuccess = 0;
+        let totalFailed = 0;
+
+        // 處理每個 JSON 檔案
+        for (const file of input.jsonFiles) {
+          try {
+            console.log(`[批次匯入] 處理檔案: ${file.fileName}`);
+            
+            // 解析 JSON
+            const questions = parseQuestionsFromJson(file.content);
+            
+            if (!questions || questions.length === 0) {
+              results.push({
+                fileName: file.fileName,
+                success: false,
+                questionCount: 0,
+                error: '無法解析題目',
+              });
+              totalFailed++;
+              continue;
+            }
+
+            // 提取標題（從檔名或 JSON 內容）
+            const title = extractTitleFromJson(file.fileName, file.content);
+            
+            // 提取科目（從標題或檔名）
+            const subjectMatch = title.match(/[一-龥]{2,}/);
+            const subject = subjectMatch ? subjectMatch[0] : input.category || '未分類';
+
+            // 儲存題目到資料庫
+            let successCount = 0;
+            let skipCount = 0;
+            
+            for (const q of questions) {
+              try {
+                // 檢查是否已存在（根據題目內容）
+                const existing = await db.findQuestionByContent(q.content);
+                if (existing) {
+                  console.log(`[批次匯入] 題目已存在，跳過: ${q.content.substring(0, 50)}...`);
+                  skipCount++;
+                  continue;
+                }
+
+                // 儲存題目
+                await db.saveQuestionToBank({
+                  question: q.content,
+                  type: q.type || 'multiple_choice',
+                  options: {
+                    A: q.optionA || '',
+                    B: q.optionB || '',
+                    C: q.optionC || '',
+                    D: q.optionD || '',
+                    E: q.optionE || '',
+                  },
+                  correctAnswer: '', // JSON 中可能沒有答案
+                  explanation: q.explanation || q.questionAnalysis || '',
+                  category: subject,
+                  tags: q.keyPoints ? [q.keyPoints] : [],
+                  difficulty: 'medium',
+                  createdBy: ctx.user.id,
+                });
+                
+                successCount++;
+              } catch (error: any) {
+                console.error(`[批次匯入] 儲存題目失敗:`, error.message);
+              }
+            }
+
+            results.push({
+              fileName: file.fileName,
+              success: true,
+              questionCount: successCount,
+            });
+            
+            totalSuccess++;
+            console.log(`[批次匯入] 檔案 ${file.fileName} 處理完成：成功 ${successCount} 題，跳過 ${skipCount} 題`);
+            
+          } catch (error: any) {
+            console.error(`[批次匯入] 處理檔案 ${file.fileName} 失敗:`, error);
+            results.push({
+              fileName: file.fileName,
+              success: false,
+              questionCount: 0,
+              error: error.message,
+            });
+            totalFailed++;
+          }
+        }
+
+        return {
+          success: true,
+          totalFiles: input.jsonFiles.length,
+          totalSuccess,
+          totalFailed,
+          results,
+        };
+      }),
   }),
 
   // 問題意見回饋
