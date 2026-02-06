@@ -1062,7 +1062,7 @@ ${question.explanation}` : ''}
                     const totalQuestions = questions?.length || 0;
                     const answered = Array.from(userAnswers.values()).filter(a => a.answer).length;
                     const unanswered = totalQuestions - answered;
-                    const marked = markedQuestions.size;
+                    const marked = Array.from(userAnswers.values()).filter(a => a.isMarked).length;
                     
                     return (
                       <>
@@ -1113,7 +1113,7 @@ ${question.explanation}` : ''}
 
                 {/* 標記題目列表 */}
                 {(() => {
-                  const markedQuestionsList = questions?.filter(q => markedQuestions.has(q.id)) || [];
+                  const markedQuestionsList = questions?.filter(q => userAnswers.get(q.id)?.isMarked) || [];
 
                   if (markedQuestionsList.length === 0) {
                     return (

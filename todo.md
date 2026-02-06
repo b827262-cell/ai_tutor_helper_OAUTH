@@ -2051,3 +2051,19 @@ AI 在詢問老師相關問題時，即使資料庫中沒有資料，仍然編�
 - [x] 移除自動記錄錯題的邏輯（因為沒有正確答案）
 - [ ] 測試交卷功能（等待發布後測試）
 - [ ] 創建 checkpoint
+
+
+---
+
+## 修復 markedQuestions 未定義錯誤（2026/02/06）
+
+### 問題描述
+- 交卷時出現「ReferenceError: markedQuestions is not defined」錯誤
+- 錯誤位置：ExamPractice.tsx 的結果頁面渲染邏輯中
+
+### 修復步驟
+- [x] 找到 markedQuestions 的使用位置
+- [x] 檢查 markedQuestions 的定義和初始化
+- [x] 修復未定義的變數引用（改用 userAnswers 中的 isMarked 屬性）
+- [ ] 測試交卷功能（等待發布後測試）
+- [ ] 創建 checkpoint
