@@ -212,7 +212,7 @@ export default function Chat() {
     prevMessageCountRef.current = currentMessageCount;
   }, [messagesQuery.data?.length]);
 
-  // 當 AI 開始思考時，自動滾動到底部（顯示載入動畫）
+  // 當 AI 開始思考時，自動捲動到底部（顯示載入動畫）
   useEffect(() => {
     if (sendMessageMutation.isPending) {
       setTimeout(() => {
@@ -221,10 +221,36 @@ export default function Chat() {
     }
   }, [sendMessageMutation.isPending]);
 
-  // 檢查用戶是否有暱稱，如果沒有則顯示對話框
+  // 檢查 localStorage 中是否有從考試練習頁面傳來的題目
   useEffect(() => {
-    if (user && !user.nickname) {
-      setShowNicknameDialog(true);
+    const questionPrompt = localStorage.getItem('aiQuestionPrompt');
+    if (questionPrompt && user) {
+      // 設定輸入框的內容
+      setMessage(questionPrompt);
+      // 清除 localStorage
+      localStorage.removeItem('aiQuestionPrompt');
+      
+      // 延遲一下自動發送，讓用戶看到內容
+      setTimeout(async () => {
+        // 如果沒有當前對話，先創建一個
+        if (!conversationId) {
+          try {
+            const newConv = await createConversationMutation.mutateAsync({
+              title: "學習建議請求",
+            });
+            // 跳轉到新對話
+            setLocation(`/chat/${newConv.id}`);
+            // 等待路由更新後再發送
+            setTimeout(() => {
+              handleSendMessage(questionPrompt);
+            }, 300);
+          } catch (error) {
+            toast.error("創建對話失敗");
+          }
+        } else {
+          handleSendMessage(questionPrompt);
+        }
+      }, 500);
     }
   }, [user]);
 

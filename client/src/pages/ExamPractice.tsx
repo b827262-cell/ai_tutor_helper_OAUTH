@@ -92,11 +92,7 @@ export default function Practice() {
   const [selectedYear, setSelectedYear] = useState<string>("all");
   const [selectedSubject, setSelectedSubject] = useState<string>("all");
   
-  // AI 對話狀態
-  const [aiDialogOpen, setAiDialogOpen] = useState(false);
-  const [selectedQuestion, setSelectedQuestion] = useState<any>(null);
-  const [aiResponse, setAiResponse] = useState<string>("");
-  const [isAiLoading, setIsAiLoading] = useState(false);
+  // AI 對話狀態（已移除，現在跳轉到 Chat 頁面）
 
   // 取得所有試卷列表（不限制 status）
   const { data: papers } = trpc.practiceExams.list.useQuery({});
@@ -262,13 +258,8 @@ export default function Practice() {
 
   // 詢問 AI
   const handleAskAI = (question: any, userAnswer: UserAnswerState | undefined) => {
-    setSelectedQuestion(question);
-    setAiDialogOpen(true);
-    setIsAiLoading(true);
-    setAiResponse("");
-    
     // 構建提示詞
-    const prompt = `以下是學生在練習時標記的題目，請提供學習建議和解題思路：
+    const prompt = `以下是我在練習時標記的題目，請提供學習建議和解題思路：
 
 **題目類型**：${question.questionType === 'single' ? '單選題' : question.questionType === 'multiple' ? '複選題' : '簡答題'}
 
@@ -282,7 +273,7 @@ ${question.optionA ? `**選項**：
 (D) ${question.optionD}
 ${question.optionE ? `(E) ${question.optionE}` : ''}` : ''}
 
-**學生的答案**：${userAnswer?.answer || '未作答'}
+**我的答案**：${userAnswer?.answer || '未作答'}
 
 ${question.explanation ? `**解析**：
 ${question.explanation}` : ''}
@@ -291,31 +282,13 @@ ${question.explanation}` : ''}
 1. 分析這道題目的考點和重點
 2. 提供解題思路和步驟
 3. 給出學習建議和相關知識點
-4. 如果學生的答案有誤，請指出可能的誤解或盲點`;
+4. 如果我的答案有誤，請指出可能的誤解或盲點`;
     
-    // 使用簡單的 LLM 調用（不儲存對話）
-    fetch('/api/trpc/conversation.send', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        conversationId: -1, // 使用 -1 表示不儲存對話
-        content: prompt,
-        aiModel: 'manus',
-        teachingMode: 'direct',
-      }),
-    })
-    .then(res => res.json())
-    .then(data => {
-      setAiResponse(data.result?.data?.aiResponse || '抱歉，無法獲取 AI 學習建議。');
-      setIsAiLoading(false);
-    })
-    .catch(error => {
-      console.error('AI 回應錯誤:', error);
-      setAiResponse('抱歉，無法獲取 AI 學習建議。請稍後再試。');
-      setIsAiLoading(false);
-    });
+    // 將提示詞儲存到 localStorage，供 Chat 頁面讀取
+    localStorage.setItem('aiQuestionPrompt', prompt);
+    
+    // 跳轉到 Chat 頁面
+    setLocation('/chat');
   };
 
   // 開始考試
@@ -1242,84 +1215,7 @@ ${question.explanation}` : ''}
           )}
         </AnimatePresence>
         
-        {/* AI 對話 Dialog */}
-        {aiDialogOpen && (
-          <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-            <div className="bg-card border border-border rounded-xl max-w-3xl w-full max-h-[80vh] overflow-y-auto">
-              <div className="p-6">
-                <div className="flex items-center justify-between mb-4">
-                  <h2 className="text-2xl font-bold text-foreground">AI 學習建議</h2>
-                  <button
-                    onClick={() => setAiDialogOpen(false)}
-                    className="p-2 rounded-lg hover:bg-background transition-colors"
-                  >
-                    <XCircle className="w-6 h-6 text-muted-foreground" />
-                  </button>
-                </div>
-                
-                {selectedQuestion && (
-                  <div className="mb-6 p-4 rounded-lg bg-background/50">
-                    <p className="text-sm font-semibold text-muted-foreground mb-2">題目</p>
-                    <RichTextRenderer 
-                      content={selectedQuestion.questionText} 
-                      className="text-foreground"
-                    />
-                    
-                    {/* 顯示選項 */}
-                    {selectedQuestion.optionA && (
-                      <div className="mt-4 space-y-2">
-                        <p className="text-sm font-semibold text-muted-foreground mb-2">選項</p>
-                        <div className="space-y-2">
-                          <div className="flex gap-2">
-                            <span className="font-semibold text-foreground">A.</span>
-                            <RichTextRenderer content={selectedQuestion.optionA} className="text-foreground flex-1" />
-                          </div>
-                          {selectedQuestion.optionB && (
-                            <div className="flex gap-2">
-                              <span className="font-semibold text-foreground">B.</span>
-                              <RichTextRenderer content={selectedQuestion.optionB} className="text-foreground flex-1" />
-                            </div>
-                          )}
-                          {selectedQuestion.optionC && (
-                            <div className="flex gap-2">
-                              <span className="font-semibold text-foreground">C.</span>
-                              <RichTextRenderer content={selectedQuestion.optionC} className="text-foreground flex-1" />
-                            </div>
-                          )}
-                          {selectedQuestion.optionD && (
-                            <div className="flex gap-2">
-                              <span className="font-semibold text-foreground">D.</span>
-                              <RichTextRenderer content={selectedQuestion.optionD} className="text-foreground flex-1" />
-                            </div>
-                          )}
-                          {selectedQuestion.optionE && (
-                            <div className="flex gap-2">
-                              <span className="font-semibold text-foreground">E.</span>
-                              <RichTextRenderer content={selectedQuestion.optionE} className="text-foreground flex-1" />
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                )}
-                
-                {isAiLoading ? (
-                  <div className="flex items-center justify-center py-12">
-                    <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary"></div>
-                  </div>
-                ) : (
-                  <div className="prose prose-invert max-w-none">
-                    <RichTextRenderer 
-                      content={aiResponse} 
-                      className="text-foreground"
-                    />
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-        )}
+        {/* AI 對話 Dialog 已移除，現在跳轉到 Chat 頁面 */}
     </div>
   );
 }
