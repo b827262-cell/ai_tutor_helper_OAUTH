@@ -1,0 +1,232 @@
+{
+  "query": "SELECT id, name, specialties, sourceWebsite FROM teachers ORDER BY id;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, name, specialties, sourceWebsite FROM teachers ORDER BY id;",
+  "rows": [
+    {
+      "id": "2g3xfiq3152",
+      "name": "許榮棋",
+      "specialties": "NULL",
+      "sourceWebsite": "高點文化"
+    },
+    {
+      "id": "32pBc88mycVmqaJicPPx5",
+      "name": "陳義龍",
+      "specialties": "民法, 法律",
+      "sourceWebsite": "高點"
+    },
+    {
+      "id": "4Z2hbLZ7bFMzy5zZ_BZEG",
+      "name": "篁月",
+      "specialties": "商事法, 法律",
+      "sourceWebsite": "高點"
+    },
+    {
+      "id": "7w5zIJxXgnSmV2Alv8vPR",
+      "name": "尹崇恩",
+      "specialties": "護理",
+      "sourceWebsite": "高點"
+    },
+    {
+      "id": "agp5qmv4zn",
+      "name": "陳怡如",
+      "specialties": "NULL",
+      "sourceWebsite": "高點文化"
+    },
+    {
+      "id": "ammBxPcqG5O-_wojDDw7z",
+      "name": "陳敬博士",
+      "specialties": "財政學",
+      "sourceWebsite": "高點"
+    },
+    {
+      "id": "b7e7OVOaYzJxaimD_kCAD",
+      "name": "陳仁易",
+      "specialties": "審計學",
+      "sourceWebsite": "高點"
+    },
+    {
+      "id": "c75W6np1bapcLwE8oYjq5",
+      "name": "黎台大",
+      "specialties": "法律, 刑事訴訟法",
+      "sourceWebsite": "高點"
+    },
+    {
+      "id": "CHrZDZKbG11kiwyVR9lLn",
+      "name": "張鏡榮",
+      "specialties": "刑法, 法律",
+      "sourceWebsite": "高點"
+    },
+    {
+      "id": "ck9yd1ei92",
+      "name": "曾志翰",
+      "specialties": "NULL",
+      "sourceWebsite": "高點文化"
+    },
+    {
+      "id": "DRCFhba-58LwkYRT1Aqoh",
+      "name": "宮家宇",
+      "specialties": "稅務, 租稅",
+      "sourceWebsite": "高點"
+    },
+    {
+      "id": "F2iVEtkpOpsx295Z2C_Pq",
+      "name": "曾榮耀",
+      "specialties": "不動產",
+      "sourceWebsite": "高點"
+    },
+    {
+      "id": "f38zb9hvenq",
+      "name": "林子昊",
+      "specialties": "NULL",
+      "sourceWebsite": "高點文化"
+    },
+    {
+      "id": "FM15gcGyen8QDc3ybun3A",
+      "name": "王貞",
+      "specialties": "未分類",
+      "sourceWebsite": "高點"
+    },
+    {
+      "id": "gQoOLLxcnc2MkKbCD4bWF",
+      "name": "簡正崇",
+      "specialties": "國文",
+      "sourceWebsite": "高點"
+    },
+    {
+      "id": "kkbySXlZWtmnWKVLqB_52",
+      "name": "歐律師",
+      "specialties": "憲法, 法律",
+      "sourceWebsite": "高點"
+    },
+    {
+      "id": "MoxGN2lugkL7XdHUdEdFu",
+      "name": "陳明珠",
+      "specialties": "民事訴訟法, 法律",
+      "sourceWebsite": "高點"
+    },
+    {
+      "id": "nwp75caqtj",
+      "name": "黃文彬",
+      "specialties": "NULL",
+      "sourceWebsite": "高點文化"
+    },
+    {
+      "id": "obkf220wfab",
+      "name": "李欣怡",
+      "specialties": "NULL",
+      "sourceWebsite": "高點文化"
+    },
+    {
+      "id": "ODPyEUIDW5XVtV1bNJUdJ",
+      "name": "許文昌",
+      "specialties": "不動產",
+      "sourceWebsite": "高點"
+    },
+    {
+      "id": "opBJaf8RFyPiEo5YzbmCF",
+      "name": "高凱",
+      "specialties": "行政學",
+      "sourceWebsite": "高點"
+    },
+    {
+      "id": "P8wF_3ty5NPuWGp7pgg-O",
+      "name": "陳琮勛",
+      "specialties": "智慧財產權法, 法律",
+      "sourceWebsite": "高點"
+    },
+    {
+      "id": "qAqNmNXv0zQq8bDecLOG7",
+      "name": "謝志昌",
+      "specialties": "不動產",
+      "sourceWebsite": "高點"
+    },
+    {
+      "id": "REByQwt9U_6Bvwapwo35f",
+      "name": "方彥鈞",
+      "specialties": "行政學, 公共政策",
+      "sourceWebsite": "高點"
+    },
+    {
+      "id": "rp0nlhsj4fg",
+      "name": "劉芳梅",
+      "specialties": "NULL",
+      "sourceWebsite": "高點文化"
+    },
+    {
+      "id": "teacher_gaokai_001",
+      "name": "高凱",
+      "specialties": "行政學",
+      "sourceWebsite": "測試資料"
+    },
+    {
+      "id": "tem98a3cdf",
+      "name": "王俊傑",
+      "specialties": "NULL",
+      "sourceWebsite": "高點文化"
+    },
+    {
+      "id": "thzyzrvyxr",
+      "name": "陳光明",
+      "specialties": "NULL",
+      "sourceWebsite": "高點文化"
+    },
+    {
+      "id": "tykm0hyss48",
+      "name": "張國華",
+      "specialties": "NULL",
+      "sourceWebsite": "高點文化"
+    },
+    {
+      "id": "vn8CX-BPBlWoUTTb68kaD",
+      "name": "萬文",
+      "specialties": "未分類",
+      "sourceWebsite": "高點"
+    },
+    {
+      "id": "vnCAUPXWi7DDCGfopq8C7",
+      "name": "詹承宗",
+      "specialties": "法律, 憲法",
+      "sourceWebsite": "高點"
+    },
+    {
+      "id": "vqrxwwtl6od",
+      "name": "李家豪",
+      "specialties": "NULL",
+      "sourceWebsite": "高點文化"
+    },
+    {
+      "id": "wFDwW8bI1V6F1GtJ6CIKA",
+      "name": "曾繁宇",
+      "specialties": "護理",
+      "sourceWebsite": "高點"
+    },
+    {
+      "id": "Xm0joaL175td6k3f5bwgk",
+      "name": "戴羽晨",
+      "specialties": "社會工作, 社會政策",
+      "sourceWebsite": "高點"
+    },
+    {
+      "id": "y5yix7z3ww",
+      "name": "王志強",
+      "specialties": "NULL",
+      "sourceWebsite": "高點文化"
+    },
+    {
+      "id": "ZE069YxAPaL32uovdHxhZ",
+      "name": "韓教授",
+      "specialties": "未分類",
+      "sourceWebsite": "高點"
+    },
+    {
+      "id": "ZpUvvDolVOJfan_g0NBxJ",
+      "name": "陳友心",
+      "specialties": "會計學, 審計學",
+      "sourceWebsite": "高點"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tname\tspecialties\tsourceWebsite\n2g3xfiq3152\t許榮棋\tNULL\t高點文化\n32pBc88mycVmqaJicPPx5\t陳義龍\t民法, 法律\t高點\n4Z2hbLZ7bFMzy5zZ_BZEG\t篁月\t商事法, 法律\t高點\n7w5zIJxXgnSmV2Alv8vPR\t尹崇恩\t護理\t高點\nagp5qmv4zn\t陳怡如\tNULL\t高點文化\nammBxPcqG5O-_wojDDw7z\t陳敬博士\t財政學\t高點\nb7e7OVOaYzJxaimD_kCAD\t陳仁易\t審計學\t高點\nc75W6np1bapcLwE8oYjq5\t黎台大\t法律, 刑事訴訟法\t高點\nCHrZDZKbG11kiwyVR9lLn\t張鏡榮\t刑法, 法律\t高點\nck9yd1ei92\t曾志翰\tNULL\t高點文化\nDRCFhba-58LwkYRT1Aqoh\t宮家宇\t稅務, 租稅\t高點\nF2iVEtkpOpsx295Z2C_Pq\t曾榮耀\t不動產\t高點\nf38zb9hvenq\t林子昊\tNULL\t高點文化\nFM15gcGyen8QDc3ybun3A\t王貞\t未分類\t高點\ngQoOLLxcnc2MkKbCD4bWF\t簡正崇\t國文\t高點\nkkbySXlZWtmnWKVLqB_52\t歐律師\t憲法, 法律\t高點\nMoxGN2lugkL7XdHUdEdFu\t陳明珠\t民事訴訟法, 法律\t高點\nnwp75caqtj\t黃文彬\tNULL\t高點文化\nobkf220wfab\t李欣怡\tNULL\t高點文化\nODPyEUIDW5XVtV1bNJUdJ\t許文昌\t不動產\t高點\nopBJaf8RFyPiEo5YzbmCF\t高凱\t行政學\t高點\nP8wF_3ty5NPuWGp7pgg-O\t陳琮勛\t智慧財產權法, 法律\t高點\nqAqNmNXv0zQq8bDecLOG7\t謝志昌\t不動產\t高點\nREByQwt9U_6Bvwapwo35f\t方彥鈞\t行政學, 公共政策\t高點\nrp0nlhsj4fg\t劉芳梅\tNULL\t高點文化\nteacher_gaokai_001\t高凱\t行政學\t測試資料\ntem98a3cdf\t王俊傑\tNULL\t高點文化\nthzyzrvyxr\t陳光明\tNULL\t高點文化\ntykm0hyss48\t張國華\tNULL\t高點文化\nvn8CX-BPBlWoUTTb68kaD\t萬文\t未分類\t高點\nvnCAUPXWi7DDCGfopq8C7\t詹承宗\t法律, 憲法\t高點\nvqrxwwtl6od\t李家豪\tNULL\t高點文化\nwFDwW8bI1V6F1GtJ6CIKA\t曾繁宇\t護理\t高點\nXm0joaL175td6k3f5bwgk\t戴羽晨\t社會工作, 社會政策\t高點\ny5yix7z3ww\t王志強\tNULL\t高點文化\nZE069YxAPaL32uovdHxhZ\t韓教授\t未分類\t高點\nZpUvvDolVOJfan_g0NBxJ\t陳友心\t會計學, 審計學\t高點\n",
+  "stderr": "",
+  "execution_time_ms": 1600
+}

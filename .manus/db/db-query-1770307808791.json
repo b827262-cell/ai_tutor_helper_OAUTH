@@ -1,0 +1,195 @@
+{
+  "query": "SELECT id, name, sourceUrl FROM teachers WHERE sourceUrl NOT LIKE '%publish.get.com.tw%' OR sourceUrl IS NULL;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, name, sourceUrl FROM teachers WHERE sourceUrl NOT LIKE '%publish.get.com.tw%' OR sourceUrl IS NULL;",
+  "rows": [
+    {
+      "id": "2g3xfiq3152",
+      "name": "許榮棋",
+      "sourceUrl": "NULL"
+    },
+    {
+      "id": "32pBc88mycVmqaJicPPx5",
+      "name": "陳義龍",
+      "sourceUrl": "NULL"
+    },
+    {
+      "id": "4Z2hbLZ7bFMzy5zZ_BZEG",
+      "name": "篁月",
+      "sourceUrl": "NULL"
+    },
+    {
+      "id": "7w5zIJxXgnSmV2Alv8vPR",
+      "name": "尹崇恩",
+      "sourceUrl": "NULL"
+    },
+    {
+      "id": "agp5qmv4zn",
+      "name": "陳怡如",
+      "sourceUrl": "NULL"
+    },
+    {
+      "id": "ammBxPcqG5O-_wojDDw7z",
+      "name": "陳敬博士",
+      "sourceUrl": "NULL"
+    },
+    {
+      "id": "b7e7OVOaYzJxaimD_kCAD",
+      "name": "陳仁易",
+      "sourceUrl": "NULL"
+    },
+    {
+      "id": "c75W6np1bapcLwE8oYjq5",
+      "name": "黎台大",
+      "sourceUrl": "NULL"
+    },
+    {
+      "id": "CHrZDZKbG11kiwyVR9lLn",
+      "name": "張鏡榮",
+      "sourceUrl": "NULL"
+    },
+    {
+      "id": "ck9yd1ei92",
+      "name": "曾志翰",
+      "sourceUrl": "NULL"
+    },
+    {
+      "id": "DRCFhba-58LwkYRT1Aqoh",
+      "name": "宮家宇",
+      "sourceUrl": "NULL"
+    },
+    {
+      "id": "F2iVEtkpOpsx295Z2C_Pq",
+      "name": "曾榮耀",
+      "sourceUrl": "NULL"
+    },
+    {
+      "id": "f38zb9hvenq",
+      "name": "林子昊",
+      "sourceUrl": "NULL"
+    },
+    {
+      "id": "FM15gcGyen8QDc3ybun3A",
+      "name": "王貞",
+      "sourceUrl": "NULL"
+    },
+    {
+      "id": "gQoOLLxcnc2MkKbCD4bWF",
+      "name": "簡正崇",
+      "sourceUrl": "NULL"
+    },
+    {
+      "id": "kkbySXlZWtmnWKVLqB_52",
+      "name": "歐律師",
+      "sourceUrl": "NULL"
+    },
+    {
+      "id": "MoxGN2lugkL7XdHUdEdFu",
+      "name": "陳明珠",
+      "sourceUrl": "NULL"
+    },
+    {
+      "id": "nwp75caqtj",
+      "name": "黃文彬",
+      "sourceUrl": "NULL"
+    },
+    {
+      "id": "obkf220wfab",
+      "name": "李欣怡",
+      "sourceUrl": "NULL"
+    },
+    {
+      "id": "ODPyEUIDW5XVtV1bNJUdJ",
+      "name": "許文昌",
+      "sourceUrl": "NULL"
+    },
+    {
+      "id": "opBJaf8RFyPiEo5YzbmCF",
+      "name": "高凱",
+      "sourceUrl": "NULL"
+    },
+    {
+      "id": "P8wF_3ty5NPuWGp7pgg-O",
+      "name": "陳琮勛",
+      "sourceUrl": "NULL"
+    },
+    {
+      "id": "qAqNmNXv0zQq8bDecLOG7",
+      "name": "謝志昌",
+      "sourceUrl": "NULL"
+    },
+    {
+      "id": "REByQwt9U_6Bvwapwo35f",
+      "name": "方彥鈞",
+      "sourceUrl": "NULL"
+    },
+    {
+      "id": "rp0nlhsj4fg",
+      "name": "劉芳梅",
+      "sourceUrl": "NULL"
+    },
+    {
+      "id": "teacher_gaokai_001",
+      "name": "高凱",
+      "sourceUrl": ""
+    },
+    {
+      "id": "tem98a3cdf",
+      "name": "王俊傑",
+      "sourceUrl": "NULL"
+    },
+    {
+      "id": "thzyzrvyxr",
+      "name": "陳光明",
+      "sourceUrl": "NULL"
+    },
+    {
+      "id": "tykm0hyss48",
+      "name": "張國華",
+      "sourceUrl": "NULL"
+    },
+    {
+      "id": "vn8CX-BPBlWoUTTb68kaD",
+      "name": "萬文",
+      "sourceUrl": "NULL"
+    },
+    {
+      "id": "vnCAUPXWi7DDCGfopq8C7",
+      "name": "詹承宗",
+      "sourceUrl": "NULL"
+    },
+    {
+      "id": "vqrxwwtl6od",
+      "name": "李家豪",
+      "sourceUrl": "NULL"
+    },
+    {
+      "id": "wFDwW8bI1V6F1GtJ6CIKA",
+      "name": "曾繁宇",
+      "sourceUrl": "NULL"
+    },
+    {
+      "id": "Xm0joaL175td6k3f5bwgk",
+      "name": "戴羽晨",
+      "sourceUrl": "NULL"
+    },
+    {
+      "id": "y5yix7z3ww",
+      "name": "王志強",
+      "sourceUrl": "NULL"
+    },
+    {
+      "id": "ZE069YxAPaL32uovdHxhZ",
+      "name": "韓教授",
+      "sourceUrl": "NULL"
+    },
+    {
+      "id": "ZpUvvDolVOJfan_g0NBxJ",
+      "name": "陳友心",
+      "sourceUrl": "NULL"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tname\tsourceUrl\n2g3xfiq3152\t許榮棋\tNULL\n32pBc88mycVmqaJicPPx5\t陳義龍\tNULL\n4Z2hbLZ7bFMzy5zZ_BZEG\t篁月\tNULL\n7w5zIJxXgnSmV2Alv8vPR\t尹崇恩\tNULL\nagp5qmv4zn\t陳怡如\tNULL\nammBxPcqG5O-_wojDDw7z\t陳敬博士\tNULL\nb7e7OVOaYzJxaimD_kCAD\t陳仁易\tNULL\nc75W6np1bapcLwE8oYjq5\t黎台大\tNULL\nCHrZDZKbG11kiwyVR9lLn\t張鏡榮\tNULL\nck9yd1ei92\t曾志翰\tNULL\nDRCFhba-58LwkYRT1Aqoh\t宮家宇\tNULL\nF2iVEtkpOpsx295Z2C_Pq\t曾榮耀\tNULL\nf38zb9hvenq\t林子昊\tNULL\nFM15gcGyen8QDc3ybun3A\t王貞\tNULL\ngQoOLLxcnc2MkKbCD4bWF\t簡正崇\tNULL\nkkbySXlZWtmnWKVLqB_52\t歐律師\tNULL\nMoxGN2lugkL7XdHUdEdFu\t陳明珠\tNULL\nnwp75caqtj\t黃文彬\tNULL\nobkf220wfab\t李欣怡\tNULL\nODPyEUIDW5XVtV1bNJUdJ\t許文昌\tNULL\nopBJaf8RFyPiEo5YzbmCF\t高凱\tNULL\nP8wF_3ty5NPuWGp7pgg-O\t陳琮勛\tNULL\nqAqNmNXv0zQq8bDecLOG7\t謝志昌\tNULL\nREByQwt9U_6Bvwapwo35f\t方彥鈞\tNULL\nrp0nlhsj4fg\t劉芳梅\tNULL\nteacher_gaokai_001\t高凱\t\ntem98a3cdf\t王俊傑\tNULL\nthzyzrvyxr\t陳光明\tNULL\ntykm0hyss48\t張國華\tNULL\nvn8CX-BPBlWoUTTb68kaD\t萬文\tNULL\nvnCAUPXWi7DDCGfopq8C7\t詹承宗\tNULL\nvqrxwwtl6od\t李家豪\tNULL\nwFDwW8bI1V6F1GtJ6CIKA\t曾繁宇\tNULL\nXm0joaL175td6k3f5bwgk\t戴羽晨\tNULL\ny5yix7z3ww\t王志強\tNULL\nZE069YxAPaL32uovdHxhZ\t韓教授\tNULL\nZpUvvDolVOJfan_g0NBxJ\t陳友心\tNULL\n",
+  "stderr": "",
+  "execution_time_ms": 1508
+}

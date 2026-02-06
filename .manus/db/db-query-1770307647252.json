@@ -1,0 +1,25 @@
+{
+  "query": "SELECT sourceWebsite, COUNT(*) as count, GROUP_CONCAT(name SEPARATOR ', ') as teacher_names FROM teachers GROUP BY sourceWebsite;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT sourceWebsite, COUNT(*) as count, GROUP_CONCAT(name SEPARATOR ', ') as teacher_names FROM teachers GROUP BY sourceWebsite;",
+  "rows": [
+    {
+      "sourceWebsite": "測試資料",
+      "count": "1",
+      "teacher_names": "高凱"
+    },
+    {
+      "sourceWebsite": "高點文化",
+      "count": "12",
+      "teacher_names": "許榮棋, 陳怡如, 曾志翰, 林子昊, 黃文彬, 李欣怡, 劉芳梅, 王俊傑, 陳光明, 張國華, 李家豪, 王志強"
+    },
+    {
+      "sourceWebsite": "高點",
+      "count": "24",
+      "teacher_names": "陳義龍, 篁月, 尹崇恩, 陳敬博士, 陳仁易, 黎台大, 張鏡榮, 宮家宇, 曾榮耀, 王貞, 簡正崇, 歐律師, 陳明珠, 許文昌, 高凱, 陳琮勛, 謝志昌, 方彥鈞, 萬文, 詹承宗, 曾繁宇, 戴羽晨, 韓教授, 陳友心"
+    }
+  ],
+  "messages": [],
+  "stdout": "sourceWebsite\tcount\tteacher_names\n測試資料\t1\t高凱\n高點文化\t12\t許榮棋, 陳怡如, 曾志翰, 林子昊, 黃文彬, 李欣怡, 劉芳梅, 王俊傑, 陳光明, 張國華, 李家豪, 王志強\n高點\t24\t陳義龍, 篁月, 尹崇恩, 陳敬博士, 陳仁易, 黎台大, 張鏡榮, 宮家宇, 曾榮耀, 王貞, 簡正崇, 歐律師, 陳明珠, 許文昌, 高凱, 陳琮勛, 謝志昌, 方彥鈞, 萬文, 詹承宗, 曾繁宇, 戴羽晨, 韓教授, 陳友心\n",
+  "stderr": "",
+  "execution_time_ms": 1541
+}

@@ -80,6 +80,7 @@ export default function Practice() {
   const [timeRemaining, setTimeRemaining] = useState(3600); // 60 minutes
   const [practiceRecordId, setPracticeRecordId] = useState<number | null>(null);
   const [showAnswerCard, setShowAnswerCard] = useState(true);
+  const [isExamStarted, setIsExamStarted] = useState(false); // 是否已開始作答
   
   // 容器 ref，用於自動聚焦以啟用快速鍵
   const containerRef = useRef<HTMLDivElement>(null);
@@ -162,9 +163,9 @@ export default function Practice() {
   // 完成測驗
   const completeTest = trpc.practiceExams.complete.useMutation();
 
-  // 計時器
+  // 計時器（只有在開始作答後才計時）
   useEffect(() => {
-    if (viewMode !== "exam") return;
+    if (viewMode !== "exam" || !isExamStarted) return;
 
     const timer = setInterval(() => {
       setTimeRemaining((prev) => {
@@ -177,11 +178,11 @@ export default function Practice() {
     }, 1000);
 
     return () => clearInterval(timer);
-  }, [viewMode]);
+  }, [viewMode, isExamStarted]);
 
-  // 鍵盤快捷鍵
+  // 鍵盤快捷鍵（只有在開始作答後才啟用）
   useEffect(() => {
-    if (viewMode !== "exam") return;
+    if (viewMode !== "exam" || !isExamStarted) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
       // 如果用戶正在輸入文字（申論題/填空題），不處理快捷鍵
@@ -231,12 +232,16 @@ export default function Practice() {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [viewMode, currentQuestionIndex, userAnswers]);
+  }, [viewMode, isExamStarted, currentQuestionIndex, userAnswers]);
 
   // 頁面載入時自動聚焦，啟用快速鍵
   useEffect(() => {
     if (viewMode === "exam" && containerRef.current) {
-      containerRef.current.focus();
+      // 使用 setTimeout 確保元素已完全渲染
+      const timer = setTimeout(() => {
+        containerRef.current?.focus();
+      }, 100);
+      return () => clearTimeout(timer);
     }
   }, [viewMode]);
 
@@ -254,12 +259,22 @@ export default function Practice() {
     setCurrentQuestionIndex(0);
     setUserAnswers(new Map());
     setTimeRemaining(3600);
+    setIsExamStarted(false); // 進入準備畫面，尚未開始作答
 
     if (isAuthenticated) {
       const selectedPaper = papers?.find(p => p.id === paperId);
       const totalScore = selectedPaper?.totalQuestions || 100;
       await startTest.mutateAsync({ practiceExamId: paperId, totalScore });
     }
+  };
+
+  // 開始作答
+  const handleBeginExam = () => {
+    setIsExamStarted(true);
+    // 自動聚焦到容器，啟用快速鍵
+    setTimeout(() => {
+      containerRef.current?.focus();
+    }, 100);
   };
 
   // 選擇答案
@@ -587,6 +602,87 @@ export default function Practice() {
                     </button>
                   </div>
                 </div>
+              ) : !isExamStarted ? (
+                // 準備畫面：顯示考試資訊和「開始作答」按鈕
+                <div className="flex-1 flex items-center justify-center p-6">
+                  <div className="max-w-2xl w-full">
+                    <motion.div
+                      initial={{ opacity: 0, y: 20 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      className="bg-card border border-border rounded-2xl p-8 space-y-6"
+                    >
+                      {/* 標題 */}
+                      <div className="text-center space-y-2">
+                        <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-primary/10 mb-4">
+                          <BookOpen className="w-8 h-8 text-primary" />
+                        </div>
+                        <h2 className="text-2xl font-bold text-foreground">
+                          {papers?.find(p => p.id === selectedPaperId)?.title}
+                        </h2>
+                        <p className="text-muted-foreground">準備好了嗎？點擊下方按鈕開始作答！</p>
+                      </div>
+
+                      {/* 考試資訊 */}
+                      <div className="grid grid-cols-2 gap-4">
+                        <div className="p-4 rounded-xl bg-background border border-border">
+                          <div className="flex items-center gap-2 text-muted-foreground mb-1">
+                            <Target className="w-4 h-4" />
+                            <span className="text-sm">題目數量</span>
+                          </div>
+                          <p className="text-2xl font-bold text-foreground">{questions.length} 題</p>
+                        </div>
+                        <div className="p-4 rounded-xl bg-background border border-border">
+                          <div className="flex items-center gap-2 text-muted-foreground mb-1">
+                            <Clock className="w-4 h-4" />
+                            <span className="text-sm">考試時間</span>
+                          </div>
+                          <p className="text-2xl font-bold text-foreground">{formatTime(timeRemaining)}</p>
+                        </div>
+                      </div>
+
+                      {/* 題型分布 */}
+                      <div className="p-4 rounded-xl bg-background border border-border">
+                        <h3 className="text-sm font-medium text-muted-foreground mb-3">題型分布</h3>
+                        <div className="flex flex-wrap gap-2">
+                          {Object.entries(
+                            questions.reduce((acc, q) => {
+                              acc[q.questionType] = (acc[q.questionType] || 0) + 1;
+                              return acc;
+                            }, {} as Record<string, number>)
+                          ).map(([type, count]) => (
+                            <div
+                              key={type}
+                              className={`px-3 py-1.5 rounded-full text-sm ${questionTypeColors[type] || "bg-primary/10 text-primary"}`}
+                            >
+                              {questionTypeLabels[type] || type} × {count}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* 快速鍵提示 */}
+                      <div className="p-4 rounded-xl bg-primary/5 border border-primary/20">
+                        <h3 className="text-sm font-medium text-foreground mb-2">⌨️ 快速鍵提示</h3>
+                        <div className="grid grid-cols-2 gap-2 text-sm text-muted-foreground">
+                          <div>← / → 上一題 / 下一題</div>
+                          <div>M 標記題目</div>
+                          <div>G 跳到標記題</div>
+                          <div>R 清除答案</div>
+                          <div>1-5 快速選擇 A-E</div>
+                        </div>
+                      </div>
+
+                      {/* 開始作答按鈕 */}
+                      <button
+                        onClick={handleBeginExam}
+                        className="w-full flex items-center justify-center gap-2 px-6 py-4 rounded-xl bg-primary text-primary-foreground hover:bg-primary/90 transition-all text-lg font-semibold shadow-lg hover:shadow-xl"
+                      >
+                        <Trophy className="w-6 h-6" />
+                        開始作答
+                      </button>
+                    </motion.div>
+                  </div>
+                </div>
               ) : (
                 <>
               {/* 頂部工具列 */}
@@ -710,7 +806,9 @@ export default function Practice() {
                           }`}
                         >
                           <Star className={`w-4 h-4 ${currentAnswer?.isMarked ? "fill-amber-400" : ""}`} />
-                          {currentAnswer?.isMarked ? "已標記" : "標記"}
+                          <span>
+                            {currentAnswer?.isMarked ? "已標記" : "標記"} <span className="text-xs text-muted-foreground">(M)</span>
+                          </span>
                         </button>
                       </div>
 

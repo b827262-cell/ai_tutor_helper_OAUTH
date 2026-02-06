@@ -1,0 +1,158 @@
+{
+  "query": "SELECT name, sourceWebsite FROM teachers ORDER BY sourceWebsite, name LIMIT 50;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT name, sourceWebsite FROM teachers ORDER BY sourceWebsite, name LIMIT 50;",
+  "rows": [
+    {
+      "name": "高凱",
+      "sourceWebsite": "測試資料"
+    },
+    {
+      "name": "宮家宇",
+      "sourceWebsite": "高點"
+    },
+    {
+      "name": "尹崇恩",
+      "sourceWebsite": "高點"
+    },
+    {
+      "name": "張鏡榮",
+      "sourceWebsite": "高點"
+    },
+    {
+      "name": "戴羽晨",
+      "sourceWebsite": "高點"
+    },
+    {
+      "name": "方彥鈞",
+      "sourceWebsite": "高點"
+    },
+    {
+      "name": "曾榮耀",
+      "sourceWebsite": "高點"
+    },
+    {
+      "name": "曾繁宇",
+      "sourceWebsite": "高點"
+    },
+    {
+      "name": "歐律師",
+      "sourceWebsite": "高點"
+    },
+    {
+      "name": "王貞",
+      "sourceWebsite": "高點"
+    },
+    {
+      "name": "篁月",
+      "sourceWebsite": "高點"
+    },
+    {
+      "name": "簡正崇",
+      "sourceWebsite": "高點"
+    },
+    {
+      "name": "萬文",
+      "sourceWebsite": "高點"
+    },
+    {
+      "name": "許文昌",
+      "sourceWebsite": "高點"
+    },
+    {
+      "name": "詹承宗",
+      "sourceWebsite": "高點"
+    },
+    {
+      "name": "謝志昌",
+      "sourceWebsite": "高點"
+    },
+    {
+      "name": "陳仁易",
+      "sourceWebsite": "高點"
+    },
+    {
+      "name": "陳友心",
+      "sourceWebsite": "高點"
+    },
+    {
+      "name": "陳敬博士",
+      "sourceWebsite": "高點"
+    },
+    {
+      "name": "陳明珠",
+      "sourceWebsite": "高點"
+    },
+    {
+      "name": "陳琮勛",
+      "sourceWebsite": "高點"
+    },
+    {
+      "name": "陳義龍",
+      "sourceWebsite": "高點"
+    },
+    {
+      "name": "韓教授",
+      "sourceWebsite": "高點"
+    },
+    {
+      "name": "高凱",
+      "sourceWebsite": "高點"
+    },
+    {
+      "name": "黎台大",
+      "sourceWebsite": "高點"
+    },
+    {
+      "name": "劉芳梅",
+      "sourceWebsite": "高點文化"
+    },
+    {
+      "name": "張國華",
+      "sourceWebsite": "高點文化"
+    },
+    {
+      "name": "曾志翰",
+      "sourceWebsite": "高點文化"
+    },
+    {
+      "name": "李家豪",
+      "sourceWebsite": "高點文化"
+    },
+    {
+      "name": "李欣怡",
+      "sourceWebsite": "高點文化"
+    },
+    {
+      "name": "林子昊",
+      "sourceWebsite": "高點文化"
+    },
+    {
+      "name": "王俊傑",
+      "sourceWebsite": "高點文化"
+    },
+    {
+      "name": "王志強",
+      "sourceWebsite": "高點文化"
+    },
+    {
+      "name": "許榮棋",
+      "sourceWebsite": "高點文化"
+    },
+    {
+      "name": "陳光明",
+      "sourceWebsite": "高點文化"
+    },
+    {
+      "name": "陳怡如",
+      "sourceWebsite": "高點文化"
+    },
+    {
+      "name": "黃文彬",
+      "sourceWebsite": "高點文化"
+    }
+  ],
+  "messages": [],
+  "stdout": "name\tsourceWebsite\n高凱\t測試資料\n宮家宇\t高點\n尹崇恩\t高點\n張鏡榮\t高點\n戴羽晨\t高點\n方彥鈞\t高點\n曾榮耀\t高點\n曾繁宇\t高點\n歐律師\t高點\n王貞\t高點\n篁月\t高點\n簡正崇\t高點\n萬文\t高點\n許文昌\t高點\n詹承宗\t高點\n謝志昌\t高點\n陳仁易\t高點\n陳友心\t高點\n陳敬博士\t高點\n陳明珠\t高點\n陳琮勛\t高點\n陳義龍\t高點\n韓教授\t高點\n高凱\t高點\n黎台大\t高點\n劉芳梅\t高點文化\n張國華\t高點文化\n曾志翰\t高點文化\n李家豪\t高點文化\n李欣怡\t高點文化\n林子昊\t高點文化\n王俊傑\t高點文化\n王志強\t高點文化\n許榮棋\t高點文化\n陳光明\t高點文化\n陳怡如\t高點文化\n黃文彬\t高點文化\n",
+  "stderr": "",
+  "execution_time_ms": 1572
+}
