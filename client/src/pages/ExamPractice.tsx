@@ -994,30 +994,30 @@ export default function Practice() {
                   <h1 className="text-3xl font-bold text-foreground mb-4">測驗完成！</h1>
 
                   {(() => {
-                    const { correct, wrong, unanswered, score } = calculateScore();
                     const totalQuestions = questions?.length || 0;
-                    const accuracy = totalQuestions > 0 ? Math.round((correct / totalQuestions) * 100) : 0;
+                    const answered = Array.from(userAnswers.values()).filter(a => a.answer).length;
+                    const unanswered = totalQuestions - answered;
+                    const marked = markedQuestions.size;
                     
                     return (
                       <>
-                        <div className="text-6xl font-bold text-primary mb-2">{score} 分</div>
-                        <p className="text-muted-foreground mb-8">答對率：{accuracy}%</p>
+                        <p className="text-muted-foreground mb-8">練習完成！以下是您的作答統計</p>
 
                         <div className="grid grid-cols-3 gap-4 mb-8">
-                          <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30">
-                            <CheckCircle2 className="w-8 h-8 text-emerald-400 mx-auto mb-2" />
-                            <p className="text-2xl font-bold text-emerald-400">{correct}</p>
-                            <p className="text-sm text-muted-foreground">答對</p>
-                          </div>
-                          <div className="p-4 rounded-xl bg-red-500/10 border border-red-500/30">
-                            <XCircle className="w-8 h-8 text-red-400 mx-auto mb-2" />
-                            <p className="text-2xl font-bold text-red-400">{wrong}</p>
-                            <p className="text-sm text-muted-foreground">答錯</p>
+                          <div className="p-4 rounded-xl bg-blue-500/10 border border-blue-500/30">
+                            <CheckCircle2 className="w-8 h-8 text-blue-400 mx-auto mb-2" />
+                            <p className="text-2xl font-bold text-blue-400">{answered}</p>
+                            <p className="text-sm text-muted-foreground">已作答</p>
                           </div>
                           <div className="p-4 rounded-xl bg-gray-500/10 border border-gray-500/30">
                             <AlertCircle className="w-8 h-8 text-gray-400 mx-auto mb-2" />
                             <p className="text-2xl font-bold text-gray-400">{unanswered}</p>
                             <p className="text-sm text-muted-foreground">未作答</p>
+                          </div>
+                          <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30">
+                            <Bookmark className="w-8 h-8 text-amber-400 mx-auto mb-2" />
+                            <p className="text-2xl font-bold text-amber-400">{marked}</p>
+                            <p className="text-sm text-muted-foreground">標記題數</p>
                           </div>
                         </div>
                       </>
@@ -1046,27 +1046,25 @@ export default function Practice() {
                   </div>
                 </div>
 
-                {/* 錯題列表 */}
+                {/* 標記題目列表 */}
                 {(() => {
-                  const wrongQuestions = questions?.filter(q => {
-                    const userAnswer = userAnswers.get(q.id);
-                    return userAnswer?.answer && userAnswer.answer !== q.correctAnswer;
-                  }) || [];
+                  const markedQuestionsList = questions?.filter(q => markedQuestions.has(q.id)) || [];
 
-                  if (wrongQuestions.length === 0) {
+                  if (markedQuestionsList.length === 0) {
                     return (
                       <div className="text-center py-12">
-                        <CheckCircle2 className="w-16 h-16 text-emerald-400 mx-auto mb-4" />
-                        <p className="text-xl font-semibold text-foreground">全部答對！太棒了！</p>
+                        <Bookmark className="w-16 h-16 text-muted-foreground mx-auto mb-4" />
+                        <p className="text-xl font-semibold text-foreground">沒有標記的題目</p>
+                        <p className="text-sm text-muted-foreground mt-2">在練習時按 M 鍵可以標記重要的題目</p>
                       </div>
                     );
                   }
 
                   return (
                     <div>
-                      <h2 className="text-2xl font-bold text-foreground mb-6">錯題列表（{wrongQuestions.length} 題）</h2>
+                      <h2 className="text-2xl font-bold text-foreground mb-6">標記題目（{markedQuestionsList.length} 題）</h2>
                       <div className="space-y-6">
-                        {wrongQuestions.map((q, index) => {
+                        {markedQuestionsList.map((q, index) => {
                           const userAnswer = userAnswers.get(q.id);
                           return (
                             <div key={q.id} className="p-6 rounded-xl bg-card border border-border">
@@ -1142,15 +1140,9 @@ export default function Practice() {
                               )}
 
                               {/* 答案資訊 */}
-                              <div className="grid grid-cols-2 gap-4 p-4 rounded-lg bg-background/50 mb-4">
-                                <div>
-                                  <p className="text-sm text-muted-foreground mb-1">你的答案</p>
-                                  <p className="text-lg font-semibold text-red-400">{userAnswer?.answer || "未作答"}</p>
-                                </div>
-                                <div>
-                                  <p className="text-sm text-muted-foreground mb-1">正確答案</p>
-                                  <p className="text-lg font-semibold text-emerald-400">{q.correctAnswer}</p>
-                                </div>
+                              <div className="p-4 rounded-lg bg-background/50 mb-4">
+                                <p className="text-sm text-muted-foreground mb-1">你的答案</p>
+                                <p className="text-lg font-semibold text-foreground">{userAnswer?.answer || "未作答"}</p>
                               </div>
 
                               {/* 解析 */}
