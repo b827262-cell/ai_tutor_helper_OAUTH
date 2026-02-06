@@ -30,6 +30,10 @@ interface ParsedQuestion {
   keyPoints?: string;
   explanation?: string;
   subject?: string;
+  // 題組相關欄位
+  isGroupQuestion?: boolean; // 是否為題組題目
+  groupStemContent?: string; // 題組共同內容
+  subQuestionNumber?: number; // 小題編號（1, 2, 3...）
 }
 
 /**
@@ -166,10 +170,31 @@ function extractChineseNumberQuestions(fullText: string, subject: string): Parse
 function extractArabicNumberQuestions(fullText: string, subject: string): ParsedQuestion[] {
   const questions: ParsedQuestion[] = [];
   
+  // 首先識別題組標記：「請依下文回答第 X 題至第 Y 題：」
+  const groupPattern = /請依下文回答第\s*(\d+)\s*題至第\s*(\d+)\s*題：([\s\S]+?)(?=\n+\d+\.?\s+)/g;
+  const groupMatches: Array<{
+    startNum: number;
+    endNum: number;
+    stemContent: string;
+  }> = [];
+  
+  let groupMatch;
+  while ((groupMatch = groupPattern.exec(fullText)) !== null) {
+    const startNum = parseInt(groupMatch[1]);
+    const endNum = parseInt(groupMatch[2]);
+    const stemContent = groupMatch[3].trim();
+    
+    console.log(`[題組識別] 找到題組：第 ${startNum} 題至第 ${endNum} 題`);
+    console.log(`[題組識別] 共同內容長度: ${stemContent.length}`);
+    console.log(`[題組識別] 共同內容前 200 字元: ${stemContent.substring(0, 200)}`);
+    
+    groupMatches.push({ startNum, endNum, stemContent });
+  }
+  
   // 匹配模式：\n數字. 題目內容 + 選項 (A)(B)(C)(D)(E)
   // 支援兩種格式：
-  //   1. 有句點："1. 題目..."
-  //   2. 無句點："22 題目..."
+  //   1. 有句點：「1. 題目...」
+  //   2. 無句點：「22 題目...」
   // 使用 lookahead 匹配下一個題號或文末
   const questionPattern = /\n+(\d+)\.?\s+([\s\S]+?)(?=\n+\d+\.?\s+|$)/g;
 
@@ -205,11 +230,29 @@ function extractArabicNumberQuestions(fullText: string, subject: string): Parsed
 
     // 判斷題目類型：如果有選項則為選擇題，否則為申論題
     const type = (optionA || optionB || optionC || optionD || optionE) ? 'multiple_choice' : 'essay';
+    
+    // 檢查是否屬於題組
+    const questionNum = parseInt(questionNumber);
+    const belongsToGroup = groupMatches.find(
+      group => questionNum >= group.startNum && questionNum <= group.endNum
+    );
+    
+    let isGroupQuestion = false;
+    let groupStemContent: string | undefined = undefined;
+    let subQuestionNumber: number | undefined = undefined;
+    
+    if (belongsToGroup) {
+      isGroupQuestion = true;
+      groupStemContent = belongsToGroup.stemContent;
+      subQuestionNumber = questionNum - belongsToGroup.startNum + 1;
+      console.log(`[extractArabicNumberQuestions] 題號 ${questionNumber} 屬於題組，小題編號: ${subQuestionNumber}`);
+    }
 
     console.log(`[extractArabicNumberQuestions] 題號 ${questionNumber}:`);
     console.log(`  - 內容: ${content.substring(0, 100)}...`);
     console.log(`  - 內容長度: ${content.length}`);
     console.log(`  - 題目類型: ${type}`);
+    console.log(`  - 是否為題組: ${isGroupQuestion}`);
     console.log(`  - 選項 A: ${optionA ? optionA.substring(0, 50) + '...' : '無'}`);
     console.log(`  - 選項 B: ${optionB ? optionB.substring(0, 50) + '...' : '無'}`);
     console.log(`  - 選項 C: ${optionC ? optionC.substring(0, 50) + '...' : '無'}`);
@@ -226,6 +269,9 @@ function extractArabicNumberQuestions(fullText: string, subject: string): Parsed
       optionD,
       optionE,
       subject,
+      isGroupQuestion,
+      groupStemContent,
+      subQuestionNumber,
     });
   }
 

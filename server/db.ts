@@ -5832,3 +5832,116 @@ export async function getWrongQuestionStats(userId: number) {
     totalWrongCount: totalWrongCountResult?.total || 0,
   };
 }
+
+
+// ==================== 題組操作 ====================
+
+/**
+ * 創建題組
+ */
+export async function createQuestionGroup(data: {
+  categoryId: number;
+  subjectId: number;
+  year?: number;
+  stemContent: string;
+  stemImages?: string[];
+}) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  const [result] = await db.insert(questionGroups).values({
+    categoryId: data.categoryId,
+    subjectId: data.subjectId,
+    year: data.year,
+    stemContent: data.stemContent,
+    stemImages: data.stemImages || [],
+  });
+
+  return result.insertId;
+}
+
+/**
+ * 根據共同內容查找題組（避免重複創建）
+ */
+export async function findQuestionGroupByStemContent(stemContent: string) {
+  const db = await getDb();
+  if (!db) return null;
+
+  const results = await db
+    .select()
+    .from(questionGroups)
+    .where(eq(questionGroups.stemContent, stemContent))
+    .limit(1);
+
+  return results[0] || null;
+}
+
+/**
+ * 獲取題組詳情（包含所有子題目）
+ */
+export async function getQuestionGroupWithQuestions(groupId: number) {
+  const db = await getDb();
+  if (!db) return null;
+
+  // 獲取題組資訊
+  const group = await db
+    .select()
+    .from(questionGroups)
+    .where(eq(questionGroups.id, groupId))
+    .limit(1);
+
+  if (!group[0]) return null;
+
+  // 獲取子題目
+  const questions = await db
+    .select()
+    .from(questionBank)
+    .where(eq(questionBank.groupId, groupId))
+    .orderBy(asc(questionBank.subQuestionNumber));
+
+  return {
+    ...group[0],
+    questions,
+  };
+}
+
+/**
+ * 儲存題目到題目庫（支援題組）
+ */
+export async function saveQuestionToBankWithGroup(data: {
+  question: string;
+  type: "multiple_choice" | "short_answer" | "essay";
+  options: { A: string; B: string; C: string; D: string; E: string };
+  correctAnswer: string;
+  explanation: string;
+  category: string;
+  tags: string[];
+  difficulty: "easy" | "medium" | "hard";
+  createdBy: number;
+  groupId?: number; // 題組 ID（可選）
+  subQuestionNumber?: number; // 小題編號（可選）
+}) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  const [result] = await db.insert(questionBank).values({
+    question: data.question,
+    type: data.type,
+    optionA: data.options.A,
+    optionB: data.options.B,
+    optionC: data.options.C,
+    optionD: data.options.D,
+    optionE: data.options.E,
+    correctAnswer: data.correctAnswer,
+    explanation: data.explanation,
+    category: data.category,
+    tags: data.tags,
+    difficulty: data.difficulty,
+    createdBy: data.createdBy,
+    status: "pending",
+    groupId: data.groupId,
+    subQuestionNumber: data.subQuestionNumber,
+  });
+
+  return result.insertId;
+}

@@ -5149,10 +5149,44 @@ ${pdf.extractedContent.substring(0, 3000)}
             const subjectMatch = title.match(/[一-龥]{2,}/);
             const subject = subjectMatch ? subjectMatch[0] : input.category || '未分類';
 
-            // 儲存題目到資料庫
+            // 儲存題目到資料庫（支援題組）
             let successCount = 0;
             let skipCount = 0;
+            let groupCount = 0;
             
+            // 首先處理題組：收集所有獨特的題組內容
+            const groupMap = new Map<string, number>(); // stemContent -> groupId
+            
+            for (const q of questions) {
+              if (q.isGroupQuestion && q.groupStemContent) {
+                // 檢查是否已經創建過這個題組
+                if (!groupMap.has(q.groupStemContent)) {
+                  // 檢查資料庫中是否已存在
+                  const existingGroup = await db.findQuestionGroupByStemContent(q.groupStemContent);
+                  
+                  if (existingGroup) {
+                    console.log(`[題組處理] 題組已存在，使用現有 ID: ${existingGroup.id}`);
+                    groupMap.set(q.groupStemContent, existingGroup.id);
+                  } else {
+                    // 創建新題組
+                    // 注意：這裡需要 categoryId 和 subjectId，我們使用預設值
+                    const groupId = await db.createQuestionGroup({
+                      categoryId: 1, // 預設類別 ID（可以從輸入中獲取）
+                      subjectId: 1, // 預設科目 ID（可以從輸入中獲取）
+                      year: input.year,
+                      stemContent: q.groupStemContent,
+                      stemImages: [],
+                    });
+                    
+                    console.log(`[題組處理] 創建新題組 ID: ${groupId}`);
+                    groupMap.set(q.groupStemContent, groupId);
+                    groupCount++;
+                  }
+                }
+              }
+            }
+            
+            // 然後儲存所有題目
             for (const q of questions) {
               try {
                 // 檢查是否已存在（根據題目內容）
@@ -5163,8 +5197,8 @@ ${pdf.extractedContent.substring(0, 3000)}
                   continue;
                 }
 
-                // 儲存題目
-                await db.saveQuestionToBank({
+                // 準備題目資料
+                const questionData = {
                   question: q.content,
                   type: q.type || 'multiple_choice',
                   options: {
@@ -5178,15 +5212,29 @@ ${pdf.extractedContent.substring(0, 3000)}
                   explanation: q.explanation || q.questionAnalysis || '',
                   category: subject,
                   tags: q.keyPoints ? [q.keyPoints] : [],
-                  difficulty: 'medium',
+                  difficulty: 'medium' as const,
                   createdBy: ctx.user.id,
-                });
+                  groupId: undefined as number | undefined,
+                  subQuestionNumber: undefined as number | undefined,
+                };
+                
+                // 如果是題組題目，添加題組資訊
+                if (q.isGroupQuestion && q.groupStemContent) {
+                  questionData.groupId = groupMap.get(q.groupStemContent);
+                  questionData.subQuestionNumber = q.subQuestionNumber;
+                  console.log(`[批次匯入] 題目 ${q.questionNumber} 屬於題組 ${questionData.groupId}，小題編號: ${questionData.subQuestionNumber}`);
+                }
+                
+                // 儲存題目
+                await db.saveQuestionToBankWithGroup(questionData);
                 
                 successCount++;
               } catch (error: any) {
                 console.error(`[批次匯入] 儲存題目失敗:`, error.message);
               }
             }
+            
+            console.log(`[批次匯入] 題組統計：創建 ${groupCount} 個題組`);
 
             results.push({
               fileName: file.fileName,
