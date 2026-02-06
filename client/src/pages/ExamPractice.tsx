@@ -1264,6 +1264,43 @@ ${question.explanation}` : ''}
                       content={selectedQuestion.questionText} 
                       className="text-foreground"
                     />
+                    
+                    {/* 顯示選項 */}
+                    {selectedQuestion.optionA && (
+                      <div className="mt-4 space-y-2">
+                        <p className="text-sm font-semibold text-muted-foreground mb-2">選項</p>
+                        <div className="space-y-2">
+                          <div className="flex gap-2">
+                            <span className="font-semibold text-foreground">A.</span>
+                            <RichTextRenderer content={selectedQuestion.optionA} className="text-foreground flex-1" />
+                          </div>
+                          {selectedQuestion.optionB && (
+                            <div className="flex gap-2">
+                              <span className="font-semibold text-foreground">B.</span>
+                              <RichTextRenderer content={selectedQuestion.optionB} className="text-foreground flex-1" />
+                            </div>
+                          )}
+                          {selectedQuestion.optionC && (
+                            <div className="flex gap-2">
+                              <span className="font-semibold text-foreground">C.</span>
+                              <RichTextRenderer content={selectedQuestion.optionC} className="text-foreground flex-1" />
+                            </div>
+                          )}
+                          {selectedQuestion.optionD && (
+                            <div className="flex gap-2">
+                              <span className="font-semibold text-foreground">D.</span>
+                              <RichTextRenderer content={selectedQuestion.optionD} className="text-foreground flex-1" />
+                            </div>
+                          )}
+                          {selectedQuestion.optionE && (
+                            <div className="flex gap-2">
+                              <span className="font-semibold text-foreground">E.</span>
+                              <RichTextRenderer content={selectedQuestion.optionE} className="text-foreground flex-1" />
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
                 
