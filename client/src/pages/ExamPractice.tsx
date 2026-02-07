@@ -35,7 +35,8 @@ type ViewMode = "select" | "exam" | "result";
 interface Question {
   id: number;
   questionNumber: number;
-  questionType: "single" | "multiple" | "essay" | "fill";
+  questionNumberInPdf?: string | null;
+  questionType: "single" | "multiple";
   questionText: string;
   stemImage?: string | null;
   optionA?: string | null;
@@ -54,19 +55,15 @@ interface Question {
   keyPoints?: string | null;
 }
 
-// 題型標籤對應
+// 題型標籤對應（只保留選擇題）
 const questionTypeLabels: Record<string, string> = {
   single: "單選題",
   multiple: "複選題",
-  essay: "申論題",
-  fill: "填空題",
 };
 
 const questionTypeColors: Record<string, string> = {
   single: "bg-blue-500/10 text-blue-400",
   multiple: "bg-purple-500/10 text-purple-400",
-  essay: "bg-amber-500/10 text-amber-400",
-  fill: "bg-green-500/10 text-green-400",
 };
 
 interface UserAnswerState {
@@ -207,7 +204,7 @@ export default function Practice() {
     if (viewMode !== "exam" || !isExamStarted) return;
 
     const handleKeyDown = (e: KeyboardEvent) => {
-      // 如果用戶正在輸入文字（申論題/填空題），不處理快捷鍵
+      // 如果用戶正在輸入文字，不處理快捷鍵
       const target = e.target as HTMLElement;
       if (target.tagName === "INPUT" || target.tagName === "TEXTAREA") {
         return;
@@ -1060,35 +1057,7 @@ export default function Practice() {
                         </div>
                       )}
 
-                      {/* 申論題/作文題文字輸入欄位 */}
-                      {currentQuestion.questionType === "essay" && (
-                        <div className="space-y-3">
-                          <label className="text-sm text-muted-foreground">請在下方輸入您的答案：</label>
-                          <textarea
-                            value={currentAnswer?.answer || ""}
-                            onChange={(e) => handleSelectAnswer(currentQuestion.id, e.target.value)}
-                            placeholder="請輸入您的答案..."
-                            className="w-full h-64 p-4 rounded-xl bg-card border border-border text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary resize-none"
-                          />
-                          <div className="text-xs text-muted-foreground text-right">
-                            已輸入 {(currentAnswer?.answer || "").length} 字
-                          </div>
-                        </div>
-                      )}
 
-                      {/* 填空題輸入欄位 */}
-                      {currentQuestion.questionType === "fill" && (
-                        <div className="space-y-3">
-                          <label className="text-sm text-muted-foreground">請填寫答案：</label>
-                          <input
-                            type="text"
-                            value={currentAnswer?.answer || ""}
-                            onChange={(e) => handleSelectAnswer(currentQuestion.id, e.target.value)}
-                            placeholder="請輸入答案..."
-                            className="w-full p-4 rounded-xl bg-card border border-border text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary"
-                          />
-                        </div>
-                      )}
 
                       {/* 導航按鈕 */}
                       <div className="flex items-center justify-between mt-8">
@@ -1415,10 +1384,7 @@ export default function Practice() {
                           )}
                         </span>
                         <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-primary/10 text-primary">
-                          {question.questionType === 'single' ? '單選題' : 
-                           question.questionType === 'multiple' ? '複選題' : 
-                           question.questionType === 'essay' ? '申論題' : 
-                           question.questionType === 'fill' ? '填空題' : '簡答題'}
+                          {question.questionType === 'single' ? '單選題' : '複選題'}
                         </span>
                       </div>
                       

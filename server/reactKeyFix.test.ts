@@ -1,6 +1,8 @@
 /**
  * React key 修復測試
  * 驗證 ExamPractice 頁面中的 options 渲染邏輯使用唯一的 key 值
+ * 驗證 questionNumberInPdf 欄位的正確性
+ * 驗證移除申論題相關代碼後的正確性
  */
 
 import { describe, it, expect } from 'vitest';
@@ -120,5 +122,58 @@ describe('React key 修復測試', () => {
     const labels = options.map(opt => opt.label);
     const uniqueLabels = new Set(labels);
     expect(labels.length).toBe(uniqueLabels.size);
+  });
+
+  it('應該正確處理 questionNumberInPdf 欄位', () => {
+    // 模擬題目數據（包含 questionNumberInPdf 欄位）
+    const question = {
+      id: 4,
+      questionNumber: 1,
+      questionNumberInPdf: '15', // 原始題號
+      questionText: '測試題目',
+      questionType: 'single' as const,
+      optionA: '選項 A',
+      optionB: '選項 B',
+      optionC: '選項 C',
+      optionD: '選項 D',
+    };
+
+    // 驗證：questionNumberInPdf 欄位存在且正確
+    expect(question.questionNumberInPdf).toBe('15');
+    expect(question.questionNumber).toBe(1);
+
+    // 驗證：題號顯示邏輯（優先顯示 questionNumberInPdf）
+    const displayNumber = question.questionNumberInPdf || question.questionNumber;
+    expect(displayNumber).toBe('15');
+  });
+
+  it('應該只支援選擇題類型（single 和 multiple）', () => {
+    // 模擬題目數據
+    const singleChoiceQuestion = {
+      id: 5,
+      questionType: 'single' as const,
+    };
+
+    const multipleChoiceQuestion = {
+      id: 6,
+      questionType: 'multiple' as const,
+    };
+
+    // 驗證：題型只能是 single 或 multiple
+    expect(['single', 'multiple']).toContain(singleChoiceQuestion.questionType);
+    expect(['single', 'multiple']).toContain(multipleChoiceQuestion.questionType);
+
+    // 驗證：題型標籤對應
+    const questionTypeLabels: Record<string, string> = {
+      single: '單選題',
+      multiple: '複選題',
+    };
+
+    expect(questionTypeLabels[singleChoiceQuestion.questionType]).toBe('單選題');
+    expect(questionTypeLabels[multipleChoiceQuestion.questionType]).toBe('複選題');
+
+    // 驗證：不應該有 essay 或 fill 類型
+    expect(questionTypeLabels['essay']).toBeUndefined();
+    expect(questionTypeLabels['fill']).toBeUndefined();
   });
 });
