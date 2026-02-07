@@ -840,7 +840,7 @@ export async function getQuestionsBySubject(
 }
 
 /**
- * 獲取題目詳情
+ * 獲取題目詳情（從 examQuestions 表）
  */
 export async function getQuestionById(questionId: number): Promise<ExamQuestion | null> {
   const db = await getDb();
@@ -851,6 +851,37 @@ export async function getQuestionById(questionId: number): Promise<ExamQuestion 
     .from(examQuestions)
     .where(eq(examQuestions.id, questionId));
   return question || null;
+}
+
+/**
+ * 獲取題目詳情（從 questionBank 表）
+ */
+export async function getQuestionFromBank(questionId: number) {
+  const db = await getDb();
+  if (!db) return null;
+
+  const [question] = await db
+    .select()
+    .from(questionBank)
+    .where(eq(questionBank.id, questionId));
+  
+  if (!question) return null;
+  
+  // 轉換為與 ExamQuestion 相容的格式
+  const options = question.options as Record<string, string> | null;
+  
+  return {
+    id: question.id,
+    question: question.question,
+    type: question.type === 'multiple_choice' ? 'multiple_choice' : question.type === 'short_answer' ? 'essay' : 'essay',
+    optionA: options?.A || null,
+    optionB: options?.B || null,
+    optionC: options?.C || null,
+    optionD: options?.D || null,
+    optionE: options?.E || null,
+    correctAnswer: question.correctAnswer,
+    explanation: question.explanation,
+  };
 }
 
 /**

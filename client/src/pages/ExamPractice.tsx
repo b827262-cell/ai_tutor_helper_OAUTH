@@ -334,10 +334,13 @@ export default function Practice() {
   const handleAskAI = async (question: any, userAnswer: UserAnswerState | undefined) => {
     setAiDialogQuestionId(question.id);
     setShowAIDialog(true);
+    setAiMessages([]); // 清空訊息列表
     
     // 加載歷史對話記錄
     try {
-      const conversation = await trpc.questionLearning.getConversation.query({
+      // 使用 trpc.client 直接調用 API，而不是使用 React Hook
+      const utils = trpc.useUtils();
+      const conversation = await utils.client.questionLearning.getConversation.query({
         questionId: question.id,
       });
       

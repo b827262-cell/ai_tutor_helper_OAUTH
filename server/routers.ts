@@ -6482,7 +6482,14 @@ ${pdf.extractedContent.substring(0, 3000)}
         );
 
         // 獲取題目詳情（用於提供給 AI 作為上下文）
-        const question = await db.getQuestionById(input.questionId);
+        // 先嘗試從 questionBank 表查詢（練習考試系統使用）
+        let question = await db.getQuestionFromBank(input.questionId);
+        
+        // 如果 questionBank 中沒有，再從 examQuestions 表查詢（舊系統相容）
+        if (!question) {
+          question = await db.getQuestionById(input.questionId);
+        }
+        
         if (!question) {
           throw new Error("題目不存在");
         }

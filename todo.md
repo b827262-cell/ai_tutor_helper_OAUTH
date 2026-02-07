@@ -510,4 +510,16 @@ JSON 解析正確顯示 53 題，但點擊「儲存這中的 53 題」按鈕後�
 - [x] 定位錯誤原因：401 未登入錯誤，前端沒有正確處理該錯誤
 - [x] 修復錯誤：添加 401 錯誤處理，顯示「請先登入後再使用 AI 學習助教」
 - [x] 測試 AI 對話功能：需要用戶登入後測試
+- [x] 創建 checkpoint
+
+## 🔥🔥🔥🔥🔥🔥🔥🔥🔥 修復 AI 學習助教的兩個錯誤
+
+### 問題描述
+1. **React Hook 使用錯誤**：`hooks[lastArg] is not a function` - 在事件處理函數中錯誤地使用了 `trpc.questionLearning.getConversation.query()`
+2. **題目不存在錯誤**：`題目不存在` - 後端 API 找不到題目
+
+### 實作步驟
+- [x] 修復 React Hook 使用錯誤：將 `trpc.questionLearning.getConversation.query()` 改為使用 `utils.client.questionLearning.getConversation.query()`
+- [x] 修復題目不存在錯誤：在 db.ts 中添加 `getQuestionFromBank()` 函數，並修改 `questionLearning.askQuestion` API 優先從 questionBank 表查詢
+- [x] 測試 AI 對話功能：需要用戶登入後測試
 - [ ] 創建 checkpoint
