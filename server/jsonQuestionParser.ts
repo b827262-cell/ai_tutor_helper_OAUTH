@@ -86,8 +86,8 @@ function extractQuestions(fullText: string, subject: string): ParsedQuestion[] {
   console.log('[extractQuestions] 前 500 字元:', fullText.substring(0, 500));
 
   // 檢測題號格式：阿拉伯數字（1. 2. 3.）或中文數字（一、二、三）
-  // 修改：優先檢測阿拉伯數字格式，並且要求題號後面有選項或題目內容
-  const hasArabicNumbers = /(?:^|\n)(\d+)\.?\s+[^\n]+(?:\n\s*\([A-E]\)|\n\s*[A-E]\.)/m.test(fullText);
+  // 修正：支援無空格的題號格式（例如「1.X」），將 \s+ 改為 \s*
+  const hasArabicNumbers = /(?:^|\n)(\d+)\.?\s*[^\n]+/m.test(fullText);
   // 中文數字格式：要求題號後面有 <table> 標籤（高點考古題格式）
   const hasChineseNumbers = /[一二三四五六七八九十百]+、[\s\S]+?<table>/.test(fullText);
   
@@ -192,19 +192,30 @@ function extractArabicNumberQuestions(fullText: string, subject: string): Parsed
     groupMatches.push({ startNum, endNum, stemContent });
   }
   
-  // 使用分割策略：先用「\n數字. 」或「\n數字 」分割文字，然後處理每個區塊
-  console.log('[extractArabicNumberQuestions] 使用分割策略提取題目...');
-  // 支援兩種格式：「1. 」和「1 」
-  const parts = fullText.split(/\n(?=\d+\.?\s)/);
-  console.log(`[extractArabicNumberQuestions] 分割後的部分數量: ${parts.length}`);
+  // 使用全局匹配策略：直接從整個文字中提取所有題號
+  console.log('[extractArabicNumberQuestions] 使用全局匹配策略提取題目...');
+  // 支援多種格式：「1. 」、「1 」、「1.X」（無空格）
+  // 匹配「\n數字. 」或「\n數字 」或「\n數字.X」開頭的題目
+  // 修正：將 \s+ 改為 \s* 以支援無空格的格式
+  const questionMatches = Array.from(fullText.matchAll(/(?:^|\n)(\d+)\.?\s*([^\n]+(?:\n(?!\d+\.?\s)[^\n]+)*)/gm));
+  console.log(`[extractArabicNumberQuestions] 匹配到的題目數量: ${questionMatches.length}`);
+  
+  // 過濾誤匹配的題號（例如標題中的年份「114」）
+  // 只保留 1-200 的題號（大多數考試不會超過 200 題）
+  const filteredMatches = questionMatches.filter(match => {
+    const num = parseInt(match[1]);
+    return num >= 1 && num <= 200;
+  });
+  console.log(`[extractArabicNumberQuestions] 過濾後的題目數量: ${filteredMatches.length}`);
   
   let matchCount = 0;
   
-  for (const part of parts) {
-    // 支援兩種格式：「1. 」和「1 」
-    const match = part.match(/^(\d+)\.?\s+([\s\S]+)/);
-    if (!match) continue;
-    
+  for (const match of filteredMatches) {
+    processQuestion(match);
+  }
+  
+  // 提取題目處理函數
+  function processQuestion(match: RegExpMatchArray) {
     matchCount++;
     const questionNumber = match[1];
     const questionBlock = match[2].trim();
