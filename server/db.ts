@@ -2178,16 +2178,18 @@ export async function findExamQuestionByContent(content: string, pdfId?: number)
   const db = await getDb();
   if (!db) return null;
 
-  let query = db
-    .select()
-    .from(examQuestions)
-    .where(eq(examQuestions.questionText, content));
-  
+  // 使用 and() 組合多個條件，而不是覆蓋
+  const conditions = [eq(examQuestions.questionText, content)];
   if (pdfId) {
-    query = query.where(eq(examQuestions.pdfId, pdfId)) as any;
+    conditions.push(eq(examQuestions.pdfId, pdfId));
   }
   
-  const results = await query.limit(1);
+  const results = await db
+    .select()
+    .from(examQuestions)
+    .where(and(...conditions))
+    .limit(1);
+  
   return results[0] || null;
 }
 

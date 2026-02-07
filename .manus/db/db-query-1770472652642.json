@@ -1,0 +1,17 @@
+{
+  "query": "SELECT id, questionNumberInPdf, SUBSTRING(questionText, 1, 50) as question_preview FROM exam_questions WHERE pdfId = 600008 ORDER BY id LIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, questionNumberInPdf, SUBSTRING(questionText, 1, 50) as question_preview FROM exam_questions WHERE pdfId = 600008 ORDER BY id LIMIT 5;",
+  "rows": [
+    {
+      "id": "300218",
+      "questionNumberInPdf": "114",
+      "question_preview": "年第二次專技高考醫師中醫師第一階段考試、牙醫師藥師考試分"
+    }
+  ],
+  "messages": [
+    "階段考試、醫事檢驗師、醫事放射師、物理治療"
+  ],
+  "stdout": "id\tquestionNumberInPdf\tquestion_preview\n300218\t114\t年第二次專技高考醫師中醫師第一階段考試、牙醫師藥師考試分\n階段考試、醫事檢驗師、醫事放射師、物理治療\n",
+  "stderr": "",
+  "execution_time_ms": 1666
+}
