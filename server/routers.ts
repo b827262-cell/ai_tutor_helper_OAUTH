@@ -3103,12 +3103,12 @@ ${answerTextContent}
           if (q.optionC) options.C = q.optionC;
           if (q.optionD) options.D = q.optionD;
           
-          // 選擇題驗證邏輯：檢查是否有至少 2 個選項
+          // 選擇題驗證邏輯：只對選擇題檢查選項，申論題不檢查
           const optionCount = Object.keys(options).length;
-          if (optionCount < 2) {
-            console.log(`[選擇題驗證] 題目缺少選項，已過濾: ${q.question.substring(0, 50)}... (選項數量: ${optionCount})`);
+          if (q.type === "multiple_choice" && optionCount < 2) {
+            console.log(`[選擇題驗證] 選擇題缺少選項，已過濾: ${q.question.substring(0, 50)}... (選項數量: ${optionCount})`);
             filteredCount++;
-            continue; // 跳過沒有選項的題目
+            continue; // 跳過沒有選項的選擇題
           }
 
           if (isExamPdf) {

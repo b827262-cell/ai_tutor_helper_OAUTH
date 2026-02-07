@@ -195,10 +195,18 @@ function extractArabicNumberQuestions(fullText: string, subject: string): Parsed
   // 使用全局匹配策略：直接從整個文字中提取所有題號
   console.log('[extractArabicNumberQuestions] 使用全局匹配策略提取題目...');
   // 支援多種格式：「1. 」、「1 」、「1.X」（無空格）
-  // 匹配「\n數字. 」或「\n數字 」或「\n數字.X」開頭的題目
-  // 修正：將 \s+ 改為 \s* 以支援無空格的格式
-  const questionMatches = Array.from(fullText.matchAll(/(?:^|\n)(\d+)\.?\s*([^\n]+(?:\n(?!\d+\.?\s)[^\n]+)*)/gm));
+  // 匹配題號到下一個題號之前的所有內容（包括選項）
+  // 修正：使用 /(\d+)\.([\s\S]+?)(?=\n\d+\.|$)/g 以正確匹配選項
+  const questionMatches = Array.from(fullText.matchAll(/(\d+)\.([\s\S]+?)(?=\n\d+\.|$)/g));
   console.log(`[extractArabicNumberQuestions] 匹配到的題目數量: ${questionMatches.length}`);
+  
+  // 調試：顯示每一個匹配結果
+  questionMatches.forEach((match, index) => {
+    console.log(`[extractArabicNumberQuestions] 匹配 ${index + 1}:`);
+    console.log(`  - 題號: ${match[1]}`);
+    console.log(`  - 內容長度: ${match[2].length}`);
+    console.log(`  - 內容前 200 字元: ${match[2].substring(0, 200)}`);
+  });
   
   // 過濾誤匹配的題號（例如標題中的年份「114」）
   // 只保留 1-200 的題號（大多數考試不會超過 200 題）
@@ -232,11 +240,11 @@ function extractArabicNumberQuestions(fullText: string, subject: string): Parsed
 
     // 提取選項（如果有）
     // 支援兩種格式：(A) 或 A.
-    // 修改：支援選項前的縮排（\s*）
-    const optionAMatch = questionBlock.match(/(?:\n\s*)?(?:\(A\)|A\.)\s*([^\n]+(?:\n(?!\s*(?:\([B-E]\)|[B-E]\.\s))[^\n]+)*)/s);
-    const optionBMatch = questionBlock.match(/(?:\n\s*)?(?:\(B\)|B\.)\s*([^\n]+(?:\n(?!\s*(?:\([C-E]\)|[C-E]\.\s))[^\n]+)*)/s);
-    const optionCMatch = questionBlock.match(/(?:\n\s*)?(?:\(C\)|C\.)\s*([^\n]+(?:\n(?!\s*(?:\([D-E]\)|[D-E]\.\s))[^\n]+)*)/s);
-    const optionDMatch = questionBlock.match(/(?:\n\s*)?(?:\(D\)|D\.)\s*([^\n]+(?:\n(?!\s*(?:\(E\)|E\.\s))[^\n]+)*)/s);
+    // 修改：支援選項之間有空行的情況
+    const optionAMatch = questionBlock.match(/(?:\n\s*)?(?:\(A\)|A\.)\s*([^\n]+)/s);
+    const optionBMatch = questionBlock.match(/(?:\n\s*)?(?:\(B\)|B\.)\s*([^\n]+)/s);
+    const optionCMatch = questionBlock.match(/(?:\n\s*)?(?:\(C\)|C\.)\s*([^\n]+)/s);
+    const optionDMatch = questionBlock.match(/(?:\n\s*)?(?:\(D\)|D\.)\s*([^\n]+)/s);
     const optionEMatch = questionBlock.match(/(?:\n\s*)?(?:\(E\)|E\.)\s*([^\n]+)/s);
 
     const optionA = optionAMatch ? optionAMatch[1].trim().replace(/^\s*/, '') : undefined;
