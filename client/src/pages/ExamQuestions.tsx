@@ -718,7 +718,7 @@ export default function ExamQuestions() {
             [jsonFile.name]: { status: 'success', progress: 100 }
           }));
           
-          // 立即調用 extractQuestions 拆解考題（不自動保存，由預覽對話框手動保存）
+          // 立即調用 extractQuestions 拆解考題
           try {
             const extractResult = await extractQuestionsMutation.mutateAsync({
               pdfId: uploadResult.id,
@@ -729,9 +729,28 @@ export default function ExamQuestions() {
             
             // 檢查是否成功提取題目
             if (extractResult.success && extractResult.previewQuestions && extractResult.previewQuestions.length > 0) {
-              console.log(`[ExamQuestions] 成功提取 ${extractResult.previewQuestions.length} 道題目，等待用戶確認後保存`);
-              successCount++;
-              toast.success(`[${i+1}/${jsonFiles.length}] ${jsonFile.name} 拆解完成（${extractResult.previewQuestions.length} 道題目），請在預覽對話框中確認後保存`);
+              // 批次上傳（多個檔案）：自動保存，不顯示預覽對話框
+              if (jsonFiles.length > 1) {
+                console.log(`[ExamQuestions] 批次上傳模式，自動保存 ${extractResult.previewQuestions.length} 道題目`);
+                try {
+                  await saveExtractedQuestionsMutation.mutateAsync({
+                    pdfId: uploadResult.id,
+                    questions: extractResult.previewQuestions,
+                  });
+                  console.log(`[ExamQuestions] 題目保存成功`);
+                  successCount++;
+                  toast.success(`[${i+1}/${jsonFiles.length}] ${jsonFile.name} 處理完成（${extractResult.previewQuestions.length} 道題目）`);
+                } catch (saveError) {
+                  console.error(`[ExamQuestions] Save error:`, saveError);
+                  errorCount++;
+                  toast.error(`[${i+1}/${jsonFiles.length}] ${jsonFile.name} 保存失敗`);
+                }
+              } else {
+                // 單檔上傳：顯示預覽對話框，由用戶手動保存
+                console.log(`[ExamQuestions] 單檔上傳模式，等待用戶確認後保存`);
+                successCount++;
+                toast.success(`${jsonFile.name} 拆解完成（${extractResult.previewQuestions.length} 道題目），請在預覽對話框中確認後保存`);
+              }
             } else {
               console.warn(`[ExamQuestions] 沒有提取到題目`);
               errorCount++;
