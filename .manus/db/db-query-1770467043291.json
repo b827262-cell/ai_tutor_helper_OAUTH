@@ -1,0 +1,207 @@
+{
+  "query": "SELECT id, questionNumberInPdf, LEFT(questionText, 50) as question_preview, pdfId, createdAt FROM exam_questions ORDER BY createdAt DESC LIMIT 30;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, questionNumberInPdf, LEFT(questionText, 50) as question_preview, pdfId, createdAt FROM exam_questions ORDER BY createdAt DESC LIMIT 30;",
+  "rows": [
+    {
+      "id": "300154",
+      "questionNumberInPdf": "71",
+      "question_preview": "當掃描條件改變時(沒說明的參數維持不變),對於SPECT影像訊雜比(SNR)的影響,下列敘述何者正確",
+      "pdfId": "600002",
+      "createdAt": "2026-02-07 12:19:10"
+    },
+    {
+      "id": "300149",
+      "questionNumberInPdf": "60",
+      "question_preview": "依據輻射醫療曝露品質保證標準，電腦斷層模擬定位掃描儀，每日校驗項目水假體影像CT 值準確度及假影評估",
+      "pdfId": "600002",
+      "createdAt": "2026-02-07 12:19:10"
+    },
+    {
+      "id": "300134",
+      "questionNumberInPdf": "35",
+      "question_preview": "在磁振造影儀器中，下列何者之功能與磁梯度線圈無關？",
+      "pdfId": "600002",
+      "createdAt": "2026-02-07 12:19:10"
+    },
+    {
+      "id": "300148",
+      "questionNumberInPdf": "59",
+      "question_preview": "關於X光模擬定位儀的敘述，下列何者錯誤？",
+      "pdfId": "600002",
+      "createdAt": "2026-02-07 12:19:10"
+    },
+    {
+      "id": "300141",
+      "questionNumberInPdf": "42",
+      "question_preview": "關於 Maxwell gradient-coil pair 的敘述,下列何者最不適當?",
+      "pdfId": "600002",
+      "createdAt": "2026-02-07 12:19:10"
+    },
+    {
+      "id": "300133",
+      "questionNumberInPdf": "34",
+      "question_preview": "下列那一個方法可以降低磁振造影所產生的熱效應？",
+      "pdfId": "600002",
+      "createdAt": "2026-02-07 12:19:10"
+    },
+    {
+      "id": "300130",
+      "questionNumberInPdf": "31",
+      "question_preview": "超音波換能器操作的原理為何？",
+      "pdfId": "600002",
+      "createdAt": "2026-02-07 12:19:10"
+    },
+    {
+      "id": "300152",
+      "questionNumberInPdf": "63",
+      "question_preview": "依據輻射醫療曝露品質保證標準，X光模擬定位儀，每年校驗項目之旋轉臂機械旋轉中心及治療床機械旋轉中心，",
+      "pdfId": "600002",
+      "createdAt": "2026-02-07 12:19:10"
+    },
+    {
+      "id": "300150",
+      "questionNumberInPdf": "61",
+      "question_preview": "電腦斷層模擬定位掃描儀，每日校驗的檢查，包含下列那些？①目視定位（機架）雷射燈功能正常 ②目視所有指",
+      "pdfId": "600002",
+      "createdAt": "2026-02-07 12:19:10"
+    },
+    {
+      "id": "300144",
+      "questionNumberInPdf": "51",
+      "question_preview": "對大多數的物質而言，在下列那一種光與物質的交互作用下，其質量衰減係數會非常相似？",
+      "pdfId": "600002",
+      "createdAt": "2026-02-07 12:19:10"
+    },
+    {
+      "id": "300140",
+      "questionNumberInPdf": "41",
+      "question_preview": "關於 MRI 超導線圈的敘述,下列何者錯誤?",
+      "pdfId": "600002",
+      "createdAt": "2026-02-07 12:19:10"
+    },
+    {
+      "id": "300137",
+      "questionNumberInPdf": "38",
+      "question_preview": "關於磁振造影中切面的厚度,若固定其它參數,下列敘述何者正確?",
+      "pdfId": "600002",
+      "createdAt": "2026-02-07 12:19:10"
+    },
+    {
+      "id": "300132",
+      "questionNumberInPdf": "33",
+      "question_preview": "擴散加權 (diffusion weighted) 磁振造影的參數 b 值，其大小和下列何者最相關？",
+      "pdfId": "600002",
+      "createdAt": "2026-02-07 12:19:10"
+    },
+    {
+      "id": "300131",
+      "questionNumberInPdf": "32",
+      "question_preview": "在固定壓差下，若血管血流流動阻力加倍，體積流動率 (volumetric flow rate) 會有",
+      "pdfId": "600002",
+      "createdAt": "2026-02-07 12:19:10"
+    },
+    {
+      "id": "300129",
+      "questionNumberInPdf": "30",
+      "question_preview": "2 MHz 的連續波超音波在一秒內有多少循環 (cycles)？",
+      "pdfId": "600002",
+      "createdAt": "2026-02-07 12:19:10"
+    },
+    {
+      "id": "300128",
+      "questionNumberInPdf": "29",
+      "question_preview": "超音波入射至組織中會產生熱效應，下列何者與組織溫度變化無關？",
+      "pdfId": "600002",
+      "createdAt": "2026-02-07 12:19:10"
+    },
+    {
+      "id": "300151",
+      "questionNumberInPdf": "62",
+      "question_preview": "依據輻射醫療曝露品質保證標準，電腦斷層模擬定位掃描儀，每月校驗項目之水假體影像均勻度及雜訊評估，雜訊",
+      "pdfId": "600002",
+      "createdAt": "2026-02-07 12:19:10"
+    },
+    {
+      "id": "300126",
+      "questionNumberInPdf": "27",
+      "question_preview": "根據美國食品衛生藥物管理局 (FDA) 規範，診斷用超音波影像的強度上限 (空間峰值時間平均，簡稱 ",
+      "pdfId": "600002",
+      "createdAt": "2026-02-07 12:19:10"
+    },
+    {
+      "id": "300135",
+      "questionNumberInPdf": "36",
+      "question_preview": "在磁振造影中所使用體線圈 (body coil)，下列敘述何者錯誤？",
+      "pdfId": "600002",
+      "createdAt": "2026-02-07 12:19:10"
+    },
+    {
+      "id": "300127",
+      "questionNumberInPdf": "28",
+      "question_preview": "關於超音波影像的機械指標 (mechanical index)，下列敘述何者錯誤？",
+      "pdfId": "600002",
+      "createdAt": "2026-02-07 12:19:10"
+    },
+    {
+      "id": "300146",
+      "questionNumberInPdf": "53",
+      "question_preview": "關於模擬攝影機的敘述，下列何者錯誤？",
+      "pdfId": "600002",
+      "createdAt": "2026-02-07 12:19:10"
+    },
+    {
+      "id": "300145",
+      "questionNumberInPdf": "52",
+      "question_preview": "如果以 SSD 的技術執行放射治療，下列何者會影響幾何半影？①射源大小 ②治療深度 ③照野大小 ④射",
+      "pdfId": "600002",
+      "createdAt": "2026-02-07 12:19:10"
+    },
+    {
+      "id": "300143",
+      "questionNumberInPdf": "44",
+      "question_preview": "下列為梯度磁場隨時間的變化圖(由左至右)，何者在梯度磁場結束後(箭號處)，產生的渦電流強度最小？",
+      "pdfId": "600002",
+      "createdAt": "2026-02-07 12:19:10"
+    },
+    {
+      "id": "300142",
+      "questionNumberInPdf": "43",
+      "question_preview": "在 MRI 影像中的化學位移假影，可透過下列那種方式改善？",
+      "pdfId": "600002",
+      "createdAt": "2026-02-07 12:19:10"
+    },
+    {
+      "id": "300139",
+      "questionNumberInPdf": "40",
+      "question_preview": "在 1.5T 磁場下針對體內氫原子進行共振,若射頻線圈內含有電感為 $4 \\times 10^{-8",
+      "pdfId": "600002",
+      "createdAt": "2026-02-07 12:19:10"
+    },
+    {
+      "id": "300138",
+      "questionNumberInPdf": "39",
+      "question_preview": "對於身體有金屬植入物如心臟節律器或電子器件之病患，其磁場安全的範圍是：",
+      "pdfId": "600002",
+      "createdAt": "2026-02-07 12:19:10"
+    },
+    {
+      "id": "300136",
+      "questionNumberInPdf": "37",
+      "question_preview": "為了讓表面線圈得到最好的訊雜比,其線圈軸向最好與主磁場成多少角度?",
+      "pdfId": "600002",
+      "createdAt": "2026-02-07 12:19:10"
+    }
+  ],
+  "messages": [
+    "300153\t70\t進行頭部 ⁹⁹mTc-TRODAT-1 SPECT 掃描時,下列敘述何者錯誤?",
+    "A.通常需旋轉36\t600002\t2026-02-07 12:19:10",
+    "300147\t54\t關於攝護腺插種治療，在手術完成後，下列敘述何者錯誤？",
+    "A.放射性種子有可能掉落在膀胱或尿道內",
+    "B\t600002\t2026-02-07 12:19:10",
+    "300155\t72\t以 SPECT/CT 進行骨骼斷層掃描,融合的影像如圖所示,其假影最可能的成因為何?",
+    "A.misr\t600002\t2026-02-07 12:19:10"
+  ],
+  "stdout": "id\tquestionNumberInPdf\tquestion_preview\tpdfId\tcreatedAt\n300154\t71\t當掃描條件改變時(沒說明的參數維持不變),對於SPECT影像訊雜比(SNR)的影響,下列敘述何者正確\t600002\t2026-02-07 12:19:10\n300149\t60\t依據輻射醫療曝露品質保證標準，電腦斷層模擬定位掃描儀，每日校驗項目水假體影像CT 值準確度及假影評估\t600002\t2026-02-07 12:19:10\n300134\t35\t在磁振造影儀器中，下列何者之功能與磁梯度線圈無關？\t600002\t2026-02-07 12:19:10\n300153\t70\t進行頭部 ⁹⁹mTc-TRODAT-1 SPECT 掃描時,下列敘述何者錯誤?\n\nA.通常需旋轉36\t600002\t2026-02-07 12:19:10\n300148\t59\t關於X光模擬定位儀的敘述，下列何者錯誤？\t600002\t2026-02-07 12:19:10\n300141\t42\t關於 Maxwell gradient-coil pair 的敘述,下列何者最不適當?\t600002\t2026-02-07 12:19:10\n300133\t34\t下列那一個方法可以降低磁振造影所產生的熱效應？\t600002\t2026-02-07 12:19:10\n300130\t31\t超音波換能器操作的原理為何？\t600002\t2026-02-07 12:19:10\n300152\t63\t依據輻射醫療曝露品質保證標準，X光模擬定位儀，每年校驗項目之旋轉臂機械旋轉中心及治療床機械旋轉中心，\t600002\t2026-02-07 12:19:10\n300150\t61\t電腦斷層模擬定位掃描儀，每日校驗的檢查，包含下列那些？①目視定位（機架）雷射燈功能正常 ②目視所有指\t600002\t2026-02-07 12:19:10\n300147\t54\t關於攝護腺插種治療，在手術完成後，下列敘述何者錯誤？\n\nA.放射性種子有可能掉落在膀胱或尿道內\n\nB\t600002\t2026-02-07 12:19:10\n300144\t51\t對大多數的物質而言，在下列那一種光與物質的交互作用下，其質量衰減係數會非常相似？\t600002\t2026-02-07 12:19:10\n300140\t41\t關於 MRI 超導線圈的敘述,下列何者錯誤?\t600002\t2026-02-07 12:19:10\n300137\t38\t關於磁振造影中切面的厚度,若固定其它參數,下列敘述何者正確?\t600002\t2026-02-07 12:19:10\n300132\t33\t擴散加權 (diffusion weighted) 磁振造影的參數 b 值，其大小和下列何者最相關？\t600002\t2026-02-07 12:19:10\n300131\t32\t在固定壓差下，若血管血流流動阻力加倍，體積流動率 (volumetric flow rate) 會有\t600002\t2026-02-07 12:19:10\n300129\t30\t2 MHz 的連續波超音波在一秒內有多少循環 (cycles)？\t600002\t2026-02-07 12:19:10\n300128\t29\t超音波入射至組織中會產生熱效應，下列何者與組織溫度變化無關？\t600002\t2026-02-07 12:19:10\n300151\t62\t依據輻射醫療曝露品質保證標準，電腦斷層模擬定位掃描儀，每月校驗項目之水假體影像均勻度及雜訊評估，雜訊\t600002\t2026-02-07 12:19:10\n300126\t27\t根據美國食品衛生藥物管理局 (FDA) 規範，診斷用超音波影像的強度上限 (空間峰值時間平均，簡稱 \t600002\t2026-02-07 12:19:10\n300135\t36\t在磁振造影中所使用體線圈 (body coil)，下列敘述何者錯誤？\t600002\t2026-02-07 12:19:10\n300127\t28\t關於超音波影像的機械指標 (mechanical index)，下列敘述何者錯誤？\t600002\t2026-02-07 12:19:10\n300146\t53\t關於模擬攝影機的敘述，下列何者錯誤？\t600002\t2026-02-07 12:19:10\n300145\t52\t如果以 SSD 的技術執行放射治療，下列何者會影響幾何半影？①射源大小 ②治療深度 ③照野大小 ④射\t600002\t2026-02-07 12:19:10\n300143\t44\t下列為梯度磁場隨時間的變化圖(由左至右)，何者在梯度磁場結束後(箭號處)，產生的渦電流強度最小？\t600002\t2026-02-07 12:19:10\n300142\t43\t在 MRI 影像中的化學位移假影，可透過下列那種方式改善？\t600002\t2026-02-07 12:19:10\n300139\t40\t在 1.5T 磁場下針對體內氫原子進行共振,若射頻線圈內含有電感為 $4 \\times 10^{-8\t600002\t2026-02-07 12:19:10\n300138\t39\t對於身體有金屬植入物如心臟節律器或電子器件之病患，其磁場安全的範圍是：\t600002\t2026-02-07 12:19:10\n300136\t37\t為了讓表面線圈得到最好的訊雜比,其線圈軸向最好與主磁場成多少角度?\t600002\t2026-02-07 12:19:10\n300155\t72\t以 SPECT/CT 進行骨骼斷層掃描,融合的影像如圖所示,其假影最可能的成因為何?\n\nA.misr\t600002\t2026-02-07 12:19:10\n",
+  "stderr": "",
+  "execution_time_ms": 1475
+}

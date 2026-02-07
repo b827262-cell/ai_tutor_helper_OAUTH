@@ -1,0 +1,15 @@
+{
+  "query": "SELECT p.id, p.title, COUNT(e.id) as question_count \nFROM knowledge_base_pdfs p \nLEFT JOIN exam_questions e ON p.id = e.pdfId \nGROUP BY p.id, p.title\nHAVING question_count > 0\nORDER BY p.id DESC\nLIMIT 10;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT p.id, p.title, COUNT(e.id) as question_count \nFROM knowledge_base_pdfs p \nLEFT JOIN exam_questions e ON p.id = e.pdfId \nGROUP BY p.id, p.title\nHAVING question_count > 0\nORDER BY p.id DESC\nLIMIT 10;",
+  "rows": [
+    {
+      "id": "600002",
+      "title": "114放射師-放射線器材學",
+      "question_count": "53"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttitle\tquestion_count\n600002\t114放射師-放射線器材學\t53\n",
+  "stderr": "",
+  "execution_time_ms": 1580
+}

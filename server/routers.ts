@@ -3101,8 +3101,16 @@ ${answerTextContent}
           if (q.optionD) options.D = q.optionD;
 
           if (isExamPdf) {
+            // 檢查是否已存在（根據題目內容和 pdfId）
+            const existingExamQuestion = await db.findExamQuestionByContent(q.question, input.pdfId);
+            if (existingExamQuestion) {
+              console.log(`[重複檢查] 題目已存在，跳過: ${q.question.substring(0, 50)}...`);
+              insertedQuestions.push(existingExamQuestion.id);
+              continue;
+            }
+            
             // 保存到 examQuestions 表
-            // 從 PDF 標題中提取年度（例如："114高點考古題" → 114）
+            // 從 PDF 標題中提取年度（例如：「114高點考古題」 → 114）
             const yearMatch = pdf.title.match(/(\d{3})/);
             const year = yearMatch ? parseInt(yearMatch[1]) : new Date().getFullYear() - 1911; // 預設為當前民國年
             

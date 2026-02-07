@@ -2172,6 +2172,26 @@ export async function findQuestionByContent(content: string) {
 }
 
 /**
+ * 根據題目內容查找 examQuestions 表中是否已存在
+ */
+export async function findExamQuestionByContent(content: string, pdfId?: number) {
+  const db = await getDb();
+  if (!db) return null;
+
+  let query = db
+    .select()
+    .from(examQuestions)
+    .where(eq(examQuestions.questionText, content));
+  
+  if (pdfId) {
+    query = query.where(eq(examQuestions.pdfId, pdfId)) as any;
+  }
+  
+  const results = await query.limit(1);
+  return results[0] || null;
+}
+
+/**
  * 根據 ID 獲取題目庫題目詳情
  */
 export async function getQuestionBankById(id: number) {

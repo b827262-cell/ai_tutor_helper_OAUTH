@@ -1,0 +1,14 @@
+{
+  "query": "SELECT questionText, COUNT(*) as count FROM exam_questions WHERE questionText LIKE '%依據司法院大法官之解釋%' GROUP BY questionText HAVING count > 1;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT questionText, COUNT(*) as count FROM exam_questions WHERE questionText LIKE '%依據司法院大法官之解釋%' GROUP BY questionText HAVING count > 1;",
+  "rows": [
+    {
+      "questionText": "依據司法院大法官之解釋，關於憲法保障之營業自由，下列敘述何者錯誤？",
+      "count": "2"
+    }
+  ],
+  "messages": [],
+  "stdout": "questionText\tcount\n依據司法院大法官之解釋，關於憲法保障之營業自由，下列敘述何者錯誤？\t2\n",
+  "stderr": "",
+  "execution_time_ms": 1668
+}

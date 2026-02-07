@@ -1,0 +1,9 @@
+{
+  "query": "SELECT id, questionNumberInPdf, LEFT(questionText, 100) as question_preview, pdfId, createdAt FROM exam_questions WHERE id = 7022;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, questionNumberInPdf, LEFT(questionText, 100) as question_preview, pdfId, createdAt FROM exam_questions WHERE id = 7022;",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1615
+}

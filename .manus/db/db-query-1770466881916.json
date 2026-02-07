@@ -1,0 +1,43 @@
+{
+  "query": "SELECT COUNT(*) as total_questions FROM exam_questions; SELECT questionText, COUNT(*) as count FROM exam_questions GROUP BY questionText HAVING count > 1 LIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT COUNT(*) as total_questions FROM exam_questions; SELECT questionText, COUNT(*) as count FROM exam_questions GROUP BY questionText HAVING count > 1 LIMIT 5;",
+  "rows": [
+    {
+      "total_questions": "1316"
+    },
+    {
+      "total_questions": "questionText\tcount"
+    },
+    {
+      "total_questions": "The grand ____ stood at the heart of the city, a testament to centuries of architectural innovation and history.\t2"
+    },
+    {
+      "total_questions": "測試題目：1+1=?\t8"
+    },
+    {
+      "total_questions": "在磁振造影儀器中，下列何者之功能與磁梯度線圈無關？"
+    },
+    {
+      "total_questions": "A. 切面選擇"
+    },
+    {
+      "total_questions": "B. 偏折角度"
+    },
+    {
+      "total_questions": "C. 相位編碼"
+    },
+    {
+      "total_questions": "D. 頻率編碼\t2"
+    },
+    {
+      "total_questions": "文中「金烏」是何種事物的代稱？\t2"
+    },
+    {
+      "total_questions": "下列縮合 condensation 反應，何者起始物並非酯類化合物？ (A) Acyloin (B) Benzoin (C) Claisen (D) Dieckmann\t2"
+    }
+  ],
+  "messages": [],
+  "stdout": "total_questions\n1316\nquestionText\tcount\nThe grand ____ stood at the heart of the city, a testament to centuries of architectural innovation and history.\t2\n測試題目：1+1=?\t8\n在磁振造影儀器中，下列何者之功能與磁梯度線圈無關？\n\nA. 切面選擇\n\nB. 偏折角度\n\nC. 相位編碼\n\nD. 頻率編碼\t2\n文中「金烏」是何種事物的代稱？\t2\n下列縮合 condensation 反應，何者起始物並非酯類化合物？ (A) Acyloin (B) Benzoin (C) Claisen (D) Dieckmann\t2\n",
+  "stderr": "",
+  "execution_time_ms": 1763
+}

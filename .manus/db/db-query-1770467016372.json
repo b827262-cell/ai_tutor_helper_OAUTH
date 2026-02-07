@@ -1,0 +1,43 @@
+{
+  "query": "SELECT COUNT(*) as total_questions FROM exam_questions; SELECT questionText, COUNT(*) as count FROM exam_questions GROUP BY questionText HAVING count > 1 LIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT COUNT(*) as total_questions FROM exam_questions; SELECT questionText, COUNT(*) as count FROM exam_questions GROUP BY questionText HAVING count > 1 LIMIT 5;",
+  "rows": [
+    {
+      "total_questions": "1048"
+    },
+    {
+      "total_questions": "questionText\tcount"
+    },
+    {
+      "total_questions": "測試題目 1\t2"
+    },
+    {
+      "total_questions": "Blown out of the open window by a sudden breeze, the letter ______ to the ground below.\t2"
+    },
+    {
+      "total_questions": "Lina had to ______ quality time with her family before she passed the lawyer license examination.\t2"
+    },
+    {
+      "total_questions": "下列何者非現代民主國家政府組織之基本原則？\t2"
+    },
+    {
+      "total_questions": "關於乳房攝影的輻射劑量，下列敘述何者錯誤？"
+    },
+    {
+      "total_questions": "A. DgN 為轉換因子，可將平均乳腺曝露轉換成表面皮膚劑量"
+    },
+    {
+      "total_questions": "B. DgN 與輻射品質 (kVp、HVL)、乳房厚度有關係"
+    },
+    {
+      "total_questions": "C. 在相同乳腺密度下，維持一樣底片光密度 (optical density) 結果時，當 kVp 設定越高其輻射劑量越低"
+    },
+    {
+      "total_questions": "D. 使用柵板 (grid) 會使得輻射劑量增加\t2"
+    }
+  ],
+  "messages": [],
+  "stdout": "total_questions\n1048\nquestionText\tcount\n測試題目 1\t2\nBlown out of the open window by a sudden breeze, the letter ______ to the ground below.\t2\nLina had to ______ quality time with her family before she passed the lawyer license examination.\t2\n下列何者非現代民主國家政府組織之基本原則？\t2\n關於乳房攝影的輻射劑量，下列敘述何者錯誤？\n\nA. DgN 為轉換因子，可將平均乳腺曝露轉換成表面皮膚劑量\n\nB. DgN 與輻射品質 (kVp、HVL)、乳房厚度有關係\n\nC. 在相同乳腺密度下，維持一樣底片光密度 (optical density) 結果時，當 kVp 設定越高其輻射劑量越低\n\nD. 使用柵板 (grid) 會使得輻射劑量增加\t2\n",
+  "stderr": "",
+  "execution_time_ms": 1821
+}
