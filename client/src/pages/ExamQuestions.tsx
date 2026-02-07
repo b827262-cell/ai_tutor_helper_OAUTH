@@ -1145,7 +1145,7 @@ export default function ExamQuestions() {
                       )}
                       
                       {/* 如果有 PDF 且不是答案 PDF，顯示「拆解題目」或「重新拆解」按鈕 */}
-                      {pdf.pdfUrl && pdf.pdfType !== 'answer' && (
+                      {pdf.fileUrl && pdf.pdfType !== 'answer' && (
                         <Button 
                           size="sm" 
                           variant={questionCount > 0 ? "outline" : "default"}

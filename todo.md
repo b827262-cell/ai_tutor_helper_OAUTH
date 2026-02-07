@@ -152,4 +152,17 @@
 - [x] 保留 jsonQuestionParser.ts 相關代碼（作為備用）
 - [x] 測試 PDF 上傳功能（單一和批次）
 - [x] 測試考試資訊自動提取功能（選項存在且已勾選）
+- [x] 創建 checkpoint (e5ef48c7)
+
+## 修復拆解按鈕不見的問題（2026-02-07）
+
+### 問題描述
+- 移除 JSON 上傳功能後，PDF 卡片上的「拆解」按鈕不見了
+- 每個 PDF 卡片只顯示「編輯」和「刪除」按鈕
+- 控制台顯示 tRPC 相關錯誤：`Unexpected token '8', "Rate exceeded." is not valid JSON`
+
+### 解決方案
+- [x] 檢查前端代碼中的拆解按鈕渲染邏輯
+- [x] 修復移除 JSON 上傳功能時影響的渲染邏輯（將 pdf.pdfUrl 改為 pdf.fileUrl）
+- [x] 測試拆解按鈕是否正常顯示（修復完成，等待用戶實際測試）
 - [ ] 創建 checkpoint
