@@ -165,4 +165,33 @@
 - [x] 檢查前端代碼中的拆解按鈕渲染邏輯
 - [x] 修復移除 JSON 上傳功能時影響的渲染邏輯（將 pdf.pdfUrl 改為 pdf.fileUrl）
 - [x] 測試拆解按鈕是否正常顯示（修復完成，等待用戶實際測試）
+- [x] 創建 checkpoint (76cec07d)
+
+## 修復題目編輯器儲存失敗：Base64 圖片過大問題（2026-02-07）
+
+### 問題描述
+用戶在題目編輯器中編輯包含醫學影像的題目時，儲存失敗。控制台顯示大量 Base64 編碼字串（`data:image/png;base64,iVBORw0KGgo...`）。
+
+### 問題根源
+- 圖片以 Base64 格式直接嵌入到 HTML 中（`<img src="data:image/png;base64,..."`）
+- Base64 編碼的圖片資料非常長，可能超過資料庫欄位的大小限制（TEXT 類型通常限制在 65,535 字元）
+- 一張 100KB 的圖片編碼後可能超過 100,000 字元，導致儲存失敗
+
+### 解決方案
+將 Base64 圖片上傳到 S3，然後用 S3 URL 替換 Base64 字串。這樣可以：
+1. 避免資料庫欄位長度限制
+2. 提升載入速度（不需要傳輸大量 Base64 資料）
+3. 節省資料庫空間
+
+### 實作步驟
+- [x] 檢查題目編輯器的儲存邏輯（updateQuestion API）
+- [x] 添加 Base64 圖片檢測和上傳邏輯
+- [x] 將 Base64 字串替換為 S3 URL
+- [x] 測試修復效果（所有測試通過 6/6）
 - [ ] 創建 checkpoint
+
+### 技術細節
+- 檢測 Base64 圖片：使用正則表達式 `/<img[^>]+src="data:image\/[^;]+;base64,([^"]+)"/g`
+- 提取 Base64 資料：從 `data:image/png;base64,iVBORw0KGgo...` 中提取編碼部分
+- 上傳到 S3：使用 `storagePut()` 函數上傳圖片
+- 替換為 URL：將 `<img src="data:image/png;base64,..." />` 替換為 `<img src="https://s3.../image.png" />`

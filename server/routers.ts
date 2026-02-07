@@ -4402,6 +4402,77 @@ ${answerTextContent}
           throw new Error("題目不存在");
         }
         
+        // 處理 Base64 圖片：將 Base64 圖片上傳到 S3 並替換為 URL
+        const processBase64Images = async (htmlContent: string): Promise<string> => {
+          if (!htmlContent) return htmlContent;
+          
+          // 檢測 Base64 圖片的正則表達式
+          const base64ImgRegex = /<img[^>]+src="data:image\/([^;]+);base64,([^"]+)"[^>]*>/gi;
+          let match;
+          let processedContent = htmlContent;
+          
+          // 提取所有 Base64 圖片
+          const matches: Array<{ fullMatch: string; mimeType: string; base64Data: string }> = [];
+          while ((match = base64ImgRegex.exec(htmlContent)) !== null) {
+            matches.push({
+              fullMatch: match[0],
+              mimeType: `image/${match[1]}`,
+              base64Data: match[2],
+            });
+          }
+          
+          // 依序上傳每張圖片到 S3
+          for (const { fullMatch, mimeType, base64Data } of matches) {
+            try {
+              // 將 Base64 轉換為 Buffer
+              const buffer = Buffer.from(base64Data, "base64");
+              
+              // 檢查圖片大小（限制 10MB）
+              if (buffer.length > 10 * 1024 * 1024) {
+                console.warn(`[updateQuestion] 圖片過大，跳過上傳: ${buffer.length} bytes`);
+                continue;
+              }
+              
+              // 上傳到 S3
+              const fileKey = `question-images/${id}/${Date.now()}-${Math.random().toString(36).substring(7)}.${mimeType.split("/")[1]}`;
+              const { url } = await storagePut(fileKey, buffer, mimeType);
+              
+              // 替換 Base64 為 S3 URL
+              processedContent = processedContent.replace(fullMatch, `<img src="${url}" />`);
+              
+              console.log(`[updateQuestion] 成功上傳圖片到 S3: ${url}`);
+            } catch (error) {
+              console.error(`[updateQuestion] 上傳圖片失敗:`, error);
+              // 上傳失敗時保留原始 Base64（避免圖片丟失）
+            }
+          }
+          
+          return processedContent;
+        };
+        
+        // 處理題目內容中的 Base64 圖片
+        if (data.question) {
+          data.question = await processBase64Images(data.question);
+        }
+        
+        // 處理選項中的 Base64 圖片
+        if (data.options && typeof data.options === 'object') {
+          const processedOptions: any = {};
+          for (const [key, value] of Object.entries(data.options)) {
+            if (typeof value === 'string') {
+              processedOptions[key] = await processBase64Images(value);
+            } else {
+              processedOptions[key] = value;
+            }
+          }
+          data.options = processedOptions;
+        }
+        
+        // 處理解析中的 Base64 圖片
+        if (data.explanation) {
+          data.explanation = await processBase64Images(data.explanation);
+        }
+        
         // 更新題目
         await db.updateQuestionBank(id, data);
         
