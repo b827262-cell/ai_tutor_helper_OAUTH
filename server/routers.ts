@@ -3092,6 +3092,9 @@ ${answerTextContent}
         const isExamPdf = pdf.category === 'exam';
         console.log(`[saveExtractedQuestions] PDF category: ${pdf.category}, 將保存到 ${isExamPdf ? 'examQuestions' : 'questionBank'} 表`);
         
+        // 統計過濾掉的題目數量
+        let filteredCount = 0;
+        
         for (const q of input.questions) {
           // 將四個獨立的選項欄位合併成一個 options 物件
           const options: Record<string, string> = {};
@@ -3099,6 +3102,14 @@ ${answerTextContent}
           if (q.optionB) options.B = q.optionB;
           if (q.optionC) options.C = q.optionC;
           if (q.optionD) options.D = q.optionD;
+          
+          // 選擇題驗證邏輯：檢查是否有至少 2 個選項
+          const optionCount = Object.keys(options).length;
+          if (optionCount < 2) {
+            console.log(`[選擇題驗證] 題目缺少選項，已過濾: ${q.question.substring(0, 50)}... (選項數量: ${optionCount})`);
+            filteredCount++;
+            continue; // 跳過沒有選項的題目
+          }
 
           if (isExamPdf) {
             // 檢查是否已存在（根據題目內容和 pdfId）
@@ -3168,15 +3179,19 @@ ${answerTextContent}
         }
 
         // 更新 PDF 的拆解狀態
+        const savedCount = insertedQuestions.length;
         await db.updateKnowledgeBasePdf(input.pdfId, {
-          extractedQuestionCount: input.questions.length,
+          extractedQuestionCount: savedCount,
           lastExtractedAt: new Date(),
         });
 
         return {
           success: true,
-          message: `成功儲存 ${input.questions.length} 道考題！`,
-          questionsSaved: input.questions.length,
+          message: filteredCount > 0 
+            ? `成功儲存 ${savedCount} 道選擇題，已過濾 ${filteredCount} 題非選擇題（缺少選項）`
+            : `成功儲存 ${savedCount} 道考題！`,
+          questionsSaved: savedCount,
+          filteredCount: filteredCount,
           questionIds: insertedQuestions,
         };
       }),

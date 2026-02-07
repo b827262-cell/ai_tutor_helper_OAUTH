@@ -733,13 +733,19 @@ export default function ExamQuestions() {
               if (jsonFiles.length > 1 || extractResult.previewQuestions.length <= 2) {
                 console.log(`[ExamQuestions] 批次上傳模式（檔案數量: ${jsonFiles.length}, 題目數量: ${extractResult.previewQuestions.length}），自動保存`);
                 try {
-                  await saveExtractedQuestionsMutation.mutateAsync({
+                  const saveResult = await saveExtractedQuestionsMutation.mutateAsync({
                     pdfId: uploadResult.id,
                     questions: extractResult.previewQuestions,
                   });
-                  console.log(`[ExamQuestions] 題目保存成功`);
+                  console.log(`[ExamQuestions] 題目保存成功`, saveResult);
                   successCount++;
-                  toast.success(`[${i+1}/${jsonFiles.length}] ${jsonFile.name} 處理完成（${extractResult.previewQuestions.length} 道題目）`);
+                  
+                  // 檢查是否有過濾掉的題目
+                  if (saveResult.filteredCount && saveResult.filteredCount > 0) {
+                    toast.warning(`[${i+1}/${jsonFiles.length}] ${jsonFile.name} 處理完成：成功儲存 ${saveResult.questionsSaved} 道選擇題，已過濾 ${saveResult.filteredCount} 題非選擇題（缺少選項）`);
+                  } else {
+                    toast.success(`[${i+1}/${jsonFiles.length}] ${jsonFile.name} 處理完成（${saveResult.questionsSaved} 道題目）`);
+                  }
                 } catch (saveError) {
                   console.error(`[ExamQuestions] Save error:`, saveError);
                   errorCount++;
@@ -749,13 +755,19 @@ export default function ExamQuestions() {
                 // 單檔上傳且題目數量 > 2：自動保存（根據用戶反饋，批次上傳不應該彈出預覽畫面）
                 console.log(`[ExamQuestions] 單檔上傳模式（題目數量 > 2），自動保存`);
                 try {
-                  await saveExtractedQuestionsMutation.mutateAsync({
+                  const saveResult = await saveExtractedQuestionsMutation.mutateAsync({
                     pdfId: uploadResult.id,
                     questions: extractResult.previewQuestions,
                   });
-                  console.log(`[ExamQuestions] 題目保存成功`);
+                  console.log(`[ExamQuestions] 題目保存成功`, saveResult);
                   successCount++;
-                  toast.success(`[${i+1}/${jsonFiles.length}] ${jsonFile.name} 處理完成（${extractResult.previewQuestions.length} 道題目）`);
+                  
+                  // 檢查是否有過濾掉的題目
+                  if (saveResult.filteredCount && saveResult.filteredCount > 0) {
+                    toast.warning(`[${i+1}/${jsonFiles.length}] ${jsonFile.name} 處理完成：成功儲存 ${saveResult.questionsSaved} 道選擇題，已過濾 ${saveResult.filteredCount} 題非選擇題（缺少選項）`);
+                  } else {
+                    toast.success(`[${i+1}/${jsonFiles.length}] ${jsonFile.name} 處理完成（${saveResult.questionsSaved} 道題目）`);
+                  }
                 } catch (saveError) {
                   console.error(`[ExamQuestions] Save error:`, saveError);
                   errorCount++;
