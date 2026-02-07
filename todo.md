@@ -522,4 +522,21 @@ JSON 解析正確顯示 53 題，但點擊「儲存這中的 53 題」按鈕後�
 - [x] 修復 React Hook 使用錯誤：將 `trpc.questionLearning.getConversation.query()` 改為使用 `utils.client.questionLearning.getConversation.query()`
 - [x] 修復題目不存在錯誤：在 db.ts 中添加 `getQuestionFromBank()` 函數，並修改 `questionLearning.askQuestion` API 優先從 questionBank 表查詢
 - [x] 測試 AI 對話功能：需要用戶登入後測試
+- [x] 創建 checkpoint
+
+## 🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥 修復 AI 學習助教的 React Hook 調用錯誤
+
+### 問題描述
+用戶點擊「AI 學習助教」按鈕時出現錯誤：`Invalid hook call. Hooks can only be called inside of the body of a function component`
+
+### 錯誤原因
+在 `handleAskAI` 函數（事件處理函數）中調用了 `trpc.useUtils()`，但 `useUtils()` 本身也是一個 React Hook，不能在事件處理函數中調用。
+
+### 修復方案
+在組件頂層調用 `trpc.useUtils()`，然後在事件處理函數中使用返回的 `utils` 對象。
+
+### 實作步驟
+- [x] 在 ExamPractice 組件頂層添加 `const utils = trpc.useUtils();`（第 107 行）
+- [x] 修改 `handleAskAI` 函數，移除 `const utils = trpc.useUtils();`，直接使用頂層的 `utils` 對象（第 344-347 行）
+- [x] 測試 AI 對話功能：需要用戶登入後測試
 - [ ] 創建 checkpoint

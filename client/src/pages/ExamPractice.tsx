@@ -102,6 +102,9 @@ export default function Practice() {
   const [isAiLoading, setIsAiLoading] = useState(false);
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  
+  // 獲取 tRPC utils（用於在事件處理函數中調用 API）
+  const utils = trpc.useUtils();
 
   // 取得所有試卷列表（不限制 status）
   const { data: papers } = trpc.practiceExams.list.useQuery({});
@@ -338,8 +341,7 @@ export default function Practice() {
     
     // 加載歷史對話記錄
     try {
-      // 使用 trpc.client 直接調用 API，而不是使用 React Hook
-      const utils = trpc.useUtils();
+      // 使用組件頂層的 utils 對象調用 API
       const conversation = await utils.client.questionLearning.getConversation.query({
         questionId: question.id,
       });
