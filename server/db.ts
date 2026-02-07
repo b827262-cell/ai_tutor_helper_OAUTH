@@ -3748,6 +3748,7 @@ export async function getPracticeExamQuestions(practiceExamId: number) {
         id: questionBank.id,
         practiceExamId: practiceExamQuestions.practiceExamId,
         questionNumber: practiceExamQuestions.questionNumber,
+        questionNumberInPdf: questionBank.questionNumberInPdf,
         score: practiceExamQuestions.score,
         questionText: questionBank.question,
         questionType: questionBank.type,

@@ -1402,10 +1402,17 @@ export default function Practice() {
                     <div className="space-y-2">
                       {/* 題號和題型 */}
                       <div className="flex items-center gap-3 text-sm">
-                        <span className="font-semibold text-primary">第 {question.questionNumber} 題</span>
+                        <span className="font-semibold text-primary">
+                          第 {question.questionNumberInPdf || question.questionNumber} 題
+                          {question.questionNumberInPdf && question.questionNumberInPdf !== question.questionNumber.toString() && (
+                            <span className="text-xs text-muted-foreground ml-1">(練習編號: {question.questionNumber})</span>
+                          )}
+                        </span>
                         <span className="px-2 py-0.5 rounded-full text-xs font-medium bg-primary/10 text-primary">
-                          {question.questionType === 'single_choice' ? '單選題' : 
-                           question.questionType === 'multiple_choice' ? '複選題' : '簡答題'}
+                          {question.questionType === 'single' ? '單選題' : 
+                           question.questionType === 'multiple' ? '複選題' : 
+                           question.questionType === 'essay' ? '申論題' : 
+                           question.questionType === 'fill' ? '填空題' : '簡答題'}
                         </span>
                       </div>
                       
