@@ -746,10 +746,21 @@ export default function ExamQuestions() {
                   toast.error(`[${i+1}/${jsonFiles.length}] ${jsonFile.name} 保存失敗`);
                 }
               } else {
-                // 單檔上傳且題目數量 > 2：顯示預覽對話框，由用戶手動保存
-                console.log(`[ExamQuestions] 單檔上傳模式（題目數量 > 2），等待用戶確認後保存`);
-                successCount++;
-                toast.success(`${jsonFile.name} 拆解完成（${extractResult.previewQuestions.length} 道題目），請在預覽對話框中確認後保存`);
+                // 單檔上傳且題目數量 > 2：自動保存（根據用戶反饋，批次上傳不應該彈出預覽畫面）
+                console.log(`[ExamQuestions] 單檔上傳模式（題目數量 > 2），自動保存`);
+                try {
+                  await saveExtractedQuestionsMutation.mutateAsync({
+                    pdfId: uploadResult.id,
+                    questions: extractResult.previewQuestions,
+                  });
+                  console.log(`[ExamQuestions] 題目保存成功`);
+                  successCount++;
+                  toast.success(`[${i+1}/${jsonFiles.length}] ${jsonFile.name} 處理完成（${extractResult.previewQuestions.length} 道題目）`);
+                } catch (saveError) {
+                  console.error(`[ExamQuestions] Save error:`, saveError);
+                  errorCount++;
+                  toast.error(`[${i+1}/${jsonFiles.length}] ${jsonFile.name} 保存失敗`);
+                }
               }
             } else {
               console.warn(`[ExamQuestions] 沒有提取到題目`);

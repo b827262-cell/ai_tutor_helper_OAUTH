@@ -3113,6 +3113,7 @@ ${answerTextContent}
               subjectId: subjectId,
               year: year,
               pdfId: input.pdfId,
+              questionNumberInPdf: q.number, // 保存題號到 questionNumberInPdf 欄位
               questionText: q.question,
               questionType: q.type === "multiple_choice" ? "multiple_choice" as const : "essay" as const,
               optionA: options.A || null,

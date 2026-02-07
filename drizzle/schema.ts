@@ -275,6 +275,7 @@ export const examQuestions = mysqlTable("exam_questions", {
   subQuestionNumber: int("subQuestionNumber"), // 小題編號（1, 2, 3...）
   
   // 題目內容
+  questionNumberInPdf: varchar("questionNumberInPdf", { length: 20 }), // 在 PDF 中的題號（例如："1"、"2"、"(1)"、"一"等）
   questionText: text("questionText").notNull(),
   
   // 選擇題選項（申論題為空）
