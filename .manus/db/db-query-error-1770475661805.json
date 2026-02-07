@@ -1,0 +1,8 @@
+{
+  "query": "SELECT id, questionNumber, optionA, optionB, optionC, optionD FROM exam_questions WHERE pdfId = 600036 AND questionNumber IN ('2', '3') ORDER BY questionNumber;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, questionNumber, optionA, optionB, optionC, optionD FROM exam_questions WHERE pdfId = 600036 AND questionNumber IN ('2', '3') ORDER BY questionNumber;",
+  "returncode": 1,
+  "logs": [
+    "ERROR 1054 (42S22) at line 1: Unknown column 'questionnumber' in 'where clause'"
+  ]
+}

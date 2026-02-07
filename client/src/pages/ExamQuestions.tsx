@@ -68,7 +68,6 @@ export default function ExamQuestions() {
   const [examPdfList, setExamPdfList] = useState<Array<{ id: number; title: string }>>([]); // 試卷列表
   const [examPdfFile, setExamPdfFile] = useState<File | null>(null); // 試卷 PDF 檔案（配對模式）
   const [answerPdfFile, setAnswerPdfFile] = useState<File | null>(null); // 答案 PDF 檔案（配對模式）
-  const [jsonFiles, setJsonFiles] = useState<File[]>([]); // JSON 檔案列表（可選，用於 JSON 優先解析）
 
   // Google Drive 相關狀態
   const [accessToken, setAccessToken] = useState("");
@@ -492,8 +491,8 @@ export default function ExamQuestions() {
     e.preventDefault();
     
     // 檢查不同模式的檔案選擇
-    if (uploadMode === 'single' && selectedFiles.length === 0 && jsonFiles.length === 0) {
-      toast.error("請選擇至少一個 PDF 文件或 JSON 文件");
+    if (uploadMode === 'single' && selectedFiles.length === 0) {
+      toast.error("請選擇至少一個 PDF 文件");
       return;
     }
     
@@ -649,169 +648,10 @@ export default function ExamQuestions() {
       return;
     }
 
-    // 如果只有 JSON 沒有 PDF，批次處理 JSON
-    if (selectedFiles.length === 0 && jsonFiles.length > 0) {
-      // 批次處理所有 JSON 檔案
-      toast.info(`正在批次處理 ${jsonFiles.length} 個 JSON 檔案...`);
-      
-      let successCount = 0;
-      let errorCount = 0;
-      
-      for (let i = 0; i < jsonFiles.length; i++) {
-        const jsonFile = jsonFiles[i];
-        try {
-          setUploadProgress(prev => ({
-            ...prev,
-            [jsonFile.name]: { status: 'uploading', progress: 50 }
-          }));
-
-          // 讀取 JSON 內容
-          const jsonText = await jsonFile.text();
-          const jsonContent = jsonText;
-          console.log(`[ExamQuestions] [${i+1}/${jsonFiles.length}] JSON 檔案已讀取: ${jsonFile.name}`);
-
-          // 解析 JSON 內容提取標題和分類
-          let finalTitle = jsonFile.name.replace('.json', '').replace('_含解析', '').replace(/_\d{8}_\d{6}/, '');
-          let finalCategory = uploadCategory || "exam";
-          
-          try {
-            const jsonData = JSON.parse(jsonContent);
-            // 從 JSON 的 file_name 欄位提取完整標題
-            if (jsonData.file_name) {
-              finalTitle = jsonData.file_name.replace('.pdf', '');
-            }
-            // 從標題識別分類（簡單的關鍵字匹配）
-            if (finalTitle.includes('高考三級') || finalTitle.includes('普考')) {
-              finalCategory = '高考三級/普考';
-            } else if (finalTitle.includes('高考一級') || finalTitle.includes('初等考')) {
-              finalCategory = '高考一級/初等考';
-            } else if (finalTitle.includes('高考二級')) {
-              finalCategory = '高考二級';
-            }
-            console.log(`[ExamQuestions] 從 JSON 提取標題: ${finalTitle}, 分類: ${finalCategory}`);
-          } catch (e) {
-            console.warn(`[ExamQuestions] 無法解析 JSON 內容:`, e);
-          }
-          
-          // 調用 API（只傳 jsonContent，不傳 fileBuffer）
-          const uploadResult = await uploadPdfMutation.mutateAsync({
-            title: finalTitle,
-            pdfType: pdfType,
-            hasQuestions: pdfType === 'exam',
-            source: "manual_upload_exam",
-            category: finalCategory,
-            subject: subject || undefined,
-            description: description || undefined,
-            fileName: jsonFile.name,
-            fileUrl: "",
-            fileKey: `exam-questions/${Date.now()}-${jsonFile.name}`,
-            fileSize: jsonFile.size,
-            fileBuffer: "", // 空字串表示沒有 PDF
-            keepOriginalPdf: false,
-            autoExtractInfo,
-            relatedExamPdfId: pdfType === 'answer' ? relatedExamPdfId : undefined,
-            jsonContent, // JSON 內容（必須）
-          });
-
-          setUploadProgress(prev => ({
-            ...prev,
-            [jsonFile.name]: { status: 'success', progress: 100 }
-          }));
-          
-          // 立即調用 extractQuestions 拆解考題
-          try {
-            const extractResult = await extractQuestionsMutation.mutateAsync({
-              pdfId: uploadResult.id,
-              jsonContent, // 傳遞 JSON 內容
-            });
-            
-            console.log(`[ExamQuestions] Extract result:`, extractResult);
-            
-            // 檢查是否成功提取題目
-            if (extractResult.success && extractResult.previewQuestions && extractResult.previewQuestions.length > 0) {
-              // 批次上傳（多個檔案或題目數量 <= 2）：自動保存，不顯示預覽對話框
-              if (jsonFiles.length > 1 || extractResult.previewQuestions.length <= 2) {
-                console.log(`[ExamQuestions] 批次上傳模式（檔案數量: ${jsonFiles.length}, 題目數量: ${extractResult.previewQuestions.length}），自動保存`);
-                try {
-                  const saveResult = await saveExtractedQuestionsMutation.mutateAsync({
-                    pdfId: uploadResult.id,
-                    questions: extractResult.previewQuestions,
-                  });
-                  console.log(`[ExamQuestions] 題目保存成功`, saveResult);
-                  successCount++;
-                  
-                  // 檢查是否有過濾掉的題目
-                  if (saveResult.filteredCount && saveResult.filteredCount > 0) {
-                    toast.warning(`[${i+1}/${jsonFiles.length}] ${jsonFile.name} 處理完成：成功儲存 ${saveResult.questionsSaved} 道選擇題，已過濾 ${saveResult.filteredCount} 題非選擇題（缺少選項）`);
-                  } else {
-                    toast.success(`[${i+1}/${jsonFiles.length}] ${jsonFile.name} 處理完成（${saveResult.questionsSaved} 道題目）`);
-                  }
-                } catch (saveError) {
-                  console.error(`[ExamQuestions] Save error:`, saveError);
-                  errorCount++;
-                  toast.error(`[${i+1}/${jsonFiles.length}] ${jsonFile.name} 保存失敗`);
-                }
-              } else {
-                // 單檔上傳且題目數量 > 2：自動保存（根據用戶反饋，批次上傳不應該彈出預覽畫面）
-                console.log(`[ExamQuestions] 單檔上傳模式（題目數量 > 2），自動保存`);
-                try {
-                  const saveResult = await saveExtractedQuestionsMutation.mutateAsync({
-                    pdfId: uploadResult.id,
-                    questions: extractResult.previewQuestions,
-                  });
-                  console.log(`[ExamQuestions] 題目保存成功`, saveResult);
-                  successCount++;
-                  
-                  // 檢查是否有過濾掉的題目
-                  if (saveResult.filteredCount && saveResult.filteredCount > 0) {
-                    toast.warning(`[${i+1}/${jsonFiles.length}] ${jsonFile.name} 處理完成：成功儲存 ${saveResult.questionsSaved} 道選擇題，已過濾 ${saveResult.filteredCount} 題非選擇題（缺少選項）`);
-                  } else {
-                    toast.success(`[${i+1}/${jsonFiles.length}] ${jsonFile.name} 處理完成（${saveResult.questionsSaved} 道題目）`);
-                  }
-                } catch (saveError) {
-                  console.error(`[ExamQuestions] Save error:`, saveError);
-                  errorCount++;
-                  toast.error(`[${i+1}/${jsonFiles.length}] ${jsonFile.name} 保存失敗`);
-                }
-              }
-            } else {
-              console.warn(`[ExamQuestions] 沒有提取到題目`);
-              errorCount++;
-              toast.error(`[${i+1}/${jsonFiles.length}] ${jsonFile.name} 沒有提取到題目`);
-            }
-          } catch (extractError) {
-            console.error(`[ExamQuestions] Extract error:`, extractError);
-            errorCount++;
-            toast.error(`[${i+1}/${jsonFiles.length}] ${jsonFile.name} 拆解失敗`);
-          }
-        } catch (error) {
-          console.error(`[ExamQuestions] JSON upload error:`, error);
-          const errorMessage = error instanceof Error ? error.message : '未知錯誤';
-          setUploadProgress(prev => ({
-            ...prev,
-            [jsonFile.name]: { status: 'error', message: errorMessage }
-          }));
-          errorCount++;
-          toast.error(`[${i+1}/${jsonFiles.length}] ${jsonFile.name} 上傳失敗: ${errorMessage}`);
-        }
-      }
-      
-      // 顯示最終統計
-      if (successCount > 0) {
-        toast.success(`✅ 批次處理完成！成功: ${successCount} 個，失敗: ${errorCount} 個`);
-      } else {
-        toast.error(`❗ 批次處理失敗！所有 ${jsonFiles.length} 個 JSON 檔案都處理失敗`);
-      }
-      
-      setJsonFiles([]);
-      setUploadProgress({});
-      refetchPdfs();
-      setIsUploadDialogOpen(false);
-      return;
-    }
-
-    // 並行上傳（每次 5 個）
-    const BATCH_SIZE = 5;
+    // 單一上傳模式：批次處理 PDF 檔案
+    if (uploadMode === 'single') {
+      // 並行上傳（每次 5 個）
+      const BATCH_SIZE = 5;
     for (let i = 0; i < selectedFiles.length; i += BATCH_SIZE) {
       const batch = selectedFiles.slice(i, i + BATCH_SIZE);
       
@@ -900,21 +740,22 @@ export default function ExamQuestions() {
       }));
     }
 
-    // 顯示結果
-    if (successCount > 0) {
-      toast.success(`成功上傳 ${successCount} 個檔案`);
-    }
-    if (errorCount > 0) {
-      toast.error(`${errorCount} 個檔案上傳失敗`);
-    }
+      // 顯示結果
+      if (successCount > 0) {
+        toast.success(`成功上傳 ${successCount} 個檔案`);
+      }
+      if (errorCount > 0) {
+        toast.error(`${errorCount} 個檔案上傳失敗`);
+      }
 
-    // 重置狀態
-    setSelectedFiles([]);
-    setUploadProgress({});
-    refetchPdfs();
-    
-    // 關閉對話框
-    setIsUploadDialogOpen(false);
+      // 重置狀態
+      setSelectedFiles([]);
+      setUploadProgress({});
+      refetchPdfs();
+      
+      // 關閉對話框
+      setIsUploadDialogOpen(false);
+    }
   };
 
   // 處理單個拆解
@@ -1419,29 +1260,7 @@ export default function ExamQuestions() {
                     </p>
                   </div>
 
-                  {/* JSON 檔案選擇（可選） */}
-                  <div className="space-y-2">
-                    <Label>JSON 檔案（可選，提升準確率）</Label>
-                    <Input
-                      type="file"
-                      accept=".json"
-                      multiple
-                      onChange={(e) => {
-                        const fileList = e.target.files;
-                        if (fileList) {
-                          setJsonFiles(Array.from(fileList));
-                        }
-                      }}
-                    />
-                    <p className="text-xs text-muted-foreground">
-                      🚀 支援批次上傳多個 JSON 檔案，系統將優先使用 JSON 解析（更快、更準確）
-                    </p>
-                    {jsonFiles.length > 0 && (
-                      <p className="text-xs text-green-600">
-                        ✅ 已選擇 {jsonFiles.length} 個 JSON 檔案：{jsonFiles.map(f => f.name).join(', ')}
-                      </p>
-                    )}
-                  </div>
+
 
                   {/* PDF 類型選擇 */}
                   <div className="space-y-2">
@@ -1598,7 +1417,7 @@ export default function ExamQuestions() {
                 type="submit" 
                 disabled={
                   uploadPdfMutation.isPending || 
-                  (uploadMode === 'single' && selectedFiles.length === 0 && jsonFiles.length === 0) ||
+                  (uploadMode === 'single' && selectedFiles.length === 0) ||
                   (uploadMode === 'pair' && (!examPdfFile || !answerPdfFile))
                 }
               >
