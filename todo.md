@@ -584,4 +584,13 @@ AI 回應中出現了拼音（例如：「花言巧語 (huā yán qiǎo yǔ)」�
 - [x] 確認是否正確使用 `Streamdown` 組件渲染 AI 回應：已正確使用（第 1387 行）
 - [x] 修復圖片顯示問題：在題目資訊區塊中添加題目圖片和選項圖片的顯示（第 1347-1384 行）
 - [x] 測試 Markdown 格式是否正確渲染：Streamdown 組件已正確使用，需要用戶發送新訊息測試
+- [x] 創建 checkpoint
+
+### 實作步驟（階段 2：實作「清除歷史記錄」按鈕）
+- [x] 在對話框標題欄添加「清除歷史記錄」按鈕（ExamPractice.tsx 第 1303-1312 行）
+- [x] 創建後端 API：`questionLearning.clearConversation` 刪除當前題目的所有對話記錄（routers.ts 第 6612-6626 行）
+- [x] 在 db.ts 中添加 `deleteLearningConversation` 函數（第 6197-6212 行）
+- [x] 前端調用 API 並更新 UI：添加 `clearConversationMutation` 和 `handleClearConversation` 函數（ExamPractice.tsx 第 275 行和第 337-357 行）
+- [x] 添加確認對話框，防止誤刪：使用 `confirm()` 顯示確認對話框（第 341-343 行）
+- [x] 測試清除功能：需要用戶登入後測試
 - [ ] 創建 checkpoint

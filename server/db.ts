@@ -6193,3 +6193,20 @@ export async function getLearningConversation(userId: number, questionId: number
 
   return results[0] || null;
 }
+
+/**
+ * 刪除學習對話記錄
+ */
+export async function deleteLearningConversation(userId: number, questionId: number) {
+  const db = await getDb();
+  if (!db) return;
+
+  await db
+    .delete(questionLearningConversations)
+    .where(
+      and(
+        eq(questionLearningConversations.userId, userId),
+        eq(questionLearningConversations.questionId, questionId)
+      )
+    );
+}

@@ -6608,6 +6608,22 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
           conversationId: conversation.id,
         };
       }),
+
+    // 清除某個題目的所有對話記錄
+    clearConversation: protectedProcedure
+      .input(
+        z.object({
+          questionId: z.number(),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        // 刪除對話記錄
+        await db.deleteLearningConversation(ctx.user.id, input.questionId);
+
+        return {
+          success: true,
+        };
+      }),
   }),
   
   // ==================== 知識庫 API（別名，支援本地端 GUI） ====================

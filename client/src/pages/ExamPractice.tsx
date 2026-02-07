@@ -28,7 +28,7 @@ import {
 import { toast } from "sonner";
 import { RichTextRenderer } from "@/components/RichTextRenderer";
 import { Streamdown } from "streamdown";
-import { Copy, Check } from "lucide-react";
+import { Copy, Check, Trash2 } from "lucide-react";
 
 type ViewMode = "select" | "exam" | "result";
 
@@ -271,6 +271,9 @@ export default function Practice() {
   // 發送 AI 訊息
   const askQuestionMutation = trpc.questionLearning.askQuestion.useMutation();
   
+  // 清除對話記錄
+  const clearConversationMutation = trpc.questionLearning.clearConversation.useMutation();
+  
   // 複製訊息內容
   const handleCopyMessage = async (content: string, index: number) => {
     try {
@@ -330,6 +333,29 @@ export default function Practice() {
       }
     } finally {
       setIsAiLoading(false);
+    }
+  };
+
+  // 清除對話記錄
+  const handleClearConversation = async () => {
+    if (!aiDialogQuestionId) return;
+    
+    // 顯示確認對話框
+    if (!confirm('確定要清除這個題目的所有對話記錄嗎？此操作無法復原。')) {
+      return;
+    }
+    
+    try {
+      await clearConversationMutation.mutateAsync({
+        questionId: aiDialogQuestionId,
+      });
+      
+      // 清空前端對話列表
+      setAiMessages([]);
+      toast.success('已清除歷史記錄');
+    } catch (error: any) {
+      console.error('清除對話記錄失敗:', error);
+      toast.error('清除失敗，請稍後再試');
     }
   };
 
@@ -1299,17 +1325,30 @@ export default function Practice() {
               {/* 對話框標題 */}
               <div className="p-4 border-b border-border flex items-center justify-between">
                 <h3 className="text-lg font-semibold text-foreground">AI 學習助教</h3>
-                <button
-                  onClick={() => {
-                    setShowAIDialog(false);
-                    setAiDialogQuestionId(null);
-                    setAiMessages([]);
-                    setAiUserInput("");
-                  }}
-                  className="text-muted-foreground hover:text-foreground transition-colors"
-                >
-                  <XCircle className="w-6 h-6" />
-                </button>
+                <div className="flex items-center gap-2">
+                  {/* 清除歷史記錄按鈕 */}
+                  {aiMessages.length > 0 && (
+                    <button
+                      onClick={handleClearConversation}
+                      className="text-muted-foreground hover:text-destructive transition-colors p-2 hover:bg-destructive/10 rounded-lg"
+                      title="清除歷史記錄"
+                    >
+                      <Trash2 className="w-5 h-5" />
+                    </button>
+                  )}
+                  {/* 關閉按鈕 */}
+                  <button
+                    onClick={() => {
+                      setShowAIDialog(false);
+                      setAiDialogQuestionId(null);
+                      setAiMessages([]);
+                      setAiUserInput("");
+                    }}
+                    className="text-muted-foreground hover:text-foreground transition-colors"
+                  >
+                    <XCircle className="w-6 h-6" />
+                  </button>
+                </div>
               </div>
 
               {/* 題目資訊區塊 */}
