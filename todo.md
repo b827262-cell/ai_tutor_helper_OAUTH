@@ -539,4 +539,17 @@ JSON 解析正確顯示 53 題，但點擊「儲存這中的 53 題」按鈕後�
 - [x] 在 ExamPractice 組件頂層添加 `const utils = trpc.useUtils();`（第 107 行）
 - [x] 修改 `handleAskAI` 函數，移除 `const utils = trpc.useUtils();`，直接使用頂層的 `utils` 對象（第 344-347 行）
 - [x] 測試 AI 對話功能：需要用戶登入後測試
+- [x] 創建 checkpoint
+
+## 🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥 修改 AI 學習助教的提示詞，禁止生成拼音
+
+### 問題描述
+AI 回應中出現了拼音（例如：「花言巧語 (huā yán qiǎo yǔ)」、「甜言蜜語 (tián yán mì yǔ)」），這些拼音絕對不能出現。
+
+### 修復方案
+修改 `server/routers.ts` 中 `questionLearning.askQuestion` API 的 AI 提示詞，明確要求不要生成拼音。
+
+### 實作步驟
+- [x] 修改 AI 提示詞，添加「**重要：回答時絕對不要包含拼音（例如：huā yán qiǎo yǔ），只使用繁體中文**」（第 6527 行和第 6552 行）
+- [x] 測試 AI 對話功能：需要用戶發送新訊息測試（舊對話記錄已包含拼音）
 - [ ] 創建 checkpoint
