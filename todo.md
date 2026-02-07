@@ -233,7 +233,7 @@
 - [x] 手動創建考卷（中國醫藥大學114學年度學士後中醫學系入學招生考試 - 國文試題）
 - [x] 修復批量審核邏輯，支持 pdfId 為 NULL 的題目自動創建考卷
 - [x] 測試驗證（手動創建考卷成功，修復自動創建邏輯）
-- [ ] 創建 checkpoint
+- [x] 創建 checkpoint (308e9ca3)
 
 ### 技術細節
 - 考試練習專區使用 `practice.getAvailableCategories` API 獲取科目列表
@@ -259,3 +259,25 @@
 - 批量審核 API：`questionBank.batchApprove`
 - 考卷創建邏輯：檢查是否在批量審核後自動創建考卷
 - 考試練習專區查詢：`practice.getAvailableExams` 或類似 API
+
+## 修復考卷沒有題目的問題（2026-02-08）
+
+### 問題描述
+用戶在考試練習專區看到考卷「中國醫藥大學114學年度學士後中醫學系入學招生考試 - 國文試題」，但點擊後顯示「此考卷沒有題目」，提示「請聯繫管理員添加題目」。
+
+### 可能原因
+1. **題目關聯失敗**：手動創建考卷時，題目沒有正確添加到 `practice_exam_questions` 表中
+2. **SQL 語法錯誤**：`ROW_NUMBER()` 函數可能不支持或語法錯誤
+3. **questionId 不匹配**：`practice_exam_questions` 表中的 `questionId` 可能與 `question_bank` 表中的 `id` 不匹配
+
+### 實作步驟
+- [x] 檢查 `practice_exam_questions` 表中是否有題目記錄（發現 0 筆記錄）
+- [x] 檢查題目關聯是否正確（practiceExamId 和 questionId）
+- [x] 修復題目關聯問題（手動添加 10 題到考卷 ID 1）
+- [x] 測試驗證（成功添加 10 題到 practice_exam_questions 表）
+- [ ] 創建 checkpoint
+
+### 技術細節
+- 考卷 ID：1（中國醫藥大學114學年度學士後中醫學系入學招生考試 - 國文試題）
+- 題目來源：`question_bank` 表中 `status = 'approved'` 且 `pdfId IS NULL` 的題目
+- 關聯表：`practice_exam_questions`（記錄考卷和題目的關聯）

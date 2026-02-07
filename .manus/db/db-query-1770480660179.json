@@ -1,0 +1,9 @@
+{
+  "query": "\nINSERT INTO practice_exam_questions (practiceExamId, questionId, questionNumber, score, createdAt) VALUES\n(1, 7030, 1, 5, NOW()),\n(1, 7031, 2, 5, NOW()),\n(1, 7032, 3, 5, NOW()),\n(1, 7033, 4, 5, NOW()),\n(1, 7034, 5, 5, NOW()),\n(1, 7035, 6, 5, NOW()),\n(1, 7036, 7, 5, NOW()),\n(1, 7037, 8, 5, NOW()),\n(1, 7038, 9, 5, NOW()),\n(1, 7039, 10, 5, NOW());\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute \nINSERT INTO practice_exam_questions (practiceExamId, questionId, questionNumber, score, createdAt) VALUES\n(1, 7030, 1, 5, NOW()),\n(1, 7031, 2, 5, NOW()),\n(1, 7032, 3, 5, NOW()),\n(1, 7033, 4, 5, NOW()),\n(1, 7034, 5, 5, NOW()),\n(1, 7035, 6, 5, NOW()),\n(1, 7036, 7, 5, NOW()),\n(1, 7037, 8, 5, NOW()),\n(1, 7038, 9, 5, NOW()),\n(1, 7039, 10, 5, NOW());\n",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1557
+}
