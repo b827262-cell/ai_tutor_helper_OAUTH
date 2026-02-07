@@ -85,21 +85,22 @@ function extractQuestions(fullText: string, subject: string): ParsedQuestion[] {
   console.log('[extractQuestions] 科目:', subject);
   console.log('[extractQuestions] 前 500 字元:', fullText.substring(0, 500));
 
-  // 檢測題號格式：中文數字（一、二、三）或阿拉伯數字（1. 2. 3.）
-  const hasChineseNumbers = /[一二三四五六七八九十百]+、/.test(fullText);
-  // 修改：移除 ^ 行首限制，使用 \n\d+ 匹配換行後的題號
-  const hasArabicNumbers = /\n\d+\.?\s/.test(fullText);
+  // 檢測題號格式：阿拉伯數字（1. 2. 3.）或中文數字（一、二、三）
+  // 修改：優先檢測阿拉伯數字格式，並且要求題號後面有選項或題目內容
+  const hasArabicNumbers = /(?:^|\n)(\d+)\.?\s+[^\n]+(?:\n\s*\([A-E]\)|\n\s*[A-E]\.)/m.test(fullText);
+  // 中文數字格式：要求題號後面有 <table> 標籤（高點考古題格式）
+  const hasChineseNumbers = /[一二三四五六七八九十百]+、[\s\S]+?<table>/.test(fullText);
   
   console.log('[extractQuestions] 題號格式檢測:');
-  console.log('  - 中文數字:', hasChineseNumbers);
   console.log('  - 阿拉伯數字:', hasArabicNumbers);
+  console.log('  - 中文數字:', hasChineseNumbers);
 
-  if (hasChineseNumbers) {
-    // 格式 1：中文數字題號 + HTML 表格（高點考古題格式）
-    return extractChineseNumberQuestions(fullText, subject);
-  } else if (hasArabicNumbers) {
-    // 格式 2：阿拉伯數字題號 + 選擇題格式（初等考試格式）
+  if (hasArabicNumbers) {
+    // 格式 1：阿拉伯數字題號 + 選擇題格式（初等考試格式）
     return extractArabicNumberQuestions(fullText, subject);
+  } else if (hasChineseNumbers) {
+    // 格式 2：中文數字題號 + HTML 表格（高點考古題格式）
+    return extractChineseNumberQuestions(fullText, subject);
   } else {
     console.warn('[extractQuestions] 無法識別題號格式');
     return [];
@@ -191,18 +192,19 @@ function extractArabicNumberQuestions(fullText: string, subject: string): Parsed
     groupMatches.push({ startNum, endNum, stemContent });
   }
   
-  // 匹配模式：\n數字. 題目內容 + 選項 (A)(B)(C)(D)(E)
-  // 支援兩種格式：
-  //   1. 有句點：「1. 題目...」
-  //   2. 無句點：「22 題目...」
-  // 使用 lookahead 匹配下一個題號或文末
-  const questionPattern = /\n+(\d+)\.?\s+([\s\S]+?)(?=\n+\d+\.?\s+|$)/g;
-
-  let match;
-  let matchCount = 0;
-  console.log('[extractArabicNumberQuestions] 開始正則匹配...');
+  // 使用分割策略：先用「\n數字. 」或「\n數字 」分割文字，然後處理每個區塊
+  console.log('[extractArabicNumberQuestions] 使用分割策略提取題目...');
+  // 支援兩種格式：「1. 」和「1 」
+  const parts = fullText.split(/\n(?=\d+\.?\s)/);
+  console.log(`[extractArabicNumberQuestions] 分割後的部分數量: ${parts.length}`);
   
-  while ((match = questionPattern.exec(fullText)) !== null) {
+  let matchCount = 0;
+  
+  for (const part of parts) {
+    // 支援兩種格式：「1. 」和「1 」
+    const match = part.match(/^(\d+)\.?\s+([\s\S]+)/);
+    if (!match) continue;
+    
     matchCount++;
     const questionNumber = match[1];
     const questionBlock = match[2].trim();
@@ -213,16 +215,18 @@ function extractArabicNumberQuestions(fullText: string, subject: string): Parsed
 
     // 提取題目內容（從開始到第一個選項之前）
     // 支援兩種格式：(A) 或 A.
+    // 修改：支援選項前的縮排（\s*）
     const contentMatch = questionBlock.match(/^([\s\S]+?)(?=\n\s*(?:\([A-E]\)|[A-E]\.\s))/s);
     const content = contentMatch ? contentMatch[1].trim() : questionBlock;
 
     // 提取選項（如果有）
     // 支援兩種格式：(A) 或 A.
-    const optionAMatch = questionBlock.match(/(?:\(A\)|A\.)\s*([^\n]+(?:\n(?!(?:\([B-E]\)|[B-E]\.\s))[^\n]+)*)/s);
-    const optionBMatch = questionBlock.match(/(?:\(B\)|B\.)\s*([^\n]+(?:\n(?!(?:\([C-E]\)|[C-E]\.\s))[^\n]+)*)/s);
-    const optionCMatch = questionBlock.match(/(?:\(C\)|C\.)\s*([^\n]+(?:\n(?!(?:\([D-E]\)|[D-E]\.\s))[^\n]+)*)/s);
-    const optionDMatch = questionBlock.match(/(?:\(D\)|D\.)\s*([^\n]+(?:\n(?!(?:\(E\)|E\.\s))[^\n]+)*)/s);
-    const optionEMatch = questionBlock.match(/(?:\(E\)|E\.)\s*([^\n]+)/s);
+    // 修改：支援選項前的縮排（\s*）
+    const optionAMatch = questionBlock.match(/(?:\n\s*)?(?:\(A\)|A\.)\s*([^\n]+(?:\n(?!\s*(?:\([B-E]\)|[B-E]\.\s))[^\n]+)*)/s);
+    const optionBMatch = questionBlock.match(/(?:\n\s*)?(?:\(B\)|B\.)\s*([^\n]+(?:\n(?!\s*(?:\([C-E]\)|[C-E]\.\s))[^\n]+)*)/s);
+    const optionCMatch = questionBlock.match(/(?:\n\s*)?(?:\(C\)|C\.)\s*([^\n]+(?:\n(?!\s*(?:\([D-E]\)|[D-E]\.\s))[^\n]+)*)/s);
+    const optionDMatch = questionBlock.match(/(?:\n\s*)?(?:\(D\)|D\.)\s*([^\n]+(?:\n(?!\s*(?:\(E\)|E\.\s))[^\n]+)*)/s);
+    const optionEMatch = questionBlock.match(/(?:\n\s*)?(?:\(E\)|E\.)\s*([^\n]+)/s);
 
     const optionA = optionAMatch ? optionAMatch[1].trim().replace(/^\s*/, '') : undefined;
     const optionB = optionBMatch ? optionBMatch[1].trim().replace(/^\s*/, '') : undefined;
