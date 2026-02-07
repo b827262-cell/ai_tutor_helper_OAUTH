@@ -456,3 +456,19 @@ Failed query: insert into exam_questions ... values (default, default, default, 
 - [ ] 重新上傳 JSON 檔案測試修復效果
 - [ ] 測試修復效果
 - [ ] 創建 checkpoint
+
+## 🔥🔥🔥🔥🔥 修復 AI 學習建議對話框的 TypeError 錯誤（2026-02-07）
+
+### 問題描述
+用戶點擊「AI 學習助教」按鈕後，對話框顯示題目和選項，但無法發送訊息，控制台出現錯誤：
+```
+TypeError: $(a) is not a function
+at index-CCTq-xZ__Js:183:40926
+```
+
+### 實作步驟
+- [x] 檢查 ExamPractice.tsx 中 AI 對話框的實作
+- [x] 定位錯誤發生的具體位置：routers.ts 第 6485 行調用了不存在的函數 db.getExamQuestionById
+- [x] 修復 TypeError 錯誤：將 db.getExamQuestionById 改為 db.getQuestionById
+- [x] 測試 AI 對話功能是否正常運作：所有測試通過 (3/3)
+- [ ] 創建 checkpoint

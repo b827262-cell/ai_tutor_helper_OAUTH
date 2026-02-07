@@ -6482,7 +6482,7 @@ ${pdf.extractedContent.substring(0, 3000)}
         );
 
         // 獲取題目詳情（用於提供給 AI 作為上下文）
-        const question = await db.getExamQuestionById(input.questionId);
+        const question = await db.getQuestionById(input.questionId);
         if (!question) {
           throw new Error("題目不存在");
         }
