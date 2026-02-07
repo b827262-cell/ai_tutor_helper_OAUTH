@@ -2096,7 +2096,7 @@ export async function listQuestionsFromBank(filters?: {
           D: q.optionD,
         }, // 將獨立欄位轉換為 options JSON
         type: q.questionType, // 保持 type 欄位
-        questionNumberInPdf: q.id.toString(), // 使用 id 作為題號
+        questionNumberInPdf: q.questionNumberInPdf || q.id.toString(), // 優先使用 questionNumberInPdf，否則使用 id
       }));
     }
   }

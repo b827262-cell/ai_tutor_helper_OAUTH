@@ -1,0 +1,35 @@
+{
+  "query": "SELECT id, questionNumberInPdf, questionText FROM exam_questions ORDER BY id DESC LIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, questionNumberInPdf, questionText FROM exam_questions ORDER BY id DESC LIMIT 5;",
+  "rows": [
+    {
+      "id": "270271",
+      "questionNumberInPdf": "NULL",
+      "questionText": "Which of the following can we infer from the passage?"
+    },
+    {
+      "id": "270270",
+      "questionNumberInPdf": "NULL",
+      "questionText": "According to the passage, which of the following statements about a geriatrician is NOT true?"
+    },
+    {
+      "id": "270269",
+      "questionNumberInPdf": "NULL",
+      "questionText": "According to the passage, which of the following is NOT a geriatrician's treatment?"
+    },
+    {
+      "id": "270268",
+      "questionNumberInPdf": "NULL",
+      "questionText": "Which of the following can best describe the tone of the passage?"
+    },
+    {
+      "id": "270267",
+      "questionNumberInPdf": "NULL",
+      "questionText": "What is the main idea of this passage?"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tquestionNumberInPdf\tquestionText\n270271\tNULL\tWhich of the following can we infer from the passage?\n270270\tNULL\tAccording to the passage, which of the following statements about a geriatrician is NOT true?\n270269\tNULL\tAccording to the passage, which of the following is NOT a geriatrician's treatment?\n270268\tNULL\tWhich of the following can best describe the tone of the passage?\n270267\tNULL\tWhat is the main idea of this passage?\n",
+  "stderr": "",
+  "execution_time_ms": 1520
+}

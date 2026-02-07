@@ -177,7 +177,9 @@ export function QuestionSelector({
                 />
                 <div className="flex-1">
                   <div className="flex items-center gap-2 mb-2">
-                    <span className="text-sm font-medium">#{question.id}</span>
+                    <span className="text-sm font-medium">
+                      {question.questionNumberInPdf ? `第 ${question.questionNumberInPdf} 題` : `#${question.id}`}
+                    </span>
                     <span className="text-xs px-2 py-1 bg-primary/10 text-primary rounded">
                       {question.questionType === "single_choice" && "單選題"}
                       {question.questionType === "multiple_choice" && "複選題"}
