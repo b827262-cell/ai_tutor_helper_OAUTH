@@ -4736,6 +4736,9 @@ ${answerTextContent}
         const pdfIds = [...new Set(questions.map(q => q.pdfId).filter(Boolean))];
         
         // 如果所有題目都來自同一個 PDF，且這個 PDF 的所有題目都已審核，則自動創建考卷
+        // 或者如果所有題目的 pdfId 都為 NULL，也嘗試創建考卷
+        const allPdfIdsNull = questions.every(q => q.pdfId === null);
+        
         if (pdfIds.length === 1 && pdfIds[0]) {
           const pdfId = pdfIds[0];
           
@@ -4780,6 +4783,51 @@ ${answerTextContent}
                   examTitle: pdf.title,
                 };
               }
+            }
+          }
+        } else if (allPdfIdsNull && questions.length > 0) {
+          // 所有題目的 pdfId 都為 NULL，根據 category 創建考卷
+          const categories = [...new Set(questions.map(q => q.category).filter(Boolean))];
+          
+          if (categories.length === 1 && categories[0]) {
+            const category = categories[0];
+            
+            // 檢查這個 category 的所有題目是否都已審核
+            const allCategoryQuestions = questions.filter(q => q.category === category);
+            const allApproved = allCategoryQuestions.every(q => q.status === "approved");
+            
+            if (allApproved && allCategoryQuestions.length > 0) {
+              // 檢查是否已經存在考卷（根據 title 判斷）
+              const examTitle = category;
+              
+              // 創建考卷
+              const examData = {
+                title: examTitle,
+                description: category,
+                category: category,
+                subject: "國文", // 預設科目
+                year: new Date().getFullYear(),
+                timeLimit: 60, // 預設 60 分鐘
+                totalScore: allCategoryQuestions.length * 5, // 每題 5 分
+                totalQuestions: allCategoryQuestions.length,
+                status: "published" as const,
+              };
+              
+              const examId = await db.createPracticeExam(examData);
+              
+              // 添加題目到考卷
+              const questionIds = allCategoryQuestions.map(q => q.id);
+              await db.batchAddQuestionsToPracticeExam(examId, questionIds);
+              
+              console.log(`[批次審核] 自動創建考卷（pdfId 為 NULL）：${examTitle}，共 ${allCategoryQuestions.length} 題`);
+              
+              return { 
+                success: true, 
+                count: input.ids.length,
+                examCreated: true,
+                examId,
+                examTitle,
+              };
             }
           }
         }
@@ -5243,6 +5291,9 @@ ${pdf.extractedContent.substring(0, 3000)}
         const pdfIds = [...new Set(questions.map(q => q.pdfId).filter(Boolean))];
         
         // 如果所有題目都來自同一個 PDF，且這個 PDF 的所有題目都已審核，則自動創建考卷
+        // 或者如果所有題目的 pdfId 都為 NULL，也嘗試創建考卷
+        const allPdfIdsNull = questions.every(q => q.pdfId === null);
+        
         if (pdfIds.length === 1 && pdfIds[0]) {
           const pdfId = pdfIds[0];
           
@@ -5287,6 +5338,51 @@ ${pdf.extractedContent.substring(0, 3000)}
                   examTitle: pdf.title,
                 };
               }
+            }
+          }
+        } else if (allPdfIdsNull && questions.length > 0) {
+          // 所有題目的 pdfId 都為 NULL，根據 category 創建考卷
+          const categories = [...new Set(questions.map(q => q.category).filter(Boolean))];
+          
+          if (categories.length === 1 && categories[0]) {
+            const category = categories[0];
+            
+            // 檢查這個 category 的所有題目是否都已審核
+            const allCategoryQuestions = questions.filter(q => q.category === category);
+            const allApproved = allCategoryQuestions.every(q => q.status === "approved");
+            
+            if (allApproved && allCategoryQuestions.length > 0) {
+              // 檢查是否已經存在考卷（根據 title 判斷）
+              const examTitle = category;
+              
+              // 創建考卷
+              const examData = {
+                title: examTitle,
+                description: category,
+                category: category,
+                subject: "國文", // 預設科目
+                year: new Date().getFullYear(),
+                timeLimit: 60, // 預設 60 分鐘
+                totalScore: allCategoryQuestions.length * 5, // 每題 5 分
+                totalQuestions: allCategoryQuestions.length,
+                status: "published" as const,
+              };
+              
+              const examId = await db.createPracticeExam(examData);
+              
+              // 添加題目到考卷
+              const questionIds = allCategoryQuestions.map(q => q.id);
+              await db.batchAddQuestionsToPracticeExam(examId, questionIds);
+              
+              console.log(`[批次審核] 自動創建考卷（pdfId 為 NULL）：${examTitle}，共 ${allCategoryQuestions.length} 題`);
+              
+              return { 
+                success: true, 
+                count: input.ids.length,
+                examCreated: true,
+                examId,
+                examTitle,
+              };
             }
           }
         }

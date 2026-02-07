@@ -1,0 +1,45 @@
+{
+  "query": "\nSELECT id, pdfId, status, category, question \nFROM question_bank \nWHERE question LIKE '%下列選項中%' \nLIMIT 5;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute \nSELECT id, pdfId, status, category, question \nFROM question_bank \nWHERE question LIKE '%下列選項中%' \nLIMIT 5;\n",
+  "rows": [
+    {
+      "id": "120001",
+      "pdfId": "420001",
+      "status": "pending",
+      "category": "law",
+      "question": "下列選項中,沒有錯別字的是:"
+    },
+    {
+      "id": "120031",
+      "pdfId": "420001",
+      "status": "pending",
+      "category": "law",
+      "question": "詞的下片,使用的藥名,有「當歸」、「遠至(志)」、「櫻桃」、「菊花」、「回鄉(茴香)」等。下列選項中,對詩中藥名與其象徵意涵的解讀,何者正確?"
+    },
+    {
+      "id": "120051",
+      "pdfId": "420002",
+      "status": "pending",
+      "category": "law",
+      "question": "下列選項中,沒有錯別字的是:"
+    },
+    {
+      "id": "120081",
+      "pdfId": "420002",
+      "status": "pending",
+      "category": "law",
+      "question": "詞的下片,使用的藥名,有「當歸」、「遠至(志)」、「櫻桃」、「菊花」、「回鄉(茴香)」等。下列選項中,對詩中藥名與其象徵意涵的解讀,何者正確?"
+    },
+    {
+      "id": "120101",
+      "pdfId": "420003",
+      "status": "pending",
+      "category": "law",
+      "question": "下列選項中,沒有錯別字的是:"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tpdfId\tstatus\tcategory\tquestion\n120001\t420001\tpending\tlaw\t下列選項中,沒有錯別字的是:\n120031\t420001\tpending\tlaw\t詞的下片,使用的藥名,有「當歸」、「遠至(志)」、「櫻桃」、「菊花」、「回鄉(茴香)」等。下列選項中,對詩中藥名與其象徵意涵的解讀,何者正確?\n120051\t420002\tpending\tlaw\t下列選項中,沒有錯別字的是:\n120081\t420002\tpending\tlaw\t詞的下片,使用的藥名,有「當歸」、「遠至(志)」、「櫻桃」、「菊花」、「回鄉(茴香)」等。下列選項中,對詩中藥名與其象徵意涵的解讀,何者正確?\n120101\t420003\tpending\tlaw\t下列選項中,沒有錯別字的是:\n",
+  "stderr": "",
+  "execution_time_ms": 1605
+}

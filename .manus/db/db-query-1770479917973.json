@@ -1,0 +1,80 @@
+{
+  "query": "\nSELECT id, pdfId, status, category, reviewedAt \nFROM question_bank \nWHERE status = 'approved' \nORDER BY reviewedAt DESC \nLIMIT 10;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute \nSELECT id, pdfId, status, category, reviewedAt \nFROM question_bank \nWHERE status = 'approved' \nORDER BY reviewedAt DESC \nLIMIT 10;\n",
+  "rows": [
+    {
+      "id": "540148",
+      "pdfId": "600041",
+      "status": "approved",
+      "category": "學士後中醫學系",
+      "reviewedAt": "2026-02-07 15:53:13"
+    },
+    {
+      "id": "540142",
+      "pdfId": "600041",
+      "status": "approved",
+      "category": "學士後中醫學系",
+      "reviewedAt": "2026-02-07 15:53:13"
+    },
+    {
+      "id": "540147",
+      "pdfId": "600041",
+      "status": "approved",
+      "category": "學士後中醫學系",
+      "reviewedAt": "2026-02-07 15:53:13"
+    },
+    {
+      "id": "540144",
+      "pdfId": "600041",
+      "status": "approved",
+      "category": "學士後中醫學系",
+      "reviewedAt": "2026-02-07 15:53:13"
+    },
+    {
+      "id": "540141",
+      "pdfId": "600041",
+      "status": "approved",
+      "category": "學士後中醫學系",
+      "reviewedAt": "2026-02-07 15:53:13"
+    },
+    {
+      "id": "540140",
+      "pdfId": "600041",
+      "status": "approved",
+      "category": "學士後中醫學系",
+      "reviewedAt": "2026-02-07 15:53:13"
+    },
+    {
+      "id": "540146",
+      "pdfId": "600041",
+      "status": "approved",
+      "category": "學士後中醫學系",
+      "reviewedAt": "2026-02-07 15:53:13"
+    },
+    {
+      "id": "540145",
+      "pdfId": "600041",
+      "status": "approved",
+      "category": "學士後中醫學系",
+      "reviewedAt": "2026-02-07 15:53:13"
+    },
+    {
+      "id": "540143",
+      "pdfId": "600041",
+      "status": "approved",
+      "category": "學士後中醫學系",
+      "reviewedAt": "2026-02-07 15:53:13"
+    },
+    {
+      "id": "540149",
+      "pdfId": "600041",
+      "status": "approved",
+      "category": "學士後中醫學系",
+      "reviewedAt": "2026-02-07 15:53:13"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tpdfId\tstatus\tcategory\treviewedAt\n540148\t600041\tapproved\t學士後中醫學系\t2026-02-07 15:53:13\n540142\t600041\tapproved\t學士後中醫學系\t2026-02-07 15:53:13\n540147\t600041\tapproved\t學士後中醫學系\t2026-02-07 15:53:13\n540144\t600041\tapproved\t學士後中醫學系\t2026-02-07 15:53:13\n540141\t600041\tapproved\t學士後中醫學系\t2026-02-07 15:53:13\n540140\t600041\tapproved\t學士後中醫學系\t2026-02-07 15:53:13\n540146\t600041\tapproved\t學士後中醫學系\t2026-02-07 15:53:13\n540145\t600041\tapproved\t學士後中醫學系\t2026-02-07 15:53:13\n540143\t600041\tapproved\t學士後中醫學系\t2026-02-07 15:53:13\n540149\t600041\tapproved\t學士後中醫學系\t2026-02-07 15:53:13\n",
+  "stderr": "",
+  "execution_time_ms": 1539
+}

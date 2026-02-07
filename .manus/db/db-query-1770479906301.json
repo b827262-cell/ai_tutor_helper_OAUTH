@@ -1,0 +1,115 @@
+{
+  "query": "\nSELECT pdfId, COUNT(*) as count, status \nFROM question_bank \nWHERE status = 'approved' \nGROUP BY pdfId, status;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute \nSELECT pdfId, COUNT(*) as count, status \nFROM question_bank \nWHERE status = 'approved' \nGROUP BY pdfId, status;\n",
+  "rows": [
+    {
+      "pdfId": "540055",
+      "count": "1",
+      "status": "approved"
+    },
+    {
+      "pdfId": "480008",
+      "count": "50",
+      "status": "approved"
+    },
+    {
+      "pdfId": "360001",
+      "count": "5",
+      "status": "approved"
+    },
+    {
+      "pdfId": "480003",
+      "count": "153",
+      "status": "approved"
+    },
+    {
+      "pdfId": "480005",
+      "count": "270",
+      "status": "approved"
+    },
+    {
+      "pdfId": "540050",
+      "count": "1",
+      "status": "approved"
+    },
+    {
+      "pdfId": "480011",
+      "count": "24",
+      "status": "approved"
+    },
+    {
+      "pdfId": "480009",
+      "count": "45",
+      "status": "approved"
+    },
+    {
+      "pdfId": "480007",
+      "count": "150",
+      "status": "approved"
+    },
+    {
+      "pdfId": "480004",
+      "count": "150",
+      "status": "approved"
+    },
+    {
+      "pdfId": "480002",
+      "count": "78",
+      "status": "approved"
+    },
+    {
+      "pdfId": "450001",
+      "count": "45",
+      "status": "approved"
+    },
+    {
+      "pdfId": "600041",
+      "count": "50",
+      "status": "approved"
+    },
+    {
+      "pdfId": "450003",
+      "count": "160",
+      "status": "approved"
+    },
+    {
+      "pdfId": "360002",
+      "count": "12",
+      "status": "approved"
+    },
+    {
+      "pdfId": "8",
+      "count": "23",
+      "status": "approved"
+    },
+    {
+      "pdfId": "450002",
+      "count": "50",
+      "status": "approved"
+    },
+    {
+      "pdfId": "90003",
+      "count": "50",
+      "status": "approved"
+    },
+    {
+      "pdfId": "480006",
+      "count": "150",
+      "status": "approved"
+    },
+    {
+      "pdfId": "480010",
+      "count": "40",
+      "status": "approved"
+    },
+    {
+      "pdfId": "480001",
+      "count": "150",
+      "status": "approved"
+    }
+  ],
+  "messages": [],
+  "stdout": "pdfId\tcount\tstatus\n540055\t1\tapproved\n480008\t50\tapproved\n360001\t5\tapproved\n480003\t153\tapproved\n480005\t270\tapproved\n540050\t1\tapproved\n480011\t24\tapproved\n480009\t45\tapproved\n480007\t150\tapproved\n480004\t150\tapproved\n480002\t78\tapproved\n450001\t45\tapproved\n600041\t50\tapproved\n450003\t160\tapproved\n360002\t12\tapproved\n8\t23\tapproved\n450002\t50\tapproved\n90003\t50\tapproved\n480006\t150\tapproved\n480010\t40\tapproved\n480001\t150\tapproved\n",
+  "stderr": "",
+  "execution_time_ms": 1572
+}

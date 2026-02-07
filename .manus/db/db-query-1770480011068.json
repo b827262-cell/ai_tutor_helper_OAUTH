@@ -1,0 +1,9 @@
+{
+  "query": "\nINSERT INTO practice_exam_questions (practiceExamId, questionId, questionNumber, score, createdAt)\nSELECT 1, id, ROW_NUMBER() OVER (ORDER BY id), 5, NOW()\nFROM question_bank\nWHERE status = 'approved' AND pdfId IS NULL\nORDER BY id\nLIMIT 10;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute \nINSERT INTO practice_exam_questions (practiceExamId, questionId, questionNumber, score, createdAt)\nSELECT 1, id, ROW_NUMBER() OVER (ORDER BY id), 5, NOW()\nFROM question_bank\nWHERE status = 'approved' AND pdfId IS NULL\nORDER BY id\nLIMIT 10;\n",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1526
+}
