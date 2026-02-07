@@ -2085,8 +2085,19 @@ export async function listQuestionsFromBank(filters?: {
         query = query.where(and(...conditions)) as any;
       }
       const results = await query;
-      // examQuestions 表的題目已經按順序排列，直接返回
-      return results;
+      // examQuestions 表的題目已經按順序排列，轉換欄位名稱以保持一致性
+      return results.map(q => ({
+        ...q,
+        question: q.questionText, // 將 questionText 轉換為 question
+        options: {
+          A: q.optionA,
+          B: q.optionB,
+          C: q.optionC,
+          D: q.optionD,
+        }, // 將獨立欄位轉換為 options JSON
+        type: q.questionType, // 保持 type 欄位
+        questionNumberInPdf: q.id.toString(), // 使用 id 作為題號
+      }));
     }
   }
 

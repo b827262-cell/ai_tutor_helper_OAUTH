@@ -729,9 +729,9 @@ export default function ExamQuestions() {
             
             // 檢查是否成功提取題目
             if (extractResult.success && extractResult.previewQuestions && extractResult.previewQuestions.length > 0) {
-              // 批次上傳（多個檔案）：自動保存，不顯示預覽對話框
-              if (jsonFiles.length > 1) {
-                console.log(`[ExamQuestions] 批次上傳模式，自動保存 ${extractResult.previewQuestions.length} 道題目`);
+              // 批次上傳（多個檔案或題目數量 <= 2）：自動保存，不顯示預覽對話框
+              if (jsonFiles.length > 1 || extractResult.previewQuestions.length <= 2) {
+                console.log(`[ExamQuestions] 批次上傳模式（檔案數量: ${jsonFiles.length}, 題目數量: ${extractResult.previewQuestions.length}），自動保存`);
                 try {
                   await saveExtractedQuestionsMutation.mutateAsync({
                     pdfId: uploadResult.id,
@@ -746,8 +746,8 @@ export default function ExamQuestions() {
                   toast.error(`[${i+1}/${jsonFiles.length}] ${jsonFile.name} 保存失敗`);
                 }
               } else {
-                // 單檔上傳：顯示預覽對話框，由用戶手動保存
-                console.log(`[ExamQuestions] 單檔上傳模式，等待用戶確認後保存`);
+                // 單檔上傳且題目數量 > 2：顯示預覽對話框，由用戶手動保存
+                console.log(`[ExamQuestions] 單檔上傳模式（題目數量 > 2），等待用戶確認後保存`);
                 successCount++;
                 toast.success(`${jsonFile.name} 拆解完成（${extractResult.previewQuestions.length} 道題目），請在預覽對話框中確認後保存`);
               }
