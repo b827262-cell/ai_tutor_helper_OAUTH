@@ -1344,15 +1344,42 @@ export default function Practice() {
                         <span>{question.questionText}</span>
                       </div>
                       
+                      {/* 題目圖片 */}
+                      {question.stemImage && (
+                        <div className="mt-2">
+                          <img 
+                            src={question.stemImage} 
+                            alt="題目圖片" 
+                            className="max-w-full h-auto rounded-lg border border-border"
+                          />
+                        </div>
+                      )}
+                      
                       {/* 選項 */}
                       {options.length > 0 && (
-                        <div className="space-y-1">
-                          {options.map((option, index) => (
-                            <div key={index} className="text-sm text-muted-foreground flex items-start gap-2">
-                              <span className="font-medium min-w-[20px]">{option.label}.</span>
-                              <span>{option.text}</span>
-                            </div>
-                          ))}
+                        <div className="space-y-2">
+                          {options.map((option, index) => {
+                            const imageKey = `option${option.label}Image` as keyof typeof question;
+                            const optionImage = question[imageKey];
+                            
+                            return (
+                              <div key={index} className="text-sm text-muted-foreground">
+                                <div className="flex items-start gap-2">
+                                  <span className="font-medium min-w-[20px]">{option.label}.</span>
+                                  <span>{option.text}</span>
+                                </div>
+                                {optionImage && (
+                                  <div className="ml-6 mt-1">
+                                    <img 
+                                      src={optionImage as string} 
+                                      alt={`選項 ${option.label} 圖片`} 
+                                      className="max-w-full h-auto rounded border border-border"
+                                    />
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
                         </div>
                       )}
                     </div>
