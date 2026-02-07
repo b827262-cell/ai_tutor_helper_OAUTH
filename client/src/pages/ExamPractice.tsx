@@ -336,6 +336,31 @@ export default function Practice() {
     }
   };
 
+  // 清理 HTML 標籤並提取圖片 URL
+  const cleanHtmlAndExtractImages = (html: string): { text: string; images: string[] } => {
+    if (!html) return { text: '', images: [] };
+    
+    // 提取圖片 URL
+    const images: string[] = [];
+    const imgRegex = /<img[^>]+src=["']([^"']+)["'][^>]*>/gi;
+    let match;
+    while ((match = imgRegex.exec(html)) !== null) {
+      images.push(match[1]);
+    }
+    
+    // 移除所有 HTML 標籤
+    const text = html
+      .replace(/<[^>]+>/g, '') // 移除所有 HTML 標籤
+      .replace(/&nbsp;/g, ' ') // 替換非斷空格
+      .replace(/&lt;/g, '<') // 解碼 HTML 實體
+      .replace(/&gt;/g, '>')
+      .replace(/&amp;/g, '&')
+      .replace(/&quot;/g, '"')
+      .trim();
+    
+    return { text, images };
+  };
+
   // 清除對話記錄
   const handleClearConversation = async () => {
     if (!aiDialogQuestionId) return;
@@ -1356,14 +1381,21 @@ export default function Practice() {
                 const question = questions.find(q => q.id === aiDialogQuestionId);
                 if (!question) return null;
                 
-                // 將 optionA/B/C/D/E 轉換為 options 陣列
+                // 清理題目文字並提取圖片
+                const { text: questionText, images: questionImages } = cleanHtmlAndExtractImages(question.questionText || '');
+                
+                // 將 optionA/B/C/D/E 轉換為 options 陣列，並清理 HTML 標籤
                 const options = [
-                  { label: 'A', text: question.optionA },
-                  { label: 'B', text: question.optionB },
-                  { label: 'C', text: question.optionC },
-                  { label: 'D', text: question.optionD },
-                  { label: 'E', text: question.optionE },
-                ].filter(opt => opt.text);
+                  { label: 'A', text: question.optionA, image: question.optionAImage },
+                  { label: 'B', text: question.optionB, image: question.optionBImage },
+                  { label: 'C', text: question.optionC, image: question.optionCImage },
+                  { label: 'D', text: question.optionD, image: question.optionDImage },
+                  { label: 'E', text: question.optionE, image: question.optionEImage },
+                ].filter(opt => opt.text).map(opt => ({
+                  ...opt,
+                  cleanText: cleanHtmlAndExtractImages(opt.text || '').text,
+                  images: cleanHtmlAndExtractImages(opt.text || '').images,
+                }));
                 
                 return (
                   <div className="p-4 bg-muted/30 border-b border-border">
@@ -1380,17 +1412,27 @@ export default function Practice() {
                       {/* 題目 */}
                       <div className="text-sm text-foreground">
                         <span className="font-medium">題目：</span>
-                        <span>{question.questionText}</span>
+                        <span>{questionText}</span>
                       </div>
                       
-                      {/* 題目圖片 */}
-                      {question.stemImage && (
-                        <div className="mt-2">
-                          <img 
-                            src={question.stemImage} 
-                            alt="題目圖片" 
-                            className="max-w-full h-auto rounded-lg border border-border"
-                          />
+                      {/* 題目圖片（優先顯示 stemImage，如果沒有則顯示從 HTML 提取的圖片） */}
+                      {(question.stemImage || questionImages.length > 0) && (
+                        <div className="mt-2 space-y-2">
+                          {question.stemImage && (
+                            <img 
+                              src={question.stemImage} 
+                              alt="題目圖片" 
+                              className="max-w-full h-auto rounded-lg border border-border"
+                            />
+                          )}
+                          {!question.stemImage && questionImages.map((imgUrl, idx) => (
+                            <img 
+                              key={idx}
+                              src={imgUrl} 
+                              alt={`題目圖片 ${idx + 1}`} 
+                              className="max-w-full h-auto rounded-lg border border-border"
+                            />
+                          ))}
                         </div>
                       )}
                       
@@ -1398,22 +1440,30 @@ export default function Practice() {
                       {options.length > 0 && (
                         <div className="space-y-2">
                           {options.map((option, index) => {
-                            const imageKey = `option${option.label}Image` as keyof typeof question;
-                            const optionImage = question[imageKey];
-                            
                             return (
                               <div key={index} className="text-sm text-muted-foreground">
                                 <div className="flex items-start gap-2">
                                   <span className="font-medium min-w-[20px]">{option.label}.</span>
-                                  <span>{option.text}</span>
+                                  <span>{option.cleanText}</span>
                                 </div>
-                                {optionImage && (
-                                  <div className="ml-6 mt-1">
-                                    <img 
-                                      src={optionImage as string} 
-                                      alt={`選項 ${option.label} 圖片`} 
-                                      className="max-w-full h-auto rounded border border-border"
-                                    />
+                                {/* 顯示選項圖片（優先顯示 image 欄位,如果沒有則顯示從 HTML 提取的圖片） */}
+                                {(option.image || option.images.length > 0) && (
+                                  <div className="ml-6 mt-1 space-y-1">
+                                    {option.image && (
+                                      <img 
+                                        src={option.image as string} 
+                                        alt={`選項 ${option.label} 圖片`} 
+                                        className="max-w-full h-auto rounded border border-border"
+                                      />
+                                    )}
+                                    {!option.image && option.images.map((imgUrl, imgIdx) => (
+                                      <img 
+                                        key={imgIdx}
+                                        src={imgUrl} 
+                                        alt={`選項 ${option.label} 圖片 ${imgIdx + 1}`} 
+                                        className="max-w-full h-auto rounded border border-border"
+                                      />
+                                    ))}
                                   </div>
                                 )}
                               </div>
