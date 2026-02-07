@@ -1,0 +1,40 @@
+{
+  "query": "SHOW TABLES LIKE '%exam%';",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SHOW TABLES LIKE '%exam%';",
+  "rows": [
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%exam%)": "exam_categories"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%exam%)": "exam_download_history"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%exam%)": "exam_questions"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%exam%)": "exam_subjects"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%exam%)": "gaodian_exams"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%exam%)": "graduate_exam_downloads"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%exam%)": "graduate_exams"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%exam%)": "past_exam_papers"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%exam%)": "practice_exam_questions"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%exam%)": "practice_exams"
+    }
+  ],
+  "messages": [],
+  "stdout": "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%exam%)\nexam_categories\nexam_download_history\nexam_questions\nexam_subjects\ngaodian_exams\ngraduate_exam_downloads\ngraduate_exams\npast_exam_papers\npractice_exam_questions\npractice_exams\n",
+  "stderr": "",
+  "execution_time_ms": 1669
+}

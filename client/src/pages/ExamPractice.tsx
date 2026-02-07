@@ -314,9 +314,17 @@ export default function Practice() {
         timestamp: Date.now(),
       };
       setAiMessages(prev => [...prev, aiMessage]);
-    } catch (error) {
+    } catch (error: any) {
       console.error('發送訊息失敗:', error);
-      toast.error('發送訊息失敗');
+      
+      // 檢查是否是 401 未登入錯誤
+      if (error?.data?.code === 'UNAUTHORIZED' || error?.message?.includes('login')) {
+        toast.error('請先登入後再使用 AI 學習助教');
+        // 移除用戶添加的訊息，因為發送失敗
+        setAiMessages(prev => prev.slice(0, -1));
+      } else {
+        toast.error('發送訊息失敗，請稍後再試');
+      }
     } finally {
       setIsAiLoading(false);
     }
@@ -341,9 +349,17 @@ export default function Practice() {
         const defaultQuestion = `請幫我分析這道題目，我的答案是 ${userAnswer?.answer || '未作答'}，請提供學習建議和解題思路。`;
         await handleSendAIMessage(question.id, defaultQuestion);
       }
-    } catch (error) {
+    } catch (error: any) {
       console.error('加載對話記錄失敗:', error);
-      toast.error('加載對話記錄失敗');
+      
+      // 檢查是否是 401 未登入錯誤
+      if (error?.data?.code === 'UNAUTHORIZED' || error?.message?.includes('login')) {
+        toast.error('請先登入後再使用 AI 學習助教');
+        setShowAIDialog(false); // 關閉對話框
+      } else {
+        toast.error('加載對話記錄失敗，請稍後再試');
+        setAiMessages([]); // 清空訊息列表
+      }
     }
   };
 
