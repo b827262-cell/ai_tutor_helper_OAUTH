@@ -1,0 +1,15 @@
+{
+  "query": "\nSELECT COUNT(*) as total, MIN(id) as min_id, MAX(id) as max_id \nFROM question_bank \nWHERE status = 'approved' AND category = '中國醫藥大學114學年度學士後中醫學系入學招生考試 - 國文試題';\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute \nSELECT COUNT(*) as total, MIN(id) as min_id, MAX(id) as max_id \nFROM question_bank \nWHERE status = 'approved' AND category = '中國醫藥大學114學年度學士後中醫學系入學招生考試 - 國文試題';\n",
+  "rows": [
+    {
+      "total": "0",
+      "min_id": "NULL",
+      "max_id": "NULL"
+    }
+  ],
+  "messages": [],
+  "stdout": "total\tmin_id\tmax_id\n0\tNULL\tNULL\n",
+  "stderr": "",
+  "execution_time_ms": 1703
+}

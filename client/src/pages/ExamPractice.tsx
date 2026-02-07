@@ -160,6 +160,12 @@ export default function Practice() {
     { practiceExamId: selectedPaperId! },
     { enabled: !!selectedPaperId }
   );
+  
+  // 調試：打印 selectedPaperId 和 allQuestions
+  useEffect(() => {
+    console.log("[ExamPractice] selectedPaperId:", selectedPaperId);
+    console.log("[ExamPractice] allQuestions:", allQuestions);
+  }, [selectedPaperId, allQuestions]);
 
   // 使用全部題目（後端已過濾只保留選擇題）
   const questions = allQuestions;
@@ -1446,9 +1452,9 @@ export default function Practice() {
                       {/* 選項 */}
                       {options.length > 0 && (
                         <div className="space-y-2">
-                          {options.map((option, index) => {
+                          {options.map((option) => {
                             return (
-                              <div key={index} className="text-sm text-muted-foreground">
+                              <div key={option.label} className="text-sm text-muted-foreground">
                                 <div className="flex items-start gap-2">
                                   <span className="font-medium min-w-[20px]">{option.label}.</span>
                                   <span>{option.cleanText}</span>

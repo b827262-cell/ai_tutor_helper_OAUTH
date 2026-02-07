@@ -1,0 +1,40 @@
+{
+  "query": "\nSELECT id, type, JSON_LENGTH(options) as options_count, options FROM question_bank ORDER BY id DESC LIMIT 5;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute \nSELECT id, type, JSON_LENGTH(options) as options_count, options FROM question_bank ORDER BY id DESC LIMIT 5;\n",
+  "rows": [
+    {
+      "id": "540189",
+      "type": "multiple_choice",
+      "options_count": "4",
+      "options": "{\"A\": \"太陽\", \"B\": \"月亮\", \"C\": \"星星\", \"D\": \"烏鴉\"}"
+    },
+    {
+      "id": "540188",
+      "type": "multiple_choice",
+      "options_count": "4",
+      "options": "{\"A\": \"高山流水\", \"B\": \"流魚出聽，六馬仰秣\", \"C\": \"下里巴人\", \"D\": \"舞幽壑之潛蛟，泣孤舟之嫠婦\"}"
+    },
+    {
+      "id": "540187",
+      "type": "multiple_choice",
+      "options_count": "4",
+      "options": "{\"A\": \"象形\", \"B\": \"指事\", \"C\": \"形聲\", \"D\": \"會意\"}"
+    },
+    {
+      "id": "540186",
+      "type": "multiple_choice",
+      "options_count": "4",
+      "options": "{\"A\": \"阿舒已「二八」，懶惰故無匹\", \"B\": \"六六雁行連「八九」，只等金雞消息\", \"C\": \"「三五」之夜，明月半牆，桂影斑駁\", \"D\": \"蓋予所至，比好遊者尚不能「十一」\"}"
+    },
+    {
+      "id": "540185",
+      "type": "multiple_choice",
+      "options_count": "4",
+      "options": "{\"A\": \"甲丁\", \"B\": \"乙丙\", \"C\": \"丙丁\", \"D\": \"甲乙\"}"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttype\toptions_count\toptions\n540189\tmultiple_choice\t4\t{\"A\": \"太陽\", \"B\": \"月亮\", \"C\": \"星星\", \"D\": \"烏鴉\"}\n540188\tmultiple_choice\t4\t{\"A\": \"高山流水\", \"B\": \"流魚出聽，六馬仰秣\", \"C\": \"下里巴人\", \"D\": \"舞幽壑之潛蛟，泣孤舟之嫠婦\"}\n540187\tmultiple_choice\t4\t{\"A\": \"象形\", \"B\": \"指事\", \"C\": \"形聲\", \"D\": \"會意\"}\n540186\tmultiple_choice\t4\t{\"A\": \"阿舒已「二八」，懶惰故無匹\", \"B\": \"六六雁行連「八九」，只等金雞消息\", \"C\": \"「三五」之夜，明月半牆，桂影斑駁\", \"D\": \"蓋予所至，比好遊者尚不能「十一」\"}\n540185\tmultiple_choice\t4\t{\"A\": \"甲丁\", \"B\": \"乙丙\", \"C\": \"丙丁\", \"D\": \"甲乙\"}\n",
+  "stderr": "",
+  "execution_time_ms": 1617
+}

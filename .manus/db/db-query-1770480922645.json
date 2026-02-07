@@ -1,0 +1,80 @@
+{
+  "query": "\nSELECT pq.practiceExamId, pq.questionId, pq.questionNumber, qb.id as question_bank_id, qb.type\nFROM practice_exam_questions pq\nLEFT JOIN question_bank qb ON pq.questionId = qb.id\nWHERE pq.practiceExamId = 1;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute \nSELECT pq.practiceExamId, pq.questionId, pq.questionNumber, qb.id as question_bank_id, qb.type\nFROM practice_exam_questions pq\nLEFT JOIN question_bank qb ON pq.questionId = qb.id\nWHERE pq.practiceExamId = 1;\n",
+  "rows": [
+    {
+      "practiceExamId": "1",
+      "questionId": "7030",
+      "questionNumber": "1",
+      "question_bank_id": "NULL",
+      "type": "NULL"
+    },
+    {
+      "practiceExamId": "1",
+      "questionId": "7031",
+      "questionNumber": "2",
+      "question_bank_id": "NULL",
+      "type": "NULL"
+    },
+    {
+      "practiceExamId": "1",
+      "questionId": "7032",
+      "questionNumber": "3",
+      "question_bank_id": "NULL",
+      "type": "NULL"
+    },
+    {
+      "practiceExamId": "1",
+      "questionId": "7033",
+      "questionNumber": "4",
+      "question_bank_id": "NULL",
+      "type": "NULL"
+    },
+    {
+      "practiceExamId": "1",
+      "questionId": "7034",
+      "questionNumber": "5",
+      "question_bank_id": "NULL",
+      "type": "NULL"
+    },
+    {
+      "practiceExamId": "1",
+      "questionId": "7035",
+      "questionNumber": "6",
+      "question_bank_id": "NULL",
+      "type": "NULL"
+    },
+    {
+      "practiceExamId": "1",
+      "questionId": "7036",
+      "questionNumber": "7",
+      "question_bank_id": "NULL",
+      "type": "NULL"
+    },
+    {
+      "practiceExamId": "1",
+      "questionId": "7037",
+      "questionNumber": "8",
+      "question_bank_id": "NULL",
+      "type": "NULL"
+    },
+    {
+      "practiceExamId": "1",
+      "questionId": "7038",
+      "questionNumber": "9",
+      "question_bank_id": "NULL",
+      "type": "NULL"
+    },
+    {
+      "practiceExamId": "1",
+      "questionId": "7039",
+      "questionNumber": "10",
+      "question_bank_id": "NULL",
+      "type": "NULL"
+    }
+  ],
+  "messages": [],
+  "stdout": "practiceExamId\tquestionId\tquestionNumber\tquestion_bank_id\ttype\n1\t7030\t1\tNULL\tNULL\n1\t7031\t2\tNULL\tNULL\n1\t7032\t3\tNULL\tNULL\n1\t7033\t4\tNULL\tNULL\n1\t7034\t5\tNULL\tNULL\n1\t7035\t6\tNULL\tNULL\n1\t7036\t7\tNULL\tNULL\n1\t7037\t8\tNULL\tNULL\n1\t7038\t9\tNULL\tNULL\n1\t7039\t10\tNULL\tNULL\n",
+  "stderr": "",
+  "execution_time_ms": 1600
+}

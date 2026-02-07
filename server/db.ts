@@ -3799,7 +3799,10 @@ export async function getPracticeExamQuestions(practiceExamId: number) {
       .where(eq(practiceExamQuestions.practiceExamId, practiceExamId))
       .orderBy(asc(practiceExamQuestions.questionNumber));
 
-    console.log("[getPracticeExamQuestions] questions.length:", questions.length);
+    console.log("[getPracticeExamQuestions] Raw questions.length:", questions.length);
+    if (questions.length > 0) {
+      console.log("[getPracticeExamQuestions] First raw question:", JSON.stringify(questions[0], null, 2));
+    }
     
     // 將 options JSON 拆解為 optionA, optionB 等欄位（前端相容）
     const formattedQuestions = questions
@@ -3827,9 +3830,7 @@ export async function getPracticeExamQuestions(practiceExamId: number) {
           optionE: options?.E || null,
           questionType,
         };
-      })
-      // 過濾掉申論題和填空題，只保留選擇題（單選和複選）
-      .filter(q => q.questionType === 'single' || q.questionType === 'multiple');
+      });
     
     if (formattedQuestions.length > 0) {
       console.log("[getPracticeExamQuestions] first question:", JSON.stringify(formattedQuestions[0], null, 2));
