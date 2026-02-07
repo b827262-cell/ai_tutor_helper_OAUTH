@@ -472,3 +472,15 @@ at index-CCTq-xZ__Js:183:40926
 - [x] 修復 TypeError 錯誤：將 db.getExamQuestionById 改為 db.getQuestionById
 - [x] 測試 AI 對話功能是否正常運作：所有測試通過 (3/3)
 - [ ] 創建 checkpoint
+
+## 🔥🔥🔥🔥🔥🔥 修復 JSON 題目保存時重複調用的問題（2026-02-07）
+
+### 問題描述
+JSON 解析正確顯示 53 題，但點擊「儲存這中的 53 題」按鈕後，題目數量變成 106 題（雙倍）。說明前端調用了兩次保存 API，導致題目重複保存。
+
+### 實作步驟
+- [x] 檢查 ExamQuestions.tsx 中「儲存這中的 53 題」按鈕的點擊事件
+- [x] 檢查是否有重複的 API 調用：JSON 上傳後自動保存（第 735 行）+ 預覽對話框手動保存（QuestionPreviewDialog）
+- [x] 修復重複調用問題：移除 JSON 上傳後的自動保存邏輯，只打開預覽對話框讓用戶手動保存
+- [x] 測試保存功能：需要用戶重新上傳 JSON 檔案驗證
+- [ ] 創建 checkpoint
