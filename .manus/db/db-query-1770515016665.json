@@ -1,0 +1,18 @@
+{
+  "query": "SELECT id, title, description, category, subject, year FROM practice_exams WHERE id = 150001;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, title, description, category, subject, year FROM practice_exams WHERE id = 150001;",
+  "rows": [
+    {
+      "id": "150001",
+      "title": "中國醫藥大學114學年度學士後中醫學系入學招生考試 - 國文試題",
+      "description": "114年後中醫國文考題",
+      "category": "後中醫",
+      "subject": "國文",
+      "year": "114"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttitle\tdescription\tcategory\tsubject\tyear\n150001\t中國醫藥大學114學年度學士後中醫學系入學招生考試 - 國文試題\t114年後中醫國文考題\t後中醫\t國文\t114\n",
+  "stderr": "",
+  "execution_time_ms": 1624
+}

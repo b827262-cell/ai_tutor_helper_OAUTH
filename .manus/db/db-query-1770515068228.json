@@ -1,0 +1,70 @@
+{
+  "query": "SELECT id, pdfId, category, status FROM question_bank WHERE id BETWEEN 570001 AND 570050 LIMIT 10;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, pdfId, category, status FROM question_bank WHERE id BETWEEN 570001 AND 570050 LIMIT 10;",
+  "rows": [
+    {
+      "id": "570001",
+      "pdfId": "630001",
+      "category": "學士後中醫學系",
+      "status": "approved"
+    },
+    {
+      "id": "570002",
+      "pdfId": "630001",
+      "category": "學士後中醫學系",
+      "status": "approved"
+    },
+    {
+      "id": "570003",
+      "pdfId": "630001",
+      "category": "學士後中醫學系",
+      "status": "approved"
+    },
+    {
+      "id": "570004",
+      "pdfId": "630001",
+      "category": "學士後中醫學系",
+      "status": "approved"
+    },
+    {
+      "id": "570005",
+      "pdfId": "630001",
+      "category": "學士後中醫學系",
+      "status": "approved"
+    },
+    {
+      "id": "570006",
+      "pdfId": "630001",
+      "category": "學士後中醫學系",
+      "status": "approved"
+    },
+    {
+      "id": "570007",
+      "pdfId": "630001",
+      "category": "學士後中醫學系",
+      "status": "approved"
+    },
+    {
+      "id": "570008",
+      "pdfId": "630001",
+      "category": "學士後中醫學系",
+      "status": "approved"
+    },
+    {
+      "id": "570009",
+      "pdfId": "630001",
+      "category": "學士後中醫學系",
+      "status": "approved"
+    },
+    {
+      "id": "570010",
+      "pdfId": "630001",
+      "category": "學士後中醫學系",
+      "status": "approved"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tpdfId\tcategory\tstatus\n570001\t630001\t學士後中醫學系\tapproved\n570002\t630001\t學士後中醫學系\tapproved\n570003\t630001\t學士後中醫學系\tapproved\n570004\t630001\t學士後中醫學系\tapproved\n570005\t630001\t學士後中醫學系\tapproved\n570006\t630001\t學士後中醫學系\tapproved\n570007\t630001\t學士後中醫學系\tapproved\n570008\t630001\t學士後中醫學系\tapproved\n570009\t630001\t學士後中醫學系\tapproved\n570010\t630001\t學士後中醫學系\tapproved\n",
+  "stderr": "",
+  "execution_time_ms": 1648
+}

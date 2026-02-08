@@ -1,0 +1,9 @@
+{
+  "query": "UPDATE practice_exams \nSET title = '114 年中國醫藥大學後中醫 - 國文', \n    description = '中國醫藥大學114學年度學士後中醫學系入學招生考試 - 國文試題'\nWHERE id = 150001;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute UPDATE practice_exams \nSET title = '114 年中國醫藥大學後中醫 - 國文', \n    description = '中國醫藥大學114學年度學士後中醫學系入學招生考試 - 國文試題'\nWHERE id = 150001;",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1612
+}

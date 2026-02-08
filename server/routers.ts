@@ -36,6 +36,89 @@ import { ibrainPackageRouter } from "./routers/ibrainPackage";
 import { learningResourcesRouter } from "./routers/learningResources";
 import { parseQuestionsFromJson, isValidQuestionJson, extractTitleFromJson } from "./jsonQuestionParser";
 
+// ==================== 輔助函數 ====================
+
+/**
+ * 標題簡化函數：將長標題轉換為簡化格式
+ * 例如：「中國醫藥大學114學年度學士後中醫學系入學招生考試 - 國文試題」
+ * 簡化為：「114 年中國醫藥大學後中醫 - 國文」
+ */
+function simplifyExamTitle(fullTitle: string): string {
+  // 提取年度（例如：114、113）
+  const yearMatch = fullTitle.match(/(\d{3})\s*學年度/);
+  const year = yearMatch ? yearMatch[1] : "";
+  
+  // 提取學校名稱（去掉「大學」、「學院」等後綴）
+  let school = "";
+  const schoolPatterns = [
+    /(中國醫藥大學)/,
+    /(台灣大學)/,
+    /(清華大學)/,
+    /(交通大學)/,
+    /(成功大學)/,
+    /([\u4e00-\u9fa5]+)大學/,
+    /([\u4e00-\u9fa5]+)學院/,
+  ];
+  
+  for (const pattern of schoolPatterns) {
+    const match = fullTitle.match(pattern);
+    if (match) {
+      school = match[1].replace(/大學|學院/, "");
+      break;
+    }
+  }
+  
+  // 提取系所或考試類型（例如：後中醫、轉學考、研究所）
+  let examType = "";
+  const examTypePatterns = [
+    /(後中醫)/,
+    /(學士後中醫)/,
+    /(轉學考)/,
+    /(研究所)/,
+    /(碩士班)/,
+    /([\u4e00-\u9fa5]+系)/,
+    /([\u4e00-\u9fa5]+所)/,
+  ];
+  
+  for (const pattern of examTypePatterns) {
+    const match = fullTitle.match(pattern);
+    if (match) {
+      examType = match[1];
+      break;
+    }
+  }
+  
+  // 提取科目（例如：國文、英文、數學）
+  let subject = "";
+  const subjectPatterns = [
+    /[–-]\s*([\u4e00-\u9fa5]+)試題/,
+    /[–-]\s*([\u4e00-\u9fa5]+)$/,
+    /科目[:：]\s*([\u4e00-\u9fa5]+)/,
+  ];
+  
+  for (const pattern of subjectPatterns) {
+    const match = fullTitle.match(pattern);
+    if (match) {
+      subject = match[1];
+      break;
+    }
+  }
+  
+  // 組合簡化標題
+  const parts = [];
+  if (year) parts.push(`${year} 年`);
+  if (school) parts.push(school);
+  if (examType) parts.push(examType);
+  if (subject) parts.push(`- ${subject}`);
+  
+  // 如果無法提取資訊，返回原標題
+  if (parts.length === 0) {
+    return fullTitle;
+  }
+  
+  return parts.join(" ");
+}
+
 export const appRouter = router({
   system: systemRouter,
   
@@ -4754,10 +4837,13 @@ ${answerTextContent}
               const existingExam = await db.getPracticeExamByPdfId(pdfId);
               
               if (!existingExam) {
+                // 簡化標題
+                const simplifiedTitle = simplifyExamTitle(pdf.title);
+                
                 // 創建考卷
                 const examData = {
-                  title: pdf.title,
-                  description: pdf.category || "",
+                  title: simplifiedTitle,
+                  description: pdf.title, // 完整標題保存在 description 中
                   subject: pdf.category || "國文",
                   year: pdf.year || new Date().getFullYear(),
                   duration: 60, // 預設 60 分鐘
@@ -4773,14 +4859,14 @@ ${answerTextContent}
                 const questionIds = allPdfQuestions.map(q => q.id);
                 await db.batchAddQuestionsToPracticeExam(examId, questionIds);
                 
-                console.log(`[批次審核] 自動創建考卷：${pdf.title}，共 ${allPdfQuestions.length} 題`);
+                console.log(`[批次審核] 自動創建考卷：${simplifiedTitle}（原標題：${pdf.title}），共 ${allPdfQuestions.length} 題`);
                 
                 return { 
                   success: true, 
                   count: input.ids.length,
                   examCreated: true,
                   examId,
-                  examTitle: pdf.title,
+                  examTitle: simplifiedTitle,
                 };
               }
             }
