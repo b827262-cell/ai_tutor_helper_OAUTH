@@ -652,6 +652,11 @@ export const questionBank = mysqlTable("question_bank", {
   tags: json("tags"), // 標籤（JSON 格式）
   difficulty: mysqlEnum("difficulty", ["easy", "medium", "hard"]).default("medium").notNull(), // 難度
   
+  // 來源資訊（從《年份 學校 系所》標記中提取）
+  examYear: varchar("examYear", { length: 10 }), // 考試年份（例如：103、106、107）
+  examSchool: varchar("examSchool", { length: 100 }), // 學校（例如：中央、中興、淡江）
+  examDepartment: varchar("examDepartment", { length: 100 }), // 系所（例如：財金、統計）
+  
   // 審核狀態
   status: mysqlEnum("status", ["pending", "approved", "rejected"]).default("pending").notNull(), // 審核狀態
   validationStatus: mysqlEnum("validationStatus", ["valid", "incomplete", "needs_review"]).default("needs_review").notNull(), // 驗證狀態

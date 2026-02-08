@@ -3162,6 +3162,9 @@ ${answerTextContent}
               questionAnalysis: z.string().optional(),
               keyPoints: z.string().optional(),
               explanation: z.string().optional(),
+              examYear: z.string().optional(),
+              examSchool: z.string().optional(),
+              examDepartment: z.string().optional(),
             })
           ),
         })
@@ -3254,6 +3257,9 @@ ${answerTextContent}
               questionAnalysis: q.questionAnalysis || "",
               keyPoints: q.keyPoints || "",
               category: q.category || pdf.category || "未分類",
+              examYear: q.examYear || "",
+              examSchool: q.examSchool || "",
+              examDepartment: q.examDepartment || "",
               difficulty: "medium" as const,
               status: "pending" as const,
               validationStatus: q.validationStatus,

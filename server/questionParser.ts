@@ -67,6 +67,19 @@ export async function parseQuestionsFromImages(imageUrls: string[], text?: strin
    - 題號必須連續，不要重複或跳號
    - 如果 PDF 有多頁，題號應該跨頁連續
 
+1.5. **來源標記識別**（極度重要！）：
+   - **格式**：《年份 學校簡稱 系所簡稱》
+   - **位置**：通常出現在題號之後、題目內容之前
+   - **範例**：
+     * 《113 北科工管》 → examYear: "113", examSchool: "北科", examDepartment: "工管"
+     * 《112 中正財金》 → examYear: "112", examSchool: "中正", examDepartment: "財金"
+     * 《110 成大統研》 → examYear: "110", examSchool: "成大", examDepartment: "統研"
+     * 《109 台科企研》 → examYear: "109", examSchool: "台科", examDepartment: "企研"
+   - **提取規則**：
+     * 如果找到來源標記，請將年份、學校、系所分別填入 examYear、examSchool、examDepartment 欄位
+     * 如果沒有找到，這三個欄位留空
+     * 保留原始簡稱，不要轉換成全名（例如：北科不要轉成台北科技大學）
+
 2. **題目類型判斷**：
    - single_choice：單選題（只有一個正確答案）
    - multiple_choice：複選題（有多個正確答案）
@@ -184,6 +197,9 @@ export async function parseQuestionsFromImages(imageUrls: string[], text?: strin
       "explanation": "在家看電視不是公民參與的方式",
       "questionAnalysis": "",
       "examPointReference": "",
+      "examYear": "113",
+      "examSchool": "北科",
+      "examDepartment": "工管",
       "score": 2,
       "hasImage": false,
       "imageDescription": "",
@@ -279,6 +295,9 @@ export async function parseQuestionsFromImages(imageUrls: string[], text?: strin
                     explanation: { type: "string" },
                     questionAnalysis: { type: "string" },
                     examPointReference: { type: "string" },
+                    examYear: { type: "string" },
+                    examSchool: { type: "string" },
+                    examDepartment: { type: "string" },
                     score: { type: "number" },
                     hasImage: { type: "boolean" },
                     imageDescription: { type: "string" },
@@ -468,6 +487,9 @@ export async function parseQuestionsFromText(text: string): Promise<ParseResult>
                     explanation: { type: "string" },
                     questionAnalysis: { type: "string" },
                     examPointReference: { type: "string" },
+                    examYear: { type: "string" },
+                    examSchool: { type: "string" },
+                    examDepartment: { type: "string" },
                     score: { type: "number" },
                     hasImage: { type: "boolean" },
                     imageDescription: { type: "string" },

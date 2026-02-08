@@ -1,0 +1,9 @@
+{
+  "query": "\nALTER TABLE question_bank \nADD COLUMN examYear VARCHAR(10),\nADD COLUMN examSchool VARCHAR(100),\nADD COLUMN examDepartment VARCHAR(100);\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute \nALTER TABLE question_bank \nADD COLUMN examYear VARCHAR(10),\nADD COLUMN examSchool VARCHAR(100),\nADD COLUMN examDepartment VARCHAR(100);\n",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 4078
+}
