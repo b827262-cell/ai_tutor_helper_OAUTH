@@ -6745,11 +6745,8 @@ ${pdf.extractedContent.substring(0, 3000)}
           throw new Error("題目不存在");
         }
 
-        // 添加學生的訊息到對話記錄
-        await db.addMessageToLearningConversation(conversation.id, {
-          role: "user",
-          content: input.userMessage,
-        });
+        // 注釋：不再自動保存到資料庫，改由前端維護對話歷史
+        // 如果需要保存，請使用 saveConversation API
 
         // 構建給 AI 的提示詞（包含題目資訊）
         // 根據是否有標準答案，採用不同的教學策略

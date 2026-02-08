@@ -555,3 +555,24 @@
 - 前端使用 shadcn/ui 的 Tabs 組件實現視圖切換
 - 考卷列表使用 Card 組件顯示
 - 題目列表使用現有的對話紀錄列表 UI
+
+## 🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥 最新需求（2026-02-08）：修復 /student/exam 頁面的 conversation is not defined 錯誤
+
+### 問題描述
+用戶在 `/student/exam` 頁面發送訊息時出現錯誤：
+- Error 1: 發送訊息失敗: conversation is not defined
+- Error 2: [API Mutation Error] conversation is not defined
+
+### 實作步驟
+- [x] 檢查 /student/exam 頁面的代碼
+- [x] 找到 conversation 變數未定義的位置（routers.ts 第 6749 行）
+- [x] 修復 conversation 變數定義問題（移除未定義的變數使用）
+- [ ] 測試驗證並創建 checkpoint
+
+### 問題根源
+在 routers.ts 的 `askQuestion` API（第 6721 行）中，第 6749 行嘗試使用 `conversation.id`，但 `conversation` 變數在這個作用域中沒有定義。
+
+根據第 6733 行的註釋：「不再自動保存到資料庫，改由前端維護對話歷史」，這段代碼應該被移除。
+
+### 修復方案
+移除第 6748-6752 行的代碼，並添加註釋說明如果需要保存對話，請使用 `saveConversation` API。
