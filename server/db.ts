@@ -6367,6 +6367,145 @@ export async function searchLearningConversations(
 }
 
 /**
+ * 獲取討論過的考卷列表（按考卷分組）
+ */
+export async function getDiscussedExams(userId: number) {
+  const db = await getDb();
+  if (!db) return [];
+
+  // 查詢所有對話記錄，關聯題目和考卷
+  const results = await db
+    .select({
+      conversationId: questionLearningConversations.id,
+      questionId: questionLearningConversations.questionId,
+      updatedAt: questionLearningConversations.updatedAt,
+      // 題目資訊
+      questionText: questionBank.question,
+      // 考卷資訊（通過 practice_exam_questions 關聯）
+      practiceExamId: practiceExamQuestions.practiceExamId,
+    })
+    .from(questionLearningConversations)
+    .leftJoin(
+      questionBank,
+      eq(questionLearningConversations.questionId, questionBank.id)
+    )
+    .leftJoin(
+      practiceExamQuestions,
+      eq(questionBank.id, practiceExamQuestions.questionId)
+    )
+    .where(eq(questionLearningConversations.userId, userId))
+    .orderBy(desc(questionLearningConversations.updatedAt));
+
+  // 按考卷分組
+  const examMap = new Map<number, {
+    examId: number;
+    questionCount: number;
+    lastDiscussedAt: Date;
+    conversationIds: number[];
+  }>();
+
+  for (const row of results) {
+    if (!row.practiceExamId) continue; // 跳過沒有考卷的題目
+
+    const existing = examMap.get(row.practiceExamId);
+    if (existing) {
+      existing.questionCount++;
+      existing.conversationIds.push(row.conversationId);
+      if (row.updatedAt > existing.lastDiscussedAt) {
+        existing.lastDiscussedAt = row.updatedAt;
+      }
+    } else {
+      examMap.set(row.practiceExamId, {
+        examId: row.practiceExamId,
+        questionCount: 1,
+        lastDiscussedAt: row.updatedAt,
+        conversationIds: [row.conversationId],
+      });
+    }
+  }
+
+  // 獲取考卷詳細資訊
+  const examIds = Array.from(examMap.keys());
+  if (examIds.length === 0) return [];
+
+  const exams = await db
+    .select()
+    .from(practiceExams)
+    .where(inArray(practiceExams.id, examIds));
+
+  // 組合結果
+  return exams.map((exam) => {
+    const stats = examMap.get(exam.id)!;
+    return {
+      examId: exam.id,
+      examTitle: exam.title,
+      examSubject: exam.subject,
+      examYear: exam.year,
+      questionCount: stats.questionCount,
+      lastDiscussedAt: stats.lastDiscussedAt,
+    };
+  }).sort((a, b) => b.lastDiscussedAt.getTime() - a.lastDiscussedAt.getTime());
+}
+
+/**
+ * 獲取特定考卷的對話列表
+ */
+export async function getExamConversations(
+  userId: number,
+  examId: number
+) {
+  const db = await getDb();
+  if (!db) return [];
+
+  // 查詢該考卷的所有題目 ID
+  const examQuestions = await db
+    .select({ questionId: practiceExamQuestions.questionId })
+    .from(practiceExamQuestions)
+    .where(eq(practiceExamQuestions.practiceExamId, examId));
+
+  const questionIds = examQuestions.map((q) => q.questionId);
+  if (questionIds.length === 0) return [];
+
+  // 查詢這些題目的對話記錄
+  const conversations = await db
+    .select({
+      id: questionLearningConversations.id,
+      questionId: questionLearningConversations.questionId,
+      messages: questionLearningConversations.messages,
+      notes: questionLearningConversations.notes,
+      createdAt: questionLearningConversations.createdAt,
+      updatedAt: questionLearningConversations.updatedAt,
+      // 題目資訊
+      questionText: questionBank.question,
+      questionNumber: questionBank.questionNumberInPdf,
+    })
+    .from(questionLearningConversations)
+    .leftJoin(
+      questionBank,
+      eq(questionLearningConversations.questionId, questionBank.id)
+    )
+    .where(
+      and(
+        eq(questionLearningConversations.userId, userId),
+        inArray(questionLearningConversations.questionId, questionIds)
+      )
+    )
+    .orderBy(desc(questionLearningConversations.updatedAt));
+
+  // 格式化結果
+  return conversations.map((c) => ({
+    id: c.id,
+    questionId: c.questionId,
+    questionText: c.questionText || "（題目已刪除）",
+    questionNumber: c.questionNumber || "?",
+    messageCount: Array.isArray(c.messages) ? c.messages.length : 0,
+    hasNotes: !!c.notes,
+    lastMessageTime: c.updatedAt,
+    createdAt: c.createdAt,
+  }));
+}
+
+/**
  * 更新學習對話記錄的訊息（替換所有訊息）
  */
 export async function updateLearningConversationMessages(

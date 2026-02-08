@@ -7061,6 +7061,28 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
           success: true,
         };
       }),
+
+    // 獲取討論過的考卷列表（按考卷分組）
+    getDiscussedExams: protectedProcedure
+      .query(async ({ ctx }) => {
+        const exams = await db.getDiscussedExams(ctx.user.id);
+        return exams;
+      }),
+
+    // 獲取特定考卷的對話列表
+    getExamConversations: protectedProcedure
+      .input(
+        z.object({
+          examId: z.number(),
+        })
+      )
+      .query(async ({ ctx, input }) => {
+        const conversations = await db.getExamConversations(
+          ctx.user.id,
+          input.examId
+        );
+        return conversations;
+      }),
   }),
   
   // ==================== 知識庫 API（別名，支援本地端 GUI） ====================

@@ -5,25 +5,43 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
-import { MessageCircle, Trash2, Edit3, Save, X, Search, Calendar, BookOpen, FileText } from "lucide-react";
+import { MessageCircle, Trash2, Edit3, Save, X, Search, Calendar, BookOpen, FileText, List, Grid } from "lucide-react";
 import { Streamdown } from "streamdown";
 import { RichTextRenderer } from "@/components/RichTextRenderer";
 
 export default function ConversationHistory() {
+  const [viewMode, setViewMode] = useState<"timeline" | "exams">("timeline");
   const [searchKeyword, setSearchKeyword] = useState("");
   const [selectedConversationId, setSelectedConversationId] = useState<number | null>(null);
+  const [selectedExamId, setSelectedExamId] = useState<number | null>(null);
   const [showDetailDialog, setShowDetailDialog] = useState(false);
   const [isEditingNotes, setIsEditingNotes] = useState(false);
   const [notes, setNotes] = useState("");
 
-  // 查詢對話紀錄列表
-  const { data: conversations, refetch: refetchConversations } = trpc.questionLearning.searchConversations.useQuery({
-    keyword: searchKeyword || undefined,
-    timeRange: "all",
-    limit: 50,
-    offset: 0,
-  });
+  // 查詢對話紀錄列表（按時間排序）
+  const { data: conversations, refetch: refetchConversations } = trpc.questionLearning.searchConversations.useQuery(
+    {
+      keyword: searchKeyword || undefined,
+      timeRange: "all",
+      limit: 50,
+      offset: 0,
+    },
+    { enabled: viewMode === "timeline" }
+  );
+
+  // 查詢討論過的考卷列表
+  const { data: discussedExams, refetch: refetchExams } = trpc.questionLearning.getDiscussedExams.useQuery(
+    undefined,
+    { enabled: viewMode === "exams" }
+  );
+
+  // 查詢特定考卷的對話列表
+  const { data: examConversations, refetch: refetchExamConversations } = trpc.questionLearning.getExamConversations.useQuery(
+    { examId: selectedExamId! },
+    { enabled: !!selectedExamId }
+  );
 
   // 查詢對話詳情
   const { data: conversationDetail, refetch: refetchDetail } = trpc.questionLearning.getConversationDetail.useQuery(
@@ -97,70 +115,200 @@ export default function ConversationHistory() {
           <p className="text-gray-600">查看您與 AI 的所有學習對話</p>
         </div>
 
-        {/* 搜尋欄 */}
-        <div className="mb-6">
-          <div className="relative">
-            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
-            <Input
-              type="text"
-              placeholder="搜尋題目或對話內容..."
-              value={searchKeyword}
-              onChange={(e) => setSearchKeyword(e.target.value)}
-              className="pl-10 py-6 text-lg"
-            />
-          </div>
-        </div>
+        {/* 視圖切換 */}
+        <Tabs value={viewMode} onValueChange={(v) => setViewMode(v as "timeline" | "exams")} className="mb-6">
+          <TabsList className="grid w-full max-w-md grid-cols-2">
+            <TabsTrigger value="timeline" className="flex items-center gap-2">
+              <List className="w-4 h-4" />
+              按時間排序
+            </TabsTrigger>
+            <TabsTrigger value="exams" className="flex items-center gap-2">
+              <Grid className="w-4 h-4" />
+              按考卷分組
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
 
-        {/* 對話紀錄列表 */}
-        <div className="space-y-4">
-          {conversations && conversations.length > 0 ? (
-            conversations.map((conv) => (
-              <Card
-                key={conv.id}
-                className="p-6 hover:shadow-lg transition-shadow cursor-pointer border-l-4 border-l-blue-500"
-                onClick={() => handleSelectConversation(conv.id)}
-              >
-                <div className="flex items-start justify-between">
-                  <div className="flex-1">
-                    <div className="flex items-center gap-2 mb-2">
-                      <MessageCircle className="w-5 h-5 text-blue-600" />
+        {/* 搜尋欄（只在時間排序視圖顯示） */}
+        {viewMode === "timeline" && (
+          <div className="mb-6">
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
+              <Input
+                type="text"
+                placeholder="搜尋題目或對話內容..."
+                value={searchKeyword}
+                onChange={(e) => setSearchKeyword(e.target.value)}
+                className="pl-10 py-6 text-lg"
+              />
+            </div>
+          </div>
+        )}
+
+        {/* 對話紀錄列表（按時間排序） */}
+        {viewMode === "timeline" && (
+          <div className="space-y-4">
+            {conversations && conversations.length > 0 ? (
+              conversations.map((conv) => (
+                <Card
+                  key={conv.id}
+                  className="p-6 hover:shadow-lg transition-shadow cursor-pointer border-l-4 border-l-blue-500"
+                  onClick={() => handleSelectConversation(conv.id)}
+                >
+                  <div className="flex items-start justify-between">
+                    <div className="flex-1">
+                      <div className="flex items-center gap-2 mb-2">
+                        <MessageCircle className="w-5 h-5 text-blue-600" />
                       <h3 className="font-semibold text-lg text-gray-900">
-                        第 {conv.questionNumberInPdf} 題
+                        第 {conv.questionNumber || "?"} 題
                       </h3>
-                    </div>
-                    <p className="text-gray-700 mb-3 line-clamp-2">{conv.questionText}</p>
-                    <div className="flex items-center gap-4 text-sm text-gray-500">
-                      <div className="flex items-center gap-1">
-                        <Calendar className="w-4 h-4" />
-                        <span>{new Date(conv.updatedAt).toLocaleDateString("zh-TW")}</span>
                       </div>
-                      <div className="flex items-center gap-1">
-                        <MessageCircle className="w-4 h-4" />
-                        <span>{(conv.messages as any[])?.length || 0} 則訊息</span>
+                      <p className="text-gray-700 mb-3 line-clamp-2">{conv.questionText}</p>
+                      <div className="flex items-center gap-4 text-sm text-gray-500">
+                        <div className="flex items-center gap-1">
+                          <Calendar className="w-4 h-4" />
+                          <span>{new Date(conv.lastMessageTime).toLocaleDateString("zh-TW")}</span>
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <MessageCircle className="w-4 h-4" />
+                          <span>{conv.messageCount} 則訊息</span>
+                        </div>
+                      </div>
+                    </div>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleSelectConversation(conv.id);
+                      }}
+                    >
+                      <FileText className="w-5 h-5" />
+                    </Button>
+                  </div>
+                </Card>
+              ))
+            ) : (
+              <Card className="p-12 text-center">
+                <MessageCircle className="w-16 h-16 text-gray-300 mx-auto mb-4" />
+                <p className="text-gray-500 text-lg">還沒有保存的對話紀錄</p>
+                <p className="text-gray-400 mt-2">在考試練習中與 AI 對話後，點擊「保存此次對話」即可保存</p>
+              </Card>
+            )}
+          </div>
+        )}
+
+        {/* 討論過的考卷列表（按考卷分組） */}
+        {viewMode === "exams" && !selectedExamId && (
+          <div className="space-y-4">
+            {discussedExams && discussedExams.length > 0 ? (
+              discussedExams.map((exam) => (
+                <Card
+                  key={exam.examId}
+                  className="p-6 hover:shadow-lg transition-shadow cursor-pointer border-l-4 border-l-purple-500"
+                  onClick={() => setSelectedExamId(exam.examId)}
+                >
+                  <div className="flex items-start justify-between">
+                    <div className="flex-1">
+                      <div className="flex items-center gap-2 mb-2">
+                        <BookOpen className="w-5 h-5 text-purple-600" />
+                        <h3 className="font-semibold text-lg text-gray-900">
+                          {exam.examTitle}
+                        </h3>
+                      </div>
+                      <p className="text-gray-700 mb-3">{exam.examSubject}</p>
+                      <div className="flex items-center gap-4 text-sm text-gray-500">
+                        <div className="flex items-center gap-1">
+                          <Calendar className="w-4 h-4" />
+                          <span>最後討論：{new Date(exam.lastDiscussedAt).toLocaleDateString("zh-TW")}</span>
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <MessageCircle className="w-4 h-4" />
+                          <span>{exam.questionCount} 道題目</span>
+                        </div>
                       </div>
                     </div>
                   </div>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleSelectConversation(conv.id);
-                    }}
-                  >
-                    <FileText className="w-5 h-5" />
-                  </Button>
-                </div>
+                </Card>
+              ))
+            ) : (
+              <Card className="p-12 text-center">
+                <BookOpen className="w-16 h-16 text-gray-300 mx-auto mb-4" />
+                <p className="text-gray-500 text-lg">還沒有討論過任何考卷</p>
+                <p className="text-gray-400 mt-2">在考試練習中與 AI 對話後，點擊「保存此次對話」即可保存</p>
               </Card>
-            ))
-          ) : (
-            <Card className="p-12 text-center">
-              <MessageCircle className="w-16 h-16 text-gray-300 mx-auto mb-4" />
-              <p className="text-gray-500 text-lg">還沒有保存的對話紀錄</p>
-              <p className="text-gray-400 mt-2">在考試練習中與 AI 對話後，點擊「保存此次對話」即可保存</p>
-            </Card>
-          )}
-        </div>
+            )}
+          </div>
+        )}
+
+        {/* 考卷內的題目列表 */}
+        {viewMode === "exams" && selectedExamId && (
+          <div>
+            {/* 返回按鈕 */}
+            <Button
+              variant="outline"
+              onClick={() => setSelectedExamId(null)}
+              className="mb-4"
+            >
+              ← 返回考卷列表
+            </Button>
+
+            <div className="space-y-4">
+              {examConversations && examConversations.length > 0 ? (
+                examConversations.map((conv) => (
+                  <Card
+                    key={conv.id}
+                    className="p-6 hover:shadow-lg transition-shadow cursor-pointer border-l-4 border-l-green-500"
+                    onClick={() => handleSelectConversation(conv.id)}
+                  >
+                    <div className="flex items-start justify-between">
+                      <div className="flex-1">
+                        <div className="flex items-center gap-2 mb-2">
+                          <MessageCircle className="w-5 h-5 text-green-600" />
+                          <h3 className="font-semibold text-lg text-gray-900">
+                            第 {conv.questionNumber} 題
+                          </h3>
+                        </div>
+                        <p className="text-gray-700 mb-3 line-clamp-2">{conv.questionText}</p>
+                        <div className="flex items-center gap-4 text-sm text-gray-500">
+                          <div className="flex items-center gap-1">
+                            <Calendar className="w-4 h-4" />
+                            <span>{new Date(conv.lastMessageTime).toLocaleDateString("zh-TW")}</span>
+                          </div>
+                          <div className="flex items-center gap-1">
+                            <MessageCircle className="w-4 h-4" />
+                            <span>{conv.messageCount} 則訊息</span>
+                          </div>
+                          {conv.hasNotes && (
+                            <div className="flex items-center gap-1 text-blue-600">
+                              <FileText className="w-4 h-4" />
+                              <span>有筆記</span>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleSelectConversation(conv.id);
+                        }}
+                      >
+                        <FileText className="w-5 h-5" />
+                      </Button>
+                    </div>
+                  </Card>
+                ))
+              ) : (
+                <Card className="p-12 text-center">
+                  <MessageCircle className="w-16 h-16 text-gray-300 mx-auto mb-4" />
+                  <p className="text-gray-500 text-lg">這個考卷還沒有對話紀錄</p>
+                </Card>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* 對話詳情 Dialog */}
         <Dialog open={showDetailDialog} onOpenChange={setShowDetailDialog}>
