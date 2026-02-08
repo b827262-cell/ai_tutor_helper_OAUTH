@@ -516,15 +516,6 @@ class AITutorGUI:
         ).grid(row=settings_row, column=0, columnspan=2, sticky=tk.W, pady=5)
         settings_row += 1
         
-        # 儲存向量索引到本地端選項
-        self.batch_save_vector_local_var = tk.BooleanVar(value=False)
-        ttk.Checkbutton(
-            settings_frame,
-            text="儲存向量索引到本地端",
-            variable=self.batch_save_vector_local_var
-        ).grid(row=settings_row, column=0, columnspan=2, sticky=tk.W, pady=5)
-        settings_row += 1
-        
         self.batch_auto_title_var = tk.BooleanVar(value=True)
         ttk.Checkbutton(
             settings_frame,
@@ -1514,7 +1505,6 @@ class AITutorGUI:
             output_format=self.batch_format_var.get(),
             enable_vector_index=self.batch_vector_index_var.get(),
             enable_cloud_upload=self.batch_cloud_upload_var.get(),
-            save_vector_local=self.batch_save_vector_local_var.get(),
             auto_extract_title=self.batch_auto_title_var.get(),
             extract_images=self.batch_extract_images_var.get(),
             upload_type="knowledge",

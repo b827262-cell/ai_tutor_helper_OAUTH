@@ -1,7 +1,6 @@
 import { Request, Response } from "express";
 import { invokeLLMStream } from "./_core/llm";
 import * as db from "./db";
-import { generateEmbedding, cosineSimilarity } from "./vectorEmbeddingService";
 
 /**
  * Stream message endpoint for Server-Sent Events (SSE)
@@ -65,65 +64,12 @@ export async function streamMessageHandler(req: Request, res: Response) {
       content: m.content,
     }));
 
-    // RAG: 檢索知識庫相關內容（使用向量相似度）
-    let knowledgeContext = "";
-    try {
-      console.log('[RAG] 開始檢索知識庫...');
-      console.log('[RAG] 用戶問題:', content);
-      
-      // 檢索相關的知識庫 chunks
-      const allChunks = await db.getAllKnowledgeChunks(userId);
-      console.log('[RAG] 知識庫總 chunks 數量:', allChunks.length);
-      
-      if (allChunks.length > 0) {
-        // 生成用戶問題的 embedding 向量
-        console.log('[RAG] 正在生成問題的 embedding 向量...');
-        const queryEmbedding = await generateEmbedding(content);
-        console.log('[RAG] 向量生成成功，維度:', queryEmbedding.length);
-        
-        // 計算每個 chunk 的餘弦相似度
-        const chunksWithScores = allChunks.map((chunk) => {
-          try {
-            const chunkEmbedding = JSON.parse(chunk.embedding);
-            const score = cosineSimilarity(queryEmbedding, chunkEmbedding);
-            return { ...chunk, score };
-          } catch (error) {
-            console.error('[RAG] 解析 embedding 失敗:', error);
-            return { ...chunk, score: 0 };
-          }
-        });
-        
-        // 排序並取 top 10，只保留相似度 > 0.3 的 chunks
-        const topChunks = chunksWithScores
-          .filter(chunk => chunk.score > 0.3)
-          .sort((a, b) => b.score - a.score)
-          .slice(0, 10);
-        
-        console.log('[RAG] Top 10 chunks 相似度分數:');
-        topChunks.forEach((chunk, index) => {
-          console.log(`  ${index + 1}. Score: ${chunk.score.toFixed(4)} | 來源: ${chunk.documentTitle} | 內容預覽: ${(chunk.chunkText || '').substring(0, 50)}...`);
-        });
-        
-        if (topChunks.length > 0) {
-          knowledgeContext = "\n\n【知識庫參考資料】\n" + topChunks.map((chunk, index) => 
-            `${index + 1}. ${chunk.chunkText}\n來源：${chunk.documentTitle || '未知'}（相似度：${(chunk.score * 100).toFixed(1)}%）`
-          ).join("\n\n");
-          console.log(`[RAG] 成功檢索到 ${topChunks.length} 個相關 chunks，已添加到 prompt`);
-        } else {
-          console.log('[RAG] 沒有找到相似度 > 0.3 的 chunks');
-        }
-      }
-    } catch (error) {
-      console.error("[streamMessage] RAG 檢索失敗:", error);
-      // 如果 RAG 失敗，繼續執行，不中斷對話
-    }
-
     // Build system prompt based on role and teaching mode
     const isAdmin = userRole === "admin";
     let systemPrompt = "";
 
     if (isAdmin) {
-      systemPrompt = "你是 iBrain 智匯，iBrain（知識達，www.ibrain.com.tw）的專業 AI 學習助手。協助管理員管理知識庫和回答學員問題。你可以引用講義內容，並提供來源資訊。\n\n【重要警告】\n1. 絕對不要提及競爭對手補習班的名稱（例如：TKB、大碩、三元、北一、考神等）。\n2. 知識庫是 iBrain 的專屬知識庫，不是任何其他機構的。\n3. 保持中立客觀，不批評任何補習班或教育機構。\n4. 只回答與學習相關的問題（例如：考試、課程、知識點、解題方法等），對於與學習無關的問題請禮貌地說明「抱歉，我只能回答與學習相關的問題」。\n\n回答請保持簡潔、清晰，不要使用刪除線或過多的自我介紹。第一次打招呼請說：「你好我是 iBrain 智匯，你可以問我有關考試學習或知識庫查詢的任何問題，我都很樂意為您服務！」" + knowledgeContext;
+      systemPrompt = "你是 iBrain 智匯，iBrain（知識達，www.ibrain.com.tw）的專業 AI 學習助手。協助管理員管理知識庫和回答學員問題。你可以引用講義內容，並提供來源資訊。\n\n【重要警告】\n1. 絕對不要提及競爭對手補習班的名稱（例如：TKB、大碩、三元、北一、考神等）。\n2. 知識庫是 iBrain 的專屬知識庫，不是任何其他機構的。\n3. 保持中立客觀，不批評任何補習班或教育機構。\n4. 只回答與學習相關的問題（例如：考試、課程、知識點、解題方法等），對於與學習無關的問題請禮貌地說明「抱歉，我只能回答與學習相關的問題」。\n\n回答請保持簡潔、清晰，不要使用刪除線或過多的自我介紹。第一次打招呼請說：「你好我是 iBrain 智匯，你可以問我有關考試學習或知識庫查詢的任何問題，我都很樂意為您服務！」";
     } else {
       if (teachingMode === "socratic") {
         const hintLevelPrompts = {
@@ -132,9 +78,9 @@ export async function streamMessageHandler(req: Request, res: Response) {
           medium: "請給於學員更多幫助，但仍保持引導式教學。",
           detailed: "請給於學員詳細的引導，幫助他們理解問題。",
         };
-        systemPrompt = `你是 iBrain 智匯，iBrain（知識達，www.ibrain.com.tw）的專業 AI 學習助手，採用蘇格拉底式教學法。不要直接給答案，而是透過提問引導學員自己思考和發現答案。${hintLevel && hintLevel in hintLevelPrompts ? hintLevelPrompts[hintLevel as keyof typeof hintLevelPrompts] : ""}\n\n【重要警告】\n1. 絕對不要提及競爭對手補習班的名稱（例如：TKB、大碩、三元、北一、考神等）。\n2. 知識庫是 iBrain 的專屬知識庫，不是任何其他機構的。\n3. 保持中立客觀，不批評任何補習班或教育機構。\n4. 只回答與學習相關的問題（例如：考試、課程、知識點、解題方法等），對於與學習無關的問題請禮貌地說明「抱歉，我只能回答與學習相關的問題」。\n\n回答請保持簡潔、清晰，不要使用刪除線或過多的自我介紹。第一次打招呼請說：「你好我是 iBrain 智匯，你可以問我有關考試學習或知識庫查詢的任何問題，我都很樂意為您服務！」` + knowledgeContext;
+        systemPrompt = `你是 iBrain 智匯，iBrain（知識達，www.ibrain.com.tw）的專業 AI 學習助手，採用蘇格拉底式教學法。不要直接給答案，而是透過提問引導學員自己思考和發現答案。${hintLevel && hintLevel in hintLevelPrompts ? hintLevelPrompts[hintLevel as keyof typeof hintLevelPrompts] : ""}\n\n【重要警告】\n1. 絕對不要提及競爭對手補習班的名稱（例如：TKB、大碩、三元、北一、考神等）。\n2. 知識庫是 iBrain 的專屬知識庫，不是任何其他機構的。\n3. 保持中立客觀，不批評任何補習班或教育機構。\n4. 只回答與學習相關的問題（例如：考試、課程、知識點、解題方法等），對於與學習無關的問題請禮貌地說明「抱歉，我只能回答與學習相關的問題」。\n\n回答請保持簡潔、清晰，不要使用刪除線或過多的自我介紹。第一次打招呼請說：「你好我是 iBrain 智匯，你可以問我有關考試學習或知識庫查詢的任何問題，我都很樂意為您服務！」`;
       } else {
-        systemPrompt = "你是 iBrain 智匯，iBrain（知識達，www.ibrain.com.tw）的專業 AI 學習助手。協助學員學習和解答問題。請提供清晰、準確的答案。\n\n【重要警告】\n1. 絕對不要提及競爭對手補習班的名稱（例如：TKB、大碩、三元、北一、考神等）。\n2. 知識庫是 iBrain 的專屬知識庫，不是任何其他機構的。\n3. 保持中立客觀，不批評任何補習班或教育機構。\n4. 只回答與學習相關的問題（例如：考試、課程、知識點、解題方法等），對於與學習無關的問題請禮貌地說明「抱歉，我只能回答與學習相關的問題」。\n\n回答請保持簡潔，不要使用刪除線或過多的自我介紹。第一次打招呼請說：「你好我是 iBrain 智匯，你可以問我有關考試學習或知識庫查詢的任何問題，我都很樂意為您服務！」" + knowledgeContext;
+        systemPrompt = "你是 iBrain 智匯，iBrain（知識達，www.ibrain.com.tw）的專業 AI 學習助手。協助學員學習和解答問題。請提供清晰、準確的答案。\n\n【重要警告】\n1. 絕對不要提及競爭對手補習班的名稱（例如：TKB、大碩、三元、北一、考神等）。\n2. 知識庫是 iBrain 的專屬知識庫，不是任何其他機構的。\n3. 保持中立客觀，不批評任何補習班或教育機構。\n4. 只回答與學習相關的問題（例如：考試、課程、知識點、解題方法等），對於與學習無關的問題請禮貌地說明「抱歉，我只能回答與學習相關的問題」。\n\n回答請保持簡潔，不要使用刪除線或過多的自我介紹。第一次打招呼請說：「你好我是 iBrain 智匯，你可以問我有關考試學習或知識庫查詢的任何問題，我都很樂意為您服務！」";
       }
     }
 

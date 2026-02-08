@@ -2,19 +2,15 @@ import { ENV } from "./_core/env";
 
 /**
  * 生成文字的 embedding 向量
- * 使用 Manus 內建 Forge API
+ * 使用 OpenAI text-embedding-3-small 模型
  */
 export async function generateEmbedding(text: string): Promise<number[]> {
-  const apiKey = ENV.forgeApiKey;
+  const apiKey = ENV.OPENAI_API_KEY;
   if (!apiKey) {
-    throw new Error("BUILT_IN_FORGE_API_KEY not configured");
+    throw new Error("OPENAI_API_KEY not configured");
   }
 
-  const apiUrl = ENV.forgeApiUrl && ENV.forgeApiUrl.trim().length > 0
-    ? `${ENV.forgeApiUrl.replace(/\/$/, "")}/v1/embeddings`
-    : "https://forge.manus.im/v1/embeddings";
-
-  const response = await fetch(apiUrl, {
+  const response = await fetch("https://api.openai.com/v1/embeddings", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -28,7 +24,7 @@ export async function generateEmbedding(text: string): Promise<number[]> {
 
   if (!response.ok) {
     const error = await response.text();
-    throw new Error(`Manus Forge API error: ${error}`);
+    throw new Error(`OpenAI API error: ${error}`);
   }
 
   const data = await response.json();

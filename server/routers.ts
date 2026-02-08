@@ -6712,7 +6712,7 @@ ${pdf.extractedContent.substring(0, 3000)}
     searchChunks: protectedProcedure
       .input(z.object({
         queryEmbedding: z.array(z.number()),
-        topK: z.number().optional().default(10),
+        topK: z.number().optional().default(5),
         documentId: z.string().optional(),
       }))
       .query(async ({ ctx, input }) => {
