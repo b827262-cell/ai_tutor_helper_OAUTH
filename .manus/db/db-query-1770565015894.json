@@ -1,0 +1,9 @@
+{
+  "query": "UPDATE external_search_buttons SET name = '高點研究所' WHERE name LIKE '%研究所%';",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute UPDATE external_search_buttons SET name = '高點研究所' WHERE name LIKE '%研究所%';",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1665
+}

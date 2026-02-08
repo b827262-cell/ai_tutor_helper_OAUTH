@@ -87,10 +87,8 @@ export function ExternalSearchButtons() {
             variant="outline"
             size="sm"
             onClick={() => handleButtonClick(button)}
-            className="gap-1"
           >
-            <span>{button.icon}</span>
-            <span className="hidden sm:inline">{button.name}</span>
+            {button.name}
           </Button>
         ))}
       </div>
@@ -100,7 +98,7 @@ export function ExternalSearchButtons() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>
-              {selectedButton?.icon} {selectedButton?.name}
+              {selectedButton?.name}
             </DialogTitle>
           </DialogHeader>
           <div className="space-y-4">

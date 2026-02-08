@@ -992,4 +992,16 @@ Failed query: insert into 'knowledge_base_pdfs' (...) values (default, ?, ?, ?, 
 - [x] 更新三個搜尋按鈕的 URL 模板
 - [x] 更新高點書店名稱為「高點網路書店」
 - [x] 停用月旦知識庫按鈕
-- [ ] 測試驗證並保存 checkpoint
+- [x] 測試驗證並保存 checkpoint (1c68e1a5)
+
+
+## 🔥 移除搜尋按鈕重複 emoji - 2026-02-08 23:34
+
+**問題**：
+- 按鈕和對話框標題中都顯示了 icon 和 name，導致 emoji 重複（例如：📖📖 高點網路書店）
+
+**任務**：
+- [x] 移除按鈕中的 icon 顯示，只保留 name
+- [x] 移除對話框標題中的 icon 顯示，只保留 name
+- [x] 更改「📝 研究所考古題」為「高點研究所」
+- [ ] 保存 checkpoint
