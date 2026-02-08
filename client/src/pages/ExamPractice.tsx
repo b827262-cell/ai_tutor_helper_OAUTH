@@ -676,13 +676,7 @@ export default function Practice() {
                       選擇一份試卷開始練習
                     </p>
                   </div>
-                  <button
-                    onClick={() => setShowSearchDialog(true)}
-                    className="flex items-center gap-2 px-4 py-2 rounded-lg bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 text-white font-semibold transition-all duration-200"
-                  >
-                    <MessageCircle className="w-5 h-5" />
-                    查看對話紀錄
-                  </button>
+                {/* 查看對話紀錄按鈕已移至 StudentPortal 頁面 */}
                 </div>
 
                 {/* 篩選選項 */}

@@ -6981,6 +6981,120 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
           conversationId: conversation.id,
         };
       }),
+
+    // 更新對話筆記
+    updateNotes: protectedProcedure
+      .input(
+        z.object({
+          conversationId: z.number(),
+          notes: z.string().optional(),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        // 驗證對話是否屬於當前用戶
+        const conversation = await db.getLearningConversationById(input.conversationId);
+        
+        if (!conversation || conversation.userId !== ctx.user.id) {
+          throw new Error("無權操作此對話");
+        }
+
+        // 更新筆記
+        await db.updateLearningConversationNotes(
+          input.conversationId,
+          input.notes || null
+        );
+
+        return {
+          success: true,
+        };
+      }),
+
+    // 獲取對話詳情（包含題目、考卷資訊、筆記）
+    getConversationDetail: protectedProcedure
+      .input(
+        z.object({
+          conversationId: z.number(),
+        })
+      )
+      .query(async ({ ctx, input }) => {
+        // 獲取對話記錄
+        const conversation = await db.getLearningConversationById(input.conversationId);
+        
+        if (!conversation || conversation.userId !== ctx.user.id) {
+          throw new Error("無權查看此對話");
+        }
+
+        // 獲取題目詳情
+        const question = await db.getQuestionFromBank(conversation.questionId);
+        
+        if (!question) {
+          throw new Error("題目不存在");
+        }
+
+        // 獲取考卷資訊
+        const paper = question.paperId 
+          ? await db.getPracticeExamById(question.paperId)
+          : null;
+
+        return {
+          conversation: {
+            id: conversation.id,
+            messages: conversation.messages || [],
+            notes: conversation.notes || null,
+            createdAt: conversation.createdAt,
+            updatedAt: conversation.updatedAt,
+          },
+          question: {
+            id: question.id,
+            questionNumber: question.questionNumber,
+            questionText: question.questionText,
+            stemImage: question.stemImage,
+            optionA: question.optionA,
+            optionB: question.optionB,
+            optionC: question.optionC,
+            optionD: question.optionD,
+            optionE: question.optionE,
+            optionAImage: question.optionAImage,
+            optionBImage: question.optionBImage,
+            optionCImage: question.optionCImage,
+            optionDImage: question.optionDImage,
+            optionEImage: question.optionEImage,
+            correctAnswer: question.correctAnswer,
+            explanation: question.explanation,
+            questionAnalysis: question.questionAnalysis,
+            keyPoints: question.keyPoints,
+          },
+          paper: paper ? {
+            id: paper.id,
+            title: paper.title,
+            year: paper.year,
+            subject: paper.subject,
+          } : null,
+        };
+      }),
+
+    // 刪除對話紀錄
+    deleteConversation: protectedProcedure
+      .input(
+        z.object({
+          conversationId: z.number(),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        // 驗證對話是否屬於當前用戶
+        const conversation = await db.getLearningConversationById(input.conversationId);
+        
+        if (!conversation || conversation.userId !== ctx.user.id) {
+          throw new Error("無權刪除此對話");
+        }
+
+        // 刪除對話記錄
+        await db.deleteLearningConversationById(input.conversationId);
+
+        return {
+          success: true,
+        };
+      }),
   }),
   
   // ==================== 知識庫 API（別名，支援本地端 GUI） ====================

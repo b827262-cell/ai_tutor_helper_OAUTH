@@ -1,0 +1,365 @@
+import { useState, useEffect } from "react";
+import { trpc } from "@/lib/trpc";
+import { Card } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { Textarea } from "@/components/ui/textarea";
+import { Input } from "@/components/ui/input";
+import { toast } from "sonner";
+import { MessageCircle, Trash2, Edit3, Save, X, Search, Calendar, BookOpen, FileText } from "lucide-react";
+import { Streamdown } from "streamdown";
+import { RichTextRenderer } from "@/components/RichTextRenderer";
+
+export default function ConversationHistory() {
+  const [searchKeyword, setSearchKeyword] = useState("");
+  const [selectedConversationId, setSelectedConversationId] = useState<number | null>(null);
+  const [showDetailDialog, setShowDetailDialog] = useState(false);
+  const [isEditingNotes, setIsEditingNotes] = useState(false);
+  const [notes, setNotes] = useState("");
+
+  // 查詢對話紀錄列表
+  const { data: conversations, refetch: refetchConversations } = trpc.questionLearning.searchConversations.useQuery({
+    keyword: searchKeyword || undefined,
+    timeRange: "all",
+    limit: 50,
+    offset: 0,
+  });
+
+  // 查詢對話詳情
+  const { data: conversationDetail, refetch: refetchDetail } = trpc.questionLearning.getConversationDetail.useQuery(
+    { conversationId: selectedConversationId! },
+    { enabled: !!selectedConversationId }
+  );
+
+  // 更新筆記
+  const updateNotesMutation = trpc.questionLearning.updateNotes.useMutation({
+    onSuccess: () => {
+      toast.success("筆記已保存");
+      setIsEditingNotes(false);
+      refetchDetail();
+    },
+    onError: (error) => {
+      toast.error(`保存筆記失敗：${error.message}`);
+    },
+  });
+
+  // 刪除對話
+  const deleteConversationMutation = trpc.questionLearning.deleteConversation.useMutation({
+    onSuccess: () => {
+      toast.success("對話已刪除");
+      setShowDetailDialog(false);
+      setSelectedConversationId(null);
+      refetchConversations();
+    },
+    onError: (error) => {
+      toast.error(`刪除失敗：${error.message}`);
+    },
+  });
+
+  // 當選擇對話時，打開詳情 Dialog
+  const handleSelectConversation = (conversationId: number) => {
+    setSelectedConversationId(conversationId);
+    setShowDetailDialog(true);
+  };
+
+  // 當對話詳情載入時，設置筆記內容
+  useEffect(() => {
+    if (conversationDetail) {
+      setNotes(conversationDetail.conversation.notes || "");
+    }
+  }, [conversationDetail]);
+
+  // 保存筆記
+  const handleSaveNotes = () => {
+    if (selectedConversationId) {
+      updateNotesMutation.mutate({
+        conversationId: selectedConversationId,
+        notes: notes || undefined,
+      });
+    }
+  };
+
+  // 刪除對話
+  const handleDeleteConversation = () => {
+    if (selectedConversationId && confirm("確定要刪除這個對話紀錄嗎？")) {
+      deleteConversationMutation.mutate({
+        conversationId: selectedConversationId,
+      });
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-purple-50 p-6">
+      <div className="max-w-6xl mx-auto">
+        {/* 標題區域 */}
+        <div className="mb-8">
+          <h1 className="text-3xl font-bold text-gray-900 mb-2">📖 對話紀錄</h1>
+          <p className="text-gray-600">查看您與 AI 的所有學習對話</p>
+        </div>
+
+        {/* 搜尋欄 */}
+        <div className="mb-6">
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
+            <Input
+              type="text"
+              placeholder="搜尋題目或對話內容..."
+              value={searchKeyword}
+              onChange={(e) => setSearchKeyword(e.target.value)}
+              className="pl-10 py-6 text-lg"
+            />
+          </div>
+        </div>
+
+        {/* 對話紀錄列表 */}
+        <div className="space-y-4">
+          {conversations && conversations.length > 0 ? (
+            conversations.map((conv) => (
+              <Card
+                key={conv.id}
+                className="p-6 hover:shadow-lg transition-shadow cursor-pointer border-l-4 border-l-blue-500"
+                onClick={() => handleSelectConversation(conv.id)}
+              >
+                <div className="flex items-start justify-between">
+                  <div className="flex-1">
+                    <div className="flex items-center gap-2 mb-2">
+                      <MessageCircle className="w-5 h-5 text-blue-600" />
+                      <h3 className="font-semibold text-lg text-gray-900">
+                        第 {conv.questionNumberInPdf} 題
+                      </h3>
+                    </div>
+                    <p className="text-gray-700 mb-3 line-clamp-2">{conv.questionText}</p>
+                    <div className="flex items-center gap-4 text-sm text-gray-500">
+                      <div className="flex items-center gap-1">
+                        <Calendar className="w-4 h-4" />
+                        <span>{new Date(conv.updatedAt).toLocaleDateString("zh-TW")}</span>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <MessageCircle className="w-4 h-4" />
+                        <span>{(conv.messages as any[])?.length || 0} 則訊息</span>
+                      </div>
+                    </div>
+                  </div>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleSelectConversation(conv.id);
+                    }}
+                  >
+                    <FileText className="w-5 h-5" />
+                  </Button>
+                </div>
+              </Card>
+            ))
+          ) : (
+            <Card className="p-12 text-center">
+              <MessageCircle className="w-16 h-16 text-gray-300 mx-auto mb-4" />
+              <p className="text-gray-500 text-lg">還沒有保存的對話紀錄</p>
+              <p className="text-gray-400 mt-2">在考試練習中與 AI 對話後，點擊「保存此次對話」即可保存</p>
+            </Card>
+          )}
+        </div>
+
+        {/* 對話詳情 Dialog */}
+        <Dialog open={showDetailDialog} onOpenChange={setShowDetailDialog}>
+          <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle className="text-2xl font-bold">對話詳情</DialogTitle>
+              <DialogDescription>
+                查看完整的題目、對話內容和考卷資訊
+              </DialogDescription>
+            </DialogHeader>
+
+            {conversationDetail && (
+              <div className="space-y-6">
+                {/* 考卷資訊 */}
+                {conversationDetail.paper && (
+                  <Card className="p-4 bg-blue-50 border-blue-200">
+                    <div className="flex items-center gap-2 mb-2">
+                      <BookOpen className="w-5 h-5 text-blue-600" />
+                      <h4 className="font-semibold text-blue-900">考卷資訊</h4>
+                    </div>
+                    <p className="text-blue-800">
+                      {conversationDetail.paper.year} 年 - {conversationDetail.paper.title}
+                    </p>
+                    <p className="text-blue-700 text-sm">{conversationDetail.paper.subject}</p>
+                  </Card>
+                )}
+
+                {/* 題目內容 */}
+                <Card className="p-6 bg-gray-50">
+                  <h4 className="font-semibold text-lg mb-3 text-gray-900">
+                    第 {conversationDetail.question.questionNumber} 題
+                  </h4>
+                  <div className="prose max-w-none">
+                    <RichTextRenderer 
+                      content={conversationDetail.question.questionText} 
+                      className="text-lg text-gray-900 leading-relaxed"
+                    />
+                  </div>
+
+                  {/* 題目圖片 */}
+                  {conversationDetail.question.stemImage && (
+                    <div className="mt-4">
+                      <img 
+                        src={conversationDetail.question.stemImage} 
+                        alt="題目圖片" 
+                        className="max-w-full h-auto rounded-lg border border-gray-300"
+                        style={{ maxHeight: '400px' }}
+                      />
+                    </div>
+                  )}
+
+                  {/* 選項 */}
+                  {conversationDetail.question.optionA && (
+                    <div className="mt-4 space-y-2">
+                      <div className="p-3 bg-white rounded-lg border">
+                        <span className="font-semibold text-gray-700">A. </span>
+                        <RichTextRenderer content={conversationDetail.question.optionA} className="inline" />
+                        {conversationDetail.question.optionAImage && (
+                          <img src={conversationDetail.question.optionAImage} alt="選項 A 圖片" className="mt-2 max-w-full h-auto rounded" style={{ maxHeight: '200px' }} />
+                        )}
+                      </div>
+                      {conversationDetail.question.optionB && (
+                        <div className="p-3 bg-white rounded-lg border">
+                          <span className="font-semibold text-gray-700">B. </span>
+                          <RichTextRenderer content={conversationDetail.question.optionB} className="inline" />
+                          {conversationDetail.question.optionBImage && (
+                            <img src={conversationDetail.question.optionBImage} alt="選項 B 圖片" className="mt-2 max-w-full h-auto rounded" style={{ maxHeight: '200px' }} />
+                          )}
+                        </div>
+                      )}
+                      {conversationDetail.question.optionC && (
+                        <div className="p-3 bg-white rounded-lg border">
+                          <span className="font-semibold text-gray-700">C. </span>
+                          <RichTextRenderer content={conversationDetail.question.optionC} className="inline" />
+                          {conversationDetail.question.optionCImage && (
+                            <img src={conversationDetail.question.optionCImage} alt="選項 C 圖片" className="mt-2 max-w-full h-auto rounded" style={{ maxHeight: '200px' }} />
+                          )}
+                        </div>
+                      )}
+                      {conversationDetail.question.optionD && (
+                        <div className="p-3 bg-white rounded-lg border">
+                          <span className="font-semibold text-gray-700">D. </span>
+                          <RichTextRenderer content={conversationDetail.question.optionD} className="inline" />
+                          {conversationDetail.question.optionDImage && (
+                            <img src={conversationDetail.question.optionDImage} alt="選項 D 圖片" className="mt-2 max-w-full h-auto rounded" style={{ maxHeight: '200px' }} />
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* 正確答案 */}
+                  {conversationDetail.question.correctAnswer && (
+                    <div className="mt-4 p-3 bg-green-50 rounded-lg border border-green-200">
+                      <span className="font-semibold text-green-800">正確答案：</span>
+                      <span className="text-green-700">{conversationDetail.question.correctAnswer}</span>
+                    </div>
+                  )}
+                </Card>
+
+                {/* 對話內容 */}
+                <Card className="p-6">
+                  <h4 className="font-semibold text-lg mb-4 text-gray-900">對話內容</h4>
+                  <div className="space-y-4">
+                    {conversationDetail.conversation.messages.map((msg: any, index: number) => (
+                      <div
+                        key={index}
+                        className={`p-4 rounded-lg ${
+                          msg.role === "user"
+                            ? "bg-blue-50 border-l-4 border-l-blue-500"
+                            : "bg-gray-50 border-l-4 border-l-gray-400"
+                        }`}
+                      >
+                        <div className="font-semibold text-sm mb-2 text-gray-700">
+                          {msg.role === "user" ? "👤 您" : "🤖 AI 助教"}
+                        </div>
+                        <div className="prose max-w-none">
+                          <Streamdown>{msg.content}</Streamdown>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </Card>
+
+                {/* 筆記區域 */}
+                <Card className="p-6">
+                  <div className="flex items-center justify-between mb-4">
+                    <h4 className="font-semibold text-lg text-gray-900">📝 筆記</h4>
+                    {!isEditingNotes ? (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setIsEditingNotes(true)}
+                      >
+                        <Edit3 className="w-4 h-4 mr-2" />
+                        編輯筆記
+                      </Button>
+                    ) : (
+                      <div className="flex gap-2">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => {
+                            setIsEditingNotes(false);
+                            setNotes(conversationDetail.conversation.notes || "");
+                          }}
+                        >
+                          <X className="w-4 h-4 mr-2" />
+                          取消
+                        </Button>
+                        <Button
+                          size="sm"
+                          onClick={handleSaveNotes}
+                          disabled={updateNotesMutation.isPending}
+                        >
+                          <Save className="w-4 h-4 mr-2" />
+                          保存
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+
+                  {isEditingNotes ? (
+                    <Textarea
+                      value={notes}
+                      onChange={(e) => setNotes(e.target.value)}
+                      placeholder="在這裡記錄您的學習筆記..."
+                      className="min-h-[150px]"
+                    />
+                  ) : (
+                    <div className="min-h-[100px] p-4 bg-yellow-50 rounded-lg border border-yellow-200">
+                      {notes ? (
+                        <p className="text-gray-800 whitespace-pre-wrap">{notes}</p>
+                      ) : (
+                        <p className="text-gray-400 italic">尚未添加筆記</p>
+                      )}
+                    </div>
+                  )}
+                </Card>
+
+                {/* 操作按鈕 */}
+                <div className="flex justify-end gap-3 pt-4 border-t">
+                  <Button
+                    variant="destructive"
+                    onClick={handleDeleteConversation}
+                    disabled={deleteConversationMutation.isPending}
+                  >
+                    <Trash2 className="w-4 h-4 mr-2" />
+                    刪除對話
+                  </Button>
+                  <Button variant="outline" onClick={() => setShowDetailDialog(false)}>
+                    關閉
+                  </Button>
+                </div>
+              </div>
+            )}
+          </DialogContent>
+        </Dialog>
+      </div>
+    </div>
+  );
+}

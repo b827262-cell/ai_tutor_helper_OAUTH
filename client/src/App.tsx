@@ -42,6 +42,7 @@ import LearningResourcesManagement from "./pages/LearningResourcesManagement";
 import PracticeExamManagement from "./pages/PracticeExamManagement";
 import LatexValidationReport from "./pages/LatexValidationReport";
 import QualityReport from "./pages/QualityReport";
+import ConversationHistory from "./pages/ConversationHistory";
 import Navbar from "./components/Navbar";
 
 
@@ -70,6 +71,7 @@ function Router() {
       <Route path="/student/exam" component={ExamPractice} />
       <Route path="/student/stats" component={LearningStats} />
       <Route path="/student/wrong-questions" component={WrongQuestions} />
+      <Route path="/student/conversation-history" component={ConversationHistory} />
       <Route path="/admin/announcements" component={AnnouncementManagement} />
       <Route path="/admin/banners" component={BannerManagement} />
       <Route path="/admin/crawler" component={CrawlerManagement} />

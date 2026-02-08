@@ -1937,6 +1937,9 @@ export const questionLearningConversations = mysqlTable("question_learning_conve
     timestamp: number;
   }>>().notNull(),
   
+  // 筆記（學生可以為這個對話添加筆記）
+  notes: text("notes"),
+  
   // 時間戳記
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),

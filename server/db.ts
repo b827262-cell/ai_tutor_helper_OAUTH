@@ -872,15 +872,23 @@ export async function getQuestionFromBank(questionId: number) {
   
   return {
     id: question.id,
-    question: question.question,
-    type: question.type === 'multiple_choice' ? 'multiple_choice' : question.type === 'short_answer' ? 'essay' : 'essay',
+    questionNumber: question.questionNumber || 0,
+    questionText: question.question || '',
+    stemImage: question.stemImage || null,
+    questionType: question.type === 'multiple_choice' ? 'single' : 'multiple',
     optionA: options?.A || null,
     optionB: options?.B || null,
     optionC: options?.C || null,
     optionD: options?.D || null,
     optionE: options?.E || null,
+    optionAImage: null,
+    optionBImage: null,
+    optionCImage: null,
+    optionDImage: null,
+    optionEImage: null,
     correctAnswer: question.correctAnswer,
     explanation: question.explanation,
+    paperId: question.paperId || null,
   };
 }
 
@@ -6377,4 +6385,53 @@ export async function updateLearningConversationMessages(
     .where(eq(questionLearningConversations.id, conversationId));
 
   return updated;
+}
+
+/**
+ * 根據 ID 獲取學習對話記錄
+ */
+export async function getLearningConversationById(conversationId: number) {
+  const db = await getDb();
+  if (!db) return null;
+
+  const results = await db
+    .select()
+    .from(questionLearningConversations)
+    .where(eq(questionLearningConversations.id, conversationId))
+    .limit(1);
+
+  return results[0] || null;
+}
+
+/**
+ * 更新學習對話的筆記
+ */
+export async function updateLearningConversationNotes(
+  conversationId: number,
+  notes: string | null
+) {
+  const db = await getDb();
+  if (!db) return null;
+
+  const updated = await db
+    .update(questionLearningConversations)
+    .set({
+      notes,
+      updatedAt: new Date(),
+    })
+    .where(eq(questionLearningConversations.id, conversationId));
+
+  return updated;
+}
+
+/**
+ * 根據 ID 刪除學習對話記錄
+ */
+export async function deleteLearningConversationById(conversationId: number) {
+  const db = await getDb();
+  if (!db) return;
+
+  await db
+    .delete(questionLearningConversations)
+    .where(eq(questionLearningConversations.id, conversationId));
 }

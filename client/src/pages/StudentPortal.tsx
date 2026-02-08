@@ -1,7 +1,7 @@
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { BookOpen, Home, Loader2 } from "lucide-react";
+import { BookOpen, Home, Loader2, MessageCircle } from "lucide-react";
 import { AnnouncementList } from "@/components/AnnouncementList";
 import { useLocation } from "wouter";
 import { getLoginUrl } from "@/const";
@@ -49,7 +49,7 @@ export default function StudentPortal() {
         {/* 功能卡片 */}
         <div className="grid md:grid-cols-1 gap-6 max-w-md">
           {/* 考試練題系統 */}
-          <Card className="hover:shadow-lg transition-shadow cursor-pointer" onClick={() => setLocation("/student/exam")}>
+          <Card className="hover:shadow-lg transition-shadow">
             <CardHeader>
               <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center mb-4">
                 <BookOpen className="w-6 h-6 text-primary" />
@@ -59,8 +59,16 @@ export default function StudentPortal() {
                 選擇科目和題目數量，開始練習考試。每個題目都會記錄你的學習對話，方便複習時查看。
               </CardDescription>
             </CardHeader>
-            <CardContent>
-              <Button className="w-full">開始練習</Button>
+            <CardContent className="space-y-2">
+              <Button className="w-full" onClick={() => setLocation("/student/exam")}>開始練習</Button>
+              <Button 
+                variant="outline" 
+                className="w-full" 
+                onClick={() => setLocation("/student/conversation-history")}
+              >
+                <MessageCircle className="w-4 h-4 mr-2" />
+                查看對話紀錄
+              </Button>
             </CardContent>
           </Card>
         </div>
