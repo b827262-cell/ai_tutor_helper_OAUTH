@@ -1232,6 +1232,55 @@ export default function Chat() {
         
         {/* 輸入區域（固定在底部） */}
         <div className="flex-shrink-0 border-t border-border p-4 bg-background z-30" style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom))' }}>
+          {/* 圖片預覽區域 */}
+          {selectedFiles.length > 0 && (
+            <div className="mb-3 flex flex-wrap gap-2">
+              {selectedFiles.map((file, index) => {
+                const isImage = file.type.startsWith('image/');
+                const fileUrl = URL.createObjectURL(file);
+                
+                return (
+                  <div key={index} className="relative group">
+                    {isImage ? (
+                      <div className="relative w-20 h-20 rounded-lg overflow-hidden border-2 border-primary">
+                        <img
+                          src={fileUrl}
+                          alt={file.name}
+                          className="w-full h-full object-cover cursor-pointer"
+                          onClick={() => setPreviewImage(fileUrl)}
+                        />
+                        <button
+                          onClick={() => {
+                            setSelectedFiles(prev => prev.filter((_, i) => i !== index));
+                            setUploadedFileIds(prev => prev.filter((_, i) => i !== index));
+                          }}
+                          className="absolute top-1 right-1 bg-destructive text-destructive-foreground rounded-full p-1 opacity-0 group-hover:opacity-100 transition-opacity"
+                          title="刪除"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="relative w-20 h-20 rounded-lg overflow-hidden border-2 border-primary flex items-center justify-center bg-muted">
+                        <FileText className="w-8 h-8 text-muted-foreground" />
+                        <button
+                          onClick={() => {
+                            setSelectedFiles(prev => prev.filter((_, i) => i !== index));
+                            setUploadedFileIds(prev => prev.filter((_, i) => i !== index));
+                          }}
+                          className="absolute top-1 right-1 bg-destructive text-destructive-foreground rounded-full p-1 opacity-0 group-hover:opacity-100 transition-opacity"
+                          title="刪除"
+                        >
+                          <X className="w-3 h-3" />
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+          
           {/* 輸入訊息框 */}
           <div className="mb-2">
             <Textarea

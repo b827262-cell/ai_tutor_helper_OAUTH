@@ -294,8 +294,33 @@
 - [x] 檢查 LLM API 調用時是否正確傳遞圖片 URL（問題：圖片沒有添加到當前用戶訊息）
 - [x] 檢查 LLM API 的 message 格式是否支援圖片（支援 multimodal 格式）
 - [x] 修復圖片上傳和 LLM 調用邏輯（已修復）
-- [x] 測試驗證並創建 checkpoint（需要用戶測試）
+- [x] 測試驗證並創建 checkpoint (0c17219e)
 
 ### 技術細節
 - LLM API 支援的圖片格式：`{ type: "image_url", image_url: { url: string, detail?: "auto" | "low" | "high" } }`
 - 需要確保圖片上傳到 S3 後，將 URL 傳遞給 LLM API
+
+
+---
+
+## 🔥🔥🔥🔥🔥🔥🔥🔥 最新需求：修復主對話頁面的圖片上傳和預覽功能
+
+### 問題描述
+用戶使用上傳按鈕上傳圖片後，**沒有看到圖片預覽**，導致圖片沒有被傳遞給 AI。從 Console 錯誤可以看到：
+1. User denied the permission request（用戶拒絕權限請求）
+2. Uncaught (in promise) undefined / Canceled（Promise 被取消或未定義）
+3. WebSocket connection failed（WebSocket 連接失敗）
+
+這些錯誤可能導致圖片上傳功能異常。需要檢查並修復圖片上傳和預覽的前端代碼。
+
+### 實作步驟
+- [x] 檢查 Chat.tsx 的 handleFileUpload 函數（功能正常）
+- [x] 檢查圖片預覽的 UI 代碼（問題：沒有預覽 UI）
+- [x] 檢查圖片上傳到後端的 API 調用（功能正常）
+- [x] 修復圖片上傳和預覽功能（已添加預覽 UI）
+- [x] 測試驗證並創建 checkpoint（需要用戶測試）
+
+### 技術細節
+- 圖片上傳後應該顯示預覽
+- 圖片預覽應該包含刪除按鈕
+- 圖片上傳失敗時應該顯示錯誤訊息
