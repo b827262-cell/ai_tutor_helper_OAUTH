@@ -64,7 +64,7 @@ export default function Chat() {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [uploadedFileIds, setUploadedFileIds] = useState<string[]>([]);
-  const [uploadedFiles, setUploadedFiles] = useState<Array<{fileId: string; fileUrl: string; fileName: string; mimeType: string}>>([]);
+  const [uploadedFiles, setUploadedFiles] = useState<Array<{fileId: number; fileUrl: string; fileName: string; mimeType: string}>>([]);
   const [isUploadingFiles, setIsUploadingFiles] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [showCamera, setShowCamera] = useState(false);
@@ -436,9 +436,9 @@ export default function Chat() {
 
                 setUploadedFileIds((prev) => [...prev, result.fileId]);
                 setUploadedFiles((prev) => [...prev, {
-                  fileId: result.fileId,
+                  fileId: Number(result.fileId), // 確保 fileId 是數字型別
                   fileUrl: result.fileUrl,
-                  fileName: file.name,
+                  fileName: file.name, // 使用 fileName（駝峰式）
                   mimeType: file.type,
                 }]);
                 

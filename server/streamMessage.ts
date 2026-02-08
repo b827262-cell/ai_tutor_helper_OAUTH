@@ -84,12 +84,44 @@ export async function streamMessageHandler(req: Request, res: Response) {
       }
     }
 
+    // 處理 attachments（圖片）
+    let imageAttachments: { url: string; fileName: string }[] = [];
+    if (attachments && attachments.length > 0) {
+      for (const attachment of attachments) {
+        const file = await db.getFileById(attachment.fileId);
+        if (file && file.mimeType?.startsWith('image/') && file.fileUrl) {
+          imageAttachments.push({ url: file.fileUrl, fileName: file.fileName });
+        }
+      }
+    }
+
     // Build messages for LLM
-    const messages = [
+    const messages: any[] = [
       { role: "system" as const, content: systemPrompt },
       ...context,
-      { role: "user" as const, content },
     ];
+
+    // 添加當前用戶訊息（包含圖片附件）
+    if (imageAttachments.length > 0) {
+      // 如果有圖片附件，使用 multimodal 格式
+      messages.push({
+        role: 'user' as const,
+        content: [
+          { type: 'text', text: content },
+          ...imageAttachments.map(img => ({
+            type: 'image_url',
+            image_url: { url: img.url }
+          }))
+        ]
+      });
+
+    } else {
+      // 如果沒有圖片附件，使用純文字格式
+      messages.push({
+        role: 'user' as const,
+        content
+      });
+    }
 
     // Stream AI response
     let fullResponse = "";

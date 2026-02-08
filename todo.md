@@ -339,9 +339,33 @@
 - [x] 檢查後端是否正確將圖片 URL 轉換為 LLM 可識別的格式（功能正常）
 - [x] 檢查 LLM API 調用時的 message 格式是否正確（功能正常）
 - [x] 修復前端，添加 uploadedFiles 狀態保存完整的檔案資訊（包括 fileUrl）
-- [x] 測試驗證並創建 checkpoint（需要用戶測試）
+- [x] 測試驗證並創建 checkpoint (3833a8d7)
 
 ### 技術細節
 - 圖片應該以 multimodal 格式傳遞給 LLM
 - 需要確保圖片 URL 是公開可訪問的
 - 需要檢查 LLM 是否支援圖片識別功能
+
+
+---
+
+## 🔥🔥🔥🔥🔥🔥🔥🔥 最新需求：AI 仍然無法識別圖片內容
+
+### 問題描述
+用戶反饋圖片預覽功能正常（顯示很大的預覽圖），但 AI 仍然無法識別圖片內容。從截圖可以看到，用戶上傳了一張包含醫學問題的圖片，但 AI 回應「您好我是 iBrain 智匯，你可以問我有關考試學習或知識庫查詢的任何問題」，表示 AI 沒有看到圖片。
+
+### 實作步驟
+- [x] 檢查後端是否正確接收到 `attachments` 和 `fileUrl`
+- [x] 檢查後端是否正確將 `fileUrl` 轉換為 LLM 可識別的格式
+- [x] 檢查 LLM API 調用時的 message 格式是否正確
+- [x] 添加詳細的日誌輸出，追蹤圖片傳遞的每個步驟
+- [x] **問題找到：前端 attachments 格式正確，問題出在後端串流 API (/api/stream/message) 沒有處理 attachments**
+- [x] 檢查後端串流 API 的 attachments 處理邏輯
+- [x] 修復後端串流 API 以支援 attachments
+- [x] 測試驗證（AI 已能正確識別圖片並解答）
+- [x] 清理調試日誌並創建 checkpoint
+
+### 技術細節
+- 需要確保 `fileUrl` 正確傳遞給 LLM
+- 需要確保圖片 URL 是公開可訪問的
+- 需要確保 LLM API 支援 multimodal 格式

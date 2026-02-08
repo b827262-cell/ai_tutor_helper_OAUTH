@@ -380,6 +380,7 @@ export const appRouter = router({
         
         // 檢查是否為老師相關問題（在最外層定義，確保作用域正確）
         const isTeacherQuery = /(老師|教授|講師|師資|教什麼|教哪些|主要教授)/i.test(input.content);
+
         if (input.attachments && input.attachments.length > 0) {
           for (const attachment of input.attachments) {
             const file = await db.getFileById(attachment.fileId);
@@ -942,6 +943,8 @@ export const appRouter = router({
             messages.push(...context);
 
             // 添加當前用戶訊息（包含圖片附件）
+            console.log(`[圖片處理] imageAttachments.length: ${imageAttachments.length}`);
+            console.log(`[圖片處理] imageAttachments:`, JSON.stringify(imageAttachments, null, 2));
             if (imageAttachments.length > 0) {
               // 如果有圖片附件，使用 multimodal 格式
               messages.push({
