@@ -294,6 +294,9 @@ export default function Practice() {
   // 清除對話記錄
   const clearConversationMutation = trpc.questionLearning.clearConversation.useMutation();
   
+  // 保存對話記錄
+  const saveConversationMutation = trpc.questionLearning.saveConversation.useMutation();
+  
   // 複製訊息內容
   const handleCopyMessage = async (content: string, index: number) => {
     try {
@@ -328,9 +331,16 @@ export default function Practice() {
     setAiUserInput("");
     
     try {
+      // 將對話歷史轉換為後端需要的格式（移除 timestamp）
+      const conversationHistory = aiMessages.map(msg => ({
+        role: msg.role,
+        content: msg.content,
+      }));
+
       const response = await askQuestionMutation.mutateAsync({
         questionId,
         userMessage: message,
+        conversationHistory, // 傳遞對話歷史
       });
       
       // 添加 AI 訊息到界面
@@ -353,6 +363,27 @@ export default function Practice() {
       }
     } finally {
       setIsAiLoading(false);
+    }
+  };
+
+  // 保存對話記錄
+  const handleSaveConversation = async (questionId: number) => {
+    try {
+      // 將 aiMessages 轉換為後端需要的格式（移除 timestamp）
+      const messages = aiMessages.map(msg => ({
+        role: msg.role,
+        content: msg.content,
+      }));
+
+      await saveConversationMutation.mutateAsync({
+        questionId,
+        messages,
+      });
+
+      toast.success('✅ 對話已保存');
+    } catch (error: any) {
+      console.error('保存對話失敗:', error);
+      toast.error('保存對話失敗，請稍後再試');
     }
   };
 
@@ -1559,7 +1590,7 @@ export default function Practice() {
 
               {/* 輸入框 */}
               <div className="p-4 border-t border-border">
-                <div className="flex gap-2">
+                <div className="flex gap-2 mb-3">
                   <input
                     type="text"
                     value={aiUserInput}
@@ -1583,6 +1614,17 @@ export default function Practice() {
                     發送
                   </button>
                 </div>
+                
+                {/* 保存對話按鈕 */}
+                {aiMessages.length > 0 && (
+                  <button
+                    onClick={() => aiDialogQuestionId && handleSaveConversation(aiDialogQuestionId)}
+                    className="w-full px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors flex items-center justify-center gap-2"
+                  >
+                    <Bookmark className="w-4 h-4" />
+                    💾 保存此次對話
+                  </button>
+                )}
               </div>
             </div>
           </div>

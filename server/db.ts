@@ -6357,3 +6357,24 @@ export async function searchLearningConversations(
     pdfId: r.pdfId,
   }));
 }
+
+/**
+ * 更新學習對話記錄的訊息（替換所有訊息）
+ */
+export async function updateLearningConversationMessages(
+  conversationId: number,
+  messages: Array<{ role: string; content: string }>
+) {
+  const db = await getDb();
+  if (!db) return null;
+
+  const updated = await db
+    .update(questionLearningConversations)
+    .set({
+      messages: messages as any,
+      updatedAt: new Date(),
+    })
+    .where(eq(questionLearningConversations.id, conversationId));
+
+  return updated;
+}

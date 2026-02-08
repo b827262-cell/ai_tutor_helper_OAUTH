@@ -6749,14 +6749,14 @@ ${pdf.extractedContent.substring(0, 3000)}
         z.object({
           questionId: z.number(),
           userMessage: z.string(),
+          conversationHistory: z.array(z.object({
+            role: z.enum(["user", "assistant"]),
+            content: z.string(),
+          })).optional(), // 對話歷史（從前端傳入）
         })
       )
       .mutation(async ({ ctx, input }) => {
-        // 獲取或創建學習對話記錄
-        const conversation = await db.getOrCreateLearningConversation(
-          ctx.user.id,
-          input.questionId
-        );
+        // 不再自動保存到資料庫，改由前端維護對話歷史
 
         // 獲取題目詳情（用於提供給 AI 作為上下文）
         // 先嘗試從 questionBank 表查詢（練習考試系統使用）
@@ -6850,12 +6850,8 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
 - 只使用繁體中文解釋，不需要任何註音
 - 如果需要解釋發音，請用文字描述（例如：「風」讀音為「feng」），而不是直接加括號`;
 
-        // 獲取歷史對話記錄（用於多輪對話）
-        const messages = conversation.messages || [];
-        const conversationHistory = messages.map((msg) => ({
-          role: msg.role,
-          content: msg.content,
-        }));
+        // 使用前端傳入的對話歷史
+        const conversationHistory = input.conversationHistory || [];
 
         // 調用 LLM 獲取 AI 回答
         const aiResponse = await invokeLLM({
@@ -6874,16 +6870,10 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
         // 移除可能的多餘空格
         aiMessage = aiMessage.replace(/\s{2,}/g, " ").trim();
 
-        // 添加 AI 的訊息到對話記錄
-        await db.addMessageToLearningConversation(conversation.id, {
-          role: "assistant",
-          content: aiMessage,
-        });
-
+        // 不再自動保存，返回 AI 回答讓前端處理
         return {
           success: true,
           aiMessage,
-          conversationId: conversation.id,
         };
       }),
 
@@ -6952,6 +6942,36 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
         );
 
         return results;
+      }),
+
+    // 手動保存對話紀錄
+    saveConversation: protectedProcedure
+      .input(
+        z.object({
+          questionId: z.number(),
+          messages: z.array(z.object({
+            role: z.enum(["user", "assistant"]),
+            content: z.string(),
+          })),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        // 獲取或創建對話記錄
+        const conversation = await db.getOrCreateLearningConversation(
+          ctx.user.id,
+          input.questionId
+        );
+
+        // 更新對話記錄（替換所有訊息）
+        await db.updateLearningConversationMessages(
+          conversation.id,
+          input.messages
+        );
+
+        return {
+          success: true,
+          conversationId: conversation.id,
+        };
       }),
   }),
   
