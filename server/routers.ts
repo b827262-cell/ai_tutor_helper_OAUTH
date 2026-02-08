@@ -7086,6 +7086,91 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
       }),
   }),
   
+  // ==================== 外部資源搜尋按鈕 API ====================
+  externalSearch: router({
+    // 獲取所有啟用的搜尋按鈕（公開 API）
+    getButtons: publicProcedure
+      .query(async () => {
+        const buttons = await db.getActiveExternalSearchButtons();
+        return buttons;
+      }),
+
+    // 獲取所有搜尋按鈕（管理員 API）
+    getAllButtons: protectedProcedure
+      .use(requirePermission('manage_external_search'))
+      .query(async () => {
+        const buttons = await db.getAllExternalSearchButtons();
+        return buttons;
+      }),
+
+    // 創建搜尋按鈕（管理員 API）
+    createButton: protectedProcedure
+      .use(requirePermission('manage_external_search'))
+      .input(
+        z.object({
+          name: z.string().min(1).max(50),
+          icon: z.string().min(1).max(50),
+          urlTemplate: z.string().min(1).max(500),
+          order: z.number().default(0),
+          isActive: z.enum(["true", "false"]).default("true"),
+        })
+      )
+      .mutation(async ({ input }) => {
+        await db.createExternalSearchButton(input);
+        return { success: true };
+      }),
+
+    // 更新搜尋按鈕（管理員 API）
+    updateButton: protectedProcedure
+      .use(requirePermission('manage_external_search'))
+      .input(
+        z.object({
+          id: z.number(),
+          name: z.string().min(1).max(50).optional(),
+          icon: z.string().min(1).max(50).optional(),
+          urlTemplate: z.string().min(1).max(500).optional(),
+          order: z.number().optional(),
+          isActive: z.enum(["true", "false"]).optional(),
+        })
+      )
+      .mutation(async ({ input }) => {
+        const { id, ...updates } = input;
+        await db.updateExternalSearchButton(id, updates);
+        return { success: true };
+      }),
+
+    // 刪除搜尋按鈕（管理員 API）
+    deleteButton: protectedProcedure
+      .use(requirePermission('manage_external_search'))
+      .input(
+        z.object({
+          id: z.number(),
+        })
+      )
+      .mutation(async ({ input }) => {
+        await db.deleteExternalSearchButton(input.id);
+        return { success: true };
+      }),
+
+    // 批量更新按鈕排序（管理員 API）
+    updateOrder: protectedProcedure
+      .use(requirePermission('manage_external_search'))
+      .input(
+        z.object({
+          updates: z.array(
+            z.object({
+              id: z.number(),
+              order: z.number(),
+            })
+          ),
+        })
+      )
+      .mutation(async ({ input }) => {
+        await db.updateButtonsOrder(input.updates);
+        return { success: true };
+      }),
+  }),
+  
   // ==================== 知識庫 API（別名，支援本地端 GUI） ====================
   // 為了支援本地端 GUI 使用 knowledge.upload 路徑
   // 映射到 cloudKnowledgeBase.uploadChunks

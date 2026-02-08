@@ -1952,3 +1952,30 @@ export const questionLearningConversations = mysqlTable("question_learning_conve
 
 export type QuestionLearningConversation = typeof questionLearningConversations.$inferSelect;
 export type InsertQuestionLearningConversation = typeof questionLearningConversations.$inferInsert;
+
+
+// ==================== 外部資源搜尋按鈕表 ====================
+export const externalSearchButtons = mysqlTable("external_search_buttons", {
+  id: int("id").autoincrement().primaryKey(),
+  
+  // 按鈕資訊
+  name: varchar("name", { length: 50 }).notNull(), // 按鈕名稱（例如：「月旦知識庫」）
+  icon: varchar("icon", { length: 50 }).notNull(), // 圖標（emoji 或 lucide-react 圖標名稱）
+  
+  // URL 模板（使用 {query} 作為佔位符）
+  urlTemplate: varchar("urlTemplate", { length: 500 }).notNull(),
+  
+  // 排序和狀態
+  order: int("order").default(0).notNull(), // 排序（數字越小越靠前）
+  isActive: mysqlEnum("isActive", ["true", "false"]).default("true").notNull(), // 是否啟用
+  
+  // 時間戳記
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (table) => ({
+  orderIdx: index("order_idx").on(table.order),
+  isActiveIdx: index("isActive_idx").on(table.isActive),
+}));
+
+export type ExternalSearchButton = typeof externalSearchButtons.$inferSelect;
+export type InsertExternalSearchButton = typeof externalSearchButtons.$inferInsert;

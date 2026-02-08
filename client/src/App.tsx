@@ -43,6 +43,7 @@ import PracticeExamManagement from "./pages/PracticeExamManagement";
 import LatexValidationReport from "./pages/LatexValidationReport";
 import QualityReport from "./pages/QualityReport";
 import ConversationHistory from "./pages/ConversationHistory";
+import ExternalSearchAdmin from "./pages/ExternalSearchAdmin";
 import Navbar from "./components/Navbar";
 
 
@@ -86,6 +87,7 @@ function Router() {
       <Route path="/admin/practice-exams" component={PracticeExamManagement} />
       <Route path="/admin/latex-validation" component={LatexValidationReport} />
       <Route path="/admin/quality-report" component={QualityReport} />
+      <Route path="/admin/external-search" component={ExternalSearchAdmin} />
 
       <Route path="/wrong-questions" component={WrongQuestions} />
       <Route path={"/404"} component={NotFound} />

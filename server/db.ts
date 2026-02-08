@@ -112,6 +112,9 @@ import {
   TeacherCourse,
   InsertTeacherCourse,
   questionLearningConversations,
+  externalSearchButtons,
+  ExternalSearchButton,
+  InsertExternalSearchButton,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 
@@ -6573,4 +6576,117 @@ export async function deleteLearningConversationById(conversationId: number) {
   await db
     .delete(questionLearningConversations)
     .where(eq(questionLearningConversations.id, conversationId));
+}
+
+
+// ==================== 外部資源搜尋按鈕操作 ====================
+
+/**
+ * 獲取所有啟用的外部搜尋按鈕（按排序順序）
+ */
+export async function getActiveExternalSearchButtons() {
+  const db = await getDb();
+  if (!db) return [];
+
+  const results = await db
+    .select()
+    .from(externalSearchButtons)
+    .where(eq(externalSearchButtons.isActive, "true"))
+    .orderBy(asc(externalSearchButtons.order));
+
+  return results;
+}
+
+/**
+ * 獲取所有外部搜尋按鈕（管理員用）
+ */
+export async function getAllExternalSearchButtons() {
+  const db = await getDb();
+  if (!db) return [];
+
+  const results = await db
+    .select()
+    .from(externalSearchButtons)
+    .orderBy(asc(externalSearchButtons.order));
+
+  return results;
+}
+
+/**
+ * 創建外部搜尋按鈕
+ */
+export async function createExternalSearchButton(
+  button: InsertExternalSearchButton
+) {
+  const db = await getDb();
+  if (!db) return null;
+
+  const result = await db.insert(externalSearchButtons).values(button);
+
+  return result;
+}
+
+/**
+ * 更新外部搜尋按鈕
+ */
+export async function updateExternalSearchButton(
+  id: number,
+  updates: Partial<InsertExternalSearchButton>
+) {
+  const db = await getDb();
+  if (!db) return null;
+
+  const result = await db
+    .update(externalSearchButtons)
+    .set({
+      ...updates,
+      updatedAt: new Date(),
+    })
+    .where(eq(externalSearchButtons.id, id));
+
+  return result;
+}
+
+/**
+ * 刪除外部搜尋按鈕
+ */
+export async function deleteExternalSearchButton(id: number) {
+  const db = await getDb();
+  if (!db) return;
+
+  await db.delete(externalSearchButtons).where(eq(externalSearchButtons.id, id));
+}
+
+/**
+ * 批量更新按鈕排序
+ */
+export async function updateButtonsOrder(
+  updates: Array<{ id: number; order: number }>
+) {
+  const db = await getDb();
+  if (!db) return;
+
+  // 使用事務批量更新
+  for (const update of updates) {
+    await db
+      .update(externalSearchButtons)
+      .set({ order: update.order, updatedAt: new Date() })
+      .where(eq(externalSearchButtons.id, update.id));
+  }
+}
+
+/**
+ * 根據 ID 獲取外部搜尋按鈕
+ */
+export async function getExternalSearchButtonById(id: number) {
+  const db = await getDb();
+  if (!db) return null;
+
+  const results = await db
+    .select()
+    .from(externalSearchButtons)
+    .where(eq(externalSearchButtons.id, id))
+    .limit(1);
+
+  return results[0] || null;
 }

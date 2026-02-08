@@ -1,5 +1,6 @@
 import { useAuth } from "@/_core/hooks/useAuth";
 import { NicknameDialog } from "@/components/NicknameDialog";
+import { ExternalSearchButtons } from "@/components/ExternalSearchButtons";
 import { TextBannerCarousel } from "@/components/TextBannerCarousel";
 import { Button } from "@/components/ui/button";
 import { AudioWaveform } from "@/components/AudioWaveform";
@@ -84,6 +85,7 @@ export default function Chat() {
   const [isStreaming, setIsStreaming] = useState(false); // 是否正在串流
   const [showNicknameDialog, setShowNicknameDialog] = useState(false); // 是否顯示暱稱對話框
   const [knowledgeSources, setKnowledgeSources] = useState<Array<{ fileName: string; chunkIndex: number; similarity: number }>>([]); // 知識庫來源
+  const [isUserAtBottom, setIsUserAtBottom] = useState(true); // 用戶是否在底部
 
   const messagesEndRef = useRef<HTMLDivElement>(null);  
   
@@ -202,27 +204,43 @@ export default function Chat() {
     }
   }, [user, conversationId]);
 
-  // 自動滾動到最新訊息（僅當訊息數量改變時）
+  // 監聽滾動事件，判斷用戶是否在底部
+  useEffect(() => {
+    const chatArea = chatAreaRef.current;
+    if (!chatArea) return;
+
+    const handleScroll = () => {
+      const { scrollHeight, scrollTop, clientHeight } = chatArea;
+      // 如果距離底部小於 100px，認為在底部
+      const isAtBottom = scrollHeight - scrollTop - clientHeight < 100;
+      setIsUserAtBottom(isAtBottom);
+    };
+
+    chatArea.addEventListener('scroll', handleScroll);
+    return () => chatArea.removeEventListener('scroll', handleScroll);
+  }, []);
+
+  // 自動滾動到最新訊息（僅當訊息數量改變且用戶在底部時）
   const prevMessageCountRef = useRef<number>(0);
   useEffect(() => {
     const currentMessageCount = messagesQuery.data?.length || 0;
-    if (currentMessageCount > prevMessageCountRef.current) {
-      // 只有當有新訊息時才滾動
+    if (currentMessageCount > prevMessageCountRef.current && isUserAtBottom) {
+      // 只有當有新訊息且用戶在底部時才滾動
       setTimeout(() => {
         messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
       }, 100); // 稍微延遲，等待 DOM 更新
     }
     prevMessageCountRef.current = currentMessageCount;
-  }, [messagesQuery.data?.length]);
+  }, [messagesQuery.data?.length, isUserAtBottom]);
 
-  // 當 AI 開始思考時，自動捲動到底部（顯示載入動畫）
+  // 當 AI 開始思考時，自動捲動到底部（顯示載入動畫），但只在用戶在底部時
   useEffect(() => {
-    if (sendMessageMutation.isPending) {
+    if (sendMessageMutation.isPending && isUserAtBottom) {
       setTimeout(() => {
         messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
       }, 100);
     }
-  }, [sendMessageMutation.isPending]);
+  }, [sendMessageMutation.isPending, isUserAtBottom]);
 
   // 檢查 localStorage 中是否有從考試練習頁面傳來的題目
   useEffect(() => {
@@ -653,10 +671,12 @@ export default function Chat() {
               if (parsed.content) {
                 accumulatedMessage += parsed.content;
                 setStreamingMessage(accumulatedMessage);
-                // 自動滾動到底部
-                setTimeout(() => {
-                  messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-                }, 50);
+                // 自動滾動到底部（只在用戶在底部時）
+                if (isUserAtBottom) {
+                  setTimeout(() => {
+                    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+                  }, 50);
+                }
               }
               if (parsed.referencedPdfs) {
                 setReferencedPdfs(parsed.referencedPdfs);
@@ -1203,6 +1223,25 @@ export default function Chat() {
                         </div>
                       </div>
                     )}
+                    
+                    {/* 滾動到底部按鈕（當用戶向上滾動時顯示） */}
+                    {!isUserAtBottom && (
+                      <div className="fixed bottom-24 right-8 z-40">
+                        <Button
+                          size="icon"
+                          className="rounded-full shadow-lg"
+                          onClick={() => {
+                            messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+                            setIsUserAtBottom(true);
+                          }}
+                        >
+                          <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4">
+                            <path d="m6 9 6 6 6-6"/>
+                          </svg>
+                        </Button>
+                      </div>
+                    )}
+                    
                     <div ref={messagesEndRef} />
                   </div>
                 ) : (
@@ -1303,6 +1342,9 @@ export default function Chat() {
               })}
             </div>
           )}
+          
+          {/* 外部資源搜尋按鈕 */}
+          <ExternalSearchButtons />
           
           {/* 輸入訊息框 */}
           <div className="mb-2">

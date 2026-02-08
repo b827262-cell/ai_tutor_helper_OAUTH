@@ -1,0 +1,9 @@
+{
+  "query": "CREATE TABLE IF NOT EXISTS `external_search_buttons` (\n  `id` int NOT NULL AUTO_INCREMENT PRIMARY KEY,\n  `name` varchar(50) NOT NULL,\n  `icon` varchar(50) NOT NULL,\n  `urlTemplate` varchar(500) NOT NULL,\n  `order` int NOT NULL DEFAULT 0,\n  `isActive` enum('true', 'false') NOT NULL DEFAULT 'true',\n  `createdAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,\n  `updatedAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP\n);",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute CREATE TABLE IF NOT EXISTS `external_search_buttons` (\n  `id` int NOT NULL AUTO_INCREMENT PRIMARY KEY,\n  `name` varchar(50) NOT NULL,\n  `icon` varchar(50) NOT NULL,\n  `urlTemplate` varchar(500) NOT NULL,\n  `order` int NOT NULL DEFAULT 0,\n  `isActive` enum('true', 'false') NOT NULL DEFAULT 'true',\n  `createdAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,\n  `updatedAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP\n);",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1938
+}

@@ -707,3 +707,141 @@
 - [ ] 測試後台管理功能是否正常運作
 - [ ] 測試拖拉視窗是否正常
 - [ ] 創建 checkpoint
+
+
+## 🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥 最新需求（2026-02-08）：實作外部資源搜尋按鈕功能
+
+### 功能描述
+在對話頁面添加外部資源搜尋按鈕（例如：「問書籍」「影音課程」「研究所」等），讓用戶可以選擇性地搜尋特定外部資源。點擊按鈕後彈出輸入框，用戶輸入搜尋關鍵字，系統在新分頁打開對應網站的搜尋結果。
+
+### 功能需求
+
+1. **前端 UI**：
+   - 在對話框上方添加搜尋按鈕列
+   - 按鈕樣式：圖標 + 文字（例如：📚 問書籍）
+   - 點擊按鈕後彈出輸入框
+   - 用戶輸入關鍵字後，在新分頁打開搜尋結果
+
+2. **預設按鈕**：
+   - 📚 月旦知識庫（https://publish.get.com.tw/search.asp?Col=3&keyword={query}）
+   - 📖 高點網路書店（https://www.get.com.tw/search/default.aspx?Search={query}）
+   - 🎥 知識達購課館（https://www.ibrain.com.tw/search?keyword={query}）
+   - 📝 研究所考古題（https://exams.tw/search?q={query}）
+
+3. **後台管理功能**：
+   - 管理員可以新增/編輯/刪除搜尋按鈕
+   - 配置項目：名稱、圖標、URL 模板、排序、啟用狀態
+   - 支援拖放排序
+
+### 實作步驟
+
+#### 步驟 1：創建資料庫 schema
+- [ ] 在 drizzle/schema.ts 中創建 `external_search_buttons` 表
+- [ ] 欄位：id, name, icon, urlTemplate, order, isActive, createdAt, updatedAt
+- [ ] 執行 `pnpm db:push` 推送 schema
+
+#### 步驟 2：添加資料庫操作函數
+- [ ] 在 server/db.ts 中添加 CRUD 函數：
+  - [ ] getExternalSearchButtons - 獲取所有啟用的按鈕
+  - [ ] getAllExternalSearchButtons - 獲取所有按鈕（管理員用）
+  - [ ] createExternalSearchButton - 創建按鈕
+  - [ ] updateExternalSearchButton - 更新按鈕
+  - [ ] deleteExternalSearchButton - 刪除按鈕
+  - [ ] updateButtonOrder - 更新按鈕排序
+
+#### 步驟 3：創建 tRPC API
+- [ ] 在 server/routers.ts 中添加 externalSearch router：
+  - [ ] getButtons - 獲取啟用的按鈕（公開 API）
+  - [ ] getAllButtons - 獲取所有按鈕（管理員 API）
+  - [ ] createButton - 創建按鈕（管理員 API）
+  - [ ] updateButton - 更新按鈕（管理員 API）
+  - [ ] deleteButton - 刪除按鈕（管理員 API）
+  - [ ] updateOrder - 更新排序（管理員 API）
+
+#### 步驟 4：實作前端搜尋按鈕 UI
+- [ ] 在 Chat.tsx 中添加搜尋按鈕列（位於輸入框上方）
+- [ ] 創建搜尋關鍵字輸入 Dialog 組件
+- [ ] 實作點擊按鈕 → 彈出輸入框 → 打開新分頁的邏輯
+- [ ] 添加按鈕載入狀態和錯誤處理
+
+#### 步驟 5：實作後台管理頁面
+- [ ] 創建 ExternalSearchAdmin.tsx 頁面
+- [ ] 實作按鈕列表 UI（表格或卡片）
+- [ ] 實作新增/編輯按鈕 Dialog
+- [ ] 實作刪除按鈕確認 Dialog
+- [ ] 實作拖放排序功能
+- [ ] 添加路由到 App.tsx（管理員專用）
+
+#### 步驟 6：添加預設按鈕數據
+- [ ] 創建 seed 腳本，插入預設的 4 個搜尋按鈕
+- [ ] 執行 seed 腳本
+
+#### 步驟 7：測試驗證
+- [ ] 測試前端搜尋按鈕功能（點擊、輸入、打開新分頁）
+- [ ] 測試後台管理功能（新增、編輯、刪除、排序）
+- [ ] 測試 URL 模板替換功能（確保 {query} 正確替換）
+- [ ] 創建 checkpoint
+
+### 技術細節
+- URL 模板使用 `{query}` 作為佔位符，前端替換為用戶輸入的關鍵字
+- 使用 `window.open(url, '_blank')` 在新分頁打開搜尋結果
+- 圖標可以使用 emoji 或 lucide-react 圖標
+- 排序使用數字（order 欄位），數字越小越靠前
+
+---
+
+## 🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥 最新需求（2026-02-08）：修復對話視窗自動滾動問題
+
+### 問題描述
+用戶反饋對話視窗會自動滾動到底部，導致無法自由瀏覽對話歷史。需要修改邏輯：只在用戶位於底部時才自動滾動，如果用戶向上滾動查看歷史，則停止自動滾動。
+
+### 實作步驟
+- [ ] 在 Chat.tsx 中添加「用戶是否在底部」的狀態檢測
+- [ ] 監聽滾動事件，判斷用戶是否在底部（距離底部 < 100px）
+- [ ] 修改自動滾動邏輯：只在用戶位於底部時才滾動
+- [ ] 添加「滾動到底部」按鈕（當用戶向上滾動時顯示）
+- [ ] 測試驗證並創建 checkpoint
+
+### 技術細節
+- 使用 `scrollHeight - scrollTop - clientHeight < 100` 判斷是否在底部
+- 使用 `useEffect` 監聽訊息更新，決定是否滾動
+- 使用 `useRef` 保存滾動容器的引用
+
+
+## 🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥 外部資源搜尋按鈕功能（已完成 - 2026-02-08）
+
+### 功能描述
+在對話頁面添加外部資源搜尋按鈕，讓用戶可以快速搜尋月旦知識庫、高點書店、知識達課程、研究所考古題等外部資源。
+
+### 實作步驟
+- [x] 創建資料庫 schema（external_search_buttons 表）
+- [x] 實作後端 API（tRPC router）
+  - [x] getButtons - 獲取所有啟用的按鈕（公開 API）
+  - [x] getAllButtons - 獲取所有按鈕（管理員 API）
+  - [x] createButton - 創建按鈕（管理員 API）
+  - [x] updateButton - 更新按鈕（管理員 API）
+  - [x] deleteButton - 刪除按鈕（管理員 API）
+  - [x] updateOrder - 批量更新排序（管理員 API）
+- [x] 實作前端搜尋按鈕 UI（ExternalSearchButtons 組件）
+  - [x] 顯示在對話輸入框上方
+  - [x] 點擊按鈕彈出輸入框
+  - [x] 輸入關鍵字後在新分頁打開搜尋結果
+- [x] 修復對話視窗自動滾動問題
+  - [x] 添加滾動位置檢測（isUserAtBottom）
+  - [x] 只在用戶位於底部時才自動滾動
+  - [x] 添加「滾動到底部」浮動按鈕
+- [x] 實作後台管理頁面（/admin/external-search）
+  - [x] 新增/編輯/刪除按鈕
+  - [x] 顯示按鈕列表（名稱、圖標、URL 模板、排序、狀態）
+  - [x] URL 模板驗證（必須包含 {query} 佔位符）
+- [x] 添加預設按鈕數據
+  - [x] 月旦知識庫
+  - [x] 高點書店
+  - [x] 知識達課程
+  - [x] 研究所考古題
+
+### 技術細節
+- 資料庫表：external_search_buttons（id, name, icon, urlTemplate, order, isActive, createdAt, updatedAt）
+- URL 模板：使用 {query} 作為搜尋關鍵字的佔位符
+- 權限控制：管理員 API 需要 manage_external_search 權限
+- 滾動邏輯：監聽滾動事件，判斷用戶是否在底部（距離底部 < 100px）
