@@ -53,6 +53,7 @@ class BatchConfig:
     output_format: str = "json"  # text, markdown, json, latex
     enable_vector_index: bool = False
     enable_cloud_upload: bool = False
+    save_vector_local: bool = False  # 儲存向量索引到本地端
     auto_extract_title: bool = True
     
     # 雲端上傳設定
@@ -437,6 +438,11 @@ class BatchProcessor:
                 raise Exception(error_msg)
             
             print(f"[DEBUG] 向量索引建立成功，chunks 數量: {len(result.get('chunks', []))}")
+            
+            # 儲存到本地端（如果啟用）
+            if self.config.save_vector_local:
+                self._save_vector_index_local(file, result)
+            
             return result
             
         except Exception as e:
@@ -533,6 +539,43 @@ class BatchProcessor:
                 
         except Exception as e:
             print(f"[WARNING] 圖片提取異常: {str(e)}")
+            # 不拋出異常，繼續處理
+    
+    def _save_vector_index_local(self, file: BatchFile, vector_index_data: Dict) -> None:
+        """
+        儲存向量索引到本地端
+        
+        Args:
+            file: 批次檔案物件
+            vector_index_data: 向量索引資料
+        """
+        try:
+            from pathlib import Path
+            import json
+            
+            # 設定輸出目錄
+            output_dir = Path("output") / "vector_indexes"
+            output_dir.mkdir(parents=True, exist_ok=True)
+            
+            # 設定檔案名稱
+            file_stem = Path(file.file_name).stem
+            output_file = output_dir / f"{file_stem}_vector_index.json"
+            
+            print(f"[INFO] 正在儲存向量索引到: {output_file}")
+            
+            # 儲存 JSON 檔案
+            with open(output_file, 'w', encoding='utf-8') as f:
+                json.dump(vector_index_data, f, ensure_ascii=False, indent=2)
+            
+            print(f"[INFO] 向量索引已儲存: {output_file}")
+            print(f"[INFO] 檔案大小: {output_file.stat().st_size / 1024:.2f} KB")
+            print(f"[INFO] Chunks 數量: {len(vector_index_data.get('chunks', []))}")
+            print(f"[INFO] Embedding 維度: {vector_index_data.get('embedding_dimension', 'N/A')}")
+            
+        except Exception as e:
+            print(f"[WARNING] 儲存向量索引失敗: {str(e)}")
+            import traceback
+            print(f"[WARNING] Traceback: {traceback.format_exc()}")
             # 不拋出異常，繼續處理
     
     def _update_file_status(self, file: BatchFile, status: FileStatus, progress: float) -> None:
