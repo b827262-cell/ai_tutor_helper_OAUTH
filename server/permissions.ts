@@ -22,6 +22,7 @@ export type Permission =
   | "manage_announcements"     // 管理公告
   | "manage_banners"           // 管理 Banner
   | "manage_users"             // 管理用戶（修改角色）
+  | "manage_external_search"   // 管理外部搜尋按鈕
   ;
 
 // 權限矩陣：定義每個角色擁有的權限
@@ -38,6 +39,7 @@ const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "manage_announcements",
     "manage_banners",
     "manage_users",
+    "manage_external_search",
   ],
   assistant: [
     "view_student_questions",

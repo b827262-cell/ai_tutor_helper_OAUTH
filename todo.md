@@ -845,3 +845,18 @@
 - URL 模板：使用 {query} 作為搜尋關鍵字的佔位符
 - 權限控制：管理員 API 需要 manage_external_search 權限
 - 滾動邏輯：監聽滾動事件，判斷用戶是否在底部（距離底部 < 100px）
+
+
+## 🔥🔥🔥 緊急修復：外部搜尋按鈕權限錯誤（2026-02-08）
+
+### 問題描述
+部署失敗，錯誤訊息：`TRPCError: 您沒有權限執行此操作（需要權限：undefined）`
+
+### 根本原因
+在 `externalSearch` router 中使用了 `requirePermission` 中間件，但權限名稱設置為 `undefined`
+
+### 實作步驟
+- [x] 檢查 routers.ts 中的 externalSearch router
+- [x] 修復權限名稱（在 permissions.ts 中添加 manage_external_search 權限）
+- [x] 測試驗證修復（所有測試通過 7/7）
+- [ ] 保存 checkpoint 並重新部署
