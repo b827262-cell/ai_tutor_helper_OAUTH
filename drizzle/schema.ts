@@ -1663,6 +1663,10 @@ export const knowledgeChunks = mysqlTable("knowledge_chunks", {
   // 元數據（JSON 格式，可包含頁碼、章節、標籤等）
   metadata: text("metadata"),
   
+  // 分類和標籤
+  category: varchar("category", { length: 100 }), // 分類（例如：管理學、民法、刑法）
+  tags: json("tags"), // 標籤（JSON 格式）
+  
   // 上傳資訊
   uploadBatchId: varchar("uploadBatchId", { length: 64 }), // 上傳批次 ID（同一次上傳的 chunks 共用）
   

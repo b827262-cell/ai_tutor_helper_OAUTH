@@ -7282,6 +7282,116 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
           message: `Successfully uploaded ${input.chunks.length} chunks`,
         };
       }),
+
+    // ==================== 分類管理 API ====================
+    
+    // 獲取所有分類
+    listCategories: protectedProcedure
+      .query(async ({ ctx }) => {
+        return await db.getActivePdfCategories();
+      }),
+    
+    // 新增分類
+    createCategory: protectedProcedure
+      .input(z.object({
+        name: z.string().min(1).max(100),
+        displayName: z.string().min(1).max(100),
+        description: z.string().optional(),
+        color: z.string().optional(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        // 檢查是否為 admin
+        if (ctx.user.role !== 'admin') {
+          throw new Error('僅限管理員使用');
+        }
+        
+        return await db.createPdfCategory(input);
+      }),
+    
+    // 編輯分類
+    updateCategory: protectedProcedure
+      .input(z.object({
+        id: z.number(),
+        name: z.string().min(1).max(100).optional(),
+        displayName: z.string().min(1).max(100).optional(),
+        description: z.string().optional(),
+        color: z.string().optional(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        // 檢查是否為 admin
+        if (ctx.user.role !== 'admin') {
+          throw new Error('僅限管理員使用');
+        }
+        
+        const { id, ...data } = input;
+        await db.updatePdfCategory(id, data);
+        return { success: true };
+      }),
+    
+    // 刪除分類
+    deleteCategory: protectedProcedure
+      .input(z.object({ id: z.number() }))
+      .mutation(async ({ ctx, input }) => {
+        // 檢查是否為 admin
+        if (ctx.user.role !== 'admin') {
+          throw new Error('僅限管理員使用');
+        }
+        
+        await db.deletePdfCategory(input.id);
+        return { success: true };
+      }),
+
+    // ==================== 文檔管理 API ====================
+    
+    // 獲取所有文檔（按 uploadBatchId 分組）
+    listDocuments: protectedProcedure
+      .query(async ({ ctx }) => {
+        const userId = ctx.user.id;
+        const history = await db.getKnowledgeUploadHistoryByUserId(userId);
+        return history;
+      }),
+    
+    // 編輯文檔名稱和分類
+    updateDocument: protectedProcedure
+      .input(z.object({
+        uploadBatchId: z.string(),
+        documentTitle: z.string().optional(),
+        category: z.string().optional(),
+        tags: z.array(z.string()).optional(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        const userId = ctx.user.id;
+        const { uploadBatchId, documentTitle, category, tags } = input;
+        
+        // 更新所有該 uploadBatchId 的 chunks
+        await db.updateKnowledgeChunksByBatchId(uploadBatchId, {
+          documentTitle,
+          category,
+          tags: tags ? JSON.stringify(tags) : undefined,
+        });
+        
+        // 更新上傳歷史
+        await db.updateKnowledgeUploadHistoryByBatchId(uploadBatchId, {
+          documentTitle,
+        });
+        
+        return { success: true };
+      }),
+    
+    // 刪除文檔（刪除所有該 uploadBatchId 的 chunks）
+    deleteDocument: protectedProcedure
+      .input(z.object({ uploadBatchId: z.string() }))
+      .mutation(async ({ ctx, input }) => {
+        const userId = ctx.user.id;
+        
+        // 刪除所有該 uploadBatchId 的 chunks
+        await db.deleteKnowledgeChunksByBatchId(input.uploadBatchId);
+        
+        // 刪除上傳歷史
+        await db.deleteKnowledgeUploadHistoryByBatchId(input.uploadBatchId);
+        
+        return { success: true };
+      }),
   }),
 });
 export type AppRouter = typeof appRouter;

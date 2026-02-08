@@ -1,0 +1,94 @@
+{
+  "query": "SELECT * FROM pdf_categories LIMIT 10;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT * FROM pdf_categories LIMIT 10;",
+  "rows": [
+    {
+      "id": "1",
+      "name": "law",
+      "displayName": "法律",
+      "description": "法律相關教材",
+      "color": "#3b82f6",
+      "icon": "NULL",
+      "displayOrder": "1",
+      "isActive": "true",
+      "createdAt": "2026-01-22 16:34:33",
+      "updatedAt": "2026-01-22 16:34:33"
+    },
+    {
+      "id": "2",
+      "name": "accounting",
+      "displayName": "會計",
+      "description": "會計相關教材",
+      "color": "#10b981",
+      "icon": "NULL",
+      "displayOrder": "2",
+      "isActive": "true",
+      "createdAt": "2026-01-22 16:34:33",
+      "updatedAt": "2026-01-22 16:34:33"
+    },
+    {
+      "id": "3",
+      "name": "math",
+      "displayName": "數理",
+      "description": "數學和理科相關教材",
+      "color": "#f59e0b",
+      "icon": "NULL",
+      "displayOrder": "3",
+      "isActive": "true",
+      "createdAt": "2026-01-22 16:34:33",
+      "updatedAt": "2026-01-22 16:34:33"
+    },
+    {
+      "id": "4",
+      "name": "medical",
+      "displayName": "醫護",
+      "description": "醫學和護理相關教材",
+      "color": "#ef4444",
+      "icon": "NULL",
+      "displayOrder": "4",
+      "isActive": "true",
+      "createdAt": "2026-01-22 16:34:34",
+      "updatedAt": "2026-01-22 16:34:34"
+    },
+    {
+      "id": "5",
+      "name": "other",
+      "displayName": "其他",
+      "description": "其他類型教材",
+      "color": "#6b7280",
+      "icon": "NULL",
+      "displayOrder": "5",
+      "isActive": "true",
+      "createdAt": "2026-01-22 16:34:34",
+      "updatedAt": "2026-01-22 16:34:34"
+    },
+    {
+      "id": "30001",
+      "name": "Management",
+      "displayName": "管理學",
+      "description": "",
+      "color": "#6b7280",
+      "icon": "NULL",
+      "displayOrder": "6",
+      "isActive": "true",
+      "createdAt": "2026-01-23 10:00:48",
+      "updatedAt": "2026-01-23 10:00:48"
+    },
+    {
+      "id": "60001",
+      "name": "status",
+      "displayName": "統計",
+      "description": "統計",
+      "color": "#6b7280",
+      "icon": "NULL",
+      "displayOrder": "7",
+      "isActive": "true",
+      "createdAt": "2026-02-08 15:08:27",
+      "updatedAt": "2026-02-08 15:08:27"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tname\tdisplayName\tdescription\tcolor\ticon\tdisplayOrder\tisActive\tcreatedAt\tupdatedAt\n1\tlaw\t法律\t法律相關教材\t#3b82f6\tNULL\t1\ttrue\t2026-01-22 16:34:33\t2026-01-22 16:34:33\n2\taccounting\t會計\t會計相關教材\t#10b981\tNULL\t2\ttrue\t2026-01-22 16:34:33\t2026-01-22 16:34:33\n3\tmath\t數理\t數學和理科相關教材\t#f59e0b\tNULL\t3\ttrue\t2026-01-22 16:34:33\t2026-01-22 16:34:33\n4\tmedical\t醫護\t醫學和護理相關教材\t#ef4444\tNULL\t4\ttrue\t2026-01-22 16:34:34\t2026-01-22 16:34:34\n5\tother\t其他\t其他類型教材\t#6b7280\tNULL\t5\ttrue\t2026-01-22 16:34:34\t2026-01-22 16:34:34\n30001\tManagement\t管理學\t\t#6b7280\tNULL\t6\ttrue\t2026-01-23 10:00:48\t2026-01-23 10:00:48\n60001\tstatus\t統計\t統計\t#6b7280\tNULL\t7\ttrue\t2026-02-08 15:08:27\t2026-02-08 15:08:27\n",
+  "stderr": "",
+  "execution_time_ms": 1726
+}

@@ -1,7 +1,7 @@
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { BookOpen, Home, Loader2, MessageCircle } from "lucide-react";
+import { BookOpen, Home, Loader2, MessageCircle, Library } from "lucide-react";
 import { AnnouncementList } from "@/components/AnnouncementList";
 import { useLocation } from "wouter";
 import { getLoginUrl } from "@/const";
@@ -47,7 +47,7 @@ export default function StudentPortal() {
         </div>
 
         {/* 功能卡片 */}
-        <div className="grid md:grid-cols-1 gap-6 max-w-md">
+        <div className="grid md:grid-cols-2 gap-6 max-w-4xl">
           {/* 考試練題系統 */}
           <Card className="hover:shadow-lg transition-shadow">
             <CardHeader>
@@ -69,6 +69,22 @@ export default function StudentPortal() {
                 <MessageCircle className="w-4 h-4 mr-2" />
                 查看對話紀錄
               </Button>
+            </CardContent>
+          </Card>
+
+          {/* 知識庫學習 */}
+          <Card className="hover:shadow-lg transition-shadow">
+            <CardHeader>
+              <div className="w-12 h-12 rounded-full bg-blue-500/10 flex items-center justify-center mb-4">
+                <Library className="w-6 h-6 text-blue-500" />
+              </div>
+              <CardTitle>知識庫學習</CardTitle>
+              <CardDescription>
+                選擇學習範圍（例如：管理學、民法、刑法），AI 只在該範圍內搜尋和回答。
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-2">
+              <Button className="w-full" onClick={() => setLocation("/student/knowledge-learning")}>開始學習</Button>
             </CardContent>
           </Card>
         </div>

@@ -1,0 +1,66 @@
+{
+  "query": "SELECT id, name, displayName, description, displayOrder, isActive FROM pdf_categories ORDER BY displayOrder;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, name, displayName, description, displayOrder, isActive FROM pdf_categories ORDER BY displayOrder;",
+  "rows": [
+    {
+      "id": "1",
+      "name": "law",
+      "displayName": "法律",
+      "description": "法律相關教材",
+      "displayOrder": "1",
+      "isActive": "true"
+    },
+    {
+      "id": "2",
+      "name": "accounting",
+      "displayName": "會計",
+      "description": "會計相關教材",
+      "displayOrder": "2",
+      "isActive": "true"
+    },
+    {
+      "id": "3",
+      "name": "math",
+      "displayName": "數理",
+      "description": "數學和理科相關教材",
+      "displayOrder": "3",
+      "isActive": "true"
+    },
+    {
+      "id": "4",
+      "name": "medical",
+      "displayName": "醫護",
+      "description": "醫學和護理相關教材",
+      "displayOrder": "4",
+      "isActive": "true"
+    },
+    {
+      "id": "5",
+      "name": "other",
+      "displayName": "其他",
+      "description": "其他類型教材",
+      "displayOrder": "5",
+      "isActive": "true"
+    },
+    {
+      "id": "30001",
+      "name": "Management",
+      "displayName": "管理學",
+      "description": "",
+      "displayOrder": "6",
+      "isActive": "true"
+    },
+    {
+      "id": "60001",
+      "name": "status",
+      "displayName": "統計",
+      "description": "統計",
+      "displayOrder": "7",
+      "isActive": "true"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tname\tdisplayName\tdescription\tdisplayOrder\tisActive\n1\tlaw\t法律\t法律相關教材\t1\ttrue\n2\taccounting\t會計\t會計相關教材\t2\ttrue\n3\tmath\t數理\t數學和理科相關教材\t3\ttrue\n4\tmedical\t醫護\t醫學和護理相關教材\t4\ttrue\n5\tother\t其他\t其他類型教材\t5\ttrue\n30001\tManagement\t管理學\t\t6\ttrue\n60001\tstatus\t統計\t統計\t7\ttrue\n",
+  "stderr": "",
+  "execution_time_ms": 1575
+}

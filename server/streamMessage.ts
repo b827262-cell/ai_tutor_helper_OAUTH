@@ -14,7 +14,7 @@ export async function streamMessageHandler(req: Request, res: Response) {
     res.setHeader("Connection", "keep-alive");
     res.setHeader("X-Accel-Buffering", "no"); // Disable nginx buffering
 
-    const { conversationId, content, aiModel = "manus", teachingMode = "socratic", hintLevel, attachments } = req.body;
+    const { conversationId, content, aiModel = "manus", teachingMode = "socratic", hintLevel, attachments, knowledgeCategories } = req.body;
     const userId = (req as any).user?.id; // Assuming auth middleware sets req.user
 
     if (!userId) {
@@ -68,8 +68,21 @@ export async function streamMessageHandler(req: Request, res: Response) {
     let knowledgeContext = "";
     let knowledgeSources: Array<{ fileName: string; chunkIndex: number; similarity: number }> = [];
     
-    // RAG 知識庫檢索已改為可選功能（由用戶主動觸發）
-    // 不再自動檢索知識庫，讓 AI 專注於引導式學習
+    // 如果用戶指定了知識庫分類，則檢索相關內容
+    if (knowledgeCategories && Array.isArray(knowledgeCategories) && knowledgeCategories.length > 0) {
+      try {
+        // TODO: 實作向量檢索邏輯，根據分類過濾
+        // 這裡需要在 db.ts 中添加一個新的函數：searchKnowledgeChunksByCategory
+        console.log(`[streamMessage] Searching knowledge base with categories: ${knowledgeCategories.join(", ")}`);
+        // const chunks = await db.searchKnowledgeChunksByCategory(content, knowledgeCategories, 5);
+        // if (chunks && chunks.length > 0) {
+        //   knowledgeContext = chunks.map(c => c.content).join("\n\n");
+        //   knowledgeSources = chunks.map((c, i) => ({ fileName: c.documentTitle || "Unknown", chunkIndex: i, similarity: 0.8 }));
+        // }
+      } catch (error) {
+        console.error("[streamMessage] Error searching knowledge base:", error);
+      }
+    }
 
     // Build system prompt based on role and teaching mode
     const isAdmin = userRole === "admin";

@@ -16,6 +16,7 @@ import { QuestionPreviewDialog } from "@/components/QuestionPreviewDialog";
 import { ExtractConfigDialog } from "@/components/ExtractConfigDialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { CloudKnowledgeBaseConfig } from "@/components/CloudKnowledgeBaseConfig";
+import { VectorIndexManagement } from "@/components/VectorIndexManagement";
 
 export function KnowledgeBase() {
   const [, setLocation] = useLocation();
@@ -657,6 +658,7 @@ export function KnowledgeBase() {
           <TabsList>
             <TabsTrigger value="pdf-management">PDF 管理</TabsTrigger>
             <TabsTrigger value="cloud-config">雲端設定</TabsTrigger>
+            <TabsTrigger value="vector-index">向量索引管理</TabsTrigger>
           </TabsList>
 
           <TabsContent value="pdf-management" className="space-y-6">
@@ -1531,6 +1533,10 @@ export function KnowledgeBase() {
 
           <TabsContent value="cloud-config">
             <CloudKnowledgeBaseConfig />
+          </TabsContent>
+
+          <TabsContent value="vector-index">
+            <VectorIndexManagement />
           </TabsContent>
         </Tabs>
       </div>

@@ -5392,6 +5392,66 @@ export async function getKnowledgeUploadHistory(userId: number, limit: number, o
     .offset(offset);
 }
 
+/**
+ * 獲取使用者的所有知識庫上傳歷史
+ */
+export async function getKnowledgeUploadHistoryByUserId(userId: number): Promise<KnowledgeUploadHistory[]> {
+  const db = await getDb();
+  return await db
+    .select()
+    .from(knowledgeUploadHistory)
+    .where(eq(knowledgeUploadHistory.userId, userId))
+    .orderBy(desc(knowledgeUploadHistory.createdAt));
+}
+
+/**
+ * 更新所有該 uploadBatchId 的 chunks
+ */
+export async function updateKnowledgeChunksByBatchId(
+  uploadBatchId: string,
+  data: Partial<Pick<KnowledgeChunk, 'documentTitle' | 'category' | 'tags'>>
+): Promise<void> {
+  const db = await getDb();
+  await db
+    .update(knowledgeChunks)
+    .set(data)
+    .where(eq(knowledgeChunks.uploadBatchId, uploadBatchId));
+}
+
+/**
+ * 更新上傳歷史
+ */
+export async function updateKnowledgeUploadHistoryByBatchId(
+  uploadBatchId: string,
+  data: Partial<Pick<KnowledgeUploadHistory, 'documentTitle'>>
+): Promise<void> {
+  const db = await getDb();
+  await db
+    .update(knowledgeUploadHistory)
+    .set(data)
+    .where(eq(knowledgeUploadHistory.uploadBatchId, uploadBatchId));
+}
+
+/**
+ * 刪除所有該 uploadBatchId 的 chunks
+ */
+export async function deleteKnowledgeChunksByBatchId(uploadBatchId: string): Promise<void> {
+  const db = await getDb();
+  await db
+    .delete(knowledgeChunks)
+    .where(eq(knowledgeChunks.uploadBatchId, uploadBatchId));
+}
+
+/**
+ * 刪除上傳歷史
+ */
+export async function deleteKnowledgeUploadHistoryByBatchId(uploadBatchId: string): Promise<void> {
+  const db = await getDb();
+  await db
+    .delete(knowledgeUploadHistory)
+    .where(eq(knowledgeUploadHistory.uploadBatchId, uploadBatchId));
+}
+
 // ==================== 學習資源管理 ====================
 
 /**
