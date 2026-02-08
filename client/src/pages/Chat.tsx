@@ -1407,11 +1407,45 @@ export default function Chat() {
         </DialogContent>
       </Dialog>
 
-      {/* 暱稱詢問對話框 */}
+      {/* 暗稱詢問對話框 */}
       <NicknameDialog
         open={showNicknameDialog}
         onNicknameSet={(nickname) => updateNicknameMutation.mutate({ nickname })}
         isLoading={updateNicknameMutation.isPending}
+      />
+
+      {/* 隱藏的檔案上傳 input */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept="image/*,.pdf,.doc,.docx,.txt"
+        multiple
+        onChange={(e) => {
+          const files = Array.from(e.target.files || []);
+          if (files.length > 0) {
+            handleFileUpload(files);
+          }
+          // 清空 input 以便再次上傳相同檔案
+          e.target.value = '';
+        }}
+        className="hidden"
+      />
+
+      {/* 隱藏的相機拍照 input */}
+      <input
+        ref={cameraInputRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        onChange={(e) => {
+          const files = Array.from(e.target.files || []);
+          if (files.length > 0) {
+            handleFileUpload(files);
+          }
+          // 清空 input 以便再次拍照
+          e.target.value = '';
+        }}
+        className="hidden"
       />
     </div>
   );
