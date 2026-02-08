@@ -941,20 +941,25 @@ export const appRouter = router({
             // 添加歷史對話記錄
             messages.push(...context);
 
-            // 如果有圖片附件，添加到最後一條 user 訊息
+            // 添加當前用戶訊息（包含圖片附件）
             if (imageAttachments.length > 0) {
-              const lastMessage = messages[messages.length - 1] as any;
-              if (lastMessage && lastMessage.role === 'user') {
-                // 將最後一條 user 訊息轉換為 multimodal 格式
-                const textContent = typeof lastMessage.content === 'string' ? lastMessage.content : '';
-                lastMessage.content = [
-                  { type: 'text', text: textContent },
+              // 如果有圖片附件，使用 multimodal 格式
+              messages.push({
+                role: 'user' as const,
+                content: [
+                  { type: 'text', text: input.content },
                   ...imageAttachments.map(img => ({
                     type: 'image_url',
                     image_url: { url: img.url }
                   }))
-                ];
-              }
+                ] as any
+              });
+            } else {
+              // 如果沒有圖片附件，使用純文字格式
+              messages.push({
+                role: 'user' as const,
+                content: input.content
+              });
             }
 
             if (fileContext) {
