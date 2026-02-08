@@ -6752,12 +6752,16 @@ ${pdf.extractedContent.substring(0, 3000)}
         // 根據是否有標準答案，採用不同的教學策略
         const hasCorrectAnswer = !!question.correctAnswer;
         
+        // 使用正確的欄位名稱：questionText 而不是 question
+        const questionText = question.questionText || question.question || '';
+        const questionType = question.questionType || question.type || 'single';
+        
         const systemPrompt = hasCorrectAnswer
           ? `你是一個專業的學習助教，幫助學生理解和學習考試題目。
 
 題目資訊：
-- 題型：${question.type === "multiple_choice" ? "單選題" : question.type === "multi_select" ? "複選題" : "簡答題"}
-- 題目：${question.question}
+- 題型：${questionType === "single" ? "單選題" : questionType === "multiple" ? "複選題" : "簡答題"}
+- 題目：${questionText}
 ${question.optionA ? `- 選項 A：${question.optionA}` : ""}
 ${question.optionB ? `- 選項 B：${question.optionB}` : ""}
 ${question.optionC ? `- 選項 C：${question.optionC}` : ""}
@@ -6787,8 +6791,8 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
           : `你是一個專業的學習助教，幫助學生理解和學習考試題目。
 
 題目資訊：
-- 題型：${question.type === "multiple_choice" ? "單選題" : question.type === "multi_select" ? "複選題" : "簡答題"}
-- 題目：${question.question}
+- 題型：${questionType === "single" ? "單選題" : questionType === "multiple" ? "複選題" : "簡答題"}
+- 題目：${questionText}
 ${question.optionA ? `- 選項 A：${question.optionA}` : ""}
 ${question.optionB ? `- 選項 B：${question.optionB}` : ""}
 ${question.optionC ? `- 選項 C：${question.optionC}` : ""}

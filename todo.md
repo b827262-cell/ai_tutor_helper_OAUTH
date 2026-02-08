@@ -576,3 +576,26 @@
 
 ### 修復方案
 移除第 6748-6752 行的代碼，並添加註釋說明如果需要保存對話，請使用 `saveConversation` API。
+
+## 🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥 最新需求（2026-02-08）：修復考試練習頁面題目顯示問題
+
+### 問題描述
+用戶反饋在考試練習頁面（`/student/exam`）中，只有第 1 題顯示題目和選項，其他題目（第 2 題之後）沒有顯示。控制台顯示 `allQuestions: Array(50)`，表示 50 題都已經載入，但只有第 1 題顯示出來。
+
+### 實作步驟
+- [x] 檢查 ExamPractice.tsx 的題目渲染邏輯
+- [x] 找到題目顯示問題的根源（askQuestion API 使用錯誤的欄位名稱）
+- [x] 修復 askQuestion API 中的欄位名稱問題
+- [ ] 測試驗證並創建 checkpoint
+
+### 問題根源
+
+`getQuestionFromBank` 函數返回的資料結構中，題目內容的欄位名稱是 `questionText`（db.ts 第 876 行），但 `askQuestion` API 中使用的是 `question.question`（routers.ts 第 6760 行）。
+
+這就是為什麼 AI 讀取到的題目內容是 `undefined`。
+
+### 修復方案
+
+修改 `askQuestion` API，讓它正確使用 `questionText` 欄位：
+- `question.question` → `question.questionText`
+- 同時檢查是否有其他欄位名稱不匹配的問題
