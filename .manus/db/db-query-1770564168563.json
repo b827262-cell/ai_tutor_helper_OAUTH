@@ -1,0 +1,9 @@
+{
+  "query": "UPDATE external_search_buttons SET \n  urlTemplate = 'https://publish.get.com.tw/search.asp?Col=3&keyword={query}',\n  encoding = 'big5'\nWHERE name = '📖 高點書店';\n\nUPDATE external_search_buttons SET \n  urlTemplate = 'https://ec.ibrain.com.tw/search.asp?Col=3&keyword={query}',\n  encoding = 'big5'\nWHERE name = '🎥 知識達課程';\n\nUPDATE external_search_buttons SET \n  name = '🎓 高點研究所',\n  urlTemplate = 'https://master.get.com.tw/SE.aspx?cx=007993891472084798786%3Aoa9krxdwio0&cof=FORID%3A11&ie=utf-8&q={query}&Submit=Search',\n  encoding = 'utf8'\nWHERE name = '📝 研究所考古題';",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute UPDATE external_search_buttons SET \n  urlTemplate = 'https://publish.get.com.tw/search.asp?Col=3&keyword={query}',\n  encoding = 'big5'\nWHERE name = '📖 高點書店';\n\nUPDATE external_search_buttons SET \n  urlTemplate = 'https://ec.ibrain.com.tw/search.asp?Col=3&keyword={query}',\n  encoding = 'big5'\nWHERE name = '🎥 知識達課程';\n\nUPDATE external_search_buttons SET \n  name = '🎓 高點研究所',\n  urlTemplate = 'https://master.get.com.tw/SE.aspx?cx=007993891472084798786%3Aoa9krxdwio0&cof=FORID%3A11&ie=utf-8&q={query}&Submit=Search',\n  encoding = 'utf8'\nWHERE name = '📝 研究所考古題';",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 2156
+}

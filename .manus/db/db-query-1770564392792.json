@@ -1,0 +1,16 @@
+{
+  "query": "SELECT id, name, urlTemplate, encoding FROM external_search_buttons WHERE name LIKE '%高點%';",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, name, urlTemplate, encoding FROM external_search_buttons WHERE name LIKE '%高點%';",
+  "rows": [
+    {
+      "id": "2",
+      "name": "高點書店",
+      "urlTemplate": "https://www.get.com.tw/search/default.aspx?Search={query}",
+      "encoding": "utf8"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tname\turlTemplate\tencoding\n2\t高點書店\thttps://www.get.com.tw/search/default.aspx?Search={query}\tutf8\n",
+  "stderr": "",
+  "execution_time_ms": 1609
+}

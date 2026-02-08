@@ -1966,6 +1966,9 @@ export const externalSearchButtons = mysqlTable("external_search_buttons", {
   // URL 模板（使用 {query} 作為佔位符）
   urlTemplate: varchar("urlTemplate", { length: 500 }).notNull(),
   
+  // 編碼類型（Big5 或 UTF-8）
+  encoding: mysqlEnum("encoding", ["big5", "utf8"]).default("utf8").notNull(),
+  
   // 排序和狀態
   order: int("order").default(0).notNull(), // 排序（數字越小越靠前）
   isActive: mysqlEnum("isActive", ["true", "false"]).default("true").notNull(), // 是否啟用

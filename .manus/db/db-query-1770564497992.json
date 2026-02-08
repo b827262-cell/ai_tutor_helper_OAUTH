@@ -1,0 +1,9 @@
+{
+  "query": "-- 更新高點網路書店\nUPDATE external_search_buttons SET \n  name = '📖 高點網路書店',\n  urlTemplate = 'https://publish.get.com.tw/search.asp?Col=3&keyword={query}',\n  encoding = 'big5'\nWHERE name LIKE '%高點%書%';\n\n-- 更新知識達購課館\nUPDATE external_search_buttons SET \n  urlTemplate = 'https://ec.ibrain.com.tw/search.asp?Col=3&keyword={query}',\n  encoding = 'big5'\nWHERE name LIKE '%知識達%';\n\n-- 更新高點研究所\nUPDATE external_search_buttons SET \n  urlTemplate = 'https://master.get.com.tw/SE.aspx?cx=007993891472084798786%3Aoa9krxdwio0&cof=FORID%3A11&ie=utf-8&q={query}&Submit=Search',\n  encoding = 'utf8'\nWHERE name LIKE '%研究所%';\n\n-- 停用月旦知識庫\nUPDATE external_search_buttons SET \n  isActive = 'false'\nWHERE name LIKE '%月旦%';",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute -- 更新高點網路書店\nUPDATE external_search_buttons SET \n  name = '📖 高點網路書店',\n  urlTemplate = 'https://publish.get.com.tw/search.asp?Col=3&keyword={query}',\n  encoding = 'big5'\nWHERE name LIKE '%高點%書%';\n\n-- 更新知識達購課館\nUPDATE external_search_buttons SET \n  urlTemplate = 'https://ec.ibrain.com.tw/search.asp?Col=3&keyword={query}',\n  encoding = 'big5'\nWHERE name LIKE '%知識達%';\n\n-- 更新高點研究所\nUPDATE external_search_buttons SET \n  urlTemplate = 'https://master.get.com.tw/SE.aspx?cx=007993891472084798786%3Aoa9krxdwio0&cof=FORID%3A11&ie=utf-8&q={query}&Submit=Search',\n  encoding = 'utf8'\nWHERE name LIKE '%研究所%';\n\n-- 停用月旦知識庫\nUPDATE external_search_buttons SET \n  isActive = 'false'\nWHERE name LIKE '%月旦%';",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 2303
+}

@@ -1,0 +1,42 @@
+{
+  "query": "SELECT id, name, urlTemplate, encoding, isActive, `order` FROM external_search_buttons ORDER BY `order`;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, name, urlTemplate, encoding, isActive, `order` FROM external_search_buttons ORDER BY `order`;",
+  "rows": [
+    {
+      "id": "1",
+      "name": "月旦知識庫",
+      "urlTemplate": "https://publish.get.com.tw/search.asp?Col=3&keyword={query}",
+      "encoding": "utf8",
+      "isActive": "false",
+      "order": "1"
+    },
+    {
+      "id": "2",
+      "name": "📖 高點網路書店",
+      "urlTemplate": "https://publish.get.com.tw/search.asp?Col=3&keyword={query}",
+      "encoding": "big5",
+      "isActive": "true",
+      "order": "2"
+    },
+    {
+      "id": "3",
+      "name": "知識達課程",
+      "urlTemplate": "https://ec.ibrain.com.tw/search.asp?Col=3&keyword={query}",
+      "encoding": "big5",
+      "isActive": "true",
+      "order": "3"
+    },
+    {
+      "id": "4",
+      "name": "研究所考古題",
+      "urlTemplate": "https://master.get.com.tw/SE.aspx?cx=007993891472084798786%3Aoa9krxdwio0&cof=FORID%3A11&ie=utf-8&q={query}&Submit=Search",
+      "encoding": "utf8",
+      "isActive": "true",
+      "order": "4"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tname\turlTemplate\tencoding\tisActive\torder\n1\t月旦知識庫\thttps://publish.get.com.tw/search.asp?Col=3&keyword={query}\tutf8\tfalse\t1\n2\t📖 高點網路書店\thttps://publish.get.com.tw/search.asp?Col=3&keyword={query}\tbig5\ttrue\t2\n3\t知識達課程\thttps://ec.ibrain.com.tw/search.asp?Col=3&keyword={query}\tbig5\ttrue\t3\n4\t研究所考古題\thttps://master.get.com.tw/SE.aspx?cx=007993891472084798786%3Aoa9krxdwio0&cof=FORID%3A11&ie=utf-8&q={query}&Submit=Search\tutf8\ttrue\t4\n",
+  "stderr": "",
+  "execution_time_ms": 1614
+}

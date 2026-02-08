@@ -923,4 +923,73 @@ TRPCError: 您沒有權限執行此操作（需要權限：undefined）
 - [x] 找到權限名稱為 `undefined` 的 API（externalSearch router）
 - [x] 修復權限檢查方式（改用函數調用而非中間件）
 - [x] 測試驗證修復（所有測試通過 7/7）
+- [x] 保存 checkpoint 並重新部署 (9098cfb3)
+
+
+## 🔥🔥🔥 緊急修復：上傳 PDF 失敗（資料庫查詢錯誤）- 2026-02-08 23:07
+
+**錯誤訊息**：
+```
+TRPCClientError: Failed query: select 'id', 'title', 'type', 'pdfType', 'relatedExamPdfId', 'source', 'sourceUrl', 'sourceMetadata', 'contentStatus', 'abstract', 'keywords', 'tags', 'sourceCategory', 'category', 'subject', 'description', 'filename', 'fileUrl', 'fileKey', 'originalPdfUrl', 'originalPdfKey', 'fileSize', 'pageCount', 'extractedContent', 'status', 'extractedQuestionCount', 'lastExtractedAt', 'pagesExtracted', 'uploadedBy', 'uploadSource', 'uploadMetadata', 'hasVectorIndex', 'vectorIndexMetadata', 'createdAt', 'updatedAt' from 'knowledge_base_pdfs' where 'knowledge_base_pdfs'.'type' = ? order by 'knowledge_base_pdfs'.'createdAt' desc
+```
+
+**任務**：
+- [x] 檢查資料庫中 `tags` 欄位是否正確創建（不存在）
+- [x] 手動添加 `tags` 欄位到 knowledge_base_pdfs 表
+- [x] 驗證 `tags` 欄位成功添加
+- [ ] 測試上傳 PDF 功能
 - [ ] 保存 checkpoint 並重新部署
+
+
+## 🔥🔥🔥 緊急修復：INSERT 語句參數不匹配錯誤 - 2026-02-08 23:13
+
+**錯誤訊息**：
+```
+Failed query: insert into 'knowledge_base_pdfs' (...) values (default, ?, ?, ?, default, ?, default, default, default, default, default, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, default, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+```
+
+**問題分析**：
+- `tags` 欄位在資料庫中被添加到表的末尾
+- 但在 schema.ts 中的定義位置可能不同
+- 導致 INSERT 語句中的參數順序不匹配
+
+**任務**：
+- [ ] 檢查 schema.ts 中 `tags` 欄位的位置
+- [ ] 檢查資料庫中所有欄位的順序
+- [ ] 確保 schema.ts 和資料庫的欄位順序一致
+- [ ] 測試上傳 PDF 功能
+- [ ] 保存 checkpoint 並重新部署
+
+
+## 🔥🔥🔥🔥 更新外部搜尋按鈕 URL 和編碼支援 - 2026-02-08 23:15
+
+**需求**：
+- 更新搜尋按鈕的 URL 模板（使用用戶提供的實際 URL）
+- 支援不同的編碼方式（Big5 和 UTF-8）
+
+**搜尋連結範例**：
+1. 高點網路書店：`https://publish.get.com.tw/search.asp?Col=3&keyword={query}` (Big5)
+2. 知識達購課館：`https://ec.ibrain.com.tw/search.asp?Col=3&keyword={query}` (Big5)
+3. 高點研究所：`https://master.get.com.tw/SE.aspx?cx=007993891472084798786%3Aoa9krxdwio0&cof=FORID%3A11&ie=utf-8&q={query}&Submit=Search` (UTF-8)
+
+**任務**：
+- [x] 添加 `encoding` 欄位到 external_search_buttons 表（'big5' | 'utf8'）
+- [x] 更新 schema.ts 中的 externalSearchButtons 表定義
+- [x] 更新後端 API 支援 encoding 參數（createButton, updateButton）
+- [x] 前端實作 Big5 編碼轉換功能（使用 escape() 函數）
+- [x] 更新預設按鈕數據（使用實際 URL 和編碼）
+- [ ] 測試驗證並保存 checkpoint
+
+
+## 🔥 修正所有搜尋按鈕 URL - 2026-02-08 23:25
+
+**正確的 URL**：
+1. 高點書店：`https://publish.get.com.tw/search.asp?Col=3&keyword={query}` (Big5)
+2. 知識達購課館：`https://ec.ibrain.com.tw/search.asp?Col=3&keyword={query}` (Big5)
+3. 高點研究所：`https://master.get.com.tw/SE.aspx?cx=007993891472084798786%3Aoa9krxdwio0&cof=FORID%3A11&ie=utf-8&q={query}&Submit=Search` (UTF-8)
+
+**任務**：
+- [x] 更新三個搜尋按鈕的 URL 模板
+- [x] 更新高點書店名稱為「高點網路書店」
+- [x] 停用月旦知識庫按鈕
+- [ ] 測試驗證並保存 checkpoint

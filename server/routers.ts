@@ -7123,6 +7123,7 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
           name: z.string().min(1).max(50),
           icon: z.string().min(1).max(50),
           urlTemplate: z.string().min(1).max(500),
+          encoding: z.enum(["big5", "utf8"]).default("utf8"),
           order: z.number().default(0),
           isActive: z.enum(["true", "false"]).default("true"),
         })
@@ -7141,6 +7142,7 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
           name: z.string().min(1).max(50).optional(),
           icon: z.string().min(1).max(50).optional(),
           urlTemplate: z.string().min(1).max(500).optional(),
+          encoding: z.enum(["big5", "utf8"]).optional(),
           order: z.number().optional(),
           isActive: z.enum(["true", "false"]).optional(),
         })
