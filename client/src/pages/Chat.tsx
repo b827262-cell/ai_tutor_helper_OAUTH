@@ -89,6 +89,7 @@ export default function Chat() {
   const [streamingMessage, setStreamingMessage] = useState<string>(""); // 串流回應的訊息
   const [isStreaming, setIsStreaming] = useState(false); // 是否正在串流
   const [showNicknameDialog, setShowNicknameDialog] = useState(false); // 是否顯示暱稱對話框
+  const [knowledgeSources, setKnowledgeSources] = useState<Array<{ fileName: string; chunkIndex: number; similarity: number }>>([]); // 知識庫來源
 
   const messagesEndRef = useRef<HTMLDivElement>(null);  
   
@@ -641,6 +642,8 @@ export default function Chat() {
               await messagesQuery.refetch();
               conversationsQuery.refetch();
               usageStatsQuery.refetch();
+              // 清空知識庫來源（下次對話時重新計算）
+              setKnowledgeSources([]);
               return;
             }
 
@@ -656,6 +659,9 @@ export default function Chat() {
               }
               if (parsed.referencedPdfs) {
                 setReferencedPdfs(parsed.referencedPdfs);
+              }
+              if (parsed.sources) {
+                setKnowledgeSources(parsed.sources);
               }
               if (parsed.error) {
                 toast.error(parsed.error);
@@ -1154,6 +1160,23 @@ export default function Chat() {
                             <MarkdownWithMath>{streamingMessage}</MarkdownWithMath>
                             {/* 打字機游標 */}
                             <span className="inline-block w-2 h-4 bg-primary animate-pulse ml-1" />
+                            
+                            {/* 知識庫來源顯示 */}
+                            {knowledgeSources.length > 0 && (
+                              <div className="mt-4 pt-4 border-t border-border">
+                                <div className="text-xs text-muted-foreground mb-2 flex items-center gap-1">
+                                  <BookOpen className="w-3 h-3" />
+                                  <span>知識庫來源：</span>
+                                </div>
+                                <div className="space-y-1">
+                                  {knowledgeSources.map((source, index) => (
+                                    <div key={index} className="text-xs text-muted-foreground">
+                                      • {source.fileName}（第 {source.chunkIndex + 1} 段） - 相似度: {source.similarity}%
+                                    </div>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
                           </Card>
                         </div>
                       </div>

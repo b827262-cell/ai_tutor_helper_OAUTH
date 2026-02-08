@@ -64,6 +64,73 @@ export async function streamMessageHandler(req: Request, res: Response) {
       content: m.content,
     }));
 
+    // RAG: 檢索知識庫相關內容（使用關鍵詞匹配）
+    let knowledgeContext = "";
+    let knowledgeSources: Array<{ fileName: string; chunkIndex: number; similarity: number }> = [];
+    
+    try {
+      // 使用關鍵詞匹配檢索知識庫（簡單的 n-gram 字符級別匹配）
+      const allChunks = await db.getAllKnowledgeChunks(userId);
+      
+      if (allChunks.length > 0) {
+        // 計算文本相似度（n-gram 字符級別）
+        const calculateTextSimilarity = (text1: string, text2: string): number => {
+          const normalize = (str: string) => str.toLowerCase().replace(/\s+/g, '');
+          const t1 = normalize(text1);
+          const t2 = normalize(text2);
+          
+          // 使用 n-gram 字符級別匹配（n=2）
+          const getNGrams = (str: string, n: number = 2): Set<string> => {
+            const ngrams = new Set<string>();
+            for (let i = 0; i <= str.length - n; i++) {
+              ngrams.add(str.slice(i, i + n));
+            }
+            return ngrams;
+          };
+          
+          const ngrams1 = getNGrams(t1);
+          const ngrams2 = getNGrams(t2);
+          
+          // 計算 Jaccard 相似度
+          const intersection = new Set([...ngrams1].filter(x => ngrams2.has(x)));
+          const union = new Set([...ngrams1, ...ngrams2]);
+          
+          return union.size > 0 ? intersection.size / union.size : 0;
+        };
+        
+        // 計算每個 chunk 的相似度
+        const chunksWithScores = allChunks.map((chunk) => ({
+          ...chunk,
+          similarity: calculateTextSimilarity(content, chunk.chunkText)
+        }));
+        
+        // 排序並取前 10 個最相關的 chunks
+        const topChunks = chunksWithScores
+          .sort((a, b) => b.similarity - a.similarity)
+          .slice(0, 10);
+        
+        // 過濾相似度過低的結果（可選）
+        const relevantChunks = topChunks.filter(chunk => chunk.similarity > 0);
+        
+        if (relevantChunks.length > 0) {
+          // 構建知識庫上下文
+          knowledgeContext = "\n\n【知識庫參考資料】\n" + relevantChunks.map((chunk, index) => 
+            `[${index + 1}] 來源：${chunk.fileName}（第 ${chunk.chunkIndex + 1} 段）\n內容：${chunk.chunkText}\n`
+          ).join('\n');
+          
+          // 保存來源資訊
+          knowledgeSources = relevantChunks.map(chunk => ({
+            fileName: chunk.fileName,
+            chunkIndex: chunk.chunkIndex,
+            similarity: Math.round(chunk.similarity * 100) // 轉換為百分比
+          }));
+        }
+      }
+    } catch (error) {
+      console.error("[RAG] 知識庫檢索失敗:", error);
+      // 繼續執行，不中斷對話流程
+    }
+
     // Build system prompt based on role and teaching mode
     const isAdmin = userRole === "admin";
     let systemPrompt = "";
@@ -100,14 +167,17 @@ export async function streamMessageHandler(req: Request, res: Response) {
       { role: "system" as const, content: systemPrompt },
       ...context,
     ];
+    
+    // 如果有知識庫上下文，將其添加到最後一條用戶訊息之前
+    const userContentWithKnowledge = knowledgeContext ? content + knowledgeContext : content;
 
-    // 添加當前用戶訊息（包含圖片附件）
+    // 添加當前用戶訊息（包含圖片附件和知識庫上下文）
     if (imageAttachments.length > 0) {
       // 如果有圖片附件，使用 multimodal 格式
       messages.push({
         role: 'user' as const,
         content: [
-          { type: 'text', text: content },
+          { type: 'text', text: userContentWithKnowledge },
           ...imageAttachments.map(img => ({
             type: 'image_url',
             image_url: { url: img.url }
@@ -119,7 +189,7 @@ export async function streamMessageHandler(req: Request, res: Response) {
       // 如果沒有圖片附件，使用純文字格式
       messages.push({
         role: 'user' as const,
-        content
+        content: userContentWithKnowledge
       });
     }
 
@@ -141,6 +211,11 @@ export async function streamMessageHandler(req: Request, res: Response) {
         role: "assistant",
         content: fullResponse,
       });
+
+      // Send knowledge sources to client (if any)
+      if (knowledgeSources.length > 0) {
+        res.write(`data: ${JSON.stringify({ sources: knowledgeSources })}\n\n`);
+      }
 
       // Send completion signal
       res.write(`data: [DONE]\n\n`);
