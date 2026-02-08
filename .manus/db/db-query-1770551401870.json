@@ -1,0 +1,28 @@
+{
+  "query": "SELECT id, title, subject, year, totalQuestions, status, createdAt FROM practice_exams ORDER BY createdAt DESC LIMIT 20;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, title, subject, year, totalQuestions, status, createdAt FROM practice_exams ORDER BY createdAt DESC LIMIT 20;",
+  "rows": [
+    {
+      "id": "180001",
+      "title": "114年第二次專技高考醫師中醫師第一階段考試、牙醫師藥師考試分階段考試、醫事檢驗師、醫事放射師、物理治療師考試、114年專技高考職能治療師、呼吸治療師、獸醫師、助產師考試 - 放射線器材學(包括磁振學與超音波學)",
+      "subject": "醫事放射師",
+      "year": "2026",
+      "totalQuestions": "80",
+      "status": "published",
+      "createdAt": "2026-02-08 07:18:33"
+    },
+    {
+      "id": "150001",
+      "title": "114 年中國醫藥大學後中醫 - 國文",
+      "subject": "國文",
+      "year": "114",
+      "totalQuestions": "0",
+      "status": "published",
+      "createdAt": "2026-02-08 01:19:54"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttitle\tsubject\tyear\ttotalQuestions\tstatus\tcreatedAt\n180001\t114年第二次專技高考醫師中醫師第一階段考試、牙醫師藥師考試分階段考試、醫事檢驗師、醫事放射師、物理治療師考試、114年專技高考職能治療師、呼吸治療師、獸醫師、助產師考試 - 放射線器材學(包括磁振學與超音波學)\t醫事放射師\t2026\t80\tpublished\t2026-02-08 07:18:33\n150001\t114 年中國醫藥大學後中醫 - 國文\t國文\t114\t0\tpublished\t2026-02-08 01:19:54\n",
+  "stderr": "",
+  "execution_time_ms": 1553
+}
