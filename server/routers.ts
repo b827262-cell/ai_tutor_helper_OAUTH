@@ -6808,7 +6808,11 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
 
 然後不要回答離題的問題，而是引導學生回到題目本身。
 
-**重要：回答時絕對不要包含拼音（例如：huā yán qiǎo yǔ、tián yán mì yǔ），只使用繁體中文。**`
+**重要：回答時絕對不要包含拼音！**
+- 禁止使用拼音（例如：fú yùn bì rì、huā yán qiǎo yǔ、tián yán mì yǔ）
+- 禁止在成語、詞語後面加上括號和拼音
+- 只使用繁體中文解釋，不需要任何註音
+- 如果需要解釋發音，請用文字描述（例如：「風」讀音為「feng」），而不是直接加括號`
           : `你是一個專業的學習助教，幫助學生理解和學習考試題目。
 
 題目資訊：
@@ -6840,7 +6844,11 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
 
 然後不要回答離題的問題，而是引導學生回到題目本身。
 
-**重要：回答時絕對不要包含拼音（例如：huā yán qiǎo yǔ、tián yán mì yǔ），只使用繁體中文。**`;
+**重要：回答時絕對不要包含拼音！**
+- 禁止使用拼音（例如：fú yùn bì rì、huā yán qiǎo yǔ、tián yán mì yǔ）
+- 禁止在成語、詞語後面加上括號和拼音
+- 只使用繁體中文解釋，不需要任何註音
+- 如果需要解釋發音，請用文字描述（例如：「風」讀音為「feng」），而不是直接加括號`;
 
         // 獲取歷史對話記錄（用於多輪對話）
         const messages = conversation.messages || [];
@@ -6858,7 +6866,13 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
           ],
         });
 
-        const aiMessage = aiResponse.choices[0].message.content || "抱歉，我無法回答這個問題。";
+        let aiMessage = aiResponse.choices[0].message.content || "抱歉，我無法回答這個問題。";
+        
+        // 移除拼音：匹配括號中的拼音（例如：fú yùn bì rì、huā yán qiǎo yǔ）
+        // 匹配模式：括號中包含拼音字母、聲調符號、空格
+        aiMessage = aiMessage.replace(/\([a-zāáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜ\s]+\)/gi, "");
+        // 移除可能的多餘空格
+        aiMessage = aiMessage.replace(/\s{2,}/g, " ").trim();
 
         // 添加 AI 的訊息到對話記錄
         await db.addMessageToLearningConversation(conversation.id, {
