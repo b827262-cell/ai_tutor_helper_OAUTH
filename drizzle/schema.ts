@@ -524,6 +524,7 @@ export const knowledgeBasePdfs = mysqlTable("knowledge_base_pdfs", {
   // 索引信息（即使沒有完整內容，也可以保存）
   abstract: text("abstract"), // 摘要
   keywords: text("keywords"), // 關鍵字（以逗號分隔）
+  tags: text("tags"), // 標籤（JSON 格式，例如：["\u6c11\u6cd5", "\u5211\u6cd5"]）
   
   sourceCategory: varchar("sourceCategory", { length: 100 }), // 來源分類（裁判資料、期刊、月旦知識庫等）
   

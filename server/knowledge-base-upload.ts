@@ -21,6 +21,7 @@ export const uploadPdfInputSchema = z.object({
   category: z.string(),
   subject: z.string().optional(),
   description: z.string().optional(),
+  tags: z.string().optional(), // 標籤（JSON 字串）
   examCode: z.string().optional(), // 考試代碼（從檔名解析）
   subjectCode: z.string().optional(), // 科目代碼（從檔名解析）
   fileName: z.string(),
@@ -172,6 +173,7 @@ export async function uploadPdfHandler(
       category: finalCategory,
       subject: finalSubject,
       description: finalDescription,
+      tags: input.tags, // 標籤（JSON 字串）
       fileName: input.fileName,
       fileUrl,
       fileKey: input.fileKey,

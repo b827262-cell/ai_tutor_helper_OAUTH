@@ -2169,6 +2169,7 @@ export const appRouter = router({
           "lecture_notes"
         ]).optional(),
         sourceCategory: z.string().optional(),
+        tags: z.array(z.string()).optional(), // 標籤列表
       }))
       .mutation(async ({ ctx, input }) => {
         // 檢查是否為 admin
@@ -2183,6 +2184,7 @@ export const appRouter = router({
           description: input.description,
           source: input.source,
           sourceCategory: input.sourceCategory,
+          tags: input.tags ? JSON.stringify(input.tags) : undefined, // 將標籤轉換為 JSON 字串
         });
         return { success: true };
       }),
@@ -4151,6 +4153,17 @@ ${answerTextContent}
         });
 
         return { success: true };
+      }),
+
+    // 獲取所有標籤（用於標籤選擇器）
+    getTags: protectedProcedure
+      .query(async ({ ctx }) => {
+        // 檢查是否為 admin
+        if (ctx.user.role !== "admin") {
+          throw new Error("僅限管理員使用");
+        }
+
+        return db.getAllKnowledgeBaseTags();
       }),
 
     // 批次刪除 PDF
@@ -7097,15 +7110,14 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
 
     // 獲取所有搜尋按鈕（管理員 API）
     getAllButtons: protectedProcedure
-      .use(requirePermission('manage_external_search'))
-      .query(async () => {
+      .query(async ({ ctx }) => {
+        requirePermission(ctx.user, 'manage_external_search');
         const buttons = await db.getAllExternalSearchButtons();
         return buttons;
       }),
 
     // 創建搜尋按鈕（管理員 API）
     createButton: protectedProcedure
-      .use(requirePermission('manage_external_search'))
       .input(
         z.object({
           name: z.string().min(1).max(50),
@@ -7115,14 +7127,14 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
           isActive: z.enum(["true", "false"]).default("true"),
         })
       )
-      .mutation(async ({ input }) => {
+      .mutation(async ({ ctx, input }) => {
+        requirePermission(ctx.user, 'manage_external_search');
         await db.createExternalSearchButton(input);
         return { success: true };
       }),
 
     // 更新搜尋按鈕（管理員 API）
     updateButton: protectedProcedure
-      .use(requirePermission('manage_external_search'))
       .input(
         z.object({
           id: z.number(),
@@ -7133,7 +7145,8 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
           isActive: z.enum(["true", "false"]).optional(),
         })
       )
-      .mutation(async ({ input }) => {
+      .mutation(async ({ ctx, input }) => {
+        requirePermission(ctx.user, 'manage_external_search');
         const { id, ...updates } = input;
         await db.updateExternalSearchButton(id, updates);
         return { success: true };
@@ -7141,20 +7154,19 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
 
     // 刪除搜尋按鈕（管理員 API）
     deleteButton: protectedProcedure
-      .use(requirePermission('manage_external_search'))
       .input(
         z.object({
           id: z.number(),
         })
       )
-      .mutation(async ({ input }) => {
+      .mutation(async ({ ctx, input }) => {
+        requirePermission(ctx.user, 'manage_external_search');
         await db.deleteExternalSearchButton(input.id);
         return { success: true };
       }),
 
     // 批量更新按鈕排序（管理員 API）
     updateOrder: protectedProcedure
-      .use(requirePermission('manage_external_search'))
       .input(
         z.object({
           updates: z.array(
@@ -7165,7 +7177,8 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
           ),
         })
       )
-      .mutation(async ({ input }) => {
+      .mutation(async ({ ctx, input }) => {
+        requirePermission(ctx.user, 'manage_external_search');
         await db.updateButtonsOrder(input.updates);
         return { success: true };
       }),

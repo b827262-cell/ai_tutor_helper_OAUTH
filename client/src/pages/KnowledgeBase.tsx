@@ -230,6 +230,8 @@ export function KnowledgeBase() {
     
     const subject = formData.get("subject") as string;
     const description = formData.get("description") as string;
+    const tagsInput = formData.get("tags") as string;
+    const tags = tagsInput ? tagsInput.split(',').map(tag => tag.trim()).filter(tag => tag.length > 0) : [];
 
     if (!uploadCategory) {
       toast.error("請選擇分類");
@@ -298,6 +300,7 @@ export function KnowledgeBase() {
           category: uploadCategory,
           subject: subject || undefined,
           description: description || undefined,
+          tags: tags.length > 0 ? JSON.stringify(tags) : undefined, // 標籤
           fileName: file.name,
           fileUrl: "", // 後端會生成
           fileKey: `knowledge-base/${Date.now()}-${file.name}`,
@@ -890,6 +893,17 @@ export function KnowledgeBase() {
                 <div className="grid gap-2">
                   <Label htmlFor="description">描述</Label>
                   <Textarea id="description" name="description" placeholder="簡短描述這份教材..." />
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor="tags">標籤（用於對話框搜尋）</Label>
+                  <Input 
+                    id="tags" 
+                    name="tags" 
+                    placeholder="例如：民法,刑法,行政法（以逗號分隔）" 
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    添加標籤後，學生可以在對話框中點擊「補充講義」按鈕，選擇標籤範圍進行搜尋
+                  </p>
                 </div>
                 <div className="flex items-center gap-2">
                   <input

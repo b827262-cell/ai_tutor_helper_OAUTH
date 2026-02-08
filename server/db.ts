@@ -6690,3 +6690,32 @@ export async function getExternalSearchButtonById(id: number) {
 
   return results[0] || null;
 }
+
+
+/**
+ * 獲取所有知識庫標籤（從 knowledge_base_pdfs 表中提取）
+ */
+export async function getAllKnowledgeBaseTags(): Promise<string[]> {
+  const db = await getDb();
+  if (!db) return [];
+
+  const pdfs = await db
+    .select({ tags: knowledgeBasePdfs.tags })
+    .from(knowledgeBasePdfs)
+    .where(eq(knowledgeBasePdfs.type, "knowledge")); // 只查詢知識庫類型的 PDF
+
+  // 提取所有標籤並去重
+  const allTags = new Set<string>();
+  for (const pdf of pdfs) {
+    if (pdf.tags) {
+      try {
+        const tags = JSON.parse(pdf.tags) as string[];
+        tags.forEach(tag => allTags.add(tag));
+      } catch (error) {
+        console.error("Failed to parse tags:", error);
+      }
+    }
+  }
+
+  return Array.from(allTags).sort(); // 排序後返回
+}
