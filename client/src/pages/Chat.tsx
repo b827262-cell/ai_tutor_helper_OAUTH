@@ -63,7 +63,8 @@ export default function Chat() {
   const [hintLevel, setHintLevel] = useState<"none" | "subtle" | "medium" | "detailed">("none");
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
-  const [uploadedFileIds, setUploadedFileIds] = useState<number[]>([]);
+  const [uploadedFileIds, setUploadedFileIds] = useState<string[]>([]);
+  const [uploadedFiles, setUploadedFiles] = useState<Array<{fileId: string; fileUrl: string; fileName: string; mimeType: string}>>([]);
   const [isUploadingFiles, setIsUploadingFiles] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [showCamera, setShowCamera] = useState(false);
@@ -434,6 +435,12 @@ export default function Chat() {
                 });
 
                 setUploadedFileIds((prev) => [...prev, result.fileId]);
+                setUploadedFiles((prev) => [...prev, {
+                  fileId: result.fileId,
+                  fileUrl: result.fileUrl,
+                  fileName: file.name,
+                  mimeType: file.type,
+                }]);
                 
                 // 如果是 PDF 或 Word 檔案，顯示提取的文字內容
                 if (file.type === 'application/pdf' || file.type.includes('word')) {
@@ -689,17 +696,13 @@ export default function Chat() {
 
     // 如果只有圖片沒有文字，使用預設文字
     const content = messageToSend.trim() || (selectedFiles.length > 0 ? "請幫我看看這張圖片" : "");
-    const attachments = uploadedFileIds.map((fileId, index) => ({
-      fileId,
-      fileName: selectedFiles[index]?.name || "file",
-      fileUrl: "",
-      mimeType: selectedFiles[index]?.type || "application/octet-stream",
-    }));
+    const attachments = uploadedFiles;
 
     // 清空輸入框和附件
     setMessage("");
     setSelectedFiles([]);
     setUploadedFileIds([]);
+    setUploadedFiles([]);
 
     // 立即重新獲取訊息列表，顯示後端已保存的用戶訊息
     // 這樣可以避免樂觀更新與實際回應的衝突
@@ -1250,10 +1253,11 @@ export default function Chat() {
                           onClick={() => setPreviewImage(fileUrl)}
                         />
                         <button
-                          onClick={() => {
-                            setSelectedFiles(prev => prev.filter((_, i) => i !== index));
-                            setUploadedFileIds(prev => prev.filter((_, i) => i !== index));
-                          }}
+                  onClick={() => {
+                    setSelectedFiles(selectedFiles.filter((_, i) => i !== index));
+                    setUploadedFileIds(uploadedFileIds.filter((_, i) => i !== index));
+                    setUploadedFiles(uploadedFiles.filter((_, i) => i !== index));
+                  }}
                           className="absolute top-1 right-1 bg-destructive text-destructive-foreground rounded-full p-1 opacity-0 group-hover:opacity-100 transition-opacity"
                           title="刪除"
                         >
