@@ -6929,6 +6929,30 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
           success: true,
         };
       }),
+
+    // 搜尋對話紀錄
+    searchConversations: protectedProcedure
+      .input(
+        z.object({
+          keyword: z.string().optional(),
+          paperId: z.number().optional(),
+          timeRange: z.enum(["7days", "30days", "all"]).optional().default("all"),
+          limit: z.number().optional().default(20),
+          offset: z.number().optional().default(0),
+        })
+      )
+      .query(async ({ ctx, input }) => {
+        const results = await db.searchLearningConversations(
+          ctx.user.id,
+          input.keyword,
+          input.paperId,
+          input.timeRange,
+          input.limit,
+          input.offset
+        );
+
+        return results;
+      }),
   }),
   
   // ==================== 知識庫 API（別名，支援本地端 GUI） ====================

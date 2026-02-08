@@ -100,11 +100,28 @@ export default function Practice() {
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   
+  // 對話紀錄搜尋狀態
+  const [showSearchDialog, setShowSearchDialog] = useState(false);
+  const [searchConversationKeyword, setSearchConversationKeyword] = useState("");
+  const [searchTimeRange, setSearchTimeRange] = useState<"7days" | "30days" | "all">("all");
+  const [selectedConversation, setSelectedConversation] = useState<any>(null);
+  
   // 獲取 tRPC utils（用於在事件處理函數中調用 API）
   const utils = trpc.useUtils();
 
   // 取得所有試卷列表（不限制 status）
   const { data: papers } = trpc.practiceExams.list.useQuery({});
+  
+  // 搜尋對話紀錄
+  const { data: conversationSearchResults, isLoading: isSearchingConversations } = trpc.questionLearning.searchConversations.useQuery(
+    {
+      keyword: searchConversationKeyword || undefined,
+      paperId: selectedPaperId || undefined,
+      timeRange: searchTimeRange,
+      limit: 50,
+    },
+    { enabled: showSearchDialog }
+  );
 
   // 從試卷標題中提取科目名稱（最後一個 " - " 後面的內容）
   const extractSubject = (title: string): string => {
@@ -619,12 +636,23 @@ export default function Practice() {
                   <span>返回學員專區</span>
                 </button>
                 
-                <h1 className="text-2xl lg:text-3xl font-bold text-foreground mb-2">
-                  考試練題
-                </h1>
-                <p className="text-muted-foreground mb-4">
-                  選擇一份試卷開始練習
-                </p>
+                <div className="flex items-center justify-between mb-4">
+                  <div>
+                    <h1 className="text-2xl lg:text-3xl font-bold text-foreground mb-2">
+                      考試練題
+                    </h1>
+                    <p className="text-muted-foreground">
+                      選擇一份試卷開始練習
+                    </p>
+                  </div>
+                  <button
+                    onClick={() => setShowSearchDialog(true)}
+                    className="flex items-center gap-2 px-4 py-2 rounded-lg bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 text-white font-semibold transition-all duration-200"
+                  >
+                    <MessageCircle className="w-5 h-5" />
+                    查看對話紀錄
+                  </button>
+                </div>
 
                 {/* 篩選選項 */}
                 <div className="flex flex-col gap-4 mb-8 p-4 rounded-xl bg-card/50 border border-border">
@@ -1555,6 +1583,154 @@ export default function Practice() {
                     發送
                   </button>
                 </div>
+              </div>
+            </div>
+          </div>
+        )}
+        
+        {/* 對話紀錄搜尋 Dialog */}
+        {showSearchDialog && (
+          <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+            <div className="bg-white rounded-xl shadow-2xl w-full max-w-4xl max-h-[80vh] flex flex-col">
+              {/* Dialog 標題 */}
+              <div className="p-4 border-b border-border flex items-center justify-between">
+                <h2 className="text-xl font-bold text-foreground">💬 歷史對話紀錄</h2>
+                <button
+                  onClick={() => {
+                    setShowSearchDialog(false);
+                    setSelectedConversation(null);
+                  }}
+                  className="p-2 hover:bg-gray-100 rounded-lg transition-colors"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+              
+              {/* 搜尋和篩選 */}
+              <div className="p-4 border-b border-border space-y-3">
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    placeholder="搜尋題目或對話內容..."
+                    value={searchConversationKeyword}
+                    onChange={(e) => setSearchConversationKeyword(e.target.value)}
+                    className="flex-1 px-4 py-2 rounded-lg bg-background border border-border text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                  />
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => setSearchTimeRange("7days")}
+                    className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${
+                      searchTimeRange === "7days"
+                        ? "bg-primary text-primary-foreground"
+                        : "bg-card border border-border text-muted-foreground hover:border-primary/50"
+                    }`}
+                  >
+                    最近 7 天
+                  </button>
+                  <button
+                    onClick={() => setSearchTimeRange("30days")}
+                    className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${
+                      searchTimeRange === "30days"
+                        ? "bg-primary text-primary-foreground"
+                        : "bg-card border border-border text-muted-foreground hover:border-primary/50"
+                    }`}
+                  >
+                    最近 30 天
+                  </button>
+                  <button
+                    onClick={() => setSearchTimeRange("all")}
+                    className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${
+                      searchTimeRange === "all"
+                        ? "bg-primary text-primary-foreground"
+                        : "bg-card border border-border text-muted-foreground hover:border-primary/50"
+                    }`}
+                  >
+                    全部
+                  </button>
+                </div>
+              </div>
+              
+              {/* 搜尋結果 */}
+              <div className="flex-1 overflow-y-auto p-4">
+                {isSearchingConversations ? (
+                  <div className="text-center py-12">
+                    <div className="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin mx-auto mb-4" />
+                    <p className="text-muted-foreground">搜尋中...</p>
+                  </div>
+                ) : conversationSearchResults && conversationSearchResults.length > 0 ? (
+                  <div className="space-y-3">
+                    {conversationSearchResults.map((conv) => (
+                      <div
+                        key={conv.id}
+                        className="p-4 rounded-lg bg-card border border-border hover:border-primary/50 transition-all cursor-pointer"
+                        onClick={() => setSelectedConversation(conv)}
+                      >
+                        <div className="flex items-start justify-between">
+                          <div className="flex-1">
+                            <h3 className="font-semibold text-foreground mb-1">
+                              第 {conv.questionNumber} 題
+                            </h3>
+                            <p className="text-sm text-muted-foreground line-clamp-2 mb-2">
+                              {conv.questionText}
+                            </p>
+                            <div className="flex items-center gap-4 text-xs text-muted-foreground">
+                              <span>💬 {conv.messageCount} 則對話</span>
+                              <span>🕒 {new Date(conv.lastMessageTime).toLocaleDateString('zh-TW')}</span>
+                            </div>
+                          </div>
+                          <ChevronRight className="w-5 h-5 text-muted-foreground" />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="text-center py-12">
+                    <MessageCircle className="w-16 h-16 text-muted-foreground mx-auto mb-4" />
+                    <p className="text-muted-foreground">沒有找到對話紀錄</p>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+        
+        {/* 對話詳情 Dialog */}
+        {selectedConversation && (
+          <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[60] p-4">
+            <div className="bg-white rounded-xl shadow-2xl w-full max-w-3xl max-h-[80vh] flex flex-col">
+              {/* Dialog 標題 */}
+              <div className="p-4 border-b border-border flex items-center justify-between">
+                <div>
+                  <h2 className="text-xl font-bold text-foreground">第 {selectedConversation.questionNumber} 題</h2>
+                  <p className="text-sm text-muted-foreground mt-1 line-clamp-1">{selectedConversation.questionText}</p>
+                </div>
+                <button
+                  onClick={() => setSelectedConversation(null)}
+                  className="p-2 hover:bg-gray-100 rounded-lg transition-colors"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+              
+              {/* 對話內容 */}
+              <div className="flex-1 overflow-y-auto p-4">
+                <p className="text-sm text-muted-foreground mb-4">正在加載對話詳情...</p>
+              </div>
+              
+              {/* 繼續對話按鈕 */}
+              <div className="p-4 border-t border-border">
+                <button
+                  onClick={() => {
+                    setSelectedConversation(null);
+                    setShowSearchDialog(false);
+                    // TODO: 跳轉到題目並打開 AI 對話框
+                    toast.info('此功能正在開發中...');
+                  }}
+                  className="w-full px-4 py-2 rounded-lg bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 text-white font-semibold transition-all duration-200"
+                >
+                  💬 繼續對話
+                </button>
               </div>
             </div>
           </div>

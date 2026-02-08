@@ -6261,3 +6261,99 @@ export async function deleteLearningConversation(userId: number, questionId: num
       )
     );
 }
+
+/**
+ * 搜尋學習對話記錄
+ */
+export async function searchLearningConversations(
+  userId: number,
+  keyword?: string,
+  paperId?: number,
+  timeRange?: "7days" | "30days" | "all",
+  limit: number = 20,
+  offset: number = 0
+) {
+  const db = await getDb();
+  if (!db) return [];
+
+  // 計算時間範圍
+  let timeFilter;
+  if (timeRange === "7days") {
+    const sevenDaysAgo = new Date();
+    sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+    timeFilter = gte(questionLearningConversations.updatedAt, sevenDaysAgo);
+  } else if (timeRange === "30days") {
+    const thirtyDaysAgo = new Date();
+    thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+    timeFilter = gte(questionLearningConversations.updatedAt, thirtyDaysAgo);
+  }
+
+  // 構建查詢條件
+  const conditions = [eq(questionLearningConversations.userId, userId)];
+  if (timeFilter) {
+    conditions.push(timeFilter);
+  }
+
+  // 查詢對話記錄（關聯 questionBank 表）
+  let query = db
+    .select({
+      id: questionLearningConversations.id,
+      questionId: questionLearningConversations.questionId,
+      messages: questionLearningConversations.messages,
+      createdAt: questionLearningConversations.createdAt,
+      updatedAt: questionLearningConversations.updatedAt,
+      // 關聯題目資訊（從 questionBank 表）
+      questionText: questionBank.question,
+      questionNumberInPdf: questionBank.questionNumberInPdf,
+      pdfId: questionBank.pdfId,
+    })
+    .from(questionLearningConversations)
+    .leftJoin(
+      questionBank,
+      eq(questionLearningConversations.questionId, questionBank.id)
+    )
+    .where(and(...conditions))
+    .orderBy(desc(questionLearningConversations.updatedAt))
+    .limit(limit)
+    .offset(offset);
+
+  const results = await query;
+
+  // 如果有關鍵字或考卷篩選，進行過濾
+  let filteredResults = results;
+
+  // 按考卷篩選
+  if (paperId !== undefined) {
+    filteredResults = filteredResults.filter((r) => r.pdfId === paperId);
+  }
+
+  // 按關鍵字搜尋（搜尋題目文字和對話內容）
+  if (keyword) {
+    const lowerKeyword = keyword.toLowerCase();
+    filteredResults = filteredResults.filter((r) => {
+      // 搜尋題目文字
+      if (r.questionText && r.questionText.toLowerCase().includes(lowerKeyword)) {
+        return true;
+      }
+      // 搜尋對話內容
+      if (r.messages && Array.isArray(r.messages)) {
+        return r.messages.some((msg: any) =>
+          msg.content && msg.content.toLowerCase().includes(lowerKeyword)
+        );
+      }
+      return false;
+    });
+  }
+
+  // 計算對話次數並格式化結果
+  return filteredResults.map((r) => ({
+    id: r.id,
+    questionId: r.questionId,
+    questionText: r.questionText || "（題目已刪除）",
+    questionNumber: r.questionNumberInPdf || "?",
+    messageCount: Array.isArray(r.messages) ? r.messages.length : 0,
+    lastMessageTime: r.updatedAt,
+    createdAt: r.createdAt,
+    pdfId: r.pdfId,
+  }));
+}
