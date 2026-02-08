@@ -69,14 +69,8 @@ export default function Chat() {
   const [isDragging, setIsDragging] = useState(false);
   const [showCamera, setShowCamera] = useState(false);
   // 錄音功能已移除，統一使用 VoiceRecorder 組件
-  // 桁面版預設展開，移動版預設收合
-  const [sidebarOpen, setSidebarOpen] = useState(() => {
-    // 在初始化時檢查螢幕寬度，桁面版（>= 768px）預設展開
-    if (typeof window !== 'undefined') {
-      return window.innerWidth >= 768;
-    }
-    return false;
-  });
+  // 左側欄預設收起，需要時再手動打開
+  const [sidebarOpen, setSidebarOpen] = useState(false);
   const [imageRotations, setImageRotations] = useState<Record<string, number>>({});
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [conversationToDelete, setConversationToDelete] = useState<number | null>(null);
@@ -200,6 +194,13 @@ export default function Chat() {
       setShowNicknameDialog(true);
     }
   }, [user]);
+
+  // 進入頁面時自動創建新對話（如果沒有 conversationId）
+  useEffect(() => {
+    if (user && !conversationId && !createConversationMutation.isPending) {
+      handleNewConversation();
+    }
+  }, [user, conversationId]);
 
   // 自動滾動到最新訊息（僅當訊息數量改變時）
   const prevMessageCountRef = useRef<number>(0);
@@ -1193,11 +1194,10 @@ export default function Chat() {
                                 <span>iBrain 智匯</span>
                               </div>
                             </div>
-                            <div className="flex items-center gap-2 text-muted-foreground">
-                              <Loader2 className="w-4 h-4 animate-spin" />
-                              <span className="text-sm">
-                                {user?.role === "admin" ? "正在搜尋知識庫並思考中..." : "正在思考中..."}
-                              </span>
+                            <div className="flex items-center gap-2">
+                              <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
+                              <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
+                              <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
                             </div>
                           </Card>
                         </div>
@@ -1242,15 +1242,11 @@ export default function Chat() {
               </div>
             ) : (
               <div className="flex flex-col items-center">
-                <MessageSquare className="w-20 h-20 text-muted-foreground mb-6" />
-                <h2 className="text-2xl font-bold mb-2">歡迎使用iBrain智能助教</h2>
-                <p className="text-muted-foreground mb-6 max-w-md">
-                  選擇左側的對話或建立新對話開始學習
+                <Loader2 className="w-20 h-20 text-muted-foreground mb-6 animate-spin" />
+                <h2 className="text-2xl font-bold mb-2">正在準備對話...</h2>
+                <p className="text-muted-foreground">
+                  請稍候
                 </p>
-                <Button onClick={handleNewConversation} size="lg">
-                  <PlusCircle className="w-5 h-5 mr-2" />
-                  開始新對話
-                </Button>
               </div>
             )}
           </div>
