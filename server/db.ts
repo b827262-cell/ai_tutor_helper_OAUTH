@@ -3661,7 +3661,23 @@ export async function getPracticeExams(filters?: {
   }
 
   const exams = await query.orderBy(desc(practiceExams.createdAt));
-  return exams;
+  
+  // 為每個考卷計算題目數量
+  const examsWithQuestionCount = await Promise.all(
+    exams.map(async (exam) => {
+      const [countResult] = await db
+        .select({ count: sql<number>`COUNT(*)` })
+        .from(practiceExamQuestions)
+        .where(eq(practiceExamQuestions.practiceExamId, exam.id));
+      
+      return {
+        ...exam,
+        totalQuestions: countResult?.count || 0,
+      };
+    })
+  );
+  
+  return examsWithQuestionCount;
 }
 
 /**
