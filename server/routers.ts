@@ -3572,57 +3572,7 @@ ${answerTextContent}
       }),
 
     // 批次審核通過 PDF 中的所有題目
-    batchApproveQuestions: protectedProcedure
-      .input(
-        z.object({
-          pdfIds: z.array(z.number()),
-        })
-      )
-      .mutation(async ({ ctx, input }) => {
-        // 檢查是否為 admin
-        if (ctx.user.role !== "admin") {
-          throw new Error("僅限管理員使用");
-        }
-
-        let totalCount = 0;
-
-        // 依序處理每個 PDF
-        for (const pdfId of input.pdfIds) {
-          // 先查詢 PDF 的分類
-          const pdf = await db.getKnowledgeBasePdfById(pdfId);
-          if (!pdf) {
-            continue;
-          }
-
-          // 獲取該 PDF 中的所有題目
-          const questions = await db.getQuestionsByPdfId(pdfId);
-          
-          // 批次審核通過
-          for (const question of questions) {
-            if (pdf.category === 'exam') {
-              // JSON 導入的題目，更新 examQuestions 表
-              await db.updateExamQuestion(question.id, {
-                status: "approved",
-                reviewedBy: ctx.user.id,
-                reviewedAt: new Date(),
-              });
-            } else {
-              // PDF 拆解的題目，更新 questionBank 表
-              await db.updateQuestionBank(question.id, {
-                status: "approved",
-                reviewedBy: ctx.user.id,
-                reviewedAt: new Date(),
-              });
-            }
-            totalCount++;
-          }
-        }
-
-        return {
-          success: true,
-          count: totalCount,
-        };
-      }),
+    // 第一個 batchApproveQuestions API 已移除，統一使用第二個版本（支援 pdfIds 參數並有自動創建考卷邏輯）
 
     // 批次駁回 PDF 中的所有題目
     batchRejectQuestions: protectedProcedure
@@ -4800,7 +4750,8 @@ ${answerTextContent}
     // 批次批准
     batchApproveQuestions: protectedProcedure
       .input(z.object({ 
-        ids: z.array(z.number()),
+        ids: z.array(z.number()).optional(),
+        pdfIds: z.array(z.number()).optional(),
         reviewNote: z.string().optional(),
       }))
       .mutation(async ({ ctx, input }) => {
@@ -4809,8 +4760,23 @@ ${answerTextContent}
           throw new Error("僅限管理員使用");
         }
 
+        let questionIds: number[] = [];
+        
+        // 如果提供 pdfIds，獲取這些 PDF 中的所有題目 ID
+        if (input.pdfIds && input.pdfIds.length > 0) {
+          for (const pdfId of input.pdfIds) {
+            const pdfQuestions = await db.getQuestionsByPdfId(pdfId);
+            questionIds.push(...pdfQuestions.map(q => q.id));
+          }
+        } else if (input.ids && input.ids.length > 0) {
+          // 如果提供 ids，直接使用
+          questionIds = input.ids;
+        } else {
+          throw new Error("請提供 ids 或 pdfIds 參數");
+        }
+
         // 批次審核題目
-        for (const id of input.ids) {
+        for (const id of questionIds) {
           await db.updateQuestionBank(id, {
             status: "approved",
             reviewedBy: ctx.user.id,
@@ -4820,9 +4786,9 @@ ${answerTextContent}
         }
 
         // 檢查這批題目是否都來自同一個 PDF
-        const questions = await db.getQuestionsByIds(input.ids);
+        const questions = await db.getQuestionsByIds(questionIds);
         if (!questions || questions.length === 0) {
-          return { success: true, count: input.ids.length, examCreated: false };
+          return { success: true, count: questionIds.length, examCreated: false };
         }
         const pdfIds = [...new Set(questions.map(q => q.pdfId).filter(Boolean))];
         
@@ -4871,7 +4837,7 @@ ${answerTextContent}
                 
                 return { 
                   success: true, 
-                  count: input.ids.length,
+                  count: questionIds.length,
                   examCreated: true,
                   examId,
                   examTitle: simplifiedTitle,
@@ -4917,7 +4883,7 @@ ${answerTextContent}
               
               return { 
                 success: true, 
-                count: input.ids.length,
+                count: questionIds.length,
                 examCreated: true,
                 examId,
                 examTitle,
@@ -4926,7 +4892,7 @@ ${answerTextContent}
           }
         }
 
-        return { success: true, count: input.ids.length, examCreated: false };
+        return { success: true, count: questionIds.length, examCreated: false };
       }),
 
     // 批次駁回

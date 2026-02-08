@@ -432,3 +432,32 @@
 2. 接收後端發送的 sources 資訊
 3. 在串流訊息下方顯示知識庫來源
 4. 顯示文件名稱、段落編號、相似度百分比
+
+## 🔥🔥🔥🔥🔥🔥🔥🔥 最新需求（2026-02-08）：修復批量審核自動創建考卷功能
+
+### 問題描述
+用戶反饋考題審核頁面顯示有 4 個考卷（115年公務人員初等考試 - 稅務法規大意、國文、公民與英文、法學大意），但這些考卷沒有出現在考試練習專區。批量審核自動創建考卷的功能可能沒有正常運作。
+
+### 實作步驟
+- [x] 檢查 batchApproveQuestions API 的自動創建考卷邏輯（發現有三個重複的 API）
+- [x] 移除第一個 batchApproveQuestions API（沒有自動創建考卷邏輯）
+- [x] 修改第二個 batchApproveQuestions API 支援 pdfIds 參數
+- [x] 修復 batchApprove API 中的 questionIds 錯誤
+- [x] 測試驗證並創建 checkpoint
+
+### 修復內容
+
+**問題根源**：
+1. routers.ts 中有**三個重複的批量審核 API**：
+   - 第一個：batchApproveQuestions（第 3575 行，接受 pdfIds，沒有自動創建考卷邏輯）
+   - 第二個：batchApproveQuestions（第 4801 行，接受 ids，有自動創建考卷邏輯）
+   - 第三個：batchApprove（第 5325 行，接受 ids，有自動創建考卷邏輯）
+2. 前端調用時使用 `pdfIds` 參數，但後端第二個 API 接受的是 `ids` 參數
+3. 導致參數不匹配，自動創建考卷的邏輯沒有執行
+
+**修復方案**：
+1. 移除第一個 batchApproveQuestions API
+2. 修改第二個 batchApproveQuestions API，讓它同時支援 `pdfIds` 和 `ids` 參數：
+   - 如果提供 `pdfIds`，獲取這些 PDF 中的所有題目 ID
+   - 如果提供 `ids`，直接使用
+3. 修復 batchApprove API 中的 `questionIds` 錯誤（應該使用 `input.ids.length`）
