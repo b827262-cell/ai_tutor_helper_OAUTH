@@ -22,6 +22,7 @@ import {
   Save,
   ZoomIn,
   ZoomOut,
+  Trash2,
 } from "lucide-react";
 import { Streamdown } from "streamdown";
 import { Document, Page, pdfjs } from "react-pdf";
@@ -114,13 +115,24 @@ export default function LearningMaterialView() {
     setPageNumber((prev) => Math.min(prev + 1, numPages));
   }
 
-  // 處理鍵盤事件（左右鍵翻頁）
+  // 處理鍵盤事件（左右鍵翻頁、+/- 鍵縮放）
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
+      // 左右箭頭鍵翻頁
       if (e.key === "ArrowLeft") {
         goToPrevPage();
       } else if (e.key === "ArrowRight") {
         goToNextPage();
+      }
+      // + 鍵放大（支援 + 和 =）
+      else if (e.key === "+" || e.key === "=") {
+        e.preventDefault();
+        setScale((prev) => Math.min(2.0, prev + 0.1));
+      }
+      // - 鍵縮小
+      else if (e.key === "-") {
+        e.preventDefault();
+        setScale((prev) => Math.max(0.5, prev - 0.1));
       }
     }
 
@@ -348,10 +360,16 @@ export default function LearningMaterialView() {
       <div className="w-1/2 flex flex-col">
         <div className="p-4 border-b bg-white flex items-center justify-between">
           <h2 className="font-semibold text-lg">AI 學習助教</h2>
-          <Button onClick={saveConversation} variant="outline" size="sm">
-            <Save className="w-4 h-4 mr-2" />
-            保存對話
-          </Button>
+          <div className="flex gap-2">
+            <Button onClick={() => setMessages([])} variant="outline" size="sm" title="清除此次對話">
+              <Trash2 className="w-4 h-4 mr-2" />
+              清除對話
+            </Button>
+            <Button onClick={saveConversation} variant="outline" size="sm">
+              <Save className="w-4 h-4 mr-2" />
+              保存對話
+            </Button>
+          </div>
         </div>
 
         {/* 快捷按鈕 */}
