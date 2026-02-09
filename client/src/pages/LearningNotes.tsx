@@ -106,7 +106,7 @@ export default function LearningNotes() {
               查看、搜尋和管理你的 PDF 學習對話記錄
             </p>
           </div>
-          <Button variant="ghost" onClick={() => setLocation("/student/portal")}>
+          <Button variant="ghost" onClick={() => setLocation("/student")}>
             <ArrowLeft className="w-4 h-4 mr-2" />
             返回智能專區
           </Button>
