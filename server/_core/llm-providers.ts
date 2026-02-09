@@ -96,12 +96,12 @@ async function* invokeGeminiStream(params: InvokeParams): AsyncGenerator<string,
 
 // 轉換訊息格式為 Gemini 格式
 function convertMessagesToGeminiFormat(messages: Message[]): any {
-  const parts: any[] = [];
+  const contents: any[] = [];
   
   for (const msg of messages) {
     if (msg.role === "system") {
       // Gemini 沒有 system role，轉換為 user message
-      parts.push({
+      contents.push({
         role: "user",
         parts: [{ text: `[System]: ${extractText(msg.content)}` }],
       });
@@ -134,14 +134,15 @@ function convertMessagesToGeminiFormat(messages: Message[]): any {
         }
       }
       
-      parts.push({
+      contents.push({
         role: msg.role === "user" ? "user" : "model",
         parts: geminiParts,
       });
     }
   }
   
-  return parts;
+  // Gemini API 期望的格式是 { contents: [...] }
+  return { contents };
 }
 
 // ============================================================================

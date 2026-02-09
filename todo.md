@@ -1,5 +1,39 @@
 # AI 課輔助教系統 TODO
 
+## 🔥🔥🔥 緊急修復（2026-02-09）：Gemini API 調用錯誤
+
+### 問題描述
+用戶在智能對話頁面輸入「你好」時，系統出現 Gemini API 錯誤：
+
+**錯誤訊息：**
+```
+Gemini stream error: [GoogleGenerativeAI Error]: 
+Error fetching from https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash-exp:streamGenerateContent?alt=sse: [400 Bad Request] 
+Invalid JSON payload received. Unknown name "role" at 'contents[0].parts[0]'
+Cannot find field. Invalid JSON payload received. Unknown name "parts" at 'contents[0].parts[1]'
+```
+
+**原因分析：**
+- Gemini API 的 JSON payload 格式不正確
+- `contents[0].parts[0]` 中出現了不該存在的 `role` 和 `parts` 字段
+- 可能是 message 轉換為 Gemini 格式時出錯
+
+### 實作步驟
+
+- [x] 讀取 server/_core/llm-providers.ts 中的 Gemini 實作
+- [x] 檢查 convertToGeminiMessages 函數的轉換邏輯
+- [x] 嘗試修復 JSON payload 格式問題（但仍有錯誤）
+- [ ] 用戶要求切換回 Manus API
+- [ ] 更新 LLM_PROVIDER 環境變數為 manus
+- [ ] 重啟開發伺服器
+- [ ] 測試對話功能
+- [ ] 創建 checkpoint
+
+**決定：**
+由於 Gemini API 的訊息格式轉換較為複雜，用戶要求先切換回 Manus API 確保系統可用。後續可以再慢慢修復 Gemini 整合。
+
+---
+
 ## 🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥 最新需求（2026-02-09）
 
 ### 實作學習筆記管理功能和優化 PDF 學習體驗
@@ -461,3 +495,43 @@ OLLAMA_BASE_URL=http://localhost:11434  # Ollama 服務地址（可選）
 - ✅ 降低 API 成本（使用免費或低成本方案）
 - ✅ 提升靈活性（根據需求選擇最佳 API）
 - ✅ 完全可逆（隨時切回 Manus API）
+
+## 🔥 新需求（2026-02-09）：優化 AI 學習助教對話框
+
+### 問題描述
+用戶反映 AI 學習助教的對話框有以下問題：
+1. **對話框寬度太窄**：內容顯示不舒適，需要增加寬度
+2. **Markdown 格式未正確渲染**：顯示很多 `*` 號，粗體和列表格式沒有正確顯示
+
+### 實作步驟
+- [x] 找到 AI 學習助教對話框組件（ExamPractice.tsx 中的 Dialog）
+- [x] 增加對話框寬度（max-w-3xl → max-w-6xl）
+- [x] 增加對話框高度（max-h-[80vh] → max-h-[85vh]）
+- [x] 檢查 AI 回答的渲染方式（已使用 Streamdown）
+- [x] 修復 Markdown 渲染問題（添加 prose prose-sm max-w-none 類別）
+- [x] 測試修復結果（但仍有問題）
+- [x] 修復 Streamdown 渲染問題（添加 cleanAIResponse 函數）
+- [x] 移除所有 HTML 標籤（<u>, <span> 等）
+- [x] 優化選項分析的斷行顯示（在選項前後添加換行）
+- [x] 清理歷史對話中的 AI 回答
+- [x] 測試修復結果（等待用戶測試）
+- [ ] 創建 checkpoint
+
+## 🔥 新需求（2026-02-09）：在首頁添加操作說明按鈕
+
+### 需求描述
+在首頁添加「操作說明」按鈕，點擊後顯示系統使用指南對話框。
+
+### 操作說明內容
+1. **智能對話**：如何使用 AI 助教進行問答、上傳圖片
+2. **考試練習系統**：如何選擇試卷、作答、查看 AI 解析
+3. **學習資料**：如何查看 PDF、與 AI 對話學習
+4. **知識庫學習**：如何使用知識庫功能
+
+### 實作步驟
+- [x] 設計操作說明內容（Markdown 格式）
+- [x] 在 Home.tsx 中添加「操作說明」按鈕
+- [x] 創建操作說明對話框組件
+- [x] 使用 Dialog 和 Streamdown 渲染說明內容
+- [x] 測試功能（首頁已顯示操作說明按鈕）
+- [ ] 創建 checkpoint

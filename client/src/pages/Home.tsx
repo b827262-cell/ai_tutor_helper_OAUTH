@@ -1,14 +1,107 @@
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Button } from "@/components/ui/button";
-import { Brain, MessageSquare } from "lucide-react";
+import { Brain, MessageSquare, HelpCircle, X } from "lucide-react";
 import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
+import { useState } from "react";
+import { Streamdown } from "streamdown";
+
+const guideContent = `
+# 👋 歡迎使用 iBrain 智匯
+
+**iBrain 智匯**是一個整合智能、知識、學習與備考的全方位平台，幫助您更有效率地學習和備考。
+
+---
+
+## 📚 主要功能
+
+### 1️⃣ 智能對話
+
+**功能介紹：**
+- 使用 AI 助教進行問答，支援文字和圖片輸入
+- 可以上傳截圖或照片，讓 AI 識別題目並提供解答
+- 支援多輪對話，可以持續追問
+
+**使用步驟：**
+1. 點擊首頁的「立即開始」按鈕，進入對話頁面
+2. 在輸入框中輸入問題，或點擊「📎」按鈕上傳圖片
+3. 按下 Enter 或點擊發送按鈕，AI 會立即回答
+4. 可以繼續追問，進行多輪對話
+
+---
+
+### 2️⃣ 考試練題系統
+
+**功能介紹：**
+- 提供歷屆考題練習，支援計時、標記、練錯題功能
+- 每道題目都可以請 AI 學習助教幫忙分析
+- 支援按年度、科目篩選試卷
+
+**使用步驟：**
+1. 點擊導航列的「智能專區」，進入學生門戶
+2. 點擊「考試練題系統」卡片，選擇要練習的試卷
+3. 開始作答，選擇答案後會自動保存
+4. 遇到不懂的題目，點擊「詢問 AI」按鈕，讓 AI 學習助教幫忙分析
+5. 完成後點擊「交卷」，查看成績和詳細解析
+
+**AI 學習助教功能：**
+- 對話框寬大易讀，支援 Markdown 格式
+- 可以複製 AI 回答內容
+- 可以保存對話記錄，之後可以查閱
+- 可以清除歷史記錄，重新開始
+
+---
+
+### 3️⃣ 學習資料
+
+**功能介紹：**
+- 管理者可以上傳 PDF 講義、考題、課程文件
+- 學生可以查看 PDF 並與 AI 進行互動式學習
+- 左側顯示 PDF 閱讀器，右側是 AI 對話框
+
+**使用步驟：**
+1. 點擊導航列的「智能專區」，進入學生門戶
+2. 點擊「學習資料」卡片，查看可用的 PDF 文件
+3. 點擊任意 PDF 進入學習頁面
+4. 左側可以翻閱 PDF，右側可以與 AI 對話
+5. 可以截圖左側 PDF 內容，貼到右側對話框請教 AI
+6. 對話記錄會自動保存，可以在「學習筆記」中查閱
+
+---
+
+### 4️⃣ 知識庫學習
+
+**狀態：** 🚧 開發中...
+
+此功能正在開發中，敬請期待！
+
+---
+
+## ❓ 常見問題
+
+**Q: AI 回答不清楚或錯誤怎麼辦？**
+A: 可以繼續追問，請 AI 更詳細地解釋或重新回答。
+
+**Q: 如何上傳圖片？**
+A: 在對話框中點擊「📎」按鈕，或直接將截圖貼上（Ctrl+V）。
+
+**Q: 可以查看之前的對話記錄嗎？**
+A: 可以！在導航列點擊「對話」，即可查看所有歷史對話。
+
+**Q: 如何聯繫管理員？**
+A: 如有任何問題或建議，請聯繫系統管理員。
+
+---
+
+🚀 **立即開始使用 iBrain 智匯，讓學習更輕鬆！**
+`;
 
 export default function Home() {
   const { user, loading } = useAuth();
   const [, setLocation] = useLocation();
   const createConversationMutation = trpc.conversation.create.useMutation();
+  const [showGuide, setShowGuide] = useState(false);
 
   const handleStartChat = async () => {
     try {
@@ -46,10 +139,16 @@ export default function Home() {
           <p className="text-base text-muted-foreground max-w-3xl mx-auto mb-8">
             匯聚豐沛知識庫與專業師資，整合智能科技、多元知識、高效學習與精準備考，打造您的全方位學習中心。
           </p>
-          <Button size="lg" onClick={handleStartChat} disabled={createConversationMutation.isPending}>
-            <MessageSquare className="w-5 h-5 mr-2" />
-            立即開始
-          </Button>
+          <div className="flex items-center justify-center gap-4">
+            <Button size="lg" onClick={handleStartChat} disabled={createConversationMutation.isPending}>
+              <MessageSquare className="w-5 h-5 mr-2" />
+              立即開始
+            </Button>
+            <Button size="lg" variant="outline" onClick={() => setShowGuide(true)}>
+              <HelpCircle className="w-5 h-5 mr-2" />
+              操作說明
+            </Button>
+          </div>
         </div>
 
 
@@ -90,6 +189,41 @@ export default function Home() {
           </div>
         </div>
       </main>
+
+      {/* 操作說明對話框 */}
+      {showGuide && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-xl shadow-2xl w-full max-w-4xl max-h-[85vh] flex flex-col">
+            {/* 對話框標題 */}
+            <div className="p-6 border-b border-border flex items-center justify-between">
+              <h3 className="text-2xl font-bold text-foreground flex items-center gap-2">
+                <HelpCircle className="w-6 h-6 text-primary" />
+                iBrain 智匯 - 操作說明
+              </h3>
+              <button
+                onClick={() => setShowGuide(false)}
+                className="text-muted-foreground hover:text-foreground transition-colors"
+              >
+                <X className="w-6 h-6" />
+              </button>
+            </div>
+
+            {/* 說明內容 */}
+            <div className="flex-1 overflow-y-auto p-6">
+              <div className="prose prose-sm max-w-none">
+                <Streamdown>{guideContent}</Streamdown>
+              </div>
+            </div>
+
+            {/* 關閉按鈕 */}
+            <div className="p-6 border-t border-border">
+              <Button className="w-full" onClick={() => setShowGuide(false)}>
+                我知道了
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* 頁尾 */}
       <footer className="border-t border-border mt-16">

@@ -316,6 +316,23 @@ export default function Practice() {
     }
   }, [aiMessages, isAiLoading]);
   
+  // 清理 AI 回答內容，移除 HTML 標籤並優化格式
+  const cleanAIResponse = (content: string): string => {
+    let cleaned = content;
+    
+    // 移除所有 HTML 標籤
+    cleaned = cleaned.replace(/<\/?[^>]+(>|$)/g, '');
+    
+    // 移除多餘的星號（但保留 Markdown 格式）
+    // 保留 ** 和 * 用於 Markdown
+    
+    // 在選項分析前後添加換行，讓內容更易讀
+    cleaned = cleaned.replace(/（選項 ([A-E])）/g, '\n\n**（選項 $1）**\n');
+    cleaned = cleaned.replace(/•\s*選項 ([A-E])/g, '\n\n**• 選項 $1**\n');
+    
+    return cleaned.trim();
+  };
+  
   const handleSendAIMessage = async (questionId: number, message: string) => {
     if (!message.trim()) return;
     
@@ -343,10 +360,13 @@ export default function Practice() {
         conversationHistory, // 傳遞對話歷史
       });
       
+      // 清理 AI 回答內容
+      const cleanedContent = cleanAIResponse(response.aiMessage);
+      
       // 添加 AI 訊息到界面
       const aiMessage = {
         role: "assistant" as const,
-        content: response.aiMessage,
+        content: cleanedContent,
         timestamp: Date.now(),
       };
       setAiMessages(prev => [...prev, aiMessage]);
@@ -449,7 +469,17 @@ export default function Practice() {
       });
       
       if (conversation.exists) {
-        setAiMessages(conversation.messages);
+        // 清理歷史對話中的 AI 回答
+        const cleanedMessages = conversation.messages.map(msg => {
+          if (msg.role === 'assistant') {
+            return {
+              ...msg,
+              content: cleanAIResponse(msg.content),
+            };
+          }
+          return msg;
+        });
+        setAiMessages(cleanedMessages);
       } else {
         setAiMessages([]);
         // 如果沒有歷史記錄，自動發送預設問題
@@ -1374,7 +1404,7 @@ export default function Practice() {
         {/* AI 對話框 */}
         {showAIDialog && aiDialogQuestionId && (
           <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-            <div className="bg-white rounded-xl shadow-2xl w-full max-w-3xl max-h-[80vh] flex flex-col">
+            <div className="bg-white rounded-xl shadow-2xl w-full max-w-6xl max-h-[85vh] flex flex-col">
               {/* 對話框標題 */}
               <div className="p-4 border-b border-border flex items-center justify-between">
                 <h3 className="text-lg font-semibold text-foreground">AI 學習助教</h3>
@@ -1530,7 +1560,7 @@ export default function Practice() {
                       }`}
                     >
                       {/* 內容區塊 */}
-                      <div className="text-sm">
+                      <div className="text-sm prose prose-sm max-w-none">
                         {msg.role === "assistant" ? (
                           <Streamdown>{msg.content}</Streamdown>
                         ) : (
