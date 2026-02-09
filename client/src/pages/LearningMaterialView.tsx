@@ -20,6 +20,8 @@ import {
   Target,
   Image as ImageIcon,
   Save,
+  ZoomIn,
+  ZoomOut,
 } from "lucide-react";
 import { Streamdown } from "streamdown";
 import { Document, Page, pdfjs } from "react-pdf";
@@ -41,6 +43,7 @@ export default function LearningMaterialView() {
 
   const [numPages, setNumPages] = useState<number>(0);
   const [pageNumber, setPageNumber] = useState<number>(1);
+  const [scale, setScale] = useState<number>(1.0); // PDF 縮放比例
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [pastedImage, setPastedImage] = useState<string | null>(null);
@@ -242,11 +245,37 @@ export default function LearningMaterialView() {
             loading={<div className="text-center">載入 PDF 中...</div>}
             error={<div className="text-center text-red-500">PDF 載入失敗</div>}
           >
-            <Page pageNumber={pageNumber} width={600} />
+            <Page pageNumber={pageNumber} scale={scale} />
           </Document>
         </div>
 
         <div className="p-4 border-t bg-white flex items-center justify-center gap-4">
+          {/* 縮放控制 */}
+          <div className="flex items-center gap-2">
+            <Button
+              onClick={() => setScale(Math.max(0.5, scale - 0.1))}
+              disabled={scale <= 0.5}
+              variant="outline"
+              size="sm"
+              title="縮小"
+            >
+              <ZoomOut className="w-4 h-4" />
+            </Button>
+            <span className="text-sm text-muted-foreground min-w-[60px] text-center">
+              {Math.round(scale * 100)}%
+            </span>
+            <Button
+              onClick={() => setScale(Math.min(2.0, scale + 0.1))}
+              disabled={scale >= 2.0}
+              variant="outline"
+              size="sm"
+              title="放大"
+            >
+              <ZoomIn className="w-4 h-4" />
+            </Button>
+          </div>
+
+          {/* 翻頁控制 */}
           <Button onClick={goToPrevPage} disabled={pageNumber <= 1} variant="outline">
             <ChevronLeft className="w-4 h-4 mr-2" />
             上一頁
