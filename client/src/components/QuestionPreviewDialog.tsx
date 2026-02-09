@@ -12,7 +12,7 @@ import { ScrollArea } from "./ui/scroll-area";
 import { Input } from "./ui/input";
 import { Textarea } from "./ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
-import { AlertCircle, CheckCircle, AlertTriangle, Edit, Save, X } from "lucide-react";
+import { AlertCircle, CheckCircle, AlertTriangle, Edit, Save, X, Trash2, ArrowUp, ArrowDown, Plus } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 import { ImageUploader } from "./ImageUploader";
@@ -173,6 +173,76 @@ export function QuestionPreviewDialog({
     });
   };
 
+  // 刪除題目
+  const handleDeleteQuestion = (index: number) => {
+    if (window.confirm(`確定要刪除題號 ${editedQuestions[index].number} 嗎？`)) {
+      setEditedQuestions(prev => prev.filter((_, i) => i !== index));
+      // 更新 selectedQuestions，移除被刪除的題目並調整索引
+      setSelectedQuestions(prev => {
+        const newSelected = new Set<number>();
+        prev.forEach(i => {
+          if (i < index) {
+            newSelected.add(i);
+          } else if (i > index) {
+            newSelected.add(i - 1);
+          }
+        });
+        return newSelected;
+      });
+      toast.success("已刪除題目");
+    }
+  };
+
+  // 上移題目
+  const handleMoveUp = (index: number) => {
+    if (index === 0) return;
+    setEditedQuestions(prev => {
+      const newQuestions = [...prev];
+      [newQuestions[index - 1], newQuestions[index]] = [newQuestions[index], newQuestions[index - 1]];
+      return newQuestions;
+    });
+    // 更新 selectedQuestions
+    setSelectedQuestions(prev => {
+      const newSelected = new Set<number>();
+      prev.forEach(i => {
+        if (i === index) {
+          newSelected.add(index - 1);
+        } else if (i === index - 1) {
+          newSelected.add(index);
+        } else {
+          newSelected.add(i);
+        }
+      });
+      return newSelected;
+    });
+    toast.success("已上移題目");
+  };
+
+  // 下移題目
+  const handleMoveDown = (index: number) => {
+    if (index === editedQuestions.length - 1) return;
+    setEditedQuestions(prev => {
+      const newQuestions = [...prev];
+      [newQuestions[index], newQuestions[index + 1]] = [newQuestions[index + 1], newQuestions[index]];
+      return newQuestions;
+    });
+    // 更新 selectedQuestions
+    setSelectedQuestions(prev => {
+      const newSelected = new Set<number>();
+      prev.forEach(i => {
+        if (i === index) {
+          newSelected.add(index + 1);
+        } else if (i === index + 1) {
+          newSelected.add(index);
+        } else {
+          newSelected.add(i);
+        }
+      });
+      return newSelected;
+    });
+    toast.success("已下移題目");
+  };
+
   const getValidationIcon = (status: string) => {
     switch (status) {
       case "valid":
@@ -265,10 +335,39 @@ export function QuestionPreviewDialog({
                             </Button>
                           </>
                         ) : (
-                          <Button variant="ghost" size="sm" onClick={() => handleStartEdit(index)}>
-                            <Edit className="w-4 h-4 mr-1" />
-                            編輯
-                          </Button>
+                          <>
+                            <Button variant="ghost" size="sm" onClick={() => handleStartEdit(index)}>
+                              <Edit className="w-4 h-4 mr-1" />
+                              編輯
+                            </Button>
+                            <Button 
+                              variant="ghost" 
+                              size="sm" 
+                              onClick={() => handleMoveUp(index)}
+                              disabled={index === 0}
+                              title="上移"
+                            >
+                              <ArrowUp className="w-4 h-4" />
+                            </Button>
+                            <Button 
+                              variant="ghost" 
+                              size="sm" 
+                              onClick={() => handleMoveDown(index)}
+                              disabled={index === editedQuestions.length - 1}
+                              title="下移"
+                            >
+                              <ArrowDown className="w-4 h-4" />
+                            </Button>
+                            <Button 
+                              variant="ghost" 
+                              size="sm" 
+                              onClick={() => handleDeleteQuestion(index)}
+                              className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                              title="刪除"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </Button>
+                          </>
                         )}
                       </div>
                     </div>
