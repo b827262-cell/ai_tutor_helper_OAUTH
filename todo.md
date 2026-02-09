@@ -424,7 +424,18 @@
 - [x] 更新 README.md（說明如何切換 API）
 - [x] 創建 .env.example（添加新的環境變數）
 - [x] 測試所有 API 切換功能
-- [ ] 創建 checkpoint 並交付
+- [x] 創建 checkpoint 並交付
+
+**切換紀錄：**
+- [x] 2026-02-09: 成功切換到 Google Gemini 2.5 Flash
+- [ ] 待 Docker 容器中 Ollama 模型下載完成後切換到 qwen2.5:14b 或 llama3.2-vision
+
+**當前配置：**
+- LLM Provider: **gemini** (✅ 已生效)
+- Model: **gemini-2.5-flash**
+- 免費額度：每日 1,500 次請求
+- 支援功能：文字問答 + 圖片理解
+- API 狀態：✅ 已驗證正常運作
 
 ### 技術細節
 

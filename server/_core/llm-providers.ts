@@ -33,8 +33,8 @@ async function invokeGemini(params: InvokeParams): Promise<InvokeResult> {
   const { GoogleGenerativeAI } = await import("@google/generative-ai");
   const genAI = new GoogleGenerativeAI(apiKey);
   
-  // 使用 Gemini 2.0 Flash（免費版）
-  const model = genAI.getGenerativeModel({ model: "gemini-2.0-flash-exp" });
+  // 使用 Gemini 2.5 Flash（最新免費版）
+  const model = genAI.getGenerativeModel({ model: "gemini-2.5-flash" });
 
   // 轉換訊息格式
   const contents = convertMessagesToGeminiFormat(params.messages);
