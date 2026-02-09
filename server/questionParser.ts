@@ -100,11 +100,19 @@ export async function parseQuestionsFromImages(imageUrls: string[], text?: strin
    - **跳過簡答題**：essay、fill_blank、calculation 等非選擇題一律不要提取
    - 如果一道題目沒有選項，就是簡答題，請跳過
 
-3. **題目內容提取**：
+3. **題目內容提取**（極度重要！）：
    - 完整提取題幹文字
    - 保留數學公式、特殊符號、上下標
-   - 如果題目包含表格，在 content 中描述表格結構和內容
+   - **表格是題目的一部分**：
+     * 如果題目包含表格，**不要跳過這道題**
+     * 在 content 中完整描述表格結構和內容
+     * 表格內容使用 Markdown 表格格式
+     * 設定 hasImage: true，在 imageDescription 中描述表格
    - 如果題目包含圖表，設定 hasImage: true，並在 imageDescription 描述圖表內容
+   - **題號連續性檢查**：
+     * 每道題目都必須有唯一的題號
+     * 題號必須連續（1, 2, 3, 4...），不能跳號
+     * 不要因為題目包含表格或圖表就跳過
 
 4. **選項提取**（單選/複選題）：
    - 識別選項標籤：(A), (B), (C), (D) 或 ①, ②, ③, ④ 或 1., 2., 3., 4.
@@ -168,10 +176,12 @@ export async function parseQuestionsFromImages(imageUrls: string[], text?: strin
 
 ## 特殊格式處理
 
-### 表格題
-- 在 content 中描述表格結構：「下表顯示...」
-- 使用 Markdown 表格格式描述表格內容
-- 設定 hasImage: true，imageDescription 描述表格
+### 表格題（極度重要！）
+- **不要跳過包含表格的題目**：表格是題目的一部分，不是獨立的內容
+- 在 content 中描述表格結構：「下表顯示...」或「If the following data represents...」
+- 使用 Markdown 表格格式完整描述表格內容
+- 設定 hasImage: true，imageDescription 詳細描述表格
+- **題號連續性**：包含表格的題目也要有正確的題號，不能跳過
 
 ### 圖表題
 - 在 content 中提到「如下圖」、「如圖所示」
