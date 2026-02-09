@@ -138,6 +138,22 @@ export default function LearningMaterialView() {
     return () => textareaRef.current?.removeEventListener("paste", handlePaste as any);
   }, []);
 
+  // 調用 AI 對話 API
+  const chatMutation = trpc.learningMaterials.chat.useMutation({
+    onSuccess: (data) => {
+      const assistantMessage: Message = {
+        role: "assistant",
+        content: data.response,
+      };
+      setMessages((prev) => [...prev, assistantMessage]);
+      setIsStreaming(false);
+    },
+    onError: (error) => {
+      toast.error(`AI 對話失敗：${error.message}`);
+      setIsStreaming(false);
+    },
+  });
+
   // 發送訊息
   async function sendMessage(quickPrompt?: string) {
     const messageContent = quickPrompt || input.trim();
@@ -157,22 +173,16 @@ export default function LearningMaterialView() {
     setPastedImage(null);
     setIsStreaming(true);
 
-    try {
-      // 這裡應該調用 AI API，暫時使用模擬回應
-      // TODO: 整合現有的 LLM API
-      await new Promise((resolve) => setTimeout(resolve, 1000));
-
-      const assistantMessage: Message = {
-        role: "assistant",
-        content: `這是 AI 學習助教的回應。您問了：「${messageContent}」\n\n我會根據 PDF 內容和您的問題提供詳細的解答和引導。`,
-      };
-
-      setMessages((prev) => [...prev, assistantMessage]);
-    } catch (error) {
-      toast.error("發送失敗，請稍後再試");
-    } finally {
-      setIsStreaming(false);
-    }
+    // 調用真實 AI API
+    chatMutation.mutate({
+      materialId,
+      message: messageContent,
+      image: pastedImage || undefined,
+      conversationHistory: messages.map((msg) => ({
+        role: msg.role,
+        content: msg.content,
+      })),
+    });
   }
 
   // 快捷按鈕

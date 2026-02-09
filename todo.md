@@ -1,6 +1,30 @@
 # AI 課輔助教系統 TODO
 
-## 🔥🔥🔥🔥🔥🔥🔥🔥🔥 最新需求（2026-02-09）
+## 🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥 最新需求（2026-02-09）
+
+### 整合真實 AI 對話功能到 PDF 學習頁面
+
+#### 需求描述
+將 PDF 學習頁面的模擬 AI 回應替換為真實的 LLM API 調用，添加以下功能：
+1. **支援圖片輸入**：學生可以貼上截圖，AI 能識別圖片內容
+2. **上下文限制**：AI 只回答與 PDF 內容相關的問題
+3. **流式回應**：實時顯示 AI 生成的文字，提升使用者體驗
+
+#### 實作步驟
+- [x] 實作後端 AI 對話 API（server/learningMaterials.ts）
+- [x] 支援圖片輸入（使用 invokeLLM 的 image_url 功能）
+- [x] 添加上下文限制（system prompt 明確告詴 AI 只回答 PDF 相關內容）
+- [ ] 實作流式回應（使用 Server-Sent Events）
+- [x] 更新前端對話頁面以調用真實 API
+- [ ] 測試驗證並創建 checkpoint
+
+#### 技術細節
+- 使用現有的 invokeLLM 函數（server/_core/llm.ts）
+- System prompt 包含：「你是 AI 學習助教，只回答與當前 PDF 學習資料相關的問題」
+- 圖片支援：使用 { type: "image_url", image_url: { url: base64Image } }
+- 流式回應：使用 tRPC subscription 或 Server-Sent Events
+
+---
 
 ### 實作學習資料管理系統（PDF 互動式學習）
 

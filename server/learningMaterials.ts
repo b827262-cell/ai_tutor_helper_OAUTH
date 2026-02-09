@@ -11,6 +11,7 @@ import { getDb } from "./db";
 import { learningMaterials, learningConversations } from "../drizzle/schema";
 import { eq, and, desc } from "drizzle-orm";
 import { storagePut } from "./storage";
+import { invokeLLM } from "./_core/llm";
 
 // ==================== 學習資料管理 ====================
 
@@ -300,6 +301,100 @@ export const learningMaterialsRouter = router({
         throw new TRPCError({
           code: "INTERNAL_SERVER_ERROR",
           message: "儲存失敗，請稍後再試",
+        });
+      }
+    }),
+
+  // AI 對話 API（支援圖片、上下文限制）
+  chat: protectedProcedure
+    .input(
+      z.object({
+        materialId: z.number(),
+        message: z.string(),
+        image: z.string().optional(), // Base64 圖片
+        conversationHistory: z.array(
+          z.object({
+            role: z.enum(["user", "assistant"]),
+            content: z.string(),
+          })
+        ).optional(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      try {
+        // 獲取學習資料詳情
+        const db = getDb();
+        const material = await db
+          .select()
+          .from(learningMaterials)
+          .where(eq(learningMaterials.id, input.materialId))
+          .limit(1);
+
+        if (material.length === 0) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "學習資料不存在",
+          });
+        }
+
+        // 準備訊息
+        const messages: any[] = [
+          {
+            role: "system",
+            content: `你是 AI 學習助教，正在幫助學生學習「${material[0].title}」這份學習資料。
+
+**重要原則**：
+1. 只回答與當前 PDF 學習資料相關的問題
+2. 如果學生問的問題與 PDF 內容無關，請禮貌地告訴他們：「抱歉，我只能回答與當前學習資料相關的問題。」
+3. 當學生貼上截圖時，請詳細解釋圖片中的內容
+4. 使用引導式教學，幫助學生理解概念，而不是直接給答案
+5. 當學生說「不懂」時，請用更簡單的方式說明
+6. 當學生要求「延伸學習」時，請提供相關的知識點和學習資源
+7. 當學生要求「知識點建立」時，請整理重點知識點，建立知識架構`,
+          },
+        ];
+
+        // 添加對話歷史
+        if (input.conversationHistory && input.conversationHistory.length > 0) {
+          messages.push(...input.conversationHistory);
+        }
+
+        // 添加當前訊息
+        if (input.image) {
+          messages.push({
+            role: "user",
+            content: [
+              {
+                type: "text",
+                text: input.message || "請解釋這張圖片的內容",
+              },
+              {
+                type: "image_url",
+                image_url: {
+                  url: input.image,
+                },
+              },
+            ],
+          });
+        } else {
+          messages.push({
+            role: "user",
+            content: input.message,
+          });
+        }
+
+        // 調用 LLM API
+        const response = await invokeLLM({
+          messages,
+        });
+
+        return {
+          response: response.choices[0].message.content,
+        };
+      } catch (error: any) {
+        throw new TRPCError({
+          code: "INTERNAL_SERVER_ERROR",
+          message: `AI 對話失敗：${error.message}`,
         });
       }
     }),
