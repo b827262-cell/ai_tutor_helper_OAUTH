@@ -43,7 +43,7 @@ export default function LearningMaterialView() {
 
   const [numPages, setNumPages] = useState<number>(0);
   const [pageNumber, setPageNumber] = useState<number>(1);
-  const [scale, setScale] = useState<number>(1.0); // PDF 縮放比例
+  const [scale, setScale] = useState<number>(1.3); // PDF 縮放比例（預設 130%）
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [pastedImage, setPastedImage] = useState<string | null>(null);

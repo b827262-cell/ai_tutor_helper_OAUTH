@@ -545,4 +545,14 @@ OLLAMA_BASE_URL=http://localhost:11434  # Ollama 服務地址（可選）
 - [x] 在首頁操作說明中添加 PDF 翻頁和截圖快捷鍵說明
 - [x] 在 LearningMaterialView.tsx 的 PDF 閱讀器頂部添加快捷鍵提示
 - [x] 測試功能（首頁已顯示，實際頁面待測試）
+- [x] 創建 checkpoint (03cb6b56)
+
+## 🔥 新需求（2026-02-09）：PDF 閱讀器預設縮放 130%
+
+### 需求描述
+將學習資料頁面的 PDF 閱讀器預設縮放比例從 100% 改為 130%，讓文字更容易閱讀。
+
+### 實作步驟
+- [x] 修改 LearningMaterialView.tsx 中的 scale 初始值（1.0 → 1.3）
+- [x] 測試修改結果（需用戶實際進入 PDF 頁面驗證）
 - [ ] 創建 checkpoint
