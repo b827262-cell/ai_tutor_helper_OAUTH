@@ -1,6 +1,31 @@
 # AI 課輔助教系統 TODO
 
-## 🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥 最新需求（2026-02-09）
+## 🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥 最新需求（2026-02-09）
+
+### 優化 PDF 學習頁面的 AI 對話功能
+
+#### 需求描述
+優化 PDF 學習頁面的 AI 對話功能，提升使用者體驗：
+1. **流式回應**：使用 Server-Sent Events 讓 AI 回應逐字顯示
+2. **Markdown 渲染**：使用 Streamdown 組件渲染 AI 回應中的 Markdown 格式
+3. **自動保存對話記錄**：離開頁面時自動保存，返回時自動載入
+
+#### 實作步驟
+- [ ] 實作後端流式回應 API（Server-Sent Events）
+- [ ] 更新前端以支援流式回應（EventSource）
+- [x] 安裝 streamdown 套件
+- [x] 使用 Streamdown 組件渲染 AI 回應
+- [x] 實作對話記錄自動保存（beforeunload 事件）
+- [x] 實作對話記錄自動載入（useEffect）
+- [ ] 測試驗證並創建 checkpoint
+
+#### 技術細節
+- 流式回應：後端使用 Server-Sent Events，前端使用 EventSource
+- Markdown 渲染：使用 streamdown 套件的 Streamdown 組件
+- 自動保存：使用 beforeunload 事件監聽頁面離開
+- 自動載入：使用 useEffect 在組件載入時查詢對話記錄
+
+---
 
 ### 整合真實 AI 對話功能到 PDF 學習頁面
 

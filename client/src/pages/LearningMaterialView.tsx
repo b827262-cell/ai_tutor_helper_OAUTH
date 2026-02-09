@@ -21,6 +21,7 @@ import {
   Image as ImageIcon,
   Save,
 } from "lucide-react";
+import { Streamdown } from "streamdown";
 import { Document, Page, pdfjs } from "react-pdf";
 import "react-pdf/dist/Page/AnnotationLayer.css";
 import "react-pdf/dist/Page/TextLayer.css";
@@ -77,6 +78,18 @@ export default function LearningMaterialView() {
       }
     }
   }, [conversationData]);
+
+  // 自動保存對話記錄（頁面離開時）
+  useEffect(() => {
+    const handleBeforeUnload = () => {
+      if (messages.length > 0) {
+        saveConversation();
+      }
+    };
+
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, [messages]);
 
   // 自動滾動到底部
   useEffect(() => {
@@ -297,7 +310,13 @@ export default function LearningMaterialView() {
                   {msg.image && (
                     <img src={msg.image} alt="Pasted" className="max-w-full rounded mb-2" />
                   )}
-                  <p className="whitespace-pre-wrap">{msg.content}</p>
+                  {msg.role === "assistant" ? (
+                    <div className="prose prose-sm max-w-none">
+                      <Streamdown>{msg.content}</Streamdown>
+                    </div>
+                  ) : (
+                    <p className="whitespace-pre-wrap">{msg.content}</p>
+                  )}
                 </Card>
               </div>
             ))
