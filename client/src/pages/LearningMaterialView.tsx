@@ -242,7 +242,13 @@ export default function LearningMaterialView() {
             loading={<div className="text-center">載入 PDF 中...</div>}
             error={<div className="text-center text-red-500">PDF 載入失敗</div>}
           >
-            <Page pageNumber={pageNumber} scale={scale} />
+            <Page 
+              key={`${pageNumber}-${scale}`} 
+              pageNumber={pageNumber} 
+              scale={scale} 
+              renderTextLayer={true}
+              renderAnnotationLayer={true}
+            />
           </Document>
         </div>
 
