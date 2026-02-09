@@ -6,6 +6,7 @@ import { Loader2, ArrowLeft, FileText, Calendar } from "lucide-react";
 import { useLocation, useParams } from "wouter";
 import { format } from "date-fns";
 import { zhTW } from "date-fns/locale";
+import { Streamdown } from "streamdown";
 
 export default function LearningNoteDetail() {
   const { user, loading: authLoading } = useAuth();
@@ -94,9 +95,11 @@ export default function LearningNoteDetail() {
                   </CardTitle>
                 </CardHeader>
                 <CardContent>
-                  {/* 文字內容 */}
+                  {/* 文字內容（使用 Streamdown 渲染 Markdown） */}
                   {message.content && (
-                    <div className="whitespace-pre-wrap mb-4">{message.content}</div>
+                    <div className="prose prose-sm max-w-none mb-4">
+                      <Streamdown>{message.content}</Streamdown>
+                    </div>
                   )}
                   
                   {/* 圖片內容（嵌入在對話中） */}
@@ -128,18 +131,13 @@ export default function LearningNoteDetail() {
           </Card>
         )}
 
-        {/* 操作按鈕 */}
-        <div className="mt-8 flex gap-4">
-          <Button
-            className="flex-1"
-            onClick={() => setLocation(`/student/learning-materials/${conversation.materialId}`)}
-          >
-            繼續學習此資料
-          </Button>
+        {/* 操作按鈕（移除「繼續學習此資料」按鈕） */}
+        <div className="mt-8">
           <Button
             variant="outline"
             onClick={() => setLocation("/student/learning-notes")}
           >
+            <ArrowLeft className="w-4 h-4 mr-2" />
             返回列表
           </Button>
         </div>
