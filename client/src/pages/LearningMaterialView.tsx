@@ -274,32 +274,15 @@ export default function LearningMaterialView() {
     <div className="flex h-screen">
       {/* 左側：PDF 閱讀器 */}
       <div className="w-1/2 border-r flex flex-col bg-gray-50">
-        <div className="p-4 border-b bg-white">
-          <h2 className="font-semibold text-lg">{materialData.material.title}</h2>
-          <p className="text-sm text-muted-foreground">
-            第 {pageNumber} 頁 / 共 {numPages} 頁
-          </p>
-        </div>
-
-        <div className="flex-1 overflow-auto flex items-center justify-center p-4">
-          <Document
-            file={materialData.material.fileUrl}
-            onLoadSuccess={onDocumentLoadSuccess}
-            loading={<div className="text-center">載入 PDF 中...</div>}
-            error={<div className="text-center text-red-500">PDF 載入失敗</div>}
-          >
-            <Page 
-              key={`${pageNumber}-${scale}`} 
-              pageNumber={pageNumber} 
-              scale={scale} 
-              renderTextLayer={true}
-              renderAnnotationLayer={true}
-            />
-          </Document>
-        </div>
-
-        <div className="p-4 border-t bg-white flex items-center justify-center gap-4">
-          {/* 縮放控制 */}
+        <div className="p-4 border-b bg-white flex items-center justify-between">
+          <div>
+            <h2 className="font-semibold text-lg">{materialData.material.title}</h2>
+            <p className="text-sm text-muted-foreground">
+              第 {pageNumber} 頁 / 共 {numPages} 頁
+            </p>
+          </div>
+          
+          {/* 縮放控制（移到頂部） */}
           <div className="flex items-center gap-2">
             <Button
               onClick={() => setScale(Math.max(0.5, scale - 0.1))}
@@ -323,7 +306,26 @@ export default function LearningMaterialView() {
               <ZoomIn className="w-4 h-4" />
             </Button>
           </div>
+        </div>
 
+        <div className="flex-1 overflow-y-auto p-4" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+          <Document
+            file={materialData.material.fileUrl}
+            onLoadSuccess={onDocumentLoadSuccess}
+            loading={<div className="text-center">載入 PDF 中...</div>}
+            error={<div className="text-center text-red-500">PDF 載入失敗</div>}
+          >
+            <Page 
+              key={`${pageNumber}-${scale}`} 
+              pageNumber={pageNumber} 
+              scale={scale} 
+              renderTextLayer={true}
+              renderAnnotationLayer={true}
+            />
+          </Document>
+        </div>
+
+        <div className="p-4 border-t bg-white flex items-center justify-center gap-4">
           {/* 翻頁控制 */}
           <Button onClick={goToPrevPage} disabled={pageNumber <= 1} variant="outline">
             <ChevronLeft className="w-4 h-4 mr-2" />
