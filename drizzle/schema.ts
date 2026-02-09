@@ -1736,6 +1736,7 @@ export const knowledgeUploadHistory = mysqlTable("knowledge_upload_history", {
   uploadBatchId: varchar("uploadBatchId", { length: 64 }).notNull().unique(), // 上傳批次 ID
   documentId: varchar("documentId", { length: 255 }), // 文檔 ID
   documentTitle: varchar("documentTitle", { length: 500 }), // 文檔標題
+  categoryId: int("categoryId"), // 所屬分類 ID
   
   // 統計資訊
   chunksCount: int("chunksCount").notNull(), // 上傳的 chunk 數量
@@ -1755,6 +1756,30 @@ export const knowledgeUploadHistory = mysqlTable("knowledge_upload_history", {
 
 export type KnowledgeUploadHistory = typeof knowledgeUploadHistory.$inferSelect;
 export type InsertKnowledgeUploadHistory = typeof knowledgeUploadHistory.$inferInsert;
+
+/**
+ * 知識庫分類管理
+ * 管理知識庫的分類和關鍵字
+ */
+export const knowledgeBaseCategories = mysqlTable("knowledge_base_categories", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("userId").notNull(), // 創建者 ID
+  
+  // 分類資訊
+  name: varchar("name", { length: 200 }).notNull(), // 分類名稱
+  description: text("description"), // 分類描述
+  keywords: text("keywords"), // 關鍵字（JSON 格式，例如：["management", "管理學"]）
+  
+  // 時間戳記
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (table) => ({
+  userIdIdx: index("userId_idx").on(table.userId),
+  nameIdx: index("name_idx").on(table.name),
+}));
+
+export type KnowledgeBaseCategory = typeof knowledgeBaseCategories.$inferSelect;
+export type InsertKnowledgeBaseCategory = typeof knowledgeBaseCategories.$inferInsert;
 
 // ==================== 學習資源管理（師資、書籍、課程） ====================
 

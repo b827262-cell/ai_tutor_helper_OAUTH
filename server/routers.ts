@@ -6701,6 +6701,102 @@ ${pdf.extractedContent.substring(0, 3000)}
         return { history };
       }),
     
+    // 獲取文檔列表（支援分類篩選）
+    listDocuments: protectedProcedure
+      .input(z.object({
+        categoryId: z.number().optional(),
+      }))
+      .query(async ({ ctx, input }) => {
+        const documents = await db.getKnowledgeUploadHistoryByUserId(ctx.user.id, input.categoryId);
+        return { documents };
+      }),
+    
+    // 更新文檔
+    updateDocument: protectedProcedure
+      .input(z.object({
+        id: z.number(),
+        documentTitle: z.string().optional(),
+        categoryId: z.number().optional(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        const { id, ...updateData } = input;
+        await db.updateKnowledgeUploadHistory(id, updateData);
+        return { success: true };
+      }),
+    
+    // 刪除文檔
+    deleteDocument: protectedProcedure
+      .input(z.object({
+        id: z.number(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        await db.deleteKnowledgeUploadHistory(input.id);
+        return { success: true };
+      }),
+    
+    // 獲取分類列表
+    listCategories: protectedProcedure
+      .query(async ({ ctx }) => {
+        const categories = await db.getKnowledgeBaseCategoriesByUserId(ctx.user.id);
+        return { categories };
+      }),
+    
+    // 創建分類
+    createCategory: protectedProcedure
+      .input(z.object({
+        name: z.string(),
+        description: z.string().optional(),
+        keywords: z.array(z.string()).optional(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        const categoryId = await db.createKnowledgeBaseCategory({
+          userId: ctx.user.id,
+          name: input.name,
+          description: input.description || null,
+          keywords: input.keywords ? JSON.stringify(input.keywords) : null,
+        });
+        return { success: true, categoryId };
+      }),
+    
+    // 更新分類
+    updateCategory: protectedProcedure
+      .input(z.object({
+        id: z.number(),
+        name: z.string().optional(),
+        description: z.string().optional(),
+        keywords: z.array(z.string()).optional(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        const { id, ...updateData } = input;
+        const data: any = {};
+        if (updateData.name) data.name = updateData.name;
+        if (updateData.description !== undefined) data.description = updateData.description;
+        if (updateData.keywords) data.keywords = JSON.stringify(updateData.keywords);
+        
+        await db.updateKnowledgeBaseCategory(id, data);
+        return { success: true };
+      }),
+    
+    // 刪除分類
+    deleteCategory: protectedProcedure
+      .input(z.object({
+        id: z.number(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        await db.deleteKnowledgeBaseCategory(input.id);
+        return { success: true };
+      }),
+    
+    // 獲取分類下的文檔片段
+    getCategoryChunks: protectedProcedure
+      .input(z.object({
+        categoryId: z.number(),
+      }))
+      .query(async ({ ctx, input }) => {
+        const chunks = await db.getKnowledgeChunksByCategoryId(ctx.user.id, input.categoryId);
+        return { chunks };
+      }),
+    
     // 向量搜索（用於 RAG）
     searchChunks: protectedProcedure
       .input(z.object({

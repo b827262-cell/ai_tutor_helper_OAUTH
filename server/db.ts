@@ -98,6 +98,9 @@ import {
   InsertCloudKnowledgeBaseConfig,
   knowledgeChunks,
   KnowledgeChunk,
+  knowledgeBaseCategories,
+  KnowledgeBaseCategory,
+  InsertKnowledgeBaseCategory,
   InsertKnowledgeChunk,
   knowledgeUploadHistory,
   KnowledgeUploadHistory,
@@ -5399,15 +5402,23 @@ export async function getKnowledgeUploadHistory(userId: number, limit: number, o
 }
 
 /**
- * 獲取使用者的所有知識庫上傳歷史
+ * 獲取使用者的所有知識庫上傳歷史（支援分類篩選）
  */
-export async function getKnowledgeUploadHistoryByUserId(userId: number): Promise<KnowledgeUploadHistory[]> {
+export async function getKnowledgeUploadHistoryByUserId(
+  userId: number,
+  categoryId?: number
+): Promise<KnowledgeUploadHistory[]> {
   const db = await getDb();
-  return await db
+  let query = db
     .select()
     .from(knowledgeUploadHistory)
-    .where(eq(knowledgeUploadHistory.userId, userId))
-    .orderBy(desc(knowledgeUploadHistory.createdAt));
+    .where(eq(knowledgeUploadHistory.userId, userId));
+  
+  if (categoryId !== undefined) {
+    query = query.where(eq(knowledgeUploadHistory.categoryId, categoryId));
+  }
+  
+  return await query.orderBy(desc(knowledgeUploadHistory.createdAt));
 }
 
 /**
@@ -6784,4 +6795,147 @@ export async function getAllKnowledgeBaseTags(): Promise<string[]> {
   }
 
   return Array.from(allTags).sort(); // 排序後返回
+}
+
+
+// ==================== 知識庫分類管理 ====================
+
+/**
+ * 創建知識庫分類
+ */
+export async function createKnowledgeBaseCategory(data: InsertKnowledgeBaseCategory) {
+  const db = await getDb();
+  const result = await db.insert(knowledgeBaseCategories).values(data);
+  return result[0].insertId;
+}
+
+/**
+ * 獲取用戶的所有知識庫分類
+ */
+export async function getKnowledgeBaseCategoriesByUserId(userId: number): Promise<KnowledgeBaseCategory[]> {
+  const db = await getDb();
+  return await db
+    .select()
+    .from(knowledgeBaseCategories)
+    .where(eq(knowledgeBaseCategories.userId, userId))
+    .orderBy(desc(knowledgeBaseCategories.createdAt));
+}
+
+/**
+ * 根據 ID 獲取知識庫分類
+ */
+export async function getKnowledgeBaseCategoryById(id: number): Promise<KnowledgeBaseCategory | null> {
+  const db = await getDb();
+  const results = await db
+    .select()
+    .from(knowledgeBaseCategories)
+    .where(eq(knowledgeBaseCategories.id, id))
+    .limit(1);
+  return results[0] || null;
+}
+
+/**
+ * 更新知識庫分類
+ */
+export async function updateKnowledgeBaseCategory(id: number, data: Partial<InsertKnowledgeBaseCategory>) {
+  const db = await getDb();
+  await db
+    .update(knowledgeBaseCategories)
+    .set({ ...data, updatedAt: new Date() })
+    .where(eq(knowledgeBaseCategories.id, id));
+}
+
+/**
+ * 刪除知識庫分類
+ */
+export async function deleteKnowledgeBaseCategory(id: number) {
+  const db = await getDb();
+  await db
+    .delete(knowledgeBaseCategories)
+    .where(eq(knowledgeBaseCategories.id, id));
+}
+
+
+
+/**
+ * 更新知識庫上傳歷史
+ */
+export async function updateKnowledgeUploadHistory(id: number, data: Partial<InsertKnowledgeUploadHistory>) {
+  const db = await getDb();
+  await db
+    .update(knowledgeUploadHistory)
+    .set(data)
+    .where(eq(knowledgeUploadHistory.id, id));
+}
+
+/**
+ * 刪除知識庫上傳歷史（同時刪除相關的 chunks）
+ */
+export async function deleteKnowledgeUploadHistory(id: number) {
+  const db = await getDb();
+  
+  // 先獲取 uploadBatchId
+  const history = await db
+    .select()
+    .from(knowledgeUploadHistory)
+    .where(eq(knowledgeUploadHistory.id, id))
+    .limit(1);
+  
+  if (history.length === 0) {
+    return;
+  }
+  
+  const uploadBatchId = history[0].uploadBatchId;
+  
+  // 刪除相關的 chunks
+  await db
+    .delete(knowledgeChunks)
+    .where(eq(knowledgeChunks.uploadBatchId, uploadBatchId));
+  
+  // 刪除上傳歷史記錄
+  await db
+    .delete(knowledgeUploadHistory)
+    .where(eq(knowledgeUploadHistory.id, id));
+}
+
+/**
+ * 獲取分類下的所有文檔片段
+ */
+export async function getKnowledgeChunksByCategoryId(
+  userId: number,
+  categoryId: number
+): Promise<KnowledgeChunk[]> {
+  const db = await getDb();
+  
+  // 先獲取該分類下的所有上傳記錄
+  const histories = await db
+    .select()
+    .from(knowledgeUploadHistory)
+    .where(
+      and(
+        eq(knowledgeUploadHistory.userId, userId),
+        eq(knowledgeUploadHistory.categoryId, categoryId)
+      )
+    );
+  
+  if (histories.length === 0) {
+    return [];
+  }
+  
+  // 獲取所有 uploadBatchId
+  const uploadBatchIds = histories.map(h => h.uploadBatchId);
+  
+  // 查詢所有相關的 chunks
+  const chunks = await db
+    .select()
+    .from(knowledgeChunks)
+    .where(
+      and(
+        eq(knowledgeChunks.userId, userId),
+        inArray(knowledgeChunks.uploadBatchId, uploadBatchIds)
+      )
+    )
+    .orderBy(desc(knowledgeChunks.createdAt));
+  
+  return chunks;
 }
