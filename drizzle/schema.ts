@@ -32,6 +32,7 @@ export const learningConversations = mysqlTable("learning_conversations", {
   id: int("id").autoincrement().primaryKey(),
   materialId: int("materialId").notNull(), // 關聯的學習資料 ID
   userId: int("userId").notNull(), // 學生 ID
+  title: varchar("title", { length: 200 }), // 對話標題（用於列表顯示）
   pageNumber: int("pageNumber"), // 當時正在查看的頁碼
   conversationData: json("conversationData").notNull(), // 對話記錄（JSON 格式）
   notes: text("notes"), // 學生筆記

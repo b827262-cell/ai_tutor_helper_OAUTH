@@ -4,7 +4,7 @@ import { COOKIE_NAME } from "@shared/const";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { router, publicProcedure, protectedProcedure } from "./_core/trpc";
-import { learningMaterialsRouter } from "./learningMaterials";
+import { learningMaterialsRouter, learningNotesRouter } from "./learningMaterials";
 import { observable } from "@trpc/server/observable";
 import { invokeLLM } from "./_core/llm";
 import * as db from "./db";
@@ -7404,5 +7404,8 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
   
   // 學習資料管理
   learningMaterials: learningMaterialsRouter,
+  
+  // 學習筆記管理
+  learningNotes: learningNotesRouter,
 });
 export type AppRouter = typeof appRouter;

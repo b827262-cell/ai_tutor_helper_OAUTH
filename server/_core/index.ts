@@ -8,6 +8,7 @@ import { registerGoogleDriveRoutes } from "../googleDriveRoutes";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
 import { streamMessageHandler } from "../streamMessage";
+import { handleStreamChat } from "../learningMaterialsStream";
 import { serveStatic, setupVite } from "./vite";
 import { initializeDefaultPdfCategories } from "../db";
 import pdfProxyRouter from "../pdf-proxy";
@@ -65,6 +66,17 @@ async function startServer() {
     (req as any).user = ctx.user;
     next();
   }, streamMessageHandler);
+  
+  // Learning materials stream chat endpoint for SSE (需要認證)
+  app.post("/api/stream/learning-chat", async (req, res, next) => {
+    const ctx = await createContext({ req, res, info: {} as any });
+    if (!ctx.user) {
+      res.status(401).json({ error: "Unauthorized" });
+      return;
+    }
+    (req as any).user = ctx.user;
+    next();
+  }, handleStreamChat);
   // tRPC API
   app.use("/api/trpc", (req, res, next) => {
     console.log(`\n========== [tRPC REQUEST] ==========`);

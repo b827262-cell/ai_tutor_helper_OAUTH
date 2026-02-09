@@ -151,23 +151,7 @@ export default function LearningMaterialView() {
     }
   }
 
-  // 調用 AI 對話 API
-  const chatMutation = trpc.learningMaterials.chat.useMutation({
-    onSuccess: (data) => {
-      const assistantMessage: Message = {
-        role: "assistant",
-        content: data.response,
-      };
-      setMessages((prev) => [...prev, assistantMessage]);
-      setIsStreaming(false);
-    },
-    onError: (error) => {
-      toast.error(`AI 對話失敗：${error.message}`);
-      setIsStreaming(false);
-    },
-  });
-
-  // 發送訊息
+  // 發送訊息（使用流式回應）
   async function sendMessage(quickPrompt?: string) {
     const messageContent = quickPrompt || input.trim();
     if (!messageContent && !pastedImage) {
@@ -186,16 +170,78 @@ export default function LearningMaterialView() {
     setPastedImage(null);
     setIsStreaming(true);
 
-    // 調用真實 AI API
-    chatMutation.mutate({
-      materialId,
-      message: messageContent,
-      image: pastedImage || undefined,
-      conversationHistory: messages.map((msg) => ({
-        role: msg.role,
-        content: msg.content,
-      })),
-    });
+    // 使用 EventSource 接收流式回應
+    try {
+      const response = await fetch("/api/stream/learning-chat", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          materialId,
+          message: messageContent,
+          image: pastedImage || undefined,
+          conversationHistory: messages.map((msg) => ({
+            role: msg.role,
+            content: msg.content,
+          })),
+        }),
+      });
+
+      if (!response.ok) {
+        throw new Error("網路請求失敗");
+      }
+
+      // 讀取流式回應
+      const reader = response.body?.getReader();
+      const decoder = new TextDecoder();
+      let assistantContent = "";
+
+      // 添加一個空的 assistant 訊息
+      setMessages((prev) => [
+        ...prev,
+        { role: "assistant", content: "" },
+      ]);
+
+      while (reader) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        const chunk = decoder.decode(value, { stream: true });
+        const lines = chunk.split("\n");
+
+        for (const line of lines) {
+          if (line.startsWith("event: ")) {
+            const event = line.substring(7).trim();
+            if (event === "done") {
+              setIsStreaming(false);
+              break;
+            } else if (event === "error") {
+              setIsStreaming(false);
+              toast.error("AI 對話失敗");
+              break;
+            }
+          } else if (line.startsWith("data: ")) {
+            const data = JSON.parse(line.substring(6));
+            if (data.content) {
+              assistantContent += data.content;
+              // 更新最後一個訊息
+              setMessages((prev) => {
+                const newMessages = [...prev];
+                newMessages[newMessages.length - 1].content = assistantContent;
+                return newMessages;
+              });
+            }
+          }
+        }
+      }
+
+      setIsStreaming(false);
+    } catch (error: any) {
+      console.error("流式回應錯誤:", error);
+      toast.error(`AI 對話失敗：${error.message}`);
+      setIsStreaming(false);
+    }
   }
 
   // 快捷按鈕

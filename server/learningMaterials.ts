@@ -434,3 +434,223 @@ export const learningMaterialsRouter = router({
       }
     }),
 });
+
+// ==================== 學習筆記管理 ====================
+
+export const learningNotesRouter = router({
+  // 獲取學習筆記列表（支援搜尋）
+  list: protectedProcedure
+    .input(
+      z.object({
+        search: z.string().optional(), // 搜尋關鍵字（標題、對話內容）
+      })
+    )
+    .query(async ({ ctx, input }) => {
+      try {
+        const db = await getDb();
+        
+        // 查詢該用戶的所有對話記錄
+        let query = db
+          .select({
+            id: learningConversations.id,
+            materialId: learningConversations.materialId,
+            title: learningConversations.title,
+            pageNumber: learningConversations.pageNumber,
+            conversationData: learningConversations.conversationData,
+            notes: learningConversations.notes,
+            createdAt: learningConversations.createdAt,
+            updatedAt: learningConversations.updatedAt,
+            materialTitle: learningMaterials.title,
+            materialCategory: learningMaterials.category,
+          })
+          .from(learningConversations)
+          .leftJoin(
+            learningMaterials,
+            eq(learningConversations.materialId, learningMaterials.id)
+          )
+          .where(eq(learningConversations.userId, ctx.user.id));
+
+        const conversations = await query.orderBy(desc(learningConversations.updatedAt));
+
+        // 如果有搜尋關鍵字，過濾結果
+        let filteredConversations = conversations;
+        if (input.search) {
+          const searchLower = input.search.toLowerCase();
+          filteredConversations = conversations.filter((conv) => {
+            // 搜尋標題
+            if (conv.title?.toLowerCase().includes(searchLower)) return true;
+            
+            // 搜尋對話內容
+            if (conv.conversationData) {
+              const dataStr = JSON.stringify(conv.conversationData).toLowerCase();
+              if (dataStr.includes(searchLower)) return true;
+            }
+            
+            // 搜尋筆記
+            if (conv.notes?.toLowerCase().includes(searchLower)) return true;
+            
+            // 搜尋學習資料標題
+            if (conv.materialTitle?.toLowerCase().includes(searchLower)) return true;
+            
+            return false;
+          });
+        }
+
+        return {
+          conversations: filteredConversations,
+        };
+      } catch (error) {
+        console.error("獲取學習筆記列表失敗:", error);
+        throw new TRPCError({
+          code: "INTERNAL_SERVER_ERROR",
+          message: "獲取列表失敗，請稍後再試",
+        });
+      }
+    }),
+
+  // 獲取學習筆記詳情
+  getById: protectedProcedure
+    .input(z.object({ id: z.number() }))
+    .query(async ({ ctx, input }) => {
+      try {
+        const db = await getDb();
+        const [conversation] = await db
+          .select({
+            id: learningConversations.id,
+            materialId: learningConversations.materialId,
+            title: learningConversations.title,
+            pageNumber: learningConversations.pageNumber,
+            conversationData: learningConversations.conversationData,
+            notes: learningConversations.notes,
+            createdAt: learningConversations.createdAt,
+            updatedAt: learningConversations.updatedAt,
+            materialTitle: learningMaterials.title,
+            materialCategory: learningMaterials.category,
+            materialFileUrl: learningMaterials.fileUrl,
+          })
+          .from(learningConversations)
+          .leftJoin(
+            learningMaterials,
+            eq(learningConversations.materialId, learningMaterials.id)
+          )
+          .where(
+            and(
+              eq(learningConversations.id, input.id),
+              eq(learningConversations.userId, ctx.user.id)
+            )
+          );
+
+        if (!conversation) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "學習筆記不存在",
+          });
+        }
+
+        return {
+          conversation,
+        };
+      } catch (error) {
+        if (error instanceof TRPCError) throw error;
+        console.error("獲取學習筆記詳情失敗:", error);
+        throw new TRPCError({
+          code: "INTERNAL_SERVER_ERROR",
+          message: "獲取詳情失敗，請稍後再試",
+        });
+      }
+    }),
+
+  // 更新學習筆記標題
+  updateTitle: protectedProcedure
+    .input(
+      z.object({
+        id: z.number(),
+        title: z.string(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      try {
+        const db = await getDb();
+        
+        // 檢查權限
+        const [conversation] = await db
+          .select()
+          .from(learningConversations)
+          .where(
+            and(
+              eq(learningConversations.id, input.id),
+              eq(learningConversations.userId, ctx.user.id)
+            )
+          );
+
+        if (!conversation) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "學習筆記不存在",
+          });
+        }
+
+        // 更新標題
+        await db
+          .update(learningConversations)
+          .set({ title: input.title })
+          .where(eq(learningConversations.id, input.id));
+
+        return {
+          success: true,
+          message: "標題已更新",
+        };
+      } catch (error) {
+        if (error instanceof TRPCError) throw error;
+        console.error("更新學習筆記標題失敗:", error);
+        throw new TRPCError({
+          code: "INTERNAL_SERVER_ERROR",
+          message: "更新失敗，請稍後再試",
+        });
+      }
+    }),
+
+  // 刪除學習筆記
+  delete: protectedProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ ctx, input }) => {
+      try {
+        const db = await getDb();
+        
+        // 檢查權限
+        const [conversation] = await db
+          .select()
+          .from(learningConversations)
+          .where(
+            and(
+              eq(learningConversations.id, input.id),
+              eq(learningConversations.userId, ctx.user.id)
+            )
+          );
+
+        if (!conversation) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "學習筆記不存在",
+          });
+        }
+
+        // 刪除記錄
+        await db
+          .delete(learningConversations)
+          .where(eq(learningConversations.id, input.id));
+
+        return {
+          success: true,
+          message: "學習筆記已刪除",
+        };
+      } catch (error) {
+        if (error instanceof TRPCError) throw error;
+        console.error("刪除學習筆記失敗:", error);
+        throw new TRPCError({
+          code: "INTERNAL_SERVER_ERROR",
+          message: "刪除失敗，請稍後再試",
+        });
+      }
+    }),
+});

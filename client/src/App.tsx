@@ -48,6 +48,8 @@ import { KnowledgeLearning } from "./pages/KnowledgeLearning";
 import LearningMaterialsManage from "./pages/LearningMaterialsManage";
 import LearningMaterialsList from "./pages/LearningMaterialsList";
 import LearningMaterialView from "./pages/LearningMaterialView";
+import LearningNotes from "./pages/LearningNotes";
+import LearningNoteDetail from "./pages/LearningNoteDetail";
 import Navbar from "./components/Navbar";
 
 
@@ -95,6 +97,8 @@ function Router() {
       <Route path="/admin/external-search" component={ExternalSearchAdmin} />
       <Route path="/admin/learning-materials" component={LearningMaterialsManage} />
       <Route path="/student/learning-materials" component={LearningMaterialsList} />
+      <Route path="/student/learning-notes" component={LearningNotes} />
+      <Route path="/student/learning-notes/:id" component={LearningNoteDetail} />
       <Route path="/learning/:id" component={LearningMaterialView} />
 
       <Route path="/wrong-questions" component={WrongQuestions} />

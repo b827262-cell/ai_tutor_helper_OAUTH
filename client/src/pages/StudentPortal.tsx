@@ -85,6 +85,14 @@ export default function StudentPortal() {
             </CardHeader>
             <CardContent className="space-y-2">
               <Button className="w-full" onClick={() => setLocation("/student/learning-materials")}>瀏覽資料</Button>
+              <Button 
+                variant="outline" 
+                className="w-full" 
+                onClick={() => setLocation("/student/learning-notes")}
+              >
+                <MessageCircle className="w-4 h-4 mr-2" />
+                查看學習筆記
+              </Button>
             </CardContent>
           </Card>
 
