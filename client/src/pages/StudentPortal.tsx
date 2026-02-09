@@ -1,7 +1,7 @@
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { BookOpen, Home, Loader2, MessageCircle, Library } from "lucide-react";
+import { BookOpen, Home, Loader2, MessageCircle, Library, FileText } from "lucide-react";
 import { AnnouncementList } from "@/components/AnnouncementList";
 import { useLocation } from "wouter";
 import { getLoginUrl } from "@/const";
@@ -85,6 +85,22 @@ export default function StudentPortal() {
             </CardHeader>
             <CardContent className="space-y-2">
               <Button className="w-full" onClick={() => setLocation("/student/knowledge-learning")}>開始學習</Button>
+            </CardContent>
+          </Card>
+
+          {/* 學習資料 */}
+          <Card className="hover:shadow-lg transition-shadow">
+            <CardHeader>
+              <div className="w-12 h-12 rounded-full bg-green-500/10 flex items-center justify-center mb-4">
+                <FileText className="w-6 h-6 text-green-500" />
+              </div>
+              <CardTitle>學習資料</CardTitle>
+              <CardDescription>
+                瀏覽講義、考題、課程 PDF，與 AI 學習助教互動學習。支援截圖提問和對話記錄。
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-2">
+              <Button className="w-full" onClick={() => setLocation("/student/learning-materials")}>瀏覽資料</Button>
             </CardContent>
           </Card>
         </div>

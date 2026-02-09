@@ -1,0 +1,347 @@
+/**
+ * PDF 學習頁面（分割畫面）
+ * 左側：PDF 閱讀器（支援翻頁）
+ * 右側：AI 學習助教對話框（支援貼上圖片、快捷按鈕）
+ */
+
+import { useState, useRef, useEffect } from "react";
+import { useRoute } from "wouter";
+import { trpc } from "@/lib/trpc";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import { Card } from "@/components/ui/card";
+import { toast } from "sonner";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Send,
+  HelpCircle,
+  BookOpen,
+  Target,
+  Image as ImageIcon,
+  Save,
+} from "lucide-react";
+import { Document, Page, pdfjs } from "react-pdf";
+import "react-pdf/dist/Page/AnnotationLayer.css";
+import "react-pdf/dist/Page/TextLayer.css";
+
+// 設置 PDF.js worker
+pdfjs.GlobalWorkerOptions.workerSrc = `//unpkg.com/pdfjs-dist@${pdfjs.version}/build/pdf.worker.min.mjs`;
+
+interface Message {
+  role: "user" | "assistant";
+  content: string;
+  image?: string; // Base64 圖片
+}
+
+export default function LearningMaterialView() {
+  const [, params] = useRoute("/learning/:id");
+  const materialId = params?.id ? parseInt(params.id) : 0;
+
+  const [numPages, setNumPages] = useState<number>(0);
+  const [pageNumber, setPageNumber] = useState<number>(1);
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [input, setInput] = useState("");
+  const [pastedImage, setPastedImage] = useState<string | null>(null);
+  const [isStreaming, setIsStreaming] = useState(false);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+
+  // 獲取學習資料詳情
+  const { data: materialData } = trpc.learningMaterials.getById.useQuery({ id: materialId });
+
+  // 獲取對話記錄
+  const { data: conversationData } = trpc.learningMaterials.getConversation.useQuery({
+    materialId,
+  });
+
+  // 保存對話記錄 mutation
+  const saveConversationMutation = trpc.learningMaterials.saveConversation.useMutation({
+    onSuccess: () => {
+      toast.success("對話記錄已保存");
+    },
+    onError: (error) => {
+      toast.error(`保存失敗：${error.message}`);
+    },
+  });
+
+  // 載入對話記錄
+  useEffect(() => {
+    if (conversationData?.conversation) {
+      const savedMessages = conversationData.conversation.conversationData as Message[];
+      if (savedMessages && Array.isArray(savedMessages)) {
+        setMessages(savedMessages);
+      }
+      if (conversationData.conversation.pageNumber) {
+        setPageNumber(conversationData.conversation.pageNumber);
+      }
+    }
+  }, [conversationData]);
+
+  // 自動滾動到底部
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages]);
+
+  // PDF 載入完成
+  function onDocumentLoadSuccess({ numPages }: { numPages: number }) {
+    setNumPages(numPages);
+  }
+
+  // 上一頁
+  function goToPrevPage() {
+    setPageNumber((prev) => Math.max(prev - 1, 1));
+  }
+
+  // 下一頁
+  function goToNextPage() {
+    setPageNumber((prev) => Math.min(prev + 1, numPages));
+  }
+
+  // 處理鍵盤事件（左右鍵翻頁）
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      if (e.key === "ArrowLeft") {
+        goToPrevPage();
+      } else if (e.key === "ArrowRight") {
+        goToNextPage();
+      }
+    }
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [numPages]);
+
+  // 處理貼上圖片
+  useEffect(() => {
+    function handlePaste(e: ClipboardEvent) {
+      const items = e.clipboardData?.items;
+      if (!items) return;
+
+      for (const item of items) {
+        if (item.type.indexOf("image") !== -1) {
+          const file = item.getAsFile();
+          if (file) {
+            const reader = new FileReader();
+            reader.onload = (event) => {
+              const base64 = event.target?.result as string;
+              setPastedImage(base64);
+              toast.success("圖片已貼上，可以開始提問");
+            };
+            reader.readAsDataURL(file);
+          }
+        }
+      }
+    }
+
+    textareaRef.current?.addEventListener("paste", handlePaste as any);
+    return () => textareaRef.current?.removeEventListener("paste", handlePaste as any);
+  }, []);
+
+  // 發送訊息
+  async function sendMessage(quickPrompt?: string) {
+    const messageContent = quickPrompt || input.trim();
+    if (!messageContent && !pastedImage) {
+      toast.error("請輸入問題或貼上圖片");
+      return;
+    }
+
+    const userMessage: Message = {
+      role: "user",
+      content: messageContent,
+      image: pastedImage || undefined,
+    };
+
+    setMessages((prev) => [...prev, userMessage]);
+    setInput("");
+    setPastedImage(null);
+    setIsStreaming(true);
+
+    try {
+      // 這裡應該調用 AI API，暫時使用模擬回應
+      // TODO: 整合現有的 LLM API
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+
+      const assistantMessage: Message = {
+        role: "assistant",
+        content: `這是 AI 學習助教的回應。您問了：「${messageContent}」\n\n我會根據 PDF 內容和您的問題提供詳細的解答和引導。`,
+      };
+
+      setMessages((prev) => [...prev, assistantMessage]);
+    } catch (error) {
+      toast.error("發送失敗，請稍後再試");
+    } finally {
+      setIsStreaming(false);
+    }
+  }
+
+  // 快捷按鈕
+  const quickButtons = [
+    { icon: HelpCircle, label: "不懂，請簡單說明", prompt: "我不太懂這部分內容，可以用更簡單的方式說明嗎？" },
+    { icon: BookOpen, label: "延伸學習", prompt: "這個主題有哪些延伸學習的內容？可以推薦相關資源嗎？" },
+    { icon: Target, label: "知識點建立", prompt: "請幫我整理這個主題的重點知識點，建立知識架構。" },
+  ];
+
+  // 保存對話記錄
+  function saveConversation() {
+    saveConversationMutation.mutate({
+      materialId,
+      pageNumber,
+      conversationData: messages,
+    });
+  }
+
+  if (!materialData?.material) {
+    return (
+      <div className="flex items-center justify-center h-screen">
+        <div className="text-center">
+          <p className="text-muted-foreground">載入中...</p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex h-screen">
+      {/* 左側：PDF 閱讀器 */}
+      <div className="w-1/2 border-r flex flex-col bg-gray-50">
+        <div className="p-4 border-b bg-white">
+          <h2 className="font-semibold text-lg">{materialData.material.title}</h2>
+          <p className="text-sm text-muted-foreground">
+            第 {pageNumber} 頁 / 共 {numPages} 頁
+          </p>
+        </div>
+
+        <div className="flex-1 overflow-auto flex items-center justify-center p-4">
+          <Document
+            file={materialData.material.fileUrl}
+            onLoadSuccess={onDocumentLoadSuccess}
+            loading={<div className="text-center">載入 PDF 中...</div>}
+            error={<div className="text-center text-red-500">PDF 載入失敗</div>}
+          >
+            <Page pageNumber={pageNumber} width={600} />
+          </Document>
+        </div>
+
+        <div className="p-4 border-t bg-white flex items-center justify-center gap-4">
+          <Button onClick={goToPrevPage} disabled={pageNumber <= 1} variant="outline">
+            <ChevronLeft className="w-4 h-4 mr-2" />
+            上一頁
+          </Button>
+          <span className="text-sm text-muted-foreground">
+            {pageNumber} / {numPages}
+          </span>
+          <Button onClick={goToNextPage} disabled={pageNumber >= numPages} variant="outline">
+            下一頁
+            <ChevronRight className="w-4 h-4 ml-2" />
+          </Button>
+        </div>
+      </div>
+
+      {/* 右側：AI 對話框 */}
+      <div className="w-1/2 flex flex-col">
+        <div className="p-4 border-b bg-white flex items-center justify-between">
+          <h2 className="font-semibold text-lg">AI 學習助教</h2>
+          <Button onClick={saveConversation} variant="outline" size="sm">
+            <Save className="w-4 h-4 mr-2" />
+            保存對話
+          </Button>
+        </div>
+
+        {/* 快捷按鈕 */}
+        <div className="p-4 border-b bg-gray-50 flex gap-2 flex-wrap">
+          {quickButtons.map((btn) => (
+            <Button
+              key={btn.label}
+              onClick={() => sendMessage(btn.prompt)}
+              variant="outline"
+              size="sm"
+              disabled={isStreaming}
+            >
+              <btn.icon className="w-4 h-4 mr-2" />
+              {btn.label}
+            </Button>
+          ))}
+        </div>
+
+        {/* 對話記錄 */}
+        <div className="flex-1 overflow-auto p-4 space-y-4">
+          {messages.length === 0 ? (
+            <div className="text-center text-muted-foreground py-12">
+              <p className="mb-2">歡迎使用 AI 學習助教！</p>
+              <p className="text-sm">您可以：</p>
+              <ul className="text-sm mt-2 space-y-1">
+                <li>• 截圖 PDF 內容並貼到輸入框</li>
+                <li>• 使用快捷按鈕快速提問</li>
+                <li>• 自行輸入問題</li>
+              </ul>
+            </div>
+          ) : (
+            messages.map((msg, idx) => (
+              <div key={idx} className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}>
+                <Card
+                  className={`max-w-[80%] p-4 ${
+                    msg.role === "user" ? "bg-primary text-primary-foreground" : "bg-white"
+                  }`}
+                >
+                  {msg.image && (
+                    <img src={msg.image} alt="Pasted" className="max-w-full rounded mb-2" />
+                  )}
+                  <p className="whitespace-pre-wrap">{msg.content}</p>
+                </Card>
+              </div>
+            ))
+          )}
+          {isStreaming && (
+            <div className="flex justify-start">
+              <Card className="max-w-[80%] p-4 bg-white">
+                <p className="text-muted-foreground">AI 正在思考...</p>
+              </Card>
+            </div>
+          )}
+          <div ref={messagesEndRef} />
+        </div>
+
+        {/* 輸入框 */}
+        <div className="p-4 border-t bg-white">
+          {pastedImage && (
+            <div className="mb-2 relative inline-block">
+              <img src={pastedImage} alt="Pasted" className="max-w-[200px] rounded border" />
+              <Button
+                onClick={() => setPastedImage(null)}
+                variant="destructive"
+                size="sm"
+                className="absolute top-1 right-1"
+              >
+                ✕
+              </Button>
+            </div>
+          )}
+          <div className="flex gap-2">
+            <Textarea
+              ref={textareaRef}
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  sendMessage();
+                }
+              }}
+              placeholder="輸入問題或貼上截圖（Ctrl+V）..."
+              className="flex-1 resize-none"
+              rows={3}
+              disabled={isStreaming}
+            />
+            <Button onClick={() => sendMessage()} disabled={isStreaming || (!input.trim() && !pastedImage)}>
+              <Send className="w-4 h-4" />
+            </Button>
+          </div>
+          <p className="text-xs text-muted-foreground mt-2">
+            提示：您可以直接貼上截圖（Ctrl+V），或使用快捷按鈕快速提問
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
