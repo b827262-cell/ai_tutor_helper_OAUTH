@@ -3192,6 +3192,13 @@ ${answerTextContent}
         let filteredCount = 0;
         
         for (const q of input.questions) {
+          // 過濾簡答題，只保留選擇題
+          if (q.type === "essay" || q.type === "short_answer") {
+            console.log(`[過濾簡答題] 跳過簡答題: ${q.question.substring(0, 50)}...`);
+            filteredCount++;
+            continue;
+          }
+          
           // 將四個獨立的選項欄位合併成一個 options 物件
           const options: Record<string, string> = {};
           if (q.optionA) options.A = q.optionA;

@@ -256,7 +256,16 @@ export default function ExamQuestions() {
   }, [pdfs, searchQuery, selectedReviewStatus, selectedExtractStatus, allQuestions]);
 
   // 上傳 PDF mutation
-  const uploadPdfMutation = trpc.knowledgeBase.uploadPdf.useMutation();
+  const uploadPdfMutation = trpc.knowledgeBase.uploadPdf.useMutation({
+    onSuccess: (data) => {
+      toast.success("上傳成功，正在自動拆解題目...");
+      refetchPdfs();
+    },
+    onError: (error) => {
+      toast.error(`上傳失敗：${error.message}`);
+      console.error('[Upload Error]', error);
+    },
+  });
 
   // 刪除 PDF mutation
   const deletePdfMutation = trpc.knowledgeBase.delete.useMutation({

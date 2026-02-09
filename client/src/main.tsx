@@ -17,6 +17,10 @@ const queryClient = new QueryClient({
       refetchOnMount: false, // 當組件重新掛載時不自動重新查詢（如果資料仍然新鮮）
       retry: 1, // 失敗時重試 1 次（預設是 3 次）
     },
+    mutations: {
+      retry: 1, // 失敗後重試 1 次
+      // 注意：React Query 不支援 mutation 的 timeout 設定，需要在後端或 fetch 層級處理
+    },
   },
 });
 
