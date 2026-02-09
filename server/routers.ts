@@ -6,7 +6,7 @@ import { systemRouter } from "./_core/systemRouter";
 import { router, publicProcedure, protectedProcedure } from "./_core/trpc";
 import { learningMaterialsRouter, learningNotesRouter } from "./learningMaterials";
 import { observable } from "@trpc/server/observable";
-import { invokeLLM } from "./_core/llm";
+import { invokeLLM } from "./_core/llm-providers";
 import * as db from "./db";
 import { generateResponse, solveQuestion, checkOllamaHealth, chatWithOllama } from "./ollama";
 

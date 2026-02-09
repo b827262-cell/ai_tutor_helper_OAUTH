@@ -3,7 +3,7 @@
  * 使用 Manus AI Vision (GPT-4o) 提取 PDF 文字內容
  * 備用方案：使用 pdfjs-dist 直接提取文字
  */
-import { invokeLLM } from './_core/llm';
+import { invokeLLM } from './_core/llm-providers';
 import { storagePut } from './storage';
 
 export interface PdfParseResult {

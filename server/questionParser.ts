@@ -10,7 +10,7 @@
  * - 數學公式、特殊符號識別
  */
 
-import { invokeLLM } from "./_core/llm";
+import { invokeLLM } from "./_core/llm-providers";
 
 // 題目類型
 export type QuestionType = "single_choice" | "multiple_choice" | "fill_blank" | "essay" | "calculation";

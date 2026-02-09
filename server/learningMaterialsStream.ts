@@ -7,7 +7,7 @@ import { Request, Response } from "express";
 import { getDb } from "./db";
 import { learningMaterials } from "../drizzle/schema";
 import { eq } from "drizzle-orm";
-import { invokeLLM } from "./_core/llm";
+import { invokeLLM } from "./_core/llm-providers";
 
 interface StreamChatRequest {
   materialId: number;

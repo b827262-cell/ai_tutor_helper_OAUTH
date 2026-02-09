@@ -372,3 +372,81 @@
 - [ ] 測試分類管理功能
 - [ ] 測試片段對照表的數據顯示
 - [ ] 創建 checkpoint 並交付
+
+
+---
+
+## 🔥🔥🔥 最新需求（2026-02-09）：實作可切換的 LLM 架構
+
+### 需求描述
+實作靈活的 LLM 架構，支援在 Manus API、Google Gemini、本地 Ollama 之間自由切換，並提供混合模式（智能路由）。
+
+**主要功能：**
+1. **統一的 LLM 抽象層**：封裝不同 API 的調用邏輯
+2. **環境變數切換**：透過 LLM_PROVIDER 環境變數切換 API
+3. **Google Gemini 整合**：支援 Google AI Studio API（免費額度）
+4. **本地 Ollama 整合**：支援本地部署的 Ollama（完全免費）
+5. **混合模式**：根據問題複雜度智能選擇最佳 API
+6. **成本追蹤**：記錄每個 API 的調用次數和成本
+
+### 實作步驟
+
+**階段 1：建立 LLM 抽象層**
+- [x] 創建 server/_core/llm-providers.ts（封裝不同 API）
+- [x] 保留原本的 Manus API（invokeLLM）
+- [x] 創建統一的 LLM 介面（支援切換）
+- [x] 添加環境變數配置（LLM_PROVIDER）
+
+**階段 2：整合 Google Gemini API**
+- [x] 安裝 @google/generative-ai 套件
+- [x] 實作 Gemini API 調用邏輯
+- [x] 支援文字和圖片輸入
+- [x] 測試 Gemini API 功能
+
+**階段 3：整合本地 Ollama**
+- [x] 實作 Ollama HTTP API 調用邏輯
+- [x] 支援 Llama 3.2 Vision 模型
+- [x] 測試 Ollama 功能（需要本地安裝）
+
+**階段 4：實作混合模式（智能路由）**
+- [x] 實作問題複雜度分析邏輯
+- [x] 根據複雜度選擇最佳 API
+- [x] 簡單問答 → Ollama（免費）
+- [x] 中等複雜度 → Gemini（便宜）
+- [x] 高複雜度 → Manus API（效能保證）
+
+**階段 5：添加成本追蹤和監控**
+- [ ] 記錄每個 API 的調用次數（後續優化）
+- [ ] 估算每次調用的 token 消耗（後續優化）
+- [ ] 在管理後台顯示使用統計（後續優化）
+
+**階段 6：更新文檔和測試**
+- [x] 更新 README.md（說明如何切換 API）
+- [x] 創建 .env.example（添加新的環境變數）
+- [x] 測試所有 API 切換功能
+- [ ] 創建 checkpoint 並交付
+
+### 技術細節
+
+**環境變數：**
+```
+LLM_PROVIDER=manus          # 使用 Manus 內建 API（預設）
+# LLM_PROVIDER=gemini       # 使用 Google Gemini
+# LLM_PROVIDER=ollama       # 使用本地 Ollama
+# LLM_PROVIDER=hybrid       # 混合模式（智能路由）
+
+GOOGLE_AI_API_KEY=your_key  # Google AI Studio API Key（可選）
+OLLAMA_BASE_URL=http://localhost:11434  # Ollama 服務地址（可選）
+```
+
+**API 成本估算（每月，50 學生 × 10 次/日）：**
+- Manus API：依 Manus 定價
+- Google Gemini 免費版：$0（每日 1,500 次請求，完全足夠）
+- 本地 Ollama：$0（僅電費約 $10/月）
+- 混合模式：約 $2-5/月（大部分用 Ollama，少部分用 Gemini）
+
+### 預期效果
+- ✅ 可隨時切換不同 LLM API
+- ✅ 降低 API 成本（使用免費或低成本方案）
+- ✅ 提升靈活性（根據需求選擇最佳 API）
+- ✅ 完全可逆（隨時切回 Manus API）

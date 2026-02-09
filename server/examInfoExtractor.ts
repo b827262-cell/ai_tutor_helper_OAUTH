@@ -4,7 +4,7 @@
  * 從 PDF 文字內容中自動識別考試名稱、類科名稱、科目名稱
  */
 
-import { invokeLLM } from './_core/llm';
+import { invokeLLM } from './_core/llm-providers';
 
 export interface ExamInfo {
   examName: string;        // 考試名稱（例如：112年公務人員高等考試三級考試）

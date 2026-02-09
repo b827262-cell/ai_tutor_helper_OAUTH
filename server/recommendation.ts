@@ -1,5 +1,5 @@
 import * as db from "./db";
-import { invokeLLM } from "./_core/llm";
+import { invokeLLM } from "./_core/llm-providers";
 
 /**
  * AI 智能推薦系統
