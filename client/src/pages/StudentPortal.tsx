@@ -72,22 +72,6 @@ export default function StudentPortal() {
             </CardContent>
           </Card>
 
-          {/* 知識庫學習 */}
-          <Card className="hover:shadow-lg transition-shadow">
-            <CardHeader>
-              <div className="w-12 h-12 rounded-full bg-blue-500/10 flex items-center justify-center mb-4">
-                <Library className="w-6 h-6 text-blue-500" />
-              </div>
-              <CardTitle>知識庫學習</CardTitle>
-              <CardDescription>
-                選擇學習範圍（例如：管理學、民法、刑法），AI 只在該範圍內搜尋和回答。
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-2">
-              <Button className="w-full" onClick={() => setLocation("/student/knowledge-learning")}>開始學習</Button>
-            </CardContent>
-          </Card>
-
           {/* 學習資料 */}
           <Card className="hover:shadow-lg transition-shadow">
             <CardHeader>
@@ -101,6 +85,22 @@ export default function StudentPortal() {
             </CardHeader>
             <CardContent className="space-y-2">
               <Button className="w-full" onClick={() => setLocation("/student/learning-materials")}>瀏覽資料</Button>
+            </CardContent>
+          </Card>
+
+          {/* 知識庫學習 */}
+          <Card className="hover:shadow-lg transition-shadow">
+            <CardHeader>
+              <div className="w-12 h-12 rounded-full bg-blue-500/10 flex items-center justify-center mb-4">
+                <Library className="w-6 h-6 text-blue-500" />
+              </div>
+              <CardTitle>知識庫學習</CardTitle>
+              <CardDescription>
+                選擇學習範圍（例如：管理學、民法、刑法），AI 只在該範圍內搜尋和回答。
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-2">
+              <Button className="w-full" onClick={() => setLocation("/student/knowledge-learning")}>開始學習</Button>
             </CardContent>
           </Card>
         </div>
