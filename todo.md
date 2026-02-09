@@ -535,3 +535,14 @@ OLLAMA_BASE_URL=http://localhost:11434  # Ollama 服務地址（可選）
 - [x] 使用 Dialog 和 Streamdown 渲染說明內容
 - [x] 測試功能（首頁已顯示操作說明按鈕）
 - [x] 創建 checkpoint (36f8e300)
+
+## 🔥 新需求（2026-02-09）：添加快捷鍵使用提示
+
+### 需求描述
+在學習資料頁面（PDF 閱讀器）添加快捷鍵使用提示，讓用戶知道可以使用鍵盤快捷鍵操作。
+
+### 實作步驟
+- [x] 在首頁操作說明中添加 PDF 翻頁和截圖快捷鍵說明
+- [x] 在 LearningMaterialView.tsx 的 PDF 閱讀器頂部添加快捷鍵提示
+- [x] 測試功能（首頁已顯示，實際頁面待測試）
+- [ ] 創建 checkpoint
