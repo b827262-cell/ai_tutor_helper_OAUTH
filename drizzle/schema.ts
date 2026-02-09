@@ -1,9 +1,50 @@
-import { int, mysqlEnum, mysqlTable, text, timestamp, varchar, json, index, tinyint, bigint } from "drizzle-orm/mysql-core";
+import { int, mysqlEnum, mysqlTable, text, timestamp, varchar, json, index, tinyint, bigint, boolean } from "drizzle-orm/mysql-core";
 
 /**
  * iBrain 智匯 - 資料庫Schema
  * 核心概念：conversations (對話會話) -> messages (訊息) -> files (附件)
  */
+
+// ==================== 學習資料表 ====================
+export const learningMaterials = mysqlTable("learning_materials", {
+  id: int("id").autoincrement().primaryKey(),
+  title: varchar("title", { length: 500 }).notNull(), // 檔案名稱
+  category: mysqlEnum("category", ["lecture", "exam", "course", "other"]).default("other").notNull(), // 分類：講義、考題、課程、其他
+  fileUrl: varchar("fileUrl", { length: 1000 }).notNull(), // S3 檔案 URL
+  fileKey: varchar("fileKey", { length: 500 }).notNull(), // S3 檔案 key
+  pageCount: int("pageCount").default(0), // PDF 頁數
+  fileSize: int("fileSize"), // 檔案大小（bytes）
+  isPublic: boolean("isPublic").default(true).notNull(), // 是否公開給學生
+  uploadedBy: int("uploadedBy").notNull(), // 上傳者 ID
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (table) => ({
+  categoryIdx: index("category_idx").on(table.category),
+  isPublicIdx: index("isPublic_idx").on(table.isPublic),
+  createdAtIdx: index("createdAt_idx").on(table.createdAt),
+}));
+
+export type LearningMaterial = typeof learningMaterials.$inferSelect;
+export type InsertLearningMaterial = typeof learningMaterials.$inferInsert;
+
+// ==================== 學習資料對話記錄表 ====================
+export const learningConversations = mysqlTable("learning_conversations", {
+  id: int("id").autoincrement().primaryKey(),
+  materialId: int("materialId").notNull(), // 關聯的學習資料 ID
+  userId: int("userId").notNull(), // 學生 ID
+  pageNumber: int("pageNumber"), // 當時正在查看的頁碼
+  conversationData: json("conversationData").notNull(), // 對話記錄（JSON 格式）
+  notes: text("notes"), // 學生筆記
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (table) => ({
+  materialIdIdx: index("materialId_idx").on(table.materialId),
+  userIdIdx: index("userId_idx").on(table.userId),
+  createdAtIdx: index("createdAt_idx").on(table.createdAt),
+}));
+
+export type LearningConversation = typeof learningConversations.$inferSelect;
+export type InsertLearningConversation = typeof learningConversations.$inferInsert;
 
 // ==================== 拆解日誌表 ====================
 export const extractionLogs = mysqlTable("extraction_logs", {

@@ -1,0 +1,334 @@
+/**
+ * 學習資料管理 API
+ * 管理者可以上傳、編輯、刪除 PDF
+ * 學生可以查看和學習
+ */
+
+import { z } from "zod";
+import { router, publicProcedure, protectedProcedure } from "./_core/trpc";
+import { TRPCError } from "@trpc/server";
+import { getDb } from "./db";
+import { learningMaterials, learningConversations } from "../drizzle/schema";
+import { eq, and, desc } from "drizzle-orm";
+import { storagePut } from "./storage";
+
+// ==================== 學習資料管理 ====================
+
+export const learningMaterialsRouter = router({
+  // 上傳 PDF（管理者專用）
+  upload: protectedProcedure
+    .input(
+      z.object({
+        title: z.string(),
+        category: z.enum(["lecture", "exam", "course", "other"]),
+        fileData: z.string(), // Base64 編碼的 PDF 檔案
+        isPublic: z.boolean().default(true),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      // 檢查權限
+      if (ctx.user.role !== "admin" && ctx.user.role !== "teacher") {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "只有管理者和教師可以上傳學習資料",
+        });
+      }
+
+      try {
+        // 解碼 Base64 檔案
+        const fileBuffer = Buffer.from(input.fileData, "base64");
+        const fileSize = fileBuffer.length;
+
+        // 生成檔案 key
+        const timestamp = Date.now();
+        const randomSuffix = Math.random().toString(36).substring(7);
+        const fileKey = `learning-materials/${ctx.user.id}-${timestamp}-${randomSuffix}.pdf`;
+
+        // 上傳到 S3
+        const { url: fileUrl } = await storagePut(fileKey, fileBuffer, "application/pdf");
+
+        // 儲存到資料庫
+        const db = await getDb();
+        const [material] = await db.insert(learningMaterials).values({
+          title: input.title,
+          category: input.category,
+          fileUrl,
+          fileKey,
+          fileSize,
+          isPublic: input.isPublic,
+          uploadedBy: ctx.user.id,
+        });
+
+        return {
+          success: true,
+          message: "學習資料上傳成功",
+          materialId: material.insertId,
+        };
+      } catch (error) {
+        console.error("上傳學習資料失敗:", error);
+        throw new TRPCError({
+          code: "INTERNAL_SERVER_ERROR",
+          message: "上傳失敗，請稍後再試",
+        });
+      }
+    }),
+
+  // 更新學習資料（管理者專用）
+  update: protectedProcedure
+    .input(
+      z.object({
+        id: z.number(),
+        title: z.string().optional(),
+        category: z.enum(["lecture", "exam", "course", "other"]).optional(),
+        isPublic: z.boolean().optional(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      // 檢查權限
+      if (ctx.user.role !== "admin" && ctx.user.role !== "teacher") {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "只有管理者和教師可以更新學習資料",
+        });
+      }
+
+      const { id, ...updates } = input;
+
+      try {
+        const db = await getDb();
+        await db.update(learningMaterials).set(updates).where(eq(learningMaterials.id, id));
+
+        return {
+          success: true,
+          message: "學習資料更新成功",
+        };
+      } catch (error) {
+        console.error("更新學習資料失敗:", error);
+        throw new TRPCError({
+          code: "INTERNAL_SERVER_ERROR",
+          message: "更新失敗，請稍後再試",
+        });
+      }
+    }),
+
+  // 刪除學習資料（管理者專用）
+  delete: protectedProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ ctx, input }) => {
+      // 檢查權限
+      if (ctx.user.role !== "admin" && ctx.user.role !== "teacher") {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "只有管理者和教師可以刪除學習資料",
+        });
+      }
+
+      try {
+        const db = await getDb();
+        await db.delete(learningMaterials).where(eq(learningMaterials.id, input.id));
+
+        return {
+          success: true,
+          message: "學習資料刪除成功",
+        };
+      } catch (error) {
+        console.error("刪除學習資料失敗:", error);
+        throw new TRPCError({
+          code: "INTERNAL_SERVER_ERROR",
+          message: "刪除失敗，請稍後再試",
+        });
+      }
+    }),
+
+  // 批次刪除學習資料（管理者專用）
+  batchDelete: protectedProcedure
+    .input(z.object({ ids: z.array(z.number()) }))
+    .mutation(async ({ ctx, input }) => {
+      // 檢查權限
+      if (ctx.user.role !== "admin" && ctx.user.role !== "teacher") {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "只有管理者和教師可以刪除學習資料",
+        });
+      }
+
+      try {
+        const db = await getDb();
+        for (const id of input.ids) {
+          await db.delete(learningMaterials).where(eq(learningMaterials.id, id));
+        }
+
+        return {
+          success: true,
+          message: `成功刪除 ${input.ids.length} 個學習資料`,
+        };
+      } catch (error) {
+        console.error("批次刪除學習資料失敗:", error);
+        throw new TRPCError({
+          code: "INTERNAL_SERVER_ERROR",
+          message: "批次刪除失敗，請稍後再試",
+        });
+      }
+    }),
+
+  // 獲取學習資料列表（管理者看全部，學生只看公開的）
+  list: protectedProcedure
+    .input(
+      z.object({
+        category: z.enum(["lecture", "exam", "course", "other", "all"]).optional(),
+      })
+    )
+    .query(async ({ ctx, input }) => {
+      try {
+        const db = await getDb();
+        let query = db.select().from(learningMaterials);
+
+        // 學生只能看公開的資料
+        if (ctx.user.role !== "admin" && ctx.user.role !== "teacher") {
+          query = query.where(eq(learningMaterials.isPublic, true));
+        }
+
+        // 按分類篩選
+        if (input.category && input.category !== "all") {
+          query = query.where(eq(learningMaterials.category, input.category));
+        }
+
+        const materials = await query.orderBy(desc(learningMaterials.createdAt));
+
+        return {
+          materials,
+        };
+      } catch (error) {
+        console.error("獲取學習資料列表失敗:", error);
+        throw new TRPCError({
+          code: "INTERNAL_SERVER_ERROR",
+          message: "獲取列表失敗，請稍後再試",
+        });
+      }
+    }),
+
+  // 獲取單個學習資料詳情
+  getById: protectedProcedure
+    .input(z.object({ id: z.number() }))
+    .query(async ({ ctx, input }) => {
+      try {
+        const db = await getDb();
+        const [material] = await db
+          .select()
+          .from(learningMaterials)
+          .where(eq(learningMaterials.id, input.id));
+
+        if (!material) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "學習資料不存在",
+          });
+        }
+
+        // 學生只能看公開的資料
+        if (ctx.user.role !== "admin" && ctx.user.role !== "teacher" && !material.isPublic) {
+          throw new TRPCError({
+            code: "FORBIDDEN",
+            message: "無權查看此學習資料",
+          });
+        }
+
+        return {
+          material,
+        };
+      } catch (error) {
+        if (error instanceof TRPCError) throw error;
+        console.error("獲取學習資料詳情失敗:", error);
+        throw new TRPCError({
+          code: "INTERNAL_SERVER_ERROR",
+          message: "獲取詳情失敗，請稍後再試",
+        });
+      }
+    }),
+
+  // 儲存對話記錄
+  saveConversation: protectedProcedure
+    .input(
+      z.object({
+        materialId: z.number(),
+        pageNumber: z.number().optional(),
+        conversationData: z.any(), // JSON 格式的對話記錄
+        notes: z.string().optional(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      try {
+        const db = await getDb();
+        // 檢查是否已有對話記錄
+        const existing = await db
+          .select()
+          .from(learningConversations)
+          .where(
+            and(
+              eq(learningConversations.materialId, input.materialId),
+              eq(learningConversations.userId, ctx.user.id)
+            )
+          );
+
+        if (existing.length > 0) {
+          // 更新現有記錄
+          await db
+            .update(learningConversations)
+            .set({
+              pageNumber: input.pageNumber,
+              conversationData: input.conversationData,
+              notes: input.notes,
+            })
+            .where(eq(learningConversations.id, existing[0].id));
+        } else {
+          // 創建新記錄
+          await db.insert(learningConversations).values({
+            materialId: input.materialId,
+            userId: ctx.user.id,
+            pageNumber: input.pageNumber,
+            conversationData: input.conversationData,
+            notes: input.notes,
+          });
+        }
+
+        return {
+          success: true,
+          message: "對話記錄已儲存",
+        };
+      } catch (error) {
+        console.error("儲存對話記錄失敗:", error);
+        throw new TRPCError({
+          code: "INTERNAL_SERVER_ERROR",
+          message: "儲存失敗，請稍後再試",
+        });
+      }
+    }),
+
+  // 獲取對話記錄
+  getConversation: protectedProcedure
+    .input(z.object({ materialId: z.number() }))
+    .query(async ({ ctx, input }) => {
+      try {
+        const db = await getDb();
+        const [conversation] = await db
+          .select()
+          .from(learningConversations)
+          .where(
+            and(
+              eq(learningConversations.materialId, input.materialId),
+              eq(learningConversations.userId, ctx.user.id)
+            )
+          );
+
+        return {
+          conversation: conversation || null,
+        };
+      } catch (error) {
+        console.error("獲取對話記錄失敗:", error);
+        throw new TRPCError({
+          code: "INTERNAL_SERVER_ERROR",
+          message: "獲取失敗，請稍後再試",
+        });
+      }
+    }),
+});

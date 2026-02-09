@@ -45,6 +45,7 @@ import QualityReport from "./pages/QualityReport";
 import ConversationHistory from "./pages/ConversationHistory";
 import ExternalSearchAdmin from "./pages/ExternalSearchAdmin";
 import { KnowledgeLearning } from "./pages/KnowledgeLearning";
+import LearningMaterialsManage from "./pages/LearningMaterialsManage";
 import Navbar from "./components/Navbar";
 
 
@@ -90,6 +91,7 @@ function Router() {
       <Route path="/admin/latex-validation" component={LatexValidationReport} />
       <Route path="/admin/quality-report" component={QualityReport} />
       <Route path="/admin/external-search" component={ExternalSearchAdmin} />
+      <Route path="/admin/learning-materials" component={LearningMaterialsManage} />
 
       <Route path="/wrong-questions" component={WrongQuestions} />
       <Route path={"/404"} component={NotFound} />

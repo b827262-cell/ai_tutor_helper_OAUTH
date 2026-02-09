@@ -3,7 +3,8 @@ import crypto from "crypto";
 import { COOKIE_NAME } from "@shared/const";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
-import { publicProcedure, protectedProcedure, router } from "./_core/trpc";
+import { router, publicProcedure, protectedProcedure } from "./_core/trpc";
+import { learningMaterialsRouter } from "./learningMaterials";
 import { observable } from "@trpc/server/observable";
 import { invokeLLM } from "./_core/llm";
 import * as db from "./db";
@@ -7400,5 +7401,8 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
         return { success: true };
       }),
   }),
+  
+  // 學習資料管理
+  learningMaterials: learningMaterialsRouter,
 });
 export type AppRouter = typeof appRouter;
