@@ -293,7 +293,7 @@ export default function LearningMaterialView() {
               第 {pageNumber} 頁 / 共 {numPages} 頁
             </p>
             <p className="text-xs text-muted-foreground mt-1">
-              ⌨️ 快捷鍵：左右箭頭鍵翻頁 | Win + Shift + S 截圖
+              ⌨️ 快捷鍵：左右箭頭鍵翻頁 | Win + Shift + S 截圖  |  +放大 -縮小 pdf
             </p>
           </div>
           
