@@ -389,40 +389,41 @@ export function CloudKnowledgeManagement() {
                             onCheckedChange={() => handleSelectDocument(doc.id)}
                           />
                           <div className="flex-1">
-                          <div className="flex items-center gap-2">
-                            <h3 className="font-medium">{doc.documentTitle || "未命名文檔"}</h3>
-                            {doc.categoryId && categories.find((c: any) => c.id === doc.categoryId) && (
-                              <Badge variant="secondary">
-                                {categories.find((c: any) => c.id === doc.categoryId)?.name}
-                              </Badge>
-                            )}
+                            <div className="flex items-center gap-2">
+                              <h3 className="font-medium">{doc.documentTitle || "未命名文檔"}</h3>
+                              {doc.categoryId && categories.find((c: any) => c.id === doc.categoryId) && (
+                                <Badge variant="secondary">
+                                  {categories.find((c: any) => c.id === doc.categoryId)?.name}
+                                </Badge>
+                              )}
+                            </div>
+                            <p className="text-sm text-muted-foreground mt-1">
+                              {doc.chunksCount} chunks · {(doc.totalSize / 1024).toFixed(2)} KB · {new Date(doc.createdAt).toLocaleDateString()}
+                            </p>
                           </div>
-                          <p className="text-sm text-muted-foreground mt-1">
-                            {doc.chunksCount} chunks · {(doc.totalSize / 1024).toFixed(2)} KB · {new Date(doc.createdAt).toLocaleDateString()}
-                          </p>
+                          <div className="flex items-center gap-2">
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => handleEditDocument(doc)}
+                            >
+                              <Pencil className="w-4 h-4 mr-1" />
+                              編輯
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => handleDeleteDocument(doc.id)}
+                              className="text-destructive hover:text-destructive"
+                            >
+                              <Trash2 className="w-4 h-4 mr-1" />
+                              刪除
+                            </Button>
+                          </div>
                         </div>
-                        <div className="flex items-center gap-2">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => handleEditDocument(doc)}
-                          >
-                            <Pencil className="w-4 h-4 mr-1" />
-                            編輯
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => handleDeleteDocument(doc.id)}
-                            className="text-destructive hover:text-destructive"
-                          >
-                            <Trash2 className="w-4 h-4 mr-1" />
-                            刪除
-                          </Button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
+                      ))}
+                    </div>
+                  </>
                 ) : (
                   <div className="text-center py-8 text-muted-foreground">
                     {searchKeyword || selectedCategoryFilter ? "沒有找到符合的文檔" : "尚無上傳記錄"}

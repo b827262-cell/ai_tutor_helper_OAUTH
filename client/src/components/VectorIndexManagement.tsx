@@ -31,10 +31,10 @@ export function VectorIndexManagement() {
 
   // 查詢數據
   const { data: documents, isLoading: isLoadingDocuments, refetch: refetchDocuments } = 
-    trpc.cloudKnowledgeBase.getDocuments.useQuery();
+    trpc.cloudKnowledgeBase.listDocuments.useQuery();
   
   const { data: categories, isLoading: isLoadingCategories, refetch: refetchCategories } = 
-    trpc.cloudKnowledgeBase.getCategories.useQuery();
+    trpc.cloudKnowledgeBase.listCategories.useQuery();
 
   // Mutations
   const updateDocumentMutation = trpc.cloudKnowledgeBase.updateDocument.useMutation({
