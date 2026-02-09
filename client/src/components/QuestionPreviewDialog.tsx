@@ -74,6 +74,26 @@ export function QuestionPreviewDialog({
   );
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
   const [editedQuestions, setEditedQuestions] = useState<PreviewQuestion[]>(previewQuestions);
+  const [isAddingQuestion, setIsAddingQuestion] = useState(false);
+  const [newQuestion, setNewQuestion] = useState<Partial<PreviewQuestion>>({
+    number: "",
+    question: "",
+    type: "multiple_choice",
+    score: "2",
+    optionA: "",
+    optionB: "",
+    optionC: "",
+    optionD: "",
+    correctAnswer: "",
+    hasImage: false,
+    requiresDrawing: false,
+    validationStatus: "valid",
+    validationIssues: [],
+    validationWarnings: [],
+    isValid: true,
+    pdfId: pdfId,
+    category: "",
+  });
 
   // 當 previewQuestions 變化時，重新初始化 selectedQuestions 和 editedQuestions
   useEffect(() => {
@@ -120,7 +140,14 @@ export function QuestionPreviewDialog({
   };
 
   const handleSave = async () => {
-    const questionsToSave = Array.from(selectedQuestions).map(index => editedQuestions[index]);
+    // 先重新編號所有題目
+    const renumberedQuestions = renumberQuestions(editedQuestions);
+    setEditedQuestions(renumberedQuestions);
+    
+    // 然後只保存選中的題目
+    const questionsToSave = Array.from(selectedQuestions)
+      .sort((a, b) => a - b) // 按索引排序
+      .map(index => renumberedQuestions[index]);
     
     if (questionsToSave.length === 0) {
       toast.error("請至少選擇一道題目");
@@ -243,6 +270,52 @@ export function QuestionPreviewDialog({
     toast.success("已下移題目");
   };
 
+  // 新增題目
+  const handleAddQuestion = () => {
+    if (!newQuestion.question || !newQuestion.optionA || !newQuestion.optionB) {
+      toast.error("請至少填寫題目內容和選項 A、B");
+      return;
+    }
+    
+    const questionToAdd = {
+      ...newQuestion,
+      number: String(editedQuestions.length + 1), // 自動編號
+    } as PreviewQuestion;
+    
+    setEditedQuestions(prev => [...prev, questionToAdd]);
+    setSelectedQuestions(prev => new Set([...prev, editedQuestions.length]));
+    setIsAddingQuestion(false);
+    // 重置表單
+    setNewQuestion({
+      number: "",
+      question: "",
+      type: "multiple_choice",
+      score: "2",
+      optionA: "",
+      optionB: "",
+      optionC: "",
+      optionD: "",
+      correctAnswer: "",
+      hasImage: false,
+      requiresDrawing: false,
+      validationStatus: "valid",
+      validationIssues: [],
+      validationWarnings: [],
+      isValid: true,
+      pdfId: pdfId,
+      category: "",
+    });
+    toast.success("已新增題目");
+  };
+
+  // 自動重新編號（在保存前調用）
+  const renumberQuestions = (questions: PreviewQuestion[]) => {
+    return questions.map((q, index) => ({
+      ...q,
+      number: String(index + 1),
+    }));
+  };
+
   const getValidationIcon = (status: string) => {
     switch (status) {
       case "valid":
@@ -292,8 +365,12 @@ export function QuestionPreviewDialog({
           <Button variant="outline" size="sm" onClick={handleSelectValidOnly}>
             只選完整題目
           </Button>
+          <Button variant="outline" size="sm" onClick={() => setIsAddingQuestion(true)} className="ml-4">
+            <Plus className="w-4 h-4 mr-1" />
+            新增題目
+          </Button>
           <span className="text-sm text-muted-foreground ml-auto">
-            已選擇 {selectedQuestions.size} 題
+            已選擇 {selectedQuestions.size} 題，總計 {editedQuestions.length} 題
           </span>
         </div>
 
@@ -584,6 +661,123 @@ export function QuestionPreviewDialog({
           </Button>
         </DialogFooter>
       </DialogContent>
+      
+      {/* 新增題目對話框 */}
+      {isAddingQuestion && (
+        <Dialog open={isAddingQuestion} onOpenChange={setIsAddingQuestion}>
+          <DialogContent className="max-w-2xl">
+            <DialogHeader>
+              <DialogTitle>新增題目</DialogTitle>
+            </DialogHeader>
+            <div className="space-y-4 max-h-[60vh] overflow-y-auto">
+              <div>
+                <label className="text-sm font-medium">題目內容 *</label>
+                <Textarea
+                  value={newQuestion.question || ""}
+                  onChange={(e) => setNewQuestion(prev => ({ ...prev, question: e.target.value }))}
+                  className="mt-1"
+                  rows={3}
+                  placeholder="請輸入題目內容"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="text-sm font-medium">題型</label>
+                  <Select
+                    value={newQuestion.type}
+                    onValueChange={(value: any) => setNewQuestion(prev => ({ ...prev, type: value }))}
+                  >
+                    <SelectTrigger className="mt-1">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="multiple_choice">選擇題</SelectItem>
+                      <SelectItem value="short_answer">簡答題</SelectItem>
+                      <SelectItem value="essay">申論題</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div>
+                  <label className="text-sm font-medium">分數</label>
+                  <Input
+                    value={newQuestion.score || ""}
+                    onChange={(e) => setNewQuestion(prev => ({ ...prev, score: e.target.value }))}
+                    className="mt-1"
+                    placeholder="2"
+                  />
+                </div>
+              </div>
+              {newQuestion.type === "multiple_choice" && (
+                <div className="space-y-2">
+                  <div>
+                    <label className="text-sm font-medium">選項 A *</label>
+                    <Input
+                      value={newQuestion.optionA || ""}
+                      onChange={(e) => setNewQuestion(prev => ({ ...prev, optionA: e.target.value }))}
+                      className="mt-1"
+                      placeholder="請輸入選項 A"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-sm font-medium">選項 B *</label>
+                    <Input
+                      value={newQuestion.optionB || ""}
+                      onChange={(e) => setNewQuestion(prev => ({ ...prev, optionB: e.target.value }))}
+                      className="mt-1"
+                      placeholder="請輸入選項 B"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-sm font-medium">選項 C</label>
+                    <Input
+                      value={newQuestion.optionC || ""}
+                      onChange={(e) => setNewQuestion(prev => ({ ...prev, optionC: e.target.value }))}
+                      className="mt-1"
+                      placeholder="請輸入選項 C（可選）"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-sm font-medium">選項 D</label>
+                    <Input
+                      value={newQuestion.optionD || ""}
+                      onChange={(e) => setNewQuestion(prev => ({ ...prev, optionD: e.target.value }))}
+                      className="mt-1"
+                      placeholder="請輸入選項 D（可選）"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-sm font-medium">正確答案</label>
+                    <Input
+                      value={newQuestion.correctAnswer || ""}
+                      onChange={(e) => setNewQuestion(prev => ({ ...prev, correctAnswer: e.target.value }))}
+                      className="mt-1"
+                      placeholder="例如：A 或 AB"
+                    />
+                  </div>
+                </div>
+              )}
+              <div>
+                <label className="text-sm font-medium">答案解析</label>
+                <Textarea
+                  value={newQuestion.explanation || ""}
+                  onChange={(e) => setNewQuestion(prev => ({ ...prev, explanation: e.target.value }))}
+                  className="mt-1"
+                  rows={3}
+                  placeholder="請輸入答案解析（可選）"
+                />
+              </div>
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setIsAddingQuestion(false)}>
+                取消
+              </Button>
+              <Button onClick={handleAddQuestion}>
+                新增
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
     </Dialog>
   );
 }
