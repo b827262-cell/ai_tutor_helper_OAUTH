@@ -1,6 +1,20 @@
 # AI 課輔助教系統 TODO
 
-## 🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥 最新需求（2026-02-09）
+## 🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥 最新需求（2026-02-09）
+
+### 修復 PDF 學習頁面的後端 API 錯誤
+
+#### 問題描述
+用戶在 PDF 學習頁面無法對話，也無法貼上圖片。
+瀏覽器控制台顯示錯誤：「TRPCClientError: db.select is not a function」
+
+#### 實作步驟
+- [x] 檢查 learningMaterials.ts 中的資料庫查詢錯誤
+- [x] 修復 db.select 錯誤（添加 await 和 null 檢查）
+- [x] 修復貼上圖片功能（改用 onPaste 事件處理器）
+- [ ] 測試驗證並保存 checkpoint
+
+---
 
 ### 在 PDF 閱讀器中添加放大縮小功能
 

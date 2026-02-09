@@ -129,30 +129,27 @@ export default function LearningMaterialView() {
   }, [numPages]);
 
   // 處理貼上圖片
-  useEffect(() => {
-    function handlePaste(e: ClipboardEvent) {
-      const items = e.clipboardData?.items;
-      if (!items) return;
+  function handlePaste(e: React.ClipboardEvent<HTMLTextAreaElement>) {
+    const items = e.clipboardData?.items;
+    if (!items) return;
 
-      for (const item of items) {
-        if (item.type.indexOf("image") !== -1) {
-          const file = item.getAsFile();
-          if (file) {
-            const reader = new FileReader();
-            reader.onload = (event) => {
-              const base64 = event.target?.result as string;
-              setPastedImage(base64);
-              toast.success("圖片已貼上，可以開始提問");
-            };
-            reader.readAsDataURL(file);
-          }
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      if (item.type.indexOf("image") !== -1) {
+        const file = item.getAsFile();
+        if (file) {
+          const reader = new FileReader();
+          reader.onload = (event) => {
+            const base64 = event.target?.result as string;
+            setPastedImage(base64);
+            toast.success("圖片已貼上，可以開始提問");
+          };
+          reader.readAsDataURL(file);
         }
+        break;
       }
     }
-
-    textareaRef.current?.addEventListener("paste", handlePaste as any);
-    return () => textareaRef.current?.removeEventListener("paste", handlePaste as any);
-  }, []);
+  }
 
   // 調用 AI 對話 API
   const chatMutation = trpc.learningMaterials.chat.useMutation({
@@ -380,6 +377,7 @@ export default function LearningMaterialView() {
               ref={textareaRef}
               value={input}
               onChange={(e) => setInput(e.target.value)}
+              onPaste={handlePaste}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !e.shiftKey) {
                   e.preventDefault();

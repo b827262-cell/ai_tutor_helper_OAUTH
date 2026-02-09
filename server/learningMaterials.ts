@@ -182,16 +182,20 @@ export const learningMaterialsRouter = router({
     .query(async ({ ctx, input }) => {
       try {
         const db = await getDb();
+        if (!db) {
+          throw new Error("資料庫連線失敗");
+        }
+
         let query = db.select().from(learningMaterials);
 
         // 學生只能看公開的資料
         if (ctx.user.role !== "admin" && ctx.user.role !== "teacher") {
-          query = query.where(eq(learningMaterials.isPublic, true));
+          query = query.where(eq(learningMaterials.isPublic, true)) as any;
         }
 
         // 按分類篩選
         if (input.category && input.category !== "all") {
-          query = query.where(eq(learningMaterials.category, input.category));
+          query = query.where(eq(learningMaterials.category, input.category)) as any;
         }
 
         const materials = await query.orderBy(desc(learningMaterials.createdAt));
@@ -323,7 +327,10 @@ export const learningMaterialsRouter = router({
     .mutation(async ({ ctx, input }) => {
       try {
         // 獲取學習資料詳情
-        const db = getDb();
+        const db = await getDb();
+        if (!db) {
+          throw new Error("資料庫連線失敗");
+        }
         const material = await db
           .select()
           .from(learningMaterials)
