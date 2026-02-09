@@ -515,7 +515,7 @@ OLLAMA_BASE_URL=http://localhost:11434  # Ollama 服務地址（可選）
 - [x] 優化選項分析的斷行顯示（在選項前後添加換行）
 - [x] 清理歷史對話中的 AI 回答
 - [x] 測試修復結果（等待用戶測試）
-- [ ] 創建 checkpoint
+- [x] 創建 checkpoint (36f8e300)
 
 ## 🔥 新需求（2026-02-09）：在首頁添加操作說明按鈕
 
@@ -534,4 +534,4 @@ OLLAMA_BASE_URL=http://localhost:11434  # Ollama 服務地址（可選）
 - [x] 創建操作說明對話框組件
 - [x] 使用 Dialog 和 Streamdown 渲染說明內容
 - [x] 測試功能（首頁已顯示操作說明按鈕）
-- [ ] 創建 checkpoint
+- [x] 創建 checkpoint (36f8e300)
