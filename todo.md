@@ -1,6 +1,18 @@
 # AI 課輔助教系統 TODO
 
-## 🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥 最新需求（2026-02-09）
+## 🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥🔥 最新需求（2026-02-09）
+
+### 修復 PDF 學習頁面的 getConversation API 錯誤
+
+#### 問題描述
+用戶進入 PDF 學習頁面時顯示錯誤：「獲取失敗，請稍後再試」
+
+#### 實作步驟
+- [x] 檢查 getConversation API 的錯誤（Unknown column 'notes'）
+- [x] 修復 API 錯誤（添加 notes 欄位）
+- [ ] 測試驗證並保存 checkpoint
+
+---
 
 ### 修復 PDF 學習頁面的後端 API 錯誤
 
