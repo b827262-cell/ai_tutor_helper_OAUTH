@@ -1,5 +1,44 @@
 # AI 課輔助教系統 TODO
 
+## 🔥🔥🔥 最新修復（2026-02-10）：編輯向量索引儲存時的錯誤
+
+### 問題描述
+用戶在「向量索引管理」頁面編輯文檔時，點擊「保存」按鈕後出現錯誤：
+
+**錯誤訊息：**
+```json
+{
+  "code": "invalid_type",
+  "expected": "number",
+  "received": "undefined",
+  "path": ["id"],
+  "message": "Invalid input: expected number, received undefined"
+}
+```
+
+**原因分析：**
+- 前端調用的是 `cloudKnowledgeBase.updateDocument` mutation，期望參數為 `id: number` 和 `categoryId: number`
+- 但前端傳遞的參數是 `uploadBatchId: string` 和 `category: string`
+- 參數名稱和類型不匹配導致 400 錯誤
+
+### 實作步驟
+
+- [x] 檢查前端 VectorIndexManagement.tsx 中 updateDocument mutation 的調用
+- [x] 檢查後端 cloudKnowledgeBase.updateDocument 的 input schema
+- [x] 修復前端參數傳遞錯誤：
+  - 將 `uploadBatchId` 改為 `id`
+  - 將 `category: string` 改為 `categoryId: number`
+  - 移除不支援的 `tags` 參數
+- [x] 修復 Select 組件，使用 `categoryId` 而不是 `category` 字串
+- [x] 測試編輯文檔功能
+- [x] 移除調試日誌
+- [x] 更新 todo.md 並創建 checkpoint
+
+**修復結果：**
+編輯文檔功能現在可以正常運作，點擊「保存」按鈕後對話框自動關閉，文檔資訊成功更新。
+
+---
+
 ## 🔥🔥🔥 緊急修復（2026-02-09）：Gemini API 調用錯誤
 
 ### 問題描述
@@ -1352,5 +1391,19 @@ AssertionError: SRE module mismatch
 - [x] 檢查「管理學」分類是否正確儲存在資料庫中（發現儲存在 pdfCategories 表）
 - [x] 檢查分類資料的返回格式（listCategories 查詢的是 knowledgeBaseCategories 表，但分類儲存在 pdfCategories 表）
 - [x] 修復分類查詢邏輯（將 listCategories 改為查詢 pdfCategories 表）
-- [ ] 測試分類選擇功能
+- [x] 測試分類選擇功能
+- [x] 保存 checkpoint
+
+## 🔧 修復（2026-02-10）：編輯向量索引儲存時的 id 參數缺失錯誤
+
+### 問題描述
+- 頁面：`/admin/knowledge-base` → 向量索引管理 → 文檔管理 → 點擊「編輯」按鈕
+- 現象：點擊編輯按鈕時出現錯誤：`Invalid input: expected number, received undefined`，錯誤路徑是 `id` 欄位
+- 原因：編輯文檔的 mutation 期望接收 `id` 參數，但前端沒有正確傳遞
+
+### 實作步驟
+- [ ] 檢查 VectorIndexManagement 組件中編輯按鈕的點擊處理
+- [ ] 檢查編輯文檔的 mutation 呼叫，確認是否傳遞了 `id` 參數
+- [ ] 修復 `id` 參數傳遞邏輯
+- [ ] 測試編輯功能
 - [ ] 保存 checkpoint

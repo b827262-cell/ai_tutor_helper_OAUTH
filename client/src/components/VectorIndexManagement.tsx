@@ -16,7 +16,7 @@ export function VectorIndexManagement() {
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
   const [editingDocument, setEditingDocument] = useState<any>(null);
   const [editTitle, setEditTitle] = useState("");
-  const [editCategory, setEditCategory] = useState("");
+  const [editCategoryId, setEditCategoryId] = useState<number | undefined>(undefined);
   const [editTags, setEditTags] = useState<string[]>([]);
   const [newTag, setNewTag] = useState("");
 
@@ -96,7 +96,7 @@ export function VectorIndexManagement() {
   const handleEditDocument = (doc: any) => {
     setEditingDocument(doc);
     setEditTitle(doc.documentTitle || "");
-    setEditCategory(doc.category || "");
+    setEditCategoryId(doc.categoryId);
     setEditTags(doc.tags ? JSON.parse(doc.tags) : []);
     setIsEditDialogOpen(true);
   };
@@ -104,10 +104,9 @@ export function VectorIndexManagement() {
   const handleSaveDocument = () => {
     if (!editingDocument) return;
     updateDocumentMutation.mutate({
-      uploadBatchId: editingDocument.uploadBatchId,
-      title: editTitle,
-      category: editCategory,
-      tags: editTags,
+      id: editingDocument.id,
+      documentTitle: editTitle,
+      categoryId: editCategoryId,
     });
   };
 
@@ -339,13 +338,16 @@ export function VectorIndexManagement() {
             </div>
             <div>
               <Label htmlFor="edit-category">分類</Label>
-              <Select value={editCategory} onValueChange={setEditCategory}>
+              <Select 
+                value={editCategoryId?.toString() || ""} 
+                onValueChange={(value) => setEditCategoryId(value ? Number(value) : undefined)}
+              >
                 <SelectTrigger>
                   <SelectValue placeholder="選擇分類" />
                 </SelectTrigger>
                 <SelectContent>
                   {categories?.map((cat) => (
-                    <SelectItem key={cat.id} value={cat.name}>
+                    <SelectItem key={cat.id} value={cat.id.toString()}>
                       {cat.displayName}
                     </SelectItem>
                   ))}

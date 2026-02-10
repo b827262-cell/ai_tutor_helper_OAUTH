@@ -1,0 +1,45 @@
+{
+  "query": "SELECT id, uploadBatchId, documentTitle, category, tags FROM knowledge_chunks LIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, uploadBatchId, documentTitle, category, tags FROM knowledge_chunks LIMIT 5;",
+  "rows": [
+    {
+      "id": "1",
+      "uploadBatchId": "ccd0aa7555309b646a4ba1613f1183ef",
+      "documentTitle": "115初等-國文",
+      "category": "NULL",
+      "tags": "NULL"
+    },
+    {
+      "id": "2",
+      "uploadBatchId": "ccd0aa7555309b646a4ba1613f1183ef",
+      "documentTitle": "115初等-國文",
+      "category": "NULL",
+      "tags": "NULL"
+    },
+    {
+      "id": "3",
+      "uploadBatchId": "ccd0aa7555309b646a4ba1613f1183ef",
+      "documentTitle": "115初等-國文",
+      "category": "NULL",
+      "tags": "NULL"
+    },
+    {
+      "id": "4",
+      "uploadBatchId": "ccd0aa7555309b646a4ba1613f1183ef",
+      "documentTitle": "115初等-國文",
+      "category": "NULL",
+      "tags": "NULL"
+    },
+    {
+      "id": "5",
+      "uploadBatchId": "ccd0aa7555309b646a4ba1613f1183ef",
+      "documentTitle": "115初等-國文",
+      "category": "NULL",
+      "tags": "NULL"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tuploadBatchId\tdocumentTitle\tcategory\ttags\n1\tccd0aa7555309b646a4ba1613f1183ef\t115初等-國文\tNULL\tNULL\n2\tccd0aa7555309b646a4ba1613f1183ef\t115初等-國文\tNULL\tNULL\n3\tccd0aa7555309b646a4ba1613f1183ef\t115初等-國文\tNULL\tNULL\n4\tccd0aa7555309b646a4ba1613f1183ef\t115初等-國文\tNULL\tNULL\n5\tccd0aa7555309b646a4ba1613f1183ef\t115初等-國文\tNULL\tNULL\n",
+  "stderr": "",
+  "execution_time_ms": 1560
+}
