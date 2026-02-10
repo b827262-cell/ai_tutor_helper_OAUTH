@@ -342,34 +342,44 @@ export const appRouter = router({
         // 獲取對話的所有訊息
         const messages = await db.getMessagesByConversationId(input.conversationId);
 
-        // 生成 PDF
-        const PDFDocument = require("pdfkit");
-        const doc = new PDFDocument();
-        const chunks: Buffer[] = [];
+        // 準備 PDF 資料
+        const pdfData = {
+          title: conversation.title || "無標題",
+          createdAt: conversation.createdAt.toISOString(),
+          messages: messages.map(m => ({
+            role: m.role,
+            content: m.content,
+          })),
+        };
 
-        doc.on("data", (chunk: Buffer) => chunks.push(chunk));
-        
-        // PDF 內容
-        doc.fontSize(20).text("對話記錄", { align: "center" });
-        doc.moveDown();
-        doc.fontSize(12).text(`標題: ${conversation.title || "無標題"}`);
-        doc.text(`時間: ${new Date(conversation.createdAt).toLocaleString("zh-TW")}`);
-        doc.moveDown();
+        // 使用 Python 腳本生成 PDF
+        const { exec } = require("child_process");
+        const { promisify } = require("util");
+        const execAsync = promisify(exec);
+        const fs = require("fs");
+        const path = require("path");
+        const os = require("os");
 
-        // 對話內容
-        for (const message of messages) {
-          const role = message.role === "user" ? "用戶" : "AI";
-          doc.fontSize(14).text(`${role}:`, { continued: false });
-          doc.fontSize(12).text(message.content);
-          doc.moveDown();
+        const tempDir = os.tmpdir();
+        const tempPdfPath = path.join(tempDir, `conversation-${input.conversationId}-${Date.now()}.pdf`);
+        const jsonData = JSON.stringify(pdfData);
+
+        try {
+          await execAsync(
+            `python3.11 ${path.join(__dirname, "generate_pdf.py")} '${jsonData.replace(/'/g, "'\\''")}' ${tempPdfPath}`
+          );
+
+          // 讀取生成的 PDF
+          const pdfBuffer = fs.readFileSync(tempPdfPath);
+
+          // 刪除臨時檔案
+          fs.unlinkSync(tempPdfPath);
+        } catch (error) {
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: `PDF 生成失敗: ${error}`,
+          });
         }
-
-        doc.end();
-
-        // 等待 PDF 生成完成
-        await new Promise((resolve) => doc.on("end", resolve));
-
-        const pdfBuffer = Buffer.concat(chunks);
 
         // 上傳到 S3
         const fileKey = `conversations/${input.conversationId}/export-${Date.now()}.pdf`;

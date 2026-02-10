@@ -1058,3 +1058,23 @@ OLLAMA_BASE_URL=http://localhost:11434  # Ollama 服務地址（可選）
 - [x] 測試 PDF 內容格式正確（標題、時間、對話內容）
 - [x] 撰寫 vitest 測試
 - [x] 保存 checkpoint
+
+
+---
+
+## 🔥🔥🔥 緊急修復（2026-02-10）：PDF 匯出功能錯誤
+
+**問題描述：**
+PDF 匯出功能出現 `Dynamic require of "pdfkit" is not supported` 錯誤，導致無法正常生成 PDF 檔案。
+
+**錯誤原因：**
+pdfkit 庫在 TypeScript/ESM 環境中使用動態 `require()` 導致不相容。
+
+**解決方案：**
+改用更簡單的純文字格式或 HTML 轉 PDF 的方式。
+
+### 實作步驟
+- [x] 移除 pdfkit 依賴
+- [x] 改用簡單的文字格式生成 PDF（使用內建的文字轉 PDF 工具）
+- [x] 測試驗證修復效果
+- [x] 保存 checkpoint
