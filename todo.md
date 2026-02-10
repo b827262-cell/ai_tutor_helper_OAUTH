@@ -1120,3 +1120,26 @@ PDF 匯出功能出現 `TRPCError is not defined` 錯誤，導致無法正常處
 - [x] 修復 TRPCError import
 - [x] 測試驗證修復效果
 - [x] 保存 checkpoint
+
+## 🔥🔥🔥 緊急修復（2026-02-10）：PDF 匯出功能 __dirname 錯誤
+
+### 問題描述
+用戶點擊對話列表的綠色下載按鈕時，出現錯誤：「PDF 生成失敗: ReferenceError: __dirname is not defined」。
+
+**錯誤訊息：**
+```
+PDF 生成失敗: ReferenceError: __dirname is not defined
+```
+
+**問題根源：**
+- 在 ES6 模組中，`__dirname` 不再自動可用
+- server/routers.ts 使用了 `__dirname` 來獲取 Python 腳本路徑
+- 需要使用 ES6 的替代方案（`import.meta.url` + `fileURLToPath`）
+
+### 實作步驟
+- [x] 修改 server/routers.ts 中的 __dirname 使用方式
+- [x] 使用 `import.meta.url` 和 `fileURLToPath` 獲取當前目錄
+- [x] 添加 TRPCError export 到 server/_core/trpc.ts
+- [x] 重啟開發伺服器
+- [ ] 測試 PDF 匯出功能
+- [ ] 保存 checkpoint

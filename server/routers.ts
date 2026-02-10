@@ -3,8 +3,9 @@ import crypto from "crypto";
 import { COOKIE_NAME } from "@shared/const";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
-import { router, publicProcedure, protectedProcedure } from "./_core/trpc";
-import { TRPCError } from "@trpc/server";
+import { router, publicProcedure, protectedProcedure, TRPCError } from "./_core/trpc";
+import { fileURLToPath } from "url";
+import { dirname } from "path";
 import { learningMaterialsRouter, learningNotesRouter } from "./learningMaterials";
 import { observable } from "@trpc/server/observable";
 import { invokeLLM } from "./_core/llm-providers";
@@ -361,13 +362,17 @@ export const appRouter = router({
         const path = await import("path");
         const os = await import("os");
 
+        // 獲取當前檔案的目錄（ES6 模組中 __dirname 的替代方案）
+        const __filename = fileURLToPath(import.meta.url);
+        const __dirname = dirname(__filename);
+
         const tempDir = os.tmpdir();
         const tempPdfPath = path.join(tempDir, `conversation-${input.conversationId}-${Date.now()}.pdf`);
         const jsonData = JSON.stringify(pdfData);
 
         try {
           await execAsync(
-            `python3.11 ${path.join(__dirname, "generate_pdf.py")} '${jsonData.replace(/'/g, "'\\''")}' ${tempPdfPath}`
+            `python3.11 ${path.join(__dirname, "generate_pdf.py")} '${jsonData.replace(/'/g, "'\\''")}'  ${tempPdfPath}`
           );
 
           // 讀取生成的 PDF
