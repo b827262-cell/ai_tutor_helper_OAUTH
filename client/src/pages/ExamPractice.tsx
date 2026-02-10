@@ -86,33 +86,12 @@ export default function Practice() {
   // 容器 ref，用於自動聚焦以啟用快速鍵
   const containerRef = useRef<HTMLDivElement>(null);
   
-  // 篩選狀態（輸入值）
+  // 搜尋關鍵字（即時搜尋）
   const [searchKeyword, setSearchKeyword] = useState("");
-  const [selectedYear, setSelectedYear] = useState<string>("all");
-  const [selectedSubject, setSelectedSubject] = useState<string>("all");
-  
-  // 應用的篩選條件（實際用於篩選）
-  const [appliedKeyword, setAppliedKeyword] = useState("");
-  const [appliedYear, setAppliedYear] = useState<string>("all");
-  const [appliedSubject, setAppliedSubject] = useState<string>("all");
-  
-  // 應用篩選
-  const applyFilters = () => {
-    setAppliedKeyword(searchKeyword);
-    // 移除年度輸入中的「年」字（例如：「114年」→「114」）
-    const cleanedYear = selectedYear.replace(/年/g, '');
-    setAppliedYear(cleanedYear);
-    setAppliedSubject(selectedSubject);
-  };
   
   // 清除篩選
   const clearFilters = () => {
     setSearchKeyword("");
-    setSelectedYear("all");
-    setSelectedSubject("all");
-    setAppliedKeyword("");
-    setAppliedYear("all");
-    setAppliedSubject("all");
   };
   
   // AI 對話狀態
@@ -169,30 +148,17 @@ export default function Practice() {
     ? Array.from(new Set(papers.map((p) => extractSubject(p.title)))).sort()
     : [];
 
-  // 篩選後的試卷列表（使用 appliedKeyword、appliedYear、appliedSubject）
+  // 篩選後的試卷列表（即時搜尋）
   const filteredPapers = papers?.filter((paper) => {
     // 關鍵字搜尋（搜尋標題、分類、科目、年度）
-    if (appliedKeyword) {
-      const keyword = appliedKeyword.toLowerCase();
+    if (searchKeyword) {
+      const keyword = searchKeyword.toLowerCase();
       const title = paper.title.toLowerCase();
       const category = (paper.category || "").toLowerCase();
       const subject = (paper.subject || "").toLowerCase();
       const year = paper.year ? paper.year.toString() : "";
       
       if (!title.includes(keyword) && !category.includes(keyword) && !subject.includes(keyword) && !year.includes(keyword)) {
-        return false;
-      }
-    }
-    // 年度篩選（精確匹配）
-    if (appliedYear !== "all" && paper.year) {
-      if (paper.year.toString() !== appliedYear) {
-        return false;
-      }
-    }
-    // 科目篩選（模糊搜尋）
-    if (appliedSubject !== "all") {
-      const subject = extractSubject(paper.title).toLowerCase();
-      if (!subject.includes(appliedSubject.toLowerCase())) {
         return false;
       }
     }
@@ -739,55 +705,17 @@ export default function Practice() {
                 {/* 查看對話紀錄按鈕已移至 StudentPortal 頁面 */}
                 </div>
 
-                {/* 篩選選項 */}
+                {/* 搜尋框 */}
                 <div className="flex flex-col gap-4 mb-8 p-4 rounded-xl bg-card/50 border border-border">
-                  {/* 搜尋框 */}
                   <div className="flex items-center gap-2">
                     <input
                       type="text"
-                      placeholder="搜尋考試名稱..."
+                      placeholder="搜尋考試名稱、年度、科目..."
                       value={searchKeyword}
                       onChange={(e) => setSearchKeyword(e.target.value)}
                       className="flex-1 px-4 py-2 rounded-lg bg-background border border-border text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary"
                     />
-                  </div>
-                  
-                  {/* 篩選條件 */}
-                  <div className="flex flex-wrap items-center gap-4">
-                    {/* 年度篩選 */}
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm text-muted-foreground">年度：</span>
-                      <input
-                        type="text"
-                        value={selectedYear === "all" ? "" : selectedYear}
-                        onChange={(e) => setSelectedYear(e.target.value || "all")}
-                        placeholder="全部年度"
-                        className="px-3 py-1.5 rounded-lg bg-background border border-border text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary w-32"
-                      />
-                    </div>
-                    
-                    {/* 科目篩選 */}
-                    <div className="flex items-center gap-2">
-                      <span className="text-sm text-muted-foreground">科目：</span>
-                      <input
-                        type="text"
-                        value={selectedSubject === "all" ? "" : selectedSubject}
-                        onChange={(e) => setSelectedSubject(e.target.value || "all")}
-                        placeholder="全部科目"
-                        className="px-3 py-1.5 rounded-lg bg-background border border-border text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary w-40"
-                      />
-                    </div>
-                  </div>
-                  
-                  {/* 搜尋和清除按鈕 */}
-                  <div className="flex gap-2">
-                    <button
-                      onClick={applyFilters}
-                      className="px-6 py-2 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors font-medium"
-                    >
-                      🔍 搜尋
-                    </button>
-                    {(appliedKeyword || appliedYear !== "all" || appliedSubject !== "all") && (
+                    {searchKeyword && (
                       <button
                         onClick={clearFilters}
                         className="px-6 py-2 rounded-lg bg-muted text-muted-foreground hover:bg-muted/80 transition-colors font-medium"
