@@ -100,6 +100,12 @@ export default function Practice() {
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   
+  // 移除 Markdown 標題符號（#）的工具函數
+  const cleanMarkdownHeadings = (content: string): string => {
+    // 移除行首的 # 符號（保留文字）
+    return content.replace(/^#{1,6}\s+/gm, '');
+  };
+  
   // 對話紀錄搜尋狀態
   const [showSearchDialog, setShowSearchDialog] = useState(false);
   const [searchConversationKeyword, setSearchConversationKeyword] = useState("");
@@ -1562,7 +1568,7 @@ export default function Practice() {
                       {/* 內容區塊 */}
                       <div className="text-sm prose prose-sm max-w-none">
                         {msg.role === "assistant" ? (
-                          <Streamdown>{msg.content}</Streamdown>
+                          <Streamdown>{cleanMarkdownHeadings(msg.content)}</Streamdown>
                         ) : (
                           <div className="whitespace-pre-wrap">{msg.content}</div>
                         )}

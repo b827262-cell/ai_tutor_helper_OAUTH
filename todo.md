@@ -776,3 +776,24 @@ OLLAMA_BASE_URL=http://localhost:11434  # Ollama 服務地址（可選）
   - 原因：模糊搜尋導致「114」會匹配到「115」
   - 修復：`paper.year.toString() !== selectedYear`
 - [ ] 測試驗證並創建 checkpoint
+
+---
+
+## 🐛 Bug 修復（2026-02-10）：移除 AI 回答中多餘的 # 符號
+
+**問題描述：**
+在 AI 學習助教的回答中，選項前面顯示多餘的「####」符號（Markdown 標題語法），影響閱讀體驗。
+
+**原因分析：**
+- AI 回答使用 Markdown 格式
+- 渲染時可能沒有正確處理 Markdown 標題語法
+- 或者是 AI 生成的回答中包含了不必要的 Markdown 標記
+
+**解決方案：**
+- [x] 檢查 AI 回答的渲染組件（Streamdown 第 1571 行）
+- [x] 確認是渲染問題還是 AI 生成問題（AI 生成的 Markdown 包含 #### 標題）
+- [x] 實作後處理函數 `cleanMarkdownHeadings`，移除行首的 # 符號
+  - 使用正則表達式：`/^#{1,6}\s+/gm`
+  - 移除 1-6 個 # 符號和後面的空格
+- [x] 在渲染 AI 回答時應用此函數：`<Streamdown>{cleanMarkdownHeadings(msg.content)}</Streamdown>`
+- [ ] 測試驗證並創建 checkpoint
