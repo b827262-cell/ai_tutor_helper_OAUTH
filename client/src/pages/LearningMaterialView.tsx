@@ -354,9 +354,9 @@ export default function LearningMaterialView() {
     const imgWidth = rect.width;
     const imgHeight = rect.height;
     
-    // 設定預設裁切框（80% 大小，置中）
-    const cropWidth = imgWidth * 0.8;
-    const cropHeight = imgHeight * 0.8;
+    // 設定預設裁切框（60% 大小，置中）
+    const cropWidth = imgWidth * 0.6;
+    const cropHeight = imgHeight * 0.6;
     const offsetX = (imgWidth - cropWidth) / 2;
     const offsetY = (imgHeight - cropHeight) / 2;
     
