@@ -34,6 +34,7 @@ import {
   Lightbulb,
   Target,
   BookOpen,
+  Download,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useRoute } from "wouter";
@@ -503,6 +504,23 @@ export default function Chat() {
     }
   };
 
+  // 匯出 PDF
+  const exportPdfMutation = trpc.conversation.exportToPdf.useMutation({
+    onSuccess: (data) => {
+      // 下載 PDF
+      window.open(data.pdfUrl, "_blank");
+      toast.success("對話已匯出為 PDF");
+    },
+    onError: (error) => {
+      toast.error(`匯出失敗: ${error.message}`);
+    },
+  });
+
+  const handleExportPdf = (convId: number, e: React.MouseEvent) => {
+    e.stopPropagation(); // 防止觸發對話切換
+    exportPdfMutation.mutate({ conversationId: convId });
+  };
+
   // 刪除對話
   const handleDeleteClick = (convId: number, e: React.MouseEvent) => {
     e.stopPropagation(); // 防止觸發對話切換
@@ -955,6 +973,17 @@ export default function Chat() {
                             >
                               <Edit2 className="w-4 h-4 text-blue-600" />
                             </Button>
+                            {user?.role === "admin" && (
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-8 w-8 hover:bg-green-500/10"
+                                onClick={(e) => handleExportPdf(conv.id, e)}
+                                title="匯出 PDF"
+                              >
+                                <Download className="w-4 h-4 text-green-600" />
+                              </Button>
+                            )}
                             <Button
                               variant="ghost"
                               size="icon"

@@ -318,6 +318,65 @@ export const appRouter = router({
           extractedContent: "", // 圖片不提取文字
         };
       }),
+
+    // 匯出對話為 PDF（僅限管理員）
+    exportToPdf: protectedProcedure
+      .input(z.object({ conversationId: z.number() }))
+      .mutation(async ({ ctx, input }) => {
+        // 檢查是否為管理員
+        if (ctx.user.role !== "admin") {
+          throw new TRPCError({
+            code: "FORBIDDEN",
+            message: "僅限管理員使用此功能",
+          });
+        }
+
+        const conversation = await db.getConversationById(input.conversationId);
+        if (!conversation) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "對話不存在",
+          });
+        }
+
+        // 獲取對話的所有訊息
+        const messages = await db.getMessagesByConversationId(input.conversationId);
+
+        // 生成 PDF
+        const PDFDocument = require("pdfkit");
+        const doc = new PDFDocument();
+        const chunks: Buffer[] = [];
+
+        doc.on("data", (chunk: Buffer) => chunks.push(chunk));
+        
+        // PDF 內容
+        doc.fontSize(20).text("對話記錄", { align: "center" });
+        doc.moveDown();
+        doc.fontSize(12).text(`標題: ${conversation.title || "無標題"}`);
+        doc.text(`時間: ${new Date(conversation.createdAt).toLocaleString("zh-TW")}`);
+        doc.moveDown();
+
+        // 對話內容
+        for (const message of messages) {
+          const role = message.role === "user" ? "用戶" : "AI";
+          doc.fontSize(14).text(`${role}:`, { continued: false });
+          doc.fontSize(12).text(message.content);
+          doc.moveDown();
+        }
+
+        doc.end();
+
+        // 等待 PDF 生成完成
+        await new Promise((resolve) => doc.on("end", resolve));
+
+        const pdfBuffer = Buffer.concat(chunks);
+
+        // 上傳到 S3
+        const fileKey = `conversations/${input.conversationId}/export-${Date.now()}.pdf`;
+        const { url: pdfUrl } = await storagePut(fileKey, pdfBuffer, "application/pdf");
+
+        return { pdfUrl };
+      }),
   }),
 
   // ==================== 訊息管理 ====================

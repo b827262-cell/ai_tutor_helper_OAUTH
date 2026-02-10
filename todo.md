@@ -1023,3 +1023,38 @@ OLLAMA_BASE_URL=http://localhost:11434  # Ollama 服務地址（可選）
 - **來源標註格式**：`[文檔標題] - Chunk #索引 (相似度: 0.85)`
 - **對話記憶**：保存完整對話歷史到資料庫，支援接續學習
 - **AI 引導策略**：蘇格拉底式教學，主動提問引導學習
+
+
+---
+
+## 🔥 對話匯出 PDF 功能（2026-02-10）
+
+### 功能需求
+- 在首頁的對話頁面添加「匯出 PDF」按鈕
+- 只有管理員可以看到和使用此功能
+- 點擊後將完整對話內容匯出為 PDF 檔案並下載
+
+### 實作步驟
+
+#### Phase 1：後端 PDF 匯出 API
+- [x] 安裝 PDF 生成庫（使用 `pdfkit` 或類似庫）
+- [x] 實作 `conversation.exportToPdf` API（adminProcedure）
+  - 接收 conversationId 參數
+  - 查詢對話的所有訊息
+  - 生成 PDF 檔案（包含標題、時間、完整對話內容）
+  - 返回 PDF 檔案的 URL 或 base64 編碼
+
+#### Phase 2：前端匯出按鈕和下載邏輯
+- [x] 在對話頁面添加「匯出 PDF」按鈕
+  - 使用 `useAuth()` 檢查用戶角色
+  - 只有 `role === 'admin'` 時顯示按鈕
+- [x] 實作下載邏輯
+  - 調用 `trpc.conversation.exportToPdf.useMutation()`
+  - 下載 PDF 檔案到本地
+
+#### Phase 3：測試和優化
+- [x] 測試管理員可以看到並使用匯出功能
+- [x] 測試一般用戶看不到匯出按鈕
+- [x] 測試 PDF 內容格式正確（標題、時間、對話內容）
+- [x] 撰寫 vitest 測試
+- [x] 保存 checkpoint
