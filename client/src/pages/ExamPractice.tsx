@@ -99,7 +99,9 @@ export default function Practice() {
   // 應用篩選
   const applyFilters = () => {
     setAppliedKeyword(searchKeyword);
-    setAppliedYear(selectedYear);
+    // 移除年度輸入中的「年」字（例如：「114年」→「114」）
+    const cleanedYear = selectedYear.replace(/年/g, '');
+    setAppliedYear(cleanedYear);
     setAppliedSubject(selectedSubject);
   };
   
