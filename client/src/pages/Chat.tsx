@@ -504,12 +504,12 @@ export default function Chat() {
     }
   };
 
-  // 匯出 PDF
-  const exportPdfMutation = trpc.conversation.exportToPdf.useMutation({
+  // 匯出 HTML
+  const exportHtmlMutation = trpc.conversation.exportToHtml.useMutation({
     onSuccess: (data) => {
-      // 下載 PDF
-      window.open(data.pdfUrl, "_blank");
-      toast.success("對話已匯出為 PDF");
+      // 下載 HTML
+      window.open(data.htmlUrl, "_blank");
+      toast.success("對話已匯出為 HTML，可以在瀏覽器中查看或列印為 PDF");
     },
     onError: (error) => {
       toast.error(`匯出失敗: ${error.message}`);
@@ -518,8 +518,8 @@ export default function Chat() {
 
   const handleExportPdf = (convId: number, e: React.MouseEvent) => {
     e.stopPropagation(); // 防止觸發對話切換
-    toast.info("正在生成 PDF，請稍候...");
-    exportPdfMutation.mutate({ conversationId: convId });
+    toast.info("正在生成 HTML，請稍候...");
+    exportHtmlMutation.mutate({ conversationId: convId });
   };
 
   // 刪除對話

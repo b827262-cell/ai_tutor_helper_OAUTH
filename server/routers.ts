@@ -321,8 +321,8 @@ export const appRouter = router({
         };
       }),
 
-    // 匯出對話為 PDF（僅限管理員）
-    exportToPdf: protectedProcedure
+    // 匯出對話為 HTML（僅限管理員）
+    exportToHtml: protectedProcedure
       .input(z.object({ conversationId: z.number() }))
       .mutation(async ({ ctx, input }) => {
         // 檢查是否為管理員
@@ -344,69 +344,52 @@ export const appRouter = router({
         // 獲取對話的所有訊息
         const messages = await db.getMessagesByConversationId(input.conversationId);
 
-        // 準備 PDF 資料
-        const pdfData = {
-          title: conversation.title || "無標題",
-          createdAt: conversation.createdAt.toISOString(),
-          messages: messages.map(m => ({
-            role: m.role,
-            content: m.content,
-          })),
-        };
-
-        // 使用 Python 腳本生成 PDF
-        const { exec } = await import("child_process");
-        const { promisify } = await import("util");
-        const execAsync = promisify(exec);
+        // 使用 marked 將 Markdown 轉換為 HTML
+        const { marked } = await import("marked");
         const fs = await import("fs");
         const path = await import("path");
-        const os = await import("os");
 
-        // 使用專案根目錄定位 Python 腳本（避免編譯後路徑問題）
+        // 讀取 HTML 模板
         const projectRoot = process.cwd();
-        const pythonScriptPath = path.join(projectRoot, "server", "generate_pdf.py");
+        const templatePath = path.join(projectRoot, "server", "conversation_template.html");
+        let htmlTemplate = fs.readFileSync(templatePath, "utf-8");
 
-        const tempDir = os.tmpdir();
-        const tempPdfPath = path.join(tempDir, `conversation-${input.conversationId}-${Date.now()}.pdf`);
-        const jsonData = JSON.stringify(pdfData);
-
-        // 宣告 pdfBuffer 變數（在 try 區塊外）
-        let pdfBuffer: Buffer;
-
-        try {
-          // 使用 execFile 並明確設定環境變數，避免 Python 載入錯誤的模組
-          const { execFile } = await import("child_process");
-          const execFileAsync = promisify(execFile);
+        // 生成訊息 HTML
+        const messagesHtml = messages.map(m => {
+          const roleClass = m.role === "user" ? "user" : "assistant";
+          const roleLabel = m.role === "user" ? "用戶" : "AI 助教";
+          const contentHtml = marked.parse(m.content);
           
-          // 清除可能導致 Python 模組路徑錯誤的環境變數
-          const cleanEnv = { ...process.env };
-          delete cleanEnv.PYTHONPATH;
-          delete cleanEnv.PYTHONHOME;
-          delete cleanEnv.VIRTUAL_ENV;
-          
-          await execFileAsync(
-            "/usr/bin/python3",  // 使用絕對路徑
-            [pythonScriptPath, jsonData, tempPdfPath],
-            { env: cleanEnv }
-          );
+          return `
+            <div class="message ${roleClass}">
+              <div class="message-header">${roleLabel}</div>
+              <div class="message-content">
+                ${contentHtml}
+              </div>
+            </div>
+          `;
+        }).join("\n");
 
-          // 讀取生成的 PDF
-          pdfBuffer = fs.readFileSync(tempPdfPath);
-
-          // 刪除臨時檔案
-          fs.unlinkSync(tempPdfPath);
-        } catch (error) {
-          throw new TRPCError({
-            code: "INTERNAL_SERVER_ERROR",
-            message: `PDF 生成失敗: ${error}`,
-          });
-        }
+        // 替換模板變數
+        const now = new Date();
+        const dateStr = now.toLocaleString("zh-TW", { 
+          year: "numeric", 
+          month: "2-digit", 
+          day: "2-digit", 
+          hour: "2-digit", 
+          minute: "2-digit" 
+        });
+        
+        htmlTemplate = htmlTemplate.replace(/{{TITLE}}/g, conversation.title || "無標題");
+        htmlTemplate = htmlTemplate.replace(/{{DATE}}/g, dateStr);
+        htmlTemplate = htmlTemplate.replace(/{{MESSAGES}}/g, messagesHtml);
 
         // 上傳到 S3
-        const fileKey = `conversations/${input.conversationId}/export-${Date.now()}.pdf`;
-        const { url: pdfUrl } = await storagePut(fileKey, pdfBuffer, "application/pdf");
+        const fileKey = `conversations/${input.conversationId}/export-${Date.now()}.html`;
+        const htmlBuffer = Buffer.from(htmlTemplate, "utf-8");
+        const { url: htmlUrl } = await storagePut(fileKey, htmlBuffer, "text/html");
 
-        return { pdfUrl };
+        return { htmlUrl };
       }),
   }),
 

@@ -1270,5 +1270,27 @@ AssertionError: SRE module mismatch
 ### 實作步驟
 - [x] 修改 server/routers.ts 中的 `pdfBuffer` 變數宣告位置
 - [x] 將 `pdfBuffer` 移到 `try` 區塊外宣告
-- [ ] 測試 PDF 匯出功能
+- [x] 測試 PDF 匯出功能
+- [x] 保存 checkpoint
+
+## 🎯 新功能（2026-02-10）：HTML 匯出功能
+
+### 功能描述
+實作 HTML 匯出功能，讓管理員可以將對話匯出為 HTML 檔案，完整保留圖片、格式、數學公式等所有內容。
+
+**功能特點：**
+- 完整保留對話中的所有圖片（使用 URL 引用）
+- 保留 Markdown 格式（粗體、斜體、列表、程式碼區塊等）
+- 保留數學公式渲染
+- 包含 CSS 樣式，美化對話顯示
+- 支援用戶和 AI 訊息的顏色區分
+- 可以在瀏覽器中直接查看，或用瀏覽器「列印為 PDF」功能轉換
+
+### 實作步驟
+- [x] 建立 HTML 模板檔案（包含 CSS 樣式）
+- [x] 修改 server/routers.ts 中的匯出功能，將 exportToPdf 改為 exportToHtml
+- [x] 實作 Markdown 轉 HTML 的邏輯（使用 marked 庫）
+- [x] 處理圖片 URL 引用（Markdown 中的圖片會自動轉換為 HTML img 標籤）
+- [x] 更新前端呼叫（將 exportToPdf 改為 exportToHtml）
+- [ ] 測試 HTML 匯出功能
 - [ ] 保存 checkpoint
