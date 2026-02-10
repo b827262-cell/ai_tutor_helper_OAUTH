@@ -1143,3 +1143,27 @@ PDF 生成失敗: ReferenceError: __dirname is not defined
 - [x] 重啟開發伺服器
 - [ ] 測試 PDF 匯出功能
 - [ ] 保存 checkpoint
+
+## 🔥🔥🔥 緊急修復（2026-02-10）：PDF 匯出功能 Python 腳本路徑錯誤
+
+### 問題描述
+用戶點擊對話列表的綠色下載按鈕時，出現錯誤：「生成失敗: Error: Command failed: python3.11 /usr/src/app/dist/generate_pdf.py」。
+
+**錯誤訊息：**
+```
+Command failed: python3.11 /usr/src/app/dist/generate_pdf.py
+python3.11: can't open file '/usr/src/app/dist/generate_pdf.py': [Errno 2] No such file or directory
+```
+
+**問題根源：**
+- 在生產環境中，TypeScript 編譯後的檔案在 `dist` 目錄
+- 但 `generate_pdf.py` 是 Python 腳本，不會被編譯到 `dist` 目錄
+- 使用 `__dirname` 獲取的是編譯後的路徑（`dist/`），而不是原始碼路徑（`server/`）
+- 需要使用專案根目錄 + `server/generate_pdf.py` 來定位腳本
+
+### 實作步驟
+- [x] 修改 server/routers.ts 中的 Python 腳本路徑
+- [x] 使用 `process.cwd()` 獲取專案根目錄
+- [x] 使用 `path.join(process.cwd(), "server", "generate_pdf.py")` 定位腳本
+- [ ] 測試 PDF 匯出功能
+- [ ] 保存 checkpoint
