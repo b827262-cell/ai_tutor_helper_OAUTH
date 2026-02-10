@@ -1292,5 +1292,22 @@ AssertionError: SRE module mismatch
 - [x] 實作 Markdown 轉 HTML 的邏輯（使用 marked 庫）
 - [x] 處理圖片 URL 引用（Markdown 中的圖片會自動轉換為 HTML img 標籤）
 - [x] 更新前端呼叫（將 exportToPdf 改為 exportToHtml）
-- [ ] 測試 HTML 匯出功能
+- [x] 測試 HTML 匯出功能
+- [x] 保存 checkpoint
+
+## 🔧 修復（2026-02-10）：HTML 匯出功能中圖片無法顯示
+
+### 問題描述
+用戶反映 HTML 匯出功能中，上傳的圖片無法顯示在匯出的 HTML 檔案中。
+
+**可能原因：**
+1. Markdown 中的圖片格式可能不是標準的 `![alt](url)` 格式
+2. 圖片 URL 可能是相對路徑或特殊格式
+3. 需要檢查訊息內容中圖片的實際格式
+
+### 實作步驟
+- [x] 檢查資料庫中訊息的實際內容格式（發現圖片不是 Markdown 格式）
+- [x] 檢查 messages 表的 schema，確認是否有圖片附件欄位（找到 attachments 欄位）
+- [x] 修改 HTML 匯出邏輯，包含圖片附件
+- [ ] 測試圖片顯示功能
 - [ ] 保存 checkpoint

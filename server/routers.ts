@@ -360,10 +360,22 @@ export const appRouter = router({
           const roleLabel = m.role === "user" ? "用戶" : "AI 助教";
           const contentHtml = marked.parse(m.content);
           
+          // 處理附件（圖片）
+          let attachmentsHtml = "";
+          if (m.attachments && Array.isArray(m.attachments) && m.attachments.length > 0) {
+            attachmentsHtml = m.attachments.map(att => {
+              if (att.mimeType?.startsWith("image/")) {
+                return `<img src="${att.fileUrl}" alt="${att.fileName}" style="max-width: 100%; height: auto; margin-top: 10px; border-radius: 8px;" />`;
+              }
+              return "";
+            }).join("\n");
+          }
+          
           return `
             <div class="message ${roleClass}">
               <div class="message-header">${roleLabel}</div>
               <div class="message-content">
+                ${attachmentsHtml}
                 ${contentHtml}
               </div>
             </div>
