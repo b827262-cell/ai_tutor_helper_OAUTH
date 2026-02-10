@@ -6822,7 +6822,7 @@ ${pdf.extractedContent.substring(0, 3000)}
     // 獲取分類列表
     listCategories: protectedProcedure
       .query(async ({ ctx }) => {
-        const categories = await db.getKnowledgeBaseCategoriesByUserId(ctx.user.id);
+        const categories = await db.getActivePdfCategories();
         return { categories };
       }),
     

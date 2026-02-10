@@ -1337,5 +1337,20 @@ AssertionError: SRE module mismatch
 - [x] 檢查 VectorIndexManagement 組件中分類列表的載入邏輯
 - [x] 檢查編輯文檔對話框中分類下拉選單的資料來源
 - [x] 修復分類下拉選單的資料繫定（刪除重複的 listCategories 定義）
+- [x] 測試分類選擇功能
+- [x] 保存 checkpoint
+
+## 🔧 修復（2026-02-10）：編輯文檔對話框中分類下拉選單仍然無法載入分類
+
+### 問題描述
+- 頁面：`/admin/knowledge-base` → 向量索引管理 → 文檔管理 → 編輯文檔
+- 現象：已刪除重複的 `listCategories` 定義，但分類下拉選單仍然是空的，無法選擇「管理學」分類
+- 原因：需要檢查 `getKnowledgeBaseCategoriesByUserId` 函數的實作，確認是否正確返回分類資料
+
+### 實作步驟
+- [x] 檢查 `getKnowledgeBaseCategoriesByUserId` 函數的實作
+- [x] 檢查「管理學」分類是否正確儲存在資料庫中（發現儲存在 pdfCategories 表）
+- [x] 檢查分類資料的返回格式（listCategories 查詢的是 knowledgeBaseCategories 表，但分類儲存在 pdfCategories 表）
+- [x] 修復分類查詢邏輯（將 listCategories 改為查詢 pdfCategories 表）
 - [ ] 測試分類選擇功能
 - [ ] 保存 checkpoint
