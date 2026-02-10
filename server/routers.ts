@@ -7537,7 +7537,7 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
       .query(async ({ ctx }) => {
         const userId = ctx.user.id;
         const history = await db.getKnowledgeUploadHistoryByUserId(userId);
-        return history;
+        return { documents: history };
       }),
     
     // 編輯文檔名稱和分類
