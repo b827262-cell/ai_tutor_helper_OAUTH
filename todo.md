@@ -1201,3 +1201,30 @@ AssertionError: SRE module mismatch
 - [x] 使用 `python3` 替代 `python3.11`
 - [ ] 測試 PDF 匯出功能
 - [ ] 保存 checkpoint
+
+## 🔥🔥🔥 緊急修復（2026-02-10）：PDF 匯出功能 Python 環境變數錯誤
+
+### 問題描述
+用戶點擊對話列表的綠色下載按鈕時，仍然出現錯誤：「AssertionError: SRE module mismatch」。
+
+**錯誤訊息：**
+```
+Traceback (most recent call last):
+  File "/home/ubuntu/ai_tutor_helper/server/generate_pdf.py", line 8, in <module>
+    import json
+  File "/home/ubuntu/.local/share/uv/python/cpython-3.13.8-linux-x86_64-gnu/lib/python3.13/json/__init__.py", line 106, in <module>
+    from .decoder import JSONDecoder, JSONDecodeError
+AssertionError: SRE module mismatch
+```
+
+**問題根源：**
+- 即使使用 `python3` 命令，Python 仍然載入了錯誤的模組路徑（Python 3.13.8）
+- 環境變數 `PYTHONPATH` 或其他 Python 路徑設定導致模組載入錯誤
+- 需要在執行 Python 腳本時明確指定正確的 Python 路徑，並清除環境變數
+
+### 實作步驟
+- [x] 檢查 Python 環境變數
+- [x] 修改 server/generate_pdf.py 使用 reportlab 庫
+- [x] 使用 DroidSansFallbackFull.ttf 字體（支援繁體中文的 TTF 格式）
+- [x] 測試 PDF 生成功能（成功）
+- [ ] 保存 checkpoint

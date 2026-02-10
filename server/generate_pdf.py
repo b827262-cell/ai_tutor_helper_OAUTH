@@ -1,32 +1,19 @@
 #!/usr/bin/env python3
 """
 生成對話 PDF 檔案的 Python 腳本
-使用 fpdf2 庫生成 PDF，支援中文字體
+使用 reportlab 庫生成 PDF，支援中文字體
 """
 
 import sys
 import json
-from fpdf import FPDF
 from datetime import datetime
-
-class ConversationPDF(FPDF):
-    def __init__(self):
-        super().__init__()
-        # 添加中文字體（Noto Sans CJK TC）
-        self.add_font('NotoSansCJK', '', '/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc', uni=True)
-        self.add_font('NotoSansCJK', 'B', '/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc', uni=True)
-    
-    def header(self):
-        # 標題
-        self.set_font('NotoSansCJK', 'B', 16)
-        self.cell(0, 10, 'iBrain 對話匯出', 0, 1, 'C')
-        self.ln(5)
-
-    def footer(self):
-        # 頁碼
-        self.set_y(-15)
-        self.set_font('NotoSansCJK', '', 8)
-        self.cell(0, 10, f'第 {self.page_no()} 頁', 0, 0, 'C')
+from reportlab.lib.pagesizes import letter, A4
+from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+from reportlab.lib.units import inch
+from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, PageBreak
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
+from reportlab.lib.enums import TA_LEFT
 
 def generate_conversation_pdf(data, output_path):
     """
@@ -36,16 +23,89 @@ def generate_conversation_pdf(data, output_path):
         data: dict with keys: title, createdAt, messages (list of {role, content})
         output_path: PDF 輸出路徑
     """
-    pdf = ConversationPDF()
-    pdf.add_page()
-    pdf.set_auto_page_break(auto=True, margin=15)
+    # 註冊中文字體（使用 DroidSansFallbackFull - 支援中文的 TTF 字體）
+    try:
+        # DroidSansFallbackFull 是 TTF 格式，支援繁體中文
+        pdfmetrics.registerFont(TTFont('ChineseFont', '/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf'))
+        # 使用同一字體作為粗體（DroidSansFallbackFull 沒有獨立的粗體版本）
+        pdfmetrics.registerFont(TTFont('ChineseFont-Bold', '/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf'))
+    except Exception as e:
+        # 如果註冊失敗，使用預設字體
+        print(f"Warning: Failed to register font: {e}", file=sys.stderr)
+        raise
     
-    # 對話標題
-    pdf.set_font('NotoSansCJK', 'B', 14)
-    pdf.cell(0, 10, f"標題：{data.get('title', '無標題')}", 0, 1)
+    # 創建 PDF 文件
+    doc = SimpleDocTemplate(output_path, pagesize=A4,
+                           rightMargin=72, leftMargin=72,
+                           topMargin=72, bottomMargin=18)
     
-    # 創建時間
-    pdf.set_font('NotoSansCJK', '', 10)
+    # 定義樣式
+    styles = getSampleStyleSheet()
+    
+    # 標題樣式
+    title_style = ParagraphStyle(
+        'CustomTitle',
+        parent=styles['Heading1'],
+        fontName='ChineseFont-Bold',
+        fontSize=16,
+        textColor='#000000',
+        spaceAfter=12,
+        alignment=TA_LEFT
+    )
+    
+    # 元資訊樣式
+    meta_style = ParagraphStyle(
+        'CustomMeta',
+        parent=styles['Normal'],
+        fontName='ChineseFont',
+        fontSize=10,
+        textColor='#666666',
+        spaceAfter=20
+    )
+    
+    # 用戶訊息樣式
+    user_style = ParagraphStyle(
+        'UserMessage',
+        parent=styles['Normal'],
+        fontName='ChineseFont-Bold',
+        fontSize=12,
+        textColor='#0066CC',
+        spaceAfter=6
+    )
+    
+    # AI 訊息樣式
+    ai_style = ParagraphStyle(
+        'AIMessage',
+        parent=styles['Normal'],
+        fontName='ChineseFont-Bold',
+        fontSize=12,
+        textColor='#228B22',
+        spaceAfter=6
+    )
+    
+    # 內容樣式
+    content_style = ParagraphStyle(
+        'Content',
+        parent=styles['Normal'],
+        fontName='ChineseFont',
+        fontSize=10,
+        textColor='#000000',
+        spaceAfter=12,
+        leading=14
+    )
+    
+    # 構建 PDF 內容
+    story = []
+    
+    # 添加標題
+    story.append(Paragraph('iBrain 對話匯出', title_style))
+    story.append(Spacer(1, 0.2*inch))
+    
+    # 添加對話標題
+    title = data.get('title', '無標題')
+    story.append(Paragraph(f'標題：{title}', meta_style))
+    
+    # 添加創建時間
     created_at = data.get('createdAt', '')
     if created_at:
         try:
@@ -53,35 +113,33 @@ def generate_conversation_pdf(data, output_path):
             created_at = dt.strftime('%Y-%m-%d %H:%M:%S')
         except:
             pass
-    pdf.cell(0, 10, f"時間：{created_at}", 0, 1)
-    pdf.ln(5)
+    story.append(Paragraph(f'時間：{created_at}', meta_style))
     
-    # 對話內容
+    story.append(Spacer(1, 0.3*inch))
+    
+    # 添加對話內容
     messages = data.get('messages', [])
     for msg in messages:
         role = msg.get('role', '')
         content = msg.get('content', '')
         
-        # 角色標籤
+        # 轉義 HTML 特殊字元
+        content = content.replace('&', '&amp;').replace('<', '&lt;').replace('>', '&gt;')
+        # 保留換行符
+        content = content.replace('\n', '<br/>')
+        
+        # 添加角色標籤
         if role == 'user':
-            pdf.set_font('NotoSansCJK', 'B', 12)
-            pdf.set_text_color(0, 102, 204)  # 藍色
-            pdf.cell(0, 10, '用戶：', 0, 1)
+            story.append(Paragraph('用戶：', user_style))
         else:
-            pdf.set_font('NotoSansCJK', 'B', 12)
-            pdf.set_text_color(34, 139, 34)  # 綠色
-            pdf.cell(0, 10, 'AI：', 0, 1)
+            story.append(Paragraph('AI：', ai_style))
         
-        # 訊息內容
-        pdf.set_font('NotoSansCJK', '', 10)
-        pdf.set_text_color(0, 0, 0)  # 黑色
-        
-        # 使用 multi_cell 支援多行文字
-        pdf.multi_cell(0, 6, content)
-        pdf.ln(3)
+        # 添加訊息內容
+        story.append(Paragraph(content, content_style))
+        story.append(Spacer(1, 0.1*inch))
     
-    # 保存 PDF
-    pdf.output(output_path)
+    # 生成 PDF
+    doc.build(story)
 
 if __name__ == '__main__':
     if len(sys.argv) != 3:
