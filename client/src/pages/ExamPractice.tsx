@@ -153,9 +153,9 @@ export default function Practice() {
         return false;
       }
     }
-    // 年度篩選（模糊搜尋）
+    // 年度篩選（精確匹配）
     if (selectedYear !== "all" && paper.year) {
-      if (!paper.year.toString().includes(selectedYear)) {
+      if (paper.year.toString() !== selectedYear) {
         return false;
       }
     }
