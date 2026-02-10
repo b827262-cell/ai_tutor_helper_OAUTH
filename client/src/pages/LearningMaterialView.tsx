@@ -423,8 +423,9 @@ export default function LearningMaterialView() {
   const [dragHandle, setDragHandle] = useState<string | null>(null); // 'tl', 'tr', 'bl', 'br', 't', 'r', 'b', 'l', 'move'
   const [dragStartPos, setDragStartPos] = useState<{ x: number; y: number } | null>(null);
   const [originalCropBox, setOriginalCropBox] = useState<{ start: { x: number; y: number }; end: { x: number; y: number } } | null>(null);
+  const [isTouchMode, setIsTouchMode] = useState(false); // 是否為觸控模式
 
-  // 判斷滑鼠位置在哪個控制點附近
+  // 判斷滑鼠/觸控位置在哪個控制點附近
   function getHandleAtPosition(mouseX: number, mouseY: number): string | null {
     if (!cropStart || !cropEnd) return null;
     
@@ -432,7 +433,8 @@ export default function LearningMaterialView() {
     const y1 = Math.min(cropStart.y, cropEnd.y);
     const x2 = Math.max(cropStart.x, cropEnd.x);
     const y2 = Math.max(cropStart.y, cropEnd.y);
-    const threshold = 15; // 控制點感應範圍
+    // 觸控模式下增加感應範圍，方便手指點擊
+    const threshold = isTouchMode ? 25 : 15;
     
     // 檢查四個角
     if (Math.abs(mouseX - x1) < threshold && Math.abs(mouseY - y1) < threshold) return 'tl';
@@ -555,6 +557,7 @@ export default function LearningMaterialView() {
   function handleCropTouchStart(e: React.TouchEvent<HTMLDivElement>) {
     if (!isCropping || !cropImageRef.current || !cropStart || !cropEnd) return;
     e.preventDefault(); // 阻止頁面滾動
+    setIsTouchMode(true); // 設定為觸控模式
     
     const touch = e.touches[0];
     const rect = cropImageRef.current.getBoundingClientRect();
@@ -1119,17 +1122,77 @@ export default function LearningMaterialView() {
                           boxShadow: '0 0 0 9999px rgba(0, 0, 0, 0.5)',
                         }}
                       >
-                        {/* 四個角的控制點 */}
-                        <div className="absolute w-3 h-3 bg-white border-2 border-blue-500 rounded-full" style={{ left: -6, top: -6, pointerEvents: 'auto' }} />
-                        <div className="absolute w-3 h-3 bg-white border-2 border-blue-500 rounded-full" style={{ right: -6, top: -6, pointerEvents: 'auto' }} />
-                        <div className="absolute w-3 h-3 bg-white border-2 border-blue-500 rounded-full" style={{ left: -6, bottom: -6, pointerEvents: 'auto' }} />
-                        <div className="absolute w-3 h-3 bg-white border-2 border-blue-500 rounded-full" style={{ right: -6, bottom: -6, pointerEvents: 'auto' }} />
+                        {/* 四個角的控制點（拖曳時放大變色） */}
+                        <div 
+                          className={`absolute rounded-full transition-all ${
+                            isDragging ? 'w-5 h-5 bg-blue-500 border-2 border-white' : 'w-3 h-3 bg-white border-2 border-blue-500'
+                          }`} 
+                          style={{ left: isDragging ? -10 : -6, top: isDragging ? -10 : -6, pointerEvents: 'auto' }} 
+                        />
+                        <div 
+                          className={`absolute rounded-full transition-all ${
+                            isDragging ? 'w-5 h-5 bg-blue-500 border-2 border-white' : 'w-3 h-3 bg-white border-2 border-blue-500'
+                          }`} 
+                          style={{ right: isDragging ? -10 : -6, top: isDragging ? -10 : -6, pointerEvents: 'auto' }} 
+                        />
+                        <div 
+                          className={`absolute rounded-full transition-all ${
+                            isDragging ? 'w-5 h-5 bg-blue-500 border-2 border-white' : 'w-3 h-3 bg-white border-2 border-blue-500'
+                          }`} 
+                          style={{ left: isDragging ? -10 : -6, bottom: isDragging ? -10 : -6, pointerEvents: 'auto' }} 
+                        />
+                        <div 
+                          className={`absolute rounded-full transition-all ${
+                            isDragging ? 'w-5 h-5 bg-blue-500 border-2 border-white' : 'w-3 h-3 bg-white border-2 border-blue-500'
+                          }`} 
+                          style={{ right: isDragging ? -10 : -6, bottom: isDragging ? -10 : -6, pointerEvents: 'auto' }} 
+                        />
                         
-                        {/* 四條邊的控制點 */}
-                        <div className="absolute w-3 h-3 bg-white border-2 border-blue-500 rounded-full" style={{ left: '50%', top: -6, transform: 'translateX(-50%)', pointerEvents: 'auto' }} />
-                        <div className="absolute w-3 h-3 bg-white border-2 border-blue-500 rounded-full" style={{ left: '50%', bottom: -6, transform: 'translateX(-50%)', pointerEvents: 'auto' }} />
-                        <div className="absolute w-3 h-3 bg-white border-2 border-blue-500 rounded-full" style={{ left: -6, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'auto' }} />
-                        <div className="absolute w-3 h-3 bg-white border-2 border-blue-500 rounded-full" style={{ right: -6, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'auto' }} />
+                        {/* 四條邊的控制點（拖曳時放大變色） */}
+                        <div 
+                          className={`absolute rounded-full transition-all ${
+                            isDragging ? 'w-5 h-5 bg-blue-500 border-2 border-white' : 'w-3 h-3 bg-white border-2 border-blue-500'
+                          }`} 
+                          style={{ 
+                            left: '50%', 
+                            top: isDragging ? -10 : -6, 
+                            transform: isDragging ? 'translateX(-50%)' : 'translateX(-50%)', 
+                            pointerEvents: 'auto' 
+                          }} 
+                        />
+                        <div 
+                          className={`absolute rounded-full transition-all ${
+                            isDragging ? 'w-5 h-5 bg-blue-500 border-2 border-white' : 'w-3 h-3 bg-white border-2 border-blue-500'
+                          }`} 
+                          style={{ 
+                            left: '50%', 
+                            bottom: isDragging ? -10 : -6, 
+                            transform: 'translateX(-50%)', 
+                            pointerEvents: 'auto' 
+                          }} 
+                        />
+                        <div 
+                          className={`absolute rounded-full transition-all ${
+                            isDragging ? 'w-5 h-5 bg-blue-500 border-2 border-white' : 'w-3 h-3 bg-white border-2 border-blue-500'
+                          }`} 
+                          style={{ 
+                            left: isDragging ? -10 : -6, 
+                            top: '50%', 
+                            transform: 'translateY(-50%)', 
+                            pointerEvents: 'auto' 
+                          }} 
+                        />
+                        <div 
+                          className={`absolute rounded-full transition-all ${
+                            isDragging ? 'w-5 h-5 bg-blue-500 border-2 border-white' : 'w-3 h-3 bg-white border-2 border-blue-500'
+                          }`} 
+                          style={{ 
+                            right: isDragging ? -10 : -6, 
+                            top: '50%', 
+                            transform: 'translateY(-50%)', 
+                            pointerEvents: 'auto' 
+                          }} 
+                        />
                       </div>
                     </>
                   );
