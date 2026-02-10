@@ -371,8 +371,20 @@ export const appRouter = router({
         const jsonData = JSON.stringify(pdfData);
 
         try {
-          await execAsync(
-            `python3 ${pythonScriptPath} '${jsonData.replace(/'/g, "'\\''")}'  ${tempPdfPath}`
+          // 使用 execFile 並明確設定環境變數，避免 Python 載入錯誤的模組
+          const { execFile } = await import("child_process");
+          const execFileAsync = promisify(execFile);
+          
+          // 清除可能導致 Python 模組路徑錯誤的環境變數
+          const cleanEnv = { ...process.env };
+          delete cleanEnv.PYTHONPATH;
+          delete cleanEnv.PYTHONHOME;
+          delete cleanEnv.VIRTUAL_ENV;
+          
+          await execFileAsync(
+            "/usr/bin/python3",  // 使用絕對路徑
+            [pythonScriptPath, jsonData, tempPdfPath],
+            { env: cleanEnv }
           );
 
           // 讀取生成的 PDF

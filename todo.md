@@ -1227,4 +1227,32 @@ AssertionError: SRE module mismatch
 - [x] 修改 server/generate_pdf.py 使用 reportlab 庫
 - [x] 使用 DroidSansFallbackFull.ttf 字體（支援繁體中文的 TTF 格式）
 - [x] 測試 PDF 生成功能（成功）
+- [x] 保存 checkpoint
+
+## 🔥🔥🔥 緊急修復（2026-02-10）：PDF 匯出功能 Node.js 執行 Python 環境變數問題
+
+### 問題描述
+用戶點擊對話列表的綠色下載按鈕時，仍然出現錯誤：「AssertionError: SRE module mismatch」。
+
+**錯誤訊息：**
+```
+Traceback (most recent call last):
+  File "/home/ubuntu/ai_tutor_helper/server/generate_pdf.py", line 8, in <module>
+    import json
+  File "/home/ubuntu/.local/share/uv/python/cpython-3.13.8-linux-x86_64-gnu/lib/python3.13/json/__init__.py", line 106, in <module>
+    from .decoder import JSONDecoder, JSONDecodeError
+AssertionError: SRE module mismatch
+```
+
+**問題根源：**
+- 即使直接在命令列執行 `python3` 可以正常運作
+- 但 Node.js 的 `child_process.exec` 執行 Python 時，繼承了 Node.js 的環境變數
+- 環境變數中可能包含 `PYTHONPATH` 或其他路徑設定，導致 Python 載入了錯誤的模組（Python 3.13.8）
+- 需要在執行 Python 腳本時明確清除這些環境變數
+
+### 實作步驟
+- [x] 修改 server/routers.ts 中的 `exportConversationToPdf` 函數
+- [x] 使用 `child_process.execFile` 替代 `exec`，並明確設定 `env` 參數
+- [x] 清除 `PYTHONPATH`、`PYTHONHOME` 等環境變數
+- [ ] 測試 PDF 匯出功能
 - [ ] 保存 checkpoint
