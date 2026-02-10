@@ -797,3 +797,20 @@ OLLAMA_BASE_URL=http://localhost:11434  # Ollama 服務地址（可選）
   - 移除 1-6 個 # 符號和後面的空格
 - [x] 在渲染 AI 回答時應用此函數：`<Streamdown>{cleanMarkdownHeadings(msg.content)}</Streamdown>`
 - [ ] 測試驗證並創建 checkpoint
+
+---
+
+## 🎯 新功能（2026-02-10）：添加考試練題搜尋按鈕
+
+**需求描述：**
+在考試練題頁面添加「搜尋」按鈕，確保年度和科目篩選確實執行，避免即時篩選的潛在問題。
+
+**實作方案：**
+- [x] 將篩選邏輯改為手動觸發（點擊搜尋按鈕）
+  - 添加 appliedKeyword、appliedYear、appliedSubject 狀態
+  - 篩選邏輯使用 applied 狀態而不是輸入值
+- [x] 添加「搜尋」按鈕在篩選條件後面
+  - 點擊後調用 applyFilters() 應用篩選
+- [x] 保留「清除篩選」按鈕
+  - 點擊後調用 clearFilters() 清除所有篩選
+- [ ] 測試驗證並創建 checkpoint

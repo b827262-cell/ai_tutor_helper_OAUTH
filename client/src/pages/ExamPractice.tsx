@@ -86,10 +86,32 @@ export default function Practice() {
   // 容器 ref，用於自動聚焦以啟用快速鍵
   const containerRef = useRef<HTMLDivElement>(null);
   
-  // 篩選狀態
+  // 篩選狀態（輸入值）
   const [searchKeyword, setSearchKeyword] = useState("");
   const [selectedYear, setSelectedYear] = useState<string>("all");
   const [selectedSubject, setSelectedSubject] = useState<string>("all");
+  
+  // 應用的篩選條件（實際用於篩選）
+  const [appliedKeyword, setAppliedKeyword] = useState("");
+  const [appliedYear, setAppliedYear] = useState<string>("all");
+  const [appliedSubject, setAppliedSubject] = useState<string>("all");
+  
+  // 應用篩選
+  const applyFilters = () => {
+    setAppliedKeyword(searchKeyword);
+    setAppliedYear(selectedYear);
+    setAppliedSubject(selectedSubject);
+  };
+  
+  // 清除篩選
+  const clearFilters = () => {
+    setSearchKeyword("");
+    setSelectedYear("all");
+    setSelectedSubject("all");
+    setAppliedKeyword("");
+    setAppliedYear("all");
+    setAppliedSubject("all");
+  };
   
   // AI 對話狀態
   const [showAIDialog, setShowAIDialog] = useState(false);
@@ -145,11 +167,11 @@ export default function Practice() {
     ? Array.from(new Set(papers.map((p) => extractSubject(p.title)))).sort()
     : [];
 
-  // 篩選後的試卷列表
+  // 篩選後的試卷列表（使用 appliedKeyword、appliedYear、appliedSubject）
   const filteredPapers = papers?.filter((paper) => {
     // 關鍵字搜尋（搜尋標題、分類、科目、年度）
-    if (searchKeyword) {
-      const keyword = searchKeyword.toLowerCase();
+    if (appliedKeyword) {
+      const keyword = appliedKeyword.toLowerCase();
       const title = paper.title.toLowerCase();
       const category = (paper.category || "").toLowerCase();
       const subject = (paper.subject || "").toLowerCase();
@@ -160,15 +182,15 @@ export default function Practice() {
       }
     }
     // 年度篩選（精確匹配）
-    if (selectedYear !== "all" && paper.year) {
-      if (paper.year.toString() !== selectedYear) {
+    if (appliedYear !== "all" && paper.year) {
+      if (paper.year.toString() !== appliedYear) {
         return false;
       }
     }
     // 科目篩選（模糊搜尋）
-    if (selectedSubject !== "all") {
+    if (appliedSubject !== "all") {
       const subject = extractSubject(paper.title).toLowerCase();
-      if (!subject.includes(selectedSubject.toLowerCase())) {
+      if (!subject.includes(appliedSubject.toLowerCase())) {
         return false;
       }
     }
@@ -755,22 +777,28 @@ export default function Practice() {
                     </div>
                   </div>
                   
+                  {/* 搜尋和清除按鈕 */}
+                  <div className="flex gap-2">
+                    <button
+                      onClick={applyFilters}
+                      className="px-6 py-2 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors font-medium"
+                    >
+                      🔍 搜尋
+                    </button>
+                    {(appliedKeyword || appliedYear !== "all" || appliedSubject !== "all") && (
+                      <button
+                        onClick={clearFilters}
+                        className="px-6 py-2 rounded-lg bg-muted text-muted-foreground hover:bg-muted/80 transition-colors font-medium"
+                      >
+                        清除篩選
+                      </button>
+                    )}
+                  </div>
+                  
                   {/* 篩選結果統計 */}
                   {filteredPapers && (
                     <div className="text-sm text-muted-foreground">
                       找到 {filteredPapers.length} 份試卷
-                      {(searchKeyword || selectedYear !== "all" || selectedSubject !== "all") && (
-                        <button
-                          onClick={() => {
-                            setSearchKeyword("");
-                            setSelectedYear("all");
-                            setSelectedSubject("all");
-                          }}
-                          className="ml-2 text-primary hover:underline"
-                        >
-                          清除篩選
-                        </button>
-                      )}
                     </div>
                   )}
                 </div>
