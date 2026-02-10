@@ -1323,5 +1323,19 @@ AssertionError: SRE module mismatch
 - [x] 檢查 `getKnowledgeUploadHistoryByUserId` 函數的實作
 - [x] 比較「雲端設定」和「文檔管理」的查詢邏輯差異
 - [x] 修復文檔管理的查詢邏輯（刪除重複的 listDocuments 定義，並將 input 參數改為 optional）
-- [ ] 測試文檔管理頁面
+- [x] 測試文檔管理頁面
+- [x] 保存 checkpoint
+
+## 🔧 修復（2026-02-10）：編輯文檔對話框中分類下拉選單無法載入分類列表
+
+### 問題描述
+- 頁面：`/admin/knowledge-base` → 向量索引管理 → 文檔管理 → 編輯文檔
+- 現象：用戶在「分類管理」中新增了「管理學」分類，但在「編輯文檔」對話框中，分類下拉選單是空的，無法選擇分類
+- 原因：「編輯文檔」對話框沒有正確載入分類列表
+
+### 實作步驟
+- [x] 檢查 VectorIndexManagement 組件中分類列表的載入邏輯
+- [x] 檢查編輯文檔對話框中分類下拉選單的資料來源
+- [x] 修復分類下拉選單的資料繫定（刪除重複的 listCategories 定義）
+- [ ] 測試分類選擇功能
 - [ ] 保存 checkpoint

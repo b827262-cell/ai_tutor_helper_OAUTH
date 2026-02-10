@@ -7474,12 +7474,6 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
 
     // ==================== 分類管理 API ====================
     
-    // 獲取所有分類
-    listCategories: protectedProcedure
-      .query(async ({ ctx }) => {
-        return await db.getActivePdfCategories();
-      }),
-    
     // 新增分類
     createCategory: protectedProcedure
       .input(z.object({
