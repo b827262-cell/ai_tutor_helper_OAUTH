@@ -358,9 +358,24 @@ export default function LearningMaterialView() {
     const imgWidth = rect.width;
     const imgHeight = rect.height;
     
-    // 設定預設裁切框（60% 大小，置中）
-    const cropWidth = imgWidth * 0.6;
-    const cropHeight = imgHeight * 0.6;
+    // 根據圖片寬高比動態調整裁切框大小
+    // 確保四周至少有 15% 的邊距，裁切框最大 70%
+    const aspectRatio = imgWidth / imgHeight;
+    let cropRatio;
+    
+    if (aspectRatio > 1.5) {
+      // 橫向圖片（寬 > 高）：使用 70% 大小
+      cropRatio = 0.7;
+    } else if (aspectRatio < 0.67) {
+      // 縱向圖片（高 > 寬）：使用 50% 大小
+      cropRatio = 0.5;
+    } else {
+      // 接近正方形：使用 60% 大小
+      cropRatio = 0.6;
+    }
+    
+    const cropWidth = imgWidth * cropRatio;
+    const cropHeight = imgHeight * cropRatio;
     const offsetX = (imgWidth - cropWidth) / 2;
     const offsetY = (imgHeight - cropHeight) / 2;
     
