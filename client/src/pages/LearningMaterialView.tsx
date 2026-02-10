@@ -903,7 +903,7 @@ export default function LearningMaterialView() {
 
             {/* 底部傳送按鈕 */}
             <div className="p-4 border-t flex items-center justify-center">
-              <Button onClick={sendScreenshotToChat} variant="default" size="lg">
+              <Button onClick={confirmScreenshot} variant="default" size="lg">
                 確認並傳送給 AI
               </Button>
             </div>

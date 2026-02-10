@@ -92,7 +92,7 @@ export default function PdfViewerWithCrop({
 }: PdfViewerWithCropProps) {
   const [numPages, setNumPages] = useState<number>(0);
   const [pageNumber, setPageNumber] = useState<number>(1);
-  const [scale, setScale] = useState<number>(1.0);
+  const [scale, setScale] = useState<number>(1.3); // 預設 130% 縮放
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   
@@ -830,7 +830,7 @@ export default function PdfViewerWithCrop({
 
   const selectionRect = useMemo(() => getSelectionRect(), [selection]);
   
-  // 鍵盤左右鍵切換頁面
+  // 鍵盤左右鍵切換頁面，+/- 鍵控制縮放
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       // 只在沒有按下修飾鍵時處理
@@ -842,6 +842,14 @@ export default function PdfViewerWithCrop({
       } else if (e.key === 'ArrowRight') {
         e.preventDefault();
         goToNextPage();
+      } else if (e.key === '+' || e.key === '=') {
+        // 放大（每次 10%，最大 200%）
+        e.preventDefault();
+        setScale(prev => Math.min(2.0, prev + 0.1));
+      } else if (e.key === '-' || e.key === '_') {
+        // 縮小（每次 10%，最小 50%）
+        e.preventDefault();
+        setScale(prev => Math.max(0.5, prev - 0.1));
       }
     };
 
