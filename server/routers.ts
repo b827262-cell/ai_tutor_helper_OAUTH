@@ -372,7 +372,7 @@ export const appRouter = router({
 
         try {
           await execAsync(
-            `python3.11 ${pythonScriptPath} '${jsonData.replace(/'/g, "'\\''")}'  ${tempPdfPath}`
+            `python3 ${pythonScriptPath} '${jsonData.replace(/'/g, "'\\''")}'  ${tempPdfPath}`
           );
 
           // 讀取生成的 PDF

@@ -1167,3 +1167,37 @@ python3.11: can't open file '/usr/src/app/dist/generate_pdf.py': [Errno 2] No su
 - [x] 使用 `path.join(process.cwd(), "server", "generate_pdf.py")` 定位腳本
 - [ ] 測試 PDF 匯出功能
 - [ ] 保存 checkpoint
+
+## 🔥🔥🔥 緊急修復（2026-02-10）：PDF 匯出功能 Python 版本不匹配錯誤
+
+### 問題描述
+用戶點擊對話列表的綠色下載按鈕時，出現錯誤：「AssertionError: SRE module mismatch」。
+
+**錯誤訊息：**
+```
+Traceback (most recent call last):
+  File "/home/ubuntu/ai_tutor_helper/server/generate_pdf.py", line 8, in <module>
+    import json
+  File "/home/ubuntu/.local/share/uv/python/cpython-3.13.8-linux-x86_64-gnu/lib/python3.13/json/__init__.py", line 106, in <module>
+    from .decoder import JSONDecoder, JSONDecodeError
+  File "/home/ubuntu/.local/share/uv/python/cpython-3.13.8-linux-x86_64-gnu/lib/python3.13/json/decoder.py", line 3, in <module>
+    import re
+  File "/home/ubuntu/.local/share/uv/python/cpython-3.13.8-linux-x86_64-gnu/lib/python3.13/re/__init__.py", line 126, in <module>
+    from . import _compiler, _parser
+  File "/home/ubuntu/.local/share/uv/python/cpython-3.13.8-linux-x86_64-gnu/lib/python3.13/re/_compiler.py", line 18, in <module>
+    assert _sre.MAGIC == MAGIC, "SRE module mismatch"
+AssertionError: SRE module mismatch
+```
+
+**問題根源：**
+- 沙箱環境預裝的是 Python 3.11（`python3.11`）
+- 但系統中還有 Python 3.13.8，並且環境變數可能指向了錯誤的 Python 版本
+- `generate_pdf.py` 腳本在執行時載入了不匹配的 Python 模組
+- 需要使用系統預設的 `python3` 命令（通常指向穩定版本）
+
+### 實作步驟
+- [x] 檢查系統中可用的 Python 版本
+- [x] 修改 server/routers.ts 中的 Python 命令
+- [x] 使用 `python3` 替代 `python3.11`
+- [ ] 測試 PDF 匯出功能
+- [ ] 保存 checkpoint
