@@ -722,3 +722,21 @@ OLLAMA_BASE_URL=http://localhost:11434  # Ollama 服務地址（可選）
 - [x] 修改 sendMessage 函數，根據設定調整行為
 - [ ] 測試驗證並創建 checkpoint
 
+
+---
+
+## 🐛 Bug 修復（2026-02-10）：裁切工具觸控支援
+
+**問題描述：**
+裁切工具在平板上無法用手指拖曳範圍，只支援滑鼠操作。
+
+**原因分析：**
+- 目前只實作了滑鼠事件（onMouseDown、onMouseMove、onMouseUp）
+- 沒有處理觸控事件（onTouchStart、onTouchMove、onTouchEnd）
+
+**解決方案：**
+- [x] 添加觸控事件處理函數（handleCropTouchStart、handleCropTouchMove、handleCropTouchEnd）
+- [x] 統一滑鼠和觸控的座標計算邏輯（使用 getHandleAtPosition）
+- [x] 確保觸控操作和滑鼠操作有相同的體驗
+- [x] 添加 e.preventDefault() 阻止頁面滾動
+- [ ] 測試驗證並創建 checkpoint

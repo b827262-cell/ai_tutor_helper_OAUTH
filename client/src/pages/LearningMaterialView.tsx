@@ -550,6 +550,99 @@ export default function LearningMaterialView() {
     setDragStartPos(null);
     setOriginalCropBox(null);
   }
+  
+  // 裁切觸控事件（支援平板操作）
+  function handleCropTouchStart(e: React.TouchEvent<HTMLDivElement>) {
+    if (!isCropping || !cropImageRef.current || !cropStart || !cropEnd) return;
+    e.preventDefault(); // 阻止頁面滾動
+    
+    const touch = e.touches[0];
+    const rect = cropImageRef.current.getBoundingClientRect();
+    const touchX = touch.clientX - rect.left;
+    const touchY = touch.clientY - rect.top;
+    
+    const handle = getHandleAtPosition(touchX, touchY);
+    if (handle) {
+      setDragHandle(handle);
+      setDragStartPos({ x: touchX, y: touchY });
+      setOriginalCropBox({ start: { ...cropStart }, end: { ...cropEnd } });
+      setIsDragging(true);
+    }
+  }
+  
+  function handleCropTouchMove(e: React.TouchEvent<HTMLDivElement>) {
+    if (!isCropping || !cropImageRef.current) return;
+    if (!isDragging || !dragHandle || !dragStartPos || !originalCropBox) return;
+    
+    e.preventDefault(); // 阻止頁面滾動
+    
+    const touch = e.touches[0];
+    const rect = cropImageRef.current.getBoundingClientRect();
+    const touchX = touch.clientX - rect.left;
+    const touchY = touch.clientY - rect.top;
+    
+    const dx = touchX - dragStartPos.x;
+    const dy = touchY - dragStartPos.y;
+    
+    let newStart = { ...originalCropBox.start };
+    let newEnd = { ...originalCropBox.end };
+    
+    switch (dragHandle) {
+      case 'tl':
+        newStart.x = originalCropBox.start.x + dx;
+        newStart.y = originalCropBox.start.y + dy;
+        break;
+      case 'tr':
+        newEnd.x = originalCropBox.end.x + dx;
+        newStart.y = originalCropBox.start.y + dy;
+        break;
+      case 'bl':
+        newStart.x = originalCropBox.start.x + dx;
+        newEnd.y = originalCropBox.end.y + dy;
+        break;
+      case 'br':
+        newEnd.x = originalCropBox.end.x + dx;
+        newEnd.y = originalCropBox.end.y + dy;
+        break;
+      case 't':
+        newStart.y = originalCropBox.start.y + dy;
+        break;
+      case 'b':
+        newEnd.y = originalCropBox.end.y + dy;
+        break;
+      case 'l':
+        newStart.x = originalCropBox.start.x + dx;
+        break;
+      case 'r':
+        newEnd.x = originalCropBox.end.x + dx;
+        break;
+      case 'move':
+        newStart.x = originalCropBox.start.x + dx;
+        newStart.y = originalCropBox.start.y + dy;
+        newEnd.x = originalCropBox.end.x + dx;
+        newEnd.y = originalCropBox.end.y + dy;
+        break;
+    }
+    
+    // 限制在圖片範圍內
+    const imgWidth = rect.width;
+    const imgHeight = rect.height;
+    newStart.x = Math.max(0, Math.min(newStart.x, imgWidth));
+    newStart.y = Math.max(0, Math.min(newStart.y, imgHeight));
+    newEnd.x = Math.max(0, Math.min(newEnd.x, imgWidth));
+    newEnd.y = Math.max(0, Math.min(newEnd.y, imgHeight));
+    
+    setCropStart(newStart);
+    setCropEnd(newEnd);
+  }
+  
+  function handleCropTouchEnd() {
+    if (!isCropping) return;
+    setIsDragging(false);
+    setDragHandle(null);
+    setDragStartPos(null);
+    setOriginalCropBox(null);
+  }
 
   // 確認裁切
   async function confirmCrop() {
@@ -984,6 +1077,9 @@ export default function LearningMaterialView() {
                 onMouseDown={handleCropMouseDown}
                 onMouseMove={handleCropMouseMove}
                 onMouseUp={handleCropMouseUp}
+                onTouchStart={handleCropTouchStart}
+                onTouchMove={handleCropTouchMove}
+                onTouchEnd={handleCropTouchEnd}
               >
                 <img
                   ref={cropImageRef}
