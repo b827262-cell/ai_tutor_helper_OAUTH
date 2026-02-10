@@ -353,12 +353,12 @@ export const appRouter = router({
         };
 
         // 使用 Python 腳本生成 PDF
-        const { exec } = require("child_process");
-        const { promisify } = require("util");
+        const { exec } = await import("child_process");
+        const { promisify } = await import("util");
         const execAsync = promisify(exec);
-        const fs = require("fs");
-        const path = require("path");
-        const os = require("os");
+        const fs = await import("fs");
+        const path = await import("path");
+        const os = await import("os");
 
         const tempDir = os.tmpdir();
         const tempPdfPath = path.join(tempDir, `conversation-${input.conversationId}-${Date.now()}.pdf`);

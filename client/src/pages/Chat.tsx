@@ -518,6 +518,7 @@ export default function Chat() {
 
   const handleExportPdf = (convId: number, e: React.MouseEvent) => {
     e.stopPropagation(); // 防止觸發對話切換
+    toast.info("正在生成 PDF，請稍候...");
     exportPdfMutation.mutate({ conversationId: convId });
   };
 

@@ -1078,3 +1078,25 @@ pdfkit 庫在 TypeScript/ESM 環境中使用動態 `require()` 導致不相容�
 - [x] 改用簡單的文字格式生成 PDF（使用內建的文字轉 PDF 工具）
 - [x] 測試驗證修復效果
 - [x] 保存 checkpoint
+
+
+---
+
+## 🔥🔥🔥 緊急修復（2026-02-10）：PDF 匯出 child_process 錯誤 + 中文字體 + 載入動畫
+
+**問題描述：**
+1. PDF 匯出出現 `Dynamic require of "child_process" is not supported` 錯誤
+2. PDF 中文顯示為亂碼（使用 Arial 字體）
+3. 缺少載入動畫提示，用戶不知道 PDF 正在生成
+
+**解決方案：**
+1. 修改後端程式碼，改用 ES6 import 語法
+2. 在 Python 腳本中添加中文字體支援（使用系統內建字體）
+3. 在前端添加載入動畫和進度提示
+
+### 實作步驟
+- [x] 修復 require 錯誤，改用 import 語法
+- [x] 添加中文字體支援到 Python 腳本
+- [x] 添加前端載入動畫提示
+- [x] 測試驗證修復效果
+- [x] 保存 checkpoint
