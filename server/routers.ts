@@ -7503,5 +7503,107 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
   
   // 學習筆記管理
   learningNotes: learningNotesRouter,
+  
+  // ==================== 知識庫學習系統 ====================
+  knowledgeLearning: router({
+    // 獲取類科列表（僅顯示有文檔的分類）
+    listCategories: protectedProcedure
+      .query(async ({ ctx }) => {
+        const categories = await db.getKnowledgeCategoriesWithDocuments(ctx.user.id);
+        return { categories };
+      }),
+    
+    // 獲取或創建學習會話
+    getOrCreateSession: protectedProcedure
+      .input(z.object({
+        categoryId: z.number(),
+      }))
+      .query(async ({ ctx, input }) => {
+        const session = await db.getOrCreateKnowledgeLearningSession(ctx.user.id, input.categoryId);
+        
+        // 獲取會話的所有訊息
+        const messages = await db.getKnowledgeLearningMessages(session!.id);
+        
+        return {
+          session,
+          messages,
+        };
+      }),
+    
+    // AI 對話（整合 RAG 檢索）
+    chat: protectedProcedure
+      .input(z.object({
+        sessionId: z.number(),
+        categoryId: z.number(),
+        message: z.string(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        const { sessionId, categoryId, message } = input;
+        
+        // 保存用戶訊息
+        await db.addKnowledgeLearningMessage(sessionId, "user", message);
+        
+        // RAG 檢索：搜尋相關的知識庫內容
+        const sources = await db.searchKnowledgeByCategory(ctx.user.id, categoryId, message, 5);
+        
+        // 構建上下文（引用知識庫內容）
+        let context = "";
+        if (sources.length > 0) {
+          context = "\n\n相關知識庫內容：\n";
+          sources.forEach((source, index) => {
+            context += `\n[來源 ${index + 1}] ${source.documentTitle} - Chunk #${source.chunkIndex}\n${source.chunkText}\n`;
+          });
+        }
+        
+        // 調用 LLM 生成回答
+        const systemPrompt = `你是一個 AI 學習助教，專門幫助學生學習知識庫內容。
+
+請根據以下知識庫內容回答學生的問題，並標註來源。
+如果知識庫中沒有相關內容，請告訴學生「知識庫中沒有找到相關內容」，不要編造答案。
+
+回答時請：
+1. 使用清晰、易懂的語言
+2. 適當引用知識庫內容（使用 [來源 N] 標註）
+3. 主動引導學生思考，提出相關問題
+4. 鼓勵學生繼續探索${context}`;
+        
+        const llmResponse = await invokeLLM({
+          messages: [
+            { role: "system", content: systemPrompt },
+            { role: "user", content: message },
+          ],
+        });
+        
+        const aiMessage = llmResponse.choices[0].message.content || "抱歉，我無法回答這個問題。";
+        
+        // 保存 AI 回答
+        await db.addKnowledgeLearningMessage(sessionId, "assistant", aiMessage, sources.length > 0 ? sources : undefined);
+        
+        return {
+          message: aiMessage,
+          sources,
+        };
+      }),
+    
+    // 獲取會話歷史
+    getSessionHistory: protectedProcedure
+      .input(z.object({
+        sessionId: z.number(),
+      }))
+      .query(async ({ ctx, input }) => {
+        const messages = await db.getKnowledgeLearningMessages(input.sessionId);
+        return { messages };
+      }),
+    
+    // 清除會話
+    clearSession: protectedProcedure
+      .input(z.object({
+        sessionId: z.number(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        await db.clearKnowledgeLearningSession(input.sessionId);
+        return { success: true };
+      }),
+  }),
 });
 export type AppRouter = typeof appRouter;

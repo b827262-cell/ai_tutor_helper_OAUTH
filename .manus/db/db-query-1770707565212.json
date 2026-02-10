@@ -1,0 +1,9 @@
+{
+  "query": "CREATE TABLE IF NOT EXISTS `knowledge_learning_messages` (\n  `id` INT AUTO_INCREMENT PRIMARY KEY,\n  `sessionId` INT NOT NULL,\n  `role` ENUM('user', 'assistant', 'system') NOT NULL,\n  `content` TEXT NOT NULL,\n  `sources` JSON,\n  `createdAt` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,\n  INDEX `sessionId_idx` (`sessionId`),\n  INDEX `createdAt_idx` (`createdAt`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute CREATE TABLE IF NOT EXISTS `knowledge_learning_messages` (\n  `id` INT AUTO_INCREMENT PRIMARY KEY,\n  `sessionId` INT NOT NULL,\n  `role` ENUM('user', 'assistant', 'system') NOT NULL,\n  `content` TEXT NOT NULL,\n  `sources` JSON,\n  `createdAt` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,\n  INDEX `sessionId_idx` (`sessionId`),\n  INDEX `createdAt_idx` (`createdAt`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1786
+}

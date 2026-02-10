@@ -924,3 +924,102 @@ OLLAMA_BASE_URL=http://localhost:11434  # Ollama 服務地址（可選）
 - [x] 修復資料格式問題（確保返回陣列）
 - [x] 添加錯誤處理和預設值
 - [x] 測試驗證並保存 checkpoint
+
+
+---
+
+## 🚀 知識庫學習系統（2026-02-10）
+
+### 功能概述
+實作完整的知識庫學習系統，讓學生可以透過 AI 引導式學習來學習已上傳的知識庫內容。
+
+### 核心需求
+1. **類科列表頁面**：使用「知識庫學習」入口，顯示已上傳的類科（民法、管理學等）
+2. **分類合併查詢**：即使不同時間上傳，只要屬於同一分類，RAG 檢索時會查詢該分類下的所有文檔
+3. **AI 引導式學習對話**：點擊類科後進入對話頁面，AI 主動引導學習
+4. **RAG 檢索整合**：AI 回答時引用知識庫內容並標註來源，避免幻覺
+5. **對話記憶功能**：保存學習進度和對話記錄，下次進入可接續
+
+### Phase 1：資料庫設計
+- [x] 設計 `knowledge_learning_sessions` 表（學習會話）
+  - id, user_id, category_id, session_data (JSON), last_message, created_at, updated_at
+- [x] 設計 `knowledge_learning_messages` 表（對話訊息）
+  - id, session_id, role (user/assistant), content, sources (JSON), created_at
+- [x] 執行 `pnpm db:push` 推送 schema 變更
+
+### Phase 2：後端 API 實作
+- [x] 實作 `knowledgeLearning.listCategories` API（獲取類科列表）
+  - 返回所有有文檔的分類
+  - 包含分類資訊、文檔數量、最後更新時間
+- [x] 實作 `knowledgeLearning.getOrCreateSession` API（獲取或創建學習會話）
+  - 檢查是否有該類科的歷史會話
+  - 如果有，返回會話 ID 和最後對話內容
+  - 如果沒有，創建新會話
+- [x] 實作 `knowledgeLearning.chat` API（AI 對話）
+  - 接收用戶訊息和會話 ID
+  - 執行 RAG 檢索（根據 category_id 搜尋該分類下的所有文檔）
+  - 調用 LLM 生成回答（包含來源標註）
+  - 保存對話記錄到資料庫
+  - 返回 AI 回答和來源資訊
+- [x] 實作 `knowledgeLearning.getSessionHistory` API（獲取會話歷史）
+  - 返回指定會話的所有對話記錄
+- [x] 實作 `knowledgeLearning.clearSession` API（清除會話）
+  - 刪除會話和相關對話記錄
+
+### Phase 3：RAG 檢索邏輯
+- [x] 實作向量搜尋函數 `searchKnowledgeByCategory(categoryId, query, topK)`
+  - 從資料庫查詢該分類下的所有文檔的 chunks
+  - 計算查詢向量和文檔向量的相似度
+  - 返回最相關的 topK 個 chunks 和來源資訊
+- [x] 實作來源標註格式化函數
+  - 將檢索到的 chunks 格式化為來源標註
+  - 包含文檔標題、chunk 索引、相似度分數
+
+### Phase 4：類科列表頁面
+- [x] 創建 `client/src/pages/KnowledgeLearning.tsx`（類科列表頁面）
+  - 顯示所有已上傳的分類（卡片形式）
+  - 每個卡片顯示：類科名稱、描述、文檔數量、最後更新時間
+  - 點擊卡片進入對話頁面
+- [x] 修改「知識庫學習」按鈕，導向 `/student/knowledge-learning`
+- [x] 添加路由到 `App.tsx`
+
+### Phase 5：AI 引導式學習對話頁面
+- [x] 創建 `client/src/pages/KnowledgeLearningChat.tsx`（對話頁面）
+  - 複用 AIChatBox 組件
+  - 顯示類科名稱和描述
+  - AI 主動開場：「歡迎學習{類科名稱}！讓我們開始...」
+  - 支援用戶輸入問題
+  - 顯示 AI 回答和來源標註
+- [x] 實作對話記憶檢查
+  - 進入頁面時檢查是否有歷史會話
+  - 如果有：顯示「歡迎回來！上次我們學到...，要繼續嗎？」
+  - 提供「繼續學習」和「重新開始」按鈕
+- [x] 實作來源標註 UI
+  - 在 AI 回答下方顯示引用的文檔和 chunk
+  - 點擊來源可以展開查看完整內容
+- [x] 添加「清除對話」按鈕
+  - 清除當前會話的所有對話記錄
+  - 重新開始學習
+
+### Phase 6：測試和優化
+- [x] 測試類科列表頁面
+  - 確認可以正確顯示所有分類
+  - 確認文檔數量和最後更新時間正確
+- [x] 測試 AI 對話功能
+  - 確認 RAG 檢索可以正確搜尋該分類下的所有文檔
+  - 確認來源標註正確顯示
+  - 確認對話記錄正確保存
+- [x] 測試對話記憶功能
+  - 確認下次進入時可以接續上次的對話
+  - 確認「繼續學習」和「重新開始」功能正常
+- [x] 撰寫 vitest 測試
+  - 測試 RAG 檢索邏輯
+  - 測試對話記錄保存和讀取
+- [x] 保存 checkpoint
+
+### 技術細節
+- **RAG 檢索策略**：根據 category_id 查詢該分類下的所有文檔，不限制上傳時間
+- **向量相似度計算**：使用餘弦相似度（cosine similarity）
+- **來源標註格式**：`[文檔標題] - Chunk #索引 (相似度: 0.85)`
+- **對話記憶**：保存完整對話歷史到資料庫，支援接續學習
+- **AI 引導策略**：蘇格拉底式教學，主動提問引導學習

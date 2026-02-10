@@ -2059,3 +2059,67 @@ export const externalSearchButtons = mysqlTable("external_search_buttons", {
 
 export type ExternalSearchButton = typeof externalSearchButtons.$inferSelect;
 export type InsertExternalSearchButton = typeof externalSearchButtons.$inferInsert;
+
+
+// ==================== 知識庫學習系統 ====================
+
+/**
+ * 知識庫學習會話表
+ * 記錄學生在每個類科的學習會話
+ */
+export const knowledgeLearningSession = mysqlTable("knowledge_learning_sessions", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("userId").notNull(), // 學生 ID
+  categoryId: int("categoryId").notNull(), // 類科 ID（關聯到 knowledge_base_categories）
+  
+  // 會話狀態
+  status: mysqlEnum("status", ["active", "completed", "archived"]).default("active").notNull(),
+  
+  // 學習進度
+  lastMessage: text("lastMessage"), // 最後一條訊息（用於顯示「上次學到...」）
+  messageCount: int("messageCount").default(0).notNull(), // 對話訊息數量
+  
+  // 時間戳記
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (table) => ({
+  userIdIdx: index("userId_idx").on(table.userId),
+  categoryIdIdx: index("categoryId_idx").on(table.categoryId),
+  // 複合索引：查詢某個學生在某個類科的會話
+  userCategoryIdx: index("user_category_idx").on(table.userId, table.categoryId),
+  statusIdx: index("status_idx").on(table.status),
+}));
+
+export type KnowledgeLearningSession = typeof knowledgeLearningSession.$inferSelect;
+export type InsertKnowledgeLearningSession = typeof knowledgeLearningSession.$inferInsert;
+
+/**
+ * 知識庫學習訊息表
+ * 記錄學習會話中的所有對話訊息
+ */
+export const knowledgeLearningMessages = mysqlTable("knowledge_learning_messages", {
+  id: int("id").autoincrement().primaryKey(),
+  sessionId: int("sessionId").notNull(), // 關聯到 knowledge_learning_sessions
+  
+  // 訊息內容
+  role: mysqlEnum("role", ["user", "assistant", "system"]).notNull(), // 訊息角色
+  content: text("content").notNull(), // 訊息內容
+  
+  // RAG 來源標註（僅 assistant 訊息有）
+  sources: json("sources").$type<Array<{
+    documentId: string;
+    documentTitle: string;
+    chunkIndex: number;
+    chunkText: string;
+    similarity: number;
+  }>>(), // 引用的知識庫來源
+  
+  // 時間戳記
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (table) => ({
+  sessionIdIdx: index("sessionId_idx").on(table.sessionId),
+  createdAtIdx: index("createdAt_idx").on(table.createdAt),
+}));
+
+export type KnowledgeLearningMessage = typeof knowledgeLearningMessages.$inferSelect;
+export type InsertKnowledgeLearningMessage = typeof knowledgeLearningMessages.$inferInsert;

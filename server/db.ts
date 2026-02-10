@@ -124,6 +124,12 @@ import {
   externalSearchButtons,
   ExternalSearchButton,
   InsertExternalSearchButton,
+  knowledgeLearningSession,
+  KnowledgeLearningSession,
+  InsertKnowledgeLearningSession,
+  knowledgeLearningMessages,
+  KnowledgeLearningMessage,
+  InsertKnowledgeLearningMessage,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 
@@ -6938,4 +6944,239 @@ export async function getKnowledgeChunksByCategoryId(
     .orderBy(desc(knowledgeChunks.createdAt));
   
   return chunks;
+}
+
+
+// ==================== 知識庫學習系統 ====================
+
+/**
+ * 獲取所有有文檔的分類（用於類科列表）
+ */
+export async function getKnowledgeCategoriesWithDocuments(userId: number) {
+  const db = await getDb();
+  
+  // 獲取所有分類
+  const categories = await db
+    .select()
+    .from(knowledgeBaseCategories)
+    .where(eq(knowledgeBaseCategories.userId, userId))
+    .orderBy(desc(knowledgeBaseCategories.createdAt));
+  
+  // 為每個分類計算文檔數量和最後更新時間
+  const categoriesWithStats = await Promise.all(
+    categories.map(async (category) => {
+      // 獲取該分類下的上傳記錄
+      const histories = await db
+        .select()
+        .from(knowledgeUploadHistory)
+        .where(
+          and(
+            eq(knowledgeUploadHistory.userId, userId),
+            eq(knowledgeUploadHistory.categoryId, category.id)
+          )
+        )
+        .orderBy(desc(knowledgeUploadHistory.createdAt));
+      
+      return {
+        ...category,
+        documentCount: histories.length,
+        lastUpdatedAt: histories.length > 0 ? histories[0].createdAt : category.createdAt,
+      };
+    })
+  );
+  
+  // 只返回有文檔的分類
+  return categoriesWithStats.filter(c => c.documentCount > 0);
+}
+
+/**
+ * 獲取或創建學習會話
+ */
+export async function getOrCreateKnowledgeLearningSession(userId: number, categoryId: number) {
+  const db = await getDb();
+  
+  // 查找現有的活躍會話
+  const [existingSession] = await db
+    .select()
+    .from(knowledgeLearningSession)
+    .where(
+      and(
+        eq(knowledgeLearningSession.userId, userId),
+        eq(knowledgeLearningSession.categoryId, categoryId),
+        eq(knowledgeLearningSession.status, "active")
+      )
+    )
+    .limit(1);
+  
+  if (existingSession) {
+    return existingSession;
+  }
+  
+  // 創建新會話
+  const [newSession] = await db
+    .insert(knowledgeLearningSession)
+    .values({
+      userId,
+      categoryId,
+      status: "active",
+      messageCount: 0,
+    })
+    .$returningId();
+  
+  // 返回新創建的會話
+  const [session] = await db
+    .select()
+    .from(knowledgeLearningSession)
+    .where(eq(knowledgeLearningSession.id, newSession.id))
+    .limit(1);
+  
+  return session;
+}
+
+/**
+ * 添加學習訊息
+ */
+export async function addKnowledgeLearningMessage(
+  sessionId: number,
+  role: "user" | "assistant" | "system",
+  content: string,
+  sources?: Array<{
+    documentId: string;
+    documentTitle: string;
+    chunkIndex: number;
+    chunkText: string;
+    similarity: number;
+  }>
+) {
+  const db = await getDb();
+  
+  // 插入訊息
+  await db.insert(knowledgeLearningMessages).values({
+    sessionId,
+    role,
+    content,
+    sources: sources ? JSON.stringify(sources) : null,
+  });
+  
+  // 更新會話的訊息數量和最後訊息
+  await db
+    .update(knowledgeLearningSession)
+    .set({
+      messageCount: sql`${knowledgeLearningSession.messageCount} + 1`,
+      lastMessage: role === "assistant" ? content.substring(0, 200) : undefined,
+      updatedAt: new Date(),
+    })
+    .where(eq(knowledgeLearningSession.id, sessionId));
+}
+
+/**
+ * 獲取會話的所有訊息
+ */
+export async function getKnowledgeLearningMessages(sessionId: number) {
+  const db = await getDb();
+  
+  return await db
+    .select()
+    .from(knowledgeLearningMessages)
+    .where(eq(knowledgeLearningMessages.sessionId, sessionId))
+    .orderBy(knowledgeLearningMessages.createdAt);
+}
+
+/**
+ * 清除會話（刪除所有訊息並重置會話）
+ */
+export async function clearKnowledgeLearningSession(sessionId: number) {
+  const db = await getDb();
+  
+  // 刪除所有訊息
+  await db
+    .delete(knowledgeLearningMessages)
+    .where(eq(knowledgeLearningMessages.sessionId, sessionId));
+  
+  // 重置會話
+  await db
+    .update(knowledgeLearningSession)
+    .set({
+      messageCount: 0,
+      lastMessage: null,
+      updatedAt: new Date(),
+    })
+    .where(eq(knowledgeLearningSession.id, sessionId));
+}
+
+/**
+ * 歸檔會話
+ */
+export async function archiveKnowledgeLearningSession(sessionId: number) {
+  const db = await getDb();
+  
+  await db
+    .update(knowledgeLearningSession)
+    .set({
+      status: "archived",
+      updatedAt: new Date(),
+    })
+    .where(eq(knowledgeLearningSession.id, sessionId));
+}
+
+
+/**
+ * RAG 向量搜尋：根據分類 ID 搜尋最相關的知識庫 chunks
+ */
+export async function searchKnowledgeByCategory(
+  userId: number,
+  categoryId: number,
+  query: string,
+  topK: number = 5
+): Promise<Array<{
+  documentId: string;
+  documentTitle: string;
+  chunkIndex: number;
+  chunkText: string;
+  similarity: number;
+}>> {
+  const db = await getDb();
+  
+  // 獲取該分類下的所有 chunks
+  const chunks = await getKnowledgeChunksByCategoryId(userId, categoryId);
+  
+  if (chunks.length === 0) {
+    return [];
+  }
+  
+  // 簡單的文字相似度計算（基於關鍵字匹配）
+  // 在生產環境中，應該使用向量嵌入和餘弦相似度
+  const queryLower = query.toLowerCase();
+  const queryKeywords = queryLower.split(/\s+/).filter(k => k.length > 1);
+  
+  const chunksWithSimilarity = chunks.map(chunk => {
+    const textLower = chunk.chunkText.toLowerCase();
+    
+    // 計算關鍵字匹配數量
+    let matchCount = 0;
+    for (const keyword of queryKeywords) {
+      if (textLower.includes(keyword)) {
+        matchCount++;
+      }
+    }
+    
+    // 計算相似度分數（0-1）
+    const similarity = queryKeywords.length > 0 
+      ? matchCount / queryKeywords.length 
+      : 0;
+    
+    return {
+      documentId: chunk.documentId || "",
+      documentTitle: chunk.documentTitle || "未命名文檔",
+      chunkIndex: chunk.chunkIndex,
+      chunkText: chunk.chunkText,
+      similarity,
+    };
+  });
+  
+  // 按相似度排序並返回前 topK 個
+  return chunksWithSimilarity
+    .filter(c => c.similarity > 0)
+    .sort((a, b) => b.similarity - a.similarity)
+    .slice(0, topK);
 }
