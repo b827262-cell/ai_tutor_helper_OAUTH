@@ -1100,3 +1100,23 @@ pdfkit 庫在 TypeScript/ESM 環境中使用動態 `require()` 導致不相容�
 - [x] 添加前端載入動畫提示
 - [x] 測試驗證修復效果
 - [x] 保存 checkpoint
+
+
+---
+
+## 🔥🔥🔥 緊急修復（2026-02-10）：TRPCError is not defined
+
+**問題描述：**
+PDF 匯出功能出現 `TRPCError is not defined` 錯誤，導致無法正常處理錯誤情況。
+
+**錯誤原因：**
+在修改後端程式碼時，TRPCError 的 import 語句可能遺失或不正確。
+
+**解決方案：**
+檢查 routers.ts 的 import 部分，確保正確 import TRPCError。
+
+### 實作步驟
+- [x] 檢查 routers.ts 的 import 語句
+- [x] 修復 TRPCError import
+- [x] 測試驗證修復效果
+- [x] 保存 checkpoint

@@ -4,6 +4,7 @@ import { COOKIE_NAME } from "@shared/const";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
 import { router, publicProcedure, protectedProcedure } from "./_core/trpc";
+import { TRPCError } from "@trpc/server";
 import { learningMaterialsRouter, learningNotesRouter } from "./learningMaterials";
 import { observable } from "@trpc/server/observable";
 import { invokeLLM } from "./_core/llm-providers";
