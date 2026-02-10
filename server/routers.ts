@@ -6819,6 +6819,19 @@ ${pdf.extractedContent.substring(0, 3000)}
         return { success: true };
       }),
     
+    // 批次刪除文檔
+    batchDeleteDocuments: protectedProcedure
+      .input(z.object({
+        ids: z.array(z.number()),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        // 使用 Promise.all 同時刪除多個文檔
+        await Promise.all(
+          input.ids.map(id => db.deleteKnowledgeUploadHistory(id))
+        );
+        return { success: true, deletedCount: input.ids.length };
+      }),
+    
     // 獲取分類列表
     listCategories: protectedProcedure
       .query(async ({ ctx }) => {

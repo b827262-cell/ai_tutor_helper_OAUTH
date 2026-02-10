@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Pencil, Trash2, Plus, FolderOpen, Tag } from "lucide-react";
 import { toast } from "sonner";
 
@@ -19,6 +20,10 @@ export function VectorIndexManagement() {
   const [editCategoryId, setEditCategoryId] = useState<number | undefined>(undefined);
   const [editTags, setEditTags] = useState<string[]>([]);
   const [newTag, setNewTag] = useState("");
+  
+  // 批次刪除狀態
+  const [selectedDocuments, setSelectedDocuments] = useState<Set<number>>(new Set());
+  const [isBatchDeleteDialogOpen, setIsBatchDeleteDialogOpen] = useState(false);
 
   // 分類管理狀態
   const [isCategoryDialogOpen, setIsCategoryDialogOpen] = useState(false);
@@ -57,6 +62,18 @@ export function VectorIndexManagement() {
     },
     onError: (error) => {
       toast.error(`刪除失敗：${error.message}`);
+    },
+  });
+
+  const batchDeleteDocumentsMutation = trpc.cloudKnowledgeBase.batchDeleteDocuments.useMutation({
+    onSuccess: (data) => {
+      toast.success(`已刪除 ${data.deletedCount} 個文檔`);
+      setSelectedDocuments(new Set());
+      setIsBatchDeleteDialogOpen(false);
+      refetchDocuments();
+    },
+    onError: (error) => {
+      toast.error(`批次刪除失敗：${error.message}`);
     },
   });
 
@@ -110,10 +127,41 @@ export function VectorIndexManagement() {
     });
   };
 
-  const handleDeleteDocument = (uploadBatchId: string) => {
+  const handleDeleteDocument = (id: number) => {
     if (confirm("確定要刪除此文檔嗎？")) {
-      deleteDocumentMutation.mutate({ uploadBatchId });
+      deleteDocumentMutation.mutate({ id });
     }
+  };
+
+  // 批次刪除相關函數
+  const handleToggleDocument = (id: number) => {
+    const newSelected = new Set(selectedDocuments);
+    if (newSelected.has(id)) {
+      newSelected.delete(id);
+    } else {
+      newSelected.add(id);
+    }
+    setSelectedDocuments(newSelected);
+  };
+
+  const handleToggleAll = () => {
+    if (selectedDocuments.size === documents.length) {
+      setSelectedDocuments(new Set());
+    } else {
+      setSelectedDocuments(new Set(documents.map((doc: any) => doc.id)));
+    }
+  };
+
+  const handleBatchDelete = () => {
+    if (selectedDocuments.size === 0) {
+      toast.error("請選擇要刪除的文檔");
+      return;
+    }
+    setIsBatchDeleteDialogOpen(true);
+  };
+
+  const confirmBatchDelete = () => {
+    batchDeleteDocumentsMutation.mutate({ ids: Array.from(selectedDocuments) });
   };
 
   const handleAddTag = () => {
@@ -194,8 +242,33 @@ export function VectorIndexManagement() {
       <TabsContent value="documents">
         <Card>
           <CardHeader>
-            <CardTitle>文檔管理</CardTitle>
-            <CardDescription>管理已上傳的知識庫文檔</CardDescription>
+            <div className="flex items-center justify-between">
+              <div>
+                <CardTitle>文檔管理</CardTitle>
+                <CardDescription>管理已上傳的知識庫文檔</CardDescription>
+              </div>
+              {documents && documents.length > 0 && (
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={handleToggleAll}
+                  >
+                    {selectedDocuments.size === documents.length ? "取消全選" : "全選"}
+                  </Button>
+                  {selectedDocuments.size > 0 && (
+                    <Button
+                      variant="destructive"
+                      size="sm"
+                      onClick={handleBatchDelete}
+                    >
+                      <Trash2 className="w-4 h-4 mr-1" />
+                      刪除選中 ({selectedDocuments.size})
+                    </Button>
+                  )}
+                </div>
+              )}
+            </div>
           </CardHeader>
           <CardContent>
             {isLoadingDocuments ? (
@@ -205,8 +278,12 @@ export function VectorIndexManagement() {
                 {documents.map((doc) => (
                   <div
                     key={doc.uploadBatchId}
-                    className="flex items-center justify-between p-4 border rounded-lg hover:bg-accent/50 transition-colors"
+                    className="flex items-center gap-3 p-4 border rounded-lg hover:bg-accent/50 transition-colors"
                   >
+                    <Checkbox
+                      checked={selectedDocuments.has(doc.id)}
+                      onCheckedChange={() => handleToggleDocument(doc.id)}
+                    />
                     <div className="flex-1">
                       <div className="flex items-center gap-2 mb-1">
                         <h3 className="font-medium">{doc.documentTitle || "未命名文檔"}</h3>
@@ -239,7 +316,7 @@ export function VectorIndexManagement() {
                       <Button
                         variant="ghost"
                         size="sm"
-                        onClick={() => handleDeleteDocument(doc.uploadBatchId)}
+                        onClick={() => handleDeleteDocument(doc.id)}
                         className="text-destructive hover:text-destructive"
                       >
                         <Trash2 className="w-4 h-4 mr-1" />
@@ -388,6 +465,30 @@ export function VectorIndexManagement() {
             </Button>
             <Button onClick={handleSaveDocument} disabled={updateDocumentMutation.isPending}>
               {updateDocumentMutation.isPending ? "保存中..." : "保存"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 批次刪除確認對話框 */}
+      <Dialog open={isBatchDeleteDialogOpen} onOpenChange={setIsBatchDeleteDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>確認批次刪除</DialogTitle>
+            <DialogDescription>
+              您即將刪除 {selectedDocuments.size} 個文檔，此操作無法復原。確定要繼續嗎？
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsBatchDeleteDialogOpen(false)}>
+              取消
+            </Button>
+            <Button 
+              variant="destructive" 
+              onClick={confirmBatchDelete}
+              disabled={batchDeleteDocumentsMutation.isPending}
+            >
+              {batchDeleteDocumentsMutation.isPending ? "刪除中..." : "確定刪除"}
             </Button>
           </DialogFooter>
         </DialogContent>

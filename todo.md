@@ -1407,3 +1407,48 @@ AssertionError: SRE module mismatch
 - [ ] 修復 `id` 參數傳遞邏輯
 - [ ] 測試編輯功能
 - [ ] 保存 checkpoint
+
+## 🔥🔥🔥 最新需求（2026-02-10）：修復刪除功能並實作批次刪除
+
+### 問題描述
+用戶在「向量索引管理」頁面點擊「刪除」按鈕時出現錯誤，並要求支援批次刪除功能。
+
+**錯誤訊息：**
+```json
+{
+  "expected": "number",
+  "code": "invalid_type",
+  "path": ["id"],
+  "message": "Invalid input: expected number, received undefined"
+}
+```
+
+**原因分析：**
+- 與編輯功能相同的問題：前端調用 `deleteDocument` mutation 時傳遞了錯誤的參數
+- 後端期望 `id: number`，但前端傳遞了 `uploadBatchId: string`
+- 用戶要求支援批次刪除功能（選擇多個文檔一次刪除）
+
+### 實作步驟
+
+**階段 1：修復刪除功能的參數錯誤**
+- [x] 檢查前端 VectorIndexManagement.tsx 中 deleteDocument mutation 的調用
+- [x] 檢查後端 cloudKnowledgeBase.deleteDocument 的 input schema
+- [x] 修復前端參數傳遞錯誤（將 `uploadBatchId` 改為 `id`）
+- [x] 測試單個文檔刪除功能
+
+**階段 2：實作批次刪除功能**
+- [x] 添加文檔選擇功能（Checkbox）
+- [x] 添加「全選」和「取消全選」按鈕
+- [x] 添加「批次刪除」按鈕
+- [x] 實作批次刪除 mutation（後端支援刪除多個 ID）
+- [x] 添加刪除確認對話框（顯示將刪除的文檔數量）
+- [x] 測試批次刪除功能
+
+**階段 3：測試驗證並交付結果**
+- [x] 測試單個文檔刪除
+- [x] 測試批次刪除（選擇多個文檔）
+- [x] 測試全選和取消全選功能
+- [x] 更新 todo.md 並創建 checkpoint
+
+---
+
