@@ -23,7 +23,13 @@ import {
   ZoomIn,
   ZoomOut,
   Trash2,
+  Scissors,
+  RotateCw,
+  Eraser,
+  Download,
+  X,
 } from "lucide-react";
+import html2canvas from "html2canvas";
 import { Streamdown } from "streamdown";
 import { Document, Page, pdfjs } from "react-pdf";
 import "react-pdf/dist/Page/AnnotationLayer.css";
@@ -51,6 +57,20 @@ export default function LearningMaterialView() {
   const [isStreaming, setIsStreaming] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  
+  // 截圖相關 state
+  const [isScreenshotMode, setIsScreenshotMode] = useState(false);
+  const [selectionStart, setSelectionStart] = useState<{ x: number; y: number } | null>(null);
+  const [selectionEnd, setSelectionEnd] = useState<{ x: number; y: number } | null>(null);
+  const [screenshotImage, setScreenshotImage] = useState<string | null>(null);
+  const [isEditingScreenshot, setIsEditingScreenshot] = useState(false);
+  const [rotation, setRotation] = useState(0);
+  const [isCropping, setIsCropping] = useState(false); // 裁切模式
+  const [isDragging, setIsDragging] = useState(false); // 正在拖曳
+  const [cropStart, setCropStart] = useState<{ x: number; y: number } | null>(null);
+  const [cropEnd, setCropEnd] = useState<{ x: number; y: number } | null>(null);
+  const pdfContainerRef = useRef<HTMLDivElement>(null);
+  const cropImageRef = useRef<HTMLImageElement>(null);
 
   // 獲取學習資料詳情
   const { data: materialData } = trpc.learningMaterials.getById.useQuery({ id: materialId });
@@ -272,6 +292,266 @@ export default function LearningMaterialView() {
     });
   }
 
+  // 截圖功能：截取當前 PDF 頁面
+  async function handleScreenshot() {
+    const pdfElement = document.querySelector('.react-pdf__Page') as HTMLElement;
+    if (!pdfElement) {
+      toast.error('無法截取 PDF 頁面');
+      return;
+    }
+
+    try {
+      // 使用 canvas API 直接截取 PDF 頁面，避免 OKLCH 顏色問題
+      const pdfCanvas = pdfElement.querySelector('canvas') as HTMLCanvasElement;
+      if (!pdfCanvas) {
+        toast.error('無法找到 PDF 畫布');
+        return;
+      }
+
+      // 直接使用 PDF 的 canvas 轉換為圖片
+      const imageData = pdfCanvas.toDataURL('image/png');
+      setScreenshotImage(imageData);
+      setIsEditingScreenshot(true);
+      setRotation(0);
+      toast.success('截圖成功！請編輯後確認');
+    } catch (error) {
+      console.error('截圖失敗:', error);
+      toast.error('截圖失敗，請再試一次');
+    }
+  }
+
+  // 旋轉截圖
+  function rotateScreenshot() {
+    setRotation((prev) => (prev + 90) % 360);
+  }
+
+  // 確認截圖（傳送給 AI）
+  function confirmScreenshot() {
+    if (screenshotImage) {
+      setPastedImage(screenshotImage);
+      setIsEditingScreenshot(false);
+      setScreenshotImage(null);
+      toast.success('截圖已添加到對話框');
+    }
+  }
+
+  // 取消截圖
+  function cancelScreenshot() {
+    setIsEditingScreenshot(false);
+    setScreenshotImage(null);
+    setRotation(0);
+    setIsCropping(false);
+    setCropStart(null);
+    setCropEnd(null);
+  }
+
+  // 進入裁切模式
+  function enterCropMode() {
+    if (!cropImageRef.current) return;
+    
+    // 獲取圖片尺寸
+    const rect = cropImageRef.current.getBoundingClientRect();
+    const imgWidth = rect.width;
+    const imgHeight = rect.height;
+    
+    // 設定預設裁切框（80% 大小，置中）
+    const cropWidth = imgWidth * 0.8;
+    const cropHeight = imgHeight * 0.8;
+    const offsetX = (imgWidth - cropWidth) / 2;
+    const offsetY = (imgHeight - cropHeight) / 2;
+    
+    setIsCropping(true);
+    setCropStart({ x: offsetX, y: offsetY });
+    setCropEnd({ x: offsetX + cropWidth, y: offsetY + cropHeight });
+    toast.info('拖曳裁切框的邊緣或角落調整範圍');
+  }
+
+  // 裁切拖曳狀態
+  const [dragHandle, setDragHandle] = useState<string | null>(null); // 'tl', 'tr', 'bl', 'br', 't', 'r', 'b', 'l', 'move'
+  const [dragStartPos, setDragStartPos] = useState<{ x: number; y: number } | null>(null);
+  const [originalCropBox, setOriginalCropBox] = useState<{ start: { x: number; y: number }; end: { x: number; y: number } } | null>(null);
+
+  // 判斷滑鼠位置在哪個控制點附近
+  function getHandleAtPosition(mouseX: number, mouseY: number): string | null {
+    if (!cropStart || !cropEnd) return null;
+    
+    const x1 = Math.min(cropStart.x, cropEnd.x);
+    const y1 = Math.min(cropStart.y, cropEnd.y);
+    const x2 = Math.max(cropStart.x, cropEnd.x);
+    const y2 = Math.max(cropStart.y, cropEnd.y);
+    const threshold = 15; // 控制點感應範圍
+    
+    // 檢查四個角
+    if (Math.abs(mouseX - x1) < threshold && Math.abs(mouseY - y1) < threshold) return 'tl';
+    if (Math.abs(mouseX - x2) < threshold && Math.abs(mouseY - y1) < threshold) return 'tr';
+    if (Math.abs(mouseX - x1) < threshold && Math.abs(mouseY - y2) < threshold) return 'bl';
+    if (Math.abs(mouseX - x2) < threshold && Math.abs(mouseY - y2) < threshold) return 'br';
+    
+    // 檢查四條邊
+    if (Math.abs(mouseY - y1) < threshold && mouseX > x1 && mouseX < x2) return 't';
+    if (Math.abs(mouseY - y2) < threshold && mouseX > x1 && mouseX < x2) return 'b';
+    if (Math.abs(mouseX - x1) < threshold && mouseY > y1 && mouseY < y2) return 'l';
+    if (Math.abs(mouseX - x2) < threshold && mouseY > y1 && mouseY < y2) return 'r';
+    
+    // 檢查是否在框內（可移動整個框）
+    if (mouseX > x1 && mouseX < x2 && mouseY > y1 && mouseY < y2) return 'move';
+    
+    return null;
+  }
+
+  // 裁切滑鼠事件
+  function handleCropMouseDown(e: React.MouseEvent<HTMLDivElement>) {
+    if (!isCropping || !cropImageRef.current || !cropStart || !cropEnd) return;
+    const rect = cropImageRef.current.getBoundingClientRect();
+    const mouseX = e.clientX - rect.left;
+    const mouseY = e.clientY - rect.top;
+    
+    const handle = getHandleAtPosition(mouseX, mouseY);
+    if (handle) {
+      setDragHandle(handle);
+      setDragStartPos({ x: mouseX, y: mouseY });
+      setOriginalCropBox({ start: { ...cropStart }, end: { ...cropEnd } });
+      setIsDragging(true);
+    }
+  }
+
+  function handleCropMouseMove(e: React.MouseEvent<HTMLDivElement>) {
+    if (!isCropping || !cropImageRef.current) return;
+    const rect = cropImageRef.current.getBoundingClientRect();
+    const mouseX = e.clientX - rect.left;
+    const mouseY = e.clientY - rect.top;
+    
+    // 更新游標樣式
+    if (!isDragging && cropStart && cropEnd) {
+      const handle = getHandleAtPosition(mouseX, mouseY);
+      const cursorMap: Record<string, string> = {
+        'tl': 'nwse-resize', 'tr': 'nesw-resize', 'bl': 'nesw-resize', 'br': 'nwse-resize',
+        't': 'ns-resize', 'b': 'ns-resize', 'l': 'ew-resize', 'r': 'ew-resize',
+        'move': 'move'
+      };
+      e.currentTarget.style.cursor = handle ? cursorMap[handle] : 'default';
+    }
+    
+    // 拖曳調整裁切框
+    if (isDragging && dragHandle && dragStartPos && originalCropBox) {
+      const dx = mouseX - dragStartPos.x;
+      const dy = mouseY - dragStartPos.y;
+      
+      let newStart = { ...originalCropBox.start };
+      let newEnd = { ...originalCropBox.end };
+      
+      switch (dragHandle) {
+        case 'tl':
+          newStart.x = originalCropBox.start.x + dx;
+          newStart.y = originalCropBox.start.y + dy;
+          break;
+        case 'tr':
+          newEnd.x = originalCropBox.end.x + dx;
+          newStart.y = originalCropBox.start.y + dy;
+          break;
+        case 'bl':
+          newStart.x = originalCropBox.start.x + dx;
+          newEnd.y = originalCropBox.end.y + dy;
+          break;
+        case 'br':
+          newEnd.x = originalCropBox.end.x + dx;
+          newEnd.y = originalCropBox.end.y + dy;
+          break;
+        case 't':
+          newStart.y = originalCropBox.start.y + dy;
+          break;
+        case 'b':
+          newEnd.y = originalCropBox.end.y + dy;
+          break;
+        case 'l':
+          newStart.x = originalCropBox.start.x + dx;
+          break;
+        case 'r':
+          newEnd.x = originalCropBox.end.x + dx;
+          break;
+        case 'move':
+          newStart.x = originalCropBox.start.x + dx;
+          newStart.y = originalCropBox.start.y + dy;
+          newEnd.x = originalCropBox.end.x + dx;
+          newEnd.y = originalCropBox.end.y + dy;
+          break;
+      }
+      
+      // 限制在圖片範圍內
+      const imgWidth = rect.width;
+      const imgHeight = rect.height;
+      newStart.x = Math.max(0, Math.min(newStart.x, imgWidth));
+      newStart.y = Math.max(0, Math.min(newStart.y, imgHeight));
+      newEnd.x = Math.max(0, Math.min(newEnd.x, imgWidth));
+      newEnd.y = Math.max(0, Math.min(newEnd.y, imgHeight));
+      
+      setCropStart(newStart);
+      setCropEnd(newEnd);
+    }
+  }
+
+  function handleCropMouseUp() {
+    if (!isCropping) return;
+    setIsDragging(false);
+    setDragHandle(null);
+    setDragStartPos(null);
+    setOriginalCropBox(null);
+  }
+
+  // 確認裁切
+  async function confirmCrop() {
+    if (!screenshotImage || !cropStart || !cropEnd) {
+      toast.error('請先框選裁切區域');
+      return;
+    }
+
+    try {
+      // 計算裁切區域
+      const x = Math.min(cropStart.x, cropEnd.x);
+      const y = Math.min(cropStart.y, cropEnd.y);
+      const width = Math.abs(cropEnd.x - cropStart.x);
+      const height = Math.abs(cropEnd.y - cropStart.y);
+
+      // 創建 canvas 進行裁切
+      const img = new Image();
+      img.src = screenshotImage;
+      await new Promise((resolve) => {
+        img.onload = resolve;
+      });
+
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        toast.error('裁切失敗');
+        return;
+      }
+
+      // 裁切圖片
+      ctx.drawImage(img, x, y, width, height, 0, 0, width, height);
+      const croppedImage = canvas.toDataURL('image/png');
+
+      // 更新截圖
+      setScreenshotImage(croppedImage);
+      setIsCropping(false);
+      setCropStart(null);
+      setCropEnd(null);
+      toast.success('裁切成功！');
+    } catch (error) {
+      console.error('裁切失敗:', error);
+      toast.error('裁切失敗，請再試一次');
+    }
+  }
+
+  // 取消裁切
+  function cancelCrop() {
+    setIsCropping(false);
+    setIsDragging(false);
+    setCropStart(null);
+    setCropEnd(null);
+  }
+
   if (!materialData?.material) {
     return (
       <div className="flex items-center justify-center h-screen">
@@ -297,7 +577,7 @@ export default function LearningMaterialView() {
             </p>
           </div>
           
-          {/* 縮放控制（移到頂部） */}
+          {/* 縮放控制和截圖按鈕 */}
           <div className="flex items-center gap-2">
             <Button
               onClick={() => setScale(Math.max(0.5, scale - 0.1))}
@@ -319,6 +599,15 @@ export default function LearningMaterialView() {
               title="放大"
             >
               <ZoomIn className="w-4 h-4" />
+            </Button>
+            <Button
+              onClick={handleScreenshot}
+              variant="default"
+              size="sm"
+              title="截取當前 PDF 頁面"
+            >
+              <Scissors className="w-4 h-4 mr-2" />
+              截圖
             </Button>
           </div>
         </div>
@@ -473,6 +762,117 @@ export default function LearningMaterialView() {
           </p>
         </div>
       </div>
+
+      {/* 截圖編輯對話框 */}
+      {isEditingScreenshot && screenshotImage && (
+        <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-lg max-w-4xl w-full max-h-[90vh] flex flex-col">
+            {/* 標題列 */}
+            <div className="p-4 border-b flex items-center justify-between">
+              <h3 className="font-semibold text-lg">編輯截圖</h3>
+              <Button onClick={cancelScreenshot} variant="ghost" size="sm">
+                <X className="w-4 h-4" />
+              </Button>
+            </div>
+
+            {/* 截圖預覽區域 */}
+            <div className="flex-1 overflow-auto p-4 flex items-center justify-center bg-gray-50">
+              <div
+                className="relative inline-block"
+                onMouseDown={handleCropMouseDown}
+                onMouseMove={handleCropMouseMove}
+                onMouseUp={handleCropMouseUp}
+              >
+                <img
+                  ref={cropImageRef}
+                  src={screenshotImage}
+                  alt="Screenshot"
+                  className="max-w-full max-h-full object-contain"
+                  style={{
+                    transform: `rotate(${rotation}deg)`,
+                    transition: 'transform 0.3s ease',
+                  }}
+                />
+                {/* 裁切框視覺化 */}
+                {isCropping && cropStart && cropEnd && (() => {
+                  const x1 = Math.min(cropStart.x, cropEnd.x);
+                  const y1 = Math.min(cropStart.y, cropEnd.y);
+                  const x2 = Math.max(cropStart.x, cropEnd.x);
+                  const y2 = Math.max(cropStart.y, cropEnd.y);
+                  const width = x2 - x1;
+                  const height = y2 - y1;
+                  
+                  return (
+                    <>
+                      {/* 框外變暗遮罩 */}
+                      <div className="absolute inset-0 bg-black/50" style={{ pointerEvents: 'none' }} />
+                      
+                      {/* 裁切框區域（透明）*/}
+                      <div
+                        className="absolute border-2 border-blue-500"
+                        style={{
+                          left: x1,
+                          top: y1,
+                          width,
+                          height,
+                          pointerEvents: 'none',
+                          boxShadow: '0 0 0 9999px rgba(0, 0, 0, 0.5)',
+                        }}
+                      >
+                        {/* 四個角的控制點 */}
+                        <div className="absolute w-3 h-3 bg-white border-2 border-blue-500 rounded-full" style={{ left: -6, top: -6, pointerEvents: 'auto' }} />
+                        <div className="absolute w-3 h-3 bg-white border-2 border-blue-500 rounded-full" style={{ right: -6, top: -6, pointerEvents: 'auto' }} />
+                        <div className="absolute w-3 h-3 bg-white border-2 border-blue-500 rounded-full" style={{ left: -6, bottom: -6, pointerEvents: 'auto' }} />
+                        <div className="absolute w-3 h-3 bg-white border-2 border-blue-500 rounded-full" style={{ right: -6, bottom: -6, pointerEvents: 'auto' }} />
+                        
+                        {/* 四條邊的控制點 */}
+                        <div className="absolute w-3 h-3 bg-white border-2 border-blue-500 rounded-full" style={{ left: '50%', top: -6, transform: 'translateX(-50%)', pointerEvents: 'auto' }} />
+                        <div className="absolute w-3 h-3 bg-white border-2 border-blue-500 rounded-full" style={{ left: '50%', bottom: -6, transform: 'translateX(-50%)', pointerEvents: 'auto' }} />
+                        <div className="absolute w-3 h-3 bg-white border-2 border-blue-500 rounded-full" style={{ left: -6, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'auto' }} />
+                        <div className="absolute w-3 h-3 bg-white border-2 border-blue-500 rounded-full" style={{ right: -6, top: '50%', transform: 'translateY(-50%)', pointerEvents: 'auto' }} />
+                      </div>
+                    </>
+                  );
+                })()}
+              </div>
+            </div>
+
+            {/* 編輯工具列 */}
+            <div className="p-4 border-t flex items-center justify-between">
+              <div className="flex gap-2">
+                <Button onClick={rotateScreenshot} variant="outline">
+                  <RotateCw className="w-4 h-4 mr-2" />
+                  旋轉
+                </Button>
+                {!isCropping ? (
+                  <Button onClick={enterCropMode} variant="outline">
+                    <Scissors className="w-4 h-4 mr-2" />
+                    裁切
+                  </Button>
+                ) : (
+                  <>
+                    <Button onClick={confirmCrop} variant="default">
+                      確認裁切
+                    </Button>
+                    <Button onClick={cancelCrop} variant="outline">
+                      取消裁切
+                    </Button>
+                  </>
+                )}
+
+              </div>
+              <div className="flex gap-2">
+                <Button onClick={cancelScreenshot} variant="outline">
+                  取消
+                </Button>
+                <Button onClick={confirmScreenshot} variant="default">
+                  確認並傳送給 AI
+                </Button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
