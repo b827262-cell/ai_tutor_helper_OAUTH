@@ -855,7 +855,7 @@ export default function LearningMaterialView() {
             </div>
 
             {/* 截圖預覽區域 */}
-            <div className="flex-1 overflow-auto p-4 flex items-center justify-center bg-gray-50">
+            <div className="flex-1 overflow-auto p-4 flex items-center justify-center bg-gray-50" style={{ maxHeight: 'calc(90vh - 200px)' }}>
               <div
                 className="relative inline-block"
                 onMouseDown={handleCropMouseDown}
@@ -866,10 +866,12 @@ export default function LearningMaterialView() {
                   ref={cropImageRef}
                   src={screenshotImage}
                   alt="Screenshot"
-                  className="max-w-full max-h-full object-contain"
+                  className="object-contain"
                   style={{
                     transform: `rotate(${rotation}deg)`,
                     transition: 'transform 0.3s ease',
+                    maxWidth: '100%',
+                    maxHeight: 'calc(90vh - 250px)',
                   }}
                 />
                 {/* 裁切框視覺化 */}
