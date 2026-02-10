@@ -1254,5 +1254,21 @@ AssertionError: SRE module mismatch
 - [x] 修改 server/routers.ts 中的 `exportConversationToPdf` 函數
 - [x] 使用 `child_process.execFile` 替代 `exec`，並明確設定 `env` 參數
 - [x] 清除 `PYTHONPATH`、`PYTHONHOME` 等環境變數
+- [x] 測試 PDF 匯出功能
+- [x] 保存 checkpoint
+
+## 🔥🔥🔥 緊急修復（2026-02-10）：PDF 匯出功能 pdfBuffer 變數作用域錯誤
+
+### 問題描述
+用戶點擊對話列表的綠色下載按鈕時，出現錯誤：「pdfBuffer is not defined」。
+
+**問題根源：**
+- 修改 Python 執行方式後，`pdfBuffer` 變數在 `try` 區塊內宣告
+- 但在 `try` 區塊外使用（上傳到 S3），導致變數作用域錯誤
+- 需要將 `pdfBuffer` 變數移到 `try` 區塊外宣告
+
+### 實作步驟
+- [x] 修改 server/routers.ts 中的 `pdfBuffer` 變數宣告位置
+- [x] 將 `pdfBuffer` 移到 `try` 區塊外宣告
 - [ ] 測試 PDF 匯出功能
 - [ ] 保存 checkpoint

@@ -370,6 +370,9 @@ export const appRouter = router({
         const tempPdfPath = path.join(tempDir, `conversation-${input.conversationId}-${Date.now()}.pdf`);
         const jsonData = JSON.stringify(pdfData);
 
+        // 宣告 pdfBuffer 變數（在 try 區塊外）
+        let pdfBuffer: Buffer;
+
         try {
           // 使用 execFile 並明確設定環境變數，避免 Python 載入錯誤的模組
           const { execFile } = await import("child_process");
@@ -388,7 +391,7 @@ export const appRouter = router({
           );
 
           // 讀取生成的 PDF
-          const pdfBuffer = fs.readFileSync(tempPdfPath);
+          pdfBuffer = fs.readFileSync(tempPdfPath);
 
           // 刪除臨時檔案
           fs.unlinkSync(tempPdfPath);
