@@ -814,3 +814,22 @@ OLLAMA_BASE_URL=http://localhost:11434  # Ollama 服務地址（可選）
 - [x] 保留「清除篩選」按鈕
   - 點擊後調用 clearFilters() 清除所有篩選
 - [ ] 測試驗證並創建 checkpoint
+
+---
+
+## 🔧 系統優化（2026-02-10）：優化開發伺服器穩定性
+
+**問題描述：**
+開發伺服器頻繁停止回應，出現 EMFILE 錯誤（檔案監聽器過多）和 TypeScript 編譯器崩潰（記憶體不足）。
+
+**錯誤日誌：**
+- `Error: EMFILE: too many open files, watch '/home/ubuntu/ai_tutor_helper/client'`
+- `tsc: Aborted, ELIFECYCLE Command failed with exit code 134`
+
+**解決方案：**
+- [x] 調整 Vite 配置，減少檔案監聽數量
+  - 添加 watch.ignored 配置，排除 node_modules、dist、.git 等目錄
+  - 添加 optimizeDeps.include 預打包常用依賴
+- [x] 修改 dev 腳本，添加 --no-warnings 減少輸出
+- [x] 優化 watch 配置，排除不必要的目錄
+- [ ] 測試驗證伺服器穩定性

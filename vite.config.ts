@@ -183,5 +183,29 @@ export default defineConfig({
       strict: true,
       deny: ["**/.*"],
     },
+    watch: {
+      // 減少檔案監聽數量，避免 EMFILE 錯誤
+      ignored: [
+        "**/.git/**",
+        "**/node_modules/**",
+        "**/dist/**",
+        "**/.manus-logs/**",
+        "**/coverage/**",
+        "**/.turbo/**",
+        "**/.next/**",
+      ],
+      // 使用輪詢而不是原生監聽，減少系統資源使用
+      usePolling: false,
+    },
+  },
+  // 優化開發伺服器效能
+  optimizeDeps: {
+    // 預打包常用依賴，減少啟動時間
+    include: [
+      "react",
+      "react-dom",
+      "react-router-dom",
+      "@tanstack/react-query",
+    ],
   },
 });
