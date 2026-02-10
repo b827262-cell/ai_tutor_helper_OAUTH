@@ -1311,3 +1311,17 @@ AssertionError: SRE module mismatch
 - [x] 修改 HTML 匯出邏輯，包含圖片附件
 - [ ] 測試圖片顯示功能
 - [ ] 保存 checkpoint
+
+## 🔧 修復（2026-02-10）：文檔管理頁面無法顯示已上傳索引資料
+
+### 問題描述
+- 頁面：`/admin/knowledge-base` → 向量索引管理 → 文檔管理
+- 現象：「雲端設定」分頁顯示有已上傳的索引資料，但「文檔管理」分頁顯示「尚無文檔」
+- 原因：兩個分頁查詢的資料來源或邏輯不一致
+
+### 實作步驟
+- [x] 檢查 `getKnowledgeUploadHistoryByUserId` 函數的實作
+- [x] 比較「雲端設定」和「文檔管理」的查詢邏輯差異
+- [x] 修復文檔管理的查詢邏輯（刪除重複的 listDocuments 定義，並將 input 參數改為 optional）
+- [ ] 測試文檔管理頁面
+- [ ] 保存 checkpoint

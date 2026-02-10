@@ -6790,9 +6790,9 @@ ${pdf.extractedContent.substring(0, 3000)}
     listDocuments: protectedProcedure
       .input(z.object({
         categoryId: z.number().optional(),
-      }))
+      }).optional())
       .query(async ({ ctx, input }) => {
-        const documents = await db.getKnowledgeUploadHistoryByUserId(ctx.user.id, input.categoryId);
+        const documents = await db.getKnowledgeUploadHistoryByUserId(ctx.user.id, input?.categoryId);
         return { documents };
       }),
     
@@ -7531,14 +7531,6 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
       }),
 
     // ==================== 文檔管理 API ====================
-    
-    // 獲取所有文檔（按 uploadBatchId 分組）
-    listDocuments: protectedProcedure
-      .query(async ({ ctx }) => {
-        const userId = ctx.user.id;
-        const history = await db.getKnowledgeUploadHistoryByUserId(userId);
-        return { documents: history };
-      }),
     
     // 編輯文檔名稱和分類
     updateDocument: protectedProcedure
