@@ -28,6 +28,9 @@ import {
   Eraser,
   Download,
   X,
+  PanelLeftClose,
+  PanelRightClose,
+  Columns2,
 } from "lucide-react";
 import html2canvas from "html2canvas";
 import { Streamdown } from "streamdown";
@@ -51,6 +54,7 @@ export default function LearningMaterialView() {
   const [numPages, setNumPages] = useState<number>(0);
   const [pageNumber, setPageNumber] = useState<number>(1);
   const [scale, setScale] = useState<number>(1.3); // PDF 縮放比例（預設 130%）
+  const [viewMode, setViewMode] = useState<'split' | 'pdf-only' | 'chat-only'>('split'); // 顯示模式
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [pastedImage, setPastedImage] = useState<string | null>(null);
@@ -563,9 +567,42 @@ export default function LearningMaterialView() {
   }
 
   return (
-    <div className="flex h-screen">
-      {/* 左側：PDF 閱讀器 */}
-      <div className="w-1/2 border-r flex flex-col bg-gray-50">
+    <div className="flex flex-col h-screen">
+      {/* 頂部工具列：視圖模式切換 */}
+      <div className="p-2 border-b bg-white flex items-center justify-center gap-2">
+        <Button
+          onClick={() => setViewMode('pdf-only')}
+          variant={viewMode === 'pdf-only' ? 'default' : 'outline'}
+          size="sm"
+          title="只顯示 PDF"
+        >
+          <PanelLeftClose className="w-4 h-4 mr-2" />
+          只看 PDF
+        </Button>
+        <Button
+          onClick={() => setViewMode('split')}
+          variant={viewMode === 'split' ? 'default' : 'outline'}
+          size="sm"
+          title="分割顯示"
+        >
+          <Columns2 className="w-4 h-4 mr-2" />
+          分割顯示
+        </Button>
+        <Button
+          onClick={() => setViewMode('chat-only')}
+          variant={viewMode === 'chat-only' ? 'default' : 'outline'}
+          size="sm"
+          title="只顯示對話框"
+        >
+          <PanelRightClose className="w-4 h-4 mr-2" />
+          只看對話
+        </Button>
+      </div>
+      
+      <div className="flex flex-1 overflow-hidden">
+        {/* 左側：PDF 閱讀器 */}
+        {viewMode !== 'chat-only' && (
+          <div className={`${viewMode === 'pdf-only' ? 'w-full' : 'w-1/2'} border-r flex flex-col bg-gray-50`}>
         <div className="p-4 border-b bg-white flex items-center justify-between">
           <div>
             <h2 className="font-semibold text-lg">{materialData.material.title}</h2>
@@ -643,10 +680,12 @@ export default function LearningMaterialView() {
             <ChevronRight className="w-4 h-4 ml-2" />
           </Button>
         </div>
-      </div>
-
-      {/* 右側：AI 對話框 */}
-      <div className="w-1/2 flex flex-col">
+          </div>
+        )}
+        
+        {/* 右側：AI 對話框 */}
+        {viewMode !== 'pdf-only' && (
+          <div className={`${viewMode === 'chat-only' ? 'w-full' : 'w-1/2'} flex flex-col`}>
         <div className="p-4 border-b bg-white flex items-center justify-between">
           <h2 className="font-semibold text-lg">AI 學習助教</h2>
           <div className="flex gap-2">
@@ -761,18 +800,43 @@ export default function LearningMaterialView() {
             提示：您可以直接貼上截圖（Ctrl+V），或使用快捷按鈕快速提問
           </p>
         </div>
+          </div>
+        )}
       </div>
 
       {/* 截圖編輯對話框 */}
       {isEditingScreenshot && screenshotImage && (
         <div className="fixed inset-0 bg-black/80 flex items-center justify-center z-50 p-4">
           <div className="bg-white rounded-lg max-w-4xl w-full max-h-[90vh] flex flex-col">
-            {/* 標題列 */}
+            {/* 標題列和工具列 */}
             <div className="p-4 border-b flex items-center justify-between">
               <h3 className="font-semibold text-lg">編輯截圖</h3>
-              <Button onClick={cancelScreenshot} variant="ghost" size="sm">
-                <X className="w-4 h-4" />
-              </Button>
+              
+              {/* 編輯工具 */}
+              <div className="flex gap-2">
+                <Button onClick={rotateScreenshot} variant="outline" size="sm">
+                  <RotateCw className="w-4 h-4 mr-2" />
+                  旋轉
+                </Button>
+                {!isCropping ? (
+                  <Button onClick={enterCropMode} variant="outline" size="sm">
+                    <Scissors className="w-4 h-4 mr-2" />
+                    裁切
+                  </Button>
+                ) : (
+                  <>
+                    <Button onClick={confirmCrop} variant="default" size="sm">
+                      確認裁切
+                    </Button>
+                    <Button onClick={cancelCrop} variant="outline" size="sm">
+                      取消裁切
+                    </Button>
+                  </>
+                )}
+                <Button onClick={cancelScreenshot} variant="ghost" size="sm">
+                  <X className="w-4 h-4" />
+                </Button>
+              </div>
             </div>
 
             {/* 截圖預覽區域 */}
@@ -837,38 +901,11 @@ export default function LearningMaterialView() {
               </div>
             </div>
 
-            {/* 編輯工具列 */}
-            <div className="p-4 border-t flex items-center justify-between">
-              <div className="flex gap-2">
-                <Button onClick={rotateScreenshot} variant="outline">
-                  <RotateCw className="w-4 h-4 mr-2" />
-                  旋轉
-                </Button>
-                {!isCropping ? (
-                  <Button onClick={enterCropMode} variant="outline">
-                    <Scissors className="w-4 h-4 mr-2" />
-                    裁切
-                  </Button>
-                ) : (
-                  <>
-                    <Button onClick={confirmCrop} variant="default">
-                      確認裁切
-                    </Button>
-                    <Button onClick={cancelCrop} variant="outline">
-                      取消裁切
-                    </Button>
-                  </>
-                )}
-
-              </div>
-              <div className="flex gap-2">
-                <Button onClick={cancelScreenshot} variant="outline">
-                  取消
-                </Button>
-                <Button onClick={confirmScreenshot} variant="default">
-                  確認並傳送給 AI
-                </Button>
-              </div>
+            {/* 底部傳送按鈕 */}
+            <div className="p-4 border-t flex items-center justify-center">
+              <Button onClick={sendScreenshotToChat} variant="default" size="lg">
+                確認並傳送給 AI
+              </Button>
             </div>
           </div>
         </div>
