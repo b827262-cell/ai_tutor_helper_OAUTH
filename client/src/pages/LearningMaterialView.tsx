@@ -31,6 +31,7 @@ import {
   PanelLeftClose,
   PanelRightClose,
   Columns2,
+  Settings,
 } from "lucide-react";
 import html2canvas from "html2canvas";
 import { Streamdown } from "streamdown";
@@ -55,6 +56,16 @@ export default function LearningMaterialView() {
   const [pageNumber, setPageNumber] = useState<number>(1);
   const [scale, setScale] = useState<number>(1.3); // PDF 縮放比例（預設 130%）
   const [viewMode, setViewMode] = useState<'split' | 'pdf-only' | 'chat-only'>('split'); // 顯示模式
+  
+  // AI 回應設定
+  const [responseMode, setResponseMode] = useState<'streaming' | 'complete'>(() => {
+    return (localStorage.getItem('aiResponseMode') as 'streaming' | 'complete') || 'streaming';
+  });
+  const [streamingSpeed, setStreamingSpeed] = useState<'slow' | 'normal' | 'fast'>(() => {
+    return (localStorage.getItem('aiStreamingSpeed') as 'slow' | 'normal' | 'fast') || 'normal';
+  });
+  const [showSettings, setShowSettings] = useState(false);
+  
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [pastedImage, setPastedImage] = useState<string | null>(null);
@@ -187,7 +198,7 @@ export default function LearningMaterialView() {
     }
   }
 
-  // 發送訊息（使用流式回應）
+  // 發送訊息（支援流式和完整回應模式）
   async function sendMessage(quickPrompt?: string) {
     const messageContent = quickPrompt || input.trim();
     if (!messageContent && !pastedImage) {
@@ -261,6 +272,20 @@ export default function LearningMaterialView() {
             const data = JSON.parse(line.substring(6));
             if (data.content) {
               assistantContent += data.content;
+              
+              // 完整回應模式：不更新中間狀態，等待完成後一次顯示
+              if (responseMode === 'complete') {
+                // 不做任何事，等待 done 事件
+                continue;
+              }
+              
+              // 流式回應模式：根據速度設定更新
+              const speedDelay = streamingSpeed === 'slow' ? 100 : streamingSpeed === 'fast' ? 0 : 30;
+              
+              if (speedDelay > 0) {
+                await new Promise(resolve => setTimeout(resolve, speedDelay));
+              }
+              
               // 更新最後一個訊息
               setMessages((prev) => {
                 const newMessages = [...prev];
@@ -270,6 +295,15 @@ export default function LearningMaterialView() {
             }
           }
         }
+      }
+      
+      // 完整回應模式：在所有內容接收完成後，一次性更新
+      if (responseMode === 'complete' && assistantContent) {
+        setMessages((prev) => {
+          const newMessages = [...prev];
+          newMessages[newMessages.length - 1].content = assistantContent;
+          return newMessages;
+        });
       }
 
       setIsStreaming(false);
@@ -702,7 +736,17 @@ export default function LearningMaterialView() {
         {viewMode !== 'pdf-only' && (
           <div className={`${viewMode === 'chat-only' ? 'w-full' : 'w-1/2'} flex flex-col`}>
         <div className="p-4 border-b bg-white flex items-center justify-between">
-          <h2 className="font-semibold text-lg">AI 學習助教</h2>
+          <div className="flex items-center gap-2">
+            <h2 className="font-semibold text-lg">AI 學習助教</h2>
+            <Button 
+              onClick={() => setShowSettings(!showSettings)} 
+              variant="ghost" 
+              size="sm"
+              title="AI 回應設定"
+            >
+              <Settings className="w-4 h-4" />
+            </Button>
+          </div>
           <div className="flex gap-2">
             <Button onClick={() => setMessages([])} variant="outline" size="sm" title="清除此次對話">
               <Trash2 className="w-4 h-4 mr-2" />
@@ -730,6 +774,85 @@ export default function LearningMaterialView() {
             </Button>
           ))}
         </div>
+        
+        {/* AI 回應設定面板 */}
+        {showSettings && (
+          <div className="p-4 border-b bg-blue-50 space-y-3">
+            <div className="text-sm font-medium mb-2">⚡ AI 回應設定</div>
+            
+            {/* 回應模式 */}
+            <div>
+              <label className="text-xs text-muted-foreground mb-1 block">回應模式</label>
+              <div className="flex gap-2">
+                <Button
+                  onClick={() => {
+                    setResponseMode('streaming');
+                    localStorage.setItem('aiResponseMode', 'streaming');
+                  }}
+                  variant={responseMode === 'streaming' ? 'default' : 'outline'}
+                  size="sm"
+                >
+                  ⚡ 流式回應
+                </Button>
+                <Button
+                  onClick={() => {
+                    setResponseMode('complete');
+                    localStorage.setItem('aiResponseMode', 'complete');
+                  }}
+                  variant={responseMode === 'complete' ? 'default' : 'outline'}
+                  size="sm"
+                >
+                  📝 完整回應
+                </Button>
+              </div>
+            </div>
+            
+            {/* 流式速度（僅在流式模式下顯示） */}
+            {responseMode === 'streaming' && (
+              <div>
+                <label className="text-xs text-muted-foreground mb-1 block">流式速度</label>
+                <div className="flex gap-2">
+                  <Button
+                    onClick={() => {
+                      setStreamingSpeed('slow');
+                      localStorage.setItem('aiStreamingSpeed', 'slow');
+                    }}
+                    variant={streamingSpeed === 'slow' ? 'default' : 'outline'}
+                    size="sm"
+                  >
+                    🐢 慢速
+                  </Button>
+                  <Button
+                    onClick={() => {
+                      setStreamingSpeed('normal');
+                      localStorage.setItem('aiStreamingSpeed', 'normal');
+                    }}
+                    variant={streamingSpeed === 'normal' ? 'default' : 'outline'}
+                    size="sm"
+                  >
+                    🚶 正常
+                  </Button>
+                  <Button
+                    onClick={() => {
+                      setStreamingSpeed('fast');
+                      localStorage.setItem('aiStreamingSpeed', 'fast');
+                    }}
+                    variant={streamingSpeed === 'fast' ? 'default' : 'outline'}
+                    size="sm"
+                  >
+                    🏃 快速
+                  </Button>
+                </div>
+              </div>
+            )}
+            
+            <p className="text-xs text-muted-foreground mt-2">
+              {responseMode === 'streaming' 
+                ? '⚡ 流式回應：即時顯示 AI 回答，可調整速度' 
+                : '📝 完整回應：等待完整回答後一次顯示'}
+            </p>
+          </div>
+        )}
 
         {/* 對話記錄 */}
         <div className="flex-1 overflow-auto p-4 space-y-4">
