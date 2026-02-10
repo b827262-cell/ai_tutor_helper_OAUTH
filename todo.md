@@ -904,3 +904,23 @@ OLLAMA_BASE_URL=http://localhost:11434  # Ollama 服務地址（可選）
 - [x] 保留「清除篩選」按鈕
 - [x] 將搜尋邏輯改為即時觸發（onChange 時自動篩選）
 - [x] 測試驗證並保存 checkpoint
+
+---
+
+## 🔥🔥🔥 緊急修復（2026-02-10）：知識庫管理頁面錯誤
+
+### 問題描述
+用戶進入知識庫管理頁面（/admin/knowledge-base）時出現錯誤：
+- 錯誤訊息：`TypeError: ne7.map is not a function`
+- 頁面顯示：「An unexpected error occurred.」
+- 雲端和索引資料都無法顯示
+
+**錯誤根源：**
+前端期望後端 API 返回陣列資料，但實際返回的資料格式不正確（可能是物件或 undefined）。
+
+### 實作步驟
+- [x] 檢查知識庫管理頁面的前端程式碼
+- [x] 檢查後端 API 的資料格式
+- [x] 修復資料格式問題（確保返回陣列）
+- [x] 添加錯誤處理和預設值
+- [x] 測試驗證並保存 checkpoint

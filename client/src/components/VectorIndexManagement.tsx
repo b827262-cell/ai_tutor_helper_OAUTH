@@ -30,11 +30,13 @@ export function VectorIndexManagement() {
   const [categoryColor, setCategoryColor] = useState("#3b82f6");
 
   // 查詢數據
-  const { data: documents, isLoading: isLoadingDocuments, refetch: refetchDocuments } = 
+  const { data: documentsData, isLoading: isLoadingDocuments, refetch: refetchDocuments } = 
     trpc.cloudKnowledgeBase.listDocuments.useQuery();
+  const documents = documentsData?.documents || [];
   
-  const { data: categories, isLoading: isLoadingCategories, refetch: refetchCategories } = 
+  const { data: categoriesData, isLoading: isLoadingCategories, refetch: refetchCategories } = 
     trpc.cloudKnowledgeBase.listCategories.useQuery();
+  const categories = categoriesData?.categories || [];
 
   // Mutations
   const updateDocumentMutation = trpc.cloudKnowledgeBase.updateDocument.useMutation({

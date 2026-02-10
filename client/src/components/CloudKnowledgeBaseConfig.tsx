@@ -44,12 +44,14 @@ export function CloudKnowledgeBaseConfig() {
   });
 
   // 獲取文檔列表
-  const { data: documents, isLoading: isLoadingDocuments, refetch: refetchDocuments } = 
+  const { data: documentsData, isLoading: isLoadingDocuments, refetch: refetchDocuments } = 
     trpc.cloudKnowledgeBase.listDocuments.useQuery();
+  const documents = documentsData?.documents || [];
 
   // 獲取分類列表
-  const { data: categories, isLoading: isLoadingCategories, refetch: refetchCategories } = 
+  const { data: categoriesData, isLoading: isLoadingCategories, refetch: refetchCategories } = 
     trpc.cloudKnowledgeBase.listCategories.useQuery();
+  const categories = categoriesData?.categories || [];
 
   // 生成 API 金鑰 mutation
   const generateApiKeyMutation = trpc.cloudKnowledgeBase.generateApiKey.useMutation({
