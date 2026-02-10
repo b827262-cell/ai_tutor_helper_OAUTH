@@ -6864,6 +6864,19 @@ export async function deleteKnowledgeBaseCategory(id: number) {
 
 
 /**
+ * 獲取知識庫上傳歷史（根據 ID）
+ */
+export async function getKnowledgeUploadHistoryById(id: number): Promise<KnowledgeUploadHistory | undefined> {
+  const db = await getDb();
+  const [history] = await db
+    .select()
+    .from(knowledgeUploadHistory)
+    .where(eq(knowledgeUploadHistory.id, id))
+    .limit(1);
+  return history;
+}
+
+/**
  * 更新知識庫上傳歷史
  */
 export async function updateKnowledgeUploadHistory(id: number, data: Partial<InsertKnowledgeUploadHistory>) {
@@ -6951,48 +6964,96 @@ export async function getKnowledgeChunksByCategoryId(
 
 /**
  * 獲取所有有文檔的分類（用於類科列表）
+ * 直接從 knowledgeChunks 表中獲取所有不同的 category 值
  */
 export async function getKnowledgeCategoriesWithDocuments(userId: number) {
-  const db = await getDb();
+  const database = await getDb();
   
-  // 獲取所有分類
-  const categories = await db
-    .select()
-    .from(knowledgeBaseCategories)
-    .where(eq(knowledgeBaseCategories.userId, userId))
-    .orderBy(desc(knowledgeBaseCategories.createdAt));
-  
-  // 為每個分類計算文檔數量和最後更新時間
-  const categoriesWithStats = await Promise.all(
-    categories.map(async (category) => {
-      // 獲取該分類下的上傳記錄
-      const histories = await db
-        .select()
-        .from(knowledgeUploadHistory)
-        .where(
-          and(
-            eq(knowledgeUploadHistory.userId, userId),
-            eq(knowledgeUploadHistory.categoryId, category.id)
-          )
-        )
-        .orderBy(desc(knowledgeUploadHistory.createdAt));
-      
-      return {
-        ...category,
-        documentCount: histories.length,
-        lastUpdatedAt: histories.length > 0 ? histories[0].createdAt : category.createdAt,
-      };
+  // 獲取所有不同的 category 值（從 knowledgeChunks 表）
+  const chunks = await database
+    .select({
+      category: knowledgeChunks.category,
+      uploadBatchId: knowledgeChunks.uploadBatchId,
+      createdAt: knowledgeChunks.createdAt,
     })
-  );
+    .from(knowledgeChunks)
+    .where(eq(knowledgeChunks.userId, userId))
+    .orderBy(desc(knowledgeChunks.createdAt));
   
-  // 只返回有文檔的分類
-  return categoriesWithStats.filter(c => c.documentCount > 0);
+  // 按 category 分組統計
+  const categoryMap = new Map<string, {
+    name: string;
+    documentCount: number;
+    lastUpdatedAt: Date;
+    uploadBatchIds: Set<string>;
+  }>();
+  
+  for (const chunk of chunks) {
+    const category = chunk.category || "未分類";
+    
+    if (!categoryMap.has(category)) {
+      categoryMap.set(category, {
+        name: category,
+        documentCount: 0,
+        lastUpdatedAt: chunk.createdAt,
+        uploadBatchIds: new Set(),
+      });
+    }
+    
+    const categoryData = categoryMap.get(category)!;
+    if (chunk.uploadBatchId) {
+      categoryData.uploadBatchIds.add(chunk.uploadBatchId);
+    }
+    
+    // 更新最後更新時間
+    if (chunk.createdAt > categoryData.lastUpdatedAt) {
+      categoryData.lastUpdatedAt = chunk.createdAt;
+    }
+  }
+  
+  // 轉換為陣列並計算文檔數量
+  const categories = Array.from(categoryMap.values()).map((cat) => ({
+    id: cat.name, // 使用 category 名稱作為 ID
+    name: cat.name,
+    displayName: cat.name,
+    description: `${cat.name}相關知識庫`,
+    color: getColorForCategory(cat.name),
+    documentCount: cat.uploadBatchIds.size, // 使用 uploadBatchId 的數量作為文檔數
+    lastUpdatedAt: cat.lastUpdatedAt,
+  }));
+  
+  // 按最後更新時間排序
+  return categories.sort((a, b) => 
+    b.lastUpdatedAt.getTime() - a.lastUpdatedAt.getTime()
+  );
+}
+
+/**
+ * 為不同的分類返回不同的顏色
+ */
+function getColorForCategory(category: string): string {
+  const colors: Record<string, string> = {
+    "管理學": "#3b82f6", // 藍色
+    "會計": "#10b981", // 綠色
+    "法律": "#f59e0b", // 橙色
+    "統計": "#8b5cf6", // 紫色
+    "經濟": "#ef4444", // 紅色
+    "金融": "#06b6d4", // 青色
+    "行銷": "#ec4899", // 粉紅色
+    "資訊": "#6366f1", // 靈藍色
+  };
+  
+  return colors[category] || "#6b7280"; // 預設灰色
 }
 
 /**
  * 獲取或創建學習會話
  */
-export async function getOrCreateKnowledgeLearningSession(userId: number, categoryId: number) {
+export async function getOrCreateKnowledgeLearningSession(userId: number, category: string) {
+  // 將分類名稱轉換為 hash 值作為 categoryId
+  const categoryId = category.split('').reduce((hash, char) => {
+    return ((hash << 5) - hash) + char.charCodeAt(0) | 0;
+  }, 0);
   const db = await getDb();
   
   // 查找現有的活躍會話
@@ -7121,11 +7182,11 @@ export async function archiveKnowledgeLearningSession(sessionId: number) {
 
 
 /**
- * RAG 向量搜尋：根據分類 ID 搜尋最相關的知識庫 chunks
+ * RAG 向量搜尋：根據分類名稱搜尋最相關的知識庫 chunks
  */
 export async function searchKnowledgeByCategory(
   userId: number,
-  categoryId: number,
+  category: string,
   query: string,
   topK: number = 5
 ): Promise<Array<{
@@ -7138,7 +7199,15 @@ export async function searchKnowledgeByCategory(
   const db = await getDb();
   
   // 獲取該分類下的所有 chunks
-  const chunks = await getKnowledgeChunksByCategoryId(userId, categoryId);
+  const chunks = await db
+    .select()
+    .from(knowledgeChunks)
+    .where(
+      and(
+        eq(knowledgeChunks.userId, userId),
+        eq(knowledgeChunks.category, category)
+      )
+    );
   
   if (chunks.length === 0) {
     return [];

@@ -17,8 +17,8 @@ import {
 import { Streamdown } from "streamdown";
 
 export function KnowledgeLearningChat() {
-  const [, params] = useRoute("/student/knowledge-learning/:categoryId");
-  const categoryId = params?.categoryId ? parseInt(params.categoryId) : 0;
+  const [, params] = useRoute("/student/knowledge-learning/:category");
+  const category = params?.category || "";
   
   const [message, setMessage] = useState("");
   const [messages, setMessages] = useState<Array<{
@@ -37,8 +37,8 @@ export function KnowledgeLearningChat() {
   // 獲取或創建會話
   const { data: sessionData, isLoading: isLoadingSession } = 
     trpc.knowledgeLearning.getOrCreateSession.useQuery(
-      { categoryId },
-      { enabled: categoryId > 0 }
+      { category },
+      { enabled: !!category }
     );
 
   // AI 對話 mutation
@@ -96,7 +96,7 @@ export function KnowledgeLearningChat() {
     // 調用 AI 對話 API
     chatMutation.mutate({
       sessionId,
-      categoryId,
+      category,
       message,
     });
 
@@ -113,7 +113,7 @@ export function KnowledgeLearningChat() {
 
   // 獲取分類資訊
   const { data: categoriesData } = trpc.knowledgeLearning.listCategories.useQuery();
-  const category = categoriesData?.categories.find(c => c.id === categoryId);
+  const categoryData = categoriesData?.categories.find(c => c.id === category);
 
   if (isLoadingSession) {
     return (
@@ -139,11 +139,11 @@ export function KnowledgeLearningChat() {
               <div className="flex items-center gap-3">
                 <div
                   className="w-3 h-3 rounded-full"
-                  style={{ backgroundColor: category?.color || "#3b82f6" }}
+                  style={{ backgroundColor: categoryData?.color || "#3b82f6" }}
                 />
                 <div>
                   <h1 className="text-xl font-bold">
-                    {category?.displayName || category?.name || "知識庫學習"}
+                    {categoryData?.displayName || categoryData?.name || "知識庫學習"}
                   </h1>
                   <p className="text-sm text-muted-foreground">
                     AI 引導式學習 · {messages.length} 則對話

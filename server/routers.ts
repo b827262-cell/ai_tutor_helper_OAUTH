@@ -6804,8 +6804,41 @@ ${pdf.extractedContent.substring(0, 3000)}
         categoryId: z.number().optional(),
       }))
       .mutation(async ({ ctx, input }) => {
-        const { id, ...updateData } = input;
+        const { id, categoryId, documentTitle } = input;
+        
+        // 更新 knowledgeUploadHistory
+        const updateData: any = {};
+        if (documentTitle !== undefined) {
+          updateData.documentTitle = documentTitle;
+        }
+        if (categoryId !== undefined) {
+          updateData.categoryId = categoryId;
+        }
         await db.updateKnowledgeUploadHistory(id, updateData);
+        
+        // 獲取上傳記錄以取得 uploadBatchId
+        const history = await db.getKnowledgeUploadHistoryById(id);
+        if (!history) {
+          throw new Error("找不到上傳記錄");
+        }
+        
+        // 更新 knowledgeChunks 表的 category 和 documentTitle
+        const chunksUpdateData: any = {};
+        if (documentTitle !== undefined) {
+          chunksUpdateData.documentTitle = documentTitle;
+        }
+        if (categoryId !== undefined) {
+          // 根據 categoryId 獲取分類名稱
+          const category = await db.getPdfCategoryById(categoryId);
+          if (category) {
+            chunksUpdateData.category = category.displayName || category.name;
+          }
+        }
+        
+        if (Object.keys(chunksUpdateData).length > 0) {
+          await db.updateKnowledgeChunksByBatchId(history.uploadBatchId, chunksUpdateData);
+        }
+        
         return { success: true };
       }),
     
@@ -7600,10 +7633,10 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
     // 獲取或創建學習會話
     getOrCreateSession: protectedProcedure
       .input(z.object({
-        categoryId: z.number(),
+        category: z.string(),
       }))
       .query(async ({ ctx, input }) => {
-        const session = await db.getOrCreateKnowledgeLearningSession(ctx.user.id, input.categoryId);
+        const session = await db.getOrCreateKnowledgeLearningSession(ctx.user.id, input.category);
         
         // 獲取會話的所有訊息
         const messages = await db.getKnowledgeLearningMessages(session!.id);
@@ -7618,17 +7651,17 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
     chat: protectedProcedure
       .input(z.object({
         sessionId: z.number(),
-        categoryId: z.number(),
+        category: z.string(),
         message: z.string(),
       }))
       .mutation(async ({ ctx, input }) => {
-        const { sessionId, categoryId, message } = input;
+        const { sessionId, category, message } = input;
         
         // 保存用戶訊息
         await db.addKnowledgeLearningMessage(sessionId, "user", message);
         
         // RAG 檢索：搜尋相關的知識庫內容
-        const sources = await db.searchKnowledgeByCategory(ctx.user.id, categoryId, message, 5);
+        const sources = await db.searchKnowledgeByCategory(ctx.user.id, category, message, 5);
         
         // 構建上下文（引用知識庫內容）
         let context = "";
