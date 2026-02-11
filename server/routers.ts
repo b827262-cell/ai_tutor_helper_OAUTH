@@ -7552,7 +7552,13 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
           throw new Error('僅限管理員使用');
         }
         
+        // 調試日誌：檢查輸入數據
+        console.log('[updateCategory] input:', JSON.stringify(input, null, 2));
+        
         const { id, ...data } = input;
+        console.log('[updateCategory] id:', id);
+        console.log('[updateCategory] data:', JSON.stringify(data, null, 2));
+        
         await db.updatePdfCategory(id, data);
         return { success: true };
       }),
@@ -7673,16 +7679,27 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
         }
         
         // 調用 LLM 生成回答
-        const systemPrompt = `你是一個 AI 學習助教，專門幫助學生學習知識庫內容。
+        const systemPrompt = sources.length > 0 
+          ? `你是一個 AI 學習助教，專門幫助學生學習知識庫內容。
 
 請根據以下知識庫內容回答學生的問題，並標註來源。
-如果知識庫中沒有相關內容，請告訴學生「知識庫中沒有找到相關內容」，不要編造答案。
 
-回答時請：
-1. 使用清晰、易懂的語言
-2. 適當引用知識庫內容（使用 [來源 N] 標註）
-3. 主動引導學生思考，提出相關問題
-4. 鼓勵學生繼續探索${context}`;
+**重要規則：**
+1. **只能引用下方提供的知識庫內容**，不要編造或推測
+2. **必須使用 [來源 N] 標註引用的內容**，N 對應下方來源的編號
+3. **不要引用不存在的來源**，例如下方只有 [來源 1] 和 [來源 2]，就不要使用 [來源 3]
+4. 使用清晰、易懂的語言
+5. 主動引導學生思考，提出相關問題
+6. 鼓勵學生繼續探索${context}`
+          : `你是一個 AI 學習助教，專門幫助學生學習知識庫內容。
+
+**重要：知識庫中沒有找到與這個問題相關的內容。**
+
+請告訴學生：
+1. 知識庫中目前沒有找到相關內容
+2. 建議學生換個方式提問，或者詢問其他相關問題
+3. **不要編造答案，不要使用 [來源 N] 標註**
+4. 可以引導學生思考這個問題與已有知識的關聯`;
         
         const llmResponse = await invokeLLM({
           messages: [
@@ -7694,7 +7711,8 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
         const aiMessage = llmResponse.choices[0].message.content || "抱歉，我無法回答這個問題。";
         
         // 保存 AI 回答
-        await db.addKnowledgeLearningMessage(sessionId, "assistant", aiMessage, sources.length > 0 ? sources : undefined);
+        const sourcesToSave = sources.length > 0 ? sources : undefined;
+        await db.addKnowledgeLearningMessage(sessionId, "assistant", aiMessage, sourcesToSave);
         
         return {
           message: aiMessage,

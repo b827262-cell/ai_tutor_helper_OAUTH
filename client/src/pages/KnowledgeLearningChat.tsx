@@ -16,6 +16,12 @@ import {
 } from "lucide-react";
 import { Streamdown } from "streamdown";
 
+// 移除 HTML 標籤的函數
+function stripHtmlTags(html: string): string {
+  // 使用正則表達式移除所有 HTML 標籤
+  return html.replace(/<[^>]*>/g, '');
+}
+
 export function KnowledgeLearningChat() {
   const [, params] = useRoute("/student/knowledge-learning/:category");
   const category = params?.category || "";
@@ -204,7 +210,7 @@ export function KnowledgeLearningChat() {
                             {msg.sources && msg.sources.length > 0 && (
                               <div className="space-y-2">
                                 <p className="text-sm font-medium text-muted-foreground">
-                                  參考來源：
+                                  📚 參考來源（共 {msg.sources.length} 個知識片段）：
                                 </p>
                                 {msg.sources.map((source, sourceIndex) => (
                                   <Card key={sourceIndex} className="bg-card/50">
@@ -212,17 +218,23 @@ export function KnowledgeLearningChat() {
                                       <div className="flex items-start gap-2">
                                         <FileText className="w-4 h-4 mt-0.5 text-primary" />
                                         <div className="flex-1 min-w-0">
-                                          <div className="flex items-center gap-2 mb-1">
+                                          <div className="flex items-center gap-2 mb-1 flex-wrap">
                                             <Badge variant="outline" className="text-xs">
                                               來源 {sourceIndex + 1}
                                             </Badge>
-                                            <span className="text-sm font-medium truncate">
-                                              {source.documentTitle}
-                                            </span>
+                                            <Badge variant="secondary" className="text-xs">
+                                              相似度: {(source.similarity * 100).toFixed(0)}%
+                                            </Badge>
+                                            <Badge variant="secondary" className="text-xs">
+                                              片段 #{source.chunkIndex}
+                                            </Badge>
                                           </div>
-                                          <p className="text-xs text-muted-foreground line-clamp-2">
-                                            {source.chunkText}
-                                          </p>
+                                          <span className="text-sm font-medium truncate block mb-1">
+                                            {source.documentTitle}
+                                          </span>
+                          <p className="text-xs text-muted-foreground line-clamp-3">
+                            {stripHtmlTags(source.chunkText)}
+                          </p>
                                         </div>
                                       </div>
                                     </CardHeader>

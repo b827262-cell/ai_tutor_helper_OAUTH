@@ -1,0 +1,17 @@
+{
+  "query": "SELECT id, documentId, documentTitle, category, uploadBatchId FROM knowledge_chunks WHERE category IS NULL OR category = '' LIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, documentId, documentTitle, category, uploadBatchId FROM knowledge_chunks WHERE category IS NULL OR category = '' LIMIT 5;",
+  "rows": [
+    {
+      "id": "180001",
+      "documentId": "doc1",
+      "documentTitle": "測試文檔",
+      "category": "NULL",
+      "uploadBatchId": "test_batch_1"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tdocumentId\tdocumentTitle\tcategory\tuploadBatchId\n180001\tdoc1\t測試文檔\tNULL\ttest_batch_1\n",
+  "stderr": "",
+  "execution_time_ms": 1613
+}

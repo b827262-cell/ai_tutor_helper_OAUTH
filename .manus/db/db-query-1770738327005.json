@@ -1,0 +1,21 @@
+{
+  "query": "SELECT id, role, content, sources, createdAt FROM knowledge_learning_messages WHERE content LIKE '%規劃是行動的藍圖%' LIMIT 1;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, role, content, sources, createdAt FROM knowledge_learning_messages WHERE content LIKE '%規劃是行動的藍圖%' LIMIT 1;",
+  "rows": [],
+  "messages": [
+    "30\tassistant\t同學你好！很高興能協助你學習。",
+    "根據你提供的知識庫內容，目前沒有直接定義「規劃」是什麼的內容。",
+    "不過，從知識庫中提到「**規劃是行動的藍圖，為組織的未來指引方向**」[來源 1]，我們可以理解到：",
+    "*   **規劃是一種藍圖**：它就像一份地圖或設計圖，描繪了我們想要達成的目標和路徑。",
+    "*   **規劃是為了行動**：它的目的是指導我們接下來的實際行動。",
+    "*   **規劃指引方向**：它幫助組織（或個人）明確未來的目標和前進的方向。",
+    "所以，簡單來說，**規劃就是為未來的行動設定目標、制定策略和安排步驟的過程，它為我們指明了前進的方向。**",
+    "**進一步思考：**",
+    "*   你認為為什麼規劃會被形容為「行動的藍圖」呢？",
+    "*   如果沒有規劃，你覺得行動可能會遇到什麼困難？",
+    "鼓勵你繼續探索，如果你還有其他關於規劃或相關概念的問題，隨時都可以提出喔！\tNULL\t2026-02-10 15:39:39"
+  ],
+  "stdout": "id\trole\tcontent\tsources\tcreatedAt\n30\tassistant\t同學你好！很高興能協助你學習。\n\n根據你提供的知識庫內容，目前沒有直接定義「規劃」是什麼的內容。\n\n不過，從知識庫中提到「**規劃是行動的藍圖，為組織的未來指引方向**」[來源 1]，我們可以理解到：\n\n*   **規劃是一種藍圖**：它就像一份地圖或設計圖，描繪了我們想要達成的目標和路徑。\n*   **規劃是為了行動**：它的目的是指導我們接下來的實際行動。\n*   **規劃指引方向**：它幫助組織（或個人）明確未來的目標和前進的方向。\n\n所以，簡單來說，**規劃就是為未來的行動設定目標、制定策略和安排步驟的過程，它為我們指明了前進的方向。**\n\n**進一步思考：**\n*   你認為為什麼規劃會被形容為「行動的藍圖」呢？\n*   如果沒有規劃，你覺得行動可能會遇到什麼困難？\n\n鼓勵你繼續探索，如果你還有其他關於規劃或相關概念的問題，隨時都可以提出喔！\tNULL\t2026-02-10 15:39:39\n",
+  "stderr": "",
+  "execution_time_ms": 1540
+}

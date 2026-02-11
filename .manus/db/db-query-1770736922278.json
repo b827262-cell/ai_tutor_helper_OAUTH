@@ -1,0 +1,83 @@
+{
+  "query": "\nSELECT id, userId, category, documentTitle, chunkIndex, LEFT(chunkText, 100) as preview, createdAt\nFROM knowledge_chunks\nORDER BY createdAt DESC\nLIMIT 10;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute \nSELECT id, userId, category, documentTitle, chunkIndex, LEFT(chunkText, 100) as preview, createdAt\nFROM knowledge_chunks\nORDER BY createdAt DESC\nLIMIT 10;\n",
+  "rows": [
+    {
+      "id": "180001",
+      "userId": "1",
+      "category": "NULL",
+      "documentTitle": "測試文檔",
+      "chunkIndex": "0",
+      "preview": "這是關於民法的測試內容，包含重要的法律概念。",
+      "createdAt": "2026-02-10 07:22:54"
+    },
+    {
+      "id": "90717",
+      "userId": "1",
+      "category": "管理學",
+      "documentTitle": "管理學(115第二回)蘇威泰老師",
+      "chunkIndex": "326",
+      "preview": "境友善效益,以滿足具有環保意識的消費者需求,並提升企業社會責任形象的行銷模式。</td></tr><tr><td>善因行銷<br>(Cause-Related Marketing)</td><td>企",
+      "createdAt": "2026-02-08 16:45:04"
+    },
+    {
+      "id": "90716",
+      "userId": "1",
+      "category": "管理學",
+      "documentTitle": "管理學(115第二回)蘇威泰老師",
+      "chunkIndex": "325",
+      "preview": "一種績效導向的行銷模式,品牌商(廣告主)與推廣者(聯盟夥伴,如內容網站、部落客、KOL)合作,推廣者在其平台上宣傳品牌商的產品或服務,並透過專屬的追蹤連結引導用戶至品牌商網站完成特定行動(通常是購買)",
+      "createdAt": "2026-02-08 16:45:04"
+    },
+    {
+      "id": "90710",
+      "userId": "1",
+      "category": "管理學",
+      "documentTitle": "管理學(115第二回)蘇威泰老師",
+      "chunkIndex": "319",
+      "preview": "sociation)</td><td>指消費者透過品牌而產生的聯想。</td></tr><tr><td>其他品牌專有資產</td><td>如專利、商標等。</td></tr></tbody></tab",
+      "createdAt": "2026-02-08 16:45:04"
+    },
+    {
+      "id": "90712",
+      "userId": "1",
+      "category": "管理學",
+      "documentTitle": "管理學(115第二回)蘇威泰老師",
+      "chunkIndex": "321",
+      "preview": "<br>(Digital Marketing)</td><td>利用所有數位設備和技術(包括線上線下渠道)進行的行銷活動,範圍廣泛,旨在推廣產品、服務或品牌。</td></tr><tr><td>網路行",
+      "createdAt": "2026-02-08 16:45:04"
+    },
+    {
+      "id": "90711",
+      "userId": "1",
+      "category": "管理學",
+      "documentTitle": "管理學(115第二回)蘇威泰老師",
+      "chunkIndex": "320",
+      "preview": "extension)</td><td>1. 使用現有品牌(母品牌, parent brand)推出新產品<br>(1) 產品線延伸(line extension)：母品牌在某一產品品類內進行延伸<br",
+      "createdAt": "2026-02-08 16:45:04"
+    }
+  ],
+  "messages": [
+    "90713\t1\t管理學\t管理學(115第二回)蘇威泰老師\t322\ttr>",
+    "   </thead>",
+    "   <tbody>",
+    "    <tr>",
+    "     <td>",
+    "      人本行銷 (Human-centric Marketing)",
+    "     </td>",
+    "     <\t2026-02-08 16:45:04",
+    "90714\t1\t管理學\t管理學(115第二回)蘇威泰老師\t323\t<td>",
+    "      企業與在特定社群或領域具有相當影響力的人物(如關鍵意見領袖 KOL、網路紅人、部落客)合作,利用其公信力、專業知識或粉絲基礎來推廣品牌、產品或服務的行銷策略。",
+    "     </td\t2026-02-08 16:45:04",
+    "90709\t1\t管理學\t管理學(115第二回)蘇威泰老師\t318\t益(Brand Equity)",
+    "## 一、品牌(brand)的定義：",
+    "是產品的一個名稱、語詞、記號、表徵、設計或者以上幾種之組合，它用來辨認某一個或某一組商品或服務，以和競爭者有別。",
+    "## 二、\t2026-02-08 16:45:04",
+    "90715\t1\t管理學\t管理學(115第二回)蘇威泰老師\t324\t地整合並協調各種傳播工具(如廣告、公關、促銷、直效行銷、數位行銷等)與資源,以確保向目標受眾傳遞清晰、一致且具說服力的品牌訊息,從而產生最大化的溝通效果與實質行銷效益。",
+    "     </td>",
+    "    \t2026-02-08 16:45:04"
+  ],
+  "stdout": "id\tuserId\tcategory\tdocumentTitle\tchunkIndex\tpreview\tcreatedAt\n180001\t1\tNULL\t測試文檔\t0\t這是關於民法的測試內容，包含重要的法律概念。\t2026-02-10 07:22:54\n90717\t1\t管理學\t管理學(115第二回)蘇威泰老師\t326\t境友善效益,以滿足具有環保意識的消費者需求,並提升企業社會責任形象的行銷模式。</td></tr><tr><td>善因行銷<br>(Cause-Related Marketing)</td><td>企\t2026-02-08 16:45:04\n90713\t1\t管理學\t管理學(115第二回)蘇威泰老師\t322\ttr>\n   </thead>\n   <tbody>\n    <tr>\n     <td>\n      人本行銷 (Human-centric Marketing)\n     </td>\n     <\t2026-02-08 16:45:04\n90716\t1\t管理學\t管理學(115第二回)蘇威泰老師\t325\t一種績效導向的行銷模式,品牌商(廣告主)與推廣者(聯盟夥伴,如內容網站、部落客、KOL)合作,推廣者在其平台上宣傳品牌商的產品或服務,並透過專屬的追蹤連結引導用戶至品牌商網站完成特定行動(通常是購買)\t2026-02-08 16:45:04\n90714\t1\t管理學\t管理學(115第二回)蘇威泰老師\t323\t<td>\n      企業與在特定社群或領域具有相當影響力的人物(如關鍵意見領袖 KOL、網路紅人、部落客)合作,利用其公信力、專業知識或粉絲基礎來推廣品牌、產品或服務的行銷策略。\n     </td\t2026-02-08 16:45:04\n90710\t1\t管理學\t管理學(115第二回)蘇威泰老師\t319\tsociation)</td><td>指消費者透過品牌而產生的聯想。</td></tr><tr><td>其他品牌專有資產</td><td>如專利、商標等。</td></tr></tbody></tab\t2026-02-08 16:45:04\n90709\t1\t管理學\t管理學(115第二回)蘇威泰老師\t318\t益(Brand Equity)\n\n## 一、品牌(brand)的定義：\n\n是產品的一個名稱、語詞、記號、表徵、設計或者以上幾種之組合，它用來辨認某一個或某一組商品或服務，以和競爭者有別。\n\n## 二、\t2026-02-08 16:45:04\n90715\t1\t管理學\t管理學(115第二回)蘇威泰老師\t324\t地整合並協調各種傳播工具(如廣告、公關、促銷、直效行銷、數位行銷等)與資源,以確保向目標受眾傳遞清晰、一致且具說服力的品牌訊息,從而產生最大化的溝通效果與實質行銷效益。\n     </td>\n    \t2026-02-08 16:45:04\n90712\t1\t管理學\t管理學(115第二回)蘇威泰老師\t321\t<br>(Digital Marketing)</td><td>利用所有數位設備和技術(包括線上線下渠道)進行的行銷活動,範圍廣泛,旨在推廣產品、服務或品牌。</td></tr><tr><td>網路行\t2026-02-08 16:45:04\n90711\t1\t管理學\t管理學(115第二回)蘇威泰老師\t320\textension)</td><td>1. 使用現有品牌(母品牌, parent brand)推出新產品<br>(1) 產品線延伸(line extension)：母品牌在某一產品品類內進行延伸<br\t2026-02-08 16:45:04\n",
+  "stderr": "",
+  "execution_time_ms": 1600
+}

@@ -6969,6 +6969,18 @@ export async function getKnowledgeChunksByCategoryId(
 export async function getKnowledgeCategoriesWithDocuments(userId: number) {
   const database = await getDb();
   
+  // 獲取所有分類資料（從 pdfCategories 表）
+  const allCategories = await database
+    .select()
+    .from(pdfCategories)
+    .where(eq(pdfCategories.isActive, "true"));
+  
+  // 建立分類名稱到分類資料的映射
+  const categoryDataMap = new Map<string, typeof allCategories[0]>();
+  for (const cat of allCategories) {
+    categoryDataMap.set(cat.displayName, cat);
+  }
+  
   // 獲取所有不同的 category 值（從 knowledgeChunks 表）
   const chunks = await database
     .select({
@@ -7012,15 +7024,20 @@ export async function getKnowledgeCategoriesWithDocuments(userId: number) {
   }
   
   // 轉換為陣列並計算文檔數量
-  const categories = Array.from(categoryMap.values()).map((cat) => ({
-    id: cat.name, // 使用 category 名稱作為 ID
-    name: cat.name,
-    displayName: cat.name,
-    description: `${cat.name}相關知識庫`,
-    color: getColorForCategory(cat.name),
-    documentCount: cat.uploadBatchIds.size, // 使用 uploadBatchId 的數量作為文檔數
-    lastUpdatedAt: cat.lastUpdatedAt,
-  }));
+  const categories = Array.from(categoryMap.values()).map((cat) => {
+    // 從 pdfCategories 表中獲取分類資料
+    const categoryData = categoryDataMap.get(cat.name);
+    
+    return {
+      id: categoryData?.id || 0, // 使用真實的 ID，如果沒有則使用 0（表示未在 pdfCategories 表中）
+      name: categoryData?.name || cat.name,
+      displayName: categoryData?.displayName || cat.name,
+      description: categoryData?.description || `${cat.name}相關知識庫`,
+      color: categoryData?.color || getColorForCategory(cat.name),
+      documentCount: cat.uploadBatchIds.size, // 使用 uploadBatchId 的數量作為文檔數
+      lastUpdatedAt: cat.lastUpdatedAt,
+    };
+  });
   
   // 按最後更新時間排序
   return categories.sort((a, b) => 
@@ -7198,6 +7215,9 @@ export async function searchKnowledgeByCategory(
 }>> {
   const db = await getDb();
   
+  console.log("\n========== RAG 向量搜尋開始 ==========");
+  console.log(`[搜尋參數] 用戶 ID: ${userId}, 分類: "${category}", 查詢: "${query}"`);
+  
   // 獲取該分類下的所有 chunks
   const chunks = await db
     .select()
@@ -7209,29 +7229,48 @@ export async function searchKnowledgeByCategory(
       )
     );
   
+  console.log(`[資料庫狀態] 找到 ${chunks.length} 個知識片段`);
+  
   if (chunks.length === 0) {
+    console.log("[搜尋結果] 沒有找到任何知識片段");
+    console.log("========================================\n");
     return [];
   }
   
   // 簡單的文字相似度計算（基於關鍵字匹配）
   // 在生產環境中，應該使用向量嵌入和餘弦相似度
   const queryLower = query.toLowerCase();
-  const queryKeywords = queryLower.split(/\s+/).filter(k => k.length > 1);
+  
+  // 改進的分詞邏輯：支援中文
+  // 移除所有標點符號和問號，然後提取 2-4 字的子字串
+  const cleanQuery = queryLower.replace(/[\s\?\!\。\,\，\？\！\、\；\：\「\」\『\』\（\）\(\)]/g, '');
+  const queryKeywords = new Set<string>();
+  
+  // 提取 2-4 字的子字串作為關鍵字
+  for (let len = 2; len <= Math.min(4, cleanQuery.length); len++) {
+    for (let i = 0; i <= cleanQuery.length - len; i++) {
+      const substring = cleanQuery.substring(i, i + len);
+      queryKeywords.add(substring);
+    }
+  }
+  
+  const keywordsArray = Array.from(queryKeywords);
+  console.log(`[關鍵字提取] 從查詢「${query}」中提取了 ${keywordsArray.length} 個關鍵字:`, keywordsArray.slice(0, 20));
   
   const chunksWithSimilarity = chunks.map(chunk => {
     const textLower = chunk.chunkText.toLowerCase();
     
     // 計算關鍵字匹配數量
     let matchCount = 0;
-    for (const keyword of queryKeywords) {
+    for (const keyword of keywordsArray) {
       if (textLower.includes(keyword)) {
         matchCount++;
       }
     }
     
     // 計算相似度分數（0-1）
-    const similarity = queryKeywords.length > 0 
-      ? matchCount / queryKeywords.length 
+    const similarity = keywordsArray.length > 0 
+      ? matchCount / keywordsArray.length 
       : 0;
     
     return {
@@ -7244,8 +7283,21 @@ export async function searchKnowledgeByCategory(
   });
   
   // 按相似度排序並返回前 topK 個
-  return chunksWithSimilarity
-    .filter(c => c.similarity > 0)
+  // 設置最低相似度門檻，過濾掉相似度過低的片段
+  const SIMILARITY_THRESHOLD = 0.3; // 30%
+  const results = chunksWithSimilarity
+    .filter(c => c.similarity >= SIMILARITY_THRESHOLD)
     .sort((a, b) => b.similarity - a.similarity)
     .slice(0, topK);
+  
+  console.log(`[搜尋結果] 找到 ${results.length} 個相關片段（Top ${topK}）`);
+  results.forEach((result, index) => {
+    console.log(`\n  [${index + 1}] 相似度: ${(result.similarity * 100).toFixed(1)}%`);
+    console.log(`      文檔: ${result.documentTitle}`);
+    console.log(`      片段索引: ${result.chunkIndex}`);
+    console.log(`      內容預覽: ${result.chunkText.substring(0, 100)}...`);
+  });
+  console.log("========================================\n");
+  
+  return results;
 }

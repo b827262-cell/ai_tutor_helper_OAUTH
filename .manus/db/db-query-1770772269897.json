@@ -1,0 +1,59 @@
+{
+  "query": "SELECT id, name, displayName, description, color FROM pdf_categories ORDER BY id;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, name, displayName, description, color FROM pdf_categories ORDER BY id;",
+  "rows": [
+    {
+      "id": "1",
+      "name": "law",
+      "displayName": "法律",
+      "description": "法律相關教材",
+      "color": "#3b82f6"
+    },
+    {
+      "id": "2",
+      "name": "accounting",
+      "displayName": "會計",
+      "description": "會計相關教材",
+      "color": "#10b981"
+    },
+    {
+      "id": "3",
+      "name": "math",
+      "displayName": "數理",
+      "description": "數學和理科相關教材",
+      "color": "#f59e0b"
+    },
+    {
+      "id": "4",
+      "name": "medical",
+      "displayName": "醫護",
+      "description": "醫學和護理相關教材",
+      "color": "#ef4444"
+    },
+    {
+      "id": "5",
+      "name": "other",
+      "displayName": "其他",
+      "description": "其他類型教材",
+      "color": "#6b7280"
+    },
+    {
+      "id": "30001",
+      "name": "Management",
+      "displayName": "管理學",
+      "description": "",
+      "color": "#6b7280"
+    },
+    {
+      "id": "60001",
+      "name": "status",
+      "displayName": "統計",
+      "description": "統計",
+      "color": "#6b7280"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tname\tdisplayName\tdescription\tcolor\n1\tlaw\t法律\t法律相關教材\t#3b82f6\n2\taccounting\t會計\t會計相關教材\t#10b981\n3\tmath\t數理\t數學和理科相關教材\t#f59e0b\n4\tmedical\t醫護\t醫學和護理相關教材\t#ef4444\n5\tother\t其他\t其他類型教材\t#6b7280\n30001\tManagement\t管理學\t\t#6b7280\n60001\tstatus\t統計\t統計\t#6b7280\n",
+  "stderr": "",
+  "execution_time_ms": 1596
+}

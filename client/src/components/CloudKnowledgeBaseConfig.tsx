@@ -262,13 +262,14 @@ export function CloudKnowledgeBaseConfig() {
     }
 
     if (isEditingCategory && selectedCategory) {
-      updateCategoryMutation.mutate({
+      const updateData = {
         id: selectedCategory.id,
         name: categoryName,
         displayName: categoryDisplayName,
         description: categoryDescription,
         color: categoryColor,
-      });
+      };
+      updateCategoryMutation.mutate(updateData);
     } else {
       createCategoryMutation.mutate({
         name: categoryName,

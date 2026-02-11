@@ -1,0 +1,9 @@
+{
+  "query": "\nSELECT id, userId, category, documentTitle, chunkIndex, LEFT(chunkText, 100) as preview\nFROM knowledge_chunks\nWHERE category LIKE '%會計%'\nLIMIT 10;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute \nSELECT id, userId, category, documentTitle, chunkIndex, LEFT(chunkText, 100) as preview\nFROM knowledge_chunks\nWHERE category LIKE '%會計%'\nLIMIT 10;\n",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1595
+}

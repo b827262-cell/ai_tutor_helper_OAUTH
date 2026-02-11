@@ -1,0 +1,27 @@
+{
+  "query": "SELECT * FROM knowledge_chunks WHERE category IS NULL OR category = '' LIMIT 1;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT * FROM knowledge_chunks WHERE category IS NULL OR category = '' LIMIT 1;",
+  "rows": [
+    {
+      "id": "180001",
+      "userId": "1",
+      "documentId": "doc1",
+      "documentTitle": "測試文檔",
+      "documentType": "NULL",
+      "chunkText": "這是關於民法的測試內容，包含重要的法律概念。",
+      "chunkIndex": "0",
+      "chunkHash": "NULL",
+      "embedding": "",
+      "embeddingModel": "NULL",
+      "metadata": "NULL",
+      "uploadBatchId": "test_batch_1",
+      "createdAt": "2026-02-10 07:22:54",
+      "category": "NULL",
+      "tags": "NULL"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tuserId\tdocumentId\tdocumentTitle\tdocumentType\tchunkText\tchunkIndex\tchunkHash\tembedding\tembeddingModel\tmetadata\tuploadBatchId\tcreatedAt\tcategory\ttags\n180001\t1\tdoc1\t測試文檔\tNULL\t這是關於民法的測試內容，包含重要的法律概念。\t0\tNULL\t\tNULL\tNULL\ttest_batch_1\t2026-02-10 07:22:54\tNULL\tNULL\n",
+  "stderr": "",
+  "execution_time_ms": 1865
+}

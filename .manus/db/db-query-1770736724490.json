@@ -1,0 +1,37 @@
+{
+  "query": "\nSELECT id, sessionId, role, LEFT(content, 100) as content_preview, sources, createdAt \nFROM knowledge_learning_messages \nORDER BY createdAt DESC \nLIMIT 5;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute \nSELECT id, sessionId, role, LEFT(content, 100) as content_preview, sources, createdAt \nFROM knowledge_learning_messages \nORDER BY createdAt DESC \nLIMIT 5;\n",
+  "rows": [
+    {
+      "id": "13",
+      "sessionId": "2",
+      "role": "user",
+      "content_preview": "會計有哪些基本原則？",
+      "sources": "NULL",
+      "createdAt": "2026-02-10 15:16:49"
+    },
+    {
+      "id": "11",
+      "sessionId": "2",
+      "role": "user",
+      "content_preview": "會計的主要功能是什麼？",
+      "sources": "NULL",
+      "createdAt": "2026-02-10 15:13:17"
+    }
+  ],
+  "messages": [
+    "14\t2\tassistant\t你好！很高興能協助你學習會計知識。",
+    "根據提供的知識庫內容，會計有幾個重要的基本原則或假設，這些原則構成了會計記錄和報告的基礎 [來源 1]。",
+    "這些基本原則包括：",
+    "1.  **企業個體假設 (Bu\tNULL\t2026-02-10 15:16:57",
+    "12\t2\tassistant\t同學你好！會計的主要功能可以歸納為以下幾點：",
+    "1.  **記錄與分類**：會計系統會詳細記錄企業的所有經濟活動和交易，並將這些交易按照性質進行分類 [來源 1]。這就像是企業的日記，把每天發生的財務\tNULL\t2026-02-10 15:13:25",
+    "10\t4\tassistant\t同學你好！很高興能協助你學習。",
+    "根據我們知識庫的內容，管理的本質與意義可以從以下幾個方面來理解：",
+    "**管理的本質：一個過程與活動**",
+    "管理的本質是一個「過程」和「活動」的總和 [來源 1, 來源\tNULL\t2026-02-10 15:12:07"
+  ],
+  "stdout": "id\tsessionId\trole\tcontent_preview\tsources\tcreatedAt\n14\t2\tassistant\t你好！很高興能協助你學習會計知識。\n\n根據提供的知識庫內容，會計有幾個重要的基本原則或假設，這些原則構成了會計記錄和報告的基礎 [來源 1]。\n\n這些基本原則包括：\n\n1.  **企業個體假設 (Bu\tNULL\t2026-02-10 15:16:57\n13\t2\tuser\t會計有哪些基本原則？\tNULL\t2026-02-10 15:16:49\n12\t2\tassistant\t同學你好！會計的主要功能可以歸納為以下幾點：\n\n1.  **記錄與分類**：會計系統會詳細記錄企業的所有經濟活動和交易，並將這些交易按照性質進行分類 [來源 1]。這就像是企業的日記，把每天發生的財務\tNULL\t2026-02-10 15:13:25\n11\t2\tuser\t會計的主要功能是什麼？\tNULL\t2026-02-10 15:13:17\n10\t4\tassistant\t同學你好！很高興能協助你學習。\n\n根據我們知識庫的內容，管理的本質與意義可以從以下幾個方面來理解：\n\n**管理的本質：一個過程與活動**\n\n管理的本質是一個「過程」和「活動」的總和 [來源 1, 來源\tNULL\t2026-02-10 15:12:07\n",
+  "stderr": "",
+  "execution_time_ms": 1518
+}

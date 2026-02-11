@@ -1,0 +1,18 @@
+{
+  "query": "\nSELECT category, COUNT(*) as count\nFROM knowledge_chunks\nGROUP BY category\nORDER BY count DESC;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute \nSELECT category, COUNT(*) as count\nFROM knowledge_chunks\nGROUP BY category\nORDER BY count DESC;\n",
+  "rows": [
+    {
+      "category": "管理學",
+      "count": "734"
+    },
+    {
+      "category": "NULL",
+      "count": "1"
+    }
+  ],
+  "messages": [],
+  "stdout": "category\tcount\n管理學\t734\nNULL\t1\n",
+  "stderr": "",
+  "execution_time_ms": 1597
+}
