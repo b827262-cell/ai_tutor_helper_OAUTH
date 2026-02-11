@@ -3,7 +3,7 @@ import { Link, useParams } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { BookOpen, ArrowLeft, Loader2, Target, TrendingUp } from "lucide-react";
+import { BookOpen, ArrowLeft, Loader2, Target, TrendingUp, CheckCircle2, Circle, PlayCircle, Award, FileQuestion } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 
 export function GuidedLearning() {
@@ -13,18 +13,33 @@ export function GuidedLearning() {
   
   const [outline, setOutline] = useState<any>(null);
   const [category, setCategory] = useState<any>(null);
+  const [progressMap, setProgressMap] = useState<Record<number, any>>({});
+  
+  // 查詢學習進度
+  const { data: progressData } = trpc.knowledgeLearning.getLearningProgress.useQuery(
+    { categoryId },
+    { enabled: !!categoryId && !!outline }
+  );
   
   // 生成學習大綱 mutation
   const generateOutlineMutation = trpc.knowledgeLearning.generateLearningOutline.useMutation({
     onSuccess: (data) => {
       setOutline(data.outline);
       setCategory(data.category);
-
     },
     onError: (error) => {
       alert(`生成大綱失敗：${error.message}`);
     },
   });
+  
+  // 更新進度映射
+  if (progressData && Object.keys(progressMap).length === 0) {
+    const map: Record<number, any> = {};
+    progressData.progress.forEach((p: any) => {
+      map[p.chapterIndex] = p;
+    });
+    setProgressMap(map);
+  }
   
   const handleGenerateOutline = () => {
     generateOutlineMutation.mutate({ categoryId });
@@ -114,7 +129,7 @@ export function GuidedLearning() {
           </Card>
         ) : (
           <div className="space-y-6">
-            {/* 分類資訊 */}
+            {/* 分類資訊和學習統計 */}
             <Card className="bg-gradient-to-br from-primary/5 via-background to-background border-primary/20">
               <CardHeader>
                 <CardTitle className="text-2xl">
@@ -126,6 +141,32 @@ export function GuidedLearning() {
                   </CardDescription>
                 )}
               </CardHeader>
+              {progressData && (
+                <CardContent>
+                  <div className="flex items-center gap-6">
+                    <div className="flex items-center gap-2">
+                      <Award className="w-5 h-5 text-primary" />
+                      <div>
+                        <p className="text-sm text-muted-foreground">完成章節</p>
+                        <p className="text-lg font-bold">
+                          {progressData.stats.completedChapters} / {outline.length}
+                        </p>
+                      </div>
+                    </div>
+                    {progressData.stats.averageScore > 0 && (
+                      <div className="flex items-center gap-2">
+                        <Target className="w-5 h-5 text-primary" />
+                        <div>
+                          <p className="text-sm text-muted-foreground">平均分數</p>
+                          <p className="text-lg font-bold">
+                            {progressData.stats.averageScore.toFixed(1)} 分
+                          </p>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </CardContent>
+              )}
             </Card>
             
             {/* 學習大綱 */}
@@ -144,6 +185,27 @@ export function GuidedLearning() {
                             <Badge className={getDifficultyColor(chapter.difficulty)}>
                               {getDifficultyLabel(chapter.difficulty)}
                             </Badge>
+                            {progressMap[index] && (
+                              <Badge
+                                className={
+                                  progressMap[index].status === "completed"
+                                    ? "bg-green-500/10 text-green-700 border-green-500/20"
+                                    : progressMap[index].status === "in_progress"
+                                    ? "bg-blue-500/10 text-blue-700 border-blue-500/20"
+                                    : "bg-gray-500/10 text-gray-700 border-gray-500/20"
+                                }
+                              >
+                                {progressMap[index].status === "completed" && (
+                                  <><CheckCircle2 className="w-3 h-3 mr-1" />已完成</>
+                                )}
+                                {progressMap[index].status === "in_progress" && (
+                                  <><PlayCircle className="w-3 h-3 mr-1" />進行中</>
+                                )}
+                                {progressMap[index].status === "not_started" && (
+                                  <><Circle className="w-3 h-3 mr-1" />未開始</>
+                                )}
+                              </Badge>
+                            )}
                           </div>
                           <CardTitle className="text-xl mb-2">
                             {chapter.title}
@@ -171,13 +233,21 @@ export function GuidedLearning() {
                           </ul>
                         </div>
                         
-                        {/* 開始學習按鈕 */}
-                        <Link href={`/student/knowledge-learning/chapter/${categoryId}/${index}/${encodeURIComponent(chapter.title)}`}>
-                          <Button className="w-full" variant="outline">
-                            <BookOpen className="w-4 h-4 mr-2" />
-                            開始學習
-                          </Button>
-                        </Link>
+                        {/* 功能按鈕 */}
+                        <div className="grid grid-cols-2 gap-2">
+                          <Link href={`/student/knowledge-learning/chapter/${categoryId}/${index}/${encodeURIComponent(chapter.title)}`}>
+                            <Button className="w-full" variant="outline">
+                              <BookOpen className="w-4 h-4 mr-2" />
+                              開始學習
+                            </Button>
+                          </Link>
+                          <Link href={`/student/knowledge-learning/quiz/${categoryId}/${index}/${encodeURIComponent(chapter.title)}`}>
+                            <Button className="w-full" variant="outline">
+                              <FileQuestion className="w-4 h-4 mr-2" />
+                              練習測驗
+                            </Button>
+                          </Link>
+                        </div>
                       </div>
                     </CardContent>
                   </Card>

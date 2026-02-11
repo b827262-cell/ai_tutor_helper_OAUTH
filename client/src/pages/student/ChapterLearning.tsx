@@ -4,7 +4,7 @@ import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Card } from "@/components/ui/card";
-import { ArrowLeft, Send, CheckCircle, BookOpen, Loader2 } from "lucide-react";
+import { ArrowLeft, Send, CheckCircle, BookOpen, Loader2, FileQuestion } from "lucide-react";
 import { Streamdown } from "streamdown";
 
 export default function ChapterLearning() {
@@ -147,14 +147,23 @@ export default function ChapterLearning() {
                 <h1 className="text-lg font-semibold">{chapterTitle}</h1>
               </div>
             </div>
-            <Button
-              onClick={handleCompleteChapter}
-              disabled={!progressId || updateStatusMutation.isPending}
-              className="bg-green-600 hover:bg-green-700"
-            >
-              <CheckCircle className="h-4 w-4 mr-2" />
-              完成章節
-            </Button>
+            <div className="flex gap-2">
+              <Button
+                onClick={() => setLocation(`/student/knowledge-learning/quiz/${categoryId}/${chapterIndex}/${encodeURIComponent(chapterTitle)}`)}
+                variant="outline"
+              >
+                <FileQuestion className="h-4 w-4 mr-2" />
+                開始測驗
+              </Button>
+              <Button
+                onClick={handleCompleteChapter}
+                disabled={!progressId || updateStatusMutation.isPending}
+                className="bg-green-600 hover:bg-green-700"
+              >
+                <CheckCircle className="h-4 w-4 mr-2" />
+                完成章節
+              </Button>
+            </div>
           </div>
         </div>
       </div>
