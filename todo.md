@@ -1767,3 +1767,51 @@ AssertionError: SRE module mismatch
   - 用戶在編輯對話框中修改描述，點擊「保存」後顯示「分類已更新」，但資料庫中的描述沒有更新
   - 前端顯示成功訊息，但後端 API 可能沒有被正確調用
   - 需要檢查前端 mutation 的參數傳遞和後端 API 的執行邏輯
+
+
+---
+
+## 🔥🔥🔥 緊急修復（2026-02-11）：沙盒重置後重新實作 AI 智能課堂
+
+### 問題描述
+沙盒重置後，專案恢復到檢查點 `fdeee89e`，但這個檢查點不包含「AI 智能課堂」功能，導致用戶訪問 `/student/guided-learning/30001` 時出現 404 錯誤。
+
+### 實作步驟
+- [x] 更新 KnowledgeLearning.tsx，加入理念說明和模式選擇
+- [x] 實作後端 API：generateLearningOutline（生成學習大綱）
+- [x] 新增 db.getKnowledgeChunksByCategory 函數
+- [x] 創建 GuidedLearning.tsx 頁面（顯示學習大綱）
+- [x] 在 App.tsx 中註冊 /student/guided-learning/:id 路由
+- [ ] 修復查詢邏輯（確保能正確查詢分類下的知識庫內容）
+- [ ] 測試功能並保存檢查點
+
+
+---
+
+## 🔥🔥🔥 最新完成（2026-02-11）：AI 智能課堂（引導學習模式）
+
+### 功能描述
+將「知識庫學習」改造為「AI 智能課堂」，實作結構化引導學習模式：
+- **理念說明**：蘇格拉底式教學法 + 費曼學習法
+- **兩種學習模式**：引導學習（結構化教學）vs 自由提問（知識檢索）
+- **學習大綱生成**：AI 根據知識庫內容自動生成學習路徑
+
+### 實作步驟
+- [x] 更新 KnowledgeLearning.tsx，加入理念說明和模式選擇
+- [x] 實作後端 API：generateLearningOutline（生成學習大綱）
+- [x] 新增 db.getKnowledgeChunksByCategory 函數
+- [x] 創建 GuidedLearning.tsx 頁面（顯示學習大綱）
+- [x] 在 App.tsx 中註冊 /student/guided-learning/:id 路由
+- [x] 修復查詢邏輯（使用 displayName 而不是 name）
+- [x] 修復資料庫數據（將 NULL category 更新為「管理學」）
+- [x] 測試功能並保存檢查點
+
+### 技術細節
+- 後端 API：使用 invokeLLM 生成學習大綱（JSON Schema 結構化輸出）
+- 資料庫查詢：根據分類的 displayName 查詢 knowledge_chunks 表
+- 學習大綱格式：包含章節標題、描述、學習目標、難度等級
+
+### 待實作功能（下一階段）
+- [ ] 互動式教學對話：點擊章節後，AI 逐步講解並提問
+- [ ] 學習進度追蹤：記錄學生學到哪裡，顯示完成度
+- [ ] 練習題生成：根據學習內容自動生成測驗題

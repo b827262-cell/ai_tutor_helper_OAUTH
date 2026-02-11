@@ -1,0 +1,49 @@
+{
+  "query": "SELECT * FROM knowledge_upload_history ORDER BY createdAt DESC LIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT * FROM knowledge_upload_history ORDER BY createdAt DESC LIMIT 5;",
+  "rows": [
+    {
+      "id": "180005",
+      "userId": "1",
+      "uploadBatchId": "3e4d6f0d-fcd4-4181-b63b-64050017c9e5",
+      "documentId": "3e4d6f0d-fcd4-4181-b63b-64050017c9e5",
+      "documentTitle": "管理學第二回(115年)蘇威泰",
+      "categoryId": "30001",
+      "chunksCount": "333",
+      "totalSize": "NULL",
+      "status": "success",
+      "errorMessage": "NULL",
+      "createdAt": "2026-02-11 07:52:14"
+    },
+    {
+      "id": "180003",
+      "userId": "1",
+      "uploadBatchId": "a507c209-771d-4c63-a21f-390743b33a49",
+      "documentId": "a507c209-771d-4c63-a21f-390743b33a49",
+      "documentTitle": "管理學第一回(115年)蘇威泰",
+      "categoryId": "30001",
+      "chunksCount": "287",
+      "totalSize": "NULL",
+      "status": "success",
+      "errorMessage": "NULL",
+      "createdAt": "2026-02-11 07:50:59"
+    },
+    {
+      "id": "180002",
+      "userId": "1",
+      "uploadBatchId": "23a39522-e00a-4753-9b15-f48eb152aaa0",
+      "documentId": "23a39522-e00a-4753-9b15-f48eb152aaa0",
+      "documentTitle": "（邀黃詩淳+張國韋邵軒磊）法律科技產品應用調查v2.pdf",
+      "categoryId": "1",
+      "chunksCount": "17",
+      "totalSize": "NULL",
+      "status": "success",
+      "errorMessage": "NULL",
+      "createdAt": "2026-02-11 07:49:04"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tuserId\tuploadBatchId\tdocumentId\tdocumentTitle\tcategoryId\tchunksCount\ttotalSize\tstatus\terrorMessage\tcreatedAt\n180005\t1\t3e4d6f0d-fcd4-4181-b63b-64050017c9e5\t3e4d6f0d-fcd4-4181-b63b-64050017c9e5\t管理學第二回(115年)蘇威泰\t30001\t333\tNULL\tsuccess\tNULL\t2026-02-11 07:52:14\n180003\t1\ta507c209-771d-4c63-a21f-390743b33a49\ta507c209-771d-4c63-a21f-390743b33a49\t管理學第一回(115年)蘇威泰\t30001\t287\tNULL\tsuccess\tNULL\t2026-02-11 07:50:59\n180002\t1\t23a39522-e00a-4753-9b15-f48eb152aaa0\t23a39522-e00a-4753-9b15-f48eb152aaa0\t（邀黃詩淳+張國韋邵軒磊）法律科技產品應用調查v2.pdf\t1\t17\tNULL\tsuccess\tNULL\t2026-02-11 07:49:04\n",
+  "stderr": "",
+  "execution_time_ms": 1619
+}

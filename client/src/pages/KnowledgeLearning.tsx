@@ -2,7 +2,7 @@ import { Link } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { BookOpen, ArrowLeft, FileText, Calendar } from "lucide-react";
+import { BookOpen, ArrowLeft, FileText, Calendar, GraduationCap, MessageSquare, Lightbulb } from "lucide-react";
 
 export function KnowledgeLearning() {
   // 獲取類科列表
@@ -22,20 +22,67 @@ export function KnowledgeLearning() {
           </Link>
           <div className="flex items-center gap-3">
             <div className="p-3 bg-primary/10 rounded-lg">
-              <BookOpen className="w-6 h-6 text-primary" />
+              <GraduationCap className="w-6 h-6 text-primary" />
             </div>
             <div>
-              <h1 className="text-3xl font-bold">知識庫學習</h1>
+              <h1 className="text-3xl font-bold">AI 智能課堂</h1>
               <p className="text-muted-foreground mt-1">
-                選擇類科，開始 AI 引導式學習之旅
+                你的個人化學習夥伴
               </p>
             </div>
           </div>
         </div>
       </div>
 
-      {/* 類科列表 */}
+      {/* 理念說明 */}
       <div className="container py-8">
+        <Card className="bg-gradient-to-br from-primary/5 via-background to-background border-primary/20">
+          <CardHeader>
+            <div className="flex items-center gap-2">
+              <Lightbulb className="w-5 h-5 text-primary" />
+              <CardTitle>學習理念</CardTitle>
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <p className="text-muted-foreground leading-relaxed">
+              這不只是一個知識檢索工具，而是一位智能導師。我們相信，真正的學習不是被動地接收資訊，而是透過結構化引導和互動式提問，深入理解每個概念。
+            </p>
+            
+            <div className="grid md:grid-cols-2 gap-4 mt-6">
+              <div className="p-4 bg-card rounded-lg border">
+                <div className="flex items-center gap-2 mb-2">
+                  <BookOpen className="w-5 h-5 text-primary" />
+                  <h3 className="font-semibold">📚 引導學習模式</h3>
+                </div>
+                <p className="text-sm text-muted-foreground">
+                  AI 會根據知識庫內容，為你規劃完整的學習路徑，從基礎到進階循序漸進，並透過提問引導你思考。
+                </p>
+              </div>
+              
+              <div className="p-4 bg-card rounded-lg border">
+                <div className="flex items-center gap-2 mb-2">
+                  <MessageSquare className="w-5 h-5 text-primary" />
+                  <h3 className="font-semibold">💬 自由提問模式</h3>
+                </div>
+                <p className="text-sm text-muted-foreground">
+                  快速檢索特定問題，適合複習或查詢特定知識點。
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-4 p-4 bg-muted/50 rounded-lg">
+              <p className="text-sm text-muted-foreground">
+                <strong>教學方法：</strong>我們採用「蘇格拉底式教學法」，不直接給答案，而是透過提問引導你思考。同時結合「費曼學習法」，要求你用自己的話解釋概念，確保真正理解而非死記硬背。
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* 類科列表 */}
+      <div className="container pb-8">
+        <h2 className="text-2xl font-bold mb-6">選擇學習主題</h2>
+        
         {isLoading ? (
           <div className="text-center py-12 text-muted-foreground">
             載入中...
@@ -60,7 +107,7 @@ export function KnowledgeLearning() {
             {categories.map((category) => (
               <Card
                 key={category.id}
-                className="hover:shadow-lg transition-shadow cursor-pointer group"
+                className="hover:shadow-lg transition-shadow group"
               >
                 <CardHeader>
                   <div className="flex items-start justify-between">
@@ -69,7 +116,7 @@ export function KnowledgeLearning() {
                         className="w-3 h-3 rounded-full"
                         style={{ backgroundColor: category.color || "#3b82f6" }}
                       />
-                      <CardTitle className="text-xl group-hover:text-primary transition-colors">
+                      <CardTitle className="text-xl">
                         {category.displayName || category.name}
                       </CardTitle>
                     </div>
@@ -96,13 +143,21 @@ export function KnowledgeLearning() {
                       </div>
                     </div>
 
-                    {/* 開始學習按鈕 */}
-                    <Link href={`/student/knowledge-learning/${category.id}`}>
-                      <Button className="w-full" size="lg">
-                        <BookOpen className="w-4 h-4 mr-2" />
-                        開始學習
-                      </Button>
-                    </Link>
+                    {/* 學習模式按鈕 */}
+                    <div className="grid grid-cols-2 gap-2">
+                      <Link href={`/student/guided-learning/${category.id}`}>
+                        <Button variant="default" size="sm" className="w-full">
+                          <BookOpen className="w-4 h-4 mr-1" />
+                          引導學習
+                        </Button>
+                      </Link>
+                      <Link href={`/student/knowledge-learning/${category.id}`}>
+                        <Button variant="outline" size="sm" className="w-full">
+                          <MessageSquare className="w-4 h-4 mr-1" />
+                          自由提問
+                        </Button>
+                      </Link>
+                    </div>
                   </div>
                 </CardContent>
               </Card>

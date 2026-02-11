@@ -1,0 +1,221 @@
+import { useState } from "react";
+import { Link, useParams } from "wouter";
+import { trpc } from "@/lib/trpc";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { BookOpen, ArrowLeft, Loader2, Target, TrendingUp } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+
+export function GuidedLearning() {
+  const params = useParams();
+  const categoryId = parseInt(params.id || "0");
+
+  
+  const [outline, setOutline] = useState<any>(null);
+  const [category, setCategory] = useState<any>(null);
+  
+  // 生成學習大綱 mutation
+  const generateOutlineMutation = trpc.knowledgeLearning.generateLearningOutline.useMutation({
+    onSuccess: (data) => {
+      setOutline(data.outline);
+      setCategory(data.category);
+
+    },
+    onError: (error) => {
+      alert(`生成大綱失敗：${error.message}`);
+    },
+  });
+  
+  const handleGenerateOutline = () => {
+    generateOutlineMutation.mutate({ categoryId });
+  };
+  
+  const getDifficultyColor = (difficulty: string) => {
+    switch (difficulty) {
+      case "beginner":
+        return "bg-green-500/10 text-green-700 border-green-500/20";
+      case "intermediate":
+        return "bg-yellow-500/10 text-yellow-700 border-yellow-500/20";
+      case "advanced":
+        return "bg-red-500/10 text-red-700 border-red-500/20";
+      default:
+        return "bg-gray-500/10 text-gray-700 border-gray-500/20";
+    }
+  };
+  
+  const getDifficultyLabel = (difficulty: string) => {
+    switch (difficulty) {
+      case "beginner":
+        return "基礎";
+      case "intermediate":
+        return "進階";
+      case "advanced":
+        return "高級";
+      default:
+        return difficulty;
+    }
+  };
+  
+  return (
+    <div className="min-h-screen bg-background">
+      {/* 頁面標題 */}
+      <div className="border-b bg-card">
+        <div className="container py-6">
+          <Link href="/student/knowledge-learning">
+            <Button variant="ghost" size="sm" className="mb-4">
+              <ArrowLeft className="w-4 h-4 mr-2" />
+              返回課堂首頁
+            </Button>
+          </Link>
+          <div className="flex items-center gap-3">
+            <div className="p-3 bg-primary/10 rounded-lg">
+              <BookOpen className="w-6 h-6 text-primary" />
+            </div>
+            <div>
+              <h1 className="text-3xl font-bold">引導學習模式</h1>
+              <p className="text-muted-foreground mt-1">
+                AI 為你規劃的結構化學習路徑
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+      
+      {/* 主要內容 */}
+      <div className="container py-8">
+        {!outline ? (
+          <Card>
+            <CardHeader>
+              <CardTitle>開始你的學習之旅</CardTitle>
+              <CardDescription>
+                點擊下方按鈕，AI 將根據知識庫內容為你生成一個完整的學習大綱，從基礎到進階循序漸進。
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <Button
+                onClick={handleGenerateOutline}
+                disabled={generateOutlineMutation.isPending}
+                size="lg"
+                className="w-full sm:w-auto"
+              >
+                {generateOutlineMutation.isPending ? (
+                  <>
+                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                    AI 正在生成大綱...
+                  </>
+                ) : (
+                  <>
+                    <TrendingUp className="w-4 h-4 mr-2" />
+                    生成學習大綱
+                  </>
+                )}
+              </Button>
+            </CardContent>
+          </Card>
+        ) : (
+          <div className="space-y-6">
+            {/* 分類資訊 */}
+            <Card className="bg-gradient-to-br from-primary/5 via-background to-background border-primary/20">
+              <CardHeader>
+                <CardTitle className="text-2xl">
+                  {category?.displayName || category?.name}
+                </CardTitle>
+                {category?.description && (
+                  <CardDescription className="text-base">
+                    {category.description}
+                  </CardDescription>
+                )}
+              </CardHeader>
+            </Card>
+            
+            {/* 學習大綱 */}
+            <div className="space-y-4">
+              <h2 className="text-xl font-bold">學習路徑</h2>
+              <div className="grid gap-4">
+                {outline.map((chapter: any, index: number) => (
+                  <Card key={chapter.id} className="hover:shadow-lg transition-shadow">
+                    <CardHeader>
+                      <div className="flex items-start justify-between">
+                        <div className="flex-1">
+                          <div className="flex items-center gap-3 mb-2">
+                            <Badge variant="outline" className="text-sm">
+                              第 {index + 1} 章
+                            </Badge>
+                            <Badge className={getDifficultyColor(chapter.difficulty)}>
+                              {getDifficultyLabel(chapter.difficulty)}
+                            </Badge>
+                          </div>
+                          <CardTitle className="text-xl mb-2">
+                            {chapter.title}
+                          </CardTitle>
+                          <CardDescription className="text-base">
+                            {chapter.description}
+                          </CardDescription>
+                        </div>
+                      </div>
+                    </CardHeader>
+                    <CardContent>
+                      <div className="space-y-3">
+                        {/* 學習目標 */}
+                        <div>
+                          <div className="flex items-center gap-2 mb-2">
+                            <Target className="w-4 h-4 text-primary" />
+                            <span className="font-semibold text-sm">學習目標</span>
+                          </div>
+                          <ul className="space-y-1 ml-6">
+                            {chapter.learningGoals.map((goal: string, goalIndex: number) => (
+                              <li key={goalIndex} className="text-sm text-muted-foreground list-disc">
+                                {goal}
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                        
+                        {/* 開始學習按鈕 */}
+                        <Button className="w-full" variant="outline" disabled>
+                          <BookOpen className="w-4 h-4 mr-2" />
+                          開始學習（開發中）
+                        </Button>
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            </div>
+            
+            {/* 重新生成按鈕 */}
+            <Card>
+              <CardContent className="py-6">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="font-medium">不滿意當前的學習路徑？</p>
+                    <p className="text-sm text-muted-foreground">
+                      點擊右側按鈕重新生成大綱
+                    </p>
+                  </div>
+                  <Button
+                    onClick={handleGenerateOutline}
+                    disabled={generateOutlineMutation.isPending}
+                    variant="outline"
+                  >
+                    {generateOutlineMutation.isPending ? (
+                      <>
+                        <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                        生成中...
+                      </>
+                    ) : (
+                      <>
+                        <TrendingUp className="w-4 h-4 mr-2" />
+                        重新生成
+                      </>
+                    )}
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

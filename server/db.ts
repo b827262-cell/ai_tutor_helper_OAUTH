@@ -6920,6 +6920,24 @@ export async function deleteKnowledgeUploadHistory(id: number) {
 /**
  * 獲取分類下的所有文檔片段
  */
+/**
+ * 獲取分類下的所有文檔片段（根據分類名稱）
+ */
+export async function getKnowledgeChunksByCategory(
+  categoryName: string
+): Promise<KnowledgeChunk[]> {
+  const db = await getDb();
+  
+  // 直接查詢 knowledgeChunks 表中 category 欄位等於 categoryName 的所有 chunks
+  const chunks = await db
+    .select()
+    .from(knowledgeChunks)
+    .where(eq(knowledgeChunks.category, categoryName))
+    .orderBy(desc(knowledgeChunks.createdAt));
+  
+  return chunks;
+}
+
 export async function getKnowledgeChunksByCategoryId(
   userId: number,
   categoryId: number

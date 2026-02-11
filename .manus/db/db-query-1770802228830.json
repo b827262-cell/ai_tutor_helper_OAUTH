@@ -1,0 +1,22 @@
+{
+  "query": "SELECT * FROM pdf_categories WHERE id = 30001;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT * FROM pdf_categories WHERE id = 30001;",
+  "rows": [
+    {
+      "id": "30001",
+      "name": "Management",
+      "displayName": "管理學",
+      "description": "管理學相關知識庫",
+      "color": "#6b7280",
+      "icon": "NULL",
+      "displayOrder": "6",
+      "isActive": "true",
+      "createdAt": "2026-01-23 10:00:48",
+      "updatedAt": "2026-02-11 06:47:59"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tname\tdisplayName\tdescription\tcolor\ticon\tdisplayOrder\tisActive\tcreatedAt\tupdatedAt\n30001\tManagement\t管理學\t管理學相關知識庫\t#6b7280\tNULL\t6\ttrue\t2026-01-23 10:00:48\t2026-02-11 06:47:59\n",
+  "stderr": "",
+  "execution_time_ms": 1606
+}

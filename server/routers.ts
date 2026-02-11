@@ -7746,6 +7746,127 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
         await db.clearKnowledgeLearningSession(input.sessionId);
         return { success: true };
       }),
+    
+    // 生成學習大綱（引導學習模式）
+    generateLearningOutline: protectedProcedure
+      .input(z.object({
+        categoryId: z.number(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        // 獲取分類資訊
+        const category = await db.getPdfCategoryById(input.categoryId);
+        if (!category) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "找不到該分類",
+          });
+        }
+        
+        // 獲取該分類下的所有知識庫內容
+        // 使用 displayName 來查詢，因為 knowledge_chunks 表中的 category 欄位儲存的是 displayName
+        const chunks = await db.getKnowledgeChunksByCategory(category.displayName || category.name);
+        
+        if (chunks.length === 0) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "該分類下沒有知識庫內容",
+          });
+        }
+        
+        // 提取所有文本內容（最多 50 個 chunks）
+        const sampleChunks = chunks.slice(0, 50);
+        const contentSummary = sampleChunks
+          .map((chunk, index) => `[Chunk ${index + 1}] ${chunk.chunkText.substring(0, 500)}`)
+          .join("\n\n");
+        
+        // 調用 LLM 生成學習大綱
+        const systemPrompt = `你是一個 AI 教育專家，擅長設計結構化的學習路徑。
+
+請根據以下知識庫內容，為「${category.displayName || category.name}」生成一個完整的學習大綱。
+
+**要求：**
+1. 大綱應該包含 5-8 個章節
+2. 每個章節應該有：
+   - 標題（簡潔有力）
+   - 描述（100-150 字）
+   - 學習目標（3-5 個重點）
+   - 難度等級（beginner, intermediate, advanced）
+3. 章節應該從基礎到進階循序漸進
+4. **必須返回 JSON 格式**，結構如下：
+
+\`\`\`json
+{
+  "outline": [
+    {
+      "id": 1,
+      "title": "章節標題",
+      "description": "章節描述",
+      "learningGoals": ["目標 1", "目標 2", "目標 3"],
+      "difficulty": "beginner"
+    }
+  ]
+}
+\`\`\`
+
+**知識庫內容：**
+${contentSummary}`;
+        
+        const llmResponse = await invokeLLM({
+          messages: [
+            { role: "system", content: systemPrompt },
+            { role: "user", content: `請為「${category.displayName || category.name}」生成學習大綱。` },
+          ],
+          response_format: {
+            type: "json_schema",
+            json_schema: {
+              name: "learning_outline",
+              strict: true,
+              schema: {
+                type: "object",
+                properties: {
+                  outline: {
+                    type: "array",
+                    items: {
+                      type: "object",
+                      properties: {
+                        id: { type: "number" },
+                        title: { type: "string" },
+                        description: { type: "string" },
+                        learningGoals: {
+                          type: "array",
+                          items: { type: "string" },
+                        },
+                        difficulty: {
+                          type: "string",
+                          enum: ["beginner", "intermediate", "advanced"],
+                        },
+                      },
+                      required: ["id", "title", "description", "learningGoals", "difficulty"],
+                      additionalProperties: false,
+                    },
+                  },
+                },
+                required: ["outline"],
+                additionalProperties: false,
+              },
+            },
+          },
+        });
+        
+        const responseText = llmResponse.choices[0].message.content || "{}";
+        const outlineData = JSON.parse(responseText);
+        
+        return {
+          success: true,
+          outline: outlineData.outline,
+          category: {
+            id: category.id,
+            name: category.name,
+            displayName: category.displayName,
+            description: category.description,
+          },
+        };
+      }),
   }),
 });
 export type AppRouter = typeof appRouter;
