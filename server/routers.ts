@@ -6876,17 +6876,20 @@ ${pdf.extractedContent.substring(0, 3000)}
     createCategory: protectedProcedure
       .input(z.object({
         name: z.string(),
+        displayName: z.string(),
         description: z.string().optional(),
+        color: z.string().optional(),
         keywords: z.array(z.string()).optional(),
       }))
       .mutation(async ({ ctx, input }) => {
-        const categoryId = await db.createKnowledgeBaseCategory({
-          userId: ctx.user.id,
+        const result = await db.createPdfCategory({
           name: input.name,
+          displayName: input.displayName,
           description: input.description || null,
+          color: input.color || '#3b82f6',
           keywords: input.keywords ? JSON.stringify(input.keywords) : null,
         });
-        return { success: true, categoryId };
+        return { success: true, categoryId: result.id };
       }),
     
     // 更新分類
@@ -6894,17 +6897,21 @@ ${pdf.extractedContent.substring(0, 3000)}
       .input(z.object({
         id: z.number(),
         name: z.string().optional(),
+        displayName: z.string().optional(),
         description: z.string().optional(),
+        color: z.string().optional(),
         keywords: z.array(z.string()).optional(),
       }))
       .mutation(async ({ ctx, input }) => {
         const { id, ...updateData } = input;
         const data: any = {};
         if (updateData.name) data.name = updateData.name;
+        if (updateData.displayName) data.displayName = updateData.displayName;
         if (updateData.description !== undefined) data.description = updateData.description;
+        if (updateData.color) data.color = updateData.color;
         if (updateData.keywords) data.keywords = JSON.stringify(updateData.keywords);
         
-        await db.updateKnowledgeBaseCategory(id, data);
+        await db.updatePdfCategory(id, data);
         return { success: true };
       }),
     
@@ -6914,7 +6921,7 @@ ${pdf.extractedContent.substring(0, 3000)}
         id: z.number(),
       }))
       .mutation(async ({ ctx, input }) => {
-        await db.deleteKnowledgeBaseCategory(input.id);
+        await db.deletePdfCategory(input.id);
         return { success: true };
       }),
     

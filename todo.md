@@ -1757,3 +1757,13 @@ AssertionError: SRE module mismatch
   - 修復了 ID 類型問題，確保 ID 始終是 number 類型
   - 問題根源：listCategories API 從 knowledgeChunks 表統計分類，動態生成描述，而 updateCategory API 更新 pdfCategories 表，兩個 API 操作不同的資料來源
   - 解決方案：修改 getKnowledgeCategoriesWithDocuments 函式，從 pdfCategories 表讀取描述欄位
+
+
+---
+
+## 🔥🔥 新問題（2026-02-11）：知識庫分類描述修改保存失敗
+
+- [ ] 修復知識庫分類編輯功能，確保描述欄位的修改能夠成功保存到資料庫
+  - 用戶在編輯對話框中修改描述，點擊「保存」後顯示「分類已更新」，但資料庫中的描述沒有更新
+  - 前端顯示成功訊息，但後端 API 可能沒有被正確調用
+  - 需要檢查前端 mutation 的參數傳遞和後端 API 的執行邏輯

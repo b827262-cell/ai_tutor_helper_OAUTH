@@ -172,13 +172,15 @@ export function CloudKnowledgeBaseConfig() {
 
   // 更新分類 mutation
   const updateCategoryMutation = trpc.cloudKnowledgeBase.updateCategory.useMutation({
-    onSuccess: () => {
+    onSuccess: (data) => {
+      console.log('[updateCategoryMutation] onSuccess called, data:', data);
       toast.success("分類更新成功");
       setIsCategoryDialogOpen(false);
       refetchCategories();
       resetCategoryForm();
     },
     onError: (error) => {
+      console.log('[updateCategoryMutation] onError called, error:', error);
       toast.error(`更新失敗：${error.message}`);
     },
   });
@@ -269,6 +271,9 @@ export function CloudKnowledgeBaseConfig() {
         description: categoryDescription,
         color: categoryColor,
       };
+      console.log('[handleSaveCategory] updateData:', updateData);
+      console.log('[handleSaveCategory] isEditingCategory:', isEditingCategory);
+      console.log('[handleSaveCategory] selectedCategory:', selectedCategory);
       updateCategoryMutation.mutate(updateData);
     } else {
       createCategoryMutation.mutate({
