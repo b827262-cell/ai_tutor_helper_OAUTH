@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Link, useParams } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -33,13 +33,15 @@ export function GuidedLearning() {
   });
   
   // 更新進度映射
-  if (progressData && Object.keys(progressMap).length === 0) {
-    const map: Record<number, any> = {};
-    progressData.progress.forEach((p: any) => {
-      map[p.chapterIndex] = p;
-    });
-    setProgressMap(map);
-  }
+  useEffect(() => {
+    if (progressData) {
+      const map: Record<number, any> = {};
+      progressData.progress.forEach((p: any) => {
+        map[p.chapterIndex] = p;
+      });
+      setProgressMap(map);
+    }
+  }, [progressData]);
   
   const handleGenerateOutline = () => {
     generateOutlineMutation.mutate({ categoryId });

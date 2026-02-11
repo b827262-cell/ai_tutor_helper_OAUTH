@@ -1935,3 +1935,28 @@ AssertionError: SRE module mismatch
 - 對話模式：使用 SSE 流式回應，AI 採用蘇格拉底式提問（引導而非直接回答）
 - 進度追蹤：記錄每個章節的學習狀態（未開始、學習中、已完成）
 - 練習題：使用 LLM 生成選擇題或問答題，支援即時批改和反饋
+
+
+## 🔥🔥🔥 緊急修復（2026-02-11）：修復 GuidedLearning.tsx 無限渲染錯誤
+
+### 問題描述
+GuidedLearning.tsx 中的進度映射更新邏輯導致無限循環渲染，錯誤訊息：「Too many re-renders. React limits the number of renders to prevent an infinite loop.」
+
+### 修復步驟
+- [x] 將進度映射更新邏輯移到 useEffect 中
+- [x] 測試修復後的功能
+- [x] 創建 checkpoint 並交付
+
+### 技術細節
+問題代碼：
+```typescript
+if (progressData && Object.keys(progressMap).length === 0) {
+  const map: Record<number, any> = {};
+  progressData.progress.forEach((p: any) => {
+    map[p.chapterIndex] = p;
+  });
+  setProgressMap(map); // 這會觸發重新渲染，導致無限循環
+}
+```
+
+修復方案：使用 useEffect 監聽 progressData 變化，並在 effect 中更新 progressMap。
