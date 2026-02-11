@@ -2013,3 +2013,43 @@ if (progressData && Object.keys(progressMap).length === 0) {
 - **之前**：每次進入都需要等待 15 秒生成大綱
 - **現在**：第一次生成後，之後進入立即顯示，節省大量時間和 API 調用
 
+
+
+## 🔥🔥🔥 緊急修復（2026-02-11）：修復練習題生成功能無法載入的問題
+
+### 問題描述
+用戶點擊「練習測驗」按鈕後，頁面顯示「無法載入練習題」。
+
+### 實作步驟
+- [ ] 檢查後端 generateQuiz API 的錯誤日誌
+- [ ] 檢查前端 ChapterQuiz.tsx 的 API 調用
+- [ ] 修復 API 錯誤
+- [ ] 測試練習題生成功能
+- [ ] 創建 checkpoint 並交付
+
+
+
+## 🔥🔥🔥 緊急修復（2026-02-11）：修復練習題生成功能無法載入的問題
+
+### 問題描述
+用戶在練習測驗頁面顯示「無法載入練習題」，瀏覽器控制台顯示多個錯誤：
+1. MIME type 錯誤：Expected a JavaScript-or-Wasm module script but the server responded with a MIME type of "text/html"
+2. React 渲染錯誤：Objects are not valid as a React child (found: object with keys {key, text})
+3. 數據結構訪問錯誤：Cannot read properties of undefined (reading 'length')
+
+### 原因分析
+1. **後端 API 返回格式不匹配**：後端返回 `{ success: true, questions: [...] }`，前端期望 `{ quiz: [...] }`
+2. **前端數據結構訪問錯誤**：代碼中使用 `quiz.questions.map`，但 `quiz` 已經是問題數組
+3. **選項渲染錯誤**：直接渲染選項對象，而不是 `option.text`
+
+### 修復步驟
+- [x] 修復後端 API 返回格式（將 questions 改為 quiz）
+- [x] 修復前端數據結構訪問錯誤（將 quiz.questions 改為 quiz）
+- [x] 修復選項渲染錯誤（將 option 改為 option.text）
+- [ ] 修復提交答案功能（頁面沒有顯示評分結果）
+
+### 已完成的工作
+- ✅ 練習題可以正常生成和顯示
+- ✅ 選項選擇功能正常
+- ⏳ 提交評分功能需要進一步調試
+

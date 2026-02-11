@@ -64,12 +64,12 @@ export default function ChapterQuiz() {
   
   // 提交答案
   const handleSubmit = () => {
-    if (!quiz || Object.keys(answers).length !== quiz.questions.length) {
+    if (!quiz || Object.keys(answers).length !== quiz.length) {
       alert("請完成所有題目！");
       return;
     }
     
-    const userAnswers = quiz.questions.map((_: any, index: number) => answers[index]);
+    const userAnswers = quiz.map((_: any, index: number) => answers[index]);
     
     submitAnswersMutation.mutate({
       categoryId,
@@ -137,11 +137,11 @@ export default function ChapterQuiz() {
             <CardHeader>
               <CardTitle className="text-2xl">練習測驗</CardTitle>
               <p className="text-sm text-gray-600 mt-2">
-                共 {quiz.questions.length} 題，請選擇最合適的答案
+                共 {quiz.length} 題，請選擇最合適的答案
               </p>
             </CardHeader>
             <CardContent className="space-y-8 mt-4">
-              {quiz.questions.map((question: any, qIndex: number) => (
+              {quiz.map((question: any, qIndex: number) => (
                 <div key={qIndex} className="space-y-4">
                   <div className="flex items-start gap-3">
                     <Badge className="mt-1">{qIndex + 1}</Badge>
@@ -152,11 +152,11 @@ export default function ChapterQuiz() {
                     value={answers[qIndex]?.toString()}
                     onValueChange={(value) => handleAnswerChange(qIndex, parseInt(value))}
                   >
-                    {question.options.map((option: string, oIndex: number) => (
+                    {question.options.map((option: any, oIndex: number) => (
                       <div key={oIndex} className="flex items-center space-x-2 p-3 rounded-lg hover:bg-gray-50">
                         <RadioGroupItem value={oIndex.toString()} id={`q${qIndex}-o${oIndex}`} />
                         <Label htmlFor={`q${qIndex}-o${oIndex}`} className="flex-1 cursor-pointer">
-                          {option}
+                          {option.key}. {option.text}
                         </Label>
                       </div>
                     ))}
@@ -167,7 +167,7 @@ export default function ChapterQuiz() {
               <div className="flex justify-center pt-6">
                 <Button
                   onClick={handleSubmit}
-                  disabled={Object.keys(answers).length !== quiz.questions.length || submitAnswersMutation.isPending}
+                  disabled={Object.keys(answers).length !== quiz.length || submitAnswersMutation.isPending}
                   size="lg"
                   className="w-full sm:w-auto"
                 >
@@ -196,7 +196,7 @@ export default function ChapterQuiz() {
                   <p className="text-sm text-gray-600">你的分數</p>
                   <p className="text-4xl font-bold text-blue-600">{result.score} 分</p>
                   <p className="text-sm text-gray-600 mt-1">
-                    答對 {result.correctCount} / {quiz.questions.length} 題
+                    答對 {result.correctCount} / {quiz.length} 題
                   </p>
                   {result.passed && (
                     <Badge className="mt-2 bg-green-600">✓ 通過測驗</Badge>

@@ -8382,7 +8382,7 @@ ${contentSummary}`;
         
         return {
           success: true,
-          questions: quizData.questions,
+          quiz: quizData.questions,
         };
       }),
     
