@@ -98,6 +98,9 @@ import {
   InsertCloudKnowledgeBaseConfig,
   knowledgeChunks,
   KnowledgeChunk,
+  learningProgress,
+  LearningProgress,
+  InsertLearningProgress,
   knowledgeBaseCategories,
   KnowledgeBaseCategory,
   InsertKnowledgeBaseCategory,
@@ -7318,4 +7321,130 @@ export async function searchKnowledgeByCategory(
   console.log("========================================\n");
   
   return results;
+}
+
+// ==================== AI 智能課堂學習進度管理 ====================
+
+/**
+ * 獲取用戶在某個分類下的所有學習進度
+ */
+export async function getLearningProgressByCategory(
+  userId: number,
+  categoryId: number
+): Promise<LearningProgress[]> {
+  const db = await getDb();
+  return db
+    .select()
+    .from(learningProgress)
+    .where(
+      and(
+        eq(learningProgress.userId, userId),
+        eq(learningProgress.categoryId, categoryId)
+      )
+    )
+    .orderBy(learningProgress.chapterIndex);
+}
+
+/**
+ * 獲取或創建某個章節的學習進度記錄
+ */
+export async function getOrCreateChapterProgress(
+  userId: number,
+  categoryId: number,
+  chapterIndex: number,
+  chapterTitle: string
+): Promise<LearningProgress> {
+  const db = await getDb();
+  
+  // 先嘗試查詢現有記錄
+  const existing = await db
+    .select()
+    .from(learningProgress)
+    .where(
+      and(
+        eq(learningProgress.userId, userId),
+        eq(learningProgress.categoryId, categoryId),
+        eq(learningProgress.chapterIndex, chapterIndex)
+      )
+    )
+    .limit(1);
+  
+  if (existing.length > 0) {
+    return existing[0];
+  }
+  
+  // 如果不存在，創建新記錄
+  const [newProgress] = await db
+    .insert(learningProgress)
+    .values({
+      userId,
+      categoryId,
+      chapterIndex,
+      chapterTitle,
+      status: "not_started",
+      conversationData: null,
+      quizScore: null,
+      quizAttempts: 0,
+    });
+  
+  // 返回新創建的記錄
+  const [created] = await db
+    .select()
+    .from(learningProgress)
+    .where(eq(learningProgress.id, newProgress.insertId));
+  
+  return created;
+}
+
+/**
+ * 更新章節學習進度（對話記錄、狀態）
+ */
+export async function updateChapterProgress(
+  progressId: number,
+  updates: {
+    status?: "not_started" | "in_progress" | "completed";
+    conversationData?: any;
+    quizScore?: number;
+    quizAttempts?: number;
+  }
+): Promise<void> {
+  const db = await getDb();
+  await db
+    .update(learningProgress)
+    .set(updates)
+    .where(eq(learningProgress.id, progressId));
+}
+
+/**
+ * 獲取用戶的整體學習統計
+ */
+export async function getUserLearningStats(userId: number): Promise<{
+  totalChapters: number;
+  completedChapters: number;
+  inProgressChapters: number;
+  averageQuizScore: number;
+}> {
+  const db = await getDb();
+  
+  const allProgress = await db
+    .select()
+    .from(learningProgress)
+    .where(eq(learningProgress.userId, userId));
+  
+  const totalChapters = allProgress.length;
+  const completedChapters = allProgress.filter(p => p.status === "completed").length;
+  const inProgressChapters = allProgress.filter(p => p.status === "in_progress").length;
+  
+  // 計算平均測驗分數（只計算有分數的章節）
+  const chaptersWithScore = allProgress.filter(p => p.quizScore !== null);
+  const averageQuizScore = chaptersWithScore.length > 0
+    ? chaptersWithScore.reduce((sum, p) => sum + (p.quizScore || 0), 0) / chaptersWithScore.length
+    : 0;
+  
+  return {
+    totalChapters,
+    completedChapters,
+    inProgressChapters,
+    averageQuizScore: Math.round(averageQuizScore),
+  };
 }

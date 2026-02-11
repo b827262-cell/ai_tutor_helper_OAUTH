@@ -47,6 +47,29 @@ export const learningConversations = mysqlTable("learning_conversations", {
 export type LearningConversation = typeof learningConversations.$inferSelect;
 export type InsertLearningConversation = typeof learningConversations.$inferInsert;
 
+// ==================== AI 智能課堂學習進度表 ====================
+export const learningProgress = mysqlTable("learning_progress", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("userId").notNull(), // 學生 ID
+  categoryId: int("categoryId").notNull(), // 分類 ID
+  chapterIndex: int("chapterIndex").notNull(), // 章節索引
+  chapterTitle: varchar("chapterTitle", { length: 200 }).notNull(), // 章節標題
+  status: mysqlEnum("status", ["not_started", "in_progress", "completed"]).default("not_started").notNull(), // 學習狀態
+  conversationData: json("conversationData"), // 對話記錄（JSON 格式）
+  quizScore: int("quizScore"), // 練習題分數（0-100）
+  quizAttempts: int("quizAttempts").default(0), // 練習次數
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (table) => ({
+  userIdIdx: index("userId_idx").on(table.userId),
+  categoryIdIdx: index("categoryId_idx").on(table.categoryId),
+  statusIdx: index("status_idx").on(table.status),
+  uniqueUserChapter: index("unique_user_chapter").on(table.userId, table.categoryId, table.chapterIndex),
+}));
+
+export type LearningProgress = typeof learningProgress.$inferSelect;
+export type InsertLearningProgress = typeof learningProgress.$inferInsert;
+
 // ==================== 拆解日誌表 ====================
 export const extractionLogs = mysqlTable("extraction_logs", {
   id: int("id").autoincrement().primaryKey(),

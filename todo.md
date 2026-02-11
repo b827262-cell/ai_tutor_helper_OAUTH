@@ -352,6 +352,75 @@ Cannot find field. Invalid JSON payload received. Unknown name "parts" at 'conte
 
 ---
 
+## 🔥🔥🔥 最新需求（2026-02-11）：實作互動式教學對話、學習進度追蹤和練習題生成
+
+### 需求描述
+在 AI 智能課堂的引導學習模式中，實作三個進階功能：
+
+**1. 互動式教學對話（蘇格拉底式提問）**
+- 學生點擊章節後，AI 生成開場白並提出引導性問題
+- 學生回答後，AI 不直接給答案，而是透過提問引導思考
+- 對話歷史自動保存到 learning_progress 表
+- 支援 RAG 檢索，引用知識庫內容
+
+**2. 學習進度追蹤**
+- 記錄每個章節的學習狀態（not_started, in_progress, completed）
+- 顯示整體學習統計（完成章節數、平均分數）
+- 支援更新章節完成狀態
+
+**3. 練習題生成**
+- 根據章節內容生成 5-10 道選擇題
+- 支援提交答案並自動評分
+- 分數達 60 分以上自動標記章節為完成
+
+### 實作步驟
+
+**階段 1：設計資料庫 schema 和後端 API**
+- [x] 創建 learning_progress 表（userId, categoryId, chapterIndex, chapterTitle, status, conversationData, quizScore, quizAttempts）
+- [x] 實作資料庫操作函數（getLearningProgressByCategory, getOrCreateChapterProgress, updateChapterProgress, getUserLearningStats）
+- [x] 實作後端 API：startChapterLearning（開始學習章節）
+- [x] 實作後端 API：continueDialogue（繼續對話）
+- [x] 實作後端 API：getLearningProgress（獲取學習進度）
+- [x] 實作後端 API：updateChapterStatus（更新章節狀態）
+- [x] 實作後端 API：generateQuiz（生成練習題）
+- [x] 實作後端 API：submitQuizAnswers（提交答案並評分）
+
+**階段 2：實作前端對話頁面**
+- [x] 創建 ChapterLearning.tsx（章節學習頁面）
+- [x] 顯示對話歷史（AI 提問 → 學生回答 → AI 反饋）
+- [x] 實作輸入框和發送按鈕
+- [x] 顯示來源標註（引用的知識庫內容）
+- [x] 實作「完成章節」按鈕
+- [x] 修改 GuidedLearning.tsx，將「開始學習」按鈕改為可點擊
+- [x] 更新 App.tsx 路由配置
+
+**階段 3：實作學習進度頁面**
+- [ ] 修改 GuidedLearning.tsx，顯示學習進度
+- [ ] 顯示每個章節的狀態圖示（未開始、進行中、已完成）
+- [ ] 顯示整體學習統計
+- [ ] 點擊章節進入對話頁面
+
+**階段 4：實作練習題功能**
+- [ ] 創建 ChapterQuiz.tsx（章節測驗頁面）
+- [ ] 顯示練習題列表（題目、選項）
+- [ ] 實作答案選擇功能
+- [ ] 實作提交按鈕並顯示分數
+- [ ] 顯示解析（正確答案和說明）
+
+**階段 5：測試驗證並交付結果**
+- [ ] 測試互動式教學對話功能
+- [ ] 測試學習進度追蹤功能
+- [ ] 測試練習題生成和評分功能
+- [ ] 創建 checkpoint 並交付
+
+### 技術細節
+- 資料庫：learning_progress 表（記錄學習進度和對話歷史）
+- 後端：使用 tRPC 實作 API，整合 RAG 檢索和 LLM 生成
+- 前端：使用 React + TypeScript + shadcn/ui
+- AI 教學：採用蘇格拉底式提問法，不直接給答案
+
+---
+
 ## 其他歷史需求
 
 （省略其他已完成或待處理的需求...）
@@ -1815,3 +1884,52 @@ AssertionError: SRE module mismatch
 - [ ] 互動式教學對話：點擊章節後，AI 逐步講解並提問
 - [ ] 學習進度追蹤：記錄學生學到哪裡，顯示完成度
 - [ ] 練習題生成：根據學習內容自動生成測驗題
+
+
+---
+
+## 🔥🔥🔥 最新需求（2026-02-11）：完善 AI 智能課堂功能
+
+### 功能描述
+在現有的「AI 智能課堂」基礎上，實作完整的引導學習體驗：
+1. **互動式教學對話**：點擊章節後，AI 逐步講解並透過提問引導學生思考
+2. **學習進度追蹤**：記錄學生完成了哪些章節，顯示學習完成度
+3. **練習題生成**：根據學習內容自動生成測驗題，鞏固知識
+
+### 實作步驟
+
+**階段 1：實作互動式教學對話**
+- [ ] 設計資料庫 schema（learning_progress 表）
+- [ ] 實作後端 API：開始學習章節（創建對話記錄）
+- [ ] 實作後端 API：蘇格拉底式教學對話（流式回應）
+- [ ] 創建 ChapterLearning.tsx 頁面（互動式教學）
+- [ ] 實作對話介面（支援流式回應）
+- [ ] 實作 AI 提問引導邏輯（不直接給答案）
+- [ ] 在 App.tsx 中註冊路由
+
+**階段 2：實作學習進度追蹤**
+- [ ] 實作後端 API：記錄章節完成狀態
+- [ ] 實作後端 API：查詢學習進度
+- [ ] 在學習大綱頁面顯示完成度（進度條、百分比）
+- [ ] 實作「繼續學習」功能（跳轉到未完成的章節）
+- [ ] 在智能專區首頁顯示學習統計
+
+**階段 3：實作練習題生成**
+- [ ] 實作後端 API：根據章節內容生成練習題
+- [ ] 創建 ChapterQuiz.tsx 頁面（練習題介面）
+- [ ] 實作題目顯示和答題功能
+- [ ] 實作答案檢查和即時反饋
+- [ ] 實作練習結果統計（正確率、錯題列表）
+- [ ] 在章節學習完成後提示進行練習
+
+**階段 4：測試驗證並交付結果**
+- [ ] 測試互動式教學對話功能
+- [ ] 測試學習進度追蹤功能
+- [ ] 測試練習題生成功能
+- [ ] 創建 checkpoint 並交付
+
+### 技術細節
+- 資料庫：learning_progress 表（user_id, category_id, chapter_index, status, conversation_data, quiz_score, created_at, updated_at）
+- 對話模式：使用 SSE 流式回應，AI 採用蘇格拉底式提問（引導而非直接回答）
+- 進度追蹤：記錄每個章節的學習狀態（未開始、學習中、已完成）
+- 練習題：使用 LLM 生成選擇題或問答題，支援即時批改和反饋

@@ -7867,6 +7867,414 @@ ${contentSummary}`;
           },
         };
       }),
+    
+    // ==================== 互動式教學對話 ====================
+    
+    // 開始學習某個章節
+    startChapterLearning: protectedProcedure
+      .input(z.object({
+        categoryId: z.number(),
+        chapterIndex: z.number(),
+        chapterTitle: z.string(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        const { categoryId, chapterIndex, chapterTitle } = input;
+        
+        // 獲取或創建學習進度記錄
+        const progress = await db.getOrCreateChapterProgress(
+          ctx.user.id,
+          categoryId,
+          chapterIndex,
+          chapterTitle
+        );
+        
+        // 如果是第一次學習，更新狀態為 in_progress
+        if (progress.status === "not_started") {
+          await db.updateChapterProgress(progress.id, {
+            status: "in_progress",
+          });
+        }
+        
+        // 獲取該分類下的知識庫內容
+        const category = await db.getPdfCategoryById(categoryId);
+        if (!category) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "找不到該分類",
+          });
+        }
+        
+        const chunks = await db.getKnowledgeChunksByCategory(category.displayName || category.name);
+        
+        // 提取部分內容作為上下文
+        const sampleChunks = chunks.slice(0, 20);
+        const contentSummary = sampleChunks
+          .map((chunk, index) => `[內容 ${index + 1}] ${chunk.chunkText.substring(0, 300)}`)
+          .join("\n\n");
+        
+        // 生成開場白（蘇格拉底式提問）
+        const systemPrompt = `你是一個 AI 教學助教，採用蘇格拉底式教學法（Socratic Method）引導學生學習。
+
+**教學理念：**
+1. **不直接給答案**，而是透過提問引導學生思考
+2. **循序漸進**，從簡單的概念開始，逐步深入
+3. **鼓勵學生表達**，讓學生說出自己的理解
+4. **及時反饋**，肯定正確的想法，糾正錯誤的理解
+5. **引用知識庫內容**，使用 [內容 N] 標註來源
+
+**當前章節：** ${chapterTitle}
+
+**知識庫內容：**
+${contentSummary}
+
+**你的任務：**
+請為這個章節設計一個開場白，包含：
+1. 簡短的章節介紹（50-80 字）
+2. 一個引導性的問題，讓學生開始思考
+3. 鼓勵學生回答這個問題`;
+        
+        const llmResponse = await invokeLLM({
+          messages: [
+            { role: "system", content: systemPrompt },
+            { role: "user", content: `請為章節「${chapterTitle}」設計開場白。` },
+          ],
+        });
+        
+        const openingMessage = llmResponse.choices[0].message.content || "歡迎開始學習！";
+        
+        // 初始化對話記錄
+        const conversationData = [
+          {
+            role: "assistant",
+            content: openingMessage,
+            timestamp: Date.now(),
+          },
+        ];
+        
+        // 更新進度記錄
+        await db.updateChapterProgress(progress.id, {
+          conversationData,
+        });
+        
+        return {
+          success: true,
+          progressId: progress.id,
+          openingMessage,
+        };
+      }),
+    
+    // 繼續對話（學生回答 → AI 反饋）
+    continueDialogue: protectedProcedure
+      .input(z.object({
+        progressId: z.number(),
+        categoryId: z.number(),
+        message: z.string(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        const { progressId, categoryId, message } = input;
+        
+        // 獲取學習進度記錄
+        const progressRecords = await db.getLearningProgressByCategory(ctx.user.id, categoryId);
+        const progress = progressRecords.find(p => p.id === progressId);
+        
+        if (!progress) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "找不到學習進度記錄",
+          });
+        }
+        
+        // 獲取對話歷史
+        const conversationData = (progress.conversationData as any) || [];
+        
+        // 添加學生訊息
+        conversationData.push({
+          role: "user",
+          content: message,
+          timestamp: Date.now(),
+        });
+        
+        // 獲取該分類下的知識庫內容
+        const category = await db.getPdfCategoryById(categoryId);
+        if (!category) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "找不到該分類",
+          });
+        }
+        
+        // RAG 檢索：搜尋相關的知識庫內容
+        const sources = await db.searchKnowledgeByCategory(
+          ctx.user.id,
+          category.displayName || category.name,
+          message,
+          3
+        );
+        
+        // 構建上下文
+        let context = "";
+        if (sources.length > 0) {
+          context = "\n\n**相關知識庫內容：**\n";
+          sources.forEach((source, index) => {
+            context += `\n[來源 ${index + 1}] ${source.documentTitle}\n${source.chunkText}\n`;
+          });
+        }
+        
+        // 構建對話歷史（最近 5 輪對話）
+        const recentHistory = conversationData.slice(-10);
+        const historyText = recentHistory
+          .map((msg: any) => `${msg.role === "user" ? "學生" : "助教"}: ${msg.content}`)
+          .join("\n\n");
+        
+        // 調用 LLM 生成回答（蘇格拉底式提問）
+        const systemPrompt = `你是一個 AI 教學助教，採用蘇格拉底式教學法（Socratic Method）引導學生學習。
+
+**教學理念：**
+1. **不直接給答案**，而是透過提問引導學生思考
+2. **循序漸進**，從簡單的概念開始，逐步深入
+3. **鼓勵學生表達**，讓學生說出自己的理解
+4. **及時反饋**，肯定正確的想法，糾正錯誤的理解
+5. **引用知識庫內容**，使用 [來源 N] 標註來源
+
+**當前章節：** ${progress.chapterTitle}
+
+**對話歷史：**
+${historyText}
+
+${context}
+
+**你的任務：**
+1. 評估學生的回答
+2. 如果回答正確，給予肯定並提出更深入的問題
+3. 如果回答不完整，引導學生補充
+4. 如果回答錯誤，不要直接指出錯誤，而是提出反例讓學生思考
+5. 適時引用知識庫內容（使用 [來源 N] 標註）`;
+        
+        const llmResponse = await invokeLLM({
+          messages: [
+            { role: "system", content: systemPrompt },
+            { role: "user", content: message },
+          ],
+        });
+        
+        const aiMessage = llmResponse.choices[0].message.content || "請繼續思考...";
+        
+        // 添加 AI 訊息
+        conversationData.push({
+          role: "assistant",
+          content: aiMessage,
+          timestamp: Date.now(),
+          sources: sources.length > 0 ? sources : undefined,
+        });
+        
+        // 更新進度記錄
+        await db.updateChapterProgress(progressId, {
+          conversationData,
+        });
+        
+        return {
+          message: aiMessage,
+          sources,
+        };
+      }),
+    
+    // ==================== 學習進度追蹤 ====================
+    
+    // 獲取學習進度
+    getLearningProgress: protectedProcedure
+      .input(z.object({
+        categoryId: z.number(),
+      }))
+      .query(async ({ ctx, input }) => {
+        const progress = await db.getLearningProgressByCategory(ctx.user.id, input.categoryId);
+        const stats = await db.getUserLearningStats(ctx.user.id);
+        
+        return {
+          progress,
+          stats,
+        };
+      }),
+    
+    // 更新章節完成狀態
+    updateChapterStatus: protectedProcedure
+      .input(z.object({
+        progressId: z.number(),
+        status: z.enum(["not_started", "in_progress", "completed"]),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        await db.updateChapterProgress(input.progressId, {
+          status: input.status,
+        });
+        
+        return { success: true };
+      }),
+    
+    // ==================== 練習題生成 ====================
+    
+    // 根據章節內容生成練習題
+    generateQuiz: protectedProcedure
+      .input(z.object({
+        categoryId: z.number(),
+        chapterIndex: z.number(),
+        chapterTitle: z.string(),
+        questionCount: z.number().min(1).max(10).default(5),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        const { categoryId, chapterIndex, chapterTitle, questionCount } = input;
+        
+        // 獲取該分類下的知識庫內容
+        const category = await db.getPdfCategoryById(categoryId);
+        if (!category) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "找不到該分類",
+          });
+        }
+        
+        const chunks = await db.getKnowledgeChunksByCategory(category.displayName || category.name);
+        
+        // 提取部分內容作為上下文
+        const sampleChunks = chunks.slice(0, 30);
+        const contentSummary = sampleChunks
+          .map((chunk, index) => `[內容 ${index + 1}] ${chunk.chunkText.substring(0, 400)}`)
+          .join("\n\n");
+        
+        // 調用 LLM 生成練習題
+        const systemPrompt = `你是一個 AI 教育專家，擅長設計有效的練習題。
+
+請根據以下知識庫內容，為章節「${chapterTitle}」生成 ${questionCount} 道練習題。
+
+**要求：**
+1. 題目類型：選擇題（單選）
+2. 每道題包含：
+   - 題目（問題描述）
+   - 4 個選項（A、B、C、D）
+   - 正確答案（A/B/C/D）
+   - 解析（100-150 字，說明為什麼這個答案是正確的）
+3. 難度分布：簡單 40%、中等 40%、困難 20%
+4. **必須返回 JSON 格式**，結構如下：
+
+\`\`\`json
+{
+  "questions": [
+    {
+      "id": 1,
+      "question": "題目內容",
+      "options": [
+        { "key": "A", "text": "選項 A" },
+        { "key": "B", "text": "選項 B" },
+        { "key": "C", "text": "選項 C" },
+        { "key": "D", "text": "選項 D" }
+      ],
+      "correctAnswer": "A",
+      "explanation": "解析內容",
+      "difficulty": "easy"
+    }
+  ]
+}
+\`\`\`
+
+**知識庫內容：**
+${contentSummary}`;
+        
+        const llmResponse = await invokeLLM({
+          messages: [
+            { role: "system", content: systemPrompt },
+            { role: "user", content: `請為章節「${chapterTitle}」生成 ${questionCount} 道練習題。` },
+          ],
+          response_format: {
+            type: "json_schema",
+            json_schema: {
+              name: "quiz_questions",
+              strict: true,
+              schema: {
+                type: "object",
+                properties: {
+                  questions: {
+                    type: "array",
+                    items: {
+                      type: "object",
+                      properties: {
+                        id: { type: "number" },
+                        question: { type: "string" },
+                        options: {
+                          type: "array",
+                          items: {
+                            type: "object",
+                            properties: {
+                              key: { type: "string" },
+                              text: { type: "string" },
+                            },
+                            required: ["key", "text"],
+                            additionalProperties: false,
+                          },
+                        },
+                        correctAnswer: { type: "string" },
+                        explanation: { type: "string" },
+                        difficulty: {
+                          type: "string",
+                          enum: ["easy", "medium", "hard"],
+                        },
+                      },
+                      required: ["id", "question", "options", "correctAnswer", "explanation", "difficulty"],
+                      additionalProperties: false,
+                    },
+                  },
+                },
+                required: ["questions"],
+                additionalProperties: false,
+              },
+            },
+          },
+        });
+        
+        const responseText = llmResponse.choices[0].message.content || "{\"questions\": []}";
+        const quizData = JSON.parse(responseText);
+        
+        return {
+          success: true,
+          questions: quizData.questions,
+        };
+      }),
+    
+    // 提交練習題答案並評分
+    submitQuizAnswers: protectedProcedure
+      .input(z.object({
+        progressId: z.number(),
+        answers: z.array(z.object({
+          questionId: z.number(),
+          selectedAnswer: z.string(),
+          correctAnswer: z.string(),
+        })),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        const { progressId, answers } = input;
+        
+        // 計算分數
+        const correctCount = answers.filter(a => a.selectedAnswer === a.correctAnswer).length;
+        const totalCount = answers.length;
+        const score = Math.round((correctCount / totalCount) * 100);
+        
+        // 更新學習進度
+        const progressRecords = await db.getLearningProgressByCategory(ctx.user.id, 0);
+        const progress = progressRecords.find(p => p.id === progressId);
+        
+        if (progress) {
+          await db.updateChapterProgress(progressId, {
+            quizScore: score,
+            quizAttempts: (progress.quizAttempts || 0) + 1,
+            status: score >= 60 ? "completed" : "in_progress",
+          });
+        }
+        
+        return {
+          success: true,
+          score,
+          correctCount,
+          totalCount,
+          passed: score >= 60,
+        };
+      }),
   }),
 });
 export type AppRouter = typeof appRouter;

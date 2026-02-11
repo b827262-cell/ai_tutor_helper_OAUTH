@@ -1,0 +1,250 @@
+import { useState, useEffect, useRef } from "react";
+import { useParams, useLocation } from "wouter";
+import { trpc } from "@/lib/trpc";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import { Card } from "@/components/ui/card";
+import { ArrowLeft, Send, CheckCircle, BookOpen, Loader2 } from "lucide-react";
+import { Streamdown } from "streamdown";
+
+export default function ChapterLearning() {
+  const params = useParams();
+  const [, setLocation] = useLocation();
+  
+  const categoryId = parseInt(params.categoryId || "0");
+  const chapterIndex = parseInt(params.chapterIndex || "0");
+  const chapterTitle = decodeURIComponent(params.chapterTitle || "");
+  
+  const [message, setMessage] = useState("");
+  const [conversationHistory, setConversationHistory] = useState<Array<{
+    role: "user" | "assistant";
+    content: string;
+    timestamp: number;
+    sources?: Array<{
+      documentTitle: string;
+      chunkText: string;
+    }>;
+  }>>([]);
+  const [progressId, setProgressId] = useState<number | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
+  
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+  
+  // 開始學習章節
+  const startChapterMutation = trpc.knowledgeLearning.startChapterLearning.useMutation({
+    onSuccess: (data) => {
+      setProgressId(data.progressId);
+      setConversationHistory([{
+        role: "assistant",
+        content: data.openingMessage,
+        timestamp: Date.now(),
+      }]);
+    },
+    onError: (error) => {
+      alert(`錯誤：${error.message}`);
+    },
+  });
+  
+  // 繼續對話
+  const continueMutation = trpc.knowledgeLearning.continueDialogue.useMutation({
+    onSuccess: (data) => {
+      setConversationHistory(prev => [
+        ...prev,
+        {
+          role: "assistant",
+          content: data.message,
+          timestamp: Date.now(),
+          sources: data.sources.length > 0 ? data.sources : undefined,
+        },
+      ]);
+      setIsLoading(false);
+      setMessage("");
+    },
+    onError: (error) => {
+      alert(`錯誤：${error.message}`);
+      setIsLoading(false);
+    },
+  });
+  
+  // 更新章節狀態
+  const updateStatusMutation = trpc.knowledgeLearning.updateChapterStatus.useMutation({
+    onSuccess: () => {
+      alert("章節已標記為完成！");
+      setLocation(`/student/knowledge-learning/guided/${categoryId}`);
+    },
+    onError: (error) => {
+      alert(`錯誤：${error.message}`);
+    },
+  });
+  
+  // 初始化：開始學習章節
+  useEffect(() => {
+    if (categoryId && chapterIndex >= 0 && chapterTitle) {
+      startChapterMutation.mutate({
+        categoryId,
+        chapterIndex,
+        chapterTitle,
+      });
+    }
+  }, [categoryId, chapterIndex, chapterTitle]);
+  
+  // 自動滾動到最新訊息
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [conversationHistory]);
+  
+  // 發送訊息
+  const handleSendMessage = () => {
+    if (!message.trim() || !progressId || isLoading) return;
+    
+    // 添加用戶訊息到對話歷史
+    setConversationHistory(prev => [
+      ...prev,
+      {
+        role: "user",
+        content: message,
+        timestamp: Date.now(),
+      },
+    ]);
+    
+    setIsLoading(true);
+    
+    // 調用 API
+    continueMutation.mutate({
+      progressId,
+      categoryId,
+      message,
+    });
+  };
+  
+  // 完成章節
+  const handleCompleteChapter = () => {
+    if (!progressId) return;
+    
+    updateStatusMutation.mutate({
+      progressId,
+      status: "completed",
+    });
+  };
+  
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-purple-50">
+      {/* 頂部導航 */}
+      <div className="bg-white border-b sticky top-0 z-10">
+        <div className="container mx-auto px-4 py-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-4">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setLocation(`/student/knowledge-learning/guided/${categoryId}`)}
+              >
+                <ArrowLeft className="h-4 w-4 mr-2" />
+                返回學習大綱
+              </Button>
+              <div className="flex items-center gap-2">
+                <BookOpen className="h-5 w-5 text-blue-600" />
+                <h1 className="text-lg font-semibold">{chapterTitle}</h1>
+              </div>
+            </div>
+            <Button
+              onClick={handleCompleteChapter}
+              disabled={!progressId || updateStatusMutation.isPending}
+              className="bg-green-600 hover:bg-green-700"
+            >
+              <CheckCircle className="h-4 w-4 mr-2" />
+              完成章節
+            </Button>
+          </div>
+        </div>
+      </div>
+      
+      {/* 對話區域 */}
+      <div className="container mx-auto px-4 py-8 max-w-4xl">
+        <Card className="p-6 bg-white shadow-lg">
+          {/* 對話歷史 */}
+          <div className="space-y-6 mb-6 max-h-[600px] overflow-y-auto">
+            {conversationHistory.map((msg, index) => (
+              <div
+                key={index}
+                className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}
+              >
+                <div
+                  className={`max-w-[80%] rounded-lg p-4 ${
+                    msg.role === "user"
+                      ? "bg-blue-600 text-white"
+                      : "bg-gray-100 text-gray-900"
+                  }`}
+                >
+                  {msg.role === "assistant" ? (
+                    <div className="prose prose-sm max-w-none">
+                      <Streamdown>{msg.content}</Streamdown>
+                    </div>
+                  ) : (
+                    <p className="whitespace-pre-wrap">{msg.content}</p>
+                  )}
+                  
+                  {/* 來源標註 */}
+                  {msg.sources && msg.sources.length > 0 && (
+                    <div className="mt-4 pt-4 border-t border-gray-300">
+                      <p className="text-xs font-semibold mb-2">📚 參考來源：</p>
+                      {msg.sources.map((source, idx) => (
+                        <div key={idx} className="text-xs mb-2 p-2 bg-white rounded">
+                          <p className="font-medium">[來源 {idx + 1}] {source.documentTitle}</p>
+                          <p className="text-gray-600 mt-1">{source.chunkText.substring(0, 150)}...</p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  
+                  <p className="text-xs mt-2 opacity-70">
+                    {new Date(msg.timestamp).toLocaleTimeString()}
+                  </p>
+                </div>
+              </div>
+            ))}
+            
+            {/* 載入中 */}
+            {isLoading && (
+              <div className="flex justify-start">
+                <div className="bg-gray-100 rounded-lg p-4">
+                  <Loader2 className="h-5 w-5 animate-spin text-blue-600" />
+                </div>
+              </div>
+            )}
+            
+            <div ref={messagesEndRef} />
+          </div>
+          
+          {/* 輸入框 */}
+          <div className="flex gap-2">
+            <Textarea
+              value={message}
+              onChange={(e) => setMessage(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  handleSendMessage();
+                }
+              }}
+              placeholder="輸入你的回答或問題..."
+              className="flex-1 min-h-[80px]"
+              disabled={isLoading || !progressId}
+            />
+            <Button
+              onClick={handleSendMessage}
+              disabled={!message.trim() || isLoading || !progressId}
+              className="self-end"
+            >
+              <Send className="h-4 w-4" />
+            </Button>
+          </div>
+          
+          <p className="text-xs text-gray-500 mt-2">
+            💡 提示：按 Enter 發送，Shift + Enter 換行
+          </p>
+        </Card>
+      </div>
+    </div>
+  );
+}

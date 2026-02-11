@@ -172,10 +172,12 @@ export function GuidedLearning() {
                         </div>
                         
                         {/* 開始學習按鈕 */}
-                        <Button className="w-full" variant="outline" disabled>
-                          <BookOpen className="w-4 h-4 mr-2" />
-                          開始學習（開發中）
-                        </Button>
+                        <Link href={`/student/knowledge-learning/chapter/${categoryId}/${index}/${encodeURIComponent(chapter.title)}`}>
+                          <Button className="w-full" variant="outline">
+                            <BookOpen className="w-4 h-4 mr-2" />
+                            開始學習
+                          </Button>
+                        </Link>
                       </div>
                     </CardContent>
                   </Card>

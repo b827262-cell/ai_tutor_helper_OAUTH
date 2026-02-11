@@ -52,6 +52,7 @@ import LearningMaterialsList from "./pages/LearningMaterialsList";
 import LearningMaterialView from "./pages/LearningMaterialView";
 import LearningNotes from "./pages/LearningNotes";
 import LearningNoteDetail from "./pages/LearningNoteDetail";
+import ChapterLearning from "./pages/student/ChapterLearning";
 import Navbar from "./components/Navbar";
 
 
@@ -83,6 +84,8 @@ function Router() {
       <Route path="/student/conversation-history" component={ConversationHistory} />
       <Route path="/student/knowledge-learning" component={KnowledgeLearning} />
       <Route path="/student/guided-learning/:id" component={GuidedLearning} />
+      <Route path="/student/knowledge-learning/guided/:id" component={GuidedLearning} />
+      <Route path="/student/knowledge-learning/chapter/:categoryId/:chapterIndex/:chapterTitle" component={ChapterLearning} />
       <Route path="/student/knowledge-learning/:categoryId" component={KnowledgeLearningChat} />
       <Route path="/admin/announcements" component={AnnouncementManagement} />
       <Route path="/admin/banners" component={BannerManagement} />
