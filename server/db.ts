@@ -101,6 +101,9 @@ import {
   learningProgress,
   LearningProgress,
   InsertLearningProgress,
+  learningOutlines,
+  LearningOutline,
+  InsertLearningOutline,
   knowledgeBaseCategories,
   KnowledgeBaseCategory,
   InsertKnowledgeBaseCategory,
@@ -7447,4 +7450,76 @@ export async function getUserLearningStats(userId: number): Promise<{
     inProgressChapters,
     averageQuizScore: Math.round(averageQuizScore),
   };
+}
+
+// ==================== AI 智能課堂學習大綱操作 ====================
+
+/**
+ * 獲取用戶在某個分類下的學習大綱
+ */
+export async function getOutlineByCategory(userId: number, categoryId: number) {
+  const db = await getDb();
+  const [outline] = await db
+    .select()
+    .from(learningOutlines)
+    .where(
+      and(
+        eq(learningOutlines.userId, userId),
+        eq(learningOutlines.categoryId, categoryId)
+      )
+    )
+    .limit(1);
+  
+  return outline;
+}
+
+/**
+ * 保存或更新學習大綱
+ */
+export async function saveOutline(userId: number, categoryId: number, outlineData: any) {
+  const db = await getDb();
+  
+  // 檢查是否已存在
+  const existing = await getOutlineByCategory(userId, categoryId);
+  
+  if (existing) {
+    // 更新現有記錄
+    await db
+      .update(learningOutlines)
+      .set({ outlineData, updatedAt: new Date() })
+      .where(eq(learningOutlines.id, existing.id));
+    
+    return getOutlineByCategory(userId, categoryId);
+  } else {
+    // 創建新記錄
+    const [result] = await db
+      .insert(learningOutlines)
+      .values({
+        userId,
+        categoryId,
+        outlineData,
+      });
+    
+    const [created] = await db
+      .select()
+      .from(learningOutlines)
+      .where(eq(learningOutlines.id, result.insertId));
+    
+    return created;
+  }
+}
+
+/**
+ * 刪除學習大綱
+ */
+export async function deleteOutline(userId: number, categoryId: number) {
+  const db = await getDb();
+  await db
+    .delete(learningOutlines)
+    .where(
+      and(
+        eq(learningOutlines.userId, userId),
+        eq(learningOutlines.categoryId, categoryId)
+      )
+    );
 }

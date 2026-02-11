@@ -1960,3 +1960,56 @@ if (progressData && Object.keys(progressMap).length === 0) {
 ```
 
 修復方案：使用 useEffect 監聽 progressData 變化，並在 effect 中更新 progressMap。
+
+
+## 🔥🔥🔥 最新需求（2026-02-11）：優化學習大綱功能 - 實作大綱緩存
+
+### 需求描述
+目前每次進入引導學習頁面都需要重新生成學習大綱，這樣既浪費時間又浪費 API 調用次數。應該將生成的大綱保存到資料庫，之後進入時直接讀取。
+
+### 實作步驟
+
+**階段 1：設計資料庫 schema 並實作後端 API**
+- [ ] 創建 learning_outlines 表（categoryId, userId, outlineData, createdAt, updatedAt）
+- [ ] 實作資料庫操作函數（getOutlineByCategory, saveOutline, deleteOutline）
+- [ ] 修改後端 API：generateLearningOutline（先查詢是否已存在，存在則返回，不存在則生成並保存）
+- [ ] 新增後端 API：regenerateOutline（強制重新生成並更新資料庫）
+
+**階段 2：修改前端頁面，實作大綱緩存邏輯**
+- [ ] 修改 GuidedLearning.tsx，進入頁面時先查詢是否已有大綱
+- [ ] 如果已有大綱，直接顯示
+- [ ] 如果沒有大綱，顯示「生成學習大綱」按鈕
+- [ ] 新增「重新生成」按鈕，允許用戶重新生成大綱
+
+**階段 3：測試功能並交付結果**
+- [ ] 測試首次生成大綱
+- [ ] 測試重新進入頁面時直接顯示大綱
+- [ ] 測試重新生成功能
+- [ ] 創建 checkpoint 並交付
+
+### 技術細節
+- 資料庫：learning_outlines 表（記錄每個用戶在每個分類下的學習大綱）
+- 後端：修改 generateLearningOutline API，新增 regenerateOutline API
+- 前端：修改 GuidedLearning.tsx，實作大綱緩存邏輯
+
+
+## 🔥🔥🔥 最新需求（2026-02-11）：優化學習大綱功能（大綱緩存）
+
+### 需求描述
+用戶反映每次進入引導學習頁面都需要重新生成學習大綱，浪費時間和 API 調用次數。應該將生成的大綱保存到資料庫，之後進入時直接從資料庫讀取。
+
+### 實作步驟
+
+- [x] 創建 learning_outlines 表（userId, categoryId, outlineData, createdAt, updatedAt）
+- [x] 實作資料庫操作函數（getOutlineByCategory, saveOutline, deleteOutline）
+- [x] 修改 generateLearningOutline API，先查詢資料庫，如果已有大綱則直接返回
+- [x] 新增 regenerateOutline API，強制重新生成並更新資料庫
+- [x] 修改 GuidedLearning.tsx，進入頁面時自動調用 generateLearningOutline
+- [x] 移除「生成學習大綱」按鈕，改為自動載入
+- [x] 新增「重新生成」按鈕在大綱顯示區域
+- [x] 測試功能並交付
+
+### 優化效果
+- **之前**：每次進入都需要等待 15 秒生成大綱
+- **現在**：第一次生成後，之後進入立即顯示，節省大量時間和 API 調用
+

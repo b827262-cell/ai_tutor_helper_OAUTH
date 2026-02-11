@@ -14,6 +14,7 @@ export function GuidedLearning() {
   const [outline, setOutline] = useState<any>(null);
   const [category, setCategory] = useState<any>(null);
   const [progressMap, setProgressMap] = useState<Record<number, any>>({});
+  const [isCached, setIsCached] = useState<boolean>(false);
   
   // 查詢學習進度
   const { data: progressData } = trpc.knowledgeLearning.getLearningProgress.useQuery(
@@ -26,9 +27,23 @@ export function GuidedLearning() {
     onSuccess: (data) => {
       setOutline(data.outline);
       setCategory(data.category);
+      setIsCached(data.cached || false);
     },
     onError: (error) => {
       alert(`生成大綱失敗：${error.message}`);
+    },
+  });
+  
+  // 重新生成大綱 mutation
+  const regenerateOutlineMutation = trpc.knowledgeLearning.regenerateOutline.useMutation({
+    onSuccess: (data) => {
+      setOutline(data.outline);
+      setCategory(data.category);
+      setIsCached(false);
+      alert("大綱已重新生成！");
+    },
+    onError: (error) => {
+      alert(`重新生成大綱失敗：${error.message}`);
     },
   });
   
@@ -43,8 +58,21 @@ export function GuidedLearning() {
     }
   }, [progressData]);
   
+  // 進入頁面時自動調用 generateLearningOutline（後端會自動判斷是否需要生成）
+  useEffect(() => {
+    if (categoryId && !outline) {
+      generateOutlineMutation.mutate({ categoryId });
+    }
+  }, [categoryId]);
+  
   const handleGenerateOutline = () => {
     generateOutlineMutation.mutate({ categoryId });
+  };
+  
+  const handleRegenerateOutline = () => {
+    if (confirm("確定要重新生成學習大綱嗎？這將刪除舊的大綱。")) {
+      regenerateOutlineMutation.mutate({ categoryId });
+    }
   };
   
   const getDifficultyColor = (difficulty: string) => {
@@ -100,48 +128,52 @@ export function GuidedLearning() {
       
       {/* 主要內容 */}
       <div className="container py-8">
-        {!outline ? (
+        {generateOutlineMutation.isPending || regenerateOutlineMutation.isPending ? (
           <Card>
             <CardHeader>
-              <CardTitle>開始你的學習之旅</CardTitle>
+              <CardTitle>正在生成學習大綱...</CardTitle>
               <CardDescription>
-                點擊下方按鈕，AI 將根據知識庫內容為你生成一個完整的學習大綱，從基礎到進階循序漸進。
+                AI 正在根據知識庫內容為你生成一個完整的學習大綱，請稍候...
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <Button
-                onClick={handleGenerateOutline}
-                disabled={generateOutlineMutation.isPending}
-                size="lg"
-                className="w-full sm:w-auto"
-              >
-                {generateOutlineMutation.isPending ? (
-                  <>
-                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                    AI 正在生成大綱...
-                  </>
-                ) : (
-                  <>
-                    <TrendingUp className="w-4 h-4 mr-2" />
-                    生成學習大綱
-                  </>
-                )}
-              </Button>
+              <div className="flex items-center justify-center py-8">
+                <Loader2 className="w-8 h-8 animate-spin text-primary" />
+              </div>
             </CardContent>
           </Card>
-        ) : (
+        ) : outline ? (
           <div className="space-y-6">
             {/* 分類資訊和學習統計 */}
             <Card className="bg-gradient-to-br from-primary/5 via-background to-background border-primary/20">
               <CardHeader>
-                <CardTitle className="text-2xl">
-                  {category?.displayName || category?.name}
-                </CardTitle>
-                {category?.description && (
-                  <CardDescription className="text-base">
-                    {category.description}
-                  </CardDescription>
-                )}
+                <div className="flex items-start justify-between">
+                  <div>
+                    <CardTitle className="text-2xl">
+                      {category?.displayName || category?.name}
+                    </CardTitle>
+                    {category?.description && (
+                      <CardDescription className="text-base mt-2">
+                        {category.description}
+                      </CardDescription>
+                    )}
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={handleRegenerateOutline}
+                    disabled={regenerateOutlineMutation.isPending}
+                  >
+                    {regenerateOutlineMutation.isPending ? (
+                      <>
+                        <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                        生成中...
+                      </>
+                    ) : (
+                      "重新生成"
+                    )}
+                  </Button>
+                </div>
               </CardHeader>
               {progressData && (
                 <CardContent>
@@ -288,7 +320,7 @@ export function GuidedLearning() {
               </CardContent>
             </Card>
           </div>
-        )}
+        ) : null}
       </div>
     </div>
   );

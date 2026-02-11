@@ -7753,6 +7753,24 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
         categoryId: z.number(),
       }))
       .mutation(async ({ ctx, input }) => {
+        // 先查詢是否已有大綱
+        const existingOutline = await db.getOutlineByCategory(ctx.user.id, input.categoryId);
+        if (existingOutline) {
+          // 如果已有大綱，直接返回
+          const category = await db.getPdfCategoryById(input.categoryId);
+          return {
+            success: true,
+            outline: existingOutline.outlineData.outline,
+            category: {
+              id: category?.id,
+              name: category?.name,
+              displayName: category?.displayName,
+              description: category?.description,
+            },
+            cached: true, // 標記是從緩存讀取
+          };
+        }
+        
         // 獲取分類資訊
         const category = await db.getPdfCategoryById(input.categoryId);
         if (!category) {
@@ -7856,6 +7874,9 @@ ${contentSummary}`;
         const responseText = llmResponse.choices[0].message.content || "{}";
         const outlineData = JSON.parse(responseText);
         
+        // 保存大綱到資料庫
+        await db.saveOutline(ctx.user.id, input.categoryId, outlineData);
+        
         return {
           success: true,
           outline: outlineData.outline,
@@ -7865,6 +7886,134 @@ ${contentSummary}`;
             displayName: category.displayName,
             description: category.description,
           },
+          cached: false, // 標記是新生成
+        };
+      }),
+    
+    // 重新生成學習大綱（強制重新生成）
+    regenerateOutline: protectedProcedure
+      .input(z.object({
+        categoryId: z.number(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        // 先刪除舊的大綱
+        await db.deleteOutline(ctx.user.id, input.categoryId);
+        
+        // 獲取分類資訊
+        const category = await db.getPdfCategoryById(input.categoryId);
+        if (!category) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "找不到該分類",
+          });
+        }
+        
+        // 獲取該分類下的所有知識庫內容
+        const chunks = await db.getKnowledgeChunksByCategory(category.displayName || category.name);
+        
+        if (chunks.length === 0) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "該分類下沒有知識庫內容",
+          });
+        }
+        
+        // 提取所有文本內容（最多 50 個 chunks）
+        const sampleChunks = chunks.slice(0, 50);
+        const contentSummary = sampleChunks
+          .map((chunk, index) => `[Chunk ${index + 1}] ${chunk.chunkText.substring(0, 500)}`)
+          .join("\n\n");
+        
+        // 調用 LLM 生成學習大綱
+        const systemPrompt = `你是一個 AI 教育專家，擅長設計結構化的學習路徑。
+
+請根據以下知識庫內容，為「${category.displayName || category.name}」生成一個完整的學習大綱。
+
+**要求：**
+1. 大綱應該包含 5-8 個章節
+2. 每個章節應該有：
+   - 標題（簡潔有力）
+   - 描述（100-150 字）
+   - 學習目標（3-5 個重點）
+   - 難度等級（beginner, intermediate, advanced）
+3. 章節應該從基礎到進階循序漸進
+4. **必須返回 JSON 格式**，結構如下：
+
+\`\`\`json
+{
+  "outline": [
+    {
+      "id": 1,
+      "title": "章節標題",
+      "description": "章節描述",
+      "learningGoals": ["目標 1", "目標 2", "目標 3"],
+      "difficulty": "beginner"
+    }
+  ]
+}
+\`\`\`
+
+**知識庫內容：**
+${contentSummary}`;
+        
+        const llmResponse = await invokeLLM({
+          messages: [
+            { role: "system", content: systemPrompt },
+            { role: "user", content: `請為「${category.displayName || category.name}」生成學習大綱。` },
+          ],
+          response_format: {
+            type: "json_schema",
+            json_schema: {
+              name: "learning_outline",
+              strict: true,
+              schema: {
+                type: "object",
+                properties: {
+                  outline: {
+                    type: "array",
+                    items: {
+                      type: "object",
+                      properties: {
+                        id: { type: "number" },
+                        title: { type: "string" },
+                        description: { type: "string" },
+                        learningGoals: {
+                          type: "array",
+                          items: { type: "string" },
+                        },
+                        difficulty: {
+                          type: "string",
+                          enum: ["beginner", "intermediate", "advanced"],
+                        },
+                      },
+                      required: ["id", "title", "description", "learningGoals", "difficulty"],
+                      additionalProperties: false,
+                    },
+                  },
+                },
+                required: ["outline"],
+                additionalProperties: false,
+              },
+            },
+          },
+        });
+        
+        const responseText = llmResponse.choices[0].message.content || "{}";
+        const outlineData = JSON.parse(responseText);
+        
+        // 保存新的大綱到資料庫
+        await db.saveOutline(ctx.user.id, input.categoryId, outlineData);
+        
+        return {
+          success: true,
+          outline: outlineData.outline,
+          category: {
+            id: category.id,
+            name: category.name,
+            displayName: category.displayName,
+            description: category.description,
+          },
+          cached: false, // 標記是新生成
         };
       }),
     

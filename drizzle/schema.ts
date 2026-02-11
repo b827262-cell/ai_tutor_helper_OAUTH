@@ -70,6 +70,23 @@ export const learningProgress = mysqlTable("learning_progress", {
 export type LearningProgress = typeof learningProgress.$inferSelect;
 export type InsertLearningProgress = typeof learningProgress.$inferInsert;
 
+// ==================== AI 智能課堂學習大綱表 ====================
+export const learningOutlines = mysqlTable("learning_outlines", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("userId").notNull(), // 學生 ID
+  categoryId: int("categoryId").notNull(), // 分類 ID
+  outlineData: json("outlineData").notNull(), // 學習大綱數據（JSON 格式）
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (table) => ({
+  userIdIdx: index("userId_idx").on(table.userId),
+  categoryIdIdx: index("categoryId_idx").on(table.categoryId),
+  uniqueUserCategory: index("unique_user_category").on(table.userId, table.categoryId),
+}));
+
+export type LearningOutline = typeof learningOutlines.$inferSelect;
+export type InsertLearningOutline = typeof learningOutlines.$inferInsert;
+
 // ==================== 拆解日誌表 ====================
 export const extractionLogs = mysqlTable("extraction_logs", {
   id: int("id").autoincrement().primaryKey(),
