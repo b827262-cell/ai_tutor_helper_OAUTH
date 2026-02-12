@@ -139,7 +139,14 @@ export default function LearningProgress() {
             {/* 章節學習記錄 */}
             <Card>
               <CardHeader>
-                <CardTitle>章節學習記錄</CardTitle>
+                <div className="flex items-center justify-between">
+                  <CardTitle>全部學習記錄 (共 {progress.length} 筆)</CardTitle>
+                  {progress.length > 0 && (
+                    <div className="text-sm text-gray-600">
+                      按最近更新時間排序
+                    </div>
+                  )}
+                </div>
               </CardHeader>
               <CardContent>
                 {progress.length === 0 ? (

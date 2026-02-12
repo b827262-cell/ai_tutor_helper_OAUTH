@@ -7425,10 +7425,10 @@ export async function updateChapterProgress(
  * 獲取用戶的整體學習統計
  */
 export async function getUserLearningStats(userId: number): Promise<{
-  totalChapters: number;
-  completedChapters: number;
-  inProgressChapters: number;
+  totalChaptersCompleted: number;
+  totalQuizzesTaken: number;
   averageQuizScore: number;
+  totalStudyTimeMinutes: number;
 }> {
   const db = await getDb();
   
@@ -7437,9 +7437,10 @@ export async function getUserLearningStats(userId: number): Promise<{
     .from(learningProgress)
     .where(eq(learningProgress.userId, userId));
   
-  const totalChapters = allProgress.length;
-  const completedChapters = allProgress.filter(p => p.status === "completed").length;
-  const inProgressChapters = allProgress.filter(p => p.status === "in_progress").length;
+  const totalChaptersCompleted = allProgress.filter(p => p.status === "completed").length;
+  
+  // 計算總測驗次數
+  const totalQuizzesTaken = allProgress.reduce((sum, p) => sum + (p.quizAttempts || 0), 0);
   
   // 計算平均測驗分數（只計算有分數的章節）
   const chaptersWithScore = allProgress.filter(p => p.quizScore !== null);
@@ -7447,11 +7448,17 @@ export async function getUserLearningStats(userId: number): Promise<{
     ? chaptersWithScore.reduce((sum, p) => sum + (p.quizScore || 0), 0) / chaptersWithScore.length
     : 0;
   
+  // 計算總學習時長（目前使用 conversationData 長度作為估計）
+  const totalStudyTimeMinutes = allProgress.reduce((sum, p) => {
+    const conversationData = (p.conversationData as any) || [];
+    return sum + Math.max(1, conversationData.length * 2); // 每輪對話估計 2 分鐘
+  }, 0);
+  
   return {
-    totalChapters,
-    completedChapters,
-    inProgressChapters,
+    totalChaptersCompleted,
+    totalQuizzesTaken,
     averageQuizScore: Math.round(averageQuizScore),
+    totalStudyTimeMinutes,
   };
 }
 
