@@ -1,0 +1,13 @@
+{
+  "query": "SHOW TABLES LIKE 'quiz_wrong_questions';",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SHOW TABLES LIKE 'quiz_wrong_questions';",
+  "rows": [
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (quiz_wrong_questions)": "quiz_wrong_questions"
+    }
+  ],
+  "messages": [],
+  "stdout": "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (quiz_wrong_questions)\nquiz_wrong_questions\n",
+  "stderr": "",
+  "execution_time_ms": 1771
+}

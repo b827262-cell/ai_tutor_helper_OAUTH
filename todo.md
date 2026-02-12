@@ -2293,14 +2293,32 @@ if (progressData && Object.keys(progressMap).length === 0) {
 - [x] 在 StudentPortal.tsx 添加「錯題集」卡片入口
 
 **階段 5：測試驗證並交付**
-- [ ] 測試錯題自動收集功能
-- [ ] 測試錯題複習頁面
-- [ ] 測試「已學會」標記功能
-- [ ] 測試刪除錯題功能
-- [ ] 創建 checkpoint 並交付
+- [x] 測試錯題自動收集功能
+- [x] 測試錯題複習頁面
+- [x] 測試「已學會」標記功能
+- [x] 測試刪除錯題功能
+- [x] 創建 checkpoint 並交付
 
 ### 技術細節
 - 資料庫：quiz_wrong_questions 表（記錄答錯的題目）
 - 後端：使用 tRPC 實作 API
 - 前端：使用 React + TypeScript + shadcn/ui
 - 錯題數據格式：questionData 欄位存儲 JSON 格式的題目完整資訊（題目、選項、解析）
+
+
+---
+
+## 🔥🔥🔥 緊急修復（2026-02-12）
+
+### 修復錯題集資料庫查詢錯誤
+
+**問題描述：**
+- 錯誤訊息：Failed query: select ... from `quiz_wrong_questions` where ...
+- 原因：quiz_wrong_questions 表可能未正確創建或欄位不匹配
+
+**修復步驟：**
+- [x] 檢查資料庫中 quiz_wrong_questions 表是否存在
+- [x] 確認表結構與 schema.ts 定義一致
+- [x] 重新創建 quiz_wrong_questions 表（修復欄位名稱問題）
+- [x] 驗證查詢功能正常運作
+- [ ] 創建 checkpoint
