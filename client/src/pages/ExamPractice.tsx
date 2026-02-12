@@ -415,14 +415,20 @@ export default function Practice() {
       images.push(match[1]);
     }
     
-    // 移除所有 HTML 標籤
+    // 移除所有 HTML 標籤並保留換行
     const text = html
+      .replace(/<br\s*\/?>/gi, '\n') // 將 <br> 轉換為換行
+      .replace(/<\/p>/gi, '\n') // 將 </p> 轉換為換行
       .replace(/<[^>]+>/g, '') // 移除所有 HTML 標籤
       .replace(/&nbsp;/g, ' ') // 替換非斷空格
       .replace(/&lt;/g, '<') // 解碼 HTML 實體
       .replace(/&gt;/g, '>')
       .replace(/&amp;/g, '&')
       .replace(/&quot;/g, '"')
+      .replace(/^[#*\-]+\s*/gm, '') // 移除行首的 Markdown 符號（#, *, -）
+      .replace(/\*\*([^*]+)\*\*/g, '$1') // 移除粗體 Markdown 符號
+      .replace(/\*([^*]+)\*/g, '$1') // 移除斜體 Markdown 符號
+      .replace(/\n{3,}/g, '\n\n') // 將多個換行減少為最多兩個
       .trim();
     
     return { text, images };
@@ -1470,7 +1476,7 @@ export default function Practice() {
                               <div key={option.label} className="text-sm text-muted-foreground">
                                 <div className="flex items-start gap-2">
                                   <span className="font-medium min-w-[20px]">{option.label}.</span>
-                                  <span>{option.cleanText}</span>
+                                  <span className="whitespace-pre-wrap break-words">{option.cleanText}</span>
                                 </div>
                                 {/* 顯示選項圖片（優先顯示 image 欄位,如果沒有則顯示從 HTML 提取的圖片） */}
                                 {(option.image || option.images.length > 0) && (
