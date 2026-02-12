@@ -2053,3 +2053,23 @@ if (progressData && Object.keys(progressMap).length === 0) {
 - ✅ 選項選擇功能正常
 - ⏳ 提交評分功能需要進一步調試
 
+
+
+## 🔥🔥🔥 最新需求（2026-02-11）：統一名稱，將「AI 智能課堂」改為「智能課堂」
+
+### 需求描述
+用戶要求統一名稱，將所有頁面中的「AI 智能課堂」改為「智能課堂」，移除「AI」字樣。
+
+### 需要修改的位置
+- [ ] StudentPortal.tsx（智能專區卡片標題和描述）—— 未找到 AI 字樣
+- [x] KnowledgeLearning.tsx（知識庫學習頁面標題）
+- [ ] GuidedLearning.tsx（引導學習頁面標題）
+- [ ] ChapterLearning.tsx（章節學習頁面標題）
+- [ ] ChapterQuiz.tsx（章節測驗頁面標題）
+- [ ] 其他相關頁面的文案
+
+### 實作步驟
+- [x] 搜尋所有包含「AI 智能課堂」的檔案
+- [x] 批量替換為「智能課堂」
+- [x] 測試驗證並創建 checkpoint
+

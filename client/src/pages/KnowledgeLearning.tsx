@@ -25,7 +25,7 @@ export function KnowledgeLearning() {
               <GraduationCap className="w-6 h-6 text-primary" />
             </div>
             <div>
-              <h1 className="text-3xl font-bold">AI 智能課堂</h1>
+              <h1 className="text-3xl font-bold">智能課堂</h1>
               <p className="text-muted-foreground mt-1">
                 你的個人化學習夥伴
               </p>
