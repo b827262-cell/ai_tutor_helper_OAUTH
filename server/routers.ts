@@ -8431,7 +8431,7 @@ ${contentSummary}`;
         );
         
         // 重新生成練習題以獲取正確答案
-        const category = await db.getCategoryById(categoryId);
+        const category = await db.getPdfCategoryById(categoryId);
         if (!category) {
           throw new TRPCError({
             code: "NOT_FOUND",

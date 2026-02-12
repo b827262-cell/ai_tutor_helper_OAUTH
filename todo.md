@@ -2180,6 +2180,6 @@ if (progressData && Object.keys(progressMap).length === 0) {
 - [x] 註冊路由到 App.tsx
 
 **階段 3：測試驗證並交付結果**
-- [ ] 測試章節學習歡迎訊息
-- [ ] 測試學習記錄頁面
-- [ ] 創建 checkpoint 並交付
+- [x] 測試章節學習歡迎訊息
+- [x] 測試學習記錄頁面
+- [x] 創建 checkpoint 並交付
