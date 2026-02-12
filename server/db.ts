@@ -104,6 +104,9 @@ import {
   learningOutlines,
   LearningOutline,
   InsertLearningOutline,
+  quizCache,
+  QuizCache,
+  InsertQuizCache,
   knowledgeBaseCategories,
   KnowledgeBaseCategory,
   InsertKnowledgeBaseCategory,
@@ -7520,6 +7523,84 @@ export async function deleteOutline(userId: number, categoryId: number) {
       and(
         eq(learningOutlines.userId, userId),
         eq(learningOutlines.categoryId, categoryId)
+      )
+    );
+}
+
+// ==================== AI 智能課堂練習題緩存操作 ====================
+
+/**
+ * 獲取某個章節的練習題緩存
+ */
+export async function getQuizCache(categoryId: number, chapterIndex: number) {
+  const db = await getDb();
+  const [cache] = await db
+    .select()
+    .from(quizCache)
+    .where(
+      and(
+        eq(quizCache.categoryId, categoryId),
+        eq(quizCache.chapterIndex, chapterIndex)
+      )
+    )
+    .limit(1);
+  
+  return cache;
+}
+
+/**
+ * 保存或更新練習題緩存
+ */
+export async function saveQuizCache(
+  categoryId: number,
+  chapterIndex: number,
+  chapterTitle: string,
+  quizData: any
+) {
+  const db = await getDb();
+  
+  // 檢查是否已存在
+  const existing = await getQuizCache(categoryId, chapterIndex);
+  
+  if (existing) {
+    // 更新現有記錄
+    await db
+      .update(quizCache)
+      .set({ quizData, chapterTitle, updatedAt: new Date() })
+      .where(eq(quizCache.id, existing.id));
+    
+    return getQuizCache(categoryId, chapterIndex);
+  } else {
+    // 創建新記錄
+    const [result] = await db
+      .insert(quizCache)
+      .values({
+        categoryId,
+        chapterIndex,
+        chapterTitle,
+        quizData,
+      });
+    
+    const [created] = await db
+      .select()
+      .from(quizCache)
+      .where(eq(quizCache.id, result.insertId));
+    
+    return created;
+  }
+}
+
+/**
+ * 刪除某個章節的練習題緩存
+ */
+export async function deleteQuizCache(categoryId: number, chapterIndex: number) {
+  const db = await getDb();
+  await db
+    .delete(quizCache)
+    .where(
+      and(
+        eq(quizCache.categoryId, categoryId),
+        eq(quizCache.chapterIndex, chapterIndex)
       )
     );
 }

@@ -2120,3 +2120,39 @@ if (progressData && Object.keys(progressMap).length === 0) {
 **階段 2：測試驗證並交付結果**
 - [ ] 創建 checkpoint 並交付
 >>>>>>> Stashed changes
+
+
+---
+
+## 🔥🔥🔥 最新需求（2026-02-12）：實作智能課堂練習題緩存功能
+
+### 需求描述
+目前練習題每次進入測驗頁面都會重新生成，導致：
+1. 每次都需要調用 LLM API，增加成本
+2. 載入速度較慢，需要等待 AI 生成
+3. 題目不一致，學生無法重複練習同一組題目
+
+需要實作題目緩存功能，將生成的題目保存到資料庫。
+
+### 實作步驟
+
+**階段 1：設計資料庫 schema 和後端 API**
+- [x] 創建 quiz_cache 表（categoryId, chapterIndex, chapterTitle, quizData, createdAt, updatedAt）
+- [x] 實作資料庫操作函數（getQuizCache, saveQuizCache, deleteQuizCache）
+- [x] 修改 generateQuiz API，先查詢緩存，如果已有題目則直接返回
+- [x] 新增 regenerateQuiz API，強制重新生成並更新緩存
+
+**階段 2：實作題目緩存邏輯**
+- [x] 修改 ChapterQuiz.tsx，添加「重新生成題目」按鈕
+- [x] 實作前端調用 regenerateQuiz API
+- [ ] 測試緩存功能是否正常運作
+
+**階段 3：測試驗證並交付結果**
+- [ ] 測試題目緩存功能（第一次生成，第二次從緩存讀取）
+- [ ] 測試重新生成功能
+- [ ] 創建 checkpoint 並交付
+
+### 技術細節
+- 資料庫：quiz_cache 表（記錄每個章節的練習題）
+- 後端：先查詢緩存，如果沒有則生成並保存
+- 前端：添加「重新生成題目」按鈕，讓用戶可以手動刷新題目

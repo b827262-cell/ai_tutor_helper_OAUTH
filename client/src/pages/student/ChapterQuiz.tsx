@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Label } from "@/components/ui/label";
-import { ArrowLeft, Loader2, CheckCircle, XCircle, Award } from "lucide-react";
+import { ArrowLeft, Loader2, CheckCircle, XCircle, Award, RefreshCw } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 
 export default function ChapterQuiz() {
@@ -39,6 +39,25 @@ export default function ChapterQuiz() {
     },
     onError: (error) => {
       alert(`提交失敗：${error.message}`);
+    },
+  });
+  
+  // 重新生成題目
+  const regenerateQuizMutation = trpc.knowledgeLearning.regenerateQuiz.useMutation({
+    onSuccess: () => {
+      // 清除緩存後，重新生成題目
+      setQuiz(null);
+      setAnswers({});
+      setResult(null);
+      setIsSubmitted(false);
+      generateQuizMutation.mutate({
+        categoryId,
+        chapterIndex,
+        chapterTitle,
+      });
+    },
+    onError: (error) => {
+      alert(`重新生成失敗：${error.message}`);
     },
   });
   
@@ -87,6 +106,16 @@ export default function ChapterQuiz() {
     setLocation(`/student/knowledge-learning/guided/${categoryId}`);
   };
   
+  // 重新生成題目
+  const handleRegenerateQuiz = () => {
+    if (confirm("確定要重新生成題目嗎？當前答案將會清除。")) {
+      regenerateQuizMutation.mutate({
+        categoryId,
+        chapterIndex,
+      });
+    }
+  };
+  
   if (generateQuizMutation.isPending) {
     return (
       <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-purple-50 flex items-center justify-center">
@@ -128,7 +157,26 @@ export default function ChapterQuiz() {
               返回學習大綱
             </Button>
             <h1 className="text-lg font-semibold">{chapterTitle} - 練習測驗</h1>
-            <div className="w-24"></div>
+            {!isSubmitted && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleRegenerateQuiz}
+                disabled={regenerateQuizMutation.isPending}
+              >
+                {regenerateQuizMutation.isPending ? (
+                  <>
+                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                    生成中...
+                  </>
+                ) : (
+                  <>
+                    <RefreshCw className="h-4 w-4 mr-2" />
+                    重新生成題目
+                  </>
+                )}
+              </Button>
+            )}
           </div>
         </div>
       </div>

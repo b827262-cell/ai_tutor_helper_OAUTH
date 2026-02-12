@@ -8271,6 +8271,16 @@ ${context}
       .mutation(async ({ ctx, input }) => {
         const { categoryId, chapterIndex, chapterTitle, questionCount } = input;
         
+        // 先查詢緩存
+        const cachedQuiz = await db.getQuizCache(categoryId, chapterIndex);
+        if (cachedQuiz) {
+          return {
+            success: true,
+            quiz: cachedQuiz.quizData,
+            fromCache: true,
+          };
+        }
+        
         // 獲取該分類下的知識庫內容
         const category = await db.getPdfCategoryById(categoryId);
         if (!category) {
@@ -8381,9 +8391,13 @@ ${contentSummary}`;
         const responseText = llmResponse.choices[0].message.content || "{\"questions\": []}";
         const quizData = JSON.parse(responseText);
         
+        // 保存到緩存
+        await db.saveQuizCache(categoryId, chapterIndex, chapterTitle, quizData.questions);
+        
         return {
           success: true,
           quiz: quizData.questions,
+          fromCache: false,
         };
       }),
     
@@ -8500,6 +8514,24 @@ ${contentSummary}`;
           totalCount,
           passed: score >= 60,
           questions: quizData.questions, // 返回題目和正確答案用於顯示解析
+        };
+      }),
+    
+    // 強制重新生成練習題（刪除緩存）
+    regenerateQuiz: protectedProcedure
+      .input(z.object({
+        categoryId: z.number(),
+        chapterIndex: z.number(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        const { categoryId, chapterIndex } = input;
+        
+        // 刪除緩存
+        await db.deleteQuizCache(categoryId, chapterIndex);
+        
+        return {
+          success: true,
+          message: "緩存已清除，請重新進入測驗頁面",
         };
       }),
   }),

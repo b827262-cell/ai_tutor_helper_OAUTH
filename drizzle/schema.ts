@@ -87,6 +87,23 @@ export const learningOutlines = mysqlTable("learning_outlines", {
 export type LearningOutline = typeof learningOutlines.$inferSelect;
 export type InsertLearningOutline = typeof learningOutlines.$inferInsert;
 
+// ==================== AI 智能課堂練習題緩存表 ====================
+export const quizCache = mysqlTable("quiz_cache", {
+  id: int("id").autoincrement().primaryKey(),
+  categoryId: int("categoryId").notNull(), // 分類 ID
+  chapterIndex: int("chapterIndex").notNull(), // 章節索引
+  chapterTitle: varchar("chapterTitle", { length: 200 }).notNull(), // 章節標題
+  quizData: json("quizData").notNull(), // 練習題數據（JSON 格式）
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (table) => ({
+  categoryIdIdx: index("categoryId_idx").on(table.categoryId),
+  uniqueChapter: index("unique_chapter").on(table.categoryId, table.chapterIndex),
+}));
+
+export type QuizCache = typeof quizCache.$inferSelect;
+export type InsertQuizCache = typeof quizCache.$inferInsert;
+
 // ==================== 拆解日誌表 ====================
 export const extractionLogs = mysqlTable("extraction_logs", {
   id: int("id").autoincrement().primaryKey(),
