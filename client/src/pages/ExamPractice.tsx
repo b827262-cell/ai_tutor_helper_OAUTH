@@ -103,10 +103,14 @@ export default function Practice() {
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   
-  // 移除 Markdown 標題符號（#）的工具函數
+  // 清理 Markdown 符號並保留段落結構
   const cleanMarkdownHeadings = (content: string): string => {
-    // 移除行首的 # 符號（保留文字）
-    return content.replace(/^#{1,6}\s+/gm, '');
+    return content
+      .replace(/^#{1,6}\s+/gm, '') // 移除行首的 # 符號
+      .replace(/\*\*([^*]+)\*\*/g, '$1') // 移除粗體 Markdown 符號
+      .replace(/\*([^*]+)\*/g, '$1') // 移除斜體 Markdown 符號
+      .replace(/^[-*+]\s+/gm, '• ') // 將 Markdown 列表符號轉換為點號
+      .replace(/\n{3,}/g, '\n\n'); // 將多個換行減少為最多兩個
   };
   
   // 對話紀錄搜尋狀態
@@ -1530,9 +1534,11 @@ export default function Practice() {
                       }`}
                     >
                       {/* 內容區塊 */}
-                      <div className="text-sm prose prose-sm max-w-none">
+                      <div className="text-sm max-w-none">
                         {msg.role === "assistant" ? (
-                          <Streamdown>{cleanMarkdownHeadings(msg.content)}</Streamdown>
+                          <div className="prose prose-sm max-w-none leading-relaxed">
+                            <Streamdown>{cleanMarkdownHeadings(msg.content)}</Streamdown>
+                          </div>
                         ) : (
                           <div className="whitespace-pre-wrap">{msg.content}</div>
                         )}

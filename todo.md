@@ -2408,4 +2408,41 @@ if (progressData && Object.keys(progressMap).length === 0) {
 - [x] 在前端添加「請詳解」按鈕（ExamPractice.tsx）
 - [x] 實作「請詳解」功能，發送請求獲取詳細說明
 - [x] 測試驗證優化效果
+- [x] 創建 checkpoint
+
+
+---
+
+## 🔥🔥🔥 緊急修復（2026-02-13）：優化對話歷史詳情彈窗
+
+**問題描述：**
+- 對話詳情彈窗太窄，閱讀不便
+- 選項文字沒有斷行
+- 出現不該顯示的 Markdown 符號（#、*）
+- AI 回答中出現拼音（如 máo、yīn）
+
+**修復步驟：**
+- [x] 找到對話詳情彈窗的程式碼（ConversationHistory.tsx）
+- [x] 加寬對話詳情彈窗（從 max-w-4xl 改為 max-w-6xl）
+- [x] 為選項文字添加斷行樣式（whitespace-pre-wrap break-words）
+- [x] 使用 cleanHtmlAndExtractImages 函數清理題目和選項
+- [x] 在 AI 回答的 prompt 中強調禁止使用拼音
+- [x] 測試驗證修復效果
+- [ ] 創建 checkpoint
+
+
+---
+
+## 🔥🔥🔥 緊急修復（2026-02-13）：修復 AI 學習助教對話框排版
+
+**問題描述：**
+- AI 回答中仍然有 ###、#### 等 Markdown 符號
+- 排版很亂，沒有清楚的段落結構
+- 需要參考「學習資料」頁面的排版方式
+
+**修復步驟：**
+- [x] 找到 ExamPractice.tsx 中 AI 回答的顯示部分
+- [x] 修改 cleanMarkdownHeadings 函數，移除所有 Markdown 符號
+- [x] 參考學習資料頁面，使用 Streamdown 組件正確渲染 AI 回答
+- [ ] 測試驗證修復效果
 - [ ] 創建 checkpoint

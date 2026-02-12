@@ -12,6 +12,39 @@ import { Streamdown } from "streamdown";
 import { RichTextRenderer } from "@/components/RichTextRenderer";
 
 export default function ConversationHistory() {
+  // 清理 HTML 標籤並提取圖片 URL
+  const cleanHtmlAndExtractImages = (html: string): { text: string; images: string[] } => {
+    if (!html) return { text: '', images: [] };
+    
+    // 提取圖片 URL
+    const images: string[] = [];
+    const imgRegex = /<img[^>]+src=["']([^"']+)["'][^>]*>/gi;
+    let match;
+    while ((match = imgRegex.exec(html)) !== null) {
+      images.push(match[1]);
+    }
+    
+    // 移除所有 HTML 標籤並保留換行
+    const text = html
+      .replace(/<br\s*\/?>/gi, '\n') // 將 <br> 轉換為換行
+      .replace(/<\/p>/gi, '\n') // 將 </p> 轉換為換行
+      .replace(/<[^>]+>/g, '') // 移除所有 HTML 標籤
+      .replace(/&nbsp;/g, ' ') // 替換非斷空格
+      .replace(/&lt;/g, '<') // 解碼 HTML 實體
+      .replace(/&gt;/g, '>')
+      .replace(/&amp;/g, '&')
+      .replace(/&quot;/g, '"')
+      .replace(/^[#*\-]+\s*/gm, '') // 移除行首的 Markdown 符號（#, *, -）
+      .replace(/\*\*([^*]+)\*\*/g, '$1') // 移除粗體 Markdown 符號
+      .replace(/\*([^*]+)\*/g, '$1') // 移除斜體 Markdown 符號
+      .replace(/\([a-zà-ü\s]+\)/gi, '') // 移除拼音（括號內的小寫字母和音調符號）
+      .replace(/（[a-zà-ü\s]+）/gi, '') // 移除拼音（中文括號）
+      .replace(/\n{3,}/g, '\n\n') // 將多個換行減少為最多兩個
+      .trim();
+    
+    return { text, images };
+  };
+
   const [viewMode, setViewMode] = useState<"timeline" | "exams">("timeline");
   const [searchKeyword, setSearchKeyword] = useState("");
   const [selectedConversationId, setSelectedConversationId] = useState<number | null>(null);
@@ -312,7 +345,7 @@ export default function ConversationHistory() {
 
         {/* 對話詳情 Dialog */}
         <Dialog open={showDetailDialog} onOpenChange={setShowDetailDialog}>
-          <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+          <DialogContent className="max-w-6xl max-h-[90vh] overflow-y-auto">
             <DialogHeader>
               <DialogTitle className="text-2xl font-bold">對話詳情</DialogTitle>
               <DialogDescription>
@@ -365,7 +398,7 @@ export default function ConversationHistory() {
                     <div className="mt-4 space-y-2">
                       <div className="p-3 bg-white rounded-lg border">
                         <span className="font-semibold text-gray-700">A. </span>
-                        <RichTextRenderer content={conversationDetail.question.optionA} className="inline" />
+                        <span className="whitespace-pre-wrap break-words">{cleanHtmlAndExtractImages(conversationDetail.question.optionA).text}</span>
                         {conversationDetail.question.optionAImage && (
                           <img src={conversationDetail.question.optionAImage} alt="選項 A 圖片" className="mt-2 max-w-full h-auto rounded" style={{ maxHeight: '200px' }} />
                         )}
@@ -373,7 +406,7 @@ export default function ConversationHistory() {
                       {conversationDetail.question.optionB && (
                         <div className="p-3 bg-white rounded-lg border">
                           <span className="font-semibold text-gray-700">B. </span>
-                          <RichTextRenderer content={conversationDetail.question.optionB} className="inline" />
+                          <span className="whitespace-pre-wrap break-words">{cleanHtmlAndExtractImages(conversationDetail.question.optionB).text}</span>
                           {conversationDetail.question.optionBImage && (
                             <img src={conversationDetail.question.optionBImage} alt="選項 B 圖片" className="mt-2 max-w-full h-auto rounded" style={{ maxHeight: '200px' }} />
                           )}
@@ -382,7 +415,7 @@ export default function ConversationHistory() {
                       {conversationDetail.question.optionC && (
                         <div className="p-3 bg-white rounded-lg border">
                           <span className="font-semibold text-gray-700">C. </span>
-                          <RichTextRenderer content={conversationDetail.question.optionC} className="inline" />
+                          <span className="whitespace-pre-wrap break-words">{cleanHtmlAndExtractImages(conversationDetail.question.optionC).text}</span>
                           {conversationDetail.question.optionCImage && (
                             <img src={conversationDetail.question.optionCImage} alt="選項 C 圖片" className="mt-2 max-w-full h-auto rounded" style={{ maxHeight: '200px' }} />
                           )}
@@ -391,7 +424,7 @@ export default function ConversationHistory() {
                       {conversationDetail.question.optionD && (
                         <div className="p-3 bg-white rounded-lg border">
                           <span className="font-semibold text-gray-700">D. </span>
-                          <RichTextRenderer content={conversationDetail.question.optionD} className="inline" />
+                          <span className="whitespace-pre-wrap break-words">{cleanHtmlAndExtractImages(conversationDetail.question.optionD).text}</span>
                           {conversationDetail.question.optionDImage && (
                             <img src={conversationDetail.question.optionDImage} alt="選項 D 圖片" className="mt-2 max-w-full h-auto rounded" style={{ maxHeight: '200px' }} />
                           )}
