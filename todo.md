@@ -2061,7 +2061,7 @@ if (progressData && Object.keys(progressMap).length === 0) {
 用戶要求統一名稱，將所有頁面中的「AI 智能課堂」改為「智能課堂」，移除「AI」字樣。
 
 ### 需要修改的位置
-- [ ] StudentPortal.tsx（智能專區卡片標題和描述）—— 未找到 AI 字樣
+- [x] StudentPortal.tsx（智能專區卡片標題）—— 將「知識庫學習」改為「智能課堂」
 - [x] KnowledgeLearning.tsx（知識庫學習頁面標題）
 - [ ] GuidedLearning.tsx（引導學習頁面標題）
 - [ ] ChapterLearning.tsx（章節學習頁面標題）

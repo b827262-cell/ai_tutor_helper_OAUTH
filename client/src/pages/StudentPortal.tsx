@@ -102,7 +102,7 @@ export default function StudentPortal() {
               <div className="w-12 h-12 rounded-full bg-blue-500/10 flex items-center justify-center mb-4">
                 <Library className="w-6 h-6 text-blue-500" />
               </div>
-              <CardTitle>知識庫學習</CardTitle>
+              <CardTitle>智能課堂</CardTitle>
               <CardDescription>
                 選擇學習範圍（例如：管理學、民法、刑法），AI 只在該範圍內搜尋和回答。
               </CardDescription>
