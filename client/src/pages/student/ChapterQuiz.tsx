@@ -64,12 +64,21 @@ export default function ChapterQuiz() {
   
   // 提交答案
   const handleSubmit = () => {
+    console.log('handleSubmit called');
+    console.log('quiz:', quiz);
+    console.log('answers:', answers);
+    console.log('answers length:', Object.keys(answers).length);
+    console.log('quiz length:', quiz?.length);
+    
     if (!quiz || Object.keys(answers).length !== quiz.length) {
       alert("請完成所有題目！");
       return;
     }
     
-    const userAnswers = quiz.map((_: any, index: number) => answers[index]);
+    const userAnswers = quiz.map((question: any, index: number) => {
+      const answerIndex = answers[index];
+      return question.options[answerIndex].key;
+    });
     
     submitAnswersMutation.mutate({
       categoryId,
@@ -211,7 +220,7 @@ export default function ChapterQuiz() {
                 <CardTitle className="text-2xl">題目解析</CardTitle>
               </CardHeader>
               <CardContent className="space-y-8 mt-4">
-                {quiz.questions.map((question: any, qIndex: number) => {
+                {result.questions.map((question: any, qIndex: number) => {
                   const isCorrect = answers[qIndex] === question.correctAnswer;
                   return (
                     <div key={qIndex} className="space-y-4">
@@ -221,7 +230,7 @@ export default function ChapterQuiz() {
                           <p className="text-lg font-medium">{question.question}</p>
                           
                           <div className="mt-4 space-y-2">
-                            {question.options.map((option: string, oIndex: number) => {
+                            {question.options.map((option: any, oIndex: number) => {
                               const isUserAnswer = answers[qIndex] === oIndex;
                               const isCorrectAnswer = question.correctAnswer === oIndex;
                               
@@ -243,7 +252,7 @@ export default function ChapterQuiz() {
                                     {isUserAnswer && !isCorrectAnswer && (
                                       <XCircle className="h-5 w-5 text-red-600" />
                                     )}
-                                    <span>{option}</span>
+                                    <span>{option.key}. {option.text}</span>
                                   </div>
                                 </div>
                               );
