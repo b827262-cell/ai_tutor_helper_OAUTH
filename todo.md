@@ -2198,6 +2198,25 @@ if (progressData && Object.keys(progressMap).length === 0) {
 - [x] 清除所有現有的題目緩存，確保使用新 prompt 生成（使用「重新生成題目」按鈕）
 
 **階段 2：測試驗證並交付結果**
-- [ ] 測試重新生成題目功能
-- [ ] 確認所有題目都沒有前綴
+- [x] 測試重新生成題目功能
+- [x] 確認所有題目都沒有前綴
+- [x] 創建 checkpoint 並交付
+
+
+---
+
+## 🔥🔥🔥 緊急修復（2026-02-12）：修復練習題提交失敗問題
+
+**問題描述：**
+提交練習題答案時出現「ReferenceError: ragSearch is not defined」錯誤，導致無法提交答案和查看評分結果。
+
+**階段 1：修復 submitQuizAnswers API 中的 ragSearch 錯誤**
+- [x] 檢查 submitQuizAnswers API 的實作
+- [x] 移除或修復 ragSearch 調用
+- [x] 使用緩存的題目數據來評分，而不是重新生成
+- [x] 修復評分邏輯，正確比較用戶答案和正確答案
+
+**階段 2：測試驗證並交付結果**
+- [ ] 測試提交答案功能
+- [ ] 確認可以正常顯示評分結果
 - [ ] 創建 checkpoint 並交付

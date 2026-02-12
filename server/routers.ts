@@ -8440,79 +8440,24 @@ ${contentSummary}`;
           chapterTitle
         );
         
-        // 重新生成練習題以獲取正確答案
-        const category = await db.getPdfCategoryById(categoryId);
-        if (!category) {
+        // 從緩存中獲取題目和正確答案
+        const cachedQuiz = await db.getQuizCache(categoryId, chapterIndex);
+        if (!cachedQuiz) {
           throw new TRPCError({
             code: "NOT_FOUND",
-            message: "找不到該知識庫分類",
+            message: "找不到題目緩存，請先進入測驗頁面生成題目",
           });
         }
         
-        // 使用 RAG 檢索章節內容
-        const ragResults = await ragSearch({
-          categoryId,
-          query: chapterTitle,
-          topK: 5,
-        });
-        
-        const context = ragResults.map((r: any) => r.content).join("\n\n");
-        
-        // 生成練習題（用於獲取正確答案）
-        const prompt = `根據以下內容，生成 5-10 道選擇題來測試學生對「${chapterTitle}」的理解。\n\n內容：\n${context}\n\n請以 JSON 格式返回，格式如下：\n{\n  "questions": [\n    {\n      "question": "題目",\n      "options": [{"key": "A", "text": "選項 A"}, {"key": "B", "text": "選項 B"}, {"key": "C", "text": "選項 C"}, {"key": "D", "text": "選項 D"}],\n      "correctAnswer": 0,\n      "explanation": "解析"\n    }\n  ]\n}`;
-        
-        const llmResponse = await invokeLLM({
-          messages: [
-            { role: "system", content: "你是一位專業的教育測評專家。" },
-            { role: "user", content: prompt },
-          ],
-          response_format: {
-            type: "json_schema",
-            json_schema: {
-              name: "quiz_generation",
-              strict: true,
-              schema: {
-                type: "object",
-                properties: {
-                  questions: {
-                    type: "array",
-                    items: {
-                      type: "object",
-                      properties: {
-                        question: { type: "string" },
-                        options: {
-                          type: "array",
-                          items: {
-                            type: "object",
-                            properties: {
-                              key: { type: "string" },
-                              text: { type: "string" },
-                            },
-                            required: ["key", "text"],
-                            additionalProperties: false,
-                          },
-                        },
-                        correctAnswer: { type: "integer" },
-                        explanation: { type: "string" },
-                      },
-                      required: ["question", "options", "correctAnswer", "explanation"],
-                      additionalProperties: false,
-                    },
-                  },
-                },
-                required: ["questions"],
-                additionalProperties: false,
-              },
-            },
-          },
-        });
-        
-        const quizData = JSON.parse(llmResponse.choices[0].message.content);
+        const quizData = { questions: cachedQuiz.quizData };
         
         // 計算分數
         let correctCount = 0;
+        const optionKeys = ["A", "B", "C", "D"];
         for (let i = 0; i < answers.length && i < quizData.questions.length; i++) {
-          if (answers[i] === quizData.questions[i].correctAnswer) {
+          const userAnswerKey = optionKeys[answers[i]]; // 將索引轉換為選項鍵
+          const correctAnswerKey = quizData.questions[i].correctAnswer; // 正確答案是選項鍵
+          if (userAnswerKey === correctAnswerKey) {
             correctCount++;
           }
         }
