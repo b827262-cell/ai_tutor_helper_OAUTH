@@ -1374,7 +1374,7 @@ export default function Practice() {
         {/* AI 對話框 */}
         {showAIDialog && aiDialogQuestionId && (
           <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-            <div className="bg-white rounded-xl shadow-2xl w-full max-w-6xl max-h-[85vh] flex flex-col">
+            <div className="bg-white rounded-xl shadow-2xl w-full max-w-6xl max-h-[90vh] flex flex-col">
               {/* 對話框標題 */}
               <div className="p-4 border-b border-border flex items-center justify-between">
                 <h3 className="text-lg font-semibold text-foreground">AI 學習助教</h3>
@@ -1538,7 +1538,7 @@ export default function Practice() {
                         )}
                       </div>
                       
-                      {/* 時間戳記和複製按鈕 */}
+                      {/* 時間戳記、複製按鈕和請詳解按鈕 */}
                       <div className="flex items-center justify-between mt-2 gap-2">
                         <div className="text-xs opacity-70">
                           {new Date(msg.timestamp).toLocaleTimeString('zh-TW', {
@@ -1547,20 +1547,36 @@ export default function Practice() {
                           })}
                         </div>
                         
-                        {/* 複製按鈕（只顯示在 AI 回答上） */}
-                        {msg.role === "assistant" && (
-                          <button
-                            onClick={() => handleCopyMessage(msg.content, index)}
-                            className="opacity-0 group-hover:opacity-100 transition-opacity p-1 hover:bg-white/20 rounded"
-                            title="複製內容"
-                          >
-                            {copiedIndex === index ? (
-                              <Check className="w-4 h-4" />
-                            ) : (
-                              <Copy className="w-4 h-4" />
-                            )}
-                          </button>
-                        )}
+                        <div className="flex items-center gap-2">
+                          {/* 請詳解按鈕（只顯示在 AI 回答上，且是最後一則回答） */}
+                          {msg.role === "assistant" && index === aiMessages.length - 1 && !isAiLoading && (
+                            <button
+                              onClick={() => {
+                                setAiUserInput("請詳細說明上述分析，包括各選項的優缺點和延伸知識。");
+                                handleSendAIMessage(aiDialogQuestionId, "請詳細說明上述分析，包括各選項的優缺點和延伸知識。");
+                              }}
+                              className="px-3 py-1 text-xs bg-gradient-to-r from-blue-500 to-purple-500 hover:from-blue-600 hover:to-purple-600 text-white rounded-full transition-all duration-200 shadow-sm hover:shadow-md"
+                              title="請求更詳細的說明"
+                            >
+                              💡 請詳解
+                            </button>
+                          )}
+                          
+                          {/* 複製按鈕（只顯示在 AI 回答上） */}
+                          {msg.role === "assistant" && (
+                            <button
+                              onClick={() => handleCopyMessage(msg.content, index)}
+                              className="opacity-0 group-hover:opacity-100 transition-opacity p-1 hover:bg-white/20 rounded"
+                              title="複製內容"
+                            >
+                              {copiedIndex === index ? (
+                                <Check className="w-4 h-4" />
+                              ) : (
+                                <Copy className="w-4 h-4" />
+                              )}
+                            </button>
+                          )}
+                        </div>
                       </div>
                     </div>
                   </div>

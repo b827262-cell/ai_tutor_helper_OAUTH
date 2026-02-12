@@ -2402,9 +2402,10 @@ if (progressData && Object.keys(progressMap).length === 0) {
 - 添加「請詳解」按鈕，讓用戶可以主動要求更詳細的說明
 
 **實作步驟：**
-- [ ] 找到 AI 學習助教的 prompt 設定（server/routers.ts）
-- [ ] 修改 prompt，移除「沒有標準答案」強調，改為簡潔分析
-- [ ] 在前端添加「請詳解」按鈕（ExamPractice.tsx）
-- [ ] 實作「請詳解」功能，發送請求獲取詳細說明
-- [ ] 測試驗證優化效果
+- [x] 加高 AI 對話框的內容區域（ExamPractice.tsx）
+- [x] 找到 AI 學習助教的 prompt 設定（server/routers.ts）
+- [x] 修改 prompt，移除「沒有標準答案」強調，改為簡潔分析
+- [x] 在前端添加「請詳解」按鈕（ExamPractice.tsx）
+- [x] 實作「請詳解」功能，發送請求獲取詳細說明
+- [x] 測試驗證優化效果
 - [ ] 創建 checkpoint
