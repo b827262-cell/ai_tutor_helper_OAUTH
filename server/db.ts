@@ -110,6 +110,9 @@ import {
   quizWrongQuestions,
   QuizWrongQuestion,
   InsertQuizWrongQuestion,
+  quizHistory,
+  QuizHistory,
+  InsertQuizHistory,
   knowledgeBaseCategories,
   KnowledgeBaseCategory,
   InsertKnowledgeBaseCategory,
@@ -7744,5 +7747,127 @@ export async function getQuizWrongQuestionsStats(userId: number) {
   return {
     totalWrongQuestions: results.length,
     statsByCategory,
+  };
+}
+
+/**
+ * 添加測驗歷史記錄
+ */
+export async function addQuizHistory(
+  userId: number,
+  categoryId: number,
+  chapterIndex: number,
+  chapterTitle: string,
+  score: number,
+  totalQuestions: number,
+  correctCount: number,
+  quizData: any
+) {
+  const db = await getDb();
+  
+  await db.insert(quizHistory).values({
+    userId,
+    categoryId,
+    chapterIndex,
+    chapterTitle,
+    score,
+    totalQuestions,
+    correctCount,
+    quizData,
+  });
+}
+
+/**
+ * 獲取用戶的測驗歷史列表（支援按類科篩選）
+ */
+export async function getQuizHistoryByUser(
+  userId: number,
+  categoryId?: number
+) {
+  const db = await getDb();
+  
+  const conditions = [eq(quizHistory.userId, userId)];
+  
+  if (categoryId) {
+    conditions.push(eq(quizHistory.categoryId, categoryId));
+  }
+  
+  const results = await db
+    .select()
+    .from(quizHistory)
+    .where(and(...conditions))
+    .orderBy(desc(quizHistory.createdAt));
+  
+  return results;
+}
+
+/**
+ * 獲取單次測驗的詳細資訊
+ */
+export async function getQuizHistoryDetail(historyId: number, userId: number) {
+  const db = await getDb();
+  
+  const [result] = await db
+    .select()
+    .from(quizHistory)
+    .where(
+      and(
+        eq(quizHistory.id, historyId),
+        eq(quizHistory.userId, userId)
+      )
+    )
+    .limit(1);
+  
+  return result;
+}
+
+/**
+ * 獲取測驗歷史統計
+ */
+export async function getQuizHistoryStats(userId: number) {
+  const db = await getDb();
+  
+  const results = await db
+    .select()
+    .from(quizHistory)
+    .where(eq(quizHistory.userId, userId));
+  
+  // 計算統計資料
+  const totalTests = results.length;
+  const totalQuestions = results.reduce((sum, r) => sum + r.totalQuestions, 0);
+  const totalCorrect = results.reduce((sum, r) => sum + r.correctCount, 0);
+  const averageScore = totalTests > 0 
+    ? Math.round(results.reduce((sum, r) => sum + r.score, 0) / totalTests)
+    : 0;
+  
+  // 按類科分組統計
+  const byCategory: Record<number, {
+    categoryId: number;
+    testCount: number;
+    averageScore: number;
+  }> = {};
+  
+  results.forEach(r => {
+    if (!byCategory[r.categoryId]) {
+      byCategory[r.categoryId] = {
+        categoryId: r.categoryId,
+        testCount: 0,
+        averageScore: 0,
+      };
+    }
+    byCategory[r.categoryId].testCount++;
+    byCategory[r.categoryId].averageScore += r.score;
+  });
+  
+  Object.values(byCategory).forEach(cat => {
+    cat.averageScore = Math.round(cat.averageScore / cat.testCount);
+  });
+  
+  return {
+    totalTests,
+    totalQuestions,
+    totalCorrect,
+    averageScore,
+    byCategory: Object.values(byCategory),
   };
 }

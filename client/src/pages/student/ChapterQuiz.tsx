@@ -326,6 +326,14 @@ export default function ChapterQuiz() {
               >
                 📖 查看錯題集
               </Button>
+              <Button
+                onClick={() => setLocation("/student/quiz-history")}
+                size="lg"
+                variant="default"
+                className="bg-blue-600 hover:bg-blue-700"
+              >
+                📊 查看測驗歷史
+              </Button>
             </div>
           </div>
         )}

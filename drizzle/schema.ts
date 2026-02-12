@@ -126,6 +126,27 @@ export const quizWrongQuestions = mysqlTable("quiz_wrong_questions", {
 export type QuizWrongQuestion = typeof quizWrongQuestions.$inferSelect;
 export type InsertQuizWrongQuestion = typeof quizWrongQuestions.$inferInsert;
 
+// ==================== AI 智能課堂測驗歷史表 ====================
+export const quizHistory = mysqlTable("quiz_history", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("userId").notNull(), // 學生 ID
+  categoryId: int("categoryId").notNull(), // 分類 ID
+  chapterIndex: int("chapterIndex").notNull(), // 章節索引
+  chapterTitle: varchar("chapterTitle", { length: 200 }).notNull(), // 章節標題
+  score: int("score").notNull(), // 分數（0-100）
+  totalQuestions: int("totalQuestions").notNull(), // 總題數
+  correctCount: int("correctCount").notNull(), // 答對題數
+  quizData: json("quizData").notNull(), // 測驗完整資訊（JSON 格式：題目、選項、學生答案、正確答案）
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (table) => ({
+  userIdIdx: index("userId_idx").on(table.userId),
+  categoryIdIdx: index("categoryId_idx").on(table.categoryId),
+  createdAtIdx: index("createdAt_idx").on(table.createdAt),
+}));
+
+export type QuizHistory = typeof quizHistory.$inferSelect;
+export type InsertQuizHistory = typeof quizHistory.$inferInsert;
+
 // ==================== 拆解日誌表 ====================
 export const extractionLogs = mysqlTable("extraction_logs", {
   id: int("id").autoincrement().primaryKey(),

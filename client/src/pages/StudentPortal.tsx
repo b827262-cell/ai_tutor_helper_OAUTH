@@ -124,6 +124,13 @@ export default function StudentPortal() {
               >
                 📖 錯題集
               </Button>
+              <Button 
+                variant="outline" 
+                className="w-full" 
+                onClick={() => setLocation("/student/quiz-history")}
+              >
+                📊 測驗歷史
+              </Button>
             </CardContent>
           </Card>
         </div>

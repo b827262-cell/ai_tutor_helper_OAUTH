@@ -56,6 +56,7 @@ import ChapterLearning from "./pages/student/ChapterLearning";
 import ChapterQuiz from "./pages/student/ChapterQuiz";
 import LearningProgress from "./pages/student/LearningProgress";
 import QuizWrongQuestions from "./pages/QuizWrongQuestions";
+import QuizHistory from "./pages/QuizHistory";
 import Navbar from "./components/Navbar";
 
 
@@ -92,6 +93,7 @@ function Router() {
       <Route path="/student/knowledge-learning/quiz/:categoryId/:chapterIndex/:chapterTitle" component={ChapterQuiz} />
       <Route path="/student/learning-progress" component={LearningProgress} />
       <Route path="/student/quiz-wrong-questions" component={QuizWrongQuestions} />
+      <Route path="/student/quiz-history" component={QuizHistory} />
       <Route path="/student/knowledge-learning/:categoryId" component={KnowledgeLearningChat} />
       <Route path="/admin/announcements" component={AnnouncementManagement} />
       <Route path="/admin/banners" component={BannerManagement} />

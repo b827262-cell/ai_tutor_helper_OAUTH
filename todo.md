@@ -2321,4 +2321,54 @@ if (progressData && Object.keys(progressMap).length === 0) {
 - [x] 確認表結構與 schema.ts 定義一致
 - [x] 重新創建 quiz_wrong_questions 表（修復欄位名稱問題）
 - [x] 驗證查詢功能正常運作
-- [ ] 創建 checkpoint
+- [x] 創建 checkpoint
+
+
+---
+
+## 🔥🔥🔥 新需求（2026-02-12）
+
+### 測驗歷史記錄功能
+
+**功能描述：**
+顯示所有測驗的詳細歷史記錄，包括：
+- 每次測驗的分數、時間
+- 測驗的類科、章節
+- 答題情況（答對/答錯的題目）
+- 支援按類科篩選
+- 支援按時間排序
+
+**實作步驟：**
+
+**階段 1：創建資料庫表和後端函數**
+- [x] 創建 quiz_history 表（userId, categoryId, chapterIndex, chapterTitle, score, totalQuestions, correctCount, quizData, createdAt）
+- [x] 實作資料庫操作函數（addQuizHistory, getQuizHistoryByUser, getQuizHistoryStats）
+
+**階段 2：實作後端 API**
+- [x] 修改 submitQuizAnswers API，保存測驗記錄到 quiz_history 表
+- [x] 實作後端 API：getQuizHistory（獲取測驗歷史列表，支援按類科篩選）
+- [x] 實作後端 API：getQuizHistoryDetail（獲取單次測驗的詳細答題情況）
+
+**階段 3：創建前端頁面和路由**
+- [x] 創建 QuizHistory.tsx（測驗歷史記錄頁面）
+- [x] 顯示測驗歷史列表（時間、類科、章節、分數）
+- [x] 實作類科篩選功能
+- [x] 點擊單次測驗可查看詳細答題情況
+- [x] 在 App.tsx 中註冊路由
+
+**階段 4：整合到智能專區**
+- [x] 在 StudentPortal.tsx 的智能課堂卡片中添加「測驗歷史」按鈕
+- [x] 在 ChapterQuiz.tsx 的測驗結果區域添加「查看測驗歷史」按鈕
+
+**階段 5：測試驗證並交付**
+- [x] 測試測驗記錄自動保存功能
+- [x] 測試測驗歷史列表顯示
+- [x] 測試類科篩選功能
+- [x] 測試詳細答題情況顯示
+- [ ] 創建 checkpoint 並交付
+
+### 技術細節
+- 資料庫：quiz_history 表（記錄每次測驗的完整資訊）
+- 後端：使用 tRPC 實作 API
+- 前端：使用 React + TypeScript + shadcn/ui
+- 測驗數據格式：quizData 欄位存儲 JSON 格式的完整測驗資訊（題目、選項、學生答案、正確答案）

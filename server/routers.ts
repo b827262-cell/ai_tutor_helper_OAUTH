@@ -8496,6 +8496,23 @@ ${contentSummary}`;
           );
         }
         
+        // 保存測驗歷史記錄
+        await db.addQuizHistory(
+          ctx.user.id,
+          categoryId,
+          chapterIndex,
+          chapterTitle,
+          score,
+          totalCount,
+          correctCount,
+          {
+            questions: quizData.questions.map((q: any, i: number) => ({
+              ...q,
+              userAnswer: answers[i],
+            })),
+          }
+        );
+        
         // 更新學習進度
         await db.updateChapterProgress(progress.id, {
           quizScore: score,
@@ -8580,6 +8597,55 @@ ${contentSummary}`;
     getQuizWrongQuestionsStats: protectedProcedure
       .query(async ({ ctx }) => {
         const stats = await db.getQuizWrongQuestionsStats(ctx.user.id);
+        
+        return {
+          success: true,
+          stats,
+        };
+      }),
+    
+    // 獲取測驗歷史列表（支援按類科篩選）
+    getQuizHistory: protectedProcedure
+      .input(z.object({
+        categoryId: z.number().optional(),
+      }))
+      .query(async ({ ctx, input }) => {
+        const history = await db.getQuizHistoryByUser(
+          ctx.user.id,
+          input.categoryId
+        );
+        
+        return {
+          success: true,
+          history,
+        };
+      }),
+    
+    // 獲取單次測驗的詳細資訊
+    getQuizHistoryDetail: protectedProcedure
+      .input(z.object({
+        historyId: z.number(),
+      }))
+      .query(async ({ ctx, input }) => {
+        const detail = await db.getQuizHistoryDetail(input.historyId, ctx.user.id);
+        
+        if (!detail) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "找不到測驗記錄",
+          });
+        }
+        
+        return {
+          success: true,
+          detail,
+        };
+      }),
+    
+    // 獲取測驗歷史統計
+    getQuizHistoryStats: protectedProcedure
+      .query(async ({ ctx }) => {
+        const stats = await db.getQuizHistoryStats(ctx.user.id);
         
         return {
           success: true,
