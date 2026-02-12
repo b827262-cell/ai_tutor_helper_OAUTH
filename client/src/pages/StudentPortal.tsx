@@ -117,6 +117,13 @@ export default function StudentPortal() {
                 <TrendingUp className="w-4 h-4 mr-2" />
                 學習記錄
               </Button>
+              <Button 
+                variant="outline" 
+                className="w-full" 
+                onClick={() => setLocation("/student/quiz-wrong-questions")}
+              >
+                📖 錯題集
+              </Button>
             </CardContent>
           </Card>
         </div>

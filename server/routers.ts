@@ -8465,6 +8465,37 @@ ${contentSummary}`;
         const totalCount = answers.length;
         const score = Math.round((correctCount / totalCount) * 100);
         
+        // 收集錯題
+        const wrongQuestions: Array<{
+          questionData: any;
+          userAnswer: number;
+          correctAnswer: string;
+        }> = [];
+        
+        for (let i = 0; i < answers.length && i < quizData.questions.length; i++) {
+          const userAnswerKey = optionKeys[answers[i]];
+          const correctAnswerKey = quizData.questions[i].correctAnswer;
+          if (userAnswerKey !== correctAnswerKey) {
+            // 答錯了，添加到錯題集
+            wrongQuestions.push({
+              questionData: quizData.questions[i],
+              userAnswer: answers[i],
+              correctAnswer: correctAnswerKey,
+            });
+          }
+        }
+        
+        // 保存錯題到資料庫
+        if (wrongQuestions.length > 0) {
+          await db.addQuizWrongQuestions(
+            ctx.user.id,
+            categoryId,
+            chapterIndex,
+            chapterTitle,
+            wrongQuestions
+          );
+        }
+        
         // 更新學習進度
         await db.updateChapterProgress(progress.id, {
           quizScore: score,
@@ -8497,6 +8528,62 @@ ${contentSummary}`;
         return {
           success: true,
           message: "緩存已清除，請重新進入測驗頁面",
+        };
+      }),
+    
+    // 獲取錯題列表（支援按類科篩選）
+    getQuizWrongQuestions: protectedProcedure
+      .input(z.object({
+        categoryId: z.number().optional(),
+      }))
+      .query(async ({ ctx, input }) => {
+        const wrongQuestions = await db.getQuizWrongQuestionsByUser(
+          ctx.user.id,
+          input.categoryId
+        );
+        
+        return {
+          success: true,
+          wrongQuestions,
+        };
+      }),
+    
+    // 標記錯題為已學會
+    markQuizWrongQuestionMastered: protectedProcedure
+      .input(z.object({
+        questionId: z.number(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        await db.markQuizWrongQuestionMastered(input.questionId, ctx.user.id);
+        
+        return {
+          success: true,
+          message: "已標記為已學會",
+        };
+      }),
+    
+    // 刪除錯題
+    deleteQuizWrongQuestion: protectedProcedure
+      .input(z.object({
+        questionId: z.number(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        await db.deleteQuizWrongQuestion(input.questionId, ctx.user.id);
+        
+        return {
+          success: true,
+          message: "錯題已刪除",
+        };
+      }),
+    
+    // 獲取錯題統計
+    getQuizWrongQuestionsStats: protectedProcedure
+      .query(async ({ ctx }) => {
+        const stats = await db.getQuizWrongQuestionsStats(ctx.user.id);
+        
+        return {
+          success: true,
+          stats,
         };
       }),
   }),

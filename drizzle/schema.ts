@@ -104,6 +104,28 @@ export const quizCache = mysqlTable("quiz_cache", {
 export type QuizCache = typeof quizCache.$inferSelect;
 export type InsertQuizCache = typeof quizCache.$inferInsert;
 
+// ==================== AI 智能課堂錯題集表 ====================
+export const quizWrongQuestions = mysqlTable("quiz_wrong_questions", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("userId").notNull(), // 學生 ID
+  categoryId: int("categoryId").notNull(), // 分類 ID
+  chapterIndex: int("chapterIndex").notNull(), // 章節索引
+  chapterTitle: varchar("chapterTitle", { length: 200 }).notNull(), // 章節標題
+  questionData: json("questionData").notNull(), // 題目完整資訊（JSON 格式：題目、選項、解析）
+  userAnswer: int("userAnswer").notNull(), // 學生答案（選項索引：0, 1, 2, 3）
+  correctAnswer: varchar("correctAnswer", { length: 10 }).notNull(), // 正確答案（選項鍵：A, B, C, D）
+  isMastered: boolean("isMastered").default(false).notNull(), // 是否已學會
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (table) => ({
+  userIdIdx: index("userId_idx").on(table.userId),
+  categoryIdIdx: index("categoryId_idx").on(table.categoryId),
+  isMasteredIdx: index("isMastered_idx").on(table.isMastered),
+}));
+
+export type QuizWrongQuestion = typeof quizWrongQuestions.$inferSelect;
+export type InsertQuizWrongQuestion = typeof quizWrongQuestions.$inferInsert;
+
 // ==================== 拆解日誌表 ====================
 export const extractionLogs = mysqlTable("extraction_logs", {
   id: int("id").autoincrement().primaryKey(),

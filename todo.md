@@ -2244,3 +2244,63 @@ if (progressData && Object.keys(progressMap).length === 0) {
 - [ ] 測試平均分數顯示
 - [ ] 測試歷史記錄列表
 - [ ] 創建 checkpoint 並交付
+
+
+---
+
+## 🔥🔥🔥 最新需求（2026-02-12）：實作錯題集功能
+
+### 需求描述
+在智能課堂的練習題系統中，實作錯題集功能，讓學生可以複習答錯的題目：
+
+**1. 自動收集錯題**
+- 學生提交測驗答案後，自動將答錯的題目保存到錯題集
+- 記錄題目內容、選項、正確答案、學生答案、解析
+
+**2. 錯題複習頁面**
+- 顯示所有答錯的題目列表
+- 支援按類科篩選
+- 顯示題目詳情和解析
+- 支援「已學會」標記（標記後從錯題集移除）
+- 支援刪除錯題
+
+**3. 入口和導航**
+- 在測驗結果頁面添加「查看錯題」按鈕
+- 在智能專區添加「錯題集」卡片入口
+
+### 實作步驟
+
+**階段 1：創建資料庫表和後端函數**
+- [x] 創建 quiz_wrong_questions 表（userId, categoryId, chapterIndex, chapterTitle, questionData, userAnswer, correctAnswer, createdAt）
+- [x] 實作資料庫操作函數（addQuizWrongQuestions, getQuizWrongQuestionsByUser, markQuizWrongQuestionMastered, deleteQuizWrongQuestion）
+
+**階段 2：實作後端 API**
+- [x] 實作後端 API：getQuizWrongQuestions（獲取錯題列表，支援按類科篩選）
+- [x] 實作後端 API：markQuizWrongQuestionMastered（標記已學會）
+- [x] 實作後端 API：deleteQuizWrongQuestion（刪除錯題）
+- [x] 修改 submitQuizAnswers API，自動保存答錯的題目到 quiz_wrong_questions 表
+
+**階段 3：創建前端頁面和路由**
+- [x] 創建 QuizWrongQuestions.tsx（錯題複習頁面）
+- [x] 顯示錯題列表（題目、選項、正確答案、學生答案、解析）
+- [x] 實作「已學會」按鈕（標記後從列表移除）
+- [x] 實作刪除按鈕
+- [x] 實作類科篩選功能
+- [x] 在 App.tsx 中註冊路由
+
+**階段 4：整合到測驗流程**
+- [x] 在 ChapterQuiz.tsx 的測驗結果區域添加「查看錯題」按鈕
+- [x] 在 StudentPortal.tsx 添加「錯題集」卡片入口
+
+**階段 5：測試驗證並交付**
+- [ ] 測試錯題自動收集功能
+- [ ] 測試錯題複習頁面
+- [ ] 測試「已學會」標記功能
+- [ ] 測試刪除錯題功能
+- [ ] 創建 checkpoint 並交付
+
+### 技術細節
+- 資料庫：quiz_wrong_questions 表（記錄答錯的題目）
+- 後端：使用 tRPC 實作 API
+- 前端：使用 React + TypeScript + shadcn/ui
+- 錯題數據格式：questionData 欄位存儲 JSON 格式的題目完整資訊（題目、選項、解析）

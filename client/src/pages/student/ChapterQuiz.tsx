@@ -313,10 +313,18 @@ export default function ChapterQuiz() {
               </CardContent>
             </Card>
             
-            <div className="flex justify-center">
-              <Button onClick={handleBackToOutline} size="lg">
+            <div className="flex justify-center gap-4">
+              <Button onClick={handleBackToOutline} size="lg" variant="outline">
                 <ArrowLeft className="h-4 w-4 mr-2" />
                 返回學習大綱
+              </Button>
+              <Button
+                onClick={() => setLocation("/student/quiz-wrong-questions")}
+                size="lg"
+                variant="default"
+                className="bg-red-600 hover:bg-red-700"
+              >
+                📖 查看錯題集
               </Button>
             </div>
           </div>

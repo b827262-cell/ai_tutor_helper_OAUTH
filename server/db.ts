@@ -107,6 +107,9 @@ import {
   quizCache,
   QuizCache,
   InsertQuizCache,
+  quizWrongQuestions,
+  QuizWrongQuestion,
+  InsertQuizWrongQuestion,
   knowledgeBaseCategories,
   KnowledgeBaseCategory,
   InsertKnowledgeBaseCategory,
@@ -7610,4 +7613,136 @@ export async function deleteQuizCache(categoryId: number, chapterIndex: number) 
         eq(quizCache.chapterIndex, chapterIndex)
       )
     );
+}
+
+
+/**
+ * ==================== 錯題集相關函數 ====================
+ */
+
+/**
+ * 批次添加錯題到錯題集
+ */
+export async function addQuizWrongQuestions(
+  userId: number,
+  categoryId: number,
+  chapterIndex: number,
+  chapterTitle: string,
+  wrongQuestions: Array<{
+    questionData: any;
+    userAnswer: number;
+    correctAnswer: string;
+  }>
+) {
+  const db = await getDb();
+  
+  // 批次插入錯題
+  const insertData = wrongQuestions.map(q => ({
+    userId,
+    categoryId,
+    chapterIndex,
+    chapterTitle,
+    questionData: q.questionData,
+    userAnswer: q.userAnswer,
+    correctAnswer: q.correctAnswer,
+    isMastered: false,
+  }));
+  
+  if (insertData.length > 0) {
+    await db.insert(quizWrongQuestions).values(insertData);
+  }
+}
+
+/**
+ * 獲取用戶的錯題列表（支援按類科篩選）
+ */
+export async function getQuizWrongQuestionsByUser(
+  userId: number,
+  categoryId?: number
+) {
+  const db = await getDb();
+  
+  const conditions = [
+    eq(quizWrongQuestions.userId, userId),
+    eq(quizWrongQuestions.isMastered, false), // 只顯示未學會的錯題
+  ];
+  
+  if (categoryId) {
+    conditions.push(eq(quizWrongQuestions.categoryId, categoryId));
+  }
+  
+  const results = await db
+    .select()
+    .from(quizWrongQuestions)
+    .where(and(...conditions))
+    .orderBy(desc(quizWrongQuestions.createdAt));
+  
+  return results;
+}
+
+/**
+ * 標記錯題為已學會
+ */
+export async function markQuizWrongQuestionMastered(
+  questionId: number,
+  userId: number
+) {
+  const db = await getDb();
+  
+  await db
+    .update(quizWrongQuestions)
+    .set({ isMastered: true, updatedAt: new Date() })
+    .where(
+      and(
+        eq(quizWrongQuestions.id, questionId),
+        eq(quizWrongQuestions.userId, userId)
+      )
+    );
+}
+
+/**
+ * 刪除錯題
+ */
+export async function deleteQuizWrongQuestion(
+  questionId: number,
+  userId: number
+) {
+  const db = await getDb();
+  
+  await db
+    .delete(quizWrongQuestions)
+    .where(
+      and(
+        eq(quizWrongQuestions.id, questionId),
+        eq(quizWrongQuestions.userId, userId)
+      )
+    );
+}
+
+/**
+ * 獲取用戶錯題統計
+ */
+export async function getQuizWrongQuestionsStats(userId: number) {
+  const db = await getDb();
+  
+  const results = await db
+    .select()
+    .from(quizWrongQuestions)
+    .where(
+      and(
+        eq(quizWrongQuestions.userId, userId),
+        eq(quizWrongQuestions.isMastered, false)
+      )
+    );
+  
+  // 按類科統計錯題數量
+  const statsByCategory: Record<number, number> = {};
+  results.forEach(q => {
+    statsByCategory[q.categoryId] = (statsByCategory[q.categoryId] || 0) + 1;
+  });
+  
+  return {
+    totalWrongQuestions: results.length,
+    statsByCategory,
+  };
 }
