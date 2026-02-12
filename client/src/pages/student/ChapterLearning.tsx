@@ -171,6 +171,14 @@ export default function ChapterLearning() {
       {/* 對話區域 */}
       <div className="container mx-auto px-4 py-8 max-w-4xl">
         <Card className="p-6 bg-white shadow-lg">
+          {/* Loading 狀態 */}
+          {startChapterMutation.isPending && conversationHistory.length === 0 && (
+            <div className="flex flex-col items-center justify-center py-12">
+              <Loader2 className="h-12 w-12 animate-spin text-blue-600 mb-4" />
+              <p className="text-gray-600">正在準備學習內容...</p>
+            </div>
+          )}
+          
           {/* 對話歷史 */}
           <div className="space-y-6 mb-6 max-h-[600px] overflow-y-auto">
             {conversationHistory.map((msg, index) => (

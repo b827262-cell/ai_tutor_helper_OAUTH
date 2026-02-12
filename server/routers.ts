@@ -8089,7 +8089,17 @@ ${contentSummary}
           ],
         });
         
-        const openingMessage = llmResponse.choices[0].message.content || "歡迎開始學習！";
+        const openingMessage = llmResponse.choices[0].message.content || `👋 **歡迎學習「${chapterTitle}」！**
+
+在這個章節中，我們將一起探索相關的核心概念和知識點。
+
+🤔 **讓我們從一個問題開始：**
+你對「${chapterTitle}」有什麼初步的了解或印象嗎？歡迎分享你的想法，或者直接問我任何問題！
+
+💡 **學習建議：**
+- 不懂的地方隨時提問
+- 嘗試用自己的話解釋概念
+- 完成學習後可以點擊「練習測驗」驗證學習成果`;
         
         // 初始化對話記錄
         const conversationData = [
