@@ -64,20 +64,14 @@ export default function ChapterQuiz() {
   
   // 提交答案
   const handleSubmit = () => {
-    console.log('handleSubmit called');
-    console.log('quiz:', quiz);
-    console.log('answers:', answers);
-    console.log('answers length:', Object.keys(answers).length);
-    console.log('quiz length:', quiz?.length);
-    
     if (!quiz || Object.keys(answers).length !== quiz.length) {
       alert("請完成所有題目！");
       return;
     }
     
-    const userAnswers = quiz.map((question: any, index: number) => {
-      const answerIndex = answers[index];
-      return question.options[answerIndex].key;
+    // 將 answers 對象轉換為數字陣列（選項索引）
+    const userAnswers = quiz.map((_: any, index: number) => {
+      return answers[index]; // 直接返回選項索引（0, 1, 2, 3）
     });
     
     submitAnswersMutation.mutate({
