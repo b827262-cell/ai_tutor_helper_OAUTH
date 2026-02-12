@@ -48,13 +48,13 @@ export default function StudentPortal() {
 
         {/* 功能卡片 */}
         <div className="grid md:grid-cols-2 gap-6 max-w-4xl">
-          {/* 考試練題系統 */}
+          {/* 練題系統 */}
           <Card className="hover:shadow-lg transition-shadow">
             <CardHeader>
               <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center mb-4">
                 <BookOpen className="w-6 h-6 text-primary" />
               </div>
-              <CardTitle>考試練題系統</CardTitle>
+              <CardTitle>練題系統</CardTitle>
               <CardDescription>
                 選擇科目和題目數量，開始練習考試。每個題目都會記錄你的學習對話，方便複習時查看。
               </CardDescription>

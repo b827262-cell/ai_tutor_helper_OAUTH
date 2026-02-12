@@ -2055,6 +2055,7 @@ if (progressData && Object.keys(progressMap).length === 0) {
 
 
 
+<<<<<<< Updated upstream
 ## 🔥🔥🔥 最新需求（2026-02-11）：統一名稱，將「AI 智能課堂」改為「智能課堂」
 
 ### 需求描述
@@ -2106,3 +2107,15 @@ if (progressData && Object.keys(progressMap).length === 0) {
 - 前端已修復選項索引轉換為選項鍵的邏輯（A、B、C、D）
 - 添加了 console.log 調試代碼，但控制台沒有輸出，表示 handleSubmit 函數沒有被調用
 - 可能問題：按鈕的 disabled 條件或 onClick 事件綁定
+=======
+---
+
+## 🔥 新需求（2026-02-12）：視覺編輯器修改卡片標題
+
+**階段 1：修改智能專區卡片標題**
+- [x] 用戶透過視覺編輯器將「考試練題系統」改為「練題系統」
+- [x] 更新對應的註釋，保持一致性
+
+**階段 2：測試驗證並交付結果**
+- [ ] 創建 checkpoint 並交付
+>>>>>>> Stashed changes
