@@ -364,8 +364,13 @@ export default function LearningMaterialView() {
       setCropMode(false); // 關閉截圖模式
       toast.success('截圖已添加到對話框，可以開始提問');
       
-      // 自動聚焦到輸入框
-      textareaRef.current?.focus();
+      // 等待一小段時間讓 DOM 更新，然後滾動到對話框並聚焦
+      setTimeout(() => {
+        // 滾動到輸入框
+        textareaRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        // 聚焦到輸入框
+        textareaRef.current?.focus();
+      }, 100);
     } catch (error) {
       console.error('處理截圖失敗:', error);
       toast.error('處理截圖失敗，請再試一次');
