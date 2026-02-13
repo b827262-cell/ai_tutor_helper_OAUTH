@@ -35,9 +35,7 @@ import {
 } from "lucide-react";
 import html2canvas from "html2canvas";
 import { Streamdown } from "streamdown";
-import { Document, Page, pdfjs } from "react-pdf";
-import "react-pdf/dist/Page/AnnotationLayer.css";
-import "react-pdf/dist/Page/TextLayer.css";
+import PdfViewerWithCrop from "@/components/PdfViewerWithCrop";
 
 // 設置 PDF.js worker
 pdfjs.GlobalWorkerOptions.workerSrc = `//unpkg.com/pdfjs-dist@${pdfjs.version}/build/pdf.worker.min.mjs`;
@@ -74,6 +72,7 @@ export default function LearningMaterialView() {
   const messagesEndRef = useRef<HTMLDivElement>(null);
   
   // 截圖相關 state
+  const [cropMode, setCropMode] = useState(false);
   const [isScreenshotMode, setIsScreenshotMode] = useState(false);
   const [selectionStart, setSelectionStart] = useState<{ x: number; y: number } | null>(null);
   const [selectionEnd, setSelectionEnd] = useState<{ x: number; y: number } | null>(null);
@@ -330,7 +329,46 @@ export default function LearningMaterialView() {
     });
   }
 
-  // 截圖功能：截取當前 PDF 頁面
+  // 處理截圖完成（從 PdfViewerWithCrop 組件回傳）
+  async function handleCropComplete(imageBlob: Blob) {
+    try {
+      // 扣除 1 點（截圖功能）
+      const deductResult = await trpc.credits.deductCredits.mutateAsync({
+        amount: 1,
+        type: 'learning_screenshot',
+        description: '資料學習截圖',
+      });
+      
+      if (!deductResult.success) {
+        toast.error('點數不足，無法使用截圖功能');
+        setCropMode(false);
+        return;
+      }
+      // 將 Blob 轉換為 base64
+      const reader = new FileReader();
+      const base64Data = await new Promise<string>((resolve, reject) => {
+        reader.onload = () => {
+          const result = reader.result as string;
+          resolve(result);
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(imageBlob);
+      });
+      
+      // 自動貼到對話框
+      setPastedImage(base64Data);
+      setCropMode(false); // 關閉截圖模式
+      toast.success('截圖已添加到對話框，可以開始提問');
+      
+      // 自動聚焦到輸入框
+      textareaRef.current?.focus();
+    } catch (error) {
+      console.error('處理截圖失敗:', error);
+      toast.error('處理截圖失敗，請再試一次');
+    }
+  }
+  
+  // 截圖功能：截取當前 PDF 頁面（舊版，保留作為備用）
   async function handleScreenshot() {
     const pdfElement = document.querySelector('.react-pdf__Page') as HTMLElement;
     if (!pdfElement) {
@@ -783,32 +821,26 @@ export default function LearningMaterialView() {
               <ZoomIn className="w-4 h-4" />
             </Button>
             <Button
-              onClick={handleScreenshot}
-              variant="default"
+              onClick={() => setCropMode(!cropMode)}
+              variant={cropMode ? "default" : "outline"}
               size="sm"
-              title="截取當前 PDF 頁面"
+              title="啟用截圖模式"
             >
               <Scissors className="w-4 h-4 mr-2" />
-              截圖
+              {cropMode ? '取消截圖' : '截圖'}
             </Button>
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-4" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
-          <Document
-            file={materialData.material.fileUrl}
-            onLoadSuccess={onDocumentLoadSuccess}
-            loading={<div className="text-center">載入 PDF 中...</div>}
-            error={<div className="text-center text-red-500">PDF 載入失敗</div>}
-          >
-            <Page 
-              key={`${pageNumber}-${scale}`} 
-              pageNumber={pageNumber} 
-              scale={scale} 
-              renderTextLayer={true}
-              renderAnnotationLayer={true}
-            />
-          </Document>
+        <div className="flex-1 overflow-hidden">
+          <PdfViewerWithCrop
+            url={materialData.material.fileUrl}
+            height="100%"
+            showToolbar={false}
+            cropMode={cropMode}
+            onCropModeChange={setCropMode}
+            onCropComplete={handleCropComplete}
+          />
         </div>
 
         <div className="p-4 border-t bg-white flex items-center justify-center gap-4">
