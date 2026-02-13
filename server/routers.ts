@@ -8759,16 +8759,17 @@ ${contentSummary}`;
   
   // ==================== 點數系統 ====================
   credits: router({
-    // 獲取用戶點數餘額
+    // 獲取用戶點u6578餘額
     getBalance: protectedProcedure
       .query(async ({ ctx }) => {
-        const balance = await db.getUserCredits(ctx.user.id);
+        const detail = await db.getUserCreditsDetail(ctx.user.id);
         return {
           success: true,
-          balance,
+          balance: detail.totalCredits,
+          permanentCredits: detail.permanentCredits,
+          dailyCredits: detail.dailyCredits,
         };
-      }),
-    
+      }),   
     // 獲取點數交易記錄
     getTransactions: protectedProcedure
       .input(z.object({
@@ -8887,6 +8888,63 @@ ${contentSummary}`;
         return {
           success: true,
           balance: await db.getUserCredits(ctx.user.id),
+        };
+      }),
+    
+    // 獲取點u6578統計（按功u80fd分類）
+    getStatsByType: protectedProcedure
+      .query(async ({ ctx }) => {
+        // 檢查權u9650（只u6709管理者可u4ee5查看統計）
+        if (ctx.user.role !== 'admin') {
+          throw new TRPCError({
+            code: "FORBIDDEN",
+            message: "只u6709管理者可u4ee5執行u6b64操u4f5c",
+          });
+        }
+        
+        const stats = await db.getCreditsStatsByType();
+        return {
+          success: true,
+          stats,
+        };
+      }),
+    
+    // 獲取點u6578統計（按日期u5206類）
+    getStatsByDate: protectedProcedure
+      .input(z.object({
+        days: z.number().optional().default(30),
+      }))
+      .query(async ({ ctx, input }) => {
+        // 檢查權u9650（只u6709管理者可u4ee5查看統計）
+        if (ctx.user.role !== 'admin') {
+          throw new TRPCError({
+            code: "FORBIDDEN",
+            message: "只u6709管理者可u4ee5執行u6b64操u4f5c",
+          });
+        }
+        
+        const stats = await db.getCreditsStatsByDate(input.days);
+        return {
+          success: true,
+          stats,
+        };
+      }),
+    
+    // 獲取用戶活u8e8du5ea6統計
+    getUserActivityStats: protectedProcedure
+      .query(async ({ ctx }) => {
+        // 檢查權u9650（只u6709管理者可u4ee5查看統計）
+        if (ctx.user.role !== 'admin') {
+          throw new TRPCError({
+            code: "FORBIDDEN",
+            message: "只u6709管理者可u4ee5執行u6b64操u4f5c",
+          });
+        }
+        
+        const stats = await db.getUserActivityStats();
+        return {
+          success: true,
+          ...stats,
         };
       }),
   }),

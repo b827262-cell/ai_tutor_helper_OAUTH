@@ -8092,3 +8092,121 @@ export async function resetDailyCreditsForAllUsers(): Promise<number> {
   
   return result[0]?.affectedRows ?? 0;
 }
+
+
+/**
+ * 獲取用戶點數明細（永久點數 + 每日點數）
+ */
+export async function getUserCreditsDetail(userId: number): Promise<{
+  permanentCredits: number;
+  dailyCredits: number;
+  totalCredits: number;
+}> {
+  const db = await getDb();
+  
+  const result = await db
+    .select({ 
+      permanentCredits: users.permanentCredits,
+      dailyCredits: users.dailyCredits 
+    })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+  
+  const permanentCredits = result[0]?.permanentCredits ?? 0;
+  const dailyCredits = result[0]?.dailyCredits ?? 0;
+  
+  return {
+    permanentCredits,
+    dailyCredits,
+    totalCredits: permanentCredits + dailyCredits,
+  };
+}
+
+/**
+ * 獲取點數統計（按功能分類）
+ */
+export async function getCreditsStatsByType(): Promise<Array<{
+  type: string;
+  totalAmount: number;
+  count: number;
+}>> {
+  const db = await getDb();
+  
+  const result = await db
+    .select({
+      type: creditTransactions.type,
+      totalAmount: sql<number>`SUM(ABS(${creditTransactions.amount}))`,
+      count: sql<number>`COUNT(*)`,
+    })
+    .from(creditTransactions)
+    .where(sql`${creditTransactions.amount} < 0`) // 只統計扣點記錄
+    .groupBy(creditTransactions.type);
+  
+  return result;
+}
+
+/**
+ * 獲取點數統計（按日期分類）
+ */
+export async function getCreditsStatsByDate(days: number = 30): Promise<Array<{
+  date: string;
+  totalAmount: number;
+  count: number;
+}>> {
+  const db = await getDb();
+  
+  const result = await db
+    .select({
+      date: sql<string>`DATE(${creditTransactions.createdAt})`,
+      totalAmount: sql<number>`SUM(ABS(${creditTransactions.amount}))`,
+      count: sql<number>`COUNT(*)`,
+    })
+    .from(creditTransactions)
+    .where(
+      and(
+        sql`${creditTransactions.amount} < 0`, // 只統計扣點記錄
+        sql`${creditTransactions.createdAt} >= DATE_SUB(NOW(), INTERVAL ${days} DAY)`
+      )
+    )
+    .groupBy(sql`DATE(${creditTransactions.createdAt})`)
+    .orderBy(sql`DATE(${creditTransactions.createdAt})`);
+  
+  return result;
+}
+
+/**
+ * 獲取用戶活躍度統計
+ */
+export async function getUserActivityStats(): Promise<{
+  totalUsers: number;
+  activeUsers: number;
+  totalTransactions: number;
+}> {
+  const db = await getDb();
+  
+  // 總用戶數
+  const totalUsersResult = await db
+    .select({ count: sql<number>`COUNT(*)` })
+    .from(users);
+  const totalUsers = totalUsersResult[0]?.count ?? 0;
+  
+  // 活躍用戶數（過去 7 天有交易記錄）
+  const activeUsersResult = await db
+    .select({ count: sql<number>`COUNT(DISTINCT ${creditTransactions.userId})` })
+    .from(creditTransactions)
+    .where(sql`${creditTransactions.createdAt} >= DATE_SUB(NOW(), INTERVAL 7 DAY)`);
+  const activeUsers = activeUsersResult[0]?.count ?? 0;
+  
+  // 總交易數
+  const totalTransactionsResult = await db
+    .select({ count: sql<number>`COUNT(*)` })
+    .from(creditTransactions);
+  const totalTransactions = totalTransactionsResult[0]?.count ?? 0;
+  
+  return {
+    totalUsers,
+    activeUsers,
+    totalTransactions,
+  };
+}
