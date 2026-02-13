@@ -338,6 +338,26 @@ export default function Chat() {
       return;
     }
 
+    // 檢查圖片數量限制（最多 2 張）
+    const imageFiles = files.filter(f => f.type.startsWith('image/'));
+    const currentImageCount = selectedFiles.filter(f => f.type.startsWith('image/')).length;
+    const totalImageCount = currentImageCount + imageFiles.length;
+    
+    if (totalImageCount > 2) {
+      toast.error("最多只能上傳 2 張圖片");
+      return;
+    }
+
+    // 如果有圖片，顯示扣點確認對話框
+    if (imageFiles.length > 0) {
+      const confirmed = window.confirm(
+        `您將上傳 ${imageFiles.length} 張圖片，將扣除 ${imageFiles.length} 點。\n\n是否繼續？`
+      );
+      if (!confirmed) {
+        return;
+      }
+    }
+
     // 檢查檔案大小（限制16MB）
     const maxSize = 16 * 1024 * 1024;
     const oversizedFiles = files.filter((f) => f.size > maxSize);
@@ -437,6 +457,22 @@ export default function Chat() {
 
     setSelectedFiles([...selectedFiles, ...files]);
     setIsUploadingFiles(true);
+
+    // 如果有圖片，扣點
+    if (imageFiles.length > 0) {
+      try {
+        await deductCreditsMutation.mutateAsync({
+          amount: imageFiles.length,
+          type: 'image_upload',
+          description: `首頁對話框上傳圖片（${imageFiles.length} 張）`,
+        });
+        toast.success(`已扣除 ${imageFiles.length} 點`);
+      } catch (error) {
+        toast.error("點數不足，無法上傳圖片");
+        setIsUploadingFiles(false);
+        return;
+      }
+    }
 
     try {
       // 使用 Promise.all 等待所有檔案上傳完成
@@ -745,20 +781,7 @@ export default function Chat() {
     const content = messageToSend.trim() || (selectedFiles.length > 0 ? "請幫我看看這張圖片" : "");
     const attachments = uploadedFiles;
 
-    // 檢查是否有圖片附件，有則扣點
-    if (attachments.length > 0) {
-      try {
-        await deductCreditsMutation.mutateAsync({
-          amount: attachments.length, // 每張圖片扣 1 點
-          type: 'image_upload',
-          description: `首頁對話框上傳圖片（${attachments.length} 張）`,
-        });
-        toast.success(`已扣除 ${attachments.length} 點`);
-      } catch (error: any) {
-        toast.error(error.message || "點數不足，無法上傳圖片");
-        return;
-      }
-    }
+    // 扣點邏輯已移至 handleFileUpload 函數，此處不需要重複扣點
 
     // 清空輸入框和附件
     setMessage("");
@@ -1421,7 +1444,7 @@ export default function Chat() {
               size="icon"
               onClick={() => fileInputRef.current?.click()}
               disabled={false}
-              title="上傳檔案"
+              title="上傳檔案（圖片每張扣 1 點，最多 2 張）"
             >
               <Upload className="w-4 h-4" />
             </Button>
@@ -1429,7 +1452,7 @@ export default function Chat() {
               variant="outline"
               size="icon"
               onClick={() => cameraInputRef.current?.click()}
-              title="拍照"
+              title="拍照（每張扣 1 點，最多 2 张）"
             >
               <Camera className="w-4 h-4" />
             </Button>
