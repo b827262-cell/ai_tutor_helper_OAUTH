@@ -1053,7 +1053,7 @@ export default function PdfViewerWithCrop({
                     {batchTargetCount > 0 && ` / ${batchTargetCount}`}
                   </span>
                 )}
-                {selection && (() => {
+                {!batchMode && selection && (() => {
                   const rect = getSelectionRect();
                   const hasValidSelection = rect && rect.width >= 10 && rect.height >= 10;
                   return (
@@ -1066,7 +1066,24 @@ export default function PdfViewerWithCrop({
                       title={hasValidSelection ? '確認截圖' : '請框選更大的區域（至少 10x10 像素）'}
                     >
                       <Check className="w-4 h-4 mr-1" />
-                      {batchMode ? '添加' : '確認截圖'}
+                      確認截圖
+                    </Button>
+                  );
+                })()}
+                {batchMode && selection && (() => {
+                  const rect = getSelectionRect();
+                  const hasValidSelection = rect && rect.width >= 10 && rect.height >= 10;
+                  return (
+                    <Button
+                      variant="default"
+                      size="sm"
+                      onClick={handleCropConfirm}
+                      disabled={!hasValidSelection}
+                      className="h-8 bg-green-600 hover:bg-green-700 disabled:opacity-50"
+                      title={hasValidSelection ? '添加截圖' : '請框選更大的區域（至少 10x10 像素）'}
+                    >
+                      <Check className="w-4 h-4 mr-1" />
+                      添加
                     </Button>
                   );
                 })()}

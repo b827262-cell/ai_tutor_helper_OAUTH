@@ -3162,3 +3162,19 @@ if (progressData && Object.keys(progressMap).length === 0) {
 - [x] 修改 PdfViewerWithCrop.tsx，確認按鈕已在工具列
 - [x] 移除框選區域內的浮動按鈕
 - [x] 測試驗證並創建 checkpoint
+
+## 🐛 Bug 修復（2026-02-13）：確認按鈕沒有顯示
+
+**問題描述：**
+用戶反饋在學習資料頁面使用截圖功能時，框選區域後上方工具列只有「取消截圖」按鈕，沒有「確認截圖」按鈕顯示。
+
+**原因分析：**
+需要檢查 PdfViewerWithCrop.tsx 中確認按鈕的顯示條件，可能是：
+1. selection 狀態沒有正確傳遞
+2. 確認按鈕的顯示條件過於嚴格
+3. cropMode 狀態沒有正確設置
+
+**實作步驟：**
+- [x] 檢查 PdfViewerWithCrop.tsx 中確認按鈕的顯示邏輯
+- [x] 修復確認按鈕的顯示條件（區分批次模式和單張模式）
+- [x] 測試驗證並創建 checkpoint
