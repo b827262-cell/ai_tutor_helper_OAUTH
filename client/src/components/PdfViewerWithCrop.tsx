@@ -328,7 +328,7 @@ export default function PdfViewerWithCrop({
     // 使用 canvas 的位置來計算相對座標
     const canvasRect = pageCanvas.getBoundingClientRect();
     const x = Math.max(0, Math.min(e.clientX - canvasRect.left, canvasRect.width));
-    const y = Math.max(0, Math.min(e.clientX - canvasRect.top, canvasRect.height));
+    const y = Math.max(0, Math.min(e.clientY - canvasRect.top, canvasRect.height));
     
     setSelection(prev => prev ? {
       ...prev,
