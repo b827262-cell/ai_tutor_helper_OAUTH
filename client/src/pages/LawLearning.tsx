@@ -90,12 +90,9 @@ export default function LawLearning() {
                   className="w-full px-3 py-2 border rounded-md"
                 >
                   <option value="民法">民法</option>
-                  <option value="刑法" disabled>
-                    刑法（即將推出）
-                  </option>
-                  <option value="憲法" disabled>
-                    憲法（即將推出）
-                  </option>
+                  <option value="中華民國憲法">中華民國憲法</option>
+                  <option value="中華民國憲法增修條文">中華民國憲法增修條文</option>
+                  <option value="刑事訴訟法">刑事訴訟法</option>
                 </select>
               </div>
 

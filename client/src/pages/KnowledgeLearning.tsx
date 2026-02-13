@@ -2,7 +2,7 @@ import { Link } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { BookOpen, ArrowLeft, FileText, Calendar, GraduationCap, Lightbulb } from "lucide-react";
+import { BookOpen, ArrowLeft, FileText, Calendar, GraduationCap, Lightbulb, Scale } from "lucide-react";
 
 export function KnowledgeLearning() {
   // 獲取類科列表
@@ -67,9 +67,48 @@ export function KnowledgeLearning() {
         </Card>
       </div>
 
+      {/* 六法全書入口 */}
+      <div className="container pb-8">
+        <h2 className="text-2xl font-bold mb-6">特色學習功能</h2>
+        <Card className="mb-8 bg-gradient-to-br from-amber-50 to-background border-amber-200 hover:shadow-lg transition-shadow">
+          <CardHeader>
+            <div className="flex items-center gap-3">
+              <div className="p-3 bg-amber-100 rounded-lg">
+                <Scale className="w-6 h-6 text-amber-700" />
+              </div>
+              <div>
+                <CardTitle className="text-xl">📜 六法全書</CardTitle>
+                <CardDescription className="mt-1">
+                  透過 AI 引導式教學，深入理解法律條文的意義和應用
+                </CardDescription>
+              </div>
+            </div>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-3">
+              {/* 統計資訊 */}
+              <div className="flex items-center gap-4 text-sm text-muted-foreground">
+                <div className="flex items-center gap-1">
+                  <FileText className="w-4 h-4" />
+                  <span>收錄法律：民法、憲法、增修條文、刑事訴訟法</span>
+                </div>
+              </div>
+
+              {/* 學習模式按鈕 */}
+              <Link href="/student/law-learning">
+                <Button variant="default" size="default" className="w-full bg-amber-600 hover:bg-amber-700">
+                  <Scale className="w-4 h-4 mr-2" />
+                  進入六法全書
+                </Button>
+              </Link>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
       {/* 類科列表 */}
       <div className="container pb-8">
-        <h2 className="text-2xl font-bold mb-6">選擇學習主題</h2>
+        <h2 className="text-2xl font-bold mb-6">知識庫學習主題</h2>
         
         {isLoading ? (
           <div className="text-center py-12 text-muted-foreground">
