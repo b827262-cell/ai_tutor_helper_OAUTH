@@ -2960,3 +2960,17 @@ if (progressData && Object.keys(progressMap).length === 0) {
 - [x] 找到後端扣點類型驗證 schema（server/routers.ts）
 - [x] 添加 `regenerate_outline` 和 `regenerate_quiz` 到驗證 schema
 - [x] 測試驗證並創建 checkpoint
+
+---
+
+## 🐛 Bug 修復（2026-02-13）：扣點類型驗證錯誤（續）
+
+**問題描述：**
+- 用戶在使用「重新生成考題」功能時仍然遇到錯誤
+- 錯誤訊息顯示可接受的類型中已包含 `regenerate_outline`，但缺少 `regenerate_quiz`
+- 可能有多個地方定義了扣點類型的驗證 schema
+
+**修復步驟：**
+- [x] 搜尋所有定義扣點類型驗證的地方
+- [x] 在 server/routers.ts 和 server/db.ts 中添加新類型
+- [x] 測試驗證並創建 checkpoint
