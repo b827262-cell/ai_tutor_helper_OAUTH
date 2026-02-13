@@ -1276,63 +1276,29 @@ export default function PdfViewerWithCrop({
             </Document>
             
             {/* 框選區域顯示 */}
-            {cropMode && selection && selectionRect && (() => {
-              const rect = getSelectionRect();
-              const hasValidSelection = rect && rect.width >= 10 && rect.height >= 10;
-              return (
-                <div
-                  className="absolute border-2 border-blue-500 bg-blue-500/20"
-                  style={{
-                    left: selectionRect.left + canvasOffset.left,
-                    top: selectionRect.top + canvasOffset.top,
-                    width: selectionRect.width,
-                    height: selectionRect.height,
-                    pointerEvents: 'none',
-                  }}
-                >
-                  {/* 尺寸提示 */}
-                  <div className="absolute -top-6 left-0 bg-blue-500 text-white text-xs px-2 py-0.5 rounded">
-                    {Math.round(selectionRect.width)} x {Math.round(selectionRect.height)}
-                  </div>
-                  
-                  {/* 浮動確認按鈕 */}
-                  {!isSelecting && (
-                    <div 
-                      className="absolute bottom-2 right-2 flex gap-2"
-                      style={{ pointerEvents: 'auto' }}
-                    >
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={handleCropCancel}
-                        className="h-8 bg-white/90 hover:bg-white shadow-lg"
-                      >
-                        <X className="w-4 h-4 mr-1" />
-                        取消
-                      </Button>
-                      <Button
-                        variant="default"
-                        size="sm"
-                        onClick={handleCropConfirm}
-                        disabled={!hasValidSelection}
-                        className="h-8 bg-green-600 hover:bg-green-700 shadow-lg disabled:opacity-50"
-                        title={hasValidSelection ? '確認截圖' : '請框選更大的區域（至少 10x10 像素）'}
-                      >
-                        <Check className="w-4 h-4 mr-1" />
-                        確認
-                      </Button>
-                    </div>
-                  )}
-                  
-                  {/* 拖曳提示 */}
-                  {isSelecting && (
-                    <div className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 bg-blue-600 text-white text-sm px-3 py-1.5 rounded-lg shadow-lg">
-                      釋放滑鼠完成框選
-                    </div>
-                  )}
+            {cropMode && selection && selectionRect && (
+              <div
+                className="absolute border-2 border-blue-500 bg-blue-500/20 pointer-events-none"
+                style={{
+                  left: selectionRect.left + canvasOffset.left,
+                  top: selectionRect.top + canvasOffset.top,
+                  width: selectionRect.width,
+                  height: selectionRect.height,
+                }}
+              >
+                {/* 尺寸提示 */}
+                <div className="absolute -top-6 left-0 bg-blue-500 text-white text-xs px-2 py-0.5 rounded">
+                  {Math.round(selectionRect.width)} x {Math.round(selectionRect.height)}
                 </div>
-              );
-            })()}
+                
+                {/* 拖曳提示 */}
+                {isSelecting && (
+                  <div className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 bg-blue-600 text-white text-sm px-3 py-1.5 rounded-lg shadow-lg">
+                    釋放滑鼠完成框選
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
       </div>
