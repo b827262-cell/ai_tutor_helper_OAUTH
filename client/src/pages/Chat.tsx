@@ -510,9 +510,18 @@ export default function Chat() {
                     { duration: 8000 }
                   );
                 } else {
-                  toast.success(`${file.name} 上傳成功`);
+                toast.success(`${file.name} 上傳成功`);
+              }
+              
+              // 自動聚焦輸入框
+              setTimeout(() => {
+                const textarea = document.querySelector('textarea[placeholder*="輸入訊息"]') as HTMLTextAreaElement;
+                if (textarea) {
+                  textarea.focus();
                 }
-                resolve();
+              }, 100);
+              
+              resolve();
               } catch (error) {
                 toast.error(`${file.name} 上傳失敗`);
                 reject(error);
@@ -1372,7 +1381,7 @@ export default function Chat() {
                 return (
                   <div key={index} className="relative group">
                     {isImage ? (
-                      <div className="relative w-20 h-20 rounded-lg overflow-hidden border-2 border-primary">
+                      <div className="relative w-24 h-24 rounded-lg overflow-hidden border-2 border-primary shadow-md">
                         <img
                           src={fileUrl}
                           alt={file.name}
@@ -1392,7 +1401,7 @@ export default function Chat() {
                         </button>
                       </div>
                     ) : (
-                      <div className="relative w-20 h-20 rounded-lg overflow-hidden border-2 border-primary flex items-center justify-center bg-muted">
+                      <div className="relative w-24 h-24 rounded-lg overflow-hidden border-2 border-primary flex items-center justify-center bg-muted shadow-md">
                         <FileText className="w-8 h-8 text-muted-foreground" />
                         <button
                           onClick={() => {
