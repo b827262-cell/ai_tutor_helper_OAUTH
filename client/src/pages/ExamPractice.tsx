@@ -1606,6 +1606,34 @@ export default function Practice() {
 
               {/* 輸入框 */}
               <div className="p-4 border-t border-border">
+                {/* 快捷按鈕組 */}
+                <div className="flex flex-wrap gap-2 mb-3">
+                  <button
+                    onClick={() => aiDialogQuestionId && handleSendAIMessage(aiDialogQuestionId, '請詳細解釋這題的題意和考點')}
+                    disabled={isAiLoading}
+                    className="px-3 py-1.5 bg-blue-500/10 text-blue-400 rounded-lg hover:bg-blue-500/20 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-1.5 text-sm"
+                  >
+                    <BookOpen className="w-3.5 h-3.5" />
+                    📖 解釋這題
+                  </button>
+                  <button
+                    onClick={() => aiDialogQuestionId && handleSendAIMessage(aiDialogQuestionId, '請逐一分析每個選項的對錯，並說明原因')}
+                    disabled={isAiLoading}
+                    className="px-3 py-1.5 bg-purple-500/10 text-purple-400 rounded-lg hover:bg-purple-500/20 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-1.5 text-sm"
+                  >
+                    <Target className="w-3.5 h-3.5" />
+                    🔍 分析選項
+                  </button>
+                  <button
+                    onClick={() => aiDialogQuestionId && handleSendAIMessage(aiDialogQuestionId, '請提供一個類似的例題，幫助我更好地理解這個知識點')}
+                    disabled={isAiLoading}
+                    className="px-3 py-1.5 bg-green-500/10 text-green-400 rounded-lg hover:bg-green-500/20 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-1.5 text-sm"
+                  >
+                    <AlertCircle className="w-3.5 h-3.5" />
+                    💡 提供例題
+                  </button>
+                </div>
+                
                 <div className="flex gap-2 mb-3">
                   <input
                     type="text"
