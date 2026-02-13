@@ -17,7 +17,7 @@ export default function ChapterLearning() {
   const chapterTitle = decodeURIComponent(params.chapterTitle || "");
   
   const [message, setMessage] = useState("");
-  const [pastedImage, setPastedImage] = useState<string | null>(null);
+  const [uploadedImages, setUploadedImages] = useState<string[]>([]);
   const [conversationHistory, setConversationHistory] = useState<Array<{
     role: "user" | "assistant";
     content: string;
@@ -103,6 +103,12 @@ export default function ChapterLearning() {
     const file = e.target.files?.[0];
     if (!file) return;
     
+    // 檢查圖片數量限制
+    if (uploadedImages.length >= 2) {
+      toast.error('最多只能上傳 2 張圖片');
+      return;
+    }
+    
     if (!file.type.startsWith('image/')) {
       toast.error('請上傳圖片檔案');
       return;
@@ -111,8 +117,7 @@ export default function ChapterLearning() {
     const reader = new FileReader();
     reader.onload = (event) => {
       const base64 = event.target?.result as string;
-      setPastedImage(base64);
-      toast.success('圖片已上傳，可以開始提問');
+      setUploadedImages(prev => [...prev, base64]);
     };
     reader.readAsDataURL(file);
     
@@ -127,18 +132,23 @@ export default function ChapterLearning() {
     const items = e.clipboardData?.items;
     if (!items) return;
     
+    // 檢查圖片數量限制
+    if (uploadedImages.length >= 2) {
+      toast.error('最多只能上傳 2 張圖片');
+      return;
+    }
+    
     for (let i = 0; i < items.length; i++) {
       const item = items[i];
       if (item.type.indexOf('image') !== -1) {
-        const file = item.getAsFile();
-        if (file) {
+        const blob = item.getAsFile();
+        if (blob) {
           const reader = new FileReader();
           reader.onload = (event) => {
             const base64 = event.target?.result as string;
-            setPastedImage(base64);
-            toast.success('圖片已貼上，可以開始提問');
+            setUploadedImages(prev => [...prev, base64]);
           };
-          reader.readAsDataURL(file);
+          reader.readAsDataURL(blob);
         }
         break;
       }
@@ -147,15 +157,15 @@ export default function ChapterLearning() {
   
   // 發送訊息
   const handleSendMessage = async () => {
-    if ((!message.trim() && !pastedImage) || !progressId || isLoading) return;
+    if ((!message.trim() && uploadedImages.length === 0) || !progressId || isLoading) return;
     
-    // 如果有圖片，先扣點
-    if (pastedImage) {
+    // 如果有圖片，先扣點（每張 1 點）
+    if (uploadedImages.length > 0) {
       try {
         const deductResult = await trpc.credits.deductCredits.mutateAsync({
-          amount: 1,
+          amount: uploadedImages.length,
           type: 'chapter_image_upload',
-          description: '智能課堂上傳圖片',
+          description: `智能課堂上傳 ${uploadedImages.length} 張圖片`,
         });
         
         if (!deductResult.success) {
@@ -168,30 +178,30 @@ export default function ChapterLearning() {
       }
     }
     
-    // 添加用戶訊息到對話歷史
+    // 添加用戶訊息到對話歷史（只使用第一張圖片）
     setConversationHistory(prev => [
       ...prev,
       {
         role: "user",
         content: message,
-        image: pastedImage || undefined,
+        image: uploadedImages[0] || undefined,
         timestamp: Date.now(),
       },
     ]);
     
     setIsLoading(true);
     
-    // 調用 API
+    // 調用 API（只傳送第一張圖片）
     continueMutation.mutate({
       progressId,
       categoryId,
       message,
-      image: pastedImage || undefined,
+      image: uploadedImages[0] || undefined,
     });
     
     // 清空輸入
     setMessage('');
-    setPastedImage(null);
+    setUploadedImages([]);
   };
   
   // 完成章節
@@ -314,17 +324,21 @@ export default function ChapterLearning() {
           </div>
           
           {/* 圖片預覽 */}
-          {pastedImage && (
-            <div className="mb-2 relative inline-block">
-              <img src={pastedImage} alt="Preview" className="max-w-[200px] rounded border" />
-              <Button
-                onClick={() => setPastedImage(null)}
-                variant="destructive"
-                size="sm"
-                className="absolute top-1 right-1"
-              >
-                <X className="h-3 w-3" />
-              </Button>
+          {uploadedImages.length > 0 && (
+            <div className="mb-2 flex flex-wrap gap-2">
+              {uploadedImages.map((img, index) => (
+                <div key={index} className="relative inline-block">
+                  <img src={img} alt={`Preview ${index + 1}`} className="max-w-[200px] rounded border" />
+                  <Button
+                    onClick={() => setUploadedImages(prev => prev.filter((_, i) => i !== index))}
+                    variant="destructive"
+                    size="sm"
+                    className="absolute top-1 right-1"
+                  >
+                    <X className="h-3 w-3" />
+                  </Button>
+                </div>
+              ))}
             </div>
           )}
           
@@ -342,14 +356,19 @@ export default function ChapterLearning() {
               variant="outline"
               size="sm"
               className="self-end"
-              disabled={isLoading || !progressId}
-              title="上傳圖片（扣 1 點）"
+              disabled={isLoading || !progressId || uploadedImages.length >= 2}
+              title={uploadedImages.length >= 2 ? "已達上限（2 張）" : `上傳圖片（扣 1 點，已上傳 ${uploadedImages.length}/2）`}
             >
               <ImageIcon className="h-4 w-4" />
             </Button>
             <Textarea
               value={message}
-              onChange={(e) => setMessage(e.target.value)}
+              onChange={(e) => {
+                const value = e.target.value;
+                if (value.length <= 1000) {
+                  setMessage(value);
+                }
+              }}
               onPaste={handlePaste}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !e.shiftKey) {
@@ -363,16 +382,23 @@ export default function ChapterLearning() {
             />
             <Button
               onClick={handleSendMessage}
-              disabled={(!message.trim() && !pastedImage) || isLoading || !progressId}
+              disabled={(!message.trim() && uploadedImages.length === 0) || isLoading || !progressId}
               className="self-end"
             >
               <Send className="h-4 w-4" />
             </Button>
           </div>
           
-          <p className="text-xs text-gray-500 mt-2">
-            💡 提示：按 Enter 發送，Shift + Enter 換行，可貼上或上傳圖片（扣 1 點）
-          </p>
+          <div className="flex justify-between items-center mt-2">
+            <p className="text-xs text-gray-500">
+              💡 提示：按 Enter 發送，Shift + Enter 換行，可貼上或上傳圖片（每張 1 點，最多 2 張）
+            </p>
+            <span className={`text-xs ${
+              message.length > 900 ? 'text-red-500' : 'text-gray-500'
+            }`}>
+              {message.length} / 1000 字
+            </span>
+          </div>
         </Card>
       </div>
     </div>

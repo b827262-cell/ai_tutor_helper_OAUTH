@@ -1042,30 +1042,44 @@ export default function LearningMaterialView() {
               </Button>
             </div>
           )}
-          <div className="flex gap-2">
-            <Textarea
-              ref={textareaRef}
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              onPaste={handlePaste}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) {
-                  e.preventDefault();
-                  sendMessage();
-                }
-              }}
-              placeholder="輸入問題或貼上截圖（Ctrl+V）..."
-              className="flex-1 resize-none"
-              rows={3}
-              disabled={isStreaming}
-            />
-            <Button onClick={() => sendMessage()} disabled={isStreaming || (!input.trim() && !pastedImage)}>
-              <Send className="w-4 h-4" />
-            </Button>
+          <div className="space-y-2">
+            <div className="flex gap-2">
+              <Textarea
+                ref={textareaRef}
+                value={input}
+                onChange={(e) => {
+                  const value = e.target.value;
+                  if (value.length <= 1000) {
+                    setInput(value);
+                  }
+                }}
+                onPaste={handlePaste}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    sendMessage();
+                  }
+                }}
+                placeholder="輸入問題或貼上截圖（Ctrl+V）..."
+                className="flex-1 resize-none"
+                rows={3}
+                disabled={isStreaming}
+              />
+              <Button onClick={() => sendMessage()} disabled={isStreaming || (!input.trim() && !pastedImage)}>
+                <Send className="w-4 h-4" />
+              </Button>
+            </div>
+            <div className="flex justify-between items-center">
+              <p className="text-xs text-muted-foreground">
+                提示：您可以直接貼上截圖（Ctrl+V），或使用快捷按鈕快速提問
+              </p>
+              <span className={`text-xs ${
+                input.length > 900 ? 'text-red-500' : 'text-gray-500'
+              }`}>
+                {input.length} / 1000 字
+              </span>
+            </div>
           </div>
-          <p className="text-xs text-muted-foreground mt-2">
-            提示：您可以直接貼上截圖（Ctrl+V），或使用快捷按鈕快速提問
-          </p>
         </div>
           </div>
         )}

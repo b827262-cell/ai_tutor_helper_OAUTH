@@ -1634,29 +1634,43 @@ export default function Practice() {
                   </button>
                 </div>
                 
-                <div className="flex gap-2 mb-3">
-                  <input
-                    type="text"
-                    value={aiUserInput}
-                    onChange={(e) => setAiUserInput(e.target.value)}
-                    onKeyPress={(e) => {
-                      if (e.key === 'Enter' && !e.shiftKey && aiDialogQuestionId) {
-                        e.preventDefault();
-                        handleSendAIMessage(aiDialogQuestionId, aiUserInput);
-                      }
-                    }}
-                    placeholder="繼續問問題..."
-                    className="flex-1 px-4 py-2 border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
-                    disabled={isAiLoading}
-                  />
-                  <button
-                    onClick={() => aiDialogQuestionId && handleSendAIMessage(aiDialogQuestionId, aiUserInput)}
-                    disabled={isAiLoading || !aiUserInput.trim()}
-                    className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-2"
-                  >
-                    <Send className="w-4 h-4" />
-                    發送
-                  </button>
+                <div className="space-y-2 mb-3">
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={aiUserInput}
+                      onChange={(e) => {
+                        const value = e.target.value;
+                        if (value.length <= 1000) {
+                          setAiUserInput(value);
+                        }
+                      }}
+                      onKeyPress={(e) => {
+                        if (e.key === 'Enter' && !e.shiftKey && aiDialogQuestionId) {
+                          e.preventDefault();
+                          handleSendAIMessage(aiDialogQuestionId, aiUserInput);
+                        }
+                      }}
+                      placeholder="繼續問問題..."
+                      className="flex-1 px-4 py-2 border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      disabled={isAiLoading}
+                    />
+                    <button
+                      onClick={() => aiDialogQuestionId && handleSendAIMessage(aiDialogQuestionId, aiUserInput)}
+                      disabled={isAiLoading || !aiUserInput.trim()}
+                      className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-2"
+                    >
+                      <Send className="w-4 h-4" />
+                      發送
+                    </button>
+                  </div>
+                  <div className="flex justify-end">
+                    <span className={`text-xs ${
+                      aiUserInput.length > 900 ? 'text-red-500' : 'text-gray-500'
+                    }`}>
+                      {aiUserInput.length} / 1000 字
+                    </span>
+                  </div>
                 </div>
                 
                 {/* 保存對話按鈕 */}
