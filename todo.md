@@ -2444,5 +2444,59 @@ if (progressData && Object.keys(progressMap).length === 0) {
 - [x] 找到 ExamPractice.tsx 中 AI 回答的顯示部分
 - [x] 修改 cleanMarkdownHeadings 函數，移除所有 Markdown 符號
 - [x] 參考學習資料頁面，使用 Streamdown 組件正確渲染 AI 回答
+- [x] 測試驗證修復效果
+- [x] 創建 checkpoint
+
+
+---
+
+## 🔥🔥🔥 緊急修復（2026-02-13）：修復測驗歷史頁面 API 錯誤
+
+**問題描述：**
+- 測驗歷史頁面（/student/quiz-history）出現錯誤
+- 找不到 `knowledgeLearning.getCategories` API
+- 導致頁面無法正常載入
+
+**修復步驟：**
+- [x] 檢查 QuizHistory.tsx 是否調用了 getCategories API
+- [x] 在 server/routers.ts 中添加 getCategories API
 - [ ] 測試驗證修復效果
 - [ ] 創建 checkpoint
+
+
+---
+
+## 🎯 新功能開發（2026-02-13）：錯題重做測驗
+
+**功能描述：**
+在錯題集頁面添加「開始測驗」功能，從錯題中隨機抽取題目進行專項練習，幫助學生鞏固弱點。
+
+**功能規劃：**
+1. 在錯題集頁面頂部添加「開始測驗」按鈕
+2. 點擊後從當前篩選的錯題中隨機抽取 10 題（如果錯題少於 10 題則全部抽取）
+3. 進入測驗模式，顯示題目和選項
+4. 測驗結束後顯示結果（正確率、答對/答錯的題目）
+5. 答對的題目自動標記為「已學會」（從錯題集移除）
+6. 提供「再做一次」和「返回錯題集」按鈕
+
+**實作步驟：**
+
+**階段 1：設計功能流程和資料結構**
+- [x] 規劃測驗流程（抽題 → 答題 → 結果 → 標記已學會）
+- [x] 確認使用現有的錯題資料，不需要新增資料庫表
+
+**階段 2：實作後端 API**
+- [x] 使用現有的 getQuizWrongQuestions API 獲取錯題
+- [x] 添加 markMultipleQuestionsMastered API，支援批量標記
+
+**階段 3：修改前端頁面**
+- [x] 在 QuizWrongQuestions.tsx 添加「開始測驗」按鈕
+- [x] 創建測驗模式的 UI（題目顯示、選項選擇）
+- [x] 實作測驗結果頁面
+- [x] 實作自動標記「已學會」功能
+
+**階段 4：測試驗證並交付**
+- [x] 測試抽題邏輯（隨機、數量限制）
+- [x] 測試答題流程
+- [x] 測試結果顯示和自動標記功能
+- [ ] 創建 checkpoint 並交付

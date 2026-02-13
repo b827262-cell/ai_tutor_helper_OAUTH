@@ -7644,6 +7644,13 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
         return { categories };
       }),
     
+    // 獲取所有類科（用於篩選功能）
+    getCategories: protectedProcedure
+      .query(async ({ ctx }) => {
+        const categories = await db.getAllPdfCategories(ctx.user.id);
+        return { categories };
+      }),
+    
     // 獲取或創建學習會話
     getOrCreateSession: protectedProcedure
       .input(z.object({
@@ -8577,6 +8584,23 @@ ${contentSummary}`;
         return {
           success: true,
           message: "已標記為已學會",
+        };
+      }),
+    
+    // 批量標記錯題為已學會
+    markMultipleQuestionsMastered: protectedProcedure
+      .input(z.object({
+        questionIds: z.array(z.number()),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        // 逐一標記每個錯題
+        for (const questionId of input.questionIds) {
+          await db.markQuizWrongQuestionMastered(questionId, ctx.user.id);
+        }
+        
+        return {
+          success: true,
+          message: `已標記 ${input.questionIds.length} 題為已學會`,
         };
       }),
     
