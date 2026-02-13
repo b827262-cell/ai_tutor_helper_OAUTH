@@ -6574,6 +6574,7 @@ export async function getExamConversations(
       questionId: questionLearningConversations.questionId,
       messages: questionLearningConversations.messages,
       notes: questionLearningConversations.notes,
+      label: questionLearningConversations.label,
       createdAt: questionLearningConversations.createdAt,
       updatedAt: questionLearningConversations.updatedAt,
       // 題目資訊
@@ -6601,6 +6602,7 @@ export async function getExamConversations(
     questionNumber: c.questionNumber || "?",
     messageCount: Array.isArray(c.messages) ? c.messages.length : 0,
     hasNotes: !!c.notes,
+    label: c.label || "none",
     lastMessageTime: c.updatedAt,
     createdAt: c.createdAt,
   }));
@@ -6657,6 +6659,27 @@ export async function updateLearningConversationNotes(
     .update(questionLearningConversations)
     .set({
       notes,
+      updatedAt: new Date(),
+    })
+    .where(eq(questionLearningConversations.id, conversationId));
+
+  return updated;
+}
+
+/**
+ * 更新學習對話的標籤
+ */
+export async function updateLearningConversationLabel(
+  conversationId: number,
+  label: "none" | "understood" | "review" | "important"
+) {
+  const db = await getDb();
+  if (!db) return null;
+
+  const updated = await db
+    .update(questionLearningConversations)
+    .set({
+      label,
       updatedAt: new Date(),
     })
     .where(eq(questionLearningConversations.id, conversationId));

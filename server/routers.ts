@@ -7325,6 +7325,30 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
         };
       }),
 
+    // 更新對話標籤
+    updateConversationLabel: protectedProcedure
+      .input(
+        z.object({
+          conversationId: z.number(),
+          label: z.enum(["none", "understood", "review", "important"]),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        // 驗證對話是否屬於當前用戶
+        const conversation = await db.getLearningConversationById(input.conversationId);
+        
+        if (!conversation || conversation.userId !== ctx.user.id) {
+          throw new Error("無權操作此對話");
+        }
+
+        // 更新標籤
+        await db.updateLearningConversationLabel(input.conversationId, input.label);
+
+        return {
+          success: true,
+        };
+      }),
+
     // 獲取討論過的考卷列表（按考卷分組）
     getDiscussedExams: protectedProcedure
       .query(async ({ ctx }) => {
@@ -7337,13 +7361,20 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
       .input(
         z.object({
           examId: z.number(),
+          labelFilter: z.enum(["all", "none", "understood", "review", "important"]).optional(),
         })
       )
       .query(async ({ ctx, input }) => {
-        const conversations = await db.getExamConversations(
+        let conversations = await db.getExamConversations(
           ctx.user.id,
           input.examId
         );
+        
+        // 按標籤篩選
+        if (input.labelFilter && input.labelFilter !== "all") {
+          conversations = conversations.filter(c => c.label === input.labelFilter);
+        }
+        
         return conversations;
       }),
   }),

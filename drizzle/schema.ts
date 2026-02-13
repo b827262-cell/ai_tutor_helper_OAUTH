@@ -2117,6 +2117,9 @@ export const questionLearningConversations = mysqlTable("question_learning_conve
   // 筆記（學生可以為這個對話添加筆記）
   notes: text("notes"),
   
+  // 標籤（用於分類管理）
+  label: mysqlEnum("label", ["none", "understood", "review", "important"]).default("none"),
+  
   // 時間戳記
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),

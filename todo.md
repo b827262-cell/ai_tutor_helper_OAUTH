@@ -2499,4 +2499,29 @@ if (progressData && Object.keys(progressMap).length === 0) {
 - [x] 測試抽題邏輯（隨機、數量限制）
 - [x] 測試答題流程
 - [x] 測試結果顯示和自動標記功能
+- [x] 創建 checkpoint 並交付
+
+---
+
+## 🎯 新功能開發（2026-02-13）：對話記錄分類標籤
+
+**功能描述：**
+在對話歷史頁面添加標籤功能，讓學生可以為每個對話添加「已理解」、「需複習」、「重要」標籤，方便管理和回顧學習記錄。
+
+**階段 1：設計功能流程和資料結構**
+- [ ] 設計標籤資料結構（label 欄位：understood/review/important）
+- [ ] 確認資料庫表是否需要添加 label 欄位
+
+**階段 2：實作後端 API**
+- [x] 添加 API：updateConversationLabel（更新對話標籤）
+- [x] 修改 getExamConversations API，支援按標籤篩選
+- [x] 添加 updateLearningConversationLabel 資料庫函數
+**階段 3：修改前端頁面**
+- [x] 在 ConversationHistory.tsx 添加標籤選擇器（按鈕組）
+- [x] 添加標籤篩選功能（全部/未標記/已理解/需複習/重要）
+- [x] 在對話卡片中添加標籤選擇器徽章
+
+**階段 4：測試驗證並交付**
+- [x] 測試標籤更新功能
+- [x] 測試標籤篩選功能
 - [ ] 創建 checkpoint 並交付

@@ -52,6 +52,7 @@ export default function ConversationHistory() {
   const [showDetailDialog, setShowDetailDialog] = useState(false);
   const [isEditingNotes, setIsEditingNotes] = useState(false);
   const [notes, setNotes] = useState("");
+  const [labelFilter, setLabelFilter] = useState<"all" | "none" | "understood" | "review" | "important">("all");
 
   // 查詢對話紀錄列表（按時間排序）
   const { data: conversations, refetch: refetchConversations } = trpc.questionLearning.searchConversations.useQuery(
@@ -72,7 +73,7 @@ export default function ConversationHistory() {
 
   // 查詢特定考卷的對話列表
   const { data: examConversations, refetch: refetchExamConversations } = trpc.questionLearning.getExamConversations.useQuery(
-    { examId: selectedExamId! },
+    { examId: selectedExamId!, labelFilter },
     { enabled: !!selectedExamId }
   );
 
@@ -91,6 +92,18 @@ export default function ConversationHistory() {
     },
     onError: (error) => {
       toast.error(`保存筆記失敗：${error.message}`);
+    },
+  });
+
+  // 更新對話標籤
+  const updateLabelMutation = trpc.examPractice.updateConversationLabel.useMutation({
+    onSuccess: () => {
+      toast.success("標籤已更新");
+      refetchExamConversations();
+      refetchConversations();
+    },
+    onError: (error) => {
+      toast.error(`更新標籤失敗：${error.message}`);
     },
   });
 
@@ -286,6 +299,48 @@ export default function ConversationHistory() {
               ← 返回考卷列表
             </Button>
 
+            {/* 標籤篩選 */}
+            <div className="flex gap-2 mb-4 flex-wrap">
+              <Button
+                variant={labelFilter === "all" ? "default" : "outline"}
+                size="sm"
+                onClick={() => setLabelFilter("all")}
+              >
+                全部
+              </Button>
+              <Button
+                variant={labelFilter === "none" ? "default" : "outline"}
+                size="sm"
+                onClick={() => setLabelFilter("none")}
+              >
+                未標記
+              </Button>
+              <Button
+                variant={labelFilter === "understood" ? "default" : "outline"}
+                size="sm"
+                onClick={() => setLabelFilter("understood")}
+                className="bg-green-500 hover:bg-green-600 text-white"
+              >
+                ✅ 已理解
+              </Button>
+              <Button
+                variant={labelFilter === "review" ? "default" : "outline"}
+                size="sm"
+                onClick={() => setLabelFilter("review")}
+                className="bg-yellow-500 hover:bg-yellow-600 text-white"
+              >
+                📝 需複習
+              </Button>
+              <Button
+                variant={labelFilter === "important" ? "default" : "outline"}
+                size="sm"
+                onClick={() => setLabelFilter("important")}
+                className="bg-red-500 hover:bg-red-600 text-white"
+              >
+                ⭐ 重要
+              </Button>
+            </div>
+
             <div className="space-y-4">
               {examConversations && examConversations.length > 0 ? (
                 examConversations.map((conv) => (
@@ -303,7 +358,7 @@ export default function ConversationHistory() {
                           </h3>
                         </div>
                         <p className="text-gray-700 mb-3 line-clamp-2">{conv.questionText}</p>
-                        <div className="flex items-center gap-4 text-sm text-gray-500">
+                        <div className="flex items-center gap-4 text-sm text-gray-500 mb-2">
                           <div className="flex items-center gap-1">
                             <Calendar className="w-4 h-4" />
                             <span>{new Date(conv.lastMessageTime).toLocaleDateString("zh-TW")}</span>
@@ -318,6 +373,42 @@ export default function ConversationHistory() {
                               <span>有筆記</span>
                             </div>
                           )}
+                        </div>
+                        {/* 標籤選擇器 */}
+                        <div className="flex gap-2" onClick={(e) => e.stopPropagation()}>
+                          <Button
+                            variant={conv.label === "understood" ? "default" : "outline"}
+                            size="sm"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              updateLabelMutation.mutate({ conversationId: conv.id, label: conv.label === "understood" ? "none" : "understood" });
+                            }}
+                            className="text-xs"
+                          >
+                            {conv.label === "understood" ? "✅ 已理解" : "已理解"}
+                          </Button>
+                          <Button
+                            variant={conv.label === "review" ? "default" : "outline"}
+                            size="sm"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              updateLabelMutation.mutate({ conversationId: conv.id, label: conv.label === "review" ? "none" : "review" });
+                            }}
+                            className="text-xs"
+                          >
+                            {conv.label === "review" ? "📝 需複習" : "需複習"}
+                          </Button>
+                          <Button
+                            variant={conv.label === "important" ? "default" : "outline"}
+                            size="sm"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              updateLabelMutation.mutate({ conversationId: conv.id, label: conv.label === "important" ? "none" : "important" });
+                            }}
+                            className="text-xs"
+                          >
+                            {conv.label === "important" ? "⭐ 重要" : "重要"}
+                          </Button>
                         </div>
                       </div>
                       <Button
