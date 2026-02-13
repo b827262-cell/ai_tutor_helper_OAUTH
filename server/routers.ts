@@ -8212,9 +8212,10 @@ ${contentSummary}
         progressId: z.number(),
         categoryId: z.number(),
         message: z.string(),
+        image: z.string().optional(),
       }))
       .mutation(async ({ ctx, input }) => {
-        const { progressId, categoryId, message } = input;
+        const { progressId, categoryId, message, image } = input;
         
         // 獲取學習進度記錄
         const progressRecords = await db.getLearningProgressByCategory(ctx.user.id, categoryId);
@@ -8234,6 +8235,7 @@ ${contentSummary}
         conversationData.push({
           role: "user",
           content: message,
+          image: image || undefined,
           timestamp: Date.now(),
         });
         
@@ -8840,11 +8842,31 @@ ${contentSummary}`;
         };
       }),
     
+    // 每日點數重置（管理者手動觸發或定時任務）
+    resetDailyCredits: protectedProcedure
+      .mutation(async ({ ctx }) => {
+        // 檢查權限（只有管理者可以手動觸發）
+        if (ctx.user.role !== 'admin') {
+          throw new TRPCError({
+            code: "FORBIDDEN",
+            message: "只有管理者可以執行此操作",
+          });
+        }
+        
+        const affectedRows = await db.resetDailyCreditsForAllUsers();
+        
+        return {
+          success: true,
+          message: `成功重置 ${affectedRows} 個用戶的每日點數`,
+          affectedRows,
+        };
+      }),
+    
     // 扣除點數（內部使用）
     deductCredits: protectedProcedure
       .input(z.object({
         amount: z.number().min(1),
-        type: z.enum(['image_upload', 'ai_analysis', 'learning_screenshot', 'classroom_upload']),
+        type: z.enum(['image_upload', 'ai_analysis', 'learning_screenshot', 'classroom_upload', 'chapter_image_upload']),
         description: z.string().optional(),
       }))
       .mutation(async ({ ctx, input }) => {

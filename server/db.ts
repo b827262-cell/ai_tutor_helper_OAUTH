@@ -7908,12 +7908,18 @@ export async function getUserCredits(userId: number): Promise<number> {
   const db = await getDb();
   
   const result = await db
-    .select({ credits: users.credits })
+    .select({ 
+      permanentCredits: users.permanentCredits,
+      dailyCredits: users.dailyCredits 
+    })
     .from(users)
     .where(eq(users.id, userId))
     .limit(1);
   
-  return result[0]?.credits ?? 0;
+  const permanentCredits = result[0]?.permanentCredits ?? 0;
+  const dailyCredits = result[0]?.dailyCredits ?? 0;
+  
+  return permanentCredits + dailyCredits;
 }
 
 /**
@@ -7923,7 +7929,7 @@ export async function getUserCredits(userId: number): Promise<number> {
 export async function deductUserCredits(
   userId: number,
   amount: number,
-  type: 'image_upload' | 'ai_analysis' | 'learning_screenshot' | 'classroom_upload',
+  type: 'image_upload' | 'ai_analysis' | 'learning_screenshot' | 'classroom_upload' | 'chapter_image_upload',
   description?: string
 ): Promise<boolean> {
   const db = await getDb();
@@ -7932,25 +7938,48 @@ export async function deductUserCredits(
   return await db.transaction(async (tx) => {
     // 獲取當前餘額
     const userResult = await tx
-      .select({ credits: users.credits })
+      .select({ 
+        permanentCredits: users.permanentCredits,
+        dailyCredits: users.dailyCredits 
+      })
       .from(users)
       .where(eq(users.id, userId))
       .limit(1);
     
-    const currentBalance = userResult[0]?.credits ?? 0;
+    const permanentCredits = userResult[0]?.permanentCredits ?? 0;
+    const dailyCredits = userResult[0]?.dailyCredits ?? 0;
+    const totalBalance = permanentCredits + dailyCredits;
     
     // 檢查餘額是否足夠
-    if (currentBalance < amount) {
+    if (totalBalance < amount) {
       return false;
     }
     
-    const newBalance = currentBalance - amount;
+    // 優先扣除每日點數
+    let remainingAmount = amount;
+    let newDailyCredits = dailyCredits;
+    let newPermanentCredits = permanentCredits;
+    
+    if (dailyCredits >= remainingAmount) {
+      // 每日點數足夠，只扣除每日點數
+      newDailyCredits = dailyCredits - remainingAmount;
+    } else {
+      // 每日點數不足，扣除所有每日點數並扣除永久點數
+      remainingAmount -= dailyCredits;
+      newDailyCredits = 0;
+      newPermanentCredits = permanentCredits - remainingAmount;
+    }
     
     // 更新用戶餘額
     await tx
       .update(users)
-      .set({ credits: newBalance })
+      .set({ 
+        permanentCredits: newPermanentCredits,
+        dailyCredits: newDailyCredits 
+      })
       .where(eq(users.id, userId));
+    
+    const newBalance = newPermanentCredits + newDailyCredits;
     
     // 記錄交易
     await tx.insert(creditTransactions).values({
@@ -7958,7 +7987,7 @@ export async function deductUserCredits(
       amount: -amount, // 負數表示扣除
       type,
       description: description || `扣除 ${amount} 點`,
-      balanceBefore: currentBalance,
+      balanceBefore: totalBalance,
       balanceAfter: newBalance,
     });
     
@@ -7972,7 +8001,7 @@ export async function deductUserCredits(
 export async function addUserCredits(
   userId: number,
   amount: number,
-  type: 'initial_grant' | 'admin_add' | 'purchase',
+  type: 'initial_grant' | 'admin_add' | 'purchase' | 'daily_reset',
   description?: string
 ): Promise<void> {
   const db = await getDb();
@@ -7981,18 +8010,26 @@ export async function addUserCredits(
   await db.transaction(async (tx) => {
     // 獲取當前餘額
     const userResult = await tx
-      .select({ credits: users.credits })
+      .select({ 
+        permanentCredits: users.permanentCredits,
+        dailyCredits: users.dailyCredits 
+      })
       .from(users)
       .where(eq(users.id, userId))
       .limit(1);
     
-    const currentBalance = userResult[0]?.credits ?? 0;
-    const newBalance = currentBalance + amount;
+    const permanentCredits = userResult[0]?.permanentCredits ?? 0;
+    const dailyCredits = userResult[0]?.dailyCredits ?? 0;
+    const currentBalance = permanentCredits + dailyCredits;
+    
+    // 增加到永久點數
+    const newPermanentCredits = permanentCredits + amount;
+    const newBalance = newPermanentCredits + dailyCredits;
     
     // 更新用戶餘額
     await tx
       .update(users)
-      .set({ credits: newBalance })
+      .set({ permanentCredits: newPermanentCredits })
       .where(eq(users.id, userId));
     
     // 記錄交易
@@ -8039,4 +8076,19 @@ export async function hasReceivedInitialGrant(userId: number): Promise<boolean> 
     .limit(1);
   
   return result.length > 0;
+}
+
+/**
+ * 重置所有用戶的每日點數為 10 點
+ */
+export async function resetDailyCreditsForAllUsers(): Promise<number> {
+  const db = await getDb();
+  
+  // 更新所有用戶的每u65e5點u6578為 10
+  const result = await db
+    .update(users)
+    .set({ dailyCredits: 10 })
+    .execute();
+  
+  return result[0]?.affectedRows ?? 0;
 }

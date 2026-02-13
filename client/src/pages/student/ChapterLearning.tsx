@@ -4,7 +4,8 @@ import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Card } from "@/components/ui/card";
-import { ArrowLeft, Send, CheckCircle, BookOpen, Loader2, FileQuestion } from "lucide-react";
+import { ArrowLeft, Send, CheckCircle, BookOpen, Loader2, FileQuestion, Image as ImageIcon, X } from "lucide-react";
+import { toast } from "sonner";
 import { Streamdown } from "streamdown";
 
 export default function ChapterLearning() {
@@ -16,9 +17,11 @@ export default function ChapterLearning() {
   const chapterTitle = decodeURIComponent(params.chapterTitle || "");
   
   const [message, setMessage] = useState("");
+  const [pastedImage, setPastedImage] = useState<string | null>(null);
   const [conversationHistory, setConversationHistory] = useState<Array<{
     role: "user" | "assistant";
     content: string;
+    image?: string;
     timestamp: number;
     sources?: Array<{
       documentTitle: string;
@@ -27,6 +30,8 @@ export default function ChapterLearning() {
   }>>([]);
   const [progressId, setProgressId] = useState<number | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  
+  const fileInputRef = useRef<HTMLInputElement>(null);
   
   const messagesEndRef = useRef<HTMLDivElement>(null);
   
@@ -93,9 +98,75 @@ export default function ChapterLearning() {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [conversationHistory]);
   
+  // 處理圖片上傳
+  const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    
+    if (!file.type.startsWith('image/')) {
+      toast.error('請上傳圖片檔案');
+      return;
+    }
+    
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const base64 = event.target?.result as string;
+      setPastedImage(base64);
+      toast.success('圖片已上傳，可以開始提問');
+    };
+    reader.readAsDataURL(file);
+    
+    // 清空 input 以便下次可以上傳相同檔案
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+  };
+  
+  // 處理貼上圖片
+  const handlePaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const items = e.clipboardData?.items;
+    if (!items) return;
+    
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      if (item.type.indexOf('image') !== -1) {
+        const file = item.getAsFile();
+        if (file) {
+          const reader = new FileReader();
+          reader.onload = (event) => {
+            const base64 = event.target?.result as string;
+            setPastedImage(base64);
+            toast.success('圖片已貼上，可以開始提問');
+          };
+          reader.readAsDataURL(file);
+        }
+        break;
+      }
+    }
+  };
+  
   // 發送訊息
-  const handleSendMessage = () => {
-    if (!message.trim() || !progressId || isLoading) return;
+  const handleSendMessage = async () => {
+    if ((!message.trim() && !pastedImage) || !progressId || isLoading) return;
+    
+    // 如果有圖片，先扣點
+    if (pastedImage) {
+      try {
+        const deductResult = await trpc.credits.deductCredits.mutateAsync({
+          amount: 1,
+          type: 'chapter_image_upload',
+          description: '智能課堂上傳圖片',
+        });
+        
+        if (!deductResult.success) {
+          toast.error('點數不足，無法上傳圖片');
+          return;
+        }
+      } catch (error) {
+        toast.error('扣點失敗，請稍後再試');
+        return;
+      }
+    }
     
     // 添加用戶訊息到對話歷史
     setConversationHistory(prev => [
@@ -103,6 +174,7 @@ export default function ChapterLearning() {
       {
         role: "user",
         content: message,
+        image: pastedImage || undefined,
         timestamp: Date.now(),
       },
     ]);
@@ -114,7 +186,12 @@ export default function ChapterLearning() {
       progressId,
       categoryId,
       message,
+      image: pastedImage || undefined,
     });
+    
+    // 清空輸入
+    setMessage('');
+    setPastedImage(null);
   };
   
   // 完成章節
@@ -193,6 +270,9 @@ export default function ChapterLearning() {
                       : "bg-gray-100 text-gray-900"
                   }`}
                 >
+                  {msg.image && (
+                    <img src={msg.image} alt="Uploaded" className="max-w-full rounded mb-2" />
+                  )}
                   {msg.role === "assistant" ? (
                     <div className="prose prose-sm max-w-none">
                       <Streamdown>{msg.content}</Streamdown>
@@ -233,24 +313,57 @@ export default function ChapterLearning() {
             <div ref={messagesEndRef} />
           </div>
           
+          {/* 圖片預覽 */}
+          {pastedImage && (
+            <div className="mb-2 relative inline-block">
+              <img src={pastedImage} alt="Preview" className="max-w-[200px] rounded border" />
+              <Button
+                onClick={() => setPastedImage(null)}
+                variant="destructive"
+                size="sm"
+                className="absolute top-1 right-1"
+              >
+                <X className="h-3 w-3" />
+              </Button>
+            </div>
+          )}
+          
           {/* 輸入框 */}
           <div className="flex gap-2">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              onChange={handleImageUpload}
+              className="hidden"
+            />
+            <Button
+              onClick={() => fileInputRef.current?.click()}
+              variant="outline"
+              size="sm"
+              className="self-end"
+              disabled={isLoading || !progressId}
+              title="上傳圖片（扣 1 點）"
+            >
+              <ImageIcon className="h-4 w-4" />
+            </Button>
             <Textarea
               value={message}
               onChange={(e) => setMessage(e.target.value)}
+              onPaste={handlePaste}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !e.shiftKey) {
                   e.preventDefault();
                   handleSendMessage();
                 }
               }}
-              placeholder="輸入你的回答或問題..."
+              placeholder="輸入你的回答或問題（可貼上圖片）..."
               className="flex-1 min-h-[80px]"
               disabled={isLoading || !progressId}
             />
             <Button
               onClick={handleSendMessage}
-              disabled={!message.trim() || isLoading || !progressId}
+              disabled={(!message.trim() && !pastedImage) || isLoading || !progressId}
               className="self-end"
             >
               <Send className="h-4 w-4" />
@@ -258,7 +371,7 @@ export default function ChapterLearning() {
           </div>
           
           <p className="text-xs text-gray-500 mt-2">
-            💡 提示：按 Enter 發送，Shift + Enter 換行
+            💡 提示：按 Enter 發送，Shift + Enter 換行，可貼上或上傳圖片（扣 1 點）
           </p>
         </Card>
       </div>

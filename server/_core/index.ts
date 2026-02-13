@@ -13,6 +13,7 @@ import { serveStatic, setupVite } from "./vite";
 import { initializeDefaultPdfCategories } from "../db";
 import pdfProxyRouter from "../pdf-proxy";
 import guiApiRouter from "../guiApiRoutes";
+import { startDailyCreditsResetCron } from "../cron/dailyCreditsReset";
 
 function isPortAvailable(port: number): Promise<boolean> {
   return new Promise(resolve => {
@@ -36,6 +37,9 @@ async function findAvailablePort(startPort: number = 3000): Promise<number> {
 async function startServer() {
   // 初始化預設的 PDF 類科
   await initializeDefaultPdfCategories();
+  
+  // 啟動每日點數重置定時任務
+  startDailyCreditsResetCron();
 
   const app = express();
   const server = createServer(app);

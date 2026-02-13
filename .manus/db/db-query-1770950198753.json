@@ -1,0 +1,9 @@
+{
+  "query": "ALTER TABLE users \nADD COLUMN permanent_credits INT DEFAULT 0,\nADD COLUMN daily_credits INT DEFAULT 10;\n\nUPDATE users SET permanent_credits = credits WHERE credits > 0;\n\nUPDATE users SET daily_credits = 10;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute ALTER TABLE users \nADD COLUMN permanent_credits INT DEFAULT 0,\nADD COLUMN daily_credits INT DEFAULT 10;\n\nUPDATE users SET permanent_credits = credits WHERE credits > 0;\n\nUPDATE users SET daily_credits = 10;",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 2905
+}

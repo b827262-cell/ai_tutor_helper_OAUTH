@@ -191,8 +191,10 @@ export const users = mysqlTable("users", {
   subscriptionPlan: mysqlEnum("subscriptionPlan", ["free", "standard", "premium"]).default("free").notNull(),
   subscriptionExpiresAt: timestamp("subscriptionExpiresAt"),
   
-  // 點數系統
-  credits: int("credits").default(0).notNull(), // 點數餘額
+  // 點u6578系u7d71
+  credits: int("credits").default(0).notNull(), // 點u6578餘額（舊u7248，保留以便u76f8容）
+  permanentCredits: int("permanent_credits").default(0).notNull(), // 永久點u6578（首次贈點 + 管理者加點）
+  dailyCredits: int("daily_credits").default(10).notNull(), // 每u65e5點u6578（每u5929凌u6668 12:00 重u7f6e為 10）
   
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
