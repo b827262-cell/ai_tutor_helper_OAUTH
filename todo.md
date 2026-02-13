@@ -2946,3 +2946,17 @@ if (progressData && Object.keys(progressMap).length === 0) {
 - 使用 useState 管理圖片數量
 - 圖片數量達到上限時禁用上傳按鈕
 
+
+---
+
+## 🐛 Bug 修復（2026-02-13）：扣點類型驗證錯誤
+
+**問題描述：**
+- 用戶在使用「重新生成大綱」和「重新生成考題」功能時遇到錯誤
+- 錯誤訊息：`Invalid option: expected one of "image_upload"|"ai_analysis"|"learning_screenshot"|"classroom_upload"|"chapter_image_upload"`
+- 原因：使用了 `regenerate_outline` 和 `regenerate_quiz` 兩個新的扣點類型，但後端驗證 schema 中沒有定義
+
+**修復步驟：**
+- [x] 找到後端扣點類型驗證 schema（server/routers.ts）
+- [x] 添加 `regenerate_outline` 和 `regenerate_quiz` 到驗證 schema
+- [x] 測試驗證並創建 checkpoint
