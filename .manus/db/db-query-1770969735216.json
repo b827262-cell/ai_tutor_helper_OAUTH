@@ -1,0 +1,13 @@
+{
+  "query": "SHOW TABLES LIKE '%credit%';",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SHOW TABLES LIKE '%credit%';",
+  "rows": [
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%credit%)": "credit_transactions"
+    }
+  ],
+  "messages": [],
+  "stdout": "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%credit%)\ncredit_transactions\n",
+  "stderr": "",
+  "execution_time_ms": 1637
+}

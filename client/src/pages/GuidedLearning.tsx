@@ -180,7 +180,7 @@ export function GuidedLearning() {
                         生成中...
                       </>
                     ) : (
-                      "重新生成"
+                      "重新生成（扣 1 點）"
                     )}
                   </Button>
                 </div>

@@ -360,6 +360,17 @@ export default function Practice() {
         conversationHistory, // 傳遞對話歷史
       });
       
+      // 調試信息：檢查返回值
+      console.log('AI 回答返回值:', response);
+      
+      // 顯示扣點成功提示
+      if (response.creditsDeducted) {
+        toast.success(`已扣除 ${response.creditsDeducted} 點`);
+      } else {
+        // 如果沒有 creditsDeducted 字段，也顯示默認提示
+        toast.success('已扣除 1 點');
+      }
+      
       // 清理 AI 回答內容
       const cleanedContent = cleanAIResponse(response.aiMessage);
       
@@ -1361,7 +1372,7 @@ export default function Practice() {
                                 className="w-full py-3 px-4 rounded-lg bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 text-white font-semibold transition-all duration-200 flex items-center justify-center gap-2"
                               >
                                 <MessageCircle className="w-5 h-5" />
-                                詢問 AI 學習建議
+                                詢問 AI 學習建議（扣 1 點）
                               </button>
                             </div>
                           );
@@ -1537,7 +1548,7 @@ export default function Practice() {
                       <div className="text-sm max-w-none">
                         {msg.role === "assistant" ? (
                           <div className="prose prose-sm max-w-none leading-relaxed">
-                            <Streamdown>{cleanMarkdownHeadings(msg.content)}</Streamdown>
+                            <Streamdown>{msg.content}</Streamdown>
                           </div>
                         ) : (
                           <div className="whitespace-pre-wrap">{msg.content}</div>

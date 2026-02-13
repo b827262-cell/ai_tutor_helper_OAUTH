@@ -7141,6 +7141,7 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
         return {
           success: true,
           aiMessage,
+          creditsDeducted: 1, // 添加扣點信息
         };
       }),
 

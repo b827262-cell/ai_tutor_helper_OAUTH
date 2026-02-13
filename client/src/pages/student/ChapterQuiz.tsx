@@ -182,7 +182,7 @@ export default function ChapterQuiz() {
                 ) : (
                   <>
                     <RefreshCw className="h-4 w-4 mr-2" />
-                    重新生成題目
+                    重新生成題目（扣 1 點）
                   </>
                 )}
               </Button>
