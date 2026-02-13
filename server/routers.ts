@@ -8948,6 +8948,44 @@ ${contentSummary}`;
           ...stats,
         };
       }),
+    
+    // 獲取所有用戶列表（管理者專用）
+    getAllUsers: protectedProcedure
+      .query(async ({ ctx }) => {
+        // 檢查權限（只有管理者可以查看所有用戶）
+        if (ctx.user.role !== 'admin') {
+          throw new TRPCError({
+            code: "FORBIDDEN",
+            message: "只有管理者可以執行此操作",
+          });
+        }
+        
+        const allUsers = await db.getAllUsers();
+        
+        // 獲取每個用戶的點數詳情
+        const usersWithCredits = await Promise.all(
+          allUsers.map(async (user) => {
+            const creditsDetail = await db.getUserCreditsDetail(user.id);
+            return {
+              id: user.id,
+              openId: user.openId,
+              name: user.name,
+              nickname: user.nickname,
+              email: user.email,
+              role: user.role,
+              createdAt: user.createdAt,
+              totalCredits: creditsDetail.totalCredits,
+              permanentCredits: creditsDetail.permanentCredits,
+              dailyCredits: creditsDetail.dailyCredits,
+            };
+          })
+        );
+        
+        return {
+          success: true,
+          users: usersWithCredits,
+        };
+      }),
   }),
   imageQuality: router({
   /**

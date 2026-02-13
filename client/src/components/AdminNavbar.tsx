@@ -4,7 +4,7 @@
  */
 
 import { Button } from "@/components/ui/button";
-import { Home, BookOpen, MessageSquare, BarChart3, Image, Download, GraduationCap, FileEdit, Cloud, Library, FileQuestion, FileText, Coins } from "lucide-react";
+import { Home, BookOpen, MessageSquare, BarChart3, Image, Download, GraduationCap, FileEdit, Cloud, Library, FileQuestion, FileText, Coins, Users } from "lucide-react";
 import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 
@@ -28,6 +28,7 @@ export function AdminNavbar() {
     { path: "/admin/announcements", label: "公告管理", icon: null, permission: "manage_announcements" },
     { path: "/admin/banners", label: "Banner管理", icon: Image, permission: "manage_banners" },
     { path: "/admin/credits", label: "點數管理", icon: Coins, permission: "view_dashboard" },
+    { path: "/admin/users", label: "用戶管理", icon: Users, permission: "view_dashboard" },
     { path: "/admin/credits-stats", label: "點數統計", icon: BarChart3, permission: "view_dashboard" },
     { path: "/graduate-exam", label: "研究所考古題", icon: GraduationCap, permission: "view_exam_questions" },
     { path: "/gaodian-public", label: "高點公職", icon: FileEdit, permission: "view_exam_questions" },
