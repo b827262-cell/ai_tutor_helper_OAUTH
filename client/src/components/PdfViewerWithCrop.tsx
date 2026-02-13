@@ -72,6 +72,10 @@ interface PdfViewerWithCropProps {
     height: number;
   }>;
   onAutoCropComplete?: (results: Array<{ questionId: string; blob: Blob }>) => void;
+  // 選取狀態變更 callback
+  onSelectionChange?: (hasSelection: boolean) => void;
+  // 外部觸發確認截圖
+  confirmCropRef?: React.MutableRefObject<(() => void) | null>;
 }
 
 export default function PdfViewerWithCrop({
@@ -89,6 +93,8 @@ export default function PdfViewerWithCrop({
   batchTargetCount = 0,
   autoCropBounds,
   onAutoCropComplete,
+  onSelectionChange,
+  confirmCropRef,
 }: PdfViewerWithCropProps) {
   const [numPages, setNumPages] = useState<number>(0);
   const [pageNumber, setPageNumber] = useState<number>(1);
@@ -102,6 +108,13 @@ export default function PdfViewerWithCrop({
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const pageRef = useRef<HTMLDivElement>(null);
+  
+  // 通知外部 selection 狀態變更
+  useEffect(() => {
+    if (onSelectionChange) {
+      onSelectionChange(selection !== null);
+    }
+  }, [selection, onSelectionChange]);
   
   // 截圖預覽和塗白功能狀態
   const [showPreviewDialog, setShowPreviewDialog] = useState(false);
@@ -335,6 +348,13 @@ export default function PdfViewerWithCrop({
       console.error('截圖失敗:', err);
     }
   }, [selection, getSelectionRect]);
+  
+  // 設置外部觸發確認截圖的 ref
+  useEffect(() => {
+    if (confirmCropRef) {
+      confirmCropRef.current = handleCropConfirm;
+    }
+  }, [confirmCropRef, handleCropConfirm]);
 
   // 確認並提交截圖
   const handleConfirmCrop = useCallback(() => {

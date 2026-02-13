@@ -3178,3 +3178,23 @@ if (progressData && Object.keys(progressMap).length === 0) {
 - [x] 檢查 PdfViewerWithCrop.tsx 中確認按鈕的顯示邏輯
 - [x] 修復確認按鈕的顯示條件（區分批次模式和單張模式）
 - [x] 測試驗證並創建 checkpoint
+
+## 🐛 Bug 修復（2026-02-13）：確認按鈕無法顯示的根本原因
+
+**問題描述：**
+用戶反饋在學習資料頁面使用截圖功能時，框選區域後沒有確認按鈕。
+
+**根本原因：**
+LearningMaterialView.tsx 中 PdfViewerWithCrop 組件的 `showToolbar` 屬性被設置為 `false`，導致 PdfViewerWithCrop 內部的工具列（包含確認按鈕）被完全隱藏。外層只有一個「截圖」/「取消截圖」切換按鈕，沒有確認按鈕。
+
+**解決方案：**
+在 LearningMaterialView 的外層工具列中添加確認按鈕，當 cropMode 為 true 且有 selection 時顯示。需要：
+1. 從 PdfViewerWithCrop 組件暴露 selection 狀態
+2. 在 LearningMaterialView 工具列添加確認按鈕
+3. 點擊確認按鈕時觸發截圖
+
+**實作步驟：**
+- [x] 修改 PdfViewerWithCrop，通過 callback 暴露 selection 狀態
+- [x] 在 LearningMaterialView 工具列添加確認按鈕
+- [x] 實作確認按鈕的點擊邏輯（通過 confirmCropRef 觸發）
+- [x] 測試驗證並創建 checkpoint

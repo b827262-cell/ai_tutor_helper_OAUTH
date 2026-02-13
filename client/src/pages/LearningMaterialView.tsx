@@ -28,6 +28,7 @@ import {
   Eraser,
   Download,
   X,
+  Check,
   PanelLeftClose,
   PanelRightClose,
   Columns2,
@@ -74,6 +75,8 @@ export default function LearningMaterialView() {
   
   // 截圖相關 state
   const [cropMode, setCropMode] = useState(false);
+  const [hasSelection, setHasSelection] = useState(false);
+  const confirmCropRef = useRef<(() => void) | null>(null);
   const [isScreenshotMode, setIsScreenshotMode] = useState(false);
   const [selectionStart, setSelectionStart] = useState<{ x: number; y: number } | null>(null);
   const [selectionEnd, setSelectionEnd] = useState<{ x: number; y: number } | null>(null);
@@ -830,6 +833,18 @@ export default function LearningMaterialView() {
               <Scissors className="w-4 h-4 mr-2" />
               {cropMode ? '取消截圖' : '截圖'}
             </Button>
+            {cropMode && hasSelection && (
+              <Button
+                onClick={() => confirmCropRef.current?.()}
+                variant="default"
+                size="sm"
+                className="bg-green-600 hover:bg-green-700"
+                title="確認截圖"
+              >
+                <Check className="w-4 h-4 mr-2" />
+                確認截圖
+              </Button>
+            )}
           </div>
         </div>
 
@@ -841,6 +856,8 @@ export default function LearningMaterialView() {
             cropMode={cropMode}
             onCropModeChange={setCropMode}
             onCropComplete={handleCropComplete}
+            onSelectionChange={setHasSelection}
+            confirmCropRef={confirmCropRef}
           />
         </div>
 
