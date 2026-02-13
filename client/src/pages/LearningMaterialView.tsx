@@ -36,6 +36,7 @@ import {
 import html2canvas from "html2canvas";
 import { Streamdown } from "streamdown";
 import PdfViewerWithCrop from "@/components/PdfViewerWithCrop";
+import * as pdfjs from "pdfjs-dist";
 
 // 設置 PDF.js worker
 pdfjs.GlobalWorkerOptions.workerSrc = `//unpkg.com/pdfjs-dist@${pdfjs.version}/build/pdf.worker.min.mjs`;
