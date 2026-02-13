@@ -3279,3 +3279,47 @@ AI 應該能夠根據用戶選擇的類別（例如：管理學）提供相關�
 - [x] 移除「自由提問模式」卡片，改為單一卡片並提示使用首頁對話框
 - [x] 移除未使用的 MessageSquare 圖標導入
 - [x] 測試驗證並創建 checkpoint
+
+## 🐛 Bug 修復（2026-02-13）：學習資料頁面多個功能失效
+
+**問題描述：**
+1. **放大縮小按鍵失效** - 工具列上的放大縮小按鈕無法正常工作
+2. **框選後無法調整框的範圍** - 之前實作的調整控制點功能沒有正常運作
+3. **處理截圖失敗** - Console 顯示錯誤：`e.target.scrollIntoView is not a function`
+
+**解決方案：**
+1. 檢查並修復 scrollIntoView 錯誤（LearningMaterialView.tsx）
+2. 檢查並修復放大縮小按鈕的事件處理（PdfViewerWithCrop.tsx）
+3. 檢查並修復框選調整控制點的事件處理（PdfViewerWithCrop.tsx）
+
+**實作步驟：**
+- [x] 修復 LearningMaterialView.tsx 中的 scrollIntoView 錯誤
+- [x] 修復 PdfViewerWithCrop.tsx 中的放大縮小按鈕功能（移除右上方失效的按鈕，保留左下方有效的按鈕）
+- [ ] 修復 PdfViewerWithCrop.tsx 中的框選調整控制點功能
+- [ ] 測試驗證並創建 checkpoint
+
+## 截圖功能改善（2026-02-13）
+
+**問題描述：**
+1. 誤刪了下方可用的放大縮小按鈕，保留了上方不可用的按鈕
+2. 圖片預覽對話框太小，看不清楚截圖內容
+3. AI 對話框太小，不如全屏彈出視窗清楚
+
+**實作步驟：**
+- [x] 恢復下方的放大縮小按鈕（可用的）
+- [x] 移除上方工具列中不可用的放大縮小按鈕
+- [x] 將圖片預覽對話框改為更大尺寸（至少 80% 螢幕）
+- [ ] 將 AI 對話框改為全屏彈出視窗（類似考試頁面的 AI 對話框）
+- [ ] 測試驗證並創建 checkpoint
+
+## 移除截圖功能（2026-02-13）
+
+**原因：**
+- Windows 內建截圖工具（Win + Shift + S）更簡單可靠
+- 直接從 PDF 框選文字複製貼上更方便，不需要 OCR 辨識
+
+**實作步驟：**
+- [x] 移除 LearningMaterialView 中的截圖按鈕和相關狀態
+- [x] 簡化 PdfViewerWithCrop 組件，移除所有截圖相關功能（cropMode, onCropComplete 等）
+- [x] 更新快捷鍵說明，引導用戶使用 Win + Shift + S 或直接複製 PDF 文字
+- [x] 測試驗證並創建 checkpoint
