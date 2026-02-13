@@ -5968,6 +5968,21 @@ ${pdf.extractedContent.substring(0, 3000)}
         })
       )
       .mutation(async ({ ctx, input }) => {
+        // 扣除 1 點
+        const deductSuccess = await db.deductUserCredits(
+          ctx.user.id,
+          1,
+          'image_upload',
+          '上傳圖片問問題'
+        );
+        
+        if (!deductSuccess) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "點數不足，無法上傳圖片",
+          });
+        }
+        
         // 將 base64 轉換為 Buffer
         const buffer = Buffer.from(input.base64Data, "base64");
 
@@ -6991,6 +7006,21 @@ ${pdf.extractedContent.substring(0, 3000)}
         })
       )
       .mutation(async ({ ctx, input }) => {
+        // 扣除 1 點（AI 解析）
+        const deductSuccess = await db.deductUserCredits(
+          ctx.user.id,
+          1,
+          'ai_analysis',
+          '考題 AI 解析'
+        );
+        
+        if (!deductSuccess) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "點數不足，無法使用 AI 解析",
+          });
+        }
+        
         // 不再自動保存到資料庫，改由前端維護對話歷史
 
         // 獲取題目詳情（用於提供給 AI 作為上下文）
@@ -7708,6 +7738,21 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
       }))
       .mutation(async ({ ctx, input }) => {
         const { sessionId, category, message } = input;
+        
+        // 扣除 1 點（智能課堂上傳圖片/提問）
+        const deductSuccess = await db.deductUserCredits(
+          ctx.user.id,
+          1,
+          'classroom_upload',
+          '智能課堂 AI 對話'
+        );
+        
+        if (!deductSuccess) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "點數不足，無法使用 AI 對話",
+          });
+        }
         
         // 保存用戶訊息
         await db.addKnowledgeLearningMessage(sessionId, "user", message);
@@ -8706,6 +8751,120 @@ ${contentSummary}`;
         return {
           success: true,
           stats,
+        };
+      }),
+  }),
+  
+  // ==================== 點數系統 ====================
+  credits: router({
+    // 獲取用戶點數餘額
+    getBalance: protectedProcedure
+      .query(async ({ ctx }) => {
+        const balance = await db.getUserCredits(ctx.user.id);
+        return {
+          success: true,
+          balance,
+        };
+      }),
+    
+    // 獲取點數交易記錄
+    getTransactions: protectedProcedure
+      .input(z.object({
+        limit: z.number().optional().default(50),
+      }))
+      .query(async ({ ctx, input }) => {
+        const transactions = await db.getUserCreditTransactions(
+          ctx.user.id,
+          input.limit
+        );
+        return {
+          success: true,
+          transactions,
+        };
+      }),
+    
+    // 檢查並發放首次登入贈點
+    claimInitialGrant: protectedProcedure
+      .mutation(async ({ ctx }) => {
+        // 檢查是否已領取
+        const hasReceived = await db.hasReceivedInitialGrant(ctx.user.id);
+        if (hasReceived) {
+          return {
+            success: false,
+            message: "已經領取過首次贈點",
+          };
+        }
+        
+        // 發放 100 點
+        await db.addUserCredits(
+          ctx.user.id,
+          100,
+          'initial_grant',
+          '首次登入贈送 100 點'
+        );
+        
+        return {
+          success: true,
+          message: "成功領取 100 點",
+          balance: await db.getUserCredits(ctx.user.id),
+        };
+      }),
+    
+    // 管理者手動加點
+    adminAddCredits: protectedProcedure
+      .input(z.object({
+        userId: z.number(),
+        amount: z.number().min(1),
+        description: z.string().optional(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        // 檢查權限（只有管理者可以加點）
+        if (ctx.user.role !== 'admin') {
+          throw new TRPCError({
+            code: "FORBIDDEN",
+            message: "只有管理者可以執行此操作",
+          });
+        }
+        
+        await db.addUserCredits(
+          input.userId,
+          input.amount,
+          'admin_add',
+          input.description || `管理者手動加點 ${input.amount} 點`
+        );
+        
+        return {
+          success: true,
+          message: `成功為用戶 ${input.userId} 增加 ${input.amount} 點`,
+          balance: await db.getUserCredits(input.userId),
+        };
+      }),
+    
+    // 扣除點數（內部使用）
+    deductCredits: protectedProcedure
+      .input(z.object({
+        amount: z.number().min(1),
+        type: z.enum(['image_upload', 'ai_analysis', 'learning_screenshot', 'classroom_upload']),
+        description: z.string().optional(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        const success = await db.deductUserCredits(
+          ctx.user.id,
+          input.amount,
+          input.type,
+          input.description
+        );
+        
+        if (!success) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "點數不足",
+          });
+        }
+        
+        return {
+          success: true,
+          balance: await db.getUserCredits(ctx.user.id),
         };
       }),
   }),

@@ -145,6 +145,9 @@ import {
   knowledgeLearningMessages,
   KnowledgeLearningMessage,
   InsertKnowledgeLearningMessage,
+  creditTransactions,
+  CreditTransaction,
+  InsertCreditTransaction,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 
@@ -7893,4 +7896,147 @@ export async function getQuizHistoryStats(userId: number) {
     averageScore,
     byCategory: Object.values(byCategory),
   };
+}
+
+
+// ==================== 點數系統相關函數 ====================
+
+/**
+ * 獲取用戶點數餘額
+ */
+export async function getUserCredits(userId: number): Promise<number> {
+  const db = await getDb();
+  
+  const result = await db
+    .select({ credits: users.credits })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+  
+  return result[0]?.credits ?? 0;
+}
+
+/**
+ * 扣除用戶點數
+ * @returns 扣點成功返回 true，餘額不足返回 false
+ */
+export async function deductUserCredits(
+  userId: number,
+  amount: number,
+  type: 'image_upload' | 'ai_analysis' | 'learning_screenshot' | 'classroom_upload',
+  description?: string
+): Promise<boolean> {
+  const db = await getDb();
+  
+  // 開始事務
+  return await db.transaction(async (tx) => {
+    // 獲取當前餘額
+    const userResult = await tx
+      .select({ credits: users.credits })
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1);
+    
+    const currentBalance = userResult[0]?.credits ?? 0;
+    
+    // 檢查餘額是否足夠
+    if (currentBalance < amount) {
+      return false;
+    }
+    
+    const newBalance = currentBalance - amount;
+    
+    // 更新用戶餘額
+    await tx
+      .update(users)
+      .set({ credits: newBalance })
+      .where(eq(users.id, userId));
+    
+    // 記錄交易
+    await tx.insert(creditTransactions).values({
+      userId,
+      amount: -amount, // 負數表示扣除
+      type,
+      description: description || `扣除 ${amount} 點`,
+      balanceBefore: currentBalance,
+      balanceAfter: newBalance,
+    });
+    
+    return true;
+  });
+}
+
+/**
+ * 增加用戶點數
+ */
+export async function addUserCredits(
+  userId: number,
+  amount: number,
+  type: 'initial_grant' | 'admin_add' | 'purchase',
+  description?: string
+): Promise<void> {
+  const db = await getDb();
+  
+  // 開始事務
+  await db.transaction(async (tx) => {
+    // 獲取當前餘額
+    const userResult = await tx
+      .select({ credits: users.credits })
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1);
+    
+    const currentBalance = userResult[0]?.credits ?? 0;
+    const newBalance = currentBalance + amount;
+    
+    // 更新用戶餘額
+    await tx
+      .update(users)
+      .set({ credits: newBalance })
+      .where(eq(users.id, userId));
+    
+    // 記錄交易
+    await tx.insert(creditTransactions).values({
+      userId,
+      amount, // 正數表示增加
+      type,
+      description: description || `增加 ${amount} 點`,
+      balanceBefore: currentBalance,
+      balanceAfter: newBalance,
+    });
+  });
+}
+
+/**
+ * 獲取用戶點數交易記錄
+ */
+export async function getUserCreditTransactions(userId: number, limit: number = 50) {
+  const db = await getDb();
+  
+  return await db
+    .select()
+    .from(creditTransactions)
+    .where(eq(creditTransactions.userId, userId))
+    .orderBy(desc(creditTransactions.createdAt))
+    .limit(limit);
+}
+
+/**
+ * 檢查用戶是否已獲得首次登入贈點
+ */
+export async function hasReceivedInitialGrant(userId: number): Promise<boolean> {
+  const db = await getDb();
+  
+  const result = await db
+    .select()
+    .from(creditTransactions)
+    .where(
+      and(
+        eq(creditTransactions.userId, userId),
+        eq(creditTransactions.type, 'initial_grant')
+      )
+    )
+    .limit(1);
+  
+  return result.length > 0;
 }

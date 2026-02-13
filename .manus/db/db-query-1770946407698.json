@@ -1,0 +1,9 @@
+{
+  "query": "CREATE TABLE credit_transactions (\n  id INT AUTO_INCREMENT PRIMARY KEY,\n  userId INT NOT NULL,\n  amount INT NOT NULL,\n  type ENUM('initial_grant', 'admin_add', 'image_upload', 'ai_analysis', 'learning_screenshot', 'classroom_upload', 'purchase') NOT NULL,\n  description VARCHAR(500),\n  balanceBefore INT NOT NULL,\n  balanceAfter INT NOT NULL,\n  createdAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,\n  INDEX userId_idx (userId),\n  INDEX type_idx (type),\n  INDEX createdAt_idx (createdAt)\n);",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute CREATE TABLE credit_transactions (\n  id INT AUTO_INCREMENT PRIMARY KEY,\n  userId INT NOT NULL,\n  amount INT NOT NULL,\n  type ENUM('initial_grant', 'admin_add', 'image_upload', 'ai_analysis', 'learning_screenshot', 'classroom_upload', 'purchase') NOT NULL,\n  description VARCHAR(500),\n  balanceBefore INT NOT NULL,\n  balanceAfter INT NOT NULL,\n  createdAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,\n  INDEX userId_idx (userId),\n  INDEX type_idx (type),\n  INDEX createdAt_idx (createdAt)\n);",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1769
+}

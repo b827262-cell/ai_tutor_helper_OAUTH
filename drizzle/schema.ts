@@ -191,6 +191,9 @@ export const users = mysqlTable("users", {
   subscriptionPlan: mysqlEnum("subscriptionPlan", ["free", "standard", "premium"]).default("free").notNull(),
   subscriptionExpiresAt: timestamp("subscriptionExpiresAt"),
   
+  // 點數系統
+  credits: int("credits").default(0).notNull(), // 點數餘額
+  
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
   lastSignedIn: timestamp("lastSignedIn").defaultNow().notNull(),
@@ -2226,3 +2229,40 @@ export const knowledgeLearningMessages = mysqlTable("knowledge_learning_messages
 
 export type KnowledgeLearningMessage = typeof knowledgeLearningMessages.$inferSelect;
 export type InsertKnowledgeLearningMessage = typeof knowledgeLearningMessages.$inferInsert;
+
+// ==================== 點數交易記錄表 ====================
+/**
+ * 點數交易記錄表
+ * 記錄所有點數的增加和扣除
+ */
+export const creditTransactions = mysqlTable("credit_transactions", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("userId").notNull(), // 用戶 ID
+  
+  // 交易資訊
+  amount: int("amount").notNull(), // 點數變動量（正數為增加，負數為扣除）
+  type: mysqlEnum("type", [
+    "initial_grant", // 首次登入贈送
+    "admin_add", // 管理者手動加點
+    "image_upload", // 上傳圖片問問題
+    "ai_analysis", // AI 解析
+    "learning_screenshot", // 資料學習截圖
+    "classroom_upload", // 智能課堂上傳圖片
+    "purchase", // 購買點數（未來功能）
+  ]).notNull(),
+  description: varchar("description", { length: 500 }), // 交易描述
+  
+  // 餘額快照
+  balanceBefore: int("balanceBefore").notNull(), // 交易前餘額
+  balanceAfter: int("balanceAfter").notNull(), // 交易後餘額
+  
+  // 時間戳記
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (table) => ({
+  userIdIdx: index("userId_idx").on(table.userId),
+  typeIdx: index("type_idx").on(table.type),
+  createdAtIdx: index("createdAt_idx").on(table.createdAt),
+}));
+
+export type CreditTransaction = typeof creditTransactions.$inferSelect;
+export type InsertCreditTransaction = typeof creditTransactions.$inferInsert;

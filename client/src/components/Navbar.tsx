@@ -1,6 +1,6 @@
 import { Link, useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
-import { Brain, Home, MessageSquare, BookOpen, Library, BarChart3, AlertCircle, LogOut, MessageCircle, GraduationCap, FileEdit } from "lucide-react";
+import { Brain, Home, MessageSquare, BookOpen, Library, BarChart3, AlertCircle, LogOut, MessageCircle, GraduationCap, FileEdit, Coins } from "lucide-react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
@@ -14,7 +14,7 @@ import {
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 import { FeedbackDialog } from "@/components/FeedbackDialog";
-import { useState } from "react";
+import React, { useState } from "react";
 
 export default function Navbar() {
   const [location, setLocation] = useLocation();
@@ -26,6 +26,28 @@ export default function Navbar() {
     enabled: !!user,
     refetchInterval: 60000, // 每 60 秒重新獲取
   });
+  
+  // 獲取點數餘額
+  const creditsQuery = trpc.credits.getBalance.useQuery(undefined, {
+    enabled: !!user,
+  });
+  
+  // 首次登入贈點
+  const claimInitialGrantMutation = trpc.credits.claimInitialGrant.useMutation({
+    onSuccess: (data) => {
+      if (data.success) {
+        toast.success(data.message);
+        creditsQuery.refetch();
+      }
+    },
+  });
+  
+  // 當用戶登入時，自動檢查並領取首次贈點
+  React.useEffect(() => {
+    if (user && creditsQuery.data?.balance === 0) {
+      claimInitialGrantMutation.mutate();
+    }
+  }, [user, creditsQuery.data?.balance]);
   
   const logoutMutation = trpc.auth.logout.useMutation({
     onSuccess: () => {
@@ -88,6 +110,16 @@ export default function Navbar() {
           })}
         </div>
 
+        {/* Credits Display */}
+        {user && (
+          <div className="flex items-center gap-2 px-3 py-1 bg-primary/10 rounded-full">
+            <Coins className="w-4 h-4 text-primary" />
+            <span className="text-sm font-semibold">
+              {creditsQuery.data?.balance ?? 0}
+            </span>
+          </div>
+        )}
+        
         {/* Feedback Button */}
         {user && (
           <Button
