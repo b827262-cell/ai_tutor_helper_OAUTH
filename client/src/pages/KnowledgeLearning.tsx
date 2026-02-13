@@ -2,7 +2,7 @@ import { Link } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { BookOpen, ArrowLeft, FileText, Calendar, GraduationCap, MessageSquare, Lightbulb } from "lucide-react";
+import { BookOpen, ArrowLeft, FileText, Calendar, GraduationCap, Lightbulb } from "lucide-react";
 
 export function KnowledgeLearning() {
   // 獲取類科列表
@@ -48,26 +48,14 @@ export function KnowledgeLearning() {
               這不只是一個知識檢索工具，而是一位智能導師。我們相信，真正的學習不是被動地接收資訊，而是透過結構化引導和互動式提問，深入理解每個概念。
             </p>
             
-            <div className="grid md:grid-cols-2 gap-4 mt-6">
-              <div className="p-4 bg-card rounded-lg border">
-                <div className="flex items-center gap-2 mb-2">
-                  <BookOpen className="w-5 h-5 text-primary" />
-                  <h3 className="font-semibold">📚 引導學習模式</h3>
-                </div>
-                <p className="text-sm text-muted-foreground">
-                  AI 會根據知識庫內容，為你規劃完整的學習路徑，從基礎到進階循序漸進，並透過提問引導你思考。
-                </p>
+            <div className="p-4 bg-card rounded-lg border mt-6">
+              <div className="flex items-center gap-2 mb-2">
+                <BookOpen className="w-5 h-5 text-primary" />
+                <h3 className="font-semibold">📚 引導學習模式</h3>
               </div>
-              
-              <div className="p-4 bg-card rounded-lg border">
-                <div className="flex items-center gap-2 mb-2">
-                  <MessageSquare className="w-5 h-5 text-primary" />
-                  <h3 className="font-semibold">💬 自由提問模式</h3>
-                </div>
-                <p className="text-sm text-muted-foreground">
-                  想快速提問？直接使用首頁的對話框，適合複習或查詢特定知識點。
-                </p>
-              </div>
+              <p className="text-sm text-muted-foreground">
+                AI 會根據知識庫內容，為你規劃完整的學習路徑，從基礎到進階循序漸進，並透過提問引導你思考。如需自由提問，請使用首頁的對話框。
+              </p>
             </div>
 
             <div className="mt-4 p-4 bg-muted/50 rounded-lg">
