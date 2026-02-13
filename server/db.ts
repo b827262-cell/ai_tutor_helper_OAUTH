@@ -7,6 +7,9 @@ import {
   conversations,
   Conversation,
   InsertConversation,
+  lawArticles,
+  LawArticle,
+  InsertLawArticle,
   learningMaterials,
   LearningMaterial,
   InsertLearningMaterial,
@@ -8209,4 +8212,80 @@ export async function getUserActivityStats(): Promise<{
     activeUsers,
     totalTransactions,
   };
+}
+
+
+// ==================== 法律條文查詢 ====================
+
+/**
+ * 根據關鍵字搜尋法條
+ */
+export async function searchLawArticles(lawName: string, keyword: string, limit: number = 10) {
+  const results = await db
+    .select()
+    .from(lawArticles)
+    .where(
+      and(
+        eq(lawArticles.lawName, lawName),
+        or(
+          like(lawArticles.content, `%${keyword}%`),
+          like(lawArticles.articleNo, `%${keyword}%`),
+          like(lawArticles.chapter, `%${keyword}%`)
+        )
+      )
+    )
+    .limit(limit);
+  
+  return results;
+}
+
+/**
+ * 根據條號獲取特定法條
+ */
+export async function getLawArticleByNo(lawName: string, articleNo: string) {
+  const result = await db
+    .select()
+    .from(lawArticles)
+    .where(
+      and(
+        eq(lawArticles.lawName, lawName),
+        eq(lawArticles.articleNo, articleNo)
+      )
+    )
+    .limit(1);
+  
+  return result[0] || null;
+}
+
+/**
+ * 獲取特定法律的所有法條（分頁）
+ */
+export async function getLawArticles(lawName: string, page: number = 1, pageSize: number = 50) {
+  const offset = (page - 1) * pageSize;
+  
+  const results = await db
+    .select()
+    .from(lawArticles)
+    .where(eq(lawArticles.lawName, lawName))
+    .limit(pageSize)
+    .offset(offset);
+  
+  return results;
+}
+
+/**
+ * 獲取法律的章節結構
+ */
+export async function getLawStructure(lawName: string) {
+  const results = await db
+    .select({
+      book: lawArticles.book,
+      chapter: lawArticles.chapter,
+      section: lawArticles.section,
+    })
+    .from(lawArticles)
+    .where(eq(lawArticles.lawName, lawName))
+    .groupBy(lawArticles.book, lawArticles.chapter, lawArticles.section);
+  
+  return results;
 }

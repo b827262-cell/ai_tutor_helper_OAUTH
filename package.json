@@ -86,7 +86,7 @@
     "mammoth": "^1.11.0",
     "marked": "^17.0.1",
     "multer": "^2.0.2",
-    "mysql2": "^3.15.0",
+    "mysql2": "^3.15.1",
     "nanoid": "^5.1.5",
     "next-themes": "^0.4.6",
     "node-cron": "^4.2.1",

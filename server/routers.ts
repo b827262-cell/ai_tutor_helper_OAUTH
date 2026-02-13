@@ -6991,6 +6991,111 @@ ${pdf.extractedContent.substring(0, 3000)}
   // ==================== 學習資源管理（師資、書籍、課程） ====================
   learningResources: learningResourcesRouter,
 
+  // ==================== 六法全書學習 ====================
+  lawLearning: router({
+    // 搜尋法條
+    searchArticles: protectedProcedure
+      .input(
+        z.object({
+          lawName: z.string(), // 法律名稱（例如：民法、刑法）
+          keyword: z.string(), // 搜尋關鍵字
+          limit: z.number().optional().default(10),
+        })
+      )
+      .query(async ({ input }) => {
+        const articles = await db.searchLawArticles(
+          input.lawName,
+          input.keyword,
+          input.limit
+        );
+        return { articles };
+      }),
+
+    // 根據條號獲取法條
+    getArticleByNo: protectedProcedure
+      .input(
+        z.object({
+          lawName: z.string(),
+          articleNo: z.string(), // 例如："第 1 條"
+        })
+      )
+      .query(async ({ input }) => {
+        const article = await db.getLawArticleByNo(
+          input.lawName,
+          input.articleNo
+        );
+        return { article };
+      }),
+
+    // 獲取法律章節結構
+    getLawStructure: protectedProcedure
+      .input(
+        z.object({
+          lawName: z.string(),
+        })
+      )
+      .query(async ({ input }) => {
+        const structure = await db.getLawStructure(input.lawName);
+        return { structure };
+      }),
+
+    // 引導式教學對話
+    chat: protectedProcedure
+      .input(
+        z.object({
+          lawName: z.string(),
+          userMessage: z.string(),
+          conversationHistory: z.array(
+            z.object({
+              role: z.enum(["user", "assistant"]),
+              content: z.string(),
+            })
+          ).optional(),
+        })
+      )
+      .mutation(async ({ input }) => {
+        // 搜尋相關法條
+        const relevantArticles = await db.searchLawArticles(
+          input.lawName,
+          input.userMessage,
+          5
+        );
+
+        // 構建系統提示詞
+        const systemPrompt = `你是一位專業的法律教師，專門教授${input.lawName}。你的教學風格是引導式教學，不會直接給答案，而是透過提問和引導幫助學生理解法律條文。
+
+相關法條：
+${relevantArticles.map(article => `${article.articleNo}：${article.content}`).join('\n\n')}
+
+教學原則：
+1. 引用具體法條時，必須標註條號（例如：「根據${input.lawName}第 1 條規定...」）
+2. 使用實際案例幫助學生理解抽象的法律概念
+3. 鼓勵學生思考，而不是直接給答案
+4. 如果學生的問題與提供的法條無關，請引導學生提供更具體的問題
+5. 保持專業但友善的語氣`;
+
+        // 構建對話歷史
+        const messages = [
+          { role: "system" as const, content: systemPrompt },
+          ...(input.conversationHistory || []),
+          { role: "user" as const, content: input.userMessage },
+        ];
+
+        // 調用 LLM
+        const response = await invokeLLM({ messages });
+        const assistantMessage = response.choices[0].message.content || "抱歉，我無法回答這個問題。";
+
+        return {
+          message: assistantMessage,
+          relevantArticles: relevantArticles.map(article => ({
+            articleNo: article.articleNo,
+            content: article.content,
+            chapter: article.chapter,
+          })),
+        };
+      }),
+  }),
+
   // ==================== 題目學習對話記錄 ====================
   questionLearning: router({
     // 學生問題目相關問題，獲取 AI 回答

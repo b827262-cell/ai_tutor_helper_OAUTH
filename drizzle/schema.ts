@@ -5,6 +5,24 @@ import { int, mysqlEnum, mysqlTable, text, timestamp, varchar, json, index, tiny
  * 核心概念：conversations (對話會話) -> messages (訊息) -> files (附件)
  */
 
+// ==================== 法律條文表 ====================
+export const lawArticles = mysqlTable("law_articles", {
+  id: int("id").autoincrement().primaryKey(),
+  lawName: varchar("lawName", { length: 100 }).notNull(), // 法律名稱（例如：民法、刑法）
+  book: varchar("book", { length: 100 }), // 編（例如：第一編 總則）
+  chapter: varchar("chapter", { length: 100 }), // 章（例如：第一章 法例）
+  section: varchar("section", { length: 100 }), // 節
+  articleNo: varchar("articleNo", { length: 50 }).notNull(), // 條號（例如：第 1 條）
+  content: text("content").notNull(), // 法條內容
+  createdAt: timestamp("createdAt").defaultNow(),
+}, (table) => ({
+  lawNameIdx: index("lawName_idx").on(table.lawName),
+  articleNoIdx: index("articleNo_idx").on(table.articleNo),
+}));
+
+export type LawArticle = typeof lawArticles.$inferSelect;
+export type InsertLawArticle = typeof lawArticles.$inferInsert;
+
 // ==================== 學習資料表 ====================
 export const learningMaterials = mysqlTable("learning_materials", {
   id: int("id").autoincrement().primaryKey(),
