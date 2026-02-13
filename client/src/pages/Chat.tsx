@@ -750,7 +750,8 @@ export default function Chat() {
       try {
         await deductCreditsMutation.mutateAsync({
           amount: attachments.length, // 每張圖片扣 1 點
-          reason: `首頁對話框上傳圖片（${attachments.length} 張）`,
+          type: 'image_upload',
+          description: `首頁對話框上傳圖片（${attachments.length} 張）`,
         });
         toast.success(`已扣除 ${attachments.length} 點`);
       } catch (error: any) {

@@ -2974,3 +2974,46 @@ if (progressData && Object.keys(progressMap).length === 0) {
 - [x] 搜尋所有定義扣點類型驗證的地方
 - [x] 在 server/routers.ts 和 server/db.ts 中添加新類型
 - [x] 測試驗證並創建 checkpoint
+
+---
+
+## 🐛 Bug 修復（2026-02-13）：扣點類型驗證錯誤（深入檢查）
+
+**問題描述：**
+- 用戶強制重整瀏覽器後，問題仍然存在
+- 錯誤訊息顯示多次 `/api/trpc/credits.deductCredits:batch=1` 的 400 錯誤
+- 後端類型定義已更新，但前端調用可能有問題
+
+**修復步驟：**
+- [ ] 搜尋所有前端調用 `trpc.credits.deductCredits` 的地方
+- [ ] 檢查每個調用是否使用了正確的類型
+- [ ] 修復所有類型錯誤
+- [ ] 測試驗證並創建 checkpoint
+
+---
+
+## 👤 用戶管理（2026-02-13）：設置管理者
+
+**需求描述：**
+- 將 `teachibrain@gmail.com` 設置為管理者
+- 該用戶應擁有所有管理者權限
+
+**實作步驟：**
+- [x] 查詢該用戶的 ID
+- [x] 更新用戶角色為 `admin`
+- [x] 驗證權限設置成功
+
+---
+
+## 🐛 Bug 修復（2026-02-13）：新對話頁面圖片上傳無法解析
+
+**問題描述：**
+- 用戶在「新對話」頁面上傳圖片後無法解析
+- 錯誤訊息顯示 `/api/trpc/credits.deductCredits:batch=1` 的 400 錯誤
+- 問題發生在圖片上傳的初始階段，不是重新生成功能
+
+**修復步驟：**
+- [x] 檢查新對話頁面的圖片上傳代碼
+- [x] 檢查圖片上傳時的扣點邏輯
+- [x] 修復扣點 API 調用參數（reason → type + description）
+- [x] 測試驗證並創建 checkpoint

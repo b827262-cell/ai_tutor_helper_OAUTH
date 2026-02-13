@@ -1,0 +1,16 @@
+{
+  "query": "SELECT id, email, name, role FROM users WHERE email = 'teachibrain@gmail.com';",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, email, name, role FROM users WHERE email = 'teachibrain@gmail.com';",
+  "rows": [
+    {
+      "id": "3930704",
+      "email": "teachibrain@gmail.com",
+      "name": "teach ibrain",
+      "role": "user"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\temail\tname\trole\n3930704\tteachibrain@gmail.com\tteach ibrain\tuser\n",
+  "stderr": "",
+  "execution_time_ms": 1650
+}
