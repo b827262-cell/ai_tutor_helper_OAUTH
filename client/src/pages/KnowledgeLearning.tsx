@@ -65,7 +65,7 @@ export function KnowledgeLearning() {
                   <h3 className="font-semibold">💬 自由提問模式</h3>
                 </div>
                 <p className="text-sm text-muted-foreground">
-                  快速檢索特定問題，適合複習或查詢特定知識點。
+                  想快速提問？直接使用首頁的對話框，適合複習或查詢特定知識點。
                 </p>
               </div>
             </div>
@@ -144,20 +144,12 @@ export function KnowledgeLearning() {
                     </div>
 
                     {/* 學習模式按鈕 */}
-                    <div className="grid grid-cols-2 gap-2">
-                      <Link href={`/student/guided-learning/${category.id}`}>
-                        <Button variant="default" size="sm" className="w-full">
-                          <BookOpen className="w-4 h-4 mr-1" />
-                          引導學習
-                        </Button>
-                      </Link>
-                      <Link href={`/student/knowledge-learning/${category.id}`}>
-                        <Button variant="outline" size="sm" className="w-full">
-                          <MessageSquare className="w-4 h-4 mr-1" />
-                          自由提問
-                        </Button>
-                      </Link>
-                    </div>
+                    <Link href={`/student/guided-learning/${category.id}`}>
+                      <Button variant="default" size="default" className="w-full">
+                        <BookOpen className="w-4 h-4 mr-2" />
+                        開始引導學習
+                      </Button>
+                    </Link>
                   </div>
                 </CardContent>
               </Card>
