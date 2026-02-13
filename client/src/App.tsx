@@ -3,6 +3,7 @@ import { Toaster } from "sonner";
 import { lazy } from "react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import NotFound from "@/pages/NotFound";
+import { LowCreditsAlert } from "@/components/LowCreditsAlert";
 import { Route, Switch } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
@@ -136,6 +137,7 @@ function App() {
       <ThemeProvider defaultTheme="light">
         <TooltipProvider>
           <Toaster />
+          <LowCreditsAlert />
           <Navbar />
           <Router />
         </TooltipProvider>

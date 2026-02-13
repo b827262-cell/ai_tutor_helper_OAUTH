@@ -2250,6 +2250,9 @@ export const creditTransactions = mysqlTable("credit_transactions", {
     "ai_analysis", // AI 解析
     "learning_screenshot", // 資料學習截圖
     "classroom_upload", // 智能課堂上傳圖片
+    "chapter_image_upload", // 智能課堂章節圖片上傳
+    "regenerate_outline", // 重新生成學習大綱
+    "regenerate_quiz", // 重新生成考題
     "purchase", // 購買點數（未來功能）
   ]).notNull(),
   description: varchar("description", { length: 500 }), // 交易描述

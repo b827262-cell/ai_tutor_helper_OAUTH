@@ -1368,7 +1368,11 @@ export default function Practice() {
 
                               {/* 詢問 AI 按鈕 */}
                               <button
-                                onClick={() => handleAskAI(q, userAnswer)}
+                                onClick={() => {
+                                  if (window.confirm('確定要詢問 AI 學習建議嗎？\n\n此操作將扣除 1 點。')) {
+                                    handleAskAI(q, userAnswer);
+                                  }
+                                }}
                                 className="w-full py-3 px-4 rounded-lg bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 text-white font-semibold transition-all duration-200 flex items-center justify-center gap-2"
                               >
                                 <MessageCircle className="w-5 h-5" />

@@ -37,6 +37,8 @@ export default function CreditsHistory() {
       learning_screenshot: "學習截圖",
       classroom_upload: "智能課堂上傳",
       chapter_image_upload: "章節圖片上傳",
+      regenerate_outline: "重新生成大綱",
+      regenerate_quiz: "重新生成考題",
     };
     return labels[type] || type;
   };
