@@ -122,27 +122,27 @@ export default function Navbar() {
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-56">
-              <DropdownMenuLabel>點u6578明u7d30</DropdownMenuLabel>
+              <DropdownMenuLabel>點數明細</DropdownMenuLabel>
               <DropdownMenuSeparator />
               <div className="px-2 py-2 space-y-2">
                 <div className="flex justify-between items-center">
-                  <span className="text-sm text-muted-foreground">永久點u6578</span>
+                  <span className="text-sm text-muted-foreground">永久點數</span>
                   <span className="text-sm font-semibold">{creditsQuery.data?.permanentCredits ?? 0}</span>
                 </div>
                 <div className="flex justify-between items-center">
-                  <span className="text-sm text-muted-foreground">每u65e5點u6578</span>
+                  <span className="text-sm text-muted-foreground">每日點數</span>
                   <span className="text-sm font-semibold">{creditsQuery.data?.dailyCredits ?? 0}</span>
                 </div>
                 <DropdownMenuSeparator />
                 <div className="flex justify-between items-center">
-                  <span className="text-sm font-semibold">總u9edeu6578</span>
+                  <span className="text-sm font-semibold">總點數</span>
                   <span className="text-sm font-semibold text-primary">{creditsQuery.data?.balance ?? 0}</span>
                 </div>
               </div>
               <DropdownMenuSeparator />
               <DropdownMenuItem asChild>
                 <Link href="/credits-history" className="cursor-pointer">
-                  查看點u6578歷史
+                  查看點數歷史
                 </Link>
               </DropdownMenuItem>
             </DropdownMenuContent>

@@ -8948,5 +8948,102 @@ ${contentSummary}`;
         };
       }),
   }),
+  imageQuality: router({
+  /**
+   * 檢測圖片品質（題目數量 + 清晰度評分）
+   */
+  analyzeImage: protectedProcedure
+    .input(z.object({
+      imageUrl: z.string().url(),
+    }))
+    .mutation(async ({ input }) => {
+      try {
+        // 使用 LLM vision 功能識別圖片內容
+        const response = await invokeLLM({
+          messages: [
+            {
+              role: "system",
+              content: "你是一個專業的圖片品質分析助手。請分析圖片中的題目數量和清晰度。",
+            },
+            {
+              role: "user",
+              content: [
+                {
+                  type: "text",
+                  text: `請分析這張圖片，並回答以下問題：
+1. 圖片中有幾道題目？（如果無法辨識題目，請回答 0）
+2. 圖片的清晰度如何？（0-100 分，100 分為最清晰）
+3. 是否建議用戶重新截圖？（如果清晰度低於 60 分或題目數量超過 3 題，建議重新截圖）
+
+請以 JSON 格式回答，格式如下：
+{
+  "questionCount": 數字,
+  "clarity": 數字（0-100）,
+  "shouldRetake": 布林值,
+  "reason": "建議原因"
+}`,
+                },
+                {
+                  type: "image_url",
+                  image_url: {
+                    url: input.imageUrl,
+                    detail: "high",
+                  },
+                },
+              ],
+            },
+          ],
+          response_format: {
+            type: "json_schema",
+            json_schema: {
+              name: "image_quality_analysis",
+              strict: true,
+              schema: {
+                type: "object",
+                properties: {
+                  questionCount: {
+                    type: "number",
+                    description: "圖片中的題目數量",
+                  },
+                  clarity: {
+                    type: "number",
+                    description: "圖片清晰度評分（0-100）",
+                  },
+                  shouldRetake: {
+                    type: "boolean",
+                    description: "是否建議重新截圖",
+                  },
+                  reason: {
+                    type: "string",
+                    description: "建議原因",
+                  },
+                },
+                required: ["questionCount", "clarity", "shouldRetake", "reason"],
+                additionalProperties: false,
+              },
+            },
+          },
+        });
+
+        const result = JSON.parse(response.choices[0].message.content || "{}");
+
+        return {
+          questionCount: result.questionCount || 0,
+          clarity: result.clarity || 0,
+          shouldRetake: result.shouldRetake || false,
+          reason: result.reason || "",
+          creditsRequired: result.questionCount || 1, // 題目數量 = 扣點數量
+        };
+      } catch (error) {
+        console.error("[ImageQuality] 圖片品質檢測失敗:", error);
+        throw new TRPCError({
+          code: "INTERNAL_SERVER_ERROR",
+          message: "圖片品質檢測失敗，請稍後再試",
+        });
+      }
+    }),
+  }),
+
 });
+
 export type AppRouter = typeof appRouter;
