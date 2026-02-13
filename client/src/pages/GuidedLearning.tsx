@@ -69,9 +69,19 @@ export function GuidedLearning() {
     generateOutlineMutation.mutate({ categoryId });
   };
   
-  const handleRegenerateOutline = () => {
-    if (confirm("確定要重新生成學習大綱嗎？這將刪除舊的大綱。")) {
-      regenerateOutlineMutation.mutate({ categoryId });
+  const handleRegenerateOutline = async () => {
+    if (confirm("確定要重新生成學習大綱嗎？這將刪除舊的大綱，並扣除 1 點。")) {
+      // 先扣點
+      try {
+        await trpc.credits.deductCredits.mutateAsync({
+          amount: 1,
+          type: 'regenerate_outline',
+          description: '重新生成學習大綱',
+        });
+        regenerateOutlineMutation.mutate({ categoryId });
+      } catch (error: any) {
+        alert('點數不足，無法重新生成大綱');
+      }
     }
   };
   

@@ -107,12 +107,22 @@ export default function ChapterQuiz() {
   };
   
   // 重新生成題目
-  const handleRegenerateQuiz = () => {
-    if (confirm("確定要重新生成題目嗎？當前答案將會清除。")) {
-      regenerateQuizMutation.mutate({
-        categoryId,
-        chapterIndex,
-      });
+  const handleRegenerateQuiz = async () => {
+    if (confirm("確定要重新生成題目嗎？當前答案將會清除，並扣除 1 點。")) {
+      // 先扣點
+      try {
+        await trpc.credits.deductCredits.mutateAsync({
+          amount: 1,
+          type: 'regenerate_quiz',
+          description: '重新生成考題',
+        });
+        regenerateQuizMutation.mutate({
+          categoryId,
+          chapterIndex,
+        });
+      } catch (error: any) {
+        alert('點數不足，無法重新生成題目');
+      }
     }
   };
   
