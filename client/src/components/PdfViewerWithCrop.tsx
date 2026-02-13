@@ -105,6 +105,8 @@ export default function PdfViewerWithCrop({
   // 框選相關狀態
   const [isSelecting, setIsSelecting] = useState(false);
   const [selection, setSelection] = useState<SelectionRect | null>(null);
+  const [isResizing, setIsResizing] = useState(false);
+  const [resizeHandle, setResizeHandle] = useState<string | null>(null); // 'nw', 'ne', 'sw', 'se', 'n', 's', 'w', 'e'
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const pageRef = useRef<HTMLDivElement>(null);
@@ -215,6 +217,12 @@ export default function PdfViewerWithCrop({
   const handleMouseDown = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
     if (!cropMode || !pageRef.current) return;
     
+    // 如果點擊的是調整控制點，不要開始新的框選
+    const target = e.target as HTMLElement;
+    if (target.classList.contains('resize-handle')) {
+      return;
+    }
+    
     // 找到實際的 PDF canvas 來計算相對座標
     const pageCanvas = pageRef.current.querySelector('canvas');
     if (!pageCanvas) {
@@ -247,9 +255,64 @@ export default function PdfViewerWithCrop({
       endY: y,
     });
   }, [cropMode]);
+  
+  // 處理調整中的滑鼠移動（必須在 handleMouseMove 之前定義）
+  const handleResizeMove = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
+    if (!isResizing || !resizeHandle || !selection || !pageRef.current) return;
+    
+    const pageCanvas = pageRef.current.querySelector('canvas');
+    if (!pageCanvas) return;
+    
+    const canvasRect = pageCanvas.getBoundingClientRect();
+    const x = Math.max(0, Math.min(e.clientX - canvasRect.left, canvasRect.width));
+    const y = Math.max(0, Math.min(e.clientY - canvasRect.top, canvasRect.height));
+    
+    const minSize = 10;
+    let newSelection = { ...selection };
+    
+    // 根據不同的控制點調整框選區域
+    switch (resizeHandle) {
+      case 'nw': // 左上角
+        newSelection.startX = Math.min(x, selection.endX - minSize);
+        newSelection.startY = Math.min(y, selection.endY - minSize);
+        break;
+      case 'ne': // 右上角
+        newSelection.endX = Math.max(x, selection.startX + minSize);
+        newSelection.startY = Math.min(y, selection.endY - minSize);
+        break;
+      case 'sw': // 左下角
+        newSelection.startX = Math.min(x, selection.endX - minSize);
+        newSelection.endY = Math.max(y, selection.startY + minSize);
+        break;
+      case 'se': // 右下角
+        newSelection.endX = Math.max(x, selection.startX + minSize);
+        newSelection.endY = Math.max(y, selection.startY + minSize);
+        break;
+      case 'n': // 上邊
+        newSelection.startY = Math.min(y, selection.endY - minSize);
+        break;
+      case 's': // 下邊
+        newSelection.endY = Math.max(y, selection.startY + minSize);
+        break;
+      case 'w': // 左邊
+        newSelection.startX = Math.min(x, selection.endX - minSize);
+        break;
+      case 'e': // 右邊
+        newSelection.endX = Math.max(x, selection.startX + minSize);
+        break;
+    }
+    
+    setSelection(newSelection);
+  }, [isResizing, resizeHandle, selection]);
 
   // 處理滑鼠移動更新框選區域
   const handleMouseMove = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
+    // 如果正在調整，使用調整邏輯
+    if (isResizing) {
+      handleResizeMove(e);
+      return;
+    }
+    
     if (!isSelecting || !selection || !pageRef.current) return;
     
     // 找到實際的 PDF canvas
@@ -265,18 +328,27 @@ export default function PdfViewerWithCrop({
     // 使用 canvas 的位置來計算相對座標
     const canvasRect = pageCanvas.getBoundingClientRect();
     const x = Math.max(0, Math.min(e.clientX - canvasRect.left, canvasRect.width));
-    const y = Math.max(0, Math.min(e.clientY - canvasRect.top, canvasRect.height));
+    const y = Math.max(0, Math.min(e.clientX - canvasRect.top, canvasRect.height));
     
     setSelection(prev => prev ? {
       ...prev,
       endX: x,
       endY: y,
     } : null);
-  }, [isSelecting, selection]);
+  }, [isSelecting, isResizing, selection, handleResizeMove]);
 
   // 處理滑鼠放開結束框選
   const handleMouseUp = useCallback(() => {
     setIsSelecting(false);
+    setIsResizing(false);
+    setResizeHandle(null);
+  }, []);
+  
+  // 處理調整控制點按下
+  const handleResizeStart = useCallback((e: React.MouseEvent, handle: string) => {
+    e.stopPropagation();
+    setIsResizing(true);
+    setResizeHandle(handle);
   }, []);
 
   // 計算框選矩形的實際座標
@@ -1315,24 +1387,74 @@ export default function PdfViewerWithCrop({
             {/* 框選區域顯示 */}
             {cropMode && selection && selectionRect && (
               <div
-                className="absolute border-2 border-blue-500 bg-blue-500/20 pointer-events-none"
+                className="absolute border-2 border-blue-500 bg-blue-500/20"
                 style={{
                   left: selectionRect.left + canvasOffset.left,
                   top: selectionRect.top + canvasOffset.top,
                   width: selectionRect.width,
                   height: selectionRect.height,
+                  pointerEvents: isSelecting ? 'none' : 'auto',
                 }}
               >
                 {/* 尺寸提示 */}
-                <div className="absolute -top-6 left-0 bg-blue-500 text-white text-xs px-2 py-0.5 rounded">
+                <div className="absolute -top-6 left-0 bg-blue-500 text-white text-xs px-2 py-0.5 rounded pointer-events-none">
                   {Math.round(selectionRect.width)} x {Math.round(selectionRect.height)}
                 </div>
                 
                 {/* 拖曳提示 */}
                 {isSelecting && (
-                  <div className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 bg-blue-600 text-white text-sm px-3 py-1.5 rounded-lg shadow-lg">
+                  <div className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 bg-blue-600 text-white text-sm px-3 py-1.5 rounded-lg shadow-lg pointer-events-none">
                     釋放滑鼠完成框選
                   </div>
+                )}
+                
+                {/* 調整控制點（只在非框選狀態顯示） */}
+                {!isSelecting && (
+                  <>
+                    {/* 四個角落控制點 */}
+                    <div
+                      className="resize-handle absolute w-3 h-3 bg-white border-2 border-blue-500 rounded-full cursor-nwse-resize hover:scale-125 transition-transform"
+                      style={{ left: -6, top: -6 }}
+                      onMouseDown={(e) => handleResizeStart(e, 'nw')}
+                    />
+                    <div
+                      className="resize-handle absolute w-3 h-3 bg-white border-2 border-blue-500 rounded-full cursor-nesw-resize hover:scale-125 transition-transform"
+                      style={{ right: -6, top: -6 }}
+                      onMouseDown={(e) => handleResizeStart(e, 'ne')}
+                    />
+                    <div
+                      className="resize-handle absolute w-3 h-3 bg-white border-2 border-blue-500 rounded-full cursor-nesw-resize hover:scale-125 transition-transform"
+                      style={{ left: -6, bottom: -6 }}
+                      onMouseDown={(e) => handleResizeStart(e, 'sw')}
+                    />
+                    <div
+                      className="resize-handle absolute w-3 h-3 bg-white border-2 border-blue-500 rounded-full cursor-nwse-resize hover:scale-125 transition-transform"
+                      style={{ right: -6, bottom: -6 }}
+                      onMouseDown={(e) => handleResizeStart(e, 'se')}
+                    />
+                    
+                    {/* 四條邊緣控制點 */}
+                    <div
+                      className="resize-handle absolute w-3 h-3 bg-white border-2 border-blue-500 rounded-full cursor-ns-resize hover:scale-125 transition-transform"
+                      style={{ left: '50%', top: -6, transform: 'translateX(-50%)' }}
+                      onMouseDown={(e) => handleResizeStart(e, 'n')}
+                    />
+                    <div
+                      className="resize-handle absolute w-3 h-3 bg-white border-2 border-blue-500 rounded-full cursor-ns-resize hover:scale-125 transition-transform"
+                      style={{ left: '50%', bottom: -6, transform: 'translateX(-50%)' }}
+                      onMouseDown={(e) => handleResizeStart(e, 's')}
+                    />
+                    <div
+                      className="resize-handle absolute w-3 h-3 bg-white border-2 border-blue-500 rounded-full cursor-ew-resize hover:scale-125 transition-transform"
+                      style={{ left: -6, top: '50%', transform: 'translateY(-50%)' }}
+                      onMouseDown={(e) => handleResizeStart(e, 'w')}
+                    />
+                    <div
+                      className="resize-handle absolute w-3 h-3 bg-white border-2 border-blue-500 rounded-full cursor-ew-resize hover:scale-125 transition-transform"
+                      style={{ right: -6, top: '50%', transform: 'translateY(-50%)' }}
+                      onMouseDown={(e) => handleResizeStart(e, 'e')}
+                    />
+                  </>
                 )}
               </div>
             )}
