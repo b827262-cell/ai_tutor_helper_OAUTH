@@ -146,6 +146,7 @@ export default function Chat() {
   });
   const uploadFileMutation = trpc.conversation.uploadFile.useMutation();
   const transcribeMutation = trpc.voice.transcribe.useMutation();
+  const deductCreditsMutation = trpc.credits.deductCredits.useMutation();
   const deleteConversationMutation = trpc.conversation.delete.useMutation({
     onSuccess: () => {
       utils.conversation.list.invalidate();
@@ -743,6 +744,20 @@ export default function Chat() {
     // 如果只有圖片沒有文字，使用預設文字
     const content = messageToSend.trim() || (selectedFiles.length > 0 ? "請幫我看看這張圖片" : "");
     const attachments = uploadedFiles;
+
+    // 檢查是否有圖片附件，有則扣點
+    if (attachments.length > 0) {
+      try {
+        await deductCreditsMutation.mutateAsync({
+          amount: attachments.length, // 每張圖片扣 1 點
+          reason: `首頁對話框上傳圖片（${attachments.length} 張）`,
+        });
+        toast.success(`已扣除 ${attachments.length} 點`);
+      } catch (error: any) {
+        toast.error(error.message || "點數不足，無法上傳圖片");
+        return;
+      }
+    }
 
     // 清空輸入框和附件
     setMessage("");
