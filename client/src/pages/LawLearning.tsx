@@ -457,7 +457,7 @@ export default function LawLearning() {
                 />
                 <div className="flex justify-between items-center">
                   <p className="text-xs text-muted-foreground">
-                    💡 純文字題目：直接框選文字複製貼上 | 含圖形題目：Win + Shift + S 截圖後貼上
+                    
                   </p>
                   <Button
                     onClick={handleSendMessage}
