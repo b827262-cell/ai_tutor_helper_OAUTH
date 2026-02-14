@@ -3525,3 +3525,104 @@ AI 沒有正確使用資料庫中檢索到的法條內容，或是 AI 自己「�
 - [ ] 修復 `searchLawArticles` 函數中的變數引用
 - [ ] 測試 API 是否正常運作
 - [ ] 創建 checkpoint
+
+
+---
+
+## 🔥🔥🔥 最新需求（2026-02-14）：六法全書學習增強功能
+
+### 需求描述
+為六法全書系統新增三個學習增強功能，提升學生的學習體驗：
+
+**1. 學習進度追蹤**
+- 記錄學生查詢過的法條
+- 保存對話歷史，可按法條分類查看
+- 顯示學習統計（查詢次數、學習時間等）
+- 提供學習歷程回顧功能
+
+**2. 案例題庫整合**
+- 為每個法條關聯實際案例題目
+- 學生可以在理解法條後立即練習
+- 顯示答題結果和詳細解析
+- 支援多種題型（選擇題、案例分析題）
+
+**3. 法條關聯圖視覺化**
+- 自動分析法條內容中提到的其他條號
+- 以圖表形式顯示法條之間的關聯關係
+- 可點擊關聯圖中的法條直接跳轉
+- 幫助學生理解法條之間的邏輯關係
+
+### 實作步驟
+
+**階段 1：實作學習進度追蹤功能（資料庫 + API）**
+- [ ] 設計資料庫 schema（law_learning_history 表）
+  - userId: 用戶 ID
+  - lawName: 法律名稱
+  - articleNo: 法條號
+  - conversationData: 對話內容（JSON）
+  - queryCount: 查詢次數
+  - totalTime: 學習時間（秒）
+  - createdAt, updatedAt
+- [ ] 實作資料庫操作函數
+  - recordLawQuery: 記錄法條查詢
+  - getLearningHistory: 獲取學習歷史
+  - getLearningStats: 獲取學習統計
+- [ ] 實作後端 API
+  - lawLearning.recordQuery: 記錄查詢
+  - lawLearning.getHistory: 獲取歷史
+  - lawLearning.getStats: 獲取統計
+- [ ] 實作前端學習歷程頁面
+  - 顯示查詢過的法條列表
+  - 顯示對話歷史
+  - 顯示學習統計圖表
+
+**階段 2：實作案例題庫整合功能**
+- [ ] 設計資料庫 schema（law_case_questions 表）
+  - lawName: 法律名稱
+  - articleNo: 法條號
+  - questionType: 題型（選擇題、案例分析）
+  - questionText: 題目內容
+  - options: 選項（JSON）
+  - correctAnswer: 正確答案
+  - explanation: 解析
+  - difficulty: 難度（簡單、中等、困難）
+- [ ] 實作資料庫操作函數
+  - getCaseQuestionsByArticle: 獲取法條相關題目
+  - submitCaseAnswer: 提交答案
+  - getCaseAnswerHistory: 獲取答題歷史
+- [ ] 實作後端 API
+  - lawLearning.getCaseQuestions: 獲取題目
+  - lawLearning.submitCaseAnswer: 提交答案
+  - lawLearning.getCaseAnswerHistory: 獲取歷史
+- [ ] 實作前端案例練習頁面
+  - 在法條詳情頁面添加「練習案例題」按鈕
+  - 顯示題目列表
+  - 實作答題功能
+  - 顯示答題結果和解析
+
+**階段 3：實作法條關聯圖視覺化功能**
+- [ ] 實作法條關聯分析函數
+  - parseArticleReferences: 解析法條內容中提到的其他條號
+  - buildRelationshipGraph: 構建關聯圖數據結構
+- [ ] 安裝圖表庫（例如 react-flow 或 vis-network）
+- [ ] 實作後端 API
+  - lawLearning.getArticleRelationships: 獲取法條關聯
+- [ ] 實作前端關聯圖組件
+  - 在法條詳情頁面添加「查看關聯圖」按鈕
+  - 使用圖表庫渲染關聯圖
+  - 實作節點點擊跳轉功能
+  - 支援縮放和拖拽
+
+**階段 4：測試驗證並交付結果**
+- [ ] 測試學習進度追蹤功能
+- [ ] 測試案例題庫整合功能
+- [ ] 測試法條關聯圖視覺化功能
+- [ ] 創建 checkpoint 並交付
+
+### 技術細節
+- 資料庫：law_learning_history 表、law_case_questions 表
+- 後端：使用 tRPC 實作 API
+- 前端：使用 React + TypeScript + shadcn/ui
+- 圖表庫：react-flow 或 vis-network
+- 法條關聯分析：使用正則表達式解析法條內容
+
