@@ -1,0 +1,28 @@
+{
+  "query": "SELECT DISTINCT lawName FROM law_articles ORDER BY lawName;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT DISTINCT lawName FROM law_articles ORDER BY lawName;",
+  "rows": [
+    {
+      "lawName": "中華民國憲法"
+    },
+    {
+      "lawName": "中華民國憲法增修條文"
+    },
+    {
+      "lawName": "公司法"
+    },
+    {
+      "lawName": "刑事訴訟法"
+    },
+    {
+      "lawName": "刑法"
+    },
+    {
+      "lawName": "民法"
+    }
+  ],
+  "messages": [],
+  "stdout": "lawName\n中華民國憲法\n中華民國憲法增修條文\n公司法\n刑事訴訟法\n刑法\n民法\n",
+  "stderr": "",
+  "execution_time_ms": 1495
+}

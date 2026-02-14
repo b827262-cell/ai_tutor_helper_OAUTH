@@ -1,0 +1,9 @@
+{
+  "query": "SELECT lawName, COUNT(*) as article_count FROM law_articles WHERE lawName IN ('行政訴訟法', '行政程序法', '土地法', '土地稅法', '平均地權條例', '民事訴訟法') GROUP BY lawName;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT lawName, COUNT(*) as article_count FROM law_articles WHERE lawName IN ('行政訴訟法', '行政程序法', '土地法', '土地稅法', '平均地權條例', '民事訴訟法') GROUP BY lawName;",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1552
+}

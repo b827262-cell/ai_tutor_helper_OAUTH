@@ -1,0 +1,46 @@
+{
+  "query": "SELECT lawName, COUNT(*) as article_count, MIN(articleNo) as first_article, MAX(articleNo) as last_article FROM law_articles GROUP BY lawName ORDER BY lawName;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT lawName, COUNT(*) as article_count, MIN(articleNo) as first_article, MAX(articleNo) as last_article FROM law_articles GROUP BY lawName ORDER BY lawName;",
+  "rows": [
+    {
+      "lawName": "中華民國憲法",
+      "article_count": "175",
+      "first_article": "第100條",
+      "last_article": "第9條"
+    },
+    {
+      "lawName": "中華民國憲法增修條文",
+      "article_count": "12",
+      "first_article": "第10條",
+      "last_article": "第9條"
+    },
+    {
+      "lawName": "公司法",
+      "article_count": "534",
+      "first_article": "第100條",
+      "last_article": "第9條"
+    },
+    {
+      "lawName": "刑事訴訟法",
+      "article_count": "712",
+      "first_article": "第100-1條",
+      "last_article": "第9條"
+    },
+    {
+      "lawName": "刑法",
+      "article_count": "363",
+      "first_article": "第100條",
+      "last_article": "第9條"
+    },
+    {
+      "lawName": "民法",
+      "article_count": "1439",
+      "first_article": "第 1 條",
+      "last_article": "第 999-1 條"
+    }
+  ],
+  "messages": [],
+  "stdout": "lawName\tarticle_count\tfirst_article\tlast_article\n中華民國憲法\t175\t第100條\t第9條\n中華民國憲法增修條文\t12\t第10條\t第9條\n公司法\t534\t第100條\t第9條\n刑事訴訟法\t712\t第100-1條\t第9條\n刑法\t363\t第100條\t第9條\n民法\t1439\t第 1 條\t第 999-1 條\n",
+  "stderr": "",
+  "execution_time_ms": 1521
+}
