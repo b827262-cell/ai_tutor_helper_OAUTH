@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -20,6 +20,7 @@ export default function LawLearning() {
   const [userMessage, setUserMessage] = useState("");
   const [conversationHistory, setConversationHistory] = useState<Message[]>([]);
   const [currentAssistantMessage, setCurrentAssistantMessage] = useState("");
+  const scrollAreaRef = useRef<HTMLDivElement>(null);
 
   // 獲取法律列表
   const { data: lawsData } = trpc.lawLearning.listLaws.useQuery();
@@ -48,6 +49,15 @@ export default function LawLearning() {
       ]);
       setCurrentAssistantMessage(data.message);
       setUserMessage("");
+      // 自動滾動到最新訊息
+      setTimeout(() => {
+        if (scrollAreaRef.current) {
+          const scrollContainer = scrollAreaRef.current.querySelector('[data-radix-scroll-area-viewport]');
+          if (scrollContainer) {
+            scrollContainer.scrollTop = scrollContainer.scrollHeight;
+          }
+        }
+      }, 100);
     },
   });
 
@@ -196,7 +206,7 @@ export default function LawLearning() {
                 </select>
               </div>
               {/* 對話歷史 */}
-              <ScrollArea className="h-[400px] border rounded-md p-4">
+              <ScrollArea ref={scrollAreaRef} className="h-[400px] border rounded-md p-4">
                 {conversationHistory.length === 0 && (
                   <div className="text-center py-8 text-muted-foreground">
                     <p className="mb-4">👋 歡迎來到六法全書引導式學習！</p>
@@ -237,7 +247,14 @@ export default function LawLearning() {
                 {chatMutation.isPending && (
                   <div className="text-left mb-4">
                     <div className="inline-block max-w-[80%] p-3 rounded-lg bg-muted">
-                      <p className="text-muted-foreground">AI 思考中...</p>
+                      <div className="flex items-center gap-2">
+                        <div className="flex gap-1">
+                          <div className="w-2 h-2 bg-primary rounded-full animate-bounce" style={{ animationDelay: '0ms' }}></div>
+                          <div className="w-2 h-2 bg-primary rounded-full animate-bounce" style={{ animationDelay: '150ms' }}></div>
+                          <div className="w-2 h-2 bg-primary rounded-full animate-bounce" style={{ animationDelay: '300ms' }}></div>
+                        </div>
+                        <p className="text-muted-foreground">AI 正在思考...</p>
+                      </div>
                     </div>
                   </div>
                 )}
