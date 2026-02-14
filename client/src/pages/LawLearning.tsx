@@ -146,9 +146,9 @@ export default function LawLearning() {
                           key={article.id}
                           className="p-3 border rounded-md hover:bg-accent cursor-pointer transition-colors"
                           onClick={() => {
-                            // 直接將完整法條內容傳遞給 AI，不需要再去資料庫查詢
-                            setChatLaw(article.lawName);
-                            const fullMessage = `請說明${article.lawName}${article.articleNo}的內容和應用。\n\n條文內容：\n${article.content}`;
+                            // 不自動切換法律選擇器，保持「全部法規」讓 AI 可以跨法條查詢相關內容
+                            // 直接將完整法條內容傳遞給 AI，並明確說明可以參考相關法條
+                            const fullMessage = `請說明${article.lawName}${article.articleNo}的內容和應用。\n\n條文內容：\n${article.content}\n\n請完整解釋條文中的所有概念，如果需要可以參考相關法條進行說明。`;
                             setUserMessage(fullMessage);
                           }}
                         >
