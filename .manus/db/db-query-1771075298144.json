@@ -1,0 +1,9 @@
+{
+  "query": "CREATE TABLE IF NOT EXISTS `law_bookmarks` (\n  `id` int AUTO_INCREMENT PRIMARY KEY,\n  `userId` int NOT NULL,\n  `lawName` varchar(100) NOT NULL,\n  `articleNo` varchar(50) NOT NULL,\n  `content` text NOT NULL,\n  `notes` text,\n  `createdAt` timestamp DEFAULT CURRENT_TIMESTAMP NOT NULL,\n  `updatedAt` timestamp DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP NOT NULL,\n  INDEX `userId_idx` (`userId`),\n  INDEX `lawName_idx` (`lawName`),\n  INDEX `unique_user_article` (`userId`, `lawName`, `articleNo`)\n);",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute CREATE TABLE IF NOT EXISTS `law_bookmarks` (\n  `id` int AUTO_INCREMENT PRIMARY KEY,\n  `userId` int NOT NULL,\n  `lawName` varchar(100) NOT NULL,\n  `articleNo` varchar(50) NOT NULL,\n  `content` text NOT NULL,\n  `notes` text,\n  `createdAt` timestamp DEFAULT CURRENT_TIMESTAMP NOT NULL,\n  `updatedAt` timestamp DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP NOT NULL,\n  INDEX `userId_idx` (`userId`),\n  INDEX `lawName_idx` (`lawName`),\n  INDEX `unique_user_article` (`userId`, `lawName`, `articleNo`)\n);",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1647
+}
