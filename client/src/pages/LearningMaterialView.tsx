@@ -24,6 +24,7 @@ import {
   PanelRightClose,
   Columns2,
   Settings,
+  Trash2,
 } from "lucide-react";
 import { Streamdown } from "streamdown";
 import PdfViewerWithCrop from "@/components/PdfViewerWithCrop";
@@ -287,6 +288,44 @@ export default function LearningMaterialView() {
           >
             <PanelLeftClose className="w-4 h-4" />
           </Button>
+          
+          {/* 分隔線 */}
+          <div className="h-6 w-px bg-border" />
+          
+          {/* 清除對話 */}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              if (confirm('確定要清除所有對話記錄嗎？')) {
+                setMessages([]);
+                toast.success('對話記錄已清除');
+              }
+            }}
+            title="清除對話"
+            disabled={messages.length === 0}
+          >
+            <Trash2 className="w-4 h-4" />
+          </Button>
+          
+          {/* 保存對話 */}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              saveConversationMutation.mutate({
+                materialId,
+                conversationData: messages,
+              });
+            }}
+            title="保存對話記錄"
+            disabled={messages.length === 0 || saveConversationMutation.isPending}
+          >
+            <Save className="w-4 h-4" />
+          </Button>
+          
+          {/* 分隔線 */}
+          <div className="h-6 w-px bg-border" />
 
           {/* AI 回應設定 */}
           <Button
