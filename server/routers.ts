@@ -7229,13 +7229,25 @@ ${relevantArticles.map(article => `${article.articleNo}：${article.content}`).j
           lawName: z.string(),
           articleNo: z.string().optional(),
           articleContent: z.string().optional(),
+          conversationHistory: z.array(z.object({
+            role: z.enum(["user", "assistant"]),
+            content: z.string(),
+          })).optional(),
         })
       )
       .mutation(async ({ input }) => {
         // 構建 prompt
-        let prompt = `你是一個台灣法律教育專家，請根據以下法條內容生成 3 道單選題，用於測驗學生對法條的理解。\n\n`;
+        let prompt = `你是一個台灣法律教育專家，請根據學生的學習內容生成 3 道單選題，用於測驗學生對法條的理解。\n\n`;
         
-        if (input.articleContent) {
+        // 如果有對話歷史,優先根據對話內容生成測驗
+        if (input.conversationHistory && input.conversationHistory.length > 0) {
+          prompt += `學生的學習對話記錄:\n`;
+          const recentMessages = input.conversationHistory.slice(-6); // 取最近3輪對話
+          recentMessages.forEach((msg) => {
+            prompt += `${msg.role === "user" ? "學生" : "AI老師"}: ${msg.content}\n`;
+          });
+          prompt += `\n請根據以上對話內容，生成3道相關的單選題，測驗學生對剛才討論的法律概念的理解。\n\n`;
+        } else if (input.articleContent) {
           prompt += `法條：${input.lawName}${input.articleNo || ""}
 ${input.articleContent}\n\n`;
         } else {

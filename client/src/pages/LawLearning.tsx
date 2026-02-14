@@ -503,6 +503,9 @@ export default function LawLearning() {
                   onClick={() => {
                     generateQuizMutation.mutate({
                       lawName: chatLaw,
+                      conversationHistory: conversationHistory.length > 0 
+                        ? conversationHistory 
+                        : undefined,
                     });
                   }}
                   disabled={generateQuizMutation.isPending}
