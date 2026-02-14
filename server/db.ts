@@ -8218,20 +8218,14 @@ export async function getUserActivityStats(): Promise<{
 // ==================== 法律條文查詢 ====================
 
 /**
- * 根據關鍵字搜尋法條（支援全法規搜尋）
- * @param lawName - 法律名稱，為 null 時搜尋所有法律
- * @param keyword - 搜尋關鍵字
- * @param limit - 返回結果數量限制
+ * 根據關鍵字搜尋法條
  */
-export async function searchLawArticles(lawName: string | null, keyword: string, limit: number = 10) {
-  const db = await getDb();
-  if (!db) {
-    throw new Error("Database not available");
-  }
-  
-  // 如果 lawName 為 null，搜尋所有法律
-  const whereConditions = lawName
-    ? and(
+export async function searchLawArticles(lawName: string, keyword: string, limit: number = 10) {
+  const results = await db
+    .select()
+    .from(lawArticles)
+    .where(
+      and(
         eq(lawArticles.lawName, lawName),
         or(
           like(lawArticles.content, `%${keyword}%`),
@@ -8239,16 +8233,7 @@ export async function searchLawArticles(lawName: string | null, keyword: string,
           like(lawArticles.chapter, `%${keyword}%`)
         )
       )
-    : or(
-        like(lawArticles.content, `%${keyword}%`),
-        like(lawArticles.articleNo, `%${keyword}%`),
-        like(lawArticles.chapter, `%${keyword}%`)
-      );
-  
-  const results = await db
-    .select()
-    .from(lawArticles)
-    .where(whereConditions)
+    )
     .limit(limit);
   
   return results;
@@ -8258,11 +8243,6 @@ export async function searchLawArticles(lawName: string | null, keyword: string,
  * 根據條號獲取特定法條
  */
 export async function getLawArticleByNo(lawName: string, articleNo: string) {
-  const db = await getDb();
-  if (!db) {
-    throw new Error("Database not available");
-  }
-  
   const result = await db
     .select()
     .from(lawArticles)
@@ -8281,11 +8261,6 @@ export async function getLawArticleByNo(lawName: string, articleNo: string) {
  * 獲取特定法律的所有法條（分頁）
  */
 export async function getLawArticles(lawName: string, page: number = 1, pageSize: number = 50) {
-  const db = await getDb();
-  if (!db) {
-    throw new Error("Database not available");
-  }
-  
   const offset = (page - 1) * pageSize;
   
   const results = await db
@@ -8302,11 +8277,6 @@ export async function getLawArticles(lawName: string, page: number = 1, pageSize
  * 獲取法律的章節結構
  */
 export async function getLawStructure(lawName: string) {
-  const db = await getDb();
-  if (!db) {
-    throw new Error("Database not available");
-  }
-  
   const results = await db
     .select({
       book: lawArticles.book,

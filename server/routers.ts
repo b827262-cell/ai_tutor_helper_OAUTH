@@ -6993,18 +6993,18 @@ ${pdf.extractedContent.substring(0, 3000)}
 
   // ==================== 六法全書學習 ====================
   lawLearning: router({
-    // 搜尋法條（支援全法規搜尋）
-    searchArticles: publicProcedure
+    // 搜尋法條
+    searchArticles: protectedProcedure
       .input(
         z.object({
-          lawName: z.string().optional(), // 法律名稱（可選，不傳遞時搜尋所有法律）
+          lawName: z.string(), // 法律名稱（例如：民法、刑法）
           keyword: z.string(), // 搜尋關鍵字
           limit: z.number().optional().default(10),
         })
       )
       .query(async ({ input }) => {
         const articles = await db.searchLawArticles(
-          input.lawName || null, // 傳遞 null 表示搜尋所有法律
+          input.lawName,
           input.keyword,
           input.limit
         );
@@ -7012,7 +7012,7 @@ ${pdf.extractedContent.substring(0, 3000)}
       }),
 
     // 根據條號獲取法條
-    getArticleByNo: publicProcedure
+    getArticleByNo: protectedProcedure
       .input(
         z.object({
           lawName: z.string(),
@@ -7028,7 +7028,7 @@ ${pdf.extractedContent.substring(0, 3000)}
       }),
 
     // 獲取法律章節結構
-    getLawStructure: publicProcedure
+    getLawStructure: protectedProcedure
       .input(
         z.object({
           lawName: z.string(),
@@ -7040,7 +7040,7 @@ ${pdf.extractedContent.substring(0, 3000)}
       }),
 
     // 引導式教學對話
-    chat: publicProcedure
+    chat: protectedProcedure
       .input(
         z.object({
           lawName: z.string(),
