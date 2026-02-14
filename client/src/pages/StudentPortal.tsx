@@ -1,7 +1,7 @@
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { BookOpen, Home, Loader2, MessageCircle, Library, FileText, TrendingUp } from "lucide-react";
+import { BookOpen, Home, Loader2, MessageCircle, Library, FileText, TrendingUp, Scale } from "lucide-react";
 import { AnnouncementList } from "@/components/AnnouncementList";
 import { useLocation } from "wouter";
 import { getLoginUrl } from "@/const";
@@ -131,6 +131,22 @@ export default function StudentPortal() {
               >
                 📊 測驗歷史
               </Button>
+            </CardContent>
+          </Card>
+
+          {/* 六法全書 */}
+          <Card className="hover:shadow-lg transition-shadow">
+            <CardHeader>
+              <div className="w-12 h-12 rounded-full bg-purple-500/10 flex items-center justify-center mb-4">
+                <Scale className="w-6 h-6 text-purple-500" />
+              </div>
+              <CardTitle>六法全書 - 引導式學習</CardTitle>
+              <CardDescription>
+                透過 AI 引導式教學，深入理解法律條文的意義和應用。支援民法、刑法、行政法等。
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-2">
+              <Button className="w-full" onClick={() => setLocation("/student/law-learning")}>開始學習</Button>
             </CardContent>
           </Card>
         </div>
