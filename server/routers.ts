@@ -6993,18 +6993,18 @@ ${pdf.extractedContent.substring(0, 3000)}
 
   // ==================== 六法全書學習 ====================
   lawLearning: router({
-    // 搜尋法條
+    // 搜尋法條（支援全法規搜尋）
     searchArticles: publicProcedure
       .input(
         z.object({
-          lawName: z.string(), // 法律名稱（例如：民法、刑法）
+          lawName: z.string().optional(), // 法律名稱（可選，不傳遞時搜尋所有法律）
           keyword: z.string(), // 搜尋關鍵字
           limit: z.number().optional().default(10),
         })
       )
       .query(async ({ input }) => {
         const articles = await db.searchLawArticles(
-          input.lawName,
+          input.lawName || null, // 傳遞 null 表示搜尋所有法律
           input.keyword,
           input.limit
         );

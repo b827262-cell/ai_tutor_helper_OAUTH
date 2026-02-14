@@ -8218,19 +8218,20 @@ export async function getUserActivityStats(): Promise<{
 // ==================== 法律條文查詢 ====================
 
 /**
- * 根據關鍵字搜尋法條
+ * 根據關鍵字搜尋法條（支援全法規搜尋）
+ * @param lawName - 法律名稱，為 null 時搜尋所有法律
+ * @param keyword - 搜尋關鍵字
+ * @param limit - 返回結果數量限制
  */
-export async function searchLawArticles(lawName: string, keyword: string, limit: number = 10) {
+export async function searchLawArticles(lawName: string | null, keyword: string, limit: number = 10) {
   const db = await getDb();
   if (!db) {
     throw new Error("Database not available");
   }
   
-  const results = await db
-    .select()
-    .from(lawArticles)
-    .where(
-      and(
+  // 如果 lawName 為 null，搜尋所有法律
+  const whereConditions = lawName
+    ? and(
         eq(lawArticles.lawName, lawName),
         or(
           like(lawArticles.content, `%${keyword}%`),
@@ -8238,7 +8239,16 @@ export async function searchLawArticles(lawName: string, keyword: string, limit:
           like(lawArticles.chapter, `%${keyword}%`)
         )
       )
-    )
+    : or(
+        like(lawArticles.content, `%${keyword}%`),
+        like(lawArticles.articleNo, `%${keyword}%`),
+        like(lawArticles.chapter, `%${keyword}%`)
+      );
+  
+  const results = await db
+    .select()
+    .from(lawArticles)
+    .where(whereConditions)
     .limit(limit);
   
   return results;

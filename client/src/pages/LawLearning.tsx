@@ -14,18 +14,18 @@ type Message = {
 };
 
 export default function LawLearning() {
-  const [selectedLaw, setSelectedLaw] = useState("民法");
+  const [selectedLaw, setSelectedLaw] = useState("全部法規"); // 預設搜尋所有法律
   const [searchKeyword, setSearchKeyword] = useState("");
   const [userMessage, setUserMessage] = useState("");
   const [conversationHistory, setConversationHistory] = useState<Message[]>([]);
   const [currentAssistantMessage, setCurrentAssistantMessage] = useState("");
 
-  // 搜尋法條
+  // 搜尋法條（支援全法規搜尋）
   const searchMutation = trpc.lawLearning.searchArticles.useQuery(
     {
-      lawName: selectedLaw,
+      lawName: selectedLaw === "全部法規" ? undefined : selectedLaw, // 全部法規時不傳遞 lawName
       keyword: searchKeyword,
-      limit: 10,
+      limit: 20, // 增加搜尋結果數量
     },
     {
       enabled: searchKeyword.length > 0,
@@ -81,15 +81,18 @@ export default function LawLearning() {
           </CardHeader>
           <CardContent>
             <div className="space-y-4">
-              {/* 法律選擇 */}
+              {/* 法律篩選 */}
               <div>
-                <label className="text-sm font-medium mb-2 block">選擇法律</label>
+                <label className="text-sm font-medium mb-2 block">篩選法律（預設搜尋所有法規）</label>
                 <select
                   value={selectedLaw}
                   onChange={(e) => setSelectedLaw(e.target.value)}
                   className="w-full px-3 py-2 border rounded-md"
                 >
+                  <option value="全部法規">✨ 全部法規（搜尋所有法律）</option>
                   <option value="民法">民法</option>
+                  <option value="刑法">刑法</option>
+                  <option value="公司法">公司法</option>
                   <option value="中華民國憲法">中華民國憲法</option>
                   <option value="中華民國憲法增修條文">中華民國憲法增修條文</option>
                   <option value="刑事訴訟法">刑事訴訟法</option>
@@ -140,18 +143,28 @@ export default function LawLearning() {
                           key={article.id}
                           className="p-3 border rounded-md hover:bg-accent cursor-pointer transition-colors"
                           onClick={() => {
-                            setUserMessage(`請說明${article.articleNo}的內容和應用`);
+                            setUserMessage(`請說明${article.lawName}${article.articleNo}的內容和應用`);
+                            // 切換到該法律
+                            if (selectedLaw === "全部法規") {
+                              setSelectedLaw(article.lawName);
+                            }
                           }}
                         >
-                          <div className="font-semibold text-primary mb-1">
-                            {article.articleNo}
+                          {/* 法律名稱分類標籤 */}
+                          <div className="flex items-center gap-2 mb-2">
+                            <span className="inline-flex items-center px-2 py-1 rounded-md text-xs font-medium bg-primary/10 text-primary">
+                              {article.lawName}
+                            </span>
+                            <span className="font-semibold text-primary">
+                              {article.articleNo}
+                            </span>
                           </div>
                           {article.chapter && (
                             <div className="text-xs text-muted-foreground mb-2">
                               {article.book} {article.chapter}
                             </div>
                           )}
-                          <div className="text-sm">{article.content}</div>
+                          <div className="text-sm line-clamp-3">{article.content}</div>
                         </div>
                       ))}
                     </div>
