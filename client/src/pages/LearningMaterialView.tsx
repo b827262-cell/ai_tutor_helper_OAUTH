@@ -25,6 +25,7 @@ import {
   Columns2,
   Settings,
   Trash2,
+  Loader2,
 } from "lucide-react";
 import { Streamdown } from "streamdown";
 import PdfViewerWithCrop from "@/components/PdfViewerWithCrop";
@@ -511,6 +512,19 @@ export default function LearningMaterialView() {
                   </div>
                 ))
               )}
+              
+              {/* AI 思考中動畫 */}
+              {isStreaming && (
+                <div className="flex justify-start">
+                  <Card className="max-w-[80%] p-4 bg-muted">
+                    <div className="flex items-center gap-2 text-muted-foreground">
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span className="text-sm">AI 思考中...</span>
+                    </div>
+                  </Card>
+                </div>
+              )}
+              
               <div ref={messagesEndRef} />
             </div>
 
