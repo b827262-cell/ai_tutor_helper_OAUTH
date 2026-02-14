@@ -5,7 +5,10 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Search, Send, BookOpen, Scale } from "lucide-react";
+import { Search, Send, BookOpen, Scale, Quote, Brain } from "lucide-react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Label } from "@/components/ui/label";
 import { Streamdown } from "streamdown";
 
 type Message = {
@@ -21,6 +24,10 @@ export default function LawLearning() {
   const [conversationHistory, setConversationHistory] = useState<Message[]>([]);
   const [currentAssistantMessage, setCurrentAssistantMessage] = useState("");
   const scrollAreaRef = useRef<HTMLDivElement>(null);
+  const [quizOpen, setQuizOpen] = useState(false);
+  const [quizData, setQuizData] = useState<any>(null);
+  const [userAnswers, setUserAnswers] = useState<Record<number, string>>({});
+  const [showResults, setShowResults] = useState(false);
 
   // 獲取法律列表
   const { data: lawsData } = trpc.lawLearning.listLaws.useQuery();
@@ -39,16 +46,42 @@ export default function LawLearning() {
     }
   );
 
+  // 載入對話歷史
+  const { data: historyData } = trpc.lawLearning.loadHistory.useQuery(
+    { lawName: chatLaw },
+    {
+      enabled: chatLaw !== "全部法規",
+      onSuccess: (data) => {
+        if (data.conversationData && data.conversationData.length > 0) {
+          setConversationHistory(data.conversationData);
+        }
+      },
+    }
+  );
+
+  // 保存對話歷史
+  const saveHistoryMutation = trpc.lawLearning.saveHistory.useMutation();
+
   // 引導式教學對話
   const chatMutation = trpc.lawLearning.chat.useMutation({
     onSuccess: (data) => {
-      setConversationHistory((prev) => [
-        ...prev,
-        { role: "user", content: userMessage },
-        { role: "assistant", content: data.message },
-      ]);
+      const newHistory = [
+        ...conversationHistory,
+        { role: "user" as const, content: userMessage },
+        { role: "assistant" as const, content: data.message },
+      ];
+      setConversationHistory(newHistory);
       setCurrentAssistantMessage(data.message);
       setUserMessage("");
+      
+      // 保存對話歷史（如果不是「全部法規」）
+      if (chatLaw !== "全部法規") {
+        saveHistoryMutation.mutate({
+          lawName: chatLaw,
+          conversationData: newHistory,
+        });
+      }
+      
       // 自動滾動到最新訊息
       setTimeout(() => {
         if (scrollAreaRef.current) {
@@ -58,6 +91,16 @@ export default function LawLearning() {
           }
         }
       }, 100);
+    },
+  });
+
+  // 生成測驗
+  const generateQuizMutation = trpc.lawLearning.generateQuiz.useMutation({
+    onSuccess: (data) => {
+      setQuizData(data);
+      setQuizOpen(true);
+      setUserAnswers({});
+      setShowResults(false);
     },
   });
 
@@ -154,23 +197,48 @@ export default function LawLearning() {
                       {searchMutation.data.articles.map((article) => (
                         <div
                           key={article.id}
-                          className="p-3 border rounded-md hover:bg-accent cursor-pointer transition-colors"
-                          onClick={() => {
-                            // 不自動切換法律選擇器，保持「全部法規」讓 AI 可以跨法條查詢相關內容
-                            // 直接將完整法條內容傳遞給 AI，並明確說明可以參考相關法條
-                            const fullMessage = `請說明${article.lawName}${article.articleNo}的內容和應用。\n\n條文內容：\n${article.content}\n\n請完整解釋條文中的所有概念，如果需要可以參考相關法條進行說明。`;
-                            setUserMessage(fullMessage);
-                          }}
+                          className="p-3 border rounded-md hover:bg-accent transition-colors"
                         >
-                          <div className="font-semibold text-primary mb-1">
-                            {article.articleNo}
-                          </div>
-                          {article.chapter && (
-                            <div className="text-xs text-muted-foreground mb-2">
-                              {article.book} {article.chapter}
+                          <div className="flex justify-between items-start gap-2">
+                            <div className="flex-1">
+                              <div className="font-semibold text-primary mb-1">
+                                {article.articleNo}
+                              </div>
+                              {article.chapter && (
+                                <div className="text-xs text-muted-foreground mb-2">
+                                  {article.book} {article.chapter}
+                                </div>
+                              )}
+                              <div className="text-sm">{article.content}</div>
                             </div>
-                          )}
-                          <div className="text-sm">{article.content}</div>
+                            <div className="flex gap-1">
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => {
+                                  const fullMessage = `請說明${article.lawName}${article.articleNo}的內容和應用。\n\n條文內容：\n${article.content}\n\n請完整解釋條文中的所有概念，如果需要可以參考相關法條進行說明。`;
+                                  setUserMessage(fullMessage);
+                                }}
+                                title="請 AI 說明"
+                              >
+                                <Brain className="h-4 w-4" />
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => {
+                                  setUserMessage(
+                                    userMessage
+                                      ? `${userMessage}\n\n引用法條：${article.lawName}${article.articleNo}\n${article.content}`
+                                      : `引用法條：${article.lawName}${article.articleNo}\n${article.content}`
+                                  );
+                                }}
+                                title="引用到輸入框"
+                              >
+                                <Quote className="h-4 w-4" />
+                              </Button>
+                            </div>
+                          </div>
                         </div>
                       ))}
                     </div>
@@ -313,11 +381,114 @@ export default function LawLearning() {
                 >
                   所有權概念
                 </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    generateQuizMutation.mutate({
+                      lawName: chatLaw,
+                    });
+                  }}
+                  disabled={generateQuizMutation.isPending}
+                >
+                  <Brain className="h-4 w-4 mr-1" />
+                  生成測驗
+                </Button>
               </div>
             </div>
           </CardContent>
         </Card>
       </div>
+
+      {/* 測驗對話框 */}
+      <Dialog open={quizOpen} onOpenChange={setQuizOpen}>
+        <DialogContent className="max-w-3xl max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>法律小測驗</DialogTitle>
+            <DialogDescription>
+              測試你對 {chatLaw} 的理解程度
+            </DialogDescription>
+          </DialogHeader>
+          {quizData && (
+            <div className="space-y-6 mt-4">
+              {quizData.questions.map((q: any, index: number) => (
+                <div key={index} className="space-y-3">
+                  <h3 className="font-semibold">
+                    {index + 1}. {q.question}
+                  </h3>
+                  <RadioGroup
+                    value={userAnswers[index] || ""}
+                    onValueChange={(value) => {
+                      setUserAnswers((prev) => ({
+                        ...prev,
+                        [index]: value,
+                      }));
+                    }}
+                    disabled={showResults}
+                  >
+                    {q.options.map((option: string, optIndex: number) => {
+                      const optionLetter = option.charAt(0);
+                      const isCorrect = optionLetter === q.correctAnswer;
+                      const isSelected = userAnswers[index] === optionLetter;
+                      return (
+                        <div
+                          key={optIndex}
+                          className={`flex items-center space-x-2 p-2 rounded ${
+                            showResults
+                              ? isCorrect
+                                ? "bg-green-100 dark:bg-green-900"
+                                : isSelected
+                                ? "bg-red-100 dark:bg-red-900"
+                                : ""
+                              : ""
+                          }`}
+                        >
+                          <RadioGroupItem
+                            value={optionLetter}
+                            id={`q${index}-opt${optIndex}`}
+                          />
+                          <Label htmlFor={`q${index}-opt${optIndex}`}>
+                            {option}
+                          </Label>
+                        </div>
+                      );
+                    })}
+                  </RadioGroup>
+                  {showResults && (
+                    <div className="mt-2 p-3 bg-muted rounded-md">
+                      <p className="text-sm font-semibold mb-1">解釋：</p>
+                      <p className="text-sm">{q.explanation}</p>
+                    </div>
+                  )}
+                </div>
+              ))}
+              <div className="flex justify-end gap-2">
+                {!showResults ? (
+                  <Button
+                    onClick={() => {
+                      setShowResults(true);
+                    }}
+                    disabled={Object.keys(userAnswers).length !== quizData.questions.length}
+                  >
+                    提交答案
+                  </Button>
+                ) : (
+                  <Button
+                    onClick={() => {
+                      setQuizOpen(false);
+                      setQuizData(null);
+                      setUserAnswers({});
+                      setShowResults(false);
+                    }}
+                  >
+                    關閉
+                  </Button>
+                )}
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

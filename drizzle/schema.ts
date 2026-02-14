@@ -28,8 +28,6 @@ export const lawLearningHistory = mysqlTable("law_learning_history", {
   id: int("id").autoincrement().primaryKey(),
   userId: int("userId").notNull(), // 用戶 ID
   lawName: varchar("lawName", { length: 100 }).notNull(), // 法律名稱（例如：民法、刑法）
-  articleNo: varchar("articleNo", { length: 50 }).notNull(), // 法條號（例如：第 1 條）
-  articleId: int("articleId"), // 關聯的 law_articles ID
   conversationData: json("conversationData").notNull(), // 對話記錄（JSON 格式）
   queryCount: int("queryCount").default(1).notNull(), // 查詢次數
   totalTime: int("totalTime").default(0).notNull(), // 學習時間（秒）
@@ -38,9 +36,8 @@ export const lawLearningHistory = mysqlTable("law_learning_history", {
 }, (table) => ({
   userIdIdx: index("userId_idx").on(table.userId),
   lawNameIdx: index("lawName_idx").on(table.lawName),
-  articleNoIdx: index("articleNo_idx").on(table.articleNo),
   createdAtIdx: index("createdAt_idx").on(table.createdAt),
-  uniqueUserArticle: index("unique_user_article").on(table.userId, table.lawName, table.articleNo),
+  uniqueUserLaw: index("unique_user_law").on(table.userId, table.lawName),
 }));
 
 export type LawLearningHistory = typeof lawLearningHistory.$inferSelect;

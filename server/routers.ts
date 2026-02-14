@@ -7121,6 +7121,192 @@ ${relevantArticles.map(article => `${article.articleNo}：${article.content}`).j
           })),
         };
       }),
+
+    // 保存對話歷史
+    saveHistory: protectedProcedure
+      .input(
+        z.object({
+          lawName: z.string(),
+          conversationData: z.array(
+            z.object({
+              role: z.enum(["user", "assistant"]),
+              content: z.string(),
+            })
+          ),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        const dbInstance = await getDb();
+        if (!dbInstance) {
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "資料庫連線失敗",
+          });
+        }
+
+        // 查詢是否已存在該用戶和法律的歷史
+        const existing = await dbInstance
+          .select()
+          .from(lawLearningHistory)
+          .where(
+            and(
+              eq(lawLearningHistory.userId, ctx.user.id),
+              eq(lawLearningHistory.lawName, input.lawName)
+            )
+          )
+          .limit(1);
+
+        if (existing.length > 0) {
+          // 更新現有記錄
+          await dbInstance
+            .update(lawLearningHistory)
+            .set({
+              conversationData: input.conversationData,
+              queryCount: existing[0].queryCount + 1,
+              updatedAt: new Date(),
+            })
+            .where(eq(lawLearningHistory.id, existing[0].id));
+        } else {
+          // 創建新記錄
+          await dbInstance.insert(lawLearningHistory).values({
+            userId: ctx.user.id,
+            lawName: input.lawName,
+            conversationData: input.conversationData,
+            queryCount: 1,
+            totalTime: 0,
+          });
+        }
+
+        return { success: true };
+      }),
+
+    // 載入對話歷史
+    loadHistory: protectedProcedure
+      .input(
+        z.object({
+          lawName: z.string(),
+        })
+      )
+      .query(async ({ ctx, input }) => {
+        const dbInstance = await getDb();
+        if (!dbInstance) {
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "資料庫連線失敗",
+          });
+        }
+
+        const history = await dbInstance
+          .select()
+          .from(lawLearningHistory)
+          .where(
+            and(
+              eq(lawLearningHistory.userId, ctx.user.id),
+              eq(lawLearningHistory.lawName, input.lawName)
+            )
+          )
+          .limit(1);
+
+        if (history.length === 0) {
+          return { conversationData: [] };
+        }
+
+        return {
+          conversationData: history[0].conversationData as Array<{
+            role: "user" | "assistant";
+            content: string;
+          }>,
+        };
+      }),
+
+    // 生成測驗
+    generateQuiz: protectedProcedure
+      .input(
+        z.object({
+          lawName: z.string(),
+          articleNo: z.string().optional(),
+          articleContent: z.string().optional(),
+        })
+      )
+      .mutation(async ({ input }) => {
+        // 構建 prompt
+        let prompt = `你是一個台灣法律教育專家，請根據以下法條內容生成 3 道單選題，用於測驗學生對法條的理解。\n\n`;
+        
+        if (input.articleContent) {
+          prompt += `法條：${input.lawName}${input.articleNo || ""}
+${input.articleContent}\n\n`;
+        } else {
+          prompt += `法律範圍：${input.lawName}\n\n`;
+        }
+        
+        prompt += `請以 JSON 格式返回，結構如下：
+{
+  "questions": [
+    {
+      "question": "題目文字",
+      "options": ["A. 選項A", "B. 選項B", "C. 選項C", "D. 選項D"],
+      "correctAnswer": "A",
+      "explanation": "解釋說明"
+    }
+  ]
+}
+
+注意事項：
+1. 題目應該考查對法條的理解和應用
+2. 選項應該有一定的迷惑性
+3. 解釋應該清楚說明為什麼這個答案是正確的
+4. 必須使用台灣法律用語，不可使用大陸用語（例如「民法典」應為「民法」）`;
+
+        // 調用 LLM
+        const response = await invokeLLM({
+          messages: [
+            { role: "system", content: "你是一個台灣法律教育專家。" },
+            { role: "user", content: prompt },
+          ],
+          response_format: {
+            type: "json_schema",
+            json_schema: {
+              name: "law_quiz",
+              strict: true,
+              schema: {
+                type: "object",
+                properties: {
+                  questions: {
+                    type: "array",
+                    items: {
+                      type: "object",
+                      properties: {
+                        question: { type: "string" },
+                        options: {
+                          type: "array",
+                          items: { type: "string" },
+                        },
+                        correctAnswer: { type: "string" },
+                        explanation: { type: "string" },
+                      },
+                      required: ["question", "options", "correctAnswer", "explanation"],
+                      additionalProperties: false,
+                    },
+                  },
+                },
+                required: ["questions"],
+                additionalProperties: false,
+              },
+            },
+          },
+        });
+
+        const content = response.choices[0].message.content;
+        if (!content) {
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "無法生成測驗題目",
+          });
+        }
+
+        const quizData = JSON.parse(content);
+        return quizData;
+      }),
   }),
 
   // ==================== 題目學習對話記錄 ====================
