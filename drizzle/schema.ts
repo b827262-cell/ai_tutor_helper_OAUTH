@@ -43,6 +43,25 @@ export const lawLearningHistory = mysqlTable("law_learning_history", {
 export type LawLearningHistory = typeof lawLearningHistory.$inferSelect;
 export type InsertLawLearningHistory = typeof lawLearningHistory.$inferInsert;
 
+// ==================== 法條收藏表 ====================
+export const lawBookmarks = mysqlTable("law_bookmarks", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("userId").notNull(), // 用戶 ID
+  lawName: varchar("lawName", { length: 100 }).notNull(), // 法律名稱（例如：民法、刑法）
+  articleNo: varchar("articleNo", { length: 50 }).notNull(), // 條號（例如：第 1 條）
+  content: text("content").notNull(), // 法條內容
+  notes: text("notes"), // 個人筆記
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (table) => ({
+  userIdIdx: index("userId_idx").on(table.userId),
+  lawNameIdx: index("lawName_idx").on(table.lawName),
+  uniqueUserArticle: index("unique_user_article").on(table.userId, table.lawName, table.articleNo),
+}));
+
+export type LawBookmark = typeof lawBookmarks.$inferSelect;
+export type InsertLawBookmark = typeof lawBookmarks.$inferInsert;
+
 // ==================== 學習資料表 ====================
 export const learningMaterials = mysqlTable("learning_materials", {
   id: int("id").autoincrement().primaryKey(),

@@ -10,6 +10,9 @@ import { learningMaterialsRouter, learningNotesRouter } from "./learningMaterial
 import { observable } from "@trpc/server/observable";
 import { invokeLLM } from "./_core/llm-providers";
 import * as db from "./db";
+import { getDb } from "./db";
+import { lawLearningHistory, lawBookmarks } from "../drizzle/schema";
+import { and, eq, desc } from "drizzle-orm";
 import { generateResponse, solveQuestion, checkOllamaHealth, chatWithOllama } from "./ollama";
 
 import { extractTextFromImageBuffer, processUploadedFile } from "./fileProcessor";
@@ -7306,6 +7309,132 @@ ${input.articleContent}\n\n`;
 
         const quizData = JSON.parse(content);
         return quizData;
+      }),
+
+    // 收藏法條
+    bookmarkArticle: protectedProcedure
+      .input(
+        z.object({
+          lawName: z.string(),
+          articleNo: z.string(),
+          content: z.string(),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        const dbInstance = await getDb();
+        if (!dbInstance) {
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "資料庫連線失敗",
+          });
+        }
+
+        // 檢查是否已經收藏
+        const existing = await dbInstance
+          .select()
+          .from(lawBookmarks)
+          .where(
+            and(
+              eq(lawBookmarks.userId, ctx.user.id),
+              eq(lawBookmarks.lawName, input.lawName),
+              eq(lawBookmarks.articleNo, input.articleNo)
+            )
+          )
+          .limit(1);
+
+        if (existing.length > 0) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "這個法條已經收藏過了！",
+          });
+        }
+
+        await dbInstance.insert(lawBookmarks).values({
+          userId: ctx.user.id,
+          lawName: input.lawName,
+          articleNo: input.articleNo,
+          content: input.content,
+        });
+
+        return { success: true };
+      }),
+
+    // 取消收藏
+    unbookmarkArticle: protectedProcedure
+      .input(
+        z.object({
+          id: z.number(),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        const dbInstance = await getDb();
+        if (!dbInstance) {
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "資料庫連線失敗",
+          });
+        }
+
+        await dbInstance
+          .delete(lawBookmarks)
+          .where(
+            and(
+              eq(lawBookmarks.id, input.id),
+              eq(lawBookmarks.userId, ctx.user.id)
+            )
+          );
+
+        return { success: true };
+      }),
+
+    // 獲取收藏列表
+    getBookmarks: protectedProcedure
+      .query(async ({ ctx }) => {
+        const dbInstance = await getDb();
+        if (!dbInstance) {
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "資料庫連線失敗",
+          });
+        }
+
+        const bookmarks = await dbInstance
+          .select()
+          .from(lawBookmarks)
+          .where(eq(lawBookmarks.userId, ctx.user.id))
+          .orderBy(desc(lawBookmarks.createdAt));
+
+        return { bookmarks };
+      }),
+
+    // 更新筆記
+    updateNotes: protectedProcedure
+      .input(
+        z.object({
+          id: z.number(),
+          notes: z.string(),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        const dbInstance = await getDb();
+        if (!dbInstance) {
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "資料庫連線失敗",
+          });
+        }
+
+        await dbInstance
+          .update(lawBookmarks)
+          .set({ notes: input.notes })
+          .where(
+            and(
+              eq(lawBookmarks.id, input.id),
+              eq(lawBookmarks.userId, ctx.user.id)
+            )
+          );
+
+        return { success: true };
       }),
   }),
 

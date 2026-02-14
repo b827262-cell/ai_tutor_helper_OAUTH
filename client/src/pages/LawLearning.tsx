@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Search, Send, BookOpen, Scale, Quote, Brain } from "lucide-react";
+import { Search, Send, BookOpen, Scale, Quote, Brain, Bookmark } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Label } from "@/components/ui/label";
@@ -69,6 +69,16 @@ export default function LawLearning() {
   // 保存對話歷史
   const saveHistoryMutation = trpc.lawLearning.saveHistory.useMutation();
 
+  // 收藏法條
+  const bookmarkMutation = trpc.lawLearning.bookmarkArticle.useMutation({
+    onSuccess: () => {
+      alert("收藏成功！");
+    },
+    onError: (error) => {
+      alert(error.message || "收藏失敗！");
+    },
+  });
+
   // 引導式教學對話
   const chatMutation = trpc.lawLearning.chat.useMutation({
     onSuccess: (data) => {
@@ -124,13 +134,24 @@ export default function LawLearning() {
   return (
     <div className="container mx-auto py-8 px-4">
       <div className="mb-8">
-        <div className="flex items-center gap-3 mb-2">
-          <Scale className="h-8 w-8 text-primary" />
-          <h1 className="text-3xl font-bold">六法全書 - 引導式學習</h1>
+        <div className="flex justify-between items-start">
+          <div>
+            <div className="flex items-center gap-3 mb-2">
+              <Scale className="h-8 w-8 text-primary" />
+              <h1 className="text-3xl font-bold">六法全書 - 引導式學習</h1>
+            </div>
+            <p className="text-muted-foreground">
+              透過 AI 引導式教學，深入理解法律條文的意義和應用
+            </p>
+          </div>
+          <Button
+            variant="outline"
+            onClick={() => window.location.href = "/student/my-bookmarks"}
+          >
+            <Bookmark className="w-4 h-4 mr-2" />
+            我的收藏
+          </Button>
         </div>
-        <p className="text-muted-foreground">
-          透過 AI 引導式教學，深入理解法律條文的意義和應用
-        </p>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -265,6 +286,20 @@ export default function LawLearning() {
                                 }}
                               >
                                 引用 {quotedArticles.length > 0 && `(${quotedArticles.length}/2)`}
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  bookmarkMutation.mutate({
+                                    lawName: article.lawName,
+                                    articleNo: article.articleNo,
+                                    content: article.content,
+                                  });
+                                }}
+                              >
+                                收藏
                               </Button>
                             </div>
                           </div>

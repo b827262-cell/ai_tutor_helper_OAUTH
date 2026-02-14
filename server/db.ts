@@ -10,6 +10,7 @@ import {
   lawArticles,
   LawArticle,
   InsertLawArticle,
+  lawBookmarks,
   learningMaterials,
   LearningMaterial,
   InsertLearningMaterial,
