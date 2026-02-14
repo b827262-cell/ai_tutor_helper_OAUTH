@@ -3508,4 +3508,20 @@ AI 沒有正確使用資料庫中檢索到的法條內容，或是 AI 自己「�
 - [x] 添加「全部法規」選項（預設選項）
 - [x] 修改搜尋邏輯支援「全部法規」
 - [ ] 測試所有法律的搜尋功能
+- [x] 創建 checkpoint
+
+---
+
+## 🔥 緊急修復（2026-02-14）：資料庫變數錯誤
+
+### 問題描述
+六法全書頁面出現兩個 API 錯誤：
+1. `db is not defined` - 在 `searchLawArticles` 函數中
+2. `database is not defined` - 在 `getAllLawNames` 函數中
+
+### 實作步驟
+- [ ] 檢查 `db.ts` 中的資料庫變數命名
+- [ ] 修復 `getAllLawNames` 函數中的變數引用
+- [ ] 修復 `searchLawArticles` 函數中的變數引用
+- [ ] 測試 API 是否正常運作
 - [ ] 創建 checkpoint

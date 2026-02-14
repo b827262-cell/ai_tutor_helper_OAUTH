@@ -8221,7 +8221,13 @@ export async function getUserActivityStats(): Promise<{
  * 獲取所有法律名稱列表
  */
 export async function getAllLawNames() {
-  const results = await database
+  const db = await getDb();
+  if (!db) {
+    console.warn("[Database] Cannot get law names: database not available");
+    return [];
+  }
+  
+  const results = await db
     .select({ lawName: lawArticles.lawName })
     .from(lawArticles)
     .groupBy(lawArticles.lawName)
@@ -8234,6 +8240,12 @@ export async function getAllLawNames() {
  * 根據關鍵字搜尋法條
  */
 export async function searchLawArticles(lawName: string, keyword: string, limit: number = 10) {
+  const db = await getDb();
+  if (!db) {
+    console.warn("[Database] Cannot search law articles: database not available");
+    return [];
+  }
+  
   const searchAllLaws = !lawName || lawName === '全部法規';
   
   // 先嘗試精確匹配條文編號（例如：「第 35 條」、「35」、35條」）
@@ -8293,6 +8305,12 @@ export async function searchLawArticles(lawName: string, keyword: string, limit:
  * 根據條號獲取特定法條
  */
 export async function getLawArticleByNo(lawName: string, articleNo: string) {
+  const db = await getDb();
+  if (!db) {
+    console.warn("[Database] Cannot get law article: database not available");
+    return null;
+  }
+  
   const result = await db
     .select()
     .from(lawArticles)
@@ -8311,6 +8329,12 @@ export async function getLawArticleByNo(lawName: string, articleNo: string) {
  * 獲取特定法律的所有法條（分頁）
  */
 export async function getLawArticles(lawName: string, page: number = 1, pageSize: number = 50) {
+  const db = await getDb();
+  if (!db) {
+    console.warn("[Database] Cannot get law articles: database not available");
+    return [];
+  }
+  
   const offset = (page - 1) * pageSize;
   
   const results = await db
@@ -8327,6 +8351,12 @@ export async function getLawArticles(lawName: string, page: number = 1, pageSize
  * 獲取法律的章節結構
  */
 export async function getLawStructure(lawName: string) {
+  const db = await getDb();
+  if (!db) {
+    console.warn("[Database] Cannot get law structure: database not available");
+    return [];
+  }
+  
   const results = await db
     .select({
       book: lawArticles.book,
