@@ -104,7 +104,7 @@ export default function StudentPortal() {
               </div>
               <CardTitle>智能課堂</CardTitle>
               <CardDescription>
-                選擇學習範圍（例如：管理學、民法、刑法），AI 只在該範圍內搜尋和回答。
+                專業法律科目學習：行政訴訟法、行政程序法、土地法、土地稅法、平均地權條例、民事訴訟法。AI 引導式教學,深入理解法條應用。
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-2">
@@ -140,9 +140,9 @@ export default function StudentPortal() {
               <div className="w-12 h-12 rounded-full bg-purple-500/10 flex items-center justify-center mb-4">
                 <Scale className="w-6 h-6 text-purple-500" />
               </div>
-              <CardTitle>六法全書 - 引導式學習</CardTitle>
+              <CardTitle>六法全書 - 法條查詢</CardTitle>
               <CardDescription>
-                透過 AI 引導式教學，深入理解法律條文的意義和應用。支援民法、刑法、行政法等。
+                快速查詢法條內容、收藏重要法條、記錄學習筆記。支援六個核心法律科目的法條管理。
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-2">

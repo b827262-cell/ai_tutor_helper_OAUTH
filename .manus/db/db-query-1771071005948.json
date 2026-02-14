@@ -1,0 +1,16 @@
+{
+  "query": "\n-- 先查詢系統中的管理員用戶ID\nSELECT id, openId, name, role FROM users WHERE role = 'admin' LIMIT 1;\n\n-- 插入六個法律科目分類（假設管理員ID為1，如果不是請手動調整）\nINSERT INTO knowledge_base_categories (userId, name, description, keywords) VALUES\n(1, '行政訴訟法', '行政訴訟法相關法條、判例、實務見解', '[\"行政訴訟\",\"行政法院\",\"訴願\",\"行政處分\",\"撤銷訴訟\"]'),\n(1, '行政程序法', '行政程序法相關法條、行政行為、程序規範', '[\"行政程序\",\"行政行為\",\"聽證\",\"陳述意見\",\"行政指導\"]'),\n(1, '土地法', '土地法相關法條、土地登記、土地使用規範', '[\"土地法\",\"土地登記\",\"地籍\",\"土地使用\",\"徵收\"]'),\n(1, '土地稅法', '土地稅法相關法條、地價稅、土地增值稅', '[\"土地稅\",\"地價稅\",\"土地增值稅\",\"稅率\",\"減免\"]'),\n(1, '平均地權條例', '平均地權條例相關法條、地價評議、土地買賣', '[\"平均地權\",\"地價\",\"土地買賣\",\"預售屋\",\"實價登錄\"]'),\n(1, '民事訴訟法', '民事訴訟法相關法條、訴訟程序、判決執行', '[\"民事訴訟\",\"起訴\",\"答辯\",\"證據\",\"判決\",\"強制執行\"]');\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute \n-- 先查詢系統中的管理員用戶ID\nSELECT id, openId, name, role FROM users WHERE role = 'admin' LIMIT 1;\n\n-- 插入六個法律科目分類（假設管理員ID為1，如果不是請手動調整）\nINSERT INTO knowledge_base_categories (userId, name, description, keywords) VALUES\n(1, '行政訴訟法', '行政訴訟法相關法條、判例、實務見解', '[\"行政訴訟\",\"行政法院\",\"訴願\",\"行政處分\",\"撤銷訴訟\"]'),\n(1, '行政程序法', '行政程序法相關法條、行政行為、程序規範', '[\"行政程序\",\"行政行為\",\"聽證\",\"陳述意見\",\"行政指導\"]'),\n(1, '土地法', '土地法相關法條、土地登記、土地使用規範', '[\"土地法\",\"土地登記\",\"地籍\",\"土地使用\",\"徵收\"]'),\n(1, '土地稅法', '土地稅法相關法條、地價稅、土地增值稅', '[\"土地稅\",\"地價稅\",\"土地增值稅\",\"稅率\",\"減免\"]'),\n(1, '平均地權條例', '平均地權條例相關法條、地價評議、土地買賣', '[\"平均地權\",\"地價\",\"土地買賣\",\"預售屋\",\"實價登錄\"]'),\n(1, '民事訴訟法', '民事訴訟法相關法條、訴訟程序、判決執行', '[\"民事訴訟\",\"起訴\",\"答辯\",\"證據\",\"判決\",\"強制執行\"]');\n",
+  "rows": [
+    {
+      "id": "1",
+      "openId": "YCfC5xMh3dt7HiTUCNtDhR",
+      "name": "飛翔 愛",
+      "role": "admin"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\topenId\tname\trole\n1\tYCfC5xMh3dt7HiTUCNtDhR\t飛翔 愛\tadmin\n",
+  "stderr": "",
+  "execution_time_ms": 1739
+}
