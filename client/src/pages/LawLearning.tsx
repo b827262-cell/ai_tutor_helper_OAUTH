@@ -146,9 +146,10 @@ export default function LawLearning() {
                           key={article.id}
                           className="p-3 border rounded-md hover:bg-accent cursor-pointer transition-colors"
                           onClick={() => {
-                            // 明確指定是哪部法律的條文，並同步更新對話區的法律選擇
+                            // 直接將完整法條內容傳遞給 AI，不需要再去資料庫查詢
                             setChatLaw(article.lawName);
-                            setUserMessage(`請說明${article.lawName}${article.articleNo}的內容和應用`);
+                            const fullMessage = `請說明${article.lawName}${article.articleNo}的內容和應用。\n\n條文內容：\n${article.content}`;
+                            setUserMessage(fullMessage);
                           }}
                         >
                           <div className="font-semibold text-primary mb-1">
