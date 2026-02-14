@@ -6994,7 +6994,7 @@ ${pdf.extractedContent.substring(0, 3000)}
   // ==================== 六法全書學習 ====================
   lawLearning: router({
     // 搜尋法條
-    searchArticles: protectedProcedure
+    searchArticles: publicProcedure
       .input(
         z.object({
           lawName: z.string(), // 法律名稱（例如：民法、刑法）
@@ -7012,7 +7012,7 @@ ${pdf.extractedContent.substring(0, 3000)}
       }),
 
     // 根據條號獲取法條
-    getArticleByNo: protectedProcedure
+    getArticleByNo: publicProcedure
       .input(
         z.object({
           lawName: z.string(),
@@ -7028,7 +7028,7 @@ ${pdf.extractedContent.substring(0, 3000)}
       }),
 
     // 獲取法律章節結構
-    getLawStructure: protectedProcedure
+    getLawStructure: publicProcedure
       .input(
         z.object({
           lawName: z.string(),
@@ -7040,7 +7040,7 @@ ${pdf.extractedContent.substring(0, 3000)}
       }),
 
     // 引導式教學對話
-    chat: protectedProcedure
+    chat: publicProcedure
       .input(
         z.object({
           lawName: z.string(),

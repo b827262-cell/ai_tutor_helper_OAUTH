@@ -8221,6 +8221,11 @@ export async function getUserActivityStats(): Promise<{
  * 根據關鍵字搜尋法條
  */
 export async function searchLawArticles(lawName: string, keyword: string, limit: number = 10) {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database not available");
+  }
+  
   const results = await db
     .select()
     .from(lawArticles)
@@ -8243,6 +8248,11 @@ export async function searchLawArticles(lawName: string, keyword: string, limit:
  * 根據條號獲取特定法條
  */
 export async function getLawArticleByNo(lawName: string, articleNo: string) {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database not available");
+  }
+  
   const result = await db
     .select()
     .from(lawArticles)
@@ -8261,6 +8271,11 @@ export async function getLawArticleByNo(lawName: string, articleNo: string) {
  * 獲取特定法律的所有法條（分頁）
  */
 export async function getLawArticles(lawName: string, page: number = 1, pageSize: number = 50) {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database not available");
+  }
+  
   const offset = (page - 1) * pageSize;
   
   const results = await db
@@ -8277,6 +8292,11 @@ export async function getLawArticles(lawName: string, page: number = 1, pageSize
  * 獲取法律的章節結構
  */
 export async function getLawStructure(lawName: string) {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database not available");
+  }
+  
   const results = await db
     .select({
       book: lawArticles.book,
