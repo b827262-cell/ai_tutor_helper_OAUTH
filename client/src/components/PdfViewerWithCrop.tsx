@@ -22,16 +22,34 @@ interface PdfViewerProps {
   url: string;
   height?: string;
   showToolbar?: boolean;
+  pageNumber?: number;
+  onPageChange?: (page: number) => void;
+  onNumPagesChange?: (numPages: number) => void;
+  scale?: number;
+  onScaleChange?: (scale: number) => void;
 }
 
 export default function PdfViewerWithCrop({
   url,
   height = "600px",
   showToolbar = true,
+  pageNumber: externalPageNumber,
+  onPageChange,
+  onNumPagesChange,
+  scale: externalScale,
+  onScaleChange,
 }: PdfViewerProps) {
   const [numPages, setNumPages] = useState<number>(0);
-  const [pageNumber, setPageNumber] = useState<number>(1);
-  const [scale, setScale] = useState<number>(1.3);
+  const [internalPageNumber, setInternalPageNumber] = useState<number>(1);
+  const [internalScale, setInternalScale] = useState<number>(1.3);
+  
+  // Use external pageNumber if provided, otherwise use internal state
+  const pageNumber = externalPageNumber !== undefined ? externalPageNumber : internalPageNumber;
+  const setPageNumber = onPageChange || setInternalPageNumber;
+  
+  // Use external scale if provided, otherwise use internal state
+  const scale = externalScale !== undefined ? externalScale : internalScale;
+  const setScale = onScaleChange || setInternalScale;
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -39,6 +57,9 @@ export default function PdfViewerWithCrop({
   // PDF 載入成功
   function onDocumentLoadSuccess({ numPages }: { numPages: number }) {
     setNumPages(numPages);
+    if (onNumPagesChange) {
+      onNumPagesChange(numPages);
+    }
     setLoading(false);
     setError(null);
   }

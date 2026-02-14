@@ -44,6 +44,7 @@ export default function LearningMaterialView() {
 
   const [numPages, setNumPages] = useState<number>(0);
   const [pageNumber, setPageNumber] = useState<number>(1);
+  const [scale, setScale] = useState<number>(1.3);
   const [viewMode, setViewMode] = useState<'split' | 'pdf-only' | 'chat-only'>('split'); // 顯示模式
   
   // AI 回應設定
@@ -104,7 +105,16 @@ export default function LearningMaterialView() {
     setPageNumber((prev) => Math.min(prev + 1, numPages));
   }
 
-  // 處理鍵盤事件（左右鍵翻頁）
+  // 處理縮放
+  function zoomIn() {
+    setScale((prev) => Math.min(prev + 0.1, 3.0));
+  }
+
+  function zoomOut() {
+    setScale((prev) => Math.max(prev - 0.1, 0.5));
+  }
+
+  // 處理鍵盤事件（左右鍵翻頁、+/- 鍵縮放）
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
       // 左右箭頭鍵翻頁
@@ -113,11 +123,21 @@ export default function LearningMaterialView() {
       } else if (e.key === "ArrowRight") {
         goToNextPage();
       }
+      // +/= 鍵放大
+      else if (e.key === "+" || e.key === "=") {
+        e.preventDefault();
+        zoomIn();
+      }
+      // - 鍵縮小
+      else if (e.key === "-") {
+        e.preventDefault();
+        zoomOut();
+      }
     }
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [pageNumber, numPages]);
+  }, [pageNumber, numPages, scale]);
 
   // 處理貼上圖片
   useEffect(() => {
@@ -163,9 +183,9 @@ export default function LearningMaterialView() {
     setIsStreaming(true);
 
     try {
-      const response = await trpc.learningMaterials.askQuestion.mutateAsync({
+      const response = await trpc.learningMaterials.chat.mutateAsync({
         materialId,
-        question: userMessage.content,
+        message: userMessage.content,
         image: userMessage.image,
         conversationHistory: messages,
       });
@@ -181,7 +201,7 @@ export default function LearningMaterialView() {
 
         const speed = streamingSpeed === 'slow' ? 50 : streamingSpeed === 'fast' ? 10 : 30;
         
-        for (const char of response.answer) {
+        for (const char of response.response) {
           currentContent += char;
           setMessages((prev) => {
             const newMessages = [...prev];
@@ -197,7 +217,7 @@ export default function LearningMaterialView() {
         // 完整輸出
         const assistantMessage: Message = {
           role: "assistant",
-          content: response.answer,
+          content: response.response,
         };
         setMessages((prev) => [...prev, assistantMessage]);
       }
@@ -383,6 +403,11 @@ export default function LearningMaterialView() {
                 url={materialData.material.fileUrl}
                 height="100%"
                 showToolbar={false}
+                pageNumber={pageNumber}
+                onPageChange={setPageNumber}
+                onNumPagesChange={setNumPages}
+                scale={scale}
+                onScaleChange={setScale}
               />
             </div>
           </div>
