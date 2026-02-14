@@ -180,7 +180,12 @@ export default function LawLearning() {
 
               {/* 搜尋結果 */}
               <div>
-                <label className="text-sm font-medium mb-2 block">搜尋結果</label>
+                <div className="flex justify-between items-center mb-2">
+                  <label className="text-sm font-medium">搜尋結果</label>
+                  <p className="text-xs text-muted-foreground">
+                    「說明」：請 AI 解釋法條　｜　「引用」：將法條加入對話框
+                  </p>
+                </div>
                 <ScrollArea className="h-[400px] border rounded-md p-4">
                   {searchMutation.isLoading && (
                     <p className="text-muted-foreground text-center py-8">
@@ -214,28 +219,28 @@ export default function LawLearning() {
                             <div className="flex gap-1">
                               <Button
                                 size="sm"
-                                variant="ghost"
-                                onClick={() => {
+                                variant="outline"
+                                onClick={(e) => {
+                                  e.stopPropagation();
                                   const fullMessage = `請說明${article.lawName}${article.articleNo}的內容和應用。\n\n條文內容：\n${article.content}\n\n請完整解釋條文中的所有概念，如果需要可以參考相關法條進行說明。`;
                                   setUserMessage(fullMessage);
                                 }}
-                                title="請 AI 說明"
                               >
-                                <Brain className="h-4 w-4" />
+                                說明
                               </Button>
                               <Button
                                 size="sm"
-                                variant="ghost"
-                                onClick={() => {
+                                variant="outline"
+                                onClick={(e) => {
+                                  e.stopPropagation();
                                   setUserMessage(
                                     userMessage
                                       ? `${userMessage}\n\n引用法條：${article.lawName}${article.articleNo}\n${article.content}`
                                       : `引用法條：${article.lawName}${article.articleNo}\n${article.content}`
                                   );
                                 }}
-                                title="引用到輸入框"
                               >
-                                <Quote className="h-4 w-4" />
+                                引用
                               </Button>
                             </div>
                           </div>
