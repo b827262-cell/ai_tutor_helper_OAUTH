@@ -82,6 +82,9 @@ export default function LearningMaterialView() {
     },
   });
 
+  // AI 對話 mutation
+  const chatMutation = trpc.learningMaterials.chat.useMutation();
+
   // 載入對話記錄
   useEffect(() => {
     if (conversationData?.conversation) {
@@ -184,7 +187,7 @@ export default function LearningMaterialView() {
     setIsStreaming(true);
 
     try {
-      const response = await trpc.learningMaterials.chat.mutateAsync({
+      const response = await chatMutation.mutateAsync({
         materialId,
         message: userMessage.content,
         image: userMessage.image,
