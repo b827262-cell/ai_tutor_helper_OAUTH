@@ -62,6 +62,33 @@ export const lawBookmarks = mysqlTable("law_bookmarks", {
 export type LawBookmark = typeof lawBookmarks.$inferSelect;
 export type InsertLawBookmark = typeof lawBookmarks.$inferInsert;
 
+// ==================== 六法全書錯題本表 ====================
+export const lawQuizMistakes = mysqlTable("law_quiz_mistakes", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("userId").notNull(), // 用戶 ID
+  lawName: varchar("lawName", { length: 100 }).notNull(), // 法律名稱
+  difficulty: mysqlEnum("difficulty", ["basic", "advanced", "comprehensive"]).notNull(), // 難度：基礎、進階、綜合應用
+  question: text("question").notNull(), // 題目內容
+  options: json("options").notNull(), // 選項（JSON 陣列）
+  correctAnswer: varchar("correctAnswer", { length: 10 }).notNull(), // 正確答案（A/B/C/D）
+  userAnswer: varchar("userAnswer", { length: 10 }).notNull(), // 使用者答案
+  explanation: text("explanation"), // 解析
+  relatedArticles: json("relatedArticles"), // 相關法條（JSON 陣列）
+  mistakeCount: int("mistakeCount").default(1).notNull(), // 答錯次數
+  isLearned: boolean("isLearned").default(false).notNull(), // 是否已學會
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (table) => ({
+  userIdIdx: index("userId_idx").on(table.userId),
+  lawNameIdx: index("lawName_idx").on(table.lawName),
+  difficultyIdx: index("difficulty_idx").on(table.difficulty),
+  isLearnedIdx: index("isLearned_idx").on(table.isLearned),
+  createdAtIdx: index("createdAt_idx").on(table.createdAt),
+}));
+
+export type LawQuizMistake = typeof lawQuizMistakes.$inferSelect;
+export type InsertLawQuizMistake = typeof lawQuizMistakes.$inferInsert;
+
 // ==================== 學習資料表 ====================
 export const learningMaterials = mysqlTable("learning_materials", {
   id: int("id").autoincrement().primaryKey(),

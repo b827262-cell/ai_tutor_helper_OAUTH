@@ -57,6 +57,7 @@ import LearningMaterialView from "./pages/LearningMaterialView";
 import LearningNotes from "./pages/LearningNotes";
 import LearningNoteDetail from "./pages/LearningNoteDetail";
 import LawLearning from "./pages/LawLearning";
+import LawMistakes from "./pages/LawMistakes";
 import MyBookmarks from "./pages/MyBookmarks";
 import ChapterLearning from "./pages/student/ChapterLearning";
 import ChapterQuiz from "./pages/student/ChapterQuiz";
@@ -95,6 +96,7 @@ function Router() {
       <Route path="/student/conversation-history" component={ConversationHistory} />
       <Route path="/student/knowledge-learning" component={KnowledgeLearning} />
       <Route path="/student/law-learning" component={LawLearning} />
+      <Route path="/student/law-mistakes" component={LawMistakes} />
       <Route path="/student/my-bookmarks" component={MyBookmarks} />
       <Route path="/student/guided-learning/:id" component={GuidedLearning} />
       <Route path="/student/knowledge-learning/guided/:id" component={GuidedLearning} />

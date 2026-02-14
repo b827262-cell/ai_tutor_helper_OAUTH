@@ -11,7 +11,7 @@ import { observable } from "@trpc/server/observable";
 import { invokeLLM } from "./_core/llm-providers";
 import * as db from "./db";
 import { getDb } from "./db";
-import { lawLearningHistory, lawBookmarks } from "../drizzle/schema";
+import { lawLearningHistory, lawBookmarks, lawQuizMistakes } from "../drizzle/schema";
 import { and, eq, desc } from "drizzle-orm";
 import { generateResponse, solveQuestion, checkOllamaHealth, chatWithOllama } from "./ollama";
 
@@ -7233,11 +7233,19 @@ ${relevantArticles.map(article => `${article.articleNo}：${article.content}`).j
             role: z.enum(["user", "assistant"]),
             content: z.string(),
           })).optional(),
+          difficulty: z.enum(["basic", "advanced", "comprehensive"]).default("basic"), // 難度：基礎、進階、綜合應用
         })
       )
       .mutation(async ({ input }) => {
+        // 根據難度級別設定題目要求
+        const difficultyDescriptions = {
+          basic: "基礎題目：主要考查對法條文義的理解和記憶，題目直接明確，選項差異明顯。",
+          advanced: "進階題目：考查對法條的深入理解和應用，需要分析比較不同法條或概念，選項有一定迷惑性。",
+          comprehensive: "綜合應用題目：考查對多個法條的綜合運用和實務判斷，需要結合實際案例或情境，選項高度相似且有迷惑性。",
+        };
+        
         // 構建 prompt
-        let prompt = `你是一個台灣法律教育專家，請根據學生的學習內容生成 3 道單選題，用於測驗學生對法條的理解。\n\n`;
+        let prompt = `你是一個台灣法律教育專家，請根據學生的學習內容生成 3 道單選題。\n\n難度級別：${difficultyDescriptions[input.difficulty]}\n\n`;
         
         // 如果有對話歷史,優先根據對話內容生成測驗
         if (input.conversationHistory && input.conversationHistory.length > 0) {
@@ -7319,6 +7327,240 @@ ${input.articleContent}\n\n`;
           });
         }
 
+        const quizData = JSON.parse(content);
+        return quizData;
+      }),
+
+    // 記錄答錯題目到錯題本
+    recordMistake: protectedProcedure
+      .input(
+        z.object({
+          lawName: z.string(),
+          difficulty: z.enum(["basic", "advanced", "comprehensive"]),
+          question: z.string(),
+          options: z.array(z.string()),
+          correctAnswer: z.string(),
+          userAnswer: z.string(),
+          explanation: z.string().optional(),
+          relatedArticles: z.array(z.object({
+            lawName: z.string(),
+            articleNo: z.string(),
+          })).optional(),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        const database = await getDb();
+        if (!database) {
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "資料庫連線失敗",
+          });
+        }
+        
+        console.log('[recordMistake] Received input:', JSON.stringify(input, null, 2));
+        
+        // 檢查是否已經存在相同的錯題(根據題目內容匹配)
+        const existing = await database
+          .select()
+          .from(lawQuizMistakes)
+          .where(
+            and(
+              eq(lawQuizMistakes.userId, ctx.user.id),
+              eq(lawQuizMistakes.question, input.question)
+            )
+          )
+          .limit(1);
+        
+        if (existing.length > 0) {
+          // 如果已存在,增加錯誤次數
+          await database
+            .update(lawQuizMistakes)
+            .set({
+              mistakeCount: existing[0].mistakeCount + 1,
+              userAnswer: input.userAnswer,
+              updatedAt: new Date(),
+            })
+            .where(eq(lawQuizMistakes.id, existing[0].id));
+          
+          return { success: true, message: "已更新錯題記錄" };
+        } else {
+          // 新增錯題記錄
+          await database.insert(lawQuizMistakes).values({
+            userId: ctx.user.id,
+            lawName: input.lawName,
+            difficulty: input.difficulty,
+            question: input.question,
+            options: input.options,
+            correctAnswer: input.correctAnswer,
+            userAnswer: input.userAnswer,
+            explanation: input.explanation || null,
+            relatedArticles: input.relatedArticles || null,
+            mistakeCount: 1,
+            isLearned: false,
+          });
+          
+          return { success: true, message: "已記錄到錯題本" };
+        }
+      }),
+
+    // 查詢錯題本
+    getMistakes: protectedProcedure
+      .input(
+        z.object({
+          lawName: z.string().optional(),
+          difficulty: z.enum(["basic", "advanced", "comprehensive"]).optional(),
+          isLearned: z.boolean().optional(),
+        })
+      )
+      .query(async ({ ctx, input }) => {
+        const database = await getDb();
+        if (!database) {
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "資料庫連線失敗",
+          });
+        }
+        
+        let conditions = [eq(lawQuizMistakes.userId, ctx.user.id)];
+        
+        if (input.lawName) {
+          conditions.push(eq(lawQuizMistakes.lawName, input.lawName));
+        }
+        
+        if (input.difficulty) {
+          conditions.push(eq(lawQuizMistakes.difficulty, input.difficulty));
+        }
+        
+        if (input.isLearned !== undefined) {
+          conditions.push(eq(lawQuizMistakes.isLearned, input.isLearned));
+        }
+        
+        const mistakes = await database
+          .select()
+          .from(lawQuizMistakes)
+          .where(and(...conditions))
+          .orderBy(desc(lawQuizMistakes.updatedAt));
+        
+        return { mistakes };
+      }),
+
+    // 針對錯題重新生成類似題目
+    regenerateSimilarQuiz: protectedProcedure
+      .input(
+        z.object({
+          mistakeId: z.number(),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        const database = await getDb();
+        if (!database) {
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "資料庫連線失敗",
+          });
+        }
+        
+        // 查詢錯題詳情
+        const mistake = await database
+          .select()
+          .from(lawQuizMistakes)
+          .where(
+            and(
+              eq(lawQuizMistakes.id, input.mistakeId),
+              eq(lawQuizMistakes.userId, ctx.user.id)
+            )
+          )
+          .limit(1);
+        
+        if (mistake.length === 0) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "找不到該錯題記錄",
+          });
+        }
+        
+        const mistakeData = mistake[0];
+        
+        // 構建 prompt
+        const difficultyDescriptions = {
+          basic: "基礎題目：主要考查對法條文義的理解和記憶，題目直接明確，選項差異明顯。",
+          advanced: "進階題目：考查對法條的深入理解和應用，需要分析比較不同法條或概念，選項有一定迷惑性。",
+          comprehensive: "綜合應用題目：考查對多個法條的綜合運用和實務判斷，需要結合實際案例或情境，選項高度相似且有迷惑性。",
+        };
+        
+        let prompt = `你是一個台灣法律教育專家，學生之前答錯了以下題目：\n\n`;
+        prompt += `題目：${mistakeData.question}\n`;
+        prompt += `正確答案：${mistakeData.correctAnswer}\n`;
+        prompt += `學生答案：${mistakeData.userAnswer}\n\n`;
+        prompt += `請針對相同的法律概念生成 3 道類似的單選題，幫助學生加強練習。\n\n`;
+        prompt += `難度級別：${difficultyDescriptions[mistakeData.difficulty]}\n\n`;
+        prompt += `法律範圍：${mistakeData.lawName}\n\n`;
+        
+        prompt += `請以 JSON 格式返回，結構如下：
+{
+  "questions": [
+    {
+      "question": "題目文字",
+      "options": ["A. 選項A", "B. 選項B", "C. 選項C", "D. 選項D"],
+      "correctAnswer": "A",
+      "explanation": "解釋說明"
+    }
+  ]
+}
+
+注意事項：
+1. 題目應該考查相同的法律概念，但要有不同的表達方式
+2. 選項應該有一定的迷惑性
+3. 解釋應該清楚說明為什麼這個答案是正確的
+4. 必須使用台灣法律用語，不可使用大陸用語（例如「民法典」應為「民法」）`;
+        
+        // 調用 LLM
+        const response = await invokeLLM({
+          messages: [
+            { role: "system", content: "你是一個台灣法律教育專家。" },
+            { role: "user", content: prompt },
+          ],
+          response_format: {
+            type: "json_schema",
+            json_schema: {
+              name: "law_quiz",
+              strict: true,
+              schema: {
+                type: "object",
+                properties: {
+                  questions: {
+                    type: "array",
+                    items: {
+                      type: "object",
+                      properties: {
+                        question: { type: "string" },
+                        options: {
+                          type: "array",
+                          items: { type: "string" },
+                        },
+                        correctAnswer: { type: "string" },
+                        explanation: { type: "string" },
+                      },
+                      required: ["question", "options", "correctAnswer", "explanation"],
+                      additionalProperties: false,
+                    },
+                  },
+                },
+                required: ["questions"],
+                additionalProperties: false,
+              },
+            },
+          },
+        });
+        
+        const content = response.choices[0].message.content;
+        if (!content) {
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "無法生成測驗題目",
+          });
+        }
+        
         const quizData = JSON.parse(content);
         return quizData;
       }),

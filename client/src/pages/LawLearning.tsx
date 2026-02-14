@@ -11,6 +11,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Label } from "@/components/ui/label";
 import { Streamdown } from "streamdown";
 import { HighlightText } from "@/components/HighlightText";
+import { toast } from "sonner";
 
 type Message = {
   role: "user" | "assistant";
@@ -36,6 +37,8 @@ export default function LawLearning() {
   const [userAnswers, setUserAnswers] = useState<Record<number, string>>({});
   const [showResults, setShowResults] = useState(false);
   const [quotedArticles, setQuotedArticles] = useState<QuotedArticle[]>([]);
+  const [quizDifficulty, setQuizDifficulty] = useState<"basic" | "advanced" | "comprehensive">("basic"); // 測驗難度
+  const [showDifficultyDialog, setShowDifficultyDialog] = useState(false); // 難度選擇對話框
 
   // 獲取法律列表
   const { data: lawsData } = trpc.lawLearning.listLaws.useQuery();
@@ -119,6 +122,16 @@ export default function LawLearning() {
       setQuizOpen(true);
       setUserAnswers({});
       setShowResults(false);
+    },
+  });
+
+  // 記錄錯題
+  const recordMistakeMutation = trpc.lawLearning.recordMistake.useMutation({
+    onSuccess: (data) => {
+      console.log("✅ 錯題記錄成功:", data);
+    },
+    onError: (error) => {
+      console.error("❌ 錯題記錄失敗:", error);
     },
   });
 
@@ -500,14 +513,7 @@ export default function LawLearning() {
                 <Button
                   variant="outline"
                   size="sm"
-                  onClick={() => {
-                    generateQuizMutation.mutate({
-                      lawName: chatLaw,
-                      conversationHistory: conversationHistory.length > 0 
-                        ? conversationHistory 
-                        : undefined,
-                    });
-                  }}
+                  onClick={() => setShowDifficultyDialog(true)}
                   disabled={generateQuizMutation.isPending}
                 >
                   <Brain className="h-4 w-4 mr-1" />
@@ -523,7 +529,7 @@ export default function LawLearning() {
       <Dialog open={quizOpen} onOpenChange={setQuizOpen}>
         <DialogContent className="max-w-3xl max-h-[80vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>法律小測驗</DialogTitle>
+                <DialogTitle>法律小測驗</DialogTitle>
             <DialogDescription>
               測試你對 {chatLaw} 的理解程度
             </DialogDescription>
@@ -585,6 +591,29 @@ export default function LawLearning() {
                 {!showResults ? (
                   <Button
                     onClick={() => {
+                      // 自動記錄答錯的題目
+                      let mistakeCount = 0;
+                      quizData.questions.forEach((q: any, index: number) => {
+                        const userAnswer = userAnswers[index];
+                        if (userAnswer && userAnswer !== q.correctAnswer) {
+                          mistakeCount++;
+                          recordMistakeMutation.mutate({
+                            lawName: chatLaw,
+                            difficulty: quizDifficulty,
+                            question: q.question,
+                            options: q.options,
+                            correctAnswer: q.correctAnswer,
+                            userAnswer: userAnswer,
+                            explanation: q.explanation,
+                          });
+                        }
+                      });
+                      
+                      if (mistakeCount > 0) {
+                        toast.success(`已將 ${mistakeCount} 題錯題記錄到錯題本`);
+                      }
+                      
+                      // 最後才顯示結果
                       setShowResults(true);
                     }}
                     disabled={Object.keys(userAnswers).length !== quizData.questions.length}
@@ -606,6 +635,69 @@ export default function LawLearning() {
               </div>
             </div>
           )}
+        </DialogContent>
+      </Dialog>
+
+      {/* 難度選擇對話框 */}
+      <Dialog open={showDifficultyDialog} onOpenChange={setShowDifficultyDialog}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>選擇測驗難度</DialogTitle>
+            <DialogDescription>
+              請選擇適合您的學習程度的難度級別
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <RadioGroup value={quizDifficulty} onValueChange={(value: any) => setQuizDifficulty(value)}>
+              <div className="flex items-start space-x-3 p-3 rounded-lg border hover:bg-accent cursor-pointer">
+                <RadioGroupItem value="basic" id="basic" />
+                <Label htmlFor="basic" className="flex-1 cursor-pointer">
+                  <div className="font-medium">📚 基礎題目</div>
+                  <div className="text-sm text-muted-foreground mt-1">
+                    主要考查對法條文義的理解和記憶，題目直接明確，選項差異明顯。
+                  </div>
+                </Label>
+              </div>
+              <div className="flex items-start space-x-3 p-3 rounded-lg border hover:bg-accent cursor-pointer">
+                <RadioGroupItem value="advanced" id="advanced" />
+                <Label htmlFor="advanced" className="flex-1 cursor-pointer">
+                  <div className="font-medium">🎯 進階題目</div>
+                  <div className="text-sm text-muted-foreground mt-1">
+                    考查對法條的深入理解和應用，需要分析比較不同法條或概念，選項有一定迷惑性。
+                  </div>
+                </Label>
+              </div>
+              <div className="flex items-start space-x-3 p-3 rounded-lg border hover:bg-accent cursor-pointer">
+                <RadioGroupItem value="comprehensive" id="comprehensive" />
+                <Label htmlFor="comprehensive" className="flex-1 cursor-pointer">
+                  <div className="font-medium">💡 綜合應用題目</div>
+                  <div className="text-sm text-muted-foreground mt-1">
+                    考查對多個法條的綜合運用和實務判斷，需要結合實際案例或情境，選項高度相似且有迷惑性。
+                  </div>
+                </Label>
+              </div>
+            </RadioGroup>
+            <div className="flex justify-end space-x-2 pt-4">
+              <Button variant="outline" onClick={() => setShowDifficultyDialog(false)}>
+                取消
+              </Button>
+              <Button
+                onClick={() => {
+                  setShowDifficultyDialog(false);
+                  generateQuizMutation.mutate({
+                    lawName: chatLaw,
+                    conversationHistory: conversationHistory.length > 0 
+                      ? conversationHistory 
+                      : undefined,
+                    difficulty: quizDifficulty,
+                  });
+                }}
+                disabled={generateQuizMutation.isPending}
+              >
+                {generateQuizMutation.isPending ? "生成中..." : "開始測驗"}
+              </Button>
+            </div>
+          </div>
         </DialogContent>
       </Dialog>
     </div>

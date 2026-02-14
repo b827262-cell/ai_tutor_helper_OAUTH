@@ -147,6 +147,9 @@ export default function StudentPortal() {
             </CardHeader>
             <CardContent className="space-y-2">
               <Button className="w-full" onClick={() => setLocation("/student/law-learning")}>開始學習</Button>
+              <Button variant="outline" className="w-full" onClick={() => setLocation("/student/law-mistakes")}>
+                📖 錯題本
+              </Button>
             </CardContent>
           </Card>
         </div>
