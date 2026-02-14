@@ -8221,6 +8221,33 @@ export async function getUserActivityStats(): Promise<{
  * 根據關鍵字搜尋法條
  */
 export async function searchLawArticles(lawName: string, keyword: string, limit: number = 10) {
+  // 先嘗試精確匹配條文編號（例如：「第 35 條」、「35」、「35條」）
+  const articleNoPatterns = [
+    `第 ${keyword} 條`,  // 精確匹配：第 35 條
+    `第${keyword}條`,      // 精確匹配：第35條
+    `${keyword} 條`,        // 模糊匹配：35 條
+    `${keyword}條`,          // 模糊匹配：35條
+  ];
+
+  // 先嘗試精確匹配條文編號
+  for (const pattern of articleNoPatterns) {
+    const exactResults = await db
+      .select()
+      .from(lawArticles)
+      .where(
+        and(
+          eq(lawArticles.lawName, lawName),
+          eq(lawArticles.articleNo, pattern)
+        )
+      )
+      .limit(limit);
+    
+    if (exactResults.length > 0) {
+      return exactResults;
+    }
+  }
+
+  // 如果沒有精確匹配，則使用模糊匹配
   const results = await db
     .select()
     .from(lawArticles)
@@ -8228,8 +8255,8 @@ export async function searchLawArticles(lawName: string, keyword: string, limit:
       and(
         eq(lawArticles.lawName, lawName),
         or(
-          like(lawArticles.content, `%${keyword}%`),
           like(lawArticles.articleNo, `%${keyword}%`),
+          like(lawArticles.content, `%${keyword}%`),
           like(lawArticles.chapter, `%${keyword}%`)
         )
       )

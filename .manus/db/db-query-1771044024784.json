@@ -1,0 +1,30 @@
+{
+  "query": "SELECT articleNo, content, chapter FROM law_articles WHERE lawName = '民法' AND articleNo LIKE '%35%' LIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT articleNo, content, chapter FROM law_articles WHERE lawName = '民法' AND articleNo LIKE '%35%' LIMIT 5;",
+  "rows": [
+    {
+      "articleNo": "第 135 條",
+      "content": "時效因告知訴訟而中斷者，若於訴訟終結後，六個月內不起訴，視為不中斷。",
+      "chapter": "第 六 章 消滅時效"
+    },
+    {
+      "articleNo": "第 235 條",
+      "content": "債務人非依債務本旨實行提出給付者，不生提出之效力。但債權人預示拒絕受領之意思，或給付兼需債權人之行為者，債務人得以準備給付之事情，通知債權人，以代提出。",
+      "chapter": "第 一 章 通則"
+    },
+    {
+      "articleNo": "第 350 條",
+      "content": "債權或其他權利之出賣人，應擔保其權利確係存在。有價證券之出賣人，並應擔保其證券未因公示催告而宣示無效。",
+      "chapter": "第 二 章 各種之債"
+    }
+  ],
+  "messages": [
+    "第 35 條\t法人之財產不能清償債務時，董事應即向法院聲請破產。",
+    "不為前項聲請，致法人之債權人受損害時，有過失之董事，應負賠償責任，其有二人以上時，應連帶負責。\t第 二 章 人",
+    "第 335 條\t抵銷，應以意思表示，向他方為之。其相互間債之關係，溯及最初得為抵銷時，按照抵銷數額而消滅。",
+    "前項意思表示，附有條件或期限者，無效。\t第 一 章 通則"
+  ],
+  "stdout": "articleNo\tcontent\tchapter\n第 35 條\t法人之財產不能清償債務時，董事應即向法院聲請破產。\n不為前項聲請，致法人之債權人受損害時，有過失之董事，應負賠償責任，其有二人以上時，應連帶負責。\t第 二 章 人\n第 135 條\t時效因告知訴訟而中斷者，若於訴訟終結後，六個月內不起訴，視為不中斷。\t第 六 章 消滅時效\n第 235 條\t債務人非依債務本旨實行提出給付者，不生提出之效力。但債權人預示拒絕受領之意思，或給付兼需債權人之行為者，債務人得以準備給付之事情，通知債權人，以代提出。\t第 一 章 通則\n第 335 條\t抵銷，應以意思表示，向他方為之。其相互間債之關係，溯及最初得為抵銷時，按照抵銷數額而消滅。\n前項意思表示，附有條件或期限者，無效。\t第 一 章 通則\n第 350 條\t債權或其他權利之出賣人，應擔保其權利確係存在。有價證券之出賣人，並應擔保其證券未因公示催告而宣示無效。\t第 二 章 各種之債\n",
+  "stderr": "",
+  "execution_time_ms": 1572
+}
