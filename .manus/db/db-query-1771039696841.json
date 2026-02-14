@@ -1,0 +1,40 @@
+{
+  "query": "SELECT id, title, category, isPublic FROM learning_materials LIMIT 10;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, title, category, isPublic FROM learning_materials LIMIT 10;",
+  "rows": [
+    {
+      "id": "30001",
+      "title": "115第一回_王致強(作業系統)",
+      "category": "lecture",
+      "isPublic": "1"
+    },
+    {
+      "id": "30002",
+      "title": "115考題補充Q1_許誠哲",
+      "category": "lecture",
+      "isPublic": "1"
+    },
+    {
+      "id": "60001",
+      "title": "114年結構學",
+      "category": "exam",
+      "isPublic": "1"
+    },
+    {
+      "id": "90001",
+      "title": "國文(作文與測驗)",
+      "category": "lecture",
+      "isPublic": "1"
+    },
+    {
+      "id": "120001",
+      "title": "憲法法庭115年憲判字第1號判決重點提示",
+      "category": "lecture",
+      "isPublic": "1"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttitle\tcategory\tisPublic\n30001\t115第一回_王致強(作業系統)\tlecture\t1\n30002\t115考題補充Q1_許誠哲\tlecture\t1\n60001\t114年結構學\texam\t1\n90001\t國文(作文與測驗)\tlecture\t1\n120001\t憲法法庭115年憲判字第1號判決重點提示\tlecture\t1\n",
+  "stderr": "",
+  "execution_time_ms": 1521
+}

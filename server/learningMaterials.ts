@@ -212,8 +212,8 @@ export const learningMaterialsRouter = router({
       }
     }),
 
-  // 獲取單個學習資料詳情
-  getById: protectedProcedure
+  // 獲取單個學習資料詳情（公開資料不需登入）
+  getById: publicProcedure
     .input(z.object({ id: z.number() }))
     .query(async ({ ctx, input }) => {
       try {
@@ -230,8 +230,16 @@ export const learningMaterialsRouter = router({
           });
         }
 
+        // 如果沒有登入，只能看公開的資料
+        if (!ctx.user && !material.isPublic) {
+          throw new TRPCError({
+            code: "FORBIDDEN",
+            message: "請登入後查看此學習資料",
+          });
+        }
+        
         // 學生只能看公開的資料
-        if (ctx.user.role !== "admin" && ctx.user.role !== "teacher" && !material.isPublic) {
+        if (ctx.user && ctx.user.role !== "admin" && ctx.user.role !== "teacher" && !material.isPublic) {
           throw new TRPCError({
             code: "FORBIDDEN",
             message: "無權查看此學習資料",
@@ -310,7 +318,7 @@ export const learningMaterialsRouter = router({
     }),
 
   // AI 對話 API（支援圖片、上下文限制）
-  chat: protectedProcedure
+  chat: publicProcedure
     .input(
       z.object({
         materialId: z.number(),
