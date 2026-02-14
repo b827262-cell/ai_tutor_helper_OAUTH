@@ -6991,8 +6991,15 @@ ${pdf.extractedContent.substring(0, 3000)}
   // ==================== 學習資源管理（師資、書籍、課程） ====================
   learningResources: learningResourcesRouter,
 
-  // ==================== 六法全書學習 ====================
+    // ==================== 六法全書學習 ====================
   lawLearning: router({
+    // 獲取所有法律列表
+    listLaws: publicProcedure
+      .query(async () => {
+        const laws = await db.getAllLawNames();
+        return { laws };
+      }),
+
     // 搜尋法條
     searchArticles: protectedProcedure
       .input(

@@ -14,11 +14,15 @@ type Message = {
 };
 
 export default function LawLearning() {
-  const [selectedLaw, setSelectedLaw] = useState("民法");
+  const [selectedLaw, setSelectedLaw] = useState("全部法規");
   const [searchKeyword, setSearchKeyword] = useState("");
   const [userMessage, setUserMessage] = useState("");
   const [conversationHistory, setConversationHistory] = useState<Message[]>([]);
   const [currentAssistantMessage, setCurrentAssistantMessage] = useState("");
+
+  // 獲取法律列表
+  const { data: lawsData } = trpc.lawLearning.listLaws.useQuery();
+  const laws = lawsData?.laws || [];
 
   // 搜尋法條
   const searchMutation = trpc.lawLearning.searchArticles.useQuery(
@@ -89,13 +93,10 @@ export default function LawLearning() {
                   onChange={(e) => setSelectedLaw(e.target.value)}
                   className="w-full px-3 py-2 border rounded-md"
                 >
-                  <option value="民法">民法</option>
-                  <option value="刑法" disabled>
-                    刑法（即將推出）
-                  </option>
-                  <option value="憲法" disabled>
-                    憲法（即將推出）
-                  </option>
+                  <option value="全部法規">全部法規</option>
+                  {laws.map((law) => (
+                    <option key={law} value={law}>{law}</option>
+                  ))}
                 </select>
               </div>
 

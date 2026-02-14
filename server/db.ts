@@ -8218,10 +8218,25 @@ export async function getUserActivityStats(): Promise<{
 // ==================== 法律條文查詢 ====================
 
 /**
+ * 獲取所有法律名稱列表
+ */
+export async function getAllLawNames() {
+  const results = await database
+    .select({ lawName: lawArticles.lawName })
+    .from(lawArticles)
+    .groupBy(lawArticles.lawName)
+    .orderBy(lawArticles.lawName);
+  
+  return results.map(r => r.lawName);
+}
+
+/**
  * 根據關鍵字搜尋法條
  */
 export async function searchLawArticles(lawName: string, keyword: string, limit: number = 10) {
-  // 先嘗試精確匹配條文編號（例如：「第 35 條」、「35」、「35條」）
+  const searchAllLaws = !lawName || lawName === '全部法規';
+  
+  // 先嘗試精確匹配條文編號（例如：「第 35 條」、「35」、35條」）
   const articleNoPatterns = [
     `第 ${keyword} 條`,  // 精確匹配：第 35 條
     `第${keyword}條`,      // 精確匹配：第35條
@@ -8231,15 +8246,17 @@ export async function searchLawArticles(lawName: string, keyword: string, limit:
 
   // 先嘗試精確匹配條文編號
   for (const pattern of articleNoPatterns) {
+    const whereConditions = searchAllLaws
+      ? eq(lawArticles.articleNo, pattern)
+      : and(
+          eq(lawArticles.lawName, lawName),
+          eq(lawArticles.articleNo, pattern)
+        );
+    
     const exactResults = await db
       .select()
       .from(lawArticles)
-      .where(
-        and(
-          eq(lawArticles.lawName, lawName),
-          eq(lawArticles.articleNo, pattern)
-        )
-      )
+      .where(whereConditions)
       .limit(limit);
     
     if (exactResults.length > 0) {
@@ -8248,19 +8265,25 @@ export async function searchLawArticles(lawName: string, keyword: string, limit:
   }
 
   // 如果沒有精確匹配，則使用模糊匹配
-  const results = await db
-    .select()
-    .from(lawArticles)
-    .where(
-      and(
+  const whereConditions = searchAllLaws
+    ? or(
+        like(lawArticles.articleNo, `%${keyword}%`),
+        like(lawArticles.content, `%${keyword}%`),
+        like(lawArticles.chapter, `%${keyword}%`)
+      )
+    : and(
         eq(lawArticles.lawName, lawName),
         or(
           like(lawArticles.articleNo, `%${keyword}%`),
           like(lawArticles.content, `%${keyword}%`),
           like(lawArticles.chapter, `%${keyword}%`)
         )
-      )
-    )
+      );
+  
+  const results = await db
+    .select()
+    .from(lawArticles)
+    .where(whereConditions)
     .limit(limit);
   
   return results;
