@@ -16,6 +16,12 @@ type Message = {
   content: string;
 };
 
+type QuotedArticle = {
+  lawName: string;
+  articleNo: string;
+  content: string;
+};
+
 export default function LawLearning() {
   const [selectedLaw, setSelectedLaw] = useState("全部法規"); // 搜尋區的法律選擇
   const [chatLaw, setChatLaw] = useState("全部法規"); // AI 對話區的法律選擇
@@ -28,6 +34,7 @@ export default function LawLearning() {
   const [quizData, setQuizData] = useState<any>(null);
   const [userAnswers, setUserAnswers] = useState<Record<number, string>>({});
   const [showResults, setShowResults] = useState(false);
+  const [quotedArticles, setQuotedArticles] = useState<QuotedArticle[]>([]);
 
   // 獲取法律列表
   const { data: lawsData } = trpc.lawLearning.listLaws.useQuery();
@@ -233,14 +240,31 @@ export default function LawLearning() {
                                 variant="outline"
                                 onClick={(e) => {
                                   e.stopPropagation();
-                                  setUserMessage(
-                                    userMessage
-                                      ? `${userMessage}\n\n引用法條：${article.lawName}${article.articleNo}\n${article.content}`
-                                      : `引用法條：${article.lawName}${article.articleNo}\n${article.content}`
+                                  // 限制最多引用2個法條
+                                  if (quotedArticles.length >= 2) {
+                                    alert("最多只能引用2個法條進行比較！請先清除已引用的法條。");
+                                    return;
+                                  }
+                                  // 檢查是否已經引用過這個法條
+                                  const alreadyQuoted = quotedArticles.some(
+                                    (q) => q.lawName === article.lawName && q.articleNo === article.articleNo
                                   );
+                                  if (alreadyQuoted) {
+                                    alert("這個法條已經引用過了！");
+                                    return;
+                                  }
+                                  // 添加到引用清單
+                                  setQuotedArticles([
+                                    ...quotedArticles,
+                                    {
+                                      lawName: article.lawName,
+                                      articleNo: article.articleNo,
+                                      content: article.content,
+                                    },
+                                  ]);
                                 }}
                               >
-                                引用
+                                引用 {quotedArticles.length > 0 && `(${quotedArticles.length}/2)`}
                               </Button>
                             </div>
                           </div>
@@ -332,6 +356,55 @@ export default function LawLearning() {
                   </div>
                 )}
               </ScrollArea>
+
+              {/* 已引用的法條 */}
+              {quotedArticles.length > 0 && (
+                <div className="border rounded-md p-3 bg-muted/50">
+                  <div className="flex justify-between items-center mb-2">
+                    <p className="text-sm font-medium">已引用的法條 ({quotedArticles.length}/2)</p>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => setQuotedArticles([])}
+                    >
+                      清除全部
+                    </Button>
+                  </div>
+                  <div className="space-y-2">
+                    {quotedArticles.map((article, index) => (
+                      <div key={index} className="flex justify-between items-start gap-2 text-sm p-2 bg-background rounded">
+                        <div className="flex-1">
+                          <p className="font-semibold text-primary">{article.lawName}{article.articleNo}</p>
+                          <p className="text-xs text-muted-foreground line-clamp-2">{article.content}</p>
+                        </div>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => {
+                            setQuotedArticles(quotedArticles.filter((_, i) => i !== index));
+                          }}
+                        >
+                          移除
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
+                  {quotedArticles.length === 2 && (
+                    <Button
+                      className="w-full mt-2"
+                      variant="default"
+                      onClick={() => {
+                        const comparisonMessage = `請比較以下兩個法條的差異：\n\n第一個法條：${quotedArticles[0].lawName}${quotedArticles[0].articleNo}\n${quotedArticles[0].content}\n\n第二個法條：${quotedArticles[1].lawName}${quotedArticles[1].articleNo}\n${quotedArticles[1].content}\n\n請說明這兩個法條有何差異？`;
+                        setUserMessage(comparisonMessage);
+                        setQuotedArticles([]);
+                      }}
+                    >
+                      <Scale className="h-4 w-4 mr-2" />
+                      比較這兩個法條
+                    </Button>
+                  )}
+                </div>
+              )}
 
               {/* 輸入區域 */}
               <div className="space-y-2">
