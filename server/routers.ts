@@ -9807,6 +9807,54 @@ ${contentSummary}`;
     }),
   }),
 
+  // ==================== 用戶管理 ====================
+  user: router({
+    // 批次刪除用戶
+    batchDeleteUsers: protectedProcedure
+      .input(z.object({ userIds: z.array(z.number()) }))
+      .mutation(async ({ ctx, input }) => {
+        // 檢查是否為管理員
+        if (ctx.user.role !== "admin") {
+          throw new TRPCError({
+            code: "FORBIDDEN",
+            message: "只有管理員才能刪除用戶",
+          });
+        }
+
+        // 防止刪除自己
+        if (input.userIds.includes(ctx.user.id)) {
+          throw new TRPCError({
+            code: "BAD_REQUEST",
+            message: "無法刪除自己的帳號",
+          });
+        }
+
+        const database = await getDb();
+        if (!database) {
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "資料庫連線失敗",
+          });
+        }
+
+        try {
+          // 刪除用戶相關數據
+          await db.batchDeleteUsers(input.userIds);
+
+          return {
+            success: true,
+            deletedCount: input.userIds.length,
+          };
+        } catch (error) {
+          console.error("[批次刪除用戶] 錯誤:", error);
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "刪除用戶失敗，請稍後再試",
+          });
+        }
+      }),
+  }),
+
 });
 
 export type AppRouter = typeof appRouter;

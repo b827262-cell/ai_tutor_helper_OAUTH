@@ -21,7 +21,7 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
-import { Search, Plus, Minus, Shield, User } from "lucide-react";
+import { Search, Plus, Minus, Shield, User, Trash2 } from "lucide-react";
 
 export default function UserManagement() {
   const [searchQuery, setSearchQuery] = useState("");
@@ -29,6 +29,8 @@ export default function UserManagement() {
   const [showAddCreditsDialog, setShowAddCreditsDialog] = useState(false);
   const [creditsAmount, setCreditsAmount] = useState("");
   const [creditsDescription, setCreditsDescription] = useState("");
+  const [selectedUserIds, setSelectedUserIds] = useState<number[]>([]);
+  const [showDeleteDialog, setShowDeleteDialog] = useState(false);
 
   // 獲取所有用戶列表
   const { data: usersData, isLoading, refetch } = trpc.credits.getAllUsers.useQuery();
@@ -46,6 +48,19 @@ export default function UserManagement() {
     },
     onError: (error) => {
       toast.error(`操作失敗：${error.message}`);
+    },
+  });
+
+  // 批次刪除用戶 mutation
+  const deleteUsersMutation = trpc.user.batchDeleteUsers.useMutation({
+    onSuccess: () => {
+      toast.success(`成功刪除 ${selectedUserIds.length} 個用戶！`);
+      setShowDeleteDialog(false);
+      setSelectedUserIds([]);
+      refetch();
+    },
+    onError: (error) => {
+      toast.error(`刪除失敗：${error.message}`);
     },
   });
 
@@ -84,6 +99,38 @@ export default function UserManagement() {
     setShowAddCreditsDialog(true);
   };
 
+  // 處理全選/取消全選
+  const handleSelectAll = (checked: boolean) => {
+    if (checked) {
+      setSelectedUserIds(filteredUsers.map(u => u.id));
+    } else {
+      setSelectedUserIds([]);
+    }
+  };
+
+  // 處理單個用戶選擇
+  const handleSelectUser = (userId: number, checked: boolean) => {
+    if (checked) {
+      setSelectedUserIds([...selectedUserIds, userId]);
+    } else {
+      setSelectedUserIds(selectedUserIds.filter(id => id !== userId));
+    }
+  };
+
+  // 處理批次刪除
+  const handleBatchDelete = () => {
+    if (selectedUserIds.length === 0) {
+      toast.error("請先選擇要刪除的用戶");
+      return;
+    }
+    setShowDeleteDialog(true);
+  };
+
+  // 確認批次刪除
+  const confirmBatchDelete = () => {
+    deleteUsersMutation.mutate({ userIds: selectedUserIds });
+  };
+
   if (isLoading) {
     return (
       <div className="container mx-auto py-8">
@@ -106,9 +153,9 @@ export default function UserManagement() {
           </p>
         </CardHeader>
         <CardContent>
-          {/* 搜尋欄 */}
-          <div className="mb-6">
-            <div className="relative">
+          {/* 搜尋欄和批次操作 */}
+          <div className="mb-6 flex gap-4">
+            <div className="relative flex-1">
               <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground h-4 w-4" />
               <Input
                 type="text"
@@ -118,6 +165,15 @@ export default function UserManagement() {
                 className="pl-10"
               />
             </div>
+            {selectedUserIds.length > 0 && (
+              <Button
+                variant="destructive"
+                onClick={handleBatchDelete}
+              >
+                <Trash2 className="h-4 w-4 mr-2" />
+                刪除選中的用戶 ({selectedUserIds.length})
+              </Button>
+            )}
           </div>
 
           {/* 用戶列表 */}
@@ -125,6 +181,14 @@ export default function UserManagement() {
             <Table>
               <TableHeader>
                 <TableRow>
+                  <TableHead className="w-12">
+                    <input
+                      type="checkbox"
+                      checked={selectedUserIds.length === filteredUsers.length && filteredUsers.length > 0}
+                      onChange={(e) => handleSelectAll(e.target.checked)}
+                      className="cursor-pointer"
+                    />
+                  </TableHead>
                   <TableHead>ID</TableHead>
                   <TableHead>名稱</TableHead>
                   <TableHead>Email</TableHead>
@@ -138,13 +202,21 @@ export default function UserManagement() {
               <TableBody>
                 {filteredUsers.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={8} className="text-center text-muted-foreground py-8">
+                    <TableCell colSpan={9} className="text-center text-muted-foreground py-8">
                       {searchQuery ? "找不到符合條件的用戶" : "目前沒有用戶"}
                     </TableCell>
                   </TableRow>
                 ) : (
                   filteredUsers.map((user) => (
                     <TableRow key={user.id}>
+                      <TableCell>
+                        <input
+                          type="checkbox"
+                          checked={selectedUserIds.includes(user.id)}
+                          onChange={(e) => handleSelectUser(user.id, e.target.checked)}
+                          className="cursor-pointer"
+                        />
+                      </TableCell>
                       <TableCell className="font-mono text-sm">{user.id}</TableCell>
                       <TableCell>
                         <div className="flex flex-col">
@@ -287,6 +359,48 @@ export default function UserManagement() {
               disabled={addCreditsMutation.isPending || !creditsAmount}
             >
               {addCreditsMutation.isPending ? "處理中..." : "確認增加"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 批次刪除確認對話框 */}
+      <Dialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>確認刪除用戶</DialogTitle>
+            <DialogDescription>
+              您即將刪除 <span className="font-semibold text-destructive">{selectedUserIds.length}</span> 個用戶，此操作無法復原。
+            </DialogDescription>
+          </DialogHeader>
+          <div className="py-4">
+            <div className="bg-destructive/10 border border-destructive/20 rounded-lg p-4">
+              <p className="text-sm text-destructive font-medium">
+                ⚠️ 警告：刪除用戶將會同時刪除該用戶的所有相關數據，包括：
+              </p>
+              <ul className="mt-2 text-sm text-destructive space-y-1 list-disc list-inside">
+                <li>點數記錄</li>
+                <li>學習進度</li>
+                <li>對話記錄</li>
+                <li>錯題記錄</li>
+              </ul>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setShowDeleteDialog(false);
+              }}
+            >
+              取消
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={confirmBatchDelete}
+              disabled={deleteUsersMutation.isPending}
+            >
+              {deleteUsersMutation.isPending ? "刪除中..." : `確認刪除 ${selectedUserIds.length} 個用戶`}
             </Button>
           </DialogFooter>
         </DialogContent>
