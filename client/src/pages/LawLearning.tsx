@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Label } from "@/components/ui/label";
 import { Streamdown } from "streamdown";
+import { HighlightText } from "@/components/HighlightText";
 
 type Message = {
   role: "user" | "assistant";
@@ -242,7 +243,9 @@ export default function LawLearning() {
                                   {article.book} {article.chapter}
                                 </div>
                               )}
-                              <div className="text-sm">{article.content}</div>
+                              <div className="text-sm">
+                                <HighlightText text={article.content} highlight={searchKeyword} />
+                              </div>
                             </div>
                             <div className="flex gap-1">
                               <Button
