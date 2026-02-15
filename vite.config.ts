@@ -167,6 +167,23 @@ export default defineConfig({
   build: {
     outDir: path.resolve(import.meta.dirname, "dist/public"),
     emptyOutDir: true,
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          // 將 React 相關庫分割到單獨的 chunk
+          'react-vendor': ['react', 'react-dom'],
+          // 將 TanStack Query 分割到單獨的 chunk
+          'query-vendor': ['@tanstack/react-query'],
+          // 將 PDF 相關庫分割到單獨的 chunk
+          'pdf-vendor': ['react-pdf', 'pdfjs-dist'],
+          // 將 Google AI 分割到單獨的 chunk
+          'ai-vendor': ['@google/generative-ai'],
+          // 將 UI 組件庫分割到單獨的 chunk
+          'ui-vendor': ['lucide-react', 'streamdown'],
+        },
+      },
+    },
+    chunkSizeWarningLimit: 1000,
   },
   server: {
     host: true,

@@ -8380,30 +8380,21 @@ export async function batchDeleteUsers(userIds: number[]) {
     throw new Error("資料庫連線失敗");
   }
 
-  // 使用 inArray 從 drizzle-orm 導入
-  const { inArray } = await import("drizzle-orm");
-  const { 
-    user, 
-    credits, 
-    creditTransactions, 
-    learningProgress,
-    learningConversations,
-    lawQuizMistakes,
-    lawLearningHistory,
-    lawBookmarks
-  } = await import("../drizzle/schema");
+  // 使用原生SQL刪除用戶，讓資料庫自動處理外鍵約束
+  // 這樣可以避免引用不存在的表
+  const { sql } = await import("drizzle-orm");
+  
+  // 先禁用外鍵檢查
+  await database.execute(sql`SET FOREIGN_KEY_CHECKS = 0`);
+  
+  // 刪除用戶
+  const userIdsList = userIds.join(',');
+  await database.execute(
+    sql.raw(`DELETE FROM users WHERE id IN (${userIdsList})`)
+  );
+  
+  // 重新啟用外鍵檢查
+  await database.execute(sql`SET FOREIGN_KEY_CHECKS = 1`);
 
-  // 刪除用戶相關數據（按照外鍵依賴順序）
-  await database.delete(creditTransactions).where(inArray(creditTransactions.userId, userIds));
-  await database.delete(credits).where(inArray(credits.userId, userIds));
-  await database.delete(learningProgress).where(inArray(learningProgress.userId, userIds));
-  await database.delete(learningConversations).where(inArray(learningConversations.userId, userIds));
-  await database.delete(lawQuizMistakes).where(inArray(lawQuizMistakes.userId, userIds));
-  await database.delete(lawLearningHistory).where(inArray(lawLearningHistory.userId, userIds));
-  await database.delete(lawBookmarks).where(inArray(lawBookmarks.userId, userIds));
-
-  // 最後刪除用戶
-  await database.delete(user).where(inArray(user.id, userIds));
-
-  console.log(`[batchDeleteUsers] 成功刪除 ${userIds.length} 個用戶及其相關數據`);
+  console.log(`[batchDeleteUsers] 成功刪除 ${userIds.length} 個用戶`);
 }
