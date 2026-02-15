@@ -254,7 +254,7 @@ export default function PdfViewerWithCrop({
         {!error && (
           <div className="flex justify-center p-4">
             <Document
-              file={url}
+              file={{ url, httpHeaders: { 'X-Requested-With': 'XMLHttpRequest' }, withCredentials: false }}
               onLoadSuccess={onDocumentLoadSuccess}
               onLoadError={onDocumentLoadError}
               loading={
@@ -262,6 +262,11 @@ export default function PdfViewerWithCrop({
                   <Loader2 className="w-8 h-8 animate-spin text-primary" />
                 </div>
               }
+              options={{
+                cMapUrl: `https://unpkg.com/pdfjs-dist@${pdfjs.version}/cmaps/`,
+                cMapPacked: true,
+                standardFontDataUrl: `https://unpkg.com/pdfjs-dist@${pdfjs.version}/standard_fonts/`,
+              }}
             >
               <Page
                 pageNumber={pageNumber}

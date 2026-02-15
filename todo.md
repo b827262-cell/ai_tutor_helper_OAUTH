@@ -3898,3 +3898,21 @@ AI 沒有正確使用資料庫中檢索到的法條內容，或是 AI 自己「�
 - [x] 移除 db.ts 中的期刊論文資料庫函數（getDocumentsByCategory, getDocumentChunks, updateDocumentMetadata, vectorSearch）
 - [x] 測試驗證系統正常運作
 - [x] 保存 checkpoint
+
+
+---
+
+## 🔥 新需求：修復學習資料頁面錯誤
+
+### 問題 1：PDF 無法正常呈現
+用戶上傳 PDF 到學習資料後，點擊進入學習頁面，左側 PDF 顯示異常（只顯示零散的文字如 AI、UNESCO 等，而不是完整的 PDF 頁面）。原始 PDF 檔案內容豐富完整，但網頁上渲染出現問題。
+
+### 問題 2：學習資料列表 API 錯誤
+在 `/student/learning-materials` 頁面出現「獲取列表失敗，請稍後再試」的錯誤。
+
+### 實作步驟
+- [x] 檢查 PdfViewerWithCrop 組件的實作
+- [x] 檢查 PDF 檔案 URL 是否正確
+- [x] 修復 PDF 渲染問題（添加 CORS 處理、字體映射、標準字體）
+- [x] 修復學習資料列表 API 錯誤（添加 summary、keywords、fullText 欄位）
+- [x] 測試驗證並保存 checkpoint
