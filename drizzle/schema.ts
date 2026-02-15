@@ -93,7 +93,7 @@ export type InsertLawQuizMistake = typeof lawQuizMistakes.$inferInsert;
 export const learningMaterials = mysqlTable("learning_materials", {
   id: int("id").autoincrement().primaryKey(),
   title: varchar("title", { length: 500 }).notNull(), // 檔案名稱
-  category: mysqlEnum("category", ["lecture", "exam", "course", "other"]).default("other").notNull(), // 分類：講義、考題、課程、其他
+  category: varchar("category", { length: 100 }).default("其他").notNull(), // 分類（支援自訂分類）
   fileUrl: varchar("fileUrl", { length: 1000 }).notNull(), // S3 檔案 URL
   fileKey: varchar("fileKey", { length: 500 }).notNull(), // S3 檔案 key
   pageCount: int("pageCount").default(0), // PDF 頁數

@@ -13,7 +13,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "sonner";
 import { Upload, Edit, Trash2, FileText, BookOpen, GraduationCap, FolderOpen } from "lucide-react";
 
-type Category = "lecture" | "exam" | "course" | "other";
+type Category = string; // 支援自訂分類
 
 export default function LearningMaterialsManage() {
   const [selectedCategory, setSelectedCategory] = useState<Category | "all">("all");
@@ -23,9 +23,9 @@ export default function LearningMaterialsManage() {
   
   // 上傳表單狀態
   const [uploadForm, setUploadForm] = useState({
-    title: "",
-    category: "other" as Category,
-    file: null as File | null,
+    files: [] as File[],
+    category: "其他" as Category,
+    customCategory: "", // 自訂分類輸入
     isPublic: true,
   });
   
@@ -33,21 +33,24 @@ export default function LearningMaterialsManage() {
   const [editForm, setEditForm] = useState({
     id: 0,
     title: "",
-    category: "other" as Category,
+    category: "其他" as Category,
     isPublic: true,
   });
+
+  // 獲取所有分類
+  const { data: categoriesData } = trpc.learningMaterials.getCategories.useQuery();
 
   // 獲取學習資料列表
   const { data, isLoading, refetch } = trpc.learningMaterials.list.useQuery({
     category: selectedCategory === "all" ? undefined : selectedCategory,
   });
 
-  // 上傳 mutation
-  const uploadMutation = trpc.learningMaterials.upload.useMutation({
+  // 批次上傳 mutation
+  const uploadBatchMutation = trpc.learningMaterials.uploadBatch.useMutation({
     onSuccess: () => {
       toast.success("學習資料上傳成功");
       setIsUploadDialogOpen(false);
-      setUploadForm({ title: "", category: "other", file: null, isPublic: true });
+      setUploadForm({ files: [], category: "其他", customCategory: "", isPublic: true });
       refetch();
     },
     onError: (error) => {
@@ -90,43 +93,61 @@ export default function LearningMaterialsManage() {
     },
   });
 
-  // 處理檔案選擇
+  // 處理批次檔案選擇
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
+    const files = Array.from(e.target.files || []);
+    
+    // 檢查檔案類型和大小
+    for (const file of files) {
       if (file.type !== "application/pdf") {
-        toast.error("只能上傳 PDF 檔案");
-        return;
+        toast.error(`${file.name} 不是 PDF 檔案，已跳過`);
+        continue;
       }
       if (file.size > 50 * 1024 * 1024) {
-        toast.error("檔案大小不能超過 50MB");
-        return;
+        toast.error(`${file.name} 超過 50MB，已跳過`);
+        continue;
       }
-      setUploadForm({ ...uploadForm, file });
     }
+    
+    const validFiles = files.filter(
+      (file) => file.type === "application/pdf" && file.size <= 50 * 1024 * 1024
+    );
+    
+    setUploadForm({ ...uploadForm, files: validFiles });
   };
 
-  // 處理上傳
+  // 處理批次上傳
   const handleUpload = async () => {
-    if (!uploadForm.file || !uploadForm.title) {
-      toast.error("請填寫完整資訊並選擇檔案");
+    if (uploadForm.files.length === 0) {
+      toast.error("請選擇要上傳的檔案");
       return;
     }
 
-    // 讀取檔案為 Base64
-    const reader = new FileReader();
-    reader.onload = async (e) => {
-      const base64 = e.target?.result as string;
-      const fileData = base64.split(",")[1]; // 移除 data:application/pdf;base64, 前綴
+    const finalCategory = uploadForm.customCategory.trim() || uploadForm.category;
 
-      uploadMutation.mutate({
-        title: uploadForm.title,
-        category: uploadForm.category,
-        fileData,
-        isPublic: uploadForm.isPublic,
+    // 讀取所有檔案為 Base64
+    const filePromises = uploadForm.files.map((file) => {
+      return new Promise<{ title: string; category: string; fileData: string }>((resolve) => {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const base64 = e.target?.result as string;
+          const fileData = base64.split(",")[1]; // 移除 data:application/pdf;base64, 前綴
+          resolve({
+            title: file.name.replace(".pdf", ""),
+            category: finalCategory,
+            fileData,
+          });
+        };
+        reader.readAsDataURL(file);
       });
-    };
-    reader.readAsDataURL(uploadForm.file);
+    });
+
+    const files = await Promise.all(filePromises);
+
+    uploadBatchMutation.mutate({
+      files,
+      isPublic: uploadForm.isPublic,
+    });
   };
 
   // 處理編輯
@@ -241,41 +262,22 @@ export default function LearningMaterialsManage() {
       </div>
 
       {/* 分類篩選 */}
-      <div className="flex gap-2 mb-6">
+      <div className="flex gap-2 mb-6 flex-wrap">
         <Button
           variant={selectedCategory === "all" ? "default" : "outline"}
           onClick={() => setSelectedCategory("all")}
         >
           全部
         </Button>
-        <Button
-          variant={selectedCategory === "lecture" ? "default" : "outline"}
-          onClick={() => setSelectedCategory("lecture")}
-        >
-          <BookOpen className="w-4 h-4 mr-2" />
-          講義
-        </Button>
-        <Button
-          variant={selectedCategory === "exam" ? "default" : "outline"}
-          onClick={() => setSelectedCategory("exam")}
-        >
-          <FileText className="w-4 h-4 mr-2" />
-          考題
-        </Button>
-        <Button
-          variant={selectedCategory === "course" ? "default" : "outline"}
-          onClick={() => setSelectedCategory("course")}
-        >
-          <GraduationCap className="w-4 h-4 mr-2" />
-          課程
-        </Button>
-        <Button
-          variant={selectedCategory === "other" ? "default" : "outline"}
-          onClick={() => setSelectedCategory("other")}
-        >
-          <FolderOpen className="w-4 h-4 mr-2" />
-          其他
-        </Button>
+        {categoriesData?.categories.map((cat) => (
+          <Button
+            key={cat}
+            variant={selectedCategory === cat ? "default" : "outline"}
+            onClick={() => setSelectedCategory(cat)}
+          >
+            {cat}
+          </Button>
+        ))}
       </div>
 
       {/* 資料列表 */}
@@ -335,15 +337,6 @@ export default function LearningMaterialsManage() {
           </DialogHeader>
           <div className="space-y-4">
             <div>
-              <label className="text-sm font-medium">標題 *</label>
-              <Input
-                value={uploadForm.title}
-                onChange={(e) => setUploadForm({ ...uploadForm, title: e.target.value })}
-                placeholder="請輸入資料標題"
-                className="mt-1"
-              />
-            </div>
-            <div>
               <label className="text-sm font-medium">分類 *</label>
               <Select
                 value={uploadForm.category}
@@ -353,20 +346,39 @@ export default function LearningMaterialsManage() {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="lecture">講義</SelectItem>
-                  <SelectItem value="exam">考題</SelectItem>
-                  <SelectItem value="course">課程</SelectItem>
-                  <SelectItem value="other">其他</SelectItem>
+                  {categoriesData?.categories.map((cat) => (
+                    <SelectItem key={cat} value={cat}>{cat}</SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>
             <div>
-              <label className="text-sm font-medium">PDF 檔案 *</label>
-              <Input type="file" accept="application/pdf" onChange={handleFileChange} className="mt-1" />
-              {uploadForm.file && (
-                <p className="text-sm text-muted-foreground mt-1">
-                  已選擇：{uploadForm.file.name} ({(uploadForm.file.size / 1024 / 1024).toFixed(2)} MB)
-                </p>
+              <label className="text-sm font-medium">自訂分類（可選）</label>
+              <Input
+                value={uploadForm.customCategory}
+                onChange={(e) => setUploadForm({ ...uploadForm, customCategory: e.target.value })}
+                placeholder="輸入新的分類名稱，留空則使用上方選擇的分類"
+                className="mt-1"
+              />
+            </div>
+            <div>
+              <label className="text-sm font-medium">PDF 檔案 *（支援批次選擇）</label>
+              <Input 
+                type="file" 
+                accept="application/pdf" 
+                multiple 
+                onChange={handleFileChange} 
+                className="mt-1" 
+              />
+              {uploadForm.files.length > 0 && (
+                <div className="text-sm text-muted-foreground mt-2 space-y-1">
+                  <p>已選擇 {uploadForm.files.length} 個檔案：</p>
+                  {uploadForm.files.map((file, index) => (
+                    <p key={index} className="text-xs">
+                      • {file.name} ({(file.size / 1024 / 1024).toFixed(2)} MB)
+                    </p>
+                  ))}
+                </div>
               )}
             </div>
             <div className="flex items-center gap-2">

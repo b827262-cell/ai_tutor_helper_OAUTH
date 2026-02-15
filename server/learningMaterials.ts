@@ -16,13 +16,17 @@ import { invokeLLM } from "./_core/llm-providers";
 // ==================== 學習資料管理 ====================
 
 export const learningMaterialsRouter = router({
-  // 上傳 PDF（管理者專用）
-  upload: protectedProcedure
+  // 批次上傳 PDF（管理者專用）
+  uploadBatch: protectedProcedure
     .input(
       z.object({
-        title: z.string(),
-        category: z.enum(["lecture", "exam", "course", "other"]),
-        fileData: z.string(), // Base64 編碼的 PDF 檔案
+        files: z.array(
+          z.object({
+            title: z.string(),
+            category: z.string(),
+            fileData: z.string(), // Base64 編碼的 PDF 檔案
+          })
+        ),
         isPublic: z.boolean().default(true),
       })
     )
@@ -36,37 +40,47 @@ export const learningMaterialsRouter = router({
       }
 
       try {
-        // 解碼 Base64 檔案
-        const fileBuffer = Buffer.from(input.fileData, "base64");
-        const fileSize = fileBuffer.length;
-
-        // 生成檔案 key
-        const timestamp = Date.now();
-        const randomSuffix = Math.random().toString(36).substring(7);
-        const fileKey = `learning-materials/${ctx.user.id}-${timestamp}-${randomSuffix}.pdf`;
-
-        // 上傳到 S3
-        const { url: fileUrl } = await storagePut(fileKey, fileBuffer, "application/pdf");
-
-        // 儲存到資料庫
         const db = await getDb();
-        const [material] = await db.insert(learningMaterials).values({
-          title: input.title,
-          category: input.category,
-          fileUrl,
-          fileKey,
-          fileSize,
-          isPublic: input.isPublic,
-          uploadedBy: ctx.user.id,
-        });
+        const uploadedMaterials = [];
+
+        // 批次處理每個檔案
+        for (const file of input.files) {
+          // 解碼 Base64 檔案
+          const fileBuffer = Buffer.from(file.fileData, "base64");
+          const fileSize = fileBuffer.length;
+
+          // 生成檔案 key
+          const timestamp = Date.now();
+          const randomSuffix = Math.random().toString(36).substring(7);
+          const fileKey = `learning-materials/${ctx.user.id}-${timestamp}-${randomSuffix}.pdf`;
+
+          // 上傳到 S3
+          const { url: fileUrl } = await storagePut(fileKey, fileBuffer, "application/pdf");
+
+          // 儲存到資料庫
+          const [material] = await db.insert(learningMaterials).values({
+            title: file.title,
+            category: file.category,
+            fileUrl,
+            fileKey,
+            fileSize,
+            isPublic: input.isPublic,
+            uploadedBy: ctx.user.id,
+          });
+
+          uploadedMaterials.push({
+            id: material.insertId,
+            title: file.title,
+          });
+        }
 
         return {
           success: true,
-          message: "學習資料上傳成功",
-          materialId: material.insertId,
+          message: `成功上傳 ${uploadedMaterials.length} 個檔案`,
+          materials: uploadedMaterials,
         };
       } catch (error) {
-        console.error("上傳學習資料失敗:", error);
+        console.error("批次上傳學習資料失敗:", error);
         throw new TRPCError({
           code: "INTERNAL_SERVER_ERROR",
           message: "上傳失敗，請稍後再試",
@@ -80,7 +94,7 @@ export const learningMaterialsRouter = router({
       z.object({
         id: z.number(),
         title: z.string().optional(),
-        category: z.enum(["lecture", "exam", "course", "other"]).optional(),
+        category: z.string().optional(),
         isPublic: z.boolean().optional(),
       })
     )
@@ -661,4 +675,25 @@ export const learningNotesRouter = router({
         });
       }
     }),
+
+  // 獲取所有分類（用於下拉選單）
+  getCategories: protectedProcedure.query(async () => {
+    try {
+      const db = await getDb();
+      const materials = await db.select({ category: learningMaterials.category }).from(learningMaterials);
+      
+      // 去重並排序
+      const categories = [...new Set(materials.map(m => m.category))].sort();
+      
+      return {
+        categories,
+      };
+    } catch (error) {
+      console.error("獲取分類列表失敗:", error);
+      throw new TRPCError({
+        code: "INTERNAL_SERVER_ERROR",
+        message: "獲取分類列表失敗",
+      });
+    }
+  }),
 });
