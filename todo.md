@@ -3930,3 +3930,17 @@ AI 沒有正確使用資料庫中檢索到的法條內容，或是 AI 自己「�
 - [x] 修復 PDF URL 或 CORS 問題（移除 CORS 設定）
 - [x] 修復 PDF 渲染錯誤（移除 renderTextLayer 和 renderAnnotationLayer）
 - [x] 測試驗證並保存 checkpoint
+
+
+---
+
+## 🔥 新需求：重新啟用 PDF 文字框選功能
+
+### 問題描述
+禁用 `renderTextLayer` 後，PDF 文字無法框選。需要重新啟用文字圖層，同時避免之前的渲染錯誤（`Cannot read properties of null`）。
+
+### 實作步驟
+- [x] 研究之前的渲染錯誤原因（同時啟用多個圖層導致衝突）
+- [x] 謹慎地重新啟用 renderTextLayer，保持 renderAnnotationLayer 為 false
+- [x] 測試驗證文字框選功能和渲染穩定性（已確認正常）
+- [x] 保存 checkpoint
