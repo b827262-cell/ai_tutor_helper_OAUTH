@@ -104,7 +104,7 @@ export default function StudentPortal() {
               </div>
               <CardTitle>智能課堂</CardTitle>
               <CardDescription>
-                專業法律科目學習：行政訴訟法、行政程序法、土地法、土地稅法、平均地權條例、民事訴訟法。AI 引導式教學,深入理解法條應用。
+                全方位學習平台，支援多種學科知識庫。AI 引導式教學，透過互動對話引導思考，深入理解知識應用。
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-2">

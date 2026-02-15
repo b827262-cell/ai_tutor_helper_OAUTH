@@ -25,9 +25,9 @@ export function KnowledgeLearning() {
               <GraduationCap className="w-6 h-6 text-primary" />
             </div>
             <div>
-              <h1 className="text-3xl font-bold">智能課堂 - 法律科目專區</h1>
+              <h1 className="text-3xl font-bold">智能課堂</h1>
               <p className="text-muted-foreground mt-1">
-                專業法律科目 AI 引導式教學
+                全方位學科 AI 引導式教學
               </p>
             </div>
           </div>
@@ -45,7 +45,7 @@ export function KnowledgeLearning() {
           </CardHeader>
           <CardContent className="space-y-4">
             <p className="text-muted-foreground leading-relaxed">
-              專門為法律科目設計的 AI 引導式教學系統。涵蓋六個核心法律科目：行政訴訟法、行政程序法、土地法、土地稅法、平均地權條例、民事訴訟法。透過結構化引導和互動式提問，深入理解法條應用。
+              全方位學習平台，支援多種學科知識庫。透過結構化引導和互動式提問，幫助你深入理解知識應用，建立系統化的學習脈絡。
             </p>
             
             <div className="p-4 bg-card rounded-lg border mt-6">
@@ -69,7 +69,7 @@ export function KnowledgeLearning() {
 
       {/* 類科列表 */}
       <div className="container pb-8">
-        <h2 className="text-2xl font-bold mb-6">選擇法律科目</h2>
+        <h2 className="text-2xl font-bold mb-6">選擇學習科目</h2>
         
         {isLoading ? (
           <div className="text-center py-12 text-muted-foreground">
