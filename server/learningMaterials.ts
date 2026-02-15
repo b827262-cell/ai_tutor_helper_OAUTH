@@ -12,6 +12,8 @@ import { learningMaterials, learningConversations } from "../drizzle/schema";
 import { eq, and, desc } from "drizzle-orm";
 import { storagePut } from "./storage";
 import { invokeLLM } from "./_core/llm-providers";
+import { parsePdf } from "./pdfParser";
+import { extractTitleFromFirstPage } from "./pdfTitleExtractor";
 
 // ==================== 學習資料管理 ====================
 
@@ -57,9 +59,25 @@ export const learningMaterialsRouter = router({
           // 上傳到 S3
           const { url: fileUrl } = await storagePut(fileKey, fileBuffer, "application/pdf");
 
+          // 解析 PDF 並提取標題
+          let extractedTitle = file.title;
+          try {
+            const parseResult = await parsePdf(fileBuffer);
+            if (parseResult.pages && parseResult.pages.length > 0) {
+              const firstPageText = parseResult.pages[0].text;
+              const titleResult = await extractTitleFromFirstPage(firstPageText);
+              if (titleResult.confidence !== 'low') {
+                extractedTitle = titleResult.title;
+                console.log(`[uploadBatch] 提取標題: ${extractedTitle} (信心度: ${titleResult.confidence})`);
+              }
+            }
+          } catch (error) {
+            console.error('[uploadBatch] 標題提取失敗，使用原檔名:', error);
+          }
+
           // 儲存到資料庫
           const [material] = await db.insert(learningMaterials).values({
-            title: file.title,
+            title: extractedTitle,
             category: file.category,
             fileUrl,
             fileKey,
@@ -367,10 +385,31 @@ export const learningMaterialsRouter = router({
         }
 
         // 準備訊息
+        // 判斷分類類型，調整 AI 對話策略
+        const category = material[0].category || '';
+        const isJournalOrPaper = category.includes('期刊') || category.includes('論文') || category.includes('研究');
+
         const messages: any[] = [
           {
             role: "system",
-            content: `你是 AI 學習助教，正在幫助學生學習「${material[0].title}」這份學習資料。
+            content: isJournalOrPaper
+              ? `你是 AI 學術助教，正在幫助學生研讀和探討「${material[0].title}」這篇論文/期刊。
+
+**重要原則**：
+1. 只回答與當前論文內容相關的問題
+2. 如果學生問的問題與論文內容無關，請禮貌地告訴他們：「抱歉，我只能回答與當前論文相關的問題。」
+3. 當學生貼上截圖時，請詳細解釋圖片中的內容（圖表、數據、結構等）
+4. 引導學生探討論文的核心內容：
+   - 研究背景和動機
+   - 研究方法和設計
+   - 研究結果和發現
+   - 結論和應用
+   - 限制和未來研究方向
+5. 當學生說「不懂」時，請用更簡單的方式說明研究概念
+6. 當學生要求「延伸學習」時，請提供相關的學術文獻、研究方法或應用場景
+7. 當學生要求「知識點建立」時，請整理論文的核心知識點和理論框架
+8. 幫助學生理解論文的學術價值和實踐應用`
+              : `你是 AI 學習助教，正在幫助學生學習「${material[0].title}」這份學習資料。
 
 **重要原則**：
 1. 只回答與當前 PDF 學習資料相關的問題
