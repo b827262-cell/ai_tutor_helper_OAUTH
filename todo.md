@@ -3916,3 +3916,17 @@ AI 沒有正確使用資料庫中檢索到的法條內容，或是 AI 自己「�
 - [x] 修復 PDF 渲染問題（添加 CORS 處理、字體映射、標準字體）
 - [x] 修復學習資料列表 API 錯誤（添加 summary、keywords、fullText 欄位）
 - [x] 測試驗證並保存 checkpoint
+
+
+---
+
+## 🔥 新需求：修復 PDF 載入失敗錯誤
+
+### 問題描述
+在 `/learning/150006` 頁面出現「PDF 載入失敗: Failed to fetch」錯誤，PDF 文件無法從 URL 載入。
+
+### 實作步驟
+- [x] 檢查 PDF URL 和資料庫記錄
+- [x] 修復 PDF URL 或 CORS 問題（移除 CORS 設定）
+- [x] 修復 PDF 渲染錯誤（移除 renderTextLayer 和 renderAnnotationLayer）
+- [x] 測試驗證並保存 checkpoint

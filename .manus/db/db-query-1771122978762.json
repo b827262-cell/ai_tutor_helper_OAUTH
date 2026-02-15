@@ -1,0 +1,16 @@
+{
+  "query": "SELECT id, title, fileUrl, fileKey FROM learning_materials WHERE id = 150006;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, title, fileUrl, fileKey FROM learning_materials WHERE id = 150006;",
+  "rows": [
+    {
+      "id": "150006",
+      "title": "教育研究月刊380期-教育時論(張明文、陳國生、陳建志)",
+      "fileUrl": "https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/learning-materials/1-1771121985839-nhn6v.pdf",
+      "fileKey": "learning-materials/1-1771121985839-nhn6v.pdf"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttitle\tfileUrl\tfileKey\n150006\t教育研究月刊380期-教育時論(張明文、陳國生、陳建志)\thttps://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/learning-materials/1-1771121985839-nhn6v.pdf\tlearning-materials/1-1771121985839-nhn6v.pdf\n",
+  "stderr": "",
+  "execution_time_ms": 1554
+}

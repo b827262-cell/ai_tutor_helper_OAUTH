@@ -3,7 +3,7 @@
  * 功能：PDF 載入、頁面導航、縮放控制
  */
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import { Document, Page, pdfjs } from "react-pdf";
 import { Button } from "@/components/ui/button";
 import {
@@ -67,7 +67,8 @@ export default function PdfViewerWithCrop({
   // PDF 載入失敗
   function onDocumentLoadError(error: Error) {
     console.error("PDF 載入失敗:", error);
-    setError("PDF 載入失敗，請檢查檔案是否有效");
+    console.error("PDF URL:", url);
+    setError(`PDF 載入失敗：${error.message}`);
     setLoading(false);
   }
 
@@ -254,7 +255,7 @@ export default function PdfViewerWithCrop({
         {!error && (
           <div className="flex justify-center p-4">
             <Document
-              file={{ url, httpHeaders: { 'X-Requested-With': 'XMLHttpRequest' }, withCredentials: false }}
+              file={url}
               onLoadSuccess={onDocumentLoadSuccess}
               onLoadError={onDocumentLoadError}
               loading={
@@ -262,17 +263,17 @@ export default function PdfViewerWithCrop({
                   <Loader2 className="w-8 h-8 animate-spin text-primary" />
                 </div>
               }
-              options={{
+              options={useMemo(() => ({
                 cMapUrl: `https://unpkg.com/pdfjs-dist@${pdfjs.version}/cmaps/`,
                 cMapPacked: true,
                 standardFontDataUrl: `https://unpkg.com/pdfjs-dist@${pdfjs.version}/standard_fonts/`,
-              }}
+              }), [])}
             >
               <Page
                 pageNumber={pageNumber}
                 scale={scale}
-                renderTextLayer={true}
-                renderAnnotationLayer={true}
+                renderTextLayer={false}
+                renderAnnotationLayer={false}
                 className="shadow-lg"
               />
             </Document>
