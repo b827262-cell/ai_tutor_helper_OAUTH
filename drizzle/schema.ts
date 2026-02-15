@@ -100,12 +100,18 @@ export const learningMaterials = mysqlTable("learning_materials", {
   fileSize: int("fileSize"), // 檔案大小（bytes）
   isPublic: boolean("isPublic").default(true).notNull(), // 是否公開給學生
   uploadedBy: int("uploadedBy").notNull(), // 上傳者 ID
+  // 論文相關欄位
+  summary: text("summary"), // 論文摘要（JSON 格式：{background, method, result, conclusion}）
+  keywords: varchar("keywords", { length: 500 }), // 關鍵字（逗號分隔）
+  fullText: text("fullText"), // PDF 全文內容（用於搜尋）
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 }, (table) => ({
   categoryIdx: index("category_idx").on(table.category),
   isPublicIdx: index("isPublic_idx").on(table.isPublic),
   createdAtIdx: index("createdAt_idx").on(table.createdAt),
+  // 全文搜尋索引（MySQL FULLTEXT）
+  fullTextIdx: index("fullText_idx").on(table.fullText),
 }));
 
 export type LearningMaterial = typeof learningMaterials.$inferSelect;
