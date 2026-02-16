@@ -19,7 +19,7 @@ export function GuidedLearning() {
   // 查詢學習進度
   const { data: progressData } = trpc.knowledgeLearning.getLearningProgress.useQuery(
     { categoryId },
-    { enabled: !!categoryId && !!outline }
+    { enabled: !!categoryId }
   );
   
   // 生成學習大綱 mutation

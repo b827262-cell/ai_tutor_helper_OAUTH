@@ -1,0 +1,18 @@
+{
+  "query": "SHOW COLUMNS FROM credit_transactions WHERE Field = 'type';",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SHOW COLUMNS FROM credit_transactions WHERE Field = 'type';",
+  "rows": [
+    {
+      "Field": "type",
+      "Type": "enum('initial_grant','admin_add','image_upload','ai_analysis','learning_screenshot','classroom_upload','purchase')",
+      "Null": "NO",
+      "Key": "MUL",
+      "Default": "NULL",
+      "Extra": ""
+    }
+  ],
+  "messages": [],
+  "stdout": "Field\tType\tNull\tKey\tDefault\tExtra\ntype\tenum('initial_grant','admin_add','image_upload','ai_analysis','learning_screenshot','classroom_upload','purchase')\tNO\tMUL\tNULL\t\n",
+  "stderr": "",
+  "execution_time_ms": 1615
+}

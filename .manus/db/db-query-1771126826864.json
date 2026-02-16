@@ -1,0 +1,36 @@
+{
+  "query": "SELECT * FROM learning_progress LIMIT 10;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT * FROM learning_progress LIMIT 10;",
+  "rows": [
+    {
+      "id": "1",
+      "userId": "1",
+      "categoryId": "30001",
+      "chapterIndex": "0",
+      "chapterTitle": "管理學導論與基本概念",
+      "status": "in_progress",
+      "conversationData": "[{\"content\": \"各位同學，歡迎來到「管理學導論與管理思潮」這個章節！\\n\\n在這個章節中，我們將一起探索管理學的基礎概念，並回顧不同時代的管理思想如何演變，理解它們如何塑造了我們現今的組織運作方式。\\n\\n在我們深入探討之前，我想先問大家一個問題：在你們的日常生活中，有沒有什麼事情是需要「管理」的？為什麼這些事情需要被管理呢？\\n\\n請大家自由分享你們的想法。\", \"role\": \"assistant\", \"timestamp\": 1771126751855}]",
+      "quizScore": "20",
+      "quizAttempts": "4",
+      "createdAt": "2026-02-11 15:27:54",
+      "updatedAt": "2026-02-15 03:39:11"
+    },
+    {
+      "id": "30001",
+      "userId": "1",
+      "categoryId": "30001",
+      "chapterIndex": "1",
+      "chapterTitle": "生產與作業管理",
+      "status": "in_progress",
+      "conversationData": "[{\"content\": \"同學你好！歡迎來到「生產與作業管理」這個章節。\\n\\n在這個章節中，我們將一起探索企業如何有效地將資源轉化為產品或服務，並確保這些產品或服務能以正確的方式、在正確的時間交付給顧客。這不僅關乎效率，更關乎企業的競爭力與永續發展。\\n\\n那麼，你認為一個企業在生產產品或提供服務的過程中，最需要關注哪些方面，才能確保其運作順暢且具有效益呢？\\n\\n請分享你的初步想法吧！\", \"role\": \"assistant\", \"timestamp\": 1770902001649}]",
+      "quizScore": "0",
+      "quizAttempts": "1",
+      "createdAt": "2026-02-12 11:13:20",
+      "updatedAt": "2026-02-12 13:13:21"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tuserId\tcategoryId\tchapterIndex\tchapterTitle\tstatus\tconversationData\tquizScore\tquizAttempts\tcreatedAt\tupdatedAt\n1\t1\t30001\t0\t管理學導論與基本概念\tin_progress\t[{\"content\": \"各位同學，歡迎來到「管理學導論與管理思潮」這個章節！\\n\\n在這個章節中，我們將一起探索管理學的基礎概念，並回顧不同時代的管理思想如何演變，理解它們如何塑造了我們現今的組織運作方式。\\n\\n在我們深入探討之前，我想先問大家一個問題：在你們的日常生活中，有沒有什麼事情是需要「管理」的？為什麼這些事情需要被管理呢？\\n\\n請大家自由分享你們的想法。\", \"role\": \"assistant\", \"timestamp\": 1771126751855}]\t20\t4\t2026-02-11 15:27:54\t2026-02-15 03:39:11\n30001\t1\t30001\t1\t生產與作業管理\tin_progress\t[{\"content\": \"同學你好！歡迎來到「生產與作業管理」這個章節。\\n\\n在這個章節中，我們將一起探索企業如何有效地將資源轉化為產品或服務，並確保這些產品或服務能以正確的方式、在正確的時間交付給顧客。這不僅關乎效率，更關乎企業的競爭力與永續發展。\\n\\n那麼，你認為一個企業在生產產品或提供服務的過程中，最需要關注哪些方面，才能確保其運作順暢且具有效益呢？\\n\\n請分享你的初步想法吧！\", \"role\": \"assistant\", \"timestamp\": 1770902001649}]\t0\t1\t2026-02-12 11:13:20\t2026-02-12 13:13:21\n",
+  "stderr": "",
+  "execution_time_ms": 1543
+}

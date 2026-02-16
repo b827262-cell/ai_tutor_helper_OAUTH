@@ -9597,24 +9597,37 @@ ${contentSummary}`;
         description: z.string().optional(),
       }))
       .mutation(async ({ ctx, input }) => {
-        const success = await db.deductUserCredits(
-          ctx.user.id,
-          input.amount,
-          input.type,
-          input.description
-        );
-        
-        if (!success) {
-          throw new TRPCError({
-            code: "BAD_REQUEST",
-            message: "點數不足",
-          });
+        try {
+          console.log('[deductCredits] 開始扣點:', { userId: ctx.user.id, amount: input.amount, type: input.type });
+          
+          const success = await db.deductUserCredits(
+            ctx.user.id,
+            input.amount,
+            input.type,
+            input.description
+          );
+          
+          console.log('[deductCredits] 扣點結果:', success);
+          
+          if (!success) {
+            console.log('[deductCredits] 點數不足');
+            throw new TRPCError({
+              code: "BAD_REQUEST",
+              message: "點數不足",
+            });
+          }
+          
+          const balance = await db.getUserCredits(ctx.user.id);
+          console.log('[deductCredits] 扣點成功，當前餘額:', balance);
+          
+          return {
+            success: true,
+            balance,
+          };
+        } catch (error) {
+          console.error('[deductCredits] 扣點失敗:', error);
+          throw error;
         }
-        
-        return {
-          success: true,
-          balance: await db.getUserCredits(ctx.user.id),
-        };
       }),
     
     // 獲取點u6578統計（按功u80fd分類）
