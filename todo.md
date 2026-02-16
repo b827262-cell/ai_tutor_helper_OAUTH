@@ -4074,3 +4074,34 @@ AI 沒有正確使用資料庫中檢索到的法條內容，或是 AI 自己「�
 - [x] 移除智能課堂的扣點邏輯（因為不再有圖片上傳）
 - [x] 更新智能課堂的提示文字，移除圖片相關說明
 - [x] 保留首頁對話框的圖片上傳功能（無需修改）（集中在首頁）
+
+
+---
+
+## 🔥 最新需求（2026-02-16）
+
+### 修復智能課堂對話紀錄不保存的問題
+
+#### 問題描述
+用戶反映點擊「繼續學習」按鈕後，每次進入章節對話頁面都像是重新開始，之前的對話紀錄沒有顯示出來。
+
+**原因分析：**
+- 前端每次進入頁面時都會調用 `startChapterLearning` API，創建新的學習進度
+- 沒有先查詢是否有現有的學習進度，導致對話歷史無法載入
+
+**修復方案：**
+- 修改 ChapterLearning.tsx，先查詢 `getLearningProgress` API
+- 如果有現有進度，就載入對話歷史
+- 如果沒有現有進度，才調用 `startChapterLearning` 創建新的學習進度
+
+#### 實作步驟
+- [x] 檢查 learning_progress 表中是否有保存對話紀錄（conversationData 欄位）
+- [x] 檢查 ChapterLearning.tsx 是否有載入之前的對話紀錄
+- [x] 檢查 startChapterLearning API 是否返回之前的對話紀錄
+- [x] 修復對話紀錄載入功能（已修復：先查詢 getLearningProgress，如有現有進度就載入對話歷史）
+- [x] 測試驗證並創建 checkpoint（已驗證：對話歷史可以正常載入）
+
+#### 技術細節
+- 資料庫：learning_progress 表（conversationData 欄位存儲對話歷史）
+- 前端：ChapterLearning.tsx 需要在載入時顯示之前的對話紀錄
+- 後端：startChapterLearning API 需要返回之前的對話紀錄

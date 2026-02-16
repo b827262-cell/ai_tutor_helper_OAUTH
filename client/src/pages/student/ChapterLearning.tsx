@@ -28,8 +28,15 @@ export default function ChapterLearning() {
   }>>([]);
   const [progressId, setProgressId] = useState<number | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [isInitializing, setIsInitializing] = useState(true);
   
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  
+  // 查詢學習進度
+  const { data: learningProgressData } = trpc.knowledgeLearning.getLearningProgress.useQuery(
+    { categoryId },
+    { enabled: !!categoryId && isInitializing }
+  );
   
   // 開始學習章節
   const startChapterMutation = trpc.knowledgeLearning.startChapterLearning.useMutation({
@@ -40,9 +47,11 @@ export default function ChapterLearning() {
         content: data.openingMessage,
         timestamp: Date.now(),
       }]);
+      setIsInitializing(false);
     },
     onError: (error) => {
       alert(`錯誤：${error.message}`);
+      setIsInitializing(false);
     },
   });
   
@@ -78,12 +87,37 @@ export default function ChapterLearning() {
     },
   });
   
-  // 進入頁面時自動開始學習
+  // 進入頁面時載入或開始學習
   useEffect(() => {
-    if (categoryId && chapterIndex >= 0 && chapterTitle && !progressId) {
+    if (!categoryId || chapterIndex < 0 || !chapterTitle || !isInitializing) return;
+    
+    // 等待 learningProgressData 載入完成
+    if (learningProgressData === undefined) return;
+    
+    // 查找是否有現有的學習進度
+    const existingProgress = learningProgressData.progress.find(
+      p => p.chapterIndex === chapterIndex
+    );
+    
+    if (existingProgress && existingProgress.conversationData) {
+      // 載入現有的對話歷史
+      try {
+        // conversationData 已經是 JavaScript 對象，不需要 JSON.parse
+        const conversationData = existingProgress.conversationData as any;
+        setProgressId(existingProgress.id);
+        // conversationData 是陣列格式，直接使用
+        setConversationHistory(Array.isArray(conversationData) ? conversationData : []);
+        setIsInitializing(false);
+      } catch (error) {
+        console.error("載入對話數據失敗：", error);
+        // 如果載入失敗，就重新開始
+        startChapterMutation.mutate({ categoryId, chapterIndex, chapterTitle });
+      }
+    } else {
+      // 沒有現有進度，開始新的學習
       startChapterMutation.mutate({ categoryId, chapterIndex, chapterTitle });
     }
-  }, [categoryId, chapterIndex, chapterTitle]);
+  }, [categoryId, chapterIndex, chapterTitle, learningProgressData, isInitializing]);
   
   // 自動滾動到最新訊息
   useEffect(() => {

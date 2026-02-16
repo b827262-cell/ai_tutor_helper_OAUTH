@@ -1,0 +1,19 @@
+{
+  "query": "SELECT id, userId, categoryId, chapterIndex, chapterTitle, status, conversationData FROM learning_progress WHERE categoryId = 30001 AND chapterIndex = 0 LIMIT 1;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, userId, categoryId, chapterIndex, chapterTitle, status, conversationData FROM learning_progress WHERE categoryId = 30001 AND chapterIndex = 0 LIMIT 1;",
+  "rows": [
+    {
+      "id": "1",
+      "userId": "1",
+      "categoryId": "30001",
+      "chapterIndex": "0",
+      "chapterTitle": "管理學導論與基本概念",
+      "status": "in_progress",
+      "conversationData": "[{\"content\": \"各位同學，歡迎來到「管理學導論與管理思潮」這個章節。\\n\\n在這個章節中，我們將一起探索管理學的基礎知識，了解它如何幫助組織有效運作，並回顧管理思想是如何隨著時代演進的。從早期的管理概念到現代的各種思潮，管理學一直都在不斷發展。\\n\\n那麼，在我們深入學習之前，我想先問大家一個問題：**你認為「管理」在我們的日常生活中，或是在一個企業裡，扮演著什麼樣的角色？它為什麼重要呢？**\\n\\n請大家自由地分享你們的想法。\", \"role\": \"assistant\", \"timestamp\": 1771234043544}]"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tuserId\tcategoryId\tchapterIndex\tchapterTitle\tstatus\tconversationData\n1\t1\t30001\t0\t管理學導論與基本概念\tin_progress\t[{\"content\": \"各位同學，歡迎來到「管理學導論與管理思潮」這個章節。\\n\\n在這個章節中，我們將一起探索管理學的基礎知識，了解它如何幫助組織有效運作，並回顧管理思想是如何隨著時代演進的。從早期的管理概念到現代的各種思潮，管理學一直都在不斷發展。\\n\\n那麼，在我們深入學習之前，我想先問大家一個問題：**你認為「管理」在我們的日常生活中，或是在一個企業裡，扮演著什麼樣的角色？它為什麼重要呢？**\\n\\n請大家自由地分享你們的想法。\", \"role\": \"assistant\", \"timestamp\": 1771234043544}]\n",
+  "stderr": "",
+  "execution_time_ms": 1516
+}

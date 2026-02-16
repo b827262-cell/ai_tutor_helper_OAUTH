@@ -1,0 +1,19 @@
+{
+  "query": "SELECT id, userId, categoryId, chapterIndex, status, JSON_LENGTH(conversationData) as message_count, updatedAt FROM learning_progress WHERE categoryId = 30001 AND chapterIndex = 0 LIMIT 1;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, userId, categoryId, chapterIndex, status, JSON_LENGTH(conversationData) as message_count, updatedAt FROM learning_progress WHERE categoryId = 30001 AND chapterIndex = 0 LIMIT 1;",
+  "rows": [
+    {
+      "id": "1",
+      "userId": "1",
+      "categoryId": "30001",
+      "chapterIndex": "0",
+      "status": "in_progress",
+      "message_count": "3",
+      "updatedAt": "2026-02-16 16:47:54"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tuserId\tcategoryId\tchapterIndex\tstatus\tmessage_count\tupdatedAt\n1\t1\t30001\t0\tin_progress\t3\t2026-02-16 16:47:54\n",
+  "stderr": "",
+  "execution_time_ms": 1521
+}
