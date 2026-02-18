@@ -236,7 +236,6 @@ export default function ChapterLearning() {
                       {msg.sources.map((source, idx) => (
                         <div key={idx} className="text-xs mb-2 p-2 bg-white rounded">
                           <p className="font-medium">[來源 {idx + 1}] {source.documentTitle}</p>
-                          <p className="text-gray-600 mt-1">{source.chunkText.substring(0, 150)}...</p>
                         </div>
                       ))}
                     </div>
