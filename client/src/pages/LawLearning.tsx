@@ -181,16 +181,19 @@ export default function LawLearning() {
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <div className="space-y-4">
+            <div className="space-y-6">
               {/* 法律選擇 */}
-              <div>
-                <label className="text-sm font-medium mb-2 block">選擇法律</label>
+              <div className="bg-accent/30 p-4 rounded-lg border">
+                <label className="text-sm font-semibold mb-3 block flex items-center gap-2">
+                  <Scale className="h-4 w-4" />
+                  步驟 1：選擇法規範圍
+                </label>
                 <select
                   value={selectedLaw}
                   onChange={(e) => setSelectedLaw(e.target.value)}
-                  className="w-full px-3 py-2 border rounded-md"
+                  className="w-full px-3 py-2 border rounded-md bg-background"
                 >
-                  <option value="全部法規">全部法規</option>
+                  <option value="全部法規">全部法規（搜尋所有法律）</option>
                   {laws.map((law) => (
                     <option key={law} value={law}>{law}</option>
                   ))}
@@ -198,11 +201,14 @@ export default function LawLearning() {
               </div>
 
               {/* 搜尋輸入 */}
-              <div>
-                <label className="text-sm font-medium mb-2 block">搜尋關鍵字</label>
+              <div className="bg-accent/30 p-4 rounded-lg border">
+                <label className="text-sm font-semibold mb-3 block flex items-center gap-2">
+                  <Search className="h-4 w-4" />
+                  步驟 2：輸入搜尋關鍵字
+                </label>
                 <div className="flex gap-2">
                   <Input
-                    placeholder="例如：契約、所有權、繼承..."
+                    placeholder="例如：契約、所有權、繼承、第 35 條..."
                     value={searchKeyword}
                     onChange={(e) => setSearchKeyword(e.target.value)}
                     onKeyDown={(e) => {
@@ -210,6 +216,7 @@ export default function LawLearning() {
                         searchMutation.refetch();
                       }
                     }}
+                    className="bg-background"
                   />
                   <Button
                     onClick={() => searchMutation.refetch()}
@@ -218,15 +225,23 @@ export default function LawLearning() {
                     <Search className="h-4 w-4" />
                   </Button>
                 </div>
+                <p className="text-xs text-muted-foreground mt-2">
+                  提示：可搜尋條文內容、條號（例如：第 35 條）或章節名稱
+                </p>
               </div>
 
               {/* 搜尋結果 */}
               <div>
-                <div className="flex justify-between items-center mb-2">
-                  <label className="text-sm font-medium">搜尋結果</label>
-                  <p className="text-xs text-muted-foreground">
-                    「說明」：請 AI 解釋法條　｜　「引用」：將法條加入對話框
-                  </p>
+                <div className="mb-3">
+                  <label className="text-sm font-semibold flex items-center gap-2 mb-2">
+                    <BookOpen className="h-4 w-4" />
+                    搜尋結果
+                  </label>
+                  <div className="text-xs text-muted-foreground space-y-1">
+                    <div>「說明」：請 AI 解釋法條</div>
+                    <div>「引用」：將法條加入對話框</div>
+                    <div>「收藏」：儲存到我的收藏</div>
+                  </div>
                 </div>
                 <ScrollArea className="h-[400px] border rounded-md p-4">
                   {searchMutation.isLoading && (
