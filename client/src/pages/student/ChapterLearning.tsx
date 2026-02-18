@@ -31,6 +31,7 @@ export default function ChapterLearning() {
   const [isInitializing, setIsInitializing] = useState(true);
   
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
   
   // 查詢學習進度
   const { data: learningProgressData } = trpc.knowledgeLearning.getLearningProgress.useQuery(
@@ -68,6 +69,10 @@ export default function ChapterLearning() {
         },
       ]);
       setIsLoading(false);
+      // AI 回答完成後自動聚焦輸入框
+      setTimeout(() => {
+        textareaRef.current?.focus();
+      }, 100);
     },
     onError: (error) => {
       toast.error(`錯誤：${error.message}`);
@@ -263,6 +268,7 @@ export default function ChapterLearning() {
           {/* 輸入框 */}
           <div className="flex gap-2">
             <Textarea
+              ref={textareaRef}
               value={message}
               onChange={(e) => {
                 const value = e.target.value;
