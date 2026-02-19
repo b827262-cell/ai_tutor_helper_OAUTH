@@ -1,0 +1,90 @@
+{
+  "query": "SELECT lawName, articleNo FROM law_articles WHERE lawName != '民法' AND (articleNo LIKE '%1%' OR content LIKE '%1%') LIMIT 20;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT lawName, articleNo FROM law_articles WHERE lawName != '民法' AND (articleNo LIKE '%1%' OR content LIKE '%1%') LIMIT 20;",
+  "rows": [
+    {
+      "lawName": "中華民國憲法",
+      "articleNo": "第1條"
+    },
+    {
+      "lawName": "中華民國憲法",
+      "articleNo": "第10條"
+    },
+    {
+      "lawName": "中華民國憲法",
+      "articleNo": "第11條"
+    },
+    {
+      "lawName": "中華民國憲法",
+      "articleNo": "第12條"
+    },
+    {
+      "lawName": "中華民國憲法",
+      "articleNo": "第13條"
+    },
+    {
+      "lawName": "中華民國憲法",
+      "articleNo": "第14條"
+    },
+    {
+      "lawName": "中華民國憲法",
+      "articleNo": "第15條"
+    },
+    {
+      "lawName": "中華民國憲法",
+      "articleNo": "第16條"
+    },
+    {
+      "lawName": "中華民國憲法",
+      "articleNo": "第17條"
+    },
+    {
+      "lawName": "中華民國憲法",
+      "articleNo": "第18條"
+    },
+    {
+      "lawName": "中華民國憲法",
+      "articleNo": "第19條"
+    },
+    {
+      "lawName": "中華民國憲法",
+      "articleNo": "第21條"
+    },
+    {
+      "lawName": "中華民國憲法",
+      "articleNo": "第31條"
+    },
+    {
+      "lawName": "中華民國憲法",
+      "articleNo": "第41條"
+    },
+    {
+      "lawName": "中華民國憲法",
+      "articleNo": "第51條"
+    },
+    {
+      "lawName": "中華民國憲法",
+      "articleNo": "第61條"
+    },
+    {
+      "lawName": "中華民國憲法",
+      "articleNo": "第71條"
+    },
+    {
+      "lawName": "中華民國憲法",
+      "articleNo": "第81條"
+    },
+    {
+      "lawName": "中華民國憲法",
+      "articleNo": "第91條"
+    },
+    {
+      "lawName": "中華民國憲法",
+      "articleNo": "第100條"
+    }
+  ],
+  "messages": [],
+  "stdout": "lawName\tarticleNo\n中華民國憲法\t第1條\n中華民國憲法\t第10條\n中華民國憲法\t第11條\n中華民國憲法\t第12條\n中華民國憲法\t第13條\n中華民國憲法\t第14條\n中華民國憲法\t第15條\n中華民國憲法\t第16條\n中華民國憲法\t第17條\n中華民國憲法\t第18條\n中華民國憲法\t第19條\n中華民國憲法\t第21條\n中華民國憲法\t第31條\n中華民國憲法\t第41條\n中華民國憲法\t第51條\n中華民國憲法\t第61條\n中華民國憲法\t第71條\n中華民國憲法\t第81條\n中華民國憲法\t第91條\n中華民國憲法\t第100條\n",
+  "stderr": "",
+  "execution_time_ms": 1534
+}

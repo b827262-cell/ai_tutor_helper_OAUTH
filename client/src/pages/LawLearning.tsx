@@ -50,7 +50,7 @@ export default function LawLearning() {
     {
       lawName: selectedLaw,
       keyword: searchKeyword,
-      limit: 10,
+      limit: 50,  // 增加 limit 確保跨法搜尋時能返回不同法規的條文
     },
     {
       enabled: searchKeyword.length > 0,
