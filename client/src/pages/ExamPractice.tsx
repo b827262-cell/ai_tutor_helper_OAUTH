@@ -24,6 +24,7 @@ import {
   ArrowLeft,
   MessageCircle,
   Bookmark,
+  Sparkles,
 } from "lucide-react";
 import { toast } from "sonner";
 import { RichTextRenderer } from "@/components/RichTextRenderer";
@@ -1622,30 +1623,14 @@ export default function Practice() {
               {/* 輸入框 */}
               <div className="p-4 border-t border-border">
                 {/* 快捷按鈕組 */}
-                <div className="flex flex-wrap gap-2 mb-3">
-                  <button
-                    onClick={() => aiDialogQuestionId && handleSendAIMessage(aiDialogQuestionId, '請詳細解釋這題的題意和考點')}
-                    disabled={isAiLoading}
-                    className="px-3 py-1.5 bg-blue-500/10 text-blue-400 rounded-lg hover:bg-blue-500/20 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-1.5 text-sm"
-                  >
-                    <BookOpen className="w-3.5 h-3.5" />
-                    📖 解釋這題
-                  </button>
-                  <button
-                    onClick={() => aiDialogQuestionId && handleSendAIMessage(aiDialogQuestionId, '請逐一分析每個選項的對錯，並說明原因')}
-                    disabled={isAiLoading}
-                    className="px-3 py-1.5 bg-purple-500/10 text-purple-400 rounded-lg hover:bg-purple-500/20 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-1.5 text-sm"
-                  >
-                    <Target className="w-3.5 h-3.5" />
-                    🔍 分析選項
-                  </button>
+                <div className="mb-3">
                   <button
                     onClick={() => aiDialogQuestionId && handleSendAIMessage(aiDialogQuestionId, '請提供一個類似的例題，幫助我更好地理解這個知識點')}
                     disabled={isAiLoading}
-                    className="px-3 py-1.5 bg-green-500/10 text-green-400 rounded-lg hover:bg-green-500/20 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center gap-1.5 text-sm"
+                    className="px-4 py-2 bg-gradient-to-r from-green-500 to-emerald-500 hover:from-green-600 hover:to-emerald-600 text-white rounded-lg disabled:opacity-50 disabled:cursor-not-allowed transition-all duration-200 shadow-sm hover:shadow-md flex items-center gap-2 text-sm font-medium"
                   >
-                    <AlertCircle className="w-3.5 h-3.5" />
-                    💡 提供例題
+                    <Sparkles className="w-4 h-4" />
+                    出類似題
                   </button>
                 </div>
                 
