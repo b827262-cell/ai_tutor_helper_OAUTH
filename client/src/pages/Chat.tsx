@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { AudioWaveform } from "@/components/AudioWaveform";
 import { VoiceRecorder } from "@/components/VoiceRecorder";
 import { Card } from "@/components/ui/card";
+import { TypingAnimation } from "@/components/TypingAnimation";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -1320,11 +1321,7 @@ export default function Chat() {
                                 <span>iBrain 智匯</span>
                               </div>
                             </div>
-                            <div className="flex items-center gap-2">
-                              <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '0ms' }} />
-                              <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '150ms' }} />
-                              <div className="w-2 h-2 bg-gray-400 rounded-full animate-bounce" style={{ animationDelay: '300ms' }} />
-                            </div>
+                            <TypingAnimation />
                           </Card>
                         </div>
                       </div>
