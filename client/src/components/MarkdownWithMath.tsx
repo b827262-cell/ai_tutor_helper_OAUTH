@@ -3,6 +3,7 @@ import remarkMath from "remark-math";
 import remarkGfm from "remark-gfm";
 import rehypeKatex from "rehype-katex";
 import "katex/dist/katex.min.css";
+import { SafeLink } from "@/components/SafeLink";
 
 interface MarkdownWithMathProps {
   children: string;
@@ -14,14 +15,11 @@ export function MarkdownWithMath({ children }: MarkdownWithMathProps) {
       remarkPlugins={[remarkMath, remarkGfm]}
       rehypePlugins={[rehypeKatex]}
       components={{
-        // 自定義連結渲染，防止嵌套 a 標籤
+        // 自定義連結渲染，使用 SafeLink 組件提供安全防護
         a: ({ node, ...props }) => (
-          <a
-            {...props}
-            className="text-primary hover:underline"
-            target="_blank"
-            rel="noopener noreferrer"
-          />
+          <SafeLink href={props.href as string} className="break-all">
+            {props.children}
+          </SafeLink>
         ),
         // 自定義圖片渲染，支援題目中的圖片
         img: ({ node, ...props }) => (
