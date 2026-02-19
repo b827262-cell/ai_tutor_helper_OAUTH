@@ -101,6 +101,7 @@ export default function Chat() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
   const chatAreaRef = useRef<HTMLDivElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   // 查詢
   const conversationsQuery = trpc.conversation.list.useQuery({ limit: 50 });
@@ -206,6 +207,16 @@ export default function Chat() {
       handleNewConversation();
     }
   }, [user, conversationId]);
+
+  // 當 conversationId 變化時，自動聚焦輸入框
+  useEffect(() => {
+    if (conversationId) {
+      // 等待路由更新後自動聚焦輸入框
+      setTimeout(() => {
+        textareaRef.current?.focus();
+      }, 100);
+    }
+  }, [conversationId]);
 
   // 監聽滾動事件，判斷用戶是否在底部
   useEffect(() => {
@@ -327,6 +338,12 @@ export default function Chat() {
       const result = await createConversationMutation.mutateAsync({});
       setLocation(`/chat/${result.conversationId}`);
       conversationsQuery.refetch();
+      // 自動收起左側欄
+      setSidebarOpen(false);
+      // 等待路由更新後自動聚焦輸入框
+      setTimeout(() => {
+        textareaRef.current?.focus();
+      }, 100);
     } catch (error) {
       toast.error("建立對話失敗");
     }
@@ -799,6 +816,10 @@ export default function Chat() {
 
     // 扣點邏輯已移至 handleFileUpload 函數，此處不需要重複扣點
 
+    // 提前設置 isStreaming 為 true，確保載入動畫立即顯示
+    setIsStreaming(true);
+    setStreamingMessage("");
+
     // 清空輸入框和附件
     setMessage("");
     setSelectedFiles([]);
@@ -808,10 +829,6 @@ export default function Chat() {
     // 立即重新獲取訊息列表，顯示後端已保存的用戶訊息
     // 這樣可以避免樂觀更新與實際回應的衝突
     messagesQuery.refetch();
-
-    // 提前設置 isStreaming 為 true，確保載入動畫立即顯示
-    setIsStreaming(true);
-    setStreamingMessage("");
 
     try {
       // 使用串流模式發送訊息
@@ -1438,6 +1455,7 @@ export default function Chat() {
           {/* 輸入訊息框 */}
           <div className="mb-2">
             <Textarea
+              ref={textareaRef}
               placeholder={isUploadingFiles ? "檔案上傳中，請稍候..." : "輸入訊息... (Ctrl+V可貼上圖片，Shift+Enter換行)"}
               value={message}
               onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => {
