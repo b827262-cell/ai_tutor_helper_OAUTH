@@ -1352,7 +1352,7 @@ export default function Chat() {
                     <Bot className="w-16 h-16 text-muted-foreground mb-4" />
                     <h3 className="text-lg font-semibold mb-2">開始對話</h3>
                     <p className="text-sm text-muted-foreground max-w-md mb-4">
-                      上傳題目或直接輸入問題，AI會幫助你解答學習上的疑問
+                      上傳題目或直接輸入問題，AI 會幫助你解答大學以上高等教育的學習問題
                     </p>
                     <div className="flex gap-2 text-xs text-muted-foreground">
                       <span>💡 支援拖放檔案</span>

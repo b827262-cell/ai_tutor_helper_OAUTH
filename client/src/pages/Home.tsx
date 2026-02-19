@@ -10,7 +10,7 @@ import { Streamdown } from "streamdown";
 const guideContent = `
 # 👋 歡迎使用 iBrain 智匯
 
-**iBrain 智匯**是一個整合智能、知識、學習與備考的全方位平台，幫助您更有效率地學習和備考。
+**iBrain 智匯**是一個專注於大學以上高等教育的智能學習平台，整合 AI 智能、知識庫、學習資源與考試備考，幫助大學生、研究生、博士生更有效率地學習和研究。
 
 ---
 
@@ -144,10 +144,10 @@ export default function Home() {
             iBrain 智匯
           </h2>
           <p className="text-lg text-muted-foreground max-w-3xl mx-auto mb-4">
-            整合智能、知識、學習與備考的全方位平台
+            專注於大學以上高等教育的智能學習平台
           </p>
           <p className="text-base text-muted-foreground max-w-3xl mx-auto mb-8">
-            匯聚豐沛知識庫與專業師資，整合智能科技、多元知識、高效學習與精準備考，打造您的全方位學習中心。
+            匯聚豐沸知識庫與專業師資，整合智能科技、多元知識、高效學習與精準備考，打造您的大學以上高等教育學習中心。
           </p>
           <div className="flex items-center justify-center gap-4">
             <Button size="lg" onClick={handleStartChat} disabled={createConversationMutation.isPending}>
