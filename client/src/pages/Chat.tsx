@@ -738,12 +738,15 @@ export default function Chat() {
           if (line.startsWith("data: ")) {
             const data = line.slice(6);
             if (data === "[DONE]") {
-              setIsStreaming(false);
-              setStreamingMessage("");
-              // 重新獲取訊息列表（這會替換掉樂觀更新的訊息）
+              // 先重新獲取訊息列表，等待完成後再清空 streamingMessage
+              // 這樣可以避免畫面閃爛（字消失再出現）
               await messagesQuery.refetch();
               conversationsQuery.refetch();
               usageStatsQuery.refetch();
+              
+              // 等待 refetch 完成後再清空狀態
+              setIsStreaming(false);
+              setStreamingMessage("");
               // 清空知識庫來源（下次對話時重新計算）
               setKnowledgeSources([]);
               return;

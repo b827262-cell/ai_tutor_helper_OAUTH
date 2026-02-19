@@ -4447,3 +4447,27 @@ AI 沒有正確使用資料庫中檢索到的法條內容，或是 AI 自己「�
 - 在 handleSendMessage 中實作樂觀更新，使用 utils.message.list.setData 立即顯示用戶訊息
 - 用戶輸入訊息後會立即顯示在畫面上，不需要等待後端回應
 - AI 思考動畫也會立即顯示，提升使用者體驗
+
+---
+
+## 🔥 新需求（2026-02-19）：修復 AI 回答完成後訊息閃爍消失再出現的問題
+
+**問題描述：**
+用戶反映 AI 回答完問題後，字已經出現但卻又消失一次才又重新出現，有閃爍現象。
+
+**原因分析：**
+1. 串流過程中，AI 的回答逐字顯示在 `streamingMessage` 狀態中
+2. 串流完成後，我們清空 `streamingMessage` 並調用 `messagesQuery.refetch()`
+3. `refetch()` 會重新從後端獲取資料，導致畫面短暫空白
+4. 資料獲取完成後才重新顯示，造成閃爍
+
+**實作步驟：**
+- [x] 檢查 sendMessageWithStream 函數中的串流完成邏輯
+- [x] 延遲清空 streamingMessage，等待 refetch 完成後再清空
+- [x] 調整串流完成邏輯順序：先 refetch，再清空狀態
+- [x] 測試驗證並創建 checkpoint
+
+**修復結果：**
+- 在 `[DONE]` 事件中，先調用 `await messagesQuery.refetch()`，等待完成後再清空 `streamingMessage`
+- 這樣可以避免畫面閃爛（字消失再出現）
+- AI 回答完成後會平滑過渡，不會有閃爛現象
