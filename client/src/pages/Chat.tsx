@@ -817,6 +817,29 @@ export default function Chat() {
 
     // 扣點邏輯已移至 handleFileUpload 函數，此處不需要重複扣點
 
+    // 樂觀更新：立即顯示用戶訊息
+    const optimisticUserMessage = {
+      id: Date.now(), // 臨時 ID
+      conversationId,
+      role: 'user' as const,
+      content,
+      createdAt: new Date(),
+      attachments: attachments.map(a => ({
+        id: a.fileId,
+        messageId: Date.now(),
+        fileUrl: a.fileUrl,
+        fileName: a.fileName,
+        mimeType: a.mimeType,
+        createdAt: new Date(),
+      })),
+    };
+
+    // 立即更新本地訊息列表
+    utils.message.list.setData(
+      { conversationId },
+      (old) => old ? [...old, optimisticUserMessage] : [optimisticUserMessage]
+    );
+
     // 提前設置 isStreaming 為 true，確保載入動畫立即顯示
     setIsStreaming(true);
     setStreamingMessage("");
@@ -826,10 +849,6 @@ export default function Chat() {
     setSelectedFiles([]);
     setUploadedFileIds([]);
     setUploadedFiles([]);
-
-    // 立即重新獲取訊息列表，顯示後端已保存的用戶訊息
-    // 這樣可以避免樂觀更新與實際回應的衝突
-    messagesQuery.refetch();
 
     try {
       // 使用串流模式發送訊息
