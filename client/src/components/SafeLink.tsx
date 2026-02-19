@@ -76,7 +76,7 @@ export function SafeLink({ href, children, className }: SafeLinkProps) {
       <a
         href={href}
         onClick={handleClick}
-        className={`text-white hover:opacity-80 underline font-semibold inline-flex items-center gap-1 ${className || ''}`}
+        className={`text-black hover:text-gray-700 underline font-semibold inline-flex items-center gap-1 ${className || ''}`}
         target={isExternal ? "_blank" : undefined}
         rel={isExternal ? "noopener noreferrer" : undefined}
       >
