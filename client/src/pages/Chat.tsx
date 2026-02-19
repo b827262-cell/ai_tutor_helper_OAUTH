@@ -41,6 +41,7 @@ import { useLocation, useRoute } from "wouter";
 import { MarkdownWithMath } from "@/components/MarkdownWithMath";
 import { toast } from "sonner";
 import { getLoginUrl } from "@/const";
+import { normalizeText, hasGarbledSymbols, getNormalizationStats } from "@/lib/textNormalizer";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -684,8 +685,7 @@ export default function Chat() {
     hintLevel?: string;
     attachments?: Array<{ fileId: number; fileName: string; fileUrl: string; mimeType: string }>;
   }) => {
-    setIsStreaming(true);
-    setStreamingMessage("");
+    // isStreaming 已在 handleSendMessage 中設置，此處不需要重複設置
 
     try {
       const response = await fetch("/api/stream/message", {
@@ -787,7 +787,14 @@ export default function Chat() {
     }
 
     // 如果只有圖片沒有文字，使用預設文字
-    const content = messageToSend.trim() || (selectedFiles.length > 0 ? "請幫我看看這張圖片" : "");
+    let content = messageToSend.trim() || (selectedFiles.length > 0 ? "請幫我看看這張圖片" : "");
+    
+    // 檢查是否包含亂碼符號，如果有則自動轉換
+    if (hasGarbledSymbols(content)) {
+      const stats = getNormalizationStats(content);
+      content = normalizeText(content);
+      toast.success(`已自動轉換 ${stats.replacementCount} 個亂碼選項標記`);
+    }
     const attachments = uploadedFiles;
 
     // 扣點邏輯已移至 handleFileUpload 函數，此處不需要重複扣點
@@ -801,6 +808,10 @@ export default function Chat() {
     // 立即重新獲取訊息列表，顯示後端已保存的用戶訊息
     // 這樣可以避免樂觀更新與實際回應的衝突
     messagesQuery.refetch();
+
+    // 提前設置 isStreaming 為 true，確保載入動畫立即顯示
+    setIsStreaming(true);
+    setStreamingMessage("");
 
     try {
       // 使用串流模式發送訊息
