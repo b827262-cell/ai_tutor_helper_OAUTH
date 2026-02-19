@@ -8249,16 +8249,21 @@ export async function searchLawArticles(lawName: string, keyword: string, limit:
   
   const searchAllLaws = !lawName || lawName === '全部法規';
   
-  // 先嘗試精確匹配條文編號（例如：「第 35 條」、「35」、35條」）
-  const articleNoPatterns = [
-    `第 ${keyword} 條`,  // 精確匹配：第 35 條
-    `第${keyword}條`,      // 精確匹配：第35條
-    `${keyword} 條`,        // 模糊匹配：35 條
-    `${keyword}條`,          // 模糊匹配：35條
-  ];
+  // 只有當關鍵字長度 >= 2 時才嘗試精確匹配條文編號
+  // 這樣可以避免搜尋「1」時只返回「第 1 條」，而忽略「第 10 條」、「第 11 條」等
+  const shouldUseExactMatch = keyword.length >= 2;
+  
+  if (shouldUseExactMatch) {
+    // 先嘗試精確匹配條文編號（例如：「第 35 條」、「35」、35條」）
+    const articleNoPatterns = [
+      `第 ${keyword} 條`,  // 精確匹配：第 35 條
+      `第${keyword}條`,      // 精確匹配：第35條
+      `${keyword} 條`,        // 模糊匹配：35 條
+      `${keyword}條`,          // 模糊匹配：35條
+    ];
 
-  // 先嘗試精確匹配條文編號
-  for (const pattern of articleNoPatterns) {
+    // 先嘗試精確匹配條文編號
+    for (const pattern of articleNoPatterns) {
     const whereConditions = searchAllLaws
       ? eq(lawArticles.articleNo, pattern)
       : and(
@@ -8272,8 +8277,9 @@ export async function searchLawArticles(lawName: string, keyword: string, limit:
       .where(whereConditions)
       .limit(limit);
     
-    if (exactResults.length > 0) {
-      return exactResults;
+      if (exactResults.length > 0) {
+        return exactResults;
+      }
     }
   }
 

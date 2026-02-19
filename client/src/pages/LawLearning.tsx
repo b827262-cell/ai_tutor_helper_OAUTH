@@ -264,7 +264,7 @@ export default function LawLearning() {
                           <div className="flex justify-between items-start gap-2">
                             <div className="flex-1">
                               <div className="font-semibold text-primary mb-1">
-                                {article.articleNo}
+                                {selectedLaw === '全部法規' ? `${article.lawName} ${article.articleNo}` : article.articleNo}
                               </div>
                               {article.chapter && (
                                 <div className="text-xs text-muted-foreground mb-2">
