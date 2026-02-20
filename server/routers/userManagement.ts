@@ -32,9 +32,9 @@ export const userManagementRouter = router({
       // 構建查詢條件
       let roleCondition;
       if (input.role === "all") {
-        roleCondition = or(eq(users.role, "teacher"), eq(users.role, "assistant"));
+        roleCondition = or(eq(users.teachingRole, "teacher"), eq(users.teachingRole, "assistant"));
       } else {
-        roleCondition = eq(users.role, input.role);
+        roleCondition = eq(users.teachingRole, input.role);
       }
 
       // 查詢用戶列表
@@ -45,7 +45,7 @@ export const userManagementRouter = router({
           name: users.name,
           nickname: users.nickname,
           email: users.email,
-          role: users.role,
+          role: users.teachingRole,
           createdAt: users.createdAt,
         })
         .from(users)
@@ -105,7 +105,7 @@ export const userManagementRouter = router({
         openId: input.openId,
         name: input.name,
         email: input.email,
-        role: input.role,
+        teachingRole: input.role,
         loginMethod: "manual", // 手動新增的用戶
       });
 
@@ -162,7 +162,7 @@ export const userManagementRouter = router({
       }
 
       // 檢查用戶是否為老師或助教
-      if (!["teacher", "assistant"].includes(existingUser[0].role)) {
+      if (!["teacher", "assistant"].includes(existingUser[0].teachingRole)) {
         throw new TRPCError({
           code: "BAD_REQUEST",
           message: "只能編輯老師或助教的資訊",
@@ -173,7 +173,7 @@ export const userManagementRouter = router({
       const updateData: any = {};
       if (input.name) updateData.name = input.name;
       if (input.email) updateData.email = input.email;
-      if (input.role) updateData.role = input.role;
+      if (input.role) updateData.teachingRole = input.role;
 
       await database
         .update(users)
@@ -227,7 +227,7 @@ export const userManagementRouter = router({
       }
 
       // 檢查用戶是否為老師或助教
-      if (!["teacher", "assistant"].includes(existingUser[0].role)) {
+      if (!["teacher", "assistant"].includes(existingUser[0].teachingRole)) {
         throw new TRPCError({
           code: "BAD_REQUEST",
           message: "只能刪除老師或助教",
@@ -320,14 +320,22 @@ export const userManagementRouter = router({
         });
       }
 
-      // 檢查所有用戶是否為老師或助教
+      // 檢查所有用戶是否存在且為老師或助教
       const existingUsers = await database
         .select()
         .from(users)
         .where(inArray(users.id, input.userIds));
 
+      if (existingUsers.length !== input.userIds.length) {
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "部分用戶不存在",
+        });
+      }
+
+      // 檢查是否所有用戶都是老師或助教
       const invalidUsers = existingUsers.filter(
-        (user) => !["teacher", "assistant"].includes(user.role)
+        (user) => !["teacher", "assistant"].includes(user.teachingRole)
       );
 
       if (invalidUsers.length > 0) {

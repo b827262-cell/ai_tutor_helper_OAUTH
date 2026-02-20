@@ -4984,3 +4984,29 @@ AI 沒有正確使用資料庫中檢索到的法條內容，或是 AI 自己「�
 - ✅ 學習資料分層（公開/老師專屬）
 - ✅ 學生問題自動收集（截圖 + 對話）
 - ✅ 助教補充功能（富文本 + LaTeX + 圖片）
+
+
+---
+
+## 🐛 Bug 修復（2026-02-20）
+
+### 問題 1：考題拆解後查看題目出現錯誤
+- [x] 調查 QuestionEditor 頁面的錯誤原因（React Minified Error #300）
+- [x] 修復考題編輯器頁面的渲染錯誤
+  - [x] 添加 option 的空值檢查（option?.label, option?.content）
+  - [x] 修復 Array.isArray 和 Object.entries 的選項渲染邏輯
+- [ ] 測試考題拆解和查看功能
+
+### 問題 2：用戶角色顯示不一致
+- [x] 添加 teaching_role 欄位到 users 表（teacher, assistant, null）
+- [x] 修改 userManagement API 使用 teaching_role 而不是 role
+  - [x] listTeachersAndAssistants
+  - [x] createTeacherOrAssistant
+  - [x] updateTeacherOrAssistant
+  - [x] deleteTeacherOrAssistant
+- [x] 更新現有用戶的 teaching_role 欄位（iamsrm888@gmail.com 設為 teacher）
+- [x] 實作批次刪除功能（前端 + 後端 API）
+  - [x] batchDeleteTeachersOrAssistants API
+  - [x] TeacherManagement 頁面批次選擇功能
+  - [x] 批次刪除對話框
+- [ ] 測試用戶角色顯示和批次刪除功能

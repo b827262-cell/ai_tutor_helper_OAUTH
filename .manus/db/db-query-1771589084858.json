@@ -1,0 +1,19 @@
+{
+  "query": "SELECT id, name, email, role, subject_category, teacher_id, student_type FROM users WHERE email = 'iamsrm888@gmail.com';",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, name, email, role, subject_category, teacher_id, student_type FROM users WHERE email = 'iamsrm888@gmail.com';",
+  "rows": [
+    {
+      "id": "4980501",
+      "name": "iSRM",
+      "email": "iamsrm888@gmail.com",
+      "role": "teacher",
+      "subject_category": "NULL",
+      "teacher_id": "NULL",
+      "student_type": "general"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tname\temail\trole\tsubject_category\tteacher_id\tstudent_type\n4980501\tiSRM\tiamsrm888@gmail.com\tteacher\tNULL\tNULL\tgeneral\n",
+  "stderr": "",
+  "execution_time_ms": 1573
+}

@@ -289,7 +289,8 @@ export const users = mysqlTable("users", {
   // 教師後台系統（多層級權限）
   subjectCategory: varchar("subject_category", { length: 100 }), // 考科分類（如「法律」、「商學」、「理工」）
   teacherId: int("teacher_id"), // 所屬老師 ID
-  studentType: mysqlEnum("student_type", ["general", "class_member"]).default("general"), // 學生類型（一般生/班內生）每u65e5點u6578（每u5929凌u6668 12:00 重u7f6e為 10）
+  studentType: mysqlEnum("student_type", ["general", "class_member"]).default("general"), // 學生類型（一般生/班內生）
+  teachingRole: mysqlEnum("teaching_role", ["teacher", "assistant"]), // 教學角色（老師/助教）每u65e5點u6578（每u5929凌u6668 12:00 重u7f6e為 10）
   
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),

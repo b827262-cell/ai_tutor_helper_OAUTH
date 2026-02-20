@@ -642,8 +642,9 @@ export default function QuestionEditor() {
                           <div className="space-y-2 mt-3">
                             {Array.isArray(question.options) ? (
                               question.options.map((option: any, idx: number) => {
-                                const optionLabel = option.label || String.fromCharCode(65 + idx);
+                                const optionLabel = option?.label || String.fromCharCode(65 + idx);
                                 const isCorrect = question.correctAnswer === optionLabel;
+                                const optionContent = option?.content || option || "";
                                 return (
                                   <div 
                                     key={idx} 
@@ -661,7 +662,7 @@ export default function QuestionEditor() {
                                       {optionLabel}
                                     </span>
                                      <div className="text-sm leading-relaxed flex-1">
-                                       <RichTextRenderer content={option.content || option} />
+                                       <RichTextRenderer content={optionContent} />
                                      </div>
                                     <Button
                                       size="sm"
@@ -669,7 +670,7 @@ export default function QuestionEditor() {
                                       className="flex-shrink-0 h-6 w-6 p-0"
                                       onClick={() => {
                                         setPreviewOptionLabel(optionLabel);
-                                        setPreviewOptionContent(option.content || option);
+                                        setPreviewOptionContent(optionContent);
                                         setIsOptionPreviewOpen(true);
                                       }}
                                     >
@@ -684,6 +685,7 @@ export default function QuestionEditor() {
                             ) : typeof question.options === 'object' ? (
                               Object.entries(question.options).map(([key, value]: [string, any]) => {
                                 const isCorrect = question.correctAnswer === key;
+                                const optionContent = value || "";
                                 return (
                                   <div 
                                     key={key} 
@@ -701,7 +703,7 @@ export default function QuestionEditor() {
                                       {key}
                                     </span>
                                     <div className="text-sm leading-relaxed flex-1">
-                                      <RichTextRenderer content={value} />
+                                      <RichTextRenderer content={optionContent} />
                                     </div>
                                     <Button
                                       size="sm"
@@ -709,7 +711,7 @@ export default function QuestionEditor() {
                                       className="flex-shrink-0 h-6 w-6 p-0"
                                       onClick={() => {
                                         setPreviewOptionLabel(key);
-                                        setPreviewOptionContent(value);
+                                        setPreviewOptionContent(optionContent);
                                         setIsOptionPreviewOpen(true);
                                       }}
                                     >

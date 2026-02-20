@@ -26,7 +26,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Plus, Pencil, Trash2, RefreshCw } from "lucide-react";
+import { Plus, Pencil, Trash2, RefreshCw, Trash } from "lucide-react";
 import { toast } from "sonner";
 
 export default function TeacherManagement() {
@@ -35,7 +35,9 @@ export default function TeacherManagement() {
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
+  const [isBatchDeleteDialogOpen, setIsBatchDeleteDialogOpen] = useState(false);
   const [selectedUser, setSelectedUser] = useState<any>(null);
+  const [selectedUserIds, setSelectedUserIds] = useState<number[]>([]);
 
   // 表單狀態
   const [formData, setFormData] = useState({
@@ -83,6 +85,19 @@ export default function TeacherManagement() {
     onSuccess: () => {
       toast.success("成功刪除用戶");
       setIsDeleteDialogOpen(false);
+      refetch();
+    },
+    onError: (error) => {
+      toast.error(error.message);
+    },
+  });
+
+  // 批次刪除用戶
+  const batchDeleteMutation = trpc.userManagement.batchDeleteTeachersOrAssistants.useMutation({
+    onSuccess: (result) => {
+      toast.success(result.message);
+      setIsBatchDeleteDialogOpen(false);
+      setSelectedUserIds([]);
       refetch();
     },
     onError: (error) => {
@@ -149,22 +164,34 @@ export default function TeacherManagement() {
       </div>
 
       {/* 篩選器 */}
-      <div className="flex items-center gap-4 mb-6">
-        <Label>角色篩選：</Label>
-        <Select value={roleFilter} onValueChange={(value: any) => setRoleFilter(value)}>
-          <SelectTrigger className="w-[180px]">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">全部</SelectItem>
-            <SelectItem value="teacher">老師</SelectItem>
-            <SelectItem value="assistant">助教</SelectItem>
-          </SelectContent>
-        </Select>
-        <Button variant="outline" size="sm" onClick={() => refetch()}>
-          <RefreshCw className="mr-2 h-4 w-4" />
-          重新整理
-        </Button>
+      <div className="flex items-center justify-between mb-6">
+        <div className="flex items-center gap-4">
+          <Label>角色篩選：</Label>
+          <Select value={roleFilter} onValueChange={(value: any) => setRoleFilter(value)}>
+            <SelectTrigger className="w-[180px]">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">全部</SelectItem>
+              <SelectItem value="teacher">老師</SelectItem>
+              <SelectItem value="assistant">助教</SelectItem>
+            </SelectContent>
+          </Select>
+          <Button variant="outline" size="sm" onClick={() => refetch()}>
+            <RefreshCw className="mr-2 h-4 w-4" />
+            重新整理
+          </Button>
+        </div>
+        {selectedUserIds.length > 0 && (
+          <Button 
+            variant="destructive" 
+            size="sm" 
+            onClick={() => setIsBatchDeleteDialogOpen(true)}
+          >
+            <Trash className="mr-2 h-4 w-4" />
+            批次刪除 ({selectedUserIds.length})
+          </Button>
+        )}
       </div>
 
       {/* 用戶列表 */}
@@ -176,6 +203,20 @@ export default function TeacherManagement() {
             <Table>
               <TableHeader>
                 <TableRow>
+                  <TableHead className="w-[50px]">
+                    <input
+                      type="checkbox"
+                      checked={selectedUserIds.length === data.users.length}
+                      onChange={(e) => {
+                        if (e.target.checked) {
+                          setSelectedUserIds(data.users.map(u => u.id));
+                        } else {
+                          setSelectedUserIds([]);
+                        }
+                      }}
+                      className="w-4 h-4"
+                    />
+                  </TableHead>
                   <TableHead>ID</TableHead>
                   <TableHead>姓名</TableHead>
                   <TableHead>暱稱</TableHead>
@@ -188,6 +229,20 @@ export default function TeacherManagement() {
               <TableBody>
                 {data.users.map((user) => (
                   <TableRow key={user.id}>
+                    <TableCell>
+                      <input
+                        type="checkbox"
+                        checked={selectedUserIds.includes(user.id)}
+                        onChange={(e) => {
+                          if (e.target.checked) {
+                            setSelectedUserIds([...selectedUserIds, user.id]);
+                          } else {
+                            setSelectedUserIds(selectedUserIds.filter(id => id !== user.id));
+                          }
+                        }}
+                        className="w-4 h-4"
+                      />
+                    </TableCell>
                     <TableCell>{user.id}</TableCell>
                     <TableCell>{user.name || "-"}</TableCell>
                     <TableCell>{user.nickname || "-"}</TableCell>
@@ -387,6 +442,30 @@ export default function TeacherManagement() {
             </Button>
             <Button variant="destructive" onClick={handleDelete} disabled={deleteMutation.isPending}>
               {deleteMutation.isPending ? "刪除中..." : "確認刪除"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 批次刪除對話框 */}
+      <Dialog open={isBatchDeleteDialogOpen} onOpenChange={setIsBatchDeleteDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>確認批次刪除</DialogTitle>
+            <DialogDescription>
+              您確定要刪除選中的 {selectedUserIds.length} 個用戶嗎？此操作無法復原。
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsBatchDeleteDialogOpen(false)}>
+              取消
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => batchDeleteMutation.mutate({ userIds: selectedUserIds })}
+              disabled={batchDeleteMutation.isPending}
+            >
+              {batchDeleteMutation.isPending ? "刪除中..." : "確認刪除"}
             </Button>
           </DialogFooter>
         </DialogContent>

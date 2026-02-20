@@ -1,0 +1,100 @@
+{
+  "query": "SELECT id, name, email, role, subject_category, teacher_id, student_type FROM users LIMIT 10;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, name, email, role, subject_category, teacher_id, student_type FROM users LIMIT 10;",
+  "rows": [
+    {
+      "id": "1",
+      "name": "飛翔 愛",
+      "email": "iamflashon@gmail.com",
+      "role": "admin",
+      "subject_category": "NULL",
+      "teacher_id": "NULL",
+      "student_type": "general"
+    },
+    {
+      "id": "750062",
+      "name": "小編 劉",
+      "email": "ibrainfan@gmail.com",
+      "role": "user",
+      "subject_category": "NULL",
+      "teacher_id": "NULL",
+      "student_type": "general"
+    },
+    {
+      "id": "750081",
+      "name": "Kahlen",
+      "email": "kahlen.cl@gmail.com",
+      "role": "user",
+      "subject_category": "NULL",
+      "teacher_id": "NULL",
+      "student_type": "general"
+    },
+    {
+      "id": "3780056",
+      "name": "Sandy Wu",
+      "email": "haichu.wu@gmail.com",
+      "role": "user",
+      "subject_category": "NULL",
+      "teacher_id": "NULL",
+      "student_type": "general"
+    },
+    {
+      "id": "3930565",
+      "name": "技術客服 知識達",
+      "email": "crmibrain@gmail.com",
+      "role": "user",
+      "subject_category": "NULL",
+      "teacher_id": "NULL",
+      "student_type": "general"
+    },
+    {
+      "id": "3930704",
+      "name": "teach ibrain",
+      "email": "teachibrain@gmail.com",
+      "role": "admin",
+      "subject_category": "NULL",
+      "teacher_id": "NULL",
+      "student_type": "general"
+    },
+    {
+      "id": "4112224",
+      "name": "William chen",
+      "email": "b827262@gmail.com",
+      "role": "user",
+      "subject_category": "NULL",
+      "teacher_id": "NULL",
+      "student_type": "general"
+    },
+    {
+      "id": "4980501",
+      "name": "iSRM",
+      "email": "iamsrm888@gmail.com",
+      "role": "teacher",
+      "subject_category": "NULL",
+      "teacher_id": "NULL",
+      "student_type": "general"
+    },
+    {
+      "id": "4980502",
+      "name": "Test Assistant",
+      "email": "test-assistant@example.com",
+      "role": "assistant",
+      "subject_category": "NULL",
+      "teacher_id": "NULL",
+      "student_type": "general"
+    },
+    {
+      "id": "4980503",
+      "name": "First User",
+      "email": "first@example.com",
+      "role": "teacher",
+      "subject_category": "NULL",
+      "teacher_id": "NULL",
+      "student_type": "general"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tname\temail\trole\tsubject_category\tteacher_id\tstudent_type\n1\t飛翔 愛\tiamflashon@gmail.com\tadmin\tNULL\tNULL\tgeneral\n750062\t小編 劉\tibrainfan@gmail.com\tuser\tNULL\tNULL\tgeneral\n750081\tKahlen\tkahlen.cl@gmail.com\tuser\tNULL\tNULL\tgeneral\n3780056\tSandy Wu\thaichu.wu@gmail.com\tuser\tNULL\tNULL\tgeneral\n3930565\t技術客服 知識達\tcrmibrain@gmail.com\tuser\tNULL\tNULL\tgeneral\n3930704\tteach ibrain\tteachibrain@gmail.com\tadmin\tNULL\tNULL\tgeneral\n4112224\tWilliam chen\tb827262@gmail.com\tuser\tNULL\tNULL\tgeneral\n4980501\tiSRM\tiamsrm888@gmail.com\tteacher\tNULL\tNULL\tgeneral\n4980502\tTest Assistant\ttest-assistant@example.com\tassistant\tNULL\tNULL\tgeneral\n4980503\tFirst User\tfirst@example.com\tteacher\tNULL\tNULL\tgeneral\n",
+  "stderr": "",
+  "execution_time_ms": 1561
+}
