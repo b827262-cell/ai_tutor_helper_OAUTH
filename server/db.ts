@@ -8945,3 +8945,180 @@ export async function getPointTransactions(userId: number, limit: number = 50) {
     .orderBy(desc(pointTransactions.createdAt))
     .limit(limit);
 }
+
+
+// ==================== 老師考題管理 ====================
+
+/**
+ * 創建老師專屬考題
+ */
+export async function createTeacherQuestion(data: {
+  teacherId: number;
+  question: string;
+  type: "multiple_choice" | "short_answer" | "essay";
+  options?: any;
+  correctAnswer?: string;
+  explanation?: string;
+  category?: string;
+  tags?: any;
+  difficulty?: "easy" | "medium" | "hard";
+  accessType?: "free" | "paid" | "class_only";
+  pointsRequired?: number;
+}) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  const [result] = await db.insert(questionBank).values({
+    ...data,
+    ownerType: "teacher",
+    ownerId: data.teacherId,
+    createdBy: data.teacherId,
+    status: "approved", // 老師創建的考題直接審核通過
+  });
+
+  return result.insertId;
+}
+
+/**
+ * 更新老師專屬考題
+ */
+export async function updateTeacherQuestion(
+  questionId: number,
+  teacherId: number,
+  data: {
+    question?: string;
+    type?: "multiple_choice" | "short_answer" | "essay";
+    options?: any;
+    correctAnswer?: string;
+    explanation?: string;
+    category?: string;
+    tags?: any;
+    difficulty?: "easy" | "medium" | "hard";
+    accessType?: "free" | "paid" | "class_only";
+    pointsRequired?: number;
+  }
+) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  // 檢查考題是否屬於該老師
+  const question = await db
+    .select()
+    .from(questionBank)
+    .where(
+      and(
+        eq(questionBank.id, questionId),
+        eq(questionBank.ownerType, "teacher"),
+        eq(questionBank.ownerId, teacherId)
+      )
+    )
+    .limit(1);
+
+  if (question.length === 0) {
+    throw new Error("考題不存在或無權限");
+  }
+
+  await db
+    .update(questionBank)
+    .set(data)
+    .where(eq(questionBank.id, questionId));
+}
+
+/**
+ * 刪除老師專屬考題
+ */
+export async function deleteTeacherQuestion(questionId: number, teacherId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  // 檢查考題是否屬於該老師
+  const question = await db
+    .select()
+    .from(questionBank)
+    .where(
+      and(
+        eq(questionBank.id, questionId),
+        eq(questionBank.ownerType, "teacher"),
+        eq(questionBank.ownerId, teacherId)
+      )
+    )
+    .limit(1);
+
+  if (question.length === 0) {
+    throw new Error("考題不存在或無權限");
+  }
+
+  await db.delete(questionBank).where(eq(questionBank.id, questionId));
+}
+
+/**
+ * 獲取老師的考題列表
+ */
+export async function listTeacherQuestions(
+  teacherId: number,
+  options?: {
+    category?: string;
+    accessType?: "free" | "paid" | "class_only";
+    page?: number;
+    pageSize?: number;
+  }
+) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  const page = options?.page || 1;
+  const pageSize = options?.pageSize || 20;
+  const offset = (page - 1) * pageSize;
+
+  let query = db
+    .select()
+    .from(questionBank)
+    .where(
+      and(
+        eq(questionBank.ownerType, "teacher"),
+        eq(questionBank.ownerId, teacherId)
+      )
+    );
+
+  if (options?.category) {
+    query = query.where(eq(questionBank.category, options.category));
+  }
+
+  if (options?.accessType) {
+    query = query.where(eq(questionBank.accessType, options.accessType));
+  }
+
+  const results = await query
+    .orderBy(desc(questionBank.createdAt))
+    .limit(pageSize)
+    .offset(offset);
+
+  return results;
+}
+
+/**
+ * 獲取老師考題的統計資訊
+ */
+export async function getTeacherQuestionStats(teacherId: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  const questions = await db
+    .select()
+    .from(questionBank)
+    .where(
+      and(
+        eq(questionBank.ownerType, "teacher"),
+        eq(questionBank.ownerId, teacherId)
+      )
+    );
+
+  const stats = {
+    total: questions.length,
+    free: questions.filter((q) => q.accessType === "free").length,
+    paid: questions.filter((q) => q.accessType === "paid").length,
+    classOnly: questions.filter((q) => q.accessType === "class_only").length,
+  };
+
+  return stats;
+}

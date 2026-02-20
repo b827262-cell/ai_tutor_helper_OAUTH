@@ -4863,12 +4863,18 @@ AI 沒有正確使用資料庫中檢索到的法條內容，或是 AI 自己「�
   - [x] chargePoints：充值點數（管理員）
   - [x] consumePoints：消費點數（系統自動）
   - [x] getPointTransactions：獲取點數交易記錄
-- [ ] 實作考題管理 API
-  - [ ] createTeacherQuestion：老師創建考題
-  - [ ] updateTeacherQuestion：老師更新考題
-  - [ ] deleteTeacherQuestion：老師刪除考題
-  - [ ] listTeacherQuestions：老師查看自己的考題
-  - [ ] setQuestionAccessType：設定考題訪問權限
+- [x] 實作考題管理 API
+  - [x] createTeacherQuestion：老師創建考題
+  - [x] updateTeacherQuestion：老師更新考題
+  - [x] deleteTeacherQuestion：老師刪除考題
+  - [x] listTeacherQuestions：老師查看自己的考題
+  - [x] setQuestionAccessType：設定考題訪問權限
+  - [x] getTeacherQuestionStats：獲取考題統計資訊
+- [x] 實作老師考題管理頁面
+  - [x] 創建、編輯、刪除考題
+  - [x] 設定訪問權限（免費/付費/班內生專用）
+  - [x] 設定所需點數
+  - [x] 篩選和統計功能
 - [ ] 修改考題查詢 API
   - [ ] 根據學生身分篩選考題（公開 + 老師專屬）
   - [ ] 查看付費考題時自動扣點

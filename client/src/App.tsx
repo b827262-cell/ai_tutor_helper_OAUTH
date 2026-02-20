@@ -67,6 +67,7 @@ import QuizHistory from "./pages/QuizHistory";
 import UserManagement from "./pages/UserManagement";
 import TeacherManagement from "./pages/admin/TeacherManagement";
 import StudentQuestions from "./pages/admin/StudentQuestions";
+import TeacherQuestions from "./pages/teacher/TeacherQuestions";
 import Navbar from "./components/Navbar";
 
 
@@ -127,6 +128,7 @@ function Router() {
       <Route path="/admin/users" component={UserManagement} />
       <Route path="/admin/teachers" component={TeacherManagement} />
       <Route path="/admin/student-questions" component={StudentQuestions} />
+      <Route path="/teacher/questions" component={TeacherQuestions} />
       <Route path="/credits-history" component={CreditsHistory} />
       <Route path="/admin/credits-stats" component={AdminCreditsStats} />
       <Route path="/admin/learning-materials" component={LearningMaterialsManage} />
