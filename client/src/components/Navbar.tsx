@@ -179,7 +179,11 @@ export default function Navbar() {
                 <div className="flex flex-col">
                   <span>{user.name}</span>
                   <span className="text-xs text-muted-foreground">
-                    {user.role === "admin" ? "管理員" : user.role === "teacher" ? "老師" : user.role === "assistant" ? "助教" : "學生"}
+                    {/* 優先顯示 teachingRole，如果沒有則顯示 role */}
+                    {user.teachingRole === "teacher" ? "老師" : 
+                     user.teachingRole === "assistant" ? "助教" : 
+                     user.role === "admin" ? "管理員" : 
+                     "學生"}
                   </span>
                 </div>
               </DropdownMenuLabel>

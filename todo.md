@@ -5010,3 +5010,16 @@ AI 沒有正確使用資料庫中檢索到的法條內容，或是 AI 自己「�
   - [x] TeacherManagement 頁面批次選擇功能
   - [x] 批次刪除對話框
 - [ ] 測試用戶角色顯示和批次刪除功能
+
+
+---
+
+## 🐛 Bug 修復（2026-02-20 - Navbar 角色顯示）
+
+### 問題：Navbar 顯示「學生」而不是「老師」
+- [x] 檢查 Navbar 組件的角色顯示邏輯
+- [x] 修改 Navbar 使用 teachingRole 而不是 role
+  - [x] 優先顯示 teachingRole（老師/助教）
+  - [x] 如果沒有 teachingRole 則顯示 role（管理員/學生）
+- [x] 檢查 useAuth hook 是否返回 teachingRole
+- [ ] 測試 iamsrm888@gmail.com 登入後的角色顯示
