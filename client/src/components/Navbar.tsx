@@ -1,6 +1,6 @@
 import { Link, useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
-import { Brain, Home, MessageSquare, BookOpen, Library, BarChart3, AlertCircle, LogOut, MessageCircle, GraduationCap, FileEdit, Coins } from "lucide-react";
+import { Brain, Home, MessageSquare, BookOpen, Library, BarChart3, AlertCircle, LogOut, MessageCircle, GraduationCap, FileEdit, Coins, Users } from "lucide-react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
@@ -179,7 +179,7 @@ export default function Navbar() {
                 <div className="flex flex-col">
                   <span>{user.name}</span>
                   <span className="text-xs text-muted-foreground">
-                    {user.role === "admin" ? "管理員" : "學生"}
+                    {user.role === "admin" ? "管理員" : user.role === "teacher" ? "老師" : user.role === "assistant" ? "助教" : "學生"}
                   </span>
                 </div>
               </DropdownMenuLabel>
@@ -188,6 +188,10 @@ export default function Navbar() {
                 <>
                   <DropdownMenuItem onClick={() => setLocation("/admin")}>
                     管理後台
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => setLocation("/admin/teachers")}>
+                    <Users className="w-4 h-4 mr-2" />
+                    老師管理
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
                 </>

@@ -1,0 +1,9 @@
+{
+  "query": "CREATE TABLE IF NOT EXISTS `faqs` (\n  `id` int AUTO_INCREMENT PRIMARY KEY,\n  `question` text NOT NULL,\n  `answer` text NOT NULL,\n  `category` varchar(100) NOT NULL,\n  `topic` varchar(200),\n  `tags` text,\n  `createdBy` int NOT NULL,\n  `status` enum('draft', 'published', 'archived') NOT NULL DEFAULT 'draft',\n  `viewCount` int NOT NULL DEFAULT 0,\n  `helpfulCount` int NOT NULL DEFAULT 0,\n  `createdAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,\n  `updatedAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,\n  INDEX `category_idx` (`category`),\n  INDEX `status_idx` (`status`),\n  INDEX `createdAt_idx` (`createdAt`)\n);",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute CREATE TABLE IF NOT EXISTS `faqs` (\n  `id` int AUTO_INCREMENT PRIMARY KEY,\n  `question` text NOT NULL,\n  `answer` text NOT NULL,\n  `category` varchar(100) NOT NULL,\n  `topic` varchar(200),\n  `tags` text,\n  `createdBy` int NOT NULL,\n  `status` enum('draft', 'published', 'archived') NOT NULL DEFAULT 'draft',\n  `viewCount` int NOT NULL DEFAULT 0,\n  `helpfulCount` int NOT NULL DEFAULT 0,\n  `createdAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,\n  `updatedAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,\n  INDEX `category_idx` (`category`),\n  INDEX `status_idx` (`status`),\n  INDEX `createdAt_idx` (`createdAt`)\n);",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1658
+}

@@ -4620,3 +4620,162 @@ AI 沒有正確使用資料庫中檢索到的法條內容，或是 AI 自己「�
 - [ ] 在導航選單中添加「老師管理」入口（讓管理員可以從導航選單進入）
 - [ ] 創建測試帳號（1 個老師、1 個助教）
 - [ ] 創建 checkpoint 並交付
+
+
+---
+
+## 🔥🔥🔥 最新需求（2026-02-20）：實作教師後台系統
+
+### 需求描述
+實作教師後台系統的三個核心功能：
+1. 在導航選單中添加「老師管理」入口
+2. 實作學生問題自動收集系統
+3. 實作教師專屬功能（上傳補充教材、管理 FAQ、查看學習統計）
+
+### 已完成功能
+
+#### 1. 導航選單入口和權限優化
+- [x] 在 Navbar 的管理員下拉選單中添加「老師管理」入口（/admin/teachers）
+- [x] 優化角色顯示（管理員、老師、助教、學生）
+- [x] 添加「學生問題管理」導航入口（/admin/student-questions）
+
+#### 2. 學生問題自動收集系統
+
+**資料庫 Schema：**
+- [x] 創建 student_questions 表（收集學生問題）
+  - id, user_id, question_title, question_content, source, related_question_id, conversation_id
+  - student_answer, correct_answer, category, topic, difficulty, keywords
+  - status, priority, teacher_reply, teacher_id, view_count, created_at, updated_at
+- [x] 創建 faqs 表（FAQ 管理）
+  - id, question, answer, category, tags, author_id, is_published, view_count, helpful_count
+  - created_at, updated_at
+- [x] 創建 faq_feedback 表（FAQ 回饋）
+  - id, faq_id, user_id, is_helpful, feedback_text, created_at
+
+**後端 API（studentQuestions Router）：**
+- [x] collectQuestion：收集學生問題（支援考題標記、對話記錄、手動提交）
+- [x] listQuestions：老師查看問題列表（支援分頁、篩選）
+- [x] getQuestionDetail：查看問題詳情
+- [x] replyToQuestion：老師回覆問題
+- [x] updateQuestionStatus：更新問題狀態（pending, reviewing, answered, resolved, archived）
+- [x] updateQuestionPriority：更新問題優先級（low, medium, high）
+- [x] deleteQuestion：刪除問題
+- [x] convertToFAQ：將問題轉換為 FAQ
+- [x] getQuestionStats：獲取問題統計
+
+**後端 API（faqs Router）：**
+- [x] createFAQ：創建 FAQ
+- [x] updateFAQ：更新 FAQ
+- [x] deleteFAQ：刪除 FAQ
+- [x] listFAQs：獲取 FAQ 列表（支援分頁、篩選）
+- [x] getFAQDetail：獲取 FAQ 詳情
+- [x] submitFeedback：學生提交回饋（有幫助/無幫助）
+- [x] listFeedback：老師查看回饋列表
+- [x] searchFAQs：搜尋 FAQ
+- [x] getPopularFAQs：獲取熱門 FAQ
+
+**AI 自動分類：**
+- [x] 使用 LLM 自動分析問題，提取學科分類、主題、難度、關鍵字
+- [x] 整合在 collectQuestion API 中，自動執行
+
+**前端頁面：**
+- [x] 創建學生問題管理頁面（/admin/student-questions）
+  - [x] 按狀態分類顯示（待處理、處理中、已回答、已解決、已封存）
+  - [x] 支援篩選（分類、優先級）
+  - [x] 顯示問題列表（標題、內容、分類、主題、查看次數、日期）
+  - [x] 回覆學生問題功能
+  - [x] 更新問題狀態和優先級
+  - [x] 將問題轉換為 FAQ
+
+### 待完成功能
+
+#### 3. FAQ 管理系統
+- [ ] 創建 FAQ 管理頁面（/admin/faqs）
+  - [ ] FAQ 列表顯示（標題、分類、標籤、查看次數、有幫助次數）
+  - [ ] 創建新 FAQ（問題、答案、分類、標籤）
+  - [ ] 編輯 FAQ
+  - [ ] 刪除 FAQ
+  - [ ] 發布/草稿狀態管理
+  - [ ] 查看回饋列表
+- [ ] 創建學生 FAQ 瀏覽頁面（/student/faqs）
+  - [ ] FAQ 列表顯示
+  - [ ] 分類篩選
+  - [ ] 搜尋功能
+  - [ ] 查看 FAQ 詳情
+  - [ ] 提交回饋（有幫助/無幫助）
+  - [ ] 顯示熱門 FAQ
+
+#### 4. 教材上傳功能
+- [ ] 設計教材資料庫 schema（teaching_materials 表）
+  - [ ] id, title, description, category, file_url, file_key, file_type
+  - [ ] author_id, is_public, download_count, created_at, updated_at
+- [ ] 實作教材上傳 API
+  - [ ] uploadMaterial：上傳教材檔案（PDF、Word、圖片等）
+  - [ ] listMaterials：獲取教材列表（支援分頁、篩選）
+  - [ ] getMaterialDetail：獲取教材詳情
+  - [ ] updateMaterial：更新教材資訊
+  - [ ] deleteMaterial：刪除教材
+  - [ ] downloadMaterial：下載教材
+- [ ] 創建教材管理頁面（/admin/teaching-materials）
+  - [ ] 教材列表顯示
+  - [ ] 上傳教材
+  - [ ] 編輯教材資訊
+  - [ ] 刪除教材
+  - [ ] 分類管理
+- [ ] 創建學生教材瀏覽頁面（/student/teaching-materials）
+  - [ ] 教材列表顯示
+  - [ ] 分類篩選
+  - [ ] 下載教材
+  - [ ] 預覽教材
+
+#### 5. 學習統計儀表板
+- [ ] 實作統計資料收集
+  - [ ] 學生活躍度統計（每日活躍用戶數、新增用戶數）
+  - [ ] 問題趨勢統計（每日新增問題數、已解決問題數）
+  - [ ] 熱門主題統計（問題數量最多的主題）
+  - [ ] FAQ 使用統計（查看次數、有幫助次數）
+- [ ] 創建統計儀表板頁面（/admin/learning-stats）
+  - [ ] 總覽卡片（總學生數、總問題數、已解決問題數、FAQ 數量）
+  - [ ] 問題趨勢圖表（折線圖，顯示每日新增和解決問題數）
+  - [ ] 熱門主題排行（橫條圖，顯示問題數量最多的主題）
+  - [ ] 學生活躍度圖表（折線圖，顯示每日活躍用戶數）
+  - [ ] FAQ 使用情況（表格，顯示查看次數和有幫助次數）
+
+#### 6. 學生端功能整合
+- [ ] 在考題練習頁面添加「標記問題」按鈕
+  - [ ] 標記不確定的題目
+  - [ ] 標記需要複習的題目
+  - [ ] 自動收集到學生問題系統
+- [ ] 在對話頁面添加「提交問題」功能
+  - [ ] 將對話內容提交為問題
+  - [ ] AI 自動分類
+- [ ] 在學生首頁添加 FAQ 入口
+  - [ ] 顯示熱門 FAQ
+  - [ ] 快速搜尋 FAQ
+
+#### 7. 測試和優化
+- [ ] 編寫單元測試（vitest）
+  - [ ] 學生問題收集 API 測試
+  - [ ] FAQ 管理 API 測試
+  - [ ] AI 分類功能測試
+- [ ] 前端 UI 優化
+  - [ ] 改進 toast 通知（使用 shadcn/ui toast 組件）
+  - [ ] 添加載入狀態
+  - [ ] 優化錯誤處理
+- [ ] 性能優化
+  - [ ] 添加分頁優化
+  - [ ] 添加快取機制
+  - [ ] 優化資料庫查詢
+
+### 技術細節
+- 資料庫：MySQL/TiDB
+- 後端：tRPC + Express + Drizzle ORM
+- 前端：React + TypeScript + shadcn/ui
+- AI 分類：使用 invokeLLM 函數，自動提取學科分類、主題、難度、關鍵字
+- 檔案儲存：S3（使用 storagePut 函數）
+
+### 備註
+- 目前已完成學生問題收集系統的核心功能（後端 API + 前端管理頁面）
+- FAQ 管理系統的後端 API 已完成，前端頁面待實作
+- 教材上傳功能和學習統計儀表板待實作
+- 需要在學生端頁面添加問題收集的入口（考題標記、對話提交）

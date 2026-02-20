@@ -1,0 +1,9 @@
+{
+  "query": "CREATE TABLE IF NOT EXISTS `faq_feedback` (\n  `id` int AUTO_INCREMENT PRIMARY KEY,\n  `faqId` int NOT NULL,\n  `userId` int NOT NULL,\n  `isHelpful` boolean NOT NULL,\n  `comment` text,\n  `createdAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,\n  INDEX `faqId_idx` (`faqId`),\n  INDEX `userId_idx` (`userId`)\n);",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute CREATE TABLE IF NOT EXISTS `faq_feedback` (\n  `id` int AUTO_INCREMENT PRIMARY KEY,\n  `faqId` int NOT NULL,\n  `userId` int NOT NULL,\n  `isHelpful` boolean NOT NULL,\n  `comment` text,\n  `createdAt` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,\n  INDEX `faqId_idx` (`faqId`),\n  INDEX `userId_idx` (`userId`)\n);",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1635
+}

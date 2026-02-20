@@ -148,6 +148,15 @@ import {
   InsertKnowledgeLearningSession,
   knowledgeLearningMessages,
   KnowledgeLearningMessage,
+  studentQuestions,
+  StudentQuestion,
+  InsertStudentQuestion,
+  faqs,
+  FAQ,
+  InsertFAQ,
+  faqFeedback,
+  FAQFeedback,
+  InsertFAQFeedback,
   InsertKnowledgeLearningMessage,
   creditTransactions,
   CreditTransaction,
@@ -8448,3 +8457,254 @@ export async function deleteUser(userId: number) {
 }
 
 
+
+
+// ==================== 學生問題收集系統 ====================
+
+/**
+ * 創建學生問題
+ */
+export async function createStudentQuestion(data: InsertStudentQuestion) {
+  const [result] = await db.insert(studentQuestions).values(data);
+  return result.insertId;
+}
+
+/**
+ * 獲取學生問題列表（支援分頁和篩選）
+ */
+export async function listStudentQuestions(params: {
+  page?: number;
+  pageSize?: number;
+  status?: string;
+  category?: string;
+  priority?: string;
+  userId?: number;
+}) {
+  const { page = 1, pageSize = 20, status, category, priority, userId } = params;
+  const offset = (page - 1) * pageSize;
+
+  let query = db.select().from(studentQuestions);
+
+  // 篩選條件
+  const conditions = [];
+  if (status) {
+    conditions.push(eq(studentQuestions.status, status as any));
+  }
+  if (category) {
+    conditions.push(eq(studentQuestions.category, category));
+  }
+  if (priority) {
+    conditions.push(eq(studentQuestions.priority, priority as any));
+  }
+  if (userId) {
+    conditions.push(eq(studentQuestions.userId, userId));
+  }
+
+  if (conditions.length > 0) {
+    query = query.where(and(...conditions)) as any;
+  }
+
+  // 排序和分頁
+  const results = await query
+    .orderBy(desc(studentQuestions.createdAt))
+    .limit(pageSize)
+    .offset(offset);
+
+  // 獲取總數
+  let countQuery = db.select({ count: count() }).from(studentQuestions);
+  if (conditions.length > 0) {
+    countQuery = countQuery.where(and(...conditions)) as any;
+  }
+  const [{ count: total }] = await countQuery;
+
+  return {
+    data: results,
+    total,
+    page,
+    pageSize,
+    totalPages: Math.ceil(total / pageSize),
+  };
+}
+
+/**
+ * 獲取學生問題詳情
+ */
+export async function getStudentQuestionById(id: number) {
+  const [result] = await db
+    .select()
+    .from(studentQuestions)
+    .where(eq(studentQuestions.id, id));
+  return result;
+}
+
+/**
+ * 更新學生問題
+ */
+export async function updateStudentQuestion(id: number, data: Partial<InsertStudentQuestion>) {
+  await db
+    .update(studentQuestions)
+    .set({ ...data, updatedAt: new Date() })
+    .where(eq(studentQuestions.id, id));
+}
+
+/**
+ * 刪除學生問題
+ */
+export async function deleteStudentQuestion(id: number) {
+  await db.delete(studentQuestions).where(eq(studentQuestions.id, id));
+}
+
+/**
+ * 老師回覆學生問題
+ */
+export async function replyToStudentQuestion(id: number, reply: string, repliedBy: number) {
+  await db
+    .update(studentQuestions)
+    .set({
+      teacherReply: reply,
+      repliedBy,
+      repliedAt: new Date(),
+      status: "answered",
+      updatedAt: new Date(),
+    })
+    .where(eq(studentQuestions.id, id));
+}
+
+/**
+ * 增加問題查看次數
+ */
+export async function incrementQuestionViewCount(id: number) {
+  await db
+    .update(studentQuestions)
+    .set({ viewCount: sql`${studentQuestions.viewCount} + 1` })
+    .where(eq(studentQuestions.id, id));
+}
+
+// ==================== FAQ 管理 ====================
+
+/**
+ * 創建 FAQ
+ */
+export async function createFAQ(data: InsertFAQ) {
+  const [result] = await db.insert(faqs).values(data);
+  return result.insertId;
+}
+
+/**
+ * 獲取 FAQ 列表（支援分頁和篩選）
+ */
+export async function listFAQs(params: {
+  page?: number;
+  pageSize?: number;
+  status?: string;
+  category?: string;
+}) {
+  const { page = 1, pageSize = 20, status, category } = params;
+  const offset = (page - 1) * pageSize;
+
+  let query = db.select().from(faqs);
+
+  // 篩選條件
+  const conditions = [];
+  if (status) {
+    conditions.push(eq(faqs.status, status as any));
+  }
+  if (category) {
+    conditions.push(eq(faqs.category, category));
+  }
+
+  if (conditions.length > 0) {
+    query = query.where(and(...conditions)) as any;
+  }
+
+  // 排序和分頁
+  const results = await query
+    .orderBy(desc(faqs.createdAt))
+    .limit(pageSize)
+    .offset(offset);
+
+  // 獲取總數
+  let countQuery = db.select({ count: count() }).from(faqs);
+  if (conditions.length > 0) {
+    countQuery = countQuery.where(and(...conditions)) as any;
+  }
+  const [{ count: total }] = await countQuery;
+
+  return {
+    data: results,
+    total,
+    page,
+    pageSize,
+    totalPages: Math.ceil(total / pageSize),
+  };
+}
+
+/**
+ * 獲取 FAQ 詳情
+ */
+export async function getFAQById(id: number) {
+  const [result] = await db.select().from(faqs).where(eq(faqs.id, id));
+  return result;
+}
+
+/**
+ * 更新 FAQ
+ */
+export async function updateFAQ(id: number, data: Partial<InsertFAQ>) {
+  await db
+    .update(faqs)
+    .set({ ...data, updatedAt: new Date() })
+    .where(eq(faqs.id, id));
+}
+
+/**
+ * 刪除 FAQ
+ */
+export async function deleteFAQ(id: number) {
+  await db.delete(faqs).where(eq(faqs.id, id));
+}
+
+/**
+ * 增加 FAQ 查看次數
+ */
+export async function incrementFAQViewCount(id: number) {
+  await db
+    .update(faqs)
+    .set({ viewCount: sql`${faqs.viewCount} + 1` })
+    .where(eq(faqs.id, id));
+}
+
+/**
+ * 增加 FAQ 有幫助次數
+ */
+export async function incrementFAQHelpfulCount(id: number) {
+  await db
+    .update(faqs)
+    .set({ helpfulCount: sql`${faqs.helpfulCount} + 1` })
+    .where(eq(faqs.id, id));
+}
+
+/**
+ * 提交 FAQ 回饋
+ */
+export async function submitFAQFeedback(data: InsertFAQFeedback) {
+  const [result] = await db.insert(faqFeedback).values(data);
+  
+  // 如果是有幫助的回饋，增加 helpfulCount
+  if (data.isHelpful) {
+    await incrementFAQHelpfulCount(data.faqId);
+  }
+  
+  return result.insertId;
+}
+
+/**
+ * 獲取 FAQ 回饋列表
+ */
+export async function listFAQFeedback(faqId: number) {
+  return await db
+    .select()
+    .from(faqFeedback)
+    .where(eq(faqFeedback.faqId, faqId))
+    .orderBy(desc(faqFeedback.createdAt));
+}

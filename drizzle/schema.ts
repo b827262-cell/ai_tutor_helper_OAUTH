@@ -2361,3 +2361,137 @@ export const creditTransactions = mysqlTable("credit_transactions", {
 
 export type CreditTransaction = typeof creditTransactions.$inferSelect;
 export type InsertCreditTransaction = typeof creditTransactions.$inferInsert;
+
+// ==================== 學生問題收集系統 ====================
+
+/**
+ * 學生問題收集表
+ * 收集學生在學習過程中遇到的問題，供老師查看和分析
+ */
+export const studentQuestions = mysqlTable("student_questions", {
+  id: int("id").autoincrement().primaryKey(),
+  
+  // 學生資訊
+  userId: int("userId").notNull(), // 學生 ID
+  
+  // 問題來源
+  sourceType: mysqlEnum("sourceType", ["exam_question", "conversation", "manual"]).notNull(),
+  // exam_question: 來自考題標記
+  // conversation: 來自對話記錄
+  // manual: 學生手動提交
+  
+  // 關聯資訊
+  questionId: int("questionId"), // 考題 ID（如果來源是 exam_question）
+  conversationId: int("conversationId"), // 對話 ID（如果來源是 conversation）
+  
+  // 問題內容
+  questionTitle: varchar("questionTitle", { length: 500 }).notNull(), // 問題標題（AI 自動生成或學生輸入）
+  questionContent: text("questionContent").notNull(), // 問題內容
+  studentAnswer: text("studentAnswer"), // 學生的回答或想法
+  
+  // AI 分類
+  category: varchar("category", { length: 100 }), // 學科分類（例如：微積分、線性代數）
+  topic: varchar("topic", { length: 200 }), // 主題（例如：極限、導數）
+  difficulty: mysqlEnum("difficulty", ["easy", "medium", "hard"]), // 難度
+  keywords: text("keywords"), // 關鍵字（JSON 格式）
+  
+  // 問題狀態
+  status: mysqlEnum("status", ["pending", "reviewing", "answered", "resolved", "archived"]).default("pending").notNull(),
+  // pending: 待處理
+  // reviewing: 老師正在查看
+  // answered: 已回答（FAQ 或老師回覆）
+  // resolved: 已解決
+  // archived: 已封存
+  
+  // 優先級
+  priority: mysqlEnum("priority", ["low", "medium", "high"]).default("medium").notNull(),
+  
+  // 老師回覆
+  teacherReply: text("teacherReply"), // 老師的回覆
+  repliedBy: int("repliedBy"), // 回覆者 ID（老師或助教）
+  repliedAt: timestamp("repliedAt"), // 回覆時間
+  
+  // FAQ 關聯
+  faqId: int("faqId"), // 如果這個問題被加入 FAQ，記錄 FAQ ID
+  
+  // 統計資訊
+  viewCount: int("viewCount").default(0).notNull(), // 查看次數
+  similarQuestionCount: int("similarQuestionCount").default(0).notNull(), // 類似問題數量
+  
+  // 時間戳記
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (table) => ({
+  userIdIdx: index("userId_idx").on(table.userId),
+  sourceTypeIdx: index("sourceType_idx").on(table.sourceType),
+  categoryIdx: index("category_idx").on(table.category),
+  statusIdx: index("status_idx").on(table.status),
+  priorityIdx: index("priority_idx").on(table.priority),
+  createdAtIdx: index("createdAt_idx").on(table.createdAt),
+}));
+
+export type StudentQuestion = typeof studentQuestions.$inferSelect;
+export type InsertStudentQuestion = typeof studentQuestions.$inferInsert;
+
+/**
+ * FAQ 表
+ * 儲存老師建立的常見問題解答
+ */
+export const faqs = mysqlTable("faqs", {
+  id: int("id").autoincrement().primaryKey(),
+  
+  // FAQ 內容
+  question: text("question").notNull(), // 問題
+  answer: text("answer").notNull(), // 答案
+  
+  // 分類
+  category: varchar("category", { length: 100 }).notNull(), // 學科分類
+  topic: varchar("topic", { length: 200 }), // 主題
+  tags: text("tags"), // 標籤（JSON 格式）
+  
+  // 創建者
+  createdBy: int("createdBy").notNull(), // 創建者 ID（老師或助教）
+  
+  // 狀態
+  status: mysqlEnum("status", ["draft", "published", "archived"]).default("draft").notNull(),
+  
+  // 統計資訊
+  viewCount: int("viewCount").default(0).notNull(), // 查看次數
+  helpfulCount: int("helpfulCount").default(0).notNull(), // 有幫助的次數
+  
+  // 時間戳記
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
+}, (table) => ({
+  categoryIdx: index("category_idx").on(table.category),
+  statusIdx: index("status_idx").on(table.status),
+  createdAtIdx: index("createdAt_idx").on(table.createdAt),
+}));
+
+export type FAQ = typeof faqs.$inferSelect;
+export type InsertFAQ = typeof faqs.$inferInsert;
+
+/**
+ * FAQ 回饋表
+ * 學生對 FAQ 的回饋（是否有幫助、評論）
+ */
+export const faqFeedback = mysqlTable("faq_feedback", {
+  id: int("id").autoincrement().primaryKey(),
+  
+  // 關聯
+  faqId: int("faqId").notNull(), // FAQ ID
+  userId: int("userId").notNull(), // 學生 ID
+  
+  // 回饋
+  isHelpful: boolean("isHelpful").notNull(), // 是否有幫助
+  comment: text("comment"), // 評論
+  
+  // 時間戳記
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (table) => ({
+  faqIdIdx: index("faqId_idx").on(table.faqId),
+  userIdIdx: index("userId_idx").on(table.userId),
+}));
+
+export type FAQFeedback = typeof faqFeedback.$inferSelect;
+export type InsertFAQFeedback = typeof faqFeedback.$inferInsert;
