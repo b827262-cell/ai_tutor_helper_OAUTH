@@ -1,0 +1,9 @@
+{
+  "query": "ALTER TABLE users \nADD COLUMN subject_category VARCHAR(100) COMMENT '考科分類（如法律、商學、理工）',\nADD COLUMN teacher_id INT COMMENT '所屬老師ID',\nADD COLUMN student_type ENUM('general', 'class_member') DEFAULT 'general' COMMENT '學生類型（一般生/班內生）';",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute ALTER TABLE users \nADD COLUMN subject_category VARCHAR(100) COMMENT '考科分類（如法律、商學、理工）',\nADD COLUMN teacher_id INT COMMENT '所屬老師ID',\nADD COLUMN student_type ENUM('general', 'class_member') DEFAULT 'general' COMMENT '學生類型（一般生/班內生）';",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 2732
+}

@@ -281,10 +281,15 @@ export const users = mysqlTable("users", {
   subscriptionPlan: mysqlEnum("subscriptionPlan", ["free", "standard", "premium"]).default("free").notNull(),
   subscriptionExpiresAt: timestamp("subscriptionExpiresAt"),
   
-  // 點u6578系u7d71
-  credits: int("credits").default(0).notNull(), // 點u6578餘額（舊u7248，保留以便u76f8容）
-  permanentCredits: int("permanent_credits").default(0).notNull(), // 永久點u6578（首次贈點 + 管理者加點）
-  dailyCredits: int("daily_credits").default(10).notNull(), // 每u65e5點u6578（每u5929凌u6668 12:00 重u7f6e為 10）
+   // 點數系統
+  credits: int("credits").default(0).notNull(), // 點數餘額（舊版，保留以便相容）
+  permanentCredits: int("permanent_credits").default(0).notNull(), // 永久點數（首次贈點 + 管理者加點）
+  dailyCredits: int("daily_credits").default(10).notNull(), // 每日點數（每天凌晨 12:00 重置為 10）
+  
+  // 教師後台系統（多層級權限）
+  subjectCategory: varchar("subject_category", { length: 100 }), // 考科分類（如「法律」、「商學」、「理工」）
+  teacherId: int("teacher_id"), // 所屬老師 ID
+  studentType: mysqlEnum("student_type", ["general", "class_member"]).default("general"), // 學生類型（一般生/班內生）每u65e5點u6578（每u5929凌u6668 12:00 重u7f6e為 10）
   
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
@@ -2495,3 +2500,27 @@ export const faqFeedback = mysqlTable("faq_feedback", {
 
 export type FAQFeedback = typeof faqFeedback.$inferSelect;
 export type InsertFAQFeedback = typeof faqFeedback.$inferInsert;
+
+/**
+ * 考科分類管理表
+ * 管理系統中的考科分類（如法律、商學、理工）
+ */
+export const subjectCategories = mysqlTable("subject_categories", {
+  id: int("id").autoincrement().primaryKey(),
+  
+  // 考科資訊
+  name: varchar("name", { length: 100 }).notNull(), // 考科名稱（如「法律」、「商學」、「理工」）
+  description: text("description"), // 考科描述
+  
+  // 狀態
+  isActive: boolean("is_active").default(true).notNull(), // 是否啟用
+  
+  // 時間戳記
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().onUpdateNow().notNull(),
+}, (table) => ({
+  nameIdx: index("name_idx").on(table.name),
+}));
+
+export type SubjectCategory = typeof subjectCategories.$inferSelect;
+export type InsertSubjectCategory = typeof subjectCategories.$inferInsert;

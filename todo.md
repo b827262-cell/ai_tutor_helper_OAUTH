@@ -4779,3 +4779,202 @@ AI 沒有正確使用資料庫中檢索到的法條內容，或是 AI 自己「�
 - FAQ 管理系統的後端 API 已完成，前端頁面待實作
 - 教材上傳功能和學習統計儀表板待實作
 - 需要在學生端頁面添加問題收集的入口（考題標記、對話提交）
+
+
+---
+
+## 🔥🔥🔥🔥🔥 最新需求（2026-02-20）：實作多層級教師後台系統
+
+### 需求描述
+實作完整的多層級教師後台系統，包含權限分層、考題分類、點數扣點機制、學習資料分層、助教補充功能。
+
+### 核心功能
+
+#### 1. 多層級權限系統
+- **管理員**：完整權限，可管理所有內容
+- **老師**：
+  - 管理自己的考題（出題、編輯、刪除）
+  - 管理自己的學習資料（上傳、編輯、刪除）
+  - 查看學生問題（僅限自己的學生）
+  - 設定考題和資料的訪問權限（一般生/班內生）
+- **助教**：
+  - 查看學生問題
+  - 檢視 AI 回答是否正確
+  - 補充 AI 回答（富文本 + LaTeX + 圖片）
+- **學生**：
+  - 根據考科身分看到對應內容
+  - 根據所屬老師看到專屬資料
+  - 根據身分（一般生/班內生）看到對應考題
+
+#### 2. 考題分類系統
+- **公開國考題**：所有學生可見，免費
+- **老師出題**：
+  - **一般生**：需要點數（付費）
+  - **班內生**：免費或優惠
+- 點數扣點機制：
+  - 學生查看付費考題時自動扣點
+  - 點數不足時提示充值
+  - 記錄點數消費歷史
+
+#### 3. 學習資料分層
+- **公開資料**：系統提供，所有學生可見
+- **老師專屬資料**：
+  - 老師上傳補充資料
+  - 僅限該老師的學生查看
+  - 學生截圖和問題自動收集
+  - 老師可查看專屬問題列表
+
+#### 4. 助教補充功能
+- 查看學生問題和 AI 回答
+- 補充 AI 回答（如果 AI 回答不正確或不完整）
+- 支援富文本編輯器（Tiptap）
+- 支援 LaTeX 數學公式
+- 支援圖片上傳
+
+### 實作步驟
+
+#### 階段 1：完善權限系統和考科分類
+- [x] 修改 users 表 schema
+  - [x] 添加 subject_category 欄位（考科分類，如「法律」、「商學」、「理工」）
+  - [x] 添加 teacher_id 欄位（所屬老師 ID）
+  - [x] 添加 student_type 欄位（一般生/班內生）
+- [x] 實作權限檢查中介層
+  - [x] teacherProcedure：檢查是否為老師角色
+  - [x] assistantProcedure：檢查是否為助教角色
+  - [x] teacherOrAssistantProcedure：檢查是否為老師或助教
+- [x] 實作考科管理 API
+  - [x] listSubjectCategories：獲取考科列表
+  - [x] createSubjectCategory：創建考科（管理員）
+  - [x] updateSubjectCategory：更新考科（管理員）
+  - [x] deleteSubjectCategory：刪除考科（管理員）
+
+#### 階段 2：實作考題分類系統和點數扣點機制
+- [ ] 修改 questions 表 schema
+  - [ ] 添加 owner_type 欄位（public, teacher）
+  - [ ] 添加 owner_id 欄位（老師 ID）
+  - [ ] 添加 access_type 欄位（free, paid, class_only）
+  - [ ] 添加 points_required 欄位（所需點數）
+- [ ] 創建 user_points 表（用戶點數）
+  - [ ] user_id, points, created_at, updated_at
+- [ ] 創建 point_transactions 表（點數交易記錄）
+  - [ ] user_id, amount, type（charge, consume, refund）, description, created_at
+- [ ] 實作點數管理 API
+  - [ ] getUserPoints：獲取用戶點數
+  - [ ] chargePoints：充值點數（管理員）
+  - [ ] consumePoints：消費點數（系統自動）
+  - [ ] getPointTransactions：獲取點數交易記錄
+- [ ] 實作考題管理 API
+  - [ ] createTeacherQuestion：老師創建考題
+  - [ ] updateTeacherQuestion：老師更新考題
+  - [ ] deleteTeacherQuestion：老師刪除考題
+  - [ ] listTeacherQuestions：老師查看自己的考題
+  - [ ] setQuestionAccessType：設定考題訪問權限
+- [ ] 修改考題查詢 API
+  - [ ] 根據學生身分篩選考題（公開 + 老師專屬）
+  - [ ] 查看付費考題時自動扣點
+  - [ ] 點數不足時返回錯誤
+
+#### 階段 3：實作學習資料分層和學生問題收集
+- [ ] 修改 learning_materials 表 schema
+  - [ ] 添加 owner_type 欄位（public, teacher）
+  - [ ] 添加 owner_id 欄位（老師 ID）
+  - [ ] 添加 access_type 欄位（free, paid, class_only）
+  - [ ] 添加 points_required 欄位（所需點數）
+- [ ] 修改 learning_conversations 表 schema
+  - [ ] 添加 teacher_id 欄位（關聯的老師 ID）
+  - [ ] 添加 is_teacher_visible 欄位（是否對老師可見）
+- [ ] 實作學習資料管理 API
+  - [ ] createTeacherMaterial：老師上傳學習資料
+  - [ ] updateTeacherMaterial：老師更新學習資料
+  - [ ] deleteTeacherMaterial：老師刪除學習資料
+  - [ ] listTeacherMaterials：老師查看自己的學習資料
+  - [ ] setMaterialAccessType：設定學習資料訪問權限
+- [ ] 修改學習資料查詢 API
+  - [ ] 根據學生身分篩選學習資料（公開 + 老師專屬）
+  - [ ] 查看付費學習資料時自動扣點
+- [ ] 實作學生問題收集 API
+  - [ ] collectStudentQuestion：收集學生問題（截圖 + 對話）
+  - [ ] listTeacherStudentQuestions：老師查看學生問題（僅限自己的學生）
+  - [ ] getStudentQuestionDetail：查看學生問題詳情
+
+#### 階段 4：實作助教補充功能
+- [ ] 修改 student_questions 表 schema
+  - [ ] 添加 assistant_reply 欄位（助教補充）
+  - [ ] 添加 assistant_id 欄位（助教 ID）
+  - [ ] 添加 assistant_reply_images 欄位（助教上傳的圖片，JSON 格式）
+  - [ ] 添加 assistant_reply_created_at 欄位（助教補充時間）
+- [ ] 安裝富文本編輯器套件
+  - [ ] 安裝 @tiptap/react, @tiptap/starter-kit
+  - [ ] 安裝 @tiptap/extension-image
+  - [ ] 安裝 katex（LaTeX 支援）
+- [ ] 創建富文本編輯器組件
+  - [ ] RichTextEditor.tsx（基於 Tiptap）
+  - [ ] 支援粗體、斜體、列表、標題等基本格式
+  - [ ] 支援 LaTeX 數學公式（使用 KaTeX）
+  - [ ] 支援圖片上傳（使用 storagePut）
+- [ ] 實作助教補充 API
+  - [ ] addAssistantReply：助教補充 AI 回答
+  - [ ] updateAssistantReply：助教更新補充內容
+  - [ ] deleteAssistantReply：助教刪除補充內容
+- [ ] 創建助教補充頁面
+  - [ ] 顯示學生問題和 AI 回答
+  - [ ] 顯示富文本編輯器
+  - [ ] 支援圖片上傳
+  - [ ] 支援 LaTeX 預覽
+
+#### 階段 5：修改智能專區和考題查詢邏輯
+- [ ] 修改智能專區（StudentPortal.tsx）
+  - [ ] 添加「公開國考題」卡片
+  - [ ] 添加「老師專屬考題」卡片（僅限有老師的學生）
+  - [ ] 添加「公開學習資料」卡片
+  - [ ] 添加「老師專屬學習資料」卡片（僅限有老師的學生）
+- [ ] 修改考題練習頁面（ExamPractice.tsx）
+  - [ ] 根據學生身分篩選考題
+  - [ ] 顯示考題來源（公開/老師專屬）
+  - [ ] 查看付費考題時自動扣點
+  - [ ] 點數不足時顯示充值提示
+- [ ] 修改學習資料頁面（LearningMaterialsList.tsx）
+  - [ ] 根據學生身分篩選學習資料
+  - [ ] 顯示學習資料來源（公開/老師專屬）
+  - [ ] 查看付費學習資料時自動扣點
+- [ ] 創建老師考題管理頁面（/teacher/questions）
+  - [ ] 顯示老師自己的考題列表
+  - [ ] 創建新考題
+  - [ ] 編輯考題
+  - [ ] 刪除考題
+  - [ ] 設定訪問權限（一般生/班內生）
+  - [ ] 設定所需點數
+- [ ] 創建老師學習資料管理頁面（/teacher/materials）
+  - [ ] 顯示老師自己的學習資料列表
+  - [ ] 上傳新學習資料
+  - [ ] 編輯學習資料
+  - [ ] 刪除學習資料
+  - [ ] 設定訪問權限（一般生/班內生）
+  - [ ] 設定所需點數
+- [ ] 創建老師學生問題頁面（/teacher/student-questions）
+  - [ ] 顯示學生問題列表（僅限自己的學生）
+  - [ ] 查看學生截圖和對話記錄
+  - [ ] 回覆學生問題
+
+#### 階段 6：測試驗證並交付結果
+- [ ] 測試權限系統（管理員、老師、助教、學生）
+- [ ] 測試考題分類和點數扣點機制
+- [ ] 測試學習資料分層和學生問題收集
+- [ ] 測試助教補充功能（富文本 + LaTeX + 圖片）
+- [ ] 測試智能專區和考題查詢邏輯
+- [ ] 創建 checkpoint 並交付
+
+### 技術細節
+- 資料庫：MySQL/TiDB
+- 後端：tRPC + Express + Drizzle ORM
+- 前端：React + TypeScript + shadcn/ui
+- 富文本編輯器：Tiptap + KaTeX
+- 圖片上傳：S3（使用 storagePut 函數）
+
+### 預期效果
+- ✅ 完整的多層級權限系統（管理員、老師、助教、學生）
+- ✅ 考題分類系統（公開/老師專屬，一般生/班內生）
+- ✅ 點數扣點機制（付費考題和學習資料）
+- ✅ 學習資料分層（公開/老師專屬）
+- ✅ 學生問題自動收集（截圖 + 對話）
+- ✅ 助教補充功能（富文本 + LaTeX + 圖片）

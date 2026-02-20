@@ -43,6 +43,7 @@ import { learningResourcesRouter } from "./routers/learningResources";
 import { userManagementRouter } from "./routers/userManagement";
 import { studentQuestionsRouter } from "./routers/studentQuestions";
 import { faqsRouter } from "./routers/faqs";
+import { subjectCategoriesRouter } from "./routers/subjectCategories";
 import { parseQuestionsFromJson, isValidQuestionJson, extractTitleFromJson } from "./jsonQuestionParser";
 
 // ==================== 輔助函數 ====================
@@ -132,6 +133,7 @@ export const appRouter = router({
   userManagement: userManagementRouter,
   studentQuestions: studentQuestionsRouter,
   faqs: faqsRouter,
+  subjectCategories: subjectCategoriesRouter,
   system: systemRouter,
   
   auth: router({

@@ -161,6 +161,9 @@ import {
   creditTransactions,
   CreditTransaction,
   InsertCreditTransaction,
+  subjectCategories,
+  SubjectCategory,
+  InsertSubjectCategory,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 
@@ -8707,4 +8710,89 @@ export async function listFAQFeedback(faqId: number) {
     .from(faqFeedback)
     .where(eq(faqFeedback.faqId, faqId))
     .orderBy(desc(faqFeedback.createdAt));
+}
+
+
+// ==================== 考科分類管理 ====================
+
+/**
+ * 獲取所有考科分類
+ */
+export async function listSubjectCategories(isActive?: boolean) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  const conditions = [];
+  if (isActive !== undefined) {
+    conditions.push(eq(subjectCategories.isActive, isActive));
+  }
+
+  return await db
+    .select()
+    .from(subjectCategories)
+    .where(conditions.length > 0 ? and(...conditions) : undefined)
+    .orderBy(subjectCategories.name);
+}
+
+/**
+ * 根據 ID 獲取考科分類
+ */
+export async function getSubjectCategoryById(id: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  const results = await db
+    .select()
+    .from(subjectCategories)
+    .where(eq(subjectCategories.id, id))
+    .limit(1);
+
+  return results[0] || null;
+}
+
+/**
+ * 創建考科分類
+ */
+export async function createSubjectCategory(data: {
+  name: string;
+  description?: string;
+  isActive?: boolean;
+}) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  const [result] = await db
+    .insert(subjectCategories)
+    .values(data);
+
+  return result.insertId;
+}
+
+/**
+ * 更新考科分類
+ */
+export async function updateSubjectCategory(id: number, data: {
+  name?: string;
+  description?: string;
+  isActive?: boolean;
+}) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  await db
+    .update(subjectCategories)
+    .set(data)
+    .where(eq(subjectCategories.id, id));
+}
+
+/**
+ * 刪除考科分類
+ */
+export async function deleteSubjectCategory(id: number) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  await db
+    .delete(subjectCategories)
+    .where(eq(subjectCategories.id, id));
 }
