@@ -44,3 +44,39 @@ export const adminProcedure = t.procedure.use(
     });
   }),
 );
+
+// 教師權限（管理員、老師、助教都可以訪問）
+export const teacherProcedure = t.procedure.use(
+  t.middleware(async opts => {
+    const { ctx, next } = opts;
+
+    if (!ctx.user || !['admin', 'teacher', 'assistant'].includes(ctx.user.role)) {
+      throw new TRPCError({ code: "FORBIDDEN", message: "您沒有權限訪問此功能，僅限教師和助教使用" });
+    }
+
+    return next({
+      ctx: {
+        ...ctx,
+        user: ctx.user,
+      },
+    });
+  }),
+);
+
+// 助教權限（管理員和助教可以訪問）
+export const assistantProcedure = t.procedure.use(
+  t.middleware(async opts => {
+    const { ctx, next } = opts;
+
+    if (!ctx.user || !['admin', 'assistant'].includes(ctx.user.role)) {
+      throw new TRPCError({ code: "FORBIDDEN", message: "您沒有權限訪問此功能，僅限助教使用" });
+    }
+
+    return next({
+      ctx: {
+        ...ctx,
+        user: ctx.user,
+      },
+    });
+  }),
+);

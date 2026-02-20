@@ -8440,4 +8440,11 @@ export async function batchDeleteUsers(userIds: number[]) {
   console.log(`[batchDeleteUsers] 成功刪除 ${userIds.length} 個用戶`);
 }
 
+/**
+ * 刪除單一用戶
+ */
+export async function deleteUser(userId: number) {
+  return batchDeleteUsers([userId]);
+}
+
 

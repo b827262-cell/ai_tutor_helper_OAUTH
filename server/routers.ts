@@ -3,7 +3,7 @@ import crypto from "crypto";
 import { COOKIE_NAME } from "@shared/const";
 import { getSessionCookieOptions } from "./_core/cookies";
 import { systemRouter } from "./_core/systemRouter";
-import { router, publicProcedure, protectedProcedure, TRPCError } from "./_core/trpc";
+import { router, publicProcedure, protectedProcedure, adminProcedure, teacherProcedure, assistantProcedure, TRPCError } from "./_core/trpc";
 import { fileURLToPath } from "url";
 import { dirname } from "path";
 import { learningMaterialsRouter, learningNotesRouter } from "./learningMaterials";
@@ -40,6 +40,7 @@ import { examDownloaderRouter } from "./examDownloader";
 import { requirePermission, requireAnyPermission, hasPermission } from "./permissions";
 import { ibrainPackageRouter } from "./routers/ibrainPackage";
 import { learningResourcesRouter } from "./routers/learningResources";
+import { userManagementRouter } from "./routers/userManagement";
 import { parseQuestionsFromJson, isValidQuestionJson, extractTitleFromJson } from "./jsonQuestionParser";
 
 // ==================== 輔助函數 ====================
@@ -126,6 +127,7 @@ function simplifyExamTitle(fullTitle: string): string {
 }
 
 export const appRouter = router({
+  userManagement: userManagementRouter,
   system: systemRouter,
   
   auth: router({
