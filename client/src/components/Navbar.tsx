@@ -188,6 +188,34 @@ export default function Navbar() {
                 </div>
               </DropdownMenuLabel>
               <DropdownMenuSeparator />
+              
+              {/* 老師專屬導航 */}
+              {user.teachingRole === "teacher" && (
+                <>
+                  <DropdownMenuItem onClick={() => setLocation("/teacher/questions")}>
+                    <FileEdit className="w-4 h-4 mr-2" />
+                    我的考題
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => setLocation("/admin/student-questions")}>
+                    <MessageSquare className="w-4 h-4 mr-2" />
+                    學生問題
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                </>
+              )}
+              
+              {/* 助教專屬導航 */}
+              {user.teachingRole === "assistant" && (
+                <>
+                  <DropdownMenuItem onClick={() => setLocation("/admin/student-questions")}>
+                    <MessageSquare className="w-4 h-4 mr-2" />
+                    學生問題
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                </>
+              )}
+              
+              {/* 管理員專屬導航 */}
               {user.role === "admin" && (
                 <>
                   <DropdownMenuItem onClick={() => setLocation("/admin")}>

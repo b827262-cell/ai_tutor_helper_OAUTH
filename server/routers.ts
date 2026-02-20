@@ -4507,7 +4507,7 @@ ${answerTextContent}
         return { success: true, count: input.questions.length };
       }),
 
-    // 獲取題目列表
+    // 獲取題目列表（根據學生身分篩選）
     listQuestions: protectedProcedure
       .input(z.object({
         category: z.string().optional(),
@@ -4517,15 +4517,51 @@ ${answerTextContent}
         status: z.enum(["pending", "approved", "rejected"]).optional(),
       }))
       .query(async ({ ctx, input }) => {
-        // 檢查是否為 admin
-        if (ctx.user.role !== "admin") {
-          throw new Error("僅限管理員使用");
+        // 管理員可以查看所有考題
+        if (ctx.user.role === "admin") {
+          return db.listQuestionsFromBank(input);
         }
 
-        return db.listQuestionsFromBank(input);
+        // 學生只能查看已批准的考題
+        const filters = {
+          ...input,
+          status: "approved" as const,
+        };
+
+        // 獲取所有符合條件的考題
+        const allQuestions = await db.listQuestionsFromBank(filters);
+
+        // 根據學生身分篩選考題
+        const filteredQuestions = allQuestions.filter(q => {
+          // 公開考題（ownerType === 'public'）：所有學生可見
+          if (q.ownerType === "public") {
+            return true;
+          }
+
+          // 老師專屬考題（ownerType === 'teacher'）：需要檢查訪問權限
+          if (q.ownerType === "teacher") {
+            // 檢查是否為該老師的學生
+            if (ctx.user.teacherId !== q.ownerId) {
+              return false;
+            }
+
+            // 檢查訪問權限
+            if (q.accessType === "class_only") {
+              // 班內生專用：只有 studentType === 'class' 的學生可見
+              return ctx.user.studentType === "class";
+            }
+
+            // free 或 paid：所有該老師的學生可見
+            return true;
+          }
+
+          return false;
+        });
+
+        return filteredQuestions;
       }),
 
-    // 獲取題目詳情
+    // 獲取題目詳情（管理員專用）
     getQuestion: protectedProcedure
       .input(z.object({ id: z.number() }))
       .query(async ({ ctx, input }) => {
@@ -4535,6 +4571,48 @@ ${answerTextContent}
         }
 
         return db.getQuestionBankById(input.id);
+      }),
+
+    // 學生查看考題（自動扣點）
+    viewQuestion: protectedProcedure
+      .input(z.object({ id: z.number() }))
+      .mutation(async ({ ctx, input }) => {
+        // 獲取考題詳情
+        const question = await db.getQuestionBankById(input.id);
+        if (!question) {
+          throw new Error("考題不存在");
+        }
+
+        // 檢查訪問權限
+        if (question.ownerType === "teacher") {
+          // 檢查是否為該老師的學生
+          if (ctx.user.teacherId !== question.ownerId) {
+            throw new Error("無權查看此考題");
+          }
+
+          // 檢查班內生權限
+          if (question.accessType === "class_only" && ctx.user.studentType !== "class") {
+            throw new Error("此考題僅限班內生查看");
+          }
+
+          // 檢查是否需要扣點
+          if (question.accessType === "paid" && question.pointsRequired > 0) {
+            // 獲取用戶點數
+            const userPoints = await db.getUserPoints(ctx.user.id);
+            if (!userPoints || userPoints.points < question.pointsRequired) {
+              throw new Error(`點數不足，需要 ${question.pointsRequired} 點，當前僅有 ${userPoints?.points || 0} 點`);
+            }
+
+            // 扣點
+            await db.consumePoints(
+              ctx.user.id,
+              question.pointsRequired,
+              `查看付費考題：${question.question.substring(0, 50)}...`
+            );
+          }
+        }
+
+        return question;
       }),
 
     // 更新題目

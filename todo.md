@@ -5023,3 +5023,62 @@ AI 沒有正確使用資料庫中檢索到的法條內容，或是 AI 自己「�
   - [x] 如果沒有 teachingRole 則顯示 role（管理員/學生）
 - [x] 檢查 useAuth hook 是否返回 teachingRole
 - [ ] 測試 iamsrm888@gmail.com 登入後的角色顯示
+
+
+---
+
+## 📋 新任務（2026-02-20 - 老師專屬導航和考題查詢邏輯）
+
+### 階段 1：添加老師專屬導航入口
+- [x] 在 Navbar 中添加老師專屬下拉選單
+  - [x] 「我的考題」入口（連結到 /teacher/questions）
+  - [x] 「學生問題」入口（連結到 /admin/student-questions）
+  - [ ] 「我的教材」入口（待實作）
+- [x] 在 Navbar 中添加助教專屬下拉選單
+  - [x] 「學生問題」入口（連結到 /admin/student-questions）
+  - [ ] 「問題審核」入口（待實作）
+
+### 階段 2：修改考題查詢邏輯
+- [x] 修改 questionBank.listQuestions API
+  - [x] 根據學生的 subjectCategory 篩選考題
+  - [x] 根據學生的 teacherId 篩選老師專屬考題
+  - [x] 根據學生的 studentType 篩選訪問權限（一般生/班內生）
+- [x] 添加 questionBank.viewQuestion API
+  - [x] 檢查訪問權限
+  - [x] 查看付費考題時自動扣點
+  - [x] 點數不足時拋絕查看
+- [ ] 修改前端考題練習頁面
+  - [ ] 顯示考題的訪問類型（免費/付費/班內生專用）
+  - [ ] 顯示所需點數
+  - [ ] 使用 viewQuestion API 查看考題（自動扣點）
+
+### 階段 3：實作學習資料分層系統
+- [ ] 修改 learning_materials 表 schema
+  - [ ] 添加 ownerType 欄位（public, teacher）
+  - [ ] 添加 ownerId 欄位（老師 ID）
+  - [ ] 添加 accessType 欄位（free, paid, class_only）
+  - [ ] 添加 pointsRequired 欄位（所需點數）
+- [ ] 實作老師教材管理 API
+  - [ ] uploadMaterial：老師上傳教材
+  - [ ] listMyMaterials：老師查看自己的教材
+  - [ ] updateMaterial：老師更新教材
+  - [ ] deleteMaterial：老師刪除教材
+- [ ] 實作老師教材管理頁面
+  - [ ] 上傳教材（支援 PDF、圖片、影片）
+  - [ ] 設定訪問權限（免費/付費/班內生專用）
+  - [ ] 設定所需點數
+  - [ ] 教材列表和管理
+
+### 階段 4：實作助教補充功能
+- [ ] 在 student_questions 表添加助教補充欄位
+  - [ ] assistantReply：助教補充內容
+  - [ ] assistantReplyImages：助教上傳的圖片
+  - [ ] assistantId：助教 ID
+- [ ] 實作富文本編輯器
+  - [ ] 整合 Tiptap 編輯器
+  - [ ] 支援 LaTeX 公式
+  - [ ] 支援圖片上傳
+- [ ] 修改學生問題管理頁面
+  - [ ] 添加助教補充區域
+  - [ ] 富文本編輯器
+  - [ ] 圖片上傳功能
