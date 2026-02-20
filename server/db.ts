@@ -164,6 +164,12 @@ import {
   subjectCategories,
   SubjectCategory,
   InsertSubjectCategory,
+  userPoints,
+  UserPoints,
+  InsertUserPoints,
+  pointTransactions,
+  PointTransaction,
+  InsertPointTransaction,
 } from "../drizzle/schema";
 import { ENV } from "./_core/env";
 
@@ -8795,4 +8801,147 @@ export async function deleteSubjectCategory(id: number) {
   await db
     .delete(subjectCategories)
     .where(eq(subjectCategories.id, id));
+}
+
+
+// ==================== 點數管理 ====================
+
+/**
+ * 獲取用戶點數
+ */
+export async function getUserPoints(userId: number): Promise<number> {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  const results = await db
+    .select()
+    .from(userPoints)
+    .where(eq(userPoints.userId, userId))
+    .limit(1);
+
+  return results[0]?.points || 0;
+}
+
+/**
+ * 初始化用戶點數（如果不存在）
+ */
+export async function initializeUserPoints(userId: number, initialPoints: number = 100) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  await db
+    .insert(userPoints)
+    .values({ userId, points: initialPoints })
+    .onDuplicateKeyUpdate({ set: {} }); // 如果已存在則不更新
+}
+
+/**
+ * 充值點數（管理員操作）
+ */
+export async function chargePoints(userId: number, amount: number, description?: string) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  // 更新用戶點數
+  await db
+    .insert(userPoints)
+    .values({ userId, points: amount })
+    .onDuplicateKeyUpdate({
+      set: { points: sql`${userPoints.points} + ${amount}` },
+    });
+
+  // 記錄交易
+  await db.insert(pointTransactions).values({
+    userId,
+    amount,
+    type: "charge",
+    description: description || "管理員充值",
+  });
+
+  return await getUserPoints(userId);
+}
+
+/**
+ * 消費點數（系統自動）
+ */
+export async function consumePoints(
+  userId: number,
+  amount: number,
+  relatedId?: number,
+  relatedType?: string,
+  description?: string
+) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  // 檢查點數是否足夠
+  const currentPoints = await getUserPoints(userId);
+  if (currentPoints < amount) {
+    throw new Error("點數不足");
+  }
+
+  // 扣除點數
+  await db
+    .update(userPoints)
+    .set({ points: sql`${userPoints.points} - ${amount}` })
+    .where(eq(userPoints.userId, userId));
+
+  // 記錄交易
+  await db.insert(pointTransactions).values({
+    userId,
+    amount: -amount,
+    type: "consume",
+    description: description || "消費點數",
+    relatedId,
+    relatedType,
+  });
+
+  return await getUserPoints(userId);
+}
+
+/**
+ * 退款點數
+ */
+export async function refundPoints(
+  userId: number,
+  amount: number,
+  relatedId?: number,
+  relatedType?: string,
+  description?: string
+) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  // 退還點數
+  await db
+    .update(userPoints)
+    .set({ points: sql`${userPoints.points} + ${amount}` })
+    .where(eq(userPoints.userId, userId));
+
+  // 記錄交易
+  await db.insert(pointTransactions).values({
+    userId,
+    amount,
+    type: "refund",
+    description: description || "退款",
+    relatedId,
+    relatedType,
+  });
+
+  return await getUserPoints(userId);
+}
+
+/**
+ * 獲取點數交易記錄
+ */
+export async function getPointTransactions(userId: number, limit: number = 50) {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+
+  return await db
+    .select()
+    .from(pointTransactions)
+    .where(eq(pointTransactions.userId, userId))
+    .orderBy(desc(pointTransactions.createdAt))
+    .limit(limit);
 }

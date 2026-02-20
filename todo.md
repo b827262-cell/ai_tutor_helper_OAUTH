@@ -4849,20 +4849,20 @@ AI 沒有正確使用資料庫中檢索到的法條內容，或是 AI 自己「�
   - [x] deleteSubjectCategory：刪除考科（管理員）
 
 #### 階段 2：實作考題分類系統和點數扣點機制
-- [ ] 修改 questions 表 schema
-  - [ ] 添加 owner_type 欄位（public, teacher）
-  - [ ] 添加 owner_id 欄位（老師 ID）
-  - [ ] 添加 access_type 欄位（free, paid, class_only）
-  - [ ] 添加 points_required 欄位（所需點數）
-- [ ] 創建 user_points 表（用戶點數）
-  - [ ] user_id, points, created_at, updated_at
-- [ ] 創建 point_transactions 表（點數交易記錄）
-  - [ ] user_id, amount, type（charge, consume, refund）, description, created_at
-- [ ] 實作點數管理 API
-  - [ ] getUserPoints：獲取用戶點數
-  - [ ] chargePoints：充值點數（管理員）
-  - [ ] consumePoints：消費點數（系統自動）
-  - [ ] getPointTransactions：獲取點數交易記錄
+- [x] 修改 questions 表 schema
+  - [x] 添加 owner_type 欄位（public, teacher）
+  - [x] 添加 owner_id 欄位（老師 ID）
+  - [x] 添加 access_type 欄位（free, paid, class_only）
+  - [x] 添加 points_required 欄位（所需點數）
+- [x] 創建 user_points 表（用戶點數）
+  - [x] user_id, points, created_at, updated_at
+- [x] 創建 point_transactions 表（點數交易記錄）
+  - [x] user_id, amount, type（charge, consume, refund）, description, created_at
+- [x] 實作點數管理 API
+  - [x] getUserPoints：獲取用戶點數
+  - [x] chargePoints：充值點數（管理員）
+  - [x] consumePoints：消費點數（系統自動）
+  - [x] getPointTransactions：獲取點數交易記錄
 - [ ] 實作考題管理 API
   - [ ] createTeacherQuestion：老師創建考題
   - [ ] updateTeacherQuestion：老師更新考題

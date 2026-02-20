@@ -1,0 +1,9 @@
+{
+  "query": "ALTER TABLE question_bank \nADD COLUMN owner_type ENUM('public', 'teacher') DEFAULT 'public' COMMENT '擁有者類型（公開/老師專屬）',\nADD COLUMN owner_id INT COMMENT '擁有者ID（老師ID）',\nADD COLUMN access_type ENUM('free', 'paid', 'class_only') DEFAULT 'free' COMMENT '訪問類型（免費/付費/班內生專用）',\nADD COLUMN points_required INT DEFAULT 0 COMMENT '所需點數';",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute ALTER TABLE question_bank \nADD COLUMN owner_type ENUM('public', 'teacher') DEFAULT 'public' COMMENT '擁有者類型（公開/老師專屬）',\nADD COLUMN owner_id INT COMMENT '擁有者ID（老師ID）',\nADD COLUMN access_type ENUM('free', 'paid', 'class_only') DEFAULT 'free' COMMENT '訪問類型（免費/付費/班內生專用）',\nADD COLUMN points_required INT DEFAULT 0 COMMENT '所需點數';",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 3081
+}

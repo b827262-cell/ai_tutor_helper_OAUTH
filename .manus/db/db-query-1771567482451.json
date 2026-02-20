@@ -1,0 +1,9 @@
+{
+  "query": "CREATE TABLE IF NOT EXISTS point_transactions (\n  id INT AUTO_INCREMENT PRIMARY KEY,\n  user_id INT NOT NULL COMMENT '用戶ID',\n  amount INT NOT NULL COMMENT '點數數量（正數為充值，負數為消費）',\n  type ENUM('charge', 'consume', 'refund') NOT NULL COMMENT '交易類型',\n  description TEXT COMMENT '交易描述',\n  related_id INT COMMENT '關聯ID（如考題ID、學習資料ID）',\n  related_type VARCHAR(50) COMMENT '關聯類型（如question、material）',\n  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,\n  INDEX user_id_idx (user_id),\n  INDEX created_at_idx (created_at)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='點數交易記錄表';",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute CREATE TABLE IF NOT EXISTS point_transactions (\n  id INT AUTO_INCREMENT PRIMARY KEY,\n  user_id INT NOT NULL COMMENT '用戶ID',\n  amount INT NOT NULL COMMENT '點數數量（正數為充值，負數為消費）',\n  type ENUM('charge', 'consume', 'refund') NOT NULL COMMENT '交易類型',\n  description TEXT COMMENT '交易描述',\n  related_id INT COMMENT '關聯ID（如考題ID、學習資料ID）',\n  related_type VARCHAR(50) COMMENT '關聯類型（如question、material）',\n  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,\n  INDEX user_id_idx (user_id),\n  INDEX created_at_idx (created_at)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='點數交易記錄表';",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1719
+}

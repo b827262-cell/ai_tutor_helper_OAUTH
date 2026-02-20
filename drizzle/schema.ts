@@ -912,6 +912,12 @@ export const questionBank = mysqlTable("question_bank", {
   isGroupQuestion: tinyint("isGroupQuestion").default(0).notNull(), // 是否為題組 (0=否, 1=是)
   groupStem: text("groupStem"), // 題組共用題幹
   
+  // 老師專屬考題（多層級權限）
+  ownerType: mysqlEnum("owner_type", ["public", "teacher"]).default("public").notNull(), // 擁有者類型（公開/老師專屬）
+  ownerId: int("owner_id"), // 擁有者 ID（老師 ID）
+  accessType: mysqlEnum("access_type", ["free", "paid", "class_only"]).default("free").notNull(), // 訪問類型（免費/付費/班內生專用）
+  pointsRequired: int("points_required").default(0).notNull(), // 所需點數
+  
   // 創建者和審核者
   createdBy: int("createdBy").notNull(),
   reviewedBy: int("reviewedBy"), // 審核者 ID
@@ -2524,3 +2530,53 @@ export const subjectCategories = mysqlTable("subject_categories", {
 
 export type SubjectCategory = typeof subjectCategories.$inferSelect;
 export type InsertSubjectCategory = typeof subjectCategories.$inferInsert;
+
+/**
+ * 用戶點數表
+ * 記錄每個用戶的點數餘額
+ */
+export const userPoints = mysqlTable("user_points", {
+  id: int("id").autoincrement().primaryKey(),
+  
+  // 用戶資訊
+  userId: int("user_id").notNull().unique(), // 用戶 ID
+  points: int("points").default(0).notNull(), // 點數餘額
+  
+  // 時間戳記
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().onUpdateNow().notNull(),
+}, (table) => ({
+  userIdIdx: index("user_id_idx").on(table.userId),
+}));
+
+export type UserPoints = typeof userPoints.$inferSelect;
+export type InsertUserPoints = typeof userPoints.$inferInsert;
+
+/**
+ * 點數交易記錄表
+ * 記錄所有點數的充值、消費、退款記錄
+ */
+export const pointTransactions = mysqlTable("point_transactions", {
+  id: int("id").autoincrement().primaryKey(),
+  
+  // 用戶資訊
+  userId: int("user_id").notNull(), // 用戶 ID
+  
+  // 交易資訊
+  amount: int("amount").notNull(), // 點數數量（正數為充值，負數為消費）
+  type: mysqlEnum("type", ["charge", "consume", "refund"]).notNull(), // 交易類型
+  description: text("description"), // 交易描述
+  
+  // 關聯資訊
+  relatedId: int("related_id"), // 關聯 ID（如考題 ID、學習資料 ID）
+  relatedType: varchar("related_type", { length: 50 }), // 關聯類型（如 question、material）
+  
+  // 時間戳記
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, (table) => ({
+  userIdIdx: index("user_id_idx").on(table.userId),
+  createdAtIdx: index("created_at_idx").on(table.createdAt),
+}));
+
+export type PointTransaction = typeof pointTransactions.$inferSelect;
+export type InsertPointTransaction = typeof pointTransactions.$inferInsert;
