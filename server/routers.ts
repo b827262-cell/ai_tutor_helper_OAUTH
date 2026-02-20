@@ -488,11 +488,9 @@ export const appRouter = router({
         }
 
         // 自動搜索相關講義（RAG 整合 - 優先使用向量搜索）
-        // 只有管理員才能搜索知識庫
         let knowledgeBaseContext = "";
         let relevantPages: Awaited<ReturnType<typeof db.searchKnowledgeBasePages>> = [];
         let vectorSearchResults: any[] = [];
-        if (isAdmin) {
         try {
           console.log(`[Message] Searching knowledge base for: "${input.content}"`);
           
@@ -537,12 +535,11 @@ export const appRouter = router({
                 knowledgeBaseContext = "\n\n=== 相關知識庫內容（向量搜索） ===\n";
                 for (const chunk of vectorSearchResults) {
                   if (chunk.score > 0.5) { // 只使用相似度 > 0.5 的結果
-                    knowledgeBaseContext += `\n[文檔: ${chunk.documentTitle} (${chunk.documentSource || '未分類'})${chunk.metadata ? ` - ${JSON.parse(chunk.metadata).page ? '第 ' + JSON.parse(chunk.metadata).page + ' 頁' : ''}` : ''}]\n`;
+                    knowledgeBaseContext += `\n[依據: ${chunk.documentTitle}]\n`;
                     knowledgeBaseContext += `${chunk.text}\n`;
-                    knowledgeBaseContext += `(相似度: ${(chunk.score * 100).toFixed(1)}%)\n`;
                   }
                 }
-                knowledgeBaseContext += "\n=== 請根據以上知識庫內容回答學生的問題，並明確標註出處。如果以上內容與學生的問題無關，請誠實回答『根據目前的知識庫，我找不到相關資訊』，絕對不要編造或猜測答案。===\n";
+                knowledgeBaseContext += "\n=== 請根據以上知識庫內容回答學生的問題，並在回答末尾簡單標註來源（格式：「📚 參考資料：XXX」）。如果以上內容與學生的問題無關，請誠實回答『根據目前的知識庫，我找不到相關資訊』，絕對不要編造或猜測答案。===\n";
                 console.log(`[Message] Using ${vectorSearchResults.filter(r => r.score > 0.5).length} vector search results`);
               }
             }
@@ -586,21 +583,20 @@ export const appRouter = router({
             console.log(`[Message] TF-IDF search results:`, searchResults.map(r => ({ title: r.pdfTitle, page: r.pageNumber, score: r.score })));
             
             if (relevantPages.length > 0) {
-              knowledgeBaseContext = "\n\n=== 相關講義內容（TF-IDF 搜索） ===\n";
+              knowledgeBaseContext = "\n\n=== 相關講義內容 ===\n";
               for (const page of relevantPages) {
-                knowledgeBaseContext += `\n[講義: ${page.pdfTitle} (${page.pdfCategory}) - 第 ${page.pageNumber} 頁]\n`;
+                knowledgeBaseContext += `\n[依據: ${page.pdfTitle}]\n`;
                 if (page.snippet) {
                   knowledgeBaseContext += `${page.snippet}\n`;
                 }
               }
-              knowledgeBaseContext += "\n=== 請根據以上講義內容回答學生的問題，並明確標註出處（例如：「根據《115第二回_蘇威泰》第 3 頁的內容...」）。如果以上內容與學生的問題無關，請誠實回答『根據目前的知識庫，我找不到相關資訊』，絕對不要編造或猜測答案。===\n";
+              knowledgeBaseContext += "\n=== 請根據以上講義內容回答學生的問題，並在回答末尾簡單標註來源（格式：「📚 參考資料：XXX」）。如果以上內容與學生的問題無關，請誠實回答『根據目前的知識庫，我找不到相關資訊』，絕對不要編造或猜測答案。===\n";
               console.log(`[Message] Found ${relevantPages.length} relevant pages`);
             }
           }
         } catch (error) {
           console.error("[Message] Knowledge base search error:", error);
         }
-        } // 結束 isAdmin 檢查
 
         // 自動搜索老師資料庫（當問題包含老師相關關鍵詞時）
         let teacherContext = "";
