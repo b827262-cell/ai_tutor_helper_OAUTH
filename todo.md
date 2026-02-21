@@ -5161,5 +5161,27 @@ No 'Access-Control-Allow-Origin' header is present on the requested resource.
 **實作步驟：**
 - [x] 實作後端 PDF 代理 API（learningMaterials.getPdfProxy）
 - [x] 修改前端 LearningMaterialView.tsx 使用代理 API
+- [x] 測試 PDF 載入功能
+- [x] 保存 checkpoint
+
+
+---
+
+## 🔥🔥🔥 緊急修復（2026-02-21）：QuestionEditor 頁面 PDF CORS 載入錯誤
+
+**問題描述：**
+QuestionEditor 頁面（/admin/question-editor/750023）無法載入 PDF，顯示相同的 CORS 錯誤和 React Hooks 錯誤
+
+**原因分析：**
+- QuestionEditor 頁面也使用 PdfViewerWithCrop 組件
+- 直接從 CloudFront 載入 PDF 遇到 CORS 問題
+- 需要實作類似學習資料頁面的 PDF 代理解決方案
+
+**解決方案：**
+為 QuestionBank 實作 PDF 代理 API，QuestionEditor 頁面使用代理 API 載入 PDF
+
+**實作步驟：**
+- [x] 實作後端 questionBank.getPdfProxy API
+- [x] 修改 QuestionEditor 頁面使用代理 API
 - [ ] 測試 PDF 載入功能
 - [ ] 保存 checkpoint

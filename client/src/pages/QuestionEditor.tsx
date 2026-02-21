@@ -150,6 +150,17 @@ export default function QuestionEditor() {
     { enabled: pdfId > 0 }
   );
 
+  // 獲取 PDF 代理數據（解決 CORS 問題）
+  const { data: pdfProxyData } = trpc.questionBank.getPdfProxy.useQuery(
+    { pdfId },
+    { enabled: pdfId > 0 }
+  );
+
+  // 將 Base64 轉換為 Data URL
+  const pdfDataUrl = pdfProxyData?.base64
+    ? `data:${pdfProxyData.mimeType};base64,${pdfProxyData.base64}`
+    : null;
+
   // 查詢題目列表
   const { data: questions, isLoading: isQuestionsLoading, refetch: refetchQuestions } = 
     trpc.questionBank.listQuestions.useQuery(
@@ -476,9 +487,9 @@ export default function QuestionEditor() {
             )}
           </div>
           <div className="flex-1 overflow-hidden">
-            {pdfInfo?.fileUrl ? (
+            {pdfDataUrl ? (
               <PdfViewerWithCrop
-                url={pdfInfo.fileUrl}
+                url={pdfDataUrl}
                 cropMode={isCropMode}
                 onCropModeChange={setIsCropMode}
                 showToolbar={false}

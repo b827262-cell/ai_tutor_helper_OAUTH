@@ -5119,6 +5119,50 @@ ${answerTextContent}
 
         return { success: true, count: input.ids.length };
       }),
+
+    // PDF 代理 API（解決 CORS 問題）
+    getPdfProxy: publicProcedure
+      .input(
+        z.object({
+          pdfId: z.number(),
+        })
+      )
+      .query(async ({ input }) => {
+        try {
+          // 獲取 PDF 資訊
+          const pdf = await db.getPdfById(input.pdfId);
+          if (!pdf || !pdf.fileUrl) {
+            throw new TRPCError({
+              code: "NOT_FOUND",
+              message: "找不到 PDF 檔案",
+            });
+          }
+
+          // 從 S3 下載 PDF
+          const response = await fetch(pdf.fileUrl);
+          if (!response.ok) {
+            throw new TRPCError({
+              code: "INTERNAL_SERVER_ERROR",
+              message: "PDF 下載失敗",
+            });
+          }
+
+          const arrayBuffer = await response.arrayBuffer();
+          const base64 = Buffer.from(arrayBuffer).toString('base64');
+
+          return {
+            base64,
+            mimeType: "application/pdf",
+          };
+        } catch (error) {
+          if (error instanceof TRPCError) throw error;
+          console.error("PDF 代理錯誤:", error);
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "無法載入 PDF，請稍後再試",
+          });
+        }
+      }),
   }),
 
   // ==================== 對話題目練習 ====================
