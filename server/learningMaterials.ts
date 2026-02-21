@@ -494,6 +494,54 @@ export const learningMaterialsRouter = router({
         });
       }
     }),
+
+  // PDF 代理 API（解決 CORS 問題）
+  getPdfProxy: publicProcedure
+    .input(
+      z.object({
+        materialId: z.number(),
+      })
+    )
+    .query(async ({ input }) => {
+      try {
+        const db = await getDb();
+        const [material] = await db
+          .select()
+          .from(learningMaterials)
+          .where(eq(learningMaterials.id, input.materialId));
+
+        if (!material) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "找不到指定的學習資料",
+          });
+        }
+
+        // 從 S3 下載 PDF
+        const response = await fetch(material.fileUrl);
+        if (!response.ok) {
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "PDF 下載失敗",
+          });
+        }
+
+        const arrayBuffer = await response.arrayBuffer();
+        const base64 = Buffer.from(arrayBuffer).toString('base64');
+
+        return {
+          base64,
+          mimeType: "application/pdf",
+        };
+      } catch (error) {
+        if (error instanceof TRPCError) throw error;
+        console.error("PDF 代理錯誤:", error);
+        throw new TRPCError({
+          code: "INTERNAL_SERVER_ERROR",
+          message: "無法載入 PDF，請稍後再試",
+        });
+      }
+    }),
 });
 
 // ==================== 學習筆記管理 ====================
@@ -735,52 +783,4 @@ export const learningNotesRouter = router({
       });
     }
   }),
-
-  // PDF 代理 API（解決 CORS 問題）
-  getPdfProxy: publicProcedure
-    .input(
-      z.object({
-        materialId: z.number(),
-      })
-    )
-    .query(async ({ input }) => {
-      try {
-        const db = await getDb();
-        const [material] = await db
-          .select()
-          .from(learningMaterials)
-          .where(eq(learningMaterials.id, input.materialId));
-
-        if (!material) {
-          throw new TRPCError({
-            code: "NOT_FOUND",
-            message: "找不到指定的學習資料",
-          });
-        }
-
-        // 從 S3 下載 PDF
-        const response = await fetch(material.fileUrl);
-        if (!response.ok) {
-          throw new TRPCError({
-            code: "INTERNAL_SERVER_ERROR",
-            message: "PDF 下載失敗",
-          });
-        }
-
-        const arrayBuffer = await response.arrayBuffer();
-        const base64 = Buffer.from(arrayBuffer).toString('base64');
-
-        return {
-          base64,
-          mimeType: "application/pdf",
-        };
-      } catch (error) {
-        if (error instanceof TRPCError) throw error;
-        console.error("PDF 代理錯誤:", error);
-        throw new TRPCError({
-          code: "INTERNAL_SERVER_ERROR",
-          message: "無法載入 PDF，請稍後再試",
-        });
-      }
-    }),
 });
