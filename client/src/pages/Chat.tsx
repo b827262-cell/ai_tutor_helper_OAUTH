@@ -357,20 +357,28 @@ export default function Chat() {
       return;
     }
 
-    // 檢查圖片數量限制（最多 2 張）
+    // 只支援圖片上傳，過濾掉非圖片檔案
     const imageFiles = files.filter(f => f.type.startsWith('image/'));
+    const nonImageFiles = files.filter(f => !f.type.startsWith('image/'));
+    
+    if (nonImageFiles.length > 0) {
+      toast.error("目前只支援圖片上傳，暫不支援文件檔案", { duration: 4000 });
+      return;
+    }
+    
+    // 檢查圖片數量限制（最多 2 張）
     const currentImageCount = selectedFiles.filter(f => f.type.startsWith('image/')).length;
     const totalImageCount = currentImageCount + imageFiles.length;
     
     if (totalImageCount > 2) {
-      toast.error("最多只能上傳 2 張圖片");
+      toast.error("最多只能上傳 2 張圖片\n\n💡 提示：一次請上傳一個問題，確保拍照品質清晰，以達最佳的辨識結果及回答品質", { duration: 5000 });
       return;
     }
 
     // 如果有圖片，顯示扣點確認對話框
     if (imageFiles.length > 0) {
       const confirmed = window.confirm(
-        `您將上傳 ${imageFiles.length} 張圖片，將扣除 ${imageFiles.length} 點。\n\n是否繼續？`
+        `您將上傳 ${imageFiles.length} 張圖片，將扣除 ${imageFiles.length} 點。\n\n💡 提示：\n• 一次請上傳一個問題\n• 確保拍照品質清晰\n• 避免上傳過多題目\n\n是否繼續？`
       );
       if (!confirmed) {
         return;
@@ -391,87 +399,26 @@ export default function Chat() {
       const fileType = file.type;
       const fileSize = file.size;
 
-      // 檢查檔案類型
+      // 檢查檔案類型（只支援圖片）
       const allowedTypes = [
-        'image/jpeg', 'image/png', 'image/gif', 'image/webp',
-        'application/pdf',
-        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-        'application/msword',
-        'text/plain'
+        'image/jpeg', 'image/png', 'image/gif', 'image/webp'
       ];
       
-      const allowedExtensions = ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.pdf', '.doc', '.docx', '.txt'];
+      const allowedExtensions = ['.jpg', '.jpeg', '.png', '.gif', '.webp'];
       const hasValidExtension = allowedExtensions.some(ext => fileName.endsWith(ext));
       const hasValidType = allowedTypes.includes(fileType);
 
       if (!hasValidExtension && !hasValidType) {
         toast.error(
           `不支援的檔案類型：${file.name}\n\n` +
-          `支援的格式：\n` +
-          `• 圖片：JPG, PNG, GIF, WebP\n` +
-          `• 文件：PDF, Word (.doc/.docx), TXT`,
+          `目前只支援圖片格式：JPG, PNG, GIF, WebP\n\n` +
+          `💡 提示：請截圖或拍照上傳您的問題`,
           { duration: 6000 }
         );
         return;
       }
 
-      // PDF 檔案頁數預估（基於檔案大小）
-      if (fileName.endsWith('.pdf') || fileType === 'application/pdf') {
-        // 一般 PDF 每頁約 50-200KB，我們使用保守估計 50KB/頁
-        const estimatedPages = Math.ceil(fileSize / (50 * 1024));
-        
-        if (estimatedPages > 10) {
-          toast.error(
-            `PDF 檔案 ${file.name} 預估有 ${estimatedPages} 頁，超過 10 頁限制。\n\n` +
-            `建議使用線上工具分割 PDF：\n` +
-            `• iLovePDF: https://www.ilovepdf.com/zh-tw/split_pdf\n` +
-            `• Smallpdf: https://smallpdf.com/tw/split-pdf\n\n` +
-            `或者，請只截圖/拍照您要問的那幾頁上傳。`,
-            { duration: 10000 }
-          );
-          return;
-        }
-        
-        if (estimatedPages > 2) {
-          toast.info(
-            `此 PDF 有約 ${estimatedPages} 頁，建議您明確指定要討論的頁數，\n` +
-            `例如：「請解釋第 3-4 頁的內容」`,
-            { duration: 6000 }
-          );
-        }
-      }
-
-      // Word 檔案字數預估（基於檔案大小）
-      if (fileName.endsWith('.doc') || fileName.endsWith('.docx') || 
-          fileType === 'application/msword' || 
-          fileType === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document') {
-        // 一般 Word 文件每 1000 字約 10-20KB，我們使用保守估計 10KB/1000字
-        const estimatedChars = Math.ceil(fileSize / (10 * 1024)) * 1000;
-        
-        if (estimatedChars > 2000) {
-          toast.error(
-            `Word 文件 ${file.name} 預估有 ${estimatedChars} 字，超過 2000 字限制。\n\n` +
-            `請只上傳包含問題的相關段落，或截圖/拍照上傳。`,
-            { duration: 8000 }
-          );
-          return;
-        }
-      }
-
-      // TXT 檔案字數預估（基於檔案大小）
-      if (fileName.endsWith('.txt') || fileType === 'text/plain') {
-        // TXT 文件每個字元約 1-2 bytes（UTF-8 中文 3 bytes），我們使用保守估計 2 bytes/字
-        const estimatedChars = Math.ceil(fileSize / 2);
-        
-        if (estimatedChars > 2000) {
-          toast.error(
-            `文字檔案 ${file.name} 預估有 ${estimatedChars} 字，超過 2000 字限制。\n\n` +
-            `請只上傳包含問題的相關段落。`,
-            { duration: 8000 }
-          );
-          return;
-        }
-      }
+      // 圖片檔案不需要額外檢查
     }
 
     setSelectedFiles([...selectedFiles, ...files]);
@@ -519,18 +466,7 @@ export default function Chat() {
                   mimeType: file.type,
                 }]);
                 
-                // 如果是 PDF 或 Word 檔案，顯示提取的文字內容
-                if (file.type === 'application/pdf' || file.type.includes('word')) {
-                  const previewText = result.extractedContent.length > 200 
-                    ? result.extractedContent.substring(0, 200) + '...' 
-                    : result.extractedContent;
-                  toast.success(
-                    `${file.name} 上傳成功\n\n提取的內容預覽：\n${previewText}`,
-                    { duration: 8000 }
-                  );
-                } else {
                 toast.success(`${file.name} 上傳成功`);
-              }
               
               // 自動聚焦輸入框
               setTimeout(() => {
