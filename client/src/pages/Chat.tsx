@@ -366,19 +366,19 @@ export default function Chat() {
       return;
     }
     
-    // 檢查圖片數量限制（最多 2 張）
+    // 檢查圖片數量限制（最多 1 張）
     const currentImageCount = selectedFiles.filter(f => f.type.startsWith('image/')).length;
     const totalImageCount = currentImageCount + imageFiles.length;
     
-    if (totalImageCount > 2) {
-      toast.error("最多只能上傳 2 張圖片\n\n💡 提示：一次請上傳一個問題，確保拍照品質清晰，以達最佳的辨識結果及回答品質", { duration: 5000 });
+    if (totalImageCount > 1) {
+      toast.error("每次只能上傳 1 張圖片\n\n💡 提示：一次請上傳一個問題，確保拍照品質清晰，以達最佳的辨識結果及回答品質", { duration: 5000 });
       return;
     }
 
     // 如果有圖片，顯示扣點確認對話框
     if (imageFiles.length > 0) {
       const confirmed = window.confirm(
-        `您將上傳 ${imageFiles.length} 張圖片，將扣除 ${imageFiles.length} 點。\n\n💡 提示：\n• 一次請上傳一個問題\n• 確保拍照品質清晰\n• 避免上傳過多題目\n\n是否繼續？`
+        `您將上傳 1 張圖片，將扣除 1 點。\n\n💡 提示：\n• 一次請上傳一個問題\n• 確保拍照品質清晰\n• 避免上傳過多題目\n\n是否繼續？`
       );
       if (!confirmed) {
         return;
