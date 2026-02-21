@@ -42,6 +42,8 @@ export default function PdfViewerWithCrop({
   const [numPages, setNumPages] = useState<number>(0);
   const [internalPageNumber, setInternalPageNumber] = useState<number>(1);
   const [internalScale, setInternalScale] = useState<number>(1.3);
+  const [loading, setLoading] = useState<boolean>(true);
+  const [error, setError] = useState<string | null>(null);
   
   // Use external pageNumber if provided, otherwise use internal state
   const pageNumber = externalPageNumber !== undefined ? externalPageNumber : internalPageNumber;
@@ -50,8 +52,6 @@ export default function PdfViewerWithCrop({
   // Use external scale if provided, otherwise use internal state
   const scale = externalScale !== undefined ? externalScale : internalScale;
   const setScale = onScaleChange || setInternalScale;
-  const [loading, setLoading] = useState<boolean>(true);
-  const [error, setError] = useState<string | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
   // PDF 載入成功
@@ -255,7 +255,13 @@ export default function PdfViewerWithCrop({
         {!error && (
           <div className="flex justify-center p-4">
             <Document
-              file={url}
+              file={{
+                url: url,
+                httpHeaders: {
+                  'Access-Control-Allow-Origin': '*',
+                },
+                withCredentials: false,
+              }}
               onLoadSuccess={onDocumentLoadSuccess}
               onLoadError={onDocumentLoadError}
               loading={

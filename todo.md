@@ -5082,3 +5082,26 @@ AI 沒有正確使用資料庫中檢索到的法條內容，或是 AI 自己「�
   - [ ] 添加助教補充區域
   - [ ] 富文本編輯器
   - [ ] 圖片上傳功能
+
+
+---
+
+## 🐛 Bug 修復（2026-02-21 - QuestionEditor 頁面錯誤）
+
+### 問題描述
+用戶進入 `/admin/question-editor/750023` 頁面時出現以下錯誤：
+1. **React Hooks 錯誤**：`Rendered fewer hooks than expected. This may be caused by an accidental early return statement.`
+2. **PDF 載入失敗**：`UnknownErrorException: Failed to fetch`
+
+### 修復步驟
+- [x] 檢查 PdfViewerWithCrop 組件的代碼
+- [x] 修復 React Hooks 順序問題
+  - [x] 將所有 useState hooks 移到組件頂部
+  - [x] 確保 hooks 數量在每次渲染時保持一致
+- [x] 修復 PDF CORS 問題
+  - [x] 添加 httpHeaders 配置
+  - [x] 設定 withCredentials: false
+- [ ] 測試修復結果（等待用戶測試）
+
+### 修改文件
+- client/src/components/PdfViewerWithCrop.tsx：修復 React Hooks 順序和 PDF CORS 問題
