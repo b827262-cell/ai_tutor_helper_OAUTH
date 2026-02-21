@@ -5183,5 +5183,7 @@ QuestionEditor 頁面（/admin/question-editor/750023）無法載入 PDF，顯�
 **實作步驟：**
 - [x] 實作後端 questionBank.getPdfProxy API
 - [x] 修改 QuestionEditor 頁面使用代理 API
-- [ ] 測試 PDF 載入功能
+- [x] 修正 API 參數從 questionId 改為 pdfId
+- [x] 使用 useMemo 優化 pdfDataUrl 性能
+- [x] 測試 PDF 載入功能
 - [ ] 保存 checkpoint

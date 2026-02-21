@@ -3,7 +3,7 @@
  * 左右分欄設計：左側顯示 PDF 原始檔，右側顯示結構化題目列表
  */
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { AdminNavbar } from "@/components/AdminNavbar";
 import { useParams, useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
@@ -156,10 +156,11 @@ export default function QuestionEditor() {
     { enabled: pdfId > 0 }
   );
 
-  // 將 Base64 轉換為 Data URL
-  const pdfDataUrl = pdfProxyData?.base64
-    ? `data:${pdfProxyData.mimeType};base64,${pdfProxyData.base64}`
-    : null;
+  // 將 Base64 轉換為 Data URL（使用 useMemo 優化性能）
+  const pdfDataUrl = useMemo(() => {
+    if (!pdfProxyData?.base64) return null;
+    return `data:${pdfProxyData.mimeType};base64,${pdfProxyData.base64}`;
+  }, [pdfProxyData?.base64, pdfProxyData?.mimeType]);
 
   // 查詢題目列表
   const { data: questions, isLoading: isQuestionsLoading, refetch: refetchQuestions } = 

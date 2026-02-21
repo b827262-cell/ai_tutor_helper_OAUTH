@@ -4,7 +4,7 @@
  * 右側：AI 學習助教對話框（支援貼上圖片、快捷按鈕）
  */
 
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useMemo } from "react";
 import { useRoute } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
@@ -74,10 +74,11 @@ export default function LearningMaterialView() {
     { enabled: !!materialId }
   );
 
-  // 將 Base64 轉換為 Data URL
-  const pdfDataUrl = pdfProxyData?.base64
-    ? `data:${pdfProxyData.mimeType};base64,${pdfProxyData.base64}`
-    : null;
+  // 將 Base64 轉換為 Data URL（使用 useMemo 優化性能）
+  const pdfDataUrl = useMemo(() => {
+    if (!pdfProxyData?.base64) return null;
+    return `data:${pdfProxyData.mimeType};base64,${pdfProxyData.base64}`;
+  }, [pdfProxyData?.base64, pdfProxyData?.mimeType]);
 
   // 獲取對話記錄
   const { data: conversationData } = trpc.learningMaterials.getConversation.useQuery({
