@@ -5136,4 +5136,30 @@ AI 沒有正確使用資料庫中檢索到的法條內容，或是 AI 自己「�
 - [x] 修改圖片上傳數量限制從 2 張改為 1 張
 - [x] 更新錯誤提示訊息
 - [x] 更新扣點確認對話框文字
-- [ ] 測試驗證並創建 checkpoint
+- [x] 測試驗證並創建 checkpoint
+
+
+---
+
+## 🔥🔥🔥 緊急修復（2026-02-21）：學習資料頁面 PDF CORS 載入錯誤
+
+**問題描述：**
+學習資料頁面無法載入 PDF，顯示 CORS 錯誤：
+```
+Access to fetch at 'https://d2xsxph8kpxj0f.cloudfront.net/...' has been blocked by CORS policy: 
+Response to preflight request doesn't pass access control check: 
+No 'Access-Control-Allow-Origin' header is present on the requested resource.
+```
+
+**原因分析：**
+- CloudFront CDN 的 CORS 設定不允許跨域訪問 PDF 檔案
+- react-pdf 嘗試直接從 CloudFront 載入 PDF 時被瀏覽器阻擋
+
+**解決方案：**
+實作後端 PDF 代理 API，透過伺服器端載入 PDF 並轉發給前端，避免 CORS 問題
+
+**實作步驟：**
+- [x] 實作後端 PDF 代理 API（learningMaterials.getPdfProxy）
+- [x] 修改前端 LearningMaterialView.tsx 使用代理 API
+- [ ] 測試 PDF 載入功能
+- [ ] 保存 checkpoint

@@ -68,6 +68,17 @@ export default function LearningMaterialView() {
   // 獲取學習資料詳情
   const { data: materialData } = trpc.learningMaterials.getById.useQuery({ id: materialId });
 
+  // 獲取 PDF 代理數據（解決 CORS 問題）
+  const { data: pdfProxyData } = trpc.learningMaterials.getPdfProxy.useQuery(
+    { materialId },
+    { enabled: !!materialId }
+  );
+
+  // 將 Base64 轉換為 Data URL
+  const pdfDataUrl = pdfProxyData?.base64
+    ? `data:${pdfProxyData.mimeType};base64,${pdfProxyData.base64}`
+    : null;
+
   // 獲取對話記錄
   const { data: conversationData } = trpc.learningMaterials.getConversation.useQuery({
     materialId,
@@ -442,16 +453,23 @@ export default function LearningMaterialView() {
             </div>
 
             <div className="flex-1 overflow-hidden">
-              <PdfViewerWithCrop
-                url={materialData.material.fileUrl}
-                height="100%"
-                showToolbar={false}
-                pageNumber={pageNumber}
-                onPageChange={setPageNumber}
-                onNumPagesChange={setNumPages}
-                scale={scale}
-                onScaleChange={setScale}
-              />
+              {pdfDataUrl ? (
+                <PdfViewerWithCrop
+                  url={pdfDataUrl}
+                  height="100%"
+                  showToolbar={false}
+                  pageNumber={pageNumber}
+                  onPageChange={setPageNumber}
+                  onNumPagesChange={setNumPages}
+                  scale={scale}
+                  onScaleChange={setScale}
+                />
+              ) : (
+                <div className="flex items-center justify-center h-full">
+                  <Loader2 className="w-8 h-8 animate-spin text-blue-600" />
+                  <span className="ml-2 text-gray-600">載入 PDF 中...</span>
+                </div>
+              )}
             </div>
           </div>
         )}
