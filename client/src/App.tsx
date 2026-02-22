@@ -25,6 +25,7 @@ import AdminPdfCategories from "./pages/AdminPdfCategories";
 import PdfDetail from "./pages/PdfDetail";
 import PdfReader from "./pages/PdfReader";
 import { QuestionBankManagement } from "./pages/QuestionBankManagement";
+import QuestionBankList from "./pages/QuestionBankList";
 import QuestionDetail from "./pages/QuestionDetail";
 import { FeedbackManagement } from "./pages/FeedbackManagement";
 import QuestionEditor from "./pages/QuestionEditor";
@@ -89,6 +90,7 @@ function Router() {
       <Route path="/admin/pdf-categories" component={AdminPdfCategories} />
       <Route path="/pdf/:id" component={PdfReader} />
       <Route path="/admin/question-bank" component={QuestionBankManagement} />
+      <Route path="/questions" component={QuestionBankList} />
       <Route path="/question/:id" component={QuestionDetail} />
       <Route path="/admin/feedback" component={FeedbackManagement} />
       <Route path="/admin/question-editor/:pdfId" component={QuestionEditor} />

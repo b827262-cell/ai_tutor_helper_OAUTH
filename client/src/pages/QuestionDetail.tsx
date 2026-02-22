@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useRoute, useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
+import { useAuth } from "@/_core/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
@@ -8,9 +9,10 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
-import { ArrowLeft, CheckCircle, XCircle, Lightbulb } from "lucide-react";
+import { ArrowLeft, CheckCircle, XCircle, Lightbulb, Coins, Lock } from "lucide-react";
 
 export default function QuestionDetail() {
+  const { user } = useAuth();
   const [, params] = useRoute("/question/:id");
   const [, setLocation] = useLocation();
   const questionId = params?.id ? parseInt(params.id) : null;
@@ -18,11 +20,29 @@ export default function QuestionDetail() {
   const [userAnswer, setUserAnswer] = useState("");
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [isCorrect, setIsCorrect] = useState(false);
+  const [hasAccess, setHasAccess] = useState(false);
 
-  // 查詢考題詳情
-  const questionQuery = trpc.questionBankManagement.getById.useQuery(
-    { id: questionId! },
-    { enabled: !!questionId }
+  // 使用 questionBank.viewQuestion API（自動扣點）
+  const questionQuery = trpc.questionBank.viewQuestion.useQuery(
+    { questionId: questionId! },
+    { 
+      enabled: !!questionId,
+      onSuccess: (data) => {
+        setHasAccess(true);
+        // 扣點成功，更新用戶資訊
+        if (data.creditsDeducted > 0) {
+          toast.success(`已扣除 ${data.creditsDeducted} 點`, {
+            description: `剩餘點數：${data.remainingCredits}`,
+          });
+        }
+      },
+      onError: (error) => {
+        setHasAccess(false);
+        toast.error("無法查看考題", {
+          description: error.message,
+        });
+      },
+    }
   );
 
 
@@ -58,8 +78,8 @@ export default function QuestionDetail() {
     );
   }
 
-  const question = questionQuery.data;
-  const images = question.images || [];
+  const question = questionQuery.data?.question;
+  const images = question?.images || [];
 
   const handleSubmit = () => {
     if (!userAnswer.trim()) {

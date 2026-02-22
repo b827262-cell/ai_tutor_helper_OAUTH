@@ -5187,4 +5187,23 @@ QuestionEditor 頁面（/admin/question-editor/750023）無法載入 PDF，顯�
 - [x] 使用 useMemo 優化 pdfDataUrl 性能
 - [x] 修正 learningMaterials.getPdfProxy API 位置
 - [x] 測試 PDF 載入功能
-- [ ] 保存 checkpoint
+- [x] 保存 checkpoint
+
+
+---
+
+## 🔥 新需求（2026-02-21）：實作前端考題練習頁面的扣點功能
+
+**需求描述：**
+- 在考題列表頁面顯示訪問類型（免費/付費/班內生專用）和所需點數
+- 查看付費考題時自動扣點（使用 questionBank.viewQuestion API）
+- 顯示用戶當前點數餘額
+- 點數不足時顯示提示訊息
+
+**實作步驟：**
+- [x] 檢查現有的考題列表頁面和 API
+- [x] 創建 QuestionBankList 頁面顯示訪問類型和點數
+- [x] 修改 QuestionDetail 使用 questionBank.viewQuestion API
+- [x] 添加點數不足提示
+- [x] 添加 /questions 路由
+- [x] 測試驗證並創建 checkpoint
