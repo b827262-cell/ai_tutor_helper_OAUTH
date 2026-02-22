@@ -1,0 +1,45 @@
+{
+  "query": "SELECT id, pdfId, question, access_type, points_required FROM question_bank WHERE pdfId IN (750023, 660010) LIMIT 5",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, pdfId, question, access_type, points_required FROM question_bank WHERE pdfId IN (750023, 660010) LIMIT 5",
+  "rows": [
+    {
+      "id": "600001",
+      "pdfId": "660010",
+      "question": "「圖書館當為其所服務之社區團體, 提供能合乎大眾興趣、資訊和娛樂需求的圖書資料, 作者的來歷、背景、觀點等, 不得影響資料之是否被收納。」此一服務準則屬於下列何種文獻?",
+      "access_type": "paid",
+      "points_required": "1"
+    },
+    {
+      "id": "600002",
+      "pdfId": "660010",
+      "question": "有關資訊科學的敘述, 下列何者錯誤?",
+      "access_type": "paid",
+      "points_required": "1"
+    },
+    {
+      "id": "600003",
+      "pdfId": "660010",
+      "question": "下列那位學者提出「知識非常態狀態」(Anomalous State of Knowledge, ASK) 的概念?",
+      "access_type": "paid",
+      "points_required": "1"
+    },
+    {
+      "id": "600004",
+      "pdfId": "660010",
+      "question": "伴隨 FRBR 的發展, 相應的編目規則標準為何?",
+      "access_type": "paid",
+      "points_required": "1"
+    },
+    {
+      "id": "600005",
+      "pdfId": "660010",
+      "question": "有關掠奪型期刊之敘述, 下列何者正確?",
+      "access_type": "paid",
+      "points_required": "1"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tpdfId\tquestion\taccess_type\tpoints_required\n600001\t660010\t「圖書館當為其所服務之社區團體, 提供能合乎大眾興趣、資訊和娛樂需求的圖書資料, 作者的來歷、背景、觀點等, 不得影響資料之是否被收納。」此一服務準則屬於下列何種文獻?\tpaid\t1\n600002\t660010\t有關資訊科學的敘述, 下列何者錯誤?\tpaid\t1\n600003\t660010\t下列那位學者提出「知識非常態狀態」(Anomalous State of Knowledge, ASK) 的概念?\tpaid\t1\n600004\t660010\t伴隨 FRBR 的發展, 相應的編目規則標準為何?\tpaid\t1\n600005\t660010\t有關掠奪型期刊之敘述, 下列何者正確?\tpaid\t1\n",
+  "stderr": "",
+  "execution_time_ms": 1583
+}

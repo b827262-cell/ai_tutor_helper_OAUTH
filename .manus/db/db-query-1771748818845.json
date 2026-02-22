@@ -1,0 +1,60 @@
+{
+  "query": "\nSELECT \n  p.id as pdf_id, \n  p.title, \n  COUNT(q.id) as question_count \nFROM knowledge_base_pdfs p \nLEFT JOIN question_bank q ON q.pdfId = p.id \nWHERE p.title LIKE '%115年公務人員初等考試%' \nGROUP BY p.id, p.title;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute \nSELECT \n  p.id as pdf_id, \n  p.title, \n  COUNT(q.id) as question_count \nFROM knowledge_base_pdfs p \nLEFT JOIN question_bank q ON q.pdfId = p.id \nWHERE p.title LIKE '%115年公務人員初等考試%' \nGROUP BY p.id, p.title;\n",
+  "rows": [
+    {
+      "pdf_id": "660006",
+      "title": "115年公務人員初等考試 - 稅務法規大意",
+      "question_count": "100"
+    },
+    {
+      "pdf_id": "660004",
+      "title": "115年公務人員初等考試試題 - 公民與英文",
+      "question_count": "100"
+    },
+    {
+      "pdf_id": "660005",
+      "title": "115年公務人員初等考試試題 - 國文",
+      "question_count": "90"
+    },
+    {
+      "pdf_id": "660007",
+      "title": "115年公務人員初等考試 - 資料處理大意",
+      "question_count": "50"
+    },
+    {
+      "pdf_id": "660003",
+      "title": "115年公務人員初等考試 - 法學大意",
+      "question_count": "50"
+    },
+    {
+      "pdf_id": "660001",
+      "title": "115年公務人員初等考試 - 社政法規大意",
+      "question_count": "50"
+    },
+    {
+      "pdf_id": "660009",
+      "title": "115年公務人員初等考試 - 交通行政大意",
+      "question_count": "50"
+    },
+    {
+      "pdf_id": "660002",
+      "title": "115年公務人員初等考試試題 - 教育法規大意",
+      "question_count": "50"
+    },
+    {
+      "pdf_id": "660008",
+      "title": "115年公務人員初等考試 - 會計審計法規大意",
+      "question_count": "50"
+    },
+    {
+      "pdf_id": "660010",
+      "title": "115年公務人員初等考試 - 圖書館學大意",
+      "question_count": "12"
+    }
+  ],
+  "messages": [],
+  "stdout": "pdf_id\ttitle\tquestion_count\n660006\t115年公務人員初等考試 - 稅務法規大意\t100\n660004\t115年公務人員初等考試試題 - 公民與英文\t100\n660005\t115年公務人員初等考試試題 - 國文\t90\n660007\t115年公務人員初等考試 - 資料處理大意\t50\n660003\t115年公務人員初等考試 - 法學大意\t50\n660001\t115年公務人員初等考試 - 社政法規大意\t50\n660009\t115年公務人員初等考試 - 交通行政大意\t50\n660002\t115年公務人員初等考試試題 - 教育法規大意\t50\n660008\t115年公務人員初等考試 - 會計審計法規大意\t50\n660010\t115年公務人員初等考試 - 圖書館學大意\t12\n",
+  "stderr": "",
+  "execution_time_ms": 1518
+}

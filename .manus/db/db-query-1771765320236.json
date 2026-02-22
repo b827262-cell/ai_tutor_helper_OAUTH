@@ -1,0 +1,50 @@
+{
+  "query": "SELECT DISTINCT pdfId, COUNT(*) as count FROM question_bank GROUP BY pdfId LIMIT 10",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT DISTINCT pdfId, COUNT(*) as count FROM question_bank GROUP BY pdfId LIMIT 10",
+  "rows": [
+    {
+      "pdfId": "NULL",
+      "count": "1"
+    },
+    {
+      "pdfId": "1",
+      "count": "45"
+    },
+    {
+      "pdfId": "2",
+      "count": "50"
+    },
+    {
+      "pdfId": "3",
+      "count": "24"
+    },
+    {
+      "pdfId": "4",
+      "count": "24"
+    },
+    {
+      "pdfId": "5",
+      "count": "24"
+    },
+    {
+      "pdfId": "6",
+      "count": "24"
+    },
+    {
+      "pdfId": "7",
+      "count": "24"
+    },
+    {
+      "pdfId": "8",
+      "count": "24"
+    },
+    {
+      "pdfId": "90001",
+      "count": "50"
+    }
+  ],
+  "messages": [],
+  "stdout": "pdfId\tcount\nNULL\t1\n1\t45\n2\t50\n3\t24\n4\t24\n5\t24\n6\t24\n7\t24\n8\t24\n90001\t50\n",
+  "stderr": "",
+  "execution_time_ms": 1599
+}

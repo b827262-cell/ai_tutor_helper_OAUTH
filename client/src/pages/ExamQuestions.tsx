@@ -327,7 +327,7 @@ export default function ExamQuestions() {
   });
 
   // 批次審核通過 mutation
-  const batchApproveMutation = trpc.knowledgeBase.batchApproveQuestions.useMutation({
+  const batchApproveMutation = trpc.questionBank.batchApproveQuestions.useMutation({
     onSuccess: (data) => {
       toast.success(`批次審核通過成功：${data.count} 道題目`);
       setSelectedPdfIds(new Set());
@@ -339,7 +339,7 @@ export default function ExamQuestions() {
   });
 
   // 批次駁回 mutation
-  const batchRejectMutation = trpc.knowledgeBase.batchRejectQuestions.useMutation({
+  const batchRejectMutation = trpc.questionBank.batchRejectQuestions.useMutation({
     onSuccess: (data) => {
       toast.success(`批次駁回成功：${data.count} 道題目`);
       setSelectedPdfIds(new Set());

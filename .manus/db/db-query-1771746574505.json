@@ -1,0 +1,19 @@
+{
+  "query": "SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'question_bank' AND COLUMN_NAME LIKE '%pdf%';",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'question_bank' AND COLUMN_NAME LIKE '%pdf%';",
+  "rows": [
+    {
+      "COLUMN_NAME": "pdfId"
+    },
+    {
+      "COLUMN_NAME": "pdfPageNumber"
+    },
+    {
+      "COLUMN_NAME": "questionNumberInPdf"
+    }
+  ],
+  "messages": [],
+  "stdout": "COLUMN_NAME\npdfId\npdfPageNumber\nquestionNumberInPdf\n",
+  "stderr": "",
+  "execution_time_ms": 1619
+}

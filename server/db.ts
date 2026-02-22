@@ -133,19 +133,12 @@ import {
   courses,
   Course,
   InsertCourse,
-  teacherBooks,
-  TeacherBook,
-  InsertTeacherBook,
-  teacherCourses,
-  TeacherCourse,
-  InsertTeacherCourse,
+
   questionLearningConversations,
   externalSearchButtons,
   ExternalSearchButton,
   InsertExternalSearchButton,
-  knowledgeLearningSession,
-  KnowledgeLearningSession,
-  InsertKnowledgeLearningSession,
+  knowledgeLearningSessions,
   knowledgeLearningMessages,
   KnowledgeLearningMessage,
   studentQuestions,
@@ -5564,8 +5557,8 @@ export async function deleteTeacher(id: string): Promise<void> {
   const db = await getDb();
   
   // 先刪除關聯
-  await db.delete(teacherBooks).where(eq(teacherBooks.teacherId, id));
-  await db.delete(teacherCourses).where(eq(teacherCourses.teacherId, id));
+  // await db.delete(teacherBooks).where(eq(teacherBooks.teacherId, id));
+  // await db.delete(teacherCourses).where(eq(teacherCourses.teacherId, id));
   
   // 再刪除師資
   await db.delete(teachers).where(eq(teachers.id, id));
@@ -5592,14 +5585,14 @@ export async function createBook(
   const [result] = await db.insert(books).values(data).returning();
   
   // 建立師資關聯
-  if (teacherIds && teacherIds.length > 0) {
-    await db.insert(teacherBooks).values(
-      teacherIds.map((teacherId) => ({
-        teacherId,
-        bookId: result.id,
-      }))
-    );
-  }
+  // if (teacherIds && teacherIds.length > 0) {
+  //   await db.insert(teacherBooks).values(
+  //     teacherIds.map((teacherId) => ({
+  //       teacherId,
+  //       bookId: result.id,
+  //     }))
+  //   );
+  // }
   
   return result;
 }
@@ -5624,17 +5617,17 @@ export async function updateBook(
   }
   
   // 更新師資關聯
-  if (teacherIds !== undefined) {
-    await db.delete(teacherBooks).where(eq(teacherBooks.bookId, id));
-    if (teacherIds.length > 0) {
-      await db.insert(teacherBooks).values(
-        teacherIds.map((teacherId) => ({
-          teacherId,
-          bookId: id,
-        }))
-      );
-    }
-  }
+  // if (teacherIds !== undefined) {
+  //   await db.delete(teacherBooks).where(eq(teacherBooks.bookId, id));
+  //   if (teacherIds.length > 0) {
+  //     await db.insert(teacherBooks).values(
+  //       teacherIds.map((teacherId) => ({
+  //         teacherId,
+  //         bookId: id,
+  //       }))
+  //     );
+  //   }
+  // }
   
   return result;
 }
@@ -5646,7 +5639,7 @@ export async function deleteBook(id: string): Promise<void> {
   const db = await getDb();
   
   // 先刪除關聯
-  await db.delete(teacherBooks).where(eq(teacherBooks.bookId, id));
+  // await db.delete(teacherBooks).where(eq(teacherBooks.bookId, id));
   
   // 再刪除書籍
   await db.delete(books).where(eq(books.id, id));
@@ -5675,14 +5668,14 @@ export async function createCourse(
   const [result] = await db.insert(courses).values(data).returning();
   
   // 建立師資關聯
-  if (teacherIds && teacherIds.length > 0) {
-    await db.insert(teacherCourses).values(
-      teacherIds.map((teacherId) => ({
-        teacherId,
-        courseId: result.id,
-      }))
-    );
-  }
+  // if (teacherIds && teacherIds.length > 0) {
+  //   await db.insert(teacherCourses).values(
+  //     teacherIds.map((teacherId) => ({
+  //       teacherId,
+  //       courseId: result.id,
+  //     }))
+  //   );
+  // }
   
   return result;
 }
@@ -5707,17 +5700,17 @@ export async function updateCourse(
   }
   
   // 更新師資關聯
-  if (teacherIds !== undefined) {
-    await db.delete(teacherCourses).where(eq(teacherCourses.courseId, id));
-    if (teacherIds.length > 0) {
-      await db.insert(teacherCourses).values(
-        teacherIds.map((teacherId) => ({
-          teacherId,
-          courseId: id,
-        }))
-      );
-    }
-  }
+  // if (teacherIds !== undefined) {
+  //   await db.delete(teacherCourses).where(eq(teacherCourses.courseId, id));
+  //   if (teacherIds.length > 0) {
+  //     await db.insert(teacherCourses).values(
+  //       teacherIds.map((teacherId) => ({
+  //         teacherId,
+  //         courseId: id,
+  //       }))
+  //     );
+  //   }
+  // }
   
   return result;
 }
@@ -5729,7 +5722,7 @@ export async function deleteCourse(id: string): Promise<void> {
   const db = await getDb();
   
   // 先刪除關聯
-  await db.delete(teacherCourses).where(eq(teacherCourses.courseId, id));
+  // await db.delete(teacherCourses).where(eq(teacherCourses.courseId, id));
   
   // 再刪除課程
   await db.delete(courses).where(eq(courses.id, id));
@@ -7157,12 +7150,12 @@ export async function getOrCreateKnowledgeLearningSession(userId: number, catego
   // 查找現有的活躍會話
   const [existingSession] = await db
     .select()
-    .from(knowledgeLearningSession)
+    .from(knowledgeLearningSessions)
     .where(
       and(
-        eq(knowledgeLearningSession.userId, userId),
-        eq(knowledgeLearningSession.categoryId, categoryId),
-        eq(knowledgeLearningSession.status, "active")
+        eq(knowledgeLearningSessions.userId, userId),
+        eq(knowledgeLearningSessions.categoryId, categoryId),
+        eq(knowledgeLearningSessions.status, "active")
       )
     )
     .limit(1);
@@ -7173,7 +7166,7 @@ export async function getOrCreateKnowledgeLearningSession(userId: number, catego
   
   // 創建新會話
   const [newSession] = await db
-    .insert(knowledgeLearningSession)
+    .insert(knowledgeLearningSessions)
     .values({
       userId,
       categoryId,
@@ -7185,8 +7178,8 @@ export async function getOrCreateKnowledgeLearningSession(userId: number, catego
   // 返回新創建的會話
   const [session] = await db
     .select()
-    .from(knowledgeLearningSession)
-    .where(eq(knowledgeLearningSession.id, newSession.id))
+    .from(knowledgeLearningSessions)
+    .where(eq(knowledgeLearningSessions.id, newSession.id))
     .limit(1);
   
   return session;
@@ -7219,13 +7212,13 @@ export async function addKnowledgeLearningMessage(
   
   // 更新會話的訊息數量和最後訊息
   await db
-    .update(knowledgeLearningSession)
+    .update(knowledgeLearningSessions)
     .set({
-      messageCount: sql`${knowledgeLearningSession.messageCount} + 1`,
+      messageCount: sql`${knowledgeLearningSessions.messageCount} + 1`,
       lastMessage: role === "assistant" ? content.substring(0, 200) : undefined,
       updatedAt: new Date(),
     })
-    .where(eq(knowledgeLearningSession.id, sessionId));
+    .where(eq(knowledgeLearningSessions.id, sessionId));
 }
 
 /**
@@ -7254,13 +7247,13 @@ export async function clearKnowledgeLearningSession(sessionId: number) {
   
   // 重置會話
   await db
-    .update(knowledgeLearningSession)
+    .update(knowledgeLearningSessions)
     .set({
       messageCount: 0,
       lastMessage: null,
       updatedAt: new Date(),
     })
-    .where(eq(knowledgeLearningSession.id, sessionId));
+    .where(eq(knowledgeLearningSessions.id, sessionId));
 }
 
 /**
@@ -7270,12 +7263,12 @@ export async function archiveKnowledgeLearningSession(sessionId: number) {
   const db = await getDb();
   
   await db
-    .update(knowledgeLearningSession)
+    .update(knowledgeLearningSessions)
     .set({
       status: "archived",
       updatedAt: new Date(),
     })
-    .where(eq(knowledgeLearningSession.id, sessionId));
+    .where(eq(knowledgeLearningSessions.id, sessionId));
 }
 
 

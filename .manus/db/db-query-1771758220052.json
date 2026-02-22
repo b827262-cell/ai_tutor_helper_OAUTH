@@ -1,0 +1,45 @@
+{
+  "query": "\nSELECT id, question, status, access_type, points_required\nFROM question_bank \nWHERE pdfId = 750023\nLIMIT 5;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute \nSELECT id, question, status, access_type, points_required\nFROM question_bank \nWHERE pdfId = 750023\nLIMIT 5;\n",
+  "rows": [
+    {
+      "id": "780001",
+      "question": "依司法院大法官解釋意旨，下列何者非屬法規之制定或發布時無信賴保護原則適用之情形？",
+      "status": "approved",
+      "access_type": "paid",
+      "points_required": "1"
+    },
+    {
+      "id": "780002",
+      "question": "法律為防止盤商囤積雞蛋，以平抑蛋價及滿足民生需求，對違法囤積者每一盒處罰新臺幣2,500元，某盤商經主管機關查獲囤積大量雞蛋而被裁處上億元罰鍰，依司法院大法官解釋意旨，此種裁罰結果最可能牴觸比例原則之何項子原則？",
+      "status": "approved",
+      "access_type": "paid",
+      "points_required": "1"
+    },
+    {
+      "id": "780003",
+      "question": "有關公用地役關係之敘述，下列何者正確？",
+      "status": "approved",
+      "access_type": "paid",
+      "points_required": "1"
+    },
+    {
+      "id": "780004",
+      "question": "有關行政組織之敘述，下列何者正確？",
+      "status": "approved",
+      "access_type": "paid",
+      "points_required": "1"
+    },
+    {
+      "id": "780005",
+      "question": "下列何者非屬地方制度法所稱之委辦事項？",
+      "status": "approved",
+      "access_type": "paid",
+      "points_required": "1"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tquestion\tstatus\taccess_type\tpoints_required\n780001\t依司法院大法官解釋意旨，下列何者非屬法規之制定或發布時無信賴保護原則適用之情形？\tapproved\tpaid\t1\n780002\t法律為防止盤商囤積雞蛋，以平抑蛋價及滿足民生需求，對違法囤積者每一盒處罰新臺幣2,500元，某盤商經主管機關查獲囤積大量雞蛋而被裁處上億元罰鍰，依司法院大法官解釋意旨，此種裁罰結果最可能牴觸比例原則之何項子原則？\tapproved\tpaid\t1\n780003\t有關公用地役關係之敘述，下列何者正確？\tapproved\tpaid\t1\n780004\t有關行政組織之敘述，下列何者正確？\tapproved\tpaid\t1\n780005\t下列何者非屬地方制度法所稱之委辦事項？\tapproved\tpaid\t1\n",
+  "stderr": "",
+  "execution_time_ms": 1512
+}

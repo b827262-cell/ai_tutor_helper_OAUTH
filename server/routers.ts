@@ -11,8 +11,8 @@ import { observable } from "@trpc/server/observable";
 import { invokeLLM } from "./_core/llm-providers";
 import * as db from "./db";
 import { getDb } from "./db";
-import { lawLearningHistory, lawBookmarks, lawQuizMistakes, examQuestions, practiceExams, questionBank } from "../drizzle/schema";
-import { and, eq, desc } from "drizzle-orm";
+import { lawBookmarks, lawQuizMistakes, examQuestions, practiceExams, questionBank } from "../drizzle/schema";
+import { and, eq, desc, sql } from "drizzle-orm";
 import { generateResponse, solveQuestion, checkOllamaHealth, chatWithOllama } from "./ollama";
 
 import { extractTextFromImageBuffer, processUploadedFile } from "./fileProcessor";
@@ -5907,7 +5907,7 @@ ${pdf.extractedContent.substring(0, 3000)}
       }),
 
     // 批次設定扣點
-    batchUpdateAccessType: adminProcedure
+    batchUpdateAccessType: protectedProcedure
       .input(z.object({
         pdfIds: z.array(z.number()),
         accessType: z.enum(["free", "paid", "class_only"]),
@@ -5916,7 +5916,7 @@ ${pdf.extractedContent.substring(0, 3000)}
       .mutation(async ({ ctx, input }) => {
         const { pdfIds, accessType, requiredCredits } = input;
         
-        // 更新所有選中 PDF 中的題目（只更新已審核通過的題目）
+        // 更新所有選中 PDF 中的題目
         const database = await getDb();
         if (!database) {
           throw new TRPCError({
@@ -5929,19 +5929,10 @@ ${pdf.extractedContent.substring(0, 3000)}
         const failedPdfs: number[] = [];
         
         for (const pdfId of pdfIds) {
-          // 更新 question_bank 表中已審核通過的題目
-          const result = await database
-            .update(questionBank)
-            .set({
-              accessType,
-              pointsRequired: requiredCredits,
-            })
-            .where(
-              and(
-                eq(questionBank.pdfId, pdfId),
-                eq(questionBank.status, "approved")
-              )
-            );
+          // 使用原生 SQL 更新 question_bank 表中的所有題目
+          const result = await database.execute(
+            sql`UPDATE question_bank SET access_type = ${accessType}, points_required = ${requiredCredits} WHERE pdfId = ${pdfId}`
+          );
           
           const affectedRows = result.rowsAffected || 0;
           totalUpdated += affectedRows;
@@ -5954,13 +5945,13 @@ ${pdf.extractedContent.substring(0, 3000)}
         if (totalUpdated === 0) {
           throw new TRPCError({
             code: "NOT_FOUND",
-            message: `未找到任何已審核通過的題目。請確認選中的 PDF 已經拆解並審核通過。`,
+            message: `未找到任何題目。請確認選中的 PDF 已經拆解。`,
           });
         }
         
         let message = `已更新 ${totalUpdated} 道題目的訪問設定`;
         if (failedPdfs.length > 0) {
-          message += `（${failedPdfs.length} 個 PDF 未找到已審核通過的題目）`;
+          message += `（${failedPdfs.length} 個 PDF 未找到題目）`;
         }
         
         return {

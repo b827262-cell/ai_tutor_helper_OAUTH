@@ -1,0 +1,70 @@
+{
+  "query": "\nSELECT \n  p.id as pdf_id, \n  p.title, \n  COUNT(q.id) as question_count,\n  GROUP_CONCAT(DISTINCT q.status) as statuses\nFROM knowledge_base_pdfs p \nLEFT JOIN question_bank q ON q.pdfId = p.id \nWHERE p.title LIKE '%114高點%'\nGROUP BY p.id, p.title\nLIMIT 10;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute \nSELECT \n  p.id as pdf_id, \n  p.title, \n  COUNT(q.id) as question_count,\n  GROUP_CONCAT(DISTINCT q.status) as statuses\nFROM knowledge_base_pdfs p \nLEFT JOIN question_bank q ON q.pdfId = p.id \nWHERE p.title LIKE '%114高點%'\nGROUP BY p.id, p.title\nLIMIT 10;\n",
+  "rows": [
+    {
+      "pdf_id": "720001",
+      "title": "114高點・高上公職 高普考高分詳解 - 國文(作文與測驗)",
+      "question_count": "10",
+      "statuses": "pending"
+    },
+    {
+      "pdf_id": "750019",
+      "title": "114高點・高上公職・地方特考高分詳解 - 地方政府與政治",
+      "question_count": "3",
+      "statuses": "pending"
+    },
+    {
+      "pdf_id": "750023",
+      "title": "114高點・高上公職 地方特考 - 行政法",
+      "question_count": "25",
+      "statuses": "approved"
+    },
+    {
+      "pdf_id": "750014",
+      "title": "114高點・高上公職 地方特考高分詳解 - 國文 (作文與測驗)",
+      "question_count": "10",
+      "statuses": "pending"
+    },
+    {
+      "pdf_id": "750001",
+      "title": "114高點・高上公職 地方特考 - 行政學概要",
+      "question_count": "0",
+      "statuses": "NULL"
+    },
+    {
+      "pdf_id": "750002",
+      "title": "114高點・高上公職 地方特考高分詳解 - 行政法概要",
+      "question_count": "0",
+      "statuses": "NULL"
+    },
+    {
+      "pdf_id": "750003",
+      "title": "114高點・高上公職 地方特考 - 行政學概要",
+      "question_count": "0",
+      "statuses": "NULL"
+    },
+    {
+      "pdf_id": "750004",
+      "title": "114高點・高上公職 地方特考高分詳解 - 行政學",
+      "question_count": "0",
+      "statuses": "NULL"
+    },
+    {
+      "pdf_id": "750005",
+      "title": "114高點・高上公職 地方特考 - 地方政府與政治",
+      "question_count": "0",
+      "statuses": "NULL"
+    },
+    {
+      "pdf_id": "750006",
+      "title": "114高點・高上公職 地方特考 - 政治學",
+      "question_count": "0",
+      "statuses": "NULL"
+    }
+  ],
+  "messages": [],
+  "stdout": "pdf_id\ttitle\tquestion_count\tstatuses\n720001\t114高點・高上公職 高普考高分詳解 - 國文(作文與測驗)\t10\tpending\n750019\t114高點・高上公職・地方特考高分詳解 - 地方政府與政治\t3\tpending\n750023\t114高點・高上公職 地方特考 - 行政法\t25\tapproved\n750014\t114高點・高上公職 地方特考高分詳解 - 國文 (作文與測驗)\t10\tpending\n750001\t114高點・高上公職 地方特考 - 行政學概要\t0\tNULL\n750002\t114高點・高上公職 地方特考高分詳解 - 行政法概要\t0\tNULL\n750003\t114高點・高上公職 地方特考 - 行政學概要\t0\tNULL\n750004\t114高點・高上公職 地方特考高分詳解 - 行政學\t0\tNULL\n750005\t114高點・高上公職 地方特考 - 地方政府與政治\t0\tNULL\n750006\t114高點・高上公職 地方特考 - 政治學\t0\tNULL\n",
+  "stderr": "",
+  "execution_time_ms": 1532
+}

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { router, publicProcedure, protectedProcedure } from "../_core/trpc";
 import * as db from "../db";
-import { teachers, books, courses, teacherBooks, teacherCourses } from "../../drizzle/schema";
+import { teachers, books, courses } from "../../drizzle/schema";
 import { eq, like, or, and, desc, sql } from "drizzle-orm";
 import { TRPCError } from "@trpc/server";
 

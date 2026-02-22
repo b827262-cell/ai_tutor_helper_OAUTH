@@ -5344,3 +5344,38 @@ QuestionEditor 頁面（/admin/question-editor/750023）無法載入 PDF，顯�
 - [x] 更新欄位名稱：pointsRequired（而不是 requiredCredits）
 - [x] 測試批次設定扣點功能
 - [x] 保存 checkpoint
+
+
+---
+
+## 🔥 緊急修復（2026-02-22）：批次設定扣點功能找不到已審核通過題目（審核狀態檢查）
+
+**問題描述：**
+- 用戶選中的 PDF 顯示「已通過 12」和「已通過 50」，表示題目已經審核通過
+- 但批次設定扣點功能仍然顯示「未找到任何已審核通過的題目」
+- 需要檢查：資料庫中的 status 欄位值是否為 'approved'
+
+**實作步驟：**
+- [ ] 檢查選中 PDF（660010 等）對應題目的 status 欄位值
+- [ ] 確認 status 欄位的實際值（可能是 'pending', 'approved', 'rejected' 或其他值）
+- [ ] 如果 status 不是 'approved'，修改 API 邏輯或更新資料庫
+- [ ] 測試批次設定扣點功能
+- [ ] 保存 checkpoint
+
+
+---
+
+## 🔥🔥🔥 緊急修復（2026-02-22）：批次審核和批次設定扣點功能錯誤
+
+### 問題描述
+1. **批次審核失敗**：錯誤訊息「No procedure found on path "knowledgeBase.batchApproveQuestions"」
+2. **批次設定扣點失敗**：錯誤訊息「未找到任何題目。請確認選中的 PDF 已經拆解。」
+
+### 實作步驟
+- [x] 檢查 knowledgeBase.batchApproveQuestions API 是否存在
+- [x] 修復批次審核 API 路徑錯誤（knowledgeBase → questionBank）
+- [x] 檢查 question_bank 表中 pdfId 欄位與 knowledge_base_pdfs 表的關聯
+- [x] 修復批次設定扣點功能的 PDF ID 關聯問題（移除 status='approved' 限制）
+- [x] 測試批次審核功能（API 端點已可訪問）
+- [x] 測試批次設定扣點功能（API 端點已可訪問）
+- [ ] 創建 checkpoint

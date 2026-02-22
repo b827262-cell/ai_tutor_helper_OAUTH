@@ -1,0 +1,700 @@
+{
+  "query": "SELECT pdfId, status, COUNT(*) as count FROM question_bank WHERE pdfId IS NOT NULL GROUP BY pdfId, status ORDER BY pdfId, status;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT pdfId, status, COUNT(*) as count FROM question_bank WHERE pdfId IS NOT NULL GROUP BY pdfId, status ORDER BY pdfId, status;",
+  "rows": [
+    {
+      "pdfId": "1",
+      "status": "pending",
+      "count": "45"
+    },
+    {
+      "pdfId": "2",
+      "status": "pending",
+      "count": "50"
+    },
+    {
+      "pdfId": "3",
+      "status": "pending",
+      "count": "24"
+    },
+    {
+      "pdfId": "4",
+      "status": "pending",
+      "count": "24"
+    },
+    {
+      "pdfId": "5",
+      "status": "pending",
+      "count": "24"
+    },
+    {
+      "pdfId": "6",
+      "status": "pending",
+      "count": "24"
+    },
+    {
+      "pdfId": "7",
+      "status": "pending",
+      "count": "24"
+    },
+    {
+      "pdfId": "8",
+      "status": "approved",
+      "count": "23"
+    },
+    {
+      "pdfId": "8",
+      "status": "rejected",
+      "count": "1"
+    },
+    {
+      "pdfId": "90001",
+      "status": "pending",
+      "count": "50"
+    },
+    {
+      "pdfId": "90003",
+      "status": "approved",
+      "count": "50"
+    },
+    {
+      "pdfId": "90006",
+      "status": "pending",
+      "count": "50"
+    },
+    {
+      "pdfId": "90009",
+      "status": "pending",
+      "count": "24"
+    },
+    {
+      "pdfId": "90012",
+      "status": "pending",
+      "count": "45"
+    },
+    {
+      "pdfId": "90013",
+      "status": "pending",
+      "count": "40"
+    },
+    {
+      "pdfId": "90014",
+      "status": "pending",
+      "count": "50"
+    },
+    {
+      "pdfId": "90015",
+      "status": "pending",
+      "count": "50"
+    },
+    {
+      "pdfId": "180011",
+      "status": "pending",
+      "count": "77"
+    },
+    {
+      "pdfId": "180012",
+      "status": "pending",
+      "count": "45"
+    },
+    {
+      "pdfId": "210001",
+      "status": "pending",
+      "count": "45"
+    },
+    {
+      "pdfId": "240002",
+      "status": "pending",
+      "count": "45"
+    },
+    {
+      "pdfId": "270002",
+      "status": "pending",
+      "count": "4"
+    },
+    {
+      "pdfId": "300001",
+      "status": "pending",
+      "count": "45"
+    },
+    {
+      "pdfId": "300002",
+      "status": "pending",
+      "count": "45"
+    },
+    {
+      "pdfId": "300003",
+      "status": "pending",
+      "count": "45"
+    },
+    {
+      "pdfId": "330001",
+      "status": "pending",
+      "count": "12"
+    },
+    {
+      "pdfId": "330002",
+      "status": "pending",
+      "count": "4"
+    },
+    {
+      "pdfId": "330003",
+      "status": "pending",
+      "count": "4"
+    },
+    {
+      "pdfId": "330004",
+      "status": "pending",
+      "count": "12"
+    },
+    {
+      "pdfId": "330005",
+      "status": "pending",
+      "count": "27"
+    },
+    {
+      "pdfId": "330006",
+      "status": "pending",
+      "count": "12"
+    },
+    {
+      "pdfId": "330007",
+      "status": "pending",
+      "count": "27"
+    },
+    {
+      "pdfId": "330008",
+      "status": "pending",
+      "count": "8"
+    },
+    {
+      "pdfId": "330009",
+      "status": "pending",
+      "count": "24"
+    },
+    {
+      "pdfId": "330010",
+      "status": "pending",
+      "count": "4"
+    },
+    {
+      "pdfId": "330011",
+      "status": "pending",
+      "count": "4"
+    },
+    {
+      "pdfId": "330012",
+      "status": "pending",
+      "count": "4"
+    },
+    {
+      "pdfId": "330014",
+      "status": "pending",
+      "count": "4"
+    },
+    {
+      "pdfId": "330015",
+      "status": "pending",
+      "count": "4"
+    },
+    {
+      "pdfId": "330016",
+      "status": "pending",
+      "count": "4"
+    },
+    {
+      "pdfId": "330017",
+      "status": "pending",
+      "count": "4"
+    },
+    {
+      "pdfId": "330019",
+      "status": "pending",
+      "count": "4"
+    },
+    {
+      "pdfId": "330021",
+      "status": "pending",
+      "count": "4"
+    },
+    {
+      "pdfId": "330022",
+      "status": "pending",
+      "count": "4"
+    },
+    {
+      "pdfId": "330023",
+      "status": "pending",
+      "count": "4"
+    },
+    {
+      "pdfId": "330025",
+      "status": "pending",
+      "count": "4"
+    },
+    {
+      "pdfId": "330028",
+      "status": "pending",
+      "count": "4"
+    },
+    {
+      "pdfId": "330029",
+      "status": "pending",
+      "count": "4"
+    },
+    {
+      "pdfId": "330031",
+      "status": "pending",
+      "count": "4"
+    },
+    {
+      "pdfId": "330032",
+      "status": "pending",
+      "count": "4"
+    },
+    {
+      "pdfId": "360001",
+      "status": "approved",
+      "count": "5"
+    },
+    {
+      "pdfId": "360002",
+      "status": "approved",
+      "count": "12"
+    },
+    {
+      "pdfId": "390004",
+      "status": "pending",
+      "count": "1"
+    },
+    {
+      "pdfId": "390006",
+      "status": "pending",
+      "count": "4"
+    },
+    {
+      "pdfId": "390007",
+      "status": "pending",
+      "count": "4"
+    },
+    {
+      "pdfId": "390011",
+      "status": "pending",
+      "count": "4"
+    },
+    {
+      "pdfId": "390021",
+      "status": "pending",
+      "count": "4"
+    },
+    {
+      "pdfId": "420001",
+      "status": "pending",
+      "count": "50"
+    },
+    {
+      "pdfId": "420002",
+      "status": "pending",
+      "count": "50"
+    },
+    {
+      "pdfId": "420003",
+      "status": "pending",
+      "count": "50"
+    },
+    {
+      "pdfId": "420004",
+      "status": "pending",
+      "count": "45"
+    },
+    {
+      "pdfId": "420009",
+      "status": "pending",
+      "count": "180"
+    },
+    {
+      "pdfId": "450001",
+      "status": "approved",
+      "count": "45"
+    },
+    {
+      "pdfId": "450002",
+      "status": "approved",
+      "count": "50"
+    },
+    {
+      "pdfId": "450003",
+      "status": "approved",
+      "count": "160"
+    },
+    {
+      "pdfId": "450004",
+      "status": "pending",
+      "count": "100"
+    },
+    {
+      "pdfId": "450005",
+      "status": "pending",
+      "count": "51"
+    },
+    {
+      "pdfId": "450006",
+      "status": "pending",
+      "count": "102"
+    },
+    {
+      "pdfId": "450007",
+      "status": "pending",
+      "count": "100"
+    },
+    {
+      "pdfId": "450008",
+      "status": "pending",
+      "count": "180"
+    },
+    {
+      "pdfId": "450009",
+      "status": "pending",
+      "count": "100"
+    },
+    {
+      "pdfId": "450010",
+      "status": "pending",
+      "count": "100"
+    },
+    {
+      "pdfId": "450011",
+      "status": "pending",
+      "count": "100"
+    },
+    {
+      "pdfId": "450012",
+      "status": "pending",
+      "count": "90"
+    },
+    {
+      "pdfId": "450013",
+      "status": "pending",
+      "count": "80"
+    },
+    {
+      "pdfId": "450014",
+      "status": "pending",
+      "count": "24"
+    },
+    {
+      "pdfId": "450015",
+      "status": "pending",
+      "count": "8"
+    },
+    {
+      "pdfId": "480001",
+      "status": "approved",
+      "count": "150"
+    },
+    {
+      "pdfId": "480002",
+      "status": "approved",
+      "count": "78"
+    },
+    {
+      "pdfId": "480003",
+      "status": "approved",
+      "count": "153"
+    },
+    {
+      "pdfId": "480004",
+      "status": "approved",
+      "count": "150"
+    },
+    {
+      "pdfId": "480005",
+      "status": "approved",
+      "count": "270"
+    },
+    {
+      "pdfId": "480006",
+      "status": "approved",
+      "count": "150"
+    },
+    {
+      "pdfId": "480007",
+      "status": "approved",
+      "count": "150"
+    },
+    {
+      "pdfId": "480008",
+      "status": "approved",
+      "count": "50"
+    },
+    {
+      "pdfId": "480009",
+      "status": "pending",
+      "count": "45"
+    },
+    {
+      "pdfId": "480009",
+      "status": "approved",
+      "count": "45"
+    },
+    {
+      "pdfId": "480010",
+      "status": "approved",
+      "count": "40"
+    },
+    {
+      "pdfId": "480011",
+      "status": "approved",
+      "count": "24"
+    },
+    {
+      "pdfId": "540001",
+      "status": "pending",
+      "count": "2"
+    },
+    {
+      "pdfId": "540002",
+      "status": "pending",
+      "count": "34"
+    },
+    {
+      "pdfId": "540003",
+      "status": "pending",
+      "count": "2"
+    },
+    {
+      "pdfId": "540004",
+      "status": "pending",
+      "count": "2"
+    },
+    {
+      "pdfId": "540005",
+      "status": "pending",
+      "count": "2"
+    },
+    {
+      "pdfId": "540006",
+      "status": "pending",
+      "count": "2"
+    },
+    {
+      "pdfId": "540007",
+      "status": "pending",
+      "count": "2"
+    },
+    {
+      "pdfId": "540009",
+      "status": "pending",
+      "count": "97"
+    },
+    {
+      "pdfId": "540010",
+      "status": "pending",
+      "count": "97"
+    },
+    {
+      "pdfId": "540011",
+      "status": "pending",
+      "count": "97"
+    },
+    {
+      "pdfId": "540012",
+      "status": "pending",
+      "count": "97"
+    },
+    {
+      "pdfId": "540013",
+      "status": "pending",
+      "count": "97"
+    },
+    {
+      "pdfId": "540014",
+      "status": "pending",
+      "count": "97"
+    },
+    {
+      "pdfId": "540046",
+      "status": "pending",
+      "count": "2"
+    },
+    {
+      "pdfId": "540047",
+      "status": "pending",
+      "count": "2"
+    },
+    {
+      "pdfId": "540048",
+      "status": "pending",
+      "count": "1"
+    },
+    {
+      "pdfId": "540049",
+      "status": "pending",
+      "count": "1"
+    },
+    {
+      "pdfId": "540050",
+      "status": "pending",
+      "count": "1"
+    },
+    {
+      "pdfId": "540050",
+      "status": "approved",
+      "count": "1"
+    },
+    {
+      "pdfId": "540050",
+      "status": "rejected",
+      "count": "1"
+    },
+    {
+      "pdfId": "540055",
+      "status": "pending",
+      "count": "1"
+    },
+    {
+      "pdfId": "540055",
+      "status": "approved",
+      "count": "1"
+    },
+    {
+      "pdfId": "540055",
+      "status": "rejected",
+      "count": "1"
+    },
+    {
+      "pdfId": "600039",
+      "status": "approved",
+      "count": "50"
+    },
+    {
+      "pdfId": "600040",
+      "status": "approved",
+      "count": "80"
+    },
+    {
+      "pdfId": "600041",
+      "status": "approved",
+      "count": "50"
+    },
+    {
+      "pdfId": "630001",
+      "status": "approved",
+      "count": "50"
+    },
+    {
+      "pdfId": "660001",
+      "status": "approved",
+      "count": "50"
+    },
+    {
+      "pdfId": "660002",
+      "status": "approved",
+      "count": "50"
+    },
+    {
+      "pdfId": "660003",
+      "status": "approved",
+      "count": "50"
+    },
+    {
+      "pdfId": "660004",
+      "status": "approved",
+      "count": "100"
+    },
+    {
+      "pdfId": "660005",
+      "status": "approved",
+      "count": "90"
+    },
+    {
+      "pdfId": "660006",
+      "status": "approved",
+      "count": "100"
+    },
+    {
+      "pdfId": "660007",
+      "status": "approved",
+      "count": "50"
+    },
+    {
+      "pdfId": "660008",
+      "status": "approved",
+      "count": "50"
+    },
+    {
+      "pdfId": "660009",
+      "status": "approved",
+      "count": "50"
+    },
+    {
+      "pdfId": "660010",
+      "status": "approved",
+      "count": "12"
+    },
+    {
+      "pdfId": "690001",
+      "status": "pending",
+      "count": "92"
+    },
+    {
+      "pdfId": "690002",
+      "status": "pending",
+      "count": "65"
+    },
+    {
+      "pdfId": "690003",
+      "status": "pending",
+      "count": "130"
+    },
+    {
+      "pdfId": "690004",
+      "status": "pending",
+      "count": "2"
+    },
+    {
+      "pdfId": "690006",
+      "status": "pending",
+      "count": "1"
+    },
+    {
+      "pdfId": "690007",
+      "status": "pending",
+      "count": "1"
+    },
+    {
+      "pdfId": "690009",
+      "status": "pending",
+      "count": "65"
+    },
+    {
+      "pdfId": "720001",
+      "status": "pending",
+      "count": "10"
+    },
+    {
+      "pdfId": "750010",
+      "status": "pending",
+      "count": "50"
+    },
+    {
+      "pdfId": "750014",
+      "status": "pending",
+      "count": "10"
+    },
+    {
+      "pdfId": "750019",
+      "status": "pending",
+      "count": "3"
+    },
+    {
+      "pdfId": "750023",
+      "status": "pending",
+      "count": "25"
+    }
+  ],
+  "messages": [],
+  "stdout": "pdfId\tstatus\tcount\n1\tpending\t45\n2\tpending\t50\n3\tpending\t24\n4\tpending\t24\n5\tpending\t24\n6\tpending\t24\n7\tpending\t24\n8\tapproved\t23\n8\trejected\t1\n90001\tpending\t50\n90003\tapproved\t50\n90006\tpending\t50\n90009\tpending\t24\n90012\tpending\t45\n90013\tpending\t40\n90014\tpending\t50\n90015\tpending\t50\n180011\tpending\t77\n180012\tpending\t45\n210001\tpending\t45\n240002\tpending\t45\n270002\tpending\t4\n300001\tpending\t45\n300002\tpending\t45\n300003\tpending\t45\n330001\tpending\t12\n330002\tpending\t4\n330003\tpending\t4\n330004\tpending\t12\n330005\tpending\t27\n330006\tpending\t12\n330007\tpending\t27\n330008\tpending\t8\n330009\tpending\t24\n330010\tpending\t4\n330011\tpending\t4\n330012\tpending\t4\n330014\tpending\t4\n330015\tpending\t4\n330016\tpending\t4\n330017\tpending\t4\n330019\tpending\t4\n330021\tpending\t4\n330022\tpending\t4\n330023\tpending\t4\n330025\tpending\t4\n330028\tpending\t4\n330029\tpending\t4\n330031\tpending\t4\n330032\tpending\t4\n360001\tapproved\t5\n360002\tapproved\t12\n390004\tpending\t1\n390006\tpending\t4\n390007\tpending\t4\n390011\tpending\t4\n390021\tpending\t4\n420001\tpending\t50\n420002\tpending\t50\n420003\tpending\t50\n420004\tpending\t45\n420009\tpending\t180\n450001\tapproved\t45\n450002\tapproved\t50\n450003\tapproved\t160\n450004\tpending\t100\n450005\tpending\t51\n450006\tpending\t102\n450007\tpending\t100\n450008\tpending\t180\n450009\tpending\t100\n450010\tpending\t100\n450011\tpending\t100\n450012\tpending\t90\n450013\tpending\t80\n450014\tpending\t24\n450015\tpending\t8\n480001\tapproved\t150\n480002\tapproved\t78\n480003\tapproved\t153\n480004\tapproved\t150\n480005\tapproved\t270\n480006\tapproved\t150\n480007\tapproved\t150\n480008\tapproved\t50\n480009\tpending\t45\n480009\tapproved\t45\n480010\tapproved\t40\n480011\tapproved\t24\n540001\tpending\t2\n540002\tpending\t34\n540003\tpending\t2\n540004\tpending\t2\n540005\tpending\t2\n540006\tpending\t2\n540007\tpending\t2\n540009\tpending\t97\n540010\tpending\t97\n540011\tpending\t97\n540012\tpending\t97\n540013\tpending\t97\n540014\tpending\t97\n540046\tpending\t2\n540047\tpending\t2\n540048\tpending\t1\n540049\tpending\t1\n540050\tpending\t1\n540050\tapproved\t1\n540050\trejected\t1\n540055\tpending\t1\n540055\tapproved\t1\n540055\trejected\t1\n600039\tapproved\t50\n600040\tapproved\t80\n600041\tapproved\t50\n630001\tapproved\t50\n660001\tapproved\t50\n660002\tapproved\t50\n660003\tapproved\t50\n660004\tapproved\t100\n660005\tapproved\t90\n660006\tapproved\t100\n660007\tapproved\t50\n660008\tapproved\t50\n660009\tapproved\t50\n660010\tapproved\t12\n690001\tpending\t92\n690002\tpending\t65\n690003\tpending\t130\n690004\tpending\t2\n690006\tpending\t1\n690007\tpending\t1\n690009\tpending\t65\n720001\tpending\t10\n750010\tpending\t50\n750014\tpending\t10\n750019\tpending\t3\n750023\tpending\t25\n",
+  "stderr": "",
+  "execution_time_ms": 1579
+}
