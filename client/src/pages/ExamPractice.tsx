@@ -542,6 +542,17 @@ export default function Practice() {
     }
   };
 
+  // 確認購買
+  const handleConfirmPurchase = () => {
+    if (!pendingExamId) {
+      console.error('[購買] pendingExamId 是 null！');
+      return;
+    }
+    
+    console.log('[購買] 開始購買，pendingExamId:', pendingExamId);
+    purchaseExam.mutate({ practiceExamId: pendingExamId });
+  };
+
   // 開始考試
   const handleStartExam = async (paperId: number) => {
     const selectedPaper = papers?.find(p => p.id === paperId);
@@ -1963,11 +1974,7 @@ export default function Practice() {
                   取消
                 </button>
                 <button
-                  onClick={() => {
-                    if (pendingExamId) {
-                      purchaseExam.mutate({ practiceExamId: pendingExamId });
-                    }
-                  }}
+                  onClick={handleConfirmPurchase}
                   disabled={(() => {
                     const selectedPaper = papers?.find(p => p.id === pendingExamId);
                     const requiredCredits = (selectedPaper as any)?.requiredCredits || 0;
