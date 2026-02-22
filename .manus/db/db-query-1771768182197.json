@@ -1,0 +1,22 @@
+{
+  "query": "\nSELECT \n  pdfId,\n  access_type,\n  points_required,\n  COUNT(*) as count\nFROM question_bank\nWHERE pdfId IN (750023, 660010)\nGROUP BY pdfId, access_type, points_required\nORDER BY pdfId, count DESC;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute \nSELECT \n  pdfId,\n  access_type,\n  points_required,\n  COUNT(*) as count\nFROM question_bank\nWHERE pdfId IN (750023, 660010)\nGROUP BY pdfId, access_type, points_required\nORDER BY pdfId, count DESC;\n",
+  "rows": [
+    {
+      "pdfId": "660010",
+      "access_type": "paid",
+      "points_required": "1",
+      "count": "12"
+    },
+    {
+      "pdfId": "750023",
+      "access_type": "paid",
+      "points_required": "1",
+      "count": "25"
+    }
+  ],
+  "messages": [],
+  "stdout": "pdfId\taccess_type\tpoints_required\tcount\n660010\tpaid\t1\t12\n750023\tpaid\t1\t25\n",
+  "stderr": "",
+  "execution_time_ms": 1560
+}

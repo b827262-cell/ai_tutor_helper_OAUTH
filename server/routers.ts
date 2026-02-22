@@ -2218,7 +2218,25 @@ export const appRouter = router({
           throw new Error("僅限管理員使用");
         }
 
-        return db.getKnowledgeBasePdfs({ type: params.type, category: params.category });
+        const pdfs = await db.getKnowledgeBasePdfs({ type: params.type, category: params.category });
+
+        // 為每個 PDF 查詢訪問類型和所需點數（從 question_bank 表中查詢）
+        const pdfsWithAccessInfo = await Promise.all(
+          pdfs.map(async (pdf) => {
+            // 查詢該 PDF 的第一道題目的訪問類型和所需點數
+            const firstQuestion = await db.execute(
+              sql`SELECT access_type, points_required FROM question_bank WHERE pdfId = ${pdf.id} LIMIT 1`
+            );
+
+            return {
+              ...pdf,
+              accessType: firstQuestion[0]?.access_type || null,
+              pointsRequired: firstQuestion[0]?.points_required || null,
+            };
+          })
+        );
+
+        return pdfsWithAccessInfo;
       }),
 
     // 獲取 PDF 詳情

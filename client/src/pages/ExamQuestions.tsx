@@ -1165,6 +1165,29 @@ export default function ExamQuestions() {
                           pdf.source
                         }</span>
                       </div>
+                      {/* 訪問類型和所需點數標籤 */}
+                      <div className="flex gap-2 mt-2">
+                        {(pdf as any).accessType === "free" && (
+                          <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800 border border-green-300">
+                            🆓 免費
+                          </span>
+                        )}
+                        {(pdf as any).accessType === "paid" && (
+                          <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-yellow-100 text-yellow-800 border border-yellow-300">
+                            💰 付費（需 {(pdf as any).pointsRequired || 0} 點）
+                          </span>
+                        )}
+                        {(pdf as any).accessType === "class_only" && (
+                          <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-blue-100 text-blue-800 border border-blue-300">
+                            🏫 班內生專用
+                          </span>
+                        )}
+                        {!(pdf as any).accessType && (
+                          <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-gray-100 text-gray-600 border border-gray-300">
+                            ❓ 尚未設定
+                          </span>
+                        )}
+                      </div>
                       {/* 審核狀態統計 */}
                       {(pdf as any).reviewStats && (
                         <div className="flex gap-2 mt-2">
