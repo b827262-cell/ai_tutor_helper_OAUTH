@@ -11,7 +11,7 @@ import { observable } from "@trpc/server/observable";
 import { invokeLLM } from "./_core/llm-providers";
 import * as db from "./db";
 import { getDb } from "./db";
-import { lawLearningHistory, lawBookmarks, lawQuizMistakes } from "../drizzle/schema";
+import { lawLearningHistory, lawBookmarks, lawQuizMistakes, examQuestions, practiceExams } from "../drizzle/schema";
 import { and, eq, desc } from "drizzle-orm";
 import { generateResponse, solveQuestion, checkOllamaHealth, chatWithOllama } from "./ollama";
 

@@ -5279,3 +5279,18 @@ QuestionEditor 頁面（/admin/question-editor/750023）無法載入 PDF，顯�
 - [x] 添加批次設定扣點 Dialog UI
 - [x] 測試批次設定扣點功能
 - [x] 保存 checkpoint
+
+
+---
+
+## 🔥 緊急修復（2026-02-22）：批次設定扣點功能的 examQuestions is not defined 錯誤
+
+**問題描述：**
+- 批次設定扣點功能報錯：「examQuestions is not defined」
+- 原因：examQuestions 變數沒有被正確 import
+
+**實作步驟：**
+- [x] 檢查 schema.ts 中是否有 examQuestions 表定義
+- [x] 在 routers.ts 中正確 import examQuestions
+- [x] 測試批次設定扣點功能
+- [x] 保存 checkpoint
