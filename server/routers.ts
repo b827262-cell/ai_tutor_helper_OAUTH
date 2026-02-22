@@ -5942,16 +5942,14 @@ ${pdf.extractedContent.substring(0, 3000)}
           }
         }
         
-        if (totalUpdated === 0) {
-          throw new TRPCError({
-            code: "NOT_FOUND",
-            message: `未找到任何題目。請確認選中的 PDF 已經拆解。`,
-          });
-        }
-        
+        // 即使沒有更新任何題目，也返回成功（允許為尚未拆解的 PDF 設定扣點）
         let message = `已更新 ${totalUpdated} 道題目的訪問設定`;
         if (failedPdfs.length > 0) {
-          message += `（${failedPdfs.length} 個 PDF 未找到題目）`;
+          if (totalUpdated === 0) {
+            message = `已設定扣點規則，但選中的 ${failedPdfs.length} 個 PDF 尚未拆解成題目`;
+          } else {
+            message += `（${failedPdfs.length} 個 PDF 尚未拆解成題目）`;
+          }
         }
         
         return {

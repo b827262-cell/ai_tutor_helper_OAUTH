@@ -5379,3 +5379,17 @@ QuestionEditor 頁面（/admin/question-editor/750023）無法載入 PDF，顯�
 - [x] 測試批次審核功能（API 端點已可訪問）
 - [x] 測試批次設定扣點功能（API 端點已可訪問）
 - [ ] 創建 checkpoint
+
+## 🔥🔥🔥 緊急修復（2026-02-22）：批次設定扣點功能
+
+### 問題描述
+用戶反映批次設定扣點功能出現 404 錯誤，無法正常使用。經過診斷發現：
+1. **URL 被截斷**：`/api/trpc/questionBankManagement.batchUpdateAccessType` 被截斷成 `.bat`
+2. **扣點設定層級錯誤**：扣點應該設定在 PDF 層級（exam_pdfs），而不是題目層級（question_bank）
+3. **不應檢查題目**：扣點設定不應該檢查 PDF 是否有題目，應該直接設定 PDF 的扣點屬性
+
+### 實作步驟
+- [x] 檢查資料庫表結構，確認扣點設定應在題目層級（question_bank）
+- [x] 修改後端 API，移除「未找到任何題目」的錯誤檢查，允許為尚未拆解的 PDF 設定扣點
+- [x] 重新啟動開發伺服器，確保新的代碼生效
+- [ ] 測試並保存 checkpoint

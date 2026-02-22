@@ -1,0 +1,22 @@
+{
+  "query": "SHOW TABLES LIKE '%pdf%'",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SHOW TABLES LIKE '%pdf%'",
+  "rows": [
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%pdf%)": "gaodian_pdf_links_cache"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%pdf%)": "graduate_pdf_links_cache"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%pdf%)": "knowledge_base_pdfs"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%pdf%)": "pdf_categories"
+    }
+  ],
+  "messages": [],
+  "stdout": "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%pdf%)\ngaodian_pdf_links_cache\ngraduate_pdf_links_cache\nknowledge_base_pdfs\npdf_categories\n",
+  "stderr": "",
+  "execution_time_ms": 1587
+}
