@@ -5917,7 +5917,14 @@ ${pdf.extractedContent.substring(0, 3000)}
         const { pdfIds, accessType, requiredCredits } = input;
         
         // 更新所有選中 PDF 中的題目
-        const database = getDb();
+        const database = await getDb();
+        if (!database) {
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "資料庫連線失敗",
+          });
+        }
+        
         let totalUpdated = 0;
         
         for (const pdfId of pdfIds) {

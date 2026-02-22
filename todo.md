@@ -5294,3 +5294,17 @@ QuestionEditor 頁面（/admin/question-editor/750023）無法載入 PDF，顯�
 - [x] 在 routers.ts 中正確 import examQuestions
 - [x] 測試批次設定扣點功能
 - [x] 保存 checkpoint
+
+
+---
+
+## 🔥 緊急修復（2026-02-22）：批次設定扣點功能的 database.update is not a function 錯誤
+
+**問題描述：**
+- 批次設定扣點功能報錯：「database.update is not a function」
+- 原因：getDb() 是 async 函數，需要 await，且可能返回 null
+
+**實作步驟：**
+- [x] 修復 batchUpdateAccessType API 中的 getDb() 調用（添加 await 和 null 檢查）
+- [x] 測試批次設定扣點功能
+- [x] 保存 checkpoint
