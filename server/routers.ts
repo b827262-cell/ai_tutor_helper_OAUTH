@@ -5922,12 +5922,12 @@ ${pdf.extractedContent.substring(0, 3000)}
         
         for (const pdfId of pdfIds) {
           const result = await database
-            .update(db.examQuestions)
+            .update(examQuestions)
             .set({
               accessType,
               requiredCredits,
             })
-            .where(eq(db.examQuestions.pdfId, pdfId));
+            .where(eq(examQuestions.pdfId, pdfId));
           
           totalUpdated += result.rowsAffected || 0;
         }

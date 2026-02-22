@@ -5277,5 +5277,5 @@ QuestionEditor 頁面（/admin/question-editor/750023）無法載入 PDF，顯�
 - [x] 實作後端批次設定扣點 API（questionBankManagement.batchUpdateAccessType）
 - [x] 修改考題管理頁面（ExamQuestions.tsx），添加批次設定扣點功能
 - [x] 添加批次設定扣點 Dialog UI
-- [ ] 測試批次設定扣點功能
-- [ ] 保存 checkpoint
+- [x] 測試批次設定扣點功能
+- [x] 保存 checkpoint
