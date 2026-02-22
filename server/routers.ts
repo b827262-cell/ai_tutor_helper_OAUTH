@@ -11,7 +11,7 @@ import { observable } from "@trpc/server/observable";
 import { invokeLLM } from "./_core/llm-providers";
 import * as db from "./db";
 import { getDb } from "./db";
-import { lawLearningHistory, lawBookmarks, lawQuizMistakes, examQuestions, practiceExams } from "../drizzle/schema";
+import { lawLearningHistory, lawBookmarks, lawQuizMistakes, examQuestions, practiceExams, questionBank } from "../drizzle/schema";
 import { and, eq, desc } from "drizzle-orm";
 import { generateResponse, solveQuestion, checkOllamaHealth, chatWithOllama } from "./ollama";
 
@@ -5916,7 +5916,7 @@ ${pdf.extractedContent.substring(0, 3000)}
       .mutation(async ({ ctx, input }) => {
         const { pdfIds, accessType, requiredCredits } = input;
         
-        // 更新所有選中 PDF 中的題目
+        // 更新所有選中 PDF 中的題目（只更新已審核通過的題目）
         const database = await getDb();
         if (!database) {
           throw new TRPCError({
@@ -5926,23 +5926,47 @@ ${pdf.extractedContent.substring(0, 3000)}
         }
         
         let totalUpdated = 0;
+        const failedPdfs: number[] = [];
         
         for (const pdfId of pdfIds) {
+          // 更新 question_bank 表中已審核通過的題目
           const result = await database
-            .update(examQuestions)
+            .update(questionBank)
             .set({
               accessType,
-              requiredCredits,
+              pointsRequired: requiredCredits,
             })
-            .where(eq(examQuestions.pdfId, pdfId));
+            .where(
+              and(
+                eq(questionBank.pdfId, pdfId),
+                eq(questionBank.status, "approved")
+              )
+            );
           
-          totalUpdated += result.rowsAffected || 0;
+          const affectedRows = result.rowsAffected || 0;
+          totalUpdated += affectedRows;
+          
+          if (affectedRows === 0) {
+            failedPdfs.push(pdfId);
+          }
+        }
+        
+        if (totalUpdated === 0) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: `未找到任何已審核通過的題目。請確認選中的 PDF 已經拆解並審核通過。`,
+          });
+        }
+        
+        let message = `已更新 ${totalUpdated} 道題目的訪問設定`;
+        if (failedPdfs.length > 0) {
+          message += `（${failedPdfs.length} 個 PDF 未找到已審核通過的題目）`;
         }
         
         return {
           success: true,
           count: totalUpdated,
-          message: `已更新 ${totalUpdated} 道題目的訪問設定`,
+          message,
         };
       }),
   }),

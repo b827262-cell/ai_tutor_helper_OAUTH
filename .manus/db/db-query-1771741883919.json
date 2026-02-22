@@ -1,0 +1,13 @@
+{
+  "query": "SELECT COUNT(*) as count FROM question_bank WHERE pdfId = 660010;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT COUNT(*) as count FROM question_bank WHERE pdfId = 660010;",
+  "rows": [
+    {
+      "count": "12"
+    }
+  ],
+  "messages": [],
+  "stdout": "count\n12\n",
+  "stderr": "",
+  "execution_time_ms": 1536
+}

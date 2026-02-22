@@ -1,0 +1,8 @@
+{
+  "query": "SELECT COUNT(*) as total, \n  SUM(CASE WHEN audit_status = 'approved' THEN 1 ELSE 0 END) as approved_count,\n  SUM(CASE WHEN audit_status = 'pending' THEN 1 ELSE 0 END) as pending_count\nFROM question_bank WHERE pdf_id = 660010;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT COUNT(*) as total, \n  SUM(CASE WHEN audit_status = 'approved' THEN 1 ELSE 0 END) as approved_count,\n  SUM(CASE WHEN audit_status = 'pending' THEN 1 ELSE 0 END) as pending_count\nFROM question_bank WHERE pdf_id = 660010;",
+  "returncode": 1,
+  "logs": [
+    "ERROR 1054 (42S22) at line 1: Unknown column 'pdf_id' in 'where clause'"
+  ]
+}

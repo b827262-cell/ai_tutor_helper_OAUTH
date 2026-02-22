@@ -5326,3 +5326,21 @@ QuestionEditor 頁面（/admin/question-editor/750023）無法載入 PDF，顯�
 - [x] 修復 batchUpdateAccessType API
 - [x] 測試批次設定扣點功能
 - [x] 保存 checkpoint
+
+
+---
+
+## 🔥 緊急修復（2026-02-22）：批次設定扣點功能找不到已審核通過的題目
+
+**問題描述：**
+- 用戶選中的 PDF 已經拆解並審核通過，但批次設定扣點功能顯示「未找到任何題目」
+- 原因：題目儲存在 question_bank 表中，而 API 正在更新 exam_questions 表
+
+**實作步驟：**
+- [x] 檢查 exam_questions 表中是否有 pdfId=660010 的題目（結果：0 道題目）
+- [x] 檢查 question_bank 表中是否有 pdfId=660010 的題目（結果：有題目）
+- [x] 修復 batchUpdateAccessType API，改為更新 question_bank 表中 status='approved' 的題目
+- [x] 添加 questionBank 的 import
+- [x] 更新欄位名稱：pointsRequired（而不是 requiredCredits）
+- [x] 測試批次設定扣點功能
+- [x] 保存 checkpoint
