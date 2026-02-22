@@ -6259,8 +6259,31 @@ ${pdf.extractedContent.substring(0, 3000)}
           })
           .optional()
       )
-      .query(async ({ input }) => {
-        return await db.getPracticeExams(input);
+      .query(async ({ input, ctx }) => {
+        const exams = await db.getPracticeExams(input);
+        
+        // 如果用戶已登入，檢查購買記錄並調整 accessType
+        if (ctx.user) {
+          const userId = ctx.user.id;
+          
+          // 獲取用戶已購買的考卷 ID
+          const purchasedExams = await db.database
+            .select({ practiceExamId: examPurchases.practiceExamId })
+            .from(examPurchases)
+            .where(eq(examPurchases.userId, userId));
+          
+          const purchasedExamIds = new Set(purchasedExams.map(p => p.practiceExamId));
+          
+          // 將已購買的付費考卷調整為免費
+          return exams.map(exam => {
+            if (exam.accessType === 'paid' && purchasedExamIds.has(exam.id)) {
+              return { ...exam, accessType: 'free' as const };
+            }
+            return exam;
+          });
+        }
+        
+        return exams;
       }),
 
     // 獲取練習考卷詳情
@@ -6511,6 +6534,22 @@ ${pdf.extractedContent.substring(0, 3000)}
           .limit(1);
 
         return { hasPurchased: !!purchase };
+      }),
+
+    // 獲取當前用戶已購買的考卷 ID 列表
+    myPurchases: protectedProcedure
+      .query(async ({ ctx }) => {
+        const database = await getDb();
+        if (!database) {
+          throw new Error("Database not available");
+        }
+
+        const purchases = await database
+          .select({ practiceExamId: examPurchases.practiceExamId })
+          .from(examPurchases)
+          .where(eq(examPurchases.userId, ctx.user.id));
+
+        return purchases.map(p => p.practiceExamId);
       }),
 
     // 購買考卷（扣點）

@@ -5534,3 +5534,72 @@ TRPCClientError: users is not defined
   - 問題：點擊已購買的考卷顯示錯誤「您已經購買過這個考卷」
   - 期望行為：已購買的考卷應該直接進入考試頁面
   - 需要修改：後端 purchaseExam API 的邏輯，已購買的考卷直接返回成功
+
+- [ ] 🎨 **在考卷卡片上顯示「已購買」標記**
+  - 需求：已購買的付費考卷應該顯示「💰 付費（需 2 點）✅ 已購買」
+  - 實作：修改考卷卡片的渲染邏輯，檢查購買狀態並顯示標記
+
+
+---
+
+## 🎉 最新功能（2026-02-22）：考試練習系統購買邏輯優化
+
+### 功能描述
+優化考試練習系統的購買邏輯，讓已購買的考卷能夠直接進入考試頁面，並在列表頁面顯示「已購買」標記。
+
+### 實作步驟
+
+- [x] 修復 `users is not defined` 錯誤
+  - 問題：server/routers.ts 中使用了 users 但沒有 import
+  - 解決：在第 14 行添加 users 到 import 語句
+  
+- [x] 修改後端購買邏輯，已購買的考卷直接返回成功
+  - 修改 `purchaseExam` mutation，檢查是否已購買
+  - 如果已購買，返回 `{ success: true, alreadyPurchased: true, remainingCredits }`
+  - 不再拋出錯誤
+
+- [x] 添加 `myPurchases` API
+  - 新增 `practiceExams.myPurchases` query
+  - 返回當前用戶已購買的考卷 ID 列表
+
+- [x] 前端顯示「已購買」標記
+  - 調用 `myPurchases` API 獲取購買記錄
+  - 在考卷卡片上顯示「💰 付費（需 2 點）✅ 已購買」
+
+- [x] 前端處理已購買的考卷
+  - 修改 `purchaseExam.onSuccess`，檢查 `alreadyPurchased`
+  - 如果已購買，顯示「正在進入考試...」toast
+  - 直接調用 `handleStartExamAfterPurchase` 進入考試頁面
+
+### 已知問題
+
+⚠️ **「開始練習」按鈕的點擊事件無法觸發**
+- 問題描述：點擊「開始練習」按鈕後沒有任何反應
+- 已嘗試的解決方案：
+  1. 使用 shadcn/ui Dialog 組件
+  2. 使用原生 HTML button
+  3. 使用 onMouseDown 事件
+  4. 內聯 onClick 邏輯
+  5. 使用原生 JavaScript 綁定事件處理器
+- 診斷結果：
+  - React 的事件處理器沒有被綁定到 DOM 元素上
+  - 即使使用原生 JavaScript 也無法綁定事件
+  - 可能是 React 19 的事件系統問題或 Vite 配置問題
+- 建議：需要進一步調查開發環境配置或考慮降級 React 版本
+
+### 測試結果
+
+✅ **成功的部分：**
+- 「已購買」標記成功顯示在考卷卡片上
+- 後端 API 正常運作（`myPurchases`、`purchaseExam`）
+- 購買邏輯正確（已購買的考卷不再拋出錯誤）
+
+❌ **失敗的部分：**
+- 「開始練習」按鈕的點擊事件無法觸發
+- 無法進入考試頁面
+
+
+- [ ] 🎯 **修改購買邏輯：已購買的付費考卷自動變為免費**
+  - 需求：已購買並扣點的考卷應該顯示為「🆓 免費」，可以無限次練習
+  - 實作：修改後端 `getPracticeExams` API，檢查用戶購買記錄並調整 accessType
+  - 優點：完全繞過前端點擊事件問題，使用現有的免費考卷流程

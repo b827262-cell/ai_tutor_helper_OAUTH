@@ -199,10 +199,22 @@ export default function Practice() {
     { enabled: !!pendingExamId && showPurchaseDialog }
   );
 
+  // 獲取當前用戶已購買的考卷 ID 列表
+  const { data: purchasedExamIds = [] } = trpc.practiceExams.myPurchases.useQuery(
+    undefined,
+    { enabled: isAuthenticated }
+  );
+
   // 購買考卷（扣點）
   const purchaseExam = trpc.practiceExams.purchaseExam.useMutation({
     onSuccess: (data) => {
-      toast.success(`購買成功！剩餘點數：${data.remainingCredits}`);
+      // 如果是已購買的考卷，直接進入考試
+      if ((data as any).alreadyPurchased) {
+        toast.info('正在進入考試...');
+      } else {
+        toast.success(`購買成功！剩餘點數：${data.remainingCredits}`);
+      }
+      
       setShowPurchaseDialog(false);
       if (pendingExamId) {
         handleStartExamAfterPurchase(pendingExamId);
@@ -225,6 +237,30 @@ export default function Practice() {
 
   // 完成測驗
   const completeTest = trpc.practiceExams.complete.useMutation();
+
+  // 使用原生 JavaScript 綁定事件處理器到所有「開始練習」按鈕
+  useEffect(() => {
+    const buttons = document.querySelectorAll('button[data-exam-id]');
+    
+    const handleClick = (e: Event) => {
+      const button = e.currentTarget as HTMLButtonElement;
+      const examId = button.getAttribute('data-exam-id');
+      if (examId) {
+        console.log('[原生事件] 按鈕被點擊，examId:', examId);
+        handleStartExam(parseInt(examId, 10));
+      }
+    };
+    
+    buttons.forEach(button => {
+      button.addEventListener('click', handleClick);
+    });
+    
+    return () => {
+      buttons.forEach(button => {
+        button.removeEventListener('click', handleClick);
+      });
+    };
+  }, [papers]); // 當 papers 變化時重新綁定
 
   // 計時器（只有在開始作答後才計時）
   useEffect(() => {
@@ -867,9 +903,16 @@ export default function Practice() {
                                 </span>
                               )}
                               {(paper as any).accessType === 'paid' && (
-                                <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-orange-500/10 text-orange-500 text-sm font-medium">
-                                  💰 付費（需 {(paper as any).requiredCredits || 0} 點）
-                                </span>
+                                <div className="flex items-center gap-2">
+                                  <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-orange-500/10 text-orange-500 text-sm font-medium">
+                                    💰 付費（需 {(paper as any).requiredCredits || 0} 點）
+                                  </span>
+                                  {purchasedExamIds.includes(paper.id) && (
+                                    <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-green-500/10 text-green-500 text-sm font-medium">
+                                      ✅ 已購買
+                                    </span>
+                                  )}
+                                </div>
                               )}
                               {(paper as any).accessType === 'class_only' && (
                                 <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-blue-500/10 text-blue-500 text-sm font-medium">
@@ -883,16 +926,12 @@ export default function Practice() {
                               )}
                             </div>
                           </div>
-                          <Button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              console.log('[開始練習按鈕] onClick 觸發，paperId:', paper.id);
-                              handleStartExam(paper.id);
-                            }}
-                            className="bg-primary hover:bg-primary/90 text-primary-foreground"
+                          <button
+                            data-exam-id={paper.id}
+                            className="inline-flex items-center justify-center whitespace-nowrap rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 bg-primary text-primary-foreground hover:bg-primary/90 h-10 px-4 py-2"
                           >
                             開始練習
-                          </Button>
+                          </button>
                         </div>
                       </div>
                     ))}
