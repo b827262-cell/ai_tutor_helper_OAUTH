@@ -2219,19 +2219,40 @@ export const appRouter = router({
         }
 
         const pdfs = await db.getKnowledgeBasePdfs({ type: params.type, category: params.category });
+        console.log(`[knowledgeBase.list] 查詢到 ${pdfs.length} 個 PDF`);
 
         // 為每個 PDF 查詢訪問類型和所需點數（從 question_bank 表中查詢）
+        const database = await getDb();
+        if (!database) {
+          console.log('[knowledgeBase.list] 資料庫連線失敗');
+          return pdfs;
+        }
         const pdfsWithAccessInfo = await Promise.all(
           pdfs.map(async (pdf) => {
-            // 查詢該 PDF 的第一道題目的訪問類型和所需點數
-            const firstQuestion = await db.execute(
-              sql`SELECT access_type, points_required FROM question_bank WHERE pdfId = ${pdf.id} LIMIT 1`
-            );
+            try {
+              // 查詢該 PDF 的所有題目的訪問類型和所需點數統計
+              const result: any = await database.execute(
+                sql`SELECT access_type, points_required, COUNT(*) as count FROM question_bank WHERE pdfId = ${pdf.id} GROUP BY access_type, points_required`
+              );
+
+              // Drizzle ORM 的 execute() 返回的結果是一個嵌套陣列: [[{...}], [{...}]]
+              // 第一個元素是查詢結果陣列，第二個元素是欄位元資料
+              const rows = Array.isArray(result) && Array.isArray(result[0]) ? result[0] : [];
+              if (rows && rows.length > 0) {
+                return {
+                  ...pdf,
+                  accessType: rows[0].access_type,
+                  pointsRequired: rows[0].points_required,
+                };
+              }
+            } catch (error) {
+              console.error(`[knowledgeBase.list] 查詢 PDF ${pdf.id} 的訪問類型失敗:`, error);
+            }
 
             return {
               ...pdf,
-              accessType: firstQuestion[0]?.access_type || null,
-              pointsRequired: firstQuestion[0]?.points_required || null,
+              accessType: null,
+              pointsRequired: null,
             };
           })
         );

@@ -1,0 +1,15 @@
+{
+  "query": "SELECT access_type, points_required, COUNT(*) as count FROM question_bank WHERE pdfId = 1 GROUP BY access_type, points_required;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT access_type, points_required, COUNT(*) as count FROM question_bank WHERE pdfId = 1 GROUP BY access_type, points_required;",
+  "rows": [
+    {
+      "access_type": "free",
+      "points_required": "0",
+      "count": "45"
+    }
+  ],
+  "messages": [],
+  "stdout": "access_type\tpoints_required\tcount\nfree\t0\t45\n",
+  "stderr": "",
+  "execution_time_ms": 1532
+}

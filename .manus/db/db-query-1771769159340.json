@@ -1,0 +1,31 @@
+{
+  "query": "SELECT id, pdfId, question, access_type, points_required FROM question_bank WHERE pdfId = 1 LIMIT 3;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, pdfId, question, access_type, points_required FROM question_bank WHERE pdfId = 1 LIMIT 3;",
+  "rows": [
+    {
+      "id": "120376",
+      "pdfId": "1",
+      "question": "下列文句「」中的成語，何者使用正確？",
+      "access_type": "free",
+      "points_required": "0"
+    },
+    {
+      "id": "120377",
+      "pdfId": "1",
+      "question": "下列文句「」中的用語，何者最適切？",
+      "access_type": "free",
+      "points_required": "0"
+    },
+    {
+      "id": "120378",
+      "pdfId": "1",
+      "question": "下列「」中成語的使用，何者最適切？",
+      "access_type": "free",
+      "points_required": "0"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tpdfId\tquestion\taccess_type\tpoints_required\n120376\t1\t下列文句「」中的成語，何者使用正確？\tfree\t0\n120377\t1\t下列文句「」中的用語，何者最適切？\tfree\t0\n120378\t1\t下列「」中成語的使用，何者最適切？\tfree\t0\n",
+  "stderr": "",
+  "execution_time_ms": 1482
+}

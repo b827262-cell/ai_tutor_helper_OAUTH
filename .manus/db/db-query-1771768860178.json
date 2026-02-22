@@ -1,0 +1,70 @@
+{
+  "query": "SELECT id, pdfId, access_type, points_required FROM question_bank WHERE access_type IS NOT NULL LIMIT 10;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, pdfId, access_type, points_required FROM question_bank WHERE access_type IS NOT NULL LIMIT 10;",
+  "rows": [
+    {
+      "id": "90001",
+      "pdfId": "360001",
+      "access_type": "free",
+      "points_required": "0"
+    },
+    {
+      "id": "90002",
+      "pdfId": "360001",
+      "access_type": "free",
+      "points_required": "0"
+    },
+    {
+      "id": "90003",
+      "pdfId": "360001",
+      "access_type": "free",
+      "points_required": "0"
+    },
+    {
+      "id": "90004",
+      "pdfId": "360001",
+      "access_type": "free",
+      "points_required": "0"
+    },
+    {
+      "id": "90005",
+      "pdfId": "360001",
+      "access_type": "free",
+      "points_required": "0"
+    },
+    {
+      "id": "120001",
+      "pdfId": "420001",
+      "access_type": "free",
+      "points_required": "0"
+    },
+    {
+      "id": "120002",
+      "pdfId": "420001",
+      "access_type": "free",
+      "points_required": "0"
+    },
+    {
+      "id": "120003",
+      "pdfId": "420001",
+      "access_type": "free",
+      "points_required": "0"
+    },
+    {
+      "id": "120004",
+      "pdfId": "420001",
+      "access_type": "free",
+      "points_required": "0"
+    },
+    {
+      "id": "120005",
+      "pdfId": "420001",
+      "access_type": "free",
+      "points_required": "0"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tpdfId\taccess_type\tpoints_required\n90001\t360001\tfree\t0\n90002\t360001\tfree\t0\n90003\t360001\tfree\t0\n90004\t360001\tfree\t0\n90005\t360001\tfree\t0\n120001\t420001\tfree\t0\n120002\t420001\tfree\t0\n120003\t420001\tfree\t0\n120004\t420001\tfree\t0\n120005\t420001\tfree\t0\n",
+  "stderr": "",
+  "execution_time_ms": 1534
+}

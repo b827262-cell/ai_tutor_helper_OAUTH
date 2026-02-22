@@ -1,0 +1,40 @@
+{
+  "query": "SELECT id, pdfId, access_type, points_required FROM question_bank WHERE pdfId = 1 LIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, pdfId, access_type, points_required FROM question_bank WHERE pdfId = 1 LIMIT 5;",
+  "rows": [
+    {
+      "id": "120376",
+      "pdfId": "1",
+      "access_type": "free",
+      "points_required": "0"
+    },
+    {
+      "id": "120377",
+      "pdfId": "1",
+      "access_type": "free",
+      "points_required": "0"
+    },
+    {
+      "id": "120378",
+      "pdfId": "1",
+      "access_type": "free",
+      "points_required": "0"
+    },
+    {
+      "id": "120379",
+      "pdfId": "1",
+      "access_type": "free",
+      "points_required": "0"
+    },
+    {
+      "id": "120380",
+      "pdfId": "1",
+      "access_type": "free",
+      "points_required": "0"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tpdfId\taccess_type\tpoints_required\n120376\t1\tfree\t0\n120377\t1\tfree\t0\n120378\t1\tfree\t0\n120379\t1\tfree\t0\n120380\t1\tfree\t0\n",
+  "stderr": "",
+  "execution_time_ms": 1598
+}

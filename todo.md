@@ -5424,3 +5424,14 @@ QuestionEditor 頁面（/admin/question-editor/750023）無法載入 PDF，顯�
 - [ ] 修改後端 API，返回每個 PDF 的訪問類型和所需點數（取最常見的值或第一題的值）
 - [ ] 修改前端列表，在每個 PDF 卡片上顯示訪問類型標籤和所需點數
 - [ ] 測試並保存 checkpoint
+
+
+## 🔥 緊急修復（2026-02-22）：修復 knowledgeBase.list API 中的 db.execute 錯誤
+
+### 問題描述
+考題管理頁面無法載入 PDF 列表，錯誤訊息：「Failed to fetch PDFs: db.execute is not a function」
+
+### 實作步驟
+- [ ] 檢查後端 API 中的錯誤代碼，找出 db.execute 的位置
+- [ ] 修改為正確的 Drizzle ORM 查詢方法
+- [ ] 測試並保存 checkpoint
