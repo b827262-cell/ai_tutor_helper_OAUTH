@@ -559,6 +559,10 @@ export const examQuestions = mysqlTable("exam_questions", {
   reviewedAt: timestamp("reviewedAt"), // 審核時間
   reviewNote: text("reviewNote"), // 審核註記
   
+  // 訪問控制（扣點功能）
+  accessType: mysqlEnum("accessType", ["free", "paid", "class_only"]).default("free").notNull(), // 訪問類型：免費/付費/班內生專用
+  requiredCredits: int("requiredCredits").default(0).notNull(), // 所需點數
+  
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
 }, (table) => ({

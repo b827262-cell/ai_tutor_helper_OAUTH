@@ -5308,3 +5308,21 @@ QuestionEditor 頁面（/admin/question-editor/750023）無法載入 PDF，顯�
 - [x] 修復 batchUpdateAccessType API 中的 getDb() 調用（添加 await 和 null 檢查）
 - [x] 測試批次設定扣點功能
 - [x] 保存 checkpoint
+
+
+---
+
+## 🔥 緊急修復（2026-02-22）：批次設定扣點功能的 SQL 錯誤
+
+**問題描述：**
+- 批次設定扣點功能報錯：「Failed query: update `exam_questions` set where `exam_questions`.`pdfId` = ?」
+- 原因：examQuestions 表沒有 accessType 和 requiredCredits 欄位
+- 需要檢查：這個功能應該更新哪個表？是 exam_questions 還是 practice_exams？
+
+**實作步驟：**
+- [x] 檢查 examQuestions 表是否有 accessType 和 requiredCredits 欄位
+- [x] 檢查 practiceExams 表是否有這兩個欄位
+- [x] 決定應該更新哪個表，或者需要添加欄位到 examQuestions 表
+- [x] 修復 batchUpdateAccessType API
+- [x] 測試批次設定扣點功能
+- [x] 保存 checkpoint
