@@ -6267,20 +6267,23 @@ ${pdf.extractedContent.substring(0, 3000)}
           const userId = ctx.user.id;
           
           // 獲取用戶已購買的考卷 ID
-          const purchasedExams = await db.database
-            .select({ practiceExamId: examPurchases.practiceExamId })
-            .from(examPurchases)
-            .where(eq(examPurchases.userId, userId));
-          
-          const purchasedExamIds = new Set(purchasedExams.map(p => p.practiceExamId));
-          
-          // 將已購買的付費考卷調整為免費
-          return exams.map(exam => {
-            if (exam.accessType === 'paid' && purchasedExamIds.has(exam.id)) {
-              return { ...exam, accessType: 'free' as const };
-            }
-            return exam;
-          });
+          const database = await getDb();
+          if (database) {
+            const purchasedExams = await database
+              .select({ practiceExamId: examPurchases.practiceExamId })
+              .from(examPurchases)
+              .where(eq(examPurchases.userId, userId));
+            
+            const purchasedExamIds = new Set(purchasedExams.map(p => p.practiceExamId));
+            
+            // 將已購買的付費考卷調整為免費
+            return exams.map(exam => {
+              if (exam.accessType === 'paid' && purchasedExamIds.has(exam.id)) {
+                return { ...exam, accessType: 'free' as const };
+              }
+              return exam;
+            });
+          }
         }
         
         return exams;

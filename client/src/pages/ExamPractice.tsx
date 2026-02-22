@@ -199,11 +199,7 @@ export default function Practice() {
     { enabled: !!pendingExamId && showPurchaseDialog }
   );
 
-  // 獲取當前用戶已購買的考卷 ID 列表
-  const { data: purchasedExamIds = [] } = trpc.practiceExams.myPurchases.useQuery(
-    undefined,
-    { enabled: isAuthenticated }
-  );
+  // 已購買的考卷會在後端自動調整為免費，不需要單獨查詢
 
   // 購買考卷（扣點）
   const purchaseExam = trpc.practiceExams.purchaseExam.useMutation({
@@ -903,16 +899,9 @@ export default function Practice() {
                                 </span>
                               )}
                               {(paper as any).accessType === 'paid' && (
-                                <div className="flex items-center gap-2">
-                                  <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-orange-500/10 text-orange-500 text-sm font-medium">
-                                    💰 付費（需 {(paper as any).requiredCredits || 0} 點）
-                                  </span>
-                                  {purchasedExamIds.includes(paper.id) && (
-                                    <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-green-500/10 text-green-500 text-sm font-medium">
-                                      ✅ 已購買
-                                    </span>
-                                  )}
-                                </div>
+                                <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-orange-500/10 text-orange-500 text-sm font-medium">
+                                  💰 付費（需 {(paper as any).requiredCredits || 0} 點）
+                                </span>
                               )}
                               {(paper as any).accessType === 'class_only' && (
                                 <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-blue-500/10 text-blue-500 text-sm font-medium">
