@@ -5905,6 +5905,39 @@ ${pdf.extractedContent.substring(0, 3000)}
           results,
         };
       }),
+
+    // 批次設定扣點
+    batchUpdateAccessType: adminProcedure
+      .input(z.object({
+        pdfIds: z.array(z.number()),
+        accessType: z.enum(["free", "paid", "class_only"]),
+        requiredCredits: z.number().min(0),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        const { pdfIds, accessType, requiredCredits } = input;
+        
+        // 更新所有選中 PDF 中的題目
+        const database = getDb();
+        let totalUpdated = 0;
+        
+        for (const pdfId of pdfIds) {
+          const result = await database
+            .update(db.examQuestions)
+            .set({
+              accessType,
+              requiredCredits,
+            })
+            .where(eq(db.examQuestions.pdfId, pdfId));
+          
+          totalUpdated += result.rowsAffected || 0;
+        }
+        
+        return {
+          success: true,
+          count: totalUpdated,
+          message: `已更新 ${totalUpdated} 道題目的訪問設定`,
+        };
+      }),
   }),
 
   // 問題意見回饋

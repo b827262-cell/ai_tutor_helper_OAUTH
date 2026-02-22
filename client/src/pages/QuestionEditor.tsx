@@ -50,6 +50,8 @@ interface Question {
   imageDescription: string | null;
   isGroupQuestion: number;
   groupStem: string | null;
+  accessType: "free" | "paid" | "class_only";
+  requiredCredits: number;
   createdAt: Date;
   updatedAt: Date;
 }

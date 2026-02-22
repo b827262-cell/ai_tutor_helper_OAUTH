@@ -1277,6 +1277,10 @@ export const practiceExams = mysqlTable("practice_exams", {
   // 狀態
   status: mysqlEnum("status", ["draft", "published", "archived"]).default("draft").notNull(), // 狀態
   
+  // 訪問控制（扣點功能）
+  accessType: mysqlEnum("accessType", ["free", "paid", "class_only"]).default("free").notNull(), // 訪問類型：免費/付費/班內生專用
+  requiredCredits: int("requiredCredits").default(0).notNull(), // 所需點數（accessType 為 paid 時生效）
+  
   // 時間戳記
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),

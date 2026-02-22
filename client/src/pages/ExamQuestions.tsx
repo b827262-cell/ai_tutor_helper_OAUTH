@@ -23,7 +23,7 @@ import {
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "sonner";
-import { Upload, Search, Trash2, FileText, Loader2, CheckCircle2, XCircle, Cloud, FolderOpen } from "lucide-react";
+import { Upload, Search, Trash2, FileText, Loader2, CheckCircle2, XCircle, Cloud, FolderOpen, Coins } from "lucide-react";
 import { useLocation } from "wouter";
 import { QuestionPreviewDialog } from "@/components/QuestionPreviewDialog";
 import { ExtractConfigDialog } from "@/components/ExtractConfigDialog";
@@ -77,6 +77,9 @@ export default function ExamQuestions() {
   const [selectedFolderName, setSelectedFolderName] = useState("");
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncResults, setSyncResults] = useState<any[]>([]);
+  const [isAccessTypeDialogOpen, setIsAccessTypeDialogOpen] = useState(false);
+  const [accessType, setAccessType] = useState<"free" | "paid" | "class_only">("free");
+  const [requiredCredits, setRequiredCredits] = useState(1);
 
   // 獲取啟用的類科列表
   const { data: categories } = trpc.knowledgeBase.getActiveCategories.useQuery();
@@ -344,6 +347,19 @@ export default function ExamQuestions() {
     },
     onError: (error) => {
       toast.error(`批次駁回失敗：${error.message}`);
+    },
+  });
+
+  // 批次設定扣點 mutation
+  const batchUpdateAccessTypeMutation = trpc.questionBankManagement.batchUpdateAccessType.useMutation({
+    onSuccess: (data) => {
+      toast.success(data.message);
+      setSelectedPdfIds(new Set());
+      setIsAccessTypeDialogOpen(false);
+      refetchPdfs();
+    },
+    onError: (error) => {
+      toast.error(`批次設定失敗：${error.message}`);
     },
   });
 
@@ -874,6 +890,24 @@ export default function ExamQuestions() {
     }
   };
 
+  // 處理批次設定扣點
+  const handleBatchUpdateAccessType = () => {
+    if (selectedPdfIds.size === 0) {
+      toast.error("請選擇至少一個 PDF");
+      return;
+    }
+    setIsAccessTypeDialogOpen(true);
+  };
+
+  const handleSubmitAccessType = () => {
+    const pdfIds = Array.from(selectedPdfIds);
+    batchUpdateAccessTypeMutation.mutate({
+      pdfIds,
+      accessType,
+      requiredCredits,
+    });
+  };
+
   // 處理查看題目
   const handleViewQuestions = (pdfId: number) => {
     // 記錄返回路徑，以便題目編輯頁面知道要返回哪裡
@@ -1041,6 +1075,16 @@ export default function ExamQuestions() {
               >
                 <XCircle className="w-4 h-4 mr-1" />
                 {batchRejectMutation.isPending ? "駁回中..." : "批次駁回"}
+              </Button>
+              <Button 
+                size="sm" 
+                variant="default"
+                onClick={handleBatchUpdateAccessType}
+                disabled={batchUpdateAccessTypeMutation.isPending}
+                className="bg-purple-600 hover:bg-purple-700"
+              >
+                <Coins className="w-4 h-4 mr-1" />
+                {batchUpdateAccessTypeMutation.isPending ? "設定中..." : "批次設定扣點"}
               </Button>
               <Button 
                 size="sm" 
@@ -1668,6 +1712,54 @@ export default function ExamQuestions() {
                 )}
               </Button>
             )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 批次設定扣點 Dialog */}
+      <Dialog open={isAccessTypeDialogOpen} onOpenChange={setIsAccessTypeDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>批次設定扣點</DialogTitle>
+            <DialogDescription>
+              將為選中的 {selectedPdfIds.size} 個 PDF 中的所有題目設定訪問類型和所需點數
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <Label>訪問類型</Label>
+              <Select value={accessType} onValueChange={(value: "free" | "paid" | "class_only") => setAccessType(value)}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="free">🆓 免費</SelectItem>
+                  <SelectItem value="paid">💰 付費</SelectItem>
+                  <SelectItem value="class_only">🏫 班內生專用</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label>所需點數</Label>
+              <Input
+                type="number"
+                min="0"
+                value={requiredCredits}
+                onChange={(e) => setRequiredCredits(parseInt(e.target.value) || 0)}
+                disabled={accessType === "free"}
+              />
+              {accessType === "free" && (
+                <p className="text-xs text-muted-foreground">免費題目不需設定點數</p>
+              )}
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsAccessTypeDialogOpen(false)}>
+              取消
+            </Button>
+            <Button onClick={handleSubmitAccessType} disabled={batchUpdateAccessTypeMutation.isPending}>
+              {batchUpdateAccessTypeMutation.isPending ? "處理中..." : "確定"}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

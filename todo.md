@@ -5207,3 +5207,75 @@ QuestionEditor 頁面（/admin/question-editor/750023）無法載入 PDF，顯�
 - [x] 添加點數不足提示
 - [x] 添加 /questions 路由
 - [x] 測試驗證並創建 checkpoint
+
+
+---
+
+## 🔥 Bug 修復（2026-02-22）：檢查考題扣點功能問題
+
+**問題描述：**
+- 用戶反映「實作考題沒扣點」
+- 需要檢查 QuestionBankList 和 QuestionDetail 頁面的扣點功能是否正常運作
+
+**實作步驟：**
+- [x] 檢查 QuestionBankList 頁面是否正確顯示
+- [x] 檢查 QuestionDetail 頁面是否使用 questionBank.viewQuestion API
+- [x] 在導航欄添加考題庫系統入口（/questions）
+- [ ] 測試扣點功能是否正常運作
+- [ ] 保存 checkpoint
+
+
+---
+
+## 🔥🔥🔥 重大重構（2026-02-22）：整合練題系統架構
+
+**需求描述：**
+- 用戶反映考題庫系統和考試練題系統功能重複，造成混淆
+- 建議將所有練題功能集中在智能專區
+- 分為兩個系統：
+  1. **考古題練題系統**（現有的 /student/exam）- 完全免費，不扣點
+  2. **老師出題練題系統**（新的）- 可設定免費（試考）或付費，付費題目查看時自動扣點
+
+**簡化版實作方案：**
+複用現有「考試練題系統」架構，添加訪問控制和扣點功能
+
+**實作步驟：**
+- [x] 修改 exams 表 schema，添加 accessType 和 requiredCredits 欄位
+- [ ] 實作試卷級別扣點 API（exam.startExam）
+- [ ] 修改試卷列表頁面，顯示訪問類型和點數
+- [ ] 修改試卷作答頁面，進入前扣點
+- [ ] 移除導航欄的「考題庫」入口
+- [ ] 測試驗證並創建 checkpoint
+
+
+---
+
+## 🔥 新需求（2026-02-22）：考題管理頁面添加扣點設定功能
+
+**需求描述：**
+在考題管理頁面添加功能，讓管理者可以：
+1. 勾選題目後批次設定為付費/免費
+2. 編輯單個題目時設定訪問類型和所需點數
+
+**實作步驟：**
+- [x] 移除導航欄的「考題庫」入口
+- [ ] 修改考題編輯頁面（QuestionEditor），添加訪問類型和所需點數欄位
+- [ ] 修改考題管理頁面（ExamQuestions），添加批次設定扣點功能
+- [ ] 實作批次設定扣點 API（questionBankManagement.batchUpdateAccessType）
+- [ ] 測試驗證並創建 checkpoint
+
+
+---
+
+## 🔥 新需求（2026-02-22）：考題管理頁面批次設定扣點功能
+
+**需求描述：**
+在考題管理頁面（ExamQuestions.tsx）添加批次設定扣點功能，讓管理者可以勾選考題並批次設定訪問類型（免費/付費/班內生專用）和所需點數。
+
+**實作步驟：**
+- [x] 移除導航欄的「考題庫」入口
+- [x] 實作後端批次設定扣點 API（questionBankManagement.batchUpdateAccessType）
+- [x] 修改考題管理頁面（ExamQuestions.tsx），添加批次設定扣點功能
+- [x] 添加批次設定扣點 Dialog UI
+- [ ] 測試批次設定扣點功能
+- [ ] 保存 checkpoint
