@@ -11,7 +11,7 @@ import { observable } from "@trpc/server/observable";
 import { invokeLLM } from "./_core/llm-providers";
 import * as db from "./db";
 import { getDb } from "./db";
-import { lawBookmarks, lawQuizMistakes, examQuestions, practiceExams, questionBank, examPurchases } from "../drizzle/schema";
+import { lawBookmarks, lawQuizMistakes, examQuestions, practiceExams, questionBank, examPurchases, users } from "../drizzle/schema";
 import { and, eq, desc, sql } from "drizzle-orm";
 import { generateResponse, solveQuestion, checkOllamaHealth, chatWithOllama } from "./ollama";
 
@@ -6546,7 +6546,20 @@ ${pdf.extractedContent.substring(0, 3000)}
           .limit(1);
 
         if (existingPurchase) {
-          throw new Error("您已經購買過這個考卷");
+          // 已購買過，直接返回成功
+          const [userPoints] = await database
+            .select()
+            .from(users)
+            .where(eq(users.id, ctx.user.id))
+            .limit(1);
+          
+          const totalCredits = (userPoints?.credits || 0) + (userPoints?.permanentCredits || 0);
+          
+          return { 
+            success: true, 
+            alreadyPurchased: true,
+            remainingCredits: totalCredits
+          };
         }
 
         // 檢查訪問類型

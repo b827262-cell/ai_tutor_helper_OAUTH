@@ -5480,3 +5480,57 @@ QuestionEditor 頁面（/admin/question-editor/750023）無法載入 PDF，顯�
 - 前端：使用 shadcn/ui 的 Select 組件
 - 後端：在 SQL 查詢中添加 WHERE 條件篩選 accessType
 - 篩選邏輯：根據 question_bank 表中的 access_type 欄位進行篩選
+
+- [ ] 🔧 **重構考試練習頁面**：從頭開始重新創建，解決點擊事件無效的問題
+  - 使用簡單的 React 模式確保事件處理正常
+  - 移除複雜的狀態管理和對話框邏輯
+  - 直接在點擊時調用購買 API
+  - 使用 toast 提示代替對話框確認
+
+- [ ] 🔧 **簡化考試練習系統的扣點購買流程**
+  - 移除購買確認對話框
+  - 點擊付費考卷直接扣點並進入（類似問問題的流程）
+  - 使用 toast 提示扣點結果
+
+---
+
+## 🔥 最新修復（2026-02-22）：考試練習系統 users is not defined 錯誤
+
+### 問題描述
+用戶在考試練習頁面點擊「開始練習」按鈕時，系統出現錯誤：
+
+**錯誤訊息：**
+```
+TRPCClientError: users is not defined
+```
+
+**發生位置：**
+- 頁面：/student/exam
+- API：purchaseExam mutation
+
+### 原因分析
+- `server/routers.ts` 第 6566 行使用了 `users` 變量
+- 但是第 14 行的 import 語句中**沒有 import users**
+- 導致運行時錯誤：`users is not defined`
+
+### 實作步驟
+- [x] 分析錯誤原因，找到 users 變量未定義的位置
+- [x] 修復後端代碼：在 server/routers.ts 第 14 行添加 users 到 import 語句
+- [x] 重啟開發伺服器
+- [x] 測試購買功能（付費考卷）
+- [x] 測試免費考卷功能
+- [x] 更新 todo.md 並創建 checkpoint
+
+**修復結果：**
+✅ 購買功能現在可以正常運作：
+- 付費考卷：點擊「開始練習」後顯示「您已經購買過這個考卷」toast 提示
+- 免費考卷：點擊「開始練習」後成功進入考試準備頁面
+- 「開始練習」按鈕的 onClick 事件正常觸發
+- 後端 API 正常調用，沒有錯誤
+
+---
+
+- [ ] 🐛 **修復已購買考卷的邏輯**
+  - 問題：點擊已購買的考卷顯示錯誤「您已經購買過這個考卷」
+  - 期望行為：已購買的考卷應該直接進入考試頁面
+  - 需要修改：後端 purchaseExam API 的邏輯，已購買的考卷直接返回成功
