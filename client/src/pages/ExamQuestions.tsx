@@ -41,6 +41,7 @@ export default function ExamQuestions() {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedReviewStatus, setSelectedReviewStatus] = useState<string>("all");
   const [selectedExtractStatus, setSelectedExtractStatus] = useState<string>("all");
+  const [selectedAccessType, setSelectedAccessType] = useState<string>("all");
   const [isUploadDialogOpen, setIsUploadDialogOpen] = useState(false);
   const [selectedPdfIds, setSelectedPdfIds] = useState<Set<number>>(new Set());
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
@@ -255,8 +256,23 @@ export default function ExamQuestions() {
       }
     }
 
+    // 按訪問類型過濾
+    if (selectedAccessType !== "all") {
+      result = result.filter((pdf) => {
+        const pdfAccessType = (pdf as any).accessType;
+        
+        if (selectedAccessType === "not_set") {
+          // 尚未設定：accessType 為 null 或 undefined
+          return !pdfAccessType;
+        } else {
+          // 免費、付費、班內生：accessType 匹配
+          return pdfAccessType === selectedAccessType;
+        }
+      });
+    }
+
     return result;
-  }, [pdfs, searchQuery, selectedReviewStatus, selectedExtractStatus, allQuestions]);
+  }, [pdfs, searchQuery, selectedReviewStatus, selectedExtractStatus, selectedAccessType, allQuestions]);
 
   // 上傳 PDF mutation
   const uploadPdfMutation = trpc.knowledgeBase.uploadPdf.useMutation({
@@ -1015,6 +1031,18 @@ export default function ExamQuestions() {
             <SelectItem value="all">所有狀態</SelectItem>
             <SelectItem value="extracted">✓ 已拆解</SelectItem>
             <SelectItem value="not_extracted">✕ 未拆解</SelectItem>
+          </SelectContent>
+        </Select>
+        <Select value={selectedAccessType} onValueChange={setSelectedAccessType}>
+          <SelectTrigger className="w-[200px]">
+            <SelectValue placeholder="訪問類型" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">所有狀態</SelectItem>
+            <SelectItem value="free">🆓 免費</SelectItem>
+            <SelectItem value="paid">💰 付費</SelectItem>
+            <SelectItem value="class_only">🎓 班內生</SelectItem>
+            <SelectItem value="not_set">❓ 尚未設定</SelectItem>
           </SelectContent>
         </Select>
         <Select value={selectedReviewStatus} onValueChange={setSelectedReviewStatus}>

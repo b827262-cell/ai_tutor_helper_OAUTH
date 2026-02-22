@@ -423,6 +423,8 @@ Cannot find field. Invalid JSON payload received. Unknown name "parts" at 'conte
 
 ---
 
+---
+
 ## 其他歷史需求
 
 （省略其他已完成或待處理的需求...）
@@ -491,13 +493,29 @@ Cannot find field. Invalid JSON payload received. Unknown name "parts" at 'conte
 
 ## 🔥 新需求：增強知識庫管理功能
 
-**階段 1：設計資料庫 schema 和後端 API**
+**階段1：設計資料庫 schema 和後端 API**
 - [x] 檢查 knowledge_base_categories 表是否有 keywords 欄位
 - [x] 實作後端 API：編輯文檔名稱
 - [x] 實作後端 API：刪除上傳的文檔
 - [x] 實作後端 API：新增知識庫分類
 - [x] 實作後端 API：編輯分類名稱和關鍵字
 - [x] 實作後端 API：刪除分類
+
+---
+
+## 🔥 新需求（2026-02-22）：考題管理 - 訪問類型篩選功能
+- [x] 在「所有狀態」下拉選單中添加訪問類型篩選選項（免費、付費、班內生、尚未設定）
+- [x] 修改後端 API，支援根據訪問類型篩選 PDF
+- [x] 測試篩選功能，確保正確顯示對應的 PDF
+
+---
+
+## 🔥🔥 新需求（2026-02-22）：考試練習系統 - 訪問類型顯示和扣點功能
+- [ ] 在考試練習系統中顯示訪問類型標籤（🆓 免費、💰 付費（需 N 點）、🎓 班內生）
+- [ ] 學生點擊付費考卷時，彈出確認對話框提醒扣點
+- [ ] 確認後扣點，並記錄學生已購買該考卷
+- [ ] 已購買的考卷可以直接開始練習，不再扣點
+- [ ] 測試扣點功能和購買記錄
 - [x] 實作後端 API：獲取分類下的文檔片**階段 2：實作上傳歷史編輯刪除功能**
 - [x] 在上傳歷史列表中添加「編輯」和「刪除」按鈕
 - [x] 實作編輯文檔名稱的對話框
@@ -5435,3 +5453,26 @@ QuestionEditor 頁面（/admin/question-editor/750023）無法載入 PDF，顯�
 - [ ] 檢查後端 API 中的錯誤代碼，找出 db.execute 的位置
 - [ ] 修改為正確的 Drizzle ORM 查詢方法
 - [ ] 測試並保存 checkpoint
+
+
+## 🔥 新需求（2026-02-22）：考題管理 - 訪問類型篩選功能
+
+### 需求描述
+在考題管理頁面的「所有狀態」下拉選單中添加訪問類型篩選選項，方便管理員快速定位特定訪問類型的 PDF。
+
+**篩選選項：**
+- 免費（free）
+- 付費（paid）
+- 班內生（class_only）
+- 尚未設定（null）
+
+### 實作步驟
+- [ ] 在前端 ExamQuestions.tsx 中添加訪問類型篩選下拉選單
+- [ ] 修改後端 knowledgeBase.list API，支援根據訪問類型篩選 PDF
+- [ ] 測試篩選功能，確保正確顯示對應的 PDF
+- [ ] 創建 checkpoint 並交付
+
+### 技術細節
+- 前端：使用 shadcn/ui 的 Select 組件
+- 後端：在 SQL 查詢中添加 WHERE 條件篩選 accessType
+- 篩選邏輯：根據 question_bank 表中的 access_type 欄位進行篩選

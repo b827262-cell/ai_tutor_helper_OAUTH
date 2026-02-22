@@ -11,7 +11,7 @@ import { observable } from "@trpc/server/observable";
 import { invokeLLM } from "./_core/llm-providers";
 import * as db from "./db";
 import { getDb } from "./db";
-import { lawBookmarks, lawQuizMistakes, examQuestions, practiceExams, questionBank } from "../drizzle/schema";
+import { lawBookmarks, lawQuizMistakes, examQuestions, practiceExams, questionBank, examPurchases } from "../drizzle/schema";
 import { and, eq, desc, sql } from "drizzle-orm";
 import { generateResponse, solveQuestion, checkOllamaHealth, chatWithOllama } from "./ollama";
 
@@ -6487,6 +6487,138 @@ ${pdf.extractedContent.substring(0, 3000)}
       .input(z.object({ recordId: z.number() }))
       .query(async ({ input }) => {
         return await db.getPracticeAnswers(input.recordId);
+      }),
+
+    // 檢查是否已購買考卷
+    checkPurchase: protectedProcedure
+      .input(z.object({ practiceExamId: z.number() }))
+      .query(async ({ ctx, input }) => {
+        const database = await getDb();
+        if (!database) {
+          throw new Error("Database not available");
+        }
+
+        // 查詢是否已購買
+        const [purchase] = await database
+          .select()
+          .from(examPurchases)
+          .where(
+            and(
+              eq(examPurchases.userId, ctx.user.id),
+              eq(examPurchases.practiceExamId, input.practiceExamId)
+            )
+          )
+          .limit(1);
+
+        return { hasPurchased: !!purchase };
+      }),
+
+    // 購買考卷（扣點）
+    purchaseExam: protectedProcedure
+      .input(z.object({ practiceExamId: z.number() }))
+      .mutation(async ({ ctx, input }) => {
+        const database = await getDb();
+        if (!database) {
+          throw new Error("Database not available");
+        }
+
+        // 獲取考卷資訊
+        const [exam] = await database
+          .select()
+          .from(practiceExams)
+          .where(eq(practiceExams.id, input.practiceExamId))
+          .limit(1);
+
+        if (!exam) {
+          throw new Error("考卷不存在");
+        }
+
+        // 檢查是否已購買
+        const [existingPurchase] = await database
+          .select()
+          .from(examPurchases)
+          .where(
+            and(
+              eq(examPurchases.userId, ctx.user.id),
+              eq(examPurchases.practiceExamId, input.practiceExamId)
+            )
+          )
+          .limit(1);
+
+        if (existingPurchase) {
+          throw new Error("您已經購買過這個考卷");
+        }
+
+        // 檢查訪問類型
+        if (exam.accessType === 'free') {
+          throw new Error("這是免費考卷，不需要購買");
+        }
+
+        if (exam.accessType === 'class_only' && ctx.user.studentType !== 'class_student') {
+          throw new Error("這是班內生專屬考卷，只有班內生可以存取");
+        }
+
+        const requiredCredits = exam.requiredCredits || 0;
+
+        // 獲取用戶點數
+        const [userPoints] = await database
+          .select()
+          .from(users)
+          .where(eq(users.id, ctx.user.id))
+          .limit(1);
+
+        if (!userPoints) {
+          throw new Error("用戶不存在");
+        }
+
+        const totalCredits = (userPoints.credits || 0) + (userPoints.permanentCredits || 0);
+
+        if (totalCredits < requiredCredits) {
+          throw new Error(`點數不足，需要 ${requiredCredits} 點，您當前有 ${totalCredits} 點`);
+        }
+
+        // 扣點（優先扣除每日點數，再扣除永久點數）
+        let remainingDeduction = requiredCredits;
+        let newDailyCredits = userPoints.credits || 0;
+        let newPermanentCredits = userPoints.permanentCredits || 0;
+
+        if (newDailyCredits >= remainingDeduction) {
+          newDailyCredits -= remainingDeduction;
+        } else {
+          remainingDeduction -= newDailyCredits;
+          newDailyCredits = 0;
+          newPermanentCredits -= remainingDeduction;
+        }
+
+        // 更新用戶點數
+        await database
+          .update(users)
+          .set({
+            credits: newDailyCredits,
+            permanentCredits: newPermanentCredits,
+          })
+          .where(eq(users.id, ctx.user.id));
+
+        // 記錄購買
+        await database.insert(examPurchases).values({
+          userId: ctx.user.id,
+          practiceExamId: input.practiceExamId,
+          pointsSpent: requiredCredits,
+        });
+
+        // 記錄點數交易
+        await database.insert(pointTransactions).values({
+          userId: ctx.user.id,
+          amount: -requiredCredits,
+          type: 'exam_purchase',
+          description: `購買考卷：${exam.title}`,
+          relatedId: input.practiceExamId,
+        });
+
+        return { 
+          success: true, 
+          remainingCredits: newDailyCredits + newPermanentCredits 
+        };
       }),
   }),
 

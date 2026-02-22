@@ -98,6 +98,10 @@ export default function Practice() {
   // AI 對話狀態
   const [showAIDialog, setShowAIDialog] = useState(false);
   const [aiDialogQuestionId, setAiDialogQuestionId] = useState<number | null>(null);
+  
+  // 扣點確認對話框狀態
+  const [showPurchaseDialog, setShowPurchaseDialog] = useState(false);
+  const [pendingExamId, setPendingExamId] = useState<number | null>(null);
   const [aiUserInput, setAiUserInput] = useState("");
   const [aiMessages, setAiMessages] = useState<Array<{ role: "user" | "assistant"; content: string; timestamp: number }>>([]);
   const [isAiLoading, setIsAiLoading] = useState(false);
@@ -186,6 +190,26 @@ export default function Practice() {
   const questions = allQuestions;
 
 
+
+  // 檢查是否已購買考卷
+  const checkPurchase = trpc.practiceExams.checkPurchase.useQuery(
+    { practiceExamId: pendingExamId! },
+    { enabled: !!pendingExamId && showPurchaseDialog }
+  );
+
+  // 購買考卷（扣點）
+  const purchaseExam = trpc.practiceExams.purchaseExam.useMutation({
+    onSuccess: (data) => {
+      toast.success(`購買成功！剩餘點數：${data.remainingCredits}`);
+      setShowPurchaseDialog(false);
+      if (pendingExamId) {
+        handleStartExamAfterPurchase(pendingExamId);
+      }
+    },
+    onError: (error) => {
+      toast.error(error.message);
+    },
+  });
 
   // 開始測驗
   const startTest = trpc.practiceExams.start.useMutation({
@@ -520,6 +544,32 @@ export default function Practice() {
 
   // 開始考試
   const handleStartExam = async (paperId: number) => {
+    const selectedPaper = papers?.find(p => p.id === paperId);
+    
+    // 檢查訪問類型
+    const accessType = (selectedPaper as any)?.accessType;
+    const requiredCredits = (selectedPaper as any)?.requiredCredits || 0;
+
+    // 如果是付費考卷，且用戶已登入，則檢查是否已購買
+    if (accessType === 'paid' && isAuthenticated) {
+      // 顯示扣點確認對話框
+      setPendingExamId(paperId);
+      setShowPurchaseDialog(true);
+      return;
+    }
+
+    // 如果是班內生專屬，且用戶不是班內生
+    if (accessType === 'class_only' && user?.studentType !== 'class_student') {
+      toast.error('這是班內生專屬考卷，只有班內生可以存取');
+      return;
+    }
+
+    // 直接開始考試（免費或已購買）
+    handleStartExamAfterPurchase(paperId);
+  };
+
+  // 購買後開始考試
+  const handleStartExamAfterPurchase = async (paperId: number) => {
     setSelectedPaperId(paperId);
     setViewMode("exam");
     setCurrentQuestionIndex(0);
@@ -781,6 +831,29 @@ export default function Practice() {
                                 <span className="flex items-center gap-1">
                                   <Target className="w-4 h-4" />
                                   {paper.year} 年
+                                </span>
+                              )}
+                            </div>
+                            {/* 訪問類型標籤 */}
+                            <div className="mt-3">
+                              {(paper as any).accessType === 'free' && (
+                                <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-green-500/10 text-green-500 text-sm font-medium">
+                                  🆓 免費
+                                </span>
+                              )}
+                              {(paper as any).accessType === 'paid' && (
+                                <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-orange-500/10 text-orange-500 text-sm font-medium">
+                                  💰 付費（需 {(paper as any).requiredCredits || 0} 點）
+                                </span>
+                              )}
+                              {(paper as any).accessType === 'class_only' && (
+                                <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-blue-500/10 text-blue-500 text-sm font-medium">
+                                  🎓 班內生
+                                </span>
+                              )}
+                              {!(paper as any).accessType && (
+                                <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-gray-500/10 text-gray-500 text-sm font-medium">
+                                  ❓ 尚未設定
                                 </span>
                               )}
                             </div>
@@ -1830,6 +1903,80 @@ export default function Practice() {
                   className="w-full px-4 py-2 rounded-lg bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 text-white font-semibold transition-all duration-200"
                 >
                   💬 繼續對話
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* 扣點確認對話框 */}
+        {showPurchaseDialog && pendingExamId && (
+          <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[70] p-4">
+            <div className="bg-white rounded-xl shadow-2xl w-full max-w-md">
+              {/* Dialog 標題 */}
+              <div className="p-6 border-b border-border">
+                <h2 className="text-2xl font-bold text-foreground">確認購買考卷</h2>
+              </div>
+              
+              {/* Dialog 內容 */}
+              <div className="p-6">
+                {(() => {
+                  const selectedPaper = papers?.find(p => p.id === pendingExamId);
+                  const requiredCredits = (selectedPaper as any)?.requiredCredits || 0;
+                  const totalCredits = (user?.credits || 0) + (user?.permanentCredits || 0);
+
+                  return (
+                    <>
+                      <p className="text-lg text-foreground mb-4">
+                        考卷名稱：<span className="font-semibold">{selectedPaper?.title}</span>
+                      </p>
+                      <p className="text-lg text-foreground mb-4">
+                        所需點數：<span className="font-semibold text-orange-500">{requiredCredits} 點</span>
+                      </p>
+                      <p className="text-lg text-foreground mb-6">
+                        您的點數：<span className="font-semibold text-blue-500">{totalCredits} 點</span>
+                      </p>
+                      
+                      {totalCredits < requiredCredits && (
+                        <div className="mb-4 p-4 rounded-lg bg-red-500/10 border border-red-500/20">
+                          <p className="text-red-500 font-semibold">點數不足，無法購買！</p>
+                        </div>
+                      )}
+                      
+                      <p className="text-sm text-muted-foreground">
+                        購買後將扣除 {requiredCredits} 點，一旦購買就可以無限次練習這個考卷。
+                      </p>
+                    </>
+                  );
+                })()}
+              </div>
+              
+              {/* Dialog 按鈕 */}
+              <div className="p-6 border-t border-border flex gap-3">
+                <button
+                  onClick={() => {
+                    setShowPurchaseDialog(false);
+                    setPendingExamId(null);
+                  }}
+                  className="flex-1 px-4 py-2 rounded-lg bg-gray-200 hover:bg-gray-300 text-gray-700 font-semibold transition-colors"
+                >
+                  取消
+                </button>
+                <button
+                  onClick={() => {
+                    if (pendingExamId) {
+                      purchaseExam.mutate({ practiceExamId: pendingExamId });
+                    }
+                  }}
+                  disabled={(() => {
+                    const selectedPaper = papers?.find(p => p.id === pendingExamId);
+                    const requiredCredits = (selectedPaper as any)?.requiredCredits || 0;
+                    const totalCredits = (user?.credits || 0) + (user?.permanentCredits || 0);
+                    return totalCredits < requiredCredits || purchaseExam.isPending;
+                  })()}
+                  className="flex-1 px-4 py-2 rounded-lg bg-gradient-to-r from-orange-600 to-red-600 hover:from-orange-700 hover:to-red-700 text-white font-semibold transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {purchaseExam.isPending ? '處理中...' : '確認購買'}
                 </button>
               </div>
             </div>

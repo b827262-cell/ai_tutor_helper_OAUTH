@@ -10,8 +10,21 @@ export const announcementReads = mysqlTable("announcement_reads", {
 (table) => [
 	index("announcementId_idx").on(table.announcementId),
 	index("userId_idx").on(table.userId),
-]);
+	]);
 
+export const examPurchases = mysqlTable("exam_purchases", {
+	id: int().autoincrement().notNull(),
+	userId: int().notNull(),
+	practiceExamId: int().notNull(),
+	pointsSpent: int().notNull(),
+	purchasedAt: timestamp({ mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
+},
+(table) => [
+	index("userId_idx").on(table.userId),
+	index("practiceExamId_idx").on(table.practiceExamId),
+	index("user_exam_idx").on(table.userId, table.practiceExamId),
+]);
+	
 export const announcements = mysqlTable("announcements", {
 	id: int().autoincrement().notNull(),
 	type: mysqlEnum(['edm','exam_info','reminder','recommendation']).notNull(),
