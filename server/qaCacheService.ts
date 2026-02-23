@@ -11,8 +11,40 @@ import { invokeLLM } from "./_core/llm";
 // Embedding 向量維度（OpenAI text-embedding-3-small 的維度是 1536）
 const EMBEDDING_DIMENSION = 1536;
 
-// 相似度閾值（0-1 之間，越接近 1 表示越相似）
-const SIMILARITY_THRESHOLD = 0.85;
+// 預設相似度閘值（0-1 之間，越接近 1 表示越相似）
+const DEFAULT_SIMILARITY_THRESHOLD = 0.85;
+
+/**
+ * 從資料庫獲取當前的相似度閘值設定
+ */
+async function getSimilarityThreshold(): Promise<number> {
+  try {
+    const database = await getDb();
+    if (!database) {
+      return DEFAULT_SIMILARITY_THRESHOLD;
+    }
+
+    const { systemSettings } = await import("../drizzle/schema");
+    const { eq } = await import("drizzle-orm");
+
+    const [setting] = await database
+      .select()
+      .from(systemSettings)
+      .where(eq(systemSettings.key, "qa_cache_similarity_threshold"));
+
+    if (setting && setting.value) {
+      const threshold = parseFloat(setting.value);
+      if (!isNaN(threshold) && threshold >= 0.7 && threshold <= 0.95) {
+        return threshold;
+      }
+    }
+
+    return DEFAULT_SIMILARITY_THRESHOLD;
+  } catch (error) {
+    console.error("[getSimilarityThreshold] 獲取閘值設定失敗:", error);
+    return DEFAULT_SIMILARITY_THRESHOLD;
+  }
+}
 
 /**
  * 生成問題的 Embedding 向量
@@ -102,7 +134,10 @@ export async function searchSimilarQuestion(
       return null;
     }
 
-    // 3. 計算相似度並找到最相似的問題
+    // 3. 獲取當前閘值設定（只查詢一次）
+    const threshold = await getSimilarityThreshold();
+
+    // 4. 計算相似度並找到最相似的問題
     let bestMatch: { answer: string; similarity: number; cacheId: number } | null = null;
     let maxSimilarity = 0;
 
@@ -114,7 +149,7 @@ export async function searchSimilarQuestion(
       const cachedEmbedding = record.questionEmbedding as number[];
       const similarity = cosineSimilarity(questionEmbedding, cachedEmbedding);
 
-      if (similarity > maxSimilarity && similarity >= SIMILARITY_THRESHOLD) {
+      if (similarity > maxSimilarity && similarity >= threshold) {
         maxSimilarity = similarity;
         bestMatch = {
           answer: record.answer,
@@ -124,7 +159,7 @@ export async function searchSimilarQuestion(
       }
     }
 
-    // 4. 如果找到相似的問題，更新命中統計
+    // 5. 如果找到相似的問題，更新命中統計
     if (bestMatch) {
       await database
         .update(qaCache)

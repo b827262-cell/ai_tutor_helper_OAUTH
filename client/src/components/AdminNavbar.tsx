@@ -4,7 +4,7 @@
  */
 
 import { Button } from "@/components/ui/button";
-import { Home, BookOpen, MessageSquare, BarChart3, Image, Download, GraduationCap, FileEdit, Cloud, Library, FileQuestion, FileText, Coins, Users, Database, TrendingUp } from "lucide-react";
+import { Home, BookOpen, MessageSquare, BarChart3, Image, Download, GraduationCap, FileEdit, Cloud, Library, FileQuestion, FileText, Coins, Users, Database, TrendingUp, Settings } from "lucide-react";
 import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 
@@ -32,6 +32,7 @@ export function AdminNavbar() {
     { path: "/admin/credits-stats", label: "點數統計", icon: BarChart3, permission: "view_dashboard" },
     { path: "/admin/qa-cache", label: "問答快取管理", icon: Database, permission: "view_dashboard" },
     { path: "/admin/token-stats", label: "Token 統計", icon: TrendingUp, permission: "view_dashboard" },
+    { path: "/admin/qa-cache-settings", label: "快取設定", icon: Settings, permission: "view_dashboard" },
     { path: "/graduate-exam", label: "研究所考古題", icon: GraduationCap, permission: "view_exam_questions" },
     { path: "/gaodian-public", label: "高點公職", icon: FileEdit, permission: "view_exam_questions" },
     { path: "/gaodian-graduate", label: "高點研究所", icon: GraduationCap, permission: "view_exam_questions" },

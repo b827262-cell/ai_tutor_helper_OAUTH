@@ -10810,6 +10810,110 @@ ${contentSummary}`;
           },
         };
       }),
+
+    // 獲取快取設定
+    getSettings: protectedProcedure
+      .query(async ({ ctx }) => {
+        // 檢查是否為管理員
+        if (ctx.user.role !== "admin") {
+          throw new TRPCError({
+            code: "FORBIDDEN",
+            message: "只有管理員才能查看快取設定",
+          });
+        }
+
+        const database = await getDb();
+        if (!database) {
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "資料庫連線失敗",
+          });
+        }
+
+        try {
+          // 獲取快取相似度閘值設定
+          const [setting] = await database
+            .select()
+            .from(systemSettings)
+            .where(eq(systemSettings.key, "qa_cache_similarity_threshold"));
+
+          // 如果沒有設定，返回預設值
+          const threshold = setting ? parseFloat(setting.value) : 0.85;
+
+          return {
+            success: true,
+            data: {
+              similarityThreshold: threshold,
+            },
+          };
+        } catch (error) {
+          console.error("[qaCacheAdmin.getSettings] 錯誤:", error);
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "獲取快取設定失敗",
+          });
+        }
+      }),
+
+    // 更新快取設定
+    updateSettings: protectedProcedure
+      .input(z.object({
+        similarityThreshold: z.number().min(0.7).max(0.95),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        // 檢查是否為管理員
+        if (ctx.user.role !== "admin") {
+          throw new TRPCError({
+            code: "FORBIDDEN",
+            message: "只有管理員才能更新快取設定",
+          });
+        }
+
+        const database = await getDb();
+        if (!database) {
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "資料庫連線失敗",
+          });
+        }
+
+        try {
+          // 檢查設定是否存在
+          const [existing] = await database
+            .select()
+            .from(systemSettings)
+            .where(eq(systemSettings.key, "qa_cache_similarity_threshold"));
+
+          if (existing) {
+            // 更新現有設定
+            await database
+              .update(systemSettings)
+              .set({
+                value: input.similarityThreshold.toString(),
+                updatedAt: new Date().toISOString().slice(0, 19).replace('T', ' '),
+              })
+              .where(eq(systemSettings.key, "qa_cache_similarity_threshold"));
+          } else {
+            // 創建新設定
+            await database.insert(systemSettings).values({
+              key: "qa_cache_similarity_threshold",
+              value: input.similarityThreshold.toString(),
+              description: "問答快取系統的相似度閘值（範圍：0.7-0.95）",
+            });
+          }
+
+          return {
+            success: true,
+            message: "快取設定已更新",
+          };
+        } catch (error) {
+          console.error("[qaCacheAdmin.updateSettings] 錯誤:", error);
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "更新快取設定失敗",
+          });
+        }
+      }),
   }),
 
   // ==================== Token 統計（管理員專用）====================
