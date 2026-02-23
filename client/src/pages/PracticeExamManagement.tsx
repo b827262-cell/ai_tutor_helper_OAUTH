@@ -33,6 +33,7 @@ export default function PracticeExamManagement() {
   const [viewMode, setViewMode] = useState<ViewMode>("list");
   const [selectedExamId, setSelectedExamId] = useState<number | null>(null);
   const [selectedExamTitle, setSelectedExamTitle] = useState<string>("");
+  const [selectedExamSubject, setSelectedExamSubject] = useState<string | undefined>(undefined);
   const [isQuestionSelectorOpen, setIsQuestionSelectorOpen] = useState(false);
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
 
@@ -346,6 +347,7 @@ export default function PracticeExamManagement() {
                           onClick={() => {
                             setSelectedExamId(exam.id);
                             setSelectedExamTitle(exam.title);
+                            setSelectedExamSubject(exam.subject || undefined);
                             setIsQuestionSelectorOpen(true);
                           }}
                         >
@@ -379,6 +381,7 @@ export default function PracticeExamManagement() {
         <QuestionSelector
           examId={selectedExamId}
           examTitle={selectedExamTitle}
+          examSubject={selectedExamSubject}
           isOpen={isQuestionSelectorOpen}
           onClose={() => setIsQuestionSelectorOpen(false)}
           onSuccess={() => {

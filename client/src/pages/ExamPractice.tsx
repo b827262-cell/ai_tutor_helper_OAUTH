@@ -92,9 +92,13 @@ export default function Practice() {
   // 搜尋關鍵字（即時搜尋）
   const [searchKeyword, setSearchKeyword] = useState("");
   
+  // 分類篩選（free, paid, class_only, all）
+  const [categoryFilter, setCategoryFilter] = useState<"all" | "free" | "paid" | "class_only">("all");
+  
   // 清除篩選
   const clearFilters = () => {
     setSearchKeyword("");
+    setCategoryFilter("all");
   };
   
   // AI 對話狀態
@@ -161,6 +165,14 @@ export default function Practice() {
 
   // 篩選後的試卷列表（即時搜尋）
   const filteredPapers = papers?.filter((paper) => {
+    // 分類篩選
+    if (categoryFilter !== "all") {
+      const accessType = (paper as any)?.accessType || "free";
+      if (accessType !== categoryFilter) {
+        return false;
+      }
+    }
+    
     // 關鍵字搜尋（搜尋標題、分類、科目、年度）
     if (searchKeyword) {
       const keyword = searchKeyword.toLowerCase();
@@ -602,7 +614,7 @@ export default function Practice() {
     const requiredCredits = (selectedPaper as any)?.requiredCredits || 0;
     const totalCredits = (user?.credits || 0) + (user?.permanentCredits || 0);
 
-    // 如果是付費考卷，且用戶已登入，則直接購買
+    // 如果是付費考卷，且用戶已登入，顯示購買確認對話框
     if (accessType === 'paid' && isAuthenticated) {
       // 檢查點數是否足夠
       if (totalCredits < requiredCredits) {
@@ -610,9 +622,9 @@ export default function Practice() {
         return;
       }
       
-      // 直接購買
-      toast.info(`正在購買考卷：${selectedPaper?.title}`);
-      purchaseExam.mutate({ practiceExamId: paperId });
+      // 顯示購買確認對話框
+      setPendingExamId(paperId);
+      setShowPurchaseDialog(true);
       return;
     }
 
@@ -823,7 +835,7 @@ export default function Practice() {
                   <span>返回學員專區</span>
                 </button>
                 
-                <div className="flex items-center justify-between mb-4">
+                <div className="flex items-center justify-between mb-6">
                   <div>
                     <h1 className="text-2xl lg:text-3xl font-bold text-foreground mb-2">
                       考試練題
@@ -833,6 +845,66 @@ export default function Practice() {
                     </p>
                   </div>
                 {/* 查看對話紀錄按鈕已移至 StudentPortal 頁面 */}
+                </div>
+
+                {/* 分類卡片 */}
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
+                  {/* 歷屆考古題（免費） */}
+                  <button
+                    onClick={() => setCategoryFilter(categoryFilter === "free" ? "all" : "free")}
+                    className={`p-6 rounded-xl border-2 transition-all text-left ${
+                      categoryFilter === "free"
+                        ? "border-green-500 bg-green-500/10"
+                        : "border-border bg-card/50 hover:border-green-500/50"
+                    }`}
+                  >
+                    <div className="flex items-center gap-3 mb-2">
+                      <span className="text-3xl">📚</span>
+                      <h3 className="text-lg font-semibold text-foreground">歷屆考古題</h3>
+                    </div>
+                    <p className="text-sm text-muted-foreground">免費練習，無限次數</p>
+                    <div className="mt-3 text-xs text-green-600 font-medium">
+                      {papers?.filter(p => (p as any)?.accessType === "free" || !(p as any)?.accessType).length || 0} 份考卷
+                    </div>
+                  </button>
+
+                  {/* 精選考題（付費） */}
+                  <button
+                    onClick={() => setCategoryFilter(categoryFilter === "paid" ? "all" : "paid")}
+                    className={`p-6 rounded-xl border-2 transition-all text-left ${
+                      categoryFilter === "paid"
+                        ? "border-orange-500 bg-orange-500/10"
+                        : "border-border bg-card/50 hover:border-orange-500/50"
+                    }`}
+                  >
+                    <div className="flex items-center gap-3 mb-2">
+                      <span className="text-3xl">⭐</span>
+                      <h3 className="text-lg font-semibold text-foreground">精選考題</h3>
+                    </div>
+                    <p className="text-sm text-muted-foreground">高品質題庫，需要點數</p>
+                    <div className="mt-3 text-xs text-orange-600 font-medium">
+                      {papers?.filter(p => (p as any)?.accessType === "paid").length || 0} 份考卷
+                    </div>
+                  </button>
+
+                  {/* 班內生專用 */}
+                  <button
+                    onClick={() => setCategoryFilter(categoryFilter === "class_only" ? "all" : "class_only")}
+                    className={`p-6 rounded-xl border-2 transition-all text-left ${
+                      categoryFilter === "class_only"
+                        ? "border-blue-500 bg-blue-500/10"
+                        : "border-border bg-card/50 hover:border-blue-500/50"
+                    }`}
+                  >
+                    <div className="flex items-center gap-3 mb-2">
+                      <span className="text-3xl">🎓</span>
+                      <h3 className="text-lg font-semibold text-foreground">班內生專用</h3>
+                    </div>
+                    <p className="text-sm text-muted-foreground">僅限班內生學員使用</p>
+                    <div className="mt-3 text-xs text-blue-600 font-medium">
+                      {papers?.filter(p => (p as any)?.accessType === "class_only").length || 0} 份考卷
+                    </div>
+                  </button>
                 </div>
 
                 {/* 搜尋框 */}

@@ -27,6 +27,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 interface QuestionSelectorProps {
   examId: number;
   examTitle: string;
+  examSubject?: string;
   isOpen: boolean;
   onClose: () => void;
   onSuccess: () => void;
@@ -35,12 +36,14 @@ interface QuestionSelectorProps {
 export function QuestionSelector({
   examId,
   examTitle,
+  examSubject,
   isOpen,
   onClose,
   onSuccess,
 }: QuestionSelectorProps) {
   const [searchKeyword, setSearchKeyword] = useState("");
-  const [filterSubject, setFilterSubject] = useState<string>("all");
+  // 如果考卷有科目，自動設定為該科目，否則為 "all"
+  const [filterSubject, setFilterSubject] = useState<string>(examSubject || "all");
   const [filterYear, setFilterYear] = useState<string>("all");
   const [filterType, setFilterType] = useState<string>("all");
   const [selectedQuestions, setSelectedQuestions] = useState<number[]>([]);
