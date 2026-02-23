@@ -868,7 +868,11 @@ export default function Practice() {
                     {filteredPapers.map((paper) => (
                       <div
                         key={paper.id}
-                        className="p-6 rounded-xl bg-card border border-border hover:border-primary/50 transition-all group"
+                        className={`p-6 rounded-xl bg-card border transition-all group ${
+                          (paper as any).isPurchased
+                            ? 'border-green-500/50 bg-green-50/5 hover:border-green-500'
+                            : 'border-border hover:border-primary/50'
+                        }`}
                       >
                         <div className="flex items-center justify-between">
                           <div>
@@ -892,10 +896,16 @@ export default function Practice() {
                               )}
                             </div>
                             {/* 訪問類型標籤 */}
-                            <div className="mt-3">
+                            <div className="mt-3 flex items-center gap-2">
                               {(paper as any).accessType === 'free' && (
                                 <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-green-500/10 text-green-500 text-sm font-medium">
                                   🆓 免費
+                                </span>
+                              )}
+                              {/* 已購買徽章 */}
+                              {(paper as any).isPurchased && (
+                                <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-green-500/20 text-green-600 text-sm font-medium border border-green-500/30">
+                                  ✅ 已購買
                                 </span>
                               )}
                               {(paper as any).accessType === 'paid' && (

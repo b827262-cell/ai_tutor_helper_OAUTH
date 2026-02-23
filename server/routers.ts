@@ -6276,12 +6276,13 @@ ${pdf.extractedContent.substring(0, 3000)}
             
             const purchasedExamIds = new Set(purchasedExams.map(p => p.practiceExamId));
             
-            // 將已購買的付費考卷調整為免費
+            // 將已購買的付費考卷調整為免費，並添加 isPurchased 字段
             return exams.map(exam => {
-              if (exam.accessType === 'paid' && purchasedExamIds.has(exam.id)) {
-                return { ...exam, accessType: 'free' as const };
+              const isPurchased = purchasedExamIds.has(exam.id);
+              if (exam.accessType === 'paid' && isPurchased) {
+                return { ...exam, accessType: 'free' as const, isPurchased: true };
               }
-              return exam;
+              return { ...exam, isPurchased };
             });
           }
         }
@@ -6548,11 +6549,22 @@ ${pdf.extractedContent.substring(0, 3000)}
         }
 
         const purchases = await database
-          .select({ practiceExamId: examPurchases.practiceExamId })
+          .select({
+            id: examPurchases.id,
+            practiceExamId: examPurchases.practiceExamId,
+            pointsSpent: examPurchases.pointsSpent,
+            purchasedAt: examPurchases.purchasedAt,
+            examTitle: practiceExams.title,
+            examCategory: practiceExams.category,
+            examSubject: practiceExams.subject,
+            examYear: practiceExams.year,
+          })
           .from(examPurchases)
-          .where(eq(examPurchases.userId, ctx.user.id));
+          .leftJoin(practiceExams, eq(examPurchases.practiceExamId, practiceExams.id))
+          .where(eq(examPurchases.userId, ctx.user.id))
+          .orderBy(desc(examPurchases.purchasedAt));
 
-        return purchases.map(p => p.practiceExamId);
+        return purchases;
       }),
 
     // 購買考卷（扣點）

@@ -48,6 +48,7 @@ import ConversationHistory from "./pages/ConversationHistory";
 import ExternalSearchAdmin from "./pages/ExternalSearchAdmin";
 import AdminCreditsManagement from "./pages/AdminCreditsManagement";
 import CreditsHistory from "./pages/CreditsHistory";
+import PurchaseHistory from "./pages/PurchaseHistory";
 import AdminCreditsStats from "./pages/AdminCreditsStats";
 import { KnowledgeLearning } from "./pages/KnowledgeLearning";
 import { GuidedLearning } from "./pages/GuidedLearning";
@@ -96,6 +97,7 @@ function Router() {
       <Route path="/admin/question-editor/:pdfId" component={QuestionEditor} />
       <Route path="/student" component={StudentPortal} />
       <Route path="/student/exam" component={ExamPractice} />
+      <Route path="/student/purchase-history" component={PurchaseHistory} />
       <Route path="/student/stats" component={LearningStats} />
       <Route path="/student/wrong-questions" component={WrongQuestions} />
       <Route path="/student/conversation-history" component={ConversationHistory} />
