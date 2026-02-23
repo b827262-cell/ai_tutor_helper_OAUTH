@@ -10,6 +10,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Label } from "@/components/ui/label";
 import { Streamdown } from "streamdown";
+import { cleanMarkdown } from "@/lib/markdownCleaner";
 import { HighlightText } from "@/components/HighlightText";
 import { toast } from "sonner";
 
@@ -400,7 +401,7 @@ export default function LawLearning() {
                       }`}
                     >
                       {msg.role === "assistant" ? (
-                        <Streamdown>{msg.content}</Streamdown>
+                        <Streamdown>{cleanMarkdown(cleanMarkdown(msg.content))}</Streamdown>
                       ) : (
                         <p className="whitespace-pre-wrap">{msg.content}</p>
                       )}

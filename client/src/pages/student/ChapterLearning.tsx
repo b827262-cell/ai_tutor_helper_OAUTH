@@ -7,6 +7,7 @@ import { Card } from "@/components/ui/card";
 import { ArrowLeft, Send, CheckCircle, BookOpen, Loader2, FileQuestion } from "lucide-react";
 import { toast } from "sonner";
 import { Streamdown } from "streamdown";
+import { cleanMarkdown } from "@/lib/markdownCleaner";
 
 export default function ChapterLearning() {
   const params = useParams();
@@ -228,7 +229,7 @@ export default function ChapterLearning() {
                 >
                   {msg.role === "assistant" ? (
                     <div className="prose prose-sm max-w-none">
-                      <Streamdown>{msg.content}</Streamdown>
+                      <Streamdown>{cleanMarkdown(cleanMarkdown(msg.content))}</Streamdown>
                     </div>
                   ) : (
                     <p className="whitespace-pre-wrap">{msg.content}</p>

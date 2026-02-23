@@ -15,6 +15,7 @@ import {
   FileText,
 } from "lucide-react";
 import { Streamdown } from "streamdown";
+import { cleanMarkdown } from "@/lib/markdownCleaner";
 
 // 移除 HTML 標籤的函數
 function stripHtmlTags(html: string): string {
@@ -203,7 +204,7 @@ export function KnowledgeLearningChat() {
                         ) : (
                           <>
                             <div className="bg-muted rounded-lg p-4">
-                              <Streamdown>{msg.content}</Streamdown>
+                              <Streamdown>{cleanMarkdown(cleanMarkdown(msg.content))}</Streamdown>
                             </div>
                             
                             {/* 來源標註 */}

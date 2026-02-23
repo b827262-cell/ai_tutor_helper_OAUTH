@@ -7,6 +7,7 @@ import { useLocation, useParams } from "wouter";
 import { format } from "date-fns";
 import { zhTW } from "date-fns/locale";
 import { Streamdown } from "streamdown";
+import { cleanMarkdown } from "@/lib/markdownCleaner";
 
 export default function LearningNoteDetail() {
   const { user, loading: authLoading } = useAuth();
@@ -98,7 +99,7 @@ export default function LearningNoteDetail() {
                   {/* 文字內容（使用 Streamdown 渲染 Markdown） */}
                   {message.content && (
                     <div className="prose prose-sm max-w-none mb-4">
-                      <Streamdown>{message.content}</Streamdown>
+                      <Streamdown>{cleanMarkdown(cleanMarkdown(message.content))}</Streamdown>
                     </div>
                   )}
                   

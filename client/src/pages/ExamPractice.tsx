@@ -29,6 +29,7 @@ import {
 import { toast } from "sonner";
 import { RichTextRenderer } from "@/components/RichTextRenderer";
 import { Streamdown } from "streamdown";
+import { cleanMarkdown } from "@/lib/markdownCleaner";
 import { Copy, Check, Trash2 } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -1803,7 +1804,7 @@ export default function Practice() {
                       <div className="max-w-none">
                         {msg.role === "assistant" ? (
                           <div className="prose prose-slate max-w-none prose-p:leading-relaxed prose-p:my-3 prose-headings:mt-6 prose-headings:mb-3 prose-ul:my-3 prose-ol:my-3 prose-li:my-1 prose-strong:text-gray-900 prose-strong:font-semibold prose-p:text-gray-800">
-                            <Streamdown>{msg.content}</Streamdown>
+                            <Streamdown>{cleanMarkdown(msg.content)}</Streamdown>
                           </div>
                         ) : (
                           <div className="whitespace-pre-wrap">{msg.content}</div>

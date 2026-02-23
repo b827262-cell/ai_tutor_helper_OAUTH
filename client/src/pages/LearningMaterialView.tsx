@@ -28,6 +28,7 @@ import {
   Loader2,
 } from "lucide-react";
 import { Streamdown } from "streamdown";
+import { cleanMarkdown } from "@/lib/markdownCleaner";
 import PdfViewerWithCrop from "@/components/PdfViewerWithCrop";
 import * as pdfjs from "pdfjs-dist";
 
@@ -523,7 +524,7 @@ export default function LearningMaterialView() {
                         />
                       )}
                       {msg.role === "assistant" ? (
-                        <Streamdown>{msg.content}</Streamdown>
+                        <Streamdown>{cleanMarkdown(cleanMarkdown(msg.content))}</Streamdown>
                       ) : (
                         <p className="whitespace-pre-wrap">{msg.content}</p>
                       )}

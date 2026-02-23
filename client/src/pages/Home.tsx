@@ -6,6 +6,7 @@ import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 import { useState } from "react";
 import { Streamdown } from "streamdown";
+import { cleanMarkdown } from "@/lib/markdownCleaner";
 
 const guideContent = `
 # 👋 歡迎使用 iBrain 智匯
@@ -239,7 +240,7 @@ export default function Home() {
             {/* 說明內容 */}
             <div className="flex-1 overflow-y-auto p-6">
               <div className="prose prose-sm max-w-none">
-                <Streamdown>{guideContent}</Streamdown>
+                <Streamdown>{cleanMarkdown(guideContent)}</Streamdown>
               </div>
             </div>
 
