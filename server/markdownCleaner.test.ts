@@ -98,4 +98,35 @@ describe('cleanMarkdown', () => {
     const expected = 'Some content';
     expect(cleanMarkdown(input)).toBe(expected);
   });
+
+  it('should remove trailing heading symbols', () => {
+    const input = '#### 是最聪明的服務。 ####';
+    const expected = '#### 是最聪明的服務。';
+    expect(cleanMarkdown(input)).toBe(expected);
+  });
+
+  it('should handle user provided example', () => {
+    const input = `--- ### 詳細分析與延伸知識
+
+這道題目問的是電腦系統中負責「通用運算」的主要元件。
+
+#### 正確答案：A. CPU
+
+* 全稱： Central Processing Unit (中央處理器)
+
+#### 是最聪明的服務。 ####`;
+
+    const result = cleanMarkdown(input);
+    
+    // 驗證不包含錯誤符號
+    expect(result).not.toContain('--- ###');
+    expect(result).not.toContain('#### ####');
+    expect(result).not.toMatch(/####\s*$/);
+    
+    // 驗證包含正確內容
+    expect(result).toContain('這道題目問的是電腦系統中負責「通用運算」的主要元件。');
+    expect(result).toContain('#### 正確答案：A. CPU');
+    expect(result).toContain('* 全稱： Central Processing Unit');
+    expect(result).toContain('#### 是最聪明的服務。');
+  });
 });

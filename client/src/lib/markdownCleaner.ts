@@ -37,7 +37,11 @@ export function cleanMarkdown(content: string): string {
   // 6. 移除單獨的 ### 或 #### 等標題符號（沒有內容）
   cleaned = cleaned.replace(/^#{1,6}\s*$/gm, '');
 
-  // 7. 清理開頭和結尾的空白
+  // 7. 移除標題行尾部的多餘標題符號
+  // 例如：#### 內容 #### 改為 #### 內容
+  cleaned = cleaned.replace(/^(#{1,6}\s+.+?)\s+#{1,6}\s*$/gm, '$1');
+
+  // 8. 清理開頭和結尾的空白
   cleaned = cleaned.trim();
 
   return cleaned;
