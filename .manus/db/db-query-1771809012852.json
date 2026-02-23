@@ -1,0 +1,80 @@
+{
+  "query": "SELECT id, title, accessType, requiredCredits, status FROM practice_exams ORDER BY id DESC LIMIT 10;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, title, accessType, requiredCredits, status FROM practice_exams ORDER BY id DESC LIMIT 10;",
+  "rows": [
+    {
+      "id": "300001",
+      "title": "114高點・高上公職 地方特考高分詳解 - 國文 (作文與測驗)",
+      "accessType": "free",
+      "requiredCredits": "0",
+      "status": "published"
+    },
+    {
+      "id": "270001",
+      "title": "- 地方政府與政治",
+      "accessType": "paid",
+      "requiredCredits": "2",
+      "status": "published"
+    },
+    {
+      "id": "240001",
+      "title": "- 行政法",
+      "accessType": "free",
+      "requiredCredits": "0",
+      "status": "published"
+    },
+    {
+      "id": "210010",
+      "title": "115年 初等考試 - 社政法規大意",
+      "accessType": "free",
+      "requiredCredits": "0",
+      "status": "published"
+    },
+    {
+      "id": "210009",
+      "title": "115年 初等考試試題 - 教育法規大意",
+      "accessType": "free",
+      "requiredCredits": "0",
+      "status": "published"
+    },
+    {
+      "id": "210008",
+      "title": "115年 初等考試 - 法學大意",
+      "accessType": "free",
+      "requiredCredits": "0",
+      "status": "published"
+    },
+    {
+      "id": "210007",
+      "title": "115年 初等考試試題 - 公民與英文",
+      "accessType": "free",
+      "requiredCredits": "0",
+      "status": "published"
+    },
+    {
+      "id": "210006",
+      "title": "115年 初等考試試題 - 國文",
+      "accessType": "free",
+      "requiredCredits": "0",
+      "status": "published"
+    },
+    {
+      "id": "210005",
+      "title": "115年 初等考試 - 稅務法規大意",
+      "accessType": "free",
+      "requiredCredits": "0",
+      "status": "published"
+    },
+    {
+      "id": "210004",
+      "title": "115年 初等考試 - 資料處理大意",
+      "accessType": "free",
+      "requiredCredits": "0",
+      "status": "published"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttitle\taccessType\trequiredCredits\tstatus\n300001\t114高點・高上公職 地方特考高分詳解 - 國文 (作文與測驗)\tfree\t0\tpublished\n270001\t- 地方政府與政治\tpaid\t2\tpublished\n240001\t- 行政法\tfree\t0\tpublished\n210010\t115年 初等考試 - 社政法規大意\tfree\t0\tpublished\n210009\t115年 初等考試試題 - 教育法規大意\tfree\t0\tpublished\n210008\t115年 初等考試 - 法學大意\tfree\t0\tpublished\n210007\t115年 初等考試試題 - 公民與英文\tfree\t0\tpublished\n210006\t115年 初等考試試題 - 國文\tfree\t0\tpublished\n210005\t115年 初等考試 - 稅務法規大意\tfree\t0\tpublished\n210004\t115年 初等考試 - 資料處理大意\tfree\t0\tpublished\n",
+  "stderr": "",
+  "execution_time_ms": 1498
+}

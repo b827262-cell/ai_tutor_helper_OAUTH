@@ -6317,6 +6317,8 @@ ${pdf.extractedContent.substring(0, 3000)}
           timeLimit: z.number().optional(),
           totalScore: z.number().optional(),
           status: z.enum(["draft", "published", "archived"]).optional(),
+          accessType: z.enum(["free", "paid", "class_only"]).optional(),
+          requiredCredits: z.number().optional(),
         })
       )
       .mutation(async ({ ctx, input }) => {
@@ -6343,6 +6345,8 @@ ${pdf.extractedContent.substring(0, 3000)}
           timeLimit: z.number().optional(),
           totalScore: z.number().optional(),
           status: z.enum(["draft", "published", "archived"]).optional(),
+          accessType: z.enum(["free", "paid", "class_only"]).optional(),
+          requiredCredits: z.number().optional(),
         })
       )
       .mutation(async ({ ctx, input }) => {

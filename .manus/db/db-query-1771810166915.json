@@ -1,0 +1,17 @@
+{
+  "query": "SELECT id, title, accessType, requiredCredits, status FROM practice_exams WHERE title LIKE '%114高點%' OR title LIKE '%115年公務人員%' ORDER BY id DESC;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, title, accessType, requiredCredits, status FROM practice_exams WHERE title LIKE '%114高點%' OR title LIKE '%115年公務人員%' ORDER BY id DESC;",
+  "rows": [
+    {
+      "id": "300001",
+      "title": "114高點・高上公職 地方特考高分詳解 - 國文 (作文與測驗)",
+      "accessType": "free",
+      "requiredCredits": "0",
+      "status": "published"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttitle\taccessType\trequiredCredits\tstatus\n300001\t114高點・高上公職 地方特考高分詳解 - 國文 (作文與測驗)\tfree\t0\tpublished\n",
+  "stderr": "",
+  "execution_time_ms": 1573
+}

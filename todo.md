@@ -5731,3 +5731,55 @@ TRPCClientError: users is not defined
 - 修改文件：client/src/pages/ExamPractice.tsx
 - 移除 accessType === 'free' 的條件判斷
 - 保留 accessType === 'paid' 和 accessType === 'class_only' 的標籤顯示
+
+
+---
+
+## 🐛 Bug 修復（2026-02-23）：已審核考卷無法顯示付費標籤
+
+### 問題描述
+後台已經審核通過了三份考卷（114高點・高上公職系列），前台練題專區可以看到這些考卷，但是沒有顯示「💰 付費（需 N 點）」的標籤。
+
+### 實作步驟
+- [x] 檢查資料庫中已審核考卷的 access_type 和 required_credits 設定（發現問題：後台缺少設定功能）
+- [x] 修復考卷的付費設定（設定 access_type = 'paid' 和 required_credits）
+- [x] 測試前台練題專區是否能正確顯示付費標籤
+- [x] 保存 checkpoint 並交付
+
+### 技術細節
+- 需要檢查：practice_exams 表的 access_type 和 required_credits 欄位
+- 可能需要修改：考卷的 access_type 設定為 'paid'，required_credits 設定為合適的點數
+
+
+### 根本原因
+後台考卷管理頁面（PracticeExamManagement.tsx）缺少設定 accessType 和 requiredCredits 的功能，導致創建的考卷都使用預設值（free + 0 點）。
+
+### 修復方案
+1. 在 PracticeExamManagement.tsx 的表單中添加 accessType 和 requiredCredits 欄位
+2. 更新後端 API（practiceExams.create 和 practiceExams.update）以支援這兩個欄位
+3. 為現有的考卷手動更新資料庫設定
+
+### 需要修復的考卷
+- ID 300001：「114高點・高上公職 地方特考高分詳解 - 國文 (作文與測驗)」→ 設定為 paid + 1 點
+- ID 240001：「- 行政法」→ 設定為 paid + 1 點
+- ID 270001：「- 地方政府與政治」→ 已正確設定為 paid + 2 點 ✅
+
+
+---
+
+## 🐛 Bug 修復（2026-02-23）：考卷管理頁面題目選擇器顯示錯誤
+
+### 問題描述
+在後台考卷管理頁面（/admin/practice-exams），點擊任何考卷的「添加題目」按鈕時，彈出的題目選擇對話框都顯示**相同的題目列表**（114年的題目），而不是根據不同考卷顯示對應的題目。
+
+### 實作步驟
+- [ ] 檢查 QuestionSelector 組件的實作邏輯
+- [ ] 檢查題目查詢 API 是否正確傳遞考卷 ID
+- [ ] 修復題目選擇器，確保每個考卷顯示對應的題目
+- [ ] 測試不同考卷的題目選擇功能
+- [ ] 保存 checkpoint 並交付
+
+### 技術細節
+- 涉及文件：client/src/components/QuestionSelector.tsx
+- 可能需要檢查：題目查詢 API 的參數傳遞
+- 可能需要修改：QuestionSelector 組件的 props 和查詢邏輯

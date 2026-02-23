@@ -47,6 +47,8 @@ export default function PracticeExamManagement() {
     totalScore: 100,
     difficulty: "medium" as "easy" | "medium" | "hard",
     status: "draft" as "draft" | "published" | "archived",
+    accessType: "free" as "free" | "paid" | "class_only",
+    requiredCredits: 0,
   });
 
   // 查詢考卷列表
@@ -98,6 +100,8 @@ export default function PracticeExamManagement() {
       totalScore: 100,
       difficulty: "medium",
       status: "draft",
+      accessType: "free",
+      requiredCredits: 0,
     });
   };
 
@@ -245,6 +249,39 @@ export default function PracticeExamManagement() {
                         <SelectItem value="archived">已封存</SelectItem>
                       </SelectContent>
                     </Select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-sm font-medium mb-2">訪問類型</label>
+                    <Select
+                      value={formData.accessType}
+                      onValueChange={(value: "free" | "paid" | "class_only") =>
+                        setFormData({ ...formData, accessType: value })
+                      }
+                    >
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="free">🆓 免費</SelectItem>
+                        <SelectItem value="paid">💰 付費</SelectItem>
+                        <SelectItem value="class_only">🎓 班內生專用</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div>
+                    <label className="block text-sm font-medium mb-2">所需點數</label>
+                    <Input
+                      type="number"
+                      min="0"
+                      value={formData.requiredCredits}
+                      onChange={(e) => setFormData({ ...formData, requiredCredits: parseInt(e.target.value) || 0 })}
+                      disabled={formData.accessType !== "paid"}
+                      placeholder="付費考卷需要設定點數"
+                    />
                   </div>
                 </div>
 
