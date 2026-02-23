@@ -1428,3 +1428,28 @@ export const wrongQuestions = mysqlTable("wrong_questions", {
 	index("status_idx").on(table.status),
 	index("user_question_idx").on(table.userId, table.questionId),
 ]);
+
+export const qaCache = mysqlTable("qa_cache", {
+	id: int().autoincrement().notNull(),
+	question: text().notNull(),
+	questionEmbedding: json(), // 存儲問題的向量
+	answer: text().notNull(),
+	category: mysqlEnum(['exam', 'knowledge', 'learning_material', 'chapter', 'general']).notNull(),
+	contextType: varchar({ length: 50 }), // 上下文類型（如 'question_id', 'pdf_id', 'chapter_id'）
+	contextId: varchar({ length: 255 }), // 上下文 ID
+	qualityScore: int().default(3), // 答案品質評分（1-5）
+	hitCount: int().default(0).notNull(), // 快取命中次數
+	tokensSaved: int().default(0).notNull(), // 累計節省的 tokens
+	createdBy: int(), // 創建者 ID（可能是系統自動生成）
+	createdAt: timestamp({ mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
+	updatedAt: timestamp({ mode: 'string' }).defaultNow().onUpdateNow().notNull(),
+	lastHitAt: timestamp({ mode: 'string' }), // 最後命中時間
+},
+(table) => [
+	index("category_idx").on(table.category),
+	index("contextType_idx").on(table.contextType),
+	index("contextId_idx").on(table.contextId),
+	index("qualityScore_idx").on(table.qualityScore),
+	index("hitCount_idx").on(table.hitCount),
+	index("createdAt_idx").on(table.createdAt),
+]);
