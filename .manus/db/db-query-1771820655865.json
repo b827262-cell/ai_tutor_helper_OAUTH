@@ -1,0 +1,16 @@
+{
+  "query": "SELECT id, title, accessType, requiredCredits FROM practice_exams WHERE title = '115年 初等考試試題 - 國文';",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, title, accessType, requiredCredits FROM practice_exams WHERE title = '115年 初等考試試題 - 國文';",
+  "rows": [
+    {
+      "id": "210006",
+      "title": "115年 初等考試試題 - 國文",
+      "accessType": "free",
+      "requiredCredits": "0"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttitle\taccessType\trequiredCredits\n210006\t115年 初等考試試題 - 國文\tfree\t0\n",
+  "stderr": "",
+  "execution_time_ms": 1569
+}

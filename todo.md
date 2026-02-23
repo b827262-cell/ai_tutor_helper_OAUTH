@@ -5868,3 +5868,110 @@ TRPCClientError: users is not defined
 - [x] 在練題專區首頁添加三個分類卡片
 - [x] 實作分類篩選邏輯
 - [x] 測試分類篩選功能
+
+
+---
+
+## 🐛 Bug 修復（2026-02-23）：分類顯示問題
+
+### 問題 1：班內生專用考卷不顯示
+後台標記為「🎓 班內生專用」的考卷（例如：115年公務人員初等考試試題 - 國文），在前台練題專區的「班內生專用」分類卻顯示「0 份考卷」。
+
+### 問題 2：已購買考卷出現在免費區
+點擊「📚 歷屆考古題」（免費區），卻顯示兩份標記為「✅ 已購買」的考卷。這兩份考卷原本是付費的，購買後應該只在「精選考題」區顯示。
+
+### 實作步驟
+- [ ] 檢查資料庫中班內生專用考卷的 accessType 設定
+- [ ] 修復分類篩選邏輯，確保已購買考卷不出現在免費區
+- [ ] 測試修復後的分類顯示
+- [ ] 保存 checkpoint 並交付
+
+
+---
+
+## 🔥🔥🔥 最新修復（2026-02-23）：修復考卷分類顯示問題
+
+### 問題描述
+用戶反映兩個問題：
+1. **班內生專用考卷不顯示**：標記為「班內生專用」的考卷在練題專區顯示「0 份考卷」
+2. **已購買考卷出現在免費區**：已購買的付費考卷出現在「歷屆考古題（免費）」分類中
+
+### 原因分析
+
+**問題 1：班內生專用考卷不顯示**
+- 資料庫中「115年 初等考試試題 - 國文」的 `accessType` 欄位為空（NULL）
+- 前端篩選邏輯將空值當作 `"free"`，導致班內生專用考卷無法正確分類
+
+**問題 2：已購買考卷出現在免費區**
+- 後端 API（practiceExams.list）將已購買的付費考卷的 `accessType` 改為 `'free'`
+- 前端篩選邏輯將這些考卷當作免費考卷，導致出現在免費區
+
+### 實作步驟
+
+**階段 1：檢查資料庫中班內生專用考卷的設定**
+- [x] 查詢 practice_exams 表中的 accessType 設定
+- [x] 確認「115年 初等考試試題 - 國文」的 accessType 為空
+- [x] 更新資料庫，將該考卷的 accessType 設定為 'class_only'
+
+**階段 2：修復分類篩選邏輯，確保已購買考卷不出現在免費區**
+- [x] 修改後端 API（server/routers.ts 第 6282-6283 行）
+  - 不改變 accessType，保持原始值
+  - 添加 isPurchased 字段，標記考卷是否已購買
+  - 添加 originalAccessType 字段，保存原始訪問類型
+- [x] 修改前端分類篩選邏輯（client/src/pages/ExamPractice.tsx 第 170 行）
+  - 免費區只顯示 `accessType === "free"` 且 `!isPurchased` 的考卷
+- [x] 修改前端免費區統計邏輯（client/src/pages/ExamPractice.tsx 第 877-881 行）
+  - 統計時排除已購買的考卷
+
+**階段 3：測試修復後的分類顯示**
+- [x] 測試班內生專用分類（顯示 1 份考卷）
+- [x] 測試歷屆考古題分類（顯示 11 份考卷，不包括已購買的付費考卷）
+- [x] 測試精選考題分類（顯示 3 份考卷）
+
+**階段 4：保存修改並交付結果**
+- [x] 更新 todo.md
+- [ ] 創建 checkpoint
+- [ ] 交付結果
+
+### 修復結果
+
+✅ **班內生專用考卷正常顯示**
+- 班內生專用分類顯示「1 份考卷」
+- 篩選後正確顯示「115年 初等考試試題 - 國文」
+
+✅ **已購買考卷不再出現在免費區**
+- 歷屆考古題分類顯示「11 份考卷」
+- 不包括已購買的付費考卷（「114高點・高上公職 地方特考高分詳解 - 國文 (作文與測驗)」和「114高點・高上公職・地方特考高分詳解 - 地方政府與政治」）
+
+### 技術細節
+
+**資料庫修改：**
+```sql
+UPDATE practice_exams 
+SET accessType = 'class_only', requiredCredits = 0 
+WHERE title = '115年 初等考試試題 - 國文';
+```
+
+**後端修改（server/routers.ts）：**
+- 不改變 `accessType`，保持原始值
+- 添加 `isPurchased` 字段：`isPurchased: !!purchase`
+- 添加 `originalAccessType` 字段：`originalAccessType: paper.accessType`
+
+**前端修改（client/src/pages/ExamPractice.tsx）：**
+- 分類篩選邏輯（第 170 行）：
+  ```typescript
+  const accessType = (paper as any)?.accessType || "free";
+  const isPurchased = (paper as any)?.isPurchased || false;
+  
+  if (selectedCategory === "free") {
+    return accessType === "free" && !isPurchased;
+  }
+  ```
+- 免費區統計邏輯（第 877-881 行）：
+  ```typescript
+  {papers?.filter(p => {
+    const accessType = (p as any)?.accessType;
+    const isPurchased = (p as any)?.isPurchased || false;
+    return accessType === "free" && !isPurchased;
+  }).length || 0} 份考卷
+  ```

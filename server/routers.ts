@@ -6276,13 +6276,14 @@ ${pdf.extractedContent.substring(0, 3000)}
             
             const purchasedExamIds = new Set(purchasedExams.map(p => p.practiceExamId));
             
-            // 將已購買的付費考卷調整為免費，並添加 isPurchased 字段
+            // 添加 isPurchased 和 originalAccessType 字段，但不改變 accessType
             return exams.map(exam => {
               const isPurchased = purchasedExamIds.has(exam.id);
-              if (exam.accessType === 'paid' && isPurchased) {
-                return { ...exam, accessType: 'free' as const, isPurchased: true };
-              }
-              return { ...exam, isPurchased };
+              return { 
+                ...exam, 
+                isPurchased,
+                originalAccessType: exam.accessType // 保留原始的 accessType
+              };
             });
           }
         }

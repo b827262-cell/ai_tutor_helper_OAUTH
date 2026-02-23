@@ -167,9 +167,19 @@ export default function Practice() {
   const filteredPapers = papers?.filter((paper) => {
     // 分類篩選
     if (categoryFilter !== "all") {
-      const accessType = (paper as any)?.accessType || "free";
-      if (accessType !== categoryFilter) {
-        return false;
+      const accessType = (paper as any)?.accessType;
+      const isPurchased = (paper as any)?.isPurchased || false;
+      
+      // 免費區：只顯示原本就是免費的考卷（不包括已購買的付費考卷）
+      if (categoryFilter === "free") {
+        if (accessType !== "free" || isPurchased) {
+          return false;
+        }
+      } else {
+        // 付費區和班內生區：正常篩選
+        if (accessType !== categoryFilter) {
+          return false;
+        }
       }
     }
     
@@ -864,7 +874,11 @@ export default function Practice() {
                     </div>
                     <p className="text-sm text-muted-foreground">免費練習，無限次數</p>
                     <div className="mt-3 text-xs text-green-600 font-medium">
-                      {papers?.filter(p => (p as any)?.accessType === "free" || !(p as any)?.accessType).length || 0} 份考卷
+                      {papers?.filter(p => {
+                        const accessType = (p as any)?.accessType;
+                        const isPurchased = (p as any)?.isPurchased || false;
+                        return accessType === "free" && !isPurchased;
+                      }).length || 0} 份考卷
                     </div>
                   </button>
 
