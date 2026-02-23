@@ -6693,3 +6693,28 @@ WHERE title = '115年 初等考試試題 - 國文';
 - [ ] 檢查 Token 統計是否正確更新
 - [ ] 創建 checkpoint 並交付
 
+
+
+---
+
+## 🔥🔥🔥 最新修復（2026-02-23）：學習資料管理頁面錯誤
+
+### 問題描述
+學習資料管理頁面（/admin/learning-materials）出現錯誤：
+```
+[API Query Error] No procedure found on path "learningMaterials.getCategories"
+```
+
+### 原因分析
+`getCategories` procedure 被錯誤地放在 `learningNotesRouter` 中，而不是 `learningMaterialsRouter` 中。前端調用的是 `learningMaterials.getCategories`，但實際上它在錯誤的 router 中。
+
+### 修復步驟
+- [x] 檢查 learningMaterials.ts 中的 router 結構
+- [x] 將 `getCategories` procedure 從 `learningNotesRouter` 移到 `learningMaterialsRouter`
+- [x] 修復語法錯誤（缺少右括號）
+- [x] 測試學習資料管理頁面是否正常運作
+- [x] 更新 todo.md 並創建 checkpoint
+
+**修復結果：**
+學習資料管理頁面現在可以正常載入，`getCategories` API 可以正確調用。
+

@@ -542,9 +542,30 @@ export const learningMaterialsRouter = router({
         });
       }
     }),
+
+  // 獲取所有分類（用於下拉選單）
+  getCategories: protectedProcedure.query(async () => {
+    try {
+      const db = await getDb();
+      const materials = await db.select({ category: learningMaterials.category }).from(learningMaterials);
+      
+      // 去重並排序
+      const categories = [...new Set(materials.map(m => m.category))].sort();
+      
+      return {
+        categories,
+      };
+    } catch (error) {
+      console.error("獲取分類列表失敗:", error);
+      throw new TRPCError({
+        code: "INTERNAL_SERVER_ERROR",
+        message: "獲取分類列表失敗",
+      });
+    }
+  }),
 });
 
-// ==================== 學習筆記管理 ====================
+// ==================== 學習筆記管理 =====================
 
 export const learningNotesRouter = router({
   // 獲取學習筆記列表（支援搜尋）
@@ -763,24 +784,4 @@ export const learningNotesRouter = router({
       }
     }),
 
-  // 獲取所有分類（用於下拉選單）
-  getCategories: protectedProcedure.query(async () => {
-    try {
-      const db = await getDb();
-      const materials = await db.select({ category: learningMaterials.category }).from(learningMaterials);
-      
-      // 去重並排序
-      const categories = [...new Set(materials.map(m => m.category))].sort();
-      
-      return {
-        categories,
-      };
-    } catch (error) {
-      console.error("獲取分類列表失敗:", error);
-      throw new TRPCError({
-        code: "INTERNAL_SERVER_ERROR",
-        message: "獲取分類列表失敗",
-      });
-    }
-  }),
 });
