@@ -621,11 +621,12 @@ export default function Practice() {
     
     // 檢查訪問類型
     const accessType = (selectedPaper as any)?.accessType;
+    const isPurchased = (selectedPaper as any)?.isPurchased || false;
     const requiredCredits = (selectedPaper as any)?.requiredCredits || 0;
     const totalCredits = (user?.credits || 0) + (user?.permanentCredits || 0);
 
-    // 如果是付費考卷，且用戶已登入，顯示購買確認對話框
-    if (accessType === 'paid' && isAuthenticated) {
+    // 如果是付費考卷，且用戶已登入，且未購買，顯示購買確認對話框
+    if (accessType === 'paid' && isAuthenticated && !isPurchased) {
       // 檢查點數是否足夠
       if (totalCredits < requiredCredits) {
         toast.error(`點數不足！需要 ${requiredCredits} 點，您只有 ${totalCredits} 點`);
@@ -638,11 +639,12 @@ export default function Practice() {
       return;
     }
 
-    // 如果是班內生專屬，且用戶不是班內生
-    if (accessType === 'class_only' && user?.studentType !== 'class_student') {
-      toast.error('這是班內生專屬考卷，只有班內生可以存取');
-      return;
-    }
+    // 班內生專用考卷目前沒有限制條件，未來會根據學員編號進行判斷
+    // TODO: 未來根據學員編號判斷是否為班內生
+    // if (accessType === 'class_only' && user?.studentType !== 'class_student') {
+    //   toast.error('這是班內生專屬考卷，只有班內生可以存取');
+    //   return;
+    // }
 
     // 直接開始考試（免費或已購買）
     handleStartExamAfterPurchase(paperId);
