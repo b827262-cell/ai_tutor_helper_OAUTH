@@ -6555,3 +6555,110 @@ WHERE title = '115年 初等考試試題 - 國文';
 - [ ] 調整相似度閾值以平衡快取命中率和答案準確性
 - [ ] 監控 Token 節省效果
 
+
+---
+
+## 🔥🔥🔥 最新需求（2026-02-23）：完善問答快取系統
+
+### 需求描述
+完善問答快取系統，實現自動快取命中和保存功能，並添加管理後台導航入口和快取預熱功能。
+
+### 實作步驟
+
+**階段 1：整合快取系統到 conversation.send API**
+- [ ] 在 conversation.send API 中添加快取搜尋邏輯
+- [ ] 設定相似度閾值（0.85）
+- [ ] 處理快取命中情況（直接返回快取答案並更新 tokensSaved 統計）
+- [ ] 處理快取未命中情況（調用 LLM 生成答案後保存到快取）
+- [ ] 測試快取系統在各個對話場景的效果
+
+**階段 2：添加管理後台導航入口**
+- [ ] 在 AdminDashboard 或 DashboardLayout 中添加導航連結
+- [ ] 添加「問答快取管理」選單項目（/admin/qa-cache）
+- [ ] 添加「Token 統計」選單項目（/admin/token-stats）
+- [ ] 測試導航連結是否正常工作
+
+**階段 3：實作快取預熱功能**
+- [ ] 創建批量導入對話框（在 QACacheManagement.tsx 中）
+- [ ] 支援 CSV 或 JSON 格式導入
+- [ ] 實作批量保存 API（qaCacheAdmin.batchImport）
+- [ ] 添加導入範例和說明
+- [ ] 測試批量導入功能
+
+**階段 4：測試和優化**
+- [ ] 測試快取系統在練題專區的效果
+- [ ] 測試快取系統在 PDF 學習的效果
+- [ ] 測試快取系統在知識庫學習的效果
+- [ ] 監控 Token 節省效果
+- [ ] 調整相似度閾值以平衡快取命中率和答案準確性
+- [ ] 創建 checkpoint 並交付
+
+
+
+---
+
+## 🔥🔥🔥 最新完成（2026-02-23）：問答快取系統管理後台和 Token 統計儀表板
+
+### 功能描述
+完成問答快取系統的完整管理界面，包含兩個管理後台頁面和完整的後端 API。
+
+**主要功能：**
+1. **快取管理後台**（/admin/qa-cache）：快取列表、搜尋篩選、編輯刪除、高頻問題排行榜、批量導入
+2. **Token 統計儀表板**（/admin/token-stats）：使用總覽、每日趨勢圖表、快取命中率分析
+3. **後端 API**：qaCacheAdmin 和 tokenStats 兩個完整的 router，支援所有管理功能
+4. **導航入口**：在 AdminNavbar 中添加「問答快取管理」和「Token 統計」導航連結
+
+### 實作步驟
+
+**階段 1：創建快取管理後台 API**
+- [x] 實作 list API（獲取快取列表，支援分頁、搜尋、排序）
+- [x] 實作 update API（編輯快取內容，自動重新生成 Embedding）
+- [x] 實作 delete API（刪除單個快取）
+- [x] 實作 batchDelete API（批量刪除快取）
+- [x] 實作 getTopQuestions API（獲取高頻問題排行榜）
+- [x] 實作 getStats API（獲取快取統計）
+- [x] 實作 batchImport API（批量導入快取）
+
+**階段 2：創建 Token 統計 API**
+- [x] 實作 getOverview API（獲取 Token 使用總覽）
+- [x] 實作 getDailyTrend API（獲取每日 Token 使用趨勢）
+- [x] 實作 getCacheHitTrend API（獲取快取命中率趨勢）
+- [x] 實作 getByFeature API（獲取按功能分類的 Token 使用統計）
+
+**階段 3：實作快取管理後台頁面**
+- [x] 創建 QACacheManagement.tsx
+- [x] 實作快取列表表格（問題、答案預覽、命中次數、節省 Token）
+- [x] 實作搜尋和篩選功能（支援排序）
+- [x] 實作編輯對話框（自動重新生成 Embedding）
+- [x] 實作批量刪除功能
+- [x] 實作高頻問題排行榜（Top 10）
+- [x] 實作統計卡片（總快取數、總命中次數、總節省 Token）
+- [x] 實作批量導入對話框（支援 CSV 格式）
+
+**階段 4：實作 Token 統計儀表板頁面**
+- [x] 創建 TokenStatsPage.tsx
+- [x] 實作統計卡片（總使用量、節省量、節省比例、快取命中率）
+- [x] 實作每日 Token 使用趨勢圖表（折線圖）
+- [x] 實作快取命中率趨勢圖表（柱狀圖）
+- [x] 實作按功能分類的統計表格
+
+**階段 5：添加管理後台導航入口**
+- [x] 在 AdminNavbar 中添加「問答快取管理」導航連結
+- [x] 在 AdminNavbar 中添加「Token 統計」導航連結
+
+**階段 6：實作快取預熱功能**
+- [x] 實作批量導入 API（batchImport）
+- [x] 實作批量導入對話框（支援 CSV 格式）
+- [x] 實作批量導入處理函數（解析 CSV 並調用 API）
+
+### 技術細節
+- 資料庫：qa_cache 表（id, question, questionEmbedding, answer, category, hitCount, tokensSaved, createdAt, updatedAt）
+- 後端：使用 tRPC 實作 API，整合 qaCacheService 生成 Embedding
+- 前端：使用 React + TypeScript + shadcn/ui + Recharts
+- 批量導入：支援 CSV 格式（問題,答案,分類）
+
+### 下一步建議
+- [ ] 整合快取系統到 AI 對話 API（在 conversation.send API 中添加快取搜尋邏輯）
+- [ ] 實作快取自動清理功能（刪除長時間未使用的快取）
+- [ ] 實作快取品質評分功能（根據命中率和用戶反饋調整品質分數）
+

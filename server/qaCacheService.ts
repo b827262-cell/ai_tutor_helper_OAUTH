@@ -3,7 +3,7 @@
  * 通過語義搜尋減少 LLM Token 消耗
  */
 
-import { db } from "./db";
+import { getDb } from "./db";
 import { qaCache } from "../drizzle/schema";
 import { eq, desc, and, sql } from "drizzle-orm";
 import { invokeLLM } from "./_core/llm";
@@ -78,8 +78,15 @@ export async function searchSimilarQuestion(
     // 1. 生成問題的 Embedding 向量
     const questionEmbedding = await generateEmbedding(question);
 
-    // 2. 從資料庫中查詢相同分類的所有快取
-    const cacheRecords = await db
+    // 2. 獲取資料庫實例
+    const database = await getDb();
+    if (!database) {
+      console.error("[searchSimilarQuestion] 資料庫連線失敗");
+      return null;
+    }
+
+    // 3. 從資料庫中查詢相同分類的所有快取
+    const cacheRecords = await database
       .select()
       .from(qaCache)
       .where(
@@ -119,7 +126,7 @@ export async function searchSimilarQuestion(
 
     // 4. 如果找到相似的問題，更新命中統計
     if (bestMatch) {
-      await db
+      await database
         .update(qaCache)
         .set({
           hitCount: sql`${qaCache.hitCount} + 1`,
@@ -151,8 +158,14 @@ export async function saveToCache(
     // 1. 生成問題的 Embedding 向量
     const questionEmbedding = await generateEmbedding(question);
 
-    // 2. 保存到資料庫
-    const result = await db.insert(qaCache).values({
+    // 2. 獲取資料庫實例
+    const database = await getDb();
+    if (!database) {
+      throw new Error("資料庫連線失敗");
+    }
+
+    // 3. 保存到資料庫
+    const result = await database.insert(qaCache).values({
       question,
       questionEmbedding: questionEmbedding as any,
       answer,
@@ -175,7 +188,13 @@ export async function saveToCache(
  */
 export async function updateTokensSaved(cacheId: number, tokensSaved: number): Promise<void> {
   try {
-    await db
+    const database = await getDb();
+    if (!database) {
+      console.error("[updateTokensSaved] 資料庫連線失敗");
+      return;
+    }
+
+    await database
       .update(qaCache)
       .set({
         tokensSaved: sql`${qaCache.tokensSaved} + ${tokensSaved}`,
@@ -196,7 +215,18 @@ export async function getCacheStats(): Promise<{
   hitRate: number;
 }> {
   try {
-    const stats = await db
+    const database = await getDb();
+    if (!database) {
+      console.error("[getCacheStats] 資料庫連線失敗");
+      return {
+        totalCached: 0,
+        totalHits: 0,
+        totalTokensSaved: 0,
+        hitRate: 0,
+      };
+    }
+
+    const stats = await database
       .select({
         totalCached: sql<number>`COUNT(*)`,
         totalHits: sql<number>`SUM(${qaCache.hitCount})`,

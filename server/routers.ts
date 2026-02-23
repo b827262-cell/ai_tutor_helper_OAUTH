@@ -1105,12 +1105,59 @@ export const appRouter = router({
               });
             }
 
+            // ==================== 快取系統整合 ====================
+            // 1. 搜尋快取（在 LLM 調用前）
+            let cacheHit: { answer: string; similarity: number; cacheId: number } | null = null;
+            let usedCache = false;
+            
+            try {
+              const { searchSimilarQuestion, saveToCache, updateTokensSaved } = await import('./qaCacheService');
+              
+              // 確定快取分類
+              let cacheCategory: "exam" | "knowledge" | "learning_material" | "chapter" | "general" = "general";
+              if (conversation.type === "exam") {
+                cacheCategory = "exam";
+              } else if (conversation.type === "knowledge") {
+                cacheCategory = "knowledge";
+              } else if (conversation.type === "learning_material") {
+                cacheCategory = "learning_material";
+              } else if (conversation.type === "chapter") {
+                cacheCategory = "chapter";
+              }
+              
+              // 搜尋相似問題
+              cacheHit = await searchSimilarQuestion(
+                input.content,
+                cacheCategory,
+                conversation.type,
+                conversation.id.toString()
+              );
+              
+              if (cacheHit) {
+                console.log(`[QA Cache] 快取命中！相似度: ${cacheHit.similarity.toFixed(4)}, 快取 ID: ${cacheHit.cacheId}`);
+                aiResponse = cacheHit.answer;
+                usedCache = true;
+                
+                // 估算節省的 Token（假設平均問答消耗 500 tokens）
+                const estimatedTokensSaved = 500;
+                await updateTokensSaved(cacheHit.cacheId, estimatedTokensSaved);
+              } else {
+                console.log(`[QA Cache] 未找到相似問題，將調用 LLM`);
+              }
+            } catch (error) {
+              console.error("[QA Cache] 快取搜尋失敗:", error);
+              // 快取失敗不影響正常流程，繼續調用 LLM
+            }
+            
+            // 2. 如果沒有快取命中，調用 LLM
+            let response;
+            if (!usedCache) {
             // 如果有老師搜尋結果，使用結構化輸出強制約束
             let response;
             if (isTeacherQuery && teacherContext) {
               console.log(`[結構化輸出] 使用 JSON Schema 強制約束 AI 回答`);
-              response = await invokeLLM({
-                messages,
+              const { invokeLLMWithCache } = await import('./llmWithCache');
+              response = await invokeLLMWithCache({ges,
                 response_format: {
                   type: "json_schema",
                   json_schema: {
@@ -1174,13 +1221,21 @@ export const appRouter = router({
               }
             } else {
               // 沒有老師搜尋結果，使用正常回答
-              response = await invokeLLM({ messages });
-              const content = response.choices[0]?.message?.content;
-              aiResponse = typeof content === 'string' ? content : "抱歉，我無法生成回應。";
-            }
-            
-            // 記錄 token 使用量
-            tokenUsage = response.usage || { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 };
+              const { invokeLLMWithCache } = await import('./llmWithCache');
+              response = await invokeLLMWithCache({ 
+                messages, 
+                category: conversation.type as any || "general",
+                contextType: conversation.type,
+                contextId: conversation.id.toString(),
+                userId: ctx.user.id,
+              });
+                const content = response.choices[0]?.message?.content;
+                aiResponse = typeof content === 'string' ? content : "抱歉，我無法生成回應。";
+              }
+              
+              // 記錄 token 使用量
+              tokenUsage = response.usage || { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 };
+            } // 結束 if (!usedCache)
         } catch (error) {
           console.error("[Message] AI generation error:", error);
           aiResponse = "抱歉，生成回應時發生錯誤。請稍後再試。";
@@ -10662,6 +10717,68 @@ ${contentSummary}`;
             message: "獲取快取統計失敗",
           });
         }
+      }),
+
+    // 批量導入快取
+    batchImport: protectedProcedure
+      .input(z.object({
+        items: z.array(z.object({
+          question: z.string().min(1),
+          answer: z.string().min(1),
+          category: z.enum(["exam", "knowledge", "learning_material", "chapter", "general"]).default("general"),
+        })),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        // 檢查是否為管理員
+        if (ctx.user.role !== "admin") {
+          throw new TRPCError({
+            code: "FORBIDDEN",
+            message: "只有管理員才能批量導入快取",
+          });
+        }
+
+        const database = await getDb();
+        if (!database) {
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "資料庫連線失敗",
+          });
+        }
+
+        let successCount = 0;
+        let failureCount = 0;
+        const errors: string[] = [];
+
+        // 使用 qaCacheService 來生成 Embedding 並儲存
+        const { saveToCache } = await import('./qaCacheService');
+
+        for (const item of input.items) {
+          try {
+            await saveToCache(
+              item.question,
+              item.answer,
+              item.category,
+              undefined, // contextType
+              undefined, // contextId
+              3, // qualityScore
+              ctx.user.id
+            );
+            successCount++;
+          } catch (error) {
+            failureCount++;
+            errors.push(`問題 "${item.question.substring(0, 20)}..." 導入失敗: ${error instanceof Error ? error.message : '未知錯誤'}`);
+            console.error(`[qaCacheAdmin.batchImport] 導入失敗:`, error);
+          }
+        }
+
+        return {
+          success: true,
+          data: {
+            successCount,
+            failureCount,
+            errors,
+          },
+        };
       }),
   }),
 

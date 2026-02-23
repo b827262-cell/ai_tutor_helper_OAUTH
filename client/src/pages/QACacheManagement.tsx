@@ -43,6 +43,8 @@ export default function QACacheManagement() {
     question: string;
     answer: string;
   } | null>(null);
+  const [importDialogOpen, setImportDialogOpen] = useState(false);
+  const [importData, setImportData] = useState("");
 
   const utils = trpc.useUtils();
 
@@ -83,6 +85,20 @@ export default function QACacheManagement() {
     },
     onError: (error) => {
       toast.error(`刪除失敗：${error.message}`);
+    },
+  });
+
+  // 批量導入快取
+  const batchImportMutation = trpc.qaCacheAdmin.batchImport.useMutation({
+    onSuccess: (result) => {
+      toast.success(`已成功導入 ${result.data.successCount} 筆資料，失敗 ${result.data.failureCount} 筆`);
+      setImportDialogOpen(false);
+      setImportData("");
+      utils.qaCacheAdmin.list.invalidate();
+      utils.qaCacheAdmin.getStats.invalidate();
+    },
+    onError: (error) => {
+      toast.error("導入失敗: " + error.message);
     },
   });
 
@@ -141,6 +157,37 @@ export default function QACacheManagement() {
       setSelectedIds(selectedIds.filter((selectedId) => selectedId !== id));
     } else {
       setSelectedIds([...selectedIds, id]);
+    }
+  };
+
+  const handleImport = () => {
+    try {
+      const lines = importData.trim().split("\n");
+      const items: Array<{ question: string; answer: string; category: string }> = [];
+      
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i].trim();
+        if (!line) continue;
+        
+        // 支援 CSV 格式：問題,答案,分類
+        const parts = line.split(",").map(p => p.trim());
+        if (parts.length >= 2) {
+          items.push({
+            question: parts[0],
+            answer: parts[1],
+            category: parts[2] || "general",
+          });
+        }
+      }
+      
+      if (items.length === 0) {
+        toast.error("請確認輸入格式正確（每行一筆，以逗號分隔）");
+        return;
+      }
+      
+      batchImportMutation.mutate({ items });
+    } catch (error) {
+      toast.error("解析失敗，請確認輸入格式正確");
     }
   };
 
@@ -247,6 +294,9 @@ export default function QACacheManagement() {
                 <SelectItem value="asc">升序</SelectItem>
               </SelectContent>
             </Select>
+            <Button variant="outline" onClick={() => setImportDialogOpen(true)}>
+              批量導入
+            </Button>
             {selectedIds.length > 0 && (
               <Button variant="destructive" onClick={handleBatchDelete}>
                 <Trash2 className="h-4 w-4 mr-2" />
@@ -388,6 +438,40 @@ export default function QACacheManagement() {
             </Button>
             <Button onClick={handleSaveEdit} disabled={updateMutation.isPending}>
               {updateMutation.isPending ? "儲存中..." : "儲存"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 批量導入對話框 */}
+      <Dialog open={importDialogOpen} onOpenChange={setImportDialogOpen}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>批量導入快取</DialogTitle>
+            <DialogDescription>
+              每行一筆資料，以逗號分隔：問題,答案,分類（分類可略，預設為 general）
+              <br />
+              範例：什麼是 Python?,Python 是一種高階編程語言,knowledge
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="importData">導入資料</Label>
+              <Textarea
+                id="importData"
+                value={importData}
+                onChange={(e) => setImportData(e.target.value)}
+                rows={15}
+                placeholder="什麼是 Python?,Python 是一種高階編程語言,knowledge&#10;如何學習 JavaScript?,可以從基礎語法開始學習,knowledge"
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setImportDialogOpen(false)}>
+              取消
+            </Button>
+            <Button onClick={handleImport} disabled={batchImportMutation.isPending}>
+              {batchImportMutation.isPending ? "導入中..." : "導入"}
             </Button>
           </DialogFooter>
         </DialogContent>
