@@ -134,7 +134,7 @@ export default function Practice() {
   const utils = trpc.useUtils();
 
   // 取得所有試卷列表（不限制 status）
-  const { data: papers } = trpc.practiceExams.list.useQuery({});
+  const { data: papers, isLoading: isLoadingPapers } = trpc.practiceExams.list.useQuery({});
   
   // 搜尋對話紀錄
   const { data: conversationSearchResults, isLoading: isSearchingConversations } = trpc.questionLearning.searchConversations.useQuery(
@@ -951,7 +951,29 @@ export default function Practice() {
                   )}
                 </div>
 
-                {filteredPapers && filteredPapers.length > 0 ? (
+                {isLoadingPapers ? (
+                  // 載入狀態：顯示骨架屏
+                  <div className="grid gap-4">
+                    {[1, 2, 3].map((i) => (
+                      <div key={i} className="p-6 rounded-xl bg-card border border-border animate-pulse">
+                        <div className="flex items-center justify-between">
+                          <div className="flex-1">
+                            <div className="h-6 bg-muted rounded w-3/4 mb-3"></div>
+                            <div className="flex items-center gap-4">
+                              <div className="h-4 bg-muted rounded w-20"></div>
+                              <div className="h-4 bg-muted rounded w-24"></div>
+                              <div className="h-4 bg-muted rounded w-16"></div>
+                            </div>
+                            <div className="mt-3 flex items-center gap-2">
+                              <div className="h-6 bg-muted rounded-full w-24"></div>
+                            </div>
+                          </div>
+                          <div className="h-10 w-24 bg-muted rounded-md"></div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : filteredPapers && filteredPapers.length > 0 ? (
                   <div className="grid gap-4">
                     {filteredPapers.map((paper) => (
                       <div
