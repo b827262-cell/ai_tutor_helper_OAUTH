@@ -1800,9 +1800,9 @@ export default function Practice() {
                       }`}
                     >
                       {/* 內容區塊 */}
-                      <div className="text-sm max-w-none">
+                      <div className="max-w-none">
                         {msg.role === "assistant" ? (
-                          <div className="prose prose-sm max-w-none leading-relaxed">
+                          <div className="prose prose-slate max-w-none prose-p:leading-relaxed prose-p:my-3 prose-headings:mt-6 prose-headings:mb-3 prose-ul:my-3 prose-ol:my-3 prose-li:my-1 prose-strong:text-gray-900 prose-strong:font-semibold prose-p:text-gray-800">
                             <Streamdown>{msg.content}</Streamdown>
                           </div>
                         ) : (
