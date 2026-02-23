@@ -5712,3 +5712,22 @@ TRPCClientError: users is not defined
 - 修復 useNavigate 導入錯誤（wouter 不支援 useNavigate，改用 useLocation）
 - 修復前端編譯錯誤（"useNavigate" is not exported by "wouter"）
 
+
+
+---
+
+## 🔥 新需求（2026-02-23）：隱藏考試練習頁面的免費標籤
+
+### 需求描述
+用戶要求隱藏考試練習頁面中的「🆓 免費」標籤，因為已購買的付費考卷會自動轉換為免費，不需要再顯示免費標籤。
+
+### 實作步驟
+- [x] 修改 ExamPractice.tsx，移除免費標籤的顯示邏輯
+- [x] 只保留付費和班內生專用的標籤
+- [x] 測試修改後的頁面顯示效果
+- [x] 保存 checkpoint 並交付
+
+### 技術細節
+- 修改文件：client/src/pages/ExamPractice.tsx
+- 移除 accessType === 'free' 的條件判斷
+- 保留 accessType === 'paid' 和 accessType === 'class_only' 的標籤顯示

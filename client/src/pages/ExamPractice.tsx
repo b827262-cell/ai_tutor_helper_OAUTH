@@ -897,11 +897,6 @@ export default function Practice() {
                             </div>
                             {/* 訪問類型標籤 */}
                             <div className="mt-3 flex items-center gap-2">
-                              {(paper as any).accessType === 'free' && (
-                                <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-green-500/10 text-green-500 text-sm font-medium">
-                                  🆓 免費
-                                </span>
-                              )}
                               {/* 已購買徽章 */}
                               {(paper as any).isPurchased && (
                                 <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-green-500/20 text-green-600 text-sm font-medium border border-green-500/30">
