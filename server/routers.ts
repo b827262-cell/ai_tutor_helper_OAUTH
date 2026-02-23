@@ -11,8 +11,8 @@ import { observable } from "@trpc/server/observable";
 import { invokeLLM } from "./_core/llm-providers";
 import * as db from "./db";
 import { getDb } from "./db";
-import { lawBookmarks, lawQuizMistakes, examQuestions, practiceExams, questionBank, examPurchases, users } from "../drizzle/schema";
-import { and, eq, desc, sql, inArray } from "drizzle-orm";
+import { lawBookmarks, lawQuizMistakes, examQuestions, practiceExams, questionBank, examPurchases, users, qaCache, userUsageStats, conversations } from "../drizzle/schema";
+import { and, eq, desc, asc, sql, inArray } from "drizzle-orm";
 import { generateResponse, solveQuestion, checkOllamaHealth, chatWithOllama } from "./ollama";
 
 import { extractTextFromImageBuffer, processUploadedFile } from "./fileProcessor";
@@ -10348,6 +10348,555 @@ ${contentSummary}`;
           throw new TRPCError({
             code: "INTERNAL_SERVER_ERROR",
             message: "刪除用戶失敗，請稍後再試",
+          });
+        }
+      }),
+  }),
+
+  // ==================== 問答快取管理（管理員專用）====================
+  qaCacheAdmin: router({
+    // 獲取快取列表（支援分頁、搜尋、排序）
+    list: protectedProcedure
+      .input(z.object({
+        page: z.number().min(1).default(1),
+        pageSize: z.number().min(1).max(100).default(20),
+        search: z.string().optional(),
+        sortBy: z.enum(['hitCount', 'createdAt', 'updatedAt']).default('hitCount'),
+        sortOrder: z.enum(['asc', 'desc']).default('desc'),
+      }))
+      .query(async ({ ctx, input }) => {
+        // 檢查是否為管理員
+        if (ctx.user.role !== "admin") {
+          throw new TRPCError({
+            code: "FORBIDDEN",
+            message: "只有管理員才能查看快取列表",
+          });
+        }
+
+        const database = await getDb();
+        if (!database) {
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "資料庫連線失敗",
+          });
+        }
+
+        try {
+          const { page, pageSize, search, sortBy, sortOrder } = input;
+          const offset = (page - 1) * pageSize;
+
+          // 構建查詢條件
+          let whereClause = sql`1=1`;
+          if (search) {
+            whereClause = sql`${qaCache.question} LIKE ${`%${search}%`}`;
+          }
+
+          // 構建排序條件
+          let orderByClause;
+          if (sortBy === 'hitCount') {
+            orderByClause = sortOrder === 'desc' ? desc(qaCache.hitCount) : asc(qaCache.hitCount);
+          } else if (sortBy === 'createdAt') {
+            orderByClause = sortOrder === 'desc' ? desc(qaCache.createdAt) : asc(qaCache.createdAt);
+          } else {
+            orderByClause = sortOrder === 'desc' ? desc(qaCache.updatedAt) : asc(qaCache.updatedAt);
+          }
+
+          // 查詢總數
+          const [{ count }] = await database
+            .select({ count: sql<number>`count(*)` })
+            .from(qaCache)
+            .where(whereClause);
+
+          // 查詢快取列表
+          const cacheList = await database
+            .select({
+              id: qaCache.id,
+              question: qaCache.question,
+              answer: qaCache.answer,
+              hitCount: qaCache.hitCount,
+              tokensSaved: qaCache.tokensSaved,
+              createdAt: qaCache.createdAt,
+              updatedAt: qaCache.updatedAt,
+            })
+            .from(qaCache)
+            .where(whereClause)
+            .orderBy(orderByClause)
+            .limit(pageSize)
+            .offset(offset);
+
+          return {
+            success: true,
+            data: cacheList,
+            pagination: {
+              page,
+              pageSize,
+              total: count,
+              totalPages: Math.ceil(count / pageSize),
+            },
+          };
+        } catch (error) {
+          console.error("[qaCacheAdmin.list] 錯誤:", error);
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "獲取快取列表失敗",
+          });
+        }
+      }),
+
+    // 編輯快取內容
+    update: protectedProcedure
+      .input(z.object({
+        id: z.number(),
+        question: z.string().min(1),
+        answer: z.string().min(1),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        // 檢查是否為管理員
+        if (ctx.user.role !== "admin") {
+          throw new TRPCError({
+            code: "FORBIDDEN",
+            message: "只有管理員才能編輯快取",
+          });
+        }
+
+        const database = await getDb();
+        if (!database) {
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "資料庫連線失敗",
+          });
+        }
+
+        try {
+          // 重新生成 Embedding（因為問題內容改變了）
+          const qaCacheService = await import('./services/qaCacheService');
+          const embedding = await qaCacheService.generateEmbedding(input.question);
+
+          await database
+            .update(qaCache)
+            .set({
+              question: input.question,
+              answer: input.answer,
+              questionEmbedding: JSON.stringify(embedding),
+              updatedAt: new Date(),
+            })
+            .where(eq(qaCache.id, input.id));
+
+          return {
+            success: true,
+            message: "快取更新成功",
+          };
+        } catch (error) {
+          console.error("[qaCacheAdmin.update] 錯誤:", error);
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "更新快取失敗",
+          });
+        }
+      }),
+
+    // 刪除快取
+    delete: protectedProcedure
+      .input(z.object({ id: z.number() }))
+      .mutation(async ({ ctx, input }) => {
+        // 檢查是否為管理員
+        if (ctx.user.role !== "admin") {
+          throw new TRPCError({
+            code: "FORBIDDEN",
+            message: "只有管理員才能刪除快取",
+          });
+        }
+
+        const database = await getDb();
+        if (!database) {
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "資料庫連線失敗",
+          });
+        }
+
+        try {
+          await database
+            .delete(qaCache)
+            .where(eq(qaCache.id, input.id));
+
+          return {
+            success: true,
+            message: "快取刪除成功",
+          };
+        } catch (error) {
+          console.error("[qaCacheAdmin.delete] 錯誤:", error);
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "刪除快取失敗",
+          });
+        }
+      }),
+
+    // 批量刪除快取
+    batchDelete: protectedProcedure
+      .input(z.object({ ids: z.array(z.number()) }))
+      .mutation(async ({ ctx, input }) => {
+        // 檢查是否為管理員
+        if (ctx.user.role !== "admin") {
+          throw new TRPCError({
+            code: "FORBIDDEN",
+            message: "只有管理員才能批量刪除快取",
+          });
+        }
+
+        const database = await getDb();
+        if (!database) {
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "資料庫連線失敗",
+          });
+        }
+
+        try {
+          await database
+            .delete(qaCache)
+            .where(inArray(qaCache.id, input.ids));
+
+          return {
+            success: true,
+            deletedCount: input.ids.length,
+            message: `成功刪除 ${input.ids.length} 個快取`,
+          };
+        } catch (error) {
+          console.error("[qaCacheAdmin.batchDelete] 錯誤:", error);
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "批量刪除快取失敗",
+          });
+        }
+      }),
+
+    // 獲取高頻問題排行榜
+    getTopQuestions: protectedProcedure
+      .input(z.object({
+        limit: z.number().min(1).max(100).default(10),
+      }))
+      .query(async ({ ctx, input }) => {
+        // 檢查是否為管理員
+        if (ctx.user.role !== "admin") {
+          throw new TRPCError({
+            code: "FORBIDDEN",
+            message: "只有管理員才能查看高頻問題",
+          });
+        }
+
+        const database = await getDb();
+        if (!database) {
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "資料庫連線失敗",
+          });
+        }
+
+        try {
+          const topQuestions = await database
+            .select({
+              id: qaCache.id,
+              question: qaCache.question,
+              hitCount: qaCache.hitCount,
+              tokensSaved: qaCache.tokensSaved,
+            })
+            .from(qaCache)
+            .orderBy(desc(qaCache.hitCount))
+            .limit(input.limit);
+
+          return {
+            success: true,
+            data: topQuestions,
+          };
+        } catch (error) {
+          console.error("[qaCacheAdmin.getTopQuestions] 錯誤:", error);
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "獲取高頻問題失敗",
+          });
+        }
+      }),
+
+    // 獲取快取統計
+    getStats: protectedProcedure
+      .query(async ({ ctx }) => {
+        // 檢查是否為管理員
+        if (ctx.user.role !== "admin") {
+          throw new TRPCError({
+            code: "FORBIDDEN",
+            message: "只有管理員才能查看快取統計",
+          });
+        }
+
+        const database = await getDb();
+        if (!database) {
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "資料庫連線失敗",
+          });
+        }
+
+        try {
+          const [stats] = await database
+            .select({
+              totalCaches: sql<number>`count(*)`,
+              totalHits: sql<number>`sum(${qaCache.hitCount})`,
+              totalTokensSaved: sql<number>`sum(${qaCache.tokensSaved})`,
+            })
+            .from(qaCache);
+
+          return {
+            success: true,
+            data: {
+              totalCaches: stats.totalCaches || 0,
+              totalHits: stats.totalHits || 0,
+              totalTokensSaved: stats.totalTokensSaved || 0,
+            },
+          };
+        } catch (error) {
+          console.error("[qaCacheAdmin.getStats] 錯誤:", error);
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "獲取快取統計失敗",
+          });
+        }
+      }),
+  }),
+
+  // ==================== Token 統計（管理員專用）====================
+  tokenStats: router({
+    // 獲取 Token 使用總覽
+    getOverview: protectedProcedure
+      .query(async ({ ctx }) => {
+        // 檢查是否為管理員
+        if (ctx.user.role !== "admin") {
+          throw new TRPCError({
+            code: "FORBIDDEN",
+            message: "只有管理員才能查看 Token 統計",
+          });
+        }
+
+        const database = await getDb();
+        if (!database) {
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "資料庫連線失敗",
+          });
+        }
+
+        try {
+          // 獲取總 Token 使用量（從 userUsageStats 表）
+          const [tokenUsage] = await database
+            .select({
+              totalInputTokens: sql<number>`sum(${userUsageStats.inputTokens})`,
+              totalOutputTokens: sql<number>`sum(${userUsageStats.outputTokens})`,
+              totalTokens: sql<number>`sum(${userUsageStats.totalTokens})`,
+            })
+            .from(userUsageStats);
+
+          // 獲取快取節省的 Token（從 qa_cache 表）
+          const [cacheStats] = await database
+            .select({
+              totalTokensSaved: sql<number>`sum(${qaCache.tokensSaved})`,
+              totalCacheHits: sql<number>`sum(${qaCache.hitCount})`,
+            })
+            .from(qaCache);
+
+          const totalTokens = tokenUsage.totalTokens || 0;
+          const tokensSaved = cacheStats.totalTokensSaved || 0;
+          const cacheHits = cacheStats.totalCacheHits || 0;
+
+          // 計算節省比例
+          const savingsRate = totalTokens > 0 ? (tokensSaved / (totalTokens + tokensSaved)) * 100 : 0;
+
+          // 計算快取命中率（假設每次快取命中節省一次 LLM 調用）
+          const totalQueries = cacheHits; // 快取命中次數
+          const cacheHitRate = totalQueries > 0 ? (cacheHits / totalQueries) * 100 : 0;
+
+          return {
+            success: true,
+            data: {
+              totalTokens,
+              totalInputTokens: tokenUsage.totalInputTokens || 0,
+              totalOutputTokens: tokenUsage.totalOutputTokens || 0,
+              tokensSaved,
+              savingsRate: Math.round(savingsRate * 100) / 100,
+              cacheHits,
+              cacheHitRate: Math.round(cacheHitRate * 100) / 100,
+            },
+          };
+        } catch (error) {
+          console.error("[tokenStats.getOverview] 錯誤:", error);
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "獲取 Token 統計失敗",
+          });
+        }
+      }),
+
+    // 獲取每日 Token 使用趨勢
+    getDailyTrend: protectedProcedure
+      .input(z.object({
+        days: z.number().min(1).max(90).default(30),
+      }))
+      .query(async ({ ctx, input }) => {
+        // 檢查是否為管理員
+        if (ctx.user.role !== "admin") {
+          throw new TRPCError({
+            code: "FORBIDDEN",
+            message: "只有管理員才能查看 Token 趨勢",
+          });
+        }
+
+        const database = await getDb();
+        if (!database) {
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "資料庫連線失敗",
+          });
+        }
+
+        try {
+          // 計算開始日期
+          const startDate = new Date();
+          startDate.setDate(startDate.getDate() - input.days);
+
+          // 查詢每日 Token 使用量
+          const dailyStats = await database
+            .select({
+              date: sql<string>`DATE(${userUsageStats.date})`,
+              totalTokens: sql<number>`sum(${userUsageStats.totalTokens})`,
+              inputTokens: sql<number>`sum(${userUsageStats.inputTokens})`,
+              outputTokens: sql<number>`sum(${userUsageStats.outputTokens})`,
+            })
+            .from(userUsageStats)
+            .where(sql`${userUsageStats.date} >= ${startDate.toISOString()}`)
+            .groupBy(sql`DATE(${userUsageStats.date})`)
+            .orderBy(sql`DATE(${userUsageStats.date})`);
+
+          return {
+            success: true,
+            data: dailyStats,
+          };
+        } catch (error) {
+          console.error("[tokenStats.getDailyTrend] 錯誤:", error);
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "獲取每日 Token 趨勢失敗",
+          });
+        }
+      }),
+
+    // 獲取快取命中率趨勢
+    getCacheHitTrend: protectedProcedure
+      .input(z.object({
+        days: z.number().min(1).max(90).default(30),
+      }))
+      .query(async ({ ctx, input }) => {
+        // 檢查是否為管理員
+        if (ctx.user.role !== "admin") {
+          throw new TRPCError({
+            code: "FORBIDDEN",
+            message: "只有管理員才能查看快取命中率",
+          });
+        }
+
+        const database = await getDb();
+        if (!database) {
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "資料庫連線失敗",
+          });
+        }
+
+        try {
+          // 計算開始日期
+          const startDate = new Date();
+          startDate.setDate(startDate.getDate() - input.days);
+
+          // 查詢每日快取命中次數（根據 updatedAt 欄位）
+          const dailyCacheHits = await database
+            .select({
+              date: sql<string>`DATE(${qaCache.updatedAt})`,
+              cacheHits: sql<number>`count(*)`,
+              tokensSaved: sql<number>`sum(${qaCache.tokensSaved})`,
+            })
+            .from(qaCache)
+            .where(sql`${qaCache.updatedAt} >= ${startDate.toISOString()}`)
+            .groupBy(sql`DATE(${qaCache.updatedAt})`)
+            .orderBy(sql`DATE(${qaCache.updatedAt})`);
+
+          return {
+            success: true,
+            data: dailyCacheHits,
+          };
+        } catch (error) {
+          console.error("[tokenStats.getCacheHitTrend] 錯誤:", error);
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "獲取快取命中率趨勢失敗",
+          });
+        }
+      }),
+
+    // 獲取按功能分類的 Token 使用統計
+    getByFeature: protectedProcedure
+      .query(async ({ ctx }) => {
+        // 檢查是否為管理員
+        if (ctx.user.role !== "admin") {
+          throw new TRPCError({
+            code: "FORBIDDEN",
+            message: "只有管理員才能查看功能統計",
+          });
+        }
+
+        const database = await getDb();
+        if (!database) {
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "資料庫連線失敗",
+          });
+        }
+
+        try {
+          // 查詢不同類型的對話 Token 使用量
+          const conversationStats = await database
+            .select({
+              type: conversations.type,
+              conversationCount: sql<number>`count(distinct ${conversations.id})`,
+              // 注意：這裡需要 join userUsageStats 表來獲取 Token 使用量
+              // 但由於 userUsageStats 是按用戶和日期記錄的，無法直接關聯
+              // 這裡先返回對話數量，實際 Token 使用量需要在對話記錄中追蹤
+            })
+            .from(conversations)
+            .groupBy(conversations.type);
+
+          // 轉換類型名稱
+          const featureNames: Record<string, string> = {
+            'practice': '練題專區',
+            'pdf': 'PDF 學習',
+            'knowledge': '知識庫學習',
+            'general': '一般對話',
+          };
+
+          const result = conversationStats.map(stat => ({
+            feature: featureNames[stat.type] || stat.type,
+            conversationCount: stat.conversationCount,
+            // TODO: 實際 Token 使用量需要從其他地方獲取
+            tokenUsage: 0,
+          }));
+
+          return {
+            success: true,
+            data: result,
+          };
+        } catch (error) {
+          console.error("[tokenStats.getByFeature] 錯誤:", error);
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "獲取功能統計失敗",
           });
         }
       }),

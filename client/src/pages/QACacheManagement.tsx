@@ -1,0 +1,397 @@
+import { useState } from "react";
+import { trpc } from "@/lib/trpc";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Trash2, Edit, Search, TrendingUp } from "lucide-react";
+import { toast } from "sonner";
+
+export default function QACacheManagement() {
+  const [page, setPage] = useState(1);
+  const [pageSize] = useState(20);
+  const [search, setSearch] = useState("");
+  const [sortBy, setSortBy] = useState<"hitCount" | "createdAt" | "updatedAt">("hitCount");
+  const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc");
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [editingCache, setEditingCache] = useState<{
+    id: number;
+    question: string;
+    answer: string;
+  } | null>(null);
+
+  const utils = trpc.useUtils();
+
+  // 獲取快取列表
+  const { data: cacheList, isLoading } = trpc.qaCacheAdmin.list.useQuery({
+    page,
+    pageSize,
+    search,
+    sortBy,
+    sortOrder,
+  });
+
+  // 獲取快取統計
+  const { data: cacheStats } = trpc.qaCacheAdmin.getStats.useQuery();
+
+  // 獲取高頻問題排行榜
+  const { data: topQuestions } = trpc.qaCacheAdmin.getTopQuestions.useQuery({ limit: 10 });
+
+  // 更新快取
+  const updateMutation = trpc.qaCacheAdmin.update.useMutation({
+    onSuccess: () => {
+      toast.success("快取更新成功");
+      setEditingCache(null);
+      utils.qaCacheAdmin.list.invalidate();
+      utils.qaCacheAdmin.getStats.invalidate();
+    },
+    onError: (error) => {
+      toast.error(`更新失敗：${error.message}`);
+    },
+  });
+
+  // 刪除快取
+  const deleteMutation = trpc.qaCacheAdmin.delete.useMutation({
+    onSuccess: () => {
+      toast.success("快取刪除成功");
+      utils.qaCacheAdmin.list.invalidate();
+      utils.qaCacheAdmin.getStats.invalidate();
+    },
+    onError: (error) => {
+      toast.error(`刪除失敗：${error.message}`);
+    },
+  });
+
+  // 批量刪除快取
+  const batchDeleteMutation = trpc.qaCacheAdmin.batchDelete.useMutation({
+    onSuccess: (data) => {
+      toast.success(data.message);
+      setSelectedIds([]);
+      utils.qaCacheAdmin.list.invalidate();
+      utils.qaCacheAdmin.getStats.invalidate();
+    },
+    onError: (error) => {
+      toast.error(`批量刪除失敗：${error.message}`);
+    },
+  });
+
+  const handleEdit = (cache: { id: number; question: string; answer: string }) => {
+    setEditingCache(cache);
+  };
+
+  const handleDelete = (id: number) => {
+    if (confirm("確定要刪除這個快取嗎？")) {
+      deleteMutation.mutate({ id });
+    }
+  };
+
+  const handleBatchDelete = () => {
+    if (selectedIds.length === 0) {
+      toast.error("請先選擇要刪除的快取");
+      return;
+    }
+    if (confirm(`確定要刪除選中的 ${selectedIds.length} 個快取嗎？`)) {
+      batchDeleteMutation.mutate({ ids: selectedIds });
+    }
+  };
+
+  const handleSaveEdit = () => {
+    if (!editingCache) return;
+    updateMutation.mutate({
+      id: editingCache.id,
+      question: editingCache.question,
+      answer: editingCache.answer,
+    });
+  };
+
+  const toggleSelectAll = () => {
+    if (selectedIds.length === cacheList?.data.length) {
+      setSelectedIds([]);
+    } else {
+      setSelectedIds(cacheList?.data.map((cache) => cache.id) || []);
+    }
+  };
+
+  const toggleSelect = (id: number) => {
+    if (selectedIds.includes(id)) {
+      setSelectedIds(selectedIds.filter((selectedId) => selectedId !== id));
+    } else {
+      setSelectedIds([...selectedIds, id]);
+    }
+  };
+
+  return (
+    <div className="container mx-auto py-8 space-y-6">
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-3xl font-bold">問答快取管理</h1>
+          <p className="text-muted-foreground mt-2">管理 AI 問答快取，提升系統效能並節省 Token 成本</p>
+        </div>
+      </div>
+
+      {/* 統計卡片 */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-sm font-medium text-muted-foreground">總快取數</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{cacheStats?.data.totalCaches || 0}</div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-sm font-medium text-muted-foreground">總命中次數</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{cacheStats?.data.totalHits || 0}</div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-sm font-medium text-muted-foreground">總節省 Token</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold">{cacheStats?.data.totalTokensSaved.toLocaleString() || 0}</div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* 高頻問題排行榜 */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <TrendingUp className="h-5 w-5" />
+            高頻問題排行榜（Top 10）
+          </CardTitle>
+          <CardDescription>最常被查詢的問題</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="space-y-2">
+            {topQuestions?.data.map((question, index) => (
+              <div key={question.id} className="flex items-center justify-between p-3 bg-muted/50 rounded-lg">
+                <div className="flex items-center gap-3 flex-1">
+                  <div className="flex items-center justify-center w-8 h-8 rounded-full bg-primary/10 text-primary font-bold">
+                    {index + 1}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="font-medium truncate">{question.question}</p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-4 text-sm text-muted-foreground">
+                  <span>命中 {question.hitCount} 次</span>
+                  <span>節省 {question.tokensSaved.toLocaleString()} Token</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* 搜尋和篩選 */}
+      <Card>
+        <CardHeader>
+          <CardTitle>快取列表</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="flex items-center gap-4 mb-4">
+            <div className="flex-1 relative">
+              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <Input
+                placeholder="搜尋問題..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="pl-10"
+              />
+            </div>
+            <Select value={sortBy} onValueChange={(value: any) => setSortBy(value)}>
+              <SelectTrigger className="w-[180px]">
+                <SelectValue placeholder="排序方式" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="hitCount">命中次數</SelectItem>
+                <SelectItem value="createdAt">創建時間</SelectItem>
+                <SelectItem value="updatedAt">更新時間</SelectItem>
+              </SelectContent>
+            </Select>
+            <Select value={sortOrder} onValueChange={(value: any) => setSortOrder(value)}>
+              <SelectTrigger className="w-[120px]">
+                <SelectValue placeholder="排序順序" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="desc">降序</SelectItem>
+                <SelectItem value="asc">升序</SelectItem>
+              </SelectContent>
+            </Select>
+            {selectedIds.length > 0 && (
+              <Button variant="destructive" onClick={handleBatchDelete}>
+                <Trash2 className="h-4 w-4 mr-2" />
+                刪除選中 ({selectedIds.length})
+              </Button>
+            )}
+          </div>
+
+          {/* 快取列表表格 */}
+          {isLoading ? (
+            <div className="text-center py-8 text-muted-foreground">載入中...</div>
+          ) : (
+            <>
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="w-[50px]">
+                      <input
+                        type="checkbox"
+                        checked={selectedIds.length === cacheList?.data.length && cacheList?.data.length > 0}
+                        onChange={toggleSelectAll}
+                        className="rounded"
+                      />
+                    </TableHead>
+                    <TableHead>問題</TableHead>
+                    <TableHead>答案預覽</TableHead>
+                    <TableHead className="text-center">命中次數</TableHead>
+                    <TableHead className="text-center">節省 Token</TableHead>
+                    <TableHead className="text-center">操作</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {cacheList?.data.map((cache) => (
+                    <TableRow key={cache.id}>
+                      <TableCell>
+                        <input
+                          type="checkbox"
+                          checked={selectedIds.includes(cache.id)}
+                          onChange={() => toggleSelect(cache.id)}
+                          className="rounded"
+                        />
+                      </TableCell>
+                      <TableCell className="max-w-[300px]">
+                        <p className="line-clamp-2">{cache.question}</p>
+                      </TableCell>
+                      <TableCell className="max-w-[400px]">
+                        <p className="line-clamp-2 text-muted-foreground">{cache.answer}</p>
+                      </TableCell>
+                      <TableCell className="text-center">{cache.hitCount}</TableCell>
+                      <TableCell className="text-center">{cache.tokensSaved.toLocaleString()}</TableCell>
+                      <TableCell>
+                        <div className="flex items-center justify-center gap-2">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => handleEdit(cache)}
+                          >
+                            <Edit className="h-4 w-4" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => handleDelete(cache.id)}
+                          >
+                            <Trash2 className="h-4 w-4 text-destructive" />
+                          </Button>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+
+              {/* 分頁 */}
+              {cacheList && cacheList.pagination.totalPages > 1 && (
+                <div className="flex items-center justify-between mt-4">
+                  <div className="text-sm text-muted-foreground">
+                    共 {cacheList.pagination.total} 個快取，第 {cacheList.pagination.page} / {cacheList.pagination.totalPages} 頁
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={page === 1}
+                      onClick={() => setPage(page - 1)}
+                    >
+                      上一頁
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={page === cacheList.pagination.totalPages}
+                      onClick={() => setPage(page + 1)}
+                    >
+                      下一頁
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* 編輯對話框 */}
+      <Dialog open={!!editingCache} onOpenChange={() => setEditingCache(null)}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>編輯快取</DialogTitle>
+            <DialogDescription>修改問題或答案內容，系統會自動重新生成 Embedding</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="question">問題</Label>
+              <Textarea
+                id="question"
+                value={editingCache?.question || ""}
+                onChange={(e) =>
+                  setEditingCache(editingCache ? { ...editingCache, question: e.target.value } : null)
+                }
+                rows={3}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="answer">答案</Label>
+              <Textarea
+                id="answer"
+                value={editingCache?.answer || ""}
+                onChange={(e) =>
+                  setEditingCache(editingCache ? { ...editingCache, answer: e.target.value } : null)
+                }
+                rows={8}
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditingCache(null)}>
+              取消
+            </Button>
+            <Button onClick={handleSaveEdit} disabled={updateMutation.isPending}>
+              {updateMutation.isPending ? "儲存中..." : "儲存"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

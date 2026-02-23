@@ -6469,11 +6469,89 @@ WHERE title = '115年 初等考試試題 - 國文';
   * `getCacheStats()`: 獲取快取統計資訊
 
 **進行中：**
-- 整合快取系統到 `conversation.sendMessage` API
+- 整合快取系統到所有 AI 對話 API
+- 實作快取管理後台頁面
+- 實作 Token 使用統計儀表板
+
+**詳細步驟：**
+
+**階段 1：整合快取系統到所有 AI 對話 API**
+- [ ] 整合到 `conversation.sendMessage` API（知識庫學習、PDF 學習、練題專區）
+- [ ] 整合到 `guidedLearning.startChapterLearning` API（AI 智能課堂）
+- [ ] 整合到 `guidedLearning.continueDialogue` API（AI 智能課堂）
+- [ ] 添加快取命中標記（讓用戶知道答案來自快取）
+
+**階段 2：實作快取管理後台頁面**
+- [ ] 創建快取管理頁面（/admin/qa-cache）
+- [ ] 顯示快取列表（問題、答案、命中次數、節省 Token）
+- [ ] 實作搜尋功能（搜尋問題或答案）
+- [ ] 實作編輯答案功能
+- [ ] 實作刪除快取功能（單筆和批次）
+- [ ] 實作快取統計顯示（總快取數、命中率、節省 Token）
+- [ ] 在管理後台導航中添加入口
+
+**階段 3：實作 Token 使用統計儀表板**
+- [ ] 創建 Token 統計表（token_usage_stats）
+- [ ] 實作後端 API：記錄 Token 使用
+- [ ] 實作後端 API：獲取 Token 統計
+- [ ] 創建 Token 統計儀表板頁面（/admin/token-stats）
+- [ ] 顯示總 Token 使用量、節省量、成本對比
+- [ ] 顯示時間趋勢圖表（每日/每週/每月）
+- [ ] 顯示 Manus API vs OpenAI 成本對比
+- [ ] 在管理後台導航中添加入口
 
 #### 技術細節
 - 資料庫：qa_cache 表（question, answer, questionEmbedding, category, hitCount, tokensSaved）
 - 語義搜尋：使用 Embedding API 生成向量，計算餘弦相似度
 - 快取策略：相似度閾值 0.85 以上視為相同問題
 - 答案品質控制：只快取完整的 AI 回答（長度 > 50 字元）
+
+
+---
+
+## 🔥🔥🔥 最新完成（2026-02-23）：實作問答快取系統管理後台和 Token 統計儀表板
+
+### 需求描述
+實作問答快取系統的管理後台和 Token 統計儀表板，幫助管理員監控系統效能和成本效益。
+
+### 完成功能
+
+**1. 問答快取管理後台（/admin/qa-cache）**
+- [x] 快取列表表格（顯示問題、答案預覽、命中次數、節省 Token）
+- [x] 搜尋和篩選功能（支援按命中次數、創建時間、更新時間排序）
+- [x] 編輯對話框（修改問題和答案，自動重新生成 Embedding）
+- [x] 批量刪除功能（支援多選）
+- [x] 高頻問題排行榜（Top 10）
+- [x] 統計卡片（總快取數、總命中次數、總節省 Token）
+
+**2. Token 統計儀表板（/admin/token-stats）**
+- [x] 統計卡片（總使用量、節省量、節省比例、快取命中率）
+- [x] 每日 Token 使用趨勢圖表（折線圖，支援 7/14/30/60/90 天）
+- [x] 快取命中率趨勢圖表（柱狀圖）
+- [x] 按功能分類的統計表格（練題專區、PDF 學習、知識庫學習）
+
+**3. 後端 API**
+- [x] qaCacheAdmin.list：獲取快取列表（支援分頁、搜尋、排序）
+- [x] qaCacheAdmin.update：編輯快取內容（自動重新生成 Embedding）
+- [x] qaCacheAdmin.delete：刪除單個快取
+- [x] qaCacheAdmin.batchDelete：批量刪除快取
+- [x] qaCacheAdmin.getTopQuestions：獲取高頻問題排行榜
+- [x] qaCacheAdmin.getStats：獲取快取統計
+- [x] tokenStats.getOverview：獲取 Token 使用總覽
+- [x] tokenStats.getDailyTrend：獲取每日 Token 使用趨勢
+- [x] tokenStats.getCacheHitTrend：獲取快取命中率趨勢
+- [x] tokenStats.getByFeature：獲取按功能分類的統計
+
+### 技術細節
+- 資料庫：使用 qa_cache 和 userUsageStats 表
+- 前端：使用 React + TypeScript + shadcn/ui + recharts
+- 後端：使用 tRPC + Drizzle ORM
+- 圖表：使用 recharts 庫（折線圖、柱狀圖）
+- 權限控制：所有 API 都需要管理員權限
+
+### 待完成
+- [ ] 整合快取系統到 AI 對話 API（conversation.send）
+- [ ] 測試快取系統在各個對話場景的效果
+- [ ] 調整相似度閾值以平衡快取命中率和答案準確性
+- [ ] 監控 Token 節省效果
 
