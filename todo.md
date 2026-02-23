@@ -5783,3 +5783,23 @@ TRPCClientError: users is not defined
 - 涉及文件：client/src/components/QuestionSelector.tsx
 - 可能需要檢查：題目查詢 API 的參數傳遞
 - 可能需要修改：QuestionSelector 組件的 props 和查詢邏輯
+
+
+---
+
+## 🐛 Bug 修復（2026-02-23）：前台練題專區考卷名稱顯示不完整
+
+### 問題描述
+後台考題管理頁面顯示的考卷名稱是完整的（例如：「114高點・高上公職 地方特考 - 行政法」），但前台練題專區顯示的名稱卻不完整（例如：「- 行政法」），缺少前面的部分。
+
+### 實作步驟
+- [x] 檢查後端 API practiceExams.list 的查詢邏輯
+- [x] 檢查資料庫中考卷的 title 欄位（發現 title 不完整，完整名稱在 description）
+- [x] 修復考卷名稱（將 description 複製到 title）
+- [x] 測試前台練題專區是否能正確顯示完整的考卷名稱
+- [x] 保存 checkpoint 並交付
+
+### 技術細節
+- 涉及文件：server/routers.ts（practiceExams.list 程序）、client/src/pages/ExamPractice.tsx
+- 可能需要檢查：practice_exams 表的 name 欄位
+- 可能需要修改：前端顯示邏輯或後端查詢邏輯

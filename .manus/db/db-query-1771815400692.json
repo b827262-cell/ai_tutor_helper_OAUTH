@@ -1,0 +1,31 @@
+{
+  "query": "SELECT id, title, category, subject, year FROM practice_exams WHERE id IN (300001, 270001, 240001) ORDER BY id;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, title, category, subject, year FROM practice_exams WHERE id IN (300001, 270001, 240001) ORDER BY id;",
+  "rows": [
+    {
+      "id": "240001",
+      "title": "- 行政法",
+      "category": "NULL",
+      "subject": "地方特考",
+      "year": "2026"
+    },
+    {
+      "id": "270001",
+      "title": "- 地方政府與政治",
+      "category": "NULL",
+      "subject": "地方特考",
+      "year": "2026"
+    },
+    {
+      "id": "300001",
+      "title": "114高點・高上公職 地方特考高分詳解 - 國文 (作文與測驗)",
+      "category": "NULL",
+      "subject": "地方特考",
+      "year": "2026"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttitle\tcategory\tsubject\tyear\n240001\t- 行政法\tNULL\t地方特考\t2026\n270001\t- 地方政府與政治\tNULL\t地方特考\t2026\n300001\t114高點・高上公職 地方特考高分詳解 - 國文 (作文與測驗)\tNULL\t地方特考\t2026\n",
+  "stderr": "",
+  "execution_time_ms": 1586
+}

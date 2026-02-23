@@ -12,7 +12,7 @@ import { invokeLLM } from "./_core/llm-providers";
 import * as db from "./db";
 import { getDb } from "./db";
 import { lawBookmarks, lawQuizMistakes, examQuestions, practiceExams, questionBank, examPurchases, users } from "../drizzle/schema";
-import { and, eq, desc, sql } from "drizzle-orm";
+import { and, eq, desc, sql, inArray } from "drizzle-orm";
 import { generateResponse, solveQuestion, checkOllamaHealth, chatWithOllama } from "./ollama";
 
 import { extractTextFromImageBuffer, processUploadedFile } from "./fileProcessor";
