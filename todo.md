@@ -6662,3 +6662,34 @@ WHERE title = '115年 初等考試試題 - 國文';
 - [ ] 實作快取自動清理功能（刪除長時間未使用的快取）
 - [ ] 實作快取品質評分功能（根據命中率和用戶反饋調整品質分數）
 
+
+
+---
+
+## 🔥🔥🔥 最新需求（2026-02-23）
+
+### 修復學習資料管理頁面錯誤並整合快取系統
+
+#### 問題描述
+1. 學習資料管理頁面（/admin/learning-materials）出現錯誤：`ReferenceError: uploadMutation is not defined`
+2. 需要整合快取系統到 AI 對話 API（conversation.send），實現自動快取命中和保存功能
+
+#### 實作步驟
+
+**階段 1：修復學習資料管理頁面的 uploadMutation 錯誤**
+- [x] 檢查 LearningMaterialsManagement.tsx 中的 uploadMutation 定義
+- [x] 修復 uploadMutation 錯誤（可能是 mutation 未定義或命名錯誤）
+- [x] 測試學習資料管理頁面是否正常運作
+
+**階段 2：整合快取系統到 conversation.send API**
+- [x] 在 conversation.send API 中添加快取搜尋邏輯（調用 searchSimilarQuestion）
+- [x] 如果找到快取（相似度 >= 0.85），直接返回快取答案並更新命中統計
+- [x] 如果沒找到快取，調用 LLM 並保存到快取系統（調用 saveToCache）
+- [x] 更新 Token 節省統計
+
+**階段 3：測試快取命中和保存功能**
+- [ ] 測試快取命中功能（重複問相同問題）
+- [ ] 測試快取保存功能（問新問題）
+- [ ] 檢查 Token 統計是否正確更新
+- [ ] 創建 checkpoint 並交付
+

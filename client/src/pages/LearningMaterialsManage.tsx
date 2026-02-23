@@ -393,8 +393,8 @@ export default function LearningMaterialsManage() {
             <Button variant="outline" onClick={() => setIsUploadDialogOpen(false)}>
               取消
             </Button>
-            <Button onClick={handleUpload} disabled={uploadMutation.isPending}>
-              {uploadMutation.isPending ? "上傳中..." : "上傳"}
+            <Button onClick={handleUpload} disabled={uploadBatchMutation.isPending}>
+              {uploadBatchMutation.isPending ? "上傳中..." : "上傳"}
             </Button>
           </DialogFooter>
         </DialogContent>

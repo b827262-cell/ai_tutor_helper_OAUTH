@@ -1153,11 +1153,10 @@ export const appRouter = router({
             let response;
             if (!usedCache) {
             // 如果有老師搜尋結果，使用結構化輸出強制約束
-            let response;
             if (isTeacherQuery && teacherContext) {
               console.log(`[結構化輸出] 使用 JSON Schema 強制約束 AI 回答`);
-              const { invokeLLMWithCache } = await import('./llmWithCache');
-              response = await invokeLLMWithCache({ges,
+              response = await invokeLLM({
+                messages,
                 response_format: {
                   type: "json_schema",
                   json_schema: {
@@ -1221,13 +1220,8 @@ export const appRouter = router({
               }
             } else {
               // 沒有老師搜尋結果，使用正常回答
-              const { invokeLLMWithCache } = await import('./llmWithCache');
-              response = await invokeLLMWithCache({ 
-                messages, 
-                category: conversation.type as any || "general",
-                contextType: conversation.type,
-                contextId: conversation.id.toString(),
-                userId: ctx.user.id,
+              response = await invokeLLM({ 
+                messages
               });
                 const content = response.choices[0]?.message?.content;
                 aiResponse = typeof content === 'string' ? content : "抱歉，我無法生成回應。";
@@ -1417,6 +1411,42 @@ export const appRouter = router({
         // 在 AI 回答最下方添加版本標記（用於驗證是否為最新版本）
         const versionTag = "\n\n---\n\n<sub>🔖 v4.0 | " + new Date().toISOString().slice(0, 16).replace('T', ' ') + "</sub>";
         aiResponse = aiResponse + versionTag;
+        
+        // ==================== 快取系統：保存新問答 ====================
+        // 3. 如果沒有使用快取，保存新問答到快取系統
+        if (!usedCache && aiResponse && !aiResponse.includes('生成回應時發生錯誤')) {
+          try {
+            const { saveToCache } = await import('./qaCacheService');
+            
+            // 確定快取分類
+            let cacheCategory: "exam" | "knowledge" | "learning_material" | "chapter" | "general" = "general";
+            if (conversation.type === "exam") {
+              cacheCategory = "exam";
+            } else if (conversation.type === "knowledge") {
+              cacheCategory = "knowledge";
+            } else if (conversation.type === "learning_material") {
+              cacheCategory = "learning_material";
+            } else if (conversation.type === "chapter") {
+              cacheCategory = "chapter";
+            }
+            
+            // 移除版本標記後再保存到快取
+            const cleanAnswer = aiResponse.replace(versionTag, '').trim();
+            
+            await saveToCache(
+              input.content,
+              cleanAnswer,
+              cacheCategory,
+              conversation.type,
+              conversation.id.toString()
+            );
+            
+            console.log(`[QA Cache] 新問答已保存到快取系統`);
+          } catch (error) {
+            console.error("[QA Cache] 快取保存失敗:", error);
+            // 快取失敗不影響正常流程
+          }
+        }
         
         // 儲存AI回應（包含 token 統計）
         const assistantMessageId = await db.createMessage({
