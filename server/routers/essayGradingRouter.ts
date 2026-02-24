@@ -4,7 +4,7 @@ import { getDb } from "../db";
 import { invokeLLM } from "../_core/llm";
 import { TRPCError } from "@trpc/server";
 import { qaCache, essaySubmissions, essayGradings } from "../../drizzle/schema";
-import { eq, desc } from "drizzle-orm";
+import { eq, desc, and, gte, lte, sql } from "drizzle-orm";
 
 export const essayGradingRouter = router({
   // 獲取隨機申論題
@@ -184,43 +184,74 @@ ${input.studentAnswer}
       }
     }),
 
-  // 獲取學生的作答記錄
+  // 獲取學生的作答記錄（支援篩選）
   getSubmissionHistory: protectedProcedure
     .input(z.object({
       page: z.number().default(1),
       pageSize: z.number().default(10),
+      startDate: z.string().optional(), // YYYY-MM-DD
+      endDate: z.string().optional(),   // YYYY-MM-DD
+      minScore: z.number().optional(),  // 0-100
+      maxScore: z.number().optional(),  // 0-100
     }))
     .query(async ({ input, ctx }) => {
       try {
         const offset = (input.page - 1) * input.pageSize;
-        
         const db = await getDb();
-        const result = await db.execute(`
-          SELECT 
-            s.id, s.question, s.student_answer, s.submitted_at,
-            g.total_score, g.grade
-          FROM essay_submissions s
-          LEFT JOIN essay_gradings g ON s.id = g.submission_id
-          WHERE s.user_id = ?
-          ORDER BY s.submitted_at DESC
-          LIMIT ? OFFSET ?
-        `, [ctx.user.id, input.pageSize, offset]);
         
-        const countResult = await db.execute(`
-          SELECT COUNT(*) as total
-          FROM essay_submissions
-          WHERE user_id = ?
-        `, [ctx.user.id]);
+        // 構建篩選條件
+        const conditions = [eq(essaySubmissions.userId, ctx.user.id)];
         
-        const submissions = result.rows as any[];
-        const total = (countResult.rows as any[])[0].total;
+        if (input.startDate) {
+          conditions.push(gte(essaySubmissions.submittedAt, new Date(input.startDate)));
+        }
+        if (input.endDate) {
+          const endDateTime = new Date(input.endDate);
+          endDateTime.setHours(23, 59, 59, 999); // 設定為當天的最後一刻
+          conditions.push(lte(essaySubmissions.submittedAt, endDateTime));
+        }
+        
+        // 查詢作答記錄和批改結果
+        let query = db
+          .select({
+            id: essaySubmissions.id,
+            question: essaySubmissions.question,
+            studentAnswer: essaySubmissions.studentAnswer,
+            submittedAt: essaySubmissions.submittedAt,
+            totalScore: essayGradings.totalScore,
+            grade: essayGradings.grade,
+          })
+          .from(essaySubmissions)
+          .leftJoin(essayGradings, eq(essaySubmissions.id, essayGradings.submissionId))
+          .where(and(...conditions))
+          .orderBy(desc(essaySubmissions.submittedAt))
+          .limit(input.pageSize)
+          .offset(offset);
+        
+        let submissions = await query;
+        
+        // 分數篩選（在內存中過濾）
+        if (input.minScore !== undefined || input.maxScore !== undefined) {
+          submissions = submissions.filter(s => {
+            if (s.totalScore === null) return false;
+            if (input.minScore !== undefined && s.totalScore < input.minScore) return false;
+            if (input.maxScore !== undefined && s.totalScore > input.maxScore) return false;
+            return true;
+          });
+        }
+        
+        // 查詢總數
+        const [countResult] = await db
+          .select({ count: sql<number>`count(*)` })
+          .from(essaySubmissions)
+          .where(and(...conditions));
         
         return {
           data: submissions,
           pagination: {
             page: input.page,
             pageSize: input.pageSize,
-            total,
+            total: countResult.count,
           },
         };
       } catch (error: any) {

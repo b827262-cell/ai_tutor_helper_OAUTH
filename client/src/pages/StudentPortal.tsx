@@ -1,7 +1,7 @@
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { BookOpen, Home, Loader2, MessageCircle, Library, FileText, TrendingUp, Scale, Receipt, PenTool } from "lucide-react";
+import { BookOpen, Home, Loader2, MessageCircle, Library, FileText, TrendingUp, Scale, Receipt, PenTool, History } from "lucide-react";
 import { AnnouncementList } from "@/components/AnnouncementList";
 import { useLocation } from "wouter";
 import { getLoginUrl } from "@/const";
@@ -61,6 +61,14 @@ export default function StudentPortal() {
             </CardHeader>
             <CardContent className="space-y-2">
               <Button className="w-full" onClick={() => setLocation("/essay-practice")}>開始練習</Button>
+              <Button 
+                variant="outline" 
+                className="w-full" 
+                onClick={() => setLocation("/essay-history")}
+              >
+                <History className="w-4 h-4 mr-2" />
+                我的作答記錄
+              </Button>
             </CardContent>
           </Card>
 

@@ -84,7 +84,8 @@ export async function searchSimilarQuestion(
   question: string,
   category: "exam" | "knowledge" | "learning_material" | "chapter" | "general",
   contextType?: string,
-  contextId?: string
+  contextId?: string,
+  searchAllCategories?: boolean
 ): Promise<{ answer: string; similarity: number; cacheId: number; hitCount: number; userId: number; createdAt: string } | null> {
   try {
     // 1. 生成問題的 Embedding 向量
@@ -97,17 +98,17 @@ export async function searchSimilarQuestion(
       return null;
     }
 
-    // 3. 從資料庫中查詢相同分類的所有快取
+    // 3. 從資料庫中查詢快取（根據 searchAllCategories 決定是否限制分類）
+    const whereConditions = [
+      !searchAllCategories ? eq(qaCache.category, category) : undefined,
+      contextType ? eq(qaCache.contextType, contextType) : undefined,
+      contextId ? eq(qaCache.contextId, contextId) : undefined
+    ].filter(Boolean);
+    
     const cacheRecords = await database
       .select()
       .from(qaCache)
-      .where(
-        and(
-          eq(qaCache.category, category),
-          contextType ? eq(qaCache.contextType, contextType) : undefined,
-          contextId ? eq(qaCache.contextId, contextId) : undefined
-        )
-      )
+      .where(whereConditions.length > 0 ? and(...whereConditions) : undefined)
       .orderBy(desc(qaCache.hitCount)); // 優先返回命中次數多的
 
     if (cacheRecords.length === 0) {

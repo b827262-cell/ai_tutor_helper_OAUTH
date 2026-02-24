@@ -76,6 +76,8 @@ import QACacheSettings from "./pages/QACacheSettings";
 import QARecordsManagement from "./pages/QARecordsManagement";
 import FrequentQuestions from "./pages/FrequentQuestions";
 import EssayPractice from "./pages/EssayPractice";
+import EssayHistory from "./pages/EssayHistory";
+import EssayHistoryDetail from "./pages/EssayHistoryDetail";
 import Navbar from "./components/Navbar";
 
 
@@ -148,6 +150,8 @@ function Router() {
       <Route path="/admin/qa-records" component={QARecordsManagement} />
       <Route path="/frequent-questions" component={FrequentQuestions} />
       <Route path="/essay-practice" component={EssayPractice} />
+      <Route path="/essay-history" component={EssayHistory} />
+      <Route path="/essay-history/:id" component={EssayHistoryDetail} />
       <Route path="/student/learning-materials" component={LearningMaterialsList} />
       <Route path="/student/learning-notes" component={LearningNotes} />
       <Route path="/student/learning-notes/:id" component={LearningNoteDetail} />

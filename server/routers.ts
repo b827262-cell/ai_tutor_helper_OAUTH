@@ -1184,13 +1184,15 @@ export const appRouter = router({
               }
               
               // 搜尋相似問題
-              // 對於 general 類型，不使用 contextId 過濾，以便在不同對話中也能命中快取
+              // 對於 general 類型，不使用 contextId 過濾，並且搜尋所有類別的快取
               const useContextId = cacheCategory !== "general";
+              const searchAllCategories = cacheCategory === "general";
               cacheHit = await searchSimilarQuestion(
                 input.content,
                 cacheCategory,
                 conversation.type,
-                useContextId ? conversation.id.toString() : undefined
+                useContextId ? conversation.id.toString() : undefined,
+                searchAllCategories
               );
               
               if (cacheHit) {
