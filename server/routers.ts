@@ -48,6 +48,7 @@ import { subjectCategoriesRouter } from "./routers/subjectCategories";
 import { pointsRouter } from "./routers/points";
 import { teacherQuestionsRouter } from "./routers/teacherQuestions";
 import { qaCacheAdminRouter } from "./routers/qaCacheAdminRouter";
+import { essayGradingRouter } from "./routers/essayGradingRouter";
 import { parseQuestionsFromJson, isValidQuestionJson, extractTitleFromJson } from "./jsonQuestionParser";
 
 // ==================== 輔助函數 ====================
@@ -139,6 +140,7 @@ export const appRouter = router({
   faqs: faqsRouter,
   subjectCategories: subjectCategoriesRouter,
   points: pointsRouter,
+  essayGrading: essayGradingRouter,
   teacherQuestions: teacherQuestionsRouter,
   qaCacheAdmin: qaCacheAdminRouter,
   system: systemRouter,

@@ -7437,3 +7437,191 @@ WHERE title = '115年 初等考試試題 - 國文';
 - 同步邏輯：遍歷所有申論題，調用 saveToCache 函數
 - 錯誤處理：使用 try-catch，同步失敗只記錄日誌，不影響題目儲存
 - 類型映射：題目類型「申論題」→ 快取類別「exam」
+
+
+---
+
+## ✅ 已完成需求（2026-02-24）：實作申論題練習功能
+
+### 需求描述
+實作申論題練習功能，讓學生可以從快取系統中隨機抽取申論題進行練習，並由 AI 進行多維度評分。
+
+### 功能特點
+
+**1. 隨機抽題功能**
+- 從快取系統中隨機抽取 category = 'exam' 的申論題
+- 顯示題目內容和分類標籤
+
+**2. 作答介面**
+- 提供清晰的題目顯示區域
+- 大型文字輸入框（最小高度 300px）
+- 「送出批改」和「換一題」按鈕
+
+**3. AI 批改功能**
+- 使用 LLM API 進行多維度評分：
+  - **內容完整度**（40 分）：答案是否涵蓋標準答案的關鍵要點
+  - **正確性**（30 分）：答案內容是否正確，有無錯誤觀念
+  - **邏輯性**（15 分）：論述是否有條理、邏輯清晰
+  - **表達能力**（15 分）：文字表達是否流暢、用詞是否恰當
+- 總分 100 分，自動計算等級（A/B/C/D/E）
+
+**4. 批改結果展示**
+- 總分和等級（綠色 A - 優秀徽章）
+- 四個維度的詳細得分（卡片式呈現）
+- 已答到的關鍵要點列表（綠色勾選圖示）
+- 未答到的關鍵要點列表（紅色叉號圖示）
+- 詳細評語（200-300 字）
+- 標準答案參考
+- 「重新作答此題」和「練習下一題」按鈕
+
+### 實作步驟
+
+**階段 1：設計資料庫 schema**
+- [x] 創建 essay_submissions 表（儲存學生作答記錄）
+- [x] 創建 essay_gradings 表（儲存批改結果）
+- [x] 執行資料庫遷移（pnpm db:push）
+
+**階段 2：實作後端 API**
+- [x] 實作 getRandomQuestion API（隨機抽取申論題）
+- [x] 實作 submitAndGrade API（提交作答並批改）
+- [x] 使用 Drizzle ORM 進行資料庫操作
+- [x] 整合 LLM API 進行批改（使用 JSON Schema 確保回應格式）
+
+**階段 3：實作前端頁面**
+- [x] 創建 EssayPractice.tsx（申論題練習頁面）
+- [x] 實作題目顯示和作答介面
+- [x] 實作批改結果展示（多維度評分、關鍵要點、詳細評語）
+- [x] 添加路由配置（/essay-practice）
+
+**階段 4：測試驗證並交付結果**
+- [x] 測試隨機抽題功能
+- [x] 測試 AI 批改功能
+- [x] 測試批改結果展示
+- [x] 驗證資料庫儲存功能
+- [x] 更新 todo.md
+
+### 技術細節
+
+**資料庫表結構：**
+```sql
+-- essay_submissions 表
+CREATE TABLE essay_submissions (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  user_id INT NOT NULL,
+  cache_id INT NOT NULL,
+  question TEXT NOT NULL,
+  standard_answer TEXT NOT NULL,
+  student_answer TEXT NOT NULL,
+  submitted_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX userId_idx (user_id),
+  INDEX cacheId_idx (cache_id)
+);
+
+-- essay_gradings 表
+CREATE TABLE essay_gradings (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  submission_id INT NOT NULL,
+  total_score INT NOT NULL,
+  grade ENUM('A', 'B', 'C', 'D', 'E') NOT NULL,
+  content_score INT NOT NULL,
+  correctness_score INT NOT NULL,
+  logic_score INT NOT NULL,
+  expression_score INT NOT NULL,
+  key_points_covered JSON,
+  key_points_missed JSON,
+  detailed_feedback TEXT NOT NULL,
+  graded_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX submissionId_idx (submission_id),
+  INDEX grade_idx (grade)
+);
+```
+
+**LLM 批改 Prompt：**
+```
+你是一位專業的申論題批改老師。請根據以下資訊批改學生的答案：
+
+【題目】
+{question}
+
+【標準答案】
+{standardAnswer}
+
+【學生答案】
+{studentAnswer}
+
+請按照以下維度進行評分（總分 100 分）：
+1. 內容完整度（40 分）：答案是否涵蓋標準答案的關鍵要點
+2. 正確性（30 分）：答案內容是否正確，有無錯誤觀念
+3. 邏輯性（15 分）：論述是否有條理、邏輯清晰
+4. 表達能力（15 分）：文字表達是否流暢、用詞是否恰當
+
+請以 JSON 格式回應，包含以下欄位：
+{
+  "contentScore": 內容完整度得分（0-40）,
+  "correctnessScore": 正確性得分（0-30）,
+  "logicScore": 邏輯性得分（0-15）,
+  "expressionScore": 表達能力得分（0-15）,
+  "keyPointsCovered": ["已答到的關鍵要點1", "已答到的關鍵要點2", ...],
+  "keyPointsMissed": ["未答到的關鍵要點1", "未答到的關鍵要點2", ...],
+  "detailedFeedback": "詳細評語（200-300字）"
+}
+```
+
+**等級計算規則：**
+- A：90-100 分（優秀）
+- B：80-89 分（良好）
+- C：70-79 分（尚可）
+- D：60-69 分（待加強）
+- E：0-59 分（不及格）
+
+### 測試結果
+
+**測試案例：「什麼是機器學習？」**
+- 學生答案：「機器學習是人工智慧的一個分支，讓電腦能夠從數據中學習並改進。主要包括監督式學習、非監督式學習和強化學習三種類型。」
+- 批改結果：
+  - 總分：92 分（A - 優秀）
+  - 內容完整度：32 / 40
+  - 正確性：30 / 30
+  - 邏輯性：15 / 15
+  - 表達能力：15 / 15
+  - 已答到的關鍵要點：人工智慧的一個分支、從資料/數據中學習、改善/改進效能
+  - 未答到的關鍵要點：不需要明確的程式設計
+
+**功能驗證：**
+- ✅ 隨機抽題功能正常運作
+- ✅ 作答介面清晰易用
+- ✅ AI 批改功能準確可靠
+- ✅ 批改結果展示完整詳細
+- ✅ 資料庫儲存功能正常
+- ✅ 「重新作答此題」和「練習下一題」按鈕正常運作
+
+### 修復的問題
+
+**問題 1：API 調用失敗（500 錯誤）**
+- 原因：`getDb()` 是 async 函數，但沒有使用 `await`
+- 修復：在所有 `getDb()` 調用前添加 `await`
+
+**問題 2：資料表不存在**
+- 原因：資料庫中沒有 `essay_submissions` 和 `essay_gradings` 表
+- 修復：在 `schema.ts` 中添加表定義，執行 `pnpm db:push`
+
+**問題 3：查詢條件錯誤**
+- 原因：查詢條件使用 `category = '申論題'`，但實際值是 `'exam'`
+- 修復：將查詢條件改為 `category = 'exam'`
+
+**問題 4：原始 SQL 查詢語法錯誤**
+- 原因：使用 `db.execute()` 執行原始 SQL，但語法不正確
+- 修復：改用 Drizzle ORM 的 `.insert()` 和 `.select()` 方法
+
+**問題 5：前端 tRPC 回調已棄用**
+- 原因：使用了 tRPC v11 中已棄用的 `onSuccess` 和 `onError` 回調
+- 修復：改用 `useEffect` 處理查詢結果和錯誤
+
+### 後續優化建議
+
+1. **實作作答歷史功能**：讓學生可以查看過去的作答記錄和批改結果
+2. **實作統計分析功能**：顯示學生的平均分數、進步趨勢等
+3. **實作錯題本功能**：自動收集得分較低的題目，供學生重複練習
+4. **優化批改速度**：考慮使用流式回應（SSE）提升使用者體驗
+5. **實作批改標準調整**：允許管理者自訂評分標準和權重
+

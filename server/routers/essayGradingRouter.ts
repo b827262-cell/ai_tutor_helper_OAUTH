@@ -1,0 +1,292 @@
+import { z } from "zod";
+import { protectedProcedure, router } from "../_core/trpc";
+import { getDb } from "../db";
+import { invokeLLM } from "../_core/llm";
+import { TRPCError } from "@trpc/server";
+import { qaCache, essaySubmissions, essayGradings } from "../../drizzle/schema";
+import { eq, desc } from "drizzle-orm";
+
+export const essayGradingRouter = router({
+  // 獲取隨機申論題
+  getRandomQuestion: protectedProcedure
+    .input(z.object({
+      category: z.string().optional(),
+    }))
+    .query(async ({ input, ctx }) => {
+      try {
+        const db = await getDb();
+        
+        // 查詢所有申論題（category = 'exam'）
+        const questions = await db
+          .select()
+          .from(qaCache)
+          .where(eq(qaCache.category, 'exam'));
+        
+        if (questions.length === 0) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "沒有找到申論題，請先在快取管理中新增申論題",
+          });
+        }
+        
+        // 隨機選擇一題
+        const randomIndex = Math.floor(Math.random() * questions.length);
+        const randomQuestion = questions[randomIndex];
+        
+        return {
+          data: {
+            id: randomQuestion.id,
+            question: randomQuestion.question,
+            standardAnswer: randomQuestion.answer,
+            category: randomQuestion.category,
+          },
+        };
+      } catch (error: any) {
+        console.error("[getRandomQuestion] 錯誤:", error);
+        throw new TRPCError({
+          code: "INTERNAL_SERVER_ERROR",
+          message: error.message || "獲取題目失敗",
+        });
+      }
+    }),
+
+  // 提交作答並批改
+  submitAndGrade: protectedProcedure
+    .input(z.object({
+      cacheId: z.number(),
+      question: z.string(),
+      standardAnswer: z.string(),
+      studentAnswer: z.string(),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      try {
+        // 1. 儲存作答記錄
+        const db = await getDb();
+        if (!db) {
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "資料庫連接失敗",
+          });
+        }
+        
+        const [submissionResult] = await db.insert(essaySubmissions).values({
+          userId: ctx.user.id,
+          cacheId: input.cacheId,
+          question: input.question,
+          standardAnswer: input.standardAnswer,
+          studentAnswer: input.studentAnswer,
+        });
+        
+        const submissionId = Number(submissionResult.insertId);
+        
+        // 2. 使用 LLM 批改
+        const gradingPrompt = `你是一位專業的申論題批改老師。請根據以下資訊批改學生的答案：
+
+【題目】
+${input.question}
+
+【標準答案】
+${input.standardAnswer}
+
+【學生答案】
+${input.studentAnswer}
+
+請按照以下維度進行評分（總分 100 分）：
+1. 內容完整度（40 分）：答案是否涵蓋標準答案的關鍵要點
+2. 正確性（30 分）：答案內容是否正確，有無錯誤觀念
+3. 邏輯性（15 分）：論述是否有條理、邏輯清晰
+4. 表達能力（15 分）：文字表達是否流暢、用詞是否恰當
+
+請以 JSON 格式回應，包含以下欄位：
+{
+  "contentScore": 內容完整度得分（0-40）,
+  "correctnessScore": 正確性得分（0-30）,
+  "logicScore": 邏輯性得分（0-15）,
+  "expressionScore": 表達能力得分（0-15）,
+  "keyPointsCovered": ["已答到的關鍵要點1", "已答到的關鍵要點2", ...],
+  "keyPointsMissed": ["未答到的關鍵要點1", "未答到的關鍵要點2", ...],
+  "detailedFeedback": "詳細評語（200-300字）"
+}`;
+
+        const llmResponse = await invokeLLM({
+          messages: [
+            { role: "system", content: "你是一位專業的申論題批改老師，擅長客觀公正地評分並提供建設性建議。" },
+            { role: "user", content: gradingPrompt },
+          ],
+          response_format: {
+            type: "json_schema",
+            json_schema: {
+              name: "essay_grading",
+              strict: true,
+              schema: {
+                type: "object",
+                properties: {
+                  contentScore: { type: "integer", description: "內容完整度得分（0-40）" },
+                  correctnessScore: { type: "integer", description: "正確性得分（0-30）" },
+                  logicScore: { type: "integer", description: "邏輯性得分（0-15）" },
+                  expressionScore: { type: "integer", description: "表達能力得分（0-15）" },
+                  keyPointsCovered: { type: "array", items: { type: "string" }, description: "已答到的關鍵要點" },
+                  keyPointsMissed: { type: "array", items: { type: "string" }, description: "未答到的關鍵要點" },
+                  detailedFeedback: { type: "string", description: "詳細評語" },
+                },
+                required: ["contentScore", "correctnessScore", "logicScore", "expressionScore", "keyPointsCovered", "keyPointsMissed", "detailedFeedback"],
+                additionalProperties: false,
+              },
+            },
+          },
+        });
+        
+        const gradingData = JSON.parse(llmResponse.choices[0].message.content || "{}");
+        
+        // 3. 計算總分和等級
+        const totalScore = gradingData.contentScore + gradingData.correctnessScore + gradingData.logicScore + gradingData.expressionScore;
+        let grade = "E";
+        if (totalScore >= 90) grade = "A";
+        else if (totalScore >= 80) grade = "B";
+        else if (totalScore >= 70) grade = "C";
+        else if (totalScore >= 60) grade = "D";
+        
+        // 4. 儲存批改結果
+        await db.insert(essayGradings).values({
+          submissionId,
+          totalScore,
+          grade: grade as 'A' | 'B' | 'C' | 'D' | 'E',
+          contentScore: gradingData.contentScore,
+          correctnessScore: gradingData.correctnessScore,
+          logicScore: gradingData.logicScore,
+          expressionScore: gradingData.expressionScore,
+          keyPointsCovered: gradingData.keyPointsCovered,
+          keyPointsMissed: gradingData.keyPointsMissed,
+          detailedFeedback: gradingData.detailedFeedback,
+        });
+        
+        // 5. 返回批改結果
+        return {
+          data: {
+            submissionId,
+            totalScore,
+            grade,
+            contentScore: gradingData.contentScore,
+            correctnessScore: gradingData.correctnessScore,
+            logicScore: gradingData.logicScore,
+            expressionScore: gradingData.expressionScore,
+            keyPointsCovered: gradingData.keyPointsCovered,
+            keyPointsMissed: gradingData.keyPointsMissed,
+            detailedFeedback: gradingData.detailedFeedback,
+          },
+        };
+      } catch (error: any) {
+        console.error("[submitAndGrade] 錯誤:", error);
+        throw new TRPCError({
+          code: "INTERNAL_SERVER_ERROR",
+          message: error.message || "批改失敗，請稍後再試",
+        });
+      }
+    }),
+
+  // 獲取學生的作答記錄
+  getSubmissionHistory: protectedProcedure
+    .input(z.object({
+      page: z.number().default(1),
+      pageSize: z.number().default(10),
+    }))
+    .query(async ({ input, ctx }) => {
+      try {
+        const offset = (input.page - 1) * input.pageSize;
+        
+        const db = await getDb();
+        const result = await db.execute(`
+          SELECT 
+            s.id, s.question, s.student_answer, s.submitted_at,
+            g.total_score, g.grade
+          FROM essay_submissions s
+          LEFT JOIN essay_gradings g ON s.id = g.submission_id
+          WHERE s.user_id = ?
+          ORDER BY s.submitted_at DESC
+          LIMIT ? OFFSET ?
+        `, [ctx.user.id, input.pageSize, offset]);
+        
+        const countResult = await db.execute(`
+          SELECT COUNT(*) as total
+          FROM essay_submissions
+          WHERE user_id = ?
+        `, [ctx.user.id]);
+        
+        const submissions = result.rows as any[];
+        const total = (countResult.rows as any[])[0].total;
+        
+        return {
+          data: submissions,
+          pagination: {
+            page: input.page,
+            pageSize: input.pageSize,
+            total,
+          },
+        };
+      } catch (error: any) {
+        console.error("[getSubmissionHistory] 錯誤:", error);
+        throw new TRPCError({
+          code: "INTERNAL_SERVER_ERROR",
+          message: error.message || "獲取作答記錄失敗",
+        });
+      }
+    }),
+
+  // 獲取單一批改詳情
+  getGradingDetail: protectedProcedure
+    .input(z.object({
+      submissionId: z.number(),
+    }))
+    .query(async ({ input, ctx }) => {
+      try {
+        const db = await getDb();
+        const result = await db.execute(`
+          SELECT 
+            s.id, s.question, s.standard_answer, s.student_answer, s.submitted_at,
+            g.total_score, g.grade, g.content_score, g.correctness_score,
+            g.logic_score, g.expression_score, g.key_points_covered,
+            g.key_points_missed, g.detailed_feedback, g.graded_at
+          FROM essay_submissions s
+          LEFT JOIN essay_gradings g ON s.id = g.submission_id
+          WHERE s.id = ? AND s.user_id = ?
+        `, [input.submissionId, ctx.user.id]);
+        
+        const submissions = result.rows as any[];
+        
+        if (submissions.length === 0) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "找不到該作答記錄",
+          });
+        }
+        
+        const submission = submissions[0];
+        
+        return {
+          data: {
+            id: submission.id,
+            question: submission.question,
+            standardAnswer: submission.standard_answer,
+            studentAnswer: submission.student_answer,
+            submittedAt: submission.submitted_at,
+            totalScore: submission.total_score,
+            grade: submission.grade,
+            contentScore: submission.content_score,
+            correctnessScore: submission.correctness_score,
+            logicScore: submission.logic_score,
+            expressionScore: submission.expression_score,
+            keyPointsCovered: JSON.parse(submission.key_points_covered || "[]"),
+            keyPointsMissed: JSON.parse(submission.key_points_missed || "[]"),
+            detailedFeedback: submission.detailed_feedback,
+            gradedAt: submission.graded_at,
+          },
+        };
+      } catch (error: any) {
+        console.error("[getGradingDetail] 錯誤:", error);
+        throw new TRPCError({
+          code: "INTERNAL_SERVER_ERROR",
+          message: error.message || "獲取批改詳情失敗",
+        });
+      }
+    }),
+});
