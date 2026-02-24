@@ -1,0 +1,25 @@
+{
+  "query": "SELECT id, title, description FROM practice_exams WHERE title LIKE '-%' OR (description IS NOT NULL AND description != '' AND description != title) LIMIT 20;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, title, description FROM practice_exams WHERE title LIKE '-%' OR (description IS NOT NULL AND description != '' AND description != title) LIMIT 20;",
+  "rows": [
+    {
+      "id": "150001",
+      "title": "114 年中國醫藥大學後中醫 - 國文",
+      "description": "中國醫藥大學114學年度學士後中醫學系入學招生考試 - 國文試題"
+    },
+    {
+      "id": "180001",
+      "title": "114年第二次專技高考醫師中醫師第一階段考試、牙醫師藥師考試分階段考試、醫事檢驗師、醫事放射師、物理治療師考試、114年專技高考職能治療師、呼吸治療師、獸醫師、助產師考試 - 放射線器材學(包括磁振學與超音波學)",
+      "description": "醫事放射師"
+    },
+    {
+      "id": "300002",
+      "title": "- 計算機概要",
+      "description": "114高點・高上公職 地方特考 - 計算機概要"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttitle\tdescription\n150001\t114 年中國醫藥大學後中醫 - 國文\t中國醫藥大學114學年度學士後中醫學系入學招生考試 - 國文試題\n180001\t114年第二次專技高考醫師中醫師第一階段考試、牙醫師藥師考試分階段考試、醫事檢驗師、醫事放射師、物理治療師考試、114年專技高考職能治療師、呼吸治療師、獸醫師、助產師考試 - 放射線器材學(包括磁振學與超音波學)\t醫事放射師\n300002\t- 計算機概要\t114高點・高上公職 地方特考 - 計算機概要\n",
+  "stderr": "",
+  "execution_time_ms": 1576
+}

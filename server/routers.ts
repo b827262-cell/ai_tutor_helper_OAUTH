@@ -5136,14 +5136,15 @@ ${answerTextContent}
               const existingExam = await db.getPracticeExamByPdfId(pdfId);
               
               if (!existingExam) {
-                // 簡化標題
-                const simplifiedTitle = simplifyExamTitle(pdf.title);
+                // 修復：直接使用完整標題，不再簡化
+                // const simplifiedTitle = simplifyExamTitle(pdf.title);
                 
                 // 創建考卷
                 const examData = {
-                  title: simplifiedTitle,
-                  description: pdf.title, // 完整標題保存在 description 中
-                  subject: pdf.category || "國文",
+                  title: pdf.title, // 修復：使用完整標題
+                  description: pdf.description || pdf.title, // 使用 description 或完整標題
+                  category: pdf.category || "國文", // 修復：應該是 category
+                  subject: pdf.subject, // 修復：添加 subject 欄位
                   year: pdf.year || new Date().getFullYear(),
                   duration: 60, // 預設 60 分鐘
                   totalScore: allPdfQuestions.length * 5, // 每題 5 分
@@ -5742,7 +5743,8 @@ ${pdf.extractedContent.substring(0, 3000)}
                 const examData = {
                   title: pdf.title,
                   description: pdf.category || "",
-                  subject: pdf.category || "國文",
+                  category: pdf.category || "國文", // 修復：應該是 category
+                  subject: pdf.subject, // 修復：添加 subject 欄位
                   year: pdf.year || new Date().getFullYear(),
                   duration: 60, // 預設 60 分鐘
                   totalScore: allPdfQuestions.length * 5, // 每題 5 分
