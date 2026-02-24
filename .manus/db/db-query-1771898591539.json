@@ -1,0 +1,9 @@
+{
+  "query": "CREATE TABLE IF NOT EXISTS `standard_answers` (\n  `id` INT AUTO_INCREMENT PRIMARY KEY,\n  `question_id` INT NOT NULL,\n  `pdf_id` INT,\n  `answer_text` TEXT NOT NULL,\n  `analysis` TEXT,\n  `exam_point_reference` TEXT,\n  `source_type` ENUM('pdf_extract', 'manual_input', 'ai_generated') DEFAULT 'pdf_extract' NOT NULL,\n  `confidence_score` INT DEFAULT 100,\n  `is_verified` TINYINT DEFAULT 0 NOT NULL,\n  `verified_by` INT,\n  `verified_at` TIMESTAMP NULL,\n  `created_by` INT,\n  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,\n  `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP NOT NULL,\n  INDEX `questionId_idx` (`question_id`),\n  INDEX `pdfId_idx` (`pdf_id`),\n  INDEX `isVerified_idx` (`is_verified`),\n  INDEX `sourceType_idx` (`source_type`)\n);",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute CREATE TABLE IF NOT EXISTS `standard_answers` (\n  `id` INT AUTO_INCREMENT PRIMARY KEY,\n  `question_id` INT NOT NULL,\n  `pdf_id` INT,\n  `answer_text` TEXT NOT NULL,\n  `analysis` TEXT,\n  `exam_point_reference` TEXT,\n  `source_type` ENUM('pdf_extract', 'manual_input', 'ai_generated') DEFAULT 'pdf_extract' NOT NULL,\n  `confidence_score` INT DEFAULT 100,\n  `is_verified` TINYINT DEFAULT 0 NOT NULL,\n  `verified_by` INT,\n  `verified_at` TIMESTAMP NULL,\n  `created_by` INT,\n  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,\n  `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP NOT NULL,\n  INDEX `questionId_idx` (`question_id`),\n  INDEX `pdfId_idx` (`pdf_id`),\n  INDEX `isVerified_idx` (`is_verified`),\n  INDEX `sourceType_idx` (`source_type`)\n);",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1706
+}

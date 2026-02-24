@@ -10438,6 +10438,236 @@ ${contentSummary}`;
       }),
   }),
 
+  // ==================== 標準答案管理 ====================
+  standardAnswers: router({
+    // 同步標準答案（從 exam_questions 表同步到 standard_answers 表）
+    syncFromExamQuestions: protectedProcedure
+      .input(z.object({
+        questionIds: z.array(z.number()).optional(), // 如果指定 questionIds，只同步這些題目；否則同步所有題目
+        overwrite: z.boolean().default(false), // 是否覆蓋已存在的標準答案
+      }))
+      .mutation(async ({ ctx, input }) => {
+        // 檢查是否為管理員
+        if (ctx.user.role !== "admin") {
+          throw new TRPCError({
+            code: "FORBIDDEN",
+            message: "只有管理員才能同步標準答案",
+          });
+        }
+
+        const database = await getDb();
+        if (!database) {
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "資料庫連線失敗",
+          });
+        }
+
+        try {
+          // 查詢考題（如果指定 questionIds，只查詢這些題目）
+          let questions;
+          if (input.questionIds && input.questionIds.length > 0) {
+            questions = await database
+              .select()
+              .from(examQuestions)
+              .where(sql`${examQuestions.id} IN (${sql.join(input.questionIds.map(id => sql`${id}`), sql`, `)})`)
+              .execute();
+          } else {
+            // 查詢所有已審核通過的考題
+            questions = await database
+              .select()
+              .from(examQuestions)
+              .where(eq(examQuestions.status, 'approved'))
+              .execute();
+          }
+
+          let syncedCount = 0;
+          let skippedCount = 0;
+          let errorCount = 0;
+
+          for (const question of questions) {
+            try {
+              // 檢查是否已存在標準答案
+              const existingAnswer = await database
+                .select()
+                .from(standardAnswers)
+                .where(eq(standardAnswers.questionId, question.id))
+                .limit(1)
+                .execute();
+
+              if (existingAnswer.length > 0 && !input.overwrite) {
+                skippedCount++;
+                continue;
+              }
+
+              // 組合標準答案文字
+              const answerParts = [];
+              if (question.correctAnswer) {
+                answerParts.push(`正確答案：${question.correctAnswer}`);
+              }
+              if (question.explanation) {
+                answerParts.push(`解釋：${question.explanation}`);
+              }
+              if (question.detailedAnswer) {
+                answerParts.push(`詳細答案：${question.detailedAnswer}`);
+              }
+
+              const answerText = answerParts.join('\n\n');
+
+              if (!answerText) {
+                skippedCount++;
+                continue;
+              }
+
+              // 如果已存在，更新；否則插入
+              if (existingAnswer.length > 0) {
+                await database
+                  .update(standardAnswers)
+                  .set({
+                    answerText,
+                    analysis: question.questionAnalysis || null,
+                    examPointReference: question.examPointReference || null,
+                    pdfId: question.pdfId || null,
+                    sourceType: 'pdf_extract',
+                    confidenceScore: 100,
+                    updatedAt: new Date().toISOString(),
+                  })
+                  .where(eq(standardAnswers.id, existingAnswer[0].id))
+                  .execute();
+              } else {
+                await database
+                  .insert(standardAnswers)
+                  .values({
+                    questionId: question.id,
+                    pdfId: question.pdfId || null,
+                    answerText,
+                    analysis: question.questionAnalysis || null,
+                    examPointReference: question.examPointReference || null,
+                    sourceType: 'pdf_extract',
+                    confidenceScore: 100,
+                    isVerified: 0,
+                    createdBy: ctx.user.id,
+                  })
+                  .execute();
+              }
+
+              syncedCount++;
+            } catch (error) {
+              console.error(`[同步標準答案] 題目 ID ${question.id} 同步失敗:`, error);
+              errorCount++;
+            }
+          }
+
+          return {
+            success: true,
+            syncedCount,
+            skippedCount,
+            errorCount,
+            totalQuestions: questions.length,
+          };
+        } catch (error) {
+          console.error("[同步標準答案] 錯誤:", error);
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "同步標準答案失敗，請稍後再試",
+          });
+        }
+      }),
+
+    // 查詢標準答案（根據題目 ID）
+    getByQuestionId: publicProcedure
+      .input(z.object({
+        questionId: z.number(),
+      }))
+      .query(async ({ input }) => {
+        const database = await getDb();
+        if (!database) {
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "資料庫連線失敗",
+          });
+        }
+
+        try {
+          const answer = await database
+            .select()
+            .from(standardAnswers)
+            .where(eq(standardAnswers.questionId, input.questionId))
+            .limit(1)
+            .execute();
+
+          return {
+            success: true,
+            data: answer[0] || null,
+          };
+        } catch (error) {
+          console.error("[查詢標準答案] 錯誤:", error);
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "查詢標準答案失敗",
+          });
+        }
+      }),
+
+    // 獲取標準答案統計
+    getStats: protectedProcedure
+      .query(async ({ ctx }) => {
+        // 檢查是否為管理員
+        if (ctx.user.role !== "admin") {
+          throw new TRPCError({
+            code: "FORBIDDEN",
+            message: "只有管理員才能查看統計",
+          });
+        }
+
+        const database = await getDb();
+        if (!database) {
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "資料庫連線失敗",
+          });
+        }
+
+        try {
+          // 統計標準答案總數
+          const totalCount = await database
+            .select({ count: sql<number>`count(*)` })
+            .from(standardAnswers)
+            .execute();
+
+          // 統計已驗證的標準答案數量
+          const verifiedCount = await database
+            .select({ count: sql<number>`count(*)` })
+            .from(standardAnswers)
+            .where(eq(standardAnswers.isVerified, 1))
+            .execute();
+
+          // 統計不同來源類型的標準答案數量
+          const bySourceType = await database
+            .select({
+              sourceType: standardAnswers.sourceType,
+              count: sql<number>`count(*)`,
+            })
+            .from(standardAnswers)
+            .groupBy(standardAnswers.sourceType)
+            .execute();
+
+          return {
+            success: true,
+            totalCount: totalCount[0].count,
+            verifiedCount: verifiedCount[0].count,
+            bySourceType,
+          };
+        } catch (error) {
+          console.error("[獲取標準答案統計] 錯誤:", error);
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: "獲取統計失敗",
+          });
+        }
+      }),
+  }),
+
   // ==================== 問答快取管理（管理員專用）====================
   qaCacheAdmin: router({
     // 獲取快取列表（支援分頁、搜尋、排序）

@@ -12,6 +12,58 @@ export const announcementReads = mysqlTable("announcement_reads", {
 	index("userId_idx").on(table.userId),
 	]);
 
+export const standardAnswers = mysqlTable("standard_answers", {
+	id: int().autoincrement().notNull(),
+	questionId: int().notNull(), // 關聯到 student_questions 表
+	pdfId: int(), // 關聯到 knowledge_base_pdfs 表
+	answerText: text().notNull(), // 標準答案文字
+	analysis: text(), // 試題評析（如果有）
+	examPointReference: text(), // 考點命中（如果有）
+	sourceType: mysqlEnum(['pdf_extract', 'manual_input', 'ai_generated']).default('pdf_extract').notNull(),
+	confidenceScore: int().default(100), // 答案可信度（1-100）
+	isVerified: tinyint().default(0).notNull(), // 是否已驗證
+	verifiedBy: int(), // 驗證者 ID
+	verifiedAt: timestamp({ mode: 'string' }), // 驗證時間
+	createdBy: int(),
+	createdAt: timestamp({ mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
+	updatedAt: timestamp({ mode: 'string' }).defaultNow().onUpdateNow().notNull(),
+},
+(table) => [
+	index("questionId_idx").on(table.questionId),
+	index("pdfId_idx").on(table.pdfId),
+	index("isVerified_idx").on(table.isVerified),
+	index("sourceType_idx").on(table.sourceType),
+]);
+
+export const qaRecords = mysqlTable("qa_records", {
+	id: int().autoincrement().notNull(),
+	userId: int().notNull(), // 提問的學生
+	questionText: text().notNull(), // 學生問題
+	questionEmbedding: json(), // 問題向量（用於相似度匹配）
+	contextType: varchar({ length: 50 }), // 上下文類型（'question_id', 'pdf_id', 'chapter_id'）
+	contextId: varchar({ length: 255 }), // 上下文 ID
+	standardAnswerId: int(), // 關聯的標準答案 ID
+	aiAnswer: text().notNull(), // AI 生成的答案
+	answerSource: mysqlEnum(['standard_answer', 'ai_generated', 'hybrid']).default('ai_generated').notNull(),
+	isAccurate: tinyint(), // 管理員驗證的準確度（0=不準確, 1=準確, null=未驗證）
+	verifiedBy: int(), // 驗證者 ID
+	verifiedAt: timestamp({ mode: 'string' }), // 驗證時間
+	adminNotes: text(), // 管理員備註
+	tokenUsed: int(), // 使用的 token 數
+	responseTime: int(), // 回應時間（毫秒）
+	createdAt: timestamp({ mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
+	updatedAt: timestamp({ mode: 'string' }).defaultNow().onUpdateNow().notNull(),
+},
+(table) => [
+	index("userId_idx").on(table.userId),
+	index("contextType_idx").on(table.contextType),
+	index("contextId_idx").on(table.contextId),
+	index("standardAnswerId_idx").on(table.standardAnswerId),
+	index("answerSource_idx").on(table.answerSource),
+	index("isAccurate_idx").on(table.isAccurate),
+	index("createdAt_idx").on(table.createdAt),
+]);
+
 export const examPurchases = mysqlTable("exam_purchases", {
 	id: int().autoincrement().notNull(),
 	userId: int().notNull(),
