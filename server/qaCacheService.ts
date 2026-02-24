@@ -365,17 +365,19 @@ export async function updateTokensSaved(cacheId: number, tokensSaved: number): P
 /**
  * 獲取所有快取記錄（分頁）
  */
-export async function getAllCache(
-  page: number = 1,
-  pageSize: number = 20,
-  category?: string,
-  searchQuery?: string
-): Promise<{ records: any[]; total: number }> {
+export async function getAllCache(options?: {
+  category?: string;
+  limit?: number;
+  offset?: number;
+  searchQuery?: string;
+}): Promise<any[]> {
   try {
     const database = await getDb();
     if (!database) {
-      return { records: [], total: 0 };
+      return [];
     }
+
+    const { category, limit = 20, offset = 0, searchQuery } = options || {};
 
     // 構建查詢條件
     const conditions = [];
@@ -391,27 +393,19 @@ export async function getAllCache(
       );
     }
 
-    // 獲取總數
-    const [countResult] = await database
-      .select({ count: sql`COUNT(*)` })
-      .from(qaCache)
-      .where(conditions.length > 0 ? and(...conditions) : undefined);
-
-    const total = Number(countResult.count);
-
     // 獲取記錄
     const records = await database
       .select()
       .from(qaCache)
       .where(conditions.length > 0 ? and(...conditions) : undefined)
       .orderBy(desc(qaCache.createdAt))
-      .limit(pageSize)
-      .offset((page - 1) * pageSize);
+      .limit(limit)
+      .offset(offset);
 
-    return { records, total };
+    return records;
   } catch (error) {
     console.error("[getAllCache] 獲取失敗:", error);
-    return { records: [], total: 0 };
+    return [];
   }
 }
 
@@ -495,5 +489,115 @@ export async function deleteCache(id: number): Promise<boolean> {
   } catch (error) {
     console.error("[deleteCache] 刪除失敗:", error);
     return false;
+  }
+}
+
+/**
+ * 獲取快取統計資訊
+ */
+export async function getCacheStats(): Promise<{
+  totalCount: number;
+  categoryStats: Array<{ category: string; count: number }>;
+  recentHits: number;
+  totalTokensSaved: number;
+}> {
+  try {
+    const database = await getDb();
+    if (!database) {
+      return {
+        totalCount: 0,
+        categoryStats: [],
+        recentHits: 0,
+        totalTokensSaved: 0,
+      };
+    }
+
+    // 總數
+    const [totalResult] = await database
+      .select({ count: sql`COUNT(*)` })
+      .from(qaCache);
+    const totalCount = Number(totalResult.count);
+
+    // 按類別統計
+    const categoryResults = await database
+      .select({
+        category: qaCache.category,
+        count: sql`COUNT(*)`,
+      })
+      .from(qaCache)
+      .groupBy(qaCache.category);
+
+    const categoryStats = categoryResults.map((r) => ({
+      category: r.category || "general",
+      count: Number(r.count),
+    }));
+
+    // 總節省 Token
+    const [tokenResult] = await database
+      .select({ total: sql`SUM(COALESCE(${qaCache.tokensSaved}, 0))` })
+      .from(qaCache);
+    const totalTokensSaved = Number(tokenResult.total) || 0;
+
+    // 最近命中數（假設有 hitCount 欄位，如果沒有則返回 0）
+    const recentHits = 0;
+
+    return {
+      totalCount,
+      categoryStats,
+      recentHits,
+      totalTokensSaved,
+    };
+  } catch (error) {
+    console.error("[getCacheStats] 獲取失敗:", error);
+    return {
+      totalCount: 0,
+      categoryStats: [],
+      recentHits: 0,
+      totalTokensSaved: 0,
+    };
+  }
+}
+
+/**
+ * 獲取熱門問題（按 tokensSaved 排序）
+ */
+export async function getTopQuestions(limit: number = 10): Promise<any[]> {
+  try {
+    const database = await getDb();
+    if (!database) {
+      return [];
+    }
+
+    const records = await database
+      .select()
+      .from(qaCache)
+      .orderBy(desc(qaCache.tokensSaved))
+      .limit(limit);
+
+    return records;
+  } catch (error) {
+    console.error("[getTopQuestions] 獲取失敗:", error);
+    return [];
+  }
+}
+
+/**
+ * 批量刪除快取記錄
+ */
+export async function batchDeleteCache(ids: number[]): Promise<void> {
+  try {
+    const database = await getDb();
+    if (!database) {
+      return;
+    }
+
+    for (const id of ids) {
+      await database.delete(qaCache).where(eq(qaCache.id, id));
+    }
+
+    console.log(`[QA Cache] 批量刪除快取記錄，數量: ${ids.length}`);
+  } catch (error) {
+    console.error("[batchDeleteCache] 刪除失敗:", error);
+    throw error;
   }
 }
