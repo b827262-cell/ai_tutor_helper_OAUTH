@@ -18,6 +18,9 @@ export const qaCacheAdminRouter = router({
       category: z.string().optional(),
       page: z.number().min(1).default(1),
       pageSize: z.number().min(1).max(100).default(20),
+      search: z.string().optional(),
+      sortBy: z.enum(["hitCount", "createdAt", "updatedAt"]).optional(),
+      sortOrder: z.enum(["asc", "desc"]).optional(),
     }))
     .query(async ({ input }) => {
       const { category, page, pageSize } = input;
@@ -29,11 +32,17 @@ export const qaCacheAdminRouter = router({
         offset,
       });
       
+      const total = caches.length; // TODO: 實作總數查詢
+      const totalPages = Math.ceil(total / pageSize);
+      
       return {
-        caches,
-        page,
-        pageSize,
-        total: caches.length, // TODO: 實作總數查詢
+        data: caches,
+        pagination: {
+          page,
+          pageSize,
+          total,
+          totalPages,
+        },
       };
     }),
 
@@ -312,6 +321,6 @@ ${pdfText}
     .mutation(async ({ input }) => {
       const { batchDeleteCache } = await import("../qaCacheService");
       await batchDeleteCache(input.ids);
-      return { success: true };
+      return { success: true, message: `已成功刪除 ${input.ids.length} 筆快取` };
     }),
 });

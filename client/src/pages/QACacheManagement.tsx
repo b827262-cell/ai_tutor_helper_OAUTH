@@ -145,10 +145,10 @@ export default function QACacheManagement() {
   };
 
   const toggleSelectAll = () => {
-    if (selectedIds.length === cacheList?.data.length) {
+    if (selectedIds.length === (cacheList?.data?.length || 0)) {
       setSelectedIds([]);
     } else {
-      setSelectedIds(cacheList?.data.map((cache) => cache.id) || []);
+      setSelectedIds(cacheList?.data?.map((cache) => cache.id) || []);
     }
   };
 
@@ -207,7 +207,7 @@ export default function QACacheManagement() {
             <CardTitle className="text-sm font-medium text-muted-foreground">總快取數</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{cacheStats?.data.totalCaches || 0}</div>
+            <div className="text-2xl font-bold">{cacheStats?.data?.totalCaches || 0}</div>
           </CardContent>
         </Card>
         <Card>
@@ -215,7 +215,7 @@ export default function QACacheManagement() {
             <CardTitle className="text-sm font-medium text-muted-foreground">總命中次數</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{cacheStats?.data.totalHits || 0}</div>
+            <div className="text-2xl font-bold">{cacheStats?.data?.totalHits || 0}</div>
           </CardContent>
         </Card>
         <Card>
@@ -223,7 +223,7 @@ export default function QACacheManagement() {
             <CardTitle className="text-sm font-medium text-muted-foreground">總節省 Token</CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold">{cacheStats?.data.totalTokensSaved.toLocaleString() || 0}</div>
+            <div className="text-2xl font-bold">{cacheStats?.data?.totalTokensSaved?.toLocaleString() || 0}</div>
           </CardContent>
         </Card>
       </div>
@@ -239,7 +239,7 @@ export default function QACacheManagement() {
         </CardHeader>
         <CardContent>
           <div className="space-y-2">
-            {topQuestions?.data.map((question, index) => (
+            {topQuestions?.data?.map((question, index) => (
               <div key={question.id} className="flex items-center justify-between p-3 bg-muted/50 rounded-lg">
                 <div className="flex items-center gap-3 flex-1">
                   <div className="flex items-center justify-center w-8 h-8 rounded-full bg-primary/10 text-primary font-bold">
@@ -316,7 +316,7 @@ export default function QACacheManagement() {
                     <TableHead className="w-[50px]">
                       <input
                         type="checkbox"
-                        checked={selectedIds.length === cacheList?.data.length && cacheList?.data.length > 0}
+                        checked={selectedIds.length === (cacheList?.data?.length || 0) && (cacheList?.data?.length || 0) > 0}
                         onChange={toggleSelectAll}
                         className="rounded"
                       />
