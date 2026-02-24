@@ -643,6 +643,8 @@ export const knowledgeBasePdfs = mysqlTable("knowledge_base_pdfs", {
 	hasVectorIndex: int().default(0).notNull(),
 	vectorIndexMetadata: text(),
 	tags: text(),
+	accessType: mysqlEnum(['free','paid','class_only']).default('free').notNull(),
+	pointsRequired: int().default(0).notNull(),
 },
 (table) => [
 	index("category_idx").on(table.category),

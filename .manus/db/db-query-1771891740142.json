@@ -1,0 +1,18 @@
+{
+  "query": "SELECT id, title, accessType, requiredCredits, totalQuestions, status FROM practice_exams WHERE title LIKE '%114高點・高上公職 地方特考 - 計算機概要%';",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, title, accessType, requiredCredits, totalQuestions, status FROM practice_exams WHERE title LIKE '%114高點・高上公職 地方特考 - 計算機概要%';",
+  "rows": [
+    {
+      "id": "300002",
+      "title": "114高點・高上公職 地方特考 - 計算機概要",
+      "accessType": "free",
+      "requiredCredits": "0",
+      "totalQuestions": "40",
+      "status": "published"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttitle\taccessType\trequiredCredits\ttotalQuestions\tstatus\n300002\t114高點・高上公職 地方特考 - 計算機概要\tfree\t0\t40\tpublished\n",
+  "stderr": "",
+  "execution_time_ms": 1507
+}

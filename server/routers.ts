@@ -5151,6 +5151,8 @@ ${answerTextContent}
                   totalQuestions: allPdfQuestions.length,
                   status: "published" as const,
                   createdBy: ctx.user.id,
+                  accessType: pdf.accessType || "free" as const, // 繼承 PDF 的付費設定
+                  requiredCredits: pdf.pointsRequired || 0, // 繼承 PDF 的點數要求
                 };
                 
                 const examId = await db.createPracticeExam(examData);
@@ -5751,6 +5753,8 @@ ${pdf.extractedContent.substring(0, 3000)}
                   totalQuestions: allPdfQuestions.length,
                   status: "published" as const,
                   createdBy: ctx.user.id,
+                  accessType: pdf.accessType || "free" as const, // 繼承 PDF 的付費設定
+                  requiredCredits: pdf.pointsRequired || 0, // 繼承 PDF 的點數要求
                 };
                 
                 const examId = await db.createPracticeExam(examData);
