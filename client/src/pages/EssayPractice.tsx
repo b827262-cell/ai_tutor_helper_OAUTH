@@ -13,6 +13,7 @@ export default function EssayPractice() {
   const [currentQuestion, setCurrentQuestion] = useState<any>(null);
   const [gradingResult, setGradingResult] = useState<any>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [showStandardAnswer, setShowStandardAnswer] = useState(false);
 
   // 獲取隨機題目
   const { data: questionData, refetch: fetchQuestion, isLoading: isLoadingQuestion, error: questionError } = trpc.essayGrading.getRandomQuestion.useQuery(
@@ -52,6 +53,7 @@ export default function EssayPractice() {
   });
 
   const handleGetQuestion = () => {
+    setShowStandardAnswer(false);
     fetchQuestion();
   };
 
@@ -78,6 +80,7 @@ export default function EssayPractice() {
   const handleRetry = () => {
     setStudentAnswer("");
     setGradingResult(null);
+    setShowStandardAnswer(false);
   };
 
   const getGradeColor = (grade: string) => {
@@ -274,10 +277,31 @@ export default function EssayPractice() {
 
               {/* 標準答案參考 */}
               <div>
-                <h3 className="font-semibold mb-2">標準答案參考</h3>
-                <div className="p-4 bg-muted rounded-lg">
-                  <p className="whitespace-pre-wrap">{currentQuestion.standardAnswer}</p>
-                </div>
+                {!showStandardAnswer ? (
+                  <Button
+                    onClick={() => setShowStandardAnswer(true)}
+                    variant="outline"
+                    className="w-full"
+                  >
+                    查看標準答案
+                  </Button>
+                ) : (
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <h3 className="font-semibold">標準答案參考</h3>
+                      <Button
+                        onClick={() => setShowStandardAnswer(false)}
+                        variant="ghost"
+                        size="sm"
+                      >
+                        隱藏
+                      </Button>
+                    </div>
+                    <div className="p-4 bg-muted rounded-lg">
+                      <p className="whitespace-pre-wrap">{currentQuestion.standardAnswer}</p>
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* 操作按鈕 */}

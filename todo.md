@@ -7766,8 +7766,16 @@ CREATE TABLE essay_gradings (
 在 EssayPractice.tsx 的批改結果區域，添加一個「查看標準答案」按鈕，點擊後展開顯示標準答案。
 
 ### 實作步驟
-- [ ] 在 EssayPractice.tsx 中添加「查看標準答案」按鈕
-- [ ] 添加狀態控制標準答案的顯示/隱藏
-- [ ] 設計標準答案的顯示樣式（使用 Card 或 Alert 組件）
-- [ ] 測試功能是否正常
-- [ ] 保存 checkpoint
+- [x] 在 EssayPractice.tsx 中添加「查看標準答案」按鈕
+- [x] 添加 showStandardAnswer 狀態控制標準答案的顯示/隱藏
+- [x] 設計標準答案的顯示樣式（使用 bg-muted 背景）
+- [x] 添加「隱藏」按鈕可以收起標準答案
+- [x] 修改 handleRetry 和 handleGetQuestion 函數，重置 showStandardAnswer 狀態
+- [x] 測試功能是否正常
+- [x] 保存 checkpoint
+
+**測試結果：**
+- ✅ 批改結果顯示後，預設隱藏標準答案
+- ✅ 顯示「查看標準答案」按鈕，點擊後展開標準答案
+- ✅ 標準答案展開後，顯示「隱藏」按鈕，點擊後收起標準答案
+- ✅ 點擊「重新作答此題」或「練習下一題」時，標準答案自動隱藏
