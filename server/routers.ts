@@ -1175,11 +1175,13 @@ export const appRouter = router({
               }
               
               // 搜尋相似問題
+              // 對於 general 類型，不使用 contextId 過濾，以便在不同對話中也能命中快取
+              const useContextId = cacheCategory !== "general";
               cacheHit = await searchSimilarQuestion(
                 input.content,
                 cacheCategory,
                 conversation.type,
-                conversation.id.toString()
+                useContextId ? conversation.id.toString() : undefined
               );
               
               if (cacheHit) {
@@ -1497,12 +1499,16 @@ export const appRouter = router({
             // 移除版本標記後再保存到快取
             const cleanAnswer = aiResponse.replace(versionTag, '').trim();
             
+            // 對於 general 類型，不儲存 contextId，以便在不同對話中也能命中快取
+            const useContextId = cacheCategory !== "general";
             await saveToCache(
               input.content,
               cleanAnswer,
               cacheCategory,
               conversation.type,
-              conversation.id.toString()
+              useContextId ? conversation.id.toString() : undefined,
+              3, // qualityScore
+              ctx.user.id // createdBy
             );
             
             console.log(`[QA Cache] 新問答已保存到快取系統`);
