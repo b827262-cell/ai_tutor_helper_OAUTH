@@ -7193,3 +7193,24 @@ WHERE title = '115年 初等考試試題 - 國文';
 - [x] 修復 schema.ts 中的欄位名稱映射（hit_count, tokens_saved, 等）
 - [x] 重啟開發伺服器並驗證修復
 - [ ] 保存 checkpoint
+
+
+---
+
+## 🔥🔥🔥 緊急修復（2026-02-24）
+
+### /admin/token-stats 頁面 API 調用錯誤
+
+**錯誤描述：**
+- 錯誤 1：獲取每日 Token 趨勢失敗
+- 錯誤 2：獲取快取命中率趨勢失敗
+- 錯誤 3：獲取功能統計失敗
+
+**修復步驟：**
+- [x] 檢查 TokenStats.tsx 頁面的 API 調用
+- [x] 檢查後端 tokenStats router 的實現
+- [x] 修復 getDailyTrend 的 GROUP BY 問題（使用原始 SQL）
+- [x] 修復 getCacheHitTrend 的 GROUP BY 問題（使用原始 SQL）
+- [x] 修復 getByFeature 的 type 欄位不存在問題（改用 subject 欄位）
+- [x] 重啟開發伺服器並驗證修復
+- [ ] 保存 checkpoint

@@ -11612,18 +11612,18 @@ ${contentSummary}`;
           const startDate = new Date();
           startDate.setDate(startDate.getDate() - input.days);
 
-          // 查詢每日 Token 使用量
-          const dailyStats = await database
-            .select({
-              date: sql<string>`DATE(${userUsageStats.date})`,
-              totalTokens: sql<number>`sum(${userUsageStats.totalTokens})`,
-              inputTokens: sql<number>`sum(${userUsageStats.inputTokens})`,
-              outputTokens: sql<number>`sum(${userUsageStats.outputTokens})`,
-            })
-            .from(userUsageStats)
-            .where(sql`${userUsageStats.date} >= ${startDate.toISOString()}`)
-            .groupBy(sql`DATE(${userUsageStats.date})`)
-            .orderBy(sql`DATE(${userUsageStats.date})`);
+          // 查詢每日 Token 使用量（使用原始 SQL）
+          const dailyStats = await database.execute(sql`
+            SELECT 
+              DATE(date) as date,
+              SUM(totalTokens) as totalTokens,
+              SUM(inputTokens) as inputTokens,
+              SUM(outputTokens) as outputTokens
+            FROM user_usage_stats
+            WHERE date >= ${startDate.toISOString()}
+            GROUP BY DATE(date)
+            ORDER BY DATE(date)
+          `);
 
           return {
             success: true,
@@ -11665,17 +11665,17 @@ ${contentSummary}`;
           const startDate = new Date();
           startDate.setDate(startDate.getDate() - input.days);
 
-          // 查詢每日快取命中次數（根據 updatedAt 欄位）
-          const dailyCacheHits = await database
-            .select({
-              date: sql<string>`DATE(${qaCache.updatedAt})`,
-              cacheHits: sql<number>`count(*)`,
-              tokensSaved: sql<number>`sum(${qaCache.tokensSaved})`,
-            })
-            .from(qaCache)
-            .where(sql`${qaCache.updatedAt} >= ${startDate.toISOString()}`)
-            .groupBy(sql`DATE(${qaCache.updatedAt})`)
-            .orderBy(sql`DATE(${qaCache.updatedAt})`);
+          // 查詢每日快取命中次數（使用原始 SQL）
+          const dailyCacheHits = await database.execute(sql`
+            SELECT 
+              DATE(updated_at) as date,
+              COUNT(*) as cacheHits,
+              SUM(tokens_saved) as tokensSaved
+            FROM qa_cache
+            WHERE updated_at >= ${startDate.toISOString()}
+            GROUP BY DATE(updated_at)
+            ORDER BY DATE(updated_at)
+          `);
 
           return {
             success: true,
@@ -11710,29 +11710,20 @@ ${contentSummary}`;
         }
 
         try {
-          // 查詢不同類型的對話 Token 使用量
+          // 查詢不同主題的對話數量
           const conversationStats = await database
             .select({
-              type: conversations.type,
+              subject: conversations.subject,
               conversationCount: sql<number>`count(distinct ${conversations.id})`,
-              // 注意：這裡需要 join userUsageStats 表來獲取 Token 使用量
-              // 但由於 userUsageStats 是按用戶和日期記錄的，無法直接關聯
-              // 這裡先返回對話數量，實際 Token 使用量需要在對話記錄中追蹤
             })
             .from(conversations)
-            .groupBy(conversations.type);
+            .where(sql`${conversations.subject} IS NOT NULL`)
+            .groupBy(conversations.subject);
 
-          // 轉換類型名稱
-          const featureNames: Record<string, string> = {
-            'practice': '練題專區',
-            'pdf': 'PDF 學習',
-            'knowledge': '知識庫學習',
-            'general': '一般對話',
-          };
-
+          // 轉換主題名稱
           const result = conversationStats.map(stat => ({
-            feature: featureNames[stat.type] || stat.type,
-            conversationCount: stat.conversationCount,
+            feature: stat.subject || '未知主題',
+            conversationCount: stat.conversationCount || 0,
             // TODO: 實際 Token 使用量需要從其他地方獲取
             tokenUsage: 0,
           }));
