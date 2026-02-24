@@ -7173,3 +7173,23 @@ WHERE title = '115年 初等考試試題 - 國文';
 - 減少重複問題，提高學習效率
 - 幫助管理員了解學生的學習痛點
 
+
+
+---
+
+## 🔥🔥🔥 緊急修復（2026-02-24）
+
+### /admin/qa-cache 頁面 API 調用錯誤
+
+**錯誤描述：**
+- 錯誤 1：獲取快取列表失敗
+- 錯誤 2：獲取快取統計失敗
+- 錯誤 3：獲取高頻問題失敗
+
+**修復步驟：**
+- [x] 檢查 QACacheManagement.tsx 頁面的 API 調用
+- [x] 檢查後端 qaCache router 的實現
+- [x] 檢查 frequentQuestions router 的實現
+- [x] 修復 schema.ts 中的欄位名稱映射（hit_count, tokens_saved, 等）
+- [x] 重啟開發伺服器並驗證修復
+- [ ] 保存 checkpoint

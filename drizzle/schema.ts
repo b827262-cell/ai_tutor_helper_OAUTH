@@ -1486,18 +1486,18 @@ export const wrongQuestions = mysqlTable("wrong_questions", {
 export const qaCache = mysqlTable("qa_cache", {
 	id: int().autoincrement().notNull(),
 	question: text().notNull(),
-	questionEmbedding: json(), // 存儲問題的向量
+	questionEmbedding: json('question_embedding'), // 存儲問題的向量
 	answer: text().notNull(),
 	category: mysqlEnum(['exam', 'knowledge', 'learning_material', 'chapter', 'general']).notNull(),
-	contextType: varchar({ length: 50 }), // 上下文類型（如 'question_id', 'pdf_id', 'chapter_id'）
-	contextId: varchar({ length: 255 }), // 上下文 ID
-	qualityScore: int().default(3), // 答案品質評分（1-5）
-	hitCount: int().default(0).notNull(), // 快取命中次數
-	tokensSaved: int().default(0).notNull(), // 累計節省的 tokens
-	createdBy: int(), // 創建者 ID（可能是系統自動生成）
-	createdAt: timestamp({ mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
-	updatedAt: timestamp({ mode: 'string' }).defaultNow().onUpdateNow().notNull(),
-	lastHitAt: timestamp({ mode: 'string' }), // 最後命中時間
+	contextType: varchar('context_type', { length: 50 }), // 上下文類型（如 'question_id', 'pdf_id', 'chapter_id'）
+	contextId: varchar('context_id', { length: 255 }), // 上下文 ID
+	qualityScore: int('quality_score').default(3), // 答案品質評分（1-5）
+	hitCount: int('hit_count').default(0).notNull(), // 快取命中次數
+	tokensSaved: int('tokens_saved').default(0).notNull(), // 累計節省的 tokens
+	createdBy: int('created_by'), // 創建者 ID（可能是系統自動生成）
+	createdAt: timestamp('created_at', { mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
+	updatedAt: timestamp('updated_at', { mode: 'string' }).defaultNow().onUpdateNow().notNull(),
+	lastHitAt: timestamp('last_hit_at', { mode: 'string' }), // 最後命中時間
 },
 (table) => [
 	index("category_idx").on(table.category),

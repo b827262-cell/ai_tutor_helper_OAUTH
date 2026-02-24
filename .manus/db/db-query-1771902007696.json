@@ -1,0 +1,52 @@
+{
+  "query": "SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'qa_cache' AND TABLE_SCHEMA = DATABASE();",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'qa_cache' AND TABLE_SCHEMA = DATABASE();",
+  "rows": [
+    {
+      "COLUMN_NAME": "id"
+    },
+    {
+      "COLUMN_NAME": "question"
+    },
+    {
+      "COLUMN_NAME": "question_embedding"
+    },
+    {
+      "COLUMN_NAME": "answer"
+    },
+    {
+      "COLUMN_NAME": "category"
+    },
+    {
+      "COLUMN_NAME": "context_type"
+    },
+    {
+      "COLUMN_NAME": "context_id"
+    },
+    {
+      "COLUMN_NAME": "quality_score"
+    },
+    {
+      "COLUMN_NAME": "hit_count"
+    },
+    {
+      "COLUMN_NAME": "tokens_saved"
+    },
+    {
+      "COLUMN_NAME": "created_by"
+    },
+    {
+      "COLUMN_NAME": "created_at"
+    },
+    {
+      "COLUMN_NAME": "updated_at"
+    },
+    {
+      "COLUMN_NAME": "last_hit_at"
+    }
+  ],
+  "messages": [],
+  "stdout": "COLUMN_NAME\nid\nquestion\nquestion_embedding\nanswer\ncategory\ncontext_type\ncontext_id\nquality_score\nhit_count\ntokens_saved\ncreated_by\ncreated_at\nupdated_at\nlast_hit_at\n",
+  "stderr": "",
+  "execution_time_ms": 1587
+}
