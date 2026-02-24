@@ -585,6 +585,7 @@ export default function QACacheManagement() {
                   setEditingCache(editingCache ? { ...editingCache, answer: e.target.value } : null)
                 }
                 rows={8}
+                className="max-h-[300px] overflow-y-auto resize-none"
               />
             </div>
           </div>
@@ -756,8 +757,7 @@ export default function QACacheManagement() {
                 rows={5}
                 className="mt-1"
               />
-            </div>
-            <div>
+            </div>            <div>
               <Label htmlFor="new-answer">答案</Label>
               <Textarea
                 id="new-answer"
@@ -765,7 +765,7 @@ export default function QACacheManagement() {
                 value={newAnswer}
                 onChange={(e) => setNewAnswer(e.target.value)}
                 rows={8}
-                className="mt-1"
+                className="max-h-[300px] overflow-y-auto resize-none mt-1"
               />
             </div>
             <div>
