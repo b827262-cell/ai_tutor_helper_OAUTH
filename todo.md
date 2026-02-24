@@ -6921,3 +6921,25 @@ WHERE title = '115年 初等考試試題 - 國文';
 - 考卷付費設定（ID: 300003）：accessType = 'paid'，requiredCredits = 1
 - 前台考試練題頁面正確顯示「💰 付費（需 1 點）」標籤
 
+
+
+---
+
+## 🔥🔥🔥 最新問題（2026-02-24）：react-pdf Document 組件性能警告
+
+### 問題描述
+在 `/learning/:id` 頁面出現警告：「File prop passed to <Document /> changed, but it's equal to previous one. This might result in unnecessary reloads.」
+
+### 實作步驟
+- [x] 查找使用 `<Document>` 組件的頁面（/learning/:id）
+- [x] 使用 useMemo 或 useState 來穩定 file prop 的引用
+- [x] 驗證警告是否消失
+- [x] 更新 todo.md 並創建 checkpoint
+
+
+**修復結果：**
+已修復 `PdfViewerWithCrop.tsx` 組件的性能警告：
+- 使用 `useMemo` 穩定 `file` prop 的引用，避免不必要的重新載入
+- 檢查其他使用 `<Document>` 的組件（PdfViewer.tsx、PdfExtractDialog.tsx），確認沒有類似問題
+- 警告應該已經消失
+

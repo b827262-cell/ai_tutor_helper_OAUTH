@@ -54,6 +54,15 @@ export default function PdfViewerWithCrop({
   const setScale = onScaleChange || setInternalScale;
   const containerRef = useRef<HTMLDivElement>(null);
 
+  // 使用 useMemo 穩定 file prop 的引用
+  const fileConfig = useMemo(() => ({
+    url: url,
+    httpHeaders: {
+      'Access-Control-Allow-Origin': '*',
+    },
+    withCredentials: false,
+  }), [url]);
+
   // PDF 載入成功
   function onDocumentLoadSuccess({ numPages }: { numPages: number }) {
     setNumPages(numPages);
@@ -255,13 +264,7 @@ export default function PdfViewerWithCrop({
         {!error && (
           <div className="flex justify-center p-4">
             <Document
-              file={{
-                url: url,
-                httpHeaders: {
-                  'Access-Control-Allow-Origin': '*',
-                },
-                withCredentials: false,
-              }}
+              file={fileConfig}
               onLoadSuccess={onDocumentLoadSuccess}
               onLoadError={onDocumentLoadError}
               loading={
