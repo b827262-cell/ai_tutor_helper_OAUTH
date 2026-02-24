@@ -156,6 +156,8 @@ export async function searchSimilarQuestion(
           similarity,
           cacheId: record.id,
           hitCount: record.hitCount || 0, // 當前命中次數
+          userId: record.userId, // 原始提問用戶 ID
+          createdAt: record.createdAt, // 原始提問時間
         };
       }
     }

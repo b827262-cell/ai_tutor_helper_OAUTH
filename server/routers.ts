@@ -1185,10 +1185,19 @@ export const appRouter = router({
               if (cacheHit) {
                 console.log(`[QA Cache] 快取命中！相似度: ${cacheHit.similarity.toFixed(4)}, 快取 ID: ${cacheHit.cacheId}, 命中次數: ${cacheHit.hitCount}`);
                 
-                // 添加高頻問題提示（命中次數 >= 3 時顯示）
-                const hitCountMessage = cacheHit.hitCount >= 3 
-                  ? `\n\n💡 **這題已有 ${cacheHit.hitCount + 1} 人問過，是很多同學的共同問題！**\n\n` 
-                  : '';
+                // 區分同一用戶和多人提問
+                let hitCountMessage = '';
+                const isSameUser = cacheHit.userId === ctx.user.id;
+                
+                if (isSameUser) {
+                  // 同一用戶重複提問：立即提示
+                  const daysSince = Math.floor((Date.now() - new Date(cacheHit.createdAt).getTime()) / (1000 * 60 * 60 * 24));
+                  const timeText = daysSince === 0 ? '今天' : daysSince === 1 ? '昨天' : `${daysSince} 天前`;
+                  hitCountMessage = `\n\n🔄 **您之前在 ${timeText} 問過類似問題，這是之前的答案：**\n\n`;
+                } else if (cacheHit.hitCount >= 2) {
+                  // 多人提問（hitCount >= 2，因為已經 +1 了）
+                  hitCountMessage = `\n\n💡 **這題已有 ${cacheHit.hitCount + 1} 人問過，是很多同學的共同問題！**\n\n`;
+                }
                 
                 aiResponse = hitCountMessage + cacheHit.answer;
                 usedCache = true;
