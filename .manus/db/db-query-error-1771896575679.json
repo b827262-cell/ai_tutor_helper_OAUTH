@@ -1,0 +1,8 @@
+{
+  "query": "SELECT \n  category,\n  COUNT(*) as total_cache,\n  SUM(hitCount) as total_hits,\n  SUM(tokensSaved) as total_tokens_saved,\n  AVG(qualityScore) as avg_quality_score,\n  MAX(lastHitAt) as last_hit_time\nFROM qa_cache\nGROUP BY category\nORDER BY total_cache DESC;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT \n  category,\n  COUNT(*) as total_cache,\n  SUM(hitCount) as total_hits,\n  SUM(tokensSaved) as total_tokens_saved,\n  AVG(qualityScore) as avg_quality_score,\n  MAX(lastHitAt) as last_hit_time\nFROM qa_cache\nGROUP BY category\nORDER BY total_cache DESC;",
+  "returncode": 1,
+  "logs": [
+    "ERROR 1054 (42S22) at line 1: Unknown column 'hitcount' in 'group statement'"
+  ]
+}
