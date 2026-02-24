@@ -1,0 +1,9 @@
+{
+  "query": "INSERT INTO practice_exams (title, description, category, subject, year, totalQuestions, totalScore, timeLimit, status, accessType, requiredCredits, createdAt, updatedAt)\nVALUES (\n  '高點研究所 - 統計學',\n  '資訊所、商研所、法律所、經濟所、財金所、會計所、政治所',\n  '資訊所、商研所、法律所、經濟所、財金所、會計所、政治所',\n  '統計學',\n  2026,\n  65,\n  325,\n  60,\n  'published',\n  'free',\n  0,\n  NOW(),\n  NOW()\n);",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute INSERT INTO practice_exams (title, description, category, subject, year, totalQuestions, totalScore, timeLimit, status, accessType, requiredCredits, createdAt, updatedAt)\nVALUES (\n  '高點研究所 - 統計學',\n  '資訊所、商研所、法律所、經濟所、財金所、會計所、政治所',\n  '資訊所、商研所、法律所、經濟所、財金所、會計所、政治所',\n  '統計學',\n  2026,\n  65,\n  325,\n  60,\n  'published',\n  'free',\n  0,\n  NOW(),\n  NOW()\n);",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1587
+}
