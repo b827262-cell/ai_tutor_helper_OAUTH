@@ -50,30 +50,10 @@ async function getSimilarityThreshold(): Promise<number> {
  * 生成問題的 Embedding 向量
  */
 async function generateEmbedding(text: string): Promise<number[]> {
-  try {
-    // 使用 OpenAI Embedding API
-    const response = await fetch("https://api.openai.com/v1/embeddings", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Authorization": `Bearer ${process.env.OPENAI_API_KEY || process.env.BUILT_IN_FORGE_API_KEY}`,
-      },
-      body: JSON.stringify({
-        model: "text-embedding-3-small",
-        input: text,
-      }),
-    });
-
-    if (!response.ok) {
-      throw new Error(`Embedding API error: ${response.statusText}`);
-    }
-
-    const data = await response.json();
-    return data.data[0].embedding;
-  } catch (error) {
-    console.error("Failed to generate embedding:", error);
-    throw error;
-  }
+  // 暫時停用 Embedding 功能，返回空向量（避免 API 錯誤）
+  // TODO: 後續配置正確的 Embedding API 以啟用語義搜尋功能
+  console.warn("[generateEmbedding] Embedding 功能已暫時停用，使用空向量");
+  return new Array(EMBEDDING_DIMENSION).fill(0);
 }
 
 /**

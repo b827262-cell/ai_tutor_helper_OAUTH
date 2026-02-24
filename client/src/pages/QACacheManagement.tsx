@@ -191,6 +191,94 @@ export default function QACacheManagement() {
     }
   };
 
+  const handleCsvUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      try {
+        const text = e.target?.result as string;
+        const lines = text.trim().split("\n");
+        const items: Array<{ question: string; answer: string; category: string }> = [];
+        
+        const startIndex = lines[0].includes("問題") || lines[0].includes("question") ? 1 : 0;
+        
+        for (let i = startIndex; i < lines.length; i++) {
+          const line = lines[i].trim();
+          if (!line) continue;
+          
+          const parts = line.split(",").map(p => p.trim());
+          if (parts.length >= 2) {
+            items.push({
+              question: parts[0],
+              answer: parts[1],
+              category: parts[2] || "general",
+            });
+          }
+        }
+        
+        if (items.length === 0) {
+          toast.error("無法解析 CSV 檔案，請確認格式正確");
+          return;
+        }
+        
+        toast.info(`正在匯入 ${items.length} 筆資料...`);
+        batchImportMutation.mutate({ items });
+      } catch (error) {
+        toast.error("讀取 CSV 檔案失敗");
+      }
+    };
+    reader.readAsText(file);
+    event.target.value = "";
+  };
+
+  const handlePdfUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    try {
+      toast.info("正在讀取 PDF 檔案...");
+      
+      const reader = new FileReader();
+      reader.onload = async (e) => {
+        try {
+          const arrayBuffer = e.target?.result as ArrayBuffer;
+          const base64 = btoa(
+            new Uint8Array(arrayBuffer).reduce(
+              (data, byte) => data + String.fromCharCode(byte),
+              ""
+            )
+          );
+          
+          toast.info("正在拆解 PDF 中的申論題...");
+          
+          const result = await trpc.qaCacheAdmin.extractFromPdf.mutate({
+            pdfBase64: base64,
+            category: "申論題",
+          });
+          
+          if (result.success) {
+            toast.success(`已成功匯入 ${result.count} 題申論題到快取系統`);
+            utils.qaCacheAdmin.list.invalidate();
+            utils.qaCacheAdmin.getStats.invalidate();
+          } else {
+            toast.error("拆解 PDF 失敗");
+          }
+        } catch (error) {
+          console.error("PDF extraction error:", error);
+          toast.error("拆解 PDF 失敗，請稍後再試");
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    } catch (error) {
+      console.error("PDF upload error:", error);
+      toast.error("讀取 PDF 失敗，請稍後再試");
+    }
+    
+    event.target.value = "";
+  };
+
   return (
     <div className="container mx-auto py-8 space-y-6">
       <div className="flex items-center justify-between">
@@ -295,8 +383,28 @@ export default function QACacheManagement() {
               </SelectContent>
             </Select>
             <Button variant="outline" onClick={() => setImportDialogOpen(true)}>
-              批量導入
+              手動輸入
             </Button>
+            <Button variant="outline" onClick={() => document.getElementById('csv-upload')?.click()}>
+              CSV 上傳
+            </Button>
+            <Button variant="outline" onClick={() => document.getElementById('pdf-upload')?.click()}>
+              PDF 上傳
+            </Button>
+            <input
+              id="csv-upload"
+              type="file"
+              accept=".csv"
+              className="hidden"
+              onChange={handleCsvUpload}
+            />
+            <input
+              id="pdf-upload"
+              type="file"
+              accept=".pdf"
+              className="hidden"
+              onChange={handlePdfUpload}
+            />
             {selectedIds.length > 0 && (
               <Button variant="destructive" onClick={handleBatchDelete}>
                 <Trash2 className="h-4 w-4 mr-2" />

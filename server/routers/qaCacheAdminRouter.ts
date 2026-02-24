@@ -114,13 +114,29 @@ export const qaCacheAdminRouter = router({
    */
   extractFromPdf: adminProcedure
     .input(z.object({
-      pdfPath: z.string(),
+      pdfPath: z.string().optional(),
+      pdfBase64: z.string().optional(),
       category: z.string().default("申論題"),
     }))
     .mutation(async ({ input, ctx }) => {
-      // 1. 讀取 PDF 內容
-      const pdfBuffer = fs.readFileSync(input.pdfPath);
-      const pdfText = await parsePdf(pdfBuffer);
+      try {
+        console.log("[extractFromPdf] 開始拆解 PDF");
+        
+        // 1. 讀取 PDF 內容
+        let pdfBuffer: Buffer;
+        if (input.pdfBase64) {
+          console.log("[extractFromPdf] 使用 Base64 轉換 PDF");
+          pdfBuffer = Buffer.from(input.pdfBase64, "base64");
+        } else if (input.pdfPath) {
+          console.log("[extractFromPdf] 從檔案路徑讀取 PDF");
+          pdfBuffer = fs.readFileSync(input.pdfPath);
+        } else {
+          throw new Error("必須提供 pdfPath 或 pdfBase64");
+        }
+        
+        console.log("[extractFromPdf] 解析 PDF 內容");
+        const pdfText = await parsePdf(pdfBuffer);
+        console.log("[extractFromPdf] PDF 內容長度:", pdfText.length);
 
       // 2. 使用 LLM 提取題目和答案
       const extractionPrompt = `
@@ -193,12 +209,15 @@ ${pdfText}
       // 3. 將提取的題目和答案儲存到快取系統
       const savedIds: number[] = [];
       for (const q of questions) {
-        const cacheId = await saveToCache({
-          question: q.question,
-          answer: q.answer,
-          category: input.category,
-          createdBy: ctx.user.id,
-        });
+        const cacheId = await saveToCache(
+          q.question,
+          q.answer,
+          input.category as any, // 類型轉換
+          undefined, // contextType
+          undefined, // contextId
+          3, // qualityScore
+          ctx.user.id // createdBy
+        );
         savedIds.push(cacheId);
       }
 
@@ -207,6 +226,10 @@ ${pdfText}
         count: savedIds.length,
         cacheIds: savedIds,
       };
+      } catch (error) {
+        console.error("[extractFromPdf] 錯誤:", error);
+        throw error;
+      }
     }),
 
   /**
@@ -292,12 +315,15 @@ ${pdfText}
       
       for (const item of input.items) {
         try {
-          await saveToCache({
-            question: item.question,
-            answer: item.answer,
-            category: item.category || "申論題",
-            createdBy: ctx.user.id,
-          });
+          await saveToCache(
+            item.question,
+            item.answer,
+            (item.category as any) || "general",
+            undefined,
+            undefined,
+            3,
+            ctx.user.id
+          );
           successCount++;
         } catch (error) {
           console.error("Failed to import item:", error);

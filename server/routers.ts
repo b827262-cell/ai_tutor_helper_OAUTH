@@ -14,6 +14,7 @@ import { getDb } from "./db";
 import { lawBookmarks, lawQuizMistakes, examQuestions, practiceExams, questionBank, examPurchases, users, qaCache, userUsageStats, conversations } from "../drizzle/schema";
 import { and, eq, desc, asc, sql, inArray } from "drizzle-orm";
 import { generateResponse, solveQuestion, checkOllamaHealth, chatWithOllama } from "./ollama";
+import { saveToCache } from "./qaCacheService";
 
 import { extractTextFromImageBuffer, processUploadedFile } from "./fileProcessor";
 import { storagePut } from "./storage";
@@ -4749,7 +4750,58 @@ ${answerTextContent}
 
         await db.batchSaveQuestions(questionsWithCreator);
 
-        return { success: true, count: input.questions.length };
+        // 自動同步題目到快取系統
+        let syncedCount = 0;
+        let syncFailedCount = 0;
+        
+        for (const q of input.questions) {
+          // 同步所有有完整答案和解析的題目（選擇題或申論題）
+          const hasAnswer = q.correctAnswer && q.correctAnswer.length > 0;
+          const hasExplanation = q.explanation && q.explanation.length > 10;
+          
+          if (hasAnswer && hasExplanation) {
+            try {
+              // 組合完整的問題（題目 + 選項）
+              let fullQuestion = q.question;
+              if (q.options && Array.isArray(q.options)) {
+                fullQuestion += "\n\n選項：\n" + q.options.map((opt: any, idx: number) => 
+                  `${String.fromCharCode(65 + idx)}. ${opt}`
+                ).join("\n");
+              }
+              
+              // 組合完整的答案（正確答案 + 解析）
+              let fullAnswer = `正確答案：${q.correctAnswer}`;
+              if (q.explanation) {
+                fullAnswer += `\n\n解析：\n${q.explanation}`;
+              }
+              
+              await saveToCache(
+                fullQuestion,
+                fullAnswer,
+                "exam", // 快取類別：考試類型
+                undefined, // contextType
+                undefined, // contextId
+                3, // qualityScore
+                ctx.user.id // createdBy
+              );
+              syncedCount++;
+              console.log(`[同步到快取] 成功: ${q.question.substring(0, 30)}...`);
+            } catch (error) {
+              syncFailedCount++;
+              console.error(`[同步到快取] 失敗: ${q.question.substring(0, 30)}...`, error);
+              // 同步失敗不影響題目儲存，只記錄日誌
+            }
+          }
+        }
+
+        console.log(`[題目儲存] 總共 ${input.questions.length} 題，同步到快取 ${syncedCount} 題，失敗 ${syncFailedCount} 題`);
+
+        return { 
+          success: true, 
+          count: input.questions.length,
+          syncedToCache: syncedCount,
+          syncFailed: syncFailedCount
+        };
       }),
 
     // 獲取題目列表（根據學生身分篩選）
