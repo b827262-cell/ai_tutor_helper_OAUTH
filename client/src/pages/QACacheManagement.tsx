@@ -45,6 +45,17 @@ export default function QACacheManagement() {
   } | null>(null);
   const [importDialogOpen, setImportDialogOpen] = useState(false);
   const [importData, setImportData] = useState("");
+  const [pdfPreviewOpen, setPdfPreviewOpen] = useState(false);
+  const [extractedQuestions, setExtractedQuestions] = useState<Array<{
+    question: string;
+    answer: string;
+    analysis?: string;
+    reference?: string;
+  }>>([]);
+  const [addCacheDialogOpen, setAddCacheDialogOpen] = useState(false);
+  const [newQuestion, setNewQuestion] = useState("");
+  const [newAnswer, setNewAnswer] = useState("");
+  const [newCategory, setNewCategory] = useState("exam");
 
   const utils = trpc.useUtils();
 
@@ -115,6 +126,22 @@ export default function QACacheManagement() {
     },
   });
 
+  // 新增快取
+  const createMutation = trpc.qaCacheAdmin.create.useMutation({
+    onSuccess: () => {
+      toast.success("快取新增成功");
+      setAddCacheDialogOpen(false);
+      setNewQuestion("");
+      setNewAnswer("");
+      setNewCategory("exam");
+      utils.qaCacheAdmin.list.invalidate();
+      utils.qaCacheAdmin.getStats.invalidate();
+    },
+    onError: (error) => {
+      toast.error(`新增失敗：${error.message}`);
+    },
+  });
+
   const handleEdit = (cache: { id: number; question: string; answer: string }) => {
     setEditingCache(cache);
   };
@@ -141,6 +168,18 @@ export default function QACacheManagement() {
       id: editingCache.id,
       question: editingCache.question,
       answer: editingCache.answer,
+    });
+  };
+
+  const handleAddCache = () => {
+    if (!newQuestion.trim() || !newAnswer.trim()) {
+      toast.error("請填寫題目和答案");
+      return;
+    }
+    createMutation.mutate({
+      question: newQuestion.trim(),
+      answer: newAnswer.trim(),
+      category: newCategory as any,
     });
   };
 
@@ -258,10 +297,10 @@ export default function QACacheManagement() {
             category: "申論題",
           });
           
-          if (result.success) {
-            toast.success(`已成功匯入 ${result.count} 題申論題到快取系統`);
-            utils.qaCacheAdmin.list.invalidate();
-            utils.qaCacheAdmin.getStats.invalidate();
+          if (result.success && result.questions) {
+            toast.success(`已成功拆解 ${result.questions.length} 題申論題`);
+            setExtractedQuestions(result.questions);
+            setPdfPreviewOpen(true);
           } else {
             toast.error("拆解 PDF 失敗");
           }
@@ -382,6 +421,9 @@ export default function QACacheManagement() {
                 <SelectItem value="asc">升序</SelectItem>
               </SelectContent>
             </Select>
+            <Button onClick={() => setAddCacheDialogOpen(true)}>
+              新增快取
+            </Button>
             <Button variant="outline" onClick={() => setImportDialogOpen(true)}>
               手動輸入
             </Button>
@@ -580,6 +622,176 @@ export default function QACacheManagement() {
             </Button>
             <Button onClick={handleImport} disabled={batchImportMutation.isPending}>
               {batchImportMutation.isPending ? "導入中..." : "導入"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* PDF 拆解預覽對話框 */}
+      <Dialog open={pdfPreviewOpen} onOpenChange={setPdfPreviewOpen}>
+        <DialogContent className="max-w-4xl max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>PDF 拆解結果預覽</DialogTitle>
+            <DialogDescription>
+              已成功拆解 {extractedQuestions.length} 題申論題，請確認後儲存到快取系統
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 mt-4">
+            {extractedQuestions.map((q, index) => (
+              <Card key={index}>
+                <CardHeader>
+                  <CardTitle className="text-lg flex items-center justify-between">
+                    <span>第 {index + 1} 題</span>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => {
+                        const newQuestions = extractedQuestions.filter((_, i) => i !== index);
+                        setExtractedQuestions(newQuestions);
+                        if (newQuestions.length === 0) {
+                          setPdfPreviewOpen(false);
+                          toast.info("已刪除所有題目");
+                        }
+                      }}
+                    >
+                      <Trash2 className="h-4 w-4 text-destructive" />
+                    </Button>
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  <div>
+                    <Label className="text-sm font-semibold">問題：</Label>
+                    <Textarea
+                      value={q.question}
+                      onChange={(e) => {
+                        const newQuestions = [...extractedQuestions];
+                        newQuestions[index].question = e.target.value;
+                        setExtractedQuestions(newQuestions);
+                      }}
+                      rows={3}
+                      className="mt-1"
+                    />
+                  </div>
+                  <div>
+                    <Label className="text-sm font-semibold">答案：</Label>
+                    <Textarea
+                      value={q.answer}
+                      onChange={(e) => {
+                        const newQuestions = [...extractedQuestions];
+                        newQuestions[index].answer = e.target.value;
+                        setExtractedQuestions(newQuestions);
+                      }}
+                      rows={6}
+                      className="mt-1"
+                    />
+                  </div>
+                  {q.analysis && (
+                    <div>
+                      <Label className="text-sm font-semibold text-muted-foreground">試題評析：</Label>
+                      <p className="text-sm text-muted-foreground mt-1">{q.analysis}</p>
+                    </div>
+                  )}
+                  {q.reference && (
+                    <div>
+                      <Label className="text-sm font-semibold text-muted-foreground">考點命中：</Label>
+                      <p className="text-sm text-muted-foreground mt-1">{q.reference}</p>
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+          <DialogFooter className="mt-6">
+            <Button variant="outline" onClick={() => setPdfPreviewOpen(false)}>
+              取消
+            </Button>
+            <Button
+              onClick={async () => {
+                try {
+                  toast.info(`正在儲存 ${extractedQuestions.length} 題到快取系統...`);
+                  const result = await batchImportMutation.mutateAsync({
+                    items: extractedQuestions.map(q => ({
+                      question: q.question,
+                      answer: q.answer,
+                      category: "申論題",
+                    })),
+                  });
+                  setPdfPreviewOpen(false);
+                  setExtractedQuestions([]);
+                } catch (error) {
+                  console.error("Save error:", error);
+                }
+              }}
+              disabled={batchImportMutation.isPending || extractedQuestions.length === 0}
+            >
+              {batchImportMutation.isPending ? "儲存中..." : `儲存 ${extractedQuestions.length} 題到快取`}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 新增快取對話框 */}
+      <Dialog open={addCacheDialogOpen} onOpenChange={setAddCacheDialogOpen}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>新增快取</DialogTitle>
+            <DialogDescription>
+              請分別輸入或貼上題目和答案，儲存後將直接加入快取系統
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 mt-4">
+            <div>
+              <Label htmlFor="new-question">題目</Label>
+              <Textarea
+                id="new-question"
+                placeholder="請輸入或貼上題目內容..."
+                value={newQuestion}
+                onChange={(e) => setNewQuestion(e.target.value)}
+                rows={5}
+                className="mt-1"
+              />
+            </div>
+            <div>
+              <Label htmlFor="new-answer">答案</Label>
+              <Textarea
+                id="new-answer"
+                placeholder="請輸入或貼上答案內容..."
+                value={newAnswer}
+                onChange={(e) => setNewAnswer(e.target.value)}
+                rows={8}
+                className="mt-1"
+              />
+            </div>
+            <div>
+              <Label htmlFor="new-category">分類（可選）</Label>
+              <Select value={newCategory} onValueChange={setNewCategory}>
+                <SelectTrigger id="new-category" className="mt-1">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="exam">申論題</SelectItem>
+                  <SelectItem value="knowledge">知識點</SelectItem>
+                  <SelectItem value="learning_material">學習材料</SelectItem>
+                  <SelectItem value="chapter">章節內容</SelectItem>
+                  <SelectItem value="general">一般</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <DialogFooter className="mt-6">
+            <Button variant="outline" onClick={() => {
+              setAddCacheDialogOpen(false);
+              setNewQuestion("");
+              setNewAnswer("");
+              setNewCategory("exam");
+            }}>
+              取消
+            </Button>
+            <Button
+              onClick={handleAddCache}
+              disabled={createMutation.isPending || !newQuestion.trim() || !newAnswer.trim()}
+            >
+              {createMutation.isPending ? "儲存中..." : "儲存"}
             </Button>
           </DialogFooter>
         </DialogContent>

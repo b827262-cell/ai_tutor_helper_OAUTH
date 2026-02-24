@@ -2,7 +2,7 @@ import { z } from "zod";
 import { router, adminProcedure } from "../_core/trpc";
 import { invokeLLM } from "../_core/llm-providers";
 import { saveToCache, searchSimilarQuestion, getCacheById, updateCache, deleteCache, getAllCache } from "../qaCacheService";
-import { parsePdf } from "../pdfParser";
+import { parseSimplePdf } from "../simplePdfParser";
 import fs from "fs";
 
 /**
@@ -69,12 +69,15 @@ export const qaCacheAdminRouter = router({
       category: z.string().optional(),
     }))
     .mutation(async ({ input, ctx }) => {
-      const cacheId = await saveToCache({
-        question: input.question,
-        answer: input.answer,
-        category: input.category || "申論題",
-        createdBy: ctx.user.id,
-      });
+      const cacheId = await saveToCache(
+        input.question,
+        input.answer,
+        (input.category || "exam") as any,
+        undefined, // contextType
+        undefined, // contextId
+        3, // qualityScore
+        ctx.user.id // createdBy
+      );
       
       return { success: true, cacheId };
     }),
@@ -134,9 +137,11 @@ export const qaCacheAdminRouter = router({
           throw new Error("必須提供 pdfPath 或 pdfBase64");
         }
         
-        console.log("[extractFromPdf] 解析 PDF 內容");
-        const pdfText = await parsePdf(pdfBuffer);
+        console.log("[extractFromPdf] 解析 PDF 內容（簡化版）");
+        const pdfResult = await parseSimplePdf(pdfBuffer);
+        const pdfText = pdfResult.text;
         console.log("[extractFromPdf] PDF 內容長度:", pdfText.length);
+        console.log("[extractFromPdf] PDF 頁數:", pdfResult.pageCount);
 
       // 2. 使用 LLM 提取題目和答案
       const extractionPrompt = `
@@ -206,25 +211,15 @@ ${pdfText}
       const extractedData = JSON.parse(content);
       const questions = extractedData.questions || [];
 
-      // 3. 將提取的題目和答案儲存到快取系統
-      const savedIds: number[] = [];
-      for (const q of questions) {
-        const cacheId = await saveToCache(
-          q.question,
-          q.answer,
-          input.category as any, // 類型轉換
-          undefined, // contextType
-          undefined, // contextId
-          3, // qualityScore
-          ctx.user.id // createdBy
-        );
-        savedIds.push(cacheId);
-      }
-
+      // 3. 返回拆解結果（不直接儲存，讓前端預覽後再儲存）
       return {
         success: true,
-        count: savedIds.length,
-        cacheIds: savedIds,
+        questions: questions.map(q => ({
+          question: q.question,
+          answer: q.answer,
+          analysis: q.analysis || '',
+          reference: q.reference || '',
+        })),
       };
       } catch (error) {
         console.error("[extractFromPdf] 錯誤:", error);
@@ -337,6 +332,103 @@ ${pdfText}
           failureCount,
         },
       };
+    }),
+
+  /**
+   * 從純文字內容拆解申論題（不直接儲存，返回拆解結果）
+   */
+  extractFromText: adminProcedure
+    .input(z.object({
+      text: z.string().min(10, "內容過短，至少需要10個字元"),
+    }))
+    .mutation(async ({ input }) => {
+      try {
+        const { text } = input;
+        
+        console.log("[extractFromText] 開始拆解純文字內容");
+        console.log("[extractFromText] 內容長度:", text.length);
+        
+        // 使用 LLM 提取題目和答案
+        const extractionPrompt = `
+你是一個專業的申論題拆解助手。請從以下文字內容中提取所有申論題的題目和答案。
+
+**重要規則：**
+1. 只提取申論題（問答題），不要提取選擇題
+2. 每一題必須包含完整的題目和答案
+3. 保持原文的完整性，不要省略或縮減內容
+4. 如果有「試題評析」或「考點命中」，也請一併提取
+
+**輸出格式：**
+請以 JSON 格式輸出，結構如下：
+\`\`\`json
+{
+  "questions": [
+    {
+      "question": "題目內容",
+      "answer": "答案內容"
+    }
+  ]
+}
+\`\`\`
+
+**文字內容：**
+${text}
+`;
+        
+        console.log("[extractFromText] 調用 LLM 拆解問答對");
+        const response = await invokeLLM({
+          messages: [
+            { role: "system", content: "你是一個專業的申論題拆解助手。" },
+            { role: "user", content: extractionPrompt },
+          ],
+          response_format: {
+            type: "json_schema",
+            json_schema: {
+              name: "question_extraction",
+              strict: true,
+              schema: {
+                type: "object",
+                properties: {
+                  questions: {
+                    type: "array",
+                    items: {
+                      type: "object",
+                      properties: {
+                        question: { type: "string", description: "題目內容" },
+                        answer: { type: "string", description: "答案內容" },
+                      },
+                      required: ["question", "answer"],
+                      additionalProperties: false,
+                    },
+                  },
+                },
+                required: ["questions"],
+                additionalProperties: false,
+              },
+            },
+          },
+        });
+        
+        const content = response.choices[0].message.content;
+        if (!content) {
+          throw new Error("LLM 返回空內容");
+        }
+        
+        console.log("[extractFromText] 解析 LLM 返回的 JSON");
+        const result = JSON.parse(content);
+        const questions = result.questions || [];
+        
+        console.log(`[extractFromText] 拆解完成，共 ${questions.length} 題`);
+        
+        return {
+          data: questions,
+        };
+      } catch (error) {
+        console.error("[extractFromText] 拆解失敗:", error);
+        throw new Error(
+          `拆解失敗: ${error instanceof Error ? error.message : "未知錯誤"}`
+        );
+      }
     }),
 
   /**

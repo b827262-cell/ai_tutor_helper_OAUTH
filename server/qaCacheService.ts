@@ -188,10 +188,13 @@ export async function saveToCache(
       questionEmbedding: questionEmbedding as any,
       answer,
       category,
-      contextType,
-      contextId,
-      qualityScore,
-      createdBy,
+      contextType: contextType || null,
+      contextId: contextId || null,
+      qualityScore: qualityScore || 3,
+      hitCount: 0,
+      tokensSaved: 0,
+      createdBy: createdBy || null,
+      lastHitAt: null,
     });
 
     return result[0].insertId;
