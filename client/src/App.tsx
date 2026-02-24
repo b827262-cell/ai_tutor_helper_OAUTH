@@ -73,6 +73,8 @@ import TeacherQuestions from "./pages/teacher/TeacherQuestions";
 import QACacheManagement from "./pages/QACacheManagement";
 import TokenStatsPage from "./pages/TokenStatsPage";
 import QACacheSettings from "./pages/QACacheSettings";
+import QARecordsManagement from "./pages/QARecordsManagement";
+import FrequentQuestions from "./pages/FrequentQuestions";
 import Navbar from "./components/Navbar";
 
 
@@ -142,6 +144,8 @@ function Router() {
       <Route path="/admin/qa-cache" component={QACacheManagement} />
       <Route path="/admin/token-stats" component={TokenStatsPage} />
       <Route path="/admin/qa-cache-settings" component={QACacheSettings} />
+      <Route path="/admin/qa-records" component={QARecordsManagement} />
+      <Route path="/frequent-questions" component={FrequentQuestions} />
       <Route path="/student/learning-materials" component={LearningMaterialsList} />
       <Route path="/student/learning-notes" component={LearningNotes} />
       <Route path="/student/learning-notes/:id" component={LearningNoteDetail} />

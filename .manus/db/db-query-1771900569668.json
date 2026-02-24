@@ -1,0 +1,61 @@
+{
+  "query": "SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'qa_records' AND TABLE_SCHEMA = DATABASE();",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'qa_records' AND TABLE_SCHEMA = DATABASE();",
+  "rows": [
+    {
+      "COLUMN_NAME": "id"
+    },
+    {
+      "COLUMN_NAME": "user_id"
+    },
+    {
+      "COLUMN_NAME": "question_text"
+    },
+    {
+      "COLUMN_NAME": "question_embedding"
+    },
+    {
+      "COLUMN_NAME": "context_type"
+    },
+    {
+      "COLUMN_NAME": "context_id"
+    },
+    {
+      "COLUMN_NAME": "standard_answer_id"
+    },
+    {
+      "COLUMN_NAME": "ai_answer"
+    },
+    {
+      "COLUMN_NAME": "answer_source"
+    },
+    {
+      "COLUMN_NAME": "is_accurate"
+    },
+    {
+      "COLUMN_NAME": "verified_by"
+    },
+    {
+      "COLUMN_NAME": "verified_at"
+    },
+    {
+      "COLUMN_NAME": "admin_notes"
+    },
+    {
+      "COLUMN_NAME": "token_used"
+    },
+    {
+      "COLUMN_NAME": "response_time"
+    },
+    {
+      "COLUMN_NAME": "created_at"
+    },
+    {
+      "COLUMN_NAME": "updated_at"
+    }
+  ],
+  "messages": [],
+  "stdout": "COLUMN_NAME\nid\nuser_id\nquestion_text\nquestion_embedding\ncontext_type\ncontext_id\nstandard_answer_id\nai_answer\nanswer_source\nis_accurate\nverified_by\nverified_at\nadmin_notes\ntoken_used\nresponse_time\ncreated_at\nupdated_at\n",
+  "stderr": "",
+  "execution_time_ms": 1521
+}

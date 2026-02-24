@@ -105,7 +105,7 @@ export async function searchSimilarQuestion(
   category: "exam" | "knowledge" | "learning_material" | "chapter" | "general",
   contextType?: string,
   contextId?: string
-): Promise<{ answer: string; similarity: number; cacheId: number } | null> {
+): Promise<{ answer: string; similarity: number; cacheId: number; hitCount: number } | null> {
   try {
     // 1. 生成問題的 Embedding 向量
     const questionEmbedding = await generateEmbedding(question);
@@ -155,6 +155,7 @@ export async function searchSimilarQuestion(
           answer: record.answer,
           similarity,
           cacheId: record.id,
+          hitCount: record.hitCount || 0, // 當前命中次數
         };
       }
     }

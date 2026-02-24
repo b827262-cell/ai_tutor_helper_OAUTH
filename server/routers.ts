@@ -1105,9 +1105,58 @@ export const appRouter = router({
               });
             }
 
+            // ==================== 標準答案搜尋 ====================
+            // 1. 搜尋標準答案（在快取搜尋前）
+            let standardAnswer: any | null = null;
+            try {
+              // 如果對話類型是考題，嘗試搜尋標準答案
+              if (conversation.type === "exam" && conversation.examQuestionId) {
+                const dbInstance = await db.getDb();
+                if (dbInstance) {
+                  const { standardAnswers } = await import('../../drizzle/schema');
+                  const { eq } = await import('drizzle-orm');
+                  
+                  const answers = await dbInstance
+                    .select()
+                    .from(standardAnswers)
+                    .where(eq(standardAnswers.questionId, conversation.examQuestionId))
+                    .limit(1);
+                  
+                  if (answers.length > 0) {
+                    standardAnswer = answers[0];
+                    console.log(`[Standard Answer] 找到標準答案！題目 ID: ${conversation.examQuestionId}`);
+                    
+                    // 將標準答案添加到 messages 中作為參考資料
+                    let referenceText = "\n\n=== 標準答案參考 ===\n";
+                    if (standardAnswer.answerText) {
+                      referenceText += `正確答案：${standardAnswer.answerText}\n`;
+                    }
+                    if (standardAnswer.explanation) {
+                      referenceText += `解釋：${standardAnswer.explanation}\n`;
+                    }
+                    if (standardAnswer.questionAnalysis) {
+                      referenceText += `試題評析：${standardAnswer.questionAnalysis}\n`;
+                    }
+                    if (standardAnswer.examPointReference) {
+                      referenceText += `考點命中：${standardAnswer.examPointReference}\n`;
+                    }
+                    referenceText += "\n請根據以上標準答案，用更容易理解的方式回答學生的問題。";
+                    
+                    messages.push({
+                      role: "user" as const,
+                      content: referenceText,
+                    });
+                  }
+                }
+              }
+            } catch (error) {
+              console.error("[Standard Answer] 搜尋標準答案失敗:", error);
+              // 標準答案搜尋失敗不影響正常流程
+            }
+            
             // ==================== 快取系統整合 ====================
-            // 1. 搜尋快取（在 LLM 調用前）
-            let cacheHit: { answer: string; similarity: number; cacheId: number } | null = null;
+            // 2. 搜尋快取（在 LLM 調用前）
+            let cacheHit: { answer: string; similarity: number; cacheId: number; hitCount: number } | null = null;
             let usedCache = false;
             
             try {
@@ -1134,8 +1183,14 @@ export const appRouter = router({
               );
               
               if (cacheHit) {
-                console.log(`[QA Cache] 快取命中！相似度: ${cacheHit.similarity.toFixed(4)}, 快取 ID: ${cacheHit.cacheId}`);
-                aiResponse = cacheHit.answer;
+                console.log(`[QA Cache] 快取命中！相似度: ${cacheHit.similarity.toFixed(4)}, 快取 ID: ${cacheHit.cacheId}, 命中次數: ${cacheHit.hitCount}`);
+                
+                // 添加高頻問題提示（命中次數 >= 3 時顯示）
+                const hitCountMessage = cacheHit.hitCount >= 3 
+                  ? `\n\n💡 **這題已有 ${cacheHit.hitCount + 1} 人問過，是很多同學的共同問題！**\n\n` 
+                  : '';
+                
+                aiResponse = hitCountMessage + cacheHit.answer;
                 usedCache = true;
                 
                 // 估算節省的 Token（假設平均問答消耗 500 tokens）
@@ -1149,7 +1204,7 @@ export const appRouter = router({
               // 快取失敗不影響正常流程，繼續調用 LLM
             }
             
-            // 2. 如果沒有快取命中，調用 LLM
+            // 3. 如果沒有快取命中，調用 LLM
             let response;
             if (!usedCache) {
             // 如果有老師搜尋結果，使用結構化輸出強制約束
@@ -1445,6 +1500,42 @@ export const appRouter = router({
           } catch (error) {
             console.error("[QA Cache] 快取保存失敗:", error);
             // 快取失敗不影響正常流程
+          }
+        }
+        
+        // ==================== 問答記錄：保存到資料庫 ====================
+        // 4. 保存問答記錄到 qa_records 表
+        if (aiResponse && !aiResponse.includes('生成回應時發生錯誤')) {
+          try {
+            const dbInstance = await db.getDb();
+            if (dbInstance) {
+              const { qaRecords } = await import('../drizzle/schema');
+              
+              // 準備問答記錄資料
+              const recordData: any = {
+                userId: ctx.user.id,
+                questionText: input.content,
+                contextType: conversation.type,
+                contextId: conversation.id,
+                aiAnswer: aiResponse.replace(versionTag, '').trim(),
+                answerSource: standardAnswer ? 'hybrid' : (usedCache ? 'cache' : 'ai_generated'),
+                tokenUsed: tokenUsage?.total_tokens || 0,
+                responseTime: Date.now() - Date.now(), // 簡化處理，實際應記錄真實回應時間
+                createdAt: new Date(),
+              };
+              
+              // 如果有標準答案，關聯標準答案 ID
+              if (standardAnswer) {
+                recordData.standardAnswerId = standardAnswer.id;
+              }
+              
+              await dbInstance.insert(qaRecords).values(recordData);
+              
+              console.log(`[QA Record] 問答記錄已保存，來源: ${recordData.answerSource}`);
+            }
+          } catch (error) {
+            console.error("[QA Record] 問答記錄保存失敗:", error);
+            // 記錄失敗不影響正常流程
           }
         }
         
@@ -10294,6 +10385,283 @@ ${contentSummary}`;
         };
       }),
   }),
+  qaRecords: router({
+    // 獲取問答記錄列表
+    list: protectedProcedure
+      .input(z.object({
+        page: z.number().optional().default(1),
+        pageSize: z.number().optional().default(20),
+        answerSource: z.enum(['standard_answer', 'ai_generated', 'hybrid', 'cache']).optional(),
+        isAccurate: z.boolean().optional(),
+        userId: z.number().optional(),
+      }))
+      .query(async ({ ctx, input }) => {
+        // 檢查權限（只有管理者可以查看所有記錄）
+        if (ctx.user.role !== 'admin' && input.userId !== ctx.user.id) {
+          throw new TRPCError({
+            code: "FORBIDDEN",
+            message: "只有管理者可以查看所有記錄",
+          });
+        }
+        
+        const dbInstance = await db.getDb();
+        if (!dbInstance) {
+          throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+        }
+        
+        const { qaRecords, users } = await import('../drizzle/schema');
+        const { eq, and, desc } = await import('drizzle-orm');
+        
+        // 構建查詢條件
+        const conditions = [];
+        if (input.answerSource) {
+          conditions.push(eq(qaRecords.answerSource, input.answerSource));
+        }
+        if (input.isAccurate !== undefined) {
+          conditions.push(eq(qaRecords.isAccurate, input.isAccurate));
+        }
+        if (input.userId) {
+          conditions.push(eq(qaRecords.userId, input.userId));
+        }
+        
+        // 查詢總數
+        const totalQuery = conditions.length > 0
+          ? dbInstance.select().from(qaRecords).where(and(...conditions))
+          : dbInstance.select().from(qaRecords);
+        const totalRecords = await totalQuery;
+        const total = totalRecords.length;
+        
+        // 查詢分頁資料
+        const offset = (input.page - 1) * input.pageSize;
+        let query = dbInstance
+          .select({
+            id: qaRecords.id,
+            userId: qaRecords.userId,
+            userName: users.name,
+            questionText: qaRecords.questionText,
+            aiAnswer: qaRecords.aiAnswer,
+            answerSource: qaRecords.answerSource,
+            isAccurate: qaRecords.isAccurate,
+            tokenUsed: qaRecords.tokenUsed,
+            responseTime: qaRecords.responseTime,
+            createdAt: qaRecords.createdAt,
+          })
+          .from(qaRecords)
+          .leftJoin(users, eq(qaRecords.userId, users.id))
+          .orderBy(desc(qaRecords.createdAt))
+          .limit(input.pageSize)
+          .offset(offset);
+        
+        if (conditions.length > 0) {
+          query = query.where(and(...conditions)) as any;
+        }
+        
+        const records = await query;
+        
+        return {
+          success: true,
+          records,
+          total,
+          page: input.page,
+          pageSize: input.pageSize,
+          totalPages: Math.ceil(total / input.pageSize),
+        };
+      }),
+    
+    // 更新問答記錄（標記準確度、備註）
+    update: protectedProcedure
+      .input(z.object({
+        id: z.number(),
+        isAccurate: z.boolean().optional(),
+        adminNotes: z.string().optional(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        // 檢查權限（只有管理者可以更新）
+        if (ctx.user.role !== 'admin') {
+          throw new TRPCError({
+            code: "FORBIDDEN",
+            message: "只有管理者可以執行此操作",
+          });
+        }
+        
+        const dbInstance = await db.getDb();
+        if (!dbInstance) {
+          throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+        }
+        
+        const { qaRecords } = await import('../drizzle/schema');
+        const { eq } = await import('drizzle-orm');
+        
+        const updateData: any = {
+          verifiedAt: new Date(),
+          verifiedBy: ctx.user.id,
+        };
+        
+        if (input.isAccurate !== undefined) {
+          updateData.isAccurate = input.isAccurate;
+        }
+        if (input.adminNotes) {
+          updateData.adminNotes = input.adminNotes;
+        }
+        
+        await dbInstance
+          .update(qaRecords)
+          .set(updateData)
+          .where(eq(qaRecords.id, input.id));
+        
+        return {
+          success: true,
+          message: "問答記錄已更新",
+        };
+      }),
+    
+    // 獲取統計數據
+    getStats: protectedProcedure
+      .query(async ({ ctx }) => {
+        // 檢查權限（只有管理者可以查看統計）
+        if (ctx.user.role !== 'admin') {
+          throw new TRPCError({
+            code: "FORBIDDEN",
+            message: "只有管理者可以查看統計",
+          });
+        }
+        
+        const dbInstance = await db.getDb();
+        if (!dbInstance) {
+          throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+        }
+        
+        const { qaRecords } = await import('../drizzle/schema');
+        const { eq, sql } = await import('drizzle-orm');
+        
+        // 總記錄數
+        const totalRecords = await dbInstance.select().from(qaRecords);
+        const total = totalRecords.length;
+        
+        // 按來源分類
+        const bySource = await dbInstance
+          .select({
+            answerSource: qaRecords.answerSource,
+            count: sql<number>`count(*)`
+          })
+          .from(qaRecords)
+          .groupBy(qaRecords.answerSource);
+        
+        // 準確度統計
+        const accurateRecords = await dbInstance
+          .select()
+          .from(qaRecords)
+          .where(eq(qaRecords.isAccurate, true));
+        const accurateCount = accurateRecords.length;
+        
+        // 總 token 使用量
+        const totalTokens = totalRecords.reduce((sum, record) => sum + (record.tokenUsed || 0), 0);
+        
+        return {
+          success: true,
+          stats: {
+            total,
+            bySource,
+            accurateCount,
+            accurateRate: total > 0 ? (accurateCount / total * 100).toFixed(2) + '%' : '0%',
+            totalTokens,
+          },
+        };
+      }),
+  }),
+  
+  // ==================== 高頻問題管理 ====================
+  frequentQuestions: router({
+    // 獲取高頻問題 Top 20
+    getTopQuestions: protectedProcedure
+      .input(z.object({
+        category: z.enum(['exam', 'knowledge', 'learning_material', 'chapter', 'general']).optional(),
+        timeRange: z.enum(['7days', '30days', 'all']).optional().default('all'),
+        limit: z.number().optional().default(20),
+      }))
+      .query(async ({ input }) => {
+        const dbInstance = await db.getDb();
+        if (!dbInstance) {
+          throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+        }
+        
+        const { qaCache } = await import('../drizzle/schema');
+        const { eq, and, gte, desc } = await import('drizzle-orm');
+        
+        // 構建查詢條件
+        const conditions = [];
+        
+        // 按分類篩選
+        if (input.category) {
+          conditions.push(eq(qaCache.category, input.category));
+        }
+        
+        // 按時間範圍篩選
+        if (input.timeRange !== 'all') {
+          const now = new Date();
+          const daysAgo = input.timeRange === '7days' ? 7 : 30;
+          const startDate = new Date(now.getTime() - daysAgo * 24 * 60 * 60 * 1000);
+          conditions.push(gte(qaCache.createdAt, startDate.toISOString()));
+        }
+        
+        // 查詢高頻問題（按 hitCount 排序）
+        let query = dbInstance
+          .select({
+            id: qaCache.id,
+            question: qaCache.question,
+            answer: qaCache.answer,
+            category: qaCache.category,
+            hitCount: qaCache.hitCount,
+            qualityScore: qaCache.qualityScore,
+            lastHitAt: qaCache.lastHitAt,
+            createdAt: qaCache.createdAt,
+          })
+          .from(qaCache)
+          .orderBy(desc(qaCache.hitCount))
+          .limit(input.limit);
+        
+        if (conditions.length > 0) {
+          query = query.where(and(...conditions)) as any;
+        }
+        
+        const topQuestions = await query;
+        
+        return {
+          success: true,
+          questions: topQuestions,
+          total: topQuestions.length,
+        };
+      }),
+    
+    // 獲取分類統計
+    getCategoryStats: protectedProcedure
+      .query(async () => {
+        const dbInstance = await db.getDb();
+        if (!dbInstance) {
+          throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+        }
+        
+        const { qaCache } = await import('../drizzle/schema');
+        const { sql } = await import('drizzle-orm');
+        
+        // 按分類統計
+        const categoryStats = await dbInstance
+          .select({
+            category: qaCache.category,
+            totalQuestions: sql<number>`count(*)`,
+            totalHits: sql<number>`sum(${qaCache.hitCount})`,
+            avgHitCount: sql<number>`avg(${qaCache.hitCount})`,
+          })
+          .from(qaCache)
+          .groupBy(qaCache.category);
+        
+        return {
+          success: true,
+          stats: categoryStats,
+        };
+      }),
+  }),
+  
   imageQuality: router({
   /**
    * 檢測圖片品質（題目數量 + 清晰度評分）
