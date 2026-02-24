@@ -50,10 +50,42 @@ async function getSimilarityThreshold(): Promise<number> {
  * 生成問題的 Embedding 向量
  */
 async function generateEmbedding(text: string): Promise<number[]> {
-  // 暫時停用 Embedding 功能，返回空向量（避免 API 錯誤）
-  // TODO: 後續配置正確的 Embedding API 以啟用語義搜尋功能
-  console.warn("[generateEmbedding] Embedding 功能已暫時停用，使用空向量");
-  return new Array(EMBEDDING_DIMENSION).fill(0);
+  try {
+    // 使用 OpenAI Embeddings API
+    const { OPENAI_API_KEY } = process.env;
+    if (!OPENAI_API_KEY) {
+      throw new Error("OPENAI_API_KEY 未設定");
+    }
+
+    const response = await fetch("https://api.openai.com/v1/embeddings", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": `Bearer ${OPENAI_API_KEY}`,
+      },
+      body: JSON.stringify({
+        model: "text-embedding-3-small",
+        input: text,
+      }),
+    });
+
+    if (!response.ok) {
+      const errorText = await response.text();
+      console.error("[generateEmbedding] OpenAI API 錯誤:", errorText);
+      throw new Error(`OpenAI API 錯誤: ${response.status} ${errorText}`);
+    }
+
+    const data = await response.json();
+    if (data && data.data && data.data[0] && data.data[0].embedding) {
+      return data.data[0].embedding;
+    }
+
+    console.error("[generateEmbedding] Embedding API 返回格式錯誤");
+    throw new Error("Embedding API 返回格式錯誤");
+  } catch (error) {
+    console.error("[generateEmbedding] 生成 Embedding 失敗:", error);
+    throw error;
+  }
 }
 
 /**
