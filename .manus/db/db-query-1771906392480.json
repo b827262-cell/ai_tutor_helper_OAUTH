@@ -1,0 +1,12 @@
+{
+  "query": "SELECT id, question, LEFT(answer, 50) as answer_preview, category, context_type, context_id, hit_count, created_by, created_at FROM qa_cache ORDER BY id DESC LIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, question, LEFT(answer, 50) as answer_preview, category, context_type, context_id, hit_count, created_by, created_at FROM qa_cache ORDER BY id DESC LIMIT 5;",
+  "rows": [],
+  "messages": [
+    "1\t為何骨骼肌的收縮需要神經刺激，而心肌則不用？\t骨骼肌與心肌在收縮機制上的主要差異在於其對神經刺激的依賴：",
+    "骨骼肌收縮需要神經刺激：骨骼肌需要運動\tgeneral\tNULL\tNULL\t0\t1\t2026-02-24 04:12:33"
+  ],
+  "stdout": "id\tquestion\tanswer_preview\tcategory\tcontext_type\tcontext_id\thit_count\tcreated_by\tcreated_at\n1\t為何骨骼肌的收縮需要神經刺激，而心肌則不用？\t骨骼肌與心肌在收縮機制上的主要差異在於其對神經刺激的依賴：\n\n骨骼肌收縮需要神經刺激：骨骼肌需要運動\tgeneral\tNULL\tNULL\t0\t1\t2026-02-24 04:12:33\n",
+  "stderr": "",
+  "execution_time_ms": 1589
+}

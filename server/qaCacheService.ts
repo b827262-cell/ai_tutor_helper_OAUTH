@@ -105,7 +105,7 @@ export async function searchSimilarQuestion(
   category: "exam" | "knowledge" | "learning_material" | "chapter" | "general",
   contextType?: string,
   contextId?: string
-): Promise<{ answer: string; similarity: number; cacheId: number; hitCount: number } | null> {
+): Promise<{ answer: string; similarity: number; cacheId: number; hitCount: number; userId: number; createdAt: string } | null> {
   try {
     // 1. 生成問題的 Embedding 向量
     const questionEmbedding = await generateEmbedding(question);
@@ -138,7 +138,7 @@ export async function searchSimilarQuestion(
     const threshold = await getSimilarityThreshold();
 
     // 4. 計算相似度並找到最相似的問題
-    let bestMatch: { answer: string; similarity: number; cacheId: number } | null = null;
+    let bestMatch: { answer: string; similarity: number; cacheId: number; hitCount: number; userId: number; createdAt: string } | null = null;
     let maxSimilarity = 0;
 
     for (const record of cacheRecords) {

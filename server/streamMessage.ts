@@ -55,6 +55,104 @@ export async function streamMessageHandler(req: Request, res: Response) {
       attachments,
     });
 
+    // ==================== 快取系統：搜尋相似問題 ====================
+    let usedCache = false;
+    let cacheHitInfo: any = null;
+    let cachedAnswer = "";
+    let extractedQuestion = content; // 預設使用原始文字
+    
+    try {
+      const { searchSimilarQuestion } = await import('./qaCacheService');
+      const fs = await import('fs');
+      
+      // 如果有圖片附件，先提取圖片中的關鍵問題
+      if (attachments && attachments.length > 0) {
+        try {
+          const { invokeLLM } = await import('./_core/llm');
+          
+          fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [Stream API] 檢測到圖片附件，開始提取問題...\n`);
+          
+          // 構建圖片訊息
+          const imageMessages: any[] = [
+            {
+              role: 'system' as const,
+              content: '請分析這張圖片，提取其中的主要問題或題目內容。只需要用一句話概括問題的核心內容，不需要回答問題。例如：「為何骨骼肌的收縮需要神經刺激，而心肌則不用？」'
+            },
+            {
+              role: 'user' as const,
+              content: [
+                {
+                  type: 'text' as const,
+                  text: content || '請提取這張圖片中的問題'
+                },
+                ...attachments.map((att: any) => ({
+                  type: 'image_url' as const,
+                  image_url: {
+                    url: att.fileUrl
+                  }
+                }))
+              ]
+            }
+          ];
+          
+          // 調用 LLM 提取問題
+          const extractionResult = await invokeLLM({ messages: imageMessages });
+          extractedQuestion = extractionResult.choices[0].message.content.trim();
+          
+          fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [Stream API] 提取的問題: ${extractedQuestion}\n`);
+        } catch (error) {
+          fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [Stream API] 問題提取失敗: ${error}\n`);
+          console.error("[Stream API] 問題提取失敗:", error);
+          // 提取失敗不影響正常流程，使用原始文字
+        }
+      }
+      
+      // 確定快取分類（一般對話都是 general 類型）
+      const cacheCategory = "general";
+      
+      fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [Stream API] 搜尋快取: category=${cacheCategory}, question=${extractedQuestion.substring(0, 50)}\n`);
+      
+      // 搜尋相似問題（使用提取的問題文字）
+      const similarQuestion = await searchSimilarQuestion(
+        extractedQuestion,
+        cacheCategory,
+        undefined // general 類型不傳遞 contextId
+      );
+      
+      if (similarQuestion) {
+        usedCache = true;
+        cacheHitInfo = similarQuestion;
+        cachedAnswer = similarQuestion.answer;
+        
+        fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [Stream API] 快取命中！cache_id=${similarQuestion.cacheId}, hitCount=${similarQuestion.hitCount}\n`);
+        
+        // 檢查是否為同一用戶重複提問
+        if (similarQuestion.userId === userId) {
+          // 同一用戶重複提問，顯示時間提示
+          const daysDiff = Math.floor((Date.now() - new Date(similarQuestion.createdAt).getTime()) / (1000 * 60 * 60 * 24));
+          let timeHint = "";
+          if (daysDiff === 0) {
+            timeHint = "今天";
+          } else if (daysDiff === 1) {
+            timeHint = "昨天";
+          } else {
+            timeHint = `${daysDiff} 天前`;
+          }
+          cachedAnswer = `🔄 **您之前在 [${timeHint}] 問過類似問題，這是之前的答案：**\n\n${cachedAnswer}`;
+        } else if (similarQuestion.hitCount >= 2) {
+          // 多人提問，顯示高頻問題提示
+          cachedAnswer = `💡 **這題已有 ${similarQuestion.hitCount} 人問過，是很多同學的共同問題！**\n\n${cachedAnswer}`;
+        }
+      } else {
+        fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [Stream API] 未命中快取\n`);
+      }
+    } catch (error) {
+      const fs = await import('fs');
+      fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [Stream API] 快取搜尋錯誤: ${error}\n`);
+      console.error("[Stream API] 快取搜尋失敗:", error);
+      // 快取搜尋失敗不影響正常流程
+    }
+
     // Get recent messages (last 10)
     const recentMessages = await db.getRecentMessages(conversationId, 10);
 
@@ -150,12 +248,28 @@ export async function streamMessageHandler(req: Request, res: Response) {
     let fullResponse = "";
     
     try {
-      for await (const chunk of invokeLLMStream({ messages })) {
-        fullResponse += chunk;
-        // Send chunk to client
-          res.write(`data: ${JSON.stringify({ content: chunk })}
-
-`);
+      // 如果命中快取，直接返回快取的答案
+      if (usedCache && cachedAnswer) {
+        const fs = await import('fs');
+        fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [Stream API] 使用快取答案\n`);
+        
+        fullResponse = cachedAnswer;
+        
+        // 以串流方式發送快取答案（模擬逐字顯示）
+        const chunkSize = 10; // 每次發送 10 個字元
+        for (let i = 0; i < cachedAnswer.length; i += chunkSize) {
+          const chunk = cachedAnswer.substring(i, i + chunkSize);
+          res.write(`data: ${JSON.stringify({ content: chunk })}\n\n`);
+          // 稍微延遲，模擬打字效果
+          await new Promise(resolve => setTimeout(resolve, 20));
+        }
+      } else {
+        // 未命中快取，調用 LLM 生成回答
+        for await (const chunk of invokeLLMStream({ messages })) {
+          fullResponse += chunk;
+          // Send chunk to client
+          res.write(`data: ${JSON.stringify({ content: chunk })}\n\n`);
+        }
       }
 
       // Save AI message to database
@@ -164,6 +278,37 @@ export async function streamMessageHandler(req: Request, res: Response) {
         role: "assistant",
         content: fullResponse,
       });
+
+      // ==================== 快取系統：保存新問答 ====================
+      if (!usedCache && fullResponse && !fullResponse.includes('生成回應時發生錯誤')) {
+        try {
+          const { saveToCache } = await import('./qaCacheService');
+          const fs = await import('fs');
+          
+          fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [Stream API] 準備保存到快取...\n`);
+          
+          const cacheCategory = "general";
+          
+          // general 類型不傳遞 contextId，使用提取的問題文字
+          const cacheId = await saveToCache(
+            extractedQuestion,
+            fullResponse,
+            cacheCategory,
+            "general", // contextType
+            undefined, // contextId
+            3, // qualityScore
+            userId // createdBy
+          );
+          
+          fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [Stream API] 新問答已保存到快取系統，快取 ID: ${cacheId}\n`);
+          console.log(`[Stream API] 新問答已保存到快取系統，快取 ID: ${cacheId}`);
+        } catch (error) {
+          const fs = await import('fs');
+          fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [Stream API] 快取保存失敗: ${error}\n${error instanceof Error ? error.stack : ''}\n`);
+          console.error("[Stream API] 快取保存失敗:", error);
+          // 快取失敗不影響正常流程
+        }
+      }
 
       // 知識庫來源已改為可選功能，不再自動發送
 

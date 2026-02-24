@@ -445,6 +445,10 @@ export const appRouter = router({
         })
       )
       .mutation(async ({ ctx, input }) => {
+        const fs = await import('fs');
+        const logMsg = `[${new Date().toISOString()}] [API Called] message.send - conversationId: ${input.conversationId}, userId: ${ctx.user.id}, content: ${input.content.substring(0, 50)}\n`;
+        fs.appendFileSync('/tmp/qa-cache-debug.log', logMsg);
+        console.log('[API Called] message.send - conversationId:', input.conversationId, 'userId:', ctx.user.id, 'content:', input.content.substring(0, 50));
         const isAdmin = ctx.user.role === "admin";
         const conversation = await db.getConversationById(input.conversationId);
         
@@ -1480,8 +1484,18 @@ export const appRouter = router({
         
         // ==================== 快取系統：保存新問答 ====================
         // 3. 如果沒有使用快取，保存新問答到快取系統
+        const cacheCheckLog = `[${new Date().toISOString()}] [Cache Check]\n  usedCache: ${usedCache}\n  aiResponse exists: ${!!aiResponse}\n  aiResponse length: ${aiResponse?.length}\n  has error: ${aiResponse?.includes('生成回應時發生錯誤')}\n  condition result: ${!usedCache && aiResponse && !aiResponse.includes('生成回應時發生錯誤')}\n`;
+        fs.appendFileSync('/tmp/qa-cache-debug.log', cacheCheckLog);
+        console.log('[Cache Check] usedCache:', usedCache);
+        console.log('[Cache Check] aiResponse exists:', !!aiResponse);
+        console.log('[Cache Check] aiResponse length:', aiResponse?.length);
+        console.log('[Cache Check] aiResponse preview:', aiResponse?.substring(0, 100));
+        console.log('[Cache Check] has error:', aiResponse?.includes('生成回應時發生錯誤'));
+        console.log('[Cache Check] condition result:', !usedCache && aiResponse && !aiResponse.includes('生成回應時發生錯誤'));
         if (!usedCache && aiResponse && !aiResponse.includes('生成回應時發生錯誤')) {
           try {
+            fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [QA Cache] 準備保存到快取...\n`);
+            console.log(`[QA Cache] 準備保存到快取...`);
             const { saveToCache } = await import('./qaCacheService');
             
             // 確定快取分類
@@ -1501,7 +1515,9 @@ export const appRouter = router({
             
             // 對於 general 類型，不儲存 contextId，以便在不同對話中也能命中快取
             const useContextId = cacheCategory !== "general";
-            await saveToCache(
+            console.log(`[QA Cache] 儲存參數: category=${cacheCategory}, contextType=${conversation.type}, contextId=${useContextId ? conversation.id : 'undefined'}, userId=${ctx.user.id}`);
+            
+            const cacheId = await saveToCache(
               input.content,
               cleanAnswer,
               cacheCategory,
@@ -1511,9 +1527,12 @@ export const appRouter = router({
               ctx.user.id // createdBy
             );
             
-            console.log(`[QA Cache] 新問答已保存到快取系統`);
+            fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [QA Cache] 新問答已保存到快取系統，快取 ID: ${cacheId}\n`);
+            console.log(`[QA Cache] 新問答已保存到快取系統，快取 ID: ${cacheId}`);
           } catch (error) {
+            fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [QA Cache] 快取保存失敗: ${error}\n${error instanceof Error ? error.stack : ''}\n`);
             console.error("[QA Cache] 快取保存失敗:", error);
+            console.error("[QA Cache] 錯誤堆疊:", error instanceof Error ? error.stack : error);
             // 快取失敗不影響正常流程
           }
         }
@@ -11524,6 +11543,55 @@ ${contentSummary}`;
           throw new TRPCError({
             code: "INTERNAL_SERVER_ERROR",
             message: "更新快取設定失敗",
+          });
+        }
+      }),
+
+    // 測試快取儲存功能
+    testCacheSave: protectedProcedure
+      .input(z.object({
+        question: z.string(),
+        answer: z.string(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        // 檢查是否為管理員
+        if (ctx.user.role !== "admin") {
+          throw new TRPCError({
+            code: "FORBIDDEN",
+            message: "只有管理員才能使用測試功能",
+          });
+        }
+
+        try {
+          console.log(`[testCacheSave] 開始測試快取儲存...`);
+          console.log(`[testCacheSave] 問題: ${input.question}`);
+          console.log(`[testCacheSave] 答案長度: ${input.answer.length}`);
+          
+          const { saveToCache } = await import('./qaCacheService');
+          
+          const cacheId = await saveToCache(
+            input.question,
+            input.answer,
+            "general",
+            undefined, // contextType
+            undefined, // contextId
+            3, // qualityScore
+            ctx.user.id // createdBy
+          );
+          
+          console.log(`[testCacheSave] 快取儲存成功，快取 ID: ${cacheId}`);
+          
+          return {
+            success: true,
+            message: `快取儲存成功，快取 ID: ${cacheId}`,
+            cacheId,
+          };
+        } catch (error) {
+          console.error("[testCacheSave] 錯誤:", error);
+          console.error("[testCacheSave] 錯誤堆疊:", error instanceof Error ? error.stack : error);
+          throw new TRPCError({
+            code: "INTERNAL_SERVER_ERROR",
+            message: `快取儲存失敗: ${error instanceof Error ? error.message : '未知錯誤'}`,
           });
         }
       }),
