@@ -1,18 +1,14 @@
 /**
  * 問答快取服務
- * 通過語義搜尋減少 LLM Token 消耗
+ * 通過文字相似度匹配減少 LLM Token 消耗
  */
 
 import { getDb } from "./db";
 import { qaCache } from "../drizzle/schema";
-import { eq, desc, and, sql } from "drizzle-orm";
-import { invokeLLM } from "./_core/llm";
-
-// Embedding 向量維度（OpenAI text-embedding-3-small 的維度是 1536）
-const EMBEDDING_DIMENSION = 1536;
+import { eq, desc, and, sql, or, like } from "drizzle-orm";
 
 // 預設相似度閘值（0-1 之間，越接近 1 表示越相似）
-const DEFAULT_SIMILARITY_THRESHOLD = 0.85;
+const DEFAULT_SIMILARITY_THRESHOLD = 0.6;
 
 /**
  * 從資料庫獲取當前的相似度閘值設定
@@ -34,7 +30,7 @@ async function getSimilarityThreshold(): Promise<number> {
 
     if (setting && setting.value) {
       const threshold = parseFloat(setting.value);
-      if (!isNaN(threshold) && threshold >= 0.7 && threshold <= 0.95) {
+      if (!isNaN(threshold) && threshold >= 0.5 && threshold <= 0.95) {
         return threshold;
       }
     }
@@ -47,361 +43,397 @@ async function getSimilarityThreshold(): Promise<number> {
 }
 
 /**
- * 生成問題的 Embedding 向量
+ * 計算兩個字串的 Levenshtein 距離（編輯距離）
  */
-async function generateEmbedding(text: string): Promise<number[]> {
-  try {
-    // 使用 OpenAI Embeddings API
-    const { OPENAI_API_KEY } = process.env;
-    if (!OPENAI_API_KEY) {
-      throw new Error("OPENAI_API_KEY 未設定");
-    }
+function levenshteinDistance(str1: string, str2: string): number {
+  const len1 = str1.length;
+  const len2 = str2.length;
+  const matrix: number[][] = [];
 
-    const response = await fetch("https://api.openai.com/v1/embeddings", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Authorization": `Bearer ${OPENAI_API_KEY}`,
-      },
-      body: JSON.stringify({
-        model: "text-embedding-3-small",
-        input: text,
-      }),
-    });
-
-    if (!response.ok) {
-      const errorText = await response.text();
-      console.error("[generateEmbedding] OpenAI API 錯誤:", errorText);
-      throw new Error(`OpenAI API 錯誤: ${response.status} ${errorText}`);
-    }
-
-    const data = await response.json();
-    if (data && data.data && data.data[0] && data.data[0].embedding) {
-      return data.data[0].embedding;
-    }
-
-    console.error("[generateEmbedding] Embedding API 返回格式錯誤");
-    throw new Error("Embedding API 返回格式錯誤");
-  } catch (error) {
-    console.error("[generateEmbedding] 生成 Embedding 失敗:", error);
-    throw error;
+  // 初始化矩陣
+  for (let i = 0; i <= len1; i++) {
+    matrix[i] = [i];
   }
+  for (let j = 0; j <= len2; j++) {
+    matrix[0][j] = j;
+  }
+
+  // 計算編輯距離
+  for (let i = 1; i <= len1; i++) {
+    for (let j = 1; j <= len2; j++) {
+      const cost = str1[i - 1] === str2[j - 1] ? 0 : 1;
+      matrix[i][j] = Math.min(
+        matrix[i - 1][j] + 1, // 刪除
+        matrix[i][j - 1] + 1, // 插入
+        matrix[i - 1][j - 1] + cost // 替換
+      );
+    }
+  }
+
+  return matrix[len1][len2];
 }
 
 /**
- * 計算兩個向量的餘弦相似度
+ * 計算兩個字串的相似度（0-1 之間）
+ * 使用 Levenshtein 距離計算
  */
-function cosineSimilarity(vecA: number[], vecB: number[]): number {
-  if (vecA.length !== vecB.length) {
-    throw new Error("Vectors must have the same length");
+function calculateTextSimilarity(text1: string, text2: string): number {
+  // 正規化文字：移除空白、轉小寫
+  const normalized1 = text1.replace(/\s+/g, "").toLowerCase();
+  const normalized2 = text2.replace(/\s+/g, "").toLowerCase();
+
+  // 如果兩個字串完全相同，相似度為 1
+  if (normalized1 === normalized2) {
+    return 1.0;
   }
 
-  let dotProduct = 0;
-  let normA = 0;
-  let normB = 0;
+  // 計算編輯距離
+  const distance = levenshteinDistance(normalized1, normalized2);
+  const maxLength = Math.max(normalized1.length, normalized2.length);
 
-  for (let i = 0; i < vecA.length; i++) {
-    dotProduct += vecA[i] * vecB[i];
-    normA += vecA[i] * vecA[i];
-    normB += vecB[i] * vecB[i];
-  }
-
-  return dotProduct / (Math.sqrt(normA) * Math.sqrt(normB));
+  // 相似度 = 1 - (編輯距離 / 最大長度)
+  return 1 - distance / maxLength;
 }
 
 /**
- * 搜尋相似的問題並返回快取答案
+ * 提取文字中的關鍵詞（簡單實作）
+ */
+function extractKeywords(text: string): string[] {
+  // 移除標點符號和空白
+  const cleaned = text.replace(/[，。！？、；：「」『』（）《》\s]+/g, " ");
+  
+  // 分詞（簡單按空格分割）
+  const words = cleaned.split(" ").filter((w) => w.length > 1);
+  
+  // 返回前 10 個詞
+  return words.slice(0, 10);
+}
+
+/**
+ * 計算關鍵詞匹配度
+ */
+function calculateKeywordMatch(keywords1: string[], keywords2: string[]): number {
+  if (keywords1.length === 0 || keywords2.length === 0) {
+    return 0;
+  }
+
+  let matchCount = 0;
+  for (const kw1 of keywords1) {
+    for (const kw2 of keywords2) {
+      if (kw1.includes(kw2) || kw2.includes(kw1)) {
+        matchCount++;
+        break;
+      }
+    }
+  }
+
+  return matchCount / Math.max(keywords1.length, keywords2.length);
+}
+
+/**
+ * 搜尋相似問題
  */
 export async function searchSimilarQuestion(
   question: string,
-  category: "exam" | "knowledge" | "learning_material" | "chapter" | "general",
+  category?: string,
+  searchAllCategories: boolean = false,
   contextType?: string,
-  contextId?: string,
-  searchAllCategories?: boolean
-): Promise<{ answer: string; similarity: number; cacheId: number; hitCount: number; userId: number; createdAt: string } | null> {
+  contextId?: string
+): Promise<{ question: string; answer: string; similarity: number; cacheId: number } | null> {
   try {
-    // 1. 生成問題的 Embedding 向量
-    const questionEmbedding = await generateEmbedding(question);
-
-    // 2. 獲取資料庫實例
     const database = await getDb();
     if (!database) {
-      console.error("[searchSimilarQuestion] 資料庫連線失敗");
+      console.error("[searchSimilarQuestion] 資料庫連接失敗");
       return null;
     }
 
-    // 3. 從資料庫中查詢快取（根據 searchAllCategories 決定是否限制分類）
-    const whereConditions = [
-      !searchAllCategories ? eq(qaCache.category, category) : undefined,
-      contextType ? eq(qaCache.contextType, contextType) : undefined,
-      contextId ? eq(qaCache.contextId, contextId) : undefined
-    ].filter(Boolean);
-    
+    console.log("[QA Cache] 開始搜尋相似問題...");
+    console.log("[QA Cache] 問題:", question);
+    console.log("[QA Cache] 類別:", category);
+    console.log("[QA Cache] 搜尋所有類別:", searchAllCategories);
+
+    // 構建查詢條件
+    const conditions = [];
+    if (category && !searchAllCategories) {
+      conditions.push(eq(qaCache.category, category));
+    }
+
+    // 獲取所有快取記錄
     const cacheRecords = await database
       .select()
       .from(qaCache)
-      .where(whereConditions.length > 0 ? and(...whereConditions) : undefined)
-      .orderBy(desc(qaCache.hitCount)); // 優先返回命中次數多的
+      .where(conditions.length > 0 ? and(...conditions) : undefined)
+      .orderBy(desc(qaCache.createdAt))
+      .limit(100); // 限制最多比對 100 筆
+
+    console.log(`[QA Cache] 找到 ${cacheRecords.length} 筆快取記錄`);
 
     if (cacheRecords.length === 0) {
+      console.log("[QA Cache] 沒有找到快取記錄");
       return null;
     }
 
-    // 3. 獲取當前閘值設定（只查詢一次）
+    // 計算相似度
     const threshold = await getSimilarityThreshold();
+    console.log(`[QA Cache] 相似度閾值: ${threshold}`);
 
-    // 4. 計算相似度並找到最相似的問題
-    let bestMatch: { answer: string; similarity: number; cacheId: number; hitCount: number; userId: number; createdAt: string } | null = null;
+    let bestMatch: { question: string; answer: string; similarity: number; cacheId: number } | null = null;
     let maxSimilarity = 0;
 
+    // 提取查詢問題的關鍵詞
+    const queryKeywords = extractKeywords(question);
+
     for (const record of cacheRecords) {
-      if (!record.questionEmbedding) {
-        continue;
-      }
+      // 計算文字相似度
+      const textSimilarity = calculateTextSimilarity(question, record.question);
+      
+      // 計算關鍵詞匹配度
+      const recordKeywords = extractKeywords(record.question);
+      const keywordMatch = calculateKeywordMatch(queryKeywords, recordKeywords);
+      
+      // 綜合相似度 = 文字相似度 * 0.7 + 關鍵詞匹配度 * 0.3
+      const similarity = textSimilarity * 0.7 + keywordMatch * 0.3;
 
-      const cachedEmbedding = record.questionEmbedding as number[];
-      const similarity = cosineSimilarity(questionEmbedding, cachedEmbedding);
+      console.log(`[QA Cache] 比對: "${record.question.substring(0, 30)}..." 相似度: ${similarity.toFixed(3)}`);
 
-      if (similarity > maxSimilarity && similarity >= threshold) {
+      if (similarity > maxSimilarity) {
         maxSimilarity = similarity;
         bestMatch = {
+          question: record.question,
           answer: record.answer,
           similarity,
           cacheId: record.id,
-          hitCount: record.hitCount || 0, // 當前命中次數
-            userId: record.createdBy, // 原始提問用戶 IDD
-          createdAt: record.createdAt, // 原始提問時間
         };
       }
     }
 
-    // 5. 如果找到相似的問題，更新命中統計
-    if (bestMatch) {
-      await database
-        .update(qaCache)
-        .set({
-          hitCount: sql`${qaCache.hitCount} + 1`,
-          lastHitAt: new Date().toISOString(),
-        })
-        .where(eq(qaCache.id, bestMatch.cacheId));
+    if (bestMatch && maxSimilarity >= threshold) {
+      console.log(`[QA Cache] ✅ 快取命中！相似度: ${maxSimilarity.toFixed(3)}`);
+      console.log(`[QA Cache] 匹配問題: "${bestMatch.question.substring(0, 50)}..."`);
+      return bestMatch;
     }
 
-    return bestMatch;
+    console.log(`[QA Cache] ❌ 未找到相似度超過閾值的問題（最高相似度: ${maxSimilarity.toFixed(3)}）`);
+    return null;
   } catch (error) {
-    console.error("Failed to search similar question:", error);
+    console.error("[searchSimilarQuestion] 搜尋失敗:", error);
     return null;
   }
 }
 
 /**
- * 保存新的問答到快取
+ * 保存問答到快取
  */
 export async function saveToCache(
   question: string,
   answer: string,
-  category: "exam" | "knowledge" | "learning_material" | "chapter" | "general",
-  contextType?: string,
-  contextId?: string,
-  qualityScore: number = 3,
-  createdBy?: number
-): Promise<number> {
+  category: string = "general",
+  metadata?: Record<string, unknown>
+): Promise<boolean> {
   try {
-    // 1. 生成問題的 Embedding 向量
-    const questionEmbedding = await generateEmbedding(question);
-
-    // 2. 獲取資料庫實例
     const database = await getDb();
     if (!database) {
-      throw new Error("資料庫連線失敗");
+      console.error("[saveToCache] 資料庫連接失敗");
+      return false;
     }
 
-    // 3. 保存到資料庫
-    const result = await database.insert(qaCache).values({
+    // 檢查是否已存在相同問題
+    const existing = await database
+      .select()
+      .from(qaCache)
+      .where(
+        and(
+          eq(qaCache.question, question),
+          eq(qaCache.category, category)
+        )
+      )
+      .limit(1);
+
+    if (existing.length > 0) {
+      console.log("[QA Cache] 問題已存在於快取中，跳過保存");
+      return true;
+    }
+
+    // 保存到快取
+    await database.insert(qaCache).values({
       question,
-      questionEmbedding: questionEmbedding as any,
       answer,
       category,
-      contextType: contextType || null,
-      contextId: contextId || null,
-      qualityScore: qualityScore || 3,
+      metadata: metadata ? JSON.stringify(metadata) : null,
+      embedding: null, // 不再使用 Embedding
       hitCount: 0,
-      tokensSaved: 0,
-      createdBy: createdBy || null,
-      lastHitAt: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
     });
 
-    return result[0].insertId;
+    console.log("[QA Cache] ✅ 成功保存到快取");
+    return true;
   } catch (error) {
-    console.error("Failed to save to cache:", error);
-    throw error;
+    console.error("[saveToCache] 保存失敗:", error);
+    return false;
   }
 }
 
 /**
- * 更新快取的 Token 節省統計
+ * 更新快取命中次數
  */
-export async function updateTokensSaved(cacheId: number, tokensSaved: number): Promise<void> {
+export async function updateCacheHitCount(question: string, category: string): Promise<void> {
   try {
     const database = await getDb();
     if (!database) {
-      console.error("[updateTokensSaved] 資料庫連線失敗");
       return;
     }
 
     await database
       .update(qaCache)
       .set({
-        tokensSaved: sql`${qaCache.tokensSaved} + ${tokensSaved}`,
+        hitCount: sql`${qaCache.hitCount} + 1`,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(qaCache.question, question),
+          eq(qaCache.category, category)
+        )
+      );
+
+    console.log("[QA Cache] 更新命中次數");
+  } catch (error) {
+    console.error("[updateCacheHitCount] 更新失敗:", error);
+  }
+}
+
+/**
+ * 清理舊的快取記錄（保留最近 1000 筆）
+ */
+export async function cleanOldCache(): Promise<void> {
+  try {
+    const database = await getDb();
+    if (!database) {
+      return;
+    }
+
+    // 獲取第 1000 筆記錄的 ID
+    const records = await database
+      .select({ id: qaCache.id })
+      .from(qaCache)
+      .orderBy(desc(qaCache.createdAt))
+      .limit(1)
+      .offset(999);
+
+    if (records.length === 0) {
+      return;
+    }
+
+    const cutoffId = records[0].id;
+
+    // 刪除 ID 小於 cutoffId 的記錄
+    await database
+      .delete(qaCache)
+      .where(sql`${qaCache.id} < ${cutoffId}`);
+
+    console.log("[QA Cache] 清理舊快取完成");
+  } catch (error) {
+    console.error("[cleanOldCache] 清理失敗:", error);
+  }
+}
+
+/**
+ * 更新快取節省的 Token 數量
+ */
+export async function updateTokensSaved(cacheId: number, tokensSaved: number): Promise<void> {
+  try {
+    const database = await getDb();
+    if (!database) {
+      return;
+    }
+
+    await database
+      .update(qaCache)
+      .set({
+        tokensSaved: sql`COALESCE(${qaCache.tokensSaved}, 0) + ${tokensSaved}`,
+        updatedAt: new Date(),
       })
       .where(eq(qaCache.id, cacheId));
+
+    console.log(`[QA Cache] 更新節省 Token 數量: ${tokensSaved}`);
   } catch (error) {
-    console.error("Failed to update tokens saved:", error);
+    console.error("[updateTokensSaved] 更新失敗:", error);
   }
 }
 
 /**
- * 獲取快取統計資訊
+ * 獲取所有快取記錄（分頁）
  */
-export async function getCacheStats(): Promise<{
-  totalCached: number;
-  totalHits: number;
-  totalTokensSaved: number;
-  hitRate: number;
-}> {
+export async function getAllCache(
+  page: number = 1,
+  pageSize: number = 20,
+  category?: string,
+  searchQuery?: string
+): Promise<{ records: any[]; total: number }> {
   try {
     const database = await getDb();
     if (!database) {
-      console.error("[getCacheStats] 資料庫連線失敗");
-      return {
-        totalCached: 0,
-        totalHits: 0,
-        totalTokensSaved: 0,
-        hitRate: 0,
-      };
+      return { records: [], total: 0 };
     }
 
-    const stats = await database
-      .select({
-        totalCached: sql<number>`COUNT(*)`,
-        totalHits: sql<number>`SUM(${qaCache.hitCount})`,
-        totalTokensSaved: sql<number>`SUM(${qaCache.tokensSaved})`,
-      })
-      .from(qaCache);
-
-    const totalCached = stats[0]?.totalCached || 0;
-    const totalHits = stats[0]?.totalHits || 0;
-    const totalTokensSaved = stats[0]?.totalTokensSaved || 0;
-
-    // 計算命中率（假設每個快取至少被調用一次）
-    const hitRate = totalCached > 0 ? (totalHits / (totalCached + totalHits)) * 100 : 0;
-
-    return {
-      totalCached,
-      totalHits,
-      totalTokensSaved,
-      hitRate,
-    };
-  } catch (error) {
-    console.error("Failed to get cache stats:", error);
-    return {
-      totalCached: 0,
-      totalHits: 0,
-      totalTokensSaved: 0,
-      hitRate: 0,
-    };
-  }
-}
-
-/**
- * 取得所有快取記錄
- */
-export async function getAllCache(options?: {
-  category?: string;
-  limit?: number;
-  offset?: number;
-}): Promise<Array<{
-  id: number;
-  question: string;
-  answer: string;
-  category: string | null;
-  hitCount: number;
-  tokensSaved: number;
-  createdBy: number | null;
-  createdAt: Date;
-  updatedAt: Date;
-}>> {
-  try {
-    const database = await getDb();
-    if (!database) {
-      console.error("[getAllCache] 資料庫連線失敗");
-      return [];
+    // 構建查詢條件
+    const conditions = [];
+    if (category) {
+      conditions.push(eq(qaCache.category, category));
+    }
+    if (searchQuery) {
+      conditions.push(
+        or(
+          like(qaCache.question, `%${searchQuery}%`),
+          like(qaCache.answer, `%${searchQuery}%`)
+        )
+      );
     }
 
-    let query = database
-      .select({
-        id: qaCache.id,
-        question: qaCache.question,
-        answer: qaCache.answer,
-        category: qaCache.category,
-        hitCount: qaCache.hitCount,
-        tokensSaved: qaCache.tokensSaved,
-        createdBy: qaCache.createdBy,
-        createdAt: qaCache.createdAt,
-        updatedAt: qaCache.updatedAt,
-      })
+    // 獲取總數
+    const [countResult] = await database
+      .select({ count: sql`COUNT(*)` })
       .from(qaCache)
-      .orderBy(desc(qaCache.createdAt));
+      .where(conditions.length > 0 ? and(...conditions) : undefined);
 
-    if (options?.category) {
-      query = query.where(eq(qaCache.category, options.category)) as any;
-    }
+    const total = Number(countResult.count);
 
-    if (options?.limit) {
-      query = query.limit(options.limit) as any;
-    }
+    // 獲取記錄
+    const records = await database
+      .select()
+      .from(qaCache)
+      .where(conditions.length > 0 ? and(...conditions) : undefined)
+      .orderBy(desc(qaCache.createdAt))
+      .limit(pageSize)
+      .offset((page - 1) * pageSize);
 
-    if (options?.offset) {
-      query = query.offset(options.offset) as any;
-    }
-
-    const results = await query;
-    return results;
+    return { records, total };
   } catch (error) {
-    console.error("[getAllCache] 查詢失敗:", error);
-    return [];
+    console.error("[getAllCache] 獲取失敗:", error);
+    return { records: [], total: 0 };
   }
 }
 
 /**
- * 根據 ID 取得快取記錄
+ * 根據 ID 獲取快取記錄
  */
-export async function getCacheById(id: number): Promise<{
-  id: number;
-  question: string;
-  answer: string;
-  category: string | null;
-  hitCount: number;
-  tokensSaved: number;
-  createdBy: number | null;
-  createdAt: Date;
-  updatedAt: Date;
-} | null> {
+export async function getCacheById(id: number): Promise<any | null> {
   try {
     const database = await getDb();
     if (!database) {
-      console.error("[getCacheById] 資料庫連線失敗");
       return null;
     }
 
-    const results = await database
+    const [record] = await database
       .select()
       .from(qaCache)
       .where(eq(qaCache.id, id))
       .limit(1);
 
-    return results[0] || null;
+    return record || null;
   } catch (error) {
-    console.error("[getCacheById] 查詢失敗:", error);
+    console.error("[getCacheById] 獲取失敗:", error);
     return null;
   }
 }
@@ -415,106 +447,53 @@ export async function updateCache(
     question?: string;
     answer?: string;
     category?: string;
+    metadata?: Record<string, unknown>;
   }
-): Promise<void> {
+): Promise<boolean> {
   try {
     const database = await getDb();
     if (!database) {
-      console.error("[updateCache] 資料庫連線失敗");
-      return;
+      return false;
+    }
+
+    const updateData: any = {
+      ...updates,
+      updatedAt: new Date(),
+    };
+
+    if (updates.metadata) {
+      updateData.metadata = JSON.stringify(updates.metadata);
     }
 
     await database
       .update(qaCache)
-      .set({
-        ...updates,
-        updatedAt: new Date(),
-      })
+      .set(updateData)
       .where(eq(qaCache.id, id));
 
-    console.log(`[updateCache] 快取記錄 ${id} 已更新`);
+    console.log(`[QA Cache] 更新快取記錄 ID: ${id}`);
+    return true;
   } catch (error) {
     console.error("[updateCache] 更新失敗:", error);
-    throw error;
+    return false;
   }
 }
 
 /**
  * 刪除快取記錄
  */
-export async function deleteCache(id: number): Promise<void> {
+export async function deleteCache(id: number): Promise<boolean> {
   try {
     const database = await getDb();
     if (!database) {
-      console.error("[deleteCache] 資料庫連線失敗");
-      return;
+      return false;
     }
 
-    await database
-      .delete(qaCache)
-      .where(eq(qaCache.id, id));
+    await database.delete(qaCache).where(eq(qaCache.id, id));
 
-    console.log(`[deleteCache] 快取記錄 ${id} 已刪除`);
+    console.log(`[QA Cache] 刪除快取記錄 ID: ${id}`);
+    return true;
   } catch (error) {
     console.error("[deleteCache] 刪除失敗:", error);
-    throw error;
-  }
-}
-
-/**
- * 獲取高頻問題排行榜
- */
-export async function getTopQuestions(limit: number = 10): Promise<Array<{
-  id: number;
-  question: string;
-  hitCount: number;
-  tokensSaved: number;
-}>> {
-  try {
-    const database = await getDb();
-    if (!database) {
-      console.error("[getTopQuestions] 資料庫連線失敗");
-      return [];
-    }
-
-    const results = await database
-      .select({
-        id: qaCache.id,
-        question: qaCache.question,
-        hitCount: qaCache.hitCount,
-        tokensSaved: qaCache.tokensSaved,
-      })
-      .from(qaCache)
-      .orderBy(desc(qaCache.hitCount))
-      .limit(limit);
-
-    return results;
-  } catch (error) {
-    console.error("[getTopQuestions] 查詢失敗:", error);
-    return [];
-  }
-}
-
-/**
- * 批量刪除快取記錄
- */
-export async function batchDeleteCache(ids: number[]): Promise<void> {
-  try {
-    const database = await getDb();
-    if (!database) {
-      console.error("[batchDeleteCache] 資料庫連線失敗");
-      return;
-    }
-
-    const { inArray } = await import("drizzle-orm");
-    
-    await database
-      .delete(qaCache)
-      .where(inArray(qaCache.id, ids));
-
-    console.log(`[batchDeleteCache] 已刪除 ${ids.length} 筆快取記錄`);
-  } catch (error) {
-    console.error("[batchDeleteCache] 刪除失敗:", error);
-    throw error;
+    return false;
   }
 }
