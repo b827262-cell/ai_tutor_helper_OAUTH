@@ -11224,6 +11224,7 @@ ${contentSummary}`;
         id: z.number(),
         question: z.string().min(1),
         answer: z.string().min(1),
+        category: z.string().optional(),
       }))
       .mutation(async ({ ctx, input }) => {
         // 檢查是否為管理員
@@ -11247,14 +11248,21 @@ ${contentSummary}`;
           const qaCacheService = await import('./services/qaCacheService');
           const embedding = await qaCacheService.generateEmbedding(input.question);
 
+          const updateData: any = {
+            question: input.question,
+            answer: input.answer,
+            questionEmbedding: JSON.stringify(embedding),
+            updatedAt: new Date(),
+          };
+
+          // 如果提供了 category，則更新 category
+          if (input.category !== undefined) {
+            updateData.category = input.category;
+          }
+
           await database
             .update(qaCache)
-            .set({
-              question: input.question,
-              answer: input.answer,
-              questionEmbedding: JSON.stringify(embedding),
-              updatedAt: new Date(),
-            })
+            .set(updateData)
             .where(eq(qaCache.id, input.id));
 
           return {
@@ -11269,6 +11277,7 @@ ${contentSummary}`;
           });
         }
       }),
+
 
     // 刪除快取
     delete: protectedProcedure

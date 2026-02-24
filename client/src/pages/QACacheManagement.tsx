@@ -42,6 +42,7 @@ export default function QACacheManagement() {
     id: number;
     question: string;
     answer: string;
+    category: string;
   } | null>(null);
   const [importDialogOpen, setImportDialogOpen] = useState(false);
   const [importData, setImportData] = useState("");
@@ -142,7 +143,7 @@ export default function QACacheManagement() {
     },
   });
 
-  const handleEdit = (cache: { id: number; question: string; answer: string }) => {
+  const handleEdit = (cache: { id: number; question: string; answer: string; category: string }) => {
     setEditingCache(cache);
   };
 
@@ -168,6 +169,7 @@ export default function QACacheManagement() {
       id: editingCache.id,
       question: editingCache.question,
       answer: editingCache.answer,
+      category: editingCache.category,
     });
   };
 
