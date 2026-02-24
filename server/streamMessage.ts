@@ -125,6 +125,7 @@ export async function streamMessageHandler(req: Request, res: Response) {
         cachedAnswer = similarQuestion.answer;
         
         fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [Stream API] 快取命中！cache_id=${similarQuestion.cacheId}, hitCount=${similarQuestion.hitCount}\n`);
+        fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [Stream API] userId: current=${userId}, cached=${similarQuestion.userId}, createdAt=${similarQuestion.createdAt}\n`);
         
         // 檢查是否為同一用戶重複提問
         if (similarQuestion.userId === userId) {

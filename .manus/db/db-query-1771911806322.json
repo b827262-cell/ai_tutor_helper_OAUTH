@@ -1,0 +1,12 @@
+{
+  "query": "SELECT id, question, LEFT(answer, 100) as answer_preview, hit_count, created_by FROM qa_cache WHERE id = 30003;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, question, LEFT(answer, 100) as answer_preview, hit_count, created_by FROM qa_cache WHERE id = 30003;",
+  "rows": [],
+  "messages": [
+    "30003\t行政學的定義\t行政學（Public Administration）是一門研究政府和公共部門如何運作、管理公共事務以及執行公共政策的學問。它關注如何有效率且有效果地運用公共資源，以達成公共目標並增進公共利益。",
+    "行政\t4\t1"
+  ],
+  "stdout": "id\tquestion\tanswer_preview\thit_count\tcreated_by\n30003\t行政學的定義\t行政學（Public Administration）是一門研究政府和公共部門如何運作、管理公共事務以及執行公共政策的學問。它關注如何有效率且有效果地運用公共資源，以達成公共目標並增進公共利益。\n\n行政\t4\t1\n",
+  "stderr": "",
+  "execution_time_ms": 1495
+}

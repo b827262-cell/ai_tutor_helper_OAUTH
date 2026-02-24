@@ -7303,3 +7303,23 @@ WHERE title = '115年 初等考試試題 - 國文';
 - [x] 測試混合快取功能（文字 + 圖片）
 - [ ] 保存 checkpoint
 
+
+- [ ] 修正快取儲存時 userId 未正確傳遞的問題
+- [ ] 修正快取答案重複添加提示訊息的問題
+- [ ] 清理資料庫中已有的錯誤快取記錄
+- [ ] 實作快取列表編輯功能（編輯問題、答案、刪除快取記錄）
+- [ ] 實作快取列表編輯功能（編輯問題、答案、刪除快取記錄）
+- [ ] 實作 CSV 批次上傳功能（批次匯入 QA 快取）
+
+- [ ] 實作 PDF 申論題自動拆解功能（使用 LLM 提取題目和答案）
+- [ ] 實作快取列表管理介面（列表、新增、編輯、刪除）
+- [ ] 實作 CSV 批次上傳功能
+- [ ] 測試所有功能並修正錯誤
+
+- [x] 修正 userId 欄位名稱錯誤（record.userId → record.createdBy）
+- [x] 清理資料庫中的錯誤快取記錄
+- [x] 實作 qaCacheAdmin router（list, getById, create, update, delete）
+- [x] 實作 PDF 拆解功能（extractFromPdf）
+- [x] 實作 CSV 批次匯入功能（importFromCsv）
+- [x] 實作快取統計功能（getStats, getTopQuestions）
+- [x] 實作批量操作功能（batchImport, batchDelete）

@@ -1,0 +1,20 @@
+{
+  "query": "SELECT id, question, answer, hit_count, created_by, created_at FROM qa_cache WHERE id = 30003;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, question, answer, hit_count, created_by, created_at FROM qa_cache WHERE id = 30003;",
+  "rows": [],
+  "messages": [
+    "30003\t行政學的定義\t💡 **這題已有 3 人問過，是很多同學的共同問題！**",
+    "行政學（Public Administration）是一門研究政府和公共部門如何運作、管理公共事務以及執行公共政策的學問。它關注如何有效率且有效果地運用公共資源，以達成公共目標並增進公共利益。",
+    "行政學的核心內容包括：",
+    "*   **公共組織理論：** 研究政府組織的結構、功能與運作方式。",
+    "*   **公共政策分析：** 探討政策的制定、執行、評估過程及其影響。",
+    "*   **公共人力資源管理：** 涉及公務人員的招募、訓練、考核與激勵。",
+    "*   **公共財務管理：** 處理政府預算、稅收、支出與會計。",
+    "*   **行政倫理與責任：** 探討公務員的行為規範、廉潔與民主課責。",
+    "*   **治理與公民參與：** 研究政府與公民社會、市場之間的互動關係。",
+    "行政學的應用範圍主要在於政府機關、非營利組織以及與公共事務相關的領域。\t4\t1\t2026-02-24 05:35:29"
+  ],
+  "stdout": "id\tquestion\tanswer\thit_count\tcreated_by\tcreated_at\n30003\t行政學的定義\t💡 **這題已有 3 人問過，是很多同學的共同問題！**\n\n行政學（Public Administration）是一門研究政府和公共部門如何運作、管理公共事務以及執行公共政策的學問。它關注如何有效率且有效果地運用公共資源，以達成公共目標並增進公共利益。\n\n行政學的核心內容包括：\n*   **公共組織理論：** 研究政府組織的結構、功能與運作方式。\n*   **公共政策分析：** 探討政策的制定、執行、評估過程及其影響。\n*   **公共人力資源管理：** 涉及公務人員的招募、訓練、考核與激勵。\n*   **公共財務管理：** 處理政府預算、稅收、支出與會計。\n*   **行政倫理與責任：** 探討公務員的行為規範、廉潔與民主課責。\n*   **治理與公民參與：** 研究政府與公民社會、市場之間的互動關係。\n\n行政學的應用範圍主要在於政府機關、非營利組織以及與公共事務相關的領域。\t4\t1\t2026-02-24 05:35:29\n",
+  "stderr": "",
+  "execution_time_ms": 1516
+}

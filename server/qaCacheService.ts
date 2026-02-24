@@ -156,7 +156,7 @@ export async function searchSimilarQuestion(
           similarity,
           cacheId: record.id,
           hitCount: record.hitCount || 0, // 當前命中次數
-          userId: record.userId, // 原始提問用戶 ID
+            userId: record.createdBy, // 原始提問用戶 IDD
           createdAt: record.createdAt, // 原始提問時間
         };
       }
@@ -293,5 +293,212 @@ export async function getCacheStats(): Promise<{
       totalTokensSaved: 0,
       hitRate: 0,
     };
+  }
+}
+
+/**
+ * 取得所有快取記錄
+ */
+export async function getAllCache(options?: {
+  category?: string;
+  limit?: number;
+  offset?: number;
+}): Promise<Array<{
+  id: number;
+  question: string;
+  answer: string;
+  category: string | null;
+  hitCount: number;
+  tokensSaved: number;
+  createdBy: number | null;
+  createdAt: Date;
+  updatedAt: Date;
+}>> {
+  try {
+    const database = await getDb();
+    if (!database) {
+      console.error("[getAllCache] 資料庫連線失敗");
+      return [];
+    }
+
+    let query = database
+      .select({
+        id: qaCache.id,
+        question: qaCache.question,
+        answer: qaCache.answer,
+        category: qaCache.category,
+        hitCount: qaCache.hitCount,
+        tokensSaved: qaCache.tokensSaved,
+        createdBy: qaCache.createdBy,
+        createdAt: qaCache.createdAt,
+        updatedAt: qaCache.updatedAt,
+      })
+      .from(qaCache)
+      .orderBy(desc(qaCache.createdAt));
+
+    if (options?.category) {
+      query = query.where(eq(qaCache.category, options.category)) as any;
+    }
+
+    if (options?.limit) {
+      query = query.limit(options.limit) as any;
+    }
+
+    if (options?.offset) {
+      query = query.offset(options.offset) as any;
+    }
+
+    const results = await query;
+    return results;
+  } catch (error) {
+    console.error("[getAllCache] 查詢失敗:", error);
+    return [];
+  }
+}
+
+/**
+ * 根據 ID 取得快取記錄
+ */
+export async function getCacheById(id: number): Promise<{
+  id: number;
+  question: string;
+  answer: string;
+  category: string | null;
+  hitCount: number;
+  tokensSaved: number;
+  createdBy: number | null;
+  createdAt: Date;
+  updatedAt: Date;
+} | null> {
+  try {
+    const database = await getDb();
+    if (!database) {
+      console.error("[getCacheById] 資料庫連線失敗");
+      return null;
+    }
+
+    const results = await database
+      .select()
+      .from(qaCache)
+      .where(eq(qaCache.id, id))
+      .limit(1);
+
+    return results[0] || null;
+  } catch (error) {
+    console.error("[getCacheById] 查詢失敗:", error);
+    return null;
+  }
+}
+
+/**
+ * 更新快取記錄
+ */
+export async function updateCache(
+  id: number,
+  updates: {
+    question?: string;
+    answer?: string;
+    category?: string;
+  }
+): Promise<void> {
+  try {
+    const database = await getDb();
+    if (!database) {
+      console.error("[updateCache] 資料庫連線失敗");
+      return;
+    }
+
+    await database
+      .update(qaCache)
+      .set({
+        ...updates,
+        updatedAt: new Date(),
+      })
+      .where(eq(qaCache.id, id));
+
+    console.log(`[updateCache] 快取記錄 ${id} 已更新`);
+  } catch (error) {
+    console.error("[updateCache] 更新失敗:", error);
+    throw error;
+  }
+}
+
+/**
+ * 刪除快取記錄
+ */
+export async function deleteCache(id: number): Promise<void> {
+  try {
+    const database = await getDb();
+    if (!database) {
+      console.error("[deleteCache] 資料庫連線失敗");
+      return;
+    }
+
+    await database
+      .delete(qaCache)
+      .where(eq(qaCache.id, id));
+
+    console.log(`[deleteCache] 快取記錄 ${id} 已刪除`);
+  } catch (error) {
+    console.error("[deleteCache] 刪除失敗:", error);
+    throw error;
+  }
+}
+
+/**
+ * 獲取高頻問題排行榜
+ */
+export async function getTopQuestions(limit: number = 10): Promise<Array<{
+  id: number;
+  question: string;
+  hitCount: number;
+  tokensSaved: number;
+}>> {
+  try {
+    const database = await getDb();
+    if (!database) {
+      console.error("[getTopQuestions] 資料庫連線失敗");
+      return [];
+    }
+
+    const results = await database
+      .select({
+        id: qaCache.id,
+        question: qaCache.question,
+        hitCount: qaCache.hitCount,
+        tokensSaved: qaCache.tokensSaved,
+      })
+      .from(qaCache)
+      .orderBy(desc(qaCache.hitCount))
+      .limit(limit);
+
+    return results;
+  } catch (error) {
+    console.error("[getTopQuestions] 查詢失敗:", error);
+    return [];
+  }
+}
+
+/**
+ * 批量刪除快取記錄
+ */
+export async function batchDeleteCache(ids: number[]): Promise<void> {
+  try {
+    const database = await getDb();
+    if (!database) {
+      console.error("[batchDeleteCache] 資料庫連線失敗");
+      return;
+    }
+
+    const { inArray } = await import("drizzle-orm");
+    
+    await database
+      .delete(qaCache)
+      .where(inArray(qaCache.id, ids));
+
+    console.log(`[batchDeleteCache] 已刪除 ${ids.length} 筆快取記錄`);
+  } catch (error) {
+    console.error("[batchDeleteCache] 刪除失敗:", error);
+    throw error;
   }
 }

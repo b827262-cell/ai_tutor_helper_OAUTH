@@ -46,6 +46,7 @@ import { faqsRouter } from "./routers/faqs";
 import { subjectCategoriesRouter } from "./routers/subjectCategories";
 import { pointsRouter } from "./routers/points";
 import { teacherQuestionsRouter } from "./routers/teacherQuestions";
+import { qaCacheAdminRouter } from "./routers/qaCacheAdminRouter";
 import { parseQuestionsFromJson, isValidQuestionJson, extractTitleFromJson } from "./jsonQuestionParser";
 
 // ==================== 輔助函數 ====================
@@ -138,6 +139,7 @@ export const appRouter = router({
   subjectCategories: subjectCategoriesRouter,
   points: pointsRouter,
   teacherQuestions: teacherQuestionsRouter,
+  qaCacheAdmin: qaCacheAdminRouter,
   system: systemRouter,
   
   auth: router({
@@ -11070,10 +11072,12 @@ ${contentSummary}`;
       }),
   }),
 
-  // ==================== 問答快取管理（管理員專用）====================
-  qaCacheAdmin: router({
-    // 獲取快取列表（支援分頁、搜尋、排序）
-    list: protectedProcedure
+  // qaCacheAdmin router 已在第 142 行註冊，此處為重複定義，已移除
+  
+  // 測試用端點（如需要可保留）
+  testCache: router({
+    // 測試快取儲存
+    testSave: protectedProcedure
       .input(z.object({
         page: z.number().min(1).default(1),
         pageSize: z.number().min(1).max(100).default(20),
