@@ -493,7 +493,13 @@ export default function QACacheManagement() {
                         <p className="line-clamp-2">{cache.question}</p>
                       </TableCell>
                       <TableCell className="max-w-[400px]">
-                        <p className="line-clamp-2 text-muted-foreground">{cache.answer}</p>
+                        <div className="max-h-[60px] overflow-hidden">
+                          <p className="text-muted-foreground text-sm leading-relaxed">
+                            {cache.answer.length > 100 
+                              ? cache.answer.substring(0, 100) + "..." 
+                              : cache.answer}
+                          </p>
+                        </div>
                       </TableCell>
                       <TableCell className="text-center">{cache.hitCount}</TableCell>
                       <TableCell className="text-center">{cache.tokensSaved.toLocaleString()}</TableCell>

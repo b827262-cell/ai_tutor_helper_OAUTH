@@ -1,7 +1,7 @@
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { BookOpen, Home, Loader2, MessageCircle, Library, FileText, TrendingUp, Scale, Receipt } from "lucide-react";
+import { BookOpen, Home, Loader2, MessageCircle, Library, FileText, TrendingUp, Scale, Receipt, PenTool } from "lucide-react";
 import { AnnouncementList } from "@/components/AnnouncementList";
 import { useLocation } from "wouter";
 import { getLoginUrl } from "@/const";
@@ -48,6 +48,22 @@ export default function StudentPortal() {
 
         {/* 功能卡片 */}
         <div className="grid md:grid-cols-2 gap-6 max-w-4xl">
+          {/* 申論題練習 */}
+          <Card className="hover:shadow-lg transition-shadow">
+            <CardHeader>
+              <div className="w-12 h-12 rounded-full bg-orange-500/10 flex items-center justify-center mb-4">
+                <PenTool className="w-6 h-6 text-orange-500" />
+              </div>
+              <CardTitle>申論題練習</CardTitle>
+              <CardDescription>
+                從快取系統中隨機抽取申論題進行練習，AI 會根據標準答案進行多維度評分
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-2">
+              <Button className="w-full" onClick={() => setLocation("/essay-practice")}>開始練習</Button>
+            </CardContent>
+          </Card>
+
           {/* 練題系統 */}
           <Card className="hover:shadow-lg transition-shadow">
             <CardHeader>
