@@ -588,6 +588,26 @@ export default function QACacheManagement() {
                 className="max-h-[300px] overflow-y-auto resize-none"
               />
             </div>
+            <div className="space-y-2">
+              <Label htmlFor="edit-category">分類</Label>
+              <Select
+                value={editingCache?.category || "general"}
+                onValueChange={(value) =>
+                  setEditingCache(editingCache ? { ...editingCache, category: value } : null)
+                }
+              >
+                <SelectTrigger id="edit-category">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="exam">申論題</SelectItem>
+                  <SelectItem value="knowledge">知識點</SelectItem>
+                  <SelectItem value="learning_material">學習材料</SelectItem>
+                  <SelectItem value="chapter">章節內容</SelectItem>
+                  <SelectItem value="general">一般</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setEditingCache(null)}>
