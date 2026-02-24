@@ -2306,43 +2306,8 @@ export const appRouter = router({
         const pdfs = await db.getKnowledgeBasePdfs({ type: params.type, category: params.category });
         console.log(`[knowledgeBase.list] 查詢到 ${pdfs.length} 個 PDF`);
 
-        // 為每個 PDF 查詢訪問類型和所需點數（從 question_bank 表中查詢）
-        const database = await getDb();
-        if (!database) {
-          console.log('[knowledgeBase.list] 資料庫連線失敗');
-          return pdfs;
-        }
-        const pdfsWithAccessInfo = await Promise.all(
-          pdfs.map(async (pdf) => {
-            try {
-              // 查詢該 PDF 的所有題目的訪問類型和所需點數統計
-              const result: any = await database.execute(
-                sql`SELECT access_type, points_required, COUNT(*) as count FROM question_bank WHERE pdfId = ${pdf.id} GROUP BY access_type, points_required`
-              );
-
-              // Drizzle ORM 的 execute() 返回的結果是一個嵌套陣列: [[{...}], [{...}]]
-              // 第一個元素是查詢結果陣列，第二個元素是欄位元資料
-              const rows = Array.isArray(result) && Array.isArray(result[0]) ? result[0] : [];
-              if (rows && rows.length > 0) {
-                return {
-                  ...pdf,
-                  accessType: rows[0].access_type,
-                  pointsRequired: rows[0].points_required,
-                };
-              }
-            } catch (error) {
-              console.error(`[knowledgeBase.list] 查詢 PDF ${pdf.id} 的訪問類型失敗:`, error);
-            }
-
-            return {
-              ...pdf,
-              accessType: null,
-              pointsRequired: null,
-            };
-          })
-        );
-
-        return pdfsWithAccessInfo;
+        // 直接從 knowledge_base_pdfs 表讀取付費設定（accessType 和 pointsRequired 已經包含在 pdf 物件中）
+        return pdfs;
       }),
 
     // 獲取 PDF 詳情
@@ -2420,6 +2385,35 @@ export const appRouter = router({
         }
 
         return db.searchKnowledgeBasePdfs(input.keyword);
+      }),
+
+    // 更新 PDF 的付費設定
+    updateAccessSettings: protectedProcedure
+      .input(z.object({
+        pdfId: z.number(),
+        accessType: z.enum(["free", "paid", "class_only"]),
+        pointsRequired: z.number().min(0).optional(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        // 檢查是否為 admin
+        if (ctx.user.role !== "admin") {
+          throw new Error("僅限管理員使用");
+        }
+
+        const database = await getDb();
+        if (!database) {
+          throw new Error("資料庫連線失敗");
+        }
+
+        // 更新 knowledge_base_pdfs 表的付費設定
+        await database.execute(
+          sql`UPDATE knowledge_base_pdfs 
+              SET accessType = ${input.accessType}, 
+                  pointsRequired = ${input.pointsRequired || 0}
+              WHERE id = ${input.pdfId}`
+        );
+
+        return { success: true };
       }),
 
     // ==================== 本地端 GUI 上傳 API ====================

@@ -6943,3 +6943,49 @@ WHERE title = '115年 初等考試試題 - 國文';
 - 檢查其他使用 `<Document>` 的組件（PdfViewer.tsx、PdfExtractDialog.tsx），確認沒有類似問題
 - 警告應該已經消失
 
+
+
+---
+
+## 🔥🔥🔥 最新任務（2026-02-24）：添加付費設定管理介面
+
+### 需求描述
+在 PDF 管理後台（考題管理頁面）添加付費設定欄位，讓管理員可以直接設定每個 PDF 的付費類型和所需點數。
+
+### 實作步驟
+- [ ] 設計付費設定管理介面（在考題管理列表中顯示 accessType 和 pointsRequired 欄位）
+- [ ] 實作後端 API（updatePdfAccessSettings mutation）
+- [ ] 實作前端介面（添加編輯對話框和批量操作功能）
+- [ ] 測試付費設定功能
+- [ ] 更新 todo.md 並創建 checkpoint
+
+
+
+---
+
+## 🔥🔥🔥 最新任務（2026-02-24）：添加付費設定管理介面
+
+### 需求描述
+在 PDF 管理後台添加付費設定欄位，讓管理員可以直接設定每個 PDF 的付費類型和所需點數。
+
+### 實作步驟
+- [x] 設計付費設定管理介面（在考題管理列表中顯示付費設定欄位）
+- [x] 實作後端 API（updateAccessSettings procedure）
+- [x] 實作前端介面（編輯付費設定對話框）
+- [x] 測試付費設定功能（修改付費類型、所需點數）
+- [x] 修復快取問題（確保 invalidate() 正確刷新資料）
+- [x] 修復 API 問題（從 knowledge_base_pdfs 表讀取付費設定）
+- [x] 更新 todo.md 並創建 checkpoint
+
+### 修復內容
+1. **添加後端 API**：`updateAccessSettings` procedure，更新 PDF 的 accessType 和 pointsRequired
+2. **添加前端對話框**：「設定付費類型」對話框，支援選擇付費類型（免費、付費、班內生專用）和輸入所需點數
+3. **修復快取問題**：使用 `invalidate()` 強制刷新快取，確保付費標籤立即更新
+4. **修復 API 問題**：修改 `knowledgeBase.list` API，從 `knowledge_base_pdfs` 表讀取付費設定（而不是從 `question_bank` 表）
+
+### 測試結果
+- ✅ 後端 API 正常運作，成功更新資料庫
+- ✅ 前端對話框正常顯示，支援選擇付費類型和輸入所需點數
+- ✅ 快取刷新正常，付費標籤立即更新（無需手動重新載入頁面）
+- ✅ 付費標籤與資料庫一致
+

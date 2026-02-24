@@ -81,6 +81,10 @@ export default function ExamQuestions() {
   const [isAccessTypeDialogOpen, setIsAccessTypeDialogOpen] = useState(false);
   const [accessType, setAccessType] = useState<"free" | "paid" | "class_only">("free");
   const [requiredCredits, setRequiredCredits] = useState(1);
+  const [isEditAccessDialogOpen, setIsEditAccessDialogOpen] = useState(false);
+  const [editingAccessPdf, setEditingAccessPdf] = useState<any>(null);
+  const [editAccessType, setEditAccessType] = useState<"free" | "paid" | "class_only">("free");
+  const [editPointsRequired, setEditPointsRequired] = useState(1);
 
   // 獲取啟用的類科列表
   const { data: categories } = trpc.knowledgeBase.getActiveCategories.useQuery();
@@ -975,6 +979,38 @@ export default function ExamQuestions() {
     });
   };
 
+  // 處理編輯付費設定
+  const handleEditAccessSettings = (pdf: any) => {
+    setEditingAccessPdf(pdf);
+    setEditAccessType((pdf as any).accessType || "free");
+    setEditPointsRequired((pdf as any).pointsRequired || 1);
+    setIsEditAccessDialogOpen(true);
+  };
+
+  // 保存付費設定
+  const utils = trpc.useUtils();
+  const updateAccessSettingsMutation = trpc.knowledgeBase.updateAccessSettings.useMutation({
+    onSuccess: async () => {
+      toast.success("付費設定已更新");
+      setIsEditAccessDialogOpen(false);
+      // 使用 invalidate 強制刷新快取
+      await utils.knowledgeBase.list.invalidate();
+    },
+    onError: (error) => {
+      toast.error(`更新失敗：${error.message}`);
+    },
+  });
+
+  const handleSaveAccessSettings = () => {
+    if (!editingAccessPdf) return;
+    
+    updateAccessSettingsMutation.mutate({
+      pdfId: editingAccessPdf.id,
+      accessType: editAccessType,
+      pointsRequired: editAccessType === "paid" ? editPointsRequired : 0,
+    });
+  };
+
   return (
     <>
       <AdminNavbar />
@@ -1286,6 +1322,14 @@ export default function ExamQuestions() {
                         onClick={() => handleEditPdf(pdf)}
                       >
                         編輯
+                      </Button>
+                      <Button 
+                        size="sm" 
+                        variant="outline"
+                        onClick={() => handleEditAccessSettings(pdf)}
+                      >
+                        <Coins className="w-4 h-4 mr-1" />
+                        設定付費
                       </Button>
                       <Button 
                         size="sm" 
@@ -1810,6 +1854,53 @@ export default function ExamQuestions() {
             </Button>
             <Button onClick={handleSubmitAccessType} disabled={batchUpdateAccessTypeMutation.isPending}>
               {batchUpdateAccessTypeMutation.isPending ? "處理中..." : "確定"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 編輯付費設定 Dialog */}
+      <Dialog open={isEditAccessDialogOpen} onOpenChange={setIsEditAccessDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>設定付費類型</DialogTitle>
+            <DialogDescription>
+              為「{editingAccessPdf?.title}」設定付費類型和所需點數
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <Label>付費類型 *</Label>
+              <Select value={editAccessType} onValueChange={(value: "free" | "paid" | "class_only") => setEditAccessType(value)}>
+                <SelectTrigger>
+                  <SelectValue placeholder="選擇付費類型" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="free">🆓 免費</SelectItem>
+                  <SelectItem value="paid">💰 付費</SelectItem>
+                  <SelectItem value="class_only">🏫 班內生專用</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            {editAccessType === "paid" && (
+              <div className="space-y-2">
+                <Label>所需點數 *</Label>
+                <Input
+                  type="number"
+                  min="1"
+                  value={editPointsRequired}
+                  onChange={(e) => setEditPointsRequired(parseInt(e.target.value) || 1)}
+                  placeholder="輸入所需點數"
+                />
+              </div>
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsEditAccessDialogOpen(false)}>
+              取消
+            </Button>
+            <Button onClick={handleSaveAccessSettings} disabled={updateAccessSettingsMutation.isPending}>
+              {updateAccessSettingsMutation.isPending ? "保存中..." : "保存"}
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -1,0 +1,16 @@
+{
+  "query": "SELECT id, title, accessType, pointsRequired FROM knowledge_base_pdfs WHERE title LIKE '%114高點%計算機概要%' LIMIT 1;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, title, accessType, pointsRequired FROM knowledge_base_pdfs WHERE title LIKE '%114高點%計算機概要%' LIMIT 1;",
+  "rows": [
+    {
+      "id": "780007",
+      "title": "114高點・高上公職 地方特考 - 計算機概要",
+      "accessType": "free",
+      "pointsRequired": "0"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttitle\taccessType\tpointsRequired\n780007\t114高點・高上公職 地方特考 - 計算機概要\tfree\t0\n",
+  "stderr": "",
+  "execution_time_ms": 1513
+}
