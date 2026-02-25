@@ -489,6 +489,7 @@ export const appRouter = router({
         // 如果有附件，提取內容並加入上下文
         let fileContext = "";
         let imageAttachments: { url: string; fileName: string }[] = [];
+        let extractedImageText = ""; // 從圖片中提取的文字（用於快取搜尋）
         
         // 檢查是否為老師相關問題（在最外層定義，確保作用域正確）
         const isTeacherQuery = /(老師|教授|講師|師資|教什麼|教哪些|主要教授)/i.test(input.content);
@@ -500,8 +501,29 @@ export const appRouter = router({
               // 區分圖片和文字檔案
               const isImage = file.mimeType?.startsWith('image/');
               if (isImage && file.fileUrl) {
-                // 圖片檔案：傳遞 URL 給 LLM
+                // 圖片檔案：提取文字用於快取搜尋，同時傳遞 URL 給 LLM
                 imageAttachments.push({ url: file.fileUrl, fileName: file.fileName });
+                
+                // 嘗試提取圖片中的文字（OCR）
+                try {
+                  console.log(`[Message] Extracting text from image: ${file.fileName}`);
+                  
+                  // 從 URL 下載圖片
+                  const response = await fetch(file.fileUrl);
+                  const arrayBuffer = await response.arrayBuffer();
+                  const buffer = Buffer.from(arrayBuffer);
+                  
+                  // 使用 OCR 提取文字
+                  const imageText = await extractTextFromImageBuffer(buffer);
+                  
+                  if (imageText && imageText.length > 10) {
+                    extractedImageText += `\n\n[圖片: ${file.fileName}]\n${imageText}\n`;
+                    console.log(`[Message] Extracted ${imageText.length} chars from image`);
+                  }
+                } catch (ocrError) {
+                  console.error(`[Message] OCR failed for image ${file.fileName}:`, ocrError);
+                  // OCR 失敗不影響正常流程，繼續使用圖片 URL
+                }
               } else if (file.extractedContent) {
                 // 文字檔案：使用提取的內容
                 fileContext += `\n\n[檔案: ${file.fileName}]\n${file.extractedContent}\n`;
@@ -1185,12 +1207,19 @@ export const appRouter = router({
                 cacheCategory = "chapter";
               }
               
+              // 準備搜尋的問題文字（合併用戶輸入和圖片提取的文字）
+              let searchQuery = input.content;
+              if (extractedImageText && extractedImageText.length > 10) {
+                searchQuery = input.content + "\n" + extractedImageText;
+                console.log(`[QA Cache] Using combined text for search (user input + OCR): ${searchQuery.length} chars`);
+              }
+              
               // 搜尋相似問題
               // 對於 general 類型，不使用 contextId 過濾，並且搜尋所有類別的快取
               const useContextId = cacheCategory !== "general";
               const searchAllCategories = cacheCategory === "general";
               cacheHit = await searchSimilarQuestion(
-                input.content,
+                searchQuery,
                 cacheCategory,
                 conversation.type,
                 useContextId ? conversation.id.toString() : undefined,
@@ -1534,12 +1563,19 @@ export const appRouter = router({
             // 移除版本標記後再保存到快取
             const cleanAnswer = aiResponse.replace(versionTag, '').trim();
             
+            // 準備保存的問題文字（合併用戶輸入和圖片提取的文字）
+            let questionToSave = input.content;
+            if (extractedImageText && extractedImageText.length > 10) {
+              questionToSave = input.content + "\n" + extractedImageText;
+              console.log(`[QA Cache] Saving combined text (user input + OCR): ${questionToSave.length} chars`);
+            }
+            
             // 對於 general 類型，不儲存 contextId，以便在不同對話中也能命中快取
             const useContextId = cacheCategory !== "general";
             console.log(`[QA Cache] 儲存參數: category=${cacheCategory}, contextType=${conversation.type}, contextId=${useContextId ? conversation.id : 'undefined'}, userId=${ctx.user.id}`);
             
             const cacheId = await saveToCache(
-              input.content,
+              questionToSave,
               cleanAnswer,
               cacheCategory,
               conversation.type,
