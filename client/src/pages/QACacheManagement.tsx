@@ -111,7 +111,7 @@ export default function QACacheManagement() {
   // 批量導入快取
   const batchImportMutation = trpc.qaCacheAdmin.batchImport.useMutation({
     onSuccess: (result) => {
-      toast.success(`已成功導入 ${result.data.successCount} 筆資料，失敗 ${result.data.failureCount} 筆`);
+      toast.success(`已成功導入 ${result?.data?.successCount || 0} 筆資料，失敗 ${result?.data?.failureCount || 0} 筆`);
       setImportDialogOpen(false);
       setImportData("");
       utils.qaCacheAdmin.list.invalidate();
@@ -125,7 +125,7 @@ export default function QACacheManagement() {
   // 從純文字抽取申論題
   const extractFromTextMutation = trpc.qaCacheAdmin.extractFromText.useMutation({
     onSuccess: (result) => {
-      if (result.data && result.data.questions.length > 0) {
+      if (result?.data?.questions && Array.isArray(result.data.questions) && result.data.questions.length > 0) {
         toast.success(`已成功抽取 ${result.data.questions.length} 題申論題`);
         setTxtExtractedQuestions(result.data.questions);
         setTxtPreviewOpen(true);
@@ -141,7 +141,7 @@ export default function QACacheManagement() {
   // 批量匯入純文字抽取的申論題
   const batchImportTxtMutation = trpc.qaCacheAdmin.batchImport.useMutation({
     onSuccess: (result) => {
-      toast.success(`已成功匯入 ${result.data.successCount} 筆資料，失敗 ${result.data.failureCount} 筆`);
+      toast.success(`已成功匯入 ${result?.data?.successCount || 0} 筆資料，失敗 ${result?.data?.failureCount || 0} 筆`);
       setTxtPreviewOpen(false);
       setTxtExtractedQuestions([]);
       setTxtImportYear("");

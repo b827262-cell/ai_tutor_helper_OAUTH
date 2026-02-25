@@ -268,3 +268,16 @@
 - [x] 診斷條列模式的 API 調用問題（category 篩選條件過於嚴格）
 - [x] 修復題目列表顯示邏輯（移除 category 篩選條件）
 - [x] 測試修復後的功能並保存 checkpoint
+
+
+---
+
+## 🐛 緊急修復（2026-02-25）：QACacheManagement 頁面 length 錯誤
+
+### 問題描述
+在快取管理頁面（/admin/qa-cache）執行某個操作時，發生 `Cannot read properties of undefined (reading 'length')` 錯誤，錯誤位置在 QACacheManagement.tsx 第 102 行的 onSuccess 回調中。
+
+### 修復步驟
+- [x] 診斷錯誤原因（找到第 128 行的 extractFromTextMutation）
+- [x] 添加適當的空值檢查（修復 3 個 mutation 的 onSuccess 回調）
+- [x] 測試修復後的功能並保存 checkpoint
