@@ -18,7 +18,7 @@ export default function EssayAnswer() {
   const [gradingResult, setGradingResult] = useState<any>(null);
 
   // 獲取題目詳情
-  const { data: essay, isLoading } = trpc.essayGrading.getById.useQuery(
+  const { data: essay, isLoading } = trpc.essayGrading.getQuestionById.useQuery(
     { id: cacheId! },
     { enabled: !!cacheId }
   );
