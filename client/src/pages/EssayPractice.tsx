@@ -12,6 +12,8 @@ import { Loader2, CheckCircle, XCircle, RefreshCw, List, Shuffle } from "lucide-
 import { toast } from "sonner";
 
 export default function EssayPractice() {
+  const [, setLocation] = useLocation();
+  
   const [studentAnswer, setStudentAnswer] = useState("");
   const [currentQuestion, setCurrentQuestion] = useState<any>(null);
   const [gradingResult, setGradingResult] = useState<any>(null);
@@ -93,8 +95,6 @@ export default function EssayPractice() {
       fetchList();
     }
   };
-
-  const [, setLocation] = useLocation();
 
   const handleSelectQuestion = (question: any) => {
     // 跳轉到獨立的作答頁面
