@@ -314,6 +314,10 @@ export default function EssayManagement() {
       toast.error("請填寫題目和答案");
       return;
     }
+    if (!newEssay.standardAnswer || newEssay.standardAnswer.trim().length === 0) {
+      toast.error("請填寫標準答案（必填）");
+      return;
+    }
 
     createMutation.mutate({
       question: newEssay.question,

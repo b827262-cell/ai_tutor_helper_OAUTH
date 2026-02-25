@@ -23,13 +23,16 @@ export const qaCacheAdminRouter = router({
       sortOrder: z.enum(["asc", "desc"]).optional(),
     }))
     .query(async ({ input }) => {
-      const { category, page, pageSize } = input;
+      const { category, page, pageSize, search, sortBy, sortOrder } = input;
       const offset = (page - 1) * pageSize;
       
       const caches = await getAllCache({
         category,
         limit: pageSize,
         offset,
+        search,
+        sortBy,
+        sortOrder,
       });
       
       const total = caches.length; // TODO: 實作總數查詢
