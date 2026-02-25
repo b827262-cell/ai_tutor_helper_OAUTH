@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -57,14 +58,12 @@ export default function EssayPractice() {
     }
   );
 
-  // 處理查詢結果
+  // 處理查詢結果（隨機出題後跳轉到作答頁面）
   useEffect(() => {
     if (questionData?.data) {
-      setCurrentQuestion(questionData.data);
-      setStudentAnswer("");
-      setGradingResult(null);
+      setLocation(`/essay-answer/${questionData.data.id}`);
     }
-  }, [questionData]);
+  }, [questionData, setLocation]);
 
   // 處理查詢錯誤
   useEffect(() => {
@@ -95,11 +94,11 @@ export default function EssayPractice() {
     }
   };
 
+  const [, setLocation] = useLocation();
+
   const handleSelectQuestion = (question: any) => {
-    setCurrentQuestion(question);
-    setStudentAnswer("");
-    setGradingResult(null);
-    setShowStandardAnswer(false);
+    // 跳轉到獨立的作答頁面
+    setLocation(`/essay-answer/${question.id}`);
   };
 
   const handleSubmit = () => {
