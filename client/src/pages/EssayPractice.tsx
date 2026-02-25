@@ -220,7 +220,7 @@ export default function EssayPractice() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">全部</SelectItem>
-                  {years.map((year) => (
+                  {(years || []).map((year) => (
                     <SelectItem key={year} value={year}>
                       {year}年
                     </SelectItem>
@@ -237,7 +237,7 @@ export default function EssayPractice() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">全部</SelectItem>
-                  {subjects.map((subject) => (
+                  {(subjects || []).map((subject) => (
                     <SelectItem key={subject} value={subject}>
                       {subject}
                     </SelectItem>
@@ -280,7 +280,7 @@ export default function EssayPractice() {
           </CardHeader>
           <CardContent>
             <div className="space-y-2">
-              {listData.data.questions.map((q: any, index: number) => (
+              {(listData.data.questions || []).map((q: any, index: number) => (
                 <div
                   key={q.id}
                   className={`p-4 border rounded-lg cursor-pointer hover:bg-accent transition-colors ${
@@ -431,7 +431,7 @@ export default function EssayPractice() {
                         關鍵要點
                       </h3>
                       <ul className="space-y-1">
-                        {gradingResult.keyPoints.map((point: string, index: number) => (
+                        {(gradingResult.keyPoints || []).map((point: string, index: number) => (
                           <li key={index} className="text-sm flex items-start gap-2">
                             <span className="text-muted-foreground">•</span>
                             <span>{point}</span>

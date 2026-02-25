@@ -241,4 +241,17 @@
 - [x] 重新實作快取批量匯入後端 API（batchImport）（已存在）
 - [x] 重新實作申論題篩選前端介面（隨機模式 + 條列模式）
 - [x] 實作快取批量匯入前端介面（檔案上傳、預覽、匯入）
-- [ ] 測試功能並保存 checkpoint
+- [x] 測試功能並保存 checkpoint
+
+
+---
+
+## 🐛 緊急修復（2026-02-25）：EssayPractice 頁面 map 錯誤
+
+### 錯誤描述
+在 /essay-practice 頁面出現錯誤：`Cannot read properties of undefined (reading 'map')`
+
+### 修復步驟
+- [x] 診斷錯誤原因（找到哪個 map 調用導致錯誤）
+- [x] 添加適當的空值檢查
+- [x] 測試修復後的功能
