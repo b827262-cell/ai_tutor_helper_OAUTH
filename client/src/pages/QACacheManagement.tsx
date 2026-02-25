@@ -57,6 +57,14 @@ export default function QACacheManagement() {
   const [newQuestion, setNewQuestion] = useState("");
   const [newAnswer, setNewAnswer] = useState("");
   const [newCategory, setNewCategory] = useState("exam");
+  const [txtPreviewOpen, setTxtPreviewOpen] = useState(false);
+  const [txtExtractedQuestions, setTxtExtractedQuestions] = useState<Array<{
+    question: string;
+    answer: string;
+  }>>([]);
+  const [txtImportSource, setTxtImportSource] = useState<"past_exam" | "featured" | "teacher">("past_exam");
+  const [txtImportYear, setTxtImportYear] = useState("");
+  const [txtImportSubject, setTxtImportSubject] = useState("");
 
   const utils = trpc.useUtils();
 
@@ -111,6 +119,38 @@ export default function QACacheManagement() {
     },
     onError: (error) => {
       toast.error("導入失敗: " + error.message);
+    },
+  });
+
+  // 從純文字抽取申論題
+  const extractFromTextMutation = trpc.qaCacheAdmin.extractFromText.useMutation({
+    onSuccess: (result) => {
+      if (result.data && result.data.questions.length > 0) {
+        toast.success(`已成功抽取 ${result.data.questions.length} 題申論題`);
+        setTxtExtractedQuestions(result.data.questions);
+        setTxtPreviewOpen(true);
+      } else {
+        toast.error("無法抽取申論題，請確認檔案格式正確");
+      }
+    },
+    onError: (error) => {
+      toast.error("抽取失敗: " + error.message);
+    },
+  });
+
+  // 批量匯入純文字抽取的申論題
+  const batchImportTxtMutation = trpc.qaCacheAdmin.batchImport.useMutation({
+    onSuccess: (result) => {
+      toast.success(`已成功匯入 ${result.data.successCount} 筆資料，失敗 ${result.data.failureCount} 筆`);
+      setTxtPreviewOpen(false);
+      setTxtExtractedQuestions([]);
+      setTxtImportYear("");
+      setTxtImportSubject("");
+      utils.qaCacheAdmin.list.invalidate();
+      utils.qaCacheAdmin.getStats.invalidate();
+    },
+    onError: (error) => {
+      toast.error("匯入失敗: " + error.message);
     },
   });
 
@@ -320,6 +360,55 @@ export default function QACacheManagement() {
     event.target.value = "";
   };
 
+  const handleTxtUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    try {
+      toast.info("正在讀取純文字檔案...");
+      
+      const reader = new FileReader();
+      reader.onload = async (e) => {
+        try {
+          const text = e.target?.result as string;
+          
+          if (!text || text.trim().length < 10) {
+            toast.error("檔案內容過短，請確認檔案格式正確");
+            return;
+          }
+          
+          toast.info("正在抽取申論題...");
+          
+          extractFromTextMutation.mutate({ text });
+        } catch (error) {
+          console.error("Text extraction error:", error);
+          toast.error("抽取申論題失敗，請稍後再試");
+        }
+      };
+      reader.readAsText(file, "UTF-8");
+    } catch (error) {
+      console.error("Text upload error:", error);
+      toast.error("讀取純文字檔案失敗，請稍後再試");
+    }
+    
+    event.target.value = "";
+  };
+
+  const handleConfirmTxtImport = () => {
+    if (txtExtractedQuestions.length === 0) {
+      toast.error("沒有可匯入的申論題");
+      return;
+    }
+
+    const items = txtExtractedQuestions.map(q => ({
+      question: q.question,
+      answer: q.answer,
+      category: "exam",
+    }));
+
+    batchImportTxtMutation.mutate({ items });
+  };
+
   return (
     <div className="container mx-auto py-8 space-y-6">
       <div className="flex items-center justify-between">
@@ -435,6 +524,9 @@ export default function QACacheManagement() {
             <Button variant="outline" onClick={() => document.getElementById('pdf-upload')?.click()}>
               PDF 上傳
             </Button>
+            <Button variant="outline" onClick={() => document.getElementById('txt-upload')?.click()}>
+              純文字匯入
+            </Button>
             <input
               id="csv-upload"
               type="file"
@@ -448,6 +540,13 @@ export default function QACacheManagement() {
               accept=".pdf"
               className="hidden"
               onChange={handlePdfUpload}
+            />
+            <input
+              id="txt-upload"
+              type="file"
+              accept=".txt"
+              className="hidden"
+              onChange={handleTxtUpload}
             />
             {selectedIds.length > 0 && (
               <Button variant="destructive" onClick={handleBatchDelete}>
@@ -754,6 +853,82 @@ export default function QACacheManagement() {
               disabled={batchImportMutation.isPending || extractedQuestions.length === 0}
             >
               {batchImportMutation.isPending ? "儲存中..." : `儲存 ${extractedQuestions.length} 題到快取`}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 純文字匯入預覽對話框 */}
+      <Dialog open={txtPreviewOpen} onOpenChange={setTxtPreviewOpen}>
+        <DialogContent className="max-w-4xl max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>純文字抽取結果預覽</DialogTitle>
+            <DialogDescription>
+              已成功抽取 {txtExtractedQuestions.length} 題申論題，請確認後儲存到快取系統
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 mt-4">
+            {txtExtractedQuestions.map((q, index) => (
+              <Card key={index}>
+                <CardHeader>
+                  <CardTitle className="text-lg flex items-center justify-between">
+                    <span>第 {index + 1} 題</span>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => {
+                        const newQuestions = txtExtractedQuestions.filter((_, i) => i !== index);
+                        setTxtExtractedQuestions(newQuestions);
+                        if (newQuestions.length === 0) {
+                          setTxtPreviewOpen(false);
+                          toast.info("已刪除所有題目");
+                        }
+                      }}
+                    >
+                      <Trash2 className="h-4 w-4 text-destructive" />
+                    </Button>
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  <div>
+                    <Label className="text-sm font-semibold">問題：</Label>
+                    <Textarea
+                      value={q.question}
+                      onChange={(e) => {
+                        const newQuestions = [...txtExtractedQuestions];
+                        newQuestions[index].question = e.target.value;
+                        setTxtExtractedQuestions(newQuestions);
+                      }}
+                      rows={3}
+                      className="mt-1"
+                    />
+                  </div>
+                  <div>
+                    <Label className="text-sm font-semibold">答案：</Label>
+                    <Textarea
+                      value={q.answer}
+                      onChange={(e) => {
+                        const newQuestions = [...txtExtractedQuestions];
+                        newQuestions[index].answer = e.target.value;
+                        setTxtExtractedQuestions(newQuestions);
+                      }}
+                      rows={6}
+                      className="mt-1"
+                    />
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+          <DialogFooter className="mt-6">
+            <Button variant="outline" onClick={() => setTxtPreviewOpen(false)}>
+              取消
+            </Button>
+            <Button
+              onClick={handleConfirmTxtImport}
+              disabled={batchImportTxtMutation.isPending || txtExtractedQuestions.length === 0}
+            >
+              {batchImportTxtMutation.isPending ? "匯入中..." : `匯入 ${txtExtractedQuestions.length} 題到快取`}
             </Button>
           </DialogFooter>
         </DialogContent>
