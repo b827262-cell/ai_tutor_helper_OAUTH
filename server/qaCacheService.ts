@@ -139,7 +139,7 @@ export async function searchSimilarQuestion(
   searchAllCategories: boolean = false,
   contextType?: string,
   contextId?: string
-): Promise<{ question: string; answer: string; similarity: number; cacheId: number } | null> {
+): Promise<{ question: string; answer: string; similarity: number; cacheId: number; hitCount: number; userId: number | null; createdAt: Date } | null> {
   try {
     const database = await getDb();
     if (!database) {
@@ -177,7 +177,7 @@ export async function searchSimilarQuestion(
     const threshold = await getSimilarityThreshold();
     console.log(`[QA Cache] 相似度閾值: ${threshold}`);
 
-    let bestMatch: { question: string; answer: string; similarity: number; cacheId: number } | null = null;
+    let bestMatch: { question: string; answer: string; similarity: number; cacheId: number; hitCount: number; userId: number | null; createdAt: Date } | null = null;
     let maxSimilarity = 0;
 
     // 提取查詢問題的關鍵詞
@@ -203,6 +203,9 @@ export async function searchSimilarQuestion(
           answer: record.answer,
           similarity,
           cacheId: record.id,
+          hitCount: record.hitCount || 0,
+          userId: record.createdBy || null,
+          createdAt: typeof record.createdAt === 'string' ? new Date(record.createdAt) : record.createdAt,
         };
       }
     }

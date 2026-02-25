@@ -494,10 +494,35 @@
 ## 🐛 緊急修復（2026-02-25）：作答歷史詳情頁面 API JSON 解析錯誤
 
 ### 錯誤描述
-訪問作答歷史詳情頁面（/essay-history/3）時，出現 JSON 解析錯誤：`Unexpected token '地', "地方自治的管轄權限與"... is not valid JSON`
+訪問作答歷史詳情頁面（/essay-history/3）時,出現 JSON 解析錯誤：`Unexpected token '地', "地方自治的管轄權限與"... is not valid JSON`
 
 ### 修復步驟
 - [x] 檢查 getGradingDetail API 的返回格式
+
+---
+
+## ✅ 已完成（2026-02-25）：修復對話區快取功能
+
+### 問題描述
+用戶報告對話區的快取功能無法正常運作，具體問題：
+1. 快取命中後沒有顯示「這個問題有 n 個同學問過」的提示
+2. `searchSimilarQuestion` 函數返回值缺少必要欄位（userId、createdAt、hitCount）
+3. 快取命中後沒有更新 hitCount
+
+### 修復步驟
+- [x] 修改 `searchSimilarQuestion` 函數的返回值類型，添加 userId、createdAt、hitCount 欄位
+- [x] 修改 `searchSimilarQuestion` 函數的實作，從資料庫記錄中提取這些欄位
+- [x] 修改對話區快取命中邏輯，在命中後立即更新 hitCount（+1）
+- [x] 修正多人提問的判斷條件（從 >= 2 改為 >= 1）
+- [x] 修正顯示的人數計算（hitCount + 2，因為已經 +1 了）
+- [x] 修復 createdAt 欄位的類型轉換（從字串轉為 Date 物件）
+- [x] 創建測試檔案並通過所有測試
+- [x] 重啟伺服器並驗證功能
+
+### 技術細節
+- 修改檔案：`server/qaCacheService.ts`、`server/routers.ts`
+- 測試檔案：`server/cache.test.ts`
+- 測試結果：2 個測試全部通過 ✅
 - [x] 修復 API 返回格式（添加 try-catch 安全解析 JSON）
 - [x] 測試修復後的功能並保存 checkpoint
 
@@ -591,3 +616,98 @@
 - 批改 prompt 改進：要求 AI 將學生答案分段，逐段分析優點、不足和建議
 - 前端顯示：每個段落使用淺藍色卡片顯示，包含段落原文、優點（✓）、不足（⚠）、建議（→）
 - 總體評語在所有段落分析之後顯示
+
+
+## 🚀 新功能（2026-02-25）：學習資料專區快取整合
+
+### 需求描述
+目前學習資料專區（RAG 知識庫）尚未整合快取功能。需要在學習資料問答流程中整合快取，當用戶提問時：
+1. 先搜尋快取，如果命中則直接返回快取答案
+2. 如果未命中，調用 RAG + LLM 生成答案，並自動保存到快取
+3. 快取類別：`learning_material`
+4. 這樣可以減少 LLM 調用次數，節省成本
+
+### 實作步驟
+- [x] 分析學習資料專區的現有代碼結構（找到 knowledgeLearning.chat API）
+- [x] 在學習資料問答流程中整合快取搜尋（`searchSimilarQuestion`）
+- [x] 在學習資料問答流程中整合快取保存（`saveToCache`）
+- [ ] 測試快取整合功能並保存 checkpoint
+
+### 技術細節
+- 快取類別：`learning_material`
+- 快取搜尋：使用文字相似度匹配
+- 快取保存：問題 + RAG 生成的答案
+- contextId：使用學習資料的 ID（如果有的話）
+- [x] 添加 try-catch 安全解析 JSON（keyPointsCovered 和 keyPointsMissed 欄位）
+- [x] 測試修復後的功能並保存 checkpoint
+
+---
+
+## 🐛 緊急修復（2026-02-25）：作答歷史詳情頁面答案顯示高度問題
+
+### 問題描述
+作答歷史詳情頁面中「您的答案」區域只顯示 3-4 行文字，但實際答案內容很長，應該完整顯示。
+
+### 修復步驟
+- [x] 檢查 EssayHistoryDetail.tsx 中答案顯示區域的樣式
+- [x] 移除高度限制或改為自動高度（將 `<p>` 改為 `<div>` 並添加 `leading-relaxed` 樣式）
+- [x] 測試修復後的顯示效果並保存 checkpoint
+
+---
+
+## 🚀 功能改進（2026-02-25）：申論題批改功能改進
+
+### 需求描述
+1. **標準答案改為按鈕**：將標準答案改為可展開/收合的按鈕，讓學生選擇是否查看，避免一開始就看到答案
+2. **批改意見更詳細**：改進批改邏輯，針對學生答案的每個段落進行逐段分析，指出具體的優點和不足，而不是給出概略性的總評
+
+### 實作步驟
+- [x] 將標準答案改為可展開/收合的 Collapsible 組件（EssayAnswer.tsx 和 EssayHistoryDetail.tsx）
+- [x] 改進批改 prompt，要求 AI 逐段分析學生答案
+- [x] 更新 JSON schema 以支援段落式批改意見（添加 paragraphFeedback 欄位）
+- [x] 更新數據庫 schema，添加 paragraphFeedback 欄位
+- [x] 調整前端顯示格式，支援段落式批改意見（每個段落顯示優點、不足、建議）
+- [x] 測試改進後的功能並保存 checkpoint
+
+### 技術細節
+- 標準答案：使用 Collapsible 組件，預設收合，點擊「查看標準答案」按鈕展開
+- 批改意見：
+  - paragraphFeedback：陣列，每個元素包含 { paragraph, strengths, weaknesses, suggestions }
+  - detailedFeedback：總體評語
+  - 前端顯示：每個段落一個卡片，顯示「✓ 優點」、「⚠ 不足」、「→ 建議」
+
+---
+
+## 🚀 新功能（2026-02-25）：學習資料專區快取整合
+
+### 需求描述
+學習資料專區（引導學習模式）目前沒有整合快取功能，需要添加快取搜尋和保存功能，節省 LLM 調用成本。
+
+### 實作步驟
+- [x] 分析學習資料專區的現有代碼結構（找到 knowledgeLearning.chat API）
+- [x] 在學習資料問答流程中整合快取搜尋（`searchSimilarQuestion`）
+- [x] 在學習資料問答流程中整合快取保存（`saveToCache`）
+- [ ] 測試快取整合功能並保存 checkpoint
+
+### 技術細節
+- 快取類別：`learning_material`
+- 搜尋邏輯：在調用 LLM 之前，先搜尋快取
+- 保存邏輯：LLM 生成答案後，自動保存到快取
+
+---
+
+## 🐛 緊急修復（2026-02-25）：對話區快取功能異常
+
+### 問題描述
+- 對話區已整合快取功能，但沒有正常運作
+- 之前會顯示「這個問題有 n 個同學問過」提示，現在沒有顯示
+- 重複提問相同問題時，沒有命中快取
+
+### 影響範圍
+- 對話區（`/chat/...`）
+
+### 修復步驟
+- [ ] 檢查對話區的快取整合代碼（找到對話 API）
+- [ ] 修復快取搜尋邏輯（確保能正確搜尋相似問題）
+- [ ] 修復快取顯示邏輯（顯示「這個問題有 n 個同學問過」提示）
+- [ ] 測試快取功能並保存 checkpoint

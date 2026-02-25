@@ -1200,6 +1200,18 @@ export const appRouter = router({
               if (cacheHit) {
                 console.log(`[QA Cache] 快取命中！相似度: ${cacheHit.similarity.toFixed(4)}, 快取 ID: ${cacheHit.cacheId}, 命中次數: ${cacheHit.hitCount}`);
                 
+                // 更新快取命中次數（在顯示提示前更新，確保計數正確）
+                const database = await getDb();
+                if (database) {
+                  await database
+                    .update(qaCache)
+                    .set({
+                      hitCount: sql`${qaCache.hitCount} + 1`,
+                      updatedAt: new Date(),
+                    })
+                    .where(eq(qaCache.id, cacheHit.cacheId));
+                }
+                
                 // 區分同一用戶和多人提問
                 let hitCountMessage = '';
                 const isSameUser = cacheHit.userId === ctx.user.id;
@@ -1209,9 +1221,9 @@ export const appRouter = router({
                   const daysSince = Math.floor((Date.now() - new Date(cacheHit.createdAt).getTime()) / (1000 * 60 * 60 * 24));
                   const timeText = daysSince === 0 ? '今天' : daysSince === 1 ? '昨天' : `${daysSince} 天前`;
                   hitCountMessage = `\n\n🔄 **您之前在 ${timeText} 問過類似問題，這是之前的答案：**\n\n`;
-                } else if (cacheHit.hitCount >= 2) {
-                  // 多人提問（hitCount >= 2，因為已經 +1 了）
-                  hitCountMessage = `\n\n💡 **這題已有 ${cacheHit.hitCount + 1} 人問過，是很多同學的共同問題！**\n\n`;
+                } else if (cacheHit.hitCount >= 1) {
+                  // 多人提問（hitCount >= 1，因為已經 +1 了，所以顯示 +2）
+                  hitCountMessage = `\n\n💡 **這題已有 ${cacheHit.hitCount + 2} 人問過，是很多同學的共同問題！**\n\n`;
                 }
                 
                 aiResponse = hitCountMessage + cacheHit.answer;
@@ -9137,6 +9149,45 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
       .mutation(async ({ ctx, input }) => {
         const { sessionId, category, message } = input;
         
+        // 步驟 1：先搜尋快取
+        let cacheHit: any = null;
+        let usedCache = false;
+        
+        try {
+          const { searchSimilarQuestion } = await import('./qaCacheService');
+          
+          // 搜尋快取（類別：learning_material）
+          cacheHit = await searchSimilarQuestion(
+            message,
+            "learning_material",
+            "learning_material",
+            undefined, // 不使用 contextId，允許跨分類搜尋
+            false // 不搜尋所有類別
+          );
+          
+          if (cacheHit) {
+            console.log(`[Knowledge Learning] Cache hit! Question: "${message}"`);
+            usedCache = true;
+            
+            // 保存用戶訊息
+            await db.addKnowledgeLearningMessage(sessionId, "user", message);
+            
+            // 保存快取答案
+            await db.addKnowledgeLearningMessage(sessionId, "assistant", cacheHit.answer, undefined);
+            
+            return {
+              message: cacheHit.answer,
+              sources: [],
+              usedCache: true,
+            };
+          }
+        } catch (error) {
+          console.error("[Knowledge Learning] Cache search error:", error);
+          // 快取搜尋失敗，繼續執行正常流程
+        }
+        
+        // 步驟 2：快取未命中，執行正常流程
+        
         // 扣除 1 點（智能課堂上傳圖片/提問）
         const deductSuccess = await db.deductUserCredits(
           ctx.user.id,
@@ -9284,9 +9335,29 @@ ${categoryGuidelines}${context}`
         const sourcesToSave = sources.length > 0 ? sources : undefined;
         await db.addKnowledgeLearningMessage(sessionId, "assistant", aiMessage, sourcesToSave);
         
+        // 步驟 3：將問答保存到快取
+        try {
+          const { saveToCache } = await import('./qaCacheService');
+          
+          await saveToCache(
+            message,
+            aiMessage,
+            "learning_material", // 快取類別
+            "learning_material", // contextType
+            undefined, // contextId（不使用，允許跨分類搜尋）
+            ctx.user.id
+          );
+          
+          console.log(`[Knowledge Learning] Saved to cache: "${message}"`);
+        } catch (error) {
+          console.error("[Knowledge Learning] Cache save error:", error);
+          // 快取保存失敗，不影響主流程
+        }
+        
         return {
           message: aiMessage,
           sources,
+          usedCache: false,
         };
       }),
     
