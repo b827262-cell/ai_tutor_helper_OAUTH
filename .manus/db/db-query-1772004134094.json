@@ -1,0 +1,18 @@
+{
+  "query": "SELECT category, COUNT(*) as count FROM qa_cache GROUP BY category;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT category, COUNT(*) as count FROM qa_cache GROUP BY category;",
+  "rows": [
+    {
+      "category": "exam",
+      "count": "2"
+    },
+    {
+      "category": "general",
+      "count": "9"
+    }
+  ],
+  "messages": [],
+  "stdout": "category\tcount\nexam\t2\ngeneral\t9\n",
+  "stderr": "",
+  "execution_time_ms": 1629
+}

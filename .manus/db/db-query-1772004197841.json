@@ -1,0 +1,50 @@
+{
+  "query": "SELECT id, category, source, year, subject, LEFT(question, 50) as q FROM qa_cache ORDER BY created_at DESC LIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, category, source, year, subject, LEFT(question, 50) as q FROM qa_cache ORDER BY created_at DESC LIMIT 5;",
+  "rows": [
+    {
+      "id": "60007",
+      "category": "general",
+      "source": "NULL",
+      "year": "NULL",
+      "subject": "NULL",
+      "q": "地方自治團體間應該相互合作，共同提升區域民眾權益」。此說法看似「理所當然」，但實際上卻要克服許多障礙"
+    },
+    {
+      "id": "60005",
+      "category": "general",
+      "source": "NULL",
+      "year": "NULL",
+      "subject": "NULL",
+      "q": "某縣政府若希望透過開徵臨時稅課來增加縣府公庫收入，請問需要考量那些因素並依據什麼程序來執行？"
+    },
+    {
+      "id": "60004",
+      "category": "general",
+      "source": "NULL",
+      "year": "NULL",
+      "subject": "NULL",
+      "q": "某縣政府若希望透過開徵臨時稅課來增加縣府公庫收入，請問需要考量那些因素並依據什麼程序來執行？"
+    },
+    {
+      "id": "60003",
+      "category": "exam",
+      "source": "NULL",
+      "year": "NULL",
+      "subject": "NULL",
+      "q": "地方自治團體間應該相互合作，共同提升區域民眾權益」。此說法看似「理所當然」，但實際上卻要克服許多障礙"
+    },
+    {
+      "id": "60002",
+      "category": "exam",
+      "source": "NULL",
+      "year": "NULL",
+      "subject": "NULL",
+      "q": "請說明資料庫正規化（Normalization）的目的與第一正規化（1NF）、第二正規化（2NF）、"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tcategory\tsource\tyear\tsubject\tq\n60007\tgeneral\tNULL\tNULL\tNULL\t地方自治團體間應該相互合作，共同提升區域民眾權益」。此說法看似「理所當然」，但實際上卻要克服許多障礙\n60005\tgeneral\tNULL\tNULL\tNULL\t某縣政府若希望透過開徵臨時稅課來增加縣府公庫收入，請問需要考量那些因素並依據什麼程序來執行？\n60004\tgeneral\tNULL\tNULL\tNULL\t某縣政府若希望透過開徵臨時稅課來增加縣府公庫收入，請問需要考量那些因素並依據什麼程序來執行？\n60003\texam\tNULL\tNULL\tNULL\t地方自治團體間應該相互合作，共同提升區域民眾權益」。此說法看似「理所當然」，但實際上卻要克服許多障礙\n60002\texam\tNULL\tNULL\tNULL\t請說明資料庫正規化（Normalization）的目的與第一正規化（1NF）、第二正規化（2NF）、\n",
+  "stderr": "",
+  "execution_time_ms": 1578
+}

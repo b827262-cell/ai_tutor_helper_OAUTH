@@ -633,7 +633,10 @@ export async function getEssayQuestions(options?: {
     } = options || {};
 
     // 構建篩選條件
-    const conditions = [eq(qaCache.category, 'exam')];
+    const conditions: any[] = [];
+    
+    // 申論題可能使用 'exam' 或 '申論題' 作為 category
+    // 不再強制篩選 category
 
     if (source) {
       conditions.push(eq(qaCache.source, source));
@@ -652,18 +655,28 @@ export async function getEssayQuestions(options?: {
     }
 
     // 查詢總數
-    const [countResult] = await database
+    let countQuery = database
       .select({ count: sql<number>`count(*)` })
-      .from(qaCache)
-      .where(and(...conditions));
+      .from(qaCache);
+    
+    if (conditions.length > 0) {
+      countQuery = countQuery.where(and(...conditions)) as any;
+    }
+    
+    const [countResult] = await countQuery;
 
     const total = Number(countResult?.count || 0);
 
     // 查詢列表
-    const questions = await database
+    let listQuery = database
       .select()
-      .from(qaCache)
-      .where(and(...conditions))
+      .from(qaCache);
+    
+    if (conditions.length > 0) {
+      listQuery = listQuery.where(and(...conditions)) as any;
+    }
+    
+    const questions = await listQuery
       .orderBy(desc(qaCache.createdAt))
       .limit(limit)
       .offset(offset);
@@ -690,10 +703,9 @@ export async function getEssayYears(): Promise<string[]> {
     const results = await database
       .selectDistinct({ year: qaCache.year })
       .from(qaCache)
-      .where(and(
-        eq(qaCache.category, 'exam'),
+      .where(
         sql`${qaCache.year} IS NOT NULL`
-      ))
+      )
       .orderBy(desc(qaCache.year));
 
     return results.map(r => r.year).filter(Boolean) as string[];
@@ -716,10 +728,9 @@ export async function getEssaySubjects(): Promise<string[]> {
     const results = await database
       .selectDistinct({ subject: qaCache.subject })
       .from(qaCache)
-      .where(and(
-        eq(qaCache.category, 'exam'),
+      .where(
         sql`${qaCache.subject} IS NOT NULL`
-      ))
+      )
       .orderBy(qaCache.subject);
 
     return results.map(r => r.subject).filter(Boolean) as string[];
@@ -746,7 +757,10 @@ export async function getRandomEssayQuestion(options?: {
     const { source, year, subject } = options || {};
 
     // 構建篩選條件
-    const conditions = [eq(qaCache.category, 'exam')];
+    const conditions: any[] = [];
+    
+    // 申論題可能使用 'exam' 或 '申論題' 作為 category
+    // 不再強制篩選 category
 
     if (source) {
       conditions.push(eq(qaCache.source, source));
@@ -761,10 +775,15 @@ export async function getRandomEssayQuestion(options?: {
     }
 
     // 隨機獲取一筆
-    const [question] = await database
+    let query = database
       .select()
-      .from(qaCache)
-      .where(and(...conditions))
+      .from(qaCache);
+    
+    if (conditions.length > 0) {
+      query = query.where(and(...conditions)) as any;
+    }
+    
+    const [question] = await query
       .orderBy(sql`RAND()`)
       .limit(1);
 

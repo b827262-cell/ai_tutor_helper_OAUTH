@@ -1,0 +1,13 @@
+{
+  "query": "SELECT COUNT(*) as total FROM qa_cache;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT COUNT(*) as total FROM qa_cache;",
+  "rows": [
+    {
+      "total": "11"
+    }
+  ],
+  "messages": [],
+  "stdout": "total\n11\n",
+  "stderr": "",
+  "execution_time_ms": 1559
+}

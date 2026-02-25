@@ -1,0 +1,90 @@
+{
+  "query": "SELECT id, category, source, year, subject, LEFT(question, 50) as question_preview FROM qa_cache LIMIT 10;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, category, source, year, subject, LEFT(question, 50) as question_preview FROM qa_cache LIMIT 10;",
+  "rows": [
+    {
+      "id": "1",
+      "category": "general",
+      "source": "NULL",
+      "year": "NULL",
+      "subject": "NULL",
+      "question_preview": "為何骨骼肌的收縮需要神經刺激，而心肌則不用？"
+    },
+    {
+      "id": "30001",
+      "category": "general",
+      "source": "NULL",
+      "year": "NULL",
+      "subject": "NULL",
+      "question_preview": "這張圖片的核心問題是關於不同類型肌肉（骨骼肌、心肌、平滑肌）收縮對神經刺激的需求差異及其定義。"
+    },
+    {
+      "id": "30002",
+      "category": "general",
+      "source": "NULL",
+      "year": "NULL",
+      "subject": "NULL",
+      "question_preview": "管理學的定義"
+    },
+    {
+      "id": "30003",
+      "category": "general",
+      "source": "NULL",
+      "year": "NULL",
+      "subject": "NULL",
+      "question_preview": "行政學的定義"
+    },
+    {
+      "id": "30004",
+      "category": "general",
+      "source": "NULL",
+      "year": "NULL",
+      "subject": "NULL",
+      "question_preview": "計算機概論大綱"
+    },
+    {
+      "id": "60001",
+      "category": "general",
+      "source": "NULL",
+      "year": "NULL",
+      "subject": "NULL",
+      "question_preview": "什麼是機器學習？"
+    },
+    {
+      "id": "60002",
+      "category": "exam",
+      "source": "NULL",
+      "year": "NULL",
+      "subject": "NULL",
+      "question_preview": "請說明資料庫正規化（Normalization）的目的與第一正規化（1NF）、第二正規化（2NF）、"
+    },
+    {
+      "id": "60003",
+      "category": "exam",
+      "source": "NULL",
+      "year": "NULL",
+      "subject": "NULL",
+      "question_preview": "地方自治團體間應該相互合作，共同提升區域民眾權益」。此說法看似「理所當然」，但實際上卻要克服許多障礙"
+    },
+    {
+      "id": "60004",
+      "category": "general",
+      "source": "NULL",
+      "year": "NULL",
+      "subject": "NULL",
+      "question_preview": "某縣政府若希望透過開徵臨時稅課來增加縣府公庫收入，請問需要考量那些因素並依據什麼程序來執行？"
+    },
+    {
+      "id": "60005",
+      "category": "general",
+      "source": "NULL",
+      "year": "NULL",
+      "subject": "NULL",
+      "question_preview": "某縣政府若希望透過開徵臨時稅課來增加縣府公庫收入，請問需要考量那些因素並依據什麼程序來執行？"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tcategory\tsource\tyear\tsubject\tquestion_preview\n1\tgeneral\tNULL\tNULL\tNULL\t為何骨骼肌的收縮需要神經刺激，而心肌則不用？\n30001\tgeneral\tNULL\tNULL\tNULL\t這張圖片的核心問題是關於不同類型肌肉（骨骼肌、心肌、平滑肌）收縮對神經刺激的需求差異及其定義。\n30002\tgeneral\tNULL\tNULL\tNULL\t管理學的定義\n30003\tgeneral\tNULL\tNULL\tNULL\t行政學的定義\n30004\tgeneral\tNULL\tNULL\tNULL\t計算機概論大綱\n60001\tgeneral\tNULL\tNULL\tNULL\t什麼是機器學習？\n60002\texam\tNULL\tNULL\tNULL\t請說明資料庫正規化（Normalization）的目的與第一正規化（1NF）、第二正規化（2NF）、\n60003\texam\tNULL\tNULL\tNULL\t地方自治團體間應該相互合作，共同提升區域民眾權益」。此說法看似「理所當然」，但實際上卻要克服許多障礙\n60004\tgeneral\tNULL\tNULL\tNULL\t某縣政府若希望透過開徵臨時稅課來增加縣府公庫收入，請問需要考量那些因素並依據什麼程序來執行？\n60005\tgeneral\tNULL\tNULL\tNULL\t某縣政府若希望透過開徵臨時稅課來增加縣府公庫收入，請問需要考量那些因素並依據什麼程序來執行？\n",
+  "stderr": "",
+  "execution_time_ms": 1585
+}

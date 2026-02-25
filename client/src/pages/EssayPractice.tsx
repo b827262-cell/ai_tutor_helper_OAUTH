@@ -275,12 +275,12 @@ export default function EssayPractice() {
           <CardHeader>
             <CardTitle>題目列表</CardTitle>
             <CardDescription>
-              共找到 {listData.data.total} 題，點擊題目開始作答
+              共找到 {listData.pagination?.total || 0} 題，點擊題目開始作答
             </CardDescription>
           </CardHeader>
           <CardContent>
             <div className="space-y-2">
-              {(listData.data.questions || []).map((q: any, index: number) => (
+              {(listData.data || []).map((q: any, index: number) => (
                 <div
                   key={q.id}
                   className={`p-4 border rounded-lg cursor-pointer hover:bg-accent transition-colors ${

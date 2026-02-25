@@ -1,0 +1,59 @@
+{
+  "query": "SELECT id, category, source, year, subject, LEFT(question, 100) as question_preview, LEFT(answer, 50) as answer_preview FROM qa_cache LIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, category, source, year, subject, LEFT(question, 100) as question_preview, LEFT(answer, 50) as answer_preview FROM qa_cache LIMIT 5;",
+  "rows": [
+    {
+      "id": "1",
+      "category": "general",
+      "source": "NULL",
+      "year": "NULL",
+      "subject": "NULL",
+      "question_preview": "為何骨骼肌的收縮需要神經刺激，而心肌則不用？",
+      "answer_preview": "骨骼肌與心肌在收縮機制上的主要差異在於其對神經刺激的依賴："
+    },
+    {
+      "id": "30001",
+      "category": "general",
+      "source": "NULL",
+      "year": "NULL",
+      "subject": "NULL",
+      "question_preview": "這張圖片的核心問題是關於不同類型肌肉（骨骼肌、心肌、平滑肌）收縮對神經刺激的需求差異及其定義。",
+      "answer_preview": "以下針對您的問題進行說明："
+    },
+    {
+      "id": "30002",
+      "category": "general",
+      "source": "NULL",
+      "year": "NULL",
+      "subject": "NULL",
+      "question_preview": "管理學的定義",
+      "answer_preview": "管理學（Management）是一門研究如何有效率且有效果地達成組織目標的學問。它涵蓋了規劃（Pla"
+    },
+    {
+      "id": "30003",
+      "category": "general",
+      "source": "NULL",
+      "year": "NULL",
+      "subject": "NULL",
+      "question_preview": "行政學的定義",
+      "answer_preview": "行政學（Public Administration）是一門研究政府和公共部門如何運作、管理公共事務以"
+    },
+    {
+      "id": "30004",
+      "category": "general",
+      "source": "NULL",
+      "year": "NULL",
+      "subject": "NULL",
+      "question_preview": "計算機概論大綱",
+      "answer_preview": "計算機概論 (Introduction to Computers/Computer Science)"
+    }
+  ],
+  "messages": [
+    "骨骼肌收縮需要神經刺激：骨骼肌需要運動",
+    " 1. 骨骼肌與心肌收縮對神經刺激的需求差異",
+    "   骨骼肌 (Ske"
+  ],
+  "stdout": "id\tcategory\tsource\tyear\tsubject\tquestion_preview\tanswer_preview\n1\tgeneral\tNULL\tNULL\tNULL\t為何骨骼肌的收縮需要神經刺激，而心肌則不用？\t骨骼肌與心肌在收縮機制上的主要差異在於其對神經刺激的依賴：\n\n骨骼肌收縮需要神經刺激：骨骼肌需要運動\n30001\tgeneral\tNULL\tNULL\tNULL\t這張圖片的核心問題是關於不同類型肌肉（骨骼肌、心肌、平滑肌）收縮對神經刺激的需求差異及其定義。\t以下針對您的問題進行說明：\n\n 1. 骨骼肌與心肌收縮對神經刺激的需求差異\n\n   骨骼肌 (Ske\n30002\tgeneral\tNULL\tNULL\tNULL\t管理學的定義\t管理學（Management）是一門研究如何有效率且有效果地達成組織目標的學問。它涵蓋了規劃（Pla\n30003\tgeneral\tNULL\tNULL\tNULL\t行政學的定義\t行政學（Public Administration）是一門研究政府和公共部門如何運作、管理公共事務以\n30004\tgeneral\tNULL\tNULL\tNULL\t計算機概論大綱\t計算機概論 (Introduction to Computers/Computer Science)\n",
+  "stderr": "",
+  "execution_time_ms": 1570
+}
