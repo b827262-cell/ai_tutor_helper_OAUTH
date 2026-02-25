@@ -104,13 +104,14 @@ export const essayManagementRouter = router({
         id: z.number(),
         question: z.string(),
         answer: z.string(),
-        source: z.string().optional(),
+        source: z.enum(["past_exam", "featured", "teacher"]).optional(),
         year: z.string().optional(),
         subject: z.string().optional(),
+        standardAnswer: z.string().optional(),
       })
     )
     .mutation(async ({ input }) => {
-      const { id, question, answer, source, year, subject } = input;
+      const { id, question, answer, source, year, subject, standardAnswer } = input;
 
       // 檢查是否為申論題
       const existing = await getCacheById(id);
@@ -128,6 +129,7 @@ export const essayManagementRouter = router({
         source: source || undefined,
         year: year || undefined,
         subject: subject || undefined,
+        standardAnswer: standardAnswer || undefined,
       });
 
       return { success: true };
@@ -295,9 +297,10 @@ export const essayManagementRouter = router({
             question: z.string(),
             answer: z.string(),
             category: z.enum(["exam", "knowledge", "learning_material", "chapter", "general"]),
-            source: z.string().optional(),
+            source: z.enum(["past_exam", "featured", "teacher"]).optional(),
             year: z.string().optional(),
             subject: z.string().optional(),
+            standardAnswer: z.string().optional(),
           })
         ),
       })
@@ -323,7 +326,8 @@ export const essayManagementRouter = router({
             ctx.user.id, // createdBy
             item.source,
             item.year,
-            item.subject
+            item.subject,
+            item.standardAnswer
           );
 
           successCount++;
@@ -339,6 +343,101 @@ export const essayManagementRouter = router({
         success: true,
         successCount,
         failureCount,
+      };
+    }),
+
+  /**
+   * 批量編輯申論題（批量修改來源、年份、考科）
+   */
+  batchUpdate: protectedProcedure
+    .input(
+      z.object({
+        ids: z.array(z.number()),
+        updates: z.object({
+          source: z.enum(["past_exam", "featured", "teacher"]).optional(),
+          year: z.string().optional(),
+          subject: z.string().optional(),
+        }),
+      })
+    )
+    .mutation(async ({ input }) => {
+      const { ids, updates } = input;
+
+      if (ids.length === 0) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "請選擇要編輯的題目",
+        });
+      }
+
+      // 批量更新所有指定 ID 的申論題
+      let successCount = 0;
+      let failureCount = 0;
+
+      for (const id of ids) {
+        try {
+          const existing = await getCacheById(id);
+          if (existing && existing.category === "exam") {
+            await updateCache(id, updates);
+            successCount++;
+          } else {
+            failureCount++;
+          }
+        } catch (error) {
+          console.error(`[batchUpdate] 更新 ID ${id} 失敗:`, error);
+          failureCount++;
+        }
+      }
+
+      return {
+        success: true,
+        successCount,
+        failureCount,
+      };
+    }),
+
+  /**
+   * 手動新增申論題
+   */
+  create: protectedProcedure
+    .input(
+      z.object({
+        question: z.string(),
+        answer: z.string(),
+        source: z.enum(["past_exam", "featured", "teacher"]).optional(),
+        year: z.string().optional(),
+        subject: z.string().optional(),
+        standardAnswer: z.string().optional(),
+      })
+    )
+    .mutation(async ({ input, ctx }) => {
+      const { question, answer, source, year, subject, standardAnswer } = input;
+
+      // 使用 saveToCache 函數插入到資料庫
+      const cacheId = await saveToCache(
+        question,
+        answer,
+        "exam",
+        undefined, // contextType
+        undefined, // contextId
+        3, // qualityScore
+        ctx.user.id, // createdBy
+        source,
+        year,
+        subject,
+        standardAnswer
+      );
+
+      if (!cacheId) {
+        throw new TRPCError({
+          code: "INTERNAL_SERVER_ERROR",
+          message: "新增申論題失敗",
+        });
+      }
+
+      return {
+        success: true,
+        id: typeof cacheId === "number" ? cacheId : undefined,
       };
     }),
 });

@@ -228,8 +228,16 @@ export async function saveToCache(
   question: string,
   answer: string,
   category: string = "general",
+  contextType?: string,
+  contextId?: string,
+  qualityScore?: number,
+  createdBy?: number,
+  source?: string,
+  year?: string,
+  subject?: string,
+  standardAnswer?: string,
   metadata?: Record<string, unknown>
-): Promise<boolean> {
+): Promise<number | boolean> {
   try {
     const database = await getDb();
     if (!database) {
@@ -255,19 +263,27 @@ export async function saveToCache(
     }
 
     // 保存到快取
-    await database.insert(qaCache).values({
+    const result = await database.insert(qaCache).values({
       question,
       answer,
-      category,
-      metadata: metadata ? JSON.stringify(metadata) : null,
-      embedding: null, // 不再使用 Embedding
+      category: category as any,
+      contextType,
+      contextId,
+      qualityScore: qualityScore || 3,
       hitCount: 0,
+      tokensSaved: 0,
+      source: source as any,
+      year,
+      subject,
+      standardAnswer,
+      createdBy,
+      metadata: metadata ? JSON.stringify(metadata) : null,
       createdAt: new Date(),
       updatedAt: new Date(),
     });
 
     console.log("[QA Cache] ✅ 成功保存到快取");
-    return true;
+    return result.insertId ? Number(result.insertId) : true;
   } catch (error) {
     console.error("[saveToCache] 保存失敗:", error);
     return false;
@@ -442,6 +458,9 @@ export async function updateCache(
     answer?: string;
     category?: string;
     metadata?: Record<string, unknown>;
+    source?: string;
+    year?: string;
+    subject?: string;
   }
 ): Promise<boolean> {
   try {

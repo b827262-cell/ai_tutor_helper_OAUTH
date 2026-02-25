@@ -1497,6 +1497,7 @@ export const qaCache = mysqlTable("qa_cache", {
 	source: mysqlEnum('source', ['past_exam', 'featured', 'teacher']), // 題目來源（考古題、精選題、名師題）
 	year: varchar('year', { length: 10 }), // 年份（例如："113"、"112"）
 	subject: varchar('subject', { length: 100 }), // 考科（例如："地方政府與政治"）
+	standardAnswer: text('standard_answer'), // 標準答案（可以貼上標準答案）
 	createdBy: int('created_by'), // 創建者 ID（可能是系統自動生成）
 	createdAt: timestamp('created_at', { mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
 	updatedAt: timestamp('updated_at', { mode: 'string' }).defaultNow().onUpdateNow().notNull(),

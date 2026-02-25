@@ -40,10 +40,27 @@ export default function EssayManagement() {
     id: number;
     question: string;
     answer: string;
-    source?: string;
+    source?: "past_exam" | "featured" | "teacher";
     year?: string;
     subject?: string;
+    standardAnswer?: string;
   } | null>(null);
+  const [batchEditOpen, setBatchEditOpen] = useState(false);
+  const [batchEditSource, setBatchEditSource] = useState<"past_exam" | "featured" | "teacher" | "">("");
+  const [batchEditYear, setBatchEditYear] = useState("");
+  const [batchEditSubject, setBatchEditSubject] = useState("");
+  const [createDialogOpen, setCreateDialogOpen] = useState(false);
+  const [newEssay, setNewEssay] = useState<{
+    question: string;
+    answer: string;
+    source?: "past_exam" | "featured" | "teacher";
+    year?: string;
+    subject?: string;
+    standardAnswer?: string;
+  }>({
+    question: "",
+    answer: "",
+  });
   const [txtPreviewOpen, setTxtPreviewOpen] = useState(false);
   const [txtExtractedQuestions, setTxtExtractedQuestions] = useState<Array<{
     question: string;
@@ -133,6 +150,40 @@ export default function EssayManagement() {
     },
   });
 
+  // 批量編輯申論題
+  const batchUpdateMutation = trpc.essayManagement.batchUpdate.useMutation({
+    onSuccess: () => {
+      toast.success("批量編輯成功");
+      setBatchEditOpen(false);
+      setSelectedIds([]);
+      setBatchEditSource("");
+      setBatchEditYear("");
+      setBatchEditSubject("");
+      utils.essayManagement.list.invalidate();
+      utils.essayManagement.getStats.invalidate();
+    },
+    onError: (error) => {
+      toast.error(`批量編輯失敗：${error.message}`);
+    },
+  });
+
+  // 手動新增申論題
+  const createMutation = trpc.essayManagement.create.useMutation({
+    onSuccess: () => {
+      toast.success("申論題新增成功");
+      setCreateDialogOpen(false);
+      setNewEssay({
+        question: "",
+        answer: "",
+      });
+      utils.essayManagement.list.invalidate();
+      utils.essayManagement.getStats.invalidate();
+    },
+    onError: (error) => {
+      toast.error(`新增失敗：${error.message}`);
+    },
+  });
+
   // 處理純文字上傳
   const handleTxtUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -190,9 +241,10 @@ export default function EssayManagement() {
       id: essay.id,
       question: essay.question,
       answer: essay.answer,
-      source: essay.source || "",
+      source: essay.source,
       year: essay.year || "",
       subject: essay.subject || "",
+      standardAnswer: essay.standardAnswer || "",
     });
   };
 
@@ -207,6 +259,7 @@ export default function EssayManagement() {
       source: editingEssay.source,
       year: editingEssay.year,
       subject: editingEssay.subject,
+      standardAnswer: editingEssay.standardAnswer,
     });
   };
 
@@ -227,6 +280,49 @@ export default function EssayManagement() {
     if (confirm(`確定要刪除選中的 ${selectedIds.length} 題申論題嗎？`)) {
       batchDeleteMutation.mutate({ ids: selectedIds });
     }
+  };
+
+  // 處理批量編輯
+  const handleBatchEdit = () => {
+    if (selectedIds.length === 0) {
+      toast.error("請先選擇要編輯的題目");
+      return;
+    }
+    setBatchEditOpen(true);
+  };
+
+  // 確認批量編輯
+  const handleConfirmBatchEdit = () => {
+    if (!batchEditSource && !batchEditYear && !batchEditSubject) {
+      toast.error("請至少修改一個欄位");
+      return;
+    }
+
+    batchUpdateMutation.mutate({
+      ids: selectedIds,
+      updates: {
+        source: batchEditSource || undefined,
+        year: batchEditYear || undefined,
+        subject: batchEditSubject || undefined,
+      },
+    });
+  };
+
+  // 處理手動新增
+  const handleCreate = () => {
+    if (!newEssay.question || !newEssay.answer) {
+      toast.error("請填寫題目和答案");
+      return;
+    }
+
+    createMutation.mutate({
+      question: newEssay.question,
+      answer: newEssay.answer,
+      source: newEssay.source,
+      year: newEssay.year,
+      subject: newEssay.subject,
+      standardAnswer: newEssay.standardAnswer,
+    });
   };
 
   // 處理全選
@@ -317,11 +413,21 @@ export default function EssayManagement() {
             純文字匯入
           </Button>
 
+          <Button onClick={() => setCreateDialogOpen(true)}>
+            手動新增申論題
+          </Button>
+
           {selectedIds.length > 0 && (
-            <Button variant="destructive" onClick={handleBatchDelete}>
-              <Trash2 className="mr-2 h-4 w-4" />
-              刪除選中 ({selectedIds.length})
-            </Button>
+            <>
+              <Button variant="outline" onClick={handleBatchEdit}>
+                <Edit className="mr-2 h-4 w-4" />
+                批量編輯 ({selectedIds.length})
+              </Button>
+              <Button variant="destructive" onClick={handleBatchDelete}>
+                <Trash2 className="mr-2 h-4 w-4" />
+                刪除選中 ({selectedIds.length})
+              </Button>
+            </>
           )}
         </div>
       </div>
@@ -457,15 +563,33 @@ export default function EssayManagement() {
               />
             </div>
 
+            <div>
+              <Label htmlFor="standardAnswer">標準答案</Label>
+              <Textarea
+                id="standardAnswer"
+                value={editingEssay?.standardAnswer || ""}
+                onChange={(e) => setEditingEssay(prev => prev ? { ...prev, standardAnswer: e.target.value } : null)}
+                rows={6}
+                placeholder="貼上標準答案（可選）"
+              />
+            </div>
+
             <div className="grid grid-cols-3 gap-4">
               <div>
-                <Label htmlFor="source">來源</Label>
-                <Input
-                  id="source"
+                <Label htmlFor="source">題目來源</Label>
+                <Select
                   value={editingEssay?.source || ""}
-                  onChange={(e) => setEditingEssay(prev => prev ? { ...prev, source: e.target.value } : null)}
-                  placeholder="例如：past_exam"
-                />
+                  onValueChange={(value) => setEditingEssay(prev => prev ? { ...prev, source: value as any } : null)}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="選擇來源" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="past_exam">1.考古題</SelectItem>
+                    <SelectItem value="featured">2.精選題</SelectItem>
+                    <SelectItem value="teacher">3.名師題</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
 
               <div>
@@ -521,9 +645,9 @@ export default function EssayManagement() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="past_exam">考古題</SelectItem>
-                    <SelectItem value="featured">精選題</SelectItem>
-                    <SelectItem value="teacher">老師出題</SelectItem>
+                    <SelectItem value="past_exam">1.考古題</SelectItem>
+                    <SelectItem value="featured">2.精選題</SelectItem>
+                    <SelectItem value="teacher">3.名師題</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -577,6 +701,159 @@ export default function EssayManagement() {
             </Button>
             <Button onClick={handleConfirmTxtImport}>
               確認匯入
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 批量編輯對話框 */}
+      <Dialog open={batchEditOpen} onOpenChange={setBatchEditOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>批量編輯申論題</DialogTitle>
+            <DialogDescription>
+              已選擇 {selectedIds.length} 題，請選擇要修改的欄位
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4">
+            <div>
+              <Label htmlFor="batch-source">題目來源</Label>
+              <Select
+                value={batchEditSource}
+                onValueChange={(value: any) => setBatchEditSource(value)}
+              >
+                <SelectTrigger id="batch-source">
+                  <SelectValue placeholder="不修改" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="past_exam">1.考古題</SelectItem>
+                  <SelectItem value="featured">2.精選題</SelectItem>
+                  <SelectItem value="teacher">3.名師題</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div>
+              <Label htmlFor="batch-year">年份</Label>
+              <Input
+                id="batch-year"
+                value={batchEditYear}
+                onChange={(e) => setBatchEditYear(e.target.value)}
+                placeholder="不修改則留空"
+              />
+            </div>
+
+            <div>
+              <Label htmlFor="batch-subject">考科</Label>
+              <Input
+                id="batch-subject"
+                value={batchEditSubject}
+                onChange={(e) => setBatchEditSubject(e.target.value)}
+                placeholder="不修改則留空"
+              />
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setBatchEditOpen(false)}>
+              取消
+            </Button>
+            <Button onClick={handleConfirmBatchEdit}>
+              確認編輯
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 手動新增對話框 */}
+      <Dialog open={createDialogOpen} onOpenChange={setCreateDialogOpen}>
+        <DialogContent className="max-w-3xl max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>手動新增申論題</DialogTitle>
+            <DialogDescription>填寫申論題的內容和屬性</DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4">
+            <div>
+              <Label htmlFor="new-question">問題 *</Label>
+              <Textarea
+                id="new-question"
+                value={newEssay.question}
+                onChange={(e) => setNewEssay(prev => ({ ...prev, question: e.target.value }))}
+                rows={4}
+                placeholder="請輸入申論題題目"
+              />
+            </div>
+
+            <div>
+              <Label htmlFor="new-answer">答案 *</Label>
+              <Textarea
+                id="new-answer"
+                value={newEssay.answer}
+                onChange={(e) => setNewEssay(prev => ({ ...prev, answer: e.target.value }))}
+                rows={8}
+                placeholder="請輸入答案"
+              />
+            </div>
+
+            <div>
+              <Label htmlFor="new-standardAnswer">標準答案（可選）</Label>
+              <Textarea
+                id="new-standardAnswer"
+                value={newEssay.standardAnswer || ""}
+                onChange={(e) => setNewEssay(prev => ({ ...prev, standardAnswer: e.target.value }))}
+                rows={6}
+                placeholder="貼上標準答案（可選）"
+              />
+            </div>
+
+            <div className="grid grid-cols-3 gap-4">
+              <div>
+                <Label htmlFor="new-source">題目來源</Label>
+                <Select
+                  value={newEssay.source || ""}
+                  onValueChange={(value: any) => setNewEssay(prev => ({ ...prev, source: value }))}
+                >
+                  <SelectTrigger id="new-source">
+                    <SelectValue placeholder="選擇來源" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="past_exam">1.考古題</SelectItem>
+                    <SelectItem value="featured">2.精選題</SelectItem>
+                    <SelectItem value="teacher">3.名師題</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div>
+                <Label htmlFor="new-year">年份</Label>
+                <Input
+                  id="new-year"
+                  value={newEssay.year || ""}
+                  onChange={(e) => setNewEssay(prev => ({ ...prev, year: e.target.value }))}
+                  placeholder="例如：113"
+                />
+              </div>
+
+              <div>
+                <Label htmlFor="new-subject">考科</Label>
+                <Input
+                  id="new-subject"
+                  value={newEssay.subject || ""}
+                  onChange={(e) => setNewEssay(prev => ({ ...prev, subject: e.target.value }))}
+                  placeholder="例如：地方政府與政治"
+                />
+              </div>
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setCreateDialogOpen(false)}>
+              取消
+            </Button>
+            <Button onClick={handleCreate}>
+              確認新增
             </Button>
           </DialogFooter>
         </DialogContent>
