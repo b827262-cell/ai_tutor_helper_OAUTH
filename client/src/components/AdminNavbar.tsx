@@ -4,7 +4,7 @@
  */
 
 import { Button } from "@/components/ui/button";
-import { Home, BookOpen, MessageSquare, BarChart3, Image, Download, GraduationCap, FileEdit, Cloud, Library, FileQuestion, FileText, Coins, Users, Database, TrendingUp, Settings, ClipboardCheck } from "lucide-react";
+import { Home, BookOpen, MessageSquare, BarChart3, Image, Download, GraduationCap, FileEdit, Cloud, Library, FileQuestion, FileText, Coins, Users, Database, TrendingUp, Settings, ClipboardCheck, PenSquare } from "lucide-react";
 import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 
@@ -31,6 +31,7 @@ export function AdminNavbar() {
     { path: "/admin/users", label: "用戶管理", icon: Users, permission: "view_dashboard" },
     { path: "/admin/credits-stats", label: "點數統計", icon: BarChart3, permission: "view_dashboard" },
     { path: "/admin/qa-cache", label: "問答快取管理", icon: Database, permission: "view_dashboard" },
+    { path: "/admin/essay-management", label: "申論題管理", icon: PenSquare, permission: "view_dashboard" },
     { path: "/admin/token-stats", label: "Token 統計", icon: TrendingUp, permission: "view_dashboard" },
     { path: "/admin/qa-cache-settings", label: "快取設定", icon: Settings, permission: "view_dashboard" },
     { path: "/admin/qa-records", label: "問答記錄管理", icon: ClipboardCheck, permission: "view_dashboard" },

@@ -345,3 +345,20 @@
 - [x] 修改 batchImport API，將 category 預設值改回 'exam'
 - [x] 修改 getEssayQuestions 和 getRandomEssayQuestion 函數，篩選 category = 'exam'
 - [x] 測試功能並保存 checkpoint
+
+
+---
+
+## 🎯 新功能（2026-02-25）：創建獨立的申論題管理頁面
+
+### 需求描述
+將申論題管理和快取區分開，創建獨立的申論題管理頁面。
+- 快取區：所有 AI 回答和內容教學（對話、學習資料解釋、智能課堂等）
+- 申論題專區：純文字匯入的申論題，獨立管理介面
+
+### 實作步驟
+- [x] 創建申論題管理頁面前端介面（EssayManagement.tsx）
+- [x] 創建申論題管理專用的後端 API(essayManagementRouter.ts)
+- [x] 修改快取管理頁面，移除申論題相關功能（純文字匯入按鈕）
+- [x] 更新導航選單，添加申論題管理入口
+- [x] 測試功能並保存 checkpoint

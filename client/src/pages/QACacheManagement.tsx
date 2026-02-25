@@ -551,9 +551,7 @@ export default function QACacheManagement() {
             <Button variant="outline" onClick={() => document.getElementById('pdf-upload')?.click()}>
               PDF 上傳
             </Button>
-            <Button variant="outline" onClick={() => document.getElementById('txt-upload')?.click()}>
-              純文字匯入
-            </Button>
+
             <input
               id="csv-upload"
               type="file"
@@ -568,13 +566,7 @@ export default function QACacheManagement() {
               className="hidden"
               onChange={handlePdfUpload}
             />
-            <input
-              id="txt-upload"
-              type="file"
-              accept=".txt"
-              className="hidden"
-              onChange={handleTxtUpload}
-            />
+
             {selectedIds.length > 0 && (
               <Button variant="destructive" onClick={handleBatchDelete}>
                 <Trash2 className="h-4 w-4 mr-2" />

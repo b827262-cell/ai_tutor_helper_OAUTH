@@ -78,6 +78,7 @@ import FrequentQuestions from "./pages/FrequentQuestions";
 import EssayPractice from "./pages/EssayPractice";
 import EssayHistory from "./pages/EssayHistory";
 import EssayHistoryDetail from "./pages/EssayHistoryDetail";
+import EssayManagement from "./pages/EssayManagement";
 import Navbar from "./components/Navbar";
 
 
@@ -145,6 +146,7 @@ function Router() {
       <Route path="/admin/credits-stats" component={AdminCreditsStats} />
       <Route path="/admin/learning-materials" component={LearningMaterialsManage} />
       <Route path="/admin/qa-cache" component={QACacheManagement} />
+      <Route path="/admin/essay-management" component={EssayManagement} />
       <Route path="/admin/token-stats" component={TokenStatsPage} />
       <Route path="/admin/qa-cache-settings" component={QACacheSettings} />
       <Route path="/admin/qa-records" component={QARecordsManagement} />
