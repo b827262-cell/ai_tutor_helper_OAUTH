@@ -431,45 +431,57 @@ ${input.studentAnswer}
     .query(async ({ input, ctx }) => {
       try {
         const db = await getDb();
-        const result = await db.execute(`
-          SELECT 
-            s.id, s.question, s.standard_answer, s.student_answer, s.submitted_at,
-            g.total_score, g.grade, g.content_score, g.correctness_score,
-            g.logic_score, g.expression_score, g.key_points_covered,
-            g.key_points_missed, g.detailed_feedback, g.graded_at
-          FROM essay_submissions s
-          LEFT JOIN essay_gradings g ON s.id = g.submission_id
-          WHERE s.id = ? AND s.user_id = ?
-        `, [input.submissionId, ctx.user.id]);
         
-        const submissions = result.rows as any[];
+        // 使用 Drizzle ORM 查詢
+        const [submission] = await db
+          .select({
+            id: essaySubmissions.id,
+            question: essaySubmissions.question,
+            standardAnswer: essaySubmissions.standardAnswer,
+            studentAnswer: essaySubmissions.studentAnswer,
+            submittedAt: essaySubmissions.submittedAt,
+            totalScore: essayGradings.totalScore,
+            grade: essayGradings.grade,
+            contentScore: essayGradings.contentScore,
+            correctnessScore: essayGradings.correctnessScore,
+            logicScore: essayGradings.logicScore,
+            expressionScore: essayGradings.expressionScore,
+            keyPointsCovered: essayGradings.keyPointsCovered,
+            keyPointsMissed: essayGradings.keyPointsMissed,
+            detailedFeedback: essayGradings.detailedFeedback,
+            gradedAt: essayGradings.gradedAt,
+          })
+          .from(essaySubmissions)
+          .leftJoin(essayGradings, eq(essaySubmissions.id, essayGradings.submissionId))
+          .where(and(
+            eq(essaySubmissions.id, input.submissionId),
+            eq(essaySubmissions.userId, ctx.user.id)
+          ));
         
-        if (submissions.length === 0) {
+        if (!submission) {
           throw new TRPCError({
             code: "NOT_FOUND",
             message: "找不到該作答記錄",
           });
         }
         
-        const submission = submissions[0];
-        
         return {
           data: {
             id: submission.id,
             question: submission.question,
-            standardAnswer: submission.standard_answer,
-            studentAnswer: submission.student_answer,
-            submittedAt: submission.submitted_at,
-            totalScore: submission.total_score,
+            standardAnswer: submission.standardAnswer,
+            studentAnswer: submission.studentAnswer,
+            submittedAt: submission.submittedAt,
+            totalScore: submission.totalScore,
             grade: submission.grade,
-            contentScore: submission.content_score,
-            correctnessScore: submission.correctness_score,
-            logicScore: submission.logic_score,
-            expressionScore: submission.expression_score,
-            keyPointsCovered: JSON.parse(submission.key_points_covered || "[]"),
-            keyPointsMissed: JSON.parse(submission.key_points_missed || "[]"),
-            detailedFeedback: submission.detailed_feedback,
-            gradedAt: submission.graded_at,
+            contentScore: submission.contentScore,
+            correctnessScore: submission.correctnessScore,
+            logicScore: submission.logicScore,
+            expressionScore: submission.expressionScore,
+            keyPointsCovered: submission.keyPointsCovered ? JSON.parse(submission.keyPointsCovered) : [],
+            keyPointsMissed: submission.keyPointsMissed ? JSON.parse(submission.keyPointsMissed) : [],
+            detailedFeedback: submission.detailedFeedback,
+            gradedAt: submission.gradedAt,
           },
         };
       } catch (error: any) {
