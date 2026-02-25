@@ -453,3 +453,40 @@
 - [x] 檢查 getQuestionById API 的參數要求
 - [x] 修復跳轉邏輯，使用正確的 ID 參數
 - [x] 測試功能並保存 checkpoint
+
+## 🐛 緊急修復（2026-02-25）：申論題批改結果無法顯示
+
+### 問題描述
+申論題作答頁面批改完成後，批改結果顯示「總分：分」，沒有實際分數和批改意見。
+
+### 修復步驟
+- [x] 診斷問題原因（API 返回數據結構為 `{ data: { totalScore, ... } }`，但前端直接訪問 `gradingResult.totalScore`）
+- [x] 修復前端數據訪問路徑（改為 `gradingResult.data.totalScore`）
+- [x] 修復所有相關欄位（contentScore、correctnessScore、logicScore、expressionScore、detailedFeedback）
+- [x] 測試修復後的功能
+
+### 技術細節
+- API 返回結構：`{ data: { submissionId, totalScore, grade, contentScore, correctnessScore, logicScore, expressionScore, keyPointsCovered, keyPointsMissed, detailedFeedback } }`
+- 前端需要訪問 `gradingResult.data.xxx` 而不是 `gradingResult.xxx`
+
+---
+
+## 🚀 新功能（2026-02-25）：添加申論題防作弊機制
+
+### 需求描述
+用戶提出學生可能會直接複製標準答案提交，需要添加防作弊機制。
+
+### 實作步驟
+- [x] 實作相似度計算函數（使用字符級別的順序匹配）
+- [x] 設定作弊檢測閾值（相似度 >= 80%）
+- [x] 在批改 prompt 中添加作弊檢測提示
+- [x] 在返回結果中添加相似度和作弊警告資訊
+- [x] 前端顯示紅色作弊警告卡片
+- [x] 測試作弊檢測功能並保存 checkpoint
+
+### 技術細節
+- 相似度計算：移除所有空白字符，計算學生答案中有多少字符按順序出現在標準答案中
+- 作弊閾值：80%（可調整）
+- 作弊處理：LLM 會在批改意見中明確指出抄襲行為，並給予 0 分
+- 前端警告：紅色卡片顯示「檢測到您的答案與標準答案高度相似（相似度：X%），疑似直接抄襲標準答案」
+

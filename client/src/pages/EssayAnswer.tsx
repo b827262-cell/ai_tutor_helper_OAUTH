@@ -170,11 +170,31 @@ export default function EssayAnswer() {
         ) : (
           /* 批改結果 */
           <div className="space-y-6">
+            {/* 作弊警告 */}
+            {gradingResult.data.isCheating && (
+              <Card className="border-2 border-red-500 bg-red-50">
+                <CardHeader>
+                  <CardTitle className="text-red-700 flex items-center gap-2">
+                    <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                    </svg>
+                    作弊警告
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <p className="text-red-700">
+                    檢測到您的答案與標準答案高度相似（相似度：{gradingResult.data.similarity}%），疑似直接抄襲標準答案。
+                    請用自己的話語重新作答，才能真正學習和提升。
+                  </p>
+                </CardContent>
+              </Card>
+            )}
+            
             {/* 分數卡片 */}
             <Card className="border-2 border-blue-500">
               <CardHeader className="bg-blue-50">
                 <CardTitle className="text-center text-2xl">
-                  總分：{gradingResult.totalScore} 分
+                  總分：{gradingResult.data.totalScore} 分
                 </CardTitle>
               </CardHeader>
               <CardContent className="pt-6">
@@ -182,25 +202,25 @@ export default function EssayAnswer() {
                   <div className="text-center">
                     <p className="text-sm text-gray-600">內容完整度</p>
                     <p className="text-xl font-semibold text-blue-600">
-                      {gradingResult.contentScore}/40
+                      {gradingResult.data.contentScore}/40
                     </p>
                   </div>
                   <div className="text-center">
                     <p className="text-sm text-gray-600">正確性</p>
                     <p className="text-xl font-semibold text-blue-600">
-                      {gradingResult.accuracyScore}/30
+                      {gradingResult.data.correctnessScore}/30
                     </p>
                   </div>
                   <div className="text-center">
                     <p className="text-sm text-gray-600">邏輯性</p>
                     <p className="text-xl font-semibold text-blue-600">
-                      {gradingResult.logicScore}/15
+                      {gradingResult.data.logicScore}/15
                     </p>
                   </div>
                   <div className="text-center">
                     <p className="text-sm text-gray-600">表達能力</p>
                     <p className="text-xl font-semibold text-blue-600">
-                      {gradingResult.expressionScore}/15
+                      {gradingResult.data.expressionScore}/15
                     </p>
                   </div>
                 </div>
@@ -214,7 +234,7 @@ export default function EssayAnswer() {
               </CardHeader>
               <CardContent>
                 <div className="prose max-w-none">
-                  <Streamdown>{gradingResult.feedback}</Streamdown>
+                  <Streamdown>{gradingResult.data.detailedFeedback}</Streamdown>
                 </div>
               </CardContent>
             </Card>
@@ -232,14 +252,14 @@ export default function EssayAnswer() {
             </Card>
 
             {/* 標準答案 */}
-            {essay.standardAnswer && (
+            {essay.data.standardAnswer && (
               <Card>
                 <CardHeader>
                   <CardTitle>標準答案</CardTitle>
                 </CardHeader>
                 <CardContent>
                   <p className="whitespace-pre-wrap leading-relaxed">
-                    {essay.standardAnswer}
+                    {essay.data.standardAnswer}
                   </p>
                 </CardContent>
               </Card>

@@ -239,7 +239,32 @@ export const essayGradingRouter = router({
         
         const submissionId = Number(submissionResult.insertId);
         
-        // 2. 使用 LLM 批改
+        // 2. 計算答案相似度（防作弊檢測）
+        const calculateSimilarity = (str1: string, str2: string): number => {
+          // 移除所有空白字符以提高檢測準確性
+          const clean1 = str1.replace(/\s+/g, '');
+          const clean2 = str2.replace(/\s+/g, '');
+          
+          // 計算 clean1 中有多少字符出現在 clean2 中（按順序）
+          let matchCount = 0;
+          let j = 0;
+          
+          for (let i = 0; i < clean1.length && j < clean2.length; i++) {
+            if (clean1[i] === clean2[j]) {
+              matchCount++;
+              j++;
+            }
+          }
+          
+          // 相似度 = 匹配字符數 / 學生答案長度
+          const similarity = Math.round((matchCount / clean1.length) * 100);
+          return similarity;
+        };
+        
+        const similarity = calculateSimilarity(input.studentAnswer, input.standardAnswer);
+        const isCheating = similarity >= 80;
+        
+        // 3. 使用 LLM 批改
         const gradingPrompt = `你是一位專業的申論題批改老師。請根據以下資訊批改學生的答案：
 
 【題目】
@@ -250,6 +275,8 @@ ${input.standardAnswer}
 
 【學生答案】
 ${input.studentAnswer}
+
+${isCheating ? '【重要提示】檢測到學生答案與標準答案高度相似（相似度 ' + similarity + '%），疑似直接抄襲標準答案。請在評分時考慮這一點，並在評語中明確指出。' : ''}
 
 請按照以下維度進行評分（總分 100 分）：
 1. 內容完整度（40 分）：答案是否涵蓋標準答案的關鍵要點
@@ -333,6 +360,8 @@ ${input.studentAnswer}
             keyPointsCovered: gradingData.keyPointsCovered,
             keyPointsMissed: gradingData.keyPointsMissed,
             detailedFeedback: gradingData.detailedFeedback,
+            similarity,
+            isCheating,
           },
         };
       } catch (error: any) {
