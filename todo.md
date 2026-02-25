@@ -750,3 +750,32 @@
 
 這樣可以有效避免重複調用 LLM，節省成本！
 
+
+
+---
+
+## ✅ 已完成（2026-02-25）：修復圖片問題快取命中後沒有顯示提示訊息的問題
+
+### 問題描述
+用戶報告在對話區上傳圖片提問時，雖然快取命中了（答案內容完全一樣），但沒有顯示「這個問題有 n 個同學問過」的提示訊息。
+
+### 根本原因
+舊快取記錄的 `created_by` 欄位為 `null`，導致 `searchSimilarQuestion` 函數返回的 `userId` 為 `null`，無法判斷是否為同一用戶，也無法觸發多人提問提示（因為 hitCount 為 0）。
+
+### 修復步驟
+- [x] 檢查快取命中後的提示邏輯（streamMessage.ts 第 130-155 行）
+- [x] 檢查 `searchSimilarQuestion` 函數的返回值（qaCacheService.ts）
+- [x] 添加調試日誌，確認 `userId` 和 `hitCount` 的值
+- [x] 修改提示邏輯，處理 `cachedUserId` 為 `null` 的情境
+- [x] 同步修復對話區 API（routers.ts）的提示邏輯
+- [x] 測試並驗證修復結果
+- [x] 保存檢查點並交付結果
+
+### 修復方案
+修改 `streamMessage.ts` 和 `routers.ts` 中的提示邏輯：
+- 當 `cachedUserId === null` 或 `hitCount >= 1` 時，顯示「這題已有 N 人問過」的提示
+- 計算公式：`totalAskers = hitCount + 2`（原始提問者 + 當前提問者）
+
+### 測試結果
+✅ 新對話上傳同一張圖片，成功顯示「這題已有 2 人問過，是很多同學的共同問題！」
+

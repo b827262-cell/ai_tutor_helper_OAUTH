@@ -1,0 +1,77 @@
+{
+  "query": "SELECT id, LEFT(question, 50) as question_preview, created_by, hit_count, created_at FROM qa_cache ORDER BY created_at DESC LIMIT 10;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, LEFT(question, 50) as question_preview, created_by, hit_count, created_at FROM qa_cache ORDER BY created_at DESC LIMIT 10;",
+  "rows": [
+    {
+      "id": "90009",
+      "question_preview": "此問題的核心內容是探討不同類型肌肉（骨骼肌、心肌、平滑肌）收縮對神經刺激的需求差異，並澄清神經刺激的",
+      "created_by": "NULL",
+      "hit_count": "0",
+      "created_at": "2026-02-25 10:57:18"
+    },
+    {
+      "id": "90005",
+      "question_preview": "「地方自治團體間應該相互合作，共同提升區域民眾權益」。此說法看似「理所當然」，但實際上卻要克服許多障",
+      "created_by": "NULL",
+      "hit_count": "0",
+      "created_at": "2026-02-25 10:53:19"
+    },
+    {
+      "id": "90006",
+      "question_preview": "某縣政府若希望透過開徵臨時稅課來增加縣府公庫收入，請問需要考量那些因素並依據什麼程序來執行？",
+      "created_by": "NULL",
+      "hit_count": "0",
+      "created_at": "2026-02-25 10:53:19"
+    },
+    {
+      "id": "90008",
+      "question_preview": "若直轄市長想要增設組織並增加公務人力來落實競選承諾，請問依現行地方制度法及相關法制規定，應符合那些條",
+      "created_by": "NULL",
+      "hit_count": "0",
+      "created_at": "2026-02-25 10:53:19"
+    },
+    {
+      "id": "90007",
+      "question_preview": "地方立法機關除了審議預算與行政機關提案事項外，尚有那些影響地方行政機關運作的途徑？",
+      "created_by": "NULL",
+      "hit_count": "0",
+      "created_at": "2026-02-25 10:53:19"
+    },
+    {
+      "id": "90032",
+      "question_preview": "這段文字的核心問題是關於不同類型肌肉（骨骼肌、心肌、平滑肌）收縮是否需要神經刺激，以及神經刺激的具體",
+      "created_by": "1",
+      "hit_count": "0",
+      "created_at": "2026-02-25 10:52:49"
+    },
+    {
+      "id": "90030",
+      "question_preview": "什麼是行政程序法？測試問題 1772034117582",
+      "created_by": "999",
+      "hit_count": "0",
+      "created_at": "2026-02-25 10:41:58"
+    },
+    {
+      "id": "90029",
+      "question_preview": "什麼是民法第 184 條？測試問題 1772034115447",
+      "created_by": "1",
+      "hit_count": "0",
+      "created_at": "2026-02-25 10:41:57"
+    },
+    {
+      "id": "90027",
+      "question_preview": "什麼是民法第 184 條？測試問題 1772034088064",
+      "created_by": "1",
+      "hit_count": "0",
+      "created_at": "2026-02-25 10:41:30"
+    }
+  ],
+  "messages": [
+    "90031\t為何骨骼肌的收縮需要神經刺激,而",
+    "心肌則不用?神經刺激是指化學、電刺激",
+    "嗎?那平滑肌的收縮需要神經刺\t1\t0\t2026-02-25 10:47:47"
+  ],
+  "stdout": "id\tquestion_preview\tcreated_by\thit_count\tcreated_at\n90009\t此問題的核心內容是探討不同類型肌肉（骨骼肌、心肌、平滑肌）收縮對神經刺激的需求差異，並澄清神經刺激的\tNULL\t0\t2026-02-25 10:57:18\n90005\t「地方自治團體間應該相互合作，共同提升區域民眾權益」。此說法看似「理所當然」，但實際上卻要克服許多障\tNULL\t0\t2026-02-25 10:53:19\n90006\t某縣政府若希望透過開徵臨時稅課來增加縣府公庫收入，請問需要考量那些因素並依據什麼程序來執行？\tNULL\t0\t2026-02-25 10:53:19\n90008\t若直轄市長想要增設組織並增加公務人力來落實競選承諾，請問依現行地方制度法及相關法制規定，應符合那些條\tNULL\t0\t2026-02-25 10:53:19\n90007\t地方立法機關除了審議預算與行政機關提案事項外，尚有那些影響地方行政機關運作的途徑？\tNULL\t0\t2026-02-25 10:53:19\n90032\t這段文字的核心問題是關於不同類型肌肉（骨骼肌、心肌、平滑肌）收縮是否需要神經刺激，以及神經刺激的具體\t1\t0\t2026-02-25 10:52:49\n90031\t為何骨骼肌的收縮需要神經刺激,而\n心肌則不用?神經刺激是指化學、電刺激\n嗎?那平滑肌的收縮需要神經刺\t1\t0\t2026-02-25 10:47:47\n90030\t什麼是行政程序法？測試問題 1772034117582\t999\t0\t2026-02-25 10:41:58\n90029\t什麼是民法第 184 條？測試問題 1772034115447\t1\t0\t2026-02-25 10:41:57\n90027\t什麼是民法第 184 條？測試問題 1772034088064\t1\t0\t2026-02-25 10:41:30\n",
+  "stderr": "",
+  "execution_time_ms": 1603
+}

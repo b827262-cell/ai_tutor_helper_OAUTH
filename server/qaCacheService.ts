@@ -198,6 +198,10 @@ export async function searchSimilarQuestion(
 
       if (similarity > maxSimilarity) {
         maxSimilarity = similarity;
+        
+        // 調試日誌：檢查 createdBy 欄位
+        console.log(`[QA Cache Debug] record.id=${record.id}, record.createdBy=${record.createdBy}, type=${typeof record.createdBy}`);
+        
         bestMatch = {
           question: record.question,
           answer: record.answer,
@@ -207,6 +211,8 @@ export async function searchSimilarQuestion(
           userId: record.createdBy || null,
           createdAt: typeof record.createdAt === 'string' ? new Date(record.createdAt) : record.createdAt,
         };
+        
+        console.log(`[QA Cache Debug] bestMatch.userId=${bestMatch.userId}`);
       }
     }
 

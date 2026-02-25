@@ -1250,9 +1250,11 @@ export const appRouter = router({
                   const daysSince = Math.floor((Date.now() - new Date(cacheHit.createdAt).getTime()) / (1000 * 60 * 60 * 24));
                   const timeText = daysSince === 0 ? '今天' : daysSince === 1 ? '昨天' : `${daysSince} 天前`;
                   hitCountMessage = `\n\n🔄 **您之前在 ${timeText} 問過類似問題，這是之前的答案：**\n\n`;
-                } else if (cacheHit.hitCount >= 1) {
-                  // 多人提問（hitCount >= 1，因為已經 +1 了，所以顯示 +2）
-                  hitCountMessage = `\n\n💡 **這題已有 ${cacheHit.hitCount + 2} 人問過，是很多同學的共同問題！**\n\n`;
+                } else if (cacheHit.userId === null || cacheHit.hitCount >= 1) {
+                  // 情境 1：cached userId 為 null（舊快取記錄，無法判斷是否為同一用戶）
+                  // 情境 2：hitCount >= 1（多人提問）
+                  const totalAskers = cacheHit.hitCount + 2; // +2 是因為：1. 原始提問者 2. 當前提問者
+                  hitCountMessage = `\n\n💡 **這題已有 ${totalAskers} 人問過，是很多同學的共同問題！**\n\n`;
                 }
                 
                 aiResponse = hitCountMessage + cacheHit.answer;

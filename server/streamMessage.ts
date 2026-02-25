@@ -128,8 +128,11 @@ export async function streamMessageHandler(req: Request, res: Response) {
         fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [Stream API] userId: current=${userId}, cached=${similarQuestion.userId}, createdAt=${similarQuestion.createdAt}\n`);
         
         // 檢查是否為同一用戶重複提問
+        fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [Stream API Debug] 檢查提示條件: userId=${userId}, cachedUserId=${similarQuestion.userId}, hitCount=${similarQuestion.hitCount}\n`);
+        
         if (similarQuestion.userId === userId) {
           // 同一用戶重複提問，顯示時間提示
+          fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [Stream API Debug] 觸發同一用戶提示\n`);
           const daysDiff = Math.floor((Date.now() - new Date(similarQuestion.createdAt).getTime()) / (1000 * 60 * 60 * 24));
           let timeHint = "";
           if (daysDiff === 0) {
@@ -140,9 +143,15 @@ export async function streamMessageHandler(req: Request, res: Response) {
             timeHint = `${daysDiff} 天前`;
           }
           cachedAnswer = `🔄 **您之前在 [${timeHint}] 問過類似問題，這是之前的答案：**\n\n${cachedAnswer}`;
-        } else if (similarQuestion.hitCount >= 2) {
-          // 多人提問，顯示高頻問題提示
-          cachedAnswer = `💡 **這題已有 ${similarQuestion.hitCount} 人問過，是很多同學的共同問題！**\n\n${cachedAnswer}`;
+          fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [Stream API Debug] 已添加同一用戶提示\n`);
+        } else if (similarQuestion.userId === null || similarQuestion.hitCount >= 1) {
+          // 情境 1：cached userId 為 null（舊快取記錄，無法判斷是否為同一用戶）
+          // 情境 2：hitCount >= 1（多人提問）
+          fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [Stream API Debug] 觸發多人提問提示（userId=${similarQuestion.userId}, hitCount=${similarQuestion.hitCount}）\n`);
+          const totalAskers = similarQuestion.hitCount + 2; // +2 是因為：1. 原始提問者 2. 當前提問者
+          cachedAnswer = `💡 **這題已有 ${totalAskers} 人問過，是很多同學的共同問題！**\n\n${cachedAnswer}`;
+        } else {
+          fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [Stream API Debug] 未觸發任何提示條件\n`);
         }
       } else {
         fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [Stream API] 未命中快取\n`);
