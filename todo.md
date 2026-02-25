@@ -490,3 +490,14 @@
 - 作弊處理：LLM 會在批改意見中明確指出抄襲行為，並給予 0 分
 - 前端警告：紅色卡片顯示「檢測到您的答案與標準答案高度相似（相似度：X%），疑似直接抄襲標準答案」
 
+
+## 🐛 緊急修復（2026-02-25）：作答歷史詳情頁面 API JSON 解析錯誤
+
+### 錯誤描述
+訪問作答歷史詳情頁面（/essay-history/3）時，出現 JSON 解析錯誤：`Unexpected token '地', "地方自治的管轄權限與"... is not valid JSON`
+
+### 修復步驟
+- [x] 檢查 getGradingDetail API 的返回格式
+- [x] 修復 API 返回格式（添加 try-catch 安全解析 JSON）
+- [x] 測試修復後的功能並保存 checkpoint
+

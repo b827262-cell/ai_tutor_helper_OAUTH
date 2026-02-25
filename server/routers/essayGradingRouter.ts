@@ -507,8 +507,20 @@ ${isCheating ? '【重要提示】檢測到學生答案與標準答案高度相�
             correctnessScore: submission.correctnessScore,
             logicScore: submission.logicScore,
             expressionScore: submission.expressionScore,
-            keyPointsCovered: submission.keyPointsCovered ? JSON.parse(submission.keyPointsCovered) : [],
-            keyPointsMissed: submission.keyPointsMissed ? JSON.parse(submission.keyPointsMissed) : [],
+            keyPointsCovered: submission.keyPointsCovered ? (typeof submission.keyPointsCovered === 'string' ? (() => {
+              try {
+                return JSON.parse(submission.keyPointsCovered);
+              } catch {
+                return [];
+              }
+            })() : submission.keyPointsCovered) : [],
+            keyPointsMissed: submission.keyPointsMissed ? (typeof submission.keyPointsMissed === 'string' ? (() => {
+              try {
+                return JSON.parse(submission.keyPointsMissed);
+              } catch {
+                return [];
+              }
+            })() : submission.keyPointsMissed) : [],
             detailedFeedback: submission.detailedFeedback,
             gradedAt: submission.gradedAt,
           },
