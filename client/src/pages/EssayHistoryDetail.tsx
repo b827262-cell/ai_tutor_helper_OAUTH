@@ -102,7 +102,9 @@ export default function EssayHistoryDetail() {
       {/* 學生答案 */}
       <Card className="p-6 mb-6">
         <h2 className="text-xl font-semibold mb-4">您的答案</h2>
-        <p className="whitespace-pre-wrap">{detail.studentAnswer}</p>
+        <div className="whitespace-pre-wrap text-gray-700 leading-relaxed">
+          {detail.studentAnswer}
+        </div>
       </Card>
 
       {/* 批改結果 */}

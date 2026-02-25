@@ -29,6 +29,10 @@ export default function EssayHistory() {
   const [maxScore, setMaxScore] = useState<number | undefined>(undefined);
   const [showFilters, setShowFilters] = useState(false);
 
+  // 批次選擇狀態
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+
   // 圖表 ref
   const chartRef = useRef<HTMLCanvasElement>(null);
   const chartInstance = useRef<Chart | null>(null);
@@ -57,6 +61,44 @@ export default function EssayHistory() {
   const handleApplyFilters = () => {
     setPage(1);
     refetch();
+  };
+
+  // 批次刪除 mutation
+  const deleteSubmissionsMutation = trpc.essayGrading.deleteSubmissions.useMutation({
+    onSuccess: () => {
+      setSelectedIds([]);
+      setShowDeleteConfirm(false);
+      refetch();
+    },
+  });
+
+  // 全選/取消全選
+  const handleSelectAll = () => {
+    if (selectedIds.length === data?.data.length) {
+      setSelectedIds([]);
+    } else {
+      setSelectedIds(data?.data.map((s: any) => s.id) || []);
+    }
+  };
+
+  // 切換單個選擇
+  const handleToggleSelect = (id: number) => {
+    if (selectedIds.includes(id)) {
+      setSelectedIds(selectedIds.filter((sid) => sid !== id));
+    } else {
+      setSelectedIds([...selectedIds, id]);
+    }
+  };
+
+  // 批次刪除
+  const handleBatchDelete = () => {
+    if (selectedIds.length === 0) return;
+    setShowDeleteConfirm(true);
+  };
+
+  // 確認刪除
+  const handleConfirmDelete = () => {
+    deleteSubmissionsMutation.mutate({ submissionIds: selectedIds });
   };
 
   // 查看詳情
@@ -274,6 +316,40 @@ export default function EssayHistory() {
         )}
       </Card>
 
+      {/* 批次操作工具欄 */}
+      {data && data.data.length > 0 && (
+        <div className="flex items-center justify-between mb-4 p-4 bg-muted/50 rounded-lg">
+          <div className="flex items-center gap-4">
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={selectedIds.length === data.data.length && data.data.length > 0}
+                onChange={handleSelectAll}
+                className="w-4 h-4 rounded border-gray-300"
+              />
+              <span className="text-sm font-medium">
+                {selectedIds.length === data.data.length && data.data.length > 0
+                  ? "取消全選"
+                  : "全選"}
+              </span>
+            </label>
+            {selectedIds.length > 0 && (
+              <span className="text-sm text-muted-foreground">
+                已選擇 {selectedIds.length} 筆記錄
+              </span>
+            )}
+          </div>
+          <Button
+            variant="destructive"
+            size="sm"
+            onClick={handleBatchDelete}
+            disabled={selectedIds.length === 0}
+          >
+            刪除選中記錄
+          </Button>
+        </div>
+      )}
+
       {/* 作答記錄列表 */}
       {isLoading ? (
         <div className="text-center py-12">
@@ -282,53 +358,61 @@ export default function EssayHistory() {
         </div>
       ) : data && data.data.length > 0 ? (
         <div className="space-y-4">
-          {data.data.map((submission) => (
+          {data.data.map((submission: any) => (
             <Card key={submission.id} className="p-4">
-              <div className="flex items-start justify-between">
-                <div className="flex-1">
-                  <h3 className="font-semibold text-lg mb-2 line-clamp-2">
-                    {submission.question}
-                  </h3>
-                  <div className="flex items-center gap-4 text-sm text-muted-foreground">
-                    <div className="flex items-center gap-1">
-                      <Calendar className="w-4 h-4" />
-                      <span>{formatDate(submission.submittedAt)}</span>
+              <div className="flex items-start gap-4">
+                <input
+                  type="checkbox"
+                  checked={selectedIds.includes(submission.id)}
+                  onChange={() => handleToggleSelect(submission.id)}
+                  className="w-4 h-4 mt-1 rounded border-gray-300 cursor-pointer"
+                />
+                <div className="flex items-start justify-between flex-1">
+                  <div className="flex-1">
+                    <h3 className="font-semibold text-lg mb-2 line-clamp-2">
+                      {submission.question}
+                    </h3>
+                    <div className="flex items-center gap-4 text-sm text-muted-foreground">
+                      <div className="flex items-center gap-1">
+                        <Calendar className="w-4 h-4" />
+                        <span>{formatDate(submission.submittedAt)}</span>
+                      </div>
+                      {submission.totalScore !== null && (
+                        <>
+                          <div className="flex items-center gap-2">
+                            <span>總分：</span>
+                            <span className="font-semibold text-lg text-foreground">
+                              {submission.totalScore}
+                            </span>
+                          </div>
+                          <div>
+                            <span
+                              className={`px-2 py-1 rounded-full text-sm font-semibold ${getGradeColor(
+                                submission.grade || ""
+                              )}`}
+                            >
+                              {submission.grade} - {
+                                submission.grade === "A" ? "優秀" :
+                                submission.grade === "B" ? "良好" :
+                                submission.grade === "C" ? "及格" :
+                                submission.grade === "D" ? "待加強" : "不及格"
+                              }
+                            </span>
+                          </div>
+                        </>
+                      )}
                     </div>
-                    {submission.totalScore !== null && (
-                      <>
-                        <div className="flex items-center gap-2">
-                          <span>總分：</span>
-                          <span className="font-semibold text-lg text-foreground">
-                            {submission.totalScore}
-                          </span>
-                        </div>
-                        <div>
-                          <span
-                            className={`px-2 py-1 rounded-full text-sm font-semibold ${getGradeColor(
-                              submission.grade || ""
-                            )}`}
-                          >
-                            {submission.grade} - {
-                              submission.grade === "A" ? "優秀" :
-                              submission.grade === "B" ? "良好" :
-                              submission.grade === "C" ? "及格" :
-                              submission.grade === "D" ? "待加強" : "不及格"
-                            }
-                          </span>
-                        </div>
-                      </>
-                    )}
                   </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => handleViewDetail(submission.id)}
+                    className="ml-4"
+                  >
+                    <Eye className="w-4 h-4 mr-2" />
+                    查看詳情
+                  </Button>
                 </div>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => handleViewDetail(submission.id)}
-                  className="ml-4"
-                >
-                  <Eye className="w-4 h-4 mr-2" />
-                  查看詳情
-                </Button>
               </div>
             </Card>
           ))}
@@ -369,6 +453,34 @@ export default function EssayHistory() {
             開始練習
           </Button>
         </Card>
+      )}
+
+      {/* 刪除確認對話框 */}
+      {showDeleteConfirm && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+          <Card className="p-6 max-w-md w-full mx-4">
+            <h3 className="text-lg font-semibold mb-4">確認刪除</h3>
+            <p className="text-muted-foreground mb-6">
+              您確定要刪除選中的 {selectedIds.length} 筆作答記錄嗎？此操作無法復原。
+            </p>
+            <div className="flex gap-2 justify-end">
+              <Button
+                variant="outline"
+                onClick={() => setShowDeleteConfirm(false)}
+                disabled={deleteSubmissionsMutation.isPending}
+              >
+                取消
+              </Button>
+              <Button
+                variant="destructive"
+                onClick={handleConfirmDelete}
+                disabled={deleteSubmissionsMutation.isPending}
+              >
+                {deleteSubmissionsMutation.isPending ? "刪除中..." : "確認刪除"}
+              </Button>
+            </div>
+          </Card>
+        </div>
       )}
     </div>
   );

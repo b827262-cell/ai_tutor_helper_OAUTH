@@ -4,7 +4,7 @@ import { getDb } from "../db";
 import { invokeLLM } from "../_core/llm";
 import { TRPCError } from "@trpc/server";
 import { qaCache, essaySubmissions, essayGradings } from "../../drizzle/schema";
-import { eq, desc, and, gte, lte, sql } from "drizzle-orm";
+import { eq, desc, and, gte, lte, sql, inArray } from "drizzle-orm";
 import {
   getEssayQuestions,
   getEssayYears,
@@ -530,6 +530,61 @@ ${isCheating ? '【重要提示】檢測到學生答案與標準答案高度相�
         throw new TRPCError({
           code: "INTERNAL_SERVER_ERROR",
           message: error.message || "獲取批改詳情失敗",
+        });
+      }
+    }),
+
+  // 批次刪除作答記錄
+  deleteSubmissions: protectedProcedure
+    .input(z.object({
+      submissionIds: z.array(z.number()),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      try {
+        const db = await getDb();
+        
+        // 驗證所有記錄都屬於當前用戶
+        const submissions = await db
+          .select({ id: essaySubmissions.id })
+          .from(essaySubmissions)
+          .where(
+            and(
+              inArray(essaySubmissions.id, input.submissionIds),
+              eq(essaySubmissions.userId, ctx.user.id)
+            )
+          );
+        
+        if (submissions.length !== input.submissionIds.length) {
+          throw new TRPCError({
+            code: "FORBIDDEN",
+            message: "部分記錄不屬於您，無法刪除",
+          });
+        }
+        
+        // 刪除批改結果（外鍵約束）
+        await db
+          .delete(essayGradings)
+          .where(inArray(essayGradings.submissionId, input.submissionIds));
+        
+        // 刪除作答記錄
+        await db
+          .delete(essaySubmissions)
+          .where(
+            and(
+              inArray(essaySubmissions.id, input.submissionIds),
+              eq(essaySubmissions.userId, ctx.user.id)
+            )
+          );
+        
+        return {
+          success: true,
+          deletedCount: input.submissionIds.length,
+        };
+      } catch (error: any) {
+        console.error("[deleteSubmissions] 錯誤:", error);
+        throw new TRPCError({
+          code: "INTERNAL_SERVER_ERROR",
+          message: error.message || "刪除失敗，請稍後再試",
         });
       }
     }),
