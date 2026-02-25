@@ -60,12 +60,12 @@ export default function EssayPractice() {
     }
   );
 
-  // 處理查詢結果（隨機出題後跳轉到作答頁面）
+  // 處理查詢結果（隨機出題後顯示題目，不自動跳轉）
   useEffect(() => {
     if (questionData?.data) {
-      setLocation(`/essay-answer/${questionData.data.id}`);
+      setCurrentQuestion(questionData.data);
     }
-  }, [questionData, setLocation]);
+  }, [questionData]);
 
   // 處理查詢錯誤
   useEffect(() => {
@@ -319,23 +319,25 @@ export default function EssayPractice() {
         </Card>
       )}
 
-      {/* 題目和作答區域 */}
-      {currentQuestion && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          {/* 左側：題目 */}
-          <Card>
-            <CardHeader>
-              <CardTitle>題目</CardTitle>
-              <CardDescription>
-                請仔細閱讀題目要求
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="prose prose-sm max-w-none">
-                <p className="whitespace-pre-wrap">{currentQuestion.question}</p>
+      {/* 隨機模式：題目卡片 */}
+      {practiceMode === "random" && currentQuestion && (
+        <Card className="mb-6">
+          <CardHeader>
+            <CardTitle>抽到的題目</CardTitle>
+            <CardDescription>
+              點擊下方題目進入作答頁面
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div
+              className="p-6 border-2 rounded-lg cursor-pointer hover:bg-accent hover:border-primary transition-colors"
+              onClick={() => handleSelectQuestion(currentQuestion)}
+            >
+              <div className="prose prose-sm max-w-none mb-4">
+                <p className="whitespace-pre-wrap text-lg">{currentQuestion.question}</p>
               </div>
               {(currentQuestion.source || currentQuestion.year || currentQuestion.subject) && (
-                <div className="flex gap-2 mt-4 pt-4 border-t">
+                <div className="flex gap-2 pt-4 border-t">
                   {currentQuestion.source && (
                     <Badge variant="secondary">
                       {currentQuestion.source === "past_exam" ? "考古題" : currentQuestion.source === "featured" ? "精選題" : "名師題"}
@@ -349,154 +351,17 @@ export default function EssayPractice() {
                   )}
                 </div>
               )}
-            </CardContent>
-          </Card>
-
-          {/* 右側：作答區域 */}
-          <Card>
-            <CardHeader>
-              <CardTitle>作答區域</CardTitle>
-              <CardDescription>
-                請在下方輸入您的答案
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              {!gradingResult ? (
-                <div className="space-y-4">
-                  <Textarea
-                    placeholder="請輸入您的答案..."
-                    value={studentAnswer}
-                    onChange={(e) => setStudentAnswer(e.target.value)}
-                    rows={12}
-                    className="resize-none"
-                  />
-                  <Button
-                    onClick={handleSubmit}
-                    disabled={isSubmitting || !studentAnswer.trim()}
-                    className="w-full"
-                  >
-                    {isSubmitting ? (
-                      <>
-                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                        批改中...
-                      </>
-                    ) : (
-                      "提交批改"
-                    )}
-                  </Button>
-                </div>
-              ) : (
-                <div className="space-y-4">
-                  {/* 批改結果 */}
-                  <Alert className={`border-2 ${getGradeColor(gradingResult.grade)} bg-opacity-10`}>
-                    <AlertDescription>
-                      <div className="flex items-center justify-between mb-2">
-                        <span className="text-lg font-semibold">批改結果</span>
-                        <Badge className={getGradeColor(gradingResult.grade)}>
-                          {gradingResult.grade} 級 - {getGradeText(gradingResult.grade)}
-                        </Badge>
-                      </div>
-                      <div className="text-2xl font-bold mb-4">
-                        總分：{gradingResult.totalScore} / 100
-                      </div>
-                    </AlertDescription>
-                  </Alert>
-
-                  {/* 各維度得分 */}
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="p-3 bg-muted rounded-lg">
-                      <div className="text-sm text-muted-foreground mb-1">內容完整度</div>
-                      <div className="text-xl font-semibold">{gradingResult.completeness}/25</div>
-                    </div>
-                    <div className="p-3 bg-muted rounded-lg">
-                      <div className="text-sm text-muted-foreground mb-1">正確性</div>
-                      <div className="text-xl font-semibold">{gradingResult.correctness}/25</div>
-                    </div>
-                    <div className="p-3 bg-muted rounded-lg">
-                      <div className="text-sm text-muted-foreground mb-1">邏輯性</div>
-                      <div className="text-xl font-semibold">{gradingResult.logic}/25</div>
-                    </div>
-                    <div className="p-3 bg-muted rounded-lg">
-                      <div className="text-sm text-muted-foreground mb-1">表達能力</div>
-                      <div className="text-xl font-semibold">{gradingResult.expression}/25</div>
-                    </div>
-                  </div>
-
-                  {/* 關鍵要點 */}
-                  {gradingResult.keyPoints && gradingResult.keyPoints.length > 0 && (
-                    <div>
-                      <h3 className="font-semibold mb-2 flex items-center gap-2">
-                        <CheckCircle className="h-4 w-4 text-green-500" />
-                        關鍵要點
-                      </h3>
-                      <ul className="space-y-1">
-                        {(gradingResult.keyPoints || []).map((point: string, index: number) => (
-                          <li key={index} className="text-sm flex items-start gap-2">
-                            <span className="text-muted-foreground">•</span>
-                            <span>{point}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-
-                  {/* 詳細評語 */}
-                  {gradingResult.feedback && (
-                    <div>
-                      <h3 className="font-semibold mb-2">詳細評語</h3>
-                      <p className="text-sm text-muted-foreground whitespace-pre-wrap">
-                        {gradingResult.feedback}
-                      </p>
-                    </div>
-                  )}
-
-                  {/* 標準答案 */}
-                  <div className="border-t pt-4">
-                    {!showStandardAnswer ? (
-                      <Button
-                        variant="outline"
-                        onClick={() => setShowStandardAnswer(true)}
-                        className="w-full"
-                      >
-                        查看標準答案
-                      </Button>
-                    ) : (
-                      <div>
-                        <div className="flex items-center justify-between mb-2">
-                          <h3 className="font-semibold">標準答案參考</h3>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => setShowStandardAnswer(false)}
-                          >
-                            隱藏
-                          </Button>
-                        </div>
-                        <div className="p-4 bg-muted rounded-lg">
-                          <p className="text-sm whitespace-pre-wrap">
-                            {currentQuestion.answer}
-                          </p>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* 操作按鈕 */}
-                  <div className="flex gap-2">
-                    <Button variant="outline" onClick={handleRetry} className="flex-1">
-                      <RefreshCw className="mr-2 h-4 w-4" />
-                      重新作答此題
-                    </Button>
-                    <Button onClick={handleGetQuestion} className="flex-1">
-                      練習下一題
-                    </Button>
-                  </div>
-                </div>
-              )}
-            </CardContent>
-          </Card>
-        </div>
+              <div className="mt-4 text-center">
+                <Button className="w-full">
+                  開始作答
+                </Button>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
       )}
+
+
 
       {/* 初始狀態提示 */}
       {!currentQuestion && (

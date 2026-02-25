@@ -49,8 +49,8 @@ export default function EssayAnswer() {
     setIsSubmitting(true);
     submitMutation.mutate({
       cacheId: cacheId!,
-      question: essay.question,
-      standardAnswer: essay.standardAnswer || "",
+      question: essay.data.question,
+      standardAnswer: essay.data.standardAnswer || "",
       studentAnswer: studentAnswer.trim(),
     });
   };
@@ -118,17 +118,17 @@ export default function EssayAnswer() {
             <Card>
               <CardHeader>
                 <CardTitle>題目</CardTitle>
-                {essay.source && (
+                {essay.data.source && (
                   <div className="flex gap-2 text-sm text-gray-600">
-                    <span>來源：{essay.source === "past_exam" ? "考古題" : essay.source === "featured" ? "精選題" : "名師題"}</span>
-                    {essay.year && <span>| 年份：{essay.year}</span>}
-                    {essay.subject && <span>| 考科：{essay.subject}</span>}
+                    <span>來源：{essay.data.source === "past_exam" ? "考古題" : essay.data.source === "featured" ? "精選題" : "名師題"}</span>
+                    {essay.data.year && <span>| 年份：{essay.data.year}</span>}
+                    {essay.data.subject && <span>| 考科：{essay.data.subject}</span>}
                   </div>
                 )}
               </CardHeader>
               <CardContent>
                 <p className="text-lg leading-relaxed whitespace-pre-wrap">
-                  {essay.question}
+                  {essay.data.question}
                 </p>
               </CardContent>
             </Card>
