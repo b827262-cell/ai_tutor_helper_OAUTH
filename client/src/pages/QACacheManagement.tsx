@@ -125,9 +125,10 @@ export default function QACacheManagement() {
   // 從純文字抽取申論題
   const extractFromTextMutation = trpc.qaCacheAdmin.extractFromText.useMutation({
     onSuccess: (result) => {
-      if (result?.data?.questions && Array.isArray(result.data.questions) && result.data.questions.length > 0) {
-        toast.success(`已成功抽取 ${result.data.questions.length} 題申論題`);
-        setTxtExtractedQuestions(result.data.questions);
+      // 後端返回的結構是 { data: [...] }，不是 { data: { questions: [...] } }
+      if (result?.data && Array.isArray(result.data) && result.data.length > 0) {
+        toast.success(`已成功抽取 ${result.data.length} 題申論題`);
+        setTxtExtractedQuestions(result.data);
         setTxtPreviewOpen(true);
       } else {
         toast.error("無法抽取申論題，請確認檔案格式正確");
@@ -367,10 +368,37 @@ export default function QACacheManagement() {
     try {
       toast.info("正在讀取純文字檔案...");
       
+      // 嘗試使用 UTF-8 讀取
       const reader = new FileReader();
       reader.onload = async (e) => {
         try {
-          const text = e.target?.result as string;
+          let text = e.target?.result as string;
+          
+          // 檢查是否有亂碼（UTF-16 用 UTF-8 讀取會產生亂碼）
+          if (text && text.includes('\ufffd')) {
+            toast.info("偵測到 UTF-16 編碼，正在轉換...");
+            
+            // 重新使用 UTF-16 讀取
+            const utf16Reader = new FileReader();
+            utf16Reader.onload = async (e2) => {
+              try {
+                const utf16Text = e2.target?.result as string;
+                
+                if (!utf16Text || utf16Text.trim().length < 10) {
+                  toast.error("檔案內容過短，請確認檔案格式正確");
+                  return;
+                }
+                
+                toast.info("正在抽取申論題...");
+                extractFromTextMutation.mutate({ text: utf16Text });
+              } catch (error) {
+                console.error("UTF-16 text extraction error:", error);
+                toast.error("抽取申論題失敗，請稍後再試");
+              }
+            };
+            utf16Reader.readAsText(file, "UTF-16LE");
+            return;
+          }
           
           if (!text || text.trim().length < 10) {
             toast.error("檔案內容過短，請確認檔案格式正確");
@@ -378,7 +406,6 @@ export default function QACacheManagement() {
           }
           
           toast.info("正在抽取申論題...");
-          
           extractFromTextMutation.mutate({ text });
         } catch (error) {
           console.error("Text extraction error:", error);
