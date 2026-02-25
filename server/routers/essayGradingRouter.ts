@@ -215,7 +215,7 @@ export const essayGradingRouter = router({
     .input(z.object({
       cacheId: z.number(),
       question: z.string(),
-      standardAnswer: z.string(),
+      standardAnswer: z.string().optional(),
       studentAnswer: z.string(),
     }))
     .mutation(async ({ input, ctx }) => {
@@ -240,7 +240,10 @@ export const essayGradingRouter = router({
         const submissionId = Number(submissionResult.insertId);
         
         // 2. 使用 LLM 批改
-        const gradingPrompt = `你是一位專業的申論題批改老師。請根據以下資訊批改學生的答案：
+        const hasStandardAnswer = input.standardAnswer && input.standardAnswer.trim().length > 0;
+        
+        const gradingPrompt = hasStandardAnswer
+          ? `你是一位專業的申論題批改老師。請根據以下資訊批改學生的答案：
 
 【題目】
 ${input.question}
@@ -253,6 +256,21 @@ ${input.studentAnswer}
 
 請按照以下維度進行評分（總分 100 分）：
 1. 內容完整度（40 分）：答案是否涵蓋標準答案的關鍵要點
+2. 正確性（30 分）：答案內容是否正確，有無錯誤觀念
+3. 邏輯性（15 分）：論述是否有條理、邏輯清晰
+4. 表達能力（15 分）：文字表達是否流暢、用詞是否恰當`
+          : `你是一位專業的申論題批改老師。請根據以下資訊批改學生的答案：
+
+【題目】
+${input.question}
+
+【學生答案】
+${input.studentAnswer}
+
+注意：此題目沒有提供標準答案，請根據你的專業知識和經驗進行評分。
+
+請按照以下維度進行評分（總分 100 分）：
+1. 內容完整度（40 分）：答案是否涵蓋題目的關鍵要點
 2. 正確性（30 分）：答案內容是否正確，有無錯誤觀念
 3. 邏輯性（15 分）：論述是否有條理、邏輯清晰
 4. 表達能力（15 分）：文字表達是否流暢、用詞是否恰當
