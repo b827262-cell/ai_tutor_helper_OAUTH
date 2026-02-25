@@ -1540,7 +1540,8 @@ export const essayGradings = mysqlTable("essay_gradings", {
 	expressionScore: int('expression_score').notNull(), // 表達能力得分（0-15）
 	keyPointsCovered: json('key_points_covered'), // 已答到的關鍵要點
 	keyPointsMissed: json('key_points_missed'), // 未答到的關鍵要點
-	detailedFeedback: text('detailed_feedback').notNull(), // 詳細評語
+	paragraphFeedback: json('paragraph_feedback'), // 逐段批改意見
+	detailedFeedback: text('detailed_feedback').notNull(), // 總體評語
 	gradedAt: timestamp('graded_at', { mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
 },
 (table) => [

@@ -1,0 +1,16 @@
+{
+  "query": "SELECT id, total_score, detailed_feedback, paragraph_feedback FROM essay_gradings ORDER BY id DESC LIMIT 1;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, total_score, detailed_feedback, paragraph_feedback FROM essay_gradings ORDER BY id DESC LIMIT 1;",
+  "rows": [
+    {
+      "id": "30009",
+      "total_score": "85",
+      "detailed_feedback": "該生對優先佇列前三部分的理論知識掌握得非常紮實，時間複雜度的判斷和解釋都非常精確。論述條理清晰，表達流暢。然而，第四部分關於最大堆積的具體操作過程和圖示完全缺失，導致內容完整度得分受影響。建議未來在回答此類問題時，務必仔細閱讀題目要求，確保所有子問題都得到完整解答，特別是需要展示操作過程的部分。",
+      "paragraph_feedback": "[{\"paragraph\": \"（一）排序好的陣列：插入時間複雜度為 O(n)，因為需要找到正確位置並移動元素；取最大值時間複雜度為 O(1)，因為最大值總是在陣列末端。\", \"strengths\": \"準確回答了排序好的陣列在插入和取最大值操作上的時間複雜度，並提供了清晰的解釋。\", \"suggestions\": \"維持此清晰度與準確性。\", \"weaknesses\": \"無明顯不足。\"}, {\"paragraph\": \"（二）未排序陣列：插入時間複雜度為 O(1)，直接加在陣列末端即可；取最大值時間複雜度為 O(n)，需要遍歷整個陣列找最大值。\", \"strengths\": \"準確回答了未排序陣列在插入和取最大值操作上的時間複雜度，並提供了簡潔的理由。\", \"suggestions\": \"維持此清晰度與準準確性。\", \"weaknesses\": \"無明顯不足。\"}, {\"paragraph\": \"（三）最大堆積（max-heap）：插入時間複雜度為 O(log n)，需要進行上浮操作；取最大值時間複雜度為 O(log n)，需要移除根節點並進行下沉操作。\", \"strengths\": \"準確回答了最大堆積在插入和取最大值操作上的時間複雜度，並提及了關鍵的上浮(bubble up)和下沉(heapify)操作。\", \"suggestions\": \"維持此清晰度與準確性。\", \"weaknesses\": \"無明顯不足。\"}]"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttotal_score\tdetailed_feedback\tparagraph_feedback\n30009\t85\t該生對優先佇列前三部分的理論知識掌握得非常紮實，時間複雜度的判斷和解釋都非常精確。論述條理清晰，表達流暢。然而，第四部分關於最大堆積的具體操作過程和圖示完全缺失，導致內容完整度得分受影響。建議未來在回答此類問題時，務必仔細閱讀題目要求，確保所有子問題都得到完整解答，特別是需要展示操作過程的部分。\t[{\"paragraph\": \"（一）排序好的陣列：插入時間複雜度為 O(n)，因為需要找到正確位置並移動元素；取最大值時間複雜度為 O(1)，因為最大值總是在陣列末端。\", \"strengths\": \"準確回答了排序好的陣列在插入和取最大值操作上的時間複雜度，並提供了清晰的解釋。\", \"suggestions\": \"維持此清晰度與準確性。\", \"weaknesses\": \"無明顯不足。\"}, {\"paragraph\": \"（二）未排序陣列：插入時間複雜度為 O(1)，直接加在陣列末端即可；取最大值時間複雜度為 O(n)，需要遍歷整個陣列找最大值。\", \"strengths\": \"準確回答了未排序陣列在插入和取最大值操作上的時間複雜度，並提供了簡潔的理由。\", \"suggestions\": \"維持此清晰度與準準確性。\", \"weaknesses\": \"無明顯不足。\"}, {\"paragraph\": \"（三）最大堆積（max-heap）：插入時間複雜度為 O(log n)，需要進行上浮操作；取最大值時間複雜度為 O(log n)，需要移除根節點並進行下沉操作。\", \"strengths\": \"準確回答了最大堆積在插入和取最大值操作上的時間複雜度，並提及了關鍵的上浮(bubble up)和下沉(heapify)操作。\", \"suggestions\": \"維持此清晰度與準確性。\", \"weaknesses\": \"無明顯不足。\"}]\n",
+  "stderr": "",
+  "execution_time_ms": 1645
+}

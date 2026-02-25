@@ -284,6 +284,11 @@ ${isCheating ? '【重要提示】檢測到學生答案與標準答案高度相�
 3. 邏輯性（15 分）：論述是否有條理、邏輯清晰
 4. 表達能力（15 分）：文字表達是否流暢、用詞是否恰當
 
+【重要】請對學生答案進行逐段分析，對每個段落指出：
+- 優點：這個段落寫得好的地方（例如：論述清晰、引用法條、結構完整等）
+- 不足：這個段落缺少的內容或需要改進的地方
+- 建議：具體的改進建議
+
 請以 JSON 格式回應，包含以下欄位：
 {
   "contentScore": 內容完整度得分（0-40）,
@@ -292,7 +297,16 @@ ${isCheating ? '【重要提示】檢測到學生答案與標準答案高度相�
   "expressionScore": 表達能力得分（0-15）,
   "keyPointsCovered": ["已答到的關鍵要點1", "已答到的關鍵要點2", ...],
   "keyPointsMissed": ["未答到的關鍵要點1", "未答到的關鍵要點2", ...],
-  "detailedFeedback": "詳細評語（200-300字）"
+  "paragraphFeedback": [
+    {
+      "paragraph": "學生答案的第一個段落內容（原文）",
+      "strengths": "這個段落的優點",
+      "weaknesses": "這個段落的不足",
+      "suggestions": "具體的改進建議"
+    },
+    ...
+  ],
+  "overallFeedback": "總體評語（100-150字，簡潔總結）"
 }`;
 
         const llmResponse = await invokeLLM({
@@ -314,9 +328,24 @@ ${isCheating ? '【重要提示】檢測到學生答案與標準答案高度相�
                   expressionScore: { type: "integer", description: "表達能力得分（0-15）" },
                   keyPointsCovered: { type: "array", items: { type: "string" }, description: "已答到的關鍵要點" },
                   keyPointsMissed: { type: "array", items: { type: "string" }, description: "未答到的關鍵要點" },
-                  detailedFeedback: { type: "string", description: "詳細評語" },
+                  paragraphFeedback: { 
+                    type: "array", 
+                    items: { 
+                      type: "object",
+                      properties: {
+                        paragraph: { type: "string", description: "學生答案的段落內容" },
+                        strengths: { type: "string", description: "這個段落的優點" },
+                        weaknesses: { type: "string", description: "這個段落的不足" },
+                        suggestions: { type: "string", description: "具體的改進建議" }
+                      },
+                      required: ["paragraph", "strengths", "weaknesses", "suggestions"],
+                      additionalProperties: false
+                    },
+                    description: "逐段批改意見" 
+                  },
+                  overallFeedback: { type: "string", description: "總體評語" },
                 },
-                required: ["contentScore", "correctnessScore", "logicScore", "expressionScore", "keyPointsCovered", "keyPointsMissed", "detailedFeedback"],
+                required: ["contentScore", "correctnessScore", "logicScore", "expressionScore", "keyPointsCovered", "keyPointsMissed", "paragraphFeedback", "overallFeedback"],
                 additionalProperties: false,
               },
             },
@@ -344,7 +373,8 @@ ${isCheating ? '【重要提示】檢測到學生答案與標準答案高度相�
           expressionScore: gradingData.expressionScore,
           keyPointsCovered: gradingData.keyPointsCovered,
           keyPointsMissed: gradingData.keyPointsMissed,
-          detailedFeedback: gradingData.detailedFeedback,
+          detailedFeedback: gradingData.overallFeedback, // 使用 overallFeedback 作為總體評語
+          paragraphFeedback: gradingData.paragraphFeedback, // 新增段落式批改意見
         });
         
         // 5. 返回批改結果
@@ -359,7 +389,8 @@ ${isCheating ? '【重要提示】檢測到學生答案與標準答案高度相�
             expressionScore: gradingData.expressionScore,
             keyPointsCovered: gradingData.keyPointsCovered,
             keyPointsMissed: gradingData.keyPointsMissed,
-            detailedFeedback: gradingData.detailedFeedback,
+            detailedFeedback: gradingData.overallFeedback, // 總體評語
+            paragraphFeedback: gradingData.paragraphFeedback, // 逐段批改意見
             similarity,
             isCheating,
           },

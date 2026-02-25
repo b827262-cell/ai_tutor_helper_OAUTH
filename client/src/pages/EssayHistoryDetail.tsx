@@ -186,9 +186,46 @@ export default function EssayHistoryDetail() {
           </div>
         </div>
 
-        {/* 詳細評語 */}
+        {/* 逐段批改意見 */}
+        {detail.paragraphFeedback && detail.paragraphFeedback.length > 0 && (
+          <div className="mb-6">
+            <h3 className="font-semibold text-lg mb-4">逐段分析</h3>
+            <div className="space-y-4">
+              {detail.paragraphFeedback.map((feedback: any, index: number) => (
+                <div key={index} className="border-l-4 border-blue-500 pl-4 py-2 bg-gray-50 rounded-r">
+                  <div className="mb-2">
+                    <span className="font-semibold text-gray-700">段落 {index + 1}:</span>
+                    <p className="text-sm text-gray-600 italic mt-1">"{feedback.paragraph}"</p>
+                  </div>
+                  <div className="space-y-2 text-sm">
+                    {feedback.strengths && (
+                      <div>
+                        <span className="font-semibold text-green-700">✓ 優點：</span>
+                        <span className="text-gray-700">{feedback.strengths}</span>
+                      </div>
+                    )}
+                    {feedback.weaknesses && (
+                      <div>
+                        <span className="font-semibold text-orange-700">⚠ 不足：</span>
+                        <span className="text-gray-700">{feedback.weaknesses}</span>
+                      </div>
+                    )}
+                    {feedback.suggestions && (
+                      <div>
+                        <span className="font-semibold text-blue-700">→ 建議：</span>
+                        <span className="text-gray-700">{feedback.suggestions}</span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+        
+        {/* 總體評語 */}
         <div>
-          <h3 className="font-semibold mb-2">詳細評語</h3>
+          <h3 className="font-semibold mb-2">總體評語</h3>
           <p className="text-sm whitespace-pre-wrap bg-muted p-4 rounded-lg">
             {detail.detailedFeedback}
           </p>

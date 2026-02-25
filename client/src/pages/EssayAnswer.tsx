@@ -4,6 +4,7 @@ import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { toast } from "sonner";
 import { ArrowLeft, Send, Loader2 } from "lucide-react";
 import { Streamdown } from "streamdown";
@@ -232,9 +233,48 @@ export default function EssayAnswer() {
               <CardHeader>
                 <CardTitle>批改意見</CardTitle>
               </CardHeader>
-              <CardContent>
-                <div className="prose max-w-none">
-                  <Streamdown>{gradingResult.data.detailedFeedback}</Streamdown>
+              <CardContent className="space-y-6">
+                {/* 逐段批改意見 */}
+                {gradingResult.data.paragraphFeedback && gradingResult.data.paragraphFeedback.length > 0 && (
+                  <div className="space-y-4">
+                    <h3 className="font-semibold text-lg">逐段分析</h3>
+                    {gradingResult.data.paragraphFeedback.map((feedback: any, index: number) => (
+                      <div key={index} className="border-l-4 border-blue-500 pl-4 py-2 bg-gray-50 rounded-r">
+                        <div className="mb-2">
+                          <span className="font-semibold text-gray-700">段落 {index + 1}:</span>
+                          <p className="text-gray-600 italic mt-1">"{feedback.paragraph}"</p>
+                        </div>
+                        <div className="space-y-2 text-sm">
+                          {feedback.strengths && (
+                            <div>
+                              <span className="font-semibold text-green-700">✓ 優點：</span>
+                              <span className="text-gray-700">{feedback.strengths}</span>
+                            </div>
+                          )}
+                          {feedback.weaknesses && (
+                            <div>
+                              <span className="font-semibold text-orange-700">⚠ 不足：</span>
+                              <span className="text-gray-700">{feedback.weaknesses}</span>
+                            </div>
+                          )}
+                          {feedback.suggestions && (
+                            <div>
+                              <span className="font-semibold text-blue-700">→ 建議：</span>
+                              <span className="text-gray-700">{feedback.suggestions}</span>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                
+                {/* 總體評語 */}
+                <div>
+                  <h3 className="font-semibold text-lg mb-2">總體評語</h3>
+                  <div className="prose max-w-none text-gray-700">
+                    <Streamdown>{gradingResult.data.detailedFeedback}</Streamdown>
+                  </div>
                 </div>
               </CardContent>
             </Card>
@@ -254,14 +294,23 @@ export default function EssayAnswer() {
             {/* 標準答案 */}
             {essay.data.standardAnswer && (
               <Card>
-                <CardHeader>
-                  <CardTitle>標準答案</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <p className="whitespace-pre-wrap leading-relaxed">
-                    {essay.data.standardAnswer}
-                  </p>
-                </CardContent>
+                <Collapsible>
+                  <CollapsibleTrigger className="w-full">
+                    <CardHeader className="cursor-pointer hover:bg-gray-50 transition-colors">
+                      <div className="flex items-center justify-between">
+                        <CardTitle>標準答案參考</CardTitle>
+                        <span className="text-sm text-gray-500">點擊查看</span>
+                      </div>
+                    </CardHeader>
+                  </CollapsibleTrigger>
+                  <CollapsibleContent>
+                    <CardContent>
+                      <p className="whitespace-pre-wrap leading-relaxed text-gray-700">
+                        {essay.data.standardAnswer}
+                      </p>
+                    </CardContent>
+                  </CollapsibleContent>
+                </Collapsible>
               </Card>
             )}
 
