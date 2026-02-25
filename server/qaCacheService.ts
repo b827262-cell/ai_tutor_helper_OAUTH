@@ -601,3 +601,176 @@ export async function batchDeleteCache(ids: number[]): Promise<void> {
     throw error;
   }
 }
+
+
+/**
+ * 獲取申論題列表（支援多條件篩選）
+ */
+export async function getEssayQuestions(options?: {
+  source?: 'past_exam' | 'featured' | 'teacher';
+  year?: string;
+  subject?: string;
+  searchQuery?: string;
+  limit?: number;
+  offset?: number;
+}): Promise<{
+  questions: any[];
+  total: number;
+}> {
+  try {
+    const database = await getDb();
+    if (!database) {
+      return { questions: [], total: 0 };
+    }
+
+    const {
+      source,
+      year,
+      subject,
+      searchQuery,
+      limit = 20,
+      offset = 0,
+    } = options || {};
+
+    // 構建篩選條件
+    const conditions = [eq(qaCache.category, 'exam')];
+
+    if (source) {
+      conditions.push(eq(qaCache.source, source));
+    }
+
+    if (year) {
+      conditions.push(eq(qaCache.year, year));
+    }
+
+    if (subject) {
+      conditions.push(eq(qaCache.subject, subject));
+    }
+
+    if (searchQuery) {
+      conditions.push(like(qaCache.question, `%${searchQuery}%`));
+    }
+
+    // 查詢總數
+    const [countResult] = await database
+      .select({ count: sql<number>`count(*)` })
+      .from(qaCache)
+      .where(and(...conditions));
+
+    const total = Number(countResult?.count || 0);
+
+    // 查詢列表
+    const questions = await database
+      .select()
+      .from(qaCache)
+      .where(and(...conditions))
+      .orderBy(desc(qaCache.createdAt))
+      .limit(limit)
+      .offset(offset);
+
+    console.log(`[getEssayQuestions] 找到 ${questions.length} 筆申論題，總共 ${total} 筆`);
+
+    return { questions, total };
+  } catch (error) {
+    console.error("[getEssayQuestions] 獲取申論題列表失敗:", error);
+    return { questions: [], total: 0 };
+  }
+}
+
+/**
+ * 獲取申論題的年份列表
+ */
+export async function getEssayYears(): Promise<string[]> {
+  try {
+    const database = await getDb();
+    if (!database) {
+      return [];
+    }
+
+    const results = await database
+      .selectDistinct({ year: qaCache.year })
+      .from(qaCache)
+      .where(and(
+        eq(qaCache.category, 'exam'),
+        sql`${qaCache.year} IS NOT NULL`
+      ))
+      .orderBy(desc(qaCache.year));
+
+    return results.map(r => r.year).filter(Boolean) as string[];
+  } catch (error) {
+    console.error("[getEssayYears] 獲取年份列表失敗:", error);
+    return [];
+  }
+}
+
+/**
+ * 獲取申論題的考科列表
+ */
+export async function getEssaySubjects(): Promise<string[]> {
+  try {
+    const database = await getDb();
+    if (!database) {
+      return [];
+    }
+
+    const results = await database
+      .selectDistinct({ subject: qaCache.subject })
+      .from(qaCache)
+      .where(and(
+        eq(qaCache.category, 'exam'),
+        sql`${qaCache.subject} IS NOT NULL`
+      ))
+      .orderBy(qaCache.subject);
+
+    return results.map(r => r.subject).filter(Boolean) as string[];
+  } catch (error) {
+    console.error("[getEssaySubjects] 獲取考科列表失敗:", error);
+    return [];
+  }
+}
+
+/**
+ * 隨機獲取一筆申論題
+ */
+export async function getRandomEssayQuestion(options?: {
+  source?: 'past_exam' | 'featured' | 'teacher';
+  year?: string;
+  subject?: string;
+}): Promise<any | null> {
+  try {
+    const database = await getDb();
+    if (!database) {
+      return null;
+    }
+
+    const { source, year, subject } = options || {};
+
+    // 構建篩選條件
+    const conditions = [eq(qaCache.category, 'exam')];
+
+    if (source) {
+      conditions.push(eq(qaCache.source, source));
+    }
+
+    if (year) {
+      conditions.push(eq(qaCache.year, year));
+    }
+
+    if (subject) {
+      conditions.push(eq(qaCache.subject, subject));
+    }
+
+    // 隨機獲取一筆
+    const [question] = await database
+      .select()
+      .from(qaCache)
+      .where(and(...conditions))
+      .orderBy(sql`RAND()`)
+      .limit(1);
+
+    return question || null;
+  } catch (error) {
+    console.error("[getRandomEssayQuestion] 隨機獲取申論題失敗:", error);
+    return null;
+  }
+}

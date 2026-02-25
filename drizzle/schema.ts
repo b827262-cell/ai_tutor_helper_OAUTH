@@ -1494,6 +1494,9 @@ export const qaCache = mysqlTable("qa_cache", {
 	qualityScore: int('quality_score').default(3), // 答案品質評分（1-5）
 	hitCount: int('hit_count').default(0).notNull(), // 快取命中次數
 	tokensSaved: int('tokens_saved').default(0).notNull(), // 累計節省的 tokens
+	source: mysqlEnum('source', ['past_exam', 'featured', 'teacher']), // 題目來源（考古題、精選題、名師題）
+	year: varchar('year', { length: 10 }), // 年份（例如："113"、"112"）
+	subject: varchar('subject', { length: 100 }), // 考科（例如："地方政府與政治"）
 	createdBy: int('created_by'), // 創建者 ID（可能是系統自動生成）
 	createdAt: timestamp('created_at', { mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
 	updatedAt: timestamp('updated_at', { mode: 'string' }).defaultNow().onUpdateNow().notNull(),

@@ -5,8 +5,168 @@ import { invokeLLM } from "../_core/llm";
 import { TRPCError } from "@trpc/server";
 import { qaCache, essaySubmissions, essayGradings } from "../../drizzle/schema";
 import { eq, desc, and, gte, lte, sql } from "drizzle-orm";
+import {
+  getEssayQuestions,
+  getEssayYears,
+  getEssaySubjects,
+  getRandomEssayQuestion,
+} from "../qaCacheService";
 
 export const essayGradingRouter = router({
+  // 獲取申論題列表（支援篩選）
+  getEssayList: protectedProcedure
+    .input(z.object({
+      source: z.enum(['past_exam', 'featured', 'teacher']).optional(),
+      year: z.string().optional(),
+      subject: z.string().optional(),
+      searchQuery: z.string().optional(),
+      page: z.number().default(1),
+      pageSize: z.number().default(20),
+    }))
+    .query(async ({ input }) => {
+      try {
+        const { page, pageSize, ...filters } = input;
+        const offset = (page - 1) * pageSize;
+
+        const { questions, total } = await getEssayQuestions({
+          ...filters,
+          limit: pageSize,
+          offset,
+        });
+
+        return {
+          data: questions.map(q => ({
+            id: q.id,
+            question: q.question,
+            source: q.source,
+            year: q.year,
+            subject: q.subject,
+            createdAt: q.created_at,
+          })),
+          pagination: {
+            page,
+            pageSize,
+            total,
+            totalPages: Math.ceil(total / pageSize),
+          },
+        };
+      } catch (error: any) {
+        console.error("[getEssayList] 錯誤:", error);
+        throw new TRPCError({
+          code: "INTERNAL_SERVER_ERROR",
+          message: error.message || "獲取申論題列表失敗",
+        });
+      }
+    }),
+
+  // 獲取年份列表
+  getYears: protectedProcedure
+    .query(async () => {
+      try {
+        const years = await getEssayYears();
+        return { data: years };
+      } catch (error: any) {
+        console.error("[getYears] 錯誤:", error);
+        throw new TRPCError({
+          code: "INTERNAL_SERVER_ERROR",
+          message: error.message || "獲取年份列表失敗",
+        });
+      }
+    }),
+
+  // 獲取考科列表
+  getSubjects: protectedProcedure
+    .query(async () => {
+      try {
+        const subjects = await getEssaySubjects();
+        return { data: subjects };
+      } catch (error: any) {
+        console.error("[getSubjects] 錯誤:", error);
+        throw new TRPCError({
+          code: "INTERNAL_SERVER_ERROR",
+          message: error.message || "獲取考科列表失敗",
+        });
+      }
+    }),
+
+  // 隨機獲取申論題（支援篩選）
+  getRandomQuestionV2: protectedProcedure
+    .input(z.object({
+      source: z.enum(['past_exam', 'featured', 'teacher']).optional(),
+      year: z.string().optional(),
+      subject: z.string().optional(),
+    }))
+    .query(async ({ input }) => {
+      try {
+        const question = await getRandomEssayQuestion(input);
+
+        if (!question) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "沒有找到符合條件的申論題",
+          });
+        }
+
+        return {
+          data: {
+            id: question.id,
+            question: question.question,
+            standardAnswer: question.answer,
+            source: question.source,
+            year: question.year,
+            subject: question.subject,
+          },
+        };
+      } catch (error: any) {
+        console.error("[getRandomQuestionV2] 錯誤:", error);
+        throw new TRPCError({
+          code: "INTERNAL_SERVER_ERROR",
+          message: error.message || "獲取題目失敗",
+        });
+      }
+    }),
+
+  // 獲取指定申論題
+  getQuestionById: protectedProcedure
+    .input(z.object({
+      id: z.number(),
+    }))
+    .query(async ({ input }) => {
+      try {
+        const db = await getDb();
+        const [question] = await db
+          .select()
+          .from(qaCache)
+          .where(and(
+            eq(qaCache.id, input.id),
+            eq(qaCache.category, 'exam')
+          ));
+
+        if (!question) {
+          throw new TRPCError({
+            code: "NOT_FOUND",
+            message: "找不到該申論題",
+          });
+        }
+
+        return {
+          data: {
+            id: question.id,
+            question: question.question,
+            standardAnswer: question.answer,
+            source: question.source,
+            year: question.year,
+            subject: question.subject,
+          },
+        };
+      } catch (error: any) {
+        console.error("[getQuestionById] 錯誤:", error);
+        throw new TRPCError({
+          code: "INTERNAL_SERVER_ERROR",
+          message: error.message || "獲取題目失敗",
+        });
+      }
+    }),
   // 獲取隨機申論題
   getRandomQuestion: protectedProcedure
     .input(z.object({

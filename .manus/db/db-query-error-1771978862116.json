@@ -1,0 +1,8 @@
+{
+  "query": "ALTER TABLE qa_cache \nADD COLUMN source ENUM('past_exam', 'featured', 'teacher') AFTER tokens_saved,\nADD COLUMN year VARCHAR(10) AFTER source,\nADD COLUMN subject VARCHAR(100) AFTER year;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute ALTER TABLE qa_cache \nADD COLUMN source ENUM('past_exam', 'featured', 'teacher') AFTER tokens_saved,\nADD COLUMN year VARCHAR(10) AFTER source,\nADD COLUMN subject VARCHAR(100) AFTER year;",
+  "returncode": 1,
+  "logs": [
+    "ERROR 1054 (42S22) at line 1: Unknown column 'source' in 'qa_cache'"
+  ]
+}
