@@ -635,8 +635,8 @@ export async function getEssayQuestions(options?: {
     // 構建篩選條件
     const conditions: any[] = [];
     
-    // 申論題可能使用 'exam' 或 '申論題' 作為 category
-    // 不再強制篩選 category
+    // 只查詢 category = "exam" 的題目（申論題）
+    conditions.push(eq(qaCache.category, "exam"));
 
     if (source) {
       conditions.push(eq(qaCache.source, source));
@@ -759,8 +759,8 @@ export async function getRandomEssayQuestion(options?: {
     // 構建篩選條件
     const conditions: any[] = [];
     
-    // 申論題可能使用 'exam' 或 '申論題' 作為 category
-    // 不再強制篩選 category
+    // 只查詢 category = "exam" 的題目（申論題）
+    conditions.push(eq(qaCache.category, "exam"));
 
     if (source) {
       conditions.push(eq(qaCache.source, source));

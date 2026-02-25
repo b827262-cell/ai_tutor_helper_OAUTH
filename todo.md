@@ -299,3 +299,49 @@
 - [x] 優化 LLM 提示詞，使其能正確識別複雜格式的申論題
 - [x] 添加 UTF-16 編碼支援（前端自動偵測和轉換）
 - [x] 測試優化後的抽取功能並保存 checkpoint
+
+
+---
+
+## 🔧 優化（2026-02-25）：優化 LLM 抽取邏輯，過濾非申論題
+
+### 問題描述
+純文字匯入功能抽取了一些非申論題的一般問答題（例如「請說明資料庫正規化的定義」、「為何骨骼肌的收縮需要神經刺激」），這些題目應該被過濾掉。
+
+### 優化步驟
+- [x] 優化 LLM 提示詞，明確定義申論題的特徵（字數、結構、問法）
+- [x] 添加題目長度過濾邏輯（申論題通常較長）
+- [ ] 測試優化後的抽取功能並保存 checkpoint
+
+
+---
+
+## 🔧 優化（2026-02-25）：修改純文字匯入的 category 為「申論題」
+
+### 問題描述
+純文字匯入的題目 category 被設定為 "exam"，導致無法在申論題練習頁面中正確篩選。
+
+### 解決方案
+1. 修改純文字匯入時，將 category 設定為 "申論題"
+2. 更新申論題練習頁面的篩選邏輯，只查詢 category = "申論題" 的題目
+
+### 實作步驟
+- [x] 修改 batchImport API，將 category 預設值設定為 "申論題"
+- [x] 更新 getEssayQuestions 和 getRandomEssayQuestion 函數的篩選條件
+- [ ] 測試功能並保存 checkpoint
+
+
+---
+
+## 🐛 緊急修復（2026-02-25）：修復 category enum 問題
+
+### 問題描述
+資料庫 schema 中 category 欄位是 enum，只允許 'exam', 'knowledge', 'learning_material', 'chapter', 'general'，沒有「申論題」選項。導致無法更新 category 為「申論題」。
+
+### 解決方案
+使用 'exam' 作為申論題的 category，並更新所有相關代碼。
+
+### 修復步驟
+- [x] 修改 batchImport API，將 category 預設值改回 'exam'
+- [x] 修改 getEssayQuestions 和 getRandomEssayQuestion 函數，篩選 category = 'exam'
+- [x] 測試功能並保存 checkpoint
