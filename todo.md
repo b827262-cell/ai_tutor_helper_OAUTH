@@ -1107,4 +1107,68 @@
 - [x] 檢查 LLM prompt 中用戶答案的處理邏輯
 - [x] 修復答案傳遞問題（將選項代號轉換為完整的選項文字）
 - [x] 測試修復效果（伺服器正常啟動）
+- [x] 保存 checkpoint
+
+---
+
+## 🐛 緊急調查（2026-02-26）：考題 AI 學習助教答案傳遞修復後仍然錯誤
+
+### 問題描述
+修復後仍然存在問題：
+- 用戶選擇 C (visualization)
+- AI 回答說「您的答案是 random sampling」（A 選項）
+
+### 調查步驟
+- [ ] 檢查前端修復是否生效（瀏覽器是否載入了新的程式碼）
+- [ ] 檢查後端 API 接收到的用戶答案是什麼
+- [ ] 檢查 LLM prompt 的完整內容
+- [ ] 找出真正的問題根源
+- [ ] 修復問題並測試
 - [ ] 保存 checkpoint
+
+
+---
+
+## 🐛 緊急調查（2026-02-26）：考題 AI 學習助教答案傳遞修復後仍然錯誤
+
+### 問題描述
+修復後仍然存在問題：
+- 用戶選擇 C (visualization)
+- AI 回答說「您的答案是 random sampling」（A 選項）
+
+### 調查結果
+- [x] 檢查前端修復是否生效（瀏覽器是否載入了新的程式碼）
+- [x] 檢查後端 API 接收到的用戶答案是什麼
+- [x] 檢查 LLM prompt 的完整內容
+- [x] 找出真正的問題根源：**question.options 欄位不存在**
+  - Question 介面中沒有 `options` 欄位
+  - 只有 `optionA`、`optionB`、`optionC`、`optionD`、`optionE` 等獨立欄位
+  - 之前的修復使用了 `question.options[optionKey]`，這段程式碼永遠不會執行
+- [x] 修復問題：從 optionA/B/C/D/E 欄位中取得選項文字
+- [ ] 保存 checkpoint
+
+### 修復方案
+```typescript
+// ❌ 錯誤的修復（question.options 不存在）
+if (userAnswer?.answer && question.options) {
+  const optionKey = userAnswer.answer;
+  const optionValue = question.options[optionKey];
+  ...
+}
+
+// ✅ 正確的修復
+if (userAnswer?.answer) {
+  const optionKey = userAnswer.answer;
+  const optionMap: Record<string, string | null | undefined> = {
+    'A': question.optionA,
+    'B': question.optionB,
+    'C': question.optionC,
+    'D': question.optionD,
+    'E': question.optionE,
+  };
+  const optionValue = optionMap[optionKey];
+  if (optionValue) {
+    userAnswerText = `${optionKey} (${optionValue})`;
+  }
+}
+```

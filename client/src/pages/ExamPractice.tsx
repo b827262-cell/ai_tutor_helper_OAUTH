@@ -584,9 +584,17 @@ export default function Practice() {
         // 如果沒有歷史記錄，自動發送預設問題
         // 將選項代號轉換為完整的選項文字
         let userAnswerText = userAnswer?.answer || '未作答';
-        if (userAnswer?.answer && question.options) {
+        if (userAnswer?.answer) {
           const optionKey = userAnswer.answer;
-          const optionValue = question.options[optionKey];
+          // 從 optionA/B/C/D/E 欄位中取得對應的選項文字
+          const optionMap: Record<string, string | null | undefined> = {
+            'A': question.optionA,
+            'B': question.optionB,
+            'C': question.optionC,
+            'D': question.optionD,
+            'E': question.optionE,
+          };
+          const optionValue = optionMap[optionKey];
           if (optionValue) {
             userAnswerText = `${optionKey} (${optionValue})`;
           }
