@@ -245,6 +245,10 @@ export async function saveToCache(
   year?: string,
   subject?: string,
   standardAnswer?: string,
+  image?: string, // 截圖（Base64格式）
+  conversationId?: number, // 對話串ID
+  sessionId?: string, // 會話ID（UUID）
+  messageIndex?: number, // 在對話中的順序
   metadata?: Record<string, unknown>
 ): Promise<number | boolean> {
   try {
@@ -285,10 +289,13 @@ export async function saveToCache(
       year,
       subject,
       standardAnswer,
+      image, // 截圖
+      conversationId, // 對話串ID
+      sessionId, // 會話ID
+      messageIndex: messageIndex || 0, // 在對話中的順序
       createdBy,
-      metadata: metadata ? JSON.stringify(metadata) : null,
-      createdAt: new Date(),
-      updatedAt: new Date(),
+      createdAt: new Date().toISOString().slice(0, 19).replace('T', ' '),
+      updatedAt: new Date().toISOString().slice(0, 19).replace('T', ' '),
     });
 
     console.log("[QA Cache] ✅ 成功保存到快取");

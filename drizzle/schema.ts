@@ -1496,8 +1496,12 @@ export const qaCache = mysqlTable("qa_cache", {
 	tokensSaved: int('tokens_saved').default(0).notNull(), // 累計節省的 tokens
 	source: mysqlEnum('source', ['past_exam', 'featured', 'teacher']), // 題目來源（考古題、精選題、名師題）
 	year: varchar('year', { length: 10 }), // 年份（例如："113"、"112"）
-	subject: varchar('subject', { length: 100 }), // 考科（例如："地方政府與政治"）
+	subject: varchar('subject', { length: 100 }), // 考科（例如：「地方政府與政治」）
 	standardAnswer: text('standard_answer'), // 標準答案（可以貼上標準答案）
+	image: text('image'), // 截圖（Base64 格式）
+	conversationId: int('conversation_id'), // 對話串ID（關聯到 conversations 表）
+	sessionId: varchar('session_id', { length: 255 }), // 會話ID（UUID，用於關聯同一個學習會話）
+	messageIndex: int('message_index').default(0), // 在對話中的順序
 	createdBy: int('created_by'), // 創建者 ID（可能是系統自動生成）
 	createdAt: timestamp('created_at', { mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
 	updatedAt: timestamp('updated_at', { mode: 'string' }).defaultNow().onUpdateNow().notNull(),
@@ -1510,6 +1514,8 @@ export const qaCache = mysqlTable("qa_cache", {
 	index("qualityScore_idx").on(table.qualityScore),
 	index("hitCount_idx").on(table.hitCount),
 	index("createdAt_idx").on(table.createdAt),
+	index("conversationId_idx").on(table.conversationId),
+	index("sessionId_idx").on(table.sessionId),
 ]);
 
 // ==================== 申論題作答與批改 ====================
@@ -1556,3 +1562,54 @@ export type EssaySubmission = typeof essaySubmissions.$inferSelect;
 export type InsertEssaySubmission = typeof essaySubmissions.$inferInsert;
 export type EssayGrading = typeof essayGradings.$inferSelect;
 export type InsertEssayGrading = typeof essayGradings.$inferInsert;
+
+// ==================== 學習會話與行為分析 ====================
+
+export const studentLearningSessions = mysqlTable("student_learning_sessions", {
+	id: int().autoincrement().notNull(),
+	userId: int('user_id').notNull(),
+	sessionId: varchar('session_id', { length: 255 }).notNull().unique(),
+	sessionType: mysqlEnum('session_type', ['chat', 'learning_material', 'exam_practice', 'essay_practice']).notNull(),
+	startTime: timestamp('start_time', { mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
+	endTime: timestamp('end_time', { mode: 'string' }),
+	totalQuestions: int('total_questions').default(0).notNull(),
+	totalCacheHits: int('total_cache_hits').default(0).notNull(),
+	qualityScore: int('quality_score').default(0).notNull(), // 學習質量評分（0-100）
+	behaviorFlags: json('behavior_flags'), // 行為標記（例如：重複問題、問題質量低等）
+	createdAt: timestamp('created_at', { mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
+	updatedAt: timestamp('updated_at', { mode: 'string' }).defaultNow().onUpdateNow().notNull(),
+},
+(table) => [
+	index("userId_idx").on(table.userId),
+	index("sessionId_idx").on(table.sessionId),
+	index("sessionType_idx").on(table.sessionType),
+	index("startTime_idx").on(table.startTime),
+]);
+
+export const studentBehaviorAlerts = mysqlTable("student_behavior_alerts", {
+	id: int().autoincrement().notNull(),
+	userId: int('user_id').notNull(),
+	sessionId: varchar('session_id', { length: 255 }),
+	alertType: mysqlEnum('alert_type', ['low_quality_questions', 'repeated_questions', 'unrelated_questions', 'abnormal_frequency', 'suspicious_behavior']).notNull(),
+	severity: mysqlEnum('severity', ['low', 'medium', 'high', 'critical']).default('medium').notNull(),
+	description: text().notNull(),
+	evidence: json(), // 證據（例如：問題列表、相似度分數等）
+	isResolved: tinyint('is_resolved').default(0).notNull(),
+	resolvedBy: int('resolved_by'),
+	resolvedAt: timestamp('resolved_at', { mode: 'string' }),
+	createdAt: timestamp('created_at', { mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
+},
+(table) => [
+	index("userId_idx").on(table.userId),
+	index("sessionId_idx").on(table.sessionId),
+	index("alertType_idx").on(table.alertType),
+	index("severity_idx").on(table.severity),
+	index("isResolved_idx").on(table.isResolved),
+	index("createdAt_idx").on(table.createdAt),
+]);
+
+// TypeScript types
+export type StudentLearningSession = typeof studentLearningSessions.$inferSelect;
+export type InsertStudentLearningSession = typeof studentLearningSessions.$inferInsert;
+export type StudentBehaviorAlert = typeof studentBehaviorAlerts.$inferSelect;
+export type InsertStudentBehaviorAlert = typeof studentBehaviorAlerts.$inferInsert;

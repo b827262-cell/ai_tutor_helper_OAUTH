@@ -1,0 +1,9 @@
+{
+  "query": "\n-- 添加 image 欄位（截圖）\nALTER TABLE qa_cache ADD COLUMN IF NOT EXISTS image TEXT NULL COMMENT '截圖（Base64格式）';\n\n-- 添加對話串關聯欄位\nALTER TABLE qa_cache ADD COLUMN IF NOT EXISTS conversation_id INT NULL COMMENT '對話串ID（關聯到 conversations 表）';\nALTER TABLE qa_cache ADD COLUMN IF NOT EXISTS session_id VARCHAR(255) NULL COMMENT '會話ID（UUID，用於關聯同一個學習會話）';\nALTER TABLE qa_cache ADD COLUMN IF NOT EXISTS message_index INT DEFAULT 0 COMMENT '在對話中的順序';\n\n-- 添加索引\nALTER TABLE qa_cache ADD INDEX IF NOT EXISTS conversation_id_idx (conversation_id);\nALTER TABLE qa_cache ADD INDEX IF NOT EXISTS session_id_idx (session_id);\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute \n-- 添加 image 欄位（截圖）\nALTER TABLE qa_cache ADD COLUMN IF NOT EXISTS image TEXT NULL COMMENT '截圖（Base64格式）';\n\n-- 添加對話串關聯欄位\nALTER TABLE qa_cache ADD COLUMN IF NOT EXISTS conversation_id INT NULL COMMENT '對話串ID（關聯到 conversations 表）';\nALTER TABLE qa_cache ADD COLUMN IF NOT EXISTS session_id VARCHAR(255) NULL COMMENT '會話ID（UUID，用於關聯同一個學習會話）';\nALTER TABLE qa_cache ADD COLUMN IF NOT EXISTS message_index INT DEFAULT 0 COMMENT '在對話中的順序';\n\n-- 添加索引\nALTER TABLE qa_cache ADD INDEX IF NOT EXISTS conversation_id_idx (conversation_id);\nALTER TABLE qa_cache ADD INDEX IF NOT EXISTS session_id_idx (session_id);\n",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 6674
+}
