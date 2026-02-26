@@ -545,12 +545,22 @@ export default function QACacheManagement() {
             <Button variant="outline" onClick={() => setImportDialogOpen(true)}>
               手動輸入
             </Button>
+            <Button variant="outline" onClick={() => {
+              const link = document.createElement('a');
+              link.href = '/qa-cache-template.csv';
+              link.download = 'qa-cache-template.csv';
+              link.click();
+              toast.success('已下載 CSV 範例檔案');
+            }}>
+              下載 CSV 範例
+            </Button>
             <Button variant="outline" onClick={() => document.getElementById('csv-upload')?.click()}>
               CSV 上傳
             </Button>
-            <Button variant="outline" onClick={() => document.getElementById('pdf-upload')?.click()}>
+            {/* PDF 上傳按鈕已隱藏 */}
+            {/* <Button variant="outline" onClick={() => document.getElementById('pdf-upload')?.click()}>
               PDF 上傳
-            </Button>
+            </Button> */}
 
             <input
               id="csv-upload"
@@ -559,13 +569,14 @@ export default function QACacheManagement() {
               className="hidden"
               onChange={handleCsvUpload}
             />
-            <input
+            {/* PDF 上傳 input 已隱藏 */}
+            {/* <input
               id="pdf-upload"
               type="file"
               accept=".pdf"
               className="hidden"
               onChange={handlePdfUpload}
-            />
+            /> */}
 
             {selectedIds.length > 0 && (
               <Button variant="destructive" onClick={handleBatchDelete}>
