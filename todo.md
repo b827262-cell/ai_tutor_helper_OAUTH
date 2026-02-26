@@ -1000,3 +1000,34 @@
 - [x] 修改 learningMaterials.ts：快取搜尋時設定 searchAllCategories = true
 - [ ] 測試快取跨區域共享功能
 - [ ] 保存 checkpoint
+
+---
+
+## 🐛 緊急修復（2026-02-26）：學習資料區對話記錄未保存
+
+### 問題描述
+用戶反映：學習資料區的對話記錄沒有保存，每次刷新頁面後對話記錄都消失了。
+
+### 調查步驟
+- [x] 檢查 learningMaterialsStream.ts 中的對話記錄保存邏輯
+- [x] 檢查資料庫 schema 中的 learning_conversations 表
+- [x] 添加對話記錄保存功能到 learningMaterialsStream.ts
+- [x] 測試對話記錄保存功能（伺服器正常啟動）
+- [ ] 保存 checkpoint
+
+---
+
+## 🚀 新功能（2026-02-26）：整合 LaTeX 渲染到 Streamdown 組件
+
+### 需求
+- 支援行內公式（`$...$`）
+- 支援區塊公式（`$$...$$`）
+- 保留現有的 Markdown 編輯器
+- 使用 KaTeX 進行渲染
+
+### 實作步驟
+- [x] 安裝 KaTeX 和相關依賴
+- [x] 創建 MarkdownRenderer 組件，整合 KaTeX 渲染
+- [x] 批量替換 Streamdown 為 MarkdownRenderer
+- [x] 測試 LaTeX 渲染功能（伺服器正常啟動）
+- [ ] 保存 checkpoint

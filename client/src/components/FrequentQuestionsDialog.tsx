@@ -3,7 +3,7 @@ import { trpc } from "@/lib/trpc";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { Loader2, MessageCircle, TrendingUp } from "lucide-react";
-import { Streamdown } from "streamdown";
+import { MarkdownRenderer } from "@/components/MarkdownRenderer";
 import { ScrollArea } from "@/components/ui/scroll-area";
 
 interface FrequentQuestionsDialogProps {
@@ -84,7 +84,7 @@ export function FrequentQuestionsDialog({
                       </div>
                       <h3 className="font-semibold text-lg mb-2">{q.question}</h3>
                       <div className="prose prose-sm max-w-none text-muted-foreground">
-                        <Streamdown>{q.answer}</Streamdown>
+                        <MarkdownRenderer>{q.answer}</MarkdownRenderer>
                       </div>
                     </div>
                   ))}

@@ -5,8 +5,8 @@
 
 import { Request, Response } from "express";
 import { getDb } from "./db";
-import { learningMaterials } from "../drizzle/schema";
-import { eq } from "drizzle-orm";
+import { learningMaterials, learningConversations } from "../drizzle/schema";
+import { eq, and, desc } from "drizzle-orm";
 import { invokeLLM } from "./_core/llm-providers";
 
 interface StreamChatRequest {
@@ -263,6 +263,57 @@ export async function handleStreamChat(req: Request, res: Response) {
         fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [Learning Material Stream] 快取保存錯誤: ${error}\n`);
         console.error("[Learning Material Stream] 快取保存失敗:", error);
         // 快取保存失敗不影響正常流程
+      }
+    }
+
+    // ==================== 對話記錄：保存到資料庫 ====================
+    if (userId) {
+      try {
+        // 準備對話資料
+        const updatedConversation = [
+          ...(conversationHistory || []),
+          { role: "user" as const, content: message },
+          { role: "assistant" as const, content: fullResponse }
+        ];
+        
+        // 查詢是否已有對話記錄
+        const existingConversation = await db
+          .select()
+          .from(learningConversations)
+          .where(
+            and(
+              eq(learningConversations.materialId, materialId),
+              eq(learningConversations.userId, userId)
+            )
+          )
+          .orderBy(desc(learningConversations.updatedAt))
+          .limit(1);
+        
+        if (existingConversation.length > 0) {
+          // 更新現有對話記錄
+          await db
+            .update(learningConversations)
+            .set({
+              conversationData: updatedConversation,
+              updatedAt: new Date().toISOString()
+            })
+            .where(eq(learningConversations.id, existingConversation[0].id));
+        } else {
+          // 創建新對話記錄
+          await db.insert(learningConversations).values({
+            materialId,
+            userId,
+            conversationData: updatedConversation,
+            title: `學習記錄 - ${material[0].title}`,
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString()
+          });
+        }
+        
+        console.log(`[學習資料區] 對話記錄已保存，materialId=${materialId}, userId=${userId}`);
+      } catch (error) {
+        console.error("[學習資料區] 對話記錄保存失敗:", error);
+        // 對話記錄保存失敗不影響正常流程
       }
     }
 

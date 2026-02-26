@@ -4,7 +4,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
 import { Loader2, Send, User, Sparkles } from "lucide-react";
 import { useState, useEffect, useRef } from "react";
-import { Streamdown } from "streamdown";
+import { MarkdownRenderer } from "@/components/MarkdownRenderer";
 import { cleanMarkdown } from "@/lib/markdownCleaner";
 
 /**
@@ -65,7 +65,7 @@ export type AIChatBoxProps = {
  *
  * Features:
  * - Matches server-side Message interface for seamless integration
- * - Markdown rendering with Streamdown
+ * - Markdown rendering with MarkdownRenderer (supports LaTeX)
  * - Auto-scrolls to latest message
  * - Loading states
  * - Uses global theme colors from index.css
@@ -263,7 +263,7 @@ export function AIChatBox({
                     >
                       {message.role === "assistant" ? (
                         <div className="prose dark:prose-invert max-w-none prose-p:leading-relaxed prose-p:my-3 prose-headings:mt-6 prose-headings:mb-3 prose-ul:my-3 prose-ol:my-3 prose-li:my-1 prose-strong:text-foreground prose-strong:font-semibold">
-                          <Streamdown>{cleanMarkdown(message.content)}</Streamdown>
+                          <MarkdownRenderer>{cleanMarkdown(message.content)}</MarkdownRenderer>
                         </div>
                       ) : (
                         <p className="whitespace-pre-wrap text-sm">

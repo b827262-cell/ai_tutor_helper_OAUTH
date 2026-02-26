@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { toast } from "sonner";
 import { ArrowLeft, Send, Loader2 } from "lucide-react";
-import { Streamdown } from "streamdown";
+import { MarkdownRenderer } from "@/components/MarkdownRenderer";
 
 export default function EssayAnswer() {
   const [, params] = useRoute("/essay-answer/:id");
@@ -273,7 +273,7 @@ export default function EssayAnswer() {
                 <div>
                   <h3 className="font-semibold text-lg mb-2">總體評語</h3>
                   <div className="prose max-w-none text-gray-700">
-                    <Streamdown>{gradingResult.data.detailedFeedback}</Streamdown>
+                    <MarkdownRenderer>{gradingResult.data.detailedFeedback}</MarkdownRenderer>
                   </div>
                 </div>
               </CardContent>

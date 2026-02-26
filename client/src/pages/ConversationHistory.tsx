@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
 import { MessageCircle, Trash2, Edit3, Save, X, Search, Calendar, BookOpen, FileText, List, Grid } from "lucide-react";
-import { Streamdown } from "streamdown";
+import { MarkdownRenderer } from "@/components/MarkdownRenderer";
 import { cleanMarkdown } from "@/lib/markdownCleaner";
 import { RichTextRenderer } from "@/components/RichTextRenderer";
 
@@ -551,7 +551,7 @@ export default function ConversationHistory() {
                           {msg.role === "user" ? "👤 您" : "🤖 AI 助教"}
                         </div>
                         <div className="prose max-w-none">
-                          <Streamdown>{cleanMarkdown(msg.content)}</Streamdown>
+                          <MarkdownRenderer>{cleanMarkdown(msg.content)}</MarkdownRenderer>
                         </div>
                       </div>
                     ))}

@@ -9,7 +9,7 @@ import { Search, Send, BookOpen, Scale, Quote, Brain, Bookmark } from "lucide-re
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Label } from "@/components/ui/label";
-import { Streamdown } from "streamdown";
+import { MarkdownRenderer } from "@/components/MarkdownRenderer";
 import { cleanMarkdown } from "@/lib/markdownCleaner";
 import { HighlightText } from "@/components/HighlightText";
 import { toast } from "sonner";
@@ -401,7 +401,7 @@ export default function LawLearning() {
                       }`}
                     >
                       {msg.role === "assistant" ? (
-                        <Streamdown>{cleanMarkdown(cleanMarkdown(msg.content))}</Streamdown>
+                        <MarkdownRenderer>{cleanMarkdown(cleanMarkdown(msg.content))}</MarkdownRenderer>
                       ) : (
                         <p className="whitespace-pre-wrap">{msg.content}</p>
                       )}

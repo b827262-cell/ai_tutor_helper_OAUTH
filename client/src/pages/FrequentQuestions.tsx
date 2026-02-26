@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Loader2, TrendingUp, MessageCircle, Calendar } from "lucide-react";
-import { Streamdown } from "streamdown";
+import { MarkdownRenderer } from "@/components/MarkdownRenderer";
 
 interface FrequentQuestionsProps {
   defaultCategory?: "exam" | "knowledge" | "learning_material" | "chapter" | "general";
@@ -155,7 +155,7 @@ export default function FrequentQuestions({ defaultCategory }: FrequentQuestions
                   </CardHeader>
                   <CardContent>
                     <div className="prose prose-sm max-w-none">
-                      <Streamdown>{q.answer}</Streamdown>
+                      <MarkdownRenderer>{q.answer}</MarkdownRenderer>
                     </div>
                   </CardContent>
                 </Card>

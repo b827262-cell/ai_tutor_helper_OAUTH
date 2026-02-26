@@ -5,7 +5,7 @@ import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 import { useState } from "react";
-import { Streamdown } from "streamdown";
+import { MarkdownRenderer } from "@/components/MarkdownRenderer";
 import { cleanMarkdown } from "@/lib/markdownCleaner";
 
 const guideContent = `
@@ -240,7 +240,7 @@ export default function Home() {
             {/* 說明內容 */}
             <div className="flex-1 overflow-y-auto p-6">
               <div className="prose prose-sm max-w-none">
-                <Streamdown>{cleanMarkdown(guideContent)}</Streamdown>
+                <MarkdownRenderer>{cleanMarkdown(guideContent)}</MarkdownRenderer>
               </div>
             </div>
 
