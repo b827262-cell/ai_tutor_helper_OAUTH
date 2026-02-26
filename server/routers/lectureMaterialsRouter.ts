@@ -16,7 +16,8 @@ import { eq, and, desc, like, inArray } from "drizzle-orm";
 export const subjectRouter = router({
   // 獲取所有類科
   list: publicProcedure.query(async () => {
-    const db = getDb();
+    const db = await getDb();
+    if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
     const allSubjects = await db.select().from(subjects).orderBy(subjects.name);
     return allSubjects;
   }),
@@ -33,7 +34,8 @@ export const subjectRouter = router({
         throw new TRPCError({ code: 'FORBIDDEN', message: '只有管理員可以創建類科' });
       }
 
-      const db = getDb();
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
       
       // 檢查類科是否已存在
       const existing = await db.select().from(subjects).where(eq(subjects.name, input.name)).limit(1);
@@ -61,7 +63,8 @@ export const subjectRouter = router({
         throw new TRPCError({ code: 'FORBIDDEN', message: '只有管理員可以更新類科' });
       }
 
-      const db = getDb();
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
       await db.update(subjects).set({
         name: input.name,
         description: input.description,
@@ -78,9 +81,10 @@ export const subjectRouter = router({
         throw new TRPCError({ code: 'FORBIDDEN', message: '只有管理員可以刪除類科' });
       }
 
-      const db = getDb();
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
       
-      // 檢查是否有講義使用此類科
+      // 檢查是否有謟義使用此類科
       const materials = await db.select().from(teacherMaterials).where(eq(teacherMaterials.subjectId, input.id)).limit(1);
       if (materials.length > 0) {
         throw new TRPCError({ code: 'BAD_REQUEST', message: '此類科下有講義，無法刪除' });
@@ -96,7 +100,8 @@ export const subjectRouter = router({
 export const lectureTeacherRouter = router({
   // 獲取所有老師
   list: publicProcedure.query(async () => {
-    const db = getDb();
+    const db = await getDb();
+    if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
     const teachers = await db.select().from(lectureTeachers).orderBy(lectureTeachers.name);
     
     // 獲取每個老師的類科
@@ -132,7 +137,8 @@ export const lectureTeacherRouter = router({
         throw new TRPCError({ code: 'FORBIDDEN', message: '只有管理員可以創建老師' });
       }
 
-      const db = getDb();
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
       
       const [newTeacher] = await db.insert(lectureTeachers).values({
         name: input.name,
@@ -171,7 +177,8 @@ export const lectureTeacherRouter = router({
         throw new TRPCError({ code: 'FORBIDDEN', message: '只有管理員可以更新老師' });
       }
 
-      const db = getDb();
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
       
       await db.update(lectureTeachers).set({
         name: input.name,
@@ -207,9 +214,10 @@ export const lectureTeacherRouter = router({
         throw new TRPCError({ code: 'FORBIDDEN', message: '只有管理員可以刪除老師' });
       }
 
-      const db = getDb();
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
       
-      // 檢查是否有講義
+      // 檢查是否有謟義
       const materials = await db.select().from(teacherMaterials).where(eq(teacherMaterials.lectureTeacherId, input.id)).limit(1);
       if (materials.length > 0) {
         throw new TRPCError({ code: 'BAD_REQUEST', message: '此老師下有講義，無法刪除' });
@@ -236,7 +244,8 @@ export const teacherMaterialRouter = router({
       isActive: z.number().optional(),
     }).optional())
     .query(async ({ input }) => {
-      const db = getDb();
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
       
       let query = db
         .select({
@@ -291,7 +300,8 @@ export const teacherMaterialRouter = router({
         throw new TRPCError({ code: 'FORBIDDEN', message: '只有管理員可以上傳講義' });
       }
 
-      const db = getDb();
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
       const results = [];
 
       for (const material of input.materials) {
@@ -342,9 +352,10 @@ export const teacherMaterialRouter = router({
         throw new TRPCError({ code: 'FORBIDDEN', message: '只有管理員可以刪除講義' });
       }
 
-      const db = getDb();
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
       
-      // 刪除講義內容
+      // 刪除謟義內容
       await db.delete(materialContents).where(eq(materialContents.materialId, input.id));
       
       // 刪除講義
@@ -362,9 +373,10 @@ export const teacherMaterialRouter = router({
       limit: z.number().default(10),
     }))
     .query(async ({ input }) => {
-      const db = getDb();
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
       
-      // 獲取符合條件的講義
+      // 獲取符合條件的謟義
       let materialsQuery = db.select().from(teacherMaterials).where(eq(teacherMaterials.isActive, 1));
       
       const materials = await materialsQuery;
