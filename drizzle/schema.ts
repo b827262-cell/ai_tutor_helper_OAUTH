@@ -1534,10 +1534,11 @@ export const essayGradings = mysqlTable("essay_gradings", {
 	submissionId: int('submission_id').notNull(), // 關聯到 essay_submissions 表
 	totalScore: int('total_score').notNull(),
 	grade: mysqlEnum(['A', 'B', 'C', 'D', 'E']).notNull(),
-	contentScore: int('content_score').notNull(), // 內容完整度得分（0-40）
-	correctnessScore: int('correctness_score').notNull(), // 正確性得分（0-30）
-	logicScore: int('logic_score').notNull(), // 邏輯性得分（0-15）
-	expressionScore: int('expression_score').notNull(), // 表達能力得分（0-15）
+	contentScore: int('content_score').notNull(), // 理論正確性與完整性得分（0-25）
+	correctnessScore: int('correctness_score').notNull(), // 與題幹連結度得分（0-25）
+	logicScore: int('logic_score').notNull(), // 例子具體性得分（0-20）
+	expressionScore: int('expression_score').notNull(), // 結構邏輯與文字表達得分（0-20）
+	insightScore: int('insight_score').default(0), // 政策實務洞見得分（0-10，加分項）
 	keyPointsCovered: json('key_points_covered'), // 已答到的關鍵要點
 	keyPointsMissed: json('key_points_missed'), // 未答到的關鍵要點
 	paragraphFeedback: json('paragraph_feedback'), // 逐段批改意見

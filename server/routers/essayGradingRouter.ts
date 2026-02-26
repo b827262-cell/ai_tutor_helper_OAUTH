@@ -278,23 +278,28 @@ ${input.studentAnswer}
 
 ${isCheating ? '【重要提示】檢測到學生答案與標準答案高度相似（相似度 ' + similarity + '%），疑似直接抄襲標準答案。請在評分時考慮這一點，並在評語中明確指出。' : ''}
 
-請按照以下維度進行評分（總分 100 分）：
-1. 內容完整度（40 分）：答案是否涵蓋標準答案的關鍵要點
-2. 正確性（30 分）：答案內容是否正確，有無錯誤觀念
-3. 邏輯性（15 分）：論述是否有條理、邏輯清晰
-4. 表達能力（15 分）：文字表達是否流暢、用詞是否恰當
+請按照國家考試標準，依照以下 5 大維度進行嚴格評分（總分 100 分）：
+1. 理論正確性與完整性（25 分）：是否引用重要學者/理論，理論闡述是否正確完整
+2. 與題幹連結度（25 分）：是否確實回應題目中的關鍵詞和核心問題
+3. 例子具體性（20 分）：是否舉出真實政策案例或具體實例
+4. 結構邏輯與文字表達（20 分）：是否使用小標、條理清晰、學術用語恰當
+5. 政策實務洞見（10 分）：是否展現對實務的深入理解（加分項）
 
-【重要】請對學生答案進行逐段分析，對每個段落指出：
-- 優點：這個段落寫得好的地方（例如：論述清晰、引用法條、結構完整等）
-- 不足：這個段落缺少的內容或需要改進的地方
-- 建議：具體的改進建議
+【批改要求】
+1. 先將學生答案分段，逐段進行細緻分析
+2. 對每個段落指出：
+   - 優點（✓）：這個段落寫得好的地方（例如：理論引用正確、案例具體、結構完整等）
+   - 不足（⚠）：這個段落缺少的內容或需要改進的地方（例如：缺少學者理論、未回應題幹、案例不具體等）
+   - 建議（→）：具體的改進建議（例如：應引用 XX 學者的 XX 理論、應舉 XX 政策為例等）
+3. 最後提供總體評語，依照 5 大評分維度給予專業總結
 
 請以 JSON 格式回應，包含以下欄位：
 {
-  "contentScore": 內容完整度得分（0-40）,
-  "correctnessScore": 正確性得分（0-30）,
-  "logicScore": 邏輯性得分（0-15）,
-  "expressionScore": 表達能力得分（0-15）,
+  "contentScore": 理論正確性與完整性得分（0-25）,
+  "correctnessScore": 與題幹連結度得分（0-25）,
+  "logicScore": 例子具體性得分（0-20）,
+  "expressionScore": 結構邏輯與文字表達得分（0-20）,
+  "insightScore": 政策實務洞見得分（0-10）,
   "keyPointsCovered": ["已答到的關鍵要點1", "已答到的關鍵要點2", ...],
   "keyPointsMissed": ["未答到的關鍵要點1", "未答到的關鍵要點2", ...],
   "paragraphFeedback": [
@@ -306,12 +311,12 @@ ${isCheating ? '【重要提示】檢測到學生答案與標準答案高度相�
     },
     ...
   ],
-  "overallFeedback": "總體評語（100-150字，簡潔總結）"
+  "overallFeedback": "總體評語（150-200字，依照 5 大評分維度進行專業總結，指出整體優缺點和改進方向）"
 }`;
 
         const llmResponse = await invokeLLM({
           messages: [
-            { role: "system", content: "你是一位專業的申論題批改老師，擅長客觀公正地評分並提供建設性建議。" },
+            { role: "system", content: "你是一位服務 15 年以上的考選部資深閱卷委員，專責批改公務員高考、地方特考、司法官、專技人員等國家考試的申論題。你批改標準極為嚴格、公正、專業，絕不手軟，也絕不放水。你擅長依照國考標準進行評分，並提供專業、建設性的批改意見。" },
             { role: "user", content: gradingPrompt },
           ],
           response_format: {
@@ -322,10 +327,11 @@ ${isCheating ? '【重要提示】檢測到學生答案與標準答案高度相�
               schema: {
                 type: "object",
                 properties: {
-                  contentScore: { type: "integer", description: "內容完整度得分（0-40）" },
-                  correctnessScore: { type: "integer", description: "正確性得分（0-30）" },
-                  logicScore: { type: "integer", description: "邏輯性得分（0-15）" },
-                  expressionScore: { type: "integer", description: "表達能力得分（0-15）" },
+                  contentScore: { type: "integer", description: "理論正確性與完整性得分（0-25）" },
+                  correctnessScore: { type: "integer", description: "與題幹連結度得分（0-25）" },
+                  logicScore: { type: "integer", description: "例子具體性得分（0-20）" },
+                  expressionScore: { type: "integer", description: "結構邏輯與文字表達得分（0-20）" },
+                  insightScore: { type: "integer", description: "政策實務洞見得分（0-10）" },
                   keyPointsCovered: { type: "array", items: { type: "string" }, description: "已答到的關鍵要點" },
                   keyPointsMissed: { type: "array", items: { type: "string" }, description: "未答到的關鍵要點" },
                   paragraphFeedback: { 
@@ -345,7 +351,7 @@ ${isCheating ? '【重要提示】檢測到學生答案與標準答案高度相�
                   },
                   overallFeedback: { type: "string", description: "總體評語" },
                 },
-                required: ["contentScore", "correctnessScore", "logicScore", "expressionScore", "keyPointsCovered", "keyPointsMissed", "paragraphFeedback", "overallFeedback"],
+                required: ["contentScore", "correctnessScore", "logicScore", "expressionScore", "insightScore", "keyPointsCovered", "keyPointsMissed", "paragraphFeedback", "overallFeedback"],
                 additionalProperties: false,
               },
             },
@@ -355,7 +361,7 @@ ${isCheating ? '【重要提示】檢測到學生答案與標準答案高度相�
         const gradingData = JSON.parse(llmResponse.choices[0].message.content || "{}");
         
         // 3. 計算總分和等級
-        const totalScore = gradingData.contentScore + gradingData.correctnessScore + gradingData.logicScore + gradingData.expressionScore;
+        const totalScore = gradingData.contentScore + gradingData.correctnessScore + gradingData.logicScore + gradingData.expressionScore + (gradingData.insightScore || 0);
         let grade = "E";
         if (totalScore >= 90) grade = "A";
         else if (totalScore >= 80) grade = "B";
@@ -371,6 +377,7 @@ ${isCheating ? '【重要提示】檢測到學生答案與標準答案高度相�
           correctnessScore: gradingData.correctnessScore,
           logicScore: gradingData.logicScore,
           expressionScore: gradingData.expressionScore,
+          insightScore: gradingData.insightScore || 0, // 政策實務洞見得分
           keyPointsCovered: gradingData.keyPointsCovered,
           keyPointsMissed: gradingData.keyPointsMissed,
           detailedFeedback: gradingData.overallFeedback, // 使用 overallFeedback 作為總體評語
@@ -387,6 +394,7 @@ ${isCheating ? '【重要提示】檢測到學生答案與標準答案高度相�
             correctnessScore: gradingData.correctnessScore,
             logicScore: gradingData.logicScore,
             expressionScore: gradingData.expressionScore,
+            insightScore: gradingData.insightScore || 0, // 政策實務洞見得分
             keyPointsCovered: gradingData.keyPointsCovered,
             keyPointsMissed: gradingData.keyPointsMissed,
             detailedFeedback: gradingData.overallFeedback, // 總體評語
