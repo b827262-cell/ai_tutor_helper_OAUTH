@@ -568,17 +568,51 @@ export default function Practice() {
       });
       
       if (conversation.exists) {
-        // 清理歷史對話中的 AI 回答
-        const cleanedMessages = conversation.messages.map(msg => {
-          if (msg.role === 'assistant') {
-            return {
-              ...msg,
-              content: cleanAIResponse(msg.content),
+        // 檢查歷史對話中的第一個訊息，看是否包含用戶答案
+        const firstMessage = conversation.messages[0];
+        const currentUserAnswerText = userAnswer?.answer || '未作答';
+        
+        // 如果歷史對話中的答案與當前答案不同，清除舊對話並生成新的
+        const isAnswerChanged = firstMessage && 
+          firstMessage.role === 'user' && 
+          !firstMessage.content.includes(currentUserAnswerText);
+        
+        if (isAnswerChanged) {
+          // 答案改變了，清除舊對話
+          console.log('答案改變，清除舊對話並生成新的預設問題');
+          setAiMessages([]);
+          
+          // 生成新的預設問題
+          let userAnswerText = userAnswer?.answer || '未作答';
+          if (userAnswer?.answer) {
+            const optionKey = userAnswer.answer;
+            const optionMap: Record<string, string | null | undefined> = {
+              'A': question.optionA,
+              'B': question.optionB,
+              'C': question.optionC,
+              'D': question.optionD,
+              'E': question.optionE,
             };
+            const optionValue = optionMap[optionKey];
+            if (optionValue) {
+              userAnswerText = `${optionKey} (${optionValue})`;
+            }
           }
-          return msg;
-        });
-        setAiMessages(cleanedMessages);
+          const defaultQuestion = `請幫我分析這道題目，我的答案是 ${userAnswerText}，請提供學習建議和解題思路。`;
+          await handleSendAIMessage(question.id, defaultQuestion);
+        } else {
+          // 答案沒有改變，載入歷史對話
+          const cleanedMessages = conversation.messages.map(msg => {
+            if (msg.role === 'assistant') {
+              return {
+                ...msg,
+                content: cleanAIResponse(msg.content),
+              };
+            }
+            return msg;
+          });
+          setAiMessages(cleanedMessages);
+        }
       } else {
         setAiMessages([]);
         // 如果沒有歷史記錄，自動發送預設問題
