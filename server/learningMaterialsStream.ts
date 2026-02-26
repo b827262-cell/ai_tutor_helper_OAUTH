@@ -26,6 +26,7 @@ export async function handleStreamChat(req: Request, res: Response) {
   try {
     const body: StreamChatRequest = req.body;
     const { materialId, message, image, conversationHistory } = body;
+    const userId = (req as any).user?.id; // 從認證中間件獲取用戶 ID
 
     // 設置 SSE 標頭
     res.setHeader("Content-Type", "text/event-stream");
@@ -53,6 +54,125 @@ export async function handleStreamChat(req: Request, res: Response) {
       return;
     }
 
+    // ==================== 快取系統：搜尋相似問題 ====================
+    let usedCache = false;
+    let cacheHitInfo: any = null;
+    let cachedAnswer = "";
+    let extractedQuestion = message; // 預設使用原始文字
+    
+    try {
+      const { searchSimilarQuestion } = await import('./qaCacheService');
+      const fs = await import('fs');
+      
+      // 如果有圖片，先提取圖片中的關鍵問題
+      if (image) {
+        try {
+          const { invokeLLM } = await import('./_core/llm');
+          
+          fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [Learning Material Stream] 檢測到圖片，開始提取問題...\n`);
+          
+          // 構建圖片訊息
+          const imageMessages: any[] = [
+            {
+              role: 'system' as const,
+              content: '請分析這張圖片，提取其中的主要問題或題目內容。只需要用一句話概括問題的核心內容，不需要回答問題。'
+            },
+            {
+              role: 'user' as const,
+              content: [
+                {
+                  type: 'text' as const,
+                  text: message || '請提取這張圖片中的問題'
+                },
+                {
+                  type: 'image_url' as const,
+                  image_url: {
+                    url: image
+                  }
+                }
+              ]
+            }
+          ];
+          
+          // 調用 LLM 提取問題
+          const extractionResult = await invokeLLM({ messages: imageMessages });
+          extractedQuestion = extractionResult.choices[0].message.content.trim();
+          
+          fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [Learning Material Stream] 提取的問題: ${extractedQuestion}\n`);
+        } catch (error) {
+          fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [Learning Material Stream] 問題提取失敗: ${error}\n`);
+          console.error("[Learning Material Stream] 問題提取失敗:", error);
+          // 提取失敗不影響正常流程，使用原始文字
+        }
+      }
+      
+      // 確定快取分類（學習資料區使用 learning_material 類型）
+      const cacheCategory = "learning_material";
+      const contextId = materialId.toString(); // 使用學習資料 ID 作為 contextId
+      
+      fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [Learning Material Stream] 搜尋快取: category=${cacheCategory}, contextId=${contextId}, question=${extractedQuestion.substring(0, 50)}\n`);
+      
+      // 搜尋相似問題（使用提取的問題文字）
+      const similarQuestion = await searchSimilarQuestion(
+        extractedQuestion,
+        cacheCategory,
+        contextId
+      );
+      
+      if (similarQuestion) {
+        usedCache = true;
+        cacheHitInfo = similarQuestion;
+        cachedAnswer = similarQuestion.answer;
+        
+        fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [Learning Material Stream] 快取命中！cache_id=${similarQuestion.cacheId}, hitCount=${similarQuestion.hitCount}\n`);
+        fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [Learning Material Stream] userId: current=${userId}, cached=${similarQuestion.userId}, createdAt=${similarQuestion.createdAt}\n`);
+        
+        // 檢查是否為同一用戶重複提問
+        if (userId && similarQuestion.userId === userId) {
+          // 同一用戶重複提問，顯示時間提示
+          const daysDiff = Math.floor((Date.now() - new Date(similarQuestion.createdAt).getTime()) / (1000 * 60 * 60 * 24));
+          let timeHint = "";
+          if (daysDiff === 0) {
+            timeHint = "今天";
+          } else if (daysDiff === 1) {
+            timeHint = "昨天";
+          } else {
+            timeHint = `${daysDiff} 天前`;
+          }
+          cachedAnswer = `🔄 **您之前在 [${timeHint}] 問過類似問題，這是之前的答案：**\n\n${cachedAnswer}`;
+        } else if (similarQuestion.userId === null || similarQuestion.hitCount >= 1) {
+          // 情境 1：cached userId 為 null（舊快取記錄，無法判斷是否為同一用戶）
+          // 情境 2：hitCount >= 1（多人提問）
+          const totalAskers = similarQuestion.hitCount + 2; // +2 是因為：1. 原始提問者 2. 當前提問者
+          cachedAnswer = `💡 **這題已有 ${totalAskers} 人問過，是很多同學的共同問題！**\n\n${cachedAnswer}`;
+        }
+      } else {
+        fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [Learning Material Stream] 未命中快取\n`);
+      }
+    } catch (error) {
+      const fs = await import('fs');
+      fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [Learning Material Stream] 快取搜尋錯誤: ${error}\n`);
+      console.error("[Learning Material Stream] 快取搜尋失敗:", error);
+      // 快取搜尋失敗不影響正常流程
+    }
+
+    // 如果命中快取，直接返回快取答案
+    if (usedCache && cachedAnswer) {
+      // 模擬流式回應（逐字發送）
+      const words = cachedAnswer.split("");
+      for (let i = 0; i < words.length; i++) {
+        sendSSE(res, "data", { content: words[i] });
+        // 添加延遲以模擬流式效果
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+
+      // 發送完成訊號
+      sendSSE(res, "done", { message: "Stream completed (from cache)" });
+      res.end();
+      return;
+    }
+
+    // 未命中快取，調用 LLM 生成答案
     // 準備訊息
     const messages: any[] = [
       {
@@ -112,6 +232,36 @@ export async function handleStreamChat(req: Request, res: Response) {
       sendSSE(res, "data", { content: words[i] });
       // 添加延遲以模擬流式效果
       await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+
+    // ==================== 快取系統：保存新問答 ====================
+    if (!usedCache && fullResponse && !fullResponse.includes('生成回應時發生錯誤')) {
+      try {
+        const { saveToCache } = await import('./qaCacheService');
+        const fs = await import('fs');
+        
+        fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [Learning Material Stream] 準備保存到快取...\n`);
+        
+        const cacheCategory = "learning_material";
+        const contextId = materialId.toString();
+        
+        // 保存到快取（使用提取的問題文字）
+        const cacheId = await saveToCache(
+          extractedQuestion,
+          fullResponse,
+          cacheCategory,
+          "pdf_id", // contextType
+          contextId,
+          userId // 傳遞用戶 ID
+        );
+        
+        fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [Learning Material Stream] 已保存到快取，cache_id=${cacheId}\n`);
+      } catch (error) {
+        const fs = await import('fs');
+        fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [Learning Material Stream] 快取保存錯誤: ${error}\n`);
+        console.error("[Learning Material Stream] 快取保存失敗:", error);
+        // 快取保存失敗不影響正常流程
+      }
     }
 
     // 發送完成訊號

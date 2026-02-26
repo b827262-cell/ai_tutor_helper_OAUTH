@@ -8,8 +8,8 @@ import { z } from "zod";
 import { router, publicProcedure, protectedProcedure } from "./_core/trpc";
 import { TRPCError } from "@trpc/server";
 import { getDb } from "./db";
-import { learningMaterials, learningConversations } from "../drizzle/schema";
-import { eq, and, desc } from "drizzle-orm";
+import { learningMaterials, learningConversations, qaCache } from "../drizzle/schema";
+import { eq, and, desc, sql } from "drizzle-orm";
 import { storagePut } from "./storage";
 import { invokeLLM } from "./_core/llm-providers";
 import { parsePdf } from "./pdfParser";
@@ -383,6 +383,74 @@ export const learningMaterialsRouter = router({
             message: "學習資料不存在",
           });
         }
+        
+        // 步驟 1：如果有圖片，先進行 OCR 提取
+        let extractedText = "";
+        if (input.image) {
+          try {
+            const { extractTextFromImageBuffer } = await import('./fileProcessor');
+            const base64Data = input.image.replace(/^data:image\/\w+;base64,/, '');
+            const imageBuffer = Buffer.from(base64Data, 'base64');
+            extractedText = await extractTextFromImageBuffer(imageBuffer);
+            console.log(`[Learning Material] OCR extracted text: ${extractedText.substring(0, 100)}...`);
+          } catch (error) {
+            console.error('[Learning Material] OCR extraction failed:', error);
+            // OCR 失敗不影響正常流程
+          }
+        }
+        
+        // 步驟 2：合併用戶輸入和 OCR 提取的文字
+        const fullQuestion = extractedText ? `${input.message}\n\n圖片內容：${extractedText}` : input.message;
+        
+        // 步驟 3：搜尋快取
+        let cacheHit: any = null;
+        let usedCache = false;
+        
+        if (fullQuestion.trim()) {
+          try {
+            const { searchSimilarQuestion } = await import('./qaCacheService');
+            cacheHit = await searchSimilarQuestion(
+              fullQuestion,
+              "learning_material",
+              "learning_material",
+              undefined,
+              false
+            );
+            
+            if (cacheHit) {
+              console.log(`[Learning Material] Cache hit! Question: "${fullQuestion.substring(0, 50)}..."`);
+              usedCache = true;
+              
+              // 更新快取命中次數
+              await db
+                .update(qaCache)
+                .set({
+                  hitCount: sql`${qaCache.hitCount} + 1`,
+                  updatedAt: new Date(),
+                })
+                .where(eq(qaCache.id, cacheHit.cacheId));
+              
+              // 生成提示訊息
+              let hitCountMessage = '';
+              const isSameUser = cacheHit.userId === ctx.user?.id;
+              
+              if (isSameUser) {
+                const daysSince = Math.floor((Date.now() - new Date(cacheHit.createdAt).getTime()) / (1000 * 60 * 60 * 24));
+                const timeText = daysSince === 0 ? '今天' : daysSince === 1 ? '昨天' : `${daysSince} 天前`;
+                hitCountMessage = `🔄 **您之前在 ${timeText} 問過類似問題，這是之前的答案：**\n\n`;
+              } else if (cacheHit.userId === null || cacheHit.hitCount >= 1) {
+                const totalAskers = cacheHit.hitCount + 2;
+                hitCountMessage = `💡 **這題已有 ${totalAskers} 人問過，是很多同學的共同問題！**\n\n`;
+              }
+              
+              return {
+                response: hitCountMessage + cacheHit.answer,
+              };
+            }
+          } catch (error) {
+            console.error('[Learning Material] Cache search error:', error);
+          }
+        }
 
         // 準備訊息
         // 判斷分類類型，調整 AI 對話策略
@@ -455,9 +523,29 @@ export const learningMaterialsRouter = router({
         const response = await invokeLLM({
           messages,
         });
+        
+        const aiAnswer = response.choices[0].message.content || "抱歉，我無法回答這個問題。";
+        
+        // 步驟 4：將問答保存到快取
+        if (!usedCache && fullQuestion.trim()) {
+          try {
+            const { saveToCache } = await import('./qaCacheService');
+            await saveToCache(
+              fullQuestion,
+              aiAnswer,
+              "learning_material",
+              "learning_material",
+              undefined,
+              ctx.user?.id
+            );
+            console.log(`[Learning Material] Saved to cache: "${fullQuestion.substring(0, 50)}..."`);
+          } catch (error) {
+            console.error('[Learning Material] Cache save error:', error);
+          }
+        }
 
         return {
-          response: response.choices[0].message.content,
+          response: aiAnswer,
         };
       } catch (error: any) {
         throw new TRPCError({

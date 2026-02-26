@@ -9207,14 +9207,44 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
             console.log(`[Knowledge Learning] Cache hit! Question: "${message}"`);
             usedCache = true;
             
+            // 更新快取命中次數
+            const database = await getDb();
+            if (database) {
+              await database
+                .update(qaCache)
+                .set({
+                  hitCount: sql`${qaCache.hitCount} + 1`,
+                  updatedAt: new Date(),
+                })
+                .where(eq(qaCache.id, cacheHit.cacheId));
+            }
+            
+            // 生成提示訊息
+            let hitCountMessage = '';
+            const isSameUser = cacheHit.userId === ctx.user.id;
+            
+            if (isSameUser) {
+              // 同一用戶重複提問
+              const daysSince = Math.floor((Date.now() - new Date(cacheHit.createdAt).getTime()) / (1000 * 60 * 60 * 24));
+              const timeText = daysSince === 0 ? '今天' : daysSince === 1 ? '昨天' : `${daysSince} 天前`;
+              hitCountMessage = `🔄 **您之前在 ${timeText} 問過類似問題，這是之前的答案：**\n\n`;
+            } else if (cacheHit.userId === null || cacheHit.hitCount >= 1) {
+              // 情境 1：cached userId 為 null（舊快取記錄）
+              // 情境 2：hitCount >= 1（多人提問）
+              const totalAskers = cacheHit.hitCount + 2;
+              hitCountMessage = `💡 **這題已有 ${totalAskers} 人問過，是很多同學的共同問題！**\n\n`;
+            }
+            
+            const finalAnswer = hitCountMessage + cacheHit.answer;
+            
             // 保存用戶訊息
             await db.addKnowledgeLearningMessage(sessionId, "user", message);
             
-            // 保存快取答案
-            await db.addKnowledgeLearningMessage(sessionId, "assistant", cacheHit.answer, undefined);
+            // 保存帶有提示的快取答案
+            await db.addKnowledgeLearningMessage(sessionId, "assistant", finalAnswer, undefined);
             
             return {
-              message: cacheHit.answer,
+              message: finalAnswer,
               sources: [],
               usedCache: true,
             };

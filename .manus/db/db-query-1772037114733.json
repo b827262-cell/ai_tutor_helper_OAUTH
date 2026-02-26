@@ -1,0 +1,46 @@
+{
+  "query": "SELECT id, LEFT(question, 100) as question_preview, category, created_by, hit_count, created_at FROM qa_cache WHERE category = 'general' ORDER BY created_at DESC LIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, LEFT(question, 100) as question_preview, category, created_by, hit_count, created_at FROM qa_cache WHERE category = 'general' ORDER BY created_at DESC LIMIT 5;",
+  "rows": [
+    {
+      "id": "90033",
+      "question_preview": "為何骨骼肌的收縮需要神經刺激，而心肌則不用？",
+      "category": "general",
+      "created_by": "1",
+      "hit_count": "0",
+      "created_at": "2026-02-25 11:26:35"
+    },
+    {
+      "id": "90009",
+      "question_preview": "此問題的核心內容是探討不同類型肌肉（骨骼肌、心肌、平滑肌）收縮對神經刺激的需求差異，並澄清神經刺激的定義。",
+      "category": "general",
+      "created_by": "NULL",
+      "hit_count": "0",
+      "created_at": "2026-02-25 10:57:18"
+    },
+    {
+      "id": "90032",
+      "question_preview": "這段文字的核心問題是關於不同類型肌肉（骨骼肌、心肌、平滑肌）收縮是否需要神經刺激，以及神經刺激的具體定義。",
+      "category": "general",
+      "created_by": "1",
+      "hit_count": "0",
+      "created_at": "2026-02-25 10:52:49"
+    },
+    {
+      "id": "90030",
+      "question_preview": "什麼是行政程序法？測試問題 1772034117582",
+      "category": "general",
+      "created_by": "999",
+      "hit_count": "0",
+      "created_at": "2026-02-25 10:41:58"
+    }
+  ],
+  "messages": [
+    "90031\t為何骨骼肌的收縮需要神經刺激,而",
+    "心肌則不用?神經刺激是指化學、電刺激",
+    "嗎?那平滑肌的收縮需要神經刺激嗎?\tgeneral\t1\t0\t2026-02-25 10:47:47"
+  ],
+  "stdout": "id\tquestion_preview\tcategory\tcreated_by\thit_count\tcreated_at\n90033\t為何骨骼肌的收縮需要神經刺激，而心肌則不用？\tgeneral\t1\t0\t2026-02-25 11:26:35\n90009\t此問題的核心內容是探討不同類型肌肉（骨骼肌、心肌、平滑肌）收縮對神經刺激的需求差異，並澄清神經刺激的定義。\tgeneral\tNULL\t0\t2026-02-25 10:57:18\n90032\t這段文字的核心問題是關於不同類型肌肉（骨骼肌、心肌、平滑肌）收縮是否需要神經刺激，以及神經刺激的具體定義。\tgeneral\t1\t0\t2026-02-25 10:52:49\n90031\t為何骨骼肌的收縮需要神經刺激,而\n心肌則不用?神經刺激是指化學、電刺激\n嗎?那平滑肌的收縮需要神經刺激嗎?\tgeneral\t1\t0\t2026-02-25 10:47:47\n90030\t什麼是行政程序法？測試問題 1772034117582\tgeneral\t999\t0\t2026-02-25 10:41:58\n",
+  "stderr": "",
+  "execution_time_ms": 1686
+}
