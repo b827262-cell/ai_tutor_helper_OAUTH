@@ -1306,4 +1306,16 @@ if (userAnswer?.answer) {
 ### 實作步驟
 - [x] 修改後端 learningMaterials.ts 中的 AI prompt
 - [x] 添加表格識別和轉換邏輯的提示
+- [x] 測試並保存 checkpoint（version: b2c23e22）
+
+
+---
+
+## 🎯 UX 改進（2026-02-26）：添加自動聚焦功能
+
+### 需求描述
+每次 AI 回答完畢後，焦點自動回到輸入框，讓學生可以立即繼續輸入下一個問題，不需要手動點擊輸入框。
+
+### 實作步驟
+- [x] 修改 LearningMaterialView.tsx 中的 sendMessage 函數，在 AI 回答完畢後自動聚焦輸入框
 - [ ] 測試並保存 checkpoint

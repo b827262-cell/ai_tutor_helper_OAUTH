@@ -255,6 +255,10 @@ export default function LearningMaterialView() {
       toast.error(error.message || "發送失敗，請再試一次");
     } finally {
       setIsStreaming(false);
+      // 自動聚焦輸入框
+      setTimeout(() => {
+        textareaRef.current?.focus();
+      }, 100);
     }
   }
 
