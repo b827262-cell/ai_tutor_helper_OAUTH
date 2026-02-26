@@ -88,8 +88,11 @@ export default function LearningMaterialView() {
 
   // 保存對話記錄 mutation
   const saveConversationMutation = trpc.learningMaterials.saveConversation.useMutation({
-    onSuccess: () => {
-      toast.success("對話記錄已保存");
+    onSuccess: (data, variables, context) => {
+      // 自動保存時不顯示提示，手動保存時顯示
+      if ((context as any)?.showToast !== false) {
+        toast.success("對話記錄已保存");
+      }
     },
     onError: (error) => {
       toast.error(`保存失敗：${error.message}`);
@@ -239,6 +242,15 @@ export default function LearningMaterialView() {
         };
         setMessages((prev) => [...prev, assistantMessage]);
       }
+      
+      // 自動保存對話記錄
+      setTimeout(() => {
+        saveConversationMutation.mutate({
+          materialId,
+          pageNumber,
+          conversationData: [...messages, userMessage, { role: "assistant", content: response.response }],
+        });
+      }, 500);
     } catch (error: any) {
       toast.error(error.message || "發送失敗，請再試一次");
     } finally {
