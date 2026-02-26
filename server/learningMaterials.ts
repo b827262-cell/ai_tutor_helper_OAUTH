@@ -412,9 +412,9 @@ export const learningMaterialsRouter = router({
             cacheHit = await searchSimilarQuestion(
               fullQuestion,
               "learning_material",
-              "learning_material",
+              true, // 搜尋所有類別，讓快取可以跨區域共享
               undefined,
-              false
+              undefined
             );
             
             if (cacheHit) {

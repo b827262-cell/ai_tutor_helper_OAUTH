@@ -970,3 +970,33 @@
 - [x] 保留逐段分析功能（優點✓、不足⚠、建議→）
 - [x] 新增專業總結評語（5 大維度評分 + 總體評價）
 - [ ] 測試批改功能並保存 checkpoint
+
+---
+
+## 🐛 緊急調查（2026-02-26）：學習資料區快取匹配錯誤
+
+### 問題描述
+用戶反映：第二次提問時，快取命中但返回的答案是「試題評析」而不是 AI 第一次的正確回答。
+
+### 已知資訊
+1. AI 第一次回答是正確的（詳細的題目解析）
+2. 第二次提問時，快取提示訊息顯示了（「這題已有 2 人問過」）
+3. 但返回的答案是錯誤的（試題評析而不是題目解析）
+
+### 確認原因
+- [x] 快取分類設定錯誤：學習資料區的快取被保存為 `learning_material` 類別
+- [x] 快取搜尋範圍限制：預設只搜尋指定類別的快取
+- [x] 結果：學習資料區的快取無法被其他區域（對話框、申論題）搜尋到
+
+### 調查步驟
+- [ ] 檢查快取搜尋邏輯（qaCacheService.ts）
+- [ ] 檢查 OCR 提取邏輯（learningMaterialsStream.ts）
+- [ ] 檢查快取保存邏輯（learningMaterialsStream.ts）
+- [ ] 測試快取匹配並修復問題
+
+### 修復步驟
+- [x] 修改 streamMessage.ts：快取搜尋時設定 searchAllCategories = true
+- [x] 修改 learningMaterialsStream.ts：快取搜尋時設定 searchAllCategories = true
+- [x] 修改 learningMaterials.ts：快取搜尋時設定 searchAllCategories = true
+- [ ] 測試快取跨區域共享功能
+- [ ] 保存 checkpoint

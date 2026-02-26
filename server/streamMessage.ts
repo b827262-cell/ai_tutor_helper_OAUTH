@@ -112,11 +112,11 @@ export async function streamMessageHandler(req: Request, res: Response) {
       
       fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [Stream API] 搜尋快取: category=${cacheCategory}, question=${extractedQuestion.substring(0, 50)}\n`);
       
-      // 搜尋相似問題（使用提取的問題文字）
+      // 搜尋相似問題（使用提取的問題文字，搜尋所有類別）
       const similarQuestion = await searchSimilarQuestion(
         extractedQuestion,
         cacheCategory,
-        undefined // general 類型不傳遞 contextId
+        true // 搜尋所有類別，讓快取可以跨區域共享
       );
       
       if (similarQuestion) {

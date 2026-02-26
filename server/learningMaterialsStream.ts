@@ -112,10 +112,12 @@ export async function handleStreamChat(req: Request, res: Response) {
       
       fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [Learning Material Stream] 搜尋快取: category=${cacheCategory}, contextId=${contextId}, question=${extractedQuestion.substring(0, 50)}\n`);
       
-      // 搜尋相似問題（使用提取的問題文字）
+      // 搜尋相似問題（使用提取的問題文字，搜尋所有類別）
       const similarQuestion = await searchSimilarQuestion(
         extractedQuestion,
         cacheCategory,
+        true, // 搜尋所有類別，讓快取可以跨區域共享
+        undefined, // contextType
         contextId
       );
       
