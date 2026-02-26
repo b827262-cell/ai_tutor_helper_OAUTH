@@ -497,6 +497,9 @@ export default function LearningMaterialView() {
                 <HelpCircle className="w-5 h-5 text-primary" />
                 AI 學習助教
               </h2>
+              <p className="text-xs text-muted-foreground mt-1">
+                📌 對話記錄會自動保存，但將於 2 個月後自動清除，請及時備份重要內容。
+              </p>
             </div>
 
             {/* 對話訊息區域 */}
