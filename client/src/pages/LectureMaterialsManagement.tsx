@@ -1,0 +1,602 @@
+import { useState } from "react";
+import { trpc } from "@/lib/trpc";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Badge } from "@/components/ui/badge";
+import { toast } from "sonner";
+import { Plus, Pencil, Trash2, Upload, FileText } from "lucide-react";
+import { Checkbox } from "@/components/ui/checkbox";
+
+export default function LectureMaterialsManagement() {
+  const [activeTab, setActiveTab] = useState("subjects");
+
+  return (
+    <div className="container mx-auto py-8">
+      <div className="mb-8">
+        <h1 className="text-3xl font-bold mb-2">講義知識庫管理</h1>
+        <p className="text-muted-foreground">
+          管理類科、老師和講義資料，支援批次上傳 TXT 檔案（含 Markdown 和 LaTeX）
+        </p>
+      </div>
+
+      <Tabs value={activeTab} onValueChange={setActiveTab}>
+        <TabsList className="grid w-full grid-cols-3">
+          <TabsTrigger value="subjects">類科管理</TabsTrigger>
+          <TabsTrigger value="teachers">老師管理</TabsTrigger>
+          <TabsTrigger value="materials">講義管理</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="subjects">
+          <SubjectsTab />
+        </TabsContent>
+
+        <TabsContent value="teachers">
+          <TeachersTab />
+        </TabsContent>
+
+        <TabsContent value="materials">
+          <MaterialsTab />
+        </TabsContent>
+      </Tabs>
+    </div>
+  );
+}
+
+// ==================== 類科管理 ====================
+
+function SubjectsTab() {
+  const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [editingSubject, setEditingSubject] = useState<any>(null);
+  const [formData, setFormData] = useState({ name: "", description: "" });
+
+  const { data: subjects, refetch } = trpc.subjects.list.useQuery();
+  const createMutation = trpc.subjects.create.useMutation();
+  const updateMutation = trpc.subjects.update.useMutation();
+  const deleteMutation = trpc.subjects.delete.useMutation();
+
+  const handleSubmit = async () => {
+    try {
+      if (editingSubject) {
+        await updateMutation.mutateAsync({ id: editingSubject.id, ...formData });
+        toast.success("類科更新成功");
+      } else {
+        await createMutation.mutateAsync(formData);
+        toast.success("類科創建成功");
+      }
+      setIsDialogOpen(false);
+      setEditingSubject(null);
+      setFormData({ name: "", description: "" });
+      refetch();
+    } catch (error: any) {
+      toast.error(error.message || "操作失敗");
+    }
+  };
+
+  const handleDelete = async (id: number) => {
+    if (!confirm("確定要刪除此類科嗎？")) return;
+    try {
+      await deleteMutation.mutateAsync({ id });
+      toast.success("類科刪除成功");
+      refetch();
+    } catch (error: any) {
+      toast.error(error.message || "刪除失敗");
+    }
+  };
+
+  const openDialog = (subject?: any) => {
+    if (subject) {
+      setEditingSubject(subject);
+      setFormData({ name: subject.name, description: subject.description || "" });
+    } else {
+      setEditingSubject(null);
+      setFormData({ name: "", description: "" });
+    }
+    setIsDialogOpen(true);
+  };
+
+  return (
+    <Card>
+      <CardHeader>
+        <div className="flex items-center justify-between">
+          <div>
+            <CardTitle>類科列表</CardTitle>
+            <CardDescription>管理考試類科（例如：民法、刑法、行政法）</CardDescription>
+          </div>
+          <Button onClick={() => openDialog()}>
+            <Plus className="mr-2 h-4 w-4" />
+            新增類科
+          </Button>
+        </div>
+      </CardHeader>
+      <CardContent>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>類科名稱</TableHead>
+              <TableHead>描述</TableHead>
+              <TableHead>創建時間</TableHead>
+              <TableHead className="text-right">操作</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {subjects?.map((subject) => (
+              <TableRow key={subject.id}>
+                <TableCell className="font-medium">{subject.name}</TableCell>
+                <TableCell>{subject.description || "-"}</TableCell>
+                <TableCell>{new Date(subject.created_at).toLocaleDateString()}</TableCell>
+                <TableCell className="text-right">
+                  <Button variant="ghost" size="sm" onClick={() => openDialog(subject)}>
+                    <Pencil className="h-4 w-4" />
+                  </Button>
+                  <Button variant="ghost" size="sm" onClick={() => handleDelete(subject.id)}>
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+
+        <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>{editingSubject ? "編輯類科" : "新增類科"}</DialogTitle>
+              <DialogDescription>
+                填寫類科資訊
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-4">
+              <div>
+                <Label>類科名稱 *</Label>
+                <Input
+                  value={formData.name}
+                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                  placeholder="例如：民法"
+                />
+              </div>
+              <div>
+                <Label>描述</Label>
+                <Textarea
+                  value={formData.description}
+                  onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                  placeholder="類科簡介"
+                  rows={3}
+                />
+              </div>
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setIsDialogOpen(false)}>取消</Button>
+              <Button onClick={handleSubmit}>確定</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      </CardContent>
+    </Card>
+  );
+}
+
+// ==================== 老師管理 ====================
+
+function TeachersTab() {
+  const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [editingTeacher, setEditingTeacher] = useState<any>(null);
+  const [formData, setFormData] = useState({
+    name: "",
+    description: "",
+    styleContent: "",
+    subjectIds: [] as number[],
+  });
+
+  const { data: teachers, refetch } = trpc.lectureTeachers.list.useQuery();
+  const { data: subjects } = trpc.subjects.list.useQuery();
+  const createMutation = trpc.lectureTeachers.create.useMutation();
+  const updateMutation = trpc.lectureTeachers.update.useMutation();
+  const deleteMutation = trpc.lectureTeachers.delete.useMutation();
+
+  const handleSubmit = async () => {
+    try {
+      if (editingTeacher) {
+        await updateMutation.mutateAsync({ id: editingTeacher.id, ...formData });
+        toast.success("老師更新成功");
+      } else {
+        await createMutation.mutateAsync(formData);
+        toast.success("老師創建成功");
+      }
+      setIsDialogOpen(false);
+      setEditingTeacher(null);
+      setFormData({ name: "", description: "", styleContent: "", subjectIds: [] });
+      refetch();
+    } catch (error: any) {
+      toast.error(error.message || "操作失敗");
+    }
+  };
+
+  const handleDelete = async (id: number) => {
+    if (!confirm("確定要刪除此老師嗎？")) return;
+    try {
+      await deleteMutation.mutateAsync({ id });
+      toast.success("老師刪除成功");
+      refetch();
+    } catch (error: any) {
+      toast.error(error.message || "刪除失敗");
+    }
+  };
+
+  const openDialog = (teacher?: any) => {
+    if (teacher) {
+      setEditingTeacher(teacher);
+      setFormData({
+        name: teacher.name,
+        description: teacher.description || "",
+        styleContent: teacher.styleContent || "",
+        subjectIds: teacher.subjects?.map((s: any) => s.id) || [],
+      });
+    } else {
+      setEditingTeacher(null);
+      setFormData({ name: "", description: "", styleContent: "", subjectIds: [] });
+    }
+    setIsDialogOpen(true);
+  };
+
+  const toggleSubject = (subjectId: number) => {
+    setFormData({
+      ...formData,
+      subjectIds: formData.subjectIds.includes(subjectId)
+        ? formData.subjectIds.filter(id => id !== subjectId)
+        : [...formData.subjectIds, subjectId],
+    });
+  };
+
+  return (
+    <Card>
+      <CardHeader>
+        <div className="flex items-center justify-between">
+          <div>
+            <CardTitle>老師列表</CardTitle>
+            <CardDescription>管理講義老師資料和教學風格</CardDescription>
+          </div>
+          <Button onClick={() => openDialog()}>
+            <Plus className="mr-2 h-4 w-4" />
+            新增老師
+          </Button>
+        </div>
+      </CardHeader>
+      <CardContent>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>老師姓名</TableHead>
+              <TableHead>所屬類科</TableHead>
+              <TableHead>描述</TableHead>
+              <TableHead>狀態</TableHead>
+              <TableHead className="text-right">操作</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {teachers?.map((teacher) => (
+              <TableRow key={teacher.id}>
+                <TableCell className="font-medium">{teacher.name}</TableCell>
+                <TableCell>
+                  <div className="flex gap-1 flex-wrap">
+                    {teacher.subjects?.map((subject: any) => (
+                      <Badge key={subject.id} variant="secondary">{subject.name}</Badge>
+                    ))}
+                  </div>
+                </TableCell>
+                <TableCell>{teacher.description || "-"}</TableCell>
+                <TableCell>
+                  <Badge variant={teacher.isActive ? "default" : "secondary"}>
+                    {teacher.isActive ? "啟用" : "停用"}
+                  </Badge>
+                </TableCell>
+                <TableCell className="text-right">
+                  <Button variant="ghost" size="sm" onClick={() => openDialog(teacher)}>
+                    <Pencil className="h-4 w-4" />
+                  </Button>
+                  <Button variant="ghost" size="sm" onClick={() => handleDelete(teacher.id)}>
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+
+        <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+          <DialogContent className="max-w-2xl">
+            <DialogHeader>
+              <DialogTitle>{editingTeacher ? "編輯老師" : "新增老師"}</DialogTitle>
+              <DialogDescription>
+                填寫老師資訊和教學風格
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-4 max-h-[60vh] overflow-y-auto">
+              <div>
+                <Label>老師姓名 *</Label>
+                <Input
+                  value={formData.name}
+                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                  placeholder="例如：張老師"
+                />
+              </div>
+              <div>
+                <Label>描述</Label>
+                <Textarea
+                  value={formData.description}
+                  onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                  placeholder="老師簡介"
+                  rows={2}
+                />
+              </div>
+              <div>
+                <Label>教學風格檔案（TXT 內容）</Label>
+                <Textarea
+                  value={formData.styleContent}
+                  onChange={(e) => setFormData({ ...formData, styleContent: e.target.value })}
+                  placeholder={`記錄老師的說話習慣、口頭禪、教學風格，例如：
+
+【張老師的教學風格】
+
+說話習慣：
+- 喜歡用生活化的例子解釋法律概念
+- 常說「同學們要記住」、「這個很重要喔」
+
+口頭禪：
+- 「這個觀念很重要」
+- 「我們來看一個案例」
+
+教學風格：
+- 親切、幽默
+- 會用比喻和故事`}
+                  rows={10}
+                />
+              </div>
+              <div>
+                <Label>所屬類科</Label>
+                <div className="grid grid-cols-3 gap-2 mt-2">
+                  {subjects?.map((subject) => (
+                    <div key={subject.id} className="flex items-center space-x-2">
+                      <Checkbox
+                        id={`subject-${subject.id}`}
+                        checked={formData.subjectIds.includes(subject.id)}
+                        onCheckedChange={() => toggleSubject(subject.id)}
+                      />
+                      <label htmlFor={`subject-${subject.id}`} className="text-sm cursor-pointer">
+                        {subject.name}
+                      </label>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setIsDialogOpen(false)}>取消</Button>
+              <Button onClick={handleSubmit}>確定</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      </CardContent>
+    </Card>
+  );
+}
+
+// ==================== 講義管理 ====================
+
+function MaterialsTab() {
+  const [isUploadDialogOpen, setIsUploadDialogOpen] = useState(false);
+  const [uploadFormData, setUploadFormData] = useState({
+    teacherId: 0,
+    subjectId: 0,
+    files: [] as Array<{ title: string; content: string; fileName: string }>,
+  });
+
+  const { data: materials, refetch } = trpc.teacherMaterials.list.useQuery();
+  const { data: teachers } = trpc.lectureTeachers.list.useQuery();
+  const { data: subjects } = trpc.subjects.list.useQuery();
+  const uploadMutation = trpc.teacherMaterials.batchUpload.useMutation();
+  const deleteMutation = trpc.teacherMaterials.delete.useMutation();
+
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = e.target.files;
+    if (!files) return;
+
+    Array.from(files).forEach((file) => {
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        const content = event.target?.result as string;
+        setUploadFormData((prev) => ({
+          ...prev,
+          files: [
+            ...prev.files,
+            {
+              title: file.name.replace(/\.txt$/i, ""),
+              content,
+              fileName: file.name,
+            },
+          ],
+        }));
+      };
+      reader.readAsText(file);
+    });
+  };
+
+  const handleUpload = async () => {
+    if (!uploadFormData.teacherId || !uploadFormData.subjectId) {
+      toast.error("請選擇老師和類科");
+      return;
+    }
+    if (uploadFormData.files.length === 0) {
+      toast.error("請上傳至少一個 TXT 檔案");
+      return;
+    }
+
+    try {
+      const result = await uploadMutation.mutateAsync({
+        teacherId: uploadFormData.teacherId,
+        subjectId: uploadFormData.subjectId,
+        materials: uploadFormData.files,
+      });
+      toast.success(`成功上傳 ${result.results.length} 個講義`);
+      setIsUploadDialogOpen(false);
+      setUploadFormData({ teacherId: 0, subjectId: 0, files: [] });
+      refetch();
+    } catch (error: any) {
+      toast.error(error.message || "上傳失敗");
+    }
+  };
+
+  const handleDelete = async (id: number) => {
+    if (!confirm("確定要刪除此講義嗎？")) return;
+    try {
+      await deleteMutation.mutateAsync({ id });
+      toast.success("講義刪除成功");
+      refetch();
+    } catch (error: any) {
+      toast.error(error.message || "刪除失敗");
+    }
+  };
+
+  return (
+    <Card>
+      <CardHeader>
+        <div className="flex items-center justify-between">
+          <div>
+            <CardTitle>講義列表</CardTitle>
+            <CardDescription>批次上傳講義 TXT 檔案（支援 Markdown 和 LaTeX）</CardDescription>
+          </div>
+          <Button onClick={() => setIsUploadDialogOpen(true)}>
+            <Upload className="mr-2 h-4 w-4" />
+            批次上傳講義
+          </Button>
+        </div>
+      </CardHeader>
+      <CardContent>
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>講義標題</TableHead>
+              <TableHead>老師</TableHead>
+              <TableHead>類科</TableHead>
+              <TableHead>分段數</TableHead>
+              <TableHead>狀態</TableHead>
+              <TableHead>上傳時間</TableHead>
+              <TableHead className="text-right">操作</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {materials?.map((material) => (
+              <TableRow key={material.id}>
+                <TableCell className="font-medium">{material.title}</TableCell>
+                <TableCell>{material.teacherName}</TableCell>
+                <TableCell>
+                  <Badge variant="secondary">{material.subjectName}</Badge>
+                </TableCell>
+                <TableCell>{material.totalChunks} 段</TableCell>
+                <TableCell>
+                  <Badge variant={material.isProcessed ? "default" : "secondary"}>
+                    {material.isProcessed ? "已處理" : "處理中"}
+                  </Badge>
+                </TableCell>
+                <TableCell>{new Date(material.createdAt).toLocaleDateString()}</TableCell>
+                <TableCell className="text-right">
+                  <Button variant="ghost" size="sm" onClick={() => handleDelete(material.id)}>
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+
+        <Dialog open={isUploadDialogOpen} onOpenChange={setIsUploadDialogOpen}>
+          <DialogContent className="max-w-2xl">
+            <DialogHeader>
+              <DialogTitle>批次上傳講義</DialogTitle>
+              <DialogDescription>
+                選擇老師、類科，然後上傳 TXT 檔案（支援 Markdown 表格和 LaTeX 公式）
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-4">
+              <div>
+                <Label>選擇老師 *</Label>
+                <select
+                  className="w-full border rounded-md p-2"
+                  value={uploadFormData.teacherId}
+                  onChange={(e) => setUploadFormData({ ...uploadFormData, teacherId: Number(e.target.value) })}
+                >
+                  <option value={0}>請選擇老師</option>
+                  {teachers?.map((teacher) => (
+                    <option key={teacher.id} value={teacher.id}>{teacher.name}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <Label>選擇類科 *</Label>
+                <select
+                  className="w-full border rounded-md p-2"
+                  value={uploadFormData.subjectId}
+                  onChange={(e) => setUploadFormData({ ...uploadFormData, subjectId: Number(e.target.value) })}
+                >
+                  <option value={0}>請選擇類科</option>
+                  {subjects?.map((subject) => (
+                    <option key={subject.id} value={subject.id}>{subject.name}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <Label>上傳 TXT 檔案（可多選）</Label>
+                <Input
+                  type="file"
+                  accept=".txt"
+                  multiple
+                  onChange={handleFileUpload}
+                  className="mt-2"
+                />
+                <p className="text-sm text-muted-foreground mt-2">
+                  支援 Markdown 格式（表格、標題）和 LaTeX 公式
+                </p>
+              </div>
+              {uploadFormData.files.length > 0 && (
+                <div>
+                  <Label>已選擇的檔案：</Label>
+                  <div className="mt-2 space-y-2">
+                    {uploadFormData.files.map((file, index) => (
+                      <div key={index} className="flex items-center gap-2 p-2 border rounded">
+                        <FileText className="h-4 w-4" />
+                        <span className="text-sm">{file.fileName}</span>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => {
+                            setUploadFormData({
+                              ...uploadFormData,
+                              files: uploadFormData.files.filter((_, i) => i !== index),
+                            });
+                          }}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setIsUploadDialogOpen(false)}>取消</Button>
+              <Button onClick={handleUpload} disabled={uploadMutation.isPending}>
+                {uploadMutation.isPending ? "上傳中..." : "確定上傳"}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      </CardContent>
+    </Card>
+  );
+}

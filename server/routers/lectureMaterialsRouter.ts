@@ -1,0 +1,475 @@
+import { z } from "zod";
+import { publicProcedure, protectedProcedure, router } from "../_core/trpc";
+import { TRPCError } from "@trpc/server";
+import { getDb } from "../db";
+import { 
+  subjects, 
+  lectureTeachers, 
+  lectureTeacherSubjects,
+  teacherMaterials,
+  materialContents 
+} from "../../drizzle/schema";
+import { eq, and, desc, like, inArray } from "drizzle-orm";
+
+// ==================== 類科管理 ====================
+
+export const subjectRouter = router({
+  // 獲取所有類科
+  list: publicProcedure.query(async () => {
+    const db = getDb();
+    const allSubjects = await db.select().from(subjects).orderBy(subjects.name);
+    return allSubjects;
+  }),
+
+  // 創建類科
+  create: protectedProcedure
+    .input(z.object({
+      name: z.string().min(1).max(100),
+      description: z.string().optional(),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      // 檢查是否為管理員
+      if (ctx.user.role !== 'admin') {
+        throw new TRPCError({ code: 'FORBIDDEN', message: '只有管理員可以創建類科' });
+      }
+
+      const db = getDb();
+      
+      // 檢查類科是否已存在
+      const existing = await db.select().from(subjects).where(eq(subjects.name, input.name)).limit(1);
+      if (existing.length > 0) {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: '類科已存在' });
+      }
+
+      const [newSubject] = await db.insert(subjects).values({
+        name: input.name,
+        description: input.description || null,
+      });
+
+      return { success: true, id: newSubject.insertId };
+    }),
+
+  // 更新類科
+  update: protectedProcedure
+    .input(z.object({
+      id: z.number(),
+      name: z.string().min(1).max(100).optional(),
+      description: z.string().optional(),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      if (ctx.user.role !== 'admin') {
+        throw new TRPCError({ code: 'FORBIDDEN', message: '只有管理員可以更新類科' });
+      }
+
+      const db = getDb();
+      await db.update(subjects).set({
+        name: input.name,
+        description: input.description,
+      }).where(eq(subjects.id, input.id));
+
+      return { success: true };
+    }),
+
+  // 刪除類科
+  delete: protectedProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ input, ctx }) => {
+      if (ctx.user.role !== 'admin') {
+        throw new TRPCError({ code: 'FORBIDDEN', message: '只有管理員可以刪除類科' });
+      }
+
+      const db = getDb();
+      
+      // 檢查是否有講義使用此類科
+      const materials = await db.select().from(teacherMaterials).where(eq(teacherMaterials.subjectId, input.id)).limit(1);
+      if (materials.length > 0) {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: '此類科下有講義，無法刪除' });
+      }
+
+      await db.delete(subjects).where(eq(subjects.id, input.id));
+      return { success: true };
+    }),
+});
+
+// ==================== 講義老師管理 ====================
+
+export const lectureTeacherRouter = router({
+  // 獲取所有老師
+  list: publicProcedure.query(async () => {
+    const db = getDb();
+    const teachers = await db.select().from(lectureTeachers).orderBy(lectureTeachers.name);
+    
+    // 獲取每個老師的類科
+    const teachersWithSubjects = await Promise.all(teachers.map(async (teacher) => {
+      const teacherSubjectsData = await db
+        .select({
+          subjectId: lectureTeacherSubjects.subjectId,
+          subjectName: subjects.name,
+        })
+        .from(lectureTeacherSubjects)
+        .leftJoin(subjects, eq(lectureTeacherSubjects.subjectId, subjects.id))
+        .where(eq(lectureTeacherSubjects.lectureTeacherId, teacher.id));
+
+      return {
+        ...teacher,
+        subjects: teacherSubjectsData.map(ts => ({ id: ts.subjectId, name: ts.subjectName })),
+      };
+    }));
+
+    return teachersWithSubjects;
+  }),
+
+  // 創建老師
+  create: protectedProcedure
+    .input(z.object({
+      name: z.string().min(1).max(100),
+      description: z.string().optional(),
+      styleContent: z.string().optional(),
+      subjectIds: z.array(z.number()).optional(),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      if (ctx.user.role !== 'admin') {
+        throw new TRPCError({ code: 'FORBIDDEN', message: '只有管理員可以創建老師' });
+      }
+
+      const db = getDb();
+      
+      const [newTeacher] = await db.insert(lectureTeachers).values({
+        name: input.name,
+        description: input.description || null,
+        styleContent: input.styleContent || null,
+        isActive: 1,
+      });
+
+      const teacherId = newTeacher.insertId;
+
+      // 關聯類科
+      if (input.subjectIds && input.subjectIds.length > 0) {
+        await db.insert(lectureTeacherSubjects).values(
+          input.subjectIds.map(subjectId => ({
+            lectureTeacherId: teacherId,
+            subjectId,
+          }))
+        );
+      }
+
+      return { success: true, id: teacherId };
+    }),
+
+  // 更新老師
+  update: protectedProcedure
+    .input(z.object({
+      id: z.number(),
+      name: z.string().min(1).max(100).optional(),
+      description: z.string().optional(),
+      styleContent: z.string().optional(),
+      isActive: z.number().optional(),
+      subjectIds: z.array(z.number()).optional(),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      if (ctx.user.role !== 'admin') {
+        throw new TRPCError({ code: 'FORBIDDEN', message: '只有管理員可以更新老師' });
+      }
+
+      const db = getDb();
+      
+      await db.update(lectureTeachers).set({
+        name: input.name,
+        description: input.description,
+        styleContent: input.styleContent,
+        isActive: input.isActive,
+      }).where(eq(lectureTeachers.id, input.id));
+
+      // 更新類科關聯
+      if (input.subjectIds !== undefined) {
+        // 刪除舊的關聯
+        await db.delete(lectureTeacherSubjects).where(eq(lectureTeacherSubjects.lectureTeacherId, input.id));
+        
+        // 添加新的關聯
+        if (input.subjectIds.length > 0) {
+          await db.insert(lectureTeacherSubjects).values(
+            input.subjectIds.map(subjectId => ({
+              lectureTeacherId: input.id,
+              subjectId,
+            }))
+          );
+        }
+      }
+
+      return { success: true };
+    }),
+
+  // 刪除老師
+  delete: protectedProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ input, ctx }) => {
+      if (ctx.user.role !== 'admin') {
+        throw new TRPCError({ code: 'FORBIDDEN', message: '只有管理員可以刪除老師' });
+      }
+
+      const db = getDb();
+      
+      // 檢查是否有講義
+      const materials = await db.select().from(teacherMaterials).where(eq(teacherMaterials.lectureTeacherId, input.id)).limit(1);
+      if (materials.length > 0) {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: '此老師下有講義，無法刪除' });
+      }
+
+      // 刪除類科關聯
+      await db.delete(lectureTeacherSubjects).where(eq(lectureTeacherSubjects.lectureTeacherId, input.id));
+      
+      // 刪除老師
+      await db.delete(lectureTeachers).where(eq(lectureTeachers.id, input.id));
+      
+      return { success: true };
+    }),
+});
+
+// ==================== 講義管理 ====================
+
+export const teacherMaterialRouter = router({
+  // 獲取講義列表
+  list: publicProcedure
+    .input(z.object({
+      teacherId: z.number().optional(),
+      subjectId: z.number().optional(),
+      isActive: z.number().optional(),
+    }).optional())
+    .query(async ({ input }) => {
+      const db = getDb();
+      
+      let query = db
+        .select({
+          id: teacherMaterials.id,
+          title: teacherMaterials.title,
+          description: teacherMaterials.description,
+          fileName: teacherMaterials.fileName,
+          totalChunks: teacherMaterials.totalChunks,
+          isProcessed: teacherMaterials.isProcessed,
+          isActive: teacherMaterials.isActive,
+          createdAt: teacherMaterials.createdAt,
+          teacherId: teacherMaterials.lectureTeacherId,
+          teacherName: lectureTeachers.name,
+          subjectId: teacherMaterials.subjectId,
+          subjectName: subjects.name,
+        })
+        .from(teacherMaterials)
+        .leftJoin(lectureTeachers, eq(teacherMaterials.lectureTeacherId, lectureTeachers.id))
+        .leftJoin(subjects, eq(teacherMaterials.subjectId, subjects.id))
+        .orderBy(desc(teacherMaterials.createdAt));
+
+      const materials = await query;
+      
+      // 過濾
+      let filtered = materials;
+      if (input?.teacherId) {
+        filtered = filtered.filter(m => m.teacherId === input.teacherId);
+      }
+      if (input?.subjectId) {
+        filtered = filtered.filter(m => m.subjectId === input.subjectId);
+      }
+      if (input?.isActive !== undefined) {
+        filtered = filtered.filter(m => m.isActive === input.isActive);
+      }
+
+      return filtered;
+    }),
+
+  // 批次上傳講義（TXT 檔案）
+  batchUpload: protectedProcedure
+    .input(z.object({
+      teacherId: z.number(),
+      subjectId: z.number(),
+      materials: z.array(z.object({
+        title: z.string(),
+        content: z.string(), // TXT 內容（支援 Markdown 和 LaTeX）
+        fileName: z.string(),
+      })),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      if (ctx.user.role !== 'admin') {
+        throw new TRPCError({ code: 'FORBIDDEN', message: '只有管理員可以上傳講義' });
+      }
+
+      const db = getDb();
+      const results = [];
+
+      for (const material of input.materials) {
+        // 創建講義記錄
+        const [newMaterial] = await db.insert(teacherMaterials).values({
+          lectureTeacherId: input.teacherId,
+          subjectId: input.subjectId,
+          title: material.title,
+          fileName: material.fileName,
+          totalChunks: 0,
+          isProcessed: 0,
+          isActive: 1,
+        });
+
+        const materialId = newMaterial.insertId;
+
+        // 分段處理內容
+        const chunks = splitContent(material.content);
+        
+        // 儲存分段內容
+        for (let i = 0; i < chunks.length; i++) {
+          await db.insert(materialContents).values({
+            materialId,
+            chunkIndex: i,
+            chapterTitle: chunks[i].title || null,
+            content: chunks[i].content,
+            wordCount: chunks[i].content.length,
+          });
+        }
+
+        // 更新講義狀態
+        await db.update(teacherMaterials).set({
+          totalChunks: chunks.length,
+          isProcessed: 1,
+        }).where(eq(teacherMaterials.id, materialId));
+
+        results.push({ id: materialId, title: material.title, chunks: chunks.length });
+      }
+
+      return { success: true, results };
+    }),
+
+  // 刪除講義
+  delete: protectedProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ input, ctx }) => {
+      if (ctx.user.role !== 'admin') {
+        throw new TRPCError({ code: 'FORBIDDEN', message: '只有管理員可以刪除講義' });
+      }
+
+      const db = getDb();
+      
+      // 刪除講義內容
+      await db.delete(materialContents).where(eq(materialContents.materialId, input.id));
+      
+      // 刪除講義
+      await db.delete(teacherMaterials).where(eq(teacherMaterials.id, input.id));
+      
+      return { success: true };
+    }),
+
+  // 搜尋講義內容
+  search: publicProcedure
+    .input(z.object({
+      query: z.string(),
+      teacherId: z.number().optional(),
+      subjectId: z.number().optional(),
+      limit: z.number().default(10),
+    }))
+    .query(async ({ input }) => {
+      const db = getDb();
+      
+      // 獲取符合條件的講義
+      let materialsQuery = db.select().from(teacherMaterials).where(eq(teacherMaterials.isActive, 1));
+      
+      const materials = await materialsQuery;
+      
+      let filtered = materials;
+      if (input.teacherId) {
+        filtered = filtered.filter(m => m.lectureTeacherId === input.teacherId);
+      }
+      if (input.subjectId) {
+        filtered = filtered.filter(m => m.subjectId === input.subjectId);
+      }
+
+      const materialIds = filtered.map(m => m.id);
+      
+      if (materialIds.length === 0) {
+        return [];
+      }
+
+      // 搜尋內容（簡單的關鍵詞匹配）
+      const contents = await db
+        .select()
+        .from(materialContents)
+        .where(inArray(materialContents.materialId, materialIds));
+
+      // 過濾包含關鍵詞的內容
+      const keywords = input.query.toLowerCase().split(' ').filter(k => k.length > 0);
+      const matchedContents = contents.filter(content => {
+        const contentLower = content.content.toLowerCase();
+        return keywords.some(keyword => contentLower.includes(keyword));
+      });
+
+      // 計算相關性分數（簡單的關鍵詞匹配次數）
+      const scored = matchedContents.map(content => {
+        const contentLower = content.content.toLowerCase();
+        const score = keywords.reduce((sum, keyword) => {
+          const matches = (contentLower.match(new RegExp(keyword, 'g')) || []).length;
+          return sum + matches;
+        }, 0);
+        return { ...content, score };
+      });
+
+      // 排序並限制數量
+      const sorted = scored.sort((a, b) => b.score - a.score).slice(0, input.limit);
+
+      // 獲取講義和老師資訊
+      const results = await Promise.all(sorted.map(async (content) => {
+        const material = materials.find(m => m.id === content.materialId);
+        if (!material) return null;
+
+        const teacher = await db.select().from(lectureTeachers).where(eq(lectureTeachers.id, material.lectureTeacherId)).limit(1);
+        const subject = await db.select().from(subjects).where(eq(subjects.id, material.subjectId)).limit(1);
+
+        return {
+          content: content.content,
+          chapterTitle: content.chapterTitle,
+          materialTitle: material.title,
+          teacherName: teacher[0]?.name || '',
+          subjectName: subject[0]?.name || '',
+          score: content.score,
+        };
+      }));
+
+      return results.filter(r => r !== null);
+    }),
+});
+
+// ==================== 輔助函數 ====================
+
+// 分段處理內容
+function splitContent(content: string): Array<{ title: string | null; content: string }> {
+  const chunks: Array<{ title: string | null; content: string }> = [];
+  
+  // 按照 Markdown 標題分段（# 開頭）
+  const lines = content.split('\n');
+  let currentChunk: { title: string | null; content: string } = { title: null, content: '' };
+  
+  for (const line of lines) {
+    // 檢查是否為標題
+    const titleMatch = line.match(/^(#{1,3})\s+(.+)$/);
+    
+    if (titleMatch) {
+      // 如果當前chunk有內容，保存它
+      if (currentChunk.content.trim().length > 0) {
+        chunks.push(currentChunk);
+      }
+      
+      // 開始新的chunk
+      currentChunk = {
+        title: titleMatch[2],
+        content: line + '\n',
+      };
+    } else {
+      currentChunk.content += line + '\n';
+    }
+  }
+  
+  // 保存最後一個chunk
+  if (currentChunk.content.trim().length > 0) {
+    chunks.push(currentChunk);
+  }
+  
+  // 如果沒有找到任何標題，將整個內容作為一個chunk
+  if (chunks.length === 0) {
+    chunks.push({ title: null, content });
+  }
+  
+  return chunks;
+}

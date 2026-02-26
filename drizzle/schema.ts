@@ -1613,3 +1613,97 @@ export type StudentLearningSession = typeof studentLearningSessions.$inferSelect
 export type InsertStudentLearningSession = typeof studentLearningSessions.$inferInsert;
 export type StudentBehaviorAlert = typeof studentBehaviorAlerts.$inferSelect;
 export type InsertStudentBehaviorAlert = typeof studentBehaviorAlerts.$inferInsert;
+
+// ==================== 多老師講義知識庫系統 ====================
+
+// 類科表（例如：民法、刑法、行政法等）
+export const subjects = mysqlTable("subjects", {
+	id: int().autoincrement().primaryKey(),
+	name: varchar('name', { length: 100 }).notNull().unique(),
+	description: text(),
+	createdAt: timestamp('created_at', { mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
+	updatedAt: timestamp('updated_at', { mode: 'string' }).defaultNow().onUpdateNow().notNull(),
+},
+(table) => [
+	index("name_idx").on(table.name),
+]);
+
+// 講義老師表（與師資資料庫的 teachers 表區分）
+export const lectureTeachers = mysqlTable("lecture_teachers", {
+	id: int().autoincrement().primaryKey(),
+	name: varchar('name', { length: 100 }).notNull(),
+	description: text(), // 老師簡介
+	styleContent: longtext('style_content'), // 老師風格檔案內容（說話習慣、口頭禪、教學風格）
+	isActive: tinyint('is_active').default(1).notNull(), // 是否啟用
+	createdAt: timestamp('created_at', { mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
+	updatedAt: timestamp('updated_at', { mode: 'string' }).defaultNow().onUpdateNow().notNull(),
+},
+(table) => [
+	index("name_idx").on(table.name),
+	index("isActive_idx").on(table.isActive),
+]);
+
+// 老師與類科的關聯表（多對多）
+export const lectureTeacherSubjects = mysqlTable("lecture_teacher_subjects", {
+	id: int().autoincrement().primaryKey(),
+	lectureTeacherId: int('lecture_teacher_id').notNull(),
+	subjectId: int('subject_id').notNull(),
+	createdAt: timestamp('created_at', { mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
+},
+(table) => [
+	index("lectureTeacherId_idx").on(table.lectureTeacherId),
+	index("subjectId_idx").on(table.subjectId),
+	index("lecture_teacher_subject_unique").on(table.lectureTeacherId, table.subjectId),
+]);
+
+// 講義表
+export const teacherMaterials = mysqlTable("teacher_materials", {
+	id: int().autoincrement().primaryKey(),
+	lectureTeacherId: int('lecture_teacher_id').notNull(),
+	subjectId: int('subject_id').notNull(),
+	title: varchar('title', { length: 255 }).notNull(), // 講義標題
+	description: text(), // 講義描述
+	fileName: varchar('file_name', { length: 255 }).notNull(), // 原始檔案名稱
+	fileUrl: text('file_url'), // PDF檔案URL（如果需要保存原檔案）
+	totalPages: int('total_pages'), // 總頁數
+	totalChunks: int('total_chunks').default(0).notNull(), // 內容分段數量
+	isProcessed: tinyint('is_processed').default(0).notNull(), // 是否已解析完成
+	isActive: tinyint('is_active').default(1).notNull(), // 是否啟用
+	createdAt: timestamp('created_at', { mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
+	updatedAt: timestamp('updated_at', { mode: 'string' }).defaultNow().onUpdateNow().notNull(),
+},
+(table) => [
+	index("lectureTeacherId_idx").on(table.lectureTeacherId),
+	index("subjectId_idx").on(table.subjectId),
+	index("isProcessed_idx").on(table.isProcessed),
+	index("isActive_idx").on(table.isActive),
+]);
+
+// 講義內容表（分段儲存）
+export const materialContents = mysqlTable("material_contents", {
+	id: int().autoincrement().primaryKey(),
+	materialId: int('material_id').notNull(),
+	chunkIndex: int('chunk_index').notNull(), // 段落索引
+	chapterTitle: varchar('chapter_title', { length: 255 }), // 章節標題（如果有）
+	content: longtext().notNull(), // 段落內容
+	pageStart: int('page_start'), // 起始頁碼
+	pageEnd: int('page_end'), // 結束頁碼
+	wordCount: int('word_count').default(0).notNull(), // 字數
+	createdAt: timestamp('created_at', { mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
+},
+(table) => [
+	index("materialId_idx").on(table.materialId),
+	index("chunkIndex_idx").on(table.chunkIndex)
+]);
+
+// TypeScript types
+export type Subject = typeof subjects.$inferSelect;
+export type InsertSubject = typeof subjects.$inferInsert;
+export type LectureTeacher = typeof lectureTeachers.$inferSelect;
+export type InsertLectureTeacher = typeof lectureTeachers.$inferInsert;
+export type LectureTeacherSubject = typeof lectureTeacherSubjects.$inferSelect;
+export type InsertLectureTeacherSubject = typeof lectureTeacherSubjects.$inferInsert;
+export type TeacherMaterial = typeof teacherMaterials.$inferSelect;
+export type InsertTeacherMaterial = typeof teacherMaterials.$inferInsert;
+export type MaterialContent = typeof materialContents.$inferSelect;
+export type InsertMaterialContent = typeof materialContents.$inferInsert;

@@ -48,6 +48,7 @@ import { subjectCategoriesRouter } from "./routers/subjectCategories";
 import { pointsRouter } from "./routers/points";
 import { teacherQuestionsRouter } from "./routers/teacherQuestions";
 import { qaCacheAdminRouter } from "./routers/qaCacheAdminRouter";
+import { subjectRouter, lectureTeacherRouter, teacherMaterialRouter } from "./routers/lectureMaterialsRouter";
 import { essayGradingRouter } from "./routers/essayGradingRouter";
 import { essayManagementRouter } from "./essayManagementRouter";
 import { parseQuestionsFromJson, isValidQuestionJson, extractTitleFromJson } from "./jsonQuestionParser";
@@ -147,6 +148,10 @@ export const appRouter = router({
   qaCacheAdmin: qaCacheAdminRouter,
   essayManagement: essayManagementRouter,
   studentLearning: studentLearningRouter,
+  // 講義知識庫
+  subjects: subjectRouter,
+  lectureTeachers: lectureTeacherRouter,
+  teacherMaterials: teacherMaterialRouter,
   system: systemRouter,
   
   auth: router({

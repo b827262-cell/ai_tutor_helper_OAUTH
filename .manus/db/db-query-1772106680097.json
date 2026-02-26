@@ -1,0 +1,9 @@
+{
+  "query": "-- 創建講義內容表（移除 FULLTEXT 索引）\nCREATE TABLE IF NOT EXISTS `material_contents` (\n  `id` INT AUTO_INCREMENT PRIMARY KEY,\n  `material_id` INT NOT NULL,\n  `chunk_index` INT NOT NULL,\n  `chapter_title` VARCHAR(255),\n  `content` LONGTEXT NOT NULL,\n  `page_start` INT,\n  `page_end` INT,\n  `word_count` INT DEFAULT 0 NOT NULL,\n  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,\n  INDEX `material_id_idx` (`material_id`),\n  INDEX `chunk_index_idx` (`chunk_index`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute -- 創建講義內容表（移除 FULLTEXT 索引）\nCREATE TABLE IF NOT EXISTS `material_contents` (\n  `id` INT AUTO_INCREMENT PRIMARY KEY,\n  `material_id` INT NOT NULL,\n  `chunk_index` INT NOT NULL,\n  `chapter_title` VARCHAR(255),\n  `content` LONGTEXT NOT NULL,\n  `page_start` INT,\n  `page_end` INT,\n  `word_count` INT DEFAULT 0 NOT NULL,\n  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,\n  INDEX `material_id_idx` (`material_id`),\n  INDEX `chunk_index_idx` (`chunk_index`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1790
+}

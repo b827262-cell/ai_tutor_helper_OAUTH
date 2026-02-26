@@ -78,6 +78,7 @@ import QACacheSettings from "./pages/QACacheSettings";
 import QARecordsManagement from "./pages/QARecordsManagement";
 import FrequentQuestions from "./pages/FrequentQuestions";
 import EssayPractice from "./pages/EssayPractice";
+import LectureMaterialsManagement from "./pages/LectureMaterialsManagement";
 import EssayAnswer from "./pages/EssayAnswer";
 import EssayHistory from "./pages/EssayHistory";
 import EssayHistoryDetail from "./pages/EssayHistoryDetail";
@@ -155,6 +156,7 @@ function Router() {
       <Route path="/admin/token-stats" component={TokenStatsPage} />
       <Route path="/admin/qa-cache-settings" component={QACacheSettings} />
       <Route path="/admin/qa-records" component={QARecordsManagement} />
+      <Route path="/admin/lecture-materials" component={LectureMaterialsManagement} />
       <Route path="/frequent-questions" component={FrequentQuestions} />
       <Route path="/essay-practice" component={EssayPractice} />
       <Route path="/essay-answer/:id" component={EssayAnswer} />
