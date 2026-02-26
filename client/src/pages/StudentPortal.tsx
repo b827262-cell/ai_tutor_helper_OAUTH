@@ -41,37 +41,11 @@ export default function StudentPortal() {
               歡迎回來，{user.name}！開始你的學習之旅
             </p>
           </div>
-          <Button variant="ghost" size="icon" onClick={() => setLocation("/")} title="返回首頁">
-            <Home className="w-5 h-5" />
-          </Button>
+
         </div>
 
         {/* 功能卡片 */}
-        <div className="grid md:grid-cols-2 gap-6 max-w-4xl">
-          {/* 申論題練習 */}
-          <Card className="hover:shadow-lg transition-shadow">
-            <CardHeader>
-              <div className="w-12 h-12 rounded-full bg-orange-500/10 flex items-center justify-center mb-4">
-                <PenTool className="w-6 h-6 text-orange-500" />
-              </div>
-              <CardTitle>申論題練習</CardTitle>
-              <CardDescription>
-                從快取系統中隨機抽取申論題進行練習，AI 會根據標準答案進行多維度評分
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-2">
-              <Button className="w-full" onClick={() => setLocation("/essay-practice")}>開始練習</Button>
-              <Button 
-                variant="outline" 
-                className="w-full" 
-                onClick={() => setLocation("/essay-history")}
-              >
-                <History className="w-4 h-4 mr-2" />
-                我的作答記錄
-              </Button>
-            </CardContent>
-          </Card>
-
+        <div className="grid md:grid-cols-3 gap-6 max-w-6xl">
           {/* 練題系統 */}
           <Card className="hover:shadow-lg transition-shadow">
             <CardHeader>
@@ -128,7 +102,31 @@ export default function StudentPortal() {
             </CardContent>
           </Card>
 
-          {/* 知識庫學習 */}
+          {/* 申論題練習 */}
+          <Card className="hover:shadow-lg transition-shadow">
+            <CardHeader>
+              <div className="w-12 h-12 rounded-full bg-orange-500/10 flex items-center justify-center mb-4">
+                <PenTool className="w-6 h-6 text-orange-500" />
+              </div>
+              <CardTitle>申論題練習</CardTitle>
+              <CardDescription>
+                隨機抽取申論題進行練習，AI 會根據標準答案進行多維度評分
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-2">
+              <Button className="w-full" onClick={() => setLocation("/essay-practice")}>開始練習</Button>
+              <Button 
+                variant="outline" 
+                className="w-full" 
+                onClick={() => setLocation("/essay-history")}
+              >
+                <History className="w-4 h-4 mr-2" />
+                我的作答記錄
+              </Button>
+            </CardContent>
+          </Card>
+
+          {/* 智能課堂 */}
           <Card className="hover:shadow-lg transition-shadow">
             <CardHeader>
               <div className="w-12 h-12 rounded-full bg-blue-500/10 flex items-center justify-center mb-4">

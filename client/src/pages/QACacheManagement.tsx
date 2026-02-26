@@ -731,7 +731,6 @@ export default function QACacheManagement() {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="exam">申論題</SelectItem>
                   <SelectItem value="knowledge">知識點</SelectItem>
                   <SelectItem value="learning_material">學習材料</SelectItem>
                   <SelectItem value="chapter">章節內容</SelectItem>
@@ -1002,7 +1001,6 @@ export default function QACacheManagement() {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="exam">申論題</SelectItem>
                   <SelectItem value="knowledge">知識點</SelectItem>
                   <SelectItem value="learning_material">學習材料</SelectItem>
                   <SelectItem value="chapter">章節內容</SelectItem>

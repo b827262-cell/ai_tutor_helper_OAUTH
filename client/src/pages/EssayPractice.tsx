@@ -166,7 +166,7 @@ export default function EssayPractice() {
       <div className="mb-8">
         <h1 className="text-3xl font-bold mb-2">申論題練習</h1>
         <p className="text-muted-foreground">
-          從快取系統中抽取申論題進行練習，AI 會根據標準答案進行多維度評分
+          隨機抽取申論題進行練習，AI 會根據標準答案進行多維度評分
         </p>
       </div>
 
