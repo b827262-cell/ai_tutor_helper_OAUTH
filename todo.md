@@ -1013,7 +1013,7 @@
 - [x] 檢查資料庫 schema 中的 learning_conversations 表
 - [x] 添加對話記錄保存功能到 learningMaterialsStream.ts
 - [x] 測試對話記錄保存功能（伺服器正常啟動）
-- [ ] 保存 checkpoint
+- [x] 保存 checkpoint
 
 ---
 
@@ -1030,4 +1030,18 @@
 - [x] 創建 MarkdownRenderer 組件，整合 KaTeX 渲染
 - [x] 批量替換 Streamdown 為 MarkdownRenderer
 - [x] 測試 LaTeX 渲染功能（伺服器正常啟動）
+- [x] 保存 checkpoint
+
+---
+
+## 🐛 緊急修復（2026-02-26）：智能學區 AI 學習助教快取未保存
+
+### 問題描述
+用戶反映：智能學區的 AI 學習助教對話沒有保存到快取。
+
+### 調查步驟
+- [x] 找到智能學區 AI 學習助教的 API 路由（questionLearning.askQuestion）
+- [x] 檢查是否有快取保存邏輯（確認沒有）
+- [x] 添加快取保存功能到 askQuestion API
+- [x] 測試快取保存功能（伺服器正常啟動）
 - [ ] 保存 checkpoint

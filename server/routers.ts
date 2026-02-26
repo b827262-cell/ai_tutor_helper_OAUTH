@@ -8583,7 +8583,31 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
         aiMessage = aiMessage.replace(/\([a-zāáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜ\s]+\)/gi, "");
         // 移除可能的多餘空格
         aiMessage = aiMessage.replace(/\s{2,}/g, " ").trim();
-
+        
+        // ==================== 快取系統：保存新問答 ====================
+        try {
+          const { saveToCache } = await import('./qaCacheService');
+          
+          // 確定快取分類（考題區使用 exam 類型）
+          const cacheCategory = "exam";
+          const contextId = input.questionId.toString(); // 使用題目 ID 作為 contextId
+          
+          // 保存到快取
+          await saveToCache(
+            input.userMessage, // 使用用戶原始問題
+            aiMessage, // AI 生成的答案
+            cacheCategory,
+            "question_id", // contextType
+            contextId,
+            ctx.user.id // 傳遞用戶 ID
+          );
+          
+          console.log(`[考題 AI 學習助教] 已保存到快取，questionId=${input.questionId}, userId=${ctx.user.id}`);
+        } catch (error) {
+          console.error("[考題 AI 學習助教] 快取保存失敗:", error);
+          // 快取保存失敗不影響正常流程
+        }
+        
         // 不再自動保存，返回 AI 回答讓前端處理
         return {
           success: true,
