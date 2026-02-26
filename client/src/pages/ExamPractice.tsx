@@ -582,7 +582,16 @@ export default function Practice() {
       } else {
         setAiMessages([]);
         // 如果沒有歷史記錄，自動發送預設問題
-        const defaultQuestion = `請幫我分析這道題目，我的答案是 ${userAnswer?.answer || '未作答'}，請提供學習建議和解題思路。`;
+        // 將選項代號轉換為完整的選項文字
+        let userAnswerText = userAnswer?.answer || '未作答';
+        if (userAnswer?.answer && question.options) {
+          const optionKey = userAnswer.answer;
+          const optionValue = question.options[optionKey];
+          if (optionValue) {
+            userAnswerText = `${optionKey} (${optionValue})`;
+          }
+        }
+        const defaultQuestion = `請幫我分析這道題目，我的答案是 ${userAnswerText}，請提供學習建議和解題思路。`;
         await handleSendAIMessage(question.id, defaultQuestion);
       }
     } catch (error: any) {
