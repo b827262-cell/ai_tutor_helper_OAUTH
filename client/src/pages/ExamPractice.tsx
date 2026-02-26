@@ -257,29 +257,7 @@ export default function Practice() {
   // 完成測驗
   const completeTest = trpc.practiceExams.complete.useMutation();
 
-  // 使用原生 JavaScript 綁定事件處理器到所有「開始練習」按鈕
-  useEffect(() => {
-    const buttons = document.querySelectorAll('button[data-exam-id]');
-    
-    const handleClick = (e: Event) => {
-      const button = e.currentTarget as HTMLButtonElement;
-      const examId = button.getAttribute('data-exam-id');
-      if (examId) {
-        console.log('[原生事件] 按鈕被點擊，examId:', examId);
-        handleStartExam(parseInt(examId, 10));
-      }
-    };
-    
-    buttons.forEach(button => {
-      button.addEventListener('click', handleClick);
-    });
-    
-    return () => {
-      buttons.forEach(button => {
-        button.removeEventListener('click', handleClick);
-      });
-    };
-  }, [papers]); // 當 papers 變化時重新綁定
+  // 原本的原生事件綁定已移除，現在直接使用 onClick 事件
 
   // 計時器（只有在開始作答後才計時）
   useEffect(() => {
@@ -1083,7 +1061,7 @@ export default function Practice() {
                             </div>
                           </div>
                           <button
-                            data-exam-id={paper.id}
+                            onClick={() => handleStartExam(paper.id)}
                             className="inline-flex items-center justify-center whitespace-nowrap rounded-md text-sm font-medium ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 bg-primary text-primary-foreground hover:bg-primary/90 h-10 px-4 py-2"
                           >
                             開始練習
