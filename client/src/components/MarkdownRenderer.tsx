@@ -100,6 +100,10 @@ export function MarkdownRenderer({ children, className = '' }: MarkdownRendererP
               </blockquote>
             );
           },
+          // 自定義段落樣式（修復 <p> 內不能包含 <pre> 的問題）
+          p({ children }: any) {
+            return <div className="my-3">{children}</div>;
+          },
         }}
       >
         {children}

@@ -1234,4 +1234,34 @@ if (userAnswer?.answer) {
 - [x] 修改 StudentPortal.tsx 中申論題卡片的描述文字
 - [x] 修改 EssayPractice.tsx 中的頁面標題和描述
 - [x] 移除快取管理頁面中的「申論題」分類選項
+- [x] 測試並保存 checkpoint（version: 995df3a2）
+
+
+---
+
+## 🐛 緊急修復（2026-02-26）：學習資料頁面 HTML 結構錯誤
+
+### 錯誤描述
+頁面：`/learning/180009`
+錯誤訊息：`<p> cannot contain a nested <pre>`
+
+這是一個 HTML 結構錯誤，`<p>` 標籤內不能包含 `<pre>` 標籤。
+
+### 實作步驟
+- [x] 檢查學習資料詳細頁面的 HTML 結構
+- [x] 修復 HTML 結構錯誤：將 MarkdownRenderer 中的 `<p>` 改為 `<div>`
+- [ ] 測試並保存 checkpoint
+
+
+---
+
+## 🐛 緊急修復（2026-02-26）：學習資料頁面對話記錄無法載入
+
+### 問題描述
+每次進入學習資料頁面（`/learning/:id`），對話記錄都是空的，即使之前已經保存過對話記錄。
+
+### 實作步驟
+- [ ] 檢查對話記錄載入邏輯（useEffect 和 API 調用）
+- [ ] 檢查資料庫中是否有保存對話記錄
+- [ ] 修復對話記錄載入問題
 - [ ] 測試並保存 checkpoint
