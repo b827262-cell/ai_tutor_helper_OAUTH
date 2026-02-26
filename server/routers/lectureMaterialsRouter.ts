@@ -84,7 +84,7 @@ export const subjectRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
       
-      // 檢查是否有謟義使用此類科
+      // 檢查是否有講義使用此類科
       const materials = await db.select().from(teacherMaterials).where(eq(teacherMaterials.subjectId, input.id)).limit(1);
       if (materials.length > 0) {
         throw new TRPCError({ code: 'BAD_REQUEST', message: '此類科下有講義，無法刪除' });
@@ -217,7 +217,7 @@ export const lectureTeacherRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
       
-      // 檢查是否有謟義
+      // 檢查是否有講義
       const materials = await db.select().from(teacherMaterials).where(eq(teacherMaterials.lectureTeacherId, input.id)).limit(1);
       if (materials.length > 0) {
         throw new TRPCError({ code: 'BAD_REQUEST', message: '此老師下有講義，無法刪除' });
@@ -355,7 +355,7 @@ export const teacherMaterialRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
       
-      // 刪除謟義內容
+      // 刪除講義內容
       await db.delete(materialContents).where(eq(materialContents.materialId, input.id));
       
       // 刪除講義
@@ -376,7 +376,7 @@ export const teacherMaterialRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
       
-      // 獲取符合條件的謟義
+      // 獲取符合條件的講義
       let materialsQuery = db.select().from(teacherMaterials).where(eq(teacherMaterials.isActive, 1));
       
       const materials = await materialsQuery;

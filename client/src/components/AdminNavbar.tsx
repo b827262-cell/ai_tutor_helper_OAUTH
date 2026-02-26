@@ -23,7 +23,7 @@ export function AdminNavbar() {
     { path: "/admin/knowledge-base", label: "知識庫管理", icon: BookOpen, permission: "view_knowledge_base" },
     { path: "/admin/learning-resources", label: "學習資源管理", icon: Library, permission: "view_dashboard" },
     { path: "/admin/learning-materials", label: "學習資料管理", icon: FileText, permission: "view_dashboard" },
-    { path: "/admin/lecture-materials", label: "謟義知識庫管理", icon: BookMarked, permission: "view_dashboard" },
+    { path: "/admin/lecture-materials", label: "講義知識庫管理", icon: BookMarked, permission: "view_dashboard" },
     { path: "/admin/practice-exams", label: "考卷管理", icon: FileQuestion, permission: "view_dashboard" },
     { path: "/admin/feedback", label: "意見回饋", icon: MessageSquare, permission: "view_feedback" },
     { path: "/admin/announcements", label: "公告管理", icon: null, permission: "manage_announcements" },
