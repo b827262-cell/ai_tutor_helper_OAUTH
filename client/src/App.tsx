@@ -48,6 +48,8 @@ import ConversationHistory from "./pages/ConversationHistory";
 import ExternalSearchAdmin from "./pages/ExternalSearchAdmin";
 import AdminCreditsManagement from "./pages/AdminCreditsManagement";
 import CreditsHistory from "./pages/CreditsHistory";
+import StudentRecords from "./pages/StudentRecords";
+import BehaviorAlerts from "./pages/BehaviorAlerts";
 import PurchaseHistory from "./pages/PurchaseHistory";
 import AdminCreditsStats from "./pages/AdminCreditsStats";
 import { KnowledgeLearning } from "./pages/KnowledgeLearning";
@@ -143,7 +145,9 @@ function Router() {
       <Route path="/admin/teachers" component={TeacherManagement} />
       <Route path="/admin/student-questions" component={StudentQuestions} />
       <Route path="/teacher/questions" component={TeacherQuestions} />
-      <Route path="/credits-history" component={CreditsHistory} />
+      <Route path="/admin/credits-history" component={CreditsHistory} />
+      <Route path="/admin/student-records" component={StudentRecords} />
+      <Route path="/admin/behavior-alerts" component={BehaviorAlerts} />
       <Route path="/admin/credits-stats" component={AdminCreditsStats} />
       <Route path="/admin/learning-materials" component={LearningMaterialsManage} />
       <Route path="/admin/qa-cache" component={QACacheManagement} />

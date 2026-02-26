@@ -528,18 +528,49 @@ export const learningMaterialsRouter = router({
         
         const aiAnswer = response.choices[0].message.content || "抱歉，我無法回答這個問題。";
         
-        // 步驟 4：將問答保存到快取
-        if (!usedCache && fullQuestion.trim()) {
+        // 步驟 4：將問答保存到快取，並進行學習行為分析
+        if (!usedCache && fullQuestion.trim() && ctx.user) {
           try {
             const { saveToCache } = await import('./qaCacheService');
+            const { analyzeLearningBehavior } = await import('./learningBehaviorService');
+            
+            // 生成會話ID（使用 materialId + userId 作為 sessionId）
+            const sessionId = `learning_material_${input.materialId}_${ctx.user.id}_${Date.now()}`;
+            
+            // 獲取上一個問題（用於計算相關性）
+            const previousQuestion = input.conversationHistory && input.conversationHistory.length > 0
+              ? input.conversationHistory[input.conversationHistory.length - 2]?.content
+              : undefined;
+            
+            // 分析學習行為
+            const behaviorAnalysis = await analyzeLearningBehavior(
+              ctx.user.id,
+              fullQuestion,
+              sessionId,
+              previousQuestion
+            );
+            
+            console.log(`[Learning Material] 學習行為分析: 質量評分=${behaviorAnalysis.qualityScore}, 警告數=${behaviorAnalysis.alerts.length}`);
+            
+            // 保存到快取（包含截圖、對話串關聯、質量評分）
             await saveToCache(
               fullQuestion,
               aiAnswer,
               "learning_material",
               "learning_material",
-              undefined,
-              ctx.user?.id
+              input.materialId.toString(),
+              behaviorAnalysis.qualityScore,
+              ctx.user.id,
+              undefined, // source
+              undefined, // year
+              undefined, // subject
+              undefined, // standardAnswer
+              input.image, // 截圖
+              undefined, // conversationId
+              sessionId, // sessionId
+              input.conversationHistory ? input.conversationHistory.length / 2 : 0 // messageIndex
             );
+            
             console.log(`[Learning Material] Saved to cache: "${fullQuestion.substring(0, 50)}..."`);
           } catch (error) {
             console.error('[Learning Material] Cache save error:', error);

@@ -28,7 +28,7 @@ import {
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Trash2, Edit, Search, TrendingUp } from "lucide-react";
+import { Trash2, Edit, Search, TrendingUp, Image as ImageIcon, MessageSquare } from "lucide-react";
 import { toast } from "sonner";
 
 export default function QACacheManagement() {
@@ -65,6 +65,13 @@ export default function QACacheManagement() {
   const [txtImportSource, setTxtImportSource] = useState<"past_exam" | "featured" | "teacher">("past_exam");
   const [txtImportYear, setTxtImportYear] = useState("");
   const [txtImportSubject, setTxtImportSubject] = useState("");
+  const [viewImageDialogOpen, setViewImageDialogOpen] = useState(false);
+  const [viewingImage, setViewingImage] = useState<string | null>(null);
+  const [viewConversationDialogOpen, setViewConversationDialogOpen] = useState(false);
+  const [viewingConversation, setViewingConversation] = useState<{
+    sessionId?: string;
+    conversationId?: number;
+  } | null>(null);
 
   const utils = trpc.useUtils();
 
@@ -604,6 +611,8 @@ export default function QACacheManagement() {
                     </TableHead>
                     <TableHead>問題</TableHead>
                     <TableHead>答案預覽</TableHead>
+                    <TableHead className="text-center">截圖</TableHead>
+                    <TableHead className="text-center">對話</TableHead>
                     <TableHead className="text-center">命中次數</TableHead>
                     <TableHead className="text-center">節省 Token</TableHead>
                     <TableHead className="text-center">操作</TableHead>
@@ -631,6 +640,41 @@ export default function QACacheManagement() {
                               : cache.answer}
                           </p>
                         </div>
+                      </TableCell>
+                      <TableCell className="text-center">
+                        {cache.image ? (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => {
+                              setViewingImage(cache.image);
+                              setViewImageDialogOpen(true);
+                            }}
+                          >
+                            <ImageIcon className="h-4 w-4" />
+                          </Button>
+                        ) : (
+                          <span className="text-muted-foreground text-sm">-</span>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-center">
+                        {cache.sessionId || cache.conversationId ? (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => {
+                              setViewingConversation({
+                                sessionId: cache.sessionId,
+                                conversationId: cache.conversationId,
+                              });
+                              setViewConversationDialogOpen(true);
+                            }}
+                          >
+                            <MessageSquare className="h-4 w-4" />
+                          </Button>
+                        ) : (
+                          <span className="text-muted-foreground text-sm">-</span>
+                        )}
                       </TableCell>
                       <TableCell className="text-center">{cache.hitCount}</TableCell>
                       <TableCell className="text-center">{cache.tokensSaved.toLocaleString()}</TableCell>
@@ -1027,6 +1071,121 @@ export default function QACacheManagement() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* 查看截圖對話框 */}
+      <Dialog open={viewImageDialogOpen} onOpenChange={setViewImageDialogOpen}>
+        <DialogContent className="max-w-4xl">
+          <DialogHeader>
+            <DialogTitle>查看截圖</DialogTitle>
+          </DialogHeader>
+          <div className="flex items-center justify-center p-4">
+            {viewingImage && (
+              <img
+                src={viewingImage}
+                alt="學員截圖"
+                className="max-w-full max-h-[70vh] object-contain rounded-lg"
+              />
+            )}
+          </div>
+          <DialogFooter>
+            <Button onClick={() => setViewImageDialogOpen(false)}>
+              關閉
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 查看完整對話對話框 */}
+      <ViewConversationDialog
+        open={viewConversationDialogOpen}
+        onOpenChange={setViewConversationDialogOpen}
+        sessionId={viewingConversation?.sessionId}
+        conversationId={viewingConversation?.conversationId}
+      />
     </div>
+  );
+}
+
+// 查看完整對話的組件
+function ViewConversationDialog({
+  open,
+  onOpenChange,
+  sessionId,
+  conversationId,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  sessionId?: string;
+  conversationId?: number;
+}) {
+  // 根據 sessionId 或 conversationId 查詢對話記錄
+  const { data: conversation, isLoading } = trpc.studentLearning.getConversationBySessionId.useQuery(
+    { sessionId: sessionId || "" },
+    { enabled: open && !!sessionId }
+  );
+
+  const { data: conversationById, isLoading: isLoadingById } = trpc.studentLearning.getConversationById.useQuery(
+    { conversationId: conversationId || 0 },
+    { enabled: open && !!conversationId && !sessionId }
+  );
+
+  const messages = sessionId ? conversation?.messages : conversationById?.messages;
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-4xl max-h-[80vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>完整對話記錄</DialogTitle>
+          <DialogDescription>
+            {sessionId ? `會話 ID: ${sessionId}` : conversationId ? `對話 ID: ${conversationId}` : ""}
+          </DialogDescription>
+        </DialogHeader>
+        <div className="space-y-4 mt-4">
+          {isLoading || isLoadingById ? (
+            <div className="text-center py-8 text-muted-foreground">載入中...</div>
+          ) : messages && messages.length > 0 ? (
+            messages.map((msg, index) => (
+              <Card key={msg.id}>
+                <CardHeader>
+                  <CardTitle className="text-sm flex items-center justify-between">
+                    <span>第 {index + 1} 個問答</span>
+                    <span className="text-xs text-muted-foreground">
+                      {new Date(msg.createdAt).toLocaleString("zh-TW")}
+                    </span>
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  {msg.image && (
+                    <div className="mb-3">
+                      <Label className="text-sm font-semibold">截圖：</Label>
+                      <img
+                        src={msg.image}
+                        alt="學員截圖"
+                        className="mt-2 max-w-full max-h-[300px] object-contain rounded-lg border"
+                      />
+                    </div>
+                  )}
+                  <div>
+                    <Label className="text-sm font-semibold">問題：</Label>
+                    <p className="mt-1 text-sm whitespace-pre-wrap">{msg.question}</p>
+                  </div>
+                  <div>
+                    <Label className="text-sm font-semibold">答案：</Label>
+                    <p className="mt-1 text-sm whitespace-pre-wrap text-muted-foreground">{msg.answer}</p>
+                  </div>
+                </CardContent>
+              </Card>
+            ))
+          ) : (
+            <div className="text-center py-8 text-muted-foreground">沒有對話記錄</div>
+          )}
+        </div>
+        <DialogFooter className="mt-6">
+          <Button onClick={() => onOpenChange(false)}>
+            關閉
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

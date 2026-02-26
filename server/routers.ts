@@ -51,6 +51,7 @@ import { qaCacheAdminRouter } from "./routers/qaCacheAdminRouter";
 import { essayGradingRouter } from "./routers/essayGradingRouter";
 import { essayManagementRouter } from "./essayManagementRouter";
 import { parseQuestionsFromJson, isValidQuestionJson, extractTitleFromJson } from "./jsonQuestionParser";
+import { studentLearningRouter } from "./routers/studentLearningRouter";
 
 // ==================== 輔助函數 ====================
 
@@ -145,6 +146,7 @@ export const appRouter = router({
   teacherQuestions: teacherQuestionsRouter,
   qaCacheAdmin: qaCacheAdminRouter,
   essayManagement: essayManagementRouter,
+  studentLearning: studentLearningRouter,
   system: systemRouter,
   
   auth: router({

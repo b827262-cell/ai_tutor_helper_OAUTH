@@ -1,4 +1,4 @@
-import { db } from "./db";
+import { getDb } from "./db";
 import { qaCache, studentLearningSessions, studentBehaviorAlerts } from "../drizzle/schema";
 import { eq, and, desc, gte, lte, sql } from "drizzle-orm";
 
