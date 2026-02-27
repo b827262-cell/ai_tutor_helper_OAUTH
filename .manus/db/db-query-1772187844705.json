@@ -1,0 +1,18 @@
+{
+  "query": "SELECT id, name FROM lecture_teachers ORDER BY id;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, name FROM lecture_teachers ORDER BY id;",
+  "rows": [
+    {
+      "id": "1",
+      "name": "蘇威泰"
+    },
+    {
+      "id": "30001",
+      "name": "陳聰富"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tname\n1\t蘇威泰\n30001\t陳聰富\n",
+  "stderr": "",
+  "execution_time_ms": 1620
+}

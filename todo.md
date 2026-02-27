@@ -117,3 +117,9 @@
 
 - [x] 修復對話功能錯誤：Cannot read properties of undefined (reading 'value') - 修正 Drizzle 插入結果讀取
 - [x] 修復 SQL 查詢錯誤：material_conversations GROUP BY 查詢失敗 - 移除不合法的 ORDER BY createdAt
+
+
+## 🐛 新問題（2026-02-27）
+
+- [x] 修復學習專區標題：應該根據老師的類科動態顯示（例如：民法(陳聪富) - 學習專區）
+- [ ] 調查常見問題沒有顯示的原因

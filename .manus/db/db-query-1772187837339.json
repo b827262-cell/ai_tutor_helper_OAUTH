@@ -1,0 +1,9 @@
+{
+  "query": "SELECT lt.id, lt.name, s.name as subject_name \nFROM lecture_teachers lt \nLEFT JOIN lecture_teacher_subjects lts ON lt.id = lts.lecture_teacher_id \nLEFT JOIN subjects s ON lts.subject_id = s.id \nWHERE lt.id = 3001;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT lt.id, lt.name, s.name as subject_name \nFROM lecture_teachers lt \nLEFT JOIN lecture_teacher_subjects lts ON lt.id = lts.lecture_teacher_id \nLEFT JOIN subjects s ON lts.subject_id = s.id \nWHERE lt.id = 3001;",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1615
+}

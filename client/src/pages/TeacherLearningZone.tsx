@@ -160,7 +160,11 @@ export default function TeacherLearningZone() {
         <div className="flex items-center gap-3">
           <BookOpen className="h-6 w-6 text-blue-600" />
           <div>
-            <h1 className="text-2xl font-bold">管理學({teacher.name}) - 學習專區</h1>
+            <h1 className="text-2xl font-bold">
+              {teacher.subjects && teacher.subjects.length > 0 
+                ? `${teacher.subjects[0].name}(${teacher.name})` 
+                : teacher.name} - 學習專區
+            </h1>
             {teacher.description && (
               <p className="text-sm text-muted-foreground">{teacher.description}</p>
             )}
