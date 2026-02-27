@@ -1,7 +1,7 @@
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { BookOpen, Home, Loader2, MessageCircle, Library, FileText, TrendingUp, Scale, Receipt, PenTool, History } from "lucide-react";
+import { BookOpen, Home, Loader2, MessageCircle, Library, FileText, TrendingUp, Scale, Receipt, PenTool, History, GraduationCap } from "lucide-react";
 import { AnnouncementList } from "@/components/AnnouncementList";
 import { useLocation } from "wouter";
 import { getLoginUrl } from "@/const";
@@ -180,6 +180,22 @@ export default function StudentPortal() {
               <Button variant="outline" className="w-full" onClick={() => setLocation("/student/law-mistakes")}>
                 📖 錯題本
               </Button>
+            </CardContent>
+          </Card>
+
+          {/* 教材學習專區 */}
+          <Card className="hover:shadow-lg transition-shadow">
+            <CardHeader>
+              <div className="w-12 h-12 rounded-full bg-indigo-500/10 flex items-center justify-center mb-4">
+                <GraduationCap className="w-6 h-6 text-indigo-500" />
+              </div>
+              <CardTitle>教材學習專區</CardTitle>
+              <CardDescription>
+                選擇老師和教材，透過對話式學習。AI 會根據該老師的講義內容回答問題，模擬老師的教學風格。
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-2">
+              <Button className="w-full" onClick={() => setLocation("/teacher-material-learning")}>開始學習</Button>
             </CardContent>
           </Card>
         </div>

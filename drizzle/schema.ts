@@ -1685,6 +1685,7 @@ export const materialContents = mysqlTable("material_contents", {
 	materialId: int('material_id').notNull(),
 	chunkIndex: int('chunk_index').notNull(), // 段落索引
 	chapterTitle: varchar('chapter_title', { length: 255 }), // 章節標題（如果有）
+	chapterLevel: int('chapter_level').default(1), // 章節層級：1=主章節, 2=子章節, 3=小節
 	content: longtext().notNull(), // 段落內容
 	pageStart: int('page_start'), // 起始頁碼
 	pageEnd: int('page_end'), // 結束頁碼

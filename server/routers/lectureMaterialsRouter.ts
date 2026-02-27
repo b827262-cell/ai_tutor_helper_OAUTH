@@ -10,6 +10,7 @@ import {
   materialContents 
 } from "../../drizzle/schema";
 import { eq, and, desc, like, inArray } from "drizzle-orm";
+import { cleanContent, parseChapters, extractSummary } from "../utils/textParser";
 
 // ==================== 類科管理 ====================
 
@@ -291,7 +292,7 @@ export const teacherMaterialRouter = router({
       subjectId: z.number(),
       materials: z.array(z.object({
         title: z.string(),
-        content: z.string(), // TXT 內容（支援 Markdown 和 LaTeX）
+        content: z.string(), // TXT 內容（UTF-8 編碼）
         fileName: z.string(),
       })),
     }))
@@ -305,40 +306,49 @@ export const teacherMaterialRouter = router({
       const results = [];
 
       for (const material of input.materials) {
+        // 1. 清理內容（移除版權聲明、重複頁首等）
+        const cleanedContent = cleanContent(material.content);
+        
+        // 2. 解析章節結構
+        const chapters = parseChapters(cleanedContent);
+        
         // 創建講義記錄
         const [newMaterial] = await db.insert(teacherMaterials).values({
           lectureTeacherId: input.teacherId,
           subjectId: input.subjectId,
           title: material.title,
           fileName: material.fileName,
-          totalChunks: 0,
+          totalChunks: chapters.length,
           isProcessed: 0,
           isActive: 1,
         });
 
         const materialId = newMaterial.insertId;
 
-        // 分段處理內容
-        const chunks = splitContent(material.content);
-        
-        // 儲存分段內容
-        for (let i = 0; i < chunks.length; i++) {
+        // 3. 儲存章節內容
+        for (let i = 0; i < chapters.length; i++) {
+          const chapter = chapters[i];
           await db.insert(materialContents).values({
             materialId,
             chunkIndex: i,
-            chapterTitle: chunks[i].title || null,
-            content: chunks[i].content,
-            wordCount: chunks[i].content.length,
+            chapterTitle: chapter.title,
+            chapterLevel: chapter.level, // 章節層級：1=主章節, 2=子章節, 3=小節
+            content: chapter.content,
+            wordCount: chapter.content.length,
           });
         }
 
-        // 更新講義狀態
+        // 4. 更新講義狀態
         await db.update(teacherMaterials).set({
-          totalChunks: chunks.length,
           isProcessed: 1,
         }).where(eq(teacherMaterials.id, materialId));
 
-        results.push({ id: materialId, title: material.title, chunks: chunks.length });
+        results.push({ 
+          id: materialId, 
+          title: material.title, 
+          chunks: chapters.length,
+          chapters: chapters.map(c => ({ level: c.level, title: c.title, wordCount: c.content.length }))
+        });
       }
 
       return { success: true, results };
