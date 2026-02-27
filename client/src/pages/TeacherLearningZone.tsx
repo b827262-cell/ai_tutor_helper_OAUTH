@@ -23,7 +23,11 @@ export default function TeacherLearningZone() {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedMaterialIds, setSelectedMaterialIds] = useState<number[]>([]);
   const [message, setMessage] = useState("");
-  const [chatHistory, setChatHistory] = useState<Array<{ role: "user" | "assistant"; content: string }>>([]);
+  const [chatHistory, setChatHistory] = useState<Array<{ 
+    role: "user" | "assistant"; 
+    content: string;
+    sources?: Array<{ materialTitle: string; chapterTitle: string; content: string }>;
+  }>>([]);
 
   // 獲取老師資訊
   const { data: teacher, isLoading: teacherLoading } = trpc.lectureTeachers.getById.useQuery(
@@ -96,10 +100,14 @@ export default function TeacherLearningZone() {
         conversationHistory: chatHistory,
       });
 
-      // 添加 AI 回答到對話歷史
+      // 添加 AI 回答到對話歷史（包含來源資訊）
       setChatHistory((prev) => [
         ...prev,
-        { role: "assistant", content: response.answer }
+        { 
+          role: "assistant", 
+          content: response.answer,
+          sources: response.sources 
+        }
       ]);
     } catch (error) {
       console.error('對話錯誤:', error);
@@ -269,13 +277,52 @@ export default function TeacherLearningZone() {
                     className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}
                   >
                     <div
-                      className={`max-w-[80%] rounded-lg px-4 py-3 ${
+                      className={`max-w-[80%] rounded-lg ${
                         msg.role === "user"
-                          ? "bg-blue-600 text-white"
-                          : "bg-gray-100 text-gray-900"
+                          ? "bg-blue-600 text-white px-4 py-3"
+                          : "bg-gray-50 text-gray-900 border border-gray-200"
                       }`}
                     >
-                      <p className="text-sm whitespace-pre-wrap">{msg.content}</p>
+                      <p className={`text-sm whitespace-pre-wrap ${
+                        msg.role === "assistant" ? "px-4 py-3" : ""
+                      }`}>{msg.content}</p>
+                      
+                      {/* 顯示來源資訊 */}
+                      {msg.role === "assistant" && msg.sources && msg.sources.length > 0 && (
+                        <div className="mt-3 pt-3 border-t border-gray-200 px-4 pb-3">
+                          <div className="flex items-center gap-1 text-xs font-semibold text-gray-600 mb-2">
+                            <FileText className="h-3 w-3" />
+                            參考來源
+                          </div>
+                          <div className="space-y-2">
+                            {msg.sources.map((source, idx) => (
+                              <div 
+                                key={idx} 
+                                className="bg-white rounded-md p-2 border border-gray-200 text-xs"
+                              >
+                                <div className="flex items-start gap-2">
+                                  <span className="flex-shrink-0 w-5 h-5 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center text-[10px] font-bold">
+                                    {idx + 1}
+                                  </span>
+                                  <div className="flex-1 space-y-1">
+                                    <div className="font-semibold text-gray-800">
+                                      {source.materialTitle}
+                                    </div>
+                                    <div className="text-gray-600">
+                                      {source.chapterTitle}
+                                    </div>
+                                    {source.content && (
+                                      <div className="text-gray-500 line-clamp-2 mt-1">
+                                        {source.content}
+                                      </div>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
                     </div>
                   </div>
                 ))}

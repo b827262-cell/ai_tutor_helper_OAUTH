@@ -1697,10 +1697,32 @@ export const materialContents = mysqlTable("material_contents", {
 	index("chunkIndex_idx").on(table.chunkIndex)
 ]);
 
+// 教材學習對話紀錄表
+export const materialConversations = mysqlTable("material_conversations", {
+	id: int().autoincrement().primaryKey(),
+	userId: int('user_id').notNull(), // 學生 ID
+	lectureTeacherId: int('lecture_teacher_id').notNull(), // 老師 ID
+	materialIds: json('material_ids'), // 選擇的教材 ID 陣列（null 表示搜尋全部）
+	question: text().notNull(), // 學生問題
+	answer: longtext().notNull(), // AI 回答
+	sources: json(), // 來源資訊（教材、章節）
+	conversationContext: json('conversation_context'), // 對話上下文（之前的對話歷史）
+	isAddedToCache: tinyint('is_added_to_cache').default(0).notNull(), // 是否已加入快取
+	createdAt: timestamp('created_at', { mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
+},
+(table) => [
+	index("userId_idx").on(table.userId),
+	index("lectureTeacherId_idx").on(table.lectureTeacherId),
+	index("isAddedToCache_idx").on(table.isAddedToCache),
+	index("createdAt_idx").on(table.createdAt),
+]);
+
 // TypeScript types
 export type Subject = typeof subjects.$inferSelect;
 export type InsertSubject = typeof subjects.$inferInsert;
 export type LectureTeacher = typeof lectureTeachers.$inferSelect;
+export type MaterialConversation = typeof materialConversations.$inferSelect;
+export type InsertMaterialConversation = typeof materialConversations.$inferInsert;
 export type InsertLectureTeacher = typeof lectureTeachers.$inferInsert;
 export type LectureTeacherSubject = typeof lectureTeacherSubjects.$inferSelect;
 export type InsertLectureTeacherSubject = typeof lectureTeacherSubjects.$inferInsert;

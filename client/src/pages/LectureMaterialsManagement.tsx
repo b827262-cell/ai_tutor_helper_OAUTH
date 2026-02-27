@@ -391,6 +391,9 @@ function TeachersTab() {
 
 function MaterialsTab() {
   const [isUploadDialogOpen, setIsUploadDialogOpen] = useState(false);
+  const [isUpdateDialogOpen, setIsUpdateDialogOpen] = useState(false);
+  const [updatingMaterialId, setUpdatingMaterialId] = useState<number | null>(null);
+  const [updateFile, setUpdateFile] = useState<{ content: string; fileName: string } | null>(null);
   const [editingMaterialId, setEditingMaterialId] = useState<number | null>(null);
   const [editingTitle, setEditingTitle] = useState("");
   const [uploadFormData, setUploadFormData] = useState({
@@ -403,7 +406,8 @@ function MaterialsTab() {
   const { data: teachers } = trpc.lectureTeachers.list.useQuery();
   const { data: subjects } = trpc.subjects.list.useQuery();
   const uploadMutation = trpc.teacherMaterials.batchUpload.useMutation();
-  const updateMutation = trpc.teacherMaterials.updateTitle.useMutation();
+  const updateTitleMutation = trpc.teacherMaterials.updateTitle.useMutation();
+  const updateContentMutation = trpc.teacherMaterials.updateContent.useMutation();
   const deleteMutation = trpc.teacherMaterials.delete.useMutation();
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -471,10 +475,53 @@ function MaterialsTab() {
       return;
     }
     try {
-      await updateMutation.mutateAsync({ id, title: editingTitle });
+      await updateTitleMutation.mutateAsync({ id, title: editingTitle });
       toast.success("標題更新成功");
       setEditingMaterialId(null);
       setEditingTitle("");
+      refetch();
+    } catch (error: any) {
+      toast.error(error.message || "更新失敗");
+    }
+  };
+
+  const handleStartUpdateContent = (materialId: number) => {
+    setUpdatingMaterialId(materialId);
+    setUpdateFile(null);
+    setIsUpdateDialogOpen(true);
+  };
+
+  const handleUpdateFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const content = event.target?.result as string;
+      setUpdateFile({
+        content,
+        fileName: file.name,
+      });
+    };
+    reader.readAsText(file);
+  };
+
+  const handleUpdateContent = async () => {
+    if (!updatingMaterialId || !updateFile) {
+      toast.error("請上傳 TXT 檔案");
+      return;
+    }
+
+    try {
+      const result = await updateContentMutation.mutateAsync({
+        id: updatingMaterialId,
+        content: updateFile.content,
+        fileName: updateFile.fileName,
+      });
+      toast.success(result.message || "講義內容更新成功");
+      setIsUpdateDialogOpen(false);
+      setUpdatingMaterialId(null);
+      setUpdateFile(null);
       refetch();
     } catch (error: any) {
       toast.error(error.message || "更新失敗");
@@ -573,6 +620,14 @@ function MaterialsTab() {
                     >
                       <Eye className="h-4 w-4" />
                     </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => handleStartUpdateContent(material.id)}
+                      title="更新內容"
+                    >
+                      <Upload className="h-4 w-4" />
+                    </Button>
                     <Button variant="ghost" size="sm" onClick={() => handleDelete(material.id)}>
                       <Trash2 className="h-4 w-4" />
                     </Button>
@@ -661,6 +716,52 @@ function MaterialsTab() {
               <Button variant="outline" onClick={() => setIsUploadDialogOpen(false)}>取消</Button>
               <Button onClick={handleUpload} disabled={uploadMutation.isPending}>
                 {uploadMutation.isPending ? "上傳中..." : "確定上傳"}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        {/* 更新講義內容對話框 */}
+        <Dialog open={isUpdateDialogOpen} onOpenChange={setIsUpdateDialogOpen}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>更新講義內容</DialogTitle>
+              <DialogDescription>
+                上傳新的 TXT 檔案以更新講義內容（會刪除舊內容並重新解析）
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-4">
+              <div>
+                <Label>上傳 TXT 檔案</Label>
+                <Input
+                  type="file"
+                  accept=".txt"
+                  onChange={handleUpdateFileUpload}
+                  className="mt-2"
+                />
+                <p className="text-sm text-muted-foreground mt-2">
+                  支援 Markdown 格式（表格、標題）和 LaTeX 公式
+                </p>
+              </div>
+              {updateFile && (
+                <div className="p-3 bg-gray-50 rounded-md border">
+                  <div className="flex items-center gap-2">
+                    <FileText className="h-4 w-4 text-blue-600" />
+                    <span className="text-sm font-medium">{updateFile.fileName}</span>
+                  </div>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    檔案大小：{(updateFile.content.length / 1024).toFixed(2)} KB
+                  </p>
+                </div>
+              )}
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setIsUpdateDialogOpen(false)}>取消</Button>
+              <Button 
+                onClick={handleUpdateContent} 
+                disabled={updateContentMutation.isPending || !updateFile}
+              >
+                {updateContentMutation.isPending ? "更新中..." : "確定更新"}
               </Button>
             </DialogFooter>
           </DialogContent>

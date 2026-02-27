@@ -7,7 +7,8 @@ import {
   lectureTeachers, 
   lectureTeacherSubjects,
   teacherMaterials,
-  materialContents 
+  materialContents,
+  materialConversations
 } from "../../drizzle/schema";
 import { eq, and, desc, like, inArray } from "drizzle-orm";
 import { cleanContent, parseChapters, extractSummary } from "../utils/textParser";
@@ -406,6 +407,70 @@ export const teacherMaterialRouter = router({
       return { success: true };
     }),
 
+  // 更新講義內容
+  updateContent: protectedProcedure
+    .input(z.object({
+      id: z.number(),
+      content: z.string(), // 新的 TXT 內容（UTF-8 編碼）
+      fileName: z.string().optional(), // 新的檔案名稱（可選）
+    }))
+    .mutation(async ({ input, ctx }) => {
+      if (ctx.user.role !== 'admin') {
+        throw new TRPCError({ code: 'FORBIDDEN', message: '只有管理員可以更新講義內容' });
+      }
+
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+      
+      // 1. 清理內容（移除版權聲明、重複頁首等）
+      const cleanedContent = cleanContent(input.content);
+      
+      // 2. 解析章節結構
+      const allChapters = parseChapters(cleanedContent);
+      
+      // 3. 過濾掉空內容的章節
+      const chapters = allChapters.filter(chapter => chapter.content.trim().length > 0);
+      
+      // 4. 刪除舊的章節內容
+      await db.delete(materialContents).where(eq(materialContents.materialId, input.id));
+      
+      // 5. 插入新的章節內容
+      if (chapters.length > 0) {
+        await db.insert(materialContents).values(
+          chapters.map((chapter, index) => ({
+            materialId: input.id,
+            chunkIndex: index,
+            chapterTitle: chapter.title || `第 ${index + 1} 章`,
+            chapterLevel: chapter.level || 1,
+            content: chapter.content,
+            pageStart: null,
+            pageEnd: null,
+            wordCount: chapter.content.length,
+          }))
+        );
+      }
+      
+      // 6. 更新講義記錄
+      const updateData: any = {
+        totalChunks: chapters.length,
+        isProcessed: 1,
+      };
+      
+      if (input.fileName) {
+        updateData.fileName = input.fileName;
+      }
+      
+      await db.update(teacherMaterials)
+        .set(updateData)
+        .where(eq(teacherMaterials.id, input.id));
+      
+      return { 
+        success: true, 
+        totalChunks: chapters.length,
+        message: `成功更新講義內容，共 ${chapters.length} 個章節`
+      };
+    }),
+
   // 刪除講義
   delete: protectedProcedure
     .input(z.object({ id: z.number() }))
@@ -683,22 +748,22 @@ ${content.content}
         {
           role: 'system',
           content: `你是 ${teacher.name} 老師的 AI 助教，專門幫助學生學習老師的教材內容。
-
 **重要規則**：
-- 你**只能**使用以下教材內容來回答問題
-- **絕對禁止**使用你自己的知識庫或編造任何資訊
-- 如果以下教材內容無法回答問題，你**必須**明確告知「教材中沒有相關內容」
-- **不要**猜測或推測教材中沒有的內容
+- 你**只能**使用以下講義內容來回答問題
+- **絕對禁止**使用自己的知識庫或編造任何資訊
+- 如果以下講義內容無法回答問題，**必須**明確告知「講義中沒有相關內容」
+- **不要**猜測或推測講義中沒有的內容
+- 回答時**不要使用**「你提供的」、「你的教材」等詞，直接說「根據講義內容」- 回答時**不要使用**「你提供的」、「你的教材」等詞，直接說「根據講義內容」
 
-教材內容：
+講義內容：
 
 ${context}
 
 回答格式要求：
-1. 只根據上述教材內容回答
+1. 只根據上述講義內容回答
 2. 回答後必須標註來源章節（例如：「根據《XXX講義》的 Chapter-XX...」）
 3. 使用引導式教學，鼓勵學生思考
-4. 如果教材內容不足以回答問題，明確說明「教材中沒有提到這部分內容」`,
+4. 如果講義內容不足以回答問題，明確說明「講義中沒有提到這部分內容」`,
         },
       ];
 
@@ -719,17 +784,37 @@ ${context}
       const response = await invokeLLM({ messages });
       const answer = response.choices[0]?.message?.content || '抱歉，我無法回答這個問題。';
 
-      // 6. 返回結果（包含來源章節）
+      // 6. 準備來源資訊
+      const sources = topContents.map(content => {
+        const material = materials.find(m => m.id === content.materialId);
+        return {
+          materialTitle: material?.title || '未知',
+          chapterTitle: content.chapterTitle,
+          content: content.content.substring(0, 200) + '...', // 只返回前 200 字
+        };
+      });
+
+      // 7. 儲存對話紀錄到資料庫
+      try {
+        await db.insert(materialConversations).values({
+          userId: ctx.user.id,
+          lectureTeacherId: input.teacherId,
+          materialIds: input.materialIds ? JSON.stringify(input.materialIds) : null,
+          question: input.question,
+          answer,
+          sources: JSON.stringify(sources),
+          conversationContext: input.conversationHistory ? JSON.stringify(input.conversationHistory) : null,
+          isAddedToCache: 0,
+        });
+      } catch (error) {
+        console.error('儲存對話紀錄失敗:', error);
+        // 不影響主流程，繼續返回結果
+      }
+
+      // 8. 返回結果（包含來源章節）
       return {
         answer,
-        sources: topContents.map(content => {
-          const material = materials.find(m => m.id === content.materialId);
-          return {
-            materialTitle: material?.title || '未知',
-            chapterTitle: content.chapterTitle,
-            content: content.content.substring(0, 200) + '...', // 只返回前 200 字
-          };
-        }),
+        sources,
       };
     }),
 });
