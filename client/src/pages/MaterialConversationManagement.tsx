@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
-import { Eye, Trash2, Download, BarChart3 } from "lucide-react";
+import { Eye, Trash2, Download, BarChart3, BookmarkPlus, CheckCircle } from "lucide-react";
 import { toast } from "sonner";
 
 export default function MaterialConversationManagement() {
@@ -31,6 +31,26 @@ export default function MaterialConversationManagement() {
   });
   const { data: teachers } = trpc.lectureTeachers.list.useQuery();
   const deleteMutation = trpc.materialConversations.delete.useMutation();
+  const addToCacheMutation = trpc.materialConversations.addToCache.useMutation();
+
+  const handleAddToCache = async (conv: any) => {
+    if (conv.isAddedToCache) return;
+    try {
+      await addToCacheMutation.mutateAsync({ id: conv.id, qualityScore: 4 });
+      toast.success("已成功加入快取！未來學生提問相似問題時將直接命中快取回答。");
+      refetch();
+      // 同步更新對話詳情中的狀態
+      if (selectedConversation?.id === conv.id) {
+        setSelectedConversation({ ...selectedConversation, isAddedToCache: 1 });
+      }
+    } catch (error: any) {
+      if (error.message?.includes('已加入快取')) {
+        toast.info("此對話已經在快取中了");
+      } else {
+        toast.error(error.message || "加入快取失敗");
+      }
+    }
+  };
 
   const handleViewDetail = (conversation: any) => {
     setSelectedConversation(conversation);
@@ -183,6 +203,17 @@ export default function MaterialConversationManagement() {
                       >
                         <Eye className="h-4 w-4" />
                       </Button>
+                      {!conv.isAddedToCache && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => handleAddToCache(conv)}
+                          title="加入快取"
+                          disabled={addToCacheMutation.isPending}
+                        >
+                          <BookmarkPlus className="h-4 w-4 text-blue-500" />
+                        </Button>
+                      )}
                       <Button variant="ghost" size="sm" onClick={() => handleDelete(conv.id)}>
                         <Trash2 className="h-4 w-4" />
                       </Button>
@@ -281,8 +312,24 @@ export default function MaterialConversationManagement() {
               </div>
             </div>
           )}
-          <DialogFooter>
-            <Button onClick={() => setIsDetailDialogOpen(false)}>關閉</Button>
+          <DialogFooter className="flex items-center justify-between gap-2">
+            {selectedConversation && !selectedConversation.isAddedToCache ? (
+              <Button
+                variant="default"
+                onClick={() => handleAddToCache(selectedConversation)}
+                disabled={addToCacheMutation.isPending}
+                className="gap-2"
+              >
+                <BookmarkPlus className="h-4 w-4" />
+                {addToCacheMutation.isPending ? "加入中..." : "加入快取"}
+              </Button>
+            ) : selectedConversation?.isAddedToCache ? (
+              <div className="flex items-center gap-2 text-green-600 text-sm font-medium">
+                <CheckCircle className="h-4 w-4" />
+                已加入快取
+              </div>
+            ) : <div />}
+            <Button variant="outline" onClick={() => setIsDetailDialogOpen(false)}>關閉</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

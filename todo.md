@@ -254,3 +254,11 @@
 - [x] 找出 sources 欄位資料格式問題（儲存為 JSON 字串，前端直接 .map() 導致錯誤）
 - [x] 修復後端：getById 和 list 查詢對 sources 做 JSON.parse，確保始終回傳陣列
 - [x] 前端已有防護（sources && sources.length > 0），主要修復在後端
+
+## 🆕 對話管理頁面「加入快取」功能（2026-02-27）
+
+- [x] 分析 qa_cache 資料表結構與現有快取 API
+- [x] 後端：新增 materialConversations.addToCache API（將對話 Q&A 寫入 qa_cache）
+- [x] 前端：對話列表每行加入「加入快取」按鈕（已加入者不顯示按鈕）
+- [x] 前端：對話詳情彈窗加入「加入快取」按鈕，已加入者顯示綠色打勾標誌
+- [x] 加入後同步更新 isAddedToCache 欄位狀態，並刷新列表

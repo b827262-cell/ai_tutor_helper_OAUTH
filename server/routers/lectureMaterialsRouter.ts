@@ -1452,6 +1452,57 @@ export const materialConversationRouter = router({
       
       return { success: true };
     }),
+
+  // 加入快取：將對話 Q&A 寫入 qa_cache
+  addToCache: protectedProcedure
+    .input(z.object({
+      id: z.number(),              // materialConversation ID
+      qualityScore: z.number().min(1).max(5).optional().default(4),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      if (ctx.user.role !== 'admin') {
+        throw new TRPCError({ code: 'FORBIDDEN', message: '只有管理員可以加入快取' });
+      }
+
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+
+      // 取得對話紀錄
+      const [conv] = await db
+        .select()
+        .from(materialConversations)
+        .where(eq(materialConversations.id, input.id))
+        .limit(1);
+
+      if (!conv) {
+        throw new TRPCError({ code: 'NOT_FOUND', message: '對話紀錄不存在' });
+      }
+
+      if (conv.isAddedToCache) {
+        throw new TRPCError({ code: 'CONFLICT', message: '此對話已加入快取' });
+      }
+
+      // 寫入 qa_cache
+      await db.insert(qaCache).values({
+        question: conv.question,
+        answer: conv.answer,
+        category: 'learning_material',
+        contextType: 'teacher_id',
+        contextId: String(conv.lectureTeacherId),
+        qualityScore: input.qualityScore,
+        hitCount: 0,
+        tokensSaved: 0,
+        source: 'teacher',
+      });
+
+      // 更新對話紀錄的 isAddedToCache 標誌
+      await db
+        .update(materialConversations)
+        .set({ isAddedToCache: 1 })
+        .where(eq(materialConversations.id, input.id));
+
+      return { success: true };
+    }),
 });
 
 // ==================== 收藏回答管理 ====================
