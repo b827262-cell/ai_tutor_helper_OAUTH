@@ -721,6 +721,28 @@ export default function TeacherLearningZone() {
                     </div>
                   </div>
                 ))}
+                {/* AI 思考動畫：在等待回覆時顯示 */}
+                {chatMutation.isPending && (
+                  <div className="flex justify-start">
+                    <div className="flex items-center gap-3 bg-gray-100 rounded-2xl px-5 py-3.5 shadow-sm">
+                      <div className="flex items-center gap-1.5">
+                        <span
+                          className="block w-2.5 h-2.5 rounded-full bg-blue-500"
+                          style={{ animation: 'thinkingBounce 1.2s ease-in-out infinite', animationDelay: '0ms' }}
+                        />
+                        <span
+                          className="block w-2.5 h-2.5 rounded-full bg-blue-400"
+                          style={{ animation: 'thinkingBounce 1.2s ease-in-out infinite', animationDelay: '200ms' }}
+                        />
+                        <span
+                          className="block w-2.5 h-2.5 rounded-full bg-blue-300"
+                          style={{ animation: 'thinkingBounce 1.2s ease-in-out infinite', animationDelay: '400ms' }}
+                        />
+                      </div>
+                      <span className="text-sm text-gray-500 font-medium">AI 思考中…</span>
+                    </div>
+                  </div>
+                )}
                 <div ref={chatEndRef} />
               </div>
             )}

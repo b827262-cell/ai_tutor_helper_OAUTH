@@ -268,3 +268,9 @@
 - [x] 後端：新增 materialConversations.getRecentTeachers API（查詢用戶最近使用的老師，去重、取最新 3 筆）
 - [x] 前端：在選擇頁面上方加入「近期學習」卡片區塊（顯示老師名稱、最後學習時間）
 - [x] 點擊近期學習卡片直接導向學習專區（不需重新選擇老師）
+
+## 🆕 AI 思考動畫（2026-02-27）
+
+- [x] 分析 TeacherLearningZone 對話框的 isLoading 狀態
+- [x] 設計「思考中」動畫：三個跳動圓點（不同深淺藍色）+ 「AI 思考中…」文字
+- [x] 整合進對話框，在 chatMutation.isPending 時顯示動畫，回覆到達後自動消失
