@@ -99,7 +99,7 @@ export function parseChapters(content: string): Chapter[] {
       // 保存前一個小節的內容
       if (currentContent.length > 0) {
         const lastChapter = chapters[chapters.length - 1];
-        if (lastChapter && lastChapter.level === 3) {
+        if (lastChapter) {
           lastChapter.content = currentContent.join('\n').trim();
           lastChapter.endLine = i - 1;
           currentContent = [];

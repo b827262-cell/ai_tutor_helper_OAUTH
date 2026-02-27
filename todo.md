@@ -1557,3 +1557,24 @@ AI 應該能夠回答所有與法律學習、實務應用相關的問題，不�
 - 內容清理：移除版權聲明、重複頁首、多餘空行
 - 資料庫儲存：分段儲存到 material_contents 表，記錄章節層級和標題
 
+
+
+---
+
+## 🐛 Bug 修復（2026-02-27）：修復講義上傳時 chapter_level 欄位類型錯誤
+
+### 問題描述
+在講義批次上傳時，`chapter_level` 欄位的值是空字串 `''`，但資料庫期望的是 `INT` 類型，導致插入失敗。
+
+### 錯誤訊息
+```
+Failed query: insert into `material_contents` (`id`, `material_id`, `chunk_index`, `chapter_title`, `chapter_level`, `content`, `page_start`, `page_end`, `word_count`, `created_at`) values (default, ?, ?, ?, ?, ?, default, default, ?, default)
+params: 2,122,(一) 創業行銷的定義：...,3,,0
+```
+
+### 修復步驟
+- [x] 檢查 textParser.ts 中的章節解析邏輯
+- [x] 確保所有章節都有正確的 level 值（1, 2, 或 3）
+- [x] 過濾掉空內容的章節（避免插入空資料）
+- [x] 測試修復後的上傳功能
+- [ ] 保存 checkpoint

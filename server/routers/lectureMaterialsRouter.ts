@@ -310,7 +310,10 @@ export const teacherMaterialRouter = router({
         const cleanedContent = cleanContent(material.content);
         
         // 2. 解析章節結構
-        const chapters = parseChapters(cleanedContent);
+        const allChapters = parseChapters(cleanedContent);
+        
+        // 3. 過濾掉空內容的章節
+        const chapters = allChapters.filter(chapter => chapter.content.trim().length > 0);
         
         // 創建講義記錄
         const [newMaterial] = await db.insert(teacherMaterials).values({
@@ -325,7 +328,7 @@ export const teacherMaterialRouter = router({
 
         const materialId = newMaterial.insertId;
 
-        // 3. 儲存章節內容
+        // 4. 儲存章節內容
         for (let i = 0; i < chapters.length; i++) {
           const chapter = chapters[i];
           await db.insert(materialContents).values({
@@ -338,7 +341,7 @@ export const teacherMaterialRouter = router({
           });
         }
 
-        // 4. 更新講義狀態
+        // 5. 更新講義狀態
         await db.update(teacherMaterials).set({
           isProcessed: 1,
         }).where(eq(teacherMaterials.id, materialId));
