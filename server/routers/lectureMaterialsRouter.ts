@@ -750,7 +750,7 @@ export const materialContentsRouter = router({
     .input(z.object({
       teacherId: z.number(),
       materialIds: z.array(z.number()).optional(), // 如果為空，搜尋該老師的所有教材
-      question: z.string().min(1),
+      message: z.string().min(1), // 修改參數名稱從 question 改為 message
       conversationHistory: z.array(z.object({
         role: z.enum(['user', 'assistant']),
         content: z.string(),
@@ -795,7 +795,7 @@ export const materialContentsRouter = router({
         .from(qaCache)
         .where(
           and(
-            eq(qaCache.question, input.question.trim()),
+            eq(qaCache.question, input.message.trim()),
             eq(qaCache.category, 'learning_material'),
             eq(qaCache.contextId, String(input.teacherId))
           )
@@ -825,7 +825,7 @@ export const materialContentsRouter = router({
       
       // 使用 jieba 分詞
       const jieba = await import('jieba-js');
-      const allWords = jieba.cut(input.question);
+      const allWords = jieba.cut(input.message);
       
       // 停用詞列表
       const stopWords = new Set(['有', '哪些', '是什麼', '什麼', '如何', '怎麼', '為什麼', '嗎', '呢', '的', '了', '在', '與', '和', '或', '及', '是', '有哪些', '吧', '吗', '呢', '啊', '吧']);
@@ -838,7 +838,7 @@ export const materialContentsRouter = router({
       );
       
       // 保留完整問題（移除停用詞後）
-      let questionWithoutStopWords = input.question;
+      let questionWithoutStopWords = input.message;
       stopWords.forEach(word => {
         questionWithoutStopWords = questionWithoutStopWords.replace(new RegExp(word, 'g'), '');
       });
@@ -846,7 +846,7 @@ export const materialContentsRouter = router({
       // 如果沒有有效關鍵字，直接返回提示
       if (keywords.length === 0 && questionWithoutStopWords.length < 2) {
         return {
-          answer: `抱歉，無法理解您的問題「${input.question}」。請使用更具體的關鍵字提問。`,
+          answer: `抱歉，無法理解您的問題「${input.message}」。請使用更具體的關鍵字提問。`,
           sources: [],
         };
       }
@@ -910,7 +910,7 @@ export const materialContentsRouter = router({
       // 如果搜尋不到相關內容，直接返回提示訊息，不調用 LLM
       if (topContents.length === 0) {
         return {
-          answer: `抱歉，我在 ${teacher.name} 老師的教材中找不到與「${input.question}」相關的內容。\n\n建議您：\n1. 換個方式提問，使用更具體的關鍵字\n2. 確認您選擇的教材範圍是否正確\n3. 如果問題超出教材範圍，請直接詢問老師`,
+          answer: `抱歉，我在 ${teacher.name} 老師的教材中找不到與「${input.message}」相關的內容。\n\n建議您：\n1. 換個方式提問，使用更具體的關鍵字\n2. 確認您選擇的教材範圍是否正確\n3. 如果問題超出教材範圍，請直接詢問老師`,
           sources: [],
         };
       }
@@ -965,7 +965,7 @@ ${context}
       // 添加當前問題
       messages.push({
         role: 'user',
-        content: input.question,
+        content: input.message,
       });
 
       const response = await invokeLLM({ messages });
@@ -989,7 +989,7 @@ ${context}
           userId: ctx.user.id,
           lectureTeacherId: input.teacherId,
           materialIds: input.materialIds ? JSON.stringify(input.materialIds) : null,
-          question: input.question,
+          question: input.message,
           answer,
           sources: JSON.stringify(sources),
           conversationContext: input.conversationHistory ? JSON.stringify(input.conversationHistory) : null,
@@ -1018,7 +1018,7 @@ ${context}
       if (shouldCache) {
         try {
           await db.insert(qaCache).values({
-            question: input.question.trim(),
+            question: input.message.trim(),
             answer,
             category: 'learning_material',
             contextType: 'teacher_id',
