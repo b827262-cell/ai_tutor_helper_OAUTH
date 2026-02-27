@@ -286,43 +286,6 @@ export default function TeacherLearningZone() {
                       <p className={`text-sm whitespace-pre-wrap ${
                         msg.role === "assistant" ? "px-4 py-3" : ""
                       }`}>{msg.content}</p>
-                      
-                      {/* 顯示來源資訊 */}
-                      {msg.role === "assistant" && msg.sources && msg.sources.length > 0 && (
-                        <div className="mt-3 pt-3 border-t border-gray-200 px-4 pb-3">
-                          <div className="flex items-center gap-1 text-xs font-semibold text-gray-600 mb-2">
-                            <FileText className="h-3 w-3" />
-                            參考來源
-                          </div>
-                          <div className="space-y-2">
-                            {msg.sources.map((source, idx) => (
-                              <div 
-                                key={idx} 
-                                className="bg-white rounded-md p-2 border border-gray-200 text-xs"
-                              >
-                                <div className="flex items-start gap-2">
-                                  <span className="flex-shrink-0 w-5 h-5 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center text-[10px] font-bold">
-                                    {idx + 1}
-                                  </span>
-                                  <div className="flex-1 space-y-1">
-                                    <div className="font-semibold text-gray-800">
-                                      {source.materialTitle}
-                                    </div>
-                                    <div className="text-gray-600">
-                                      {source.chapterTitle}
-                                    </div>
-                                    {source.content && (
-                                      <div className="text-gray-500 line-clamp-2 mt-1">
-                                        {source.content}
-                                      </div>
-                                    )}
-                                  </div>
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      )}
                     </div>
                   </div>
                 ))}

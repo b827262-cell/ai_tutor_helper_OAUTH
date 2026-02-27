@@ -225,6 +225,10 @@ export default function Navbar() {
                     <Users className="w-4 h-4 mr-2" />
                     老師管理
                   </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => setLocation("/material-conversation-management")}>
+                    <MessageSquare className="w-4 h-4 mr-2" />
+                    教材學習對話管理
+                  </DropdownMenuItem>
                   <DropdownMenuSeparator />
                 </>
               )}
