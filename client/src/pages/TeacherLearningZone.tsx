@@ -12,11 +12,9 @@ import {
   MessageSquare,
   Trash2,
   Star,
-  StarOff,
   Bookmark,
-  ChevronDown,
-  ChevronUp,
-  X
+  CheckCircle2,
+  XCircle,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -31,11 +29,147 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 
+// ======= 小測驗資料型別 =======
+type QuizQuestion = {
+  id: number;
+  question: string;
+  options: { A: string; B: string; C: string; D: string };
+};
+
+type QuizFullQuestion = QuizQuestion & {
+  answer: string;
+  explanation: string;
+};
+
+type QuizData = {
+  questions: QuizQuestion[];
+  fullData: QuizFullQuestion[];
+};
+
+// ======= 互動式測驗元件 =======
+function QuizWidget({ quizData }: { quizData: QuizData }) {
+  const [selected, setSelected] = useState<Record<number, string>>({});
+  const [submitted, setSubmitted] = useState(false);
+
+  const allAnswered = quizData.questions.length > 0 &&
+    quizData.questions.every(q => selected[q.id] !== undefined);
+
+  const handleSelect = (qId: number, opt: string) => {
+    if (submitted) return;
+    setSelected(prev => ({ ...prev, [qId]: opt }));
+  };
+
+  const handleSubmit = () => {
+    setSubmitted(true);
+  };
+
+  const correctCount = submitted
+    ? quizData.fullData.filter(q => selected[q.id] === q.answer).length
+    : 0;
+
+  return (
+    <div className="space-y-5">
+      {quizData.questions.map((q, qi) => {
+        const full = quizData.fullData.find(f => f.id === q.id);
+        const userAns = selected[q.id];
+        const isCorrect = submitted && full && userAns === full.answer;
+        const isWrong = submitted && full && userAns && userAns !== full.answer;
+
+        return (
+          <div key={q.id} className="border rounded-lg p-3 bg-white">
+            <p className="text-sm font-semibold text-gray-800 mb-3">
+              第 {qi + 1} 題：{q.question}
+            </p>
+            <div className="space-y-2">
+              {(["A", "B", "C", "D"] as const).map(opt => {
+                const isSelected = userAns === opt;
+                const isCorrectOpt = submitted && full && full.answer === opt;
+                const isWrongOpt = submitted && isSelected && !isCorrectOpt;
+
+                let btnClass = "w-full text-left text-sm px-3 py-2 rounded border transition-colors ";
+                if (!submitted) {
+                  btnClass += isSelected
+                    ? "border-blue-500 bg-blue-50 text-blue-700"
+                    : "border-gray-200 hover:border-blue-300 hover:bg-blue-50";
+                } else {
+                  if (isCorrectOpt) {
+                    btnClass += "border-green-500 bg-green-50 text-green-700 font-semibold";
+                  } else if (isWrongOpt) {
+                    btnClass += "border-red-400 bg-red-50 text-red-600";
+                  } else {
+                    btnClass += "border-gray-200 text-gray-500";
+                  }
+                }
+
+                return (
+                  <button
+                    key={opt}
+                    className={btnClass}
+                    onClick={() => handleSelect(q.id, opt)}
+                    disabled={submitted}
+                  >
+                    <span className="font-semibold mr-2">{opt}.</span>
+                    {q.options[opt]}
+                    {submitted && isCorrectOpt && (
+                      <CheckCircle2 className="inline h-4 w-4 ml-2 text-green-600" />
+                    )}
+                    {submitted && isWrongOpt && (
+                      <XCircle className="inline h-4 w-4 ml-2 text-red-500" />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+            {/* 解析（提交後顯示） */}
+            {submitted && full && (
+              <div className={`mt-3 p-2 rounded text-xs ${isCorrect ? 'bg-green-50 text-green-800' : 'bg-red-50 text-red-800'}`}>
+                <span className="font-semibold">
+                  {isCorrect ? "✅ 答對了！" : `❌ 答錯了，正確答案是 ${full.answer}`}
+                </span>
+                <p className="mt-1 text-gray-700">{full.explanation}</p>
+              </div>
+            )}
+          </div>
+        );
+      })}
+
+      {/* 提交按鈕 */}
+      {!submitted && (
+        <Button
+          className="w-full"
+          disabled={!allAnswered}
+          onClick={handleSubmit}
+        >
+          {allAnswered ? "提交答案" : `還有 ${quizData.questions.filter(q => selected[q.id] === undefined).length} 題未作答`}
+        </Button>
+      )}
+
+      {/* 成績 */}
+      {submitted && (
+        <div className="text-center p-3 bg-blue-50 rounded-lg border border-blue-200">
+          <p className="text-lg font-bold text-blue-700">
+            得分：{correctCount} / {quizData.questions.length}
+          </p>
+          <p className="text-sm text-blue-600 mt-1">
+            {correctCount === quizData.questions.length
+              ? "全部答對！太棒了！"
+              : correctCount >= quizData.questions.length / 2
+              ? "不錯！繼續加油！"
+              : "再複習一下教材，下次一定更好！"}
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ======= 主要型別 =======
 type ChatMessage = {
   role: "user" | "assistant";
   content: string;
+  quizData?: QuizData;
   sources?: Array<{ materialTitle: string; chapterTitle: string; content: string }>;
-  savedId?: number | null; // 若已收藏，記錄收藏 ID
+  savedId?: number | null;
 };
 
 export default function TeacherLearningZone() {
@@ -52,55 +186,45 @@ export default function TeacherLearningZone() {
   const [savingIndex, setSavingIndex] = useState<number | null>(null);
   const chatEndRef = useRef<HTMLDivElement>(null);
 
-  // 獲取老師資訊
   const { data: teacher, isLoading: teacherLoading } = trpc.lectureTeachers.getById.useQuery(
     { id: teacherId! },
     { enabled: !!teacherId }
   );
 
-  // 獲取該老師的所有教材
-  const { data: materials, isLoading: materialsLoading } = trpc.teacherMaterials.list.useQuery(
+  const { data: materials } = trpc.teacherMaterials.list.useQuery(
     { teacherId: teacherId! },
     { enabled: !!teacherId }
   );
 
-  // 獲取常見問題列表（按教材分組）
   const { data: faqData, isLoading: faqsLoading } = trpc.materialContents.getFAQsByTeacher.useQuery(
     { teacherId: teacherId! },
     { enabled: !!teacherId }
   );
 
-  // 獲取收藏清單
   const { data: savedAnswersData, refetch: refetchSaved } = trpc.savedAnswers.list.useQuery(
     { lectureTeacherId: teacherId! },
     { enabled: !!teacherId }
   );
 
-  // 自動輪播功能：每 5 秒切換
   useEffect(() => {
     if (!faqData?.topFAQs || faqData.topFAQs.length <= 1) return;
-    
     const interval = setInterval(() => {
-      setCurrentHotQuestionIndex((prev) => 
+      setCurrentHotQuestionIndex((prev) =>
         prev === faqData.topFAQs.length - 1 ? 0 : prev + 1
       );
     }, 5000);
-
     return () => clearInterval(interval);
   }, [faqData]);
 
-  // 自動捲動到最新訊息
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [chatHistory]);
 
-  // 篩選後的教材列表
   const filteredMaterials = materials?.filter((material) =>
     material.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
     material.fileName.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
-  // 切換教材展開狀態
   const toggleExpand = (materialId: number) => {
     setExpandedMaterialIds((prev) =>
       prev.includes(materialId)
@@ -109,10 +233,8 @@ export default function TeacherLearningZone() {
     );
   };
 
-  // AI 對話 mutation
   const chatMutation = trpc.materialContents.chat.useMutation();
 
-  // 清除對話 mutation
   const clearConversationMutation = trpc.materialContents.clearConversation.useMutation({
     onSuccess: () => {
       setChatHistory([]);
@@ -123,17 +245,14 @@ export default function TeacherLearningZone() {
     }
   });
 
-  // 收藏回答 mutation
   const saveAnswerMutation = trpc.savedAnswers.save.useMutation({
     onSuccess: (data, variables) => {
-      // 更新對話歷史中的收藏狀態
       setChatHistory(prev => {
         const newHistory = [...prev];
-        // 找到對應的 assistant 訊息
         const idx = newHistory.findIndex(
-          (msg, i) => msg.role === "assistant" && 
-          i > 0 && 
-          newHistory[i-1].role === "user" && 
+          (msg, i) => msg.role === "assistant" &&
+          i > 0 &&
+          newHistory[i-1].role === "user" &&
           newHistory[i-1].content === variables.question
         );
         if (idx >= 0) {
@@ -149,12 +268,10 @@ export default function TeacherLearningZone() {
     }
   });
 
-  // 取消收藏 mutation
   const unsaveAnswerMutation = trpc.savedAnswers.unsave.useMutation({
     onSuccess: (_, variables) => {
-      // 更新對話歷史中的收藏狀態
-      setChatHistory(prev => 
-        prev.map(msg => 
+      setChatHistory(prev =>
+        prev.map(msg =>
           msg.savedId === variables.id ? { ...msg, savedId: null } : msg
         )
       );
@@ -166,42 +283,62 @@ export default function TeacherLearningZone() {
     }
   });
 
-  // 發送訊息
-  const handleSendMessage = async () => {
-    if (!message.trim() || !teacherId || chatMutation.isPending) return;
+  // 核心發送函式（可傳入自訂訊息，不依賴 input state）
+  const sendMessage = async (msgText: string) => {
+    if (!msgText.trim() || !teacherId || chatMutation.isPending) return;
 
-    const userMessage = message;
-    setMessage("");
-
-    // 添加用戶訊息到對話歷史
     setChatHistory((prev) => [
       ...prev,
-      { role: "user", content: userMessage }
+      { role: "user", content: msgText }
     ]);
 
     try {
       const response = await chatMutation.mutateAsync({
         teacherId,
         materialIds: selectedMaterialIds.length > 0 ? selectedMaterialIds : undefined,
-        message: userMessage,
+        message: msgText,
       });
 
-      // 添加 AI 回應到對話歷史
-      setChatHistory((prev) => [
-        ...prev,
-        { 
-          role: "assistant", 
-          content: response.answer,
-          sources: response.sources,
-          savedId: null
+      const rawAnswer = response.answer;
+
+      // 偵測是否為小測驗
+      if (rawAnswer.startsWith("__QUIZ__")) {
+        try {
+          const quizJson = rawAnswer.slice("__QUIZ__".length);
+          const quizData: QuizData = JSON.parse(quizJson);
+          setChatHistory((prev) => [
+            ...prev,
+            {
+              role: "assistant",
+              content: "__QUIZ__",
+              quizData,
+              sources: response.sources,
+              savedId: null,
+            }
+          ]);
+        } catch (e) {
+          setChatHistory((prev) => [
+            ...prev,
+            { role: "assistant", content: "測驗資料解析失敗，請再試一次。", savedId: null }
+          ]);
         }
-      ]);
+      } else {
+        setChatHistory((prev) => [
+          ...prev,
+          {
+            role: "assistant",
+            content: rawAnswer,
+            sources: response.sources,
+            savedId: null,
+          }
+        ]);
+      }
     } catch (error) {
       console.error("對話錯誤:", error);
       setChatHistory((prev) => [
         ...prev,
-        { 
-          role: "assistant", 
+        {
+          role: "assistant",
           content: "抱歉，發生錯誤。請稍後再試。",
           savedId: null
         }
@@ -209,14 +346,18 @@ export default function TeacherLearningZone() {
     }
   };
 
-  // 收藏某條 AI 回答
+  const handleSendMessage = async () => {
+    if (!message.trim()) return;
+    const text = message;
+    setMessage("");
+    await sendMessage(text);
+  };
+
   const handleSaveAnswer = (msgIndex: number) => {
     if (!teacherId) return;
     const assistantMsg = chatHistory[msgIndex];
     const userMsg = msgIndex > 0 ? chatHistory[msgIndex - 1] : null;
-    
     if (!assistantMsg || assistantMsg.role !== "assistant") return;
-    
     setSavingIndex(msgIndex);
     saveAnswerMutation.mutate({
       lectureTeacherId: teacherId,
@@ -227,7 +368,6 @@ export default function TeacherLearningZone() {
     });
   };
 
-  // 取消收藏某條 AI 回答
   const handleUnsaveAnswer = (msgIndex: number) => {
     const assistantMsg = chatHistory[msgIndex];
     if (!assistantMsg?.savedId) return;
@@ -275,7 +415,6 @@ export default function TeacherLearningZone() {
                 <MessageSquare className="h-5 w-5 text-blue-600" />
                 常見問題
               </h2>
-              {/* 收藏清單切換按鈕 */}
               <Button
                 variant="ghost"
                 size="sm"
@@ -296,9 +435,7 @@ export default function TeacherLearningZone() {
             </p>
           </div>
 
-          {/* 切換：常見問題 / 收藏清單 */}
           {showSavedAnswers ? (
-            /* 收藏清單 */
             <ScrollArea className="flex-1 h-0 px-4 pt-3">
               {savedAnswersData && savedAnswersData.items.length > 0 ? (
                 <div className="space-y-2 pb-4">
@@ -336,7 +473,6 @@ export default function TeacherLearningZone() {
               )}
             </ScrollArea>
           ) : (
-            /* 常見問題列表（按教材分組） */
             <ScrollArea className="flex-1 h-0 px-4 pt-3">
               {faqsLoading ? (
                 <div className="flex items-center justify-center py-8">
@@ -344,7 +480,6 @@ export default function TeacherLearningZone() {
                 </div>
               ) : faqData && faqData.materials.length > 0 ? (
                 <div className="space-y-3 pb-4">
-                  {/* 熱門問題輪播 */}
                   {faqData.topFAQs && faqData.topFAQs.length > 0 && (
                     <div className="border rounded-lg bg-white p-3">
                       <div className="flex items-center justify-between mb-2">
@@ -390,7 +525,6 @@ export default function TeacherLearningZone() {
                     </div>
                   )}
 
-                  {/* 教材分組問題 */}
                   {faqData.materials.map((item) => (
                     <div key={item.material.id} className="border rounded-lg bg-white">
                       <div
@@ -513,31 +647,51 @@ export default function TeacherLearningZone() {
                     key={index}
                     className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}
                   >
-                    <div className={`max-w-[80%] ${msg.role === "assistant" ? "w-full" : ""}`}>
-                      <div
-                        className={`rounded-lg px-4 py-3 ${
-                          msg.role === "user"
-                            ? "bg-blue-600 text-white"
-                            : "bg-gray-100 text-gray-900"
-                        }`}
-                      >
-                        <p className="text-sm whitespace-pre-wrap">{msg.content}</p>
-                        {msg.sources && msg.sources.length > 0 && (
-                          <div className="mt-3 pt-3 border-t border-gray-200">
-                            <p className="text-xs font-semibold mb-2">參考來源：</p>
-                            {msg.sources.map((source, idx) => (
-                              <div key={idx} className="text-xs mb-1">
-                                <span className="font-medium">{source.materialTitle}</span>
-                                {source.chapterTitle && (
-                                  <span className="text-gray-600"> - {source.chapterTitle}</span>
-                                )}
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                      {/* AI 回覆下方的收藏按鈕 */}
-                      {msg.role === "assistant" && (
+                    <div className={`max-w-[85%] ${msg.role === "assistant" ? "w-full" : ""}`}>
+                      {/* 小測驗：特殊渲染 */}
+                      {msg.role === "assistant" && msg.quizData ? (
+                        <div className="bg-gray-50 border rounded-xl p-4">
+                          <p className="text-sm font-bold text-blue-700 mb-4">📝 來個小測驗！請作答以下 {msg.quizData.questions.length} 道題目：</p>
+                          <QuizWidget quizData={msg.quizData} />
+                          {msg.sources && msg.sources.length > 0 && (
+                            <div className="mt-3 pt-3 border-t border-gray-200">
+                              <p className="text-xs font-semibold text-gray-500 mb-1">出題來源：</p>
+                              {msg.sources.map((source, idx) => (
+                                <div key={idx} className="text-xs text-gray-400">
+                                  {source.materialTitle} - {source.chapterTitle}
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        /* 一般訊息 */
+                        <div
+                          className={`rounded-lg px-4 py-3 ${
+                            msg.role === "user"
+                              ? "bg-blue-600 text-white"
+                              : "bg-gray-100 text-gray-900"
+                          }`}
+                        >
+                          <p className="text-sm whitespace-pre-wrap">{msg.content}</p>
+                          {msg.sources && msg.sources.length > 0 && (
+                            <div className="mt-3 pt-3 border-t border-gray-200">
+                              <p className="text-xs font-semibold mb-2">參考來源：</p>
+                              {msg.sources.map((source, idx) => (
+                                <div key={idx} className="text-xs mb-1">
+                                  <span className="font-medium">{source.materialTitle}</span>
+                                  {source.chapterTitle && (
+                                    <span className="text-gray-600"> - {source.chapterTitle}</span>
+                                  )}
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {/* AI 回覆下方的收藏按鈕（一般訊息才顯示） */}
+                      {msg.role === "assistant" && !msg.quizData && (
                         <div className="flex items-center gap-2 mt-1 ml-1">
                           {msg.savedId ? (
                             <button
@@ -574,40 +728,27 @@ export default function TeacherLearningZone() {
 
           {/* 輸入區 */}
           <div className="border-t p-4 bg-gray-50 space-y-3">
-            {/* 快捷按鈕 */}
+            {/* 快捷按鈕：直接觸發 API，不填入輸入框 */}
             <div className="grid grid-cols-4 gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                className="justify-center text-xs h-8"
-                onClick={() => setMessage(`來個小測驗：請根據${teacher?.name || '老師'}的${subjectName}教材出 3 道選擇題（每題附上正確答案與解析）`)}
-              >
-                來個小測驗
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                className="justify-center text-xs h-8"
-                onClick={() => setMessage(`舉個實例：請根據${teacher?.name || '老師'}的${subjectName}教材，舉一個具體的實際案例說明這個概念`)}
-              >
-                舉個實例
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                className="justify-center text-xs h-8"
-                onClick={() => setMessage(`深入解釋：請根據${teacher?.name || '老師'}的${subjectName}教材，詳細解釋這個概念的內涵與重要性`)}
-              >
-                深入解釋
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                className="justify-center text-xs h-8"
-                onClick={() => setMessage(`相關概念：根據${teacher?.name || '老師'}的${subjectName}教材，還有哪些與此相關的重要概念需要了解？`)}
-              >
-                相關概念
-              </Button>
+              {[
+                { label: "來個小測驗", msg: "來個小測驗" },
+                { label: "舉個實例", msg: "舉個實例" },
+                { label: "深入解釋", msg: "深入解釋" },
+                { label: "相關概念", msg: "相關概念" },
+              ].map(({ label, msg: quickMsg }) => (
+                <Button
+                  key={label}
+                  variant="outline"
+                  size="sm"
+                  className="justify-center text-xs h-8"
+                  disabled={chatMutation.isPending}
+                  onClick={() => sendMessage(quickMsg)}
+                >
+                  {chatMutation.isPending ? (
+                    <Loader2 className="h-3 w-3 animate-spin" />
+                  ) : label}
+                </Button>
+              ))}
             </div>
 
             <div className="flex gap-2">

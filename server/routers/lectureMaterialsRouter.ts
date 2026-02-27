@@ -877,16 +877,98 @@ export const materialContentsRouter = router({
           return `【來源 ${index + 1}】\n教材：${material?.title || '未知'}\n章節：${content.chapterTitle || '未命名章節'}\n內容：\n${content.content}\n`;
         }).join('\n---\n\n');
 
+        const { invokeLLM: invokeLLMForAction } = await import('../_core/llm');
+
+        // ====== 小測驗：使用 JSON 格式，只含題目與選項（不含答案），答案另外儲存 ======
+        if (matchedQuickAction.type === 'quiz') {
+          const quizSystemPrompt = `你是 ${teacher.name} 老師的 AI 助教，專門幫助學生學習老師的教材內容。
+重要規則：
+- 只能使用以下講義內容出題
+- 必須以 JSON 格式回覆，格式如下：
+{
+  "questions": [
+    {
+      "id": 1,
+      "question": "題目內容",
+      "options": { "A": "選項A", "B": "選項B", "C": "選項C", "D": "選項D" },
+      "answer": "A",
+      "explanation": "詳細解析說明"
+    }
+  ]
+}
+- 出 3 道選擇題，每題必須有 A、B、C、D 四個選項
+- answer 欄位填入正確答案的字母（A、B、C 或 D）
+- explanation 欄位填入詳細解析
+- 不要輸出 JSON 以外的任何文字
+
+講義內容：
+
+${actionContext}`;
+
+          const quizResponse = await invokeLLMForAction({
+            messages: [
+              { role: 'system', content: quizSystemPrompt },
+              { role: 'user', content: '請根據講義內容出 3 道選擇題。' },
+            ],
+            response_format: { type: 'json_object' },
+          });
+
+          const quizRaw = quizResponse.choices[0]?.message?.content || '{}';
+          let quizData: any = { questions: [] };
+          try {
+            quizData = JSON.parse(quizRaw);
+          } catch (e) {
+            console.error('Quiz JSON parse error:', e, quizRaw);
+          }
+
+          const actionSources = sampledContents.map(content => {
+            const material = materials.find(m => m.id === content.materialId);
+            return {
+              materialTitle: material?.title || '未知',
+              chapterTitle: content.chapterTitle || '未命名章節',
+              content: content.content.substring(0, 200) + '...',
+            };
+          });
+
+          // 儲存對話紀錄（含完整 quiz 資料，包括答案）
+          try {
+            await db.insert(materialConversations).values({
+              userId: ctx.user.id,
+              lectureTeacherId: input.teacherId,
+              materialIds: input.materialIds ? JSON.stringify(input.materialIds) : null,
+              question: input.message,
+              answer: quizRaw,
+              sources: JSON.stringify(actionSources),
+              conversationContext: null,
+              isAddedToCache: 0,
+            });
+          } catch (e) {
+            console.error('儲存對話紀錄失敗:', e);
+          }
+
+          // 回傳時隱藏答案與解析，前端收到 quizData 後渲染互動式測驗
+          const questionsWithoutAnswer = (quizData.questions || []).map((q: any) => ({
+            id: q.id,
+            question: q.question,
+            options: q.options,
+            // 不回傳 answer 和 explanation，等學生作答後再揭曉
+          }));
+
+          return {
+            answer: `__QUIZ__${JSON.stringify({ questions: questionsWithoutAnswer, fullData: quizData.questions || [] })}`,
+            sources: actionSources,
+          };
+        }
+
+        // ====== 其他快捷指令（舉例、解釋、相關概念）======
         const actionPromptMap: Record<string, string> = {
-          quiz: `請根據上面的講義內容，出 3 道選擇題（每題附上正確答案與解析）。題目要測驗對講義內容的理解，不要出超出講義範圍的題目。`,
           example: `請根據上面的講義內容，舉出一個具體的實際案例說明其中的重要概念。案例要生動、容易理解，並說明與講義內容的關聯。`,
           explain: `請根據上面的講義內容，詳細解釋其中最重要的概念、原則或知識點的內涵與重要性。用引導式教學，鼓勵學生思考。`,
           related: `請根據上面的講義內容，列出其中相互關聯的重要概念，並說明它們之間的關聯性與區別。`,
         };
 
-        const actionUserPrompt = actionPromptMap[matchedQuickAction.type];
+        const actionUserPrompt = actionPromptMap[matchedQuickAction.type] || '';
 
-        const { invokeLLM: invokeLLMForAction } = await import('../_core/llm');
         const actionMessages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }> = [
           {
             role: 'system',
