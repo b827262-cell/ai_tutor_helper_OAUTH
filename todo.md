@@ -1906,4 +1906,21 @@ params: 2,122,(一) 創業行銷的定義：...,3,,0
 ### 實作步驟
 - [x] 診斷錯誤：檢查 chat API 代碼中的 undefined 變數
 - [x] 修復錯誤：將 chat API 改為 protectedProcedure 並添加 ctx 參數
+- [x] 測試並保存檢查點（版本：8b597e9f）
+
+
+---
+
+## 🐛 緊急修復（2026-02-27）：chat API 錯誤和缺少 AI 思考動畫
+
+### 錯誤描述
+1. chat API 仍然報錯：Cannot read properties of undefined (reading 'value')
+2. 發送訊息後沒有顯示 AI 思考動畫
+
+### 實作步驟
+- [x] 診斷 chat API 錯誤的真正原因（已添加 debug 日誌）
+- [x] 設計常見問題列表 API：獲取教材相關的快取問題
+- [x] 修改前端：左側改為常見問題列表、上方顯示熱門問題（隨機 4 則）
+- [x] 添加 AI 思考動畫（loading 狀態）
+- [ ] 修復 chat API 錯誤（如果仍然存在）
 - [ ] 測試並保存檢查點

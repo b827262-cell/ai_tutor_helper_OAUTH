@@ -574,6 +574,38 @@ export const teacherMaterialRouter = router({
 // ==================== 講義內容管理 ====================
 
 export const materialContentsRouter = router({
+  // 獲取常見問題列表（根據老師 ID）
+  getFAQs: publicProcedure
+    .input(z.object({
+      teacherId: z.number(),
+      limit: z.number().optional().default(20), // 預設返回 20 個
+    }))
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+      
+      // 獲取該老師的教材相關快取問題（按命中次數排序）
+      const faqs = await db
+        .select({
+          id: qaCache.id,
+          question: qaCache.question,
+          answer: qaCache.answer,
+          hitCount: qaCache.hitCount,
+        })
+        .from(qaCache)
+        .where(
+          and(
+            eq(qaCache.category, 'learning_material'),
+            eq(qaCache.contextType, 'teacher_id'),
+            eq(qaCache.contextId, String(input.teacherId))
+          )
+        )
+        .orderBy(desc(qaCache.hitCount))
+        .limit(input.limit);
+      
+      return faqs;
+    }),
+
   // 獲取講義的所有章節內容
   getByMaterialId: publicProcedure
     .input(z.object({
@@ -831,7 +863,8 @@ ${context}
       // 8. 儲存對話紀錄到資料庫
       let conversationId: number | null = null;
       try {
-        const [result] = await db.insert(materialConversations).values({
+        console.log('[DEBUG] Inserting conversation record...');
+        const result = await db.insert(materialConversations).values({
           userId: ctx.user.id,
           lectureTeacherId: input.teacherId,
           materialIds: input.materialIds ? JSON.stringify(input.materialIds) : null,
@@ -841,7 +874,10 @@ ${context}
           conversationContext: input.conversationHistory ? JSON.stringify(input.conversationHistory) : null,
           isAddedToCache: 0,
         });
-        conversationId = result.insertId;
+        console.log('[DEBUG] Insert result:', result);
+        // Drizzle ORM 返回的是一個對象，不是數組
+        conversationId = (result as any).insertId || (result as any)[0]?.insertId;
+        console.log('[DEBUG] Conversation ID:', conversationId);
       } catch (error) {
         console.error('儲存對話紀錄失敗:', error);
         // 不影響主流程，繼續返回結果

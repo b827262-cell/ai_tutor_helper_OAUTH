@@ -13,7 +13,8 @@ import {
   Send, 
   Loader2,
   ChevronRight,
-  MessageCircle
+  MessageCircle,
+  MessageSquare
 } from "lucide-react";
 
 export default function TeacherLearningZone() {
@@ -38,6 +39,12 @@ export default function TeacherLearningZone() {
   // 獲取該老師的所有教材
   const { data: materials, isLoading: materialsLoading } = trpc.teacherMaterials.list.useQuery(
     { teacherId: teacherId! },
+    { enabled: !!teacherId }
+  );
+
+  // 獲取常見問題列表
+  const { data: faqs, isLoading: faqsLoading } = trpc.materialContents.getFAQs.useQuery(
+    { teacherId: teacherId!, limit: 20 },
     { enabled: !!teacherId }
   );
 
@@ -80,7 +87,7 @@ export default function TeacherLearningZone() {
 
   // 發送訊息
   const handleSendMessage = async () => {
-    if (!message.trim() || !teacherId) return;
+    if (!message.trim() || !teacherId || chatMutation.isPending) return;
 
     const userMessage = message;
     setMessage("");
@@ -89,6 +96,12 @@ export default function TeacherLearningZone() {
     setChatHistory((prev) => [
       ...prev,
       { role: "user", content: userMessage }
+    ]);
+
+    // 添加 AI 思考中的占位符
+    setChatHistory((prev) => [
+      ...prev,
+      { role: "assistant", content: "__LOADING__" }
     ]);
 
     try {
@@ -100,21 +113,27 @@ export default function TeacherLearningZone() {
         conversationHistory: chatHistory,
       });
 
-      // 添加 AI 回答到對話歷史（包含來源資訊）
-      setChatHistory((prev) => [
-        ...prev,
-        { 
-          role: "assistant", 
+      // 替換載入占位符為實際回答
+      setChatHistory((prev) => {
+        const newHistory = [...prev];
+        newHistory[newHistory.length - 1] = {
+          role: "assistant",
           content: response.answer,
-          sources: response.sources 
-        }
-      ]);
+          sources: response.sources
+        };
+        return newHistory;
+      });
     } catch (error) {
       console.error('對話錯誤:', error);
-      setChatHistory((prev) => [
-        ...prev,
-        { role: "assistant", content: "抱歉，發生錯誤，請稍後再試。" }
-      ]);
+      // 替換載入占位符為錯誤訊息
+      setChatHistory((prev) => {
+        const newHistory = [...prev];
+        newHistory[newHistory.length - 1] = {
+          role: "assistant",
+          content: "抱歉，發生錯誤，請稍後再試。"
+        };
+        return newHistory;
+      });
     }
   };
 
@@ -151,83 +170,58 @@ export default function TeacherLearningZone() {
 
       {/* 主要內容區（左右分欄） */}
       <div className="flex-1 flex overflow-hidden">
-        {/* 左側：教材列表 */}
+        {/* 左側：常見問題列表 */}
         <div className="w-80 border-r bg-gray-50 flex flex-col">
-          <div className="p-4 space-y-4">
-            {/* 搜尋框 */}
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-              <Input
-                placeholder="搜尋教材/書籍..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-9"
-              />
-            </div>
-
-            {/* 全選選項 */}
-            <div className="flex items-center gap-2 p-3 bg-blue-50 rounded-lg border border-blue-200">
-              <Checkbox
-                id="select-all"
-                checked={selectedMaterialIds.length === materials?.length && materials?.length > 0}
-                onCheckedChange={toggleSelectAll}
-              />
-              <label
-                htmlFor="select-all"
-                className="text-sm font-medium cursor-pointer flex-1"
-              >
-                📚 全部學習 {materials?.length > 0 && `(${materials.length} 個教材)`}
-              </label>
-            </div>
+          <div className="p-4">
+            <h2 className="text-lg font-semibold flex items-center gap-2">
+              <MessageSquare className="h-5 w-5 text-blue-600" />
+              初學者常見問題
+            </h2>
+            <p className="text-xs text-muted-foreground mt-1">
+              點擊問題快速獲得答案
+            </p>
           </div>
 
-          {/* 教材列表 */}
+          {/* 常見問題列表 */}
           <ScrollArea className="flex-1 px-4">
-            {materialsLoading ? (
+            {faqsLoading ? (
               <div className="flex items-center justify-center py-8">
                 <Loader2 className="h-6 w-6 animate-spin text-blue-600" />
               </div>
-            ) : groupedMaterials && Object.keys(groupedMaterials).length > 0 ? (
-              <div className="space-y-4 pb-4">
-                {Object.entries(groupedMaterials).map(([subjectName, subjectMaterials]) => (
-                  <div key={subjectName} className="space-y-2">
-                    <h3 className="text-sm font-semibold text-gray-700 flex items-center gap-2">
-                      <FileText className="h-4 w-4" />
-                      {subjectName}
-                    </h3>
-                    <div className="space-y-1">
-                      {subjectMaterials?.map((material) => (
-                        <div
-                          key={material.id}
-                          className={`flex items-start gap-2 p-3 rounded-lg border cursor-pointer transition-colors ${
-                            selectedMaterialIds.includes(material.id)
-                              ? "bg-blue-50 border-blue-300"
-                              : "bg-white border-gray-200 hover:bg-gray-50"
-                          }`}
-                          onClick={() => toggleMaterial(material.id)}
-                        >
-                          <Checkbox
-                            checked={selectedMaterialIds.includes(material.id)}
-                            onCheckedChange={() => toggleMaterial(material.id)}
-                            className="mt-0.5"
-                          />
-                          <div className="flex-1 min-w-0">
-                            <p className="text-sm font-medium truncate">{material.title}</p>
-                            <p className="text-xs text-muted-foreground">
-                              {material.totalChunks} 個章節
-                            </p>
-                          </div>
-                        </div>
-                      ))}
+            ) : faqs && faqs.length > 0 ? (
+              <div className="space-y-2 pb-4">
+                {faqs.map((faq, index) => (
+                  <div
+                    key={faq.id}
+                    className="p-3 bg-white rounded-lg border border-gray-200 hover:bg-blue-50 hover:border-blue-300 cursor-pointer transition-colors"
+                    onClick={() => {
+                      setMessage(faq.question);
+                      // 直接顯示答案（從快取讀取）
+                      setChatHistory((prev) => [
+                        ...prev,
+                        { role: "user", content: faq.question },
+                        { role: "assistant", content: faq.answer }
+                      ]);
+                      setMessage("");
+                    }}
+                  >
+                    <div className="flex items-start gap-2">
+                      <span className="text-xs font-semibold text-blue-600 mt-0.5">Q{index + 1}</span>
+                      <p className="text-sm text-gray-700 flex-1">{faq.question}</p>
                     </div>
+                    {faq.hitCount > 0 && (
+                      <p className="text-xs text-muted-foreground mt-1 ml-5">
+                        🔥 {faq.hitCount} 人問過
+                      </p>
+                    )}
                   </div>
                 ))}
               </div>
             ) : (
               <div className="flex flex-col items-center justify-center py-8 text-center">
-                <FileText className="h-12 w-12 text-gray-300 mb-2" />
+                <MessageSquare className="h-12 w-12 text-gray-300 mb-2" />
                 <p className="text-sm text-muted-foreground">
-                  {searchQuery ? "找不到符合的教材" : "該老師暫無教材"}
+                  暫無常見問題
                 </p>
               </div>
             )}
@@ -246,28 +240,34 @@ export default function TeacherLearningZone() {
                   如果不選擇教材，AI 將搜尋所有教材內容。
                 </p>
 
-                {/* 常見問題 */}
-                <div className="w-full max-w-2xl">
-                  <h3 className="text-sm font-semibold mb-3 text-left">📌 常見問題</h3>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-                    {[
-                      "什麼是管理學？",
-                      "組織結構有哪些類型？",
-                      "SWOT 分析怎麼做？",
-                      "領導理論有哪些？"
-                    ].map((question, index) => (
-                      <Button
-                        key={index}
-                        variant="outline"
-                        className="justify-start text-left h-auto py-3 px-4"
-                        onClick={() => setMessage(question)}
-                      >
-                        <ChevronRight className="h-4 w-4 mr-2 flex-shrink-0" />
-                        <span className="text-sm">{question}</span>
-                      </Button>
-                    ))}
+                {/* 熱門問題（隨機 4 則） */}
+                {faqs && faqs.length > 0 && (
+                  <div className="w-full max-w-2xl">
+                    <h3 className="text-sm font-semibold mb-3 text-left">🔥 熱門問題</h3>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                      {faqs
+                        .sort(() => Math.random() - 0.5) // 隨機排序
+                        .slice(0, 4) // 取前 4 個
+                        .map((faq) => (
+                          <Button
+                            key={faq.id}
+                            variant="outline"
+                            className="justify-start text-left h-auto py-3 px-4"
+                            onClick={() => {
+                              // 直接顯示答案（從快取讀取）
+                              setChatHistory([
+                                { role: "user", content: faq.question },
+                                { role: "assistant", content: faq.answer }
+                              ]);
+                            }}
+                          >
+                            <ChevronRight className="h-4 w-4 mr-2 flex-shrink-0" />
+                            <span className="text-sm">{faq.question}</span>
+                          </Button>
+                        ))}
+                    </div>
                   </div>
-                </div>
+                )}
               </div>
             ) : (
               <div className="space-y-4">
@@ -283,9 +283,16 @@ export default function TeacherLearningZone() {
                           : "bg-gray-50 text-gray-900 border border-gray-200"
                       }`}
                     >
-                      <p className={`text-sm whitespace-pre-wrap ${
-                        msg.role === "assistant" ? "px-4 py-3" : ""
-                      }`}>{msg.content}</p>
+                      {msg.content === "__LOADING__" ? (
+                        <div className="flex items-center gap-2 px-4 py-3">
+                          <Loader2 className="h-4 w-4 animate-spin text-blue-600" />
+                          <span className="text-sm text-muted-foreground">AI 思考中...</span>
+                        </div>
+                      ) : (
+                        <p className={`text-sm whitespace-pre-wrap ${
+                          msg.role === "assistant" ? "px-4 py-3" : ""
+                        }`}>{msg.content}</p>
+                      )}
                     </div>
                   </div>
                 ))}
