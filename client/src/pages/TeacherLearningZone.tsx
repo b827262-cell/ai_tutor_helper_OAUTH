@@ -274,7 +274,7 @@ export default function TeacherLearningZone() {
         {/* 右側：對話區 */}
         <div className="flex-1 flex flex-col bg-white">
           {/* 對話記錄 */}
-          <ScrollArea className="flex-1 h-0 p-6">
+          <ScrollArea className="flex-1 p-6" style={{ maxHeight: 'calc(100vh - 280px)' }}>
             {chatHistory.length === 0 ? (
               <div className="flex items-center justify-center h-full text-center">
                 <p className="text-sm text-gray-400">
