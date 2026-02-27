@@ -33,19 +33,6 @@ export default function TeacherLearningZone() {
   const [expandedMaterialIds, setExpandedMaterialIds] = useState<number[]>([]);
   const [currentHotQuestionIndex, setCurrentHotQuestionIndex] = useState(0);
 
-  // 自動輪播功能：每 5 秒切換
-  useEffect(() => {
-    if (!faqData?.topFAQs || faqData.topFAQs.length <= 1) return;
-    
-    const interval = setInterval(() => {
-      setCurrentHotQuestionIndex((prev) => 
-        prev === faqData.topFAQs.length - 1 ? 0 : prev + 1
-      );
-    }, 5000);
-
-    return () => clearInterval(interval);
-  }, [faqData]);
-
   // 獲取老師資訊
   const { data: teacher, isLoading: teacherLoading } = trpc.lectureTeachers.getById.useQuery(
     { id: teacherId! },
@@ -63,6 +50,19 @@ export default function TeacherLearningZone() {
     { teacherId: teacherId! },
     { enabled: !!teacherId }
   );
+
+  // 自動輪播功能：每 5 秒切換
+  useEffect(() => {
+    if (!faqData?.topFAQs || faqData.topFAQs.length <= 1) return;
+    
+    const interval = setInterval(() => {
+      setCurrentHotQuestionIndex((prev) => 
+        prev === faqData.topFAQs.length - 1 ? 0 : prev + 1
+      );
+    }, 5000);
+
+    return () => clearInterval(interval);
+  }, [faqData]);
 
   // 篩選後的教材列表
   const filteredMaterials = materials?.filter((material) =>
