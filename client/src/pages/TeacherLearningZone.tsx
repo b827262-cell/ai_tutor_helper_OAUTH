@@ -233,7 +233,6 @@ export default function TeacherLearningZone() {
             {chatHistory.length === 0 ? (
               <div className="flex flex-col items-center justify-center h-full text-center">
                 <MessageCircle className="h-16 w-16 text-gray-300 mb-4" />
-                <h2 className="text-xl font-semibold mb-2">開始與 {teacher.name} 老師對話</h2>
                 <p className="text-muted-foreground mb-6 max-w-md">
                   選擇左側的教材後，您可以針對教材內容提問。<br />
                   如果不選擇教材，AI 將搜尋所有教材內容。
@@ -284,18 +283,26 @@ export default function TeacherLearningZone() {
             )}
           </ScrollArea>
 
-          {/* 輸入框 */}
-          <div className="border-t p-4">
+          {/* 輸入框（固定在底部） */}
+          <div className="border-t p-4 bg-white">
             <div className="flex gap-2">
               <Input
                 placeholder="輸入您的問題..."
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
-                onKeyPress={(e) => e.key === "Enter" && handleSendMessage()}
+                onKeyPress={(e) => e.key === "Enter" && !chatMutation.isLoading && handleSendMessage()}
+                disabled={chatMutation.isLoading}
                 className="flex-1"
               />
-              <Button onClick={handleSendMessage} disabled={!message.trim()}>
-                <Send className="h-4 w-4" />
+              <Button 
+                onClick={handleSendMessage} 
+                disabled={!message.trim() || chatMutation.isLoading}
+              >
+                {chatMutation.isLoading ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Send className="h-4 w-4" />
+                )}
               </Button>
             </div>
             {selectedMaterialIds.length > 0 && (
