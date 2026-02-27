@@ -1251,6 +1251,49 @@ ${context}
 // ==================== 對話紀錄管理 ====================
 
 export const materialConversationRouter = router({
+  // 獲取近期學習的老師（用戶自己的近期對話記錄）
+  getRecentTeachers: protectedProcedure
+    .input(z.object({ limit: z.number().optional().default(3) }).optional())
+    .query(async ({ input, ctx }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+
+      const limit = input?.limit ?? 3;
+
+      // 查詢該用戶最近使用過的老師（去重，取最新的）
+      const recentConvs = await db
+        .select({
+          lectureTeacherId: materialConversations.lectureTeacherId,
+          lastUsedAt: sql<string>`MAX(${materialConversations.createdAt})`,
+        })
+        .from(materialConversations)
+        .where(eq(materialConversations.userId, ctx.user.id))
+        .groupBy(materialConversations.lectureTeacherId)
+        .orderBy(desc(sql`MAX(${materialConversations.createdAt})`))
+        .limit(limit);
+
+      if (recentConvs.length === 0) return [];
+
+      // 取得老師詳細資訊
+      const teacherIds = recentConvs.map(r => r.lectureTeacherId);
+      const teacherList = await db
+        .select()
+        .from(lectureTeachers)
+        .where(inArray(lectureTeachers.id, teacherIds));
+
+      // 合併資料，保持最近使用順序
+      return recentConvs.map(conv => {
+        const teacher = teacherList.find(t => t.id === conv.lectureTeacherId);
+        return {
+          teacherId: conv.lectureTeacherId,
+          lastUsedAt: conv.lastUsedAt,
+          teacherName: teacher?.name || '未知老師',
+          teacherDescription: teacher?.description || '',
+          teacherAvatar: teacher?.avatarUrl || null,
+        };
+      });
+    }),
+
   // 獲取對話紀錄列表（管理員）
   list: protectedProcedure
     .input(z.object({

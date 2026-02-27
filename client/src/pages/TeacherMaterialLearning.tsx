@@ -5,7 +5,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { BookOpen, GraduationCap, FileText, ArrowRight, Loader2, Search, Filter } from "lucide-react";
+import { BookOpen, GraduationCap, FileText, ArrowRight, Loader2, Search, Filter, Clock, ChevronRight } from "lucide-react";
 
 
 export default function TeacherMaterialLearning() {
@@ -18,6 +18,8 @@ export default function TeacherMaterialLearning() {
   // 獲取所有老師和類科
   const { data: teachers, isLoading: teachersLoading } = trpc.lectureTeachers.list.useQuery();
   const { data: subjects, isLoading: subjectsLoading } = trpc.subjects.list.useQuery();
+  // 獲取近期學習記錄
+  const { data: recentTeachers } = trpc.materialConversations.getRecentTeachers.useQuery({ limit: 3 });
 
   // 篩選老師列表
   const filteredTeachers = useMemo(() => {
@@ -65,6 +67,37 @@ export default function TeacherMaterialLearning() {
           選擇老師和教材，開始對話式學習之旅
         </p>
       </div>
+
+      {/* 近期學習區塊 */}
+      {recentTeachers && recentTeachers.length > 0 && (
+        <div className="mb-6">
+          <div className="flex items-center gap-2 mb-3">
+            <Clock className="h-5 w-5 text-orange-500" />
+            <h2 className="text-lg font-semibold">近期學習</h2>
+            <span className="text-sm text-muted-foreground">點擊可直接進入</span>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            {recentTeachers.map((item) => (
+              <button
+                key={item.teacherId}
+                onClick={() => setLocation(`/teacher-learning-zone/${item.teacherId}`)}
+                className="flex items-center gap-3 p-4 bg-white border-2 border-orange-100 hover:border-orange-400 hover:bg-orange-50 rounded-xl transition-all text-left group shadow-sm"
+              >
+                <div className="flex-shrink-0 w-10 h-10 bg-orange-100 rounded-full flex items-center justify-center">
+                  <BookOpen className="h-5 w-5 text-orange-600" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="font-semibold text-gray-900 truncate">{item.teacherName}</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    {new Date(item.lastUsedAt).toLocaleDateString('zh-TW', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                  </p>
+                </div>
+                <ChevronRight className="h-4 w-4 text-orange-400 group-hover:translate-x-1 transition-transform flex-shrink-0" />
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       <Card>
         <CardHeader>
