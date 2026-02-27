@@ -1317,7 +1317,17 @@ export const materialConversationRouter = router({
         query = query.where(and(...conditions)) as any;
       }
 
-      const conversations = await query;
+      const rawConversations = await query;
+
+      // Parse sources from JSON string to array for each conversation
+      const conversations = rawConversations.map(conv => ({
+        ...conv,
+        sources: (() => {
+          if (!conv.sources) return [];
+          if (Array.isArray(conv.sources)) return conv.sources;
+          try { return JSON.parse(conv.sources as string); } catch { return []; }
+        })(),
+      }));
 
       return {
         conversations,
@@ -1349,7 +1359,15 @@ export const materialConversationRouter = router({
         throw new TRPCError({ code: 'NOT_FOUND', message: '對話紀錄不存在' });
       }
 
-      return conversation;
+      // Parse sources from JSON string to array
+      return {
+        ...conversation,
+        sources: (() => {
+          if (!conversation.sources) return [];
+          if (Array.isArray(conversation.sources)) return conversation.sources;
+          try { return JSON.parse(conversation.sources as string); } catch { return []; }
+        })(),
+      };
     }),
 
   // 獲取統計資訊

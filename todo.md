@@ -248,3 +248,9 @@
 - [x] 前端：偵測到小測驗訊息時，渲染成互動式選項按鈕（A/B/C/D）
 - [x] 前端：學生選完所有題目後出現「提交答案」按鈕
 - [x] 前端：提交後顯示每題對錯與詳細解析，並顯示總分
+
+## 🐛 MaterialConversationManagement sources.map 錯誤（2026-02-27）
+
+- [x] 找出 sources 欄位資料格式問題（儲存為 JSON 字串，前端直接 .map() 導致錯誤）
+- [x] 修復後端：getById 和 list 查詢對 sources 做 JSON.parse，確保始終回傳陣列
+- [x] 前端已有防護（sources && sources.length > 0），主要修復在後端
