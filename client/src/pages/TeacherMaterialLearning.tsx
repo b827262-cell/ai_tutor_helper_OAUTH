@@ -15,13 +15,13 @@ export default function TeacherMaterialLearning() {
   const [selectedMaterialId, setSelectedMaterialId] = useState<number | null>(null);
 
   // 獲取所有老師
-  const { data: teachers, isLoading: teachersLoading } = trpc.lectureTeacher.list.useQuery();
+  const { data: teachers, isLoading: teachersLoading } = trpc.lectureTeachers.list.useQuery();
   
   // 獲取所有類科
-  const { data: subjects, isLoading: subjectsLoading } = trpc.subject.list.useQuery();
+  const { data: subjects, isLoading: subjectsLoading } = trpc.subjects.list.useQuery();
   
   // 獲取講義列表（根據老師和類科篩選）
-  const { data: materials, isLoading: materialsLoading } = trpc.teacherMaterial.list.useQuery(
+  const { data: materials, isLoading: materialsLoading } = trpc.teacherMaterials.list.useQuery(
     {
       teacherId: selectedTeacherId || undefined,
       subjectId: selectedSubjectId || undefined,
