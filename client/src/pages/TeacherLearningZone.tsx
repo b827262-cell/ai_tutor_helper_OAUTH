@@ -71,17 +71,43 @@ export default function TeacherLearningZone() {
     }
   };
 
+  // AI 對話 mutation
+  const chatMutation = trpc.materialContents.chat.useMutation();
+
   // 發送訊息
   const handleSendMessage = async () => {
-    if (!message.trim()) return;
+    if (!message.trim() || !teacherId) return;
 
-    // TODO: 實作 AI 對話功能
+    const userMessage = message;
+    setMessage("");
+
+    // 添加用戶訊息到對話歷史
     setChatHistory((prev) => [
       ...prev,
-      { role: "user", content: message },
-      { role: "assistant", content: "此功能正在開發中..." }
+      { role: "user", content: userMessage }
     ]);
-    setMessage("");
+
+    try {
+      // 調用 AI 對話 API
+      const response = await chatMutation.mutateAsync({
+        teacherId,
+        materialIds: selectedMaterialIds.length > 0 ? selectedMaterialIds : undefined,
+        question: userMessage,
+        conversationHistory: chatHistory,
+      });
+
+      // 添加 AI 回答到對話歷史
+      setChatHistory((prev) => [
+        ...prev,
+        { role: "assistant", content: response.answer }
+      ]);
+    } catch (error) {
+      console.error('對話錯誤:', error);
+      setChatHistory((prev) => [
+        ...prev,
+        { role: "assistant", content: "抱歉，發生錯誤，請稍後再試。" }
+      ]);
+    }
   };
 
   if (teacherLoading) {

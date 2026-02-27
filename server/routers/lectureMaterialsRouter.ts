@@ -525,6 +525,143 @@ export const materialContentsRouter = router({
       
       return contents;
     }),
+
+  // AI 對話（根據教材範圍回答問題）
+  chat: publicProcedure
+    .input(z.object({
+      teacherId: z.number(),
+      materialIds: z.array(z.number()).optional(), // 如果為空，搜尋該老師的所有教材
+      question: z.string().min(1),
+      conversationHistory: z.array(z.object({
+        role: z.enum(['user', 'assistant']),
+        content: z.string(),
+      })).optional(),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+
+      // 1. 獲取老師資訊
+      const [teacher] = await db.select().from(lectureTeachers).where(eq(lectureTeachers.id, input.teacherId));
+      if (!teacher) {
+        throw new TRPCError({ code: 'NOT_FOUND', message: '找不到該老師' });
+      }
+
+      // 2. 獲取教材列表
+      let materials;
+      if (input.materialIds && input.materialIds.length > 0) {
+        materials = await db
+          .select()
+          .from(teacherMaterials)
+          .where(
+            and(
+              eq(teacherMaterials.lectureTeacherId, input.teacherId),
+              inArray(teacherMaterials.id, input.materialIds)
+            )
+          );
+      } else {
+        materials = await db
+          .select()
+          .from(teacherMaterials)
+          .where(eq(teacherMaterials.lectureTeacherId, input.teacherId));
+      }
+
+      if (materials.length === 0) {
+        throw new TRPCError({ code: 'NOT_FOUND', message: '找不到相關教材' });
+      }
+
+      // 3. 搜尋相關章節（使用關鍵字搜尋）
+      const materialIds = materials.map(m => m.id);
+      const keywords = input.question
+        .toLowerCase()
+        .split(/[\s,、。，？！]+/)
+        .filter(k => k.length > 1);
+
+      const allContents = await db
+        .select()
+        .from(materialContents)
+        .where(inArray(materialContents.materialId, materialIds));
+
+      // 簡單的關鍵字匹配
+      const matchedContents = allContents.filter(content => {
+        const contentLower = content.content.toLowerCase();
+        return keywords.some(keyword => contentLower.includes(keyword));
+      });
+
+      // 計算相關性分數
+      const scored = matchedContents.map(content => {
+        const contentLower = content.content.toLowerCase();
+        const score = keywords.reduce((sum, keyword) => {
+          const matches = (contentLower.match(new RegExp(keyword, 'g')) || []).length;
+          return sum + matches;
+        }, 0);
+        return { ...content, score };
+      });
+
+      // 排序並限制數量（取前 5 個最相關的章節）
+      const topContents = scored.sort((a, b) => b.score - a.score).slice(0, 5);
+
+      // 4. 構建上下文
+      const context = topContents.map((content, index) => {
+        const material = materials.find(m => m.id === content.materialId);
+        return `【來源 ${index + 1}】
+教材：${material?.title || '未知'}
+章節：${content.chapterTitle}
+內容：
+${content.content}
+`;
+      }).join('\n---\n\n');
+
+      // 5. 調用 LLM
+      const { invokeLLM } = await import('../_core/llm');
+      
+      const messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }> = [
+        {
+          role: 'system',
+          content: `你是 ${teacher.name} 老師的 AI 助教，專門幫助學生學習老師的教材內容。
+
+請根據以下教材內容回答學生的問題：
+
+${context}
+
+回答時請注意：
+1. 只使用上述教材內容來回答，不要編造資訊
+2. 如果教材中沒有相關內容，請誠實告知學生
+3. 回答後請標註來源（例如：「根據《第二回講義》的 Chapter-16...」）
+4. 使用引導式教學，鼓勵學生思考，不要直接給出答案`,
+        },
+      ];
+
+      // 添加對話歷史
+      if (input.conversationHistory) {
+        messages.push(...input.conversationHistory.map(msg => ({
+          role: msg.role === 'user' ? 'user' as const : 'assistant' as const,
+          content: msg.content,
+        })));
+      }
+
+      // 添加當前問題
+      messages.push({
+        role: 'user',
+        content: input.question,
+      });
+
+      const response = await invokeLLM({ messages });
+      const answer = response.choices[0]?.message?.content || '抱歉，我無法回答這個問題。';
+
+      // 6. 返回結果（包含來源章節）
+      return {
+        answer,
+        sources: topContents.map(content => {
+          const material = materials.find(m => m.id === content.materialId);
+          return {
+            materialTitle: material?.title || '未知',
+            chapterTitle: content.chapterTitle,
+            content: content.content.substring(0, 200) + '...', // 只返回前 200 字
+          };
+        }),
+      };
+    }),
 });
 
 // ==================== 輔助函數 ====================
