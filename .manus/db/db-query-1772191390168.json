@@ -1,0 +1,25 @@
+{
+  "query": "SELECT context_type, context_id, COUNT(*) as count \nFROM qa_cache \nWHERE category = 'learning_material' \nGROUP BY context_type, context_id \nLIMIT 10;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT context_type, context_id, COUNT(*) as count \nFROM qa_cache \nWHERE category = 'learning_material' \nGROUP BY context_type, context_id \nLIMIT 10;",
+  "rows": [
+    {
+      "context_type": "material_id",
+      "context_id": "30001",
+      "count": "30"
+    },
+    {
+      "context_type": "teacher_id",
+      "context_id": "1",
+      "count": "30"
+    },
+    {
+      "context_type": "learning_material",
+      "context_id": "NULL",
+      "count": "13"
+    }
+  ],
+  "messages": [],
+  "stdout": "context_type\tcontext_id\tcount\nmaterial_id\t30001\t30\nteacher_id\t1\t30\nlearning_material\tNULL\t13\n",
+  "stderr": "",
+  "execution_time_ms": 1623
+}

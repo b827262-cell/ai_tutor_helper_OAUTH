@@ -580,6 +580,29 @@ export const teacherMaterialRouter = router({
       return results.filter(r => r !== null);
     }),
 
+  // 查詢教材的常見問題數量
+  getFAQCount: publicProcedure
+    .input(z.object({
+      materialId: z.number(),
+    }))
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) return 0;
+
+      const result = await db
+        .select({ count: sql<number>`count(*)` })
+        .from(qaCache)
+        .where(
+          and(
+            eq(qaCache.category, 'learning_material'),
+            eq(qaCache.contextType, 'material_id'),
+            eq(qaCache.contextId, input.materialId.toString())
+          )
+        );
+
+      return result[0]?.count || 0;
+    }),
+
   // 手動生成常見問題
   generateFAQs: protectedProcedure
     .input(z.object({

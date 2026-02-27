@@ -14,6 +14,31 @@ import { Plus, Pencil, Trash2, Upload, FileText, Eye, Sparkles } from "lucide-re
 import { useLocation } from "wouter";
 import { Checkbox } from "@/components/ui/checkbox";
 
+// FAQ Status Cell Component
+function FAQStatusCell({ materialId }: { materialId: number }) {
+  const { data: faqCount } = trpc.teacherMaterials.getFAQCount.useQuery({ materialId });
+  
+  if (faqCount === undefined) {
+    return <span className="text-muted-foreground text-sm">加載中...</span>;
+  }
+  
+  if (faqCount === 0) {
+    return (
+      <div className="flex items-center gap-1">
+        <span className="text-amber-500">⚠️</span>
+        <span className="text-sm text-muted-foreground">未生成</span>
+      </div>
+    );
+  }
+  
+  return (
+    <div className="flex items-center gap-1">
+      <span className="text-green-500">✅</span>
+      <span className="text-sm font-medium">{faqCount} 則</span>
+    </div>
+  );
+}
+
 export default function LectureMaterialsManagement() {
   const [activeTab, setActiveTab] = useState("subjects");
 
@@ -563,6 +588,7 @@ function MaterialsTab() {
               <TableHead>類科</TableHead>
               <TableHead>分段數</TableHead>
               <TableHead>狀態</TableHead>
+              <TableHead>常見問題</TableHead>
               <TableHead>上傳時間</TableHead>
               <TableHead className="text-right">操作</TableHead>
             </TableRow>
@@ -609,6 +635,9 @@ function MaterialsTab() {
                   <Badge variant={material.isProcessed ? "default" : "secondary"}>
                     {material.isProcessed ? "已處理" : "處理中"}
                   </Badge>
+                </TableCell>
+                <TableCell>
+                  <FAQStatusCell materialId={material.id} />
                 </TableCell>
                 <TableCell>{new Date(material.createdAt).toLocaleDateString()}</TableCell>
                 <TableCell className="text-right">
