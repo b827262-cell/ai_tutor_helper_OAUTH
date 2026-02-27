@@ -324,7 +324,7 @@ export default function TeacherLearningZone() {
                 variant="outline"
                 size="sm"
                 className="justify-center text-xs h-8"
-                onClick={() => setMessage("來個小測驗：請根據講義內容出 3 道選擇題")}
+                onClick={() => setMessage(`來個小測驗：請根據${teacher?.name || '老師'}的${subjectName}教材出 3 道選擇題（每題附上正確答案與解析）`)}
               >
                 來個小測驗
               </Button>
@@ -332,7 +332,7 @@ export default function TeacherLearningZone() {
                 variant="outline"
                 size="sm"
                 className="justify-center text-xs h-8"
-                onClick={() => setMessage("舉個實例：請用實際案例說明這個概念")}
+                onClick={() => setMessage(`舉個實例：請根據${teacher?.name || '老師'}的${subjectName}教材，舉一個具體的實際案例說明這個概念`)}
               >
                 舉個實例
               </Button>
@@ -340,7 +340,7 @@ export default function TeacherLearningZone() {
                 variant="outline"
                 size="sm"
                 className="justify-center text-xs h-8"
-                onClick={() => setMessage("深入解釋：請詳細解釋這個概念的內涵")}
+                onClick={() => setMessage(`深入解釋：請根據${teacher?.name || '老師'}的${subjectName}教材，詳細解釋這個概念的內涵與重要性`)}
               >
                 深入解釋
               </Button>
@@ -348,7 +348,7 @@ export default function TeacherLearningZone() {
                 variant="outline"
                 size="sm"
                 className="justify-center text-xs h-8"
-                onClick={() => setMessage("相關概念：還有哪些相關的重要概念？")}
+                onClick={() => setMessage(`相關概念：根據${teacher?.name || '老師'}的${subjectName}教材，還有哪些與此相關的重要概念需要了解？`)}
               >
                 相關概念
               </Button>

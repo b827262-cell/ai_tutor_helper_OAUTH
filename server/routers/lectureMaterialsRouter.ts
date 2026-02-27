@@ -823,18 +823,23 @@ export const materialContentsRouter = router({
       // 4. 搜尋相關章節（使用簡單字串分割實現關鍵字提取）
       const materialIds = materials.map(m => m.id);
       
-      // 停用詞列表
-      const stopWords = new Set(['有', '哪些', '是什麼', '什麼', '如何', '怎麼', '為什麼', '單', '呢', '的', '了', '在', '與', '和', '或', '及', '是', '有哪些', '吧', '吗', '啊', '呢']);
+      // 停用詞列表（擴充版）
+      const stopWords = new Set([
+        '有', '哪些', '是什麼', '什麼', '如何', '怎麼', '為什麼', '單', '呢', '的', '了', '在', '與', '和', '或', '及', '是', '有哪些',
+        '吧', '吗', '啊', '呢', '請', '問', '我', '你', '他', '她', '就', '都', '也', '不', '了', '呢', '就', '要', '能', '會',
+        '可', '以', '對', '從', '到', '被', '讓', '一個', '這個', '那個', '對於', '關於', '根據'
+      ]);
       
-      // 簡單的中文關鍵字提取：將問題按 2-4 字的滑動窗口切割
+      // 改良的中文關鍵字提取：只保留純中文字組成的 2-4 字詞語
       const message = input.message.trim();
       const keywordSet = new Set<string>();
       
-      // 提取 2-4 字的子串作為關鍵字
+      // 提取 2-4 字的純中文子串作為關鍵字
       for (let len = 2; len <= 4; len++) {
         for (let i = 0; i <= message.length - len; i++) {
           const chunk = message.substring(i, i + len);
-          if (/[一-龥]{2,}/.test(chunk) && !stopWords.has(chunk)) {
+          // 只保留全部是中文字的片段（不含標點、英文、數字）
+          if (/^[\u4e00-\u9fa5]{2,4}$/.test(chunk) && !stopWords.has(chunk)) {
             keywordSet.add(chunk);
           }
         }
