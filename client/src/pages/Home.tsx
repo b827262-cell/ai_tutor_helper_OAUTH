@@ -163,7 +163,7 @@ export default function Home() {
             iBrain 智匯
           </h2>
           <p className="text-lg text-muted-foreground max-w-3xl mx-auto mb-4">
-            專注於大學以上高等教育的智能學習平台
+            您的24小時隨身助教，快速您解決80%的課業問題
           </p>
           <p className="text-base text-muted-foreground max-w-3xl mx-auto mb-8">
             匯聚豐沸知識庫與專業師資，整合智能科技、多元知識、高效學習與精準備考，打造您的大學以上高等教育學習中心。

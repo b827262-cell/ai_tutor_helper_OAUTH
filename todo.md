@@ -274,3 +274,10 @@
 - [x] 分析 TeacherLearningZone 對話框的 isLoading 狀態
 - [x] 設計「思考中」動畫：三個跳動圓點（不同深淺藍色）+ 「AI 思考中…」文字
 - [x] 整合進對話框，在 chatMutation.isPending 時顯示動畫，回覆到達後自動消失
+
+## 🆕 串流輸出 + 思考動畫優化（2026-02-27）
+
+- [ ] 後端：新增 /api/chat/stream 路由，支援 SSE 串流輸出 AI 回覆
+- [ ] 前端：使用 fetch + ReadableStream 接收串流，逐字更新對話框
+- [ ] 前端：思考動畫加入隨機提示文字輪播（正在搜尋教材…、整理知識點中…等）
+- [ ] 前端：chatMutation.isPending 或串流進行中時，自動捲動到底部
