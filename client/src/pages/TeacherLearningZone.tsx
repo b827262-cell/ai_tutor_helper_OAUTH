@@ -14,7 +14,8 @@ import {
   Loader2,
   ChevronRight,
   MessageCircle,
-  MessageSquare
+  MessageSquare,
+  ChevronLeft
 } from "lucide-react";
 
 export default function TeacherLearningZone() {
@@ -30,6 +31,7 @@ export default function TeacherLearningZone() {
     sources?: Array<{ materialTitle: string; chapterTitle: string; content: string }>;
   }>>([]);
   const [expandedMaterialIds, setExpandedMaterialIds] = useState<number[]>([]);
+  const [currentHotQuestionIndex, setCurrentHotQuestionIndex] = useState(0);
 
   // 獲取老師資訊
   const { data: teacher, isLoading: teacherLoading } = trpc.lectureTeachers.getById.useQuery(
@@ -268,26 +270,77 @@ export default function TeacherLearningZone() {
                   可先參考左邊的常見問題，或直接輸入您的問題。
                 </p>
 
-                {/* 熱門問題（TOP 4） */}
+                {/* 熱門問題輪播 */}
                 {faqData && faqData.topFAQs && faqData.topFAQs.length > 0 && (
                   <div className="w-full max-w-2xl">
                     <h3 className="text-sm font-semibold mb-3 text-left">🔥 熱門問題</h3>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-                      {faqData.topFAQs.map((faq) => (
+                    <div className="relative bg-gradient-to-r from-blue-50 to-indigo-50 rounded-lg p-6 border border-blue-200">
+                      {/* 左箭頭 */}
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="absolute left-2 top-1/2 -translate-y-1/2 h-8 w-8 rounded-full bg-white/80 hover:bg-white shadow-sm"
+                        onClick={() => {
+                          setCurrentHotQuestionIndex((prev) => 
+                            prev === 0 ? faqData.topFAQs.length - 1 : prev - 1
+                          );
+                        }}
+                        disabled={faqData.topFAQs.length <= 1}
+                      >
+                        <ChevronLeft className="h-4 w-4" />
+                      </Button>
+
+                      {/* 問題內容 */}
+                      <div className="px-10">
                         <Button
-                          key={faq.id}
-                          variant="outline"
-                          className="justify-start text-left h-auto py-3 px-4"
+                          variant="ghost"
+                          className="w-full justify-start text-left h-auto py-4 px-6 bg-white hover:bg-blue-50 rounded-lg shadow-sm border border-gray-200"
                           onClick={() => {
+                            const currentFaq = faqData.topFAQs[currentHotQuestionIndex];
                             setChatHistory([
-                              { role: "user", content: faq.question },
-                              { role: "assistant", content: faq.answer }
+                              { role: "user", content: currentFaq.question },
+                              { role: "assistant", content: currentFaq.answer }
                             ]);
                           }}
                         >
-                          {faq.question}
+                          <div className="flex flex-col items-start gap-2 w-full">
+                            <span className="text-xs font-semibold text-blue-600">Q{currentHotQuestionIndex + 1}</span>
+                            <span className="text-sm font-medium text-gray-900">
+                              {faqData.topFAQs[currentHotQuestionIndex].question}
+                            </span>
+                          </div>
                         </Button>
-                      ))}
+                      </div>
+
+                      {/* 右箭頭 */}
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="absolute right-2 top-1/2 -translate-y-1/2 h-8 w-8 rounded-full bg-white/80 hover:bg-white shadow-sm"
+                        onClick={() => {
+                          setCurrentHotQuestionIndex((prev) => 
+                            prev === faqData.topFAQs.length - 1 ? 0 : prev + 1
+                          );
+                        }}
+                        disabled={faqData.topFAQs.length <= 1}
+                      >
+                        <ChevronRight className="h-4 w-4" />
+                      </Button>
+
+                      {/* 頁碼指示器 */}
+                      <div className="flex justify-center gap-1 mt-4">
+                        {faqData.topFAQs.map((_, index) => (
+                          <button
+                            key={index}
+                            className={`h-2 rounded-full transition-all ${
+                              index === currentHotQuestionIndex 
+                                ? 'w-6 bg-blue-600' 
+                                : 'w-2 bg-gray-300 hover:bg-gray-400'
+                            }`}
+                            onClick={() => setCurrentHotQuestionIndex(index)}
+                          />
+                        ))}
+                      </div>
                     </div>
                   </div>
                 )}
