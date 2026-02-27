@@ -277,21 +277,20 @@ export default function TeacherLearningZone() {
           <ScrollArea className="flex-1 h-0 p-6">
             {chatHistory.length === 0 ? (
               <div className="flex flex-col items-center justify-center h-full text-center">
-                <MessageCircle className="h-12 w-12 text-gray-300 mb-3" />
-                <p className="text-sm text-muted-foreground mb-4 max-w-md">
+                <p className="text-base text-muted-foreground mb-6 max-w-md">
                   歡迎使用教材學習專區！可先參考左邊的常見問題，或直接輸入您的問題。
                 </p>
 
                 {/* 熱門問題輪播 */}
                 {faqData && faqData.topFAQs && faqData.topFAQs.length > 0 && (
                   <div className="w-full max-w-2xl space-y-3">
-                    <h3 className="text-xs font-semibold text-left text-gray-600">🔥 熱門問題</h3>
-                    <div className="relative bg-gradient-to-r from-blue-50 to-indigo-50 rounded-lg p-4 border border-blue-200">
+                    <h3 className="text-sm font-semibold text-left text-gray-700">🔥 熱門問題</h3>
+                    <div className="relative p-2">
                       {/* 左箭頭 */}
                       <Button
                         variant="ghost"
                         size="icon"
-                        className="absolute left-1 top-1/2 -translate-y-1/2 h-7 w-7 rounded-full bg-white/80 hover:bg-white shadow-sm z-10"
+                        className="absolute left-1 top-1/2 -translate-y-1/2 h-7 w-7 rounded-full bg-gray-100 hover:bg-gray-200 z-10"
                         onClick={() => {
                           setCurrentHotQuestionIndex((prev) => 
                             prev === 0 ? faqData.topFAQs.length - 1 : prev - 1
@@ -299,14 +298,14 @@ export default function TeacherLearningZone() {
                         }}
                         disabled={faqData.topFAQs.length <= 1}
                       >
-                        <ChevronLeft className="h-3 w-3" />
+                        <ChevronLeft className="h-4 w-4" />
                       </Button>
 
                       {/* 問題內容 */}
-                      <div className="px-8">
+                      <div className="px-10">
                         <Button
                           variant="ghost"
-                          className="w-full justify-start text-left h-auto py-2 px-4 bg-white hover:bg-blue-50 rounded-lg shadow-sm border border-gray-200"
+                          className="w-full justify-start text-left h-auto py-2 px-4 hover:bg-gray-50 rounded-lg border border-gray-200"
                           onClick={() => {
                             const currentFaq = faqData.topFAQs[currentHotQuestionIndex];
                             setChatHistory([
@@ -315,9 +314,9 @@ export default function TeacherLearningZone() {
                             ]);
                           }}
                         >
-                          <div className="flex flex-col items-start gap-1 w-full">
-                            <span className="text-xs font-semibold text-blue-600">Q{currentHotQuestionIndex + 1}</span>
-                            <span className="text-xs font-medium text-gray-900 line-clamp-2">
+                          <div className="flex items-center gap-2 w-full">
+                            <span className="text-sm font-semibold text-blue-600">Q{currentHotQuestionIndex + 1}</span>
+                            <span className="text-sm font-medium text-gray-900 line-clamp-1">
                               {faqData.topFAQs[currentHotQuestionIndex].question}
                             </span>
                           </div>
@@ -328,7 +327,7 @@ export default function TeacherLearningZone() {
                       <Button
                         variant="ghost"
                         size="icon"
-                        className="absolute right-1 top-1/2 -translate-y-1/2 h-7 w-7 rounded-full bg-white/80 hover:bg-white shadow-sm z-10"
+                        className="absolute right-1 top-1/2 -translate-y-1/2 h-7 w-7 rounded-full bg-gray-100 hover:bg-gray-200 z-10"
                         onClick={() => {
                           setCurrentHotQuestionIndex((prev) => 
                             prev === faqData.topFAQs.length - 1 ? 0 : prev + 1
@@ -336,7 +335,7 @@ export default function TeacherLearningZone() {
                         }}
                         disabled={faqData.topFAQs.length <= 1}
                       >
-                        <ChevronRight className="h-3 w-3" />
+                        <ChevronRight className="h-4 w-4" />
                       </Button>
 
                       {/* 頁碼指示器 */}
@@ -353,42 +352,6 @@ export default function TeacherLearningZone() {
                           />
                         ))}
                       </div>
-                    </div>
-
-                    {/* 快捷按鈕 */}
-                    <div className="grid grid-cols-2 gap-2">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="justify-start text-xs h-8"
-                        onClick={() => setMessage("📝 來個小測驗：請根據講義內容出 3 道選擇題")}
-                      >
-                        📝 來個小測驗
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="justify-start text-xs h-8"
-                        onClick={() => setMessage("💡 舉個實例：請用實際案例說明這個概念")}
-                      >
-                        💡 舉個實例
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="justify-start text-xs h-8"
-                        onClick={() => setMessage("🔍 深入解釋：請詳細解釋這個概念的內涵")}
-                      >
-                        🔍 深入解釋
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="justify-start text-xs h-8"
-                        onClick={() => setMessage("📊 相關概念：還有哪些相關的重要概念？")}
-                      >
-                        📊 相關概念
-                      </Button>
                     </div>
                   </div>
                 )}
@@ -429,7 +392,43 @@ export default function TeacherLearningZone() {
           </ScrollArea>
 
           {/* 輸入區 */}
-          <div className="border-t p-4 bg-gray-50">
+          <div className="border-t p-4 bg-gray-50 space-y-3">
+            {/* 快捷按鈕 */}
+            <div className="grid grid-cols-4 gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                className="justify-center text-xs h-8"
+                onClick={() => setMessage("來個小測驗：請根據講義內容出 3 道選擇題")}
+              >
+                來個小測驗
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                className="justify-center text-xs h-8"
+                onClick={() => setMessage("舉個實例：請用實際案例說明這個概念")}
+              >
+                舉個實例
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                className="justify-center text-xs h-8"
+                onClick={() => setMessage("深入解釋：請詳細解釋這個概念的內涵")}
+              >
+                深入解釋
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                className="justify-center text-xs h-8"
+                onClick={() => setMessage("相關概念：還有哪些相關的重要概念？")}
+              >
+                相關概念
+              </Button>
+            </div>
+
             <div className="flex gap-2">
               <Input
                 value={message}
