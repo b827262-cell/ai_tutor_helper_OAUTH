@@ -170,7 +170,7 @@ export default function StudentPortal() {
               <div className="w-12 h-12 rounded-full bg-purple-500/10 flex items-center justify-center mb-4">
                 <Scale className="w-6 h-6 text-purple-500" />
               </div>
-              <CardTitle>六法全書 - 法條查詢</CardTitle>
+              <CardTitle>六法全書</CardTitle>
               <CardDescription>
                 快速查詢法條內容、收藏重要法條、記錄學習筆記。支援六個核心法律科目的法條管理。
               </CardDescription>
