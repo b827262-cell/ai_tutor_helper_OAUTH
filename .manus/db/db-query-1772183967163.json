@@ -1,0 +1,9 @@
+{
+  "query": "UPDATE qa_cache \nSET context_type = 'teacher_id', context_id = '1'\nWHERE category = 'learning_material' \nAND context_type IS NULL \nAND id >= (SELECT MIN(id) FROM (SELECT id FROM qa_cache WHERE category = 'learning_material' AND context_type IS NULL ORDER BY id DESC LIMIT 30) AS temp);",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute UPDATE qa_cache \nSET context_type = 'teacher_id', context_id = '1'\nWHERE category = 'learning_material' \nAND context_type IS NULL \nAND id >= (SELECT MIN(id) FROM (SELECT id FROM qa_cache WHERE category = 'learning_material' AND context_type IS NULL ORDER BY id DESC LIMIT 30) AS temp);",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1503
+}

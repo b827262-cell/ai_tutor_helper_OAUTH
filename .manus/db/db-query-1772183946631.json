@@ -1,0 +1,99 @@
+{
+  "query": "SELECT id, question, category, context_type, context_id, hit_count \nFROM qa_cache \nWHERE category = 'learning_material'\nLIMIT 10;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, question, category, context_type, context_id, hit_count \nFROM qa_cache \nWHERE category = 'learning_material'\nLIMIT 10;",
+  "rows": [
+    {
+      "id": "150002",
+      "question": "請給我答案",
+      "category": "learning_material",
+      "context_type": "learning_material",
+      "context_id": "NULL",
+      "hit_count": "0"
+    },
+    {
+      "id": "150003",
+      "question": "請幫我分析這道題目，我的答案是不正確，請提供學習建議和解題思路。",
+      "category": "learning_material",
+      "context_type": "learning_material",
+      "context_id": "NULL",
+      "hit_count": "0"
+    },
+    {
+      "id": "150006",
+      "question": "指令 2我不會",
+      "category": "learning_material",
+      "context_type": "learning_material",
+      "context_id": "NULL",
+      "hit_count": "0"
+    },
+    {
+      "id": "150007",
+      "question": "成功",
+      "category": "learning_material",
+      "context_type": "learning_material",
+      "context_id": "NULL",
+      "hit_count": "0"
+    },
+    {
+      "id": "150008",
+      "question": "失敗",
+      "category": "learning_material",
+      "context_type": "learning_material",
+      "context_id": "NULL",
+      "hit_count": "1"
+    },
+    {
+      "id": "150009",
+      "question": "not null",
+      "category": "learning_material",
+      "context_type": "learning_material",
+      "context_id": "NULL",
+      "hit_count": "0"
+    },
+    {
+      "id": "150010",
+      "question": "不是問我指令3嗎",
+      "category": "learning_material",
+      "context_type": "learning_material",
+      "context_id": "NULL",
+      "hit_count": "0"
+    }
+  ],
+  "messages": [
+    "150001\t",
+    "圖片內容：-在某圖書館所建立的關聯式資料庫系統中,定義了BOOK 表格和 BORROWER 兩個表格,前",
+    "者記錄館中每本藏書的基本資料,包含國際標準書號(ISBN)、書名(Title)、作者(Author)",
+    "和價錢(Price);後者表示借閱資料,包含借書者編號(No)、書號(ISBN)和借閱日期",
+    "(Date)。各表格屬性如下所示,其中除了屬性 Price 為數值型態,其餘屬性皆為字串型態,",
+    "而主鍵則以底線標註:",
+    "BOOK (ISBN, Title, Author, Price)",
+    "BORROWER (No, ISBN, Date)",
+    "請撰寫 SQL 查詢句,分別回答下列各子題:(每小題10分,共30分)",
+    "(一)輸出價錢超過200元書籍的ISBN。",
+    "(二)找出編號「B01」之借書者,其所有借過書籍的書名。",
+    "(三)找出每個借書者(以屬性No代表)所借閱的書籍總數。\tlearning_material\tlearning_material\tNULL\t0",
+    "150004\t",
+    "圖片內容：假設我們在資料庫系統中以下述指令定義BOOK表格:",
+    "create table Book (",
+    "    ID          char(5),",
+    "    Title       varchar(20) not null,",
+    "    Author      varchar(20),",
+    "    Price       numeric(8, 2),",
+    "    primary key (ID));",
+    "接著依序執行下列指令:",
+    "高",
+    "● 指令1:insert into BOOK values ('11111', 'Sky', 'John', 60000);",
+    "● 指令2:insert into BOOK values ('11211', null, 'John', 80000);",
+    "● 指令3:insert into BOOK values ('11111', 'Ocean', 'John', 10000);",
+    "● 指令4:insert into BOOK values ('11411', 'Ocean', 'Mary', null);",
+    "請依序判斷每個指令能否順利執行。若能順利執行,請說明該指令對資料庫的影響(如新增或",
+    "刪除特定資料表的內容);若不能順利執行,請詳細說明原因(如違反某種特定的限制)。最",
+    "後並列出執行四個指令後BOOK表格的內容。(25分)\tlearning_material\tlearning_material\tNULL\t1",
+    "150005\t指令 1：成功執行",
+    "o 原因：所有欄位皆符合格式，且主鍵 '11111' 尚未存在於表格中。",
+    "o 影響：在 BOOK 表中新增了一筆資料：('11111', 'Sky', 'John', 60000)。\tlearning_material\tlearning_material\tNULL\t0"
+  ],
+  "stdout": "id\tquestion\tcategory\tcontext_type\tcontext_id\thit_count\n150001\t\n\n圖片內容：-在某圖書館所建立的關聯式資料庫系統中,定義了BOOK 表格和 BORROWER 兩個表格,前\n者記錄館中每本藏書的基本資料,包含國際標準書號(ISBN)、書名(Title)、作者(Author)\n和價錢(Price);後者表示借閱資料,包含借書者編號(No)、書號(ISBN)和借閱日期\n(Date)。各表格屬性如下所示,其中除了屬性 Price 為數值型態,其餘屬性皆為字串型態,\n而主鍵則以底線標註:\nBOOK (ISBN, Title, Author, Price)\nBORROWER (No, ISBN, Date)\n請撰寫 SQL 查詢句,分別回答下列各子題:(每小題10分,共30分)\n(一)輸出價錢超過200元書籍的ISBN。\n(二)找出編號「B01」之借書者,其所有借過書籍的書名。\n(三)找出每個借書者(以屬性No代表)所借閱的書籍總數。\tlearning_material\tlearning_material\tNULL\t0\n150002\t請給我答案\tlearning_material\tlearning_material\tNULL\t0\n150003\t請幫我分析這道題目，我的答案是不正確，請提供學習建議和解題思路。\tlearning_material\tlearning_material\tNULL\t0\n150004\t\n\n圖片內容：假設我們在資料庫系統中以下述指令定義BOOK表格:\ncreate table Book (\n    ID          char(5),\n    Title       varchar(20) not null,\n    Author      varchar(20),\n    Price       numeric(8, 2),\n    primary key (ID));\n接著依序執行下列指令:\n高\n● 指令1:insert into BOOK values ('11111', 'Sky', 'John', 60000);\n● 指令2:insert into BOOK values ('11211', null, 'John', 80000);\n● 指令3:insert into BOOK values ('11111', 'Ocean', 'John', 10000);\n● 指令4:insert into BOOK values ('11411', 'Ocean', 'Mary', null);\n請依序判斷每個指令能否順利執行。若能順利執行,請說明該指令對資料庫的影響(如新增或\n刪除特定資料表的內容);若不能順利執行,請詳細說明原因(如違反某種特定的限制)。最\n後並列出執行四個指令後BOOK表格的內容。(25分)\tlearning_material\tlearning_material\tNULL\t1\n150005\t指令 1：成功執行\no 原因：所有欄位皆符合格式，且主鍵 '11111' 尚未存在於表格中。\no 影響：在 BOOK 表中新增了一筆資料：('11111', 'Sky', 'John', 60000)。\tlearning_material\tlearning_material\tNULL\t0\n150006\t指令 2我不會\tlearning_material\tlearning_material\tNULL\t0\n150007\t成功\tlearning_material\tlearning_material\tNULL\t0\n150008\t失敗\tlearning_material\tlearning_material\tNULL\t1\n150009\tnot null\tlearning_material\tlearning_material\tNULL\t0\n150010\t不是問我指令3嗎\tlearning_material\tlearning_material\tNULL\t0\n",
+  "stderr": "",
+  "execution_time_ms": 1578
+}

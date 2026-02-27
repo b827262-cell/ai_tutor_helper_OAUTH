@@ -160,7 +160,7 @@ export default function TeacherLearningZone() {
         <div className="flex items-center gap-3">
           <BookOpen className="h-6 w-6 text-blue-600" />
           <div>
-            <h1 className="text-2xl font-bold">{teacher.name} - 學習專區</h1>
+            <h1 className="text-2xl font-bold">管理學({teacher.name}) - 學習專區</h1>
             {teacher.description && (
               <p className="text-sm text-muted-foreground">{teacher.description}</p>
             )}
@@ -171,11 +171,11 @@ export default function TeacherLearningZone() {
       {/* 主要內容區（左右分欄） */}
       <div className="flex-1 flex overflow-hidden">
         {/* 左側：常見問題列表 */}
-        <div className="w-80 border-r bg-gray-50 flex flex-col">
+        <div className="w-80 border-r bg-gray-50 flex flex-col overflow-hidden">
           <div className="p-4">
             <h2 className="text-lg font-semibold flex items-center gap-2">
               <MessageSquare className="h-5 w-5 text-blue-600" />
-              初學者常見問題
+              常見問題
             </h2>
             <p className="text-xs text-muted-foreground mt-1">
               點擊問題快速獲得答案
@@ -183,7 +183,7 @@ export default function TeacherLearningZone() {
           </div>
 
           {/* 常見問題列表 */}
-          <ScrollArea className="flex-1 px-4">
+          <ScrollArea className="flex-1 h-0 px-4">
             {faqsLoading ? (
               <div className="flex items-center justify-center py-8">
                 <Loader2 className="h-6 w-6 animate-spin text-blue-600" />
@@ -231,13 +231,13 @@ export default function TeacherLearningZone() {
         {/* 右側：對話區 */}
         <div className="flex-1 flex flex-col bg-white">
           {/* 對話記錄 */}
-          <ScrollArea className="flex-1 p-6">
+          <ScrollArea className="flex-1 h-0 p-6">
             {chatHistory.length === 0 ? (
               <div className="flex flex-col items-center justify-center h-full text-center">
                 <MessageCircle className="h-16 w-16 text-gray-300 mb-4" />
                 <p className="text-muted-foreground mb-6 max-w-md">
-                  選擇左側的教材後，您可以針對教材內容提問。<br />
-                  如果不選擇教材，AI 將搜尋所有教材內容。
+                  歡迎使用教材學習專區！<br />
+                  可先參考左邊的常見問題，或直接輸入您的問題。
                 </p>
 
                 {/* 熱門問題（隨機 4 則） */}

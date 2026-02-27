@@ -1,0 +1,22 @@
+{
+  "query": "SELECT id, title FROM teacher_materials ORDER BY id;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, title FROM teacher_materials ORDER BY id;",
+  "rows": [
+    {
+      "id": "3",
+      "title": "115第一回"
+    },
+    {
+      "id": "4",
+      "title": "115第二回"
+    },
+    {
+      "id": "30001",
+      "title": "1_講義_第一章 民法的基本觀念"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttitle\n3\t115第一回\n4\t115第二回\n30001\t1_講義_第一章 民法的基本觀念\n",
+  "stderr": "",
+  "execution_time_ms": 1601
+}

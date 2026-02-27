@@ -1,0 +1,13 @@
+{
+  "query": "SELECT COUNT(*) as total\nFROM qa_cache \nWHERE category = 'learning_material'\nAND context_type = 'teacher_id'\nAND context_id = '1';",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT COUNT(*) as total\nFROM qa_cache \nWHERE category = 'learning_material'\nAND context_type = 'teacher_id'\nAND context_id = '1';",
+  "rows": [
+    {
+      "total": "30"
+    }
+  ],
+  "messages": [],
+  "stdout": "total\n30\n",
+  "stderr": "",
+  "execution_time_ms": 1541
+}

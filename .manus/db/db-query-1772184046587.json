@@ -1,0 +1,15 @@
+{
+  "query": "SELECT MAX(id) as max_id, MIN(id) as min_id, COUNT(*) as total \nFROM qa_cache;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT MAX(id) as max_id, MIN(id) as min_id, COUNT(*) as total \nFROM qa_cache;",
+  "rows": [
+    {
+      "max_id": "240030",
+      "min_id": "90005",
+      "total": "127"
+    }
+  ],
+  "messages": [],
+  "stdout": "max_id\tmin_id\ttotal\n240030\t90005\t127\n",
+  "stderr": "",
+  "execution_time_ms": 1538
+}

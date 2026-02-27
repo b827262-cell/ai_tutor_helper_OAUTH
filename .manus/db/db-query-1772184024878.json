@@ -1,0 +1,19 @@
+{
+  "query": "SELECT id FROM qa_cache WHERE question IN ('什麼是管理？', '管理的四大功能是什麼？', 'Peter Drucker 對管理的看法是什麼？') ORDER BY id;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id FROM qa_cache WHERE question IN ('什麼是管理？', '管理的四大功能是什麼？', 'Peter Drucker 對管理的看法是什麼？') ORDER BY id;",
+  "rows": [
+    {
+      "id": "240001"
+    },
+    {
+      "id": "240002"
+    },
+    {
+      "id": "240003"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\n240001\n240002\n240003\n",
+  "stderr": "",
+  "execution_time_ms": 1552
+}

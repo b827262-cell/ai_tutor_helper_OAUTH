@@ -13,6 +13,7 @@ import {
 } from "../../drizzle/schema";
 import { eq, and, desc, like, inArray, sql } from "drizzle-orm";
 import { cleanContent, parseChapters, extractSummary } from "../utils/textParser";
+import { generateFAQsForMaterial } from "../utils/faqGenerator";
 
 // ==================== 類科管理 ====================
 
@@ -376,6 +377,15 @@ export const teacherMaterialRouter = router({
           isProcessed: 1,
         }).where(eq(teacherMaterials.id, materialId));
 
+        // 6. 自動生成常見問題（30 則）
+        try {
+          const faqResult = await generateFAQsForMaterial(materialId, input.teacherId, 30);
+          console.log(`教材 ${material.title} 生成常見問題:`, faqResult);
+        } catch (error) {
+          console.error(`教材 ${material.title} 生成常見問題失敗:`, error);
+          // 不阻斷主流程，只記錄錯誤
+        }
+
         results.push({ 
           id: materialId, 
           title: material.title, 
@@ -568,6 +578,52 @@ export const teacherMaterialRouter = router({
       }));
 
       return results.filter(r => r !== null);
+    }),
+
+  // 手動生成常見問題
+  generateFAQs: protectedProcedure
+    .input(z.object({
+      materialId: z.number(),
+      questionCount: z.number().optional().default(30),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      if (ctx.user.role !== 'admin') {
+        throw new TRPCError({ code: 'FORBIDDEN', message: '只有管理員可以生成常見問題' });
+      }
+
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+
+      // 獲取教材資訊
+      const [material] = await db
+        .select()
+        .from(teacherMaterials)
+        .where(eq(teacherMaterials.id, input.materialId))
+        .limit(1);
+
+      if (!material) {
+        throw new TRPCError({ code: 'NOT_FOUND', message: '找不到教材' });
+      }
+
+      // 調用生成函數
+      const result = await generateFAQsForMaterial(
+        input.materialId,
+        material.lectureTeacherId,
+        input.questionCount
+      );
+
+      if (!result.success) {
+        throw new TRPCError({ 
+          code: 'INTERNAL_SERVER_ERROR', 
+          message: `生成失敗：${result.error}` 
+        });
+      }
+
+      return { 
+        success: true, 
+        count: result.count,
+        message: `成功生成 ${result.count} 則常見問題` 
+      };
     }),
 });
 

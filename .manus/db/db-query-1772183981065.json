@@ -1,0 +1,220 @@
+{
+  "query": "SELECT id, LEFT(question, 50) as question_preview, category, context_type, context_id \nFROM qa_cache \nWHERE category = 'learning_material'\nORDER BY id DESC\nLIMIT 30;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, LEFT(question, 50) as question_preview, category, context_type, context_id \nFROM qa_cache \nWHERE category = 'learning_material'\nORDER BY id DESC\nLIMIT 30;",
+  "rows": [
+    {
+      "id": "240030",
+      "question_preview": "Gary Hamel 認為創新時代下的管理實務應具備哪些特質？",
+      "category": "learning_material",
+      "context_type": "teacher_id",
+      "context_id": "1"
+    },
+    {
+      "id": "240029",
+      "question_preview": "管理者的角色從過去到現在有什麼轉變？",
+      "category": "learning_material",
+      "context_type": "teacher_id",
+      "context_id": "1"
+    },
+    {
+      "id": "240028",
+      "question_preview": "當代管理面臨哪些改變與衝擊？",
+      "category": "learning_material",
+      "context_type": "teacher_id",
+      "context_id": "1"
+    },
+    {
+      "id": "240027",
+      "question_preview": "Peter Drucker 提出的 21 世紀管理挑戰有哪些？",
+      "category": "learning_material",
+      "context_type": "teacher_id",
+      "context_id": "1"
+    },
+    {
+      "id": "240026",
+      "question_preview": "環境不確定性有哪些構面？",
+      "category": "learning_material",
+      "context_type": "teacher_id",
+      "context_id": "1"
+    },
+    {
+      "id": "240025",
+      "question_preview": "什麼是開放系統和封閉系統？",
+      "category": "learning_material",
+      "context_type": "teacher_id",
+      "context_id": "1"
+    },
+    {
+      "id": "240024",
+      "question_preview": "什麼是環境管理？有哪些方法？",
+      "category": "learning_material",
+      "context_type": "teacher_id",
+      "context_id": "1"
+    },
+    {
+      "id": "240023",
+      "question_preview": "什麼是資源依賴理論？",
+      "category": "learning_material",
+      "context_type": "teacher_id",
+      "context_id": "1"
+    },
+    {
+      "id": "240022",
+      "question_preview": "什麼是制度理論？",
+      "category": "learning_material",
+      "context_type": "teacher_id",
+      "context_id": "1"
+    },
+    {
+      "id": "240021",
+      "question_preview": "什麼是利害關係人？",
+      "category": "learning_material",
+      "context_type": "teacher_id",
+      "context_id": "1"
+    },
+    {
+      "id": "240020",
+      "question_preview": "設定目標時需要注意什麼？",
+      "category": "learning_material",
+      "context_type": "teacher_id",
+      "context_id": "1"
+    },
+    {
+      "id": "240019",
+      "question_preview": "規劃有哪些常見的迷思？",
+      "category": "learning_material",
+      "context_type": "teacher_id",
+      "context_id": "1"
+    },
+    {
+      "id": "240018",
+      "question_preview": "Peter Drucker 如何分類機會？",
+      "category": "learning_material",
+      "context_type": "teacher_id",
+      "context_id": "1"
+    },
+    {
+      "id": "240017",
+      "question_preview": "什麼是 SWOT 分析？",
+      "category": "learning_material",
+      "context_type": "teacher_id",
+      "context_id": "1"
+    },
+    {
+      "id": "240016",
+      "question_preview": "Peter Drucker 對目標設定有什麼看法？",
+      "category": "learning_material",
+      "context_type": "teacher_id",
+      "context_id": "1"
+    },
+    {
+      "id": "240015",
+      "question_preview": "規劃的步驟有哪些？",
+      "category": "learning_material",
+      "context_type": "teacher_id",
+      "context_id": "1"
+    },
+    {
+      "id": "240014",
+      "question_preview": "如何界定企業的使命？",
+      "category": "learning_material",
+      "context_type": "teacher_id",
+      "context_id": "1"
+    },
+    {
+      "id": "240013",
+      "question_preview": "願景和使命有什麼不同？",
+      "category": "learning_material",
+      "context_type": "teacher_id",
+      "context_id": "1"
+    },
+    {
+      "id": "240012",
+      "question_preview": "規劃有哪些特性？",
+      "category": "learning_material",
+      "context_type": "teacher_id",
+      "context_id": "1"
+    },
+    {
+      "id": "240011",
+      "question_preview": "什麼是規劃？規劃的要素有哪些？",
+      "category": "learning_material",
+      "context_type": "teacher_id",
+      "context_id": "1"
+    },
+    {
+      "id": "240010",
+      "question_preview": "什麼是管理典範？",
+      "category": "learning_material",
+      "context_type": "teacher_id",
+      "context_id": "1"
+    },
+    {
+      "id": "240009",
+      "question_preview": "管理學是科學嗎？",
+      "category": "learning_material",
+      "context_type": "teacher_id",
+      "context_id": "1"
+    },
+    {
+      "id": "240008",
+      "question_preview": "什麼是知識工作者？",
+      "category": "learning_material",
+      "context_type": "teacher_id",
+      "context_id": "1"
+    },
+    {
+      "id": "240007",
+      "question_preview": "什麼是交易成本理論？",
+      "category": "learning_material",
+      "context_type": "teacher_id",
+      "context_id": "1"
+    },
+    {
+      "id": "240006",
+      "question_preview": "企業的本質是什麼？",
+      "category": "learning_material",
+      "context_type": "teacher_id",
+      "context_id": "1"
+    },
+    {
+      "id": "240005",
+      "question_preview": "什麼是組織？組織的組成要素有哪些？",
+      "category": "learning_material",
+      "context_type": "teacher_id",
+      "context_id": "1"
+    },
+    {
+      "id": "240004",
+      "question_preview": "管理者需要具備哪三種能力？",
+      "category": "learning_material",
+      "context_type": "teacher_id",
+      "context_id": "1"
+    },
+    {
+      "id": "240003",
+      "question_preview": "Peter Drucker 對管理的看法是什麼？",
+      "category": "learning_material",
+      "context_type": "teacher_id",
+      "context_id": "1"
+    },
+    {
+      "id": "240002",
+      "question_preview": "管理的四大功能是什麼？",
+      "category": "learning_material",
+      "context_type": "teacher_id",
+      "context_id": "1"
+    },
+    {
+      "id": "240001",
+      "question_preview": "什麼是管理？",
+      "category": "learning_material",
+      "context_type": "teacher_id",
+      "context_id": "1"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tquestion_preview\tcategory\tcontext_type\tcontext_id\n240030\tGary Hamel 認為創新時代下的管理實務應具備哪些特質？\tlearning_material\tteacher_id\t1\n240029\t管理者的角色從過去到現在有什麼轉變？\tlearning_material\tteacher_id\t1\n240028\t當代管理面臨哪些改變與衝擊？\tlearning_material\tteacher_id\t1\n240027\tPeter Drucker 提出的 21 世紀管理挑戰有哪些？\tlearning_material\tteacher_id\t1\n240026\t環境不確定性有哪些構面？\tlearning_material\tteacher_id\t1\n240025\t什麼是開放系統和封閉系統？\tlearning_material\tteacher_id\t1\n240024\t什麼是環境管理？有哪些方法？\tlearning_material\tteacher_id\t1\n240023\t什麼是資源依賴理論？\tlearning_material\tteacher_id\t1\n240022\t什麼是制度理論？\tlearning_material\tteacher_id\t1\n240021\t什麼是利害關係人？\tlearning_material\tteacher_id\t1\n240020\t設定目標時需要注意什麼？\tlearning_material\tteacher_id\t1\n240019\t規劃有哪些常見的迷思？\tlearning_material\tteacher_id\t1\n240018\tPeter Drucker 如何分類機會？\tlearning_material\tteacher_id\t1\n240017\t什麼是 SWOT 分析？\tlearning_material\tteacher_id\t1\n240016\tPeter Drucker 對目標設定有什麼看法？\tlearning_material\tteacher_id\t1\n240015\t規劃的步驟有哪些？\tlearning_material\tteacher_id\t1\n240014\t如何界定企業的使命？\tlearning_material\tteacher_id\t1\n240013\t願景和使命有什麼不同？\tlearning_material\tteacher_id\t1\n240012\t規劃有哪些特性？\tlearning_material\tteacher_id\t1\n240011\t什麼是規劃？規劃的要素有哪些？\tlearning_material\tteacher_id\t1\n240010\t什麼是管理典範？\tlearning_material\tteacher_id\t1\n240009\t管理學是科學嗎？\tlearning_material\tteacher_id\t1\n240008\t什麼是知識工作者？\tlearning_material\tteacher_id\t1\n240007\t什麼是交易成本理論？\tlearning_material\tteacher_id\t1\n240006\t企業的本質是什麼？\tlearning_material\tteacher_id\t1\n240005\t什麼是組織？組織的組成要素有哪些？\tlearning_material\tteacher_id\t1\n240004\t管理者需要具備哪三種能力？\tlearning_material\tteacher_id\t1\n240003\tPeter Drucker 對管理的看法是什麼？\tlearning_material\tteacher_id\t1\n240002\t管理的四大功能是什麼？\tlearning_material\tteacher_id\t1\n240001\t什麼是管理？\tlearning_material\tteacher_id\t1\n",
+  "stderr": "",
+  "execution_time_ms": 1519
+}

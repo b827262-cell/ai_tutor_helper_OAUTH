@@ -163,6 +163,7 @@ function Router() {
       <Route path="/admin/lecture-materials" component={LectureMaterialsManagement} />
       <Route path="/admin/material-content/:id" component={MaterialContentView} />
       <Route path="/admin/material-conversations" component={MaterialConversationManagement} />
+      <Route path="/material-conversation-management" component={MaterialConversationManagement} />
       <Route path="/frequent-questions" component={FrequentQuestions} />
       <Route path="/essay-practice" component={EssayPractice} />
       <Route path="/essay-answer/:id" component={EssayAnswer} />

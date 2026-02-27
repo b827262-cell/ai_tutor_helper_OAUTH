@@ -10,7 +10,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
-import { Plus, Pencil, Trash2, Upload, FileText, Eye } from "lucide-react";
+import { Plus, Pencil, Trash2, Upload, FileText, Eye, Sparkles } from "lucide-react";
 import { useLocation } from "wouter";
 import { Checkbox } from "@/components/ui/checkbox";
 
@@ -409,6 +409,7 @@ function MaterialsTab() {
   const updateTitleMutation = trpc.teacherMaterials.updateTitle.useMutation();
   const updateContentMutation = trpc.teacherMaterials.updateContent.useMutation();
   const deleteMutation = trpc.teacherMaterials.delete.useMutation();
+  const generateFAQsMutation = trpc.teacherMaterials.generateFAQs.useMutation();
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
@@ -627,6 +628,23 @@ function MaterialsTab() {
                       title="更新內容"
                     >
                       <Upload className="h-4 w-4" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={async () => {
+                        try {
+                          toast.loading('正在生成常見問題...');
+                          const result = await generateFAQsMutation.mutateAsync({ materialId: material.id });
+                          toast.success(result.message);
+                        } catch (error: any) {
+                          toast.error(error.message || '生成失敗');
+                        }
+                      }}
+                      title="生成常見問題"
+                      disabled={generateFAQsMutation.isPending}
+                    >
+                      <Sparkles className="h-4 w-4" />
                     </Button>
                     <Button variant="ghost" size="sm" onClick={() => handleDelete(material.id)}>
                       <Trash2 className="h-4 w-4" />

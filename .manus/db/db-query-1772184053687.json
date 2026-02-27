@@ -1,0 +1,180 @@
+{
+  "query": "SELECT id, LEFT(question, 40) as q, context_type \nFROM qa_cache \nORDER BY id DESC \nLIMIT 35;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, LEFT(question, 40) as q, context_type \nFROM qa_cache \nORDER BY id DESC \nLIMIT 35;",
+  "rows": [
+    {
+      "id": "240030",
+      "q": "Gary Hamel 認為創新時代下的管理實務應具備哪些特質？",
+      "context_type": "teacher_id"
+    },
+    {
+      "id": "240029",
+      "q": "管理者的角色從過去到現在有什麼轉變？",
+      "context_type": "teacher_id"
+    },
+    {
+      "id": "240028",
+      "q": "當代管理面臨哪些改變與衝擊？",
+      "context_type": "teacher_id"
+    },
+    {
+      "id": "240027",
+      "q": "Peter Drucker 提出的 21 世紀管理挑戰有哪些？",
+      "context_type": "teacher_id"
+    },
+    {
+      "id": "240026",
+      "q": "環境不確定性有哪些構面？",
+      "context_type": "teacher_id"
+    },
+    {
+      "id": "240025",
+      "q": "什麼是開放系統和封閉系統？",
+      "context_type": "teacher_id"
+    },
+    {
+      "id": "240024",
+      "q": "什麼是環境管理？有哪些方法？",
+      "context_type": "teacher_id"
+    },
+    {
+      "id": "240023",
+      "q": "什麼是資源依賴理論？",
+      "context_type": "teacher_id"
+    },
+    {
+      "id": "240022",
+      "q": "什麼是制度理論？",
+      "context_type": "teacher_id"
+    },
+    {
+      "id": "240021",
+      "q": "什麼是利害關係人？",
+      "context_type": "teacher_id"
+    },
+    {
+      "id": "240020",
+      "q": "設定目標時需要注意什麼？",
+      "context_type": "teacher_id"
+    },
+    {
+      "id": "240019",
+      "q": "規劃有哪些常見的迷思？",
+      "context_type": "teacher_id"
+    },
+    {
+      "id": "240018",
+      "q": "Peter Drucker 如何分類機會？",
+      "context_type": "teacher_id"
+    },
+    {
+      "id": "240017",
+      "q": "什麼是 SWOT 分析？",
+      "context_type": "teacher_id"
+    },
+    {
+      "id": "240016",
+      "q": "Peter Drucker 對目標設定有什麼看法？",
+      "context_type": "teacher_id"
+    },
+    {
+      "id": "240015",
+      "q": "規劃的步驟有哪些？",
+      "context_type": "teacher_id"
+    },
+    {
+      "id": "240014",
+      "q": "如何界定企業的使命？",
+      "context_type": "teacher_id"
+    },
+    {
+      "id": "240013",
+      "q": "願景和使命有什麼不同？",
+      "context_type": "teacher_id"
+    },
+    {
+      "id": "240012",
+      "q": "規劃有哪些特性？",
+      "context_type": "teacher_id"
+    },
+    {
+      "id": "240011",
+      "q": "什麼是規劃？規劃的要素有哪些？",
+      "context_type": "teacher_id"
+    },
+    {
+      "id": "240010",
+      "q": "什麼是管理典範？",
+      "context_type": "teacher_id"
+    },
+    {
+      "id": "240009",
+      "q": "管理學是科學嗎？",
+      "context_type": "teacher_id"
+    },
+    {
+      "id": "240008",
+      "q": "什麼是知識工作者？",
+      "context_type": "teacher_id"
+    },
+    {
+      "id": "240007",
+      "q": "什麼是交易成本理論？",
+      "context_type": "teacher_id"
+    },
+    {
+      "id": "240006",
+      "q": "企業的本質是什麼？",
+      "context_type": "teacher_id"
+    },
+    {
+      "id": "240005",
+      "q": "什麼是組織？組織的組成要素有哪些？",
+      "context_type": "teacher_id"
+    },
+    {
+      "id": "240004",
+      "q": "管理者需要具備哪三種能力？",
+      "context_type": "teacher_id"
+    },
+    {
+      "id": "240003",
+      "q": "Peter Drucker 對管理的看法是什麼？",
+      "context_type": "teacher_id"
+    },
+    {
+      "id": "240002",
+      "q": "管理的四大功能是什麼？",
+      "context_type": "teacher_id"
+    },
+    {
+      "id": "240001",
+      "q": "什麼是管理？",
+      "context_type": "teacher_id"
+    },
+    {
+      "id": "210001",
+      "q": "租屋糾紛怎麼處理",
+      "context_type": "general"
+    },
+    {
+      "id": "180057",
+      "q": "這題目來源是?",
+      "context_type": "general"
+    },
+    {
+      "id": "180054",
+      "q": "元素符號分組",
+      "context_type": "general"
+    }
+  ],
+  "messages": [
+    "180056\t1) Cells are ________.",
+    "A) only found in \tgeneral",
+    "180055\t有關燒傷病人初期的血液檢查結果,下列何者正確? ",
+    "(A)血紅素降低和血比容升高 \tgeneral"
+  ],
+  "stdout": "id\tq\tcontext_type\n240030\tGary Hamel 認為創新時代下的管理實務應具備哪些特質？\tteacher_id\n240029\t管理者的角色從過去到現在有什麼轉變？\tteacher_id\n240028\t當代管理面臨哪些改變與衝擊？\tteacher_id\n240027\tPeter Drucker 提出的 21 世紀管理挑戰有哪些？\tteacher_id\n240026\t環境不確定性有哪些構面？\tteacher_id\n240025\t什麼是開放系統和封閉系統？\tteacher_id\n240024\t什麼是環境管理？有哪些方法？\tteacher_id\n240023\t什麼是資源依賴理論？\tteacher_id\n240022\t什麼是制度理論？\tteacher_id\n240021\t什麼是利害關係人？\tteacher_id\n240020\t設定目標時需要注意什麼？\tteacher_id\n240019\t規劃有哪些常見的迷思？\tteacher_id\n240018\tPeter Drucker 如何分類機會？\tteacher_id\n240017\t什麼是 SWOT 分析？\tteacher_id\n240016\tPeter Drucker 對目標設定有什麼看法？\tteacher_id\n240015\t規劃的步驟有哪些？\tteacher_id\n240014\t如何界定企業的使命？\tteacher_id\n240013\t願景和使命有什麼不同？\tteacher_id\n240012\t規劃有哪些特性？\tteacher_id\n240011\t什麼是規劃？規劃的要素有哪些？\tteacher_id\n240010\t什麼是管理典範？\tteacher_id\n240009\t管理學是科學嗎？\tteacher_id\n240008\t什麼是知識工作者？\tteacher_id\n240007\t什麼是交易成本理論？\tteacher_id\n240006\t企業的本質是什麼？\tteacher_id\n240005\t什麼是組織？組織的組成要素有哪些？\tteacher_id\n240004\t管理者需要具備哪三種能力？\tteacher_id\n240003\tPeter Drucker 對管理的看法是什麼？\tteacher_id\n240002\t管理的四大功能是什麼？\tteacher_id\n240001\t什麼是管理？\tteacher_id\n210001\t租屋糾紛怎麼處理\tgeneral\n180057\t這題目來源是?\tgeneral\n180056\t1) Cells are ________.\nA) only found in \tgeneral\n180055\t有關燒傷病人初期的血液檢查結果,下列何者正確? \n(A)血紅素降低和血比容升高 \tgeneral\n180054\t元素符號分組\tgeneral\n",
+  "stderr": "",
+  "execution_time_ms": 1591
+}

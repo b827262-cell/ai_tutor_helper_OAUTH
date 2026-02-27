@@ -1,0 +1,9 @@
+{
+  "query": "SELECT id, LEFT(question, 30) as question_preview, context_type, context_id \nFROM qa_cache \nWHERE id BETWEEN 150014 AND 150043\nLIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, LEFT(question, 30) as question_preview, context_type, context_id \nFROM qa_cache \nWHERE id BETWEEN 150014 AND 150043\nLIMIT 5;",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1545
+}
