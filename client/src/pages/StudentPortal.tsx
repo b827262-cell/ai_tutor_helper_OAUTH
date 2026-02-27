@@ -108,7 +108,7 @@ export default function StudentPortal() {
               <div className="w-12 h-12 rounded-full bg-orange-500/10 flex items-center justify-center mb-4">
                 <PenTool className="w-6 h-6 text-orange-500" />
               </div>
-              <CardTitle>申論題練習</CardTitle>
+              <CardTitle>申論批改</CardTitle>
               <CardDescription>
                 隨機抽取申論題進行練習，AI 會根據標準答案進行多維度評分
               </CardDescription>
@@ -189,7 +189,7 @@ export default function StudentPortal() {
               <div className="w-12 h-12 rounded-full bg-indigo-500/10 flex items-center justify-center mb-4">
                 <GraduationCap className="w-6 h-6 text-indigo-500" />
               </div>
-              <CardTitle>教材學習專區</CardTitle>
+              <CardTitle>教材Q&A</CardTitle>
               <CardDescription>
                 選擇老師和教材，透過對話式學習。AI 會根據該老師的講義內容回答問題，模擬老師的教學風格。
               </CardDescription>
