@@ -129,15 +129,28 @@ ${materialText.substring(0, 15000)}
       return { success: false, count: 0, error: '生成的問題數量為 0' };
     }
 
-    // 7. 將問題存入資料庫
+    // 7. 先檢查是否已經生成過
+    const existing = await db
+      .select()
+      .from(qaCache)
+      .where(eq(qaCache.contextType, 'material_id'))
+      .where(eq(qaCache.contextId, String(materialId)))
+      .limit(1);
+
+    if (existing.length > 0) {
+      return { success: false, count: 0, error: '該教材已經生成過常見問題' };
+    }
+
+    // 8. 將問題存入資料庫（同時關聯 teacher_id 和 material_id）
     const insertValues = faqs.map((faq: { question: string; answer: string }) => ({
-      category: 'learning_material',
-      contextType: 'teacher_id',
-      contextId: String(teacherId),
+      category: 'learning_material' as const,
+      contextType: 'material_id',
+      contextId: String(materialId),
       question: faq.question,
       answer: faq.answer,
       hitCount: 0,
-      source: `material_${materialId}`,
+      qualityScore: 3,
+      tokensSaved: 0,
     }));
 
     await db.insert(qaCache).values(insertValues);

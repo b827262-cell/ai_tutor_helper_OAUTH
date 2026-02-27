@@ -630,36 +630,76 @@ export const teacherMaterialRouter = router({
 // ==================== 講義內容管理 ====================
 
 export const materialContentsRouter = router({
-  // 獲取常見問題列表（根據老師 ID）
-  getFAQs: publicProcedure
+  // 獲取常見問題列表（根據老師 ID，按教材分組）
+  getFAQsByTeacher: publicProcedure
     .input(z.object({
       teacherId: z.number(),
-      limit: z.number().optional().default(20), // 預設返回 20 個
     }))
     .query(async ({ input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
       
-      // 獲取該老師的教材相關快取問題（按命中次數排序）
-      const faqs = await db
+      // 1. 獲取該老師的所有教材
+      const materials = await db
+        .select()
+        .from(teacherMaterials)
+        .where(eq(teacherMaterials.lectureTeacherId, input.teacherId));
+
+      // 2. 獲取每個教材的常見問題
+      const materialsWithFAQs = await Promise.all(
+        materials.map(async (material) => {
+          const faqs = await db
+            .select({
+              id: qaCache.id,
+              question: qaCache.question,
+              answer: qaCache.answer,
+              hitCount: qaCache.hitCount,
+            })
+            .from(qaCache)
+            .where(
+              and(
+                eq(qaCache.category, 'learning_material'),
+                eq(qaCache.contextType, 'material_id'),
+                eq(qaCache.contextId, String(material.id))
+              )
+            )
+            .orderBy(desc(qaCache.hitCount));
+
+          return {
+            material: {
+              id: material.id,
+              title: material.title,
+              fileName: material.fileName,
+            },
+            faqs,
+            count: faqs.length,
+          };
+        })
+      );
+
+      // 3. 獲取熱門問題（所有教材的 TOP 4）
+      const topFAQs = await db
         .select({
           id: qaCache.id,
           question: qaCache.question,
           answer: qaCache.answer,
           hitCount: qaCache.hitCount,
+          materialId: qaCache.contextId,
         })
         .from(qaCache)
         .where(
           and(
             eq(qaCache.category, 'learning_material'),
-            eq(qaCache.contextType, 'teacher_id'),
-            eq(qaCache.contextId, String(input.teacherId))
+            eq(qaCache.contextType, 'material_id')
           )
         )
         .orderBy(desc(qaCache.hitCount))
-        .limit(input.limit);
+        .limit(4);
       
-      return faqs;
+      return {
+        materials: materialsWithFAQs,
+        topFAQs,
+      };
     }),
 
   // 獲取講義的所有章節內容
