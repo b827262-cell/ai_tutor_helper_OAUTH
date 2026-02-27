@@ -126,7 +126,7 @@ export default function TeacherLearningZone() {
     try {
       const response = await chatMutation.mutateAsync({
         teacherId,
-        materialIds: selectedMaterialIds,
+        materialIds: selectedMaterialIds.length > 0 ? selectedMaterialIds : undefined,
         message: userMessage,
       });
 

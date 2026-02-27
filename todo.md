@@ -206,3 +206,12 @@
 - [x] 檢查前端傳遞的參數是否正確
 - [x] 發現根本原因：lectureMaterialsRouter.ts 缺少 Zod import
 - [x] 添加 `import { z } from "zod";`
+- [x] 修復前端：空陣列改為 undefined（selectedMaterialIds.length > 0 ? selectedMaterialIds : undefined）
+
+
+## 🐛 根本原因修復：jieba-js 套件 bug（2026-02-27）
+
+- [x] 發現根本原因：jieba-js 套件本身有 bug（core-decorators autobind 錯誤）
+- [x] 移除 jieba-js，改用滑動窗口字串切割實現關鍵字提取
+- [x] 測試新的關鍵字提取邏輯正常運作
+- [x] 伺服器 API 測試通過（返回 401 而非 500）
