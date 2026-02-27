@@ -198,3 +198,11 @@
 
 - [x] 診斷 "Cannot read properties of undefined (reading 'value')" 錯誤
 - [x] 修復錯誤：將 input.question 改為 input.message（第 1013 行）
+
+
+## 🐛 繼續修復對話 API undefined 錯誤（2026-02-27）
+
+- [x] 全面檢查所有使用 input.question 的地方
+- [x] 檢查前端傳遞的參數是否正確
+- [x] 發現根本原因：lectureMaterialsRouter.ts 缺少 Zod import
+- [x] 添加 `import { z } from "zod";`
