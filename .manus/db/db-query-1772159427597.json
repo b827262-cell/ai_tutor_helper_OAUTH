@@ -1,0 +1,28 @@
+{
+  "query": "SELECT \n  lt.id as teacher_id,\n  lt.name as teacher_name,\n  s.id as subject_id,\n  s.name as subject_name\nFROM lecture_teachers lt\nLEFT JOIN lecture_teacher_subjects lts ON lt.id = lts.lecture_teacher_id\nLEFT JOIN subjects s ON lts.subject_id = s.id\nORDER BY lt.id;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT \n  lt.id as teacher_id,\n  lt.name as teacher_name,\n  s.id as subject_id,\n  s.name as subject_name\nFROM lecture_teachers lt\nLEFT JOIN lecture_teacher_subjects lts ON lt.id = lts.lecture_teacher_id\nLEFT JOIN subjects s ON lts.subject_id = s.id\nORDER BY lt.id;",
+  "rows": [
+    {
+      "teacher_id": "1",
+      "teacher_name": "蘇威泰",
+      "subject_id": "1",
+      "subject_name": "管理學"
+    },
+    {
+      "teacher_id": "2",
+      "teacher_name": "明台大",
+      "subject_id": "30001",
+      "subject_name": "民法"
+    },
+    {
+      "teacher_id": "3",
+      "teacher_name": "張台大",
+      "subject_id": "30001",
+      "subject_name": "民法"
+    }
+  ],
+  "messages": [],
+  "stdout": "teacher_id\tteacher_name\tsubject_id\tsubject_name\n1\t蘇威泰\t1\t管理學\n2\t明台大\t30001\t民法\n3\t張台大\t30001\t民法\n",
+  "stderr": "",
+  "execution_time_ms": 1537
+}

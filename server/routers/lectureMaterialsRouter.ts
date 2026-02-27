@@ -505,6 +505,28 @@ export const teacherMaterialRouter = router({
     }),
 });
 
+// ==================== 講義內容管理 ====================
+
+export const materialContentsRouter = router({
+  // 獲取講義的所有章節內容
+  getByMaterialId: publicProcedure
+    .input(z.object({
+      materialId: z.number(),
+    }))
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+      
+      const contents = await db
+        .select()
+        .from(materialContents)
+        .where(eq(materialContents.materialId, input.materialId))
+        .orderBy(materialContents.chunkIndex);
+      
+      return contents;
+    }),
+});
+
 // ==================== 輔助函數 ====================
 
 // 分段處理內容

@@ -28,7 +28,7 @@ export default function TeacherMaterialLearning() {
     // 根據類科篩選
     if (selectedSubjectId) {
       filtered = filtered.filter(teacher => 
-        teacher.subjectIds?.includes(selectedSubjectId)
+        teacher.subjects?.some(subject => subject.id === selectedSubjectId)
       );
     }
     

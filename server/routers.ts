@@ -48,7 +48,7 @@ import { subjectCategoriesRouter } from "./routers/subjectCategories";
 import { pointsRouter } from "./routers/points";
 import { teacherQuestionsRouter } from "./routers/teacherQuestions";
 import { qaCacheAdminRouter } from "./routers/qaCacheAdminRouter";
-import { subjectRouter, lectureTeacherRouter, teacherMaterialRouter } from "./routers/lectureMaterialsRouter";
+import { subjectRouter, lectureTeacherRouter, teacherMaterialRouter, materialContentsRouter } from "./routers/lectureMaterialsRouter";
 import { essayGradingRouter } from "./routers/essayGradingRouter";
 import { essayManagementRouter } from "./essayManagementRouter";
 import { parseQuestionsFromJson, isValidQuestionJson, extractTitleFromJson } from "./jsonQuestionParser";
@@ -152,6 +152,7 @@ export const appRouter = router({
   subjects: subjectRouter,
   lectureTeachers: lectureTeacherRouter,
   teacherMaterials: teacherMaterialRouter,
+  materialContents: materialContentsRouter,
   system: systemRouter,
   
   auth: router({
