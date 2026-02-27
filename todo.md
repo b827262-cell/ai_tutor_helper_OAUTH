@@ -111,3 +111,9 @@
 - [x] 添加手動觸發 API 端點（teacherMaterials.generateFAQs）
 - [x] 在管理後台添加生成按鈕（講義管理頁面）
 - [ ] 測試功能是否正常運作（需要用戶手動測試）
+
+
+## 🐛 緊急錯誤修復（2026-02-27）
+
+- [x] 修復對話功能錯誤：Cannot read properties of undefined (reading 'value') - 修正 Drizzle 插入結果讀取
+- [x] 修復 SQL 查詢錯誤：material_conversations GROUP BY 查詢失敗 - 移除不合法的 ORDER BY createdAt

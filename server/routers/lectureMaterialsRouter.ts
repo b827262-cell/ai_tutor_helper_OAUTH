@@ -931,8 +931,12 @@ ${context}
           isAddedToCache: 0,
         });
         console.log('[DEBUG] Insert result:', result);
-        // Drizzle ORM 返回的是一個對象，不是數組
-        conversationId = (result as any).insertId || (result as any)[0]?.insertId;
+        // Drizzle ORM 返回格式：[{ insertId: number, affectedRows: number }]
+        if (Array.isArray(result) && result.length > 0) {
+          conversationId = result[0].insertId;
+        } else if ((result as any).insertId) {
+          conversationId = (result as any).insertId;
+        }
         console.log('[DEBUG] Conversation ID:', conversationId);
       } catch (error) {
         console.error('儲存對話紀錄失敗:', error);
@@ -1134,7 +1138,7 @@ export const materialConversationRouter = router({
           .from(materialConversations)
           .where(and(...conditions))
           .groupBy(materialConversations.question)
-          .orderBy(desc(sql`count(*)`), desc(materialConversations.createdAt))
+          .orderBy(desc(sql`count(*)`))
           .limit(10)
         : db.select({ 
             question: materialConversations.question, 
@@ -1142,7 +1146,7 @@ export const materialConversationRouter = router({
           })
           .from(materialConversations)
           .groupBy(materialConversations.question)
-          .orderBy(desc(sql`count(*)`), desc(materialConversations.createdAt))
+          .orderBy(desc(sql`count(*)`))
           .limit(10);
       const frequentQuestions = await frequentQuestionsQuery;
 
