@@ -132,9 +132,7 @@ const guideContent = `
 
 ### 5️⃣ 知識庫學習
 
-**狀態：** 🚧 開發中...
-
-此功能正在開發中，敬請期待！
+提供系統化的知識學習路徑，包含章節學習與測驗功能。
 
 ---
 
@@ -200,7 +198,7 @@ export default function Home() {
             iBrain 智匯
           </h2>
           <p className="text-lg text-muted-foreground max-w-3xl mx-auto mb-4">
-            您的24小時隨身助教，快速解決您的課業問題80%
+            您的24小時隨身助教，快速解決您的課業問題
           </p>
           <p className="text-base text-muted-foreground max-w-3xl mx-auto mb-8">
             匯聚豐湧知識庫與專業師資，整合智能科技、多元知識、高效學習與精準備考的智能學習中心。
