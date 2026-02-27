@@ -276,85 +276,10 @@ export default function TeacherLearningZone() {
           {/* 對話記錄 */}
           <ScrollArea className="flex-1 h-0 p-6">
             {chatHistory.length === 0 ? (
-              <div className="flex flex-col items-center justify-center h-full text-center">
-                <p className="text-base text-muted-foreground mb-6 max-w-md">
-                  歡迎使用教材學習專區！可先參考左邊的常見問題，或直接輸入您的問題。
+              <div className="flex items-center justify-center h-full text-center">
+                <p className="text-sm text-gray-400">
+                  還沒有對話記錄
                 </p>
-
-                {/* 熱門問題輪播 */}
-                {faqData && faqData.topFAQs && faqData.topFAQs.length > 0 && (
-                  <div className="w-full max-w-2xl space-y-3">
-                    <h3 className="text-sm font-semibold text-left text-gray-700">🔥 熱門問題</h3>
-                    <div className="relative p-2">
-                      {/* 左箭頭 */}
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="absolute left-1 top-1/2 -translate-y-1/2 h-7 w-7 rounded-full bg-gray-100 hover:bg-gray-200 z-10"
-                        onClick={() => {
-                          setCurrentHotQuestionIndex((prev) => 
-                            prev === 0 ? faqData.topFAQs.length - 1 : prev - 1
-                          );
-                        }}
-                        disabled={faqData.topFAQs.length <= 1}
-                      >
-                        <ChevronLeft className="h-4 w-4" />
-                      </Button>
-
-                      {/* 問題內容 */}
-                      <div className="px-10">
-                        <Button
-                          variant="ghost"
-                          className="w-full justify-start text-left h-auto py-2 px-4 hover:bg-gray-50 rounded-lg border border-gray-200"
-                          onClick={() => {
-                            const currentFaq = faqData.topFAQs[currentHotQuestionIndex];
-                            setChatHistory([
-                              { role: "user", content: currentFaq.question },
-                              { role: "assistant", content: currentFaq.answer }
-                            ]);
-                          }}
-                        >
-                          <div className="flex items-center gap-2 w-full">
-                            <span className="text-sm font-semibold text-blue-600">Q{currentHotQuestionIndex + 1}</span>
-                            <span className="text-sm font-medium text-gray-900 line-clamp-1">
-                              {faqData.topFAQs[currentHotQuestionIndex].question}
-                            </span>
-                          </div>
-                        </Button>
-                      </div>
-
-                      {/* 右箭頭 */}
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="absolute right-1 top-1/2 -translate-y-1/2 h-7 w-7 rounded-full bg-gray-100 hover:bg-gray-200 z-10"
-                        onClick={() => {
-                          setCurrentHotQuestionIndex((prev) => 
-                            prev === faqData.topFAQs.length - 1 ? 0 : prev + 1
-                          );
-                        }}
-                        disabled={faqData.topFAQs.length <= 1}
-                      >
-                        <ChevronRight className="h-4 w-4" />
-                      </Button>
-
-                      {/* 頁碼指示器 */}
-                      <div className="flex justify-center gap-1 mt-2">
-                        {faqData.topFAQs.map((_, index) => (
-                          <button
-                            key={index}
-                            className={`h-1.5 rounded-full transition-all ${
-                              index === currentHotQuestionIndex 
-                                ? 'w-4 bg-blue-600' 
-                                : 'w-1.5 bg-gray-300 hover:bg-gray-400'
-                            }`}
-                            onClick={() => setCurrentHotQuestionIndex(index)}
-                          />
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                )}
               </div>
             ) : (
               <div className="space-y-4">
@@ -434,7 +359,7 @@ export default function TeacherLearningZone() {
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
                 onKeyPress={(e) => e.key === "Enter" && handleSendMessage()}
-                placeholder="輸入您的問題..."
+                placeholder="歡迎使用教材學習專區！可先參考左邊的常見問題，或直接輸入您的問題..."
                 disabled={chatMutation.isPending}
                 className="flex-1"
               />
