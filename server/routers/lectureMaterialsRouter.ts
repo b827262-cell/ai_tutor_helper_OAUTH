@@ -1104,10 +1104,52 @@ ${actionContext}`;
       // 排序並限制數量（取前 5 個最相關的章節）
       const topContents = scored.sort((a, b) => b.score - a.score).slice(0, 5);
 
-      // 如果搜尋不到相關內容，直接返回提示訊息，不調用 LLM
-      if (topContents.length === 0) {
+      // 如果搜尋不到相關內容，改用一般知識回答，並告知用戶教材中沒有相關內容
+      const noMaterialContext = topContents.length === 0;
+      
+      if (noMaterialContext) {
+        // 沒有找到教材內容，使用一般知識回答
+        const { invokeLLM: invokeLLMFallback } = await import('../_core/llm');
+        const fallbackMessages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }> = [
+          {
+            role: 'system',
+            content: `你是 ${teacher.name} 老師的 AI 助教。教材中沒有提到這部分的內容，但你可以根據一般知識回答。
+回答要求：
+1. 先說明「教材中沒有提到這部分，我可以試著為您解答」
+2. 再用一般知識回答學生的問題
+3. 使用純文字，不要使用 Markdown 格式符號`,
+          },
+        ];
+        
+        if (input.conversationHistory) {
+          fallbackMessages.push(...input.conversationHistory.map(msg => ({
+            role: msg.role === 'user' ? 'user' as const : 'assistant' as const,
+            content: msg.content,
+          })));
+        }
+        fallbackMessages.push({ role: 'user', content: input.message });
+        
+        const fallbackResponse = await invokeLLMFallback({ messages: fallbackMessages });
+        const fallbackAnswer = fallbackResponse.choices[0]?.message?.content || '教材中沒有提到這部分，請直接詢問老師。';
+        
+        // 儲存對話紀錄
+        try {
+          await db.insert(materialConversations).values({
+            userId: ctx.user.id,
+            lectureTeacherId: input.teacherId,
+            materialIds: input.materialIds ? JSON.stringify(input.materialIds) : null,
+            question: input.message,
+            answer: fallbackAnswer,
+            sources: JSON.stringify([]),
+            conversationContext: input.conversationHistory ? JSON.stringify(input.conversationHistory) : null,
+            isAddedToCache: 0,
+          });
+        } catch (e) {
+          console.error('儲存對話紀錄失敗:', e);
+        }
+        
         return {
-          answer: `抱歉，我在 ${teacher.name} 老師的教材中找不到與「${input.message}」相關的內容。\n\n建議您：\n1. 換個方式提問，使用更具體的關鍵字\n2. 確認您選擇的教材範圍是否正確\n3. 如果問題超出教材範圍，請直接詢問老師`,
+          answer: fallbackAnswer,
           sources: [],
         };
       }
