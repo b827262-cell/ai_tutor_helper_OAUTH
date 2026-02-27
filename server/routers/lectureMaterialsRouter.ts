@@ -8,9 +8,10 @@ import {
   lectureTeacherSubjects,
   teacherMaterials,
   materialContents,
-  materialConversations
+  materialConversations,
+  qaCache
 } from "../../drizzle/schema";
-import { eq, and, desc, like, inArray } from "drizzle-orm";
+import { eq, and, desc, like, inArray, sql } from "drizzle-orm";
 import { cleanContent, parseChapters, extractSummary } from "../utils/textParser";
 
 // ==================== 類科管理 ====================
@@ -635,31 +636,62 @@ export const materialContentsRouter = router({
         throw new TRPCError({ code: 'NOT_FOUND', message: '找不到相關教材' });
       }
 
-      // 3. 搜尋相關章節（使用優化的關鍵字搜尋）
+      // 3. 先搜尋快取
+      const cachedResult = await db
+        .select()
+        .from(qaCache)
+        .where(
+          and(
+            eq(qaCache.question, input.question.trim()),
+            eq(qaCache.category, 'learning_material'),
+            eq(qaCache.contextId, String(input.teacherId))
+          )
+        )
+        .limit(1);
+
+      if (cachedResult.length > 0) {
+        const cache = cachedResult[0];
+        // 更新快取命中次數
+        await db
+          .update(qaCache)
+          .set({
+            hitCount: (cache.hitCount || 0) + 1,
+            lastHitAt: sql`CURRENT_TIMESTAMP`,
+          })
+          .where(eq(qaCache.id, cache.id));
+
+        // 返回快取結果
+        return {
+          answer: cache.answer,
+          sources: [], // 快取中沒有储存 sources
+        };
+      }
+
+      // 4. 搜尋相關章節（使用 jieba 中文分詞）
       const materialIds = materials.map(m => m.id);
       
-      // 簡單的中文分詞：移除停用詞，然後提取 2-4 字的 n-gram
-      const stopWords = ['有', '哪些', '是什麼', '什麼', '如何', '怎麼', '為什麼', '嗎', '呢', '的', '了', '在', '與', '和', '或', '及', '是', '有哪些'];
+      // 使用 jieba 分詞
+      const jieba = await import('jieba-js');
+      const allWords = jieba.cut(input.question);
       
-      // 移除停用詞
-      let cleanedQuestion = input.question.toLowerCase();
+      // 停用詞列表
+      const stopWords = new Set(['有', '哪些', '是什麼', '什麼', '如何', '怎麼', '為什麼', '嗎', '呢', '的', '了', '在', '與', '和', '或', '及', '是', '有哪些', '吧', '吗', '呢', '啊', '吧']);
+      
+      // 過濾停用詞和單字，保留有意義的詞語
+      const keywords = allWords.filter(word => 
+        word.trim().length > 1 && // 至少 2 個字
+        !stopWords.has(word) && // 不是停用詞
+        /[\u4e00-\u9fa5]+/.test(word) // 包含中文
+      );
+      
+      // 保留完整問題（移除停用詞後）
+      let questionWithoutStopWords = input.question;
       stopWords.forEach(word => {
-        cleanedQuestion = cleanedQuestion.replace(new RegExp(word, 'g'), '');
+        questionWithoutStopWords = questionWithoutStopWords.replace(new RegExp(word, 'g'), '');
       });
-      
-      // 提取 2-4 字的 n-gram 作為關鍵字
-      const keywords: string[] = [];
-      for (let len = 4; len >= 2; len--) {
-        for (let i = 0; i <= cleanedQuestion.length - len; i++) {
-          const ngram = cleanedQuestion.substring(i, i + len);
-          if (ngram.length === len && !keywords.includes(ngram)) {
-            keywords.push(ngram);
-          }
-        }
-      }
-      
-      // 如果沒有有效關鍵字，直接返回
-      if (keywords.length === 0 || cleanedQuestion.length < 2) {
+      questionWithoutStopWords = questionWithoutStopWords.trim();
+      // 如果沒有有效關鍵字，直接返回提示
+      if (keywords.length === 0 && questionWithoutStopWords.length < 2) {
         return {
           answer: `抱歉，無法理解您的問題「${input.question}」。請使用更具體的關鍵字提問。`,
           sources: [],
@@ -730,7 +762,7 @@ export const materialContentsRouter = router({
         };
       }
 
-      // 4. 構建上下文
+      // 5. 構建上下文
       const context = topContents.map((content, index) => {
         const material = materials.find(m => m.id === content.materialId);
         return `【來源 ${index + 1}】
@@ -741,7 +773,7 @@ ${content.content}
 `;
       }).join('\n---\n\n');
 
-      // 5. 調用 LLM
+      // 6. 調用 LLM
       const { invokeLLM } = await import('../_core/llm');
       
       const messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }> = [
@@ -784,7 +816,7 @@ ${context}
       const response = await invokeLLM({ messages });
       const answer = response.choices[0]?.message?.content || '抱歉，我無法回答這個問題。';
 
-      // 6. 準備來源資訊
+      // 7. 準備來源資訊
       const sources = topContents.map(content => {
         const material = materials.find(m => m.id === content.materialId);
         return {
@@ -794,9 +826,10 @@ ${context}
         };
       });
 
-      // 7. 儲存對話紀錄到資料庫
+      // 8. 儲存對話紀錄到資料庫
+      let conversationId: number | null = null;
       try {
-        await db.insert(materialConversations).values({
+        const [result] = await db.insert(materialConversations).values({
           userId: ctx.user.id,
           lectureTeacherId: input.teacherId,
           materialIds: input.materialIds ? JSON.stringify(input.materialIds) : null,
@@ -806,16 +839,240 @@ ${context}
           conversationContext: input.conversationHistory ? JSON.stringify(input.conversationHistory) : null,
           isAddedToCache: 0,
         });
+        conversationId = result.insertId;
       } catch (error) {
         console.error('儲存對話紀錄失敗:', error);
         // 不影響主流程，繼續返回結果
       }
 
-      // 8. 返回結果（包含來源章節）
+      // 9. 自動加入快取（滿足條件）
+      const shouldCache = 
+        input.question.trim().length <= 100 && // 問題不太長
+        answer.length > 0 && // 有有效回答
+        !answer.includes('抱歉') && // 不是錯誤訊息
+        !answer.includes('找不到'); // 不是找不到內容
+
+      if (shouldCache) {
+        try {
+          await db.insert(qaCache).values({
+            question: input.question.trim(),
+            answer,
+            category: 'learning_material',
+            contextType: 'teacher_id',
+            contextId: String(input.teacherId),
+            qualityScore: 3, // 預設品質評分
+            hitCount: 0,
+            tokensSaved: 0,
+            conversationId,
+            createdBy: ctx.user.id,
+          });
+
+          // 更新對話紀錄的快取狀態
+          if (conversationId) {
+            await db
+              .update(materialConversations)
+              .set({ isAddedToCache: 1 })
+              .where(eq(materialConversations.id, conversationId));
+          }
+        } catch (error) {
+          console.error('加入快取失敗:', error);
+          // 不影響主流程
+        }
+      }
+
+      // 10. 返回結果（包含來源章節）
       return {
         answer,
         sources,
       };
+    }),
+});
+
+// ==================== 對話紀錄管理 ====================
+
+export const materialConversationRouter = router({
+  // 獲取對話紀錄列表（管理員）
+  list: protectedProcedure
+    .input(z.object({
+      lectureTeacherId: z.number().optional(), // 篩選老師
+      userId: z.number().optional(), // 篩選學生
+      startDate: z.string().optional(), // 開始日期
+      endDate: z.string().optional(), // 結束日期
+      page: z.number().default(1), // 頁碼
+      pageSize: z.number().default(20), // 每頁筆數
+    }).optional())
+    .query(async ({ input, ctx }) => {
+      if (ctx.user.role !== 'admin') {
+        throw new TRPCError({ code: 'FORBIDDEN', message: '只有管理員可以查看對話紀錄' });
+      }
+
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+      
+      // 構建篩選條件
+      const conditions = [];
+      if (input?.lectureTeacherId) {
+        conditions.push(eq(materialConversations.lectureTeacherId, input.lectureTeacherId));
+      }
+      if (input?.userId) {
+        conditions.push(eq(materialConversations.userId, input.userId));
+      }
+      if (input?.startDate) {
+        conditions.push(sql`${materialConversations.createdAt} >= ${input.startDate}`);
+      }
+      if (input?.endDate) {
+        conditions.push(sql`${materialConversations.createdAt} <= ${input.endDate}`);
+      }
+
+      // 獲取總數
+      const totalQuery = conditions.length > 0 
+        ? db.select({ count: sql<number>`count(*)` }).from(materialConversations).where(and(...conditions))
+        : db.select({ count: sql<number>`count(*)` }).from(materialConversations);
+      const [{ count: total }] = await totalQuery;
+
+      // 獲取分頁資料
+      const page = input?.page || 1;
+      const pageSize = input?.pageSize || 20;
+      const offset = (page - 1) * pageSize;
+
+      let query = db
+        .select({
+          id: materialConversations.id,
+          userId: materialConversations.userId,
+          lectureTeacherId: materialConversations.lectureTeacherId,
+          materialIds: materialConversations.materialIds,
+          question: materialConversations.question,
+          answer: materialConversations.answer,
+          sources: materialConversations.sources,
+          conversationContext: materialConversations.conversationContext,
+          isAddedToCache: materialConversations.isAddedToCache,
+          createdAt: materialConversations.createdAt,
+        })
+        .from(materialConversations)
+        .orderBy(desc(materialConversations.createdAt))
+        .limit(pageSize)
+        .offset(offset);
+
+      if (conditions.length > 0) {
+        query = query.where(and(...conditions)) as any;
+      }
+
+      const conversations = await query;
+
+      return {
+        conversations,
+        total,
+        page,
+        pageSize,
+        totalPages: Math.ceil(total / pageSize),
+      };
+    }),
+
+  // 獲取單個對話詳情
+  getById: protectedProcedure
+    .input(z.object({ id: z.number() }))
+    .query(async ({ input, ctx }) => {
+      if (ctx.user.role !== 'admin') {
+        throw new TRPCError({ code: 'FORBIDDEN', message: '只有管理員可以查看對話紀錄' });
+      }
+
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+      
+      const [conversation] = await db
+        .select()
+        .from(materialConversations)
+        .where(eq(materialConversations.id, input.id))
+        .limit(1);
+
+      if (!conversation) {
+        throw new TRPCError({ code: 'NOT_FOUND', message: '對話紀錄不存在' });
+      }
+
+      return conversation;
+    }),
+
+  // 獲取統計資訊
+  getStats: protectedProcedure
+    .input(z.object({
+      lectureTeacherId: z.number().optional(),
+      startDate: z.string().optional(),
+      endDate: z.string().optional(),
+    }).optional())
+    .query(async ({ input, ctx }) => {
+      if (ctx.user.role !== 'admin') {
+        throw new TRPCError({ code: 'FORBIDDEN', message: '只有管理員可以查看統計資訊' });
+      }
+
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+      
+      // 構建篩選條件
+      const conditions = [];
+      if (input?.lectureTeacherId) {
+        conditions.push(eq(materialConversations.lectureTeacherId, input.lectureTeacherId));
+      }
+      if (input?.startDate) {
+        conditions.push(sql`${materialConversations.createdAt} >= ${input.startDate}`);
+      }
+      if (input?.endDate) {
+        conditions.push(sql`${materialConversations.createdAt} <= ${input.endDate}`);
+      }
+
+      // 總對話數
+      const totalQuery = conditions.length > 0 
+        ? db.select({ count: sql<number>`count(*)` }).from(materialConversations).where(and(...conditions))
+        : db.select({ count: sql<number>`count(*)` }).from(materialConversations);
+      const [{ count: totalConversations }] = await totalQuery;
+
+      // 獨立學生數
+      const uniqueUsersQuery = conditions.length > 0
+        ? db.select({ count: sql<number>`count(distinct ${materialConversations.userId})` }).from(materialConversations).where(and(...conditions))
+        : db.select({ count: sql<number>`count(distinct ${materialConversations.userId})` }).from(materialConversations);
+      const [{ count: uniqueUsers }] = await uniqueUsersQuery;
+
+      // 常見問題（前 10 個）
+      const frequentQuestionsQuery = conditions.length > 0
+        ? db.select({ 
+            question: materialConversations.question, 
+            count: sql<number>`count(*)` 
+          })
+          .from(materialConversations)
+          .where(and(...conditions))
+          .groupBy(materialConversations.question)
+          .orderBy(desc(sql`count(*)`), desc(materialConversations.createdAt))
+          .limit(10)
+        : db.select({ 
+            question: materialConversations.question, 
+            count: sql<number>`count(*)` 
+          })
+          .from(materialConversations)
+          .groupBy(materialConversations.question)
+          .orderBy(desc(sql`count(*)`), desc(materialConversations.createdAt))
+          .limit(10);
+      const frequentQuestions = await frequentQuestionsQuery;
+
+      return {
+        totalConversations,
+        uniqueUsers,
+        frequentQuestions,
+      };
+    }),
+
+  // 刪除對話紀錄
+  delete: protectedProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ input, ctx }) => {
+      if (ctx.user.role !== 'admin') {
+        throw new TRPCError({ code: 'FORBIDDEN', message: '只有管理員可以刪除對話紀錄' });
+      }
+
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+      
+      await db.delete(materialConversations).where(eq(materialConversations.id, input.id));
+      
+      return { success: true };
     }),
 });
 

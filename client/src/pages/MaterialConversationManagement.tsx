@@ -1,0 +1,340 @@
+import { useState } from "react";
+import { trpc } from "@/lib/trpc";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Eye, Trash2, Download, BarChart3 } from "lucide-react";
+import { toast } from "sonner";
+
+export default function MaterialConversationManagement() {
+  const [filters, setFilters] = useState({
+    lectureTeacherId: 0,
+    userId: 0,
+    startDate: "",
+    endDate: "",
+    page: 1,
+    pageSize: 20,
+  });
+  const [selectedConversation, setSelectedConversation] = useState<any>(null);
+  const [isDetailDialogOpen, setIsDetailDialogOpen] = useState(false);
+  const [isStatsDialogOpen, setIsStatsDialogOpen] = useState(false);
+
+  const { data: conversationsData, refetch } = trpc.materialConversations.list.useQuery(filters);
+  const { data: stats } = trpc.materialConversations.getStats.useQuery({
+    lectureTeacherId: filters.lectureTeacherId || undefined,
+    startDate: filters.startDate || undefined,
+    endDate: filters.endDate || undefined,
+  });
+  const { data: teachers } = trpc.lectureTeachers.list.useQuery();
+  const deleteMutation = trpc.materialConversations.delete.useMutation();
+
+  const handleViewDetail = (conversation: any) => {
+    setSelectedConversation(conversation);
+    setIsDetailDialogOpen(true);
+  };
+
+  const handleDelete = async (id: number) => {
+    if (!confirm("確定要刪除此對話紀錄嗎？")) return;
+    try {
+      await deleteMutation.mutateAsync({ id });
+      toast.success("對話紀錄刪除成功");
+      refetch();
+    } catch (error: any) {
+      toast.error(error.message || "刪除失敗");
+    }
+  };
+
+  const handleExportCSV = () => {
+    if (!conversationsData?.conversations) return;
+
+    const headers = ["ID", "學生ID", "老師ID", "問題", "回答", "來源", "時間"];
+    const rows = conversationsData.conversations.map((conv: any) => [
+      conv.id,
+      conv.userId,
+      conv.lectureTeacherId,
+      `"${conv.question.replace(/"/g, '""')}"`,
+      `"${conv.answer.replace(/"/g, '""')}"`,
+      `"${JSON.stringify(conv.sources || []).replace(/"/g, '""')}"`,
+      conv.createdAt,
+    ]);
+
+    const csv = [headers.join(","), ...rows.map(row => row.join(","))].join("\n");
+    const blob = new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8;" });
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = `對話紀錄_${new Date().toISOString().split('T')[0]}.csv`;
+    link.click();
+    toast.success("CSV 匯出成功");
+  };
+
+  return (
+    <div className="container mx-auto py-8">
+      <div className="flex items-center justify-between mb-6">
+        <div>
+          <h1 className="text-3xl font-bold">教材學習對話紀錄</h1>
+          <p className="text-muted-foreground mt-2">查看和管理所有學生的對話紀錄</p>
+        </div>
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={() => setIsStatsDialogOpen(true)}>
+            <BarChart3 className="mr-2 h-4 w-4" />
+            統計分析
+          </Button>
+          <Button variant="outline" onClick={handleExportCSV}>
+            <Download className="mr-2 h-4 w-4" />
+            匯出 CSV
+          </Button>
+        </div>
+      </div>
+
+      {/* 篩選區 */}
+      <Card className="mb-6">
+        <CardHeader>
+          <CardTitle>篩選條件</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+            <div>
+              <Label>選擇老師</Label>
+              <select
+                className="w-full border rounded-md p-2 mt-1"
+                value={filters.lectureTeacherId}
+                onChange={(e) => setFilters({ ...filters, lectureTeacherId: Number(e.target.value), page: 1 })}
+              >
+                <option value={0}>全部老師</option>
+                {teachers?.map((teacher) => (
+                  <option key={teacher.id} value={teacher.id}>{teacher.name}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <Label>學生 ID</Label>
+              <Input
+                type="number"
+                placeholder="輸入學生 ID"
+                value={filters.userId || ""}
+                onChange={(e) => setFilters({ ...filters, userId: Number(e.target.value) || 0, page: 1 })}
+              />
+            </div>
+            <div>
+              <Label>開始日期</Label>
+              <Input
+                type="date"
+                value={filters.startDate}
+                onChange={(e) => setFilters({ ...filters, startDate: e.target.value, page: 1 })}
+              />
+            </div>
+            <div>
+              <Label>結束日期</Label>
+              <Input
+                type="date"
+                value={filters.endDate}
+                onChange={(e) => setFilters({ ...filters, endDate: e.target.value, page: 1 })}
+              />
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* 對話紀錄列表 */}
+      <Card>
+        <CardHeader>
+          <CardTitle>對話紀錄列表</CardTitle>
+          <CardDescription>
+            共 {conversationsData?.total || 0} 筆紀錄
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>ID</TableHead>
+                <TableHead>學生 ID</TableHead>
+                <TableHead>老師 ID</TableHead>
+                <TableHead>問題</TableHead>
+                <TableHead>時間</TableHead>
+                <TableHead>快取狀態</TableHead>
+                <TableHead className="text-right">操作</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {conversationsData?.conversations.map((conv: any) => (
+                <TableRow key={conv.id}>
+                  <TableCell>{conv.id}</TableCell>
+                  <TableCell>{conv.userId}</TableCell>
+                  <TableCell>{conv.lectureTeacherId}</TableCell>
+                  <TableCell className="max-w-xs truncate">{conv.question}</TableCell>
+                  <TableCell>{new Date(conv.createdAt).toLocaleString()}</TableCell>
+                  <TableCell>
+                    <Badge variant={conv.isAddedToCache ? "default" : "secondary"}>
+                      {conv.isAddedToCache ? "已加入" : "未加入"}
+                    </Badge>
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <div className="flex items-center justify-end gap-2">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => handleViewDetail(conv)}
+                        title="查看詳情"
+                      >
+                        <Eye className="h-4 w-4" />
+                      </Button>
+                      <Button variant="ghost" size="sm" onClick={() => handleDelete(conv.id)}>
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+
+          {/* 分頁 */}
+          {conversationsData && conversationsData.totalPages > 1 && (
+            <div className="flex items-center justify-between mt-4">
+              <div className="text-sm text-muted-foreground">
+                第 {conversationsData.page} 頁，共 {conversationsData.totalPages} 頁
+              </div>
+              <div className="flex gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={conversationsData.page === 1}
+                  onClick={() => setFilters({ ...filters, page: filters.page - 1 })}
+                >
+                  上一頁
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={conversationsData.page === conversationsData.totalPages}
+                  onClick={() => setFilters({ ...filters, page: filters.page + 1 })}
+                >
+                  下一頁
+                </Button>
+              </div>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* 對話詳情對話框 */}
+      <Dialog open={isDetailDialogOpen} onOpenChange={setIsDetailDialogOpen}>
+        <DialogContent className="max-w-4xl max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>對話詳情</DialogTitle>
+          </DialogHeader>
+          {selectedConversation && (
+            <div className="space-y-4">
+              <div>
+                <Label className="font-semibold">學生問題：</Label>
+                <p className="mt-1 p-3 bg-gray-50 rounded-md">{selectedConversation.question}</p>
+              </div>
+              <div>
+                <Label className="font-semibold">AI 回答：</Label>
+                <div className="mt-1 p-3 bg-gray-50 rounded-md prose max-w-none">
+                  {selectedConversation.answer}
+                </div>
+              </div>
+              {selectedConversation.sources && selectedConversation.sources.length > 0 && (
+                <div>
+                  <Label className="font-semibold">參考來源：</Label>
+                  <div className="mt-2 space-y-2">
+                    {selectedConversation.sources.map((source: any, index: number) => (
+                      <div key={index} className="p-3 border rounded-md">
+                        <div className="flex items-center gap-2 mb-2">
+                          <Badge>{index + 1}</Badge>
+                          <span className="font-medium">{source.materialTitle}</span>
+                          <span className="text-sm text-muted-foreground">- {source.chapterTitle}</span>
+                        </div>
+                        <p className="text-sm text-muted-foreground line-clamp-3">{source.content}</p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+              <div className="grid grid-cols-2 gap-4 text-sm">
+                <div>
+                  <Label className="text-muted-foreground">學生 ID：</Label>
+                  <p>{selectedConversation.userId}</p>
+                </div>
+                <div>
+                  <Label className="text-muted-foreground">老師 ID：</Label>
+                  <p>{selectedConversation.lectureTeacherId}</p>
+                </div>
+                <div>
+                  <Label className="text-muted-foreground">時間：</Label>
+                  <p>{new Date(selectedConversation.createdAt).toLocaleString()}</p>
+                </div>
+                <div>
+                  <Label className="text-muted-foreground">快取狀態：</Label>
+                  <p>
+                    <Badge variant={selectedConversation.isAddedToCache ? "default" : "secondary"}>
+                      {selectedConversation.isAddedToCache ? "已加入快取" : "未加入快取"}
+                    </Badge>
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+          <DialogFooter>
+            <Button onClick={() => setIsDetailDialogOpen(false)}>關閉</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 統計分析對話框 */}
+      <Dialog open={isStatsDialogOpen} onOpenChange={setIsStatsDialogOpen}>
+        <DialogContent className="max-w-3xl">
+          <DialogHeader>
+            <DialogTitle>統計分析</DialogTitle>
+            <DialogDescription>對話紀錄的統計資訊</DialogDescription>
+          </DialogHeader>
+          {stats && (
+            <div className="space-y-6">
+              <div className="grid grid-cols-2 gap-4">
+                <Card>
+                  <CardHeader className="pb-3">
+                    <CardTitle className="text-sm font-medium text-muted-foreground">總對話數</CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="text-3xl font-bold">{stats.totalConversations}</div>
+                  </CardContent>
+                </Card>
+                <Card>
+                  <CardHeader className="pb-3">
+                    <CardTitle className="text-sm font-medium text-muted-foreground">獨立學生數</CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    <div className="text-3xl font-bold">{stats.uniqueUsers}</div>
+                  </CardContent>
+                </Card>
+              </div>
+              <div>
+                <Label className="font-semibold mb-3 block">常見問題 TOP 10：</Label>
+                <div className="space-y-2">
+                  {stats.frequentQuestions.map((item: any, index: number) => (
+                    <div key={index} className="flex items-center justify-between p-3 border rounded-md">
+                      <div className="flex items-center gap-3 flex-1">
+                        <Badge variant="outline">{index + 1}</Badge>
+                        <span className="text-sm truncate">{item.question}</span>
+                      </div>
+                      <Badge>{item.count} 次</Badge>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+          <DialogFooter>
+            <Button onClick={() => setIsStatsDialogOpen(false)}>關閉</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

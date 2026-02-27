@@ -82,6 +82,7 @@ import FrequentQuestions from "./pages/FrequentQuestions";
 import EssayPractice from "./pages/EssayPractice";
 import LectureMaterialsManagement from "./pages/LectureMaterialsManagement";
 import MaterialContentView from "./pages/MaterialContentView";
+import MaterialConversationManagement from "./pages/MaterialConversationManagement";
 import EssayAnswer from "./pages/EssayAnswer";
 import EssayHistory from "./pages/EssayHistory";
 import EssayHistoryDetail from "./pages/EssayHistoryDetail";
@@ -161,6 +162,7 @@ function Router() {
       <Route path="/admin/qa-records" component={QARecordsManagement} />
       <Route path="/admin/lecture-materials" component={LectureMaterialsManagement} />
       <Route path="/admin/material-content/:id" component={MaterialContentView} />
+      <Route path="/admin/material-conversations" component={MaterialConversationManagement} />
       <Route path="/frequent-questions" component={FrequentQuestions} />
       <Route path="/essay-practice" component={EssayPractice} />
       <Route path="/essay-answer/:id" component={EssayAnswer} />
