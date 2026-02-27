@@ -1,22 +1,42 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useRoute } from "wouter";
 import { trpc } from "@/lib/trpc";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Checkbox } from "@/components/ui/checkbox";
 import { 
   BookOpen, 
-  FileText, 
-  Search, 
   Send, 
   Loader2,
   ChevronRight,
-  MessageCircle,
   MessageSquare,
-  ChevronLeft
+  Trash2,
+  Star,
+  StarOff,
+  Bookmark,
+  ChevronDown,
+  ChevronUp,
+  X
 } from "lucide-react";
+import { toast } from "sonner";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
+
+type ChatMessage = {
+  role: "user" | "assistant";
+  content: string;
+  sources?: Array<{ materialTitle: string; chapterTitle: string; content: string }>;
+  savedId?: number | null; // 若已收藏，記錄收藏 ID
+};
 
 export default function TeacherLearningZone() {
   const [, params] = useRoute("/teacher-learning-zone/:teacherId");
@@ -25,13 +45,12 @@ export default function TeacherLearningZone() {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedMaterialIds, setSelectedMaterialIds] = useState<number[]>([]);
   const [message, setMessage] = useState("");
-  const [chatHistory, setChatHistory] = useState<Array<{ 
-    role: "user" | "assistant"; 
-    content: string;
-    sources?: Array<{ materialTitle: string; chapterTitle: string; content: string }>;
-  }>>([]);
+  const [chatHistory, setChatHistory] = useState<ChatMessage[]>([]);
   const [expandedMaterialIds, setExpandedMaterialIds] = useState<number[]>([]);
   const [currentHotQuestionIndex, setCurrentHotQuestionIndex] = useState(0);
+  const [showSavedAnswers, setShowSavedAnswers] = useState(false);
+  const [savingIndex, setSavingIndex] = useState<number | null>(null);
+  const chatEndRef = useRef<HTMLDivElement>(null);
 
   // 獲取老師資訊
   const { data: teacher, isLoading: teacherLoading } = trpc.lectureTeachers.getById.useQuery(
@@ -51,6 +70,12 @@ export default function TeacherLearningZone() {
     { enabled: !!teacherId }
   );
 
+  // 獲取收藏清單
+  const { data: savedAnswersData, refetch: refetchSaved } = trpc.savedAnswers.list.useQuery(
+    { lectureTeacherId: teacherId! },
+    { enabled: !!teacherId }
+  );
+
   // 自動輪播功能：每 5 秒切換
   useEffect(() => {
     if (!faqData?.topFAQs || faqData.topFAQs.length <= 1) return;
@@ -64,30 +89,16 @@ export default function TeacherLearningZone() {
     return () => clearInterval(interval);
   }, [faqData]);
 
+  // 自動捲動到最新訊息
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [chatHistory]);
+
   // 篩選後的教材列表
   const filteredMaterials = materials?.filter((material) =>
     material.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
     material.fileName.toLowerCase().includes(searchQuery.toLowerCase())
   );
-
-  // 按類科分組教材
-  const groupedMaterials = filteredMaterials?.reduce((acc, material) => {
-    const subjectName = material.subjectName || "未分類";
-    if (!acc[subjectName]) {
-      acc[subjectName] = [];
-    }
-    acc[subjectName].push(material);
-    return acc;
-  }, {} as Record<string, typeof materials>);
-
-  // 切換教材選擇
-  const toggleMaterial = (materialId: number) => {
-    setSelectedMaterialIds((prev) =>
-      prev.includes(materialId)
-        ? prev.filter((id) => id !== materialId)
-        : [...prev, materialId]
-    );
-  };
 
   // 切換教材展開狀態
   const toggleExpand = (materialId: number) => {
@@ -98,17 +109,62 @@ export default function TeacherLearningZone() {
     );
   };
 
-  // 全選/取消全選
-  const toggleSelectAll = () => {
-    if (selectedMaterialIds.length === materials?.length) {
-      setSelectedMaterialIds([]);
-    } else {
-      setSelectedMaterialIds(materials?.map((m) => m.id) || []);
-    }
-  };
-
   // AI 對話 mutation
   const chatMutation = trpc.materialContents.chat.useMutation();
+
+  // 清除對話 mutation
+  const clearConversationMutation = trpc.materialContents.clearConversation.useMutation({
+    onSuccess: () => {
+      setChatHistory([]);
+      toast.success("對話記錄已清除");
+    },
+    onError: () => {
+      toast.error("清除失敗，請稍後再試");
+    }
+  });
+
+  // 收藏回答 mutation
+  const saveAnswerMutation = trpc.savedAnswers.save.useMutation({
+    onSuccess: (data, variables) => {
+      // 更新對話歷史中的收藏狀態
+      setChatHistory(prev => {
+        const newHistory = [...prev];
+        // 找到對應的 assistant 訊息
+        const idx = newHistory.findIndex(
+          (msg, i) => msg.role === "assistant" && 
+          i > 0 && 
+          newHistory[i-1].role === "user" && 
+          newHistory[i-1].content === variables.question
+        );
+        if (idx >= 0) {
+          newHistory[idx] = { ...newHistory[idx], savedId: data.id };
+        }
+        return newHistory;
+      });
+      refetchSaved();
+      toast.success("已收藏此回答");
+    },
+    onError: () => {
+      toast.error("收藏失敗，請稍後再試");
+    }
+  });
+
+  // 取消收藏 mutation
+  const unsaveAnswerMutation = trpc.savedAnswers.unsave.useMutation({
+    onSuccess: (_, variables) => {
+      // 更新對話歷史中的收藏狀態
+      setChatHistory(prev => 
+        prev.map(msg => 
+          msg.savedId === variables.id ? { ...msg, savedId: null } : msg
+        )
+      );
+      refetchSaved();
+      toast.success("已取消收藏");
+    },
+    onError: () => {
+      toast.error("取消收藏失敗，請稍後再試");
+    }
+  });
 
   // 發送訊息
   const handleSendMessage = async () => {
@@ -136,7 +192,8 @@ export default function TeacherLearningZone() {
         { 
           role: "assistant", 
           content: response.answer,
-          sources: response.sources 
+          sources: response.sources,
+          savedId: null
         }
       ]);
     } catch (error) {
@@ -145,10 +202,36 @@ export default function TeacherLearningZone() {
         ...prev,
         { 
           role: "assistant", 
-          content: "抱歉，發生錯誤。請稍後再試。" 
+          content: "抱歉，發生錯誤。請稍後再試。",
+          savedId: null
         }
       ]);
     }
+  };
+
+  // 收藏某條 AI 回答
+  const handleSaveAnswer = (msgIndex: number) => {
+    if (!teacherId) return;
+    const assistantMsg = chatHistory[msgIndex];
+    const userMsg = msgIndex > 0 ? chatHistory[msgIndex - 1] : null;
+    
+    if (!assistantMsg || assistantMsg.role !== "assistant") return;
+    
+    setSavingIndex(msgIndex);
+    saveAnswerMutation.mutate({
+      lectureTeacherId: teacherId,
+      question: userMsg?.content || "",
+      answer: assistantMsg.content,
+    }, {
+      onSettled: () => setSavingIndex(null)
+    });
+  };
+
+  // 取消收藏某條 AI 回答
+  const handleUnsaveAnswer = (msgIndex: number) => {
+    const assistantMsg = chatHistory[msgIndex];
+    if (!assistantMsg?.savedId) return;
+    unsaveAnswerMutation.mutate({ id: assistantMsg.savedId });
   };
 
   if (teacherLoading) {
@@ -186,100 +269,242 @@ export default function TeacherLearningZone() {
       <div className="flex-1 flex overflow-hidden">
         {/* 左側：常見問題列表 */}
         <div className="w-80 border-r bg-gray-50 flex flex-col overflow-hidden">
-          <div className="p-4">
-            <h2 className="text-lg font-semibold flex items-center gap-2">
-              <MessageSquare className="h-5 w-5 text-blue-600" />
-              常見問題
-            </h2>
+          <div className="p-4 border-b">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-semibold flex items-center gap-2">
+                <MessageSquare className="h-5 w-5 text-blue-600" />
+                常見問題
+              </h2>
+              {/* 收藏清單切換按鈕 */}
+              <Button
+                variant="ghost"
+                size="sm"
+                className={`flex items-center gap-1 text-xs ${showSavedAnswers ? 'text-yellow-600' : 'text-gray-500'}`}
+                onClick={() => setShowSavedAnswers(!showSavedAnswers)}
+              >
+                <Bookmark className="h-4 w-4" />
+                收藏
+                {savedAnswersData && savedAnswersData.total > 0 && (
+                  <span className="bg-yellow-100 text-yellow-700 text-xs rounded-full px-1.5 py-0.5 font-semibold">
+                    {savedAnswersData.total}
+                  </span>
+                )}
+              </Button>
+            </div>
             <p className="text-xs text-muted-foreground mt-1">
-              點擊問題快速獲得答案
+              {showSavedAnswers ? "點擊問題重新查看收藏的回答" : "點擊問題快速獲得答案"}
             </p>
           </div>
 
-          {/* 常見問題列表（按教材分組） */}
-          <ScrollArea className="flex-1 h-0 px-4">
-            {faqsLoading ? (
-              <div className="flex items-center justify-center py-8">
-                <Loader2 className="h-6 w-6 animate-spin text-blue-600" />
-              </div>
-            ) : faqData && faqData.materials.length > 0 ? (
-              <div className="space-y-3 pb-4">
-                {faqData.materials.map((item) => (
-                  <div key={item.material.id} className="border rounded-lg bg-white">
-                    {/* 教材標題（可點擊展開/收合） */}
+          {/* 切換：常見問題 / 收藏清單 */}
+          {showSavedAnswers ? (
+            /* 收藏清單 */
+            <ScrollArea className="flex-1 h-0 px-4 pt-3">
+              {savedAnswersData && savedAnswersData.items.length > 0 ? (
+                <div className="space-y-2 pb-4">
+                  {savedAnswersData.items.map((item) => (
                     <div
-                      className="p-3 flex items-center justify-between cursor-pointer hover:bg-gray-50"
-                      onClick={() => toggleExpand(item.material.id)}
+                      key={item.id}
+                      className="border rounded-lg bg-white p-3 cursor-pointer hover:bg-yellow-50 transition-colors"
+                      onClick={() => {
+                        setChatHistory((prev) => [
+                          ...prev,
+                          { role: "user", content: item.question },
+                          { role: "assistant", content: item.answer, savedId: item.id }
+                        ]);
+                        setShowSavedAnswers(false);
+                      }}
                     >
-                      <div className="flex items-center gap-2 flex-1 min-w-0">
-                        <BookOpen className="h-4 w-4 text-blue-600 flex-shrink-0" />
-                        <span className="text-sm font-medium truncate">{item.material.title}</span>
+                      <div className="flex items-start gap-2">
+                        <Star className="h-3.5 w-3.5 text-yellow-500 flex-shrink-0 mt-0.5" />
+                        <p className="text-xs text-gray-700 line-clamp-2">{item.question}</p>
                       </div>
-                      <div className="flex items-center gap-2 flex-shrink-0">
-                        <span className="text-xs">
-                          {item.count > 0 ? (
-                            <span className="text-green-600 font-semibold">✅ {item.count}則</span>
-                          ) : (
-                            <span className="text-orange-600">⚠️ 未生成</span>
-                          )}
-                        </span>
-                        <ChevronRight
-                          className={`h-4 w-4 transition-transform ${
-                            expandedMaterialIds.includes(item.material.id) ? 'rotate-90' : ''
-                          }`}
-                        />
-                      </div>
+                      <p className="text-xs text-gray-400 mt-1 ml-5">
+                        {new Date(item.createdAt).toLocaleDateString('zh-TW')}
+                      </p>
                     </div>
-
-                    {/* 問題列表（展開時顯示） */}
-                    {expandedMaterialIds.includes(item.material.id) && item.faqs.length > 0 && (
-                      <div className="border-t px-3 py-2 space-y-2">
-                        {item.faqs.map((faq, index) => (
-                          <div
-                            key={faq.id}
-                            className="p-2 bg-gray-50 rounded hover:bg-blue-50 cursor-pointer transition-colors"
-                            onClick={() => {
-                              setChatHistory((prev) => [
-                                ...prev,
-                                { role: "user", content: faq.question },
-                                { role: "assistant", content: faq.answer }
-                              ]);
-                            }}
+                  ))}
+                </div>
+              ) : (
+                <div className="flex flex-col items-center justify-center py-8 text-center">
+                  <Star className="h-10 w-10 text-gray-200 mb-2" />
+                  <p className="text-sm text-muted-foreground">尚無收藏</p>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    點擊 AI 回覆旁的星星圖示來收藏
+                  </p>
+                </div>
+              )}
+            </ScrollArea>
+          ) : (
+            /* 常見問題列表（按教材分組） */
+            <ScrollArea className="flex-1 h-0 px-4 pt-3">
+              {faqsLoading ? (
+                <div className="flex items-center justify-center py-8">
+                  <Loader2 className="h-6 w-6 animate-spin text-blue-600" />
+                </div>
+              ) : faqData && faqData.materials.length > 0 ? (
+                <div className="space-y-3 pb-4">
+                  {/* 熱門問題輪播 */}
+                  {faqData.topFAQs && faqData.topFAQs.length > 0 && (
+                    <div className="border rounded-lg bg-white p-3">
+                      <div className="flex items-center justify-between mb-2">
+                        <p className="text-xs font-semibold text-orange-600">🔥 熱門問題</p>
+                        <div className="flex items-center gap-1">
+                          <button
+                            className="h-5 w-5 rounded-full bg-gray-100 flex items-center justify-center hover:bg-gray-200"
+                            onClick={() => setCurrentHotQuestionIndex(prev => prev === 0 ? faqData.topFAQs.length - 1 : prev - 1)}
                           >
-                            <div className="flex items-start gap-2">
-                              <span className="text-xs font-semibold text-blue-600 mt-0.5">Q{index + 1}</span>
-                              <p className="text-xs flex-1">{faq.question}</p>
-                            </div>
-                          </div>
+                            <ChevronRight className="h-3 w-3 rotate-180" />
+                          </button>
+                          <span className="text-xs text-gray-400">{currentHotQuestionIndex + 1}/{faqData.topFAQs.length}</span>
+                          <button
+                            className="h-5 w-5 rounded-full bg-gray-100 flex items-center justify-center hover:bg-gray-200"
+                            onClick={() => setCurrentHotQuestionIndex(prev => prev === faqData.topFAQs.length - 1 ? 0 : prev + 1)}
+                          >
+                            <ChevronRight className="h-3 w-3" />
+                          </button>
+                        </div>
+                      </div>
+                      <div
+                        className="p-2 bg-orange-50 rounded cursor-pointer hover:bg-orange-100 transition-colors"
+                        onClick={() => {
+                          const faq = faqData.topFAQs[currentHotQuestionIndex];
+                          setChatHistory((prev) => [
+                            ...prev,
+                            { role: "user", content: faq.question },
+                            { role: "assistant", content: faq.answer, savedId: null }
+                          ]);
+                        }}
+                      >
+                        <p className="text-sm text-gray-800">{faqData.topFAQs[currentHotQuestionIndex]?.question}</p>
+                      </div>
+                      <div className="flex justify-center gap-1 mt-2">
+                        {faqData.topFAQs.map((_, i) => (
+                          <button
+                            key={i}
+                            className={`rounded-full transition-all ${i === currentHotQuestionIndex ? 'w-4 h-1.5 bg-orange-500' : 'w-1.5 h-1.5 bg-gray-300'}`}
+                            onClick={() => setCurrentHotQuestionIndex(i)}
+                          />
                         ))}
                       </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="flex flex-col items-center justify-center py-8 text-center">
-                <MessageSquare className="h-12 w-12 text-gray-300 mb-2" />
-                <p className="text-sm text-muted-foreground">
-                  暫無常見問題
-                </p>
-                <p className="text-xs text-muted-foreground mt-1">
-                  請到講義管理頁面點擊 ✨ 按鈕生成
-                </p>
-              </div>
-            )}
-          </ScrollArea>
+                    </div>
+                  )}
+
+                  {/* 教材分組問題 */}
+                  {faqData.materials.map((item) => (
+                    <div key={item.material.id} className="border rounded-lg bg-white">
+                      <div
+                        className="p-3 flex items-center justify-between cursor-pointer hover:bg-gray-50"
+                        onClick={() => toggleExpand(item.material.id)}
+                      >
+                        <div className="flex items-center gap-2 flex-1 min-w-0">
+                          <BookOpen className="h-4 w-4 text-blue-600 flex-shrink-0" />
+                          <span className="text-sm font-medium truncate">{item.material.title}</span>
+                        </div>
+                        <div className="flex items-center gap-2 flex-shrink-0">
+                          <span className="text-xs">
+                            {item.count > 0 ? (
+                              <span className="text-green-600 font-semibold">✅ {item.count}則</span>
+                            ) : (
+                              <span className="text-orange-600">⚠️ 未生成</span>
+                            )}
+                          </span>
+                          <ChevronRight
+                            className={`h-4 w-4 transition-transform ${
+                              expandedMaterialIds.includes(item.material.id) ? 'rotate-90' : ''
+                            }`}
+                          />
+                        </div>
+                      </div>
+
+                      {expandedMaterialIds.includes(item.material.id) && item.faqs.length > 0 && (
+                        <div className="border-t px-3 py-2 space-y-2">
+                          {item.faqs.map((faq, index) => (
+                            <div
+                              key={faq.id}
+                              className="p-2 bg-gray-50 rounded hover:bg-blue-50 cursor-pointer transition-colors"
+                              onClick={() => {
+                                setChatHistory((prev) => [
+                                  ...prev,
+                                  { role: "user", content: faq.question },
+                                  { role: "assistant", content: faq.answer, savedId: null }
+                                ]);
+                              }}
+                            >
+                              <div className="flex items-start gap-2">
+                                <span className="text-xs font-semibold text-blue-600 mt-0.5">Q{index + 1}</span>
+                                <p className="text-xs flex-1">{faq.question}</p>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <div className="flex flex-col items-center justify-center py-8 text-center">
+                  <MessageSquare className="h-12 w-12 text-gray-300 mb-2" />
+                  <p className="text-sm text-muted-foreground">暫無常見問題</p>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    請到講義管理頁面點擊 ✨ 按鈕生成
+                  </p>
+                </div>
+              )}
+            </ScrollArea>
+          )}
         </div>
 
         {/* 右側：對話區 */}
         <div className="flex-1 flex flex-col bg-white">
+          {/* 對話區標題列（含清除按鈕） */}
+          <div className="border-b px-4 py-2 flex items-center justify-between bg-white">
+            <span className="text-sm font-medium text-gray-700 flex items-center gap-1.5">
+              <MessageSquare className="h-4 w-4 text-blue-600" />
+              對話記錄
+              {chatHistory.length > 0 && (
+                <span className="text-xs text-gray-400">（{Math.floor(chatHistory.length / 2)} 則對話）</span>
+              )}
+            </span>
+            {chatHistory.length > 0 && (
+              <AlertDialog>
+                <AlertDialogTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="text-gray-400 hover:text-red-500 hover:bg-red-50 h-7 px-2 gap-1"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    <span className="text-xs">清除對話</span>
+                  </Button>
+                </AlertDialogTrigger>
+                <AlertDialogContent>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>確認清除對話？</AlertDialogTitle>
+                    <AlertDialogDescription>
+                      這將清除您與此老師的所有對話記錄，此操作無法復原。
+                      收藏的回答不受影響。
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel>取消</AlertDialogCancel>
+                    <AlertDialogAction
+                      className="bg-red-500 hover:bg-red-600"
+                      onClick={() => clearConversationMutation.mutate({ teacherId: teacherId! })}
+                    >
+                      確認清除
+                    </AlertDialogAction>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
+            )}
+          </div>
+
           {/* 對話記錄 */}
-          <ScrollArea className="flex-1 p-6" style={{ maxHeight: 'calc(100vh - 280px)' }}>
+          <ScrollArea className="flex-1 p-4" style={{ maxHeight: 'calc(100vh - 320px)' }}>
             {chatHistory.length === 0 ? (
               <div className="flex items-center justify-center h-full text-center">
-                <p className="text-sm text-gray-400">
-                  還沒有對話記錄
-                </p>
+                <p className="text-sm text-gray-400">還沒有對話記錄</p>
               </div>
             ) : (
               <div className="space-y-4">
@@ -288,30 +513,61 @@ export default function TeacherLearningZone() {
                     key={index}
                     className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}
                   >
-                    <div
-                      className={`max-w-[80%] rounded-lg px-4 py-3 ${
-                        msg.role === "user"
-                          ? "bg-blue-600 text-white"
-                          : "bg-gray-100 text-gray-900"
-                      }`}
-                    >
-                      <p className="text-sm whitespace-pre-wrap">{msg.content}</p>
-                      {msg.sources && msg.sources.length > 0 && (
-                        <div className="mt-3 pt-3 border-t border-gray-200">
-                          <p className="text-xs font-semibold mb-2">參考來源：</p>
-                          {msg.sources.map((source, idx) => (
-                            <div key={idx} className="text-xs mb-1">
-                              <span className="font-medium">{source.materialTitle}</span>
-                              {source.chapterTitle && (
-                                <span className="text-gray-600"> - {source.chapterTitle}</span>
+                    <div className={`max-w-[80%] ${msg.role === "assistant" ? "w-full" : ""}`}>
+                      <div
+                        className={`rounded-lg px-4 py-3 ${
+                          msg.role === "user"
+                            ? "bg-blue-600 text-white"
+                            : "bg-gray-100 text-gray-900"
+                        }`}
+                      >
+                        <p className="text-sm whitespace-pre-wrap">{msg.content}</p>
+                        {msg.sources && msg.sources.length > 0 && (
+                          <div className="mt-3 pt-3 border-t border-gray-200">
+                            <p className="text-xs font-semibold mb-2">參考來源：</p>
+                            {msg.sources.map((source, idx) => (
+                              <div key={idx} className="text-xs mb-1">
+                                <span className="font-medium">{source.materialTitle}</span>
+                                {source.chapterTitle && (
+                                  <span className="text-gray-600"> - {source.chapterTitle}</span>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                      {/* AI 回覆下方的收藏按鈕 */}
+                      {msg.role === "assistant" && (
+                        <div className="flex items-center gap-2 mt-1 ml-1">
+                          {msg.savedId ? (
+                            <button
+                              className="flex items-center gap-1 text-xs text-yellow-600 hover:text-yellow-700"
+                              onClick={() => handleUnsaveAnswer(index)}
+                              disabled={unsaveAnswerMutation.isPending}
+                            >
+                              <Star className="h-3.5 w-3.5 fill-yellow-500 text-yellow-500" />
+                              已收藏
+                            </button>
+                          ) : (
+                            <button
+                              className="flex items-center gap-1 text-xs text-gray-400 hover:text-yellow-600 transition-colors"
+                              onClick={() => handleSaveAnswer(index)}
+                              disabled={savingIndex === index || saveAnswerMutation.isPending}
+                            >
+                              {savingIndex === index ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                <Star className="h-3.5 w-3.5" />
                               )}
-                            </div>
-                          ))}
+                              收藏回答
+                            </button>
+                          )}
                         </div>
                       )}
                     </div>
                   </div>
                 ))}
+                <div ref={chatEndRef} />
               </div>
             )}
           </ScrollArea>
@@ -376,7 +632,7 @@ export default function TeacherLearningZone() {
             </div>
 
             {selectedMaterialIds.length > 0 && (
-              <p className="text-xs text-muted-foreground mt-2">
+              <p className="text-xs text-muted-foreground">
                 已選擇 {selectedMaterialIds.length} 個教材
               </p>
             )}

@@ -9,7 +9,8 @@ import {
   teacherMaterials,
   materialContents,
   materialConversations,
-  qaCache
+  qaCache,
+  savedAnswers
 } from "../../drizzle/schema";
 import { eq, and, desc, like, inArray, sql } from "drizzle-orm";
 import { cleanContent, parseChapters, extractSummary } from "../utils/textParser";
@@ -745,6 +746,27 @@ export const materialContentsRouter = router({
       return contents;
     }),
 
+  // 清除對話記錄（學生自己的）
+  clearConversation: protectedProcedure
+    .input(z.object({
+      teacherId: z.number(),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+      
+      await db
+        .delete(materialConversations)
+        .where(
+          and(
+            eq(materialConversations.userId, ctx.user.id),
+            eq(materialConversations.lectureTeacherId, input.teacherId)
+          )
+        );
+      
+      return { success: true };
+    }),
+
   // AI 對話（根據教材範圍回答問題）
   chat: protectedProcedure
     .input(z.object({
@@ -1248,6 +1270,119 @@ export const materialConversationRouter = router({
       return { success: true };
     }),
 });
+
+// ==================== 收藏回答管理 ====================
+
+export const savedAnswersRouter = router({
+  // 收藏回答
+  save: protectedProcedure
+    .input(z.object({
+      lectureTeacherId: z.number(),
+      materialId: z.number().optional(),
+      question: z.string(),
+      answer: z.string(),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+      
+      const [result] = await db.insert(savedAnswers).values({
+        userId: ctx.user.id,
+        lectureTeacherId: input.lectureTeacherId,
+        materialId: input.materialId || null,
+        question: input.question,
+        answer: input.answer,
+      });
+      
+      return { success: true, id: result.insertId };
+    }),
+
+  // 取消收藏
+  unsave: protectedProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ input, ctx }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+      
+      // 確認是本人的收藏
+      const [existing] = await db
+        .select()
+        .from(savedAnswers)
+        .where(and(eq(savedAnswers.id, input.id), eq(savedAnswers.userId, ctx.user.id)))
+        .limit(1);
+      
+      if (!existing) {
+        throw new TRPCError({ code: 'NOT_FOUND', message: '找不到該收藏' });
+      }
+      
+      await db.delete(savedAnswers).where(eq(savedAnswers.id, input.id));
+      return { success: true };
+    }),
+
+  // 查詢收藏清單
+  list: protectedProcedure
+    .input(z.object({
+      lectureTeacherId: z.number().optional(),
+      page: z.number().default(1),
+      pageSize: z.number().default(20),
+    }).optional())
+    .query(async ({ input, ctx }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+      
+      const conditions = [eq(savedAnswers.userId, ctx.user.id)];
+      if (input?.lectureTeacherId) {
+        conditions.push(eq(savedAnswers.lectureTeacherId, input.lectureTeacherId));
+      }
+      
+      const page = input?.page || 1;
+      const pageSize = input?.pageSize || 20;
+      const offset = (page - 1) * pageSize;
+      
+      const [{ count: total }] = await db
+        .select({ count: sql<number>`count(*)` })
+        .from(savedAnswers)
+        .where(and(...conditions));
+      
+      const items = await db
+        .select()
+        .from(savedAnswers)
+        .where(and(...conditions))
+        .orderBy(desc(savedAnswers.createdAt))
+        .limit(pageSize)
+        .offset(offset);
+      
+      return { items, total, page, pageSize, totalPages: Math.ceil(total / pageSize) };
+    }),
+
+  // 檢查某個問題是否已收藏
+  checkSaved: protectedProcedure
+    .input(z.object({
+      lectureTeacherId: z.number(),
+      question: z.string(),
+    }))
+    .query(async ({ input, ctx }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+      
+      const [existing] = await db
+        .select({ id: savedAnswers.id })
+        .from(savedAnswers)
+        .where(
+          and(
+            eq(savedAnswers.userId, ctx.user.id),
+            eq(savedAnswers.lectureTeacherId, input.lectureTeacherId),
+            sql`${savedAnswers.question} = ${input.question}`
+          )
+        )
+        .limit(1);
+      
+      return { isSaved: !!existing, savedId: existing?.id || null };
+    }),
+});
+
+// ==================== 清除對話 ====================
+// 清除對話功能整合到 materialContentsRouter 中
 
 // ==================== 輔助函數 ====================
 

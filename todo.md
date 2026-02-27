@@ -226,3 +226,11 @@
 - [x] 「相關概念」→動態帶入老師名稱和科目
 - [x] 優化關鍵字搜尋：只保留純中文 2-4 字詞語（過濾標點、英文、數字）
 - [x] 擴充停用詞列表（添加請、問、我、你等常見詞）
+
+## 🆕 新功能需求（2026-02-27）：清除對話 + 收藏回答
+
+- [x] 資料庫添加 savedAnswers 收藏表（userId, teacherId, materialId, question, answer, createdAt）
+- [x] 後端 API：saveAnswer（收藏）、unsaveAnswer（取消收藏）、getSavedAnswers（查詢收藏清單）、clearConversation（清除對話）
+- [x] 前端：對話框右上角添加「清除對話」垃圾桶按鈕
+- [x] 前端：每則 AI 回覆下方添加星星圖示（收藏按鈕）
+- [x] 前端：左側欄添加「我的收藏」區域，顯示收藏清單

@@ -1717,6 +1717,24 @@ export const materialConversations = mysqlTable("material_conversations", {
 	index("createdAt_idx").on(table.createdAt),
 ]);
 
+// 收藏回答表
+export const savedAnswers = mysqlTable("saved_answers", {
+	id: int().autoincrement().primaryKey(),
+	userId: int('user_id').notNull(), // 學生 ID
+	lectureTeacherId: int('lecture_teacher_id').notNull(), // 老師 ID
+	materialId: int('material_id'), // 教材 ID（可選）
+	question: text().notNull(), // 問題
+	answer: longtext().notNull(), // AI 回答
+	note: text(), // 學生備註
+	createdAt: timestamp('created_at', { mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
+},
+(table) => [
+	index("userId_idx").on(table.userId),
+	index("lectureTeacherId_idx").on(table.lectureTeacherId),
+	index("materialId_idx").on(table.materialId),
+	index("createdAt_idx").on(table.createdAt),
+]);
+
 // TypeScript types
 export type Subject = typeof subjects.$inferSelect;
 export type InsertSubject = typeof subjects.$inferInsert;
@@ -1730,3 +1748,5 @@ export type TeacherMaterial = typeof teacherMaterials.$inferSelect;
 export type InsertTeacherMaterial = typeof teacherMaterials.$inferInsert;
 export type MaterialContent = typeof materialContents.$inferSelect;
 export type InsertMaterialContent = typeof materialContents.$inferInsert;
+export type SavedAnswer = typeof savedAnswers.$inferSelect;
+export type InsertSavedAnswer = typeof savedAnswers.$inferInsert;
