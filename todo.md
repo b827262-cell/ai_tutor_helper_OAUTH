@@ -1892,4 +1892,18 @@ params: 2,122,(一) 創業行銷的定義：...,3,,0
 - [x] 修改前端：移除參考來源區塊的顯示
 - [x] 修改 AI 提示詞：禁止使用 Markdown 格式符號
 - [x] 在上方導航列添加「教材學習對話管理」入口（管理員選單）
+- [x] 測試並保存檢查點（版本：47e8a87a）
+
+
+---
+
+## 🐛 緊急修復（2026-02-27）：教材學習專區 chat API 錯誤
+
+### 錯誤描述
+頁面：/teacher-learning-zone/1
+錯誤訊息：Cannot read properties of undefined (reading 'value')
+
+### 實作步驟
+- [x] 診斷錯誤：檢查 chat API 代碼中的 undefined 變數
+- [x] 修復錯誤：將 chat API 改為 protectedProcedure 並添加 ctx 參數
 - [ ] 測試並保存檢查點

@@ -593,7 +593,7 @@ export const materialContentsRouter = router({
     }),
 
   // AI 對話（根據教材範圍回答問題）
-  chat: publicProcedure
+  chat: protectedProcedure
     .input(z.object({
       teacherId: z.number(),
       materialIds: z.array(z.number()).optional(), // 如果為空，搜尋該老師的所有教材
@@ -603,7 +603,7 @@ export const materialContentsRouter = router({
         content: z.string(),
       })).optional(),
     }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ input, ctx }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
 

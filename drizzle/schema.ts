@@ -1484,7 +1484,7 @@ export const wrongQuestions = mysqlTable("wrong_questions", {
 ]);
 
 export const qaCache = mysqlTable("qa_cache", {
-	id: int().autoincrement().notNull(),
+	id: int().autoincrement().primaryKey(),
 	question: text().notNull(),
 	questionEmbedding: json('question_embedding'), // 存儲問題的向量
 	answer: text().notNull(),
