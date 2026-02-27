@@ -1,0 +1,40 @@
+{
+  "query": "SELECT * FROM teacher_materials;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT * FROM teacher_materials;",
+  "rows": [
+    {
+      "id": "3",
+      "lecture_teacher_id": "1",
+      "subject_id": "1",
+      "title": "115第一回",
+      "description": "NULL",
+      "file_name": "115第一回_蘇威泰_unlocked.txt",
+      "file_url": "NULL",
+      "total_pages": "NULL",
+      "total_chunks": "565",
+      "is_processed": "1",
+      "is_active": "1",
+      "created_at": "2026-02-27 01:30:18",
+      "updated_at": "2026-02-27 02:03:57"
+    },
+    {
+      "id": "4",
+      "lecture_teacher_id": "1",
+      "subject_id": "1",
+      "title": "115第二回",
+      "description": "NULL",
+      "file_name": "115第二回_蘇威泰_unlocked_UTF8.txt",
+      "file_url": "NULL",
+      "total_pages": "NULL",
+      "total_chunks": "106",
+      "is_processed": "1",
+      "is_active": "1",
+      "created_at": "2026-02-27 01:34:01",
+      "updated_at": "2026-02-27 02:04:06"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tlecture_teacher_id\tsubject_id\ttitle\tdescription\tfile_name\tfile_url\ttotal_pages\ttotal_chunks\tis_processed\tis_active\tcreated_at\tupdated_at\n3\t1\t1\t115第一回\tNULL\t115第一回_蘇威泰_unlocked.txt\tNULL\tNULL\t565\t1\t1\t2026-02-27 01:30:18\t2026-02-27 02:03:57\n4\t1\t1\t115第二回\tNULL\t115第二回_蘇威泰_unlocked_UTF8.txt\tNULL\tNULL\t106\t1\t1\t2026-02-27 01:34:01\t2026-02-27 02:04:06\n",
+  "stderr": "",
+  "execution_time_ms": 1626
+}

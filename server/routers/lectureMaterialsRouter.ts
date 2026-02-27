@@ -570,36 +570,100 @@ export const materialContentsRouter = router({
         throw new TRPCError({ code: 'NOT_FOUND', message: '找不到相關教材' });
       }
 
-      // 3. 搜尋相關章節（使用關鍵字搜尋）
+      // 3. 搜尋相關章節（使用優化的關鍵字搜尋）
       const materialIds = materials.map(m => m.id);
-      const keywords = input.question
-        .toLowerCase()
-        .split(/[\s,、。，？！]+/)
-        .filter(k => k.length > 1);
+      
+      // 簡單的中文分詞：移除停用詞，然後提取 2-4 字的 n-gram
+      const stopWords = ['有', '哪些', '是什麼', '什麼', '如何', '怎麼', '為什麼', '嗎', '呢', '的', '了', '在', '與', '和', '或', '及', '是', '有哪些'];
+      
+      // 移除停用詞
+      let cleanedQuestion = input.question.toLowerCase();
+      stopWords.forEach(word => {
+        cleanedQuestion = cleanedQuestion.replace(new RegExp(word, 'g'), '');
+      });
+      
+      // 提取 2-4 字的 n-gram 作為關鍵字
+      const keywords: string[] = [];
+      for (let len = 4; len >= 2; len--) {
+        for (let i = 0; i <= cleanedQuestion.length - len; i++) {
+          const ngram = cleanedQuestion.substring(i, i + len);
+          if (ngram.length === len && !keywords.includes(ngram)) {
+            keywords.push(ngram);
+          }
+        }
+      }
+      
+      // 如果沒有有效關鍵字，直接返回
+      if (keywords.length === 0 || cleanedQuestion.length < 2) {
+        return {
+          answer: `抱歉，無法理解您的問題「${input.question}」。請使用更具體的關鍵字提問。`,
+          sources: [],
+        };
+      }
 
       const allContents = await db
         .select()
         .from(materialContents)
         .where(inArray(materialContents.materialId, materialIds));
 
-      // 簡單的關鍵字匹配
+      // 優化的關鍵字匹配邏輯
       const matchedContents = allContents.filter(content => {
         const contentLower = content.content.toLowerCase();
-        return keywords.some(keyword => contentLower.includes(keyword));
+        const titleLower = content.chapterTitle.toLowerCase();
+        
+        // 優先匹配完整問題（去除停用詞後）
+        const questionWithoutStopWords = keywords.join('');
+        if (contentLower.includes(questionWithoutStopWords) || titleLower.includes(questionWithoutStopWords)) {
+          return true;
+        }
+        
+        // 要求至少匹配 50% 的關鍵字（至少 2 個，或全部如果只有 1-2 個）
+        const minMatches = keywords.length <= 2 ? keywords.length : Math.ceil(keywords.length * 0.5);
+        const matchCount = keywords.filter(keyword => 
+          contentLower.includes(keyword) || titleLower.includes(keyword)
+        ).length;
+        
+        return matchCount >= minMatches;
       });
 
-      // 計算相關性分數
+      // 計算相關性分數（考慮章節標題和完整詞組匹配）
       const scored = matchedContents.map(content => {
         const contentLower = content.content.toLowerCase();
-        const score = keywords.reduce((sum, keyword) => {
-          const matches = (contentLower.match(new RegExp(keyword, 'g')) || []).length;
-          return sum + matches;
-        }, 0);
+        const titleLower = content.chapterTitle.toLowerCase();
+        const questionWithoutStopWords = keywords.join('');
+        
+        let score = 0;
+        
+        // 完整詞組匹配（最高權重）
+        if (contentLower.includes(questionWithoutStopWords)) {
+          score += 100;
+        }
+        if (titleLower.includes(questionWithoutStopWords)) {
+          score += 200; // 章節標題匹配權重更高
+        }
+        
+        // 個別關鍵字匹配
+        keywords.forEach(keyword => {
+          const contentMatches = (contentLower.match(new RegExp(keyword, 'g')) || []).length;
+          const titleMatches = (titleLower.match(new RegExp(keyword, 'g')) || []).length;
+          
+          score += contentMatches * 1; // 內容匹配：1 分
+          score += titleMatches * 5;   // 標題匹配：5 分
+        });
+        
         return { ...content, score };
       });
 
       // 排序並限制數量（取前 5 個最相關的章節）
       const topContents = scored.sort((a, b) => b.score - a.score).slice(0, 5);
+
+      // 如果搜尋不到相關內容，直接返回提示訊息，不調用 LLM
+      if (topContents.length === 0) {
+        return {
+          answer: `抱歉，我在 ${teacher.name} 老師的教材中找不到與「${input.question}」相關的內容。\n\n建議您：\n1. 換個方式提問，使用更具體的關鍵字\n2. 確認您選擇的教材範圍是否正確\n3. 如果問題超出教材範圍，請直接詢問老師`,
+          sources: [],
+        };
+      }
 
       // 4. 構建上下文
       const context = topContents.map((content, index) => {
@@ -620,15 +684,21 @@ ${content.content}
           role: 'system',
           content: `你是 ${teacher.name} 老師的 AI 助教，專門幫助學生學習老師的教材內容。
 
-請根據以下教材內容回答學生的問題：
+**重要規則**：
+- 你**只能**使用以下教材內容來回答問題
+- **絕對禁止**使用你自己的知識庫或編造任何資訊
+- 如果以下教材內容無法回答問題，你**必須**明確告知「教材中沒有相關內容」
+- **不要**猜測或推測教材中沒有的內容
+
+教材內容：
 
 ${context}
 
-回答時請注意：
-1. 只使用上述教材內容來回答，不要編造資訊
-2. 如果教材中沒有相關內容，請誠實告知學生
-3. 回答後請標註來源（例如：「根據《第二回講義》的 Chapter-16...」）
-4. 使用引導式教學，鼓勵學生思考，不要直接給出答案`,
+回答格式要求：
+1. 只根據上述教材內容回答
+2. 回答後必須標註來源章節（例如：「根據《XXX講義》的 Chapter-XX...」）
+3. 使用引導式教學，鼓勵學生思考
+4. 如果教材內容不足以回答問題，明確說明「教材中沒有提到這部分內容」`,
         },
       ];
 

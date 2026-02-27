@@ -1,0 +1,20 @@
+{
+  "query": "SELECT material_id, COUNT(*) as chapter_count, \n  SUM(CASE WHEN content LIKE '%領導%' THEN 1 ELSE 0 END) as leadership_chapters\nFROM material_contents \nGROUP BY material_id;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT material_id, COUNT(*) as chapter_count, \n  SUM(CASE WHEN content LIKE '%領導%' THEN 1 ELSE 0 END) as leadership_chapters\nFROM material_contents \nGROUP BY material_id;",
+  "rows": [
+    {
+      "material_id": "4",
+      "chapter_count": "106",
+      "leadership_chapters": "4"
+    },
+    {
+      "material_id": "3",
+      "chapter_count": "565",
+      "leadership_chapters": "108"
+    }
+  ],
+  "messages": [],
+  "stdout": "material_id\tchapter_count\tleadership_chapters\n4\t106\t4\n3\t565\t108\n",
+  "stderr": "",
+  "execution_time_ms": 1574
+}

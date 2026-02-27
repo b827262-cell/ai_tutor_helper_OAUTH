@@ -1,0 +1,8 @@
+{
+  "query": "SELECT id, material_id, chapter_title, LEFT(content, 200) as content_preview, char_count \nFROM material_contents \nWHERE content LIKE '%領導%' \nLIMIT 10;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, material_id, chapter_title, LEFT(content, 200) as content_preview, char_count \nFROM material_contents \nWHERE content LIKE '%領導%' \nLIMIT 10;",
+  "returncode": 1,
+  "logs": [
+    "ERROR 1054 (42S22) at line 1: Unknown column 'char_count' in 'field list'"
+  ]
+}

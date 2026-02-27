@@ -1,0 +1,133 @@
+{
+  "query": "SELECT id, material_id, chapter_title, LEFT(content, 200) as content_preview \nFROM material_contents \nWHERE content LIKE '%領導%' \nLIMIT 10;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, material_id, chapter_title, LEFT(content, 200) as content_preview \nFROM material_contents \nWHERE content LIKE '%領導%' \nLIMIT 10;",
+  "rows": [
+    {
+      "id": "245",
+      "material_id": "3",
+      "chapter_title": "Chapter－1 Introduction to Management",
+      "content_preview": "管理學"
+    },
+    {
+      "id": "248",
+      "material_id": "3",
+      "chapter_title": "Chapter-1 Introduction to Management三、公司/企業(Business) (一) 定義(Peter Drucker)：將外部資源(知識)，轉化為外部成果(經濟價值)的過程。",
+      "content_preview": "分類通則(generalizations)"
+    },
+    {
+      "id": "256",
+      "material_id": "3",
+      "chapter_title": "(一) Peter Drucker：管理者不只是擁有管理職權者。",
+      "content_preview": "1. 第一種：職責為執行管理功能、對他人工作的責任。"
+    },
+    {
+      "id": "260",
+      "material_id": "3",
+      "chapter_title": "四、管理功能(management function)",
+      "content_preview": "規劃"
+    },
+    {
+      "id": "262",
+      "material_id": "3",
+      "chapter_title": "(二)說法：",
+      "content_preview": "提出者內容"
+    },
+    {
+      "id": "263",
+      "material_id": "3",
+      "chapter_title": "Chapter-1 Introduction to Management",
+      "content_preview": "1.管理循環"
+    },
+    {
+      "id": "264",
+      "material_id": "3",
+      "chapter_title": "(四)定義：",
+      "content_preview": "學者 功能 定義"
+    },
+    {
+      "id": "267",
+      "material_id": "3",
+      "chapter_title": "Chapter-1 Introduction to Management",
+      "content_preview": "分類 角色 說明"
+    },
+    {
+      "id": "295",
+      "material_id": "3",
+      "chapter_title": "(三) 特性(Peter Drucker)：",
+      "content_preview": "1. 不應該提及組織透過什麼特定方式，以實現此構想。 .反之，則組織無法撐過市場或技術的首次變革。"
+    },
+    {
+      "id": "296",
+      "material_id": "3",
+      "chapter_title": "(四)功能(Peter Drucker)：",
+      "content_preview": "1.決定管理者如何看待企業 .說明組織「存在的理由」"
+    }
+  ],
+  "messages": [
+    "【第一回】",
+    "M151J038A0",
+    "*151MMA40AJ038AA01*",
+    "151MMA40AJ038AA01",
+    "2025~2026",
+    "CONTENTS",
+    "N1｜管理的起點：從思維到藍圖",
+    "1 Introduction to Management..........................................................................",
+    "成果與資源  1.企業內部既不存在成果，也不存在資源，這兩者都存在於企業外部。 2. 成果是藉善用機會，而不是靠解決問題取得的。 3.企業要產生成果，必須把資源分配給各種機會，而不是用來解決問題。 4. 企業只有在某方面居於領導地位，才能獲得經濟成果，不能只靠能力。 5.任何領導地位都是一時的，沒有任何一家企業能夠穩居領導地位。",
+    "投入及其成本  1. 已",
+    "2. 第二種：不負擔以上職責，而有特定任務。",
+    "3. 第三種：職責較模糊，介於前兩者之間，擔任團隊領導者、專案經理，或顧問、負責監督與管理特定領域的員工。",
+    "1. 設定目標",
+    "2. 擬定策略",
+    "3. 發展行動計畫",
+    "組織",
+    "1. 活動分析",
+    "2. 貢獻分析",
+    "3. 關係分析",
+    "4. 決策分析",
+    "領導",
+    "控制",
+    "1. 溝通 1. 衡量成果",
+    "2. 指導 2. 比較差異",
+    "3. 激勵 3. 修正行動",
+    "4. 衝突管理",
+    "Anthony  PC：規劃→控制",
+    "Fayol  POCCC：規劃(planning)→組織(organizing) →命令(commanding) →協調(coordinating) →控制(controlling)",
+    "Robbins  POLC：規劃(planning)→組織(organizing) →領導(leading) →控制(controlling)",
+    "Guilick  POS",
+    "(management cycle)：企業基於永續經營假設，管理功能是循環不斷，生生不息的運作。",
+    "2.",
+    "管理功能間具有不可分割的互動關係(許士軍)。",
+    "3.",
+    "管理功能具有「普遍性」(universality)，可應用於所有「企業/業務功能」(business function)上，可由「管理矩陣」呈現：",
+    "企業功能管理功能 規劃 組織 領導 控制",
+    "生產",
+    "行銷",
+    "人資",
+    "研發",
+    "財務",
+    "針對未來所擬採取之行動，以分析與選擇的程序。即管理者在採取行動",
+    "規劃 前，先採行可能方案，一方面考量達成的基本任務，一方面考量未來面",
+    "臨的環境與內在資源，比較各方案之成本利益關係，以選擇最佳方案。",
+    "許士軍 組織 目的為建立一組織的內部結構，使工作、人員及權責間，能發生適當的分工與合作關係，以有效擔負和進行各種業務和管理工作。",
+    "領導 代表一種影響力的發揮與運用，目的為激發成員努力意",
+    "代表人物  1. 定義：扮演名義上的首領，對外代表自己的單位。",
+    "(figurehead)  2.現代意涵：維護形象和凝聚力，擴展至線上形象管理。",
+    "1. 定義：",
+    "(1)管理與培養員工，使他們更有成效的工作",
+    "領導者  (2)建立與維持團隊，及建立與維持把團隊的所有人連",
+    "(leader)  結起來的文化與群體",
+    "2.現代意涵：核心角色，更具參與性、賦能型的參與式管",
+    "人際",
+    "理和社群精神(c",
+    "2. 範圍應足夠寬廣，讓組織能夠變通、成長和改變。 .反之，則會害自己「貧血」，任何領域連平庸都辦不到。",
+    "3. 範圍應足夠具體，強制要求專注全力，能讓組織決定需什麼特定知識才能表現卓越(excellence)，以及在哪個市場爭取領導地位。 .反之則會難以管理(unmanageable)，或無法管理(",
+    "2. 決定組織願意採取什麼行動方案? .描述組織所提供的「產品與服務」為何 ?",
+    "3. 決定組織認為哪些行動是格格不入或難以想像的 .界定組織在環境中的「生存空間/活動範圍」 .定義組織必須取得並保持領導地位的領域",
+    "4. 界定組織要提供什麼樣的「滿足」給市場，或需要什麼樣的「知識」以在經濟績效上發揮效能",
+    "5. 提供組織前進的「方向」",
+    "6. 作為「"
+  ],
+  "stdout": "id\tmaterial_id\tchapter_title\tcontent_preview\n245\t3\tChapter－1 Introduction to Management\t管理學\n【第一回】\nM151J038A0\n*151MMA40AJ038AA01*\n\n151MMA40AJ038AA01\n\n\n2025~2026\n\nCONTENTS\nN1｜管理的起點：從思維到藍圖\n1 Introduction to Management..........................................................................\n248\t3\tChapter-1 Introduction to Management三、公司/企業(Business) (一) 定義(Peter Drucker)：將外部資源(知識)，轉化為外部成果(經濟價值)的過程。\t分類通則(generalizations)\n成果與資源  1.企業內部既不存在成果，也不存在資源，這兩者都存在於企業外部。 2. 成果是藉善用機會，而不是靠解決問題取得的。 3.企業要產生成果，必須把資源分配給各種機會，而不是用來解決問題。 4. 企業只有在某方面居於領導地位，才能獲得經濟成果，不能只靠能力。 5.任何領導地位都是一時的，沒有任何一家企業能夠穩居領導地位。\n投入及其成本  1. 已\n256\t3\t(一) Peter Drucker：管理者不只是擁有管理職權者。\t1. 第一種：職責為執行管理功能、對他人工作的責任。\n2. 第二種：不負擔以上職責，而有特定任務。\n3. 第三種：職責較模糊，介於前兩者之間，擔任團隊領導者、專案經理，或顧問、負責監督與管理特定領域的員工。\n260\t3\t四、管理功能(management function)\t規劃\n1. 設定目標\n2. 擬定策略\n3. 發展行動計畫\n\n組織\n1. 活動分析\n2. 貢獻分析\n3. 關係分析\n4. 決策分析\n\n領導\n控制\n1. 溝通 1. 衡量成果\n2. 指導 2. 比較差異\n3. 激勵 3. 修正行動\n4. 衝突管理\n262\t3\t(二)說法：\t提出者內容\nAnthony  PC：規劃→控制\nFayol  POCCC：規劃(planning)→組織(organizing) →命令(commanding) →協調(coordinating) →控制(controlling)\nRobbins  POLC：規劃(planning)→組織(organizing) →領導(leading) →控制(controlling)\nGuilick  POS\n263\t3\tChapter-1 Introduction to Management\t1.管理循環\n(management cycle)：企業基於永續經營假設，管理功能是循環不斷，生生不息的運作。\n\n2.\n管理功能間具有不可分割的互動關係(許士軍)。\n\n3.\n管理功能具有「普遍性」(universality)，可應用於所有「企業/業務功能」(business function)上，可由「管理矩陣」呈現：\n\n\n企業功能管理功能 規劃 組織 領導 控制\n生產\n行銷\n人資\n研發\n財務\n\n\n264\t3\t(四)定義：\t學者 功能 定義\n針對未來所擬採取之行動，以分析與選擇的程序。即管理者在採取行動\n規劃 前，先採行可能方案，一方面考量達成的基本任務，一方面考量未來面\n臨的環境與內在資源，比較各方案之成本利益關係，以選擇最佳方案。\n許士軍 組織 目的為建立一組織的內部結構，使工作、人員及權責間，能發生適當的分工與合作關係，以有效擔負和進行各種業務和管理工作。\n領導 代表一種影響力的發揮與運用，目的為激發成員努力意\n267\t3\tChapter-1 Introduction to Management\t分類 角色 說明\n代表人物  1. 定義：扮演名義上的首領，對外代表自己的單位。\n(figurehead)  2.現代意涵：維護形象和凝聚力，擴展至線上形象管理。\n1. 定義：\n(1)管理與培養員工，使他們更有成效的工作\n領導者  (2)建立與維持團隊，及建立與維持把團隊的所有人連\n(leader)  結起來的文化與群體\n2.現代意涵：核心角色，更具參與性、賦能型的參與式管\n人際\n理和社群精神(c\n295\t3\t(三) 特性(Peter Drucker)：\t1. 不應該提及組織透過什麼特定方式，以實現此構想。 .反之，則組織無法撐過市場或技術的首次變革。\n2. 範圍應足夠寬廣，讓組織能夠變通、成長和改變。 .反之，則會害自己「貧血」，任何領域連平庸都辦不到。\n3. 範圍應足夠具體，強制要求專注全力，能讓組織決定需什麼特定知識才能表現卓越(excellence)，以及在哪個市場爭取領導地位。 .反之則會難以管理(unmanageable)，或無法管理(\n296\t3\t(四)功能(Peter Drucker)：\t1.決定管理者如何看待企業 .說明組織「存在的理由」\n2. 決定組織願意採取什麼行動方案? .描述組織所提供的「產品與服務」為何 ?\n3. 決定組織認為哪些行動是格格不入或難以想像的 .界定組織在環境中的「生存空間/活動範圍」 .定義組織必須取得並保持領導地位的領域\n4. 界定組織要提供什麼樣的「滿足」給市場，或需要什麼樣的「知識」以在經濟績效上發揮效能\n5. 提供組織前進的「方向」\n6. 作為「\n",
+  "stderr": "",
+  "execution_time_ms": 1627
+}
