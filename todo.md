@@ -192,3 +192,9 @@
 
 - [x] 調整右側對話區域的高度（maxHeight: calc(100vh - 280px)）
 - [x] 輸入框區域更明顯，不需要滾動就能看到
+
+
+## 🐛 修復對話 API undefined 錯誤（2026-02-27）
+
+- [x] 診斷 "Cannot read properties of undefined (reading 'value')" 錯誤
+- [x] 修復錯誤：將 input.question 改為 input.message（第 1013 行）

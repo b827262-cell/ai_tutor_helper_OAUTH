@@ -1010,7 +1010,7 @@ ${context}
 
       // 9. 自動加入快取（滿足條件）
       const shouldCache = 
-        input.question.trim().length <= 100 && // 問題不太長
+        input.message.trim().length <= 100 && // 問題不太長
         answer.length > 0 && // 有有效回答
         !answer.includes('抱歉') && // 不是錯誤訊息
         !answer.includes('找不到'); // 不是找不到內容
