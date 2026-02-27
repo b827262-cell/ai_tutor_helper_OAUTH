@@ -390,6 +390,8 @@ function TeachersTab() {
 
 function MaterialsTab() {
   const [isUploadDialogOpen, setIsUploadDialogOpen] = useState(false);
+  const [editingMaterialId, setEditingMaterialId] = useState<number | null>(null);
+  const [editingTitle, setEditingTitle] = useState("");
   const [uploadFormData, setUploadFormData] = useState({
     teacherId: 0,
     subjectId: 0,
@@ -400,6 +402,7 @@ function MaterialsTab() {
   const { data: teachers } = trpc.lectureTeachers.list.useQuery();
   const { data: subjects } = trpc.subjects.list.useQuery();
   const uploadMutation = trpc.teacherMaterials.batchUpload.useMutation();
+  const updateMutation = trpc.teacherMaterials.updateTitle.useMutation();
   const deleteMutation = trpc.teacherMaterials.delete.useMutation();
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -451,6 +454,32 @@ function MaterialsTab() {
     }
   };
 
+  const handleStartEdit = (material: any) => {
+    setEditingMaterialId(material.id);
+    setEditingTitle(material.title);
+  };
+
+  const handleCancelEdit = () => {
+    setEditingMaterialId(null);
+    setEditingTitle("");
+  };
+
+  const handleSaveTitle = async (id: number) => {
+    if (!editingTitle.trim()) {
+      toast.error("標題不能為空");
+      return;
+    }
+    try {
+      await updateMutation.mutateAsync({ id, title: editingTitle });
+      toast.success("標題更新成功");
+      setEditingMaterialId(null);
+      setEditingTitle("");
+      refetch();
+    } catch (error: any) {
+      toast.error(error.message || "更新失敗");
+    }
+  };
+
   const handleDelete = async (id: number) => {
     if (!confirm("確定要刪除此講義嗎？")) return;
     try {
@@ -492,7 +521,36 @@ function MaterialsTab() {
           <TableBody>
             {materials?.map((material) => (
               <TableRow key={material.id}>
-                <TableCell className="font-medium">{material.title}</TableCell>
+                <TableCell className="font-medium">
+                  {editingMaterialId === material.id ? (
+                    <div className="flex items-center gap-2">
+                      <Input
+                        value={editingTitle}
+                        onChange={(e) => setEditingTitle(e.target.value)}
+                        onKeyPress={(e) => e.key === "Enter" && handleSaveTitle(material.id)}
+                        className="flex-1"
+                      />
+                      <Button size="sm" onClick={() => handleSaveTitle(material.id)}>
+                        保存
+                      </Button>
+                      <Button size="sm" variant="ghost" onClick={handleCancelEdit}>
+                        取消
+                      </Button>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-2">
+                      <span>{material.title}</span>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => handleStartEdit(material)}
+                        className="h-6 w-6 p-0"
+                      >
+                        <Pencil className="h-3 w-3" />
+                      </Button>
+                    </div>
+                  )}
+                </TableCell>
                 <TableCell>{material.teacherName}</TableCell>
                 <TableCell>
                   <Badge variant="secondary">{material.subjectName}</Badge>

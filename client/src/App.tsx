@@ -59,6 +59,7 @@ import LearningMaterialsManage from "./pages/LearningMaterialsManage";
 import LearningMaterialsList from "./pages/LearningMaterialsList";
 import LearningMaterialView from "./pages/LearningMaterialView";
 import TeacherMaterialLearning from "./pages/TeacherMaterialLearning";
+import TeacherLearningZone from "./pages/TeacherLearningZone";
 import LearningNotes from "./pages/LearningNotes";
 import LearningNoteDetail from "./pages/LearningNoteDetail";
 import LawLearning from "./pages/LawLearning";
@@ -168,6 +169,7 @@ function Router() {
       <Route path="/student/learning-notes/:id" component={LearningNoteDetail} />
       <Route path="/learning/:id" component={LearningMaterialView} />
       <Route path="/teacher-material-learning" component={TeacherMaterialLearning} />
+      <Route path="/teacher-learning-zone/:teacherId" component={TeacherLearningZone} />
 
       <Route path="/wrong-questions" component={WrongQuestions} />
       <Route path={"/404"} component={NotFound} />

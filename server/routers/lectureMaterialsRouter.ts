@@ -125,6 +125,34 @@ export const lectureTeacherRouter = router({
     return teachersWithSubjects;
   }),
 
+  // 獲取單一老師
+  getById: publicProcedure
+    .input(z.object({ id: z.number() }))
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+      
+      const [teacher] = await db.select().from(lectureTeachers).where(eq(lectureTeachers.id, input.id));
+      if (!teacher) {
+        throw new TRPCError({ code: 'NOT_FOUND', message: '找不到該老師' });
+      }
+
+      // 獲取老師的類科
+      const teacherSubjectsData = await db
+        .select({
+          subjectId: lectureTeacherSubjects.subjectId,
+          subjectName: subjects.name,
+        })
+        .from(lectureTeacherSubjects)
+        .leftJoin(subjects, eq(lectureTeacherSubjects.subjectId, subjects.id))
+        .where(eq(lectureTeacherSubjects.lectureTeacherId, teacher.id));
+
+      return {
+        ...teacher,
+        subjects: teacherSubjectsData.map(ts => ({ id: ts.subjectId, name: ts.subjectName })),
+      };
+    }),
+
   // 創建老師
   create: protectedProcedure
     .input(z.object({
@@ -355,6 +383,27 @@ export const teacherMaterialRouter = router({
       }
 
       return { success: true, results };
+    }),
+
+  // 更新講義標題
+  updateTitle: protectedProcedure
+    .input(z.object({
+      id: z.number(),
+      title: z.string().min(1).max(255),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      if (ctx.user.role !== 'admin') {
+        throw new TRPCError({ code: 'FORBIDDEN', message: '只有管理員可以更新講義' });
+      }
+
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+      
+      await db.update(teacherMaterials)
+        .set({ title: input.title })
+        .where(eq(teacherMaterials.id, input.id));
+      
+      return { success: true };
     }),
 
   // 刪除講義
