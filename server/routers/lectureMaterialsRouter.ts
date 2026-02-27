@@ -700,8 +700,9 @@ export const materialContentsRouter = router({
         })
       );
 
-      // 3. 獲取熱門問題（所有教材的 TOP 4）
-      const topFAQs = await db
+      // 3. 獲取熱門問題（該老師所有教材的 TOP 4）
+      const materialIds = materials.map(m => String(m.id));
+      const topFAQs = materialIds.length > 0 ? await db
         .select({
           id: qaCache.id,
           question: qaCache.question,
@@ -713,11 +714,12 @@ export const materialContentsRouter = router({
         .where(
           and(
             eq(qaCache.category, 'learning_material'),
-            eq(qaCache.contextType, 'material_id')
+            eq(qaCache.contextType, 'material_id'),
+            inArray(qaCache.contextId, materialIds)
           )
         )
         .orderBy(desc(qaCache.hitCount))
-        .limit(4);
+        .limit(4) : [];
       
       return {
         materials: materialsWithFAQs,
