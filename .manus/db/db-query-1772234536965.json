@@ -1,0 +1,186 @@
+{
+  "query": "SELECT id, LEFT(question, 60) as question_preview, category, source, context_type, context_id FROM qa_cache WHERE category = 'exam' ORDER BY created_at DESC LIMIT 30;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, LEFT(question, 60) as question_preview, category, source, context_type, context_id FROM qa_cache WHERE category = 'exam' ORDER BY created_at DESC LIMIT 30;",
+  "rows": [
+    {
+      "id": "180017",
+      "question_preview": "請提供一個類似的例題，幫助我更好地理解這個知識點",
+      "category": "exam",
+      "source": "NULL",
+      "context_type": "question_id",
+      "context_id": "630346"
+    },
+    {
+      "id": "180016",
+      "question_preview": "請幫我分析這道題目，我的答案是 A (兼任教師)，請提供學習建議和解題思路。",
+      "category": "exam",
+      "source": "NULL",
+      "context_type": "question_id",
+      "context_id": "630346"
+    },
+    {
+      "id": "180001",
+      "question_preview": "一個人的性格會影響其對壓力的知覺與反應，其中A型性格與壓力的反應特別有關。請問A型性格的主要特徵為何？又A型性格者容易引",
+      "category": "exam",
+      "source": "past_exam",
+      "context_type": "NULL",
+      "context_id": "NULL"
+    },
+    {
+      "id": "90008",
+      "question_preview": "若直轄市長想要增設組織並增加公務人力來落實競選承諾，請問依現行地方制度法及相關法制規定，應符合那些條件與程序方得以實踐？",
+      "category": "exam",
+      "source": "past_exam",
+      "context_type": "NULL",
+      "context_id": "NULL"
+    },
+    {
+      "id": "90005",
+      "question_preview": "「地方自治團體間應該相互合作，共同提升區域民眾權益」。此說法看似「理所當然」，但實際上卻要克服許多障礙。請根據地方制度法",
+      "category": "exam",
+      "source": "NULL",
+      "context_type": "NULL",
+      "context_id": "NULL"
+    },
+    {
+      "id": "90006",
+      "question_preview": "某縣政府若希望透過開徵臨時稅課來增加縣府公庫收入，請問需要考量那些因素並依據什麼程序來執行？",
+      "category": "exam",
+      "source": "NULL",
+      "context_type": "NULL",
+      "context_id": "NULL"
+    },
+    {
+      "id": "90007",
+      "question_preview": "地方立法機關除了審議預算與行政機關提案事項外，尚有那些影響地方行政機關運作的途徑？",
+      "category": "exam",
+      "source": "NULL",
+      "context_type": "NULL",
+      "context_id": "NULL"
+    },
+    {
+      "id": "90025",
+      "question_preview": "給定下列程式，其中t被宣告為全域變數，請問程式執行後輸出為何？（20分）int t=10; //全域變數 void su",
+      "category": "exam",
+      "source": "NULL",
+      "context_type": "NULL",
+      "context_id": "NULL"
+    },
+    {
+      "id": "90026",
+      "question_preview": "單鏈結串列（Singly Linked List）特點是鏈結串列的連結方向為單向，對單鏈結串列的訪問要通過從頭部開始，依",
+      "category": "exam",
+      "source": "NULL",
+      "context_type": "NULL",
+      "context_id": "NULL"
+    },
+    {
+      "id": "90024",
+      "question_preview": "若以f(30)呼叫下列f()函式，會列印出那些數字？（20分）void f(int n) {\"printf (\"\"%d\\",
+      "category": "exam",
+      "source": "NULL",
+      "context_type": "NULL",
+      "context_id": "NULL"
+    },
+    {
+      "id": "90023",
+      "question_preview": "請問以a(7,20)呼叫下列a()函式，函式執行完後其回傳值為何？並需詳述執行過程。（20分）\"int a(int n,",
+      "category": "exam",
+      "source": "NULL",
+      "context_type": "NULL",
+      "context_id": "NULL"
+    },
+    {
+      "id": "90022",
+      "question_preview": "給定nm（n行m列）影像的各像素灰度值，灰度值為0至255之間的整數（包含0和255），像素的相鄰性是指當前像素與周邊",
+      "category": "exam",
+      "source": "NULL",
+      "context_type": "NULL",
+      "context_id": "NULL"
+    },
+    {
+      "id": "90021",
+      "question_preview": "近年來大數據（Big Data）為資料庫系統帶來新的挑戰。首先詳述大數據最主要的 3 個特性（簡稱 3V）為何？其次說明",
+      "category": "exam",
+      "source": "NULL",
+      "context_type": "NULL",
+      "context_id": "NULL"
+    },
+    {
+      "id": "90019",
+      "question_preview": "若某研究機構需要建立一個資料庫系統，以管理該機構所有曾經執行過的計畫，經分析後得到下列需求：     每個計畫需要記錄",
+      "category": "exam",
+      "source": "NULL",
+      "context_type": "NULL",
+      "context_id": "NULL"
+    },
+    {
+      "id": "90017",
+      "question_preview": "身為政府機關資訊安全專責人員，當接獲軟體委外廠商通報發生資安事件時，請問依照資通安全事件通報及應變辦法，您該如何處理？（",
+      "category": "exam",
+      "source": "NULL",
+      "context_type": "NULL",
+      "context_id": "NULL"
+    },
+    {
+      "id": "90016",
+      "question_preview": "何謂敏捷軟體開發？常見的敏捷軟體開發方法有那些？導入敏捷軟體開發方法於政府機關之軟體開發時，可能會遭遇到那些問題？面對這",
+      "category": "exam",
+      "source": "NULL",
+      "context_type": "NULL",
+      "context_id": "NULL"
+    },
+    {
+      "id": "90015",
+      "question_preview": "人工智慧治理（AI  Governance，以下簡稱 AI  治理）是目前政府與企業無法迴避的重要議題之一。請問何謂 A",
+      "category": "exam",
+      "source": "NULL",
+      "context_type": "NULL",
+      "context_id": "NULL"
+    },
+    {
+      "id": "90014",
+      "question_preview": "雙軸轉型（Twin  Transformation）是目前企業界所面臨的重要議題之一。請問何謂雙軸轉型？為何需要雙軸轉型",
+      "category": "exam",
+      "source": "NULL",
+      "context_type": "NULL",
+      "context_id": "NULL"
+    },
+    {
+      "id": "90012",
+      "question_preview": "二元搜尋樹（binary search tree）是一種常見的資料結構。(一) 請將50,30,70,20,40,60,",
+      "category": "exam",
+      "source": "NULL",
+      "context_type": "NULL",
+      "context_id": "NULL"
+    },
+    {
+      "id": "90013",
+      "question_preview": "一個自動化工廠大量採用機器人協助裝箱作業。該工廠固定時間生產出一組n個不同大小的塑膠球並放到裝箱作業輸送帶上。輸送帶上配",
+      "category": "exam",
+      "source": "NULL",
+      "context_type": "NULL",
+      "context_id": "NULL"
+    },
+    {
+      "id": "90011",
+      "question_preview": "Priority Queue（優先佇列）是一種「每次取出的元素都是優先權最高的」資料結構。(一)如果用「排序好的陣列」來",
+      "category": "exam",
+      "source": "NULL",
+      "context_type": "NULL",
+      "context_id": "NULL"
+    },
+    {
+      "id": "90010",
+      "question_preview": "請回答下列問題：（每小題4分，共20分）(一) 請說明堆疊（Stack）及佇列（Queue）那一種資料結構較適合用來進行",
+      "category": "exam",
+      "source": "NULL",
+      "context_type": "NULL",
+      "context_id": "NULL"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tquestion_preview\tcategory\tsource\tcontext_type\tcontext_id\n180017\t請提供一個類似的例題，幫助我更好地理解這個知識點\texam\tNULL\tquestion_id\t630346\n180016\t請幫我分析這道題目，我的答案是 A (兼任教師)，請提供學習建議和解題思路。\texam\tNULL\tquestion_id\t630346\n180001\t一個人的性格會影響其對壓力的知覺與反應，其中A型性格與壓力的反應特別有關。請問A型性格的主要特徵為何？又A型性格者容易引\texam\tpast_exam\tNULL\tNULL\n90008\t若直轄市長想要增設組織並增加公務人力來落實競選承諾，請問依現行地方制度法及相關法制規定，應符合那些條件與程序方得以實踐？\texam\tpast_exam\tNULL\tNULL\n90005\t「地方自治團體間應該相互合作，共同提升區域民眾權益」。此說法看似「理所當然」，但實際上卻要克服許多障礙。請根據地方制度法\texam\tNULL\tNULL\tNULL\n90006\t某縣政府若希望透過開徵臨時稅課來增加縣府公庫收入，請問需要考量那些因素並依據什麼程序來執行？\texam\tNULL\tNULL\tNULL\n90007\t地方立法機關除了審議預算與行政機關提案事項外，尚有那些影響地方行政機關運作的途徑？\texam\tNULL\tNULL\tNULL\n90025\t給定下列程式，其中t被宣告為全域變數，請問程式執行後輸出為何？（20分）int t=10; //全域變數 void su\texam\tNULL\tNULL\tNULL\n90026\t單鏈結串列（Singly Linked List）特點是鏈結串列的連結方向為單向，對單鏈結串列的訪問要通過從頭部開始，依\texam\tNULL\tNULL\tNULL\n90024\t若以f(30)呼叫下列f()函式，會列印出那些數字？（20分）void f(int n) {\"printf (\"\"%d\\\texam\tNULL\tNULL\tNULL\n90023\t請問以a(7,20)呼叫下列a()函式，函式執行完後其回傳值為何？並需詳述執行過程。（20分）\"int a(int n,\texam\tNULL\tNULL\tNULL\n90022\t給定nm（n行m列）影像的各像素灰度值，灰度值為0至255之間的整數（包含0和255），像素的相鄰性是指當前像素與周邊\texam\tNULL\tNULL\tNULL\n90021\t近年來大數據（Big Data）為資料庫系統帶來新的挑戰。首先詳述大數據最主要的 3 個特性（簡稱 3V）為何？其次說明\texam\tNULL\tNULL\tNULL\n90019\t若某研究機構需要建立一個資料庫系統，以管理該機構所有曾經執行過的計畫，經分析後得到下列需求：     每個計畫需要記錄\texam\tNULL\tNULL\tNULL\n90017\t身為政府機關資訊安全專責人員，當接獲軟體委外廠商通報發生資安事件時，請問依照資通安全事件通報及應變辦法，您該如何處理？（\texam\tNULL\tNULL\tNULL\n90016\t何謂敏捷軟體開發？常見的敏捷軟體開發方法有那些？導入敏捷軟體開發方法於政府機關之軟體開發時，可能會遭遇到那些問題？面對這\texam\tNULL\tNULL\tNULL\n90015\t人工智慧治理（AI  Governance，以下簡稱 AI  治理）是目前政府與企業無法迴避的重要議題之一。請問何謂 A\texam\tNULL\tNULL\tNULL\n90014\t雙軸轉型（Twin  Transformation）是目前企業界所面臨的重要議題之一。請問何謂雙軸轉型？為何需要雙軸轉型\texam\tNULL\tNULL\tNULL\n90012\t二元搜尋樹（binary search tree）是一種常見的資料結構。(一) 請將50,30,70,20,40,60,\texam\tNULL\tNULL\tNULL\n90013\t一個自動化工廠大量採用機器人協助裝箱作業。該工廠固定時間生產出一組n個不同大小的塑膠球並放到裝箱作業輸送帶上。輸送帶上配\texam\tNULL\tNULL\tNULL\n90011\tPriority Queue（優先佇列）是一種「每次取出的元素都是優先權最高的」資料結構。(一)如果用「排序好的陣列」來\texam\tNULL\tNULL\tNULL\n90010\t請回答下列問題：（每小題4分，共20分）(一) 請說明堆疊（Stack）及佇列（Queue）那一種資料結構較適合用來進行\texam\tNULL\tNULL\tNULL\n",
+  "stderr": "",
+  "execution_time_ms": 1663
+}

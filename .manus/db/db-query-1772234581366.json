@@ -1,0 +1,9 @@
+{
+  "query": "DELETE FROM qa_cache WHERE category = 'exam' AND (question LIKE '%請提供一個類似的例題%' OR question LIKE '%請幫我分析這道題目%' OR question LIKE '%兼任教師%' OR question LIKE '%知識點%');",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute DELETE FROM qa_cache WHERE category = 'exam' AND (question LIKE '%請提供一個類似的例題%' OR question LIKE '%請幫我分析這道題目%' OR question LIKE '%兼任教師%' OR question LIKE '%知識點%');",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1678
+}

@@ -1,0 +1,30 @@
+{
+  "query": "SELECT id, question FROM qa_cache WHERE category = 'exam' ORDER BY id ASC LIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, question FROM qa_cache WHERE category = 'exam' ORDER BY id ASC LIMIT 5;",
+  "rows": [
+    {
+      "id": "90005",
+      "question": "「地方自治團體間應該相互合作，共同提升區域民眾權益」。此說法看似「理所當然」，但實際上卻要克服許多障礙。請根據地方制度法相關規定分析可能阻礙合作的規定，以及可能的解決途徑為何？"
+    },
+    {
+      "id": "90006",
+      "question": "某縣政府若希望透過開徵臨時稅課來增加縣府公庫收入，請問需要考量那些因素並依據什麼程序來執行？"
+    },
+    {
+      "id": "90007",
+      "question": "地方立法機關除了審議預算與行政機關提案事項外，尚有那些影響地方行政機關運作的途徑？"
+    },
+    {
+      "id": "90008",
+      "question": "若直轄市長想要增設組織並增加公務人力來落實競選承諾，請問依現行地方制度法及相關法制規定，應符合那些條件與程序方得以實踐？"
+    },
+    {
+      "id": "90010",
+      "question": "請回答下列問題：（每小題4分，共20分）(一) 請說明堆疊（Stack）及佇列（Queue）那一種資料結構較適合用來進行後序（Postfix）運算式的計算？(二) 請說明在二元搜尋樹中，前序（Preorder）走訪、中序（Inorder）走訪、後序（Postorder）走訪、層序（Level-order）走訪那一種走訪順序可得到遞增的鍵值？(三) 請說明在使用雜湊表時，若使用鏈結串列（chaining）處理碰撞（collision）問題，則搜尋的平均時間複雜度為下列何者？O(1)、O(log n)、O(n)或O(sqrt{n})。(四) 請說明若一個圖G（V, E）的頂點數|V|為n，而邊數|E|接近n²，則相鄰串列（adjacency list）、相鄰矩陣（adjacency matrix）、或邊列表（edge list）中，那一種資料結構最適合用來儲存該圖？(五) 下列那幾項演算法可用於找出圖的最小生成樹（Minimum Spanning Tree）：Dijkstra演算法、 Floyd-Warshall演算法、Prim演算法、Bellman-Ford演算法？"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tquestion\n90005\t「地方自治團體間應該相互合作，共同提升區域民眾權益」。此說法看似「理所當然」，但實際上卻要克服許多障礙。請根據地方制度法相關規定分析可能阻礙合作的規定，以及可能的解決途徑為何？\n90006\t某縣政府若希望透過開徵臨時稅課來增加縣府公庫收入，請問需要考量那些因素並依據什麼程序來執行？\n90007\t地方立法機關除了審議預算與行政機關提案事項外，尚有那些影響地方行政機關運作的途徑？\n90008\t若直轄市長想要增設組織並增加公務人力來落實競選承諾，請問依現行地方制度法及相關法制規定，應符合那些條件與程序方得以實踐？\n90010\t請回答下列問題：（每小題4分，共20分）(一) 請說明堆疊（Stack）及佇列（Queue）那一種資料結構較適合用來進行後序（Postfix）運算式的計算？(二) 請說明在二元搜尋樹中，前序（Preorder）走訪、中序（Inorder）走訪、後序（Postorder）走訪、層序（Level-order）走訪那一種走訪順序可得到遞增的鍵值？(三) 請說明在使用雜湊表時，若使用鏈結串列（chaining）處理碰撞（collision）問題，則搜尋的平均時間複雜度為下列何者？O(1)、O(log n)、O(n)或O(sqrt{n})。(四) 請說明若一個圖G（V, E）的頂點數|V|為n，而邊數|E|接近n²，則相鄰串列（adjacency list）、相鄰矩陣（adjacency matrix）、或邊列表（edge list）中，那一種資料結構最適合用來儲存該圖？(五) 下列那幾項演算法可用於找出圖的最小生成樹（Minimum Spanning Tree）：Dijkstra演算法、 Floyd-Warshall演算法、Prim演算法、Bellman-Ford演算法？\n",
+  "stderr": "",
+  "execution_time_ms": 1591
+}

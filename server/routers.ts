@@ -8610,8 +8610,8 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
         try {
           const { saveToCache } = await import('./qaCacheService');
           
-          // 確定快取分類（考題區使用 exam 類型）
-          const cacheCategory = "exam";
+          // 確定快取分類（考題區的 AI 對話使用 general 類型，避免混入申論題列表）
+          const cacheCategory = "general";
           const contextId = input.questionId.toString(); // 使用題目 ID 作為 contextId
           
           // 保存到快取

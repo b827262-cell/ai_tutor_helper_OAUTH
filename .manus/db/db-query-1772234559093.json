@@ -1,0 +1,18 @@
+{
+  "query": "SELECT id, question FROM qa_cache WHERE category = 'exam' AND (question LIKE '%請提供一個類似的例題%' OR question LIKE '%請幫我分析這道題目%' OR question LIKE '%兼任教師%' OR question LIKE '%知識點%');",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, question FROM qa_cache WHERE category = 'exam' AND (question LIKE '%請提供一個類似的例題%' OR question LIKE '%請幫我分析這道題目%' OR question LIKE '%兼任教師%' OR question LIKE '%知識點%');",
+  "rows": [
+    {
+      "id": "180016",
+      "question": "請幫我分析這道題目，我的答案是 A (兼任教師)，請提供學習建議和解題思路。"
+    },
+    {
+      "id": "180017",
+      "question": "請提供一個類似的例題，幫助我更好地理解這個知識點"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tquestion\n180016\t請幫我分析這道題目，我的答案是 A (兼任教師)，請提供學習建議和解題思路。\n180017\t請提供一個類似的例題，幫助我更好地理解這個知識點\n",
+  "stderr": "",
+  "execution_time_ms": 1675
+}
