@@ -6,8 +6,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
-import { Eye, Trash2, Download, BarChart3, BookmarkPlus, CheckCircle } from "lucide-react";
+import { Eye, Trash2, Download, BarChart3, BookmarkPlus, CheckCircle, BookmarkMinus } from "lucide-react";
 import { toast } from "sonner";
 
 export default function MaterialConversationManagement() {
@@ -23,6 +24,9 @@ export default function MaterialConversationManagement() {
   const [isDetailDialogOpen, setIsDetailDialogOpen] = useState(false);
   const [isStatsDialogOpen, setIsStatsDialogOpen] = useState(false);
 
+  // 批次勾選狀態
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+
   const { data: conversationsData, refetch } = trpc.materialConversations.list.useQuery(filters);
   const { data: stats } = trpc.materialConversations.getStats.useQuery({
     lectureTeacherId: filters.lectureTeacherId || undefined,
@@ -32,6 +36,38 @@ export default function MaterialConversationManagement() {
   const { data: teachers } = trpc.lectureTeachers.list.useQuery();
   const deleteMutation = trpc.materialConversations.delete.useMutation();
   const addToCacheMutation = trpc.materialConversations.addToCache.useMutation();
+  const batchAddToCacheMutation = trpc.materialConversations.batchAddToCache.useMutation();
+  const batchRemoveFromCacheMutation = trpc.materialConversations.batchRemoveFromCache.useMutation();
+
+  const conversations = conversationsData?.conversations ?? [];
+  const allIds = conversations.map((c: any) => c.id);
+  const isAllSelected = allIds.length > 0 && allIds.every((id: number) => selectedIds.has(id));
+  const isPartialSelected = allIds.some((id: number) => selectedIds.has(id)) && !isAllSelected;
+
+  const toggleSelectAll = () => {
+    if (isAllSelected) {
+      setSelectedIds(prev => {
+        const next = new Set(prev);
+        allIds.forEach((id: number) => next.delete(id));
+        return next;
+      });
+    } else {
+      setSelectedIds(prev => {
+        const next = new Set(prev);
+        allIds.forEach((id: number) => next.add(id));
+        return next;
+      });
+    }
+  };
+
+  const toggleSelect = (id: number) => {
+    setSelectedIds(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
 
   const handleAddToCache = async (conv: any) => {
     if (conv.isAddedToCache) return;
@@ -39,7 +75,6 @@ export default function MaterialConversationManagement() {
       await addToCacheMutation.mutateAsync({ id: conv.id, qualityScore: 4 });
       toast.success("已成功加入快取！未來學生提問相似問題時將直接命中快取回答。");
       refetch();
-      // 同步更新對話詳情中的狀態
       if (selectedConversation?.id === conv.id) {
         setSelectedConversation({ ...selectedConversation, isAddedToCache: 1 });
       }
@@ -49,6 +84,36 @@ export default function MaterialConversationManagement() {
       } else {
         toast.error(error.message || "加入快取失敗");
       }
+    }
+  };
+
+  const handleBatchAddToCache = async () => {
+    if (selectedIds.size === 0) return;
+    try {
+      const result = await batchAddToCacheMutation.mutateAsync({
+        ids: Array.from(selectedIds),
+        qualityScore: 4,
+      });
+      toast.success(`批次加入快取完成！新增 ${result.added} 筆，已略過 ${result.skipped} 筆（已在快取中）`);
+      setSelectedIds(new Set());
+      refetch();
+    } catch (error: any) {
+      toast.error(error.message || "批次加入快取失敗");
+    }
+  };
+
+  const handleBatchRemoveFromCache = async () => {
+    if (selectedIds.size === 0) return;
+    if (!confirm(`確定要移除 ${selectedIds.size} 筆的快取標記嗎？（不會刪除 QA 快取資料庫中的內容）`)) return;
+    try {
+      const result = await batchRemoveFromCacheMutation.mutateAsync({
+        ids: Array.from(selectedIds),
+      });
+      toast.success(`已移除 ${result.removed} 筆的快取標記`);
+      setSelectedIds(new Set());
+      refetch();
+    } catch (error: any) {
+      toast.error(error.message || "批次移除快取標記失敗");
     }
   };
 
@@ -70,7 +135,6 @@ export default function MaterialConversationManagement() {
 
   const handleExportCSV = () => {
     if (!conversationsData?.conversations) return;
-
     const headers = ["ID", "學生ID", "老師ID", "問題", "回答", "來源", "時間"];
     const rows = conversationsData.conversations.map((conv: any) => [
       conv.id,
@@ -81,8 +145,7 @@ export default function MaterialConversationManagement() {
       `"${JSON.stringify(conv.sources || []).replace(/"/g, '""')}"`,
       conv.createdAt,
     ]);
-
-    const csv = [headers.join(","), ...rows.map(row => row.join(","))].join("\n");
+    const csv = [headers.join(","), ...rows.map((row: any[]) => row.join(","))].join("\n");
     const blob = new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8;" });
     const link = document.createElement("a");
     link.href = URL.createObjectURL(blob);
@@ -162,15 +225,66 @@ export default function MaterialConversationManagement() {
       {/* 對話紀錄列表 */}
       <Card>
         <CardHeader>
-          <CardTitle>對話紀錄列表</CardTitle>
-          <CardDescription>
-            共 {conversationsData?.total || 0} 筆紀錄
-          </CardDescription>
+          <div className="flex items-center justify-between">
+            <div>
+              <CardTitle>對話紀錄列表</CardTitle>
+              <CardDescription>
+                共 {conversationsData?.total || 0} 筆紀錄
+                {selectedIds.size > 0 && (
+                  <span className="ml-2 text-blue-600 font-medium">已勾選 {selectedIds.size} 筆</span>
+                )}
+              </CardDescription>
+            </div>
+            {/* 批次操作按鈕 */}
+            {selectedIds.size > 0 && (
+              <div className="flex items-center gap-2">
+                <Button
+                  size="sm"
+                  onClick={handleBatchAddToCache}
+                  disabled={batchAddToCacheMutation.isPending}
+                  className="gap-1"
+                >
+                  <BookmarkPlus className="h-4 w-4" />
+                  {batchAddToCacheMutation.isPending ? "加入中..." : `批次加入快取 (${selectedIds.size})`}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={handleBatchRemoveFromCache}
+                  disabled={batchRemoveFromCacheMutation.isPending}
+                  className="gap-1"
+                >
+                  <BookmarkMinus className="h-4 w-4" />
+                  {batchRemoveFromCacheMutation.isPending ? "移除中..." : `移除快取標記 (${selectedIds.size})`}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setSelectedIds(new Set())}
+                >
+                  取消選取
+                </Button>
+              </div>
+            )}
+          </div>
         </CardHeader>
         <CardContent>
           <Table>
             <TableHeader>
               <TableRow>
+                <TableHead className="w-10">
+                  <div className="flex items-center gap-1">
+                    <Checkbox
+                      checked={isAllSelected}
+                      onCheckedChange={toggleSelectAll}
+                      aria-label="全選"
+                      ref={(el) => {
+                        if (el) (el as any).indeterminate = isPartialSelected;
+                      }}
+                    />
+                    <span className="text-xs text-muted-foreground">全選</span>
+                  </div>
+                </TableHead>
                 <TableHead>ID</TableHead>
                 <TableHead>學生 ID</TableHead>
                 <TableHead>老師 ID</TableHead>
@@ -181,8 +295,18 @@ export default function MaterialConversationManagement() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {conversationsData?.conversations.map((conv: any) => (
-                <TableRow key={conv.id}>
+              {conversations.map((conv: any) => (
+                <TableRow
+                  key={conv.id}
+                  className={selectedIds.has(conv.id) ? "bg-blue-50" : undefined}
+                >
+                  <TableCell>
+                    <Checkbox
+                      checked={selectedIds.has(conv.id)}
+                      onCheckedChange={() => toggleSelect(conv.id)}
+                      aria-label={`選取第 ${conv.id} 筆`}
+                    />
+                  </TableCell>
                   <TableCell>{conv.id}</TableCell>
                   <TableCell>{conv.userId}</TableCell>
                   <TableCell>{conv.lectureTeacherId}</TableCell>

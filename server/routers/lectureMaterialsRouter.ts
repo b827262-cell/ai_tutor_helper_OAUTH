@@ -1590,6 +1590,76 @@ export const materialConversationRouter = router({
 
       return { success: true };
     }),
+
+  // 批次加入快取
+  batchAddToCache: protectedProcedure
+    .input(z.object({
+      ids: z.array(z.number()).min(1).max(100),
+      qualityScore: z.number().min(1).max(5).optional().default(4),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      if (ctx.user.role !== 'admin') {
+        throw new TRPCError({ code: 'FORBIDDEN', message: '只有管理員可以批次加入快取' });
+      }
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+
+      // 取得所有未加入快取的對話
+      const convs = await db
+        .select()
+        .from(materialConversations)
+        .where(and(
+          inArray(materialConversations.id, input.ids),
+          eq(materialConversations.isAddedToCache, 0)
+        ));
+
+      if (convs.length === 0) {
+        return { success: true, added: 0, skipped: input.ids.length };
+      }
+
+      // 批次寫入 qa_cache
+      await db.insert(qaCache).values(
+        convs.map(conv => ({
+          question: conv.question,
+          answer: conv.answer,
+          category: 'learning_material' as const,
+          contextType: 'teacher_id',
+          contextId: String(conv.lectureTeacherId),
+          qualityScore: input.qualityScore,
+          hitCount: 0,
+          tokensSaved: 0,
+          source: 'teacher',
+        }))
+      );
+
+      // 批次更新 isAddedToCache 標誌
+      await db
+        .update(materialConversations)
+        .set({ isAddedToCache: 1 })
+        .where(inArray(materialConversations.id, convs.map(c => c.id)));
+
+      return { success: true, added: convs.length, skipped: input.ids.length - convs.length };
+    }),
+
+  // 批次移除快取（將 isAddedToCache 重設為 0，不刪除 qa_cache 中的資料）
+  batchRemoveFromCache: protectedProcedure
+    .input(z.object({
+      ids: z.array(z.number()).min(1).max(100),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      if (ctx.user.role !== 'admin') {
+        throw new TRPCError({ code: 'FORBIDDEN', message: '只有管理員可以批次移除快取標記' });
+      }
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+
+      await db
+        .update(materialConversations)
+        .set({ isAddedToCache: 0 })
+        .where(inArray(materialConversations.id, input.ids));
+
+      return { success: true, removed: input.ids.length };
+    }),
 });
 
 // ==================== 收藏回答管理 ====================
