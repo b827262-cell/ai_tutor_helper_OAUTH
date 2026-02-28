@@ -37,22 +37,22 @@ export const standardAnswers = mysqlTable("standard_answers", {
 
 export const qaRecords = mysqlTable("qa_records", {
 	id: int().autoincrement().notNull(),
-	userId: int().notNull(), // 提問的學生
-	questionText: text().notNull(), // 學生問題
-	questionEmbedding: json(), // 問題向量（用於相似度匹配）
-	contextType: varchar({ length: 50 }), // 上下文類型（'question_id', 'pdf_id', 'chapter_id'）
-	contextId: varchar({ length: 255 }), // 上下文 ID
-	standardAnswerId: int(), // 關聯的標準答案 ID
-	aiAnswer: text().notNull(), // AI 生成的答案
-	answerSource: mysqlEnum(['standard_answer', 'ai_generated', 'hybrid']).default('ai_generated').notNull(),
-	isAccurate: tinyint(), // 管理員驗證的準確度（0=不準確, 1=準確, null=未驗證）
-	verifiedBy: int(), // 驗證者 ID
-	verifiedAt: timestamp({ mode: 'string' }), // 驗證時間
-	adminNotes: text(), // 管理員備註
-	tokenUsed: int(), // 使用的 token 數
-	responseTime: int(), // 回應時間（毫秒）
-	createdAt: timestamp({ mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
-	updatedAt: timestamp({ mode: 'string' }).defaultNow().onUpdateNow().notNull(),
+	userId: int("user_id").notNull(), // 提問的學生
+	questionText: text("question_text").notNull(), // 學生問題
+	questionEmbedding: json("question_embedding"), // 問題向量（用於相似度匹配）
+	contextType: varchar("context_type", { length: 50 }), // 上下文類型（'question_id', 'pdf_id', 'chapter_id'）
+	contextId: varchar("context_id", { length: 255 }), // 上下文 ID
+	standardAnswerId: int("standard_answer_id"), // 關聯的標準答案 ID
+	aiAnswer: text("ai_answer").notNull(), // AI 生成的答案
+	answerSource: mysqlEnum("answer_source", ['standard_answer', 'ai_generated', 'hybrid']).default('ai_generated').notNull(),
+	isAccurate: tinyint("is_accurate"), // 管理員驗證的準確度（0=不準確, 1=準確, null=未驗證）
+	verifiedBy: int("verified_by"), // 驗證者 ID
+	verifiedAt: timestamp("verified_at", { mode: 'string' }), // 驗證時間
+	adminNotes: text("admin_notes"), // 管理員備註
+	tokenUsed: int("token_used"), // 使用的 token 數
+	responseTime: int("response_time"), // 回應時間（毫秒）
+	createdAt: timestamp("created_at", { mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
+	updatedAt: timestamp("updated_at", { mode: 'string' }).defaultNow().onUpdateNow().notNull(),
 },
 (table) => [
 	index("userId_idx").on(table.userId),
