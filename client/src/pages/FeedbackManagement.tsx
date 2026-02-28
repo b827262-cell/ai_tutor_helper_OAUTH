@@ -2,6 +2,7 @@ import { useState } from "react";
 import { AdminNavbar } from "@/components/AdminNavbar";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -18,13 +19,15 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
-import { Download, Trash2, Eye, MoreVertical, ExternalLink, MessageSquare, Globe, Monitor, X } from "lucide-react";
+import { Download, Trash2, Eye, MoreVertical, ExternalLink, MessageSquare, Globe, Monitor, X, Send, CheckCircle2 } from "lucide-react";
 
 export function FeedbackManagement() {
   const [statusFilter, setStatusFilter] = useState<any>(undefined);
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [selectedFeedback, setSelectedFeedback] = useState<any>(null);
   const [lightboxImage, setLightboxImage] = useState<string | null>(null);
+  const [replyText, setReplyText] = useState("");
+  const [isEditingReply, setIsEditingReply] = useState(false);
 
   const { data: feedbackList, refetch } = trpc.feedback.list.useQuery({
     status: statusFilter,
@@ -36,6 +39,23 @@ export function FeedbackManagement() {
     onSuccess: () => {
       toast.success("狀態已更新");
       refetch();
+    },
+  });
+
+  const adminReplyMutation = trpc.feedback.adminReply.useMutation({
+    onSuccess: () => {
+      toast.success("回覆已送出");
+      const now = new Date().toISOString().replace("T", " ").substring(0, 19);
+      setSelectedFeedback((prev: any) => ({
+        ...prev,
+        adminReply: replyText,
+        repliedAt: now,
+      }));
+      setIsEditingReply(false);
+      refetch();
+    },
+    onError: (err) => {
+      toast.error(`回覆失敗：${err.message}`);
     },
   });
 
@@ -68,6 +88,20 @@ export function FeedbackManagement() {
       URL.revokeObjectURL(url);
       toast.success("已匯出");
     }
+  };
+
+  const handleOpenDetail = (f: any) => {
+    setSelectedFeedback(f);
+    setReplyText(f.adminReply || "");
+    setIsEditingReply(false);
+  };
+
+  const handleSendReply = () => {
+    if (!replyText.trim()) {
+      toast.error("請輸入回覆內容");
+      return;
+    }
+    adminReplyMutation.mutate({ id: selectedFeedback.id, reply: replyText.trim() });
   };
 
   const typeLabels: any = {
@@ -229,7 +263,7 @@ export function FeedbackManagement() {
                   <tr
                     key={f.id}
                     className="border-t hover:bg-muted/30 cursor-pointer transition-colors"
-                    onClick={() => setSelectedFeedback(f)}
+                    onClick={() => handleOpenDetail(f)}
                   >
                     <td className="p-4" onClick={(e) => e.stopPropagation()}>
                       <Checkbox
@@ -249,11 +283,18 @@ export function FeedbackManagement() {
                     </td>
                     <td className="p-4">
                       <div className="font-medium">{f.title}</div>
-                      {f.screenshotUrl && (
-                        <span className="text-xs text-blue-500 flex items-center gap-1 mt-0.5">
-                          <Eye className="w-3 h-3" /> 含截圖
-                        </span>
-                      )}
+                      <div className="flex items-center gap-2 mt-0.5">
+                        {f.screenshotUrl && (
+                          <span className="text-xs text-blue-500 flex items-center gap-1">
+                            <Eye className="w-3 h-3" /> 含截圖
+                          </span>
+                        )}
+                        {f.adminReply && (
+                          <span className="text-xs text-green-600 flex items-center gap-1">
+                            <CheckCircle2 className="w-3 h-3" /> 已回覆
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td className="p-4" onClick={(e) => e.stopPropagation()}>
                       <Select value={f.status} onValueChange={(v: any) => updateStatusMutation.mutate({ id: f.id, status: v })}>
@@ -275,7 +316,7 @@ export function FeedbackManagement() {
                       <Button
                         variant="ghost"
                         size="sm"
-                        onClick={() => setSelectedFeedback(f)}
+                        onClick={() => handleOpenDetail(f)}
                         className="text-blue-600 hover:text-blue-700 hover:bg-blue-50"
                       >
                         <Eye className="w-4 h-4 mr-1" />
@@ -295,7 +336,7 @@ export function FeedbackManagement() {
         {/* 手機版卡片視圖 */}
         <div className="md:hidden space-y-3">
           {feedbackList?.map((f: any) => (
-            <Card key={f.id} className="cursor-pointer hover:shadow-md transition-shadow" onClick={() => setSelectedFeedback(f)}>
+            <Card key={f.id} className="cursor-pointer hover:shadow-md transition-shadow" onClick={() => handleOpenDetail(f)}>
               <CardContent className="pt-4">
                 <div className="flex items-start gap-3">
                   <div className="pt-1" onClick={(e) => e.stopPropagation()}>
@@ -337,11 +378,18 @@ export function FeedbackManagement() {
                       <div className="text-xs text-muted-foreground">
                         {new Date(f.createdAt).toLocaleString("zh-TW")}
                       </div>
-                      {f.screenshotUrl && (
-                        <span className="text-xs text-blue-500 flex items-center gap-1">
-                          <Eye className="w-3 h-3" /> 含截圖
-                        </span>
-                      )}
+                      <div className="flex items-center gap-2">
+                        {f.screenshotUrl && (
+                          <span className="text-xs text-blue-500 flex items-center gap-1">
+                            <Eye className="w-3 h-3" /> 含截圖
+                          </span>
+                        )}
+                        {f.adminReply && (
+                          <span className="text-xs text-green-600 flex items-center gap-1">
+                            <CheckCircle2 className="w-3 h-3" /> 已回覆
+                          </span>
+                        )}
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -486,23 +534,85 @@ export function FeedbackManagement() {
                 </div>
               )}
 
-              {/* 管理員回覆 */}
-              {selectedFeedback.adminReply && (
-                <div>
-                  <div className="text-sm font-medium mb-2 flex items-center gap-1.5">
-                    <MessageSquare className="w-4 h-4 text-blue-500" />
-                    管理員回覆
-                  </div>
-                  <div className="bg-blue-50 border border-blue-100 rounded-lg p-4 text-sm leading-relaxed whitespace-pre-wrap break-words text-blue-900">
-                    {selectedFeedback.adminReply}
-                  </div>
-                  {selectedFeedback.repliedAt && (
-                    <div className="text-xs text-muted-foreground mt-1">
-                      回覆時間：{new Date(selectedFeedback.repliedAt).toLocaleString("zh-TW")}
-                    </div>
+              {/* 管理員回覆區塊 */}
+              <div className="border-t pt-4">
+                <div className="text-sm font-medium mb-3 flex items-center gap-1.5">
+                  <Send className="w-4 h-4 text-blue-500" />
+                  管理員回覆
+                  {selectedFeedback.adminReply && !isEditingReply && (
+                    <span className="ml-auto">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="text-xs text-muted-foreground h-6 px-2"
+                        onClick={() => {
+                          setReplyText(selectedFeedback.adminReply);
+                          setIsEditingReply(true);
+                        }}
+                      >
+                        編輯回覆
+                      </Button>
+                    </span>
                   )}
                 </div>
-              )}
+
+                {/* 已有回覆且非編輯模式：顯示回覆內容 */}
+                {selectedFeedback.adminReply && !isEditingReply ? (
+                  <div>
+                    <div className="bg-blue-50 border border-blue-100 rounded-lg p-4 text-sm leading-relaxed whitespace-pre-wrap break-words text-blue-900">
+                      {selectedFeedback.adminReply}
+                    </div>
+                    {selectedFeedback.repliedAt && (
+                      <div className="text-xs text-muted-foreground mt-1.5 flex items-center gap-1">
+                        <CheckCircle2 className="w-3 h-3 text-green-500" />
+                        回覆時間：{new Date(selectedFeedback.repliedAt).toLocaleString("zh-TW")}
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  /* 輸入回覆框 */
+                  <div className="space-y-2">
+                    <Textarea
+                      placeholder="輸入回覆內容，學生將可在意見回饋頁面看到此回覆..."
+                      value={replyText}
+                      onChange={(e) => setReplyText(e.target.value)}
+                      className="min-h-[100px] resize-none text-sm"
+                    />
+                    <div className="flex items-center gap-2 justify-end">
+                      {isEditingReply && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => {
+                            setIsEditingReply(false);
+                            setReplyText(selectedFeedback.adminReply || "");
+                          }}
+                        >
+                          取消
+                        </Button>
+                      )}
+                      <Button
+                        size="sm"
+                        onClick={handleSendReply}
+                        disabled={adminReplyMutation.isPending || !replyText.trim()}
+                        className="bg-blue-600 hover:bg-blue-700 text-white"
+                      >
+                        {adminReplyMutation.isPending ? (
+                          <span className="flex items-center gap-1.5">
+                            <span className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                            送出中...
+                          </span>
+                        ) : (
+                          <span className="flex items-center gap-1.5">
+                            <Send className="w-3.5 h-3.5" />
+                            送出回覆
+                          </span>
+                        )}
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
           )}
         </DialogContent>

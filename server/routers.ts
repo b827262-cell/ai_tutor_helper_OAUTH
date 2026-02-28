@@ -6432,6 +6432,29 @@ ${pdf.extractedContent.substring(0, 3000)}
         return { success: true };
       }),
 
+    // 管理員回覆回饋
+    adminReply: protectedProcedure
+      .input(
+        z.object({
+          id: z.number(),
+          reply: z.string().min(1),
+        })
+      )
+      .mutation(async ({ ctx, input }) => {
+        // 只有管理員可以回覆
+        if (ctx.user.role !== "admin") {
+          throw new Error("僅限管理員使用");
+        }
+
+        await db.updateFeedback(input.id, {
+          adminReply: input.reply,
+          repliedBy: ctx.user.id,
+          repliedAt: new Date(),
+        });
+
+        return { success: true };
+      }),
+
     // 刪除回饋
     delete: protectedProcedure
       .input(z.object({ id: z.number() }))
