@@ -196,11 +196,11 @@ export default function LearningMaterialsList() {
                   </span>
                 </div>
                 <CardTitle className="mt-4 text-base leading-snug">{material.title}</CardTitle>
-                {/* 科目名稱醒目顯示 */}
-                {extractSubjectName(material.title) && (
+                {/* 科目名稱醒目顯示：優先顯示管理員設定的科目名稱，其次自動解析 */}
+                {(material.subjectName || extractSubjectName(material.title)) && (
                   <div className="mt-1">
                     <span className="text-lg font-bold text-primary">
-                      {extractSubjectName(material.title)}
+                      {material.subjectName || extractSubjectName(material.title)}
                     </span>
                   </div>
                 )}

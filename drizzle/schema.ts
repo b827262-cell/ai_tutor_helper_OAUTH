@@ -860,6 +860,7 @@ export const learningMaterials = mysqlTable("learning_materials", {
 	summary: text(),
 	keywords: text(),
 	fullText: longtext(),
+	subjectName: varchar("subject_name", { length: 100 }),
 });
 
 export const learningOutlines = mysqlTable("learning_outlines", {

@@ -35,6 +35,7 @@ export default function LearningMaterialsManage() {
     title: "",
     category: "其他" as Category,
     isPublic: true,
+    subjectName: "",
   });
 
   // 獲取所有分類
@@ -157,6 +158,7 @@ export default function LearningMaterialsManage() {
       title: material.title,
       category: material.category,
       isPublic: material.isPublic,
+      subjectName: material.subjectName || "",
     });
     setIsEditDialogOpen(true);
   };
@@ -173,6 +175,7 @@ export default function LearningMaterialsManage() {
       title: editForm.title,
       category: editForm.category,
       isPublic: editForm.isPublic,
+      subjectName: editForm.subjectName || null,
     });
   };
 
@@ -415,6 +418,16 @@ export default function LearningMaterialsManage() {
                 placeholder="請輸入資料標題"
                 className="mt-1"
               />
+            </div>
+            <div>
+              <label className="text-sm font-medium">科目名稱</label>
+              <Input
+                value={editForm.subjectName}
+                onChange={(e) => setEditForm({ ...editForm, subjectName: e.target.value })}
+                placeholder="例如：心理學、行政法、計算機概要"
+                className="mt-1"
+              />
+              <p className="text-xs text-muted-foreground mt-1">填寫後會顯示在學生端卡片上，方便辨別科目</p>
             </div>
             <div>
               <label className="text-sm font-medium">分類 *</label>
