@@ -34,6 +34,21 @@ export default function LearningMaterialsList() {
     );
   }, [data?.materials, searchKeyword]);
 
+  // 從標題自動解析科目名稱
+  // 規則：擷取《》或〔〕或【】內的文字；若無括號，取最後一個「・」或「 」後的文字
+  const extractSubjectName = (title: string): string | null => {
+    // 優先擷取《》內的文字
+    const angleMatch = title.match(/[《〈【\[「]([^》〉】\]」]{1,20})[》〉】\]」]/);
+    if (angleMatch) return angleMatch[1];
+    // 其次擷取最後一個「・」或「·」後的文字（去除前後空白）
+    const dotParts = title.split(/[・·]/);
+    if (dotParts.length > 1) {
+      const last = dotParts[dotParts.length - 1].trim();
+      if (last.length > 0 && last.length <= 20) return last;
+    }
+    return null;
+  };
+
   // 分類圖標
   const getCategoryIcon = (category: Category) => {
     switch (category) {
@@ -180,8 +195,16 @@ export default function LearningMaterialsList() {
                     {material.pageCount || 0} 頁
                   </span>
                 </div>
-                <CardTitle className="mt-4">{material.title}</CardTitle>
-                <CardDescription>
+                <CardTitle className="mt-4 text-base leading-snug">{material.title}</CardTitle>
+                {/* 科目名稱醒目顯示 */}
+                {extractSubjectName(material.title) && (
+                  <div className="mt-1">
+                    <span className="text-lg font-bold text-primary">
+                      {extractSubjectName(material.title)}
+                    </span>
+                  </div>
+                )}
+                <CardDescription className="mt-1">
                   <span className={`inline-flex items-center gap-1 text-xs px-2 py-1 rounded ${getCategoryColor(material.category)}`}>
                     {getCategoryName(material.category)}
                   </span>
