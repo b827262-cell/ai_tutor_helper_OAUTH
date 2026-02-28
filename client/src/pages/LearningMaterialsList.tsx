@@ -3,11 +3,12 @@
  * 學生可以查看公開的學習資料，按分類篩選，點擊進入學習頁面
  */
 
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { BookOpen, FileText, GraduationCap, FolderOpen, ArrowRight } from "lucide-react";
+import { BookOpen, FileText, GraduationCap, FolderOpen, ArrowRight, Search, X } from "lucide-react";
 import { useLocation } from "wouter";
 
 type Category = "lecture" | "exam" | "course" | "other";
@@ -15,11 +16,23 @@ type Category = "lecture" | "exam" | "course" | "other";
 export default function LearningMaterialsList() {
   const [, setLocation] = useLocation();
   const [selectedCategory, setSelectedCategory] = useState<Category | "all">("all");
+  const [searchKeyword, setSearchKeyword] = useState("");
 
-  // 獲取學習資料列表
+  // 獲取學習資料列表（不帶 category 篩選，改由前端篩選）
   const { data, isLoading } = trpc.learningMaterials.list.useQuery({
     category: selectedCategory === "all" ? undefined : selectedCategory,
   });
+
+  // 前端關鍵字篩選
+  const filteredMaterials = useMemo(() => {
+    const materials = data?.materials ?? [];
+    if (!searchKeyword.trim()) return materials;
+    const keyword = searchKeyword.trim().toLowerCase();
+    return materials.filter((m) =>
+      m.title.toLowerCase().includes(keyword) ||
+      (m.description && m.description.toLowerCase().includes(keyword))
+    );
+  }, [data?.materials, searchKeyword]);
 
   // 分類圖標
   const getCategoryIcon = (category: Category) => {
@@ -70,6 +83,25 @@ export default function LearningMaterialsList() {
         <p className="text-muted-foreground">選擇學習資料，開始與 AI 學習助教互動學習</p>
       </div>
 
+      {/* 搜尋框 */}
+      <div className="relative mb-4">
+        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
+        <Input
+          className="pl-9 pr-9"
+          placeholder="輸入關鍵字搜尋學習資料..."
+          value={searchKeyword}
+          onChange={(e) => setSearchKeyword(e.target.value)}
+        />
+        {searchKeyword && (
+          <button
+            className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+            onClick={() => setSearchKeyword("")}
+          >
+            <X className="w-4 h-4" />
+          </button>
+        )}
+      </div>
+
       {/* 分類篩選 */}
       <div className="flex gap-2 mb-6 flex-wrap">
         <Button
@@ -108,17 +140,32 @@ export default function LearningMaterialsList() {
         </Button>
       </div>
 
+      {/* 搜尋結果提示 */}
+      {searchKeyword.trim() && (
+        <p className="text-sm text-muted-foreground mb-4">
+          搜尋「<span className="font-medium text-foreground">{searchKeyword}</span>」，共找到 {filteredMaterials.length} 筆結果
+        </p>
+      )}
+
       {/* 資料列表 */}
       {isLoading ? (
         <div className="text-center py-12">載入中...</div>
-      ) : data?.materials.length === 0 ? (
+      ) : filteredMaterials.length === 0 ? (
         <div className="text-center py-12">
-          <div className="text-muted-foreground mb-4">目前沒有可用的學習資料</div>
-          <p className="text-sm text-muted-foreground">請聯繫老師上傳學習資料</p>
+          <div className="text-muted-foreground mb-4">
+            {searchKeyword.trim() ? `找不到包含「${searchKeyword}」的學習資料` : "目前沒有可用的學習資料"}
+          </div>
+          {searchKeyword.trim() ? (
+            <Button variant="outline" size="sm" onClick={() => setSearchKeyword("")}>
+              清除搜尋
+            </Button>
+          ) : (
+            <p className="text-sm text-muted-foreground">請聯繫老師上傳學習資料</p>
+          )}
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {data?.materials.map((material) => (
+          {filteredMaterials.map((material) => (
             <Card
               key={material.id}
               className="hover:shadow-lg transition-shadow cursor-pointer"
