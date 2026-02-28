@@ -750,27 +750,40 @@ export default function TeacherLearningZone() {
 
           {/* 輸入區 */}
           <div className="border-t p-4 bg-gray-50 space-y-3">
-            {/* 快捷按鈕：直接觸發 API，不填入輸入框 */}
+            {/* 快捷按鈕：直接觸發 API，帶入最後一個 AI 回答的主題 */}
             <div className="grid grid-cols-4 gap-2">
-              {[
-                { label: "來個小測驗", msg: "來個小測驗" },
-                { label: "舉個實例", msg: "舉個實例" },
-                { label: "深入解釋", msg: "深入解釋" },
-                { label: "相關概念", msg: "相關概念" },
-              ].map(({ label, msg: quickMsg }) => (
-                <Button
-                  key={label}
-                  variant="outline"
-                  size="sm"
-                  className="justify-center text-xs h-8"
-                  disabled={chatMutation.isPending}
-                  onClick={() => sendMessage(quickMsg)}
-                >
-                  {chatMutation.isPending ? (
-                    <Loader2 className="h-3 w-3 animate-spin" />
-                  ) : label}
-                </Button>
-              ))}
+              {(() => {
+                // 取得最後一個 AI 回答的內容（前 80 字作為主題摘要）
+                const lastAiMsg = [...chatHistory].reverse().find(
+                  m => m.role === "assistant" && m.content && m.content !== "__QUIZ__"
+                );
+                const lastTopic = lastAiMsg
+                  ? lastAiMsg.content.replace(/\n|\r/g, " ").trim().slice(0, 80)
+                  : "";
+                const topicSuffix = lastTopic
+                  ? `（針對剛才說明的內容：「${lastTopic}${lastTopic.length >= 80 ? "..." : ""}」）`
+                  : "";
+
+                return [
+                  { label: "來個小測驗", msg: `來個小測驗${topicSuffix}` },
+                  { label: "舉個實例", msg: `舉個實例${topicSuffix}` },
+                  { label: "深入解釋", msg: `深入解釋${topicSuffix}` },
+                  { label: "相關概念", msg: `相關概念${topicSuffix}` },
+                ].map(({ label, msg: quickMsg }) => (
+                  <Button
+                    key={label}
+                    variant="outline"
+                    size="sm"
+                    className="justify-center text-xs h-8"
+                    disabled={chatMutation.isPending}
+                    onClick={() => sendMessage(quickMsg)}
+                  >
+                    {chatMutation.isPending ? (
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                    ) : label}
+                  </Button>
+                ));
+              })()}
             </div>
 
             <div className="flex gap-2">
