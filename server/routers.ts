@@ -53,6 +53,7 @@ import { essayGradingRouter } from "./routers/essayGradingRouter";
 import { essayManagementRouter } from "./essayManagementRouter";
 import { parseQuestionsFromJson, isValidQuestionJson, extractTitleFromJson } from "./jsonQuestionParser";
 import { studentLearningRouter } from "./routers/studentLearningRouter";
+import { featureTogglesRouter } from "./routers/featureTogglesRouter";
 
 // ==================== 輔助函數 ====================
 
@@ -156,6 +157,7 @@ export const appRouter = router({
   materialConversations: materialConversationRouter,
   savedAnswers: savedAnswersRouter,
   system: systemRouter,
+  featureToggles: featureTogglesRouter,
   
   auth: router({
     me: publicProcedure.query((opts) => opts.ctx.user),

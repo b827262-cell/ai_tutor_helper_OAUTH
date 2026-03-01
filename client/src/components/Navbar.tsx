@@ -54,6 +54,13 @@ export default function Navbar() {
     }
   }, [user, checkInitialGrantQuery.data?.hasReceived]);
   
+  // 功能開關設定
+  const featureTogglesQuery = trpc.featureToggles.getAll.useQuery(undefined, {
+    staleTime: 30000, // 30 秒快取
+  });
+  const featureToggles = featureTogglesQuery.data?.toggles;
+  const isAdmin = user?.role === "admin";
+
   const logoutMutation = trpc.auth.logout.useMutation({
     onSuccess: () => {
       toast.success("已登出");
@@ -61,10 +68,12 @@ export default function Navbar() {
     },
   });
 
+  // 根據功能開關決定導覽項目（管理員永遠看得到所有功能）
+  const studentPortalEnabled = isAdmin || (featureToggles?.student_portal !== false);
   const navItems = [
     { path: "/", label: "首頁", icon: Home },
     { path: "/chat", label: "對話", icon: MessageSquare },
-    { path: "/student", label: "智能專區", icon: BarChart3 },
+    ...(studentPortalEnabled ? [{ path: "/student", label: "智能專區", icon: BarChart3 }] : []),
   ];
 
   // 管理員專用選項（在側邊導覽列顯示）

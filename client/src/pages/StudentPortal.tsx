@@ -1,4 +1,3 @@
-import { useAuth } from "@/_core/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { BookOpen, Home, Loader2, MessageCircle, Library, FileText, TrendingUp, Scale, Receipt, PenTool, History, GraduationCap } from "lucide-react";
@@ -6,10 +5,22 @@ import { AnnouncementList } from "@/components/AnnouncementList";
 import { useLocation } from "wouter";
 import { getLoginUrl } from "@/const";
 import { useEffect } from "react";
+import { trpc } from "@/lib/trpc";
+import { useAuth } from "@/_core/hooks/useAuth";
 
 export default function StudentPortal() {
   const { user, loading } = useAuth();
   const [, setLocation] = useLocation();
+
+  // 功能開關
+  const featureTogglesQuery = trpc.featureToggles.getAll.useQuery(undefined, {
+    staleTime: 30000,
+  });
+  const toggles = featureTogglesQuery.data?.toggles;
+  const isAdmin = user?.role === "admin";
+
+  // 管理員永遠看得到所有功能
+  const show = (key: string) => isAdmin || (toggles?.[key] !== false);
 
   // 登入檢查
   useEffect(() => {
@@ -41,170 +52,180 @@ export default function StudentPortal() {
               歡迎回來，{user.name}！開始你的學習之旅
             </p>
           </div>
-
         </div>
 
         {/* 功能卡片 */}
         <div className="grid md:grid-cols-3 gap-6 max-w-6xl">
-          {/* 練題系統 */}
-          <Card className="hover:shadow-lg transition-shadow">
-            <CardHeader>
-              <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center mb-4">
-                <BookOpen className="w-6 h-6 text-primary" />
-              </div>
-              <CardTitle>練題系統</CardTitle>
-              <CardDescription>
-                選擇科目和題目數量，開始練習考試。每個題目都會記錄你的學習對話，方便複習時查看。
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-2">
-              <Button className="w-full" onClick={() => setLocation("/student/exam")}>開始練習</Button>
-              <Button 
-                variant="outline" 
-                className="w-full" 
-                onClick={() => setLocation("/student/conversation-history")}
-              >
-                <MessageCircle className="w-4 h-4 mr-2" />
-                查看對話紀錄
-              </Button>
-              <Button 
-                variant="outline" 
-                className="w-full" 
-                onClick={() => setLocation("/student/purchase-history")}
-              >
-                <Receipt className="w-4 h-4 mr-2" />
-                購買記錄
-              </Button>
-            </CardContent>
-          </Card>
+          {/* 1. 練題系統 */}
+          {show("practice_system") && (
+            <Card className="hover:shadow-lg transition-shadow">
+              <CardHeader>
+                <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center mb-4">
+                  <BookOpen className="w-6 h-6 text-primary" />
+                </div>
+                <CardTitle>練題系統</CardTitle>
+                <CardDescription>
+                  選擇科目和題目數量，開始練習考試。每個題目都會記錄你的學習對話，方便複習時查看。
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-2">
+                <Button className="w-full" onClick={() => setLocation("/student/exam")}>開始練習</Button>
+                <Button 
+                  variant="outline" 
+                  className="w-full" 
+                  onClick={() => setLocation("/student/conversation-history")}
+                >
+                  <MessageCircle className="w-4 h-4 mr-2" />
+                  查看對話紀錄
+                </Button>
+                <Button 
+                  variant="outline" 
+                  className="w-full" 
+                  onClick={() => setLocation("/student/purchase-history")}
+                >
+                  <Receipt className="w-4 h-4 mr-2" />
+                  購買記錄
+                </Button>
+              </CardContent>
+            </Card>
+          )}
 
-          {/* 學習資料 */}
-          <Card className="hover:shadow-lg transition-shadow">
-            <CardHeader>
-              <div className="w-12 h-12 rounded-full bg-green-500/10 flex items-center justify-center mb-4">
-                <FileText className="w-6 h-6 text-green-500" />
-              </div>
-              <CardTitle>學習資料</CardTitle>
-              <CardDescription>
-                瀏覽講義、考題、課程 PDF，與 AI 學習助教互動學習。支援截圖提問和對話記錄。
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-2">
-              <Button className="w-full" onClick={() => setLocation("/student/learning-materials")}>瀏覽資料</Button>
-              <Button 
-                variant="outline" 
-                className="w-full" 
-                onClick={() => setLocation("/student/learning-notes")}
-              >
-                <MessageCircle className="w-4 h-4 mr-2" />
-                查看學習筆記
-              </Button>
-            </CardContent>
-          </Card>
+          {/* 2. 學習資料 */}
+          {show("learning_materials") && (
+            <Card className="hover:shadow-lg transition-shadow">
+              <CardHeader>
+                <div className="w-12 h-12 rounded-full bg-green-500/10 flex items-center justify-center mb-4">
+                  <FileText className="w-6 h-6 text-green-500" />
+                </div>
+                <CardTitle>學習資料</CardTitle>
+                <CardDescription>
+                  瀏覽講義、考題、課程 PDF，與 AI 學習助教互動學習。支援截圖提問和對話記錄。
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-2">
+                <Button className="w-full" onClick={() => setLocation("/student/learning-materials")}>瀏覽資料</Button>
+                <Button 
+                  variant="outline" 
+                  className="w-full" 
+                  onClick={() => setLocation("/student/learning-notes")}
+                >
+                  <MessageCircle className="w-4 h-4 mr-2" />
+                  查看學習筆記
+                </Button>
+              </CardContent>
+            </Card>
+          )}
 
-          {/* 申論題練習 */}
-          <Card className="hover:shadow-lg transition-shadow">
-            <CardHeader>
-              <div className="w-12 h-12 rounded-full bg-orange-500/10 flex items-center justify-center mb-4">
-                <PenTool className="w-6 h-6 text-orange-500" />
-              </div>
-              <CardTitle>申論批改</CardTitle>
-              <CardDescription>
-                隨機抽取申論題進行練習，AI 會根據標準答案進行多維度評分
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-2">
-              <Button className="w-full" onClick={() => setLocation("/essay-practice")}>開始練習</Button>
-              <Button 
-                variant="outline" 
-                className="w-full" 
-                onClick={() => setLocation("/essay-history")}
-              >
-                <History className="w-4 h-4 mr-2" />
-                我的作答記錄
-              </Button>
-            </CardContent>
-          </Card>
+          {/* 3. 申論批改 */}
+          {show("essay_grading") && (
+            <Card className="hover:shadow-lg transition-shadow">
+              <CardHeader>
+                <div className="w-12 h-12 rounded-full bg-orange-500/10 flex items-center justify-center mb-4">
+                  <PenTool className="w-6 h-6 text-orange-500" />
+                </div>
+                <CardTitle>申論批改</CardTitle>
+                <CardDescription>
+                  隨機抽取申論題進行練習，AI 會根據標準答案進行多維度評分
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-2">
+                <Button className="w-full" onClick={() => setLocation("/essay-practice")}>開始練習</Button>
+                <Button 
+                  variant="outline" 
+                  className="w-full" 
+                  onClick={() => setLocation("/essay-history")}
+                >
+                  <History className="w-4 h-4 mr-2" />
+                  我的作答記錄
+                </Button>
+              </CardContent>
+            </Card>
+          )}
 
-          {/* 智能課堂 */}
-          <Card className="hover:shadow-lg transition-shadow">
-            <CardHeader>
-              <div className="w-12 h-12 rounded-full bg-blue-500/10 flex items-center justify-center mb-4">
-                <Library className="w-6 h-6 text-blue-500" />
-              </div>
-              <CardTitle>智能課堂</CardTitle>
-              <CardDescription>
-                全方位學習平台，支援多種學科知識庫。AI 引導式教學，透過互動對話引導思考，深入理解知識應用。
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-2">
-              <Button className="w-full" onClick={() => setLocation("/student/knowledge-learning")}>開始學習</Button>
-              <Button 
-                variant="outline" 
-                className="w-full" 
-                onClick={() => setLocation("/student/learning-progress")}
-              >
-                <TrendingUp className="w-4 h-4 mr-2" />
-                學習記錄
-              </Button>
-              <Button 
-                variant="outline" 
-                className="w-full" 
-                onClick={() => setLocation("/student/quiz-wrong-questions")}
-              >
-                📖 錯題集
-              </Button>
-              <Button 
-                variant="outline" 
-                className="w-full" 
-                onClick={() => setLocation("/student/quiz-history")}
-              >
-                📊 測驗歷史
-              </Button>
-            </CardContent>
-          </Card>
+          {/* 4. 智能課堂 */}
+          {show("smart_classroom") && (
+            <Card className="hover:shadow-lg transition-shadow">
+              <CardHeader>
+                <div className="w-12 h-12 rounded-full bg-blue-500/10 flex items-center justify-center mb-4">
+                  <Library className="w-6 h-6 text-blue-500" />
+                </div>
+                <CardTitle>智能課堂</CardTitle>
+                <CardDescription>
+                  全方位學習平台，支援多種學科知識庫。AI 引導式教學，透過互動對話引導思考，深入理解知識應用。
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-2">
+                <Button className="w-full" onClick={() => setLocation("/student/knowledge-learning")}>開始學習</Button>
+                <Button 
+                  variant="outline" 
+                  className="w-full" 
+                  onClick={() => setLocation("/student/learning-progress")}
+                >
+                  <TrendingUp className="w-4 h-4 mr-2" />
+                  學習記錄
+                </Button>
+                <Button 
+                  variant="outline" 
+                  className="w-full" 
+                  onClick={() => setLocation("/student/quiz-wrong-questions")}
+                >
+                  📖 錯題集
+                </Button>
+                <Button 
+                  variant="outline" 
+                  className="w-full" 
+                  onClick={() => setLocation("/student/quiz-history")}
+                >
+                  📊 測驗歷史
+                </Button>
+              </CardContent>
+            </Card>
+          )}
 
-          {/* 六法全書 */}
-          <Card className="hover:shadow-lg transition-shadow">
-            <CardHeader>
-              <div className="w-12 h-12 rounded-full bg-purple-500/10 flex items-center justify-center mb-4">
-                <Scale className="w-6 h-6 text-purple-500" />
-              </div>
-              <CardTitle>六法全書</CardTitle>
-              <CardDescription>
-                快速查詢法條內容、收藏重要法條、記錄學習筆記。支援六個核心法律科目的法條管理。
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-2">
-              <Button className="w-full" onClick={() => setLocation("/student/law-learning")}>開始學習</Button>
-              <Button variant="outline" className="w-full" onClick={() => setLocation("/student/law-mistakes")}>
-                📖 錯題本
-              </Button>
-            </CardContent>
-          </Card>
+          {/* 5. 六法全書 */}
+          {show("law_book") && (
+            <Card className="hover:shadow-lg transition-shadow">
+              <CardHeader>
+                <div className="w-12 h-12 rounded-full bg-purple-500/10 flex items-center justify-center mb-4">
+                  <Scale className="w-6 h-6 text-purple-500" />
+                </div>
+                <CardTitle>六法全書</CardTitle>
+                <CardDescription>
+                  快速查詢法條內容、收藏重要法條、記錄學習筆記。支援六個核心法律科目的法條管理。
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-2">
+                <Button className="w-full" onClick={() => setLocation("/student/law-learning")}>開始學習</Button>
+                <Button variant="outline" className="w-full" onClick={() => setLocation("/student/law-mistakes")}>
+                  📖 錯題本
+                </Button>
+              </CardContent>
+            </Card>
+          )}
 
-          {/* 教材學習專區 */}
-          <Card className="hover:shadow-lg transition-shadow">
-            <CardHeader>
-              <div className="w-12 h-12 rounded-full bg-indigo-500/10 flex items-center justify-center mb-4">
-                <GraduationCap className="w-6 h-6 text-indigo-500" />
-              </div>
-              <CardTitle>教材Q&A</CardTitle>
-              <CardDescription>
-                選擇老師和教材，透過對話式學習。AI 會根據該老師的講義內容回答問題，模擬老師的教學風格。
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-2">
-              <Button className="w-full" onClick={() => setLocation("/teacher-material-learning")}>開始學習</Button>
-            </CardContent>
-          </Card>
+          {/* 6. 教材Q&A */}
+          {show("material_qa") && (
+            <Card className="hover:shadow-lg transition-shadow">
+              <CardHeader>
+                <div className="w-12 h-12 rounded-full bg-indigo-500/10 flex items-center justify-center mb-4">
+                  <GraduationCap className="w-6 h-6 text-indigo-500" />
+                </div>
+                <CardTitle>教材Q&A</CardTitle>
+                <CardDescription>
+                  選擇老師和教材，透過對話式學習。AI 會根據該老師的講義內容回答問題，模擬老師的教學風格。
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-2">
+                <Button className="w-full" onClick={() => setLocation("/teacher-material-learning")}>開始學習</Button>
+              </CardContent>
+            </Card>
+          )}
         </div>
 
         {/* 公告欄 */}
         <div className="mt-12">
           <AnnouncementList />
         </div>
-
 
       </div>
     </div>

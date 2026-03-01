@@ -72,6 +72,7 @@ import QuizWrongQuestions from "./pages/QuizWrongQuestions";
 import QuizHistory from "./pages/QuizHistory";
 import UserManagement from "./pages/UserManagement";
 import TeacherManagement from "./pages/admin/TeacherManagement";
+import AdminFeatureToggles from "./pages/AdminFeatureToggles";
 import StudentQuestions from "./pages/admin/StudentQuestions";
 import TeacherQuestions from "./pages/teacher/TeacherQuestions";
 import QACacheManagement from "./pages/QACacheManagement";
@@ -148,6 +149,7 @@ function Router() {
       <Route path="/admin/credits" component={AdminCreditsManagement} />
       <Route path="/admin/users" component={UserManagement} />
       <Route path="/admin/teachers" component={TeacherManagement} />
+      <Route path="/admin/feature-toggles" component={AdminFeatureToggles} />
       <Route path="/admin/student-questions" component={StudentQuestions} />
       <Route path="/teacher/questions" component={TeacherQuestions} />
       <Route path="/admin/credits-history" component={CreditsHistory} />
