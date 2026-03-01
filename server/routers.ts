@@ -1250,8 +1250,16 @@ export const appRouter = router({
             
             // ==================== 快取系統整合 ====================
             // 2. 搜尋快取（在 LLM 調用前）
+            // 策略：只有圖片上傳的問題才使用快取（圖片 OCR 文字明確），純文字問題直接讓 AI 回答
             let cacheHit: { answer: string; similarity: number; cacheId: number; hitCount: number } | null = null;
             let usedCache = false;
+            
+            // 判斷是否有圖片附件（決定是否使用快取）
+            const hasImageAttachmentsForCache = imageAttachments.length > 0;
+            
+            if (!hasImageAttachmentsForCache) {
+              console.log('[QA Cache] 純文字問題，跳過快取搜尋，直接讓 AI 回答');
+            }
             
             try {
               const { searchSimilarQuestion, saveToCache, updateTokensSaved } = await import('./qaCacheService');
@@ -1268,24 +1276,27 @@ export const appRouter = router({
                 cacheCategory = "chapter";
               }
               
-              // 準備搜尋的問題文字（合併用戶輸入和圖片提取的文字）
-              let searchQuery = input.content;
-              if (extractedImageText && extractedImageText.length > 10) {
-                searchQuery = input.content + "\n" + extractedImageText;
-                console.log(`[QA Cache] Using combined text for search (user input + OCR): ${searchQuery.length} chars`);
+              // 只有圖片問題才搜尋快取
+              if (hasImageAttachmentsForCache) {
+                // 準備搜尋的問題文字（優先使用 OCR 提取的純題目文字）
+                let searchQuery = input.content;
+                if (extractedImageText && extractedImageText.length > 10) {
+                  searchQuery = input.content + "\n" + extractedImageText;
+                  console.log(`[QA Cache] Using combined text for search (user input + OCR): ${searchQuery.length} chars`);
+                }
+                
+                // 搜尋相似問題
+                // 對於 general 類型，不使用 contextId 過濾，並且搜尋所有類別的快取
+                const useContextId = cacheCategory !== "general";
+                const searchAllCategories = cacheCategory === "general";
+                cacheHit = await searchSimilarQuestion(
+                  searchQuery,
+                  cacheCategory,
+                  conversation.type,
+                  useContextId ? conversation.id.toString() : undefined,
+                  searchAllCategories
+                );
               }
-              
-              // 搜尋相似問題
-              // 對於 general 類型，不使用 contextId 過濾，並且搜尋所有類別的快取
-              const useContextId = cacheCategory !== "general";
-              const searchAllCategories = cacheCategory === "general";
-              cacheHit = await searchSimilarQuestion(
-                searchQuery,
-                cacheCategory,
-                conversation.type,
-                useContextId ? conversation.id.toString() : undefined,
-                searchAllCategories
-              );
               
               if (cacheHit) {
                 console.log(`[QA Cache] 快取命中！相似度: ${cacheHit.similarity.toFixed(4)}, 快取 ID: ${cacheHit.cacheId}, 命中次數: ${cacheHit.hitCount}`);
@@ -1597,15 +1608,18 @@ export const appRouter = router({
         
         // ==================== 快取系統：保存新問答 ====================
         // 3. 如果沒有使用快取，保存新問答到快取系統
-        const cacheCheckLog = `[${new Date().toISOString()}] [Cache Check]\n  usedCache: ${usedCache}\n  aiResponse exists: ${!!aiResponse}\n  aiResponse length: ${aiResponse?.length}\n  has error: ${aiResponse?.includes('生成回應時發生錯誤')}\n  condition result: ${!usedCache && aiResponse && !aiResponse.includes('生成回應時發生錯誤')}\n`;
+        // 策略：只有圖片問題才儲存快取，純文字問題不儲存
+        const cacheCheckLog = `[${new Date().toISOString()}] [Cache Check]\n  usedCache: ${usedCache}\n  hasImageAttachmentsForCache: ${hasImageAttachmentsForCache}\n  aiResponse exists: ${!!aiResponse}\n  aiResponse length: ${aiResponse?.length}\n  has error: ${aiResponse?.includes('生成回應時發生錯誤')}\n  condition result: ${!usedCache && hasImageAttachmentsForCache && aiResponse && !aiResponse.includes('生成回應時發生錯誤')}\n`;
         fs.appendFileSync('/tmp/qa-cache-debug.log', cacheCheckLog);
         console.log('[Cache Check] usedCache:', usedCache);
+        console.log('[Cache Check] hasImageAttachmentsForCache:', hasImageAttachmentsForCache);
         console.log('[Cache Check] aiResponse exists:', !!aiResponse);
         console.log('[Cache Check] aiResponse length:', aiResponse?.length);
         console.log('[Cache Check] aiResponse preview:', aiResponse?.substring(0, 100));
         console.log('[Cache Check] has error:', aiResponse?.includes('生成回應時發生錯誤'));
-        console.log('[Cache Check] condition result:', !usedCache && aiResponse && !aiResponse.includes('生成回應時發生錯誤'));
-        if (!usedCache && aiResponse && !aiResponse.includes('生成回應時發生錯誤')) {
+        console.log('[Cache Check] condition result:', !usedCache && hasImageAttachmentsForCache && aiResponse && !aiResponse.includes('生成回應時發生錯誤'));
+        // 只有圖片問題才儲存快取（純文字問題不儲存，避免答非所問）
+        if (!usedCache && hasImageAttachmentsForCache && aiResponse && !aiResponse.includes('生成回應時發生錯誤')) {
           try {
             fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [QA Cache] 準備保存到快取...\n`);
             console.log(`[QA Cache] 準備保存到快取...`);
