@@ -99,7 +99,15 @@ export async function streamMessageHandler(req: Request, res: Response) {
     let usedCache = false;
     let cacheHitInfo: any = null;
     let cachedAnswer = "";
-    let extractedQuestion = content; // 預設使用原始文字
+    
+    // 從 content 中提取純題目文字作為快取 key
+    // 格式：「問題文字 [題目內容] 題目本文」或「[題目內容] 題目本文」
+    // 快取 key 只用題目本文，忽略同學的問題文字，提高命中率
+    let extractedQuestion = content;
+    const questionContentMatch = content.match(/\[題目內容\]([\s\S]+)$/);
+    if (questionContentMatch) {
+      extractedQuestion = questionContentMatch[1].trim();
+    }
     
     // 判斷是否有圖片附件（圖片問題不使用快取，每張圖片內容不同）
     const hasImageAttachments = attachments && attachments.length > 0 &&
