@@ -1738,14 +1738,35 @@ export default function Chat() {
               )}
             </div>
             <div>
-              <label className="text-sm font-medium mb-1 block">您的問題（可修改）</label>
+              <div className="flex items-center justify-between mb-1">
+                <label className="text-sm font-medium">您的問題（可修改）</label>
+                <span className="text-xs text-muted-foreground">快捷選項：</span>
+              </div>
+              {/* 快捷問題按鈕 */}
+              <div className="flex flex-wrap gap-1 mb-2">
+                {[
+                  "請詳解答案和解題步驟",
+                  "正確答案是哪個？為什麼？",
+                  "請用簡單方式解釋關鍵概念",
+                  "請幫我分析各選項的對錯",
+                ].map((q) => (
+                  <button
+                    key={q}
+                    type="button"
+                    className="text-xs px-2 py-1 rounded-full border border-border hover:bg-primary hover:text-primary-foreground bg-background text-muted-foreground"
+                    onClick={() => setRecognitionConfirmDialog(prev => ({ ...prev, originalQuestion: q }))}
+                  >
+                    {q}
+                  </button>
+                ))}
+              </div>
               <Textarea
                 value={recognitionConfirmDialog.originalQuestion === "請幫我看看這張圖片" ? "" : recognitionConfirmDialog.originalQuestion}
                 onChange={(e) =>
                   setRecognitionConfirmDialog(prev => ({ ...prev, originalQuestion: e.target.value }))
                 }
                 className="min-h-[56px] text-sm"
-                placeholder="例如：請詳解這道題的答案和解題步驟。"
+                placeholder="點擊上方快捷按鈕，或直接輸入您的問題…"
               />
             </div>
 
