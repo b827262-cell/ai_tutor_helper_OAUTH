@@ -41,13 +41,18 @@ export default function Navbar() {
       }
     },
   });
+
+  // 檢查是否已領取首次贈點
+  const checkInitialGrantQuery = trpc.credits.checkInitialGrant.useQuery(undefined, {
+    enabled: !!user,
+  });
   
-  // 當用戶登入時，自動檢查並領取首次贈點
+  // 當用戶登入時，自動檢查並領取首次贈點（改為檢查 hasReceived 而非預數是否為 0）
   React.useEffect(() => {
-    if (user && creditsQuery.data?.balance === 0) {
+    if (user && checkInitialGrantQuery.data?.hasReceived === false) {
       claimInitialGrantMutation.mutate();
     }
-  }, [user, creditsQuery.data?.balance]);
+  }, [user, checkInitialGrantQuery.data?.hasReceived]);
   
   const logoutMutation = trpc.auth.logout.useMutation({
     onSuccess: () => {

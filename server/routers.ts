@@ -10474,6 +10474,13 @@ ${contentSummary}`;
         };
       }),
     
+    // 檢查是否已領取首次贈點
+    checkInitialGrant: protectedProcedure
+      .query(async ({ ctx }) => {
+        const hasReceived = await db.hasReceivedInitialGrant(ctx.user.id);
+        return { hasReceived };
+      }),
+    
     // 檢查並發放首次登入贈點
     claimInitialGrant: protectedProcedure
       .mutation(async ({ ctx }) => {

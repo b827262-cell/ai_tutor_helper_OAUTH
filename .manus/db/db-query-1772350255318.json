@@ -1,0 +1,45 @@
+{
+  "query": "SELECT id, name, credits, permanent_credits, daily_credits FROM users ORDER BY id DESC LIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, name, credits, permanent_credits, daily_credits FROM users ORDER BY id DESC LIMIT 5;",
+  "rows": [
+    {
+      "id": "6151610",
+      "name": "Test Export User",
+      "credits": "0",
+      "permanent_credits": "0",
+      "daily_credits": "10"
+    },
+    {
+      "id": "6151608",
+      "name": "測u8a66用戶",
+      "credits": "0",
+      "permanent_credits": "65",
+      "daily_credits": "10"
+    },
+    {
+      "id": "6151607",
+      "name": "Category Test User",
+      "credits": "0",
+      "permanent_credits": "0",
+      "daily_credits": "10"
+    },
+    {
+      "id": "6151606",
+      "name": "Title Test User",
+      "credits": "0",
+      "permanent_credits": "0",
+      "daily_credits": "10"
+    },
+    {
+      "id": "6151605",
+      "name": "多次操作測試用戶",
+      "credits": "0",
+      "permanent_credits": "0",
+      "daily_credits": "10"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tname\tcredits\tpermanent_credits\tdaily_credits\n6151610\tTest Export User\t0\t0\t10\n6151608\t測u8a66用戶\t0\t65\t10\n6151607\tCategory Test User\t0\t0\t10\n6151606\tTitle Test User\t0\t0\t10\n6151605\t多次操作測試用戶\t0\t0\t10\n",
+  "stderr": "",
+  "execution_time_ms": 1533
+}
