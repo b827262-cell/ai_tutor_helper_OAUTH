@@ -408,12 +408,16 @@ export default function Chat() {
       return;
     }
     
-    // 檢查圖片數量限制（最多 2 張）
+    // 檢查圖片數量限制（最多 1 張）
     const currentImageCount = selectedFiles.filter(f => f.type.startsWith('image/')).length;
     const totalImageCount = currentImageCount + imageFiles.length;
     
-    if (totalImageCount > 2) {
-      toast.error("每次最多上傳 2 張圖片\n\n💡 提示：確保拍照品質清晰，以達最佳的辨識結果及回答品質", { duration: 5000 });
+    if (currentImageCount >= 1) {
+      toast.error("每次只能上傳 1 張圖片，請分次提問💡", { duration: 4000 });
+      return;
+    }
+    if (totalImageCount > 1) {
+      toast.error("每次只能上傳 1 張圖片，請分次提問💡", { duration: 4000 });
       return;
     }
 
@@ -774,10 +778,15 @@ export default function Chat() {
     }
     const attachments = uploadedFiles;
 
-    // 圖片辨識確認流程：如果有圖片，先辨識圖片文字再讓同學確認
+    // 圖片辨識確認流程：如果有圖片，先辨識圖片文字再讓同學確認（限制一張圖片）
     const imageAttachments = attachments.filter(a => a.mimeType?.startsWith('image/'));
     if (imageAttachments.length > 0) {
-      const firstImageUrl = imageAttachments[0].fileUrl;
+      // 限制只使用第一張圖片
+      const firstImage = imageAttachments[0];
+      const firstImageUrl = firstImage.fileUrl;
+      // 非圖片附件保留，圖片只保留第一張
+      const nonImageAttachments = attachments.filter(a => !a.mimeType?.startsWith('image/'));
+      const limitedAttachments = [firstImage, ...nonImageAttachments];
       
       // 開啟辨識確認對話框，先顯示載入中
       setRecognitionConfirmDialog({
@@ -786,34 +795,19 @@ export default function Chat() {
         extractedText: "",
         originalQuestion: content,
         isLoading: true,
-        attachments,
+        attachments: limitedAttachments,
         questionCount: 1,
       });
       setRecognitionEditText("");
 
-      // 同步辨識圖片文字和題目數量
+      // 辨識圖片文字
       try {
-        const [textResult, analysisResult] = await Promise.all([
-          extractImageTextMutation.mutateAsync({ imageUrl: firstImageUrl }),
-          analyzeImageMutation.mutateAsync({ imageUrl: firstImageUrl }),
-        ]);
-        const questionCount = Math.max(1, analysisResult.questionCount || 1);
+        const textResult = await extractImageTextMutation.mutateAsync({ imageUrl: firstImageUrl });
         const extractedText = textResult.extractedText || "（無法辨識圖片內容，請手動輸入題目）";
-        
-        setRecognitionConfirmDialog(prev => ({
-          ...prev,
-          extractedText,
-          isLoading: false,
-          questionCount,
-        }));
+        setRecognitionConfirmDialog(prev => ({ ...prev, extractedText, isLoading: false }));
         setRecognitionEditText(extractedText);
       } catch {
-        setRecognitionConfirmDialog(prev => ({
-          ...prev,
-          extractedText: "（辨識失敗，請手動輸入題目）",
-          isLoading: false,
-          questionCount: 1,
-        }));
+        setRecognitionConfirmDialog(prev => ({ ...prev, extractedText: "（辨識失敗，請手動輸入題目）", isLoading: false }));
         setRecognitionEditText("");
       }
       return; // 等待用戶從對話框確認後再送出
@@ -1569,7 +1563,7 @@ export default function Chat() {
               size="icon"
               onClick={() => fileInputRef.current?.click()}
               disabled={false}
-              title="上傳檔案（圖片每張扣 1 點，最多 2 張）"
+              title="上傳圖片（每張扣 1 點，每次限 1 張）"
             >
               <Upload className="w-4 h-4" />
             </Button>
@@ -1577,7 +1571,7 @@ export default function Chat() {
               variant="outline"
               size="icon"
               onClick={() => cameraInputRef.current?.click()}
-              title="拍照（每張扣 1 點，最多 2 張）"
+              title="拍照（每張扣 1 點，每次限 1 張）"
             >
               <Camera className="w-4 h-4" />
             </Button>
@@ -1750,18 +1744,11 @@ export default function Chat() {
                 alt="上傳的圖片"
                 className="w-full max-h-52 object-contain rounded-lg border border-border bg-muted"
               />
-              {recognitionConfirmDialog.isLoading ? (
+              {recognitionConfirmDialog.isLoading && (
                 <div className="flex items-center gap-2 text-xs text-muted-foreground mt-1">
                   <Loader2 className="w-3 h-3 animate-spin" />
                   <span>正在辨識圖片內容，請稍候...</span>
                 </div>
-              ) : (
-                <p className="text-xs text-muted-foreground mt-1">
-                  偵測到 <strong>{recognitionConfirmDialog.questionCount} 道題目</strong>
-                  {recognitionConfirmDialog.questionCount > 2 && (
-                    <span className="text-destructive ml-1">(超過上限，建議重新拍照)</span>
-                  )}
-                </p>
               )}
             </div>
 
@@ -1812,13 +1799,7 @@ export default function Chat() {
               />
             </div>
 
-            {/* 超題警告 */}
-            {!recognitionConfirmDialog.isLoading && recognitionConfirmDialog.questionCount > 2 && (
-              <div className="flex items-start gap-2 px-3 py-2 bg-destructive/10 border border-destructive/30 rounded-lg text-sm text-destructive">
-                <span>⚠️</span>
-                <span>偵測到圖片包含 {recognitionConfirmDialog.questionCount} 道題目，超過上限（2 題）。建議重新拍照一次只一道題目，回答精準度會更高。</span>
-              </div>
-            )}
+
 
             {/* 按鈕區 */}
             <div className="flex justify-end gap-2 pt-2">
@@ -1838,7 +1819,7 @@ export default function Chat() {
                       : "",
                     recognitionEditText.trim() ? `\n\n[題目內容]\n${recognitionEditText.trim()}` : "",
                   ].filter(Boolean).join("") || "請幫我看看這張圖片";
-                  doSendMessage(finalContent, recognitionConfirmDialog.attachments, Math.min(recognitionConfirmDialog.questionCount, 2));
+                  doSendMessage(finalContent, recognitionConfirmDialog.attachments, 1);
                 }}
               >
                 確認送出

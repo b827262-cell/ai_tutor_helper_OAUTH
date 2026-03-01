@@ -199,17 +199,7 @@ export async function streamMessageHandler(req: Request, res: Response) {
     // 共用的警告和基礎規則
     const commonWarnings = `\n\n【重要警告】\n1. 絕對不要提及競爭對手補習班的名稱（例如：TKB、大碩、三元、北一、考神等）。\n2. 知識庫是 iBrain 的專屬知識庫，不是任何其他機構的。\n3. 保持中立客觀，不批評任何補習班或教育機構。\n4. 對於基本的社交問候（例如：你好、嗨、晚安等），請簡短友善地回應，然後引導用戶提出學習問題。對於與學習無關的問題，請禮貌地說明「抱歉，我只能回答與學習相關的問題」。`;
     
-    // 重複提問偵測：檢查對話歷史中是否有相同問題（使用已有的 recentMessages）
-    const userMessages = recentMessages.filter(m => m.role === 'user' && m.content !== content);
-    const isDuplicateQuestion = userMessages.some(m => {
-      const similarity = m.content.trim().toLowerCase() === content.trim().toLowerCase() ||
-        (m.content.trim().length > 10 && content.trim().length > 10 &&
-         m.content.trim().includes(content.trim().substring(0, Math.min(20, content.trim().length))));
-      return similarity;
-    });
-    
-    // 重複提問的創意回應指令
-    const duplicateInstruction = isDuplicateQuestion ? `\n\n【重複提問偵測】這個問題在本次對話中已經問過了！請用符合你角色風格的方式，用不同角度重新解釋，例如換個比喻、補充延伸知識、或從另一個切入點說明。不要直接複製之前的答案。` : '';
+
 
     if (isAdmin) {
       systemPrompt = `你是 iBrain 智匯，iBrain（知識達，www.ibrain.com.tw）的專業 AI 學習助手。協助管理員管理知識庫和回答學員問題。你可以引用講義內容，並提供來源資訊。${commonWarnings}\n\n【回答風格】\n- 保持簡潔、直接，不要有任何開場白或問候語\n- 直接進入正題，提供清晰、準確的答案`;
@@ -248,9 +238,17 @@ export async function streamMessageHandler(req: Request, res: Response) {
           medium: "請給予更多幫助，但仍保持引導式教學。",
           detailed: "請給予詳細的引導，幫助他們理解問題。",
         };
-        systemPrompt = `${baseStyle}\n採用引導式教學法，不要直接給答案，而是透過提問引導學員自己思考和發現答案。${hintLevel && hintLevel in hintLevelPrompts ? hintLevelPrompts[hintLevel as keyof typeof hintLevelPrompts] : ""}${commonWarnings}${duplicateInstruction}\n\n【回答風格】\n- 直接進入正題，透過提問引導學員思考\n- 如果需要分段，使用標題或列點來組織內容`;
+        systemPrompt = `${baseStyle}\n採用引導式教學法，不要直接給答案，而是透過提問引導學員自己思考和發現答案。${hintLevel && hintLevel in hintLevelPrompts ? hintLevelPrompts[hintLevel as keyof typeof hintLevelPrompts] : ""}${commonWarnings}
+
+【回答風格】
+- 直接進入正題，透過提問引導學員思考
+- 如果需要分段，使用標題或列點來組織內容`;
       } else {
-        systemPrompt = `${baseStyle}${commonWarnings}${duplicateInstruction}\n\n【回答風格】\n- 直接進入正題，提供清晰、準確的答案\n- 如果需要分段，使用標題或列點來組織內容`;
+        systemPrompt = `${baseStyle}${commonWarnings}
+
+【回答風格】
+- 直接進入正題，提供清晰、準確的答案
+- 如果需要分段，使用標題或列點來組織內容`;
       }
     }
 
