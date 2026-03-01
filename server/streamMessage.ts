@@ -16,6 +16,7 @@ export async function streamMessageHandler(req: Request, res: Response) {
     res.setHeader("X-Accel-Buffering", "no"); // Disable nginx buffering
 
     const { conversationId, content, aiModel = "manus", teachingMode = "socratic", chatStyle, hintLevel, attachments, knowledgeCategories, imageQuestionCount } = req.body;
+    console.log(`[streamMessage] chatStyle from body: ${chatStyle}, teachingMode: ${teachingMode}`);
     const userId = (req as any).user?.id; // Assuming auth middleware sets req.user
 
     if (!userId) {
@@ -201,12 +202,11 @@ export async function streamMessageHandler(req: Request, res: Response) {
     
 
 
-    if (isAdmin) {
-      systemPrompt = `你是 iBrain 智匯，iBrain（知識達，www.ibrain.com.tw）的專業 AI 學習助手。協助管理員管理知識庫和回答學員問題。你可以引用講義內容，並提供來源資訊。${commonWarnings}\n\n【回答風格】\n- 保持簡潔、直接，不要有任何開場白或問候語\n- 直接進入正題，提供清晰、準確的答案`;
-    } else {
-      // 依對話風格建立個性化 system prompt
-      const effectiveChatStyle = chatStyle || userInfo?.chatStyle || 'teacher';
-      
+    // 依對話風格建立個性化 system prompt（管理員也套用風格）
+    const effectiveChatStyle = chatStyle || userInfo?.chatStyle || 'teacher';
+    console.log(`[streamMessage] chatStyle: ${chatStyle}, effectiveChatStyle: ${effectiveChatStyle}, isAdmin: ${isAdmin}`);
+
+    {
       const stylePrompts: Record<string, string> = {
         teacher: `你是一位親切溫柔的老師，正在輔導學生「${userNickname}」。
 用溫柔、鼓勵的語氣說話，善用「很好！」「你想到了嗎？」「讓我們一起來看看」等鼓勵語句。
