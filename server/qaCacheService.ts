@@ -184,6 +184,39 @@ function calculateKeywordMatch(keywords1: string[], keywords2: string[]): number
 }
 
 /**
+ * 法科主題分組（同組的詞彙屬於同一個主題，不同組的詞彙屬於不同主題）
+ * 若問題同時包含多個不同主題的關鍵詞，應跳過快取
+ */
+const TOPIC_GROUPS: string[][] = [
+  ['民法', '民事', '民商法', '商法'],
+  ['刑法', '刑事', '刑訴'],
+  ['行政法', '行政', '行訴'],
+  ['憲法', '公法', '公共法'],
+  ['稅法'],
+  ['勞動法'],
+  ['公司法'],
+  ['民訴'],
+];
+
+/**
+ * 偵測問題是否包含多個不同主題（例如同時問民法和刑法）
+ * 若是，應跳過快取直接問 LLM
+ */
+function hasMultipleTopics(question: string): boolean {
+  const matchedGroups = new Set<number>();
+  for (let i = 0; i < TOPIC_GROUPS.length; i++) {
+    for (const word of TOPIC_GROUPS[i]) {
+      if (question.includes(word)) {
+        matchedGroups.add(i);
+        break;
+      }
+    }
+  }
+  // 若問題命中 2 個以上不同主題群組，視為多主題問題
+  return matchedGroups.size >= 2;
+}
+
+/**
  * 搜尋相似問題
  */
 export async function searchSimilarQuestion(
@@ -204,6 +237,12 @@ export async function searchSimilarQuestion(
     console.log("[QA Cache] 問題:", question);
     console.log("[QA Cache] 類別:", category);
     console.log("[QA Cache] 搜尋所有類別:", searchAllCategories);
+
+    // 偵測多主題問題：若問題同時包含多個不同法科／主題，跳過快取直接問 LLM
+    if (hasMultipleTopics(question)) {
+      console.log("[QA Cache] ❗ 偵測到多主題問題，跳過快取直接問 LLM");
+      return null;
+    }
 
     // 構建查詢條件
     const conditions = [];
