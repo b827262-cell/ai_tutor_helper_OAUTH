@@ -1,0 +1,31 @@
+{
+  "query": "SELECT id, fileName, fileUrl, mimeType, uploadedAt FROM conversation_files WHERE mimeType LIKE 'image/%' ORDER BY uploadedAt DESC LIMIT 3;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, fileName, fileUrl, mimeType, uploadedAt FROM conversation_files WHERE mimeType LIKE 'image/%' ORDER BY uploadedAt DESC LIMIT 3;",
+  "rows": [
+    {
+      "id": "1080002",
+      "fileName": "image.png",
+      "fileUrl": "https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/conversations/2580002/files/1772369580363-image.png",
+      "mimeType": "image/png",
+      "uploadedAt": "2026-03-01 12:53:00"
+    },
+    {
+      "id": "1080001",
+      "fileName": "image.png",
+      "fileUrl": "https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/conversations/2580001/files/1772369391684-image.png",
+      "mimeType": "image/png",
+      "uploadedAt": "2026-03-01 12:49:53"
+    },
+    {
+      "id": "1050012",
+      "fileName": "image.png",
+      "fileUrl": "https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/conversations/2550026/files/1772365916672-image.png",
+      "mimeType": "image/png",
+      "uploadedAt": "2026-03-01 11:51:58"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tfileName\tfileUrl\tmimeType\tuploadedAt\n1080002\timage.png\thttps://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/conversations/2580002/files/1772369580363-image.png\timage/png\t2026-03-01 12:53:00\n1080001\timage.png\thttps://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/conversations/2580001/files/1772369391684-image.png\timage/png\t2026-03-01 12:49:53\n1050012\timage.png\thttps://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/conversations/2550026/files/1772365916672-image.png\timage/png\t2026-03-01 11:51:58\n",
+  "stderr": "",
+  "execution_time_ms": 1624
+}

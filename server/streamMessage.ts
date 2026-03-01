@@ -208,7 +208,7 @@ export async function streamMessageHandler(req: Request, res: Response) {
     let imageAttachments: { url: string; fileName: string }[] = [];
     if (attachments && attachments.length > 0) {
       for (const attachment of attachments) {
-        const file = await db.getFileById(attachment.fileId);
+        const file = await db.getFileById(Number(attachment.fileId));
         if (file && file.mimeType?.startsWith('image/') && file.fileUrl) {
           imageAttachments.push({ url: file.fileUrl, fileName: file.fileName });
         }
