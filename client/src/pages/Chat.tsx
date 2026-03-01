@@ -96,6 +96,26 @@ export default function Chat() {
     onConfirm: () => void;
   }>({ open: false, questionCount: 1, pointsToDeduct: 2, onConfirm: () => {} });
 
+  // 辨識確認對話框狀態
+  const [recognitionConfirmDialog, setRecognitionConfirmDialog] = useState<{
+    open: boolean;
+    imageUrl: string;
+    extractedText: string;
+    originalQuestion: string;
+    isLoading: boolean;
+    attachments: Array<{fileId: number; fileUrl: string; fileName: string; mimeType: string}>;
+    questionCount: number;
+  }>({
+    open: false,
+    imageUrl: "",
+    extractedText: "",
+    originalQuestion: "",
+    isLoading: false,
+    attachments: [],
+    questionCount: 1,
+  });
+  const [recognitionEditText, setRecognitionEditText] = useState("");
+
   const messagesEndRef = useRef<HTMLDivElement>(null);  
   
   // 旋轉圖片
@@ -156,6 +176,7 @@ export default function Chat() {
   const uploadFileMutation = trpc.conversation.uploadFile.useMutation();
   const transcribeMutation = trpc.voice.transcribe.useMutation();
   const analyzeImageMutation = trpc.imageQuality.analyzeImage.useMutation();
+  const extractImageTextMutation = trpc.extractImageText.useMutation();
   const deleteConversationMutation = trpc.conversation.delete.useMutation({
     onSuccess: () => {
       utils.conversation.list.invalidate();
@@ -740,42 +761,49 @@ export default function Chat() {
     }
     const attachments = uploadedFiles;
 
-    // 圖片多題偵測：如果有圖片，先分析圖片中的題目數量
+    // 圖片辨識確認流程：如果有圖片，先辨識圖片文字再讓同學確認
     const imageAttachments = attachments.filter(a => a.mimeType?.startsWith('image/'));
-    if (imageAttachments.length > 0 && user?.role !== 'admin') {
+    if (imageAttachments.length > 0) {
+      const firstImageUrl = imageAttachments[0].fileUrl;
+      
+      // 開啟辨識確認對話框，先顯示載入中
+      setRecognitionConfirmDialog({
+        open: true,
+        imageUrl: firstImageUrl,
+        extractedText: "",
+        originalQuestion: content,
+        isLoading: true,
+        attachments,
+        questionCount: 1,
+      });
+      setRecognitionEditText("");
+
+      // 同步辨識圖片文字和題目數量
       try {
-        const firstImageUrl = imageAttachments[0].fileUrl;
-        const analysis = await analyzeImageMutation.mutateAsync({ imageUrl: firstImageUrl });
-        const questionCount = Math.max(1, analysis.questionCount || 1);
+        const [textResult, analysisResult] = await Promise.all([
+          extractImageTextMutation.mutateAsync({ imageUrl: firstImageUrl }),
+          analyzeImageMutation.mutateAsync({ imageUrl: firstImageUrl }),
+        ]);
+        const questionCount = Math.max(1, analysisResult.questionCount || 1);
+        const extractedText = textResult.extractedText || "（無法辨識圖片內容，請手動輸入題目）";
         
-        if (questionCount > 2) {
-          // 圖片明確超過 2 題，拒絕發送並提示重新上傳
-          toast.error(
-            `偵測到圖片包含 ${questionCount} 道完整題目，超過上限（2 題）。請重新拍照，每次只上傳 1～2 道題目的圖片。`,
-            { duration: 6000 }
-          );
-          return; // 拒絕發送
-        }
-        
-        if (questionCount === 2) {
-          // 圖片包含 2 題，顯示確認對話框
-          setMultiQuestionDialog({
-            open: true,
-            questionCount: 2,
-            pointsToDeduct: 2,
-            onConfirm: () => {
-              setMultiQuestionDialog(prev => ({ ...prev, open: false }));
-              doSendMessage(content, attachments, 2); // 傳入題目數 2
-            },
-          });
-          return; // 等待用戶確認
-        }
-        // questionCount === 1：直接發送，扣 1 點
-        doSendMessage(content, attachments, questionCount);
-        return;
+        setRecognitionConfirmDialog(prev => ({
+          ...prev,
+          extractedText,
+          isLoading: false,
+          questionCount,
+        }));
+        setRecognitionEditText(extractedText);
       } catch {
-        // 分析失敗不影響正常發送
+        setRecognitionConfirmDialog(prev => ({
+          ...prev,
+          extractedText: "（辨識失敗，請手動輸入題目）",
+          isLoading: false,
+          questionCount: 1,
+        }));
+        setRecognitionEditText("");
       }
+      return; // 等待用戶從對話框確認後再送出
     }
 
     doSendMessage(content, attachments);
@@ -1641,6 +1669,113 @@ export default function Chat() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {/* 圖片辨識確認對話框 */}
+      <Dialog
+        open={recognitionConfirmDialog.open}
+        onOpenChange={(open) => {
+          if (!open) setRecognitionConfirmDialog(prev => ({ ...prev, open: false }));
+        }}
+      >
+        <DialogContent className="max-w-2xl w-full">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <span>📝 請確認辨識内容</span>
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            {/* 圖片預覽 */}
+            <div className="flex gap-4">
+              <div className="flex-shrink-0">
+                <img
+                  src={recognitionConfirmDialog.imageUrl}
+                  alt="上傳的圖片"
+                  className="w-32 h-32 object-contain rounded-lg border border-border bg-muted"
+                />
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="text-sm text-muted-foreground mb-1">
+                  ℹ️ AI 已辨識圖片內容，請確認或修改後再送出，可提升回答精準度。
+                </p>
+                {recognitionConfirmDialog.isLoading ? (
+                  <div className="flex items-center gap-2 text-sm text-muted-foreground py-4">
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>正在辨識圖片內容，請稍候...</span>
+                  </div>
+                ) : (
+                  <p className="text-xs text-muted-foreground">
+                    偵測到 <strong>{recognitionConfirmDialog.questionCount} 道題目</strong>
+                    {recognitionConfirmDialog.questionCount > 2 && (
+                      <span className="text-destructive ml-1">(超過上限，建議重新拍照)</span>
+                    )}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {/* 辨識的題目文字（可編輯） */}
+            <div>
+              <label className="text-sm font-medium mb-1 block">辨識的題目內容（可直接修改）</label>
+              {recognitionConfirmDialog.isLoading ? (
+                <div className="h-32 rounded-md border border-border bg-muted animate-pulse" />
+              ) : (
+                <Textarea
+                  value={recognitionEditText}
+                  onChange={(e) => setRecognitionEditText(e.target.value)}
+                  className="min-h-[120px] text-sm font-mono"
+                  placeholder="辨識內容將顯示在這裡..."
+                />
+              )}
+            </div>
+
+            {/* 您的問題 */}
+            <div>
+              <label className="text-sm font-medium mb-1 block">您的問題（可修改）</label>
+              <Textarea
+                value={recognitionConfirmDialog.originalQuestion === "請幫我看看這張圖片" ? "" : recognitionConfirmDialog.originalQuestion}
+                onChange={(e) =>
+                  setRecognitionConfirmDialog(prev => ({ ...prev, originalQuestion: e.target.value }))
+                }
+                className="min-h-[60px] text-sm"
+                placeholder="例如：請詳解這道題的答案和解題步驟。"
+              />
+            </div>
+
+            {/* 超題警告 */}
+            {!recognitionConfirmDialog.isLoading && recognitionConfirmDialog.questionCount > 2 && (
+              <div className="flex items-start gap-2 px-3 py-2 bg-destructive/10 border border-destructive/30 rounded-lg text-sm text-destructive">
+                <span>⚠️</span>
+                <span>偵測到圖片包含 {recognitionConfirmDialog.questionCount} 道題目，超過上限（2 題）。建議重新拍照一次只一道題目，回答精準度會更高。</span>
+              </div>
+            )}
+
+            {/* 按鈕區 */}
+            <div className="flex justify-end gap-2 pt-2">
+              <Button
+                variant="outline"
+                onClick={() => setRecognitionConfirmDialog(prev => ({ ...prev, open: false }))}
+              >
+                取消
+              </Button>
+              <Button
+                disabled={recognitionConfirmDialog.isLoading}
+                onClick={() => {
+                  setRecognitionConfirmDialog(prev => ({ ...prev, open: false }));
+                  const finalContent = [
+                    recognitionConfirmDialog.originalQuestion && recognitionConfirmDialog.originalQuestion !== "請幫我看看這張圖片"
+                      ? recognitionConfirmDialog.originalQuestion
+                      : "",
+                    recognitionEditText.trim() ? `\n\n[題目內容]\n${recognitionEditText.trim()}` : "",
+                  ].filter(Boolean).join("") || "請幫我看看這張圖片";
+                  doSendMessage(finalContent, recognitionConfirmDialog.attachments, Math.min(recognitionConfirmDialog.questionCount, 2));
+                }}
+              >
+                確認送出
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {/* 暗稱詢問對話框 */}
       <NicknameDialog

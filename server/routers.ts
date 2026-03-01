@@ -11116,6 +11116,49 @@ ${contentSummary}`;
     }),
   }),
 
+  // 辨識圖片題目文字（供確認對話框顯示）
+  extractImageText: protectedProcedure
+    .input(z.object({
+      imageUrl: z.string().url(),
+    }))
+    .mutation(async ({ input }) => {
+      try {
+        const response = await invokeLLM({
+          messages: [
+            {
+              role: "system",
+              content: "你是一個專業的考試題目辨識助手。請將圖片中的題目文字完整、準確地轉錄出來，保留原始格式（包括題號、選項標記 A/B/C/D 等）。不要添加任何解釋或評論，只輸出題目文字本身。",
+            },
+            {
+              role: "user",
+              content: [
+                {
+                  type: "text",
+                  text: "請將這張圖片中的題目文字完整轉錄出來，保留原始格式。只輸出題目文字，不要加任何說明。",
+                },
+                {
+                  type: "image_url",
+                  image_url: {
+                    url: input.imageUrl,
+                    detail: "high",
+                  },
+                },
+              ],
+            },
+          ],
+        });
+
+        const extractedText = response.choices[0].message.content || "";
+        return { extractedText };
+      } catch (error) {
+        console.error("[ExtractImageText] 圖片文字辨識失敗:", error);
+        throw new TRPCError({
+          code: "INTERNAL_SERVER_ERROR",
+          message: "圖片文字辨識失敗，請稍後再試",
+        });
+      }
+    }),
+
   // ==================== 用戶管理 ====================
   user: router({
     // 批次刪除用戶
