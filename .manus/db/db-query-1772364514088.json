@@ -1,0 +1,38 @@
+{
+  "query": "SELECT `key`, `value` FROM system_settings WHERE `key` LIKE 'feature_toggle_%';",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT `key`, `value` FROM system_settings WHERE `key` LIKE 'feature_toggle_%';",
+  "rows": [
+    {
+      "key": "feature_toggle_student_portal",
+      "value": "false"
+    },
+    {
+      "key": "feature_toggle_practice_system",
+      "value": "false"
+    },
+    {
+      "key": "feature_toggle_learning_materials",
+      "value": "false"
+    },
+    {
+      "key": "feature_toggle_essay_grading",
+      "value": "false"
+    },
+    {
+      "key": "feature_toggle_law_book",
+      "value": "false"
+    },
+    {
+      "key": "feature_toggle_material_qa",
+      "value": "false"
+    },
+    {
+      "key": "feature_toggle_smart_classroom",
+      "value": "false"
+    }
+  ],
+  "messages": [],
+  "stdout": "key\tvalue\nfeature_toggle_student_portal\tfalse\nfeature_toggle_practice_system\tfalse\nfeature_toggle_learning_materials\tfalse\nfeature_toggle_essay_grading\tfalse\nfeature_toggle_law_book\tfalse\nfeature_toggle_material_qa\tfalse\nfeature_toggle_smart_classroom\tfalse\n",
+  "stderr": "",
+  "execution_time_ms": 1578
+}

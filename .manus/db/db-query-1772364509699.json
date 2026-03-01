@@ -1,0 +1,66 @@
+{
+  "query": "SELECT * FROM system_settings WHERE `key` LIKE 'feature_toggle_%';",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT * FROM system_settings WHERE `key` LIKE 'feature_toggle_%';",
+  "rows": [
+    {
+      "id": "1",
+      "key": "feature_toggle_student_portal",
+      "value": "false",
+      "description": "功能開關: feature_toggle_student_portal",
+      "createdAt": "2026-03-01 10:18:32",
+      "updatedAt": "2026-03-01 10:54:01"
+    },
+    {
+      "id": "2",
+      "key": "feature_toggle_practice_system",
+      "value": "false",
+      "description": "功能開關: feature_toggle_practice_system",
+      "createdAt": "2026-03-01 11:23:57",
+      "updatedAt": "2026-03-01 11:23:57"
+    },
+    {
+      "id": "3",
+      "key": "feature_toggle_learning_materials",
+      "value": "false",
+      "description": "功能開關: feature_toggle_learning_materials",
+      "createdAt": "2026-03-01 11:23:58",
+      "updatedAt": "2026-03-01 11:23:58"
+    },
+    {
+      "id": "4",
+      "key": "feature_toggle_essay_grading",
+      "value": "false",
+      "description": "功能開關: feature_toggle_essay_grading",
+      "createdAt": "2026-03-01 11:23:59",
+      "updatedAt": "2026-03-01 11:23:59"
+    },
+    {
+      "id": "5",
+      "key": "feature_toggle_law_book",
+      "value": "false",
+      "description": "功能開關: feature_toggle_law_book",
+      "createdAt": "2026-03-01 11:24:01",
+      "updatedAt": "2026-03-01 11:24:01"
+    },
+    {
+      "id": "6",
+      "key": "feature_toggle_material_qa",
+      "value": "false",
+      "description": "功能開關: feature_toggle_material_qa",
+      "createdAt": "2026-03-01 11:24:02",
+      "updatedAt": "2026-03-01 11:24:02"
+    },
+    {
+      "id": "7",
+      "key": "feature_toggle_smart_classroom",
+      "value": "false",
+      "description": "功能開關: feature_toggle_smart_classroom",
+      "createdAt": "2026-03-01 11:24:04",
+      "updatedAt": "2026-03-01 11:24:04"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tkey\tvalue\tdescription\tcreatedAt\tupdatedAt\n1\tfeature_toggle_student_portal\tfalse\t功能開關: feature_toggle_student_portal\t2026-03-01 10:18:32\t2026-03-01 10:54:01\n2\tfeature_toggle_practice_system\tfalse\t功能開關: feature_toggle_practice_system\t2026-03-01 11:23:57\t2026-03-01 11:23:57\n3\tfeature_toggle_learning_materials\tfalse\t功能開關: feature_toggle_learning_materials\t2026-03-01 11:23:58\t2026-03-01 11:23:58\n4\tfeature_toggle_essay_grading\tfalse\t功能開關: feature_toggle_essay_grading\t2026-03-01 11:23:59\t2026-03-01 11:23:59\n5\tfeature_toggle_law_book\tfalse\t功能開關: feature_toggle_law_book\t2026-03-01 11:24:01\t2026-03-01 11:24:01\n6\tfeature_toggle_material_qa\tfalse\t功能開關: feature_toggle_material_qa\t2026-03-01 11:24:02\t2026-03-01 11:24:02\n7\tfeature_toggle_smart_classroom\tfalse\t功能開關: feature_toggle_smart_classroom\t2026-03-01 11:24:04\t2026-03-01 11:24:04\n",
+  "stderr": "",
+  "execution_time_ms": 1577
+}

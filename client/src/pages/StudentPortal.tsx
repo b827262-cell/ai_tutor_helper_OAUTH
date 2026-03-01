@@ -12,15 +12,21 @@ export default function StudentPortal() {
   const { user, loading } = useAuth();
   const [, setLocation] = useLocation();
 
-  // 功能開關
+  // 功能開關（每次掛載都強制重新請求，確保開關狀態即時生效）
   const featureTogglesQuery = trpc.featureToggles.getAll.useQuery(undefined, {
-    staleTime: 30000,
+    staleTime: 0, // 不使用快取
+    gcTime: 0, // 不保留快取
+    refetchOnMount: 'always', // 每次組件掛載都強制重新請求
+    refetchOnWindowFocus: true,
   });
   const toggles = featureTogglesQuery.data?.toggles;
+  const togglesLoaded = featureTogglesQuery.isFetched;
   const isAdmin = user?.role === "admin";
 
   // 管理員永遠看得到所有功能
-  const show = (key: string) => isAdmin || (toggles?.[key] !== false);
+  // 安全判斷：只有明確為 true 時才顯示（避免 toggles 未載入時 undefined !== false 誤判）
+  // 管理員不受開關影響，學生需等載入完成且開關為 true 才顯示
+  const show = (key: string) => isAdmin || (togglesLoaded && toggles?.[key] === true);
 
   // 登入檢查
   useEffect(() => {
@@ -28,6 +34,13 @@ export default function StudentPortal() {
       window.location.href = getLoginUrl();
     }
   }, [user, loading]);
+
+  // 整體開關檢查：如果智能專區被關閉，學生重定向回首頁
+  useEffect(() => {
+    if (!isAdmin && togglesLoaded && toggles?.student_portal !== true) {
+      setLocation("/");
+    }
+  }, [isAdmin, togglesLoaded, toggles?.student_portal]);
 
   if (loading) {
     return (

@@ -57,8 +57,10 @@ export default function Navbar() {
   // 功能開關設定（每次掛載都重新請求，確保開關狀態即時生效）
   const featureTogglesQuery = trpc.featureToggles.getAll.useQuery(undefined, {
     staleTime: 0, // 不使用快取，每次都重新請求
-    refetchOnMount: true,
+    gcTime: 0, // 不保留快取，查詢完成後立即清除
+    refetchOnMount: 'always', // 每次組件掛載都強制重新請求（覆蓋全域 false 設定）
     refetchOnWindowFocus: true, // 切換視窗後也重新請求
+    refetchInterval: false, // 不自動輪詢
   });
   const featureToggles = featureTogglesQuery.data?.toggles;
   const isAdmin = user?.role === "admin";
