@@ -101,93 +101,52 @@ export async function streamMessageHandler(req: Request, res: Response) {
     let cachedAnswer = "";
     let extractedQuestion = content; // 預設使用原始文字
     
+    // 判斷是否有圖片附件（圖片問題不使用快取，每張圖片內容不同）
+    const hasImageAttachments = attachments && attachments.length > 0 &&
+      attachments.some((att: any) => att.mimeType?.startsWith('image/'));
+    
     try {
       const { searchSimilarQuestion } = await import('./qaCacheService');
       const fs = await import('fs');
       
-      // 如果有圖片附件，先提取圖片中的關鍵問題
-      if (attachments && attachments.length > 0) {
-        try {
-          const { invokeLLM } = await import('./_core/llm');
-          
-          fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [Stream API] 檢測到圖片附件，開始提取問題...\n`);
-          
-          // 構建圖片訊息
-          const imageMessages: any[] = [
-            {
-              role: 'system' as const,
-              content: '請分析這張圖片，提取其中的主要問題或題目內容。只需要用一句話概括問題的核心內容，不需要回答問題。例如：「為何骨骼肌的收縮需要神經刺激，而心肌則不用？」'
-            },
-            {
-              role: 'user' as const,
-              content: [
-                {
-                  type: 'text' as const,
-                  text: content || '請提取這張圖片中的問題'
-                },
-                ...attachments.map((att: any) => ({
-                  type: 'image_url' as const,
-                  image_url: {
-                    url: att.fileUrl
-                  }
-                }))
-              ]
-            }
-          ];
-          
-          // 調用 LLM 提取問題
-          const extractionResult = await invokeLLM({ messages: imageMessages });
-          extractedQuestion = extractionResult.choices[0].message.content.trim();
-          
-          fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [Stream API] 提取的問題: ${extractedQuestion}\n`);
-        } catch (error) {
-          fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [Stream API] 問題提取失敗: ${error}\n`);
-          console.error("[Stream API] 問題提取失敗:", error);
-          // 提取失敗不影響正常流程，使用原始文字
-        }
-      }
-      
-      // 確定快取分類（一般對話都是 general 類型）
-      const cacheCategory = "general";
-      
-      fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [Stream API] 搜尋快取: category=${cacheCategory}, question=${extractedQuestion.substring(0, 50)}\n`);
-      
-      // 搜尋相似問題（使用提取的問題文字，搜尋所有類別）
-      const similarQuestion = await searchSimilarQuestion(
-        extractedQuestion,
-        cacheCategory,
-        true // 搜尋所有類別，讓快取可以跨區域共享
-      );
-      
-      if (similarQuestion) {
-        usedCache = true;
-        cacheHitInfo = similarQuestion;
-        cachedAnswer = similarQuestion.answer;
-        
-        fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [Stream API] 快取命中！cache_id=${similarQuestion.cacheId}, hitCount=${similarQuestion.hitCount}\n`);
-        fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [Stream API] userId: current=${userId}, cached=${similarQuestion.userId}, createdAt=${similarQuestion.createdAt}\n`);
-        
-        // 檢查是否為同一用戶重複提問
-        fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [Stream API Debug] 檢查提示條件: userId=${userId}, cachedUserId=${similarQuestion.userId}, hitCount=${similarQuestion.hitCount}\n`);
-        
-        if (similarQuestion.userId === userId) {
-          // 同一用戶重複提問，顯示時間提示
-          fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [Stream API Debug] 觸發同一用戶提示\n`);
-          const daysDiff = calcDaysSince(similarQuestion.createdAt);
-          const timeHint = formatDaysSince(daysDiff);
-          cachedAnswer = `🔄 **您之前在 [${timeHint}] 問過類似問題，這是之前的答案：**\n\n${cachedAnswer}`;
-          fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [Stream API Debug] 已添加同一用戶提示\n`);
-        } else if (similarQuestion.userId === null || similarQuestion.hitCount >= 1) {
-          // 情境 1：cached userId 為 null（舊快取記錄，無法判斷是否為同一用戶）
-          // 情境 2：hitCount >= 1（多人提問）
-          fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [Stream API Debug] 觸發多人提問提示（userId=${similarQuestion.userId}, hitCount=${similarQuestion.hitCount}）\n`);
-          const totalAskers = similarQuestion.hitCount + 2; // +2 是因為：1. 原始提問者 2. 當前提問者
-          cachedAnswer = `💡 **這題已有 ${totalAskers} 人問過，是很多同學的共同問題！**\n\n${cachedAnswer}`;
-        } else {
-          fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [Stream API Debug] 未觸發任何提示條件\n`);
-        }
+      if (hasImageAttachments) {
+        // 圖片問題：不搜尋快取，直接跳過（每張圖片內容不同，快取無意義且易出錯）
+        fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [Stream API] 圖片問題，跳過快取搜尋\n`);
       } else {
-        fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [Stream API] 未命中快取\n`);
+        // 確定快取分類（一般對話都是 general 類型）
+        const cacheCategory = "general";
+        
+        fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [Stream API] 搜尋快取: category=${cacheCategory}, question=${extractedQuestion.substring(0, 50)}\n`);
+        
+        // 搜尋相似問題（使用提取的問題文字，搜尋所有類別）
+        const similarQuestion = await searchSimilarQuestion(
+          extractedQuestion,
+          cacheCategory,
+          true // 搜尋所有類別，讓快取可以跨區域共享
+        );
+        
+        if (similarQuestion) {
+          usedCache = true;
+          cacheHitInfo = similarQuestion;
+          cachedAnswer = similarQuestion.answer;
+          
+          fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [Stream API] 快取命中！cache_id=${similarQuestion.cacheId}, hitCount=${similarQuestion.hitCount}\n`);
+          fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [Stream API] userId: current=${userId}, cached=${similarQuestion.userId}, createdAt=${similarQuestion.createdAt}\n`);
+          
+          // 檢查是否為同一用戶重複提問
+          fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [Stream API Debug] 檢查提示條件: userId=${userId}, cachedUserId=${similarQuestion.userId}, hitCount=${similarQuestion.hitCount}\n`);
+          
+          if (similarQuestion.userId === userId) {
+            const daysDiff = calcDaysSince(similarQuestion.createdAt);
+            const timeHint = formatDaysSince(daysDiff);
+            cachedAnswer = `🔄 **您之前在 [${timeHint}] 問過類似問題，這是之前的答案：**\n\n${cachedAnswer}`;
+          } else if (similarQuestion.userId === null || similarQuestion.hitCount >= 1) {
+            const totalAskers = similarQuestion.hitCount + 2;
+            cachedAnswer = `💡 **這題已有 ${totalAskers} 人問過，是很多同學的共同問題！**\n\n${cachedAnswer}`;
+          }
+        } else {
+          fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [Stream API] 未命中快取\n`);
+        }
       }
     } catch (error) {
       const fs = await import('fs');
