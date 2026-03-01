@@ -1677,75 +1677,76 @@ export default function Chat() {
           if (!open) setRecognitionConfirmDialog(prev => ({ ...prev, open: false }));
         }}
       >
-        <DialogContent className="max-w-3xl w-full">
+        <DialogContent className="max-w-2xl w-full">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <span>📝 請確認辨識內容</span>
             </DialogTitle>
           </DialogHeader>
-          <div className="space-y-4">
-            {/* 左右分割布局：左大圖 + 右辨識文字 */}
-            <div className="grid grid-cols-2 gap-4">
-              {/* 左側：圖片預覽（可點擊放大） */}
-              <div className="flex flex-col gap-2">
+          <div className="space-y-3">
+            {/* 上方：圖片預覽 + 全螢幕按鈕 */}
+            <div>
+              <div className="flex items-center justify-between mb-1">
                 <label className="text-sm font-medium">上傳的圖片</label>
-                <div
-                  className="relative cursor-zoom-in group"
-                  onClick={() => setPreviewImage(recognitionConfirmDialog.imageUrl)}
-                  title="點擊放大核對"
-                >
-                  <img
-                    src={recognitionConfirmDialog.imageUrl}
-                    alt="上傳的圖片"
-                    className="w-full max-h-64 object-contain rounded-lg border border-border bg-muted"
-                  />
-                  <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 bg-black/20 rounded-lg">
-                    <span className="text-white text-xs bg-black/50 px-2 py-1 rounded">🔍 點擊放大</span>
-                  </div>
-                </div>
-                {recognitionConfirmDialog.isLoading ? (
-                  <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                    <Loader2 className="w-3 h-3 animate-spin" />
-                    <span>正在辨識圖片內容...</span>
-                  </div>
-                ) : (
-                  <p className="text-xs text-muted-foreground">
-                    偵測到 <strong>{recognitionConfirmDialog.questionCount} 道題目</strong>
-                    {recognitionConfirmDialog.questionCount > 2 && (
-                      <span className="text-destructive ml-1">(超過上限)</span>
-                    )}
-                    <span className="ml-1 text-muted-foreground">· 點擊圖片可放大核對</span>
-                  </p>
-                )}
-              </div>
-
-              {/* 右側：辨識文字和問題 */}
-              <div className="flex flex-col gap-3">
-                <div>
-                  <label className="text-sm font-medium mb-1 block">辨識的題目內容（可直接修改）</label>
-                  {recognitionConfirmDialog.isLoading ? (
-                    <div className="h-36 rounded-md border border-border bg-muted animate-pulse" />
-                  ) : (
-                    <Textarea
-                      value={recognitionEditText}
-                      onChange={(e) => setRecognitionEditText(e.target.value)}
-                      className="min-h-[144px] text-sm font-mono"
-                      placeholder="辨識內容將顯示在這裡..."
-                    />
-                  )}
-                </div>
-                <div>
-                  <label className="text-sm font-medium mb-1 block">您的問題（可修改）</label>
-                  <Textarea
-                    value={recognitionConfirmDialog.originalQuestion === "請幫我看看這張圖片" ? "" : recognitionConfirmDialog.originalQuestion}
-                    onChange={(e) =>
-                      setRecognitionConfirmDialog(prev => ({ ...prev, originalQuestion: e.target.value }))
+                <button
+                  type="button"
+                  className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground px-2 py-1 rounded border border-border hover:bg-muted"
+                  onClick={() => {
+                    const img = recognitionConfirmDialog.imageUrl;
+                    const w = window.open('', '_blank', 'width=900,height=700,scrollbars=yes,resizable=yes');
+                    if (w) {
+                      w.document.write(`<html><body style="margin:0;background:#000;display:flex;align-items:center;justify-content:center;min-height:100vh"><img src="${img}" style="max-width:100%;max-height:100vh;object-fit:contain" /></body></html>`);
+                      w.document.close();
                     }
-                    className="min-h-[60px] text-sm"
-                    placeholder="例如：請詳解這道題的答案和解題步驟。"
-                  />
-                </div>
+                  }}
+                >
+                  <span>⛶</span> 全螢幕核對
+                </button>
               </div>
+              <img
+                src={recognitionConfirmDialog.imageUrl}
+                alt="上傳的圖片"
+                className="w-full max-h-52 object-contain rounded-lg border border-border bg-muted"
+              />
+              {recognitionConfirmDialog.isLoading ? (
+                <div className="flex items-center gap-2 text-xs text-muted-foreground mt-1">
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                  <span>正在辨識圖片內容，請稍候...</span>
+                </div>
+              ) : (
+                <p className="text-xs text-muted-foreground mt-1">
+                  偵測到 <strong>{recognitionConfirmDialog.questionCount} 道題目</strong>
+                  {recognitionConfirmDialog.questionCount > 2 && (
+                    <span className="text-destructive ml-1">(超過上限，建議重新拍照)</span>
+                  )}
+                </p>
+              )}
+            </div>
+
+            {/* 下方：辨識文字和問題 */}
+            <div>
+              <label className="text-sm font-medium mb-1 block">辨識的題目內容（可直接修改）</label>
+              {recognitionConfirmDialog.isLoading ? (
+                <div className="h-28 rounded-md border border-border bg-muted animate-pulse" />
+              ) : (
+                <Textarea
+                  value={recognitionEditText}
+                  onChange={(e) => setRecognitionEditText(e.target.value)}
+                  className="min-h-[112px] text-sm font-mono"
+                  placeholder="辨識內容將顯示在這裡..."
+                />
+              )}
+            </div>
+            <div>
+              <label className="text-sm font-medium mb-1 block">您的問題（可修改）</label>
+              <Textarea
+                value={recognitionConfirmDialog.originalQuestion === "請幫我看看這張圖片" ? "" : recognitionConfirmDialog.originalQuestion}
+                onChange={(e) =>
+                  setRecognitionConfirmDialog(prev => ({ ...prev, originalQuestion: e.target.value }))
+                }
+                className="min-h-[56px] text-sm"
+                placeholder="例如：請詳解這道題的答案和解題步驟。"
+              />
             </div>
 
             {/* 超題警告 */}
