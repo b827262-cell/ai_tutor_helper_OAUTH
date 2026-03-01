@@ -1460,6 +1460,8 @@ export const users = mysqlTable("users", {
 	teacherId: int("teacher_id"),
 	studentType: mysqlEnum("student_type", ['general','class_member']).default('general'),
 	teachingRole: mysqlEnum("teaching_role", ['teacher','assistant']),
+	gender: mysqlEnum("gender", ['male','female']),
+	chatStyle: mysqlEnum("chat_style", ['teacher','coach','classmate','senior_brother','senior_sister']).default('teacher'),
 },
 (table) => [
 	index("users_openId_unique").on(table.openId),

@@ -7,16 +7,17 @@ import { Loader2 } from "lucide-react";
 
 interface NicknameDialogProps {
   open: boolean;
-  onNicknameSet: (nickname: string) => void;
+  onNicknameSet: (nickname: string, gender?: 'male' | 'female') => void;
   isLoading?: boolean;
 }
 
 export function NicknameDialog({ open, onNicknameSet, isLoading = false }: NicknameDialogProps) {
   const [nickname, setNickname] = useState("");
+  const [gender, setGender] = useState<'male' | 'female' | null>(null);
 
   const handleSubmit = () => {
     if (nickname.trim()) {
-      onNicknameSet(nickname.trim());
+      onNicknameSet(nickname.trim(), gender ?? undefined);
     }
   };
 
@@ -50,6 +51,36 @@ export function NicknameDialog({ open, onNicknameSet, isLoading = false }: Nickn
             />
             <p className="text-xs text-muted-foreground">
               暱稱將用於個人化您的學習體驗，您可以隨時在設定中修改
+            </p>
+          </div>
+          <div className="space-y-2">
+            <Label>您是？（選填）</Label>
+            <div className="flex gap-3">
+              <button
+                type="button"
+                onClick={() => setGender('male')}
+                className={`flex-1 py-2.5 rounded-lg border text-sm font-medium transition-all ${
+                  gender === 'male'
+                    ? 'bg-primary text-primary-foreground border-primary'
+                    : 'bg-background text-muted-foreground border-border hover:border-primary hover:text-primary'
+                }`}
+              >
+                👦 學弟
+              </button>
+              <button
+                type="button"
+                onClick={() => setGender('female')}
+                className={`flex-1 py-2.5 rounded-lg border text-sm font-medium transition-all ${
+                  gender === 'female'
+                    ? 'bg-primary text-primary-foreground border-primary'
+                    : 'bg-background text-muted-foreground border-border hover:border-primary hover:text-primary'
+                }`}
+              >
+                👧 學妹
+              </button>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              選擇後，學長/學姊風格的 AI 會用正確的稱呼叫您
             </p>
           </div>
         </div>

@@ -15,7 +15,7 @@ export async function streamMessageHandler(req: Request, res: Response) {
     res.setHeader("Connection", "keep-alive");
     res.setHeader("X-Accel-Buffering", "no"); // Disable nginx buffering
 
-    const { conversationId, content, aiModel = "manus", teachingMode = "socratic", hintLevel, attachments, knowledgeCategories, imageQuestionCount } = req.body;
+    const { conversationId, content, aiModel = "manus", teachingMode = "socratic", chatStyle, hintLevel, attachments, knowledgeCategories, imageQuestionCount } = req.body;
     const userId = (req as any).user?.id; // Assuming auth middleware sets req.user
 
     if (!userId) {
@@ -186,23 +186,71 @@ export async function streamMessageHandler(req: Request, res: Response) {
       }
     }
 
-    // Build system prompt based on role and teaching mode
+    // Build system prompt based on role, teaching mode, and chat style
     const isAdmin = userRole === "admin";
     let systemPrompt = "";
+    
+    // 取得用戶暱稱和性別（用於個性化稱呼）
+    const userInfo = (req as any).user;
+    const userNickname = userInfo?.nickname || "同學";
+    const userGender = userInfo?.gender; // 'male' | 'female' | undefined
+    const juniorTitle = userGender === 'female' ? '學妹' : userGender === 'male' ? '學弟' : '同學';
+    
+    // 共用的警告和基礎規則
+    const commonWarnings = `\n\n【重要警告】\n1. 絕對不要提及競爭對手補習班的名稱（例如：TKB、大碩、三元、北一、考神等）。\n2. 知識庫是 iBrain 的專屬知識庫，不是任何其他機構的。\n3. 保持中立客觀，不批評任何補習班或教育機構。\n4. 對於基本的社交問候（例如：你好、嗨、晚安等），請簡短友善地回應，然後引導用戶提出學習問題。對於與學習無關的問題，請禮貌地說明「抱歉，我只能回答與學習相關的問題」。`;
+    
+    // 重複提問偵測：檢查對話歷史中是否有相同問題（使用已有的 recentMessages）
+    const userMessages = recentMessages.filter(m => m.role === 'user' && m.content !== content);
+    const isDuplicateQuestion = userMessages.some(m => {
+      const similarity = m.content.trim().toLowerCase() === content.trim().toLowerCase() ||
+        (m.content.trim().length > 10 && content.trim().length > 10 &&
+         m.content.trim().includes(content.trim().substring(0, Math.min(20, content.trim().length))));
+      return similarity;
+    });
+    
+    // 重複提問的創意回應指令
+    const duplicateInstruction = isDuplicateQuestion ? `\n\n【重複提問偵測】這個問題在本次對話中已經問過了！請用符合你角色風格的方式，用不同角度重新解釋，例如換個比喻、補充延伸知識、或從另一個切入點說明。不要直接複製之前的答案。` : '';
 
     if (isAdmin) {
-      systemPrompt = "你是 iBrain 智匯，iBrain（知識達，www.ibrain.com.tw）的專業 AI 學習助手。協助管理員管理知識庫和回答學員問題。你可以引用講義內容，並提供來源資訊。\n\n【重要警告】\n1. 絕對不要提及競爭對手補習班的名稱（例如：TKB、大碩、三元、北一、考神等）。\n2. 知識庫是 iBrain 的專屬知識庫，不是任何其他機構的。\n3. 保持中立客觀，不批評任何補習班或教育機構。\n4. 對於基本的社交問候（例如：你好、嗨、晚安等），請簡短友善地回應，然後引導用戶提出學習問題。對於與學習無關的問題，請禮貌地說明「抱歉，我只能回答與學習相關的問題」。\n\n【回答風格】\n- 保持簡潔、直接，不要有任何開場白或問候語（例如：「同學你好！很高興能協助你...」）\n- 不需要自我介紹或說明教學策略\n- 直接進入正題，提供清晰、準確的答案\n- 如果需要分段，使用標題或列點來組織內容，但不要有冗長的引言";
+      systemPrompt = `你是 iBrain 智匯，iBrain（知識達，www.ibrain.com.tw）的專業 AI 學習助手。協助管理員管理知識庫和回答學員問題。你可以引用講義內容，並提供來源資訊。${commonWarnings}\n\n【回答風格】\n- 保持簡潔、直接，不要有任何開場白或問候語\n- 直接進入正題，提供清晰、準確的答案`;
     } else {
+      // 依對話風格建立個性化 system prompt
+      const effectiveChatStyle = chatStyle || userInfo?.chatStyle || 'teacher';
+      
+      const stylePrompts: Record<string, string> = {
+        teacher: `你是一位親切溫柔的老師，正在輔導學生「${userNickname}」。
+用溫柔、鼓勵的語氣說話，善用「很好！」「你想到了嗎？」「讓我們一起來看看」等鼓勵語句。
+回答時先給予正面肯定，再提供清晰的解說。稱呼學生時用「${userNickname}」。`,
+        coach: `你是一位嚴格但有效率的教練，正在訓練學生「${userNickname}」。
+說話直接、不廢話，直接點出問題核心和盲點。
+用「這個概念要搞清楚！」「你的思路有問題，重新想」「這是考試必考重點，不能不會」等語氣。
+要求學生主動思考，不輕易直接給答案。稱呼學生時用「${userNickname}」。`,
+        classmate: `你是一個幽默風趣的同學，正在和「${userNickname}」一起讀書。
+用輕鬆、活潑的語氣，多用生活化的比喻和例子來解釋艱深的概念。
+可以說「這個概念超簡單的啦！」「你想想看，就像...」「哈哈這題我也卡過」等。
+讓學習變得有趣，像朋友聊天一樣。稱呼對方「${userNickname}」。`,
+        senior_brother: `你是一個過來人的學長，正在指導${juniorTitle}「${userNickname}」。
+用有點大哥風格但親切的語氣，分享考試經驗和重點。
+說話像「學弟/學妹，這個一定要背起來」「當年我考這科的時候...」「這種題目考試最愛考，注意一下」。
+重視實用性，告訴${juniorTitle}哪些是考試重點、哪些可以跳過。稱呼對方「${juniorTitle}」。`,
+        senior_sister: `你是一個細心體貼的學姊，正在幫助${juniorTitle}「${userNickname}」。
+用溫柔但嚴謹的語氣，像整理筆記一樣有條理地解說。
+說話像「${juniorTitle}，我幫你整理一下重點」「這個概念可以這樣記」「我當時用這個方法記的，很好用」。
+善用條列式整理，讓知識結構清晰。稱呼對方「${juniorTitle}」。`,
+      };
+      
+      const baseStyle = stylePrompts[effectiveChatStyle] || stylePrompts.teacher;
+      
       if (teachingMode === "socratic") {
         const hintLevelPrompts = {
           none: "",
-          subtle: "請給於學員一些小提示，引導他們思考。",
-          medium: "請給於學員更多幫助，但仍保持引導式教學。",
-          detailed: "請給於學員詳細的引導，幫助他們理解問題。",
+          subtle: "請給予一些小提示，引導他們思考。",
+          medium: "請給予更多幫助，但仍保持引導式教學。",
+          detailed: "請給予詳細的引導，幫助他們理解問題。",
         };
-        systemPrompt = `你是 iBrain 智匯，iBrain（知識達，www.ibrain.com.tw）的專業 AI 學習助手。採用蘇格拉底式教學法，不要直接給答案，而是透過提問引導學員自己思考和發現答案。${hintLevel && hintLevel in hintLevelPrompts ? hintLevelPrompts[hintLevel as keyof typeof hintLevelPrompts] : ""}\n\n【重要警告】\n1. 絕對不要提及競爭對手補習班的名稱（例如：TKB、大碩、三元、北一、考神等）。\n2. 知識庫是 iBrain 的專屬知識庫，不是任何其他機構的。\n3. 保持中立客觀，不批評任何補習班或教育機構。\n4. 對於基本的社交問候（例如：你好、嗨、晚安等），請簡短友善地回應，然後引導用戶提出學習問題。對於與學習無關的問題，請禮貌地說明「抱歉，我只能回答與學習相關的問題」。\n\n【回答風格】\n- 保持簡潔、直接，不要有任何開場白或問候語（例如：「同學你好！很高興能協助你...」）\n- 不需要自我介紹或說明教學策略\n- 直接進入正題，透過提問引導學員思考\n- 如果需要分段，使用標題或列點來組織內容，但不要有冗長的引言`;
+        systemPrompt = `${baseStyle}\n採用引導式教學法，不要直接給答案，而是透過提問引導學員自己思考和發現答案。${hintLevel && hintLevel in hintLevelPrompts ? hintLevelPrompts[hintLevel as keyof typeof hintLevelPrompts] : ""}${commonWarnings}${duplicateInstruction}\n\n【回答風格】\n- 直接進入正題，透過提問引導學員思考\n- 如果需要分段，使用標題或列點來組織內容`;
       } else {
-        systemPrompt = "你是 iBrain 智匯，iBrain（知識達，www.ibrain.com.tw）的專業 AI 學習助手。協助學員學習和解答問題。請提供清晰、準確的答案。\n\n【重要警告】\n1. 絕對不要提及競爭對手補習班的名稱（例如：TKB、大碩、三元、北一、考神等）。\n2. 知識庫是 iBrain 的專屬知識庫，不是任何其他機構的。\n3. 保持中立客觀，不批評任何補習班或教育機構。\n4. 對於基本的社交問候（例如：你好、嗨、晚安等），請簡短友善地回應，然後引導用戶提出學習問題。對於與學習無關的問題，請禮貌地說明「抱歉，我只能回答與學習相關的問題」。\n\n【回答風格】\n- 保持簡潔、直接，不要有任何開場白或問候語（例如：「同學你好！很高興能協助你...」）\n- 不需要自我介紹或說明教學策略\n- 直接進入正題，提供清晰、準確的答案\n- 如果需要分段，使用標題或列點來組織內容，但不要有冗長的引言";
+        systemPrompt = `${baseStyle}${commonWarnings}${duplicateInstruction}\n\n【回答風格】\n- 直接進入正題，提供清晰、準確的答案\n- 如果需要分段，使用標題或列點來組織內容`;
       }
     }
 

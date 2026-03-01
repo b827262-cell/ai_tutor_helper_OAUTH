@@ -64,6 +64,9 @@ export default function Chat() {
   // 只使用 iBrain 智匯
   const aiModel = "manus";
   const [teachingMode, setTeachingMode] = useState<"direct" | "socratic">("direct");
+  // 對話風格：從用戶設定讀取，預設親切老師
+  type ChatStyle = 'teacher' | 'coach' | 'classmate' | 'senior_brother' | 'senior_sister';
+  const [chatStyle, setChatStyle] = useState<ChatStyle>('teacher');
   const [hintLevel, setHintLevel] = useState<"none" | "subtle" | "medium" | "detailed">("none");
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
@@ -211,6 +214,11 @@ export default function Chat() {
       toast.error("儲存暱稱失敗：" + error.message);
     },
   });
+  const updateProfileMutation = trpc.auth.updateProfile.useMutation({
+    onSuccess: () => {
+      utils.auth.me.invalidate();
+    },
+  });
   // const transcribeMutation = trpc.voice.transcribe.useMutation({
   //   onSuccess: (result: any) => {
   //     setMessage((prev) => prev + (prev ? ' ' : '') + result.text);
@@ -226,6 +234,10 @@ export default function Chat() {
   useEffect(() => {
     if (user && !user.nickname) {
       setShowNicknameDialog(true);
+    }
+    // 從用戶設定讀取對話風格
+    if (user && (user as any).chatStyle) {
+      setChatStyle((user as any).chatStyle as ChatStyle);
     }
   }, [user]);
 
@@ -642,6 +654,7 @@ export default function Chat() {
     content: string;
     aiModel: string;
     teachingMode: string;
+    chatStyle?: string;
     hintLevel?: string;
     attachments?: Array<{ fileId: number; fileName: string; fileUrl: string; mimeType: string }>;
     imageQuestionCount?: number;
@@ -851,6 +864,7 @@ export default function Chat() {
         content,
         aiModel,
         teachingMode,
+        chatStyle,
         hintLevel: hintLevel !== "none" ? hintLevel : undefined,
         attachments: attachments.length > 0 ? attachments : undefined,
         imageQuestionCount: imageQuestionCount,
@@ -1496,7 +1510,35 @@ export default function Chat() {
           
           {/* 外部資源搜尋按鈕 */}
           <ExternalSearchButtons />
-          
+
+          {/* 對話風格選擇 */}
+          <div className="flex gap-1.5 flex-wrap mb-2">
+            {([
+              { key: 'teacher', label: '👩‍🏫 親切老師', title: '溫柔引導，鼓勵為主' },
+              { key: 'coach', label: '💪 嚴格教練', title: '直接點出盲點，要求思考' },
+              { key: 'classmate', label: '😄 幽默同學', title: '輕鬆活潑，用生活比喻' },
+              { key: 'senior_brother', label: '🎓 學長', title: '過來人經驗，考試重點提示' },
+              { key: 'senior_sister', label: '👩‍🎓 學姊', title: '細心整理，筆記型解說' },
+            ] as const).map(({ key, label, title }) => (
+              <button
+                key={key}
+                title={title}
+                onClick={() => {
+                  setChatStyle(key);
+                  updateProfileMutation.mutate({ chatStyle: key });
+                  toast.success(`已切換為${label.split(' ')[1]}模式`);
+                }}
+                className={`text-xs px-2.5 py-1 rounded-full border transition-all ${
+                  chatStyle === key
+                    ? 'bg-primary text-primary-foreground border-primary font-medium'
+                    : 'bg-background text-muted-foreground border-border hover:border-primary hover:text-primary'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
           {/* 輸入訊息框 */}
           <div className="mb-2">
             <Textarea
@@ -1809,7 +1851,12 @@ export default function Chat() {
       {/* 暗稱詢問對話框 */}
       <NicknameDialog
         open={showNicknameDialog}
-        onNicknameSet={(nickname) => updateNicknameMutation.mutate({ nickname })}
+        onNicknameSet={(nickname, gender) => {
+          updateNicknameMutation.mutate({ nickname });
+          if (gender) {
+            updateProfileMutation.mutate({ gender });
+          }
+        }}
         isLoading={updateNicknameMutation.isPending}
       />
 

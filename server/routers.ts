@@ -175,6 +175,20 @@ export const appRouter = router({
         await db.updateUser(ctx.user.id, { nickname: input.nickname });
         return { success: true, nickname: input.nickname };
       }),
+    updateProfile: protectedProcedure
+      .input(z.object({
+        nickname: z.string().min(1).max(50).optional(),
+        gender: z.enum(['male', 'female']).optional(),
+        chatStyle: z.enum(['teacher', 'coach', 'classmate', 'senior_brother', 'senior_sister']).optional(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        const updateData: Record<string, any> = {};
+        if (input.nickname !== undefined) updateData.nickname = input.nickname;
+        if (input.gender !== undefined) updateData.gender = input.gender;
+        if (input.chatStyle !== undefined) updateData.chatStyle = input.chatStyle;
+        await db.updateUser(ctx.user.id, updateData as any);
+        return { success: true };
+      }),
     // 獲取當前用戶的權限列表
     getPermissions: protectedProcedure.query(({ ctx }) => {
       const permissions = [
