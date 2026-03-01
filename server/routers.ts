@@ -11025,19 +11025,27 @@ ${contentSummary}`;
           messages: [
             {
               role: "system",
-              content: "你是一個專業的圖片品質分析助手。請分析圖片中的題目數量和清晰度。重要原則：只計算「完整可辨識」的題目，不完整、被截斷、只露出部分內容的題目不計入在內。",
+              content: "你是一個專業的考試題目計數助手。你的任務是精確計算圖片中的題目數量。計算規則：每一組選項（A、B、C、D 或 (A)(B)(C)(D) 或 ①②③④）就代表一道題目。即使沒有明顯的題號數字，也要透過選項組數來計算題目數量。寧可多算也不要少算。",
             },
             {
               role: "user",
               content: [
                 {
                   type: "text",
-                  text: `請分析這張圖片，並回答以下問題：
-1. 圖片中有幾道「完整可辨識」的題目？（不完整、被截斷、只露出部分的題目不計入；如果無法辨識題目，請回答 0）
-2. 圖片的清晰度如何？（0-100 分，100 分為最清晰）
-3. 是否建議用戶重新截圖？（只有圖片清晰度低於 60 分，或完整題目數量明確超過 2 題（即 3 題以上）時，才建議重新截圖）
+                  text: `請仔細分析這張圖片，計算其中的題目數量：
 
-請以 JSON 格式回答，格式如下：
+【計算方式】
+- 主要依據：數一數圖片中有幾組「選項」（每出現一組 A/B/C/D 選項就算一道題）
+- 輔助依據：如有題號數字（1、2、3...）也可參考
+- 即使題目沒有明顯題號，只要有選項組就算一題
+- 寧可多算一題，也不要少算（避免學生規避點數限制）
+
+【回答問題】
+1. 圖片中共有幾道題目（依選項組數計算）？
+2. 圖片的清晰度如何？（0-100 分）
+3. 是否建議用戶重新截圖？（題目數量超過 2 題，或清晰度低於 60 分時，建議重拍）
+
+請以 JSON 格式回答：
 {
   "questionCount": 數字,
   "clarity": 數字（0-100）,
@@ -11088,13 +11096,15 @@ ${contentSummary}`;
         });
 
         const result = JSON.parse(response.choices[0].message.content || "{}");
+        // 若 AI 回傳 0（無法辨識），保守起見預設為 3（觸發拒絕），避免學生繞過限制
+        const questionCount = result.questionCount > 0 ? result.questionCount : 3;
 
         return {
-          questionCount: result.questionCount || 0,
+          questionCount,
           clarity: result.clarity || 0,
-          shouldRetake: result.shouldRetake || false,
+          shouldRetake: result.shouldRetake || (questionCount > 2),
           reason: result.reason || "",
-          creditsRequired: Math.max(1, result.questionCount || 1), // 1題扣 1點，最少 1點
+          creditsRequired: Math.max(1, questionCount), // 1題扣 1點，最少 1點
         };
       } catch (error) {
         console.error("[ImageQuality] 圖片品質檢測失敗:", error);
