@@ -701,13 +701,22 @@ export default function QACacheManagement() {
                 </TableBody>
               </Table>
 
-              {/* 分頁 */}
-              {cacheList && cacheList.pagination.totalPages > 1 && (
+              {/* 分頁：永遠顯示 */}
+              {cacheList && (
                 <div className="flex items-center justify-between mt-4">
                   <div className="text-sm text-muted-foreground">
-                    共 {cacheList.pagination.total} 個快取，第 {cacheList.pagination.page} / {cacheList.pagination.totalPages} 頁
+                    共 <span className="font-medium text-foreground">{cacheList.pagination.total}</span> 筆快取，第 <span className="font-medium text-foreground">{cacheList.pagination.page}</span> / <span className="font-medium text-foreground">{cacheList.pagination.totalPages || 1}</span> 頁
+                    （每頁 {pageSize} 筆）
                   </div>
                   <div className="flex items-center gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={page === 1}
+                      onClick={() => setPage(1)}
+                    >
+                      首頁
+                    </Button>
                     <Button
                       variant="outline"
                       size="sm"
@@ -716,13 +725,40 @@ export default function QACacheManagement() {
                     >
                       上一頁
                     </Button>
+                    {/* 頁碼快速跳轉 */}
+                    {Array.from({ length: Math.min(5, cacheList.pagination.totalPages || 1) }, (_, i) => {
+                      const totalPgs = cacheList.pagination.totalPages || 1;
+                      let startPage = Math.max(1, page - 2);
+                      if (startPage + 4 > totalPgs) startPage = Math.max(1, totalPgs - 4);
+                      const pg = startPage + i;
+                      if (pg > totalPgs) return null;
+                      return (
+                        <Button
+                          key={pg}
+                          variant={pg === page ? "default" : "outline"}
+                          size="sm"
+                          onClick={() => setPage(pg)}
+                          className="w-8 h-8 p-0"
+                        >
+                          {pg}
+                        </Button>
+                      );
+                    })}
                     <Button
                       variant="outline"
                       size="sm"
-                      disabled={page === cacheList.pagination.totalPages}
+                      disabled={page === (cacheList.pagination.totalPages || 1)}
                       onClick={() => setPage(page + 1)}
                     >
                       下一頁
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={page === (cacheList.pagination.totalPages || 1)}
+                      onClick={() => setPage(cacheList.pagination.totalPages || 1)}
+                    >
+                      末頁
                     </Button>
                   </div>
                 </div>

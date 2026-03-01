@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { router, adminProcedure } from "../_core/trpc";
 import { invokeLLM } from "../_core/llm-providers";
-import { saveToCache, searchSimilarQuestion, getCacheById, updateCache, deleteCache, getAllCache } from "../qaCacheService";
+import { saveToCache, searchSimilarQuestion, getCacheById, updateCache, deleteCache, getAllCache, countCache } from "../qaCacheService";
 import { parseSimplePdf } from "../simplePdfParser";
 import fs from "fs";
 
@@ -26,16 +26,19 @@ export const qaCacheAdminRouter = router({
       const { category, page, pageSize, search, sortBy, sortOrder } = input;
       const offset = (page - 1) * pageSize;
       
-      const caches = await getAllCache({
-        category,
-        limit: pageSize,
-        offset,
-        search,
-        sortBy,
-        sortOrder,
-      });
+      // 並行查詢資料和總數
+      const [caches, total] = await Promise.all([
+        getAllCache({
+          category,
+          limit: pageSize,
+          offset,
+          search,
+          sortBy,
+          sortOrder,
+        }),
+        countCache({ category, search }),
+      ]);
       
-      const total = caches.length; // TODO: 實作總數查詢
       const totalPages = Math.ceil(total / pageSize);
       
       return {

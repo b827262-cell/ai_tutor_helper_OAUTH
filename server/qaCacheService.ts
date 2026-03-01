@@ -516,6 +516,9 @@ export async function getAllCache(options?: {
   limit?: number;
   offset?: number;
   searchQuery?: string;
+  search?: string;
+  sortBy?: "hitCount" | "createdAt" | "updatedAt";
+  sortOrder?: "asc" | "desc";
 }): Promise<any[]> {
   try {
     const database = await getDb();
@@ -523,20 +526,32 @@ export async function getAllCache(options?: {
       return [];
     }
 
-    const { category, limit = 20, offset = 0, searchQuery } = options || {};
+    const { category, limit = 20, offset = 0, searchQuery, search, sortBy = "createdAt", sortOrder = "desc" } = options || {};
+    const effectiveSearch = search || searchQuery;
 
     // 構建查詢條件
     const conditions = [];
     if (category) {
       conditions.push(eq(qaCache.category, category));
     }
-    if (searchQuery) {
+    if (effectiveSearch) {
       conditions.push(
         or(
-          like(qaCache.question, `%${searchQuery}%`),
-          like(qaCache.answer, `%${searchQuery}%`)
+          like(qaCache.question, `%${effectiveSearch}%`),
+          like(qaCache.answer, `%${effectiveSearch}%`)
         )
       );
+    }
+
+    // 排序邏輯
+    const { asc } = await import("drizzle-orm");
+    let orderClause;
+    if (sortBy === "hitCount") {
+      orderClause = sortOrder === "asc" ? asc(qaCache.hitCount) : desc(qaCache.hitCount);
+    } else if (sortBy === "updatedAt") {
+      orderClause = sortOrder === "asc" ? asc(qaCache.updatedAt) : desc(qaCache.updatedAt);
+    } else {
+      orderClause = sortOrder === "asc" ? asc(qaCache.createdAt) : desc(qaCache.createdAt);
     }
 
     // 獲取記錄
@@ -544,7 +559,7 @@ export async function getAllCache(options?: {
       .select()
       .from(qaCache)
       .where(conditions.length > 0 ? and(...conditions) : undefined)
-      .orderBy(desc(qaCache.createdAt))
+      .orderBy(orderClause)
       .limit(limit)
       .offset(offset);
 
@@ -552,6 +567,43 @@ export async function getAllCache(options?: {
   } catch (error) {
     console.error("[getAllCache] 獲取失敗:", error);
     return [];
+  }
+}
+
+/**
+ * 計算快取記錄總數
+ */
+export async function countCache(options?: {
+  category?: string;
+  search?: string;
+}): Promise<number> {
+  try {
+    const database = await getDb();
+    if (!database) return 0;
+
+    const { category, search } = options || {};
+    const conditions = [];
+    if (category) {
+      conditions.push(eq(qaCache.category, category));
+    }
+    if (search) {
+      conditions.push(
+        or(
+          like(qaCache.question, `%${search}%`),
+          like(qaCache.answer, `%${search}%`)
+        )
+      );
+    }
+
+    const [result] = await database
+      .select({ count: sql<number>`count(*)` })
+      .from(qaCache)
+      .where(conditions.length > 0 ? and(...conditions) : undefined);
+
+    return Number(result?.count ?? 0);
+  } catch (error) {
+    console.error("[countCache] 計算失敗:", error);
+    return 0;
   }
 }
 
