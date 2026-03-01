@@ -1409,6 +1409,13 @@ export default function Chat() {
         
         {/* 輸入區域（固定在底部） */}
         <div className="flex-shrink-0 border-t border-border p-4 bg-background z-30" style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom))' }}>
+          {/* 圖片上傳提示（有圖片時顯示） */}
+          {selectedFiles.some(f => f.type.startsWith('image/')) && (
+            <div className="mb-2 flex items-start gap-1.5 px-2 py-1.5 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-700">
+              <span className="mt-0.5 flex-shrink-0">📸</span>
+              <span><strong>拍照小技巧</strong>：一次只拍一題且內容清晰，辨識精準度會更高。若一張圖片包含多題，可能導致答案錯誤。</span>
+            </div>
+          )}
           {/* 圖片預覽區域 */}
           {selectedFiles.length > 0 && (
             <div className="mb-3 flex flex-wrap gap-2">
