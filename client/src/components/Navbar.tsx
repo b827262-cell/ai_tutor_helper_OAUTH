@@ -72,13 +72,13 @@ export default function Navbar() {
     },
   });
 
-  // 根據功能開關決定導覽項目（管理員永遠看得到所有功能）
+  // 根據功能開關決定導覽項目
   // 注意：featureToggles 載入中時 (undefined) 預設隱藏（避免閃爍顯示後消失）
-  // 但若用戶是管理員，永遠顯示
+  // 管理員與學生同樣受開關影響（方便管理員測試開關效果）
   const togglesLoaded = featureTogglesQuery.isFetched;
   // 安全判斷：只有明確為 true 時才顯示（避免 undefined !== false 導致誤判）
   // 未載入完成時（!togglesLoaded）預設隱藏，避免閃爍顯示後消失
-  const studentPortalEnabled = isAdmin || (togglesLoaded && featureToggles?.student_portal === true);
+  const studentPortalEnabled = togglesLoaded && featureToggles?.student_portal === true;
   const navItems = [
     { path: "/", label: "首頁", icon: Home },
     { path: "/chat", label: "對話", icon: MessageSquare },

@@ -23,10 +23,9 @@ export default function StudentPortal() {
   const togglesLoaded = featureTogglesQuery.isFetched;
   const isAdmin = user?.role === "admin";
 
-  // 管理員永遠看得到所有功能
+  // 管理員與學生同樣受開關影響（方便管理員測試開關效果）
   // 安全判斷：只有明確為 true 時才顯示（避免 toggles 未載入時 undefined !== false 誤判）
-  // 管理員不受開關影響，學生需等載入完成且開關為 true 才顯示
-  const show = (key: string) => isAdmin || (togglesLoaded && toggles?.[key] === true);
+  const show = (key: string) => togglesLoaded && toggles?.[key] === true;
 
   // 登入檢查
   useEffect(() => {
@@ -35,12 +34,12 @@ export default function StudentPortal() {
     }
   }, [user, loading]);
 
-  // 整體開關檢查：如果智能專區被關閉，學生重定向回首頁
+  // 整體開關檢查：如果智能專區被關閉，重定向回首頁（管理員也受影響，方便測試）
   useEffect(() => {
-    if (!isAdmin && togglesLoaded && toggles?.student_portal !== true) {
+    if (togglesLoaded && toggles?.student_portal !== true) {
       setLocation("/");
     }
-  }, [isAdmin, togglesLoaded, toggles?.student_portal]);
+  }, [togglesLoaded, toggles?.student_portal]);
 
   if (loading) {
     return (
