@@ -109,7 +109,7 @@ export async function streamMessageHandler(req: Request, res: Response) {
       extractedQuestion = questionContentMatch[1].trim();
     }
     
-    // 判斷是否有圖片附件（圖片問題不使用快取，每張圖片內容不同）
+    // 策略：只有圖片問題才搜尋/使用快取，純文字問題直接讓 AI 回答
     const hasImageAttachments = attachments && attachments.length > 0 &&
       attachments.some((att: any) => att.mimeType?.startsWith('image/'));
     
@@ -117,20 +117,19 @@ export async function streamMessageHandler(req: Request, res: Response) {
       const { searchSimilarQuestion } = await import('./qaCacheService');
       const fs = await import('fs');
       
-      if (hasImageAttachments) {
-        // 圖片問題：不搜尋快取，直接跳過（每張圖片內容不同，快取無意義且易出錯）
-        fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [Stream API] 圖片問題，跳過快取搜尋\n`);
+      if (!hasImageAttachments) {
+        // 純文字問題：完全跳過快取，直接讓 AI 回答（避免答非所問）
+        fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [Stream API] 純文字問題，跳過快取搜尋\n`);
       } else {
-        // 確定快取分類（一般對話都是 general 類型）
+        // 圖片問題：搜尋快取（OCR 辨識的題目文字明確，適合快取）
         const cacheCategory = "general";
         
-        fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [Stream API] 搜尋快取: category=${cacheCategory}, question=${extractedQuestion.substring(0, 50)}\n`);
+        fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [Stream API] 圖片問題，搜尋快取: category=${cacheCategory}, question=${extractedQuestion.substring(0, 50)}\n`);
         
-        // 搜尋相似問題（使用提取的問題文字，搜尋所有類別）
         const similarQuestion = await searchSimilarQuestion(
           extractedQuestion,
           cacheCategory,
-          true // 搜尋所有類別，讓快取可以跨區域共享
+          true
         );
         
         if (similarQuestion) {
@@ -139,10 +138,6 @@ export async function streamMessageHandler(req: Request, res: Response) {
           cachedAnswer = similarQuestion.answer;
           
           fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [Stream API] 快取命中！cache_id=${similarQuestion.cacheId}, hitCount=${similarQuestion.hitCount}\n`);
-          fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [Stream API] userId: current=${userId}, cached=${similarQuestion.userId}, createdAt=${similarQuestion.createdAt}\n`);
-          
-          // 檢查是否為同一用戶重複提問
-          fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [Stream API Debug] 檢查提示條件: userId=${userId}, cachedUserId=${similarQuestion.userId}, hitCount=${similarQuestion.hitCount}\n`);
           
           if (similarQuestion.userId === userId) {
             const daysDiff = calcDaysSince(similarQuestion.createdAt);
@@ -160,7 +155,6 @@ export async function streamMessageHandler(req: Request, res: Response) {
       const fs = await import('fs');
       fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [Stream API] 快取搜尋錯誤: ${error}\n`);
       console.error("[Stream API] 快取搜尋失敗:", error);
-      // 快取搜尋失敗不影響正常流程
     }
 
     // Get recent messages (last 10)
@@ -289,35 +283,36 @@ export async function streamMessageHandler(req: Request, res: Response) {
         content: fullResponse,
       });
 
-      // ==================== 快取系統：保存新問答 ====================
-      if (!usedCache && fullResponse && !fullResponse.includes('生成回應時發生錯誤')) {
+      // ==================== 快取系統：保存新問答（只有圖片問題才儲存）====================
+      if (!usedCache && hasImageAttachments && fullResponse && !fullResponse.includes('生成回應時發生錯誤')) {
         try {
           const { saveToCache } = await import('./qaCacheService');
           const fs = await import('fs');
           
-          fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [Stream API] 準備保存到快取...\n`);
+          fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [Stream API] 圖片問題，準備保存到快取...\n`);
           
           const cacheCategory = "general";
           
-          // general 類型不傳遞 contextId，使用提取的問題文字
           const cacheId = await saveToCache(
             extractedQuestion,
             fullResponse,
             cacheCategory,
-            "general", // contextType
-            undefined, // contextId
-            3, // qualityScore
-            userId // createdBy
+            "general",
+            undefined,
+            3,
+            userId
           );
           
-          fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [Stream API] 新問答已保存到快取系統，快取 ID: ${cacheId}\n`);
-          console.log(`[Stream API] 新問答已保存到快取系統，快取 ID: ${cacheId}`);
+          fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [Stream API] 圖片問答已保存到快取，快取 ID: ${cacheId}\n`);
+          console.log(`[Stream API] 圖片問答已保存到快取，快取 ID: ${cacheId}`);
         } catch (error) {
           const fs = await import('fs');
           fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [Stream API] 快取保存失敗: ${error}\n${error instanceof Error ? error.stack : ''}\n`);
           console.error("[Stream API] 快取保存失敗:", error);
-          // 快取失敗不影響正常流程
         }
+      } else if (!usedCache && !hasImageAttachments) {
+        const fs = await import('fs');
+        fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [Stream API] 純文字問題，不儲存快取\n`);
       }
 
       // 知識庫來源已改為可選功能，不再自動發送
