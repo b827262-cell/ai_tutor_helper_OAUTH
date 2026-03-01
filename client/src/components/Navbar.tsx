@@ -54,9 +54,11 @@ export default function Navbar() {
     }
   }, [user, checkInitialGrantQuery.data?.hasReceived]);
   
-  // 功能開關設定
+  // 功能開關設定（每次掛載都重新請求，確保開關狀態即時生效）
   const featureTogglesQuery = trpc.featureToggles.getAll.useQuery(undefined, {
-    staleTime: 30000, // 30 秒快取
+    staleTime: 0, // 不使用快取，每次都重新請求
+    refetchOnMount: true,
+    refetchOnWindowFocus: true, // 切換視窗後也重新請求
   });
   const featureToggles = featureTogglesQuery.data?.toggles;
   const isAdmin = user?.role === "admin";
@@ -72,7 +74,9 @@ export default function Navbar() {
   // 注意：featureToggles 載入中時 (undefined) 預設隱藏（避免閃爍顯示後消失）
   // 但若用戶是管理員，永遠顯示
   const togglesLoaded = featureTogglesQuery.isFetched;
-  const studentPortalEnabled = isAdmin || (togglesLoaded && featureToggles?.student_portal !== false);
+  // 安全判斷：只有明確為 true 時才顯示（避免 undefined !== false 導致誤判）
+  // 未載入完成時（!togglesLoaded）預設隱藏，避免閃爍顯示後消失
+  const studentPortalEnabled = isAdmin || (togglesLoaded && featureToggles?.student_portal === true);
   const navItems = [
     { path: "/", label: "首頁", icon: Home },
     { path: "/chat", label: "對話", icon: MessageSquare },
