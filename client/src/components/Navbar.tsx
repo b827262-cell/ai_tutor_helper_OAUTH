@@ -69,7 +69,10 @@ export default function Navbar() {
   });
 
   // 根據功能開關決定導覽項目（管理員永遠看得到所有功能）
-  const studentPortalEnabled = isAdmin || (featureToggles?.student_portal !== false);
+  // 注意：featureToggles 載入中時 (undefined) 預設隱藏（避免閃爍顯示後消失）
+  // 但若用戶是管理員，永遠顯示
+  const togglesLoaded = featureTogglesQuery.isFetched;
+  const studentPortalEnabled = isAdmin || (togglesLoaded && featureToggles?.student_portal !== false);
   const navItems = [
     { path: "/", label: "首頁", icon: Home },
     { path: "/chat", label: "對話", icon: MessageSquare },

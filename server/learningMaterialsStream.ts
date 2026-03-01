@@ -8,6 +8,7 @@ import { getDb } from "./db";
 import { learningMaterials, learningConversations } from "../drizzle/schema";
 import { eq, and, desc } from "drizzle-orm";
 import { invokeLLM } from "./_core/llm-providers";
+import { calcDaysSince, formatDaysSince } from "./utils/dateUtils";
 
 interface StreamChatRequest {
   materialId: number;
@@ -132,15 +133,8 @@ export async function handleStreamChat(req: Request, res: Response) {
         // 檢查是否為同一用戶重複提問
         if (userId && similarQuestion.userId === userId) {
           // 同一用戶重複提問，顯示時間提示
-          const daysDiff = Math.floor((Date.now() - new Date(similarQuestion.createdAt).getTime()) / (1000 * 60 * 60 * 24));
-          let timeHint = "";
-          if (daysDiff === 0) {
-            timeHint = "今天";
-          } else if (daysDiff === 1) {
-            timeHint = "昨天";
-          } else {
-            timeHint = `${daysDiff} 天前`;
-          }
+          const daysDiff = calcDaysSince(similarQuestion.createdAt);
+          const timeHint = formatDaysSince(daysDiff);
           cachedAnswer = `🔄 **您之前在 [${timeHint}] 問過類似問題，這是之前的答案：**\n\n${cachedAnswer}`;
         } else if (similarQuestion.userId === null || similarQuestion.hitCount >= 1) {
           // 情境 1：cached userId 為 null（舊快取記錄，無法判斷是否為同一用戶）

@@ -63,7 +63,7 @@ export default function Chat() {
   const [message, setMessage] = useState("");
   // 只使用 iBrain 智匯
   const aiModel = "manus";
-  const [teachingMode, setTeachingMode] = useState<"direct" | "socratic">("socratic");
+  const [teachingMode, setTeachingMode] = useState<"direct" | "socratic">("direct");
   const [hintLevel, setHintLevel] = useState<"none" | "subtle" | "medium" | "detailed">("none");
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
@@ -89,6 +89,12 @@ export default function Chat() {
   const [showNicknameDialog, setShowNicknameDialog] = useState(false); // 是否顯示暱稱對話框
   const [knowledgeSources, setKnowledgeSources] = useState<Array<{ fileName: string; chunkIndex: number; similarity: number }>>([]); // 知識庫來源
   const [isUserAtBottom, setIsUserAtBottom] = useState(true); // 用戶是否在底部
+  const [multiQuestionDialog, setMultiQuestionDialog] = useState<{
+    open: boolean;
+    questionCount: number;
+    pointsToDeduct: number;
+    onConfirm: () => void;
+  }>({ open: false, questionCount: 1, pointsToDeduct: 2, onConfirm: () => {} });
 
   const messagesEndRef = useRef<HTMLDivElement>(null);  
   
@@ -149,7 +155,7 @@ export default function Chat() {
   });
   const uploadFileMutation = trpc.conversation.uploadFile.useMutation();
   const transcribeMutation = trpc.voice.transcribe.useMutation();
-  const deductCreditsMutation = trpc.credits.deductCredits.useMutation();
+  const analyzeImageMutation = trpc.imageQuality.analyzeImage.useMutation();
   const deleteConversationMutation = trpc.conversation.delete.useMutation({
     onSuccess: () => {
       utils.conversation.list.invalidate();
@@ -341,7 +347,10 @@ export default function Chat() {
       conversationsQuery.refetch();
       // 自動收起左側欄
       setSidebarOpen(false);
-      // 等待路由更新後自動聚焦輸入框
+      // 新對話重置教學模式為預設的「直接解答」
+      setTeachingMode("direct");
+      setHintLevel("none");
+      // 等待路由更新後自動肁焦輸入框
       setTimeout(() => {
         textareaRef.current?.focus();
       }, 100);
@@ -375,15 +384,7 @@ export default function Chat() {
       return;
     }
 
-    // 如果有圖片，顯示扣點確認對話框
-    if (imageFiles.length > 0) {
-      const confirmed = window.confirm(
-        `您將上傳 ${imageFiles.length} 張圖片，將扣除 ${imageFiles.length} 點。\n\n💡 提示：\n• 確保拍照品質清晰\n• 每次最多上傳 2 張\n• 避免上傳過多題目\n\n是否繼續？`
-      );
-      if (!confirmed) {
-        return;
-      }
-    }
+    // 圖片上傳時不扣點，扣點在發送訊息時進行（避免上傳後取消造成白扣點）
 
     // 檢查檔案大小（限制16MB）
     const maxSize = 16 * 1024 * 1024;
@@ -423,22 +424,6 @@ export default function Chat() {
 
     setSelectedFiles([...selectedFiles, ...files]);
     setIsUploadingFiles(true);
-
-    // 如果有圖片，扣點
-    if (imageFiles.length > 0) {
-      try {
-        await deductCreditsMutation.mutateAsync({
-          amount: imageFiles.length,
-          type: 'image_upload',
-          description: `首頁對話框上傳圖片（${imageFiles.length} 張）`,
-        });
-        toast.success(`已扣除 ${imageFiles.length} 點`);
-      } catch (error) {
-        toast.error("點數不足，無法上傳圖片");
-        setIsUploadingFiles(false);
-        return;
-      }
-    }
 
     try {
       // 使用 Promise.all 等待所有檔案上傳完成
@@ -638,6 +623,7 @@ export default function Chat() {
     teachingMode: string;
     hintLevel?: string;
     attachments?: Array<{ fileId: number; fileName: string; fileUrl: string; mimeType: string }>;
+    imageQuestionCount?: number;
   }) => {
     // isStreaming 已在 handleSendMessage 中設置，此處不需要重複設置
 
@@ -754,8 +740,49 @@ export default function Chat() {
     }
     const attachments = uploadedFiles;
 
-    // 扣點邏輯已移至 handleFileUpload 函數，此處不需要重複扣點
+    // 圖片多題偵測：如果有圖片，先分析圖片中的題目數量
+    const imageAttachments = attachments.filter(a => a.mimeType?.startsWith('image/'));
+    if (imageAttachments.length > 0 && user?.role !== 'admin') {
+      try {
+        const firstImageUrl = imageAttachments[0].fileUrl;
+        const analysis = await analyzeImageMutation.mutateAsync({ imageUrl: firstImageUrl });
+        const questionCount = Math.max(1, analysis.questionCount || 1);
+        
+        if (questionCount > 2) {
+          // 圖片明確超過 2 題，拒絕發送並提示重新上傳
+          toast.error(
+            `偵測到圖片包含 ${questionCount} 道完整題目，超過上限（2 題）。請重新拍照，每次只上傳 1～2 道題目的圖片。`,
+            { duration: 6000 }
+          );
+          return; // 拒絕發送
+        }
+        
+        if (questionCount === 2) {
+          // 圖片包含 2 題，顯示確認對話框
+          setMultiQuestionDialog({
+            open: true,
+            questionCount: 2,
+            pointsToDeduct: 2,
+            onConfirm: () => {
+              setMultiQuestionDialog(prev => ({ ...prev, open: false }));
+              doSendMessage(content, attachments, 2); // 傳入題目數 2
+            },
+          });
+          return; // 等待用戶確認
+        }
+        // questionCount === 1：直接發送，扣 1 點
+        doSendMessage(content, attachments, questionCount);
+        return;
+      } catch {
+        // 分析失敗不影響正常發送
+      }
+    }
 
+    doSendMessage(content, attachments);
+  };
+
+  // 實際發送訊息的內部函數
+  const doSendMessage = async (content: string, attachments: Array<{fileId: number; fileUrl: string; fileName: string; mimeType: string}>, imageQuestionCount?: number) => {
     // 樂觀更新：立即顯示用戶訊息
     const optimisticUserMessage = {
       id: Date.now(), // 臨時 ID
@@ -798,6 +825,7 @@ export default function Chat() {
         teachingMode,
         hintLevel: hintLevel !== "none" ? hintLevel : undefined,
         attachments: attachments.length > 0 ? attachments : undefined,
+        imageQuestionCount: imageQuestionCount,
       });
 
       // 重置提示級別
@@ -1285,7 +1313,56 @@ export default function Chat() {
                       </div>
                     )}
                     
-                    {/* 滾動到底部按鈕（當用戶向上滾動時顯示） */}
+                    {/* 對話長度警告：對話超過 20 則時提示開新對話 */}
+                    {messagesQuery.data && messagesQuery.data.length >= 20 && !isStreaming && (
+                      <div className="mx-auto max-w-2xl">
+                        <div className="flex items-start gap-3 p-4 rounded-xl bg-amber-50 border border-amber-200 dark:bg-amber-950/30 dark:border-amber-800">
+                          <div className="text-amber-500 mt-0.5">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <p className="text-sm font-medium text-amber-800 dark:text-amber-200">
+                              對話已進行 {messagesQuery.data.length} 則，建議開新對話以獲得更好的 AI 回答品質
+                            </p>
+                            <p className="text-xs text-amber-600 dark:text-amber-400 mt-1">
+                              對話過長可能導致 AI 忘記前面的內容，開新對話可保持清晰的思維脈絡
+                            </p>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="mt-2 h-7 text-xs border-amber-300 text-amber-700 hover:bg-amber-100 dark:border-amber-700 dark:text-amber-300 dark:hover:bg-amber-900/50"
+                              onClick={async () => {
+                                // 取得最後一則問答帶入新對話
+                                const msgs = messagesQuery.data;
+                                const lastUserMsg = [...msgs].reverse().find(m => m.role === 'user');
+                                const lastAssistantMsg = [...msgs].reverse().find(m => m.role === 'assistant');
+                                try {
+                                  const result = await createConversationMutation.mutateAsync({});
+                                  setLocation(`/chat/${result.conversationId}`);
+                                  conversationsQuery.refetch();
+                                  setTeachingMode('direct');
+                                  setHintLevel('none');
+                                  // 將最後一則問答帶入新對話的輸入框
+                                  if (lastUserMsg) {
+                                    const context = lastAssistantMsg 
+                                      ? `繼續上一個問題：${lastUserMsg.content}\n\n上次的回答摘要：${lastAssistantMsg.content.substring(0, 200)}...`
+                                      : lastUserMsg.content;
+                                    setTimeout(() => setMessage(context), 200);
+                                  }
+                                  setSidebarOpen(false);
+                                } catch {
+                                  toast.error('建立對話失敗');
+                                }
+                              }}
+                            >
+                              開新對話（帶入最後問答）
+                            </Button>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* 滚動到底部按鈕（當用戶向上滚動時顯示） */}
                     {!isUserAtBottom && (
                       <div className="fixed bottom-24 right-8 z-40">
                         <Button
@@ -1449,7 +1526,8 @@ export default function Chat() {
             >
               <Camera className="w-4 h-4" />
             </Button>
-            <VoiceRecorder
+            {/* 語音輸入暫時隱藏 */}
+            {/* <VoiceRecorder
               onTranscript={(text) => {
                 setMessage(text);
                 handleSendMessage(text);
@@ -1457,55 +1535,31 @@ export default function Chat() {
               onError={(error) => {
                 toast.error(error);
               }}
-            />
+            /> */}
             
-            {/* 蘇格拉底式教學模式的提示/引導/幫助按鈕 */}
-            {teachingMode === "socratic" && (
-              <>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    setHintLevel("subtle");
-                    handleSendMessage("請給我一些提示");
-                  }}
-                  disabled={sendMessageMutation.isPending || isUploadingFiles}
-                  title="獲得輕微的提示，幫助思考方向"
-                  className="gap-1"
-                >
-                  <Lightbulb className="w-4 h-4" />
-                  <span className="hidden sm:inline">提示</span>
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    setHintLevel("medium");
-                    handleSendMessage("請給我更多引導");
-                  }}
-                  disabled={sendMessageMutation.isPending || isUploadingFiles}
-                  title="獲得更多的引導，逐步接近答案"
-                  className="gap-1"
-                >
-                  <Target className="w-4 h-4" />
-                  <span className="hidden sm:inline">引導</span>
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    setHintLevel("detailed");
-                    handleSendMessage("請給我完整的解答");
-                  }}
-                  disabled={sendMessageMutation.isPending || isUploadingFiles}
-                  title="獲得完整的解答和答案"
-                  className="gap-1"
-                >
-                  <BookOpen className="w-4 h-4" />
-                  <span className="hidden sm:inline">幫助</span>
-                </Button>
-              </>
-            )}
+            {/* 引導按鈕：點選後切換到引導式教學模式並發送引導請求 */}
+            <Button
+              variant={teachingMode === "socratic" ? "default" : "outline"}
+              size="sm"
+              onClick={() => {
+                if (teachingMode === "direct") {
+                  // 切換到引導式教學模式
+                  setTeachingMode("socratic");
+                  setHintLevel("medium");
+                  handleSendMessage("請用引導式教學方式幫助我理解這個問題");
+                } else {
+                  // 已在引導模式，繼續引導
+                  setHintLevel("medium");
+                  handleSendMessage("請給我更多引導");
+                }
+              }}
+              disabled={sendMessageMutation.isPending || isUploadingFiles}
+              title={teachingMode === "socratic" ? "繼續引導式教學" : "切換到引導式教學模式"}
+              className="gap-1"
+            >
+              <Target className="w-4 h-4" />
+              <span className="hidden sm:inline">引導</span>
+            </Button>
             
             <div className="flex-1" />
             <Button
@@ -1582,6 +1636,26 @@ export default function Chat() {
           )}
         </DialogContent>
       </Dialog>
+
+      {/* 圖片多題確認對話框 */}
+      <AlertDialog open={multiQuestionDialog.open} onOpenChange={(open) => setMultiQuestionDialog(prev => ({ ...prev, open }))}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>圖片包含多題確認</AlertDialogTitle>
+            <AlertDialogDescription>
+              偵測到這張圖片包含 <strong>{multiQuestionDialog.questionCount} 道完整題目</strong>，
+              發送將扣除 <strong>{multiQuestionDialog.pointsToDeduct} 點</strong>（每題 1 點）。
+              是否確認發送？
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => setMultiQuestionDialog(prev => ({ ...prev, open: false }))}>取消</AlertDialogCancel>
+            <AlertDialogAction onClick={multiQuestionDialog.onConfirm} className="bg-primary text-primary-foreground">
+              確認發送（扣 {multiQuestionDialog.pointsToDeduct} 點）
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* 暗稱詢問對話框 */}
       <NicknameDialog

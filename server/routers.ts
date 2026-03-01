@@ -15,6 +15,7 @@ import { lawBookmarks, lawQuizMistakes, examQuestions, practiceExams, questionBa
 import { and, eq, desc, asc, sql, inArray } from "drizzle-orm";
 import { generateResponse, solveQuestion, checkOllamaHealth, chatWithOllama } from "./ollama";
 import { saveToCache } from "./qaCacheService";
+import { calcDaysSince, formatDaysSince } from "./utils/dateUtils";
 
 import { extractTextFromImageBuffer, processUploadedFile } from "./fileProcessor";
 import { storagePut } from "./storage";
@@ -461,6 +462,7 @@ export const appRouter = router({
               })
             )
             .optional(),
+          imageQuestionCount: z.number().min(1).max(2).optional(), // 圖片中的題目數量（1-2），由前端分析後傳入
         })
       )
       .mutation(async ({ ctx, input }) => {
@@ -479,6 +481,41 @@ export const appRouter = router({
         const limitCheck = await db.checkDailyLimit(ctx.user.id, ctx.user.subscriptionPlan || "free");
         if (limitCheck.isLimitReached) {
           throw new Error(`您已達到今日對話次數上限（${limitCheck.limit} 次）。請明天再來，或升級到付費方案以獲得更多使用次數。`);
+        }
+
+        // ==================== 點數扣除邏輯 ====================
+        // 管理員免除扣點；圖片依題目數扣點，純文字完全免費
+        if (!isAdmin) {
+          const imageAttachments = (input.attachments || []).filter(a => a.mimeType?.startsWith('image/'));
+          const hasImages = imageAttachments.length > 0;
+          
+          if (hasImages) {
+            // 如果前端傳入了題目數量，依題目數扣點；否則預設 1 點
+            const pointsToDeduct = input.imageQuestionCount || 1;
+            
+            // 檢查點數餘額
+            const creditsDetail = await db.getUserCreditsDetail(ctx.user.id);
+            const totalCredits = creditsDetail?.totalCredits || 0;
+            
+            if (totalCredits < pointsToDeduct) {
+              throw new Error(`點數不足！此次發送需要 ${pointsToDeduct} 點，您目前餘額 ${totalCredits} 點。請聯絡管理員購買點數。`);
+            }
+            
+            // 扣點
+            const deductSuccess = await db.deductUserCredits(
+              ctx.user.id,
+              pointsToDeduct,
+              'image_upload',
+              `對話圖片問答（${pointsToDeduct} 題，${pointsToDeduct} 點）`
+            );
+            
+            if (!deductSuccess) {
+              throw new Error(`點數扣除失敗，請稍後再試。`);
+            }
+            
+            console.log(`[Credits] 扣除 ${pointsToDeduct} 點，用戶 ${ctx.user.id}，圖片問答 ${pointsToDeduct} 題`);
+          }
+          // 純文字問題完全免費，不扣點
         }
 
         // 儲存使用者訊息
@@ -1271,8 +1308,8 @@ export const appRouter = router({
                 
                 if (isSameUser) {
                   // 同一用戶重複提問：立即提示
-                  const daysSince = Math.floor((Date.now() - new Date(cacheHit.createdAt).getTime()) / (1000 * 60 * 60 * 24));
-                  const timeText = daysSince === 0 ? '今天' : daysSince === 1 ? '昨天' : `${daysSince} 天前`;
+                  const daysSince = calcDaysSince(cacheHit.createdAt);
+                  const timeText = formatDaysSince(daysSince);
                   hitCountMessage = `\n\n🔄 **您之前在 ${timeText} 問過類似問題，這是之前的答案：**\n\n`;
                 } else if (cacheHit.userId === null || cacheHit.hitCount >= 1) {
                   // 情境 1：cached userId 為 null（舊快取記錄，無法判斷是否為同一用戶）
@@ -9296,8 +9333,8 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
             
             if (isSameUser) {
               // 同一用戶重複提問
-              const daysSince = Math.floor((Date.now() - new Date(cacheHit.createdAt).getTime()) / (1000 * 60 * 60 * 24));
-              const timeText = daysSince === 0 ? '今天' : daysSince === 1 ? '昨天' : `${daysSince} 天前`;
+              const daysSince = calcDaysSince(cacheHit.createdAt);
+              const timeText = formatDaysSince(daysSince);
               hitCountMessage = `🔄 **您之前在 ${timeText} 問過類似問題，這是之前的答案：**\n\n`;
             } else if (cacheHit.userId === null || cacheHit.hitCount >= 1) {
               // 情境 1：cached userId 為 null（舊快取記錄）
@@ -10988,7 +11025,7 @@ ${contentSummary}`;
           messages: [
             {
               role: "system",
-              content: "你是一個專業的圖片品質分析助手。請分析圖片中的題目數量和清晰度。",
+              content: "你是一個專業的圖片品質分析助手。請分析圖片中的題目數量和清晰度。重要原則：只計算「完整可辨識」的題目，不完整、被截斷、只露出部分內容的題目不計入在內。",
             },
             {
               role: "user",
@@ -10996,15 +11033,15 @@ ${contentSummary}`;
                 {
                   type: "text",
                   text: `請分析這張圖片，並回答以下問題：
-1. 圖片中有幾道題目？（如果無法辨識題目，請回答 0）
+1. 圖片中有幾道「完整可辨識」的題目？（不完整、被截斷、只露出部分的題目不計入；如果無法辨識題目，請回答 0）
 2. 圖片的清晰度如何？（0-100 分，100 分為最清晰）
-3. 是否建議用戶重新截圖？（如果清晰度低於 60 分或題目數量超過 3 題，建議重新截圖）
+3. 是否建議用戶重新截圖？（只有圖片清晰度低於 60 分，或完整題目數量明確超過 2 題（即 3 題以上）時，才建議重新截圖）
 
 請以 JSON 格式回答，格式如下：
 {
   "questionCount": 數字,
   "clarity": 數字（0-100）,
-  "shouldRetake": 布林值,
+  "shouldRetake": 布林値,
   "reason": "建議原因"
 }`,
                 },
@@ -11057,7 +11094,7 @@ ${contentSummary}`;
           clarity: result.clarity || 0,
           shouldRetake: result.shouldRetake || false,
           reason: result.reason || "",
-          creditsRequired: result.questionCount || 1, // 題目數量 = 扣點數量
+          creditsRequired: Math.max(1, result.questionCount || 1), // 1題扣 1點，最少 1點
         };
       } catch (error) {
         console.error("[ImageQuality] 圖片品質檢測失敗:", error);

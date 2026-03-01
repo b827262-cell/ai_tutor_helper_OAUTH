@@ -13,6 +13,7 @@ import { eq, and, desc, sql } from "drizzle-orm";
 import { storagePut } from "./storage";
 import { invokeLLM } from "./_core/llm-providers";
 import { parsePdf } from "./pdfParser";
+import { calcDaysSince, formatDaysSince } from "./utils/dateUtils";
 import { extractTitleFromFirstPage } from "./pdfTitleExtractor";
 
 // ==================== 學習資料管理 ====================
@@ -436,8 +437,8 @@ export const learningMaterialsRouter = router({
               const isSameUser = cacheHit.userId === ctx.user?.id;
               
               if (isSameUser) {
-                const daysSince = Math.floor((Date.now() - new Date(cacheHit.createdAt).getTime()) / (1000 * 60 * 60 * 24));
-                const timeText = daysSince === 0 ? '今天' : daysSince === 1 ? '昨天' : `${daysSince} 天前`;
+                const daysSince = calcDaysSince(cacheHit.createdAt);
+                const timeText = formatDaysSince(daysSince);
                 hitCountMessage = `🔄 **您之前在 ${timeText} 問過類似問題，這是之前的答案：**\n\n`;
               } else if (cacheHit.userId === null || cacheHit.hitCount >= 1) {
                 const totalAskers = cacheHit.hitCount + 2;

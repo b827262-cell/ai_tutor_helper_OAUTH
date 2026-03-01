@@ -96,38 +96,91 @@ function calculateTextSimilarity(text1: string, text2: string): number {
 }
 
 /**
- * 提取文字中的關鍵詞（簡單實作）
+ * 提取文字中的關鍵詞（改良版：支持中文滑動窗口分詞 + 停用詞過濾）
  */
+const STOP_WORDS = new Set([
+  '要', '怎', '樣', '怎麼', '如何', '怎樣', '怎辦', '如何', '我', '你', '他', '她', '我們', '你們',
+  '請', '問', '請問', '請問一下', '請問', '就', '也', '都', '可以', '就是', '是', '的', '了',
+  '在', '被', '對', '對於', '關於', '有', '沒有', '要', '能', '會', '可', '將', '有一個', '這個',
+  '那個', '一個', '一些', '對于', '關於', '這', '那', '呢', '啊', '吧', '嗦', '呢', '呢', '呀', '呀', '呀',
+  '先', '後', '再', '又', '也是', '還是', '或者', '並且', '因為', '所以', '不過', '但是', '然而',
+  '一般', '通常', '主要', '重要', '對', '對於', '有關', '詳細', '說明', '解釋', '分析', '分析',
+]);
+
+/**
+ * 常見法律/考試相關詞彙詞典（用於優先匹配）
+ */
+const DOMAIN_WORDS = [
+  // 法律科目
+  '民法', '刑法', '行政法', '民訴', '刑訴', '行訴', '民事', '刑事', '行政', '民商法', '商法',
+  '憲法', '公法', '公共法', '稅法', '勞動法', '公司法', '特別法', '大法官解釋',
+  '六法全書', '六法', '法律', '法規', '條文', '法条', '設立', '消滅', '時效', '時效消滅',
+  // 考試相關
+  '準備', '考試', '考科', '考驗', '公務員', '律師', '司法官', '法官', '檢察官', '考試院',
+  '大學考試', '研究所', '考古題', '考驗題', '答題', '解題', '筆試', '口試',
+  // 學習相關
+  '記心', '記心', '理解', '註意', '重點', '摘要', '整理', '複習', '測驗', '考點',
+  '考試重點', '考試技巧', '考試策略', '考試方法',
+];
+
 function extractKeywords(text: string): string[] {
-  // 移除標點符號和空白
-  const cleaned = text.replace(/[，。！？、；：「」『』（）《》\s]+/g, " ");
+  const keywords = new Set<string>();
   
-  // 分詞（簡單按空格分割）
-  const words = cleaned.split(" ").filter((w) => w.length > 1);
+  // 1. 優先匹配專業詞彙（確保民法、刑法等重要詞彙被正確識別）
+  for (const word of DOMAIN_WORDS) {
+    if (text.includes(word)) {
+      keywords.add(word);
+    }
+  }
   
-  // 返回前 10 個詞
-  return words.slice(0, 10);
+  // 2. 移除標點符號和空白
+  const cleaned = text.replace(/[，。！？、；：「」『』（）《》\s]+/g, ' ');
+  
+  // 3. 按空格分割的詞彙
+  const spaceWords = cleaned.split(' ').filter(w => w.length >= 2 && !STOP_WORDS.has(w));
+  spaceWords.forEach(w => keywords.add(w));
+  
+  // 4. 滑動窗口分詞：僅提取 2-3 字的中文詞組（與專業詞彙匹配的才保留）
+  const chineseOnly = text.replace(/[^\u4e00-\u9fff]/g, '');
+  for (let len = 2; len <= 3; len++) {
+    for (let i = 0; i <= chineseOnly.length - len; i++) {
+      const word = chineseOnly.substring(i, i + len);
+      // 只保留不在停用詞中的詞組
+      if (!STOP_WORDS.has(word) && word.length >= 2) {
+        keywords.add(word);
+      }
+    }
+  }
+  
+  return Array.from(keywords).slice(0, 40); // 最多取 40 個關鍵詞
 }
 
 /**
- * 計算關鍵詞匹配度
+ * 計算關鍵詞匹配度（改良版：使用 Jaccard 相似度）
  */
 function calculateKeywordMatch(keywords1: string[], keywords2: string[]): number {
   if (keywords1.length === 0 || keywords2.length === 0) {
     return 0;
   }
 
-  let matchCount = 0;
-  for (const kw1 of keywords1) {
-    for (const kw2 of keywords2) {
-      if (kw1.includes(kw2) || kw2.includes(kw1)) {
-        matchCount++;
+  const set1 = new Set(keywords1);
+  const set2 = new Set(keywords2);
+  
+  // 計算交集
+  let intersectionCount = 0;
+  for (const kw of set1) {
+    // 完全匹配或包含關係
+    for (const kw2 of set2) {
+      if (kw === kw2 || kw.includes(kw2) || kw2.includes(kw)) {
+        intersectionCount++;
         break;
       }
     }
   }
-
-  return matchCount / Math.max(keywords1.length, keywords2.length);
+  
+  // Jaccard 相似度 = 交集 / 聯集
+  const unionCount = set1.size + set2.size - intersectionCount;
+  return unionCount > 0 ? intersectionCount / unionCount : 0;
 }
 
 /**
@@ -191,8 +244,30 @@ export async function searchSimilarQuestion(
       const recordKeywords = extractKeywords(record.question);
       const keywordMatch = calculateKeywordMatch(queryKeywords, recordKeywords);
       
-      // 綜合相似度 = 文字相似度 * 0.7 + 關鍵詞匹配度 * 0.3
-      const similarity = textSimilarity * 0.7 + keywordMatch * 0.3;
+      // 綜合相似度 = 文字相似度 * 0.4 + 關鍵詞匹配度 * 0.6
+      // 提高關鍵詞權重，讓語義相似的問題（如「民法要怎樣準備」 vs「要如何準備民法」）能命中
+      let similarity = textSimilarity * 0.4 + keywordMatch * 0.6;
+      
+      // 專業詞彙額外加分：如果兩句都包含相同的核心專業詞彙，提升相似度
+      // 例如「民法要怎樣準備」 vs「要如何準備民法」→兩句都有「民法」+「準備」，應視為相同問題
+      const queryDomainWords = queryKeywords.filter(k => DOMAIN_WORDS.includes(k));
+      const recordDomainWords = recordKeywords.filter(k => DOMAIN_WORDS.includes(k));
+      if (queryDomainWords.length > 0 && recordDomainWords.length > 0) {
+        const domainIntersection = queryDomainWords.filter(k => recordDomainWords.includes(k));
+        const domainUnion = new Set([...queryDomainWords, ...recordDomainWords]);
+        const domainJaccard = domainIntersection.length / domainUnion.size;
+        
+        if (domainJaccard >= 1.0) {
+          // 專業詞完全匹配：加分 0.4，讓「民法要怎樣準備」 vs「要如何準備民法」能命中
+          similarity = Math.min(1.0, similarity + 0.4);
+        } else if (domainJaccard >= 0.5) {
+          // 專業詞部分匹配：小幅加分
+          similarity = Math.min(1.0, similarity + domainJaccard * 0.2);
+        } else {
+          // 專業詞不匹配（如「民法」 vs「刑法」）：減分，避免不同法科的問題互相命中
+          similarity = Math.max(0, similarity - 0.2);
+        }
+      }
 
       console.log(`[QA Cache] 比對: "${record.question.substring(0, 30)}..." 相似度: ${similarity.toFixed(3)}`);
 

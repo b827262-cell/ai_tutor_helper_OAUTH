@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 import { invokeLLMStream } from "./_core/llm-providers";
 import * as db from "./db";
+import { calcDaysSince, formatDaysSince } from "./utils/dateUtils";
 
 /**
  * Stream message endpoint for Server-Sent Events (SSE)
@@ -14,7 +15,7 @@ export async function streamMessageHandler(req: Request, res: Response) {
     res.setHeader("Connection", "keep-alive");
     res.setHeader("X-Accel-Buffering", "no"); // Disable nginx buffering
 
-    const { conversationId, content, aiModel = "manus", teachingMode = "socratic", hintLevel, attachments, knowledgeCategories } = req.body;
+    const { conversationId, content, aiModel = "manus", teachingMode = "socratic", hintLevel, attachments, knowledgeCategories, imageQuestionCount } = req.body;
     const userId = (req as any).user?.id; // Assuming auth middleware sets req.user
 
     if (!userId) {
@@ -45,6 +46,45 @@ export async function streamMessageHandler(req: Request, res: Response) {
       res.write(`data: ${JSON.stringify({ error: `您已達到今日對話次數上限（${limitCheck.limit} 次）。請明天再來，或升級到付費方案以獲得更多使用次數。` })}\n\n`);
       res.end();
       return;
+    }
+
+    // ==================== 點數扣除邏輯 ====================
+    // 管理員免除扣點；圖片依題目數扣點，純文字完全免費
+    if (userRole !== 'admin') {
+      const imageAttachments = (attachments || []).filter((a: any) => a.mimeType?.startsWith('image/'));
+      const hasImages = imageAttachments.length > 0;
+      
+      if (hasImages) {
+        // 如果前端傳入了題目數量，依題目數扣點；否則預設 1 點
+        const pointsToDeduct = (imageQuestionCount && imageQuestionCount >= 1 && imageQuestionCount <= 2) ? imageQuestionCount : 1;
+        
+        // 檢查點數餘額
+        const creditsDetail = await db.getUserCreditsDetail(userId);
+        const totalCredits = (creditsDetail as any)?.totalCredits || 0;
+        
+        if (totalCredits < pointsToDeduct) {
+          res.write(`data: ${JSON.stringify({ error: `點數不足！此次發送需要 ${pointsToDeduct} 點，您目前餘額 ${totalCredits} 點。請聯絡管理員購買點數。` })}\n\n`);
+          res.end();
+          return;
+        }
+        
+        // 扣點
+        const deductSuccess = await db.deductUserCredits(
+          userId,
+          pointsToDeduct,
+          'image_upload',
+          `對話圖片問答（${pointsToDeduct} 題，${pointsToDeduct} 點）`
+        );
+        
+        if (!deductSuccess) {
+          res.write(`data: ${JSON.stringify({ error: '點數扣除失敗，請稍後再試。' })}\n\n`);
+          res.end();
+          return;
+        }
+        
+        console.log(`[Credits] 扣除 ${pointsToDeduct} 點，用戶 ${userId}，圖片問答 ${pointsToDeduct} 題`);
+      }
+      // 純文字問題完全免費，不扣點
     }
 
     // Save user message
@@ -133,15 +173,8 @@ export async function streamMessageHandler(req: Request, res: Response) {
         if (similarQuestion.userId === userId) {
           // 同一用戶重複提問，顯示時間提示
           fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [Stream API Debug] 觸發同一用戶提示\n`);
-          const daysDiff = Math.floor((Date.now() - new Date(similarQuestion.createdAt).getTime()) / (1000 * 60 * 60 * 24));
-          let timeHint = "";
-          if (daysDiff === 0) {
-            timeHint = "今天";
-          } else if (daysDiff === 1) {
-            timeHint = "昨天";
-          } else {
-            timeHint = `${daysDiff} 天前`;
-          }
+          const daysDiff = calcDaysSince(similarQuestion.createdAt);
+          const timeHint = formatDaysSince(daysDiff);
           cachedAnswer = `🔄 **您之前在 [${timeHint}] 問過類似問題，這是之前的答案：**\n\n${cachedAnswer}`;
           fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [Stream API Debug] 已添加同一用戶提示\n`);
         } else if (similarQuestion.userId === null || similarQuestion.hitCount >= 1) {
