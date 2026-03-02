@@ -1209,10 +1209,10 @@ export default function Chat() {
 
       {/* 對話區域 */}
       <div className="flex-1 flex flex-col overflow-hidden">
-        {/* 文字輪播 Banner - 固定在頂部 */}
-        <div className="flex-shrink-0 z-30 bg-background border-b border-border">
+        {/* 文字輪播 Banner - 暫時隱藏 */}
+        {/* <div className="flex-shrink-0 z-30 bg-background border-b border-border">
           <TextBannerCarousel />
-        </div>
+        </div> */}
         
         {conversationId ? (
           <>

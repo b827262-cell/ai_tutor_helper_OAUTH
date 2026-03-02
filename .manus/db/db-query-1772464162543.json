@@ -1,0 +1,85 @@
+{
+  "query": "SELECT id, title, subject FROM conversations ORDER BY id DESC LIMIT 15;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, title, subject FROM conversations ORDER BY id DESC LIMIT 15;",
+  "rows": [
+    {
+      "id": "2790009",
+      "title": "生產可能曲線題",
+      "subject": "NULL"
+    },
+    {
+      "id": "2790008",
+      "title": "新對話",
+      "subject": "NULL"
+    },
+    {
+      "id": "2790007",
+      "title": "民法文書規範",
+      "subject": "NULL"
+    },
+    {
+      "id": "2790006",
+      "title": "新對話",
+      "subject": "NULL"
+    },
+    {
+      "id": "2790005",
+      "title": "新對話",
+      "subject": "NULL"
+    },
+    {
+      "id": "2790004",
+      "title": "新對話",
+      "subject": "NULL"
+    },
+    {
+      "id": "2790003",
+      "title": "新對話",
+      "subject": "NULL"
+    },
+    {
+      "id": "2760002",
+      "title": "新對話",
+      "subject": "NULL"
+    },
+    {
+      "id": "2760001",
+      "title": "新對話",
+      "subject": "NULL"
+    },
+    {
+      "id": "2730002",
+      "title": "新對話",
+      "subject": "NULL"
+    },
+    {
+      "id": "2700012",
+      "title": "新對話",
+      "subject": "NULL"
+    },
+    {
+      "id": "2700011",
+      "title": "新對話",
+      "subject": "NULL"
+    },
+    {
+      "id": "2700010",
+      "title": "新對話",
+      "subject": "NULL"
+    },
+    {
+      "id": "2700009",
+      "title": "新對話",
+      "subject": "NULL"
+    },
+    {
+      "id": "2700008",
+      "title": "新對話",
+      "subject": "NULL"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttitle\tsubject\n2790009\t生產可能曲線題\tNULL\n2790008\t新對話\tNULL\n2790007\t民法文書規範\tNULL\n2790006\t新對話\tNULL\n2790005\t新對話\tNULL\n2790004\t新對話\tNULL\n2790003\t新對話\tNULL\n2760002\t新對話\tNULL\n2760001\t新對話\tNULL\n2730002\t新對話\tNULL\n2700012\t新對話\tNULL\n2700011\t新對話\tNULL\n2700010\t新對話\tNULL\n2700009\t新對話\tNULL\n2700008\t新對話\tNULL\n",
+  "stderr": "",
+  "execution_time_ms": 1608
+}
