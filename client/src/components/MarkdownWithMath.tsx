@@ -7,9 +7,32 @@ import { SafeLink } from "@/components/SafeLink";
 
 interface MarkdownWithMathProps {
   children: string;
+  /** 當在使用者訊息（藍色背景）中使用時設為 true，確保 code block 等元素的文字顏色正確 */
+  isUserMessage?: boolean;
 }
 
-export function MarkdownWithMath({ children }: MarkdownWithMathProps) {
+export function MarkdownWithMath({ children, isUserMessage = false }: MarkdownWithMathProps) {
+  // 使用者訊息中，code block 背景用半透明白色，文字用深色確保可讀性
+  const codeBlockClass = isUserMessage
+    ? "p-4 rounded-lg bg-white/20 overflow-x-auto my-4 max-w-full text-primary-foreground"
+    : "p-4 rounded-lg bg-muted overflow-x-auto my-4 max-w-full text-foreground";
+
+  const inlineCodeClass = isUserMessage
+    ? "px-1 py-0.5 rounded bg-white/20 text-sm font-mono break-all text-primary-foreground"
+    : "px-1 py-0.5 rounded bg-muted text-sm font-mono break-all text-foreground";
+
+  const tableHeaderClass = isUserMessage
+    ? "border border-white/30 px-4 py-2 bg-white/20 font-semibold text-left text-primary-foreground"
+    : "border border-border px-4 py-2 bg-muted font-semibold text-left";
+
+  const tableCellClass = isUserMessage
+    ? "border border-white/30 px-4 py-2 text-primary-foreground"
+    : "border border-border px-4 py-2";
+
+  const tableClass = isUserMessage
+    ? "w-full border-collapse border border-white/30"
+    : "w-full border-collapse border border-border";
+
   return (
     <div className="overflow-x-auto max-w-full">
     <ReactMarkdown
@@ -38,13 +61,13 @@ export function MarkdownWithMath({ children }: MarkdownWithMathProps) {
         code: ({ node, inline, className, children, ...props }: any) => {
           if (inline) {
             return (
-              <code className="px-1 py-0.5 rounded bg-muted text-sm font-mono break-all" {...props}>
+              <code className={inlineCodeClass} {...props}>
                 {children}
               </code>
             );
           }
           return (
-            <pre className="p-4 rounded-lg bg-muted overflow-x-auto my-4 max-w-full">
+            <pre className={codeBlockClass}>
               <code className={`${className || ''} break-words`} {...props}>
                 {children}
               </code>
@@ -54,14 +77,14 @@ export function MarkdownWithMath({ children }: MarkdownWithMathProps) {
         // 自定義表格樣式
         table: ({ node, ...props }) => (
           <div className="my-4 overflow-x-auto max-w-full">
-            <table className="w-full border-collapse border border-border" {...props} />
+            <table className={tableClass} {...props} />
           </div>
         ),
         th: ({ node, ...props }) => (
-          <th className="border border-border px-4 py-2 bg-muted font-semibold text-left" {...props} />
+          <th className={tableHeaderClass} {...props} />
         ),
         td: ({ node, ...props }) => (
-          <td className="border border-border px-4 py-2" {...props} />
+          <td className={tableCellClass} {...props} />
         ),
       }}
     >

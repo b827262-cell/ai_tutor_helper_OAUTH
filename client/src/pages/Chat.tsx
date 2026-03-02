@@ -1343,7 +1343,7 @@ export default function Chat() {
                               })}
                             </div>
                           )}
-                          <MarkdownWithMath>{msg.content}</MarkdownWithMath>
+                          <MarkdownWithMath isUserMessage={msg.role === "user"}>{msg.content}</MarkdownWithMath>
                           
                           {/* 參考講義（僅管理員可見） */}
                           {msg.role === "assistant" && 
