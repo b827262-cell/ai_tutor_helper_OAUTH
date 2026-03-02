@@ -78,7 +78,7 @@ export default function Chat() {
     brother_strict: 'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/new_brother_strict_635ef3e4.png',
     brother_funny:  'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/new_brother_funny_f92b620d.png',
   }), []);
-  // 情緒表情圖（對話頭像用）— 目前僅 sister_kind 有完整五種情緒，其他風格沿用全身圖
+  // 情緒表情圖（對話頭像用）— 六種風格各有完整五種情緒
   type EmotionKey = 'happy' | 'excited' | 'serious' | 'thinking' | 'confused';
   const emotionAvatarMap: Record<string, Record<EmotionKey, string>> = useMemo(() => ({
     sister_kind: {
@@ -87,6 +87,41 @@ export default function Chat() {
       serious:  'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/emotion_sister_kind_serious-7hXA2n6Bm52iQZV8YHaMX6.png',
       thinking: 'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/emotion_sister_kind_thinking-WiwTyBV3QuFq2gfTVYnE3m.png',
       confused: 'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/emotion_sister_kind_confused-7oxVW65pmCtKMaMPeAxBzu.png',
+    },
+    sister_strict: {
+      happy:    'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/emotion_sister_strict_happy-abomwVKzKU6rXE67kXPNeh.png',
+      excited:  'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/emotion_sister_strict_excited-k5KKVQFK9dceDET5FMQAdy.png',
+      serious:  'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/emotion_sister_strict_serious-bv2FEx5fokRQ2ydjSQWkb5.png',
+      thinking: 'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/emotion_sister_strict_thinking-Y7ha3MhXPeRSXJmUtiNN44.png',
+      confused: 'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/emotion_sister_strict_confused-J3g7VG7CD46otjkbafoBaw.png',
+    },
+    sister_funny: {
+      happy:    'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/emotion_sister_funny_happy-4xV9CqeMESnuTPVEuQCuqc.png',
+      excited:  'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/emotion_sister_funny_excited-gnCetDjhyU2tTyfXkqDfWX.png',
+      serious:  'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/emotion_sister_funny_serious-DUqLexWDBwaBC2uZv2aoDQ.png',
+      thinking: 'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/emotion_sister_funny_thinking-Lo96nyVKgdwHPtDp6N2SPj.png',
+      confused: 'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/emotion_sister_funny_confused-U3JPwX2eZHjBnTBxS7sUqr.png',
+    },
+    brother_kind: {
+      happy:    'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/emotion_brother_kind_happy-EVGs5NoFBNfC33rFefeC9S.png',
+      excited:  'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/emotion_brother_kind_excited-FT5WX4R9kzE6wc3TzNBQSX.png',
+      serious:  'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/emotion_brother_kind_serious-Yg8cUC8vUsACTBbA57Bdui.png',
+      thinking: 'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/emotion_brother_kind_thinking-cqQRCfZeSviUqFZVzpa8BK.png',
+      confused: 'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/emotion_brother_kind_confused-jf2DgqHjyYfbVjKWobXoqD.png',
+    },
+    brother_strict: {
+      happy:    'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/emotion_brother_strict_happy-bdnTUKRaHzgh6Zzw4euv38.png',
+      excited:  'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/emotion_brother_strict_excited-n72cuTeNbvQ8r2sDkN4mHn.png',
+      serious:  'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/emotion_brother_strict_serious-aWWTw7mFgS7b4XLQEkaJH8.png',
+      thinking: 'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/emotion_brother_strict_thinking-W2We39upTEwu4Rr3eqsz7C.png',
+      confused: 'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/emotion_brother_strict_confused-5uzooJoq9QrYmTcit5K5Pp.png',
+    },
+    brother_funny: {
+      happy:    'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/emotion_brother_funny_happy-NEChacVXwh2FnHVV6RRkab.png',
+      excited:  'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/emotion_brother_funny_excited-LfM9Nik4faofxHYLG6qerf.png',
+      serious:  'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/emotion_brother_funny_serious-NsCqxZKKX6FHgpfTKWk5VV.png',
+      thinking: 'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/emotion_brother_funny_thinking-jyQPwagm5dnZVkJP53A4YM.png',
+      confused: 'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/emotion_brother_funny_confused-hDzt6Tnauqk3TQjdR52mjw.png',
     },
   }), []);
   // 根據 AI 回覆內容判斷情緒 key
