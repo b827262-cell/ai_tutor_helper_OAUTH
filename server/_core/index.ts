@@ -14,6 +14,7 @@ import { initializeDefaultPdfCategories } from "../db";
 import pdfProxyRouter from "../pdf-proxy";
 import guiApiRouter from "../guiApiRoutes";
 import { startDailyCreditsResetCron } from "../cron/dailyCreditsReset";
+import { handleExternalChat } from "../routers/apiKeyRouter";
 
 function isPortAvailable(port: number): Promise<boolean> {
   return new Promise(resolve => {
@@ -52,6 +53,9 @@ async function startServer() {
   // Google Drive OAuth callback under /api/google-drive/callback
   registerGoogleDriveRoutes(app);
   
+  // External API endpoint (API Key 驗證，供第三方系統呼叫)
+  app.post("/api/external/chat", handleExternalChat);
+
   // PDF proxy endpoint
   app.use("/api", pdfProxyRouter);
   

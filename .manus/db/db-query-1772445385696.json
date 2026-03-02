@@ -1,0 +1,9 @@
+{
+  "query": "\nCREATE TABLE IF NOT EXISTS `api_key_usage_logs` (\n  `id` int NOT NULL AUTO_INCREMENT,\n  `api_key_id` int NOT NULL,\n  `caller_ip` varchar(50) DEFAULT NULL,\n  `request_body` text DEFAULT NULL,\n  `response_status` int DEFAULT NULL,\n  `prompt_tokens` int DEFAULT 0,\n  `completion_tokens` int DEFAULT 0,\n  `total_tokens` int DEFAULT 0,\n  `response_time_ms` int DEFAULT NULL,\n  `is_anomaly` tinyint NOT NULL DEFAULT 0,\n  `anomaly_reason` varchar(255) DEFAULT NULL,\n  `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,\n  PRIMARY KEY (`id`),\n  KEY `apiKeyId_idx` (`api_key_id`),\n  KEY `createdAt_idx` (`created_at`),\n  KEY `isAnomaly_idx` (`is_anomaly`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute \nCREATE TABLE IF NOT EXISTS `api_key_usage_logs` (\n  `id` int NOT NULL AUTO_INCREMENT,\n  `api_key_id` int NOT NULL,\n  `caller_ip` varchar(50) DEFAULT NULL,\n  `request_body` text DEFAULT NULL,\n  `response_status` int DEFAULT NULL,\n  `prompt_tokens` int DEFAULT 0,\n  `completion_tokens` int DEFAULT 0,\n  `total_tokens` int DEFAULT 0,\n  `response_time_ms` int DEFAULT NULL,\n  `is_anomaly` tinyint NOT NULL DEFAULT 0,\n  `anomaly_reason` varchar(255) DEFAULT NULL,\n  `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,\n  PRIMARY KEY (`id`),\n  KEY `apiKeyId_idx` (`api_key_id`),\n  KEY `createdAt_idx` (`created_at`),\n  KEY `isAnomaly_idx` (`is_anomaly`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;\n",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1773
+}

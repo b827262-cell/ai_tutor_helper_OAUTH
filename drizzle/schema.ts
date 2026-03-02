@@ -1753,3 +1753,58 @@ export type MaterialContent = typeof materialContents.$inferSelect;
 export type InsertMaterialContent = typeof materialContents.$inferInsert;
 export type SavedAnswer = typeof savedAnswers.$inferSelect;
 export type InsertSavedAnswer = typeof savedAnswers.$inferInsert;
+
+// ===== API Key 管理 =====
+export const apiKeys = mysqlTable("api_keys", {
+  id: int().autoincrement().notNull(),
+  name: varchar({ length: 100 }).notNull(),                         // Key 名稱（例如：ji3 系統）
+  keyHash: varchar("key_hash", { length: 255 }).notNull(),          // SHA-256 hash of the key
+  keyPrefix: varchar("key_prefix", { length: 12 }).notNull(),       // 前 8 碼明文（顯示用）
+  createdBy: int("created_by").notNull(),                           // 建立者 userId
+  expiresAt: timestamp("expires_at", { mode: 'string' }),           // 到期時間（null = 永久）
+  dailyCallLimit: int("daily_call_limit").default(100),             // 每日呼叫次數上限
+  dailyTokenLimit: int("daily_token_limit").default(100000),        // 每日 token 上限
+  singleCallTokenLimit: int("single_call_token_limit").default(5000), // 單次呼叫 token 上限（超過自動鎖定）
+  todayCallCount: int("today_call_count").default(0).notNull(),     // 今日已呼叫次數
+  todayTokenCount: int("today_token_count").default(0).notNull(),   // 今日已用 token 數
+  totalCallCount: int("total_call_count").default(0).notNull(),     // 累計呼叫次數
+  totalTokenCount: bigint("total_token_count", { mode: 'number' }).default(0).notNull(), // 累計 token 數
+  lastUsedAt: timestamp("last_used_at", { mode: 'string' }),        // 最後使用時間
+  lastResetAt: timestamp("last_reset_at", { mode: 'string' }),      // 每日計數最後重置時間
+  isActive: tinyint("is_active").default(1).notNull(),              // 是否啟用（0=停用/鎖定）
+  lockReason: varchar("lock_reason", { length: 255 }),              // 鎖定原因（異常偵測說明）
+  isAnomalyLocked: tinyint("is_anomaly_locked").default(0).notNull(), // 是否因異常被自動鎖定
+  notes: text(),                                                    // 備註
+  createdAt: timestamp("created_at", { mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
+  updatedAt: timestamp("updated_at", { mode: 'string' }).defaultNow().onUpdateNow().notNull(),
+},
+(table) => [
+  index("keyHash_idx").on(table.keyHash),
+  index("createdBy_idx").on(table.createdBy),
+  index("isActive_idx").on(table.isActive),
+]);
+
+export const apiKeyUsageLogs = mysqlTable("api_key_usage_logs", {
+  id: int().autoincrement().notNull(),
+  apiKeyId: int("api_key_id").notNull(),
+  callerIp: varchar("caller_ip", { length: 50 }),                   // 呼叫者 IP
+  requestBody: text("request_body"),                                // 請求內容摘要（前 500 字）
+  responseStatus: int("response_status"),                           // HTTP 狀態碼
+  promptTokens: int("prompt_tokens").default(0),                    // 輸入 token 數
+  completionTokens: int("completion_tokens").default(0),            // 輸出 token 數
+  totalTokens: int("total_tokens").default(0),                      // 總 token 數
+  responseTimeMs: int("response_time_ms"),                          // 回應時間（毫秒）
+  isAnomaly: tinyint("is_anomaly").default(0).notNull(),            // 是否為異常呼叫
+  anomalyReason: varchar("anomaly_reason", { length: 255 }),        // 異常原因
+  createdAt: timestamp("created_at", { mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
+},
+(table) => [
+  index("apiKeyId_idx").on(table.apiKeyId),
+  index("createdAt_idx").on(table.createdAt),
+  index("isAnomaly_idx").on(table.isAnomaly),
+]);
+
+export type ApiKey = typeof apiKeys.$inferSelect;
+export type InsertApiKey = typeof apiKeys.$inferInsert;
+export type ApiKeyUsageLog = typeof apiKeyUsageLogs.$inferSelect;
+export type InsertApiKeyUsageLog = typeof apiKeyUsageLogs.$inferInsert;

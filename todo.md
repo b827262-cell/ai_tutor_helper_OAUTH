@@ -342,3 +342,10 @@
 ## 🐛 快取多主題問題 Bug（2026-03-01）
 
 - [x] 修復快取多主題問題：「民法跨刑法要怎樣準備」不應命中單一法科的快取，應跳過快取直接問 LLM
+
+## API Key 管理功能（外部系統整合）（2026-03-02）
+- [x] 資料庫新增 apiKeys 資料表（id, name, key, expiresAt, dailyLimit, usageCount, lastUsedAt, isActive）
+- [x] 後端 tRPC router：apiKey.list / create / revoke / getStats
+- [x] 後端公開 REST 端點：POST /api/external/chat（Bearer Token 驗證）
+- [x] 後台管理頁面 AdminApiKeys.tsx（建立/撤銷/查看使用紀錄）
+- [x] 加入後台導覽連結
