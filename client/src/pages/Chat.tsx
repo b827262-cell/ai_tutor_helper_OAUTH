@@ -71,7 +71,7 @@ export default function Chat() {
   // 頭像圖片 map（全域共用，避免重複定義）
   // 全身/半身圖（空白頁顯示用）
   const avatarMap: Record<string, string> = useMemo(() => ({
-    sister_kind:    'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/ref_sister_kind_555f100a.png',
+    sister_kind:    'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/sister_kind_nobg_dc89bc41.png',
     sister_strict:  'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/new_sister_strict_8db6e4b1.png',
     sister_funny:   'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/new_sister_funny_200f415a.png',
     brother_kind:   'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/new_brother_kind_ce1ec807.png',

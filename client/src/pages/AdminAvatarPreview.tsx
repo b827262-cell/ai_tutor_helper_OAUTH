@@ -35,7 +35,7 @@ const STYLES: StyleInfo[] = [
     gender: "sister",
     personality: "kind",
     personalityLabel: "親切",
-    fullBodyUrl: "https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/ref_sister_kind_555f100a.png",
+    fullBodyUrl: "https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/sister_kind_nobg_dc89bc41.png",
     emotions: {
       happy:    "https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/emotion_sister_kind_happy-VdmDbUKzeb9y5W7BYTajKs.png",
       excited:  "https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/emotion_sister_kind_excited-AD3qZBC6ti7tUmJ4AqsfsX.png",
