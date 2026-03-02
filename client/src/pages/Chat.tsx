@@ -67,6 +67,7 @@ export default function Chat() {
   // 對話風格：學長/學姊 × 親切/嚴格/幽默 共6種組合
   type ChatStyle = 'brother_kind' | 'brother_strict' | 'brother_funny' | 'sister_kind' | 'sister_strict' | 'sister_funny';
   const [chatStyle, setChatStyle] = useState<ChatStyle>('sister_kind');
+  const chatStyleInitialized = useRef(false);
   const [hintLevel, setHintLevel] = useState<"none" | "subtle" | "medium" | "detailed">("none");
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
@@ -235,9 +236,10 @@ export default function Chat() {
     if (user && !user.nickname) {
       setShowNicknameDialog(true);
     }
-    // 從用戶設定讀取對話風格
-    if (user && (user as any).chatStyle) {
+    // 從用戶設定讀取對話風格（只在第一次載入時設定，避免覆蓋用戶切換的選擇）
+    if (user && (user as any).chatStyle && !chatStyleInitialized.current) {
       setChatStyle((user as any).chatStyle as ChatStyle);
+      chatStyleInitialized.current = true;
     }
   }, [user]);
 
@@ -1401,7 +1403,7 @@ export default function Chat() {
                     <Bot className="w-16 h-16 text-muted-foreground mb-4" />
                     <h3 className="text-lg font-semibold mb-2">開始對話</h3>
                     <p className="text-sm text-muted-foreground max-w-md mb-4">
-                      上傳題目或直接輸入問題，AI 會幫助你解答大學以上高等教育的學習問題
+                      AI助教學長姊會幫助您解答80%的課業問題
                     </p>
                     <div className="flex gap-2 text-xs text-muted-foreground">
                       <span>💡 支援拖放檔案</span>
