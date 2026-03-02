@@ -5,7 +5,7 @@ import { Switch } from "@/components/ui/switch";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
-import { BarChart3, BookOpen, FileEdit, Library, Scale, MessageCircle, GraduationCap, Settings2, Eye, EyeOff } from "lucide-react";
+import { BarChart3, BookOpen, FileEdit, Library, Scale, MessageCircle, GraduationCap, Settings2, Eye, EyeOff, Users, Lock } from "lucide-react";
 
 const FEATURE_LABELS: Record<string, { label: string; description: string; icon: React.ElementType; color: string }> = {
   student_portal: {
@@ -53,38 +53,49 @@ const FEATURE_LABELS: Record<string, { label: string; description: string; icon:
 };
 
 export default function AdminFeatureToggles() {
-  const { data, isLoading, refetch } = trpc.featureToggles.getAll.useQuery();
+  const { data, isLoading, refetch } = trpc.featureToggles.getAllAdmin.useQuery();
   const [pendingToggles, setPendingToggles] = useState<Record<string, boolean>>({});
 
   const updateMutation = trpc.featureToggles.update.useMutation({
     onSuccess: (_, variables) => {
-      toast.success(`已${variables.enabled ? "開啟" : "關閉"} ${FEATURE_LABELS[variables.key]?.label}`);
+      const scopeLabel = variables.scope === "internal" ? "（內部）" : "（外部）";
+      toast.success(`已${variables.enabled ? "開啟" : "關閉"} ${FEATURE_LABELS[variables.key]?.label} ${scopeLabel}`);
       refetch();
+      const pendingKey = `${variables.scope}_${variables.key}`;
       setPendingToggles(prev => {
         const next = { ...prev };
-        delete next[variables.key];
+        delete next[pendingKey];
         return next;
       });
     },
     onError: (error, variables) => {
       toast.error(`更新失敗：${error.message}`);
+      const pendingKey = `${variables.scope}_${variables.key}`;
       setPendingToggles(prev => {
         const next = { ...prev };
-        delete next[variables.key];
+        delete next[pendingKey];
         return next;
       });
       refetch();
     },
   });
 
-  const handleToggle = (key: string, enabled: boolean) => {
-    setPendingToggles(prev => ({ ...prev, [key]: enabled }));
-    updateMutation.mutate({ key: key as any, enabled });
+  const handleToggle = (key: string, enabled: boolean, scope: "external" | "internal") => {
+    const pendingKey = `${scope}_${key}`;
+    setPendingToggles(prev => ({ ...prev, [pendingKey]: enabled }));
+    updateMutation.mutate({ key: key as any, enabled, scope });
   };
 
-  const getToggleValue = (key: string): boolean => {
-    if (key in pendingToggles) return pendingToggles[key];
-    return data?.toggles?.[key] ?? true;
+  const getExternalValue = (key: string): boolean => {
+    const pendingKey = `external_${key}`;
+    if (pendingKey in pendingToggles) return pendingToggles[pendingKey];
+    return data?.external?.[key] ?? true;
+  };
+
+  const getInternalValue = (key: string): boolean => {
+    const pendingKey = `internal_${key}`;
+    if (pendingKey in pendingToggles) return pendingToggles[pendingKey];
+    return data?.internal?.[key] ?? true;
   };
 
   if (isLoading) {
@@ -95,7 +106,6 @@ export default function AdminFeatureToggles() {
     );
   }
 
-  const studentPortalEnabled = getToggleValue("student_portal");
   const subFeatures = ["practice_system", "learning_materials", "essay_grading", "smart_classroom", "law_book", "material_qa"];
 
   return (
@@ -104,41 +114,85 @@ export default function AdminFeatureToggles() {
         <Settings2 className="w-6 h-6 text-primary" />
         <div>
           <h1 className="text-2xl font-bold">功能開關設定</h1>
-          <p className="text-muted-foreground text-sm">控制學生端各功能的顯示與隱藏，關閉後學生將看不到對應功能入口</p>
+          <p className="text-muted-foreground text-sm">每個功能有兩層開關：外部控制學生是否看到，內部控制管理員是否可測試</p>
+        </div>
+      </div>
+
+      {/* 說明卡 */}
+      <div className="grid grid-cols-2 gap-3">
+        <div className="flex items-start gap-2 p-3 rounded-lg bg-blue-50 border border-blue-200">
+          <Users className="w-4 h-4 text-blue-600 mt-0.5 shrink-0" />
+          <div>
+            <p className="text-xs font-semibold text-blue-700">外部開關</p>
+            <p className="text-xs text-blue-600 mt-0.5">控制一般學生是否看到此功能</p>
+          </div>
+        </div>
+        <div className="flex items-start gap-2 p-3 rounded-lg bg-purple-50 border border-purple-200">
+          <Lock className="w-4 h-4 text-purple-600 mt-0.5 shrink-0" />
+          <div>
+            <p className="text-xs font-semibold text-purple-700">內部開關</p>
+            <p className="text-xs text-purple-600 mt-0.5">外部關閉時，管理員仍可開啟測試</p>
+          </div>
         </div>
       </div>
 
       {/* 智能專區整體開關 */}
-      <Card className={!studentPortalEnabled ? "border-orange-200 bg-orange-50/30" : ""}>
+      <Card>
         <CardHeader className="pb-3">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <div className={`p-2 rounded-lg bg-blue-100`}>
-                <BarChart3 className="w-5 h-5 text-blue-600" />
-              </div>
-              <div>
-                <CardTitle className="text-base flex items-center gap-2">
-                  智能專區（整體開關）
-                  {studentPortalEnabled ? (
-                    <Badge variant="outline" className="text-green-600 border-green-300 bg-green-50 text-xs">
-                      <Eye className="w-3 h-3 mr-1" />顯示中
-                    </Badge>
-                  ) : (
-                    <Badge variant="outline" className="text-orange-600 border-orange-300 bg-orange-50 text-xs">
-                      <EyeOff className="w-3 h-3 mr-1" />已隱藏
-                    </Badge>
-                  )}
-                </CardTitle>
-                <CardDescription className="text-xs mt-0.5">
-                  控制導覽列「智能專區」按鈕的顯示。關閉後，學生看不到智能專區入口，以下六大功能也會一併隱藏。
-                </CardDescription>
-              </div>
+          <div className="flex items-center gap-3 mb-3">
+            <div className="p-2 rounded-lg bg-blue-100">
+              <BarChart3 className="w-5 h-5 text-blue-600" />
             </div>
-            <Switch
-              checked={getToggleValue("student_portal")}
-              onCheckedChange={(v) => handleToggle("student_portal", v)}
-              disabled={"student_portal" in pendingToggles}
-            />
+            <div>
+              <CardTitle className="text-base">智能專區（整體開關）</CardTitle>
+              <CardDescription className="text-xs mt-0.5">
+                控制導覽列「智能專區」按鈕的顯示。外部關閉後，學生看不到智能專區入口，以下六大功能也會一併隱藏。
+              </CardDescription>
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            {/* 外部開關 */}
+            <div className={`flex items-center justify-between p-3 rounded-lg border ${getExternalValue("student_portal") ? "border-blue-200 bg-blue-50/50" : "border-orange-200 bg-orange-50/30"}`}>
+              <div className="flex items-center gap-2">
+                <Users className="w-3.5 h-3.5 text-blue-500" />
+                <span className="text-xs font-medium">外部（學生）</span>
+                {getExternalValue("student_portal") ? (
+                  <Badge variant="outline" className="text-green-600 border-green-300 bg-green-50 text-xs py-0">
+                    <Eye className="w-3 h-3 mr-1" />開啟
+                  </Badge>
+                ) : (
+                  <Badge variant="outline" className="text-orange-600 border-orange-300 bg-orange-50 text-xs py-0">
+                    <EyeOff className="w-3 h-3 mr-1" />關閉
+                  </Badge>
+                )}
+              </div>
+              <Switch
+                checked={getExternalValue("student_portal")}
+                onCheckedChange={(v) => handleToggle("student_portal", v, "external")}
+                disabled={"external_student_portal" in pendingToggles}
+              />
+            </div>
+            {/* 內部開關 */}
+            <div className={`flex items-center justify-between p-3 rounded-lg border ${getInternalValue("student_portal") ? "border-purple-200 bg-purple-50/50" : "border-gray-200 bg-gray-50/30"}`}>
+              <div className="flex items-center gap-2">
+                <Lock className="w-3.5 h-3.5 text-purple-500" />
+                <span className="text-xs font-medium">內部（管理員）</span>
+                {getInternalValue("student_portal") ? (
+                  <Badge variant="outline" className="text-purple-600 border-purple-300 bg-purple-50 text-xs py-0">
+                    可測試
+                  </Badge>
+                ) : (
+                  <Badge variant="outline" className="text-gray-500 border-gray-300 bg-gray-50 text-xs py-0">
+                    關閉
+                  </Badge>
+                )}
+              </div>
+              <Switch
+                checked={getInternalValue("student_portal")}
+                onCheckedChange={(v) => handleToggle("student_portal", v, "internal")}
+                disabled={"internal_student_portal" in pendingToggles}
+              />
+            </div>
           </div>
         </CardHeader>
       </Card>
@@ -148,44 +202,71 @@ export default function AdminFeatureToggles() {
         <CardHeader className="pb-2">
           <CardTitle className="text-base text-muted-foreground font-medium">智能專區內六大功能</CardTitle>
           <CardDescription className="text-xs">
-            各功能可單獨控制顯示/隱藏。若「智能專區」整體已關閉，以下設定不影響結果（學生仍看不到）。
+            各功能可單獨控制。外部關閉 = 學生看不到；內部開啟 = 管理員仍可進入測試。
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-1 pt-0">
           {subFeatures.map((key, index) => {
             const meta = FEATURE_LABELS[key];
             const Icon = meta.icon;
-            const enabled = getToggleValue(key);
-            const isPending = key in pendingToggles;
+            const extEnabled = getExternalValue(key);
+            const intEnabled = getInternalValue(key);
 
             return (
               <div key={key}>
                 {index > 0 && <Separator className="my-1" />}
-                <div className={`flex items-center justify-between py-3 px-2 rounded-lg transition-colors ${!enabled ? "bg-muted/40" : "hover:bg-muted/20"}`}>
-                  <div className="flex items-center gap-3 flex-1 min-w-0">
-                    <div className={`p-1.5 rounded-md bg-muted`}>
-                      <Icon className={`w-4 h-4 ${enabled ? meta.color : "text-muted-foreground"}`} />
+                <div className="py-3 px-2 rounded-lg">
+                  {/* 功能標題 */}
+                  <div className="flex items-center gap-3 mb-2">
+                    <div className="p-1.5 rounded-md bg-muted">
+                      <Icon className={`w-4 h-4 ${extEnabled ? meta.color : "text-muted-foreground"}`} />
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2">
-                        <span className={`text-sm font-medium ${!enabled ? "text-muted-foreground" : ""}`}>
+                        <span className={`text-sm font-medium ${!extEnabled ? "text-muted-foreground" : ""}`}>
                           {meta.label}
                         </span>
-                        {!enabled && (
+                        {!extEnabled && (
                           <Badge variant="outline" className="text-orange-600 border-orange-300 bg-orange-50 text-xs py-0">
-                            已隱藏
+                            外部已關閉
+                          </Badge>
+                        )}
+                        {!extEnabled && intEnabled && (
+                          <Badge variant="outline" className="text-purple-600 border-purple-300 bg-purple-50 text-xs py-0">
+                            內部測試中
                           </Badge>
                         )}
                       </div>
                       <p className="text-xs text-muted-foreground truncate">{meta.description}</p>
                     </div>
                   </div>
-                  <Switch
-                    checked={enabled}
-                    onCheckedChange={(v) => handleToggle(key, v)}
-                    disabled={isPending}
-                    className="ml-4 shrink-0"
-                  />
+                  {/* 雙層開關 */}
+                  <div className="grid grid-cols-2 gap-2 ml-9">
+                    <div className={`flex items-center justify-between px-3 py-2 rounded-md border text-xs ${extEnabled ? "border-blue-200 bg-blue-50/40" : "border-orange-200 bg-orange-50/30"}`}>
+                      <div className="flex items-center gap-1.5">
+                        <Users className="w-3 h-3 text-blue-500" />
+                        <span className="text-muted-foreground">外部</span>
+                      </div>
+                      <Switch
+                        checked={extEnabled}
+                        onCheckedChange={(v) => handleToggle(key, v, "external")}
+                        disabled={`external_${key}` in pendingToggles}
+                        className="scale-75"
+                      />
+                    </div>
+                    <div className={`flex items-center justify-between px-3 py-2 rounded-md border text-xs ${intEnabled ? "border-purple-200 bg-purple-50/40" : "border-gray-200 bg-gray-50/30"}`}>
+                      <div className="flex items-center gap-1.5">
+                        <Lock className="w-3 h-3 text-purple-500" />
+                        <span className="text-muted-foreground">內部</span>
+                      </div>
+                      <Switch
+                        checked={intEnabled}
+                        onCheckedChange={(v) => handleToggle(key, v, "internal")}
+                        disabled={`internal_${key}` in pendingToggles}
+                        className="scale-75"
+                      />
+                    </div>
+                  </div>
                 </div>
               </div>
             );

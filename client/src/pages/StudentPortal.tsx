@@ -12,20 +12,36 @@ export default function StudentPortal() {
   const { user, loading } = useAuth();
   const [, setLocation] = useLocation();
 
-  // 功能開關（每次掛載都強制重新請求，確保開關狀態即時生效）
+  const isAdmin = user?.role === "admin";
+
+  // 外部開關（學生用）
   const featureTogglesQuery = trpc.featureToggles.getAll.useQuery(undefined, {
-    staleTime: 0, // 不使用快取
-    gcTime: 0, // 不保留快取
-    refetchOnMount: 'always', // 每次組件掛載都強制重新請求
+    staleTime: 0,
+    gcTime: 0,
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: true,
+  });
+  // 管理員開關（含內部）
+  const adminTogglesQuery = trpc.featureToggles.getAllAdmin.useQuery(undefined, {
+    enabled: isAdmin,
+    staleTime: 0,
+    gcTime: 0,
+    refetchOnMount: 'always',
     refetchOnWindowFocus: true,
   });
   const toggles = featureTogglesQuery.data?.toggles;
   const togglesLoaded = featureTogglesQuery.isFetched;
-  const isAdmin = user?.role === "admin";
 
-  // 管理員與學生同樣受開關影響（方便管理員測試開關效果）
-  // 安全判斷：只有明確為 true 時才顯示（避免 toggles 未載入時 undefined !== false 誤判）
-  const show = (key: string) => togglesLoaded && toggles?.[key] === true;
+  // 管理員：外部開啟 OR 內部開啟 都可看到；學生：只看外部開關
+  const show = (key: string) => {
+    if (!togglesLoaded) return false;
+    if (isAdmin && adminTogglesQuery.isFetched) {
+      const ext = adminTogglesQuery.data?.external?.[key] === true;
+      const int = adminTogglesQuery.data?.internal?.[key] === true;
+      return ext || int;
+    }
+    return toggles?.[key] === true;
+  };
 
   // 登入檢查
   useEffect(() => {
@@ -34,12 +50,17 @@ export default function StudentPortal() {
     }
   }, [user, loading]);
 
-  // 整體開關檢查：如果智能專區被關閉，重定向回首頁（管理員也受影響，方便測試）
+  // 整體開關檢查：管理員可透過內部開關進入，學生只看外部開關
   useEffect(() => {
-    if (togglesLoaded && toggles?.student_portal !== true) {
+    if (!togglesLoaded) return;
+    if (isAdmin && adminTogglesQuery.isFetched) {
+      const ext = adminTogglesQuery.data?.external?.student_portal === true;
+      const int = adminTogglesQuery.data?.internal?.student_portal === true;
+      if (!ext && !int) setLocation("/");
+    } else if (toggles?.student_portal !== true) {
       setLocation("/");
     }
-  }, [togglesLoaded, toggles?.student_portal]);
+  }, [togglesLoaded, toggles?.student_portal, adminTogglesQuery.isFetched, adminTogglesQuery.data]);
 
   if (loading) {
     return (

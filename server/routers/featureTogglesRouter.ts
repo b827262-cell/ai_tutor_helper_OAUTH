@@ -16,10 +16,22 @@ const FEATURE_TOGGLE_KEYS = {
   MATERIAL_QA: "feature_toggle_material_qa",             // 6. 教材Q&A
 } as const;
 
-type FeatureToggleKey = typeof FEATURE_TOGGLE_KEYS[keyof typeof FEATURE_TOGGLE_KEYS];
+// 內部開關 key（管理員測試用）
+const INTERNAL_TOGGLE_KEYS = {
+  STUDENT_PORTAL: "feature_toggle_student_portal_internal",
+  PRACTICE_SYSTEM: "feature_toggle_practice_system_internal",
+  LEARNING_MATERIALS: "feature_toggle_learning_materials_internal",
+  ESSAY_GRADING: "feature_toggle_essay_grading_internal",
+  SMART_CLASSROOM: "feature_toggle_smart_classroom_internal",
+  LAW_BOOK: "feature_toggle_law_book_internal",
+  MATERIAL_QA: "feature_toggle_material_qa_internal",
+} as const;
 
-// 預設值（全部開啟）
-const DEFAULT_TOGGLES: Record<FeatureToggleKey, boolean> = {
+type FeatureToggleKey = typeof FEATURE_TOGGLE_KEYS[keyof typeof FEATURE_TOGGLE_KEYS];
+type InternalToggleKey = typeof INTERNAL_TOGGLE_KEYS[keyof typeof INTERNAL_TOGGLE_KEYS];
+
+// 預設值（外部全部開啟，內部全部開啟）
+const DEFAULT_TOGGLES: Record<string, boolean> = {
   [FEATURE_TOGGLE_KEYS.STUDENT_PORTAL]: true,
   [FEATURE_TOGGLE_KEYS.PRACTICE_SYSTEM]: true,
   [FEATURE_TOGGLE_KEYS.LEARNING_MATERIALS]: true,
@@ -27,24 +39,32 @@ const DEFAULT_TOGGLES: Record<FeatureToggleKey, boolean> = {
   [FEATURE_TOGGLE_KEYS.SMART_CLASSROOM]: true,
   [FEATURE_TOGGLE_KEYS.LAW_BOOK]: true,
   [FEATURE_TOGGLE_KEYS.MATERIAL_QA]: true,
+  // 內部預設全部開啟
+  [INTERNAL_TOGGLE_KEYS.STUDENT_PORTAL]: true,
+  [INTERNAL_TOGGLE_KEYS.PRACTICE_SYSTEM]: true,
+  [INTERNAL_TOGGLE_KEYS.LEARNING_MATERIALS]: true,
+  [INTERNAL_TOGGLE_KEYS.ESSAY_GRADING]: true,
+  [INTERNAL_TOGGLE_KEYS.SMART_CLASSROOM]: true,
+  [INTERNAL_TOGGLE_KEYS.LAW_BOOK]: true,
+  [INTERNAL_TOGGLE_KEYS.MATERIAL_QA]: true,
 };
 
-async function getToggleValue(key: FeatureToggleKey): Promise<boolean> {
+async function getToggleValue(key: string): Promise<boolean> {
   try {
     const database = await getDb();
-    if (!database) return DEFAULT_TOGGLES[key];
+    if (!database) return DEFAULT_TOGGLES[key] ?? true;
     const rows = await database
       .select()
       .from(systemSettings)
       .where(eq(systemSettings.key, key));
-    if (rows.length === 0) return DEFAULT_TOGGLES[key];
+    if (rows.length === 0) return DEFAULT_TOGGLES[key] ?? true;
     return rows[0].value === "true";
   } catch {
-    return DEFAULT_TOGGLES[key];
+    return DEFAULT_TOGGLES[key] ?? true;
   }
 }
 
-async function setToggleValue(key: FeatureToggleKey, value: boolean): Promise<void> {
+async function setToggleValue(key: string, value: boolean): Promise<void> {
   const database = await getDb();
   if (!database) throw new Error("Database not available");
   const existing = await database
@@ -65,74 +85,100 @@ async function setToggleValue(key: FeatureToggleKey, value: boolean): Promise<vo
   }
 }
 
+const VALID_FEATURE_KEYS = [
+  "student_portal",
+  "practice_system",
+  "learning_materials",
+  "essay_grading",
+  "smart_classroom",
+  "law_book",
+  "material_qa",
+] as const;
+
+type FeatureKey = typeof VALID_FEATURE_KEYS[number];
+
 export const featureTogglesRouter = router({
-  // 公開查詢（學生端需要）
+  // 公開查詢（學生端需要）- 只回傳外部開關
   getAll: publicProcedure.query(async () => {
     try {
       const database = await getDb();
       if (!database) {
         return {
           success: true,
-          toggles: {
-            student_portal: true,
-            practice_system: true,
-            learning_materials: true,
-            essay_grading: true,
-            smart_classroom: true,
-            law_book: true,
-            material_qa: true,
-          },
+          toggles: Object.fromEntries(VALID_FEATURE_KEYS.map(k => [k, true])),
         };
       }
-      const allKeys = Object.values(FEATURE_TOGGLE_KEYS) as FeatureToggleKey[];
       const rows = await database.select().from(systemSettings);
       const settingsMap = new Map(rows.map(r => [r.key, r.value]));
 
       const result: Record<string, boolean> = {};
-      for (const key of allKeys) {
-        const shortKey = key.replace("feature_toggle_", "");
-        result[shortKey] = settingsMap.has(key)
-          ? settingsMap.get(key) === "true"
-          : DEFAULT_TOGGLES[key as FeatureToggleKey];
+      for (const key of VALID_FEATURE_KEYS) {
+        const fullKey = `feature_toggle_${key}`;
+        result[key] = settingsMap.has(fullKey)
+          ? settingsMap.get(fullKey) === "true"
+          : (DEFAULT_TOGGLES[fullKey] ?? true);
       }
       return { success: true, toggles: result };
     } catch (error) {
       console.error("[featureToggles.getAll] 錯誤:", error);
-      // 出錯時返回全部開啟的預設值
       return {
         success: true,
-        toggles: {
-          student_portal: true,
-          practice_system: true,
-          learning_materials: true,
-          essay_grading: true,
-          smart_classroom: true,
-          law_book: true,
-          material_qa: true,
-        },
+        toggles: Object.fromEntries(VALID_FEATURE_KEYS.map(k => [k, true])),
       };
     }
   }),
 
-  // 管理員更新開關
+  // 管理員查詢（含內部/外部雙層開關）
+  getAllAdmin: adminProcedure.query(async () => {
+    try {
+      const database = await getDb();
+      if (!database) {
+        return {
+          success: true,
+          external: Object.fromEntries(VALID_FEATURE_KEYS.map(k => [k, true])),
+          internal: Object.fromEntries(VALID_FEATURE_KEYS.map(k => [k, true])),
+        };
+      }
+      const rows = await database.select().from(systemSettings);
+      const settingsMap = new Map(rows.map(r => [r.key, r.value]));
+
+      const external: Record<string, boolean> = {};
+      const internal: Record<string, boolean> = {};
+
+      for (const key of VALID_FEATURE_KEYS) {
+        const extKey = `feature_toggle_${key}`;
+        const intKey = `feature_toggle_${key}_internal`;
+        external[key] = settingsMap.has(extKey)
+          ? settingsMap.get(extKey) === "true"
+          : (DEFAULT_TOGGLES[extKey] ?? true);
+        internal[key] = settingsMap.has(intKey)
+          ? settingsMap.get(intKey) === "true"
+          : (DEFAULT_TOGGLES[intKey] ?? true);
+      }
+      return { success: true, external, internal };
+    } catch (error) {
+      console.error("[featureToggles.getAllAdmin] 錯誤:", error);
+      return {
+        success: true,
+        external: Object.fromEntries(VALID_FEATURE_KEYS.map(k => [k, true])),
+        internal: Object.fromEntries(VALID_FEATURE_KEYS.map(k => [k, true])),
+      };
+    }
+  }),
+
+  // 管理員更新外部開關
   update: adminProcedure
     .input(
       z.object({
-        key: z.enum([
-          "student_portal",
-          "practice_system",
-          "learning_materials",
-          "essay_grading",
-          "smart_classroom",
-          "law_book",
-          "material_qa",
-        ]),
+        key: z.enum(VALID_FEATURE_KEYS),
         enabled: z.boolean(),
+        scope: z.enum(["external", "internal"]).default("external"),
       })
     )
     .mutation(async ({ input }) => {
       try {
-        const fullKey = `feature_toggle_${input.key}` as FeatureToggleKey;
+        const suffix = input.scope === "internal" ? "_internal" : "";
+        const fullKey = `feature_toggle_${input.key}${suffix}`;
         await setToggleValue(fullKey, input.enabled);
         return { success: true };
       } catch (error) {
@@ -149,22 +195,15 @@ export const featureTogglesRouter = router({
     .input(
       z.object({
         toggles: z.record(z.boolean()),
+        scope: z.enum(["external", "internal"]).default("external"),
       })
     )
     .mutation(async ({ input }) => {
       try {
-        const validKeys = [
-          "student_portal",
-          "practice_system",
-          "learning_materials",
-          "essay_grading",
-          "smart_classroom",
-          "law_book",
-          "material_qa",
-        ];
+        const suffix = input.scope === "internal" ? "_internal" : "";
         for (const [key, value] of Object.entries(input.toggles)) {
-          if (validKeys.includes(key)) {
-            const fullKey = `feature_toggle_${key}` as FeatureToggleKey;
+          if ((VALID_FEATURE_KEYS as readonly string[]).includes(key)) {
+            const fullKey = `feature_toggle_${key}${suffix}`;
             await setToggleValue(fullKey, value);
           }
         }

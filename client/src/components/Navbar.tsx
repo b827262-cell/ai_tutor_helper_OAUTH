@@ -54,16 +54,24 @@ export default function Navbar() {
     }
   }, [user, checkInitialGrantQuery.data?.hasReceived]);
   
-  // 功能開關設定（每次掛載都重新請求，確保開關狀態即時生效）
+  // 外部開關（學生用）
   const featureTogglesQuery = trpc.featureToggles.getAll.useQuery(undefined, {
-    staleTime: 0, // 不使用快取，每次都重新請求
-    gcTime: 0, // 不保留快取，查詢完成後立即清除
-    refetchOnMount: 'always', // 每次組件掛載都強制重新請求（覆蓋全域 false 設定）
-    refetchOnWindowFocus: true, // 切換視窗後也重新請求
-    refetchInterval: false, // 不自動輪詢
+    staleTime: 0,
+    gcTime: 0,
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: true,
+    refetchInterval: false,
   });
   const featureToggles = featureTogglesQuery.data?.toggles;
   const isAdmin = user?.role === "admin";
+  // 管理員開關（含內部）
+  const adminTogglesQuery = trpc.featureToggles.getAllAdmin.useQuery(undefined, {
+    enabled: isAdmin,
+    staleTime: 0,
+    gcTime: 0,
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: true,
+  });
 
   const logoutMutation = trpc.auth.logout.useMutation({
     onSuccess: () => {
@@ -72,13 +80,17 @@ export default function Navbar() {
     },
   });
 
-  // 根據功能開關決定導覽項目
-  // 注意：featureToggles 載入中時 (undefined) 預設隱藏（避免閃爍顯示後消失）
-  // 管理員與學生同樣受開關影響（方便管理員測試開關效果）
   const togglesLoaded = featureTogglesQuery.isFetched;
-  // 安全判斷：只有明確為 true 時才顯示（避免 undefined !== false 導致誤判）
-  // 未載入完成時（!togglesLoaded）預設隱藏，避免閃爍顯示後消失
-  const studentPortalEnabled = togglesLoaded && featureToggles?.student_portal === true;
+  // 管理員：外部開啟 OR 內部開啟 都顯示導覽項目；學生：只看外部開關
+  const studentPortalEnabled = (() => {
+    if (!togglesLoaded) return false;
+    if (isAdmin && adminTogglesQuery.isFetched) {
+      const ext = adminTogglesQuery.data?.external?.student_portal === true;
+      const int = adminTogglesQuery.data?.internal?.student_portal === true;
+      return ext || int;
+    }
+    return featureToggles?.student_portal === true;
+  })();
   const navItems = [
     { path: "/", label: "首頁", icon: Home },
     { path: "/chat", label: "對話", icon: MessageSquare },
