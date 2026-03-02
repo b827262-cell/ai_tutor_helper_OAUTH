@@ -69,6 +69,7 @@ export default function Chat() {
   const [chatStyle, setChatStyle] = useState<ChatStyle>('sister_kind');
 
   // 頭像圖片 map（全域共用，避免重複定義）
+  // 全身/半身圖（空白頁顯示用）
   const avatarMap: Record<string, string> = useMemo(() => ({
     sister_kind:    'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/ref_sister_kind_555f100a.png',
     sister_strict:  'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/new_sister_strict_8db6e4b1.png',
@@ -77,23 +78,35 @@ export default function Chat() {
     brother_strict: 'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/new_brother_strict_635ef3e4.png',
     brother_funny:  'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/new_brother_funny_f92b620d.png',
   }), []);
-
-  // 根據 AI 回覆內容判斷情緒 emoji
-  const getEmotionEmoji = (content: string): string => {
-    if (!content) return '😊';
-    const text = content.toLowerCase();
-    // 嚴格/警告
-    if (/注意|錯誤|不對|不正確|重要|必須|千萬|警告|小心|避免/.test(text)) return '😤';
-    // 鼓勵/正確
-    if (/很好|太棒|正確|對了|答對|優秀|加油|繼續|不錯|厲害|做到了|完美/.test(text)) return '🎉';
-    // 幽默/輕鬆
-    if (/哈哈|哈！|笑|其實很簡單|說個|好玩|有趣|輕鬆/.test(text)) return '😄';
-    // 思考/解釋
-    if (/讓我|首先|因為|所以|解釋|說明|分析|理解|概念|原理|步驟/.test(text)) return '🤔';
-    // 疑問/困惑
-    if (/不確定|可能|也許|或許|嗯|這個問題|有點/.test(text)) return '🤨';
-    // 親切預設
-    return '😊';
+  // 情緒表情圖（對話頭像用）— 目前僅 sister_kind 有完整五種情緒，其他風格沿用全身圖
+  type EmotionKey = 'happy' | 'excited' | 'serious' | 'thinking' | 'confused';
+  const emotionAvatarMap: Record<string, Record<EmotionKey, string>> = useMemo(() => ({
+    sister_kind: {
+      happy:    'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/emotion_sister_kind_happy-VdmDbUKzeb9y5W7BYTajKs.png',
+      excited:  'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/emotion_sister_kind_excited-AD3qZBC6ti7tUmJ4AqsfsX.png',
+      serious:  'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/emotion_sister_kind_serious-7hXA2n6Bm52iQZV8YHaMX6.png',
+      thinking: 'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/emotion_sister_kind_thinking-WiwTyBV3QuFq2gfTVYnE3m.png',
+      confused: 'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/emotion_sister_kind_confused-7oxVW65pmCtKMaMPeAxBzu.png',
+    },
+  }), []);
+  // 根據 AI 回覆內容判斷情緒 key
+  const getEmotionKey = (content: string): EmotionKey => {
+    if (!content) return 'happy';
+    const text = content;
+    if (/注意|錯誤|不對|不正確|重要|必須|千萬|警告|小心|避免/.test(text)) return 'serious';
+    if (/很好|太棒|正確|對了|答對|優秀|加油|繼續|不錯|厲害|做到了|完美/.test(text)) return 'excited';
+    if (/哈哈|哈！|笑|其實很簡單|說個|好玩|有趣|輕鬆/.test(text)) return 'excited';
+    if (/讓我|首先|因為|所以|解釋|說明|分析|理解|概念|原理|步驟/.test(text)) return 'thinking';
+    if (/不確定|可能|也許|或許|嗯|這個問題|有點/.test(text)) return 'confused';
+    return 'happy';
+  };
+  // 取得對話頭像圖片（有情緒圖則用情緒圖，否則用全身圖）
+  const getEmotionAvatar = (style: string, content: string): string => {
+    const emotionKey = getEmotionKey(content);
+    if (emotionAvatarMap[style]) {
+      return emotionAvatarMap[style][emotionKey];
+    }
+    return avatarMap[style] || avatarMap['sister_kind'];
   };
   const chatStyleInitialized = useRef(false);
   const [hintLevel, setHintLevel] = useState<"none" | "subtle" | "medium" | "detailed">("none");
@@ -1203,13 +1216,10 @@ export default function Chat() {
                           <div className="flex-shrink-0 flex flex-col items-center gap-0.5 mb-1">
                             <div className="relative">
                               <img
-                                src={avatarMap[chatStyle] || avatarMap['sister_kind']}
-                                alt="AI"
-                                className="w-10 h-10 rounded-full object-cover object-top border-2 border-primary/20 shadow-sm bg-white"
-                              />
-                              <span className="absolute -bottom-1 -right-1 text-sm leading-none">
-                                {getEmotionEmoji(msg.content)}
-                              </span>
+                                 src={getEmotionAvatar(chatStyle, msg.content)}
+                                 alt="AI"
+                                 className="w-14 h-14 rounded-full object-cover object-top border-2 border-primary/20 shadow-sm bg-white"
+                               />
                             </div>
                           </div>
                         )}
