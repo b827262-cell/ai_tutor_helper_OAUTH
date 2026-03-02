@@ -1330,13 +1330,22 @@ export default function Chat() {
                     
                     {/* 串流訊息顯示 */}
                     {isStreaming && streamingMessage && (
-                      <div className="flex justify-start">
-                        <div className="flex flex-col gap-1 max-w-[80%]">
+                      <div className="flex justify-start gap-2">
+                        <div className="flex-shrink-0 flex flex-col items-center gap-0.5 mb-1">
+                          <div className="relative">
+                            <img
+                              src={avatarMap[chatStyle] || avatarMap['sister_kind']}
+                              alt="AI"
+                              className="w-14 h-14 rounded-full object-cover object-top border-2 border-primary/20 shadow-sm bg-white"
+                            />
+                          </div>
+                        </div>
+                        <div className="flex flex-col gap-1 max-w-[75%]">
                           <Card className="p-4 bg-muted" style={{paddingTop: '0px', borderRadius: '19px'}}>
                             <div className="flex items-start gap-2 mb-2">
                               <div className="flex items-center gap-1 text-xs text-muted-foreground">
                                 <Cloud className="w-3 h-3" />
-                                <span>iBrain 智匯</span>
+                                <span>{chatStyle.startsWith('brother') ? '學長' : '學姊'}</span>
                               </div>
                             </div>
                             <MarkdownWithMath>{streamingMessage}</MarkdownWithMath>
@@ -1366,13 +1375,22 @@ export default function Chat() {
                     
                     {/* AI 正在思考的載入動畫（在串流開始前顯示） */}
                     {isStreaming && !streamingMessage && (
-                      <div className="flex justify-start">
-                        <div className="flex flex-col gap-1 max-w-[80%]">
+                      <div className="flex justify-start gap-2">
+                        <div className="flex-shrink-0 flex flex-col items-center gap-0.5 mb-1">
+                          <div className="relative">
+                            <img
+                              src={avatarMap[chatStyle] || avatarMap['sister_kind']}
+                              alt="AI"
+                              className="w-14 h-14 rounded-full object-cover object-top border-2 border-primary/20 shadow-sm bg-white"
+                            />
+                          </div>
+                        </div>
+                        <div className="flex flex-col gap-1 max-w-[75%]">
                           <Card className="p-4 bg-muted" style={{paddingTop: '0px', borderRadius: '19px', paddingBottom: '26px'}}>
                             <div className="flex items-start gap-2 mb-2">
                               <div className="flex items-center gap-1 text-xs text-muted-foreground">
                                 <Cloud className="w-3 h-3" />
-                                <span>iBrain 智匯</span>
+                                <span>{chatStyle.startsWith('brother') ? '學長' : '學姊'}</span>
                               </div>
                             </div>
                             <TypingAnimation />
