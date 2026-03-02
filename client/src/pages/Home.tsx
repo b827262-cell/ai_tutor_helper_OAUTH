@@ -209,10 +209,11 @@ export default function Home() {
               <MessageSquare className="w-5 h-5 mr-2" />
               立即開始
             </Button>
-            <Button size="lg" variant="outline" onClick={() => setShowGuide(true)}>
+            {/* 操作說明按鈕 - 暫時隱藏 */}
+            {/* <Button size="lg" variant="outline" onClick={() => setShowGuide(true)}>
               <HelpCircle className="w-5 h-5 mr-2" />
               操作說明
-            </Button>
+            </Button> */}
           </div>
         </div>
 
