@@ -1413,7 +1413,7 @@ export default function Chat() {
                         <img
                           src={avatarMap[chatStyle] || avatarMap['sister_kind']}
                           alt={chatStyle.startsWith('brother') ? '學長' : '學姊'}
-                          className="w-40 h-48 object-contain mb-3 drop-shadow-md"
+                          className="w-32 h-36 sm:w-40 sm:h-48 object-contain object-top mb-3 drop-shadow-md"
                         />
                       );
                     })()}
@@ -1539,6 +1539,7 @@ export default function Chat() {
           
           {/* 外部資源搜尋按鈕 - 暫時隱藏 */}
            {/* <ExternalSearchButtons /> */}
+
 
           {/* 對話風格選擇 - 下拉選單 */}
           <div className="flex items-center gap-2 mb-2">
