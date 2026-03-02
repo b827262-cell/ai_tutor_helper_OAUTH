@@ -1532,10 +1532,16 @@ export default function Chat() {
                     <h3 className="text-lg font-semibold mb-1">
                       {chatStyle.startsWith('brother') ? '學長' : '學姊'}在線上，隨時幫你解題！
                     </h3>
-                    {/* 隱藏副標題 */}
-                    {/* <p className="text-sm text-muted-foreground max-w-sm mb-5">
-                      AI助教學長姊會幫助您解筄80%的課業問題
-                    </p> */}
+                    <p className="text-sm text-muted-foreground max-w-xs mb-4 italic">
+                      {({
+                        sister_kind:    '「不管多難的題目，我都陪你一步一步拆解清楚～」',
+                        sister_strict:  '「基礎不穩，什麼都是空談。跟我來，從根本打好。」',
+                        sister_funny:   '「讀書嘛，苦中作樂才撐得住！我來負責讓你笑著學。」',
+                        brother_kind:   '「嘿！有什麼不懂的直接問我，我們一起搞定它！」',
+                        brother_strict: '「想進步就得認真，我不會放水，但你一定學得會。」',
+                        brother_funny:  '「我保證讓你笑著把題目搞懂，笑完還是要寫喔！」',
+                      } as Record<string, string>)[chatStyle]}
+                    </p>
 
                     {/* 上傳圖片規則說明 - 已移至輸入框旁的規則按鈕 */}
 
