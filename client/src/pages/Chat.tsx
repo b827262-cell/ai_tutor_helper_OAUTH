@@ -1754,7 +1754,7 @@ export default function Chat() {
               <Info className="w-3.5 h-3.5" />
               <span className="text-xs">規則</span>
             </Button>
-            {/* 引導按鈕：點選後切換到引導式教學模式並發送引導請求 */}
+            {/* 引導按鈕：點選後切換到引導式教學模式並發送引導請求（需有對話訊息才可使用） */}
             <Button
               variant={teachingMode === "socratic" ? "default" : "outline"}
               size="sm"
@@ -1770,8 +1770,8 @@ export default function Chat() {
                   handleSendMessage("請給我更多引導");
                 }
               }}
-              disabled={sendMessageMutation.isPending || isUploadingFiles}
-              title={teachingMode === "socratic" ? "繼續引導式教學" : "切換到引導式教學模式"}
+              disabled={sendMessageMutation.isPending || isUploadingFiles || (messagesQuery.data?.length ?? 0) === 0}
+              title={(messagesQuery.data?.length ?? 0) === 0 ? "請先發問問題，再使用引導模式" : teachingMode === "socratic" ? "繼續引導式教學" : "切換到引導式教學模式"}
               className="gap-1"
             >
               <Target className="w-4 h-4" />
