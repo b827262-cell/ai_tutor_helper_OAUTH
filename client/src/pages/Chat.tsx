@@ -1415,7 +1415,7 @@ export default function Chat() {
                         <img
                           src={avatarMap[chatStyle] || avatarMap['sister_kind']}
                           alt={chatStyle.startsWith('brother') ? '學長' : '學姊'}
-                          className="w-32 h-36 sm:w-40 sm:h-48 object-contain object-top mb-3 drop-shadow-md"
+                          className="w-52 h-60 sm:w-64 sm:h-72 object-contain object-top mb-3 drop-shadow-md"
                         />
                       );
                     })()}
