@@ -179,7 +179,7 @@ export const appRouter = router({
       .input(z.object({
         nickname: z.string().min(1).max(50).optional(),
         gender: z.enum(['male', 'female']).optional(),
-        chatStyle: z.enum(['teacher', 'coach', 'classmate', 'senior_brother', 'senior_sister']).optional(),
+        chatStyle: z.enum(['sister_kind', 'sister_strict', 'sister_funny', 'brother_kind', 'brother_strict', 'brother_funny']).optional(),
       }))
       .mutation(async ({ ctx, input }) => {
         const updateData: Record<string, any> = {};

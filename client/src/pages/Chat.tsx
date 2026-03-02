@@ -64,9 +64,9 @@ export default function Chat() {
   // 只使用 iBrain 智匯
   const aiModel = "manus";
   const [teachingMode, setTeachingMode] = useState<"direct" | "socratic">("direct");
-  // 對話風格：從用戶設定讀取，預設親切老師
-  type ChatStyle = 'teacher' | 'coach' | 'classmate' | 'senior_brother' | 'senior_sister';
-  const [chatStyle, setChatStyle] = useState<ChatStyle>('teacher');
+  // 對話風格：學長/學姊 × 親切/嚴格/幽默 共6種組合
+  type ChatStyle = 'brother_kind' | 'brother_strict' | 'brother_funny' | 'sister_kind' | 'sister_strict' | 'sister_funny';
+  const [chatStyle, setChatStyle] = useState<ChatStyle>('sister_kind');
   const [hintLevel, setHintLevel] = useState<"none" | "subtle" | "medium" | "detailed">("none");
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
@@ -1505,32 +1505,25 @@ export default function Chat() {
           {/* 外部資源搜尋按鈕 */}
           <ExternalSearchButtons />
 
-          {/* 對話風格選擇 */}
-          <div className="flex gap-1.5 flex-wrap mb-2">
-            {([
-              { key: 'teacher', label: '👩‍🏫 親切老師', title: '溫柔引導，鼓勵為主' },
-              { key: 'coach', label: '💪 嚴格教練', title: '直接點出盲點，要求思考' },
-              { key: 'classmate', label: '😄 幽默同學', title: '輕鬆活潑，用生活比喻' },
-              { key: 'senior_brother', label: '🎓 學長', title: '過來人經驗，考試重點提示' },
-              { key: 'senior_sister', label: '👩‍🎓 學姊', title: '細心整理，筆記型解說' },
-            ] as const).map(({ key, label, title }) => (
-              <button
-                key={key}
-                title={title}
-                onClick={() => {
-                  setChatStyle(key);
-                  updateProfileMutation.mutate({ chatStyle: key });
-                  toast.success(`已切換為${label.split(' ')[1]}模式`);
-                }}
-                className={`text-xs px-2.5 py-1 rounded-full border transition-all ${
-                  chatStyle === key
-                    ? 'bg-primary text-primary-foreground border-primary font-medium'
-                    : 'bg-background text-muted-foreground border-border hover:border-primary hover:text-primary'
-                }`}
-              >
-                {label}
-              </button>
-            ))}
+          {/* 對話風格選擇 - 下拉選單 */}
+          <div className="flex items-center gap-2 mb-2">
+            <span className="text-xs text-muted-foreground whitespace-nowrap">🤖 AI助教：</span>
+            <select
+              value={chatStyle}
+              onChange={(e) => {
+                const val = e.target.value as ChatStyle;
+                setChatStyle(val);
+                updateProfileMutation.mutate({ chatStyle: val });
+              }}
+              className="text-xs border border-border rounded-md px-2 py-1 bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer"
+            >
+              <option value="sister_kind">👩‍🎓 學姊（親切）</option>
+              <option value="sister_strict">👩‍🎓 學姊（嚴格）</option>
+              <option value="sister_funny">👩‍🎓 學姊（幽默）</option>
+              <option value="brother_kind">🎓 學長（親切）</option>
+              <option value="brother_strict">🎓 學長（嚴格）</option>
+              <option value="brother_funny">🎓 學長（幽默）</option>
+            </select>
           </div>
 
           {/* 輸入訊息框 */}
