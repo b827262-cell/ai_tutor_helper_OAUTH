@@ -11,6 +11,7 @@ interface MarkdownWithMathProps {
 
 export function MarkdownWithMath({ children }: MarkdownWithMathProps) {
   return (
+    <div className="overflow-x-auto max-w-full">
     <ReactMarkdown
       remarkPlugins={[remarkMath, remarkGfm]}
       rehypePlugins={[rehypeKatex]}
@@ -29,18 +30,22 @@ export function MarkdownWithMath({ children }: MarkdownWithMathProps) {
             loading="lazy"
           />
         ),
+        // 自定義段落，加強換行
+        p: ({ node, ...props }) => (
+          <p className="break-words overflow-wrap-anywhere" style={{overflowWrap: 'anywhere', wordBreak: 'break-word'}} {...props} />
+        ),
         // 自定義程式碼區塊
         code: ({ node, inline, className, children, ...props }: any) => {
           if (inline) {
             return (
-              <code className="px-1 py-0.5 rounded bg-muted text-sm font-mono" {...props}>
+              <code className="px-1 py-0.5 rounded bg-muted text-sm font-mono break-all" {...props}>
                 {children}
               </code>
             );
           }
           return (
-            <pre className="p-4 rounded-lg bg-muted overflow-x-auto my-4">
-              <code className={className} {...props}>
+            <pre className="p-4 rounded-lg bg-muted overflow-x-auto my-4 max-w-full">
+              <code className={`${className || ''} break-words`} {...props}>
                 {children}
               </code>
             </pre>
@@ -62,5 +67,6 @@ export function MarkdownWithMath({ children }: MarkdownWithMathProps) {
     >
       {children}
     </ReactMarkdown>
+    </div>
   );
 }

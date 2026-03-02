@@ -1258,7 +1258,7 @@ export default function Chat() {
                             </div>
                           </div>
                         )}
-                        <div className="flex flex-col gap-1 max-w-[75%]">
+                        <div className="flex flex-col gap-1 max-w-[75%] min-w-0">
                           {/* 用戶昵稱標簽 */}
                           {msg.role === "user" && (
                             <div className="flex justify-end">
@@ -1268,7 +1268,7 @@ export default function Chat() {
                             </div>
                           )}
                           <Card
-                            className={`p-4 ${
+                            className={`p-4 overflow-hidden ${
                               msg.role === "user"
                                 ? "bg-primary text-primary-foreground"
                                 : "bg-muted"
@@ -1375,7 +1375,7 @@ export default function Chat() {
                             />
                           </div>
                         </div>
-                        <div className="flex flex-col gap-1 max-w-[75%]">
+                        <div className="flex flex-col gap-1 max-w-[75%] min-w-0">
                           <Card className="p-4 bg-muted" style={{paddingTop: '0px', borderRadius: '19px'}}>
                             <div className="flex items-start gap-2 mb-2">
                               <div className="flex items-center gap-1 text-xs text-muted-foreground">
@@ -1420,7 +1420,7 @@ export default function Chat() {
                             />
                           </div>
                         </div>
-                        <div className="flex flex-col gap-1 max-w-[75%]">
+                        <div className="flex flex-col gap-1 max-w-[75%] min-w-0">
                           <Card className="p-4 bg-muted" style={{paddingTop: '0px', borderRadius: '19px', paddingBottom: '26px'}}>
                             <div className="flex items-start gap-2 mb-2">
                               <div className="flex items-center gap-1 text-xs text-muted-foreground">
