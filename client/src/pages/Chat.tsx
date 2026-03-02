@@ -37,7 +37,7 @@ import {
   Download,
   Info,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useRoute } from "wouter";
 import { MarkdownWithMath } from "@/components/MarkdownWithMath";
 import { toast } from "sonner";
@@ -67,6 +67,34 @@ export default function Chat() {
   // 對話風格：學長/學姊 × 親切/嚴格/幽默 共6種組合
   type ChatStyle = 'brother_kind' | 'brother_strict' | 'brother_funny' | 'sister_kind' | 'sister_strict' | 'sister_funny';
   const [chatStyle, setChatStyle] = useState<ChatStyle>('sister_kind');
+
+  // 頭像圖片 map（全域共用，避免重複定義）
+  const avatarMap: Record<string, string> = useMemo(() => ({
+    sister_kind:    'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/ref_sister_kind_555f100a.png',
+    sister_strict:  'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/new_sister_strict_8db6e4b1.png',
+    sister_funny:   'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/new_sister_funny_200f415a.png',
+    brother_kind:   'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/new_brother_kind_ce1ec807.png',
+    brother_strict: 'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/new_brother_strict_635ef3e4.png',
+    brother_funny:  'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/new_brother_funny_f92b620d.png',
+  }), []);
+
+  // 根據 AI 回覆內容判斷情緒 emoji
+  const getEmotionEmoji = (content: string): string => {
+    if (!content) return '😊';
+    const text = content.toLowerCase();
+    // 嚴格/警告
+    if (/注意|錯誤|不對|不正確|重要|必須|千萬|警告|小心|避免/.test(text)) return '😤';
+    // 鼓勵/正確
+    if (/很好|太棒|正確|對了|答對|優秀|加油|繼續|不錯|厲害|做到了|完美/.test(text)) return '🎉';
+    // 幽默/輕鬆
+    if (/哈哈|哈！|笑|其實很簡單|說個|好玩|有趣|輕鬆/.test(text)) return '😄';
+    // 思考/解釋
+    if (/讓我|首先|因為|所以|解釋|說明|分析|理解|概念|原理|步驟/.test(text)) return '🤔';
+    // 疑問/困惑
+    if (/不確定|可能|也許|或許|嗯|這個問題|有點/.test(text)) return '🤨';
+    // 親切預設
+    return '😊';
+  };
   const chatStyleInitialized = useRef(false);
   const [hintLevel, setHintLevel] = useState<"none" | "subtle" | "medium" | "detailed">("none");
   const [searchQuery, setSearchQuery] = useState("");
@@ -1168,10 +1196,25 @@ export default function Chat() {
                     {messagesQuery.data.map((msg) => (
                       <div
                         key={msg.id}
-                        className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}
+                        className={`flex items-end gap-2 ${msg.role === "user" ? "justify-end" : "justify-start"}`}
                       >
-                        <div className="flex flex-col gap-1 max-w-[80%]">
-                          {/* 用戶暱稱標籤 */}
+                        {/* AI 左側小頭像 */}
+                        {msg.role === "assistant" && (
+                          <div className="flex-shrink-0 flex flex-col items-center gap-0.5 mb-1">
+                            <div className="relative">
+                              <img
+                                src={avatarMap[chatStyle] || avatarMap['sister_kind']}
+                                alt="AI"
+                                className="w-10 h-10 rounded-full object-cover object-top border-2 border-primary/20 shadow-sm bg-white"
+                              />
+                              <span className="absolute -bottom-1 -right-1 text-sm leading-none">
+                                {getEmotionEmoji(msg.content)}
+                              </span>
+                            </div>
+                          </div>
+                        )}
+                        <div className="flex flex-col gap-1 max-w-[75%]">
+                          {/* 用戶昵稱標簽 */}
                           {msg.role === "user" && (
                             <div className="flex justify-end">
                               <span className="text-xs text-muted-foreground px-2">
@@ -1191,7 +1234,7 @@ export default function Chat() {
                                 <div className="flex items-center gap-1 text-xs text-muted-foreground">
                                     <>
                                     <Cloud className="w-3 h-3" />
-                                    <span>iBrain 智匯</span>
+                                    <span>iBrain 智小</span>
                                   </>
                                 </div>
                               )}
@@ -1401,24 +1444,12 @@ export default function Chat() {
                   </div>
                 ) : (
                   <div className="flex flex-col items-center justify-center h-full text-center px-4">
-                    {/* 六種風格各自對應不同的學長/學姊圖案 */}
-                    {(() => {
-                      const avatarMap: Record<string, string> = {
-                        sister_kind:    'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/ref_sister_kind_555f100a.png',
-                        sister_strict:  'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/new_sister_strict_8db6e4b1.png',
-                        sister_funny:   'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/new_sister_funny_200f415a.png',
-                        brother_kind:   'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/new_brother_kind_ce1ec807.png',
-                        brother_strict: 'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/new_brother_strict_635ef3e4.png',
-                        brother_funny:  'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/new_brother_funny_f92b620d.png',
-                      };
-                      return (
-                        <img
-                          src={avatarMap[chatStyle] || avatarMap['sister_kind']}
-                          alt={chatStyle.startsWith('brother') ? '學長' : '學姊'}
-                          className="w-52 h-60 sm:w-64 sm:h-72 object-contain object-top mb-3 drop-shadow-md"
-                        />
-                      );
-                    })()}
+                    {/* 六種風格各自對應不同的學長/學姊圖案（使用全域 avatarMap） */}
+                    <img
+                      src={avatarMap[chatStyle] || avatarMap['sister_kind']}
+                      alt={chatStyle.startsWith('brother') ? '學長' : '學姊'}
+                      className="w-52 h-60 sm:w-64 sm:h-72 object-contain object-top mb-3 drop-shadow-md"
+                    />
                     <h3 className="text-lg font-semibold mb-1">
                       {chatStyle.startsWith('brother') ? '學長' : '學姊'}在線上，隨時幫你解題！
                     </h3>
