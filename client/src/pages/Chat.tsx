@@ -1242,10 +1242,8 @@ export default function Chat() {
                             <div className="flex items-start gap-2 mb-2">
                               {msg.role === "assistant" && (
                                 <div className="flex items-center gap-1 text-xs text-muted-foreground">
-                                    <>
-                                    <Cloud className="w-3 h-3" />
-                                    <span>iBrain 智小</span>
-                                  </>
+                                  <Cloud className="w-3 h-3" />
+                                  <span>{chatStyle.startsWith('brother') ? '學長' : '學姊'}</span>
                                 </div>
                               )}
                             </div>
