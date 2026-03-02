@@ -1649,25 +1649,37 @@ export default function Chat() {
 
 
           {/* 對話風格選擇 - 下拉選單 */}
-          <div className="flex items-center gap-2 mb-2">
-            <span className="text-xs text-muted-foreground whitespace-nowrap">🤖 AI助教：</span>
-            <select
-              value={chatStyle}
-              onChange={(e) => {
-                const val = e.target.value as ChatStyle;
-                setChatStyle(val);
-                updateProfileMutation.mutate({ chatStyle: val });
-              }}
-              className="text-xs border border-border rounded-md px-2 py-1 bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-primary cursor-pointer"
-            >
-              <option value="sister_kind">👩‍🎓 學姊（親切）</option>
-              <option value="sister_strict">👩‍🎓 學姊（嚴格）</option>
-              <option value="sister_funny">👩‍🎓 學姊（幽默）</option>
-              <option value="brother_kind">🎓 學長（親切）</option>
-              <option value="brother_strict">🎓 學長（嚴格）</option>
-              <option value="brother_funny">🎓 學長（幽默）</option>
-            </select>
-          </div>
+          {(() => {
+            const hasMessages = (messagesQuery.data?.length || 0) > 0;
+            return (
+              <div className="flex items-center gap-2 mb-2">
+                <span className="text-xs text-muted-foreground whitespace-nowrap">🤖 AI助教：</span>
+                <select
+                  value={chatStyle}
+                  disabled={hasMessages}
+                  onChange={(e) => {
+                    const val = e.target.value as ChatStyle;
+                    setChatStyle(val);
+                    updateProfileMutation.mutate({ chatStyle: val });
+                  }}
+                  title={hasMessages ? '對話進行中無法切換助教，請開新對話來切換' : '選擇 AI 助教風格'}
+                  className={`text-xs border border-border rounded-md px-2 py-1 bg-background text-foreground focus:outline-none focus:ring-1 focus:ring-primary ${
+                    hasMessages ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
+                  }`}
+                >
+                  <option value="sister_kind">👩‍🎓 學姊（親切）</option>
+                  <option value="sister_strict">👩‍🎓 學姊（嚴格）</option>
+                  <option value="sister_funny">👩‍🎓 學姊（幽默）</option>
+                  <option value="brother_kind">🎓 學長（親切）</option>
+                  <option value="brother_strict">🎓 學長（嚴格）</option>
+                  <option value="brother_funny">🎓 學長（幽默）</option>
+                </select>
+                {hasMessages && (
+                  <span className="text-xs text-muted-foreground">🔒 已鎖定（開新對話可切換）</span>
+                )}
+              </div>
+            );
+          })()}
 
           {/* 輸入訊息框 */}
           <div className="mb-2">
