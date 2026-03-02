@@ -88,6 +88,7 @@ import EssayAnswer from "./pages/EssayAnswer";
 import EssayHistory from "./pages/EssayHistory";
 import EssayHistoryDetail from "./pages/EssayHistoryDetail";
 import EssayManagement from "./pages/EssayManagement";
+import AdminAvatarPreview from "./pages/AdminAvatarPreview";
 import Navbar from "./components/Navbar";
 
 
@@ -150,6 +151,7 @@ function Router() {
       <Route path="/admin/users" component={UserManagement} />
       <Route path="/admin/teachers" component={TeacherManagement} />
       <Route path="/admin/feature-toggles" component={AdminFeatureToggles} />
+      <Route path="/admin/avatar-preview" component={AdminAvatarPreview} />
       <Route path="/admin/student-questions" component={StudentQuestions} />
       <Route path="/teacher/questions" component={TeacherQuestions} />
       <Route path="/admin/credits-history" component={CreditsHistory} />
