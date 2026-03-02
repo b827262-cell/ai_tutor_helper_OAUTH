@@ -35,6 +35,7 @@ import {
   Target,
   BookOpen,
   Download,
+  Info,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useRoute } from "wouter";
@@ -89,7 +90,8 @@ export default function Chat() {
   const [previewImage, setPreviewImage] = useState<string | null>(null);
   const [streamingMessage, setStreamingMessage] = useState<string>(""); // 串流回應的訊息
   const [isStreaming, setIsStreaming] = useState(false); // 是否正在串流
-  const [showNicknameDialog, setShowNicknameDialog] = useState(false); // 是否顯示暱稱對話框
+  const [showNicknameDialog, setShowNicknameDialog] = useState(false); // 是否顯示昵稱對話框
+  const [showUploadRulesDialog, setShowUploadRulesDialog] = useState(false); // 上傳規則彈窗
   const [knowledgeSources, setKnowledgeSources] = useState<Array<{ fileName: string; chunkIndex: number; similarity: number }>>([]); // 知識庫來源
   const [isUserAtBottom, setIsUserAtBottom] = useState(true); // 用戶是否在底部
   const [multiQuestionDialog, setMultiQuestionDialog] = useState<{
@@ -1424,19 +1426,7 @@ export default function Chat() {
                       AI助教學長姊會幫助您解答80%的課業問題
                     </p>
 
-                    {/* 上傳圖片規則說明 */}
-                    <div className="w-full max-w-sm bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 rounded-xl p-4 text-left mb-4">
-                      <div className="flex items-center gap-2 mb-2">
-                        <span className="text-base">📸</span>
-                        <span className="text-sm font-semibold text-amber-800 dark:text-amber-200">上傳圖片規則</span>
-                      </div>
-                      <ul className="space-y-1.5 text-xs text-amber-700 dark:text-amber-300">
-                        <li className="flex items-start gap-1.5"><span className="mt-0.5 flex-shrink-0">✅</span><span>每次只能上傳 <strong>1 張</strong>圖片，上傳即扣 <strong>1 點</strong></span></li>
-                        <li className="flex items-start gap-1.5"><span className="mt-0.5 flex-shrink-0">✅</span><span>一張圖只放 <strong>1 道題目</strong>，辨識精準度最高</span></li>
-                        <li className="flex items-start gap-1.5"><span className="mt-0.5 flex-shrink-0">✅</span><span>圖片要清晰、文字不歪斜，避免模糊或反光</span></li>
-                        <li className="flex items-start gap-1.5"><span className="mt-0.5 flex-shrink-0">⚠️</span><span>一張圖含多題可能導致 AI 只回答部分題目</span></li>
-                      </ul>
-                    </div>
+                    {/* 上傳圖片規則說明 - 已移至輸入框旁的規則按鈕 */}
 
                     <div className="flex gap-3 text-xs text-muted-foreground">
                       <span>💡 支援拖放檔案</span>
@@ -1615,6 +1605,17 @@ export default function Chat() {
               }}
             /> */}
             
+            {/* 上傳規則按鈕 */}
+            <Button
+              variant="outline"
+              size="sm"
+              title="上傳圖片規則"
+              onClick={() => setShowUploadRulesDialog(true)}
+              className="gap-1 text-amber-600 border-amber-300 hover:bg-amber-50 dark:text-amber-400 dark:border-amber-700 dark:hover:bg-amber-950/30"
+            >
+              <Info className="w-3.5 h-3.5" />
+              <span className="text-xs">規則</span>
+            </Button>
             {/* 引導按鈕：點選後切換到引導式教學模式並發送引導請求 */}
             <Button
               variant={teachingMode === "socratic" ? "default" : "outline"}
@@ -1876,6 +1877,50 @@ export default function Chat() {
       </Dialog>
 
       {/* 暗稱詢問對話框 */}
+      {/* 上傳規則彈窗 */}
+      <Dialog open={showUploadRulesDialog} onOpenChange={setShowUploadRulesDialog}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <span>📸</span> 上傳圖片規則
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 text-sm">
+            {/* 點數說明 */}
+            <div className="bg-blue-50 dark:bg-blue-950/30 rounded-lg p-3 border border-blue-200 dark:border-blue-800">
+              <p className="font-semibold text-blue-800 dark:text-blue-200 mb-1">💰 點數規則</p>
+              <ul className="space-y-1 text-blue-700 dark:text-blue-300">
+                <li>• 每上傳 <strong>1 張圖片</strong>即扣除 <strong>1 點</strong></li>
+                <li>• 純文字問問不扣點</li>
+                <li>• 每日免費點數於凌晨 12:00 重置，未用點數歸零</li>
+              </ul>
+            </div>
+
+            {/* 上傳規則 */}
+            <div className="bg-amber-50 dark:bg-amber-950/30 rounded-lg p-3 border border-amber-200 dark:border-amber-800">
+              <p className="font-semibold text-amber-800 dark:text-amber-200 mb-1">📸 上傳規則</p>
+              <ul className="space-y-1.5 text-amber-700 dark:text-amber-300">
+                <li className="flex items-start gap-1.5"><span>✅</span><span>每次只能上傳 <strong>1 張</strong>圖片</span></li>
+                <li className="flex items-start gap-1.5"><span>✅</span><span>一張圖只放 <strong>1 道題目</strong>，辨識精準度最高</span></li>
+                <li className="flex items-start gap-1.5"><span>✅</span><span>圖片要清晰、文字不歪斜，避免模糊或反光</span></li>
+                <li className="flex items-start gap-1.5"><span>⚠️</span><span>一張圖含多題可能導致 AI 只回答部分題目</span></li>
+              </ul>
+            </div>
+
+            {/* 拍照小技巧 */}
+            <div className="bg-green-50 dark:bg-green-950/30 rounded-lg p-3 border border-green-200 dark:border-green-800">
+              <p className="font-semibold text-green-800 dark:text-green-200 mb-1">💡 拍照小技巧</p>
+              <ul className="space-y-1 text-green-700 dark:text-green-300">
+                <li>• 將題目區域充滿畫面，避免多餘白區域</li>
+                <li>• 光線充足、不逆光，文字清晰可辨</li>
+                <li>• 手機可直接截圖（不需拍照），清晰度更高</li>
+                <li>• 支援 Ctrl+V 直接貼上截圖</li>
+              </ul>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
       <NicknameDialog
         open={showNicknameDialog}
         onNicknameSet={(nickname, gender) => {
