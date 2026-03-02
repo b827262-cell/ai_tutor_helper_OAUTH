@@ -1537,8 +1537,8 @@ export default function Chat() {
             </div>
           )}
           
-          {/* 外部資源搜尋按鈕 */}
-          <ExternalSearchButtons />
+          {/* 外部資源搜尋按鈕 - 暫時隱藏 */}
+           {/* <ExternalSearchButtons /> */}
 
           {/* 對話風格選擇 - 下拉選單 */}
           <div className="flex items-center gap-2 mb-2">
