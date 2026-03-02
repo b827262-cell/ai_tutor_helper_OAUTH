@@ -1399,12 +1399,24 @@ export default function Chat() {
                   </div>
                 ) : (
                   <div className="flex flex-col items-center justify-center h-full text-center px-4">
-                    {/* 學長/學姊可愛圖案，根據選擇動態切換 */}
-                    <img
-                      src={chatStyle.startsWith('brother') ? 'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/tutor_senior_male_a0a27459.png' : 'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/tutor_senior_female_64ae9b1b.png'}
-                      alt={chatStyle.startsWith('brother') ? '學長' : '學姊'}
-                      className="w-36 h-36 object-contain mb-3 drop-shadow-md"
-                    />
+                    {/* 六種風格各自對應不同的學長/學姊圖案 */}
+                    {(() => {
+                      const avatarMap: Record<string, string> = {
+                        sister_kind:    'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/ref_sister_kind_555f100a.png',
+                        sister_strict:  'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/new_sister_strict_8db6e4b1.png',
+                        sister_funny:   'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/new_sister_funny_200f415a.png',
+                        brother_kind:   'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/new_brother_kind_ce1ec807.png',
+                        brother_strict: 'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/new_brother_strict_635ef3e4.png',
+                        brother_funny:  'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/new_brother_funny_f92b620d.png',
+                      };
+                      return (
+                        <img
+                          src={avatarMap[chatStyle] || avatarMap['sister_kind']}
+                          alt={chatStyle.startsWith('brother') ? '學長' : '學姊'}
+                          className="w-40 h-48 object-contain mb-3 drop-shadow-md"
+                        />
+                      );
+                    })()}
                     <h3 className="text-lg font-semibold mb-1">
                       {chatStyle.startsWith('brother') ? '學長' : '學姊'}在線上，隨時幫你解題！
                     </h3>

@@ -1461,7 +1461,7 @@ export const users = mysqlTable("users", {
 	studentType: mysqlEnum("student_type", ['general','class_member']).default('general'),
 	teachingRole: mysqlEnum("teaching_role", ['teacher','assistant']),
 	gender: mysqlEnum("gender", ['male','female']),
-	chatStyle: mysqlEnum("chat_style", ['teacher','coach','classmate','senior_brother','senior_sister']).default('teacher'),
+	chatStyle: mysqlEnum("chat_style", ['teacher','coach','classmate','senior_brother','senior_sister','brother_kind','brother_strict','brother_funny','sister_kind','sister_strict','sister_funny']).default('sister_kind'),
 },
 (table) => [
 	index("users_openId_unique").on(table.openId),
