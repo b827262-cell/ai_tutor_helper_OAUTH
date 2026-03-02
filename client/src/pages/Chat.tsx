@@ -15,7 +15,6 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { trpc } from "@/lib/trpc";
 import {
-  Bot,
   Camera,
   Cloud,
   FileText,
@@ -1399,16 +1398,38 @@ export default function Chat() {
                     <div ref={messagesEndRef} />
                   </div>
                 ) : (
-                  <div className="flex flex-col items-center justify-center h-full text-center">
-                    <Bot className="w-16 h-16 text-muted-foreground mb-4" />
-                    <h3 className="text-lg font-semibold mb-2">開始對話</h3>
-                    <p className="text-sm text-muted-foreground max-w-md mb-4">
+                  <div className="flex flex-col items-center justify-center h-full text-center px-4">
+                    {/* 學長/學姊可愛圖案，根據選擇動態切換 */}
+                    <img
+                      src={chatStyle.startsWith('brother') ? 'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/tutor_senior_male_a0a27459.png' : 'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/tutor_senior_female_64ae9b1b.png'}
+                      alt={chatStyle.startsWith('brother') ? '學長' : '學姊'}
+                      className="w-36 h-36 object-contain mb-3 drop-shadow-md"
+                    />
+                    <h3 className="text-lg font-semibold mb-1">
+                      {chatStyle.startsWith('brother') ? '學長' : '學姊'}在線上，隨時幫你解題！
+                    </h3>
+                    <p className="text-sm text-muted-foreground max-w-sm mb-5">
                       AI助教學長姊會幫助您解答80%的課業問題
                     </p>
-                    <div className="flex gap-2 text-xs text-muted-foreground">
+
+                    {/* 上傳圖片規則說明 */}
+                    <div className="w-full max-w-sm bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 rounded-xl p-4 text-left mb-4">
+                      <div className="flex items-center gap-2 mb-2">
+                        <span className="text-base">📸</span>
+                        <span className="text-sm font-semibold text-amber-800 dark:text-amber-200">上傳圖片規則</span>
+                      </div>
+                      <ul className="space-y-1.5 text-xs text-amber-700 dark:text-amber-300">
+                        <li className="flex items-start gap-1.5"><span className="mt-0.5 flex-shrink-0">✅</span><span>每次只能上傳 <strong>1 張</strong>圖片，上傳即扣 <strong>1 點</strong></span></li>
+                        <li className="flex items-start gap-1.5"><span className="mt-0.5 flex-shrink-0">✅</span><span>一張圖只放 <strong>1 道題目</strong>，辨識精準度最高</span></li>
+                        <li className="flex items-start gap-1.5"><span className="mt-0.5 flex-shrink-0">✅</span><span>圖片要清晰、文字不歪斜，避免模糊或反光</span></li>
+                        <li className="flex items-start gap-1.5"><span className="mt-0.5 flex-shrink-0">⚠️</span><span>一張圖含多題可能導致 AI 只回答部分題目</span></li>
+                      </ul>
+                    </div>
+
+                    <div className="flex gap-3 text-xs text-muted-foreground">
                       <span>💡 支援拖放檔案</span>
-                      <span>📋 支援Ctrl+V貼上圖片</span>
-                      <span>📸 支援相機拍照</span>
+                      <span>📋 Ctrl+V 貼上圖片</span>
+                      <span>📸 相機拍照</span>
                     </div>
                   </div>
                 )}
