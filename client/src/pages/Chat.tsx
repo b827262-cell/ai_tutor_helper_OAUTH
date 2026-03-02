@@ -1676,7 +1676,8 @@ export default function Chat() {
                 </select>
                 {hasMessages && (
                   <>
-                    <span className="text-xs text-muted-foreground">🔒 已鎖定</span>
+                    <span className="text-xs text-amber-600 dark:text-amber-400 font-medium">🔒 已鎖定助教</span>
+                    <span className="text-xs text-muted-foreground hidden sm:inline">（開新對話可解鎖）</span>
                     <button
                       onClick={() => setLocation('/chat')}
                       className="text-xs text-primary border border-primary rounded-md px-2 py-0.5 hover:bg-primary hover:text-primary-foreground whitespace-nowrap"
