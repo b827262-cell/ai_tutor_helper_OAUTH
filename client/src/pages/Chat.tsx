@@ -1675,7 +1675,15 @@ export default function Chat() {
                   <option value="brother_funny">🎓 學長（幽默）</option>
                 </select>
                 {hasMessages && (
-                  <span className="text-xs text-muted-foreground">🔒 已鎖定（開新對話可切換）</span>
+                  <>
+                    <span className="text-xs text-muted-foreground">🔒 已鎖定</span>
+                    <button
+                      onClick={() => setLocation('/chat')}
+                      className="text-xs text-primary border border-primary rounded-md px-2 py-0.5 hover:bg-primary hover:text-primary-foreground whitespace-nowrap"
+                    >
+                      + 開新對話
+                    </button>
+                  </>
                 )}
               </div>
             );

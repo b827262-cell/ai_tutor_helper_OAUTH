@@ -345,6 +345,27 @@ export async function streamMessageHandler(req: Request, res: Response) {
         content: fullResponse,
       });
 
+      // ==================== 自動生成對話標題 ====================
+      try {
+        const messageCount = await db.getMessageCountByConversationId(conversationId);
+        if (messageCount <= 2 && (!conversation.title || conversation.title === '新對話')) {
+          const { invokeLLM } = await import('./_core/llm');
+          const titleResponse = await invokeLLM({
+            messages: [
+              { role: 'system', content: '根據以下對話內容，生成一個簡短的標題（10字以內）。只回覆標題，不要其他內容。' },
+              { role: 'user', content: `學生問題：${content}` },
+            ],
+          });
+          const titleContent = titleResponse.choices[0]?.message?.content;
+          const generatedTitle = typeof titleContent === 'string' ? titleContent.trim() : '新對話';
+          await db.updateConversation(conversationId, {
+            title: generatedTitle.replace(/^["']|["']$/g, ''),
+          });
+        }
+      } catch (titleError) {
+        console.error('[streamMessage] Title generation error:', titleError);
+      }
+
       // ==================== 快取系統：保存新問答（只有圖片問題才儲存）====================
       if (!usedCache && hasImageAttachments && fullResponse && !fullResponse.includes('生成回應時發生錯誤')) {
         try {
