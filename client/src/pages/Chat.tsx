@@ -92,8 +92,8 @@ export default function Chat() {
       happy:    'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/emotion_sister_strict_happy-abomwVKzKU6rXE67kXPNeh.png',
       excited:  'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/emotion_sister_strict_excited-k5KKVQFK9dceDET5FMQAdy.png',
       serious:  'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/emotion_sister_strict_serious-bv2FEx5fokRQ2ydjSQWkb5.png',
-      thinking: 'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/emotion_sister_strict_thinking-Y7ha3MhXPeRSXJmUtiNN44.png',
-      confused: 'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/emotion_sister_strict_confused-J3g7VG7CD46otjkbafoBaw.png',
+      thinking: 'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/sister_strict_thinking_new_84c07dd4.png',
+      confused: 'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/sister_strict_confused_new_a17b7432.png',
     },
     sister_funny: {
       happy:    'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/emotion_sister_funny_happy-4xV9CqeMESnuTPVEuQCuqc.png',

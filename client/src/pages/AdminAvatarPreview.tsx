@@ -2,7 +2,7 @@ import { useState } from "react";
 import { AdminNavbar } from "@/components/AdminNavbar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { useLocation } from "wouter";
 
@@ -55,8 +55,8 @@ const STYLES: StyleInfo[] = [
       happy:    "https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/emotion_sister_strict_happy-abomwVKzKU6rXE67kXPNeh.png",
       excited:  "https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/emotion_sister_strict_excited-k5KKVQFK9dceDET5FMQAdy.png",
       serious:  "https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/emotion_sister_strict_serious-bv2FEx5fokRQ2ydjSQWkb5.png",
-      thinking: "https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/emotion_sister_strict_thinking-Y7ha3MhXPeRSXJmUtiNN44.png",
-      confused: "https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/emotion_sister_strict_confused-J3g7VG7CD46otjkbafoBaw.png",
+      thinking: "https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/sister_strict_thinking_new_84c07dd4.png",
+      confused: "https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/sister_strict_confused_new_a17b7432.png",
     },
   },
   {
@@ -272,6 +272,8 @@ export default function AdminAvatarPreview() {
       {/* 大圖燈箱 */}
       <Dialog open={!!lightboxUrl} onOpenChange={() => setLightboxUrl(null)}>
         <DialogContent className="max-w-2xl p-2 bg-black/90 border-0">
+          <DialogTitle className="sr-only">圖片預覽</DialogTitle>
+          <DialogDescription className="sr-only">大圖預覽</DialogDescription>
           {lightboxUrl && (
             <img
               src={lightboxUrl}
@@ -288,7 +290,7 @@ export default function AdminAvatarPreview() {
           {selectedStyle && (
             <div>
               <div className="flex items-center gap-2 mb-4">
-                <h2 className="text-xl font-bold">{selectedStyle.label}</h2>
+                <DialogTitle className="text-xl font-bold">{selectedStyle.label}</DialogTitle>
                 <Badge variant="outline" className={GENDER_COLORS[selectedStyle.gender]}>
                   {selectedStyle.gender === "sister" ? "學姊" : "學長"}
                 </Badge>
