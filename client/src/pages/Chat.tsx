@@ -473,9 +473,18 @@ export default function Chat() {
 
   // 上傳檔案
   const handleFileUpload = async (files: File[]) => {
-    if (!conversationId) {
-      toast.error("請先建立對話");
-      return;
+    // 如果沒有 conversationId，先自動建立對話再上傳（避免競態條件）
+    let activeConversationId = conversationId;
+    if (!activeConversationId) {
+      try {
+        const result = await createConversationMutation.mutateAsync({});
+        activeConversationId = result.conversationId;
+        setLocation(`/chat/${activeConversationId}`);
+        conversationsQuery.refetch();
+      } catch (error) {
+        toast.error("建立對話失敗，請重試");
+        return;
+      }
     }
 
     // 只支援圖片上傳，過濾掉非圖片檔案
@@ -553,7 +562,7 @@ export default function Chat() {
                 const base64 = base64Data.split(",")[1];
 
                 const result = await uploadFileMutation.mutateAsync({
-                  conversationId,
+                  conversationId: activeConversationId!,
                   fileData: base64,
                   fileName: file.name,
                   mimeType: file.type,
@@ -841,8 +850,17 @@ export default function Chat() {
       toast.error("請輸入訊息或上傳圖片");
       return;
     }
+    // 如果沒有 conversationId，先自動建立對話再發送（避免競態條件）
     if (!conversationId) {
-      toast.error("請先建立對話");
+      try {
+        const result = await createConversationMutation.mutateAsync({});
+        setLocation(`/chat/${result.conversationId}`);
+        conversationsQuery.refetch();
+        // 等待路由更新後再發送
+        setTimeout(() => handleSendMessage(customMessage), 300);
+      } catch (error) {
+        toast.error("建立對話失敗，請重試");
+      }
       return;
     }
 
