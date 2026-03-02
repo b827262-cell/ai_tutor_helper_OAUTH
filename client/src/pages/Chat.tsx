@@ -1706,13 +1706,13 @@ export default function Chat() {
           if (!open) setRecognitionConfirmDialog(prev => ({ ...prev, open: false }));
         }}
       >
-        <DialogContent className="max-w-2xl w-full">
-          <DialogHeader>
+        <DialogContent className="max-w-2xl w-full max-h-[90vh] flex flex-col">
+          <DialogHeader className="flex-shrink-0">
             <DialogTitle className="flex items-center gap-2">
               <span>📝 請確認辨識內容</span>
             </DialogTitle>
           </DialogHeader>
-          <div className="space-y-3">
+          <div className="flex-1 overflow-y-auto space-y-3 pr-1">
             {/* 上方：圖片預覽 + 全螢幕按鈕 */}
             <div>
               <div className="flex items-center justify-between mb-1">
@@ -1751,12 +1751,29 @@ export default function Chat() {
               {recognitionConfirmDialog.isLoading ? (
                 <div className="h-28 rounded-md border border-border bg-muted animate-pulse" />
               ) : (
-                <Textarea
-                  value={recognitionEditText}
-                  onChange={(e) => setRecognitionEditText(e.target.value)}
-                  className="min-h-[112px] text-sm font-mono"
-                  placeholder="辨識內容將顯示在這裡..."
-                />
+                <>
+                  {/* 多題偵測提醒 */}
+                  {(() => {
+                    const text = recognitionEditText;
+                    // 偵測多題：題號模式（1. 2. 或 （一）（二） 或多個問號）
+                    const hasNumberedItems = /[\n\r]\s*[2-9]\s*[.、．]/.test(text);
+                    const hasBracketedItems = /（[二三四五六七八九]）|\([二三四五六七八九]\)/.test(text);
+                    const questionMarkCount = (text.match(/？|\?/g) || []).length;
+                    const isMultiQuestion = hasNumberedItems || hasBracketedItems || questionMarkCount >= 2;
+                    return isMultiQuestion ? (
+                      <div className="flex items-start gap-2 p-2 mb-2 rounded-md bg-amber-50 border border-amber-200 text-amber-800 text-xs">
+                        <span className="text-base leading-none mt-0.5">⚠️</span>
+                        <span>偵測到圖片可能包含<strong>多道題目</strong>，建議只保留一題再送出，助教辨識會更準確！請在下方文字框中刪除多餘的題目內容。</span>
+                      </div>
+                    ) : null;
+                  })()}
+                  <Textarea
+                    value={recognitionEditText}
+                    onChange={(e) => setRecognitionEditText(e.target.value)}
+                    className="min-h-[112px] max-h-[200px] text-sm font-mono"
+                    placeholder="辨識內容將顯示在這裡..."
+                  />
+                </>
               )}
             </div>
             <div>
@@ -1794,8 +1811,9 @@ export default function Chat() {
 
 
 
-            {/* 按鈕區 */}
-            <div className="flex justify-end gap-2 pt-2">
+          </div>
+          {/* 按鈕區 - 固定在底部，不隨內容捲動 */}
+          <div className="flex justify-end gap-2 pt-3 border-t border-border flex-shrink-0">
               <Button
                 variant="outline"
                 onClick={() => setRecognitionConfirmDialog(prev => ({ ...prev, open: false }))}
@@ -1818,7 +1836,6 @@ export default function Chat() {
                 確認送出
               </Button>
             </div>
-          </div>
         </DialogContent>
       </Dialog>
 
