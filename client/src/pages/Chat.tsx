@@ -1422,9 +1422,10 @@ export default function Chat() {
                     <h3 className="text-lg font-semibold mb-1">
                       {chatStyle.startsWith('brother') ? '學長' : '學姊'}在線上，隨時幫你解題！
                     </h3>
-                    <p className="text-sm text-muted-foreground max-w-sm mb-5">
-                      AI助教學長姊會幫助您解答80%的課業問題
-                    </p>
+                    {/* 隱藏副標題 */}
+                    {/* <p className="text-sm text-muted-foreground max-w-sm mb-5">
+                      AI助教學長姊會幫助您解筄80%的課業問題
+                    </p> */}
 
                     {/* 上傳圖片規則說明 - 已移至輸入框旁的規則按鈕 */}
 
