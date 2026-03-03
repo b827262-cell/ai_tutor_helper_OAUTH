@@ -7944,7 +7944,7 @@ export async function getUserCredits(userId: number): Promise<number> {
 export async function deductUserCredits(
   userId: number,
   amount: number,
-  type: 'image_upload' | 'ai_analysis' | 'learning_screenshot' | 'classroom_upload' | 'chapter_image_upload' | 'regenerate_outline' | 'regenerate_quiz',
+  type: 'image_upload' | 'ai_analysis' | 'learning_screenshot' | 'classroom_upload' | 'chapter_image_upload' | 'regenerate_outline' | 'regenerate_quiz' | 'web_search',
   description?: string
 ): Promise<boolean> {
   const db = await getDb();

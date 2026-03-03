@@ -205,6 +205,21 @@ export default function Chat() {
   });
   const [recognitionEditText, setRecognitionEditText] = useState("");
 
+  // 網路搜尋確認對話框狀態
+  const [webSearchConfirmDialog, setWebSearchConfirmDialog] = useState<{
+    open: boolean;
+    reason: string;
+    balance: number;
+    isAdmin: boolean;
+    pendingParams: Parameters<typeof sendMessageWithStream>[0] | null;
+  }>({
+    open: false,
+    reason: '',
+    balance: 0,
+    isAdmin: false,
+    pendingParams: null,
+  });
+
   const messagesEndRef = useRef<HTMLDivElement>(null);  
   
   // 旋轉圖片
@@ -764,6 +779,7 @@ export default function Chat() {
     hintLevel?: string;
     attachments?: Array<{ fileId: number; fileName: string; fileUrl: string; mimeType: string }>;
     imageQuestionCount?: number;
+    forceWebSearch?: boolean;
   }) => {
     // isStreaming 已在 handleSendMessage 中設置，此處不需要重複設置
 
@@ -825,6 +841,19 @@ export default function Chat() {
                     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
                   }, 50);
                 }
+              }
+              if (parsed.need_web_search === true) {
+                // LLM 判斷需要網路搜尋，暫停並顯示確認框
+                setIsStreaming(false);
+                setStreamingMessage("");
+                setWebSearchConfirmDialog({
+                  open: true,
+                  reason: parsed.reason || '',
+                  balance: parsed.balance ?? 0,
+                  isAdmin: parsed.isAdmin ?? false,
+                  pendingParams: { ...params, forceWebSearch: true },
+                });
+                return;
               }
               if (parsed.referencedPdfs) {
                 setReferencedPdfs(parsed.referencedPdfs);
@@ -2117,6 +2146,65 @@ export default function Chat() {
         }}
         className="hidden"
       />
+
+      {/* 網路搜尋確認對話框 */}
+      <AlertDialog
+        open={webSearchConfirmDialog.open}
+        onOpenChange={(open) => {
+          if (!open) {
+            setWebSearchConfirmDialog(prev => ({ ...prev, open: false, pendingParams: null }));
+          }
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>🌐 需要搜尋網路</AlertDialogTitle>
+            <AlertDialogDescription asChild>
+              <div className="space-y-3">
+                <p className="text-sm text-muted-foreground">
+                  AI 助教判斷這個問題需要搜尋網路才能給出準確答案。
+                </p>
+                {webSearchConfirmDialog.reason && (
+                  <div className="rounded-md bg-muted px-3 py-2 text-sm">
+                    💡 {webSearchConfirmDialog.reason}
+                  </div>
+                )}
+                {webSearchConfirmDialog.isAdmin ? (
+                  <p className="text-sm text-green-600 dark:text-green-400 font-medium">
+                    ✅ 管理員免費，不扣點。
+                  </p>
+                ) : (
+                  <p className="text-sm">
+                    此次搜尋將扣除 <strong>1 點</strong>，目前餘額 <strong>{webSearchConfirmDialog.balance} 點</strong>。
+                  </p>
+                )}
+              </div>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel
+              onClick={() => {
+                setWebSearchConfirmDialog(prev => ({ ...prev, open: false, pendingParams: null }));
+              }}
+            >
+              取消
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={async () => {
+                const pending = webSearchConfirmDialog.pendingParams;
+                setWebSearchConfirmDialog(prev => ({ ...prev, open: false, pendingParams: null }));
+                if (pending) {
+                  setIsStreaming(true);
+                  setStreamingMessage("");
+                  await sendMessageWithStream(pending);
+                }
+              }}
+            >
+              確認搜尋
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

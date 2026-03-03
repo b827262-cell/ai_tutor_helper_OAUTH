@@ -187,18 +187,18 @@ export async function webSearch(
  */
 export function formatSearchResultsForLLM(response: WebSearchResponse): string {
   const lines = [
-    `=== 網路搜尋結果（來源：${response.engine}，關鍵字：「${response.query}」）===`,
+    `=== 以下是網路搜尋到的參考資料（搜尋引擎：${response.engine}，關鍵字：「${response.query}」）===`,
     "",
   ];
 
-  response.results.forEach((r, i) => {
-    lines.push(`[${i + 1}] ${r.title}`);
-    lines.push(`    網址：${r.url}`);
-    lines.push(`    摘要：${r.snippet}`);
+  response.results.forEach((r) => {
+    lines.push(`標題：${r.title}`);
+    lines.push(`摘要：${r.snippet}`);
     lines.push("");
   });
 
-  lines.push("=== 以上為網路搜尋結果，請根據上述資訊回答學生問題，並在回答末尾標注資訊來源網址 ===");
+  lines.push(`=== 參考資料結束 ===`);
+  lines.push(`【重要指示】請根據以上參考資料回答學生問題。回答時直接說明內容即可，不要在回答中加入任何引用編號（如[1][2][3]）。若需要提示資訊來源，可在回答最後用一句話說明「以上資訊參考自網路搜尋結果」即可。`);
 
   return lines.join("\n");
 }

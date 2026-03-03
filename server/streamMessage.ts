@@ -16,7 +16,7 @@ export async function streamMessageHandler(req: Request, res: Response) {
     res.setHeader("Connection", "keep-alive");
     res.setHeader("X-Accel-Buffering", "no"); // Disable nginx buffering
 
-    const { conversationId, content, aiModel = "manus", teachingMode = "socratic", chatStyle, hintLevel, attachments, knowledgeCategories, imageQuestionCount } = req.body;
+    const { conversationId, content, aiModel = "manus", teachingMode = "socratic", chatStyle, hintLevel, attachments, knowledgeCategories, imageQuestionCount, forceWebSearch = false } = req.body;
     console.log(`[streamMessage] chatStyle from body: ${chatStyle}, teachingMode: ${teachingMode}`);
     const userId = (req as any).user?.id; // Assuming auth middleware sets req.user
 
@@ -190,9 +190,9 @@ export async function streamMessageHandler(req: Request, res: Response) {
           ragContextBlock = ragResult.contextBlock;
           ragSources = ragResult.sources.map(s => ({ type: s.type, title: s.title }));
           console.log(`[streamMessage] RAG 命中：${ragResult.sources.length} 筆資料（法條 ${ragResult.sources.filter(s => s.type === 'law_article').length} 筆，考題 ${ragResult.sources.filter(s => s.type === 'exam_question').length} 筆，知識庫 ${ragResult.sources.filter(s => s.type === 'knowledge_chunk').length} 筆）`);
-        } else {
-          // 知識庫無結果，嘗試網路搜尋
-          console.log(`[streamMessage] RAG 無結果，嘗試網路搜尋："${content.slice(0, 80)}"`);
+        } else if (forceWebSearch) {
+          // forceWebSearch=true：用戶已確認，直接執行網路搜尋並扣點
+          console.log(`[streamMessage] forceWebSearch=true，執行網路搜尋："${content.slice(0, 80)}"`);
           try {
             const searchResponse = await webSearch(content, 5);
             if (searchResponse && searchResponse.results.length > 0) {
@@ -200,12 +200,25 @@ export async function streamMessageHandler(req: Request, res: Response) {
               ragSources = [{ type: 'web_search', title: `網路搜尋（${searchResponse.engine}）` }];
               webSearchUsed = true;
               console.log(`[streamMessage] 網路搜尋成功（${searchResponse.engine}），${searchResponse.results.length} 筆結果`);
+              // 扣除 1 點（管理員免費）
+              if (userRole !== 'admin') {
+                try {
+                  await db.deductUserCredits(userId, 1, 'web_search', '網路搜尋 1 點');
+                  console.log(`[Credits] 扣除 1 點（網路搜尋），用戶 ${userId}`);
+                } catch (deductErr) {
+                  console.warn(`[Credits] 網路搜尋扣點失敗:`, deductErr);
+                }
+              }
             } else {
               console.log(`[streamMessage] 網路搜尋無結果`);
             }
           } catch (searchError) {
             console.warn(`[streamMessage] 網路搜尋失敗:`, searchError);
           }
+        } else {
+          // RAG 無結果且未強制搜尋：讓 LLM 判斷是否需要網路搜尋
+          // 在 system prompt 中加入判斷指令（後面處理）
+          console.log(`[streamMessage] RAG 無結果，將由 LLM 判斷是否需要網路搜尋`);
         }
       } catch (error) {
         console.error("[streamMessage] RAG 查詢失敗:", error);
@@ -272,6 +285,16 @@ export async function streamMessageHandler(req: Request, res: Response) {
       
       const baseStyle = stylePrompts[effectiveChatStyle] || stylePrompts.sister_kind;
       
+      // RAG 無結果且未強制搜尋時，在 system prompt 加入 LLM 判斷指令
+      const ragEmpty = !ragContextBlock && !forceWebSearch && !hasImageAttachments;
+      const needWebSearchInstruction = ragEmpty ? `
+
+【網路搜尋判斷指令】
+若你對這個問題有足夠把握可以準確回答，請直接回答。
+若這個問題需要最新資訊、特定人物資料、或你不確定的資訊，請只回傳以下 JSON（不要有其他文字）：
+{"need_web_search": true, "reason": "簡短說明原因"}
+不要在 JSON 之外加任何文字。` : "";
+
       if (teachingMode === "socratic") {
         const hintLevelPrompts = {
           none: "",
@@ -279,13 +302,13 @@ export async function streamMessageHandler(req: Request, res: Response) {
           medium: "請給予更多幫助，但仍保持引導式教學。",
           detailed: "請給予詳細的引導，幫助他們理解問題。",
         };
-        systemPrompt = `${baseStyle}\n採用引導式教學法，不要直接給答案，而是透過提問引導學員自己思考和發現答案。${hintLevel && hintLevel in hintLevelPrompts ? hintLevelPrompts[hintLevel as keyof typeof hintLevelPrompts] : ""}${commonWarnings}
+        systemPrompt = `${baseStyle}\n採用引導式教學法，不要直接給答案，而是透過提問引導學員自己思考和發現答案。${hintLevel && hintLevel in hintLevelPrompts ? hintLevelPrompts[hintLevel as keyof typeof hintLevelPrompts] : ""}${commonWarnings}${needWebSearchInstruction}
 
 【回答風格】
 - 直接進入正題，透過提問引導學員思考
 - 如果需要分段，使用標題或列點來組織內容`;
       } else {
-        systemPrompt = `${baseStyle}${commonWarnings}
+        systemPrompt = `${baseStyle}${commonWarnings}${needWebSearchInstruction}
 
 【回答風格】
 - 直接進入正題，提供清晰、準確的答案
@@ -363,6 +386,26 @@ export async function streamMessageHandler(req: Request, res: Response) {
           fullResponse += chunk;
           // Send chunk to client
           res.write(`data: ${JSON.stringify({ content: chunk })}\n\n`);
+        }
+
+        // 檢查是否是 need_web_search JSON（RAG 無結果時 LLM 可能回傳）
+        const trimmed = fullResponse.trim();
+        if (trimmed.startsWith('{') && trimmed.includes('need_web_search')) {
+          try {
+            const parsed = JSON.parse(trimmed);
+            if (parsed.need_web_search === true) {
+              // 取得用戶點數餘額
+              const creditsDetail = await db.getUserCreditsDetail(userId);
+              const balance = (creditsDetail as any)?.totalCredits ?? 0;
+              // 通知前端需要確認搜尋
+              res.write(`data: ${JSON.stringify({ need_web_search: true, reason: parsed.reason || '', balance, isAdmin: userRole === 'admin' })}\n\n`);
+              res.write(`data: [DONE]\n\n`);
+              res.end();
+              return;
+            }
+          } catch (_) {
+            // 不是合法 JSON，繼續正常流程
+          }
         }
       }
 

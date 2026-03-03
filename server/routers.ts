@@ -10647,7 +10647,7 @@ ${contentSummary}`;
     deductCredits: protectedProcedure
       .input(z.object({
         amount: z.number().min(1),
-        type: z.enum(['image_upload', 'ai_analysis', 'learning_screenshot', 'classroom_upload', 'chapter_image_upload', 'regenerate_outline', 'regenerate_quiz']),
+        type: z.enum(['image_upload', 'ai_analysis', 'learning_screenshot', 'classroom_upload', 'chapter_image_upload', 'regenerate_outline', 'regenerate_quiz', 'web_search']),
         description: z.string().optional(),
       }))
       .mutation(async ({ ctx, input }) => {
