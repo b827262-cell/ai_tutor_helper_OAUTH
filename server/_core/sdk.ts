@@ -39,7 +39,10 @@ class OAuthService {
   }
 
   private decodeState(state: string): string {
-    const redirectUri = atob(state);
+    // 支援 URL-safe Base64（將 - 換回 +，_ 換回 /，並補齊 padding）
+    const base64 = state.replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64 + '=='.slice(0, (4 - base64.length % 4) % 4);
+    const redirectUri = Buffer.from(padded, 'base64').toString('utf-8');
     return redirectUri;
   }
 

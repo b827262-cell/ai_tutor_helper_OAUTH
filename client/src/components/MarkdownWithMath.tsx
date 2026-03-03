@@ -2,6 +2,7 @@ import ReactMarkdown from "react-markdown";
 import remarkMath from "remark-math";
 import remarkGfm from "remark-gfm";
 import rehypeKatex from "rehype-katex";
+import rehypeRaw from "rehype-raw";
 import "katex/dist/katex.min.css";
 import { SafeLink } from "@/components/SafeLink";
 
@@ -37,7 +38,7 @@ export function MarkdownWithMath({ children, isUserMessage = false }: MarkdownWi
     <div className="overflow-x-auto max-w-full">
     <ReactMarkdown
       remarkPlugins={[remarkMath, remarkGfm]}
-      rehypePlugins={[rehypeKatex]}
+      rehypePlugins={[rehypeRaw, rehypeKatex]}
       components={{
         // 自定義連結渲染，使用 SafeLink 組件提供安全防護
         a: ({ node, ...props }) => (

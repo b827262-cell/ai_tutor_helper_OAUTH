@@ -1333,19 +1333,28 @@ export const appRouter = router({
                 let hitCountMessage = '';
                 const isSameUser = cacheHit.userId === ctx.user.id;
                 
+                // 產生摘要（取前 150 字，避免助教稱呼問題）
+                const rawAnswer = cacheHit.answer || '';
+                // 去除開頭的稱呼語（如「同學，」「學姊當年」等）
+                const cleanAnswer = rawAnswer.replace(/^[^\n]*?(同學[，,]|學[長姊姐][^，,\n]*[，,])/g, '').trim();
+                const summaryLength = 150;
+                const summary = cleanAnswer.length > summaryLength
+                  ? cleanAnswer.slice(0, summaryLength) + '…'
+                  : cleanAnswer;
+
                 if (isSameUser) {
                   // 同一用戶重複提問：立即提示
                   const daysSince = calcDaysSince(cacheHit.createdAt);
                   const timeText = formatDaysSince(daysSince);
-                  hitCountMessage = `\n\n🔄 **您之前在 ${timeText} 問過類似問題，這是之前的答案：**\n\n`;
+                  hitCountMessage = `\n\n🔄 **您之前在 ${timeText} 問過類似問題，以下是解題思路摘要：**\n\n> ${summary}\n\n<details><summary>▼ 查看完整舊答案</summary>\n\n${rawAnswer}\n\n</details>\n\n---\n`;
                 } else if (cacheHit.userId === null || cacheHit.hitCount >= 1) {
                   // 情境 1：cached userId 為 null（舊快取記錄，無法判斷是否為同一用戶）
                   // 情境 2：hitCount >= 1（多人提問）
                   const totalAskers = cacheHit.hitCount + 2; // +2 是因為：1. 原始提問者 2. 當前提問者
-                  hitCountMessage = `\n\n💡 **這題已有 ${totalAskers} 人問過，是很多同學的共同問題！**\n\n`;
+                  hitCountMessage = `\n\n💡 **這題已有 ${totalAskers} 人問過，以下是解題思路摘要：**\n\n> ${summary}\n\n<details><summary>▼ 查看完整舊答案</summary>\n\n${rawAnswer}\n\n</details>\n\n---\n`;
                 }
                 
-                aiResponse = hitCountMessage + cacheHit.answer;
+                aiResponse = hitCountMessage;
                 usedCache = true;
                 
                 // 估算節省的 Token（假設平均問答消耗 500 tokens）
@@ -9361,19 +9370,26 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
             let hitCountMessage = '';
             const isSameUser = cacheHit.userId === ctx.user.id;
             
+            // 產生摘要（取前 150 字，避免助教稱呼問題）
+            const rawAnswer2 = cacheHit.answer || '';
+            const cleanAnswer2 = rawAnswer2.replace(/^[^\n]*?(同學[，,]|學[長姊姐][^，,\n]*[，,])/g, '').trim();
+            const summary2 = cleanAnswer2.length > 150
+              ? cleanAnswer2.slice(0, 150) + '…'
+              : cleanAnswer2;
+
             if (isSameUser) {
               // 同一用戶重複提問
               const daysSince = calcDaysSince(cacheHit.createdAt);
               const timeText = formatDaysSince(daysSince);
-              hitCountMessage = `🔄 **您之前在 ${timeText} 問過類似問題，這是之前的答案：**\n\n`;
+              hitCountMessage = `🔄 **您之前在 ${timeText} 問過類似問題，以下是解題思路摘要：**\n\n> ${summary2}\n\n<details><summary>▼ 查看完整舊答案</summary>\n\n${rawAnswer2}\n\n</details>\n\n---\n`;
             } else if (cacheHit.userId === null || cacheHit.hitCount >= 1) {
               // 情境 1：cached userId 為 null（舊快取記錄）
               // 情境 2：hitCount >= 1（多人提問）
               const totalAskers = cacheHit.hitCount + 2;
-              hitCountMessage = `💡 **這題已有 ${totalAskers} 人問過，是很多同學的共同問題！**\n\n`;
+              hitCountMessage = `💡 **這題已有 ${totalAskers} 人問過，以下是解題思路摘要：**\n\n> ${summary2}\n\n<details><summary>▼ 查看完整舊答案</summary>\n\n${rawAnswer2}\n\n</details>\n\n---\n`;
             }
             
-            const finalAnswer = hitCountMessage + cacheHit.answer;
+            const finalAnswer = hitCountMessage;
             
             // 保存用戶訊息
             await db.addKnowledgeLearningMessage(sessionId, "user", message);
