@@ -184,19 +184,6 @@ export default function Navbar() {
           </DropdownMenu>
         )}
         
-        {/* Feedback Button */}
-        {user && (
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => setFeedbackOpen(true)}
-            className="gap-2"
-          >
-            <MessageCircle className="w-4 h-4" />
-            <span className="hidden sm:inline">意見回饋</span>
-          </Button>
-        )}
-
         {/* User Menu */}
         {user && (
           <DropdownMenu>

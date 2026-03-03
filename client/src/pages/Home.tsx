@@ -1,12 +1,13 @@
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Button } from "@/components/ui/button";
-import { Brain, MessageSquare, HelpCircle, X } from "lucide-react";
+import { Brain, MessageSquare, HelpCircle, X, MessageCircle } from "lucide-react";
 import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 import { useState } from "react";
 import { MarkdownRenderer } from "@/components/MarkdownRenderer";
 import { cleanMarkdown } from "@/lib/markdownCleaner";
+import { FeedbackDialog } from "@/components/FeedbackDialog";
 
 const guideContent = `
 # 👋 歡迎使用 iBrain 智匯
@@ -108,7 +109,7 @@ const TUTORS: {
     style: 'sister_funny',
     name: '幽默學姊',
     tag: '👩‍🎓',
-    desc: '輕鬆有趣，就是學習',
+    desc: '輕鬆自然，就是學習',
     avatar: 'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/new_sister_funny_200f415a.png',
     color: 'from-orange-50 to-orange-100 border-orange-200 hover:border-orange-400',
   },
@@ -122,6 +123,7 @@ export default function Home() {
   const [showGuide, setShowGuide] = useState(false);
   const [selectedStyle, setSelectedStyle] = useState<ChatStyle | null>(null);
   const [startingStyle, setStartingStyle] = useState<ChatStyle | null>(null);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
 
   // 點選助教卡片 → 選定後直接開始對話
   const handleSelectTutor = async (style: ChatStyle) => {
@@ -295,10 +297,22 @@ export default function Home() {
 
       {/* 頁尾 */}
       <footer className="border-t border-border mt-8">
-        <div className="container mx-auto px-4 py-8 text-center text-sm text-muted-foreground">
-          <p>AI課輔助教系統 - 如真人般的互動，讓學習更輕鬆自然，(AI學長姊的回答可能會有錯誤，若有任何疑問請於意見回饋留下您的意見，謝謝!)</p>
+        <div className="container mx-auto px-4 py-6 text-center text-sm text-muted-foreground">
+          <p className="mb-3">AI課輔助教系統 - 如真人般的互動，讓學習更輕鬆自然，(AI學長姊的回答可能會有錯誤，謝謝!)</p>
+          {user && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setFeedbackOpen(true)}
+              className="gap-2 text-muted-foreground"
+            >
+              <MessageCircle className="w-4 h-4" />
+              意見回饋
+            </Button>
+          )}
         </div>
       </footer>
+      <FeedbackDialog open={feedbackOpen} onOpenChange={setFeedbackOpen} />
     </div>
   );
 }
