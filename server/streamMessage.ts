@@ -216,34 +216,84 @@ export async function streamMessageHandler(req: Request, res: Response) {
             console.warn(`[streamMessage] 網路搜尋失敗:`, searchError);
           }
         } else {
-          // RAG 無結果且未強制搜尋：先用非串流 LLM 判斷是否需要網路搜尋
-          console.log(`[streamMessage] RAG 無結果，用 invokeLLM 判斷是否需要網路搜尋`);
+          // RAG 無結果且未強制搜尋：四層判斷流程
+          console.log(`[streamMessage] RAG 無結果，開始四層判斷流程`);
           try {
-            const checkResult = await invokeLLM({
+            const classifyResult = await invokeLLM({
               messages: [
                 {
                   role: 'system',
-                  content: '你是一個判斷工具。請判斷以下問題是否需要搜尋網路才能給出準確答案。\n若不需要（你有足夠把握可以直接回答），回傳：{"need_web_search": false}\n若需要（需要最新資訊、特定人物資料、或你不確定的資訊），回傳：{"need_web_search": true, "reason": "簡短說明原因"}\n只回傳 JSON，不要加任何其他文字。'
+                  content: `你是一個問題分類工具，專門分析學生的提問內容。
+
+請對以下問題進行分類，只回傳 JSON，不要加任何其他文字。
+
+分類規則：
+
+1. **課業相關性判斷**：判斷是否為考選部公務人員考試相關科目（法律、會計、行政、財稅、地政、土地、社工、小學教職、中學教職、高考科目等）的學術問題。
+   - 不算課業相關：音樂、舞蹈、娛樂、職場、感情、二次元、遊戲、點餐、旅遊等與考試科目無關的話題
+   - 對於不確定的問題，傾向判定為課業相關
+
+2. **人名背景判斷**：如果是課業相關，判斷是否在詢問某個人物的背景、學歷、著作、經歷等。
+   - 若是人名背景問題，進一步判斷該人物是否為該領域公認知名學者或專家（例如：王澤鑑、陳聰富、李永然等民法學者）
+
+3. **搜尋需求判斷**：如果是課業相關且不是人名背景問題，判斷是否需要搜尋網路才能給出準確答案。
+
+回傳格式：
+{
+  "is_academic": true/false,
+  "is_person_query": true/false,
+  "is_famous_person": true/false,
+  "need_web_search": true/false,
+  "reason": "簡短說明原因"
+}`
                 },
                 { role: 'user', content: content }
               ],
               response_format: { type: 'json_object' }
             });
-            const checkText = checkResult?.choices?.[0]?.message?.content || '{}';
-            const checkParsed = JSON.parse(checkText);
-            if (checkParsed.need_web_search === true) {
-              // 需要搜尋：通知前端
-              const creditsDetail = await db.getUserCreditsDetail(userId);
-              const balance = (creditsDetail as any)?.totalCredits ?? 0;
-              res.write(`data: ${JSON.stringify({ need_web_search: true, reason: checkParsed.reason || '', balance, isAdmin: userRole === 'admin' })}\n\n`);
+
+            const classifyText = classifyResult?.choices?.[0]?.message?.content || '{}';
+            const classify = JSON.parse(classifyText);
+            console.log(`[streamMessage] 分類結果:`, classify);
+
+            // 第一層：課業相關性過濾
+            if (classify.is_academic === false) {
+              res.write(`data: ${JSON.stringify({ off_topic: true })}\n\n`);
               res.write(`data: [DONE]\n\n`);
               res.end();
               return;
             }
+
+            // 第二層：人名背景判斷
+            if (classify.is_person_query === true) {
+              if (classify.is_famous_person === true) {
+                // 公認知名學者：繼續正常回答流程
+                console.log(`[streamMessage] 公認知名學者，直接回答`);
+              } else {
+                // 非公認知名 / 不確定：詢問是否需要搜尋
+                const creditsDetail = await db.getUserCreditsDetail(userId);
+                const balance = (creditsDetail as any)?.totalCredits ?? 0;
+                res.write(`data: ${JSON.stringify({ need_web_search: true, reason: '這位人物的資料我沒有相關資料，建議先自行搜尋相關資料；若需要我幫忙搜尋，將消耗 1 點', balance, isAdmin: userRole === 'admin' })}\n\n`);
+                res.write(`data: [DONE]\n\n`);
+                res.end();
+                return;
+              }
+            }
+
+            // 第三層：一般知識搜尋判斷
+            if (classify.need_web_search === true) {
+              const creditsDetail = await db.getUserCreditsDetail(userId);
+              const balance = (creditsDetail as any)?.totalCredits ?? 0;
+              res.write(`data: ${JSON.stringify({ need_web_search: true, reason: classify.reason || '', balance, isAdmin: userRole === 'admin' })}\n\n`);
+              res.write(`data: [DONE]\n\n`);
+              res.end();
+              return;
+            }
+
             // 不需要搜尋：繼續正常回答流程
             console.log(`[streamMessage] LLM 判斷不需要網路搜尋，直接回答`);
           } catch (checkErr) {
-            console.warn(`[streamMessage] LLM 判斷失敗，直接回答:`, checkErr);
+            console.warn(`[streamMessage] 分類判斷失敗，直接回答:`, checkErr);
           }
         }
       } catch (error) {
