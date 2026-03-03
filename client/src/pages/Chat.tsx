@@ -54,6 +54,20 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 
+// 偵測 AI 訊息是否包含選擇題（A/B/C/D 選項）
+function detectChoiceQuestion(content: string): boolean {
+  // 匹配常見選擇題格式：(A) 或 A. 或 A、 或 （A）
+  const patterns = [
+    /\(A\)|（A）|A[.、．]/i,
+    /\(B\)|（B）|B[.、．]/i,
+    /\(C\)|（C）|C[.、．]/i,
+    /\(D\)|（D）|D[.、．]/i,
+  ];
+  // 至少要有 3 個選項才算選擇題
+  const matchCount = patterns.filter(p => p.test(content)).length;
+  return matchCount >= 3;
+}
+
 export default function Chat() {
   const { user } = useAuth();
   const [location, setLocation] = useLocation();
@@ -178,6 +192,7 @@ export default function Chat() {
   const [showUploadRulesDialog, setShowUploadRulesDialog] = useState(false); // 上傳規則彈窗
   const [knowledgeSources, setKnowledgeSources] = useState<string[]>([]); // RAG 來源標籤（六法法條/考題/知識庫）
   const [isUserAtBottom, setIsUserAtBottom] = useState(true); // 用戶是否在底部
+  const [selectedChoices, setSelectedChoices] = useState<string[]>([]); // 選擇題已選項目
   const [multiQuestionDialog, setMultiQuestionDialog] = useState<{
     open: boolean;
     questionCount: number;
@@ -815,7 +830,9 @@ export default function Chat() {
         for (const line of lines) {
           if (line.startsWith("data: ")) {
             const data = line.slice(6);
-            if (data === "[DONE]") {
+              if (data === "[DONE]") {
+              // 清空選擇題已選項目（新訊息到來後重置）
+              setSelectedChoices([]);
               // 先重新獲取訊息列表，等待完成後再清空 streamingMessage
               // 這樣可以避免畫面閃爛（字消失再出現）
               await messagesQuery.refetch();
@@ -1431,6 +1448,49 @@ export default function Chat() {
                             </div>
                           )}
                           </Card>
+                          {/* 選擇題快速作答按鈕：只在最後一則 AI 訊息且包含選擇題時顯示 */}
+                          {msg.role === "assistant" &&
+                           !isStreaming &&
+                           messagesQuery.data &&
+                           msg.id === messagesQuery.data[messagesQuery.data.length - 1]?.id &&
+                           detectChoiceQuestion(msg.content) && (
+                            <div className="mt-2 flex flex-col gap-2">
+                              <div className="flex flex-wrap gap-2">
+                                {['A', 'B', 'C', 'D'].map((opt) => (
+                                  <button
+                                    key={opt}
+                                    onClick={() => {
+                                      setSelectedChoices(prev =>
+                                        prev.includes(opt)
+                                          ? prev.filter(o => o !== opt)
+                                          : [...prev, opt].sort()
+                                      );
+                                    }}
+                                    className={`w-10 h-10 rounded-full font-bold text-sm border-2 transition-all ${
+                                      selectedChoices.includes(opt)
+                                        ? 'bg-primary text-primary-foreground border-primary shadow-md scale-110'
+                                        : 'bg-background text-foreground border-border hover:border-primary hover:text-primary'
+                                    }`}
+                                  >
+                                    {opt}
+                                  </button>
+                                ))}
+                                {selectedChoices.length > 0 && (
+                                  <button
+                                    onClick={() => {
+                                      const answer = selectedChoices.join('');
+                                      setSelectedChoices([]);
+                                      handleSendMessage(answer);
+                                    }}
+                                    className="px-4 h-10 rounded-full bg-primary text-primary-foreground font-semibold text-sm hover:bg-primary/90 transition-all shadow-md"
+                                  >
+                                    送出答案 {selectedChoices.join('')}
+                                  </button>
+                                )}
+                              </div>
+                              <p className="text-xs text-muted-foreground">可多選，選好後點「送出答案」</p>
+                            </div>
+                          )}
                         </div>
                       </div>
                     ))}

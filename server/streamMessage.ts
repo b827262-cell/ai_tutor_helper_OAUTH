@@ -393,6 +393,16 @@ export async function streamMessageHandler(req: Request, res: Response) {
       
       const baseStyle = stylePrompts[effectiveChatStyle] || stylePrompts.sister_kind;
       
+      // 選擇題作答處理指示
+      const choiceAnswerInstruction = `
+
+【選擇題作答處理規則】
+當學生傳來的訊息是單純的選項代碼（如：A、B、C、D、AB、ACD 等），表示學生正在回答上一题選擇題。此時必須：
+1. 先明確判斷對錯（「你答對了！」或「對了！」或「不對喔，正確答案是....」）
+2. 第二段給出詳細解析：為什麼正確答案是對的，其他選項為什麼不對
+3. 如果是複選題，需說明每個正確選項的理由
+4. 最後加一句鼓勵或提醒考試重點`;
+
       if (teachingMode === "socratic") {
         const hintLevelPrompts = {
           none: "",
@@ -400,13 +410,13 @@ export async function streamMessageHandler(req: Request, res: Response) {
           medium: "請給予更多幫助，但仍保持引導式教學。",
           detailed: "請給予詳細的引導，幫助他們理解問題。",
         };
-        systemPrompt = `${baseStyle}\n採用引導式教學法，不要直接給答案，而是透過提問引導學員自己思考和發現答案。${hintLevel && hintLevel in hintLevelPrompts ? hintLevelPrompts[hintLevel as keyof typeof hintLevelPrompts] : ""}${commonWarnings}
+        systemPrompt = `${baseStyle}\n採用引導式教學法，不要直接給答案，而是透過提問引導學員自己思考和發現答案。${hintLevel && hintLevel in hintLevelPrompts ? hintLevelPrompts[hintLevel as keyof typeof hintLevelPrompts] : ""}${commonWarnings}${choiceAnswerInstruction}
 
 【回答風格】
 - 直接進入正題，透過提問引導學員思考
 - 如果需要分段，使用標題或列點來組織內容`;
       } else {
-        systemPrompt = `${baseStyle}${commonWarnings}
+        systemPrompt = `${baseStyle}${commonWarnings}${choiceAnswerInstruction}
 
 【回答風格】
 - 直接進入正題，提供清晰、準確的答案
