@@ -843,16 +843,22 @@ export default function Chat() {
                 }
               }
               if (parsed.need_web_search === true) {
-                // LLM 判斷需要網路搜尋，暫停並顯示確認框
                 setIsStreaming(false);
                 setStreamingMessage("");
-                setWebSearchConfirmDialog({
-                  open: true,
-                  reason: parsed.reason || '',
-                  balance: parsed.balance ?? 0,
-                  isAdmin: parsed.isAdmin ?? false,
-                  pendingParams: { ...params, forceWebSearch: true },
-                });
+                if (parsed.isAdmin) {
+                  // 管理員：直接搜尋，不彈確認框，不扣點
+                  setIsStreaming(true);
+                  await sendMessageWithStream({ ...params, forceWebSearch: true });
+                } else {
+                  // 一般學員：彈出確認框，確認後扣 1 點
+                  setWebSearchConfirmDialog({
+                    open: true,
+                    reason: parsed.reason || '',
+                    balance: parsed.balance ?? 0,
+                    isAdmin: false,
+                    pendingParams: { ...params, forceWebSearch: true },
+                  });
+                }
                 return;
               }
               if (parsed.referencedPdfs) {
