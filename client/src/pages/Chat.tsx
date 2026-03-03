@@ -176,7 +176,7 @@ export default function Chat() {
   const [isStreaming, setIsStreaming] = useState(false); // 是否正在串流
   const [showNicknameDialog, setShowNicknameDialog] = useState(false); // 是否顯示昵稱對話框
   const [showUploadRulesDialog, setShowUploadRulesDialog] = useState(false); // 上傳規則彈窗
-  const [knowledgeSources, setKnowledgeSources] = useState<Array<{ fileName: string; chunkIndex: number; similarity: number }>>([]); // 知識庫來源
+  const [knowledgeSources, setKnowledgeSources] = useState<string[]>([]); // RAG 來源標籤（六法法條/考題/知識庫）
   const [isUserAtBottom, setIsUserAtBottom] = useState(true); // 用戶是否在底部
   const [multiQuestionDialog, setMultiQuestionDialog] = useState<{
     open: boolean;
@@ -1419,18 +1419,18 @@ export default function Chat() {
                             {/* 打字機游標 */}
                             <span className="inline-block w-2 h-4 bg-primary animate-pulse ml-1" />
                             
-                            {/* 知識庫來源顯示 */}
+                            {/* RAG 來源顯示（六法法條/考題/知識庫） */}
                             {knowledgeSources.length > 0 && (
-                              <div className="mt-4 pt-4 border-t border-border">
-                                <div className="text-xs text-muted-foreground mb-2 flex items-center gap-1">
+                              <div className="mt-3 pt-3 border-t border-border/50">
+                                <div className="text-xs text-muted-foreground mb-1.5 flex items-center gap-1">
                                   <BookOpen className="w-3 h-3" />
-                                  <span>知識庫來源：</span>
+                                  <span>參考來源：</span>
                                 </div>
-                                <div className="space-y-1">
-                                  {knowledgeSources.map((source, index) => (
-                                    <div key={index} className="text-xs text-muted-foreground">
-                                      • {source.fileName}（第 {source.chunkIndex + 1} 段） - 相似度: {source.similarity}%
-                                    </div>
+                                <div className="flex flex-wrap gap-1.5">
+                                  {knowledgeSources.map((label, index) => (
+                                    <span key={index} className="inline-flex items-center px-2 py-0.5 rounded-full text-xs bg-muted text-muted-foreground border border-border/50">
+                                      {label}
+                                    </span>
                                   ))}
                                 </div>
                               </div>

@@ -349,3 +349,11 @@
 - [x] 後端公開 REST 端點：POST /api/external/chat（Bearer Token 驗證）
 - [x] 後台管理頁面 AdminApiKeys.tsx（建立/撤銷/查看使用紀錄）
 - [x] 加入後台導覽連結
+
+## 🆕 統一 RAG 查詢函數 + 六法法條搜尋整合（2026-03-03）
+- [x] 實作 server/lib/unifiedRAG.ts（整合 QA快取 + 考題庫 + 知識庫向量 + 六法法條）
+- [x] 法條搜尋：自動偵測問題中的法律名稱和條號關鍵字，查詢 law_articles 表
+- [x] 考題庫搜尋：自動偵測問題中的科目關鍵字，查詢 exam_questions 表（選擇題 + 申論題）
+- [x] 知識庫向量搜尋：關鍵字匹配 knowledge_chunks 表
+- [x] 整合到 streamMessage.ts：對話前自動執行 RAG 查詢，將結果注入 System Prompt
+- [x] 前端來源標籤：AI 回答下方顯示「📚 參考：民法第 184 條」等來源

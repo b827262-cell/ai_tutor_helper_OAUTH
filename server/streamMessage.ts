@@ -167,23 +167,30 @@ export async function streamMessageHandler(req: Request, res: Response) {
       content: m.content,
     }));
 
-    // RAG: 檢索知識庫相關內容（使用關鍵詞匹配）
-    let knowledgeContext = "";
-    let knowledgeSources: Array<{ fileName: string; chunkIndex: number; similarity: number }> = [];
+    // RAG: 統一查詢函數（六法法條 + 考題庫 + 知識庫向量）
+    let ragContextBlock = "";
+    let ragSources: Array<{ type: string; title: string }> = [];
     
-    // 如果用戶指定了知識庫分類，則檢索相關內容
-    if (knowledgeCategories && Array.isArray(knowledgeCategories) && knowledgeCategories.length > 0) {
+    // 純文字問題才執行 RAG（圖片問題由快取系統處理）
+    if (!hasImageAttachments) {
       try {
-        // TODO: 實作向量檢索邏輯，根據分類過濾
-        // 這裡需要在 db.ts 中添加一個新的函數：searchKnowledgeChunksByCategory
-        console.log(`[streamMessage] Searching knowledge base with categories: ${knowledgeCategories.join(", ")}`);
-        // const chunks = await db.searchKnowledgeChunksByCategory(content, knowledgeCategories, 5);
-        // if (chunks && chunks.length > 0) {
-        //   knowledgeContext = chunks.map(c => c.content).join("\n\n");
-        //   knowledgeSources = chunks.map((c, i) => ({ fileName: c.documentTitle || "Unknown", chunkIndex: i, similarity: 0.8 }));
-        // }
+        const { queryUnifiedRAG } = await import('./lib/unifiedRAG');
+        const ragResult = await queryUnifiedRAG(content, {
+          userId,
+          includeLaw: true,
+          includeExam: true,
+          includeKnowledge: true,
+          maxLawResults: 5,
+          maxExamResults: 3,
+          maxKnowledgeResults: 3,
+        });
+        if (ragResult.hasResults) {
+          ragContextBlock = ragResult.contextBlock;
+          ragSources = ragResult.sources.map(s => ({ type: s.type, title: s.title }));
+          console.log(`[streamMessage] RAG 命中：${ragResult.sources.length} 筆資料（法條 ${ragResult.sources.filter(s => s.type === 'law_article').length} 筆，考題 ${ragResult.sources.filter(s => s.type === 'exam_question').length} 筆，知識庫 ${ragResult.sources.filter(s => s.type === 'knowledge_chunk').length} 筆）`);
+        }
       } catch (error) {
-        console.error("[streamMessage] Error searching knowledge base:", error);
+        console.error("[streamMessage] RAG 查詢失敗:", error);
       }
     }
 
@@ -285,7 +292,10 @@ export async function streamMessageHandler(req: Request, res: Response) {
       ...context,
     ];
     
-    // 不再自動添加知識庫上下文
+    // 將 RAG 結果注入 System Prompt（在 messages 陣列建立後追加）
+    if (ragContextBlock) {
+      messages[0].content = messages[0].content + ragContextBlock;
+    }
     const userContentWithKnowledge = content;
 
     // 添加當前用戶訊息（包含圖片附件和知識庫上下文）
@@ -398,7 +408,17 @@ export async function streamMessageHandler(req: Request, res: Response) {
         fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [Stream API] 純文字問題，不儲存快取\n`);
       }
 
-      // 知識庫來源已改為可選功能，不再自動發送
+      // 發送 RAG 來源資訊（供前端顯示參考來源標籤）
+      if (ragSources.length > 0) {
+        const sourceLabels = ragSources.map(s => {
+          if (s.type === 'law_article') return `📜 ${s.title}`;
+          if (s.type === 'exam_question') return `📝 ${s.title}`;
+          return `📚 ${s.title}`;
+        });
+        res.write(`data: ${JSON.stringify({ sources: sourceLabels })}
+
+`);
+      }
 
       // Send completion signal
       res.write(`data: [DONE]\n\n`);
