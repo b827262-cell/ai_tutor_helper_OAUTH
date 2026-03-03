@@ -40,18 +40,25 @@ export interface RAGResult {
 
 // ==================== 法律名稱對照表 ====================
 
+// 資料庫實際法律名稱（共 12 部法律）
 const LAW_NAME_MAP: Record<string, string[]> = {
+  // 資料庫名稱 -> [觸發搜尋的關鍵字別名]
+  "中華民國憲法": ["中華民國憲法", "憲法本文"],
+  "中華民國憲法增修條文": ["憲法增修條文", "增修條文"],
+  "公司法": ["公司法", "公司組織"],
+  "刑事訴訟法": ["刑事訴訟法", "刑訴", "刑訴法"],
+  "刑法": ["刑法", "刑事法", "刑典"],
+  "土地法": ["土地法"],
+  "土地稅法": ["土地稅法", "土地稅"],
+  "平均地權條例": ["平均地權條例", "平均地權"],
+  "民事訴訟法": ["民事訴訟法", "民訴", "民訴法"],
   "民法": ["民法", "民事法", "民事"],
-  "刑法": ["刑法", "刑事法"],
-  "行政法": ["行政法", "行政訴訟法", "行政程序法"],
-  "憲法": ["憲法", "中華民國憲法", "憲法增修條文"],
-  "民事訴訟法": ["民事訴訟法", "民訴"],
-  "刑事訴訟法": ["刑事訴訟法", "刑訴"],
-  "公司法": ["公司法"],
-  "土地法": ["土地法", "平均地權條例", "土地稅法"],
-  "行政訴訟法": ["行政訴訟法"],
-  "行政程序法": ["行政程序法"],
+  "行政程序法": ["行政程序法", "行政程序"],
+  "行政訴訟法": ["行政訴訟法", "行訴", "行訴法"],
 };
+
+// 憲法的統一別名（同時搜尋兩個表）
+const CONSTITUTION_ALIASES = ["憲法", "中華民國憲法", "憲法增修條文"];
 
 // 所有法律關鍵字（用於偵測問題是否涉及法條）
 const ALL_LAW_KEYWORDS = Object.values(LAW_NAME_MAP).flat();
@@ -72,7 +79,16 @@ const SUBJECT_KEYWORDS: Record<string, string[]> = {
  */
 function detectLawNames(question: string): string[] {
   const detected: string[] = [];
+  
+  // 憲法特殊處理：偵測到「憲法」時同時搜尋兩個表
+  if (CONSTITUTION_ALIASES.some(alias => question.includes(alias))) {
+    detected.push("中華民國憲法");
+    detected.push("中華民國憲法增修條文");
+  }
+  
   for (const [canonicalName, aliases] of Object.entries(LAW_NAME_MAP)) {
+    // 憲法已經處理過，跳過
+    if (canonicalName.includes("憲法")) continue;
     if (aliases.some(alias => question.includes(alias))) {
       detected.push(canonicalName);
     }
@@ -397,6 +413,109 @@ async function searchKnowledgeChunksForRAG(
   }
 }
 
+// ==================== 申論題批改偵測 ====================
+
+/**
+ * 偵測是否為「提交申論題作答要求批改」的意圖
+ * 例如：「請批改我的作答」、「我的答案是...」、「幫我評分」等
+ */
+export function detectEssayGradingIntent(question: string): boolean {
+  const gradingPatterns = [
+    /批改|評分|評改|評閱|幫我改|幫我看|給我評/,
+    /我的作答|我的答案|我的回答|我寫的|我的申論/,
+    /以下是我的(作答|答案|回答)/,
+    /請(幫我)?(批改|評分|評改|評閱)/,
+    /這樣(寫|答|回答)(對嗎|正確嗎|可以嗎|如何)/,
+    /我的(申論題|申論)作答/,
+  ];
+  return gradingPatterns.some(p => p.test(question));
+}
+
+/**
+ * 從問題中提取申論題題目（用於搜尋標準答案）
+ * 支援格式：「題目：XXX 我的作答：YYY」或直接包含題目關鍵字
+ */
+function extractEssayQuestionFromInput(input: string): string {
+  // 嘗試提取「題目：」後的內容
+  const questionMatch = input.match(/題目[：:](.*?)(?:我的作答|我的答案|作答|答案)[：:]/s);
+  if (questionMatch) return questionMatch[1].trim();
+  
+  // 嘗試提取「請批改」之前的題目內容
+  const beforeGrading = input.replace(/請(幫我)?(批改|評分|評改|評閱).*$/s, '').trim();
+  if (beforeGrading.length > 10) return beforeGrading;
+  
+  return input;
+}
+
+/**
+ * 申論題批改模式：搜尋最相關的申論題標準答案
+ */
+async function searchEssayStandardAnswers(
+  question: string,
+  maxResults: number = 2
+): Promise<RAGSource[]> {
+  const db = await getDb();
+  if (!db) return [];
+
+  const results: RAGSource[] = [];
+
+  try {
+    const keywords = extractSearchKeywords(question);
+    const meaningfulKeywords = keywords
+      .filter(k => k.length >= 2 && /[\u4e00-\u9fff]/.test(k))
+      .slice(0, 8);
+
+    if (meaningfulKeywords.length === 0) return [];
+
+    // 搜尋申論題（questionType = 'essay'）
+    for (const keyword of meaningfulKeywords.slice(0, 5)) {
+      const rows = await db
+        .select({
+          id: examQuestions.id,
+          questionType: examQuestions.questionType,
+          questionText: examQuestions.questionText,
+          detailedAnswer: examQuestions.detailedAnswer,
+          questionAnalysis: examQuestions.questionAnalysis,
+          examPointReference: examQuestions.examPointReference,
+          year: examQuestions.year,
+          subjectId: examQuestions.subjectId,
+        })
+        .from(examQuestions)
+        .where(
+          and(
+            eq(examQuestions.questionType, 'essay'),
+            eq(examQuestions.status, 'approved'),
+            like(examQuestions.questionText, `%${keyword}%`)
+          )
+        )
+        .limit(2);
+
+      for (const row of rows) {
+        if (results.find(r => r.title.includes(`#${row.id}`))) continue;
+        if (!row.detailedAnswer) continue;
+
+        let content = `【申論題題目】\n${row.questionText}\n\n【標準參考答案】\n${row.detailedAnswer}`;
+        if (row.questionAnalysis) content += `\n\n【試題評析】\n${row.questionAnalysis.substring(0, 300)}`;
+        if (row.examPointReference) content += `\n\n【考點命中】\n${row.examPointReference}`;
+
+        results.push({
+          type: 'exam_question',
+          title: `申論題標準答案 #${row.id}（${row.year || ''}年）`,
+          content,
+          score: 0.9,
+        });
+
+        if (results.length >= maxResults) break;
+      }
+      if (results.length >= maxResults) break;
+    }
+  } catch (err) {
+    console.error('[unifiedRAG] 申論題標準答案搜尋失敗:', err);
+  }
+
+  return results.slice(0, maxResults);
+}
+
 // ==================== 主函數 ====================
 
 /**
@@ -429,7 +548,59 @@ export async function queryUnifiedRAG(
 
   const allSources: RAGSource[] = [];
 
-  // 並行搜尋三個來源
+  // 偵測是否為申論題批改模式
+  const isGradingMode = detectEssayGradingIntent(question);
+
+  if (isGradingMode) {
+    // 申論題批改模式：專門搜尋申論題標準答案
+    const essayQuestion = extractEssayQuestionFromInput(question);
+    const essayStandardSources = await searchEssayStandardAnswers(essayQuestion, 2);
+    allSources.push(...essayStandardSources);
+
+    // 同時也搜尋相關法條（申論題常涉及法條適用）
+    const lawSources = await searchLawArticlesForRAG(essayQuestion, 3);
+    allSources.push(...lawSources);
+
+    if (allSources.length === 0) {
+      // 找不到相關申論題，提供通用批改指引
+      const gradingGuideBlock = `\n\n【申論題批改模式】\n資料庫中未找到相同題目的標準答案。請依據以下原則進行批改：\n1. 論點完整性：是否涵蓋主要法律概念與構成要件\n2. 法條適用：是否正確引用相關法條\n3. 論述結構：是否有清晰的三段論述結構\n4. 實務應用：是否能將法律原則適用於具體事實`;
+      return {
+        contextBlock: gradingGuideBlock,
+        sources: [],
+        hasResults: true,
+        isGradingMode: true,
+      } as any;
+    }
+
+    const parts: string[] = [];
+    const essaySources = allSources.filter(s => s.title.includes('申論題'));
+    const lawSourcesFiltered = allSources.filter(s => s.type === 'law_article');
+
+    if (essaySources.length > 0) {
+      parts.push("【資料庫找到的相關申論題標準答案】");
+      for (const src of essaySources) {
+        parts.push(`▶ ${src.title}\n${src.content}`);
+      }
+    }
+    if (lawSourcesFiltered.length > 0) {
+      parts.push("\n【相關法條參考】");
+      for (const src of lawSourcesFiltered) {
+        parts.push(`▶ ${src.title}\n${src.content}`);
+      }
+    }
+
+    const gradingContextBlock = `\n\n【申論題批改模式】請依據以下資料，對照標準答案批改學生的作答，給出：①分數評估（满分 100 分）②已涵蓋的考點③缺少的考點④具體改進建議：\n\n${parts.join("\n\n")}`;
+
+    console.log(`[unifiedRAG] 申論批改模式：找到 ${essaySources.length} 筆標準答案，${lawSourcesFiltered.length} 筆法條`);
+
+    return {
+      contextBlock: gradingContextBlock,
+      sources: allSources,
+      hasResults: true,
+    };
+  }
+
+  // 一般模式：並行搜尋三個來源
   const [lawSources, examSources, knowledgeSources] = await Promise.all([
     includeLaw ? searchLawArticlesForRAG(question, maxLawResults) : Promise.resolve([]),
     includeExam ? searchExamQuestionsForRAG(question, maxExamResults) : Promise.resolve([]),
