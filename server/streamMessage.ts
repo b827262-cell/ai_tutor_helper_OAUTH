@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import { invokeLLMStream } from "./_core/llm-providers";
 import * as db from "./db";
 import { calcDaysSince, formatDaysSince } from "./utils/dateUtils";
+import { webSearch, formatSearchResultsForLLM } from "./webSearch";
 
 /**
  * Stream message endpoint for Server-Sent Events (SSE)
@@ -170,6 +171,7 @@ export async function streamMessageHandler(req: Request, res: Response) {
     // RAG: 統一查詢函數（六法法條 + 考題庫 + 知識庫向量）
     let ragContextBlock = "";
     let ragSources: Array<{ type: string; title: string }> = [];
+    let webSearchUsed = false;
     
     // 純文字問題才執行 RAG（圖片問題由快取系統處理）
     if (!hasImageAttachments) {
@@ -188,6 +190,22 @@ export async function streamMessageHandler(req: Request, res: Response) {
           ragContextBlock = ragResult.contextBlock;
           ragSources = ragResult.sources.map(s => ({ type: s.type, title: s.title }));
           console.log(`[streamMessage] RAG 命中：${ragResult.sources.length} 筆資料（法條 ${ragResult.sources.filter(s => s.type === 'law_article').length} 筆，考題 ${ragResult.sources.filter(s => s.type === 'exam_question').length} 筆，知識庫 ${ragResult.sources.filter(s => s.type === 'knowledge_chunk').length} 筆）`);
+        } else {
+          // 知識庫無結果，嘗試網路搜尋
+          console.log(`[streamMessage] RAG 無結果，嘗試網路搜尋："${content.slice(0, 80)}"`);
+          try {
+            const searchResponse = await webSearch(content, 5);
+            if (searchResponse && searchResponse.results.length > 0) {
+              ragContextBlock = "\n\n" + formatSearchResultsForLLM(searchResponse);
+              ragSources = [{ type: 'web_search', title: `網路搜尋（${searchResponse.engine}）` }];
+              webSearchUsed = true;
+              console.log(`[streamMessage] 網路搜尋成功（${searchResponse.engine}），${searchResponse.results.length} 筆結果`);
+            } else {
+              console.log(`[streamMessage] 網路搜尋無結果`);
+            }
+          } catch (searchError) {
+            console.warn(`[streamMessage] 網路搜尋失敗:`, searchError);
+          }
         }
       } catch (error) {
         console.error("[streamMessage] RAG 查詢失敗:", error);
@@ -413,14 +431,11 @@ export async function streamMessageHandler(req: Request, res: Response) {
         const sourceLabels = ragSources.map(s => {
           if (s.type === 'law_article') return `📜 ${s.title}`;
           if (s.type === 'exam_question') return `📝 ${s.title}`;
+          if (s.type === 'web_search') return `🌐 ${s.title}`;
           return `📚 ${s.title}`;
         });
-        res.write(`data: ${JSON.stringify({ sources: sourceLabels })}
-
-`);
-      }
-
-      // Send completion signal
+        res.write(`data: ${JSON.stringify({ sources: sourceLabels, webSearchUsed })}\n\n`);
+      }      // Send completion signal
       res.write(`data: [DONE]\n\n`);
       res.end();
 
