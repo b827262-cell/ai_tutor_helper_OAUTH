@@ -1,0 +1,40 @@
+{
+  "query": "SELECT id, userId, title, createdAt FROM conversations WHERE id >= 2820040 ORDER BY id LIMIT 20;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, userId, title, createdAt FROM conversations WHERE id >= 2820040 ORDER BY id LIMIT 20;",
+  "rows": [
+    {
+      "id": "2820040",
+      "userId": "6151610",
+      "title": "測試對話",
+      "createdAt": "2026-03-03 03:09:53"
+    },
+    {
+      "id": "2820044",
+      "userId": "6841095",
+      "title": "新對話",
+      "createdAt": "2026-03-03 03:28:39"
+    },
+    {
+      "id": "2820045",
+      "userId": "6841095",
+      "title": "兩岸青少年諮詢研究",
+      "createdAt": "2026-03-03 03:46:08"
+    },
+    {
+      "id": "2820053",
+      "userId": "1",
+      "title": "考古題請求",
+      "createdAt": "2026-03-03 05:21:21"
+    },
+    {
+      "id": "2820054",
+      "userId": "1",
+      "title": "詞義辨析練習",
+      "createdAt": "2026-03-03 05:26:01"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tuserId\ttitle\tcreatedAt\n2820040\t6151610\t測試對話\t2026-03-03 03:09:53\n2820044\t6841095\t新對話\t2026-03-03 03:28:39\n2820045\t6841095\t兩岸青少年諮詢研究\t2026-03-03 03:46:08\n2820053\t1\t考古題請求\t2026-03-03 05:21:21\n2820054\t1\t詞義辨析練習\t2026-03-03 05:26:01\n",
+  "stderr": "",
+  "execution_time_ms": 1476
+}

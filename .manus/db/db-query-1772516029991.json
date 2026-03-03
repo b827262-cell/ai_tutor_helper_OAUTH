@@ -1,0 +1,15 @@
+{
+  "query": "SELECT MAX(id), MIN(id), COUNT(*) FROM conversations;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT MAX(id), MIN(id), COUNT(*) FROM conversations;",
+  "rows": [
+    {
+      "MAX(id)": "2820054",
+      "MIN(id)": "150002",
+      "COUNT(*)": "103"
+    }
+  ],
+  "messages": [],
+  "stdout": "MAX(id)\tMIN(id)\tCOUNT(*)\n2820054\t150002\t103\n",
+  "stderr": "",
+  "execution_time_ms": 1495
+}
