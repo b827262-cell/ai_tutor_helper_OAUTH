@@ -940,6 +940,10 @@ export default function Chat() {
 
   // 發送訊息
   const handleSendMessage = async (customMessage?: string) => {
+    // 防重複：串流進行中不允許再次發送
+    if (isStreaming) {
+      return;
+    }
     // 如果有自訂訊息，直接使用；否則使用輸入框的內容
     const messageToSend = customMessage !== undefined ? customMessage : message;
     

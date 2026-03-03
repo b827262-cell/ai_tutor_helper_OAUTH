@@ -175,7 +175,17 @@ export async function streamMessageHandler(req: Request, res: Response) {
     
     // ==================== 第一層：課業相關性過濾（純文字問題，RAG 之前執行）====================
     // 圖片問題不做課業過濾（可能是考卷截圖），只對純文字問題過濾
-    if (!hasImageAttachments && !forceWebSearch) {
+    
+    // ===== 出題請求快速通過規則 =====
+    // 「出一題/考古題/繼續出題」等請求直接視為課業相關，跳過 LLM 分類和網路搜尋
+    const isQuestionRequest = /出一題|出題|考古題|繼續出題|再出一題|練習題|出選擇題/.test(content);
+    if (isQuestionRequest && !hasImageAttachments) {
+      console.log(`[streamMessage] 出題請求快速通過，跳過 LLM 分類和網路搜尋`);
+      // 設定分類結果：課業相關，不需要網路搜尋
+      (req as any)._classifyResult = { is_academic: true, need_web_search: false };
+    }
+    
+    if (!hasImageAttachments && !forceWebSearch && !isQuestionRequest) {
       // ===== 短訊息快速通過規則 =====
       // 單字母（A/B/C/D）、純數字、或 5 字元以內的短回答，直接視為課業相關（選擇題作答）
       // 避免新對話中無歷史上下文時誤判
