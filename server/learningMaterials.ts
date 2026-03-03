@@ -686,6 +686,133 @@ export const learningMaterialsRouter = router({
       });
     }
   }),
+
+  // 查詢向量化狀態（每個文件是否已有 knowledge_chunks）
+  getVectorizeStatus: protectedProcedure
+    .query(async ({ ctx }) => {
+      if (ctx.user.role !== 'admin' && ctx.user.role !== 'teacher') {
+        throw new TRPCError({ code: 'FORBIDDEN', message: '無權限查詢' });
+      }
+      const db = await getDb();
+      const allMaterials = await db.select({
+        id: learningMaterials.id,
+        title: learningMaterials.title,
+        category: learningMaterials.category,
+      }).from(learningMaterials);
+
+      // 查詢每個文件的 chunk 數量
+      const { knowledgeChunks } = await import('../drizzle/schema');
+      const statusList = await Promise.all(allMaterials.map(async (m) => {
+        const [countRow] = await db
+          .select({ cnt: sql<number>`COUNT(*)` })
+          .from(knowledgeChunks)
+          .where(eq(knowledgeChunks.documentId, `lm-${m.id}`));
+        const chunkCount = Number(countRow?.cnt || 0);
+        return {
+          id: m.id,
+          title: m.title,
+          category: m.category,
+          chunkCount,
+          isVectorized: chunkCount > 0,
+        };
+      }));
+      return { statusList };
+    }),
+
+  // 向量化單一學習資料（提取文字 → 切分 Chunks → 生成 Embedding → 存入 knowledge_chunks）
+  vectorizeMaterial: protectedProcedure
+    .input(z.object({
+      id: z.number(),
+      chunkSize: z.number().default(400),
+      chunkOverlap: z.number().default(50),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      if (ctx.user.role !== 'admin' && ctx.user.role !== 'teacher') {
+        throw new TRPCError({ code: 'FORBIDDEN', message: '只有管理者和教師可以執行向量化' });
+      }
+      const db = await getDb();
+      const [material] = await db.select().from(learningMaterials).where(eq(learningMaterials.id, input.id));
+      if (!material) throw new TRPCError({ code: 'NOT_FOUND', message: '找不到學習資料' });
+
+      // 取得文字內容（優先使用 fullText，否則從 PDF URL 提取）
+      let fullText = (material as any).fullText || '';
+      if (!fullText && material.fileUrl) {
+        try {
+          const pdfResponse = await fetch(material.fileUrl);
+          if (pdfResponse.ok) {
+            const pdfBuffer = Buffer.from(await pdfResponse.arrayBuffer());
+            const pdfParseModule = await import('pdf-parse');
+            const pdfData = await pdfParseModule.default(pdfBuffer);
+            fullText = pdfData.text;
+            // 更新 fullText 欄位
+            await db.update(learningMaterials).set({ fullText } as any).where(eq(learningMaterials.id, input.id));
+          }
+        } catch (err) {
+          console.error('[vectorize] PDF 文字提取失敗:', err);
+          throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'PDF 文字提取失敗，請確認檔案可存取（可能是掃描圖片 PDF）' });
+        }
+      }
+      if (!fullText || fullText.trim().length < 50) {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: '此文件沒有可提取的文字內容（可能是掃描圖片 PDF）' });
+      }
+
+      // 刪除此文件舊有的 knowledge_chunks（避免重複）
+      const { knowledgeChunks } = await import('../drizzle/schema');
+      await db.delete(knowledgeChunks).where(
+        and(
+          eq(knowledgeChunks.documentId, `lm-${input.id}`),
+          eq(knowledgeChunks.userId, ctx.user.id)
+        )
+      );
+
+      // 切分文字成 Chunks
+      const { chunkSize, chunkOverlap } = input;
+      const chunks: string[] = [];
+      const cleanText = fullText.replace(/\s+/g, ' ').trim();
+      let start = 0;
+      while (start < cleanText.length) {
+        const end = Math.min(start + chunkSize, cleanText.length);
+        const chunk = cleanText.slice(start, end).trim();
+        if (chunk.length > 20) chunks.push(chunk);
+        start += chunkSize - chunkOverlap;
+      }
+
+      // 生成 Embedding 並存入 knowledge_chunks
+      const { generateEmbedding } = await import('./embeddingHelper');
+      const batchId = `lm-${input.id}-${Date.now()}`;
+      const categoryLabel = material.category === 'lecture' ? '講義' : material.category === 'exam' ? '考題' : '教材';
+      let successCount = 0;
+
+      for (let i = 0; i < chunks.length; i++) {
+        try {
+          const embedding = await generateEmbedding(chunks[i]);
+          await db.insert(knowledgeChunks).values({
+            userId: ctx.user.id,
+            documentId: `lm-${input.id}`,
+            documentTitle: material.title,
+            documentType: 'learning_material',
+            chunkText: chunks[i],
+            chunkIndex: i,
+            chunkHash: Buffer.from(`${input.id}-${i}`).toString('base64').slice(0, 64),
+            embedding: JSON.stringify(embedding),
+            embeddingModel: 'text-embedding-3-small',
+            uploadBatchId: batchId,
+            category: categoryLabel,
+            tags: (material as any).subjectName || material.category || '',
+          } as any);
+          successCount++;
+        } catch (err) {
+          console.error(`[vectorize] Chunk ${i} embedding 失敗:`, err);
+        }
+      }
+
+      return {
+        success: true,
+        totalChunks: chunks.length,
+        successCount,
+        documentTitle: material.title,
+      };
+    }),
 });
 
 // ==================== 學習筆記管理 =====================

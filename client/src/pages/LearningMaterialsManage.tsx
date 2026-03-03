@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "sonner";
-import { Upload, Edit, Trash2, FileText, BookOpen, GraduationCap, FolderOpen } from "lucide-react";
+import { Upload, Edit, Trash2, FileText, BookOpen, GraduationCap, FolderOpen, Zap, CheckCircle2 } from "lucide-react";
 
 type Category = string; // 支援自訂分類
 
@@ -20,6 +20,7 @@ export default function LearningMaterialsManage() {
   const [isUploadDialogOpen, setIsUploadDialogOpen] = useState(false);
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
   const [selectedMaterials, setSelectedMaterials] = useState<Set<number>>(new Set());
+  const [vectorizingIds, setVectorizingIds] = useState<Set<number>>(new Set());
   
   // 上傳表單狀態
   const [uploadForm, setUploadForm] = useState({
@@ -40,6 +41,12 @@ export default function LearningMaterialsManage() {
 
   // 獲取所有分類
   const { data: categoriesData } = trpc.learningMaterials.getCategories.useQuery();
+
+  // 獲取向量化狀態
+  const { data: vectorizeStatusData, refetch: refetchVectorizeStatus } = trpc.learningMaterials.getVectorizeStatus.useQuery();
+  const vectorizeStatusMap = new Map(
+    vectorizeStatusData?.statusList.map(s => [s.id, s]) || []
+  );
 
   // 獲取學習資料列表
   const { data, isLoading, refetch } = trpc.learningMaterials.list.useQuery({
@@ -81,6 +88,25 @@ export default function LearningMaterialsManage() {
       toast.error(`刪除失敗：${error.message}`);
     },
   });
+
+  // 向量化 mutation
+  const vectorizeMutation = trpc.learningMaterials.vectorizeMaterial.useMutation({
+    onSuccess: (result, variables) => {
+      toast.success(`「${result.documentTitle}」向量化完成！共 ${result.successCount} 個片段已建立`);
+      setVectorizingIds(prev => { const s = new Set(prev); s.delete(variables.id); return s; });
+      refetchVectorizeStatus();
+    },
+    onError: (error, variables) => {
+      toast.error(`向量化失敗：${error.message}`);
+      setVectorizingIds(prev => { const s = new Set(prev); s.delete(variables.id); return s; });
+    },
+  });
+
+  // 處理向量化
+  const handleVectorize = (id: number) => {
+    setVectorizingIds(prev => new Set(prev).add(id));
+    vectorizeMutation.mutate({ id });
+  };
 
   // 批次刪除 mutation
   const batchDeleteMutation = trpc.learningMaterials.batchDelete.useMutation({
@@ -319,7 +345,25 @@ export default function LearningMaterialsManage() {
                   {new Date(material.createdAt).toLocaleDateString()}
                 </p>
               </div>
-              <div className="flex gap-2">
+              <div className="flex gap-2 items-center">
+                {/* 向量化狀態標識 */}
+                {vectorizeStatusMap.get(material.id)?.isVectorized ? (
+                  <span className="flex items-center gap-1 text-xs text-green-600 font-medium">
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    {vectorizeStatusMap.get(material.id)?.chunkCount} 片段
+                  </span>
+                ) : (
+                  <span className="text-xs text-muted-foreground">未向量化</span>
+                )}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => handleVectorize(material.id)}
+                  disabled={vectorizingIds.has(material.id)}
+                  title="向量化此文件（讓 AI 可以搜尋此教材）"
+                >
+                  <Zap className={`w-4 h-4 ${vectorizingIds.has(material.id) ? 'animate-pulse text-yellow-500' : 'text-blue-500'}`} />
+                </Button>
                 <Button variant="outline" size="sm" onClick={() => handleEdit(material)}>
                   <Edit className="w-4 h-4" />
                 </Button>
