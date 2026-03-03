@@ -1,0 +1,65 @@
+{
+  "query": "SELECT qb.id, qb.question, qb.category, qb.examYear, qb.examSchool, qb.examDepartment, qb.correctAnswer, kp.title as pdfTitle, kp.subject as pdfSubject FROM question_bank qb LEFT JOIN knowledge_base_pdfs kp ON qb.pdfId = kp.id WHERE qb.status = 'approved' LIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT qb.id, qb.question, qb.category, qb.examYear, qb.examSchool, qb.examDepartment, qb.correctAnswer, kp.title as pdfTitle, kp.subject as pdfSubject FROM question_bank qb LEFT JOIN knowledge_base_pdfs kp ON qb.pdfId = kp.id WHERE qb.status = 'approved' LIMIT 5;",
+  "rows": [
+    {
+      "id": "90001",
+      "question": "下列何者不屬於公民參與的方式？（測試編輯）",
+      "category": "other",
+      "examYear": "NULL",
+      "examSchool": "NULL",
+      "examDepartment": "NULL",
+      "correctAnswer": "C",
+      "pdfTitle": "NULL",
+      "pdfSubject": "NULL"
+    },
+    {
+      "id": "90002",
+      "question": "我國憲法規定，中華民國主權屬於何者？",
+      "category": "other",
+      "examYear": "NULL",
+      "examSchool": "NULL",
+      "examDepartment": "NULL",
+      "correctAnswer": "C",
+      "pdfTitle": "NULL",
+      "pdfSubject": "NULL"
+    },
+    {
+      "id": "90003",
+      "question": "請說明民主政治中「權力分立」的重要性。",
+      "category": "other",
+      "examYear": "NULL",
+      "examSchool": "NULL",
+      "examDepartment": "NULL",
+      "correctAnswer": "NULL",
+      "pdfTitle": "NULL",
+      "pdfSubject": "NULL"
+    },
+    {
+      "id": "90004",
+      "question": "下列何者屬於我國中央政府的組織？",
+      "category": "other",
+      "examYear": "NULL",
+      "examSchool": "NULL",
+      "examDepartment": "NULL",
+      "correctAnswer": "B",
+      "pdfTitle": "NULL",
+      "pdfSubject": "NULL"
+    },
+    {
+      "id": "90005",
+      "question": "何謂「法治」？請簡要說明。",
+      "category": "other",
+      "examYear": "NULL",
+      "examSchool": "NULL",
+      "examDepartment": "NULL",
+      "correctAnswer": "依法行政，人人平等，法律至上",
+      "pdfTitle": "NULL",
+      "pdfSubject": "NULL"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tquestion\tcategory\texamYear\texamSchool\texamDepartment\tcorrectAnswer\tpdfTitle\tpdfSubject\n90001\t下列何者不屬於公民參與的方式？（測試編輯）\tother\tNULL\tNULL\tNULL\tC\tNULL\tNULL\n90002\t我國憲法規定，中華民國主權屬於何者？\tother\tNULL\tNULL\tNULL\tC\tNULL\tNULL\n90003\t請說明民主政治中「權力分立」的重要性。\tother\tNULL\tNULL\tNULL\tNULL\tNULL\tNULL\n90004\t下列何者屬於我國中央政府的組織？\tother\tNULL\tNULL\tNULL\tB\tNULL\tNULL\n90005\t何謂「法治」？請簡要說明。\tother\tNULL\tNULL\tNULL\t依法行政，人人平等，法律至上\tNULL\tNULL\n",
+  "stderr": "",
+  "execution_time_ms": 1525
+}

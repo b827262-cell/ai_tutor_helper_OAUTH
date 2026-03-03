@@ -1,0 +1,60 @@
+{
+  "query": "SELECT id, question, category, examYear, examSchool, examDepartment, correctAnswer, status FROM question_bank WHERE status = 'approved' LIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, question, category, examYear, examSchool, examDepartment, correctAnswer, status FROM question_bank WHERE status = 'approved' LIMIT 5;",
+  "rows": [
+    {
+      "id": "90001",
+      "question": "下列何者不屬於公民參與的方式？（測試編輯）",
+      "category": "other",
+      "examYear": "NULL",
+      "examSchool": "NULL",
+      "examDepartment": "NULL",
+      "correctAnswer": "C",
+      "status": "approved"
+    },
+    {
+      "id": "90002",
+      "question": "我國憲法規定，中華民國主權屬於何者？",
+      "category": "other",
+      "examYear": "NULL",
+      "examSchool": "NULL",
+      "examDepartment": "NULL",
+      "correctAnswer": "C",
+      "status": "approved"
+    },
+    {
+      "id": "90003",
+      "question": "請說明民主政治中「權力分立」的重要性。",
+      "category": "other",
+      "examYear": "NULL",
+      "examSchool": "NULL",
+      "examDepartment": "NULL",
+      "correctAnswer": "NULL",
+      "status": "approved"
+    },
+    {
+      "id": "90004",
+      "question": "下列何者屬於我國中央政府的組織？",
+      "category": "other",
+      "examYear": "NULL",
+      "examSchool": "NULL",
+      "examDepartment": "NULL",
+      "correctAnswer": "B",
+      "status": "approved"
+    },
+    {
+      "id": "90005",
+      "question": "何謂「法治」？請簡要說明。",
+      "category": "other",
+      "examYear": "NULL",
+      "examSchool": "NULL",
+      "examDepartment": "NULL",
+      "correctAnswer": "依法行政，人人平等，法律至上",
+      "status": "approved"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tquestion\tcategory\texamYear\texamSchool\texamDepartment\tcorrectAnswer\tstatus\n90001\t下列何者不屬於公民參與的方式？（測試編輯）\tother\tNULL\tNULL\tNULL\tC\tapproved\n90002\t我國憲法規定，中華民國主權屬於何者？\tother\tNULL\tNULL\tNULL\tC\tapproved\n90003\t請說明民主政治中「權力分立」的重要性。\tother\tNULL\tNULL\tNULL\tNULL\tapproved\n90004\t下列何者屬於我國中央政府的組織？\tother\tNULL\tNULL\tNULL\tB\tapproved\n90005\t何謂「法治」？請簡要說明。\tother\tNULL\tNULL\tNULL\t依法行政，人人平等，法律至上\tapproved\n",
+  "stderr": "",
+  "execution_time_ms": 1593
+}

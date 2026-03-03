@@ -1,0 +1,373 @@
+{
+  "query": "SHOW TABLES LIKE '%question%'; SHOW TABLES LIKE '%exam%'; SHOW TABLES;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SHOW TABLES LIKE '%question%'; SHOW TABLES LIKE '%exam%'; SHOW TABLES;",
+  "rows": [
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "exam_questions"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "ibrain_questions"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "practice_exam_questions"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "question_attempts"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "question_bank"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "question_bank_history"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "question_groups"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "question_images"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "question_learning_conversations"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "question_references"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "quiz_wrong_questions"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "student_questions"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "user_question_stats"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "wrong_questions"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%exam%)"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "exam_categories"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "exam_download_history"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "exam_purchases"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "exam_questions"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "exam_subjects"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "gaodian_exams"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "graduate_exam_downloads"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "graduate_exams"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "past_exam_papers"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "practice_exam_questions"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "practice_exams"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "Tables_in_hA3j4EwQxarQLg5a4HQRR2"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "__drizzle_migrations"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "announcement_reads"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "announcements"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "api_key_usage_logs"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "api_keys"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "banners"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "batch_extract_logs"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "books"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "cloud_knowledge_base_config"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "conversation_files"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "conversation_tags"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "conversations"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "courses"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "credit_transactions"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "essay_gradings"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "essay_submissions"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "exam_categories"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "exam_download_history"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "exam_purchases"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "exam_questions"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "exam_subjects"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "external_resources"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "external_search_buttons"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "extraction_logs"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "faq_feedback"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "faqs"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "feedback"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "gaodian_exams"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "gaodian_pdf_links_cache"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "graduate_exam_downloads"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "graduate_exams"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "graduate_pdf_links_cache"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "graduate_school_favorites"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "graduate_schools"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "ibrain_packages"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "ibrain_questions"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "knowledge_base_categories"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "knowledge_base_pages"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "knowledge_base_pdfs"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "knowledge_chunks"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "knowledge_learning_messages"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "knowledge_learning_sessions"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "knowledge_upload_history"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "law_articles"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "law_bookmarks"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "law_quiz_mistakes"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "learning_conversations"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "learning_materials"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "learning_outlines"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "learning_progress"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "lecture_teacher_subjects"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "lecture_teachers"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "material_contents"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "material_conversations"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "messages"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "past_exam_papers"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "pdf_categories"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "point_transactions"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "practice_answers"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "practice_exam_questions"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "practice_exams"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "practice_records"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "qa_cache"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "qa_records"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "question_attempts"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "question_bank"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "question_bank_history"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "question_groups"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "question_images"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "question_learning_conversations"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "question_references"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "quiz_cache"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "quiz_history"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "quiz_wrong_questions"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "recommendation_logs"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "saved_answers"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "standard_answers"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "student_behavior_alerts"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "student_learning_sessions"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "student_questions"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "study_sessions"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "subject_categories"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "subjects"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "system_settings"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "tags"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "teacher_materials"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "teachers"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "user_points"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "user_practice_history"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "user_question_stats"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "user_usage_stats"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "users"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "web_search_logs"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)": "wrong_questions"
+    }
+  ],
+  "messages": [],
+  "stdout": "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%question%)\nexam_questions\nibrain_questions\npractice_exam_questions\nquestion_attempts\nquestion_bank\nquestion_bank_history\nquestion_groups\nquestion_images\nquestion_learning_conversations\nquestion_references\nquiz_wrong_questions\nstudent_questions\nuser_question_stats\nwrong_questions\nTables_in_hA3j4EwQxarQLg5a4HQRR2 (%exam%)\nexam_categories\nexam_download_history\nexam_purchases\nexam_questions\nexam_subjects\ngaodian_exams\ngraduate_exam_downloads\ngraduate_exams\npast_exam_papers\npractice_exam_questions\npractice_exams\nTables_in_hA3j4EwQxarQLg5a4HQRR2\n__drizzle_migrations\nannouncement_reads\nannouncements\napi_key_usage_logs\napi_keys\nbanners\nbatch_extract_logs\nbooks\ncloud_knowledge_base_config\nconversation_files\nconversation_tags\nconversations\ncourses\ncredit_transactions\nessay_gradings\nessay_submissions\nexam_categories\nexam_download_history\nexam_purchases\nexam_questions\nexam_subjects\nexternal_resources\nexternal_search_buttons\nextraction_logs\nfaq_feedback\nfaqs\nfeedback\ngaodian_exams\ngaodian_pdf_links_cache\ngraduate_exam_downloads\ngraduate_exams\ngraduate_pdf_links_cache\ngraduate_school_favorites\ngraduate_schools\nibrain_packages\nibrain_questions\nknowledge_base_categories\nknowledge_base_pages\nknowledge_base_pdfs\nknowledge_chunks\nknowledge_learning_messages\nknowledge_learning_sessions\nknowledge_upload_history\nlaw_articles\nlaw_bookmarks\nlaw_quiz_mistakes\nlearning_conversations\nlearning_materials\nlearning_outlines\nlearning_progress\nlecture_teacher_subjects\nlecture_teachers\nmaterial_contents\nmaterial_conversations\nmessages\npast_exam_papers\npdf_categories\npoint_transactions\npractice_answers\npractice_exam_questions\npractice_exams\npractice_records\nqa_cache\nqa_records\nquestion_attempts\nquestion_bank\nquestion_bank_history\nquestion_groups\nquestion_images\nquestion_learning_conversations\nquestion_references\nquiz_cache\nquiz_history\nquiz_wrong_questions\nrecommendation_logs\nsaved_answers\nstandard_answers\nstudent_behavior_alerts\nstudent_learning_sessions\nstudent_questions\nstudy_sessions\nsubject_categories\nsubjects\nsystem_settings\ntags\nteacher_materials\nteachers\nuser_points\nuser_practice_history\nuser_question_stats\nuser_usage_stats\nusers\nweb_search_logs\nwrong_questions\n",
+  "stderr": "",
+  "execution_time_ms": 2257
+}

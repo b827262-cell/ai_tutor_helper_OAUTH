@@ -68,6 +68,11 @@ function detectChoiceQuestion(content: string): boolean {
   return matchCount >= 3;
 }
 
+// 偵測是否為複選題（訊息中含有「複選」、「多選」、「選出所有」等關鍵字）
+function detectMultipleChoice(content: string): boolean {
+  return /複選|多選|選出所有|以下.*哪些|下列.*哪些|可以選|可選擇多|選擇所有|choose all|select all/i.test(content);
+}
+
 export default function Chat() {
   const { user } = useAuth();
   const [location, setLocation] = useLocation();
@@ -1453,18 +1458,31 @@ export default function Chat() {
                            !isStreaming &&
                            messagesQuery.data &&
                            msg.id === messagesQuery.data[messagesQuery.data.length - 1]?.id &&
-                           detectChoiceQuestion(msg.content) && (
+                           detectChoiceQuestion(msg.content) && (() => {
+                            const isMultiple = detectMultipleChoice(msg.content);
+                            return (
                             <div className="mt-2 flex flex-col gap-2">
+                              <p className="text-xs font-semibold text-primary">
+                                {isMultiple ? '【複選題】可選多項，選好後點「送出答案」' : '【單選題】點選項直接作答'}
+                              </p>
                               <div className="flex flex-wrap gap-2">
                                 {['A', 'B', 'C', 'D'].map((opt) => (
                                   <button
                                     key={opt}
+                                    disabled={isStreaming}
                                     onClick={() => {
-                                      setSelectedChoices(prev =>
-                                        prev.includes(opt)
-                                          ? prev.filter(o => o !== opt)
-                                          : [...prev, opt].sort()
-                                      );
+                                      if (isMultiple) {
+                                        // 複選題：切換選取狀態
+                                        setSelectedChoices(prev =>
+                                          prev.includes(opt)
+                                            ? prev.filter(o => o !== opt)
+                                            : [...prev, opt].sort()
+                                        );
+                                      } else {
+                                        // 單選題：直接送出，不經過 state
+                                        setSelectedChoices([]);
+                                        handleSendMessage(opt);
+                                      }
                                     }}
                                     className={`w-10 h-10 rounded-full font-bold text-sm border-2 transition-all ${
                                       selectedChoices.includes(opt)
@@ -1475,8 +1493,9 @@ export default function Chat() {
                                     {opt}
                                   </button>
                                 ))}
-                                {selectedChoices.length > 0 && (
+                                {isMultiple && selectedChoices.length > 0 && (
                                   <button
+                                    disabled={isStreaming}
                                     onClick={() => {
                                       const answer = selectedChoices.join('');
                                       setSelectedChoices([]);
@@ -1488,9 +1507,9 @@ export default function Chat() {
                                   </button>
                                 )}
                               </div>
-                              <p className="text-xs text-muted-foreground">可多選，選好後點「送出答案」</p>
                             </div>
-                          )}
+                            );
+                          })()}
                         </div>
                       </div>
                     ))}

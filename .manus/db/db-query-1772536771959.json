@@ -1,0 +1,100 @@
+{
+  "query": "SELECT id, title, category, subject FROM knowledge_base_pdfs ORDER BY createdAt DESC LIMIT 15;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, title, category, subject FROM knowledge_base_pdfs ORDER BY createdAt DESC LIMIT 15;",
+  "rows": [
+    {
+      "id": "930010",
+      "title": "測試考題 PDF 4",
+      "category": "測試分類",
+      "subject": "NULL"
+    },
+    {
+      "id": "930009",
+      "title": "測試考題 PDF 3",
+      "category": "測試分類",
+      "subject": "NULL"
+    },
+    {
+      "id": "930007",
+      "title": "測試考題 PDF",
+      "category": "測試分類",
+      "subject": "NULL"
+    },
+    {
+      "id": "930004",
+      "title": "測試考題 PDF 4",
+      "category": "測試分類",
+      "subject": "NULL"
+    },
+    {
+      "id": "930003",
+      "title": "測試考題 PDF 3",
+      "category": "測試分類",
+      "subject": "NULL"
+    },
+    {
+      "id": "930001",
+      "title": "測試考題 PDF",
+      "category": "測試分類",
+      "subject": "NULL"
+    },
+    {
+      "id": "900003",
+      "title": "測試考題 PDF 3",
+      "category": "測試分類",
+      "subject": "NULL"
+    },
+    {
+      "id": "900004",
+      "title": "測試考題 PDF 4",
+      "category": "測試分類",
+      "subject": "NULL"
+    },
+    {
+      "id": "900001",
+      "title": "測試考題 PDF",
+      "category": "測試分類",
+      "subject": "NULL"
+    },
+    {
+      "id": "870004",
+      "title": "測試考題 PDF 4",
+      "category": "測試分類",
+      "subject": "NULL"
+    },
+    {
+      "id": "870003",
+      "title": "測試考題 PDF 3",
+      "category": "測試分類",
+      "subject": "NULL"
+    },
+    {
+      "id": "870001",
+      "title": "測試考題 PDF",
+      "category": "測試分類",
+      "subject": "NULL"
+    },
+    {
+      "id": "840003",
+      "title": "測試考題 PDF 3",
+      "category": "測試分類",
+      "subject": "NULL"
+    },
+    {
+      "id": "840004",
+      "title": "測試考題 PDF 4",
+      "category": "測試分類",
+      "subject": "NULL"
+    },
+    {
+      "id": "840001",
+      "title": "測試考題 PDF",
+      "category": "測試分類",
+      "subject": "NULL"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttitle\tcategory\tsubject\n930010\t測試考題 PDF 4\t測試分類\tNULL\n930009\t測試考題 PDF 3\t測試分類\tNULL\n930007\t測試考題 PDF\t測試分類\tNULL\n930004\t測試考題 PDF 4\t測試分類\tNULL\n930003\t測試考題 PDF 3\t測試分類\tNULL\n930001\t測試考題 PDF\t測試分類\tNULL\n900003\t測試考題 PDF 3\t測試分類\tNULL\n900004\t測試考題 PDF 4\t測試分類\tNULL\n900001\t測試考題 PDF\t測試分類\tNULL\n870004\t測試考題 PDF 4\t測試分類\tNULL\n870003\t測試考題 PDF 3\t測試分類\tNULL\n870001\t測試考題 PDF\t測試分類\tNULL\n840003\t測試考題 PDF 3\t測試分類\tNULL\n840004\t測試考題 PDF 4\t測試分類\tNULL\n840001\t測試考題 PDF\t測試分類\tNULL\n",
+  "stderr": "",
+  "execution_time_ms": 1533
+}
