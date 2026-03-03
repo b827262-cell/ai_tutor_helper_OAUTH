@@ -1681,12 +1681,12 @@ export default function Chat() {
                     hasMessages ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
                   }`}
                 >
-                  <option value="sister_kind">👩‍🎓 學姊（親切）</option>
-                  <option value="sister_strict">👩‍🎓 學姊（嚴格）</option>
-                  <option value="sister_funny">👩‍🎓 學姊（幽默）</option>
-                  <option value="brother_kind">🎓 學長（親切）</option>
-                  <option value="brother_strict">🎓 學長（嚴格）</option>
-                  <option value="brother_funny">🎓 學長（幽默）</option>
+                  <option value="sister_kind">👩‍🎓 親切學姊</option>
+                  <option value="sister_strict">👩‍🎓 嚴格學姊</option>
+                  <option value="sister_funny">👩‍🎓 幽默學姊</option>
+                  <option value="brother_kind">🎓 親切學長</option>
+                  <option value="brother_strict">🎓 嚴格學長</option>
+                  <option value="brother_funny">🎓 幽默學長</option>
                 </select>
                 {hasMessages && (
                   <>

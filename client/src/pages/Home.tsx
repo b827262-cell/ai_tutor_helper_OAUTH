@@ -66,7 +66,7 @@ const TUTORS: {
 }[] = [
   {
     style: 'brother_kind',
-    name: '學長（親切）',
+    name: '親切學長',
     tag: '🎓',
     desc: '耐心解說，循序漸進',
     avatar: 'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/new_brother_kind_ce1ec807.png',
@@ -74,7 +74,7 @@ const TUTORS: {
   },
   {
     style: 'brother_strict',
-    name: '學長（嚴格）',
+    name: '嚴格學長',
     tag: '🎓',
     desc: '要求精確，邏輯嚴謹',
     avatar: 'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/new_brother_strict_635ef3e4.png',
@@ -82,7 +82,7 @@ const TUTORS: {
   },
   {
     style: 'brother_funny',
-    name: '學長（幽默）',
+    name: '幽默學長',
     tag: '🎓',
     desc: '輕鬆有趣，記憶深刻',
     avatar: 'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/new_brother_funny_f92b620d.png',
@@ -90,7 +90,7 @@ const TUTORS: {
   },
   {
     style: 'sister_kind',
-    name: '學姊（親切）',
+    name: '親切學姊',
     tag: '👩‍🎓',
     desc: '溫柔鼓勵，貼心引導',
     avatar: 'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/sister_kind_nobg_dc89bc41.png',
@@ -98,7 +98,7 @@ const TUTORS: {
   },
   {
     style: 'sister_strict',
-    name: '學姊（嚴格）',
+    name: '嚴格學姊',
     tag: '👩‍🎓',
     desc: '不接受模糊，追求完美',
     avatar: 'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/new_sister_strict_8db6e4b1.png',
@@ -106,7 +106,7 @@ const TUTORS: {
   },
   {
     style: 'sister_funny',
-    name: '學姊（幽默）',
+    name: '幽默學姊',
     tag: '👩‍🎓',
     desc: '活潑生動，學習不無聊',
     avatar: 'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/new_sister_funny_200f415a.png',
