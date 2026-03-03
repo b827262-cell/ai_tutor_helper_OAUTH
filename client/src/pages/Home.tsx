@@ -186,7 +186,7 @@ export default function Home() {
         <div className="max-w-3xl mx-auto mb-8">
 
           {/* 學長排（上） */}
-          <div className="grid grid-cols-3 gap-3 mb-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-3">
             {brothers.map((tutor) => (
               <TutorCard
                 key={tutor.style}
@@ -199,7 +199,7 @@ export default function Home() {
           </div>
 
           {/* 學姊排（下） */}
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
             {sisters.map((tutor) => (
               <TutorCard
                 key={tutor.style}
