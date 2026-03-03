@@ -77,6 +77,59 @@ function detectMultipleChoice(content: string): boolean {
   return /複選|多選|選出所有|以下.*哪些|下列.*哪些|可以選|可選擇多|選擇所有|choose all|select all/i.test(content);
 }
 
+// 偵測是否為「閒聊/問候/引導性」回答（不含實質知識解說，不顯示引導快捷鍵）
+function isSmallTalkReply(content: string): boolean {
+  // 字數太短（< 50字）通常是問候或引導
+  if (content.replace(/\s/g, '').length < 50) return true;
+  // 含有邀請提問的句型，且沒有解釋性內容
+  const invitePatterns = /你有什麼.*想問|有什麼.*問題|儘管提出來|隨時可以問|有問題.*告訴我|什麼問題都可以|歡迎提問|請問吧|說說看|告訴我你想/i;
+  const hasSubstance = /定義|原因|因為|所以|例如|舉例|根據|法條|條文|規定|理論|概念|分析|解釋|說明|包含|分為|分成|步驟|方法|重點|考點/i;
+  if (invitePatterns.test(content) && !hasSubstance.test(content)) return true;
+  return false;
+}
+
+// 根據 AI 最後回答的內容，動態產生對應的引導快捷鍵
+function getContextualQuickActions(content: string): { label: string; msg: string }[] {
+  // 情境1：解析選擇題答案（答對/答錯）
+  const isAnswerFeedback = /你答對|你答錯|答對了|答錯了|正確答案是|解析給你|解析如下|詳細解析|不對喔|你選了\(|你選擇了/i.test(content);
+  if (isAnswerFeedback) {
+    return [
+      { label: '再出一題 ➡️', msg: '請再出一題這個主題的選擇題考古題' },
+      { label: '這個考點還有什麼？', msg: '關於剛才這個考點，還有哪些常考的延伸題型？' },
+      { label: '幫我整理考點', msg: '幫我整理剛才這個主題的核心考點和記憶技巧' },
+    ];
+  }
+
+  // 情境2：比較兩個概念
+  const isComparison = /vs|差別|比較|區別|不同之處|差異|對比|相較/i.test(content);
+  if (isComparison) {
+    return [
+      { label: '幫我做個比較表', msg: '關於剛才比較的概念，能幫我做一個簡單的比較表格嗎？' },
+      { label: '哪個比較常考？', msg: '剛才比較的這兩個概念，哪個在考試中比較常考？有什麼常見的考法？' },
+      { label: '出一題練習', msg: '請出一題關於剛才比較概念的選擇題考古題讓我練習' },
+    ];
+  }
+
+  // 情境3：法條/條文
+  const isLawArticle = /第[\d一二三四五六七八九十百]+條|法條|民法|刑法|行政法|憲法|法律規定|條文|立法|修法/i.test(content);
+  if (isLawArticle) {
+    return [
+      { label: '這條怎麼記？', msg: '關於剛才的法條，有什麼好記的方法或口訣嗎？' },
+      { label: '實務上怎麼用？', msg: '剛才的法條在實務上有哪些常見的應用情境？' },
+      { label: '出一題練習', msg: '請出一題關於剛才法條的選擇題考古題讓我練習' },
+      { label: '還有相關法條嗎？', msg: '還有哪些相關的法條或例外規定需要一起記？' },
+    ];
+  }
+
+  // 情境4：預設（解釋概念/理論）
+  return [
+    { label: '聽得懂嗎？', msg: '關於剛才的解說，聽得懂嗎？需要我再解釋一次嗎？' },
+    { label: '舉個例子', msg: '關於剛才說的內容，能舉一個具體的例子幫我理解嗎？' },
+    { label: '這個會考嗎？', msg: '剛才這個主題的考試重點和常考題型是什麼？' },
+    { label: '出一題練習', msg: '請出一題剛才這個主題的選擇題考古題讓我練習' },
+  ];
+}
+
 export default function Chat() {
   const { user } = useAuth();
   const [location, setLocation] = useLocation();
@@ -1541,35 +1594,33 @@ export default function Chat() {
                             </div>
                             );
                           })()}
-                          {/* 引導快捷鍵：在最後一則 AI 回答下方顯示（選擇題作答按鈕已顯示時不重複） */}
+                          {/* 引導快捷鍵：根據 AI 回答內容動態調整，閒聊/問候型回答不顯示 */}
                           {msg.role === "assistant" &&
                            !isStreaming &&
                            messagesQuery.data &&
                            msg.id === messagesQuery.data[messagesQuery.data.length - 1]?.id &&
-                           !detectChoiceQuestion(msg.content) && (
-                            <div className="mt-3">
-                              <p className="text-xs text-muted-foreground mb-2 flex items-center gap-1">
-                                <span>💡</span> 引導
-                              </p>
-                              <div className="flex flex-wrap gap-2">
-                                {[
-                                  { label: '聽得懂嗎？', msg: '聽得懂嗎？需要我再解釋一次嗎？' },
-                                  { label: '需要舉個例子嗎？', msg: '需要舉個具體的例子幫我理解嗎？' },
-                                  { label: '要我出個小測驗嗎？', msg: '要出一題這個主題的選擇題考古題讓我練習嗎？' },
-                                  { label: '這個考試會考嗎？', msg: '這個主題的考試重點和常考題型是什麼？' },
-                                  { label: '還有什麼要注意的？', msg: '這個主題還有哪些相關的重要概念或容易混淆的地方需要注意？' },
-                                ].map(({ label, msg: quickMsg }) => (
-                                  <button
-                                    key={label}
-                                    onClick={() => handleSendMessage(quickMsg)}
-                                    className="px-3 h-8 rounded-full bg-muted text-muted-foreground border border-border text-xs font-medium hover:bg-primary/10 hover:text-primary hover:border-primary/40 transition-all"
-                                  >
-                                    {label}
-                                  </button>
-                                ))}
+                           !detectChoiceQuestion(msg.content) &&
+                           !isSmallTalkReply(msg.content) && (() => {
+                            const actions = getContextualQuickActions(msg.content);
+                            return (
+                              <div className="mt-3">
+                                <p className="text-xs text-muted-foreground mb-2 flex items-center gap-1">
+                                  <span>💡</span> 引導
+                                </p>
+                                <div className="flex flex-wrap gap-2">
+                                  {actions.map(({ label, msg: quickMsg }) => (
+                                    <button
+                                      key={label}
+                                      onClick={() => handleSendMessage(quickMsg)}
+                                      className="px-3 h-8 rounded-full bg-muted text-muted-foreground border border-border text-xs font-medium hover:bg-primary/10 hover:text-primary hover:border-primary/40 transition-all"
+                                    >
+                                      {label}
+                                    </button>
+                                  ))}
+                                </div>
                               </div>
-                            </div>
-                          )}
+                            );
+                          })()}
                         </div>
                       </div>
                     ))}
