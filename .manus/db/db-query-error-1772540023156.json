@@ -1,0 +1,8 @@
+{
+  "query": "SELECT id, question_content, option_a, option_b, option_c, option_d, correct_answer, explanation, exam_year, exam_school, exam_department, category, status, pdf_id FROM question_bank WHERE status = 'approved' LIMIT 3;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, question_content, option_a, option_b, option_c, option_d, correct_answer, explanation, exam_year, exam_school, exam_department, category, status, pdf_id FROM question_bank WHERE status = 'approved' LIMIT 3;",
+  "returncode": 1,
+  "logs": [
+    "ERROR 1054 (42S22) at line 1: Unknown column 'question_content' in 'field list'"
+  ]
+}

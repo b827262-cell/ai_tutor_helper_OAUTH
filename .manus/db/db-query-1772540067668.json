@@ -1,0 +1,43 @@
+{
+  "query": "SELECT id, LEFT(question, 80) as question_preview, correctAnswer, examYear, examSchool, examDepartment, category, status, pdfId FROM question_bank WHERE status = 'approved' LIMIT 3;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, LEFT(question, 80) as question_preview, correctAnswer, examYear, examSchool, examDepartment, category, status, pdfId FROM question_bank WHERE status = 'approved' LIMIT 3;",
+  "rows": [
+    {
+      "id": "90001",
+      "question_preview": "下列何者不屬於公民參與的方式？（測試編輯）",
+      "correctAnswer": "C",
+      "examYear": "NULL",
+      "examSchool": "NULL",
+      "examDepartment": "NULL",
+      "category": "other",
+      "status": "approved",
+      "pdfId": "360001"
+    },
+    {
+      "id": "90002",
+      "question_preview": "我國憲法規定，中華民國主權屬於何者？",
+      "correctAnswer": "C",
+      "examYear": "NULL",
+      "examSchool": "NULL",
+      "examDepartment": "NULL",
+      "category": "other",
+      "status": "approved",
+      "pdfId": "360001"
+    },
+    {
+      "id": "90003",
+      "question_preview": "請說明民主政治中「權力分立」的重要性。",
+      "correctAnswer": "NULL",
+      "examYear": "NULL",
+      "examSchool": "NULL",
+      "examDepartment": "NULL",
+      "category": "other",
+      "status": "approved",
+      "pdfId": "360001"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tquestion_preview\tcorrectAnswer\texamYear\texamSchool\texamDepartment\tcategory\tstatus\tpdfId\n90001\t下列何者不屬於公民參與的方式？（測試編輯）\tC\tNULL\tNULL\tNULL\tother\tapproved\t360001\n90002\t我國憲法規定，中華民國主權屬於何者？\tC\tNULL\tNULL\tNULL\tother\tapproved\t360001\n90003\t請說明民主政治中「權力分立」的重要性。\tNULL\tNULL\tNULL\tNULL\tother\tapproved\t360001\n",
+  "stderr": "",
+  "execution_time_ms": 1594
+}

@@ -2420,8 +2420,30 @@ export async function getRandomQuestions(filters: {
     query = query.where(and(...conditions)) as any;
   }
 
-  // 隨機排序並限制數量
-  const results = await query.orderBy(sql`RAND()`).limit(filters.count);
+  // 隨機排序並限制數量，同時 JOIN knowledge_base_pdfs 取得 pdf_title
+  const results = await db
+    .select({
+      id: questionBank.id,
+      question: questionBank.question,
+      type: questionBank.type,
+      options: questionBank.options,
+      correctAnswer: questionBank.correctAnswer,
+      explanation: questionBank.explanation,
+      category: questionBank.category,
+      difficulty: questionBank.difficulty,
+      examYear: questionBank.examYear,
+      examSchool: questionBank.examSchool,
+      examDepartment: questionBank.examDepartment,
+      pdfId: questionBank.pdfId,
+      pdfTitle: knowledgeBasePdfs.title,
+      hasImages: questionBank.hasImages,
+      groupStem: questionBank.groupStem,
+    })
+    .from(questionBank)
+    .leftJoin(knowledgeBasePdfs, eq(questionBank.pdfId, knowledgeBasePdfs.id))
+    .where(and(...conditions))
+    .orderBy(sql`RAND()`)
+    .limit(filters.count);
   return results;
 }
 

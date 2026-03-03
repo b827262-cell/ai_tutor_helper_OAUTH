@@ -202,6 +202,13 @@ export default function Chat() {
   const [knowledgeSources, setKnowledgeSources] = useState<string[]>([]); // RAG 來源標籤（六法法條/考題/知識庫）
   const [isUserAtBottom, setIsUserAtBottom] = useState(true); // 用戶是否在底部
   const [selectedChoices, setSelectedChoices] = useState<string[]>([]); // 選擇題已選項目
+  // 題庫題目來源標籤（顯示在 AI 出題訊息下方）
+  const [currentQuestionSource, setCurrentQuestionSource] = useState<string | null>(null);
+  // 本次練習答題統計
+  const [sessionStats, setSessionStats] = useState({ total: 0, correct: 0 });
+  // 偵測 AI 解析訊息（含答對/答錯關鍵字），用於顯示「繼續出題」按鈕
+  const isAnswerFeedback = (content: string) =>
+    /你答對|你答錯|答對了|答錯了|正確答案是|解析給你|解析如下|詳細解析|非常棒|加油|繼續加油|對了！|不對喔|你選了\(|你選擇了/i.test(content);
   const [multiQuestionDialog, setMultiQuestionDialog] = useState<{
     open: boolean;
     questionCount: number;
@@ -898,6 +905,17 @@ export default function Chat() {
               if (parsed.sources) {
                 setKnowledgeSources(parsed.sources);
               }
+              // 題庫題目來源標籤
+              if (parsed.questionSource) {
+                setCurrentQuestionSource(parsed.questionSource);
+              }
+              // 答題統計：收到 isCorrect 時更新統計
+              if (parsed.isCorrect !== undefined) {
+                setSessionStats(prev => ({
+                  total: prev.total + 1,
+                  correct: prev.correct + (parsed.isCorrect ? 1 : 0),
+                }));
+              }
               if (parsed.error) {
                 toast.error(parsed.error);
                 setIsStreaming(false);
@@ -1466,6 +1484,13 @@ export default function Chat() {
                             const isMultiple = detectMultipleChoice(msg.content);
                             return (
                             <div className="mt-2 flex flex-col gap-2">
+                              {/* 題目來源標籤 */}
+                              {currentQuestionSource && (
+                                <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                                  <span className="text-base">📋</span>
+                                  <span className="font-medium">來源：{currentQuestionSource}</span>
+                                </div>
+                              )}
                               <p className="text-xs font-semibold text-primary">
                                 {isMultiple ? '【複選題】可選多項，選好後點「送出答案」' : '【單選題】點選項直接作答'}
                               </p>
@@ -1476,14 +1501,12 @@ export default function Chat() {
                                     disabled={isStreaming}
                                     onClick={() => {
                                       if (isMultiple) {
-                                        // 複選題：切換選取狀態
                                         setSelectedChoices(prev =>
                                           prev.includes(opt)
                                             ? prev.filter(o => o !== opt)
                                             : [...prev, opt].sort()
                                         );
                                       } else {
-                                        // 單選題：直接送出，不經過 state
                                         setSelectedChoices([]);
                                         handleSendMessage(opt);
                                       }
@@ -1514,6 +1537,26 @@ export default function Chat() {
                             </div>
                             );
                           })()}
+                          {/* 繼續出題按鈕：在 AI 解析訊息下方顯示 */}
+                          {msg.role === "assistant" &&
+                           !isStreaming &&
+                           messagesQuery.data &&
+                           msg.id === messagesQuery.data[messagesQuery.data.length - 1]?.id &&
+                           isAnswerFeedback(msg.content) && (
+                            <div className="mt-2 flex items-center gap-3">
+                              <button
+                                onClick={() => handleSendMessage('請再出一題選擇題考古題')}
+                                className="flex items-center gap-1.5 px-4 h-9 rounded-full bg-primary/10 text-primary border border-primary/30 font-semibold text-sm hover:bg-primary/20 transition-all"
+                              >
+                                <span>➡️</span> 繼續出題
+                              </button>
+                              {sessionStats.total > 0 && (
+                                <span className="text-xs text-muted-foreground">
+                                  本次練習：{sessionStats.total} 題　答對 {sessionStats.correct} 題　正確率 {Math.round(sessionStats.correct / sessionStats.total * 100)}%
+                                </span>
+                              )}
+                            </div>
+                          )}
                         </div>
                       </div>
                     ))}

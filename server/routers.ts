@@ -5762,6 +5762,55 @@ ${answerTextContent}
         return db.getQuestionBankWrongQuestions(ctx.user.id, input.limit);
       }),
 
+    // 聊天介面隨機抽一題（含 PDF 來源標籤）
+    getOneForChat: protectedProcedure
+      .input(z.object({
+        category: z.string().optional(),
+        excludeIds: z.array(z.number()).optional().default([]),
+      }))
+      .query(async ({ ctx, input }) => {
+        const results = await db.getRandomQuestions({
+          category: input.category,
+          type: "multiple_choice",
+          count: 1,
+        });
+        // 過濾已出過的題目
+        const filtered = results.filter(q => !input.excludeIds.includes(q.id));
+        return filtered[0] ?? results[0] ?? null;
+      }),
+
+    // 記錄聊天作答（含對話 ID）
+    submitChatAnswer: protectedProcedure
+      .input(z.object({
+        questionId: z.number(),
+        userAnswer: z.string(),
+        isCorrect: z.boolean(),
+        conversationId: z.number().optional(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        const attemptId = await db.recordQuestionAttempt({
+          userId: ctx.user.id,
+          questionId: input.questionId,
+          userAnswer: input.userAnswer,
+          isCorrect: input.isCorrect ? 1 : 0,
+          conversationId: input.conversationId,
+        });
+        return { id: attemptId };
+      }),
+
+    // 獲取本次對話的答題統計
+    getSessionStats: protectedProcedure
+      .input(z.object({
+        conversationId: z.number(),
+      }))
+      .query(async ({ ctx, input }) => {
+        const attempts = await db.getQuestionBankAttempts(ctx.user.id, 100);
+        const sessionAttempts = attempts.filter(a => a.conversationId === input.conversationId);
+        const total = sessionAttempts.length;
+        const correct = sessionAttempts.filter(a => a.isCorrect === 1).length;
+        return { total, correct, rate: total > 0 ? Math.round((correct / total) * 100) : 0 };
+      }),
+
     // 智能推薦題目
     getRecommended: protectedProcedure
       .input(z.object({

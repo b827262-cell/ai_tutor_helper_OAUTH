@@ -436,6 +436,92 @@ export async function streamMessageHandler(req: Request, res: Response) {
       }
     }
 
+    // ==================== 題庫串接：偵測出題請求 ====================
+    let questionSourceLabel: string | null = null;
+    let questionBankItem: any = null;
+    const isAskForQuestion = /出一題|出題|考古題|繼續出題|再出一題|練習題|出選擇題/.test(content);
+    if (isAskForQuestion && !hasImageAttachments) {
+      try {
+        // 從 question_bank 隨機抽一題（已通過審核的題目）
+        const { db: drizzleDb } = await import('./_core/db');
+        const { questionBank, knowledgeBasePdfs } = await import('../drizzle/schema');
+        const { sql, eq, and, isNotNull } = await import('drizzle-orm');
+        const randomQ = await drizzleDb
+          .select({
+            id: questionBank.id,
+            questionText: questionBank.questionText,
+            optionA: questionBank.optionA,
+            optionB: questionBank.optionB,
+            optionC: questionBank.optionC,
+            optionD: questionBank.optionD,
+            correctAnswer: questionBank.correctAnswer,
+            explanation: questionBank.explanation,
+            examYear: questionBank.examYear,
+            examSchool: questionBank.examSchool,
+            examDepartment: questionBank.examDepartment,
+            category: questionBank.category,
+            pdfTitle: knowledgeBasePdfs.title,
+          })
+          .from(questionBank)
+          .leftJoin(knowledgeBasePdfs, eq(questionBank.pdfId, knowledgeBasePdfs.id))
+          .where(and(
+            isNotNull(questionBank.questionText),
+            isNotNull(questionBank.optionA),
+          ))
+          .orderBy(sql`RAND()`)
+          .limit(1);
+        if (randomQ.length > 0) {
+          questionBankItem = randomQ[0];
+          // 建立來源標籤
+          const parts = [
+            questionBankItem.examYear,
+            questionBankItem.examSchool,
+            questionBankItem.examDepartment,
+          ].filter(Boolean);
+          questionSourceLabel = parts.length > 0 ? parts.join(' ') : (questionBankItem.pdfTitle || questionBankItem.category || '題庫');
+          // 將題目注入 system prompt
+          const qBlock = `
+
+【題庫出題指示】
+請直接出以下這道考古題，不要修改題目文字，直接呈現給學生：
+
+題目：${questionBankItem.questionText}
+(A) ${questionBankItem.optionA}
+(B) ${questionBankItem.optionB}
+(C) ${questionBankItem.optionC}
+(D) ${questionBankItem.optionD}
+
+正確答案（僅供你判斷用，不要告訴學生）：${questionBankItem.correctAnswer || '未知'}
+解析（等學生作答後再提供）：${questionBankItem.explanation || '請根據你的知識給出解析'}
+
+出完題後，等待學生作答，不要提前給出答案。`;
+          systemPrompt = systemPrompt + qBlock;
+          console.log(`[streamMessage] 題庫出題：${questionSourceLabel}，題目 ID: ${questionBankItem.id}`);
+        }
+      } catch (qErr) {
+        console.warn('[streamMessage] 題庫抽題失敗:', qErr);
+      }
+    }
+
+    // ==================== 題庫答題驗證：偵測學生作答 ====================
+    let isCorrectAnswer: boolean | undefined = undefined;
+    const isShortChoiceAnswer = /^[A-Da-d]{1,4}$/.test(content.trim());
+    if (isShortChoiceAnswer && context.length > 0) {
+      // 找最後一則 AI 訊息，看是否包含正確答案資訊
+      const lastAiMsg = [...context].reverse().find(m => m.role === 'assistant');
+      if (lastAiMsg) {
+        // 嘗試從最近的 AI 訊息中找到正確答案標記（格式：【正確答案】X 或 答案：X）
+        const answerMatch = lastAiMsg.content.match(/正確答案[\uff1a:]s*([A-Da-d])/i) ||
+          lastAiMsg.content.match(/答案[\uff1a:]s*([A-Da-d])/i);
+        if (answerMatch) {
+          const correctOpt = answerMatch[1].toUpperCase();
+          const studentOpt = content.trim().toUpperCase();
+          isCorrectAnswer = studentOpt === correctOpt;
+          console.log(`[streamMessage] 答題驗證：學生答 ${studentOpt}，正確答案 ${correctOpt}，結果 ${isCorrectAnswer}`);
+        }
+      }
+    }
+
     // Build messages for LLM
     const messages: any[] = [
       { role: "system" as const, content: systemPrompt },
@@ -567,8 +653,23 @@ export async function streamMessageHandler(req: Request, res: Response) {
           if (s.type === 'web_search') return `🌐 ${s.title}`;
           return `📚 ${s.title}`;
         });
-        res.write(`data: ${JSON.stringify({ sources: sourceLabels, webSearchUsed })}\n\n`);
-      }      // Send completion signal
+        res.write(`data: ${JSON.stringify({ sources: sourceLabels, webSearchUsed })}
+
+`);
+      }
+      // 發送題庫來源標籤（供前端顯示 📋 來源標籤）
+      if (questionSourceLabel) {
+        res.write(`data: ${JSON.stringify({ questionSource: questionSourceLabel })}
+
+`);
+      }
+      // 發送答題正確性（供前端更新答對率統計）
+      if (isCorrectAnswer !== undefined) {
+        res.write(`data: ${JSON.stringify({ isCorrect: isCorrectAnswer })}
+
+`);
+      }
+      // Send completion signalal
       res.write(`data: [DONE]\n\n`);
       res.end();
 

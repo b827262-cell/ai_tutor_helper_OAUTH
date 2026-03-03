@@ -1,0 +1,50 @@
+{
+  "query": "SELECT qb.id, qb.examYear, qb.examSchool, qb.examDepartment, qb.category, kp.title as pdf_title FROM question_bank qb LEFT JOIN knowledge_base_pdfs kp ON qb.pdfId = kp.id WHERE qb.status = 'approved' LIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT qb.id, qb.examYear, qb.examSchool, qb.examDepartment, qb.category, kp.title as pdf_title FROM question_bank qb LEFT JOIN knowledge_base_pdfs kp ON qb.pdfId = kp.id WHERE qb.status = 'approved' LIMIT 5;",
+  "rows": [
+    {
+      "id": "90001",
+      "examYear": "NULL",
+      "examSchool": "NULL",
+      "examDepartment": "NULL",
+      "category": "other",
+      "pdf_title": "NULL"
+    },
+    {
+      "id": "90002",
+      "examYear": "NULL",
+      "examSchool": "NULL",
+      "examDepartment": "NULL",
+      "category": "other",
+      "pdf_title": "NULL"
+    },
+    {
+      "id": "90003",
+      "examYear": "NULL",
+      "examSchool": "NULL",
+      "examDepartment": "NULL",
+      "category": "other",
+      "pdf_title": "NULL"
+    },
+    {
+      "id": "90004",
+      "examYear": "NULL",
+      "examSchool": "NULL",
+      "examDepartment": "NULL",
+      "category": "other",
+      "pdf_title": "NULL"
+    },
+    {
+      "id": "90005",
+      "examYear": "NULL",
+      "examSchool": "NULL",
+      "examDepartment": "NULL",
+      "category": "other",
+      "pdf_title": "NULL"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\texamYear\texamSchool\texamDepartment\tcategory\tpdf_title\n90001\tNULL\tNULL\tNULL\tother\tNULL\n90002\tNULL\tNULL\tNULL\tother\tNULL\n90003\tNULL\tNULL\tNULL\tother\tNULL\n90004\tNULL\tNULL\tNULL\tother\tNULL\n90005\tNULL\tNULL\tNULL\tother\tNULL\n",
+  "stderr": "",
+  "execution_time_ms": 1595
+}
