@@ -234,7 +234,7 @@ export default function Home() {
               <div className="w-9 h-9 rounded-full bg-primary text-primary-foreground flex items-center justify-center text-base font-bold mx-auto mb-1.5">
                 1
               </div>
-              <h4 className="text-xs font-semibold mb-0.5">選擇助教(三種風格)</h4>
+              <h4 className="text-xs font-semibold mb-0.5">選擇助教(三種性格)</h4>
               <p className="text-[11px] text-muted-foreground leading-tight">
                 點選喜歡的風格
               </p>
@@ -244,7 +244,7 @@ export default function Home() {
               <div className="w-9 h-9 rounded-full bg-primary text-primary-foreground flex items-center justify-center text-base font-bold mx-auto mb-1.5">
                 2
               </div>
-              <h4 className="text-xs font-semibold mb-0.5">輸入問題(自然聊天)</h4>
+              <h4 className="text-xs font-semibold mb-0.5">輸入問題(如聊天般)</h4>
               <p className="text-[11px] text-muted-foreground leading-tight">
                 文字或上傳圖片
               </p>
@@ -254,7 +254,7 @@ export default function Home() {
               <div className="w-9 h-9 rounded-full bg-primary text-primary-foreground flex items-center justify-center text-base font-bold mx-auto mb-1.5">
                 3
               </div>
-              <h4 className="text-xs font-semibold mb-0.5">獲得解答(不同風格)</h4>
+              <h4 className="text-xs font-semibold mb-0.5">獲得解答(生動口氣)</h4>
               <p className="text-[11px] text-muted-foreground leading-tight">
                 學長姊詳細解說
               </p>
