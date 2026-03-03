@@ -165,16 +165,19 @@ export default function Home() {
     <div className="min-h-screen bg-gradient-to-br from-background via-background to-muted overflow-x-hidden">
 
       {/* 主要內容 */}
-      <main className="container mx-auto px-4 py-12">
+      <main className="container mx-auto px-4 py-6">
         {/* Hero區域 */}
-        <div className="text-center mb-10">
-          <div className="inline-flex items-center justify-center w-20 h-20 rounded-full bg-primary/10 mb-6">
-            <Brain className="w-10 h-10 text-primary" />
+        <div className="text-center mb-6">
+          {/* Logo + 標題同排 */}
+          <div className="inline-flex items-center justify-center gap-3 mb-3">
+            <div className="flex items-center justify-center w-10 h-10 rounded-full bg-primary/10">
+              <Brain className="w-5 h-5 text-primary" />
+            </div>
+            <h2 className="text-2xl md:text-3xl font-bold">
+              iBrain 智匯
+            </h2>
           </div>
-          <h2 className="text-4xl md:text-5xl font-bold mb-4">
-            iBrain 智匯
-          </h2>
-          <p className="text-lg text-muted-foreground max-w-2xl mx-auto mb-8">
+          <p className="text-sm text-muted-foreground max-w-xl mx-auto">
             您的24小時隨身助教，快速解決您80%的課業問題
           </p>
         </div>
