@@ -56,6 +56,10 @@ import {
 
 // 偵測 AI 訊息是否包含選擇題（A/B/C/D 選項）
 function detectChoiceQuestion(content: string): boolean {
+  // 如果訊息含有解析/答對/答錯等關鍵字，表示是 AI 對答案的回覆，不顯示按鈕
+  const isAnswerReply = /你答對|你答錯|答對了|答錯了|正確答案是|解析給你|解析如下|詳細解析|非常棒|加油|繼續加油|對了！|不對喔|你選了\(|你選擇了/i.test(content);
+  if (isAnswerReply) return false;
+
   // 匹配常見選擇題格式：(A) 或 A. 或 A、 或 （A）
   const patterns = [
     /\(A\)|（A）|A[.、．]/i,
