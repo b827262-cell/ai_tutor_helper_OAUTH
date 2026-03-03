@@ -734,26 +734,38 @@ export const learningMaterialsRouter = router({
       const [material] = await db.select().from(learningMaterials).where(eq(learningMaterials.id, input.id));
       if (!material) throw new TRPCError({ code: 'NOT_FOUND', message: '找不到學習資料' });
 
-      // 取得文字內容（優先使用 fullText，否則從 PDF URL 提取）
+      // 取得文字內容（優先使用 fullText，否則從 PDF URL 下載並解析）
       let fullText = (material as any).fullText || '';
       if (!fullText && material.fileUrl) {
         try {
+          console.log('[vectorize] 開始下載 PDF:', material.fileUrl);
           const pdfResponse = await fetch(material.fileUrl);
-          if (pdfResponse.ok) {
-            const pdfBuffer = Buffer.from(await pdfResponse.arrayBuffer());
-            const pdfParseModule = await import('pdf-parse');
-            const pdfData = await pdfParseModule.default(pdfBuffer);
-            fullText = pdfData.text;
-            // 更新 fullText 欄位
+          if (!pdfResponse.ok) {
+            throw new Error(`PDF 下載失敗，狀態碼: ${pdfResponse.status}`);
+          }
+          const pdfBuffer = Buffer.from(await pdfResponse.arrayBuffer());
+          console.log('[vectorize] PDF 下載成功，大小:', pdfBuffer.length, 'bytes');
+          
+          // 使用完整的 parsePdf 函數（支援 LLM Vision / pdfjs / OCR 三層備援）
+          const parseResult = await parsePdf(pdfBuffer);
+          fullText = parseResult.extractedContent || '';
+          console.log('[vectorize] PDF 解析完成，方法:', parseResult.method, '字元數:', fullText.length);
+          
+          // 更新 fullText 欄位以供後續使用
+          if (fullText.length > 50) {
             await db.update(learningMaterials).set({ fullText } as any).where(eq(learningMaterials.id, input.id));
           }
         } catch (err) {
           console.error('[vectorize] PDF 文字提取失敗:', err);
-          throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'PDF 文字提取失敗，請確認檔案可存取（可能是掃描圖片 PDF）' });
+          const errMsg = err instanceof Error ? err.message : '未知錯誤';
+          throw new TRPCError({ 
+            code: 'INTERNAL_SERVER_ERROR', 
+            message: `PDF 文字提取失敗：${errMsg}（若為掃描圖片 PDF，請先確認 OCR 功能是否啟用）` 
+          });
         }
       }
       if (!fullText || fullText.trim().length < 50) {
-        throw new TRPCError({ code: 'BAD_REQUEST', message: '此文件沒有可提取的文字內容（可能是掃描圖片 PDF）' });
+        throw new TRPCError({ code: 'BAD_REQUEST', message: '此文件沒有可提取的文字內容（可能是掃描圖片 PDF 或空白文件）' });
       }
 
       // 刪除此文件舊有的 knowledge_chunks（避免重複）
@@ -812,6 +824,119 @@ export const learningMaterialsRouter = router({
         successCount,
         documentTitle: material.title,
       };
+    }),
+
+  // 批次向量化所有尚未向量化的學習資料
+  batchVectorizeAll: protectedProcedure
+    .input(z.object({
+      chunkSize: z.number().default(400),
+      chunkOverlap: z.number().default(50),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      if (ctx.user.role !== 'admin' && ctx.user.role !== 'teacher') {
+        throw new TRPCError({ code: 'FORBIDDEN', message: '只有管理者和教師可以執行批次向量化' });
+      }
+      const db = await getDb();
+      const { knowledgeChunks } = await import('../drizzle/schema');
+      const { generateEmbedding } = await import('./embeddingHelper');
+
+      // 取得所有學習資料
+      const allMaterials = await db.select().from(learningMaterials);
+      
+      const results = {
+        total: allMaterials.length,
+        processed: 0,
+        skipped: 0,
+        failed: 0,
+        totalChunks: 0,
+        details: [] as { id: number; title: string; status: string; chunks?: number }[],
+      };
+
+      for (const material of allMaterials) {
+        try {
+          // 取得文字內容
+          let fullText = (material as any).fullText || '';
+          if (!fullText && material.fileUrl) {
+            try {
+              const pdfResponse = await fetch(material.fileUrl);
+              if (!pdfResponse.ok) throw new Error(`HTTP ${pdfResponse.status}`);
+              const pdfBuffer = Buffer.from(await pdfResponse.arrayBuffer());
+              const parseResult = await parsePdf(pdfBuffer);
+              fullText = parseResult.extractedContent || '';
+              if (fullText.length > 50) {
+                await db.update(learningMaterials).set({ fullText } as any).where(eq(learningMaterials.id, material.id));
+              }
+            } catch (err) {
+              console.error(`[batchVectorize] 教材 ${material.id} PDF 提取失敗:`, err);
+              results.failed++;
+              results.details.push({ id: material.id, title: material.title, status: `失敗: ${err instanceof Error ? err.message : '未知'}` });
+              continue;
+            }
+          }
+
+          if (!fullText || fullText.trim().length < 50) {
+            results.skipped++;
+            results.details.push({ id: material.id, title: material.title, status: '跳過（無文字內容）' });
+            continue;
+          }
+
+          // 刪除舊 chunks
+          await db.delete(knowledgeChunks).where(
+            and(
+              eq(knowledgeChunks.documentId, `lm-${material.id}`),
+              eq(knowledgeChunks.userId, ctx.user.id)
+            )
+          );
+
+          // 切分文字
+          const { chunkSize, chunkOverlap } = input;
+          const chunks: string[] = [];
+          const cleanText = fullText.replace(/\s+/g, ' ').trim();
+          let start = 0;
+          while (start < cleanText.length) {
+            const end = Math.min(start + chunkSize, cleanText.length);
+            const chunk = cleanText.slice(start, end).trim();
+            if (chunk.length > 20) chunks.push(chunk);
+            start += chunkSize - chunkOverlap;
+          }
+
+          // 生成 Embedding
+          const batchId = `lm-${material.id}-${Date.now()}`;
+          const categoryLabel = material.category === 'lecture' ? '講義' : material.category === 'exam' ? '考題' : '教材';
+          let successCount = 0;
+          for (let i = 0; i < chunks.length; i++) {
+            try {
+              const embedding = await generateEmbedding(chunks[i]);
+              await db.insert(knowledgeChunks).values({
+                userId: ctx.user.id,
+                documentId: `lm-${material.id}`,
+                documentTitle: material.title,
+                documentType: 'learning_material',
+                chunkText: chunks[i],
+                chunkIndex: i,
+                chunkHash: Buffer.from(`${material.id}-${i}`).toString('base64').slice(0, 64),
+                embedding: JSON.stringify(embedding),
+                embeddingModel: 'text-embedding-3-small',
+                uploadBatchId: batchId,
+                category: categoryLabel,
+                tags: (material as any).subjectName || material.category || '',
+              } as any);
+              successCount++;
+            } catch (err) {
+              console.error(`[batchVectorize] Chunk ${i} embedding 失敗:`, err);
+            }
+          }
+
+          results.processed++;
+          results.totalChunks += successCount;
+          results.details.push({ id: material.id, title: material.title, status: '成功', chunks: successCount });
+        } catch (err) {
+          results.failed++;
+          results.details.push({ id: material.id, title: material.title, status: `失敗: ${err instanceof Error ? err.message : '未知'}` });
+        }
+      }
+
+      return results;
     }),
 });
 

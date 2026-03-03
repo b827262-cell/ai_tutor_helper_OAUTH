@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "sonner";
-import { Upload, Edit, Trash2, FileText, BookOpen, GraduationCap, FolderOpen, Zap, CheckCircle2 } from "lucide-react";
+import { Upload, Edit, Trash2, FileText, BookOpen, GraduationCap, FolderOpen, Zap, CheckCircle2, Layers } from "lucide-react";
 
 type Category = string; // 支援自訂分類
 
@@ -21,6 +21,8 @@ export default function LearningMaterialsManage() {
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
   const [selectedMaterials, setSelectedMaterials] = useState<Set<number>>(new Set());
   const [vectorizingIds, setVectorizingIds] = useState<Set<number>>(new Set());
+  const [isBatchVectorizing, setIsBatchVectorizing] = useState(false);
+  const [batchVectorizeResult, setBatchVectorizeResult] = useState<{ processed: number; skipped: number; failed: number; totalChunks: number } | null>(null);
   
   // 上傳表單狀態
   const [uploadForm, setUploadForm] = useState({
@@ -88,6 +90,26 @@ export default function LearningMaterialsManage() {
       toast.error(`刪除失敗：${error.message}`);
     },
   });
+
+  // 批次向量化全部 mutation
+  const batchVectorizeAllMutation = trpc.learningMaterials.batchVectorizeAll.useMutation({
+    onSuccess: (result) => {
+      setIsBatchVectorizing(false);
+      setBatchVectorizeResult(result);
+      toast.success(`批次向量化完成！成功 ${result.processed} 份，共 ${result.totalChunks} 片段，跳過 ${result.skipped} 份，失敗 ${result.failed} 份`);
+      refetchVectorizeStatus();
+    },
+    onError: (error) => {
+      setIsBatchVectorizing(false);
+      toast.error(`批次向量化失敗：${error.message}`);
+    },
+  });
+  const handleBatchVectorizeAll = () => {
+    if (isBatchVectorizing) return;
+    setIsBatchVectorizing(true);
+    setBatchVectorizeResult(null);
+    batchVectorizeAllMutation.mutate({});
+  };
 
   // 向量化 mutation
   const vectorizeMutation = trpc.learningMaterials.vectorizeMaterial.useMutation({
@@ -280,6 +302,19 @@ export default function LearningMaterialsManage() {
           <Button onClick={() => setIsUploadDialogOpen(true)}>
             <Upload className="w-4 h-4 mr-2" />
             上傳資料
+          </Button>
+          <Button
+            variant="outline"
+            onClick={handleBatchVectorizeAll}
+            disabled={isBatchVectorizing}
+            className="border-blue-500 text-blue-600 hover:bg-blue-50"
+          >
+            <Layers className="w-4 h-4 mr-2" />
+            {isBatchVectorizing ? (
+              <span className="flex items-center gap-1">
+                <span className="animate-spin">⚡</span> 向量化中...
+              </span>
+            ) : '一鍵全部向量化'}
           </Button>
           {selectedMaterials.size > 0 && (
             <Button variant="destructive" onClick={handleBatchDelete}>

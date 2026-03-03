@@ -1,0 +1,100 @@
+{
+  "query": "SELECT id, title, CHAR_LENGTH(IFNULL(`fullText`, '')) as textLen, LEFT(`fileUrl`, 80) as fileUrl FROM learning_materials",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, title, CHAR_LENGTH(IFNULL(`fullText`, '')) as textLen, LEFT(`fileUrl`, 80) as fileUrl FROM learning_materials",
+  "rows": [
+    {
+      "id": "30001",
+      "title": "115第一回_王致強(作業系統)",
+      "textLen": "0",
+      "fileUrl": "https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/"
+    },
+    {
+      "id": "30002",
+      "title": "115考題補充Q1_許誠哲",
+      "textLen": "0",
+      "fileUrl": "https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/"
+    },
+    {
+      "id": "60001",
+      "title": "114年結構學",
+      "textLen": "0",
+      "fileUrl": "https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/"
+    },
+    {
+      "id": "90001",
+      "title": "國文(作文與測驗)",
+      "textLen": "0",
+      "fileUrl": "https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/"
+    },
+    {
+      "id": "150006",
+      "title": "教育研究月刊380期-教育時論(張明文、陳國生、陳建志)",
+      "textLen": "0",
+      "fileUrl": "https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/"
+    },
+    {
+      "id": "180001",
+      "title": "114高點・高上公職地方特考高分詳解",
+      "textLen": "0",
+      "fileUrl": "https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/"
+    },
+    {
+      "id": "180002",
+      "title": "114高點・高上公職 地方特考高分詳解",
+      "textLen": "0",
+      "fileUrl": "https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/"
+    },
+    {
+      "id": "180003",
+      "title": "114高點・高上公職地方特考高分詳解 《資訊管理》",
+      "textLen": "0",
+      "fileUrl": "https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/"
+    },
+    {
+      "id": "180004",
+      "title": "資料庫應用",
+      "textLen": "0",
+      "fileUrl": "https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/"
+    },
+    {
+      "id": "180005",
+      "title": "114高點・高上公職 地方特考高分詳解",
+      "textLen": "0",
+      "fileUrl": "https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/"
+    },
+    {
+      "id": "180006",
+      "title": "計算機概要",
+      "textLen": "0",
+      "fileUrl": "https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/"
+    },
+    {
+      "id": "180007",
+      "title": "114高點・高上公職 地方特考高分詳解",
+      "textLen": "0",
+      "fileUrl": "https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/"
+    },
+    {
+      "id": "180008",
+      "title": "《資訊管理》",
+      "textLen": "0",
+      "fileUrl": "https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/"
+    },
+    {
+      "id": "180009",
+      "title": "114高點・高上公職 地方特考高分詳解",
+      "textLen": "0",
+      "fileUrl": "https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/"
+    },
+    {
+      "id": "210001",
+      "title": "114高點・高上公職．地方特考高分詳解",
+      "textLen": "0",
+      "fileUrl": "https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttitle\ttextLen\tfileUrl\n30001\t115第一回_王致強(作業系統)\t0\thttps://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/\n30002\t115考題補充Q1_許誠哲\t0\thttps://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/\n60001\t114年結構學\t0\thttps://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/\n90001\t國文(作文與測驗)\t0\thttps://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/\n150006\t教育研究月刊380期-教育時論(張明文、陳國生、陳建志)\t0\thttps://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/\n180001\t114高點・高上公職地方特考高分詳解\t0\thttps://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/\n180002\t114高點・高上公職 地方特考高分詳解\t0\thttps://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/\n180003\t114高點・高上公職地方特考高分詳解 《資訊管理》\t0\thttps://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/\n180004\t資料庫應用\t0\thttps://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/\n180005\t114高點・高上公職 地方特考高分詳解\t0\thttps://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/\n180006\t計算機概要\t0\thttps://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/\n180007\t114高點・高上公職 地方特考高分詳解\t0\thttps://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/\n180008\t《資訊管理》\t0\thttps://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/\n180009\t114高點・高上公職 地方特考高分詳解\t0\thttps://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/\n210001\t114高點・高上公職．地方特考高分詳解\t0\thttps://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/\n",
+  "stderr": "",
+  "execution_time_ms": 1489
+}

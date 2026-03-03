@@ -1,0 +1,40 @@
+{
+  "query": "SELECT id, title, CHAR_LENGTH(IFNULL(`fullText`, '')) as textLen, `fileUrl` FROM learning_materials LIMIT 5",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, title, CHAR_LENGTH(IFNULL(`fullText`, '')) as textLen, `fileUrl` FROM learning_materials LIMIT 5",
+  "rows": [
+    {
+      "id": "30001",
+      "title": "115第一回_王致強(作業系統)",
+      "textLen": "0",
+      "fileUrl": "https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/learning-materials/1-1770623254820-6twlcg.pdf"
+    },
+    {
+      "id": "30002",
+      "title": "115考題補充Q1_許誠哲",
+      "textLen": "0",
+      "fileUrl": "https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/learning-materials/1-1770626188195-px9zi.pdf"
+    },
+    {
+      "id": "60001",
+      "title": "114年結構學",
+      "textLen": "0",
+      "fileUrl": "https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/learning-materials/1-1770685368607-x2i7bi.pdf"
+    },
+    {
+      "id": "90001",
+      "title": "國文(作文與測驗)",
+      "textLen": "0",
+      "fileUrl": "https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/learning-materials/1-1770707439935-apg49.pdf"
+    },
+    {
+      "id": "150006",
+      "title": "教育研究月刊380期-教育時論(張明文、陳國生、陳建志)",
+      "textLen": "0",
+      "fileUrl": "https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/learning-materials/1-1771121985839-nhn6v.pdf"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttitle\ttextLen\tfileUrl\n30001\t115第一回_王致強(作業系統)\t0\thttps://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/learning-materials/1-1770623254820-6twlcg.pdf\n30002\t115考題補充Q1_許誠哲\t0\thttps://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/learning-materials/1-1770626188195-px9zi.pdf\n60001\t114年結構學\t0\thttps://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/learning-materials/1-1770685368607-x2i7bi.pdf\n90001\t國文(作文與測驗)\t0\thttps://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/learning-materials/1-1770707439935-apg49.pdf\n150006\t教育研究月刊380期-教育時論(張明文、陳國生、陳建志)\t0\thttps://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/learning-materials/1-1771121985839-nhn6v.pdf\n",
+  "stderr": "",
+  "execution_time_ms": 1478
+}
