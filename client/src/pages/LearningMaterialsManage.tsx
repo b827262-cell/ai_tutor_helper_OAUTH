@@ -303,19 +303,30 @@ export default function LearningMaterialsManage() {
             <Upload className="w-4 h-4 mr-2" />
             上傳資料
           </Button>
-          <Button
-            variant="outline"
-            onClick={handleBatchVectorizeAll}
-            disabled={isBatchVectorizing}
-            className="border-blue-500 text-blue-600 hover:bg-blue-50"
-          >
-            <Layers className="w-4 h-4 mr-2" />
-            {isBatchVectorizing ? (
-              <span className="flex items-center gap-1">
-                <span className="animate-spin">⚡</span> 向量化中...
-              </span>
-            ) : '一鍵全部向量化'}
-          </Button>
+          {(() => {
+            const unvectorizedCount = vectorizeStatusData
+              ? vectorizeStatusData.statusList.filter(s => !s.isVectorized).length
+              : null;
+            return (
+              <Button
+                variant="outline"
+                onClick={handleBatchVectorizeAll}
+                disabled={isBatchVectorizing || unvectorizedCount === 0}
+                className={unvectorizedCount && unvectorizedCount > 0 ? 'border-orange-500 text-orange-600 hover:bg-orange-50' : 'border-gray-300 text-gray-400'}
+              >
+                <Layers className="w-4 h-4 mr-2" />
+                {isBatchVectorizing ? (
+                  <span className="flex items-center gap-1">
+                    <span className="animate-spin">⚡</span> 向量化中...
+                  </span>
+                ) : unvectorizedCount === 0 ? (
+                  '全部已向量化 ✓'
+                ) : (
+                  `一鍵向量化未處理 (${unvectorizedCount ?? '...'})`
+                )}
+              </Button>
+            );
+          })()}
           {selectedMaterials.size > 0 && (
             <Button variant="destructive" onClick={handleBatchDelete}>
               <Trash2 className="w-4 h-4 mr-2" />
@@ -383,12 +394,15 @@ export default function LearningMaterialsManage() {
               <div className="flex gap-2 items-center">
                 {/* 向量化狀態標識 */}
                 {vectorizeStatusMap.get(material.id)?.isVectorized ? (
-                  <span className="flex items-center gap-1 text-xs text-green-600 font-medium">
+                  <span className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-green-50 text-xs text-green-700 font-medium border border-green-200">
                     <CheckCircle2 className="w-3.5 h-3.5" />
-                    {vectorizeStatusMap.get(material.id)?.chunkCount} 片段
+                    已向量化 · {vectorizeStatusMap.get(material.id)?.chunkCount} 片段
                   </span>
                 ) : (
-                  <span className="text-xs text-muted-foreground">未向量化</span>
+                  <span className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-orange-50 text-xs text-orange-600 font-medium border border-orange-200">
+                    <Zap className="w-3 h-3" />
+                    未向量化
+                  </span>
                 )}
                 <Button
                   variant="outline"

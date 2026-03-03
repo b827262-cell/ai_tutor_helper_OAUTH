@@ -840,10 +840,25 @@ export const learningMaterialsRouter = router({
       const { knowledgeChunks } = await import('../drizzle/schema');
       const { generateEmbedding } = await import('./embeddingHelper');
 
-      // 取得所有學習資料
+      // 取得所有學習資料，並過濾出未向量化的教材
+      const { knowledgeChunks: kc } = await import('../drizzle/schema');
       const allMaterials = await db.select().from(learningMaterials);
       
+      // 對每份教材檢查是否已向量化
+      const unvectorizedMaterials = [];
+      for (const m of allMaterials) {
+        const [countRow] = await db
+          .select({ cnt: sql<number>`COUNT(*)` })
+          .from(kc)
+          .where(eq(kc.documentId, `lm-${m.id}`));
+        const chunkCount = Number(countRow?.cnt || 0);
+        if (chunkCount === 0) {
+          unvectorizedMaterials.push(m);
+        }
+      }
+
       const results = {
+        totalUnvectorized: unvectorizedMaterials.length,
         total: allMaterials.length,
         processed: 0,
         skipped: 0,

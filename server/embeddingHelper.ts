@@ -5,7 +5,7 @@ import { ENV } from "./_core/env";
  * 使用 OpenAI text-embedding-3-small 模型
  */
 export async function generateEmbedding(text: string): Promise<number[]> {
-  const apiKey = ENV.OPENAI_API_KEY;
+  const apiKey = ENV.OPENAI_API_KEY || process.env.OPENAI_API_KEY;
   if (!apiKey) {
     throw new Error("OPENAI_API_KEY not configured");
   }
