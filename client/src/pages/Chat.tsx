@@ -1541,24 +1541,33 @@ export default function Chat() {
                             </div>
                             );
                           })()}
-                          {/* 繼續出題按鈕：在 AI 解析訊息下方顯示 */}
+                          {/* 引導快捷鍵：在最後一則 AI 回答下方顯示（選擇題作答按鈕已顯示時不重複） */}
                           {msg.role === "assistant" &&
                            !isStreaming &&
                            messagesQuery.data &&
                            msg.id === messagesQuery.data[messagesQuery.data.length - 1]?.id &&
-                           isAnswerFeedback(msg.content) && (
-                            <div className="mt-2 flex items-center gap-3">
-                              <button
-                                onClick={() => handleSendMessage('請再出一題選擇題考古題')}
-                                className="flex items-center gap-1.5 px-4 h-9 rounded-full bg-primary/10 text-primary border border-primary/30 font-semibold text-sm hover:bg-primary/20 transition-all"
-                              >
-                                <span>➡️</span> 繼續出題
-                              </button>
-                              {sessionStats.total > 0 && (
-                                <span className="text-xs text-muted-foreground">
-                                  本次練習：{sessionStats.total} 題　答對 {sessionStats.correct} 題　正確率 {Math.round(sessionStats.correct / sessionStats.total * 100)}%
-                                </span>
-                              )}
+                           !detectChoiceQuestion(msg.content) && (
+                            <div className="mt-3">
+                              <p className="text-xs text-muted-foreground mb-2 flex items-center gap-1">
+                                <span>💡</span> 引導
+                              </p>
+                              <div className="flex flex-wrap gap-2">
+                                {[
+                                  { label: '聽得懂嗎？', msg: '聽得懂嗎？需要我再解釋一次嗎？' },
+                                  { label: '需要舉個例子嗎？', msg: '需要舉個具體的例子幫我理解嗎？' },
+                                  { label: '要我出個小測驗嗎？', msg: '要出一題這個主題的選擇題考古題讓我練習嗎？' },
+                                  { label: '這個考試會考嗎？', msg: '這個主題的考試重點和常考題型是什麼？' },
+                                  { label: '還有什麼要注意的？', msg: '這個主題還有哪些相關的重要概念或容易混淆的地方需要注意？' },
+                                ].map(({ label, msg: quickMsg }) => (
+                                  <button
+                                    key={label}
+                                    onClick={() => handleSendMessage(quickMsg)}
+                                    className="px-3 h-8 rounded-full bg-muted text-muted-foreground border border-border text-xs font-medium hover:bg-primary/10 hover:text-primary hover:border-primary/40 transition-all"
+                                  >
+                                    {label}
+                                  </button>
+                                ))}
+                              </div>
                             </div>
                           )}
                         </div>

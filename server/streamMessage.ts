@@ -111,53 +111,9 @@ export async function streamMessageHandler(req: Request, res: Response) {
       extractedQuestion = questionContentMatch[1].trim();
     }
     
-    // 策略：只有圖片問題才搜尋/使用快取，純文字問題直接讓 AI 回答
+    // QA 快取已停用：純文字問題相似度誤判會導致答非所問，直接讓 AI 回答更準確
     const hasImageAttachments = attachments && attachments.length > 0 &&
       attachments.some((att: any) => att.mimeType?.startsWith('image/'));
-    
-    try {
-      const { searchSimilarQuestion } = await import('./qaCacheService');
-      const fs = await import('fs');
-      
-      if (!hasImageAttachments) {
-        // 純文字問題：完全跳過快取，直接讓 AI 回答（避免答非所問）
-        fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [Stream API] 純文字問題，跳過快取搜尋\n`);
-      } else {
-        // 圖片問題：搜尋快取（OCR 辨識的題目文字明確，適合快取）
-        const cacheCategory = "general";
-        
-        fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [Stream API] 圖片問題，搜尋快取: category=${cacheCategory}, question=${extractedQuestion.substring(0, 50)}\n`);
-        
-        const similarQuestion = await searchSimilarQuestion(
-          extractedQuestion,
-          cacheCategory,
-          true
-        );
-        
-        if (similarQuestion) {
-          usedCache = true;
-          cacheHitInfo = similarQuestion;
-          cachedAnswer = similarQuestion.answer;
-          
-          fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [Stream API] 快取命中！cache_id=${similarQuestion.cacheId}, hitCount=${similarQuestion.hitCount}\n`);
-          
-          if (similarQuestion.userId === userId) {
-            const daysDiff = calcDaysSince(similarQuestion.createdAt);
-            const timeHint = formatDaysSince(daysDiff);
-            cachedAnswer = `🔄 **您之前在 [${timeHint}] 問過類似問題，這是之前的答案：**\n\n${cachedAnswer}`;
-          } else if (similarQuestion.userId === null || similarQuestion.hitCount >= 1) {
-            const totalAskers = similarQuestion.hitCount + 2;
-            cachedAnswer = `💡 **這題已有 ${totalAskers} 人問過，是很多同學的共同問題！**\n\n${cachedAnswer}`;
-          }
-        } else {
-          fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [Stream API] 未命中快取\n`);
-        }
-      }
-    } catch (error) {
-      const fs = await import('fs');
-      fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [Stream API] 快取搜尋錯誤: ${error}\n`);
-      console.error("[Stream API] 快取搜尋失敗:", error);
-    }
 
     // Get recent messages (last 10)
     const recentMessages = await db.getRecentMessages(conversationId, 10);
@@ -459,11 +415,8 @@ export async function streamMessageHandler(req: Request, res: Response) {
         const randomQ = await drizzleDb
           .select({
             id: questionBank.id,
-            questionText: questionBank.questionText,
-            optionA: questionBank.optionA,
-            optionB: questionBank.optionB,
-            optionC: questionBank.optionC,
-            optionD: questionBank.optionD,
+            question: questionBank.question,
+            options: questionBank.options,
             correctAnswer: questionBank.correctAnswer,
             explanation: questionBank.explanation,
             examYear: questionBank.examYear,
@@ -475,13 +428,28 @@ export async function streamMessageHandler(req: Request, res: Response) {
           .from(questionBank)
           .leftJoin(knowledgeBasePdfs, eq(questionBank.pdfId, knowledgeBasePdfs.id))
           .where(and(
-            isNotNull(questionBank.questionText),
-            isNotNull(questionBank.optionA),
+            isNotNull(questionBank.question),
+            isNotNull(questionBank.options),
+            eq(questionBank.status, 'approved'),
+            eq(questionBank.accessType, 'free'),
           ))
           .orderBy(sql`RAND()`)
           .limit(1);
         if (randomQ.length > 0) {
           questionBankItem = randomQ[0];
+          // 解析 options JSON：支援 {A: '...', B: '...', C: '...', D: '...'} 或 ['...', '...', '...', '...']
+          let opts: Record<string, string> = {};
+          try {
+            const rawOpts = typeof questionBankItem.options === 'string'
+              ? JSON.parse(questionBankItem.options)
+              : questionBankItem.options;
+            if (Array.isArray(rawOpts)) {
+              const keys = ['A', 'B', 'C', 'D', 'E', 'F'];
+              rawOpts.forEach((v: string, i: number) => { opts[keys[i]] = v; });
+            } else if (rawOpts && typeof rawOpts === 'object') {
+              opts = rawOpts;
+            }
+          } catch {}
           // 建立來源標籤
           const parts = [
             questionBankItem.examYear,
@@ -490,16 +458,14 @@ export async function streamMessageHandler(req: Request, res: Response) {
           ].filter(Boolean);
           questionSourceLabel = parts.length > 0 ? parts.join(' ') : (questionBankItem.pdfTitle || questionBankItem.category || '題庫');
           // 將題目注入 system prompt
+          const optLines = Object.entries(opts).map(([k, v]) => `(${k}) ${v}`).join('\n');
           const qBlock = `
 
-【題庫出題指示】
+[題庫出題指示]
 請直接出以下這道考古題，不要修改題目文字，直接呈現給學生：
 
-題目：${questionBankItem.questionText}
-(A) ${questionBankItem.optionA}
-(B) ${questionBankItem.optionB}
-(C) ${questionBankItem.optionC}
-(D) ${questionBankItem.optionD}
+題目：${questionBankItem.question}
+${optLines}
 
 正確答案（僅供你判斷用，不要告訴學生）：${questionBankItem.correctAnswer || '未知'}
 解析（等學生作答後再提供）：${questionBankItem.explanation || '請根據你的知識給出解析'}
@@ -507,6 +473,8 @@ export async function streamMessageHandler(req: Request, res: Response) {
 出完題後，等待學生作答，不要提前給出答案。`;
           systemPrompt = systemPrompt + qBlock;
           console.log(`[streamMessage] 題庫出題：${questionSourceLabel}，題目 ID: ${questionBankItem.id}`);
+        } else {
+          console.log(`[streamMessage] 題庫無已審核題目，改由 AI 自行出題`);
         }
       } catch (qErr) {
         console.warn('[streamMessage] 題庫抽題失敗:', qErr);

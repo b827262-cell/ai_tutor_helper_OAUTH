@@ -8,7 +8,8 @@ import { qaCache } from "../drizzle/schema";
 import { eq, desc, and, sql, or, like } from "drizzle-orm";
 
 // 預設相似度閘值（0-1 之間，越接近 1 表示越相似）
-const DEFAULT_SIMILARITY_THRESHOLD = 0.6;
+// 提高到 0.75 避免「民法無效撤銷」vs「民法侵權行為」這類同法科但不同主題的誤命中
+const DEFAULT_SIMILARITY_THRESHOLD = 0.75;
 
 /**
  * 從資料庫獲取當前的相似度閘值設定
@@ -276,19 +277,19 @@ export async function searchSimilarQuestion(
     const queryKeywords = extractKeywords(question);
 
     for (const record of cacheRecords) {
-      // 計算文字相似度
+      // 計算文字相似度（Levenshtein）
       const textSimilarity = calculateTextSimilarity(question, record.question);
       
-      // 計算關鍵詞匹配度
+      // 計算關鍵詞匹配度（Jaccard）
       const recordKeywords = extractKeywords(record.question);
       const keywordMatch = calculateKeywordMatch(queryKeywords, recordKeywords);
       
       // 綜合相似度 = 文字相似度 * 0.4 + 關鍵詞匹配度 * 0.6
-      // 提高關鍵詞權重，讓語義相似的問題（如「民法要怎樣準備」 vs「要如何準備民法」）能命中
       let similarity = textSimilarity * 0.4 + keywordMatch * 0.6;
       
-      // 專業詞彙額外加分：如果兩句都包含相同的核心專業詞彙，提升相似度
-      // 例如「民法要怎樣準備」 vs「要如何準備民法」→兩句都有「民法」+「準備」，應視為相同問題
+      // 專業詞彙保護機制（只做減分，不做加分）：
+      // 若兩題的核心法科詞彙不同（如「民法」vs「刑法」），強制降低相似度，避免跨法科誤命中
+      // 注意：不做加分，避免「民法無效」vs「民法侵權行為」這種同法科但不同主題的誤判
       const queryDomainWords = queryKeywords.filter(k => DOMAIN_WORDS.includes(k));
       const recordDomainWords = recordKeywords.filter(k => DOMAIN_WORDS.includes(k));
       if (queryDomainWords.length > 0 && recordDomainWords.length > 0) {
@@ -296,16 +297,11 @@ export async function searchSimilarQuestion(
         const domainUnion = new Set([...queryDomainWords, ...recordDomainWords]);
         const domainJaccard = domainIntersection.length / domainUnion.size;
         
-        if (domainJaccard >= 1.0) {
-          // 專業詞完全匹配：加分 0.4，讓「民法要怎樣準備」 vs「要如何準備民法」能命中
-          similarity = Math.min(1.0, similarity + 0.4);
-        } else if (domainJaccard >= 0.5) {
-          // 專業詞部分匹配：小幅加分
-          similarity = Math.min(1.0, similarity + domainJaccard * 0.2);
-        } else {
-          // 專業詞不匹配（如「民法」 vs「刑法」）：減分，避免不同法科的問題互相命中
-          similarity = Math.max(0, similarity - 0.2);
+        if (domainJaccard < 0.5) {
+          // 核心法科詞彙不匹配（如「民法」vs「刑法」）：強制減分
+          similarity = Math.max(0, similarity - 0.3);
         }
+        // 注意：不做加分！只有文字和關鍵字本身夠相似才能命中
       }
 
       console.log(`[QA Cache] 比對: "${record.question.substring(0, 30)}..." 相似度: ${similarity.toFixed(3)}`);
