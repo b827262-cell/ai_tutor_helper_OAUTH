@@ -212,8 +212,8 @@ export default function Home() {
           </div>
         </div>
 
-        {/* 立即開始按鈕 */}
-        <div className="flex items-center justify-center mb-4">
+        {/* 立即開始按鈕 - 已隱藏 */}
+        {/* <div className="flex items-center justify-center mb-4">
           <Button
             size="lg"
             variant="outline"
@@ -224,7 +224,7 @@ export default function Home() {
             <MessageSquare className="w-5 h-5" />
             立即開始（預設親切學姊）
           </Button>
-        </div>
+        </div> */}
 
         {/* 使用流程 */}
         <div className="max-w-2xl mx-auto">
