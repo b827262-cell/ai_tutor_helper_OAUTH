@@ -17,13 +17,15 @@ import {
   examQuestions,
   examSubjects,
   knowledgeChunks,
+  materialContents,
+  teacherMaterials,
 } from "../../drizzle/schema";
 import { and, eq, like, or, inArray } from "drizzle-orm";
 
 // ==================== 類型定義 ====================
 
 export interface RAGSource {
-  type: "law_article" | "exam_question" | "knowledge_chunk";
+  type: "law_article" | "exam_question" | "knowledge_chunk" | "lecture_material";
   title: string;
   content: string;
   score: number;
@@ -413,6 +415,77 @@ async function searchKnowledgeChunksForRAG(
   }
 }
 
+// ==================== 講義知識庫搜尋 ====================
+
+async function searchLectureMaterialsForRAG(
+  question: string,
+  maxResults: number = 3
+): Promise<RAGSource[]> {
+  const db = await getDb();
+  if (!db) return [];
+
+  const keywords = extractSearchKeywords(question);
+  const meaningfulKeywords = keywords
+    .filter(k => k.length >= 2 && /[\u4e00-\u9fff]/.test(k))
+    .slice(0, 8);
+
+  if (meaningfulKeywords.length === 0) return [];
+
+  try {
+    // 從 material_contents 搜尋相關章節
+    const contents = await db
+      .select({
+        id: materialContents.id,
+        materialId: materialContents.materialId,
+        chapterTitle: materialContents.chapterTitle,
+        content: materialContents.content,
+        chunkIndex: materialContents.chunkIndex,
+      })
+      .from(materialContents)
+      .limit(300);
+
+    if (contents.length === 0) return [];
+
+    // 計算每個 chunk 的關鍵字命中分數
+    const scored = contents.map(c => {
+      const textLower = c.content.toLowerCase();
+      let matchCount = 0;
+      for (const kw of meaningfulKeywords) {
+        if (textLower.includes(kw)) matchCount++;
+      }
+      const score = matchCount / meaningfulKeywords.length;
+      return { c, score };
+    });
+
+    const THRESHOLD = 0.25;
+    const topContents = scored
+      .filter(s => s.score >= THRESHOLD)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, maxResults);
+
+    if (topContents.length === 0) return [];
+
+    // 取得教材標題
+    const materialIds = [...new Set(topContents.map(t => t.c.materialId))];
+    const materials = await db
+      .select({ id: teacherMaterials.id, title: teacherMaterials.title })
+      .from(teacherMaterials)
+      .where(inArray(teacherMaterials.id, materialIds));
+
+    const materialMap = new Map(materials.map(m => [m.id, m.title]));
+
+    return topContents.map(({ c, score }) => ({
+      type: "lecture_material" as const,
+      title: `${materialMap.get(c.materialId) || '講義'}${c.chapterTitle ? ` - ${c.chapterTitle}` : ''}`,
+      content: c.content.substring(0, 500),
+      score,
+    }));
+  } catch (err) {
+    console.error("[unifiedRAG] 講義知識庫搜尋失敗:", err);
+    return [];
+  }
+}
+
 // ==================== 申論題批改偵測 ====================
 
 /**
@@ -600,14 +673,15 @@ export async function queryUnifiedRAG(
     };
   }
 
-  // 一般模式：並行搜尋三個來源
-  const [lawSources, examSources, knowledgeSources] = await Promise.all([
+  // 一般模式：並行搜尋四個來源
+  const [lawSources, examSources, knowledgeSources, lectureSources] = await Promise.all([
     includeLaw ? searchLawArticlesForRAG(question, maxLawResults) : Promise.resolve([]),
     includeExam ? searchExamQuestionsForRAG(question, maxExamResults) : Promise.resolve([]),
     includeKnowledge ? searchKnowledgeChunksForRAG(question, userId, maxKnowledgeResults) : Promise.resolve([]),
+    searchLectureMaterialsForRAG(question, 3),
   ]);
 
-  allSources.push(...lawSources, ...examSources, ...knowledgeSources);
+  allSources.push(...lawSources, ...examSources, ...knowledgeSources, ...lectureSources);
 
   if (allSources.length === 0) {
     return { contextBlock: "", sources: [], hasResults: false };
@@ -648,9 +722,16 @@ export async function queryUnifiedRAG(
     }
   }
 
+  if (lectureSources.length > 0) {
+    parts.push("\n【講義知識庫】");
+    for (const src of lectureSources) {
+      parts.push(`▶ ${src.title}\n${src.content}`);
+    }
+  }
+
   const contextBlock = `\n\n以下是系統自動檢索到的相關資料，請優先依據這些資料回答，若資料不足再補充你的知識：\n\n${parts.join("\n\n")}`;
 
-  console.log(`[unifiedRAG] 查詢完成：法條 ${lawSources.length} 筆，考題 ${examSources.length} 筆，知識庫 ${knowledgeSources.length} 筆`);
+  console.log(`[unifiedRAG] 查詢完成：法條 ${lawSources.length} 筆，考題 ${examSources.length} 筆，知識庫 ${knowledgeSources.length} 筆，講義 ${lectureSources.length} 筆`);
 
   return {
     contextBlock,
@@ -670,6 +751,7 @@ export function formatSourcesForDisplay(sources: RAGSource[]): string {
       case "law_article": return `📜 ${src.title}`;
       case "exam_question": return `📝 ${src.title}`;
       case "knowledge_chunk": return `📚 ${src.title}`;
+      case "lecture_material": return `📖 ${src.title}`;
     }
   });
 

@@ -27,7 +27,8 @@ export const learningMaterialsRouter = router({
           z.object({
             title: z.string(),
             category: z.string(),
-            fileData: z.string(), // Base64 編碼的 PDF 檔案
+            fileData: z.string(), // Base64 編碼的檔案
+            fileType: z.enum(['pdf', 'txt']).default('pdf'), // 檔案類型
           })
         ),
         isPublic: z.boolean().default(true),
