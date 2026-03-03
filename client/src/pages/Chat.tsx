@@ -56,9 +56,17 @@ import {
 
 export default function Chat() {
   const { user } = useAuth();
-  const [, setLocation] = useLocation();
+  const [location, setLocation] = useLocation();
   const [, params] = useRoute("/chat/:id");
   const conversationId = params?.id ? parseInt(params.id) : null;
+
+  // 讀取 URL query string 中的 chatStyle 參數（從首頁卡片帶入）
+  const urlChatStyle = useMemo(() => {
+    const searchParams = new URLSearchParams(window.location.search);
+    const s = searchParams.get('style');
+    const valid = ['brother_kind','brother_strict','brother_funny','sister_kind','sister_strict','sister_funny'];
+    return (s && valid.includes(s)) ? s as 'brother_kind'|'brother_strict'|'brother_funny'|'sister_kind'|'sister_strict'|'sister_funny' : null;
+  }, [location]);
 
   const [message, setMessage] = useState("");
   // 只使用 iBrain 智匯
@@ -66,7 +74,7 @@ export default function Chat() {
   const [teachingMode, setTeachingMode] = useState<"direct" | "socratic">("direct");
   // 對話風格：學長/學姊 × 親切/嚴格/幽默 共6種組合
   type ChatStyle = 'brother_kind' | 'brother_strict' | 'brother_funny' | 'sister_kind' | 'sister_strict' | 'sister_funny';
-  const [chatStyle, setChatStyle] = useState<ChatStyle>('sister_kind');
+  const [chatStyle, setChatStyle] = useState<ChatStyle>(urlChatStyle ?? 'sister_kind');
 
   // 頭像圖片 map（全域共用，避免重複定義）
   // 全身/半身圖（空白頁顯示用）
@@ -313,9 +321,15 @@ export default function Chat() {
     if (user && !user.nickname) {
       setShowNicknameDialog(true);
     }
-    // 從用戶設定讀取對話風格（只在第一次載入時設定，避免覆蓋用戶切換的選擇）
-    if (user && (user as any).chatStyle && !chatStyleInitialized.current) {
-      setChatStyle((user as any).chatStyle as ChatStyle);
+    // 從用戶設定讀取對話風格（URL style 參數優先，其次才是 profile 的 chatStyle）
+    if (user && !chatStyleInitialized.current) {
+      if (urlChatStyle) {
+        // 首頁卡片帶入的風格最優先
+        setChatStyle(urlChatStyle);
+      } else if ((user as any).chatStyle) {
+        // 其次使用 profile 儲存的上次選擇
+        setChatStyle((user as any).chatStyle as ChatStyle);
+      }
       chatStyleInitialized.current = true;
     }
   }, [user]);

@@ -50,123 +50,97 @@ const guideContent = `
 
 ---
 
-### 2️⃣ 考試練題系統
-
-**功能介紹：**
-- 提供歷屆考題練習，支援計時、標記、練錯題功能
-- 每道題目都可以請 AI 學習助教幫忙分析
-- 支援按年度、科目篩選試卷
-
-**使用步驟：**
-1. 點擊導航列的「智能專區」，進入學生門戶
-2. 點擊「考試練題系統」卡片，選擇要練習的試卷
-3. 開始作答，選擇答案後會自動保存
-4. 遇到不懂的題目，點擊「詢問 AI」按鈕，讓 AI 學習助教幫忙分析
-5. 完成後點擊「交卷」，查看成績和詳細解析
-
-**AI 學習助教功能：**
-- **精簡的交互設計**：移除不必要的按鈕，只保留「出類似題」功能，讓介面更清爽
-- **寬大易讀的對話框**：支援 Markdown 格式，讓學習內容更清晰
-- **複製與保存**：可以複製 AI 回答內容，也可以保存對話記錄供後續查閱
-- **智能學習建議**：根據您的答題情況，AI 會提供個人化的學習建議
-
----
-
-### 3️⃣ 教材學習專區
-
-**功能介紹：**
-- 依老師、科目選擇教材，與 AI 進行對話式學習
-- 支援快捷按鈕快速提問，AI 會根據教材內容回答
-
-**使用步驟：**
-1. 點擊導航列的「對話」，選擇「教材學習專區」
-2. 若曾學習過，頁面上方會顯示**近期學習**卡片，點擊可直接進入，無需重新選擇
-3. 首次使用請依序選擇老師和教材，點擊「進入學習專區」
-4. 在對話框中輸入問題，AI 會根據該老師的講義內容回答
-
-**快捷功能按鈕：**
-- **來個小測驗**：AI 從教材中出 3 道選擇題，先作答後再顯示解析
-- **舉個實例**：AI 針對教材內容舉出具體例子
-- **深入解釋**：AI 對教材重點進行深入說明
-- **相關概念**：AI 列出與教材相關的延伸概念
-
-**小測驗互動流程：**
-1. 點擊「來個小測驗」，AI 出題（不含答案）
-2. 每題點選 A/B/C/D 選項作答
-3. 全部作答完畢後，點擊「提交答案」
-4. 系統顯示每題對錯（✅/❌）與詳細解析，並統計得分
-
-**收藏與管理：**
-- **收藏回答**：每則 AI 回覆下方有星星圖示，點擊可收藏重要回答
-- **查看收藏**：點擊左側「收藏」按鈕，切換顯示收藏清單
-- **清除對話**：點擊對話框右上角垃圾桶圖示，可清除所有對話記錄，重新開始
-
-**AI 思考動畫：**
-- 送出問題後，對話框會顯示三個跳動藍色圓點與「AI 思考中…」提示
-- 回覆到達後動畫自動消失
-
-**實用技巧：**
-- **Windows 截圖快捷鍵**：按下 Win + Shift + S，螢幕變暗後滑鼠選取要截圖的範圍，圖片會暫存於剪貼簿，可按 Ctrl + V 貼上
-
----
-
-### 4️⃣ 學習資料（PDF）
-
-**功能介紹：**
-- 管理者可以上傳 PDF 講義、考題、課程文件
-- 學生可以查看 PDF 並與 AI 進行互動式學習
-- 左側顯示 PDF 閱讀器，右側是 AI 對話框
-
-**使用步驟：**
-1. 點擊導航列的「智能專區」，進入學生門戶
-2. 點擊「學習資料」卡片，查看可用的 PDF 文件
-3. 點擊任意 PDF 進入學習頁面
-4. 左側可以翻閱 PDF，右側可以與 AI 對話
-5. 可以截圖左側 PDF 內容，貼到右側對話框請教 AI
-6. 對話記錄會自動保存，可以在「學習筆記」中查閱
-
-**實用技巧：**
-- **PDF 翻頁快捷鍵**：使用鍵盤左右箭頭鍵快速切換頁面
-
----
-
-### 5️⃣ 知識庫學習
-
-提供系統化的知識學習路徑，包含章節學習與測驗功能。
-
----
-
-## ❓ 常見問題
-
-**Q: AI 回答不清楚或錯誤怎麼辦？**
-A: 可以繼續追問，請 AI 更詳細地解釋或重新回答。
-
-**Q: 如何上傳圖片？**
-A: 在對話框左下角點擊上傳按鈕（向上箭頭圖示），或直接將截圖貼上。
-
-**Q: 如何快速截圖？**
-A: Windows 用戶可以按 Win + Shift + S 進行區域截圖，然後按 Ctrl + V 貼到對話框。
-
-**Q: PDF 如何快速翻頁？**
-A: 在學習資料頁面，可以使用鍵盤左右箭頭鍵快速切換 PDF 頁面。
-
-**Q: 可以查看之前的對話記錄嗎？**
-A: 可以！在導航列點擊「對話」，即可查看所有歷史對話。
-
-**Q: 如何聯繫管理員？**
-A: 如有任何問題或建議，請聯繫系統管理員。
-
----
-
 🚀 **立即開始使用 iBrain 智匯，讓學習更輕鬆！**
 `;
+
+// 六位助教資料
+type ChatStyle = 'brother_kind' | 'brother_strict' | 'brother_funny' | 'sister_kind' | 'sister_strict' | 'sister_funny';
+
+const TUTORS: {
+  style: ChatStyle;
+  name: string;
+  tag: string;
+  desc: string;
+  avatar: string;
+  color: string;
+}[] = [
+  {
+    style: 'brother_kind',
+    name: '學長（親切）',
+    tag: '🎓',
+    desc: '耐心解說，循序漸進',
+    avatar: 'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/new_brother_kind_ce1ec807.png',
+    color: 'from-blue-50 to-blue-100 border-blue-200 hover:border-blue-400',
+  },
+  {
+    style: 'brother_strict',
+    name: '學長（嚴格）',
+    tag: '🎓',
+    desc: '要求精確，邏輯嚴謹',
+    avatar: 'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/new_brother_strict_635ef3e4.png',
+    color: 'from-slate-50 to-slate-100 border-slate-200 hover:border-slate-400',
+  },
+  {
+    style: 'brother_funny',
+    name: '學長（幽默）',
+    tag: '🎓',
+    desc: '輕鬆有趣，記憶深刻',
+    avatar: 'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/new_brother_funny_f92b620d.png',
+    color: 'from-yellow-50 to-yellow-100 border-yellow-200 hover:border-yellow-400',
+  },
+  {
+    style: 'sister_kind',
+    name: '學姊（親切）',
+    tag: '👩‍🎓',
+    desc: '溫柔鼓勵，貼心引導',
+    avatar: 'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/sister_kind_nobg_dc89bc41.png',
+    color: 'from-pink-50 to-pink-100 border-pink-200 hover:border-pink-400',
+  },
+  {
+    style: 'sister_strict',
+    name: '學姊（嚴格）',
+    tag: '👩‍🎓',
+    desc: '不接受模糊，追求完美',
+    avatar: 'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/new_sister_strict_8db6e4b1.png',
+    color: 'from-purple-50 to-purple-100 border-purple-200 hover:border-purple-400',
+  },
+  {
+    style: 'sister_funny',
+    name: '學姊（幽默）',
+    tag: '👩‍🎓',
+    desc: '活潑生動，學習不無聊',
+    avatar: 'https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/new_sister_funny_200f415a.png',
+    color: 'from-orange-50 to-orange-100 border-orange-200 hover:border-orange-400',
+  },
+];
 
 export default function Home() {
   const { user, loading } = useAuth();
   const [, setLocation] = useLocation();
   const createConversationMutation = trpc.conversation.create.useMutation();
+  const updateProfileMutation = trpc.auth.updateProfile.useMutation();
   const [showGuide, setShowGuide] = useState(false);
+  const [selectedStyle, setSelectedStyle] = useState<ChatStyle | null>(null);
+  const [startingStyle, setStartingStyle] = useState<ChatStyle | null>(null);
 
+  // 點選助教卡片 → 選定後直接開始對話
+  const handleSelectTutor = async (style: ChatStyle) => {
+    setSelectedStyle(style);
+    setStartingStyle(style);
+    try {
+      // 先更新 profile 記住選擇（背景執行，不需等待）
+      updateProfileMutation.mutate({ chatStyle: style });
+      // 建立新對話
+      const result = await createConversationMutation.mutateAsync({});
+      // 透過 URL query string 傳遞選擇的助教風格（最可靠的方式）
+      setLocation(`/chat/${result.conversationId}?style=${style}`);
+    } catch (error) {
+      toast.error("創建對話失敗，請稍後再試");
+      setStartingStyle(null);
+    }
+  };
+
+  // 點「立即開始」→ 使用預設親切學姊
   const handleStartChat = async () => {
     try {
       const result = await createConversationMutation.mutateAsync({});
@@ -184,40 +158,73 @@ export default function Home() {
     );
   }
 
+  const brothers = TUTORS.filter(t => t.style.startsWith('brother'));
+  const sisters = TUTORS.filter(t => t.style.startsWith('sister'));
+
   return (
     <div className="min-h-screen bg-gradient-to-br from-background via-background to-muted overflow-x-hidden">
 
       {/* 主要內容 */}
-      <main className="container mx-auto px-4 py-16">
+      <main className="container mx-auto px-4 py-12">
         {/* Hero區域 */}
-        <div className="text-center mb-16">
+        <div className="text-center mb-10">
           <div className="inline-flex items-center justify-center w-20 h-20 rounded-full bg-primary/10 mb-6">
             <Brain className="w-10 h-10 text-primary" />
           </div>
-          <h2 className="text-4xl md:text-5xl font-bold mb-6">
+          <h2 className="text-4xl md:text-5xl font-bold mb-4">
             iBrain 智匯
           </h2>
-          <p className="text-lg text-muted-foreground max-w-3xl mx-auto mb-4">
+          <p className="text-lg text-muted-foreground max-w-2xl mx-auto mb-8">
             您的24小時隨身助教，快速解決您80%的課業問題
           </p>
-          {/* 隱藏副說明文字 */}
-          {/* <p className="text-base text-muted-foreground max-w-3xl mx-auto mb-8">
-            匯聚豐湧知識庫與專業師資，整合智能科技、多元知識、高效學習與精準備考的智能學習中心。
-          </p> */}
-          <div className="flex items-center justify-center gap-4">
-            <Button size="lg" onClick={handleStartChat} disabled={createConversationMutation.isPending}>
-              <MessageSquare className="w-5 h-5 mr-2" />
-              立即開始
-            </Button>
-            {/* 操作說明按鈕 - 暫時隱藏 */}
-            {/* <Button size="lg" variant="outline" onClick={() => setShowGuide(true)}>
-              <HelpCircle className="w-5 h-5 mr-2" />
-              操作說明
-            </Button> */}
+        </div>
+
+        {/* 助教選擇區 */}
+        <div className="max-w-3xl mx-auto mb-8">
+          <p className="text-center text-sm text-muted-foreground mb-4">
+            點選助教圖案開始問問題，或點「立即開始」使用預設親切學姊
+          </p>
+
+          {/* 學長排（上） */}
+          <div className="grid grid-cols-3 gap-3 mb-3">
+            {brothers.map((tutor) => (
+              <TutorCard
+                key={tutor.style}
+                tutor={tutor}
+                isSelected={selectedStyle === tutor.style}
+                isLoading={startingStyle === tutor.style}
+                onClick={() => handleSelectTutor(tutor.style)}
+              />
+            ))}
+          </div>
+
+          {/* 學姊排（下） */}
+          <div className="grid grid-cols-3 gap-3">
+            {sisters.map((tutor) => (
+              <TutorCard
+                key={tutor.style}
+                tutor={tutor}
+                isSelected={selectedStyle === tutor.style}
+                isLoading={startingStyle === tutor.style}
+                onClick={() => handleSelectTutor(tutor.style)}
+              />
+            ))}
           </div>
         </div>
 
-
+        {/* 立即開始按鈕 */}
+        <div className="flex items-center justify-center mb-14">
+          <Button
+            size="lg"
+            variant="outline"
+            onClick={handleStartChat}
+            disabled={createConversationMutation.isPending || !!startingStyle}
+            className="gap-2"
+          >
+            <MessageSquare className="w-5 h-5" />
+            立即開始（預設親切學姊）
+          </Button>
+        </div>
 
         {/* 使用流程 */}
         <div className="max-w-4xl mx-auto">
@@ -227,9 +234,9 @@ export default function Home() {
               <div className="w-16 h-16 rounded-full bg-primary text-primary-foreground flex items-center justify-center text-2xl font-bold mx-auto mb-4">
                 1
               </div>
-              <h4 className="font-semibold mb-2">建立對話</h4>
+              <h4 className="font-semibold mb-2">選擇助教</h4>
               <p className="text-sm text-muted-foreground">
-                點擊「新對話」開始，選擇AI模式
+                點選喜歡的助教風格，開始對話
               </p>
             </div>
 
@@ -260,7 +267,6 @@ export default function Home() {
       {showGuide && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
           <div className="bg-white rounded-xl shadow-2xl w-full max-w-4xl max-h-[85vh] flex flex-col">
-            {/* 對話框標題 */}
             <div className="p-6 border-b border-border flex items-center justify-between">
               <h3 className="text-2xl font-bold text-foreground flex items-center gap-2">
                 <HelpCircle className="w-6 h-6 text-primary" />
@@ -273,15 +279,11 @@ export default function Home() {
                 <X className="w-6 h-6" />
               </button>
             </div>
-
-            {/* 說明內容 */}
             <div className="flex-1 overflow-y-auto p-6">
               <div className="prose prose-sm max-w-none">
                 <MarkdownRenderer>{cleanMarkdown(guideContent)}</MarkdownRenderer>
               </div>
             </div>
-
-            {/* 關閉按鈕 */}
             <div className="p-6 border-t border-border">
               <Button className="w-full" onClick={() => setShowGuide(false)}>
                 我知道了
@@ -292,11 +294,80 @@ export default function Home() {
       )}
 
       {/* 頁尾 */}
-      <footer className="border-t border-border mt-16">
+      <footer className="border-t border-border mt-8">
         <div className="container mx-auto px-4 py-8 text-center text-sm text-muted-foreground">
           <p>AI課輔助教系統 - 讓學習更輕鬆，(AI的回答可能會有錯誤，若有任何疑問請於意見回饋留下您的意見，謝謝!)</p>
         </div>
       </footer>
     </div>
+  );
+}
+
+// ── 助教卡片元件 ──────────────────────────────────────────
+function TutorCard({
+  tutor,
+  isSelected,
+  isLoading,
+  onClick,
+}: {
+  tutor: typeof TUTORS[number];
+  isSelected: boolean;
+  isLoading: boolean;
+  onClick: () => void;
+}) {
+  const [showDesc, setShowDesc] = useState(false);
+
+  return (
+    <button
+      onClick={onClick}
+      disabled={isLoading}
+      onMouseEnter={() => setShowDesc(true)}
+      onMouseLeave={() => setShowDesc(false)}
+      onFocus={() => setShowDesc(true)}
+      onBlur={() => setShowDesc(false)}
+      className={`
+        relative flex flex-col items-center rounded-xl border-2 bg-gradient-to-b p-2 pt-3
+        transition-all duration-150 cursor-pointer select-none
+        ${tutor.color}
+        ${isSelected ? 'ring-2 ring-primary ring-offset-1 scale-105 shadow-lg' : 'hover:scale-105 hover:shadow-md active:scale-95'}
+        ${isLoading ? 'opacity-70 cursor-wait' : ''}
+      `}
+      aria-label={`選擇${tutor.name}`}
+    >
+      {/* 助教縮圖 */}
+      <div className="w-16 h-16 sm:w-20 sm:h-20 md:w-24 md:h-24 flex items-center justify-center overflow-hidden">
+        <img
+          src={tutor.avatar}
+          alt={tutor.name}
+          className="w-full h-full object-contain"
+          loading="lazy"
+        />
+      </div>
+
+      {/* 名稱 */}
+      <span className="mt-1 text-xs sm:text-sm font-semibold text-foreground leading-tight text-center">
+        {tutor.tag} {tutor.name}
+      </span>
+
+      {/* 說明文字：桌面 hover 顯示 tooltip，手機直接顯示在下方 */}
+      {/* 手機版：固定顯示一行說明 */}
+      <span className="mt-0.5 text-[10px] sm:text-xs text-muted-foreground text-center leading-tight block sm:hidden">
+        {tutor.desc}
+      </span>
+
+      {/* 桌面版：hover tooltip */}
+      {showDesc && (
+        <div className="hidden sm:block absolute -bottom-8 left-1/2 -translate-x-1/2 z-20 whitespace-nowrap bg-foreground text-background text-xs rounded px-2 py-1 shadow-lg pointer-events-none">
+          {tutor.desc}
+        </div>
+      )}
+
+      {/* 載入中指示 */}
+      {isLoading && (
+        <div className="absolute inset-0 flex items-center justify-center rounded-xl bg-white/60">
+          <div className="w-5 h-5 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+        </div>
+      )}
+    </button>
   );
 }
