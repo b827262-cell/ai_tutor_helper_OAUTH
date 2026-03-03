@@ -296,7 +296,7 @@ export default function Home() {
       {/* 頁尾 */}
       <footer className="border-t border-border mt-8">
         <div className="container mx-auto px-4 py-8 text-center text-sm text-muted-foreground">
-          <p>AI課輔助教系統 - 讓學習更輕鬆，(AI的回答可能會有錯誤，若有任何疑問請於意見回饋留下您的意見，謝謝!)</p>
+          <p>AI課輔助教系統 - 如真人般的互動，讓學習更輕鬆自然，(AI學長姊的回答可能會有錯誤，若有任何疑問請於意見回饋留下您的意見，謝謝!)</p>
         </div>
       </footer>
     </div>
