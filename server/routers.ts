@@ -10762,6 +10762,60 @@ ${contentSummary}`;
           users: usersWithCredits,
         };
       }),
+
+    // 公開查詢購買點數開關狀態（前端用）
+    getPurchaseEnabled: publicProcedure
+      .query(async () => {
+        const settings = await db.getCreditsSystemSettings();
+        return { enabled: settings.purchaseEnabled };
+      }),
+
+    // 自動發放首次登入贈點和每日贈點（登入時呼叫）
+    autoGrant: protectedProcedure
+      .mutation(async ({ ctx }) => {
+        const [initialResult, dailyResult] = await Promise.all([
+          db.grantInitialCreditsIfNeeded(ctx.user.id),
+          db.grantDailyCreditsIfNeeded(ctx.user.id),
+        ]);
+
+        const detail = await db.getUserCreditsDetail(ctx.user.id);
+        return {
+          success: true,
+          initialGranted: initialResult.granted,
+          initialAmount: initialResult.amount,
+          dailyGranted: dailyResult.granted,
+          dailyAmount: dailyResult.amount,
+          balance: detail.totalCredits,
+          permanentCredits: detail.permanentCredits,
+          dailyCredits: detail.dailyCredits,
+        };
+      }),
+
+    // 獲取點數系統設定（管理者）
+    getSystemSettings: protectedProcedure
+      .query(async ({ ctx }) => {
+        if (ctx.user.role !== 'admin') {
+          throw new TRPCError({ code: 'FORBIDDEN', message: '只有管理者可以查看系統設定' });
+        }
+        const settings = await db.getCreditsSystemSettings();
+        return { success: true, settings };
+      }),
+
+    // 更新點數系統設定（管理者）
+    updateSystemSettings: protectedProcedure
+      .input(z.object({
+        initialGrantAmount: z.number().min(0).max(10000).optional(),
+        dailyGrantAmount: z.number().min(0).max(1000).optional(),
+        purchaseEnabled: z.boolean().optional(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        if (ctx.user.role !== 'admin') {
+          throw new TRPCError({ code: 'FORBIDDEN', message: '只有管理者可以修改系統設定' });
+        }
+        await db.updateCreditsSystemSettings(input);
+        const settings = await db.getCreditsSystemSettings();
+        return { success: true, settings };
+      }),
   }),
   qaRecords: router({
     // 獲取問答記錄列表

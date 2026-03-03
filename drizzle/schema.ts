@@ -247,7 +247,7 @@ export const creditTransactions = mysqlTable("credit_transactions", {
 	id: int().autoincrement().notNull(),
 	userId: int().notNull(),
 	amount: int().notNull(),
-	type: mysqlEnum(['initial_grant','admin_add','image_upload','ai_analysis','learning_screenshot','classroom_upload','purchase']).notNull(),
+	type: mysqlEnum(['initial_grant','admin_add','image_upload','ai_analysis','learning_screenshot','classroom_upload','purchase','daily_grant','points_purchase','chat_message']).notNull(),
 	description: varchar({ length: 500 }),
 	balanceBefore: int().notNull(),
 	balanceAfter: int().notNull(),
@@ -1462,6 +1462,8 @@ export const users = mysqlTable("users", {
 	teachingRole: mysqlEnum("teaching_role", ['teacher','assistant']),
 	gender: mysqlEnum("gender", ['male','female']),
 	chatStyle: mysqlEnum("chat_style", ['teacher','coach','classmate','senior_brother','senior_sister','brother_kind','brother_strict','brother_funny','sister_kind','sister_strict','sister_funny']).default('sister_kind'),
+	lastDailyGrantDate: varchar("last_daily_grant_date", { length: 10 }), // YYYY-MM-DD 格式，追蹤每日贈點
+	isFirstLogin: tinyint("is_first_login").default(1).notNull(), // 1=尚未領取首次贈點
 },
 (table) => [
 	index("users_openId_unique").on(table.openId),

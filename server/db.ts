@@ -8016,7 +8016,7 @@ export async function deductUserCredits(
 export async function addUserCredits(
   userId: number,
   amount: number,
-  type: 'initial_grant' | 'admin_add' | 'purchase' | 'daily_reset',
+  type: 'initial_grant' | 'admin_add' | 'purchase' | 'daily_reset' | 'daily_grant' | 'points_purchase',
   description?: string
 ): Promise<void> {
   const db = await getDb();
@@ -9114,4 +9114,164 @@ export async function getTeacherQuestionStats(teacherId: number) {
   };
 
   return stats;
+}
+
+// ==================== 點數系統核心邏輯 ====================
+
+/**
+ * 取得點數系統設定（從 systemSettings 讀取，附帶預設值）
+ */
+export async function getCreditsSystemSettings(): Promise<{
+  initialGrantAmount: number;
+  dailyGrantAmount: number;
+  purchaseEnabled: boolean;
+}> {
+  const [initialGrant, dailyGrant, purchaseEnabled] = await Promise.all([
+    getSystemSetting('credits_initial_grant_amount'),
+    getSystemSetting('credits_daily_grant_amount'),
+    getSystemSetting('credits_purchase_enabled'),
+  ]);
+
+  return {
+    initialGrantAmount: initialGrant ? parseInt(initialGrant, 10) : 100,
+    dailyGrantAmount: dailyGrant ? parseInt(dailyGrant, 10) : 10,
+    purchaseEnabled: purchaseEnabled === 'true',
+  };
+}
+
+/**
+ * 首次登入贈點（自動，從 systemSettings 讀取數量）
+ * 使用 isFirstLogin 欄位判斷，避免重複發放
+ */
+export async function grantInitialCreditsIfNeeded(userId: number): Promise<{ granted: boolean; amount: number }> {
+  const database = await getDb();
+  if (!database) return { granted: false, amount: 0 };
+
+  // 檢查 isFirstLogin 旗標
+  const [user] = await database
+    .select({ isFirstLogin: users.isFirstLogin, permanentCredits: users.permanentCredits, dailyCredits: users.dailyCredits })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+
+  if (!user || user.isFirstLogin === 0) return { granted: false, amount: 0 };
+
+  // 讀取設定的贈點數量
+  const settings = await getCreditsSystemSettings();
+  const amount = settings.initialGrantAmount;
+
+  // 在 transaction 中發放並標記已領取
+  await database.transaction(async (tx) => {
+    const currentBalance = (user.permanentCredits ?? 0) + (user.dailyCredits ?? 0);
+    const newPermanentCredits = (user.permanentCredits ?? 0) + amount;
+
+    await tx.update(users)
+      .set({ permanentCredits: newPermanentCredits, isFirstLogin: 0 })
+      .where(eq(users.id, userId));
+
+    await tx.insert(creditTransactions).values({
+      userId,
+      amount,
+      type: 'initial_grant',
+      description: `首次登入贈送 ${amount} 點`,
+      balanceBefore: currentBalance,
+      balanceAfter: currentBalance + amount,
+    });
+  });
+
+  return { granted: true, amount };
+}
+
+/**
+ * 每日贈點（自動，每天首次登入時發放，用不完歸零）
+ * 使用 lastDailyGrantDate 欄位判斷是否已領取今日贈點
+ */
+export async function grantDailyCreditsIfNeeded(userId: number): Promise<{ granted: boolean; amount: number }> {
+  const database = await getDb();
+  if (!database) return { granted: false, amount: 0 };
+
+  // 取得今日日期（台灣時區 UTC+8）
+  const now = new Date();
+  const todayStr = new Date(now.getTime() + 8 * 60 * 60 * 1000)
+    .toISOString()
+    .slice(0, 10); // YYYY-MM-DD
+
+  // 檢查是否已領取今日贈點
+  const [user] = await database
+    .select({
+      lastDailyGrantDate: users.lastDailyGrantDate,
+      permanentCredits: users.permanentCredits,
+      dailyCredits: users.dailyCredits,
+    })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+
+  if (!user) return { granted: false, amount: 0 };
+  if (user.lastDailyGrantDate === todayStr) return { granted: false, amount: 0 };
+
+  // 讀取設定的每日贈點數量
+  const settings = await getCreditsSystemSettings();
+  const amount = settings.dailyGrantAmount;
+
+  // 在 transaction 中：歸零舊的每日點數，發放新的每日點數
+  await database.transaction(async (tx) => {
+    const permanentCredits = user.permanentCredits ?? 0;
+    const oldDailyCredits = user.dailyCredits ?? 0;
+    const balanceBefore = permanentCredits + oldDailyCredits;
+    const balanceAfter = permanentCredits + amount; // 每日點數歸零後重設
+
+    await tx.update(users)
+      .set({
+        dailyCredits: amount,         // 歸零後重設為今日贈點
+        lastDailyGrantDate: todayStr,
+      })
+      .where(eq(users.id, userId));
+
+    await tx.insert(creditTransactions).values({
+      userId,
+      amount,
+      type: 'daily_grant',
+      description: `每日贈送 ${amount} 點（舊每日點數歸零）`,
+      balanceBefore,
+      balanceAfter,
+    });
+  });
+
+  return { granted: true, amount };
+}
+
+/**
+ * 更新點數系統設定（管理者專用）
+ */
+export async function updateCreditsSystemSettings(settings: {
+  initialGrantAmount?: number;
+  dailyGrantAmount?: number;
+  purchaseEnabled?: boolean;
+}): Promise<void> {
+  const tasks: Promise<void>[] = [];
+
+  if (settings.initialGrantAmount !== undefined) {
+    tasks.push(setSystemSetting(
+      'credits_initial_grant_amount',
+      String(settings.initialGrantAmount),
+      '首次登入贈點數量'
+    ));
+  }
+  if (settings.dailyGrantAmount !== undefined) {
+    tasks.push(setSystemSetting(
+      'credits_daily_grant_amount',
+      String(settings.dailyGrantAmount),
+      '每日贈點數量（用不完歸零）'
+    ));
+  }
+  if (settings.purchaseEnabled !== undefined) {
+    tasks.push(setSystemSetting(
+      'credits_purchase_enabled',
+      settings.purchaseEnabled ? 'true' : 'false',
+      '是否開放購買點數'
+    ));
+  }
+
+  await Promise.all(tasks);
 }

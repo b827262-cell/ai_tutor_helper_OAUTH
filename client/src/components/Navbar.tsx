@@ -1,6 +1,6 @@
 import { Link, useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
-import { Brain, Home, MessageSquare, BookOpen, Library, BarChart3, AlertCircle, LogOut, MessageCircle, GraduationCap, FileEdit, Coins, Users } from "lucide-react";
+import { Brain, Home, MessageSquare, BookOpen, Library, BarChart3, AlertCircle, LogOut, MessageCircle, GraduationCap, FileEdit, Coins, Users, ShoppingCart } from "lucide-react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
@@ -32,27 +32,39 @@ export default function Navbar() {
     enabled: !!user,
   });
   
-  // 首次登入贈點
-  const claimInitialGrantMutation = trpc.credits.claimInitialGrant.useMutation({
+  // 自動發放首次贈點 + 每日贈點（登入後呼叫一次）
+  const autoGrantMutation = trpc.credits.autoGrant.useMutation({
     onSuccess: (data) => {
-      if (data.success) {
-        toast.success(data.message);
+      if (data.initialGranted) {
+        toast.success(`🎉 首次登入贈送 ${data.initialAmount} 點！`);
+      }
+      if (data.dailyGranted) {
+        toast.success(`☀️ 今日贈送 ${data.dailyAmount} 點！`);
+      }
+      if (data.initialGranted || data.dailyGranted) {
         creditsQuery.refetch();
       }
     },
   });
 
-  // 檢查是否已領取首次贈點
-  const checkInitialGrantQuery = trpc.credits.checkInitialGrant.useQuery(undefined, {
+  // 讀取購買點數開關設定（公開查詢）
+  const purchaseEnabledQuery = trpc.credits.getPurchaseEnabled.useQuery(undefined, {
     enabled: !!user,
+    staleTime: 5 * 60 * 1000,
   });
-  
-  // 當用戶登入時，自動檢查並領取首次贈點（改為檢查 hasReceived 而非預數是否為 0）
+  const purchaseEnabled = purchaseEnabledQuery.data?.enabled ?? false;
+
+  // 當用戶登入時，自動觸發贈點
+  const autoGrantCalledRef = React.useRef(false);
   React.useEffect(() => {
-    if (user && checkInitialGrantQuery.data?.hasReceived === false) {
-      claimInitialGrantMutation.mutate();
+    if (user && !autoGrantCalledRef.current && !autoGrantMutation.isPending) {
+      autoGrantCalledRef.current = true;
+      autoGrantMutation.mutate();
     }
-  }, [user, checkInitialGrantQuery.data?.hasReceived]);
+    if (!user) {
+      autoGrantCalledRef.current = false;
+    }
+  }, [user]);
   
   // 外部開關（學生用）
   const featureTogglesQuery = trpc.featureToggles.getAll.useQuery(undefined, {
@@ -180,6 +192,17 @@ export default function Navbar() {
                   查看點數歷史
                 </Link>
               </DropdownMenuItem>
+              {purchaseEnabled && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem asChild>
+                    <Link href="/credits-purchase" className="cursor-pointer font-semibold text-primary">
+                      <ShoppingCart className="w-4 h-4 mr-2" />
+                      購買點數
+                    </Link>
+                  </DropdownMenuItem>
+                </>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
         )}
