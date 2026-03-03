@@ -1,5 +1,5 @@
 import { Request, Response } from "express";
-import { invokeLLMStream } from "./_core/llm-providers";
+import { invokeLLM, invokeLLMStream } from "./_core/llm-providers";
 import * as db from "./db";
 import { calcDaysSince, formatDaysSince } from "./utils/dateUtils";
 import { webSearch, formatSearchResultsForLLM } from "./webSearch";
@@ -216,9 +216,35 @@ export async function streamMessageHandler(req: Request, res: Response) {
             console.warn(`[streamMessage] 網路搜尋失敗:`, searchError);
           }
         } else {
-          // RAG 無結果且未強制搜尋：讓 LLM 判斷是否需要網路搜尋
-          // 在 system prompt 中加入判斷指令（後面處理）
-          console.log(`[streamMessage] RAG 無結果，將由 LLM 判斷是否需要網路搜尋`);
+          // RAG 無結果且未強制搜尋：先用非串流 LLM 判斷是否需要網路搜尋
+          console.log(`[streamMessage] RAG 無結果，用 invokeLLM 判斷是否需要網路搜尋`);
+          try {
+            const checkResult = await invokeLLM({
+              messages: [
+                {
+                  role: 'system',
+                  content: '你是一個判斷工具。請判斷以下問題是否需要搜尋網路才能給出準確答案。\n若不需要（你有足夠把握可以直接回答），回傳：{"need_web_search": false}\n若需要（需要最新資訊、特定人物資料、或你不確定的資訊），回傳：{"need_web_search": true, "reason": "簡短說明原因"}\n只回傳 JSON，不要加任何其他文字。'
+                },
+                { role: 'user', content: content }
+              ],
+              response_format: { type: 'json_object' }
+            });
+            const checkText = checkResult?.choices?.[0]?.message?.content || '{}';
+            const checkParsed = JSON.parse(checkText);
+            if (checkParsed.need_web_search === true) {
+              // 需要搜尋：通知前端
+              const creditsDetail = await db.getUserCreditsDetail(userId);
+              const balance = (creditsDetail as any)?.totalCredits ?? 0;
+              res.write(`data: ${JSON.stringify({ need_web_search: true, reason: checkParsed.reason || '', balance, isAdmin: userRole === 'admin' })}\n\n`);
+              res.write(`data: [DONE]\n\n`);
+              res.end();
+              return;
+            }
+            // 不需要搜尋：繼續正常回答流程
+            console.log(`[streamMessage] LLM 判斷不需要網路搜尋，直接回答`);
+          } catch (checkErr) {
+            console.warn(`[streamMessage] LLM 判斷失敗，直接回答:`, checkErr);
+          }
         }
       } catch (error) {
         console.error("[streamMessage] RAG 查詢失敗:", error);
@@ -285,16 +311,6 @@ export async function streamMessageHandler(req: Request, res: Response) {
       
       const baseStyle = stylePrompts[effectiveChatStyle] || stylePrompts.sister_kind;
       
-      // RAG 無結果且未強制搜尋時，在 system prompt 加入 LLM 判斷指令
-      const ragEmpty = !ragContextBlock && !forceWebSearch && !hasImageAttachments;
-      const needWebSearchInstruction = ragEmpty ? `
-
-【網路搜尋判斷指令】
-若你對這個問題有足夠把握可以準確回答，請直接回答。
-若這個問題需要最新資訊、特定人物資料、或你不確定的資訊，請只回傳以下 JSON（不要有其他文字）：
-{"need_web_search": true, "reason": "簡短說明原因"}
-不要在 JSON 之外加任何文字。` : "";
-
       if (teachingMode === "socratic") {
         const hintLevelPrompts = {
           none: "",
@@ -302,13 +318,13 @@ export async function streamMessageHandler(req: Request, res: Response) {
           medium: "請給予更多幫助，但仍保持引導式教學。",
           detailed: "請給予詳細的引導，幫助他們理解問題。",
         };
-        systemPrompt = `${baseStyle}\n採用引導式教學法，不要直接給答案，而是透過提問引導學員自己思考和發現答案。${hintLevel && hintLevel in hintLevelPrompts ? hintLevelPrompts[hintLevel as keyof typeof hintLevelPrompts] : ""}${commonWarnings}${needWebSearchInstruction}
+        systemPrompt = `${baseStyle}\n採用引導式教學法，不要直接給答案，而是透過提問引導學員自己思考和發現答案。${hintLevel && hintLevel in hintLevelPrompts ? hintLevelPrompts[hintLevel as keyof typeof hintLevelPrompts] : ""}${commonWarnings}
 
 【回答風格】
 - 直接進入正題，透過提問引導學員思考
 - 如果需要分段，使用標題或列點來組織內容`;
       } else {
-        systemPrompt = `${baseStyle}${commonWarnings}${needWebSearchInstruction}
+        systemPrompt = `${baseStyle}${commonWarnings}
 
 【回答風格】
 - 直接進入正題，提供清晰、準確的答案
@@ -388,25 +404,6 @@ export async function streamMessageHandler(req: Request, res: Response) {
           res.write(`data: ${JSON.stringify({ content: chunk })}\n\n`);
         }
 
-        // 檢查是否是 need_web_search JSON（RAG 無結果時 LLM 可能回傳）
-        const trimmed = fullResponse.trim();
-        if (trimmed.startsWith('{') && trimmed.includes('need_web_search')) {
-          try {
-            const parsed = JSON.parse(trimmed);
-            if (parsed.need_web_search === true) {
-              // 取得用戶點數餘額
-              const creditsDetail = await db.getUserCreditsDetail(userId);
-              const balance = (creditsDetail as any)?.totalCredits ?? 0;
-              // 通知前端需要確認搜尋
-              res.write(`data: ${JSON.stringify({ need_web_search: true, reason: parsed.reason || '', balance, isAdmin: userRole === 'admin' })}\n\n`);
-              res.write(`data: [DONE]\n\n`);
-              res.end();
-              return;
-            }
-          } catch (_) {
-            // 不是合法 JSON，繼續正常流程
-          }
-        }
       }
 
       // Save AI message to database
