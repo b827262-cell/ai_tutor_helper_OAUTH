@@ -184,9 +184,6 @@ export default function Home() {
 
         {/* 助教選擇區 */}
         <div className="max-w-3xl mx-auto mb-8">
-          <p className="text-center text-sm text-muted-foreground mb-4">
-            點選助教圖案開始問問題，或點「立即開始」使用預設親切學姊
-          </p>
 
           {/* 學長排（上） */}
           <div className="grid grid-cols-3 gap-3 mb-3">
@@ -318,16 +315,10 @@ function TutorCard({
   isLoading: boolean;
   onClick: () => void;
 }) {
-  const [showDesc, setShowDesc] = useState(false);
-
   return (
     <button
       onClick={onClick}
       disabled={isLoading}
-      onMouseEnter={() => setShowDesc(true)}
-      onMouseLeave={() => setShowDesc(false)}
-      onFocus={() => setShowDesc(true)}
-      onBlur={() => setShowDesc(false)}
       className={`
         relative flex flex-col items-center rounded-xl border-2 bg-gradient-to-b p-2 pt-3
         transition-all duration-150 cursor-pointer select-none
@@ -352,18 +343,10 @@ function TutorCard({
         {tutor.tag} {tutor.name}
       </span>
 
-      {/* 說明文字：桌面 hover 顯示 tooltip，手機直接顯示在下方 */}
-      {/* 手機版：固定顯示一行說明 */}
-      <span className="mt-0.5 text-[10px] sm:text-xs text-muted-foreground text-center leading-tight block sm:hidden">
+      {/* 說明文字：所有裝置都顯示在圖案下方 */}
+      <span className="mt-0.5 text-[10px] sm:text-xs text-muted-foreground text-center leading-tight">
         {tutor.desc}
       </span>
-
-      {/* 桌面版：hover tooltip */}
-      {showDesc && (
-        <div className="hidden sm:block absolute -bottom-8 left-1/2 -translate-x-1/2 z-20 whitespace-nowrap bg-foreground text-background text-xs rounded px-2 py-1 shadow-lg pointer-events-none">
-          {tutor.desc}
-        </div>
-      )}
 
       {/* 載入中指示 */}
       {isLoading && (
