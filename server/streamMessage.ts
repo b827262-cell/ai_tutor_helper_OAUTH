@@ -173,6 +173,88 @@ export async function streamMessageHandler(req: Request, res: Response) {
     let ragSources: Array<{ type: string; title: string }> = [];
     let webSearchUsed = false;
     
+    // ==================== 第一層：課業相關性過濾（純文字問題，RAG 之前執行）====================
+    // 圖片問題不做課業過濾（可能是考卷截圖），只對純文字問題過濾
+    if (!hasImageAttachments && !forceWebSearch) {
+      try {
+        const classifyResult = await invokeLLM({
+          messages: [
+            {
+              role: 'system',
+              content: `你是一個問題分類工具，專門分析學生的提問內容。
+
+請對以下問題進行分類，只回傳 JSON，不要加任何其他文字。
+
+分類規則：
+
+1. **課業相關性判斷**：判斷是否為考選部公務人員考試相關科目（法律、會計、行政、財稅、地政、土地、社工、小學教職、中學教職、高考科目等）的學術問題。
+   - 不算課業相關：音樂、舞蹈、娛樂、職場、感情、二次元、遊戲、點餐、旅遊、推薦歌曲、說笑話、寫故事等與考試科目無關的話題
+   - 算課業相關：法律條文、考試題目、學術概念、考試科目知識、問候語（你好、嗨等）
+   - 對於不確定的問題，傾向判定為課業相關
+
+2. **人名背景判斷**：如果是課業相關，判斷是否在詢問某個人物的背景、學歷、著作、經歷等。
+   - 若是人名背景問題，進一步判斷該人物是否為該領域公認知名學者或專家（例如：王澤鑑、陳聰富、李永然等民法學者）
+
+3. **搜尋需求判斷**：如果是課業相關且不是人名背景問題，判斷是否需要搜尋網路才能給出準確答案。
+
+回傳格式：
+{
+  "is_academic": true/false,
+  "is_person_query": true/false,
+  "is_famous_person": true/false,
+  "need_web_search": true/false,
+  "reason": "簡短說明原因"
+}`
+            },
+            { role: 'user', content: content }
+          ],
+          response_format: { type: 'json_object' }
+        });
+
+        const classifyText = classifyResult?.choices?.[0]?.message?.content || '{}';
+        const classify = JSON.parse(classifyText);
+        console.log(`[streamMessage] 分類結果:`, classify);
+
+        // 第一層：課業相關性過濾
+        if (classify.is_academic === false) {
+          const offTopicMsg = '抱歉，我主要協助考選部考試相關科目的課業問題（如法律、會計、行政等）。\n\n這個問題似乎超出了我的服務範圍，建議您透過其他管道查詢喔！如果有課業上的問題，歡迎隨時提問 😊';
+          // 將引導訊息儲存到資料庫，讓前端 refetch 後能正常顯示
+          await db.createMessage({
+            conversationId,
+            role: 'assistant',
+            content: offTopicMsg,
+          });
+          res.write(`data: ${JSON.stringify({ off_topic: true })}\n\n`);
+          res.write(`data: [DONE]\n\n`);
+          res.end();
+          return;
+        }
+
+        // 第二層：人名背景判斷
+        if (classify.is_person_query === true) {
+          if (classify.is_famous_person === true) {
+            // 公認知名學者：繼續正常回答流程
+            console.log(`[streamMessage] 公認知名學者，直接回答`);
+          } else {
+            // 非公認知名 / 不確定：詢問是否需要搜尋
+            const creditsDetail = await db.getUserCreditsDetail(userId);
+            const balance = (creditsDetail as any)?.totalCredits ?? 0;
+            res.write(`data: ${JSON.stringify({ need_web_search: true, reason: '這位人物的資料我沒有相關資料，建議先自行搜尋相關資料；若需要我幫忙搜尋，將消耗 1 點', balance, isAdmin: userRole === 'admin' })}\n\n`);
+            res.write(`data: [DONE]\n\n`);
+            res.end();
+            return;
+          }
+        }
+
+        // 第三層：一般知識搜尋判斷（只在 RAG 無結果後才觸發，這裡先記錄結果）
+        // 將 classify 結果傳遞給後續邏輯使用
+        (req as any)._classifyResult = classify;
+
+      } catch (classifyErr) {
+        console.warn(`[streamMessage] 課業相關性分類失敗，繼續正常流程:`, classifyErr);
+      }
+    }
+
     // 純文字問題才執行 RAG（圖片問題由快取系統處理）
     if (!hasImageAttachments) {
       try {
@@ -216,85 +298,18 @@ export async function streamMessageHandler(req: Request, res: Response) {
             console.warn(`[streamMessage] 網路搜尋失敗:`, searchError);
           }
         } else {
-          // RAG 無結果且未強制搜尋：四層判斷流程
-          console.log(`[streamMessage] RAG 無結果，開始四層判斷流程`);
-          try {
-            const classifyResult = await invokeLLM({
-              messages: [
-                {
-                  role: 'system',
-                  content: `你是一個問題分類工具，專門分析學生的提問內容。
-
-請對以下問題進行分類，只回傳 JSON，不要加任何其他文字。
-
-分類規則：
-
-1. **課業相關性判斷**：判斷是否為考選部公務人員考試相關科目（法律、會計、行政、財稅、地政、土地、社工、小學教職、中學教職、高考科目等）的學術問題。
-   - 不算課業相關：音樂、舞蹈、娛樂、職場、感情、二次元、遊戲、點餐、旅遊等與考試科目無關的話題
-   - 對於不確定的問題，傾向判定為課業相關
-
-2. **人名背景判斷**：如果是課業相關，判斷是否在詢問某個人物的背景、學歷、著作、經歷等。
-   - 若是人名背景問題，進一步判斷該人物是否為該領域公認知名學者或專家（例如：王澤鑑、陳聰富、李永然等民法學者）
-
-3. **搜尋需求判斷**：如果是課業相關且不是人名背景問題，判斷是否需要搜尋網路才能給出準確答案。
-
-回傳格式：
-{
-  "is_academic": true/false,
-  "is_person_query": true/false,
-  "is_famous_person": true/false,
-  "need_web_search": true/false,
-  "reason": "簡短說明原因"
-}`
-                },
-                { role: 'user', content: content }
-              ],
-              response_format: { type: 'json_object' }
-            });
-
-            const classifyText = classifyResult?.choices?.[0]?.message?.content || '{}';
-            const classify = JSON.parse(classifyText);
-            console.log(`[streamMessage] 分類結果:`, classify);
-
-            // 第一層：課業相關性過濾
-            if (classify.is_academic === false) {
-              res.write(`data: ${JSON.stringify({ off_topic: true })}\n\n`);
-              res.write(`data: [DONE]\n\n`);
-              res.end();
-              return;
-            }
-
-            // 第二層：人名背景判斷
-            if (classify.is_person_query === true) {
-              if (classify.is_famous_person === true) {
-                // 公認知名學者：繼續正常回答流程
-                console.log(`[streamMessage] 公認知名學者，直接回答`);
-              } else {
-                // 非公認知名 / 不確定：詢問是否需要搜尋
-                const creditsDetail = await db.getUserCreditsDetail(userId);
-                const balance = (creditsDetail as any)?.totalCredits ?? 0;
-                res.write(`data: ${JSON.stringify({ need_web_search: true, reason: '這位人物的資料我沒有相關資料，建議先自行搜尋相關資料；若需要我幫忙搜尋，將消耗 1 點', balance, isAdmin: userRole === 'admin' })}\n\n`);
-                res.write(`data: [DONE]\n\n`);
-                res.end();
-                return;
-              }
-            }
-
-            // 第三層：一般知識搜尋判斷
-            if (classify.need_web_search === true) {
-              const creditsDetail = await db.getUserCreditsDetail(userId);
-              const balance = (creditsDetail as any)?.totalCredits ?? 0;
-              res.write(`data: ${JSON.stringify({ need_web_search: true, reason: classify.reason || '', balance, isAdmin: userRole === 'admin' })}\n\n`);
-              res.write(`data: [DONE]\n\n`);
-              res.end();
-              return;
-            }
-
-            // 不需要搜尋：繼續正常回答流程
-            console.log(`[streamMessage] LLM 判斷不需要網路搜尋，直接回答`);
-          } catch (checkErr) {
-            console.warn(`[streamMessage] 分類判斷失敗，直接回答:`, checkErr);
+          // RAG 無結果且未強制搜尋：使用前面已計算的分類結果判斷是否需要搜尋
+          const classify = (req as any)._classifyResult;
+          if (classify && classify.need_web_search === true) {
+            const creditsDetail = await db.getUserCreditsDetail(userId);
+            const balance = (creditsDetail as any)?.totalCredits ?? 0;
+            res.write(`data: ${JSON.stringify({ need_web_search: true, reason: classify.reason || '', balance, isAdmin: userRole === 'admin' })}\n\n`);
+            res.write(`data: [DONE]\n\n`);
+            res.end();
+            return;
           }
+          // 不需要搜尋：繼續正常回答流程
+          console.log(`[streamMessage] RAG 無結果但 LLM 判斷不需要網路搜尋，直接回答`);
         }
       } catch (error) {
         console.error("[streamMessage] RAG 查詢失敗:", error);

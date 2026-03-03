@@ -843,11 +843,9 @@ export default function Chat() {
                 }
               }
               if (parsed.off_topic === true) {
-                // 非課業相關：用 streamingMessage 顯示引導訊息
-                setIsStreaming(false);
-                setStreamingMessage("抱歉，我主要協助考選部考試相關科目的課業問題（如法律、會計、行政等）。\n\n這個問題似乎超出了我的服務範圍，建議您透過其他管道查詢喔！如果有課業上的問題，歡迎隨時提問 😊");
-                setTimeout(() => messagesEndRef.current?.scrollIntoView({ behavior: "smooth" }), 50);
-                return;
+                // 非課業相關：後端已將引導訊息儲存到資料庫
+                // 等待 [DONE] 訊號後 refetch 就能顯示，不需要手動設置 streamingMessage
+                // 不提前 return，讓流程繼續到 [DONE]
               }
               if (parsed.need_web_search === true) {
                 setIsStreaming(false);
