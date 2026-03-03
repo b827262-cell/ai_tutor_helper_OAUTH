@@ -150,11 +150,13 @@ const ENGINES = [
  * 執行網路搜尋，依優先順序自動切換引擎
  * @param query 搜尋關鍵字
  * @param numResults 最多回傳幾筆結果（預設 5）
+ * @param options 選項（userId, isAdmin 用於記錄用量）
  * @returns WebSearchResponse 或 null（所有引擎都失敗時）
  */
 export async function webSearch(
   query: string,
-  numResults = 5
+  numResults = 5,
+  options?: { userId?: number; isAdmin?: boolean }
 ): Promise<WebSearchResponse | null> {
   for (const engine of ENGINES) {
     try {
@@ -162,6 +164,19 @@ export async function webSearch(
       const results = await engine.fn(query, numResults);
       if (results.length > 0) {
         console.log(`[webSearch] ${engine.name} returned ${results.length} results`);
+        // 記錄搜尋用量到資料庫
+        if (options?.userId) {
+          try {
+            const { getDb } = await import('./db');
+            const db = getDb();
+            await db.execute(
+              `INSERT INTO web_search_logs (user_id, engine, query, result_count, success, is_admin) VALUES (?, ?, ?, ?, 1, ?)`,
+              [options.userId, engine.name, query.slice(0, 500), results.length, options.isAdmin ? 1 : 0]
+            );
+          } catch (logErr) {
+            console.warn('[webSearch] 記錄搜尋用量失敗:', logErr);
+          }
+        }
         return { results, engine: engine.name, query };
       }
       console.log(`[webSearch] ${engine.name} returned 0 results, trying next...`);

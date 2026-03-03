@@ -1810,3 +1810,23 @@ export type ApiKey = typeof apiKeys.$inferSelect;
 export type InsertApiKey = typeof apiKeys.$inferInsert;
 export type ApiKeyUsageLog = typeof apiKeyUsageLogs.$inferSelect;
 export type InsertApiKeyUsageLog = typeof apiKeyUsageLogs.$inferInsert;
+
+// ==================== 網路搜尋用量記錄 ====================
+export const webSearchLogs = mysqlTable("web_search_logs", {
+  id: int("id").autoincrement().notNull(),
+  userId: int("user_id").notNull(),                                  // 發起搜尋的用戶
+  engine: varchar("engine", { length: 50 }).notNull(),               // 使用的搜尋引擎（Serper/Tavily/Bing/Google）
+  query: varchar("query", { length: 500 }).notNull(),                // 搜尋關鍵字
+  resultCount: int("result_count").default(0),                       // 回傳結果數量
+  success: tinyint("success").default(1).notNull(),                  // 是否成功
+  isAdmin: tinyint("is_admin").default(0).notNull(),                 // 是否為管理員（免費）
+  createdAt: timestamp("created_at", { mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
+},
+(table) => [
+  index("userId_idx").on(table.userId),
+  index("engine_idx").on(table.engine),
+  index("createdAt_idx").on(table.createdAt),
+  index("isAdmin_idx").on(table.isAdmin),
+]);
+export type WebSearchLog = typeof webSearchLogs.$inferSelect;
+export type InsertWebSearchLog = typeof webSearchLogs.$inferInsert;

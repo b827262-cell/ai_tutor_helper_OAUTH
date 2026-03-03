@@ -2212,6 +2212,87 @@ export const appRouter = router({
         const { getCommonKeywords } = await import("./stats");
         return getCommonKeywords();
       }),
+
+    // 獲取網路搜尋用量統計（管理員專用）
+    getWebSearchStats: protectedProcedure
+      .input(
+        z.object({
+          period: z.enum(['daily', 'monthly']).default('daily'),
+          days: z.number().optional().default(30),
+        })
+      )
+      .query(async ({ ctx, input }) => {
+        if (ctx.user.role !== 'admin') {
+          throw new TRPCError({ code: 'FORBIDDEN', message: '僅管理員可存取' });
+        }
+        const db = getDb();
+        const { period, days } = input;
+
+        if (period === 'daily') {
+          // 每日各引擎用量（最近 N 天）
+          const rows = await db.execute(
+            `SELECT DATE(created_at) as date,
+                    engine,
+                    COUNT(*) as count,
+                    SUM(CASE WHEN is_admin = 0 THEN 1 ELSE 0 END) as user_count,
+                    SUM(CASE WHEN is_admin = 1 THEN 1 ELSE 0 END) as admin_count
+             FROM web_search_logs
+             WHERE created_at >= DATE_SUB(NOW(), INTERVAL ? DAY)
+             GROUP BY DATE(created_at), engine
+             ORDER BY date ASC, engine ASC`,
+            [days]
+          );
+          return { period: 'daily', data: rows[0] as any[] };
+        } else {
+          // 每月各引擎用量（最近 12 個月）
+          const rows = await db.execute(
+            `SELECT DATE_FORMAT(created_at, '%Y-%m') as month,
+                    engine,
+                    COUNT(*) as count,
+                    SUM(CASE WHEN is_admin = 0 THEN 1 ELSE 0 END) as user_count,
+                    SUM(CASE WHEN is_admin = 1 THEN 1 ELSE 0 END) as admin_count
+             FROM web_search_logs
+             WHERE created_at >= DATE_SUB(NOW(), INTERVAL 12 MONTH)
+             GROUP BY DATE_FORMAT(created_at, '%Y-%m'), engine
+             ORDER BY month ASC, engine ASC`,
+            []
+          );
+          return { period: 'monthly', data: rows[0] as any[] };
+        }
+      }),
+
+    // 獲取網路搜尋用量總覽（管理員專用）
+    getWebSearchSummary: protectedProcedure
+      .query(async ({ ctx }) => {
+        if (ctx.user.role !== 'admin') {
+          throw new TRPCError({ code: 'FORBIDDEN', message: '僅管理員可存取' });
+        }
+        const db = getDb();
+        const rows = await db.execute(
+          `SELECT
+             engine,
+             COUNT(*) as total,
+             SUM(CASE WHEN created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY) THEN 1 ELSE 0 END) as last30days,
+             SUM(CASE WHEN created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY) THEN 1 ELSE 0 END) as last7days,
+             SUM(CASE WHEN DATE(created_at) = CURDATE() THEN 1 ELSE 0 END) as today
+           FROM web_search_logs
+           GROUP BY engine
+           ORDER BY total DESC`,
+          []
+        );
+        const totalRow = await db.execute(
+          `SELECT COUNT(*) as total,
+                  SUM(CASE WHEN created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY) THEN 1 ELSE 0 END) as last30days,
+                  SUM(CASE WHEN created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY) THEN 1 ELSE 0 END) as last7days,
+                  SUM(CASE WHEN DATE(created_at) = CURDATE() THEN 1 ELSE 0 END) as today
+           FROM web_search_logs`,
+          []
+        );
+        return {
+          byEngine: rows[0] as any[],
+          total: (totalRow[0] as any[])[0],
+        };
+      }),
   }),
 
   // ==================== 使用統計 ====================

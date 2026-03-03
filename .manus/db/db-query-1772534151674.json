@@ -1,0 +1,9 @@
+{
+  "query": "CREATE TABLE IF NOT EXISTS web_search_logs (\n  id INT AUTO_INCREMENT NOT NULL,\n  user_id INT NOT NULL,\n  engine VARCHAR(50) NOT NULL,\n  query VARCHAR(500) NOT NULL,\n  result_count INT DEFAULT 0,\n  success TINYINT DEFAULT 1 NOT NULL,\n  is_admin TINYINT DEFAULT 0 NOT NULL,\n  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,\n  INDEX userId_idx (user_id),\n  INDEX engine_idx (engine),\n  INDEX createdAt_idx (created_at),\n  INDEX isAdmin_idx (is_admin),\n  PRIMARY KEY (id)\n);",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute CREATE TABLE IF NOT EXISTS web_search_logs (\n  id INT AUTO_INCREMENT NOT NULL,\n  user_id INT NOT NULL,\n  engine VARCHAR(50) NOT NULL,\n  query VARCHAR(500) NOT NULL,\n  result_count INT DEFAULT 0,\n  success TINYINT DEFAULT 1 NOT NULL,\n  is_admin TINYINT DEFAULT 0 NOT NULL,\n  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL,\n  INDEX userId_idx (user_id),\n  INDEX engine_idx (engine),\n  INDEX createdAt_idx (created_at),\n  INDEX isAdmin_idx (is_admin),\n  PRIMARY KEY (id)\n);",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1631
+}

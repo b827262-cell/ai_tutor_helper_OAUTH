@@ -176,7 +176,22 @@ export async function streamMessageHandler(req: Request, res: Response) {
     // ==================== 第一層：課業相關性過濾（純文字問題，RAG 之前執行）====================
     // 圖片問題不做課業過濾（可能是考卷截圖），只對純文字問題過濾
     if (!hasImageAttachments && !forceWebSearch) {
+      // ===== 短訊息快速通過規則 =====
+      // 單字母（A/B/C/D）、純數字、或 5 字元以內的短回答，直接視為課業相關（選擇題作答）
+      // 避免新對話中無歷史上下文時誤判
+      const trimmedContent = content.trim();
+      const isShortAnswer = trimmedContent.length <= 5 || /^[A-Da-d]$/.test(trimmedContent) || /^\d+$/.test(trimmedContent);
+      if (isShortAnswer) {
+        console.log(`[streamMessage] 短訊息快速通過（視為課業相關）: "${trimmedContent}"`);
+        // 跳過 LLM 分類，直接進入 RAG 流程
+      } else
       try {
+        // 將最近 3 則對話訊息加入分類器上下文，讓 LLM 能判斷「選擇題作答」等短訊息
+        const recentContextForClassify = context.slice(-3).map(m => `${m.role === 'user' ? '學生' : 'AI'}: ${m.content.slice(0, 200)}`).join('\n');
+        const classifyUserContent = recentContextForClassify
+          ? `上下文（最近對話）：\n${recentContextForClassify}\n\n學生最新訊息：${content}`
+          : content;
+
         const classifyResult = await invokeLLM({
           messages: [
             {
@@ -189,11 +204,13 @@ export async function streamMessageHandler(req: Request, res: Response) {
 
 1. **課業相關性判斷**：判斷是否為考選部公務人員考試相關科目（法律、會計、行政、財稅、地政、土地、社工、小學教職、中學教職、高考科目等）的學術問題。
    - 不算課業相關：音樂、舞蹈、娛樂、職場、感情、二次元、遊戲、點餐、旅遊、推薦歌曲、說笑話、寫故事等與考試科目無關的話題
-   - 算課業相關：法律條文、考試題目、學術概念、考試科目知識、問候語（你好、嗨等）
+   - 算課業相關：法律條文、考試題目、學術概念、考試科目知識、問候語（你好、嘉等）
+   - 「選擇題作答」一定算課業相關：單一字母（A、B、C、D）、數字、或極短的回答（如「我認為是 A」、「答案是 B」），一律判定為課業相關
+   - **上下文判斷**：若對話上下文顯示前一則訊息是考試題目或課業討論，則學生的短回答（包括單字母、數字、「對」、「错」等）一律判定為課業相關
    - 對於不確定的問題，傾向判定為課業相關
 
 2. **人名背景判斷**：如果是課業相關，判斷是否在詢問某個人物的背景、學歷、著作、經歷等。
-   - 若是人名背景問題，進一步判斷該人物是否為該領域公認知名學者或專家（例如：王澤鑑、陳聰富、李永然等民法學者）
+   - 若是人名背景問題，進一步判斷該人物是否為該領域公認知名學者或專家（例如：王澤鑑、陳聯富、李永然等民法學者）
 
 3. **搜尋需求判斷**：如果是課業相關且不是人名背景問題，判斷是否需要搜尋網路才能給出準確答案。
 
@@ -206,7 +223,7 @@ export async function streamMessageHandler(req: Request, res: Response) {
   "reason": "簡短說明原因"
 }`
             },
-            { role: 'user', content: content }
+            { role: 'user', content: classifyUserContent }
           ],
           response_format: { type: 'json_object' }
         });
@@ -276,7 +293,7 @@ export async function streamMessageHandler(req: Request, res: Response) {
           // forceWebSearch=true：用戶已確認，直接執行網路搜尋並扣點
           console.log(`[streamMessage] forceWebSearch=true，執行網路搜尋："${content.slice(0, 80)}"`);
           try {
-            const searchResponse = await webSearch(content, 5);
+            const searchResponse = await webSearch(content, 5, { userId, isAdmin: userRole === 'admin' });
             if (searchResponse && searchResponse.results.length > 0) {
               ragContextBlock = "\n\n" + formatSearchResultsForLLM(searchResponse);
               ragSources = [{ type: 'web_search', title: `網路搜尋（${searchResponse.engine}）` }];
