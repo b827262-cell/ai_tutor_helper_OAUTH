@@ -1,0 +1,30 @@
+{
+  "query": "SELECT lawName, COUNT(*) as article_count FROM law_articles WHERE lawName IN ('行政執行法', '訴願法', '行政罰法', '地方制度法', '國家賠償法') GROUP BY lawName ORDER BY lawName;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT lawName, COUNT(*) as article_count FROM law_articles WHERE lawName IN ('行政執行法', '訴願法', '行政罰法', '地方制度法', '國家賠償法') GROUP BY lawName ORDER BY lawName;",
+  "rows": [
+    {
+      "lawName": "國家賠償法",
+      "article_count": "17"
+    },
+    {
+      "lawName": "地方制度法",
+      "article_count": "107"
+    },
+    {
+      "lawName": "行政執行法",
+      "article_count": "45"
+    },
+    {
+      "lawName": "行政罰法",
+      "article_count": "46"
+    },
+    {
+      "lawName": "訴願法",
+      "article_count": "101"
+    }
+  ],
+  "messages": [],
+  "stdout": "lawName\tarticle_count\n國家賠償法\t17\n地方制度法\t107\n行政執行法\t45\n行政罰法\t46\n訴願法\t101\n",
+  "stderr": "",
+  "execution_time_ms": 1638
+}

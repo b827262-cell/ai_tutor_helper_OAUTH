@@ -1,0 +1,52 @@
+{
+  "query": "SELECT COUNT(*) as total FROM law_articles; SELECT lawName, COUNT(*) as count FROM law_articles GROUP BY lawName ORDER BY count DESC LIMIT 20;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT COUNT(*) as total FROM law_articles; SELECT lawName, COUNT(*) as count FROM law_articles GROUP BY lawName ORDER BY count DESC LIMIT 20;",
+  "rows": [
+    {
+      "total": "5051"
+    },
+    {
+      "total": "lawName\tcount"
+    },
+    {
+      "total": "民法\t1439"
+    },
+    {
+      "total": "民事訴訟法\t800"
+    },
+    {
+      "total": "刑事訴訟法\t712"
+    },
+    {
+      "total": "公司法\t534"
+    },
+    {
+      "total": "行政訴訟法\t390"
+    },
+    {
+      "total": "刑法\t363"
+    },
+    {
+      "total": "土地法\t262"
+    },
+    {
+      "total": "行政程序法\t176"
+    },
+    {
+      "total": "中華民國憲法\t175"
+    },
+    {
+      "total": "平均地權條例\t113"
+    },
+    {
+      "total": "土地稅法\t75"
+    },
+    {
+      "total": "中華民國憲法增修條文\t12"
+    }
+  ],
+  "messages": [],
+  "stdout": "total\n5051\nlawName\tcount\n民法\t1439\n民事訴訟法\t800\n刑事訴訟法\t712\n公司法\t534\n行政訴訟法\t390\n刑法\t363\n土地法\t262\n行政程序法\t176\n中華民國憲法\t175\n平均地權條例\t113\n土地稅法\t75\n中華民國憲法增修條文\t12\n",
+  "stderr": "",
+  "execution_time_ms": 1817
+}
