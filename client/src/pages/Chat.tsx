@@ -1276,10 +1276,33 @@ export default function Chat() {
               </Button>
             </div>
           </div>
+          {/* Tab 切換：歷史對話 / 我的筆記 */}
+          <div className="flex gap-1 mt-3 bg-muted rounded-lg p-1">
+            <button
+              onClick={() => setSidebarTab('history')}
+              className={`flex-1 flex items-center justify-center gap-1 py-1.5 px-2 rounded-md text-sm font-medium transition-all ${
+                sidebarTab === 'history'
+                  ? 'bg-background text-foreground shadow-sm'
+                  : 'text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              歷史對話
+            </button>
+            <button
+              onClick={() => setSidebarTab('notes')}
+              className={`flex-1 flex items-center justify-center gap-1 py-1.5 px-2 rounded-md text-sm font-medium transition-all ${
+                sidebarTab === 'notes'
+                  ? 'bg-background text-foreground shadow-sm'
+                  : 'text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              📌 解說收藏
+            </button>
+          </div>
         </div>
 
-        {/* 歷史對話內容 */}
-        {(<>
+        {/* 歷史對話 Tab 內容 */}
+        {sidebarTab === 'history' && (<>
         {/* 搜尋框 */}
         <div className="p-4 border-b border-border">
           <div className="relative mb-3">
@@ -1373,7 +1396,7 @@ export default function Chat() {
                           </div>
                         ) : (
                           <>
-                            <p className="text-sm font-medium whitespace-normal break-words">{conv.title || "新對話"}</p>
+                            <p className="text-sm font-medium whitespace-normal break-words">{conv.title || "未命名對話"}</p>
                             <p className="text-xs text-muted-foreground mt-0.5">
                               {new Date(conv.lastMessageAt).toLocaleDateString("zh-TW")}
                             </p>
@@ -1459,6 +1482,10 @@ export default function Chat() {
           )}
         </div>
         </>)}
+        {/* 我的筆記 Tab 內容 */}
+        {sidebarTab === 'notes' && (
+          <SavedNotesPanel />
+        )}
 
       </div>
       {/* 對話區域 */}

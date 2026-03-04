@@ -107,7 +107,7 @@ export default function Navbar() {
     { path: "/", label: "首頁", icon: Home },
     { path: "/chat", label: "對話", icon: MessageSquare },
     ...(studentPortalEnabled ? [{ path: "/student", label: "智能專區", icon: BarChart3 }] : []),
-    { path: "/notes", label: "我的筆記", icon: Bookmark },
+
   ];
 
   // 管理員專用選項（在側邊導覽列顯示）

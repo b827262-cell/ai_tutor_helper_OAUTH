@@ -230,7 +230,7 @@ export const appRouter = router({
         const conversationId = await db.createConversation({
           userId: ctx.user.id,
           subject: input.subject,
-          title: "新對話", // 預設標題，後續會自動生成
+          title: "", // 預設為空，後續 AI 自動生成標題
         });
 
         return { conversationId };
@@ -1754,7 +1754,7 @@ export const appRouter = router({
 
         // 如果是第一次對話（檢查訊息數量），自動生成標題
         const messageCount = await db.getMessageCountByConversationId(input.conversationId);
-        if (messageCount <= 2 && (!conversation.title || conversation.title === "新對話")) {
+        if (messageCount <= 2 && (!conversation.title || conversation.title === "新對話" || conversation.title === "")) {
           try {
             const titleResponse = await invokeLLM({
               messages: [
@@ -1770,7 +1770,7 @@ export const appRouter = router({
             });
 
             const titleContent = titleResponse.choices[0]?.message?.content;
-            const generatedTitle = typeof titleContent === 'string' ? titleContent.trim() : "新對話";
+            const generatedTitle = typeof titleContent === 'string' ? titleContent.trim() : "";
             await db.updateConversation(input.conversationId, {
               title: generatedTitle.replace(/^["']|["']$/g, ""), // 移除引號
             });
