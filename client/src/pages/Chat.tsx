@@ -16,12 +16,14 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { trpc } from "@/lib/trpc";
 import {
   Camera,
+  ChevronRight,
   Cloud,
   FileText,
   Home,
   Loader2,
   Menu,
   MessageSquare,
+  Plus,
   PlusCircle,
   RotateCw,
   Search,
@@ -749,17 +751,8 @@ export default function Chat() {
     }
   }, [user]);
 
-  // 進入頁面時自動創建新對話（只在 /chat 路由且沒有 conversationId 時）
-  useEffect(() => {
-    // 只有在精確的 /chat 路由（不含 id）才自動創建，避免路由切換時誤觸
-    const isExactChatRoute = location === '/chat' || location.startsWith('/chat?');
-    if (user && isExactChatRoute && !conversationId && !isAutoCreatingRef.current) {
-      isAutoCreatingRef.current = true;
-      handleNewConversation().finally(() => {
-        isAutoCreatingRef.current = false;
-      });
-    }
-  }, [user, location]);
+  // 進入 /chat 路由時，不自動建立新對話，改為顯示歷史對話列表
+  // 用戶可從歷史列表選擇繼續，或點「開新對話」按鈕
 
   // 當 conversationId 變化時，自動聚焦輸入框
   useEffect(() => {
@@ -2160,36 +2153,93 @@ export default function Chat() {
 
           </>
         ) : (
-          <div className="flex-1 flex flex-col items-center justify-center text-center p-8">
-            {conversationQuery.isLoading ? (
-              <div className="flex flex-col items-center gap-4">
-                <Loader2 className="w-12 h-12 text-primary animate-spin" />
-                <p className="text-sm text-muted-foreground">載入對話中...</p>
+          // 沒有選擇對話時，顯示歷史對話列表
+          <div className="flex-1 flex flex-col overflow-hidden">
+            {/* 頁面標題列 */}
+            <div className="flex-shrink-0 p-4 border-b border-border flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <MessageSquare className="w-5 h-5 text-primary" />
+                <h2 className="text-lg font-semibold">歷史對話</h2>
+                {conversationsQuery.data && (
+                  <span className="text-xs text-muted-foreground bg-muted px-2 py-0.5 rounded-full">
+                    {conversationsQuery.data.length} 則
+                  </span>
+                )}
               </div>
-            ) : conversationQuery.isError ? (
-              <div className="flex flex-col items-center gap-4">
-                <MessageSquare className="w-20 h-20 text-muted-foreground mb-2" />
-                <h3 className="text-lg font-semibold text-destructive">載入失敗</h3>
-                <p className="text-sm text-muted-foreground">無法載入對話，請重新整理頁面</p>
-                <Button onClick={() => conversationQuery.refetch()} variant="outline">
-                  <RotateCw className="w-4 h-4 mr-2" />
-                  重試
-                </Button>
-              </div>
-            ) : (
-              <div className="flex flex-col items-center">
-                <Loader2 className="w-20 h-20 text-muted-foreground mb-6 animate-spin" />
-                <h2 className="text-2xl font-bold mb-2">正在準備對話...</h2>
-                <p className="text-muted-foreground">
-                  請稍候
-                </p>
-              </div>
-            )}
+              <Button
+                onClick={handleNewConversation}
+                disabled={createConversationMutation.isPending}
+                size="sm"
+                className="gap-2"
+              >
+                {createConversationMutation.isPending ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Plus className="w-4 h-4" />
+                )}
+                開新對話
+              </Button>
+            </div>
+
+            {/* 對話列表 */}
+            <div className="flex-1 overflow-y-auto p-4">
+              {conversationsQuery.isLoading ? (
+                <div className="flex flex-col items-center justify-center h-40 gap-3">
+                  <Loader2 className="w-8 h-8 text-primary animate-spin" />
+                  <p className="text-sm text-muted-foreground">載入中...</p>
+                </div>
+              ) : conversationsQuery.data && conversationsQuery.data.length > 0 ? (
+                <div className="space-y-2 max-w-2xl mx-auto">
+                  {conversationsQuery.data.map((conv) => (
+                    <button
+                      key={conv.id}
+                      onClick={() => {
+                        setLocation(`/chat/${conv.id}`);
+                      }}
+                      className="w-full text-left p-4 rounded-xl border border-border hover:border-primary/50 hover:bg-accent/50 transition-all group"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex-1 min-w-0">
+                          <p className="font-medium text-sm truncate group-hover:text-primary transition-colors">
+                            {conv.title || '新對話'}
+                          </p>
+                          {conv.updatedAt && (
+                            <p className="text-xs text-muted-foreground mt-1">
+                              {new Date(conv.updatedAt).toLocaleString('zh-TW', {
+                                month: 'numeric',
+                                day: 'numeric',
+                                hour: '2-digit',
+                                minute: '2-digit'
+                              })}
+                            </p>
+                          )}
+                        </div>
+                        <ChevronRight className="w-4 h-4 text-muted-foreground group-hover:text-primary flex-shrink-0 mt-0.5 transition-colors" />
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <div className="flex flex-col items-center justify-center h-60 gap-4 text-center">
+                  <div className="w-16 h-16 rounded-full bg-primary/10 flex items-center justify-center">
+                    <MessageSquare className="w-8 h-8 text-primary" />
+                  </div>
+                  <div>
+                    <h3 className="font-semibold mb-1">還沒有對話記錄</h3>
+                    <p className="text-sm text-muted-foreground">點擊「開新對話」開始與學長對話吧！</p>
+                  </div>
+                  <Button onClick={handleNewConversation} disabled={createConversationMutation.isPending} className="gap-2">
+                    {createConversationMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
+                    開始第一對話
+                  </Button>
+                </div>
+              )}
+            </div>
           </div>
         )}
         
-        {/* 輸入區域（固定在底部） */}
-        <div className="flex-shrink-0 border-t border-border p-4 bg-background z-30" style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom))' }}>
+        {/* 輸入區域（固定在底部，沒有對話時隱藏） */}
+        {conversationId && <div className="flex-shrink-0 border-t border-border p-4 bg-background z-30" style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom))' }}>
           {/* 圖片上傳提示（有圖片時顯示） */}
           {selectedFiles.some(f => f.type.startsWith('image/')) && (
             <div className="mb-2 flex items-start gap-1.5 px-2 py-1.5 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-700">
@@ -2394,7 +2444,7 @@ export default function Chat() {
               )}
             </Button>
           </div>
-        </div>
+        </div>}
       </div>
 
       {/* 刪除確認對話框 */}
