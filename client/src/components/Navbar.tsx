@@ -1,6 +1,6 @@
 import { Link, useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
-import { Brain, Home, MessageSquare, BookOpen, Library, BarChart3, AlertCircle, LogOut, MessageCircle, GraduationCap, FileEdit, Coins, Users, ShoppingCart } from "lucide-react";
+import { Brain, Home, MessageSquare, BookOpen, Library, BarChart3, AlertCircle, LogOut, MessageCircle, GraduationCap, FileEdit, Coins, Users, ShoppingCart, History, Bookmark } from "lucide-react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
@@ -103,10 +103,13 @@ export default function Navbar() {
     }
     return featureToggles?.student_portal === true;
   })();
+  const isOnChatPage = location.startsWith('/chat');
   const navItems = [
     { path: "/", label: "首頁", icon: Home },
     { path: "/chat", label: "對話", icon: MessageSquare },
     ...(studentPortalEnabled ? [{ path: "/student", label: "智能專區", icon: BarChart3 }] : []),
+    { path: "/chat?sidebar=history", label: "歷史對話", icon: History, special: "history" },
+    { path: "/notes", label: "我的筆記", icon: Bookmark },
   ];
 
   // 管理員專用選項（在側邊導覽列顯示）
@@ -116,7 +119,9 @@ export default function Navbar() {
 
   const isActive = (path: string) => {
     if (path === "/") return location === "/";
-    return location.startsWith(path);
+    if (path === "/chat?sidebar=history") return false; // 歷史對話不顯示 active
+    const basePath = path.split('?')[0];
+    return location.startsWith(basePath);
   };
 
   return (
@@ -135,12 +140,25 @@ export default function Navbar() {
             const isStudentPortal = item.path === "/student";
             const unreadCount = unreadCountQuery.data?.unreadCount || 0;
             
+            const handleNavClick = () => {
+              if ((item as any).special === 'history') {
+                // 如果已在對話頁，直接觸發側邊欄開啟事件
+                if (isOnChatPage) {
+                  window.dispatchEvent(new CustomEvent('openChatSidebar'));
+                } else {
+                  setLocation('/chat');
+                  setTimeout(() => window.dispatchEvent(new CustomEvent('openChatSidebar')), 500);
+                }
+              } else {
+                setLocation(item.path);
+              }
+            };
             return (
               <Button
                 key={item.path}
                 variant={isActive(item.path) ? "default" : "ghost"}
                 size="sm"
-                onClick={() => setLocation(item.path)}
+                onClick={handleNavClick}
                 className="gap-1 flex-col sm:flex-row h-auto py-1 px-2 sm:px-3 relative"
                 title={item.label}
               >

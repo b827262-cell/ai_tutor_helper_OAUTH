@@ -637,6 +637,12 @@ export default function Chat() {
     return () => document.removeEventListener("paste", handlePaste);
   }, [conversationId]);
 
+  // 監聽 Navbar 觸發的側邊欄開啟事件
+  useEffect(() => {
+    const handleOpenSidebar = () => setSidebarOpen(true);
+    window.addEventListener('openChatSidebar', handleOpenSidebar);
+    return () => window.removeEventListener('openChatSidebar', handleOpenSidebar);
+  }, []);
   // 拖放處理
   const handleDragOver = (e: React.DragEvent) => {
     e.preventDefault();

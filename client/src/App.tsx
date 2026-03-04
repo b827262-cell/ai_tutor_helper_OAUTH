@@ -92,6 +92,7 @@ import EssayManagement from "./pages/EssayManagement";
 import AdminAvatarPreview from "./pages/AdminAvatarPreview";
 import AdminApiKeys from "./pages/AdminApiKeys";
 import Navbar from "./components/Navbar";
+import Notes from "./pages/Notes";
 
 
 function Router() {
@@ -185,6 +186,7 @@ function Router() {
       <Route path="/teacher-learning-zone/:teacherId" component={TeacherLearningZone} />
 
       <Route path="/wrong-questions" component={WrongQuestions} />
+      <Route path="/notes" component={Notes} />
       <Route path={"/404"} component={NotFound} />
       {/* Final fallback route */}
       <Route component={NotFound} />
