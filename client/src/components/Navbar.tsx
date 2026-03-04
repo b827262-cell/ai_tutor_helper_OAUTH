@@ -1,6 +1,6 @@
 import { Link, useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
-import { Brain, Home, MessageSquare, BookOpen, Library, BarChart3, AlertCircle, LogOut, MessageCircle, GraduationCap, FileEdit, Coins, Users, ShoppingCart, History, Bookmark } from "lucide-react";
+import { Brain, Home, MessageSquare, BookOpen, Library, BarChart3, AlertCircle, LogOut, MessageCircle, GraduationCap, FileEdit, Coins, Users, ShoppingCart, Bookmark } from "lucide-react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
@@ -103,12 +103,10 @@ export default function Navbar() {
     }
     return featureToggles?.student_portal === true;
   })();
-  const isOnChatPage = location.startsWith('/chat');
   const navItems = [
     { path: "/", label: "首頁", icon: Home },
     { path: "/chat", label: "對話", icon: MessageSquare },
     ...(studentPortalEnabled ? [{ path: "/student", label: "智能專區", icon: BarChart3 }] : []),
-    { path: "/chat?sidebar=history", label: "歷史對話", icon: History, special: "history" },
     { path: "/notes", label: "我的筆記", icon: Bookmark },
   ];
 
@@ -119,7 +117,6 @@ export default function Navbar() {
 
   const isActive = (path: string) => {
     if (path === "/") return location === "/";
-    if (path === "/chat?sidebar=history") return false; // 歷史對話不顯示 active
     const basePath = path.split('?')[0];
     return location.startsWith(basePath);
   };
@@ -141,17 +138,7 @@ export default function Navbar() {
             const unreadCount = unreadCountQuery.data?.unreadCount || 0;
             
             const handleNavClick = () => {
-              if ((item as any).special === 'history') {
-                // 如果已在對話頁，直接觸發側邊欄開啟事件
-                if (isOnChatPage) {
-                  window.dispatchEvent(new CustomEvent('openChatSidebar'));
-                } else {
-                  setLocation('/chat');
-                  setTimeout(() => window.dispatchEvent(new CustomEvent('openChatSidebar')), 500);
-                }
-              } else {
-                setLocation(item.path);
-              }
+              setLocation(item.path);
             };
             return (
               <Button
