@@ -1,0 +1,14 @@
+{
+  "query": "SELECT id, user_id, lecture_teacher_id, question, LEFT(answer, 50) as answer_preview, created_at FROM saved_answers ORDER BY created_at DESC LIMIT 10;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, user_id, lecture_teacher_id, question, LEFT(answer, 50) as answer_preview, created_at FROM saved_answers ORDER BY created_at DESC LIMIT 10;",
+  "rows": [],
+  "messages": [
+    "60002\t1\t1\t[對話 3120001] 訊息 2880002\t同學，你這個理解很到位啊！完全抓到會計處理的核心了。",
+    "你說的沒錯，這個解釋很清楚地說明了「已實現收\t2026-03-04 04:29:12",
+    "60001\t1\t1\t[對話 3120001] 訊息 2880002\t同學，你這個理解很到位啊！完全抓到會計處理的核心了。",
+    "你說的沒錯，這個解釋很清楚地說明了「已實現收\t2026-03-04 04:28:42"
+  ],
+  "stdout": "id\tuser_id\tlecture_teacher_id\tquestion\tanswer_preview\tcreated_at\n60002\t1\t1\t[對話 3120001] 訊息 2880002\t同學，你這個理解很到位啊！完全抓到會計處理的核心了。\n\n你說的沒錯，這個解釋很清楚地說明了「已實現收\t2026-03-04 04:29:12\n60001\t1\t1\t[對話 3120001] 訊息 2880002\t同學，你這個理解很到位啊！完全抓到會計處理的核心了。\n\n你說的沒錯，這個解釋很清楚地說明了「已實現收\t2026-03-04 04:28:42\n",
+  "stderr": "",
+  "execution_time_ms": 1731
+}

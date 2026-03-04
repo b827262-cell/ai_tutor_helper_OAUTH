@@ -1,0 +1,60 @@
+{
+  "query": "SELECT id, name, role FROM users ORDER BY id LIMIT 10;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, name, role FROM users ORDER BY id LIMIT 10;",
+  "rows": [
+    {
+      "id": "1",
+      "name": "飛翔 愛",
+      "role": "admin"
+    },
+    {
+      "id": "750062",
+      "name": "小編 劉",
+      "role": "user"
+    },
+    {
+      "id": "750081",
+      "name": "Kahlen",
+      "role": "user"
+    },
+    {
+      "id": "3780056",
+      "name": "Sandy Wu",
+      "role": "user"
+    },
+    {
+      "id": "3930565",
+      "name": "技術客服 知識達",
+      "role": "user"
+    },
+    {
+      "id": "3930704",
+      "name": "teach ibrain",
+      "role": "admin"
+    },
+    {
+      "id": "4112224",
+      "name": "William chen",
+      "role": "user"
+    },
+    {
+      "id": "4980502",
+      "name": "Test Assistant",
+      "role": "assistant"
+    },
+    {
+      "id": "4980503",
+      "name": "First User",
+      "role": "teacher"
+    },
+    {
+      "id": "4980504",
+      "name": "Temp User",
+      "role": "teacher"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tname\trole\n1\t飛翔 愛\tadmin\n750062\t小編 劉\tuser\n750081\tKahlen\tuser\n3780056\tSandy Wu\tuser\n3930565\t技術客服 知識達\tuser\n3930704\tteach ibrain\tadmin\n4112224\tWilliam chen\tuser\n4980502\tTest Assistant\tassistant\n4980503\tFirst User\tteacher\n4980504\tTemp User\tteacher\n",
+  "stderr": "",
+  "execution_time_ms": 1650
+}

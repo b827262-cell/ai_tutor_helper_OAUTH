@@ -135,18 +135,20 @@ function SaveAnswerButton({ messageId, content, conversationId }: { messageId: n
   const { user } = useAuth();
   const [saved, setSaved] = useState(false);
   const [savedId, setSavedId] = useState<number | null>(null);
-
+  const utils = trpc.useUtils();
   const saveMutation = trpc.savedAnswers.save.useMutation({
     onSuccess: (data) => {
       setSaved(true);
       setSavedId(data.id);
+      // 讓解說收藏清單快取失效，下次切換 Tab 會重新查詢
+      utils.savedAnswers.list.invalidate();
     },
   });
-
   const unsaveMutation = trpc.savedAnswers.unsave.useMutation({
     onSuccess: () => {
       setSaved(false);
       setSavedId(null);
+      utils.savedAnswers.list.invalidate();
     },
   });
 
