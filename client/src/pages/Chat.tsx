@@ -2324,16 +2324,16 @@ export default function Chat() {
             >
               <Camera className="w-4 h-4" />
             </Button>
-            {/* 語音輸入暫時隱藏 */}
-            {/* <VoiceRecorder
+            {/* 語音輸入 */}
+            <VoiceRecorder
               onTranscript={(text) => {
                 setMessage(text);
-                handleSendMessage(text);
               }}
               onError={(error) => {
                 toast.error(error);
               }}
-            /> */}
+              compact
+            />
             
             {/* 上傳規則按鈕 */}
             <Button

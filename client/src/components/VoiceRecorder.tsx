@@ -8,9 +8,10 @@ interface VoiceRecorderProps {
   onTranscript: (text: string) => void;
   onError?: (error: string) => void;
   className?: string;
+  compact?: boolean; // 小型模式，符合輸入列風格
 }
 
-export function VoiceRecorder({ onTranscript, onError, className }: VoiceRecorderProps) {
+export function VoiceRecorder({ onTranscript, onError, className, compact = false }: VoiceRecorderProps) {
   const [isRecording, setIsRecording] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
@@ -100,6 +101,53 @@ export function VoiceRecorder({ onTranscript, onError, className }: VoiceRecorde
     };
   }, [isRecording]);
 
+  if (compact) {
+    // 小型模式：符合輸入列的 size="sm" 按鈕風格
+    return (
+      <div className={cn("flex items-center gap-1", className)}>
+        {!isRecording && !isProcessing && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={startRecording}
+            className="gap-1 flex-shrink-0"
+            title="語音輸入"
+          >
+            <Mic className="w-4 h-4" />
+            <span className="hidden sm:inline text-xs">語音</span>
+          </Button>
+        )}
+        {isRecording && (
+          <Button
+            type="button"
+            variant="destructive"
+            size="sm"
+            onClick={stopRecording}
+            className="gap-1 flex-shrink-0 animate-pulse"
+            title="停止錄音"
+          >
+            <Square className="w-4 h-4 fill-current" />
+            <span className="text-xs">停止</span>
+          </Button>
+        )}
+        {isProcessing && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled
+            className="gap-1 flex-shrink-0"
+          >
+            <Loader2 className="w-4 h-4 animate-spin" />
+            <span className="text-xs">識別中</span>
+          </Button>
+        )}
+      </div>
+    );
+  }
+
+  // 預設大型模式
   return (
     <div className={cn("flex items-center gap-2", className)}>
       {!isRecording && !isProcessing && (
