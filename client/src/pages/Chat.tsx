@@ -191,12 +191,70 @@ function SavedNotesPanel() {
       utils.savedAnswers.list.invalidate();
     },
   });
+  const unsaveManyMutation = trpc.savedAnswers.unsaveMany.useMutation({
+    onSuccess: () => {
+      savedAnswersQuery.refetch();
+      utils.savedAnswers.list.invalidate();
+      setSelectedIds([]);
+      setBatchMode(false);
+    },
+  });
   const [selectedItem, setSelectedItem] = useState<{ id: number; answer: string; createdAt: string } | null>(null);
+  const [batchMode, setBatchMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
+
+  const toggleSelect = (id: number) => {
+    setSelectedIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
+  };
+
+  const allIds = savedAnswersQuery.data?.items?.map(i => i.id) ?? [];
+  const allSelected = allIds.length > 0 && allIds.every(id => selectedIds.includes(id));
+
+  const toggleSelectAll = () => {
+    if (allSelected) setSelectedIds([]);
+    else setSelectedIds(allIds);
+  };
 
   return (
     <div className="flex-1 overflow-y-auto">
       <div className="p-3">
-        <p className="text-xs text-muted-foreground mb-3">已收藏 {savedAnswersQuery.data?.total ?? 0} 則解說</p>
+        {/* 頂部工具列 */}
+        <div className="flex items-center justify-between mb-3">
+          <p className="text-xs text-muted-foreground">已收藏 {savedAnswersQuery.data?.total ?? 0} 則解說</p>
+          {!batchMode ? (
+            <button
+              onClick={() => setBatchMode(true)}
+              className="text-xs text-muted-foreground hover:text-foreground border border-border rounded px-2 py-1 transition-colors"
+            >
+              批量管理
+            </button>
+          ) : (
+            <div className="flex items-center gap-2">
+              <button
+                onClick={toggleSelectAll}
+                className="text-xs text-muted-foreground hover:text-foreground transition-colors"
+              >
+                {allSelected ? '取消全選' : '全選'}
+              </button>
+              <button
+                onClick={() => {
+                  if (selectedIds.length > 0) unsaveManyMutation.mutate({ ids: selectedIds });
+                }}
+                disabled={selectedIds.length === 0 || unsaveManyMutation.isPending}
+                className="text-xs text-destructive hover:underline disabled:opacity-40 transition-colors"
+              >
+                刪除({selectedIds.length})
+              </button>
+              <button
+                onClick={() => { setBatchMode(false); setSelectedIds([]); }}
+                className="text-xs text-muted-foreground hover:text-foreground transition-colors"
+              >
+                取消
+              </button>
+            </div>
+          )}
+        </div>
+
         {savedAnswersQuery.isLoading ? (
           <div className="flex items-center justify-center p-8">
             <div className="w-5 h-5 border-2 border-primary border-t-transparent rounded-full animate-spin" />
@@ -206,17 +264,42 @@ function SavedNotesPanel() {
             {savedAnswersQuery.data.items.map((item) => (
               <div
                 key={item.id}
-                className="border border-border rounded-lg p-3 bg-card cursor-pointer hover:bg-accent/50 transition-colors"
-                onClick={() => setSelectedItem({ id: item.id, answer: item.answer, createdAt: item.createdAt })}
+                className={`border rounded-lg p-3 bg-card transition-colors ${
+                  batchMode
+                    ? selectedIds.includes(item.id)
+                      ? 'border-primary bg-primary/5 cursor-pointer'
+                      : 'border-border cursor-pointer hover:bg-accent/30'
+                    : 'border-border cursor-pointer hover:bg-accent/50'
+                }`}
+                onClick={() => {
+                  if (batchMode) {
+                    toggleSelect(item.id);
+                  } else {
+                    setSelectedItem({ id: item.id, answer: item.answer, createdAt: item.createdAt });
+                  }
+                }}
               >
-                <div className="flex items-start justify-between gap-2 mb-2">
-                  <p className="text-xs text-muted-foreground">{new Date(item.createdAt).toLocaleDateString('zh-TW')}</p>
-                  <button
-                    onClick={(e) => { e.stopPropagation(); unsaveMutation.mutate({ id: item.id }); }}
-                    className="text-xs text-muted-foreground hover:text-destructive transition-colors flex-shrink-0"
-                  >
-                    移除
-                  </button>
+                <div className="flex items-start gap-2 mb-2">
+                  {batchMode && (
+                    <div className={`w-4 h-4 rounded border flex-shrink-0 mt-0.5 flex items-center justify-center ${
+                      selectedIds.includes(item.id) ? 'bg-primary border-primary' : 'border-border'
+                    }`}>
+                      {selectedIds.includes(item.id) && (
+                        <svg className="w-2.5 h-2.5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
+                          <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                        </svg>
+                      )}
+                    </div>
+                  )}
+                  <p className="text-xs text-muted-foreground flex-1">{new Date(item.createdAt).toLocaleDateString('zh-TW')}</p>
+                  {!batchMode && (
+                    <button
+                      onClick={(e) => { e.stopPropagation(); unsaveMutation.mutate({ id: item.id }); }}
+                      className="text-xs text-muted-foreground hover:text-destructive transition-colors flex-shrink-0"
+                    >
+                      移除
+                    </button>
+                  )}
                 </div>
                 <p className="text-xs text-foreground line-clamp-3 leading-relaxed">{item.answer.slice(0, 120)}{item.answer.length > 120 ? '...' : ''}</p>
               </div>
