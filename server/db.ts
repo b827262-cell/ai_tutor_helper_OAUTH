@@ -7061,6 +7061,7 @@ export async function getKnowledgeChunksByCategoryId(
 /**
  * 獲取所有有文檔的分類（用於類科列表）
  * 直接從 knowledgeChunks 表中獲取所有不同的 category 值
+ * 優先顯示管理員（owner）上傳的知識庫，若當前用戶不是管理員則合併顯示
  */
 export async function getKnowledgeCategoriesWithDocuments(userId: number) {
   const database = await getDb();
@@ -7077,6 +7078,28 @@ export async function getKnowledgeCategoriesWithDocuments(userId: number) {
     categoryDataMap.set(cat.displayName, cat);
   }
   
+  // 取得管理員（owner）的 userId
+  let ownerUserId: number | null = null;
+  try {
+    const ownerUser = await database
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(users.openId, ENV.ownerOpenId))
+      .limit(1);
+    if (ownerUser.length > 0) {
+      ownerUserId = ownerUser[0].id;
+    }
+  } catch (e) {
+    // 若查詢失敗，fallback 到當前用戶
+  }
+  
+  // 決定要查詢哪些 userId：管理員上傳的資料對所有人可見
+  // 若當前用戶就是管理員，只查一次；否則合併管理員和當前用戶的資料
+  const queryUserIds: number[] = [userId];
+  if (ownerUserId !== null && ownerUserId !== userId) {
+    queryUserIds.push(ownerUserId);
+  }
+  
   // 獲取所有不同的 category 值（從 knowledgeChunks 表）
   const chunks = await database
     .select({
@@ -7085,7 +7108,7 @@ export async function getKnowledgeCategoriesWithDocuments(userId: number) {
       createdAt: knowledgeChunks.createdAt,
     })
     .from(knowledgeChunks)
-    .where(eq(knowledgeChunks.userId, userId))
+    .where(inArray(knowledgeChunks.userId, queryUserIds))
     .orderBy(desc(knowledgeChunks.createdAt));
   
   // 按 category 分組統計
@@ -7314,13 +7337,34 @@ export async function searchKnowledgeByCategory(
   console.log("\n========== RAG 向量搜尋開始 ==========");
   console.log(`[搜尋參數] 用戶 ID: ${userId}, 分類: "${category}", 查詢: "${query}"`);
   
+  // 取得管理員（owner）的 userId
+  let ownerUserId: number | null = null;
+  try {
+    const ownerUserResult = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(users.openId, ENV.ownerOpenId))
+      .limit(1);
+    if (ownerUserResult.length > 0) {
+      ownerUserId = ownerUserResult[0].id;
+    }
+  } catch (e) {
+    // fallback
+  }
+  
+  // 合併管理員和當前用戶的知識庫
+  const queryUserIds: number[] = [userId];
+  if (ownerUserId !== null && ownerUserId !== userId) {
+    queryUserIds.push(ownerUserId);
+  }
+  
   // 獲取該分類下的所有 chunks
   const chunks = await db
     .select()
     .from(knowledgeChunks)
     .where(
       and(
-        eq(knowledgeChunks.userId, userId),
+        inArray(knowledgeChunks.userId, queryUserIds),
         eq(knowledgeChunks.category, category)
       )
     );

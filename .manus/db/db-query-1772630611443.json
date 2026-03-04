@@ -1,0 +1,13 @@
+{
+  "query": "SHOW TABLES LIKE '%embed%'; SHOW TABLES LIKE '%vector%'; SHOW TABLES LIKE '%rag%'; SHOW TABLES LIKE '%chunk%';",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SHOW TABLES LIKE '%embed%'; SHOW TABLES LIKE '%vector%'; SHOW TABLES LIKE '%rag%'; SHOW TABLES LIKE '%chunk%';",
+  "rows": [
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%chunk%)": "knowledge_chunks"
+    }
+  ],
+  "messages": [],
+  "stdout": "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%chunk%)\nknowledge_chunks\n",
+  "stderr": "",
+  "execution_time_ms": 2250
+}

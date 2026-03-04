@@ -1,0 +1,61 @@
+{
+  "query": "SHOW TABLES LIKE '%knowledge%'; SHOW TABLES LIKE '%learn%';",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SHOW TABLES LIKE '%knowledge%'; SHOW TABLES LIKE '%learn%';",
+  "rows": [
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%knowledge%)": "cloud_knowledge_base_config"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%knowledge%)": "knowledge_base_categories"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%knowledge%)": "knowledge_base_pages"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%knowledge%)": "knowledge_base_pdfs"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%knowledge%)": "knowledge_chunks"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%knowledge%)": "knowledge_learning_messages"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%knowledge%)": "knowledge_learning_sessions"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%knowledge%)": "knowledge_upload_history"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%knowledge%)": "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%learn%)"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%knowledge%)": "knowledge_learning_messages"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%knowledge%)": "knowledge_learning_sessions"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%knowledge%)": "learning_conversations"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%knowledge%)": "learning_materials"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%knowledge%)": "learning_outlines"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%knowledge%)": "learning_progress"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%knowledge%)": "question_learning_conversations"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%knowledge%)": "student_learning_sessions"
+    }
+  ],
+  "messages": [],
+  "stdout": "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%knowledge%)\ncloud_knowledge_base_config\nknowledge_base_categories\nknowledge_base_pages\nknowledge_base_pdfs\nknowledge_chunks\nknowledge_learning_messages\nknowledge_learning_sessions\nknowledge_upload_history\nTables_in_hA3j4EwQxarQLg5a4HQRR2 (%learn%)\nknowledge_learning_messages\nknowledge_learning_sessions\nlearning_conversations\nlearning_materials\nlearning_outlines\nlearning_progress\nquestion_learning_conversations\nstudent_learning_sessions\n",
+  "stderr": "",
+  "execution_time_ms": 1721
+}

@@ -1,0 +1,74 @@
+{
+  "query": "SELECT id, name, role, openId FROM users ORDER BY id LIMIT 10; SELECT userId, category, COUNT(*) as cnt FROM knowledge_chunks GROUP BY userId, category ORDER BY userId, cnt DESC LIMIT 20;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, name, role, openId FROM users ORDER BY id LIMIT 10; SELECT userId, category, COUNT(*) as cnt FROM knowledge_chunks GROUP BY userId, category ORDER BY userId, cnt DESC LIMIT 20;",
+  "rows": [
+    {
+      "id": "1",
+      "name": "飛翔 愛",
+      "role": "admin",
+      "openId": "YCfC5xMh3dt7HiTUCNtDhR"
+    },
+    {
+      "id": "750062",
+      "name": "小編 劉",
+      "role": "user",
+      "openId": "FLhfzK7ue9NwXL4FNXm6e4"
+    },
+    {
+      "id": "750081",
+      "name": "Kahlen",
+      "role": "user",
+      "openId": "eMurnxqT9zBigLVevPugMX"
+    },
+    {
+      "id": "3780056",
+      "name": "Sandy Wu",
+      "role": "user",
+      "openId": "HpxbGdokwfh4h8j7EwHCAB"
+    },
+    {
+      "id": "3930565",
+      "name": "技術客服 知識達",
+      "role": "user",
+      "openId": "5TJaDz3V9xp8riAAnbMJoa"
+    },
+    {
+      "id": "3930704",
+      "name": "teach ibrain",
+      "role": "admin",
+      "openId": "TpH4FiwkNnVCY4GQerPSrT"
+    },
+    {
+      "id": "4112224",
+      "name": "William chen",
+      "role": "user",
+      "openId": "CPETQV5Foartx8XbGTbufR"
+    },
+    {
+      "id": "4980502",
+      "name": "Test Assistant",
+      "role": "assistant",
+      "openId": "test-assistant-1771560578571"
+    },
+    {
+      "id": "4980503",
+      "name": "First User",
+      "role": "teacher",
+      "openId": "duplicate-test-1771560579008"
+    },
+    {
+      "id": "4980504",
+      "name": "Temp User",
+      "role": "teacher",
+      "openId": "temp-delete-test-1771560579667"
+    }
+  ],
+  "messages": [
+    "userId\tcategory\tcnt",
+    "1\t管理學\t907",
+    "1\tNULL\t6"
+  ],
+  "stdout": "id\tname\trole\topenId\n1\t飛翔 愛\tadmin\tYCfC5xMh3dt7HiTUCNtDhR\n750062\t小編 劉\tuser\tFLhfzK7ue9NwXL4FNXm6e4\n750081\tKahlen\tuser\teMurnxqT9zBigLVevPugMX\n3780056\tSandy Wu\tuser\tHpxbGdokwfh4h8j7EwHCAB\n3930565\t技術客服 知識達\tuser\t5TJaDz3V9xp8riAAnbMJoa\n3930704\tteach ibrain\tadmin\tTpH4FiwkNnVCY4GQerPSrT\n4112224\tWilliam chen\tuser\tCPETQV5Foartx8XbGTbufR\n4980502\tTest Assistant\tassistant\ttest-assistant-1771560578571\n4980503\tFirst User\tteacher\tduplicate-test-1771560579008\n4980504\tTemp User\tteacher\ttemp-delete-test-1771560579667\nuserId\tcategory\tcnt\n1\t管理學\t907\n1\tNULL\t6\n",
+  "stderr": "",
+  "execution_time_ms": 1867
+}
