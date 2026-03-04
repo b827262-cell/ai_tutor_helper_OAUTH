@@ -179,6 +179,50 @@ function SaveAnswerButton({ messageId, content, conversationId }: { messageId: n
   );
 }
 
+// 我的筆記面板元件
+function SavedNotesPanel() {
+  const savedAnswersQuery = trpc.savedAnswers.list.useQuery({});
+  const unsaveMutation = trpc.savedAnswers.unsave.useMutation({
+    onSuccess: () => savedAnswersQuery.refetch(),
+  });
+
+  return (
+    <div className="flex-1 overflow-y-auto">
+      <div className="p-3">
+        <p className="text-xs text-muted-foreground mb-3">已收藏 {savedAnswersQuery.data?.total ?? 0} 則解說</p>
+        {savedAnswersQuery.isLoading ? (
+          <div className="flex items-center justify-center p-8">
+            <div className="w-5 h-5 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+          </div>
+        ) : savedAnswersQuery.data?.items && savedAnswersQuery.data.items.length > 0 ? (
+          <div className="space-y-2">
+            {savedAnswersQuery.data.items.map((item) => (
+              <div key={item.id} className="border border-border rounded-lg p-3 bg-card">
+                <div className="flex items-start justify-between gap-2 mb-2">
+                  <p className="text-xs text-muted-foreground">{new Date(item.createdAt).toLocaleDateString('zh-TW')}</p>
+                  <button
+                    onClick={() => unsaveMutation.mutate({ id: item.id })}
+                    className="text-xs text-muted-foreground hover:text-destructive transition-colors flex-shrink-0"
+                  >
+                    移除
+                  </button>
+                </div>
+                <p className="text-xs text-foreground line-clamp-4 leading-relaxed whitespace-pre-wrap">{item.answer.slice(0, 200)}{item.answer.length > 200 ? '...' : ''}</p>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="flex flex-col items-center justify-center p-8 text-center">
+            <p className="text-2xl mb-2">📌</p>
+            <p className="text-sm text-muted-foreground">還沒有收藏的解說</p>
+            <p className="text-xs text-muted-foreground mt-1">在對話中點「☆ 收藏這個解說」即可儲存</p>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export default function Chat() {
   const { user } = useAuth();
   const [location, setLocation] = useLocation();
@@ -288,6 +332,7 @@ export default function Chat() {
   // 錄音功能已移除，統一使用 VoiceRecorder 組件
   // 左側欄預設收起，需要時再手動打開
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [sidebarTab, setSidebarTab] = useState<'history' | 'notes'>('history');
   const [imageRotations, setImageRotations] = useState<Record<string, number>>({});
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [conversationToDelete, setConversationToDelete] = useState<number | null>(null);
@@ -1214,23 +1259,50 @@ export default function Chat() {
       }`}>
         {/* 側邊欄標題 */}
         <div className="p-4 border-b border-border">
-          <div className="flex items-center justify-between mb-4">
+          <div className="flex items-center justify-between mb-3">
             <h2 className="text-lg font-semibold">iBrain智能助教</h2>
-            <div className="flex gap-2">
+            <div className="flex gap-1">
               <Button variant="ghost" size="icon" onClick={() => setSidebarOpen(false)}>
                 <X className="w-4 h-4" />
               </Button>
               <Button variant="ghost" size="icon" onClick={() => setLocation("/")}>
                 <Home className="w-4 h-4" />
-                </Button>
+              </Button>
             </div>
           </div>
-          <Button onClick={handleNewConversation} className="w-full" disabled={createConversationMutation.isPending}>
-            <PlusCircle className="w-4 h-4 mr-2" />
-            新對話
-          </Button>
+          {/* Tab 切換：歷史對話 / 我的筆記 */}
+          <div className="flex gap-1 mb-3 bg-muted rounded-lg p-1">
+            <button
+              onClick={() => setSidebarTab('history')}
+              className={`flex-1 flex items-center justify-center gap-1 py-1.5 px-2 rounded-md text-sm font-medium transition-all ${
+                sidebarTab === 'history'
+                  ? 'bg-background text-foreground shadow-sm'
+                  : 'text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              ← 歷史對話
+            </button>
+            <button
+              onClick={() => setSidebarTab('notes')}
+              className={`flex-1 flex items-center justify-center gap-1 py-1.5 px-2 rounded-md text-sm font-medium transition-all ${
+                sidebarTab === 'notes'
+                  ? 'bg-background text-foreground shadow-sm'
+                  : 'text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              📌 我的筆記
+            </button>
+          </div>
+          {sidebarTab === 'history' && (
+            <Button onClick={handleNewConversation} className="w-full" disabled={createConversationMutation.isPending}>
+              <PlusCircle className="w-4 h-4 mr-2" />
+              新對話
+            </Button>
+          )}
         </div>
 
+        {/* 歷史對話 Tab 內容 */}
+        {sidebarTab === 'history' && (<>
         {/* 搜尋框 */}
         <div className="p-4 border-b border-border">
           <div className="relative mb-3">
@@ -1409,8 +1481,12 @@ export default function Chat() {
             </div>
           )}
         </div>
+        </>)}
+        {/* 我的筆記 Tab 內容 */}
+        {sidebarTab === 'notes' && (
+          <SavedNotesPanel />
+        )}
       </div>
-
       {/* 對話區域 */}
       <div className="flex-1 flex flex-col overflow-hidden">
         {/* 文字輪播 Banner - 暫時隱藏 */}
