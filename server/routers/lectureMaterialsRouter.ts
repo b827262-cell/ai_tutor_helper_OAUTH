@@ -1677,15 +1677,53 @@ export const savedAnswersRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
       
+      // 自動偵測科目標籤（用關鍵字比對）
+      const subjectKeywords: Record<string, string[]> = {
+        '民法': ['民法', '民事', '債權', '物權', '繼承', '親屬', '侵權', '契約', '買賣', '賟價'],
+        '刑法': ['刑法', '刑事', '犯罪', '刑罰', '故意', '過失', '共犯', '強盜', '詐欺', '貢禜'],
+        '行政法': ['行政法', '行政處分', '行政訴訟', '公法', '行政機關', '行政程序'],
+        '憲法': ['憲法', '基本權', '大法官', '違憲', '人民權利', '基本人權'],
+        '商法': ['商法', '公司法', '票據法', '保險法', '海商法', '商業登記'],
+        '民事訴訟法': ['民事訴訟', '民訴', '起訴', '判決', '上訴', '強制執行'],
+        '刑事訴訟法': ['刑事訴訟', '刑訴', '偵查', '起訴', '辯護', '搜索'],
+        '管理學': ['管理學', '管理', 'SWOT', 'PDCA', '組織', '領導', '決策', '策略管理'],
+        '行銷學': ['行銷', '市場', '消費者', '品牌', '定價', '通路', '促銷', 'STP', '4P'],
+        '財務管理': ['財務', '財管', '資本', '股票', '債券', '投資', '報酬率', 'NPV', 'IRR'],
+        '會計學': ['會計', '財報', '資產負債', '損益', '現金流量', '分錄', '帳戶', '折舊'],
+        '經濟學': ['經濟', '供需', '市場均衡', '彈性', 'GDP', '通膨', '貨幣政策', '財政政策'],
+        '統計學': ['統計', '機率', '抽樣', '假設檢定', '迴歸', '變異數', '標準差'],
+        '護理學': ['護理', '護士', '病患', '醫療', '臨床', '護理評估', '護理計畫'],
+        '藥學': ['藥學', '藥物', '藥理', '藥劑', '處方', '副作用'],
+        '記帳士': ['記帳士', '記帳', '稅務', '營業稅', '所得稅', '稅法'],
+        '地政': ['地政', '土地', '地籍', '地價', '土地登記', '不動產'],
+        '國文': ['國文', '作文', '文言文', '白話文', '修辭', '文學'],
+        '英文': ['英文', '英語', '文法', '閱讀', '寫作', 'grammar', 'vocabulary'],
+        '數學': ['數學', '微積分', '線性代數', '微分', '積分', '矩陣', '向量'],
+        '物理': ['物理', '力學', '電磁學', '量子', '熱力學', '光學'],
+        '化學': ['化學', '有機化學', '無機化學', '分子式', '化學反應'],
+        '生物學': ['生物學', '細胞', '遗傳', 'DNA', '演化', '生態'],
+        '計算機科學': ['程式', '演算法', '資料結構', '資料庫', 'SQL', '網路', '操作系統'],
+      };
+      
+      const text = `${input.question} ${input.answer}`;
+      let detectedSubject: string | null = null;
+      for (const [subject, keywords] of Object.entries(subjectKeywords)) {
+        if (keywords.some(kw => text.includes(kw))) {
+          detectedSubject = subject;
+          break;
+        }
+      }
+      
       const [result] = await db.insert(savedAnswers).values({
         userId: ctx.user.id,
         lectureTeacherId: input.lectureTeacherId,
         materialId: input.materialId || null,
         question: input.question,
         answer: input.answer,
+        subject: detectedSubject,
       });
       
-      return { success: true, id: result.insertId };
+      return { success: true, id: result.insertId, subject: detectedSubject };
     }),
 
   // 取消收藏
@@ -1730,7 +1768,9 @@ export const savedAnswersRouter = router({
     .input(z.object({
       lectureTeacherId: z.number().optional(),
       page: z.number().default(1),
-      pageSize: z.number().default(20),
+      pageSize: z.number().default(50),
+      search: z.string().optional(),
+      subject: z.string().optional(),
     }).optional())
     .query(async ({ input, ctx }) => {
       const db = await getDb();
@@ -1740,9 +1780,16 @@ export const savedAnswersRouter = router({
       if (input?.lectureTeacherId) {
         conditions.push(eq(savedAnswers.lectureTeacherId, input.lectureTeacherId));
       }
+      if (input?.subject) {
+        conditions.push(eq(savedAnswers.subject, input.subject));
+      }
+      if (input?.search) {
+        const searchTerm = `%${input.search}%`;
+        conditions.push(sql`(${savedAnswers.question} LIKE ${searchTerm} OR ${savedAnswers.answer} LIKE ${searchTerm})`);
+      }
       
       const page = input?.page || 1;
-      const pageSize = input?.pageSize || 20;
+      const pageSize = input?.pageSize || 50;
       const offset = (page - 1) * pageSize;
       
       const [{ count: total }] = await db
@@ -1758,7 +1805,14 @@ export const savedAnswersRouter = router({
         .limit(pageSize)
         .offset(offset);
       
-      return { items, total, page, pageSize, totalPages: Math.ceil(total / pageSize) };
+      // 取得所有科目標籤（不受搜尋和科目篩選影響）
+      const allSubjectRows = await db
+        .select({ subject: savedAnswers.subject })
+        .from(savedAnswers)
+        .where(eq(savedAnswers.userId, ctx.user.id));
+      const allSubjects = Array.from(new Set(allSubjectRows.map(i => i.subject).filter(Boolean))) as string[];
+      
+      return { items, total, page, pageSize, totalPages: Math.ceil(total / pageSize), allSubjects };
     }),
 
   // 檢查某個問題是否已收藏

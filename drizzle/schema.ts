@@ -1731,6 +1731,7 @@ export const savedAnswers = mysqlTable("saved_answers", {
 	question: text().notNull(), // 問題
 	answer: longtext().notNull(), // AI 回答
 	note: text(), // 學生備註
+	subject: varchar('subject', { length: 100 }), // 自動偵測的科目標籤（如民法、管理學）
 	createdAt: timestamp('created_at', { mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
 },
 (table) => [
@@ -1738,6 +1739,7 @@ export const savedAnswers = mysqlTable("saved_answers", {
 	index("lectureTeacherId_idx").on(table.lectureTeacherId),
 	index("materialId_idx").on(table.materialId),
 	index("createdAt_idx").on(table.createdAt),
+	index("subject_idx").on(table.subject),
 ]);
 
 // TypeScript types

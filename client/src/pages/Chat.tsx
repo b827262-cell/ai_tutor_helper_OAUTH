@@ -183,7 +183,20 @@ function SaveAnswerButton({ messageId, content, conversationId }: { messageId: n
 
 // 我的筆記面板元件
 function SavedNotesPanel() {
-  const savedAnswersQuery = trpc.savedAnswers.list.useQuery({});
+  const [searchText, setSearchText] = useState('');
+  const [activeSubject, setActiveSubject] = useState<string | null>(null);
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+
+  // 搜尋防抖
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearch(searchText), 300);
+    return () => clearTimeout(timer);
+  }, [searchText]);
+
+  const savedAnswersQuery = trpc.savedAnswers.list.useQuery({
+    search: debouncedSearch || undefined,
+    subject: activeSubject || undefined,
+  });
   const utils = trpc.useUtils();
   const unsaveMutation = trpc.savedAnswers.unsave.useMutation({
     onSuccess: () => {
@@ -209,6 +222,7 @@ function SavedNotesPanel() {
 
   const allIds = savedAnswersQuery.data?.items?.map(i => i.id) ?? [];
   const allSelected = allIds.length > 0 && allIds.every(id => selectedIds.includes(id));
+  const allSubjects = savedAnswersQuery.data?.allSubjects ?? [];
 
   const toggleSelectAll = () => {
     if (allSelected) setSelectedIds([]);
@@ -218,9 +232,63 @@ function SavedNotesPanel() {
   return (
     <div className="flex-1 overflow-y-auto">
       <div className="p-3">
+        {/* 搜尋框 */}
+        <div className="relative mb-2">
+          <Search className="absolute left-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
+          <input
+            type="text"
+            value={searchText}
+            onChange={e => setSearchText(e.target.value)}
+            placeholder="搜尋收藏內容..."
+            className="w-full pl-7 pr-7 py-1.5 text-xs bg-muted/50 border border-border rounded-md outline-none focus:ring-1 focus:ring-primary/50 placeholder:text-muted-foreground"
+          />
+          {searchText && (
+            <button
+              onClick={() => setSearchText('')}
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+            >
+              <X className="w-3 h-3" />
+            </button>
+          )}
+        </div>
+
+        {/* 科目標籤篩選 */}
+        {allSubjects.length > 0 && (
+          <div className="flex flex-wrap gap-1 mb-2">
+            <button
+              onClick={() => setActiveSubject(null)}
+              className={`text-xs px-2 py-0.5 rounded-full border transition-colors ${
+                activeSubject === null
+                  ? 'bg-primary text-primary-foreground border-primary'
+                  : 'bg-transparent text-muted-foreground border-border hover:border-primary/50'
+              }`}
+            >
+              全部
+            </button>
+            {allSubjects.map(subject => (
+              <button
+                key={subject}
+                onClick={() => setActiveSubject(activeSubject === subject ? null : subject)}
+                className={`text-xs px-2 py-0.5 rounded-full border transition-colors ${
+                  activeSubject === subject
+                    ? 'bg-primary text-primary-foreground border-primary'
+                    : 'bg-transparent text-muted-foreground border-border hover:border-primary/50'
+                }`}
+              >
+                {subject}
+              </button>
+            ))}
+          </div>
+        )}
+
         {/* 頂部工具列 */}
-        <div className="flex items-center justify-between mb-3">
-          <p className="text-xs text-muted-foreground">已收藏 {savedAnswersQuery.data?.total ?? 0} 則解說</p>
+        <div className="flex items-center justify-between mb-2">
+          <p className="text-xs text-muted-foreground">
+            {activeSubject || debouncedSearch
+              ? `找到 ${savedAnswersQuery.data?.total ?? 0} 則`
+              : `已收藏 ${savedAnswersQuery.data?.total ?? 0} 則解說`
+            }
+          </p>
           {!batchMode ? (
             <button
               onClick={() => setBatchMode(true)}
@@ -279,7 +347,7 @@ function SavedNotesPanel() {
                   }
                 }}
               >
-                <div className="flex items-start gap-2 mb-2">
+                <div className="flex items-start gap-2 mb-1">
                   {batchMode && (
                     <div className={`w-4 h-4 rounded border flex-shrink-0 mt-0.5 flex items-center justify-center ${
                       selectedIds.includes(item.id) ? 'bg-primary border-primary' : 'border-border'
@@ -291,7 +359,12 @@ function SavedNotesPanel() {
                       )}
                     </div>
                   )}
-                  <p className="text-xs text-muted-foreground flex-1">{new Date(item.createdAt).toLocaleDateString('zh-TW')}</p>
+                  <div className="flex items-center gap-1.5 flex-1 flex-wrap">
+                    <p className="text-xs text-muted-foreground">{new Date(item.createdAt).toLocaleDateString('zh-TW')}</p>
+                    {item.subject && (
+                      <span className="text-xs bg-primary/10 text-primary px-1.5 py-0.5 rounded-full">{item.subject}</span>
+                    )}
+                  </div>
                   {!batchMode && (
                     <button
                       onClick={(e) => { e.stopPropagation(); unsaveMutation.mutate({ id: item.id }); }}
@@ -308,8 +381,17 @@ function SavedNotesPanel() {
         ) : (
           <div className="flex flex-col items-center justify-center p-8 text-center">
             <p className="text-2xl mb-2">📌</p>
-            <p className="text-sm text-muted-foreground">還沒有收藏的解說</p>
-            <p className="text-xs text-muted-foreground mt-1">在對話中點「☆ 收藏這個解說」即可儲存</p>
+            {debouncedSearch || activeSubject ? (
+              <>
+                <p className="text-sm text-muted-foreground">找不到相關收藏</p>
+                <p className="text-xs text-muted-foreground mt-1">試試其他搜尋關鍵字</p>
+              </>
+            ) : (
+              <>
+                <p className="text-sm text-muted-foreground">還沒有收藏的解說</p>
+                <p className="text-xs text-muted-foreground mt-1">在對話中點「☆ 收藏這個解說」即可儲存</p>
+              </>
+            )}
           </div>
         )}
       </div>
@@ -2212,7 +2294,7 @@ export default function Chat() {
           </div>
           
           {/* 功能按鈕列 */}
-          <div className="flex gap-2">
+          <div className="flex gap-2 overflow-x-auto pb-0.5">
             <Button
               variant="outline"
               size="icon"
@@ -2270,10 +2352,10 @@ export default function Chat() {
               }}
               disabled={sendMessageMutation.isPending || isUploadingFiles || (messagesQuery.data?.length ?? 0) === 0}
               title={(messagesQuery.data?.length ?? 0) === 0 ? "請先發問問題，再使用引導模式" : teachingMode === "socratic" ? "繼續引導式教學" : "切換到引導式教學模式"}
-              className="gap-1"
+              className="gap-1 flex-shrink-0"
             >
               <Target className="w-4 h-4" />
-              <span className="hidden sm:inline">引導</span>
+              <span className="whitespace-nowrap">引導</span>
             </Button>
             
             <div className="flex-1" />
