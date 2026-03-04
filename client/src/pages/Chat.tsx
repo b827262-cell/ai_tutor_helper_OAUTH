@@ -1276,39 +1276,14 @@ export default function Chat() {
               </Button>
             </div>
           </div>
-          {/* Tab 切換：歷史對話 / 我的筆記 */}
-          <div className="flex gap-1 mb-3 bg-muted rounded-lg p-1">
-            <button
-              onClick={() => setSidebarTab('history')}
-              className={`flex-1 flex items-center justify-center gap-1 py-1.5 px-2 rounded-md text-sm font-medium transition-all ${
-                sidebarTab === 'history'
-                  ? 'bg-background text-foreground shadow-sm'
-                  : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              ← 歷史對話
-            </button>
-            <button
-              onClick={() => setSidebarTab('notes')}
-              className={`flex-1 flex items-center justify-center gap-1 py-1.5 px-2 rounded-md text-sm font-medium transition-all ${
-                sidebarTab === 'notes'
-                  ? 'bg-background text-foreground shadow-sm'
-                  : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              📌 我的筆記
-            </button>
-          </div>
-          {sidebarTab === 'history' && (
-            <Button onClick={handleNewConversation} className="w-full" disabled={createConversationMutation.isPending}>
-              <PlusCircle className="w-4 h-4 mr-2" />
-              新對話
-            </Button>
-          )}
+          <Button onClick={handleNewConversation} className="w-full" disabled={createConversationMutation.isPending}>
+            <PlusCircle className="w-4 h-4 mr-2" />
+            歷史對話
+          </Button>
         </div>
 
-        {/* 歷史對話 Tab 內容 */}
-        {sidebarTab === 'history' && (<>
+        {/* 歷史對話內容 */}
+        {(<>
         {/* 搜尋框 */}
         <div className="p-4 border-b border-border">
           <div className="relative mb-3">
@@ -1488,10 +1463,7 @@ export default function Chat() {
           )}
         </div>
         </>)}
-        {/* 我的筆記 Tab 內容 */}
-        {sidebarTab === 'notes' && (
-          <SavedNotesPanel />
-        )}
+
       </div>
       {/* 對話區域 */}
       <div className="flex-1 flex flex-col overflow-hidden">
