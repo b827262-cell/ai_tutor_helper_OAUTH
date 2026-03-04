@@ -230,7 +230,7 @@ function SavedNotesPanel() {
   };
 
   return (
-    <div className="flex-1 overflow-y-auto">
+    <div className="flex-1 overflow-y-auto min-h-0" style={{WebkitOverflowScrolling: 'touch'}}>
       <div className="p-3">
         {/* 搜尋框 */}
         <div className="relative mb-2">
@@ -1477,7 +1477,7 @@ export default function Chat() {
       )}
       
       {/* 側邊欄（全平台可收合） */}
-      <div className={`w-80 border-r border-border flex flex-col h-[calc(100vh-4rem)] overflow-hidden bg-background fixed top-16 bottom-0 left-0 z-50 transition-transform duration-300 ${
+      <div className={`w-80 border-r border-border flex flex-col h-[calc(100vh-4rem)] bg-background fixed top-16 bottom-0 left-0 z-50 transition-transform duration-300 ${
         sidebarOpen ? 'translate-x-0' : '-translate-x-full'
       }`}>
         {/* 側邊欄標題 */}
@@ -1566,7 +1566,7 @@ export default function Chat() {
         </div>
 
         {/* 對話列表 */}
-        <div className="flex-1 overflow-y-auto">
+        <div className="flex-1 overflow-y-auto min-h-0" style={{WebkitOverflowScrolling: 'touch'}}>
           {conversationsQuery.isLoading ? (
             <div className="flex items-center justify-center p-8">
               <Loader2 className="w-6 h-6 animate-spin" />

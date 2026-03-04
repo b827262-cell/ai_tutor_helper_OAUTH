@@ -1681,7 +1681,7 @@ export const savedAnswersRouter = router({
       const subjectKeywords: Record<string, string[]> = {
         '民法': ['民法', '民事', '債權', '物權', '繼承', '親屬', '侵權', '契約', '買賣', '賟價'],
         '刑法': ['刑法', '刑事', '犯罪', '刑罰', '故意', '過失', '共犯', '強盜', '詐欺', '貢禜'],
-        '行政法': ['行政法', '行政處分', '行政訴訟', '公法', '行政機關', '行政程序'],
+        '行政法': ['行政法', '行政法概要', '行政處分', '行政訴訟', '公法', '行政機關', '行政程序', '行政救濟', '行政罰', '行政命令', '行政契約', '公務員'],
         '憲法': ['憲法', '基本權', '大法官', '違憲', '人民權利', '基本人權'],
         '商法': ['商法', '公司法', '票據法', '保險法', '海商法', '商業登記'],
         '民事訴訟法': ['民事訴訟', '民訴', '起訴', '判決', '上訴', '強制執行'],
@@ -1706,13 +1706,22 @@ export const savedAnswersRouter = router({
       };
       
       const text = `${input.question} ${input.answer}`;
+      // 計分制：找出關鍵字命中最多的科目，避免因迭代順序造成誤判
       let detectedSubject: string | null = null;
+      let maxScore = 0;
       for (const [subject, keywords] of Object.entries(subjectKeywords)) {
-        if (keywords.some(kw => text.includes(kw))) {
+        // 優先完整科目名稱命中（加權 3 分）
+        const exactMatch = text.includes(subject) ? 3 : 0;
+        // 關鍵字命中數量（每個 1 分）
+        const kwScore = keywords.filter(kw => text.includes(kw)).length;
+        const totalScore = exactMatch + kwScore;
+        if (totalScore > maxScore) {
+          maxScore = totalScore;
           detectedSubject = subject;
-          break;
         }
       }
+      // 分數太低（只有 1 分）時不確定，不標記
+      if (maxScore < 2) detectedSubject = null;
       
       const [result] = await db.insert(savedAnswers).values({
         userId: ctx.user.id,
