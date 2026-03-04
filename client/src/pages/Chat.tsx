@@ -95,7 +95,7 @@ function getContextualQuickActions(content: string): { label: string; msg: strin
   if (isAnswerFeedback) {
     return [
       { label: '再出一題 ➡️', msg: '請再出一題這個主題的選擇題考古題' },
-      { label: '這個考點還有什麼？', msg: '關於剛才這個考點，還有哪些常考的延伸題型？' },
+      { label: '還有哪些考點？', msg: '關於剛才這個考點，還有哪些常考的延伸題型我需要知道？' },
       { label: '幫我整理考點', msg: '幫我整理剛才這個主題的核心考點和記憶技巧' },
     ];
   }
@@ -106,7 +106,7 @@ function getContextualQuickActions(content: string): { label: string; msg: strin
     return [
       { label: '幫我做個比較表', msg: '關於剛才比較的概念，能幫我做一個簡單的比較表格嗎？' },
       { label: '哪個比較常考？', msg: '剛才比較的這兩個概念，哪個在考試中比較常考？有什麼常見的考法？' },
-      { label: '出一題練習', msg: '請出一題關於剛才比較概念的選擇題考古題讓我練習' },
+      { label: '我想練習一題', msg: '請出一題關於剛才比較概念的選擇題考古題讓我練習' },
     ];
   }
 
@@ -116,18 +116,67 @@ function getContextualQuickActions(content: string): { label: string; msg: strin
     return [
       { label: '這條怎麼記？', msg: '關於剛才的法條，有什麼好記的方法或口訣嗎？' },
       { label: '實務上怎麼用？', msg: '剛才的法條在實務上有哪些常見的應用情境？' },
-      { label: '出一題練習', msg: '請出一題關於剛才法條的選擇題考古題讓我練習' },
+      { label: '我想練習一題', msg: '請出一題關於剛才法條的選擇題考古題讓我練習' },
       { label: '還有相關法條嗎？', msg: '還有哪些相關的法條或例外規定需要一起記？' },
     ];
   }
 
   // 情境4：預設（解釋概念/理論）
   return [
-    { label: '聽得懂嗎？', msg: '關於剛才的解說，聽得懂嗎？需要我再解釋一次嗎？' },
+    { label: '聽不太懂', msg: '關於剛才的解說，我聽不太懂，請學長再解釋一次好嗎？' },
     { label: '舉個例子', msg: '關於剛才說的內容，能舉一個具體的例子幫我理解嗎？' },
     { label: '這個會考嗎？', msg: '剛才這個主題的考試重點和常考題型是什麼？' },
     { label: '出一題練習', msg: '請出一題剛才這個主題的選擇題考古題讓我練習' },
   ];
+}
+
+// 收藏解說按鈕元件
+function SaveAnswerButton({ messageId, content, conversationId }: { messageId: number; content: string; conversationId: number | null }) {
+  const { user } = useAuth();
+  const [saved, setSaved] = useState(false);
+  const [savedId, setSavedId] = useState<number | null>(null);
+
+  const saveMutation = trpc.savedAnswers.save.useMutation({
+    onSuccess: (data) => {
+      setSaved(true);
+      setSavedId(data.id);
+    },
+  });
+
+  const unsaveMutation = trpc.savedAnswers.unsave.useMutation({
+    onSuccess: () => {
+      setSaved(false);
+      setSavedId(null);
+    },
+  });
+
+  if (!user) return null;
+
+  const handleToggle = () => {
+    if (saved && savedId) {
+      unsaveMutation.mutate({ id: savedId });
+    } else {
+      saveMutation.mutate({
+        lectureTeacherId: 1, // 預設使用 1，Chat 頁面不綁定特定老師
+        question: `[對話 ${conversationId ?? ''}] 訊息 ${messageId}`,
+        answer: content,
+      });
+    }
+  };
+
+  return (
+    <button
+      onClick={handleToggle}
+      disabled={saveMutation.isPending || unsaveMutation.isPending}
+      className={`px-3 h-8 rounded-full border text-xs font-medium transition-all ${
+        saved
+          ? 'bg-yellow-50 text-yellow-600 border-yellow-300 hover:bg-yellow-100'
+          : 'bg-muted text-muted-foreground border-border hover:bg-yellow-50 hover:text-yellow-600 hover:border-yellow-300'
+      }`}
+    >
+      {saved ? '⭐ 已收藏' : '☆ 收藏這個解說'}
+    </button>
+  );
 }
 
 export default function Chat() {
@@ -1617,6 +1666,11 @@ export default function Chat() {
                                       {label}
                                     </button>
                                   ))}
+                                  <SaveAnswerButton
+                                    messageId={msg.id}
+                                    content={msg.content}
+                                    conversationId={conversationId}
+                                  />
                                 </div>
                               </div>
                             );
