@@ -1710,6 +1710,21 @@ export const savedAnswersRouter = router({
       return { success: true };
     }),
 
+  // 批次刪除收藏
+  unsaveMany: protectedProcedure
+    .input(z.object({ ids: z.array(z.number()) }))
+    .mutation(async ({ input, ctx }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+      if (input.ids.length === 0) return { success: true, deleted: 0 };
+      await db.delete(savedAnswers).where(
+        and(
+          inArray(savedAnswers.id, input.ids),
+          eq(savedAnswers.userId, ctx.user.id)
+        )
+      );
+      return { success: true, deleted: input.ids.length };
+    }),
   // 查詢收藏清單
   list: protectedProcedure
     .input(z.object({
