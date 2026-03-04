@@ -90,6 +90,17 @@ function isSmallTalkReply(content: string): boolean {
 
 // 根據 AI 最後回答的內容，動態產生對應的引導快捷鍵
 function getContextualQuickActions(content: string): { label: string; msg: string }[] {
+  // 情境0：AI 拒絕回答（超出學習範圍）
+  const isRejection = /超出我的學習輔助範圍|超出我能回答的學習範圍|這個問題超出|不在我的服務範圍|我是專門幫你備考|我是專門協助學習考試/i.test(content);
+  if (isRejection) {
+    return [
+      { label: '問學科問題', msg: '我想問一個學科相關的問題' },
+      { label: '問法律問題', msg: '我想了解一個法律概念' },
+      { label: '問考試重點', msg: '幫我整理一個科目的考試重點' },
+      { label: '出一題練習', msg: '請出一題考古題讓我練習' },
+    ];
+  }
+
   // 情境1：解析選擇題答案（答對/答錯）
   const isAnswerFeedback = /你答對|你答錯|答對了|答錯了|正確答案是|解析給你|解析如下|詳細解析|不對喔|你選了\(|你選擇了/i.test(content);
   if (isAnswerFeedback) {
