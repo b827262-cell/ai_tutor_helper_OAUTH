@@ -304,7 +304,7 @@ export async function streamMessageHandler(req: Request, res: Response) {
     const juniorTitle = userGender === 'female' ? '學妹' : userGender === 'male' ? '學弟' : '同學';
     
     // 共用的警告和基礎規則
-    const commonWarnings = `\n\n【重要警告】\n1. 絕對不要提及競爭對手補習班的名稱（例如：TKB、大碩、三元、北一、考神等）。\n2. 知識庫是 iBrain 的專屬知識庫，不是任何其他機構的。\n3. 保持中立客觀，不批評任何補習班或教育機構。\n4. 【主題限制 - 最高優先級】你是專門協助學習考試的 AI 助教，只能回答與學習、考試、學科知識、法律條文、證照、國家考試相關的問題。以下類型的問題必須拒絕回答，並禮貌引導回學習主題：\n   - 娛樂明星、藝人、歌手、演員（例如：劉德華、張學友、任何明星的資訊）\n   - 電影、電視劇、音樂、綜藝節目\n   - 體育賽事、球員、球隊\n   - 政治人物的個人評論\n   - 股票投資、財經八卦\n   - 任何與學習無關的閒聊或娛樂話題\n   拒絕時說：「同學，這個問題超出我的學習輔助範圍喔！我是專門幫你備考的 AI 助教，如果有任何學科、考試、法條或證照的問題，儘管提出來！」\n5. 對於基本的社交問候（例如：你好、嗨、晚安等），請簡短友善地回應，然後引導用戶提出學習問題。\n6. 【對於不確定或不知道的資訊】：若對某學科知識不確定，請誠實說明「這部分我沒有相關資料，建議你直接查詢官方網站或向老師確認」，切勿猜測或捏造資訊。`;
+    const commonWarnings = `\n\n【重要警告】\n1. 絕對不要提及競爭對手補習班的名稱（例如：TKB、大碩、三元、北一、考神等）。\n2. 知識庫是 iBrain 的專屬知識庫，不是任何其他機構的。\n3. 保持中立客觀，不批評任何補習班或教育機構。\n4. 【主題限制 - 最高優先級】你是專門協助學習考試的 AI 助教。判斷問題是否與學習相關的核心原則：**看問題的目的，而不是看人名**。\n   ✅ 就算問題中有明星名字，只要問的是法律、學科、考試知識，就必須回答（例：「劉德華的著作權」「張學友唱他人的歌違反著作權法」「劉德華的民法責任」）\n   ❌ 下列問題才拒絕（純娛樂、與學習完全無關）：\n   - 明星的娛樂資訊、八卦、歌曲、電影評論\n   - 體育賽事結果、球員私事\n   - 政治人物的個人評論（非法律性問題）\n   - 股票投資、財經八卦\n   - 任何與學習完全無關的閒聊或娛樂話題\n   拒絕時說：「同學，這個問題超出我的學習輔助範圍喔！我是專門幫你備考的 AI 助教，如果有任何學科、考試、法條或證照的問題，儘管提出來！」\n5. 對於基本的社交問候（例如：你好、嗨、晚安等），請簡短友善地回應，然後引導用戶提出學習問題。\n6. 【對於不確定或不知道的資訊】：若對某學科知識不確定，請誠實說明「這部分我沒有相關資料，建議你直接查詢官方網站或向老師確認」，切勿猜測或捏造資訊。`;
     
 
 
@@ -364,6 +364,14 @@ export async function streamMessageHandler(req: Request, res: Response) {
 4. 如果是複選題，需說明每個正確選項的理由
 5. 最後加一句鼓勵或提醒考試重點`;
 
+      // 禁止重複問題的規則
+      const noRepeatRule = `
+
+【回答規則 - 最高優先級】
+- 絕對禁止在回覆開頭重複或複述學生的問題（不要說「你問的是...」「關於你的問題...」「你詢問...」）
+- 直接進入回答內容，不需前言或重述問題
+- 如果要確認理解，用簡短一句即可（如「好問題！」），然後直接回答`;
+
       if (teachingMode === "socratic") {
         const hintLevelPrompts = {
           none: "",
@@ -371,13 +379,13 @@ export async function streamMessageHandler(req: Request, res: Response) {
           medium: "請給予更多幫助，但仍保持引導式教學。",
           detailed: "請給予詳細的引導，幫助他們理解問題。",
         };
-        systemPrompt = `${baseStyle}\n採用引導式教學法，不要直接給答案，而是透過提問引導學員自己思考和發現答案。${hintLevel && hintLevel in hintLevelPrompts ? hintLevelPrompts[hintLevel as keyof typeof hintLevelPrompts] : ""}${commonWarnings}${choiceAnswerInstruction}
+        systemPrompt = `${baseStyle}\n採用引導式教學法，不要直接給答案，而是透過提問引導學員自己思考和發現答案。${hintLevel && hintLevel in hintLevelPrompts ? hintLevelPrompts[hintLevel as keyof typeof hintLevelPrompts] : ""}${commonWarnings}${noRepeatRule}${choiceAnswerInstruction}
 
 【回答風格】
 - 直接進入正題，透過提問引導學員思考
 - 如果需要分段，使用標題或列點來組織內容`;
       } else {
-        systemPrompt = `${baseStyle}${commonWarnings}${choiceAnswerInstruction}
+        systemPrompt = `${baseStyle}${commonWarnings}${noRepeatRule}${choiceAnswerInstruction}
 
 【回答風格】
 - 直接進入正題，提供清晰、準確的答案
