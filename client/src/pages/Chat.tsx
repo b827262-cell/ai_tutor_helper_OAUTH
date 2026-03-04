@@ -1276,10 +1276,6 @@ export default function Chat() {
               </Button>
             </div>
           </div>
-          <Button onClick={handleNewConversation} className="w-full" disabled={createConversationMutation.isPending}>
-            <PlusCircle className="w-4 h-4 mr-2" />
-            歷史對話
-          </Button>
         </div>
 
         {/* 歷史對話內容 */}
@@ -1484,7 +1480,7 @@ export default function Chat() {
                 <Menu className="w-5 h-5" />
               </Button>
               <div className="flex-1">
-                <h1 className="text-xl font-semibold">{conversationQuery.data?.title || "新對話"}</h1>
+                <h1 className="text-xl font-semibold">{conversationQuery.data?.title || "歷史對話"}</h1>
                 {conversationQuery.data?.subject && (
                   <p className="text-sm text-muted-foreground">{conversationQuery.data.subject}</p>
                 )}
