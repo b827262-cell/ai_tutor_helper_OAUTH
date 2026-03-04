@@ -2481,7 +2481,13 @@ export default function Chat() {
       <Dialog
         open={recognitionConfirmDialog.open}
         onOpenChange={(open) => {
-          if (!open) setRecognitionConfirmDialog(prev => ({ ...prev, open: false }));
+          if (!open) {
+            setRecognitionConfirmDialog(prev => ({ ...prev, open: false }));
+            // 關閉對話框時（含點 X、Escape、取消）清除輸入框圖片
+            setSelectedFiles([]);
+            setUploadedFileIds([]);
+            setUploadedFiles([]);
+          }
         }}
       >
         <DialogContent className="max-w-2xl w-full max-h-[90vh] flex flex-col">
@@ -2594,7 +2600,13 @@ export default function Chat() {
           <div className="flex justify-end gap-2 pt-3 border-t border-border flex-shrink-0">
               <Button
                 variant="outline"
-                onClick={() => setRecognitionConfirmDialog(prev => ({ ...prev, open: false }))}
+                onClick={() => {
+                  setRecognitionConfirmDialog(prev => ({ ...prev, open: false }));
+                  // 取消時清除輸入框中的圖片
+                  setSelectedFiles([]);
+                  setUploadedFileIds([]);
+                  setUploadedFiles([]);
+                }}
               >
                 取消
               </Button>
