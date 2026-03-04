@@ -1,0 +1,42 @@
+{
+  "query": "SELECT id, user_id, lecture_teacher_id, subject, LEFT(question, 50) as question_preview, created_at FROM saved_answers LIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, user_id, lecture_teacher_id, subject, LEFT(question, 50) as question_preview, created_at FROM saved_answers LIMIT 5;",
+  "rows": [
+    {
+      "id": "90001",
+      "user_id": "750062",
+      "lecture_teacher_id": "1",
+      "subject": "NULL",
+      "question_preview": "[對話 3000013] 訊息 2760024",
+      "created_at": "2026-03-04 04:58:43"
+    },
+    {
+      "id": "90002",
+      "user_id": "1",
+      "lecture_teacher_id": "1",
+      "subject": "民法",
+      "question_preview": "[對話 3150013] 訊息 2910007",
+      "created_at": "2026-03-04 05:50:17"
+    },
+    {
+      "id": "90003",
+      "user_id": "1",
+      "lecture_teacher_id": "1",
+      "subject": "民法",
+      "question_preview": "[對話 3150013] 訊息 2910009",
+      "created_at": "2026-03-04 05:50:37"
+    },
+    {
+      "id": "90004",
+      "user_id": "1",
+      "lecture_teacher_id": "1",
+      "subject": "民法",
+      "question_preview": "[對話 3150012] 訊息 2910005",
+      "created_at": "2026-03-04 05:51:34"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tuser_id\tlecture_teacher_id\tsubject\tquestion_preview\tcreated_at\n90001\t750062\t1\tNULL\t[對話 3000013] 訊息 2760024\t2026-03-04 04:58:43\n90002\t1\t1\t民法\t[對話 3150013] 訊息 2910007\t2026-03-04 05:50:17\n90003\t1\t1\t民法\t[對話 3150013] 訊息 2910009\t2026-03-04 05:50:37\n90004\t1\t1\t民法\t[對話 3150012] 訊息 2910005\t2026-03-04 05:51:34\n",
+  "stderr": "",
+  "execution_time_ms": 1626
+}

@@ -12,7 +12,7 @@ import {
   qaCache,
   savedAnswers
 } from "../../drizzle/schema";
-import { eq, and, desc, like, inArray, sql } from "drizzle-orm";
+import { eq, and, or, desc, like, inArray, sql } from "drizzle-orm";
 import { cleanContent, parseChapters, extractSummary } from "../utils/textParser";
 import { generateFAQsForMaterial } from "../utils/faqGenerator";
 
@@ -1776,7 +1776,8 @@ export const savedAnswersRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
       
-      const conditions = [eq(savedAnswers.userId, ctx.user.id)];
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const conditions: any[] = [eq(savedAnswers.userId, ctx.user.id)];
       if (input?.lectureTeacherId) {
         conditions.push(eq(savedAnswers.lectureTeacherId, input.lectureTeacherId));
       }
@@ -1785,7 +1786,10 @@ export const savedAnswersRouter = router({
       }
       if (input?.search) {
         const searchTerm = `%${input.search}%`;
-        conditions.push(sql`(${savedAnswers.question} LIKE ${searchTerm} OR ${savedAnswers.answer} LIKE ${searchTerm})`);
+        conditions.push(or(
+          like(savedAnswers.question, searchTerm),
+          like(savedAnswers.answer, searchTerm)
+        )!);
       }
       
       const page = input?.page || 1;
@@ -1812,7 +1816,7 @@ export const savedAnswersRouter = router({
         .where(eq(savedAnswers.userId, ctx.user.id));
       const allSubjects = Array.from(new Set(allSubjectRows.map(i => i.subject).filter(Boolean))) as string[];
       
-      return { items, total, page, pageSize, totalPages: Math.ceil(total / pageSize), allSubjects };
+      return { items, total: Number(total), page, pageSize, totalPages: Math.ceil(Number(total) / pageSize), allSubjects };
     }),
 
   // 檢查某個問題是否已收藏

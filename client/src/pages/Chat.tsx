@@ -327,6 +327,11 @@ function SavedNotesPanel() {
           <div className="flex items-center justify-center p-8">
             <div className="w-5 h-5 border-2 border-primary border-t-transparent rounded-full animate-spin" />
           </div>
+        ) : savedAnswersQuery.isError ? (
+          <div className="flex flex-col items-center justify-center p-8 text-center">
+            <p className="text-sm text-destructive">載入失敗，請重試</p>
+            <button onClick={() => savedAnswersQuery.refetch()} className="text-xs text-primary underline mt-2">重新載入</button>
+          </div>
         ) : savedAnswersQuery.data?.items && savedAnswersQuery.data.items.length > 0 ? (
           <div className="space-y-2">
             {savedAnswersQuery.data.items.map((item) => (
@@ -432,6 +437,8 @@ export default function Chat() {
   const [location, setLocation] = useLocation();
   const [, params] = useRoute("/chat/:id");
   const conversationId = params?.id ? parseInt(params.id) : null;
+  // 防止自動創建對話重複觸發的 ref
+  const isAutoCreatingRef = useRef(false);
 
   // 讀取 URL query string 中的 chatStyle 參數（從首頁卡片帶入）
   const urlChatStyle = useMemo(() => {
@@ -731,12 +738,17 @@ export default function Chat() {
     }
   }, [user]);
 
-  // 進入頁面時自動創建新對話（如果沒有 conversationId）
+  // 進入頁面時自動創建新對話（只在 /chat 路由且沒有 conversationId 時）
   useEffect(() => {
-    if (user && !conversationId && !createConversationMutation.isPending) {
-      handleNewConversation();
+    // 只有在精確的 /chat 路由（不含 id）才自動創建，避免路由切換時誤觸
+    const isExactChatRoute = location === '/chat' || location.startsWith('/chat?');
+    if (user && isExactChatRoute && !conversationId && !isAutoCreatingRef.current) {
+      isAutoCreatingRef.current = true;
+      handleNewConversation().finally(() => {
+        isAutoCreatingRef.current = false;
+      });
     }
-  }, [user, conversationId]);
+  }, [user, location]);
 
   // 當 conversationId 變化時，自動聚焦輸入框
   useEffect(() => {

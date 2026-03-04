@@ -1,0 +1,46 @@
+{
+  "query": "SELECT COLUMN_NAME, DATA_TYPE FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'saved_answers' ORDER BY ORDINAL_POSITION;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT COLUMN_NAME, DATA_TYPE FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'saved_answers' ORDER BY ORDINAL_POSITION;",
+  "rows": [
+    {
+      "COLUMN_NAME": "id",
+      "DATA_TYPE": "int"
+    },
+    {
+      "COLUMN_NAME": "user_id",
+      "DATA_TYPE": "int"
+    },
+    {
+      "COLUMN_NAME": "lecture_teacher_id",
+      "DATA_TYPE": "int"
+    },
+    {
+      "COLUMN_NAME": "material_id",
+      "DATA_TYPE": "int"
+    },
+    {
+      "COLUMN_NAME": "question",
+      "DATA_TYPE": "text"
+    },
+    {
+      "COLUMN_NAME": "answer",
+      "DATA_TYPE": "longtext"
+    },
+    {
+      "COLUMN_NAME": "note",
+      "DATA_TYPE": "text"
+    },
+    {
+      "COLUMN_NAME": "created_at",
+      "DATA_TYPE": "timestamp"
+    },
+    {
+      "COLUMN_NAME": "subject",
+      "DATA_TYPE": "varchar"
+    }
+  ],
+  "messages": [],
+  "stdout": "COLUMN_NAME\tDATA_TYPE\nid\tint\nuser_id\tint\nlecture_teacher_id\tint\nmaterial_id\tint\nquestion\ttext\nanswer\tlongtext\nnote\ttext\ncreated_at\ttimestamp\nsubject\tvarchar\n",
+  "stderr": "",
+  "execution_time_ms": 1557
+}
