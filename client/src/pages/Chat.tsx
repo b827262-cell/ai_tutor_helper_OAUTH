@@ -184,9 +184,14 @@ function SaveAnswerButton({ messageId, content, conversationId }: { messageId: n
 // 我的筆記面板元件
 function SavedNotesPanel() {
   const savedAnswersQuery = trpc.savedAnswers.list.useQuery({});
+  const utils = trpc.useUtils();
   const unsaveMutation = trpc.savedAnswers.unsave.useMutation({
-    onSuccess: () => savedAnswersQuery.refetch(),
+    onSuccess: () => {
+      savedAnswersQuery.refetch();
+      utils.savedAnswers.list.invalidate();
+    },
   });
+  const [selectedItem, setSelectedItem] = useState<{ id: number; answer: string; createdAt: string } | null>(null);
 
   return (
     <div className="flex-1 overflow-y-auto">
@@ -199,17 +204,21 @@ function SavedNotesPanel() {
         ) : savedAnswersQuery.data?.items && savedAnswersQuery.data.items.length > 0 ? (
           <div className="space-y-2">
             {savedAnswersQuery.data.items.map((item) => (
-              <div key={item.id} className="border border-border rounded-lg p-3 bg-card">
+              <div
+                key={item.id}
+                className="border border-border rounded-lg p-3 bg-card cursor-pointer hover:bg-accent/50 transition-colors"
+                onClick={() => setSelectedItem({ id: item.id, answer: item.answer, createdAt: item.createdAt })}
+              >
                 <div className="flex items-start justify-between gap-2 mb-2">
                   <p className="text-xs text-muted-foreground">{new Date(item.createdAt).toLocaleDateString('zh-TW')}</p>
                   <button
-                    onClick={() => unsaveMutation.mutate({ id: item.id })}
+                    onClick={(e) => { e.stopPropagation(); unsaveMutation.mutate({ id: item.id }); }}
                     className="text-xs text-muted-foreground hover:text-destructive transition-colors flex-shrink-0"
                   >
                     移除
                   </button>
                 </div>
-                <p className="text-xs text-foreground line-clamp-4 leading-relaxed whitespace-pre-wrap">{item.answer.slice(0, 200)}{item.answer.length > 200 ? '...' : ''}</p>
+                <p className="text-xs text-foreground line-clamp-3 leading-relaxed">{item.answer.slice(0, 120)}{item.answer.length > 120 ? '...' : ''}</p>
               </div>
             ))}
           </div>
@@ -221,6 +230,34 @@ function SavedNotesPanel() {
           </div>
         )}
       </div>
+
+      {/* 完整解說 Dialog */}
+      <Dialog open={!!selectedItem} onOpenChange={(open) => { if (!open) setSelectedItem(null); }}>
+        <DialogContent className="max-w-lg max-h-[80vh] flex flex-col">
+          <DialogHeader>
+            <DialogTitle className="text-sm font-medium">
+              📌 解說收藏
+              {selectedItem && <span className="ml-2 text-xs text-muted-foreground font-normal">{new Date(selectedItem.createdAt).toLocaleDateString('zh-TW')}</span>}
+            </DialogTitle>
+          </DialogHeader>
+          <div className="flex-1 overflow-y-auto">
+            <p className="text-sm leading-relaxed whitespace-pre-wrap text-foreground">{selectedItem?.answer}</p>
+          </div>
+          <div className="flex justify-end pt-3 border-t border-border">
+            <button
+              onClick={() => {
+                if (selectedItem) {
+                  unsaveMutation.mutate({ id: selectedItem.id });
+                  setSelectedItem(null);
+                }
+              }}
+              className="text-xs text-destructive hover:underline"
+            >
+              移除收藏
+            </button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
