@@ -79,11 +79,11 @@ function detectMultipleChoice(content: string): boolean {
 
 // 偵測是否為「閒聊/問候/引導性」回答（不含實質知識解說，不顯示引導快捷鍵）
 function isSmallTalkReply(content: string): boolean {
-  // 字數太短（< 50字）通常是問候或引導
-  if (content.replace(/\s/g, '').length < 50) return true;
+  // 字數太短（< 20字）通常是問候或引導
+  if (content.replace(/\s/g, '').length < 20) return true;
   // 含有邀請提問的句型，且沒有解釋性內容
-  const invitePatterns = /你有什麼.*想問|有什麼.*問題|儘管提出來|隨時可以問|有問題.*告訴我|什麼問題都可以|歡迎提問|請問吧|說說看|告訴我你想/i;
-  const hasSubstance = /定義|原因|因為|所以|例如|舉例|根據|法條|條文|規定|理論|概念|分析|解釋|說明|包含|分為|分成|步驟|方法|重點|考點/i;
+  const invitePatterns = /你有什麼.*想問|有什麼.*問題|盡管提出來|隨時可以問|有問題.*告訴我|什麼問題都可以|歡迎提問|請問吧|說說看|告訴我你想/i;
+  const hasSubstance = /定義|原因|因為|所以|例如|舉例|根據|法条|條文|規定|理論|概念|分析|解釋|說明|包含|分為|分成|步驟|方法|重點|考點|學習|考試|考驗|法律|法源|法規|法律條文/i;
   if (invitePatterns.test(content) && !hasSubstance.test(content)) return true;
   return false;
 }
@@ -1021,11 +1021,12 @@ export default function Chat() {
               if (parsed.content) {
                 accumulatedMessage += parsed.content;
                 setStreamingMessage(accumulatedMessage);
-                // 自動滾動到底部（只在用戶在底部時）
+                // 自動滾動到底部（只在用戶在底部時，用 scrollTop 避免 smooth 動畫衝突）
                 if (isUserAtBottom) {
-                  setTimeout(() => {
-                    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-                  }, 50);
+                  requestAnimationFrame(() => {
+                    const chatArea = chatAreaRef.current;
+                    if (chatArea) chatArea.scrollTop = chatArea.scrollHeight;
+                  });
                 }
               }
               if (parsed.off_topic === true) {
