@@ -4707,14 +4707,24 @@ ${answerTextContent}
         for (const pdf of pdfs) {
           try {
             const pages = await db.getKnowledgeBasePagesByPdfId(pdf.id);
-            if (!pages || pages.length === 0) {
-              errors.push(`${pdf.title}: 尚未提取分頁，請先執行步驟 1`);
+
+            // 決定要用哪些文字內容建立向量索引
+            let fullText: string;
+            if (pages && pages.length > 0) {
+              // 優先使用已提取的分頁資料
+              fullText = pages.map((p: any) => p.pageContent || '').join('\n\n');
+              console.log(`[buildKnowledgeIndex] PDF ${pdf.id} 使用分頁資料（${pages.length} 頁）`);
+            } else if (pdf.extractedContent && pdf.extractedContent.length > 0) {
+              // 沒有分頁資料時，直接用 extractedContent 全文
+              fullText = pdf.extractedContent;
+              console.log(`[buildKnowledgeIndex] PDF ${pdf.id} 使用 extractedContent 全文（${fullText.length} 字元）`);
+            } else {
+              errors.push(`${pdf.title}: 尚無可用的文字內容，請先上傳並解析 PDF`);
               errorCount++;
               continue;
             }
 
             const uploadBatchId = `pdf_${pdf.id}_${Date.now()}`;
-            const fullText = pages.map((p: any) => p.pageContent || '').join('\n\n');
             const chunkSize = 1500;
             const overlap = 200;
             const chunks: string[] = [];
@@ -4748,6 +4758,9 @@ ${answerTextContent}
                 category,
               });
             }
+
+            // 更新 hasVectorIndex 欄位，讓前端顯示「已建立」
+            await db.updateKnowledgeBasePdf(pdf.id, { hasVectorIndex: 1 } as any);
 
             successCount++;
             console.log(`[buildKnowledgeIndex] PDF ${pdf.id} "${pdf.title}": ${chunks.length} chunks indexed`);
