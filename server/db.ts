@@ -7085,30 +7085,44 @@ export async function getKnowledgeCategoriesWithDocuments(userId: number) {
     categoryDataMap.set(cat.displayName, cat);
   }
   
-  // 取得管理員（owner）的 userId——用 Drizzle sql template 查詢
-  let ownerUserId: number | null = null;
+  // 取得所有管理員的 userId（多重 fallback 策略）
+  let adminUserIds: number[] = [];
   try {
-    const ownerRows = await database.execute(sql`SELECT id FROM users WHERE openId = ${ENV.ownerOpenId} LIMIT 1`);
-    const ownerArr = (ownerRows[0] as any[]) as Array<{id: number}>;
-    if (ownerArr.length > 0) {
-      ownerUserId = ownerArr[0].id;
+    // 策略1：用 OWNER_OPEN_ID 查詢
+    if (ENV.ownerOpenId) {
+      const ownerRows = await database.execute(sql`SELECT id FROM users WHERE openId = ${ENV.ownerOpenId} LIMIT 1`);
+      const ownerArr = (ownerRows[0] as any[]) as Array<{id: number}>;
+      if (ownerArr.length > 0) {
+        adminUserIds.push(ownerArr[0].id);
+      }
+      console.log('[getKnowledgeCategoriesWithDocuments] ownerOpenId:', ENV.ownerOpenId, '=> found:', adminUserIds);
     }
-    console.log('[getKnowledgeCategoriesWithDocuments] ownerOpenId:', ENV.ownerOpenId, '=> ownerUserId:', ownerUserId);
+    // 策略2：查詢所有 role='admin' 的用戶（確保正式環境也能找到管理員）
+    const adminRows = await database.execute(sql`SELECT id FROM users WHERE role = 'admin'`);
+    const adminArr = (adminRows[0] as any[]) as Array<{id: number}>;
+    for (const row of adminArr) {
+      if (!adminUserIds.includes(row.id)) adminUserIds.push(row.id);
+    }
+    console.log('[getKnowledgeCategoriesWithDocuments] adminUserIds (combined):', adminUserIds);
   } catch (e) {
-    console.error('[getKnowledgeCategoriesWithDocuments] ownerUserId query error:', e);
+    console.error('[getKnowledgeCategoriesWithDocuments] adminUserIds query error:', e);
     // fallback: Drizzle ORM
     try {
-      const ownerUser = await database.select({ id: users.id }).from(users).where(eq(users.openId, ENV.ownerOpenId)).limit(1);
-      if (ownerUser.length > 0) ownerUserId = ownerUser[0].id;
+      const adminUsers = await database.select({ id: users.id }).from(users).where(eq(users.role, 'admin'));
+      adminUserIds = adminUsers.map(u => u.id);
     } catch {}
   }
+  const ownerUserId = adminUserIds.length > 0 ? adminUserIds[0] : null;
   
-  // 決定要查詢哪些 userId：管理員上傳的資料對所有人可見
-  // 若當前用戶就是管理員，只查一次；否則合併管理員和當前用戶的資料
+  // 决定要查詢哪些 userId：管理員上傳的資料對所有人可見
+  // 若當前用戶就是管理員，只查一次；否則合並所有管理員和當前用戶的資料
   const queryUserIds: number[] = [userId];
-  if (ownerUserId !== null && ownerUserId !== userId) {
-    queryUserIds.push(ownerUserId);
+  for (const adminId of adminUserIds) {
+    if (!queryUserIds.includes(adminId)) {
+      queryUserIds.push(adminId);
+    }
   }
+  console.log('[getKnowledgeCategoriesWithDocuments] final queryUserIds:', queryUserIds);
   
   // 獲取所有不同的 category 値（從 knowledgeChunks 表）——用 Drizzle sql template 避免 inArray 問題
   let chunks: Array<{category: string|null, uploadBatchId: string|null, createdAt: Date}> = [];

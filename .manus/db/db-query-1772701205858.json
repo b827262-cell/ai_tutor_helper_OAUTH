@@ -1,0 +1,70 @@
+{
+  "query": "SELECT COLUMN_NAME, DATA_TYPE FROM information_schema.COLUMNS WHERE TABLE_NAME = 'knowledge_chunks' ORDER BY ORDINAL_POSITION;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT COLUMN_NAME, DATA_TYPE FROM information_schema.COLUMNS WHERE TABLE_NAME = 'knowledge_chunks' ORDER BY ORDINAL_POSITION;",
+  "rows": [
+    {
+      "COLUMN_NAME": "id",
+      "DATA_TYPE": "int"
+    },
+    {
+      "COLUMN_NAME": "userId",
+      "DATA_TYPE": "int"
+    },
+    {
+      "COLUMN_NAME": "documentId",
+      "DATA_TYPE": "varchar"
+    },
+    {
+      "COLUMN_NAME": "documentTitle",
+      "DATA_TYPE": "varchar"
+    },
+    {
+      "COLUMN_NAME": "documentType",
+      "DATA_TYPE": "varchar"
+    },
+    {
+      "COLUMN_NAME": "chunkText",
+      "DATA_TYPE": "text"
+    },
+    {
+      "COLUMN_NAME": "chunkIndex",
+      "DATA_TYPE": "int"
+    },
+    {
+      "COLUMN_NAME": "chunkHash",
+      "DATA_TYPE": "varchar"
+    },
+    {
+      "COLUMN_NAME": "embedding",
+      "DATA_TYPE": "text"
+    },
+    {
+      "COLUMN_NAME": "embeddingModel",
+      "DATA_TYPE": "varchar"
+    },
+    {
+      "COLUMN_NAME": "metadata",
+      "DATA_TYPE": "text"
+    },
+    {
+      "COLUMN_NAME": "uploadBatchId",
+      "DATA_TYPE": "varchar"
+    },
+    {
+      "COLUMN_NAME": "createdAt",
+      "DATA_TYPE": "timestamp"
+    },
+    {
+      "COLUMN_NAME": "category",
+      "DATA_TYPE": "varchar"
+    },
+    {
+      "COLUMN_NAME": "tags",
+      "DATA_TYPE": "json"
+    }
+  ],
+  "messages": [],
+  "stdout": "COLUMN_NAME\tDATA_TYPE\nid\tint\nuserId\tint\ndocumentId\tvarchar\ndocumentTitle\tvarchar\ndocumentType\tvarchar\nchunkText\ttext\nchunkIndex\tint\nchunkHash\tvarchar\nembedding\ttext\nembeddingModel\tvarchar\nmetadata\ttext\nuploadBatchId\tvarchar\ncreatedAt\ttimestamp\ncategory\tvarchar\ntags\tjson\n",
+  "stderr": "",
+  "execution_time_ms": 1639
+}
