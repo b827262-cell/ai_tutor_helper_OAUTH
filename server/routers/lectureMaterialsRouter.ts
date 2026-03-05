@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { publicProcedure, protectedProcedure, router } from "../_core/trpc";
 import { TRPCError } from "@trpc/server";
-import { getDb } from "../db";
+import { getDb, searchLawArticles } from "../db";
 import { 
   subjects, 
   lectureTeachers, 
@@ -12,7 +12,7 @@ import {
   qaCache,
   savedAnswers
 } from "../../drizzle/schema";
-import { eq, and, or, desc, like, inArray, sql } from "drizzle-orm";
+import { eq, and, or, asc, desc, like, inArray, sql } from "drizzle-orm";
 import { cleanContent, parseChapters, extractSummary } from "../utils/textParser";
 import { generateFAQsForMaterial } from "../utils/faqGenerator";
 
@@ -298,7 +298,7 @@ export const teacherMaterialRouter = router({
         .from(teacherMaterials)
         .leftJoin(lectureTeachers, eq(teacherMaterials.lectureTeacherId, lectureTeachers.id))
         .leftJoin(subjects, eq(teacherMaterials.subjectId, subjects.id))
-        .orderBy(desc(teacherMaterials.createdAt));
+        .orderBy(asc(teacherMaterials.title));
 
       const materials = await query;
       
@@ -313,6 +313,40 @@ export const teacherMaterialRouter = router({
       if (input?.isActive !== undefined) {
         filtered = filtered.filter(m => m.isActive === input.isActive);
       }
+
+      // 智慧排序：先依類科名稱，再依標題中的章節編號（自然排序）
+      const extractChapterNum = (title: string): number => {
+        // 先嘗試匹配前置數字編號，如 "1_講義_"、"2_"、"10_" 等
+        const prefixMatch = title.match(/^(\d+)[_\s]/);
+        if (prefixMatch) return parseInt(prefixMatch[1], 10);
+        // 再嘗試匹配中文章節編號，如 "第一章"、"第二章"、"第十一章"
+        const chineseNums: Record<string, number> = {
+          '一': 1, '二': 2, '三': 3, '四': 4, '五': 5,
+          '六': 6, '七': 7, '八': 8, '九': 9, '十': 10,
+          '十一': 11, '十二': 12, '十三': 13, '十四': 14, '十五': 15,
+          '十六': 16, '十七': 17, '十八': 18, '十九': 19, '二十': 20,
+        };
+        const chapterMatch = title.match(/第([\u4e00-\u9fa5十二三四五六七八九]+)章/);
+        if (chapterMatch) {
+          const numStr = chapterMatch[1];
+          if (chineseNums[numStr] !== undefined) return chineseNums[numStr];
+        }
+        // 沒有章節編號，放到最後
+        return 9999;
+      };
+
+      filtered.sort((a, b) => {
+        // 先依類科名稱排序
+        const subjectA = a.subjectName || '';
+        const subjectB = b.subjectName || '';
+        if (subjectA !== subjectB) return subjectA.localeCompare(subjectB, 'zh-TW');
+        // 同一類科內依章節編號排序
+        const numA = extractChapterNum(a.title || '');
+        const numB = extractChapterNum(b.title || '');
+        if (numA !== numB) return numA - numB;
+        // 章節編號相同則依標題字母順序
+        return (a.title || '').localeCompare(b.title || '', 'zh-TW');
+      });
 
       return filtered;
     }),
@@ -1108,8 +1142,28 @@ ${actionContext}`;
       const noMaterialContext = topContents.length === 0;
       
       if (noMaterialContext) {
-        // 沒有找到教材內容，使用一般知識回答
+        // 沒有找到教材內容，先嘗試查詢六法資料庫，再使用一般知識回答
         const { invokeLLM: invokeLLMFallback } = await import('../_core/llm');
+        
+        // 自動查詢六法資料庫（若問題涉及法條）
+        const lawKeywordPatternFallback = /法條|第[\d一二三四五六七八九十百]+條|民法|刑法|商法|憲法|行政法|公司法|票據法|海商法|保險法|土地法|著作權法|專利法|商標法|消費者保護法|勞動基準法|刑事訴訟法|民事訴訟法|行政訴訟法|法規|條文|立法/;
+        let fallbackLawContext = '';
+        if (lawKeywordPatternFallback.test(input.message)) {
+          try {
+            const lawNameMatch = input.message.match(/(民法|刑法|商法|憲法|行政法|公司法|票據法|海商法|保險法|土地法|著作權法|專利法|商標法|消費者保護法|勞動基準法|刑事訴訟法|民事訴訟法|行政訴訟法)/);
+            const articleNoMatch = input.message.match(/第([\d一二三四五六七八九十百]+)條/);
+            const searchLawName = lawNameMatch ? lawNameMatch[1] : '全部法規';
+            const searchKeyword = articleNoMatch ? articleNoMatch[1] : input.message.substring(0, 30);
+            const lawResults = await searchLawArticles(searchLawName, searchKeyword, 5);
+            if (lawResults.length > 0) {
+              fallbackLawContext = `\n\n【六法全書資料庫查詢結果】\n` + 
+                lawResults.map(a => `${a.lawName} ${a.articleNo}：${a.content}`).join('\n\n');
+            }
+          } catch (e) {
+            console.error('查詢六法資料庫失敗:', e);
+          }
+        }
+        
         const fallbackMessages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }> = [
           {
             role: 'system',
@@ -1117,9 +1171,10 @@ ${actionContext}`;
 
 重要規則：
 1. 先判斷學生的問題是否與老師的教材科目有關（包括該科目的相關知識、學術問題、考試問題等）。
-2. 如果問題與教材科目完全無關（例如：問 AI 能否唱歌、天氣如何、个人趣事等），回覆：「這個問題超出我的學習輔助範圍，我只能協助您解決與${teacher.name}老師教材相關的學習問題。請問我教材中的內容吧！」
-3. 如果問題與教材科目相關（但教材中沒有提到），回覆：「教材中沒有提到這部分，我可以試著為您解答」，再用一般知識回答。
-4. 使用純文字，不要使用 Markdown 格式符號。`,
+2. 如果問題涉及法條，請使用以下六法全書資料庫內容來回答，不要拒絕。${fallbackLawContext}
+3. 如果問題與教材科目完全無關（例如：問 AI 能否唱歌、天氣如何、个人趣事等），回覆：「這個問題超出我的學習輔助範圍，我只能協助您解決與${teacher.name}老師教材相關的學習問題。請問我教材中的內容吧！」
+4. 如果問題與教材科目相關（但教材中沒有提到），回覆：「教材中沒有提到這部分，我可以試著為您解答」，再用一般知識回答。
+5. 使用純文字，不要使用 Markdown 格式符號。`,
           },
         ];
         
@@ -1167,7 +1222,28 @@ ${content.content}
 `;
       }).join('\n---\n\n');
 
-      // 6. 調用 LLM
+      // 6. 自動查詢六法資料庫（若問題涉及法條）
+      const lawKeywordPattern = /法條|第[\d一二三四五六七八九十百]+條|民法|刑法|商法|憲法|行政法|公司法|票據法|海商法|保險法|土地法|著作權法|專利法|商標法|消費者保護法|勞動基準法|刑事訴訟法|民事訴訟法|行政訴訟法|法規|條文|立法/;
+      let lawArticleContext = '';
+      if (lawKeywordPattern.test(input.message)) {
+        try {
+          // 提取關鍵字：法規名稱和條號
+          const lawNameMatch = input.message.match(/(民法|刑法|商法|憲法|行政法|公司法|票據法|海商法|保險法|土地法|著作權法|專利法|商標法|消費者保護法|勞動基準法|刑事訴訟法|民事訴訟法|行政訴訟法)/);
+          const articleNoMatch = input.message.match(/第([\d一二三四五六七八九十百]+)條/);
+          const searchLawName = lawNameMatch ? lawNameMatch[1] : '全部法規';
+          const searchKeyword = articleNoMatch ? articleNoMatch[1] : input.message.substring(0, 30);
+          
+          const lawResults = await searchLawArticles(searchLawName, searchKeyword, 5);
+          if (lawResults.length > 0) {
+            lawArticleContext = `\n\n【六法全書資料庫查詢結果】\n` + 
+              lawResults.map(a => `${a.lawName} ${a.articleNo}：${a.content}`).join('\n\n');
+          }
+        } catch (e) {
+          console.error('查詢六法資料庫失敗:', e);
+        }
+      }
+
+      // 7. 調用 LLM
       const { invokeLLM } = await import('../_core/llm');
       
       const messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }> = [
@@ -1175,22 +1251,20 @@ ${content.content}
           role: 'system',
           content: `你是 ${teacher.name} 老師的 AI 助教，專門幫助學生學習老師的教材內容。
 **重要規則**：
-- 你**只能**使用以下講義內容來回答問題
-- **絕對禁止**使用自己的知識庫或編造任何資訊
-- 如果以下講義內容無法回答問題，**必須**明確告知「講義中沒有相關內容」
-- **不要**猜測或推測講義中沒有的內容
-- 回答時**不要使用**「你提供的」、「你的教材」等詞，直接說「根據講義內容」
+- 優先使用以下講義內容來回答問題
+- 如果問題涉及法條，可以使用下方的六法全書資料庫內容來補充說明
+- 回答時直接說「根據講義內容」或「根據民法第X條」，不要說「你提供的」
 - **絕對禁止**使用 Markdown 格式符號, 使用純文字回答
 
 講義內容：
 
-${context}
+${context}${lawArticleContext}
 
 回答格式要求：
-1. 只根據上述講義內容回答
-2. 回答後必須標註來源章節（例如：「根據《XXX講義》的 Chapter-XX...」）
+1. 優先根據講義內容回答，法條可補充引用
+2. 回答後標註來源（講義章節或法條條號）
 3. 使用引導式教學，鼓勵學生思考
-4. 如果講義內容不足以回答問題，明確說明「講義中沒有提到這部分內容」
+4. 如果講義和法條資料庫都沒有相關內容，才說明無法回答
 5. **使用純文字**，不要使用任何 Markdown 格式符號`,
         },
       ];

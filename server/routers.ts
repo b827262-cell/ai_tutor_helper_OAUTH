@@ -10501,6 +10501,25 @@ ${contentSummary}
           .map((msg: any) => `${msg.role === "user" ? "學生" : "助教"}: ${msg.content}`)
           .join("\n\n");
         
+        // 自動查詢六法資料庫（若問題涉及法條）
+        const lawKeywordPatternKB = /法條|第[\d一二三四五六七八九十百]+條|民法|刑法|商法|憲法|行政法|公司法|票據法|海商法|保險法|土地法|著作權法|專利法|商標法|消費者保護法|勞動基準法|刑事訴訟法|民事訴訟法|行政訴訟法|法規|條文/;
+        let lawContextKB = '';
+        if (lawKeywordPatternKB.test(message)) {
+          try {
+            const lawNameMatch = message.match(/(民法|刑法|商法|憲法|行政法|公司法|票據法|海商法|保險法|土地法|著作權法|專利法|商標法|消費者保護法|勞動基準法|刑事訴訟法|民事訴訟法|行政訴訟法)/);
+            const articleNoMatch = message.match(/第([\d一二三四五六七八九十百]+)條/);
+            const searchLawName = lawNameMatch ? lawNameMatch[1] : '全部法規';
+            const searchKeyword = articleNoMatch ? articleNoMatch[1] : message.substring(0, 30);
+            const lawResults = await db.searchLawArticles(searchLawName, searchKeyword, 5);
+            if (lawResults.length > 0) {
+              lawContextKB = `\n\n**六法全書資料庫查詢結果：**\n` + 
+                lawResults.map((a: any) => `${a.lawName} ${a.articleNo}：${a.content}`).join('\n\n');
+            }
+          } catch (e) {
+            console.error('查詢六法資料庫失敗:', e);
+          }
+        }
+
         // 調用 LLM 生成回答（蘇格拉底式提問）
         const systemPrompt = `你是一個 AI 教學助教，採用蘇格拉底式教學法（Socratic Method）引導學生學習。
 
@@ -10510,20 +10529,22 @@ ${contentSummary}
 3. **鼓勵學生表達**，讓學生說出自己的理解
 4. **及時反饋**，肯定正確的想法，糾正錯誤的理解
 5. **引用知識庫內容**，使用 [來源 N] 標註來源
+6. **如果問題涉及法條**，可直接引用六法全書資料庫的法條內容，不要拒絕回答
 
 **當前章節：** ${progress.chapterTitle}
 
 **對話歷史：**
 ${historyText}
 
-${context}
+${context}${lawContextKB}
 
 **你的任務：**
 1. 評估學生的回答
 2. 如果回答正確，給予肯定並提出更深入的問題
 3. 如果回答不完整，引導學生補充
 4. 如果回答錯誤，不要直接指出錯誤，而是提出反例讓學生思考
-5. 適時引用知識庫內容（使用 [來源 N] 標註）`;
+5. 適時引用知識庫內容或法條（使用 [來源 N] 或法條條號標註）
+6. 以「你」稱呼學生，不要使用「大家」「各位」等集體語氣`;
         
         const llmResponse = await invokeLLM({
           messages: [

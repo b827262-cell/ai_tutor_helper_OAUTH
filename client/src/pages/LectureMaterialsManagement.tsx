@@ -583,7 +583,7 @@ function MaterialsTab() {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>講義標題</TableHead>
+              <TableHead className="min-w-[200px] w-[30%]">講義標題</TableHead>
               <TableHead>老師</TableHead>
               <TableHead>類科</TableHead>
               <TableHead>分段數</TableHead>
@@ -613,8 +613,8 @@ function MaterialsTab() {
                       </Button>
                     </div>
                   ) : (
-                    <div className="flex items-center gap-2">
-                      <span>{material.title}</span>
+                    <div className="flex items-start gap-2">
+                      <span className="break-words whitespace-normal leading-snug">{material.title}</span>
                       <Button
                         variant="ghost"
                         size="sm"
