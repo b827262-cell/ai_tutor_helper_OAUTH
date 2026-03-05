@@ -4683,6 +4683,89 @@ ${answerTextContent}
         };
       }),
 
+    // 建立向量索引（把 PDF 頁面內容轉成 knowledge_chunks 供 AI 搜尋）
+    buildKnowledgeIndex: protectedProcedure
+      .input(z.object({
+        pdfIds: z.array(z.number()).optional(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        if (ctx.user.role !== 'admin') throw new Error('僅限管理員使用');
+        const { generateEmbedding } = await import('./embeddingHelper');
+
+        let pdfs: any[];
+        if (input.pdfIds && input.pdfIds.length > 0) {
+          pdfs = await Promise.all(input.pdfIds.map(id => db.getKnowledgeBasePdfById(id)));
+          pdfs = pdfs.filter(Boolean);
+        } else {
+          pdfs = await db.getKnowledgeBasePdfs({ type: 'knowledge' });
+        }
+
+        let successCount = 0;
+        let errorCount = 0;
+        const errors: string[] = [];
+
+        for (const pdf of pdfs) {
+          try {
+            const pages = await db.getKnowledgeBasePagesByPdfId(pdf.id);
+            if (!pages || pages.length === 0) {
+              errors.push(`${pdf.title}: 尚未提取分頁，請先執行步驟 1`);
+              errorCount++;
+              continue;
+            }
+
+            const uploadBatchId = `pdf_${pdf.id}_${Date.now()}`;
+            const fullText = pages.map((p: any) => p.pageContent || '').join('\n\n');
+            const chunkSize = 1500;
+            const overlap = 200;
+            const chunks: string[] = [];
+            let start = 0;
+            while (start < fullText.length) {
+              const end = Math.min(start + chunkSize, fullText.length);
+              chunks.push(fullText.slice(start, end));
+              if (end >= fullText.length) break;
+              start += chunkSize - overlap;
+            }
+
+            const category = pdf.category || pdf.subject || pdf.title;
+
+            for (let i = 0; i < chunks.length; i++) {
+              const chunkText = chunks[i].trim();
+              if (!chunkText) continue;
+              const chunkHash = crypto.createHash('sha256').update(chunkText).digest('hex');
+              const embedding = await generateEmbedding(chunkText);
+              await db.createKnowledgeChunk({
+                userId: ctx.user.id,
+                documentId: `pdf_${pdf.id}`,
+                documentTitle: pdf.title,
+                documentType: pdf.pdfType || 'book',
+                chunkText,
+                chunkIndex: i,
+                chunkHash,
+                embedding: JSON.stringify(embedding),
+                embeddingModel: 'text-embedding-3-small',
+                metadata: JSON.stringify({ pdfId: pdf.id, pageCount: pages.length }),
+                uploadBatchId,
+                category,
+              });
+            }
+
+            successCount++;
+            console.log(`[buildKnowledgeIndex] PDF ${pdf.id} "${pdf.title}": ${chunks.length} chunks indexed`);
+          } catch (err: any) {
+            errorCount++;
+            errors.push(`${pdf.title}: ${err.message}`);
+          }
+        }
+
+        return {
+          success: true,
+          message: `向量索引建立完成！成功: ${successCount}, 失敗: ${errorCount}`,
+          successCount,
+          errorCount,
+          errors,
+        };
+      }),
+
     // 獲取 PDF 特定頁的內容（用於閱讀器）
     getPageContent: protectedProcedure
       .input(

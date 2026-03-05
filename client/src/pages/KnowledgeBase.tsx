@@ -151,6 +151,22 @@ export function KnowledgeBase() {
     },
   });
 
+  // 建立向量索引 mutation
+  const buildKnowledgeIndexMutation = trpc.knowledgeBase.buildKnowledgeIndex.useMutation({
+    onSuccess: (data) => {
+      if (data.errorCount > 0) {
+        toast.warning(`向量索引建立完成！成功: ${data.successCount}，失敗: ${data.errorCount}`);
+        data.errors.forEach(e => console.warn('[buildKnowledgeIndex]', e));
+      } else {
+        toast.success(data.message);
+      }
+      refetch();
+    },
+    onError: (error) => {
+      toast.error(`建立向量索引失敗：${error.message}`);
+    },
+  });
+
   // 批次刪除 mutation
   const batchDeleteMutation = trpc.knowledgeBase.batchDelete.useMutation({
     onSuccess: (data) => {
@@ -266,17 +282,17 @@ export function KnowledgeBase() {
           throw new Error('只支援 PDF 格式');
         }
 
-        // 更新狀態為上傳中（0%）
+        // 更新狀態為上傳中（階段 1：讀取檔案）
         setUploadProgress(prev => ({
           ...prev,
-          [file.name]: { status: 'uploading', progress: 0 }
+          [file.name]: { status: 'uploading', progress: 10, message: '讀取檔案...' }
         }));
 
-        // 讀取檔案為 Base64（模擬進度）
+        // 讀取檔案為 Base64
         const arrayBuffer = await file.arrayBuffer();
         setUploadProgress(prev => ({
           ...prev,
-          [file.name]: { status: 'uploading', progress: 30 }
+          [file.name]: { status: 'uploading', progress: 30, message: '準備上傳...' }
         }));
 
         const bytes = new Uint8Array(arrayBuffer);
@@ -287,10 +303,14 @@ export function KnowledgeBase() {
         const fileBuffer = btoa(binary);
         setUploadProgress(prev => ({
           ...prev,
-          [file.name]: { status: 'uploading', progress: 60 }
+          [file.name]: { status: 'uploading', progress: 50, message: '上傳到雲端...' }
         }));
 
-        // 調用 API（後端會處理 S3 上傳）
+        // 階段 3：後端處理（S3 上傳 + PDF 解析）
+        setUploadProgress(prev => ({
+          ...prev,
+          [file.name]: { status: 'uploading', progress: 70, message: '後端解析中...' }
+        }));
         console.log('[Frontend] Calling uploadPdfMutation.mutateAsync...');
         const result = await uploadPdfMutation.mutateAsync({
           title: file.name.replace('.pdf', ''), // 使用檔案名作為標題
@@ -314,7 +334,7 @@ export function KnowledgeBase() {
         // 更新狀態為成功（100%）
         setUploadProgress(prev => ({
           ...prev,
-          [file.name]: { status: 'success', progress: 100 }
+          [file.name]: { status: 'success', progress: 100, message: '上傳完成！' }
         }));
         successCount++;
       } catch (error) {
@@ -714,56 +734,19 @@ export function KnowledgeBase() {
               size="sm"
               onClick={() => {
                 if (!displayPdfs) return;
-                // 檢查 PDF 類型，分類處理（不再檢查是否已提取分頁）
-                // 1. 考題 PDF（添加空值檢查）
-                const examPdfs = displayPdfs.filter(pdf => 
-                  pdf && pdf.id && (pdf as any).pdfType === 'exam'
-                );
-                // 2. 電子書/講義且包含考題（添加空值檢查）
-                const booksWithQuestions = displayPdfs.filter(pdf => 
-                  pdf && pdf.id && 
-                  (pdf as any).pdfType !== 'exam' && 
-                  (pdf as any).hasQuestions === 1
-                );
-                // 3. 電子書/講義且不包含考題（添加空值檢查）
-                const booksWithoutQuestions = displayPdfs.filter(pdf => 
-                  pdf && pdf.id && 
-                  (pdf as any).pdfType !== 'exam' && 
-                  (pdf as any).hasQuestions !== 1
-                );
-                
-                // 合併需要拂解考題的 PDF
-                const pdfsToExtract = [...examPdfs, ...booksWithQuestions];
-                
-                if (pdfsToExtract.length > 0) {
-                  // 執行拂解考題（已經過濾過，不需要再檢查）
-                  const extractedPdfIds = pdfsToExtract.map(pdf => pdf.id);
-                  setSelectedPdfIds(new Set(extractedPdfIds));
-                  handleBatchExtract();
-                  
-                  // 如果有不需要拆解的電子書/講義，也提示
-                  if (booksWithoutQuestions.length > 0) {
-                    setTimeout(() => {
-                      toast.success(`另外 ${booksWithoutQuestions.length} 個電子書/講義已建立知識索引，可供 AI 檢索引用！`);
-                    }, 1000);
-                  }
-                } else if (booksWithoutQuestions.length > 0) {
-                  // 只有不包含考題的電子書/講義
-                  toast.success(`已提取 ${booksWithoutQuestions.length} 個電子書/講義的分頁，可供 AI 檢索引用！`);
-                } else {
-                  toast.error("沒有可拆解的 PDF");
+                const pdfIds = displayPdfs.filter(pdf => pdf && pdf.id).map(pdf => pdf.id);
+                if (pdfIds.length === 0) {
+                  toast.error("沒有可建立索引的 PDF");
+                  return;
                 }
+                buildKnowledgeIndexMutation.mutate({ pdfIds });
               }}
-              disabled={isBatchExtracting || batchExtractAllMutation.isPending}
+              disabled={buildKnowledgeIndexMutation.isPending || batchExtractAllMutation.isPending}
               className="h-8"
-              title="拆解考題並建立題庫：從 PDF 中識別題目、選項、答案等結構化資料（適用於考古題、測驗卷等考題資料）"
+              title="將 PDF 內容建立向量索引，供 AI 在智能課堂中搜尋引用"
             >
               <FileText className="mr-1 h-3 w-3" />
-              {isBatchExtracting ? (
-                batchProgress.total > 0 ? 
-                  `處理中 ${batchProgress.current}/${batchProgress.total}` : 
-                  "處理中..."
-              ) : "2. 拆解/建索引"}
+              {buildKnowledgeIndexMutation.isPending ? "建立中..." : "2. 建立向量索引"}
             </Button>
           </div>
           
@@ -848,25 +831,8 @@ export function KnowledgeBase() {
                     </SelectContent>
                   </Select>
                   
-                  {/* 只在選擇電子書或講義時顯示 */}
-                  {(uploadPdfType === 'book' || uploadPdfType === 'handout') && (
-                    <div className="flex items-center gap-2 mt-2 p-2 bg-amber-50 border border-amber-200 rounded">
-                      <input
-                        type="checkbox"
-                        id="hasQuestions"
-                        checked={uploadHasQuestions}
-                        onChange={(e) => setUploadHasQuestions(e.target.checked)}
-                        className="w-4 h-4"
-                      />
-                      <Label htmlFor="hasQuestions" className="cursor-pointer text-sm">
-                        📝 包含考題（同時拆解題目）
-                      </Label>
-                    </div>
-                  )}
-                  
                   <p className="text-xs text-muted-foreground">
-                    • 電子書/講義：建立知識索引供 AI 檢索引用<br/>
-                    • 勾選「包含考題」：同時建立索引和拆解題目（考題請使用「考題管理」功能）
+                    • 電子書/講義：上傳後可在下方點擊「建立向量索引」，供 AI 在智能課堂中搜尋引用
                   </p>
                 </div>
                 <div className="grid gap-2">
@@ -992,11 +958,17 @@ export function KnowledgeBase() {
                                   
                                   {/* 進度條 */}
                                   {progress.status === 'uploading' && progress.progress !== undefined && (
-                                    <div className="w-full bg-gray-200 rounded-full h-1.5">
-                                      <div 
-                                        className="bg-blue-600 h-1.5 rounded-full transition-all duration-300"
-                                        style={{ width: `${progress.progress}%` }}
-                                      />
+                                    <div className="space-y-1">
+                                      <div className="flex justify-between text-xs text-gray-500">
+                                        <span>{(progress as any).message || '上傳中...'}</span>
+                                        <span>{progress.progress}%</span>
+                                      </div>
+                                      <div className="w-full bg-gray-200 rounded-full h-1.5">
+                                        <div 
+                                          className="bg-blue-600 h-1.5 rounded-full transition-all duration-500"
+                                          style={{ width: `${progress.progress}%` }}
+                                        />
+                                      </div>
                                     </div>
                                   )}
                                   
@@ -1079,11 +1051,15 @@ export function KnowledgeBase() {
           <Button
             variant="default"
             size="sm"
-            onClick={handleBatchExtract}
-            disabled={isBatchExtracting || batchExtractQuestionsMutation.isPending}
+            onClick={() => {
+              const pdfIds = Array.from(selectedPdfIds);
+              if (pdfIds.length === 0) return;
+              buildKnowledgeIndexMutation.mutate({ pdfIds });
+            }}
+            disabled={buildKnowledgeIndexMutation.isPending}
             className="bg-blue-600 hover:bg-blue-700 text-white"
           >
-            {isBatchExtracting ? "處理中..." : "批次拆解題目"}
+            {buildKnowledgeIndexMutation.isPending ? "建立中..." : "批次建立向量索引"}
           </Button>
           <Button
             variant="outline"
@@ -1228,26 +1204,24 @@ export function KnowledgeBase() {
                   {parsePdfContentMutation.isPending ? "解析中..." : "解析"}
                 </Button>
               ) : null}
-              {/* 拆解題目按鈕（僅在已解析且未拆解時顯示） */}
-              {pdf.status === "completed" && (pdf as any).extractedQuestionCount === 0 && (
+              {/* 建立向量索引按鈕（已提取分頁且尚未建立索引時顯示） */}
+              {pdf.status === "completed" && !(pdf as any).hasVectorIndex && (
                 <Button
                   variant="outline"
                   size="sm"
                   onClick={() => {
-                    setSelectedPdfForExtract(pdf);
-                    setExtractPageRange({ mode: 'all', startPage: 1, endPage: (pdf as any).pageCount || 1 });
-                    setIsPageRangeDialogOpen(true);
+                    buildKnowledgeIndexMutation.mutate({ pdfIds: [pdf.id] });
                   }}
-                  disabled={extractQuestionsMutation.isPending}
-                  title="使用 AI 辨識拆解題目"
-                  className="text-blue-600 hover:text-blue-700 hover:bg-blue-50"
+                  disabled={buildKnowledgeIndexMutation.isPending}
+                  title="將此 PDF 內容建立向量索引，供 AI 在智能課堂中搜尋引用"
+                  className="text-green-600 hover:text-green-700 hover:bg-green-50"
                 >
-                  {extractQuestionsMutation.isPending ? (
+                  {buildKnowledgeIndexMutation.isPending ? (
                     <Loader2 className="w-4 h-4 mr-1 animate-spin" />
                   ) : (
                     <Settings className="w-4 h-4 mr-1" />
                   )}
-                  {extractQuestionsMutation.isPending ? "拆解中..." : "拆解題目"}
+                  {buildKnowledgeIndexMutation.isPending ? "建立中..." : "建立索引"}
                 </Button>
               )}
               {/* 查看內容按鈕 */}

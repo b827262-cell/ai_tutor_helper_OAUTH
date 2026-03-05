@@ -242,27 +242,39 @@ async function extractTextWithLLM(pdfBuffer: Buffer, pdfUrl: string): Promise<{
     throw new Error('LLM 提取的內容過短或為空');
   }
   
-  // 簡單地將內容分為單頁（因為我們無法準確知道頁數）
-  // 假設每 2000 個字符為一頁
-  const charsPerPage = 2000;
-  const estimatedPageCount = Math.max(1, Math.ceil(extractedContent.length / charsPerPage));
+  // 使用 pdfjs 取得真實頁數
+  let realPageCount = 1;
+  try {
+    const pdfjsLib = await import('pdfjs-dist/legacy/build/pdf.mjs' as any);
+    const loadingTask = pdfjsLib.getDocument({ data: new Uint8Array(pdfBuffer) });
+    const pdfDoc = await loadingTask.promise;
+    realPageCount = pdfDoc.numPages;
+    console.log('[PDF Parser] Real page count from pdfjs:', realPageCount);
+  } catch (e) {
+    console.warn('[PDF Parser] Could not get real page count, using content-based estimate:', e);
+    // fallback: 每 3000 字元一頁（中文密度較高）
+    realPageCount = Math.max(1, Math.ceil(extractedContent.length / 3000));
+  }
   
+  // 將內容平均分配到各頁
+  const charsPerPage = Math.ceil(extractedContent.length / realPageCount);
   const pages: Array<{ pageNumber: number; text: string }> = [];
-  for (let i = 0; i < estimatedPageCount; i++) {
+  for (let i = 0; i < realPageCount; i++) {
     const start = i * charsPerPage;
     const end = Math.min((i + 1) * charsPerPage, extractedContent.length);
     const pageText = extractedContent.substring(start, end);
-    
-    pages.push({
-      pageNumber: i + 1,
-      text: pageText,
-    });
+    if (pageText.trim()) {
+      pages.push({
+        pageNumber: i + 1,
+        text: pageText,
+      });
+    }
   }
   
   return {
     text: extractedContent.trim(),
-    pageCount: estimatedPageCount,
-    pages,
+    pageCount: realPageCount,
+    pages: pages.length > 0 ? pages : [{ pageNumber: 1, text: extractedContent.trim() }],
   };
 }
 
