@@ -384,3 +384,8 @@
 ## 🐛 /student/knowledge-learning 頁面錯誤（2026-03-05）
 
 - [x] 修復 b.lastUpdatedAt.getTime is not a function 錯誤（lastUpdatedAt 是字串而非 Date 物件）
+
+## ✨ 向量索引管理：批次更改分類（2026-03-05）
+
+- [x] 後端新增 batchUpdateDocumentCategory procedure
+- [x] 前端 VectorIndexManagement.tsx 加入批次更改分類按鈕與對話框

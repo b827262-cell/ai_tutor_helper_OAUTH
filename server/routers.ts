@@ -8035,6 +8035,49 @@ ${pdf.extractedContent.substring(0, 3000)}
         return { success: true, deletedCount: input.ids.length };
       }),
     
+    // 批次更改文檔分類
+    batchUpdateDocumentCategory: protectedProcedure
+      .input(z.object({
+        ids: z.array(z.number()),
+        categoryId: z.number().nullable(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        const { ids, categoryId } = input;
+        let updatedCount = 0;
+        const errors: string[] = [];
+        
+        await Promise.all(
+          ids.map(async (id) => {
+            try {
+              if (id < 0) {
+                // 負數 id 表示是從 knowledge_base_pdfs 補充的，需要先建立一筆 uploadHistory 記錄
+                const pdfId = -id;
+                const pdf = await db.getKnowledgeBasePdfById(pdfId);
+                if (pdf) {
+                  const newId = await db.createKnowledgeUploadHistory({
+                    userId: ctx.user.id,
+                    uploadBatchId: `pdf_${pdfId}_legacy`,
+                    documentId: `pdf_${pdfId}`,
+                    documentTitle: pdf.title,
+                    categoryId: categoryId ?? undefined,
+                    chunksCount: 0,
+                    status: 'success',
+                  } as any);
+                  updatedCount++;
+                }
+              } else {
+                await db.updateKnowledgeUploadHistory(id, { categoryId: categoryId ?? undefined } as any);
+                updatedCount++;
+              }
+            } catch (e: any) {
+              errors.push(`id ${id}: ${e.message}`);
+            }
+          })
+        );
+        
+        return { success: true, updatedCount, errors };
+      }),
+    
     // 獲取分類列表
     listCategories: protectedProcedure
       .query(async ({ ctx }) => {

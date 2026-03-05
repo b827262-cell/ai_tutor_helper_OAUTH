@@ -21,9 +21,11 @@ export function VectorIndexManagement() {
   const [editTags, setEditTags] = useState<string[]>([]);
   const [newTag, setNewTag] = useState("");
   
-  // 批次刪除狀態
+  // 批次操作狀態
   const [selectedDocuments, setSelectedDocuments] = useState<Set<number>>(new Set());
   const [isBatchDeleteDialogOpen, setIsBatchDeleteDialogOpen] = useState(false);
+  const [isBatchCategoryDialogOpen, setIsBatchCategoryDialogOpen] = useState(false);
+  const [batchCategoryId, setBatchCategoryId] = useState<string>("");
 
   // 分類管理狀態
   const [isCategoryDialogOpen, setIsCategoryDialogOpen] = useState(false);
@@ -63,6 +65,19 @@ export function VectorIndexManagement() {
     },
     onError: (error) => {
       toast.error(`刪除失敗：${error.message}`);
+    },
+  });
+
+  const batchUpdateDocumentCategoryMutation = trpc.cloudKnowledgeBase.batchUpdateDocumentCategory.useMutation({
+    onSuccess: (data) => {
+      toast.success(`已更改 ${data.updatedCount} 個文檔的分類`);
+      setSelectedDocuments(new Set());
+      setIsBatchCategoryDialogOpen(false);
+      setBatchCategoryId("");
+      refetchDocuments();
+    },
+    onError: (error) => {
+      toast.error(`批次更改分類失敗：${error.message}`);
     },
   });
 
@@ -165,6 +180,24 @@ export function VectorIndexManagement() {
     batchDeleteDocumentsMutation.mutate({ ids: Array.from(selectedDocuments) });
   };
 
+  const handleBatchChangeCategory = () => {
+    if (selectedDocuments.size === 0) {
+      toast.error("請選擇要更改分類的文檔");
+      return;
+    }
+    setBatchCategoryId("");
+    setIsBatchCategoryDialogOpen(true);
+  };
+
+  const confirmBatchChangeCategory = () => {
+    // "0" 表示未分類，傳 null；其他傳實際 ID
+    const categoryIdNum = (!batchCategoryId || batchCategoryId === "0") ? null : parseInt(batchCategoryId);
+    batchUpdateDocumentCategoryMutation.mutate({
+      ids: Array.from(selectedDocuments),
+      categoryId: categoryIdNum,
+    });
+  };
+
   const handleAddTag = () => {
     if (newTag.trim() && !editTags.includes(newTag.trim())) {
       setEditTags([...editTags, newTag.trim()]);
@@ -261,14 +294,25 @@ export function VectorIndexManagement() {
                     {selectedDocuments.size === documents.length ? "取消全選" : "全選"}
                   </Button>
                   {selectedDocuments.size > 0 && (
-                    <Button
-                      variant="destructive"
-                      size="sm"
-                      onClick={handleBatchDelete}
-                    >
-                      <Trash2 className="w-4 h-4 mr-1" />
-                      刪除選中 ({selectedDocuments.size})
-                    </Button>
+                    <>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={handleBatchChangeCategory}
+                        className="border-blue-300 text-blue-600 hover:bg-blue-50"
+                      >
+                        <Tag className="w-4 h-4 mr-1" />
+                        改分類 ({selectedDocuments.size})
+                      </Button>
+                      <Button
+                        variant="destructive"
+                        size="sm"
+                        onClick={handleBatchDelete}
+                      >
+                        <Trash2 className="w-4 h-4 mr-1" />
+                        刪除選中 ({selectedDocuments.size})
+                      </Button>
+                    </>
                   )}
                 </div>
               )}
@@ -518,6 +562,45 @@ export function VectorIndexManagement() {
               disabled={batchDeleteDocumentsMutation.isPending}
             >
               {batchDeleteDocumentsMutation.isPending ? "刪除中..." : "確定刪除"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 批次更改分類對話框 */}
+      <Dialog open={isBatchCategoryDialogOpen} onOpenChange={setIsBatchCategoryDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>批次更改分類</DialogTitle>
+            <DialogDescription>
+              將選中的 {selectedDocuments.size} 個文檔更改為指定分類
+            </DialogDescription>
+          </DialogHeader>
+          <div className="py-4">
+            <Label className="mb-2 block">選擇目標分類</Label>
+            <Select value={batchCategoryId} onValueChange={setBatchCategoryId}>
+              <SelectTrigger>
+                <SelectValue placeholder="請選擇分類" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="0">未分類</SelectItem>
+                {categories.map((cat: any) => (
+                  <SelectItem key={cat.id} value={String(cat.id)}>
+                    {cat.displayName || cat.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsBatchCategoryDialogOpen(false)}>
+              取消
+            </Button>
+            <Button
+              onClick={confirmBatchChangeCategory}
+              disabled={batchUpdateDocumentCategoryMutation.isPending || batchCategoryId === ""}
+            >
+              {batchUpdateDocumentCategoryMutation.isPending ? "更改中..." : "確定更改"}
             </Button>
           </DialogFooter>
         </DialogContent>
