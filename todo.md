@@ -376,3 +376,7 @@
 
 - [x] 修改 buildKnowledgeIndex：沒有分頁資料時直接用 extractedContent 全文建立向量索引（方案 A）
 - [x] 修復前端：建立索引成功後正確更新向量索引狀態為「已建立」（後端更新 hasVectorIndex=1，前端 refetch 已正確）
+
+## 🐛 向量索引管理頁面只顯示部分文檔（2026-03-05）
+
+- [x] 修復向量索引管理頁面：所有已建立索引的文檔都應顯示，目前只顯示部分（合併 knowledge_upload_history 與 knowledge_base_pdfs 兩個來源）

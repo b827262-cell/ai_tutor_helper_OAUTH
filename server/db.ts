@@ -5440,6 +5440,18 @@ export async function getAllKnowledgeChunks(userId: number, documentId?: string)
 }
 
 /**
+ * 計算指定 documentId 的 chunks 數量（輕量級，不回傳 embedding 內容）
+ */
+export async function countKnowledgeChunksByDocumentId(userId: number, documentId: string): Promise<number> {
+  const db = await getDb();
+  const result = await db
+    .select({ count: sql<number>`COUNT(*)` })
+    .from(knowledgeChunks)
+    .where(and(eq(knowledgeChunks.userId, userId), eq(knowledgeChunks.documentId, documentId)));
+  return Number(result[0]?.count ?? 0);
+}
+
+/**
  * 創建知識庫上傳歷史記錄
  */
 export async function createKnowledgeUploadHistory(data: InsertKnowledgeUploadHistory) {

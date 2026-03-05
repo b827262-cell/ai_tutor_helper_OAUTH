@@ -4762,6 +4762,20 @@ ${answerTextContent}
             // 更新 hasVectorIndex 欄位，讓前端顯示「已建立」
             await db.updateKnowledgeBasePdf(pdf.id, { hasVectorIndex: 1 } as any);
 
+            // 寫入 knowledgeUploadHistory，讓「向量索引管理」頁面能看到此文檔
+            try {
+              await db.createKnowledgeUploadHistory({
+                userId: ctx.user.id,
+                uploadBatchId,
+                documentId: `pdf_${pdf.id}`,
+                documentTitle: pdf.title,
+                chunksCount: chunks.length,
+                status: 'success',
+              } as any);
+            } catch (histErr: any) {
+              console.warn(`[buildKnowledgeIndex] 寫入 uploadHistory 失敗（不影響索引建立）: ${histErr.message}`);
+            }
+
             successCount++;
             console.log(`[buildKnowledgeIndex] PDF ${pdf.id} "${pdf.title}": ${chunks.length} chunks indexed`);
           } catch (err: any) {
@@ -7905,8 +7919,51 @@ ${pdf.extractedContent.substring(0, 3000)}
         categoryId: z.number().optional(),
       }).optional())
       .query(async ({ ctx, input }) => {
-        const documents = await db.getKnowledgeUploadHistoryByUserId(ctx.user.id, input?.categoryId);
-        return { documents };
+        // 從 knowledge_upload_history 取得文檔列表
+        const historyDocs = await db.getKnowledgeUploadHistoryByUserId(ctx.user.id, input?.categoryId);
+        
+        // 同時從 knowledge_base_pdfs 查詢所有已建立索引的 PDF，補充沒有 uploadHistory 的記錄
+        let pdfDocs: any[] = [];
+        try {
+          // 查詢所有 hasVectorIndex=1 的 PDF
+          const pdfsWithIndex = await db.getKnowledgeBasePdfs({ type: 'knowledge' });
+          const pdfsWithIndexFiltered = (pdfsWithIndex as any[]).filter((p: any) => p.hasVectorIndex === 1);
+          
+          // 找出在 uploadHistory 中沒有記錄的 PDF
+          const historyDocIds = new Set(historyDocs.map((d: any) => d.documentId));
+          const missingPdfs = pdfsWithIndexFiltered.filter((p: any) => !historyDocIds.has(`pdf_${p.id}`));
+          
+          // 將這些 PDF 轉換為類似 uploadHistory 的格式
+          pdfDocs = await Promise.all(missingPdfs.map(async (p: any) => {
+            // 查詢實際 chunks 數量（輕量級，不回傳 embedding 內容）
+            let chunksCount = 0;
+            try {
+              chunksCount = await db.countKnowledgeChunksByDocumentId(ctx.user.id, `pdf_${p.id}`);
+            } catch (e) { /* ignore */ }
+            return {
+              id: -p.id, // 負數表示是從 PDF 补充的，避免與 uploadHistory id 衝突
+              userId: ctx.user.id,
+              uploadBatchId: `pdf_${p.id}_legacy`,
+              documentId: `pdf_${p.id}`,
+              documentTitle: p.title,
+              categoryId: null,
+              chunksCount,
+              totalSize: null,
+              status: 'success',
+              errorMessage: null,
+              createdAt: p.createdAt || new Date().toISOString(),
+            };
+          }));
+        } catch (e) {
+          console.warn('[listDocuments] 补充 PDF 資料失敗:', e);
+        }
+        
+        // 合併兩個來源，按時間排序
+        const allDocuments = [...historyDocs, ...pdfDocs].sort((a: any, b: any) => {
+          return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+        });
+        
+        return { documents: allDocuments };
       }),
     
     // 更新文檔
