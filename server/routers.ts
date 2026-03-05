@@ -9429,9 +9429,11 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
     listCategories: protectedProcedure
       .query(async ({ ctx }) => {
         const categories = await db.getKnowledgeCategoriesWithDocuments(ctx.user.id);
+        // debug: 印出 isPublic 实際値
+        console.log('[listCategories] user.role:', ctx.user.role, '| categories isPublic values:', categories.map(c => ({ name: c.displayName, isPublic: c.isPublic, type: typeof c.isPublic })));
         // 非管理員只能看到 isPublic=true 的分類
         if (ctx.user.role !== 'admin') {
-          const publicCategories = categories.filter(cat => cat.isPublic === 'true');
+          const publicCategories = categories.filter(cat => String(cat.isPublic) === 'true');
           return { categories: publicCategories };
         }
         return { categories };

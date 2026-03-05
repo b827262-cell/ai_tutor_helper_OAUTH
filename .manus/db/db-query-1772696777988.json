@@ -1,0 +1,59 @@
+{
+  "query": "SELECT id, name, displayName, isPublic, isActive FROM pdf_categories LIMIT 20;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, name, displayName, isPublic, isActive FROM pdf_categories LIMIT 20;",
+  "rows": [
+    {
+      "id": "1",
+      "name": "law",
+      "displayName": "法律",
+      "isPublic": "false",
+      "isActive": "true"
+    },
+    {
+      "id": "2",
+      "name": "accounting",
+      "displayName": "會計",
+      "isPublic": "false",
+      "isActive": "true"
+    },
+    {
+      "id": "3",
+      "name": "math",
+      "displayName": "數理",
+      "isPublic": "false",
+      "isActive": "true"
+    },
+    {
+      "id": "4",
+      "name": "medical",
+      "displayName": "醫護",
+      "isPublic": "false",
+      "isActive": "true"
+    },
+    {
+      "id": "30001",
+      "name": "Management",
+      "displayName": "管理學",
+      "isPublic": "true",
+      "isActive": "true"
+    },
+    {
+      "id": "60001",
+      "name": "status",
+      "displayName": "統計",
+      "isPublic": "false",
+      "isActive": "true"
+    },
+    {
+      "id": "90001",
+      "name": "Chinese",
+      "displayName": "國文",
+      "isPublic": "false",
+      "isActive": "true"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tname\tdisplayName\tisPublic\tisActive\n1\tlaw\t法律\tfalse\ttrue\n2\taccounting\t會計\tfalse\ttrue\n3\tmath\t數理\tfalse\ttrue\n4\tmedical\t醫護\tfalse\ttrue\n30001\tManagement\t管理學\ttrue\ttrue\n60001\tstatus\t統計\tfalse\ttrue\n90001\tChinese\t國文\tfalse\ttrue\n",
+  "stderr": "",
+  "execution_time_ms": 1623
+}

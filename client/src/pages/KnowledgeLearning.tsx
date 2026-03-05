@@ -1,5 +1,6 @@
 import { Link } from "wouter";
 import { trpc } from "@/lib/trpc";
+import { useAuth } from "@/_core/hooks/useAuth";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { BookOpen, ArrowLeft, FileText, Calendar, GraduationCap, Lightbulb } from "lucide-react";
@@ -8,6 +9,8 @@ export function KnowledgeLearning() {
   // 獲取類科列表
   const { data, isLoading } = trpc.knowledgeLearning.listCategories.useQuery();
   const categories = data?.categories || [];
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'admin';
 
   return (
     <div className="min-h-screen bg-background">
@@ -79,15 +82,17 @@ export function KnowledgeLearning() {
           <Card>
             <CardContent className="py-12 text-center">
               <BookOpen className="w-12 h-12 mx-auto mb-4 text-muted-foreground" />
-              <h3 className="text-lg font-medium mb-2">尚無知識庫內容</h3>
+              <h3 className="text-lg font-medium mb-2">尚無開放的知識庫內容</h3>
               <p className="text-muted-foreground mb-4">
-                請先在知識庫管理中上傳文檔並設定分類
+                {isAdmin ? '請先在知識庫管理中上傳文檔並設定分類，並將分類設為公開' : '目前尚無開放的學習科目，請稍後再試'}
               </p>
-              <Link href="/admin/knowledge-base">
-                <Button>
-                  前往知識庫管理
-                </Button>
-              </Link>
+              {isAdmin && (
+                <Link href="/admin/knowledge-base">
+                  <Button>
+                    前往知識庫管理
+                  </Button>
+                </Link>
+              )}
             </CardContent>
           </Card>
         ) : (

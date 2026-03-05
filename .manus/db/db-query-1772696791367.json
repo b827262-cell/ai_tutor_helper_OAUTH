@@ -1,0 +1,16 @@
+{
+  "query": "SELECT kc.category, pc.displayName, pc.name, pc.isPublic \nFROM (SELECT DISTINCT category FROM knowledge_chunks) kc\nLEFT JOIN pdf_categories pc ON kc.category = pc.displayName OR kc.category = pc.name;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT kc.category, pc.displayName, pc.name, pc.isPublic \nFROM (SELECT DISTINCT category FROM knowledge_chunks) kc\nLEFT JOIN pdf_categories pc ON kc.category = pc.displayName OR kc.category = pc.name;",
+  "rows": [
+    {
+      "category": "管理學",
+      "displayName": "管理學",
+      "name": "Management",
+      "isPublic": "true"
+    }
+  ],
+  "messages": [],
+  "stdout": "category\tdisplayName\tname\tisPublic\n管理學\t管理學\tManagement\ttrue\n",
+  "stderr": "",
+  "execution_time_ms": 1542
+}

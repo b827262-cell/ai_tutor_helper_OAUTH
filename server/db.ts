@@ -7066,11 +7066,21 @@ export async function getKnowledgeChunksByCategoryId(
 export async function getKnowledgeCategoriesWithDocuments(userId: number) {
   const database = await getDb();
   
-  // 獲取所有分類資料（從 pdfCategories 表）
-  const allCategories = await database
-    .select()
-    .from(pdfCategories)
-    .where(eq(pdfCategories.isActive, "true"));
+  // 獲取所有分類資料（從 pdfCategories 表）——用原始 SQL 避免 Drizzle ORM 的 ENUM 解析問題
+  let allCategories: Array<{id: number, name: string, displayName: string, description: string|null, color: string|null, isActive: string, isPublic: string}> = [];
+  try {
+    const mysql2 = await import('mysql2/promise');
+    const rawConn = await mysql2.createConnection(process.env.DATABASE_URL!);
+    const [rows] = await rawConn.execute('SELECT id, name, displayName, description, color, isActive, isPublic FROM pdf_categories WHERE isActive = \'true\'');
+    await rawConn.end();
+    allCategories = rows as typeof allCategories;
+    console.log('[getKnowledgeCategoriesWithDocuments] raw SQL ok, categories:', allCategories.map(c => ({name: c.displayName, isPublic: c.isPublic})));
+  } catch (e) {
+    console.error('[getKnowledgeCategoriesWithDocuments] raw SQL error:', e);
+    // fallback: try Drizzle
+    const fallback = await database.select().from(pdfCategories).where(eq(pdfCategories.isActive, 'true')).catch(() => []);
+    allCategories = fallback.map(c => ({ id: c.id, name: c.name, displayName: c.displayName, description: c.description ?? null, color: c.color ?? null, isActive: String(c.isActive), isPublic: String(c.isPublic) }));
+  }
   
   // 建立分類名稱到分類資料的映射
   const categoryDataMap = new Map<string, typeof allCategories[0]>();
@@ -7078,19 +7088,20 @@ export async function getKnowledgeCategoriesWithDocuments(userId: number) {
     categoryDataMap.set(cat.displayName, cat);
   }
   
-  // 取得管理員（owner）的 userId
+  // 取得管理員（owner）的 userId——用原始 SQL 避免 Drizzle ORM 問題
   let ownerUserId: number | null = null;
   try {
-    const ownerUser = await database
-      .select({ id: users.id })
-      .from(users)
-      .where(eq(users.openId, ENV.ownerOpenId))
-      .limit(1);
-    if (ownerUser.length > 0) {
-      ownerUserId = ownerUser[0].id;
+    const mysql2Owner = await import('mysql2/promise');
+    const ownerConn = await mysql2Owner.createConnection(process.env.DATABASE_URL!);
+    const [ownerRows] = await ownerConn.execute('SELECT id FROM users WHERE openId = ? LIMIT 1', [ENV.ownerOpenId]);
+    await ownerConn.end();
+    const ownerArr = ownerRows as Array<{id: number}>;
+    if (ownerArr.length > 0) {
+      ownerUserId = ownerArr[0].id;
     }
+    console.log('[getKnowledgeCategoriesWithDocuments] ownerOpenId:', ENV.ownerOpenId, '=> ownerUserId:', ownerUserId);
   } catch (e) {
-    // 若查詢失敗，fallback 到當前用戶
+    console.error('[getKnowledgeCategoriesWithDocuments] ownerUserId query error:', e);
   }
   
   // 決定要查詢哪些 userId：管理員上傳的資料對所有人可見
@@ -7100,16 +7111,29 @@ export async function getKnowledgeCategoriesWithDocuments(userId: number) {
     queryUserIds.push(ownerUserId);
   }
   
-  // 獲取所有不同的 category 值（從 knowledgeChunks 表）
-  const chunks = await database
-    .select({
-      category: knowledgeChunks.category,
-      uploadBatchId: knowledgeChunks.uploadBatchId,
-      createdAt: knowledgeChunks.createdAt,
-    })
-    .from(knowledgeChunks)
-    .where(inArray(knowledgeChunks.userId, queryUserIds))
-    .orderBy(desc(knowledgeChunks.createdAt));
+  // 獲取所有不同的 category 値（從 knowledgeChunks 表）——用原始 SQL 避免 Drizzle ORM inArray 問題
+  let chunks: Array<{category: string|null, uploadBatchId: string|null, createdAt: Date}> = [];
+  try {
+    const mysql2Chunks = await import('mysql2/promise');
+    const chunksConn = await mysql2Chunks.createConnection(process.env.DATABASE_URL!);
+    const placeholders = queryUserIds.map(() => '?').join(',');
+    const [chunkRows] = await chunksConn.execute(
+      'SELECT category, uploadBatchId, createdAt FROM knowledge_chunks WHERE userId IN (' + placeholders + ') ORDER BY createdAt DESC',
+      queryUserIds
+    );
+    await chunksConn.end();
+    chunks = chunkRows as typeof chunks;
+    console.log('[getKnowledgeCategoriesWithDocuments] chunks found:', chunks.length);
+  } catch (e) {
+    console.error('[getKnowledgeCategoriesWithDocuments] chunks query error:', e);
+    // fallback: Drizzle
+    chunks = await database
+      .select({ category: knowledgeChunks.category, uploadBatchId: knowledgeChunks.uploadBatchId, createdAt: knowledgeChunks.createdAt })
+      .from(knowledgeChunks)
+      .where(inArray(knowledgeChunks.userId, queryUserIds))
+      .orderBy(desc(knowledgeChunks.createdAt))
+      .catch(() => []);
+  }
   
   // 按 category 分組統計
   const categoryMap = new Map<string, {
