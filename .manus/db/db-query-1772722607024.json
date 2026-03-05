@@ -1,0 +1,110 @@
+{
+  "query": "SELECT DISTINCT uploadBatchId, category, documentTitle FROM knowledge_chunks LIMIT 20;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT DISTINCT uploadBatchId, category, documentTitle FROM knowledge_chunks LIMIT 20;",
+  "rows": [
+    {
+      "uploadBatchId": "pdf_960013_1772720513001",
+      "category": "law",
+      "documentTitle": "13_講義_第十一章 消滅時效"
+    },
+    {
+      "uploadBatchId": "415d0a2b7b89b3c50ba1627169050510",
+      "category": "民法",
+      "documentTitle": "第一章 民法的基本觀念"
+    },
+    {
+      "uploadBatchId": "pdf_960013_1772719280212",
+      "category": "law",
+      "documentTitle": "13_講義_第十一章 消滅時效"
+    },
+    {
+      "uploadBatchId": "pdf_960007_1772720529773",
+      "category": "law",
+      "documentTitle": "7_講義_第五章 權利變動－法律行為總論 (二)"
+    },
+    {
+      "uploadBatchId": "pdf_960001_1772718936609",
+      "category": "law",
+      "documentTitle": "1_講義_第一章 民法的基本觀念"
+    },
+    {
+      "uploadBatchId": "a507c209-771d-4c63-a21f-390743b33a49",
+      "category": "管理學",
+      "documentTitle": "管理學第一回(115年)蘇威泰"
+    },
+    {
+      "uploadBatchId": "3e4d6f0d-fcd4-4181-b63b-64050017c9e5",
+      "category": "管理學",
+      "documentTitle": "管理學第二回(115年)蘇威泰"
+    },
+    {
+      "uploadBatchId": "pdf_960003_1772718934049",
+      "category": "law",
+      "documentTitle": "3_講義_第三章 權利主體 (一) 自然人"
+    },
+    {
+      "uploadBatchId": "pdf_960006_1772720531779",
+      "category": "law",
+      "documentTitle": "6_講義_第五章 權利變動－法律行為總論 (一)"
+    },
+    {
+      "uploadBatchId": "pdf_960009_1772718922503",
+      "category": "law",
+      "documentTitle": "9_講義_第六章 法律行為的有效性 (一)"
+    },
+    {
+      "uploadBatchId": "pdf_960008_1772720527218",
+      "category": "law",
+      "documentTitle": "8_講義_第五章 權利變動－法律行為總論 (三)"
+    },
+    {
+      "uploadBatchId": "pdf_960009_1772718965426",
+      "category": "law",
+      "documentTitle": "9_講義_第六章 法律行為的有效性 (一)"
+    },
+    {
+      "uploadBatchId": "pdf_960010_1772720519975",
+      "category": "law",
+      "documentTitle": "10_講義_第六章 法律行為的有效性 (二)"
+    },
+    {
+      "uploadBatchId": "pdf_960001_1772720538946",
+      "category": "law",
+      "documentTitle": "1_講義_第一章 民法的基本觀念"
+    },
+    {
+      "uploadBatchId": "pdf_960006_1772718973562",
+      "category": "law",
+      "documentTitle": "6_講義_第五章 權利變動－法律行為總論 (一)"
+    },
+    {
+      "uploadBatchId": "pdf_960012_1772720515172",
+      "category": "law",
+      "documentTitle": "12_講義_第八章 法律行為的代理"
+    },
+    {
+      "uploadBatchId": "pdf_960010_1772718961764",
+      "category": "law",
+      "documentTitle": "10_講義_第六章 法律行為的有效性 (二)"
+    },
+    {
+      "uploadBatchId": "pdf_960012_1772718904492",
+      "category": "law",
+      "documentTitle": "12_講義_第八章 法律行為的代理"
+    },
+    {
+      "uploadBatchId": "pdf_960004_1772720535103",
+      "category": "law",
+      "documentTitle": "4_講義_第三章 權利主體 (二)  法人"
+    },
+    {
+      "uploadBatchId": "pdf_960001_1772718813031",
+      "category": "law",
+      "documentTitle": "1_講義_第一章 民法的基本觀念"
+    }
+  ],
+  "messages": [],
+  "stdout": "uploadBatchId\tcategory\tdocumentTitle\npdf_960013_1772720513001\tlaw\t13_講義_第十一章 消滅時效\n415d0a2b7b89b3c50ba1627169050510\t民法\t第一章 民法的基本觀念\npdf_960013_1772719280212\tlaw\t13_講義_第十一章 消滅時效\npdf_960007_1772720529773\tlaw\t7_講義_第五章 權利變動－法律行為總論 (二)\npdf_960001_1772718936609\tlaw\t1_講義_第一章 民法的基本觀念\na507c209-771d-4c63-a21f-390743b33a49\t管理學\t管理學第一回(115年)蘇威泰\n3e4d6f0d-fcd4-4181-b63b-64050017c9e5\t管理學\t管理學第二回(115年)蘇威泰\npdf_960003_1772718934049\tlaw\t3_講義_第三章 權利主體 (一) 自然人\npdf_960006_1772720531779\tlaw\t6_講義_第五章 權利變動－法律行為總論 (一)\npdf_960009_1772718922503\tlaw\t9_講義_第六章 法律行為的有效性 (一)\npdf_960008_1772720527218\tlaw\t8_講義_第五章 權利變動－法律行為總論 (三)\npdf_960009_1772718965426\tlaw\t9_講義_第六章 法律行為的有效性 (一)\npdf_960010_1772720519975\tlaw\t10_講義_第六章 法律行為的有效性 (二)\npdf_960001_1772720538946\tlaw\t1_講義_第一章 民法的基本觀念\npdf_960006_1772718973562\tlaw\t6_講義_第五章 權利變動－法律行為總論 (一)\npdf_960012_1772720515172\tlaw\t12_講義_第八章 法律行為的代理\npdf_960010_1772718961764\tlaw\t10_講義_第六章 法律行為的有效性 (二)\npdf_960012_1772718904492\tlaw\t12_講義_第八章 法律行為的代理\npdf_960004_1772720535103\tlaw\t4_講義_第三章 權利主體 (二)  法人\npdf_960001_1772718813031\tlaw\t1_講義_第一章 民法的基本觀念\n",
+  "stderr": "",
+  "execution_time_ms": 1629
+}

@@ -1,4 +1,4 @@
-import { eq, desc, asc, and, or, like, sql, notInArray, gte, lte, isNull, inArray, gt } from "drizzle-orm";
+import { eq, desc, asc, and, or, like, sql, notInArray, gte, lte, isNull, isNotNull, inArray, gt } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import * as cheerio from 'cheerio';
 import {
@@ -5508,6 +5508,17 @@ export async function updateKnowledgeChunksByBatchId(
     .where(eq(knowledgeChunks.uploadBatchId, uploadBatchId));
 }
 
+export async function updateKnowledgeChunksByDocumentId(
+  documentId: string,
+  data: Partial<Pick<KnowledgeChunk, 'documentTitle' | 'category' | 'tags'>>
+): Promise<void> {
+  const db = await getDb();
+  await db
+    .update(knowledgeChunks)
+    .set(data)
+    .where(eq(knowledgeChunks.documentId, documentId));
+}
+
 /**
  * 更新上傳歷史
  */
@@ -7026,6 +7037,33 @@ export async function getKnowledgeChunksByCategory(
     .orderBy(desc(knowledgeChunks.createdAt));
   
   return chunks;
+}
+
+/**
+ * 取得指定分類下所有不重複的文件（documentId + documentTitle）
+ * 用於生成學習大綱時依照實際文件章節
+ */
+export async function getDistinctDocumentsByCategory(
+  categoryName: string
+): Promise<{ documentId: string; documentTitle: string }[]> {
+  const db = await getDb();
+  
+  const results = await db
+    .selectDistinct({
+      documentId: knowledgeChunks.documentId,
+      documentTitle: knowledgeChunks.documentTitle,
+    })
+    .from(knowledgeChunks)
+    .where(
+      and(
+        eq(knowledgeChunks.category, categoryName),
+        isNotNull(knowledgeChunks.documentId),
+        isNotNull(knowledgeChunks.documentTitle)
+      )
+    )
+    .orderBy(asc(knowledgeChunks.documentId));
+  
+  return results.filter(r => r.documentId && r.documentTitle) as { documentId: string; documentTitle: string }[];
 }
 
 export async function getKnowledgeChunksByCategoryId(

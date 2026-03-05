@@ -1,0 +1,35 @@
+{
+  "query": "SELECT uploadBatchId, category, documentTitle FROM knowledge_chunks WHERE category = 'law' LIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT uploadBatchId, category, documentTitle FROM knowledge_chunks WHERE category = 'law' LIMIT 5;",
+  "rows": [
+    {
+      "uploadBatchId": "pdf_960001_1772716348927",
+      "category": "law",
+      "documentTitle": "1_講義_第一章 民法的基本觀念"
+    },
+    {
+      "uploadBatchId": "pdf_960001_1772716348927",
+      "category": "law",
+      "documentTitle": "1_講義_第一章 民法的基本觀念"
+    },
+    {
+      "uploadBatchId": "pdf_960001_1772716765199",
+      "category": "law",
+      "documentTitle": "1_講義_第一章 民法的基本觀念"
+    },
+    {
+      "uploadBatchId": "pdf_960001_1772716765199",
+      "category": "law",
+      "documentTitle": "1_講義_第一章 民法的基本觀念"
+    },
+    {
+      "uploadBatchId": "pdf_960001_1772716787726",
+      "category": "law",
+      "documentTitle": "1_講義_第一章 民法的基本觀念"
+    }
+  ],
+  "messages": [],
+  "stdout": "uploadBatchId\tcategory\tdocumentTitle\npdf_960001_1772716348927\tlaw\t1_講義_第一章 民法的基本觀念\npdf_960001_1772716348927\tlaw\t1_講義_第一章 民法的基本觀念\npdf_960001_1772716765199\tlaw\t1_講義_第一章 民法的基本觀念\npdf_960001_1772716765199\tlaw\t1_講義_第一章 民法的基本觀念\npdf_960001_1772716787726\tlaw\t1_講義_第一章 民法的基本觀念\n",
+  "stderr": "",
+  "execution_time_ms": 1573
+}

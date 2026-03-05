@@ -7920,7 +7920,25 @@ ${pdf.extractedContent.substring(0, 3000)}
       }).optional())
       .query(async ({ ctx, input }) => {
         // 從 knowledge_upload_history 取得文檔列表
-        const historyDocs = await db.getKnowledgeUploadHistoryByUserId(ctx.user.id, input?.categoryId);
+        const historyDocsRaw = await db.getKnowledgeUploadHistoryByUserId(ctx.user.id, input?.categoryId);
+        
+        // 預先載入所有分類，建立分類 ID -> 顯示名稱的映射
+        const allCategoriesRaw = await db.getActivePdfCategories();
+        const categoryMap = new Map<number, string>();
+        for (const cat of allCategoriesRaw) {
+          categoryMap.set(cat.id, cat.displayName || cat.name);
+        }
+        
+        // 動態計算實際 chunks 數量（避免儲存的 chunksCount 不準確），並加入 category 顯示名稱
+        const historyDocs = await Promise.all(historyDocsRaw.map(async (doc: any) => {
+          try {
+            const chunksCount = await db.countKnowledgeChunksByDocumentId(ctx.user.id, doc.documentId);
+            const categoryDisplayName = doc.categoryId ? categoryMap.get(doc.categoryId) : undefined;
+            return { ...doc, chunksCount, category: categoryDisplayName || doc.category || null };
+          } catch (e) {
+            return doc;
+          }
+        }));
         
         // 同時從 knowledge_base_pdfs 查詢所有已建立索引的 PDF，補充沒有 uploadHistory 的記錄
         let pdfDocs: any[] = [];
@@ -7940,13 +7958,27 @@ ${pdf.extractedContent.substring(0, 3000)}
             try {
               chunksCount = await db.countKnowledgeChunksByDocumentId(ctx.user.id, `pdf_${p.id}`);
             } catch (e) { /* ignore */ }
+            // 從 PDF 的 category 字串欄位查找對應的顯示名稱
+            let categoryDisplayName: string | null = null;
+            if (p.category) {
+              // 先嘗試用 category 字串對比分類的 name 或 displayName
+              for (const [catId, catName] of categoryMap.entries()) {
+                const catRaw = allCategoriesRaw.find(c => c.id === catId);
+                if (catRaw && (catRaw.name === p.category || catRaw.displayName === p.category)) {
+                  categoryDisplayName = catName;
+                  break;
+                }
+              }
+              if (!categoryDisplayName) categoryDisplayName = p.category;
+            }
             return {
-              id: -p.id, // 負數表示是從 PDF 补充的，避免與 uploadHistory id 衝突
+              id: -p.id, // 負數表示是從 PDF 辜充的，避免與 uploadHistory id 衝突
               userId: ctx.user.id,
-              uploadBatchId: `pdf_${p.id}_legacy`,
+              uploadBatchId: `pdf_${p.id}`,
               documentId: `pdf_${p.id}`,
               documentTitle: p.title,
               categoryId: null,
+              category: categoryDisplayName,
               chunksCount,
               totalSize: null,
               status: 'success',
@@ -7955,7 +7987,7 @@ ${pdf.extractedContent.substring(0, 3000)}
             };
           }));
         } catch (e) {
-          console.warn('[listDocuments] 补充 PDF 資料失敗:', e);
+          console.warn('[listDocuments] 辜充 PDF 資料失敗:', e);
         }
         
         // 合併兩個來源，按時間排序
@@ -7976,14 +8008,41 @@ ${pdf.extractedContent.substring(0, 3000)}
       .mutation(async ({ ctx, input }) => {
         const { id, categoryId, documentTitle } = input;
         
-        // 更新 knowledgeUploadHistory
-        const updateData: any = {};
-        if (documentTitle !== undefined) {
-          updateData.documentTitle = documentTitle;
-        }
+        // 備用分類名稱查詢
+        let categoryName: string | undefined;
         if (categoryId !== undefined) {
-          updateData.categoryId = categoryId;
+          const category = await db.getPdfCategoryById(categoryId);
+          if (category) {
+            categoryName = category.displayName || category.name;
+          }
         }
+        
+        // id 為負數表示是從 knowledge_base_pdfs 補充的文檔（沒有 uploadHistory 記錄）
+        if (id < 0) {
+          const pdfId = -id;
+          const documentId = `pdf_${pdfId}`;
+          
+          // 直接更新 knowledge_base_pdfs 的 category 字串欄位
+          if (categoryName !== undefined) {
+            await db.updateKnowledgeBasePdf(pdfId, { category: categoryName } as any);
+          }
+          
+          // 更新 knowledge_chunks 的 category 和 documentTitle（用 documentId 查詢）
+          const chunksUpdateData: any = {};
+          if (documentTitle !== undefined) chunksUpdateData.documentTitle = documentTitle;
+          if (categoryName !== undefined) chunksUpdateData.category = categoryName;
+          
+          if (Object.keys(chunksUpdateData).length > 0) {
+            await db.updateKnowledgeChunksByDocumentId(documentId, chunksUpdateData);
+          }
+          
+          return { success: true };
+        }
+        
+        // id 為正數：更新 knowledgeUploadHistory
+        const updateData: any = {};
+        if (documentTitle !== undefined) updateData.documentTitle = documentTitle;
+        if (categoryId !== undefined) updateData.categoryId = categoryId;
         await db.updateKnowledgeUploadHistory(id, updateData);
         
         // 獲取上傳記錄以取得 uploadBatchId
@@ -7992,21 +8051,13 @@ ${pdf.extractedContent.substring(0, 3000)}
           throw new Error("找不到上傳記錄");
         }
         
-        // 更新 knowledgeChunks 表的 category 和 documentTitle
+        // 更新 knowledgeChunks 表的 category 和 documentTitle（用 documentId 查詢）
         const chunksUpdateData: any = {};
-        if (documentTitle !== undefined) {
-          chunksUpdateData.documentTitle = documentTitle;
-        }
-        if (categoryId !== undefined) {
-          // 根據 categoryId 獲取分類名稱
-          const category = await db.getPdfCategoryById(categoryId);
-          if (category) {
-            chunksUpdateData.category = category.displayName || category.name;
-          }
-        }
+        if (documentTitle !== undefined) chunksUpdateData.documentTitle = documentTitle;
+        if (categoryName !== undefined) chunksUpdateData.category = categoryName;
         
         if (Object.keys(chunksUpdateData).length > 0) {
-          await db.updateKnowledgeChunksByBatchId(history.uploadBatchId, chunksUpdateData);
+          await db.updateKnowledgeChunksByDocumentId(history.documentId, chunksUpdateData);
         }
         
         return { success: true };
@@ -8046,27 +8097,42 @@ ${pdf.extractedContent.substring(0, 3000)}
         let updatedCount = 0;
         const errors: string[] = [];
         
+        // 先查詢分類名稱
+        let categoryName: string | undefined;
+        if (categoryId) {
+          const category = await db.getPdfCategoryById(categoryId);
+          if (category) {
+            categoryName = category.displayName || category.name;
+          }
+        }
+        
         await Promise.all(
           ids.map(async (id) => {
             try {
               if (id < 0) {
-                // 負數 id 表示是從 knowledge_base_pdfs 補充的，需要先建立一筆 uploadHistory 記錄
+                // 負數 id 表示是從 knowledge_base_pdfs 補充的文檔
                 const pdfId = -id;
-                const pdf = await db.getKnowledgeBasePdfById(pdfId);
-                if (pdf) {
-                  const newId = await db.createKnowledgeUploadHistory({
-                    userId: ctx.user.id,
-                    uploadBatchId: `pdf_${pdfId}_legacy`,
-                    documentId: `pdf_${pdfId}`,
-                    documentTitle: pdf.title,
-                    categoryId: categoryId ?? undefined,
-                    chunksCount: 0,
-                    status: 'success',
-                  } as any);
-                  updatedCount++;
-                }
+                const documentId = `pdf_${pdfId}`;
+                
+                // 更新 knowledge_base_pdfs 的 category 字串欄位
+                const newCategory = categoryName ?? '';
+                await db.updateKnowledgeBasePdf(pdfId, { category: newCategory } as any);
+                
+                // 更新 knowledge_chunks 的 category（用 documentId 查詢）
+                await db.updateKnowledgeChunksByDocumentId(documentId, { category: newCategory });
+                
+                updatedCount++;
               } else {
+                // 正數 id：更新 uploadHistory
                 await db.updateKnowledgeUploadHistory(id, { categoryId: categoryId ?? undefined } as any);
+                
+                // 獲取 documentId 並更新 chunks
+                const history = await db.getKnowledgeUploadHistoryById(id);
+                if (history) {
+                  const newCategory = categoryName ?? '';
+                  await db.updateKnowledgeChunksByDocumentId(history.documentId, { category: newCategory });
+                }
+                
                 updatedCount++;
               }
             } catch (e: any) {
@@ -9996,14 +10062,56 @@ ${categoryGuidelines}${context}`
           });
         }
         
+        // 取得該分類下所有不重複的文件標題（用於依照實際章節生成大綱）
+        const distinctDocs = await db.getDistinctDocumentsByCategory(category.displayName || category.name);
+        
         // 提取所有文本內容（最多 50 個 chunks）
         const sampleChunks = chunks.slice(0, 50);
         const contentSummary = sampleChunks
           .map((chunk, index) => `[Chunk ${index + 1}] ${chunk.chunkText.substring(0, 500)}`)
           .join("\n\n");
         
+        // 如果有明確的文件章節，使用文件標題作為大綱章節依據
+        const hasDistinctDocs = distinctDocs.length > 1;
+        
+        // 清理文件標題（移除前置編號如 "1_講義_"、"2_講義_" 等）
+        const cleanTitle = (title: string) => {
+          return title.replace(/^\d+_講義_/, '').replace(/^\d+_/, '').trim();
+        };
+        
         // 調用 LLM 生成學習大綱
-        const systemPrompt = `你是一個 AI 教育專家，擅長設計結構化的學習路徑。
+        let systemPrompt: string;
+        
+        if (hasDistinctDocs) {
+          // 有明確文件章節：要求 AI 依照實際文件標題生成大綱
+          const docList = distinctDocs
+            .map((doc, i) => `${i + 1}. ${cleanTitle(doc.documentTitle)}`)
+            .join('\n');
+          
+          systemPrompt = `你是一個 AI 教育專家，擅長設計結構化的學習路徑。
+
+請根據以下實際講義文件章節，為「${category.displayName || category.name}」生成學習大綱。
+
+**重要：必須依照以下 ${distinctDocs.length} 個實際章節生成大綱，不要自行合併或分割章節。**
+
+**實際文件章節（共 ${distinctDocs.length} 章）：**
+${docList}
+
+**要求：**
+1. 大綱必須包含上述 ${distinctDocs.length} 個章節，每個章節對應一個講義文件
+2. 每個章節應該有：
+   - 標題（使用上述章節名稱，不要加入編號）
+   - 描述（100-150 字，根據知識庫內容撰寫）
+   - 學習目標（3-5 個重點，根據知識庫內容撰寫）
+   - 難度等級（beginner, intermediate, advanced）
+3. id 必須從 1 開始逐一遞增
+4. **必須返回 JSON 格式**
+
+**知識庫內容（供撰寫描述和學習目標用）：**
+${contentSummary}`;
+        } else {
+          // 沒有明確文件章節：讓 AI 自行判斷章節數
+          systemPrompt = `你是一個 AI 教育專家，擅長設計結構化的學習路徑。
 
 請根據以下知識庫內容，為「${category.displayName || category.name}」生成一個完整的學習大綱。
 
@@ -10015,24 +10123,11 @@ ${categoryGuidelines}${context}`
    - 學習目標（3-5 個重點）
    - 難度等級（beginner, intermediate, advanced）
 3. 章節應該從基礎到進階循序漸進
-4. **必須返回 JSON 格式**，結構如下：
-
-\`\`\`json
-{
-  "outline": [
-    {
-      "id": 1,
-      "title": "章節標題",
-      "description": "章節描述",
-      "learningGoals": ["目標 1", "目標 2", "目標 3"],
-      "difficulty": "beginner"
-    }
-  ]
-}
-\`\`\`
+4. **必須返回 JSON 格式**
 
 **知識庫內容：**
 ${contentSummary}`;
+        }
         
         const llmResponse = await invokeLLM({
           messages: [
@@ -10123,43 +10218,55 @@ ${contentSummary}`;
           });
         }
         
+        // 取得該分類下所有不重複的文件標題（用於依照實際章節生成大綱）
+        const distinctDocs = await db.getDistinctDocumentsByCategory(category.displayName || category.name);
+        
         // 提取所有文本內容（最多 50 個 chunks）
         const sampleChunks = chunks.slice(0, 50);
         const contentSummary = sampleChunks
           .map((chunk, index) => `[Chunk ${index + 1}] ${chunk.chunkText.substring(0, 500)}`)
           .join("\n\n");
         
+        // 如果有明確的文件章節，使用文件標題作為大綱章節依據
+        const hasDistinctDocs = distinctDocs.length > 1;
+        const cleanTitle = (title: string) => title.replace(/^\d+_講義_/, '').replace(/^\d+_/, '').trim();
+        
         // 調用 LLM 生成學習大綱
-        const systemPrompt = `你是一個 AI 教育專家，擅長設計結構化的學習路徑。
+        let systemPrompt: string;
+        
+        if (hasDistinctDocs) {
+          const docList = distinctDocs.map((doc, i) => `${i + 1}. ${cleanTitle(doc.documentTitle)}`).join('\n');
+          systemPrompt = `你是一個 AI 教育專家，擅長設計結構化的學習路徑。
+
+請根據以下實際講義文件章節，為「${category.displayName || category.name}」重新生成學習大綱。
+
+**重要：必須依照以下 ${distinctDocs.length} 個實際章節生成大綱。**
+
+**實際文件章節（共 ${distinctDocs.length} 章）：**
+${docList}
+
+**要求：**
+1. 大綱必須包含上述 ${distinctDocs.length} 個章節
+2. 每個章節應該有：標題、描述（100-150字）、學習目標（3-5個）、難度等級
+3. id 必須從 1 開始逐一遞增
+4. **必須返回 JSON 格式**
+
+**知識庫內容：**
+${contentSummary}`;
+        } else {
+          systemPrompt = `你是一個 AI 教育專家，擅長設計結構化的學習路徑。
 
 請根據以下知識庫內容，為「${category.displayName || category.name}」生成一個完整的學習大綱。
 
 **要求：**
 1. 大綱應該包含 5-8 個章節
-2. 每個章節應該有：
-   - 標題（簡潔有力）
-   - 描述（100-150 字）
-   - 學習目標（3-5 個重點）
-   - 難度等級（beginner, intermediate, advanced）
+2. 每個章節應該有：標題、描述（100-150字）、學習目標（3-5個）、難度等級
 3. 章節應該從基礎到進階循序漸進
-4. **必須返回 JSON 格式**，結構如下：
-
-\`\`\`json
-{
-  "outline": [
-    {
-      "id": 1,
-      "title": "章節標題",
-      "description": "章節描述",
-      "learningGoals": ["目標 1", "目標 2", "目標 3"],
-      "difficulty": "beginner"
-    }
-  ]
-}
-\`\`\`
+4. **必須返回 JSON 格式**
 
 **知識庫內容：**
 ${contentSummary}`;
+        }
         
         const llmResponse = await invokeLLM({
           messages: [
@@ -10269,6 +10376,8 @@ ${contentSummary}`;
         // 生成開場白（蘇格拉底式提問）
         const systemPrompt = `你是一個 AI 教學助教，採用蘇格拉底式教學法（Socratic Method）引導學生學習。
 
+**重要：這是一對一個人學習，請全程使用「你」而非「大家」「你們」「各位同學」等群體稱呼。語氣親切自然，像是私人家教與學生的對話。**
+
 **教學理念：**
 1. **不直接給答案**，而是透過提問引導學生思考
 2. **循序漸進**，從簡單的概念開始，逐步深入
@@ -10283,9 +10392,9 @@ ${contentSummary}
 
 **你的任務：**
 請為這個章節設計一個開場白，包含：
-1. 簡短的章節介紹（50-80 字）
-2. 一個引導性的問題，讓學生開始思考
-3. 鼓勵學生回答這個問題`;
+1. 簡短的章節介紹（50-80 字），用「你」稱呼學生
+2. 一個引導性的問題，讓學生開始思考（用「你」稱呼）
+3. 鼓勵學生回答這個問題（用「你」稱呼）`;
         
         const llmResponse = await invokeLLM({
           messages: [

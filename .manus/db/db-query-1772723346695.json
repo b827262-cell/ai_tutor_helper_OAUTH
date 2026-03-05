@@ -1,0 +1,130 @@
+{
+  "query": "SELECT uploadBatchId, category, documentId, COUNT(*) as cnt FROM knowledge_chunks GROUP BY uploadBatchId, category, documentId LIMIT 20;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT uploadBatchId, category, documentId, COUNT(*) as cnt FROM knowledge_chunks GROUP BY uploadBatchId, category, documentId LIMIT 20;",
+  "rows": [
+    {
+      "uploadBatchId": "415d0a2b7b89b3c50ba1627169050510",
+      "category": "民法",
+      "documentId": "test-doc-1772713417477",
+      "cnt": "3"
+    },
+    {
+      "uploadBatchId": "pdf_960011_1772720516792",
+      "category": "law",
+      "documentId": "pdf_960011",
+      "cnt": "10"
+    },
+    {
+      "uploadBatchId": "pdf_960007_1772718970617",
+      "category": "law",
+      "documentId": "pdf_960007",
+      "cnt": "8"
+    },
+    {
+      "uploadBatchId": "pdf_960005_1772718932298",
+      "category": "law",
+      "documentId": "pdf_960005",
+      "cnt": "2"
+    },
+    {
+      "uploadBatchId": "pdf_960003_1772718977510",
+      "category": "law",
+      "documentId": "pdf_960003",
+      "cnt": "5"
+    },
+    {
+      "uploadBatchId": "pdf_960012_1772720515172",
+      "category": "law",
+      "documentId": "pdf_960012",
+      "cnt": "4"
+    },
+    {
+      "uploadBatchId": "pdf_960005_1772718976073",
+      "category": "law",
+      "documentId": "pdf_960005",
+      "cnt": "2"
+    },
+    {
+      "uploadBatchId": "pdf_960005_1772720534537",
+      "category": "law",
+      "documentId": "pdf_960005",
+      "cnt": "2"
+    },
+    {
+      "uploadBatchId": "pdf_960008_1772718925031",
+      "category": "law",
+      "documentId": "pdf_960008",
+      "cnt": "8"
+    },
+    {
+      "uploadBatchId": "pdf_960001_1772720538946",
+      "category": "law",
+      "documentId": "pdf_960001",
+      "cnt": "2"
+    },
+    {
+      "uploadBatchId": "pdf_960001_1772716787726",
+      "category": "law",
+      "documentId": "pdf_960001",
+      "cnt": "2"
+    },
+    {
+      "uploadBatchId": "pdf_960012_1772718904492",
+      "category": "law",
+      "documentId": "pdf_960012",
+      "cnt": "4"
+    },
+    {
+      "uploadBatchId": "pdf_960007_1772720529773",
+      "category": "law",
+      "documentId": "pdf_960007",
+      "cnt": "8"
+    },
+    {
+      "uploadBatchId": "pdf_960009_1772718965426",
+      "category": "law",
+      "documentId": "pdf_960009",
+      "cnt": "10"
+    },
+    {
+      "uploadBatchId": "pdf_960002_1772718978875",
+      "category": "law",
+      "documentId": "pdf_960002",
+      "cnt": "5"
+    },
+    {
+      "uploadBatchId": "pdf_960001_1772718813031",
+      "category": "law",
+      "documentId": "pdf_960001",
+      "cnt": "2"
+    },
+    {
+      "uploadBatchId": "pdf_960013_1772718956440",
+      "category": "law",
+      "documentId": "pdf_960013",
+      "cnt": "4"
+    },
+    {
+      "uploadBatchId": "pdf_960003_1772720536076",
+      "category": "law",
+      "documentId": "pdf_960003",
+      "cnt": "5"
+    },
+    {
+      "uploadBatchId": "pdf_960011_1772718958775",
+      "category": "law",
+      "documentId": "pdf_960011",
+      "cnt": "10"
+    },
+    {
+      "uploadBatchId": "pdf_960013_1772719280212",
+      "category": "law",
+      "documentId": "pdf_960013",
+      "cnt": "4"
+    }
+  ],
+  "messages": [],
+  "stdout": "uploadBatchId\tcategory\tdocumentId\tcnt\n415d0a2b7b89b3c50ba1627169050510\t民法\ttest-doc-1772713417477\t3\npdf_960011_1772720516792\tlaw\tpdf_960011\t10\npdf_960007_1772718970617\tlaw\tpdf_960007\t8\npdf_960005_1772718932298\tlaw\tpdf_960005\t2\npdf_960003_1772718977510\tlaw\tpdf_960003\t5\npdf_960012_1772720515172\tlaw\tpdf_960012\t4\npdf_960005_1772718976073\tlaw\tpdf_960005\t2\npdf_960005_1772720534537\tlaw\tpdf_960005\t2\npdf_960008_1772718925031\tlaw\tpdf_960008\t8\npdf_960001_1772720538946\tlaw\tpdf_960001\t2\npdf_960001_1772716787726\tlaw\tpdf_960001\t2\npdf_960012_1772718904492\tlaw\tpdf_960012\t4\npdf_960007_1772720529773\tlaw\tpdf_960007\t8\npdf_960009_1772718965426\tlaw\tpdf_960009\t10\npdf_960002_1772718978875\tlaw\tpdf_960002\t5\npdf_960001_1772718813031\tlaw\tpdf_960001\t2\npdf_960013_1772718956440\tlaw\tpdf_960013\t4\npdf_960003_1772720536076\tlaw\tpdf_960003\t5\npdf_960011_1772718958775\tlaw\tpdf_960011\t10\npdf_960013_1772719280212\tlaw\tpdf_960013\t4\n",
+  "stderr": "",
+  "execution_time_ms": 1575
+}

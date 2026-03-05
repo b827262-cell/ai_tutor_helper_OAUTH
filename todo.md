@@ -389,3 +389,7 @@
 
 - [x] 後端新增 batchUpdateDocumentCategory procedure
 - [x] 前端 VectorIndexManagement.tsx 加入批次更改分類按鈕與對話框
+
+## 🐛 智能專區分類卡片未同步更新（2026-03-05）
+
+- [ ] 修復：更改文檔分類時，同步更新 knowledge_chunks.category 欄位，讓智能專區分類卡片正確顯示

@@ -1,0 +1,80 @@
+{
+  "query": "SELECT id, uploadBatchId, documentId, documentTitle, categoryId FROM knowledge_upload_history WHERE categoryId IS NOT NULL LIMIT 10;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, uploadBatchId, documentId, documentTitle, categoryId FROM knowledge_upload_history WHERE categoryId IS NOT NULL LIMIT 10;",
+  "rows": [
+    {
+      "id": "180003",
+      "uploadBatchId": "a507c209-771d-4c63-a21f-390743b33a49",
+      "documentId": "a507c209-771d-4c63-a21f-390743b33a49",
+      "documentTitle": "管理學第一回(115年)蘇威泰",
+      "categoryId": "30001"
+    },
+    {
+      "id": "180005",
+      "uploadBatchId": "3e4d6f0d-fcd4-4181-b63b-64050017c9e5",
+      "documentId": "3e4d6f0d-fcd4-4181-b63b-64050017c9e5",
+      "documentTitle": "管理學第二回(115年)蘇威泰",
+      "categoryId": "30001"
+    },
+    {
+      "id": "390001",
+      "uploadBatchId": "415d0a2b7b89b3c50ba1627169050510",
+      "documentId": "test-doc-1772713417477",
+      "documentTitle": "第一章 民法的基本觀念",
+      "categoryId": "150001"
+    },
+    {
+      "id": "420001",
+      "uploadBatchId": "pdf_960006_legacy",
+      "documentId": "pdf_960006",
+      "documentTitle": "6_講義_第五章 權利變動－法律行為總論 (一)",
+      "categoryId": "150001"
+    },
+    {
+      "id": "420002",
+      "uploadBatchId": "pdf_960007_legacy",
+      "documentId": "pdf_960007",
+      "documentTitle": "7_講義_第五章 權利變動－法律行為總論 (二)",
+      "categoryId": "150001"
+    },
+    {
+      "id": "420003",
+      "uploadBatchId": "pdf_960004_legacy",
+      "documentId": "pdf_960004",
+      "documentTitle": "4_講義_第三章 權利主體 (二)  法人",
+      "categoryId": "150001"
+    },
+    {
+      "id": "420004",
+      "uploadBatchId": "pdf_960012_legacy",
+      "documentId": "pdf_960012",
+      "documentTitle": "12_講義_第八章 法律行為的代理",
+      "categoryId": "150001"
+    },
+    {
+      "id": "420005",
+      "uploadBatchId": "pdf_960011_legacy",
+      "documentId": "pdf_960011",
+      "documentTitle": "11_講義_第六章 法律行為的有效性 (三)",
+      "categoryId": "150001"
+    },
+    {
+      "id": "420006",
+      "uploadBatchId": "pdf_960008_legacy",
+      "documentId": "pdf_960008",
+      "documentTitle": "8_講義_第五章 權利變動－法律行為總論 (三)",
+      "categoryId": "150001"
+    },
+    {
+      "id": "420007",
+      "uploadBatchId": "pdf_960005_legacy",
+      "documentId": "pdf_960005",
+      "documentTitle": "5_講義_第四章 權利客體：物",
+      "categoryId": "150001"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tuploadBatchId\tdocumentId\tdocumentTitle\tcategoryId\n180003\ta507c209-771d-4c63-a21f-390743b33a49\ta507c209-771d-4c63-a21f-390743b33a49\t管理學第一回(115年)蘇威泰\t30001\n180005\t3e4d6f0d-fcd4-4181-b63b-64050017c9e5\t3e4d6f0d-fcd4-4181-b63b-64050017c9e5\t管理學第二回(115年)蘇威泰\t30001\n390001\t415d0a2b7b89b3c50ba1627169050510\ttest-doc-1772713417477\t第一章 民法的基本觀念\t150001\n420001\tpdf_960006_legacy\tpdf_960006\t6_講義_第五章 權利變動－法律行為總論 (一)\t150001\n420002\tpdf_960007_legacy\tpdf_960007\t7_講義_第五章 權利變動－法律行為總論 (二)\t150001\n420003\tpdf_960004_legacy\tpdf_960004\t4_講義_第三章 權利主體 (二)  法人\t150001\n420004\tpdf_960012_legacy\tpdf_960012\t12_講義_第八章 法律行為的代理\t150001\n420005\tpdf_960011_legacy\tpdf_960011\t11_講義_第六章 法律行為的有效性 (三)\t150001\n420006\tpdf_960008_legacy\tpdf_960008\t8_講義_第五章 權利變動－法律行為總論 (三)\t150001\n420007\tpdf_960005_legacy\tpdf_960005\t5_講義_第四章 權利客體：物\t150001\n",
+  "stderr": "",
+  "execution_time_ms": 1530
+}
