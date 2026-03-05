@@ -247,7 +247,7 @@ export const creditTransactions = mysqlTable("credit_transactions", {
 	id: int().autoincrement().notNull(),
 	userId: int().notNull(),
 	amount: int().notNull(),
-	type: mysqlEnum(['initial_grant','admin_add','image_upload','ai_analysis','learning_screenshot','classroom_upload','purchase','daily_grant','points_purchase','chat_message','web_search']).notNull(),
+	type: mysqlEnum(['initial_grant','admin_add','image_upload','ai_analysis','learning_screenshot','classroom_upload','purchase','daily_grant','points_purchase','chat_message','web_search','regenerate_outline','regenerate_quiz','chapter_image_upload']).notNull(),
 	description: varchar({ length: 500 }),
 	balanceBefore: int().notNull(),
 	balanceAfter: int().notNull(),
