@@ -1953,10 +1953,13 @@ export default function Chat() {
                               Array.isArray(prevUserMsg.attachments) &&
                               (prevUserMsg.attachments as Array<{mimeType?: string}>).some(a => a.mimeType?.startsWith('image/'));
                             if (!prevHasImage) return null;
+                            // 取得前一則 user 訊息的圖片附件（供「來個測驗」使用）
+                            const prevImageAttachments = (prevUserMsg?.attachments as Array<{fileId: number; fileUrl: string; fileName: string; mimeType: string}> | null)
+                              ?.filter(a => a.mimeType?.startsWith('image/')) ?? [];
                             const FIXED_ACTIONS = [
-                              { label: '簡單說明', msg: '關於剛才的解說，能用更簡單的方式再說明一次嗎？' },
-                              { label: '舉個例子', msg: '關於剛才說的內容，能舉一個具體的例子幫我理解嗎？' },
-                              { label: '來個測驗', msg: '請出一題關於剛才這個主題的選擇題讓我練習' },
+                              { label: '簡單說明', msg: '關於剛才的解說，能用更簡單的方式再說明一次嗎？', withImage: false },
+                              { label: '舉個例子', msg: '關於剛才說的內容，能舉一個具體的例子幫我理解嗎？', withImage: false },
+                              { label: '來個測驗', msg: '請根據這張圖片的題目內容，出一題相關的選擇題讓我練習（不要出原題，要出新的延伸題）', withImage: true },
                             ];
                             return (
                               <div className="mt-3">
@@ -1964,10 +1967,17 @@ export default function Chat() {
                                   <span>💡</span> 引導
                                 </p>
                                 <div className="flex flex-wrap gap-2">
-                                  {FIXED_ACTIONS.map(({ label, msg: quickMsg }) => (
+                                  {FIXED_ACTIONS.map(({ label, msg: quickMsg, withImage }) => (
                                     <button
                                       key={label}
-                                      onClick={() => handleSendMessage(quickMsg)}
+                                      onClick={() => {
+                                        if (withImage && prevImageAttachments.length > 0) {
+                                          // 帶入圖片直接呼叫 doSendMessage，跳過辨識流程
+                                          doSendMessage(quickMsg, prevImageAttachments);
+                                        } else {
+                                          handleSendMessage(quickMsg);
+                                        }
+                                      }}
                                       className="px-3 h-8 rounded-full bg-muted text-muted-foreground border border-border text-xs font-medium hover:bg-primary/10 hover:text-primary hover:border-primary/40 transition-all"
                                     >
                                       {label}
