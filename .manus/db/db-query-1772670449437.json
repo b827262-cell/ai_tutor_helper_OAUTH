@@ -1,0 +1,18 @@
+{
+  "query": "SHOW COLUMNS FROM pdf_categories WHERE Field = 'is_public';",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SHOW COLUMNS FROM pdf_categories WHERE Field = 'is_public';",
+  "rows": [
+    {
+      "Field": "is_public",
+      "Type": "enum('true','false')",
+      "Null": "NO",
+      "Key": "",
+      "Default": "false",
+      "Extra": ""
+    }
+  ],
+  "messages": [],
+  "stdout": "Field\tType\tNull\tKey\tDefault\tExtra\nis_public\tenum('true','false')\tNO\t\tfalse\t\n",
+  "stderr": "",
+  "execution_time_ms": 1630
+}

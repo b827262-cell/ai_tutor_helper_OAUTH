@@ -7918,6 +7918,7 @@ ${pdf.extractedContent.substring(0, 3000)}
         description: z.string().optional(),
         color: z.string().optional(),
         keywords: z.array(z.string()).optional(),
+        isPublic: z.enum(['true', 'false']).optional(),
       }))
       .mutation(async ({ ctx, input }) => {
         const { id, ...updateData } = input;
@@ -7927,6 +7928,7 @@ ${pdf.extractedContent.substring(0, 3000)}
         if (updateData.description !== undefined) data.description = updateData.description;
         if (updateData.color) data.color = updateData.color;
         if (updateData.keywords) data.keywords = JSON.stringify(updateData.keywords);
+        if (updateData.isPublic !== undefined) data.isPublic = updateData.isPublic;
         
         await db.updatePdfCategory(id, data);
         return { success: true };
@@ -9427,6 +9429,11 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
     listCategories: protectedProcedure
       .query(async ({ ctx }) => {
         const categories = await db.getKnowledgeCategoriesWithDocuments(ctx.user.id);
+        // 非管理員只能看到 isPublic=true 的分類
+        if (ctx.user.role !== 'admin') {
+          const publicCategories = categories.filter(cat => cat.isPublic === 'true');
+          return { categories: publicCategories };
+        }
         return { categories };
       }),
     

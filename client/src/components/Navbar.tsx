@@ -105,7 +105,7 @@ export default function Navbar() {
   })();
   const navItems = [
     { path: "/", label: "首頁", icon: Home },
-    { path: "/chat", label: "對話", icon: MessageSquare },
+    // { path: "/chat", label: "對話", icon: MessageSquare }, // 隱藏：改由首頁點助教頭像進入
     ...(studentPortalEnabled ? [{ path: "/student", label: "智能專區", icon: BarChart3 }] : []),
 
   ];

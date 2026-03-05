@@ -7153,6 +7153,7 @@ export async function getKnowledgeCategoriesWithDocuments(userId: number) {
       displayName: categoryData?.displayName || cat.name,
       description: categoryData?.description || `${cat.name}相關知識庫`,
       color: categoryData?.color || getColorForCategory(cat.name),
+      isPublic: categoryData?.isPublic || 'false', // 公開狀態
       documentCount: cat.uploadBatchIds.size, // 使用 uploadBatchId 的數量作為文檔數
       lastUpdatedAt: cat.lastUpdatedAt,
     };

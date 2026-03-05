@@ -9,7 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Pencil, Trash2, Plus, FolderOpen, Tag } from "lucide-react";
+import { Pencil, Trash2, Plus, FolderOpen, Tag, Globe, Lock } from "lucide-react";
 import { toast } from "sonner";
 
 export function VectorIndexManagement() {
@@ -33,6 +33,7 @@ export function VectorIndexManagement() {
   const [categoryDisplayName, setCategoryDisplayName] = useState("");
   const [categoryDescription, setCategoryDescription] = useState("");
   const [categoryColor, setCategoryColor] = useState("#3b82f6");
+  const [categoryIsPublic, setCategoryIsPublic] = useState<'true' | 'false'>('false');
 
   // 查詢數據
   const { data: documentsData, isLoading: isLoadingDocuments, refetch: refetchDocuments } = 
@@ -183,6 +184,7 @@ export function VectorIndexManagement() {
     setCategoryDisplayName("");
     setCategoryDescription("");
     setCategoryColor("#3b82f6");
+    setCategoryIsPublic('false');
     setIsCategoryDialogOpen(true);
   };
 
@@ -193,6 +195,7 @@ export function VectorIndexManagement() {
     setCategoryDisplayName(category.displayName);
     setCategoryDescription(category.description || "");
     setCategoryColor(category.color || "#3b82f6");
+    setCategoryIsPublic((category.isPublic === 'true' || category.isPublic === true) ? 'true' : 'false');
     setIsCategoryDialogOpen(true);
   };
 
@@ -209,6 +212,7 @@ export function VectorIndexManagement() {
         displayName: categoryDisplayName,
         description: categoryDescription,
         color: categoryColor,
+        isPublic: categoryIsPublic,
       });
     } else {
       createCategoryMutation.mutate({
@@ -364,8 +368,33 @@ export function VectorIndexManagement() {
                           style={{ backgroundColor: category.color || "#3b82f6" }}
                         />
                         <h3 className="font-medium">{category.displayName}</h3>
+                        {/* isPublic 狀態標籤 */}
+                        {category.isPublic === 'true' ? (
+                          <span className="inline-flex items-center gap-1 text-xs px-1.5 py-0.5 rounded bg-green-100 text-green-700">
+                            <Globe className="w-3 h-3" />
+                            公開
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 text-xs px-1.5 py-0.5 rounded bg-gray-100 text-gray-500">
+                            <Lock className="w-3 h-3" />
+                            隱藏
+                          </span>
+                        )}
                       </div>
                       <div className="flex items-center gap-1">
+                        {/* 快速切換公開/隱藏 */}
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          title={category.isPublic === 'true' ? '點擊隱藏' : '點擊公開'}
+                          onClick={() => updateCategoryMutation.mutate({
+                            id: category.id,
+                            isPublic: category.isPublic === 'true' ? 'false' : 'true',
+                          })}
+                          className={category.isPublic === 'true' ? 'text-green-600 hover:text-green-700' : 'text-gray-400 hover:text-gray-600'}
+                        >
+                          {category.isPublic === 'true' ? <Globe className="w-3 h-3" /> : <Lock className="w-3 h-3" />}
+                        </Button>
                         <Button
                           variant="ghost"
                           size="sm"
@@ -546,6 +575,29 @@ export function VectorIndexManagement() {
                 />
               </div>
             </div>
+            {isEditingCategory && (
+              <div className="flex items-center justify-between p-3 border rounded-lg">
+                <div>
+                  <Label className="text-sm font-medium">對學生公開</Label>
+                  <p className="text-xs text-muted-foreground mt-0.5">開啟後，學生可在智能學堂看到此分類</p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={categoryIsPublic === 'true'}
+                  onClick={() => setCategoryIsPublic(categoryIsPublic === 'true' ? 'false' : 'true')}
+                  className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
+                    categoryIsPublic === 'true' ? 'bg-green-500' : 'bg-gray-300'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                      categoryIsPublic === 'true' ? 'translate-x-6' : 'translate-x-1'
+                    }`}
+                  />
+                </button>
+              </div>
+            )}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setIsCategoryDialogOpen(false)}>

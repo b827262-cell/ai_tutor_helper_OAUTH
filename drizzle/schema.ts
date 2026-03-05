@@ -958,12 +958,16 @@ export const pdfCategories = mysqlTable("pdf_categories", {
 	icon: varchar({ length: 50 }),
 	displayOrder: int().default(0).notNull(),
 	isActive: mysqlEnum(['true','false']).default('true').notNull(),
+	isPublic: mysqlEnum(['true','false']).default('false').notNull(),
 	createdAt: timestamp({ mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
 	updatedAt: timestamp({ mode: 'string' }).defaultNow().onUpdateNow().notNull(),
 },
 (table) => [
 	index("pdf_categories_name_unique").on(table.name),
 ]);
+
+export type PdfCategory = typeof pdfCategories.$inferSelect;
+export type InsertPdfCategory = typeof pdfCategories.$inferInsert;
 
 export const pointTransactions = mysqlTable("point_transactions", {
 	id: int().autoincrement().notNull(),
