@@ -84,20 +84,22 @@ export function KnowledgeBase() {
   // 獲取啟用的類科列表
   const { data: categories } = trpc.knowledgeBase.getActiveCategories.useQuery();
 
+  // 分類載入後，自動選第一個分類（如果目前未選擇）
+  useEffect(() => {
+    if (categories && categories.length > 0 && !uploadCategory) {
+      setUploadCategory(categories[0].name);
+    }
+  }, [categories]);
+
   // 上傳 PDF mutation
   const uploadPdfMutation = trpc.knowledgeBase.uploadPdf.useMutation({
     onSuccess: (data) => {
-      toast.success("上傳成功，正在自動拆解題目...");
-      setIsUploadDialogOpen(false);
+      toast.success("上傳成功！正在自動提取分頁...");
       refetch();
       
-      // 自動觸發拆解
+      // 上傳成功後自動觸發提取分頁
       if (data && data.id) {
-        setIsAutoExtracting(true); // 設定為自動拆解模式
-        extractQuestionsMutation.mutate({ 
-          pdfId: data.id,
-          pageRange: undefined // 拆解全部頁面
-        });
+        batchExtractAllMutation.mutate({ pdfIds: [data.id] });
       }
     },
     onError: (error) => {
@@ -1109,7 +1111,7 @@ export function KnowledgeBase() {
             <div className="w-16 text-center">頁數</div>
             <div className="w-20 text-center">檔案大小</div>
             <div className="w-32 text-center">解析狀態</div>
-            <div className="w-32 text-center">拆解狀態</div>
+            <div className="w-32 text-center">向量索引</div>
             <div className="w-48 text-center">操作</div>
           </div>
 
@@ -1176,12 +1178,12 @@ export function KnowledgeBase() {
               )}
             </div>
             <div className="w-32 text-center">
-                {(pdf as any).extractedQuestionCount > 0 ? (
+                {(pdf as any).hasVectorIndex ? (
                   <span className="text-xs px-2 py-1 bg-green-100 text-green-700 rounded">
-                    已拆解 {(pdf as any).extractedQuestionCount} 題
+                    ✓ 已建立
                   </span>
                 ) : (
-                  <span className="text-xs px-2 py-1 bg-gray-100 text-gray-600 rounded">未拆解</span>
+                  <span className="text-xs px-2 py-1 bg-gray-100 text-gray-500 rounded">未建立</span>
                 )}
               </div>
             <div className="w-48 flex items-center justify-center gap-1">
