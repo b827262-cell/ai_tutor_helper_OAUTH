@@ -433,8 +433,28 @@ function MaterialsTab() {
   const uploadMutation = trpc.teacherMaterials.batchUpload.useMutation();
   const updateTitleMutation = trpc.teacherMaterials.updateTitle.useMutation();
   const updateContentMutation = trpc.teacherMaterials.updateContent.useMutation();
+  const updateSortOrderMutation = trpc.teacherMaterials.updateSortOrder.useMutation();
   const deleteMutation = trpc.teacherMaterials.delete.useMutation();
   const generateFAQsMutation = trpc.teacherMaterials.generateFAQs.useMutation();
+  const [editingSortId, setEditingSortId] = useState<number | null>(null);
+  const [editingSortValue, setEditingSortValue] = useState<string>("");  
+
+  const handleSaveSortOrder = async (id: number) => {
+    const val = parseInt(editingSortValue, 10);
+    if (isNaN(val) || val < 0) {
+      toast.error("請輸入有效的排序數字（0 表示不設定）");
+      return;
+    }
+    try {
+      await updateSortOrderMutation.mutateAsync({ id, sortOrder: val });
+      toast.success("排序更新成功");
+      setEditingSortId(null);
+      setEditingSortValue("");
+      refetch();
+    } catch (error: any) {
+      toast.error(error.message || "更新失敗");
+    }
+  };
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
@@ -589,6 +609,7 @@ function MaterialsTab() {
               <TableHead>分段數</TableHead>
               <TableHead>狀態</TableHead>
               <TableHead>常見問題</TableHead>
+              <TableHead className="w-[80px]">排序</TableHead>
               <TableHead>上傳時間</TableHead>
               <TableHead className="text-right">操作</TableHead>
             </TableRow>
@@ -638,6 +659,31 @@ function MaterialsTab() {
                 </TableCell>
                 <TableCell>
                   <FAQStatusCell materialId={material.id} />
+                </TableCell>
+                <TableCell>
+                  {editingSortId === material.id ? (
+                    <div className="flex items-center gap-1">
+                      <Input
+                        type="number"
+                        min={0}
+                        max={9999}
+                        value={editingSortValue}
+                        onChange={(e) => setEditingSortValue(e.target.value)}
+                        onKeyPress={(e) => e.key === "Enter" && handleSaveSortOrder(material.id)}
+                        className="w-16 h-7 text-sm px-1"
+                      />
+                      <Button size="sm" className="h-7 px-2 text-xs" onClick={() => handleSaveSortOrder(material.id)}>✓</Button>
+                      <Button size="sm" variant="ghost" className="h-7 px-1" onClick={() => { setEditingSortId(null); setEditingSortValue(""); }}>✕</Button>
+                    </div>
+                  ) : (
+                    <div
+                      className="flex items-center gap-1 cursor-pointer hover:bg-muted rounded px-1 py-0.5 group"
+                      onClick={() => { setEditingSortId(material.id); setEditingSortValue(String(material.sortOrder || 0)); }}
+                    >
+                      <span className="text-sm font-mono">{material.sortOrder && material.sortOrder > 0 ? material.sortOrder : <span className="text-muted-foreground">-</span>}</span>
+                      <Pencil className="h-3 w-3 opacity-0 group-hover:opacity-50" />
+                    </div>
+                  )}
                 </TableCell>
                 <TableCell>{new Date(material.createdAt).toLocaleDateString()}</TableCell>
                 <TableCell className="text-right">

@@ -289,6 +289,7 @@ export const teacherMaterialRouter = router({
           totalChunks: teacherMaterials.totalChunks,
           isProcessed: teacherMaterials.isProcessed,
           isActive: teacherMaterials.isActive,
+          sortOrder: teacherMaterials.sortOrder,
           createdAt: teacherMaterials.createdAt,
           teacherId: teacherMaterials.lectureTeacherId,
           teacherName: lectureTeachers.name,
@@ -340,7 +341,15 @@ export const teacherMaterialRouter = router({
         const subjectA = a.subjectName || '';
         const subjectB = b.subjectName || '';
         if (subjectA !== subjectB) return subjectA.localeCompare(subjectB, 'zh-TW');
-        // 同一類科內依章節編號排序
+        // 同一類科內：如果有自訂排序編號（>0）則優先依 sortOrder 排序
+        const sortA = a.sortOrder || 0;
+        const sortB = b.sortOrder || 0;
+        const hasSortA = sortA > 0;
+        const hasSortB = sortB > 0;
+        if (hasSortA && hasSortB) return sortA - sortB; // 兩者都有自訂排序
+        if (hasSortA && !hasSortB) return -1; // A 有排序排前
+        if (!hasSortA && hasSortB) return 1;  // B 有排序排前
+        // 兩者都沒有自訂排序，依章節編號排序
         const numA = extractChapterNum(a.title || '');
         const numB = extractChapterNum(b.title || '');
         if (numA !== numB) return numA - numB;
@@ -432,6 +441,25 @@ export const teacherMaterialRouter = router({
       return { success: true, results };
     }),
 
+  // 更新講義排序編號
+  updateSortOrder: protectedProcedure
+    .input(z.object({
+      id: z.number(),
+      sortOrder: z.number().min(0).max(9999),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      if (ctx.user.role !== 'admin') {
+        throw new TRPCError({ code: 'FORBIDDEN', message: '只有管理員可以更新講義排序' });
+      }
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+      
+      await db.update(teacherMaterials)
+        .set({ sortOrder: input.sortOrder })
+        .where(eq(teacherMaterials.id, input.id));
+      
+      return { success: true };
+    }),
   // 更新講義標題
   updateTitle: protectedProcedure
     .input(z.object({

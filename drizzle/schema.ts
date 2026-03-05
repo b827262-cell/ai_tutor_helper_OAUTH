@@ -1678,6 +1678,7 @@ export const teacherMaterials = mysqlTable("teacher_materials", {
 	totalChunks: int('total_chunks').default(0).notNull(), // 內容分段數量
 	isProcessed: tinyint('is_processed').default(0).notNull(), // 是否已解析完成
 	isActive: tinyint('is_active').default(1).notNull(), // 是否啟用
+	sortOrder: int('sort_order').default(0).notNull(), // 自訂排序編號（0=未設定）
 	createdAt: timestamp('created_at', { mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
 	updatedAt: timestamp('updated_at', { mode: 'string' }).defaultNow().onUpdateNow().notNull(),
 },
@@ -1686,6 +1687,7 @@ export const teacherMaterials = mysqlTable("teacher_materials", {
 	index("subjectId_idx").on(table.subjectId),
 	index("isProcessed_idx").on(table.isProcessed),
 	index("isActive_idx").on(table.isActive),
+	index("sortOrder_idx").on(table.sortOrder),
 ]);
 
 // 講義內容表（分段儲存）
