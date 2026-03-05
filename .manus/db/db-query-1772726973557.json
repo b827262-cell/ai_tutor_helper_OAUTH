@@ -1,0 +1,9 @@
+{
+  "query": "ALTER TABLE teacher_materials ADD COLUMN sort_order INT NOT NULL DEFAULT 0;\nCREATE INDEX sortOrder_idx ON teacher_materials(sort_order);",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute ALTER TABLE teacher_materials ADD COLUMN sort_order INT NOT NULL DEFAULT 0;\nCREATE INDEX sortOrder_idx ON teacher_materials(sort_order);",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 2380
+}

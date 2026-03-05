@@ -255,10 +255,10 @@ export default function StudentPortal() {
           )}
         </div>
 
-        {/* 公告欄 */}
-        <div className="mt-12">
+        {/* 公告欄 - 暫時隱藏 */}
+        {/* <div className="mt-12">
           <AnnouncementList />
-        </div>
+        </div> */}
 
       </div>
     </div>
