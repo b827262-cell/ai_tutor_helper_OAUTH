@@ -1,0 +1,18 @@
+{
+  "query": "SHOW COLUMNS FROM knowledge_base_pdfs WHERE Field = 'extractedContent';",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SHOW COLUMNS FROM knowledge_base_pdfs WHERE Field = 'extractedContent';",
+  "rows": [
+    {
+      "Field": "extractedContent",
+      "Type": "longtext",
+      "Null": "YES",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    }
+  ],
+  "messages": [],
+  "stdout": "Field\tType\tNull\tKey\tDefault\tExtra\nextractedContent\tlongtext\tYES\t\tNULL\t\n",
+  "stderr": "",
+  "execution_time_ms": 1556
+}
