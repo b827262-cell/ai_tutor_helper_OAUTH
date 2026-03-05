@@ -34,6 +34,9 @@ export function GuidedLearning() {
     },
   });
   
+  // 扣點 mutation
+  const deductCreditsMutation = trpc.credits.deductCredits.useMutation();
+
   // 重新生成大綱 mutation
   const regenerateOutlineMutation = trpc.knowledgeLearning.regenerateOutline.useMutation({
     onSuccess: (data) => {
@@ -73,7 +76,7 @@ export function GuidedLearning() {
     if (confirm("確定要重新生成學習大綱嗎？這將刪除舊的大綱，並扣除 1 點。")) {
       // 先扣點
       try {
-        await trpc.credits.deductCredits.mutateAsync({
+        await deductCreditsMutation.mutateAsync({
           amount: 1,
           type: 'regenerate_outline',
           description: '重新生成學習大綱',
