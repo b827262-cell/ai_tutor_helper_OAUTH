@@ -169,7 +169,7 @@ export default function LawLearning() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
         {/* 左側：法條搜尋 */}
         <Card>
           <CardHeader>
@@ -244,7 +244,7 @@ export default function LawLearning() {
                     <div>「收藏」：儲存到我的收藏</div>
                   </div>
                 </div>
-                <ScrollArea className="h-[400px] border rounded-md p-4">
+                <ScrollArea className="h-[520px] border rounded-md p-4">
                   {searchMutation.isLoading && (
                     <p className="text-muted-foreground text-center py-8">
                       搜尋中...
@@ -370,7 +370,7 @@ export default function LawLearning() {
                 </select>
               </div>
               {/* 對話歷史 */}
-              <ScrollArea ref={scrollAreaRef} className="h-[400px] border rounded-md p-4">
+              <ScrollArea ref={scrollAreaRef} className="h-[520px] border rounded-md p-4">
                 {conversationHistory.length === 0 && (
                   <div className="text-center py-8 text-muted-foreground">
                     <p className="mb-4">👋 歡迎來到六法全書引導式學習！</p>
@@ -485,7 +485,7 @@ export default function LawLearning() {
                       handleSendMessage();
                     }
                   }}
-                  rows={3}
+                  rows={5}
                 />
                 <div className="flex justify-between items-center">
                   <p className="text-xs text-muted-foreground">
