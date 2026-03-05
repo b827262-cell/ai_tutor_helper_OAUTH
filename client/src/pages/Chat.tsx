@@ -136,10 +136,9 @@ function getContextualQuickActions(content: string): { label: string; msg: strin
 
   // 情境4：預設（解釋概念/理論）
   return [
-    { label: '聽不太懂', msg: '關於剛才的解說，我聽不太懂，請學長再解釋一次好嗎？' },
+    { label: '簡單說明', msg: '關於剛才的解說，能用更簡單的方式再說明一次嗎？' },
     { label: '舉個例子', msg: '關於剛才說的內容，能舉一個具體的例子幫我理解嗎？' },
-    { label: '這個會考嗎？', msg: '剛才這個主題的考試重點和常考題型是什麼？' },
-    { label: '出一題練習', msg: '請出一題剛才這個主題的選擇題考古題讓我練習' },
+    { label: '來個測驗', msg: '請出一題關於剛才這個主題的選擇題讓我練習' },
   ];
 }
 
@@ -189,7 +188,7 @@ function SaveAnswerButton({ messageId, content, conversationId }: { messageId: n
           : 'bg-muted text-muted-foreground border-border hover:bg-yellow-50 hover:text-yellow-600 hover:border-yellow-300'
       }`}
     >
-      {saved ? '⭐ 已收藏' : '☆ 收藏這個解說'}
+      {saved ? '⭐ 已收藏' : '☆ 收藏解說'}
     </button>
   );
 }
@@ -1941,21 +1940,31 @@ export default function Chat() {
                             </div>
                             );
                           })()}
-                          {/* 引導快捷鍵：根據 AI 回答內容動態調整，閒聊/問候型回答不顯示 */}
+                          {/* 引導快捷鍵：只在前一則 user 訊息有圖片時顯示，固定四個四字按鈕 */}
                           {msg.role === "assistant" &&
                            !isStreaming &&
                            messagesQuery.data &&
                            msg.id === messagesQuery.data[messagesQuery.data.length - 1]?.id &&
-                           !detectChoiceQuestion(msg.content) &&
-                           !isSmallTalkReply(msg.content) && (() => {
-                            const actions = getContextualQuickActions(msg.content);
+                           !detectChoiceQuestion(msg.content) && (() => {
+                            // 找前一則 user 訊息，判斷是否有圖片附件
+                            const msgIndex = messagesQuery.data.findIndex(m => m.id === msg.id);
+                            const prevUserMsg = msgIndex > 0 ? messagesQuery.data[msgIndex - 1] : null;
+                            const prevHasImage = prevUserMsg?.attachments &&
+                              Array.isArray(prevUserMsg.attachments) &&
+                              (prevUserMsg.attachments as Array<{mimeType?: string}>).some(a => a.mimeType?.startsWith('image/'));
+                            if (!prevHasImage) return null;
+                            const FIXED_ACTIONS = [
+                              { label: '簡單說明', msg: '關於剛才的解說，能用更簡單的方式再說明一次嗎？' },
+                              { label: '舉個例子', msg: '關於剛才說的內容，能舉一個具體的例子幫我理解嗎？' },
+                              { label: '來個測驗', msg: '請出一題關於剛才這個主題的選擇題讓我練習' },
+                            ];
                             return (
                               <div className="mt-3">
                                 <p className="text-xs text-muted-foreground mb-2 flex items-center gap-1">
                                   <span>💡</span> 引導
                                 </p>
                                 <div className="flex flex-wrap gap-2">
-                                  {actions.map(({ label, msg: quickMsg }) => (
+                                  {FIXED_ACTIONS.map(({ label, msg: quickMsg }) => (
                                     <button
                                       key={label}
                                       onClick={() => handleSendMessage(quickMsg)}
