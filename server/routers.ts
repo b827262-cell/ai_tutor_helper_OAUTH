@@ -8050,6 +8050,20 @@ ${pdf.extractedContent.substring(0, 3000)}
         return { structure };
       }),
 
+    // 列出某部法律的全部條文（分頁）
+    getAllArticles: protectedProcedure
+      .input(
+        z.object({
+          lawName: z.string(),
+          page: z.number().optional().default(1),
+          pageSize: z.number().optional().default(100),
+        })
+      )
+      .query(async ({ input }) => {
+        const articles = await db.getLawArticles(input.lawName, input.page, input.pageSize);
+        return { articles };
+      }),
+
     // 引導式教學對話
     chat: protectedProcedure
       .input(
