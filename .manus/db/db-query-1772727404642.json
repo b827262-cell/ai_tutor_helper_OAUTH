@@ -1,0 +1,45 @@
+{
+  "query": "SELECT id, title, sort_order FROM teacher_materials ORDER BY sort_order ASC, title ASC LIMIT 20;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, title, sort_order FROM teacher_materials ORDER BY sort_order ASC, title ASC LIMIT 20;",
+  "rows": [
+    {
+      "id": "3",
+      "title": "115第一回",
+      "sort_order": "0"
+    },
+    {
+      "id": "4",
+      "title": "115第二回",
+      "sort_order": "0"
+    },
+    {
+      "id": "30001",
+      "title": "第一章 民法的基本觀念",
+      "sort_order": "1"
+    },
+    {
+      "id": "30002",
+      "title": "第二章 民法的法源與法律適用",
+      "sort_order": "2"
+    },
+    {
+      "id": "60008",
+      "title": "第三章 權利主體 (一) 自然人",
+      "sort_order": "3"
+    },
+    {
+      "id": "60006",
+      "title": "第四章 權利客體：物",
+      "sort_order": "4"
+    },
+    {
+      "id": "60007",
+      "title": "第五章 權利變動－法律行為總論 (二)",
+      "sort_order": "5"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttitle\tsort_order\n3\t115第一回\t0\n4\t115第二回\t0\n30001\t第一章 民法的基本觀念\t1\n30002\t第二章 民法的法源與法律適用\t2\n60008\t第三章 權利主體 (一) 自然人\t3\n60006\t第四章 權利客體：物\t4\n60007\t第五章 權利變動－法律行為總論 (二)\t5\n",
+  "stderr": "",
+  "execution_time_ms": 1522
+}

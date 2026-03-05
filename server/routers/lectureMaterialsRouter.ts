@@ -726,10 +726,33 @@ export const materialContentsRouter = router({
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
       
       // 1. 獲取該老師的所有教材
-      const materials = await db
+      const materialsRaw = await db
         .select()
         .from(teacherMaterials)
         .where(eq(teacherMaterials.lectureTeacherId, input.teacherId));
+
+      // 依 sortOrder 排序：有設定的排序編號優先，再依標題自然排序
+      const chineseNums: Record<string, number> = {
+        '一': 1, '二': 2, '三': 3, '四': 4, '五': 5,
+        '六': 6, '七': 7, '八': 8, '九': 9, '十': 10,
+        '十一': 11, '十二': 12, '十三': 13, '十四': 14, '十五': 15,
+        '十六': 16, '十七': 17, '十八': 18, '十九': 19, '二十': 20,
+      };
+      const extractChapterNum = (title: string): number => {
+        const prefixMatch = title.match(/^(\d+)[_\s]/);
+        if (prefixMatch) return parseInt(prefixMatch[1], 10);
+        const chapterMatch = title.match(/第([一-龥十二三四五六七八九]+)章/);
+        if (chapterMatch && chineseNums[chapterMatch[1]] !== undefined) return chineseNums[chapterMatch[1]];
+        return 9999;
+      };
+      const materials = [...materialsRaw].sort((a, b) => {
+        const sortA = a.sortOrder || 0;
+        const sortB = b.sortOrder || 0;
+        if (sortA > 0 && sortB > 0) return sortA - sortB;
+        if (sortA > 0) return -1;
+        if (sortB > 0) return 1;
+        return extractChapterNum(a.title || '') - extractChapterNum(b.title || '');
+      });
 
       // 2. 獲取每個教材的常見問題
       const materialsWithFAQs = await Promise.all(
