@@ -205,7 +205,7 @@ export default function LearningMaterialsManage() {
       id: material.id,
       title: material.title,
       category: material.category,
-      isPublic: material.isPublic,
+      isPublic: Boolean(material.isPublic),
       subjectName: material.subjectName || "",
     });
     setIsEditDialogOpen(true);
