@@ -7164,12 +7164,14 @@ export async function getKnowledgeCategoriesWithDocuments(userId: number) {
   
   for (const chunk of chunks) {
     const category = chunk.category || "未分類";
+    // 將 createdAt 轉為 Date 物件（資料庫回傳可能是字串）
+    const chunkDate = chunk.createdAt instanceof Date ? chunk.createdAt : new Date(chunk.createdAt as any);
     
     if (!categoryMap.has(category)) {
       categoryMap.set(category, {
         name: category,
         documentCount: 0,
-        lastUpdatedAt: chunk.createdAt,
+        lastUpdatedAt: chunkDate,
         uploadBatchIds: new Set(),
       });
     }
@@ -7180,8 +7182,8 @@ export async function getKnowledgeCategoriesWithDocuments(userId: number) {
     }
     
     // 更新最後更新時間
-    if (chunk.createdAt > categoryData.lastUpdatedAt) {
-      categoryData.lastUpdatedAt = chunk.createdAt;
+    if (chunkDate > categoryData.lastUpdatedAt) {
+      categoryData.lastUpdatedAt = chunkDate;
     }
   }
   

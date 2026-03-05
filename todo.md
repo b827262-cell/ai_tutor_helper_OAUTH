@@ -380,3 +380,7 @@
 ## 🐛 向量索引管理頁面只顯示部分文檔（2026-03-05）
 
 - [x] 修復向量索引管理頁面：所有已建立索引的文檔都應顯示，目前只顯示部分（合併 knowledge_upload_history 與 knowledge_base_pdfs 兩個來源）
+
+## 🐛 /student/knowledge-learning 頁面錯誤（2026-03-05）
+
+- [x] 修復 b.lastUpdatedAt.getTime is not a function 錯誤（lastUpdatedAt 是字串而非 Date 物件）
