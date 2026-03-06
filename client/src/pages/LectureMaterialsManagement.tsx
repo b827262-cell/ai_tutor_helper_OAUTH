@@ -462,6 +462,7 @@ function MaterialsTab() {
   const parseSrtMutation = trpc.teacherMaterials.parseSrt.useMutation();
   const updateTranscriptMutation = trpc.teacherMaterials.updateTranscript.useMutation();
   const generateVideoSummaryMutation = trpc.teacherMaterials.generateVideoSummary.useMutation();
+  const cancelTranscriptMutation = trpc.teacherMaterials.cancelTranscript.useMutation();
   
   const { data: videoData, refetch: refetchVideo } = trpc.teacherMaterials.getVideoData.useQuery(
     { id: videoMaterialId! },
@@ -983,22 +984,42 @@ function MaterialsTab() {
                     狀態：{transcriptStatus === 'none' ? '尚未辨識' : transcriptStatus === 'processing' ? `辨識中${transcriptProgress ? `（${transcriptProgress}）` : '...'}` : transcriptStatus === 'done' ? `已完成${transcriptProgress ? ` (${transcriptProgress})` : ''}` : `辨識失敗${transcriptProgress ? `: ${transcriptProgress}` : ''}`}
                   </p>
                 </div>
-                <Button
-                  size="sm"
-                  onClick={async () => {
-                    if (!videoMaterialId) return;
-                    if (!videoUrlInput) { toast.error('請先設定影片連結'); return; }
-                    try {
-                      await transcribeVideoMutation.mutateAsync({ id: videoMaterialId });
-                      toast.success('已開始辨識，進行中請稍候刷新...');
-                      setTranscriptStatus('processing');
-                      setTimeout(() => refetchVideo(), 5000);
-                    } catch (e: any) { toast.error(e.message); }
-                  }}
-                  disabled={transcribeVideoMutation.isPending || transcriptStatus === 'processing' || !videoUrlInput}
-                >
-                  {transcriptStatus === 'processing' ? `辨識中${transcriptProgress ? ` ${transcriptProgress}` : '...'}` : '從 YouTube 辨識'}
-                </Button>
+                <div className="flex items-center gap-2">
+                  {transcriptStatus === 'processing' && (
+                    <Button
+                      size="sm"
+                      variant="destructive"
+                      onClick={async () => {
+                        if (!videoMaterialId) return;
+                        try {
+                          await cancelTranscriptMutation.mutateAsync({ id: videoMaterialId });
+                          setTranscriptStatus('none');
+                          setTranscriptProgress('');
+                          toast.success('已取消辨識，可重新上傳');
+                        } catch (e: any) { toast.error(e.message); }
+                      }}
+                      disabled={cancelTranscriptMutation.isPending}
+                    >
+                      {cancelTranscriptMutation.isPending ? '取消中...' : '✕ 取消辨識'}
+                    </Button>
+                  )}
+                  <Button
+                    size="sm"
+                    onClick={async () => {
+                      if (!videoMaterialId) return;
+                      if (!videoUrlInput) { toast.error('請先設定影片連結'); return; }
+                      try {
+                        await transcribeVideoMutation.mutateAsync({ id: videoMaterialId });
+                        toast.success('已開始辨識，進行中請稍候刷新...');
+                        setTranscriptStatus('processing');
+                        setTimeout(() => refetchVideo(), 5000);
+                      } catch (e: any) { toast.error(e.message); }
+                    }}
+                    disabled={transcribeVideoMutation.isPending || transcriptStatus === 'processing' || !videoUrlInput}
+                  >
+                    {transcriptStatus === 'processing' ? `辨識中${transcriptProgress ? ` ${transcriptProgress}` : '...'}` : '從 YouTube 辨識'}
+                  </Button>
+                </div>
               </div>
               {/* 手動上傳音訊備案 */}
               <div className="border border-dashed rounded-md p-3 mb-3 bg-background space-y-3">

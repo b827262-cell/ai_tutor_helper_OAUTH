@@ -1107,6 +1107,20 @@ export const teacherMaterialRouter = router({
       return { success: true, lineCount: transcript.split('\n').length, transcript };
     }),
 
+  // 取消辨識 / 重置辨識狀態（讓管理員可重新上傳）
+  cancelTranscript: protectedProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ input, ctx }) => {
+      if (ctx.user.role !== 'admin') {
+        throw new TRPCError({ code: 'FORBIDDEN', message: '只有管理員可以取消辨識' });
+      }
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+      await db.update(teacherMaterials)
+        .set({ transcriptStatus: 'none', transcriptProgress: null })
+        .where(eq(teacherMaterials.id, input.id));
+      return { success: true };
+    }),
   // AI 生成影片摘要
   generateVideoSummary: protectedProcedure
     .input(z.object({ id: z.number() }))
