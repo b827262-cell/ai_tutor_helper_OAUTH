@@ -441,38 +441,21 @@ export default function TeacherLearningZone() {
     return idx;
   }, [parsedTranscriptLines, ytCurrentSec]);
 
-  // 字幕自動滾動到當前行（只在字幕容器內滾動，不影響頁面）
-  // 用戶手動捲動後暫停 3 秒，避免一直被拉走
+  // 字幕自動捲動：只在高亮行切換時捲動一次，把新高亮行顯示在字幕區上方（往上一格）
+  const prevSubtitleIndexRef = useRef<number>(-1);
   useEffect(() => {
-    const container = subtitleRef.current;
-    if (!container) return;
+    // 只有高亮行真的切換到新的一行時才觸發捲動
+    if (currentSubtitleIndex === prevSubtitleIndexRef.current) return;
+    prevSubtitleIndexRef.current = currentSubtitleIndex;
 
-    const handleUserScroll = () => {
-      userScrollingRef.current = true;
-      if (scrollPauseTimerRef.current) clearTimeout(scrollPauseTimerRef.current);
-      scrollPauseTimerRef.current = setTimeout(() => {
-        userScrollingRef.current = false;
-      }, 3000);
-    };
-
-    container.addEventListener('scroll', handleUserScroll, { passive: true });
-    return () => container.removeEventListener('scroll', handleUserScroll);
-  }, []);
-
-  useEffect(() => {
-    if (userScrollingRef.current) return; // 用戶手動捲動中，暫停自動捲動
     if (currentSubtitleIndex >= 0 && subtitleRef.current) {
       const el = subtitleRef.current.querySelector(`[data-idx="${currentSubtitleIndex}"]`) as HTMLElement;
       if (el) {
         const container = subtitleRef.current;
-        const containerTop = container.scrollTop;
-        const containerBottom = containerTop + container.clientHeight;
-        const elTop = el.offsetTop;
-        const elBottom = elTop + el.offsetHeight;
-        // 只有元素不在可見區域內才滾動
-        if (elTop < containerTop || elBottom > containerBottom) {
-          container.scrollTop = elTop - container.clientHeight / 2 + el.offsetHeight / 2;
-        }
+        // 把高亮行捲到字幕區頂部再往下一行的位置（往上一格）
+        // 讓當前行顯示在頂部，用戶可以看到下面即將出現的字幕
+        const lineHeight = el.offsetHeight;
+        container.scrollTop = el.offsetTop - lineHeight;
       }
     }
   }, [currentSubtitleIndex]);
