@@ -1063,10 +1063,7 @@ export default function TeacherLearningZone() {
                     >{labels[mode]}</button>
                   );
                 })}
-                <button
-                  className="text-gray-400 hover:text-white text-xs ml-auto px-2 py-0.5 rounded hover:bg-gray-700"
-                  onClick={() => setShowVideoPanel(false)}
-                >收起 ▲</button>
+
               </div>
               {/* 影片內容區塊 */}
               <div ref={dragContainerRef} className="flex-1 flex flex-col">
@@ -1166,7 +1163,7 @@ export default function TeacherLearningZone() {
                             }
                             return (
                               <p
-                                className="text-white text-base font-medium text-center leading-relaxed cursor-pointer select-none py-1"
+                                className="text-yellow-300 text-base font-bold text-center leading-relaxed cursor-pointer select-none py-1"
                                 title="雙擊可編輯字幕"
                                 onDoubleClick={() => {
                                   if (ytPlayerRef.current?.pauseVideo) ytPlayerRef.current.pauseVideo();
