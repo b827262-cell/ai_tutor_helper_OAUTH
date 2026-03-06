@@ -1,0 +1,9 @@
+{
+  "query": "\nCREATE TABLE IF NOT EXISTS `transcript_correction_requests` (\n  `id` int NOT NULL AUTO_INCREMENT,\n  `user_id` int NOT NULL,\n  `material_id` int NOT NULL,\n  `line_index` int NOT NULL,\n  `timestamp` varchar(20) NOT NULL,\n  `original_text` text NOT NULL,\n  `corrected_text` text NOT NULL,\n  `reason` varchar(500) DEFAULT NULL,\n  `status` enum('pending','approved','rejected') NOT NULL DEFAULT 'pending',\n  `reviewed_by` int DEFAULT NULL,\n  `reviewed_at` timestamp NULL DEFAULT NULL,\n  `review_note` varchar(500) DEFAULT NULL,\n  `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,\n  PRIMARY KEY (`id`),\n  KEY `userId_idx` (`user_id`),\n  KEY `materialId_idx` (`material_id`),\n  KEY `status_idx` (`status`),\n  KEY `createdAt_idx` (`created_at`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute \nCREATE TABLE IF NOT EXISTS `transcript_correction_requests` (\n  `id` int NOT NULL AUTO_INCREMENT,\n  `user_id` int NOT NULL,\n  `material_id` int NOT NULL,\n  `line_index` int NOT NULL,\n  `timestamp` varchar(20) NOT NULL,\n  `original_text` text NOT NULL,\n  `corrected_text` text NOT NULL,\n  `reason` varchar(500) DEFAULT NULL,\n  `status` enum('pending','approved','rejected') NOT NULL DEFAULT 'pending',\n  `reviewed_by` int DEFAULT NULL,\n  `reviewed_at` timestamp NULL DEFAULT NULL,\n  `review_note` varchar(500) DEFAULT NULL,\n  `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,\n  PRIMARY KEY (`id`),\n  KEY `userId_idx` (`user_id`),\n  KEY `materialId_idx` (`material_id`),\n  KEY `status_idx` (`status`),\n  KEY `createdAt_idx` (`created_at`)\n) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;\n",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1634
+}
