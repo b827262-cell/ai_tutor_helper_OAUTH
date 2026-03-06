@@ -454,6 +454,7 @@ function MaterialsTab() {
   const updateVideoMutation = trpc.teacherMaterials.updateVideo.useMutation();
   const transcribeVideoMutation = trpc.teacherMaterials.transcribeVideo.useMutation();
   const transcribeFromUploadMutation = trpc.teacherMaterials.transcribeFromUpload.useMutation();
+  const parseSrtMutation = trpc.teacherMaterials.parseSrt.useMutation();
   const updateTranscriptMutation = trpc.teacherMaterials.updateTranscript.useMutation();
   const generateVideoSummaryMutation = trpc.teacherMaterials.generateVideoSummary.useMutation();
   
@@ -989,52 +990,84 @@ function MaterialsTab() {
                 </Button>
               </div>
               {/* 手動上傳音訊備案 */}
-              <div className="border border-dashed rounded-md p-3 mb-3 bg-background">
-                <p className="text-xs font-medium text-muted-foreground mb-1">📎 備案：手動上傳音訊檔（MP3 / M4A / WAV，最大 200MB）</p>
-                <p className="text-xs text-muted-foreground mb-2">適用於 YouTube 有版權或隱私限制的影片，請自行下載音訊後上傳。</p>
-                <div className="flex items-center gap-2">
+              <div className="border border-dashed rounded-md p-3 mb-3 bg-background space-y-3">
+                <p className="text-xs font-medium text-muted-foreground">📎 備案：影片有版權或隱私限制時使用</p>
+                {/* 方案 A：上傳 SRT 字幕檔（最簡單） */}
+                <div>
+                  <p className="text-xs text-muted-foreground mb-1">✨ <strong>方案 A：上傳 SRT 字幕檔</strong>（最快，不需要 AI 辨識）</p>
+                  <p className="text-xs text-muted-foreground mb-2">可從 YouTube 下載 .srt 字幕檔，系統自動解析時間點。</p>
                   <label className="cursor-pointer">
                     <input
                       type="file"
-                      accept="audio/mpeg,audio/mp4,audio/wav,audio/x-m4a,audio/*"
+                      accept=".srt,text/plain"
                       className="hidden"
-                      disabled={isUploadingAudio || transcriptStatus === 'processing'}
+                      disabled={parseSrtMutation.isPending || transcriptStatus === 'processing'}
                       onChange={async (e) => {
                         const file = e.target.files?.[0];
                         if (!file || !videoMaterialId) return;
-                        if (file.size > 200 * 1024 * 1024) { toast.error('檔案超過 200MB 限制'); return; }
-                        setIsUploadingAudio(true);
-                        setUploadedAudioName(file.name);
                         try {
-                          // 上傳到 S3
-                          const formData = new FormData();
-                          formData.append('file', file);
-                          const res = await fetch('/api/upload-audio', { method: 'POST', body: formData });
-                          if (!res.ok) throw new Error('上傳失敗');
-                          const { url } = await res.json();
-                          // 送 Whisper 辨識
-                          await transcribeFromUploadMutation.mutateAsync({ id: videoMaterialId, audioUrl: url });
-                          toast.success('上傳成功，已開始辨識！');
-                          setTranscriptStatus('processing');
-                          setTimeout(() => refetchVideo(), 5000);
+                          const srtContent = await file.text();
+                          const result = await parseSrtMutation.mutateAsync({ id: videoMaterialId, srtContent });
+                          toast.success(`SRT 解析成功！共 ${result.lineCount} 行逐字稿`);
+                          setTranscriptStatus('done');
+                          setTranscriptInput(result.transcript);
+                          refetchVideo();
                         } catch (err: any) {
-                          toast.error(err.message || '上傳失敗');
-                          setUploadedAudioName('');
+                          toast.error(err.message || 'SRT 解析失敗');
                         } finally {
-                          setIsUploadingAudio(false);
                           e.target.value = '';
                         }
                       }}
                     />
-                    <Button size="sm" variant="outline" asChild disabled={isUploadingAudio || transcriptStatus === 'processing'}>
-                      <span>
-                        {isUploadingAudio ? '上傳中...' : '選擇音訊檔'}
-                      </span>
+                    <Button size="sm" variant="outline" asChild disabled={parseSrtMutation.isPending || transcriptStatus === 'processing'}>
+                      <span>{parseSrtMutation.isPending ? '解析中...' : '選擇 SRT 檔案'}</span>
                     </Button>
                   </label>
-                  {uploadedAudioName && (
-                    <span className="text-xs text-muted-foreground truncate max-w-[180px]">{uploadedAudioName}</span>
-                  )}
+                </div>
+                {/* 方案 B：上傳音訊檔送 Whisper */}
+                <div>
+                  <p className="text-xs text-muted-foreground mb-1">🎤 <strong>方案 B：上傳音訊檔</strong>（MP3 / M4A / WAV，最大 200MB）</p>
+                  <p className="text-xs text-muted-foreground mb-2">自行下載音訊後上傳，系統用 Whisper AI 辨識逐字稿。</p>
+                  <div className="flex items-center gap-2">
+                    <label className="cursor-pointer">
+                      <input
+                        type="file"
+                        accept="audio/mpeg,audio/mp4,audio/wav,audio/x-m4a,audio/*"
+                        className="hidden"
+                        disabled={isUploadingAudio || transcriptStatus === 'processing'}
+                        onChange={async (e) => {
+                          const file = e.target.files?.[0];
+                          if (!file || !videoMaterialId) return;
+                          if (file.size > 200 * 1024 * 1024) { toast.error('檔案超過 200MB 限制'); return; }
+                          setIsUploadingAudio(true);
+                          setUploadedAudioName(file.name);
+                          try {
+                            const formData = new FormData();
+                            formData.append('file', file);
+                            const res = await fetch('/api/upload-audio', { method: 'POST', body: formData });
+                            if (!res.ok) throw new Error('上傳失敗');
+                            const { url } = await res.json();
+                            await transcribeFromUploadMutation.mutateAsync({ id: videoMaterialId, audioUrl: url });
+                            toast.success('上傳成功，已開始 Whisper 辨識！');
+                            setTranscriptStatus('processing');
+                            setTimeout(() => refetchVideo(), 5000);
+                          } catch (err: any) {
+                            toast.error(err.message || '上傳失敗');
+                            setUploadedAudioName('');
+                          } finally {
+                            setIsUploadingAudio(false);
+                            e.target.value = '';
+                          }
+                        }}
+                      />
+                      <Button size="sm" variant="outline" asChild disabled={isUploadingAudio || transcriptStatus === 'processing'}>
+                        <span>{isUploadingAudio ? '上傳中...' : '選擇音訊檔'}</span>
+                      </Button>
+                    </label>
+                    {uploadedAudioName && (
+                      <span className="text-xs text-muted-foreground truncate max-w-[180px]">{uploadedAudioName}</span>
+                    )}
+                  </div>
                 </div>
               </div>
               <Textarea

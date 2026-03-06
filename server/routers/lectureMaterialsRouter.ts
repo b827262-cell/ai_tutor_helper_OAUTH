@@ -1040,6 +1040,73 @@ export const teacherMaterialRouter = router({
       return { success: true };
     }),
 
+  // 解析 SRT 字幕檔並儲存為逐字稿
+  parseSrt: protectedProcedure
+    .input(z.object({
+      id: z.number(),
+      srtContent: z.string(), // SRT 檔案內容
+    }))
+    .mutation(async ({ input, ctx }) => {
+      if (ctx.user.role !== 'admin') {
+        throw new TRPCError({ code: 'FORBIDDEN', message: '只有管理員可以上傳字幕' });
+      }
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+
+      // 解析 SRT 格式
+      // SRT 格式：
+      // 1
+      // 00:00:01,000 --> 00:00:04,000
+      // 內容文字
+      //
+      // 2
+      // ...
+      const parseSrtContent = (srt: string): string => {
+        const blocks = srt.trim().split(/\n\s*\n/);
+        const lines: string[] = [];
+        for (const block of blocks) {
+          const blockLines = block.trim().split('\n');
+          if (blockLines.length < 3) continue;
+          // 第一行：序號（跳過）
+          // 第二行：時間範圍
+          const timeLine = blockLines[1];
+          const timeMatch = timeLine.match(/(\d{2}):(\d{2}):(\d{2})[,.]\d+/);
+          if (!timeMatch) continue;
+          const hours = parseInt(timeMatch[1]);
+          const minutes = parseInt(timeMatch[2]);
+          const seconds = parseInt(timeMatch[3]);
+          const totalSeconds = hours * 3600 + minutes * 60 + seconds;
+          const hh = Math.floor(totalSeconds / 3600).toString().padStart(2, '0');
+          const mm = Math.floor((totalSeconds % 3600) / 60).toString().padStart(2, '0');
+          const ss = (totalSeconds % 60).toString().padStart(2, '0');
+          const timestamp = `[${hh}:${mm}:${ss}]`;
+          // 第三行之後：內容文字（可能多行）
+          const text = blockLines.slice(2).join(' ').trim()
+            .replace(/<[^>]+>/g, '') // 移除 HTML 標籤（如 <i>, <b>）
+            .replace(/\{[^}]+\}/g, ''); // 移除 \{\\an8\} 等樣式標記
+          if (text) {
+            lines.push(`${timestamp} ${text}`);
+          }
+        }
+        return lines.join('\n');
+      };
+
+      const transcript = parseSrtContent(input.srtContent);
+      if (!transcript) {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: 'SRT 檔案格式错誤或內容為空' });
+      }
+
+      await db.update(teacherMaterials)
+        .set({ 
+          transcript, 
+          transcriptStatus: 'done',
+          transcriptProgress: `SRT 字幕上傳（${transcript.split('\n').length} 行）`
+        })
+        .where(eq(teacherMaterials.id, input.id));
+
+      return { success: true, lineCount: transcript.split('\n').length, transcript };
+    }),
+
   // AI 生成影片摘要
   generateVideoSummary: protectedProcedure
     .input(z.object({ id: z.number() }))
