@@ -10,7 +10,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
-import { Plus, Pencil, Trash2, Upload, FileText, Eye, Sparkles } from "lucide-react";
+import { Plus, Pencil, Trash2, Upload, FileText, Eye, Sparkles, Video } from "lucide-react";
 import { useLocation } from "wouter";
 import { Checkbox } from "@/components/ui/checkbox";
 
@@ -762,6 +762,15 @@ function MaterialsTab() {
                       disabled={generateFAQsMutation.isPending}
                     >
                       <Sparkles className="h-4 w-4" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => handleOpenVideoDialog(material)}
+                      title="影片管理"
+                      className={material.videoUrl ? 'text-blue-500' : ''}
+                    >
+                      <Video className="h-4 w-4" />
                     </Button>
                     <Button variant="ghost" size="sm" onClick={() => handleDelete(material.id)}>
                       <Trash2 className="h-4 w-4" />
