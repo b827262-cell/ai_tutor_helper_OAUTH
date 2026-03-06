@@ -198,6 +198,8 @@ export default function TeacherLearningZone() {
   const [videoCurrentTime, setVideoCurrentTime] = useState(0);
   const [ytCurrentSec, setYtCurrentSec] = useState(0); // YouTube 實際播放秒數（輪詢）
   const [showSubtitles, setShowSubtitles] = useState(true); // 是否顯示字幕
+  // 版面切換模式：1=3:7（影片小）, 2=5:5（各半）, 3=影+字（影片大+字幕）, 4=全螢幕, 5=純對話
+  const [layoutMode, setLayoutMode] = useState<1|2|3|4|5>(1);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const subtitleRef = useRef<HTMLDivElement>(null);
   // 左側欄 Tab state（QA / AI摘要）
@@ -294,26 +296,40 @@ export default function TeacherLearningZone() {
     return () => { window.removeEventListener('mousemove', onMouseMove); window.removeEventListener('mouseup', onMouseUp); };
   }, []);
 
-  // 輪詢 YouTube iframe 取得當前播放時間（每 2 秒）
+  // 輪詢 YouTube iframe 取得當前播放時間（每 1 秒）
   useEffect(() => {
     if (!showVideoPanel) return;
     const handler = (event: MessageEvent) => {
-      if (event.origin !== 'https://www.youtube.com') return;
+      // YouTube 可能從不同 origin 回傳，不限制 origin
       try {
         const data = JSON.parse(event.data);
+        // infoDelivery 事件包含 currentTime
         if (data.event === 'infoDelivery' && data.info?.currentTime != null) {
           setYtCurrentSec(Math.floor(data.info.currentTime));
+        }
+        // onStateChange 事件：播放中才更新
+        if (data.event === 'onStateChange' && data.info === 1) {
+          // 播放中，確保 listening 已啟動
         }
       } catch {}
     };
     window.addEventListener('message', handler);
-    // 每 2 秒向 iframe 請求當前時間
+    // 每 1 秒向 iframe 請求當前時間（使用 listening + getCurrentTime）
+    const startListening = () => {
+      if (iframeRef.current?.contentWindow) {
+        // 先發送 listening 事件啟動 postMessage 回傳
+        iframeRef.current.contentWindow.postMessage(JSON.stringify({ event: 'listening' }), '*');
+      }
+    };
+    startListening();
     const timer = setInterval(() => {
       if (iframeRef.current?.contentWindow) {
-        iframeRef.current.contentWindow.postMessage(JSON.stringify({ event: 'listening' }), '*');
-        iframeRef.current.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'getVideoData', args: '' }), '*');
+        // getCurrentTime 命令讓 YouTube 回傳 infoDelivery 事件
+        iframeRef.current.contentWindow.postMessage(
+          JSON.stringify({ event: 'command', func: 'getCurrentTime', args: [] }), '*'
+        );
       }
-    }, 2000);
+    }, 1000);
     return () => {
       window.removeEventListener('message', handler);
       clearInterval(timer);
@@ -910,19 +926,46 @@ export default function TeacherLearningZone() {
           {/* 影片播放器面板（可折疊） */}
           {showVideoPanel && activeVideoData && (
             <div className="border-b bg-gray-900 text-white flex-shrink-0">
-              <div className="flex items-center justify-between px-4 py-2">
-                <span className="text-sm font-medium flex items-center gap-2">
+              <div className="flex items-center justify-between px-3 py-1.5">
+                <span className="text-sm font-medium flex items-center gap-2 truncate max-w-[200px]">
                   🎬 {activeVideoData.title || '影片課程'}
                 </span>
-                <button
-                  className="text-gray-400 hover:text-white text-xs"
-                  onClick={() => setShowVideoPanel(false)}
-                >收起 ▲</button>
+                {/* 版面切換按鈕 */}
+                <div className="flex items-center gap-1">
+                  {([1,2,3,4,5] as const).map((mode) => {
+                    const labels: Record<number, string> = { 1: '3:7', 2: '5:5', 3: '影+字', 4: '全螢幕', 5: '純對話' };
+                    const hints: Record<number, string> = { 1: '邊上課邊對話', 2: '影片與對話各半', 3: '影片加字幕為主', 4: '影片全螢幕（截圖用）', 5: '純對話模式' };
+                    return (
+                      <button
+                        key={mode}
+                        title={hints[mode]}
+                        className={`text-xs px-2 py-0.5 rounded transition-colors ${
+                          layoutMode === mode
+                            ? 'bg-blue-600 text-white'
+                            : 'text-gray-400 hover:text-white hover:bg-gray-700'
+                        }`}
+                        onClick={() => setLayoutMode(mode)}
+                      >{labels[mode]}</button>
+                    );
+                  })}
+                  <button
+                    className="text-gray-400 hover:text-white text-xs ml-1 px-2 py-0.5 rounded hover:bg-gray-700"
+                    onClick={() => setShowVideoPanel(false)}
+                  >收起 ▲</button>
+                </div>
               </div>
               {/* 影片面板：左側影片+字幕 */}
               <div ref={dragContainerRef} className="flex" style={{ position: 'relative' }}>
-                {/* 左側： YouTube 播放器 + 字幕 */}
-                <div className="flex-shrink-0 flex flex-col" style={{ width: `${splitPercent}%` }}>
+                {/* 左側： YouTube 播放器 + 字幕（根據 layoutMode 調整寬度） */}
+                {/* layoutMode 5=純對話時不顯示影片欄 */}
+                <div className="flex-shrink-0 flex flex-col" style={{
+                  width: layoutMode === 5 ? '0%' :
+                         layoutMode === 4 ? '100%' :
+                         layoutMode === 3 ? '65%' :
+                         layoutMode === 2 ? '50%' : '35%',
+                  overflow: layoutMode === 5 ? 'hidden' : undefined,
+                  display: layoutMode === 5 ? 'none' : undefined,
+                }}>
                   {(() => {
                     const videoId = getYouTubeVideoId(activeVideoData.videoUrl || '');
                     return videoId ? (
@@ -946,8 +989,8 @@ export default function TeacherLearningZone() {
                       </div>
                     );
                   })()}
-                  {/* 同步字幕區塊 */}
-                  {parsedTranscriptLines.length > 0 && (
+                  {/* 同步字幕區塊（全螢幕模式不顯示） */}
+                  {parsedTranscriptLines.length > 0 && layoutMode !== 4 && (
                     <div className="bg-gray-900 border-t border-gray-700" style={{ width: '100%' }}>
                       <div className="flex items-center justify-between px-2 py-1">
                         <span className="text-xs text-gray-400">📝 字幕</span>
@@ -1071,62 +1114,7 @@ export default function TeacherLearningZone() {
                     </div>
                   )}
                 </div>
-                {/* 拖拉分割線 */}
-                <div
-                  className="flex-shrink-0 cursor-col-resize bg-gray-700 hover:bg-blue-500 transition-colors"
-                  style={{ width: '4px' }}
-                  onMouseDown={(e) => {
-                    e.preventDefault();
-                    isDraggingRef.current = true;
-                    document.body.style.cursor = 'col-resize';
-                    document.body.style.userSelect = 'none';
-                  }}
-                />
-                {/* 右側： AI 對話區（空白占位） */}
-                <div className="flex-1 overflow-y-auto px-3 py-2" style={{ maxHeight: '420px', display: 'none' }}>
-                  {parsedSummary?.summaries && parsedSummary.summaries.length > 0 ? (
-                    <div className="space-y-2">
-                      <p className="text-xs text-gray-400 mb-2">點擊時間點可跳轉影片，點擊摘要可帶入對話框</p>
-                      {parsedSummary.summaries.map((s: any, i: number) => (
-                        <div key={i} className="bg-gray-800 rounded p-2 hover:bg-gray-700 cursor-pointer"
-                          onClick={() => {
-                            // 跳轉影片到指定時間
-                            const secs = timestampToSeconds(s.timestamp);
-                            seekToTime(secs);
-                          }}
-                        >
-                          <div className="flex gap-2 items-start">
-                            <button
-                              className="text-blue-400 text-xs font-mono shrink-0 hover:text-blue-300 underline"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                const secs = timestampToSeconds(s.timestamp);
-                                seekToTime(secs);
-                              }}
-                            >{s.timestamp}</button>
-                            <div className="flex-1">
-                              <p className="text-xs font-medium text-white">{s.title}</p>
-                              <p className="text-xs text-gray-400 mt-0.5">{s.content}</p>
-                            </div>
-                            <button
-                              className="text-gray-500 hover:text-blue-300 text-xs shrink-0"
-                              title="帶入對話框"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setMessage(`關於影片 ${s.timestamp} 「${s.title}」：${s.content}`);
-                              }}
-                            >✉️</button>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <div className="flex flex-col items-center justify-center h-full text-gray-500">
-                      <p className="text-xs">尚未生成摘要</p>
-                      <p className="text-xs mt-1">請到後台講義管理 → 影片管理觸發 Whisper 辨識後生成</p>
-                    </div>
-                  )}
-                </div>
+
               </div>
             </div>
           )}
@@ -1141,8 +1129,8 @@ export default function TeacherLearningZone() {
             </div>
           )}
 
-          {/* 對話區標題列（含清除按鈕） */}
-          <div className="border-b px-4 py-2 flex items-center justify-between bg-white">
+          {/* 對話區標題列（含清除按鈕）—全螢幕模式時隱藏 */}
+          <div className="border-b px-4 py-2 flex items-center justify-between bg-white" style={{ display: layoutMode === 4 ? 'none' : undefined }}>
             <span className="text-sm font-medium text-gray-700 flex items-center gap-1.5">
               <MessageSquare className="h-4 w-4 text-blue-600" />
               對話記錄

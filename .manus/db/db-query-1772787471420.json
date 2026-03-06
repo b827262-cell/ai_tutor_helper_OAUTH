@@ -1,0 +1,22 @@
+{
+  "query": "SELECT id, name FROM lecture_teachers WHERE name LIKE '%聰富%' OR name LIKE '%陳%'; SELECT COUNT(*) as count, lecture_teacher_id FROM material_conversations GROUP BY lecture_teacher_id ORDER BY count DESC LIMIT 10;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, name FROM lecture_teachers WHERE name LIKE '%聰富%' OR name LIKE '%陳%'; SELECT COUNT(*) as count, lecture_teacher_id FROM material_conversations GROUP BY lecture_teacher_id ORDER BY count DESC LIMIT 10;",
+  "rows": [
+    {
+      "id": "30001",
+      "name": "陳聰富"
+    },
+    {
+      "id": "count",
+      "name": "lecture_teacher_id"
+    },
+    {
+      "id": "15",
+      "name": "1"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tname\n30001\t陳聰富\ncount\tlecture_teacher_id\n15\t1\n",
+  "stderr": "",
+  "execution_time_ms": 1816
+}

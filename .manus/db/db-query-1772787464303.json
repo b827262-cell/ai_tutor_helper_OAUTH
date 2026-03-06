@@ -1,0 +1,90 @@
+{
+  "query": "SELECT mc.id, mc.user_id, mc.lecture_teacher_id, lt.name as teacherName, mc.question, mc.created_at FROM material_conversations mc LEFT JOIN lecture_teachers lt ON mc.lecture_teacher_id = lt.id ORDER BY mc.created_at DESC LIMIT 10;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT mc.id, mc.user_id, mc.lecture_teacher_id, lt.name as teacherName, mc.question, mc.created_at FROM material_conversations mc LEFT JOIN lecture_teachers lt ON mc.lecture_teacher_id = lt.id ORDER BY mc.created_at DESC LIMIT 10;",
+  "rows": [
+    {
+      "id": "22",
+      "user_id": "1",
+      "lecture_teacher_id": "1",
+      "teacherName": "蘇威泰",
+      "question": "相關概念（針對剛才說明的內容：「好的，蘇老師的學生您好！  讓我根據講義內容，用一個具體的案例來解釋其中的重要概念。  **案例：一家新開的「手作咖啡店」**  想像一下，小明開了一家充滿文藝...」）",
+      "created_at": "2026-02-28 01:11:18"
+    },
+    {
+      "id": "21",
+      "user_id": "1",
+      "lecture_teacher_id": "1",
+      "teacherName": "蘇威泰",
+      "question": "舉個實例（針對剛才說明的內容：「好，我們來看看什麼是管理。根據現代管理學之父 Peter Drucker 的定義，管理是一種活動 (activity)，它為組織提供指導、領導權，並且決定如何有...」）",
+      "created_at": "2026-02-28 01:10:53"
+    },
+    {
+      "id": "20",
+      "user_id": "1",
+      "lecture_teacher_id": "1",
+      "teacherName": "蘇威泰",
+      "question": "相關概念（針對剛才說明的內容：「各位同學大家好，我是蘇威泰老師的AI助教。今天我們要一起來深入探討老師講義中一些非常核心的概念。我會引導大家思考，幫助大家更透徹地理解這些知識點的內涵與重要性。...」）",
+      "created_at": "2026-02-28 00:44:14"
+    },
+    {
+      "id": "19",
+      "user_id": "1",
+      "lecture_teacher_id": "1",
+      "teacherName": "蘇威泰",
+      "question": "深入解釋（針對剛才說明的內容：「好的，身為蘇威泰老師的 AI 助教，我將從講義內容中挑選一個重要概念，並用一個生動的實際案例來為您說明。  ---  **選擇的概念：** 【來源 4】Port...」）",
+      "created_at": "2026-02-28 00:43:58"
+    },
+    {
+      "id": "18",
+      "user_id": "1",
+      "lecture_teacher_id": "1",
+      "teacherName": "蘇威泰",
+      "question": "舉個實例（針對剛才說明的內容：「OK好，我們來看看生產管理。什麼叫生產管理呢？它最核心的任務就是將各種投入轉換為產品或服務。那它主要處理哪些投入呢？我們來舉個例子，它包含了原料、人力、設備、技...」）",
+      "created_at": "2026-02-28 00:43:39"
+    },
+    {
+      "id": "17",
+      "user_id": "1",
+      "lecture_teacher_id": "1",
+      "teacherName": "蘇威泰",
+      "question": "來個小測驗（針對剛才說明的內容：「OK好，我們來看看生產管理。什麼叫生產管理呢？它最核心的任務就是將各種投入轉換為產品或服務。那它主要處理哪些投入呢？我們來舉個例子，它包含了原料、人力、設備、技...」）",
+      "created_at": "2026-02-28 00:43:09"
+    },
+    {
+      "id": "16",
+      "user_id": "1",
+      "lecture_teacher_id": "1",
+      "teacherName": "蘇威泰",
+      "question": "舉個實例",
+      "created_at": "2026-02-28 00:19:56"
+    },
+    {
+      "id": "15",
+      "user_id": "1",
+      "lecture_teacher_id": "1",
+      "teacherName": "蘇威泰",
+      "question": "管理學說到唱歌也是一種管理",
+      "created_at": "2026-02-27 23:42:27"
+    },
+    {
+      "id": "14",
+      "user_id": "1",
+      "lecture_teacher_id": "1",
+      "teacherName": "蘇威泰",
+      "question": "你會唱歌嗎",
+      "created_at": "2026-02-27 23:41:57"
+    },
+    {
+      "id": "13",
+      "user_id": "1",
+      "lecture_teacher_id": "1",
+      "teacherName": "蘇威泰",
+      "question": "你會唱歌嗎?",
+      "created_at": "2026-02-27 23:34:27"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tuser_id\tlecture_teacher_id\tteacherName\tquestion\tcreated_at\n22\t1\t1\t蘇威泰\t相關概念（針對剛才說明的內容：「好的，蘇老師的學生您好！  讓我根據講義內容，用一個具體的案例來解釋其中的重要概念。  **案例：一家新開的「手作咖啡店」**  想像一下，小明開了一家充滿文藝...」）\t2026-02-28 01:11:18\n21\t1\t1\t蘇威泰\t舉個實例（針對剛才說明的內容：「好，我們來看看什麼是管理。根據現代管理學之父 Peter Drucker 的定義，管理是一種活動 (activity)，它為組織提供指導、領導權，並且決定如何有...」）\t2026-02-28 01:10:53\n20\t1\t1\t蘇威泰\t相關概念（針對剛才說明的內容：「各位同學大家好，我是蘇威泰老師的AI助教。今天我們要一起來深入探討老師講義中一些非常核心的概念。我會引導大家思考，幫助大家更透徹地理解這些知識點的內涵與重要性。...」）\t2026-02-28 00:44:14\n19\t1\t1\t蘇威泰\t深入解釋（針對剛才說明的內容：「好的，身為蘇威泰老師的 AI 助教，我將從講義內容中挑選一個重要概念，並用一個生動的實際案例來為您說明。  ---  **選擇的概念：** 【來源 4】Port...」）\t2026-02-28 00:43:58\n18\t1\t1\t蘇威泰\t舉個實例（針對剛才說明的內容：「OK好，我們來看看生產管理。什麼叫生產管理呢？它最核心的任務就是將各種投入轉換為產品或服務。那它主要處理哪些投入呢？我們來舉個例子，它包含了原料、人力、設備、技...」）\t2026-02-28 00:43:39\n17\t1\t1\t蘇威泰\t來個小測驗（針對剛才說明的內容：「OK好，我們來看看生產管理。什麼叫生產管理呢？它最核心的任務就是將各種投入轉換為產品或服務。那它主要處理哪些投入呢？我們來舉個例子，它包含了原料、人力、設備、技...」）\t2026-02-28 00:43:09\n16\t1\t1\t蘇威泰\t舉個實例\t2026-02-28 00:19:56\n15\t1\t1\t蘇威泰\t管理學說到唱歌也是一種管理\t2026-02-27 23:42:27\n14\t1\t1\t蘇威泰\t你會唱歌嗎\t2026-02-27 23:41:57\n13\t1\t1\t蘇威泰\t你會唱歌嗎?\t2026-02-27 23:34:27\n",
+  "stderr": "",
+  "execution_time_ms": 1591
+}
