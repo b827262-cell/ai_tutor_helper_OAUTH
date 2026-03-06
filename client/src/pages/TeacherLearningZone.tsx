@@ -452,10 +452,22 @@ export default function TeacherLearningZone() {
       const el = subtitleRef.current.querySelector(`[data-idx="${currentSubtitleIndex}"]`) as HTMLElement;
       if (el) {
         const container = subtitleRef.current;
-        // 把高亮行捲到字幕區頂部再往下一行的位置（往上一格）
-        // 讓當前行顯示在頂部，用戶可以看到下面即將出現的字幕
-        const lineHeight = el.offsetHeight;
-        container.scrollTop = el.offsetTop - lineHeight;
+        const containerScrollTop = container.scrollTop;
+        const containerHeight = container.clientHeight;
+        const elTop = el.offsetTop;
+        const elBottom = elTop + el.offsetHeight;
+        const visibleBottom = containerScrollTop + containerHeight;
+
+        // KTV 效果：高亮行在可見區內不捲動
+        // 只有高亮行超出可見區底部時，才往下推一行
+        if (elBottom > visibleBottom) {
+          container.scrollTop = containerScrollTop + el.offsetHeight;
+        }
+        // 高亮行在可見區上方時（例如用戶向上捲動後時間點跟上），捲回可見區
+        else if (elTop < containerScrollTop) {
+          container.scrollTop = elTop;
+        }
+        // 其餘情況（高亮行在可見區內）：不捲動
       }
     }
   }, [currentSubtitleIndex]);
@@ -665,7 +677,7 @@ export default function TeacherLearningZone() {
             <BookOpen className="h-6 w-6 text-blue-600" />
             {subjectName}({teacher.name}) - 學習專區
           </h1>
-          <Link href="/student/learning-materials">
+          <Link href={`/teacher-material-learning/${teacherId}`}>
             <Button variant="outline" size="sm" className="flex items-center gap-2">
               <ArrowLeft className="h-4 w-4" />
               回教材QA專區
