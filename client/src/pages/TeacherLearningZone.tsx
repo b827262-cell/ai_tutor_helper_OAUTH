@@ -1032,7 +1032,7 @@ export default function TeacherLearningZone() {
               style={{
                 width: layoutMode === 5 ? '0%' :
                        layoutMode === 4 ? '100%' :
-                       layoutMode === 3 ? '65%' :
+                       layoutMode === 3 ? '70%' :
                        layoutMode === 2 ? '50%' : '35%',
                 display: layoutMode === 5 ? 'none' : undefined,
                 overflow: 'hidden',
@@ -1047,9 +1047,9 @@ export default function TeacherLearningZone() {
               </div>
               {/* 第二行：版面切換按鈕 */}
               <div className="flex items-center gap-1 px-3 pb-1.5">
-                {([1,2,3,4,5] as const).map((mode) => {
-                  const labels: Record<number, string> = { 1: '3:7', 2: '5:5', 3: '影+字', 4: '全螢幕', 5: '純對話' };
-                  const hints: Record<number, string> = { 1: '邊上課邊對話', 2: '影片與對話各半', 3: '影片加字幕為主', 4: '影片全螢幕（截圖用）', 5: '純對話模式' };
+                {([1,2,3,4] as const).map((mode) => {
+                  const labels: Record<number, string> = { 1: '3:7', 2: '5:5', 3: '影+字', 4: '全螢幕' };
+                  const hints: Record<number, string> = { 1: '邊上課邊對話', 2: '影片與對話各半', 3: '影片加字幕為主 (7:3)', 4: '影片全螢幕（截圖用）' };
                   return (
                     <button
                       key={mode}
@@ -1089,15 +1089,10 @@ export default function TeacherLearningZone() {
                   {/* 同步字幕區塊（全螢幕模式不顯示） */}
                   {parsedTranscriptLines.length > 0 && layoutMode !== 4 && (
                     <div className="bg-gray-900 border-t border-gray-700" style={{ width: '100%' }}>
-                      <div className="flex items-center justify-between px-2 py-1">
+                      <div className="flex items-center px-2 py-1">
                         <span className="text-xs text-gray-400">📝 字幕</span>
-                        <button
-                          className="text-xs text-gray-500 hover:text-gray-300"
-                          onClick={() => setShowSubtitles(v => !v)}
-                        >{showSubtitles ? '收起' : '展開'}</button>
                       </div>
-                      {showSubtitles && (
-                        <div className="px-3 pb-3">
+                      <div className="px-3 pb-3">
                           {(() => {
                             const line = parsedTranscriptLines[currentSubtitleIndex];
                             if (!line) return (
@@ -1185,8 +1180,7 @@ export default function TeacherLearningZone() {
                             );
                           })()}
                         </div>
-                      )}
-                    </div>
+                      </div>
                   )}
                 </div>
               </div>
