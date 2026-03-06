@@ -448,25 +448,51 @@ export default function TeacherLearningZone() {
     }
   }, [parsedTranscriptLines]);
 
-  // 字幕自動捲動：只在高亮行切換時觸發
-  // 規則：不管用戶有沒有手動拉動，高亮切換時強制把高亮行捲到字幕區最下方
+  // 字幕捲軸邏輯：
+  // 1. 正常播放：高亮在可見區內不動；高亮到達最底行時，容器往上推一行（KTV）
+  // 2. 用戶手動拉動後放開：將高亮行捲回最頂端，繼續 KTV 效果
   const prevSubtitleIndexRef = useRef<number>(-1);
+  // 用戶是否正在手動拉動（還沒放開）
+  const isUserDraggingRef = useRef<boolean>(false);
+  // 放開後需要重置回頂端的標記
+  const needResetToTopRef = useRef<boolean>(false);
+
   useEffect(() => {
     // 只有高亮行真的切換到新的一行時才觸發捲動
     if (currentSubtitleIndex === prevSubtitleIndexRef.current) return;
     prevSubtitleIndexRef.current = currentSubtitleIndex;
 
-    if (currentSubtitleIndex >= 0 && subtitleRef.current) {
-      const el = subtitleRef.current.querySelector(`[data-idx="${currentSubtitleIndex}"]`) as HTMLElement;
-      if (el) {
-        const container = subtitleRef.current;
-        const containerHeight = container.clientHeight;
-        const elTop = el.offsetTop;
-        const elHeight = el.offsetHeight;
-        // 強制把高亮行捲到字幕區最下方
-        // scrollTop = 高亮行底部 - 容器高度（讓高亮行剛好在最底部可見）
-        container.scrollTop = elTop + elHeight - containerHeight;
-      }
+    if (currentSubtitleIndex < 0 || !subtitleRef.current) return;
+    const container = subtitleRef.current;
+    const el = container.querySelector(`[data-idx="${currentSubtitleIndex}"]`) as HTMLElement;
+    if (!el) return;
+
+    const containerScrollTop = container.scrollTop;
+    const containerHeight = container.clientHeight;
+    const elTop = el.offsetTop;
+    const elBottom = elTop + el.offsetHeight;
+    const visibleBottom = containerScrollTop + containerHeight;
+
+    // 用戶手動拉動放開後：將高亮行捲回頂端
+    if (needResetToTopRef.current) {
+      needResetToTopRef.current = false;
+      container.scrollTop = elTop;
+      return;
+    }
+
+    // 正常 KTV 效果：高亮在可見區內不動
+    if (elBottom <= visibleBottom && elTop >= containerScrollTop) {
+      // 高亮在可見區內，不捲動
+      return;
+    }
+
+    // 高亮超出可見區底部：容器往上推一行（KTV 效果）
+    if (elBottom > visibleBottom) {
+      container.scrollTop = containerScrollTop + el.offsetHeight;
+    }
+    // 高亮在可見區上方（手動往上拉後時間點跟上）：捲回可見區頂端
+    else if (elTop < containerScrollTop) {
+      container.scrollTop = elTop;
     }
   }, [currentSubtitleIndex]);
 
@@ -1047,12 +1073,16 @@ export default function TeacherLearningZone() {
                           className="overflow-y-auto px-2 pb-2"
                           style={{ maxHeight: '130px' }}
                           onScroll={() => {
-                            // 用戶手動捲動時記錄（保留 ref 供未來擴充使用）
+                            // 用戶手動捲動時：標記正在拉動
+                            isUserDraggingRef.current = true;
                             userScrollingRef.current = true;
                             if (scrollPauseTimerRef.current) clearTimeout(scrollPauseTimerRef.current);
+                            // 停止捲動超過 1 秒，視為放開，設定需要重置標記
                             scrollPauseTimerRef.current = setTimeout(() => {
+                              isUserDraggingRef.current = false;
                               userScrollingRef.current = false;
-                            }, 500);
+                              needResetToTopRef.current = true;
+                            }, 1000);
                           }}
                         >
                           {parsedTranscriptLines.map((line, i) => {
