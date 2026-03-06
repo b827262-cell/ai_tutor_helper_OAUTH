@@ -897,6 +897,131 @@ export const teacherMaterialRouter = router({
       return { success: true, message: '已開始辨識，請稍候查看進度' };
     }),
 
+  // 手動上傳音訊檔後送 Whisper 辨識
+  transcribeFromUpload: protectedProcedure
+    .input(z.object({
+      id: z.number(),
+      audioUrl: z.string(), // S3 上的音訊檔 URL
+    }))
+    .mutation(async ({ input, ctx }) => {
+      if (ctx.user.role !== 'admin') {
+        throw new TRPCError({ code: 'FORBIDDEN', message: '只有管理員可以辨識音訊' });
+      }
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+      
+      const [material] = await db
+        .select({ id: teacherMaterials.id })
+        .from(teacherMaterials)
+        .where(eq(teacherMaterials.id, input.id))
+        .limit(1);
+      
+      if (!material) throw new TRPCError({ code: 'NOT_FOUND', message: '講義不存在' });
+      
+      // 標記為處理中
+      await db.update(teacherMaterials)
+        .set({ transcriptStatus: 'processing', transcriptProgress: '準備辨識...' })
+        .where(eq(teacherMaterials.id, input.id));
+      
+      // 異步處理
+      (async () => {
+        const { execSync } = await import('child_process');
+        const { storagePut } = await import('../storage');
+        const fs = await import('fs');
+        const path = await import('path');
+        const os = await import('os');
+        const { transcribeAudio } = await import('../_core/voiceTranscription');
+        
+        const tmpDir = os.tmpdir();
+        const sessionId = `upload_${input.id}_${Date.now()}`;
+        
+        try {
+          // 取得音訊總時長
+          await db.update(teacherMaterials)
+            .set({ transcriptProgress: '分析音訊長度...' })
+            .where(eq(teacherMaterials.id, input.id));
+          
+          const durationOutput = execSync(
+            `ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 "${input.audioUrl}"`,
+            { timeout: 60000, stdio: 'pipe' }
+          ).toString().trim();
+          const totalDuration = parseFloat(durationOutput) || 0;
+          
+          const SEGMENT_DURATION = 600;
+          const totalSegments = Math.ceil(totalDuration / SEGMENT_DURATION) || 1;
+          
+          await db.update(teacherMaterials)
+            .set({ transcriptProgress: `0/${totalSegments}` })
+            .where(eq(teacherMaterials.id, input.id));
+          
+          const segmentPaths: string[] = [];
+          for (let i = 0; i < totalSegments; i++) {
+            const startSec = i * SEGMENT_DURATION;
+            const segPath = path.join(tmpDir, `seg_${sessionId}_${i}.mp3`);
+            execSync(
+              `ffmpeg -y -ss ${startSec} -i "${input.audioUrl}" -t ${SEGMENT_DURATION} -acodec libmp3lame -q:a 7 -ar 16000 -ac 1 "${segPath}" 2>/dev/null`,
+              { timeout: 180000, stdio: 'pipe' }
+            );
+            segmentPaths.push(segPath);
+          }
+          
+          const allLines: string[] = [];
+          for (let i = 0; i < segmentPaths.length; i++) {
+            const segPath = segmentPaths[i];
+            const segOffset = i * SEGMENT_DURATION;
+            
+            await db.update(teacherMaterials)
+              .set({ transcriptProgress: `${i + 1}/${totalSegments}` })
+              .where(eq(teacherMaterials.id, input.id));
+            
+            const segBuffer = fs.readFileSync(segPath);
+            const { url: segS3Url } = await storagePut(
+              `transcripts/seg_${sessionId}_${i}.mp3`,
+              segBuffer,
+              'audio/mpeg'
+            );
+            try { fs.unlinkSync(segPath); } catch {}
+            
+            const result = await transcribeAudio({ audioUrl: segS3Url, language: 'zh' });
+            
+            if (result.segments && result.segments.length > 0) {
+              for (const seg of result.segments) {
+                const absStart = (seg.start || 0) + segOffset;
+                const h = Math.floor(absStart / 3600);
+                const m = Math.floor((absStart % 3600) / 60);
+                const s = Math.floor(absStart % 60);
+                const timeStr = `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+                allLines.push(`[${timeStr}] ${seg.text.trim()}`);
+              }
+            } else if (result.text) {
+              const h = Math.floor(segOffset / 3600);
+              const m = Math.floor((segOffset % 3600) / 60);
+              const s = Math.floor(segOffset % 60);
+              const timeStr = `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+              allLines.push(`[${timeStr}] ${result.text.trim()}`);
+            }
+          }
+          
+          const transcriptText = allLines.join('\n');
+          await db.update(teacherMaterials)
+            .set({ 
+              transcript: transcriptText,
+              transcriptStatus: 'done',
+              transcriptProgress: `完成 ${totalSegments}/${totalSegments}`,
+            })
+            .where(eq(teacherMaterials.id, input.id));
+            
+        } catch (err: any) {
+          console.error('[transcribeFromUpload] 辨識失敗:', err.message);
+          await db.update(teacherMaterials)
+            .set({ transcriptStatus: 'error', transcriptProgress: `失敗: ${err.message?.slice(0, 80)}` })
+            .where(eq(teacherMaterials.id, input.id));
+        }
+      })();
+      
+      return { success: true, message: '已開始辨識，請稍候查看進度' };
+    }),
+
   // 儲存修改後的逐字稿
   updateTranscript: protectedProcedure
     .input(z.object({

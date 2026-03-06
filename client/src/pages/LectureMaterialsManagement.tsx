@@ -448,8 +448,12 @@ function MaterialsTab() {
   const [transcriptProgress, setTranscriptProgress] = useState<string>('');
   const [videoSummaryData, setVideoSummaryData] = useState<any>(null);
   
+  const [isUploadingAudio, setIsUploadingAudio] = useState(false);
+  const [uploadedAudioName, setUploadedAudioName] = useState('');
+
   const updateVideoMutation = trpc.teacherMaterials.updateVideo.useMutation();
   const transcribeVideoMutation = trpc.teacherMaterials.transcribeVideo.useMutation();
+  const transcribeFromUploadMutation = trpc.teacherMaterials.transcribeFromUpload.useMutation();
   const updateTranscriptMutation = trpc.teacherMaterials.updateTranscript.useMutation();
   const generateVideoSummaryMutation = trpc.teacherMaterials.generateVideoSummary.useMutation();
   
@@ -981,8 +985,57 @@ function MaterialsTab() {
                   }}
                   disabled={transcribeVideoMutation.isPending || transcriptStatus === 'processing' || !videoUrlInput}
                 >
-                  {transcriptStatus === 'processing' ? `辨識中${transcriptProgress ? ` ${transcriptProgress}` : '...'}` : '開始 Whisper 辨識'}
+                  {transcriptStatus === 'processing' ? `辨識中${transcriptProgress ? ` ${transcriptProgress}` : '...'}` : '從 YouTube 辨識'}
                 </Button>
+              </div>
+              {/* 手動上傳音訊備案 */}
+              <div className="border border-dashed rounded-md p-3 mb-3 bg-background">
+                <p className="text-xs font-medium text-muted-foreground mb-1">📎 備案：手動上傳音訊檔（MP3 / M4A / WAV，最大 200MB）</p>
+                <p className="text-xs text-muted-foreground mb-2">適用於 YouTube 有版權或隱私限制的影片，請自行下載音訊後上傳。</p>
+                <div className="flex items-center gap-2">
+                  <label className="cursor-pointer">
+                    <input
+                      type="file"
+                      accept="audio/mpeg,audio/mp4,audio/wav,audio/x-m4a,audio/*"
+                      className="hidden"
+                      disabled={isUploadingAudio || transcriptStatus === 'processing'}
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        if (!file || !videoMaterialId) return;
+                        if (file.size > 200 * 1024 * 1024) { toast.error('檔案超過 200MB 限制'); return; }
+                        setIsUploadingAudio(true);
+                        setUploadedAudioName(file.name);
+                        try {
+                          // 上傳到 S3
+                          const formData = new FormData();
+                          formData.append('file', file);
+                          const res = await fetch('/api/upload-audio', { method: 'POST', body: formData });
+                          if (!res.ok) throw new Error('上傳失敗');
+                          const { url } = await res.json();
+                          // 送 Whisper 辨識
+                          await transcribeFromUploadMutation.mutateAsync({ id: videoMaterialId, audioUrl: url });
+                          toast.success('上傳成功，已開始辨識！');
+                          setTranscriptStatus('processing');
+                          setTimeout(() => refetchVideo(), 5000);
+                        } catch (err: any) {
+                          toast.error(err.message || '上傳失敗');
+                          setUploadedAudioName('');
+                        } finally {
+                          setIsUploadingAudio(false);
+                          e.target.value = '';
+                        }
+                      }}
+                    />
+                    <Button size="sm" variant="outline" asChild disabled={isUploadingAudio || transcriptStatus === 'processing'}>
+                      <span>
+                        {isUploadingAudio ? '上傳中...' : '選擇音訊檔'}
+                      </span>
+                    </Button>
+                  </label>
+                  {uploadedAudioName && (
+                    <span className="text-xs text-muted-foreground truncate max-w-[180px]">{uploadedAudioName}</span>
+                  )}
+                </div>
               </div>
               <Textarea
                 placeholder="逐字稿將顯示在此，格式：[00:01:23] 文字...可直接編輯修正"

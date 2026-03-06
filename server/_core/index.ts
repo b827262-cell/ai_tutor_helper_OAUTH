@@ -15,6 +15,8 @@ import pdfProxyRouter from "../pdf-proxy";
 import guiApiRouter from "../guiApiRoutes";
 import { startDailyCreditsResetCron } from "../cron/dailyCreditsReset";
 import { handleExternalChat } from "../routers/apiKeyRouter";
+import multer from "multer";
+import { storagePut } from "../storage";
 
 function isPortAvailable(port: number): Promise<boolean> {
   return new Promise(resolve => {
@@ -55,6 +57,45 @@ async function startServer() {
   
   // External API endpoint (API Key 驗證，供第三方系統呼叫)
   app.post("/api/external/chat", handleExternalChat);
+
+  // 音訊檔上傳 API（上傳到 S3，供 Whisper 辨識使用）
+  const audioUpload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 200 * 1024 * 1024 }, // 200MB
+    fileFilter: (_req, file, cb) => {
+      const allowed = ['audio/mpeg', 'audio/mp4', 'audio/wav', 'audio/x-m4a', 'audio/ogg', 'audio/webm', 'audio/aac'];
+      if (allowed.includes(file.mimetype) || file.mimetype.startsWith('audio/')) {
+        cb(null, true);
+      } else {
+        cb(new Error('只支援音訊檔格式'));
+      }
+    }
+  });
+  app.post('/api/upload-audio', async (req, res) => {
+    const ctx = await createContext({ req, res, info: {} as any });
+    if (!ctx.user || ctx.user.role !== 'admin') {
+      res.status(401).json({ error: '未授權' });
+      return;
+    }
+    audioUpload.single('file')(req, res, async (err) => {
+      if (err) {
+        res.status(400).json({ error: err.message });
+        return;
+      }
+      if (!req.file) {
+        res.status(400).json({ error: '未收到檔案' });
+        return;
+      }
+      try {
+        const ext = req.file.originalname.split('.').pop() || 'mp3';
+        const key = `audio-uploads/${ctx.user!.id}_${Date.now()}.${ext}`;
+        const { url } = await storagePut(key, req.file.buffer, req.file.mimetype);
+        res.json({ url, key });
+      } catch (e: any) {
+        res.status(500).json({ error: e.message });
+      }
+    });
+  });
 
   // PDF proxy endpoint
   app.use("/api", pdfProxyRouter);
