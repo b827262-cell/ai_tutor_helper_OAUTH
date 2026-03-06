@@ -812,11 +812,11 @@ export default function TeacherLearningZone() {
         </div>
 
         {/* 右側：對話區 */}
-        <div className="flex-1 flex flex-col bg-white" style={{ position: 'sticky', top: 0, height: '100vh', overflow: 'hidden' }}>
+        <div className="flex-1 flex flex-col bg-white" style={{ position: 'sticky', top: 0, height: '100vh', overflow: 'hidden', minWidth: 0 }}>
 
           {/* 影片播放器面板（可折疊） */}
           {showVideoPanel && activeVideoData && (
-            <div className="border-b bg-gray-900 text-white">
+            <div className="border-b bg-gray-900 text-white flex-shrink-0">
               <div className="flex items-center justify-between px-4 py-2">
                 <span className="text-sm font-medium flex items-center gap-2">
                   🎬 {activeVideoData.title || '影片課程'}
@@ -826,32 +826,36 @@ export default function TeacherLearningZone() {
                   onClick={() => setShowVideoPanel(false)}
                 >收起 ▲</button>
               </div>
-              <div className="flex gap-0" style={{ maxHeight: '400px' }}>
-                {/* YouTube 播放器 + 字幕 */}
-                <div className="flex-shrink-0 flex flex-col" style={{ width: '480px' }}>
+              {/* 影片面板：左側影片+字幕，右側AI摘要 */}
+              <div className="flex gap-0">
+                {/* 左側：YouTube 播放器 + 字幕 */}
+                <div className="flex-shrink-0 flex flex-col" style={{ width: '55%' }}>
                   {(() => {
                     const videoId = getYouTubeVideoId(activeVideoData.videoUrl || '');
                     return videoId ? (
-                      <iframe
-                        ref={iframeRef}
-                        id="yt-player"
-                        width="480"
-                        height="270"
-                        src={`https://www.youtube.com/embed/${videoId}?enablejsapi=1&start=${videoCurrentTime}`}
-                        title="YouTube video player"
-                        frameBorder="0"
-                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                        allowFullScreen
-                      />
+                      <div style={{ width: '100%', aspectRatio: '16/9' }}>
+                        <iframe
+                          ref={iframeRef}
+                          id="yt-player"
+                          width="100%"
+                          height="100%"
+                          src={`https://www.youtube.com/embed/${videoId}?enablejsapi=1&start=${videoCurrentTime}`}
+                          title="YouTube video player"
+                          frameBorder="0"
+                          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                          allowFullScreen
+                          style={{ display: 'block' }}
+                        />
+                      </div>
                     ) : (
-                      <div className="flex items-center justify-center bg-gray-800" style={{ width: '480px', height: '270px' }}>
+                      <div className="flex items-center justify-center bg-gray-800" style={{ width: '100%', aspectRatio: '16/9' }}>
                         <p className="text-gray-400 text-sm">影片連結無效</p>
                       </div>
                     );
                   })()}
                   {/* 同步字幕區塊 */}
                   {parsedTranscriptLines.length > 0 && (
-                    <div className="bg-gray-900 border-t border-gray-700" style={{ width: '480px' }}>
+                    <div className="bg-gray-900 border-t border-gray-700" style={{ width: '100%' }}>
                       <div className="flex items-center justify-between px-2 py-1">
                         <span className="text-xs text-gray-400">📝 字幕</span>
                         <button
@@ -863,7 +867,7 @@ export default function TeacherLearningZone() {
                         <div
                           ref={subtitleRef}
                           className="overflow-y-auto px-2 pb-2"
-                          style={{ maxHeight: '100px' }}
+                          style={{ maxHeight: '130px' }}
                         >
                           {parsedTranscriptLines.map((line, i) => {
                             const myEdit = myEditsMap[line.lineIndex];
@@ -974,8 +978,8 @@ export default function TeacherLearningZone() {
                     </div>
                   )}
                 </div>
-                {/* 摘要列表 */}
-                <div className="flex-1 overflow-y-auto px-3 py-2" style={{ maxHeight: '270px' }}>
+                {/* 右側：AI 摘要列表 */}
+                <div className="flex-1 overflow-y-auto px-3 py-2" style={{ maxHeight: '420px' }}>
                   {parsedSummary?.summaries && parsedSummary.summaries.length > 0 ? (
                     <div className="space-y-2">
                       <p className="text-xs text-gray-400 mb-2">點擊時間點可跳轉影片，點擊摘要可帶入對話框</p>
