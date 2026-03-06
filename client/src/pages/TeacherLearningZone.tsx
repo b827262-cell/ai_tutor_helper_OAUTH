@@ -453,16 +453,8 @@ export default function TeacherLearningZone() {
     return result;
   }, [activeVideoData?.transcript]);
 
-  // 找當前播放時間對應的字幕行索引
-  const currentSubtitleIndex = React.useMemo(() => {
-    if (!parsedTranscriptLines.length) return -1;
-    let idx = 0;
-    for (let i = 0; i < parsedTranscriptLines.length; i++) {
-      if (parsedTranscriptLines[i].seconds <= ytCurrentSec) idx = i;
-      else break;
-    }
-    return idx;
-  }, [parsedTranscriptLines, ytCurrentSec]);
+  // 當前字幕高亮行索引（由輪詢計算後經 setCurrentSubtitleIndexState 更新）
+  const currentSubtitleIndex = currentSubtitleIndexState;
 
   // 字幕初始化：字幕資料載入後自動捲到頂端
   // 用 setTimeout 確保 DOM 渲染完成後再置頂
