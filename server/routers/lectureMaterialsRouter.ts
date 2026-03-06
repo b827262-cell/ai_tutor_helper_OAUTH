@@ -1128,11 +1128,68 @@ export const teacherMaterialRouter = router({
       
       const { invokeLLM } = await import('./../_core/llm');
       
-      const response = await invokeLLM({
-        messages: [
-          {
-            role: 'system',
-            content: `你是一位專業的課程內容整理專家。請將以下影片逐字稿整理為 5-10 個重點摘要，每個摘要需包含對應的影片時間點。
+      // ====== 分段處理長逐字稿 ======
+      // 每段最多 8000 字元，最多處理 20 段（約 2 小時影片）
+      const CHUNK_SIZE = 8000;
+      const MAX_CHUNKS = 20;
+      const transcript = material.transcript;
+      
+      // 按行分割，每段盡量在時間點行的邊界切割
+      const lines = transcript.split('\n');
+      const chunks: string[] = [];
+      let currentChunk = '';
+      
+      for (const line of lines) {
+        if (currentChunk.length + line.length > CHUNK_SIZE && currentChunk.length > 0) {
+          chunks.push(currentChunk.trim());
+          currentChunk = line + '\n';
+          if (chunks.length >= MAX_CHUNKS) break;
+        } else {
+          currentChunk += line + '\n';
+        }
+      }
+      if (currentChunk.trim() && chunks.length < MAX_CHUNKS) {
+        chunks.push(currentChunk.trim());
+      }
+      
+      console.log(`[generateVideoSummary] 逐字稿共 ${transcript.length} 字元，分為 ${chunks.length} 段處理`);
+      
+      const summarySchema = {
+        type: 'object' as const,
+        properties: {
+          summaries: {
+            type: 'array' as const,
+            items: {
+              type: 'object' as const,
+              properties: {
+                timestamp: { type: 'string' as const },
+                seconds: { type: 'number' as const },
+                title: { type: 'string' as const },
+                content: { type: 'string' as const },
+              },
+              required: ['timestamp', 'seconds', 'title', 'content'],
+              additionalProperties: false,
+            }
+          }
+        },
+        required: ['summaries'],
+        additionalProperties: false,
+      };
+      
+      // 每段各自摘要
+      const allSummaries: Array<{ timestamp: string; seconds: number; title: string; content: string }> = [];
+      
+      for (let i = 0; i < chunks.length; i++) {
+        const chunk = chunks[i];
+        const isLastChunk = i === chunks.length - 1;
+        const pointsPerChunk = chunks.length === 1 ? 10 : (isLastChunk ? 3 : 2);
+        
+        try {
+          const response = await invokeLLM({
+            messages: [
+              {
+                role: 'system',
+                content: `你是一位專業的課程內容整理專家。請將以下影片逐字稿片段整理為 ${pointsPerChunk} 個重點摘要，每個摘要需包含對應的影片時間點。
 
 輸出 JSON 格式，包含一個陣列 summaries，每個元素有：
 - timestamp: 時間點字串（格式："00:01:23"）
@@ -1140,50 +1197,43 @@ export const teacherMaterialRouter = router({
 - title: 此段重點標題（中文，15字以內）
 - content: 此段內容摘要（中文，50-100字）
 
-講義標題：${material.title}`
-          },
-          {
-            role: 'user',
-            content: material.transcript.substring(0, 8000)
-          }
-        ],
-        response_format: {
-          type: 'json_schema',
-          json_schema: {
-            name: 'video_summary',
-            strict: true,
-            schema: {
-              type: 'object',
-              properties: {
-                summaries: {
-                  type: 'array',
-                  items: {
-                    type: 'object',
-                    properties: {
-                      timestamp: { type: 'string' },
-                      seconds: { type: 'number' },
-                      title: { type: 'string' },
-                      content: { type: 'string' },
-                    },
-                    required: ['timestamp', 'seconds', 'title', 'content'],
-                    additionalProperties: false,
-                  }
-                }
+講義標題：${material.title}（第 ${i+1}/${chunks.length} 段）`
               },
-              required: ['summaries'],
-              additionalProperties: false,
+              {
+                role: 'user',
+                content: chunk
+              }
+            ],
+            response_format: {
+              type: 'json_schema',
+              json_schema: {
+                name: 'video_summary',
+                strict: true,
+                schema: summarySchema,
+              }
             }
+          });
+          
+          const parsed = JSON.parse(response.choices[0].message.content);
+          if (parsed.summaries && Array.isArray(parsed.summaries)) {
+            allSummaries.push(...parsed.summaries);
           }
+        } catch (err: any) {
+          console.error(`[generateVideoSummary] 第 ${i+1} 段摘要失敗:`, err.message);
+          // 繼續處理其他段
         }
-      });
+      }
       
-      const summaryJson = response.choices[0].message.content;
+      // 按時間點排序
+      allSummaries.sort((a, b) => a.seconds - b.seconds);
+      
+      const summaryJson = JSON.stringify({ summaries: allSummaries });
       
       await db.update(teacherMaterials)
         .set({ videoSummary: summaryJson })
         .where(eq(teacherMaterials.id, input.id));
       
-      return { success: true, summary: JSON.parse(summaryJson) };
+      return { success: true, summary: { summaries: allSummaries } };
     }),
 });
 

@@ -460,7 +460,10 @@ function MaterialsTab() {
   
   const { data: videoData, refetch: refetchVideo } = trpc.teacherMaterials.getVideoData.useQuery(
     { id: videoMaterialId! },
-    { enabled: !!videoMaterialId }
+    { 
+      enabled: !!videoMaterialId,
+      staleTime: 0, // 每次開啟 Dialog 都重新 fetch，不使用就的 cache
+    }
   );
   
   // 辨識中自動輪詢進度
@@ -486,13 +489,16 @@ function MaterialsTab() {
   }, [videoData]);
   
   const handleOpenVideoDialog = (material: any) => {
-    setVideoMaterialId(material.id);
-    setVideoMaterialTitle(material.title);
+    // 先清空舊資料，避免顯示上一個講義的內容
     setVideoUrlInput('');
     setTranscriptInput('');
     setTranscriptStatus('none');
     setTranscriptProgress('');
     setVideoSummaryData(null);
+    setUploadedAudioName('');
+    // 設定新的 materialId（會觸發 useQuery 重新 fetch）
+    setVideoMaterialId(material.id);
+    setVideoMaterialTitle(material.title);
     setIsVideoDialogOpen(true);
   };
 
