@@ -177,7 +177,7 @@ export default function LawLearning() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start lg:sticky-right">
         {/* 左側：法條搜尋 */}
         <Card>
           <CardHeader>
@@ -421,7 +421,7 @@ export default function LawLearning() {
         </Card>
 
         {/* 右側：引導式教學對話 */}
-        <Card>
+        <Card className="lg:sticky lg:top-4">
           <CardHeader>
             <CardTitle>AI 引導式教學</CardTitle>
             <CardDescription>
@@ -445,7 +445,7 @@ export default function LawLearning() {
                 </select>
               </div>
               {/* 對話歷史 */}
-              <ScrollArea ref={scrollAreaRef} className="h-[520px] border rounded-md p-4">
+              <ScrollArea ref={scrollAreaRef} className="h-[calc(100vh-380px)] min-h-[400px] border rounded-md p-4">
                 {conversationHistory.length === 0 && (
                   <div className="text-center py-8 text-muted-foreground">
                     <p className="mb-4">👋 歡迎來到六法全書引導式學習！</p>
