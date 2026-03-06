@@ -858,9 +858,10 @@ export default function TeacherLearningZone() {
                             // 若目前是純對話模式，切換回 3:7 模式
                             if (layoutMode === 5) setLayoutMode(1);
                           } else {
-                            // 沒有影片的章節，自動切換到純對話模式
+                            // 沒有影片的章節，自動切換到純對話模式，並清除影片資料
                             setLayoutMode(5);
                             setShowVideoPanel(false);
+                            setActiveVideoMaterialId(null);
                           }
                         }}
                       >
