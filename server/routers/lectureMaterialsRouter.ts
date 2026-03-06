@@ -2630,6 +2630,15 @@ export const transcriptCorrectionRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
       const userId = ctx.user.id;
+
+      // 檢查同一行字幕是否已有 pending 記錄（任何人送審皆鎖定）
+      const existing = await db.execute(
+        sql`SELECT id FROM transcript_correction_requests WHERE material_id = ${input.materialId} AND line_index = ${input.lineIndex} AND status = 'pending' LIMIT 1`
+      );
+      if ((existing as any).rows?.length > 0 || (Array.isArray(existing) && existing.length > 0)) {
+        throw new TRPCError({ code: 'CONFLICT', message: '此行字幕已有待審核的校正申請，請等待審核完成後再送審' });
+      }
+
       await db.execute(
         sql`INSERT INTO transcript_correction_requests (user_id, material_id, line_index, timestamp, original_text, corrected_text, reason) VALUES (${userId}, ${input.materialId}, ${input.lineIndex}, ${input.timestamp}, ${input.originalText}, ${input.correctedText}, ${input.reason || null})`
       );

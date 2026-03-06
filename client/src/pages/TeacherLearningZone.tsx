@@ -227,6 +227,7 @@ export default function TeacherLearningZone() {
   const [editingSubtitleText, setEditingSubtitleText] = useState('');
   const [submitReason, setSubmitReason] = useState('');
   const [showSubmitDialog, setShowSubmitDialog] = useState<number | null>(null); // 顯示提交審核對話框的行索引
+  const [pendingSubtitleLines, setPendingSubtitleLines] = useState<Set<number>>(new Set()); // 已送審待審核的行索引
 
   // 從 YouTube URL 取得 video ID
   const getYouTubeVideoId = (url: string): string | null => {
@@ -431,8 +432,21 @@ export default function TeacherLearningZone() {
   });
 
   const submitCorrectionMutation = trpc.transcriptCorrections.submitCorrectionRequest.useMutation({
-    onSuccess: () => { setShowSubmitDialog(null); setSubmitReason(''); toast.success('已提交審核，感謝您的貢獻！'); },
-    onError: () => toast.error('提交失敗'),
+    onSuccess: (_data, variables) => {
+      setShowSubmitDialog(null);
+      setSubmitReason('');
+      setEditingSubtitleIndex(null);
+      // 鎖定該行，禁止再次送審
+      setPendingSubtitleLines(prev => new Set([...prev, variables.lineIndex]));
+      toast.success('已提交審核，感謝您的貢獻！');
+    },
+    onError: (err) => {
+      if (err.message?.includes('已有待審核')) {
+        toast.error('此行字幕已有同學送審，請等待審核完成');
+      } else {
+        toast.error('提交失敗，請稍後再試');
+      }
+    },
   });
 
   // 解析逐字稿為帶時間點的行陣列
@@ -1167,6 +1181,15 @@ export default function TeacherLearningZone() {
                                   {displayText}
                                   {myEdit && <span className="ml-1 text-[10px] text-green-400">[已校正]</span>}
                                 </p>
+                                {pendingSubtitleLines.has(line.lineIndex) ? (
+                                  <div className="flex-shrink-0 flex flex-col items-center text-orange-400 cursor-not-allowed" title="此行字幕已送審，待審核中">
+                                    <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                      <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+                                      <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+                                    </svg>
+                                    <span className="text-[9px] mt-0.5">審核中</span>
+                                  </div>
+                                ) : (
                                 <button
                                   title="更正字幕"
                                   className="flex-shrink-0 flex flex-col items-center text-gray-400 hover:text-yellow-300 transition-colors"
@@ -1182,6 +1205,7 @@ export default function TeacherLearningZone() {
                                   </svg>
                                   <span className="text-[9px] mt-0.5">更正</span>
                                 </button>
+                                )}
                               </div>
                             );
                           })()}
