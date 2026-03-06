@@ -216,6 +216,25 @@ export default function TeacherLearningZone() {
     return 0;
   };
 
+  // 影片跳轉到指定時間並自動播放（用 postMessage 避免重載 iframe）
+  const seekToTime = (secs: number) => {
+    setVideoCurrentTime(secs);
+    if (iframeRef.current?.contentWindow) {
+      iframeRef.current.contentWindow.postMessage(
+        JSON.stringify({ event: 'command', func: 'seekTo', args: [secs, true] }), '*'
+      );
+      iframeRef.current.contentWindow.postMessage(
+        JSON.stringify({ event: 'command', func: 'playVideo', args: [] }), '*'
+      );
+    } else {
+      // fallback: 重載 iframe
+      const videoId = getYouTubeVideoId(activeVideoData?.videoUrl || '');
+      if (videoId && iframeRef.current) {
+        iframeRef.current.src = `https://www.youtube.com/embed/${videoId}?enablejsapi=1&start=${secs}&autoplay=1`;
+      }
+    }
+  };
+
   // 截圖貼上事件監聽
   useEffect(() => {
     function handlePaste(e: ClipboardEvent) {
@@ -642,7 +661,7 @@ export default function TeacherLearningZone() {
                 </div>
               ) : faqData && faqData.materials.length > 0 ? (
                 <div className="space-y-3 pb-4">
-                  {faqData.topFAQs && faqData.topFAQs.length > 0 && (
+                  {false && faqData.topFAQs && faqData.topFAQs.length > 0 && (
                     <div className="border rounded-lg bg-white p-3">
                       <div className="flex items-center justify-between mb-2">
                         <p className="text-xs font-semibold text-orange-600">🔥 熱門問題</p>
@@ -825,11 +844,7 @@ export default function TeacherLearningZone() {
                                   : 'text-gray-400 hover:text-gray-200'
                               }`}
                               onClick={() => {
-                                setVideoCurrentTime(line.seconds);
-                                if (iframeRef.current) {
-                                  const videoId = getYouTubeVideoId(activeVideoData.videoUrl || '');
-                                  if (videoId) iframeRef.current.src = `https://www.youtube.com/embed/${videoId}?enablejsapi=1&start=${line.seconds}&autoplay=1`;
-                                }
+                                seekToTime(line.seconds);
                               }}
                             >
                               <span className="text-blue-500 font-mono mr-1 text-[10px]">
@@ -853,14 +868,7 @@ export default function TeacherLearningZone() {
                           onClick={() => {
                             // 跳轉影片到指定時間
                             const secs = timestampToSeconds(s.timestamp);
-                            setVideoCurrentTime(secs);
-                            // 重新載入 iframe（更新 start 參數）
-                            if (iframeRef.current) {
-                              const videoId = getYouTubeVideoId(activeVideoData.videoUrl || '');
-                              if (videoId) {
-                                iframeRef.current.src = `https://www.youtube.com/embed/${videoId}?enablejsapi=1&start=${secs}&autoplay=1`;
-                              }
-                            }
+                            seekToTime(secs);
                           }}
                         >
                           <div className="flex gap-2 items-start">
@@ -869,11 +877,7 @@ export default function TeacherLearningZone() {
                               onClick={(e) => {
                                 e.stopPropagation();
                                 const secs = timestampToSeconds(s.timestamp);
-                                setVideoCurrentTime(secs);
-                                if (iframeRef.current) {
-                                  const videoId = getYouTubeVideoId(activeVideoData.videoUrl || '');
-                                  if (videoId) iframeRef.current.src = `https://www.youtube.com/embed/${videoId}?enablejsapi=1&start=${secs}&autoplay=1`;
-                                }
+                                seekToTime(secs);
                               }}
                             >{s.timestamp}</button>
                             <div className="flex-1">
