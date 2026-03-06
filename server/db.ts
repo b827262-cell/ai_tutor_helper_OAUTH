@@ -7063,7 +7063,19 @@ export async function getDistinctDocumentsByCategory(
     )
     .orderBy(asc(knowledgeChunks.documentId));
   
-  return results.filter(r => r.documentId && r.documentTitle) as { documentId: string; documentTitle: string }[];
+  // 過濾測試文件（documentId 以 'test-' 開頭）並去除重複標題
+  const filtered = results.filter(r => r.documentId && r.documentTitle && !r.documentId.startsWith('test-'));
+  
+  // 去除重複標題（保留第一個出現的）
+  const seenTitles = new Set<string>();
+  const deduplicated = filtered.filter(r => {
+    const cleanedTitle = (r.documentTitle || '').replace(/^\d+_講義_/, '').replace(/^\d+_/, '').trim();
+    if (seenTitles.has(cleanedTitle)) return false;
+    seenTitles.add(cleanedTitle);
+    return true;
+  });
+  
+  return deduplicated as { documentId: string; documentTitle: string }[];
 }
 
 export async function getKnowledgeChunksByCategoryId(
