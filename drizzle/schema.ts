@@ -1683,6 +1683,7 @@ export const teacherMaterials = mysqlTable("teacher_materials", {
 	videoUrl: text('video_url'), // YouTube 影片連結
 	transcript: longtext('transcript'), // Whisper 辨識逐字稿（[00:01:23] 格式）
 	transcriptStatus: mysqlEnum('transcript_status', ['none', 'processing', 'done', 'error']).default('none').notNull(), // 辨識狀態
+	transcriptProgress: varchar('transcript_progress', { length: 100 }), // 辨識進度，如 '2/6'
 	videoSummary: longtext('video_summary'), // AI 生成的摘要 JSON
 	createdAt: timestamp('created_at', { mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
 	updatedAt: timestamp('updated_at', { mode: 'string' }).defaultNow().onUpdateNow().notNull(),

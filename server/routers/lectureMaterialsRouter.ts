@@ -743,6 +743,7 @@ export const teacherMaterialRouter = router({
           videoUrl: teacherMaterials.videoUrl,
           transcript: teacherMaterials.transcript,
           transcriptStatus: teacherMaterials.transcriptStatus,
+          transcriptProgress: teacherMaterials.transcriptProgress,
           videoSummary: teacherMaterials.videoSummary,
         })
         .from(teacherMaterials)
@@ -769,80 +770,132 @@ export const teacherMaterialRouter = router({
         .limit(1);
       
       if (!material) throw new TRPCError({ code: 'NOT_FOUND', message: '講義不存在' });
-      if (!material.videoUrl) throw new TRPCError({ code: 'BAD_REQUEST', message: '講義尚未設定影片連結' });
+      if (!material.videoUrl) throw new TRPCError({ code: 'BAD_REQUEST', message: '講義尚未設定影片連結，請先儲存 YouTube URL' });
       
       // 標記為處理中
       await db.update(teacherMaterials)
-        .set({ transcriptStatus: 'processing' })
+        .set({ transcriptStatus: 'processing', transcriptProgress: '準備中...' })
         .where(eq(teacherMaterials.id, input.id));
       
-      // 异步處理：不阻塞回應
+      // 異步處理：不阻塞回應
       (async () => {
+        const { execSync } = await import('child_process');
+        const { storagePut } = await import('../storage');
+        const fs = await import('fs');
+        const path = await import('path');
+        const os = await import('os');
+        const { transcribeAudio } = await import('../_core/voiceTranscription');
+        
+        const tmpDir = os.tmpdir();
+        const sessionId = `${input.id}_${Date.now()}`;
+        const audioPath = path.join(tmpDir, `audio_${sessionId}.mp3`);
+        
         try {
-          const { execSync } = await import('child_process');
-          const { storagePut } = await import('../storage');
-          const fs = await import('fs');
-          const path = await import('path');
-          const os = await import('os');
+          // Step 1: 下載音訊
+          await db.update(teacherMaterials)
+            .set({ transcriptProgress: '下載音訊中...' })
+            .where(eq(teacherMaterials.id, input.id));
           
-          const tmpDir = os.tmpdir();
-          const audioPath = path.join(tmpDir, `audio_${input.id}_${Date.now()}.mp3`);
-          
-          // 使用 yt-dlp 下載音訊（僅音訊，最低畫質）
           execSync(`yt-dlp -x --audio-format mp3 --audio-quality 5 -o "${audioPath}" "${material.videoUrl}" 2>&1`, {
-            timeout: 300000, // 5 分鐘
+            timeout: 600000, // 10 分鐘
             stdio: 'pipe'
           });
           
-          // 上傳到 S3
-          const audioBuffer = fs.readFileSync(audioPath);
-          const { url: audioS3Url } = await storagePut(
-            `transcripts/audio_${input.id}_${Date.now()}.mp3`,
-            audioBuffer,
-            'audio/mpeg'
-          );
-          
-          // 清除暫存檔
-          fs.unlinkSync(audioPath);
-          
-          // 呼叫 Whisper API
-          const { transcribeAudio } = await import('../_core/voiceTranscription');
-          const result = await transcribeAudio({
-            audioUrl: audioS3Url,
-            language: 'zh',
-          });
-          
-          // 將 Whisper segments 轉換為純文字格式：[00:01:23] 文字
-          let transcriptText = '';
-          if (result.segments && result.segments.length > 0) {
-            transcriptText = result.segments.map((seg: any) => {
-              const start = seg.start || 0;
-              const h = Math.floor(start / 3600);
-              const m = Math.floor((start % 3600) / 60);
-              const s = Math.floor(start % 60);
-              const timeStr = `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
-              return `[${timeStr}] ${seg.text.trim()}`;
-            }).join('\n');
-          } else {
-            transcriptText = result.text || '';
+          if (!fs.existsSync(audioPath)) {
+            throw new Error('音訊下載失敗，檔案不存在');
           }
           
+          // Step 2: 取得音訊總時長（秒）
+          const durationOutput = execSync(
+            `ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 "${audioPath}"`,
+            { timeout: 30000, stdio: 'pipe' }
+          ).toString().trim();
+          const totalDuration = parseFloat(durationOutput) || 0;
+          
+          // Step 3: 切割成 10 分鐘片段
+          const SEGMENT_DURATION = 600; // 10 分鐘（秒）
+          const totalSegments = Math.ceil(totalDuration / SEGMENT_DURATION) || 1;
+          
+          await db.update(teacherMaterials)
+            .set({ transcriptProgress: `0/${totalSegments}` })
+            .where(eq(teacherMaterials.id, input.id));
+          
+          const segmentPaths: string[] = [];
+          for (let i = 0; i < totalSegments; i++) {
+            const startSec = i * SEGMENT_DURATION;
+            const segPath = path.join(tmpDir, `seg_${sessionId}_${i}.mp3`);
+            execSync(
+              `ffmpeg -y -i "${audioPath}" -ss ${startSec} -t ${SEGMENT_DURATION} -acodec libmp3lame -q:a 5 "${segPath}" 2>&1`,
+              { timeout: 120000, stdio: 'pipe' }
+            );
+            segmentPaths.push(segPath);
+          }
+          
+          // 刪除原始音訊節省空間
+          try { fs.unlinkSync(audioPath); } catch {}
+          
+          // Step 4: 逐段 Whisper 辨識
+          const allLines: string[] = [];
+          for (let i = 0; i < segmentPaths.length; i++) {
+            const segPath = segmentPaths[i];
+            const segOffset = i * SEGMENT_DURATION; // 此段的時間偏移（秒）
+            
+            await db.update(teacherMaterials)
+              .set({ transcriptProgress: `${i + 1}/${totalSegments}` })
+              .where(eq(teacherMaterials.id, input.id));
+            
+            // 上傳片段到 S3
+            const segBuffer = fs.readFileSync(segPath);
+            const { url: segS3Url } = await storagePut(
+              `transcripts/seg_${sessionId}_${i}.mp3`,
+              segBuffer,
+              'audio/mpeg'
+            );
+            try { fs.unlinkSync(segPath); } catch {}
+            
+            // Whisper 辨識
+            const result = await transcribeAudio({ audioUrl: segS3Url, language: 'zh' });
+            
+            if (result.segments && result.segments.length > 0) {
+              for (const seg of result.segments) {
+                const absStart = (seg.start || 0) + segOffset;
+                const h = Math.floor(absStart / 3600);
+                const m = Math.floor((absStart % 3600) / 60);
+                const s = Math.floor(absStart % 60);
+                const timeStr = `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+                allLines.push(`[${timeStr}] ${seg.text.trim()}`);
+              }
+            } else if (result.text) {
+              // 無 segments，用段落偏移時間
+              const h = Math.floor(segOffset / 3600);
+              const m = Math.floor((segOffset % 3600) / 60);
+              const s = Math.floor(segOffset % 60);
+              const timeStr = `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+              allLines.push(`[${timeStr}] ${result.text.trim()}`);
+            }
+          }
+          
+          // Step 5: 合併並儲存
+          const transcriptText = allLines.join('\n');
           await db.update(teacherMaterials)
             .set({ 
               transcript: transcriptText,
-              transcriptStatus: 'done'
+              transcriptStatus: 'done',
+              transcriptProgress: `完成 ${totalSegments}/${totalSegments}`,
             })
             .where(eq(teacherMaterials.id, input.id));
             
         } catch (err: any) {
-          console.error('Whisper 辨識失敗:', err.message);
+          console.error('[transcribeVideo] 辨識失敗:', err.message);
+          // 清理暫存
+          try { if (fs.existsSync(audioPath)) fs.unlinkSync(audioPath); } catch {}
           await db.update(teacherMaterials)
-            .set({ transcriptStatus: 'error' })
+            .set({ transcriptStatus: 'error', transcriptProgress: `失敗: ${err.message?.slice(0, 80)}` })
             .where(eq(teacherMaterials.id, input.id));
         }
       })();
       
-      return { success: true, message: '已開始辨識，請稍候刷新查看進度' };
+      return { success: true, message: '已開始辨識，請稍候查看進度' };
     }),
 
   // 儲存修改後的逐字稿

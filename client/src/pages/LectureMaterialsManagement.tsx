@@ -445,6 +445,7 @@ function MaterialsTab() {
   const [videoUrlInput, setVideoUrlInput] = useState("");
   const [transcriptInput, setTranscriptInput] = useState("");
   const [transcriptStatus, setTranscriptStatus] = useState<string>('none');
+  const [transcriptProgress, setTranscriptProgress] = useState<string>('');
   const [videoSummaryData, setVideoSummaryData] = useState<any>(null);
   
   const updateVideoMutation = trpc.teacherMaterials.updateVideo.useMutation();
@@ -457,12 +458,20 @@ function MaterialsTab() {
     { enabled: !!videoMaterialId }
   );
   
+  // 辨識中自動輪詢進度
+  useEffect(() => {
+    if (transcriptStatus !== 'processing') return;
+    const timer = setInterval(() => { refetchVideo(); }, 8000);
+    return () => clearInterval(timer);
+  }, [transcriptStatus, refetchVideo]);
+
   // 當 videoData 載入時同步到 state
   useEffect(() => {
     if (videoData) {
       setVideoUrlInput(videoData.videoUrl || '');
       setTranscriptInput(videoData.transcript || '');
       setTranscriptStatus(videoData.transcriptStatus || 'none');
+      setTranscriptProgress(videoData.transcriptProgress || '');
       if (videoData.videoSummary) {
         try { setVideoSummaryData(JSON.parse(videoData.videoSummary)); } catch { setVideoSummaryData(null); }
       } else {
@@ -477,6 +486,7 @@ function MaterialsTab() {
     setVideoUrlInput('');
     setTranscriptInput('');
     setTranscriptStatus('none');
+    setTranscriptProgress('');
     setVideoSummaryData(null);
     setIsVideoDialogOpen(true);
   };
@@ -954,7 +964,7 @@ function MaterialsTab() {
                 <div>
                   <p className="text-sm font-medium">Whisper 辨識逐字稿</p>
                   <p className="text-xs text-muted-foreground">
-                    狀態：{transcriptStatus === 'none' ? '尚未辨識' : transcriptStatus === 'processing' ? '辨識中...' : transcriptStatus === 'done' ? '已完成' : '辨識失敗'}
+                    狀態：{transcriptStatus === 'none' ? '尚未辨識' : transcriptStatus === 'processing' ? `辨識中${transcriptProgress ? `（${transcriptProgress}）` : '...'}` : transcriptStatus === 'done' ? `已完成${transcriptProgress ? ` (${transcriptProgress})` : ''}` : `辨識失敗${transcriptProgress ? `: ${transcriptProgress}` : ''}`}
                   </p>
                 </div>
                 <Button
@@ -971,7 +981,7 @@ function MaterialsTab() {
                   }}
                   disabled={transcribeVideoMutation.isPending || transcriptStatus === 'processing' || !videoUrlInput}
                 >
-                  {transcriptStatus === 'processing' ? '辨識中...' : '開始 Whisper 辨識'}
+                  {transcriptStatus === 'processing' ? `辨識中${transcriptProgress ? ` ${transcriptProgress}` : '...'}` : '開始 Whisper 辨識'}
                 </Button>
               </div>
               <Textarea
