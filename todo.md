@@ -398,3 +398,9 @@
 
 - [x] 加入「取消辨識 / 重置狀態」API：將 transcriptStatus 從 processing 重置為 none，讓管理員可重新上傳
 - [x] 前端辨識中狀態旁加入「取消辨識」按鈕，點擊後重置狀態並解除鎖定
+
+## 🆕 通用影片播放器（2026-03-07）
+
+- [x] 學習區播放器自動偵測 URL 類型：YouTube 連結用 IFrame API，其他（MP4/HLS）用 HTML5 video
+- [x] HTML5 video 播放器支援字幕同步（ontimeupdate 事件）
+- [x] 管理後台影片連結輸入欄位提示文字更新，說明支援 YouTube 和 MP4 直連

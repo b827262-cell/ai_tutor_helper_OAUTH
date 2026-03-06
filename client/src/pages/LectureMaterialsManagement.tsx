@@ -943,14 +943,14 @@ function MaterialsTab() {
         <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>影片管理 - {videoMaterialTitle}</DialogTitle>
-            <DialogDescription>設定 YouTube 影片連結、觸發 Whisper 辨識、編輯逐字稿、生成 AI 摘要</DialogDescription>
+            <DialogDescription>設定影片連結（支援 YouTube 或公司自架影片）、觸發 Whisper 辨識、編輯逐字稿、生成 AI 摘要</DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
             <div>
-              <Label>影片連結（YouTube URL）</Label>
+              <Label>影片連結（YouTube 或公司自架影片）</Label>
               <div className="flex gap-2 mt-1">
                 <Input
-                  placeholder="https://www.youtube.com/watch?v=..."
+                  placeholder="https://www.youtube.com/watch?v=... 或 https://公司網址/video.mp4"
                   value={videoUrlInput}
                   onChange={(e) => setVideoUrlInput(e.target.value)}
                   className="flex-1"
@@ -1017,7 +1017,7 @@ function MaterialsTab() {
                     }}
                     disabled={transcribeVideoMutation.isPending || transcriptStatus === 'processing' || !videoUrlInput}
                   >
-                    {transcriptStatus === 'processing' ? `辨識中${transcriptProgress ? ` ${transcriptProgress}` : '...'}` : '從 YouTube 辨識'}
+                    {transcriptStatus === 'processing' ? `辨識中${transcriptProgress ? ` ${transcriptProgress}` : '...'}` : (videoUrlInput && !/youtube\.com|youtu\.be/.test(videoUrlInput) ? '從影片辨識' : '從 YouTube 辨識')}
                   </Button>
                 </div>
               </div>

@@ -214,6 +214,13 @@ export default function TeacherLearningZone() {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const ytPlayerRef = useRef<any>(null);
   const ytPlayerContainerRef = useRef<HTMLDivElement>(null);
+  // HTML5 video player ref（非 YouTube 影片使用）
+  const html5VideoRef = useRef<HTMLVideoElement>(null);
+
+  // 判斷是否為 YouTube 連結
+  const isYouTubeUrl = (url: string): boolean => {
+    return /youtube\.com|youtu\.be/.test(url);
+  };
   // 左側欄 Tab state（QA / AI摘要）
   const [leftTabIndex, setLeftTabIndex] = useState<0 | 1>(0); // 0=QA, 1=AI摘要
 
@@ -244,9 +251,16 @@ export default function TeacherLearningZone() {
     return 0;
   };
 
-  // 影片跳轉到指定時間並自動播放（使用 YT.Player API）
+  // 影片跳轉到指定時間並自動播放
   const seekToTime = (secs: number) => {
     setVideoCurrentTime(secs);
+    // HTML5 video 跳轉
+    if (html5VideoRef.current) {
+      html5VideoRef.current.currentTime = secs;
+      html5VideoRef.current.play().catch(() => {});
+      return;
+    }
+    // YouTube IFrame API 跳轉
     if (ytPlayerRef.current?.seekTo) {
       ytPlayerRef.current.seekTo(secs, true);
       ytPlayerRef.current.playVideo?.();
@@ -330,9 +344,11 @@ export default function TeacherLearningZone() {
     { enabled: !!activeVideoMaterialId }
   );
 
-  // YouTube IFrame Player API：初始化 YT.Player 並每 500ms 輪詢 getCurrentTime
+  // YouTube IFrame Player API：初始化 YT.Player 並每 1000ms 輸詢 getCurrentTime
   useEffect(() => {
     if (!showVideoPanel || !activeVideoData?.videoUrl) return;
+    // 非 YouTube 連結不初始化 YT.Player
+    if (!isYouTubeUrl(activeVideoData.videoUrl)) return;
     const videoId = getYouTubeVideoId(activeVideoData.videoUrl || '');
     if (!videoId) return;
 
@@ -407,6 +423,35 @@ export default function TeacherLearningZone() {
         ytPlayerRef.current = null;
       }
     };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showVideoPanel, activeVideoData?.videoUrl]);
+
+  // HTML5 video 字幕同步：監聽 ontimeupdate 事件
+  useEffect(() => {
+    if (!showVideoPanel || !activeVideoData?.videoUrl) return;
+    if (isYouTubeUrl(activeVideoData.videoUrl)) return; // YouTube 由 YT.Player 處理
+
+    const video = html5VideoRef.current;
+    if (!video) return;
+
+    const handleTimeUpdate = () => {
+      const sec = Math.floor(video.currentTime);
+      ytCurrentSecRef.current = sec;
+      const lines = parsedTranscriptLinesRef.current;
+      if (!lines.length) return;
+      let idx = 0;
+      for (let i = 0; i < lines.length; i++) {
+        if (lines[i].seconds <= sec) idx = i;
+        else break;
+      }
+      if (idx !== prevSubtitleIndexForTimerRef.current) {
+        prevSubtitleIndexForTimerRef.current = idx;
+        setCurrentSubtitleIndexState(idx);
+      }
+    };
+
+    video.addEventListener('timeupdate', handleTimeUpdate);
+    return () => video.removeEventListener('timeupdate', handleTimeUpdate);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showVideoPanel, activeVideoData?.videoUrl]);
 
@@ -1109,18 +1154,38 @@ export default function TeacherLearningZone() {
               {/* 影片內容區塊 */}
               <div ref={dragContainerRef} className="flex-1 flex flex-col">
                   {(() => {
-                    return activeVideoData.videoUrl ? (
-                      <div style={{ width: '100%', aspectRatio: '16/9' }}>
-                        {/* YT.Player 會自動在此 div 裡建立 iframe */}
-                        <div
-                          ref={ytPlayerContainerRef}
-                          id="yt-player-container"
+                    if (!activeVideoData.videoUrl) {
+                      return (
+                        <div className="flex items-center justify-center bg-gray-800" style={{ width: '100%', aspectRatio: '16/9' }}>
+                          <p className="text-gray-400 text-sm">影片連結無效</p>
+                        </div>
+                      );
+                    }
+                    // YouTube 連結：用 YT.Player IFrame API
+                    if (isYouTubeUrl(activeVideoData.videoUrl)) {
+                      return (
+                        <div style={{ width: '100%', aspectRatio: '16/9' }}>
+                          {/* YT.Player 會自動在此 div 裡建立 iframe */}
+                          <div
+                            ref={ytPlayerContainerRef}
+                            id="yt-player-container"
+                            style={{ width: '100%', height: '100%' }}
+                          />
+                        </div>
+                      );
+                    }
+                    // 其他連結（MP4、HLS 等）：用 HTML5 video 標籤
+                    return (
+                      <div style={{ width: '100%', aspectRatio: '16/9', background: '#000' }}>
+                        <video
+                          ref={html5VideoRef}
+                          src={activeVideoData.videoUrl}
+                          controls
                           style={{ width: '100%', height: '100%' }}
-                        />
-                      </div>
-                    ) : (
-                      <div className="flex items-center justify-center bg-gray-800" style={{ width: '100%', aspectRatio: '16/9' }}>
-                        <p className="text-gray-400 text-sm">影片連結無效</p>
+                          onError={() => {}}
+                        >
+                          您的瀏覽器不支援 HTML5 影片播放。
+                        </video>
                       </div>
                     );
                   })()}
