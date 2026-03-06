@@ -711,6 +711,236 @@ export const teacherMaterialRouter = router({
         message: `成功生成 ${result.count} 則常見問題` 
       };
     }),
+
+  // 更新影片連結
+  updateVideo: protectedProcedure
+    .input(z.object({
+      id: z.number(),
+      videoUrl: z.string().nullable(),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      if (ctx.user.role !== 'admin') {
+        throw new TRPCError({ code: 'FORBIDDEN', message: '只有管理員可以更新影片連結' });
+      }
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+      await db.update(teacherMaterials)
+        .set({ videoUrl: input.videoUrl })
+        .where(eq(teacherMaterials.id, input.id));
+      return { success: true };
+    }),
+
+  // 取得影音資料（包含逐字稿和摘要）
+  getVideoData: publicProcedure
+    .input(z.object({ id: z.number() }))
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+      const [material] = await db
+        .select({
+          id: teacherMaterials.id,
+          title: teacherMaterials.title,
+          videoUrl: teacherMaterials.videoUrl,
+          transcript: teacherMaterials.transcript,
+          transcriptStatus: teacherMaterials.transcriptStatus,
+          videoSummary: teacherMaterials.videoSummary,
+        })
+        .from(teacherMaterials)
+        .where(eq(teacherMaterials.id, input.id))
+        .limit(1);
+      if (!material) throw new TRPCError({ code: 'NOT_FOUND', message: '講義不存在' });
+      return material;
+    }),
+
+  // 觸發 Whisper 辨識
+  transcribeVideo: protectedProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ input, ctx }) => {
+      if (ctx.user.role !== 'admin') {
+        throw new TRPCError({ code: 'FORBIDDEN', message: '只有管理員可以辨識影片' });
+      }
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+      
+      const [material] = await db
+        .select({ id: teacherMaterials.id, videoUrl: teacherMaterials.videoUrl })
+        .from(teacherMaterials)
+        .where(eq(teacherMaterials.id, input.id))
+        .limit(1);
+      
+      if (!material) throw new TRPCError({ code: 'NOT_FOUND', message: '講義不存在' });
+      if (!material.videoUrl) throw new TRPCError({ code: 'BAD_REQUEST', message: '講義尚未設定影片連結' });
+      
+      // 標記為處理中
+      await db.update(teacherMaterials)
+        .set({ transcriptStatus: 'processing' })
+        .where(eq(teacherMaterials.id, input.id));
+      
+      // 异步處理：不阻塞回應
+      (async () => {
+        try {
+          const { execSync } = await import('child_process');
+          const { storagePut } = await import('../storage');
+          const fs = await import('fs');
+          const path = await import('path');
+          const os = await import('os');
+          
+          const tmpDir = os.tmpdir();
+          const audioPath = path.join(tmpDir, `audio_${input.id}_${Date.now()}.mp3`);
+          
+          // 使用 yt-dlp 下載音訊（僅音訊，最低畫質）
+          execSync(`yt-dlp -x --audio-format mp3 --audio-quality 5 -o "${audioPath}" "${material.videoUrl}" 2>&1`, {
+            timeout: 300000, // 5 分鐘
+            stdio: 'pipe'
+          });
+          
+          // 上傳到 S3
+          const audioBuffer = fs.readFileSync(audioPath);
+          const { url: audioS3Url } = await storagePut(
+            `transcripts/audio_${input.id}_${Date.now()}.mp3`,
+            audioBuffer,
+            'audio/mpeg'
+          );
+          
+          // 清除暫存檔
+          fs.unlinkSync(audioPath);
+          
+          // 呼叫 Whisper API
+          const { transcribeAudio } = await import('../_core/voiceTranscription');
+          const result = await transcribeAudio({
+            audioUrl: audioS3Url,
+            language: 'zh',
+          });
+          
+          // 將 Whisper segments 轉換為純文字格式：[00:01:23] 文字
+          let transcriptText = '';
+          if (result.segments && result.segments.length > 0) {
+            transcriptText = result.segments.map((seg: any) => {
+              const start = seg.start || 0;
+              const h = Math.floor(start / 3600);
+              const m = Math.floor((start % 3600) / 60);
+              const s = Math.floor(start % 60);
+              const timeStr = `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+              return `[${timeStr}] ${seg.text.trim()}`;
+            }).join('\n');
+          } else {
+            transcriptText = result.text || '';
+          }
+          
+          await db.update(teacherMaterials)
+            .set({ 
+              transcript: transcriptText,
+              transcriptStatus: 'done'
+            })
+            .where(eq(teacherMaterials.id, input.id));
+            
+        } catch (err: any) {
+          console.error('Whisper 辨識失敗:', err.message);
+          await db.update(teacherMaterials)
+            .set({ transcriptStatus: 'error' })
+            .where(eq(teacherMaterials.id, input.id));
+        }
+      })();
+      
+      return { success: true, message: '已開始辨識，請稍候刷新查看進度' };
+    }),
+
+  // 儲存修改後的逐字稿
+  updateTranscript: protectedProcedure
+    .input(z.object({
+      id: z.number(),
+      transcript: z.string(),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      if (ctx.user.role !== 'admin') {
+        throw new TRPCError({ code: 'FORBIDDEN', message: '只有管理員可以修改逐字稿' });
+      }
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+      await db.update(teacherMaterials)
+        .set({ transcript: input.transcript, transcriptStatus: 'done' })
+        .where(eq(teacherMaterials.id, input.id));
+      return { success: true };
+    }),
+
+  // AI 生成影片摘要
+  generateVideoSummary: protectedProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ input, ctx }) => {
+      if (ctx.user.role !== 'admin') {
+        throw new TRPCError({ code: 'FORBIDDEN', message: '只有管理員可以生成摘要' });
+      }
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+      
+      const [material] = await db
+        .select({ id: teacherMaterials.id, transcript: teacherMaterials.transcript, title: teacherMaterials.title })
+        .from(teacherMaterials)
+        .where(eq(teacherMaterials.id, input.id))
+        .limit(1);
+      
+      if (!material) throw new TRPCError({ code: 'NOT_FOUND', message: '講義不存在' });
+      if (!material.transcript) throw new TRPCError({ code: 'BAD_REQUEST', message: '尚未有逐字稿，請先執行 Whisper 辨識' });
+      
+      const { invokeLLM } = await import('./../_core/llm');
+      
+      const response = await invokeLLM({
+        messages: [
+          {
+            role: 'system',
+            content: `你是一位專業的課程內容整理專家。請將以下影片逐字稿整理為 5-10 個重點摘要，每個摘要需包含對應的影片時間點。
+
+輸出 JSON 格式，包含一個陣列 summaries，每個元素有：
+- timestamp: 時間點字串（格式："00:01:23"）
+- seconds: 時間點秒數（整數）
+- title: 此段重點標題（中文，15字以內）
+- content: 此段內容摘要（中文，50-100字）
+
+講義標題：${material.title}`
+          },
+          {
+            role: 'user',
+            content: material.transcript.substring(0, 8000)
+          }
+        ],
+        response_format: {
+          type: 'json_schema',
+          json_schema: {
+            name: 'video_summary',
+            strict: true,
+            schema: {
+              type: 'object',
+              properties: {
+                summaries: {
+                  type: 'array',
+                  items: {
+                    type: 'object',
+                    properties: {
+                      timestamp: { type: 'string' },
+                      seconds: { type: 'number' },
+                      title: { type: 'string' },
+                      content: { type: 'string' },
+                    },
+                    required: ['timestamp', 'seconds', 'title', 'content'],
+                    additionalProperties: false,
+                  }
+                }
+              },
+              required: ['summaries'],
+              additionalProperties: false,
+            }
+          }
+        }
+      });
+      
+      const summaryJson = response.choices[0].message.content;
+      
+      await db.update(teacherMaterials)
+        .set({ videoSummary: summaryJson })
+        .where(eq(teacherMaterials.id, input.id));
+      
+      return { success: true, summary: JSON.parse(summaryJson) };
+    }),
 });
 
 // ==================== 講義內容管理 ====================
@@ -779,6 +1009,7 @@ export const materialContentsRouter = router({
               id: material.id,
               title: material.title,
               fileName: material.fileName,
+              videoUrl: material.videoUrl || null,
             },
             faqs,
             count: faqs.length,

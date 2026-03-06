@@ -186,6 +186,26 @@ export default function TeacherLearningZone() {
   const [showSavedAnswers, setShowSavedAnswers] = useState(false);
   const [savingIndex, setSavingIndex] = useState<number | null>(null);
   const chatEndRef = useRef<HTMLDivElement>(null);
+  // 影片相關 state
+  const [activeVideoMaterialId, setActiveVideoMaterialId] = useState<number | null>(null);
+  const [showVideoPanel, setShowVideoPanel] = useState(false);
+  const [videoCurrentTime, setVideoCurrentTime] = useState(0);
+  const iframeRef = useRef<HTMLIFrameElement>(null);
+
+  // 從 YouTube URL 取得 video ID
+  const getYouTubeVideoId = (url: string): string | null => {
+    if (!url) return null;
+    const match = url.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/)([\w-]{11})/);
+    return match ? match[1] : null;
+  };
+
+  // 將 [HH:MM:SS] 或 [MM:SS] 轉成秒數
+  const timestampToSeconds = (ts: string): number => {
+    const parts = ts.replace(/[\[\]]/g, '').split(':').map(Number);
+    if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+    if (parts.length === 2) return parts[0] * 60 + parts[1];
+    return 0;
+  };
 
   const { data: teacher, isLoading: teacherLoading } = trpc.lectureTeachers.getById.useQuery(
     { id: teacherId! },
@@ -206,6 +226,17 @@ export default function TeacherLearningZone() {
     { lectureTeacherId: teacherId! },
     { enabled: !!teacherId }
   );
+
+  // 影片資料
+  const { data: activeVideoData } = trpc.teacherMaterials.getVideoData.useQuery(
+    { id: activeVideoMaterialId! },
+    { enabled: !!activeVideoMaterialId }
+  );
+
+  // 解析 AI 摘要
+  const parsedSummary = activeVideoData?.videoSummary
+    ? (() => { try { return JSON.parse(activeVideoData.videoSummary); } catch { return null; } })()
+    : null;
 
   useEffect(() => {
     if (!faqData?.topFAQs || faqData.topFAQs.length <= 1) return;
@@ -538,11 +569,21 @@ export default function TeacherLearningZone() {
                     <div key={item.material.id} className="border rounded-lg bg-white">
                       <div
                         className="p-3 flex items-center justify-between cursor-pointer hover:bg-gray-50"
-                        onClick={() => toggleExpand(item.material.id)}
+                        onClick={() => {
+                          toggleExpand(item.material.id);
+                          // 若有影片，自動設定為主動影片
+                          if (item.material.videoUrl) {
+                            setActiveVideoMaterialId(item.material.id);
+                            setShowVideoPanel(true);
+                          }
+                        }}
                       >
                         <div className="flex items-center gap-2 flex-1 min-w-0">
                           <BookOpen className="h-4 w-4 text-blue-600 flex-shrink-0" />
                           <span className="text-sm font-medium break-words leading-snug">{item.material.title}</span>
+                          {item.material.videoUrl && (
+                            <span className="text-blue-400 text-xs" title="此章節有影片">🎬</span>
+                          )}
                         </div>
                         <div className="flex items-center gap-2 flex-shrink-0">
                           <span className="text-xs">
@@ -600,6 +641,113 @@ export default function TeacherLearningZone() {
 
         {/* 右側：對話區 */}
         <div className="flex-1 flex flex-col bg-white">
+
+          {/* 影片播放器面板（可折疊） */}
+          {showVideoPanel && activeVideoData && (
+            <div className="border-b bg-gray-900 text-white">
+              <div className="flex items-center justify-between px-4 py-2">
+                <span className="text-sm font-medium flex items-center gap-2">
+                  🎬 {activeVideoData.title || '影片課程'}
+                </span>
+                <button
+                  className="text-gray-400 hover:text-white text-xs"
+                  onClick={() => setShowVideoPanel(false)}
+                >收起 ▲</button>
+              </div>
+              <div className="flex gap-0" style={{ maxHeight: '360px' }}>
+                {/* YouTube 播放器 */}
+                {(() => {
+                  const videoId = getYouTubeVideoId(activeVideoData.videoUrl || '');
+                  return videoId ? (
+                    <div className="flex-shrink-0" style={{ width: '480px', height: '270px' }}>
+                      <iframe
+                        ref={iframeRef}
+                        id="yt-player"
+                        width="480"
+                        height="270"
+                        src={`https://www.youtube.com/embed/${videoId}?enablejsapi=1&start=${videoCurrentTime}`}
+                        title="YouTube video player"
+                        frameBorder="0"
+                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                        allowFullScreen
+                      />
+                    </div>
+                  ) : (
+                    <div className="flex-shrink-0 flex items-center justify-center bg-gray-800" style={{ width: '480px', height: '270px' }}>
+                      <p className="text-gray-400 text-sm">影片連結無效</p>
+                    </div>
+                  );
+                })()}
+                {/* 摘要列表 */}
+                <div className="flex-1 overflow-y-auto px-3 py-2" style={{ maxHeight: '270px' }}>
+                  {parsedSummary?.summaries && parsedSummary.summaries.length > 0 ? (
+                    <div className="space-y-2">
+                      <p className="text-xs text-gray-400 mb-2">點擊時間點可跳轉影片，點擊摘要可帶入對話框</p>
+                      {parsedSummary.summaries.map((s: any, i: number) => (
+                        <div key={i} className="bg-gray-800 rounded p-2 hover:bg-gray-700 cursor-pointer"
+                          onClick={() => {
+                            // 跳轉影片到指定時間
+                            const secs = timestampToSeconds(s.timestamp);
+                            setVideoCurrentTime(secs);
+                            // 重新載入 iframe（更新 start 參數）
+                            if (iframeRef.current) {
+                              const videoId = getYouTubeVideoId(activeVideoData.videoUrl || '');
+                              if (videoId) {
+                                iframeRef.current.src = `https://www.youtube.com/embed/${videoId}?enablejsapi=1&start=${secs}&autoplay=1`;
+                              }
+                            }
+                          }}
+                        >
+                          <div className="flex gap-2 items-start">
+                            <button
+                              className="text-blue-400 text-xs font-mono shrink-0 hover:text-blue-300 underline"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                const secs = timestampToSeconds(s.timestamp);
+                                setVideoCurrentTime(secs);
+                                if (iframeRef.current) {
+                                  const videoId = getYouTubeVideoId(activeVideoData.videoUrl || '');
+                                  if (videoId) iframeRef.current.src = `https://www.youtube.com/embed/${videoId}?enablejsapi=1&start=${secs}&autoplay=1`;
+                                }
+                              }}
+                            >{s.timestamp}</button>
+                            <div className="flex-1">
+                              <p className="text-xs font-medium text-white">{s.title}</p>
+                              <p className="text-xs text-gray-400 mt-0.5">{s.content}</p>
+                            </div>
+                            <button
+                              className="text-gray-500 hover:text-blue-300 text-xs shrink-0"
+                              title="帶入對話框"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setMessage(`關於影片 ${s.timestamp} 「${s.title}」：${s.content}`);
+                              }}
+                            >✉️</button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="flex flex-col items-center justify-center h-full text-gray-500">
+                      <p className="text-xs">尚未生成摘要</p>
+                      <p className="text-xs mt-1">請到後台講義管理 → 影片管理觸發 Whisper 辨識後生成</p>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+          {/* 影片展開按鈕（已有影片但面板收起時） */}
+          {!showVideoPanel && activeVideoData?.videoUrl && (
+            <div className="border-b px-4 py-1.5 bg-gray-50 flex items-center gap-2">
+              <span className="text-xs text-gray-500">🎬 此章節有影片課程</span>
+              <button
+                className="text-xs text-blue-500 hover:underline"
+                onClick={() => setShowVideoPanel(true)}
+              >展開播放器 ▼</button>
+            </div>
+          )}
+
           {/* 對話區標題列（含清除按鈕） */}
           <div className="border-b px-4 py-2 flex items-center justify-between bg-white">
             <span className="text-sm font-medium text-gray-700 flex items-center gap-1.5">

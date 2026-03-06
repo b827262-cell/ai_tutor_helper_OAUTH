@@ -437,7 +437,49 @@ function MaterialsTab() {
   const deleteMutation = trpc.teacherMaterials.delete.useMutation();
   const generateFAQsMutation = trpc.teacherMaterials.generateFAQs.useMutation();
   const [editingSortId, setEditingSortId] = useState<number | null>(null);
-  const [editingSortValue, setEditingSortValue] = useState<string>("");  
+  const [editingSortValue, setEditingSortValue] = useState<string>("");
+  // 影片管理相關 state
+  const [isVideoDialogOpen, setIsVideoDialogOpen] = useState(false);
+  const [videoMaterialId, setVideoMaterialId] = useState<number | null>(null);
+  const [videoMaterialTitle, setVideoMaterialTitle] = useState("");
+  const [videoUrlInput, setVideoUrlInput] = useState("");
+  const [transcriptInput, setTranscriptInput] = useState("");
+  const [transcriptStatus, setTranscriptStatus] = useState<string>('none');
+  const [videoSummaryData, setVideoSummaryData] = useState<any>(null);
+  
+  const updateVideoMutation = trpc.teacherMaterials.updateVideo.useMutation();
+  const transcribeVideoMutation = trpc.teacherMaterials.transcribeVideo.useMutation();
+  const updateTranscriptMutation = trpc.teacherMaterials.updateTranscript.useMutation();
+  const generateVideoSummaryMutation = trpc.teacherMaterials.generateVideoSummary.useMutation();
+  
+  const { data: videoData, refetch: refetchVideo } = trpc.teacherMaterials.getVideoData.useQuery(
+    { id: videoMaterialId! },
+    { enabled: !!videoMaterialId }
+  );
+  
+  // 當 videoData 載入時同步到 state
+  React.useEffect(() => {
+    if (videoData) {
+      setVideoUrlInput(videoData.videoUrl || '');
+      setTranscriptInput(videoData.transcript || '');
+      setTranscriptStatus(videoData.transcriptStatus || 'none');
+      if (videoData.videoSummary) {
+        try { setVideoSummaryData(JSON.parse(videoData.videoSummary)); } catch { setVideoSummaryData(null); }
+      } else {
+        setVideoSummaryData(null);
+      }
+    }
+  }, [videoData]);
+  
+  const handleOpenVideoDialog = (material: any) => {
+    setVideoMaterialId(material.id);
+    setVideoMaterialTitle(material.title);
+    setVideoUrlInput('');
+    setTranscriptInput('');
+    setTranscriptStatus('none');
+    setVideoSummaryData(null);
+    setIsVideoDialogOpen(true);
+  };
 
   const handleSaveSortOrder = async (id: number) => {
     const val = parseInt(editingSortValue, 10);
@@ -859,6 +901,134 @@ function MaterialsTab() {
             </DialogFooter>
           </DialogContent>
         </Dialog>
+
+      {/* 影片管理 Dialog */}
+      <Dialog open={isVideoDialogOpen} onOpenChange={setIsVideoDialogOpen}>
+        <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>影片管理 - {videoMaterialTitle}</DialogTitle>
+            <DialogDescription>設定 YouTube 影片連結、觸發 Whisper 辨識、編輯逐字稿、生成 AI 摘要</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div>
+              <Label>影片連結（YouTube URL）</Label>
+              <div className="flex gap-2 mt-1">
+                <Input
+                  placeholder="https://www.youtube.com/watch?v=..."
+                  value={videoUrlInput}
+                  onChange={(e) => setVideoUrlInput(e.target.value)}
+                  className="flex-1"
+                />
+                <Button
+                  onClick={async () => {
+                    if (!videoMaterialId) return;
+                    try {
+                      await updateVideoMutation.mutateAsync({ id: videoMaterialId, videoUrl: videoUrlInput || null });
+                      toast.success('影片連結已儲存');
+                      refetchVideo();
+                      refetch();
+                    } catch (e: any) { toast.error(e.message); }
+                  }}
+                  disabled={updateVideoMutation.isPending}
+                >
+                  {updateVideoMutation.isPending ? '儲存中...' : '儲存'}
+                </Button>
+              </div>
+              {videoUrlInput && (
+                <a href={videoUrlInput} target="_blank" rel="noopener noreferrer" className="text-xs text-blue-500 hover:underline mt-1 block">
+                  開新分頁預覽影片 ↗
+                </a>
+              )}
+            </div>
+            <div className="border rounded-md p-3 bg-muted/30">
+              <div className="flex items-center justify-between mb-2">
+                <div>
+                  <p className="text-sm font-medium">Whisper 辨識逐字稿</p>
+                  <p className="text-xs text-muted-foreground">
+                    狀態：{transcriptStatus === 'none' ? '尚未辨識' : transcriptStatus === 'processing' ? '辨識中...' : transcriptStatus === 'done' ? '已完成' : '辨識失敗'}
+                  </p>
+                </div>
+                <Button
+                  size="sm"
+                  onClick={async () => {
+                    if (!videoMaterialId) return;
+                    if (!videoUrlInput) { toast.error('請先設定影片連結'); return; }
+                    try {
+                      await transcribeVideoMutation.mutateAsync({ id: videoMaterialId });
+                      toast.success('已開始辨識，進行中請稍候刷新...');
+                      setTranscriptStatus('processing');
+                      setTimeout(() => refetchVideo(), 5000);
+                    } catch (e: any) { toast.error(e.message); }
+                  }}
+                  disabled={transcribeVideoMutation.isPending || transcriptStatus === 'processing' || !videoUrlInput}
+                >
+                  {transcriptStatus === 'processing' ? '辨識中...' : '開始 Whisper 辨識'}
+                </Button>
+              </div>
+              <Textarea
+                placeholder="逐字稿將顯示在此，格式：[00:01:23] 文字...可直接編輯修正"
+                value={transcriptInput}
+                onChange={(e) => setTranscriptInput(e.target.value)}
+                className="min-h-[150px] font-mono text-xs"
+              />
+              <div className="flex justify-end mt-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={async () => {
+                    if (!videoMaterialId) return;
+                    try {
+                      await updateTranscriptMutation.mutateAsync({ id: videoMaterialId, transcript: transcriptInput });
+                      toast.success('逐字稿已儲存');
+                      refetchVideo();
+                    } catch (e: any) { toast.error(e.message); }
+                  }}
+                  disabled={updateTranscriptMutation.isPending}
+                >
+                  {updateTranscriptMutation.isPending ? '儲存中...' : '儲存逐字稿'}
+                </Button>
+              </div>
+            </div>
+            <div className="border rounded-md p-3">
+              <div className="flex items-center justify-between mb-2">
+                <p className="text-sm font-medium">AI 時間點摘要</p>
+                <Button
+                  size="sm"
+                  onClick={async () => {
+                    if (!videoMaterialId) return;
+                    if (!transcriptInput) { toast.error('請先完成逐字稿辨識'); return; }
+                    try {
+                      const result = await generateVideoSummaryMutation.mutateAsync({ id: videoMaterialId });
+                      setVideoSummaryData(result.summary);
+                      toast.success('AI 摘要已生成');
+                    } catch (e: any) { toast.error(e.message); }
+                  }}
+                  disabled={generateVideoSummaryMutation.isPending || !transcriptInput}
+                >
+                  {generateVideoSummaryMutation.isPending ? '生成中...' : 'AI 生成摘要'}
+                </Button>
+              </div>
+              {videoSummaryData?.summaries && (
+                <div className="space-y-2">
+                  {videoSummaryData.summaries.map((s: any, i: number) => (
+                    <div key={i} className="flex gap-2 text-xs border-b pb-1">
+                      <span className="font-mono text-blue-500 shrink-0">{s.timestamp}</span>
+                      <div>
+                        <p className="font-medium">{s.title}</p>
+                        <p className="text-muted-foreground">{s.content}</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {!videoSummaryData && <p className="text-xs text-muted-foreground">尚未生成摘要，請先完成逐字稿辨識再點擊「AI 生成摘要」</p>}
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsVideoDialogOpen(false)}>關閉</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       </CardContent>
     </Card>
   );

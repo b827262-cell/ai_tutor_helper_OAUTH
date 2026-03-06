@@ -1679,6 +1679,11 @@ export const teacherMaterials = mysqlTable("teacher_materials", {
 	isProcessed: tinyint('is_processed').default(0).notNull(), // 是否已解析完成
 	isActive: tinyint('is_active').default(1).notNull(), // 是否啟用
 	sortOrder: int('sort_order').default(0).notNull(), // 自訂排序編號（0=未設定）
+	// 影音課程相關欄位
+	videoUrl: text('video_url'), // YouTube 影片連結
+	transcript: longtext('transcript'), // Whisper 辨識逐字稿（[00:01:23] 格式）
+	transcriptStatus: mysqlEnum('transcript_status', ['none', 'processing', 'done', 'error']).default('none').notNull(), // 辨識狀態
+	videoSummary: longtext('video_summary'), // AI 生成的摘要 JSON
 	createdAt: timestamp('created_at', { mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
 	updatedAt: timestamp('updated_at', { mode: 'string' }).defaultNow().onUpdateNow().notNull(),
 },
