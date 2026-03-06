@@ -677,7 +677,7 @@ export default function TeacherLearningZone() {
             <BookOpen className="h-6 w-6 text-blue-600" />
             {subjectName}({teacher.name}) - 學習專區
           </h1>
-          <Link href={`/teacher-material-learning/${teacherId}`}>
+          <Link href="/teacher-material-learning">
             <Button variant="outline" size="sm" className="flex items-center gap-2">
               <ArrowLeft className="h-4 w-4" />
               回教材QA專區
