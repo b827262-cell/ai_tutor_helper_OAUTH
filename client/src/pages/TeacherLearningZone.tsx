@@ -10,6 +10,7 @@ import {
   Send, 
   Loader2,
   ChevronRight,
+  ChevronLeft,
   MessageSquare,
   Trash2,
   Star,
@@ -186,6 +187,7 @@ export default function TeacherLearningZone() {
   const [expandedMaterialIds, setExpandedMaterialIds] = useState<number[]>([]);
   const [currentHotQuestionIndex, setCurrentHotQuestionIndex] = useState(0);
   const [showSavedAnswers, setShowSavedAnswers] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [savingIndex, setSavingIndex] = useState<number | null>(null);
   const chatEndRef = useRef<HTMLDivElement>(null);
   // 截圖貼上相關 state
@@ -544,28 +546,51 @@ export default function TeacherLearningZone() {
 
       {/* 主要內容區（左右分欄） */}
       <div className="flex-1 flex" style={{ minHeight: 0 }}>
+        {/* 左側收起按鈕（左側欄收起時顯示） */}
+        {sidebarCollapsed && (
+          <div style={{ position: 'sticky', top: 0, height: '100vh', zIndex: 10 }} className="flex flex-col items-center pt-4 border-r bg-gray-50 w-10">
+            <button
+              className="text-gray-400 hover:text-blue-600 p-1 rounded"
+              title="展開左側欄"
+              onClick={() => setSidebarCollapsed(false)}
+            >
+              <ChevronRight className="h-5 w-5" />
+            </button>
+          </div>
+        )}
         {/* 左側：常見問題列表 */}
-        <div className="w-80 border-r bg-gray-50 flex flex-col" style={{ position: 'sticky', top: 0, height: '100vh', overflowY: 'auto' }}>
+        <div className={`border-r bg-gray-50 flex flex-col transition-all duration-200 ${sidebarCollapsed ? 'hidden' : 'w-80'}`} style={{ position: 'sticky', top: 0, height: '100vh', overflowY: 'auto' }}>
           <div className="p-4 border-b">
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-semibold flex items-center gap-2">
                 <MessageSquare className="h-5 w-5 text-blue-600" />
                 常見問題
               </h2>
-              <Button
-                variant="ghost"
-                size="sm"
-                className={`flex items-center gap-1 text-xs ${showSavedAnswers ? 'text-yellow-600' : 'text-gray-500'}`}
-                onClick={() => setShowSavedAnswers(!showSavedAnswers)}
-              >
-                <Bookmark className="h-4 w-4" />
-                收藏
-                {savedAnswersData && savedAnswersData.total > 0 && (
-                  <span className="bg-yellow-100 text-yellow-700 text-xs rounded-full px-1.5 py-0.5 font-semibold">
-                    {savedAnswersData.total}
-                  </span>
-                )}
-              </Button>
+              <div className="flex items-center gap-1">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className={`flex items-center gap-1 text-xs ${showSavedAnswers ? 'text-yellow-600' : 'text-gray-500'}`}
+                  onClick={() => setShowSavedAnswers(!showSavedAnswers)}
+                >
+                  <Bookmark className="h-4 w-4" />
+                  收藏
+                  {savedAnswersData && savedAnswersData.total > 0 && (
+                    <span className="bg-yellow-100 text-yellow-700 text-xs rounded-full px-1.5 py-0.5 font-semibold">
+                      {savedAnswersData.total}
+                    </span>
+                  )}
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="text-gray-400 hover:text-blue-600 h-7 w-7 p-0"
+                  title="收起左側欄"
+                  onClick={() => setSidebarCollapsed(true)}
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                </Button>
+              </div>
             </div>
             <p className="text-xs text-muted-foreground mt-1">
               {showSavedAnswers ? "點擊問題重新查看收藏的回答" : "點擊問題快速獲得答案"}
@@ -737,7 +762,7 @@ export default function TeacherLearningZone() {
         </div>
 
         {/* 右側：對話區 */}
-        <div className="flex-1 flex flex-col bg-white" style={{ minHeight: 0 }}>
+        <div className="flex-1 flex flex-col bg-white" style={{ position: 'sticky', top: 0, height: '100vh', overflow: 'hidden' }}>
 
           {/* 影片播放器面板（可折疊） */}
           {showVideoPanel && activeVideoData && (
