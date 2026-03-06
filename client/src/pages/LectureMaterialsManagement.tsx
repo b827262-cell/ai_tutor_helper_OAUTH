@@ -1155,6 +1155,7 @@ function MaterialsTab() {
 function TranscriptReviewTab() {
   const [selectedRequest, setSelectedRequest] = useState<any | null>(null);
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [editedText, setEditedText] = useState<string>('');
   const utils = trpc.useUtils();
 
   const { data: pendingListData, isLoading } = trpc.transcriptCorrections.adminGetRequests.useQuery({ status: 'pending' });
@@ -1162,38 +1163,21 @@ function TranscriptReviewTab() {
 
   const approveMutation = trpc.transcriptCorrections.adminApprove.useMutation({
     onSuccess: () => {
-      toast.success('已審核通過，字幕已正式更新！');
+      toast.success('已校正通過，字幕已正式更新！');
       setSelectedRequest(null);
+      setEditedText('');
       utils.transcriptCorrections.adminGetRequests.invalidate();
     },
-    onError: () => toast.error('審核失敗'),
-  });
-
-  const rejectMutation = trpc.transcriptCorrections.adminReject.useMutation({
-    onSuccess: () => {
-      toast.success('已拒絕此校正申請');
-      setSelectedRequest(null);
-      utils.transcriptCorrections.adminGetRequests.invalidate();
-    },
-    onError: () => toast.error('操作失敗'),
+    onError: () => toast.error('校正失敗'),
   });
 
   const batchApproveMutation = trpc.transcriptCorrections.adminBatchApprove.useMutation({
     onSuccess: (data) => {
-      toast.success(`批次審核通過 ${data.count} 筆，字幕已正式更新！`);
+      toast.success(`批次校正通過 ${data.count} 筆，字幕已正式更新！`);
       setSelectedIds([]);
       utils.transcriptCorrections.adminGetRequests.invalidate();
     },
-    onError: () => toast.error('批次審核失敗'),
-  });
-
-  const batchRejectMutation = trpc.transcriptCorrections.adminBatchReject.useMutation({
-    onSuccess: (data) => {
-      toast.success(`已批次拒絕 ${data.count} 筆校正申請`);
-      setSelectedIds([]);
-      utils.transcriptCorrections.adminGetRequests.invalidate();
-    },
-    onError: () => toast.error('批次拒絕失敗'),
+    onError: () => toast.error('批次校正失敗'),
   });
 
   const allIds = pendingList.map((r: any) => r.id);
@@ -1217,20 +1201,11 @@ function TranscriptReviewTab() {
                 <span className="text-sm text-muted-foreground">已選 {selectedIds.length} 筆</span>
                 <Button
                   size="sm"
-                  variant="outline"
-                  className="text-red-600 border-red-300 hover:bg-red-50"
-                  disabled={batchRejectMutation.isPending}
-                  onClick={() => batchRejectMutation.mutate({ requestIds: selectedIds })}
-                >
-                  {batchRejectMutation.isPending ? '處理中...' : '批次拒絕'}
-                </Button>
-                <Button
-                  size="sm"
                   className="bg-green-600 hover:bg-green-700 text-white"
                   disabled={batchApproveMutation.isPending}
                   onClick={() => batchApproveMutation.mutate({ requestIds: selectedIds })}
                 >
-                  {batchApproveMutation.isPending ? '更新中...' : '批次通過'}
+                  {batchApproveMutation.isPending ? '更新中...' : '批次校正通過'}
                 </Button>
               </div>
             )}
@@ -1304,25 +1279,29 @@ function TranscriptReviewTab() {
         </CardContent>
       </Card>
 
-      {/* 審核對話框 */}
-      <Dialog open={!!selectedRequest} onOpenChange={(open) => { if (!open) setSelectedRequest(null); }}>
+      {/* 校正對話框 */}
+      <Dialog open={!!selectedRequest} onOpenChange={(open) => { if (!open) { setSelectedRequest(null); setEditedText(''); } }}>
         <DialogContent className="max-w-lg">
           <DialogHeader>
-            <DialogTitle>字幕校正審核</DialogTitle>
-            <DialogDescription>比對原始字幕與學生校正版，決定是否正式覆蓋</DialogDescription>
+            <DialogTitle>字幕校正</DialogTitle>
+            <DialogDescription>可直接修改校正內容後送出，正式覆蓋字幕</DialogDescription>
           </DialogHeader>
           {selectedRequest && (
             <div className="space-y-4">
               <div className="text-sm font-mono text-blue-500">時間點：{selectedRequest.timestamp}</div>
-              <div className="grid grid-cols-2 gap-3">
-                <div className="bg-muted rounded p-3">
-                  <p className="text-xs text-muted-foreground mb-1 font-semibold">原始字幕</p>
-                  <p className="text-sm">{selectedRequest.original_text}</p>
-                </div>
-                <div className="bg-green-50 border border-green-200 rounded p-3">
-                  <p className="text-xs text-green-700 mb-1 font-semibold">學生校正版</p>
-                  <p className="text-sm text-green-800">{selectedRequest.corrected_text}</p>
-                </div>
+              <div className="bg-muted rounded p-3">
+                <p className="text-xs text-muted-foreground mb-1 font-semibold">原始字幕</p>
+                <p className="text-sm">{selectedRequest.original_text}</p>
+              </div>
+              <div>
+                <p className="text-xs text-green-700 mb-1 font-semibold">校正內容（可直接修改）</p>
+                <textarea
+                  className="w-full border border-green-300 rounded p-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-400 resize-none"
+                  rows={3}
+                  value={editedText}
+                  onChange={(e) => setEditedText(e.target.value)}
+                  placeholder="學生校正版，可在此直接修改"
+                />
               </div>
               {selectedRequest.reason && (
                 <div className="text-sm text-muted-foreground">
@@ -1334,18 +1313,19 @@ function TranscriptReviewTab() {
           <DialogFooter className="gap-2">
             <Button
               variant="outline"
-              onClick={() => rejectMutation.mutate({ requestId: selectedRequest?.id as number })}
-              disabled={rejectMutation.isPending}
-              className="text-red-600 border-red-300 hover:bg-red-50"
+              onClick={() => { setSelectedRequest(null); setEditedText(''); }}
             >
-              拒絕
+              取消
             </Button>
             <Button
-              onClick={() => approveMutation.mutate({ requestId: selectedRequest?.id as number })}
-              disabled={approveMutation.isPending}
+              onClick={() => approveMutation.mutate({
+                requestId: selectedRequest?.id as number,
+                correctedText: editedText.trim() || undefined,
+              })}
+              disabled={approveMutation.isPending || !editedText.trim()}
               className="bg-green-600 hover:bg-green-700 text-white"
             >
-              {approveMutation.isPending ? '更新中...' : '審核通過，正式覆蓋字幕'}
+              {approveMutation.isPending ? '更新中...' : '校正通過，正式覆蓋字幕'}
             </Button>
           </DialogFooter>
         </DialogContent>

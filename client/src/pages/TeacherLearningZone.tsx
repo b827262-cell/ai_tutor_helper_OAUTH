@@ -539,6 +539,33 @@ export default function TeacherLearningZone() {
     }
   }, [currentSubtitleIndex]);
 
+  // 輪詢查詢待審字幕狀態，審核後自動解鎖
+  useEffect(() => {
+    if (!activeVideoMaterialId || pendingSubtitleLines.size === 0) return;
+    const interval = setInterval(async () => {
+      try {
+        const lineIndexes = Array.from(pendingSubtitleLines);
+        // 直接呼叫 tRPC 查詢（使用 fetch 避免 hook 限制）
+        const res = await fetch(`/api/trpc/transcriptCorrections.getCorrectionStatus?input=${encodeURIComponent(JSON.stringify({ materialId: activeVideoMaterialId, lineIndexes }))}`, {
+          credentials: 'include',
+        });
+        if (!res.ok) return;
+        const json = await res.json();
+        const statuses: Record<number, string> = json?.result?.data?.statuses || {};
+        // 移除已審核（approved 或 rejected）的行
+        const toUnlock = lineIndexes.filter(idx => statuses[idx] === 'approved' || statuses[idx] === 'rejected');
+        if (toUnlock.length > 0) {
+          setPendingSubtitleLines(prev => {
+            const next = new Set(prev);
+            toUnlock.forEach(idx => next.delete(idx));
+            return next;
+          });
+        }
+      } catch {}
+    }, 15000); // 每 15 秒輪詢一次
+    return () => clearInterval(interval);
+  }, [activeVideoMaterialId, pendingSubtitleLines]);
+
   // 解析 AI 摘要
   const parsedSummary = activeVideoData?.videoSummary
     ? (() => { try { return JSON.parse(activeVideoData.videoSummary); } catch { return null; } })()
