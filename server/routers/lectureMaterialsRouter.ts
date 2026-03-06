@@ -10,11 +10,90 @@ import {
   materialContents,
   materialConversations,
   qaCache,
-  savedAnswers
+  savedAnswers,
+  lectureCourses
 } from "../../drizzle/schema";
 import { eq, and, or, asc, desc, like, inArray, sql } from "drizzle-orm";
 import { cleanContent, parseChapters, extractSummary } from "../utils/textParser";
 import { generateFAQsForMaterial } from "../utils/faqGenerator";
+
+// ==================== 課程群組管理 ====================
+export const lectureCourseRouter = router({
+  list: protectedProcedure
+    .input(z.object({ teacherId: z.number().optional(), subjectId: z.number().optional() }).optional())
+    .query(async ({ ctx, input }) => {
+      if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
+      const db = await getDb();
+      if (!db) return [];
+      let conditions: any[] = [];
+      if (input?.teacherId) conditions.push(eq(lectureCourses.lectureTeacherId, input.teacherId));
+      if (input?.subjectId) conditions.push(eq(lectureCourses.subjectId, input.subjectId));
+      return conditions.length > 0
+        ? await db.select().from(lectureCourses).where(and(...conditions)).orderBy(asc(lectureCourses.sortOrder), asc(lectureCourses.createdAt))
+        : await db.select().from(lectureCourses).orderBy(asc(lectureCourses.sortOrder), asc(lectureCourses.createdAt));
+    }),
+
+  create: protectedProcedure
+    .input(z.object({ name: z.string().min(1), description: z.string().optional(), lectureTeacherId: z.number(), subjectId: z.number() }))
+    .mutation(async ({ ctx, input }) => {
+      if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      const result = await db.insert(lectureCourses).values({ name: input.name, description: input.description || null, lectureTeacherId: input.lectureTeacherId, subjectId: input.subjectId });
+      return { id: (result[0] as any).insertId, success: true };
+    }),
+
+  delete: protectedProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ ctx, input }) => {
+      if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      await db.execute(sql`UPDATE teacher_materials SET course_id = NULL WHERE course_id = ${input.id}`);
+      await db.delete(lectureCourses).where(eq(lectureCourses.id, input.id));
+      return { success: true };
+    }),
+
+  assignMaterials: protectedProcedure
+    .input(z.object({ courseId: z.number(), materialIds: z.array(z.number()) }))
+    .mutation(async ({ ctx, input }) => {
+      if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      await db.execute(sql`UPDATE teacher_materials SET course_id = NULL WHERE course_id = ${input.courseId}`);
+      if (input.materialIds.length > 0) {
+        await db.execute(sql`UPDATE teacher_materials SET course_id = ${input.courseId} WHERE id IN (${sql.raw(input.materialIds.join(','))})`);
+      }
+      return { success: true };
+    }),
+
+  // 取得課程可分配的講義（只顯示同老師同類科）
+  getMaterialsForCourse: protectedProcedure
+    .input(z.object({ courseId: z.number() }))
+    .query(async ({ ctx, input }) => {
+      if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
+      const db = await getDb();
+      if (!db) return { materials: [], assignedIds: [] };
+      const course = await db.select().from(lectureCourses).where(eq(lectureCourses.id, input.courseId)).limit(1);
+      if (!course.length) return { materials: [], assignedIds: [] };
+      const { lectureTeacherId, subjectId } = course[0];
+      // 只查詢同老師同類科的講義
+      const allMaterials = await db.select({
+        id: teacherMaterials.id,
+        title: teacherMaterials.title,
+        courseId: teacherMaterials.courseId,
+        sortOrder: teacherMaterials.sortOrder,
+      }).from(teacherMaterials)
+        .where(and(
+          eq(teacherMaterials.lectureTeacherId, lectureTeacherId),
+          eq(teacherMaterials.subjectId, subjectId),
+          eq(teacherMaterials.isActive, 1),
+        ))
+        .orderBy(asc(teacherMaterials.sortOrder), asc(teacherMaterials.id));
+      const assignedIds = allMaterials.filter(m => m.courseId === input.courseId).map(m => m.id);
+      return { materials: allMaterials, assignedIds };
+    }),
+});
 
 // ==================== 類科管理 ====================
 
@@ -290,6 +369,7 @@ export const teacherMaterialRouter = router({
           isProcessed: teacherMaterials.isProcessed,
           isActive: teacherMaterials.isActive,
           sortOrder: teacherMaterials.sortOrder,
+          courseId: teacherMaterials.courseId,
           createdAt: teacherMaterials.createdAt,
           teacherId: teacherMaterials.lectureTeacherId,
           teacherName: lectureTeachers.name,
@@ -300,7 +380,6 @@ export const teacherMaterialRouter = router({
         .leftJoin(lectureTeachers, eq(teacherMaterials.lectureTeacherId, lectureTeachers.id))
         .leftJoin(subjects, eq(teacherMaterials.subjectId, subjects.id))
         .orderBy(asc(teacherMaterials.title));
-
       const materials = await query;
       
       // 過濾
@@ -1249,9 +1328,23 @@ export const teacherMaterialRouter = router({
       
       return { success: true, summary: { summaries: allSummaries } };
     }),
-});
 
-// ==================== 講義內容管理 ====================
+  // 取得 Forge Storage 上傳憑證（讓前端直接上傳大音檔到 S3，繞過代理層 413 限制）
+  getAudioUploadToken: protectedProcedure
+    .input(z.object({ filename: z.string() }))
+    .mutation(async ({ ctx, input }) => {
+      if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
+      const { ENV } = await import('../_core/env');
+      const ext = input.filename.split('.').pop() || 'mp3';
+      const fileKey = `audio-uploads/${ctx.user.id}_${Date.now()}.${ext}`;
+      return {
+        forgeApiUrl: ENV.forgeApiUrl,
+        forgeApiKey: ENV.forgeApiKey,
+        fileKey,
+      };
+    }),
+});
+// ==================== 講義內容管理 =====================
 
 export const materialContentsRouter = router({
   // 獲取常見問題列表（根據老師 ID，按教材分組）

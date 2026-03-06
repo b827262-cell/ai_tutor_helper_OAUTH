@@ -52,10 +52,11 @@ export default function LectureMaterialsManagement() {
       </div>
 
       <Tabs value={activeTab} onValueChange={setActiveTab}>
-        <TabsList className="grid w-full grid-cols-4">
+        <TabsList className="grid w-full grid-cols-5">
           <TabsTrigger value="subjects">類科管理</TabsTrigger>
           <TabsTrigger value="teachers">老師管理</TabsTrigger>
           <TabsTrigger value="materials">講義管理</TabsTrigger>
+          <TabsTrigger value="courses">課程群組</TabsTrigger>
           <TabsTrigger value="transcript-review">字幕審核</TabsTrigger>
         </TabsList>
 
@@ -69,6 +70,10 @@ export default function LectureMaterialsManagement() {
 
         <TabsContent value="materials">
           <MaterialsTab />
+        </TabsContent>
+
+        <TabsContent value="courses">
+          <CoursesTab />
         </TabsContent>
 
         <TabsContent value="transcript-review">
@@ -463,6 +468,7 @@ function MaterialsTab() {
   const updateTranscriptMutation = trpc.teacherMaterials.updateTranscript.useMutation();
   const generateVideoSummaryMutation = trpc.teacherMaterials.generateVideoSummary.useMutation();
   const cancelTranscriptMutation = trpc.teacherMaterials.cancelTranscript.useMutation();
+  const getAudioUploadTokenMutation = trpc.teacherMaterials.getAudioUploadToken.useMutation();
   
   const { data: videoData, refetch: refetchVideo } = trpc.teacherMaterials.getVideoData.useQuery(
     { id: videoMaterialId! },
@@ -1074,16 +1080,33 @@ function MaterialsTab() {
                           setIsUploadingAudio(true);
                           setUploadedAudioName(file.name);
                           try {
-                            const formData = new FormData();
-                            formData.append('file', file);
-                            const res = await fetch('/api/upload-audio', { method: 'POST', body: formData });
-                            if (!res.ok) throw new Error('上傳失敗');
+                            // Step 1: 從後端取得上傳憑證（後端 key 有 S3 權限）
+                            const tokenData = await getAudioUploadTokenMutation.mutateAsync({ filename: file.name });
+                            const { forgeApiUrl, forgeApiKey, fileKey } = tokenData;
+                            // Step 2: 直接上傳到 Forge Storage，繞過 Manus 代理層
+                            const uploadUrl = new URL('v1/storage/upload', forgeApiUrl.endsWith('/') ? forgeApiUrl : forgeApiUrl + '/');
+                            uploadUrl.searchParams.set('path', fileKey);
+                            const fd = new FormData();
+                            fd.append('file', file, file.name);
+                            toast.loading('上傳中，請稍候...');
+                            const res = await fetch(uploadUrl.toString(), {
+                              method: 'POST',
+                              headers: { Authorization: `Bearer ${forgeApiKey}` },
+                              body: fd,
+                            });
+                            if (!res.ok) {
+                              const errText = await res.text().catch(() => res.statusText);
+                              throw new Error(`上傳失敗 (${res.status}): ${errText}`);
+                            }
                             const { url } = await res.json();
+                            toast.dismiss();
+                            // Step 3: 通知後端開始 Whisper 辨識
                             await transcribeFromUploadMutation.mutateAsync({ id: videoMaterialId, audioUrl: url });
                             toast.success('上傳成功，已開始 Whisper 辨識！');
                             setTranscriptStatus('processing');
                             setTimeout(() => refetchVideo(), 5000);
                           } catch (err: any) {
+                            toast.dismiss();
                             toast.error(err.message || '上傳失敗');
                             setUploadedAudioName('');
                           } finally {
@@ -1347,6 +1370,206 @@ function TranscriptReviewTab() {
               className="bg-green-600 hover:bg-green-700 text-white"
             >
               {approveMutation.isPending ? '更新中...' : '校正通過，正式覆蓋字幕'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+// ==================== 課程群組管理 ====================
+
+function CoursesTab() {
+  const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [isAssignOpen, setIsAssignOpen] = useState(false);
+  const [selectedCourse, setSelectedCourse] = useState<any>(null);
+  const [newCourse, setNewCourse] = useState({ name: '', description: '', lectureTeacherId: 0, subjectId: 0 });
+  const [selectedMaterialIds, setSelectedMaterialIds] = useState<number[]>([]);
+
+  const { data: courses = [], refetch: refetchCourses } = trpc.lectureCourses.list.useQuery();
+  const { data: teachers = [] } = trpc.lectureTeachers.list.useQuery();
+  const { data: subjects = [] } = trpc.subjects.list.useQuery();
+  const { data: courseMatData, refetch: refetchMaterials } = trpc.lectureCourses.getMaterialsForCourse.useQuery(
+    { courseId: selectedCourse?.id ?? 0 },
+    { enabled: !!selectedCourse && isAssignOpen }
+  );
+
+  const createMutation = trpc.lectureCourses.create.useMutation({
+    onSuccess: () => { toast.success('課程建立成功'); setIsCreateOpen(false); setNewCourse({ name: '', description: '', lectureTeacherId: 0, subjectId: 0 }); refetchCourses(); },
+    onError: (e) => toast.error(e.message),
+  });
+  const deleteMutation = trpc.lectureCourses.delete.useMutation({
+    onSuccess: () => { toast.success('課程已刪除'); refetchCourses(); },
+    onError: (e) => toast.error(e.message),
+  });
+  const assignMutation = trpc.lectureCourses.assignMaterials.useMutation({
+    onSuccess: () => { toast.success('分配成功'); setIsAssignOpen(false); refetchCourses(); },
+    onError: (e) => toast.error(e.message),
+  });
+
+  // 當 courseMatData 載入後，初始化已選取的講義
+  useEffect(() => {
+    if (courseMatData) {
+      setSelectedMaterialIds(courseMatData.assignedIds);
+    }
+  }, [courseMatData]);
+
+  const handleOpenAssign = (course: any) => {
+    setSelectedCourse(course);
+    setSelectedMaterialIds([]);
+    setIsAssignOpen(true);
+  };
+
+  const toggleMaterial = (id: number) => {
+    setSelectedMaterialIds(prev =>
+      prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]
+    );
+  };
+
+  // 根據課程的老師篩選可選的類科
+  const teacherSubjects = newCourse.lectureTeacherId
+    ? (teachers.find((t: any) => t.id === newCourse.lectureTeacherId) as any)?.subjects ?? []
+    : [];
+
+  return (
+    <div className="space-y-4 pt-4">
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between pb-2">
+          <div>
+            <CardTitle>課程群組管理</CardTitle>
+            <CardDescription>建立課程後，可在此 Tab 將講義分配到課程中</CardDescription>
+          </div>
+          <Button onClick={() => setIsCreateOpen(true)} size="sm">
+            <Plus className="w-4 h-4 mr-1" />新增課程
+          </Button>
+        </CardHeader>
+        <CardContent>
+          {courses.length === 0 ? (
+            <div className="text-center py-8 text-muted-foreground">尚無課程，請點擊「新增課程」建立</div>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>課程名稱</TableHead>
+                  <TableHead>老師</TableHead>
+                  <TableHead>類科</TableHead>
+                  <TableHead>描述</TableHead>
+                  <TableHead>操作</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {courses.map((course: any) => {
+                  const teacher = teachers.find((t: any) => t.id === course.lectureTeacherId);
+                  const subject = subjects.find((s: any) => s.id === course.subjectId);
+                  return (
+                    <TableRow key={course.id}>
+                      <TableCell className="font-medium">{course.name}</TableCell>
+                      <TableCell>{teacher?.name ?? '-'}</TableCell>
+                      <TableCell>{subject?.name ?? '-'}</TableCell>
+                      <TableCell className="text-muted-foreground text-sm">{course.description ?? '-'}</TableCell>
+                      <TableCell>
+                        <div className="flex gap-2">
+                          <Button size="sm" variant="outline" onClick={() => handleOpenAssign(course)}>
+                            分配講義
+                          </Button>
+                          <Button size="sm" variant="ghost" className="text-red-500 hover:text-red-700"
+                            onClick={() => { if (confirm(`確定刪除課程「${course.name}」？`)) deleteMutation.mutate({ id: course.id }); }}>
+                            <Trash2 className="w-4 h-4" />
+                          </Button>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* 新增課程 Dialog */}
+      <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>新增課程群組</DialogTitle>
+            <DialogDescription>建立課程後，可在此 Tab 將講義分配到課程中</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div>
+              <Label>課程名稱 *</Label>
+              <Input placeholder="例：陳聰富 2025 民法全修班" value={newCourse.name}
+                onChange={e => setNewCourse({ ...newCourse, name: e.target.value })} />
+            </div>
+            <div>
+              <Label>老師 *</Label>
+              <select className="w-full border rounded px-3 py-2 text-sm bg-background"
+                value={newCourse.lectureTeacherId}
+                onChange={e => setNewCourse({ ...newCourse, lectureTeacherId: Number(e.target.value), subjectId: 0 })}>
+                <option value={0}>請選擇老師</option>
+                {teachers.map((t: any) => <option key={t.id} value={t.id}>{t.name}</option>)}
+              </select>
+            </div>
+            <div>
+              <Label>類科 *</Label>
+              <select className="w-full border rounded px-3 py-2 text-sm bg-background"
+                value={newCourse.subjectId}
+                onChange={e => setNewCourse({ ...newCourse, subjectId: Number(e.target.value) })}
+                disabled={!newCourse.lectureTeacherId}>
+                <option value={0}>請先選擇老師</option>
+                {teacherSubjects.map((s: any) => <option key={s.id} value={s.id}>{s.name}</option>)}
+              </select>
+            </div>
+            <div>
+              <Label>課程描述（選填）</Label>
+              <Textarea placeholder="簡短描述課程內容..." value={newCourse.description}
+                onChange={e => setNewCourse({ ...newCourse, description: e.target.value })} />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsCreateOpen(false)}>取消</Button>
+            <Button
+              disabled={!newCourse.name || !newCourse.lectureTeacherId || !newCourse.subjectId || createMutation.isPending}
+              onClick={() => createMutation.mutate(newCourse)}>
+              {createMutation.isPending ? '建立中...' : '建立課程'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 分配講義 Dialog */}
+      <Dialog open={isAssignOpen} onOpenChange={setIsAssignOpen}>
+        <DialogContent className="max-w-lg max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>分配講義 — {selectedCourse?.name}</DialogTitle>
+            <DialogDescription>勾選要加入此課程的講義，取消勾選則移出課程</DialogDescription>
+          </DialogHeader>
+          {!courseMatData ? (
+            <div className="py-4 text-center text-muted-foreground">載入中...</div>
+          ) : courseMatData.materials.length === 0 ? (
+            <div className="py-4 text-center text-muted-foreground">此老師此類科下尚無講義</div>
+          ) : (
+            <div className="space-y-2 py-2">
+              {courseMatData.materials.map((m: any) => (
+                <label key={m.id} className="flex items-center gap-3 p-2 rounded hover:bg-accent cursor-pointer">
+                  <Checkbox
+                    checked={selectedMaterialIds.includes(m.id)}
+                    onCheckedChange={() => toggleMaterial(m.id)}
+                  />
+                  <span className="text-sm">{m.title}</span>
+                  {m.courseId && m.courseId !== selectedCourse?.id && (
+                    <Badge variant="outline" className="text-xs ml-auto">已在其他課程</Badge>
+                  )}
+                </label>
+              ))}
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsAssignOpen(false)}>取消</Button>
+            <Button
+              disabled={assignMutation.isPending}
+              onClick={() => assignMutation.mutate({ courseId: selectedCourse?.id, materialIds: selectedMaterialIds })}>
+              {assignMutation.isPending ? '儲存中...' : `儲存（已選 ${selectedMaterialIds.length} 筆）`}
             </Button>
           </DialogFooter>
         </DialogContent>

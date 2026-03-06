@@ -1679,6 +1679,7 @@ export const teacherMaterials = mysqlTable("teacher_materials", {
 	isProcessed: tinyint('is_processed').default(0).notNull(), // 是否已解析完成
 	isActive: tinyint('is_active').default(1).notNull(), // 是否啟用
 	sortOrder: int('sort_order').default(0).notNull(), // 自訂排序編號（0=未設定）
+	courseId: int('course_id'), // 課程群組 ID（nullable，未分組為 null）
 	// 影音課程相關欄位
 	videoUrl: text('video_url'), // YouTube 影片連結
 	transcript: longtext('transcript'), // Whisper 辨識逐字稿（[00:01:23] 格式）
@@ -1765,6 +1766,25 @@ export type LectureTeacherSubject = typeof lectureTeacherSubjects.$inferSelect;
 export type InsertLectureTeacherSubject = typeof lectureTeacherSubjects.$inferInsert;
 export type TeacherMaterial = typeof teacherMaterials.$inferSelect;
 export type InsertTeacherMaterial = typeof teacherMaterials.$inferInsert;
+
+// 課程群組表
+export const lectureCourses = mysqlTable("lecture_courses", {
+	id: int().autoincrement().primaryKey(),
+	name: varchar('name', { length: 255 }).notNull(), // 課程名稱
+	description: text(), // 課程描述
+	lectureTeacherId: int('lecture_teacher_id').notNull(), // 老師 ID
+	subjectId: int('subject_id').notNull(), // 類科 ID
+	isActive: tinyint('is_active').default(1).notNull(),
+	sortOrder: int('sort_order').default(0).notNull(),
+	createdAt: timestamp('created_at', { mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
+	updatedAt: timestamp('updated_at', { mode: 'string' }).defaultNow().onUpdateNow().notNull(),
+},
+(table) => [
+	index("lc_teacherId_idx").on(table.lectureTeacherId),
+	index("lc_subjectId_idx").on(table.subjectId),
+]);
+export type LectureCourse = typeof lectureCourses.$inferSelect;
+export type InsertLectureCourse = typeof lectureCourses.$inferInsert;
 export type MaterialContent = typeof materialContents.$inferSelect;
 export type InsertMaterialContent = typeof materialContents.$inferInsert;
 export type SavedAnswer = typeof savedAnswers.$inferSelect;
