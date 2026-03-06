@@ -2570,3 +2570,162 @@ function splitContent(content: string): Array<{ title: string | null; content: s
   
   return chunks;
 }
+
+// ==================== 字幕協作校對系統 ====================
+export const transcriptCorrectionRouter = router({
+  // 學生：儲存個人字幕校正（只有自己看得到）
+  savePersonalEdit: protectedProcedure
+    .input(z.object({
+      materialId: z.number(),
+      lineIndex: z.number(),
+      timestamp: z.string(),
+      originalText: z.string(),
+      correctedText: z.string(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+      const userId = ctx.user.id;
+      // 檢查是否已有此行的校正
+      const existing = await db.execute(
+        sql`SELECT id FROM student_transcript_edits WHERE user_id=${userId} AND material_id=${input.materialId} AND line_index=${input.lineIndex} LIMIT 1`
+      );
+      const existingRow = (existing[0] as any[])?.[0];
+      if (existingRow) {
+        await db.execute(
+          sql`UPDATE student_transcript_edits SET corrected_text=${input.correctedText}, updated_at=NOW() WHERE id=${existingRow.id}`
+        );
+      } else {
+        await db.execute(
+          sql`INSERT INTO student_transcript_edits (user_id, material_id, line_index, original_text, corrected_text, timestamp) VALUES (${userId}, ${input.materialId}, ${input.lineIndex}, ${input.originalText}, ${input.correctedText}, ${input.timestamp})`
+        );
+      }
+      return { success: true };
+    }),
+
+  // 學生：取得自己對某教材的所有個人校正
+  getMyEdits: protectedProcedure
+    .input(z.object({ materialId: z.number() }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+      const userId = ctx.user.id;
+      const rows = await db.execute(
+        sql`SELECT * FROM student_transcript_edits WHERE user_id=${userId} AND material_id=${input.materialId}`
+      );
+      return (rows[0] as any[]) || [];
+    }),
+
+  // 學生：提交字幕校正申請給管理者審核
+  submitCorrectionRequest: protectedProcedure
+    .input(z.object({
+      materialId: z.number(),
+      lineIndex: z.number(),
+      timestamp: z.string(),
+      originalText: z.string(),
+      correctedText: z.string(),
+      reason: z.string().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+      const userId = ctx.user.id;
+      await db.execute(
+        sql`INSERT INTO transcript_correction_requests (user_id, material_id, line_index, timestamp, original_text, corrected_text, reason) VALUES (${userId}, ${input.materialId}, ${input.lineIndex}, ${input.timestamp}, ${input.originalText}, ${input.correctedText}, ${input.reason || null})`
+      );
+      return { success: true };
+    }),
+
+  // 管理者：取得審核清單
+  adminGetRequests: protectedProcedure
+    .input(z.object({
+      status: z.enum(['pending', 'approved', 'rejected']).optional().default('pending'),
+      page: z.number().optional().default(1),
+      pageSize: z.number().optional().default(20),
+    }))
+    .query(async ({ ctx, input }) => {
+      if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+      const offset = (input.page - 1) * input.pageSize;
+      const rows = await db.execute(
+        sql`SELECT r.*, u.name as student_name, m.title as material_title
+            FROM transcript_correction_requests r
+            LEFT JOIN users u ON r.user_id = u.id
+            LEFT JOIN lecture_materials m ON r.material_id = m.id
+            WHERE r.status = ${input.status}
+            ORDER BY r.created_at DESC
+            LIMIT ${input.pageSize} OFFSET ${offset}`
+      );
+      const countRows = await db.execute(
+        sql`SELECT COUNT(*) as total FROM transcript_correction_requests WHERE status = ${input.status}`
+      );
+      return {
+        items: (rows[0] as any[]) || [],
+        total: Number((countRows[0] as any[])?.[0]?.total || 0),
+      };
+    }),
+
+  // 管理者：審核通過（正式覆蓋字幕）
+  adminApprove: protectedProcedure
+    .input(z.object({
+      requestId: z.number(),
+      reviewNote: z.string().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+
+      // 取得申請資料
+      const reqRows = await db.execute(
+        sql`SELECT * FROM transcript_correction_requests WHERE id = ${input.requestId}`
+      );
+      const req = (reqRows[0] as any[])?.[0];
+      if (!req) throw new TRPCError({ code: 'NOT_FOUND' });
+
+      // 取得教材逐字稿
+      const matRows = await db.execute(
+        sql`SELECT transcript FROM lecture_materials WHERE id = ${req.material_id}`
+      );
+      const mat = (matRows[0] as any[])?.[0];
+      if (mat?.transcript) {
+        // 替換對應行
+        const lines = mat.transcript.split('\n');
+        if (lines[req.line_index] !== undefined) {
+          const tsMatch = lines[req.line_index].match(/^(\[\d{2}:\d{2}:\d{2}\])\s*/);
+          if (tsMatch) {
+            lines[req.line_index] = `${tsMatch[1]} ${req.corrected_text}`;
+          } else {
+            lines[req.line_index] = req.corrected_text;
+          }
+          const newTranscript = lines.join('\n');
+          await db.execute(
+            sql`UPDATE lecture_materials SET transcript = ${newTranscript} WHERE id = ${req.material_id}`
+          );
+        }
+      }
+
+      // 更新審核狀態
+      await db.execute(
+        sql`UPDATE transcript_correction_requests SET status='approved', reviewed_by=${ctx.user.id}, reviewed_at=NOW(), review_note=${input.reviewNote || null} WHERE id = ${input.requestId}`
+      );
+      return { success: true };
+    }),
+
+  // 管理者：審核拒絕
+  adminReject: protectedProcedure
+    .input(z.object({
+      requestId: z.number(),
+      reviewNote: z.string().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+      await db.execute(
+        sql`UPDATE transcript_correction_requests SET status='rejected', reviewed_by=${ctx.user.id}, reviewed_at=NOW(), review_note=${input.reviewNote || null} WHERE id = ${input.requestId}`
+      );
+      return { success: true };
+    }),
+});

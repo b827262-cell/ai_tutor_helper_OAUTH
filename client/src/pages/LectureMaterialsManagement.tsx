@@ -52,10 +52,11 @@ export default function LectureMaterialsManagement() {
       </div>
 
       <Tabs value={activeTab} onValueChange={setActiveTab}>
-        <TabsList className="grid w-full grid-cols-3">
+        <TabsList className="grid w-full grid-cols-4">
           <TabsTrigger value="subjects">類科管理</TabsTrigger>
           <TabsTrigger value="teachers">老師管理</TabsTrigger>
           <TabsTrigger value="materials">講義管理</TabsTrigger>
+          <TabsTrigger value="transcript-review">字幕審核</TabsTrigger>
         </TabsList>
 
         <TabsContent value="subjects">
@@ -68,6 +69,10 @@ export default function LectureMaterialsManagement() {
 
         <TabsContent value="materials">
           <MaterialsTab />
+        </TabsContent>
+
+        <TabsContent value="transcript-review">
+          <TranscriptReviewTab />
         </TabsContent>
       </Tabs>
     </div>
@@ -1142,5 +1147,140 @@ function MaterialsTab() {
       </Dialog>
       </CardContent>
     </Card>
+  );
+}
+
+// ==================== 字幕審核 Tab ====================
+
+function TranscriptReviewTab() {
+  const [selectedRequest, setSelectedRequest] = useState<any | null>(null);
+  const utils = trpc.useUtils();
+
+  const { data: pendingListData, isLoading } = trpc.transcriptCorrections.adminGetRequests.useQuery({ status: 'pending' });
+  const pendingList = pendingListData?.items;
+
+  const approveMutation = trpc.transcriptCorrections.adminApprove.useMutation({
+    onSuccess: () => {
+      toast.success('已審核通過，字幕已正式更新！');
+      setSelectedRequest(null);
+      utils.transcriptCorrections.adminGetRequests.invalidate();
+    },
+    onError: () => toast.error('審核失敗'),
+  });
+
+  const rejectMutation = trpc.transcriptCorrections.adminReject.useMutation({
+    onSuccess: () => {
+      toast.success('已拒絕此校正申請');
+      setSelectedRequest(null);
+      utils.transcriptCorrections.adminGetRequests.invalidate();
+    },
+    onError: () => toast.error('操作失敗'),
+  });
+
+  if (isLoading) return <div className="py-8 text-center text-muted-foreground">載入中...</div>;
+
+  return (
+    <div className="space-y-4 mt-4">
+      <Card>
+        <CardHeader>
+          <CardTitle>字幕校正審核</CardTitle>
+          <CardDescription>學生提交的字幕校正申請，審核通過後將正式覆蓋所有人的字幕</CardDescription>
+        </CardHeader>
+        <CardContent>
+          {!pendingList || (pendingList as any[]).length === 0 ? (
+            <p className="text-muted-foreground text-sm py-4 text-center">目前沒有待審核的字幕校正申請</p>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>時間點</TableHead>
+                  <TableHead>原始字幕</TableHead>
+                  <TableHead>學生校正版</TableHead>
+                  <TableHead>校正理由</TableHead>
+                  <TableHead>提交者</TableHead>
+                  <TableHead>操作</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {(pendingList as any[]).map((req: any) => (
+                  <TableRow key={req.id}>
+                    <TableCell className="font-mono text-xs text-blue-500">{req.timestamp}</TableCell>
+                    <TableCell className="text-sm text-muted-foreground max-w-[180px]">
+                      <span className="line-clamp-2">{req.original_text}</span>
+                    </TableCell>
+                    <TableCell className="text-sm font-medium text-green-600 max-w-[180px]">
+                      <span className="line-clamp-2">{req.corrected_text}</span>
+                    </TableCell>
+                    <TableCell className="text-xs text-muted-foreground max-w-[120px]">
+                      {req.reason || <span className="italic">未填寫</span>}
+                    </TableCell>
+                    <TableCell className="text-xs">{req.submitter_name || req.submitter_id}</TableCell>
+                    <TableCell>
+                      <div className="flex gap-2">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="text-green-600 border-green-600 hover:bg-green-50"
+                          onClick={() => setSelectedRequest(req)}
+                        >
+                          審核
+                        </Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* 審核對話框 */}
+      <Dialog open={!!selectedRequest} onOpenChange={(open) => { if (!open) setSelectedRequest(null); }}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>字幕校正審核</DialogTitle>
+            <DialogDescription>比對原始字幕與學生校正版，決定是否正式覆蓋</DialogDescription>
+          </DialogHeader>
+          {selectedRequest && (
+            <div className="space-y-4">
+              <div className="text-sm font-mono text-blue-500">時間點：{selectedRequest.timestamp}</div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="bg-muted rounded p-3">
+                  <p className="text-xs text-muted-foreground mb-1 font-semibold">原始字幕</p>
+                  <p className="text-sm">{selectedRequest.original_text}</p>
+                </div>
+                <div className="bg-green-50 border border-green-200 rounded p-3">
+                  <p className="text-xs text-green-700 mb-1 font-semibold">學生校正版</p>
+                  <p className="text-sm text-green-800">{selectedRequest.corrected_text}</p>
+                </div>
+              </div>
+              {selectedRequest.reason && (
+                <div className="text-sm text-muted-foreground">
+                  <span className="font-medium">校正理由：</span>{selectedRequest.reason}
+                </div>
+              )}
+            </div>
+          )}
+          <DialogFooter className="gap-2">
+            <Button
+              variant="outline"
+              onClick={() => rejectMutation.mutate({ requestId: selectedRequest?.id as number })}
+              disabled={rejectMutation.isPending}
+              className="text-red-600 border-red-300 hover:bg-red-50"
+            >
+              拒絕
+            </Button>
+            <Button
+              onClick={() => approveMutation.mutate({ requestId: selectedRequest?.id as number })}
+              disabled={approveMutation.isPending}
+              className="bg-green-600 hover:bg-green-700 text-white"
+            >
+              {approveMutation.isPending ? '更新中...' : '審核通過，正式覆蓋字幕'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
   );
 }

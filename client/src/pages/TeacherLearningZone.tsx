@@ -200,6 +200,11 @@ export default function TeacherLearningZone() {
   const [showSubtitles, setShowSubtitles] = useState(true); // 是否顯示字幕
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const subtitleRef = useRef<HTMLDivElement>(null);
+  // 字幕校對相關 state
+  const [editingSubtitleIndex, setEditingSubtitleIndex] = useState<number | null>(null);
+  const [editingSubtitleText, setEditingSubtitleText] = useState('');
+  const [submitReason, setSubmitReason] = useState('');
+  const [showSubmitDialog, setShowSubmitDialog] = useState<number | null>(null); // 顯示提交審核對話框的行索引
 
   // 從 YouTube URL 取得 video ID
   const getYouTubeVideoId = (url: string): string | null => {
@@ -314,17 +319,43 @@ export default function TeacherLearningZone() {
     { enabled: !!activeVideoMaterialId }
   );
 
+  // 字幕個人校正資料
+  const { data: myEditsData, refetch: refetchMyEdits } = trpc.transcriptCorrections.getMyEdits.useQuery(
+    { materialId: activeVideoMaterialId! },
+    { enabled: !!activeVideoMaterialId }
+  );
+  // 建立 lineIndex -> correctedText 的 map
+  const myEditsMap = React.useMemo(() => {
+    const map: Record<number, string> = {};
+    if (myEditsData) {
+      for (const edit of myEditsData as any[]) {
+        map[edit.line_index] = edit.corrected_text;
+      }
+    }
+    return map;
+  }, [myEditsData]);
+
+  const savePersonalEditMutation = trpc.transcriptCorrections.savePersonalEdit.useMutation({
+    onSuccess: () => { refetchMyEdits(); toast.success('個人校正已儲存'); },
+    onError: () => toast.error('儲存失敗'),
+  });
+
+  const submitCorrectionMutation = trpc.transcriptCorrections.submitCorrectionRequest.useMutation({
+    onSuccess: () => { setShowSubmitDialog(null); setSubmitReason(''); toast.success('已提交審核，感謝您的貢獻！'); },
+    onError: () => toast.error('提交失敗'),
+  });
+
   // 解析逐字稿為帶時間點的行陣列
   const parsedTranscriptLines = React.useMemo(() => {
     if (!activeVideoData?.transcript) return [];
     const lines = activeVideoData.transcript.split('\n').filter(l => l.trim());
-    return lines.map(line => {
+    return lines.map((line, lineIndex) => {
       const match = line.match(/^\[(\d{2}:\d{2}:\d{2})\]\s*(.*)$/);
       if (match) {
-        return { seconds: timestampToSeconds(`[${match[1]}]`), text: match[2] };
+        return { seconds: timestampToSeconds(`[${match[1]}]`), text: match[2], timestamp: `[${match[1]}]`, lineIndex, originalText: match[2] };
       }
       return null;
-    }).filter(Boolean) as Array<{ seconds: number; text: string }>;
+    }).filter(Boolean) as Array<{ seconds: number; text: string; timestamp: string; lineIndex: number; originalText: string }>;
   }, [activeVideoData?.transcript]);
 
   // 找當前播放時間對應的字幕行索引
@@ -834,25 +865,110 @@ export default function TeacherLearningZone() {
                           className="overflow-y-auto px-2 pb-2"
                           style={{ maxHeight: '100px' }}
                         >
-                          {parsedTranscriptLines.map((line, i) => (
-                            <p
-                              key={i}
-                              data-idx={i}
-                              className={`text-xs leading-relaxed py-0.5 cursor-pointer transition-colors ${
-                                i === currentSubtitleIndex
-                                  ? 'text-yellow-300 font-semibold bg-gray-800 rounded px-1'
-                                  : 'text-gray-400 hover:text-gray-200'
-                              }`}
-                              onClick={() => {
-                                seekToTime(line.seconds);
-                              }}
-                            >
-                              <span className="text-blue-500 font-mono mr-1 text-[10px]">
-                                {String(Math.floor(line.seconds/3600)).padStart(2,'0')}:{String(Math.floor((line.seconds%3600)/60)).padStart(2,'0')}:{String(line.seconds%60).padStart(2,'0')}
-                              </span>
-                              {line.text}
-                            </p>
-                          ))}
+                          {parsedTranscriptLines.map((line, i) => {
+                            const myEdit = myEditsMap[line.lineIndex];
+                            const displayText = myEdit ?? line.text;
+                            const isEditing = editingSubtitleIndex === i;
+                            const isCurrent = i === currentSubtitleIndex;
+                            return (
+                              <div key={i} data-idx={i} className={`group text-xs leading-relaxed py-0.5 rounded px-1 ${
+                                isCurrent ? 'bg-gray-800' : 'hover:bg-gray-800/50'
+                              }`}>
+                                {isEditing ? (
+                                  <div className="flex flex-col gap-1 py-1">
+                                    <div className="flex gap-1 items-center">
+                                      <span className="text-blue-500 font-mono text-[10px] shrink-0">
+                                        {String(Math.floor(line.seconds/3600)).padStart(2,'0')}:{String(Math.floor((line.seconds%3600)/60)).padStart(2,'0')}:{String(line.seconds%60).padStart(2,'0')}
+                                      </span>
+                                      <input
+                                        className="flex-1 bg-gray-700 text-white text-xs rounded px-1 py-0.5 border border-blue-500 outline-none"
+                                        value={editingSubtitleText}
+                                        onChange={e => setEditingSubtitleText(e.target.value)}
+                                        autoFocus
+                                        onKeyDown={e => { if (e.key === 'Escape') setEditingSubtitleIndex(null); }}
+                                      />
+                                    </div>
+                                    <div className="flex gap-1 justify-end">
+                                      <button className="text-[10px] text-gray-400 hover:text-gray-200 px-1" onClick={() => setEditingSubtitleIndex(null)}>取消</button>
+                                      <button
+                                        className="text-[10px] bg-blue-600 hover:bg-blue-500 text-white px-2 py-0.5 rounded"
+                                        onClick={() => {
+                                          if (!activeVideoMaterialId) return;
+                                          savePersonalEditMutation.mutate({
+                                            materialId: activeVideoMaterialId,
+                                            lineIndex: line.lineIndex,
+                                            timestamp: line.timestamp,
+                                            originalText: line.originalText,
+                                            correctedText: editingSubtitleText,
+                                          });
+                                          setEditingSubtitleIndex(null);
+                                        }}
+                                      >儲存個人版本</button>
+                                      <button
+                                        className="text-[10px] bg-orange-600 hover:bg-orange-500 text-white px-2 py-0.5 rounded"
+                                        onClick={() => { setShowSubmitDialog(i); }}
+                                      >提交審核</button>
+                                    </div>
+                                  </div>
+                                ) : (
+                                  <div className="flex items-start gap-1">
+                                    <span
+                                      className="text-blue-500 font-mono text-[10px] shrink-0 cursor-pointer hover:text-blue-300"
+                                      onClick={() => seekToTime(line.seconds)}
+                                    >
+                                      {String(Math.floor(line.seconds/3600)).padStart(2,'0')}:{String(Math.floor((line.seconds%3600)/60)).padStart(2,'0')}:{String(line.seconds%60).padStart(2,'0')}
+                                    </span>
+                                    <span
+                                      className={`flex-1 cursor-pointer ${
+                                        isCurrent ? 'text-yellow-300 font-semibold' : myEdit ? 'text-green-300' : 'text-gray-400'
+                                      }`}
+                                      title={myEdit ? `原文：${line.originalText}` : '點擊跳轉，雙擊編輯字幕'}
+                                      onClick={() => seekToTime(line.seconds)}
+                                      onDoubleClick={() => { setEditingSubtitleIndex(i); setEditingSubtitleText(displayText); }}
+                                    >
+                                      {displayText}
+                                      {myEdit && <span className="ml-1 text-[9px] text-green-500">[已校正]</span>}
+                                    </span>
+                                    <button
+                                      className="opacity-0 group-hover:opacity-100 text-[10px] text-gray-500 hover:text-yellow-400 shrink-0 transition-opacity"
+                                      title="編輯字幕"
+                                      onClick={() => { setEditingSubtitleIndex(i); setEditingSubtitleText(displayText); }}
+                                    >✏️</button>
+                                  </div>
+                                )}
+                                {/* 提交審核對話框 */}
+                                {showSubmitDialog === i && (
+                                  <div className="mt-1 bg-gray-700 rounded p-2 border border-orange-500">
+                                    <p className="text-[10px] text-orange-300 mb-1">提交給管理者審核，通過後將覆蓋所有人的字幕</p>
+                                    <input
+                                      className="w-full bg-gray-600 text-white text-xs rounded px-1 py-0.5 border border-gray-500 outline-none mb-1"
+                                      placeholder="校正理由（選填）"
+                                      value={submitReason}
+                                      onChange={e => setSubmitReason(e.target.value)}
+                                    />
+                                    <div className="flex gap-1 justify-end">
+                                      <button className="text-[10px] text-gray-400 hover:text-gray-200 px-1" onClick={() => setShowSubmitDialog(null)}>取消</button>
+                                      <button
+                                        className="text-[10px] bg-orange-600 hover:bg-orange-500 text-white px-2 py-0.5 rounded"
+                                        onClick={() => {
+                                          if (!activeVideoMaterialId) return;
+                                          submitCorrectionMutation.mutate({
+                                            materialId: activeVideoMaterialId,
+                                            lineIndex: line.lineIndex,
+                                            timestamp: line.timestamp,
+                                            originalText: line.originalText,
+                                            correctedText: editingSubtitleText || displayText,
+                                            reason: submitReason,
+                                          });
+                                        }}
+                                        disabled={submitCorrectionMutation.isPending}
+                                      >{submitCorrectionMutation.isPending ? '提交中...' : '確認提交'}</button>
+                                    </div>
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
                         </div>
                       )}
                     </div>

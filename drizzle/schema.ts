@@ -1844,3 +1844,49 @@ export const webSearchLogs = mysqlTable("web_search_logs", {
 ]);
 export type WebSearchLog = typeof webSearchLogs.$inferSelect;
 export type InsertWebSearchLog = typeof webSearchLogs.$inferInsert;
+
+// ==================== 字幕協作校對系統 ====================
+
+// 學生個人字幕校正（只有自己看得到，不影響其他人）
+export const studentTranscriptEdits = mysqlTable("student_transcript_edits", {
+  id: int("id").autoincrement().notNull(),
+  userId: int("user_id").notNull(),                         // 學生 ID
+  materialId: int("material_id").notNull(),                 // 教材 ID（關聯 lecture_materials）
+  lineIndex: int("line_index").notNull(),                   // 字幕行索引（0-based）
+  originalText: text("original_text").notNull(),            // 原始字幕文字
+  correctedText: text("corrected_text").notNull(),          // 學生校正後的文字
+  timestamp: varchar("timestamp", { length: 20 }).notNull(),// 時間戳記（如 [00:01:23]）
+  createdAt: timestamp("created_at", { mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
+  updatedAt: timestamp("updated_at", { mode: 'string' }).defaultNow().onUpdateNow().notNull(),
+},
+(table) => [
+  index("userId_materialId_idx").on(table.userId, table.materialId),
+  index("materialId_lineIndex_idx").on(table.materialId, table.lineIndex),
+]);
+export type StudentTranscriptEdit = typeof studentTranscriptEdits.$inferSelect;
+export type InsertStudentTranscriptEdit = typeof studentTranscriptEdits.$inferInsert;
+
+// 字幕校正審核申請（學生提交給管理者審核）
+export const transcriptCorrectionRequests = mysqlTable("transcript_correction_requests", {
+  id: int("id").autoincrement().notNull(),
+  userId: int("user_id").notNull(),                         // 提交學生 ID
+  materialId: int("material_id").notNull(),                 // 教材 ID
+  lineIndex: int("line_index").notNull(),                   // 字幕行索引
+  timestamp: varchar("timestamp", { length: 20 }).notNull(),// 時間戳記
+  originalText: text("original_text").notNull(),            // 原始字幕
+  correctedText: text("corrected_text").notNull(),          // 建議校正文字
+  reason: varchar("reason", { length: 500 }),               // 校正理由（選填）
+  status: mysqlEnum("status", ['pending', 'approved', 'rejected']).default('pending').notNull(),
+  reviewedBy: int("reviewed_by"),                           // 審核者 ID
+  reviewedAt: timestamp("reviewed_at", { mode: 'string' }), // 審核時間
+  reviewNote: varchar("review_note", { length: 500 }),      // 審核備註
+  createdAt: timestamp("created_at", { mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
+},
+(table) => [
+  index("userId_idx").on(table.userId),
+  index("materialId_idx").on(table.materialId),
+  index("status_idx").on(table.status),
+  index("createdAt_idx").on(table.createdAt),
+]);
+export type TranscriptCorrectionRequest = typeof transcriptCorrectionRequests.$inferSelect;
+export type InsertTranscriptCorrectionRequest = typeof transcriptCorrectionRequests.$inferInsert;
