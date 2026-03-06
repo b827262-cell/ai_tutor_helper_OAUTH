@@ -788,31 +788,32 @@ export const teacherMaterialRouter = router({
         
         const tmpDir = os.tmpdir();
         const sessionId = `${input.id}_${Date.now()}`;
-        const audioPath = path.join(tmpDir, `audio_${sessionId}.mp3`);
         
         try {
-          // Step 1: 下載音訊
+          // Step 1: 取得音訊直接 URL（不下載整個檔案）
           await db.update(teacherMaterials)
-            .set({ transcriptProgress: '下載音訊中...' })
+            .set({ transcriptProgress: '取得影片資訊...' })
             .where(eq(teacherMaterials.id, input.id));
           
-          execSync(`yt-dlp -x --audio-format mp3 --audio-quality 5 -o "${audioPath}" "${material.videoUrl}" 2>&1`, {
-            timeout: 600000, // 10 分鐘
-            stdio: 'pipe'
-          });
+          const audioUrl = execSync(
+            `yt-dlp -f "bestaudio" --get-url "${material.videoUrl}" 2>/dev/null`,
+            { timeout: 60000, stdio: 'pipe' }
+          ).toString().trim().split('\n')[0];
           
-          if (!fs.existsSync(audioPath)) {
-            throw new Error('音訊下載失敗，檔案不存在');
-          }
+          if (!audioUrl) throw new Error('無法取得影片音訊 URL');
           
           // Step 2: 取得音訊總時長（秒）
+          await db.update(teacherMaterials)
+            .set({ transcriptProgress: '分析影片長度...' })
+            .where(eq(teacherMaterials.id, input.id));
+          
           const durationOutput = execSync(
-            `ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 "${audioPath}"`,
-            { timeout: 30000, stdio: 'pipe' }
+            `ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 "${audioUrl}"`,
+            { timeout: 60000, stdio: 'pipe' }
           ).toString().trim();
           const totalDuration = parseFloat(durationOutput) || 0;
           
-          // Step 3: 切割成 10 分鐘片段
+          // Step 3: 用串流方式切割成 10 分鐘片段（邊下載邊切割，節省記憶體）
           const SEGMENT_DURATION = 600; // 10 分鐘（秒）
           const totalSegments = Math.ceil(totalDuration / SEGMENT_DURATION) || 1;
           
@@ -824,15 +825,13 @@ export const teacherMaterialRouter = router({
           for (let i = 0; i < totalSegments; i++) {
             const startSec = i * SEGMENT_DURATION;
             const segPath = path.join(tmpDir, `seg_${sessionId}_${i}.mp3`);
+            // 直接從 URL 串流切割，不需先下載整個音訊
             execSync(
-              `ffmpeg -y -i "${audioPath}" -ss ${startSec} -t ${SEGMENT_DURATION} -acodec libmp3lame -q:a 5 "${segPath}" 2>&1`,
-              { timeout: 120000, stdio: 'pipe' }
+              `ffmpeg -y -ss ${startSec} -i "${audioUrl}" -t ${SEGMENT_DURATION} -acodec libmp3lame -q:a 7 -ar 16000 -ac 1 "${segPath}" 2>/dev/null`,
+              { timeout: 180000, stdio: 'pipe' }
             );
             segmentPaths.push(segPath);
           }
-          
-          // 刪除原始音訊節省空間
-          try { fs.unlinkSync(audioPath); } catch {}
           
           // Step 4: 逐段 Whisper 辨識
           const allLines: string[] = [];
