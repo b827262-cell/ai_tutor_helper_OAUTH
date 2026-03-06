@@ -441,7 +441,15 @@ export default function TeacherLearningZone() {
     return idx;
   }, [parsedTranscriptLines, ytCurrentSec]);
 
-  // 字幕自動捲動：只在高亮行切換時捲動一次，把新高亮行顯示在字幕區上方（往上一格）
+  // 字幕初始化：字幕資料載入後自動捲到頂端
+  useEffect(() => {
+    if (parsedTranscriptLines.length > 0 && subtitleRef.current) {
+      subtitleRef.current.scrollTop = 0;
+    }
+  }, [parsedTranscriptLines]);
+
+  // 字幕自動捲動：只在高亮行切換時觸發
+  // 規則：不管用戶有沒有手動拉動，高亮切換時強制把高亮行捲到字幕區最下方
   const prevSubtitleIndexRef = useRef<number>(-1);
   useEffect(() => {
     // 只有高亮行真的切換到新的一行時才觸發捲動
@@ -452,22 +460,12 @@ export default function TeacherLearningZone() {
       const el = subtitleRef.current.querySelector(`[data-idx="${currentSubtitleIndex}"]`) as HTMLElement;
       if (el) {
         const container = subtitleRef.current;
-        const containerScrollTop = container.scrollTop;
         const containerHeight = container.clientHeight;
         const elTop = el.offsetTop;
-        const elBottom = elTop + el.offsetHeight;
-        const visibleBottom = containerScrollTop + containerHeight;
-
-        // KTV 效果：高亮行在可見區內不捲動
-        // 只有高亮行超出可見區底部時，才往下推一行
-        if (elBottom > visibleBottom) {
-          container.scrollTop = containerScrollTop + el.offsetHeight;
-        }
-        // 高亮行在可見區上方時（例如用戶向上捲動後時間點跟上），捲回可見區
-        else if (elTop < containerScrollTop) {
-          container.scrollTop = elTop;
-        }
-        // 其餘情況（高亮行在可見區內）：不捲動
+        const elHeight = el.offsetHeight;
+        // 強制把高亮行捲到字幕區最下方
+        // scrollTop = 高亮行底部 - 容器高度（讓高亮行剛好在最底部可見）
+        container.scrollTop = elTop + elHeight - containerHeight;
       }
     }
   }, [currentSubtitleIndex]);
@@ -1049,11 +1047,12 @@ export default function TeacherLearningZone() {
                           className="overflow-y-auto px-2 pb-2"
                           style={{ maxHeight: '130px' }}
                           onScroll={() => {
+                            // 用戶手動捲動時記錄（保留 ref 供未來擴充使用）
                             userScrollingRef.current = true;
                             if (scrollPauseTimerRef.current) clearTimeout(scrollPauseTimerRef.current);
                             scrollPauseTimerRef.current = setTimeout(() => {
                               userScrollingRef.current = false;
-                            }, 3000);
+                            }, 500);
                           }}
                         >
                           {parsedTranscriptLines.map((line, i) => {
