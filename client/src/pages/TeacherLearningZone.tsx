@@ -1147,8 +1147,13 @@ export default function TeacherLearningZone() {
             </div>
           )}
 
-          {/* 對話區標題列（含清除按鈕）—全螢幕模式時隱藏 */}
-          <div className="border-b px-4 py-2 flex items-center justify-between bg-white" style={{ display: layoutMode === 4 ? 'none' : undefined }}>
+          {/* 對話欄（右側）：標題列 + 訊息區 + 輸入框 */}
+          <div
+            className="flex-1 flex flex-col min-w-0 bg-white"
+            style={{ display: layoutMode === 4 ? 'none' : undefined, overflow: 'hidden' }}
+          >
+          {/* 對話區標題列（含清除按鈕） */}
+          <div className="border-b px-4 py-2 flex items-center justify-between bg-white flex-shrink-0">
             <span className="text-sm font-medium text-gray-700 flex items-center gap-1.5">
               <MessageSquare className="h-4 w-4 text-blue-600" />
               對話記錄
@@ -1401,6 +1406,7 @@ export default function TeacherLearningZone() {
               </p>
             )}
           </div>
+          </div> {/* 關閉對話欄容器 */}
         </div>
       </div>
     </div>
