@@ -432,7 +432,7 @@ export default function TeacherLearningZone() {
 
   // 找當前播放時間對應的字幕行索引
   const currentSubtitleIndex = React.useMemo(() => {
-    if (!parsedTranscriptLines.length || ytCurrentSec === 0) return -1;
+    if (!parsedTranscriptLines.length) return -1;
     let idx = 0;
     for (let i = 0; i < parsedTranscriptLines.length; i++) {
       if (parsedTranscriptLines[i].seconds <= ytCurrentSec) idx = i;
