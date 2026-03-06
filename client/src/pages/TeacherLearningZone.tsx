@@ -202,6 +202,9 @@ export default function TeacherLearningZone() {
   const [layoutMode, setLayoutMode] = useState<1|2|3|4|5>(1);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const subtitleRef = useRef<HTMLDivElement>(null);
+  // 用戶手動捲動字幕時，暫停自動捲動
+  const userScrollingRef = useRef<boolean>(false);
+  const scrollPauseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // YouTube IFrame Player API
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const ytPlayerRef = useRef<any>(null);
@@ -439,7 +442,25 @@ export default function TeacherLearningZone() {
   }, [parsedTranscriptLines, ytCurrentSec]);
 
   // 字幕自動滾動到當前行（只在字幕容器內滾動，不影響頁面）
+  // 用戶手動捲動後暫停 3 秒，避免一直被拉走
   useEffect(() => {
+    const container = subtitleRef.current;
+    if (!container) return;
+
+    const handleUserScroll = () => {
+      userScrollingRef.current = true;
+      if (scrollPauseTimerRef.current) clearTimeout(scrollPauseTimerRef.current);
+      scrollPauseTimerRef.current = setTimeout(() => {
+        userScrollingRef.current = false;
+      }, 3000);
+    };
+
+    container.addEventListener('scroll', handleUserScroll, { passive: true });
+    return () => container.removeEventListener('scroll', handleUserScroll);
+  }, []);
+
+  useEffect(() => {
+    if (userScrollingRef.current) return; // 用戶手動捲動中，暫停自動捲動
     if (currentSubtitleIndex >= 0 && subtitleRef.current) {
       const el = subtitleRef.current.querySelector(`[data-idx="${currentSubtitleIndex}"]`) as HTMLElement;
       if (el) {
@@ -1024,6 +1045,13 @@ export default function TeacherLearningZone() {
                           ref={subtitleRef}
                           className="overflow-y-auto px-2 pb-2"
                           style={{ maxHeight: '130px' }}
+                          onScroll={() => {
+                            userScrollingRef.current = true;
+                            if (scrollPauseTimerRef.current) clearTimeout(scrollPauseTimerRef.current);
+                            scrollPauseTimerRef.current = setTimeout(() => {
+                              userScrollingRef.current = false;
+                            }, 3000);
+                          }}
                         >
                           {parsedTranscriptLines.map((line, i) => {
                             const myEdit = myEditsMap[line.lineIndex];
