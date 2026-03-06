@@ -470,27 +470,27 @@ export default function TeacherLearningZone() {
     const containerScrollTop = container.scrollTop;
     const containerHeight = container.clientHeight;
     const elTop = el.offsetTop;
-    const elBottom = elTop + el.offsetHeight;
+    const elHeight = el.offsetHeight;
+    const elBottom = elTop + elHeight;
     const visibleBottom = containerScrollTop + containerHeight;
 
-    // 用戶手動拉動放開後：將高亮行捲回頂端
+    // 用戶手動拉動放開後：將高亮行捲回頂端（頂端對齊）
     if (needResetToTopRef.current) {
       needResetToTopRef.current = false;
       container.scrollTop = elTop;
       return;
     }
 
-    // 正常 KTV 效果：高亮在可見區內不動
+    // 高亮在可見區內：不捲動（KTV 效果：等到走到底部才推）
     if (elBottom <= visibleBottom && elTop >= containerScrollTop) {
-      // 高亮在可見區內，不捲動
       return;
     }
 
-    // 高亮超出可見區底部：容器往上推一行（KTV 效果）
+    // 高亮超出可見區底部：往上推一行（KTV 效果）
     if (elBottom > visibleBottom) {
-      container.scrollTop = containerScrollTop + el.offsetHeight;
+      container.scrollTop = containerScrollTop + elHeight;
     }
-    // 高亮在可見區上方（手動往上拉後時間點跟上）：捲回可見區頂端
+    // 高亮在可見區上方（手動往上拉後時間點跟上）：捲回頂端
     else if (elTop < containerScrollTop) {
       container.scrollTop = elTop;
     }
@@ -1071,7 +1071,7 @@ export default function TeacherLearningZone() {
                         <div
                           ref={subtitleRef}
                           className="overflow-y-auto px-2 pb-2"
-                          style={{ maxHeight: '130px' }}
+                          style={{ maxHeight: '180px' }}
                           onScroll={() => {
                             // 用戶手動捲動時：標記正在拉動
                             isUserDraggingRef.current = true;
@@ -1091,8 +1091,10 @@ export default function TeacherLearningZone() {
                             const isEditing = editingSubtitleIndex === i;
                             const isCurrent = i === currentSubtitleIndex;
                             return (
-                              <div key={i} data-idx={i} className={`group text-xs leading-relaxed py-0.5 rounded px-1 ${
-                                isCurrent ? 'bg-gray-800' : 'hover:bg-gray-800/50'
+                              <div key={i} data-idx={i} className={`group leading-relaxed py-0.5 rounded px-1 transition-colors ${
+                                isCurrent
+                                  ? 'bg-yellow-400/20 border-l-2 border-yellow-400 text-sm'
+                                  : 'text-xs hover:bg-gray-800/50'
                               }`}>
                                 {isEditing ? (
                                   <div className="flex flex-col gap-1 py-1">
@@ -1140,7 +1142,7 @@ export default function TeacherLearningZone() {
                                     </span>
                                     <span
                                       className={`flex-1 cursor-pointer ${
-                                        isCurrent ? 'text-yellow-300 font-semibold' : myEdit ? 'text-green-300' : 'text-gray-400'
+                                        isCurrent ? 'text-yellow-300 font-bold' : myEdit ? 'text-green-300' : 'text-gray-400'
                                       }`}
                                       title={myEdit ? `原文：${line.originalText}` : '點擊跳轉，雙擊編輯字幕'}
                                       onClick={() => seekToTime(line.seconds)}
