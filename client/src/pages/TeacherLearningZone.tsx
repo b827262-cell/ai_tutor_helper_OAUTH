@@ -196,7 +196,12 @@ export default function TeacherLearningZone() {
   const [activeVideoMaterialId, setActiveVideoMaterialId] = useState<number | null>(null);
   const [showVideoPanel, setShowVideoPanel] = useState(false);
   const [videoCurrentTime, setVideoCurrentTime] = useState(0);
-  const [ytCurrentSec, setYtCurrentSec] = useState(0); // YouTube 實際播放秒數（輪詢）
+  const [currentSubtitleIndexState, setCurrentSubtitleIndexState] = useState(-1); // 只有字幕行切換時才更新，減少 re-render
+  const ytCurrentSecRef = useRef(0); // 不觸發 re-render
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  const [ytCurrentSec, setYtCurrentSec] = useState(0); // 保留相容，不再使用
+  const parsedTranscriptLinesRef = useRef<Array<{ seconds: number; text: string; timestamp: string; lineIndex: number; originalText: string }>>([]);
+  const prevSubtitleIndexForTimerRef = useRef<number>(-1);
   const [showSubtitles, setShowSubtitles] = useState(true); // 是否顯示字幕
   // 版面切換模式：1=3:7（影片小）, 2=5:5（各半）, 3=影+字（影片大+字幕）, 4=全螢幕, 5=純對話
   const [layoutMode, setLayoutMode] = useState<1|2|3|4|5>(1);
@@ -353,15 +358,28 @@ export default function TeacherLearningZone() {
         },
         events: {
           onReady: () => {
-            // 每 500ms 輪詢一次播放時間
+            // 每 1000ms 輪詢一次播放時間，只有字幕行切換時才觸發 re-render
             timer = setInterval(() => {
               try {
                 const t = ytPlayerRef.current?.getCurrentTime?.();
-                if (typeof t === 'number') {
-                  setYtCurrentSec(Math.floor(t));
+                if (typeof t !== 'number') return;
+                const sec = Math.floor(t);
+                ytCurrentSecRef.current = sec;
+                // 計算當前字幕行
+                const lines = parsedTranscriptLinesRef.current;
+                if (!lines.length) return;
+                let idx = 0;
+                for (let i = 0; i < lines.length; i++) {
+                  if (lines[i].seconds <= sec) idx = i;
+                  else break;
+                }
+                // 只有字幕行真的切換時才觸發 re-render
+                if (idx !== prevSubtitleIndexForTimerRef.current) {
+                  prevSubtitleIndexForTimerRef.current = idx;
+                  setCurrentSubtitleIndexState(idx);
                 }
               } catch {}
-            }, 500);
+            }, 1000);
           },
         },
       });
@@ -421,13 +439,18 @@ export default function TeacherLearningZone() {
   const parsedTranscriptLines = React.useMemo(() => {
     if (!activeVideoData?.transcript) return [];
     const lines = activeVideoData.transcript.split('\n').filter(l => l.trim());
-    return lines.map((line, lineIndex) => {
+    const result = lines.map((line, lineIndex) => {
       const match = line.match(/^\[(\d{2}:\d{2}:\d{2})\]\s*(.*)$/);
       if (match) {
         return { seconds: timestampToSeconds(`[${match[1]}]`), text: match[2], timestamp: `[${match[1]}]`, lineIndex, originalText: match[2] };
       }
       return null;
     }).filter(Boolean) as Array<{ seconds: number; text: string; timestamp: string; lineIndex: number; originalText: string }>;
+    // 同步更新 ref，供輪詢計算使用（避免關閉問題）
+    parsedTranscriptLinesRef.current = result;
+    // 重置字幕行記錄
+    prevSubtitleIndexForTimerRef.current = -1;
+    return result;
   }, [activeVideoData?.transcript]);
 
   // 找當前播放時間對應的字幕行索引
@@ -442,11 +465,25 @@ export default function TeacherLearningZone() {
   }, [parsedTranscriptLines, ytCurrentSec]);
 
   // 字幕初始化：字幕資料載入後自動捲到頂端
+  // 用 setTimeout 確保 DOM 渲染完成後再置頂
   useEffect(() => {
-    if (parsedTranscriptLines.length > 0 && subtitleRef.current) {
-      subtitleRef.current.scrollTop = 0;
+    if (parsedTranscriptLines.length > 0) {
+      const t = setTimeout(() => {
+        if (subtitleRef.current) subtitleRef.current.scrollTop = 0;
+      }, 50);
+      return () => clearTimeout(t);
     }
   }, [parsedTranscriptLines]);
+
+  // 字幕展開時也置頂
+  useEffect(() => {
+    if (showSubtitles) {
+      const t = setTimeout(() => {
+        if (subtitleRef.current) subtitleRef.current.scrollTop = 0;
+      }, 50);
+      return () => clearTimeout(t);
+    }
+  }, [showSubtitles]);
 
   // 字幕捲軸邏輯：
   // 1. 正常播放：高亮在可見區內不動；高亮到達最底行時，容器往上推一行（KTV）
@@ -486,9 +523,9 @@ export default function TeacherLearningZone() {
       return;
     }
 
-    // 高亮超出可見區底部：往上推一行（KTV 效果）
+    // 高亮超出可見區底部：往上推一個容器高度（等同按一下視窗往下捲動）
     if (elBottom > visibleBottom) {
-      container.scrollTop = containerScrollTop + elHeight;
+      container.scrollTop = containerScrollTop + containerHeight;
     }
     // 高亮在可見區上方（手動往上拉後時間點跟上）：捲回頂端
     else if (elTop < containerScrollTop) {
