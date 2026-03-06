@@ -1,4 +1,4 @@
-import { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -458,7 +458,7 @@ function MaterialsTab() {
   );
   
   // 當 videoData 載入時同步到 state
-  React.useEffect(() => {
+  useEffect(() => {
     if (videoData) {
       setVideoUrlInput(videoData.videoUrl || '');
       setTranscriptInput(videoData.transcript || '');
