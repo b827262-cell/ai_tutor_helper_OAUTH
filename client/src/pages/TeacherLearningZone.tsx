@@ -522,7 +522,7 @@ export default function TeacherLearningZone() {
   const subjectName = teacher.subjects?.[0]?.name || "課程";
 
   return (
-    <div className="h-screen flex flex-col bg-gray-50">
+    <div className="min-h-screen flex flex-col bg-gray-50">
       {/* 頂部標題 */}
       <div className="bg-white border-b px-6 py-4">
         <div className="flex items-center justify-between">
@@ -543,9 +543,9 @@ export default function TeacherLearningZone() {
       </div>
 
       {/* 主要內容區（左右分欄） */}
-      <div className="flex-1 flex overflow-hidden">
+      <div className="flex-1 flex" style={{ minHeight: 0 }}>
         {/* 左側：常見問題列表 */}
-        <div className="w-80 border-r bg-gray-50 flex flex-col overflow-hidden">
+        <div className="w-80 border-r bg-gray-50 flex flex-col" style={{ position: 'sticky', top: 0, height: '100vh', overflowY: 'auto' }}>
           <div className="p-4 border-b">
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-semibold flex items-center gap-2">
@@ -737,7 +737,7 @@ export default function TeacherLearningZone() {
         </div>
 
         {/* 右側：對話區 */}
-        <div className="flex-1 flex flex-col bg-white">
+        <div className="flex-1 flex flex-col bg-white" style={{ minHeight: 0 }}>
 
           {/* 影片播放器面板（可折疊） */}
           {showVideoPanel && activeVideoData && (
@@ -932,7 +932,7 @@ export default function TeacherLearningZone() {
           </div>
 
           {/* 對話記錄 */}
-          <ScrollArea className="flex-1 p-4" style={{ maxHeight: 'calc(100vh - 320px)' }}>
+          <ScrollArea className="flex-1 p-4" style={{ minHeight: '200px' }}>
             {chatHistory.length === 0 ? (
               <div className="flex items-center justify-center h-full text-center">
                 <p className="text-sm text-gray-400">還沒有對話記錄</p>
