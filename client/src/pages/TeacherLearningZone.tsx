@@ -1048,7 +1048,7 @@ export default function TeacherLearningZone() {
               {/* 第二行：版面切換按鈕 */}
               <div className="flex items-center gap-1 px-3 pb-1.5">
                 {([1,2,3,4] as const).map((mode) => {
-                  const labels: Record<number, string> = { 1: '3:7', 2: '5:5', 3: '影+字', 4: '全螢幕' };
+                  const labels: Record<number, string> = { 1: '3:7', 2: '1:1', 3: '7:3', 4: '全螢幕' };
                   const hints: Record<number, string> = { 1: '邊上課邊對話', 2: '影片與對話各半', 3: '影片加字幕為主 (7:3)', 4: '影片全螢幕（截圖用）' };
                   return (
                     <button
