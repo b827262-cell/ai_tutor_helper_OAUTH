@@ -1154,10 +1154,11 @@ function MaterialsTab() {
 
 function TranscriptReviewTab() {
   const [selectedRequest, setSelectedRequest] = useState<any | null>(null);
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const utils = trpc.useUtils();
 
   const { data: pendingListData, isLoading } = trpc.transcriptCorrections.adminGetRequests.useQuery({ status: 'pending' });
-  const pendingList = pendingListData?.items;
+  const pendingList = (pendingListData?.items || []) as any[];
 
   const approveMutation = trpc.transcriptCorrections.adminApprove.useMutation({
     onSuccess: () => {
@@ -1177,22 +1178,82 @@ function TranscriptReviewTab() {
     onError: () => toast.error('操作失敗'),
   });
 
+  const batchApproveMutation = trpc.transcriptCorrections.adminBatchApprove.useMutation({
+    onSuccess: (data) => {
+      toast.success(`批次審核通過 ${data.count} 筆，字幕已正式更新！`);
+      setSelectedIds([]);
+      utils.transcriptCorrections.adminGetRequests.invalidate();
+    },
+    onError: () => toast.error('批次審核失敗'),
+  });
+
+  const batchRejectMutation = trpc.transcriptCorrections.adminBatchReject.useMutation({
+    onSuccess: (data) => {
+      toast.success(`已批次拒絕 ${data.count} 筆校正申請`);
+      setSelectedIds([]);
+      utils.transcriptCorrections.adminGetRequests.invalidate();
+    },
+    onError: () => toast.error('批次拒絕失敗'),
+  });
+
+  const allIds = pendingList.map((r: any) => r.id);
+  const isAllSelected = allIds.length > 0 && selectedIds.length === allIds.length;
+  const toggleAll = () => setSelectedIds(isAllSelected ? [] : allIds);
+  const toggleOne = (id: number) => setSelectedIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
+
   if (isLoading) return <div className="py-8 text-center text-muted-foreground">載入中...</div>;
 
   return (
     <div className="space-y-4 mt-4">
       <Card>
         <CardHeader>
-          <CardTitle>字幕校正審核</CardTitle>
-          <CardDescription>學生提交的字幕校正申請，審核通過後將正式覆蓋所有人的字幕</CardDescription>
+          <div className="flex items-center justify-between">
+            <div>
+              <CardTitle>字幕校正審核</CardTitle>
+              <CardDescription>學生提交的字幕校正申請，審核通過後將正式覆蓋所有人的字幕</CardDescription>
+            </div>
+            {selectedIds.length > 0 && (
+              <div className="flex items-center gap-2">
+                <span className="text-sm text-muted-foreground">已選 {selectedIds.length} 筆</span>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="text-red-600 border-red-300 hover:bg-red-50"
+                  disabled={batchRejectMutation.isPending}
+                  onClick={() => batchRejectMutation.mutate({ requestIds: selectedIds })}
+                >
+                  {batchRejectMutation.isPending ? '處理中...' : '批次拒絕'}
+                </Button>
+                <Button
+                  size="sm"
+                  className="bg-green-600 hover:bg-green-700 text-white"
+                  disabled={batchApproveMutation.isPending}
+                  onClick={() => batchApproveMutation.mutate({ requestIds: selectedIds })}
+                >
+                  {batchApproveMutation.isPending ? '更新中...' : '批次通過'}
+                </Button>
+              </div>
+            )}
+          </div>
         </CardHeader>
         <CardContent>
-          {!pendingList || (pendingList as any[]).length === 0 ? (
+          {pendingList.length === 0 ? (
             <p className="text-muted-foreground text-sm py-4 text-center">目前沒有待審核的字幕校正申請</p>
           ) : (
             <Table>
               <TableHeader>
                 <TableRow>
+                  <TableHead className="w-10">
+                    <label className="flex items-center gap-1 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={isAllSelected}
+                        onChange={toggleAll}
+                        className="w-4 h-4 cursor-pointer"
+                      />
+                      <span className="text-xs">全選</span>
+                    </label>
+                  </TableHead>
                   <TableHead>時間點</TableHead>
                   <TableHead>原始字幕</TableHead>
                   <TableHead>學生校正版</TableHead>
@@ -1202,8 +1263,16 @@ function TranscriptReviewTab() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {(pendingList as any[]).map((req: any) => (
-                  <TableRow key={req.id}>
+                {pendingList.map((req: any) => (
+                  <TableRow key={req.id} className={selectedIds.includes(req.id) ? 'bg-blue-50' : ''}>
+                    <TableCell>
+                      <input
+                        type="checkbox"
+                        checked={selectedIds.includes(req.id)}
+                        onChange={() => toggleOne(req.id)}
+                        className="w-4 h-4 cursor-pointer"
+                      />
+                    </TableCell>
                     <TableCell className="font-mono text-xs text-blue-500">{req.timestamp}</TableCell>
                     <TableCell className="text-sm text-muted-foreground max-w-[180px]">
                       <span className="line-clamp-2">{req.original_text}</span>
@@ -1214,7 +1283,7 @@ function TranscriptReviewTab() {
                     <TableCell className="text-xs text-muted-foreground max-w-[120px]">
                       {req.reason || <span className="italic">未填寫</span>}
                     </TableCell>
-                    <TableCell className="text-xs">{req.submitter_name || req.submitter_id}</TableCell>
+                    <TableCell className="text-xs">{req.student_name || req.submitter_id}</TableCell>
                     <TableCell>
                       <div className="flex gap-2">
                         <Button

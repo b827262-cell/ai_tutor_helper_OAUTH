@@ -2728,4 +2728,71 @@ export const transcriptCorrectionRouter = router({
       );
       return { success: true };
     }),
+
+  // 管理者：批次審核通過
+  adminBatchApprove: protectedProcedure
+    .input(z.object({
+      requestIds: z.array(z.number()).min(1),
+      reviewNote: z.string().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+      let successCount = 0;
+      for (const requestId of input.requestIds) {
+        try {
+          // 取得申請資料
+          const reqRows = await db.execute(
+            sql`SELECT * FROM transcript_correction_requests WHERE id = ${requestId}`
+          );
+          const req = (reqRows[0] as any[])?.[0];
+          if (!req) continue;
+          // 更新逐字稿
+          const matRows = await db.execute(
+            sql`SELECT transcript FROM teacher_materials WHERE id = ${req.material_id}`
+          );
+          const mat = (matRows[0] as any[])?.[0];
+          if (mat?.transcript) {
+            const lines = mat.transcript.split('\n');
+            if (lines[req.line_index] !== undefined) {
+              const tsMatch = lines[req.line_index].match(/^(\[\d{2}:\d{2}:\d{2}\])\s*/);
+              if (tsMatch) {
+                lines[req.line_index] = `${tsMatch[1]} ${req.corrected_text}`;
+              } else {
+                lines[req.line_index] = req.corrected_text;
+              }
+              const newTranscript = lines.join('\n');
+              await db.execute(
+                sql`UPDATE teacher_materials SET transcript = ${newTranscript} WHERE id = ${req.material_id}`
+              );
+            }
+          }
+          await db.execute(
+            sql`UPDATE transcript_correction_requests SET status='approved', reviewed_by=${ctx.user.id}, reviewed_at=NOW(), review_note=${input.reviewNote || null} WHERE id = ${requestId}`
+          );
+          successCount++;
+        } catch (e) {
+          console.error(`批次審核通過失敗 requestId=${requestId}`, e);
+        }
+      }
+      return { success: true, count: successCount };
+    }),
+
+  // 管理者：批次審核拒絕
+  adminBatchReject: protectedProcedure
+    .input(z.object({
+      requestIds: z.array(z.number()).min(1),
+      reviewNote: z.string().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+      const ids = input.requestIds.join(',');
+      await db.execute(
+        sql`UPDATE transcript_correction_requests SET status='rejected', reviewed_by=${ctx.user.id}, reviewed_at=NOW(), review_note=${input.reviewNote || null} WHERE id IN (${sql.raw(ids)})`
+      );
+      return { success: true, count: input.requestIds.length };
+    }),
 });
