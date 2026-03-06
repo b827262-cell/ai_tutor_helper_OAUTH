@@ -1383,6 +1383,7 @@ export const materialContentsRouter = router({
       teacherId: z.number(),
       materialIds: z.array(z.number()).optional(), // 如果為空，搜尋該老師的所有教材
       message: z.string().min(1), // 修改參數名稱從 question 改為 message
+      image: z.string().optional(), // base64 截圖（data URL）
       conversationHistory: z.array(z.object({
         role: z.enum(['user', 'assistant']),
         content: z.string(),
@@ -1760,7 +1761,17 @@ ${actionContext}`;
             content: msg.content,
           })));
         }
-        fallbackMessages.push({ role: 'user', content: input.message });
+        if (input.image) {
+          fallbackMessages.push({
+            role: 'user',
+            content: [
+              { type: 'image_url', image_url: { url: input.image, detail: 'high' } },
+              { type: 'text', text: input.message },
+            ] as any,
+          });
+        } else {
+          fallbackMessages.push({ role: 'user', content: input.message });
+        }
         
         const fallbackResponse = await invokeLLMFallback({ messages: fallbackMessages });
         const fallbackAnswer = fallbackResponse.choices[0]?.message?.content || '教材中沒有提到這部分，請直接詢問老師。';
@@ -1853,11 +1864,21 @@ ${context}${lawArticleContext}
         })));
       }
 
-      // 添加當前問題
-      messages.push({
-        role: 'user',
-        content: input.message,
-      });
+      // 添加當前問題（如果有截圖，使用多模態內容）
+      if (input.image) {
+        messages.push({
+          role: 'user',
+          content: [
+            { type: 'image_url', image_url: { url: input.image, detail: 'high' } },
+            { type: 'text', text: input.message },
+          ] as any,
+        });
+      } else {
+        messages.push({
+          role: 'user',
+          content: input.message,
+        });
+      }
 
       const response = await invokeLLM({ messages });
       const answer = response.choices[0]?.message?.content || '抱歉，我無法回答這個問題。';

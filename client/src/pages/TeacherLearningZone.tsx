@@ -3,6 +3,7 @@ import { useRoute, Link } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { 
   BookOpen, 
@@ -168,6 +169,7 @@ function QuizWidget({ quizData }: { quizData: QuizData }) {
 type ChatMessage = {
   role: "user" | "assistant";
   content: string;
+  image?: string; // base64 截圖
   quizData?: QuizData;
   sources?: Array<{ materialTitle: string; chapterTitle: string; content: string }>;
   savedId?: number | null;
@@ -186,6 +188,8 @@ export default function TeacherLearningZone() {
   const [showSavedAnswers, setShowSavedAnswers] = useState(false);
   const [savingIndex, setSavingIndex] = useState<number | null>(null);
   const chatEndRef = useRef<HTMLDivElement>(null);
+  // 截圖貼上相關 state
+  const [pastedImage, setPastedImage] = useState<string | null>(null);
   // 影片相關 state
   const [activeVideoMaterialId, setActiveVideoMaterialId] = useState<number | null>(null);
   const [showVideoPanel, setShowVideoPanel] = useState(false);
@@ -241,6 +245,33 @@ export default function TeacherLearningZone() {
       if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
   }, [currentSubtitleIndex]);
+
+  // 截圖貼上事件監聽
+  useEffect(() => {
+    function handlePaste(e: ClipboardEvent) {
+      const items = e.clipboardData?.items;
+      if (!items) return;
+      for (const item of Array.from(items)) {
+        if (item.type.startsWith('image/')) {
+          const file = item.getAsFile();
+          if (file) {
+            if (file.size > 5 * 1024 * 1024) {
+              toast.error('圖片大小不能超過 5MB');
+              return;
+            }
+            const reader = new FileReader();
+            reader.onload = (event) => {
+              setPastedImage(event.target?.result as string);
+              toast.success('截圖已貼上！可以開始提問');
+            };
+            reader.readAsDataURL(file);
+          }
+        }
+      }
+    }
+    window.addEventListener('paste', handlePaste);
+    return () => window.removeEventListener('paste', handlePaste);
+  }, []);
 
   // 輪詢 YouTube iframe 取得當前播放時間（每 2 秒）
   useEffect(() => {
@@ -377,19 +408,22 @@ export default function TeacherLearningZone() {
   });
 
   // 核心發送函式（可傳入自訂訊息，不依賴 input state）
-  const sendMessage = async (msgText: string) => {
-    if (!msgText.trim() || !teacherId || chatMutation.isPending) return;
+  const sendMessage = async (msgText: string, imageData?: string | null) => {
+    if (!msgText.trim() && !imageData) return;
+    if (!teacherId || chatMutation.isPending) return;
 
+    const finalText = msgText.trim() || '請幫我解釋這張截圖的內容';
     setChatHistory((prev) => [
       ...prev,
-      { role: "user", content: msgText }
+      { role: "user", content: finalText, image: imageData || undefined }
     ]);
 
     try {
       const response = await chatMutation.mutateAsync({
         teacherId,
         materialIds: selectedMaterialIds.length > 0 ? selectedMaterialIds : undefined,
-        message: msgText,
+        message: finalText,
+        image: imageData || undefined,
       });
 
       const rawAnswer = response.answer;
@@ -440,10 +474,12 @@ export default function TeacherLearningZone() {
   };
 
   const handleSendMessage = async () => {
-    if (!message.trim()) return;
+    if (!message.trim() && !pastedImage) return;
     const text = message;
+    const img = pastedImage;
     setMessage("");
-    await sendMessage(text);
+    setPastedImage(null);
+    await sendMessage(text, img);
   };
 
   const handleSaveAnswer = (msgIndex: number) => {
@@ -934,6 +970,13 @@ export default function TeacherLearningZone() {
                               : "bg-gray-100 text-gray-900"
                           }`}
                         >
+                          {msg.image && (
+                            <img
+                              src={msg.image}
+                              alt="截圖"
+                              className="max-h-40 rounded mb-2 object-contain"
+                            />
+                          )}
                           <p className="text-sm whitespace-pre-wrap">{msg.content}</p>
                           {msg.sources && msg.sources.length > 0 && (
                             <div className="mt-3 pt-3 border-t border-gray-200">
@@ -1047,18 +1090,40 @@ export default function TeacherLearningZone() {
               })()}
             </div>
 
-            <div className="flex gap-2">
-              <Input
+            {/* 截圖預覽區 */}
+            {pastedImage && (
+              <div className="mb-2 relative inline-block">
+                <img
+                  src={pastedImage}
+                  alt="貼上的截圖"
+                  className="max-h-28 rounded border border-gray-300 object-contain"
+                />
+                <button
+                  className="absolute -top-2 -right-2 bg-red-500 text-white rounded-full w-5 h-5 flex items-center justify-center text-xs hover:bg-red-600"
+                  onClick={() => setPastedImage(null)}
+                  title="移除截圖"
+                >×</button>
+              </div>
+            )}
+            <div className="flex gap-2 items-end">
+              <Textarea
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
-                onKeyPress={(e) => e.key === "Enter" && handleSendMessage()}
-                placeholder="歡迎使用教材學習專區！可先參考左邊的常見問題，或直接輸入您的問題..."
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    handleSendMessage();
+                  }
+                }}
+                placeholder="輸入問題或貼上截圖（Ctrl+V）…按 Enter 發送，Shift+Enter 換行"
                 disabled={chatMutation.isPending}
-                className="flex-1"
+                className="flex-1 resize-none min-h-[40px] max-h-[120px]"
+                rows={1}
               />
               <Button
                 onClick={handleSendMessage}
-                disabled={!message.trim() || chatMutation.isPending}
+                disabled={(!message.trim() && !pastedImage) || chatMutation.isPending}
+                className="shrink-0"
               >
                 {chatMutation.isPending ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -1067,6 +1132,9 @@ export default function TeacherLearningZone() {
                 )}
               </Button>
             </div>
+            <p className="text-xs text-muted-foreground mt-1">
+              📸 可截圖影片板書後貼上（Ctrl+V）直接提問！
+            </p>
 
             {selectedMaterialIds.length > 0 && (
               <p className="text-xs text-muted-foreground">
