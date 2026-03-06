@@ -200,6 +200,14 @@ export default function TeacherLearningZone() {
   const [showSubtitles, setShowSubtitles] = useState(true); // 是否顯示字幕
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const subtitleRef = useRef<HTMLDivElement>(null);
+  // 左側欄 Tab state（QA / AI摘要）
+  const [leftTabIndex, setLeftTabIndex] = useState<0 | 1>(0); // 0=QA, 1=AI摘要
+
+  // 可拖拉分割線 state（中間影片欄寬度百分比，預設 55%）
+  const [splitPercent, setSplitPercent] = useState(55);
+  const isDraggingRef = useRef(false);
+  const dragContainerRef = useRef<HTMLDivElement>(null);
+
   // 字幕校對相關 state
   const [editingSubtitleIndex, setEditingSubtitleIndex] = useState<number | null>(null);
   const [editingSubtitleText, setEditingSubtitleText] = useState('');
@@ -270,6 +278,20 @@ export default function TeacherLearningZone() {
     }
     window.addEventListener('paste', handlePaste);
     return () => window.removeEventListener('paste', handlePaste);
+  }, []);
+
+  // 拖拉分割線事件處理
+  useEffect(() => {
+    const onMouseMove = (e: MouseEvent) => {
+      if (!isDraggingRef.current || !dragContainerRef.current) return;
+      const rect = dragContainerRef.current.getBoundingClientRect();
+      const percent = ((e.clientX - rect.left) / rect.width) * 100;
+      setSplitPercent(Math.min(75, Math.max(30, percent)));
+    };
+    const onMouseUp = () => { isDraggingRef.current = false; document.body.style.cursor = ''; document.body.style.userSelect = ''; };
+    window.addEventListener('mousemove', onMouseMove);
+    window.addEventListener('mouseup', onMouseUp);
+    return () => { window.removeEventListener('mousemove', onMouseMove); window.removeEventListener('mouseup', onMouseUp); };
   }, []);
 
   // 輪詢 YouTube iframe 取得當前播放時間（每 2 秒）
@@ -623,29 +645,41 @@ export default function TeacherLearningZone() {
             </button>
           </div>
         )}
-        {/* 左側：常見問題列表 */}
+        {/* 左側：常見問題 + AI摘要 Tab */}
         <div className={`border-r bg-gray-50 flex flex-col transition-all duration-200 ${sidebarCollapsed ? 'hidden' : 'w-80'}`} style={{ position: 'sticky', top: 0, height: '100vh', overflowY: 'auto' }}>
-          <div className="p-4 border-b">
-            <div className="flex items-center justify-between">
-              <h2 className="text-lg font-semibold flex items-center gap-2">
-                <MessageSquare className="h-5 w-5 text-blue-600" />
-                常見問題
-              </h2>
+          <div className="px-3 pt-3 pb-0 border-b">
+            <div className="flex items-center justify-between mb-2">
+              <div className="flex gap-1">
+                <button
+                  className={`px-3 py-1.5 text-sm font-medium rounded-t border-b-2 transition-colors ${
+                    leftTabIndex === 0 ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-500 hover:text-gray-700'
+                  }`}
+                  onClick={() => setLeftTabIndex(0)}
+                >常見問題</button>
+                <button
+                  className={`px-3 py-1.5 text-sm font-medium rounded-t border-b-2 transition-colors ${
+                    leftTabIndex === 1 ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-500 hover:text-gray-700'
+                  }`}
+                  onClick={() => setLeftTabIndex(1)}
+                >🎓 AI摘要</button>
+              </div>
               <div className="flex items-center gap-1">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className={`flex items-center gap-1 text-xs ${showSavedAnswers ? 'text-yellow-600' : 'text-gray-500'}`}
-                  onClick={() => setShowSavedAnswers(!showSavedAnswers)}
-                >
-                  <Bookmark className="h-4 w-4" />
-                  收藏
-                  {savedAnswersData && savedAnswersData.total > 0 && (
-                    <span className="bg-yellow-100 text-yellow-700 text-xs rounded-full px-1.5 py-0.5 font-semibold">
-                      {savedAnswersData.total}
-                    </span>
-                  )}
-                </Button>
+                {leftTabIndex === 0 && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className={`flex items-center gap-1 text-xs ${showSavedAnswers ? 'text-yellow-600' : 'text-gray-500'}`}
+                    onClick={() => setShowSavedAnswers(!showSavedAnswers)}
+                  >
+                    <Bookmark className="h-4 w-4" />
+                    收藏
+                    {savedAnswersData && savedAnswersData.total > 0 && (
+                      <span className="bg-yellow-100 text-yellow-700 text-xs rounded-full px-1.5 py-0.5 font-semibold">
+                        {savedAnswersData.total}
+                      </span>
+                    )}
+                  </Button>
+                )}
                 <Button
                   variant="ghost"
                   size="sm"
@@ -662,7 +696,7 @@ export default function TeacherLearningZone() {
             </p>
           </div>
 
-          {showSavedAnswers ? (
+          {leftTabIndex === 0 && showSavedAnswers && (
             <ScrollArea className="flex-1 h-0 px-4 pt-3">
               {savedAnswersData && savedAnswersData.items.length > 0 ? (
                 <div className="space-y-2 pb-4">
@@ -699,7 +733,8 @@ export default function TeacherLearningZone() {
                 </div>
               )}
             </ScrollArea>
-          ) : (
+          )}
+          {leftTabIndex === 0 && !showSavedAnswers && (
             <ScrollArea className="flex-1 h-0 px-4 pt-3">
               {faqsLoading ? (
                 <div className="flex items-center justify-center py-8">
@@ -824,10 +859,53 @@ export default function TeacherLearningZone() {
               )}
             </ScrollArea>
           )}
+          {leftTabIndex === 1 && (
+            /* Tab 1: AI摘要 */
+            <div className="flex-1 overflow-y-auto px-3 py-3">
+              {!activeVideoData ? (
+                <div className="flex flex-col items-center justify-center py-12 text-center">
+                  <span className="text-3xl mb-3">🎓</span>
+                  <p className="text-sm text-gray-500">請點擊左側有 🎥 圖示的章節</p>
+                  <p className="text-xs text-gray-400 mt-1">開啟影片後即可查看 AI 摘要</p>
+                </div>
+              ) : !parsedSummary?.summaries?.length ? (
+                <div className="flex flex-col items-center justify-center py-12 text-center">
+                  <span className="text-3xl mb-3">📝</span>
+                  <p className="text-sm text-gray-500">尚未生成摘要</p>
+                  <p className="text-xs text-gray-400 mt-1">請到後台講義管理 → 影片管理觸發生成</p>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <p className="text-xs text-gray-400 mb-2">點擊時間點可跳轉影片，點擊摘要可帶入對話框</p>
+                  {parsedSummary.summaries.map((s: any, i: number) => (
+                    <div key={i} className="bg-white border rounded-lg p-2.5 hover:bg-blue-50 cursor-pointer"
+                      onClick={() => { seekToTime(timestampToSeconds(s.timestamp)); setShowVideoPanel(true); }}
+                    >
+                      <div className="flex gap-2 items-start">
+                        <button
+                          className="text-blue-500 text-xs font-mono shrink-0 hover:text-blue-700 underline"
+                          onClick={(e) => { e.stopPropagation(); seekToTime(timestampToSeconds(s.timestamp)); setShowVideoPanel(true); }}
+                        >{s.timestamp}</button>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-xs font-semibold text-gray-800">{s.title}</p>
+                          <p className="text-xs text-gray-500 mt-0.5 line-clamp-3">{s.content}</p>
+                        </div>
+                        <button
+                          className="text-gray-400 hover:text-blue-500 text-xs shrink-0"
+                          title="帶入對話框"
+                          onClick={(e) => { e.stopPropagation(); setMessage(`關於影片 ${s.timestamp} 「${s.title}」：${s.content}`); }}
+                        >✉️</button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {/* 右側：對話區 */}
-        <div className="flex-1 flex flex-col bg-white" style={{ position: 'sticky', top: 0, height: '100vh', overflow: 'hidden', minWidth: 0 }}>
+        <div className="flex-1 flex flex-col bg-white" style={{ position: 'sticky', top: 0, height: '100vh', overflow: 'hidden', minWidth: 0 }} ref={showVideoPanel ? undefined : undefined}>
 
           {/* 影片播放器面板（可折疊） */}
           {showVideoPanel && activeVideoData && (
@@ -841,10 +919,10 @@ export default function TeacherLearningZone() {
                   onClick={() => setShowVideoPanel(false)}
                 >收起 ▲</button>
               </div>
-              {/* 影片面板：左側影片+字幕，右側AI摘要 */}
-              <div className="flex gap-0">
-                {/* 左側：YouTube 播放器 + 字幕 */}
-                <div className="flex-shrink-0 flex flex-col" style={{ width: '55%' }}>
+              {/* 影片面板：左側影片+字幕 */}
+              <div ref={dragContainerRef} className="flex" style={{ position: 'relative' }}>
+                {/* 左側： YouTube 播放器 + 字幕 */}
+                <div className="flex-shrink-0 flex flex-col" style={{ width: `${splitPercent}%` }}>
                   {(() => {
                     const videoId = getYouTubeVideoId(activeVideoData.videoUrl || '');
                     return videoId ? (
@@ -993,8 +1071,19 @@ export default function TeacherLearningZone() {
                     </div>
                   )}
                 </div>
-                {/* 右側：AI 摘要列表 */}
-                <div className="flex-1 overflow-y-auto px-3 py-2" style={{ maxHeight: '420px' }}>
+                {/* 拖拉分割線 */}
+                <div
+                  className="flex-shrink-0 cursor-col-resize bg-gray-700 hover:bg-blue-500 transition-colors"
+                  style={{ width: '4px' }}
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    isDraggingRef.current = true;
+                    document.body.style.cursor = 'col-resize';
+                    document.body.style.userSelect = 'none';
+                  }}
+                />
+                {/* 右側： AI 對話區（空白占位） */}
+                <div className="flex-1 overflow-y-auto px-3 py-2" style={{ maxHeight: '420px', display: 'none' }}>
                   {parsedSummary?.summaries && parsedSummary.summaries.length > 0 ? (
                     <div className="space-y-2">
                       <p className="text-xs text-gray-400 mb-2">點擊時間點可跳轉影片，點擊摘要可帶入對話框</p>
