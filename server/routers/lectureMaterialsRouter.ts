@@ -2652,7 +2652,7 @@ export const transcriptCorrectionRouter = router({
         sql`SELECT r.*, u.name as student_name, m.title as material_title
             FROM transcript_correction_requests r
             LEFT JOIN users u ON r.user_id = u.id
-            LEFT JOIN lecture_materials m ON r.material_id = m.id
+            LEFT JOIN teacher_materials m ON r.material_id = m.id
             WHERE r.status = ${input.status}
             ORDER BY r.created_at DESC
             LIMIT ${input.pageSize} OFFSET ${offset}`
@@ -2686,7 +2686,7 @@ export const transcriptCorrectionRouter = router({
 
       // 取得教材逐字稿
       const matRows = await db.execute(
-        sql`SELECT transcript FROM lecture_materials WHERE id = ${req.material_id}`
+        sql`SELECT transcript FROM teacher_materials WHERE id = ${req.material_id}`
       );
       const mat = (matRows[0] as any[])?.[0];
       if (mat?.transcript) {
@@ -2701,7 +2701,7 @@ export const transcriptCorrectionRouter = router({
           }
           const newTranscript = lines.join('\n');
           await db.execute(
-            sql`UPDATE lecture_materials SET transcript = ${newTranscript} WHERE id = ${req.material_id}`
+            sql`UPDATE teacher_materials SET transcript = ${newTranscript} WHERE id = ${req.material_id}`
           );
         }
       }
