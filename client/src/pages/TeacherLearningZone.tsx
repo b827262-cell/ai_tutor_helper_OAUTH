@@ -1162,18 +1162,27 @@ export default function TeacherLearningZone() {
                               );
                             }
                             return (
-                              <p
-                                className="text-yellow-300 text-base font-bold text-center leading-relaxed cursor-pointer select-none py-1"
-                                title="雙擊可編輯字幕"
-                                onDoubleClick={() => {
-                                  if (ytPlayerRef.current?.pauseVideo) ytPlayerRef.current.pauseVideo();
-                                  setEditingSubtitleIndex(currentSubtitleIndex);
-                                  setEditingSubtitleText(displayText);
-                                }}
-                              >
-                                {displayText}
-                                {myEdit && <span className="ml-1 text-[10px] text-green-400">[已校正]</span>}
-                              </p>
+                              <div className="flex items-center gap-2 px-1">
+                                <p className="text-yellow-300 text-base font-bold leading-relaxed select-none flex-1 text-center">
+                                  {displayText}
+                                  {myEdit && <span className="ml-1 text-[10px] text-green-400">[已校正]</span>}
+                                </p>
+                                <button
+                                  title="更正字幕"
+                                  className="flex-shrink-0 flex flex-col items-center text-gray-400 hover:text-yellow-300 transition-colors"
+                                  onClick={() => {
+                                    if (ytPlayerRef.current?.pauseVideo) ytPlayerRef.current.pauseVideo();
+                                    setEditingSubtitleIndex(currentSubtitleIndex);
+                                    setEditingSubtitleText(displayText);
+                                  }}
+                                >
+                                  <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                    <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
+                                    <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
+                                  </svg>
+                                  <span className="text-[9px] mt-0.5">更正</span>
+                                </button>
+                              </div>
                             );
                           })()}
                         </div>
