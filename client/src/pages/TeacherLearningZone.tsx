@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { useRoute } from "wouter";
+import { useRoute, Link } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,6 +15,7 @@ import {
   Bookmark,
   CheckCircle2,
   XCircle,
+  ArrowLeft,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -396,10 +397,18 @@ export default function TeacherLearningZone() {
     <div className="h-screen flex flex-col bg-gray-50">
       {/* 頂部標題 */}
       <div className="bg-white border-b px-6 py-4">
-        <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2">
-          <BookOpen className="h-6 w-6 text-blue-600" />
-          {subjectName}({teacher.name}) - 學習專區
-        </h1>
+        <div className="flex items-center justify-between">
+          <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2">
+            <BookOpen className="h-6 w-6 text-blue-600" />
+            {subjectName}({teacher.name}) - 學習專區
+          </h1>
+          <Link href="/student/learning-materials">
+            <Button variant="outline" size="sm" className="flex items-center gap-2">
+              <ArrowLeft className="h-4 w-4" />
+              回教材QA專區
+            </Button>
+          </Link>
+        </div>
         <p className="text-sm text-muted-foreground mt-1">
           基於講義內容的智能學習助手
         </p>
