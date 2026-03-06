@@ -985,33 +985,34 @@ export default function TeacherLearningZone() {
                 height: '100%',
               }}
             >
-              <div className="flex items-center justify-between px-3 py-1.5">
-                <span className="text-sm font-medium flex items-center gap-2 truncate max-w-[200px]">
+              {/* 第一行：章節名稱 */}
+              <div className="flex items-center justify-between px-3 pt-1.5 pb-0.5">
+                <span className="text-sm font-medium flex items-center gap-2 truncate">
                   🎬 {activeVideoData.title || '影片課程'}
                 </span>
-                {/* 版面切換按鈕 */}
-                <div className="flex items-center gap-1">
-                  {([1,2,3,4,5] as const).map((mode) => {
-                    const labels: Record<number, string> = { 1: '3:7', 2: '5:5', 3: '影+字', 4: '全螢幕', 5: '純對話' };
-                    const hints: Record<number, string> = { 1: '邊上課邊對話', 2: '影片與對話各半', 3: '影片加字幕為主', 4: '影片全螢幕（截圖用）', 5: '純對話模式' };
-                    return (
-                      <button
-                        key={mode}
-                        title={hints[mode]}
-                        className={`text-xs px-2 py-0.5 rounded transition-colors ${
-                          layoutMode === mode
-                            ? 'bg-blue-600 text-white'
-                            : 'text-gray-400 hover:text-white hover:bg-gray-700'
-                        }`}
-                        onClick={() => setLayoutMode(mode)}
-                      >{labels[mode]}</button>
-                    );
-                  })}
-                  <button
-                    className="text-gray-400 hover:text-white text-xs ml-1 px-2 py-0.5 rounded hover:bg-gray-700"
-                    onClick={() => setShowVideoPanel(false)}
-                  >收起 ▲</button>
-                </div>
+              </div>
+              {/* 第二行：版面切換按鈕 */}
+              <div className="flex items-center gap-1 px-3 pb-1.5">
+                {([1,2,3,4,5] as const).map((mode) => {
+                  const labels: Record<number, string> = { 1: '3:7', 2: '5:5', 3: '影+字', 4: '全螢幕', 5: '純對話' };
+                  const hints: Record<number, string> = { 1: '邊上課邊對話', 2: '影片與對話各半', 3: '影片加字幕為主', 4: '影片全螢幕（截圖用）', 5: '純對話模式' };
+                  return (
+                    <button
+                      key={mode}
+                      title={hints[mode]}
+                      className={`text-xs px-2 py-0.5 rounded transition-colors ${
+                        layoutMode === mode
+                          ? 'bg-blue-600 text-white'
+                          : 'text-gray-400 hover:text-white hover:bg-gray-700'
+                      }`}
+                      onClick={() => setLayoutMode(mode)}
+                    >{labels[mode]}</button>
+                  );
+                })}
+                <button
+                  className="text-gray-400 hover:text-white text-xs ml-auto px-2 py-0.5 rounded hover:bg-gray-700"
+                  onClick={() => setShowVideoPanel(false)}
+                >收起 ▲</button>
               </div>
               {/* 影片內容區塊 */}
               <div ref={dragContainerRef} className="flex-1 flex flex-col">
