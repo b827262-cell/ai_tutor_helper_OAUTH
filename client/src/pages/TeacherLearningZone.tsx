@@ -190,12 +190,15 @@ export default function TeacherLearningZone() {
   const [activeVideoMaterialId, setActiveVideoMaterialId] = useState<number | null>(null);
   const [showVideoPanel, setShowVideoPanel] = useState(false);
   const [videoCurrentTime, setVideoCurrentTime] = useState(0);
+  const [ytCurrentSec, setYtCurrentSec] = useState(0); // YouTube 實際播放秒數（輪詢）
+  const [showSubtitles, setShowSubtitles] = useState(true); // 是否顯示字幕
   const iframeRef = useRef<HTMLIFrameElement>(null);
+  const subtitleRef = useRef<HTMLDivElement>(null);
 
   // 從 YouTube URL 取得 video ID
   const getYouTubeVideoId = (url: string): string | null => {
     if (!url) return null;
-    const match = url.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/)([\w-]{11})/);
+    const match = url.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/)([\.\w-]{11})/);
     return match ? match[1] : null;
   };
 
@@ -206,6 +209,64 @@ export default function TeacherLearningZone() {
     if (parts.length === 2) return parts[0] * 60 + parts[1];
     return 0;
   };
+
+  // 解析逐字稿為帶時間點的行陣列
+  const parsedTranscriptLines = React.useMemo(() => {
+    if (!activeVideoData?.transcript) return [];
+    const lines = activeVideoData.transcript.split('\n').filter(l => l.trim());
+    return lines.map(line => {
+      const match = line.match(/^\[(\d{2}:\d{2}:\d{2})\]\s*(.*)$/);
+      if (match) {
+        return { seconds: timestampToSeconds(`[${match[1]}]`), text: match[2] };
+      }
+      return null;
+    }).filter(Boolean) as Array<{ seconds: number; text: string }>;
+  }, [activeVideoData?.transcript]);
+
+  // 找當前播放時間對應的字幕行索引
+  const currentSubtitleIndex = React.useMemo(() => {
+    if (!parsedTranscriptLines.length || ytCurrentSec === 0) return -1;
+    let idx = 0;
+    for (let i = 0; i < parsedTranscriptLines.length; i++) {
+      if (parsedTranscriptLines[i].seconds <= ytCurrentSec) idx = i;
+      else break;
+    }
+    return idx;
+  }, [parsedTranscriptLines, ytCurrentSec]);
+
+  // 字幕自動捲動到當前行
+  useEffect(() => {
+    if (currentSubtitleIndex >= 0 && subtitleRef.current) {
+      const el = subtitleRef.current.querySelector(`[data-idx="${currentSubtitleIndex}"]`) as HTMLElement;
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [currentSubtitleIndex]);
+
+  // 輪詢 YouTube iframe 取得當前播放時間（每 2 秒）
+  useEffect(() => {
+    if (!showVideoPanel) return;
+    const handler = (event: MessageEvent) => {
+      if (event.origin !== 'https://www.youtube.com') return;
+      try {
+        const data = JSON.parse(event.data);
+        if (data.event === 'infoDelivery' && data.info?.currentTime != null) {
+          setYtCurrentSec(Math.floor(data.info.currentTime));
+        }
+      } catch {}
+    };
+    window.addEventListener('message', handler);
+    // 每 2 秒向 iframe 請求當前時間
+    const timer = setInterval(() => {
+      if (iframeRef.current?.contentWindow) {
+        iframeRef.current.contentWindow.postMessage(JSON.stringify({ event: 'listening' }), '*');
+        iframeRef.current.contentWindow.postMessage(JSON.stringify({ event: 'command', func: 'getVideoData', args: '' }), '*');
+      }
+    }, 2000);
+    return () => {
+      window.removeEventListener('message', handler);
+      clearInterval(timer);
+    };
+  }, [showVideoPanel]);
 
   const { data: teacher, isLoading: teacherLoading } = trpc.lectureTeachers.getById.useQuery(
     { id: teacherId! },
@@ -654,12 +715,12 @@ export default function TeacherLearningZone() {
                   onClick={() => setShowVideoPanel(false)}
                 >收起 ▲</button>
               </div>
-              <div className="flex gap-0" style={{ maxHeight: '360px' }}>
-                {/* YouTube 播放器 */}
-                {(() => {
-                  const videoId = getYouTubeVideoId(activeVideoData.videoUrl || '');
-                  return videoId ? (
-                    <div className="flex-shrink-0" style={{ width: '480px', height: '270px' }}>
+              <div className="flex gap-0" style={{ maxHeight: '400px' }}>
+                {/* YouTube 播放器 + 字幕 */}
+                <div className="flex-shrink-0 flex flex-col" style={{ width: '480px' }}>
+                  {(() => {
+                    const videoId = getYouTubeVideoId(activeVideoData.videoUrl || '');
+                    return videoId ? (
                       <iframe
                         ref={iframeRef}
                         id="yt-player"
@@ -671,13 +732,56 @@ export default function TeacherLearningZone() {
                         allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                         allowFullScreen
                       />
+                    ) : (
+                      <div className="flex items-center justify-center bg-gray-800" style={{ width: '480px', height: '270px' }}>
+                        <p className="text-gray-400 text-sm">影片連結無效</p>
+                      </div>
+                    );
+                  })()}
+                  {/* 同步字幕區塊 */}
+                  {parsedTranscriptLines.length > 0 && (
+                    <div className="bg-gray-900 border-t border-gray-700" style={{ width: '480px' }}>
+                      <div className="flex items-center justify-between px-2 py-1">
+                        <span className="text-xs text-gray-400">📝 字幕</span>
+                        <button
+                          className="text-xs text-gray-500 hover:text-gray-300"
+                          onClick={() => setShowSubtitles(v => !v)}
+                        >{showSubtitles ? '收起' : '展開'}</button>
+                      </div>
+                      {showSubtitles && (
+                        <div
+                          ref={subtitleRef}
+                          className="overflow-y-auto px-2 pb-2"
+                          style={{ maxHeight: '100px' }}
+                        >
+                          {parsedTranscriptLines.map((line, i) => (
+                            <p
+                              key={i}
+                              data-idx={i}
+                              className={`text-xs leading-relaxed py-0.5 cursor-pointer transition-colors ${
+                                i === currentSubtitleIndex
+                                  ? 'text-yellow-300 font-semibold bg-gray-800 rounded px-1'
+                                  : 'text-gray-400 hover:text-gray-200'
+                              }`}
+                              onClick={() => {
+                                setVideoCurrentTime(line.seconds);
+                                if (iframeRef.current) {
+                                  const videoId = getYouTubeVideoId(activeVideoData.videoUrl || '');
+                                  if (videoId) iframeRef.current.src = `https://www.youtube.com/embed/${videoId}?enablejsapi=1&start=${line.seconds}&autoplay=1`;
+                                }
+                              }}
+                            >
+                              <span className="text-blue-500 font-mono mr-1 text-[10px]">
+                                {String(Math.floor(line.seconds/3600)).padStart(2,'0')}:{String(Math.floor((line.seconds%3600)/60)).padStart(2,'0')}:{String(line.seconds%60).padStart(2,'0')}
+                              </span>
+                              {line.text}
+                            </p>
+                          ))}
+                        </div>
+                      )}
                     </div>
-                  ) : (
-                    <div className="flex-shrink-0 flex items-center justify-center bg-gray-800" style={{ width: '480px', height: '270px' }}>
-                      <p className="text-gray-400 text-sm">影片連結無效</p>
-                    </div>
-                  );
-                })()}
+                  )}
+                </div>
                 {/* 摘要列表 */}
                 <div className="flex-1 overflow-y-auto px-3 py-2" style={{ maxHeight: '270px' }}>
                   {parsedSummary?.summaries && parsedSummary.summaries.length > 0 ? (
