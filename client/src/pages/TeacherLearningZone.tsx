@@ -202,6 +202,10 @@ export default function TeacherLearningZone() {
   const [layoutMode, setLayoutMode] = useState<1|2|3|4|5>(1);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const subtitleRef = useRef<HTMLDivElement>(null);
+  // YouTube IFrame Player API
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const ytPlayerRef = useRef<any>(null);
+  const ytPlayerContainerRef = useRef<HTMLDivElement>(null);
   // 左側欄 Tab state（QA / AI摘要）
   const [leftTabIndex, setLeftTabIndex] = useState<0 | 1>(0); // 0=QA, 1=AI摘要
 
@@ -231,27 +235,22 @@ export default function TeacherLearningZone() {
     return 0;
   };
 
-  // 影片跳轉到指定時間並自動播放（用 postMessage 避免重載 iframe）
+  // 影片跳轉到指定時間並自動播放（使用 YT.Player API）
   const seekToTime = (secs: number) => {
     setVideoCurrentTime(secs);
-    if (iframeRef.current?.contentWindow) {
-      // 先 seekTo，稍後再發 playVideo 確保播放器已準備好
+    if (ytPlayerRef.current?.seekTo) {
+      ytPlayerRef.current.seekTo(secs, true);
+      ytPlayerRef.current.playVideo?.();
+    } else if (iframeRef.current?.contentWindow) {
+      // fallback: postMessage
       iframeRef.current.contentWindow.postMessage(
         JSON.stringify({ event: 'command', func: 'seekTo', args: [secs, true] }), '*'
       );
       setTimeout(() => {
-        if (iframeRef.current?.contentWindow) {
-          iframeRef.current.contentWindow.postMessage(
-            JSON.stringify({ event: 'command', func: 'playVideo', args: [] }), '*'
-          );
-        }
+        iframeRef.current?.contentWindow?.postMessage(
+          JSON.stringify({ event: 'command', func: 'playVideo', args: [] }), '*'
+        );
       }, 300);
-    } else {
-      // fallback: 重載 iframe
-      const videoId = getYouTubeVideoId(activeVideoData?.videoUrl || '');
-      if (videoId && iframeRef.current) {
-        iframeRef.current.src = `https://www.youtube.com/embed/${videoId}?enablejsapi=1&start=${secs}&autoplay=1`;
-      }
     }
   };
 
@@ -296,46 +295,6 @@ export default function TeacherLearningZone() {
     return () => { window.removeEventListener('mousemove', onMouseMove); window.removeEventListener('mouseup', onMouseUp); };
   }, []);
 
-  // 輪詢 YouTube iframe 取得當前播放時間（每 1 秒）
-  useEffect(() => {
-    if (!showVideoPanel) return;
-    const handler = (event: MessageEvent) => {
-      // YouTube 可能從不同 origin 回傳，不限制 origin
-      try {
-        const data = JSON.parse(event.data);
-        // infoDelivery 事件包含 currentTime
-        if (data.event === 'infoDelivery' && data.info?.currentTime != null) {
-          setYtCurrentSec(Math.floor(data.info.currentTime));
-        }
-        // onStateChange 事件：播放中才更新
-        if (data.event === 'onStateChange' && data.info === 1) {
-          // 播放中，確保 listening 已啟動
-        }
-      } catch {}
-    };
-    window.addEventListener('message', handler);
-    // 每 1 秒向 iframe 請求當前時間（使用 listening + getCurrentTime）
-    const startListening = () => {
-      if (iframeRef.current?.contentWindow) {
-        // 先發送 listening 事件啟動 postMessage 回傳
-        iframeRef.current.contentWindow.postMessage(JSON.stringify({ event: 'listening' }), '*');
-      }
-    };
-    startListening();
-    const timer = setInterval(() => {
-      if (iframeRef.current?.contentWindow) {
-        // getCurrentTime 命令讓 YouTube 回傳 infoDelivery 事件
-        iframeRef.current.contentWindow.postMessage(
-          JSON.stringify({ event: 'command', func: 'getCurrentTime', args: [] }), '*'
-        );
-      }
-    }, 1000);
-    return () => {
-      window.removeEventListener('message', handler);
-      clearInterval(timer);
-    };
-  }, [showVideoPanel]);
-
   const { data: teacher, isLoading: teacherLoading } = trpc.lectureTeachers.getById.useQuery(
     { id: teacherId! },
     { enabled: !!teacherId }
@@ -361,6 +320,73 @@ export default function TeacherLearningZone() {
     { id: activeVideoMaterialId! },
     { enabled: !!activeVideoMaterialId }
   );
+
+  // YouTube IFrame Player API：初始化 YT.Player 並每 500ms 輪詢 getCurrentTime
+  useEffect(() => {
+    if (!showVideoPanel || !activeVideoData?.videoUrl) return;
+    const videoId = getYouTubeVideoId(activeVideoData.videoUrl || '');
+    if (!videoId) return;
+
+    let timer: ReturnType<typeof setInterval> | null = null;
+
+    const initPlayer = () => {
+      if (!ytPlayerContainerRef.current) return;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const YT = (window as any).YT;
+      if (!YT || !YT.Player) return;
+
+      // 銷毀舊的 player
+      if (ytPlayerRef.current) {
+        try { ytPlayerRef.current.destroy(); } catch {}
+        ytPlayerRef.current = null;
+      }
+
+      ytPlayerRef.current = new YT.Player(ytPlayerContainerRef.current, {
+        videoId,
+        playerVars: {
+          start: videoCurrentTime,
+          enablejsapi: 1,
+          origin: window.location.origin,
+        },
+        events: {
+          onReady: () => {
+            // 每 500ms 輪詢一次播放時間
+            timer = setInterval(() => {
+              try {
+                const t = ytPlayerRef.current?.getCurrentTime?.();
+                if (typeof t === 'number') {
+                  setYtCurrentSec(Math.floor(t));
+                }
+              } catch {}
+            }, 500);
+          },
+        },
+      });
+    };
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    if ((window as any).YT?.Player) {
+      initPlayer();
+    } else {
+      // 等待 YouTube API 載入完成
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const prev = (window as any).onYouTubeIframeAPIReady;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (window as any).onYouTubeIframeAPIReady = () => {
+        if (prev) prev();
+        initPlayer();
+      };
+    }
+
+    return () => {
+      if (timer) clearInterval(timer);
+      if (ytPlayerRef.current) {
+        try { ytPlayerRef.current.destroy(); } catch {}
+        ytPlayerRef.current = null;
+      }
+    };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showVideoPanel, activeVideoData?.videoUrl]);
 
   // 字幕個人校正資料
   const { data: myEditsData, refetch: refetchMyEdits } = trpc.transcriptCorrections.getMyEdits.useQuery(
@@ -670,7 +696,7 @@ export default function TeacherLearningZone() {
                   className={`px-3 py-1.5 text-sm font-medium rounded-t border-b-2 transition-colors ${
                     leftTabIndex === 0 ? 'border-blue-600 text-blue-600' : 'border-transparent text-gray-500 hover:text-gray-700'
                   }`}
-                  onClick={() => setLeftTabIndex(0)}
+                  onClick={() => { setLeftTabIndex(0); setShowSavedAnswers(false); }}
                 >常見問題</button>
                 <button
                   className={`px-3 py-1.5 text-sm font-medium rounded-t border-b-2 transition-colors ${
@@ -920,12 +946,23 @@ export default function TeacherLearningZone() {
           )}
         </div>
 
-        {/* 右側：對話區 */}
-        <div className="flex-1 flex flex-col bg-white" style={{ position: 'sticky', top: 0, height: '100vh', overflow: 'hidden', minWidth: 0 }} ref={showVideoPanel ? undefined : undefined}>
+        {/* 右側：影片欄 + 對話欄（水平並排） */}
+        <div className="flex-1 flex flex-row bg-white" style={{ position: 'sticky', top: 0, height: '100vh', overflow: 'hidden', minWidth: 0 }}>
 
-          {/* 影片播放器面板（可折疊） */}
+          {/* 影片欄（左側）：標題列 + 影片 + 字幕 */}
           {showVideoPanel && activeVideoData && (
-            <div className="border-b bg-gray-900 text-white flex-shrink-0">
+            <div
+              className="bg-gray-900 text-white flex-shrink-0 flex flex-col"
+              style={{
+                width: layoutMode === 5 ? '0%' :
+                       layoutMode === 4 ? '100%' :
+                       layoutMode === 3 ? '65%' :
+                       layoutMode === 2 ? '50%' : '35%',
+                display: layoutMode === 5 ? 'none' : undefined,
+                overflow: 'hidden',
+                height: '100%',
+              }}
+            >
               <div className="flex items-center justify-between px-3 py-1.5">
                 <span className="text-sm font-medium flex items-center gap-2 truncate max-w-[200px]">
                   🎬 {activeVideoData.title || '影片課程'}
@@ -954,33 +991,16 @@ export default function TeacherLearningZone() {
                   >收起 ▲</button>
                 </div>
               </div>
-              {/* 影片面板：左側影片+字幕 */}
-              <div ref={dragContainerRef} className="flex" style={{ position: 'relative' }}>
-                {/* 左側： YouTube 播放器 + 字幕（根據 layoutMode 調整寬度） */}
-                {/* layoutMode 5=純對話時不顯示影片欄 */}
-                <div className="flex-shrink-0 flex flex-col" style={{
-                  width: layoutMode === 5 ? '0%' :
-                         layoutMode === 4 ? '100%' :
-                         layoutMode === 3 ? '65%' :
-                         layoutMode === 2 ? '50%' : '35%',
-                  overflow: layoutMode === 5 ? 'hidden' : undefined,
-                  display: layoutMode === 5 ? 'none' : undefined,
-                }}>
+              {/* 影片內容區塊 */}
+              <div ref={dragContainerRef} className="flex-1 flex flex-col">
                   {(() => {
-                    const videoId = getYouTubeVideoId(activeVideoData.videoUrl || '');
-                    return videoId ? (
+                    return activeVideoData.videoUrl ? (
                       <div style={{ width: '100%', aspectRatio: '16/9' }}>
-                        <iframe
-                          ref={iframeRef}
-                          id="yt-player"
-                          width="100%"
-                          height="100%"
-                          src={`https://www.youtube.com/embed/${videoId}?enablejsapi=1&start=${videoCurrentTime}`}
-                          title="YouTube video player"
-                          frameBorder="0"
-                          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                          allowFullScreen
-                          style={{ display: 'block' }}
+                        {/* YT.Player 會自動在此 div 裡建立 iframe */}
+                        <div
+                          ref={ytPlayerContainerRef}
+                          id="yt-player-container"
+                          style={{ width: '100%', height: '100%' }}
                         />
                       </div>
                     ) : (
@@ -1114,9 +1134,7 @@ export default function TeacherLearningZone() {
                     </div>
                   )}
                 </div>
-
               </div>
-            </div>
           )}
           {/* 影片展開按鈕（已有影片但面板收起時） */}
           {!showVideoPanel && activeVideoData?.videoUrl && (
