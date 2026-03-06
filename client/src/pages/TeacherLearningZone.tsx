@@ -1097,143 +1097,93 @@ export default function TeacherLearningZone() {
                         >{showSubtitles ? '收起' : '展開'}</button>
                       </div>
                       {showSubtitles && (
-                        <div
-                          ref={subtitleRef}
-                          className="overflow-y-auto px-2 pb-2"
-                          style={{ maxHeight: '180px' }}
-                          onScroll={() => {
-                            // 用戶手動捲動時：標記正在拉動
-                            isUserDraggingRef.current = true;
-                            userScrollingRef.current = true;
-                            if (scrollPauseTimerRef.current) clearTimeout(scrollPauseTimerRef.current);
-                            // 停止捲動超過 1 秒，視為放開，設定需要重置標記
-                            scrollPauseTimerRef.current = setTimeout(() => {
-                              isUserDraggingRef.current = false;
-                              userScrollingRef.current = false;
-                              needResetToTopRef.current = true;
-                            }, 1000);
-                          }}
-                        >
-                          {parsedTranscriptLines.map((line, i) => {
+                        <div className="px-3 pb-3">
+                          {(() => {
+                            const line = parsedTranscriptLines[currentSubtitleIndex];
+                            if (!line) return (
+                              <p className="text-gray-500 text-sm text-center py-2">等待播放...</p>
+                            );
                             const myEdit = myEditsMap[line.lineIndex];
                             const displayText = myEdit ?? line.text;
-                            const isEditing = editingSubtitleIndex === i;
-                            const isCurrent = i === currentSubtitleIndex;
-                            return (
-                              <div key={i} data-idx={i} className={`group leading-relaxed py-0.5 rounded px-1 transition-colors ${
-                                isCurrent
-                                  ? 'bg-yellow-400/20 border-l-2 border-yellow-400 text-sm'
-                                  : 'text-xs hover:bg-gray-800/50'
-                              }`}>
-                                {isEditing ? (
-                                  <div className="flex flex-col gap-1 py-1">
-                                    <div className="flex gap-1 items-center">
-                                      <span className="text-blue-500 font-mono text-[10px] shrink-0">
-                                        {String(Math.floor(line.seconds/3600)).padStart(2,'0')}:{String(Math.floor((line.seconds%3600)/60)).padStart(2,'0')}:{String(line.seconds%60).padStart(2,'0')}
-                                      </span>
-                                      <input
-                                        className="flex-1 bg-gray-700 text-white text-xs rounded px-1 py-0.5 border border-blue-500 outline-none"
-                                        value={editingSubtitleText}
-                                        onChange={e => setEditingSubtitleText(e.target.value)}
-                                        autoFocus
-                                        onKeyDown={e => { if (e.key === 'Escape') setEditingSubtitleIndex(null); }}
-                                      />
-                                    </div>
-                                    <div className="flex gap-1 justify-end">
-                                      <button className="text-[10px] text-gray-400 hover:text-gray-200 px-1" onClick={() => setEditingSubtitleIndex(null)}>取消</button>
-                                      <button
-                                        className="text-[10px] bg-blue-600 hover:bg-blue-500 text-white px-2 py-0.5 rounded"
-                                        onClick={() => {
-                                          if (!activeVideoMaterialId) return;
-                                          savePersonalEditMutation.mutate({
-                                            materialId: activeVideoMaterialId,
-                                            lineIndex: line.lineIndex,
-                                            timestamp: line.timestamp,
-                                            originalText: line.originalText,
-                                            correctedText: editingSubtitleText,
-                                          });
-                                          setEditingSubtitleIndex(null);
-                                        }}
-                                      >儲存個人版本</button>
-                                      <button
-                                        className="text-[10px] bg-orange-600 hover:bg-orange-500 text-white px-2 py-0.5 rounded"
-                                        onClick={() => { setShowSubmitDialog(i); }}
-                                      >提交審核</button>
-                                    </div>
-                                  </div>
-                                ) : (
-                                  <div className="flex items-start gap-1">
-                                    <span
-                                      className="text-blue-500 font-mono text-[10px] shrink-0 cursor-pointer hover:text-blue-300"
-                                      onClick={() => seekToTime(line.seconds)}
-                                    >
-                                      {String(Math.floor(line.seconds/3600)).padStart(2,'0')}:{String(Math.floor((line.seconds%3600)/60)).padStart(2,'0')}:{String(line.seconds%60).padStart(2,'0')}
-                                    </span>
-                                    <span
-                                      className={`flex-1 cursor-pointer ${
-                                        isCurrent ? 'text-yellow-300 font-bold' : myEdit ? 'text-green-300' : 'text-gray-400'
-                                      }`}
-                                      title={myEdit ? `原文：${line.originalText}` : '點擊跳轉，雙擊編輯字幕'}
-                                      onClick={() => seekToTime(line.seconds)}
-                                      onDoubleClick={() => {
-                                        // 雙擊編輯字幕時暫停影片
-                                        if (ytPlayerRef.current?.pauseVideo) {
-                                          ytPlayerRef.current.pauseVideo();
-                                        }
-                                        setEditingSubtitleIndex(i);
-                                        setEditingSubtitleText(displayText);
-                                      }}
-                                    >
-                                      {displayText}
-                                      {myEdit && <span className="ml-1 text-[9px] text-green-500">[已校正]</span>}
-                                    </span>
+                            const isEditing = editingSubtitleIndex === currentSubtitleIndex;
+                            if (isEditing) {
+                              return (
+                                <div className="flex flex-col gap-1">
+                                  <input
+                                    className="w-full bg-gray-700 text-white text-sm rounded px-2 py-1 border border-blue-500 outline-none"
+                                    value={editingSubtitleText}
+                                    onChange={e => setEditingSubtitleText(e.target.value)}
+                                    autoFocus
+                                    onKeyDown={e => { if (e.key === 'Escape') setEditingSubtitleIndex(null); }}
+                                  />
+                                  <div className="flex gap-1 justify-end">
+                                    <button className="text-[10px] text-gray-400 hover:text-gray-200 px-1" onClick={() => setEditingSubtitleIndex(null)}>取消</button>
                                     <button
-                                      className="opacity-0 group-hover:opacity-100 text-[10px] text-gray-500 hover:text-yellow-400 shrink-0 transition-opacity"
-                                      title="編輯字幕"
+                                      className="text-[10px] bg-blue-600 hover:bg-blue-500 text-white px-2 py-0.5 rounded"
                                       onClick={() => {
-                                          // 點擊編輯按鈕時暫停影片
-                                          if (ytPlayerRef.current?.pauseVideo) {
-                                            ytPlayerRef.current.pauseVideo();
-                                          }
-                                          setEditingSubtitleIndex(i);
-                                          setEditingSubtitleText(displayText);
-                                        }}
-                                    >✏️</button>
+                                        if (!activeVideoMaterialId) return;
+                                        savePersonalEditMutation.mutate({
+                                          materialId: activeVideoMaterialId,
+                                          lineIndex: line.lineIndex,
+                                          timestamp: line.timestamp,
+                                          originalText: line.originalText,
+                                          correctedText: editingSubtitleText,
+                                        });
+                                        setEditingSubtitleIndex(null);
+                                      }}
+                                    >儲存個人版本</button>
+                                    <button
+                                      className="text-[10px] bg-orange-600 hover:bg-orange-500 text-white px-2 py-0.5 rounded"
+                                      onClick={() => setShowSubmitDialog(currentSubtitleIndex)}
+                                    >提交審核</button>
                                   </div>
-                                )}
-                                {/* 提交審核對話框 */}
-                                {showSubmitDialog === i && (
-                                  <div className="mt-1 bg-gray-700 rounded p-2 border border-orange-500">
-                                    <p className="text-[10px] text-orange-300 mb-1">提交給管理者審核，通過後將覆蓋所有人的字幕</p>
-                                    <input
-                                      className="w-full bg-gray-600 text-white text-xs rounded px-1 py-0.5 border border-gray-500 outline-none mb-1"
-                                      placeholder="校正理由（選填）"
-                                      value={submitReason}
-                                      onChange={e => setSubmitReason(e.target.value)}
-                                    />
-                                    <div className="flex gap-1 justify-end">
-                                      <button className="text-[10px] text-gray-400 hover:text-gray-200 px-1" onClick={() => setShowSubmitDialog(null)}>取消</button>
-                                      <button
-                                        className="text-[10px] bg-orange-600 hover:bg-orange-500 text-white px-2 py-0.5 rounded"
-                                        onClick={() => {
-                                          if (!activeVideoMaterialId) return;
-                                          submitCorrectionMutation.mutate({
-                                            materialId: activeVideoMaterialId,
-                                            lineIndex: line.lineIndex,
-                                            timestamp: line.timestamp,
-                                            originalText: line.originalText,
-                                            correctedText: editingSubtitleText || displayText,
-                                            reason: submitReason,
-                                          });
-                                        }}
-                                        disabled={submitCorrectionMutation.isPending}
-                                      >{submitCorrectionMutation.isPending ? '提交中...' : '確認提交'}</button>
+                                  {showSubmitDialog === currentSubtitleIndex && (
+                                    <div className="bg-gray-700 rounded p-2 border border-orange-500">
+                                      <p className="text-[10px] text-orange-300 mb-1">提交給管理者審核，通過後將覆蓋所有人的字幕</p>
+                                      <input
+                                        className="w-full bg-gray-600 text-white text-xs rounded px-1 py-0.5 border border-gray-500 outline-none mb-1"
+                                        placeholder="校正理由（選填）"
+                                        value={submitReason}
+                                        onChange={e => setSubmitReason(e.target.value)}
+                                      />
+                                      <div className="flex gap-1 justify-end">
+                                        <button className="text-[10px] text-gray-400 hover:text-gray-200 px-1" onClick={() => setShowSubmitDialog(null)}>取消</button>
+                                        <button
+                                          className="text-[10px] bg-orange-600 hover:bg-orange-500 text-white px-2 py-0.5 rounded"
+                                          onClick={() => {
+                                            if (!activeVideoMaterialId) return;
+                                            submitCorrectionMutation.mutate({
+                                              materialId: activeVideoMaterialId,
+                                              lineIndex: line.lineIndex,
+                                              timestamp: line.timestamp,
+                                              originalText: line.originalText,
+                                              correctedText: editingSubtitleText || displayText,
+                                              reason: submitReason,
+                                            });
+                                          }}
+                                          disabled={submitCorrectionMutation.isPending}
+                                        >{submitCorrectionMutation.isPending ? '提交中...' : '確認提交'}</button>
+                                      </div>
                                     </div>
-                                  </div>
-                                )}
-                              </div>
+                                  )}
+                                </div>
+                              );
+                            }
+                            return (
+                              <p
+                                className="text-white text-base font-medium text-center leading-relaxed cursor-pointer select-none py-1"
+                                title="雙擊可編輯字幕"
+                                onDoubleClick={() => {
+                                  if (ytPlayerRef.current?.pauseVideo) ytPlayerRef.current.pauseVideo();
+                                  setEditingSubtitleIndex(currentSubtitleIndex);
+                                  setEditingSubtitleText(displayText);
+                                }}
+                              >
+                                {displayText}
+                                {myEdit && <span className="ml-1 text-[10px] text-green-400">[已校正]</span>}
+                              </p>
                             );
-                          })}
+                          })()}
                         </div>
                       )}
                     </div>
