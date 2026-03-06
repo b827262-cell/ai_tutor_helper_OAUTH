@@ -855,6 +855,12 @@ export default function TeacherLearningZone() {
                           if (item.material.videoUrl) {
                             setActiveVideoMaterialId(item.material.id);
                             setShowVideoPanel(true);
+                            // 若目前是純對話模式，切換回 3:7 模式
+                            if (layoutMode === 5) setLayoutMode(1);
+                          } else {
+                            // 沒有影片的章節，自動切換到純對話模式
+                            setLayoutMode(5);
+                            setShowVideoPanel(false);
                           }
                         }}
                       >
@@ -1107,7 +1113,14 @@ export default function TeacherLearningZone() {
                                       }`}
                                       title={myEdit ? `原文：${line.originalText}` : '點擊跳轉，雙擊編輯字幕'}
                                       onClick={() => seekToTime(line.seconds)}
-                                      onDoubleClick={() => { setEditingSubtitleIndex(i); setEditingSubtitleText(displayText); }}
+                                      onDoubleClick={() => {
+                                        // 雙擊編輯字幕時暫停影片
+                                        if (ytPlayerRef.current?.pauseVideo) {
+                                          ytPlayerRef.current.pauseVideo();
+                                        }
+                                        setEditingSubtitleIndex(i);
+                                        setEditingSubtitleText(displayText);
+                                      }}
                                     >
                                       {displayText}
                                       {myEdit && <span className="ml-1 text-[9px] text-green-500">[已校正]</span>}
@@ -1115,7 +1128,14 @@ export default function TeacherLearningZone() {
                                     <button
                                       className="opacity-0 group-hover:opacity-100 text-[10px] text-gray-500 hover:text-yellow-400 shrink-0 transition-opacity"
                                       title="編輯字幕"
-                                      onClick={() => { setEditingSubtitleIndex(i); setEditingSubtitleText(displayText); }}
+                                      onClick={() => {
+                                          // 點擊編輯按鈕時暫停影片
+                                          if (ytPlayerRef.current?.pauseVideo) {
+                                            ytPlayerRef.current.pauseVideo();
+                                          }
+                                          setEditingSubtitleIndex(i);
+                                          setEditingSubtitleText(displayText);
+                                        }}
                                     >✏️</button>
                                   </div>
                                 )}
