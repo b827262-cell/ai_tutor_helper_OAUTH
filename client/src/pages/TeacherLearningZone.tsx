@@ -1250,6 +1250,79 @@ export default function TeacherLearningZone() {
             )}
           </div>
 
+          {/* 輸入區（移到上方，永遠可見） */}
+          <div className="border-b p-3 bg-gray-50 space-y-2 flex-shrink-0">
+            {/* 快捷按鈕 */}
+            <div className="grid grid-cols-4 gap-1.5">
+              {(() => {
+                const lastAiMsg = [...chatHistory].reverse().find(
+                  m => m.role === "assistant" && m.content && m.content !== "__QUIZ__"
+                );
+                const lastTopic = lastAiMsg
+                  ? lastAiMsg.content.replace(/\n|\r/g, " ").trim().slice(0, 80)
+                  : "";
+                const topicSuffix = lastTopic
+                  ? `（針對剛才說明的內容：「${lastTopic}${lastTopic.length >= 80 ? "..." : ""}」）`
+                  : "";
+                return [
+                  { label: "來個小測驗", msg: `來個小測驗${topicSuffix}` },
+                  { label: "舉個實例", msg: `舉個實例${topicSuffix}` },
+                  { label: "深入解釋", msg: `深入解釋${topicSuffix}` },
+                  { label: "相關概念", msg: `相關概念${topicSuffix}` },
+                ].map(({ label, msg: quickMsg }) => (
+                  <Button
+                    key={label}
+                    variant="outline"
+                    size="sm"
+                    className="justify-center text-xs h-7 px-1"
+                    disabled={chatMutation.isPending}
+                    onClick={() => sendMessage(quickMsg)}
+                  >
+                    {chatMutation.isPending ? (
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                    ) : label}
+                  </Button>
+                ));
+              })()}
+            </div>
+            {/* 截圖預覽 */}
+            {pastedImage && (
+              <div className="mb-1 relative inline-block">
+                <img src={pastedImage} alt="貼上的截圖" className="max-h-20 rounded border border-gray-300 object-contain" />
+                <button className="absolute -top-2 -right-2 bg-red-500 text-white rounded-full w-5 h-5 flex items-center justify-center text-xs hover:bg-red-600" onClick={() => setPastedImage(null)} title="移除截圖">×</button>
+              </div>
+            )}
+            {/* 輸入框 */}
+            <div className="flex gap-2 items-end">
+              <Textarea
+                value={message}
+                onChange={(e) => setMessage(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    handleSendMessage();
+                  }
+                }}
+                placeholder="輸入問題或貼上截圖（Ctrl+V）…按 Enter 發送，Shift+Enter 換行"
+                disabled={chatMutation.isPending}
+                className="flex-1 resize-none min-h-[40px] max-h-[100px]"
+                rows={1}
+              />
+              <Button
+                onClick={handleSendMessage}
+                disabled={(!message.trim() && !pastedImage) || chatMutation.isPending}
+                className="shrink-0"
+              >
+                {chatMutation.isPending ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Send className="h-4 w-4" />
+                )}
+              </Button>
+            </div>
+            <p className="text-xs text-muted-foreground">📸 可截圖影片板書後貼上（Ctrl+V）直接提問！</p>
+          </div>
+
           {/* 對話記錄 */}
           <ScrollArea className="flex-1 p-4" style={{ minHeight: '200px' }}>
             {chatHistory.length === 0 ? (
@@ -1371,96 +1444,6 @@ export default function TeacherLearningZone() {
             )}
           </ScrollArea>
 
-          {/* 輸入區 */}
-          <div className="border-t p-4 bg-gray-50 space-y-3">
-            {/* 快捷按鈕：直接觸發 API，帶入最後一個 AI 回答的主題 */}
-            <div className="grid grid-cols-4 gap-2">
-              {(() => {
-                // 取得最後一個 AI 回答的內容（前 80 字作為主題摘要）
-                const lastAiMsg = [...chatHistory].reverse().find(
-                  m => m.role === "assistant" && m.content && m.content !== "__QUIZ__"
-                );
-                const lastTopic = lastAiMsg
-                  ? lastAiMsg.content.replace(/\n|\r/g, " ").trim().slice(0, 80)
-                  : "";
-                const topicSuffix = lastTopic
-                  ? `（針對剛才說明的內容：「${lastTopic}${lastTopic.length >= 80 ? "..." : ""}」）`
-                  : "";
-
-                return [
-                  { label: "來個小測驗", msg: `來個小測驗${topicSuffix}` },
-                  { label: "舉個實例", msg: `舉個實例${topicSuffix}` },
-                  { label: "深入解釋", msg: `深入解釋${topicSuffix}` },
-                  { label: "相關概念", msg: `相關概念${topicSuffix}` },
-                ].map(({ label, msg: quickMsg }) => (
-                  <Button
-                    key={label}
-                    variant="outline"
-                    size="sm"
-                    className="justify-center text-xs h-8"
-                    disabled={chatMutation.isPending}
-                    onClick={() => sendMessage(quickMsg)}
-                  >
-                    {chatMutation.isPending ? (
-                      <Loader2 className="h-3 w-3 animate-spin" />
-                    ) : label}
-                  </Button>
-                ));
-              })()}
-            </div>
-
-            {/* 截圖預覽區 */}
-            {pastedImage && (
-              <div className="mb-2 relative inline-block">
-                <img
-                  src={pastedImage}
-                  alt="貼上的截圖"
-                  className="max-h-28 rounded border border-gray-300 object-contain"
-                />
-                <button
-                  className="absolute -top-2 -right-2 bg-red-500 text-white rounded-full w-5 h-5 flex items-center justify-center text-xs hover:bg-red-600"
-                  onClick={() => setPastedImage(null)}
-                  title="移除截圖"
-                >×</button>
-              </div>
-            )}
-            <div className="flex gap-2 items-end">
-              <Textarea
-                value={message}
-                onChange={(e) => setMessage(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.shiftKey) {
-                    e.preventDefault();
-                    handleSendMessage();
-                  }
-                }}
-                placeholder="輸入問題或貼上截圖（Ctrl+V）…按 Enter 發送，Shift+Enter 換行"
-                disabled={chatMutation.isPending}
-                className="flex-1 resize-none min-h-[40px] max-h-[120px]"
-                rows={1}
-              />
-              <Button
-                onClick={handleSendMessage}
-                disabled={(!message.trim() && !pastedImage) || chatMutation.isPending}
-                className="shrink-0"
-              >
-                {chatMutation.isPending ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <Send className="h-4 w-4" />
-                )}
-              </Button>
-            </div>
-            <p className="text-xs text-muted-foreground mt-1">
-              📸 可截圖影片板書後貼上（Ctrl+V）直接提問！
-            </p>
-
-            {selectedMaterialIds.length > 0 && (
-              <p className="text-xs text-muted-foreground">
-                已選擇 {selectedMaterialIds.length} 個教材
-              </p>
-            )}
-          </div>
           </div> {/* 關閉對話欄容器 */}
         </div>
       </div>
