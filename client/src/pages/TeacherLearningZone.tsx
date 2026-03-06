@@ -1367,7 +1367,7 @@ export default function TeacherLearningZone() {
           </div>
 
           {/* 輸入區（移到上方，永遠可見） */}
-          <div className="border-b p-3 bg-gray-50 space-y-2 flex-shrink-0">
+          <div className="border-b-2 border-blue-200 p-3 bg-blue-50 space-y-2 flex-shrink-0">
             {/* 快捷按鈕 */}
             <div className="grid grid-cols-4 gap-1.5">
               {(() => {
@@ -1421,7 +1421,7 @@ export default function TeacherLearningZone() {
                 }}
                 placeholder="輸入問題或貼上截圖（Ctrl+V）…按 Enter 發送，Shift+Enter 換行"
                 disabled={chatMutation.isPending}
-                className="flex-1 resize-none min-h-[40px] max-h-[100px]"
+                className="flex-1 resize-none min-h-[44px] max-h-[120px] border-2 border-blue-300 focus:border-blue-500 bg-white text-gray-800 placeholder:text-gray-400 rounded-lg shadow-sm"
                 rows={1}
               />
               <Button
@@ -1436,7 +1436,7 @@ export default function TeacherLearningZone() {
                 )}
               </Button>
             </div>
-            <p className="text-xs text-muted-foreground">📸 可截圖影片板書後貼上（Ctrl+V）直接提問！</p>
+            <p className="text-xs text-blue-500 font-medium">📸 可截圖影片板書後貼上（Ctrl+V）直接提問！</p>
           </div>
 
           {/* 對話記錄 */}
