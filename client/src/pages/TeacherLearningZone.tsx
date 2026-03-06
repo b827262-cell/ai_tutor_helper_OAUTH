@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { useRoute, Link } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
@@ -214,38 +214,6 @@ export default function TeacherLearningZone() {
     return 0;
   };
 
-  // 解析逐字稿為帶時間點的行陣列
-  const parsedTranscriptLines = React.useMemo(() => {
-    if (!activeVideoData?.transcript) return [];
-    const lines = activeVideoData.transcript.split('\n').filter(l => l.trim());
-    return lines.map(line => {
-      const match = line.match(/^\[(\d{2}:\d{2}:\d{2})\]\s*(.*)$/);
-      if (match) {
-        return { seconds: timestampToSeconds(`[${match[1]}]`), text: match[2] };
-      }
-      return null;
-    }).filter(Boolean) as Array<{ seconds: number; text: string }>;
-  }, [activeVideoData?.transcript]);
-
-  // 找當前播放時間對應的字幕行索引
-  const currentSubtitleIndex = React.useMemo(() => {
-    if (!parsedTranscriptLines.length || ytCurrentSec === 0) return -1;
-    let idx = 0;
-    for (let i = 0; i < parsedTranscriptLines.length; i++) {
-      if (parsedTranscriptLines[i].seconds <= ytCurrentSec) idx = i;
-      else break;
-    }
-    return idx;
-  }, [parsedTranscriptLines, ytCurrentSec]);
-
-  // 字幕自動捲動到當前行
-  useEffect(() => {
-    if (currentSubtitleIndex >= 0 && subtitleRef.current) {
-      const el = subtitleRef.current.querySelector(`[data-idx="${currentSubtitleIndex}"]`) as HTMLElement;
-      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }
-  }, [currentSubtitleIndex]);
-
   // 截圖貼上事件監聽
   useEffect(() => {
     function handlePaste(e: ClipboardEvent) {
@@ -324,6 +292,38 @@ export default function TeacherLearningZone() {
     { id: activeVideoMaterialId! },
     { enabled: !!activeVideoMaterialId }
   );
+
+  // 解析逐字稿為帶時間點的行陣列
+  const parsedTranscriptLines = React.useMemo(() => {
+    if (!activeVideoData?.transcript) return [];
+    const lines = activeVideoData.transcript.split('\n').filter(l => l.trim());
+    return lines.map(line => {
+      const match = line.match(/^\[(\d{2}:\d{2}:\d{2})\]\s*(.*)$/);
+      if (match) {
+        return { seconds: timestampToSeconds(`[${match[1]}]`), text: match[2] };
+      }
+      return null;
+    }).filter(Boolean) as Array<{ seconds: number; text: string }>;
+  }, [activeVideoData?.transcript]);
+
+  // 找當前播放時間對應的字幕行索引
+  const currentSubtitleIndex = React.useMemo(() => {
+    if (!parsedTranscriptLines.length || ytCurrentSec === 0) return -1;
+    let idx = 0;
+    for (let i = 0; i < parsedTranscriptLines.length; i++) {
+      if (parsedTranscriptLines[i].seconds <= ytCurrentSec) idx = i;
+      else break;
+    }
+    return idx;
+  }, [parsedTranscriptLines, ytCurrentSec]);
+
+  // 字幕自動捲動到當前行
+  useEffect(() => {
+    if (currentSubtitleIndex >= 0 && subtitleRef.current) {
+      const el = subtitleRef.current.querySelector(`[data-idx="${currentSubtitleIndex}"]`) as HTMLElement;
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [currentSubtitleIndex]);
 
   // 解析 AI 摘要
   const parsedSummary = activeVideoData?.videoSummary
