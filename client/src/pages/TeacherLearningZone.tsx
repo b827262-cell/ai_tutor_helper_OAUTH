@@ -225,12 +225,17 @@ export default function TeacherLearningZone() {
   const seekToTime = (secs: number) => {
     setVideoCurrentTime(secs);
     if (iframeRef.current?.contentWindow) {
+      // 先 seekTo，稍後再發 playVideo 確保播放器已準備好
       iframeRef.current.contentWindow.postMessage(
         JSON.stringify({ event: 'command', func: 'seekTo', args: [secs, true] }), '*'
       );
-      iframeRef.current.contentWindow.postMessage(
-        JSON.stringify({ event: 'command', func: 'playVideo', args: [] }), '*'
-      );
+      setTimeout(() => {
+        if (iframeRef.current?.contentWindow) {
+          iframeRef.current.contentWindow.postMessage(
+            JSON.stringify({ event: 'command', func: 'playVideo', args: [] }), '*'
+          );
+        }
+      }, 300);
     } else {
       // fallback: 重載 iframe
       const videoId = getYouTubeVideoId(activeVideoData?.videoUrl || '');
@@ -369,11 +374,21 @@ export default function TeacherLearningZone() {
     return idx;
   }, [parsedTranscriptLines, ytCurrentSec]);
 
-  // 字幕自動捲動到當前行
+  // 字幕自動滾動到當前行（只在字幕容器內滾動，不影響頁面）
   useEffect(() => {
     if (currentSubtitleIndex >= 0 && subtitleRef.current) {
       const el = subtitleRef.current.querySelector(`[data-idx="${currentSubtitleIndex}"]`) as HTMLElement;
-      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      if (el) {
+        const container = subtitleRef.current;
+        const containerTop = container.scrollTop;
+        const containerBottom = containerTop + container.clientHeight;
+        const elTop = el.offsetTop;
+        const elBottom = elTop + el.offsetHeight;
+        // 只有元素不在可見區域內才滾動
+        if (elTop < containerTop || elBottom > containerBottom) {
+          container.scrollTop = elTop - container.clientHeight / 2 + el.offsetHeight / 2;
+        }
+      }
     }
   }, [currentSubtitleIndex]);
 
