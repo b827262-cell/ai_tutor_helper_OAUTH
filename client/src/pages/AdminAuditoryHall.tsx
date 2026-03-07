@@ -18,6 +18,44 @@ import {
   Image, X, RefreshCw, ClipboardPaste
 } from "lucide-react";
 
+// 從 YouTube URL 取得嵌入用 embed URL
+function getYouTubeEmbedUrl(url: string): string | null {
+  if (!url) return null;
+  // 播放清單 URL
+  const listMatch = url.match(/[?&]list=([\w-]+)/);
+  if (listMatch) {
+    // 播放清單：嵌入第一筆影片
+    const videoMatch = url.match(/[?&]v=([\w-]+)/);
+    if (videoMatch) {
+      return `https://www.youtube.com/embed/${videoMatch[1]}?list=${listMatch[1]}`;
+    }
+    return `https://www.youtube.com/embed/videoseries?list=${listMatch[1]}`;
+  }
+  // 單一影片 URL
+  const shortMatch = url.match(/youtu\.be\/([\w-]+)/);
+  if (shortMatch) return `https://www.youtube.com/embed/${shortMatch[1]}`;
+  const longMatch = url.match(/[?&]v=([\w-]+)/);
+  if (longMatch) return `https://www.youtube.com/embed/${longMatch[1]}`;
+  return null;
+}
+
+// YouTube 影片預覽元件
+function YouTubePreview({ url }: { url: string }) {
+  const embedUrl = getYouTubeEmbedUrl(url);
+  if (!embedUrl) return null;
+  return (
+    <div className="mt-2 rounded-lg overflow-hidden border bg-black" style={{ aspectRatio: '16/9' }}>
+      <iframe
+        src={embedUrl}
+        title="YouTube 影片預覽"
+        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+        allowFullScreen
+        className="w-full h-full"
+      />
+    </div>
+  );
+}
+
 type Playlist = {
   id: number;
   title: string;
@@ -670,15 +708,19 @@ export default function AdminAuditoryHall() {
               />
             </div>
             <div>
-              <label className="text-sm font-medium mb-1 block">YouTube 播放清單網址 *</label>
+              <label className="text-sm font-medium mb-1 block">YouTube 影片網址 *</label>
               <Input
-                placeholder="https://www.youtube.com/playlist?list=PLxxxxxx"
+                placeholder="https://www.youtube.com/playlist?list=PLxxxxxx 或 https://youtu.be/VIDEO_ID"
                 value={form.youtubePlaylistUrl}
                 onChange={e => setForm(f => ({ ...f, youtubePlaylistUrl: e.target.value }))}
               />
               <p className="text-xs text-muted-foreground mt-1">
-                請貼上 YouTube 播放清單的完整網址（包含 list= 參數）
+                支援播放清單網址（list=）或單一影片網址（v= 或 youtu.be/）
               </p>
+              {/* YouTube 影片預覽 */}
+              {form.youtubePlaylistUrl && getYouTubeEmbedUrl(form.youtubePlaylistUrl) && (
+                <YouTubePreview url={form.youtubePlaylistUrl} />
+              )}
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
@@ -740,11 +782,19 @@ export default function AdminAuditoryHall() {
               />
             </div>
             <div>
-              <label className="text-sm font-medium mb-1 block">YouTube 播放清單網址</label>
+              <label className="text-sm font-medium mb-1 block">YouTube 影片網址</label>
               <Input
+                placeholder="https://www.youtube.com/playlist?list=PLxxxxxx 或 https://youtu.be/VIDEO_ID"
                 value={form.youtubePlaylistUrl}
                 onChange={e => setForm(f => ({ ...f, youtubePlaylistUrl: e.target.value }))}
               />
+              <p className="text-xs text-muted-foreground mt-1">
+                支援播放清單網址（list=）或單一影片網址（v= 或 youtu.be/）
+              </p>
+              {/* YouTube 影片預覽 */}
+              {form.youtubePlaylistUrl && getYouTubeEmbedUrl(form.youtubePlaylistUrl) && (
+                <YouTubePreview url={form.youtubePlaylistUrl} />
+              )}
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>

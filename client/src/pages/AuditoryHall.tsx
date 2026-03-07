@@ -34,10 +34,26 @@ import {
 
 type Message = { role: "user" | "assistant"; content: string };
 
-// 從 YouTube Playlist URL 取得 playlist ID
+// 從 YouTube URL 取得 playlist ID 或 video ID
 function getYouTubePlaylistId(url: string): string | null {
+  if (!url) return null;
   const match = url.match(/[?&]list=([\w-]+)/);
   return match ? match[1] : null;
+}
+
+// 從 YouTube URL 取得 video ID（用於單一影片）
+function getYouTubeVideoId(url: string): string | null {
+  if (!url) return null;
+  // youtu.be/VIDEO_ID
+  const shortMatch = url.match(/youtu\.be\/([\w-]+)/);
+  if (shortMatch) return shortMatch[1];
+  // youtube.com/watch?v=VIDEO_ID
+  const longMatch = url.match(/[?&]v=([\w-]+)/);
+  if (longMatch) return longMatch[1];
+  // youtube.com/embed/VIDEO_ID
+  const embedMatch = url.match(/\/embed\/([\w-]+)/);
+  if (embedMatch) return embedMatch[1];
+  return null;
 }
 
 // 將 [HH:MM:SS] 時間戳轉為秒數
@@ -252,6 +268,7 @@ function PlaylistPlayer({
   const playlistId = playlist.id as number;
   const videoUrl = playlist.youtube_playlist_url || playlist.youtubePlaylistUrl || "";
   const ytPlaylistId = getYouTubePlaylistId(videoUrl);
+  const ytVideoId = getYouTubeVideoId(videoUrl);
   const aiSummaryRaw = playlist.ai_summary || playlist.aiSummary || "";
   const transcriptText = playlist.transcript_text || playlist.transcriptText || "";
 
@@ -353,7 +370,8 @@ function PlaylistPlayer({
 
   // ---- 初始化 YT Player ----
   const initYTPlayer = useCallback(() => {
-    if (!ytPlaylistId || !ytContainerRef.current) return;
+    const hasVideo = ytPlaylistId || ytVideoId;
+    if (!hasVideo || !ytContainerRef.current) return;
 
     const loadPlayer = () => {
       if (!ytContainerRef.current) return;
@@ -366,8 +384,16 @@ function PlaylistPlayer({
       const YT = (window as any).YT;
       if (!YT?.Player) return;
 
+      // 根據 URL 類型决定 playerVars
+      const playerVars: Record<string, any> = { autoplay: 0, rel: 0, modestbranding: 1 };
+      if (ytPlaylistId) {
+        playerVars.listType = "playlist";
+        playerVars.list = ytPlaylistId;
+      }
+
       ytPlayerRef.current = new YT.Player(ytContainerRef.current, {
-        playerVars: { listType: "playlist", list: ytPlaylistId, autoplay: 0, rel: 0, modestbranding: 1 },
+        videoId: ytVideoId || undefined,
+        playerVars,
         events: {
           onReady: () => {
             ytTimerRef.current = setInterval(() => {
@@ -389,6 +415,9 @@ function PlaylistPlayer({
               } catch {}
             }, 500);
           },
+          onError: (e: any) => {
+            console.error("YouTube Player Error:", e.data);
+          },
         },
       });
     };
@@ -408,7 +437,7 @@ function PlaylistPlayer({
         loadPlayer();
       };
     }
-  }, [ytPlaylistId, parsedTranscriptLines]);
+  }, [ytPlaylistId, ytVideoId, parsedTranscriptLines]);
 
   useEffect(() => {
     initYTPlayer();
@@ -420,7 +449,7 @@ function PlaylistPlayer({
       }
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ytPlaylistId]);
+  }, [ytPlaylistId, ytVideoId]);
 
   // ---- 截圖貼上 ----
   useEffect(() => {
@@ -595,7 +624,7 @@ function PlaylistPlayer({
 
           {/* 影片播放器 */}
           <div style={{ width: "100%", aspectRatio: "16/9", flexShrink: 0 }}>
-            {ytPlaylistId ? (
+            {(ytPlaylistId || ytVideoId) ? (
               <div
                 ref={ytContainerRef}
                 id="yt-auditory-player"
@@ -605,7 +634,8 @@ function PlaylistPlayer({
               <div className="w-full h-full flex items-center justify-center bg-gray-800">
                 <div className="text-center text-gray-400">
                   <Headphones className="w-12 h-12 mx-auto mb-2 opacity-30" />
-                  <p className="text-sm">無效的播放清單連結</p>
+                  <p className="text-sm">無效的影片連結</p>
+                  {videoUrl && <p className="text-xs mt-1 opacity-60">{videoUrl}</p>}
                 </div>
               </div>
             )}
@@ -746,7 +776,7 @@ function PlaylistPlayer({
           <div className="border-b px-4 py-2 flex items-center justify-between bg-white flex-shrink-0">
             <span className="text-sm font-medium text-gray-700 flex items-center gap-1.5">
               <MessageSquare className="h-4 w-4 text-blue-600" />
-              對話記錄
+              AI 助教對話
               {messages.length > 0 && (
                 <span className="text-xs text-gray-400">（{Math.floor(messages.length / 2)} 則對話）</span>
               )}
@@ -773,8 +803,58 @@ function PlaylistPlayer({
             )}
           </div>
 
-          {/* 輸入區（在上方，永遠可見） */}
-          <div className="border-b-2 border-blue-200 p-3 bg-blue-50 space-y-2 flex-shrink-0">
+          {/* 對話記錄（可滚動，占滿剩餘空間） */}
+          <ScrollArea className="flex-1 p-4">
+            {messages.length === 0 ? (
+              <div className="flex items-center justify-center h-full text-center py-12">
+                <div>
+                  <MessageSquare className="w-10 h-10 mx-auto text-gray-200 mb-2" />
+                  <p className="text-sm text-gray-400">還沒有對話記錄</p>
+                  <p className="text-xs text-gray-400 mt-1">有任何問題都可以問 AI 助教 😊</p>
+                  {(aiSummaryRaw || transcriptText) && (
+                    <p className="text-xs text-blue-500 mt-1">✨ 此播放清單有課程資料，AI 可精準回答</p>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {messages.map((msg, index) => (
+                  <div key={index} className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}>
+                    <div className={`max-w-[85%] ${msg.role === "assistant" ? "w-full" : ""}`}>
+                      <div className={`rounded-lg px-4 py-3 ${msg.role === "user" ? "bg-blue-600 text-white" : "bg-gray-100 text-gray-900"}`}>
+                        {msg.role === "assistant" ? (
+                          <MarkdownRenderer>{msg.content}</MarkdownRenderer>
+                        ) : (
+                          <p className="text-sm whitespace-pre-wrap">{msg.content}</p>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+                {/* AI 思考動畫 */}
+                {chatMutation.isPending && (
+                  <div className="flex justify-start">
+                    <div className="flex items-center gap-3 bg-gray-100 rounded-2xl px-5 py-3.5 shadow-sm">
+                      <div className="flex items-center gap-1.5">
+                        {[0, 200, 400].map((delay) => (
+                          <span
+                            key={delay}
+                            className="block w-2.5 h-2.5 rounded-full bg-blue-500"
+                            style={{ animation: "thinkingBounce 1.2s ease-in-out infinite", animationDelay: `${delay}ms` }}
+                          />
+                        ))}
+                      </div>
+                      <span className="text-sm text-gray-500 font-medium">AI 思考中…</span>
+                    </div>
+                  </div>
+                )}
+                <div ref={chatEndRef} />
+              </div>
+            )}
+          </ScrollArea>
+
+          {/* 輸入區（固定在底部） */}
+          <div className="border-t-2 border-blue-200 p-3 bg-blue-50 space-y-2 flex-shrink-0">
             {/* 快捷按鈕 */}
             <div className="grid grid-cols-4 gap-1.5">
               {(() => {
@@ -838,56 +918,6 @@ function PlaylistPlayer({
             </div>
             <p className="text-xs text-blue-500 font-medium">📸 可截圖影片板書後貼上（Ctrl+V）直接提問！</p>
           </div>
-
-          {/* 對話記錄 */}
-          <ScrollArea className="flex-1 p-4">
-            {messages.length === 0 ? (
-              <div className="flex items-center justify-center h-full text-center py-12">
-                <div>
-                  <MessageSquare className="w-10 h-10 mx-auto text-gray-200 mb-2" />
-                  <p className="text-sm text-gray-400">還沒有對話記錄</p>
-                  <p className="text-xs text-gray-400 mt-1">有任何問題都可以問 AI 助教 😊</p>
-                  {(aiSummaryRaw || transcriptText) && (
-                    <p className="text-xs text-blue-500 mt-1">✨ 此播放清單有課程資料，AI 可精準回答</p>
-                  )}
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-4">
-                {messages.map((msg, index) => (
-                  <div key={index} className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}>
-                    <div className={`max-w-[85%] ${msg.role === "assistant" ? "w-full" : ""}`}>
-                      <div className={`rounded-lg px-4 py-3 ${msg.role === "user" ? "bg-blue-600 text-white" : "bg-gray-100 text-gray-900"}`}>
-                        {msg.role === "assistant" ? (
-                          <MarkdownRenderer>{msg.content}</MarkdownRenderer>
-                        ) : (
-                          <p className="text-sm whitespace-pre-wrap">{msg.content}</p>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                ))}
-                {/* AI 思考動畫 */}
-                {chatMutation.isPending && (
-                  <div className="flex justify-start">
-                    <div className="flex items-center gap-3 bg-gray-100 rounded-2xl px-5 py-3.5 shadow-sm">
-                      <div className="flex items-center gap-1.5">
-                        {[0, 200, 400].map((delay) => (
-                          <span
-                            key={delay}
-                            className="block w-2.5 h-2.5 rounded-full bg-blue-500"
-                            style={{ animation: "thinkingBounce 1.2s ease-in-out infinite", animationDelay: `${delay}ms` }}
-                          />
-                        ))}
-                      </div>
-                      <span className="text-sm text-gray-500 font-medium">AI 思考中…</span>
-                    </div>
-                  </div>
-                )}
-                <div ref={chatEndRef} />
-              </div>
-            )}
-          </ScrollArea>
         </div>
       </div>
     </div>

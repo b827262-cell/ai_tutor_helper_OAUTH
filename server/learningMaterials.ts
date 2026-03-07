@@ -1832,27 +1832,32 @@ export const auditoryHallRouter = router({
       if (!transcriptText || transcriptText.length < 100) {
         throw new TRPCError({ code: 'BAD_REQUEST', message: '尚無字幕內容，請先上傳字幕' });
       }
-      // 從全部字幕均勻取 30 個候選時間點，每個候選點附帶前後 5 行字幕内容
+      // 策略：程式碼直接決定 7 個均勻分布的時間點，只讓 AI 為每個時間點生成標題和說明
       const allLines = transcriptText.split('\n').filter((l: string) => l.trim());
-      const allTimestampIdxs: number[] = [];
+      // 提取所有帶時間戳的行
+      const allTsLines: { idx: number; ts: string; text: string }[] = [];
       allLines.forEach((l: string, i: number) => {
-        if (/^\[\d{2}:\d{2}:\d{2}\]/.test(l.trim())) allTimestampIdxs.push(i);
+        const m = l.trim().match(/^\[(\d{2}:\d{2}:\d{2})\]\s*(.*)/);
+        if (m) allTsLines.push({ idx: i, ts: m[1], text: m[2] });
       });
-      const tsStep = Math.max(1, Math.floor(allTimestampIdxs.length / 30));
-      // 建立候選片段：每個候選時間點 + 前後 5 行字幕
-      const candidateSegments = allTimestampIdxs
-        .filter((_: number, i: number) => i % tsStep === 0)
-        .map((lineIdx: number) => {
-          const contextLines = allLines.slice(lineIdx, lineIdx + 5);
-          return contextLines.join(' ');
-        });
-      const candidateText = candidateSegments.join('\n---\n');
-      // 建立候選時間戳清單（給 AI 參考）
-      const candidateTimestamps = allTimestampIdxs
-        .filter((_: number, i: number) => i % tsStep === 0)
-        .map((lineIdx: number) => allLines[lineIdx].trim().match(/^\[(\d{2}:\d{2}:\d{2})\]/)?.[1])
-        .filter(Boolean);
-
+      if (allTsLines.length === 0) {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: '字幕格式不正確，無法識別時間戳' });
+      }
+      // 程式碼直接均勻取 7 個時間點（不讓 AI 自己選）
+      // 使用等差數列確保從第一行到最後一行均勻分布
+      const targetCount = 7;
+      const selectedPoints = Array.from({ length: targetCount }, (_, i) => {
+        // 使用等差數列：0, 1/6, 2/6, 3/6, 4/6, 5/6, 6/6 的位置
+        const ratio = i / (targetCount - 1);
+        const idx = Math.round(ratio * (allTsLines.length - 1));
+        return allTsLines[Math.min(idx, allTsLines.length - 1)];
+      });
+      // 為每個時間點取前後 12 行字幕作為上下文（提升內容質量）
+      const segments = selectedPoints.map(pt => {
+        const contextLines = allLines.slice(pt.idx, pt.idx + 12);
+        return `[${pt.ts}] ${contextLines.join(' ').slice(0, 300)}`;
+      });
+      const segmentsText = segments.map((s, i) => `${i + 1}. ${s}`).join('\n\n');
       const summaryResponse = await invokeLLM({
         messages: [
           {
@@ -1861,32 +1866,35 @@ export const auditoryHallRouter = router({
           },
           {
             role: 'user',
-            content: `以下是從課程字幕中均勻提取的 ${candidateSegments.length} 個片段，涵蓋全片從頭到尾。每個片段包含時間戳和對應內容：
-
-${candidateText}
-
----
-候選時間戳清單（共 ${candidateTimestamps.length} 個，均勻分布在全片）：
-${candidateTimestamps.join(', ')}
-
-任務：從上面候選清單中，選出 6~8 個均勻分布在全片的重要時間點，並依據對應片段內容生成摘要。
-警告：你只能使用上面候選清單中就有的時間戳，絕對不能自行推算或創造新的時間戳。
-回傳格式：
-{"summaries":[{"timestamp":"[HH:MM:SS]","title":"標題（10字以內）","content":"說明（60字以內）"}]}
-只回傳 JSON，不要有其他文字。`,
+            content: `以下是已經均勻分布在全片的 ${targetCount} 個字幕片段（包含影片開頭、中間各段、結尾），每個片段已有時間戳和對應內容：\n\n${segmentsText}\n\n任務：為上面每一個片段生成10字以內的標題和60字以內的說明。\n時間戳必須完全使用片段開頭的 [HH:MM:SS] 格式，不得修改。\n回傳格式：\n{"summaries":[{"timestamp":"[HH:MM:SS]","title":"標題","content":"說明"}]}\n只回傳 JSON，不要有其他文字。`,
           },
         ],
       });
       const rawContent = summaryResponse?.choices?.[0]?.message?.content?.trim() || '';
-      // 嘗試擷取 JSON（防止 AI 在 JSON 前後加了多餘文字）
-      let aiSummary = rawContent;
+      // 嘗試擷取 JSON
+      let parsedSummaries: any[] | null = null;
       const jsonMatch = rawContent.match(/\{[\s\S]*\}/);
       if (jsonMatch) {
         try {
           const parsed = JSON.parse(jsonMatch[0]);
-          if (parsed?.summaries?.length) aiSummary = jsonMatch[0];
+          if (parsed?.summaries?.length) parsedSummaries = parsed.summaries;
         } catch {}
       }
+      // 如果 AI 生成失敗，用程式碼建立基本摘要
+      if (!parsedSummaries) {
+        parsedSummaries = selectedPoints.map(pt => ({
+          timestamp: `[${pt.ts}]`,
+          title: pt.text.slice(0, 10),
+          content: pt.text.slice(0, 60),
+        }));
+      } else {
+        // 強制將時間戳替換為程式碼選定的時間點（防止 AI 自行修改）
+        parsedSummaries = parsedSummaries.map((s: any, i: number) => ({
+          ...s,
+          timestamp: `[${selectedPoints[i]?.ts || selectedPoints[selectedPoints.length - 1]?.ts}]`,
+        }));
+      }
+      const aiSummary = JSON.stringify({ summaries: parsedSummaries });
       await db.execute(sql`UPDATE auditory_playlists SET ai_summary = ${aiSummary}, updated_at = NOW() WHERE id = ${input.playlistId}`);
       return { success: true, summaryLength: aiSummary.length };
     }),
