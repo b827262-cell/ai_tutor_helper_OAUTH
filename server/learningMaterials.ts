@@ -1816,35 +1816,47 @@ export const auditoryHallRouter = router({
       }
       // 取前 200 行、最多 6000 字元
       const sampleText = transcriptText.split('\n').filter((l: string) => l.trim()).slice(0, 200).join('\n').slice(0, 6000);
+      // 從字幕中擷取真實時間戳供示範用
+      const timestampExamples = transcriptText
+        .split('\n')
+        .filter((l: string) => /^\[\d{2}:\d{2}:\d{2}\]/.test(l.trim()))
+        .slice(0, 50)
+        .map((l: string) => l.trim().match(/^\[(\d{2}:\d{2}:\d{2})\]/)?.[1])
+        .filter(Boolean)
+        .join(', ');
+
       const summaryResponse = await invokeLLM({
         messages: [
           {
             role: 'system',
-            content: `你是一位專業的課程助教。請根據以下課程字幕（格式為 [HH:MM:SS] 文字），生成 4~8 個重點摘要段落。
-
-要求：
-1. 每個段落必須使用字幕中**真實存在**的時間戳（直接從字幕行中取得，不要捏造）
-2. 每個段落有一個簡短標題（10字以內）和一段說明（50字以內）
-3. 時間戳格式必須是 [HH:MM:SS]（例如 [00:01:14]）
-4. 回傳純 JSON，格式如下：
-{
-  "summaries": [
-    { "timestamp": "[00:01:14]", "title": "課程主題說明", "content": "簡短說明此段落的重點內容。" },
-    ...
-  ]
-}
-5. 只回傳 JSON，不要有其他文字`,
+            content: `你是一個專門輸出 JSON 的課程助教。你的回答必須是一個合法的 JSON 對象，不得包含任何 Markdown、標題、說明文字。直接輸出 JSON，不要加任何前置或後置內容。`,
           },
-          { role: 'user', content: `課程字幕內容：\n${sampleText}` },
+          {
+            role: 'user',
+            content: `以下是課程字幕，格式為 [HH:MM:SS] 文字。
+字幕中真實存在的時間戳示例：${timestampExamples}
+
+字幕內容：
+${sampleText}
+
+請從上面的字幕中，選出 5~7 個重要時間點，生成摘要。
+必須使用字幕中真實存在的時間戳（從上面的示例中選取）。
+回傳格式：
+{"summaries":[{"timestamp":"[00:01:14]","title":"標題（10字以內）","content":"說明（50字以內）"},{"timestamp":"[00:04:15]","title":"標題","content":"說明"}]}
+只回傳 JSON，不要有其他文字。`,
+          },
         ],
-        response_format: { type: 'json_object' } as any,
       });
-      const rawContent = summaryResponse?.choices?.[0]?.message?.content || '';
+      const rawContent = summaryResponse?.choices?.[0]?.message?.content?.trim() || '';
+      // 嘗試擷取 JSON（防止 AI 在 JSON 前後加了多餘文字）
       let aiSummary = rawContent;
-      try {
-        const parsed = JSON.parse(rawContent);
-        if (parsed?.summaries?.length) aiSummary = rawContent;
-      } catch {}
+      const jsonMatch = rawContent.match(/\{[\s\S]*\}/);
+      if (jsonMatch) {
+        try {
+          const parsed = JSON.parse(jsonMatch[0]);
+          if (parsed?.summaries?.length) aiSummary = jsonMatch[0];
+        } catch {}
+      }
       await db.execute(sql`UPDATE auditory_playlists SET ai_summary = ${aiSummary}, updated_at = NOW() WHERE id = ${input.playlistId}`);
       return { success: true, summaryLength: aiSummary.length };
     }),
