@@ -1615,37 +1615,55 @@ export const auditoryHallRouter = router({
         const audioResponse = await fetch(input.fileUrl);
         if (!audioResponse.ok) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '無法下載音檔' });
         const audioBuffer = Buffer.from(await audioResponse.arrayBuffer());
-        const MAX_WHISPER_SIZE = 24 * 1024 * 1024; // 24MB
+        const MAX_WHISPER_SIZE = 24 * 1024 * 1024;
         const tmpDir = path.join(os.tmpdir(), `auditory-transcribe-${Date.now()}`);
         fs.mkdirSync(tmpDir, { recursive: true });
-        const ext = (input.fileName || 'audio.m4a').split('.').pop() || 'm4a';
+        const ext = (input.fileName || 'audio.m4a').split('.').pop()?.toLowerCase() || 'm4a';
         const audioPath = path.join(tmpDir, `audio.${ext}`);
         fs.writeFileSync(audioPath, audioBuffer);
+
+        // 先用 ffmpeg 轉換成 mp3（確保 Whisper 支援的格式）
+        const mp3Path = path.join(tmpDir, 'audio_converted.mp3');
+        await new Promise<void>((resolve, reject) => {
+          execFile('ffmpeg', [
+            '-i', audioPath,
+            '-vn',           // 移除影像軌道
+            '-acodec', 'libmp3lame',
+            '-ar', '16000',  // 16kHz 取樣率（Whisper 最佳）
+            '-ac', '1',      // 單聲道
+            '-q:a', '4',     // 音質
+            '-y',
+            mp3Path,
+          ], (err: any) => err ? reject(new Error(`ffmpeg 轉換失敗: ${err.message}`)) : resolve());
+        });
+        const mp3Buffer = fs.readFileSync(mp3Path);
         let allSegments: { start: number; text: string }[] = [];
         try {
-          if (audioBuffer.length <= MAX_WHISPER_SIZE) {
-            // 小檔案直接轉錄
-            const result = await transcribeAudio({ audioUrl: input.fileUrl, language: 'zh' });
+          if (mp3Buffer.length <= MAX_WHISPER_SIZE) {
+            // 小檔案：上傳轉換後的 mp3 到 S3 再送 Whisper
+            const mp3Key = `auditory-tmp/${Date.now()}-converted.mp3`;
+            const { url: mp3Url } = await storagePut(mp3Key, mp3Buffer, 'audio/mpeg');
+            const result = await transcribeAudio({ audioUrl: mp3Url, language: 'zh' });
             if ('error' in result) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: `語音轉文字失敗：${result.error}（${result.details || ''}）` });
             allSegments = (result.segments || []).map((seg: any) => ({ start: seg.start, text: seg.text.trim() }));
             if (!allSegments.length && result.text) allSegments = [{ start: 0, text: result.text }];
           } else {
-            // 大檔案：用 ffmpeg 切成 10 分鐘片段（每段約 15-20MB）
+            // 大檔案：用 ffmpeg 切成 10 分鐘片段
             const segmentDuration = 600; // 10 分鐘
-            const segmentPattern = path.join(tmpDir, 'segment_%03d.m4a');
+            const segmentPattern = path.join(tmpDir, 'segment_%03d.mp3');
             await new Promise<void>((resolve, reject) => {
               execFile('ffmpeg', [
-                '-i', audioPath,
+                '-i', mp3Path,
                 '-f', 'segment',
                 '-segment_time', String(segmentDuration),
-                '-c', 'copy',
                 '-reset_timestamps', '1',
+                '-y',
                 segmentPattern,
               ], (err: any) => err ? reject(err) : resolve());
             });
             // 找出所有切割後的片段
             const segFiles = fs.readdirSync(tmpDir)
-              .filter(f => f.startsWith('segment_') && f.endsWith('.m4a'))
+              .filter(f => f.startsWith('segment_') && f.endsWith('.mp3'))
               .sort();
             let timeOffset = 0;
             for (const segFile of segFiles) {
@@ -1653,7 +1671,7 @@ export const auditoryHallRouter = router({
               const segBuffer = fs.readFileSync(segPath);
               // 上傳分片到 S3 暫存
               const segKey = `auditory-tmp/${Date.now()}-${segFile}`;
-              const { url: segUrl } = await storagePut(segKey, segBuffer, 'audio/mp4');
+              const { url: segUrl } = await storagePut(segKey, segBuffer, 'audio/mpeg');
               const segResult = await transcribeAudio({ audioUrl: segUrl, language: 'zh' });
               if (!('error' in segResult)) {
                 const segs = (segResult.segments || []).map((seg: any) => ({
