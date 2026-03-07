@@ -1610,22 +1610,70 @@ export const auditoryHallRouter = router({
 
       if (input.type === 'audio') {
         // 語音轉文字（Whisper，帶時間戳）
-        const result = await transcribeAudio({ audioUrl: input.fileUrl, language: 'zh' });
-        // 檢查是否有錯誤
-        if ('error' in result) {
-          throw new TRPCError({
-            code: 'INTERNAL_SERVER_ERROR',
-            message: `語音轉文字失敗：${result.error}（${result.details || ''}）`,
-          });
+        // 先下載音檔到本地，若超過 24MB 則用 ffmpeg 切割分段轉錄
+        const audioResponse = await fetch(input.fileUrl);
+        if (!audioResponse.ok) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '無法下載音檔' });
+        const audioBuffer = Buffer.from(await audioResponse.arrayBuffer());
+        const MAX_WHISPER_SIZE = 24 * 1024 * 1024; // 24MB
+        const tmpDir = path.join(os.tmpdir(), `auditory-transcribe-${Date.now()}`);
+        fs.mkdirSync(tmpDir, { recursive: true });
+        const ext = (input.fileName || 'audio.m4a').split('.').pop() || 'm4a';
+        const audioPath = path.join(tmpDir, `audio.${ext}`);
+        fs.writeFileSync(audioPath, audioBuffer);
+        let allSegments: { start: number; text: string }[] = [];
+        try {
+          if (audioBuffer.length <= MAX_WHISPER_SIZE) {
+            // 小檔案直接轉錄
+            const result = await transcribeAudio({ audioUrl: input.fileUrl, language: 'zh' });
+            if ('error' in result) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: `語音轉文字失敗：${result.error}（${result.details || ''}）` });
+            allSegments = (result.segments || []).map((seg: any) => ({ start: seg.start, text: seg.text.trim() }));
+            if (!allSegments.length && result.text) allSegments = [{ start: 0, text: result.text }];
+          } else {
+            // 大檔案：用 ffmpeg 切成 10 分鐘片段（每段約 15-20MB）
+            const segmentDuration = 600; // 10 分鐘
+            const segmentPattern = path.join(tmpDir, 'segment_%03d.m4a');
+            await new Promise<void>((resolve, reject) => {
+              const { execFile } = require('child_process');
+              execFile('ffmpeg', [
+                '-i', audioPath,
+                '-f', 'segment',
+                '-segment_time', String(segmentDuration),
+                '-c', 'copy',
+                '-reset_timestamps', '1',
+                segmentPattern,
+              ], (err: any) => err ? reject(err) : resolve());
+            });
+            // 找出所有切割後的片段
+            const segFiles = fs.readdirSync(tmpDir)
+              .filter(f => f.startsWith('segment_') && f.endsWith('.m4a'))
+              .sort();
+            let timeOffset = 0;
+            for (const segFile of segFiles) {
+              const segPath = path.join(tmpDir, segFile);
+              const segBuffer = fs.readFileSync(segPath);
+              // 上傳分片到 S3 暫存
+              const segKey = `auditory-tmp/${Date.now()}-${segFile}`;
+              const { url: segUrl } = await storagePut(segKey, segBuffer, 'audio/mp4');
+              const segResult = await transcribeAudio({ audioUrl: segUrl, language: 'zh' });
+              if (!('error' in segResult)) {
+                const segs = (segResult.segments || []).map((seg: any) => ({
+                  start: seg.start + timeOffset,
+                  text: seg.text.trim(),
+                }));
+                if (segs.length) {
+                  allSegments.push(...segs);
+                } else if (segResult.text) {
+                  allSegments.push({ start: timeOffset, text: segResult.text });
+                }
+              }
+              timeOffset += segmentDuration;
+            }
+          }
+        } finally {
+          try { fs.rmSync(tmpDir, { recursive: true }); } catch {}
         }
-        // 優先使用帶時間戳的 segments，格式化為 SRT 風格
-        if (result.segments && result.segments.length > 0) {
-          transcriptText = result.segments.map((seg: any) => {
-            const start = formatTime(seg.start);
-            return `[${start}] ${seg.text.trim()}`;
-          }).join('\n');
-        } else {
-          transcriptText = result.text || '';
+        if (allSegments.length > 0) {
+          transcriptText = allSegments.map(seg => `[${formatTime(seg.start)}] ${seg.text}`).join('\n');
         }
       } else {
         // SRT 字幕解析：保留時間碼，格式化為 [HH:MM:SS] 文字 格式
@@ -1691,6 +1739,34 @@ export const auditoryHallRouter = router({
       const list = (rows as any[]);
       if (!list.length) throw new TRPCError({ code: 'NOT_FOUND' });
       return list[0];
+    }),
+
+  // 管理員：更新單行字幕文字
+  updateTranscriptLine: protectedProcedure
+    .input(z.object({
+      playlistId: z.number(),
+      lineIndex: z.number(),  // 第幾行（0-based）
+      newText: z.string(),    // 新的文字（保留時間戳）
+    }))
+    .mutation(async ({ input, ctx }) => {
+      if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
+      const db = await getDb();
+      // 取得現有字幕
+      const rows = await db.execute(sql`SELECT transcript_text, ai_summary FROM auditory_playlists WHERE id = ${input.playlistId}`);
+      const playlist = (rows as any[])[0];
+      if (!playlist) throw new TRPCError({ code: 'NOT_FOUND' });
+      const lines = (playlist.transcript_text || '').split('\n');
+      if (input.lineIndex < 0 || input.lineIndex >= lines.length) {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: '行號超出範圍' });
+      }
+      // 保留時間戳，只更新文字部分
+      const oldLine = lines[input.lineIndex];
+      const timestampMatch = oldLine.match(/^(\[\d{2}:\d{2}:\d{2}\]\s*)/);
+      const prefix = timestampMatch ? timestampMatch[1] : '';
+      lines[input.lineIndex] = prefix + input.newText;
+      const newTranscript = lines.join('\n');
+      await db.execute(sql`UPDATE auditory_playlists SET transcript_text = ${newTranscript} WHERE id = ${input.playlistId}`);
+      return { success: true, updatedLine: lines[input.lineIndex] };
     }),
 
   // 試聽館 AI 對話（針對 YouTube 影片主題，帶字幕知識庫）

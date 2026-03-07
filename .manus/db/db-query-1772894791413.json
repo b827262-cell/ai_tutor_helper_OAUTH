@@ -1,0 +1,15 @@
+{
+  "query": "SELECT lt.id, lt.name, COUNT(tm.id) as material_count FROM lecture_teachers lt LEFT JOIN teacher_materials tm ON tm.lecture_teacher_id = lt.id WHERE lt.name LIKE '%陳聰富%' GROUP BY lt.id, lt.name LIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT lt.id, lt.name, COUNT(tm.id) as material_count FROM lecture_teachers lt LEFT JOIN teacher_materials tm ON tm.lecture_teacher_id = lt.id WHERE lt.name LIKE '%陳聰富%' GROUP BY lt.id, lt.name LIMIT 5;",
+  "rows": [
+    {
+      "id": "30001",
+      "name": "陳聰富",
+      "material_count": "12"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tname\tmaterial_count\n30001\t陳聰富\t12\n",
+  "stderr": "",
+  "execution_time_ms": 1516
+}

@@ -278,6 +278,10 @@ export default function AdminAuditoryHall() {
   const [isUploading, setIsUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0); // 0~100
   const [uploadStatus, setUploadStatus] = useState(""); // 狀態文字
+  // 字幕行編輯狀態
+  const [editingLineIndex, setEditingLineIndex] = useState<number | null>(null);
+  const [editingLineText, setEditingLineText] = useState("");
+  const [highlightedLineIndex, setHighlightedLineIndex] = useState<number | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // 表單狀態
@@ -333,6 +337,22 @@ export default function AdminAuditoryHall() {
   // 分片上傳 API
   const uploadChunkMutation = trpc.auditoryHall.uploadChunk.useMutation();
   const mergeChunksMutation = trpc.auditoryHall.mergeChunks.useMutation();
+
+  // 更新單行字幕
+  const updateLineMutation = trpc.auditoryHall.updateTranscriptLine.useMutation({
+    onSuccess: (data) => {
+      toast.success("字幕已更新");
+      setEditingLineIndex(null);
+      // 更新本地 selectedPlaylist
+      if (selectedPlaylist) {
+        const lines = (selectedPlaylist.transcript_text || '').split('\n');
+        if (editingLineIndex !== null) lines[editingLineIndex] = data.updatedLine;
+        setSelectedPlaylist({ ...selectedPlaylist, transcript_text: lines.join('\n') });
+      }
+      refetch();
+    },
+    onError: (err) => toast.error(err.message || "更新失敗"),
+  });
 
   // 上傳字幕/音檔並生成 AI 摘要
   const uploadTranscriptMutation = trpc.auditoryHall.uploadTranscript.useMutation({
