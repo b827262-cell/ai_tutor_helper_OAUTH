@@ -221,7 +221,7 @@ export function GuidedLearning() {
               <h2 className="text-xl font-bold">學習路徑</h2>
               <div className="grid gap-4">
                 {outline.map((chapter: any, index: number) => (
-                  <Card key={chapter.id} className="hover:shadow-lg transition-shadow">
+                  <Card key={`chapter-${index}`} className="hover:shadow-lg transition-shadow">
                     <CardHeader>
                       <div className="flex items-start justify-between">
                         <div className="flex-1">
