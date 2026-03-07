@@ -9706,23 +9706,36 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
     // 獲取類科列表（僅顯示有文檔的分類）
     listCategories: protectedProcedure
       .query(async ({ ctx }) => {
-        // 讀取系統設定：是否排除學習資料向量化的科目
-        const excludeSetting = await db.getSystemSetting('smart_classroom_exclude_learning_material').catch(() => null);
-        const excludeLearningMaterial = excludeSetting?.value === 'true';
-        let categories = await db.getKnowledgeCategoriesWithDocuments(ctx.user.id, excludeLearningMaterial);
-        // 讀取隱藏科目清單
+        // 智能課堂科目只來自 pdfCategories 表（與學習資料向量化完全獨立）
+        const allCategories = await db.getAllPdfCategories();
+        
+        // 讀取隱藏科目清單（管理員可在功能開關設定中勾選隱藏）
         const hiddenSetting = await db.getSystemSetting('smart_classroom_hidden_subjects').catch(() => null);
         let hiddenSubjects: string[] = [];
         if (hiddenSetting?.value) {
           try { hiddenSubjects = JSON.parse(hiddenSetting.value); } catch { hiddenSubjects = []; }
         }
-        // 非管理員過濾隱藏科目（比對 name、displayName、originalCategory 任一匹配即隱藏）
+        
+        // 將 pdfCategories 轉換為統一格式
+        let categories = allCategories.map(cat => ({
+          id: cat.id,
+          name: cat.name,
+          displayName: cat.displayName || cat.name,
+          description: cat.description || `${cat.displayName || cat.name}相關知識庫`,
+          color: cat.color || '#6b7280',
+          isPublic: cat.isPublic,
+          documentCount: 0, // pdfCategories 不直接統計文檔數，可後續擴充
+          lastUpdatedAt: cat.updatedAt ? new Date(cat.updatedAt) : (cat.createdAt ? new Date(cat.createdAt) : new Date()),
+        }));
+        
+        // 非管理員過濾隱藏科目
         if (ctx.user.role !== 'admin' && hiddenSubjects.length > 0) {
           categories = categories.filter(cat => {
-            const catNames = [cat.name, cat.displayName, (cat as any).originalCategory].filter(Boolean);
+            const catNames = [cat.name, cat.displayName].filter(Boolean);
             return !catNames.some(n => hiddenSubjects.includes(n));
           });
         }
+        
         // 非管理員只能看到 isPublic=true 的分類
         if (ctx.user.role !== 'admin') {
           const publicCategories = categories.filter(cat => String(cat.isPublic) === 'true');
