@@ -7251,6 +7251,7 @@ export async function getKnowledgeCategoriesWithDocuments(userId: number, exclud
       id: categoryData?.id || nameHashId, // 使用真實的 ID，如果沒有則使用名稱 hash（確保唯一性）
       name: categoryData?.name || cat.name,
       displayName: categoryData?.displayName || cat.name,
+      originalCategory: cat.name, // knowledge_chunks.category 原始値，用於隱藏科目比對
       description: categoryData?.description || `${cat.name}相關知識庫`,
       color: categoryData?.color || getColorForCategory(cat.name),
       isPublic: categoryData?.isPublic || 'false', // 公開狀態

@@ -9716,9 +9716,12 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
         if (hiddenSetting?.value) {
           try { hiddenSubjects = JSON.parse(hiddenSetting.value); } catch { hiddenSubjects = []; }
         }
-        // 非管理員過濾隱藏科目
+        // 非管理員過濾隱藏科目（比對 name、displayName、originalCategory 任一匹配即隱藏）
         if (ctx.user.role !== 'admin' && hiddenSubjects.length > 0) {
-          categories = categories.filter(cat => !hiddenSubjects.includes(cat.name) && !hiddenSubjects.includes(cat.displayName || ''));
+          categories = categories.filter(cat => {
+            const catNames = [cat.name, cat.displayName, (cat as any).originalCategory].filter(Boolean);
+            return !catNames.some(n => hiddenSubjects.includes(n));
+          });
         }
         // 非管理員只能看到 isPublic=true 的分類
         if (ctx.user.role !== 'admin') {
