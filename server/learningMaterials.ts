@@ -1814,19 +1814,10 @@ export const auditoryHallRouter = router({
       if (!transcriptText || transcriptText.length < 100) {
         throw new TRPCError({ code: 'BAD_REQUEST', message: '尚無字幕內容，請先上傳字幕' });
       }
-      // 從全部字幕均勻取樣，確保覆蓋整部影片
+      // 將完整字幕送給 AI，確保摘要正確覆蓋整部影片
       const allLines = transcriptText.split('\n').filter((l: string) => l.trim());
-      const totalLines = allLines.length;
-      let sampleLines: string[];
-      if (totalLines <= 300) {
-        sampleLines = allLines;
-      } else {
-        // 均勻取樣：每隔 N 行取一行，確保覆蓋全片
-        const step = Math.floor(totalLines / 300);
-        sampleLines = allLines.filter((_: string, i: number) => i % step === 0);
-      }
-      // 限制總字元數在 8000 以內
-      const sampleText = sampleLines.join('\n').slice(0, 8000);
+      // 字幕全部送出（最多 60000 字元，防止 token 超限）
+      const sampleText = allLines.join('\n').slice(0, 60000);
       // 從全部字幕中均勻取 20 個時間戳作為示範
       const allTimestampLines = allLines.filter((l: string) => /^\[\d{2}:\d{2}:\d{2}\]/.test(l.trim()));
       const tsStep = Math.max(1, Math.floor(allTimestampLines.length / 20));
