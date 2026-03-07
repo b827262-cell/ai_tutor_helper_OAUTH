@@ -397,6 +397,35 @@ export default function TeacherLearningZone() {
     { enabled: !!activeVideoMaterialId }
   );
 
+  // ===== 影片進度記憶 =====
+  // 儲存進度到 localStorage
+  const saveVideoProgress = (materialId: number, seconds: number) => {
+    if (!materialId || seconds < 5) return; // 少於 5 秒不存（避免存到片頭）
+    try {
+      localStorage.setItem(`video_progress_${materialId}`, String(Math.floor(seconds)));
+    } catch {}
+  };
+
+  // 讀取上次進度
+  const loadVideoProgress = (materialId: number): number => {
+    try {
+      const saved = localStorage.getItem(`video_progress_${materialId}`);
+      return saved ? parseInt(saved, 10) : 0;
+    } catch { return 0; }
+  };
+
+  // 當切換影片時，讀取上次進度並跳轉
+  useEffect(() => {
+    if (!activeVideoMaterialId) return;
+    const savedTime = loadVideoProgress(activeVideoMaterialId);
+    if (savedTime > 0) {
+      setVideoCurrentTime(savedTime);
+    } else {
+      setVideoCurrentTime(0);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeVideoMaterialId]);
+
   // YouTube IFrame Player API：初始化 YT.Player 並每 1000ms 輸詢 getCurrentTime
   useEffect(() => {
     if (!showVideoPanel || !activeVideoData?.videoUrl) return;
@@ -406,6 +435,7 @@ export default function TeacherLearningZone() {
     if (!videoId) return;
 
     let timer: ReturnType<typeof setInterval> | null = null;
+    let saveTimer: ReturnType<typeof setInterval> | null = null;
 
     const initPlayer = () => {
       if (!ytPlayerContainerRef.current) return;
@@ -419,10 +449,13 @@ export default function TeacherLearningZone() {
         ytPlayerRef.current = null;
       }
 
+      // 讀取上次進度
+      const savedTime = activeVideoMaterialId ? loadVideoProgress(activeVideoMaterialId) : 0;
+
       ytPlayerRef.current = new YT.Player(ytPlayerContainerRef.current, {
         videoId,
         playerVars: {
-          start: videoCurrentTime,
+          start: savedTime || videoCurrentTime,
           enablejsapi: 1,
           origin: window.location.origin,
         },
@@ -450,6 +483,16 @@ export default function TeacherLearningZone() {
                 }
               } catch {}
             }, 1000);
+
+            // 每 5 秒儲存一次進度
+            saveTimer = setInterval(() => {
+              try {
+                const t = ytPlayerRef.current?.getCurrentTime?.();
+                if (typeof t === 'number' && activeVideoMaterialId) {
+                  saveVideoProgress(activeVideoMaterialId, t);
+                }
+              } catch {}
+            }, 5000);
           },
         },
       });
@@ -471,6 +514,14 @@ export default function TeacherLearningZone() {
 
     return () => {
       if (timer) clearInterval(timer);
+      if (saveTimer) clearInterval(saveTimer);
+      // 離開時儲存最後進度
+      try {
+        const t = ytPlayerRef.current?.getCurrentTime?.();
+        if (typeof t === 'number' && activeVideoMaterialId) {
+          saveVideoProgress(activeVideoMaterialId, t);
+        }
+      } catch {}
       if (ytPlayerRef.current) {
         try { ytPlayerRef.current.destroy(); } catch {}
         ytPlayerRef.current = null;
@@ -487,9 +538,15 @@ export default function TeacherLearningZone() {
     const video = html5VideoRef.current;
     if (!video) return;
 
+    let lastSavedSec = -1;
     const handleTimeUpdate = () => {
       const sec = Math.floor(video.currentTime);
       ytCurrentSecRef.current = sec;
+      // 每 5 秒儲存一次進度
+      if (activeVideoMaterialId && sec > 0 && sec !== lastSavedSec && sec % 5 === 0) {
+        lastSavedSec = sec;
+        saveVideoProgress(activeVideoMaterialId, sec);
+      }
       const lines = parsedTranscriptLinesRef.current;
       if (!lines.length) return;
       let idx = 0;
@@ -503,8 +560,22 @@ export default function TeacherLearningZone() {
       }
     };
 
+    // 設定起始進度
+    if (activeVideoMaterialId) {
+      const savedTime = loadVideoProgress(activeVideoMaterialId);
+      if (savedTime > 0) {
+        video.currentTime = savedTime;
+      }
+    }
+
     video.addEventListener('timeupdate', handleTimeUpdate);
-    return () => video.removeEventListener('timeupdate', handleTimeUpdate);
+    return () => {
+      // 離開時儲存最後進度
+      if (activeVideoMaterialId && video.currentTime > 5) {
+        saveVideoProgress(activeVideoMaterialId, video.currentTime);
+      }
+      video.removeEventListener('timeupdate', handleTimeUpdate);
+    };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showVideoPanel, activeVideoData?.videoUrl]);
 
