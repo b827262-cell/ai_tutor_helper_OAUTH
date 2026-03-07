@@ -17,7 +17,6 @@ import {
   Send,
   HelpCircle,
   BookOpen,
-  Target,
   Image as ImageIcon,
   Save,
   PanelLeftClose,
@@ -102,6 +101,17 @@ export default function LearningMaterialView() {
   // AI 對話 mutation
   const chatMutation = trpc.learningMaterials.chat.useMutation();
 
+  // 扣點版 AI 對話 mutation（詳細說明 / 延伸學習 / 知識點建立）
+  const chatWithPointsMutation = trpc.learningMaterials.chatWithPoints.useMutation({
+    onError: (error) => {
+      if (error.message.includes("點數不足")) {
+        toast.error("點數不足，無法使用此功能（需要至少 1 點）");
+      } else {
+        toast.error(error.message || "發送失敗，請再試一次");
+      }
+    },
+  });
+
   // 載入對話記錄
   useEffect(() => {
     if (conversationData?.conversation) {
@@ -184,6 +194,68 @@ export default function LearningMaterialView() {
     window.addEventListener("paste", handlePaste);
     return () => window.removeEventListener("paste", handlePaste);
   }, []);
+
+  // 發送訊息（扣點版，用於快捷按鈕）
+  async function sendMessageWithPoints(
+    messageText: string,
+    buttonType: "detailed" | "extended" | "knowledge"
+  ) {
+    if (!messageText.trim() && !pastedImage) return;
+
+    const userMessage: Message = {
+      role: "user",
+      content: messageText.trim(),
+      image: pastedImage || undefined,
+    };
+
+    setMessages((prev) => [...prev, userMessage]);
+    setInput("");
+    setPastedImage(null);
+    setIsStreaming(true);
+
+    try {
+      const response = await chatWithPointsMutation.mutateAsync({
+        materialId,
+        message: userMessage.content,
+        image: userMessage.image,
+        conversationHistory: messages,
+        buttonType,
+      });
+
+      toast.success("已扣除 1 點");
+
+      if (responseMode === 'streaming') {
+        let currentContent = "";
+        const assistantMessage: Message = { role: "assistant", content: "" };
+        setMessages((prev) => [...prev, assistantMessage]);
+        const speed = streamingSpeed === 'slow' ? 50 : streamingSpeed === 'fast' ? 10 : 30;
+        for (const char of response.response) {
+          currentContent += char;
+          setMessages((prev) => {
+            const newMessages = [...prev];
+            newMessages[newMessages.length - 1] = { ...assistantMessage, content: currentContent };
+            return newMessages;
+          });
+          await new Promise((resolve) => setTimeout(resolve, speed));
+        }
+      } else {
+        setMessages((prev) => [...prev, { role: "assistant", content: response.response }]);
+      }
+
+      setTimeout(() => {
+        saveConversationMutation.mutate({
+          materialId,
+          pageNumber,
+          conversationData: [...messages, userMessage, { role: "assistant", content: response.response }],
+        }, { context: { showToast: false } });
+      }, 500);
+    } catch (error: any) {
+      // 錯誤已由 onError 處理
+    } finally {
+      setIsStreaming(false);
+      setTimeout(() => { textareaRef.current?.focus(); }, 100);
+    }
+  }
 
   // 發送訊息
   async function sendMessage() {
@@ -567,30 +639,22 @@ export default function LearningMaterialView() {
               <div ref={messagesEndRef} />
             </div>
 
-            {/* 快捷按鈕 */}
-            <div className="border-t bg-card px-4 py-2 flex flex-wrap gap-2">
+            {/* 快捷按鈕（扣點版） */}
+            <div className="border-t bg-card px-4 py-2 flex flex-wrap gap-2 items-center">
+              <span className="text-xs text-muted-foreground mr-1">★ 每次扣 1 點：</span>
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => setInput("請幫我分析這道題目，我的答案是不正確，請提供學習建議和解題思路。")}
-                disabled={isStreaming}
-              >
-                <Target className="w-4 h-4 mr-1" />
-                不懂，請幫我解題
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setInput("請簡單說明這個概念，並舉例說明。")}
+                onClick={() => sendMessageWithPoints("請提供詳細、深入的說明，包含原理、步驟、範例。", "detailed")}
                 disabled={isStreaming}
               >
                 <HelpCircle className="w-4 h-4 mr-1" />
-                請簡單說明
+                詳細說明
               </Button>
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => setInput("請提供相關的延伸學習資料和參考資源。")}
+                onClick={() => sendMessageWithPoints("請提供相關的延伸學習資料和參考資源。", "extended")}
                 disabled={isStreaming}
               >
                 <BookOpen className="w-4 h-4 mr-1" />
@@ -599,7 +663,7 @@ export default function LearningMaterialView() {
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => setInput("請幫我建立這個知識點的學習筆記。")}
+                onClick={() => sendMessageWithPoints("請幫我建立這個知識點的學習筆記。", "knowledge")}
                 disabled={isStreaming}
               >
                 <Save className="w-4 h-4 mr-1" />

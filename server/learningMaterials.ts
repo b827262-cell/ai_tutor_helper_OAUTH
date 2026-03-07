@@ -7,6 +7,7 @@
 import { z } from "zod";
 import { router, publicProcedure, protectedProcedure } from "./_core/trpc";
 import { TRPCError } from "@trpc/server";
+import * as dbHelpers from "./db";
 import { getDb } from "./db";
 import { learningMaterials, learningConversations, qaCache } from "../drizzle/schema";
 import { eq, and, desc, sql } from "drizzle-orm";
@@ -584,6 +585,135 @@ export const learningMaterialsRouter = router({
           response: aiAnswer,
         };
       } catch (error: any) {
+        throw new TRPCError({
+          code: "INTERNAL_SERVER_ERROR",
+          message: `AI 對話失敗：${error.message}`,
+        });
+      }
+    }),
+
+  // AI 對話 API（扣點版，需登入，每次扣 1 點）
+  chatWithPoints: protectedProcedure
+    .input(
+      z.object({
+        materialId: z.number(),
+        message: z.string(),
+        image: z.string().optional(),
+        conversationHistory: z.array(
+          z.object({
+            role: z.enum(["user", "assistant"]),
+            content: z.string(),
+          })
+        ).optional(),
+        buttonType: z.enum(["detailed", "extended", "knowledge"]).optional(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      try {
+        // 扣 1 點
+        await dbHelpers.consumePoints(
+          ctx.user.id,
+          1,
+          input.materialId,
+          "learning_material_chat",
+          input.buttonType === "detailed" ? "詳細說明" :
+          input.buttonType === "extended" ? "延伸學習" :
+          input.buttonType === "knowledge" ? "知識點建立" : "AI 學習助教"
+        );
+
+        // 獲取學習資料詳情
+        const dbConn = await getDb();
+        if (!dbConn) throw new Error("資料庫連線失敗");
+
+        const material = await dbConn
+          .select()
+          .from(learningMaterials)
+          .where(eq(learningMaterials.id, input.materialId))
+          .limit(1);
+
+        if (material.length === 0) {
+          throw new TRPCError({ code: "NOT_FOUND", message: "學習資料不存在" });
+        }
+
+        // OCR 提取（若有圖片）
+        let extractedText = "";
+        if (input.image) {
+          try {
+            const { extractTextFromImageBuffer } = await import('./fileProcessor');
+            const base64Data = input.image.replace(/^data:image\/\w+;base64,/, '');
+            const imageBuffer = Buffer.from(base64Data, 'base64');
+            extractedText = await extractTextFromImageBuffer(imageBuffer);
+          } catch (e) { /* OCR 失敗不影響流程 */ }
+        }
+
+        const fullQuestion = extractedText
+          ? `${input.message}\n\n圖片內容：${extractedText}`
+          : input.message;
+
+        // 搜尋快取
+        let cacheHit: any = null;
+        if (fullQuestion.trim()) {
+          try {
+            const { searchSimilarQuestion } = await import('./qaCacheService');
+            cacheHit = await searchSimilarQuestion(fullQuestion, "learning_material", true);
+            if (cacheHit) {
+              await dbConn.update(qaCache)
+                .set({ hitCount: sql`${qaCache.hitCount} + 1`, updatedAt: new Date() })
+                .where(eq(qaCache.id, cacheHit.cacheId));
+              return { response: cacheHit.answer, pointsDeducted: 1 };
+            }
+          } catch (e) { /* 快取錯誤不影響流程 */ }
+        }
+
+        // 準備 prompt（根據按鈕類型調整）
+        const buttonPromptSuffix =
+          input.buttonType === "detailed"
+            ? "\n\n請提供詳細、深入的說明，包含原理、步驟、範例，讓學生充分理解。"
+            : input.buttonType === "extended"
+            ? "\n\n請提供延伸學習資料：相關概念、進階知識、實際應用場景和推薦學習資源。"
+            : input.buttonType === "knowledge"
+            ? "\n\n請整理這個知識點的學習筆記：核心概念、重點摘要、記憶技巧和常見考點。"
+            : "";
+
+        const messages: any[] = [
+          {
+            role: "system",
+            content: `你是 AI 學習助教，正在幫助學生學習「${material[0].title}」這份學習資料。請提供詳細、深入的說明，幫助學生充分理解。`,
+          },
+          ...(input.conversationHistory || []),
+          input.image
+            ? {
+                role: "user",
+                content: [
+                  { type: "text", text: input.message + buttonPromptSuffix || "請解釋這張圖片的內容" },
+                  { type: "image_url", image_url: { url: input.image } },
+                ],
+              }
+            : { role: "user", content: input.message + buttonPromptSuffix },
+        ];
+
+        const response = await invokeLLM({ messages });
+        const aiAnswer = response.choices[0].message.content || "抱歉，我無法回答這個問題。";
+
+        // 保存到快取
+        if (fullQuestion.trim()) {
+          try {
+            const { saveToCache } = await import('./qaCacheService');
+            await saveToCache(
+              fullQuestion, aiAnswer, "learning_material", "learning_material",
+              input.materialId.toString(), 1, ctx.user.id,
+              undefined, undefined, undefined, undefined,
+              input.image, undefined,
+              `lm_pts_${input.materialId}_${ctx.user.id}_${Date.now()}`, 0
+            );
+          } catch (e) { /* 快取保存失敗不影響 */ }
+        }
+
+        return { response: aiAnswer, pointsDeducted: 1 };
+      } catch (error: any) {
+        if (error.message === "點數不足") {
+          throw new TRPCError({ code: "FORBIDDEN", message: "點數不足，無法使用此功能" });
+        }
         throw new TRPCError({
           code: "INTERNAL_SERVER_ERROR",
           message: `AI 對話失敗：${error.message}`,

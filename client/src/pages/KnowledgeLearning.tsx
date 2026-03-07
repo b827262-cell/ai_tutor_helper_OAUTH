@@ -3,7 +3,7 @@ import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { BookOpen, ArrowLeft, FileText, Calendar, GraduationCap, Lightbulb } from "lucide-react";
+import { BookOpen, ArrowLeft, GraduationCap, Lightbulb } from "lucide-react";
 
 export function KnowledgeLearning() {
   // 獲取類科列表
@@ -122,20 +122,6 @@ export function KnowledgeLearning() {
                 </CardHeader>
                 <CardContent>
                   <div className="space-y-3">
-                    {/* 統計資訊 */}
-                    <div className="flex items-center gap-4 text-sm text-muted-foreground">
-                      <div className="flex items-center gap-1">
-                        <FileText className="w-4 h-4" />
-                        <span>{category.documentCount} 份文檔</span>
-                      </div>
-                      <div className="flex items-center gap-1">
-                        <Calendar className="w-4 h-4" />
-                        <span>
-                          {new Date(category.lastUpdatedAt).toLocaleDateString('zh-TW')}
-                        </span>
-                      </div>
-                    </div>
-
                     {/* 學習模式按鈕 */}
                     <Link href={`/student/guided-learning/${encodeURIComponent(category.name)}`}>
                       <Button variant="default" size="default" className="w-full">
