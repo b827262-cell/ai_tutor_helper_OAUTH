@@ -166,6 +166,61 @@ function QuizWidget({ quizData }: { quizData: QuizData }) {
   );
 }
 
+// ======= AI 摘要清單元件 =======
+function SummaryList({
+  summaries,
+  seekToTime,
+  timestampToSeconds,
+  setShowVideoPanel,
+  setMessage,
+}: {
+  summaries: any[];
+  seekToTime: (t: number) => void;
+  timestampToSeconds: (ts: string) => number;
+  setShowVideoPanel: (v: boolean) => void;
+  setMessage: (m: string) => void;
+}) {
+  const [expandedIdx, setExpandedIdx] = useState<number | null>(null);
+
+  return (
+    <div className="space-y-2">
+      <p className="text-xs text-gray-400 mb-2">點擊時間點可跳轉影片</p>
+      {summaries.map((s: any, i: number) => {
+        const isExpanded = expandedIdx === i;
+        return (
+          <div key={i} className="bg-white border rounded-lg p-2.5">
+            {/* 第一行：時間點 + 標題 + 展開按鈕 */}
+            <div className="flex gap-2 items-start">
+              <button
+                className="text-blue-500 text-xs font-mono shrink-0 hover:text-blue-700 underline pt-0.5"
+                onClick={() => { seekToTime(timestampToSeconds(s.timestamp)); setShowVideoPanel(true); }}
+              >{s.timestamp}</button>
+              <div className="flex-1 min-w-0">
+                <p className="text-xs font-semibold text-gray-800">{s.title}</p>
+                {/* 摘要內容：收合時顯示 2 行，展開時全顯示 */}
+                <p className={`text-xs text-gray-500 mt-0.5 ${isExpanded ? '' : 'line-clamp-2'}`}>{s.content}</p>
+              </div>
+              <button
+                className="text-gray-400 hover:text-gray-600 text-xs shrink-0 whitespace-nowrap"
+                onClick={() => setExpandedIdx(isExpanded ? null : i)}
+              >{isExpanded ? '收合 ▲' : '展開 ▼'}</button>
+            </div>
+            {/* 展開後才顯示的操作按鈕 */}
+            {isExpanded && (
+              <div className="mt-2 pt-2 border-t flex justify-end">
+                <button
+                  className="text-xs px-2 py-1 bg-blue-50 hover:bg-blue-100 text-blue-600 rounded border border-blue-200"
+                  onClick={() => setMessage(`關於影片 ${s.timestamp} 「${s.title}」：${s.content}`)}
+                >帶入提問框</button>
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 // ======= 主要型別 =======
 type ChatMessage = {
   role: "user" | "assistant";
@@ -1096,30 +1151,7 @@ export default function TeacherLearningZone() {
                   <p className="text-xs text-gray-400 mt-1">請到後台講義管理 → 影片管理觸發生成</p>
                 </div>
               ) : (
-                <div className="space-y-2">
-                  <p className="text-xs text-gray-400 mb-2">點擊時間點可跳轉影片，點擊摘要可帶入對話框</p>
-                  {parsedSummary.summaries.map((s: any, i: number) => (
-                    <div key={i} className="bg-white border rounded-lg p-2.5 hover:bg-blue-50 cursor-pointer"
-                      onClick={() => { seekToTime(timestampToSeconds(s.timestamp)); setShowVideoPanel(true); }}
-                    >
-                      <div className="flex gap-2 items-start">
-                        <button
-                          className="text-blue-500 text-xs font-mono shrink-0 hover:text-blue-700 underline"
-                          onClick={(e) => { e.stopPropagation(); seekToTime(timestampToSeconds(s.timestamp)); setShowVideoPanel(true); }}
-                        >{s.timestamp}</button>
-                        <div className="flex-1 min-w-0">
-                          <p className="text-xs font-semibold text-gray-800">{s.title}</p>
-                          <p className="text-xs text-gray-500 mt-0.5 line-clamp-3">{s.content}</p>
-                        </div>
-                        <button
-                          className="text-gray-400 hover:text-blue-500 text-xs shrink-0"
-                          title="帶入對話框"
-                          onClick={(e) => { e.stopPropagation(); setMessage(`關於影片 ${s.timestamp} 「${s.title}」：${s.content}`); }}
-                        >✉️</button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
+                <SummaryList summaries={parsedSummary.summaries} seekToTime={seekToTime} timestampToSeconds={timestampToSeconds} setShowVideoPanel={setShowVideoPanel} setMessage={setMessage} />
               )}
             </div>
           )}
