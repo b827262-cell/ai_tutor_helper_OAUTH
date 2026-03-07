@@ -7243,8 +7243,12 @@ export async function getKnowledgeCategoriesWithDocuments(userId: number, exclud
     // 從 pdfCategories 表中獲取分類資料
     const categoryData = categoryDataMap.get(cat.name);
     
+    // 對沒有 pdfCategories 記錄的科目，用名稱 hash 計算 id（與 getOrCreateKnowledgeLearningSession 一致）
+    const nameHashId = cat.name.split('').reduce((hash: number, char: string) => {
+      return ((hash << 5) - hash) + char.charCodeAt(0) | 0;
+    }, 0);
     return {
-      id: categoryData?.id || 0, // 使用真實的 ID，如果沒有則使用 0（表示未在 pdfCategories 表中）
+      id: categoryData?.id || nameHashId, // 使用真實的 ID，如果沒有則使用名稱 hash（確保唯一性）
       name: categoryData?.name || cat.name,
       displayName: categoryData?.displayName || cat.name,
       description: categoryData?.description || `${cat.name}相關知識庫`,

@@ -1,11 +1,13 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 import { Switch } from "@/components/ui/switch";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
-import { BarChart3, BookOpen, FileEdit, Library, Scale, MessageCircle, GraduationCap, Settings2, Eye, EyeOff, Users, Lock, ShieldOff, ShieldCheck, Globe } from "lucide-react";
+import { BarChart3, BookOpen, FileEdit, Library, Scale, MessageCircle, GraduationCap, Settings2, Eye, EyeOff, Users, Lock, ShieldOff, ShieldCheck, Globe, EyeOff as EyeOffIcon, CheckSquare, Square } from "lucide-react";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Button } from "@/components/ui/button";
 
 const FEATURE_LABELS: Record<string, { label: string; description: string; icon: React.ElementType; color: string }> = {
   student_portal: {
@@ -129,6 +131,35 @@ export default function AdminFeatureToggles() {
   }
 
   const subFeatures = ["practice_system", "learning_materials", "essay_grading", "smart_classroom", "law_book", "material_qa"];
+
+  // 智能課堂：勾選隱藏科目
+  const { data: allSubjectsData, isLoading: subjectsLoading } = trpc.featureToggles.listAllSubjects.useQuery();
+  const { data: hiddenSubjectsData, isLoading: hiddenSubjectsLoading, refetch: refetchHiddenSubjects } = trpc.featureToggles.getHiddenSubjects.useQuery();
+  const [hiddenSubjects, setHiddenSubjects] = useState<string[]>([]);
+  const [hiddenSubjectsDirty, setHiddenSubjectsDirty] = useState(false);
+  const setHiddenSubjectsMutation = trpc.featureToggles.setHiddenSubjects.useMutation({
+    onSuccess: () => {
+      toast.success('已更新隱藏科目設定');
+      refetchHiddenSubjects();
+      setHiddenSubjectsDirty(false);
+    },
+    onError: (error) => {
+      toast.error(`更新失敗：${error.message}`);
+    },
+  });
+  // 從伺服器讀取初始隱藏科目
+  useEffect(() => {
+    if (hiddenSubjectsData && !hiddenSubjectsDirty) {
+      setHiddenSubjects(hiddenSubjectsData.hiddenSubjects || []);
+    }
+  }, [hiddenSubjectsData]);
+  const handleSubjectToggle = (subject: string, checked: boolean) => {
+    setHiddenSubjectsDirty(true);
+    setHiddenSubjects(prev => checked ? [...prev, subject] : prev.filter(s => s !== subject));
+  };
+  const handleSaveHiddenSubjects = () => {
+    setHiddenSubjectsMutation.mutate({ hiddenSubjects });
+  };
 
   // 智能課堂：排除學習資料向量化科目的開關
   const { data: excludeData, isLoading: excludeLoading, refetch: refetchExclude } = trpc.featureToggles.getSmartClassroomExcludeLearningMaterial.useQuery();
@@ -364,38 +395,66 @@ export default function AdminFeatureToggles() {
             <div>
               <CardTitle className="text-base">智能課堂進階設定</CardTitle>
               <CardDescription className="text-xs mt-0.5">
-                控制智能課堂的科目來源筛選
+                控制智能課堂的科目顯示與隱藏
               </CardDescription>
             </div>
           </div>
         </CardHeader>
-        <CardContent className="pt-0">
+        <CardContent className="pt-0 space-y-4">
+          {/* 排除學習資料向量化的科目開關 */}
           <div className={`flex items-center justify-between p-4 rounded-lg border ${excludeEnabled ? "border-amber-300 bg-amber-50/50" : "border-gray-200 bg-gray-50/30"}`}>
             <div className="flex-1">
               <div className="flex items-center gap-2 mb-1">
                 <span className="text-sm font-medium">隱藏學習資料向量化的科目</span>
                 {excludeEnabled ? (
-                  <Badge variant="outline" className="text-amber-600 border-amber-300 bg-amber-50 text-xs py-0">
-                    已隱藏
-                  </Badge>
+                  <Badge variant="outline" className="text-amber-600 border-amber-300 bg-amber-50 text-xs py-0">已隱藏</Badge>
                 ) : (
-                  <Badge variant="outline" className="text-green-600 border-green-300 bg-green-50 text-xs py-0">
-                    顯示中
-                  </Badge>
+                  <Badge variant="outline" className="text-green-600 border-green-300 bg-green-50 text-xs py-0">顯示中</Badge>
                 )}
               </div>
               <p className="text-xs text-muted-foreground">
-                {excludeEnabled
-                  ? '智能課堂的選科目頁面不顯示學習資料向量化的科目（如「心理學」、「資訊管理」），只顯示直接上傳知識庫的科目。'
-                  : '智能課堂顯示所有科目，包含學習資料向量化的科目。開啟此開關可暫時隱藏這些科目。'}
+                {excludeEnabled ? '智能課堂只顯示直接上傳知識庫的科目，隱藏學習資料向量化的科目。' : '智能課堂顯示所有科目。'}
               </p>
             </div>
-            <Switch
-              checked={excludeEnabled}
-              onCheckedChange={handleExcludeToggle}
-              disabled={excludeLoading || excludePending}
-              className="ml-4"
-            />
+            <Switch checked={excludeEnabled} onCheckedChange={handleExcludeToggle} disabled={excludeLoading || excludePending} className="ml-4" />
+          </div>
+
+          {/* 勾選隱藏特定科目 */}
+          <div className="p-4 rounded-lg border border-gray-200">
+            <div className="flex items-center justify-between mb-3">
+              <div>
+                <p className="text-sm font-medium">勾選要隱藏的科目</p>
+                <p className="text-xs text-muted-foreground">勾選的科目對學生不顯示，管理員仍可看到</p>
+              </div>
+              {hiddenSubjectsDirty && (
+                <Button size="sm" onClick={handleSaveHiddenSubjects} disabled={setHiddenSubjectsMutation.isPending}>
+                  {setHiddenSubjectsMutation.isPending ? '儲存中...' : '儲存設定'}
+                </Button>
+              )}
+            </div>
+            {subjectsLoading || hiddenSubjectsLoading ? (
+              <p className="text-xs text-muted-foreground">載入科目清單...</p>
+            ) : (allSubjectsData?.subjects || []).length === 0 ? (
+              <p className="text-xs text-muted-foreground">目前沒有科目資料，請先上傳并向量化教材</p>
+            ) : (
+              <div className="grid grid-cols-2 gap-2">
+                {(allSubjectsData?.subjects || []).map((subject) => (
+                  <div key={subject} className="flex items-center gap-2 py-1.5 px-2 rounded hover:bg-muted/50">
+                    <Checkbox
+                      id={`subject-${subject}`}
+                      checked={hiddenSubjects.includes(subject)}
+                      onCheckedChange={(checked) => handleSubjectToggle(subject, checked === true)}
+                    />
+                    <label htmlFor={`subject-${subject}`} className="text-sm cursor-pointer flex-1">
+                      {subject}
+                    </label>
+                    {hiddenSubjects.includes(subject) && (
+                      <Badge variant="outline" className="text-orange-600 border-orange-300 bg-orange-50 text-xs py-0">隱藏</Badge>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </CardContent>
       </Card>

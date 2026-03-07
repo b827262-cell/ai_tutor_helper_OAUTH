@@ -97,9 +97,9 @@ export function KnowledgeLearning() {
           </Card>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {categories.map((category) => (
+            {categories.map((category, index) => (
               <Card
-                key={category.id}
+                key={`${category.name}-${index}`}
                 className="hover:shadow-lg transition-shadow group"
               >
                 <CardHeader>
@@ -137,7 +137,7 @@ export function KnowledgeLearning() {
                     </div>
 
                     {/* 學習模式按鈕 */}
-                    <Link href={`/student/guided-learning/${category.id}`}>
+                    <Link href={`/student/guided-learning/${encodeURIComponent(category.name)}`}>
                       <Button variant="default" size="default" className="w-full">
                         <BookOpen className="w-4 h-4 mr-2" />
                         開始引導學習

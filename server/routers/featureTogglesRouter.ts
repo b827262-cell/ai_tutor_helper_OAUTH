@@ -3,7 +3,7 @@ import { router, publicProcedure, protectedProcedure, adminProcedure } from "../
 import { TRPCError } from "@trpc/server";
 import { getDb } from "../db";
 import { systemSettings } from "../../drizzle/schema";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 
 // 全站學生存取開關 key
 const STUDENT_ACCESS_KEY = "system_student_access_enabled";
@@ -223,6 +223,58 @@ export const featureTogglesRouter = router({
           code: "INTERNAL_SERVER_ERROR",
           message: "更新功能開關失敗",
         });
+      }
+    }),
+
+  // ===== 智能課堂：取得所有科目清單（用於勾選隱藏） =====
+  listAllSubjects: adminProcedure.query(async () => {
+    try {
+      const database = await getDb();
+      if (!database) return { subjects: [] };
+      // 直接從 knowledge_chunks 取得所有不重複的 category
+      const rows = await database.execute(sql`SELECT DISTINCT category FROM knowledge_chunks WHERE category IS NOT NULL ORDER BY category ASC`);
+      const subjects = ((rows[0] as any[]) || []).map((r: any) => r.category as string).filter(Boolean);
+      return { subjects };
+    } catch {
+      return { subjects: [] };
+    }
+  }),
+  // 取得目前隱藏的科目清單
+  getHiddenSubjects: protectedProcedure.query(async () => {
+    try {
+      const database = await getDb();
+      if (!database) return { hiddenSubjects: [] };
+      const rows = await database
+        .select()
+        .from(systemSettings)
+        .where(eq(systemSettings.key, 'smart_classroom_hidden_subjects'));
+      if (rows.length === 0) return { hiddenSubjects: [] };
+      try {
+        return { hiddenSubjects: JSON.parse(rows[0].value) as string[] };
+      } catch {
+        return { hiddenSubjects: [] };
+      }
+    } catch {
+      return { hiddenSubjects: [] };
+    }
+  }),
+  // 設定隱藏的科目清單
+  setHiddenSubjects: adminProcedure
+    .input(z.object({ hiddenSubjects: z.array(z.string()) }))
+    .mutation(async ({ input }) => {
+      try {
+        const database = await getDb();
+        if (!database) throw new Error('Database not available');
+        const value = JSON.stringify(input.hiddenSubjects);
+        const existing = await database.select().from(systemSettings).where(eq(systemSettings.key, 'smart_classroom_hidden_subjects'));
+        if (existing.length > 0) {
+          await database.update(systemSettings).set({ value }).where(eq(systemSettings.key, 'smart_classroom_hidden_subjects'));
+        } else {
+          await database.insert(systemSettings).values({ key: 'smart_classroom_hidden_subjects', value, description: '智能課堂隱藏科目清單' });
+        }
+        return { success: true };
+      } catch (error) {
+        throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '更新隱藏科目失敗' });
       }
     }),
 

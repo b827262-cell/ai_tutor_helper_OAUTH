@@ -9709,9 +9709,17 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
         // 讀取系統設定：是否排除學習資料向量化的科目
         const excludeSetting = await db.getSystemSetting('smart_classroom_exclude_learning_material').catch(() => null);
         const excludeLearningMaterial = excludeSetting?.value === 'true';
-        const categories = await db.getKnowledgeCategoriesWithDocuments(ctx.user.id, excludeLearningMaterial);
-        // debug: 印出 isPublic 实際値
-        console.log('[listCategories] user.role:', ctx.user.role, '| excludeLearningMaterial:', excludeLearningMaterial, '| categories isPublic values:', categories.map(c => ({ name: c.displayName, isPublic: c.isPublic, type: typeof c.isPublic })));
+        let categories = await db.getKnowledgeCategoriesWithDocuments(ctx.user.id, excludeLearningMaterial);
+        // 讀取隱藏科目清單
+        const hiddenSetting = await db.getSystemSetting('smart_classroom_hidden_subjects').catch(() => null);
+        let hiddenSubjects: string[] = [];
+        if (hiddenSetting?.value) {
+          try { hiddenSubjects = JSON.parse(hiddenSetting.value); } catch { hiddenSubjects = []; }
+        }
+        // 非管理員過濾隱藏科目
+        if (ctx.user.role !== 'admin' && hiddenSubjects.length > 0) {
+          categories = categories.filter(cat => !hiddenSubjects.includes(cat.name) && !hiddenSubjects.includes(cat.displayName || ''));
+        }
         // 非管理員只能看到 isPublic=true 的分類
         if (ctx.user.role !== 'admin') {
           const publicCategories = categories.filter(cat => String(cat.isPublic) === 'true');
@@ -10027,6 +10035,7 @@ ${categoryGuidelines}${context}`
     generateLearningOutline: protectedProcedure
       .input(z.object({
         categoryId: z.number(),
+        categoryName: z.string().optional(), // 当 categoryId 不在 pdfCategories 表時，用名稱直接查詢
       }))
       .mutation(async ({ ctx, input }) => {
         // 先查詢是否已有大綱
@@ -10034,21 +10043,42 @@ ${categoryGuidelines}${context}`
         if (existingOutline) {
           // 如果已有大綱，直接返回
           const category = await db.getPdfCategoryById(input.categoryId);
+          const catName = category?.displayName || category?.name || input.categoryName || '';
           return {
             success: true,
             outline: existingOutline.outlineData.outline,
             category: {
-              id: category?.id,
-              name: category?.name,
-              displayName: category?.displayName,
+              id: category?.id || input.categoryId,
+              name: category?.name || input.categoryName,
+              displayName: catName,
               description: category?.description,
             },
             cached: true, // 標記是從緩存讀取
           };
         }
         
-        // 獲取分類資訊
-        const category = await db.getPdfCategoryById(input.categoryId);
+        // 獲取分類資訊（先用 id 查，找不到則用名稱建立虛擬分類）
+        let category = await db.getPdfCategoryById(input.categoryId);
+        if (!category && input.categoryName) {
+          // 嘗試用名稱查詢
+          const catByName = await db.getPdfCategoryByName(input.categoryName);
+          if (catByName) {
+            category = catByName;
+          } else {
+            // 建立虛擬分類物件（不寫入 DB）
+            category = {
+              id: input.categoryId,
+              name: input.categoryName,
+              displayName: input.categoryName,
+              description: `${input.categoryName}相關知識庫`,
+              color: null,
+              isActive: 'true' as any,
+              isPublic: 'true' as any,
+              createdAt: new Date().toISOString() as any,
+              updatedAt: new Date().toISOString() as any,
+            } as any;
+          }
+        }
         if (!category) {
           throw new TRPCError({
             code: "NOT_FOUND",
@@ -10199,13 +10229,32 @@ ${contentSummary}`;
     regenerateOutline: protectedProcedure
       .input(z.object({
         categoryId: z.number(),
+        categoryName: z.string().optional(),
       }))
       .mutation(async ({ ctx, input }) => {
         // 先刪除舊的大綱
         await db.deleteOutline(ctx.user.id, input.categoryId);
         
         // 獲取分類資訊
-        const category = await db.getPdfCategoryById(input.categoryId);
+        let category = await db.getPdfCategoryById(input.categoryId);
+        if (!category && input.categoryName) {
+          const catByName = await db.getPdfCategoryByName(input.categoryName);
+          if (catByName) {
+            category = catByName;
+          } else {
+            category = {
+              id: input.categoryId,
+              name: input.categoryName,
+              displayName: input.categoryName,
+              description: `${input.categoryName}相關知識庫`,
+              color: null,
+              isActive: 'true' as any,
+              isPublic: 'true' as any,
+              createdAt: new Date().toISOString() as any,
+              updatedAt: new Date().toISOString() as any,
+            } as any;
+          }
+        }
         if (!category) {
           throw new TRPCError({
             code: "NOT_FOUND",

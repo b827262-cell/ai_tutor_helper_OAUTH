@@ -8,7 +8,13 @@ import { Badge } from "@/components/ui/badge";
 
 export function GuidedLearning() {
   const params = useParams();
-  const categoryId = parseInt(params.id || "0");
+  // 支援兩種路由格式：純數字 id 或 URL 編碼的科目名稱
+  const rawId = params.id || "0";
+  const isNumeric = /^-?\d+$/.test(rawId);
+  const categoryId = isNumeric ? parseInt(rawId) : rawId.split('').reduce((hash: number, char: string) => {
+    return ((hash << 5) - hash) + char.charCodeAt(0) | 0;
+  }, 0);
+  const categoryName = isNumeric ? undefined : decodeURIComponent(rawId);
 
   
   const [outline, setOutline] = useState<any>(null);
@@ -64,12 +70,12 @@ export function GuidedLearning() {
   // 進入頁面時自動調用 generateLearningOutline（後端會自動判斷是否需要生成）
   useEffect(() => {
     if (categoryId && !outline) {
-      generateOutlineMutation.mutate({ categoryId });
+      generateOutlineMutation.mutate({ categoryId, categoryName });
     }
   }, [categoryId]);
   
   const handleGenerateOutline = () => {
-    generateOutlineMutation.mutate({ categoryId });
+    generateOutlineMutation.mutate({ categoryId, categoryName });
   };
   
   const handleRegenerateOutline = async () => {
@@ -81,7 +87,7 @@ export function GuidedLearning() {
           type: 'regenerate_outline',
           description: '重新生成學習大綱',
         });
-        regenerateOutlineMutation.mutate({ categoryId });
+        regenerateOutlineMutation.mutate({ categoryId, categoryName });
       } catch (error: any) {
         alert('點數不足，無法重新生成大綱');
       }
