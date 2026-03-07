@@ -130,6 +130,28 @@ export default function AdminFeatureToggles() {
 
   const subFeatures = ["practice_system", "learning_materials", "essay_grading", "smart_classroom", "law_book", "material_qa"];
 
+  // 智能課堂：排除學習資料向量化科目的開關
+  const { data: excludeData, isLoading: excludeLoading, refetch: refetchExclude } = trpc.featureToggles.getSmartClassroomExcludeLearningMaterial.useQuery();
+  const [excludePending, setExcludePending] = useState(false);
+  const setExcludeMutation = trpc.featureToggles.setSmartClassroomExcludeLearningMaterial.useMutation({
+    onSuccess: (_, variables) => {
+      toast.success(variables.enabled ? '智能課堂已隱藏學習資料科目' : '智能課堂已顯示學習資料科目');
+      refetchExclude();
+      setExcludePending(false);
+    },
+    onError: (error) => {
+      toast.error(`更新失敗：${error.message}`);
+      setExcludePending(false);
+    },
+  });
+  const excludeEnabled = excludePending
+    ? setExcludeMutation.variables?.enabled ?? (excludeData?.enabled ?? false)
+    : (excludeData?.enabled ?? false);
+  const handleExcludeToggle = (enabled: boolean) => {
+    setExcludePending(true);
+    setExcludeMutation.mutate({ enabled });
+  };
+
   return (
     <div className="p-6 max-w-3xl mx-auto space-y-6">
       <div className="flex items-center gap-3">
@@ -329,6 +351,52 @@ export default function AdminFeatureToggles() {
               </div>
             );
           })}
+        </CardContent>
+      </Card>
+
+      {/* 智能課堂進階設定 */}
+      <Card className="border-amber-200">
+        <CardHeader className="pb-3">
+          <div className="flex items-center gap-3">
+            <div className="p-2 rounded-lg bg-amber-100">
+              <GraduationCap className="w-5 h-5 text-amber-600" />
+            </div>
+            <div>
+              <CardTitle className="text-base">智能課堂進階設定</CardTitle>
+              <CardDescription className="text-xs mt-0.5">
+                控制智能課堂的科目來源筛選
+              </CardDescription>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent className="pt-0">
+          <div className={`flex items-center justify-between p-4 rounded-lg border ${excludeEnabled ? "border-amber-300 bg-amber-50/50" : "border-gray-200 bg-gray-50/30"}`}>
+            <div className="flex-1">
+              <div className="flex items-center gap-2 mb-1">
+                <span className="text-sm font-medium">隱藏學習資料向量化的科目</span>
+                {excludeEnabled ? (
+                  <Badge variant="outline" className="text-amber-600 border-amber-300 bg-amber-50 text-xs py-0">
+                    已隱藏
+                  </Badge>
+                ) : (
+                  <Badge variant="outline" className="text-green-600 border-green-300 bg-green-50 text-xs py-0">
+                    顯示中
+                  </Badge>
+                )}
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {excludeEnabled
+                  ? '智能課堂的選科目頁面不顯示學習資料向量化的科目（如「心理學」、「資訊管理」），只顯示直接上傳知識庫的科目。'
+                  : '智能課堂顯示所有科目，包含學習資料向量化的科目。開啟此開關可暫時隱藏這些科目。'}
+              </p>
+            </div>
+            <Switch
+              checked={excludeEnabled}
+              onCheckedChange={handleExcludeToggle}
+              disabled={excludeLoading || excludePending}
+              className="ml-4"
+            />
+          </div>
         </CardContent>
       </Card>
 

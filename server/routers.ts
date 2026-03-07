@@ -9706,9 +9706,12 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
     // 獲取類科列表（僅顯示有文檔的分類）
     listCategories: protectedProcedure
       .query(async ({ ctx }) => {
-        const categories = await db.getKnowledgeCategoriesWithDocuments(ctx.user.id);
+        // 讀取系統設定：是否排除學習資料向量化的科目
+        const excludeSetting = await db.getSystemSetting('smart_classroom_exclude_learning_material').catch(() => null);
+        const excludeLearningMaterial = excludeSetting?.value === 'true';
+        const categories = await db.getKnowledgeCategoriesWithDocuments(ctx.user.id, excludeLearningMaterial);
         // debug: 印出 isPublic 实際値
-        console.log('[listCategories] user.role:', ctx.user.role, '| categories isPublic values:', categories.map(c => ({ name: c.displayName, isPublic: c.isPublic, type: typeof c.isPublic })));
+        console.log('[listCategories] user.role:', ctx.user.role, '| excludeLearningMaterial:', excludeLearningMaterial, '| categories isPublic values:', categories.map(c => ({ name: c.displayName, isPublic: c.isPublic, type: typeof c.isPublic })));
         // 非管理員只能看到 isPublic=true 的分類
         if (ctx.user.role !== 'admin') {
           const publicCategories = categories.filter(cat => String(cat.isPublic) === 'true');

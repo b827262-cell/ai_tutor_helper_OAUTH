@@ -226,6 +226,36 @@ export const featureTogglesRouter = router({
       }
     }),
 
+  // ===== 智能課堂：是否排除學習資料向量化的科目 =====
+  getSmartClassroomExcludeLearningMaterial: protectedProcedure.query(async () => {
+    try {
+      const database = await getDb();
+      if (!database) return { enabled: false };
+      const rows = await database
+        .select()
+        .from(systemSettings)
+        .where(eq(systemSettings.key, 'smart_classroom_exclude_learning_material'));
+      if (rows.length === 0) return { enabled: false }; // 預設不排除
+      return { enabled: rows[0].value === 'true' };
+    } catch {
+      return { enabled: false };
+    }
+  }),
+  setSmartClassroomExcludeLearningMaterial: adminProcedure
+    .input(z.object({ enabled: z.boolean() }))
+    .mutation(async ({ input }) => {
+      try {
+        await setToggleValue('smart_classroom_exclude_learning_material', input.enabled);
+        return { success: true };
+      } catch (error) {
+        console.error('[featureToggles.setSmartClassroomExcludeLearningMaterial] 錯誤:', error);
+        throw new TRPCError({
+          code: 'INTERNAL_SERVER_ERROR',
+          message: '更新智能課堂設定失敗',
+        });
+      }
+    }),
+
   // 管理員批量更新
   updateAll: adminProcedure
     .input(

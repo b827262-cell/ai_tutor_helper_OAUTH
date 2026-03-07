@@ -7125,7 +7125,7 @@ export async function getKnowledgeChunksByCategoryId(
  * 直接從 knowledgeChunks 表中獲取所有不同的 category 值
  * 優先顯示管理員（owner）上傳的知識庫，若當前用戶不是管理員則合併顯示
  */
-export async function getKnowledgeCategoriesWithDocuments(userId: number) {
+export async function getKnowledgeCategoriesWithDocuments(userId: number, excludeLearningMaterial: boolean = false) {
   const database = await getDb();
   
   // 獲取所有分類資料（從 pdfCategories 表）——用 Drizzle sql template 執行原始查詢避免 ENUM 解析問題
@@ -7190,7 +7190,8 @@ export async function getKnowledgeCategoriesWithDocuments(userId: number) {
   let chunks: Array<{category: string|null, uploadBatchId: string|null, createdAt: Date}> = [];
   try {
     const idList = queryUserIds.join(',');
-    const chunkRows = await database.execute(sql.raw(`SELECT category, uploadBatchId, createdAt FROM knowledge_chunks WHERE userId IN (${idList}) ORDER BY createdAt DESC`));
+    const excludeClause = excludeLearningMaterial ? ` AND (documentType IS NULL OR documentType != 'learning_material')` : '';
+    const chunkRows = await database.execute(sql.raw(`SELECT category, uploadBatchId, createdAt FROM knowledge_chunks WHERE userId IN (${idList})${excludeClause} ORDER BY createdAt DESC`));
     chunks = (chunkRows[0] as any[]) as typeof chunks;
     console.log('[getKnowledgeCategoriesWithDocuments] chunks found:', chunks.length);
   } catch (e) {
