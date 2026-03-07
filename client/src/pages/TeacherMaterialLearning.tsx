@@ -1,59 +1,43 @@
 import { useState, useMemo } from "react";
 import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
+import { useAuth } from "@/_core/hooks/useAuth";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { BookOpen, GraduationCap, FileText, ArrowRight, Loader2, Search, Filter, Clock, ChevronRight } from "lucide-react";
-
+import { Badge } from "@/components/ui/badge";
+import { BookOpen, GraduationCap, ArrowRight, Loader2, Search, Clock, ChevronRight, Lock, BookMarked } from "lucide-react";
 
 export default function TeacherMaterialLearning() {
   const [, setLocation] = useLocation();
-  
-  const [selectedTeacherId, setSelectedTeacherId] = useState<number | null>(null);
+  const { user } = useAuth();
   const [searchKeyword, setSearchKeyword] = useState("");
-  const [selectedSubjectId, setSelectedSubjectId] = useState<number | null>(null);
 
-  // 獲取所有老師和類科
-  const { data: teachers, isLoading: teachersLoading } = trpc.lectureTeachers.list.useQuery();
-  const { data: subjects, isLoading: subjectsLoading } = trpc.subjects.list.useQuery();
-  // 獲取近期學習記錄
+  // 取得學生已購課的課程清單
+  const { data: myEnrollments, isLoading: enrollLoading } = trpc.lectureCourses.getMyEnrollments.useQuery();
+  // 取得近期學習記錄
   const { data: recentTeachers } = trpc.materialConversations.getRecentTeachers.useQuery({ limit: 3 });
+  // 取得所有老師（用於顯示老師名稱）
+  const { data: teachers } = trpc.lectureTeachers.list.useQuery();
 
-  // 篩選老師列表
-  const filteredTeachers = useMemo(() => {
-    if (!teachers) return [];
-    
-    let filtered = teachers;
-    
-    // 根據類科篩選
-    if (selectedSubjectId) {
-      filtered = filtered.filter(teacher => 
-        teacher.subjects?.some(subject => subject.id === selectedSubjectId)
-      );
-    }
-    
-    // 根據搜尋關鍵字篩選
-    if (searchKeyword.trim()) {
-      const keyword = searchKeyword.toLowerCase();
-      filtered = filtered.filter(teacher => 
-        teacher.name.toLowerCase().includes(keyword) ||
-        teacher.description?.toLowerCase().includes(keyword)
-      );
-    }
-    
-    return filtered;
-  }, [teachers, selectedSubjectId, searchKeyword]);
+  // 篩選課程
+  const filteredCourses = useMemo(() => {
+    if (!myEnrollments) return [];
+    if (!searchKeyword.trim()) return myEnrollments;
+    const keyword = searchKeyword.toLowerCase();
+    return myEnrollments.filter(c =>
+      c.courseName.toLowerCase().includes(keyword) ||
+      c.teacherName?.toLowerCase().includes(keyword) ||
+      c.subjectName?.toLowerCase().includes(keyword)
+    );
+  }, [myEnrollments, searchKeyword]);
 
-  const handleEnterLearningZone = () => {
-    if (!selectedTeacherId) {
-      alert("請選擇老師後再進入學習專區");
-      return;
-    }
+  const handleEnterCourse = (courseId: number, teacherId: number) => {
+    setLocation(`/teacher-learning-zone/${teacherId}?courseId=${courseId}`);
+  };
 
-    // 跳轉到學習專區頁面
-    setLocation(`/teacher-learning-zone/${selectedTeacherId}`);
+  const handleEnterTeacher = (teacherId: number) => {
+    setLocation(`/teacher-learning-zone/${teacherId}`);
   };
 
   return (
@@ -64,7 +48,7 @@ export default function TeacherMaterialLearning() {
           教材學習專區
         </h1>
         <p className="text-muted-foreground">
-          選擇老師和教材，開始對話式學習之旅
+          選擇已購課的課程，開始對話式學習之旅
         </p>
       </div>
 
@@ -80,7 +64,7 @@ export default function TeacherMaterialLearning() {
             {recentTeachers.map((item) => (
               <button
                 key={item.teacherId}
-                onClick={() => setLocation(`/teacher-learning-zone/${item.teacherId}`)}
+                onClick={() => handleEnterTeacher(item.teacherId)}
                 className="flex items-center gap-3 p-4 bg-white border-2 border-orange-100 hover:border-orange-400 hover:bg-orange-50 rounded-xl transition-all text-left group shadow-sm"
               >
                 <div className="flex-shrink-0 w-10 h-10 bg-orange-100 rounded-full flex items-center justify-center">
@@ -99,136 +83,110 @@ export default function TeacherMaterialLearning() {
         </div>
       )}
 
+      {/* 已購課課程清單 */}
       <Card>
         <CardHeader>
-          <CardTitle>選擇學習教材</CardTitle>
+          <CardTitle className="flex items-center gap-2">
+            <BookMarked className="h-5 w-5 text-blue-600" />
+            我的課程
+          </CardTitle>
           <CardDescription>
-            請依序選擇老師、類科和教材，系統將根據該老師的講義內容為您解答問題
+            以下是您已購課的課程，點擊即可進入學習
           </CardDescription>
         </CardHeader>
-        <CardContent className="space-y-6">
-          {/* 篩選區域 */}
-          <div className="space-y-4 p-4 bg-gray-50 rounded-lg border">
-            <div className="flex items-center gap-2 text-sm font-medium text-gray-700">
-              <Filter className="h-4 w-4" />
-              篩選老師
+        <CardContent className="space-y-4">
+          {/* 搜尋框 */}
+          {(myEnrollments?.length ?? 0) > 3 && (
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
+              <Input
+                type="text"
+                placeholder="搜尋課程名稱、老師或類科..."
+                value={searchKeyword}
+                onChange={(e) => setSearchKeyword(e.target.value)}
+                className="pl-10"
+              />
             </div>
-            
-            {/* 類科篩選 */}
-            <div className="space-y-2">
-              <label className="text-sm text-gray-600">依類科篩選（可選）</label>
-              <Select
-                value={selectedSubjectId?.toString() || "all"}
-                onValueChange={(value) => setSelectedSubjectId(value === "all" ? null : parseInt(value))}
-                disabled={subjectsLoading}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="所有類科" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">所有類科</SelectItem>
-                  {subjects?.map((subject) => (
-                    <SelectItem key={subject.id} value={subject.id.toString()}>
-                      {subject.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            
-            {/* 搜尋框 */}
-            <div className="space-y-2">
-              <label className="text-sm text-gray-600">搜尋老師名稱（可選）</label>
-              <div className="relative">
-                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
-                <Input
-                  type="text"
-                  placeholder="輸入老師名稱..."
-                  value={searchKeyword}
-                  onChange={(e) => setSearchKeyword(e.target.value)}
-                  className="pl-10"
-                />
-              </div>
-            </div>
-            
-            {/* 篩選結果提示 */}
-            <div className="text-xs text-gray-500">
-              找到 {filteredTeachers.length} 位老師
-            </div>
-          </div>
+          )}
 
-          {/* 步驟 1: 選擇老師 */}
-          <div className="space-y-2">
-            <label className="text-sm font-medium flex items-center gap-2">
-              <span className="flex items-center justify-center w-6 h-6 rounded-full bg-blue-600 text-white text-xs">1</span>
-              選擇老師
-            </label>
-            <Select
-              value={selectedTeacherId?.toString() || ""}
-              onValueChange={(value) => setSelectedTeacherId(parseInt(value))}
-              disabled={teachersLoading || filteredTeachers.length === 0}
-            >
-              <SelectTrigger>
-                <SelectValue placeholder={
-                  teachersLoading ? "載入中..." : 
-                  filteredTeachers.length === 0 ? "沒有符合條件的老師" : 
-                  "請選擇老師"
-                } />
-              </SelectTrigger>
-              <SelectContent>
-                {filteredTeachers.map((teacher) => (
-                  <SelectItem key={teacher.id} value={teacher.id.toString()}>
-                    <div className="flex items-center gap-2">
-                      <BookOpen className="h-4 w-4" />
-                      {teacher.name}
-                      {teacher.description && (
-                        <span className="text-xs text-muted-foreground">- {teacher.description}</span>
+          {enrollLoading ? (
+            <div className="flex items-center justify-center py-12">
+              <Loader2 className="h-8 w-8 animate-spin text-blue-500" />
+              <span className="ml-2 text-muted-foreground">載入課程中...</span>
+            </div>
+          ) : filteredCourses.length === 0 ? (
+            <div className="text-center py-12">
+              <Lock className="h-12 w-12 text-gray-300 mx-auto mb-4" />
+              <p className="text-lg font-medium text-gray-500">
+                {myEnrollments?.length === 0 ? '尚未購課' : '找不到符合的課程'}
+              </p>
+              <p className="text-sm text-muted-foreground mt-2">
+                {myEnrollments?.length === 0
+                  ? '請聯繫管理員開通課程權限'
+                  : '請嘗試其他搜尋關鍵字'}
+              </p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {filteredCourses.map((course) => (
+                <button
+                  key={course.courseId}
+                  onClick={() => handleEnterCourse(course.courseId, course.lectureTeacherId)}
+                  className="flex flex-col gap-2 p-5 bg-white border-2 border-blue-100 hover:border-blue-400 hover:bg-blue-50 rounded-xl transition-all text-left group shadow-sm"
+                >
+                  <div className="flex items-start justify-between">
+                    <div className="flex-1 min-w-0">
+                      <p className="font-semibold text-gray-900 truncate text-base">{course.courseName}</p>
+                      {course.description && (
+                        <p className="text-xs text-muted-foreground mt-1 line-clamp-2">{course.description}</p>
                       )}
                     </div>
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          {/* 進入學習專區按鈕 */}
-          <div className="pt-4">
-            <Button
-              onClick={handleEnterLearningZone}
-              disabled={!selectedTeacherId}
-              className="w-full"
-              size="lg"
-            >
-              {teachersLoading ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                  載入中...
-                </>
-              ) : (
-                <>
-                  進入學習專區
-                  <ArrowRight className="ml-2 h-4 w-4" />
-                </>
-              )}
-            </Button>
-          </div>
-
-          {/* 提示訊息 */}
-          {selectedTeacherId && (
-            <div className="p-4 bg-blue-50 border border-blue-200 rounded-lg">
-              <p className="text-sm text-blue-800">
-                <strong>提示：</strong>進入學習專區後，您可以：
-              </p>
-              <ul className="text-sm text-blue-700 mt-2 space-y-1 list-disc list-inside">
-                <li>瀏覽該老師的所有教材和書籍</li>
-                <li>選擇單一教材或全部學習</li>
-                <li>與 AI 對話，根據教材內容提問</li>
-                <li>查看常見問題，快速學習</li>
-              </ul>
+                    <ChevronRight className="h-5 w-5 text-blue-400 group-hover:translate-x-1 transition-transform flex-shrink-0 mt-0.5" />
+                  </div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    {course.teacherName && (
+                      <Badge variant="secondary" className="text-xs">
+                        <BookOpen className="h-3 w-3 mr-1" />
+                        {course.teacherName}
+                      </Badge>
+                    )}
+                    {course.subjectName && (
+                      <Badge variant="outline" className="text-xs">
+                        {course.subjectName}
+                      </Badge>
+                    )}
+                  </div>
+                </button>
+              ))}
             </div>
           )}
         </CardContent>
       </Card>
+
+      {/* 提示：管理員可直接選老師 */}
+      {user?.role === 'admin' && teachers && teachers.length > 0 && (
+        <Card className="mt-6 border-amber-200 bg-amber-50">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-sm text-amber-800">管理員快速入口</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="flex flex-wrap gap-2">
+              {teachers.map((t: any) => (
+                <Button
+                  key={t.id}
+                  size="sm"
+                  variant="outline"
+                  className="border-amber-300 text-amber-800 hover:bg-amber-100"
+                  onClick={() => handleEnterTeacher(t.id)}
+                >
+                  {t.name}
+                  <ArrowRight className="ml-1 h-3 w-3" />
+                </Button>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }

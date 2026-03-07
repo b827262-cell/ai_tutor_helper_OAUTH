@@ -1,5 +1,5 @@
-import React, { useState, useEffect, useRef } from "react";
-import { useRoute, Link } from "wouter";
+import React, { useState, useEffect, useRef, useMemo } from "react";
+import { useRoute, Link, useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -179,6 +179,13 @@ type ChatMessage = {
 export default function TeacherLearningZone() {
   const [, params] = useRoute("/teacher-learning-zone/:teacherId");
   const teacherId = params?.teacherId ? parseInt(params.teacherId) : null;
+  const [location] = useLocation();
+  // 解析 URL query string 中的 courseId
+  const courseId = useMemo(() => {
+    const search = window.location.search;
+    const match = search.match(/[?&]courseId=(\d+)/);
+    return match ? parseInt(match[1]) : null;
+  }, [location]);
 
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedMaterialIds, setSelectedMaterialIds] = useState<number[]>([]);
@@ -324,7 +331,7 @@ export default function TeacherLearningZone() {
   );
 
   const { data: materials } = trpc.teacherMaterials.list.useQuery(
-    { teacherId: teacherId! },
+    courseId ? { teacherId: teacherId!, courseId } : { teacherId: teacherId! },
     { enabled: !!teacherId }
   );
 
@@ -806,6 +813,9 @@ export default function TeacherLearningZone() {
   }
 
   const subjectName = teacher.subjects?.[0]?.name || "課程";
+  // 從已購課課程中找到課程名稱
+  const { data: myEnrollments } = trpc.lectureCourses.getMyEnrollments.useQuery();
+  const currentCourseName = courseId ? myEnrollments?.find(e => e.courseId === courseId)?.courseName : null;
 
   return (
     <div className="min-h-screen flex flex-col bg-gray-50">
@@ -814,7 +824,7 @@ export default function TeacherLearningZone() {
         <div className="flex items-center justify-between">
           <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2">
             <BookOpen className="h-6 w-6 text-blue-600" />
-            {subjectName}({teacher.name}) - 學習專區
+            {currentCourseName ? currentCourseName : `${subjectName}(${teacher.name})`} - 學習專區
           </h1>
           <Link href="/teacher-material-learning">
             <Button variant="outline" size="sm" className="flex items-center gap-2">

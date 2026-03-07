@@ -1131,7 +1131,20 @@ function MaterialsTab() {
                 onChange={(e) => setTranscriptInput(e.target.value)}
                 className="min-h-[150px] font-mono text-xs"
               />
-              <div className="flex justify-end mt-2">
+              <div className="flex justify-between mt-2">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="text-red-500 hover:text-red-700 hover:bg-red-50"
+                  onClick={() => {
+                    if (confirm('確定要清空逐字稿？此操作不可復原。')) {
+                      setTranscriptInput('');
+                    }
+                  }}
+                  disabled={!transcriptInput}
+                >
+                  清空逐字稿
+                </Button>
                 <Button
                   size="sm"
                   variant="outline"
@@ -1383,9 +1396,13 @@ function TranscriptReviewTab() {
 function CoursesTab() {
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [isAssignOpen, setIsAssignOpen] = useState(false);
+  const [isEnrollOpen, setIsEnrollOpen] = useState(false);
   const [selectedCourse, setSelectedCourse] = useState<any>(null);
   const [newCourse, setNewCourse] = useState({ name: '', description: '', lectureTeacherId: 0, subjectId: 0 });
   const [selectedMaterialIds, setSelectedMaterialIds] = useState<number[]>([]);
+  const [userSearch, setUserSearch] = useState('');
+  const [enrollNote, setEnrollNote] = useState('');
+  const [selectedUserId, setSelectedUserId] = useState<number | null>(null);
 
   const { data: courses = [], refetch: refetchCourses } = trpc.lectureCourses.list.useQuery();
   const { data: teachers = [] } = trpc.lectureTeachers.list.useQuery();
@@ -1393,6 +1410,14 @@ function CoursesTab() {
   const { data: courseMatData, refetch: refetchMaterials } = trpc.lectureCourses.getMaterialsForCourse.useQuery(
     { courseId: selectedCourse?.id ?? 0 },
     { enabled: !!selectedCourse && isAssignOpen }
+  );
+  const { data: enrollments = [], refetch: refetchEnrollments } = trpc.lectureCourses.getEnrollments.useQuery(
+    { courseId: selectedCourse?.id ?? 0 },
+    { enabled: !!selectedCourse && isEnrollOpen }
+  );
+  const { data: userList = [] } = trpc.lectureCourses.listUsers.useQuery(
+    { search: userSearch },
+    { enabled: isEnrollOpen && userSearch.length >= 1 }
   );
 
   const createMutation = trpc.lectureCourses.create.useMutation({
@@ -1407,6 +1432,14 @@ function CoursesTab() {
     onSuccess: () => { toast.success('分配成功'); setIsAssignOpen(false); refetchCourses(); },
     onError: (e) => toast.error(e.message),
   });
+  const addEnrollMutation = trpc.lectureCourses.addEnrollment.useMutation({
+    onSuccess: () => { toast.success('購課登錄成功'); setSelectedUserId(null); setEnrollNote(''); setUserSearch(''); refetchEnrollments(); },
+    onError: (e) => toast.error(e.message),
+  });
+  const removeEnrollMutation = trpc.lectureCourses.removeEnrollment.useMutation({
+    onSuccess: () => { toast.success('已移除購課'); refetchEnrollments(); },
+    onError: (e) => toast.error(e.message),
+  });
 
   // 當 courseMatData 載入後，初始化已選取的講義
   useEffect(() => {
@@ -1419,6 +1452,14 @@ function CoursesTab() {
     setSelectedCourse(course);
     setSelectedMaterialIds([]);
     setIsAssignOpen(true);
+  };
+
+  const handleOpenEnroll = (course: any) => {
+    setSelectedCourse(course);
+    setSelectedUserId(null);
+    setEnrollNote('');
+    setUserSearch('');
+    setIsEnrollOpen(true);
   };
 
   const toggleMaterial = (id: number) => {
@@ -1469,9 +1510,12 @@ function CoursesTab() {
                       <TableCell>{subject?.name ?? '-'}</TableCell>
                       <TableCell className="text-muted-foreground text-sm">{course.description ?? '-'}</TableCell>
                       <TableCell>
-                        <div className="flex gap-2">
+                        <div className="flex gap-2 flex-wrap">
                           <Button size="sm" variant="outline" onClick={() => handleOpenAssign(course)}>
                             分配講義
+                          </Button>
+                          <Button size="sm" variant="outline" className="text-blue-600 border-blue-300 hover:bg-blue-50" onClick={() => handleOpenEnroll(course)}>
+                            購課管理
                           </Button>
                           <Button size="sm" variant="ghost" className="text-red-500 hover:text-red-700"
                             onClick={() => { if (confirm(`確定刪除課程「${course.name}」？`)) deleteMutation.mutate({ id: course.id }); }}>
@@ -1571,6 +1615,110 @@ function CoursesTab() {
               onClick={() => assignMutation.mutate({ courseId: selectedCourse?.id, materialIds: selectedMaterialIds })}>
               {assignMutation.isPending ? '儲存中...' : `儲存（已選 ${selectedMaterialIds.length} 筆）`}
             </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 購課管理 Dialog */}
+      <Dialog open={isEnrollOpen} onOpenChange={setIsEnrollOpen}>
+        <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>購課管理 — {selectedCourse?.name}</DialogTitle>
+            <DialogDescription>管理此課程的購課學生名單</DialogDescription>
+          </DialogHeader>
+
+          {/* 新增購課區塊 */}
+          <div className="border rounded-md p-3 space-y-3 bg-blue-50">
+            <p className="text-sm font-medium text-blue-800">新增購課學生</p>
+            <div className="flex gap-2">
+              <Input
+                placeholder="搜尋學生姓名或 Email..."
+                value={userSearch}
+                onChange={e => setUserSearch(e.target.value)}
+                className="flex-1"
+              />
+            </div>
+            {userSearch.length >= 1 && userList.length > 0 && (
+              <div className="border rounded bg-white shadow-sm max-h-40 overflow-y-auto">
+                {userList.map((u: any) => (
+                  <button
+                    key={u.id}
+                    className={`w-full text-left px-3 py-2 text-sm hover:bg-accent flex items-center justify-between ${
+                      selectedUserId === u.id ? 'bg-blue-100 font-medium' : ''
+                    }`}
+                    onClick={() => setSelectedUserId(u.id)}
+                  >
+                    <span>{u.name}</span>
+                    <span className="text-muted-foreground text-xs">{u.email}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+            {userSearch.length >= 1 && userList.length === 0 && (
+              <p className="text-xs text-muted-foreground">找不到符合的學生</p>
+            )}
+            {selectedUserId && (
+              <div className="flex gap-2 items-center">
+                <Input
+                  placeholder="備註（選填，如：購課日期、訂單號）"
+                  value={enrollNote}
+                  onChange={e => setEnrollNote(e.target.value)}
+                  className="flex-1"
+                />
+                <Button
+                  size="sm"
+                  disabled={addEnrollMutation.isPending}
+                  onClick={() => addEnrollMutation.mutate({ courseId: selectedCourse?.id, userId: selectedUserId, note: enrollNote })}
+                >
+                  {addEnrollMutation.isPending ? '登錄中...' : '登錄購課'}
+                </Button>
+              </div>
+            )}
+          </div>
+
+          {/* 已購課學生清單 */}
+          <div>
+            <p className="text-sm font-medium mb-2">已購課學生（{enrollments.length} 人）</p>
+            {enrollments.length === 0 ? (
+              <p className="text-sm text-muted-foreground py-4 text-center">尚無購課學生</p>
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>學生姓名</TableHead>
+                    <TableHead>Email</TableHead>
+                    <TableHead>備註</TableHead>
+                    <TableHead>登錄時間</TableHead>
+                    <TableHead>操作</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {enrollments.map((e: any) => (
+                    <TableRow key={e.id}>
+                      <TableCell>{e.userName ?? `用戶 #${e.userId}`}</TableCell>
+                      <TableCell className="text-muted-foreground text-xs">{e.userEmail ?? '-'}</TableCell>
+                      <TableCell className="text-muted-foreground text-xs">{e.note ?? '-'}</TableCell>
+                      <TableCell className="text-muted-foreground text-xs">{e.createdAt ? new Date(e.createdAt).toLocaleDateString('zh-TW') : '-'}</TableCell>
+                      <TableCell>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="text-red-500 hover:text-red-700"
+                          disabled={removeEnrollMutation.isPending}
+                          onClick={() => { if (confirm(`確定移除「${e.userName}」的購課權限？`)) removeEnrollMutation.mutate({ enrollmentId: e.id }); }}
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsEnrollOpen(false)}>關閉</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

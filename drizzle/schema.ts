@@ -1685,6 +1685,7 @@ export const teacherMaterials = mysqlTable("teacher_materials", {
 	transcript: longtext('transcript'), // Whisper 辨識逐字稿（[00:01:23] 格式）
 	transcriptStatus: mysqlEnum('transcript_status', ['none', 'processing', 'done', 'error']).default('none').notNull(), // 辨識狀態
 	transcriptProgress: varchar('transcript_progress', { length: 100 }), // 辨識進度，如 '2/6'
+	transcriptStartedAt: bigint('transcript_started_at', { mode: 'number' }), // 辨識開始時間（Unix ms），用於進時保護
 	videoSummary: longtext('video_summary'), // AI 生成的摘要 JSON
 	createdAt: timestamp('created_at', { mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
 	updatedAt: timestamp('updated_at', { mode: 'string' }).defaultNow().onUpdateNow().notNull(),
@@ -1785,6 +1786,25 @@ export const lectureCourses = mysqlTable("lecture_courses", {
 ]);
 export type LectureCourse = typeof lectureCourses.$inferSelect;
 export type InsertLectureCourse = typeof lectureCourses.$inferInsert;
+
+// ==================== 課程購課權限 ====================
+export const courseEnrollments = mysqlTable("course_enrollments", {
+	id: int().autoincrement().primaryKey(),
+	userId: int('user_id').notNull(),           // 學生用戶 ID
+	courseId: int('course_id').notNull(),       // 課程 ID
+	enrolledBy: int('enrolled_by'),             // 登錄者（管理員）ID
+	note: varchar('note', { length: 255 }),     // 備註（如：購課日期、訂單號等）
+	isActive: tinyint('is_active').default(1).notNull(), // 1=有效 0=已停用
+	createdAt: timestamp('created_at', { mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
+	updatedAt: timestamp('updated_at', { mode: 'string' }).defaultNow().onUpdateNow().notNull(),
+},
+(table) => [
+	index("ce_userId_idx").on(table.userId),
+	index("ce_courseId_idx").on(table.courseId),
+	index("ce_userId_courseId_idx").on(table.userId, table.courseId),
+]);
+export type CourseEnrollment = typeof courseEnrollments.$inferSelect;
+export type InsertCourseEnrollment = typeof courseEnrollments.$inferInsert;
 export type MaterialContent = typeof materialContents.$inferSelect;
 export type InsertMaterialContent = typeof materialContents.$inferInsert;
 export type SavedAnswer = typeof savedAnswers.$inferSelect;

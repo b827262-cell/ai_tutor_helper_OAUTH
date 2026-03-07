@@ -11,7 +11,8 @@ import {
   materialConversations,
   qaCache,
   savedAnswers,
-  lectureCourses
+  lectureCourses,
+  courseEnrollments
 } from "../../drizzle/schema";
 import { eq, and, or, asc, desc, like, inArray, sql } from "drizzle-orm";
 import { cleanContent, parseChapters, extractSummary } from "../utils/textParser";
@@ -65,6 +66,119 @@ export const lectureCourseRouter = router({
         await db.execute(sql`UPDATE teacher_materials SET course_id = ${input.courseId} WHERE id IN (${sql.raw(input.materialIds.join(','))})`);
       }
       return { success: true };
+    }),
+
+  // ==================== 課程購課權限管理 ====================
+  // 取得課程已購課學生清單
+  getEnrollments: protectedProcedure
+    .input(z.object({ courseId: z.number() }))
+    .query(async ({ ctx, input }) => {
+      if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
+      const db = await getDb();
+      if (!db) return [];
+      const rows = await db.execute(sql`
+        SELECT ce.id, ce.user_id, ce.course_id, ce.enrolled_by, ce.note, ce.is_active, ce.created_at,
+               u.name as user_name, u.email as user_email
+        FROM course_enrollments ce
+        LEFT JOIN users u ON u.id = ce.user_id
+        WHERE ce.course_id = ${input.courseId}
+        ORDER BY ce.created_at DESC
+      `);
+      return (rows[0] as any[]).map((r: any) => ({
+        id: r.id,
+        userId: r.user_id,
+        courseId: r.course_id,
+        enrolledBy: r.enrolled_by,
+        note: r.note,
+        isActive: r.is_active,
+        createdAt: r.created_at,
+        userName: r.user_name,
+        userEmail: r.user_email,
+      }));
+    }),
+
+  // 新增課程購課
+  addEnrollment: protectedProcedure
+    .input(z.object({ courseId: z.number(), userId: z.number(), note: z.string().optional() }))
+    .mutation(async ({ ctx, input }) => {
+      if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      // 檢查是否已存在
+      const existing = await db.select().from(courseEnrollments)
+        .where(and(eq(courseEnrollments.userId, input.userId), eq(courseEnrollments.courseId, input.courseId)))
+        .limit(1);
+      if (existing.length > 0) {
+        // 若已存在但停用，重新啟用
+        if (!existing[0].isActive) {
+          await db.update(courseEnrollments)
+            .set({ isActive: 1, note: input.note || null, enrolledBy: ctx.user.id, updatedAt: new Date().toISOString() })
+            .where(eq(courseEnrollments.id, existing[0].id));
+          return { success: true, action: 'reactivated' };
+        }
+        throw new TRPCError({ code: 'CONFLICT', message: '該學生已經購課此課程' });
+      }
+      await db.insert(courseEnrollments).values({
+        userId: input.userId,
+        courseId: input.courseId,
+        enrolledBy: ctx.user.id,
+        note: input.note || null,
+        isActive: 1,
+      });
+      return { success: true, action: 'created' };
+    }),
+
+  // 移除課程購課
+  removeEnrollment: protectedProcedure
+    .input(z.object({ enrollmentId: z.number() }))
+    .mutation(async ({ ctx, input }) => {
+      if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      await db.delete(courseEnrollments).where(eq(courseEnrollments.id, input.enrollmentId));
+      return { success: true };
+    }),
+
+  // 查詢某學生已購課的課程清單
+  getMyEnrollments: protectedProcedure
+    .query(async ({ ctx }) => {
+      const db = await getDb();
+      if (!db) return [];
+      const rows = await db.execute(sql`
+        SELECT ce.course_id, lc.name as course_name, lc.description, lc.lecture_teacher_id, lc.subject_id,
+               lt.name as teacher_name, s.name as subject_name
+        FROM course_enrollments ce
+        JOIN lecture_courses lc ON lc.id = ce.course_id
+        LEFT JOIN lecture_teachers lt ON lt.id = lc.lecture_teacher_id
+        LEFT JOIN subjects s ON s.id = lc.subject_id
+        WHERE ce.user_id = ${ctx.user.id} AND ce.is_active = 1 AND lc.is_active = 1
+        ORDER BY lc.sort_order ASC, lc.created_at ASC
+      `);
+      return (rows[0] as any[]).map((r: any) => ({
+        courseId: r.course_id,
+        courseName: r.course_name,
+        description: r.description,
+        lectureTeacherId: r.lecture_teacher_id,
+        subjectId: r.subject_id,
+        teacherName: r.teacher_name,
+        subjectName: r.subject_name,
+      }));
+    }),
+
+  // 查詢所有用戶（管理員用，用於新增購課時搜尋學生）
+  listUsers: protectedProcedure
+    .input(z.object({ search: z.string().optional() }))
+    .query(async ({ ctx, input }) => {
+      if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
+      const db = await getDb();
+      if (!db) return [];
+      const searchTerm = input.search ? `%${input.search}%` : '%';
+      const rows = await db.execute(sql`
+        SELECT id, name, email FROM users
+        WHERE (name LIKE ${searchTerm} OR email LIKE ${searchTerm})
+        ORDER BY name ASC LIMIT 50
+      `);
+      return (rows[0] as any[]).map((r: any) => ({ id: r.id, name: r.name, email: r.email }));
     }),
 
   // 取得課程可分配的講義（只顯示同老師同類科）
@@ -354,6 +468,7 @@ export const teacherMaterialRouter = router({
       teacherId: z.number().optional(),
       subjectId: z.number().optional(),
       isActive: z.number().optional(),
+      courseId: z.number().optional(), // 限定某課程的講義
     }).optional())
     .query(async ({ input }) => {
       const db = await getDb();
@@ -392,6 +507,9 @@ export const teacherMaterialRouter = router({
       }
       if (input?.isActive !== undefined) {
         filtered = filtered.filter(m => m.isActive === input.isActive);
+      }
+      if (input?.courseId) {
+        filtered = filtered.filter(m => m.courseId === input.courseId);
       }
 
       // 智慧排序：先依類科名稱，再依標題中的章節編號（自然排序）
@@ -823,12 +941,24 @@ export const teacherMaterialRouter = router({
           transcript: teacherMaterials.transcript,
           transcriptStatus: teacherMaterials.transcriptStatus,
           transcriptProgress: teacherMaterials.transcriptProgress,
+          transcriptStartedAt: teacherMaterials.transcriptStartedAt,
           videoSummary: teacherMaterials.videoSummary,
         })
         .from(teacherMaterials)
         .where(eq(teacherMaterials.id, input.id))
         .limit(1);
       if (!material) throw new TRPCError({ code: 'NOT_FOUND', message: '講義不存在' });
+      // 進時保護：辨識超過 30 分鐘自動重置為 error
+      const TIMEOUT_MS = 30 * 60 * 1000;
+      if (material.transcriptStatus === 'processing' && material.transcriptStartedAt) {
+        const elapsed = Date.now() - material.transcriptStartedAt;
+        if (elapsed > TIMEOUT_MS) {
+          await db.update(teacherMaterials)
+            .set({ transcriptStatus: 'error', transcriptProgress: '辨識逾時（30 分鐘），請重新嘗試' })
+            .where(eq(teacherMaterials.id, input.id));
+          return { ...material, transcriptStatus: 'error' as const, transcriptProgress: '辨識逾時（30 分鐘），請重新嘗試' };
+        }
+      }
       return material;
     }),
 
@@ -853,7 +983,7 @@ export const teacherMaterialRouter = router({
       
       // 標記為處理中
       await db.update(teacherMaterials)
-        .set({ transcriptStatus: 'processing', transcriptProgress: '準備中...' })
+        .set({ transcriptStatus: 'processing', transcriptProgress: '準備中...', transcriptStartedAt: Date.now() })
         .where(eq(teacherMaterials.id, input.id));
       
       // 異步處理：不阻塞回應
@@ -999,7 +1129,7 @@ export const teacherMaterialRouter = router({
       
       // 標記為處理中
       await db.update(teacherMaterials)
-        .set({ transcriptStatus: 'processing', transcriptProgress: '準備辨識...' })
+        .set({ transcriptStatus: 'processing', transcriptProgress: '準備辨識...', transcriptStartedAt: Date.now() })
         .where(eq(teacherMaterials.id, input.id));
       
       // 異步處理
@@ -1015,13 +1145,25 @@ export const teacherMaterialRouter = router({
         const sessionId = `upload_${input.id}_${Date.now()}`;
         
         try {
-          // 取得音訊總時長
+          // Step 1: 先下載音檔到本地（支援 M4A、MP3、WAV 等格式）
+          await db.update(teacherMaterials)
+            .set({ transcriptProgress: '下載音訊中...' })
+            .where(eq(teacherMaterials.id, input.id));
+          
+          const audioExt = (input.audioUrl.split('?')[0].split('.').pop() || 'mp3').toLowerCase();
+          const localAudioPath = path.join(tmpDir, `audio_${sessionId}.${audioExt}`);
+          execSync(
+            `curl -sL "${input.audioUrl}" -o "${localAudioPath}"`,
+            { timeout: 300000, stdio: 'pipe' }
+          );
+          
+          // Step 2: 讀取本地音檔長度
           await db.update(teacherMaterials)
             .set({ transcriptProgress: '分析音訊長度...' })
             .where(eq(teacherMaterials.id, input.id));
           
           const durationOutput = execSync(
-            `ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 "${input.audioUrl}"`,
+            `ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 "${localAudioPath}"`,
             { timeout: 60000, stdio: 'pipe' }
           ).toString().trim();
           const totalDuration = parseFloat(durationOutput) || 0;
@@ -1038,11 +1180,13 @@ export const teacherMaterialRouter = router({
             const startSec = i * SEGMENT_DURATION;
             const segPath = path.join(tmpDir, `seg_${sessionId}_${i}.mp3`);
             execSync(
-              `ffmpeg -y -ss ${startSec} -i "${input.audioUrl}" -t ${SEGMENT_DURATION} -acodec libmp3lame -q:a 7 -ar 16000 -ac 1 "${segPath}" 2>/dev/null`,
+              `ffmpeg -y -ss ${startSec} -i "${localAudioPath}" -t ${SEGMENT_DURATION} -acodec libmp3lame -q:a 7 -ar 16000 -ac 1 "${segPath}" 2>/dev/null`,
               { timeout: 180000, stdio: 'pipe' }
             );
             segmentPaths.push(segPath);
           }
+          // 清理原始下載檔案
+          try { fs.unlinkSync(localAudioPath); } catch {}
           
           const allLines: string[] = [];
           for (let i = 0; i < segmentPaths.length; i++) {
