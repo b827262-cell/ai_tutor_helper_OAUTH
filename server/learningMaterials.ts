@@ -954,6 +954,41 @@ export const learningMaterialsRouter = router({
 
       return results;
     }),
+
+  // AI 建議標題（讀取 PDF 內容後用 AI 建議標題）
+  suggestTitle: protectedProcedure
+    .input(z.object({ materialId: z.number() }))
+    .mutation(async ({ ctx, input }) => {
+      if (ctx.user.role !== "admin" && ctx.user.role !== "teacher") {
+        throw new TRPCError({ code: "FORBIDDEN", message: "無權限" });
+      }
+      const db = await getDb();
+      const [material] = await db.select().from(learningMaterials).where(eq(learningMaterials.id, input.materialId));
+      if (!material) throw new TRPCError({ code: "NOT_FOUND", message: "找不到資料" });
+
+      // 優先用已存的 fullText，否則下載 PDF 解析
+      let text = material.fullText || "";
+      if (!text && material.fileUrl) {
+        try {
+          const pdfRes = await fetch(material.fileUrl);
+          const buf = Buffer.from(await pdfRes.arrayBuffer());
+          const parsed = await parsePdf(buf);
+          text = parsed.text || "";
+        } catch (e) {
+          text = "";
+        }
+      }
+      const snippet = text.slice(0, 1500);
+
+      const llmRes = await invokeLLM({
+        messages: [
+          { role: "system", content: "你是一個文件標題建議助手，根據文件內容建議一個簡潔、精確的繁體中文標題（20字以內）。只回傳標題本身，不要加引號或其他說明。" },
+          { role: "user", content: `以下是文件內容（前段）：\n\n${snippet}\n\n請建議一個最合適的標題：` },
+        ],
+      });
+      const suggested = llmRes?.choices?.[0]?.message?.content?.trim() || "";
+      return { suggested };
+    }),
 });
 
 // ==================== 學習筆記管理 =====================
