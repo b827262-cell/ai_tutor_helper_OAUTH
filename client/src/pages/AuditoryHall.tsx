@@ -223,15 +223,16 @@ function PlaylistPlayer({
   };
 
   // 版面比例（左側AI摘要 : 中間影片 : 右側AI對話）
-  const layoutWidths = {
-    1: { left: "w-72", center: "flex-1", right: "w-[380px]" },
-    2: { left: "w-64", center: "flex-1", right: "w-[340px]" },
-    3: { left: "w-56", center: "flex-1", right: "w-[300px]" },
+  // 1 = 3:7 (左小右大影片), 2 = 1:1 (均等), 3 = 7:3 (左大右小影片)
+  const layoutStyles = {
+    1: { left: "20%", center: "50%", right: "30%" },  // 3:7 左側窄，影片+右側寬
+    2: { left: "25%", center: "40%", right: "35%" },  // 1:1 均等
+    3: { left: "30%", center: "35%", right: "35%" },  // 7:3 左側寬
   };
-  const widths = layoutWidths[layoutMode];
+  const widths = layoutStyles[layoutMode];
 
   return (
-    <div className="flex flex-col" style={{ height: "100vh" }}>
+    <div className="flex flex-col" style={{ height: "calc(100vh - 64px)" }}>
       {/* 頂部工具列 */}
       <div className="flex items-center gap-2 px-3 py-2 border-b bg-card shrink-0">
         <Button variant="ghost" size="sm" onClick={onBack} className="gap-1 shrink-0">
@@ -277,8 +278,8 @@ function PlaylistPlayer({
 
         {/* 左側：AI 摘要 / 字幕 */}
         {!leftCollapsed && (
-          <div className={`${widths.left} border-r bg-gray-50 flex flex-col shrink-0 transition-all duration-200`}
-            style={{ overflowY: "auto" }}>
+          <div className="border-r bg-gray-50 flex flex-col shrink-0 transition-all duration-200"
+            style={{ width: widths.left, overflowY: "auto" }}>
             {/* Tab 標題列 */}
             <div className="px-3 pt-3 pb-0 border-b bg-gray-50 shrink-0">
               <div className="flex items-center justify-between mb-2">
@@ -368,7 +369,7 @@ function PlaylistPlayer({
         )}
 
         {/* 中間：YouTube 播放器 */}
-        <div className={`${widths.center} flex flex-col border-r overflow-hidden`}>
+        <div className="flex flex-col border-r overflow-hidden" style={{ width: widths.center }}>
           {/* 影片區 */}
           <div className="flex-1 bg-black flex items-center justify-center min-h-0">
             {playlistId ? (
@@ -384,7 +385,7 @@ function PlaylistPlayer({
         </div>
 
         {/* 右側：AI 對話 */}
-        <div className={`${widths.right} flex flex-col overflow-hidden shrink-0`}>
+        <div className="flex flex-col overflow-hidden shrink-0" style={{ width: widths.right }}>
           {/* 標題列 */}
           <div className="px-3 py-2 border-b bg-card shrink-0">
             <div className="flex items-center gap-2">
