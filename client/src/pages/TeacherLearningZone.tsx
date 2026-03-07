@@ -184,17 +184,18 @@ function SummaryList({
 
   return (
     <div className="space-y-2">
-      <p className="text-xs text-gray-400 mb-2">點擊時間點可跳轉影片</p>
+      <p className="text-xs text-gray-400 mb-2">點擊「▶ 跳到此處」可跳轉影片時間點</p>
       {summaries.map((s: any, i: number) => {
         const isExpanded = expandedIdx === i;
         return (
           <div key={i} className="bg-white border rounded-lg p-2.5">
-            {/* 第一行：時間點 + 標題 + 展開按鈕 */}
+            {/* 第一行：跳轉按鈕 + 標題 + 展開按鈕 */}
             <div className="flex gap-2 items-start">
               <button
-                className="text-blue-500 text-xs font-mono shrink-0 hover:text-blue-700 underline pt-0.5"
+                className="text-blue-500 text-xs font-mono shrink-0 hover:text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded px-1.5 py-0.5 whitespace-nowrap"
+                title={`跳到影片 ${s.timestamp}`}
                 onClick={() => { seekToTime(timestampToSeconds(s.timestamp)); setShowVideoPanel(true); }}
-              >{s.timestamp}</button>
+              >▶ {s.timestamp}</button>
               <div className="flex-1 min-w-0">
                 <p className="text-xs font-semibold text-gray-800">{s.title}</p>
                 {/* 摘要內容：收合時顯示 2 行，展開時全顯示 */}
