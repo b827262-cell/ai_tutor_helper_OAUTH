@@ -20,6 +20,7 @@ import { transcribeAudio } from "./_core/voiceTranscription";
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
+import { execFile } from 'child_process';
 // ==================== 學習資料管理 ====================
 
 export const learningMaterialsRouter = router({
@@ -1633,7 +1634,6 @@ export const auditoryHallRouter = router({
             const segmentDuration = 600; // 10 分鐘
             const segmentPattern = path.join(tmpDir, 'segment_%03d.m4a');
             await new Promise<void>((resolve, reject) => {
-              const { execFile } = require('child_process');
               execFile('ffmpeg', [
                 '-i', audioPath,
                 '-f', 'segment',
