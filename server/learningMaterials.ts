@@ -1437,8 +1437,7 @@ export const auditoryHallRouter = router({
       // 自動生成縮圖 URL（使用播放清單第一支影片的縮圖）
       const thumbnailUrl = input.thumbnailUrl || `https://img.youtube.com/vi/${playlistId}/maxresdefault.jpg`;
       await db.execute(
-        `INSERT INTO auditory_playlists (title, description, youtube_playlist_id, youtube_playlist_url, thumbnail_url, category, sort_order, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        [input.title, input.description || null, playlistId, input.youtubePlaylistUrl, thumbnailUrl, input.category || null, input.sortOrder || 0, ctx.user.id]
+        sql`INSERT INTO auditory_playlists (title, description, youtube_playlist_id, youtube_playlist_url, thumbnail_url, category, sort_order, created_by) VALUES (${input.title}, ${input.description || null}, ${playlistId}, ${input.youtubePlaylistUrl}, ${thumbnailUrl}, ${input.category || null}, ${input.sortOrder || 0}, ${ctx.user.id})`
       );
       return { success: true };
     }),
@@ -1458,23 +1457,24 @@ export const auditoryHallRouter = router({
     .mutation(async ({ input, ctx }) => {
       if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
       const db = await getDb();
-      const updates: string[] = [];
-      const values: any[] = [];
-      if (input.title !== undefined) { updates.push('title = ?'); values.push(input.title); }
-      if (input.description !== undefined) { updates.push('description = ?'); values.push(input.description); }
+      // 建構動態 UPDATE 使用 sql 標籤語法
+      const parts: ReturnType<typeof sql>[] = [];
+      if (input.title !== undefined) parts.push(sql`title = ${input.title}`);
+      if (input.description !== undefined) parts.push(sql`description = ${input.description}`);
       if (input.youtubePlaylistUrl !== undefined) {
-        const url = new URL(input.youtubePlaylistUrl);
-        const playlistId = url.searchParams.get('list') || input.youtubePlaylistUrl.split('list=')[1]?.split('&')[0] || '';
-        updates.push('youtube_playlist_id = ?', 'youtube_playlist_url = ?');
-        values.push(playlistId, input.youtubePlaylistUrl);
+        const urlObj = new URL(input.youtubePlaylistUrl);
+        const playlistId = urlObj.searchParams.get('list') || input.youtubePlaylistUrl.split('list=')[1]?.split('&')[0] || '';
+        parts.push(sql`youtube_playlist_id = ${playlistId}`);
+        parts.push(sql`youtube_playlist_url = ${input.youtubePlaylistUrl}`);
       }
-      if (input.category !== undefined) { updates.push('category = ?'); values.push(input.category); }
-      if (input.thumbnailUrl !== undefined) { updates.push('thumbnail_url = ?'); values.push(input.thumbnailUrl); }
-      if (input.sortOrder !== undefined) { updates.push('sort_order = ?'); values.push(input.sortOrder); }
-      if (input.isActive !== undefined) { updates.push('is_active = ?'); values.push(input.isActive ? 1 : 0); }
-      if (updates.length === 0) return { success: true };
-      values.push(input.id);
-      await db.execute(`UPDATE auditory_playlists SET ${updates.join(', ')}, updated_at = NOW() WHERE id = ?`, values);
+      if (input.category !== undefined) parts.push(sql`category = ${input.category}`);
+      if (input.thumbnailUrl !== undefined) parts.push(sql`thumbnail_url = ${input.thumbnailUrl}`);
+      if (input.sortOrder !== undefined) parts.push(sql`sort_order = ${input.sortOrder}`);
+      if (input.isActive !== undefined) parts.push(sql`is_active = ${input.isActive ? 1 : 0}`);
+      if (parts.length === 0) return { success: true };
+      // 將所有 parts 用逗號連接
+      const setClauses = parts.reduce((acc, part, i) => i === 0 ? part : sql`${acc}, ${part}`);
+      await db.execute(sql`UPDATE auditory_playlists SET ${setClauses}, updated_at = NOW() WHERE id = ${input.id}`);
       return { success: true };
     }),
 
@@ -1484,7 +1484,7 @@ export const auditoryHallRouter = router({
     .mutation(async ({ input, ctx }) => {
       if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
       const db = await getDb();
-      await db.execute(`DELETE FROM auditory_playlists WHERE id = ?`, [input.id]);
+      await db.execute(sql`DELETE FROM auditory_playlists WHERE id = ${input.id}`);
       return { success: true };
     }),
 
@@ -1555,8 +1555,7 @@ export const auditoryHallRouter = router({
       }
 
       await db.execute(
-        `UPDATE auditory_playlists SET transcript_text = ?, ai_summary = ?, updated_at = NOW() WHERE id = ?`,
-        [transcriptText, aiSummary, input.playlistId]
+        sql`UPDATE auditory_playlists SET transcript_text = ${transcriptText}, ai_summary = ${aiSummary}, updated_at = NOW() WHERE id = ${input.playlistId}`
       );
       return { success: true, transcriptLength: transcriptText.length, summaryLength: aiSummary.length };
     }),
@@ -1567,8 +1566,7 @@ export const auditoryHallRouter = router({
     .query(async ({ input }) => {
       const db = await getDb();
       const [rows] = await db.execute(
-        `SELECT * FROM auditory_playlists WHERE id = ? AND is_active = 1`,
-        [input.id]
+        sql`SELECT * FROM auditory_playlists WHERE id = ${input.id} AND is_active = 1`
       );
       const list = (rows as any[]);
       if (!list.length) throw new TRPCError({ code: 'NOT_FOUND' });
