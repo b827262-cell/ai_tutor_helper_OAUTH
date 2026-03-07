@@ -2,8 +2,9 @@
  * 管理員試聽館管理頁面
  * 管理員可以新增、編輯、刪除播放清單
  * 支援上傳音檔（mp3/wav/m4a）或 SRT 字幕檔，自動生成 AI 摘要
+ * 縮圖支援：截圖貼上、拖放上傳、點擊選擇、自動從 YouTube 抓取
  */
-import { useState, useRef } from "react";
+import { useState, useRef, useCallback, useEffect } from "react";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,7 +14,8 @@ import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
 import {
   Plus, Edit, Trash2, Upload, Sparkles, Headphones,
-  Loader2, Music, FileText, CheckCircle2, ExternalLink
+  Loader2, Music, FileText, CheckCircle2, ExternalLink,
+  Image, X, RefreshCw, ClipboardPaste
 } from "lucide-react";
 
 type Playlist = {
@@ -30,6 +32,243 @@ type Playlist = {
   ai_summary?: string;
   created_at: string;
 };
+
+// ─── 縮圖上傳元件 ───────────────────────────────────────────────────────────
+interface ThumbnailUploaderProps {
+  value: string;
+  onChange: (url: string) => void;
+  youtubePlaylistUrl?: string;
+  uploadToS3: (params: { fileData: string; fileName: string; mimeType: string }) => Promise<{ url: string }>;
+}
+
+function ThumbnailUploader({ value, onChange, youtubePlaylistUrl, uploadToS3 }: ThumbnailUploaderProps) {
+  const [isDragging, setIsDragging] = useState(false);
+  const [isUploading, setIsUploading] = useState(false);
+  const [isFetching, setIsFetching] = useState(false);
+  const imgInputRef = useRef<HTMLInputElement>(null);
+  const dropZoneRef = useRef<HTMLDivElement>(null);
+
+  // 上傳圖片到 S3 並取得 URL
+  const uploadImage = useCallback(async (file: File) => {
+    if (!file.type.startsWith("image/")) {
+      toast.error("請選擇圖片檔案");
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      toast.error("圖片大小不能超過 5MB");
+      return;
+    }
+    setIsUploading(true);
+    try {
+      const base64 = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve((reader.result as string).split(",")[1]);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+      const ext = file.name.split(".").pop() || "jpg";
+      const { url } = await uploadToS3({
+        fileData: base64,
+        fileName: `thumbnail-${Date.now()}.${ext}`,
+        mimeType: file.type,
+      });
+      onChange(url);
+      toast.success("縮圖已上傳");
+    } catch (err) {
+      toast.error("縮圖上傳失敗");
+    } finally {
+      setIsUploading(false);
+    }
+  }, [uploadToS3, onChange]);
+
+  // 從剪貼簿貼上圖片（Ctrl+V）
+  const handlePaste = useCallback((e: ClipboardEvent) => {
+    const items = e.clipboardData?.items;
+    if (!items) return;
+    for (const item of Array.from(items)) {
+      if (item.type.startsWith("image/")) {
+        e.preventDefault();
+        const file = item.getAsFile();
+        if (file) uploadImage(file);
+        break;
+      }
+    }
+  }, [uploadImage]);
+
+  // 監聽全域貼上事件（當 dropzone 在 focus 時）
+  useEffect(() => {
+    const zone = dropZoneRef.current;
+    if (!zone) return;
+    zone.addEventListener("paste", handlePaste as EventListener);
+    return () => zone.removeEventListener("paste", handlePaste as EventListener);
+  }, [handlePaste]);
+
+  // 也監聽 document 的 paste（當對話框開啟時）
+  useEffect(() => {
+    document.addEventListener("paste", handlePaste as EventListener);
+    return () => document.removeEventListener("paste", handlePaste as EventListener);
+  }, [handlePaste]);
+
+  // 拖放處理
+  const handleDrop = useCallback((e: React.DragEvent) => {
+    e.preventDefault();
+    setIsDragging(false);
+    const file = e.dataTransfer.files[0];
+    if (file) uploadImage(file);
+  }, [uploadImage]);
+
+  // 自動從 YouTube 抓取縮圖
+  const fetchYoutubeThumbnail = async () => {
+    if (!youtubePlaylistUrl) {
+      toast.error("請先填入 YouTube 播放清單網址");
+      return;
+    }
+    setIsFetching(true);
+    try {
+      // 嘗試從 playlist URL 取得第一支影片 ID
+      // 方法1：直接用 playlist ID 構造 YouTube 縮圖 URL（試多種品質）
+      let playlistId = "";
+      try {
+        const urlObj = new URL(youtubePlaylistUrl);
+        playlistId = urlObj.searchParams.get("list") || "";
+      } catch {}
+
+      if (!playlistId) {
+        toast.error("無法解析 YouTube 播放清單 ID");
+        return;
+      }
+
+      // 嘗試用 YouTube oEmbed API 取得播放清單縮圖
+      // YouTube 播放清單縮圖格式：https://i.ytimg.com/vi/{videoId}/maxresdefault.jpg
+      // 但需要先取得第一支影片 ID，改用 noembed.com 代理
+      const oembedUrl = `https://noembed.com/embed?url=https://www.youtube.com/playlist?list=${playlistId}`;
+      let thumbnailUrl = "";
+
+      try {
+        const res = await fetch(oembedUrl);
+        if (res.ok) {
+          const data = await res.json();
+          if (data.thumbnail_url) {
+            thumbnailUrl = data.thumbnail_url;
+          }
+        }
+      } catch {}
+
+      // 若 noembed 失敗，嘗試直接用 playlist ID 構造縮圖（YouTube 有時支援）
+      if (!thumbnailUrl) {
+        // 嘗試從 YouTube 頁面抓取第一支影片 ID（透過後端代理）
+        thumbnailUrl = `https://img.youtube.com/vi/${playlistId}/maxresdefault.jpg`;
+      }
+
+      onChange(thumbnailUrl);
+      toast.success("縮圖已自動填入，如不正確請手動上傳");
+    } catch (err) {
+      toast.error("自動抓取縮圖失敗");
+    } finally {
+      setIsFetching(false);
+    }
+  };
+
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between">
+        <label className="text-sm font-medium">縮圖</label>
+        <div className="flex gap-1">
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="h-7 text-xs gap-1"
+            onClick={fetchYoutubeThumbnail}
+            disabled={isFetching}
+          >
+            {isFetching ? <Loader2 className="w-3 h-3 animate-spin" /> : <RefreshCw className="w-3 h-3" />}
+            自動抓取
+          </Button>
+          {value && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-7 text-xs gap-1 text-destructive"
+              onClick={() => onChange("")}
+            >
+              <X className="w-3 h-3" />
+              清除
+            </Button>
+          )}
+        </div>
+      </div>
+
+      {/* 拖放/貼上區域 */}
+      <div
+        ref={dropZoneRef}
+        tabIndex={0}
+        className={`relative border-2 border-dashed rounded-lg transition-colors cursor-pointer outline-none
+          ${isDragging ? "border-primary bg-primary/5" : "border-muted-foreground/30 hover:border-primary/50"}
+          ${value ? "p-1" : "p-4"}`}
+        onClick={() => imgInputRef.current?.click()}
+        onDragOver={e => { e.preventDefault(); setIsDragging(true); }}
+        onDragLeave={() => setIsDragging(false)}
+        onDrop={handleDrop}
+      >
+        {isUploading ? (
+          <div className="flex flex-col items-center gap-2 py-4">
+            <Loader2 className="w-6 h-6 animate-spin text-primary" />
+            <p className="text-xs text-muted-foreground">上傳中...</p>
+          </div>
+        ) : value ? (
+          <div className="relative">
+            <img
+              src={value}
+              alt="縮圖預覽"
+              className="w-full h-32 object-cover rounded"
+              onError={e => {
+                (e.target as HTMLImageElement).src = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100' height='60'%3E%3Crect width='100' height='60' fill='%23f0f0f0'/%3E%3Ctext x='50' y='35' text-anchor='middle' fill='%23999' font-size='12'%3E圖片載入失敗%3C/text%3E%3C/svg%3E";
+              }}
+            />
+            <div className="absolute inset-0 bg-black/0 hover:bg-black/30 transition-colors rounded flex items-center justify-center opacity-0 hover:opacity-100">
+              <p className="text-white text-xs font-medium">點擊更換</p>
+            </div>
+          </div>
+        ) : (
+          <div className="flex flex-col items-center gap-2 text-center">
+            <Image className="w-8 h-8 text-muted-foreground/40" />
+            <div>
+              <p className="text-sm font-medium text-muted-foreground">點擊選擇 / 拖放圖片</p>
+              <p className="text-xs text-muted-foreground mt-0.5 flex items-center justify-center gap-1">
+                <ClipboardPaste className="w-3 h-3" />
+                或直接 Ctrl+V 貼上截圖
+              </p>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* 手動輸入 URL */}
+      <Input
+        placeholder="或直接貼上圖片網址"
+        value={value}
+        onChange={e => onChange(e.target.value)}
+        className="text-xs h-8"
+      />
+
+      <input
+        ref={imgInputRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={e => {
+          const file = e.target.files?.[0];
+          if (file) uploadImage(file);
+          e.target.value = "";
+        }}
+      />
+    </div>
+  );
+}
+
+// ─── 主頁面 ──────────────────────────────────────────────────────────────────
 
 export default function AdminAuditoryHall() {
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
@@ -153,7 +392,7 @@ export default function AdminAuditoryHall() {
     setIsTranscriptDialogOpen(true);
   };
 
-  // 處理檔案上傳（音檔或 SRT）
+  // 處理字幕/音檔上傳
   const handleFileUpload = async (file: File) => {
     if (!selectedPlaylist) return;
     const isAudio = /\.(mp3|wav|m4a|ogg|webm)$/i.test(file.name);
@@ -168,24 +407,18 @@ export default function AdminAuditoryHall() {
     }
     setIsUploading(true);
     try {
-      // 讀取檔案為 base64
       const base64 = await new Promise<string>((resolve, reject) => {
         const reader = new FileReader();
-        reader.onload = () => {
-          const result = reader.result as string;
-          resolve(result.split(",")[1]); // 去掉 data:xxx;base64, 前綴
-        };
+        reader.onload = () => resolve((reader.result as string).split(",")[1]);
         reader.onerror = reject;
         reader.readAsDataURL(file);
       });
-      // 上傳到 S3
       const { url } = await uploadToS3Mutation.mutateAsync({
         fileData: base64,
         fileName: file.name,
         mimeType: file.type || (isAudio ? "audio/mpeg" : "text/plain"),
       });
       toast.info("檔案上傳成功，正在生成 AI 摘要...");
-      // 呼叫字幕分析 API
       await uploadTranscriptMutation.mutateAsync({
         playlistId: selectedPlaylist.id,
         type: isAudio ? "audio" : "srt",
@@ -197,6 +430,11 @@ export default function AdminAuditoryHall() {
     } finally {
       setIsUploading(false);
     }
+  };
+
+  // S3 上傳函數（傳給 ThumbnailUploader）
+  const handleUploadToS3 = async (params: { fileData: string; fileName: string; mimeType: string }) => {
+    return uploadToS3Mutation.mutateAsync(params);
   };
 
   return (
@@ -220,43 +458,38 @@ export default function AdminAuditoryHall() {
 
       {/* 播放清單列表 */}
       {isLoading ? (
-        <div className="flex items-center justify-center py-16">
-          <Loader2 className="w-8 h-8 animate-spin text-muted-foreground" />
+        <div className="flex items-center justify-center py-12">
+          <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
         </div>
-      ) : !playlists || playlists.length === 0 ? (
-        <div className="text-center py-16 text-muted-foreground border-2 border-dashed rounded-xl">
-          <Headphones className="w-16 h-16 mx-auto mb-4 opacity-20" />
-          <p className="text-lg font-medium mb-1">尚無播放清單</p>
-          <p className="text-sm mb-4">點擊「新增播放清單」開始建立</p>
-          <Button variant="outline" onClick={() => { resetForm(); setIsAddDialogOpen(true); }}>
-            <Plus className="w-4 h-4 mr-2" />
-            新增播放清單
-          </Button>
+      ) : !playlists?.length ? (
+        <div className="text-center py-12 text-muted-foreground">
+          <Headphones className="w-12 h-12 mx-auto mb-3 opacity-20" />
+          <p>尚無播放清單，點擊「新增播放清單」開始建立</p>
         </div>
       ) : (
         <div className="space-y-3">
-          {(playlists as Playlist[]).map((playlist) => (
-            <div key={playlist.id} className="bg-card border rounded-xl p-4 flex items-start gap-4">
+          {playlists.map((playlist: Playlist) => (
+            <div key={playlist.id} className="border rounded-xl p-4 flex gap-4 items-start">
               {/* 縮圖 */}
-              <div className="w-32 h-20 rounded-lg overflow-hidden bg-muted shrink-0">
+              <div className="w-20 h-14 rounded-lg overflow-hidden bg-muted shrink-0">
                 {playlist.thumbnail_url ? (
                   <img
                     src={playlist.thumbnail_url}
                     alt={playlist.title}
                     className="w-full h-full object-cover"
-                    onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }}
+                    onError={e => { (e.target as HTMLImageElement).style.display = "none"; }}
                   />
                 ) : (
                   <div className="w-full h-full flex items-center justify-center">
-                    <Headphones className="w-8 h-8 text-muted-foreground/40" />
+                    <Headphones className="w-6 h-6 text-muted-foreground/40" />
                   </div>
                 )}
               </div>
               {/* 資訊 */}
               <div className="flex-1 min-w-0">
                 <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <h3 className="font-semibold text-sm truncate">{playlist.title}</h3>
+                  <div>
+                    <h3 className="font-medium text-sm">{playlist.title}</h3>
                     {playlist.description && (
                       <p className="text-xs text-muted-foreground mt-0.5 line-clamp-1">{playlist.description}</p>
                     )}
@@ -264,53 +497,52 @@ export default function AdminAuditoryHall() {
                       {playlist.category && (
                         <Badge variant="secondary" className="text-xs">{playlist.category}</Badge>
                       )}
-                      {playlist.ai_summary && (
-                        <Badge className="text-xs bg-primary/10 text-primary border-primary/20">
-                          <Sparkles className="w-3 h-3 mr-1" />
-                          有 AI 摘要
+                      {playlist.ai_summary ? (
+                        <Badge variant="outline" className="text-xs gap-1 text-primary border-primary/30">
+                          <Sparkles className="w-3 h-3" />
+                          已有 AI 摘要
                         </Badge>
+                      ) : (
+                        <Badge variant="outline" className="text-xs text-muted-foreground">尚無摘要</Badge>
                       )}
-                      {playlist.transcript_text && !playlist.ai_summary && (
-                        <Badge variant="outline" className="text-xs">
-                          <FileText className="w-3 h-3 mr-1" />
-                          有字幕
-                        </Badge>
-                      )}
+                      <span className="text-xs text-muted-foreground">排序 {playlist.sort_order}</span>
                     </div>
-                    <a
-                      href={playlist.youtube_playlist_url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-xs text-primary hover:underline flex items-center gap-1 mt-1"
-                    >
-                      <ExternalLink className="w-3 h-3" />
-                      查看播放清單
-                    </a>
                   </div>
                   {/* 操作按鈕 */}
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex gap-1 shrink-0">
                     <Button
-                      variant="outline"
-                      size="sm"
-                      className="text-xs h-8 gap-1"
-                      onClick={() => openTranscriptDialog(playlist)}
+                      variant="ghost"
+                      size="icon"
+                      className="w-7 h-7"
+                      onClick={() => window.open(playlist.youtube_playlist_url, "_blank")}
+                      title="開啟 YouTube"
                     >
-                      <Upload className="w-3 h-3" />
-                      上傳字幕
+                      <ExternalLink className="w-3.5 h-3.5" />
                     </Button>
                     <Button
-                      variant="outline"
-                      size="sm"
-                      className="h-8 w-8 p-0"
+                      variant="ghost"
+                      size="icon"
+                      className="w-7 h-7"
+                      onClick={() => openTranscriptDialog(playlist)}
+                      title="上傳字幕/音檔"
+                    >
+                      <Upload className="w-3.5 h-3.5" />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="w-7 h-7"
                       onClick={() => openEditDialog(playlist)}
+                      title="編輯"
                     >
                       <Edit className="w-3.5 h-3.5" />
                     </Button>
                     <Button
-                      variant="outline"
-                      size="sm"
-                      className="h-8 w-8 p-0 text-destructive hover:text-destructive"
+                      variant="ghost"
+                      size="icon"
+                      className="w-7 h-7 text-destructive hover:text-destructive"
                       onClick={() => handleDelete(playlist)}
+                      title="刪除"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </Button>
@@ -324,7 +556,7 @@ export default function AdminAuditoryHall() {
 
       {/* 新增對話框 */}
       <Dialog open={isAddDialogOpen} onOpenChange={setIsAddDialogOpen}>
-        <DialogContent className="max-w-lg">
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>新增播放清單</DialogTitle>
           </DialogHeader>
@@ -376,14 +608,13 @@ export default function AdminAuditoryHall() {
                 />
               </div>
             </div>
-            <div>
-              <label className="text-sm font-medium mb-1 block">自訂縮圖網址（選填）</label>
-              <Input
-                placeholder="留空則自動使用 YouTube 縮圖"
-                value={form.thumbnailUrl}
-                onChange={e => setForm(f => ({ ...f, thumbnailUrl: e.target.value }))}
-              />
-            </div>
+            {/* 縮圖上傳元件 */}
+            <ThumbnailUploader
+              value={form.thumbnailUrl}
+              onChange={url => setForm(f => ({ ...f, thumbnailUrl: url }))}
+              youtubePlaylistUrl={form.youtubePlaylistUrl}
+              uploadToS3={handleUploadToS3}
+            />
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setIsAddDialogOpen(false)}>取消</Button>
@@ -397,7 +628,7 @@ export default function AdminAuditoryHall() {
 
       {/* 編輯對話框 */}
       <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
-        <DialogContent className="max-w-lg">
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>編輯播放清單</DialogTitle>
           </DialogHeader>
@@ -441,13 +672,13 @@ export default function AdminAuditoryHall() {
                 />
               </div>
             </div>
-            <div>
-              <label className="text-sm font-medium mb-1 block">自訂縮圖網址</label>
-              <Input
-                value={form.thumbnailUrl}
-                onChange={e => setForm(f => ({ ...f, thumbnailUrl: e.target.value }))}
-              />
-            </div>
+            {/* 縮圖上傳元件 */}
+            <ThumbnailUploader
+              value={form.thumbnailUrl}
+              onChange={url => setForm(f => ({ ...f, thumbnailUrl: url }))}
+              youtubePlaylistUrl={form.youtubePlaylistUrl}
+              uploadToS3={handleUploadToS3}
+            />
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setIsEditDialogOpen(false)}>取消</Button>

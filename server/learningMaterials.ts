@@ -1434,8 +1434,33 @@ export const auditoryHallRouter = router({
       // 從 URL 提取播放清單 ID
       const url = new URL(input.youtubePlaylistUrl);
       const playlistId = url.searchParams.get('list') || input.youtubePlaylistUrl.split('list=')[1]?.split('&')[0] || '';
-      // 自動生成縮圖 URL（使用播放清單第一支影片的縮圖）
-      const thumbnailUrl = input.thumbnailUrl || `https://img.youtube.com/vi/${playlistId}/maxresdefault.jpg`;
+      // 自動抹取縮圖：先用 YouTube oEmbed API 取得第一支影片縮圖
+      let thumbnailUrl = input.thumbnailUrl || '';
+      if (!thumbnailUrl && playlistId) {
+        try {
+          // 將 playlist URL 轉為 watch?v=xxx&list=xxx 格式以支援 oEmbed
+          const urlObj = new URL(input.youtubePlaylistUrl);
+          const firstVideoId = urlObj.searchParams.get('v') || '';
+          let oembedUrl = '';
+          if (firstVideoId) {
+            oembedUrl = `https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${firstVideoId}&list=${playlistId}&format=json`;
+          } else {
+            // 對於純 playlist URL，嘗試用 noembed 代理
+            oembedUrl = `https://noembed.com/embed?url=${encodeURIComponent(input.youtubePlaylistUrl)}`;
+          }
+          const oembedRes = await fetch(oembedUrl);
+          if (oembedRes.ok) {
+            const oembedData = await oembedRes.json();
+            if (oembedData.thumbnail_url) {
+              thumbnailUrl = oembedData.thumbnail_url;
+            }
+          }
+        } catch {}
+        // fallback: 用 playlist ID 構造（可能不準確）
+        if (!thumbnailUrl) {
+          thumbnailUrl = `https://img.youtube.com/vi/${playlistId}/maxresdefault.jpg`;
+        }
+      }
       await db.execute(
         sql`INSERT INTO auditory_playlists (title, description, youtube_playlist_id, youtube_playlist_url, thumbnail_url, category, sort_order, created_by) VALUES (${input.title}, ${input.description || null}, ${playlistId}, ${input.youtubePlaylistUrl}, ${thumbnailUrl}, ${input.category || null}, ${input.sortOrder || 0}, ${ctx.user.id})`
       );
