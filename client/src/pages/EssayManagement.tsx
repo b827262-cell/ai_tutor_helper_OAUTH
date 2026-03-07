@@ -567,17 +567,6 @@ export default function EssayManagement() {
               />
             </div>
 
-            <div>
-              <Label htmlFor="standardAnswer">標準答案</Label>
-              <Textarea
-                id="standardAnswer"
-                value={editingEssay?.standardAnswer || ""}
-                onChange={(e) => setEditingEssay(prev => prev ? { ...prev, standardAnswer: e.target.value } : null)}
-                rows={6}
-                placeholder="貼上標準答案（可選）"
-              />
-            </div>
-
             <div className="grid grid-cols-3 gap-4">
               <div>
                 <Label htmlFor="source">題目來源</Label>
@@ -798,17 +787,6 @@ export default function EssayManagement() {
                 onChange={(e) => setNewEssay(prev => ({ ...prev, answer: e.target.value }))}
                 rows={8}
                 placeholder="請輸入答案"
-              />
-            </div>
-
-            <div>
-              <Label htmlFor="new-standardAnswer">標準答案（可選）</Label>
-              <Textarea
-                id="new-standardAnswer"
-                value={newEssay.standardAnswer || ""}
-                onChange={(e) => setNewEssay(prev => ({ ...prev, standardAnswer: e.target.value }))}
-                rows={6}
-                placeholder="貼上標準答案（可選）"
               />
             </div>
 

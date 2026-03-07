@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "sonner";
-import { Upload, Edit, Trash2, FileText, BookOpen, GraduationCap, FolderOpen, Zap, CheckCircle2, Layers } from "lucide-react";
+import { Upload, Edit, Trash2, FileText, BookOpen, GraduationCap, FolderOpen, Zap, CheckCircle2, Layers, Sparkles, Eye } from "lucide-react";
 
 type Category = string; // 支援自訂分類
 
@@ -39,7 +39,9 @@ export default function LearningMaterialsManage() {
     category: "其他" as Category,
     isPublic: true,
     subjectName: "",
+    fileUrl: "",
   });
+  const [isPdfPreviewOpen, setIsPdfPreviewOpen] = useState(false);
 
   // 獲取所有分類
   const { data: categoriesData } = trpc.learningMaterials.getCategories.useQuery();
@@ -207,9 +209,26 @@ export default function LearningMaterialsManage() {
       category: material.category,
       isPublic: Boolean(material.isPublic),
       subjectName: material.subjectName || "",
+      fileUrl: material.fileUrl || "",
     });
+    setIsPdfPreviewOpen(false);
     setIsEditDialogOpen(true);
   };
+
+  // AI 建議標題 mutation
+  const suggestTitleMutation = trpc.learningMaterials.suggestTitle.useMutation({
+    onSuccess: (data) => {
+      if (data.suggested) {
+        setEditForm((prev) => ({ ...prev, title: data.suggested }));
+        toast.success("已帶入 AI 建議標題，可自行修改");
+      } else {
+        toast.error("無法產生建議標題");
+      }
+    },
+    onError: (error) => {
+      toast.error(`AI 建議失敗：${error.message}`);
+    },
+  });
 
   // 處理更新
   const handleUpdate = () => {
@@ -498,18 +517,55 @@ export default function LearningMaterialsManage() {
 
       {/* 編輯對話框 */}
       <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
-        <DialogContent>
+        <DialogContent className="max-w-2xl">
           <DialogHeader>
             <DialogTitle>編輯學習資料</DialogTitle>
           </DialogHeader>
           <div className="space-y-4">
+            {/* PDF 預覽區塊 */}
+            {editForm.fileUrl && (
+              <div>
+                <div className="flex items-center gap-2 mb-2">
+                  <label className="text-sm font-medium">PDF 預覽</label>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setIsPdfPreviewOpen(!isPdfPreviewOpen)}
+                    className="h-7 text-xs gap-1"
+                  >
+                    <Eye className="h-3 w-3" />
+                    {isPdfPreviewOpen ? "收合預覽" : "開啟預覽"}
+                  </Button>
+                </div>
+                {isPdfPreviewOpen && (
+                  <div className="border rounded-md overflow-hidden" style={{ height: '400px' }}>
+                    <iframe
+                      src={`${editForm.fileUrl}#toolbar=1&navpanes=0`}
+                      className="w-full h-full"
+                      title="PDF 預覽"
+                    />
+                  </div>
+                )}
+              </div>
+            )}
             <div>
-              <label className="text-sm font-medium">標題 *</label>
+              <div className="flex items-center justify-between mb-1">
+                <label className="text-sm font-medium">標題 *</label>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => suggestTitleMutation.mutate({ materialId: editForm.id })}
+                  disabled={suggestTitleMutation.isPending}
+                  className="h-7 text-xs gap-1"
+                >
+                  <Sparkles className="h-3 w-3" />
+                  {suggestTitleMutation.isPending ? "AI 分析中..." : "AI 建議標題"}
+                </Button>
+              </div>
               <Input
                 value={editForm.title}
                 onChange={(e) => setEditForm({ ...editForm, title: e.target.value })}
                 placeholder="請輸入資料標題"
-                className="mt-1"
               />
             </div>
             <div>
