@@ -258,15 +258,16 @@ export default function LearningMaterialView() {
   }
 
   // 發送訊息
-  async function sendMessage() {
-    if (!input.trim() && !pastedImage) {
+  async function sendMessage(overrideText?: string) {
+    const text = overrideText ?? input.trim();
+    if (!text && !pastedImage) {
       toast.error("請輸入問題或貼上圖片");
       return;
     }
 
     const userMessage: Message = {
       role: "user",
-      content: input.trim(),
+      content: text,
       image: pastedImage || undefined,
     };
 
@@ -639,13 +640,12 @@ export default function LearningMaterialView() {
               <div ref={messagesEndRef} />
             </div>
 
-            {/* 快捷按鈕（扣點版） */}
+            {/* 快捷按鈕 */}
             <div className="border-t bg-card px-4 py-2 flex flex-wrap gap-2 items-center">
-              <span className="text-xs text-muted-foreground mr-1">★ 每次扣 1 點：</span>
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => sendMessageWithPoints("請提供詳細、深入的說明，包含原理、步驟、範例。", "detailed")}
+                onClick={() => sendMessage("請提供詳細、深入的說明，包含原理、步驟、範例。")}
                 disabled={isStreaming}
               >
                 <HelpCircle className="w-4 h-4 mr-1" />
@@ -654,7 +654,7 @@ export default function LearningMaterialView() {
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => sendMessageWithPoints("請提供相關的延伸學習資料和參考資源。", "extended")}
+                onClick={() => sendMessage("請提供相關的延伸學習資料和參考資源。")}
                 disabled={isStreaming}
               >
                 <BookOpen className="w-4 h-4 mr-1" />
@@ -663,7 +663,7 @@ export default function LearningMaterialView() {
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => sendMessageWithPoints("請幫我建立這個知識點的學習筆記。", "knowledge")}
+                onClick={() => sendMessage("請幫我建立這個知識點的學習筆記。")}
                 disabled={isStreaming}
               >
                 <Save className="w-4 h-4 mr-1" />

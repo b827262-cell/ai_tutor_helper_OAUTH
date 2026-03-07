@@ -7,6 +7,8 @@ import { eq, sql } from "drizzle-orm";
 
 // 全站學生存取開關 key
 const STUDENT_ACCESS_KEY = "system_student_access_enabled";
+// 課程免費開放開關 key（開啟後所有學員不需購課即可進入所有課程）
+const COURSE_FREE_ACCESS_KEY = "system_course_free_access";
 
 // 功能開關的 key 定義
 const FEATURE_TOGGLE_KEYS = {
@@ -117,6 +119,38 @@ export const featureTogglesRouter = router({
       return { enabled: true }; // 出錯時預設開放
     }
   }),
+
+  // 查詢課程免費開放開關（學生端需要）
+  getCourseFreeAccess: publicProcedure.query(async () => {
+    try {
+      const database = await getDb();
+      if (!database) return { enabled: false };
+      const rows = await database
+        .select()
+        .from(systemSettings)
+        .where(eq(systemSettings.key, COURSE_FREE_ACCESS_KEY));
+      if (rows.length === 0) return { enabled: false };
+      return { enabled: rows[0].value === "true" };
+    } catch {
+      return { enabled: false };
+    }
+  }),
+
+  // 管理員設定課程免費開放開關
+  setCourseFreeAccess: adminProcedure
+    .input(z.object({ enabled: z.boolean() }))
+    .mutation(async ({ input }) => {
+      try {
+        await setToggleValue(COURSE_FREE_ACCESS_KEY, input.enabled);
+        return { success: true };
+      } catch (error) {
+        console.error("[featureToggles.setCourseFreeAccess] 錯誤:", error);
+        throw new TRPCError({
+          code: "INTERNAL_SERVER_ERROR",
+          message: "更新課程免費開放開關失敗",
+        });
+      }
+    }),
 
   // 管理員設定全站學生存取開關
   setStudentAccess: adminProcedure

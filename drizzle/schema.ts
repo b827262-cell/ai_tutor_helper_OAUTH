@@ -861,6 +861,9 @@ export const learningMaterials = mysqlTable("learning_materials", {
 	keywords: text(),
 	fullText: longtext(),
 	subjectName: varchar("subject_name", { length: 100 }),
+	pointCost: int("point_cost").default(0).notNull(), // 解鎖此資料需扣的點數（0=免費）
+	previewFileUrl: text("preview_file_url"), // 試閱版 PDF 網址（付費資料可提供試閱）
+	previewFileKey: text("preview_file_key"), // 試閱版 PDF 的 S3 key
 });
 
 export const learningOutlines = mysqlTable("learning_outlines", {
@@ -1681,6 +1684,11 @@ export const teacherMaterials = mysqlTable("teacher_materials", {
 	sortOrder: int('sort_order').default(0).notNull(), // 自訂排序編號（0=未設定）
 	courseId: int('course_id'), // 課程群組 ID（nullable，未分組為 null）
 	isReleased: tinyint('is_released').default(0).notNull(), // 是否已開放給學生（1=開放, 0=未開放）
+	accessType: mysqlEnum('access_type', ['free', 'paid']).default('free').notNull(), // 存取類型：free=免費, paid=需扣點
+	pointCost: int('point_cost').default(1).notNull(), // 扣點數量（accessType=paid 時有效）
+	freePreviewPages: int('free_preview_pages').default(2).notNull(), // 免費試閱頁數（paid 時可免費看前 N 頁）
+	previewFileUrl: text('preview_file_url'), // 試閱版 PDF 網址（paid 時上傳的試閱檔）
+	previewFileKey: text('preview_file_key'), // 試閱版 PDF 的 S3 key
 	// 影音課程相關欄位
 	videoUrl: text('video_url'), // YouTube 影片連結
 	transcript: longtext('transcript'), // Whisper 辨識逐字稿（[00:01:23] 格式）
@@ -1931,3 +1939,19 @@ export const transcriptCorrectionRequests = mysqlTable("transcript_correction_re
 ]);
 export type TranscriptCorrectionRequest = typeof transcriptCorrectionRequests.$inferSelect;
 export type InsertTranscriptCorrectionRequest = typeof transcriptCorrectionRequests.$inferInsert;
+
+// 教材存取記錄（記錄學員已扣點解鎖的教材）
+export const materialAccess = mysqlTable("material_access", {
+  id: int().autoincrement().primaryKey(),
+  userId: int('user_id').notNull(),
+  materialId: int('material_id').notNull(),
+  pointsSpent: int('points_spent').notNull().default(0),
+  unlockedAt: timestamp('unlocked_at', { mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
+},
+(table) => [
+  index("userId_idx").on(table.userId),
+  index("materialId_idx").on(table.materialId),
+  index("user_material_idx").on(table.userId, table.materialId),
+]);
+export type MaterialAccess = typeof materialAccess.$inferSelect;
+export type InsertMaterialAccess = typeof materialAccess.$inferInsert;

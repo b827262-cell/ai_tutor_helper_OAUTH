@@ -6,7 +6,7 @@ import { systemRouter } from "./_core/systemRouter";
 import { router, publicProcedure, protectedProcedure, adminProcedure, teacherProcedure, assistantProcedure, TRPCError } from "./_core/trpc";
 import { fileURLToPath } from "url";
 import { dirname } from "path";
-import { learningMaterialsRouter, learningNotesRouter } from "./learningMaterials";
+import { learningMaterialsRouter, learningNotesRouter, auditoryHallRouter } from "./learningMaterials";
 import { observable } from "@trpc/server/observable";
 import { invokeLLM } from "./_core/llm-providers";
 import * as db from "./db";
@@ -9700,6 +9700,9 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
   
   // 學習筆記管理
   learningNotes: learningNotesRouter,
+  
+  // 試聽館 AI 對話
+  auditoryHall: auditoryHallRouter,
   
   // ==================== 知識庫學習系統 ====================
   knowledgeLearning: router({

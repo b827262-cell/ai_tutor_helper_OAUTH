@@ -156,6 +156,35 @@ export const lectureCourseRouter = router({
     .query(async ({ ctx }) => {
       const db = await getDb();
       if (!db) return [];
+
+      // 檢查課程免費開放開關
+      const { systemSettings } = await import("../../drizzle/schema");
+      const freeAccessRows = await db.select().from(systemSettings).where(eq(systemSettings.key, "system_course_free_access"));
+      const isFreeAccess = freeAccessRows.length > 0 && freeAccessRows[0].value === "true";
+
+      if (isFreeAccess) {
+        // 全部開放模式：回傳所有活躍課程
+        const allRows = await db.execute(sql`
+          SELECT lc.id as course_id, lc.name as course_name, lc.description, lc.lecture_teacher_id, lc.subject_id,
+                 lt.name as teacher_name, s.name as subject_name
+          FROM lecture_courses lc
+          LEFT JOIN lecture_teachers lt ON lt.id = lc.lecture_teacher_id
+          LEFT JOIN subjects s ON s.id = lc.subject_id
+          WHERE lc.is_active = 1
+          ORDER BY lc.sort_order ASC, lc.created_at ASC
+        `);
+        return (allRows[0] as any[]).map((r: any) => ({
+          courseId: r.course_id,
+          courseName: r.course_name,
+          description: r.description,
+          lectureTeacherId: r.lecture_teacher_id,
+          subjectId: r.subject_id,
+          teacherName: r.teacher_name,
+          subjectName: r.subject_name,
+        }));
+      }
+
+      // 正常模式：只回傳已購課的課程
       const rows = await db.execute(sql`
         SELECT ce.course_id, lc.name as course_name, lc.description, lc.lecture_teacher_id, lc.subject_id,
                lt.name as teacher_name, s.name as subject_name

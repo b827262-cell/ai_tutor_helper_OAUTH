@@ -1,6 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { BookOpen, Home, Loader2, MessageCircle, Library, FileText, TrendingUp, Scale, Receipt, PenTool, History, GraduationCap } from "lucide-react";
+import { BookOpen, Home, Loader2, MessageCircle, Library, FileText, TrendingUp, Scale, Receipt, PenTool, History, GraduationCap, Headphones } from "lucide-react";
 import { AnnouncementList } from "@/components/AnnouncementList";
 import { useLocation } from "wouter";
 import { getLoginUrl } from "@/const";
@@ -253,6 +253,22 @@ export default function StudentPortal() {
               </CardContent>
             </Card>
           )}
+
+          {/* 試聽館 */}
+          <Card className="hover:shadow-lg transition-shadow">
+            <CardHeader>
+              <div className="w-12 h-12 rounded-full bg-purple-500/10 flex items-center justify-center mb-4">
+                <Headphones className="w-6 h-6 text-purple-500" />
+              </div>
+              <CardTitle>試聽館</CardTitle>
+              <CardDescription>
+                貼上任何 YouTube 課程影片網址，即可觀看影片並與 AI 助教互動學習。不需購課，隨時試聽！
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-2">
+              <Button className="w-full" onClick={() => setLocation("/auditory-hall")}>進入試聽館</Button>
+            </CardContent>
+          </Card>
         </div>
 
         {/* 公告欄 - 暫時隱藏 */}

@@ -9,7 +9,7 @@ import { router, publicProcedure, protectedProcedure } from "./_core/trpc";
 import { TRPCError } from "@trpc/server";
 import * as dbHelpers from "./db";
 import { getDb } from "./db";
-import { learningMaterials, learningConversations, qaCache } from "../drizzle/schema";
+import { learningMaterials, learningConversations, qaCache, materialAccess } from "../drizzle/schema";
 import { eq, and, desc, sql } from "drizzle-orm";
 import { storagePut } from "./storage";
 import { invokeLLM } from "./_core/llm-providers";
@@ -1118,6 +1118,69 @@ export const learningMaterialsRouter = router({
       const suggested = llmRes?.choices?.[0]?.message?.content?.trim() || "";
       return { suggested };
     }),
+
+  // 解鎖資料（扣點）
+  unlockMaterial: protectedProcedure
+    .input(z.object({ materialId: z.number() }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+
+      // 取得資料資訊
+      const [material] = await db.select().from(learningMaterials).where(eq(learningMaterials.id, input.materialId)).limit(1);
+      if (!material) throw new TRPCError({ code: 'NOT_FOUND', message: '資料不存在' });
+
+      const pointCost = material.pointCost ?? 0;
+
+      // 如果免費，直接記錄解鎖
+      if (pointCost === 0) {
+        await db.insert(materialAccess).values({ userId: ctx.user.id, materialId: input.materialId, pointsSpent: 0 }).onDuplicateKeyUpdate({ set: { pointsSpent: 0 } });
+        return { success: true, pointsSpent: 0 };
+      }
+
+      // 檢查是否已解鎖
+      const [existing] = await db.select().from(materialAccess)
+        .where(and(eq(materialAccess.userId, ctx.user.id), eq(materialAccess.materialId, input.materialId)))
+        .limit(1);
+      if (existing) return { success: true, pointsSpent: 0, alreadyUnlocked: true };
+
+      // 檢查點數是否足夠
+      const userRows = await db.execute(sql`SELECT points FROM user_points WHERE user_id = ${ctx.user.id} LIMIT 1`);
+      const userPoints = (userRows as any[])[0]?.points ?? 0;
+      if (userPoints < pointCost) throw new TRPCError({ code: 'BAD_REQUEST', message: `點數不足，需要 ${pointCost} 點，目前有 ${userPoints} 點` });
+
+      // 扣點
+      await db.execute(sql`UPDATE user_points SET points = points - ${pointCost} WHERE user_id = ${ctx.user.id}`);
+      const desc = `學習資料解鎖：${material.title}`;
+      await db.execute(sql`INSERT INTO point_transactions (user_id, amount, type, description, created_at) VALUES (${ctx.user.id}, ${-pointCost}, 'spend', ${desc}, NOW())`);
+
+      // 記錄解鎖
+      await db.insert(materialAccess).values({ userId: ctx.user.id, materialId: input.materialId, pointsSpent: pointCost });
+
+      return { success: true, pointsSpent: pointCost };
+    }),
+
+  // 查詢已解鎖的資料 ID 列表
+  getUnlockedMaterialIds: protectedProcedure
+    .query(async ({ ctx }) => {
+      const db = await getDb();
+      if (!db) return { unlockedIds: [] };
+      const rows = await db.select({ materialId: materialAccess.materialId })
+        .from(materialAccess)
+        .where(eq(materialAccess.userId, ctx.user.id));
+      return { unlockedIds: rows.map(r => r.materialId) };
+    }),
+
+  // 更新資料點數設定（管理員專用）
+  updatePointCost: protectedProcedure
+    .input(z.object({ id: z.number(), pointCost: z.number().min(0).max(9999) }))
+    .mutation(async ({ ctx, input }) => {
+      if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      await db.update(learningMaterials).set({ pointCost: input.pointCost }).where(eq(learningMaterials.id, input.id));
+      return { success: true };
+    }),
 });
 
 // ==================== 學習筆記管理 =====================
@@ -1339,4 +1402,42 @@ export const learningNotesRouter = router({
       }
     }),
 
+});
+
+// ==================== 試聽館 AI 對話 ====================
+
+export const auditoryHallRouter = router({
+  // 試聽館 AI 對話（針對 YouTube 影片主題）
+  chat: publicProcedure
+    .input(
+      z.object({
+        videoUrl: z.string(),
+        videoTitle: z.string().optional(),
+        message: z.string(),
+        conversationHistory: z.array(
+          z.object({
+            role: z.enum(["user", "assistant"]),
+            content: z.string(),
+          })
+        ).optional(),
+      })
+    )
+    .mutation(async ({ input }) => {
+      const systemPrompt = `你是一位專業的課程助教，正在協助學員學習以下影片課程：
+影片標題：${input.videoTitle || "（未設定）"}
+影片連結：${input.videoUrl}
+
+請根據這個課程主題回答學員的問題。如果學員問的問題與課程無關，請友善地引導回課程主題。
+回答時請使用繁體中文，語氣親切專業。`;
+
+      const messages = [
+        { role: "system" as const, content: systemPrompt },
+        ...(input.conversationHistory || []).map(m => ({ role: m.role as "user" | "assistant", content: m.content })),
+        { role: "user" as const, content: input.message },
+      ];
+
+      const response = await invokeLLM({ messages });
+      const reply = response?.choices?.[0]?.message?.content || "抱歉，我暫時無法回答，請稍後再試。";
+      return { response: reply };
+    }),
 });
