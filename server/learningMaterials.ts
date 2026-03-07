@@ -1814,13 +1814,24 @@ export const auditoryHallRouter = router({
       if (!transcriptText || transcriptText.length < 100) {
         throw new TRPCError({ code: 'BAD_REQUEST', message: '尚無字幕內容，請先上傳字幕' });
       }
-      // 取前 200 行、最多 6000 字元
-      const sampleText = transcriptText.split('\n').filter((l: string) => l.trim()).slice(0, 200).join('\n').slice(0, 6000);
-      // 從字幕中擷取真實時間戳供示範用
-      const timestampExamples = transcriptText
-        .split('\n')
-        .filter((l: string) => /^\[\d{2}:\d{2}:\d{2}\]/.test(l.trim()))
-        .slice(0, 50)
+      // 從全部字幕均勻取樣，確保覆蓋整部影片
+      const allLines = transcriptText.split('\n').filter((l: string) => l.trim());
+      const totalLines = allLines.length;
+      let sampleLines: string[];
+      if (totalLines <= 300) {
+        sampleLines = allLines;
+      } else {
+        // 均勻取樣：每隔 N 行取一行，確保覆蓋全片
+        const step = Math.floor(totalLines / 300);
+        sampleLines = allLines.filter((_: string, i: number) => i % step === 0);
+      }
+      // 限制總字元數在 8000 以內
+      const sampleText = sampleLines.join('\n').slice(0, 8000);
+      // 從全部字幕中均勻取 20 個時間戳作為示範
+      const allTimestampLines = allLines.filter((l: string) => /^\[\d{2}:\d{2}:\d{2}\]/.test(l.trim()));
+      const tsStep = Math.max(1, Math.floor(allTimestampLines.length / 20));
+      const timestampExamples = allTimestampLines
+        .filter((_: string, i: number) => i % tsStep === 0)
         .map((l: string) => l.trim().match(/^\[(\d{2}:\d{2}:\d{2})\]/)?.[1])
         .filter(Boolean)
         .join(', ');
