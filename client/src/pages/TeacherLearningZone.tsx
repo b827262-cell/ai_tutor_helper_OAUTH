@@ -180,44 +180,31 @@ function SummaryList({
   setShowVideoPanel: (v: boolean) => void;
   setMessage: (m: string) => void;
 }) {
-  const [expandedIdx, setExpandedIdx] = useState<number | null>(null);
-
   return (
     <div className="space-y-2">
       <p className="text-xs text-gray-400 mb-2">點擊「▶ 跳到此處」可跳轉影片時間點</p>
-      {summaries.map((s: any, i: number) => {
-        const isExpanded = expandedIdx === i;
-        return (
-          <div key={i} className="bg-white border rounded-lg p-2.5">
-            {/* 第一行：跳轉按鈕 + 標題 + 展開按鈕 */}
-            <div className="flex gap-2 items-start">
-              <button
-                className="text-blue-500 text-xs font-mono shrink-0 hover:text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded px-1.5 py-0.5 whitespace-nowrap"
-                title={`跳到影片 ${s.timestamp}`}
-                onClick={() => { seekToTime(timestampToSeconds(s.timestamp)); setShowVideoPanel(true); }}
-              >▶ {s.timestamp}</button>
-              <div className="flex-1 min-w-0">
-                <p className="text-xs font-semibold text-gray-800">{s.title}</p>
-                {/* 摘要內容：收合時顯示 2 行，展開時全顯示 */}
-                <p className={`text-xs text-gray-500 mt-0.5 ${isExpanded ? '' : 'line-clamp-2'}`}>{s.content}</p>
-              </div>
-              <button
-                className="text-gray-400 hover:text-gray-600 text-xs shrink-0 whitespace-nowrap"
-                onClick={() => setExpandedIdx(isExpanded ? null : i)}
-              >{isExpanded ? '收合 ▲' : '展開 ▼'}</button>
-            </div>
-            {/* 展開後才顯示的操作按鈕 */}
-            {isExpanded && (
-              <div className="mt-2 pt-2 border-t flex justify-end">
-                <button
-                  className="text-xs px-2 py-1 bg-blue-50 hover:bg-blue-100 text-blue-600 rounded border border-blue-200"
-                  onClick={() => setMessage(`關於影片 ${s.timestamp} 「${s.title}」：${s.content}`)}
-                >帶入提問框</button>
-              </div>
-            )}
+      {summaries.map((s: any, i: number) => (
+        <div key={i} className="bg-white border rounded-lg p-2.5">
+          {/* 第一行：跳轉按鈕 + 標題 */}
+          <div className="flex gap-2 items-center mb-1.5">
+            <button
+              className="text-blue-500 text-xs font-mono shrink-0 hover:text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded px-1.5 py-0.5 whitespace-nowrap"
+              title={`跳到影片 ${s.timestamp}`}
+              onClick={() => { seekToTime(timestampToSeconds(s.timestamp)); setShowVideoPanel(true); }}
+            >▶ {s.timestamp}</button>
+            <p className="flex-1 text-xs font-semibold text-gray-800">{s.title}</p>
           </div>
-        );
-      })}
+          {/* 摘要內容：直接全幅顯示 */}
+          <p className="text-xs text-gray-600 leading-relaxed">{s.content}</p>
+          {/* 帶入提問框按鈕 */}
+          <div className="mt-2 pt-2 border-t flex justify-end">
+            <button
+              className="text-xs px-2 py-1 bg-blue-50 hover:bg-blue-100 text-blue-600 rounded border border-blue-200"
+              onClick={() => setMessage(`關於影片 ${s.timestamp} 「${s.title}」：${s.content}`)}
+            >帶入提問框</button>
+          </div>
+        </div>
+      ))}
     </div>
   );
 }
