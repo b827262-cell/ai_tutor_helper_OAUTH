@@ -5,6 +5,9 @@ import { getDb } from "../db";
 import { systemSettings } from "../../drizzle/schema";
 import { eq } from "drizzle-orm";
 
+// 全站學生存取開關 key
+const STUDENT_ACCESS_KEY = "system_student_access_enabled";
+
 // 功能開關的 key 定義
 const FEATURE_TOGGLE_KEYS = {
   STUDENT_PORTAL: "feature_toggle_student_portal",       // 智能專區整體開關
@@ -98,6 +101,39 @@ const VALID_FEATURE_KEYS = [
 type FeatureKey = typeof VALID_FEATURE_KEYS[number];
 
 export const featureTogglesRouter = router({
+  // ===== 全站學生存取開關 =====
+  // 公開查詢：學生端需要知道是否可以存取
+  getStudentAccess: publicProcedure.query(async () => {
+    try {
+      const database = await getDb();
+      if (!database) return { enabled: true }; // 預設開放
+      const rows = await database
+        .select()
+        .from(systemSettings)
+        .where(eq(systemSettings.key, STUDENT_ACCESS_KEY));
+      if (rows.length === 0) return { enabled: true }; // 預設開放
+      return { enabled: rows[0].value === "true" };
+    } catch {
+      return { enabled: true }; // 出錯時預設開放
+    }
+  }),
+
+  // 管理員設定全站學生存取開關
+  setStudentAccess: adminProcedure
+    .input(z.object({ enabled: z.boolean() }))
+    .mutation(async ({ input }) => {
+      try {
+        await setToggleValue(STUDENT_ACCESS_KEY, input.enabled);
+        return { success: true };
+      } catch (error) {
+        console.error("[featureToggles.setStudentAccess] 錯誤:", error);
+        throw new TRPCError({
+          code: "INTERNAL_SERVER_ERROR",
+          message: "更新學生存取開關失敗",
+        });
+      }
+    }),
+
   // 公開查詢（學生端需要）- 只回傳外部開關
   getAll: publicProcedure.query(async () => {
     try {

@@ -1,12 +1,14 @@
 import { Toaster } from "sonner";
 
-import { lazy } from "react";
+import React from "react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import NotFound from "@/pages/NotFound";
 import { LowCreditsAlert } from "@/components/LowCreditsAlert";
-import { Route, Switch } from "wouter";
+import { Route, Switch, useLocation } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
+import { trpc } from "@/lib/trpc";
+import { useAuth } from "./_core/hooks/useAuth";
 import Home from "./pages/Home";
 import Chat from "./pages/Chat";
 import Dashboard from "./pages/Dashboard";
@@ -194,6 +196,42 @@ function Router() {
   );
 }
 
+// 全站學生存取守衛：非管理員用戶在系統關閉時顯示維護頁面
+function StudentAccessGuard({ children }: { children: React.ReactNode }) {
+  const { user, loading: authLoading } = useAuth();
+  const [location] = useLocation();
+  const { data: accessData, isLoading: accessLoading } = trpc.featureToggles.getStudentAccess.useQuery(undefined, {
+    refetchOnWindowFocus: false,
+    staleTime: 30000, // 30 秒快取
+  });
+
+  // 管理員不受限制
+  const isAdmin = user?.role === 'admin';
+  // 管理員路由不受限制
+  const isAdminRoute = location.startsWith('/admin') || location.startsWith('/teacher');
+
+  if (authLoading || accessLoading) return <>{children}</>;
+
+  // 系統已關閉，且非管理員、非管理員路由
+  if (!isAdmin && !isAdminRoute && accessData?.enabled === false) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-50 to-indigo-100">
+        <div className="text-center max-w-md mx-auto px-6">
+          <div className="text-6xl mb-6">🔒</div>
+          <h1 className="text-3xl font-bold text-gray-800 mb-4">系統尚未開放</h1>
+          <p className="text-gray-600 text-lg mb-2">iBrain 智匯目前正在準備中</p>
+          <p className="text-gray-500">系統即將開放，敬請期待！</p>
+          <div className="mt-8 p-4 bg-white/60 rounded-xl border border-blue-200">
+            <p className="text-sm text-gray-500">如有問題，請聯繫管理員</p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return <>{children}</>;
+}
+
 function App() {
   return (
     <ErrorBoundary>
@@ -201,8 +239,10 @@ function App() {
         <TooltipProvider>
           <Toaster />
           <LowCreditsAlert />
-          <Navbar />
-          <Router />
+          <StudentAccessGuard>
+            <Navbar />
+            <Router />
+          </StudentAccessGuard>
         </TooltipProvider>
       </ThemeProvider>
     </ErrorBoundary>

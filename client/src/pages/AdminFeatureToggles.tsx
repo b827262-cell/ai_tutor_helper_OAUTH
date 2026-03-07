@@ -5,7 +5,7 @@ import { Switch } from "@/components/ui/switch";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
-import { BarChart3, BookOpen, FileEdit, Library, Scale, MessageCircle, GraduationCap, Settings2, Eye, EyeOff, Users, Lock } from "lucide-react";
+import { BarChart3, BookOpen, FileEdit, Library, Scale, MessageCircle, GraduationCap, Settings2, Eye, EyeOff, Users, Lock, ShieldOff, ShieldCheck, Globe } from "lucide-react";
 
 const FEATURE_LABELS: Record<string, { label: string; description: string; icon: React.ElementType; color: string }> = {
   student_portal: {
@@ -55,6 +55,28 @@ const FEATURE_LABELS: Record<string, { label: string; description: string; icon:
 export default function AdminFeatureToggles() {
   const { data, isLoading, refetch } = trpc.featureToggles.getAllAdmin.useQuery();
   const [pendingToggles, setPendingToggles] = useState<Record<string, boolean>>({});
+
+  // 全站學生存取開關
+  const { data: studentAccessData, isLoading: studentAccessLoading, refetch: refetchStudentAccess } = trpc.featureToggles.getStudentAccess.useQuery();
+  const [studentAccessPending, setStudentAccessPending] = useState(false);
+  const setStudentAccessMutation = trpc.featureToggles.setStudentAccess.useMutation({
+    onSuccess: (_, variables) => {
+      toast.success(variables.enabled ? "✅ 已開放學生存取系統" : "🔒 已關閉學生存取系統");
+      refetchStudentAccess();
+      setStudentAccessPending(false);
+    },
+    onError: (error) => {
+      toast.error(`更新失敗：${error.message}`);
+      setStudentAccessPending(false);
+    },
+  });
+  const studentAccessEnabled = studentAccessPending
+    ? setStudentAccessMutation.variables?.enabled ?? (studentAccessData?.enabled ?? true)
+    : (studentAccessData?.enabled ?? true);
+  const handleStudentAccessToggle = (enabled: boolean) => {
+    setStudentAccessPending(true);
+    setStudentAccessMutation.mutate({ enabled });
+  };
 
   const updateMutation = trpc.featureToggles.update.useMutation({
     onSuccess: (_, variables) => {
@@ -117,6 +139,42 @@ export default function AdminFeatureToggles() {
           <p className="text-muted-foreground text-sm">每個功能有兩層開關：外部控制學生是否看到，內部控制管理員是否可測試</p>
         </div>
       </div>
+
+      {/* 全站學生存取開關 - 最顯眼的大開關 */}
+      <Card className={`border-2 ${studentAccessEnabled ? "border-green-300 bg-green-50/30" : "border-red-300 bg-red-50/30"}`}>
+        <CardContent className="pt-6">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-4">
+              <div className={`p-3 rounded-xl ${studentAccessEnabled ? "bg-green-100" : "bg-red-100"}`}>
+                {studentAccessEnabled ? (
+                  <ShieldCheck className="w-7 h-7 text-green-600" />
+                ) : (
+                  <ShieldOff className="w-7 h-7 text-red-600" />
+                )}
+              </div>
+              <div>
+                <div className="flex items-center gap-2 mb-1">
+                  <h2 className="text-lg font-bold">全站學生存取</h2>
+                  <Badge className={studentAccessEnabled ? "bg-green-100 text-green-700 border-green-300" : "bg-red-100 text-red-700 border-red-300"} variant="outline">
+                    {studentAccessEnabled ? "✅ 已開放" : "🔒 已關閉"}
+                  </Badge>
+                </div>
+                <p className="text-sm text-muted-foreground">
+                  {studentAccessEnabled
+                    ? "學生可以正常使用系統。關閉後，所有非管理員用戶將看到「系統尚未開放」頁面。"
+                    : "系統已關閉。學生進入任何頁面都會看到「系統尚未開放」提示，管理員不受影響。"}
+                </p>
+              </div>
+            </div>
+            <Switch
+              checked={studentAccessEnabled}
+              onCheckedChange={handleStudentAccessToggle}
+              disabled={studentAccessLoading || studentAccessPending}
+              className="scale-125"
+            />
+          </div>
+        </CardContent>
+      </Card>
 
       {/* 說明卡 */}
       <div className="grid grid-cols-2 gap-3">
