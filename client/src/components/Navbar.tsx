@@ -1,6 +1,6 @@
 import { Link, useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
-import { Brain, Home, MessageSquare, BookOpen, Library, BarChart3, AlertCircle, LogOut, MessageCircle, GraduationCap, FileEdit, Coins, Users, ShoppingCart, Bookmark } from "lucide-react";
+import { Brain, Home, MessageSquare, BookOpen, Library, BarChart3, AlertCircle, LogOut, MessageCircle, GraduationCap, FileEdit, Coins, Users, ShoppingCart, Bookmark, Headphones } from "lucide-react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
@@ -278,6 +278,10 @@ export default function Navbar() {
                   <DropdownMenuItem onClick={() => setLocation("/material-conversation-management")}>
                     <MessageSquare className="w-4 h-4 mr-2" />
                     教材學習對話管理
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => setLocation("/admin/auditory-hall")}>
+                    <Headphones className="w-4 h-4 mr-2" />
+                    試聽館管理
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
                 </>

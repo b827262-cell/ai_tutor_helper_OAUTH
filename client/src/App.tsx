@@ -96,6 +96,7 @@ import AdminApiKeys from "./pages/AdminApiKeys";
 import Navbar from "./components/Navbar";
 import Notes from "./pages/Notes";
 import AuditoryHall from "./pages/AuditoryHall";
+import AdminAuditoryHall from "./pages/AdminAuditoryHall";
 
 
 function Router() {
@@ -191,6 +192,7 @@ function Router() {
       <Route path="/wrong-questions" component={WrongQuestions} />
       <Route path="/notes" component={Notes} />
       <Route path="/auditory-hall" component={AuditoryHall} />
+      <Route path="/admin/auditory-hall" component={AdminAuditoryHall} />
       <Route path={"/404"} component={NotFound} />
       {/* Final fallback route */}
       <Route component={NotFound} />

@@ -16,7 +16,7 @@ import { invokeLLM } from "./_core/llm-providers";
 import { parsePdf } from "./pdfParser";
 import { calcDaysSince, formatDaysSince } from "./utils/dateUtils";
 import { extractTitleFromFirstPage } from "./pdfTitleExtractor";
-
+import { transcribeAudio } from "./_core/voiceTranscription";
 // ==================== 學習資料管理 ====================
 
 export const learningMaterialsRouter = router({
@@ -1407,13 +1407,183 @@ export const learningNotesRouter = router({
 // ==================== 試聽館 AI 對話 ====================
 
 export const auditoryHallRouter = router({
-  // 試聽館 AI 對話（針對 YouTube 影片主題）
+  // 取得所有播放清單（學員用）
+  listPlaylists: publicProcedure
+    .input(z.object({ category: z.string().optional() }).optional())
+    .query(async ({ input }) => {
+      const db = await getDb();
+      const [rows] = await db.execute(
+        `SELECT * FROM auditory_playlists WHERE is_active = 1 ORDER BY sort_order ASC, created_at DESC`
+      );
+      return rows as any[];
+    }),
+
+  // 管理員：新增播放清單
+  addPlaylist: protectedProcedure
+    .input(z.object({
+      title: z.string().min(1),
+      description: z.string().optional(),
+      youtubePlaylistUrl: z.string().url(),
+      category: z.string().optional(),
+      thumbnailUrl: z.string().optional(),
+      sortOrder: z.number().optional(),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
+      const db = await getDb();
+      // 從 URL 提取播放清單 ID
+      const url = new URL(input.youtubePlaylistUrl);
+      const playlistId = url.searchParams.get('list') || input.youtubePlaylistUrl.split('list=')[1]?.split('&')[0] || '';
+      // 自動生成縮圖 URL（使用播放清單第一支影片的縮圖）
+      const thumbnailUrl = input.thumbnailUrl || `https://img.youtube.com/vi/${playlistId}/maxresdefault.jpg`;
+      await db.execute(
+        `INSERT INTO auditory_playlists (title, description, youtube_playlist_id, youtube_playlist_url, thumbnail_url, category, sort_order, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [input.title, input.description || null, playlistId, input.youtubePlaylistUrl, thumbnailUrl, input.category || null, input.sortOrder || 0, ctx.user.id]
+      );
+      return { success: true };
+    }),
+
+  // 管理員：更新播放清單
+  updatePlaylist: protectedProcedure
+    .input(z.object({
+      id: z.number(),
+      title: z.string().min(1).optional(),
+      description: z.string().optional(),
+      youtubePlaylistUrl: z.string().url().optional(),
+      category: z.string().optional(),
+      thumbnailUrl: z.string().optional(),
+      sortOrder: z.number().optional(),
+      isActive: z.boolean().optional(),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
+      const db = await getDb();
+      const updates: string[] = [];
+      const values: any[] = [];
+      if (input.title !== undefined) { updates.push('title = ?'); values.push(input.title); }
+      if (input.description !== undefined) { updates.push('description = ?'); values.push(input.description); }
+      if (input.youtubePlaylistUrl !== undefined) {
+        const url = new URL(input.youtubePlaylistUrl);
+        const playlistId = url.searchParams.get('list') || input.youtubePlaylistUrl.split('list=')[1]?.split('&')[0] || '';
+        updates.push('youtube_playlist_id = ?', 'youtube_playlist_url = ?');
+        values.push(playlistId, input.youtubePlaylistUrl);
+      }
+      if (input.category !== undefined) { updates.push('category = ?'); values.push(input.category); }
+      if (input.thumbnailUrl !== undefined) { updates.push('thumbnail_url = ?'); values.push(input.thumbnailUrl); }
+      if (input.sortOrder !== undefined) { updates.push('sort_order = ?'); values.push(input.sortOrder); }
+      if (input.isActive !== undefined) { updates.push('is_active = ?'); values.push(input.isActive ? 1 : 0); }
+      if (updates.length === 0) return { success: true };
+      values.push(input.id);
+      await db.execute(`UPDATE auditory_playlists SET ${updates.join(', ')}, updated_at = NOW() WHERE id = ?`, values);
+      return { success: true };
+    }),
+
+  // 管理員：刪除播放清單
+  deletePlaylist: protectedProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ input, ctx }) => {
+      if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
+      const db = await getDb();
+      await db.execute(`DELETE FROM auditory_playlists WHERE id = ?`, [input.id]);
+      return { success: true };
+    }),
+
+  // 管理員：上傳檔案到 S3（音檔/SRT 字幕）
+  uploadFileToS3: protectedProcedure
+    .input(z.object({
+      fileData: z.string(), // base64
+      fileName: z.string(),
+      mimeType: z.string(),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
+      const buffer = Buffer.from(input.fileData, 'base64');
+      const timestamp = Date.now();
+      const randomSuffix = Math.random().toString(36).substring(7);
+      const ext = input.fileName.split('.').pop() || 'bin';
+      const fileKey = `auditory-transcripts/${ctx.user.id}-${timestamp}-${randomSuffix}.${ext}`;
+      const { url } = await storagePut(fileKey, buffer, input.mimeType);
+      return { url, fileKey };
+    }),
+
+  // 管理員：上傳音檔或 SRT 字幕，生成 AI 摘要
+  uploadTranscript: protectedProcedure
+    .input(z.object({
+      playlistId: z.number(),
+      type: z.enum(['audio', 'srt']),
+      fileUrl: z.string().url(),  // 已上傳到 S3 的檔案 URL
+      fileName: z.string().optional(),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
+      const db = await getDb();
+      let transcriptText = '';
+
+      if (input.type === 'audio') {
+        // 語音轉文字
+        const result = await transcribeAudio({ audioUrl: input.fileUrl, language: 'zh' });
+        transcriptText = result.text || '';
+      } else {
+        // SRT 字幕解析：移除時間碼，只保留文字
+        const response = await fetch(input.fileUrl);
+        const srtContent = await response.text();
+        // 解析 SRT 格式：移除序號、時間碼，只保留字幕文字
+        transcriptText = srtContent
+          .split('\n')
+          .filter(line => {
+            const trimmed = line.trim();
+            if (!trimmed) return false;
+            if (/^\d+$/.test(trimmed)) return false; // 序號
+            if (/-->/.test(trimmed)) return false; // 時間碼
+            return true;
+          })
+          .join(' ')
+          .replace(/\s+/g, ' ')
+          .trim();
+      }
+
+      // 用 AI 生成摘要
+      let aiSummary = '';
+      if (transcriptText.length > 100) {
+        const summaryResponse = await invokeLLM({
+          messages: [
+            { role: 'system', content: '你是一位專業的課程助教，請根據以下課程字幕內容，生成一份結構清晰的 AI 摘要，包含：1. 課程主題 2. 重點知識整理（條列式）3. 關鍵概念說明。使用繁體中文，語氣專業。' },
+            { role: 'user', content: `課程字幕內容：\n${transcriptText.slice(0, 8000)}` },
+          ],
+        });
+        aiSummary = summaryResponse?.choices?.[0]?.message?.content || '';
+      }
+
+      await db.execute(
+        `UPDATE auditory_playlists SET transcript_text = ?, ai_summary = ?, updated_at = NOW() WHERE id = ?`,
+        [transcriptText, aiSummary, input.playlistId]
+      );
+      return { success: true, transcriptLength: transcriptText.length, summaryLength: aiSummary.length };
+    }),
+
+  // 取得單一播放清單詳細資訊（含摘要）
+  getPlaylist: publicProcedure
+    .input(z.object({ id: z.number() }))
+    .query(async ({ input }) => {
+      const db = await getDb();
+      const [rows] = await db.execute(
+        `SELECT * FROM auditory_playlists WHERE id = ? AND is_active = 1`,
+        [input.id]
+      );
+      const list = (rows as any[]);
+      if (!list.length) throw new TRPCError({ code: 'NOT_FOUND' });
+      return list[0];
+    }),
+
+  // 試聽館 AI 對話（針對 YouTube 影片主題，帶字幕知識庫）
   chat: publicProcedure
     .input(
       z.object({
         videoUrl: z.string(),
         videoTitle: z.string().optional(),
         message: z.string(),
+        aiSummary: z.string().optional(),      // AI 摘要（從字幕生成）
+        transcriptText: z.string().optional(), // 字幕原文
         conversationHistory: z.array(
           z.object({
             role: z.enum(["user", "assistant"]),
@@ -1423,11 +1593,14 @@ export const auditoryHallRouter = router({
       })
     )
     .mutation(async ({ input }) => {
+      const knowledgeSection = input.aiSummary
+        ? `\n\n【課程摘要知識庫】\n${input.aiSummary.slice(0, 3000)}`
+        : (input.transcriptText ? `\n\n【課程字幕內容】\n${input.transcriptText.slice(0, 3000)}` : '');
       const systemPrompt = `你是一位專業的課程助教，正在協助學員學習以下影片課程：
 影片標題：${input.videoTitle || "（未設定）"}
-影片連結：${input.videoUrl}
+影片連結：${input.videoUrl}${knowledgeSection}
 
-請根據這個課程主題回答學員的問題。如果學員問的問題與課程無關，請友善地引導回課程主題。
+請根據這個課程主題回答學員的問題。如果有提供課程摘要或字幕，請優先參考這些內容回答。如果學員問的問題與課程無關，請友善地引導回課程主題。
 回答時請使用繁體中文，語氣親切專業。`;
 
       const messages = [
