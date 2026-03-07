@@ -17,6 +17,9 @@ import { parsePdf } from "./pdfParser";
 import { calcDaysSince, formatDaysSince } from "./utils/dateUtils";
 import { extractTitleFromFirstPage } from "./pdfTitleExtractor";
 import { transcribeAudio } from "./_core/voiceTranscription";
+import * as fs from 'fs';
+import * as path from 'path';
+import * as os from 'os';
 // ==================== 學習資料管理 ====================
 
 export const learningMaterialsRouter = router({
@@ -1513,7 +1516,60 @@ export const auditoryHallRouter = router({
       return { success: true };
     }),
 
-  // 管理員：上傳檔案到 S3（音檔/SRT 字幕）
+  // 管理員：分片上傳（每片 ≤ 10MB，大音檔用）
+  uploadChunk: protectedProcedure
+    .input(z.object({
+      uploadId: z.string(),   // 前端生成的唯一上傳 ID
+      chunkIndex: z.number(), // 從 0 開始
+      totalChunks: z.number(),
+      chunkData: z.string(),  // base64
+      fileName: z.string(),
+      mimeType: z.string(),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
+      // 將分片寫入臨時目錄
+      const tmpDir = path.join(os.tmpdir(), 'auditory-chunks', input.uploadId);
+      fs.mkdirSync(tmpDir, { recursive: true });
+      const chunkPath = path.join(tmpDir, `chunk-${input.chunkIndex}`);
+      const chunkBuffer = Buffer.from(input.chunkData, 'base64');
+      fs.writeFileSync(chunkPath, chunkBuffer);
+      return { received: input.chunkIndex, total: input.totalChunks };
+    }),
+
+  // 管理員：合併分片並上傳 S3
+  mergeChunks: protectedProcedure
+    .input(z.object({
+      uploadId: z.string(),
+      totalChunks: z.number(),
+      fileName: z.string(),
+      mimeType: z.string(),
+    }))
+    .mutation(async ({ input, ctx }) => {
+      if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
+      const tmpDir = path.join(os.tmpdir(), 'auditory-chunks', input.uploadId);
+      // 合併所有分片
+      const buffers: Buffer[] = [];
+      for (let i = 0; i < input.totalChunks; i++) {
+        const chunkPath = path.join(tmpDir, `chunk-${i}`);
+        if (!fs.existsSync(chunkPath)) {
+          throw new TRPCError({ code: 'BAD_REQUEST', message: `分片 ${i} 遺失，請重新上傳` });
+        }
+        buffers.push(fs.readFileSync(chunkPath));
+      }
+      const fullBuffer = Buffer.concat(buffers);
+      // 清理臨時目錄
+      try { fs.rmSync(tmpDir, { recursive: true }); } catch {}
+      // 上傳到 S3
+      const timestamp = Date.now();
+      const randomSuffix = Math.random().toString(36).substring(7);
+      const ext = input.fileName.split('.').pop() || 'bin';
+      const fileKey = `auditory-transcripts/${ctx.user.id}-${timestamp}-${randomSuffix}.${ext}`;
+      const { url } = await storagePut(fileKey, fullBuffer, input.mimeType);
+      return { url, fileKey, size: fullBuffer.length };
+    }),
+
+  // 管理員：上傳檔案到 S3（音檔/SRT 字幕，小檔案 ≤ 10MB 直接用）
   uploadFileToS3: protectedProcedure
     .input(z.object({
       fileData: z.string(), // base64

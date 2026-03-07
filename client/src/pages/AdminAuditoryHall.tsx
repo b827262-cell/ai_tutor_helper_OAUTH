@@ -4,7 +4,7 @@
  * 支援上傳音檔（mp3/wav/m4a）或 SRT 字幕檔，自動生成 AI 摘要
  * 縮圖支援：截圖貼上、拖放上傳、點擊選擇、自動從 YouTube 抓取
  */
-import { useState, useRef, useCallback, useEffect } from "react";
+import { useState, useRef, useCallback, useEffect, useMemo } from "react";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -276,6 +276,8 @@ export default function AdminAuditoryHall() {
   const [isTranscriptDialogOpen, setIsTranscriptDialogOpen] = useState(false);
   const [selectedPlaylist, setSelectedPlaylist] = useState<Playlist | null>(null);
   const [isUploading, setIsUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0); // 0~100
+  const [uploadStatus, setUploadStatus] = useState(""); // 狀態文字
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // 表單狀態
@@ -323,10 +325,14 @@ export default function AdminAuditoryHall() {
     onError: (err) => toast.error(err.message || "刪除失敗"),
   });
 
-  // 上傳檔案到 S3
+  // 上傳檔案到 S3（小檔案直接用）
   const uploadToS3Mutation = trpc.auditoryHall.uploadFileToS3.useMutation({
     onError: (err) => toast.error(err.message || "上傳失敗"),
   });
+
+  // 分片上傳 API
+  const uploadChunkMutation = trpc.auditoryHall.uploadChunk.useMutation();
+  const mergeChunksMutation = trpc.auditoryHall.mergeChunks.useMutation();
 
   // 上傳字幕/音檔並生成 AI 摘要
   const uploadTranscriptMutation = trpc.auditoryHall.uploadTranscript.useMutation({
@@ -392,43 +398,100 @@ export default function AdminAuditoryHall() {
     setIsTranscriptDialogOpen(true);
   };
 
-  // 處理字幕/音檔上傳
+  // 處理字幕/音檔上傳（支援分片上傳，無檔案大小限制）
+  const CHUNK_SIZE = 8 * 1024 * 1024; // 8MB 每片
+
   const handleFileUpload = async (file: File) => {
     if (!selectedPlaylist) return;
-    const isAudio = /\.(mp3|wav|m4a|ogg|webm)$/i.test(file.name);
+    const isAudio = /\.(mp3|wav|m4a|ogg|webm|mp4)$/i.test(file.name);
     const isSrt = /\.srt$/i.test(file.name);
     if (!isAudio && !isSrt) {
-      toast.error("請上傳音檔（mp3/wav/m4a）或 SRT 字幕檔");
-      return;
-    }
-    if (file.size > 16 * 1024 * 1024) {
-      toast.error("檔案大小不能超過 16MB");
+      toast.error("請上傳音檔（mp3/wav/m4a/m4a）或 SRT 字幕檔");
       return;
     }
     setIsUploading(true);
+    setUploadProgress(0);
+    setUploadStatus("準備中...");
     try {
-      const base64 = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve((reader.result as string).split(",")[1]);
-        reader.onerror = reject;
-        reader.readAsDataURL(file);
-      });
-      const { url } = await uploadToS3Mutation.mutateAsync({
-        fileData: base64,
-        fileName: file.name,
-        mimeType: file.type || (isAudio ? "audio/mpeg" : "text/plain"),
-      });
-      toast.info("檔案上傳成功，正在生成 AI 摘要...");
+      const mimeType = file.type || (isAudio ? "audio/mpeg" : "text/plain");
+      let fileUrl = "";
+
+      if (file.size <= CHUNK_SIZE) {
+        // 小檔案：直接上傳
+        setUploadStatus("上傳中...");
+        const base64 = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve((reader.result as string).split(",")[1]);
+          reader.onerror = reject;
+          reader.readAsDataURL(file);
+        });
+        const result = await uploadToS3Mutation.mutateAsync({
+          fileData: base64,
+          fileName: file.name,
+          mimeType,
+        });
+        fileUrl = result.url;
+        setUploadProgress(80);
+      } else {
+        // 大檔案：分片上傳
+        const totalChunks = Math.ceil(file.size / CHUNK_SIZE);
+        const uploadId = `${Date.now()}-${Math.random().toString(36).substring(7)}`;
+        const fileSizeMB = (file.size / 1024 / 1024).toFixed(1);
+        setUploadStatus(`分片上傳中（共 ${totalChunks} 片，檔案 ${fileSizeMB}MB）`);
+
+        for (let i = 0; i < totalChunks; i++) {
+          const start = i * CHUNK_SIZE;
+          const end = Math.min(start + CHUNK_SIZE, file.size);
+          const chunkBlob = file.slice(start, end);
+
+          const chunkBase64 = await new Promise<string>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve((reader.result as string).split(",")[1]);
+            reader.onerror = reject;
+            reader.readAsDataURL(chunkBlob);
+          });
+
+          await uploadChunkMutation.mutateAsync({
+            uploadId,
+            chunkIndex: i,
+            totalChunks,
+            chunkData: chunkBase64,
+            fileName: file.name,
+            mimeType,
+          });
+
+          const progress = Math.round(((i + 1) / totalChunks) * 70);
+          setUploadProgress(progress);
+          setUploadStatus(`分片上傳中... ${i + 1}/${totalChunks}`);
+        }
+
+        setUploadStatus("合併分片並上傳 S3...");
+        setUploadProgress(75);
+        const mergeResult = await mergeChunksMutation.mutateAsync({
+          uploadId,
+          totalChunks,
+          fileName: file.name,
+          mimeType,
+        });
+        fileUrl = mergeResult.url;
+        setUploadProgress(80);
+      }
+
+      setUploadStatus("正在生成 AI 摘要（這可能需要 1~3 分鐘）...");
       await uploadTranscriptMutation.mutateAsync({
         playlistId: selectedPlaylist.id,
         type: isAudio ? "audio" : "srt",
-        fileUrl: url,
+        fileUrl,
         fileName: file.name,
       });
+      setUploadProgress(100);
     } catch (err) {
       console.error(err);
+      setUploadStatus("上傳失敗");
     } finally {
       setIsUploading(false);
+      setUploadProgress(0);
+      setUploadStatus("");
     }
   };
 
@@ -709,26 +772,43 @@ export default function AdminAuditoryHall() {
             <div className="space-y-3">
               <div
                 className="border-2 border-dashed rounded-xl p-6 text-center cursor-pointer hover:border-primary/50 transition-colors"
-                onClick={() => fileInputRef.current?.click()}
+                onClick={() => !isUploading && fileInputRef.current?.click()}
+                onDragOver={e => e.preventDefault()}
+                onDrop={e => {
+                  e.preventDefault();
+                  const file = e.dataTransfer.files[0];
+                  if (file && !isUploading) handleFileUpload(file);
+                }}
               >
                 {isUploading ? (
-                  <div className="flex flex-col items-center gap-2">
+                  <div className="flex flex-col items-center gap-3">
                     <Loader2 className="w-8 h-8 animate-spin text-primary" />
-                    <p className="text-sm text-muted-foreground">正在處理中...</p>
+                    <p className="text-sm font-medium">{uploadStatus || "處理中..."}</p>
+                    {uploadProgress > 0 && (
+                      <div className="w-full bg-muted rounded-full h-2">
+                        <div
+                          className="bg-primary h-2 rounded-full transition-all duration-300"
+                          style={{ width: `${uploadProgress}%` }}
+                        />
+                      </div>
+                    )}
+                    {uploadProgress > 0 && (
+                      <p className="text-xs text-muted-foreground">{uploadProgress}%</p>
+                    )}
                   </div>
                 ) : (
                   <div className="flex flex-col items-center gap-2">
                     <Upload className="w-8 h-8 text-muted-foreground/50" />
-                    <p className="text-sm font-medium">點擊選擇檔案</p>
-                    <p className="text-xs text-muted-foreground">支援音檔（mp3/wav/m4a）或 SRT 字幕檔</p>
-                    <p className="text-xs text-muted-foreground">最大 16MB</p>
+                    <p className="text-sm font-medium">點擊選擇 / 拖放檔案</p>
+                    <p className="text-xs text-muted-foreground">支援音檔（mp3/wav/m4a/mp4）或 SRT 字幕檔</p>
+                    <p className="text-xs text-primary/70 font-medium">大檔案自動分片上傳，無大小限制</p>
                   </div>
                 )}
               </div>
               <input
                 ref={fileInputRef}
                 type="file"
-                accept=".mp3,.wav,.m4a,.ogg,.webm,.srt"
+                accept=".mp3,.wav,.m4a,.ogg,.webm,.mp4,.srt"
                 className="hidden"
                 onChange={e => {
                   const file = e.target.files?.[0];
