@@ -254,7 +254,7 @@ export default function TeacherLearningZone() {
   const prevSubtitleIndexForTimerRef = useRef<number>(-1);
   const [showSubtitles, setShowSubtitles] = useState(true); // 是否顯示字幕
   // 版面切換模式：1=3:7（影片小）, 2=5:5（各半）, 3=影+字（影片大+字幕）, 4=全螢幕, 5=純對話
-  const [layoutMode, setLayoutMode] = useState<1|2|3|4|5>(1);
+  const [layoutMode, setLayoutMode] = useState<1|2|3|5>(1);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const subtitleRef = useRef<HTMLDivElement>(null);
   // 用戶手動捲動字幕時，暫停自動捲動
@@ -1154,7 +1154,6 @@ export default function TeacherLearningZone() {
               className="bg-gray-900 text-white flex-shrink-0 flex flex-col"
               style={{
                 width: layoutMode === 5 ? '0%' :
-                       layoutMode === 4 ? '100%' :
                        layoutMode === 3 ? '70%' :
                        layoutMode === 2 ? '50%' : '35%',
                 display: layoutMode === 5 ? 'none' : undefined,
@@ -1170,9 +1169,9 @@ export default function TeacherLearningZone() {
               </div>
               {/* 第二行：版面切換按鈕 */}
               <div className="flex items-center gap-1 px-3 pb-1.5">
-                {([1,2,3,4] as const).map((mode) => {
-                  const labels: Record<number, string> = { 1: '3:7', 2: '1:1', 3: '7:3', 4: '全螢幕' };
-                  const hints: Record<number, string> = { 1: '邊上課邊對話', 2: '影片與對話各半', 3: '影片加字幕為主 (7:3)', 4: '影片全螢幕（截圖用）' };
+                {([1,2,3] as const).map((mode) => {
+                  const labels: Record<number, string> = { 1: '3:7', 2: '1:1', 3: '7:3' };
+                  const hints: Record<number, string> = { 1: '邊上課邊對話', 2: '影片與對話各半', 3: '影片加字幕為主 (7:3)' };
                   return (
                     <button
                       key={mode}
@@ -1227,7 +1226,7 @@ export default function TeacherLearningZone() {
                     );
                   })()}
                   {/* 同步字幕區塊（全螢幕模式不顯示） */}
-                  {parsedTranscriptLines.length > 0 && layoutMode !== 4 && (
+                  {parsedTranscriptLines.length > 0 && (
                     <div className="bg-gray-900 border-t border-gray-700" style={{ width: '100%' }}>
                       <div className="flex items-center px-2 py-1">
                         <span className="text-xs text-gray-400">📝 字幕</span>
@@ -1358,7 +1357,7 @@ export default function TeacherLearningZone() {
           {/* 對話欄（右側）：標題列 + 訊息區 + 輸入框 */}
           <div
             className="flex-1 flex flex-col min-w-0 bg-white"
-            style={{ display: layoutMode === 4 ? 'none' : undefined, overflow: 'hidden' }}
+            style={{ overflow: 'hidden' }}
           >
           {/* 對話區標題列（含清除按鈕） */}
           <div className="border-b px-4 py-2 flex items-center justify-between bg-white flex-shrink-0">
