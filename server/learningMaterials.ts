@@ -1409,6 +1409,14 @@ export const learningNotesRouter = router({
 
 // ==================== 試聽館 AI 對話 ====================
 
+// 輔助函數：將秒數格式化為 HH:MM:SS
+function formatTime(seconds: number): string {
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  const s = Math.floor(seconds % 60);
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
 export const auditoryHallRouter = router({
   // 取得所有播放清單（學員用）
   listPlaylists: publicProcedure
@@ -1601,26 +1609,57 @@ export const auditoryHallRouter = router({
       let transcriptText = '';
 
       if (input.type === 'audio') {
-        // 語音轉文字
+        // 語音轉文字（Whisper，帶時間戳）
         const result = await transcribeAudio({ audioUrl: input.fileUrl, language: 'zh' });
-        transcriptText = result.text || '';
+        // 檢查是否有錯誤
+        if ('error' in result) {
+          throw new TRPCError({
+            code: 'INTERNAL_SERVER_ERROR',
+            message: `語音轉文字失敗：${result.error}（${result.details || ''}）`,
+          });
+        }
+        // 優先使用帶時間戳的 segments，格式化為 SRT 風格
+        if (result.segments && result.segments.length > 0) {
+          transcriptText = result.segments.map((seg: any) => {
+            const start = formatTime(seg.start);
+            return `[${start}] ${seg.text.trim()}`;
+          }).join('\n');
+        } else {
+          transcriptText = result.text || '';
+        }
       } else {
-        // SRT 字幕解析：移除時間碼，只保留文字
+        // SRT 字幕解析：保留時間碼，格式化為 [HH:MM:SS] 文字 格式
         const response = await fetch(input.fileUrl);
         const srtContent = await response.text();
-        // 解析 SRT 格式：移除序號、時間碼，只保留字幕文字
-        transcriptText = srtContent
-          .split('\n')
-          .filter(line => {
-            const trimmed = line.trim();
-            if (!trimmed) return false;
-            if (/^\d+$/.test(trimmed)) return false; // 序號
-            if (/-->/.test(trimmed)) return false; // 時間碼
-            return true;
-          })
-          .join(' ')
-          .replace(/\s+/g, ' ')
-          .trim();
+        // 解析 SRT 格式：保留時間碼和文字
+        const lines = srtContent.split('\n');
+        const result: string[] = [];
+        let currentTime = '';
+        let currentText: string[] = [];
+        for (const line of lines) {
+          const trimmed = line.trim();
+          if (!trimmed) {
+            // 空行：儲存當前字幕
+            if (currentTime && currentText.length > 0) {
+              result.push(`[${currentTime}] ${currentText.join(' ')}`);
+              currentText = [];
+              currentTime = '';
+            }
+            continue;
+          }
+          if (/^\d+$/.test(trimmed)) continue; // 序號行
+          if (/-->/.test(trimmed)) {
+            // 時間碼行：取開始時間
+            const match = trimmed.match(/(\d{2}:\d{2}:\d{2})/);
+            currentTime = match ? match[1] : '';
+            continue;
+          }
+          currentText.push(trimmed);
+        }
+        if (currentTime && currentText.length > 0) {
+          result.push(`[${currentTime}] ${currentText.join(' ')}`);
+        }
+        transcriptText = result.join('\n');
       }
 
       // 用 AI 生成摘要

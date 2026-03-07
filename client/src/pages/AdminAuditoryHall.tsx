@@ -755,7 +755,7 @@ export default function AdminAuditoryHall() {
 
       {/* 上傳字幕/音檔對話框 */}
       <Dialog open={isTranscriptDialogOpen} onOpenChange={setIsTranscriptDialogOpen}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>上傳字幕 / 音檔</DialogTitle>
           </DialogHeader>
@@ -820,7 +820,7 @@ export default function AdminAuditoryHall() {
             <div className="bg-muted/50 rounded-lg p-3 space-y-1">
               <p className="text-xs font-medium flex items-center gap-1">
                 <Music className="w-3 h-3" />
-                音檔（mp3/wav/m4a）
+                音檔（mp3/wav/m4a，最大 200MB）
               </p>
               <p className="text-xs text-muted-foreground pl-4">自動使用 Whisper 語音轉文字，再生成 AI 摘要</p>
               <p className="text-xs font-medium flex items-center gap-1 mt-2">
@@ -829,6 +829,51 @@ export default function AdminAuditoryHall() {
               </p>
               <p className="text-xs text-muted-foreground pl-4">解析字幕文字，再生成 AI 摘要</p>
             </div>
+
+            {/* 字幕預覽區塊 */}
+            {selectedPlaylist?.transcript_text && (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <p className="text-sm font-medium flex items-center gap-1.5">
+                    <FileText className="w-4 h-4 text-primary" />
+                    Whisper 轉錄字幕
+                    <span className="text-xs text-muted-foreground font-normal">
+                      （狀態：已完成 {selectedPlaylist.transcript_text.split('\n').length} 行）
+                    </span>
+                  </p>
+                  {selectedPlaylist.ai_summary && (
+                    <Badge variant="outline" className="text-xs gap-1 text-primary border-primary/30">
+                      <Sparkles className="w-3 h-3" />
+                      AI 摘要已生成
+                    </Badge>
+                  )}
+                </div>
+                <div className="border rounded-lg bg-muted/30 p-3 max-h-64 overflow-y-auto font-mono text-xs leading-relaxed space-y-0.5">
+                  {selectedPlaylist.transcript_text.split('\n').slice(0, 200).map((line, i) => (
+                    <div key={i} className="flex gap-2">
+                      {line.startsWith('[') && (
+                        <span className="text-primary/70 shrink-0 w-20">{line.match(/\[([^\]]+)\]/)?.[1] || ''}</span>
+                      )}
+                      <span className="text-foreground/80">{line.replace(/^\[[^\]]+\]\s*/, '')}</span>
+                    </div>
+                  ))}
+                  {selectedPlaylist.transcript_text.split('\n').length > 200 && (
+                    <p className="text-muted-foreground text-center pt-2">… 共 {selectedPlaylist.transcript_text.split('\n').length} 行，只顯示前 200 行</p>
+                  )}
+                </div>
+                {selectedPlaylist.ai_summary && (
+                  <div className="space-y-1">
+                    <p className="text-sm font-medium flex items-center gap-1.5">
+                      <Sparkles className="w-4 h-4 text-primary" />
+                      AI 摘要
+                    </p>
+                    <div className="border rounded-lg bg-primary/5 p-3 max-h-48 overflow-y-auto text-xs leading-relaxed whitespace-pre-wrap">
+                      {selectedPlaylist.ai_summary}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setIsTranscriptDialogOpen(false)} disabled={isUploading}>
