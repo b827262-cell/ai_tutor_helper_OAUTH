@@ -1,6 +1,6 @@
 /**
  * 學生學習資料列表頁面
- * 學生可以查看公開的學習資料，按分類篩選，點擊進入學習頁面
+ * 頂部分三區：免費試閱、精選付費、班內生專用
  * 付費資料：第一次點進去扣點，之後免費（已解鎖）
  */
 
@@ -10,18 +10,20 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
-import { BookOpen, FileText, GraduationCap, FolderOpen, ArrowRight, Search, X, Coins, Lock, Unlock, Pencil } from "lucide-react";
+import { BookOpen, FileText, GraduationCap, FolderOpen, ArrowRight, Search, X, Coins, Lock, Unlock, Pencil, Star, Users, Gift } from "lucide-react";
 import { useLocation } from "wouter";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { toast } from "sonner";
 
 type Category = "lecture" | "exam" | "course" | "other";
+type AccessSection = "all" | "free" | "paid" | "class";
 
 export default function LearningMaterialsList() {
   const [, setLocation] = useLocation();
   const { user } = useAuth();
   const isAdmin = user?.role === "admin";
 
+  const [activeSection, setActiveSection] = useState<AccessSection>("all");
   const [selectedCategory, setSelectedCategory] = useState<Category | "all">("all");
   const [searchKeyword, setSearchKeyword] = useState("");
 
@@ -73,27 +75,42 @@ export default function LearningMaterialsList() {
   // 點擊資料卡片
   const handleMaterialClick = (material: { id: number; title: string; pointCost: number }) => {
     const cost = material.pointCost ?? 0;
-    // 免費 or 已解鎖 → 直接進入
     if (cost === 0 || unlockedIds.has(material.id) || isAdmin) {
       setLocation(`/learning/${material.id}`);
       return;
     }
-    // 需要扣點 → 顯示確認對話框
     setUnlockDialog({ open: true, materialId: material.id, title: material.title, pointCost: cost });
   };
 
-  // 前端關鍵字篩選
-  const filteredMaterials = useMemo(() => {
-    const materials = data?.materials ?? [];
-    if (!searchKeyword.trim()) return materials;
-    const keyword = searchKeyword.trim().toLowerCase();
-    return materials.filter((m) =>
-      m.title.toLowerCase().includes(keyword) ||
-      (m.subjectName && m.subjectName.toLowerCase().includes(keyword))
-    );
-  }, [data?.materials, searchKeyword]);
+  // 所有資料
+  const allMaterials = data?.materials ?? [];
 
-  // 從標題自動解析科目名稱
+  // 依分區統計數量
+  const freeMaterials = allMaterials.filter(m => (m.pointCost ?? 0) === 0);
+  const paidMaterials = allMaterials.filter(m => (m.pointCost ?? 0) > 0);
+  // 班內生專用：暫定為 pointCost > 50 的資料（或未來可加 accessType 欄位）
+  const classMaterials = allMaterials.filter(m => (m.pointCost ?? 0) > 50);
+
+  // 依分區 + 分類 + 關鍵字篩選
+  const filteredMaterials = useMemo(() => {
+    let materials = allMaterials;
+    if (activeSection === "free") materials = freeMaterials;
+    else if (activeSection === "paid") materials = paidMaterials;
+    else if (activeSection === "class") materials = classMaterials;
+
+    if (selectedCategory !== "all") {
+      materials = materials.filter(m => m.category === selectedCategory);
+    }
+    if (searchKeyword.trim()) {
+      const keyword = searchKeyword.trim().toLowerCase();
+      materials = materials.filter(m =>
+        m.title.toLowerCase().includes(keyword) ||
+        (m.subjectName && m.subjectName.toLowerCase().includes(keyword))
+      );
+    }
+    return materials;
+  }, [allMaterials, activeSection, selectedCategory, searchKeyword]);
+
   const extractSubjectName = (title: string): string | null => {
     const angleMatch = title.match(/[《〈【\[「]([^》〉】\]」]{1,20})[》〉】\]」]/);
     if (angleMatch) return angleMatch[1];
@@ -132,11 +149,64 @@ export default function LearningMaterialsList() {
     }
   };
 
+  const sections = [
+    {
+      key: "free" as AccessSection,
+      label: "免費試閱",
+      desc: "免費練習，無限次數",
+      icon: <Gift className="w-8 h-8 text-green-500" />,
+      count: freeMaterials.length,
+      countLabel: `${freeMaterials.length} 份資料`,
+      border: activeSection === "free" ? "border-green-500 bg-green-50" : "border-border hover:border-green-300",
+      countColor: "text-green-600",
+    },
+    {
+      key: "paid" as AccessSection,
+      label: "精選付費",
+      desc: "高品質資料庫，需要點數",
+      icon: <Star className="w-8 h-8 text-amber-500" />,
+      count: paidMaterials.length,
+      countLabel: `${paidMaterials.length} 份資料`,
+      border: activeSection === "paid" ? "border-amber-500 bg-amber-50" : "border-border hover:border-amber-300",
+      countColor: "text-amber-600",
+    },
+    {
+      key: "class" as AccessSection,
+      label: "班內生專用",
+      desc: "僅限班內學員使用",
+      icon: <Users className="w-8 h-8 text-blue-500" />,
+      count: classMaterials.length,
+      countLabel: `${classMaterials.length} 份資料`,
+      border: activeSection === "class" ? "border-blue-500 bg-blue-50" : "border-border hover:border-blue-300",
+      countColor: "text-blue-600",
+    },
+  ];
+
   return (
     <div className="container mx-auto py-8">
-      <div className="mb-8">
+      <div className="mb-6">
         <h1 className="text-3xl font-bold mb-2">學習資料</h1>
         <p className="text-muted-foreground">選擇學習資料，開始與 AI 學習助教互動學習</p>
+      </div>
+
+      {/* 分區卡片 */}
+      <div className="grid grid-cols-3 gap-4 mb-8">
+        {sections.map((sec) => (
+          <div
+            key={sec.key}
+            className={`border-2 rounded-xl p-5 cursor-pointer transition-all ${sec.border}`}
+            onClick={() => setActiveSection(activeSection === sec.key ? "all" : sec.key)}
+          >
+            <div className="flex items-center gap-3 mb-2">
+              {sec.icon}
+              <div>
+                <div className="font-bold text-base">{sec.label}</div>
+                <div className="text-sm text-muted-foreground">{sec.desc}</div>
+              </div>
+            </div>
+            <div className={`text-sm font-medium ${sec.countColor}`}>{sec.countLabel}</div>
+          </div>
+        ))}
       </div>
 
       {/* 搜尋框 */}
@@ -164,14 +234,27 @@ export default function LearningMaterialsList() {
           <Button
             key={cat}
             variant={selectedCategory === cat ? "default" : "outline"}
+            size="sm"
             onClick={() => setSelectedCategory(cat)}
           >
-            {cat === "all" ? "全部" : (
-              <><span className="mr-1">{getCategoryIcon(cat as Category)}</span>{getCategoryName(cat as Category)}</>
-            )}
+            {cat === "all" ? "全部" : getCategoryName(cat as Category)}
           </Button>
         ))}
       </div>
+
+      {/* 目前分區提示 */}
+      {activeSection !== "all" && (
+        <div className="flex items-center gap-2 mb-4">
+          <span className="text-sm text-muted-foreground">
+            目前顯示：<span className="font-medium text-foreground">
+              {sections.find(s => s.key === activeSection)?.label}
+            </span>
+          </span>
+          <Button variant="ghost" size="sm" className="text-xs h-6" onClick={() => setActiveSection("all")}>
+            顯示全部
+          </Button>
+        </div>
+      )}
 
       {/* 搜尋結果提示 */}
       {searchKeyword.trim() && (
@@ -186,12 +269,12 @@ export default function LearningMaterialsList() {
       ) : filteredMaterials.length === 0 ? (
         <div className="text-center py-12">
           <div className="text-muted-foreground mb-4">
-            {searchKeyword.trim() ? `找不到包含「${searchKeyword}」的學習資料` : "目前沒有可用的學習資料"}
+            {searchKeyword.trim() ? `找不到包含「${searchKeyword}」的學習資料` : "此分區目前沒有可用的學習資料"}
           </div>
           {searchKeyword.trim() ? (
             <Button variant="outline" size="sm" onClick={() => setSearchKeyword("")}>清除搜尋</Button>
           ) : (
-            <p className="text-sm text-muted-foreground">請聯繫老師上傳學習資料</p>
+            <Button variant="outline" size="sm" onClick={() => setActiveSection("all")}>查看全部資料</Button>
           )}
         </div>
       ) : (
@@ -319,7 +402,7 @@ export default function LearningMaterialsList() {
             <DialogDescription>
               「{editPointDialog.title}」
               <br />
-              設定學員解鎖此資料需要的點數（0 = 免費）
+              設定學員解鎖此資料需要的點數（0 = 免費試閱）
             </DialogDescription>
           </DialogHeader>
           <div className="py-4">
@@ -329,8 +412,11 @@ export default function LearningMaterialsList() {
               max={9999}
               value={editPointValue}
               onChange={(e) => setEditPointValue(e.target.value)}
-              placeholder="輸入點數（0=免費）"
+              placeholder="輸入點數（0=免費試閱）"
             />
+            <p className="text-xs text-muted-foreground mt-2">
+              提示：0 = 免費試閱，1~50 = 精選付費，51 以上 = 班內生專用
+            </p>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setEditPointDialog(prev => ({ ...prev, open: false }))}>
