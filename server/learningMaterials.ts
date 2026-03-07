@@ -1710,16 +1710,48 @@ export const auditoryHallRouter = router({
         transcriptText = result.join('\n');
       }
 
-      // 用 AI 生成摘要
+      // 用 AI 生成帶時間戳的結構化摘要（JSON 格式）
       let aiSummary = '';
       if (transcriptText.length > 100) {
+        // 從字幕中擷取代表性時間戳（每隔一段取一個）
+        const transcriptLines = transcriptText.split('\n').filter(l => l.trim());
+        // 最多取前 6000 字元的字幕供摘要用
+        const sampleText = transcriptLines.slice(0, 200).join('\n').slice(0, 6000);
         const summaryResponse = await invokeLLM({
           messages: [
-            { role: 'system', content: '你是一位專業的課程助教，請根據以下課程字幕內容，生成一份結構清晰的 AI 摘要，包含：1. 課程主題 2. 重點知識整理（條列式）3. 關鍵概念說明。使用繁體中文，語氣專業。' },
-            { role: 'user', content: `課程字幕內容：\n${transcriptText.slice(0, 8000)}` },
+            {
+              role: 'system',
+              content: `你是一位專業的課程助教。請根據以下課程字幕（格式為 [HH:MM:SS] 文字），生成 4~8 個重點摘要段落。
+
+要求：
+1. 每個段落必須使用字幕中**真實存在**的時間戳（直接從字幕行中取得，不要捏造）
+2. 每個段落有一個簡短標題（10字以內）和一段說明（50字以內）
+3. 時間戳格式必須是 [HH:MM:SS]（例如 [00:01:14]）
+4. 回傳純 JSON，格式如下：
+{
+  "summaries": [
+    { "timestamp": "[00:01:14]", "title": "法律是社會規範一部分", "content": "法律是社會生活規範的一部分，與倫理道德、習慣共同構成社會規範。" },
+    ...
+  ]
+}
+5. 只回傳 JSON，不要有其他文字`,
+            },
+            { role: 'user', content: `課程字幕內容：\n${sampleText}` },
           ],
+          response_format: { type: 'json_object' } as any,
         });
-        aiSummary = summaryResponse?.choices?.[0]?.message?.content || '';
+        const rawContent = summaryResponse?.choices?.[0]?.message?.content || '';
+        // 驗證是否為合法 JSON
+        try {
+          const parsed = JSON.parse(rawContent);
+          if (parsed?.summaries?.length) {
+            aiSummary = rawContent; // 儲存 JSON 字串
+          } else {
+            aiSummary = rawContent;
+          }
+        } catch {
+          aiSummary = rawContent; // 若解析失敗，儲存原始文字
+        }
       }
 
       await db.execute(
@@ -1767,6 +1799,54 @@ export const auditoryHallRouter = router({
       const newTranscript = lines.join('\n');
       await db.execute(sql`UPDATE auditory_playlists SET transcript_text = ${newTranscript} WHERE id = ${input.playlistId}`);
       return { success: true, updatedLine: lines[input.lineIndex] };
+    }),
+
+  // 管理員：依據現有字幕重新生成 AI 摘要（帶真實時間戳的 JSON 格式）
+  regenerateAiSummary: protectedProcedure
+    .input(z.object({ playlistId: z.number() }))
+    .mutation(async ({ input, ctx }) => {
+      if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
+      const db = await getDb();
+      // 取得現有字幕
+      const rows = await db.execute(sql`SELECT transcript_text FROM auditory_playlists WHERE id = ${input.playlistId}`);
+      const playlist = (rows as any[])[0]?.[0] || (rows as any[])[0];
+      const transcriptText = playlist?.transcript_text || '';
+      if (!transcriptText || transcriptText.length < 100) {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: '尚無字幕內容，請先上傳字幕' });
+      }
+      // 取前 200 行、最多 6000 字元
+      const sampleText = transcriptText.split('\n').filter((l: string) => l.trim()).slice(0, 200).join('\n').slice(0, 6000);
+      const summaryResponse = await invokeLLM({
+        messages: [
+          {
+            role: 'system',
+            content: `你是一位專業的課程助教。請根據以下課程字幕（格式為 [HH:MM:SS] 文字），生成 4~8 個重點摘要段落。
+
+要求：
+1. 每個段落必須使用字幕中**真實存在**的時間戳（直接從字幕行中取得，不要捏造）
+2. 每個段落有一個簡短標題（10字以內）和一段說明（50字以內）
+3. 時間戳格式必須是 [HH:MM:SS]（例如 [00:01:14]）
+4. 回傳純 JSON，格式如下：
+{
+  "summaries": [
+    { "timestamp": "[00:01:14]", "title": "課程主題說明", "content": "簡短說明此段落的重點內容。" },
+    ...
+  ]
+}
+5. 只回傳 JSON，不要有其他文字`,
+          },
+          { role: 'user', content: `課程字幕內容：\n${sampleText}` },
+        ],
+        response_format: { type: 'json_object' } as any,
+      });
+      const rawContent = summaryResponse?.choices?.[0]?.message?.content || '';
+      let aiSummary = rawContent;
+      try {
+        const parsed = JSON.parse(rawContent);
+        if (parsed?.summaries?.length) aiSummary = rawContent;
+      } catch {}
+      await db.execute(sql`UPDATE auditory_playlists SET ai_summary = ${aiSummary}, updated_at = NOW() WHERE id = ${input.playlistId}`);
+      return { success: true, summaryLength: aiSummary.length };
     }),
 
   // 試聽館 AI 對話（針對 YouTube 影片主題，帶字幕知識庫）

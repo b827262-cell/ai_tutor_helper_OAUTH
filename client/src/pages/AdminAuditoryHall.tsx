@@ -364,6 +364,14 @@ export default function AdminAuditoryHall() {
     onError: (err) => toast.error(err.message || "生成摘要失敗"),
   });
 
+  const regenerateAiSummaryMutation = trpc.auditoryHall.regenerateAiSummary.useMutation({
+    onSuccess: () => {
+      toast.success("AI 摘要已重新生成！");
+      refetch();
+    },
+    onError: (err) => toast.error(err.message || "重新生成失敗"),
+  });
+
   const resetForm = () => {
     setForm({ title: "", description: "", youtubePlaylistUrl: "", category: "", thumbnailUrl: "", sortOrder: 0 });
   };
@@ -881,17 +889,39 @@ export default function AdminAuditoryHall() {
                     <p className="text-muted-foreground text-center pt-2">… 共 {selectedPlaylist.transcript_text.split('\n').length} 行，只顯示前 200 行</p>
                   )}
                 </div>
-                {selectedPlaylist.ai_summary && (
-                  <div className="space-y-1">
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between">
                     <p className="text-sm font-medium flex items-center gap-1.5">
                       <Sparkles className="w-4 h-4 text-primary" />
                       AI 摘要
+                      {selectedPlaylist.ai_summary && (
+                        <span className="text-xs text-green-600 font-normal">(已生成)</span>
+                      )}
                     </p>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-7 text-xs gap-1 text-primary border-primary/40 hover:bg-primary/10"
+                      disabled={regenerateAiSummaryMutation.isPending || !selectedPlaylist.transcript_text}
+                      onClick={() => regenerateAiSummaryMutation.mutate({ playlistId: selectedPlaylist.id })}
+                    >
+                      {regenerateAiSummaryMutation.isPending ? (
+                        <><svg className="w-3 h-3 animate-spin" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"/></svg>生成中...</>
+                      ) : (
+                        <><Sparkles className="w-3 h-3" />重新生成 AI 摘要</>
+                      )}
+                    </Button>
+                  </div>
+                  {selectedPlaylist.ai_summary ? (
                     <div className="border rounded-lg bg-primary/5 p-3 max-h-48 overflow-y-auto text-xs leading-relaxed whitespace-pre-wrap">
                       {selectedPlaylist.ai_summary}
                     </div>
-                  </div>
-                )}
+                  ) : (
+                    <div className="border rounded-lg bg-muted/30 p-3 text-xs text-muted-foreground text-center">
+                      {selectedPlaylist.transcript_text ? '尚未生成 AI 摘要，請點擊「重新生成」' : '請先上傳字幕再生成摘要'}
+                    </div>
+                  )}
+                </div>
               </div>
             )}
           </div>
