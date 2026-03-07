@@ -1,16 +1,23 @@
+import { useState } from "react";
 import { Link } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { BookOpen, ArrowLeft, GraduationCap, Lightbulb } from "lucide-react";
+import { BookOpen, ArrowLeft, GraduationCap, Lightbulb, Eye, EyeOff } from "lucide-react";
 
 export function KnowledgeLearning() {
-  // 獲取類科列表
-  const { data, isLoading } = trpc.knowledgeLearning.listCategories.useQuery();
-  const categories = data?.categories || [];
   const { user } = useAuth();
   const isAdmin = user?.role === 'admin';
+
+  // 管理員可切換「預覽學員視角」
+  const [previewAsStudent, setPreviewAsStudent] = useState(false);
+
+  // 獲取類科列表
+  const { data, isLoading } = trpc.knowledgeLearning.listCategories.useQuery(
+    { previewAsStudent: isAdmin ? previewAsStudent : false }
+  );
+  const categories = data?.categories || [];
 
   return (
     <div className="min-h-screen bg-background">
@@ -23,19 +30,68 @@ export function KnowledgeLearning() {
               返回智能專區
             </Button>
           </Link>
-          <div className="flex items-center gap-3">
-            <div className="p-3 bg-primary/10 rounded-lg">
-              <GraduationCap className="w-6 h-6 text-primary" />
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-3">
+              <div className="p-3 bg-primary/10 rounded-lg">
+                <GraduationCap className="w-6 h-6 text-primary" />
+              </div>
+              <div>
+                <h1 className="text-3xl font-bold">智能課堂</h1>
+                <p className="text-muted-foreground mt-1">
+                  全方位學科 AI 引導式教學
+                </p>
+              </div>
             </div>
-            <div>
-              <h1 className="text-3xl font-bold">智能課堂</h1>
-              <p className="text-muted-foreground mt-1">
-                全方位學科 AI 引導式教學
-              </p>
-            </div>
+
+            {/* 管理員：預覽學員視角切換按鈕 */}
+            {isAdmin && (
+              <div className="flex flex-col items-end gap-1">
+                <Button
+                  variant={previewAsStudent ? "default" : "outline"}
+                  size="sm"
+                  onClick={() => setPreviewAsStudent(prev => !prev)}
+                  className={previewAsStudent ? "bg-amber-500 hover:bg-amber-600 text-white border-amber-500" : ""}
+                >
+                  {previewAsStudent ? (
+                    <>
+                      <EyeOff className="w-4 h-4 mr-2" />
+                      退出學員視角
+                    </>
+                  ) : (
+                    <>
+                      <Eye className="w-4 h-4 mr-2" />
+                      預覽學員視角
+                    </>
+                  )}
+                </Button>
+                {previewAsStudent && (
+                  <span className="text-xs text-amber-600 font-medium">
+                    ⚠ 目前顯示學員看到的科目
+                  </span>
+                )}
+              </div>
+            )}
           </div>
         </div>
       </div>
+
+      {/* 預覽模式提示橫幅 */}
+      {isAdmin && previewAsStudent && (
+        <div className="bg-amber-50 border-b border-amber-200 px-4 py-2">
+          <div className="container flex items-center gap-2 text-amber-700 text-sm">
+            <Eye className="w-4 h-4 flex-shrink-0" />
+            <span>
+              <strong>學員視角預覽模式</strong>：以下僅顯示學員可見的公開科目（已隱藏的科目不會出現）。
+              <button
+                onClick={() => setPreviewAsStudent(false)}
+                className="ml-2 underline hover:no-underline"
+              >
+                返回管理員視角
+              </button>
+            </span>
+          </div>
+        </div>
+      )}
 
       {/* 理念說明 */}
       <div className="container py-8">
@@ -72,7 +128,14 @@ export function KnowledgeLearning() {
 
       {/* 類科列表 */}
       <div className="container pb-8">
-        <h2 className="text-2xl font-bold mb-6">選擇學習科目</h2>
+        <h2 className="text-2xl font-bold mb-6">
+          選擇學習科目
+          {isAdmin && !previewAsStudent && (
+            <span className="ml-3 text-sm font-normal text-muted-foreground">
+              （管理員視角：顯示全部科目，包含隱藏的）
+            </span>
+          )}
+        </h2>
         
         {isLoading ? (
           <div className="text-center py-12 text-muted-foreground">
@@ -82,16 +145,25 @@ export function KnowledgeLearning() {
           <Card>
             <CardContent className="py-12 text-center">
               <BookOpen className="w-12 h-12 mx-auto mb-4 text-muted-foreground" />
-              <h3 className="text-lg font-medium mb-2">尚無開放的知識庫內容</h3>
+              <h3 className="text-lg font-medium mb-2">
+                {isAdmin && previewAsStudent ? '學員目前看不到任何科目' : '尚無開放的知識庫內容'}
+              </h3>
               <p className="text-muted-foreground mb-4">
-                {isAdmin ? '請先在知識庫管理中上傳文檔並設定分類，並將分類設為公開' : '目前尚無開放的學習科目，請稍後再試'}
+                {isAdmin && previewAsStudent
+                  ? '所有科目均已隱藏或設為不公開，請至功能開關設定調整'
+                  : isAdmin
+                  ? '請先在知識庫管理中上傳文檔並設定分類，並將分類設為公開'
+                  : '目前尚無開放的學習科目，請稍後再試'}
               </p>
               {isAdmin && (
-                <Link href="/admin/knowledge-base">
-                  <Button>
-                    前往知識庫管理
-                  </Button>
-                </Link>
+                <div className="flex gap-2 justify-center">
+                  <Link href="/admin/knowledge-base">
+                    <Button variant="outline">前往知識庫管理</Button>
+                  </Link>
+                  <Link href="/admin/feature-toggles">
+                    <Button variant="outline">功能開關設定</Button>
+                  </Link>
+                </div>
               )}
             </CardContent>
           </Card>
@@ -100,7 +172,11 @@ export function KnowledgeLearning() {
             {categories.map((category, index) => (
               <Card
                 key={`${category.name}-${index}`}
-                className="hover:shadow-lg transition-shadow group"
+                className={`hover:shadow-lg transition-shadow group ${
+                  isAdmin && !previewAsStudent && String(category.isPublic) !== 'true'
+                    ? 'opacity-60 border-dashed'
+                    : ''
+                }`}
               >
                 <CardHeader>
                   <div className="flex items-start justify-between">
@@ -113,6 +189,12 @@ export function KnowledgeLearning() {
                         {category.displayName || category.name}
                       </CardTitle>
                     </div>
+                    {/* 管理員視角：顯示隱藏/未公開標籤 */}
+                    {isAdmin && !previewAsStudent && String(category.isPublic) !== 'true' && (
+                      <span className="text-xs bg-gray-100 text-gray-500 px-2 py-0.5 rounded-full border">
+                        未公開
+                      </span>
+                    )}
                   </div>
                   {category.description && (
                     <CardDescription className="mt-2">

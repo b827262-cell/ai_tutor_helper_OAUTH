@@ -9705,7 +9705,9 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
   knowledgeLearning: router({
     // 獲取類科列表（僅顯示有文檔的分類）
     listCategories: protectedProcedure
-      .query(async ({ ctx }) => {
+      .input(z.object({ previewAsStudent: z.boolean().optional().default(false) }).optional())
+      .query(async ({ ctx, input }) => {
+        const previewAsStudent = input?.previewAsStudent ?? false;
         // 智能課堂科目只來自 pdfCategories 表（與學習資料向量化完全獨立）
         const allCategories = await db.getAllPdfCategories();
         
@@ -9728,20 +9730,22 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
           lastUpdatedAt: cat.updatedAt ? new Date(cat.updatedAt) : (cat.createdAt ? new Date(cat.createdAt) : new Date()),
         }));
         
-        // 非管理員過濾隱藏科目
-        if (ctx.user.role !== 'admin' && hiddenSubjects.length > 0) {
-          categories = categories.filter(cat => {
-            const catNames = [cat.name, cat.displayName].filter(Boolean);
-            return !catNames.some(n => hiddenSubjects.includes(n));
-          });
+        // 非管理員，或管理員開啟「預覽學員視角」時，過濾隱藏科目
+        if (ctx.user.role !== 'admin' || previewAsStudent) {
+          if (hiddenSubjects.length > 0) {
+            categories = categories.filter(cat => {
+              const catNames = [cat.name, cat.displayName].filter(Boolean);
+              return !catNames.some(n => hiddenSubjects.includes(n));
+            });
+          }
         }
         
-        // 非管理員只能看到 isPublic=true 的分類
-        if (ctx.user.role !== 'admin') {
+        // 非管理員，或管理員開啟「預覽學員視角」時，只能看到 isPublic=true 的分類
+        if (ctx.user.role !== 'admin' || previewAsStudent) {
           const publicCategories = categories.filter(cat => String(cat.isPublic) === 'true');
-          return { categories: publicCategories };
+          return { categories: publicCategories, isPreviewMode: previewAsStudent };
         }
-        return { categories };
+        return { categories, isPreviewMode: false };
       }),
     
     // 獲取所有類科（用於篩選功能）
