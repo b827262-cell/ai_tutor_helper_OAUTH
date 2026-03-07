@@ -310,12 +310,8 @@ export default function EssayManagement() {
 
   // 處理手動新增
   const handleCreate = () => {
-    if (!newEssay.question || !newEssay.answer) {
-      toast.error("請填寫題目和答案");
-      return;
-    }
-    if (!newEssay.standardAnswer || newEssay.standardAnswer.trim().length === 0) {
-      toast.error("請填寫標準答案（必填）");
+    if (!newEssay.question) {
+      toast.error("請填寫題目");
       return;
     }
 

@@ -406,6 +406,9 @@ export default function LearningMaterialsManage() {
               <div className="flex-1">
                 <h3 className="font-medium">{material.title}</h3>
                 <p className="text-sm text-muted-foreground">
+                  {material.subjectName && (
+                    <span className="inline-block bg-blue-50 text-blue-700 text-xs px-1.5 py-0.5 rounded mr-1.5 font-medium border border-blue-100">{material.subjectName}</span>
+                  )}
                   {material.isPublic ? "公開" : "不公開"} • {material.pageCount || 0} 頁 •{" "}
                   {new Date(material.createdAt).toLocaleDateString()}
                 </p>
