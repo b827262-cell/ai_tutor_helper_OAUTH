@@ -56,14 +56,26 @@ export const lectureCourseRouter = router({
     }),
 
   assignMaterials: protectedProcedure
-    .input(z.object({ courseId: z.number(), materialIds: z.array(z.number()) }))
+    .input(z.object({
+      courseId: z.number(),
+      materialIds: z.array(z.number()),
+      releasedIds: z.array(z.number()).optional(), // 已開放的講義 ID
+    }))
     .mutation(async ({ ctx, input }) => {
       if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
       const db = await getDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
-      await db.execute(sql`UPDATE teacher_materials SET course_id = NULL WHERE course_id = ${input.courseId}`);
+      // 先清除此課程的所有講義
+      await db.execute(sql`UPDATE teacher_materials SET course_id = NULL, is_released = 0 WHERE course_id = ${input.courseId}`);
       if (input.materialIds.length > 0) {
+        // 設定課程 ID
         await db.execute(sql`UPDATE teacher_materials SET course_id = ${input.courseId} WHERE id IN (${sql.raw(input.materialIds.join(','))})`);
+        // 設定開放狀態
+        const releasedIds = input.releasedIds || [];
+        for (const id of input.materialIds) {
+          const isReleased = releasedIds.includes(id) ? 1 : 0;
+          await db.execute(sql`UPDATE teacher_materials SET is_released = ${isReleased} WHERE id = ${id}`);
+        }
       }
       return { success: true };
     }),
@@ -197,6 +209,7 @@ export const lectureCourseRouter = router({
         title: teacherMaterials.title,
         courseId: teacherMaterials.courseId,
         sortOrder: teacherMaterials.sortOrder,
+        isReleased: teacherMaterials.isReleased,
       }).from(teacherMaterials)
         .where(and(
           eq(teacherMaterials.lectureTeacherId, lectureTeacherId),
@@ -485,6 +498,7 @@ export const teacherMaterialRouter = router({
           isActive: teacherMaterials.isActive,
           sortOrder: teacherMaterials.sortOrder,
           courseId: teacherMaterials.courseId,
+          isReleased: teacherMaterials.isReleased,
           createdAt: teacherMaterials.createdAt,
           teacherId: teacherMaterials.lectureTeacherId,
           teacherName: lectureTeachers.name,

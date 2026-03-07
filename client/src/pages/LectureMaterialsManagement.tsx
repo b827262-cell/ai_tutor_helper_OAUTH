@@ -436,6 +436,8 @@ function MaterialsTab() {
     subjectId: 0,
     files: [] as Array<{ title: string; content: string; fileName: string }>,
   });
+  const [uploadTeacherSearch, setUploadTeacherSearch] = useState(''); // 批次上傳老師搜尋
+  const [uploadSubjectSearch, setUploadSubjectSearch] = useState(''); // 批次上傳類科搜尋
 
   const { data: materials, refetch } = trpc.teacherMaterials.list.useQuery();
   const { data: teachers } = trpc.lectureTeachers.list.useQuery();
@@ -826,29 +828,59 @@ function MaterialsTab() {
             <div className="space-y-4">
               <div>
                 <Label>選擇老師 *</Label>
-                <select
-                  className="w-full border rounded-md p-2"
-                  value={uploadFormData.teacherId}
-                  onChange={(e) => setUploadFormData({ ...uploadFormData, teacherId: Number(e.target.value) })}
-                >
-                  <option value={0}>請選擇老師</option>
-                  {teachers?.map((teacher) => (
-                    <option key={teacher.id} value={teacher.id}>{teacher.name}</option>
-                  ))}
-                </select>
+                <div className="relative">
+                  <Input
+                    placeholder="搜尋老師名稱..."
+                    value={uploadTeacherSearch || (uploadFormData.teacherId ? (teachers?.find((t: any) => t.id === uploadFormData.teacherId) as any)?.name || '' : '')}
+                    onChange={e => {
+                      setUploadTeacherSearch(e.target.value);
+                      setUploadFormData({ ...uploadFormData, teacherId: 0, subjectId: 0 });
+                      setUploadSubjectSearch('');
+                    }}
+                    className="text-sm"
+                  />
+                  {uploadTeacherSearch && (
+                    <div className="absolute z-10 w-full bg-white border rounded shadow-md mt-1 max-h-40 overflow-y-auto">
+                      {(teachers as any[])?.filter((t: any) => t.name.toLowerCase().includes(uploadTeacherSearch.toLowerCase())).map((t: any) => (
+                        <button key={t.id} className="w-full text-left px-3 py-2 text-sm hover:bg-accent"
+                          onClick={() => { setUploadFormData({ ...uploadFormData, teacherId: t.id, subjectId: 0 }); setUploadTeacherSearch(''); setUploadSubjectSearch(''); }}>
+                          {t.name}
+                        </button>
+                      ))}
+                      {(teachers as any[])?.filter((t: any) => t.name.toLowerCase().includes(uploadTeacherSearch.toLowerCase())).length === 0 && (
+                        <div className="px-3 py-2 text-sm text-muted-foreground">無符合的老師</div>
+                      )}
+                    </div>
+                  )}
+                </div>
               </div>
               <div>
                 <Label>選擇類科 *</Label>
-                <select
-                  className="w-full border rounded-md p-2"
-                  value={uploadFormData.subjectId}
-                  onChange={(e) => setUploadFormData({ ...uploadFormData, subjectId: Number(e.target.value) })}
-                >
-                  <option value={0}>請選擇類科</option>
-                  {subjects?.map((subject) => (
-                    <option key={subject.id} value={subject.id}>{subject.name}</option>
-                  ))}
-                </select>
+                <div className="relative">
+                  <Input
+                    placeholder={uploadFormData.teacherId ? '搜尋類科...' : '請先選擇老師'}
+                    disabled={!uploadFormData.teacherId}
+                    value={uploadSubjectSearch || (uploadFormData.subjectId ? (subjects as any[])?.find((s: any) => s.id === uploadFormData.subjectId)?.name || '' : '')}
+                    onChange={e => {
+                      setUploadSubjectSearch(e.target.value);
+                      setUploadFormData({ ...uploadFormData, subjectId: 0 });
+                    }}
+                    className="text-sm"
+                  />
+                  {uploadSubjectSearch && uploadFormData.teacherId && (
+                    <div className="absolute z-10 w-full bg-white border rounded shadow-md mt-1 max-h-40 overflow-y-auto">
+                      {(subjects as any[])?.filter((s: any) => s.name.toLowerCase().includes(uploadSubjectSearch.toLowerCase())).map((s: any) => (
+                        <button key={s.id} className="w-full text-left px-3 py-2 text-sm hover:bg-accent"
+                          onClick={() => { setUploadFormData({ ...uploadFormData, subjectId: s.id }); setUploadSubjectSearch(''); }}>
+                          {s.name}
+                        </button>
+                      ))}
+                      {(subjects as any[])?.filter((s: any) => s.name.toLowerCase().includes(uploadSubjectSearch.toLowerCase())).length === 0 && (
+                        <div className="px-3 py-2 text-sm text-muted-foreground">無符合的類科</div>
+                      )}
+                    </div>
+                  )}
+                </div>
               </div>
               <div>
                 <Label>上傳 TXT 檔案（可多選）</Label>
@@ -1400,6 +1432,9 @@ function CoursesTab() {
   const [selectedCourse, setSelectedCourse] = useState<any>(null);
   const [newCourse, setNewCourse] = useState({ name: '', description: '', lectureTeacherId: 0, subjectId: 0 });
   const [selectedMaterialIds, setSelectedMaterialIds] = useState<number[]>([]);
+  const [releasedMaterialIds, setReleasedMaterialIds] = useState<number[]>([]); // 已開放的講義 ID
+  const [courseTeacherSearch, setCourseTeacherSearch] = useState(''); // 新增課程老師搜尋
+  const [courseSubjectSearch, setCourseSubjectSearch] = useState(''); // 新增課程類科搜尋
   const [userSearch, setUserSearch] = useState('');
   const [enrollNote, setEnrollNote] = useState('');
   const [selectedUserId, setSelectedUserId] = useState<number | null>(null);
@@ -1441,10 +1476,15 @@ function CoursesTab() {
     onError: (e) => toast.error(e.message),
   });
 
-  // 當 courseMatData 載入後，初始化已選取的講義
+  // 當 courseMatData 載入後，初始化已選取的講義和開放狀態
   useEffect(() => {
     if (courseMatData) {
       setSelectedMaterialIds(courseMatData.assignedIds);
+      // 初始化已開放的講義 ID
+      const released = courseMatData.materials
+        .filter((m: any) => m.isReleased === 1)
+        .map((m: any) => m.id);
+      setReleasedMaterialIds(released);
     }
   }, [courseMatData]);
 
@@ -1467,6 +1507,14 @@ function CoursesTab() {
       prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]
     );
   };
+
+  const toggleReleased = (id: number) => {
+    setReleasedMaterialIds(prev =>
+      prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]
+    );
+  };
+
+  const [assignSearch, setAssignSearch] = useState(''); // 分配講義搜尋關鍵字
 
   // 根據課程的老師篩選可選的類科
   const teacherSubjects = newCourse.lectureTeacherId
@@ -1547,22 +1595,59 @@ function CoursesTab() {
             </div>
             <div>
               <Label>老師 *</Label>
-              <select className="w-full border rounded px-3 py-2 text-sm bg-background"
-                value={newCourse.lectureTeacherId}
-                onChange={e => setNewCourse({ ...newCourse, lectureTeacherId: Number(e.target.value), subjectId: 0 })}>
-                <option value={0}>請選擇老師</option>
-                {teachers.map((t: any) => <option key={t.id} value={t.id}>{t.name}</option>)}
-              </select>
+              <div className="relative">
+                <Input
+                  placeholder="搜尋老師名稱..."
+                  value={courseTeacherSearch || (newCourse.lectureTeacherId ? (teachers.find((t: any) => t.id === newCourse.lectureTeacherId) as any)?.name || '' : '')}
+                  onChange={e => {
+                    setCourseTeacherSearch(e.target.value);
+                    setNewCourse({ ...newCourse, lectureTeacherId: 0, subjectId: 0 });
+                    setCourseSubjectSearch('');
+                  }}
+                  className="text-sm"
+                />
+                {courseTeacherSearch && (
+                  <div className="absolute z-10 w-full bg-white border rounded shadow-md mt-1 max-h-40 overflow-y-auto">
+                    {(teachers as any[]).filter((t: any) => t.name.toLowerCase().includes(courseTeacherSearch.toLowerCase())).map((t: any) => (
+                      <button key={t.id} className="w-full text-left px-3 py-2 text-sm hover:bg-accent"
+                        onClick={() => { setNewCourse({ ...newCourse, lectureTeacherId: t.id, subjectId: 0 }); setCourseTeacherSearch(''); setCourseSubjectSearch(''); }}>
+                        {t.name}
+                      </button>
+                    ))}
+                    {(teachers as any[]).filter((t: any) => t.name.toLowerCase().includes(courseTeacherSearch.toLowerCase())).length === 0 && (
+                      <div className="px-3 py-2 text-sm text-muted-foreground">無符合的老師</div>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
             <div>
               <Label>類科 *</Label>
-              <select className="w-full border rounded px-3 py-2 text-sm bg-background"
-                value={newCourse.subjectId}
-                onChange={e => setNewCourse({ ...newCourse, subjectId: Number(e.target.value) })}
-                disabled={!newCourse.lectureTeacherId}>
-                <option value={0}>請先選擇老師</option>
-                {teacherSubjects.map((s: any) => <option key={s.id} value={s.id}>{s.name}</option>)}
-              </select>
+              <div className="relative">
+                <Input
+                  placeholder={newCourse.lectureTeacherId ? '搜尋類科...' : '請先選擇老師'}
+                  disabled={!newCourse.lectureTeacherId}
+                  value={courseSubjectSearch || (newCourse.subjectId ? (teacherSubjects as any[]).find((s: any) => s.id === newCourse.subjectId)?.name || '' : '')}
+                  onChange={e => {
+                    setCourseSubjectSearch(e.target.value);
+                    setNewCourse({ ...newCourse, subjectId: 0 });
+                  }}
+                  className="text-sm"
+                />
+                {courseSubjectSearch && newCourse.lectureTeacherId && (
+                  <div className="absolute z-10 w-full bg-white border rounded shadow-md mt-1 max-h-40 overflow-y-auto">
+                    {(teacherSubjects as any[]).filter((s: any) => s.name.toLowerCase().includes(courseSubjectSearch.toLowerCase())).map((s: any) => (
+                      <button key={s.id} className="w-full text-left px-3 py-2 text-sm hover:bg-accent"
+                        onClick={() => { setNewCourse({ ...newCourse, subjectId: s.id }); setCourseSubjectSearch(''); }}>
+                        {s.name}
+                      </button>
+                    ))}
+                    {(teacherSubjects as any[]).filter((s: any) => s.name.toLowerCase().includes(courseSubjectSearch.toLowerCase())).length === 0 && (
+                      <div className="px-3 py-2 text-sm text-muted-foreground">無符合的類科</div>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
             <div>
               <Label>課程描述（選填）</Label>
@@ -1583,37 +1668,97 @@ function CoursesTab() {
 
       {/* 分配講義 Dialog */}
       <Dialog open={isAssignOpen} onOpenChange={setIsAssignOpen}>
-        <DialogContent className="max-w-lg max-h-[80vh] overflow-y-auto">
+        <DialogContent className="max-w-2xl max-h-[85vh] flex flex-col">
           <DialogHeader>
             <DialogTitle>分配講義 — {selectedCourse?.name}</DialogTitle>
-            <DialogDescription>勾選要加入此課程的講義，取消勾選則移出課程</DialogDescription>
+            <DialogDescription>勾選要加入此課程的講義，可另設定是否開放給學生</DialogDescription>
           </DialogHeader>
           {!courseMatData ? (
             <div className="py-4 text-center text-muted-foreground">載入中...</div>
           ) : courseMatData.materials.length === 0 ? (
             <div className="py-4 text-center text-muted-foreground">此老師此類科下尚無講義</div>
-          ) : (
-            <div className="space-y-2 py-2">
-              {courseMatData.materials.map((m: any) => (
-                <label key={m.id} className="flex items-center gap-3 p-2 rounded hover:bg-accent cursor-pointer">
+          ) : (() => {
+            const filteredMats = courseMatData.materials.filter((m: any) =>
+              !assignSearch || m.title.toLowerCase().includes(assignSearch.toLowerCase())
+            );
+            const allSelected = filteredMats.length > 0 && filteredMats.every((m: any) => selectedMaterialIds.includes(m.id));
+            const allReleased = filteredMats.length > 0 && filteredMats.filter((m: any) => selectedMaterialIds.includes(m.id)).every((m: any) => releasedMaterialIds.includes(m.id));
+            return (
+              <div className="flex flex-col gap-2">
+                {/* 搜尋框 */}
+                <Input
+                  placeholder="搜尋講義名稱..."
+                  value={assignSearch}
+                  onChange={e => setAssignSearch(e.target.value)}
+                  className="text-sm"
+                />
+                {/* 表頭：全選/全開放 */}
+                <div className="flex items-center gap-3 px-2 py-1 bg-gray-50 rounded border text-xs font-medium text-gray-600">
                   <Checkbox
-                    checked={selectedMaterialIds.includes(m.id)}
-                    onCheckedChange={() => toggleMaterial(m.id)}
+                    checked={allSelected}
+                    onCheckedChange={() => {
+                      if (allSelected) {
+                        setSelectedMaterialIds(prev => prev.filter(id => !filteredMats.some((m: any) => m.id === id)));
+                        setReleasedMaterialIds(prev => prev.filter(id => !filteredMats.some((m: any) => m.id === id)));
+                      } else {
+                        const newIds = filteredMats.map((m: any) => m.id);
+                        setSelectedMaterialIds(prev => [...new Set([...prev, ...newIds])]);
+                      }
+                    }}
                   />
-                  <span className="text-sm">{m.title}</span>
-                  {m.courseId && m.courseId !== selectedCourse?.id && (
-                    <Badge variant="outline" className="text-xs ml-auto">已在其他課程</Badge>
+                  <span className="flex-1">全選（已勾選 {selectedMaterialIds.length} / {courseMatData.materials.length} 筆）</span>
+                  <span className="w-20 text-center">分配到課程</span>
+                  <span className="w-20 text-center">開放給學生</span>
+                </div>
+                {/* 講義列表 */}
+                <div className="overflow-y-auto max-h-80 space-y-1">
+                  {filteredMats.map((m: any) => {
+                    const isSelected = selectedMaterialIds.includes(m.id);
+                    const isRel = releasedMaterialIds.includes(m.id);
+                    return (
+                      <div key={m.id} className="flex items-center gap-3 px-2 py-2 rounded hover:bg-accent">
+                        <span className="flex-1 text-sm cursor-pointer" onClick={() => toggleMaterial(m.id)}>{m.title}</span>
+                        {m.courseId && m.courseId !== selectedCourse?.id && (
+                          <Badge variant="outline" className="text-xs">已在其他課程</Badge>
+                        )}
+                        {/* 分配到課程勾選框 */}
+                        <div className="w-20 flex justify-center">
+                          <Checkbox
+                            checked={isSelected}
+                            onCheckedChange={() => {
+                              toggleMaterial(m.id);
+                              if (isSelected && isRel) toggleReleased(m.id); // 取消分配時一併取消開放
+                            }}
+                          />
+                        </div>
+                        {/* 開放給學生勾選框（必須先分配才能開放） */}
+                        <div className="w-20 flex justify-center">
+                          <Checkbox
+                            checked={isSelected && isRel}
+                            disabled={!isSelected}
+                            onCheckedChange={() => isSelected && toggleReleased(m.id)}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                  {filteredMats.length === 0 && (
+                    <div className="py-4 text-center text-muted-foreground text-sm">無符合搜尋的講義</div>
                   )}
-                </label>
-              ))}
-            </div>
-          )}
-          <DialogFooter>
+                </div>
+              </div>
+            );
+          })()}
+          <DialogFooter className="mt-2">
             <Button variant="outline" onClick={() => setIsAssignOpen(false)}>取消</Button>
             <Button
               disabled={assignMutation.isPending}
-              onClick={() => assignMutation.mutate({ courseId: selectedCourse?.id, materialIds: selectedMaterialIds })}>
-              {assignMutation.isPending ? '儲存中...' : `儲存（已選 ${selectedMaterialIds.length} 筆）`}
+              onClick={() => assignMutation.mutate({
+                courseId: selectedCourse?.id,
+                materialIds: selectedMaterialIds,
+                releasedIds: releasedMaterialIds,
+              })}>
+              {assignMutation.isPending ? '儲存中...' : `儲存（已分配 ${selectedMaterialIds.length} 筆，已開放 ${releasedMaterialIds.filter(id => selectedMaterialIds.includes(id)).length} 筆）`}
             </Button>
           </DialogFooter>
         </DialogContent>

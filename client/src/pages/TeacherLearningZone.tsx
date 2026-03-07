@@ -335,6 +335,9 @@ export default function TeacherLearningZone() {
     { enabled: !!teacherId }
   );
 
+  // 已購課課程（必須在所有條件式 return 之前呼叫）
+  const { data: myEnrollments } = trpc.lectureCourses.getMyEnrollments.useQuery();
+
   const { data: faqData, isLoading: faqsLoading } = trpc.materialContents.getFAQsByTeacher.useQuery(
     { teacherId: teacherId! },
     { enabled: !!teacherId }
@@ -637,10 +640,15 @@ export default function TeacherLearningZone() {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [chatHistory]);
 
-  const filteredMaterials = materials?.filter((material) =>
-    material.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-    material.fileName.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  // 如果有 courseId，只顯示已開放（isReleased=1）的講義；管理員可看全部
+  const filteredMaterials = materials?.filter((material) => {
+    // 搜尋過濾
+    const matchSearch = material.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      material.fileName.toLowerCase().includes(searchQuery.toLowerCase());
+    // 課程模式下只顯示已開放的講義（isReleased=1）
+    const matchReleased = !courseId || material.isReleased === 1;
+    return matchSearch && matchReleased;
+  });
 
   const toggleExpand = (materialId: number) => {
     setExpandedMaterialIds((prev) =>
@@ -813,8 +821,7 @@ export default function TeacherLearningZone() {
   }
 
   const subjectName = teacher.subjects?.[0]?.name || "課程";
-  // 從已購課課程中找到課程名稱
-  const { data: myEnrollments } = trpc.lectureCourses.getMyEnrollments.useQuery();
+  // 從已購課課程中找到課程名稱（myEnrollments 已在上方宣告）
   const currentCourseName = courseId ? myEnrollments?.find(e => e.courseId === courseId)?.courseName : null;
 
   return (

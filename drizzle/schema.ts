@@ -1680,6 +1680,7 @@ export const teacherMaterials = mysqlTable("teacher_materials", {
 	isActive: tinyint('is_active').default(1).notNull(), // 是否啟用
 	sortOrder: int('sort_order').default(0).notNull(), // 自訂排序編號（0=未設定）
 	courseId: int('course_id'), // 課程群組 ID（nullable，未分組為 null）
+	isReleased: tinyint('is_released').default(0).notNull(), // 是否已開放給學生（1=開放, 0=未開放）
 	// 影音課程相關欄位
 	videoUrl: text('video_url'), // YouTube 影片連結
 	transcript: longtext('transcript'), // Whisper 辨識逐字稿（[00:01:23] 格式）
