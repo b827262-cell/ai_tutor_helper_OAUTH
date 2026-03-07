@@ -21,11 +21,15 @@ router.post("/knowledge/upload", async (req, res) => {
     const {
       apiKey,
       documentId,
-      documentTitle,
+      documentTitle: rawDocumentTitle,
       documentType,
       embeddingModel,
       chunks
     } = req.body;
+    // 清理 documentTitle 的前置編號（如 "7_講義_"、"3_" 等）
+    const documentTitle = rawDocumentTitle
+      ? rawDocumentTitle.replace(/^\d+_[講義教材考題課程]+_/, '').replace(/^\d+_/, '').trim()
+      : rawDocumentTitle;
     
     // Debug: Show received documentType
     console.log(`[GUI API] Received documentType: ${JSON.stringify(documentType)}`);

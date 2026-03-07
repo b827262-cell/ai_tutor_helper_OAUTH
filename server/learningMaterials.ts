@@ -793,9 +793,9 @@ export const learningMaterialsRouter = router({
       // 生成 Embedding 並存入 knowledge_chunks
       const { generateEmbedding } = await import('./embeddingHelper');
       const batchId = `lm-${input.id}-${Date.now()}`;
-      const categoryLabel = material.category === 'lecture' ? '講義' : material.category === 'exam' ? '考題' : '教材';
+       // 優先用 subjectName 作為科目分類，避免出現「講義」「教材」這類非科目名稱
+      const categoryLabel = (material as any).subjectName || material.title || '未分類';
       let successCount = 0;
-
       for (let i = 0; i < chunks.length; i++) {
         try {
           const embedding = await generateEmbedding(chunks[i]);
@@ -818,7 +818,6 @@ export const learningMaterialsRouter = router({
           console.error(`[vectorize] Chunk ${i} embedding 失敗:`, err);
         }
       }
-
       return {
         success: true,
         totalChunks: chunks.length,
@@ -918,7 +917,8 @@ export const learningMaterialsRouter = router({
 
           // 生成 Embedding
           const batchId = `lm-${material.id}-${Date.now()}`;
-          const categoryLabel = material.category === 'lecture' ? '講義' : material.category === 'exam' ? '考題' : '教材';
+          // 優先用 subjectName 作為科目分類，避免出現「講義」「教材」這類非科目名稱
+          const categoryLabel = (material as any).subjectName || material.title || '未分類';
           let successCount = 0;
           for (let i = 0; i < chunks.length; i++) {
             try {
@@ -942,7 +942,6 @@ export const learningMaterialsRouter = router({
               console.error(`[batchVectorize] Chunk ${i} embedding 失敗:`, err);
             }
           }
-
           results.processed++;
           results.totalChunks += successCount;
           results.details.push({ id: material.id, title: material.title, status: '成功', chunks: successCount });
@@ -955,7 +954,7 @@ export const learningMaterialsRouter = router({
       return results;
     }),
 
-  // AI 建議標題（讀取 PDF 內容後用 AI 建議標題）
+  // AI 建議科目（讀取 PDF 內容後用 AI 判斷科目名稱）
   suggestTitle: protectedProcedure
     .input(z.object({ materialId: z.number() }))
     .mutation(async ({ ctx, input }) => {
@@ -982,8 +981,8 @@ export const learningMaterialsRouter = router({
 
       const llmRes = await invokeLLM({
         messages: [
-          { role: "system", content: "你是一個文件標題建議助手，根據文件內容建議一個簡潔、精確的繁體中文標題（20字以內）。只回傳標題本身，不要加引號或其他說明。" },
-          { role: "user", content: `以下是文件內容（前段）：\n\n${snippet}\n\n請建議一個最合適的標題：` },
+          { role: "system", content: "你是一個科目分類助手，根據文件內容判斷這份資料屬於哪個學科或科目。只回傳科目名稱本身（例如：民法、行政法、計算機概要、心理學、會計學），不要加引號、說明或其他文字，10字以內。" },
+          { role: "user", content: `以下是文件內容（前段）：\n\n${snippet}\n\n請判斷這份資料的科目名稱：` },
         ],
       });
       const suggested = llmRes?.choices?.[0]?.message?.content?.trim() || "";

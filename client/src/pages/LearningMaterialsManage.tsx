@@ -215,14 +215,14 @@ export default function LearningMaterialsManage() {
     setIsEditDialogOpen(true);
   };
 
-  // AI 建議標題 mutation
+  // AI 建議科目 mutation
   const suggestTitleMutation = trpc.learningMaterials.suggestTitle.useMutation({
     onSuccess: (data) => {
       if (data.suggested) {
-        setEditForm((prev) => ({ ...prev, title: data.suggested }));
-        toast.success("已帶入 AI 建議標題，可自行修改");
+        setEditForm((prev) => ({ ...prev, subjectName: data.suggested }));
+        toast.success("已帶入 AI 建議科目，可自行修改");
       } else {
-        toast.error("無法產生建議標題");
+        toast.error("無法產生建議科目");
       }
     },
     onError: (error) => {
@@ -533,27 +533,27 @@ export default function LearningMaterialsManage() {
                   <Button
                     variant="outline"
                     size="sm"
-                    onClick={() => setIsPdfPreviewOpen(!isPdfPreviewOpen)}
+                    onClick={() => window.open(editForm.fileUrl, '_blank')}
                     className="h-7 text-xs gap-1"
                   >
                     <Eye className="h-3 w-3" />
-                    {isPdfPreviewOpen ? "收合預覽" : "開啟預覽"}
+                    開新分頁預覽
                   </Button>
                 </div>
-                {isPdfPreviewOpen && (
-                  <div className="border rounded-md overflow-hidden" style={{ height: '400px' }}>
-                    <iframe
-                      src={`${editForm.fileUrl}#toolbar=1&navpanes=0`}
-                      className="w-full h-full"
-                      title="PDF 預覽"
-                    />
-                  </div>
-                )}
               </div>
             )}
             <div>
+              <label className="text-sm font-medium">標題 *</label>
+              <Input
+                value={editForm.title}
+                onChange={(e) => setEditForm({ ...editForm, title: e.target.value })}
+                placeholder="請輸入資料標題"
+                className="mt-1"
+              />
+            </div>
+            <div>
               <div className="flex items-center justify-between mb-1">
-                <label className="text-sm font-medium">標題 *</label>
+                <label className="text-sm font-medium">科目名稱</label>
                 <Button
                   variant="outline"
                   size="sm"
@@ -562,17 +562,9 @@ export default function LearningMaterialsManage() {
                   className="h-7 text-xs gap-1"
                 >
                   <Sparkles className="h-3 w-3" />
-                  {suggestTitleMutation.isPending ? "AI 分析中..." : "AI 建議標題"}
+                  {suggestTitleMutation.isPending ? "AI 分析中..." : "AI 建議科目"}
                 </Button>
               </div>
-              <Input
-                value={editForm.title}
-                onChange={(e) => setEditForm({ ...editForm, title: e.target.value })}
-                placeholder="請輸入資料標題"
-              />
-            </div>
-            <div>
-              <label className="text-sm font-medium">科目名稱</label>
               <Input
                 value={editForm.subjectName}
                 onChange={(e) => setEditForm({ ...editForm, subjectName: e.target.value })}
