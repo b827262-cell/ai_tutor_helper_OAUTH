@@ -122,17 +122,7 @@ export default function AdminFeatureToggles() {
     return data?.internal?.[key] ?? true;
   };
 
-  if (isLoading) {
-    return (
-      <div className="p-8 flex items-center justify-center">
-        <div className="text-muted-foreground">載入中...</div>
-      </div>
-    );
-  }
-
-  const subFeatures = ["practice_system", "learning_materials", "essay_grading", "smart_classroom", "law_book", "material_qa"];
-
-  // 智能課堂：勾選隱藏科目
+  // 智能課堂：勾選隱藏科目（必須在所有 early return 之前宣告）
   const { data: allSubjectsData, isLoading: subjectsLoading } = trpc.featureToggles.listAllSubjects.useQuery();
   const { data: hiddenSubjectsData, isLoading: hiddenSubjectsLoading, refetch: refetchHiddenSubjects } = trpc.featureToggles.getHiddenSubjects.useQuery();
   const [hiddenSubjects, setHiddenSubjects] = useState<string[]>([]);
@@ -182,6 +172,16 @@ export default function AdminFeatureToggles() {
     setExcludePending(true);
     setExcludeMutation.mutate({ enabled });
   };
+
+  const subFeatures = ["practice_system", "learning_materials", "essay_grading", "smart_classroom", "law_book", "material_qa"];
+
+  if (isLoading) {
+    return (
+      <div className="p-8 flex items-center justify-center">
+        <div className="text-muted-foreground">載入中...</div>
+      </div>
+    );
+  }
 
   return (
     <div className="p-6 max-w-3xl mx-auto space-y-6">
