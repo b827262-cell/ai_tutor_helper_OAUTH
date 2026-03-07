@@ -868,7 +868,7 @@ export const learningMaterialsRouter = router({
         details: [] as { id: number; title: string; status: string; chunks?: number }[],
       };
 
-      for (const material of allMaterials) {
+      for (const material of unvectorizedMaterials) {
         try {
           // 取得文字內容
           let fullText = (material as any).fullText || '';
