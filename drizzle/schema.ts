@@ -1955,3 +1955,26 @@ export const materialAccess = mysqlTable("material_access", {
 ]);
 export type MaterialAccess = typeof materialAccess.$inferSelect;
 export type InsertMaterialAccess = typeof materialAccess.$inferInsert;
+
+// 試聽館播放清單（管理員設定的 YouTube 播放清單）
+export const auditoryPlaylists = mysqlTable("auditory_playlists", {
+  id: int().autoincrement().primaryKey(),
+  title: varchar("title", { length: 200 }).notNull(),
+  description: varchar("description", { length: 500 }),
+  youtubePlaylistId: varchar("youtube_playlist_id", { length: 100 }).notNull(),
+  youtubePlaylistUrl: varchar("youtube_playlist_url", { length: 500 }).notNull(),
+  thumbnailUrl: varchar("thumbnail_url", { length: 500 }),
+  category: varchar("category", { length: 100 }),
+  sortOrder: int("sort_order").default(0),
+  isActive: tinyint("is_active").default(1).notNull(),
+  createdBy: int("created_by"),
+  createdAt: timestamp("created_at", { mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
+  updatedAt: timestamp("updated_at", { mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
+},
+(table) => [
+  index("ap_category_idx").on(table.category),
+  index("ap_isActive_idx").on(table.isActive),
+  index("ap_sortOrder_idx").on(table.sortOrder),
+]);
+export type AuditoryPlaylist = typeof auditoryPlaylists.$inferSelect;
+export type InsertAuditoryPlaylist = typeof auditoryPlaylists.$inferInsert;
