@@ -1832,18 +1832,26 @@ export const auditoryHallRouter = router({
       if (!transcriptText || transcriptText.length < 100) {
         throw new TRPCError({ code: 'BAD_REQUEST', message: '尚無字幕內容，請先上傳字幕' });
       }
-      // 將完整字幕送給 AI，確保摘要正確覆蓋整部影片
+      // 從全部字幕均勻取 30 個候選時間點，每個候選點附帶前後 5 行字幕内容
       const allLines = transcriptText.split('\n').filter((l: string) => l.trim());
-      // 字幕全部送出（最多 60000 字元，防止 token 超限）
-      const sampleText = allLines.join('\n').slice(0, 60000);
-      // 從全部字幕中均勻取 20 個時間戳作為示範
-      const allTimestampLines = allLines.filter((l: string) => /^\[\d{2}:\d{2}:\d{2}\]/.test(l.trim()));
-      const tsStep = Math.max(1, Math.floor(allTimestampLines.length / 20));
-      const timestampExamples = allTimestampLines
-        .filter((_: string, i: number) => i % tsStep === 0)
-        .map((l: string) => l.trim().match(/^\[(\d{2}:\d{2}:\d{2})\]/)?.[1])
-        .filter(Boolean)
-        .join(', ');
+      const allTimestampIdxs: number[] = [];
+      allLines.forEach((l: string, i: number) => {
+        if (/^\[\d{2}:\d{2}:\d{2}\]/.test(l.trim())) allTimestampIdxs.push(i);
+      });
+      const tsStep = Math.max(1, Math.floor(allTimestampIdxs.length / 30));
+      // 建立候選片段：每個候選時間點 + 前後 5 行字幕
+      const candidateSegments = allTimestampIdxs
+        .filter((_: number, i: number) => i % tsStep === 0)
+        .map((lineIdx: number) => {
+          const contextLines = allLines.slice(lineIdx, lineIdx + 5);
+          return contextLines.join(' ');
+        });
+      const candidateText = candidateSegments.join('\n---\n');
+      // 建立候選時間戳清單（給 AI 參考）
+      const candidateTimestamps = allTimestampIdxs
+        .filter((_: number, i: number) => i % tsStep === 0)
+        .map((lineIdx: number) => allLines[lineIdx].trim().match(/^\[(\d{2}:\d{2}:\d{2})\]/)?.[1])
+        .filter(Boolean);
 
       const summaryResponse = await invokeLLM({
         messages: [
@@ -1853,16 +1861,18 @@ export const auditoryHallRouter = router({
           },
           {
             role: 'user',
-            content: `以下是課程字幕，格式為 [HH:MM:SS] 文字。
-字幕中真實存在的時間戳示例：${timestampExamples}
+            content: `以下是從課程字幕中均勻提取的 ${candidateSegments.length} 個片段，涵蓋全片從頭到尾。每個片段包含時間戳和對應內容：
 
-字幕內容：
-${sampleText}
+${candidateText}
 
-請從上面的字幕中，選出 5~7 個重要時間點，生成摘要。
-必須使用字幕中真實存在的時間戳（從上面的示例中選取）。
+---
+候選時間戳清單（共 ${candidateTimestamps.length} 個，均勻分布在全片）：
+${candidateTimestamps.join(', ')}
+
+任務：從上面候選清單中，選出 6~8 個均勻分布在全片的重要時間點，並依據對應片段內容生成摘要。
+警告：你只能使用上面候選清單中就有的時間戳，絕對不能自行推算或創造新的時間戳。
 回傳格式：
-{"summaries":[{"timestamp":"[00:01:14]","title":"標題（10字以內）","content":"說明（50字以內）"},{"timestamp":"[00:04:15]","title":"標題","content":"說明"}]}
+{"summaries":[{"timestamp":"[HH:MM:SS]","title":"標題（10字以內）","content":"說明（60字以內）"}]}
 只回傳 JSON，不要有其他文字。`,
           },
         ],
