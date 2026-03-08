@@ -13,7 +13,8 @@ import {
   savedAnswers,
   lectureCourses,
   courseEnrollments,
-  courseAccess
+  courseAccess,
+  classVerifications
 } from "../../drizzle/schema";
 import { eq, and, or, asc, desc, like, inArray, sql } from "drizzle-orm";
 import { cleanContent, parseChapters, extractSummary } from "../utils/textParser";
@@ -86,11 +87,11 @@ export const lectureCourseRouter = router({
       return { success: true };
     }),
 
-  // 設定班內生驗證碼（管理員專用）
+  // 設定班內生密碼（管理員專用）
   setClassCode: protectedProcedure
     .input(z.object({
       courseId: z.number(),
-      classCode: z.string().max(50).nullable(),
+      classCode: z.string().max(100).nullable(), // 班級密碼
     }))
     .mutation(async ({ ctx, input }) => {
       if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
@@ -100,11 +101,12 @@ export const lectureCourseRouter = router({
       return { success: true };
     }),
 
-  // 驗證班內生密碼
+  // 驗證班內生（學員編號 + 密碼），成功後存入 DB，3 天有效
   verifyClassCode: protectedProcedure
     .input(z.object({
       courseId: z.number(),
-      classCode: z.string(),
+      studentId: z.string().min(1), // 學員編號
+      classCode: z.string().min(1), // 班級密碼
     }))
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
@@ -114,12 +116,47 @@ export const lectureCourseRouter = router({
       if (course.accessMode !== 'class_only') throw new TRPCError({ code: 'BAD_REQUEST', message: '此課程不需要驗證' });
       // 管理員永遠通過
       if (ctx.user.role === 'admin') return { success: true, verified: true };
-      // 沒有設定驗證碼：不需要驗證
+      // 沒有設定密碼：不需要驗證
       if (!course.classCode) return { success: true, verified: true };
-      // 比對驗證碼（不區分大小寫）
+      // 比對密碼（不區分大小寫）
       const isMatch = course.classCode.trim().toLowerCase() === input.classCode.trim().toLowerCase();
-      if (!isMatch) throw new TRPCError({ code: 'UNAUTHORIZED', message: '驗證碼錯誤，請重試' });
-      return { success: true, verified: true };
+      if (!isMatch) throw new TRPCError({ code: 'UNAUTHORIZED', message: '密碼錯誤，請重試' });
+      // 驗證成功：存入資料庫，3 天有效
+      const expiresAt = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000);
+      const expiresAtStr = expiresAt.toISOString().slice(0, 19).replace('T', ' ');
+      // 刪除舊的驗證記錄（同一用戶同一課程）
+      await db.delete(classVerifications).where(
+        and(eq(classVerifications.userId, ctx.user.id), eq(classVerifications.resourceType, 'course'), eq(classVerifications.resourceId, input.courseId))
+      );
+      // 插入新的驗證記錄
+      await db.insert(classVerifications).values({
+        userId: ctx.user.id,
+        resourceType: 'course',
+        resourceId: input.courseId,
+        studentId: input.studentId,
+        expiresAt: expiresAtStr,
+      });
+      return { success: true, verified: true, expiresAt: expiresAtStr };
+    }),
+
+  // 檢查班內生驗證狀態（3 天內有效則不需重新驗證）
+  checkVerification: protectedProcedure
+    .input(z.object({ courseId: z.number() }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) return { verified: false };
+      // 管理員永遠通過
+      if (ctx.user.role === 'admin') return { verified: true };
+      const now = new Date().toISOString().slice(0, 19).replace('T', ' ');
+      const [record] = await db.select().from(classVerifications)
+        .where(and(
+          eq(classVerifications.userId, ctx.user.id),
+          eq(classVerifications.resourceType, 'course'),
+          eq(classVerifications.resourceId, input.courseId),
+          sql`expires_at > ${now}`
+        ))
+        .limit(1);
+      return { verified: !!record, expiresAt: record?.expiresAt };
     }),
 
   delete: protectedProcedure

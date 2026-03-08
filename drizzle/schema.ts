@@ -2036,3 +2036,23 @@ export const userPointsLog = mysqlTable("user_points_log", {
 ]);
 export type UserPointsLog = typeof userPointsLog.$inferSelect;
 export type InsertUserPointsLog = typeof userPointsLog.$inferInsert;
+
+// ==================== 班內生驗證記錄 ====================
+// 記錄學員通過班內生驗證的狀態（3天有效期，換電腦不需重新驗證）
+export const classVerifications = mysqlTable("class_verifications", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("user_id").notNull(),                          // 登入用戶 ID
+  resourceType: mysqlEnum("resource_type", ['course', 'material']).notNull(), // 課程群組 or 學習資料
+  resourceId: int("resource_id").notNull(),                  // 對應的 courseId 或 materialId
+  studentId: varchar("student_id", { length: 100 }).notNull(), // 學員編號
+  verifiedAt: timestamp("verified_at", { mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(), // 驗證時間
+  expiresAt: timestamp("expires_at", { mode: 'string' }).notNull(), // 到期時間（3天後）
+},
+(table) => [
+  index("cv_userId_idx").on(table.userId),
+  index("cv_resource_idx").on(table.resourceType, table.resourceId),
+  index("cv_userId_resource_idx").on(table.userId, table.resourceType, table.resourceId),
+  index("cv_expiresAt_idx").on(table.expiresAt),
+]);
+export type ClassVerification = typeof classVerifications.$inferSelect;
+export type InsertClassVerification = typeof classVerifications.$inferInsert;

@@ -73,17 +73,13 @@ export default function LearningMaterialsList() {
   });
 
   // 點擊資料卡片
-  const handleMaterialClick = (material: { id: number; title: string; pointCost: number; accessMode?: string }) => {
+  const handleMaterialClick = async (material: { id: number; title: string; pointCost: number; accessMode?: string }) => {
     const cost = material.pointCost ?? 0;
     const accessMode = material.accessMode || 'public';
     // 班內生專用：跳轉到驗證頁面
     if (accessMode === 'class_only' && !isAdmin) {
-      const verifiedMaterials: string[] = JSON.parse(sessionStorage.getItem('class_verified_materials') || '[]');
-      if (verifiedMaterials.includes(String(material.id))) {
-        setLocation(`/learning/${material.id}`);
-      } else {
-        setLocation(`/class-student-verify?materialId=${material.id}&returnUrl=/learning/${material.id}`);
-      }
+      // 直接跳轉到驗證頁面（驗證頁面內部會自動檢查資料庫驗證狀態）
+      setLocation(`/class-student-verify?materialId=${material.id}&returnUrl=/learning/${material.id}`);
       return;
     }
     if (cost === 0 || unlockedIds.has(material.id) || isAdmin) {

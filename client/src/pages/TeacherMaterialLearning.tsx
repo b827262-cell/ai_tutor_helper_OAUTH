@@ -68,16 +68,9 @@ export default function TeacherMaterialLearning() {
 
   const handleEnterCourse = (course: any) => {
     const { courseId, lectureTeacherId: teacherId, courseName, pointCost, isUnlocked, accessMode } = course;
-    // 限班內生課程：檢查是否已驗證
+    // 限班內生課程：跳轉到驗證頁面（驗證頁面內部會自動檢查資料庫驗證狀態）
     if (accessMode === 'class_only') {
-      const verifiedCourses: string[] = JSON.parse(sessionStorage.getItem('class_verified_courses') || '[]');
-      if (verifiedCourses.includes(String(courseId))) {
-        // 已驗證：直接進入
-        setLocation(`/teacher-learning-zone/${teacherId}?courseId=${courseId}`);
-      } else {
-        // 未驗證：跳轉到驗證頁面
-        setLocation(`/class-student-verify?courseId=${courseId}&teacherId=${teacherId}`);
-      }
+      setLocation(`/class-student-verify?courseId=${courseId}&teacherId=${teacherId}`);
       return;
     }
     // 已解鎖課程：直接進入
@@ -250,17 +243,7 @@ export default function TeacherMaterialLearning() {
                       </Badge>
                     )}
                     {/* 解鎖狀態標籤 */}
-                    {course.accessMode === 'class_only' ? (
-                      (() => {
-                        const verifiedCourses: string[] = JSON.parse(sessionStorage.getItem('class_verified_courses') || '[]');
-                        const isVerified = verifiedCourses.includes(String(course.courseId));
-                        return isVerified ? (
-                          <Badge variant="outline" className="text-xs text-green-700 border-green-400 bg-green-50">
-                            ✅ 已驗證
-                          </Badge>
-                        ) : null;
-                      })()
-                    ) : course.isUnlocked ? (
+                    {course.accessMode !== 'class_only' && course.isUnlocked ? (
                       <Badge variant="outline" className="text-xs text-green-700 border-green-400 bg-green-50">
                         ✅ 已解鎖
                       </Badge>
@@ -337,10 +320,7 @@ export default function TeacherMaterialLearning() {
                   className="bg-blue-600 hover:bg-blue-700 text-white"
                 >
                   {course.accessMode === 'class_only'
-                    ? (() => {
-                        const verifiedCourses: string[] = JSON.parse(sessionStorage.getItem('class_verified_courses') || '[]');
-                        return verifiedCourses.includes(String(course.courseId)) ? '進入課程 →' : '🏫 驗證學員身份進入';
-                      })()
+                    ? '🏫 驗證學員身份進入'
                     : course.isUnlocked ? '進入課程 →' : `解鎖課程（${course.pointCost} 點）`
                   }
                 </Button>

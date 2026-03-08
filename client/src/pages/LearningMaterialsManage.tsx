@@ -784,29 +784,32 @@ export default function LearningMaterialsManage() {
         </DialogContent>
       </Dialog>
 
-      {/* 班內生驗證碼設定 Dialog */}
+      {/* 班級密碼設定 Dialog */}
       <Dialog open={classCodeDialog.open} onOpenChange={(open) => !open && setClassCodeDialog({ open: false, materialId: 0, currentCode: '' })}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <KeyRound className="w-5 h-5 text-blue-500" />
-              設定班內生驗證碼
+              設定班級密碼
             </DialogTitle>
           </DialogHeader>
           <div className="space-y-3 py-2">
-            <p className="text-sm text-muted-foreground">學生需輸入此驗證碼才能存取此班內生專用資料。留空則不需驗證。</p>
+            <p className="text-sm text-muted-foreground">學員需輸入「學員編號」 + 「此密碼」才能存取此班內生專用資料。留空則不需要密碼。</p>
             <div className="space-y-1">
-              <label className="text-sm font-medium">驗證碼</label>
+              <label className="text-sm font-medium">班級密碼</label>
               <Input
-                placeholder="請輸入驗證碼（留空則不需驗證）"
+                placeholder="請輸入密碼（留空則不需要密碼）"
                 value={classCodeInput}
                 onChange={e => setClassCodeInput(e.target.value)}
                 onKeyDown={e => e.key === 'Enter' && setClassCodeMutation.mutate({ id: classCodeDialog.materialId, classCode: classCodeInput.trim() || null })}
               />
             </div>
             {classCodeDialog.currentCode && (
-              <p className="text-xs text-muted-foreground">目前驗證碼：<span className="font-mono font-bold">{classCodeDialog.currentCode}</span></p>
+              <p className="text-xs text-muted-foreground">目前密碼：<span className="font-mono font-bold">{classCodeDialog.currentCode}</span></p>
             )}
+            <div className="bg-blue-50 border border-blue-200 rounded p-2 text-xs text-blue-700">
+              💡 設定後，將此密碼告知班內學員。學員點擊資料時需輸入「學員編號」和「班級密碼」才能進入。驗證成功後 <strong>3 天內</strong>有效，換電腦不需重新驗證。
+            </div>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setClassCodeDialog({ open: false, materialId: 0, currentCode: '' })}>取消</Button>
@@ -814,7 +817,7 @@ export default function LearningMaterialsManage() {
               onClick={() => setClassCodeMutation.mutate({ id: classCodeDialog.materialId, classCode: classCodeInput.trim() || null })}
               disabled={setClassCodeMutation.isPending}
             >
-              {setClassCodeMutation.isPending ? '設定中...' : '儲存'}
+              {setClassCodeMutation.isPending ? '設定中...' : '儲存密碼'}
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -9,7 +9,7 @@ import { router, publicProcedure, protectedProcedure } from "./_core/trpc";
 import { TRPCError } from "@trpc/server";
 import * as dbHelpers from "./db";
 import { getDb } from "./db";
-import { learningMaterials, learningConversations, qaCache, materialAccess } from "../drizzle/schema";
+import { learningMaterials, learningConversations, qaCache, materialAccess, classVerifications } from "../drizzle/schema";
 import { eq, and, desc, sql } from "drizzle-orm";
 import { storagePut } from "./storage";
 import { invokeLLM } from "./_core/llm-providers";
@@ -182,29 +182,61 @@ export const learningMaterialsRouter = router({
       return { success: true };
     }),
 
-  // 驗證班內生驗證碼（學生用）
-  verifyClassCode: publicProcedure
+  // 驗證班內生（學員編號 + 密碼），成功後存入 DB，3 天有效
+  verifyClassCode: protectedProcedure
     .input(z.object({
       materialId: z.number(),
-      code: z.string(),
+      studentId: z.string().min(1), // 學員編號
+      classCode: z.string().min(1), // 班級密碼
     }))
-    .mutation(async ({ input }) => {
+    .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       const rows = await db.select().from(learningMaterials).where(eq(learningMaterials.id, input.materialId)).limit(1);
       if (!rows.length) throw new TRPCError({ code: 'NOT_FOUND', message: '資料不存在' });
       const material = rows[0];
-      if (material.accessMode !== 'class_only') {
-        // 非班內生專用，直接通過
-        return { success: true };
-      }
-      if (!material.classCode) {
-        // 未設定驗證碼，直接通過
-        return { success: true };
-      }
-      if (material.classCode !== input.code) {
-        throw new TRPCError({ code: 'FORBIDDEN', message: '驗證碼錯誤，請重新輸入' });
-      }
-      return { success: true };
+      if (material.accessMode !== 'class_only') return { success: true, verified: true };
+      // 管理員永遠通過
+      if (ctx.user.role === 'admin') return { success: true, verified: true };
+      // 沒有設定密碼：不需要驗證
+      if (!material.classCode) return { success: true, verified: true };
+      // 比對密碼（不區分大小寫）
+      const isMatch = material.classCode.trim().toLowerCase() === input.classCode.trim().toLowerCase();
+      if (!isMatch) throw new TRPCError({ code: 'UNAUTHORIZED', message: '密碼錯誤，請重試' });
+      // 驗證成功：存入資料庫，3 天有效
+      const expiresAt = new Date(Date.now() + 3 * 24 * 60 * 60 * 1000);
+      const expiresAtStr = expiresAt.toISOString().slice(0, 19).replace('T', ' ');
+      // 刪除舊的驗證記錄
+      await db.delete(classVerifications).where(
+        and(eq(classVerifications.userId, ctx.user.id), eq(classVerifications.resourceType, 'material'), eq(classVerifications.resourceId, input.materialId))
+      );
+      // 插入新的驗證記錄
+      await db.insert(classVerifications).values({
+        userId: ctx.user.id,
+        resourceType: 'material',
+        resourceId: input.materialId,
+        studentId: input.studentId,
+        expiresAt: expiresAtStr,
+      });
+      return { success: true, verified: true, expiresAt: expiresAtStr };
+    }),
+
+  // 檢查學習資料班內生驗證狀態
+  checkVerification: protectedProcedure
+    .input(z.object({ materialId: z.number() }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) return { verified: false };
+      if (ctx.user.role === 'admin') return { verified: true };
+      const now = new Date().toISOString().slice(0, 19).replace('T', ' ');
+      const [record] = await db.select().from(classVerifications)
+        .where(and(
+          eq(classVerifications.userId, ctx.user.id),
+          eq(classVerifications.resourceType, 'material'),
+          eq(classVerifications.resourceId, input.materialId),
+          sql`expires_at > ${now}`
+        ))
+        .limit(1);
+      return { verified: !!record, expiresAt: record?.expiresAt };
     }),
 
   // 刪除學習資料（管理者專用）

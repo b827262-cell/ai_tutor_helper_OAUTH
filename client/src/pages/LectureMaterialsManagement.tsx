@@ -2329,21 +2329,21 @@ function CoursesTab() {
         </DialogContent>
       </Dialog>
 
-      {/* 班級驗證碼設定 Dialog */}
+      {/* 班級密碼設定 Dialog */}
       <Dialog open={!!classCodeDialog?.open} onOpenChange={(open) => !open && setClassCodeDialog(null)}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle>🔑 設定班級驗證碼</DialogTitle>
+            <DialogTitle>🔑 設定班級密碼</DialogTitle>
             <DialogDescription>
               課程：{classCodeDialog?.courseName}<br />
-              學展輸入此驗證碼才能進入課程。留空則不需要驗證。
+              學員需輸入「學員編號」 + 「此密碼」才能進入課程。留空則不需要密碼。
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3 py-2">
             <div className="space-y-1">
-              <label className="text-sm font-medium">班級驗證碼</label>
+              <label className="text-sm font-medium">班級密碼</label>
               <Input
-                placeholder="輸入驗證碼（留空則不需驗證）"
+                placeholder="輸入密碼（留空則不需要密碼）"
                 value={classCodeInput}
                 onChange={e => setClassCodeInput(e.target.value)}
                 onKeyDown={e => e.key === 'Enter' && classCodeDialog && setClassCodeMutation.mutate({ courseId: classCodeDialog.courseId, classCode: classCodeInput.trim() || null })}
@@ -2351,11 +2351,11 @@ function CoursesTab() {
             </div>
             {classCodeDialog?.currentCode && (
               <div className="bg-amber-50 border border-amber-200 rounded p-2 text-xs text-amber-700">
-                目前驗證碼：<strong>{classCodeDialog.currentCode}</strong>
+                目前密碼：<strong>{classCodeDialog.currentCode}</strong>
               </div>
             )}
             <div className="bg-blue-50 border border-blue-200 rounded p-2 text-xs text-blue-700">
-              設定後，將此驗證碼告知班內學員。學員點擊課程時需輸入此碼才能進入。
+              💡 設定後，將此密碼告知班內學員。學員點擊課程時需輸入「學員編號」和「班級密碼」才能進入。驗證成功後 <strong>3 天內</strong>有效，換電腦不需重新驗證。
             </div>
           </div>
           <DialogFooter>
@@ -2364,7 +2364,7 @@ function CoursesTab() {
               onClick={() => classCodeDialog && setClassCodeMutation.mutate({ courseId: classCodeDialog.courseId, classCode: classCodeInput.trim() || null })}
               disabled={setClassCodeMutation.isPending}
             >
-              {setClassCodeMutation.isPending ? '儲存中...' : '儲存驗證碼'}
+              {setClassCodeMutation.isPending ? '儲存中...' : '儲存密碼'}
             </Button>
           </DialogFooter>
         </DialogContent>
