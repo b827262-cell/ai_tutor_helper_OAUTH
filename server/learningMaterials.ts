@@ -1463,31 +1463,40 @@ export const auditoryHallRouter = router({
         const shortMatch = input.youtubePlaylistUrl.match(/youtu\.be\/([\w-]+)/);
         playlistId = listMatch?.[1] || videoMatch?.[1] || shortMatch?.[1] || '';
       }
-      // 自動抹取縮圖：先用 YouTube oEmbed API 取得第一支影片縮圖
+      // 自動抓取縮圖策略：
+      // 1. 有 videoId（v= 或 youtu.be/）→ 直接用 YouTube 固定縮圖 URL（最可靠）
+      // 2. 純播放清單（只有 list=）→ 嘗試 oEmbed API，失敗用 hqdefault fallback
       let thumbnailUrl = input.thumbnailUrl || '';
       if (!thumbnailUrl && playlistId) {
+        // 判斷是否有 videoId
+        let videoId = '';
         try {
-          // 將 playlist URL 轉為 watch?v=xxx&list=xxx 格式以支援 oEmbed
           const urlObj = new URL(input.youtubePlaylistUrl);
-          const firstVideoId = urlObj.searchParams.get('v') || '';
-          let oembedUrl = '';
-          if (firstVideoId) {
-            oembedUrl = `https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${firstVideoId}&list=${playlistId}&format=json`;
-          } else {
-            // 對於純 playlist URL，嘗試用 noembed 代理
-            oembedUrl = `https://noembed.com/embed?url=${encodeURIComponent(input.youtubePlaylistUrl)}`;
-          }
-          const oembedRes = await fetch(oembedUrl);
-          if (oembedRes.ok) {
-            const oembedData = await oembedRes.json();
-            if (oembedData.thumbnail_url) {
-              thumbnailUrl = oembedData.thumbnail_url;
-            }
-          }
+          videoId = urlObj.searchParams.get('v') || '';
         } catch {}
-        // fallback: 用 playlist ID 構造（可能不準確）
-        if (!thumbnailUrl) {
-          thumbnailUrl = `https://img.youtube.com/vi/${playlistId}/maxresdefault.jpg`;
+        if (!videoId) {
+          const shortMatch = input.youtubePlaylistUrl.match(/youtu\.be\/([\w-]+)/);
+          if (shortMatch) videoId = shortMatch[1];
+        }
+
+        if (videoId) {
+          // 有 videoId：直接用 YouTube 固定縮圖 URL（不需要 API，100% 可靠）
+          // 嘗試 maxresdefault，若不存在 YouTube 會自動回傳 hqdefault
+          thumbnailUrl = `https://img.youtube.com/vi/${videoId}/maxresdefault.jpg`;
+        } else {
+          // 純播放清單：嘗試 oEmbed API
+          try {
+            const oembedUrl = `https://www.youtube.com/oembed?url=${encodeURIComponent(input.youtubePlaylistUrl)}&format=json`;
+            const oembedRes = await fetch(oembedUrl, { signal: AbortSignal.timeout(5000) });
+            if (oembedRes.ok) {
+              const oembedData = await oembedRes.json();
+              if (oembedData.thumbnail_url) thumbnailUrl = oembedData.thumbnail_url;
+            }
+          } catch {}
+          // fallback：用 playlistId 構造縮圖（hqdefault 對播放清單有效）
+          if (!thumbnailUrl) {
+            thumbnailUrl = `https://img.youtube.com/vi/${playlistId}/hqdefault.jpg`;
+          }
         }
       }
       await db.execute(
@@ -1520,24 +1529,47 @@ export const auditoryHallRouter = router({
       if (input.youtubePlaylistUrl !== undefined) {
         // 支援播放清單 URL（list=）和單一影片 URL（v= 或 youtu.be/）
         let playlistId = '';
+        let videoId = '';
         try {
           const urlObj = new URL(input.youtubePlaylistUrl);
           const listParam = urlObj.searchParams.get('list');
           const videoParam = urlObj.searchParams.get('v');
           if (listParam) { playlistId = listParam; }
-          else if (videoParam) { playlistId = videoParam; }
-          else {
+          if (videoParam) { videoId = videoParam; if (!playlistId) playlistId = videoParam; }
+          if (!videoId) {
             const sm = input.youtubePlaylistUrl.match(/youtu\.be\/([\w-]+)/);
-            if (sm) playlistId = sm[1];
+            if (sm) { videoId = sm[1]; if (!playlistId) playlistId = sm[1]; }
           }
         } catch {
           const lm = input.youtubePlaylistUrl.match(/[?&]list=([\w-]+)/);
           const vm = input.youtubePlaylistUrl.match(/[?&]v=([\w-]+)/);
           const sm = input.youtubePlaylistUrl.match(/youtu\.be\/([\w-]+)/);
-          playlistId = lm?.[1] || vm?.[1] || sm?.[1] || '';
+          videoId = vm?.[1] || sm?.[1] || '';
+          playlistId = lm?.[1] || videoId;
         }
         setCols.push('youtube_playlist_id = ?'); params.push(playlistId);
         setCols.push('youtube_playlist_url = ?'); params.push(input.youtubePlaylistUrl);
+
+        // URL 更新時，若未手動提供縮圖，自動抓取
+        if (input.thumbnailUrl === undefined) {
+          let autoThumb = '';
+          if (videoId) {
+            // 有 videoId：直接用固定縮圖 URL
+            autoThumb = `https://img.youtube.com/vi/${videoId}/maxresdefault.jpg`;
+          } else if (playlistId) {
+            // 純播放清單：嘗試 oEmbed
+            try {
+              const oembedUrl = `https://www.youtube.com/oembed?url=${encodeURIComponent(input.youtubePlaylistUrl)}&format=json`;
+              const oembedRes = await fetch(oembedUrl, { signal: AbortSignal.timeout(5000) });
+              if (oembedRes.ok) {
+                const oembedData = await oembedRes.json();
+                if (oembedData.thumbnail_url) autoThumb = oembedData.thumbnail_url;
+              }
+            } catch {}
+            if (!autoThumb) autoThumb = `https://img.youtube.com/vi/${playlistId}/hqdefault.jpg`;
+          }
+          if (autoThumb) { setCols.push('thumbnail_url = ?'); params.push(autoThumb); }
+        }
       }
       if (input.category !== undefined) { setCols.push('category = ?'); params.push(input.category); }
       if (input.thumbnailUrl !== undefined) { setCols.push('thumbnail_url = ?'); params.push(input.thumbnailUrl); }

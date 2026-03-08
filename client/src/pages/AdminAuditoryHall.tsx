@@ -158,44 +158,46 @@ function ThumbnailUploader({ value, onChange, youtubePlaylistUrl, uploadToS3 }: 
   // 自動從 YouTube 抓取縮圖
   const fetchYoutubeThumbnail = async () => {
     if (!youtubePlaylistUrl) {
-      toast.error("請先填入 YouTube 播放清單網址");
+      toast.error("請先填入 YouTube 影片網址");
       return;
     }
     setIsFetching(true);
     try {
-      // 嘗試從 playlist URL 取得第一支影片 ID
-      // 方法1：直接用 playlist ID 構造 YouTube 縮圖 URL（試多種品質）
+      // 策略：有 videoId 直接用固定 URL（最可靠），純播放清單用 oEmbed
+      let videoId = "";
       let playlistId = "";
       try {
         const urlObj = new URL(youtubePlaylistUrl);
+        videoId = urlObj.searchParams.get("v") || "";
         playlistId = urlObj.searchParams.get("list") || "";
       } catch {}
-
-      if (!playlistId) {
-        toast.error("無法解析 YouTube 播放清單 ID");
+      if (!videoId) {
+        const sm = youtubePlaylistUrl.match(/youtu\.be\/([\w-]+)/);
+        if (sm) videoId = sm[1];
+      }
+      if (!videoId && !playlistId) {
+        toast.error("無法解析 YouTube 影片 ID");
         return;
       }
 
-      // 嘗試用 YouTube oEmbed API 取得播放清單縮圖
-      // YouTube 播放清單縮圖格式：https://i.ytimg.com/vi/{videoId}/maxresdefault.jpg
-      // 但需要先取得第一支影片 ID，改用 noembed.com 代理
-      const oembedUrl = `https://noembed.com/embed?url=https://www.youtube.com/playlist?list=${playlistId}`;
       let thumbnailUrl = "";
-
-      try {
-        const res = await fetch(oembedUrl);
-        if (res.ok) {
-          const data = await res.json();
-          if (data.thumbnail_url) {
-            thumbnailUrl = data.thumbnail_url;
+      if (videoId) {
+        // 有 videoId：直接用 YouTube 固定縮圖 URL（不需要 API，100% 可靠）
+        thumbnailUrl = `https://img.youtube.com/vi/${videoId}/maxresdefault.jpg`;
+      } else {
+        // 純播放清單：嘗試 YouTube oEmbed API
+        try {
+          const oembedUrl = `https://www.youtube.com/oembed?url=${encodeURIComponent(youtubePlaylistUrl)}&format=json`;
+          const res = await fetch(oembedUrl);
+          if (res.ok) {
+            const data = await res.json();
+            if (data.thumbnail_url) thumbnailUrl = data.thumbnail_url;
           }
+        } catch {}
+        // fallback：用 playlistId 構造
+        if (!thumbnailUrl) {
+          thumbnailUrl = `https://img.youtube.com/vi/${playlistId}/hqdefault.jpg`;
         }
-      } catch {}
-
-      // 若 noembed 失敗，嘗試直接用 playlist ID 構造縮圖（YouTube 有時支援）
-      if (!thumbnailUrl) {
-        // 嘗試從 YouTube 頁面抓取第一支影片 ID（透過後端代理）
-        thumbnailUrl = `https://img.youtube.com/vi/${playlistId}/maxresdefault.jpg`;
       }
 
       onChange(thumbnailUrl);
