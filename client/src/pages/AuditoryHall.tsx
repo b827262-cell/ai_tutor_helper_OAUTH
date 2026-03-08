@@ -275,8 +275,13 @@ function PlaylistPlayer({
   const transcriptText = playlist.transcript_text || playlist.transcriptText || "";
 
   // ---- 版面狀態（1=3:7, 2=1:1, 3=7:3）----
-  // 3:7 = 影片30% 對話70%；1:1 = 影片50% 對話50%；7:3 = 影片70% 對話30%
-  const [layoutMode, setLayoutMode] = useState<1 | 2 | 3>(1);
+  // 3:7 = 影片30% 對詡70%；1:1 = 影片50% 對詡50%；7:3 = 影片70% 對詡30%
+  const [layoutMode, setLayoutMode] = useState<1 | 2 | 3>(() => {
+    // 從 localStorage 恢復上次選擇的比例模式
+    const saved = localStorage.getItem('auditoryHall_layoutMode');
+    const parsed = saved ? parseInt(saved) : NaN;
+    return ([1, 2, 3] as const).includes(parsed as 1|2|3) ? (parsed as 1|2|3) : 1;
+  });
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
   // ---- 對話狀態 ----
@@ -753,7 +758,11 @@ function PlaylistPlayer({
                       ? "bg-blue-600 text-white"
                       : "text-gray-400 hover:text-white hover:bg-gray-700"
                   }`}
-                  onClick={() => setLayoutMode(mode)}
+                  onClick={() => {
+                    setLayoutMode(mode);
+                    // 儲存選擇的比例模式到 localStorage
+                    localStorage.setItem('auditoryHall_layoutMode', String(mode));
+                  }}
                 >
                   {labels[mode]}
                 </button>
