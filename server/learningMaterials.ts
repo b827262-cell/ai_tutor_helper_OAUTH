@@ -38,6 +38,7 @@ export const learningMaterialsRouter = router({
         ),
         isPublic: z.boolean().default(true),
         pointCost: z.number().min(0).max(9999).default(0),
+        accessMode: z.enum(['public', 'class_only', 'private']).default('public'),
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -90,9 +91,10 @@ export const learningMaterialsRouter = router({
             fileUrl,
             fileKey,
             fileSize,
-            isPublic: input.isPublic,
+            isPublic: input.accessMode !== 'private',
             uploadedBy: ctx.user.id,
             pointCost: input.pointCost,
+            accessMode: input.accessMode,
           });
 
           uploadedMaterials.push({
@@ -125,6 +127,7 @@ export const learningMaterialsRouter = router({
         isPublic: z.boolean().optional(),
         subjectName: z.string().max(100).optional().nullable(),
         pointCost: z.number().min(0).max(9999).optional(),
+        accessMode: z.enum(['public', 'class_only', 'private']).optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -136,7 +139,12 @@ export const learningMaterialsRouter = router({
         });
       }
 
-      const { id, ...updates } = input;
+      const { id, accessMode, ...updates } = input;
+      // 根據 accessMode 自動設定 isPublic
+      if (accessMode !== undefined) {
+        (updates as any).isPublic = accessMode !== 'private';
+        (updates as any).accessMode = accessMode;
+      }
 
       try {
         const db = await getDb();
@@ -261,8 +269,25 @@ export const learningMaterialsRouter = router({
 
         const materials = await query.orderBy(desc(learningMaterials.createdAt));
 
+        // 管理者額外查詢購課人數
+        let purchaseCountMap: Map<number, number> = new Map();
+        if (ctx.user.role === 'admin' || ctx.user.role === 'teacher') {
+          const counts = await db
+            .select({
+              materialId: materialAccess.materialId,
+              count: sql<number>`COUNT(*)`,
+            })
+            .from(materialAccess)
+            .groupBy(materialAccess.materialId);
+          counts.forEach(c => purchaseCountMap.set(c.materialId, c.count));
+        }
+
         return {
-          materials,
+          materials: materials.map(m => ({
+            ...m,
+            accessMode: (m as any).accessMode || 'public',
+            purchaseCount: purchaseCountMap.get(m.id) ?? 0,
+          })),
         };
       } catch (error) {
         console.error("獲取學習資料列表失敗:", error);

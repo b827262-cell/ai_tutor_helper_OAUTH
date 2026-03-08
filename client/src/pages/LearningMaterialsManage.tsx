@@ -31,6 +31,7 @@ export default function LearningMaterialsManage() {
     customCategory: "", // 自訂分類輸入
     isPublic: true,
     pointCost: 0,
+    accessMode: 'public' as 'public' | 'class_only' | 'private',
   });
   
   // 編輯表單狀態
@@ -42,6 +43,7 @@ export default function LearningMaterialsManage() {
     subjectName: "",
     fileUrl: "",
     pointCost: 0,
+    accessMode: 'public' as 'public' | 'class_only' | 'private',
   });
   const [isPdfPreviewOpen, setIsPdfPreviewOpen] = useState(false);
   // 批次設定點數
@@ -67,7 +69,7 @@ export default function LearningMaterialsManage() {
     onSuccess: () => {
       toast.success("學習資料上傳成功");
       setIsUploadDialogOpen(false);
-      setUploadForm({ files: [], category: "其他", customCategory: "", isPublic: true, pointCost: 0 });
+      setUploadForm({ files: [], category: "其他", customCategory: "", isPublic: true, pointCost: 0, accessMode: 'public' });
       refetch();
     },
     onError: (error) => {
@@ -202,8 +204,9 @@ export default function LearningMaterialsManage() {
 
     uploadBatchMutation.mutate({
       files,
-      isPublic: uploadForm.isPublic,
+      isPublic: uploadForm.accessMode !== 'private',
       pointCost: uploadForm.pointCost,
+      accessMode: uploadForm.accessMode,
     });
   };
 
@@ -217,6 +220,7 @@ export default function LearningMaterialsManage() {
       subjectName: material.subjectName || "",
       fileUrl: material.fileUrl || "",
       pointCost: material.pointCost ?? 0,
+      accessMode: (material.accessMode || 'public') as 'public' | 'class_only' | 'private',
     });
     setIsPdfPreviewOpen(false);
     setIsEditDialogOpen(true);
@@ -248,9 +252,10 @@ export default function LearningMaterialsManage() {
       id: editForm.id,
       title: editForm.title,
       category: editForm.category,
-      isPublic: editForm.isPublic,
+      isPublic: editForm.accessMode !== 'private',
       subjectName: editForm.subjectName || null,
       pointCost: editForm.pointCost,
+      accessMode: editForm.accessMode,
     });
   };
 
@@ -443,8 +448,16 @@ export default function LearningMaterialsManage() {
                   {material.subjectName && (
                     <span className="inline-block bg-blue-50 text-blue-700 text-xs px-1.5 py-0.5 rounded mr-1.5 font-medium border border-blue-100">{material.subjectName}</span>
                   )}
-                  {material.isPublic ? "公開" : "不公開"} • {material.pageCount || 0} 頁 •{" "}
-                  {new Date(material.createdAt).toLocaleDateString()}
+                  {(() => {
+                    const mode = (material as any).accessMode || (material.isPublic ? 'public' : 'private');
+                    if (mode === 'class_only') return <span className="inline-flex items-center gap-0.5 bg-amber-50 text-amber-700 text-xs px-1.5 py-0.5 rounded border border-amber-200 mr-1">🏫 限班內生</span>;
+                    if (mode === 'private') return <span className="inline-flex items-center gap-0.5 bg-gray-50 text-gray-600 text-xs px-1.5 py-0.5 rounded border border-gray-200 mr-1">🔒 不公開</span>;
+                    return <span className="inline-flex items-center gap-0.5 bg-green-50 text-green-700 text-xs px-1.5 py-0.5 rounded border border-green-200 mr-1">✅ 公開</span>;
+                  })()}
+                  {(material as any).purchaseCount > 0 && (
+                    <span className="inline-flex items-center gap-0.5 bg-blue-50 text-blue-700 text-xs px-1.5 py-0.5 rounded border border-blue-200 mr-1">👤 {(material as any).purchaseCount} 人購課</span>
+                  )}
+                  {material.pageCount || 0} 頁 • {new Date(material.createdAt).toLocaleDateString()}
                 </p>
               </div>
               <div className="flex gap-2 items-center">
@@ -548,12 +561,24 @@ export default function LearningMaterialsManage() {
               </div>
               <p className="text-xs text-muted-foreground mt-1">學生需消耗此點數才能解鎖查看此資料</p>
             </div>
-            <div className="flex items-center gap-2">
-              <Checkbox
-                checked={uploadForm.isPublic}
-                onCheckedChange={(checked) => setUploadForm({ ...uploadForm, isPublic: checked as boolean })}
-              />
-              <label className="text-sm">公開給學生</label>
+            <div>
+              <label className="text-sm font-medium">開放狀態</label>
+              <div className="flex gap-2 mt-1">
+                {[{ value: 'public', label: '🌍 公開' }, { value: 'class_only', label: '🏫 限班內生' }, { value: 'private', label: '🔒 不公開' }].map(opt => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => setUploadForm({ ...uploadForm, accessMode: opt.value as any })}
+                    className={`px-3 py-1.5 rounded-md text-sm border transition-colors ${
+                      uploadForm.accessMode === opt.value
+                        ? 'bg-primary text-primary-foreground border-primary'
+                        : 'bg-background border-border hover:bg-muted'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
           <DialogFooter>
@@ -654,12 +679,24 @@ export default function LearningMaterialsManage() {
               </div>
               <p className="text-xs text-muted-foreground mt-1">學生需消耗此點數才能解鎖查看此資料</p>
             </div>
-            <div className="flex items-center gap-2">
-              <Checkbox
-                checked={editForm.isPublic}
-                onCheckedChange={(checked) => setEditForm({ ...editForm, isPublic: checked as boolean })}
-              />
-              <label className="text-sm">公開給學生</label>
+            <div>
+              <label className="text-sm font-medium">開放狀態</label>
+              <div className="flex gap-2 mt-1">
+                {[{ value: 'public', label: '🌍 公開' }, { value: 'class_only', label: '🏫 限班內生' }, { value: 'private', label: '🔒 不公開' }].map(opt => (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    onClick={() => setEditForm({ ...editForm, accessMode: opt.value as any })}
+                    className={`px-3 py-1.5 rounded-md text-sm border transition-colors ${
+                      editForm.accessMode === opt.value
+                        ? 'bg-primary text-primary-foreground border-primary'
+                        : 'bg-background border-border hover:bg-muted'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
           <DialogFooter>

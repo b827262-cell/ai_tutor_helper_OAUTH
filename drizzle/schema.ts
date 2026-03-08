@@ -864,6 +864,7 @@ export const learningMaterials = mysqlTable("learning_materials", {
 	pointCost: int("point_cost").default(0).notNull(), // 解鎖此資料需扣的點數（0=免費）
 	previewFileUrl: text("preview_file_url"), // 試閱版 PDF 網址（付費資料可提供試閱）
 	previewFileKey: text("preview_file_key"), // 試閱版 PDF 的 S3 key
+	accessMode: varchar("access_mode", { length: 20 }).default('public').notNull(), // 存取模式：public/class_only/private
 });
 
 export const learningOutlines = mysqlTable("learning_outlines", {
