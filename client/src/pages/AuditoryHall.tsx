@@ -76,7 +76,7 @@ function SummaryList({
 }) {
   return (
     <div className="space-y-2">
-      <p className="text-xs text-gray-400 mb-2">點擊「▶ 跳到此處」可跳轉影片時間點</p>
+
       {summaries.map((s, i) => (
         <div key={i} className="bg-white border rounded-lg p-2.5">
           {/* 第一行：跳轉按鈕 + 標題 */}
@@ -208,16 +208,16 @@ function PlaylistCard({
       className="group bg-card border rounded-xl overflow-hidden cursor-pointer hover:shadow-md transition-all duration-200 hover:border-primary/40"
       onClick={onClick}
     >
-      <div className="relative aspect-video bg-muted overflow-hidden">
+      <div className="relative bg-muted overflow-hidden" style={{ paddingTop: "56.25%" }}>
         {thumbnailUrl ? (
           <img
             src={thumbnailUrl}
             alt={playlist.title}
-            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+            className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
             onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }}
           />
         ) : (
-          <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-primary/10 to-primary/20">
+          <div className="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-primary/10 to-primary/20">
             <Headphones className="w-12 h-12 text-primary/40" />
           </div>
         )}
@@ -641,6 +641,27 @@ function PlaylistPlayer({
               </div>
             )}
           </div>
+
+          {/* 課程說明文字（影片下方，可滾動，URL 可點擊） */}
+          {playlist.description && (
+            <div className="bg-gray-800 border-t border-gray-700 flex-shrink-0 overflow-y-auto" style={{ maxHeight: "120px" }}>
+              <div className="px-3 py-2">
+                <p className="text-xs text-gray-400 mb-1">📋 課程說明</p>
+                <div className="text-xs text-gray-300 leading-relaxed whitespace-pre-wrap break-words">
+                  {playlist.description.split(/(https?:\/\/[^\s]+)/g).map((part: string, i: number) =>
+                    /^https?:\/\//.test(part) ? (
+                      <a key={i} href={part} target="_blank" rel="noopener noreferrer"
+                        className="text-blue-400 hover:text-blue-300 underline break-all">
+                        {part}
+                      </a>
+                    ) : (
+                      <span key={i}>{part}</span>
+                    )
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* 字幕區塊（一次一行） */}
           {parsedTranscriptLines.length > 0 && (
