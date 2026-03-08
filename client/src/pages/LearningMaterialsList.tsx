@@ -73,8 +73,19 @@ export default function LearningMaterialsList() {
   });
 
   // 點擊資料卡片
-  const handleMaterialClick = (material: { id: number; title: string; pointCost: number }) => {
+  const handleMaterialClick = (material: { id: number; title: string; pointCost: number; accessMode?: string }) => {
     const cost = material.pointCost ?? 0;
+    const accessMode = material.accessMode || 'public';
+    // 班內生專用：跳轉到驗證頁面
+    if (accessMode === 'class_only' && !isAdmin) {
+      const verifiedMaterials: string[] = JSON.parse(sessionStorage.getItem('class_verified_materials') || '[]');
+      if (verifiedMaterials.includes(String(material.id))) {
+        setLocation(`/learning/${material.id}`);
+      } else {
+        setLocation(`/class-student-verify?materialId=${material.id}&returnUrl=/learning/${material.id}`);
+      }
+      return;
+    }
     if (cost === 0 || unlockedIds.has(material.id) || isAdmin) {
       setLocation(`/learning/${material.id}`);
       return;
@@ -290,7 +301,7 @@ export default function LearningMaterialsList() {
               <Card
                 key={material.id}
                 className="hover:shadow-lg transition-shadow cursor-pointer relative"
-                onClick={() => handleMaterialClick({ id: material.id, title: material.title, pointCost: cost })}
+                onClick={() => handleMaterialClick({ id: material.id, title: material.title, pointCost: cost, accessMode })}
               >
                 {/* 存取模式標籤（右上角） */}
                 <div className="absolute top-3 right-3 z-10 flex flex-col items-end gap-1">

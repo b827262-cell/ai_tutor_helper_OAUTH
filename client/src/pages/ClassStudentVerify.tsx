@@ -3,48 +3,75 @@ import { useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { GraduationCap, Lock, CheckCircle } from "lucide-react";
+import { GraduationCap, Lock, CheckCircle, KeyRound } from "lucide-react";
 import { toast } from "sonner";
+import { trpc } from "@/lib/trpc";
 
-// 班內生驗證頁面（假驗證：任何帳密都能進）
+// 班內生驗證頁面（真正的密碼驗證）
 export default function ClassStudentVerify() {
   const [, navigate] = useLocation();
-  const [studentId, setStudentId] = useState("");
-  const [password, setPassword] = useState("");
-  const [isVerifying, setIsVerifying] = useState(false);
+  const [classCode, setClassCode] = useState("");
   const [verified, setVerified] = useState(false);
 
-  // 從 URL 取得 courseId 和 returnUrl
+  // 從 URL 取得參數
   const params = new URLSearchParams(window.location.search);
   const courseId = params.get("courseId");
   const teacherId = params.get("teacherId");
+  const materialId = params.get("materialId");
   const returnUrl = params.get("returnUrl") || "/teacher-material-learning";
 
-  const handleVerify = async () => {
-    if (!studentId.trim()) {
-      toast.error("請輸入學員編號");
+  // 驗證課程密碼（課程群組用）
+  const verifyCourseCodeMutation = trpc.lectureCourses.verifyClassCode.useMutation({
+    onSuccess: () => {
+      setVerified(true);
+      // 儲存驗證狀態
+      if (courseId) {
+        const verifiedCourses: string[] = JSON.parse(sessionStorage.getItem("class_verified_courses") || "[]");
+        if (!verifiedCourses.includes(courseId)) {
+          verifiedCourses.push(courseId);
+          sessionStorage.setItem("class_verified_courses", JSON.stringify(verifiedCourses));
+        }
+      }
+      if (materialId) {
+        const verifiedMaterials: string[] = JSON.parse(sessionStorage.getItem("class_verified_materials") || "[]");
+        if (!verifiedMaterials.includes(materialId)) {
+          verifiedMaterials.push(materialId);
+          sessionStorage.setItem("class_verified_materials", JSON.stringify(verifiedMaterials));
+        }
+      }
+      toast.success("驗證成功！正在進入...");
+      setTimeout(() => {
+        if (teacherId && courseId) {
+          navigate(`/teacher-learning-zone/${teacherId}?courseId=${courseId}`);
+        } else {
+          navigate(returnUrl);
+        }
+      }, 1200);
+    },
+    onError: (err) => {
+      toast.error(err.message || "驗證失敗，請確認驗證碼是否正確");
+    },
+  });
+
+  const handleVerify = () => {
+    if (!classCode.trim()) {
+      toast.error("請輸入班級驗證碼");
       return;
     }
-    setIsVerifying(true);
-    // 假驗證：等待 1 秒後直接通過
-    await new Promise(resolve => setTimeout(resolve, 1000));
-    setIsVerifying(false);
-    setVerified(true);
-    // 儲存驗證狀態到 sessionStorage
-    const verifiedCourses: string[] = JSON.parse(sessionStorage.getItem("class_verified_courses") || "[]");
-    if (courseId && !verifiedCourses.includes(courseId)) {
-      verifiedCourses.push(courseId);
-      sessionStorage.setItem("class_verified_courses", JSON.stringify(verifiedCourses));
+    const id = courseId ? parseInt(courseId) : materialId ? parseInt(materialId) : null;
+    if (!id) {
+      toast.error("無效的驗證請求");
+      return;
     }
-    toast.success("驗證成功！正在進入課程...");
-    // 2 秒後跳轉
-    setTimeout(() => {
-      if (teacherId && courseId) {
-        navigate(`/teacher-learning-zone/${teacherId}?courseId=${courseId}`);
-      } else {
-        navigate(returnUrl);
-      }
-    }, 1500);
+    verifyCourseCodeMutation.mutate({ courseId: id, classCode: classCode.trim() });
+  };
+
+  const handleBack = () => {
+    if (teacherId) {
+      navigate("/teacher-material-learning");
+    } else {
+      navigate("/student/learning-materials");
+    }
   };
 
   if (verified) {
@@ -72,49 +99,42 @@ export default function ClassStudentVerify() {
           </div>
           <CardTitle className="text-2xl">班內生驗證</CardTitle>
           <CardDescription className="text-base mt-1">
-            此課程僅限班內學員存取，請輸入您的學員編號與密碼進行驗證
+            此課程僅限班內學員存取，請輸入班級驗證碼進行驗證
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4 pt-4">
           <div className="space-y-2">
-            <label className="text-sm font-medium">學員編號</label>
+            <label className="text-sm font-medium flex items-center gap-1">
+              <KeyRound className="w-4 h-4" />
+              班級驗證碼
+            </label>
             <Input
-              placeholder="請輸入學員編號（例如：S12345）"
-              value={studentId}
-              onChange={e => setStudentId(e.target.value)}
+              placeholder="請輸入老師提供的班級驗證碼"
+              value={classCode}
+              onChange={e => setClassCode(e.target.value)}
               onKeyDown={e => e.key === "Enter" && handleVerify()}
               autoFocus
-            />
-          </div>
-          <div className="space-y-2">
-            <label className="text-sm font-medium">密碼</label>
-            <Input
-              type="password"
-              placeholder="請輸入密碼"
-              value={password}
-              onChange={e => setPassword(e.target.value)}
-              onKeyDown={e => e.key === "Enter" && handleVerify()}
             />
           </div>
           <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 flex items-start gap-2">
             <Lock className="h-4 w-4 text-amber-600 mt-0.5 shrink-0" />
             <p className="text-xs text-amber-700">
-              驗證成功後，您可以免費存取此課程的所有教材，無需扣除點數。
+              班級驗證碼由老師或管理員提供。驗證成功後，您可以免費存取此課程的所有教材，無需扣除點數。
             </p>
           </div>
           <Button
             className="w-full bg-orange-600 hover:bg-orange-700 text-white"
             onClick={handleVerify}
-            disabled={isVerifying}
+            disabled={verifyCourseCodeMutation.isPending}
           >
-            {isVerifying ? "驗證中..." : "驗證並進入課程"}
+            {verifyCourseCodeMutation.isPending ? "驗證中..." : "驗證並進入課程"}
           </Button>
           <Button
             variant="ghost"
             className="w-full text-muted-foreground"
-            onClick={() => navigate("/teacher-material-learning")}
+            onClick={handleBack}
           >
-            返回教材專區
+            返回
           </Button>
         </CardContent>
       </Card>

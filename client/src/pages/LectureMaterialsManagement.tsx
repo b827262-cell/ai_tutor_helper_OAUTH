@@ -1710,6 +1710,8 @@ function CoursesTab() {
   const [selectedCourse, setSelectedCourse] = useState<any>(null);
   const [newCourse, setNewCourse] = useState({ name: '', description: '', lectureTeacherId: 0, subjectId: 0, pointCost: 0, isPublic: false, accessMode: 'public' as 'public' | 'class_only' | 'private' });
   const [editingCourseId, setEditingCourseId] = useState<number | null>(null);
+  const [classCodeDialog, setClassCodeDialog] = useState<{ open: boolean; courseId: number; courseName: string; currentCode: string } | null>(null);
+  const [classCodeInput, setClassCodeInput] = useState('');
   const [selectedMaterialIds, setSelectedMaterialIds] = useState<number[]>([]);
   const [releasedMaterialIds, setReleasedMaterialIds] = useState<number[]>([]); // 已開放的講義 ID
   const [courseTeacherSearch, setCourseTeacherSearch] = useState(''); // 新增課程老師搜尋
@@ -1745,6 +1747,10 @@ function CoursesTab() {
   });
   const updateCourseMutation = trpc.lectureCourses.update.useMutation({
     onSuccess: () => { toast.success('課程設定已更新'); setEditingCourseId(null); refetchCourses(); },
+    onError: (e) => toast.error(e.message),
+  });
+  const setClassCodeMutation = trpc.lectureCourses.setClassCode.useMutation({
+    onSuccess: () => { toast.success('班級驗證碼已更新'); setClassCodeDialog(null); setClassCodeInput(''); refetchCourses(); },
     onError: (e) => toast.error(e.message),
   });
   const deleteMutation = trpc.lectureCourses.delete.useMutation({
@@ -1923,6 +1929,11 @@ function CoursesTab() {
                           ) : (
                             <Button size="sm" variant="outline" className="text-purple-600 border-purple-300 hover:bg-purple-50" onClick={() => setEditingCourseId(course.id)}>
                               設定
+                            </Button>
+                          )}
+                          {course.accessMode === 'class_only' && (
+                            <Button size="sm" variant="outline" className="text-amber-600 border-amber-300 hover:bg-amber-50" onClick={() => { setClassCodeDialog({ open: true, courseId: course.id, courseName: course.name, currentCode: course.classCode || '' }); setClassCodeInput(course.classCode || ''); }}>
+                              🔑 驗證碼
                             </Button>
                           )}
                           <Button size="sm" variant="outline" onClick={() => handleOpenAssign(course)}>
@@ -2314,6 +2325,47 @@ function CoursesTab() {
 
           <DialogFooter>
             <Button variant="outline" onClick={() => setIsEnrollOpen(false)}>關閉</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 班級驗證碼設定 Dialog */}
+      <Dialog open={!!classCodeDialog?.open} onOpenChange={(open) => !open && setClassCodeDialog(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>🔑 設定班級驗證碼</DialogTitle>
+            <DialogDescription>
+              課程：{classCodeDialog?.courseName}<br />
+              學展輸入此驗證碼才能進入課程。留空則不需要驗證。
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3 py-2">
+            <div className="space-y-1">
+              <label className="text-sm font-medium">班級驗證碼</label>
+              <Input
+                placeholder="輸入驗證碼（留空則不需驗證）"
+                value={classCodeInput}
+                onChange={e => setClassCodeInput(e.target.value)}
+                onKeyDown={e => e.key === 'Enter' && classCodeDialog && setClassCodeMutation.mutate({ courseId: classCodeDialog.courseId, classCode: classCodeInput.trim() || null })}
+              />
+            </div>
+            {classCodeDialog?.currentCode && (
+              <div className="bg-amber-50 border border-amber-200 rounded p-2 text-xs text-amber-700">
+                目前驗證碼：<strong>{classCodeDialog.currentCode}</strong>
+              </div>
+            )}
+            <div className="bg-blue-50 border border-blue-200 rounded p-2 text-xs text-blue-700">
+              設定後，將此驗證碼告知班內學員。學員點擊課程時需輸入此碼才能進入。
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setClassCodeDialog(null)}>取消</Button>
+            <Button
+              onClick={() => classCodeDialog && setClassCodeMutation.mutate({ courseId: classCodeDialog.courseId, classCode: classCodeInput.trim() || null })}
+              disabled={setClassCodeMutation.isPending}
+            >
+              {setClassCodeMutation.isPending ? '儲存中...' : '儲存驗證碼'}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

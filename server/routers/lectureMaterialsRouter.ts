@@ -69,6 +69,7 @@ export const lectureCourseRouter = router({
       pointCost: z.number().min(0).max(9999).optional(),
       isPublic: z.boolean().optional(),
       accessMode: z.enum(['public', 'class_only', 'private']).optional(),
+      classCode: z.string().max(50).nullable().optional(),
     }))
     .mutation(async ({ ctx, input }) => {
       if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
@@ -80,8 +81,45 @@ export const lectureCourseRouter = router({
       if (input.pointCost !== undefined) updateData.pointCost = input.pointCost;
       if (input.isPublic !== undefined) updateData.isPublic = input.isPublic ? 1 : 0;
       if (input.accessMode !== undefined) updateData.accessMode = input.accessMode;
+      if (input.classCode !== undefined) updateData.classCode = input.classCode || null;
       await db.update(lectureCourses).set(updateData).where(eq(lectureCourses.id, input.id));
       return { success: true };
+    }),
+
+  // 設定班內生驗證碼（管理員專用）
+  setClassCode: protectedProcedure
+    .input(z.object({
+      courseId: z.number(),
+      classCode: z.string().max(50).nullable(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      await db.update(lectureCourses).set({ classCode: input.classCode } as any).where(eq(lectureCourses.id, input.courseId));
+      return { success: true };
+    }),
+
+  // 驗證班內生密碼
+  verifyClassCode: protectedProcedure
+    .input(z.object({
+      courseId: z.number(),
+      classCode: z.string(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      const [course] = await db.select().from(lectureCourses).where(eq(lectureCourses.id, input.courseId)).limit(1);
+      if (!course) throw new TRPCError({ code: 'NOT_FOUND', message: '課程不存在' });
+      if (course.accessMode !== 'class_only') throw new TRPCError({ code: 'BAD_REQUEST', message: '此課程不需要驗證' });
+      // 管理員永遠通過
+      if (ctx.user.role === 'admin') return { success: true, verified: true };
+      // 沒有設定驗證碼：不需要驗證
+      if (!course.classCode) return { success: true, verified: true };
+      // 比對驗證碼（不區分大小寫）
+      const isMatch = course.classCode.trim().toLowerCase() === input.classCode.trim().toLowerCase();
+      if (!isMatch) throw new TRPCError({ code: 'UNAUTHORIZED', message: '驗證碼錯誤，請重試' });
+      return { success: true, verified: true };
     }),
 
   delete: protectedProcedure
