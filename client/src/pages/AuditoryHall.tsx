@@ -913,8 +913,8 @@ function PlaylistPlayer({
                         </div>
                       ) : (
                         <button
-                          title="更正字幕"
-                          className="flex-shrink-0 flex flex-col items-center text-gray-400 hover:text-yellow-300 transition-colors"
+                          title="更正字幕（過審送 1 點）"
+                          className="flex-shrink-0 flex flex-col items-center text-gray-400 hover:text-yellow-300 transition-colors group"
                           onClick={() => {
                             if (ytPlayerRef.current?.pauseVideo) ytPlayerRef.current.pauseVideo();
                             setEditingSubtitleIndex(currentSubtitleIndex);
@@ -926,6 +926,7 @@ function PlaylistPlayer({
                             <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
                           </svg>
                           <span className="text-[9px] mt-0.5">更正</span>
+                          <span className="text-[8px] text-yellow-500 leading-tight">過審送 1點</span>
                         </button>
                       )}
                     </div>
