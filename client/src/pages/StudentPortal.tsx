@@ -262,7 +262,7 @@ export default function StudentPortal() {
               </div>
               <CardTitle>試聽館</CardTitle>
               <CardDescription>
-                貼上任何 YouTube 課程影片網址，即可觀看影片並與 AI 助教互動學習。不需購課，隨時試聽！
+                知識達 YouTube 課程影片試聽，AI摘要以及與 AI 助教互動學習。
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-2">

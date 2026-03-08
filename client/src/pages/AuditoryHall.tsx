@@ -11,12 +11,13 @@
 import React, { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   Send, Loader2, Headphones,
   Play, Sparkles, ArrowLeft,
-  ChevronLeft, ChevronRight, MessageSquare, Trash2,
+  ChevronLeft, ChevronRight, MessageSquare, Trash2, Search, X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { MarkdownRenderer } from "@/components/MarkdownRenderer";
@@ -928,6 +929,7 @@ function PlaylistPlayer({
 export default function AuditoryHall() {
   const [selectedPlaylist, setSelectedPlaylist] = useState<any>(null);
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
+  const [searchQuery, setSearchQuery] = useState<string>("");
 
   const { data: playlists, isLoading } = trpc.auditoryHall.listPlaylists.useQuery(undefined, {
     refetchOnWindowFocus: false,
@@ -937,9 +939,15 @@ export default function AuditoryHall() {
     new Set((playlists || []).map((p: any) => p.category).filter(Boolean))
   ) as string[];
 
-  const filteredPlaylists = (playlists || []).filter((p: any) =>
-    categoryFilter === "all" || p.category === categoryFilter
-  );
+  const filteredPlaylists = (playlists || []).filter((p: any) => {
+    const matchesCategory = categoryFilter === "all" || p.category === categoryFilter;
+    const q = searchQuery.trim().toLowerCase();
+    const matchesSearch = !q ||
+      (p.title || "").toLowerCase().includes(q) ||
+      (p.description || "").toLowerCase().includes(q) ||
+      (p.category || "").toLowerCase().includes(q);
+    return matchesCategory && matchesSearch;
+  });
 
   if (selectedPlaylist) {
     return (
@@ -955,19 +963,37 @@ export default function AuditoryHall() {
   return (
     <div className="h-full flex flex-col overflow-hidden">
       <div className="px-6 py-4 border-b bg-card shrink-0">
-        <div className="flex items-center gap-3 mb-1">
-          <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center">
-            <Headphones className="w-5 h-5 text-primary" />
+        <div className="flex items-center justify-between gap-3 mb-3">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center">
+              <Headphones className="w-5 h-5 text-primary" />
+            </div>
+            <div>
+              <h1 className="text-lg font-bold">試聽館</h1>
+              <p className="text-xs text-muted-foreground">精選課程播放清單，搭配 AI 助教互動學習</p>
+            </div>
           </div>
-          <div>
-            <h1 className="text-lg font-bold">試聽館</h1>
-            <p className="text-xs text-muted-foreground">精選課程播放清單，搭配 AI 助教互動學習</p>
+          {/* 關鍵字搜尋框 */}
+          <div className="relative w-64">
+            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+            <Input
+              placeholder="搜尋課程名稱..."
+              value={searchQuery}
+              onChange={e => setSearchQuery(e.target.value)}
+              className="pl-8 h-8 text-sm"
+            />
+            {searchQuery && (
+              <button
+                onClick={() => setSearchQuery("")}
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
         </div>
-      </div>
-
-      {categories.length > 0 && (
-        <div className="px-6 py-3 border-b bg-muted/30 shrink-0">
+        {/* 分類筛選按鈕 */}
+        {categories.length > 0 && (
           <div className="flex gap-2 flex-wrap">
             <Button
               variant={categoryFilter === "all" ? "default" : "outline"}
@@ -985,8 +1011,8 @@ export default function AuditoryHall() {
               >{cat}</Button>
             ))}
           </div>
-        </div>
-      )}
+        )}
+      </div>
 
       <ScrollArea className="flex-1">
         <div className="p-6">

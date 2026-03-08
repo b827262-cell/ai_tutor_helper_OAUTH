@@ -901,7 +901,10 @@ export async function getEssayYears(): Promise<string[]> {
       .selectDistinct({ year: qaCache.year })
       .from(qaCache)
       .where(
-        sql`${qaCache.year} IS NOT NULL`
+        and(
+          eq(qaCache.category, 'exam'),
+          sql`${qaCache.year} IS NOT NULL`
+        )
       )
       .orderBy(desc(qaCache.year));
 
@@ -926,7 +929,10 @@ export async function getEssaySubjects(): Promise<string[]> {
       .selectDistinct({ subject: qaCache.subject })
       .from(qaCache)
       .where(
-        sql`${qaCache.subject} IS NOT NULL`
+        and(
+          eq(qaCache.category, 'exam'),
+          sql`${qaCache.subject} IS NOT NULL`
+        )
       )
       .orderBy(qaCache.subject);
 

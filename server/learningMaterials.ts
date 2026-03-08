@@ -1443,9 +1443,26 @@ export const auditoryHallRouter = router({
     .mutation(async ({ input, ctx }) => {
       if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
       const db = await getDb();
-      // 從 URL 提取播放清單 ID
-      const url = new URL(input.youtubePlaylistUrl);
-      const playlistId = url.searchParams.get('list') || input.youtubePlaylistUrl.split('list=')[1]?.split('&')[0] || '';
+      // 從 URL 提取播放清單 ID（支援 list=、v=、youtu.be/ 三種格式）
+      let playlistId = '';
+      try {
+        const urlObj2 = new URL(input.youtubePlaylistUrl);
+        const listParam = urlObj2.searchParams.get('list');
+        const videoParam = urlObj2.searchParams.get('v');
+        if (listParam) {
+          playlistId = listParam;
+        } else if (videoParam) {
+          playlistId = videoParam;
+        } else {
+          const shortMatch = input.youtubePlaylistUrl.match(/youtu\.be\/([\w-]+)/);
+          if (shortMatch) playlistId = shortMatch[1];
+        }
+      } catch {
+        const listMatch = input.youtubePlaylistUrl.match(/[?&]list=([\w-]+)/);
+        const videoMatch = input.youtubePlaylistUrl.match(/[?&]v=([\w-]+)/);
+        const shortMatch = input.youtubePlaylistUrl.match(/youtu\.be\/([\w-]+)/);
+        playlistId = listMatch?.[1] || videoMatch?.[1] || shortMatch?.[1] || '';
+      }
       // 自動抹取縮圖：先用 YouTube oEmbed API 取得第一支影片縮圖
       let thumbnailUrl = input.thumbnailUrl || '';
       if (!thumbnailUrl && playlistId) {
@@ -1499,8 +1516,28 @@ export const auditoryHallRouter = router({
       if (input.title !== undefined) parts.push(sql`title = ${input.title}`);
       if (input.description !== undefined) parts.push(sql`description = ${input.description}`);
       if (input.youtubePlaylistUrl !== undefined) {
-        const urlObj = new URL(input.youtubePlaylistUrl);
-        const playlistId = urlObj.searchParams.get('list') || input.youtubePlaylistUrl.split('list=')[1]?.split('&')[0] || '';
+        // 支援播放清單 URL（list=）和單一影片 URL（v= 或 youtu.be/）
+        let playlistId = '';
+        try {
+          const urlObj = new URL(input.youtubePlaylistUrl);
+          const listParam = urlObj.searchParams.get('list');
+          const videoParam = urlObj.searchParams.get('v');
+          if (listParam) {
+            playlistId = listParam;
+          } else if (videoParam) {
+            playlistId = videoParam;
+          } else {
+            // youtu.be/VIDEO_ID 格式
+            const shortMatch = input.youtubePlaylistUrl.match(/youtu\.be\/([\w-]+)/);
+            if (shortMatch) playlistId = shortMatch[1];
+          }
+        } catch {
+          // URL 解析失敗，嘗試用 regex 提取
+          const listMatch = input.youtubePlaylistUrl.match(/[?&]list=([\w-]+)/);
+          const videoMatch = input.youtubePlaylistUrl.match(/[?&]v=([\w-]+)/);
+          const shortMatch = input.youtubePlaylistUrl.match(/youtu\.be\/([\w-]+)/);
+          playlistId = listMatch?.[1] || videoMatch?.[1] || shortMatch?.[1] || '';
+        }
         parts.push(sql`youtube_playlist_id = ${playlistId}`);
         parts.push(sql`youtube_playlist_url = ${input.youtubePlaylistUrl}`);
       }

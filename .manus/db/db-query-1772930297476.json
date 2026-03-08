@@ -1,0 +1,80 @@
+{
+  "query": "SELECT id, source, year, subject, LEFT(question, 50) as q_preview FROM qa_cache WHERE category = 'exam' LIMIT 10;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, source, year, subject, LEFT(question, 50) as q_preview FROM qa_cache WHERE category = 'exam' LIMIT 10;",
+  "rows": [
+    {
+      "id": "90005",
+      "source": "NULL",
+      "year": "NULL",
+      "subject": "NULL",
+      "q_preview": "「地方自治團體間應該相互合作，共同提升區域民眾權益」。此說法看似「理所當然」，但實際上卻要克服許多障"
+    },
+    {
+      "id": "90006",
+      "source": "NULL",
+      "year": "NULL",
+      "subject": "NULL",
+      "q_preview": "某縣政府若希望透過開徵臨時稅課來增加縣府公庫收入，請問需要考量那些因素並依據什麼程序來執行？"
+    },
+    {
+      "id": "90007",
+      "source": "NULL",
+      "year": "NULL",
+      "subject": "NULL",
+      "q_preview": "地方立法機關除了審議預算與行政機關提案事項外，尚有那些影響地方行政機關運作的途徑？"
+    },
+    {
+      "id": "90008",
+      "source": "past_exam",
+      "year": "114",
+      "subject": "地方政府與政治",
+      "q_preview": "若直轄市長想要增設組織並增加公務人力來落實競選承諾，請問依現行地方制度法及相關法制規定，應符合那些條"
+    },
+    {
+      "id": "90010",
+      "source": "NULL",
+      "year": "NULL",
+      "subject": "NULL",
+      "q_preview": "請回答下列問題：（每小題4分，共20分）(一) 請說明堆疊（Stack）及佇列（Queue）那一種資"
+    },
+    {
+      "id": "90011",
+      "source": "NULL",
+      "year": "NULL",
+      "subject": "NULL",
+      "q_preview": "Priority Queue（優先佇列）是一種「每次取出的元素都是優先權最高的」資料結構。(一)如果"
+    },
+    {
+      "id": "90012",
+      "source": "NULL",
+      "year": "NULL",
+      "subject": "NULL",
+      "q_preview": "二元搜尋樹（binary search tree）是一種常見的資料結構。(一) 請將50,30,70"
+    },
+    {
+      "id": "90013",
+      "source": "NULL",
+      "year": "NULL",
+      "subject": "NULL",
+      "q_preview": "一個自動化工廠大量採用機器人協助裝箱作業。該工廠固定時間生產出一組n個不同大小的塑膠球並放到裝箱作業"
+    },
+    {
+      "id": "90014",
+      "source": "NULL",
+      "year": "NULL",
+      "subject": "NULL",
+      "q_preview": "雙軸轉型（Twin  Transformation）是目前企業界所面臨的重要議題之一。請問何謂雙軸轉"
+    },
+    {
+      "id": "90015",
+      "source": "NULL",
+      "year": "NULL",
+      "subject": "NULL",
+      "q_preview": "人工智慧治理（AI  Governance，以下簡稱 AI  治理）是目前政府與企業無法迴避的重要議"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tsource\tyear\tsubject\tq_preview\n90005\tNULL\tNULL\tNULL\t「地方自治團體間應該相互合作，共同提升區域民眾權益」。此說法看似「理所當然」，但實際上卻要克服許多障\n90006\tNULL\tNULL\tNULL\t某縣政府若希望透過開徵臨時稅課來增加縣府公庫收入，請問需要考量那些因素並依據什麼程序來執行？\n90007\tNULL\tNULL\tNULL\t地方立法機關除了審議預算與行政機關提案事項外，尚有那些影響地方行政機關運作的途徑？\n90008\tpast_exam\t114\t地方政府與政治\t若直轄市長想要增設組織並增加公務人力來落實競選承諾，請問依現行地方制度法及相關法制規定，應符合那些條\n90010\tNULL\tNULL\tNULL\t請回答下列問題：（每小題4分，共20分）(一) 請說明堆疊（Stack）及佇列（Queue）那一種資\n90011\tNULL\tNULL\tNULL\tPriority Queue（優先佇列）是一種「每次取出的元素都是優先權最高的」資料結構。(一)如果\n90012\tNULL\tNULL\tNULL\t二元搜尋樹（binary search tree）是一種常見的資料結構。(一) 請將50,30,70\n90013\tNULL\tNULL\tNULL\t一個自動化工廠大量採用機器人協助裝箱作業。該工廠固定時間生產出一組n個不同大小的塑膠球並放到裝箱作業\n90014\tNULL\tNULL\tNULL\t雙軸轉型（Twin  Transformation）是目前企業界所面臨的重要議題之一。請問何謂雙軸轉\n90015\tNULL\tNULL\tNULL\t人工智慧治理（AI  Governance，以下簡稱 AI  治理）是目前政府與企業無法迴避的重要議\n",
+  "stderr": "",
+  "execution_time_ms": 1543
+}
