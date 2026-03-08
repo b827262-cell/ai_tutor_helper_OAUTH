@@ -1,0 +1,106 @@
+{
+  "query": "SELECT lc.id as course_id, lc.name as course_name, lc.point_cost, tm.id as material_id, tm.title, tm.is_released FROM lecture_courses lc LEFT JOIN teacher_materials tm ON tm.course_id = lc.id ORDER BY lc.id, tm.id LIMIT 30;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT lc.id as course_id, lc.name as course_name, lc.point_cost, tm.id as material_id, tm.title, tm.is_released FROM lecture_courses lc LEFT JOIN teacher_materials tm ON tm.course_id = lc.id ORDER BY lc.id, tm.id LIMIT 30;",
+  "rows": [
+    {
+      "course_id": "1",
+      "course_name": "陳聰富台大開放課程",
+      "point_cost": "11",
+      "material_id": "30002",
+      "title": "第二章 民法的法源與法律適用",
+      "is_released": "1"
+    },
+    {
+      "course_id": "1",
+      "course_name": "陳聰富台大開放課程",
+      "point_cost": "11",
+      "material_id": "60006",
+      "title": "第四章 權利客體：物",
+      "is_released": "1"
+    },
+    {
+      "course_id": "1",
+      "course_name": "陳聰富台大開放課程",
+      "point_cost": "11",
+      "material_id": "60007",
+      "title": "第五章 權利變動－法律行為總論 (二)",
+      "is_released": "1"
+    },
+    {
+      "course_id": "1",
+      "course_name": "陳聰富台大開放課程",
+      "point_cost": "11",
+      "material_id": "60008",
+      "title": "第三章 權利主體 (一) 自然人",
+      "is_released": "1"
+    },
+    {
+      "course_id": "1",
+      "course_name": "陳聰富台大開放課程",
+      "point_cost": "11",
+      "material_id": "90001",
+      "title": "第五章 權利變動－法律行為總論 (三)",
+      "is_released": "1"
+    },
+    {
+      "course_id": "1",
+      "course_name": "陳聰富台大開放課程",
+      "point_cost": "11",
+      "material_id": "90003",
+      "title": "第六章 法律行為的有效性 (一)",
+      "is_released": "1"
+    },
+    {
+      "course_id": "1",
+      "course_name": "陳聰富台大開放課程",
+      "point_cost": "11",
+      "material_id": "90004",
+      "title": "第八章 法律行為的代理",
+      "is_released": "1"
+    },
+    {
+      "course_id": "1",
+      "course_name": "陳聰富台大開放課程",
+      "point_cost": "11",
+      "material_id": "90006",
+      "title": "第六章 法律行為的有效性 (三)",
+      "is_released": "1"
+    },
+    {
+      "course_id": "1",
+      "course_name": "陳聰富台大開放課程",
+      "point_cost": "11",
+      "material_id": "90007",
+      "title": "第六章 法律行為的有效性 (二)",
+      "is_released": "1"
+    },
+    {
+      "course_id": "1",
+      "course_name": "陳聰富台大開放課程",
+      "point_cost": "11",
+      "material_id": "90009",
+      "title": "第五章 權利變動－法律行為總論 (一)",
+      "is_released": "1"
+    },
+    {
+      "course_id": "1",
+      "course_name": "陳聰富台大開放課程",
+      "point_cost": "11",
+      "material_id": "90010",
+      "title": "第十一章 消滅時效",
+      "is_released": "1"
+    },
+    {
+      "course_id": "30001",
+      "course_name": "陳聰富台大開放課程(試閱)",
+      "point_cost": "0",
+      "material_id": "30001",
+      "title": "第一章 民法的基本觀念",
+      "is_released": "1"
+    }
+  ],
+  "messages": [],
+  "stdout": "course_id\tcourse_name\tpoint_cost\tmaterial_id\ttitle\tis_released\n1\t陳聰富台大開放課程\t11\t30002\t第二章 民法的法源與法律適用\t1\n1\t陳聰富台大開放課程\t11\t60006\t第四章 權利客體：物\t1\n1\t陳聰富台大開放課程\t11\t60007\t第五章 權利變動－法律行為總論 (二)\t1\n1\t陳聰富台大開放課程\t11\t60008\t第三章 權利主體 (一) 自然人\t1\n1\t陳聰富台大開放課程\t11\t90001\t第五章 權利變動－法律行為總論 (三)\t1\n1\t陳聰富台大開放課程\t11\t90003\t第六章 法律行為的有效性 (一)\t1\n1\t陳聰富台大開放課程\t11\t90004\t第八章 法律行為的代理\t1\n1\t陳聰富台大開放課程\t11\t90006\t第六章 法律行為的有效性 (三)\t1\n1\t陳聰富台大開放課程\t11\t90007\t第六章 法律行為的有效性 (二)\t1\n1\t陳聰富台大開放課程\t11\t90009\t第五章 權利變動－法律行為總論 (一)\t1\n1\t陳聰富台大開放課程\t11\t90010\t第十一章 消滅時效\t1\n30001\t陳聰富台大開放課程(試閱)\t0\t30001\t第一章 民法的基本觀念\t1\n",
+  "stderr": "",
+  "execution_time_ms": 1526
+}

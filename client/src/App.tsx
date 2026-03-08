@@ -97,6 +97,7 @@ import Navbar from "./components/Navbar";
 import Notes from "./pages/Notes";
 import AuditoryHall from "./pages/AuditoryHall";
 import AdminAuditoryHall from "./pages/AdminAuditoryHall";
+import ClassStudentVerify from "./pages/ClassStudentVerify";
 
 
 function Router() {
@@ -189,6 +190,7 @@ function Router() {
       <Route path="/learning/:id" component={LearningMaterialView} />
       <Route path="/teacher-material-learning" component={TeacherMaterialLearning} />
       <Route path="/teacher-learning-zone/:teacherId" component={TeacherLearningZone} />
+      <Route path="/class-student-verify" component={ClassStudentVerify} />
 
       <Route path="/wrong-questions" component={WrongQuestions} />
       <Route path="/notes" component={Notes} />

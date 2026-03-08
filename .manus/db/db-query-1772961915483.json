@@ -1,0 +1,82 @@
+{
+  "query": "SELECT id, title, course_id, is_released FROM teacher_materials WHERE course_id IS NOT NULL ORDER BY course_id, id;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, title, course_id, is_released FROM teacher_materials WHERE course_id IS NOT NULL ORDER BY course_id, id;",
+  "rows": [
+    {
+      "id": "30002",
+      "title": "第二章 民法的法源與法律適用",
+      "course_id": "1",
+      "is_released": "1"
+    },
+    {
+      "id": "60006",
+      "title": "第四章 權利客體：物",
+      "course_id": "1",
+      "is_released": "1"
+    },
+    {
+      "id": "60007",
+      "title": "第五章 權利變動－法律行為總論 (二)",
+      "course_id": "1",
+      "is_released": "1"
+    },
+    {
+      "id": "60008",
+      "title": "第三章 權利主體 (一) 自然人",
+      "course_id": "1",
+      "is_released": "1"
+    },
+    {
+      "id": "90001",
+      "title": "第五章 權利變動－法律行為總論 (三)",
+      "course_id": "1",
+      "is_released": "1"
+    },
+    {
+      "id": "90003",
+      "title": "第六章 法律行為的有效性 (一)",
+      "course_id": "1",
+      "is_released": "1"
+    },
+    {
+      "id": "90004",
+      "title": "第八章 法律行為的代理",
+      "course_id": "1",
+      "is_released": "1"
+    },
+    {
+      "id": "90006",
+      "title": "第六章 法律行為的有效性 (三)",
+      "course_id": "1",
+      "is_released": "1"
+    },
+    {
+      "id": "90007",
+      "title": "第六章 法律行為的有效性 (二)",
+      "course_id": "1",
+      "is_released": "1"
+    },
+    {
+      "id": "90009",
+      "title": "第五章 權利變動－法律行為總論 (一)",
+      "course_id": "1",
+      "is_released": "1"
+    },
+    {
+      "id": "90010",
+      "title": "第十一章 消滅時效",
+      "course_id": "1",
+      "is_released": "1"
+    },
+    {
+      "id": "30001",
+      "title": "第一章 民法的基本觀念",
+      "course_id": "30001",
+      "is_released": "1"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttitle\tcourse_id\tis_released\n30002\t第二章 民法的法源與法律適用\t1\t1\n60006\t第四章 權利客體：物\t1\t1\n60007\t第五章 權利變動－法律行為總論 (二)\t1\t1\n60008\t第三章 權利主體 (一) 自然人\t1\t1\n90001\t第五章 權利變動－法律行為總論 (三)\t1\t1\n90003\t第六章 法律行為的有效性 (一)\t1\t1\n90004\t第八章 法律行為的代理\t1\t1\n90006\t第六章 法律行為的有效性 (三)\t1\t1\n90007\t第六章 法律行為的有效性 (二)\t1\t1\n90009\t第五章 權利變動－法律行為總論 (一)\t1\t1\n90010\t第十一章 消滅時效\t1\t1\n30001\t第一章 民法的基本觀念\t30001\t1\n",
+  "stderr": "",
+  "execution_time_ms": 1494
+}

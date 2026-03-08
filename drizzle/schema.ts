@@ -1788,6 +1788,7 @@ export const lectureCourses = mysqlTable("lecture_courses", {
 	sortOrder: int('sort_order').default(0).notNull(),
 	pointCost: int('point_cost').default(0).notNull(), // 解鎖此課程需要的點數（0=免費）
 	isPublic: tinyint('is_public').default(0).notNull(), // 是否開放給學生（1=開放 0=未開放）
+	accessMode: mysqlEnum('access_mode', ['public', 'class_only', 'private']).default('public').notNull(), // 存取模式：public=公開, class_only=限班內生, private=不公開
 	createdAt: timestamp('created_at', { mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
 	updatedAt: timestamp('updated_at', { mode: 'string' }).defaultNow().onUpdateNow().notNull(),
 },

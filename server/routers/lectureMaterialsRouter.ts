@@ -43,6 +43,7 @@ export const lectureCourseRouter = router({
       subjectId: z.number(),
       pointCost: z.number().min(0).max(9999).default(0),
       isPublic: z.boolean().default(false),
+      accessMode: z.enum(['public', 'class_only', 'private']).default('public'),
     }))
     .mutation(async ({ ctx, input }) => {
       if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
@@ -55,6 +56,7 @@ export const lectureCourseRouter = router({
         subjectId: input.subjectId,
         pointCost: input.pointCost,
         isPublic: input.isPublic ? 1 : 0,
+        accessMode: input.accessMode,
       });
       return { id: (result[0] as any).insertId, success: true };
     }),
@@ -66,6 +68,7 @@ export const lectureCourseRouter = router({
       description: z.string().optional(),
       pointCost: z.number().min(0).max(9999).optional(),
       isPublic: z.boolean().optional(),
+      accessMode: z.enum(['public', 'class_only', 'private']).optional(),
     }))
     .mutation(async ({ ctx, input }) => {
       if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
@@ -76,6 +79,7 @@ export const lectureCourseRouter = router({
       if (input.description !== undefined) updateData.description = input.description;
       if (input.pointCost !== undefined) updateData.pointCost = input.pointCost;
       if (input.isPublic !== undefined) updateData.isPublic = input.isPublic ? 1 : 0;
+      if (input.accessMode !== undefined) updateData.accessMode = input.accessMode;
       await db.update(lectureCourses).set(updateData).where(eq(lectureCourses.id, input.id));
       return { success: true };
     }),
@@ -272,7 +276,8 @@ export const lectureCourseRouter = router({
         // 全部開放模式：回傳所有已開放（is_public=1）的活躍課程
         const allRows = await db.execute(sql`
           SELECT lc.id as course_id, lc.name as course_name, lc.description, lc.lecture_teacher_id, lc.subject_id,
-                 lt.name as teacher_name, s.name as subject_name, lc.point_cost
+                 lt.name as teacher_name, s.name as subject_name, lc.point_cost,
+                 COALESCE(lc.access_mode, 'public') as access_mode
           FROM lecture_courses lc
           LEFT JOIN lecture_teachers lt ON lt.id = lc.lecture_teacher_id
           LEFT JOIN subjects s ON s.id = lc.subject_id
@@ -288,13 +293,16 @@ export const lectureCourseRouter = router({
           teacherName: r.teacher_name,
           subjectName: r.subject_name,
           pointCost: r.point_cost ?? 0,
+          accessMode: r.access_mode ?? 'public',
+          isUnlocked: true,
         }));
       }
 
-      // 正常模式：回傳所有 is_public=1 的課程，並標記學生是否已解鎖
+      // 正常模式：回傳所有 is_public=1 的課程（包含 class_only），並標記學生是否已解鎖
       const rows = await db.execute(sql`
         SELECT lc.id as course_id, lc.name as course_name, lc.description, lc.lecture_teacher_id, lc.subject_id,
                lt.name as teacher_name, s.name as subject_name, lc.point_cost,
+               COALESCE(lc.access_mode, 'public') as access_mode,
                CASE WHEN (
                  lc.point_cost = 0
                  OR EXISTS (SELECT 1 FROM course_access ca WHERE ca.user_id = ${ctx.user.id} AND ca.course_id = lc.id)
@@ -315,6 +323,7 @@ export const lectureCourseRouter = router({
         teacherName: r.teacher_name,
         subjectName: r.subject_name,
         pointCost: r.point_cost ?? 0,
+        accessMode: r.access_mode ?? 'public',
         isUnlocked: r.is_unlocked === 1,
       }));
     }),

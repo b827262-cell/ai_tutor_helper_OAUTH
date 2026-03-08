@@ -1430,7 +1430,7 @@ function CoursesTab() {
   const [isAssignOpen, setIsAssignOpen] = useState(false);
   const [isEnrollOpen, setIsEnrollOpen] = useState(false);
   const [selectedCourse, setSelectedCourse] = useState<any>(null);
-  const [newCourse, setNewCourse] = useState({ name: '', description: '', lectureTeacherId: 0, subjectId: 0, pointCost: 0, isPublic: false });
+  const [newCourse, setNewCourse] = useState({ name: '', description: '', lectureTeacherId: 0, subjectId: 0, pointCost: 0, isPublic: false, accessMode: 'public' as 'public' | 'class_only' | 'private' });
   const [editingCourseId, setEditingCourseId] = useState<number | null>(null);
   const [selectedMaterialIds, setSelectedMaterialIds] = useState<number[]>([]);
   const [releasedMaterialIds, setReleasedMaterialIds] = useState<number[]>([]); // 已開放的講義 ID
@@ -1462,7 +1462,7 @@ function CoursesTab() {
   );
 
   const createMutation = trpc.lectureCourses.create.useMutation({
-    onSuccess: () => { toast.success('課程建立成功'); setIsCreateOpen(false); setNewCourse({ name: '', description: '', lectureTeacherId: 0, subjectId: 0, pointCost: 0, isPublic: false }); setCourseTeacherSearch(''); setCourseSubjectSearch(''); refetchCourses(); },
+    onSuccess: () => { toast.success('課程建立成功'); setIsCreateOpen(false); setNewCourse({ name: '', description: '', lectureTeacherId: 0, subjectId: 0, pointCost: 0, isPublic: false, accessMode: 'public' }); setCourseTeacherSearch(''); setCourseSubjectSearch(''); refetchCourses(); },
     onError: (e) => toast.error(e.message),
   });
   const updateCourseMutation = trpc.lectureCourses.update.useMutation({
@@ -1517,9 +1517,16 @@ function CoursesTab() {
   };
 
   const toggleMaterial = (id: number) => {
-    setSelectedMaterialIds(prev =>
-      prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]
-    );
+    setSelectedMaterialIds(prev => {
+      const isCurrentlySelected = prev.includes(id);
+      if (isCurrentlySelected) {
+        // 取消分配時，同步清除試閱狀態
+        setReleasedMaterialIds(r => r.filter(x => x !== id));
+        return prev.filter(x => x !== id);
+      } else {
+        return [...prev, id];
+      }
+    });
   };
 
   const toggleReleased = (id: number) => {
@@ -1588,19 +1595,21 @@ function CoursesTab() {
                       </TableCell>
                       <TableCell>
                         {isEditing ? (
-                          <label className="flex items-center gap-2 cursor-pointer">
-                            <input
-                              type="checkbox"
-                              id={`isPublic-${course.id}`}
-                              defaultChecked={course.isPublic === 1}
-                              className="w-4 h-4 accent-blue-600"
-                            />
-                            <span className="text-sm">開放</span>
-                          </label>
+                          <select
+                            id={`accessMode-${course.id}`}
+                            defaultValue={course.accessMode || 'public'}
+                            className="text-xs border rounded px-1 py-0.5"
+                          >
+                            <option value="public">🌍 公開</option>
+                            <option value="class_only">🏫 限班內生</option>
+                            <option value="private">🔒 不公開</option>
+                          </select>
                         ) : (
-                          course.isPublic === 1
-                            ? <span className="inline-flex items-center gap-1 text-xs font-medium text-green-700 bg-green-100 px-2 py-0.5 rounded-full">✅ 已開放</span>
-                            : <span className="inline-flex items-center gap-1 text-xs font-medium text-gray-500 bg-gray-100 px-2 py-0.5 rounded-full">⛔ 未開放</span>
+                          course.accessMode === 'class_only'
+                            ? <span className="inline-flex items-center gap-1 text-xs font-medium text-orange-700 bg-orange-100 px-2 py-0.5 rounded-full">🏫 限班內生</span>
+                            : course.accessMode === 'private' || course.isPublic !== 1
+                            ? <span className="inline-flex items-center gap-1 text-xs font-medium text-gray-500 bg-gray-100 px-2 py-0.5 rounded-full">🔒 不公開</span>
+                            : <span className="inline-flex items-center gap-1 text-xs font-medium text-green-700 bg-green-100 px-2 py-0.5 rounded-full">🌍 公開</span>
                         )}
                       </TableCell>
                       <TableCell>
@@ -1625,8 +1634,9 @@ function CoursesTab() {
                               <Button size="sm" variant="default"
                                 onClick={() => {
                                   const pointCostEl = document.getElementById(`pointCost-${course.id}`) as HTMLInputElement;
-                                  const isPublicEl = document.getElementById(`isPublic-${course.id}`) as HTMLInputElement;
-                                  updateCourseMutation.mutate({ id: course.id, pointCost: parseInt(pointCostEl.value) || 0, isPublic: isPublicEl.checked });
+                                  const accessModeEl = document.getElementById(`accessMode-${course.id}`) as HTMLSelectElement;
+                                  const accessMode = accessModeEl?.value as 'public' | 'class_only' | 'private' || 'public';
+                                  updateCourseMutation.mutate({ id: course.id, pointCost: parseInt(pointCostEl.value) || 0, isPublic: accessMode !== 'private', accessMode });
                                 }}>
                                 儲存
                               </Button>
@@ -1743,17 +1753,31 @@ function CoursesTab() {
               />
               <p className="text-xs text-muted-foreground mt-1">學生進入此課程需要扣除的點數，0 表示免費</p>
             </div>
-            <div className="flex items-center gap-3">
-              <input
-                type="checkbox"
-                id="newCourseIsPublic"
-                checked={newCourse.isPublic}
-                onChange={e => setNewCourse({ ...newCourse, isPublic: e.target.checked })}
-                className="w-4 h-4 accent-blue-600"
-              />
-              <label htmlFor="newCourseIsPublic" className="text-sm font-medium cursor-pointer">
-                開放給學生（勾選後學生才能在教材專區看到此課程）
-              </label>
+            <div className="space-y-2">
+              <label className="text-sm font-medium">存取模式</label>
+              <div className="flex flex-col gap-2">
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input type="radio" name="newCourseAccessMode" value="public"
+                    checked={newCourse.accessMode === 'public'}
+                    onChange={() => setNewCourse({ ...newCourse, accessMode: 'public', isPublic: true })}
+                    className="accent-blue-600" />
+                  <span className="text-sm">🌍 公開（所有學生都能看，需購課解鎖）</span>
+                </label>
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input type="radio" name="newCourseAccessMode" value="class_only"
+                    checked={newCourse.accessMode === 'class_only'}
+                    onChange={() => setNewCourse({ ...newCourse, accessMode: 'class_only', isPublic: true })}
+                    className="accent-orange-600" />
+                  <span className="text-sm">🏫 限班內生（需輸入學員編號驗證，驗證後免費直接看）</span>
+                </label>
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input type="radio" name="newCourseAccessMode" value="private"
+                    checked={newCourse.accessMode === 'private'}
+                    onChange={() => setNewCourse({ ...newCourse, accessMode: 'private', isPublic: false })}
+                    className="accent-gray-600" />
+                  <span className="text-sm">🔒 不公開（僅管理員可看）</span>
+                </label>
+              </div>
             </div>
           </div>
           <DialogFooter>
@@ -1808,8 +1832,10 @@ function CoursesTab() {
                     }}
                   />
                   <span className="flex-1">全選（已勾選 {selectedMaterialIds.length} / {courseMatData.materials.length} 筆）</span>
-                  <span className="w-20 text-center">分配到課程</span>
+                  <span className="w-20 text-center text-xs">分配到課程</span>
+                  <span className="w-16 text-center text-xs text-orange-600">試閱</span>
                 </div>
+                <p className="text-xs text-muted-foreground px-2 pb-1">ℹ️ 試閱：未購課的學生可免費預覽該章節</p>
                 {/* 講義列表 */}
                 <div className="overflow-y-auto max-h-80 space-y-1">
                   {filteredMats.map((m: any) => {
@@ -1828,7 +1854,21 @@ function CoursesTab() {
                             onCheckedChange={() => toggleMaterial(m.id)}
                           />
                         </div>
-
+                        {/* 試閱勾選框（只有已分配的講義才能勾選） */}
+                        <div className="w-16 flex justify-center">
+                          <Checkbox
+                            checked={isRel}
+                            disabled={!isSelected}
+                            onCheckedChange={(checked) => {
+                              if (checked) {
+                                setReleasedMaterialIds(prev => [...new Set([...prev, m.id])]);
+                              } else {
+                                setReleasedMaterialIds(prev => prev.filter(id => id !== m.id));
+                              }
+                            }}
+                            className="data-[state=checked]:bg-orange-500 data-[state=checked]:border-orange-500"
+                          />
+                        </div>
                       </div>
                     );
                   })}
@@ -1846,7 +1886,7 @@ function CoursesTab() {
               onClick={() => assignMutation.mutate({
                 courseId: selectedCourse?.id,
                 materialIds: selectedMaterialIds,
-                releasedIds: selectedMaterialIds, // 分配即開放
+                releasedIds: releasedMaterialIds.filter(id => selectedMaterialIds.includes(id)), // 只有已分配且勾選試閱的才開放
               })}>
               {assignMutation.isPending ? '儲存中...' : `儲存（已分配 ${selectedMaterialIds.length} 筆）`}
             </Button>

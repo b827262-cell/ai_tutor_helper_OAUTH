@@ -46,9 +46,10 @@ export default function TeacherMaterialLearning() {
 
   // 分區計算
   const allCourses = myEnrollments ?? [];
-  const freeCourses = allCourses.filter(c => (c.pointCost ?? 0) === 0);
-  const paidCourses = allCourses.filter(c => (c.pointCost ?? 0) > 0 && (c.pointCost ?? 0) <= 50);
-  const classCourses = allCourses.filter(c => (c.pointCost ?? 0) > 50);
+  const classCourses = allCourses.filter(c => c.accessMode === 'class_only');
+  const nonClassCourses = allCourses.filter(c => c.accessMode !== 'class_only');
+  const freeCourses = nonClassCourses.filter(c => (c.pointCost ?? 0) === 0);
+  const paidCourses = nonClassCourses.filter(c => (c.pointCost ?? 0) > 0);
 
   // 篩選課程
   const filteredCourses = useMemo(() => {
@@ -66,7 +67,19 @@ export default function TeacherMaterialLearning() {
   }, [myEnrollments, searchKeyword, activeSection]);
 
   const handleEnterCourse = (course: any) => {
-    const { courseId, lectureTeacherId: teacherId, courseName, pointCost, isUnlocked } = course;
+    const { courseId, lectureTeacherId: teacherId, courseName, pointCost, isUnlocked, accessMode } = course;
+    // 限班內生課程：檢查是否已驗證
+    if (accessMode === 'class_only') {
+      const verifiedCourses: string[] = JSON.parse(sessionStorage.getItem('class_verified_courses') || '[]');
+      if (verifiedCourses.includes(String(courseId))) {
+        // 已驗證：直接進入
+        setLocation(`/teacher-learning-zone/${teacherId}?courseId=${courseId}`);
+      } else {
+        // 未驗證：跳轉到驗證頁面
+        setLocation(`/class-student-verify?courseId=${courseId}&teacherId=${teacherId}`);
+      }
+      return;
+    }
     // 已解鎖或免費課程：直接進入（免費課程也先記錄一次）
     if (isUnlocked) {
       setLocation(`/teacher-learning-zone/${teacherId}?courseId=${courseId}`);
@@ -222,7 +235,21 @@ export default function TeacherMaterialLearning() {
                         {course.subjectName}
                       </Badge>
                     )}
-                    {course.isUnlocked ? (
+                    {course.accessMode === 'class_only' ? (
+                      (() => {
+                        const verifiedCourses: string[] = JSON.parse(sessionStorage.getItem('class_verified_courses') || '[]');
+                        const isVerified = verifiedCourses.includes(String(course.courseId));
+                        return isVerified ? (
+                          <Badge variant="outline" className="text-xs text-green-700 border-green-400 bg-green-50">
+                            ✅ 已驗證
+                          </Badge>
+                        ) : (
+                          <Badge variant="outline" className="text-xs text-orange-700 border-orange-400 bg-orange-50">
+                            🏫 限班內生
+                          </Badge>
+                        );
+                      })()
+                    ) : course.isUnlocked ? (
                       <Badge variant="outline" className="text-xs text-green-700 border-green-400 bg-green-50">
                         ✅ 已解鎖
                       </Badge>
@@ -306,7 +333,13 @@ export default function TeacherMaterialLearning() {
                   onClick={() => { setOutlineDialog(null); handleEnterCourse(course); }}
                   className="bg-blue-600 hover:bg-blue-700 text-white"
                 >
-                  {course.isUnlocked ? '進入課程 →' : `解鎖課程（${course.pointCost} 點）`}
+                  {course.accessMode === 'class_only'
+                    ? (() => {
+                        const verifiedCourses: string[] = JSON.parse(sessionStorage.getItem('class_verified_courses') || '[]');
+                        return verifiedCourses.includes(String(course.courseId)) ? '進入課程 →' : '🏫 驗證學員身份進入';
+                      })()
+                    : course.isUnlocked ? '進入課程 →' : `解鎖課程（${course.pointCost} 點）`
+                  }
                 </Button>
               );
             })()}

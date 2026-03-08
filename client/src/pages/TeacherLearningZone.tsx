@@ -821,13 +821,24 @@ export default function TeacherLearningZone() {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [chatHistory]);
 
-  // 如果有 courseId，只顯示已開放（isReleased=1）的講義；管理員可看全部
+  // 判斷當前課程是否已解鎖
+  const currentCourseEnrollment = courseId ? myEnrollments?.find(e => e.courseId === courseId) : null;
+  // 限班內生課程：檢查 sessionStorage 中是否已驗證
+  const isClassVerified = courseId ? (() => {
+    try {
+      const verifiedCourses: string[] = JSON.parse(sessionStorage.getItem('class_verified_courses') || '[]');
+      return verifiedCourses.includes(String(courseId));
+    } catch { return false; }
+  })() : false;
+  const isCourseUnlocked = !courseId || isClassVerified || (currentCourseEnrollment?.isUnlocked === true);
+
+  // 如果有 courseId：已解鎖課程顯示全部章節；未解鎖只顯示試閱章節（isReleased=1）
   const filteredMaterials = materials?.filter((material) => {
     // 搜尋過濾
     const matchSearch = material.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
       material.fileName.toLowerCase().includes(searchQuery.toLowerCase());
-    // 課程模式下只顯示已開放的講義（isReleased=1）
-    const matchReleased = !courseId || material.isReleased === 1;
+    // 已解鎖課程：顯示全部章節；未解鎖：只顯示試閱章節
+    const matchReleased = !courseId || isCourseUnlocked || material.isReleased === 1;
     return matchSearch && matchReleased;
   });
 
@@ -1010,9 +1021,14 @@ export default function TeacherLearningZone() {
       {/* 頂部標題 */}
       <div className="bg-white border-b px-6 py-4">
         <div className="flex items-center justify-between">
-          <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2">
+          <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2 flex-wrap">
             <BookOpen className="h-6 w-6 text-blue-600" />
             {currentCourseName ? currentCourseName : `${subjectName}(${teacher.name})`} - 學習專區
+            {courseId && !isCourseUnlocked && (
+              <span className="inline-flex items-center gap-1 text-sm font-medium text-orange-700 bg-orange-100 border border-orange-300 px-2 py-0.5 rounded-full">
+                👁️ 試閱中
+              </span>
+            )}
           </h1>
           <Link href="/teacher-material-learning">
             <Button variant="outline" size="sm" className="flex items-center gap-2">
