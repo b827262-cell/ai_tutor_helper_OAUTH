@@ -423,3 +423,9 @@
 
 - [ ] 修復 ffprobe 無法讀取音訊長度的錯誤（Command failed: ffprobe -v error -show_entries format=duration）
 - [ ] 加入「清空字幕」按鈕，讓管理員可以快速清除舊字幕
+
+## 🆕 試聽館新功能（2026-03-08）
+
+- [ ] 試聽館：儲存後自動重新抓取 YouTube 縮圖（updatePlaylist 時若 URL 更新則重新抓取）
+- [ ] 試聽館管理後台：拖拉排序功能（@dnd-kit）
+- [ ] 試聽館：播放進度記錄（資料庫 auditory_progress 表），下次進入自動繼續播放

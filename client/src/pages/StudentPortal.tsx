@@ -260,7 +260,7 @@ export default function StudentPortal() {
               <div className="w-12 h-12 rounded-full bg-purple-500/10 flex items-center justify-center mb-4">
                 <Headphones className="w-6 h-6 text-purple-500" />
               </div>
-              <CardTitle>試聽館</CardTitle>
+              <CardTitle>知識達試聽館</CardTitle>
               <CardDescription>
                 知識達 YouTube 課程影片試聽，AI摘要以及與 AI 助教互動學習。
               </CardDescription>

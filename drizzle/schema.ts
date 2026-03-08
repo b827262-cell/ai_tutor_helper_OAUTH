@@ -1960,10 +1960,10 @@ export type InsertMaterialAccess = typeof materialAccess.$inferInsert;
 export const auditoryPlaylists = mysqlTable("auditory_playlists", {
   id: int().autoincrement().primaryKey(),
   title: varchar("title", { length: 200 }).notNull(),
-  description: varchar("description", { length: 500 }),
+  description: text("description"),
   youtubePlaylistId: varchar("youtube_playlist_id", { length: 100 }).notNull(),
-  youtubePlaylistUrl: varchar("youtube_playlist_url", { length: 500 }).notNull(),
-  thumbnailUrl: varchar("thumbnail_url", { length: 500 }),
+  youtubePlaylistUrl: text("youtube_playlist_url").notNull(),
+  thumbnailUrl: text("thumbnail_url"),
   category: varchar("category", { length: 100 }),
   sortOrder: int("sort_order").default(0),
   isActive: tinyint("is_active").default(1).notNull(),
