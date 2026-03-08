@@ -642,27 +642,6 @@ function PlaylistPlayer({
             )}
           </div>
 
-          {/* 課程說明文字（影片下方，可滾動，URL 可點擊） */}
-          {playlist.description && (
-            <div className="bg-gray-800 border-t border-gray-700 flex-shrink-0 overflow-y-auto" style={{ maxHeight: "120px" }}>
-              <div className="px-3 py-2">
-                <p className="text-xs text-gray-400 mb-1">📋 課程說明</p>
-                <div className="text-xs text-gray-300 leading-relaxed whitespace-pre-wrap break-words">
-                  {playlist.description.split(/(https?:\/\/[^\s]+)/g).map((part: string, i: number) =>
-                    /^https?:\/\//.test(part) ? (
-                      <a key={i} href={part} target="_blank" rel="noopener noreferrer"
-                        className="text-blue-400 hover:text-blue-300 underline break-all">
-                        {part}
-                      </a>
-                    ) : (
-                      <span key={i}>{part}</span>
-                    )
-                  )}
-                </div>
-              </div>
-            </div>
-          )}
-
           {/* 字幕區塊（一次一行） */}
           {parsedTranscriptLines.length > 0 && (
             <div className="bg-gray-900 border-t border-gray-700 flex-shrink-0">
@@ -784,6 +763,27 @@ function PlaylistPlayer({
                     </div>
                   );
                 })()}
+              </div>
+            </div>
+          )}
+
+          {/* 課程說明文字（字幕下方，可滾動，URL 可點擊） */}
+          {playlist.description && (
+            <div className="bg-gray-800 border-t border-gray-700 flex-1 overflow-y-auto">
+              <div className="px-3 py-2">
+                <p className="text-xs text-gray-400 mb-1">📋 課程說明</p>
+                <div className="text-xs text-gray-300 leading-relaxed whitespace-pre-wrap break-words">
+                  {playlist.description.split(/(https?:\/\/[^\s]+)/g).map((part: string, i: number) =>
+                    /^https?:\/\//.test(part) ? (
+                      <a key={i} href={part} target="_blank" rel="noopener noreferrer"
+                        className="text-blue-400 hover:text-blue-300 underline break-all">
+                        {part}
+                      </a>
+                    ) : (
+                      <span key={i}>{part}</span>
+                    )
+                  )}
+                </div>
               </div>
             </div>
           )}
