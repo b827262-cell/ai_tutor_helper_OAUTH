@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import { useRoute, Link, useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
+import { useAuth } from "@/_core/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -629,6 +630,19 @@ export default function TeacherLearningZone() {
     }
     return map;
   }, [approvedLinesData]);
+
+  // 管理者身份
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'admin';
+
+  // 管理者直接覆蓋教材字幕 mutation
+  const adminOverwriteMutation = trpc.transcriptCorrections.adminOverwriteLine.useMutation({
+    onSuccess: () => {
+      setEditingSubtitleIndex(null);
+      toast.success('字幕已直接覆蓋更新');
+    },
+    onError: (err) => toast.error(err.message || '覆蓋失敗'),
+  });
 
   const savePersonalEditMutation = trpc.transcriptCorrections.savePersonalEdit.useMutation({
     onSuccess: () => { refetchMyEdits(); toast.success('個人校正已儲存'); },
@@ -1361,24 +1375,41 @@ export default function TeacherLearningZone() {
                                   />
                                   <div className="flex gap-1 justify-end">
                                     <button className="text-[10px] text-gray-400 hover:text-gray-200 px-1" onClick={() => setEditingSubtitleIndex(null)}>取消</button>
-                                    <button
-                                      className="text-[10px] bg-blue-600 hover:bg-blue-500 text-white px-2 py-0.5 rounded"
-                                      onClick={() => {
-                                        if (!activeVideoMaterialId) return;
-                                        savePersonalEditMutation.mutate({
-                                          materialId: activeVideoMaterialId,
-                                          lineIndex: line.lineIndex,
-                                          timestamp: line.timestamp,
-                                          originalText: line.originalText,
-                                          correctedText: editingSubtitleText,
-                                        });
-                                        setEditingSubtitleIndex(null);
-                                      }}
-                                    >儲存個人版本</button>
-                                    <button
-                                      className="text-[10px] bg-orange-600 hover:bg-orange-500 text-white px-2 py-0.5 rounded"
-                                      onClick={() => setShowSubmitDialog(currentSubtitleIndex)}
-                                    >提交審核</button>
+                                    {isAdmin ? (
+                                      <button
+                                        className="text-[10px] bg-green-600 hover:bg-green-500 text-white px-2 py-0.5 rounded"
+                                        disabled={adminOverwriteMutation.isPending}
+                                        onClick={() => {
+                                          if (!activeVideoMaterialId) return;
+                                          adminOverwriteMutation.mutate({
+                                            materialId: activeVideoMaterialId,
+                                            lineIndex: line.lineIndex,
+                                            newText: editingSubtitleText,
+                                          });
+                                        }}
+                                      >{adminOverwriteMutation.isPending ? '覆蓋中...' : '直接覆蓋字幕'}</button>
+                                    ) : (
+                                      <>
+                                        <button
+                                          className="text-[10px] bg-blue-600 hover:bg-blue-500 text-white px-2 py-0.5 rounded"
+                                          onClick={() => {
+                                            if (!activeVideoMaterialId) return;
+                                            savePersonalEditMutation.mutate({
+                                              materialId: activeVideoMaterialId,
+                                              lineIndex: line.lineIndex,
+                                              timestamp: line.timestamp,
+                                              originalText: line.originalText,
+                                              correctedText: editingSubtitleText,
+                                            });
+                                            setEditingSubtitleIndex(null);
+                                          }}
+                                        >儲存個人版本</button>
+                                        <button
+                                          className="text-[10px] bg-orange-600 hover:bg-orange-500 text-white px-2 py-0.5 rounded"
+                                          onClick={() => setShowSubmitDialog(currentSubtitleIndex)}
+                                        >提交審核</button>
+                                      </>
+                                    )}
                                   </div>
                                   {showSubmitDialog === currentSubtitleIndex && (
                                     <div className="bg-gray-700 rounded p-2 border border-orange-500">

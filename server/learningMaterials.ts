@@ -2178,6 +2178,8 @@ export const auditoryHallRouter = router({
       await db.execute(
         sql`UPDATE auditory_transcript_corrections SET status='approved', corrected_text=${approvedText}, reviewed_by=${ctx.user.id}, reviewed_at=NOW(), review_note=${input.reviewNote || null} WHERE id=${input.requestId}`
       );
+      // 審核通過後贈送送審學生 1 點積分
+      await grantPointForCorrection(db, req.user_id);
       return { success: true };
     }),
 
@@ -2282,4 +2284,94 @@ export const auditoryHallRouter = router({
       const lines = Object.keys(lineMap).map(k => ({ lineIndex: Number(k) }));
       return { lines };
     }),
+
+  // 管理者直接覆蓋字幕（不走送審流程）
+  adminOverwriteSubtitleLine: protectedProcedure
+    .input(z.object({
+      playlistId: z.number(),
+      lineIndex: z.number(),
+      newText: z.string().min(1),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      if (ctx.user.role !== 'admin') {
+        throw new TRPCError({ code: 'FORBIDDEN', message: '只有管理者可以直接覆蓋字幕' });
+      }
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+      // 取得目前字幕
+      const rows = await db.execute(
+        sql`SELECT transcript_text FROM auditory_playlists WHERE id=${input.playlistId}`
+      );
+      const playlist = (rows[0] as any[])[0];
+      if (!playlist) throw new TRPCError({ code: 'NOT_FOUND', message: '找不到播放清單' });
+      const lines: string[] = (playlist.transcript_text || '').split('\n');
+      if (input.lineIndex < 0 || input.lineIndex >= lines.length) {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: '字幕行索引超出範圍' });
+      }
+      // 保留時間戳，只替換文字部分
+      const originalLine = lines[input.lineIndex];
+      const timestampMatch = originalLine.match(/^(\[\d{2}:\d{2}:\d{2}\]\s*)/);
+      const prefix = timestampMatch ? timestampMatch[1] : '';
+      lines[input.lineIndex] = prefix + input.newText;
+      const newTranscript = lines.join('\n');
+      await db.execute(
+        sql`UPDATE auditory_playlists SET transcript_text=${newTranscript} WHERE id=${input.playlistId}`
+      );
+      return { success: true };
+    }),
+
+  // ==================== 播放進度記錄 ====================
+
+  // 儲存播放進度（登入用戶）
+  saveWatchProgress: protectedProcedure
+    .input(z.object({
+      playlistId: z.number(),
+      lastPosition: z.number().min(0), // 秒數
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+      // UPSERT：有記錄則更新，沒有則新增
+      await db.execute(
+        sql`INSERT INTO auditory_watch_progress (user_id, playlist_id, last_position, updated_at)
+            VALUES (${ctx.user.id}, ${input.playlistId}, ${input.lastPosition}, NOW())
+            ON DUPLICATE KEY UPDATE last_position=${input.lastPosition}, updated_at=NOW()`
+      );
+      return { success: true };
+    }),
+
+  // 取得播放進度（登入用戶）
+  getWatchProgress: protectedProcedure
+    .input(z.object({
+      playlistId: z.number(),
+    }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) return { lastPosition: 0 };
+      const rows = await db.execute(
+        sql`SELECT last_position FROM auditory_watch_progress WHERE user_id=${ctx.user.id} AND playlist_id=${input.playlistId} LIMIT 1`
+      );
+      const record = (rows[0] as any[])?.[0];
+      return { lastPosition: record?.last_position ?? 0 };
+    }),
 });
+
+// 輔助函數：審核通過後贈送送審學生 1 點積分
+async function grantPointForCorrection(db: any, userId: number): Promise<void> {
+  try {
+    // 嘗試更新現有記錄（累加 1 點）
+    const updateResult = await db.execute(
+      sql`UPDATE user_points SET points = points + 1, updated_at = NOW() WHERE user_id = ${userId}`
+    );
+    const affectedRows = (updateResult[0] as any)?.affectedRows ?? 0;
+    if (affectedRows === 0) {
+      // 若沒有記錄，新增一筆（初始 1 點）
+      await db.execute(
+        sql`INSERT INTO user_points (user_id, points, created_at, updated_at) VALUES (${userId}, 1, NOW(), NOW())
+            ON DUPLICATE KEY UPDATE points = points + 1, updated_at = NOW()`
+      );
+    }
+  } catch (e) {
+    console.error('[grantPointForCorrection] 贈點失敗', e);
+  }
+}

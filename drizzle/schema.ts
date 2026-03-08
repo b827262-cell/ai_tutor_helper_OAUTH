@@ -1978,3 +1978,19 @@ export const auditoryPlaylists = mysqlTable("auditory_playlists", {
 ]);
 export type AuditoryPlaylist = typeof auditoryPlaylists.$inferSelect;
 export type InsertAuditoryPlaylist = typeof auditoryPlaylists.$inferInsert;
+
+// 試聽館播放進度記錄（記住每個用戶的觀看時間點）
+export const auditoryWatchProgress = mysqlTable("auditory_watch_progress", {
+  id: int().autoincrement().primaryKey(),
+  userId: int("user_id").notNull(),
+  playlistId: int("playlist_id").notNull(),
+  lastPosition: int("last_position").default(0).notNull(), // 秒數
+  updatedAt: timestamp("updated_at", { mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
+},
+(table) => [
+  index("awp_userId_idx").on(table.userId),
+  index("awp_playlistId_idx").on(table.playlistId),
+  index("awp_user_playlist_idx").on(table.userId, table.playlistId),
+]);
+export type AuditoryWatchProgress = typeof auditoryWatchProgress.$inferSelect;
+export type InsertAuditoryWatchProgress = typeof auditoryWatchProgress.$inferInsert;

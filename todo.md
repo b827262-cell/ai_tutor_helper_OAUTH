@@ -469,3 +469,27 @@
 
 - [x] AdminAuditoryHall 字幕審核 tab：點「審核」按鈕後開啟 Dialog，預填學生校正版文字，管理者可修改後再送出
 - [x] 後端 adminApproveSubtitle 新增 finalText 參數支援，審核通過時用管理者修改版覆蓋字幕
+
+## 字幕審核管理者直接覆蓋功能（2026-03-08）
+
+- [ ] 試聽館管理後台字幕審核：通過按鈕改為「審核」，點擊後開啟可編輯 Dialog
+- [ ] 前台管理者身份判斷：試聽區和教材區，管理者訂正字幕時直接覆蓋，不需送審流程
+
+## 字幕審核管理者直接覆蓋功能（2026-03-08）
+
+- [ ] 後端新增管理者直接覆蓋字幕 API：試聽區 adminOverwriteSubtitleLine、教材區 adminOverwriteTranscriptLine
+- [ ] 前台試聽區：管理者身份時，訂正字幕改為直接覆蓋（不走送審流程），顯示「直接覆蓋」按鈕
+- [ ] 前台教材區：管理者身份時，訂正字幕改為直接覆蓋（不走送審流程），顯示「直接覆蓋」按鈕
+- [ ] 試聽館管理後台字幕審核：通過按鈕改為「審核」，點擊後開啟可編輯 Dialog（預填學生校正版）
+
+## 試聽館播放進度記錄（2026-03-08）
+
+- [x] 後端：建立 auditory_watch_progress 資料表（userId, playlistId, lastPosition 秒）
+- [x] 後端：新增 saveWatchProgress / getWatchProgress tRPC API
+- [x] 前端：播放時每 10 秒自動儲存時間點
+- [x] 前端：進入播放清單時，自動跳轉到上次觀看位置
+
+## 字幕校正審核通過贈點（2026-03-08）
+
+- [x] 後端：教材字幕審核通過（adminApproveCorrection）時，自動贈送送審學生 1 點積分
+- [x] 後端：試聽館字幕審核通過（adminApproveSubtitle）時，自動贈送送審學生 1 點積分

@@ -10,6 +10,7 @@
  */
 import React, { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { trpc } from "@/lib/trpc";
+import { useAuth } from "@/_core/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -297,10 +298,46 @@ function PlaylistPlayer({
   // pending 送審行的校正文字 map（lineIndex -> correctedText）
   const [pendingCorrectedTexts, setPendingCorrectedTexts] = useState<Record<number, string>>({});
 
+  // ---- 管理者身份 ----
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'admin';
+
   // ---- YT Player ----
   const ytPlayerRef = useRef<any>(null);
   const ytContainerRef = useRef<HTMLDivElement>(null);
   const ytTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const progressSaveTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const hasRestoredProgress = useRef(false);
+  const watchProgressRef = useRef<number>(0); // 用於 closure 內取得最新進度値
+
+  // ---- 播放進度記錄 API ----
+  const { data: watchProgressData } = trpc.auditoryHall.getWatchProgress.useQuery(
+    { playlistId: playlistId! },
+    { enabled: !!playlistId && !!user, staleTime: 0 }
+  );
+  const saveWatchProgressMutation = trpc.auditoryHall.saveWatchProgress.useMutation();
+
+  // 同步 watchProgressData 到 ref，並在資料載入後嘗試恢復進度
+  useEffect(() => {
+    if (watchProgressData?.lastPosition !== undefined) {
+      watchProgressRef.current = watchProgressData.lastPosition;
+      // 若 player 已存在且進度尚未恢復，則現在恢復
+      if (!hasRestoredProgress.current && ytPlayerRef.current?.seekTo) {
+        const lastPos = watchProgressData.lastPosition;
+        if (lastPos > 5) {
+          hasRestoredProgress.current = true;
+          setTimeout(() => {
+            try {
+              ytPlayerRef.current?.seekTo?.(lastPos, true);
+              const mm = Math.floor(lastPos / 60).toString().padStart(2, '0');
+              const ss = (lastPos % 60).toString().padStart(2, '0');
+              toast.info(`已從上次觀看位置繼續播放（${mm}:${ss}）`);
+            } catch {}
+          }, 500);
+        }
+      }
+    }
+  }, [watchProgressData]);
 
   // ---- Mutations ----
   const chatMutation = trpc.auditoryHall.chat.useMutation();
@@ -356,6 +393,15 @@ function PlaylistPlayer({
     }
     return s;
   }, [approvedLinesData]);
+
+  // 管理者直接覆蓋字幕 mutation
+  const adminOverwriteMutation = trpc.auditoryHall.adminOverwriteSubtitleLine.useMutation({
+    onSuccess: () => {
+      setEditingSubtitleIndex(null);
+      toast.success("字幕已直接覆蓋更新");
+    },
+    onError: (err) => toast.error(err.message || "覆蓋失敗"),
+  });
 
   const savePersonalEditMutation = trpc.auditoryHall.savePersonalSubtitleEdit.useMutation({
     onSuccess: () => { refetchMyEdits(); toast.success("個人校正已儲存"); },
@@ -442,6 +488,7 @@ function PlaylistPlayer({
         playerVars,
         events: {
           onReady: () => {
+            // 字幕同步 timer
             ytTimerRef.current = setInterval(() => {
               try {
                 const t = ytPlayerRef.current?.getCurrentTime?.();
@@ -460,6 +507,38 @@ function PlaylistPlayer({
                 }
               } catch {}
             }, 500);
+
+            // 恢復上次播放進度（只執行一次）
+            if (!hasRestoredProgress.current) {
+              hasRestoredProgress.current = true;
+              const lastPos = watchProgressRef.current;
+              if (lastPos > 5) {
+                setTimeout(() => {
+                  try {
+                    ytPlayerRef.current?.seekTo?.(lastPos, true);
+                    const mm = Math.floor(lastPos / 60).toString().padStart(2, '0');
+                    const ss = (lastPos % 60).toString().padStart(2, '0');
+                    toast.info(`已從上次觀看位置繼續播放（${mm}:${ss}）`);
+                  } catch {}
+                }, 1200);
+              }
+            }
+
+            // 定期儲存播放進度（每 10 秒）
+            if (progressSaveTimerRef.current) clearInterval(progressSaveTimerRef.current);
+            progressSaveTimerRef.current = setInterval(() => {
+              try {
+                const t = ytPlayerRef.current?.getCurrentTime?.();
+                const state = ytPlayerRef.current?.getPlayerState?.();
+                // 播放中（state === 1）才儲存
+                if (typeof t === 'number' && t > 0 && state === 1) {
+                  saveWatchProgressMutation.mutate({
+                    playlistId: playlistId!,
+                    lastPosition: Math.floor(t),
+                  });
+                }
+              } catch {}
+            }, 10000);
           },
           onError: (e: any) => {
             console.error("YouTube Player Error:", e.data);
@@ -489,6 +568,7 @@ function PlaylistPlayer({
     initYTPlayer();
     return () => {
       if (ytTimerRef.current) { clearInterval(ytTimerRef.current); ytTimerRef.current = null; }
+      if (progressSaveTimerRef.current) { clearInterval(progressSaveTimerRef.current); progressSaveTimerRef.current = null; }
       if (ytPlayerRef.current) {
         try { ytPlayerRef.current.destroy(); } catch {}
         ytPlayerRef.current = null;
@@ -721,23 +801,39 @@ function PlaylistPlayer({
                             className="text-[10px] text-gray-400 hover:text-gray-200 px-1"
                             onClick={() => { setEditingSubtitleIndex(null); setShowSubmitDialog(null); }}
                           >取消</button>
-                          <button
-                            className="text-[10px] bg-blue-600 hover:bg-blue-500 text-white px-2 py-0.5 rounded"
-                            onClick={() => {
-                              savePersonalEditMutation.mutate({
-                                playlistId: playlistId!,
-                                lineIndex: line.lineIndex,
-                                timestamp: line.timestamp,
-                                originalText: line.originalText,
-                                correctedText: editingSubtitleText,
-                              });
-                              setEditingSubtitleIndex(null);
-                            }}
-                          >儲存個人版本</button>
-                          <button
-                            className="text-[10px] bg-orange-600 hover:bg-orange-500 text-white px-2 py-0.5 rounded"
-                            onClick={() => setShowSubmitDialog(currentSubtitleIndex)}
-                          >提交審核</button>
+                          {isAdmin ? (
+                            <button
+                              className="text-[10px] bg-green-600 hover:bg-green-500 text-white px-2 py-0.5 rounded"
+                              disabled={adminOverwriteMutation.isPending}
+                              onClick={() => {
+                                adminOverwriteMutation.mutate({
+                                  playlistId: playlistId!,
+                                  lineIndex: line.lineIndex,
+                                  newText: editingSubtitleText,
+                                });
+                              }}
+                            >{adminOverwriteMutation.isPending ? '覆蓋中...' : '直接覆蓋字幕'}</button>
+                          ) : (
+                            <>
+                              <button
+                                className="text-[10px] bg-blue-600 hover:bg-blue-500 text-white px-2 py-0.5 rounded"
+                                onClick={() => {
+                                  savePersonalEditMutation.mutate({
+                                    playlistId: playlistId!,
+                                    lineIndex: line.lineIndex,
+                                    timestamp: line.timestamp,
+                                    originalText: line.originalText,
+                                    correctedText: editingSubtitleText,
+                                  });
+                                  setEditingSubtitleIndex(null);
+                                }}
+                              >儲存個人版本</button>
+                              <button
+                                className="text-[10px] bg-orange-600 hover:bg-orange-500 text-white px-2 py-0.5 rounded"
+                                onClick={() => setShowSubmitDialog(currentSubtitleIndex)}
+                              >提交審核</button>
+                            </>
+                          )}
                         </div>
                         {showSubmitDialog === currentSubtitleIndex && (
                           <div className="bg-gray-700 rounded p-2 border border-orange-500">

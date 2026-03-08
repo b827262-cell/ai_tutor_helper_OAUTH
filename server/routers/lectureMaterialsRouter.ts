@@ -3034,6 +3034,8 @@ export const transcriptCorrectionRouter = router({
       await db.execute(
         sql`UPDATE transcript_correction_requests SET status='approved', reviewed_by=${ctx.user.id}, reviewed_at=NOW(), review_note=${input.reviewNote || null} WHERE id = ${input.requestId}`
       );
+      // 審核通過後贈送送審學生 1 點積分
+      await grantPointForCorrection(db, req.user_id);
       return { success: true };
     }),
 
@@ -3152,4 +3154,57 @@ export const transcriptCorrectionRouter = router({
       }));
       return { lines };
     }),
+
+  // 管理者直接覆蓋教材字幕（不走送審流程）
+  adminOverwriteLine: protectedProcedure
+    .input(z.object({
+      materialId: z.number(),
+      lineIndex: z.number(),
+      newText: z.string().min(1),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      if (ctx.user.role !== 'admin') {
+        throw new TRPCError({ code: 'FORBIDDEN', message: '只有管理者可以直接覆蓋字幕' });
+      }
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+      // 取得目前字幕
+      const rows = await db.execute(
+        sql`SELECT transcript_text FROM teacher_materials WHERE id=${input.materialId}`
+      );
+      const material = (rows[0] as any[])[0];
+      if (!material) throw new TRPCError({ code: 'NOT_FOUND', message: '找不到教材' });
+      const lines: string[] = (material.transcript_text || '').split('\n');
+      if (input.lineIndex < 0 || input.lineIndex >= lines.length) {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: '字幕行索引超出範圍' });
+      }
+      // 保留時間戳，只替換文字部分
+      const originalLine = lines[input.lineIndex];
+      const timestampMatch = originalLine.match(/^(\[\d{2}:\d{2}:\d{2}\]\s*)/);
+      const prefix = timestampMatch ? timestampMatch[1] : '';
+      lines[input.lineIndex] = prefix + input.newText;
+      const newTranscript = lines.join('\n');
+      await db.execute(
+        sql`UPDATE teacher_materials SET transcript_text=${newTranscript} WHERE id=${input.materialId}`
+      );
+      return { success: true };
+    }),
 });
+
+// 輔助函數：審核通過後贈送送審學生 1 點積分
+async function grantPointForCorrection(db: any, userId: number): Promise<void> {
+  try {
+    const updateResult = await db.execute(
+      sql`UPDATE user_points SET points = points + 1, updated_at = NOW() WHERE user_id = ${userId}`
+    );
+    const affectedRows = (updateResult[0] as any)?.affectedRows ?? 0;
+    if (affectedRows === 0) {
+      await db.execute(
+        sql`INSERT INTO user_points (user_id, points, created_at, updated_at) VALUES (${userId}, 1, NOW(), NOW())
+            ON DUPLICATE KEY UPDATE points = points + 1, updated_at = NOW()`
+      );
+    }
+  } catch (e) {
+    console.error('[grantPointForCorrection] 贈點失敗', e);
+  }
+}
