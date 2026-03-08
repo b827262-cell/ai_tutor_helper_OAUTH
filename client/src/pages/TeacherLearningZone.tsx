@@ -244,6 +244,7 @@ export default function TeacherLearningZone() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [savingIndex, setSavingIndex] = useState<number | null>(null);
   const chatEndRef = useRef<HTMLDivElement>(null);
+  const chatInputRef = useRef<HTMLTextAreaElement>(null);
   // 截圖貼上相關 state
   const [pastedImage, setPastedImage] = useState<string | null>(null);
   // 帶入提問框的章節資訊 state
@@ -989,6 +990,8 @@ export default function TeacherLearningZone() {
           }
         ]);
       }
+      // AI 回覆完成後，自動 focus 輸入框
+      setTimeout(() => chatInputRef.current?.focus(), 100);
     } catch (error) {
       console.error("對話錯誤:", error);
       setChatHistory((prev) => [
@@ -999,6 +1002,7 @@ export default function TeacherLearningZone() {
           savedId: null
         }
       ]);
+      setTimeout(() => chatInputRef.current?.focus(), 100);
     }
   };
 
@@ -1664,6 +1668,7 @@ export default function TeacherLearningZone() {
             {/* 輸入框 */}
             <div className="flex gap-2 items-end">
               <Textarea
+                ref={chatInputRef}
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
                 onKeyDown={(e) => {

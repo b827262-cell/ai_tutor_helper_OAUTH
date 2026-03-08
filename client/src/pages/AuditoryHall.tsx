@@ -289,6 +289,7 @@ function PlaylistPlayer({
   const [message, setMessage] = useState("");
   const [pastedImage, setPastedImage] = useState<string | null>(null);
   const chatEndRef = useRef<HTMLDivElement>(null);
+  const chatInputRef = useRef<HTMLTextAreaElement>(null);
 
   // ---- 字幕狀態 ----
   const [currentSubtitleIndexState, setCurrentSubtitleIndexState] = useState(-1);
@@ -670,9 +671,12 @@ function PlaylistPlayer({
         conversationHistory: messages.map(m => ({ role: m.role, content: m.content })),
       });
       setMessages(prev => [...prev, { role: "assistant", content: result.response }]);
+      // AI 回覆完成後，自動 focus 輸入框
+      setTimeout(() => chatInputRef.current?.focus(), 100);
     } catch (err: any) {
       toast.error(err?.message || "發送失敗，請再試一次");
       setMessages(prev => prev.slice(0, -1));
+      setTimeout(() => chatInputRef.current?.focus(), 100);
     }
   };
 
@@ -1061,6 +1065,7 @@ function PlaylistPlayer({
             {/* 輸入框 */}
             <div className="flex gap-2 items-end">
               <Textarea
+                ref={chatInputRef}
                 value={message}
                 onChange={(e) => setMessage(e.target.value)}
                 onKeyDown={(e) => {
