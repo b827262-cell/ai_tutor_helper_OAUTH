@@ -366,6 +366,12 @@ function PlaylistPlayer({
   const seekToTime = useCallback((seconds: number) => {
     if (ytPlayerRef.current?.seekTo) {
       ytPlayerRef.current.seekTo(seconds, true);
+      // 跳轉後自動播放
+      setTimeout(() => {
+        if (ytPlayerRef.current?.playVideo) {
+          ytPlayerRef.current.playVideo();
+        }
+      }, 100);
     }
   }, []);
 
