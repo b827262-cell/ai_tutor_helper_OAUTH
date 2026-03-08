@@ -30,6 +30,7 @@ export default function LearningMaterialsManage() {
     category: "其他" as Category,
     customCategory: "", // 自訂分類輸入
     isPublic: true,
+    pointCost: 0,
   });
   
   // 編輯表單狀態
@@ -43,6 +44,9 @@ export default function LearningMaterialsManage() {
     pointCost: 0,
   });
   const [isPdfPreviewOpen, setIsPdfPreviewOpen] = useState(false);
+  // 批次設定點數
+  const [isBatchPointDialogOpen, setIsBatchPointDialogOpen] = useState(false);
+  const [batchPointCost, setBatchPointCost] = useState(0);
 
   // 獲取所有分類
   const { data: categoriesData } = trpc.learningMaterials.getCategories.useQuery();
@@ -63,7 +67,7 @@ export default function LearningMaterialsManage() {
     onSuccess: () => {
       toast.success("學習資料上傳成功");
       setIsUploadDialogOpen(false);
-      setUploadForm({ files: [], category: "其他", customCategory: "", isPublic: true });
+      setUploadForm({ files: [], category: "其他", customCategory: "", isPublic: true, pointCost: 0 });
       refetch();
     },
     onError: (error) => {
@@ -199,6 +203,7 @@ export default function LearningMaterialsManage() {
     uploadBatchMutation.mutate({
       files,
       isPublic: uploadForm.isPublic,
+      pointCost: uploadForm.pointCost,
     });
   };
 
@@ -254,6 +259,27 @@ export default function LearningMaterialsManage() {
     if (confirm("確定要刪除這個學習資料嗎？")) {
       deleteMutation.mutate({ id });
     }
+  };
+
+  // 批次設定點數 mutation
+  const batchUpdatePointCostMutation = trpc.learningMaterials.batchUpdatePointCost.useMutation({
+    onSuccess: (result) => {
+      toast.success(result.message);
+      setIsBatchPointDialogOpen(false);
+      setBatchPointCost(0);
+      refetch();
+    },
+    onError: (error) => {
+      toast.error(`批次設定點數失敗：${error.message}`);
+    },
+  });
+
+  const handleBatchUpdatePointCost = () => {
+    if (selectedMaterials.size === 0) {
+      toast.error("請先選擇要設定的資料");
+      return;
+    }
+    batchUpdatePointCostMutation.mutate({ ids: Array.from(selectedMaterials), pointCost: batchPointCost });
   };
 
   // 處理批次刪除
@@ -350,10 +376,15 @@ export default function LearningMaterialsManage() {
             );
           })()}
           {selectedMaterials.size > 0 && (
-            <Button variant="destructive" onClick={handleBatchDelete}>
-              <Trash2 className="w-4 h-4 mr-2" />
-              批次刪除 ({selectedMaterials.size})
-            </Button>
+            <>
+              <Button variant="outline" onClick={() => setIsBatchPointDialogOpen(true)}>
+                💰 批次設定點數 ({selectedMaterials.size})
+              </Button>
+              <Button variant="destructive" onClick={handleBatchDelete}>
+                <Trash2 className="w-4 h-4 mr-2" />
+                批次刪除 ({selectedMaterials.size})
+              </Button>
+            </>
           )}
         </div>
       </div>
@@ -502,6 +533,21 @@ export default function LearningMaterialsManage() {
                 </div>
               )}
             </div>
+            <div>
+              <label className="text-sm font-medium">付費點數</label>
+              <div className="flex items-center gap-2 mt-1">
+                <Input
+                  type="number"
+                  min={0}
+                  max={9999}
+                  value={uploadForm.pointCost}
+                  onChange={(e) => setUploadForm({ ...uploadForm, pointCost: parseInt(e.target.value) || 0 })}
+                  className="w-32"
+                />
+                <span className="text-sm text-muted-foreground">點（0 = 免費）</span>
+              </div>
+              <p className="text-xs text-muted-foreground mt-1">學生需消耗此點數才能解鎖查看此資料</p>
+            </div>
             <div className="flex items-center gap-2">
               <Checkbox
                 checked={uploadForm.isPublic}
@@ -622,6 +668,42 @@ export default function LearningMaterialsManage() {
             </Button>
             <Button onClick={handleUpdate} disabled={updateMutation.isPending}>
               {updateMutation.isPending ? "更新中..." : "更新"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 批次設定點數 Dialog */}
+      <Dialog open={isBatchPointDialogOpen} onOpenChange={setIsBatchPointDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>批次設定附費點數</DialogTitle>
+          </DialogHeader>
+          <div className="py-4 space-y-4">
+            <p className="text-sm text-muted-foreground">
+              將選中的 <span className="font-semibold text-foreground">{selectedMaterials.size}</span> 份資料的附費點數統一設為：
+            </p>
+            <div className="flex items-center gap-3">
+              <Input
+                type="number"
+                min={0}
+                max={9999}
+                value={batchPointCost}
+                onChange={(e) => setBatchPointCost(Number(e.target.value))}
+                className="w-32"
+              />
+              <span className="text-sm text-muted-foreground">點（0 = 免費）</span>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsBatchPointDialogOpen(false)}>
+              取消
+            </Button>
+            <Button
+              onClick={handleBatchUpdatePointCost}
+              disabled={batchUpdatePointCostMutation.isPending}
+            >
+              {batchUpdatePointCostMutation.isPending ? "設定中..." : "確認設定"}
             </Button>
           </DialogFooter>
         </DialogContent>

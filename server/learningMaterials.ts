@@ -37,6 +37,7 @@ export const learningMaterialsRouter = router({
           })
         ),
         isPublic: z.boolean().default(true),
+        pointCost: z.number().min(0).max(9999).default(0),
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -91,6 +92,7 @@ export const learningMaterialsRouter = router({
             fileSize,
             isPublic: input.isPublic,
             uploadedBy: ctx.user.id,
+            pointCost: input.pointCost,
           });
 
           uploadedMaterials.push({
@@ -210,6 +212,24 @@ export const learningMaterialsRouter = router({
           code: "INTERNAL_SERVER_ERROR",
           message: "批次刪除失敗，請稍後再試",
         });
+      }
+    }),
+
+  // 批次設定附費點數（管理者專用）
+  batchUpdatePointCost: protectedProcedure
+    .input(z.object({ ids: z.array(z.number()), pointCost: z.number().min(0).max(9999) }))
+    .mutation(async ({ ctx, input }) => {
+      if (ctx.user.role !== "admin" && ctx.user.role !== "teacher") {
+        throw new TRPCError({ code: "FORBIDDEN", message: "只有管理者和教師可以設定點數" });
+      }
+      try {
+        const db = await getDb();
+        for (const id of input.ids) {
+          await db.update(learningMaterials).set({ pointCost: input.pointCost }).where(eq(learningMaterials.id, id));
+        }
+        return { success: true, message: `已將 ${input.ids.length} 份資料的附費點數設為 ${input.pointCost} 點` };
+      } catch (error) {
+        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "批次設定點數失敗，請稍後再試" });
       }
     }),
 

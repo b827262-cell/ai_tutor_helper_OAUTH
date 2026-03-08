@@ -537,3 +537,8 @@
 
 - [x] 管理者後台學習資料編輯表單加入「付費點數」設定欄位（同時在後端 update procedure 支援 pointCost）
 - [x] 修正 AI 助教 system prompt，加入第 9 條科目準確性規則，禁止把一個科目的問題導向另一個科目
+
+## 功能新增（2026-03-08 #11）
+
+- [ ] 上傳學習資料時直接設定付費點數（upload 表單加入點數欄位，後端 upload procedure 支援 pointCost）
+- [ ] 管理者後台批次選取多份資料，統一設定相同付費點數（新增 batchUpdatePointCost API + 前端批次操作 UI）
