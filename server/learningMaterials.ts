@@ -2319,7 +2319,8 @@ export const auditoryHallRouter = router({
       await db.execute(
         sql`UPDATE auditory_playlists SET transcript_text=${newTranscript} WHERE id=${input.playlistId}`
       );
-      return { success: true };
+      // 回傳更新後的行文字，讓前端可以即時更新顯示
+      return { success: true, updatedLine: lines[input.lineIndex], lineIndex: input.lineIndex };
     }),
 
   // ==================== 播放進度記錄 ====================

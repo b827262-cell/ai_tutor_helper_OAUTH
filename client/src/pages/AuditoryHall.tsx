@@ -297,6 +297,8 @@ function PlaylistPlayer({
   const [pendingSubtitleLines, setPendingSubtitleLines] = useState<Set<number>>(new Set());
   // pending 送審行的校正文字 map（lineIndex -> correctedText）
   const [pendingCorrectedTexts, setPendingCorrectedTexts] = useState<Record<number, string>>({});
+  // 管理者直接覆蓋字幕後的本地覆蓋記錄（lineIndex -> 覆蓋後的完整行文字）
+  const [localTranscriptOverrides, setLocalTranscriptOverrides] = useState<Record<number, string>>({});
 
   // ---- 管理者身份 ----
   const { user } = useAuth();
@@ -396,9 +398,16 @@ function PlaylistPlayer({
 
   // 管理者直接覆蓋字幕 mutation
   const adminOverwriteMutation = trpc.auditoryHall.adminOverwriteSubtitleLine.useMutation({
-    onSuccess: () => {
+    onSuccess: (data) => {
       setEditingSubtitleIndex(null);
       toast.success("字幕已直接覆蓋更新");
+      // 即時更新本地字幕顯示，不需重新載入頁面
+      if (data?.lineIndex !== undefined && data?.updatedLine !== undefined) {
+        setLocalTranscriptOverrides(prev => ({
+          ...prev,
+          [data.lineIndex]: data.updatedLine,
+        }));
+      }
     },
     onError: (err) => toast.error(err.message || "覆蓋失敗"),
   });
@@ -431,7 +440,11 @@ function PlaylistPlayer({
     return transcriptText.split("\n")
       .filter((l: string) => l.trim())
       .map((line: string, lineIndex: number) => {
-        const match = line.match(/^\[(\d{2}:\d{2}:\d{2})\]\s*(.*)$/);
+        // 如果管理者已覆蓋此行，使用覆蓋後的文字
+        const overriddenLine = localTranscriptOverrides[lineIndex] !== undefined
+          ? localTranscriptOverrides[lineIndex]
+          : line;
+        const match = overriddenLine.match(/^\[(\d{2}:\d{2}:\d{2})\]\s*(.*)$/);
         if (!match) return null;
         return {
           seconds: timestampToSeconds(`[${match[1]}]`),
@@ -442,7 +455,7 @@ function PlaylistPlayer({
         };
       })
       .filter(Boolean) as Array<{ seconds: number; text: string; timestamp: string; lineIndex: number; originalText: string }>;
-  }, [transcriptText]);
+  }, [transcriptText, localTranscriptOverrides]);
 
   // ---- 解析 AI 摘要 ----
   const summaryItems = useMemo(() => parsePlainTextSummary(aiSummaryRaw), [aiSummaryRaw]);

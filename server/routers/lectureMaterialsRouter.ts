@@ -3189,7 +3189,8 @@ export const transcriptCorrectionRouter = router({
       await db.execute(
         sql`UPDATE teacher_materials SET transcript=${newTranscript} WHERE id=${input.materialId}`
       );
-      return { success: true };
+      // 回傳更新後的行文字，讓前端可以即時更新顯示
+      return { success: true, updatedLine: lines[input.lineIndex], lineIndex: input.lineIndex };
     }),
 });
 

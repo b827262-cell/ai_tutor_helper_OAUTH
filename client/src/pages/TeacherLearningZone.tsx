@@ -286,6 +286,8 @@ export default function TeacherLearningZone() {
   const [submitReason, setSubmitReason] = useState('');
   const [showSubmitDialog, setShowSubmitDialog] = useState<number | null>(null); // 顯示提交審核對話框的行索引
   const [pendingSubtitleLines, setPendingSubtitleLines] = useState<Set<number>>(new Set()); // 已送審待審核的行索引
+  // 管理者直接覆蓋字幕後的本地覆蓋記錄（lineIndex -> 覆蓋後的完整行文字）
+  const [localTranscriptOverrides, setLocalTranscriptOverrides] = useState<Record<number, string>>({});
 
   // 從 YouTube URL 取得 video ID
   const getYouTubeVideoId = (url: string): string | null => {
@@ -637,9 +639,16 @@ export default function TeacherLearningZone() {
 
   // 管理者直接覆蓋教材字幕 mutation
   const adminOverwriteMutation = trpc.transcriptCorrections.adminOverwriteLine.useMutation({
-    onSuccess: () => {
+    onSuccess: (data) => {
       setEditingSubtitleIndex(null);
       toast.success('字幕已直接覆蓋更新');
+      // 即時更新本地字幕顯示，不需重新載入頁面
+      if (data?.lineIndex !== undefined && data?.updatedLine !== undefined) {
+        setLocalTranscriptOverrides(prev => ({
+          ...prev,
+          [data.lineIndex]: data.updatedLine,
+        }));
+      }
     },
     onError: (err) => toast.error(err.message || '覆蓋失敗'),
   });
@@ -672,7 +681,11 @@ export default function TeacherLearningZone() {
     if (!activeVideoData?.transcript) return [];
     const lines = activeVideoData.transcript.split('\n').filter(l => l.trim());
     const result = lines.map((line, lineIndex) => {
-      const match = line.match(/^\[(\d{2}:\d{2}:\d{2})\]\s*(.*)$/);
+      // 如果管理者已覆蓋此行，使用覆蓋後的文字
+      const overriddenLine = localTranscriptOverrides[lineIndex] !== undefined
+        ? localTranscriptOverrides[lineIndex]
+        : line;
+      const match = overriddenLine.match(/^\[(\d{2}:\d{2}:\d{2})\]\s*(.*)$/);
       if (match) {
         return { seconds: timestampToSeconds(`[${match[1]}]`), text: match[2], timestamp: `[${match[1]}]`, lineIndex, originalText: match[2] };
       }
@@ -683,7 +696,7 @@ export default function TeacherLearningZone() {
     // 重置字幕行記錄
     prevSubtitleIndexForTimerRef.current = -1;
     return result;
-  }, [activeVideoData?.transcript]);
+  }, [activeVideoData?.transcript, localTranscriptOverrides]);
 
   // 當前字幕高亮行索引（由輪詢計算後經 setCurrentSubtitleIndexState 更新）
   const currentSubtitleIndex = currentSubtitleIndexState;
