@@ -12,7 +12,8 @@ import {
   qaCache,
   savedAnswers,
   lectureCourses,
-  courseEnrollments
+  courseEnrollments,
+  courseAccess
 } from "../../drizzle/schema";
 import { eq, and, or, asc, desc, like, inArray, sql } from "drizzle-orm";
 import { cleanContent, parseChapters, extractSummary } from "../utils/textParser";
@@ -88,6 +89,74 @@ export const lectureCourseRouter = router({
       await db.execute(sql`UPDATE teacher_materials SET course_id = NULL WHERE course_id = ${input.id}`);
       await db.delete(lectureCourses).where(eq(lectureCourses.id, input.id));
       return { success: true };
+    }),
+
+  // 檢查學生是否已解鎖課程
+  checkCourseAccess: protectedProcedure
+    .input(z.object({ courseId: z.number() }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) return { hasAccess: false, pointCost: 0 };
+      // 查課程資訊
+      const [course] = await db.select().from(lectureCourses).where(eq(lectureCourses.id, input.courseId)).limit(1);
+      if (!course) return { hasAccess: false, pointCost: 0 };
+      // 管理員永遠有權限
+      if (ctx.user.role === 'admin') return { hasAccess: true, pointCost: course.pointCost ?? 0, alreadyUnlocked: true };
+      // 免費課程直接有權限
+      if ((course.pointCost ?? 0) === 0) return { hasAccess: true, pointCost: 0, alreadyUnlocked: true };
+      // 檢查是否已解鎖
+      const [access] = await db.select().from(courseAccess)
+        .where(and(eq(courseAccess.userId, ctx.user.id), eq(courseAccess.courseId, input.courseId)))
+        .limit(1);
+      if (access) return { hasAccess: true, pointCost: course.pointCost ?? 0, alreadyUnlocked: true };
+      // 檢查舊購課機制（管理員手動加入）
+      const [enrollment] = await db.select().from(courseEnrollments)
+        .where(and(eq(courseEnrollments.userId, ctx.user.id), eq(courseEnrollments.courseId, input.courseId), eq(courseEnrollments.isActive, 1)))
+        .limit(1);
+      if (enrollment) return { hasAccess: true, pointCost: course.pointCost ?? 0, alreadyUnlocked: true };
+      return { hasAccess: false, pointCost: course.pointCost ?? 0, alreadyUnlocked: false };
+    }),
+
+  // 學生解鎖課程（自動扣點）
+  unlockCourse: protectedProcedure
+    .input(z.object({ courseId: z.number() }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+      // 查課程資訊
+      const [course] = await db.select().from(lectureCourses).where(eq(lectureCourses.id, input.courseId)).limit(1);
+      if (!course) throw new TRPCError({ code: 'NOT_FOUND', message: '課程不存在' });
+      if (!course.isPublic) throw new TRPCError({ code: 'FORBIDDEN', message: '此課程尚未開放' });
+      const pointCost = course.pointCost ?? 0;
+      // 免費課程直接記錄
+      if (pointCost === 0) {
+        await db.insert(courseAccess).values({ userId: ctx.user.id, courseId: input.courseId, pointsSpent: 0 })
+          .onDuplicateKeyUpdate({ set: { pointsSpent: 0 } });
+        return { success: true, pointsSpent: 0 };
+      }
+      // 檢查是否已解鎖
+      const [existing] = await db.select().from(courseAccess)
+        .where(and(eq(courseAccess.userId, ctx.user.id), eq(courseAccess.courseId, input.courseId)))
+        .limit(1);
+      if (existing) return { success: true, pointsSpent: 0, alreadyUnlocked: true };
+      // 檢查舊購課機制
+      const [enrollment] = await db.select().from(courseEnrollments)
+        .where(and(eq(courseEnrollments.userId, ctx.user.id), eq(courseEnrollments.courseId, input.courseId), eq(courseEnrollments.isActive, 1)))
+        .limit(1);
+      if (enrollment) return { success: true, pointsSpent: 0, alreadyUnlocked: true };
+      // 檢查點數是否足夠
+      const dbHelpers = await import('../db');
+      const creditsDetail = await dbHelpers.getUserCreditsDetail(ctx.user.id);
+      if (creditsDetail.totalCredits < pointCost) {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: `點數不足，需要 ${pointCost} 點，目前有 ${creditsDetail.totalCredits} 點` });
+      }
+      // 扣點
+      const desc = `課程解鎖：${course.name}`;
+      const deducted = await dbHelpers.deductUserCredits(ctx.user.id, pointCost, 'ai_analysis', desc);
+      if (!deducted) throw new TRPCError({ code: 'BAD_REQUEST', message: `點數不足，需要 ${pointCost} 點` });
+      // 記錄解鎖
+      await db.insert(courseAccess).values({ userId: ctx.user.id, courseId: input.courseId, pointsSpent: pointCost });
+      return { success: true, pointsSpent: pointCost };
     }),
 
   assignMaterials: protectedProcedure

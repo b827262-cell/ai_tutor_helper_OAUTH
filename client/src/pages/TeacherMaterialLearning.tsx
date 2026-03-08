@@ -6,19 +6,36 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { BookOpen, GraduationCap, ArrowRight, Loader2, Search, Clock, ChevronRight, Lock, BookMarked } from "lucide-react";
+import { BookOpen, GraduationCap, ArrowRight, Loader2, Search, Clock, ChevronRight, Lock, BookMarked, Coins } from "lucide-react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 
 export default function TeacherMaterialLearning() {
   const [, setLocation] = useLocation();
   const { user } = useAuth();
   const [searchKeyword, setSearchKeyword] = useState("");
+  const [unlockDialog, setUnlockDialog] = useState<{ courseId: number; teacherId: number; courseName: string; pointCost: number } | null>(null);
+  const utils = trpc.useUtils();
 
   // 取得學生已購課的課程清單
-  const { data: myEnrollments, isLoading: enrollLoading } = trpc.lectureCourses.getMyEnrollments.useQuery();
+  const { data: myEnrollments, isLoading: enrollLoading, refetch: refetchEnrollments } = trpc.lectureCourses.getMyEnrollments.useQuery();
   // 取得近期學習記錄
   const { data: recentTeachers } = trpc.materialConversations.getRecentTeachers.useQuery({ limit: 3 });
   // 取得所有老師（用於顯示老師名稱）
   const { data: teachers } = trpc.lectureTeachers.list.useQuery();
+
+  const unlockMutation = trpc.lectureCourses.unlockCourse.useMutation({
+    onSuccess: (data, variables) => {
+      utils.lectureCourses.getMyEnrollments.invalidate();
+      utils.auth.me.invalidate(); // 更新點數顯示
+      if (unlockDialog) {
+        setUnlockDialog(null);
+        setLocation(`/teacher-learning-zone/${unlockDialog.teacherId}?courseId=${unlockDialog.courseId}`);
+      }
+    },
+    onError: (e) => {
+      alert(e.message);
+    },
+  });
 
   // 篩選課程
   const filteredCourses = useMemo(() => {
@@ -32,8 +49,16 @@ export default function TeacherMaterialLearning() {
     );
   }, [myEnrollments, searchKeyword]);
 
-  const handleEnterCourse = (courseId: number, teacherId: number) => {
-    setLocation(`/teacher-learning-zone/${teacherId}?courseId=${courseId}`);
+  const handleEnterCourse = (course: any) => {
+    const { courseId, lectureTeacherId: teacherId, courseName, pointCost } = course;
+    // 免費課程或已解鎖（pointCost===0 表示免費，已在 getMyEnrollments 記錄解鎖後才展示）
+    if (!pointCost || pointCost === 0) {
+      // 免費課程：自動解鎖並進入
+      unlockMutation.mutate({ courseId });
+      return;
+    }
+    // 需要扣點：顯示確認 Dialog
+    setUnlockDialog({ courseId, teacherId, courseName, pointCost });
   };
 
   const handleEnterTeacher = (teacherId: number) => {
@@ -131,8 +156,9 @@ export default function TeacherMaterialLearning() {
               {filteredCourses.map((course) => (
                 <button
                   key={course.courseId}
-                  onClick={() => handleEnterCourse(course.courseId, course.lectureTeacherId)}
-                  className="flex flex-col gap-2 p-5 bg-white border-2 border-blue-100 hover:border-blue-400 hover:bg-blue-50 rounded-xl transition-all text-left group shadow-sm"
+                  onClick={() => handleEnterCourse(course)}
+                  disabled={unlockMutation.isPending}
+                  className="flex flex-col gap-2 p-5 bg-white border-2 border-blue-100 hover:border-blue-400 hover:bg-blue-50 rounded-xl transition-all text-left group shadow-sm disabled:opacity-60"
                 >
                   <div className="flex items-start justify-between">
                     <div className="flex-1 min-w-0">
@@ -153,6 +179,15 @@ export default function TeacherMaterialLearning() {
                     {course.subjectName && (
                       <Badge variant="outline" className="text-xs">
                         {course.subjectName}
+                      </Badge>
+                    )}
+                    {(course.pointCost ?? 0) > 0 ? (
+                      <Badge variant="outline" className="text-xs text-orange-600 border-orange-300 bg-orange-50">
+                        💰 {course.pointCost} 點解鎖
+                      </Badge>
+                    ) : (
+                      <Badge variant="outline" className="text-xs text-green-600 border-green-300 bg-green-50">
+                        免費
                       </Badge>
                     )}
                   </div>
@@ -187,6 +222,28 @@ export default function TeacherMaterialLearning() {
           </CardContent>
         </Card>
       )}
+      {/* 解鎖課程確認 Dialog */}
+      <Dialog open={!!unlockDialog} onOpenChange={(open) => { if (!open) setUnlockDialog(null); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>🔒 解鎖課程</DialogTitle>
+            <DialogDescription>
+              「{unlockDialog?.courseName}」需要 <strong>{unlockDialog?.pointCost} 點</strong>才能進入。<br />
+              解鎖後可無限次使用，包含所有 AI 功能，不再額外扣點。
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setUnlockDialog(null)}>取消</Button>
+            <Button
+              disabled={unlockMutation.isPending}
+              onClick={() => { if (unlockDialog) unlockMutation.mutate({ courseId: unlockDialog.courseId }); }}
+              className="bg-orange-500 hover:bg-orange-600 text-white"
+            >
+              {unlockMutation.isPending ? '解鎖中...' : `確認解鎖（扣 ${unlockDialog?.pointCost} 點）`}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

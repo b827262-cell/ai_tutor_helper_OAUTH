@@ -1798,6 +1798,22 @@ export const lectureCourses = mysqlTable("lecture_courses", {
 export type LectureCourse = typeof lectureCourses.$inferSelect;
 export type InsertLectureCourse = typeof lectureCourses.$inferInsert;
 
+// ==================== 課程解鎖記錄 ====================
+export const courseAccess = mysqlTable("course_access", {
+	id: int().autoincrement().primaryKey(),
+	userId: int('user_id').notNull(),
+	courseId: int('course_id').notNull(),
+	pointsSpent: int('points_spent').default(0).notNull(),
+	createdAt: timestamp('created_at', { mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
+},
+(table) => [
+	index("ca_userId_idx").on(table.userId),
+	index("ca_courseId_idx").on(table.courseId),
+	index("ca_userId_courseId_idx").on(table.userId, table.courseId),
+]);
+export type CourseAccess = typeof courseAccess.$inferSelect;
+export type InsertCourseAccess = typeof courseAccess.$inferInsert;
+
 // ==================== 課程購課權限 ====================
 export const courseEnrollments = mysqlTable("course_enrollments", {
 	id: int().autoincrement().primaryKey(),
