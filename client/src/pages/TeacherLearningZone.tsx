@@ -390,7 +390,7 @@ export default function TeacherLearningZone() {
   const { data: myEnrollments } = trpc.lectureCourses.getMyEnrollments.useQuery();
 
   const { data: faqData, isLoading: faqsLoading } = trpc.materialContents.getFAQsByTeacher.useQuery(
-    { teacherId: teacherId! },
+    courseId ? { teacherId: teacherId!, courseId } : { teacherId: teacherId! },
     { enabled: !!teacherId }
   );
 

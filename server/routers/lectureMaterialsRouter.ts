@@ -304,12 +304,9 @@ export const lectureCourseRouter = router({
                lt.name as teacher_name, s.name as subject_name, lc.point_cost,
                COALESCE(lc.access_mode, 'public') as access_mode,
                CASE WHEN (
-                 EXISTS (SELECT 1 FROM course_access ca WHERE ca.user_id = ${ctx.user.id} AND ca.course_id = lc.id)
+                 lc.point_cost = 0
+                 OR EXISTS (SELECT 1 FROM course_access ca WHERE ca.user_id = ${ctx.user.id} AND ca.course_id = lc.id)
                  OR EXISTS (SELECT 1 FROM course_enrollments ce WHERE ce.user_id = ${ctx.user.id} AND ce.course_id = lc.id AND ce.is_active = 1)
-                 OR (
-                   lc.point_cost = 0
-                   AND NOT EXISTS (SELECT 1 FROM teacher_materials tm WHERE tm.course_id = lc.id AND tm.is_released = 0)
-                 )
                ) THEN 1 ELSE 0 END as is_unlocked
         FROM lecture_courses lc
         LEFT JOIN lecture_teachers lt ON lt.id = lc.lecture_teacher_id
@@ -1752,16 +1749,20 @@ export const materialContentsRouter = router({
   getFAQsByTeacher: publicProcedure
     .input(z.object({
       teacherId: z.number(),
+      courseId: z.number().optional(), // 限定某課程的教材
     }))
     .query(async ({ input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
       
-      // 1. 獲取該老師的所有教材
+      // 1. 獲取該老師的所有教材（若有 courseId 則只取該課程的教材）
+      const whereCondition = input.courseId
+        ? and(eq(teacherMaterials.lectureTeacherId, input.teacherId), eq(teacherMaterials.courseId, input.courseId))
+        : eq(teacherMaterials.lectureTeacherId, input.teacherId);
       const materialsRaw = await db
         .select()
         .from(teacherMaterials)
-        .where(eq(teacherMaterials.lectureTeacherId, input.teacherId));
+        .where(whereCondition);
 
       // 依 sortOrder 排序：有設定的排序編號優先，再依標題自然排序
       const chineseNums: Record<string, number> = {
