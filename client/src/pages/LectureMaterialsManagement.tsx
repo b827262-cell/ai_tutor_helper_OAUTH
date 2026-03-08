@@ -1746,7 +1746,7 @@ function CoursesTab() {
         <DialogContent className="max-w-2xl max-h-[85vh] flex flex-col">
           <DialogHeader>
             <DialogTitle>分配講義 — {selectedCourse?.name}</DialogTitle>
-            <DialogDescription>勾選要加入此課程的講義，可另設定是否開放給學生</DialogDescription>
+            <DialogDescription>勾選要加入此課程的講義，勾選後學生即可在教材 QA 學習專區看到</DialogDescription>
           </DialogHeader>
           {!courseMatData ? (
             <div className="py-4 text-center text-muted-foreground">載入中...</div>
@@ -1783,7 +1783,6 @@ function CoursesTab() {
                   />
                   <span className="flex-1">全選（已勾選 {selectedMaterialIds.length} / {courseMatData.materials.length} 筆）</span>
                   <span className="w-20 text-center">分配到課程</span>
-                  <span className="w-20 text-center">開放給學生</span>
                 </div>
                 {/* 講義列表 */}
                 <div className="overflow-y-auto max-h-80 space-y-1">
@@ -1800,20 +1799,10 @@ function CoursesTab() {
                         <div className="w-20 flex justify-center">
                           <Checkbox
                             checked={isSelected}
-                            onCheckedChange={() => {
-                              toggleMaterial(m.id);
-                              if (isSelected && isRel) toggleReleased(m.id); // 取消分配時一併取消開放
-                            }}
+                            onCheckedChange={() => toggleMaterial(m.id)}
                           />
                         </div>
-                        {/* 開放給學生勾選框（必須先分配才能開放） */}
-                        <div className="w-20 flex justify-center">
-                          <Checkbox
-                            checked={isSelected && isRel}
-                            disabled={!isSelected}
-                            onCheckedChange={() => isSelected && toggleReleased(m.id)}
-                          />
-                        </div>
+
                       </div>
                     );
                   })}
@@ -1831,9 +1820,9 @@ function CoursesTab() {
               onClick={() => assignMutation.mutate({
                 courseId: selectedCourse?.id,
                 materialIds: selectedMaterialIds,
-                releasedIds: releasedMaterialIds,
+                releasedIds: selectedMaterialIds, // 分配即開放
               })}>
-              {assignMutation.isPending ? '儲存中...' : `儲存（已分配 ${selectedMaterialIds.length} 筆，已開放 ${releasedMaterialIds.filter(id => selectedMaterialIds.includes(id)).length} 筆）`}
+              {assignMutation.isPending ? '儲存中...' : `儲存（已分配 ${selectedMaterialIds.length} 筆）`}
             </Button>
           </DialogFooter>
         </DialogContent>

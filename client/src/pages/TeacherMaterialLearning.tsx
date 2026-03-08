@@ -6,7 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import { BookOpen, GraduationCap, ArrowRight, Loader2, Search, Clock, ChevronRight, Lock, BookMarked, Coins } from "lucide-react";
+import { BookOpen, GraduationCap, ArrowRight, Loader2, Search, Clock, ChevronRight, Lock, BookMarked, Coins, Gift, Star, Users } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 
 export default function TeacherMaterialLearning() {
@@ -15,6 +15,7 @@ export default function TeacherMaterialLearning() {
   const [searchKeyword, setSearchKeyword] = useState("");
   const [unlockDialog, setUnlockDialog] = useState<{ courseId: number; teacherId: number; courseName: string; pointCost: number } | null>(null);
   const [outlineDialog, setOutlineDialog] = useState<{ courseId: number } | null>(null);
+  const [activeSection, setActiveSection] = useState<'all' | 'free' | 'paid' | 'class'>('all');
   const utils = trpc.useUtils();
 
   // 取得學生已購課的課程清單
@@ -43,17 +44,26 @@ export default function TeacherMaterialLearning() {
     },
   });
 
+  // 分區計算
+  const allCourses = myEnrollments ?? [];
+  const freeCourses = allCourses.filter(c => (c.pointCost ?? 0) === 0);
+  const paidCourses = allCourses.filter(c => (c.pointCost ?? 0) > 0 && (c.pointCost ?? 0) <= 50);
+  const classCourses = allCourses.filter(c => (c.pointCost ?? 0) > 50);
+
   // 篩選課程
   const filteredCourses = useMemo(() => {
-    if (!myEnrollments) return [];
-    if (!searchKeyword.trim()) return myEnrollments;
+    let base = allCourses;
+    if (activeSection === 'free') base = freeCourses;
+    else if (activeSection === 'paid') base = paidCourses;
+    else if (activeSection === 'class') base = classCourses;
+    if (!searchKeyword.trim()) return base;
     const keyword = searchKeyword.toLowerCase();
-    return myEnrollments.filter(c =>
+    return base.filter(c =>
       c.courseName.toLowerCase().includes(keyword) ||
       c.teacherName?.toLowerCase().includes(keyword) ||
       c.subjectName?.toLowerCase().includes(keyword)
     );
-  }, [myEnrollments, searchKeyword]);
+  }, [myEnrollments, searchKeyword, activeSection]);
 
   const handleEnterCourse = (course: any) => {
     const { courseId, lectureTeacherId: teacherId, courseName, pointCost, isUnlocked } = course;
@@ -83,7 +93,7 @@ export default function TeacherMaterialLearning() {
           教材學習專區
         </h1>
         <p className="text-muted-foreground">
-          選擇已購課的課程，開始對話式學習之旅
+          選擇課程，開始教材 QA 學習之旅
         </p>
       </div>
 
@@ -118,15 +128,36 @@ export default function TeacherMaterialLearning() {
         </div>
       )}
 
+      {/* 分區卡片 */}
+      <div className="grid grid-cols-3 gap-4 mb-6">
+        {[
+          { key: 'free' as const, label: '免費', desc: '免費課程，無需點數', icon: <Gift className="w-7 h-7 text-green-500" />, count: freeCourses.length, active: 'border-green-500 bg-green-50', hover: 'hover:border-green-300', countColor: 'text-green-600' },
+          { key: 'paid' as const, label: '付費', desc: '精選課程，需要點數', icon: <Star className="w-7 h-7 text-amber-500" />, count: paidCourses.length, active: 'border-amber-500 bg-amber-50', hover: 'hover:border-amber-300', countColor: 'text-amber-600' },
+          { key: 'class' as const, label: '班內生專用', desc: '僅限班內學員', icon: <Users className="w-7 h-7 text-blue-500" />, count: classCourses.length, active: 'border-blue-500 bg-blue-50', hover: 'hover:border-blue-300', countColor: 'text-blue-600' },
+        ].map(sec => (
+          <div
+            key={sec.key}
+            className={`border-2 rounded-xl p-4 cursor-pointer transition-all ${activeSection === sec.key ? sec.active : `border-border ${sec.hover}`}`}
+            onClick={() => setActiveSection(activeSection === sec.key ? 'all' : sec.key)}
+          >
+            <div className="flex items-center gap-2 mb-1">
+              {sec.icon}
+              <span className="font-semibold text-sm">{sec.label}</span>
+            </div>
+            <p className="text-xs text-muted-foreground mb-1">{sec.desc}</p>
+            <p className={`text-sm font-bold ${sec.countColor}`}>{sec.count} 門課程</p>
+          </div>
+        ))}
+      </div>
       {/* 已購課課程清單 */}
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <BookMarked className="h-5 w-5 text-blue-600" />
-            我的課程
+            教材 QA 學習
           </CardTitle>
           <CardDescription>
-            以下是您已購課的課程，點擊即可進入學習
+            以下是已開放的課程，點擊可預覽大綱並進入教材 QA 學習
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -153,11 +184,11 @@ export default function TeacherMaterialLearning() {
             <div className="text-center py-12">
               <Lock className="h-12 w-12 text-gray-300 mx-auto mb-4" />
               <p className="text-lg font-medium text-gray-500">
-                {myEnrollments?.length === 0 ? '尚未購課' : '找不到符合的課程'}
+                {myEnrollments?.length === 0 ? '目前尚無開放課程，請稍後再來' : '找不到符合的課程'}
               </p>
               <p className="text-sm text-muted-foreground mt-2">
                 {myEnrollments?.length === 0
-                  ? '請聯繫管理員開通課程權限'
+                  ? '管理員開放課程後即可在此查看'
                   : '請嘗試其他搜尋關鍵字'}
               </p>
             </div>
@@ -258,11 +289,7 @@ export default function TeacherMaterialLearning() {
                 <div key={m.id} className="flex items-center gap-3 p-2 rounded-lg hover:bg-gray-50">
                   <span className="text-xs font-mono text-gray-400 w-6 text-right flex-shrink-0">{idx + 1}</span>
                   <span className="text-sm text-gray-800">{m.title}</span>
-                  {m.isReleased ? (
-                    <Badge variant="outline" className="ml-auto text-xs text-green-600 border-green-300 flex-shrink-0">已開放</Badge>
-                  ) : (
-                    <Badge variant="outline" className="ml-auto text-xs text-gray-400 flex-shrink-0">即將開放</Badge>
-                  )}
+
                 </div>
               ))}
             </div>
