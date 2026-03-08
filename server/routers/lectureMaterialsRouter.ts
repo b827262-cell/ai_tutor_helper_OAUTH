@@ -3035,7 +3035,7 @@ export const transcriptCorrectionRouter = router({
         sql`UPDATE transcript_correction_requests SET status='approved', reviewed_by=${ctx.user.id}, reviewed_at=NOW(), review_note=${input.reviewNote || null} WHERE id = ${input.requestId}`
       );
       // 審核通過後贈送送審學生 1 點積分
-      await grantPointForCorrection(db, req.user_id);
+      await grantPointForCorrection(db, req.user_id, '教材字幕校正審核通過贈點', 'subtitle_correction', input.requestId);
       return { success: true };
     }),
 
@@ -3081,6 +3081,8 @@ export const transcriptCorrectionRouter = router({
           await db.execute(
             sql`UPDATE transcript_correction_requests SET status='approved', reviewed_by=${ctx.user.id}, reviewed_at=NOW(), review_note=${input.reviewNote || null} WHERE id = ${requestId}`
           );
+          // 批次審核通過後贈送送審學生 1 點
+          await grantPointForCorrection(db, req.user_id, '教材字幕校正審核通過贈點', 'subtitle_correction', requestId);
           successCount++;
         } catch (e) {
           console.error(`批次審核通過失敗 requestId=${requestId}`, e);
@@ -3191,17 +3193,35 @@ export const transcriptCorrectionRouter = router({
     }),
 });
 
-// 輔助函數：審核通過後贈送送審學生 1 點積分
-async function grantPointForCorrection(db: any, userId: number): Promise<void> {
+// 輔助函數：審核通過後贈送送審學生 1 點積分（並寫入 log）
+async function grantPointForCorrection(
+  db: any,
+  userId: number,
+  reason: string = '字幕校正審核通過贈點',
+  refType: string = 'subtitle_correction',
+  refId?: number
+): Promise<void> {
   try {
-    const updateResult = await db.execute(
-      sql`UPDATE user_points SET points = points + 1, updated_at = NOW() WHERE user_id = ${userId}`
+    // UPSERT user_points
+    await db.execute(
+      sql`INSERT INTO user_points (user_id, points, created_at, updated_at) VALUES (${userId}, 1, NOW(), NOW())
+          ON DUPLICATE KEY UPDATE points = points + 1, updated_at = NOW()`
     );
-    const affectedRows = (updateResult[0] as any)?.affectedRows ?? 0;
-    if (affectedRows === 0) {
+    // 取得更新後的餘額
+    const balRows = await db.execute(
+      sql`SELECT points FROM user_points WHERE user_id = ${userId} LIMIT 1`
+    );
+    const balance = (balRows[0] as any[])?.[0]?.points ?? 1;
+    // 寫入明細 log
+    if (refId !== undefined) {
       await db.execute(
-        sql`INSERT INTO user_points (user_id, points, created_at, updated_at) VALUES (${userId}, 1, NOW(), NOW())
-            ON DUPLICATE KEY UPDATE points = points + 1, updated_at = NOW()`
+        sql`INSERT INTO user_points_log (user_id, delta, balance, reason, ref_type, ref_id, created_at)
+            VALUES (${userId}, 1, ${balance}, ${reason}, ${refType}, ${refId}, NOW())`
+      );
+    } else {
+      await db.execute(
+        sql`INSERT INTO user_points_log (user_id, delta, balance, reason, ref_type, created_at)
+            VALUES (${userId}, 1, ${balance}, ${reason}, ${refType}, NOW())`
       );
     }
   } catch (e) {

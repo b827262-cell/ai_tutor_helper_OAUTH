@@ -493,3 +493,13 @@
 
 - [x] 後端：教材字幕審核通過（adminApproveCorrection）時，自動贈送送審學生 1 點積分
 - [x] 後端：試聽館字幕審核通過（adminApproveSubtitle）時，自動贈送送審學生 1 點積分
+
+## 批次審核贈點 + 積分明細記錄（2026-03-08）
+
+- [x] 資料庫：建立 user_points_log 資料表（userId, delta, reason, createdAt）
+- [x] 後端：重構 grantPointForCorrection 函數，同時寫入 user_points_log
+- [x] 後端：試聽館批次審核（adminBatchApproveSubtitle）補上贈點邏輯
+- [x] 後端：教材批次審核（adminBatchApprove）補上贈點邏輯
+- [x] 後端：新增 getMyPointsLog / getUserPointsLog API
+- [x] 前端：在 CreditsHistory.tsx 加入「積分明細」分頁，顯示每筆異動（時間、原因、增減點數、累計點數）
+- [x] 前端：貢獻積分卡片顯示累計積分，並附加分頁功能

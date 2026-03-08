@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { router, protectedProcedure, adminProcedure } from "../_core/trpc";
 import * as db from "../db";
+import { getDb } from "../db";
+import { sql } from "drizzle-orm";
 
 /**
  * 點數管理 Router
@@ -100,5 +102,80 @@ export const pointsRouter = router({
     .query(async ({ input }) => {
       const transactions = await db.getPointTransactions(input.userId, input.limit);
       return transactions;
+    }),
+
+  /**
+   * 獲取當前用戶的積分明細記錄（來自 user_points_log）
+   */
+  getMyPointsLog: protectedProcedure
+    .input(
+      z.object({
+        limit: z.number().min(1).max(100).optional().default(50),
+        offset: z.number().min(0).optional().default(0),
+      }).optional()
+    )
+    .query(async ({ ctx, input }) => {
+      const drizzleDb = await getDb();
+      if (!drizzleDb) return { logs: [], total: 0 };
+      const limit = input?.limit ?? 50;
+      const offset = input?.offset ?? 0;
+      const rows = await drizzleDb.execute(
+        sql`SELECT id, delta, balance, reason, ref_type, ref_id, created_at
+            FROM user_points_log
+            WHERE user_id = ${ctx.user.id}
+            ORDER BY created_at DESC
+            LIMIT ${limit} OFFSET ${offset}`
+      );
+      const countRows = await drizzleDb.execute(
+        sql`SELECT COUNT(*) as total FROM user_points_log WHERE user_id = ${ctx.user.id}`
+      );
+      const total = Number((countRows[0] as any[])?.[0]?.total ?? 0);
+      const logs = (rows[0] as any[]).map((r: any) => ({
+        id: r.id,
+        delta: r.delta,
+        balance: r.balance,
+        reason: r.reason,
+        refType: r.ref_type,
+        refId: r.ref_id,
+        createdAt: r.created_at,
+      }));
+      return { logs, total };
+    }),
+
+  /**
+   * 管理者：查詢指定用戶的積分明細記錄
+   */
+  getUserPointsLog: adminProcedure
+    .input(
+      z.object({
+        userId: z.number(),
+        limit: z.number().min(1).max(100).optional().default(50),
+        offset: z.number().min(0).optional().default(0),
+      })
+    )
+    .query(async ({ input }) => {
+      const drizzleDb = await getDb();
+      if (!drizzleDb) return { logs: [], total: 0 };
+      const rows = await drizzleDb.execute(
+        sql`SELECT id, delta, balance, reason, ref_type, ref_id, created_at
+            FROM user_points_log
+            WHERE user_id = ${input.userId}
+            ORDER BY created_at DESC
+            LIMIT ${input.limit} OFFSET ${input.offset}`
+      );
+      const countRows = await drizzleDb.execute(
+        sql`SELECT COUNT(*) as total FROM user_points_log WHERE user_id = ${input.userId}`
+      );
+      const total = Number((countRows[0] as any[])?.[0]?.total ?? 0);
+      const logs = (rows[0] as any[]).map((r: any) => ({
+        id: r.id,
+        delta: r.delta,
+        balance: r.balance,
+        reason: r.reason,
+        refType: r.ref_type,
+        refId: r.ref_id,
+        createdAt: r.created_at,
+      }));
+      return { logs, total };
     }),
 });

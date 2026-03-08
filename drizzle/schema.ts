@@ -1994,3 +1994,22 @@ export const auditoryWatchProgress = mysqlTable("auditory_watch_progress", {
 ]);
 export type AuditoryWatchProgress = typeof auditoryWatchProgress.$inferSelect;
 export type InsertAuditoryWatchProgress = typeof auditoryWatchProgress.$inferInsert;
+
+// 積分明細記錄（每次積分異動的原因和金額）
+export const userPointsLog = mysqlTable("user_points_log", {
+  id: int().autoincrement().primaryKey(),
+  userId: int("user_id").notNull(),
+  delta: int().notNull(), // 積分異動量，正數為增加，負數為扣除
+  balance: int().default(0).notNull(), // 異動後餘額
+  reason: varchar("reason", { length: 200 }).notNull(), // 異動原因說明
+  refType: varchar("ref_type", { length: 50 }), // 關聯類型，如 subtitle_correction、ai_usage 等
+  refId: int("ref_id"), // 關聯記錄 ID
+  createdAt: timestamp("created_at", { mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
+},
+(table) => [
+  index("upl_userId_idx").on(table.userId),
+  index("upl_createdAt_idx").on(table.createdAt),
+  index("upl_refType_idx").on(table.refType),
+]);
+export type UserPointsLog = typeof userPointsLog.$inferSelect;
+export type InsertUserPointsLog = typeof userPointsLog.$inferInsert;
