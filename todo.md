@@ -511,3 +511,7 @@
 ## Bug 修復（2026-03-08 #2）
 
 - [x] 修復教材學習專區 transcript_text 查詢錯誤（adminOverwriteLine 欄位名錯誤，transcript_text 改為正確的 transcript）
+
+## 功能新增（2026-03-08 #5）
+
+- [ ] 教材學習專區左側面板比例記憶（localStorage 儲存上次選擇的比例，下次進入自動恢復）
