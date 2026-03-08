@@ -832,6 +832,20 @@ export const lawQuizMistakes = mysqlTable("law_quiz_mistakes", {
 	index("createdAt_idx").on(table.createdAt),
 ]);
 
+export const lawLearningHistory = mysqlTable("law_learning_history", {
+	id: int().autoincrement().notNull(),
+	userId: int().notNull(),
+	lawName: varchar({ length: 100 }).notNull(),
+	conversationData: json(),
+	queryCount: int().default(0).notNull(),
+	totalTime: int().default(0).notNull(),
+	createdAt: timestamp({ mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
+	updatedAt: timestamp({ mode: 'string' }).defaultNow().onUpdateNow().notNull(),
+},
+(table) => [
+	index("userId_lawName_idx").on(table.userId, table.lawName),
+]);
+
 export const learningConversations = mysqlTable("learning_conversations", {
 	id: int().autoincrement().notNull(),
 	materialId: int().notNull(),

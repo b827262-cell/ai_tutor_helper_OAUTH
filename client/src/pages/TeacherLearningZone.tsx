@@ -1115,12 +1115,11 @@ export default function TeacherLearningZone() {
                 >🎓 AI摘要</button>
               </div>
               <div className="flex items-center gap-1">
-                {leftTabIndex === 0 && (
-                  <Button
+                <Button
                     variant="ghost"
                     size="sm"
                     className={`flex items-center gap-1 text-xs ${showSavedAnswers ? 'text-yellow-600' : 'text-gray-500'}`}
-                    onClick={() => setShowSavedAnswers(!showSavedAnswers)}
+                    onClick={() => { setLeftTabIndex(0); setShowSavedAnswers(true); }}
                   >
                     <Bookmark className="h-4 w-4" />
                     收藏
@@ -1130,7 +1129,6 @@ export default function TeacherLearningZone() {
                       </span>
                     )}
                   </Button>
-                )}
                 <Button
                   variant="ghost"
                   size="sm"
@@ -1142,9 +1140,11 @@ export default function TeacherLearningZone() {
                 </Button>
               </div>
             </div>
-            <p className="text-xs text-muted-foreground mt-1">
-              {showSavedAnswers ? "點擊問題重新查看收藏的回答" : "點擊問題快速獲得答案"}
-            </p>
+            {leftTabIndex === 0 && (
+              <p className="text-xs text-muted-foreground mt-1">
+                {showSavedAnswers ? "點擊問題重新查看收藏的回答" : "點擊問題快速獲得答案"}
+              </p>
+            )}
           </div>
 
           {leftTabIndex === 0 && showSavedAnswers && (
