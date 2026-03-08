@@ -122,6 +122,7 @@ export const learningMaterialsRouter = router({
         category: z.string().optional(),
         isPublic: z.boolean().optional(),
         subjectName: z.string().max(100).optional().nullable(),
+        pointCost: z.number().min(0).max(9999).optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {

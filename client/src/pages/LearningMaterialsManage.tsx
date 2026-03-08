@@ -40,6 +40,7 @@ export default function LearningMaterialsManage() {
     isPublic: true,
     subjectName: "",
     fileUrl: "",
+    pointCost: 0,
   });
   const [isPdfPreviewOpen, setIsPdfPreviewOpen] = useState(false);
 
@@ -210,6 +211,7 @@ export default function LearningMaterialsManage() {
       isPublic: Boolean(material.isPublic),
       subjectName: material.subjectName || "",
       fileUrl: material.fileUrl || "",
+      pointCost: material.pointCost ?? 0,
     });
     setIsPdfPreviewOpen(false);
     setIsEditDialogOpen(true);
@@ -243,6 +245,7 @@ export default function LearningMaterialsManage() {
       category: editForm.category,
       isPublic: editForm.isPublic,
       subjectName: editForm.subjectName || null,
+      pointCost: editForm.pointCost,
     });
   };
 
@@ -589,6 +592,21 @@ export default function LearningMaterialsManage() {
                   <SelectItem value="other">其他</SelectItem>
                 </SelectContent>
               </Select>
+            </div>
+            <div>
+              <label className="text-sm font-medium">付費點數</label>
+              <div className="flex items-center gap-2 mt-1">
+                <Input
+                  type="number"
+                  min={0}
+                  max={9999}
+                  value={editForm.pointCost}
+                  onChange={(e) => setEditForm({ ...editForm, pointCost: parseInt(e.target.value) || 0 })}
+                  className="w-32"
+                />
+                <span className="text-sm text-muted-foreground">點（0 = 免費）</span>
+              </div>
+              <p className="text-xs text-muted-foreground mt-1">學生需消耗此點數才能解鎖查看此資料</p>
             </div>
             <div className="flex items-center gap-2">
               <Checkbox
