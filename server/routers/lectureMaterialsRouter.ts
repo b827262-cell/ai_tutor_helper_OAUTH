@@ -128,10 +128,14 @@ export const lectureCourseRouter = router({
       if (!course) throw new TRPCError({ code: 'NOT_FOUND', message: '課程不存在' });
       if (!course.isPublic) throw new TRPCError({ code: 'FORBIDDEN', message: '此課程尚未開放' });
       const pointCost = course.pointCost ?? 0;
-      // 免費課程直接記錄
+      // 免費課程直接記錄（先檢查是否已有記錄，避免重複插入）
       if (pointCost === 0) {
-        await db.insert(courseAccess).values({ userId: ctx.user.id, courseId: input.courseId, pointsSpent: 0 })
-          .onDuplicateKeyUpdate({ set: { pointsSpent: 0 } });
+        const [existingFree] = await db.select().from(courseAccess)
+          .where(and(eq(courseAccess.userId, ctx.user.id), eq(courseAccess.courseId, input.courseId)))
+          .limit(1);
+        if (!existingFree) {
+          await db.insert(courseAccess).values({ userId: ctx.user.id, courseId: input.courseId, pointsSpent: 0 });
+        }
         return { success: true, pointsSpent: 0 };
       }
       // 檢查是否已解鎖
