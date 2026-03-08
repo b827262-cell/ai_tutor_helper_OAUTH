@@ -2117,15 +2117,19 @@ export const auditoryHallRouter = router({
       return { success: true, summaryLength: aiSummary.length };
     }),
 
-  // 試聽館 AI 對話（針對 YouTube 影片主題，帶字幕知識庫）
+  // 試聽館 AI 對話（针對 YouTube 影片主題，帶字幕知識庫）
   chat: publicProcedure
     .input(
       z.object({
         videoUrl: z.string(),
         videoTitle: z.string().optional(),
         message: z.string(),
+        image: z.string().optional(),          // Base64 圖片（貧圖）
         aiSummary: z.string().optional(),      // AI 摘要（從字幕生成）
         transcriptText: z.string().optional(), // 字幕原文
+        sectionId: z.number().optional(),      // 帶入提問框的章節索引（有則為帶入提問框模式）
+        sectionTitle: z.string().optional(),   // 章節標題
+        sectionContent: z.string().optional(), // 章節摘要內容
         conversationHistory: z.array(
           z.object({
             role: z.enum(["user", "assistant"]),
@@ -2135,48 +2139,50 @@ export const auditoryHallRouter = router({
       })
     )
     .mutation(async ({ input }) => {
-      const { message: userMsg, videoTitle, videoUrl } = input;
+      let systemPrompt: string;
+      let userContent: any;
 
-      // ==================== 步驟 1：先查快取 ====================
-      let cacheHit: any = null;
-      try {
-        const { searchSimilarQuestion } = await import('./qaCacheService');
-        cacheHit = await searchSimilarQuestion(
-          userMsg,
-          "general",
-          true, // 搜尋所有類別，跨區域共享
-          undefined,
-          undefined
-        );
-        if (cacheHit) {
-          // 更新命中次數
-          const dbConn = await getDb();
-          if (dbConn) {
-            await dbConn.execute(
-              sql`UPDATE qa_cache SET hit_count = hit_count + 1, updated_at = NOW() WHERE id = ${cacheHit.cacheId}`
-            );
-          }
-          return { response: cacheHit.answer, fromCache: true };
-        }
-      } catch (e) {
-        console.error('[AuditoryHall] Cache search error:', e);
+      if (input.sectionId !== undefined) {
+        // 「帶入提問框」模式：针對特定章節回答
+        const sectionContext = input.sectionContent
+          ? `\n\n【章節內容】\n${input.sectionContent}`
+          : '';
+        systemPrompt = `你是一位專業的課程助教，正在協助學員學習【${input.videoTitle || '課程影片'}】。
+學員選擇了章節「${input.sectionTitle || ''}」進行提問。${sectionContext}
+
+請針對這個章節的內容回答學員的問題。回答要深入深出，幫助學員理解此章節的重點。
+不要重複輸出章節摘要內容，直接回答學員的問題。
+回答時請使用繁體中文，語氣親切專業。`;
+        userContent = input.message;
+      } else if (input.image) {
+        // 「貧圖」模式：直接用 LLM 分析圖片內容
+        systemPrompt = `你是一位專業的課程助教，正在協助學員學習【${input.videoTitle || '課程影片'}】。
+學員貧上了課程截圖，請直接分析圖片中的內容，回答學員的問題。
+不需要重複輸出課程摘要，直接針對圖片內容回答。
+回答時請使用繁體中文，語氣親切專業。`;
+        // 圖片 + 文字組合
+        userContent = [
+          { type: 'image_url', image_url: { url: input.image } },
+          { type: 'text', text: input.message || '請分析這張截圖的內容' },
+        ];
+      } else {
+        // 一般文字提問模式：參考課程內容回答
+        const knowledgeSection = input.aiSummary
+          ? `\n\n【課程摘要知識庫】\n${input.aiSummary.slice(0, 3000)}`
+          : (input.transcriptText ? `\n\n【課程字幕內容】\n${input.transcriptText.slice(0, 3000)}` : '');
+        systemPrompt = `你是一位專業的課程助教，正在協助學員學習以下影片課程：
+影片標題：${input.videoTitle || "（未設定）"}
+影片連結：${input.videoUrl}${knowledgeSection}
+
+請根據這個課程主題回答學員的問題。不要重複輸出摘要內容，直接回答學員的問題。
+回答時請使用繁體中文，語氣親切專業。`;
+        userContent = input.message;
       }
 
-      // ==================== 步驟 2：呼叫 LLM ====================
-      const knowledgeSection = input.aiSummary
-        ? `\n\n【課程摘要知識庫】\n${input.aiSummary.slice(0, 3000)}`
-        : (input.transcriptText ? `\n\n【課程字幕內容】\n${input.transcriptText.slice(0, 3000)}` : '');
-      const systemPrompt = `你是一位專業的課程助教，正在協助學員學習以下影片課程：
-影片標題：${videoTitle || "（未設定）"}
-影片連結：${videoUrl}${knowledgeSection}
-
-請根據這個課程主題回答學員的問題。如果有提供課程摘要或字幕，請優先參考這些內容回答。如果學員問的問題與課程無關，請友善地引導回課程主題。
-回答時請使用繁體中文，語氣親切專業。`;
-
-      const messages = [
+      const messages: any[] = [
         { role: "system" as const, content: systemPrompt },
         ...(input.conversationHistory || []).map(m => ({ role: m.role as "user" | "assistant", content: m.content })),
-        { role: "user" as const, content: userMsg },
+        { role: "user" as const, content: userContent },
       ];
 
       const response = await invokeLLM({ messages });
@@ -2185,15 +2191,15 @@ export const auditoryHallRouter = router({
       // ==================== 步驟 3：儲存到快取 ====================
       // 只快取單輪問答（沒有對話歷史或歷史為空），避免快取帶有上下文的問題
       const historyLen = (input.conversationHistory || []).length;
-      if (reply && userMsg.trim() && historyLen === 0) {
+      if (reply && input.message.trim() && historyLen === 0) {
         try {
           const { saveToCache } = await import('./qaCacheService');
           await saveToCache(
-            userMsg,
+            input.message,
             reply,
             "general",        // 快取類別（通用類）
             "auditoryHall",   // contextType（標記來源為試聽館）
-            videoUrl,         // contextId（影片 URL）
+            input.videoUrl,   // contextId（影片 URL）
             1,                // qualityScore
             undefined,        // userId（公開 procedure，無用戶 ID）
           );

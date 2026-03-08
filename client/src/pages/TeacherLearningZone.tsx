@@ -173,13 +173,13 @@ function SummaryList({
   seekToTime,
   timestampToSeconds,
   setShowVideoPanel,
-  setMessage,
+  onSectionAsk,
 }: {
   summaries: any[];
   seekToTime: (t: number) => void;
   timestampToSeconds: (ts: string) => number;
   setShowVideoPanel: (v: boolean) => void;
-  setMessage: (m: string) => void;
+  onSectionAsk: (sectionId: number, title: string, content: string) => void;
 }) {
   return (
     <div className="space-y-2">
@@ -201,7 +201,9 @@ function SummaryList({
           <div className="mt-2 pt-2 border-t flex justify-end">
             <button
               className="text-xs px-2 py-1 bg-blue-50 hover:bg-blue-100 text-blue-600 rounded border border-blue-200"
-              onClick={() => setMessage(`關於影片 ${s.timestamp} 「${s.title}」：${s.content}`)}
+              onClick={() => {
+                onSectionAsk(i, s.title, s.content);
+              }}
             >帶入提問框</button>
           </div>
         </div>
@@ -243,6 +245,10 @@ export default function TeacherLearningZone() {
   const chatEndRef = useRef<HTMLDivElement>(null);
   // 截圖貼上相關 state
   const [pastedImage, setPastedImage] = useState<string | null>(null);
+  // 帶入提問框的章節資訊 state
+  const [activeSectionId, setActiveSectionId] = useState<number | undefined>(undefined);
+  const [activeSectionTitle, setActiveSectionTitle] = useState<string | undefined>(undefined);
+  const [activeSectionContent, setActiveSectionContent] = useState<string | undefined>(undefined);
   // 影片相關 state
   const [activeVideoMaterialId, setActiveVideoMaterialId] = useState<number | null>(null);
   const [showVideoPanel, setShowVideoPanel] = useState(false);
@@ -900,22 +906,48 @@ export default function TeacherLearningZone() {
     }
   });
 
+  // 帶入提問框：設定章節資訊並填入提問口氣
+  const handleSectionAsk = (sectionId: number, title: string, content: string) => {
+    setActiveSectionId(sectionId);
+    setActiveSectionTitle(title);
+    setActiveSectionContent(content);
+    setMessage(`關於「${title}」，請問`);
+  };
+
   // 核心發送函式（可傳入自訂訊息，不依賴 input state）
   const sendMessage = async (msgText: string, imageData?: string | null) => {
     if (!msgText.trim() && !imageData) return;
     if (!teacherId || chatMutation.isPending) return;
 
     const finalText = msgText.trim() || '請幫我解釋這張截圖的內容';
+    
+    // 帶入提問框模式：將章節內容加入系統 prompt
+    const currentSectionId = activeSectionId;
+    const currentSectionTitle = activeSectionTitle;
+    const currentSectionContent = activeSectionContent;
+    // 發送後清除章節資訊（只用一次）
+    setActiveSectionId(undefined);
+    setActiveSectionTitle(undefined);
+    setActiveSectionContent(undefined);
+    
     setChatHistory((prev) => [
       ...prev,
       { role: "user", content: finalText, image: imageData || undefined }
     ]);
 
+    // 將章節內容嵌入訊息中，讓 AI 能针對該章節回答
+    const messageWithContext = currentSectionContent
+      ? `[章節參考：${currentSectionTitle}]
+${currentSectionContent}
+
+用戶問題：${finalText}`
+      : finalText;
+
     try {
       const response = await chatMutation.mutateAsync({
         teacherId,
         materialIds: selectedMaterialIds.length > 0 ? selectedMaterialIds : undefined,
-        message: finalText,
+        message: messageWithContext,
         image: imageData || undefined,
       });
 
@@ -1293,7 +1325,7 @@ export default function TeacherLearningZone() {
                   <p className="text-xs text-gray-400 mt-1">請到後台講義管理 → 影片管理觸發生成</p>
                 </div>
               ) : (
-                <SummaryList summaries={parsedSummary.summaries} seekToTime={seekToTime} timestampToSeconds={timestampToSeconds} setShowVideoPanel={setShowVideoPanel} setMessage={setMessage} />
+                <SummaryList summaries={parsedSummary.summaries} seekToTime={seekToTime} timestampToSeconds={timestampToSeconds} setShowVideoPanel={setShowVideoPanel} onSectionAsk={handleSectionAsk} />
               )}
             </div>
           )}

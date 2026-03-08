@@ -69,11 +69,11 @@ function timestampToSeconds(ts: string): number {
 function SummaryList({
   summaries,
   seekToTime,
-  setMessage,
+  onSectionAsk,
 }: {
   summaries: Array<{ timestamp: string; title: string; content: string }>;
   seekToTime: (t: number) => void;
-  setMessage: (m: string) => void;
+  onSectionAsk: (sectionId: number, title: string, content: string) => void;
 }) {
   return (
     <div className="space-y-2">
@@ -95,7 +95,7 @@ function SummaryList({
           <div className="mt-2 pt-2 border-t flex justify-end">
             <button
               className="text-xs px-2 py-1 bg-blue-50 hover:bg-blue-100 text-blue-600 rounded border border-blue-200"
-              onClick={() => setMessage(`關於影片 ${s.timestamp} 「${s.title}」：${s.content}`)}
+              onClick={() => onSectionAsk(i, s.title, s.content)}
             >帶入提問框</button>
           </div>
         </div>
@@ -621,6 +621,19 @@ function PlaylistPlayer({
     chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
+  // ---- 帶入提問框的章節資訊 state ----
+  const [activeSectionId, setActiveSectionId] = useState<number | undefined>(undefined);
+  const [activeSectionTitle, setActiveSectionTitle] = useState<string | undefined>(undefined);
+  const [activeSectionContent, setActiveSectionContent] = useState<string | undefined>(undefined);
+
+  // ---- 帶入提問框：設定章節資訊並填入提問口氣 ----
+  const handleSectionAsk = (sectionId: number, title: string, content: string) => {
+    setActiveSectionId(sectionId);
+    setActiveSectionTitle(title);
+    setActiveSectionContent(content);
+    setMessage(`關於「${title}」，請問`);
+  };
+
   // ---- 發送訊息 ----
   const sendMessage = async (customMessage?: string) => {
     const msg = (customMessage || message).trim();
@@ -628,8 +641,15 @@ function PlaylistPlayer({
     if (chatMutation.isPending) return;
 
     const userContent = msg || "[截圖]";
+    // 發送後清除帶入提問框的章節資訊（只用一次）
+    const currentSectionId = activeSectionId;
+    const currentSectionTitle = activeSectionTitle;
+    const currentSectionContent = activeSectionContent;
     setMessage("");
     setPastedImage(null);
+    setActiveSectionId(undefined);
+    setActiveSectionTitle(undefined);
+    setActiveSectionContent(undefined);
 
     const userMsg: Message = { role: "user", content: userContent };
     const currentMessages = [...messages, userMsg];
@@ -640,8 +660,12 @@ function PlaylistPlayer({
         videoUrl: videoUrl || "https://www.youtube.com",
         videoTitle: playlist.title || "課程影片",
         message: userContent,
-        aiSummary: aiSummaryRaw || undefined,
-        transcriptText: transcriptText || undefined,
+        image: pastedImage || undefined,         // 貧圖模式
+        aiSummary: currentSectionId !== undefined ? undefined : (aiSummaryRaw || undefined), // 帶入提問框模式不傳 aiSummary
+        transcriptText: currentSectionId !== undefined ? undefined : (transcriptText || undefined),
+        sectionId: currentSectionId,
+        sectionTitle: currentSectionTitle,
+        sectionContent: currentSectionContent,
         conversationHistory: messages.map(m => ({ role: m.role, content: m.content })),
       });
       setMessages(prev => [...prev, { role: "assistant", content: result.response }]);
@@ -711,7 +735,7 @@ function PlaylistPlayer({
               <SummaryList
                 summaries={summaryItems}
                 seekToTime={seekToTime}
-                setMessage={setMessage}
+                onSectionAsk={handleSectionAsk}
               />
             )}
           </div>
