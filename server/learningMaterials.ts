@@ -1169,15 +1169,15 @@ export const learningMaterialsRouter = router({
         .limit(1);
       if (existing) return { success: true, pointsSpent: 0, alreadyUnlocked: true };
 
-      // 檢查點數是否足夠
-      const userRows = await db.execute(sql`SELECT points FROM user_points WHERE user_id = ${ctx.user.id} LIMIT 1`);
-      const userPoints = (userRows as any[])[0]?.points ?? 0;
+      // 檢查點數是否足夠（查 users 資料表的 AI 點數）
+      const creditsDetail = await dbHelpers.getUserCreditsDetail(ctx.user.id);
+      const userPoints = creditsDetail.totalCredits;
       if (userPoints < pointCost) throw new TRPCError({ code: 'BAD_REQUEST', message: `點數不足，需要 ${pointCost} 點，目前有 ${userPoints} 點` });
 
-      // 扣點
-      await db.execute(sql`UPDATE user_points SET points = points - ${pointCost} WHERE user_id = ${ctx.user.id}`);
+      // 扣點（使用正確的 AI 點數扣除函數）
       const desc = `學習資料解鎖：${material.title}`;
-      await db.execute(sql`INSERT INTO point_transactions (user_id, amount, type, description, created_at) VALUES (${ctx.user.id}, ${-pointCost}, 'spend', ${desc}, NOW())`);
+      const deducted = await dbHelpers.deductUserCredits(ctx.user.id, pointCost, 'ai_analysis', desc);
+      if (!deducted) throw new TRPCError({ code: 'BAD_REQUEST', message: `點數不足，需要 ${pointCost} 點` });
 
       // 記錄解鎖
       await db.insert(materialAccess).values({ userId: ctx.user.id, materialId: input.materialId, pointsSpent: pointCost });
