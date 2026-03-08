@@ -179,7 +179,7 @@ export default function AdminFeatureToggles() {
     setExcludeMutation.mutate({ enabled });
   };
 
-  const subFeatures = ["practice_system", "learning_materials", "essay_grading", "smart_classroom", "law_book", "material_qa"];
+  const subFeatures = ["practice_system", "learning_materials", "essay_grading", "smart_classroom", "law_book", "material_qa", "auditory_hall"];
 
   if (isLoading) {
     return (
@@ -317,7 +317,7 @@ export default function AdminFeatureToggles() {
       {/* 六大功能區開關 */}
       <Card>
         <CardHeader className="pb-2">
-          <CardTitle className="text-base text-muted-foreground font-medium">智能專區內六大功能</CardTitle>
+          <CardTitle className="text-base text-muted-foreground font-medium">智能專區內七大功能</CardTitle>
           <CardDescription className="text-xs">
             各功能可單獨控制。外部關閉 = 學生看不到；內部開啟 = 管理員仍可進入測試。
           </CardDescription>
