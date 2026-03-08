@@ -50,8 +50,12 @@ export default function TeacherMaterialLearning() {
   }, [myEnrollments, searchKeyword]);
 
   const handleEnterCourse = (course: any) => {
-    const { courseId, lectureTeacherId: teacherId, courseName, pointCost } = course;
-    // 免費課程或已解鎖（pointCost===0 表示免費，已在 getMyEnrollments 記錄解鎖後才展示）
+    const { courseId, lectureTeacherId: teacherId, courseName, pointCost, isUnlocked } = course;
+    // 已解鎖或免費課程：直接進入（免費課程也先記錄一次）
+    if (isUnlocked) {
+      setLocation(`/teacher-learning-zone/${teacherId}?courseId=${courseId}`);
+      return;
+    }
     if (!pointCost || pointCost === 0) {
       // 免費課程：自動解鎖並進入
       unlockMutation.mutate({ courseId });
@@ -181,7 +185,11 @@ export default function TeacherMaterialLearning() {
                         {course.subjectName}
                       </Badge>
                     )}
-                    {(course.pointCost ?? 0) > 0 ? (
+                    {course.isUnlocked ? (
+                      <Badge variant="outline" className="text-xs text-green-700 border-green-400 bg-green-50">
+                        ✅ 已解鎖
+                      </Badge>
+                    ) : (course.pointCost ?? 0) > 0 ? (
                       <Badge variant="outline" className="text-xs text-orange-600 border-orange-300 bg-orange-50">
                         💰 {course.pointCost} 點解鎖
                       </Badge>

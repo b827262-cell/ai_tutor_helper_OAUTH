@@ -289,15 +289,19 @@ export const lectureCourseRouter = router({
         }));
       }
 
-      // 正常模式：只回傳已購課且已開放的課程
+      // 正常模式：回傳所有 is_public=1 的課程，並標記學生是否已解鎖
       const rows = await db.execute(sql`
-        SELECT ce.course_id, lc.name as course_name, lc.description, lc.lecture_teacher_id, lc.subject_id,
-               lt.name as teacher_name, s.name as subject_name, lc.point_cost
-        FROM course_enrollments ce
-        JOIN lecture_courses lc ON lc.id = ce.course_id
+        SELECT lc.id as course_id, lc.name as course_name, lc.description, lc.lecture_teacher_id, lc.subject_id,
+               lt.name as teacher_name, s.name as subject_name, lc.point_cost,
+               CASE WHEN (
+                 lc.point_cost = 0
+                 OR EXISTS (SELECT 1 FROM course_access ca WHERE ca.user_id = ${ctx.user.id} AND ca.course_id = lc.id)
+                 OR EXISTS (SELECT 1 FROM course_enrollments ce WHERE ce.user_id = ${ctx.user.id} AND ce.course_id = lc.id AND ce.is_active = 1)
+               ) THEN 1 ELSE 0 END as is_unlocked
+        FROM lecture_courses lc
         LEFT JOIN lecture_teachers lt ON lt.id = lc.lecture_teacher_id
         LEFT JOIN subjects s ON s.id = lc.subject_id
-        WHERE ce.user_id = ${ctx.user.id} AND ce.is_active = 1 AND lc.is_active = 1 AND lc.is_public = 1
+        WHERE lc.is_active = 1 AND lc.is_public = 1
         ORDER BY lc.sort_order ASC, lc.created_at ASC
       `);
       return (rows[0] as any[]).map((r: any) => ({
@@ -309,6 +313,7 @@ export const lectureCourseRouter = router({
         teacherName: r.teacher_name,
         subjectName: r.subject_name,
         pointCost: r.point_cost ?? 0,
+        isUnlocked: r.is_unlocked === 1,
       }));
     }),
 
