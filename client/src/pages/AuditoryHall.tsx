@@ -518,7 +518,7 @@ function PlaylistPlayer({
   const currentSubtitleIndex = currentSubtitleIndexState;
 
   return (
-    <div className="flex" style={{ height: "calc(100vh - 64px)", overflow: "hidden" }}>
+    <div className="flex" style={{ position: 'sticky', top: 0, height: '100vh', overflow: 'hidden' }}>
 
       {/* ===== 左側：固定寬度 AI 摘要欄 ===== */}
       {sidebarCollapsed ? (
@@ -825,56 +825,8 @@ function PlaylistPlayer({
             )}
           </div>
 
-          {/* 對話記錄（可滚動，占滿剩餘空間） */}
-          <ScrollArea className="flex-1 p-4">
-            {messages.length === 0 ? (
-              <div className="flex items-center justify-center h-full text-center py-12">
-                <div>
-                  <MessageSquare className="w-10 h-10 mx-auto text-gray-200 mb-2" />
-                  <p className="text-sm text-gray-400">還沒有對話記錄</p>
-                  <p className="text-xs text-gray-400 mt-1">有任何問題都可以問 AI 助教 😊</p>
-
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-4">
-                {messages.map((msg, index) => (
-                  <div key={index} className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}>
-                    <div className={`max-w-[85%] ${msg.role === "assistant" ? "w-full" : ""}`}>
-                      <div className={`rounded-lg px-4 py-3 ${msg.role === "user" ? "bg-blue-600 text-white" : "bg-gray-100 text-gray-900"}`}>
-                        {msg.role === "assistant" ? (
-                          <MarkdownRenderer>{msg.content}</MarkdownRenderer>
-                        ) : (
-                          <p className="text-sm whitespace-pre-wrap">{msg.content}</p>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                ))}
-                {/* AI 思考動畫 */}
-                {chatMutation.isPending && (
-                  <div className="flex justify-start">
-                    <div className="flex items-center gap-3 bg-gray-100 rounded-2xl px-5 py-3.5 shadow-sm">
-                      <div className="flex items-center gap-1.5">
-                        {[0, 200, 400].map((delay) => (
-                          <span
-                            key={delay}
-                            className="block w-2.5 h-2.5 rounded-full bg-blue-500"
-                            style={{ animation: "thinkingBounce 1.2s ease-in-out infinite", animationDelay: `${delay}ms` }}
-                          />
-                        ))}
-                      </div>
-                      <span className="text-sm text-gray-500 font-medium">AI 思考中…</span>
-                    </div>
-                  </div>
-                )}
-                <div ref={chatEndRef} />
-              </div>
-            )}
-          </ScrollArea>
-
-          {/* 輸入區（固定在底部） */}
-          <div className="border-t-2 border-blue-200 p-3 bg-blue-50 space-y-2 flex-shrink-0">
+          {/* 輸入區（固定在上方，與教材一致） */}
+          <div className="border-b-2 border-blue-200 p-3 bg-blue-50 space-y-2 flex-shrink-0">
             {/* 快捷按鈕 */}
             <div className="grid grid-cols-4 gap-1.5">
               {(() => {
@@ -938,6 +890,53 @@ function PlaylistPlayer({
             </div>
             <p className="text-xs text-blue-500 font-medium">📸 可截圖影片板書後貼上（Ctrl+V）直接提問！</p>
           </div>
+
+          {/* 對話記錄（可滾動，占滿剩餘空間） */}
+          <ScrollArea className="flex-1 p-4" style={{ minHeight: '200px' }}>
+            {messages.length === 0 ? (
+              <div className="flex items-center justify-center h-full text-center py-12">
+                <div>
+                  <MessageSquare className="w-10 h-10 mx-auto text-gray-200 mb-2" />
+                  <p className="text-sm text-gray-400">還沒有對話記錄</p>
+                  <p className="text-xs text-gray-400 mt-1">有任何問題都可以問 AI 助教 😊</p>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {messages.map((msg, index) => (
+                  <div key={index} className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}>
+                    <div className={`max-w-[85%] ${msg.role === "assistant" ? "w-full" : ""}`}>
+                      <div className={`rounded-lg px-4 py-3 ${msg.role === "user" ? "bg-blue-600 text-white" : "bg-gray-100 text-gray-900"}`}>
+                        {msg.role === "assistant" ? (
+                          <MarkdownRenderer>{msg.content}</MarkdownRenderer>
+                        ) : (
+                          <p className="text-sm whitespace-pre-wrap">{msg.content}</p>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+                {/* AI 思考動畫 */}
+                {chatMutation.isPending && (
+                  <div className="flex justify-start">
+                    <div className="flex items-center gap-3 bg-gray-100 rounded-2xl px-5 py-3.5 shadow-sm">
+                      <div className="flex items-center gap-1.5">
+                        {[0, 200, 400].map((delay) => (
+                          <span
+                            key={delay}
+                            className="block w-2.5 h-2.5 rounded-full bg-blue-500"
+                            style={{ animation: "thinkingBounce 1.2s ease-in-out infinite", animationDelay: `${delay}ms` }}
+                          />
+                        ))}
+                      </div>
+                      <span className="text-sm text-gray-500 font-medium">AI 思考中…</span>
+                    </div>
+                  </div>
+                )}
+                <div ref={chatEndRef} />
+              </div>
+            )}
+          </ScrollArea>
         </div>
       </div>
     </div>
