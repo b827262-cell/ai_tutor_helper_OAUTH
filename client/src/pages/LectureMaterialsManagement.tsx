@@ -438,6 +438,19 @@ function MaterialsTab() {
   });
   const [uploadTeacherSearch, setUploadTeacherSearch] = useState(''); // 批次上傳老師搜尋
   const [uploadSubjectSearch, setUploadSubjectSearch] = useState(''); // 批次上傳類科搜尋
+  // 搜尋和篩選
+  const [searchText, setSearchText] = useState('');
+  const [filterTeacherId, setFilterTeacherId] = useState<number | 'all'>('all');
+  const [filterSubjectId, setFilterSubjectId] = useState<number | 'all'>('all');
+  // 勾選講義建立課程
+  const [selectedForCourse, setSelectedForCourse] = useState<Set<number>>(new Set());
+  const [isQuickCreateOpen, setIsQuickCreateOpen] = useState(false);
+  const [quickCourseName, setQuickCourseName] = useState('');
+  const [quickCourseDesc, setQuickCourseDesc] = useState('');
+  const [quickCoursePointCost, setQuickCoursePointCost] = useState(0);
+  const [quickCourseAccessMode, setQuickCourseAccessMode] = useState<'public' | 'class_only' | 'private'>('public');
+  const [quickCourseTeacherId, setQuickCourseTeacherId] = useState<number>(0);
+  const [quickCourseSubjectId, setQuickCourseSubjectId] = useState<number>(0);
 
   const { data: materials, refetch } = trpc.teacherMaterials.list.useQuery();
   const { data: teachers } = trpc.lectureTeachers.list.useQuery();
@@ -662,6 +675,56 @@ function MaterialsTab() {
     }
   };
 
+  // 篩選後的講義列表
+  const filteredMaterials = (materials || []).filter((m: any) => {
+    if (searchText && !m.title.toLowerCase().includes(searchText.toLowerCase()) &&
+        !m.teacherName?.toLowerCase().includes(searchText.toLowerCase()) &&
+        !m.subjectName?.toLowerCase().includes(searchText.toLowerCase())) return false;
+    if (filterTeacherId !== 'all' && m.teacherId !== filterTeacherId) return false;
+    if (filterSubjectId !== 'all' && m.subjectId !== filterSubjectId) return false;
+    return true;
+  });
+  const allFilteredSelected = filteredMaterials.length > 0 && filteredMaterials.every((m: any) => selectedForCourse.has(m.id));
+
+  const createCourseMutation = trpc.lectureCourses.create.useMutation({
+    onSuccess: async (result) => {
+      // 建立後自動分配已勾選的講義
+      if (result.id && selectedForCourse.size > 0) {
+        try {
+          await assignMaterialsMutation.mutateAsync({
+            courseId: result.id,
+            materialIds: Array.from(selectedForCourse),
+            releasedIds: [],
+          });
+        } catch (e) {}
+      }
+      toast.success(`課程「${quickCourseName}」建立成功，已分配 ${selectedForCourse.size} 筆講義`);
+      setIsQuickCreateOpen(false);
+      setQuickCourseName('');
+      setQuickCourseDesc('');
+      setQuickCoursePointCost(0);
+      setQuickCourseAccessMode('public');
+      setQuickCourseTeacherId(0);
+      setQuickCourseSubjectId(0);
+      setSelectedForCourse(new Set());
+      refetch();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  const assignMaterialsMutation = trpc.lectureCourses.assignMaterials.useMutation();
+
+  // 快速建立課程：從已勾選講義中推斷預設老師和類科
+  const selectedMaterialsList = (materials || []).filter((m: any) => selectedForCourse.has(m.id));
+  const inferredTeacherId = selectedMaterialsList.length > 0 ? (selectedMaterialsList[0] as any).teacherId : 0;
+  const inferredSubjectId = selectedMaterialsList.length > 0 ? (selectedMaterialsList[0] as any).subjectId : 0;
+  // 快速建立課程的老師類科（使用使用者選擇的，預設從第一筆講義推斷）
+  const effectiveTeacherId = quickCourseTeacherId || inferredTeacherId;
+  const effectiveSubjectId = quickCourseSubjectId || inferredSubjectId;
+  // 快速建立課程時，已選老師的類科列表
+  const quickTeacherSubjects = effectiveTeacherId
+    ? (teachers || []).filter((t: any) => t.id === effectiveTeacherId).flatMap((t: any) => t.subjects || [])
+    : [];
+
   return (
     <Card>
       <CardHeader>
@@ -677,9 +740,64 @@ function MaterialsTab() {
         </div>
       </CardHeader>
       <CardContent>
+        {/* 搜尋和篩選工具列 */}
+        <div className="flex flex-wrap gap-2 mb-4 items-center">
+          <Input
+            placeholder="搜尋標題、老師、類科..."
+            value={searchText}
+            onChange={e => setSearchText(e.target.value)}
+            className="w-56 text-sm"
+          />
+          <select
+            value={filterTeacherId}
+            onChange={e => setFilterTeacherId(e.target.value === 'all' ? 'all' : Number(e.target.value))}
+            className="border rounded px-2 py-1.5 text-sm bg-background"
+          >
+            <option value="all">全部老師</option>
+            {(teachers || []).map((t: any) => (
+              <option key={t.id} value={t.id}>{t.name}</option>
+            ))}
+          </select>
+          <select
+            value={filterSubjectId}
+            onChange={e => setFilterSubjectId(e.target.value === 'all' ? 'all' : Number(e.target.value))}
+            className="border rounded px-2 py-1.5 text-sm bg-background"
+          >
+            <option value="all">全部類科</option>
+            {(subjects || []).map((s: any) => (
+              <option key={s.id} value={s.id}>{s.name}</option>
+            ))}
+          </select>
+          {(searchText || filterTeacherId !== 'all' || filterSubjectId !== 'all') && (
+            <Button variant="ghost" size="sm" onClick={() => { setSearchText(''); setFilterTeacherId('all'); setFilterSubjectId('all'); }}>
+              清除篩選
+            </Button>
+          )}
+          <span className="text-xs text-muted-foreground ml-auto">顯示 {filteredMaterials.length} / {(materials || []).length} 筆</span>
+        </div>
         <Table>
           <TableHeader>
             <TableRow>
+              <TableHead className="w-10">
+                <Checkbox
+                  checked={allFilteredSelected}
+                  onCheckedChange={() => {
+                    if (allFilteredSelected) {
+                      setSelectedForCourse(prev => {
+                        const next = new Set(prev);
+                        filteredMaterials.forEach((m: any) => next.delete(m.id));
+                        return next;
+                      });
+                    } else {
+                      setSelectedForCourse(prev => {
+                        const next = new Set(prev);
+                        filteredMaterials.forEach((m: any) => next.add(m.id));
+                        return next;
+                      });
+                    }
+                  }}
+                />
+              </TableHead>
               <TableHead className="min-w-[200px] w-[30%]">講義標題</TableHead>
               <TableHead>老師</TableHead>
               <TableHead>類科</TableHead>
@@ -692,8 +810,21 @@ function MaterialsTab() {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {materials?.map((material) => (
-              <TableRow key={material.id}>
+            {filteredMaterials.map((material: any) => (
+              <TableRow key={material.id} className={selectedForCourse.has(material.id) ? 'bg-blue-50' : ''}>
+                <TableCell>
+                  <Checkbox
+                    checked={selectedForCourse.has(material.id)}
+                    onCheckedChange={() => {
+                      setSelectedForCourse(prev => {
+                        const next = new Set(prev);
+                        if (next.has(material.id)) next.delete(material.id);
+                        else next.add(material.id);
+                        return next;
+                      });
+                    }}
+                  />
+                </TableCell>
                 <TableCell className="font-medium">
                   {editingMaterialId === material.id ? (
                     <div className="flex items-center gap-2">
@@ -816,6 +947,153 @@ function MaterialsTab() {
             ))}
           </TableBody>
         </Table>
+
+        {/* 已勾選浮動工具列 */}
+        {selectedForCourse.size > 0 && (
+          <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3 bg-white border shadow-xl rounded-full px-5 py-3">
+            <span className="text-sm font-medium text-blue-700">已勾選 {selectedForCourse.size} 筆講義</span>
+            <Button
+              size="sm"
+              className="bg-blue-600 hover:bg-blue-700 text-white rounded-full"
+              onClick={() => setIsQuickCreateOpen(true)}
+            >
+              一鍵建立課程群組
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              className="rounded-full text-gray-500"
+              onClick={() => setSelectedForCourse(new Set())}
+            >
+              取消選取
+            </Button>
+          </div>
+        )}
+
+        {/* 快速建立課程群組 Dialog */}
+        <Dialog open={isQuickCreateOpen} onOpenChange={setIsQuickCreateOpen}>
+          <DialogContent className="max-w-lg">
+            <DialogHeader>
+              <DialogTitle>建立新課程群組</DialogTitle>
+              <DialogDescription>
+                已勾選 {selectedForCourse.size} 筆講義，將建立新課程並自動分配
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-4">
+              {/* 已勾選講義預覽 */}
+              <div className="bg-blue-50 rounded-md p-3 max-h-36 overflow-y-auto">
+                <p className="text-xs font-medium text-blue-700 mb-2">已勾選講義：</p>
+                <div className="space-y-1">
+                  {Array.from(selectedForCourse).map(id => {
+                    const m = (materials || []).find((x: any) => x.id === id) as any;
+                    return m ? (
+                      <div key={id} className="flex items-center gap-2 text-xs">
+                        <span className="text-blue-600">•</span>
+                        <span className="font-medium">{m.title}</span>
+                        <span className="text-muted-foreground">({m.teacherName} / {m.subjectName})</span>
+                      </div>
+                    ) : null;
+                  })}
+                </div>
+              </div>
+              <div>
+                <Label>課程名稱 *</Label>
+                <Input
+                  placeholder="例：民法綜合班（陳聽富 + 李明諳）"
+                  value={quickCourseName}
+                  onChange={e => setQuickCourseName(e.target.value)}
+                  className="mt-1"
+                />
+              </div>
+              <div>
+                <Label>課程描述（選填）</Label>
+                <Textarea
+                  placeholder="簡短描述課程內容..."
+                  value={quickCourseDesc}
+                  onChange={e => setQuickCourseDesc(e.target.value)}
+                  rows={2}
+                  className="mt-1"
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <Label>解鎖點數（0 = 免費）</Label>
+                  <input
+                    type="number" min={0} max={9999}
+                    value={quickCoursePointCost}
+                    onChange={e => setQuickCoursePointCost(parseInt(e.target.value) || 0)}
+                    className="w-full border rounded px-3 py-2 text-sm mt-1"
+                  />
+                </div>
+                <div>
+                  <Label>存取模式</Label>
+                  <select
+                    value={quickCourseAccessMode}
+                    onChange={e => setQuickCourseAccessMode(e.target.value as any)}
+                    className="w-full border rounded px-2 py-2 text-sm mt-1 bg-background"
+                  >
+                    <option value="public">🌍 公開</option>
+                    <option value="class_only">🏫 限班內生</option>
+                    <option value="private">🔒 不公開</option>
+                  </select>
+                </div>
+              </div>
+              {/* 老師和類科選擇（綜合班可自由選） */}
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <Label>主要老師 *</Label>
+                  <select
+                    value={effectiveTeacherId}
+                    onChange={e => { setQuickCourseTeacherId(Number(e.target.value)); setQuickCourseSubjectId(0); }}
+                    className="w-full border rounded px-2 py-2 text-sm mt-1 bg-background"
+                  >
+                    <option value={0}>請選擇老師</option>
+                    {(teachers || []).map((t: any) => (
+                      <option key={t.id} value={t.id}>{t.name}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <Label>類科 *</Label>
+                  <select
+                    value={effectiveSubjectId}
+                    onChange={e => setQuickCourseSubjectId(Number(e.target.value))}
+                    className="w-full border rounded px-2 py-2 text-sm mt-1 bg-background"
+                    disabled={!effectiveTeacherId}
+                  >
+                    <option value={0}>{effectiveTeacherId ? '請選擇類科' : '請先選老師'}</option>
+                    {quickTeacherSubjects.map((s: any) => (
+                      <option key={s.id} value={s.id}>{s.name}</option>
+                    ))}
+                    {quickTeacherSubjects.length === 0 && effectiveTeacherId > 0 && (
+                      <option disabled>此老師尚無類科</option>
+                    )}
+                  </select>
+                </div>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                ℹ️ 課程群組的主要老師和類科用於分類，不影響已勾選講義的分配
+              </p>
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setIsQuickCreateOpen(false)}>取消</Button>
+              <Button
+                disabled={!quickCourseName.trim() || createCourseMutation.isPending || effectiveTeacherId === 0 || effectiveSubjectId === 0}
+                onClick={() => createCourseMutation.mutate({
+                  name: quickCourseName.trim(),
+                  description: quickCourseDesc.trim() || undefined,
+                  lectureTeacherId: effectiveTeacherId,
+                  subjectId: effectiveSubjectId,
+                  pointCost: quickCoursePointCost,
+                  isPublic: quickCourseAccessMode !== 'private',
+                  accessMode: quickCourseAccessMode,
+                })}
+              >
+                {createCourseMutation.isPending ? '建立中...' : `建立課程（${selectedForCourse.size} 筆講義）`}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
 
         <Dialog open={isUploadDialogOpen} onOpenChange={setIsUploadDialogOpen}>
           <DialogContent className="max-w-2xl">

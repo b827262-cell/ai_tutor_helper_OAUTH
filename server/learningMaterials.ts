@@ -241,6 +241,26 @@ export const learningMaterialsRouter = router({
       }
     }),
 
+  // 批次設定開放狀態
+  batchUpdateAccessMode: protectedProcedure
+    .input(z.object({ ids: z.array(z.number()), accessMode: z.enum(['public', 'class_only', 'private']) }))
+    .mutation(async ({ ctx, input }) => {
+      if (ctx.user.role !== 'admin' && ctx.user.role !== 'teacher') {
+        throw new TRPCError({ code: 'FORBIDDEN', message: '只有管理者和教師可以設定開放狀態' });
+      }
+      try {
+        const db = await getDb();
+        const isPublic = input.accessMode !== 'private';
+        for (const id of input.ids) {
+          await db.update(learningMaterials).set({ isPublic, accessMode: input.accessMode } as any).where(eq(learningMaterials.id, id));
+        }
+        const modeLabel = input.accessMode === 'public' ? '公開' : input.accessMode === 'class_only' ? '限班內生' : '不公開';
+        return { success: true, message: `已將 ${input.ids.length} 份資料設為「${modeLabel}」` };
+      } catch (error) {
+        throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '批次設定開放狀態失敗' });
+      }
+    }),
+
   // 獲取學習資料列表（管理者看全部，學生只看公開的）
   list: protectedProcedure
     .input(

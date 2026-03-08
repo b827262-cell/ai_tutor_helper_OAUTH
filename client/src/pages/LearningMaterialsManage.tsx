@@ -49,6 +49,12 @@ export default function LearningMaterialsManage() {
   // 批次設定點數
   const [isBatchPointDialogOpen, setIsBatchPointDialogOpen] = useState(false);
   const [batchPointCost, setBatchPointCost] = useState(0);
+  const [isBatchAccessModeDialogOpen, setIsBatchAccessModeDialogOpen] = useState(false);
+  const [batchAccessMode, setBatchAccessMode] = useState<'public' | 'class_only' | 'private'>('public');
+  // 搜尋和篩選狀態
+  const [searchText, setSearchText] = useState('');
+  const [filterAccessMode, setFilterAccessMode] = useState<'all' | 'public' | 'class_only' | 'private'>('all');
+  const [filterCost, setFilterCost] = useState<'all' | 'free' | 'paid'>('all');
 
   // 獲取所有分類
   const { data: categoriesData } = trpc.learningMaterials.getCategories.useQuery();
