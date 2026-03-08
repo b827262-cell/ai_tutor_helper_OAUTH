@@ -128,6 +128,7 @@ export const learningMaterialsRouter = router({
         subjectName: z.string().max(100).optional().nullable(),
         pointCost: z.number().min(0).max(9999).optional(),
         accessMode: z.enum(['public', 'class_only', 'private']).optional(),
+        classCode: z.string().max(50).optional().nullable(),
       })
     )
     .mutation(async ({ ctx, input }) => {
@@ -139,7 +140,8 @@ export const learningMaterialsRouter = router({
         });
       }
 
-      const { id, accessMode, ...updates } = input;
+      const { id, accessMode, classCode, ...updates } = input;
+      if (classCode !== undefined) (updates as any).classCode = classCode;
       // 根據 accessMode 自動設定 isPublic
       if (accessMode !== undefined) {
         (updates as any).isPublic = accessMode !== 'private';
@@ -161,6 +163,48 @@ export const learningMaterialsRouter = router({
           message: "更新失敗，請稍後再試",
         });
       }
+    }),
+
+  // 設定班內生驗證碼（管理者專用）
+  setClassCode: protectedProcedure
+    .input(z.object({
+      id: z.number(),
+      classCode: z.string().max(50).nullable(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      if (ctx.user.role !== 'admin' && ctx.user.role !== 'teacher') {
+        throw new TRPCError({ code: 'FORBIDDEN', message: '只有管理者和教師可以設定驗證碼' });
+      }
+      const db = await getDb();
+      await db.update(learningMaterials)
+        .set({ classCode: input.classCode } as any)
+        .where(eq(learningMaterials.id, input.id));
+      return { success: true };
+    }),
+
+  // 驗證班內生驗證碼（學生用）
+  verifyClassCode: publicProcedure
+    .input(z.object({
+      materialId: z.number(),
+      code: z.string(),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      const rows = await db.select().from(learningMaterials).where(eq(learningMaterials.id, input.materialId)).limit(1);
+      if (!rows.length) throw new TRPCError({ code: 'NOT_FOUND', message: '資料不存在' });
+      const material = rows[0];
+      if (material.accessMode !== 'class_only') {
+        // 非班內生專用，直接通過
+        return { success: true };
+      }
+      if (!material.classCode) {
+        // 未設定驗證碼，直接通過
+        return { success: true };
+      }
+      if (material.classCode !== input.code) {
+        throw new TRPCError({ code: 'FORBIDDEN', message: '驗證碼錯誤，請重新輸入' });
+      }
+      return { success: true };
     }),
 
   // 刪除學習資料（管理者專用）
@@ -2059,12 +2103,40 @@ export const auditoryHallRouter = router({
       })
     )
     .mutation(async ({ input }) => {
+      const { message: userMsg, videoTitle, videoUrl } = input;
+
+      // ==================== 步驟 1：先查快取 ====================
+      let cacheHit: any = null;
+      try {
+        const { searchSimilarQuestion } = await import('./qaCacheService');
+        cacheHit = await searchSimilarQuestion(
+          userMsg,
+          "general",
+          true, // 搜尋所有類別，跨區域共享
+          undefined,
+          undefined
+        );
+        if (cacheHit) {
+          // 更新命中次數
+          const dbConn = await getDb();
+          if (dbConn) {
+            await dbConn.execute(
+              sql`UPDATE qa_cache SET hit_count = hit_count + 1, updated_at = NOW() WHERE id = ${cacheHit.cacheId}`
+            );
+          }
+          return { response: cacheHit.answer, fromCache: true };
+        }
+      } catch (e) {
+        console.error('[AuditoryHall] Cache search error:', e);
+      }
+
+      // ==================== 步驟 2：呼叫 LLM ====================
       const knowledgeSection = input.aiSummary
         ? `\n\n【課程摘要知識庫】\n${input.aiSummary.slice(0, 3000)}`
         : (input.transcriptText ? `\n\n【課程字幕內容】\n${input.transcriptText.slice(0, 3000)}` : '');
       const systemPrompt = `你是一位專業的課程助教，正在協助學員學習以下影片課程：
-影片標題：${input.videoTitle || "（未設定）"}
-影片連結：${input.videoUrl}${knowledgeSection}
+影片標題：${videoTitle || "（未設定）"}
+影片連結：${videoUrl}${knowledgeSection}
 
 請根據這個課程主題回答學員的問題。如果有提供課程摘要或字幕，請優先參考這些內容回答。如果學員問的問題與課程無關，請友善地引導回課程主題。
 回答時請使用繁體中文，語氣親切專業。`;
@@ -2072,12 +2144,33 @@ export const auditoryHallRouter = router({
       const messages = [
         { role: "system" as const, content: systemPrompt },
         ...(input.conversationHistory || []).map(m => ({ role: m.role as "user" | "assistant", content: m.content })),
-        { role: "user" as const, content: input.message },
+        { role: "user" as const, content: userMsg },
       ];
 
       const response = await invokeLLM({ messages });
       const reply = response?.choices?.[0]?.message?.content || "抱歉，我暫時無法回答，請稍後再試。";
-      return { response: reply };
+
+      // ==================== 步驟 3：儲存到快取 ====================
+      // 只快取單輪問答（沒有對話歷史或歷史為空），避免快取帶有上下文的問題
+      const historyLen = (input.conversationHistory || []).length;
+      if (reply && userMsg.trim() && historyLen === 0) {
+        try {
+          const { saveToCache } = await import('./qaCacheService');
+          await saveToCache(
+            userMsg,
+            reply,
+            "general",        // 快取類別（通用類）
+            "auditoryHall",   // contextType（標記來源為試聽館）
+            videoUrl,         // contextId（影片 URL）
+            1,                // qualityScore
+            undefined,        // userId（公開 procedure，無用戶 ID）
+          );
+        } catch (e) {
+          console.error('[AuditoryHall] Cache save error:', e);
+        }
+      }
+
+      return { response: reply, fromCache: false };
     }),
 
   // ==================== 試聽館字幕審核 ====================

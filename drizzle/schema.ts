@@ -865,6 +865,7 @@ export const learningMaterials = mysqlTable("learning_materials", {
 	previewFileUrl: text("preview_file_url"), // 試閱版 PDF 網址（付費資料可提供試閱）
 	previewFileKey: text("preview_file_key"), // 試閱版 PDF 的 S3 key
 	accessMode: varchar("access_mode", { length: 20 }).default('public').notNull(), // 存取模式：public/class_only/private
+	classCode: varchar("class_code", { length: 50 }), // 班內生驗證碼（class_only 模式下使用）
 });
 
 export const learningOutlines = mysqlTable("learning_outlines", {

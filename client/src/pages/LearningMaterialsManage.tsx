@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "sonner";
-import { Upload, Edit, Trash2, FileText, BookOpen, GraduationCap, FolderOpen, Zap, CheckCircle2, Layers, Sparkles, Eye } from "lucide-react";
+import { Upload, Edit, Trash2, FileText, BookOpen, GraduationCap, FolderOpen, Zap, CheckCircle2, Layers, Sparkles, Eye, KeyRound } from "lucide-react";
 
 type Category = string; // 支援自訂分類
 
@@ -55,6 +55,9 @@ export default function LearningMaterialsManage() {
   const [searchText, setSearchText] = useState('');
   const [filterAccessMode, setFilterAccessMode] = useState<'all' | 'public' | 'class_only' | 'private'>('all');
   const [filterCost, setFilterCost] = useState<'all' | 'free' | 'paid'>('all');
+  // 班內生驗證碼 Dialog
+  const [classCodeDialog, setClassCodeDialog] = useState<{ open: boolean; materialId: number; currentCode: string }>({ open: false, materialId: 0, currentCode: '' });
+  const [classCodeInput, setClassCodeInput] = useState('');
 
   // 獲取所有分類
   const { data: categoriesData } = trpc.learningMaterials.getCategories.useQuery();
@@ -81,6 +84,17 @@ export default function LearningMaterialsManage() {
     onError: (error) => {
       toast.error(`上傳失敗：${error.message}`);
     },
+  });
+
+  // 設定班內生驗證碼 mutation
+  const setClassCodeMutation = trpc.learningMaterials.setClassCode.useMutation({
+    onSuccess: () => {
+      toast.success('驗證碼設定成功');
+      setClassCodeDialog({ open: false, materialId: 0, currentCode: '' });
+      setClassCodeInput('');
+      refetch();
+    },
+    onError: (err) => toast.error(`設定失敗：${err.message}`),
   });
 
   // 更新 mutation
@@ -493,6 +507,19 @@ export default function LearningMaterialsManage() {
                 >
                   <Zap className={`w-4 h-4 ${vectorizingIds.has(material.id) ? 'animate-pulse text-yellow-500' : 'text-blue-500'}`} />
                 </Button>
+{(material as any).accessMode === 'class_only' && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    title="設定班內生驗證碼"
+                    onClick={() => {
+                      setClassCodeDialog({ open: true, materialId: material.id, currentCode: (material as any).classCode || '' });
+                      setClassCodeInput((material as any).classCode || '');
+                    }}
+                  >
+                    <KeyRound className="w-4 h-4 text-blue-500" />
+                  </Button>
+                )}
                 <Button variant="outline" size="sm" onClick={() => handleEdit(material)}>
                   <Edit className="w-4 h-4" />
                 </Button>
@@ -752,6 +779,42 @@ export default function LearningMaterialsManage() {
               disabled={batchUpdatePointCostMutation.isPending}
             >
               {batchUpdatePointCostMutation.isPending ? "設定中..." : "確認設定"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 班內生驗證碼設定 Dialog */}
+      <Dialog open={classCodeDialog.open} onOpenChange={(open) => !open && setClassCodeDialog({ open: false, materialId: 0, currentCode: '' })}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <KeyRound className="w-5 h-5 text-blue-500" />
+              設定班內生驗證碼
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3 py-2">
+            <p className="text-sm text-muted-foreground">學生需輸入此驗證碼才能存取此班內生專用資料。留空則不需驗證。</p>
+            <div className="space-y-1">
+              <label className="text-sm font-medium">驗證碼</label>
+              <Input
+                placeholder="請輸入驗證碼（留空則不需驗證）"
+                value={classCodeInput}
+                onChange={e => setClassCodeInput(e.target.value)}
+                onKeyDown={e => e.key === 'Enter' && setClassCodeMutation.mutate({ id: classCodeDialog.materialId, classCode: classCodeInput.trim() || null })}
+              />
+            </div>
+            {classCodeDialog.currentCode && (
+              <p className="text-xs text-muted-foreground">目前驗證碼：<span className="font-mono font-bold">{classCodeDialog.currentCode}</span></p>
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setClassCodeDialog({ open: false, materialId: 0, currentCode: '' })}>取消</Button>
+            <Button
+              onClick={() => setClassCodeMutation.mutate({ id: classCodeDialog.materialId, classCode: classCodeInput.trim() || null })}
+              disabled={setClassCodeMutation.isPending}
+            >
+              {setClassCodeMutation.isPending ? '設定中...' : '儲存'}
             </Button>
           </DialogFooter>
         </DialogContent>
