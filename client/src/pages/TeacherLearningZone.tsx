@@ -938,12 +938,18 @@ export default function TeacherLearningZone() {
     // 帶入提問框模式： finalText 已包含摘要內容+請說明詞，直接傳送即可
     const messageWithContext = finalText;
 
+    // 將目前對話歷史傳入後端，讓 AI 能针對上一輪回答繼續對話
+    const currentHistory = chatHistory
+      .filter(m => m.role === 'user' || m.role === 'assistant')
+      .map(m => ({ role: m.role as 'user' | 'assistant', content: typeof m.content === 'string' ? m.content : '' }));
+
     try {
       const response = await chatMutation.mutateAsync({
         teacherId,
         materialIds: selectedMaterialIds.length > 0 ? selectedMaterialIds : undefined,
         message: messageWithContext,
         image: imageData || undefined,
+        conversationHistory: currentHistory.length > 0 ? currentHistory : undefined,
       });
 
       const rawAnswer = response.answer;
