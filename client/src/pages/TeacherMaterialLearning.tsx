@@ -80,14 +80,14 @@ export default function TeacherMaterialLearning() {
       }
       return;
     }
-    // 已解鎖或免費課程：直接進入（免費課程也先記錄一次）
+    // 已解鎖課程：直接進入
     if (isUnlocked) {
       setLocation(`/teacher-learning-zone/${teacherId}?courseId=${courseId}`);
       return;
     }
     if (!pointCost || pointCost === 0) {
-      // 免費課程：自動解鎖並進入
-      unlockMutation.mutate({ courseId });
+      // 免費課程但未解鎖（有試閱章節）：直接以試閱模式進入，不解鎖
+      setLocation(`/teacher-learning-zone/${teacherId}?courseId=${courseId}`);
       return;
     }
     // 需要扣點：顯示確認 Dialog

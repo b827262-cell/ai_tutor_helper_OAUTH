@@ -304,9 +304,12 @@ export const lectureCourseRouter = router({
                lt.name as teacher_name, s.name as subject_name, lc.point_cost,
                COALESCE(lc.access_mode, 'public') as access_mode,
                CASE WHEN (
-                 lc.point_cost = 0
-                 OR EXISTS (SELECT 1 FROM course_access ca WHERE ca.user_id = ${ctx.user.id} AND ca.course_id = lc.id)
+                 EXISTS (SELECT 1 FROM course_access ca WHERE ca.user_id = ${ctx.user.id} AND ca.course_id = lc.id)
                  OR EXISTS (SELECT 1 FROM course_enrollments ce WHERE ce.user_id = ${ctx.user.id} AND ce.course_id = lc.id AND ce.is_active = 1)
+                 OR (
+                   lc.point_cost = 0
+                   AND NOT EXISTS (SELECT 1 FROM teacher_materials tm WHERE tm.course_id = lc.id AND tm.is_released = 0)
+                 )
                ) THEN 1 ELSE 0 END as is_unlocked
         FROM lecture_courses lc
         LEFT JOIN lecture_teachers lt ON lt.id = lc.lecture_teacher_id

@@ -1,0 +1,24 @@
+{
+  "query": "SELECT id, name, point_cost, is_public, access_mode FROM lecture_courses WHERE name LIKE '%試閱%' OR name LIKE '%陳聰富%';",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, name, point_cost, is_public, access_mode FROM lecture_courses WHERE name LIKE '%試閱%' OR name LIKE '%陳聰富%';",
+  "rows": [
+    {
+      "id": "1",
+      "name": "陳聰富台大開放課程",
+      "point_cost": "11",
+      "is_public": "1",
+      "access_mode": "public"
+    },
+    {
+      "id": "30001",
+      "name": "陳聰富台大開放課程(試閱)",
+      "point_cost": "0",
+      "is_public": "1",
+      "access_mode": "public"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tname\tpoint_cost\tis_public\taccess_mode\n1\t陳聰富台大開放課程\t11\t1\tpublic\n30001\t陳聰富台大開放課程(試閱)\t0\t1\tpublic\n",
+  "stderr": "",
+  "execution_time_ms": 1652
+}

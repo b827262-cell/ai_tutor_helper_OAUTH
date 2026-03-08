@@ -1,0 +1,9 @@
+{
+  "query": "SELECT ca.user_id, ca.course_id, lc.name as course_name, lc.point_cost \nFROM course_access ca \nJOIN lecture_courses lc ON lc.id = ca.course_id \nWHERE ca.user_id = 1;\n\nSELECT ce.user_id, ce.course_id, lc.name as course_name, ce.is_active \nFROM course_enrollments ce \nJOIN lecture_courses lc ON lc.id = ce.course_id \nWHERE ce.user_id = 1;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT ca.user_id, ca.course_id, lc.name as course_name, lc.point_cost \nFROM course_access ca \nJOIN lecture_courses lc ON lc.id = ca.course_id \nWHERE ca.user_id = 1;\n\nSELECT ce.user_id, ce.course_id, lc.name as course_name, ce.is_active \nFROM course_enrollments ce \nJOIN lecture_courses lc ON lc.id = ce.course_id \nWHERE ce.user_id = 1;",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1762
+}
