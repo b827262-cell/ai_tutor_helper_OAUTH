@@ -355,22 +355,6 @@ export default function LearningMaterialsList() {
                       {new Date(material.createdAt!).toLocaleDateString()}
                     </span>
                     <div className="flex items-center gap-1">
-                      {/* 管理員：設定點數按鈕 */}
-                      {isAdmin && (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="text-xs text-gray-400 hover:text-blue-600"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setEditPointValue(String(cost));
-                            setEditPointDialog({ open: true, materialId: material.id, title: material.title, current: cost });
-                          }}
-                        >
-                          <Pencil className="w-3 h-3 mr-1" />
-                          {cost === 0 ? "免費" : `${cost}點`}
-                        </Button>
-                      )}
                       <Button variant="ghost" size="sm">
                         {isClassOnly ? "進入課程" : isPaid && !isUnlocked ? "解鎖" : "開始學習"}
                         <ArrowRight className="w-4 h-4 ml-2" />
