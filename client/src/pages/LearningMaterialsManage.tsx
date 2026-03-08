@@ -454,10 +454,15 @@ export default function LearningMaterialsManage() {
                     if (mode === 'private') return <span className="inline-flex items-center gap-0.5 bg-gray-50 text-gray-600 text-xs px-1.5 py-0.5 rounded border border-gray-200 mr-1">🔒 不公開</span>;
                     return <span className="inline-flex items-center gap-0.5 bg-green-50 text-green-700 text-xs px-1.5 py-0.5 rounded border border-green-200 mr-1">✅ 公開</span>;
                   })()}
+                  {material.pointCost > 0 ? (
+                    <span className="inline-flex items-center gap-0.5 bg-orange-50 text-orange-700 text-xs px-1.5 py-0.5 rounded border border-orange-200 mr-1">💰 {material.pointCost} 點</span>
+                  ) : (
+                    <span className="inline-flex items-center gap-0.5 bg-emerald-50 text-emerald-700 text-xs px-1.5 py-0.5 rounded border border-emerald-200 mr-1">🆓 免費</span>
+                  )}
                   {(material as any).purchaseCount > 0 && (
                     <span className="inline-flex items-center gap-0.5 bg-blue-50 text-blue-700 text-xs px-1.5 py-0.5 rounded border border-blue-200 mr-1">👤 {(material as any).purchaseCount} 人購課</span>
                   )}
-                  {material.pageCount || 0} 頁 • {new Date(material.createdAt).toLocaleDateString()}
+                  {material.pageCount > 0 && <>{material.pageCount} 頁 • </>}{new Date(material.createdAt).toLocaleDateString()}
                 </p>
               </div>
               <div className="flex gap-2 items-center">
