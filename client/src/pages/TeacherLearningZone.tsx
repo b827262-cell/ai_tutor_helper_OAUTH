@@ -939,9 +939,11 @@ export default function TeacherLearningZone() {
     const messageWithContext = finalText;
 
     // 將目前對話歷史傳入後端，讓 AI 能针對上一輪回答繼續對話
+    // 排除 __QUIZ__ 和空內容，只取最近 10 輪避免 token 過多
     const currentHistory = chatHistory
-      .filter(m => m.role === 'user' || m.role === 'assistant')
-      .map(m => ({ role: m.role as 'user' | 'assistant', content: typeof m.content === 'string' ? m.content : '' }));
+      .filter(m => (m.role === 'user' || m.role === 'assistant') && m.content && m.content !== '__QUIZ__')
+      .map(m => ({ role: m.role as 'user' | 'assistant', content: typeof m.content === 'string' ? m.content : '' }))
+      .slice(-20); // 最近 20 條（即 10 輪對話）
 
     try {
       const response = await chatMutation.mutateAsync({
