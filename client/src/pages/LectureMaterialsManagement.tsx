@@ -1443,11 +1443,16 @@ function CoursesTab() {
   const { data: courses = [], refetch: refetchCourses } = trpc.lectureCourses.list.useQuery();
   const { data: teachers = [] } = trpc.lectureTeachers.list.useQuery();
   const { data: subjects = [] } = trpc.subjects.list.useQuery();
+  const { data: courseStats = [] } = trpc.lectureCourses.getCourseStats.useQuery();
   const { data: courseMatData, refetch: refetchMaterials } = trpc.lectureCourses.getMaterialsForCourse.useQuery(
     { courseId: selectedCourse?.id ?? 0 },
     { enabled: !!selectedCourse && isAssignOpen }
   );
   const { data: enrollments = [], refetch: refetchEnrollments } = trpc.lectureCourses.getEnrollments.useQuery(
+    { courseId: selectedCourse?.id ?? 0 },
+    { enabled: !!selectedCourse && isEnrollOpen }
+  );
+  const { data: accessList = [], refetch: refetchAccessList } = trpc.lectureCourses.getCourseAccessList.useQuery(
     { courseId: selectedCourse?.id ?? 0 },
     { enabled: !!selectedCourse && isEnrollOpen }
   );
@@ -1494,8 +1499,12 @@ function CoursesTab() {
   }, [courseMatData]);
 
   const handleOpenAssign = (course: any) => {
+    // 先清空再設定課程，讓 useEffect 在 courseMatData 重新載入後正確初始化
+    if (selectedCourse?.id !== course.id) {
+      setSelectedMaterialIds([]);
+      setReleasedMaterialIds([]);
+    }
     setSelectedCourse(course);
-    setSelectedMaterialIds([]);
     setIsAssignOpen(true);
   };
 
@@ -1550,6 +1559,7 @@ function CoursesTab() {
                   <TableHead>類科</TableHead>
                   <TableHead>點數</TableHead>
                   <TableHead>開放狀態</TableHead>
+                  <TableHead>購課人數</TableHead>
                   <TableHead>操作</TableHead>
                 </TableRow>
               </TableHeader>
@@ -1558,6 +1568,7 @@ function CoursesTab() {
                   const teacher = teachers.find((t: any) => t.id === course.lectureTeacherId);
                   const subject = subjects.find((s: any) => s.id === course.subjectId);
                   const isEditing = editingCourseId === course.id;
+                  const stat = (courseStats as any[]).find((s: any) => s.courseId === course.id);
                   return (
                     <TableRow key={course.id}>
                       <TableCell className="font-medium">{course.name}</TableCell>
@@ -1590,6 +1601,21 @@ function CoursesTab() {
                           course.isPublic === 1
                             ? <span className="inline-flex items-center gap-1 text-xs font-medium text-green-700 bg-green-100 px-2 py-0.5 rounded-full">✅ 已開放</span>
                             : <span className="inline-flex items-center gap-1 text-xs font-medium text-gray-500 bg-gray-100 px-2 py-0.5 rounded-full">⛔ 未開放</span>
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        {stat ? (
+                          <div className="text-sm">
+                            <span className="font-medium text-blue-700">{stat.accessCount} 人</span>
+                            {stat.paidCount > 0 && (
+                              <span className="text-xs text-orange-600 ml-1">(付費 {stat.paidCount})</span>
+                            )}
+                            {stat.totalPointsEarned > 0 && (
+                              <div className="text-xs text-muted-foreground">共 {stat.totalPointsEarned} 點</div>
+                            )}
+                          </div>
+                        ) : (
+                          <span className="text-sm text-muted-foreground">0 人</span>
                         )}
                       </TableCell>
                       <TableCell>
@@ -1885,11 +1911,53 @@ function CoursesTab() {
             )}
           </div>
 
-          {/* 已購課學生清單 */}
+          {/* 自動扣點購課學生清單（course_access） */}
           <div>
-            <p className="text-sm font-medium mb-2">已購課學生（{enrollments.length} 人）</p>
+            <p className="text-sm font-medium mb-2 flex items-center gap-2">
+              💳 自動購課學生（{(accessList as any[]).length} 人）
+              <span className="text-xs text-muted-foreground font-normal">— 學生自行扣點解鎖</span>
+            </p>
+            {(accessList as any[]).length === 0 ? (
+              <p className="text-sm text-muted-foreground py-2 text-center">尚無學生自行購課</p>
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>學生姓名</TableHead>
+                    <TableHead>Email</TableHead>
+                    <TableHead>扣點數</TableHead>
+                    <TableHead>購課時間</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {(accessList as any[]).map((a: any) => (
+                    <TableRow key={a.id}>
+                      <TableCell className="font-medium">{a.userName}</TableCell>
+                      <TableCell className="text-muted-foreground text-xs">{a.userEmail || '-'}</TableCell>
+                      <TableCell>
+                        {a.pointsSpent === 0
+                          ? <span className="text-xs text-green-600">免費</span>
+                          : <span className="text-xs text-orange-600 font-medium">{a.pointsSpent} 點</span>
+                        }
+                      </TableCell>
+                      <TableCell className="text-muted-foreground text-xs">
+                        {a.createdAt ? new Date(a.createdAt).toLocaleDateString('zh-TW') : '-'}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+          </div>
+
+          {/* 手動登錄購課學生清單（course_enrollments） */}
+          <div>
+            <p className="text-sm font-medium mb-2 flex items-center gap-2">
+              📝 手動登錄購課（{enrollments.length} 人）
+              <span className="text-xs text-muted-foreground font-normal">— 管理員手動登錄</span>
+            </p>
             {enrollments.length === 0 ? (
-              <p className="text-sm text-muted-foreground py-4 text-center">尚無購課學生</p>
+              <p className="text-sm text-muted-foreground py-2 text-center">尚無手動登錄購課學生</p>
             ) : (
               <Table>
                 <TableHeader>

@@ -197,7 +197,7 @@ export const lectureCourseRouter = router({
       const db = await getDb();
       if (!db) return [];
       const rows = await db.execute(sql`
-        SELECT ce.id, ce.user_id, ce.course_id, ce.enrolled_by, ce.note, ce.is_active, ce.created_at,
+        SELECT ce.id, ce.user_id, ce.course_id, ce.note, ce.is_active, ce.created_at,
                u.name as user_name, u.email as user_email
         FROM course_enrollments ce
         LEFT JOIN users u ON u.id = ce.user_id
@@ -208,7 +208,6 @@ export const lectureCourseRouter = router({
         id: r.id,
         userId: r.user_id,
         courseId: r.course_id,
-        enrolledBy: r.enrolled_by,
         note: r.note,
         isActive: r.is_active,
         createdAt: r.created_at,
@@ -232,7 +231,7 @@ export const lectureCourseRouter = router({
         // 若已存在但停用，重新啟用
         if (!existing[0].isActive) {
           await db.update(courseEnrollments)
-            .set({ isActive: 1, note: input.note || null, enrolledBy: ctx.user.id, updatedAt: new Date().toISOString() })
+            .set({ isActive: 1, note: input.note || null, updatedAt: new Date().toISOString() })
             .where(eq(courseEnrollments.id, existing[0].id));
           return { success: true, action: 'reactivated' };
         }
@@ -241,7 +240,6 @@ export const lectureCourseRouter = router({
       await db.insert(courseEnrollments).values({
         userId: input.userId,
         courseId: input.courseId,
-        enrolledBy: ctx.user.id,
         note: input.note || null,
         isActive: 1,
       });
@@ -385,6 +383,73 @@ export const lectureCourseRouter = router({
         .orderBy(asc(teacherMaterials.sortOrder), asc(teacherMaterials.id));
       const assignedIds = allMaterials.filter(m => m.courseId === input.courseId).map(m => m.id);
       return { materials: allMaterials, assignedIds };
+    }),
+
+  // ==================== 購課人數統計 ====================
+  // 取得所有課程的購課人數統計（管理員用）
+  getCourseStats: protectedProcedure
+    .query(async ({ ctx }) => {
+      if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
+      const db = await getDb();
+      if (!db) return [];
+      const rows = await db.execute(sql`
+        SELECT 
+          lc.id as course_id,
+          lc.name as course_name,
+          lc.point_cost,
+          lc.is_public,
+          COUNT(DISTINCT ca.user_id) as access_count,
+          COUNT(DISTINCT CASE WHEN ca.points_spent > 0 THEN ca.user_id END) as paid_count,
+          COUNT(DISTINCT CASE WHEN ca.points_spent = 0 THEN ca.user_id END) as free_count,
+          SUM(COALESCE(ca.points_spent, 0)) as total_points_earned
+        FROM lecture_courses lc
+        LEFT JOIN course_access ca ON ca.course_id = lc.id
+        WHERE lc.is_active = 1
+        GROUP BY lc.id, lc.name, lc.point_cost, lc.is_public
+        ORDER BY lc.sort_order ASC, lc.created_at ASC
+      `);
+      return (rows[0] as any[]).map((r: any) => ({
+        courseId: r.course_id,
+        courseName: r.course_name,
+        pointCost: r.point_cost ?? 0,
+        isPublic: r.is_public === 1,
+        accessCount: Number(r.access_count) || 0,
+        paidCount: Number(r.paid_count) || 0,
+        freeCount: Number(r.free_count) || 0,
+        totalPointsEarned: Number(r.total_points_earned) || 0,
+      }));
+    }),
+
+  // 取得特定課程的購課學生名單（管理員用）
+  getCourseAccessList: protectedProcedure
+    .input(z.object({ courseId: z.number() }))
+    .query(async ({ ctx, input }) => {
+      if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
+      const db = await getDb();
+      if (!db) return [];
+      const rows = await db.execute(sql`
+        SELECT 
+          ca.id,
+          ca.user_id,
+          ca.course_id,
+          ca.points_spent,
+          ca.created_at,
+          u.name as user_name,
+          u.email as user_email
+        FROM course_access ca
+        LEFT JOIN users u ON u.id = ca.user_id
+        WHERE ca.course_id = ${input.courseId}
+        ORDER BY ca.created_at DESC
+      `);
+      return (rows[0] as any[]).map((r: any) => ({
+        id: r.id,
+        userId: r.user_id,
+        courseId: r.course_id,
+        pointsSpent: r.points_spent ?? 0,
+        createdAt: r.created_at,
+        userName: r.user_name || '未知用戶',
+        userEmail: r.user_email || '',
+      }));
     }),
 });
 

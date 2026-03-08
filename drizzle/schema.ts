@@ -1819,9 +1819,10 @@ export const courseEnrollments = mysqlTable("course_enrollments", {
 	id: int().autoincrement().primaryKey(),
 	userId: int('user_id').notNull(),           // 學生用戶 ID
 	courseId: int('course_id').notNull(),       // 課程 ID
-	enrolledBy: int('enrolled_by'),             // 登錄者（管理員）ID
-	note: varchar('note', { length: 255 }),     // 備註（如：購課日期、訂單號等）
 	isActive: tinyint('is_active').default(1).notNull(), // 1=有效 0=已停用
+	note: varchar('note', { length: 255 }),     // 備註
+	enrolledAt: timestamp('enrolled_at', { mode: 'string' }), // 購課時間
+	expiresAt: timestamp('expires_at', { mode: 'string' }),   // 到期時間
 	createdAt: timestamp('created_at', { mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
 	updatedAt: timestamp('updated_at', { mode: 'string' }).defaultNow().onUpdateNow().notNull(),
 },
