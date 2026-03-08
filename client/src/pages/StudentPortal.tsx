@@ -215,26 +215,21 @@ export default function StudentPortal() {
             </Card>
           )}
 
-          {/* 5. 六法全書 */}
-          {show("law_book") && (
-            <Card className="hover:shadow-lg transition-shadow">
-              <CardHeader>
-                <div className="w-12 h-12 rounded-full bg-purple-500/10 flex items-center justify-center mb-4">
-                  <Scale className="w-6 h-6 text-purple-500" />
-                </div>
-                <CardTitle>六法全書</CardTitle>
-                <CardDescription>
-                  快速查詢法條內容、收藏重要法條、記錄學習筆記。支援六個核心法律科目的法條管理。
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-2">
-                <Button className="w-full" onClick={() => setLocation("/student/law-learning")}>開始學習</Button>
-                <Button variant="outline" className="w-full" onClick={() => setLocation("/student/law-mistakes")}>
-                  📖 錯題本
-                </Button>
-              </CardContent>
-            </Card>
-          )}
+          {/* 5. 試聽館（與六法全書對調） */}
+          <Card className="hover:shadow-lg transition-shadow">
+            <CardHeader>
+              <div className="w-12 h-12 rounded-full bg-purple-500/10 flex items-center justify-center mb-4">
+                <Headphones className="w-6 h-6 text-purple-500" />
+              </div>
+              <CardTitle>知識達試聽館</CardTitle>
+              <CardDescription>
+                知識達 YouTube 課程影片試聽，AI摘要以及與 AI 助教互動學習。
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-2">
+              <Button className="w-full" onClick={() => setLocation("/auditory-hall")}>進入試聽館</Button>
+            </CardContent>
+          </Card>
 
           {/* 6. 教材Q&A */}
           {show("material_qa") && (
@@ -254,21 +249,26 @@ export default function StudentPortal() {
             </Card>
           )}
 
-          {/* 試聽館 */}
-          <Card className="hover:shadow-lg transition-shadow">
-            <CardHeader>
-              <div className="w-12 h-12 rounded-full bg-purple-500/10 flex items-center justify-center mb-4">
-                <Headphones className="w-6 h-6 text-purple-500" />
-              </div>
-              <CardTitle>知識達試聽館</CardTitle>
-              <CardDescription>
-                知識達 YouTube 課程影片試聽，AI摘要以及與 AI 助教互動學習。
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-2">
-              <Button className="w-full" onClick={() => setLocation("/auditory-hall")}>進入試聽館</Button>
-            </CardContent>
-          </Card>
+          {/* 7. 六法全書（與試聽館對調） */}
+          {show("law_book") && (
+            <Card className="hover:shadow-lg transition-shadow">
+              <CardHeader>
+                <div className="w-12 h-12 rounded-full bg-purple-500/10 flex items-center justify-center mb-4">
+                  <Scale className="w-6 h-6 text-purple-500" />
+                </div>
+                <CardTitle>六法全書</CardTitle>
+                <CardDescription>
+                  快速查詢法條內容、收藏重要法條、記錄學習筆記。支援六個核心法律科目的法條管理。
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-2">
+                <Button className="w-full" onClick={() => setLocation("/student/law-learning")}>開始學習</Button>
+                <Button variant="outline" className="w-full" onClick={() => setLocation("/student/law-mistakes")}>
+                  📖 錯題本
+                </Button>
+              </CardContent>
+            </Card>
+          )}
         </div>
 
         {/* 公告欄 - 暫時隱藏 */}
