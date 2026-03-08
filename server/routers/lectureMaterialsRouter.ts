@@ -35,13 +35,48 @@ export const lectureCourseRouter = router({
     }),
 
   create: protectedProcedure
-    .input(z.object({ name: z.string().min(1), description: z.string().optional(), lectureTeacherId: z.number(), subjectId: z.number() }))
+    .input(z.object({
+      name: z.string().min(1),
+      description: z.string().optional(),
+      lectureTeacherId: z.number(),
+      subjectId: z.number(),
+      pointCost: z.number().min(0).max(9999).default(0),
+      isPublic: z.boolean().default(false),
+    }))
     .mutation(async ({ ctx, input }) => {
       if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
       const db = await getDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
-      const result = await db.insert(lectureCourses).values({ name: input.name, description: input.description || null, lectureTeacherId: input.lectureTeacherId, subjectId: input.subjectId });
+      const result = await db.insert(lectureCourses).values({
+        name: input.name,
+        description: input.description || null,
+        lectureTeacherId: input.lectureTeacherId,
+        subjectId: input.subjectId,
+        pointCost: input.pointCost,
+        isPublic: input.isPublic ? 1 : 0,
+      });
       return { id: (result[0] as any).insertId, success: true };
+    }),
+
+  update: protectedProcedure
+    .input(z.object({
+      id: z.number(),
+      name: z.string().min(1).optional(),
+      description: z.string().optional(),
+      pointCost: z.number().min(0).max(9999).optional(),
+      isPublic: z.boolean().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      const updateData: any = {};
+      if (input.name !== undefined) updateData.name = input.name;
+      if (input.description !== undefined) updateData.description = input.description;
+      if (input.pointCost !== undefined) updateData.pointCost = input.pointCost;
+      if (input.isPublic !== undefined) updateData.isPublic = input.isPublic ? 1 : 0;
+      await db.update(lectureCourses).set(updateData).where(eq(lectureCourses.id, input.id));
+      return { success: true };
     }),
 
   delete: protectedProcedure
@@ -163,14 +198,14 @@ export const lectureCourseRouter = router({
       const isFreeAccess = freeAccessRows.length > 0 && freeAccessRows[0].value === "true";
 
       if (isFreeAccess) {
-        // 全部開放模式：回傳所有活躍課程
+        // 全部開放模式：回傳所有已開放（is_public=1）的活躍課程
         const allRows = await db.execute(sql`
           SELECT lc.id as course_id, lc.name as course_name, lc.description, lc.lecture_teacher_id, lc.subject_id,
-                 lt.name as teacher_name, s.name as subject_name
+                 lt.name as teacher_name, s.name as subject_name, lc.point_cost
           FROM lecture_courses lc
           LEFT JOIN lecture_teachers lt ON lt.id = lc.lecture_teacher_id
           LEFT JOIN subjects s ON s.id = lc.subject_id
-          WHERE lc.is_active = 1
+          WHERE lc.is_active = 1 AND lc.is_public = 1
           ORDER BY lc.sort_order ASC, lc.created_at ASC
         `);
         return (allRows[0] as any[]).map((r: any) => ({
@@ -181,18 +216,19 @@ export const lectureCourseRouter = router({
           subjectId: r.subject_id,
           teacherName: r.teacher_name,
           subjectName: r.subject_name,
+          pointCost: r.point_cost ?? 0,
         }));
       }
 
-      // 正常模式：只回傳已購課的課程
+      // 正常模式：只回傳已購課且已開放的課程
       const rows = await db.execute(sql`
         SELECT ce.course_id, lc.name as course_name, lc.description, lc.lecture_teacher_id, lc.subject_id,
-               lt.name as teacher_name, s.name as subject_name
+               lt.name as teacher_name, s.name as subject_name, lc.point_cost
         FROM course_enrollments ce
         JOIN lecture_courses lc ON lc.id = ce.course_id
         LEFT JOIN lecture_teachers lt ON lt.id = lc.lecture_teacher_id
         LEFT JOIN subjects s ON s.id = lc.subject_id
-        WHERE ce.user_id = ${ctx.user.id} AND ce.is_active = 1 AND lc.is_active = 1
+        WHERE ce.user_id = ${ctx.user.id} AND ce.is_active = 1 AND lc.is_active = 1 AND lc.is_public = 1
         ORDER BY lc.sort_order ASC, lc.created_at ASC
       `);
       return (rows[0] as any[]).map((r: any) => ({
@@ -203,6 +239,7 @@ export const lectureCourseRouter = router({
         subjectId: r.subject_id,
         teacherName: r.teacher_name,
         subjectName: r.subject_name,
+        pointCost: r.point_cost ?? 0,
       }));
     }),
 

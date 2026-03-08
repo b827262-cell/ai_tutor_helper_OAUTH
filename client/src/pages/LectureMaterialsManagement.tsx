@@ -1430,7 +1430,8 @@ function CoursesTab() {
   const [isAssignOpen, setIsAssignOpen] = useState(false);
   const [isEnrollOpen, setIsEnrollOpen] = useState(false);
   const [selectedCourse, setSelectedCourse] = useState<any>(null);
-  const [newCourse, setNewCourse] = useState({ name: '', description: '', lectureTeacherId: 0, subjectId: 0 });
+  const [newCourse, setNewCourse] = useState({ name: '', description: '', lectureTeacherId: 0, subjectId: 0, pointCost: 0, isPublic: false });
+  const [editingCourseId, setEditingCourseId] = useState<number | null>(null);
   const [selectedMaterialIds, setSelectedMaterialIds] = useState<number[]>([]);
   const [releasedMaterialIds, setReleasedMaterialIds] = useState<number[]>([]); // 已開放的講義 ID
   const [courseTeacherSearch, setCourseTeacherSearch] = useState(''); // 新增課程老師搜尋
@@ -1456,7 +1457,11 @@ function CoursesTab() {
   );
 
   const createMutation = trpc.lectureCourses.create.useMutation({
-    onSuccess: () => { toast.success('課程建立成功'); setIsCreateOpen(false); setNewCourse({ name: '', description: '', lectureTeacherId: 0, subjectId: 0 }); refetchCourses(); },
+    onSuccess: () => { toast.success('課程建立成功'); setIsCreateOpen(false); setNewCourse({ name: '', description: '', lectureTeacherId: 0, subjectId: 0, pointCost: 0, isPublic: false }); setCourseTeacherSearch(''); setCourseSubjectSearch(''); refetchCourses(); },
+    onError: (e) => toast.error(e.message),
+  });
+  const updateCourseMutation = trpc.lectureCourses.update.useMutation({
+    onSuccess: () => { toast.success('課程設定已更新'); setEditingCourseId(null); refetchCourses(); },
     onError: (e) => toast.error(e.message),
   });
   const deleteMutation = trpc.lectureCourses.delete.useMutation({
@@ -1543,7 +1548,8 @@ function CoursesTab() {
                   <TableHead>課程名稱</TableHead>
                   <TableHead>老師</TableHead>
                   <TableHead>類科</TableHead>
-                  <TableHead>描述</TableHead>
+                  <TableHead>點數</TableHead>
+                  <TableHead>開放狀態</TableHead>
                   <TableHead>操作</TableHead>
                 </TableRow>
               </TableHeader>
@@ -1551,14 +1557,60 @@ function CoursesTab() {
                 {courses.map((course: any) => {
                   const teacher = teachers.find((t: any) => t.id === course.lectureTeacherId);
                   const subject = subjects.find((s: any) => s.id === course.subjectId);
+                  const isEditing = editingCourseId === course.id;
                   return (
                     <TableRow key={course.id}>
                       <TableCell className="font-medium">{course.name}</TableCell>
                       <TableCell>{teacher?.name ?? '-'}</TableCell>
                       <TableCell>{subject?.name ?? '-'}</TableCell>
-                      <TableCell className="text-muted-foreground text-sm">{course.description ?? '-'}</TableCell>
+                      <TableCell>
+                        {isEditing ? (
+                          <input
+                            type="number" min={0} max={9999}
+                            defaultValue={course.pointCost ?? 0}
+                            className="w-20 border rounded px-2 py-1 text-sm"
+                            id={`pointCost-${course.id}`}
+                          />
+                        ) : (
+                          <span className="text-sm">{(course.pointCost ?? 0) === 0 ? <span className="text-green-600">免費</span> : <span className="text-orange-600">{course.pointCost} 點</span>}</span>
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        {isEditing ? (
+                          <label className="flex items-center gap-2 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              id={`isPublic-${course.id}`}
+                              defaultChecked={course.isPublic === 1}
+                              className="w-4 h-4 accent-blue-600"
+                            />
+                            <span className="text-sm">開放</span>
+                          </label>
+                        ) : (
+                          course.isPublic === 1
+                            ? <span className="inline-flex items-center gap-1 text-xs font-medium text-green-700 bg-green-100 px-2 py-0.5 rounded-full">✅ 已開放</span>
+                            : <span className="inline-flex items-center gap-1 text-xs font-medium text-gray-500 bg-gray-100 px-2 py-0.5 rounded-full">⛔ 未開放</span>
+                        )}
+                      </TableCell>
                       <TableCell>
                         <div className="flex gap-2 flex-wrap">
+                          {isEditing ? (
+                            <>
+                              <Button size="sm" variant="default"
+                                onClick={() => {
+                                  const pointCostEl = document.getElementById(`pointCost-${course.id}`) as HTMLInputElement;
+                                  const isPublicEl = document.getElementById(`isPublic-${course.id}`) as HTMLInputElement;
+                                  updateCourseMutation.mutate({ id: course.id, pointCost: parseInt(pointCostEl.value) || 0, isPublic: isPublicEl.checked });
+                                }}>
+                                儲存
+                              </Button>
+                              <Button size="sm" variant="outline" onClick={() => setEditingCourseId(null)}>取消</Button>
+                            </>
+                          ) : (
+                            <Button size="sm" variant="outline" className="text-purple-600 border-purple-300 hover:bg-purple-50" onClick={() => setEditingCourseId(course.id)}>
+                              設定
+                            </Button>
+                          )}
                           <Button size="sm" variant="outline" onClick={() => handleOpenAssign(course)}>
                             分配講義
                           </Button>
@@ -1653,6 +1705,29 @@ function CoursesTab() {
               <Label>課程描述（選填）</Label>
               <Textarea placeholder="簡短描述課程內容..." value={newCourse.description}
                 onChange={e => setNewCourse({ ...newCourse, description: e.target.value })} />
+            </div>
+            <div>
+              <Label>解鎖點數（0 = 免費）</Label>
+              <input
+                type="number" min={0} max={9999}
+                value={newCourse.pointCost}
+                onChange={e => setNewCourse({ ...newCourse, pointCost: parseInt(e.target.value) || 0 })}
+                className="w-full border rounded px-3 py-2 text-sm mt-1"
+                placeholder="0"
+              />
+              <p className="text-xs text-muted-foreground mt-1">學生進入此課程需要扣除的點數，0 表示免費</p>
+            </div>
+            <div className="flex items-center gap-3">
+              <input
+                type="checkbox"
+                id="newCourseIsPublic"
+                checked={newCourse.isPublic}
+                onChange={e => setNewCourse({ ...newCourse, isPublic: e.target.checked })}
+                className="w-4 h-4 accent-blue-600"
+              />
+              <label htmlFor="newCourseIsPublic" className="text-sm font-medium cursor-pointer">
+                開放給學生（勾選後學生才能在教材專區看到此課程）
+              </label>
             </div>
           </div>
           <DialogFooter>
