@@ -626,12 +626,13 @@ function PlaylistPlayer({
   const [activeSectionTitle, setActiveSectionTitle] = useState<string | undefined>(undefined);
   const [activeSectionContent, setActiveSectionContent] = useState<string | undefined>(undefined);
 
-  // ---- 帶入提問框：設定章節資訊並填入提問口氣 ----
+  // ---- 帶入提問框：將章節摘要內容貼入輸入框，後面加上請說明詞 ----
   const handleSectionAsk = (sectionId: number, title: string, content: string) => {
     setActiveSectionId(sectionId);
     setActiveSectionTitle(title);
     setActiveSectionContent(content);
-    setMessage(`關於「${title}」，請問`);
+    // 將摘要內容貼入輸入框，後面加上請說明詞
+    setMessage(`${content}請說明這段話的重點`);
   };
 
   // ---- 發送訊息 ----

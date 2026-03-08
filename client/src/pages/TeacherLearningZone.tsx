@@ -906,12 +906,12 @@ export default function TeacherLearningZone() {
     }
   });
 
-  // 帶入提問框：設定章節資訊並填入提問口氣
+  // 帶入提問框：將章節摘要內容貼入輸入框，後面加上請說明詞
   const handleSectionAsk = (sectionId: number, title: string, content: string) => {
     setActiveSectionId(sectionId);
     setActiveSectionTitle(title);
     setActiveSectionContent(content);
-    setMessage(`關於「${title}」，請問`);
+    setMessage(`${content}請說明這段話的重點`);
   };
 
   // 核心發送函式（可傳入自訂訊息，不依賴 input state）
@@ -935,13 +935,8 @@ export default function TeacherLearningZone() {
       { role: "user", content: finalText, image: imageData || undefined }
     ]);
 
-    // 將章節內容嵌入訊息中，讓 AI 能针對該章節回答
-    const messageWithContext = currentSectionContent
-      ? `[章節參考：${currentSectionTitle}]
-${currentSectionContent}
-
-用戶問題：${finalText}`
-      : finalText;
+    // 帶入提問框模式： finalText 已包含摘要內容+請說明詞，直接傳送即可
+    const messageWithContext = finalText;
 
     try {
       const response = await chatMutation.mutateAsync({
