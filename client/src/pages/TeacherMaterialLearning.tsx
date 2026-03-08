@@ -14,12 +14,18 @@ export default function TeacherMaterialLearning() {
   const { user } = useAuth();
   const [searchKeyword, setSearchKeyword] = useState("");
   const [unlockDialog, setUnlockDialog] = useState<{ courseId: number; teacherId: number; courseName: string; pointCost: number } | null>(null);
+  const [outlineDialog, setOutlineDialog] = useState<{ courseId: number } | null>(null);
   const utils = trpc.useUtils();
 
   // 取得學生已購課的課程清單
   const { data: myEnrollments, isLoading: enrollLoading, refetch: refetchEnrollments } = trpc.lectureCourses.getMyEnrollments.useQuery();
   // 取得近期學習記錄
   const { data: recentTeachers } = trpc.materialConversations.getRecentTeachers.useQuery({ limit: 3 });
+  // 取得課程大綱（預覽用）
+  const { data: courseOutline, isLoading: outlineLoading } = trpc.lectureCourses.getCourseOutline.useQuery(
+    { courseId: outlineDialog?.courseId ?? 0 },
+    { enabled: !!outlineDialog }
+  );
   // 取得所有老師（用於顯示老師名稱）
   const { data: teachers } = trpc.lectureTeachers.list.useQuery();
 
@@ -81,8 +87,8 @@ export default function TeacherMaterialLearning() {
         </p>
       </div>
 
-      {/* 近期學習區塊 */}
-      {recentTeachers && recentTeachers.length > 0 && (
+      {/* 近期學習區塊 - 暫時隱藏 */}
+      {false && recentTeachers && recentTeachers.length > 0 && (
         <div className="mb-6">
           <div className="flex items-center gap-2 mb-3">
             <Clock className="h-5 w-5 text-orange-500" />
@@ -160,7 +166,7 @@ export default function TeacherMaterialLearning() {
               {filteredCourses.map((course) => (
                 <button
                   key={course.courseId}
-                  onClick={() => handleEnterCourse(course)}
+                  onClick={() => setOutlineDialog({ courseId: course.courseId, course })}
                   disabled={unlockMutation.isPending}
                   className="flex flex-col gap-2 p-5 bg-white border-2 border-blue-100 hover:border-blue-400 hover:bg-blue-50 rounded-xl transition-all text-left group shadow-sm disabled:opacity-60"
                 >
@@ -230,6 +236,56 @@ export default function TeacherMaterialLearning() {
           </CardContent>
         </Card>
       )}
+      {/* 課程大綱預覽 Dialog */}
+      <Dialog open={!!outlineDialog} onOpenChange={(open) => { if (!open) setOutlineDialog(null); }}>
+        <DialogContent className="max-w-lg max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <BookMarked className="h-5 w-5 text-blue-600" />
+              {courseOutline?.courseName || '課程大綱'}
+            </DialogTitle>
+            <DialogDescription>
+              共 {courseOutline?.totalCount ?? 0} 個章節
+            </DialogDescription>
+          </DialogHeader>
+          {outlineLoading ? (
+            <div className="flex justify-center py-8">
+              <Loader2 className="h-6 w-6 animate-spin text-blue-500" />
+            </div>
+          ) : courseOutline?.materials && courseOutline.materials.length > 0 ? (
+            <div className="space-y-1 py-2">
+              {courseOutline.materials.map((m: any, idx: number) => (
+                <div key={m.id} className="flex items-center gap-3 p-2 rounded-lg hover:bg-gray-50">
+                  <span className="text-xs font-mono text-gray-400 w-6 text-right flex-shrink-0">{idx + 1}</span>
+                  <span className="text-sm text-gray-800">{m.title}</span>
+                  {m.isReleased ? (
+                    <Badge variant="outline" className="ml-auto text-xs text-green-600 border-green-300 flex-shrink-0">已開放</Badge>
+                  ) : (
+                    <Badge variant="outline" className="ml-auto text-xs text-gray-400 flex-shrink-0">即將開放</Badge>
+                  )}
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="text-center text-muted-foreground py-6">尚未設定課程內容</p>
+          )}
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setOutlineDialog(null)}>關閉</Button>
+            {outlineDialog && (() => {
+              const course = filteredCourses.find(c => c.courseId === outlineDialog.courseId);
+              if (!course) return null;
+              return (
+                <Button
+                  onClick={() => { setOutlineDialog(null); handleEnterCourse(course); }}
+                  className="bg-blue-600 hover:bg-blue-700 text-white"
+                >
+                  {course.isUnlocked ? '進入課程 →' : `解鎖課程（${course.pointCost} 點）`}
+                </Button>
+              );
+            })()}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       {/* 解鎖課程確認 Dialog */}
       <Dialog open={!!unlockDialog} onOpenChange={(open) => { if (!open) setUnlockDialog(null); }}>
         <DialogContent>

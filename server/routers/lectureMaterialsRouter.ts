@@ -338,6 +338,28 @@ export const lectureCourseRouter = router({
     }),
 
   // 取得課程可分配的講義（只顯示同老師同類科）
+  // 取得課程大綱（學生可用，只回傳已開放的講義標題）
+  getCourseOutline: protectedProcedure
+    .input(z.object({ courseId: z.number() }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) return { courseName: '', materials: [], totalCount: 0 };
+      const [course] = await db.select().from(lectureCourses).where(eq(lectureCourses.id, input.courseId)).limit(1);
+      if (!course || !course.isPublic) return { courseName: '', materials: [], totalCount: 0 };
+      const rows = await db.execute(sql`
+        SELECT id, title, sort_order, is_released
+        FROM teacher_materials
+        WHERE course_id = ${input.courseId} AND is_active = 1
+        ORDER BY sort_order ASC, id ASC
+      `);
+      const materials = (rows[0] as any[]).map((r: any) => ({
+        id: r.id,
+        title: r.title,
+        sortOrder: r.sort_order,
+        isReleased: r.is_released,
+      }));
+      return { courseName: course.name, materials, totalCount: materials.length };
+    }),
   getMaterialsForCourse: protectedProcedure
     .input(z.object({ courseId: z.number() }))
     .query(async ({ ctx, input }) => {
