@@ -344,6 +344,19 @@ function PlaylistPlayer({
     return merged;
   }, [pendingSubtitleLines, pendingLinesData]);
 
+  // 查詢已審核通過的行（顯示「已訂正」標籤）
+  const { data: approvedLinesData } = trpc.auditoryHall.getApprovedSubtitleLines.useQuery(
+    { playlistId: playlistId! },
+    { enabled: !!playlistId, refetchInterval: 60000 }
+  );
+  const approvedLinesSet = useMemo(() => {
+    const s = new Set<number>();
+    if (approvedLinesData?.lines) {
+      for (const l of approvedLinesData.lines) s.add(l.lineIndex);
+    }
+    return s;
+  }, [approvedLinesData]);
+
   const savePersonalEditMutation = trpc.auditoryHall.savePersonalSubtitleEdit.useMutation({
     onSuccess: () => { refetchMyEdits(); toast.success("個人校正已儲存"); },
     onError: () => toast.error("儲存失敗"),
@@ -769,7 +782,8 @@ function PlaylistPlayer({
                       <p className="text-yellow-300 text-base font-bold leading-relaxed select-none flex-1 text-center">
                         {displayText}
                         {pendingCorrected && <span className="ml-1 text-[10px] text-orange-400">[審核中]</span>}
-                        {!pendingCorrected && myEdit && <span className="ml-1 text-[10px] text-green-400">[已校正]</span>}
+                        {!pendingCorrected && approvedLinesSet.has(line.lineIndex) && <span className="ml-1 text-[10px] text-emerald-400">[已訂正]</span>}
+                        {!pendingCorrected && !approvedLinesSet.has(line.lineIndex) && myEdit && <span className="ml-1 text-[10px] text-green-400">[已校正]</span>}
                       </p>
                       {isPendingLocked ? (
                         <div className="flex-shrink-0 flex flex-col items-center text-orange-400 cursor-not-allowed" title="此行字幕已送審，待審核中">

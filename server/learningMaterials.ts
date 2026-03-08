@@ -2259,4 +2259,23 @@ export const auditoryHallRouter = router({
       }));
       return { lines };
     }),
+
+  // 公開：查詢試聽館已審核通過的行（顯示「已訂正」標籤）
+  getApprovedSubtitleLines: publicProcedure
+    .input(z.object({
+      playlistId: z.number(),
+    }))
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) return { lines: [] };
+      const rows = await db.execute(
+        sql`SELECT line_index, corrected_text FROM auditory_transcript_corrections WHERE playlist_id=${input.playlistId} AND status='approved' ORDER BY reviewed_at DESC`
+      );
+      const lineMap: Record<number, boolean> = {};
+      for (const r of (rows[0] as any[])) {
+        lineMap[r.line_index] = true;
+      }
+      const lines = Object.keys(lineMap).map(k => ({ lineIndex: Number(k) }));
+      return { lines };
+    }),
 });

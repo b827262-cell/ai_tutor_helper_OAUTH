@@ -1354,7 +1354,7 @@ function TranscriptReviewTab() {
                           size="sm"
                           variant="outline"
                           className="text-green-600 border-green-600 hover:bg-green-50"
-                          onClick={() => setSelectedRequest(req)}
+                          onClick={() => { setSelectedRequest(req); setEditedText(req.corrected_text || ''); }}
                         >
                           審核
                         </Button>
@@ -1409,9 +1409,9 @@ function TranscriptReviewTab() {
             <Button
               onClick={() => approveMutation.mutate({
                 requestId: selectedRequest?.id as number,
-                correctedText: editedText.trim() || undefined,
+                correctedText: editedText.trim() || selectedRequest?.corrected_text,
               })}
-              disabled={approveMutation.isPending || !editedText.trim()}
+              disabled={approveMutation.isPending}
               className="bg-green-600 hover:bg-green-700 text-white"
             >
               {approveMutation.isPending ? '更新中...' : '校正通過，正式覆蓋字幕'}

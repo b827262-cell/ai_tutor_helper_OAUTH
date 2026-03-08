@@ -617,6 +617,19 @@ export default function TeacherLearningZone() {
     return merged;
   }, [pendingSubtitleLines, pendingLinesData]);
 
+  // 查詢已審核通過的行（顯示「已訂正」標籤）
+  const { data: approvedLinesData } = trpc.transcriptCorrections.getApprovedLines.useQuery(
+    { materialId: activeVideoMaterialId! },
+    { enabled: !!activeVideoMaterialId, refetchInterval: 60000 }
+  );
+  const approvedLinesMap = React.useMemo(() => {
+    const map: Record<number, boolean> = {};
+    if (approvedLinesData?.lines) {
+      for (const l of approvedLinesData.lines) map[l.lineIndex] = true;
+    }
+    return map;
+  }, [approvedLinesData]);
+
   const savePersonalEditMutation = trpc.transcriptCorrections.savePersonalEdit.useMutation({
     onSuccess: () => { refetchMyEdits(); toast.success('個人校正已儲存'); },
     onError: () => toast.error('儲存失敗'),
@@ -1404,7 +1417,8 @@ export default function TeacherLearningZone() {
                                 <p className="text-yellow-300 text-base font-bold leading-relaxed select-none flex-1 text-center">
                                   {displayText}
                                   {pendingCorrected && <span className="ml-1 text-[10px] text-orange-400">[審核中]</span>}
-                                  {!pendingCorrected && myEdit && <span className="ml-1 text-[10px] text-green-400">[已校正]</span>}
+                                  {!pendingCorrected && approvedLinesMap[line.lineIndex] && <span className="ml-1 text-[10px] text-emerald-400">[已訂正]</span>}
+                                  {!pendingCorrected && !approvedLinesMap[line.lineIndex] && myEdit && <span className="ml-1 text-[10px] text-green-400">[已校正]</span>}
                                 </p>
                                 {isPendingLocked ? (
                                   <div className="flex-shrink-0 flex flex-col items-center text-orange-400 cursor-not-allowed" title="此行字幕已送審，待審核中">

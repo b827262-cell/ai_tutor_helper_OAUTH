@@ -3127,4 +3127,29 @@ export const transcriptCorrectionRouter = router({
       }));
       return { lines };
     }),
+
+  // 公開：查詢指定教材所有已審核通過的行（顯示「已訂正」標籤）
+  getApprovedLines: publicProcedure
+    .input(z.object({
+      materialId: z.number(),
+    }))
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) return { lines: [] };
+      const rows = await db.execute(
+        sql`SELECT line_index, corrected_text, timestamp FROM transcript_correction_requests WHERE material_id=${input.materialId} AND status='approved' ORDER BY reviewed_at DESC`
+      );
+      // 同一行可能有多筆審核記錄，取最新的
+      const lineMap: Record<number, string> = {};
+      for (const r of (rows[0] as any[])) {
+        if (lineMap[r.line_index] === undefined) {
+          lineMap[r.line_index] = r.corrected_text;
+        }
+      }
+      const lines = Object.entries(lineMap).map(([lineIndex, correctedText]) => ({
+        lineIndex: Number(lineIndex),
+        correctedText,
+      }));
+      return { lines };
+    }),
 });
