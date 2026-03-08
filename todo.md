@@ -503,3 +503,7 @@
 - [x] 後端：新增 getMyPointsLog / getUserPointsLog API
 - [x] 前端：在 CreditsHistory.tsx 加入「積分明細」分頁，顯示每筆異動（時間、原因、增減點數、累計點數）
 - [x] 前端：貢獻積分卡片顯示累計積分，並附加分頁功能
+
+## Bug 修復（2026-03-08）
+
+- [x] 修復 /credits-history 路由 404 問題（App.tsx 缺少路由定義，已新增學生用路由）

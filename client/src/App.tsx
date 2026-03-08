@@ -163,6 +163,7 @@ function Router() {
       <Route path="/admin/api-keys" component={AdminApiKeys} />
       <Route path="/admin/student-questions" component={StudentQuestions} />
       <Route path="/teacher/questions" component={TeacherQuestions} />
+      <Route path="/credits-history" component={CreditsHistory} />
       <Route path="/admin/credits-history" component={CreditsHistory} />
       <Route path="/admin/student-records" component={StudentRecords} />
       <Route path="/admin/behavior-alerts" component={BehaviorAlerts} />
