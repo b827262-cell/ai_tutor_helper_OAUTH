@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
+import Streamdown from "streamdown";
 import { useRoute, Link, useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
@@ -1737,7 +1738,13 @@ export default function TeacherLearningZone() {
                               className="max-h-40 rounded mb-2 object-contain"
                             />
                           )}
-                          <p className="text-sm whitespace-pre-wrap">{msg.content}</p>
+                          {msg.role === "assistant" ? (
+                            <div className="text-sm prose prose-sm max-w-none">
+                              <Streamdown>{msg.content}</Streamdown>
+                            </div>
+                          ) : (
+                            <p className="text-sm whitespace-pre-wrap">{msg.content}</p>
+                          )}
                           {msg.sources && msg.sources.length > 0 && (
                             <div className="mt-3 pt-3 border-t border-gray-200">
                               <p className="text-xs font-semibold mb-2">參考來源：</p>
