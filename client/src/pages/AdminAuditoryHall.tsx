@@ -315,6 +315,9 @@ function SubtitleReviewTab() {
   const [page, setPage] = useState(1);
   const [reviewNote, setReviewNote] = useState("");
   const [reviewingId, setReviewingId] = useState<number | null>(null);
+  // 可編輯 Dialog 狀態
+  const [approveDialogItem, setApproveDialogItem] = useState<any | null>(null);
+  const [editedText, setEditedText] = useState("");
   const utils = trpc.useUtils();
 
   const { data, isLoading, refetch } = trpc.auditoryHall.adminGetSubtitleRequests.useQuery(
@@ -323,7 +326,12 @@ function SubtitleReviewTab() {
   );
 
   const approveMutation = trpc.auditoryHall.adminApproveSubtitle.useMutation({
-    onSuccess: () => { toast.success("已審核通過，字幕已覆蓋"); refetch(); setReviewingId(null); setReviewNote(""); },
+    onSuccess: () => {
+      toast.success("已審核通過，字幕已覆蓋");
+      refetch();
+      setApproveDialogItem(null);
+      setEditedText("");
+    },
     onError: (err) => toast.error(err.message || "審核失敗"),
   });
   const rejectMutation = trpc.auditoryHall.adminRejectSubtitle.useMutation({
@@ -412,10 +420,9 @@ function SubtitleReviewTab() {
                 {item.status === 'pending' && (
                   <div className="flex flex-col gap-1 shrink-0">
                     <button
-                      onClick={() => approveMutation.mutate({ requestId: item.id })}
-                      disabled={approveMutation.isPending}
-                      className="px-3 py-1 text-xs bg-green-600 hover:bg-green-500 text-white rounded font-medium disabled:opacity-50"
-                    >通過</button>
+                      onClick={() => { setApproveDialogItem(item); setEditedText(item.corrected_text || ''); }}
+                      className="px-3 py-1 text-xs bg-green-600 hover:bg-green-500 text-white rounded font-medium"
+                    >審核</button>
                     <button
                       onClick={() => setReviewingId(reviewingId === item.id ? null : item.id)}
                       className="px-3 py-1 text-xs bg-red-600 hover:bg-red-500 text-white rounded font-medium"
@@ -451,11 +458,60 @@ function SubtitleReviewTab() {
           <button onClick={() => setPage(p => Math.min(totalPages, p+1))} disabled={page === totalPages} className="px-3 py-1 text-sm border rounded disabled:opacity-40">下一頁</button>
         </div>
       )}
+      {/* 可編輯審核 Dialog */}
+      <Dialog open={!!approveDialogItem} onOpenChange={(open) => { if (!open) { setApproveDialogItem(null); setEditedText(''); } }}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>字幕校正審核</DialogTitle>
+          </DialogHeader>
+          {approveDialogItem && (
+            <div className="space-y-4">
+              <div className="flex items-center gap-2 text-sm">
+                <span className="font-medium">{approveDialogItem.playlist_title || `播放清單 #${approveDialogItem.playlist_id}`}</span>
+                <span className="font-mono text-blue-500 bg-blue-50 dark:bg-blue-950/30 px-2 py-0.5 rounded text-xs">{approveDialogItem.timestamp}</span>
+                <span className="text-muted-foreground text-xs">by {approveDialogItem.student_name || '未知學生'}</span>
+              </div>
+              <div className="bg-red-50 dark:bg-red-950/30 rounded p-3">
+                <p className="text-xs text-muted-foreground mb-1 font-semibold">原始字幕</p>
+                <p className="text-sm">{approveDialogItem.original_text}</p>
+              </div>
+              <div>
+                <p className="text-xs text-green-700 mb-1 font-semibold">校正內容（可直接修改）</p>
+                <textarea
+                  className="w-full border border-green-300 rounded p-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-400 resize-none bg-background"
+                  rows={3}
+                  value={editedText}
+                  onChange={(e) => setEditedText(e.target.value)}
+                  placeholder="學生校正版，可在此直接修改"
+                />
+              </div>
+              {approveDialogItem.reason && (
+                <div className="text-sm text-muted-foreground">
+                  <span className="font-medium">校正理由：</span>{approveDialogItem.reason}
+                </div>
+              )}
+            </div>
+          )}
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => { setApproveDialogItem(null); setEditedText(''); }}>取消</Button>
+            <Button
+              onClick={() => approveMutation.mutate({
+                requestId: approveDialogItem?.id as number,
+                finalText: editedText.trim() || approveDialogItem?.corrected_text,
+              })}
+              disabled={approveMutation.isPending}
+              className="bg-green-600 hover:bg-green-700 text-white"
+            >
+              {approveMutation.isPending ? '更新中...' : '校正通過，正式覆蓋字幕'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
 
-// ─── 主頁面 ──────────────────────────────────────────────────────────────────
+// ─── 主頁面 ────────────────────────────────────────────────────────────────────────────────
 
 export default function AdminAuditoryHall() {
   const [activeTab, setActiveTab] = useState<'playlists' | 'subtitle_review'>('playlists');

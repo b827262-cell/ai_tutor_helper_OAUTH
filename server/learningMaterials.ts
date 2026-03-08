@@ -2140,6 +2140,7 @@ export const auditoryHallRouter = router({
     .input(z.object({
       requestId: z.number(),
       reviewNote: z.string().optional(),
+      finalText: z.string().optional(), // 管理者可修改校正文字
     }))
     .mutation(async ({ ctx, input }) => {
       if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
@@ -2151,6 +2152,8 @@ export const auditoryHallRouter = router({
       );
       const req = (reqRows[0] as any[])?.[0];
       if (!req) throw new TRPCError({ code: 'NOT_FOUND' });
+      // 管理者修改的文字優先，否則用學生校正版
+      const approvedText = input.finalText?.trim() || req.corrected_text;
       // 取得播放清單字幕
       const playlistRows = await db.execute(
         sql`SELECT transcript_text FROM auditory_playlists WHERE id=${req.playlist_id}`
@@ -2161,9 +2164,9 @@ export const auditoryHallRouter = router({
         if (lines[req.line_index] !== undefined) {
           const tsMatch = lines[req.line_index].match(/^(\[\d{2}:\d{2}:\d{2}\])\s*/);
           if (tsMatch) {
-            lines[req.line_index] = `${tsMatch[1]} ${req.corrected_text}`;
+            lines[req.line_index] = `${tsMatch[1]} ${approvedText}`;
           } else {
-            lines[req.line_index] = req.corrected_text;
+            lines[req.line_index] = approvedText;
           }
           const newTranscript = lines.join('\n');
           await db.execute(
@@ -2171,8 +2174,9 @@ export const auditoryHallRouter = router({
           );
         }
       }
+      // 同時更新 corrected_text 為管理者最終版本
       await db.execute(
-        sql`UPDATE auditory_transcript_corrections SET status='approved', reviewed_by=${ctx.user.id}, reviewed_at=NOW(), review_note=${input.reviewNote || null} WHERE id=${input.requestId}`
+        sql`UPDATE auditory_transcript_corrections SET status='approved', corrected_text=${approvedText}, reviewed_by=${ctx.user.id}, reviewed_at=NOW(), review_note=${input.reviewNote || null} WHERE id=${input.requestId}`
       );
       return { success: true };
     }),
