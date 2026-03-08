@@ -255,7 +255,12 @@ export default function TeacherLearningZone() {
   const prevSubtitleIndexForTimerRef = useRef<number>(-1);
   const [showSubtitles, setShowSubtitles] = useState(true); // 是否顯示字幕
   // 版面切換模式：1=3:7（影片小）, 2=5:5（各半）, 3=影+字（影片大+字幕）, 4=全螢幕, 5=純對話
-  const [layoutMode, setLayoutMode] = useState<1|2|3|5>(1);
+  const [layoutMode, setLayoutMode] = useState<1|2|3|5>(() => {
+    // 從 localStorage 恢復上次選擇的比例模式
+    const saved = localStorage.getItem('teacherLearningZone_layoutMode');
+    const parsed = saved ? parseInt(saved) : NaN;
+    return ([1, 2, 3] as const).includes(parsed as 1|2|3) ? (parsed as 1|2|3) : 1;
+  });
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const subtitleRef = useRef<HTMLDivElement>(null);
   // 用戶手動捲動字幕時，暫停自動捲動
@@ -1314,7 +1319,11 @@ export default function TeacherLearningZone() {
                           ? 'bg-blue-600 text-white'
                           : 'text-gray-400 hover:text-white hover:bg-gray-700'
                       }`}
-                      onClick={() => setLayoutMode(mode)}
+                      onClick={() => {
+                        setLayoutMode(mode);
+                        // 儲存選擇的比例模式到 localStorage
+                        localStorage.setItem('teacherLearningZone_layoutMode', String(mode));
+                      }}
                     >{labels[mode]}</button>
                   );
                 })}
