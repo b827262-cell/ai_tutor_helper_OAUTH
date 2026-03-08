@@ -1496,7 +1496,7 @@ export default function TeacherLearningZone() {
                                     <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
                                   </svg>
                                   <span className="text-[9px] mt-0.5">更正</span>
-                                  <span className="text-[8px] text-yellow-500 leading-tight">過審送 1點</span>
+                                  <span className="text-[10px] text-yellow-400 font-semibold leading-tight whitespace-nowrap">★過審送 1點</span>
                                 </button>
                                 )}
                               </div>
