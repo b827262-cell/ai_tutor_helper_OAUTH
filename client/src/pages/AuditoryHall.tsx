@@ -812,9 +812,7 @@ function PlaylistPlayer({
                   <MessageSquare className="w-10 h-10 mx-auto text-gray-200 mb-2" />
                   <p className="text-sm text-gray-400">還沒有對話記錄</p>
                   <p className="text-xs text-gray-400 mt-1">有任何問題都可以問 AI 助教 😊</p>
-                  {(aiSummaryRaw || transcriptText) && (
-                    <p className="text-xs text-blue-500 mt-1">✨ 此播放清單有課程資料，AI 可精準回答</p>
-                  )}
+
                 </div>
               </div>
             ) : (

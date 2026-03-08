@@ -1511,10 +1511,12 @@ export const auditoryHallRouter = router({
     .mutation(async ({ input, ctx }) => {
       if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
       const db = await getDb();
-      // 建構動態 UPDATE 使用 sql 標籤語法
-      const parts: ReturnType<typeof sql>[] = [];
-      if (input.title !== undefined) parts.push(sql`title = ${input.title}`);
-      if (input.description !== undefined) parts.push(sql`description = ${input.description}`);
+      // 使用 raw SQL 字串 + 參數陣列方式，避免 Drizzle sql 標籤 reduce 拼接問題
+      const setCols: string[] = [];
+      const params: any[] = [];
+
+      if (input.title !== undefined) { setCols.push('title = ?'); params.push(input.title); }
+      if (input.description !== undefined) { setCols.push('description = ?'); params.push(input.description); }
       if (input.youtubePlaylistUrl !== undefined) {
         // 支援播放清單 URL（list=）和單一影片 URL（v= 或 youtu.be/）
         let playlistId = '';
@@ -1522,33 +1524,38 @@ export const auditoryHallRouter = router({
           const urlObj = new URL(input.youtubePlaylistUrl);
           const listParam = urlObj.searchParams.get('list');
           const videoParam = urlObj.searchParams.get('v');
-          if (listParam) {
-            playlistId = listParam;
-          } else if (videoParam) {
-            playlistId = videoParam;
-          } else {
-            // youtu.be/VIDEO_ID 格式
-            const shortMatch = input.youtubePlaylistUrl.match(/youtu\.be\/([\w-]+)/);
-            if (shortMatch) playlistId = shortMatch[1];
+          if (listParam) { playlistId = listParam; }
+          else if (videoParam) { playlistId = videoParam; }
+          else {
+            const sm = input.youtubePlaylistUrl.match(/youtu\.be\/([\w-]+)/);
+            if (sm) playlistId = sm[1];
           }
         } catch {
-          // URL 解析失敗，嘗試用 regex 提取
-          const listMatch = input.youtubePlaylistUrl.match(/[?&]list=([\w-]+)/);
-          const videoMatch = input.youtubePlaylistUrl.match(/[?&]v=([\w-]+)/);
-          const shortMatch = input.youtubePlaylistUrl.match(/youtu\.be\/([\w-]+)/);
-          playlistId = listMatch?.[1] || videoMatch?.[1] || shortMatch?.[1] || '';
+          const lm = input.youtubePlaylistUrl.match(/[?&]list=([\w-]+)/);
+          const vm = input.youtubePlaylistUrl.match(/[?&]v=([\w-]+)/);
+          const sm = input.youtubePlaylistUrl.match(/youtu\.be\/([\w-]+)/);
+          playlistId = lm?.[1] || vm?.[1] || sm?.[1] || '';
         }
-        parts.push(sql`youtube_playlist_id = ${playlistId}`);
-        parts.push(sql`youtube_playlist_url = ${input.youtubePlaylistUrl}`);
+        setCols.push('youtube_playlist_id = ?'); params.push(playlistId);
+        setCols.push('youtube_playlist_url = ?'); params.push(input.youtubePlaylistUrl);
       }
-      if (input.category !== undefined) parts.push(sql`category = ${input.category}`);
-      if (input.thumbnailUrl !== undefined) parts.push(sql`thumbnail_url = ${input.thumbnailUrl}`);
-      if (input.sortOrder !== undefined) parts.push(sql`sort_order = ${input.sortOrder}`);
-      if (input.isActive !== undefined) parts.push(sql`is_active = ${input.isActive ? 1 : 0}`);
-      if (parts.length === 0) return { success: true };
-      // 將所有 parts 用逗號連接
-      const setClauses = parts.reduce((acc, part, i) => i === 0 ? part : sql`${acc}, ${part}`);
-      await db.execute(sql`UPDATE auditory_playlists SET ${setClauses}, updated_at = NOW() WHERE id = ${input.id}`);
+      if (input.category !== undefined) { setCols.push('category = ?'); params.push(input.category); }
+      if (input.thumbnailUrl !== undefined) { setCols.push('thumbnail_url = ?'); params.push(input.thumbnailUrl); }
+      if (input.sortOrder !== undefined) { setCols.push('sort_order = ?'); params.push(input.sortOrder); }
+      if (input.isActive !== undefined) { setCols.push('is_active = ?'); params.push(input.isActive ? 1 : 0); }
+      if (setCols.length === 0) return { success: true };
+
+      setCols.push('updated_at = NOW()');
+      params.push(input.id);
+      const rawSql = `UPDATE auditory_playlists SET ${setCols.join(', ')} WHERE id = ?`;
+      // 使用 mysql2 直接執行，避免 Drizzle sql 標籤的參數序列化問題
+      const { default: mysql2 } = await import('mysql2/promise');
+      const conn = await mysql2.createConnection(process.env.DATABASE_URL!);
+      try {
+        await conn.execute(rawSql, params);
+      } finally {
+        await conn.end();
+      }
       return { success: true };
     }),
 
