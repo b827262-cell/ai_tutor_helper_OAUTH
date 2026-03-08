@@ -2013,4 +2013,250 @@ export const auditoryHallRouter = router({
       const reply = response?.choices?.[0]?.message?.content || "抱歉，我暫時無法回答，請稍後再試。";
       return { response: reply };
     }),
+
+  // ==================== 試聽館字幕審核 ====================
+
+  // 學生：儲存個人字幕校正（只有自己看得到）
+  savePersonalSubtitleEdit: protectedProcedure
+    .input(z.object({
+      playlistId: z.number(),
+      lineIndex: z.number(),
+      timestamp: z.string(),
+      originalText: z.string(),
+      correctedText: z.string(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+      const userId = ctx.user.id;
+      const existing = await db.execute(
+        sql`SELECT id FROM auditory_student_transcript_edits WHERE user_id=${userId} AND playlist_id=${input.playlistId} AND line_index=${input.lineIndex} LIMIT 1`
+      );
+      if ((existing[0] as any[]).length > 0) {
+        const existingRow = (existing[0] as any[])[0];
+        await db.execute(
+          sql`UPDATE auditory_student_transcript_edits SET corrected_text=${input.correctedText}, updated_at=NOW() WHERE id=${existingRow.id}`
+        );
+      } else {
+        await db.execute(
+          sql`INSERT INTO auditory_student_transcript_edits (user_id, playlist_id, line_index, original_text, corrected_text, timestamp) VALUES (${userId}, ${input.playlistId}, ${input.lineIndex}, ${input.originalText}, ${input.correctedText}, ${input.timestamp})`
+        );
+      }
+      return { success: true };
+    }),
+
+  // 學生：取得自己對某播放清單的所有個人校正
+  getMySubtitleEdits: protectedProcedure
+    .input(z.object({ playlistId: z.number() }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) return [];
+      const userId = ctx.user.id;
+      const rows = await db.execute(
+        sql`SELECT * FROM auditory_student_transcript_edits WHERE user_id=${userId} AND playlist_id=${input.playlistId}`
+      );
+      return (rows[0] as any[]) || [];
+    }),
+
+  // 學生：提交字幕校正申請給管理者審核
+  submitSubtitleCorrection: protectedProcedure
+    .input(z.object({
+      playlistId: z.number(),
+      lineIndex: z.number(),
+      timestamp: z.string(),
+      originalText: z.string(),
+      correctedText: z.string(),
+      reason: z.string().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+      const userId = ctx.user.id;
+      // 檢查同一行字幕是否已有 pending 記錄
+      const existing = await db.execute(
+        sql`SELECT id FROM auditory_transcript_corrections WHERE playlist_id=${input.playlistId} AND line_index=${input.lineIndex} AND status='pending' LIMIT 1`
+      );
+      if ((existing[0] as any[]).length > 0) {
+        throw new TRPCError({ code: 'CONFLICT', message: '此行字幕已有待審核的校正申請，請等待審核完成後再送審' });
+      }
+      await db.execute(
+        sql`INSERT INTO auditory_transcript_corrections (user_id, playlist_id, line_index, timestamp, original_text, corrected_text, reason) VALUES (${userId}, ${input.playlistId}, ${input.lineIndex}, ${input.timestamp}, ${input.originalText}, ${input.correctedText}, ${input.reason || null})`
+      );
+      return { success: true };
+    }),
+
+  // 學生：查詢字幕校正請求狀態（輪詢用）
+  getSubtitleCorrectionStatus: protectedProcedure
+    .input(z.object({
+      playlistId: z.number(),
+      lineIndexes: z.array(z.number()),
+    }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) return { statuses: {} };
+      if (!input.lineIndexes.length) return { statuses: {} };
+      const rows = await db.execute(
+        sql`SELECT line_index, status FROM auditory_transcript_corrections WHERE playlist_id=${input.playlistId} AND user_id=${ctx.user.id} AND line_index IN (${sql.raw(input.lineIndexes.join(','))}) ORDER BY created_at DESC`
+      );
+      const statuses: Record<number, string> = {};
+      for (const row of (rows[0] as any[])) {
+        if (!statuses[row.line_index]) statuses[row.line_index] = row.status;
+      }
+      return { statuses };
+    }),
+
+  // 管理者：取得審核清單
+  adminGetSubtitleRequests: protectedProcedure
+    .input(z.object({
+      status: z.enum(['pending', 'approved', 'rejected']).optional().default('pending'),
+      page: z.number().optional().default(1),
+      pageSize: z.number().optional().default(20),
+    }))
+    .query(async ({ ctx, input }) => {
+      if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+      const offset = (input.page - 1) * input.pageSize;
+      const rows = await db.execute(
+        sql`SELECT r.*, u.name as student_name, p.title as playlist_title
+            FROM auditory_transcript_corrections r
+            LEFT JOIN users u ON r.user_id = u.id
+            LEFT JOIN auditory_playlists p ON r.playlist_id = p.id
+            WHERE r.status = ${input.status}
+            ORDER BY r.created_at DESC
+            LIMIT ${input.pageSize} OFFSET ${offset}`
+      );
+      const countRows = await db.execute(
+        sql`SELECT COUNT(*) as total FROM auditory_transcript_corrections WHERE status = ${input.status}`
+      );
+      return {
+        items: (rows[0] as any[]) || [],
+        total: Number((countRows[0] as any[])?.[0]?.total || 0),
+      };
+    }),
+
+  // 管理者：審核通過（正式覆蓋字幕）
+  adminApproveSubtitle: protectedProcedure
+    .input(z.object({
+      requestId: z.number(),
+      reviewNote: z.string().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+      // 取得申請資料
+      const reqRows = await db.execute(
+        sql`SELECT * FROM auditory_transcript_corrections WHERE id=${input.requestId}`
+      );
+      const req = (reqRows[0] as any[])?.[0];
+      if (!req) throw new TRPCError({ code: 'NOT_FOUND' });
+      // 取得播放清單字幕
+      const playlistRows = await db.execute(
+        sql`SELECT transcript_text FROM auditory_playlists WHERE id=${req.playlist_id}`
+      );
+      const playlist = (playlistRows[0] as any[])?.[0];
+      if (playlist?.transcript_text) {
+        const lines = playlist.transcript_text.split('\n');
+        if (lines[req.line_index] !== undefined) {
+          const tsMatch = lines[req.line_index].match(/^(\[\d{2}:\d{2}:\d{2}\])\s*/);
+          if (tsMatch) {
+            lines[req.line_index] = `${tsMatch[1]} ${req.corrected_text}`;
+          } else {
+            lines[req.line_index] = req.corrected_text;
+          }
+          const newTranscript = lines.join('\n');
+          await db.execute(
+            sql`UPDATE auditory_playlists SET transcript_text=${newTranscript} WHERE id=${req.playlist_id}`
+          );
+        }
+      }
+      await db.execute(
+        sql`UPDATE auditory_transcript_corrections SET status='approved', reviewed_by=${ctx.user.id}, reviewed_at=NOW(), review_note=${input.reviewNote || null} WHERE id=${input.requestId}`
+      );
+      return { success: true };
+    }),
+
+  // 管理者：審核拒絕
+  adminRejectSubtitle: protectedProcedure
+    .input(z.object({
+      requestId: z.number(),
+      reviewNote: z.string().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+      await db.execute(
+        sql`UPDATE auditory_transcript_corrections SET status='rejected', reviewed_by=${ctx.user.id}, reviewed_at=NOW(), review_note=${input.reviewNote || null} WHERE id=${input.requestId}`
+      );
+      return { success: true };
+    }),
+
+  // 管理者：批次審核通過
+  adminBatchApproveSubtitle: protectedProcedure
+    .input(z.object({
+      requestIds: z.array(z.number()).min(1),
+      reviewNote: z.string().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+      let successCount = 0;
+      for (const requestId of input.requestIds) {
+        try {
+          const reqRows = await db.execute(
+            sql`SELECT * FROM auditory_transcript_corrections WHERE id=${requestId}`
+          );
+          const req = (reqRows[0] as any[])?.[0];
+          if (!req) continue;
+          const playlistRows = await db.execute(
+            sql`SELECT transcript_text FROM auditory_playlists WHERE id=${req.playlist_id}`
+          );
+          const playlist = (playlistRows[0] as any[])?.[0];
+          if (playlist?.transcript_text) {
+            const lines = playlist.transcript_text.split('\n');
+            if (lines[req.line_index] !== undefined) {
+              const tsMatch = lines[req.line_index].match(/^(\[\d{2}:\d{2}:\d{2}\])\s*/);
+              if (tsMatch) {
+                lines[req.line_index] = `${tsMatch[1]} ${req.corrected_text}`;
+              } else {
+                lines[req.line_index] = req.corrected_text;
+              }
+              await db.execute(
+                sql`UPDATE auditory_playlists SET transcript_text=${lines.join('\n')} WHERE id=${req.playlist_id}`
+              );
+            }
+          }
+          await db.execute(
+            sql`UPDATE auditory_transcript_corrections SET status='approved', reviewed_by=${ctx.user.id}, reviewed_at=NOW(), review_note=${input.reviewNote || null} WHERE id=${requestId}`
+          );
+          successCount++;
+        } catch (e) {
+          console.error(`批次審核失敗 requestId=${requestId}`, e);
+        }
+      }
+      return { success: true, count: successCount };
+    }),
+
+  // 公開：查詢指定 playlist 所有 pending 送審行（字幕鎖定用）
+  getPendingSubtitleLines: publicProcedure
+    .input(z.object({
+      playlistId: z.number(),
+    }))
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) return { lines: [] };
+      const rows = await db.execute(
+        sql`SELECT line_index, corrected_text, original_text, timestamp FROM auditory_transcript_corrections WHERE playlist_id=${input.playlistId} AND status='pending' ORDER BY line_index ASC`
+      );
+      const lines = (rows[0] as any[]).map((r: any) => ({
+        lineIndex: r.line_index,
+        correctedText: r.corrected_text,
+        originalText: r.original_text,
+        timestamp: r.timestamp,
+      }));
+      return { lines };
+    }),
 });

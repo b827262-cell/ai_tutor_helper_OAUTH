@@ -294,6 +294,8 @@ function PlaylistPlayer({
   const [showSubmitDialog, setShowSubmitDialog] = useState<number | null>(null);
   const [submitReason, setSubmitReason] = useState("");
   const [pendingSubtitleLines, setPendingSubtitleLines] = useState<Set<number>>(new Set());
+  // pending 送審行的校正文字 map（lineIndex -> correctedText）
+  const [pendingCorrectedTexts, setPendingCorrectedTexts] = useState<Record<number, string>>({});
 
   // ---- YT Player ----
   const ytPlayerRef = useRef<any>(null);
@@ -303,9 +305,9 @@ function PlaylistPlayer({
   // ---- Mutations ----
   const chatMutation = trpc.auditoryHall.chat.useMutation();
 
-  // 字幕個人校正
-  const { data: myEditsData, refetch: refetchMyEdits } = trpc.transcriptCorrections.getMyEdits.useQuery(
-    { materialId: playlistId },
+  // 字幕個人校正（試聽館獨立 API）
+  const { data: myEditsData, refetch: refetchMyEdits } = trpc.auditoryHall.getMySubtitleEdits.useQuery(
+    { playlistId: playlistId! },
     { enabled: !!playlistId }
   );
   const myEditsMap = useMemo(() => {
@@ -318,12 +320,36 @@ function PlaylistPlayer({
     return map;
   }, [myEditsData]);
 
-  const savePersonalEditMutation = trpc.transcriptCorrections.savePersonalEdit.useMutation({
+  // 查詢所有 pending 送審行（其他同學送審中）
+  const { data: pendingLinesData } = trpc.auditoryHall.getPendingSubtitleLines.useQuery(
+    { playlistId: playlistId! },
+    { enabled: !!playlistId, refetchInterval: 30000 }
+  );
+  // 將後端 pending 行合併到 state
+  const pendingLinesMap = useMemo(() => {
+    const map: Record<number, string> = {};
+    if (pendingLinesData?.lines) {
+      for (const l of pendingLinesData.lines) {
+        map[l.lineIndex] = l.correctedText;
+      }
+    }
+    return map;
+  }, [pendingLinesData]);
+  // 合併自己送審的 + 後端已有的 pending 行
+  const allPendingLines = useMemo(() => {
+    const merged = new Set(pendingSubtitleLines);
+    if (pendingLinesData?.lines) {
+      for (const l of pendingLinesData.lines) merged.add(l.lineIndex);
+    }
+    return merged;
+  }, [pendingSubtitleLines, pendingLinesData]);
+
+  const savePersonalEditMutation = trpc.auditoryHall.savePersonalSubtitleEdit.useMutation({
     onSuccess: () => { refetchMyEdits(); toast.success("個人校正已儲存"); },
     onError: () => toast.error("儲存失敗"),
   });
 
-  const submitCorrectionMutation = trpc.transcriptCorrections.submitCorrectionRequest.useMutation({
+  const submitCorrectionMutation = trpc.auditoryHall.submitSubtitleCorrection.useMutation({
     onSuccess: (_data, variables) => {
       setShowSubmitDialog(null);
       setSubmitReason("");
@@ -661,8 +687,11 @@ function PlaylistPlayer({
                     <p className="text-gray-500 text-sm text-center py-2">等待播放...</p>
                   );
                   const myEdit = myEditsMap[line.lineIndex];
-                  const displayText = myEdit ?? line.text;
-                  const isEditing = editingSubtitleIndex === currentSubtitleIndex;
+                  const pendingCorrected = pendingLinesMap[line.lineIndex];
+                  // 優先順序：對對對對 pending 校正 > 個人校正 > 原始字幕
+                  const displayText = pendingCorrected ?? myEdit ?? line.text;
+                  const isPendingLocked = allPendingLines.has(line.lineIndex);
+                  const isEditing = !isPendingLocked && editingSubtitleIndex === currentSubtitleIndex;
 
                   if (isEditing) {
                     return (
@@ -683,7 +712,7 @@ function PlaylistPlayer({
                             className="text-[10px] bg-blue-600 hover:bg-blue-500 text-white px-2 py-0.5 rounded"
                             onClick={() => {
                               savePersonalEditMutation.mutate({
-                                materialId: playlistId,
+                                playlistId: playlistId!,
                                 lineIndex: line.lineIndex,
                                 timestamp: line.timestamp,
                                 originalText: line.originalText,
@@ -715,7 +744,7 @@ function PlaylistPlayer({
                                 className="text-[10px] bg-orange-600 hover:bg-orange-500 text-white px-2 py-0.5 rounded"
                                 onClick={() => {
                                   submitCorrectionMutation.mutate({
-                                    materialId: playlistId,
+                                    playlistId: playlistId!,
                                     lineIndex: line.lineIndex,
                                     timestamp: line.timestamp,
                                     originalText: line.originalText,
@@ -739,9 +768,10 @@ function PlaylistPlayer({
                     <div className="flex items-center gap-2 px-1">
                       <p className="text-yellow-300 text-base font-bold leading-relaxed select-none flex-1 text-center">
                         {displayText}
-                        {myEdit && <span className="ml-1 text-[10px] text-green-400">[已校正]</span>}
+                        {pendingCorrected && <span className="ml-1 text-[10px] text-orange-400">[審核中]</span>}
+                        {!pendingCorrected && myEdit && <span className="ml-1 text-[10px] text-green-400">[已校正]</span>}
                       </p>
-                      {pendingSubtitleLines.has(line.lineIndex) ? (
+                      {isPendingLocked ? (
                         <div className="flex-shrink-0 flex flex-col items-center text-orange-400 cursor-not-allowed" title="此行字幕已送審，待審核中">
                           <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                             <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>

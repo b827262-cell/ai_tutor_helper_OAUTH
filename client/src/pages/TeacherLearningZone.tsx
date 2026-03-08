@@ -595,6 +595,28 @@ export default function TeacherLearningZone() {
     return map;
   }, [myEditsData]);
 
+  // 查詢所有 pending 送審行（其他同學送審中）
+  const { data: pendingLinesData } = trpc.transcriptCorrections.getPendingLines.useQuery(
+    { materialId: activeVideoMaterialId! },
+    { enabled: !!activeVideoMaterialId, refetchInterval: 30000 }
+  );
+  const pendingLinesMap = React.useMemo(() => {
+    const map: Record<number, string> = {};
+    if (pendingLinesData?.lines) {
+      for (const l of pendingLinesData.lines) {
+        map[l.lineIndex] = l.correctedText;
+      }
+    }
+    return map;
+  }, [pendingLinesData]);
+  const allPendingLines = React.useMemo(() => {
+    const merged = new Set(pendingSubtitleLines);
+    if (pendingLinesData?.lines) {
+      for (const l of pendingLinesData.lines) merged.add(l.lineIndex);
+    }
+    return merged;
+  }, [pendingSubtitleLines, pendingLinesData]);
+
   const savePersonalEditMutation = trpc.transcriptCorrections.savePersonalEdit.useMutation({
     onSuccess: () => { refetchMyEdits(); toast.success('個人校正已儲存'); },
     onError: () => toast.error('儲存失敗'),
@@ -1309,8 +1331,11 @@ export default function TeacherLearningZone() {
                               <p className="text-gray-500 text-sm text-center py-2">等待播放...</p>
                             );
                             const myEdit = myEditsMap[line.lineIndex];
-                            const displayText = myEdit ?? line.text;
-                            const isEditing = editingSubtitleIndex === currentSubtitleIndex;
+                            const pendingCorrected = pendingLinesMap[line.lineIndex];
+                            // 優先順序： pending 校正 > 個人校正 > 原始字幕
+                            const displayText = pendingCorrected ?? myEdit ?? line.text;
+                            const isPendingLocked = allPendingLines.has(line.lineIndex);
+                            const isEditing = !isPendingLocked && editingSubtitleIndex === currentSubtitleIndex;
                             if (isEditing) {
                               return (
                                 <div className="flex flex-col gap-1">
@@ -1378,9 +1403,10 @@ export default function TeacherLearningZone() {
                               <div className="flex items-center gap-2 px-1">
                                 <p className="text-yellow-300 text-base font-bold leading-relaxed select-none flex-1 text-center">
                                   {displayText}
-                                  {myEdit && <span className="ml-1 text-[10px] text-green-400">[已校正]</span>}
+                                  {pendingCorrected && <span className="ml-1 text-[10px] text-orange-400">[審核中]</span>}
+                                  {!pendingCorrected && myEdit && <span className="ml-1 text-[10px] text-green-400">[已校正]</span>}
                                 </p>
-                                {pendingSubtitleLines.has(line.lineIndex) ? (
+                                {isPendingLocked ? (
                                   <div className="flex-shrink-0 flex flex-col items-center text-orange-400 cursor-not-allowed" title="此行字幕已送審，待審核中">
                                     <svg xmlns="http://www.w3.org/2000/svg" className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                                       <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>

@@ -308,9 +308,157 @@ function ThumbnailUploader({ value, onChange, youtubePlaylistUrl, uploadToS3 }: 
   );
 }
 
+// ─── 字幕審核 Tab ──────────────────────────────────────────────────────────────
+
+function SubtitleReviewTab() {
+  const [statusFilter, setStatusFilter] = useState<'pending' | 'approved' | 'rejected'>('pending');
+  const [page, setPage] = useState(1);
+  const [reviewNote, setReviewNote] = useState("");
+  const [reviewingId, setReviewingId] = useState<number | null>(null);
+  const utils = trpc.useUtils();
+
+  const { data, isLoading, refetch } = trpc.auditoryHall.adminGetSubtitleRequests.useQuery(
+    { status: statusFilter, page, pageSize: 20 },
+    { refetchOnWindowFocus: false }
+  );
+
+  const approveMutation = trpc.auditoryHall.adminApproveSubtitle.useMutation({
+    onSuccess: () => { toast.success("已審核通過，字幕已覆蓋"); refetch(); setReviewingId(null); setReviewNote(""); },
+    onError: (err) => toast.error(err.message || "審核失敗"),
+  });
+  const rejectMutation = trpc.auditoryHall.adminRejectSubtitle.useMutation({
+    onSuccess: () => { toast.success("已拒絕申請"); refetch(); setReviewingId(null); setReviewNote(""); },
+    onError: (err) => toast.error(err.message || "操作失敗"),
+  });
+  const batchApproveMutation = trpc.auditoryHall.adminBatchApproveSubtitle.useMutation({
+    onSuccess: (d) => { toast.success(`已批次通過 ${d.count} 筆`); refetch(); },
+    onError: (err) => toast.error(err.message || "批次操作失敗"),
+  });
+
+  const items: any[] = data?.items || [];
+  const total = data?.total || 0;
+  const totalPages = Math.ceil(total / 20);
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <h2 className="text-lg font-semibold">字幕校正審核</h2>
+        <p className="text-sm text-muted-foreground">學生提交的字幕校正申請，審核通過後將正式覆蓋所有人的字幕</p>
+      </div>
+      {/* 狀態篩選 */}
+      <div className="flex gap-2">
+        {(['pending','approved','rejected'] as const).map(s => (
+          <button
+            key={s}
+            onClick={() => { setStatusFilter(s); setPage(1); }}
+            className={`px-3 py-1 rounded-full text-sm font-medium transition-colors ${
+              statusFilter === s
+                ? s === 'pending' ? 'bg-orange-500 text-white' : s === 'approved' ? 'bg-green-600 text-white' : 'bg-red-600 text-white'
+                : 'bg-muted text-muted-foreground hover:bg-muted/80'
+            }`}
+          >
+            {s === 'pending' ? '待審核' : s === 'approved' ? '已通過' : '已拒絕'}
+            {s === 'pending' && total > 0 && statusFilter === 'pending' && (
+              <span className="ml-1 bg-white/20 rounded-full px-1.5 text-xs">{total}</span>
+            )}
+          </button>
+        ))}
+        {statusFilter === 'pending' && items.length > 0 && (
+          <button
+            onClick={() => batchApproveMutation.mutate({ requestIds: items.map((i: any) => i.id) })}
+            disabled={batchApproveMutation.isPending}
+            className="ml-auto px-3 py-1 rounded-full text-sm font-medium bg-green-600 text-white hover:bg-green-500 disabled:opacity-50"
+          >
+            {batchApproveMutation.isPending ? "處理中..." : `全部通過 (${items.length})`}
+          </button>
+        )}
+      </div>
+      {/* 列表 */}
+      {isLoading ? (
+        <div className="flex justify-center py-8"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div>
+      ) : !items.length ? (
+        <div className="text-center py-12 text-muted-foreground">
+          <FileText className="w-10 h-10 mx-auto mb-2 opacity-20" />
+          <p>目前沒有{statusFilter === 'pending' ? '待審核' : statusFilter === 'approved' ? '已通過' : '已拒絕'}的字幕校正申請</p>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {items.map((item: any) => (
+            <div key={item.id} className="border rounded-xl p-4 space-y-2">
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-medium text-sm truncate">{item.playlist_title || `播放清單 #${item.playlist_id}`}</span>
+                    <span className="text-xs text-muted-foreground bg-muted px-2 py-0.5 rounded">{item.timestamp}</span>
+                    <span className="text-xs text-muted-foreground">by {item.student_name || '未知學生'}</span>
+                    <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${
+                      item.status === 'pending' ? 'bg-orange-100 text-orange-700' :
+                      item.status === 'approved' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'
+                    }`}>{item.status === 'pending' ? '待審核' : item.status === 'approved' ? '已通過' : '已拒絕'}</span>
+                  </div>
+                  <div className="mt-2 grid grid-cols-2 gap-2">
+                    <div className="bg-red-50 dark:bg-red-950/30 rounded p-2">
+                      <p className="text-xs text-muted-foreground mb-1">原始字幕</p>
+                      <p className="text-sm">{item.original_text}</p>
+                    </div>
+                    <div className="bg-green-50 dark:bg-green-950/30 rounded p-2">
+                      <p className="text-xs text-muted-foreground mb-1">校正後</p>
+                      <p className="text-sm font-medium">{item.corrected_text}</p>
+                    </div>
+                  </div>
+                  {item.reason && <p className="text-xs text-muted-foreground mt-1">理由：{item.reason}</p>}
+                  {item.review_note && <p className="text-xs text-muted-foreground mt-1">審核備注：{item.review_note}</p>}
+                </div>
+                {item.status === 'pending' && (
+                  <div className="flex flex-col gap-1 shrink-0">
+                    <button
+                      onClick={() => approveMutation.mutate({ requestId: item.id })}
+                      disabled={approveMutation.isPending}
+                      className="px-3 py-1 text-xs bg-green-600 hover:bg-green-500 text-white rounded font-medium disabled:opacity-50"
+                    >通過</button>
+                    <button
+                      onClick={() => setReviewingId(reviewingId === item.id ? null : item.id)}
+                      className="px-3 py-1 text-xs bg-red-600 hover:bg-red-500 text-white rounded font-medium"
+                    >拒絕</button>
+                  </div>
+                )}
+              </div>
+              {reviewingId === item.id && (
+                <div className="flex gap-2 items-center pt-1 border-t">
+                  <input
+                    className="flex-1 text-sm border rounded px-2 py-1 bg-background"
+                    placeholder="拒絕理由（選填）"
+                    value={reviewNote}
+                    onChange={e => setReviewNote(e.target.value)}
+                  />
+                  <button
+                    onClick={() => rejectMutation.mutate({ requestId: item.id, reviewNote })}
+                    disabled={rejectMutation.isPending}
+                    className="px-3 py-1 text-xs bg-red-600 hover:bg-red-500 text-white rounded font-medium disabled:opacity-50"
+                  >{rejectMutation.isPending ? '處理中...' : '確認拒絕'}</button>
+                  <button onClick={() => setReviewingId(null)} className="px-2 py-1 text-xs text-muted-foreground">取消</button>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+      {/* 分頁 */}
+      {totalPages > 1 && (
+        <div className="flex justify-center gap-2 pt-2">
+          <button onClick={() => setPage(p => Math.max(1, p-1))} disabled={page === 1} className="px-3 py-1 text-sm border rounded disabled:opacity-40">上一頁</button>
+          <span className="px-3 py-1 text-sm">{page} / {totalPages}</span>
+          <button onClick={() => setPage(p => Math.min(totalPages, p+1))} disabled={page === totalPages} className="px-3 py-1 text-sm border rounded disabled:opacity-40">下一頁</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ─── 主頁面 ──────────────────────────────────────────────────────────────────
 
 export default function AdminAuditoryHall() {
+  const [activeTab, setActiveTab] = useState<'playlists' | 'subtitle_review'>('playlists');
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
   const [isTranscriptDialogOpen, setIsTranscriptDialogOpen] = useState(false);
@@ -581,12 +729,34 @@ export default function AdminAuditoryHall() {
             <p className="text-sm text-muted-foreground">管理 YouTube 播放清單，上傳字幕生成 AI 摘要</p>
           </div>
         </div>
-        <Button onClick={() => { resetForm(); setIsAddDialogOpen(true); }} className="gap-2">
-          <Plus className="w-4 h-4" />
-          新增播放清單
-        </Button>
+        {activeTab === 'playlists' && (
+          <Button onClick={() => { resetForm(); setIsAddDialogOpen(true); }} className="gap-2">
+            <Plus className="w-4 h-4" />
+            新增播放清單
+          </Button>
+        )}
       </div>
 
+      {/* Tab 切換 */}
+      <div className="flex gap-1 border-b">
+        <button
+          onClick={() => setActiveTab('playlists')}
+          className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
+            activeTab === 'playlists' ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground'
+          }`}
+        >播放清單管理</button>
+        <button
+          onClick={() => setActiveTab('subtitle_review')}
+          className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
+            activeTab === 'subtitle_review' ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground'
+          }`}
+        >字幕審核</button>
+      </div>
+
+      {activeTab === 'subtitle_review' && <SubtitleReviewTab />}
+
+      {activeTab === 'playlists' && (
+        <>
       {/* 播放清單列表 */}
       {isLoading ? (
         <div className="flex items-center justify-center py-12">
@@ -984,6 +1154,8 @@ export default function AdminAuditoryHall() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+        </>
+      )}
     </div>
   );
 }

@@ -2932,7 +2932,8 @@ export const transcriptCorrectionRouter = router({
       const existing = await db.execute(
         sql`SELECT id FROM transcript_correction_requests WHERE material_id = ${input.materialId} AND line_index = ${input.lineIndex} AND status = 'pending' LIMIT 1`
       );
-      if ((existing as any).rows?.length > 0 || (Array.isArray(existing) && existing.length > 0)) {
+      // db.execute 回傳 [rows, fields]，existing[0] 才是資料陣列
+      if ((existing[0] as any[]).length > 0) {
         throw new TRPCError({ code: 'CONFLICT', message: '此行字幕已有待審核的校正申請，請等待審核完成後再送審' });
       }
 
@@ -3105,5 +3106,25 @@ export const transcriptCorrectionRouter = router({
         }
       }
       return { statuses };
+    }),
+
+  // 公開：查詢指定教材所有 pending 送審行（字幕鎖定用）
+  getPendingLines: publicProcedure
+    .input(z.object({
+      materialId: z.number(),
+    }))
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) return { lines: [] };
+      const rows = await db.execute(
+        sql`SELECT line_index, corrected_text, original_text, timestamp FROM transcript_correction_requests WHERE material_id=${input.materialId} AND status='pending' ORDER BY line_index ASC`
+      );
+      const lines = (rows[0] as any[]).map((r: any) => ({
+        lineIndex: r.line_index,
+        correctedText: r.corrected_text,
+        originalText: r.original_text,
+        timestamp: r.timestamp,
+      }));
+      return { lines };
     }),
 });

@@ -429,3 +429,32 @@
 - [ ] 試聽館：儲存後自動重新抓取 YouTube 縮圖（updatePlaylist 時若 URL 更新則重新抓取）
 - [ ] 試聽館管理後台：拖拉排序功能（@dnd-kit）
 - [ ] 試聽館：播放進度記錄（資料庫 auditory_progress 表），下次進入自動繼續播放
+
+## 🐛 字幕審核送審後未顯示（2026-03-08）
+
+- [ ] 調查字幕審核資料流程：學生點「確認提交」後，資料沒有出現在管理後台字幕審核列表
+- [ ] 確認資料庫 subtitle_corrections 表是否有資料
+- [ ] 確認前端送審 API 呼叫是否成功
+- [ ] 確認管理後台字幕審核查詢邏輯是否正確
+- [ ] 修復後測試驗證
+
+## 🐛 試聽館字幕送審未顯示（2026-03-08）
+
+- [ ] 建立獨立資料表 auditory_transcript_corrections（與教材字幕審核完全分開）
+- [ ] 後端新增 auditoryHall.submitCorrectionRequest / getMyEdits / getCorrectionStatus / adminGetRequests / adminApprove / adminReject API
+- [ ] 試聽館前端送審改用新 API（auditoryHall.submitCorrectionRequest）
+- [ ] 試聽館管理後台（AdminAuditoryHall）加入「字幕審核」tab
+- [ ] 審核通過後覆蓋 auditory_playlists.transcript_text 對應行
+
+## 🐛 教材字幕審核送審後未顯示（2026-03-08）
+
+- [ ] 查明教材學習區送審後資料未出現在管理後台的根本原因
+- [ ] 修復 submitCorrectionRequest 的 conflict 檢查邏輯（existing 判斷可能有誤）
+- [ ] 修復 adminGetRequests 的查詢邏輯（JOIN teacher_materials 可能過濾掉部分記錄）
+
+## 🐛 試聽館字幕送審中應鎖定並顯示校正文字（2026-03-08）
+
+- [x] 後端新增 API：查詢指定 playlist 所有 pending 行的送審資料（lineIndex + correctedText）
+- [x] 前端：載入字幕時同時查詢 pending 送審記錄
+- [x] 前端：有 pending 記錄的字幕行顯示校正文字（而非原始字幕），並加上「審核中」標籤
+- [x] 前端：有 pending 記錄的字幕行鎖定，不顯示編輯按鈕，不允許再次送審
