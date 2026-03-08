@@ -52,6 +52,12 @@ const FEATURE_LABELS: Record<string, { label: string; description: string; icon:
     icon: MessageCircle,
     color: "text-teal-600",
   },
+  auditory_hall: {
+    label: "⑦ 知識達試聽館",
+    description: "知識達試聽館入口開關，關閉後學生看不到試聽館入口",
+    icon: GraduationCap,
+    color: "text-pink-600",
+  },
 };
 
 export default function AdminFeatureToggles() {

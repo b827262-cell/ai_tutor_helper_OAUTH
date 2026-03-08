@@ -216,6 +216,7 @@ export default function StudentPortal() {
           )}
 
           {/* 5. 試聽館（與六法全書對調） */}
+          {show("auditory_hall") && (
           <Card className="hover:shadow-lg transition-shadow">
             <CardHeader>
               <div className="w-12 h-12 rounded-full bg-purple-500/10 flex items-center justify-center mb-4">
@@ -230,6 +231,7 @@ export default function StudentPortal() {
               <Button className="w-full" onClick={() => setLocation("/auditory-hall")}>進入試聽館</Button>
             </CardContent>
           </Card>
+          )}
 
           {/* 6. 教材Q&A */}
           {show("material_qa") && (

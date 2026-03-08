@@ -2,8 +2,8 @@ import { z } from "zod";
 import { router, publicProcedure, protectedProcedure, adminProcedure } from "../_core/trpc";
 import { TRPCError } from "@trpc/server";
 import { getDb } from "../db";
-import { systemSettings } from "../../drizzle/schema";
-import { eq, sql } from "drizzle-orm";
+import { systemSettings, classVerifications } from "../../drizzle/schema";
+import { eq, sql, gt } from "drizzle-orm";
 
 // 全站學生存取開關 key
 const STUDENT_ACCESS_KEY = "system_student_access_enabled";
@@ -19,6 +19,7 @@ const FEATURE_TOGGLE_KEYS = {
   SMART_CLASSROOM: "feature_toggle_smart_classroom",     // 4. 智能課堂
   LAW_BOOK: "feature_toggle_law_book",                   // 5. 六法全書
   MATERIAL_QA: "feature_toggle_material_qa",             // 6. 教材Q&A
+  AUDITORY_HALL: "feature_toggle_auditory_hall",         // 7. 知識達試聽館
 } as const;
 
 // 內部開關 key（管理員測試用）
@@ -30,12 +31,13 @@ const INTERNAL_TOGGLE_KEYS = {
   SMART_CLASSROOM: "feature_toggle_smart_classroom_internal",
   LAW_BOOK: "feature_toggle_law_book_internal",
   MATERIAL_QA: "feature_toggle_material_qa_internal",
+  AUDITORY_HALL: "feature_toggle_auditory_hall_internal",
 } as const;
 
 type FeatureToggleKey = typeof FEATURE_TOGGLE_KEYS[keyof typeof FEATURE_TOGGLE_KEYS];
 type InternalToggleKey = typeof INTERNAL_TOGGLE_KEYS[keyof typeof INTERNAL_TOGGLE_KEYS];
 
-// 預設值（外部全部開啟，內部全部開啟）
+// 預設値（外部全部開啟，內部全部開啟）
 const DEFAULT_TOGGLES: Record<string, boolean> = {
   [FEATURE_TOGGLE_KEYS.STUDENT_PORTAL]: true,
   [FEATURE_TOGGLE_KEYS.PRACTICE_SYSTEM]: true,
@@ -44,6 +46,7 @@ const DEFAULT_TOGGLES: Record<string, boolean> = {
   [FEATURE_TOGGLE_KEYS.SMART_CLASSROOM]: true,
   [FEATURE_TOGGLE_KEYS.LAW_BOOK]: true,
   [FEATURE_TOGGLE_KEYS.MATERIAL_QA]: true,
+  [FEATURE_TOGGLE_KEYS.AUDITORY_HALL]: true,
   // 內部預設全部開啟
   [INTERNAL_TOGGLE_KEYS.STUDENT_PORTAL]: true,
   [INTERNAL_TOGGLE_KEYS.PRACTICE_SYSTEM]: true,
@@ -52,6 +55,7 @@ const DEFAULT_TOGGLES: Record<string, boolean> = {
   [INTERNAL_TOGGLE_KEYS.SMART_CLASSROOM]: true,
   [INTERNAL_TOGGLE_KEYS.LAW_BOOK]: true,
   [INTERNAL_TOGGLE_KEYS.MATERIAL_QA]: true,
+  [INTERNAL_TOGGLE_KEYS.AUDITORY_HALL]: true,
 };
 
 async function getToggleValue(key: string): Promise<boolean> {
@@ -98,6 +102,7 @@ const VALID_FEATURE_KEYS = [
   "smart_classroom",
   "law_book",
   "material_qa",
+  "auditory_hall",
 ] as const;
 
 type FeatureKey = typeof VALID_FEATURE_KEYS[number];
@@ -342,7 +347,29 @@ export const featureTogglesRouter = router({
       }
     }),
 
-  // 管理員批量更新
+  // 檢查用戶是否已有任一班內生驗證記錄（全域通過）
+  checkGlobalClassVerification: protectedProcedure.query(async ({ ctx }) => {
+    try {
+      const db = await getDb();
+      if (!db) return { verified: false };
+      // 管理員永遠通過
+      if (ctx.user.role === 'admin') return { verified: true };
+      const now = new Date().toISOString().slice(0, 19).replace('T', ' ');
+      // 查詢該用戶是否有任一有效的班內生驗證記錄
+      const [record] = await db.select().from(classVerifications)
+        .where(eq(classVerifications.userId, ctx.user.id))
+        .limit(1);
+      if (!record) return { verified: false };
+      // 檢查是否在有效期內
+      const expiresAt = new Date(record.expiresAt);
+      const isValid = expiresAt > new Date();
+      return { verified: isValid, expiresAt: record.expiresAt };
+    } catch {
+      return { verified: false };
+    }
+  }),
+
+  // 管員員批量更新
   updateAll: adminProcedure
     .input(
       z.object({

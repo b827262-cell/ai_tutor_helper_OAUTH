@@ -44,6 +44,13 @@ export default function TeacherMaterialLearning() {
     },
   });
 
+  // 全域班內生驗證狀態
+  const { data: globalVerifyData } = trpc.featureToggles.checkGlobalClassVerification.useQuery(undefined, {
+    staleTime: 0,
+    refetchOnWindowFocus: true,
+  });
+  const isGloballyVerified = globalVerifyData?.verified === true || user?.role === 'admin';
+
   // 分區計算
   const allCourses = myEnrollments ?? [];
   const classCourses = allCourses.filter(c => c.accessMode === 'class_only');
@@ -68,8 +75,12 @@ export default function TeacherMaterialLearning() {
 
   const handleEnterCourse = (course: any) => {
     const { courseId, lectureTeacherId: teacherId, courseName, pointCost, isUnlocked, accessMode } = course;
-    // 限班內生課程：跳轉到驗證頁面（驗證頁面內部會自動檢查資料庫驗證狀態）
+    // 限班內生課程：若已全域驗證則直接進入，否則跳轉到驗證頁面
     if (accessMode === 'class_only') {
+      if (isGloballyVerified) {
+        setLocation(`/teacher-learning-zone/${teacherId}?courseId=${courseId}`);
+        return;
+      }
       setLocation(`/class-student-verify?courseId=${courseId}&teacherId=${teacherId}`);
       return;
     }
@@ -242,6 +253,12 @@ export default function TeacherMaterialLearning() {
                         🎁 免費
                       </Badge>
                     )}
+                    {/* 班內生已驗證標籤 */}
+                    {course.accessMode === 'class_only' && isGloballyVerified && (
+                      <Badge variant="outline" className="text-xs text-green-700 border-green-400 bg-green-50">
+                        ✅ 已驗證
+                      </Badge>
+                    )}
                     {/* 解鎖狀態標籤 */}
                     {course.accessMode !== 'class_only' && course.isUnlocked ? (
                       <Badge variant="outline" className="text-xs text-green-700 border-green-400 bg-green-50">
@@ -320,7 +337,7 @@ export default function TeacherMaterialLearning() {
                   className="bg-blue-600 hover:bg-blue-700 text-white"
                 >
                   {course.accessMode === 'class_only'
-                    ? '🏫 驗證學員身份進入'
+                    ? (isGloballyVerified ? '進入課程 →' : '🏫 驗證學員身份進入')
                     : course.isUnlocked ? '進入課程 →' : `解鎖課程（${course.pointCost} 點）`
                   }
                 </Button>

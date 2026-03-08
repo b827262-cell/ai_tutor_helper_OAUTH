@@ -47,6 +47,13 @@ export default function LearningMaterialsList() {
   const { data: unlockedData, refetch: refetchUnlocked } = trpc.learningMaterials.getUnlockedMaterialIds.useQuery();
   const unlockedIds = new Set(unlockedData?.unlockedIds ?? []);
 
+  // 全域班內生驗證狀態
+  const { data: globalVerifyData } = trpc.featureToggles.checkGlobalClassVerification.useQuery(undefined, {
+    staleTime: 0,
+    refetchOnWindowFocus: true,
+  });
+  const isGloballyVerified = globalVerifyData?.verified === true || isAdmin;
+
   // 解鎖 mutation
   const unlockMutation = trpc.learningMaterials.unlockMaterial.useMutation({
     onSuccess: (result) => {
@@ -76,9 +83,12 @@ export default function LearningMaterialsList() {
   const handleMaterialClick = async (material: { id: number; title: string; pointCost: number; accessMode?: string }) => {
     const cost = material.pointCost ?? 0;
     const accessMode = material.accessMode || 'public';
-    // 班內生專用：跳轉到驗證頁面
+    // 班內生專用：若已全域驗證則直接進入，否則跳轉到驗證頁面
     if (accessMode === 'class_only' && !isAdmin) {
-      // 直接跳轉到驗證頁面（驗證頁面內部會自動檢查資料庫驗證狀態）
+      if (isGloballyVerified) {
+        setLocation(`/learning/${material.id}`);
+        return;
+      }
       setLocation(`/class-student-verify?materialId=${material.id}&returnUrl=/learning/${material.id}`);
       return;
     }
@@ -314,7 +324,13 @@ export default function LearningMaterialsList() {
                       🎁 免費
                     </span>
                   )}
-                  {/* 解鎖狀態 */}
+                  {/* 班內生已驗證標籤 */}
+                  {isClassOnly && isGloballyVerified && (
+                    <span className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-full bg-green-100 text-green-700 font-medium">
+                      ✅ 已驗證
+                    </span>
+                  )}
+                {/* 解鎖狀態 */}
                   {!isClassOnly && isUnlocked && isPaid && (
                     <span className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-full bg-green-100 text-green-700 font-medium">
                       <Unlock className="w-3 h-3" />已解鎖
@@ -325,7 +341,7 @@ export default function LearningMaterialsList() {
                 <CardHeader>
                   <div className="flex items-start justify-between">
                     <div className={`p-3 rounded-lg ${getCategoryColor(material.category as Category)}`}>
-                      {(isPaid && !isUnlocked) || (isClassOnly) ? <Lock className="w-6 h-6" /> : getCategoryIcon(material.category as Category)}
+                      {(isPaid && !isUnlocked) || (isClassOnly && !isGloballyVerified) ? <Lock className="w-6 h-6" /> : getCategoryIcon(material.category as Category)}
                     </div>
                     <span className="text-xs text-muted-foreground">
                       {isPaid || isClassOnly ? "" : `${material.pageCount || 0} 頁`}
@@ -352,7 +368,7 @@ export default function LearningMaterialsList() {
                     </span>
                     <div className="flex items-center gap-1">
                       <Button variant="ghost" size="sm">
-                        {isClassOnly ? "進入課程" : isPaid && !isUnlocked ? "解鎖" : "開始學習"}
+                        {isClassOnly ? (isGloballyVerified ? '開始學習' : '進入課程') : isPaid && !isUnlocked ? '解鎖' : '開始學習'}
                         <ArrowRight className="w-4 h-4 ml-2" />
                       </Button>
                     </div>
