@@ -3170,13 +3170,13 @@ export const transcriptCorrectionRouter = router({
       }
       const db = await getDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
-      // 取得目前字幕
+      // 取得目前字幕（正確欄位名為 transcript）
       const rows = await db.execute(
-        sql`SELECT transcript_text FROM teacher_materials WHERE id=${input.materialId}`
+        sql`SELECT transcript FROM teacher_materials WHERE id=${input.materialId}`
       );
       const material = (rows[0] as any[])[0];
       if (!material) throw new TRPCError({ code: 'NOT_FOUND', message: '找不到教材' });
-      const lines: string[] = (material.transcript_text || '').split('\n');
+      const lines: string[] = (material.transcript || '').split('\n');
       if (input.lineIndex < 0 || input.lineIndex >= lines.length) {
         throw new TRPCError({ code: 'BAD_REQUEST', message: '字幕行索引超出範圍' });
       }
@@ -3187,7 +3187,7 @@ export const transcriptCorrectionRouter = router({
       lines[input.lineIndex] = prefix + input.newText;
       const newTranscript = lines.join('\n');
       await db.execute(
-        sql`UPDATE teacher_materials SET transcript_text=${newTranscript} WHERE id=${input.materialId}`
+        sql`UPDATE teacher_materials SET transcript=${newTranscript} WHERE id=${input.materialId}`
       );
       return { success: true };
     }),

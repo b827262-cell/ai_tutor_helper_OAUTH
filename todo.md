@@ -507,3 +507,7 @@
 ## Bug 修復（2026-03-08）
 
 - [x] 修復 /credits-history 路由 404 問題（App.tsx 缺少路由定義，已新增學生用路由）
+
+## Bug 修復（2026-03-08 #2）
+
+- [x] 修復教材學習專區 transcript_text 查詢錯誤（adminOverwriteLine 欄位名錯誤，transcript_text 改為正確的 transcript）
