@@ -85,11 +85,11 @@ export default function LearningMaterialsList() {
   // 所有資料
   const allMaterials = data?.materials ?? [];
 
-  // 依分區統計數量
-  const freeMaterials = allMaterials.filter(m => (m.pointCost ?? 0) === 0);
-  const paidMaterials = allMaterials.filter(m => (m.pointCost ?? 0) > 0);
-  // 班內生專用：暫定為 pointCost > 50 的資料（或未來可加 accessType 欄位）
-  const classMaterials = allMaterials.filter(m => (m.pointCost ?? 0) > 50);
+  // 依分區統計數量（以 accessMode 為主）
+  const classMaterials = allMaterials.filter(m => (m as any).accessMode === 'class_only');
+  const nonClassMaterials = allMaterials.filter(m => (m as any).accessMode !== 'class_only');
+  const freeMaterials = nonClassMaterials.filter(m => (m.pointCost ?? 0) === 0);
+  const paidMaterials = nonClassMaterials.filter(m => (m.pointCost ?? 0) > 0);
 
   // 依分區 + 分類 + 關鍵字篩選
   const filteredMaterials = useMemo(() => {
@@ -281,8 +281,10 @@ export default function LearningMaterialsList() {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {filteredMaterials.map((material) => {
             const cost = material.pointCost ?? 0;
+            const accessMode = (material as any).accessMode || 'public';
+            const isClassOnly = accessMode === 'class_only';
             const isUnlocked = cost === 0 || unlockedIds.has(material.id) || isAdmin;
-            const isPaid = cost > 0;
+            const isPaid = cost > 0 && !isClassOnly;
 
             return (
               <Card
@@ -290,28 +292,36 @@ export default function LearningMaterialsList() {
                 className="hover:shadow-lg transition-shadow cursor-pointer relative"
                 onClick={() => handleMaterialClick({ id: material.id, title: material.title, pointCost: cost })}
               >
-                {/* 點數標籤（右上角） */}
-                {isPaid && (
-                  <div className="absolute top-3 right-3 z-10">
-                    {isUnlocked ? (
-                      <span className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-full bg-green-100 text-green-700 font-medium">
-                        <Unlock className="w-3 h-3" />已解鎖
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-full bg-amber-100 text-amber-700 font-medium">
-                        <Coins className="w-3 h-3" />{cost} 點
-                      </span>
-                    )}
-                  </div>
-                )}
+                {/* 存取模式標籤（右上角） */}
+                <div className="absolute top-3 right-3 z-10 flex flex-col items-end gap-1">
+                  {isClassOnly ? (
+                    <span className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-full bg-blue-100 text-blue-700 font-medium">
+                      🏫 班內生專用
+                    </span>
+                  ) : isPaid ? (
+                    <span className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-full bg-amber-100 text-amber-700 font-medium">
+                      <Coins className="w-3 h-3" />{cost} 點
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-full bg-green-100 text-green-700 font-medium">
+                      🎁 免費
+                    </span>
+                  )}
+                  {/* 解鎖狀態 */}
+                  {!isClassOnly && isUnlocked && isPaid && (
+                    <span className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded-full bg-green-100 text-green-700 font-medium">
+                      <Unlock className="w-3 h-3" />已解鎖
+                    </span>
+                  )}
+                </div>
 
                 <CardHeader>
                   <div className="flex items-start justify-between">
                     <div className={`p-3 rounded-lg ${getCategoryColor(material.category as Category)}`}>
-                      {isPaid && !isUnlocked ? <Lock className="w-6 h-6" /> : getCategoryIcon(material.category as Category)}
+                      {(isPaid && !isUnlocked) || (isClassOnly) ? <Lock className="w-6 h-6" /> : getCategoryIcon(material.category as Category)}
                     </div>
                     <span className="text-xs text-muted-foreground">
-                      {isPaid ? "" : `${material.pageCount || 0} 頁`}
+                      {isPaid || isClassOnly ? "" : `${material.pageCount || 0} 頁`}
                     </span>
                   </div>
                   <CardTitle className="mt-4 text-base leading-snug pr-16">{material.title}</CardTitle>
@@ -351,7 +361,7 @@ export default function LearningMaterialsList() {
                         </Button>
                       )}
                       <Button variant="ghost" size="sm">
-                        {isPaid && !isUnlocked ? "解鎖" : "開始學習"}
+                        {isClassOnly ? "進入課程" : isPaid && !isUnlocked ? "解鎖" : "開始學習"}
                         <ArrowRight className="w-4 h-4 ml-2" />
                       </Button>
                     </div>

@@ -235,6 +235,21 @@ export default function TeacherMaterialLearning() {
                         {course.subjectName}
                       </Badge>
                     )}
+                    {/* 存取模式標籤 */}
+                    {course.accessMode === 'class_only' ? (
+                      <Badge variant="outline" className="text-xs text-blue-700 border-blue-400 bg-blue-50">
+                        🏫 班內生專用
+                      </Badge>
+                    ) : (course.pointCost ?? 0) > 0 ? (
+                      <Badge variant="outline" className="text-xs text-amber-700 border-amber-400 bg-amber-50">
+                        ⭐ 付費 {course.pointCost} 點
+                      </Badge>
+                    ) : (
+                      <Badge variant="outline" className="text-xs text-green-700 border-green-400 bg-green-50">
+                        🎁 免費
+                      </Badge>
+                    )}
+                    {/* 解鎖狀態標籤 */}
                     {course.accessMode === 'class_only' ? (
                       (() => {
                         const verifiedCourses: string[] = JSON.parse(sessionStorage.getItem('class_verified_courses') || '[]');
@@ -243,25 +258,13 @@ export default function TeacherMaterialLearning() {
                           <Badge variant="outline" className="text-xs text-green-700 border-green-400 bg-green-50">
                             ✅ 已驗證
                           </Badge>
-                        ) : (
-                          <Badge variant="outline" className="text-xs text-orange-700 border-orange-400 bg-orange-50">
-                            🏫 限班內生
-                          </Badge>
-                        );
+                        ) : null;
                       })()
                     ) : course.isUnlocked ? (
                       <Badge variant="outline" className="text-xs text-green-700 border-green-400 bg-green-50">
                         ✅ 已解鎖
                       </Badge>
-                    ) : (course.pointCost ?? 0) > 0 ? (
-                      <Badge variant="outline" className="text-xs text-orange-600 border-orange-300 bg-orange-50">
-                        💰 {course.pointCost} 點解鎖
-                      </Badge>
-                    ) : (
-                      <Badge variant="outline" className="text-xs text-green-600 border-green-300 bg-green-50">
-                        免費
-                      </Badge>
-                    )}
+                    ) : null}
                   </div>
                 </button>
               ))}
