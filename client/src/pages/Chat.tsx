@@ -1902,9 +1902,9 @@ export default function Chat() {
                             </div>
                           )}
                           </Card>
-                          {/* 複製 / 匯出 Word 按鈕：每則 AI 訊息都顯示 */}
+                          {/* 複製 / 匯出 Word / 收藏：每則 AI 訊息都顯示 */}
                           {msg.role === "assistant" && !isStreaming && (
-                            <div className="flex items-center gap-1 mt-1">
+                            <div className="flex items-center gap-1 mt-1 flex-wrap">
                               <button
                                 onClick={() => {
                                   navigator.clipboard.writeText(msg.content);
@@ -1917,7 +1917,6 @@ export default function Chat() {
                                 <span>複製</span>
                               </button>
                               {user && (
-                                <>
                                 <button
                                   onClick={async () => {
                                     try {
@@ -1946,36 +1945,13 @@ export default function Chat() {
                                   <FileDown className="w-3 h-3" />
                                   <span>匯出 Word</span>
                                 </button>
-                                <button
-                                  onClick={async () => {
-                                    try {
-                                      const res = await fetch('/api/export-pdf', {
-                                        method: 'POST',
-                                        headers: { 'Content-Type': 'application/json' },
-                                        body: JSON.stringify({ markdown: msg.content }),
-                                        credentials: 'include',
-                                      });
-                                      if (!res.ok) throw new Error('匯出失敗');
-                                      const blob = await res.blob();
-                                      const url = URL.createObjectURL(blob);
-                                      const a = document.createElement('a');
-                                      a.href = url;
-                                      a.download = `AI回答_${new Date().toLocaleDateString('zh-TW').replace(/\//g, '-')}.pdf`;
-                                      a.click();
-                                      URL.revokeObjectURL(url);
-                                      toast.success('已匯出 PDF 檔');
-                                    } catch (e) {
-                                      toast.error('PDF 匯出失敗，請稍後再試');
-                                    }
-                                  }}
-                                  className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground px-2 py-1 rounded hover:bg-accent transition-colors"
-                                  title="匯出 PDF"
-                                >
-                                  <FileDown className="w-3 h-3" />
-                                  <span>匯出 PDF</span>
-                                </button>
-                                </>
                               )}
+                              {/* 收藏按鈕：常駐顯示在每則 AI 回答下方 */}
+                              <SaveAnswerButton
+                                messageId={msg.id}
+                                content={msg.content}
+                                conversationId={conversationId}
+                              />
                             </div>
                           )}
                           {/* 選擇題快速作答按鈕：只在最後一則 AI 訊息且包含選擇題時顯示 */}
