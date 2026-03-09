@@ -618,6 +618,7 @@ export default function Chat() {
   const [isStreaming, setIsStreaming] = useState(false); // 是否正在串流
   const [showNicknameDialog, setShowNicknameDialog] = useState(false); // 是否顯示昵稱對話框
   const [showUploadRulesDialog, setShowUploadRulesDialog] = useState(false); // 上傳規則彈窗
+  const [showToolMenu, setShowToolMenu] = useState(false); // + 工具選單
   const [knowledgeSources, setKnowledgeSources] = useState<string[]>([]); // RAG 來源標籤（六法法條/考題/知識庫）
   const [isUserAtBottom, setIsUserAtBottom] = useState(true); // 用戶是否在底部
   const [selectedChoices, setSelectedChoices] = useState<string[]>([]); // 選擇題已選項目
@@ -2492,7 +2493,7 @@ export default function Chat() {
            {/* <ExternalSearchButtons /> */}
 
 
-          {/* 對話風格選擇 - 下拉選單 */}
+          {/* AI 助教選擇列 - 輸入框上方 */}
           {(() => {
             const hasMessages = (messagesQuery.data?.length || 0) > 0;
             return (
@@ -2558,71 +2559,84 @@ export default function Chat() {
             />
           </div>
           
-          {/* 功能按鈕列 */}
-          <div className="flex gap-2 overflow-x-auto pb-0.5">
-            <Button
-              variant="outline"
-              size="icon"
-              onClick={() => fileInputRef.current?.click()}
-              disabled={false}
-              title="上傳圖片（每張扣 1 點，每次限 1 張）"
-            >
-              <Upload className="w-4 h-4" />
-            </Button>
-            <Button
-              variant="outline"
-              size="icon"
-              onClick={() => cameraInputRef.current?.click()}
-              title="拍照（每張扣 1 點，每次限 1 張）"
-            >
-              <Camera className="w-4 h-4" />
-            </Button>
-            {/* 語音輸入 */}
-            <VoiceRecorder
-              onTranscript={(text) => {
-                setMessage(text);
-              }}
-              onError={(error) => {
-                toast.error(error);
-              }}
-              compact
-            />
-            
-            {/* 上傳規則按鈕 */}
-            <Button
-              variant="outline"
-              size="sm"
-              title="上傳圖片規則"
-              onClick={() => setShowUploadRulesDialog(true)}
-              className="gap-1 text-amber-600 border-amber-300 hover:bg-amber-50 dark:text-amber-400 dark:border-amber-700 dark:hover:bg-amber-950/30"
-            >
-              <Info className="w-3.5 h-3.5" />
-              <span className="text-xs">規則</span>
-            </Button>
-            {/* 引導按鈕：點選後切換到引導式教學模式並發送引導請求（需有對話訊息才可使用） */}
-            <Button
-              variant={teachingMode === "socratic" ? "default" : "outline"}
-              size="sm"
-              onClick={() => {
-                if (teachingMode === "direct") {
-                  // 切換到引導式教學模式
-                  setTeachingMode("socratic");
-                  setHintLevel("medium");
-                  handleSendMessage("請用引導式教學方式幫助我理解這個問題");
-                } else {
-                  // 已在引導模式，繼續引導
-                  setHintLevel("medium");
-                  handleSendMessage("請給我更多引導");
-                }
-              }}
-              disabled={sendMessageMutation.isPending || isUploadingFiles || (messagesQuery.data?.length ?? 0) === 0}
-              title={(messagesQuery.data?.length ?? 0) === 0 ? "請先發問問題，再使用引導模式" : teachingMode === "socratic" ? "繼續引導式教學" : "切換到引導式教學模式"}
-              className="gap-1 flex-shrink-0"
-            >
-              <Target className="w-4 h-4" />
-              <span className="whitespace-nowrap">引導</span>
-            </Button>
-            
+          {/* 底部工具列：+ 展開選單 + 發送按鈕 */}
+          <div className="flex items-center gap-2">
+            {/* + 工具按鈕 */}
+            <div className="relative">
+              <Button
+                variant="outline"
+                size="icon"
+                onClick={() => setShowToolMenu(prev => !prev)}
+                title="工具選單"
+                className={showToolMenu ? 'bg-primary text-primary-foreground' : ''}
+              >
+                {showToolMenu ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+              </Button>
+              {/* 展開選單 */}
+              {showToolMenu && (
+                <div className="absolute bottom-full left-0 mb-2 bg-background border border-border rounded-xl shadow-lg py-1 min-w-[140px] z-50">
+                  {/* 上傳圖片 */}
+                  <button
+                    className="w-full flex items-center gap-3 px-4 py-2.5 text-sm hover:bg-muted text-left"
+                    onClick={() => { fileInputRef.current?.click(); setShowToolMenu(false); }}
+                  >
+                    <Upload className="w-4 h-4 text-muted-foreground" />
+                    <span>上傳圖片</span>
+                  </button>
+                  {/* 相機拍照 */}
+                  <button
+                    className="w-full flex items-center gap-3 px-4 py-2.5 text-sm hover:bg-muted text-left"
+                    onClick={() => { cameraInputRef.current?.click(); setShowToolMenu(false); }}
+                  >
+                    <Camera className="w-4 h-4 text-muted-foreground" />
+                    <span>相機拍照</span>
+                  </button>
+                  {/* 語音輸入 */}
+                  <div className="w-full flex items-center gap-3 px-4 py-1 text-sm hover:bg-muted">
+                    <VoiceRecorder
+                      onTranscript={(text) => {
+                        setMessage(text);
+                        setShowToolMenu(false);
+                      }}
+                      onError={(error) => {
+                        toast.error(error);
+                      }}
+                      compact
+                    />
+                  </div>
+                  {/* 規則 */}
+                  <button
+                    className="w-full flex items-center gap-3 px-4 py-2.5 text-sm hover:bg-muted text-left text-amber-600 dark:text-amber-400"
+                    onClick={() => { setShowUploadRulesDialog(true); setShowToolMenu(false); }}
+                  >
+                    <Info className="w-4 h-4" />
+                    <span>規則</span>
+                  </button>
+                  {/* 引導 */}
+                  <button
+                    className={`w-full flex items-center gap-3 px-4 py-2.5 text-sm hover:bg-muted text-left ${
+                      (messagesQuery.data?.length ?? 0) === 0 ? 'opacity-40 cursor-not-allowed' : ''
+                    } ${teachingMode === 'socratic' ? 'text-primary font-medium' : ''}`}
+                    disabled={sendMessageMutation.isPending || isUploadingFiles || (messagesQuery.data?.length ?? 0) === 0}
+                    onClick={() => {
+                      setShowToolMenu(false);
+                      if (teachingMode === "direct") {
+                        setTeachingMode("socratic");
+                        setHintLevel("medium");
+                        handleSendMessage("請用引導式教學方式幫助我理解這個問題");
+                      } else {
+                        setHintLevel("medium");
+                        handleSendMessage("請給我更多引導");
+                      }
+                    }}
+                  >
+                    <Target className="w-4 h-4 text-muted-foreground" />
+                    <span>{teachingMode === 'socratic' ? '繼續引導' : '引導教學'}</span>
+                  </button>
+                </div>
+              )}
+            </div>
+
             <div className="flex-1" />
             <Button
               onClick={() => handleSendMessage()}
