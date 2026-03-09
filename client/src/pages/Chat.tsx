@@ -1932,38 +1932,6 @@ export default function Chat() {
                     <span>{creditsQuery.data?.balance ?? 0}</span>
                   </div>
                 )}
-                {/* 匯出對話 */}
-                {conversationId && (exportWordEnabledQuery.data?.enabled || user?.role === 'admin') && (
-                  <button
-                    onClick={async () => {
-                      try {
-                        const result = await utils.message.getConversationMarkdown.fetch({ conversationId: Number(conversationId) });
-                        const res = await fetch('/api/export-word', {
-                          method: 'POST',
-                          headers: { 'Content-Type': 'application/json' },
-                          body: JSON.stringify({ markdown: result.markdown }),
-                          credentials: 'include',
-                        });
-                        if (!res.ok) throw new Error('匯出失敗');
-                        const blob = await res.blob();
-                        const url = URL.createObjectURL(blob);
-                        const a = document.createElement('a');
-                        a.href = url;
-                        a.download = `${result.title || '對話記錄'}_${new Date().toLocaleDateString('zh-TW').replace(/\//g, '-')}.docx`;
-                        a.click();
-                        URL.revokeObjectURL(url);
-                        toast.success('整段對話已匯出 Word 檔');
-                      } catch (e) {
-                        toast.error('匯出失敗，請稍後再試');
-                      }
-                    }}
-                    className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground px-2 py-1 rounded-md hover:bg-accent transition-colors"
-                    title="匯出整段對話為 Word 檔"
-                  >
-                    <FileDown className="w-3.5 h-3.5" />
-                    <span className="hidden sm:inline">匯出</span>
-                  </button>
-                )}
                 {/* 用戶選單 */}
                 {user && (
                   <DropdownMenu>
