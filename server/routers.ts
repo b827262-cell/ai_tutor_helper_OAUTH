@@ -10587,7 +10587,18 @@ ${contentSummary}
         });
         
         // 獲取該分類下的知識庫內容
-        const category = await db.getPdfCategoryById(categoryId);
+        // 如果 categoryId 為負數（舊版 hash 値），嘗試用 chapterTitle 模糊匹配分類
+        let category = await db.getPdfCategoryById(categoryId);
+        if (!category && categoryId < 0) {
+          const allCategories = await db.getAllPdfCategories();
+          const chapterTitle = progress.chapterTitle || '';
+          category = allCategories.find(c =>
+            chapterTitle.includes(c.displayName || '') ||
+            chapterTitle.includes(c.name) ||
+            (c.displayName && c.displayName.includes(chapterTitle.split('的')[0])) ||
+            c.name.includes(chapterTitle.split('的')[0])
+          ) || allCategories[0];
+        }
         if (!category) {
           throw new TRPCError({
             code: "NOT_FOUND",
@@ -10746,7 +10757,17 @@ ${context}${lawContextKB}
         }
         
         // 獲取該分類下的知識庫內容
-        const category = await db.getPdfCategoryById(categoryId);
+        // 如果 categoryId 為負數（舊版 hash 値），嘗試用 chapterTitle 模糊匹配分類
+        let category = await db.getPdfCategoryById(categoryId);
+        if (!category && categoryId < 0) {
+          const allCategories = await db.getAllPdfCategories();
+          category = allCategories.find(c =>
+            chapterTitle.includes(c.displayName || '') ||
+            chapterTitle.includes(c.name) ||
+            (c.displayName && c.displayName.includes(chapterTitle.split('的')[0])) ||
+            c.name.includes(chapterTitle.split('的')[0])
+          ) || allCategories[0];
+        }
         if (!category) {
           throw new TRPCError({
             code: "NOT_FOUND",
