@@ -3041,8 +3041,7 @@ export default function Chat() {
                     : "";
                   const recognizedText = recognitionEditText.trim() ? `\n\n[題目內容]\n${recognitionEditText.trim()}` : "";
                   const baseContent = [userQuestion, recognizedText].filter(Boolean).join("") || "請幫我看看這張圖片";
-                  // 自動附加精簡格式指示（截圖類問題專屬）
-                  const finalContent = baseContent + "\n\n（請給出答案 + 一句關鍵說明）";
+                  const finalContent = baseContent;
                   doSendMessage(finalContent, recognitionConfirmDialog.attachments, 1);
                 }}
               >
