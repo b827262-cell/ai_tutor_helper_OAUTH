@@ -1810,7 +1810,7 @@ export default function Chat() {
                 <button
                   onClick={async () => {
                     try {
-                      const result = await trpc.message.getConversationMarkdown.fetchQuery({ conversationId: Number(conversationId) });
+                      const result = await utils.message.getConversationMarkdown.fetch({ conversationId: Number(conversationId) });
                       const res = await fetch('/api/export-word', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
