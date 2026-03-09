@@ -10462,27 +10462,28 @@ ${contentSummary}`;
           });
         }
         
-        // 獲取該分類下的知識庫內容
-        // 如果 categoryId 為負數（舊版 hash 值），嘗試用 chapterTitle 模糊匹配分類
-        let category = await db.getPdfCategoryById(categoryId);
-        if (!category && categoryId < 0) {
-          // 取得所有分類，用 chapterTitle 模糊匹配 displayName 或 name
+        // 獲取該章節相關的知識庫內容
+        // 優先用 chapterTitle 直接查 knowledge_chunks（documentTitle 或 category 欄位）
+        // 這樣不依賴 pdf_categories 表，直接從向量知識庫取得內容
+        let chunks = await db.getKnowledgeChunksByCategory(chapterTitle);
+        if (chunks.length === 0) {
+          // 嘗試用 chapterTitle 的前半段（去掉括號內容）模糊匹配 category
+          const shortTitle = chapterTitle.replace(/[（(].+[)）]/g, '').trim();
+          chunks = await db.getKnowledgeChunksByCategory(shortTitle);
+        }
+        if (chunks.length === 0) {
+          // 嘗試從 pdf_categories 表找對應分類名稱
+          let categoryName = chapterTitle;
           const allCategories = await db.getAllPdfCategories();
-          category = allCategories.find(c => 
-            chapterTitle.includes(c.displayName) || 
+          const matched = allCategories.find(c =>
+            chapterTitle.includes(c.displayName || '') ||
             chapterTitle.includes(c.name) ||
-            c.displayName.includes(chapterTitle.split('的')[0]) ||
-            c.name.includes(chapterTitle.split('的')[0])
-          ) || allCategories[0]; // 找不到就用第一個分類
+            (c.displayName && c.displayName.includes(chapterTitle.split(/[第回(（]/)[0].trim())) ||
+            c.name.includes(chapterTitle.split(/[第回(（]/)[0].trim())
+          );
+          if (matched) categoryName = matched.displayName || matched.name;
+          chunks = await db.getKnowledgeChunksByCategory(categoryName);
         }
-        if (!category) {
-          throw new TRPCError({
-            code: "NOT_FOUND",
-            message: "找不到該分類",
-          });
-        }
-        
-        const chunks = await db.getKnowledgeChunksByCategory(category.displayName || category.name);
         
         // 提取部分內容作為上下文
         const sampleChunks = chunks.slice(0, 20);
@@ -10586,30 +10587,32 @@ ${contentSummary}
           timestamp: Date.now(),
         });
         
-        // 獲取該分類下的知識庫內容
-        // 如果 categoryId 為負數（舊版 hash 値），嘗試用 chapterTitle 模糊匹配分類
-        let category = await db.getPdfCategoryById(categoryId);
-        if (!category && categoryId < 0) {
-          const allCategories = await db.getAllPdfCategories();
-          const chapterTitle = progress.chapterTitle || '';
-          category = allCategories.find(c =>
-            chapterTitle.includes(c.displayName || '') ||
-            chapterTitle.includes(c.name) ||
-            (c.displayName && c.displayName.includes(chapterTitle.split('的')[0])) ||
-            c.name.includes(chapterTitle.split('的')[0])
-          ) || allCategories[0];
+        // RAG 檢索：用 chapterTitle 直接搜尋相關的知識庫內容
+        // 不再依賴 pdf_categories 表，直接從 knowledge_chunks 的 category 欄位匹配
+        const chapterTitleForSearch = progress.chapterTitle || '';
+        // 嘗試用完整章節標題搜尋，再嘗試去掉括號的短標題，再嘗試 pdf_categories 匹配
+        let searchCategory = chapterTitleForSearch;
+        const testChunks = await db.getKnowledgeChunksByCategory(chapterTitleForSearch);
+        if (testChunks.length === 0) {
+          const shortTitle = chapterTitleForSearch.replace(/[（(].+[)）]/g, '').trim();
+          const testChunks2 = await db.getKnowledgeChunksByCategory(shortTitle);
+          if (testChunks2.length > 0) {
+            searchCategory = shortTitle;
+          } else {
+            // 嘗試從 pdf_categories 找對應分類
+            const allCategories = await db.getAllPdfCategories();
+            const matched = allCategories.find(c =>
+              chapterTitleForSearch.includes(c.displayName || '') ||
+              chapterTitleForSearch.includes(c.name) ||
+              (c.displayName && c.displayName.includes(chapterTitleForSearch.split(/[第回(（]/)[0].trim())) ||
+              c.name.includes(chapterTitleForSearch.split(/[第回(（]/)[0].trim())
+            );
+            if (matched) searchCategory = matched.displayName || matched.name;
+          }
         }
-        if (!category) {
-          throw new TRPCError({
-            code: "NOT_FOUND",
-            message: "找不到該分類",
-          });
-        }
-        
-        // RAG 檢索：搜尋相關的知識庫內容
         const sources = await db.searchKnowledgeByCategory(
           ctx.user.id,
-          category.displayName || category.name,
+          searchCategory,
           message,
           3
         );
@@ -10756,26 +10759,22 @@ ${context}${lawContextKB}
           };
         }
         
-        // 獲取該分類下的知識庫內容
-        // 如果 categoryId 為負數（舊版 hash 値），嘗試用 chapterTitle 模糊匹配分類
-        let category = await db.getPdfCategoryById(categoryId);
-        if (!category && categoryId < 0) {
+        // 用 chapterTitle 直接查 knowledge_chunks，不再依賴 pdf_categories 表
+        let chunks = await db.getKnowledgeChunksByCategory(chapterTitle);
+        if (chunks.length === 0) {
+          const shortTitle = chapterTitle.replace(/[（(].+[)）]/g, '').trim();
+          chunks = await db.getKnowledgeChunksByCategory(shortTitle);
+        }
+        if (chunks.length === 0) {
           const allCategories = await db.getAllPdfCategories();
-          category = allCategories.find(c =>
+          const matched = allCategories.find(c =>
             chapterTitle.includes(c.displayName || '') ||
             chapterTitle.includes(c.name) ||
-            (c.displayName && c.displayName.includes(chapterTitle.split('的')[0])) ||
-            c.name.includes(chapterTitle.split('的')[0])
-          ) || allCategories[0];
+            (c.displayName && c.displayName.includes(chapterTitle.split(/[第回(（]/)[0].trim())) ||
+            c.name.includes(chapterTitle.split(/[第回(（]/)[0].trim())
+          );
+          if (matched) chunks = await db.getKnowledgeChunksByCategory(matched.displayName || matched.name);
         }
-        if (!category) {
-          throw new TRPCError({
-            code: "NOT_FOUND",
-            message: "找不到該分類",
-          });
-        }
-        
-        const chunks = await db.getKnowledgeChunksByCategory(category.displayName || category.name);
         
         // 提取部分內容作為上下文
         const sampleChunks = chunks.slice(0, 30);

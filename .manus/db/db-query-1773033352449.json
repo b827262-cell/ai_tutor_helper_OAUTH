@@ -1,0 +1,58 @@
+{
+  "query": "SELECT id, name, displayName, description FROM pdf_categories ORDER BY id LIMIT 20;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, name, displayName, description FROM pdf_categories ORDER BY id LIMIT 20;",
+  "rows": [
+    {
+      "id": "1",
+      "name": "law",
+      "displayName": "法律",
+      "description": "法律相關教材"
+    },
+    {
+      "id": "2",
+      "name": "accounting",
+      "displayName": "會計",
+      "description": "會計相關教材"
+    },
+    {
+      "id": "3",
+      "name": "math",
+      "displayName": "數理",
+      "description": "數學和理科相關教材"
+    },
+    {
+      "id": "4",
+      "name": "medical",
+      "displayName": "醫護",
+      "description": "醫學和護理相關教材"
+    },
+    {
+      "id": "30001",
+      "name": "Management",
+      "displayName": "管理學",
+      "description": "管理學相關知識庫"
+    },
+    {
+      "id": "60001",
+      "name": "status",
+      "displayName": "統計",
+      "description": "統計"
+    },
+    {
+      "id": "90001",
+      "name": "Chinese",
+      "displayName": "國文",
+      "description": "國文"
+    },
+    {
+      "id": "150001",
+      "name": "Civil Law",
+      "displayName": "民法",
+      "description": "NULL"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tname\tdisplayName\tdescription\n1\tlaw\t法律\t法律相關教材\n2\taccounting\t會計\t會計相關教材\n3\tmath\t數理\t數學和理科相關教材\n4\tmedical\t醫護\t醫學和護理相關教材\n30001\tManagement\t管理學\t管理學相關知識庫\n60001\tstatus\t統計\t統計\n90001\tChinese\t國文\t國文\n150001\tCivil Law\t民法\tNULL\n",
+  "stderr": "",
+  "execution_time_ms": 1631
+}
