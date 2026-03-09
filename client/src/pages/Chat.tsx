@@ -396,7 +396,7 @@ function SavedNotesPanel() {
                     </button>
                   )}
                 </div>
-                <p className="text-xs text-foreground line-clamp-3 leading-relaxed">{item.answer.slice(0, 120)}{item.answer.length > 120 ? '...' : ''}</p>
+                <p className="text-xs text-foreground line-clamp-3 leading-relaxed">{item.answer.replace(/#{1,6}\s+/g, '').replace(/\*\*([^*]+)\*\*/g, '$1').replace(/\*([^*]+)\*/g, '$1').replace(/`{1,3}[^`]*`{1,3}/g, '').replace(/^[-*>]\s+/gm, '').replace(/\n+/g, ' ').trim().slice(0, 120)}{item.answer.replace(/#{1,6}\s+/g, '').replace(/\*\*([^*]+)\*\*/g, '$1').replace(/\*([^*]+)\*/g, '$1').replace(/`{1,3}[^`]*`{1,3}/g, '').replace(/^[-*>]\s+/gm, '').replace(/\n+/g, ' ').trim().length > 120 ? '...' : ''}</p>
               </div>
             ))}
           </div>
@@ -427,8 +427,8 @@ function SavedNotesPanel() {
               {selectedItem && <span className="ml-2 text-xs text-muted-foreground font-normal">{new Date(selectedItem.createdAt).toLocaleDateString('zh-TW')}</span>}
             </DialogTitle>
           </DialogHeader>
-          <div className="flex-1 overflow-y-auto prose prose-sm max-w-none dark:prose-invert">
-            {selectedItem && <MarkdownWithMath content={selectedItem.answer} />}
+          <div className="flex-1 overflow-y-auto">
+            {selectedItem && <MarkdownWithMath>{selectedItem.answer}</MarkdownWithMath>}
           </div>
           <div className="flex items-center justify-between pt-3 border-t border-border">
             <button

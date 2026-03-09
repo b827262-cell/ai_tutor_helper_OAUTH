@@ -1760,15 +1760,15 @@ export const appRouter = router({
         const messageCount = await db.getMessageCountByConversationId(input.conversationId);
         if (messageCount <= 2 && (!conversation.title || conversation.title === "新對話" || conversation.title === "")) {
           try {
-            const titleResponse = await invokeLLM({
+          const titleResponse = await invokeLLM({
               messages: [
                 {
                   role: "system",
-                  content: "根據以下對話內容，生成一個簡短的標題（不超過20字）。只回覆標題，不要其他內容。",
+                  content: "根據以下對話內容，生成一個 3～5 字的繁體中文短標題，概括對話的主題。範例：「民法簽名效力」、「行政法程序」、「機率基礎」。只回覆標題本身，不要引號、標點符號或其他內容。",
                 },
                 {
                   role: "user",
-                  content: `學生問題：${input.content}\nAI回答：${aiResponse}`,
+                  content: `學生問題：${input.content.slice(0, 200)}`,
                 },
               ],
             });
