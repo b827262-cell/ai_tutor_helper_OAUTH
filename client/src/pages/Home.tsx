@@ -132,23 +132,16 @@ export default function Home() {
   );
   const utils = trpc.useUtils();
 
-  // 點選助教卡片 → 跳轉到最後一筆有訊息的對話，沒有才開新對話
+  // 點選助教卡片 → 永遠開新對話
   const handleSelectTutor = async (style: ChatStyle) => {
     setSelectedStyle(style);
     setStartingStyle(style);
     try {
       // 先更新 profile 記住選擇（背景執行，不需等待）
       updateProfileMutation.mutate({ chatStyle: style });
-      // 查詢最後一筆有訊息的對話
-      const result = await utils.conversation.getLastActive.fetch();
-      if (result) {
-        // 有歷史對話，跳轉到最後一筆
-        setLocation(`/chat/${result.id}?style=${style}`);
-      } else {
-        // 沒有歷史對話，建立新對話
-        const newConv = await createConversationMutation.mutateAsync({});
-        setLocation(`/chat/${newConv.conversationId}?style=${style}`);
-      }
+      // 永遠開新對話，不跳轉到舊對話
+      const newConv = await createConversationMutation.mutateAsync({});
+      setLocation(`/chat/${newConv.conversationId}?style=${style}`);
     } catch (error) {
       toast.error("進入對話失敗，請稍後再試");
       setStartingStyle(null);
