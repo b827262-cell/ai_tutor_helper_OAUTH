@@ -214,6 +214,7 @@ export const conversations = mysqlTable("conversations", {
 	lastMessageAt: timestamp({ mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
 	messageCount: int().default(0).notNull(),
 	studyMinutes: int().default(0).notNull(),
+	chatStyle: varchar({ length: 50 }).default('brother_kind'),
 },
 (table) => [
 	index("userId_idx").on(table.userId),

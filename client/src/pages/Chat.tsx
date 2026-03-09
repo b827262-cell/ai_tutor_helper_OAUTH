@@ -888,7 +888,7 @@ export default function Chat() {
   // 建立新對話
   const handleNewConversation = async () => {
     try {
-      const result = await createConversationMutation.mutateAsync({});
+      const result = await createConversationMutation.mutateAsync({ chatStyle });
       setLocation(`/chat/${result.conversationId}`);
       conversationsQuery.refetch();
       // 自動收起左側欄
@@ -1894,7 +1894,7 @@ export default function Chat() {
                                 <Copy className="w-3 h-3" />
                                 <span>複製</span>
                               </button>
-                              {user?.role === 'admin' && (
+                              {user && (
                                 <>
                                 <button
                                   onClick={async () => {
@@ -2287,7 +2287,19 @@ export default function Chat() {
                 </div>
               ) : conversationsQuery.data && conversationsQuery.data.length > 0 ? (
                 <div className="space-y-2 max-w-2xl mx-auto">
-                  {conversationsQuery.data.map((conv) => (
+                  {conversationsQuery.data.map((conv) => {
+                    const convStyle = (conv as any).chatStyle || 'brother_kind';
+                    const styleNameMap: Record<string, string> = {
+                      brother_kind: '親切學長',
+                      brother_strict: '嚴格學長',
+                      brother_funny: '幽默學長',
+                      sister_kind: '親切學姊',
+                      sister_strict: '嚴格學姊',
+                      sister_funny: '幽默學姊',
+                    };
+                    const convAvatarUrl = avatarMap[convStyle] || avatarMap['brother_kind'];
+                    const convStyleName = styleNameMap[convStyle] || '學長';
+                    return (
                     <button
                       key={conv.id}
                       onClick={() => {
@@ -2295,8 +2307,16 @@ export default function Chat() {
                       }}
                       className="w-full text-left p-4 rounded-xl border border-border hover:border-primary/50 hover:bg-accent/50 transition-all group"
                     >
-                      <div className="flex items-start justify-between gap-3">
+                      <div className="flex items-start gap-3">
+                        <img
+                          src={convAvatarUrl}
+                          alt={convStyleName}
+                          className="w-10 h-10 rounded-full object-cover object-top flex-shrink-0 bg-white border border-border"
+                        />
                         <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-2 mb-0.5">
+                            <span className="text-xs text-primary font-medium">{convStyleName}</span>
+                          </div>
                           <p className="font-medium text-sm truncate group-hover:text-primary transition-colors">
                             {conv.title || '新對話'}
                           </p>
@@ -2314,7 +2334,8 @@ export default function Chat() {
                         <ChevronRight className="w-4 h-4 text-muted-foreground group-hover:text-primary flex-shrink-0 mt-0.5 transition-colors" />
                       </div>
                     </button>
-                  ))}
+                    );
+                  })}
                 </div>
               ) : (
                 <div className="flex flex-col items-center justify-center h-60 gap-4 text-center">

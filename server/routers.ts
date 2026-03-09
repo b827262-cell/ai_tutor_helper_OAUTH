@@ -226,6 +226,7 @@ export const appRouter = router({
       .input(
         z.object({
           subject: z.string().optional(),
+          chatStyle: z.string().optional(),
         })
       )
       .mutation(async ({ ctx, input }) => {
@@ -233,6 +234,7 @@ export const appRouter = router({
           userId: ctx.user.id,
           subject: input.subject,
           title: "", // 預設為空，後續 AI 自動生成標題
+          chatStyle: input.chatStyle || ctx.user.chatStyle || 'brother_kind',
         });
 
         return { conversationId };
