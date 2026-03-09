@@ -16,6 +16,7 @@ import guiApiRouter from "../guiApiRoutes";
 import { startDailyCreditsResetCron } from "../cron/dailyCreditsReset";
 import { handleExternalChat } from "../routers/apiKeyRouter";
 import { handleExportWord } from "../exportWord";
+import { handleExportPdf } from "../exportPdf";
 import multer from "multer";
 import { storagePut } from "../storage";
 
@@ -67,6 +68,16 @@ async function startServer() {
       return;
     }
     await handleExportWord(req, res);
+  });
+
+  // PDF 匯出 API（管理者可將 AI 回答匯出為 .pdf）
+  app.post("/api/export-pdf", async (req, res) => {
+    const ctx = await createContext({ req, res, info: {} as any });
+    if (!ctx.user) {
+      res.status(401).json({ error: "未授權" });
+      return;
+    }
+    await handleExportPdf(req, res);
   });
 
   // 音訊檔上傳 API（上傳到 S3，供 Whisper 辨識使用）

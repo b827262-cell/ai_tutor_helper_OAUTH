@@ -1895,6 +1895,7 @@ export default function Chat() {
                                 <span>複製</span>
                               </button>
                               {user?.role === 'admin' && (
+                                <>
                                 <button
                                   onClick={async () => {
                                     try {
@@ -1923,6 +1924,35 @@ export default function Chat() {
                                   <FileDown className="w-3 h-3" />
                                   <span>匯出 Word</span>
                                 </button>
+                                <button
+                                  onClick={async () => {
+                                    try {
+                                      const res = await fetch('/api/export-pdf', {
+                                        method: 'POST',
+                                        headers: { 'Content-Type': 'application/json' },
+                                        body: JSON.stringify({ markdown: msg.content }),
+                                        credentials: 'include',
+                                      });
+                                      if (!res.ok) throw new Error('匯出失敗');
+                                      const blob = await res.blob();
+                                      const url = URL.createObjectURL(blob);
+                                      const a = document.createElement('a');
+                                      a.href = url;
+                                      a.download = `AI回答_${new Date().toLocaleDateString('zh-TW').replace(/\//g, '-')}.pdf`;
+                                      a.click();
+                                      URL.revokeObjectURL(url);
+                                      toast.success('已匯出 PDF 檔');
+                                    } catch (e) {
+                                      toast.error('PDF 匯出失敗，請稍後再試');
+                                    }
+                                  }}
+                                  className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground px-2 py-1 rounded hover:bg-accent transition-colors"
+                                  title="匯出 PDF"
+                                >
+                                  <FileDown className="w-3 h-3" />
+                                  <span>匯出 PDF</span>
+                                </button>
+                                </>
                               )}
                             </div>
                           )}
