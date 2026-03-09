@@ -5,7 +5,7 @@ import { Switch } from "@/components/ui/switch";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
-import { BarChart3, BookOpen, FileEdit, Library, Scale, MessageCircle, GraduationCap, Settings2, Eye, EyeOff, Users, Lock, ShieldOff, ShieldCheck, Globe, EyeOff as EyeOffIcon, CheckSquare, Square } from "lucide-react";
+import { BarChart3, BookOpen, FileEdit, Library, Scale, MessageCircle, GraduationCap, Settings2, Eye, EyeOff, Users, Lock, ShieldOff, ShieldCheck, Globe, EyeOff as EyeOffIcon, CheckSquare, Square, FileDown } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
 
@@ -155,6 +155,28 @@ export default function AdminFeatureToggles() {
   };
   const handleSaveHiddenSubjects = () => {
     setHiddenSubjectsMutation.mutate({ hiddenSubjects });
+  };
+
+  // 允許學生匯出 Word 開關
+  const { data: exportWordData, isLoading: exportWordLoading, refetch: refetchExportWord } = trpc.featureToggles.getStudentExportWord.useQuery();
+  const [exportWordPending, setExportWordPending] = useState(false);
+  const setExportWordMutation = trpc.featureToggles.setStudentExportWord.useMutation({
+    onSuccess: (_, variables) => {
+      toast.success(variables.enabled ? '✅ 已開放學生匯出 Word' : '🔒 已關閉學生匯出 Word');
+      refetchExportWord();
+      setExportWordPending(false);
+    },
+    onError: (error) => {
+      toast.error(`更新失敗：${error.message}`);
+      setExportWordPending(false);
+    },
+  });
+  const exportWordEnabled = exportWordPending
+    ? setExportWordMutation.variables?.enabled ?? (exportWordData?.enabled ?? false)
+    : (exportWordData?.enabled ?? false);
+  const handleExportWordToggle = (enabled: boolean) => {
+    setExportWordPending(true);
+    setExportWordMutation.mutate({ enabled });
   };
 
   // 智能課堂：排除學習資料向量化科目的開關
@@ -461,6 +483,37 @@ export default function AdminFeatureToggles() {
                 ))}
               </div>
             )}
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* 學生匯出 Word 開關 */}
+      <Card className={`border-2 ${exportWordEnabled ? 'border-blue-300 bg-blue-50/30' : 'border-gray-200'}`}>
+        <CardContent className="pt-6">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-4">
+              <div className={`p-3 rounded-xl ${exportWordEnabled ? 'bg-blue-100' : 'bg-gray-100'}`}>
+                <FileDown className={`w-6 h-6 ${exportWordEnabled ? 'text-blue-600' : 'text-gray-400'}`} />
+              </div>
+              <div>
+                <div className="flex items-center gap-2 mb-1">
+                  <h2 className="text-base font-bold">學生匯出 Word 權限</h2>
+                  <Badge className={exportWordEnabled ? 'bg-blue-100 text-blue-700 border-blue-300' : 'bg-gray-100 text-gray-500 border-gray-300'} variant="outline">
+                    {exportWordEnabled ? '✅ 已開放' : '🔒 僅管理員'}
+                  </Badge>
+                </div>
+                <p className="text-sm text-muted-foreground">
+                  {exportWordEnabled
+                    ? '學生可以將 AI 回答和收藏解說匯出為 Word 檔。'
+                    : '目前僅管理員可以匯出 Word，學生看不到匯出按鈕。'}
+                </p>
+              </div>
+            </div>
+            <Switch
+              checked={exportWordEnabled}
+              onCheckedChange={handleExportWordToggle}
+              disabled={exportWordLoading || exportWordPending}
+            />
           </div>
         </CardContent>
       </Card>

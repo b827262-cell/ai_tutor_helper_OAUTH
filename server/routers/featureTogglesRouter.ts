@@ -9,6 +9,8 @@ import { eq, sql, gt } from "drizzle-orm";
 const STUDENT_ACCESS_KEY = "system_student_access_enabled";
 // 課程免費開放開關 key（開啟後所有學員不需購課即可進入所有課程）
 const COURSE_FREE_ACCESS_KEY = "system_course_free_access";
+// 允許學生匯出 Word 開關 key
+const STUDENT_EXPORT_WORD_KEY = "system_student_export_word_enabled";
 
 // 功能開關的 key 定義
 const FEATURE_TOGGLE_KEYS = {
@@ -153,6 +155,38 @@ export const featureTogglesRouter = router({
         throw new TRPCError({
           code: "INTERNAL_SERVER_ERROR",
           message: "更新課程免費開放開關失敗",
+        });
+      }
+    }),
+
+  // 查詢是否允許學生匯出 Word（學生端需要）
+  getStudentExportWord: publicProcedure.query(async () => {
+    try {
+      const database = await getDb();
+      if (!database) return { enabled: false }; // 預設關閉（只有管理員可匯出）
+      const rows = await database
+        .select()
+        .from(systemSettings)
+        .where(eq(systemSettings.key, STUDENT_EXPORT_WORD_KEY));
+      if (rows.length === 0) return { enabled: false };
+      return { enabled: rows[0].value === "true" };
+    } catch {
+      return { enabled: false };
+    }
+  }),
+
+  // 管理員設定是否允許學生匯出 Word
+  setStudentExportWord: adminProcedure
+    .input(z.object({ enabled: z.boolean() }))
+    .mutation(async ({ input }) => {
+      try {
+        await setToggleValue(STUDENT_EXPORT_WORD_KEY, input.enabled);
+        return { success: true };
+      } catch (error) {
+        console.error("[featureToggles.setStudentExportWord] 錯誤:", error);
+        throw new TRPCError({
+          code: "INTERNAL_SERVER_ERROR",
+          message: "更新學生匯出 Word 開關失敗",
         });
       }
     }),

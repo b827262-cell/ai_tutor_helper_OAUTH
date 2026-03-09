@@ -197,6 +197,7 @@ function SaveAnswerButton({ messageId, content, conversationId }: { messageId: n
 
 // 我的筆記面板元件
 function SavedNotesPanel() {
+  const { user } = useAuth();
   const [searchText, setSearchText] = useState('');
   const [activeSubject, setActiveSubject] = useState<string | null>(null);
   const [debouncedSearch, setDebouncedSearch] = useState('');
@@ -227,6 +228,8 @@ function SavedNotesPanel() {
     },
   });
   const [selectedItem, setSelectedItem] = useState<{ id: number; answer: string; createdAt: string } | null>(null);
+  // 查詢是否允許學生匯出 Word
+  const exportWordQuery = trpc.featureToggles.getStudentExportWord.useQuery();
   const [batchMode, setBatchMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
 
@@ -417,17 +420,17 @@ function SavedNotesPanel() {
 
       {/* 完整解說 Dialog */}
       <Dialog open={!!selectedItem} onOpenChange={(open) => { if (!open) setSelectedItem(null); }}>
-        <DialogContent className="max-w-lg max-h-[80vh] flex flex-col">
+        <DialogContent className="max-w-2xl max-h-[85vh] flex flex-col">
           <DialogHeader>
             <DialogTitle className="text-sm font-medium">
               📌 解說收藏
               {selectedItem && <span className="ml-2 text-xs text-muted-foreground font-normal">{new Date(selectedItem.createdAt).toLocaleDateString('zh-TW')}</span>}
             </DialogTitle>
           </DialogHeader>
-          <div className="flex-1 overflow-y-auto">
-            <p className="text-sm leading-relaxed whitespace-pre-wrap text-foreground">{selectedItem?.answer}</p>
+          <div className="flex-1 overflow-y-auto prose prose-sm max-w-none dark:prose-invert">
+            {selectedItem && <MarkdownWithMath content={selectedItem.answer} />}
           </div>
-          <div className="flex justify-end pt-3 border-t border-border">
+          <div className="flex items-center justify-between pt-3 border-t border-border">
             <button
               onClick={() => {
                 if (selectedItem) {
@@ -439,6 +442,50 @@ function SavedNotesPanel() {
             >
               移除收藏
             </button>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => {
+                  if (selectedItem) {
+                    navigator.clipboard.writeText(selectedItem.answer);
+                    toast.success('已複製到剪貼簿');
+                  }
+                }}
+                className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground px-2 py-1 rounded hover:bg-accent transition-colors"
+              >
+                <Copy className="w-3 h-3" />
+                <span>複製</span>
+              </button>
+              {(exportWordQuery.data?.enabled || user?.role === 'admin') && (
+                <button
+                  onClick={async () => {
+                    if (!selectedItem) return;
+                    try {
+                      const res = await fetch('/api/export-word', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ markdown: selectedItem.answer }),
+                        credentials: 'include',
+                      });
+                      if (!res.ok) throw new Error('匯出失敗');
+                      const blob = await res.blob();
+                      const url = URL.createObjectURL(blob);
+                      const a = document.createElement('a');
+                      a.href = url;
+                      a.download = `收藏解說_${new Date().toLocaleDateString('zh-TW').replace(/\//g, '-')}.docx`;
+                      a.click();
+                      URL.revokeObjectURL(url);
+                      toast.success('已匯出 Word 檔');
+                    } catch (e) {
+                      toast.error('匯出失敗，請稍後再試');
+                    }
+                  }}
+                  className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground px-2 py-1 rounded hover:bg-accent transition-colors"
+                >
+                  <FileDown className="w-3 h-3" />
+                  <span>匯出 Word</span>
+                </button>
+              )}
+            </div>
           </div>
         </DialogContent>
       </Dialog>
@@ -650,6 +697,8 @@ export default function Chat() {
   const usageStatsQuery = trpc.usage.getTodayStats.useQuery(undefined, {
     refetchInterval: 10000, // 每 10 秒重新獲取
   });
+  // 查詢是否允許學生匯出 Word
+  const exportWordEnabledQuery = trpc.featureToggles.getStudentExportWord.useQuery();
 
   // 突變
   const utils = trpc.useUtils();
@@ -1916,7 +1965,7 @@ export default function Chat() {
                                 <Copy className="w-3 h-3" />
                                 <span>複製</span>
                               </button>
-                              {user && (
+                              {(exportWordEnabledQuery.data?.enabled || user?.role === 'admin') && (
                                 <button
                                   onClick={async () => {
                                     try {
