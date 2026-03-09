@@ -42,6 +42,7 @@ import {
   FileDown,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { cn } from "@/lib/utils";
 import { useLocation, useRoute } from "wouter";
 import { MarkdownWithMath } from "@/components/MarkdownWithMath";
 import { toast } from "sonner";
@@ -2536,45 +2537,23 @@ export default function Chat() {
             );
           })()}
 
-          {/* 輸入訊息框 */}
-          <div className="mb-2">
-            <Textarea
-              ref={textareaRef}
-              placeholder={isUploadingFiles ? "檔案上傳中，請稍候..." : "輸入訊息... (Ctrl+V可貼上圖片，Shift+Enter換行)"}
-              value={message}
-              onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => {
-                setMessage(e.target.value);
-                e.target.style.height = 'auto';
-                e.target.style.height = Math.min(e.target.scrollHeight, 200) + 'px';
-              }}
-              onKeyDown={(e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-                if (e.key === "Enter" && !e.shiftKey) {
-                  e.preventDefault();
-                  handleSendMessage();
-                }
-              }}
-              disabled={sendMessageMutation.isPending || isUploadingFiles}
-              className="w-full min-h-[40px] max-h-[200px] resize-none"
-              rows={1}
-            />
-          </div>
-          
-          {/* 底部工具列：+ 展開選單 + 發送按鈕 */}
-          <div className="flex items-center gap-2">
+          {/* 輸入區一行布局：+ 在左、輸入框在中、發送在右 */}
+          <div className="flex items-end gap-2 mb-2">
             {/* + 工具按鈕 */}
-            <div className="relative">
-              <Button
-                variant="outline"
-                size="icon"
-                onClick={() => setShowToolMenu(prev => !prev)}
-                title="工具選單"
-                className={showToolMenu ? 'bg-primary text-primary-foreground' : ''}
-              >
-                {showToolMenu ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
-              </Button>
-              {/* 展開選單 */}
-              {showToolMenu && (
-                <div className="absolute bottom-full left-0 mb-2 bg-background border border-border rounded-xl shadow-lg py-1 min-w-[140px] z-50">
+            <div className="relative flex-shrink-0">
+                <button
+                  onClick={() => setShowToolMenu(prev => !prev)}
+                  title="工具選單"
+                  className={cn(
+                    'w-9 h-9 rounded-full flex items-center justify-center transition-colors border border-border',
+                    showToolMenu ? 'bg-primary text-primary-foreground border-primary' : 'bg-background hover:bg-muted text-muted-foreground'
+                  )}
+                >
+                  {showToolMenu ? <X className="w-4 h-4" /> : <Plus className="w-4 h-4" />}
+                </button>
+                {/* 展開選單 */}
+                {showToolMenu && (
+                  <div className="absolute bottom-full left-0 mb-2 bg-background border border-border rounded-xl shadow-lg py-1 min-w-[140px] z-50">
                   {/* 上傳圖片 */}
                   <button
                     className="w-full flex items-center gap-3 px-4 py-2.5 text-sm hover:bg-muted text-left"
@@ -2637,18 +2616,47 @@ export default function Chat() {
               )}
             </div>
 
-            <div className="flex-1" />
-            <Button
+            {/* 輸入框 - 中間 */}
+            <div className="flex-1 border border-border rounded-xl bg-background focus-within:ring-1 focus-within:ring-primary">
+              <Textarea
+                ref={textareaRef}
+                placeholder={isUploadingFiles ? "檔案上傳中，請稍候..." : "輸入訊息... (Ctrl+V可貼上圖片，Shift+Enter換行)"}
+                value={message}
+                onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => {
+                  setMessage(e.target.value);
+                  e.target.style.height = 'auto';
+                  e.target.style.height = Math.min(e.target.scrollHeight, 200) + 'px';
+                }}
+                onKeyDown={(e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    handleSendMessage();
+                  }
+                }}
+                disabled={sendMessageMutation.isPending || isUploadingFiles}
+                className="w-full min-h-[40px] max-h-[200px] resize-none border-0 shadow-none focus-visible:ring-0 rounded-xl px-3 py-2.5"
+                rows={1}
+              />
+            </div>
+
+            {/* 發送按鈕 - 右側 */}
+            <button
               onClick={() => handleSendMessage()}
               disabled={sendMessageMutation.isPending || (!message.trim() && selectedFiles.length === 0) || isUploadingFiles}
               title={isUploadingFiles ? "檔案上傳中，請稍候..." : "發送訊息"}
+              className={cn(
+                'w-9 h-9 rounded-full flex-shrink-0 flex items-center justify-center transition-colors',
+                sendMessageMutation.isPending || (!message.trim() && selectedFiles.length === 0) || isUploadingFiles
+                  ? 'bg-muted text-muted-foreground cursor-not-allowed'
+                  : 'bg-primary text-primary-foreground hover:bg-primary/90'
+              )}
             >
               {sendMessageMutation.isPending ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
               ) : (
                 <Send className="w-4 h-4" />
               )}
-            </Button>
+            </button>
           </div>
         </div>}
       </div>
