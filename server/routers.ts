@@ -11124,6 +11124,38 @@ ${contentSummary}`;
         };
       }),
     
+    // ==================== 學習進度管理 ====================
+    
+    // 刪除單筆學習進度
+    deleteLearningProgress: protectedProcedure
+      .input(z.object({
+        progressId: z.number(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        await db.deleteLearningProgress(input.progressId, ctx.user.id);
+        return { success: true };
+      }),
+    
+    // 批次刪除學習進度
+    deleteLearningProgressBatch: protectedProcedure
+      .input(z.object({
+        progressIds: z.array(z.number()),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        await db.deleteLearningProgressBatch(input.progressIds, ctx.user.id);
+        return { success: true, deleted: input.progressIds.length };
+      }),
+    
+    // 清除某分類的所有學習進度
+    clearProgressByCategory: protectedProcedure
+      .input(z.object({
+        categoryId: z.number(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        await db.clearLearningProgressByCategory(ctx.user.id, input.categoryId);
+        return { success: true };
+      }),
+    
   }),
   
   // ==================== 點數系統 ====================

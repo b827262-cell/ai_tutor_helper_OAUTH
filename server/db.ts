@@ -7655,6 +7655,53 @@ export async function updateChapterProgress(
 }
 
 /**
+ * 刪除單筆學習進度
+ */
+export async function deleteLearningProgress(progressId: number, userId: number): Promise<void> {
+  const db = await getDb();
+  await db
+    .delete(learningProgress)
+    .where(
+      and(
+        eq(learningProgress.id, progressId),
+        eq(learningProgress.userId, userId)
+      )
+    );
+}
+
+/**
+ * 批次刪除學習進度
+ */
+export async function deleteLearningProgressBatch(progressIds: number[], userId: number): Promise<void> {
+  const db = await getDb();
+  for (const progressId of progressIds) {
+    await db
+      .delete(learningProgress)
+      .where(
+        and(
+          eq(learningProgress.id, progressId),
+          eq(learningProgress.userId, userId)
+        )
+      );
+  }
+}
+
+/**
+ * 清除某分類的所有學習進度
+ */
+export async function clearLearningProgressByCategory(userId: number, categoryId: number): Promise<void> {
+  const db = await getDb();
+  await db
+    .delete(learningProgress)
+    .where(
+      and(
+        eq(learningProgress.userId, userId),
+        eq(learningProgress.categoryId, categoryId)
+      )
+    );
+}
+
+/**
  * 獲取用戶的整體學習統計
  */
 export async function getUserLearningStats(userId: number): Promise<{
