@@ -2803,27 +2803,8 @@ export default function Chat() {
               )}
             </div>
             <div>
-              <div className="flex items-center justify-between mb-1">
+              <div className="flex items-center mb-1">
                 <label className="text-sm font-medium">您的問題（可修改）</label>
-                <span className="text-xs text-muted-foreground">快捷選項：</span>
-              </div>
-              {/* 快捷問題按鈕 */}
-              <div className="flex flex-wrap gap-1 mb-2">
-                {[
-                  "請詳解答案和解題步驟",
-                  "正確答案是哪個？為什麼？",
-                  "請用簡單方式解釋關鍵概念",
-                  "請幫我分析各選項的對錯",
-                ].map((q) => (
-                  <button
-                    key={q}
-                    type="button"
-                    className="text-xs px-2 py-1 rounded-full border border-border hover:bg-primary hover:text-primary-foreground bg-background text-muted-foreground"
-                    onClick={() => setRecognitionConfirmDialog(prev => ({ ...prev, originalQuestion: q }))}
-                  >
-                    {q}
-                  </button>
-                ))}
               </div>
               <Textarea
                 value={recognitionConfirmDialog.originalQuestion === "請幫我看看這張圖片" ? "" : recognitionConfirmDialog.originalQuestion}
@@ -2831,7 +2812,7 @@ export default function Chat() {
                   setRecognitionConfirmDialog(prev => ({ ...prev, originalQuestion: e.target.value }))
                 }
                 className="min-h-[56px] text-sm"
-                placeholder="點擊上方快捷按鈕，或直接輸入您的問題…"
+                placeholder="直接輸入您的問題…"
               />
             </div>
 
@@ -2856,12 +2837,13 @@ export default function Chat() {
                 disabled={recognitionConfirmDialog.isLoading}
                 onClick={() => {
                   setRecognitionConfirmDialog(prev => ({ ...prev, open: false }));
-                  const finalContent = [
-                    recognitionConfirmDialog.originalQuestion && recognitionConfirmDialog.originalQuestion !== "請幫我看看這張圖片"
-                      ? recognitionConfirmDialog.originalQuestion
-                      : "",
-                    recognitionEditText.trim() ? `\n\n[題目內容]\n${recognitionEditText.trim()}` : "",
-                  ].filter(Boolean).join("") || "請幫我看看這張圖片";
+                  const userQuestion = recognitionConfirmDialog.originalQuestion && recognitionConfirmDialog.originalQuestion !== "請幫我看看這張圖片"
+                    ? recognitionConfirmDialog.originalQuestion
+                    : "";
+                  const recognizedText = recognitionEditText.trim() ? `\n\n[題目內容]\n${recognitionEditText.trim()}` : "";
+                  const baseContent = [userQuestion, recognizedText].filter(Boolean).join("") || "請幫我看看這張圖片";
+                  // 自動附加精簡格式指示（截圖類問題專屬）
+                  const finalContent = baseContent + "\n\n（請給出答案 + 一句關鍵說明）";
                   doSendMessage(finalContent, recognitionConfirmDialog.attachments, 1);
                 }}
               >
