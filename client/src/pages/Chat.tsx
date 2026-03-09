@@ -13,6 +13,15 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { trpc } from "@/lib/trpc";
 import {
   Camera,
@@ -40,6 +49,10 @@ import {
   Info,
   Copy,
   FileDown,
+  Brain,
+  Coins,
+  BarChart3,
+  LogOut,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
@@ -698,6 +711,20 @@ export default function Chat() {
   );
   const usageStatsQuery = trpc.usage.getTodayStats.useQuery(undefined, {
     refetchInterval: 10000, // 每 10 秒重新獲取
+  });
+  // 整合導覽列：點數查詢
+  const creditsQuery = trpc.credits.getBalance.useQuery(undefined, {
+    enabled: !!user,
+    refetchInterval: 30000,
+  });
+  // 整合導覽列：功能開關
+  const featureTogglesQuery = trpc.featureToggles.getAll.useQuery(undefined, {
+    staleTime: 0, gcTime: 0, refetchOnMount: 'always',
+  });
+  const studentPortalEnabled = featureTogglesQuery.data?.toggles?.student_portal === true || user?.role === 'admin';
+  // 登出
+  const logoutMutation = trpc.auth.logout.useMutation({
+    onSuccess: () => { window.location.href = '/'; },
   });
   // 查詢是否允許學生匯出 Word
   const exportWordEnabledQuery = trpc.featureToggles.getStudentExportWord.useQuery();
@@ -1792,54 +1819,134 @@ export default function Chat() {
         
         {conversationId ? (
           <>
-            {/* 對話標題 */}
-            <div className="flex-shrink-0 p-4 border-b border-border flex items-center gap-3">
+            {/* 整合導覽列：Logo + 對話標題 + 導覽 + 點數 + 用戶選單 */}
+            <div className="flex-shrink-0 px-3 py-2 border-b border-border bg-background/95 backdrop-blur flex items-center gap-2">
+              {/* 漢堡選單 */}
               <Button 
                 variant="ghost" 
-                size="icon" 
+                size="icon"
+                className="flex-shrink-0 h-8 w-8"
                 onClick={() => setSidebarOpen(true)}
               >
-                <Menu className="w-5 h-5" />
+                <Menu className="w-4 h-4" />
               </Button>
-              <div className="flex-1">
-                <h1 className="text-xl font-semibold">{conversationQuery.data?.title || "歷史對話"}</h1>
-                {conversationQuery.data?.subject && (
-                  <p className="text-sm text-muted-foreground">{conversationQuery.data.subject}</p>
+              {/* Logo */}
+              <button
+                onClick={() => setLocation('/')}
+                className="flex items-center gap-1.5 font-bold text-sm hover:opacity-80 transition-opacity flex-shrink-0"
+              >
+                <Brain className="w-4 h-4 text-primary" />
+                <span className="hidden sm:inline">iBrain 智匯</span>
+              </button>
+              {/* 分隔線 */}
+              <div className="w-px h-4 bg-border flex-shrink-0" />
+              {/* 對話標題 */}
+              <div className="flex-1 min-w-0">
+                <h1 className="text-sm font-semibold truncate">{conversationQuery.data?.title || "歷史對話"}</h1>
+              </div>
+              {/* 右側：導覽 + 點數 + 匯出 + 用戶選單 */}
+              <div className="flex items-center gap-1 flex-shrink-0">
+                {/* 首頁 */}
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 px-2 gap-1"
+                  onClick={() => setLocation('/')}
+                  title="首頁"
+                >
+                  <Home className="w-3.5 h-3.5" />
+                  <span className="hidden md:inline text-xs">首頁</span>
+                </Button>
+                {/* 智能專區 */}
+                {studentPortalEnabled && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 px-2 gap-1"
+                    onClick={() => setLocation('/student')}
+                    title="智能專區"
+                  >
+                    <BarChart3 className="w-3.5 h-3.5" />
+                    <span className="hidden md:inline text-xs">智能專區</span>
+                  </Button>
+                )}
+                {/* 點數 */}
+                {user && (
+                  <div className="flex items-center gap-1 px-2 py-1 bg-primary/10 rounded-full text-xs font-semibold">
+                    <Coins className="w-3 h-3 text-primary" />
+                    <span>{creditsQuery.data?.balance ?? 0}</span>
+                  </div>
+                )}
+                {/* 匯出對話 */}
+                {conversationId && (exportWordEnabledQuery.data?.enabled || user?.role === 'admin') && (
+                  <button
+                    onClick={async () => {
+                      try {
+                        const result = await utils.message.getConversationMarkdown.fetch({ conversationId: Number(conversationId) });
+                        const res = await fetch('/api/export-word', {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({ markdown: result.markdown }),
+                          credentials: 'include',
+                        });
+                        if (!res.ok) throw new Error('匯出失敗');
+                        const blob = await res.blob();
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement('a');
+                        a.href = url;
+                        a.download = `${result.title || '對話記錄'}_${new Date().toLocaleDateString('zh-TW').replace(/\//g, '-')}.docx`;
+                        a.click();
+                        URL.revokeObjectURL(url);
+                        toast.success('整段對話已匯出 Word 檔');
+                      } catch (e) {
+                        toast.error('匯出失敗，請稍後再試');
+                      }
+                    }}
+                    className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground px-2 py-1 rounded-md hover:bg-accent transition-colors"
+                    title="匯出整段對話為 Word 檔"
+                  >
+                    <FileDown className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">匯出</span>
+                  </button>
+                )}
+                {/* 用戶選單 */}
+                {user && (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button variant="ghost" size="icon" className="h-7 w-7 rounded-full">
+                        <Avatar className="h-6 w-6">
+                          <AvatarFallback className="text-xs">
+                            {user.name?.charAt(0).toUpperCase() || 'U'}
+                          </AvatarFallback>
+                        </Avatar>
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuLabel>
+                        <div className="flex flex-col">
+                          <span>{user.name}</span>
+                          <span className="text-xs text-muted-foreground">
+                            {user.role === 'admin' ? '管理員' : '學生'}
+                          </span>
+                        </div>
+                      </DropdownMenuLabel>
+                      <DropdownMenuSeparator />
+                      {user.role === 'admin' && (
+                        <DropdownMenuItem onClick={() => setLocation('/admin')}>
+                          管理後台
+                        </DropdownMenuItem>
+                      )}
+                      <DropdownMenuItem
+                        onClick={() => logoutMutation.mutate()}
+                        className="text-destructive"
+                      >
+                        <LogOut className="w-4 h-4 mr-2" />
+                        登出
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                 )}
               </div>
-              {/* 整段對話匯出 Word */}
-              {conversationId && (exportWordEnabledQuery.data?.enabled || user?.role === 'admin') && (
-                <button
-                  onClick={async () => {
-                    try {
-                      const result = await utils.message.getConversationMarkdown.fetch({ conversationId: Number(conversationId) });
-                      const res = await fetch('/api/export-word', {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ markdown: result.markdown }),
-                        credentials: 'include',
-                      });
-                      if (!res.ok) throw new Error('匯出失敗');
-                      const blob = await res.blob();
-                      const url = URL.createObjectURL(blob);
-                      const a = document.createElement('a');
-                      a.href = url;
-                      a.download = `${result.title || '對話記錄'}_${new Date().toLocaleDateString('zh-TW').replace(/\//g, '-')}.docx`;
-                      a.click();
-                      URL.revokeObjectURL(url);
-                      toast.success('整段對話已匯出 Word 檔');
-                    } catch (e) {
-                      toast.error('匯出失敗，請稍後再試');
-                    }
-                  }}
-                  className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground px-2 py-1.5 rounded-md hover:bg-accent border border-border transition-colors whitespace-nowrap"
-                  title="匯出整段對話為 Word 檔"
-                >
-                  <FileDown className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">匯出對話</span>
-                </button>
-              )}
-              {/* 教學模式選擇器（已隱藏，預設為直接解答） */}
             </div>
 
             {/* 訊息列表 */}
@@ -2327,30 +2434,108 @@ export default function Chat() {
         ) : (
           // 沒有選擇對話時，顯示歷史對話列表
           <div className="flex-1 flex flex-col overflow-hidden">
-            {/* 頁面標題列 */}
-            <div className="flex-shrink-0 p-4 border-b border-border flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <MessageSquare className="w-5 h-5 text-primary" />
-                <h2 className="text-lg font-semibold">歷史對話</h2>
+            {/* 整合導覽列：Logo + 歷史對話 + 導覽 + 點數 + 用戶選單 */}
+            <div className="flex-shrink-0 px-3 py-2 border-b border-border bg-background/95 backdrop-blur flex items-center gap-2">
+              {/* Logo */}
+              <button
+                onClick={() => setLocation('/')}
+                className="flex items-center gap-1.5 font-bold text-sm hover:opacity-80 transition-opacity flex-shrink-0"
+              >
+                <Brain className="w-4 h-4 text-primary" />
+                <span className="hidden sm:inline">iBrain 智匯</span>
+              </button>
+              {/* 分隔線 */}
+              <div className="w-px h-4 bg-border flex-shrink-0" />
+              {/* 歷史對話標題 */}
+              <div className="flex items-center gap-2 flex-1 min-w-0">
+                <MessageSquare className="w-4 h-4 text-primary flex-shrink-0" />
+                <h2 className="text-sm font-semibold">歷史對話</h2>
                 {conversationsQuery.data && (
                   <span className="text-xs text-muted-foreground bg-muted px-2 py-0.5 rounded-full">
                     {conversationsQuery.data.length} 則
                   </span>
                 )}
               </div>
-              <Button
-                onClick={handleNewConversation}
-                disabled={createConversationMutation.isPending}
-                size="sm"
-                className="gap-2"
-              >
-                {createConversationMutation.isPending ? (
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                ) : (
-                  <Plus className="w-4 h-4" />
+              {/* 右側：導覽 + 點數 + 開新對話 + 用戶選單 */}
+              <div className="flex items-center gap-1 flex-shrink-0">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 px-2 gap-1"
+                  onClick={() => setLocation('/')}
+                  title="首頁"
+                >
+                  <Home className="w-3.5 h-3.5" />
+                  <span className="hidden md:inline text-xs">首頁</span>
+                </Button>
+                {studentPortalEnabled && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 px-2 gap-1"
+                    onClick={() => setLocation('/student')}
+                    title="智能專區"
+                  >
+                    <BarChart3 className="w-3.5 h-3.5" />
+                    <span className="hidden md:inline text-xs">智能專區</span>
+                  </Button>
                 )}
-                開新對話
-              </Button>
+                {user && (
+                  <div className="flex items-center gap-1 px-2 py-1 bg-primary/10 rounded-full text-xs font-semibold">
+                    <Coins className="w-3 h-3 text-primary" />
+                    <span>{creditsQuery.data?.balance ?? 0}</span>
+                  </div>
+                )}
+                <Button
+                  onClick={handleNewConversation}
+                  disabled={createConversationMutation.isPending}
+                  size="sm"
+                  className="h-7 gap-1"
+                >
+                  {createConversationMutation.isPending ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Plus className="w-3.5 h-3.5" />
+                  )}
+                  <span className="hidden sm:inline">開新對話</span>
+                </Button>
+                {user && (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button variant="ghost" size="icon" className="h-7 w-7 rounded-full">
+                        <Avatar className="h-6 w-6">
+                          <AvatarFallback className="text-xs">
+                            {user.name?.charAt(0).toUpperCase() || 'U'}
+                          </AvatarFallback>
+                        </Avatar>
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuLabel>
+                        <div className="flex flex-col">
+                          <span>{user.name}</span>
+                          <span className="text-xs text-muted-foreground">
+                            {user.role === 'admin' ? '管理員' : '學生'}
+                          </span>
+                        </div>
+                      </DropdownMenuLabel>
+                      <DropdownMenuSeparator />
+                      {user.role === 'admin' && (
+                        <DropdownMenuItem onClick={() => setLocation('/admin')}>
+                          管理後台
+                        </DropdownMenuItem>
+                      )}
+                      <DropdownMenuItem
+                        onClick={() => logoutMutation.mutate()}
+                        className="text-destructive"
+                      >
+                        <LogOut className="w-4 h-4 mr-2" />
+                        登出
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                )}
+              </div>
             </div>
 
             {/* 對話列表 */}

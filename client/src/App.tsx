@@ -239,6 +239,18 @@ function StudentAccessGuard({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
+function AppContent() {
+  const [location] = useLocation();
+  // Chat 頁面自帶整合導覽列，隱藏全站 Navbar
+  const isChatPage = location === '/chat' || location.startsWith('/chat/');
+  return (
+    <StudentAccessGuard>
+      {!isChatPage && <Navbar />}
+      <Router />
+    </StudentAccessGuard>
+  );
+}
+
 function App() {
   return (
     <ErrorBoundary>
@@ -246,10 +258,7 @@ function App() {
         <TooltipProvider>
           <Toaster />
           <LowCreditsAlert />
-          <StudentAccessGuard>
-            <Navbar />
-            <Router />
-          </StudentAccessGuard>
+          <AppContent />
         </TooltipProvider>
       </ThemeProvider>
     </ErrorBoundary>
