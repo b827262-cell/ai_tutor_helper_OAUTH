@@ -1946,12 +1946,6 @@ export default function Chat() {
                                   <span>匯出 Word</span>
                                 </button>
                               )}
-                              {/* 收藏按鈕：常駐顯示在每則 AI 回答下方 */}
-                              <SaveAnswerButton
-                                messageId={msg.id}
-                                content={msg.content}
-                                conversationId={conversationId}
-                              />
                             </div>
                           )}
                           {/* 選擇題快速作答按鈕：只在最後一則 AI 訊息且包含選擇題時顯示 */}
