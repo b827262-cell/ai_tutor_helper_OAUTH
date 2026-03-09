@@ -288,13 +288,13 @@ export function GuidedLearning() {
                         
                         {/* 功能按鈕 */}
                         <div className="grid grid-cols-2 gap-2">
-                          <Link href={`/student/knowledge-learning/chapter/${categoryId}/${index}/${encodeURIComponent(chapter.title)}`}>
+                          <Link href={`/student/knowledge-learning/chapter/${category?.id ?? categoryId}/${index}/${encodeURIComponent(chapter.title)}`}>
                             <Button className="w-full" variant="outline">
                               <BookOpen className="w-4 h-4 mr-2" />
                               開始學習
                             </Button>
                           </Link>
-                          <Link href={`/student/knowledge-learning/quiz/${categoryId}/${index}/${encodeURIComponent(chapter.title)}`}>
+                          <Link href={`/student/knowledge-learning/quiz/${category?.id ?? categoryId}/${index}/${encodeURIComponent(chapter.title)}`}>
                             <Button className="w-full" variant="outline">
                               <FileQuestion className="w-4 h-4 mr-2" />
                               練習測驗
