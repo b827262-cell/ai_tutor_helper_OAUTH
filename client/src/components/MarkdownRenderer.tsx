@@ -87,10 +87,13 @@ export function MarkdownRenderer({ children, className = '' }: MarkdownRendererP
           },
           // 自定義列表樣式
           ul({ children }: any) {
-            return <ul className="list-disc list-inside my-3 space-y-1">{children}</ul>;
+            return <ul className="list-disc pl-5 my-3 space-y-1.5">{children}</ul>;
           },
           ol({ children }: any) {
-            return <ol className="list-decimal list-inside my-3 space-y-1">{children}</ol>;
+            return <ol className="list-decimal pl-5 my-3 space-y-1.5">{children}</ol>;
+          },
+          li({ children }: any) {
+            return <li className="leading-7 pl-1">{children}</li>;
           },
           // 自定義引用樣式
           blockquote({ children }: any) {
@@ -102,7 +105,7 @@ export function MarkdownRenderer({ children, className = '' }: MarkdownRendererP
           },
           // 自定義段落樣式（修復 <p> 內不能包含 <pre> 的問題）
           p({ children }: any) {
-            return <div className="my-3">{children}</div>;
+            return <div className="my-3 leading-7">{children}</div>;
           },
         }}
       >
