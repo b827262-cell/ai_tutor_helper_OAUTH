@@ -245,8 +245,16 @@ function AppContent() {
   const isChatPage = location === '/chat' || location.startsWith('/chat/');
   return (
     <StudentAccessGuard>
-      {!isChatPage && <Navbar />}
-      <Router />
+      {isChatPage ? (
+        <Router />
+      ) : (
+        <div className="flex flex-col h-screen overflow-hidden">
+          <Navbar />
+          <div className="flex-1 overflow-y-auto">
+            <Router />
+          </div>
+        </div>
+      )}
     </StudentAccessGuard>
   );
 }

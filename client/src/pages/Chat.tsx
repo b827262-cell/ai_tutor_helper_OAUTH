@@ -458,18 +458,6 @@ function SavedNotesPanel() {
               移除收藏
             </button>
             <div className="flex items-center gap-2">
-              <button
-                onClick={() => {
-                  if (selectedItem) {
-                    navigator.clipboard.writeText(selectedItem.answer);
-                    toast.success('已複製到剪貼簿');
-                  }
-                }}
-                className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground px-2 py-1 rounded hover:bg-accent transition-colors"
-              >
-                <Copy className="w-3 h-3" />
-                <span>複製</span>
-              </button>
               {(exportWordQuery.data?.enabled || user?.role === 'admin') && (
                 <button
                   onClick={async () => {
@@ -1337,20 +1325,11 @@ export default function Chat() {
               if (parsed.need_web_search === true) {
                 setIsStreaming(false);
                 setStreamingMessage("");
-                if (parsed.isAdmin) {
-                  // 管理員：直接搜尋，不彈確認框，不扣點
-                  setIsStreaming(true);
-                  await sendMessageWithStream({ ...params, forceWebSearch: true });
-                } else {
-                  // 一般學員：彈出確認框，確認後扣 1 點
-                  setWebSearchConfirmDialog({
-                    open: true,
-                    reason: parsed.reason || '',
-                    balance: parsed.balance ?? 0,
-                    isAdmin: false,
-                    pendingParams: { ...params, forceWebSearch: true },
-                  });
-                }
+                // 無論管理員或學員，一律婉拒回答，不彈確認框也不扣點
+                const refuseMsg = parsed.reason
+                  ? `抗歉！這個問題需要搜尋網路才能回答（${parsed.reason}）。目前系統不支援即時網路搜尋，建議您自行搜尋相關資料，或提問其他學科問題！`
+                  : `抗歉！這個問題需要搜尋網路才能回答，目前系統不支援即時網路搜尋。建議您自行搜尋相關資料，或提問其他學科問題！`;
+                setMessages(prev => [...prev, { id: Date.now(), role: 'assistant', content: refuseMsg, createdAt: new Date().toISOString() }]);
                 return;
               }
               if (parsed.referencedPdfs) {
@@ -2142,20 +2121,9 @@ export default function Chat() {
                             </div>
                           )}
                           </Card>
-                          {/* 複製 / 匯出 Word / 收藏：每則 AI 訊息都顯示 */}
+                          {/* 匯出 Word / 收藏：每則 AI 訊息都顯示 */}
                           {msg.role === "assistant" && !isStreaming && (
                             <div className="flex items-center gap-1 mt-1 flex-wrap">
-                              <button
-                                onClick={() => {
-                                  navigator.clipboard.writeText(msg.content);
-                                  toast.success('已複製到剪貼簿');
-                                }}
-                                className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground px-2 py-1 rounded hover:bg-accent transition-colors"
-                                title="複製回答"
-                              >
-                                <Copy className="w-3 h-3" />
-                                <span>複製</span>
-                              </button>
                               {(exportWordEnabledQuery.data?.enabled || user?.role === 'admin') && (
                                 <button
                                   onClick={async () => {
@@ -2841,7 +2809,7 @@ export default function Chat() {
             <div className="flex-1 border border-border rounded-xl bg-background focus-within:ring-1 focus-within:ring-primary">
               <Textarea
                 ref={textareaRef}
-                placeholder={isUploadingFiles ? "檔案上傳中，請稍候..." : "輸入訊息... (Ctrl+V可貼上圖片，Shift+Enter換行)"}
+                placeholder={isUploadingFiles ? "檔案上傳中，請稍候..." : "輸入訊息... (Ctrl+V可貼上圖片)"}
                 value={message}
                 onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => {
                   setMessage(e.target.value);
