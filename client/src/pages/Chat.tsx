@@ -1805,6 +1805,38 @@ export default function Chat() {
                   <p className="text-sm text-muted-foreground">{conversationQuery.data.subject}</p>
                 )}
               </div>
+              {/* 整段對話匯出 Word */}
+              {conversationId && (exportWordEnabledQuery.data?.enabled || user?.role === 'admin') && (
+                <button
+                  onClick={async () => {
+                    try {
+                      const result = await trpc.message.getConversationMarkdown.fetchQuery({ conversationId: Number(conversationId) });
+                      const res = await fetch('/api/export-word', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ markdown: result.markdown }),
+                        credentials: 'include',
+                      });
+                      if (!res.ok) throw new Error('匯出失敗');
+                      const blob = await res.blob();
+                      const url = URL.createObjectURL(blob);
+                      const a = document.createElement('a');
+                      a.href = url;
+                      a.download = `${result.title || '對話記錄'}_${new Date().toLocaleDateString('zh-TW').replace(/\//g, '-')}.docx`;
+                      a.click();
+                      URL.revokeObjectURL(url);
+                      toast.success('整段對話已匯出 Word 檔');
+                    } catch (e) {
+                      toast.error('匯出失敗，請稍後再試');
+                    }
+                  }}
+                  className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground px-2 py-1.5 rounded-md hover:bg-accent border border-border transition-colors whitespace-nowrap"
+                  title="匯出整段對話為 Word 檔"
+                >
+                  <FileDown className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">匯出對話</span>
+                </button>
+              )}
               {/* 教學模式選擇器（已隱藏，預設為直接解答） */}
             </div>
 

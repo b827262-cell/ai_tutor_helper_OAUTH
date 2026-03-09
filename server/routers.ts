@@ -1813,6 +1813,28 @@ export const appRouter = router({
 
         return db.getMessagesByConversationId(input.conversationId);
       }),
+
+    // 取得整段對話的 Markdown 供匯出
+    getConversationMarkdown: protectedProcedure
+      .input(z.object({ conversationId: z.number() }))
+      .query(async ({ ctx, input }) => {
+        const conversation = await db.getConversationById(input.conversationId);
+        if (!conversation || conversation.userId !== ctx.user.id) {
+          throw new Error("Unauthorized");
+        }
+        const messages = await db.getMessagesByConversationId(input.conversationId);
+        const title = conversation.title || "對話記錄";
+        let md = `# ${title}\n\n`;
+        md += `> 匯出時間：${new Date().toLocaleString('zh-TW')}\n\n---\n\n`;
+        for (const msg of messages) {
+          if (msg.role === 'user') {
+            md += `## 🙋 學生提問\n\n${msg.content}\n\n`;
+          } else if (msg.role === 'assistant') {
+            md += `## 🤖 AI 解說\n\n${msg.content}\n\n---\n\n`;
+          }
+        }
+        return { markdown: md, title };
+      }),
   }),
 
   // ==================== 系統設定 ====================
