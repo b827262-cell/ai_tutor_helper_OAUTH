@@ -2351,10 +2351,11 @@ export default function Chat() {
                     <span className="text-xs text-amber-600 dark:text-amber-400 font-medium">🔒 已鎖定助教</span>
                     <span className="text-xs text-muted-foreground hidden sm:inline">（開新對話可解鎖）</span>
                     <button
-                      onClick={() => setLocation('/chat')}
-                      className="text-xs text-primary border border-primary rounded-md px-2 py-0.5 hover:bg-primary hover:text-primary-foreground whitespace-nowrap"
+                      onClick={handleNewConversation}
+                      disabled={createConversationMutation.isPending}
+                      className="text-xs text-primary border border-primary rounded-md px-2 py-0.5 hover:bg-primary hover:text-primary-foreground whitespace-nowrap disabled:opacity-50"
                     >
-                      + 開新對話
+                      {createConversationMutation.isPending ? '建立中...' : '+ 開新對話'}
                     </button>
                   </>
                 )}
