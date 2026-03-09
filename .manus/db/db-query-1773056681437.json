@@ -1,0 +1,45 @@
+{
+  "query": "SELECT id, name, permanent_credits, daily_credits, (COALESCE(permanent_credits, 0) + COALESCE(daily_credits, 0)) as total FROM users LIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, name, permanent_credits, daily_credits, (COALESCE(permanent_credits, 0) + COALESCE(daily_credits, 0)) as total FROM users LIMIT 5;",
+  "rows": [
+    {
+      "id": "1",
+      "name": "飛翔 愛",
+      "permanent_credits": "400",
+      "daily_credits": "7",
+      "total": "407"
+    },
+    {
+      "id": "750062",
+      "name": "小編 劉",
+      "permanent_credits": "200",
+      "daily_credits": "10",
+      "total": "210"
+    },
+    {
+      "id": "750081",
+      "name": "Kahlen",
+      "permanent_credits": "100",
+      "daily_credits": "9",
+      "total": "109"
+    },
+    {
+      "id": "3780056",
+      "name": "Sandy Wu",
+      "permanent_credits": "0",
+      "daily_credits": "10",
+      "total": "10"
+    },
+    {
+      "id": "3930565",
+      "name": "技術客服 知識達",
+      "permanent_credits": "0",
+      "daily_credits": "10",
+      "total": "10"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tname\tpermanent_credits\tdaily_credits\ttotal\n1\t飛翔 愛\t400\t7\t407\n750062\t小編 劉\t200\t10\t210\n750081\tKahlen\t100\t9\t109\n3780056\tSandy Wu\t0\t10\t10\n3930565\t技術客服 知識達\t0\t10\t10\n",
+  "stderr": "",
+  "execution_time_ms": 1602
+}

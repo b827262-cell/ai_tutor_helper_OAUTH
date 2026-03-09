@@ -1927,10 +1927,37 @@ export default function Chat() {
                 )}
                 {/* 點數 */}
                 {user && (
-                  <div className="flex items-center gap-1 px-2 py-1 bg-primary/10 rounded-full text-xs font-semibold">
-                    <Coins className="w-3 h-3 text-primary" />
-                    <span>{creditsQuery.data?.balance ?? 0}</span>
-                  </div>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <button className="flex items-center gap-1 px-2 py-1 bg-primary/10 rounded-full text-xs font-semibold hover:bg-primary/20 transition-colors cursor-pointer">
+                        <Coins className="w-3 h-3 text-primary" />
+                        <span>{creditsQuery.data?.balance ?? 0}</span>
+                      </button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="w-48">
+                      <DropdownMenuLabel className="text-xs font-semibold">點數明細</DropdownMenuLabel>
+                      <DropdownMenuSeparator />
+                      <div className="px-2 py-1.5 text-xs space-y-1">
+                        <div className="flex justify-between">
+                          <span className="text-muted-foreground">永久點數</span>
+                          <span className="font-semibold">{creditsQuery.data?.permanentCredits ?? 0}</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-muted-foreground">每日點數</span>
+                          <span className="font-semibold">{creditsQuery.data?.dailyCredits ?? 0}</span>
+                        </div>
+                        <DropdownMenuSeparator />
+                        <div className="flex justify-between">
+                          <span className="font-semibold">總點數</span>
+                          <span className="font-bold text-primary">{creditsQuery.data?.balance ?? 0}</span>
+                        </div>
+                      </div>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem onClick={() => setLocation('/credits-history')} className="text-xs cursor-pointer">
+                        📊 查看點數歷史
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                 )}
                 {/* 用戶選單 */}
                 {user && (
@@ -2504,10 +2531,37 @@ export default function Chat() {
                   </Button>
                 )}
                 {user && (
-                  <div className="flex items-center gap-1 px-2 py-1 bg-primary/10 rounded-full text-xs font-semibold">
-                    <Coins className="w-3 h-3 text-primary" />
-                    <span>{creditsQuery.data?.balance ?? 0}</span>
-                  </div>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <button className="flex items-center gap-1 px-2 py-1 bg-primary/10 rounded-full text-xs font-semibold hover:bg-primary/20 transition-colors cursor-pointer">
+                        <Coins className="w-3 h-3 text-primary" />
+                        <span>{creditsQuery.data?.balance ?? 0}</span>
+                      </button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="w-48">
+                      <DropdownMenuLabel className="text-xs font-semibold">點數明細</DropdownMenuLabel>
+                      <DropdownMenuSeparator />
+                      <div className="px-2 py-1.5 text-xs space-y-1">
+                        <div className="flex justify-between">
+                          <span className="text-muted-foreground">永久點數</span>
+                          <span className="font-semibold">{creditsQuery.data?.permanentCredits ?? 0}</span>
+                        </div>
+                        <div className="flex justify-between">
+                          <span className="text-muted-foreground">每日點數</span>
+                          <span className="font-semibold">{creditsQuery.data?.dailyCredits ?? 0}</span>
+                        </div>
+                        <DropdownMenuSeparator />
+                        <div className="flex justify-between">
+                          <span className="font-semibold">總點數</span>
+                          <span className="font-bold text-primary">{creditsQuery.data?.balance ?? 0}</span>
+                        </div>
+                      </div>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem onClick={() => setLocation('/credits-history')} className="text-xs cursor-pointer">
+                        📊 查看點數歷史
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                 )}
                 <Button
                   onClick={handleNewConversation}
