@@ -1598,7 +1598,21 @@ export default function Chat() {
                       onClick={() => !batchMode && setLocation(`/chat/${conv.id}`)}
                       disabled={batchMode}
                     >
-                      <MessageSquare className="w-4 h-4 mr-2 flex-shrink-0 mt-0.5" />
+                      {/* 助教頭像 */}
+                      {(() => {
+                        const sidebarStyle = (conv as any).chatStyle || 'brother_kind';
+                        const sidebarStyleNames: Record<string, string> = {
+                          brother_kind: '親切學長', brother_strict: '嚴格學長', brother_funny: '幽默學長',
+                          sister_kind: '親切學姊', sister_strict: '嚴格學姊', sister_funny: '幽默學姊',
+                        };
+                        return (
+                          <img
+                            src={avatarMap[sidebarStyle] || avatarMap['brother_kind']}
+                            alt={sidebarStyleNames[sidebarStyle] || '學長'}
+                            className="w-7 h-7 rounded-full object-cover object-top flex-shrink-0 mr-2 mt-0.5 bg-white border border-border/50"
+                          />
+                        );
+                      })()}
                       <div className="flex-1 text-left min-w-0">
                         {editingConversationId === conv.id ? (
                           <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
@@ -1618,6 +1632,14 @@ export default function Chat() {
                           </div>
                         ) : (
                           <>
+                            {(() => {
+                              const sidebarStyle2 = (conv as any).chatStyle || 'brother_kind';
+                              const sidebarStyleNames2: Record<string, string> = {
+                                brother_kind: '親切學長', brother_strict: '嚴格學長', brother_funny: '幽默學長',
+                                sister_kind: '親切學姊', sister_strict: '嚴格學姊', sister_funny: '幽默學姊',
+                              };
+                              return <span className="text-[10px] text-primary font-medium block leading-tight">{sidebarStyleNames2[sidebarStyle2] || '學長'}</span>;
+                            })()}
                             <p className="text-sm font-medium whitespace-normal break-words">{conv.title || "未命名對話"}</p>
                             <p className="text-xs text-muted-foreground mt-0.5">
                               {new Date(conv.lastMessageAt).toLocaleDateString("zh-TW")}
