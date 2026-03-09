@@ -110,10 +110,17 @@ export default function ChapterLearning() {
       try {
         // conversationData 已經是 JavaScript 對象，不需要 JSON.parse
         const conversationData = existingProgress.conversationData as any;
-        setProgressId(existingProgress.id);
-        // conversationData 是陣列格式，直接使用
-        setConversationHistory(Array.isArray(conversationData) ? conversationData : []);
-        setIsInitializing(false);
+        const history = Array.isArray(conversationData) ? conversationData : [];
+        
+        if (history.length > 0) {
+          // 有對話歷史，直接載入
+          setProgressId(existingProgress.id);
+          setConversationHistory(history);
+          setIsInitializing(false);
+        } else {
+          // conversationData 是空陣列，重新呼叫 AI 生成開場訊息
+          startChapterMutation.mutate({ categoryId, chapterIndex, chapterTitle });
+        }
       } catch (error) {
         console.error("載入對話數據失敗：", error);
         // 如果載入失敗，就重新開始
