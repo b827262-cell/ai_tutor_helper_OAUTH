@@ -14,76 +14,110 @@ interface MarkdownWithMathProps {
 
 export function MarkdownWithMath({ children, isUserMessage = false }: MarkdownWithMathProps) {
   const codeBlockClass = isUserMessage
-    ? "p-4 rounded-lg bg-white/20 overflow-x-auto my-3 max-w-full text-primary-foreground"
-    : "p-4 rounded-lg bg-muted overflow-x-auto my-3 max-w-full text-foreground";
+    ? "p-4 rounded-lg bg-white/20 overflow-x-auto my-4 max-w-full text-primary-foreground"
+    : "p-4 rounded-lg bg-muted overflow-x-auto my-4 max-w-full text-foreground";
 
   const inlineCodeClass = isUserMessage
     ? "px-1.5 py-0.5 rounded bg-white/20 text-sm font-mono break-all text-primary-foreground"
     : "px-1.5 py-0.5 rounded bg-muted text-sm font-mono break-all text-foreground";
 
   const tableHeaderClass = isUserMessage
-    ? "border border-white/30 px-4 py-2.5 bg-white/20 font-semibold text-left text-primary-foreground"
-    : "border border-border px-4 py-2.5 bg-muted font-semibold text-left";
+    ? "border border-white/30 px-4 py-3 bg-white/20 font-semibold text-left text-primary-foreground"
+    : "border border-border px-4 py-3 bg-muted font-semibold text-left";
 
   const tableCellClass = isUserMessage
-    ? "border border-white/30 px-4 py-2.5 text-primary-foreground"
-    : "border border-border px-4 py-2.5";
+    ? "border border-white/30 px-4 py-3 text-primary-foreground"
+    : "border border-border px-4 py-3";
 
   const tableClass = isUserMessage
     ? "w-full border-collapse border border-white/30"
     : "w-full border-collapse border border-border";
 
   return (
-    <div className="overflow-x-auto max-w-full leading-relaxed">
+    <div className="overflow-x-auto max-w-full" style={{ lineHeight: '1.85', fontSize: '15px' }}>
       <ReactMarkdown
         remarkPlugins={[remarkMath, remarkGfm]}
         rehypePlugins={[rehypeRaw, rehypeKatex]}
         components={{
-          // 段落：寬鬆行距，段落間有明顯空白
+          // 段落：充裕的段落間距
           p: ({ node, ...props }) => (
             <p
-              className="break-words mb-3 last:mb-0 leading-7"
-              style={{ overflowWrap: 'anywhere', wordBreak: 'break-word' }}
+              className="break-words"
+              style={{
+                overflowWrap: 'anywhere',
+                wordBreak: 'break-word',
+                marginBottom: '1rem',
+                lineHeight: '1.85',
+              }}
               {...props}
             />
           ),
-          // 標題：粗體突出，上下有空白
+          // 標題：粗體突出，上下有充裕空白
           h1: ({ node, ...props }) => (
-            <h1 className="text-xl font-bold mt-5 mb-3 leading-snug" {...props} />
+            <h1 style={{ fontSize: '1.25rem', fontWeight: 700, marginTop: '1.5rem', marginBottom: '0.75rem', lineHeight: 1.4 }} {...props} />
           ),
           h2: ({ node, ...props }) => (
-            <h2 className="text-lg font-bold mt-4 mb-2.5 leading-snug" {...props} />
+            <h2 style={{ fontSize: '1.1rem', fontWeight: 700, marginTop: '1.25rem', marginBottom: '0.65rem', lineHeight: 1.4 }} {...props} />
           ),
           h3: ({ node, ...props }) => (
-            <h3 className="text-base font-bold mt-3.5 mb-2 leading-snug" {...props} />
+            <h3 style={{ fontSize: '1rem', fontWeight: 700, marginTop: '1.1rem', marginBottom: '0.55rem', lineHeight: 1.4 }} {...props} />
           ),
           h4: ({ node, ...props }) => (
-            <h4 className="text-base font-semibold mt-3 mb-1.5 leading-snug" {...props} />
+            <h4 style={{ fontSize: '1rem', fontWeight: 600, marginTop: '1rem', marginBottom: '0.5rem', lineHeight: 1.4 }} {...props} />
           ),
-          // 無序列表：縮排清晰，項目間有間距
+          // 無序列表：縮排清晰，項目間有明顯間距
           ul: ({ node, ...props }) => (
-            <ul className="my-3 space-y-1.5 pl-5 list-disc" {...props} />
+            <ul
+              style={{
+                listStyleType: 'disc',
+                paddingLeft: '1.5rem',
+                marginTop: '0.75rem',
+                marginBottom: '0.75rem',
+              }}
+              {...props}
+            />
           ),
           // 有序列表
           ol: ({ node, ...props }) => (
-            <ol className="my-3 space-y-1.5 pl-5 list-decimal" {...props} />
+            <ol
+              style={{
+                listStyleType: 'decimal',
+                paddingLeft: '1.5rem',
+                marginTop: '0.75rem',
+                marginBottom: '0.75rem',
+              }}
+              {...props}
+            />
           ),
-          // 列表項目：行距寬鬆
+          // 列表項目：每個項目之間有明顯間距
           li: ({ node, ...props }) => (
-            <li className="leading-7 pl-1" {...props} />
+            <li
+              style={{
+                marginBottom: '0.5rem',
+                lineHeight: '1.85',
+                paddingLeft: '0.25rem',
+              }}
+              {...props}
+            />
           ),
-          // 粗體：顏色稍深以突出
+          // 粗體
           strong: ({ node, ...props }) => (
-            <strong className="font-semibold" {...props} />
+            <strong style={{ fontWeight: 600 }} {...props} />
           ),
           // 分隔線
           hr: ({ node, ...props }) => (
-            <hr className="my-4 border-border" {...props} />
+            <hr style={{ margin: '1.25rem 0', borderColor: 'var(--border)' }} {...props} />
           ),
           // 引用區塊
           blockquote: ({ node, ...props }) => (
             <blockquote
-              className="my-3 pl-4 border-l-4 border-primary/40 text-muted-foreground italic"
+              style={{
+                margin: '1rem 0',
+                paddingLeft: '1rem',
+                borderLeft: '4px solid var(--primary)',
+                opacity: 0.75,
+                fontStyle: 'italic',
+              }}
               {...props}
             />
           ),
@@ -97,7 +131,8 @@ export function MarkdownWithMath({ children, isUserMessage = false }: MarkdownWi
           img: ({ node, ...props }) => (
             <img
               {...props}
-              className="max-w-full h-auto my-4 rounded-lg border border-border"
+              className="max-w-full h-auto rounded-lg border border-border"
+              style={{ margin: '1rem 0' }}
               loading="lazy"
             />
           ),
@@ -120,7 +155,7 @@ export function MarkdownWithMath({ children, isUserMessage = false }: MarkdownWi
           },
           // 表格
           table: ({ node, ...props }) => (
-            <div className="my-4 overflow-x-auto max-w-full">
+            <div style={{ margin: '1rem 0', overflowX: 'auto', maxWidth: '100%' }}>
               <table className={tableClass} {...props} />
             </div>
           ),

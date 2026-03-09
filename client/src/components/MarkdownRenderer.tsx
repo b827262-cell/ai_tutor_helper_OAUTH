@@ -22,7 +22,7 @@ interface MarkdownRendererProps {
 
 export function MarkdownRenderer({ children, className = '' }: MarkdownRendererProps) {
   return (
-    <div className={`markdown-content ${className}`}>
+    <div className={`markdown-content ${className}`} style={{ lineHeight: '1.85', fontSize: '15px' }}>
       <ReactMarkdown
         remarkPlugins={[remarkMath, remarkGfm]}
         rehypePlugins={[rehypeKatex]}
@@ -34,7 +34,7 @@ export function MarkdownRenderer({ children, className = '' }: MarkdownRendererP
                 {children}
               </code>
             ) : (
-              <pre className="bg-muted p-4 rounded-lg overflow-x-auto my-4">
+              <pre className="bg-muted p-4 rounded-lg overflow-x-auto" style={{ margin: '1rem 0' }}>
                 <code className={`${className} font-mono text-sm`} {...props}>
                   {children}
                 </code>
@@ -44,7 +44,7 @@ export function MarkdownRenderer({ children, className = '' }: MarkdownRendererP
           // 自定義表格樣式
           table({ children }: any) {
             return (
-              <div className="overflow-x-auto my-4">
+              <div style={{ overflowX: 'auto', margin: '1rem 0' }}>
                 <table className="min-w-full border border-border">{children}</table>
               </div>
             );
@@ -54,13 +54,13 @@ export function MarkdownRenderer({ children, className = '' }: MarkdownRendererP
           },
           th({ children }: any) {
             return (
-              <th className="border border-border px-4 py-2 text-left font-semibold">
+              <th className="border border-border px-4 py-3 text-left font-semibold">
                 {children}
               </th>
             );
           },
           td({ children }: any) {
-            return <td className="border border-border px-4 py-2">{children}</td>;
+            return <td className="border border-border px-4 py-3">{children}</td>;
           },
           // 自定義連結樣式
           a({ href, children }: any) {
@@ -77,35 +77,59 @@ export function MarkdownRenderer({ children, className = '' }: MarkdownRendererP
           },
           // 自定義標題樣式
           h1({ children }: any) {
-            return <h1 className="text-3xl font-bold mt-6 mb-4">{children}</h1>;
+            return <h1 style={{ fontSize: '1.25rem', fontWeight: 700, marginTop: '1.5rem', marginBottom: '0.75rem', lineHeight: 1.4 }}>{children}</h1>;
           },
           h2({ children }: any) {
-            return <h2 className="text-2xl font-bold mt-5 mb-3">{children}</h2>;
+            return <h2 style={{ fontSize: '1.1rem', fontWeight: 700, marginTop: '1.25rem', marginBottom: '0.65rem', lineHeight: 1.4 }}>{children}</h2>;
           },
           h3({ children }: any) {
-            return <h3 className="text-xl font-bold mt-4 mb-2">{children}</h3>;
+            return <h3 style={{ fontSize: '1rem', fontWeight: 700, marginTop: '1.1rem', marginBottom: '0.55rem', lineHeight: 1.4 }}>{children}</h3>;
           },
           // 自定義列表樣式
           ul({ children }: any) {
-            return <ul className="list-disc pl-5 my-3 space-y-1.5">{children}</ul>;
+            return (
+              <ul style={{ listStyleType: 'disc', paddingLeft: '1.5rem', marginTop: '0.75rem', marginBottom: '0.75rem' }}>
+                {children}
+              </ul>
+            );
           },
           ol({ children }: any) {
-            return <ol className="list-decimal pl-5 my-3 space-y-1.5">{children}</ol>;
+            return (
+              <ol style={{ listStyleType: 'decimal', paddingLeft: '1.5rem', marginTop: '0.75rem', marginBottom: '0.75rem' }}>
+                {children}
+              </ol>
+            );
           },
           li({ children }: any) {
-            return <li className="leading-7 pl-1">{children}</li>;
+            return (
+              <li style={{ marginBottom: '0.5rem', lineHeight: '1.85', paddingLeft: '0.25rem' }}>
+                {children}
+              </li>
+            );
           },
           // 自定義引用樣式
           blockquote({ children }: any) {
             return (
-              <blockquote className="border-l-4 border-primary pl-4 my-4 italic text-muted-foreground">
+              <blockquote style={{ margin: '1rem 0', paddingLeft: '1rem', borderLeft: '4px solid var(--primary)', opacity: 0.75, fontStyle: 'italic' }}>
                 {children}
               </blockquote>
             );
           },
           // 自定義段落樣式（修復 <p> 內不能包含 <pre> 的問題）
           p({ children }: any) {
-            return <div className="my-3 leading-7">{children}</div>;
+            return (
+              <div style={{ marginBottom: '1rem', lineHeight: '1.85', overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
+                {children}
+              </div>
+            );
+          },
+          // 分隔線
+          hr() {
+            return <hr style={{ margin: '1.25rem 0', borderColor: 'var(--border)' }} />;
+          },
+          // strong
+          strong({ children }: any) {
+            return <strong style={{ fontWeight: 600 }}>{children}</strong>;
           },
         }}
       >
