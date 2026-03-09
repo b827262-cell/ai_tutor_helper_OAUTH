@@ -2759,19 +2759,7 @@ export default function Chat() {
                     <Camera className="w-4 h-4 text-muted-foreground" />
                     <span>相機拍照</span>
                   </button>
-                  {/* 語音輸入 */}
-                  <div className="w-full flex items-center gap-3 px-4 py-1 text-sm hover:bg-muted">
-                    <VoiceRecorder
-                      onTranscript={(text) => {
-                        setMessage(text);
-                        setShowToolMenu(false);
-                      }}
-                      onError={(error) => {
-                        toast.error(error);
-                      }}
-                      compact
-                    />
-                  </div>
+                  {/* 語音輸入 - 已隱藏 */}
                   {/* 規則 */}
                   <button
                     className="w-full flex items-center gap-3 px-4 py-2.5 text-sm hover:bg-muted text-left text-amber-600 dark:text-amber-400"
