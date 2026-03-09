@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { trpc } from "@/lib/trpc";
+import { MarkdownRenderer } from "@/components/MarkdownRenderer";
 import { Button } from "@/components/ui/button";
 import {
   Table,
@@ -296,7 +297,9 @@ export default function QARecordsManagement() {
               </div>
               <div>
                 <h4 className="font-semibold mb-2">AI 回答：</h4>
-                <div className="text-sm bg-muted p-3 rounded whitespace-pre-wrap">{selectedRecord.aiAnswer}</div>
+                <div className="text-sm bg-muted p-3 rounded">
+                  <MarkdownRenderer>{selectedRecord.aiAnswer || ''}</MarkdownRenderer>
+                </div>
               </div>
               <div className="grid grid-cols-2 gap-4 text-sm">
                 <div>

@@ -97,7 +97,7 @@ export default function Notes() {
               >
                 {expandedId === item.id ? (
                   <div className="prose prose-sm max-w-none dark:prose-invert">
-                    <MarkdownWithMath content={item.answer} />
+                    <MarkdownWithMath>{item.answer}</MarkdownWithMath>
                   </div>
                 ) : (
                   <p className="text-sm text-foreground line-clamp-3 leading-relaxed">
