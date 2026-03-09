@@ -1820,7 +1820,7 @@ export default function Chat() {
         
         {conversationId ? (
           <>
-            {/* 整合導覽列：Logo + 對話標題 + 導覽 + 點數 + 用戶選單 */}
+            {/* 整合導覽列：漢堡 + 對話標題 + 助教選擇 + 導覽 + Logo + 點數 + 用戶選單 */}
             <div className="flex-shrink-0 px-3 py-2 border-b border-border bg-background/95 backdrop-blur flex items-center gap-2">
               {/* 漢堡選單 */}
               <Button 
@@ -1831,18 +1831,8 @@ export default function Chat() {
               >
                 <Menu className="w-4 h-4" />
               </Button>
-              {/* Logo */}
-              <button
-                onClick={() => setLocation('/')}
-                className="flex items-center gap-1.5 font-bold text-sm hover:opacity-80 transition-opacity flex-shrink-0"
-              >
-                <Brain className="w-4 h-4 text-primary" />
-                <span className="hidden sm:inline">iBrain 智匯</span>
-              </button>
-              {/* 分隔線 */}
-              <div className="w-px h-4 bg-border flex-shrink-0" />
               {/* 對話標題 */}
-              <div className="flex-1 min-w-0">
+              <div className="min-w-0" style={{maxWidth: '160px'}}>
                 <h1 className="text-sm font-semibold truncate">{conversationQuery.data?.title || "歷史對話"}</h1>
               </div>
               {/* 助教選擇（精簡版） */}
@@ -1897,10 +1887,20 @@ export default function Chat() {
                   </div>
                 );
               })()}
+              {/* 彈性空間 */}
+              <div className="flex-1" />
               {/* 分隔線 */}
               <div className="w-px h-4 bg-border flex-shrink-0" />
-              {/* 右側：導覽 + 點數 + 匙出 + 用戶選單 */}
+              {/* 右側：導覽 + Logo + 點數 + 匯出 + 用戶選單 */}
               <div className="flex items-center gap-1 flex-shrink-0">
+                {/* Logo （首頁左邊） */}
+                <button
+                  onClick={() => setLocation('/')}
+                  className="flex items-center gap-1.5 font-bold text-sm hover:opacity-80 transition-opacity flex-shrink-0 mr-1"
+                >
+                  <Brain className="w-4 h-4 text-primary" />
+                  <span className="hidden sm:inline">iBrain 智匯</span>
+                </button>
                 {/* 首頁 */}
                 <Button
                   variant="ghost"
