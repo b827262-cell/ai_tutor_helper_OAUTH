@@ -153,7 +153,6 @@ function getContextualQuickActions(content: string): { label: string; msg: strin
 
   // 情境4：預設（解釋概念/理論）
   return [
-    { label: '簡單說明', msg: '關於剛才的解說，能用更簡單的方式再說明一次嗎？' },
     { label: '舉個例子', msg: '關於剛才說的內容，能舉一個具體的例子幫我理解嗎？' },
     { label: '來個測驗', msg: '請出一題關於剛才這個主題的選擇題讓我練習' },
   ];
@@ -2235,7 +2234,6 @@ export default function Chat() {
                             const prevImageAttachments = (prevUserMsg?.attachments as Array<{fileId: number; fileUrl: string; fileName: string; mimeType: string}> | null)
                               ?.filter(a => a.mimeType?.startsWith('image/')) ?? [];
                             const FIXED_ACTIONS = [
-                              { label: '簡單說明', msg: '關於剛才的解說，能用更簡單的方式再說明一次嗎？', withImage: false },
                               { label: '舉個例子', msg: '關於剛才說的內容，能舉一個具體的例子幫我理解嗎？', withImage: false },
                               { label: '來個測驗', msg: '請根據這張圖片的題目內容，出一題相關的選擇題讓我練習（不要出原題，要出新的延伸題）', withImage: true },
                             ];
@@ -2364,30 +2362,19 @@ export default function Chat() {
                               variant="outline"
                               className="mt-2 h-7 text-xs border-amber-300 text-amber-700 hover:bg-amber-100 dark:border-amber-700 dark:text-amber-300 dark:hover:bg-amber-900/50"
                               onClick={async () => {
-                                // 取得最後一則問答帶入新對話
-                                const msgs = messagesQuery.data;
-                                const lastUserMsg = [...msgs].reverse().find(m => m.role === 'user');
-                                const lastAssistantMsg = [...msgs].reverse().find(m => m.role === 'assistant');
                                 try {
                                   const result = await createConversationMutation.mutateAsync({});
                                   setLocation(`/chat/${result.conversationId}`);
                                   conversationsQuery.refetch();
                                   setTeachingMode('direct');
                                   setHintLevel('none');
-                                  // 將最後一則問答帶入新對話的輸入框
-                                  if (lastUserMsg) {
-                                    const context = lastAssistantMsg 
-                                      ? `繼續上一個問題：${lastUserMsg.content}\n\n上次的回答摘要：${lastAssistantMsg.content.substring(0, 200)}...`
-                                      : lastUserMsg.content;
-                                    setTimeout(() => setMessage(context), 200);
-                                  }
                                   setSidebarOpen(false);
                                 } catch {
                                   toast.error('建立對話失敗');
                                 }
                               }}
                             >
-                              開新對話（帶入最後問答）
+                              開新對話
                             </Button>
                           </div>
                         </div>
