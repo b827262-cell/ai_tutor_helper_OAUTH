@@ -53,14 +53,17 @@ export default function StudentPortal() {
   // 整體開關檢查：管理員可透過內部開關進入，學生只看外部開關
   useEffect(() => {
     if (!togglesLoaded) return;
-    if (isAdmin && adminTogglesQuery.isFetched) {
+    if (isAdmin) {
+      // 管理員：等待 adminTogglesQuery 載入完成再判斷，避免競態條件
+      if (!adminTogglesQuery.isFetched) return;
       const ext = adminTogglesQuery.data?.external?.student_portal === true;
       const int = adminTogglesQuery.data?.internal?.student_portal === true;
-      if (!ext && !int) setLocation("/");
+      // 管理員外部開關開啟時也可進入
+      if (!ext && !int && toggles?.student_portal !== true) setLocation("/");
     } else if (toggles?.student_portal !== true) {
       setLocation("/");
     }
-  }, [togglesLoaded, toggles?.student_portal, adminTogglesQuery.isFetched, adminTogglesQuery.data]);
+  }, [togglesLoaded, toggles?.student_portal, adminTogglesQuery.isFetched, adminTogglesQuery.data, isAdmin]);
 
   if (loading) {
     return (
