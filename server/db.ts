@@ -8428,28 +8428,45 @@ export async function searchLawArticles(lawName: string, keyword: string, limit:
   
   const searchAllLaws = !lawName || lawName === '全部法規';
   
+  // 標準化關鍵字：處理「第3條」→「3」、「第3-1條」→「3-1」等格式
+  const normalizedKeyword = keyword.trim();
+  const articleMatch = normalizedKeyword.match(/^第\s*(\d+(?:-\d+)?)\s*條$/);
+  const pureNumberMatch = normalizedKeyword.match(/^(\d+(?:-\d+)?)$/);
+  const extractedNumber = articleMatch ? articleMatch[1] : (pureNumberMatch ? pureNumberMatch[1] : null);
+  // 用於條號模糊匹配的關鍵字（純數字，可匹配「第 3 條」和「第3條」）
+  const articleNoKeyword = extractedNumber ?? keyword;
+  
   // 當選擇「全部法規」時，直接使用模糊匹配來跨法搜尋
   // 只有在搜尋特定法規時，才使用精確匹配
   if (!searchAllLaws) {
-    // 先嘗試精確匹配條文編號（例如：「第 35 條」、「35」、35條」）
-    const articleNoPatterns = [
-      `第 ${keyword} 條`,  // 精確匹配：第 35 條
-      `第${keyword}條`,      // 精確匹配：第35條
-      `${keyword} 條`,        // 模糊匹配：35 條
-      `${keyword}條`,          // 模糊匹配：35條
-    ];
+    // 先嘗試精確匹配條文編號
+    // 支援多種輸入格式：「第3條」「第 3 條」「3」「3條」
+    const searchPatterns: string[] = [];
+    if (extractedNumber) {
+      searchPatterns.push(
+        `第 ${extractedNumber} 條`,   // 資料庫標準格式
+        `第${extractedNumber}條`,     // 無空格格式
+        `第 ${extractedNumber}條`,    // 混合格式1
+        `第${extractedNumber} 條`,    // 混合格式2
+      );
+    } else {
+      searchPatterns.push(
+        `第 ${keyword} 條`,
+        `第${keyword}條`,
+        `${keyword} 條`,
+        `${keyword}條`,
+      );
+    }
 
     // 先嘗試精確匹配條文編號
-    for (const pattern of articleNoPatterns) {
-      const whereConditions = and(
-        eq(lawArticles.lawName, lawName),
-        eq(lawArticles.articleNo, pattern)
-      );
-      
+    for (const pattern of searchPatterns) {
       const exactResults = await db
         .select()
         .from(lawArticles)
-        .where(whereConditions)
+        .where(and(
+          eq(lawArticles.lawName, lawName),
+          eq(lawArticles.articleNo, pattern)
+        ))
         .limit(limit);
       
       if (exactResults.length > 0) {
@@ -8462,12 +8479,10 @@ export async function searchLawArticles(lawName: string, keyword: string, limit:
   
   // 當選擇「全部法規」時，使用分組查詢，每個法規返回固定數量的條文
   if (searchAllLaws) {
-    // 先獲取所有法規名稱
     const allLaws = await db
       .selectDistinct({ lawName: lawArticles.lawName })
       .from(lawArticles);
     
-    // 每個法規最多返回 5 條結果
     const perLawLimit = 5;
     const allResults: LawArticle[] = [];
     
@@ -8479,7 +8494,7 @@ export async function searchLawArticles(lawName: string, keyword: string, limit:
           and(
             eq(lawArticles.lawName, law.lawName),
             or(
-              like(lawArticles.articleNo, `%${keyword}%`),
+              like(lawArticles.articleNo, `%${articleNoKeyword}%`),
               like(lawArticles.content, `%${keyword}%`),
               like(lawArticles.chapter, `%${keyword}%`)
             )
@@ -8491,22 +8506,19 @@ export async function searchLawArticles(lawName: string, keyword: string, limit:
       allResults.push(...lawResults);
     }
     
-    // 按法規名稱和條號排序
     allResults.sort((a, b) => {
-      if (a.lawName !== b.lawName) {
-        return a.lawName.localeCompare(b.lawName);
-      }
+      if (a.lawName !== b.lawName) return a.lawName.localeCompare(b.lawName);
       return a.articleNo.localeCompare(b.articleNo);
     });
     
     return allResults;
   }
   
-  // 搜尋特定法規時，使用模糊匹配
+  // 搜尋特定法規時，使用模糊匹配（同時匹配有空格和無空格的條號格式）
   const whereConditions = and(
     eq(lawArticles.lawName, lawName),
     or(
-      like(lawArticles.articleNo, `%${keyword}%`),
+      like(lawArticles.articleNo, `%${articleNoKeyword}%`),
       like(lawArticles.content, `%${keyword}%`),
       like(lawArticles.chapter, `%${keyword}%`)
     )

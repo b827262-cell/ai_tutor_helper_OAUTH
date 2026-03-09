@@ -187,15 +187,23 @@ async function searchLawArticlesForRAG(
 
     // 策略 2：關鍵字語義搜尋（當沒有精確條號時）
     if (results.length < maxResults) {
-      const keywords = extractSearchKeywords(question);
-      // 取最有意義的關鍵字（長度 >= 2 的中文詞）
-      const meaningfulKeywords = keywords
-        .filter(k => k.length >= 2 && /[\u4e00-\u9fff]/.test(k))
-        .slice(0, 5);
+      // 優先提取 3-6 字的長關鍵字，語義更清晰，命中率更高
+      const cleanQ = question.replace(/[\s\?\!\。\,\，\？\！\、\；\：\「\」\『\』\（\）\(\)]/g, '');
+      const longKeywords: string[] = [];
+      for (let len = 6; len >= 3; len--) {
+        for (let i = 0; i <= cleanQ.length - len; i++) {
+          const kw = cleanQ.substring(i, i + len);
+          if (/[\u4e00-\u9fff]/.test(kw)) longKeywords.push(kw);
+        }
+      }
+      // 也加入 2 字關鍵字作為補充
+      const shortKeywords = extractSearchKeywords(question)
+        .filter(k => k.length >= 2 && /[\u4e00-\u9fff]/.test(k));
+      const allKeywords = [...new Set([...longKeywords, ...shortKeywords])].slice(0, 8);
 
-      if (meaningfulKeywords.length > 0 && detectedLaws.length > 0) {
+      if (allKeywords.length > 0 && detectedLaws.length > 0) {
         for (const lawName of detectedLaws.slice(0, 2)) {
-          for (const keyword of meaningfulKeywords.slice(0, 3)) {
+          for (const keyword of allKeywords.slice(0, 5)) {
             const rows = await db
               .select()
               .from(lawArticles)
@@ -208,7 +216,6 @@ async function searchLawArticlesForRAG(
               .limit(3);
 
             for (const row of rows) {
-              // 避免重複
               if (!results.find(r => r.title === `${row.lawName} ${row.articleNo}`)) {
                 results.push({
                   type: "law_article",
@@ -218,7 +225,9 @@ async function searchLawArticlesForRAG(
                 });
               }
             }
+            if (results.length >= maxResults) break;
           }
+          if (results.length >= maxResults) break;
         }
       }
     }
