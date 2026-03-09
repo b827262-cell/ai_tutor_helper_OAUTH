@@ -302,6 +302,24 @@ export async function getConversationsByUserId(
     .limit(limit);
 }
 
+export async function getLastActiveConversation(
+  userId: number
+): Promise<Conversation | null> {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database not available");
+  }
+  // 查詢 messageCount > 0 的最新對話
+  const { gt } = await import("drizzle-orm");
+  const result = await db
+    .select()
+    .from(conversations)
+    .where(and(eq(conversations.userId, userId), gt(conversations.messageCount, 0)))
+    .orderBy(desc(conversations.lastMessageAt))
+    .limit(1);
+  return result[0] ?? null;
+}
+
 export async function updateConversation(
   id: number,
   data: Partial<InsertConversation>

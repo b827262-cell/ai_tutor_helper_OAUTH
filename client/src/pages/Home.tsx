@@ -125,29 +125,29 @@ export default function Home() {
   const [startingStyle, setStartingStyle] = useState<ChatStyle | null>(null);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
 
-  // 查詢最新對話列表（只取第一筆）
-  const conversationsQuery = trpc.conversation.list.useQuery(
-    { limit: 1 },
+  // 查詢最後一筆有訊息的對話
+  const lastActiveQuery = trpc.conversation.getLastActive.useQuery(
+    undefined,
     { enabled: !!user }
   );
+  const utils = trpc.useUtils();
 
-  // 點選助教卡片 → 若有歷史對話則跳轉到最後一筆，沒有才開新對話
+  // 點選助教卡片 → 跳轉到最後一筆有訊息的對話，沒有才開新對話
   const handleSelectTutor = async (style: ChatStyle) => {
     setSelectedStyle(style);
     setStartingStyle(style);
     try {
       // 先更新 profile 記住選擇（背景執行，不需等待）
       updateProfileMutation.mutate({ chatStyle: style });
-      // 查詢最新對話
-      const conversations = await conversationsQuery.refetch();
-      const lastConv = conversations.data?.[0];
-      if (lastConv) {
+      // 查詢最後一筆有訊息的對話
+      const result = await utils.conversation.getLastActive.fetch();
+      if (result) {
         // 有歷史對話，跳轉到最後一筆
-        setLocation(`/chat/${lastConv.id}?style=${style}`);
+        setLocation(`/chat/${result.id}?style=${style}`);
       } else {
         // 沒有歷史對話，建立新對話
-        const result = await createConversationMutation.mutateAsync({});
-        setLocation(`/chat/${result.conversationId}?style=${style}`);
+        const newConv = await createConversationMutation.mutateAsync({});
+        setLocation(`/chat/${newConv.conversationId}?style=${style}`);
       }
     } catch (error) {
       toast.error("進入對話失敗，請稍後再試");

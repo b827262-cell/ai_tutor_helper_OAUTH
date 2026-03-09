@@ -268,6 +268,11 @@ export const appRouter = router({
         return db.getConversationsByUserId(ctx.user.id, input.limit);
       }),
 
+    // 查詢最後一筆有訊息的對話（用於首頁入口跳轉）
+    getLastActive: protectedProcedure.query(async ({ ctx }) => {
+      return db.getLastActiveConversation(ctx.user.id);
+    }),
+
     // 更新對話標題
     updateTitle: protectedProcedure
       .input(
