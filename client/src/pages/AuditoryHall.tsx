@@ -194,6 +194,18 @@ function parsePlainTextSummary(text: string): Array<{ timestamp: string; title: 
 }
 
 // ==================== 播放清單卡片 ====================
+// 從 YouTube URL 自動提取縮圖 URL
+function getYouTubeThumbnailFromUrl(url: string): string | null {
+  if (!url) return null;
+  // 先嘗試取得 video ID（單一影片）
+  const videoId = getYouTubeVideoId(url);
+  if (videoId) {
+    return `https://img.youtube.com/vi/${videoId}/hqdefault.jpg`;
+  }
+  // 播放清單無法直接取得縮圖，回傳 null
+  return null;
+}
+
 function PlaylistCard({
   playlist,
   onClick,
@@ -201,7 +213,12 @@ function PlaylistCard({
   playlist: any;
   onClick: () => void;
 }) {
-  const thumbnailUrl = playlist.thumbnail_url || playlist.thumbnailUrl;
+  // 優先使用資料庫中的縮圖，其次從 YouTube URL 自動提取
+  const videoUrl = playlist.youtube_playlist_url || playlist.youtubePlaylistUrl || "";
+  const thumbnailUrl =
+    playlist.thumbnail_url ||
+    playlist.thumbnailUrl ||
+    getYouTubeThumbnailFromUrl(videoUrl);
   const hasAiSummary = !!(playlist.ai_summary || playlist.aiSummary);
 
   return (
@@ -1051,14 +1068,51 @@ function PlaylistPlayer({
               })()}
             </div>
 
-            {/* 截圖預覽 */}
+            {/* 截圖預覽（大預覽圖 + 快速提問按鈕） */}
             {pastedImage && (
-              <div className="mb-1 relative inline-block">
-                <img src={pastedImage} alt="貼上的截圖" className="max-h-20 rounded border border-gray-300 object-contain" />
-                <button
-                  className="absolute -top-2 -right-2 bg-red-500 text-white rounded-full w-5 h-5 flex items-center justify-center text-xs hover:bg-red-600"
-                  onClick={() => setPastedImage(null)}
-                >×</button>
+              <div className="mb-2 bg-blue-50 border border-blue-200 rounded-lg p-2">
+                <div className="flex gap-3 items-start">
+                  {/* 截圖縮圖 */}
+                  <div className="relative shrink-0">
+                    <img
+                      src={pastedImage}
+                      alt="貼上的截圖"
+                      className="max-h-32 max-w-[180px] rounded border border-gray-300 object-contain cursor-pointer"
+                      onClick={() => window.open(pastedImage!, '_blank')}
+                      title="點擊放大查看"
+                    />
+                    <button
+                      className="absolute -top-2 -right-2 bg-red-500 text-white rounded-full w-5 h-5 flex items-center justify-center text-xs hover:bg-red-600 shadow"
+                      onClick={() => setPastedImage(null)}
+                      title="移除截圖"
+                    >×</button>
+                  </div>
+                  {/* 右側快速提問按鈕 */}
+                  <div className="flex flex-col gap-1.5 flex-1">
+                    <p className="text-xs text-blue-700 font-medium">📸 截圖已貼上！可以開始提問</p>
+                    <button
+                      className="text-left text-xs bg-blue-600 hover:bg-blue-700 text-white rounded-lg px-3 py-2 font-medium transition-colors"
+                      onClick={() => sendMessage('請幫我解釋這張截圖的內容')}
+                      disabled={chatMutation.isPending}
+                    >
+                      請幫我解釋這張截圖的內容
+                    </button>
+                    <button
+                      className="text-left text-xs bg-white hover:bg-blue-50 text-blue-700 rounded-lg px-3 py-1.5 border border-blue-200 transition-colors"
+                      onClick={() => sendMessage('這張截圖的重點是什麼？請幫我整理成筆記')}
+                      disabled={chatMutation.isPending}
+                    >
+                      整理成筆記
+                    </button>
+                    <button
+                      className="text-left text-xs bg-white hover:bg-blue-50 text-blue-700 rounded-lg px-3 py-1.5 border border-blue-200 transition-colors"
+                      onClick={() => sendMessage('這張截圖的內容可能出什麼考題？')}
+                      disabled={chatMutation.isPending}
+                    >
+                      可能出什麼考題？
+                    </button>
+                  </div>
+                </div>
               </div>
             )}
 

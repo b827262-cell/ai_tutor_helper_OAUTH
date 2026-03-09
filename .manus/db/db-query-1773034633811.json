@@ -1,0 +1,28 @@
+{
+  "query": "SELECT id, title, thumbnail_url, youtube_playlist_url FROM auditory_playlists LIMIT 10;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, title, thumbnail_url, youtube_playlist_url FROM auditory_playlists LIMIT 10;",
+  "rows": [
+    {
+      "id": "2",
+      "title": "【高普特考】【財政學—施敏老師】｜高點知識達函授課程｜知識達學習網",
+      "thumbnail_url": "https://img.youtube.com/vi/Lo1niWqUJMM/maxresdefault.jpg",
+      "youtube_playlist_url": "https://www.youtube.com/watch?v=Lo1niWqUJMM&list=PLn-nsk_LdvSRkItQWrHO4j71AqENy3mg1&index=1"
+    },
+    {
+      "id": "3",
+      "title": "【高普特考】【審計學(概要)—羅智成老師】｜高點知識達函授課程｜知識達學習網",
+      "thumbnail_url": "https://img.youtube.com/vi/M0a208kotLI/maxresdefault.jpg",
+      "youtube_playlist_url": "https://www.youtube.com/watch?v=M0a208kotLI&list=PLn-nsk_LdvSRkItQWrHO4j71AqENy3mg1&index=2"
+    },
+    {
+      "id": "30001",
+      "title": "【不動產】【土地稅法規 — 許文昌老師】｜高點知識達函授課程｜ibrain知識達學習網",
+      "thumbnail_url": "https://img.youtube.com/vi/Dc09pgrlaJo/maxresdefault.jpg",
+      "youtube_playlist_url": "https://www.youtube.com/watch?v=Dc09pgrlaJo"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttitle\tthumbnail_url\tyoutube_playlist_url\n2\t【高普特考】【財政學—施敏老師】｜高點知識達函授課程｜知識達學習網\thttps://img.youtube.com/vi/Lo1niWqUJMM/maxresdefault.jpg\thttps://www.youtube.com/watch?v=Lo1niWqUJMM&list=PLn-nsk_LdvSRkItQWrHO4j71AqENy3mg1&index=1\n3\t【高普特考】【審計學(概要)—羅智成老師】｜高點知識達函授課程｜知識達學習網\thttps://img.youtube.com/vi/M0a208kotLI/maxresdefault.jpg\thttps://www.youtube.com/watch?v=M0a208kotLI&list=PLn-nsk_LdvSRkItQWrHO4j71AqENy3mg1&index=2\n30001\t【不動產】【土地稅法規 — 許文昌老師】｜高點知識達函授課程｜ibrain知識達學習網\thttps://img.youtube.com/vi/Dc09pgrlaJo/maxresdefault.jpg\thttps://www.youtube.com/watch?v=Dc09pgrlaJo\n",
+  "stderr": "",
+  "execution_time_ms": 1592
+}
