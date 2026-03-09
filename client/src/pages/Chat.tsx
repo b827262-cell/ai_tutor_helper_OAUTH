@@ -38,6 +38,8 @@ import {
   BookOpen,
   Download,
   Info,
+  Copy,
+  FileDown,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useRoute } from "wouter";
@@ -1878,6 +1880,52 @@ export default function Chat() {
                             </div>
                           )}
                           </Card>
+                          {/* 複製 / 匯出 Word 按鈕：每則 AI 訊息都顯示 */}
+                          {msg.role === "assistant" && !isStreaming && (
+                            <div className="flex items-center gap-1 mt-1">
+                              <button
+                                onClick={() => {
+                                  navigator.clipboard.writeText(msg.content);
+                                  toast.success('已複製到剪貼簿');
+                                }}
+                                className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground px-2 py-1 rounded hover:bg-accent transition-colors"
+                                title="複製回答"
+                              >
+                                <Copy className="w-3 h-3" />
+                                <span>複製</span>
+                              </button>
+                              {user?.role === 'admin' && (
+                                <button
+                                  onClick={async () => {
+                                    try {
+                                      const res = await fetch('/api/export-word', {
+                                        method: 'POST',
+                                        headers: { 'Content-Type': 'application/json' },
+                                        body: JSON.stringify({ markdown: msg.content }),
+                                        credentials: 'include',
+                                      });
+                                      if (!res.ok) throw new Error('匯出失敗');
+                                      const blob = await res.blob();
+                                      const url = URL.createObjectURL(blob);
+                                      const a = document.createElement('a');
+                                      a.href = url;
+                                      a.download = `AI回答_${new Date().toLocaleDateString('zh-TW').replace(/\//g, '-')}.docx`;
+                                      a.click();
+                                      URL.revokeObjectURL(url);
+                                      toast.success('已匯出 Word 檔');
+                                    } catch (e) {
+                                      toast.error('匯出失敗，請稍後再試');
+                                    }
+                                  }}
+                                  className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground px-2 py-1 rounded hover:bg-accent transition-colors"
+                                  title="匯出 Word"
+                                >
+                                  <FileDown className="w-3 h-3" />
+                                  <span>匯出 Word</span>
+                                </button>
+                              )}
+                            </div>
+                          )}
                           {/* 選擇題快速作答按鈕：只在最後一則 AI 訊息且包含選擇題時顯示 */}
                           {msg.role === "assistant" &&
                            !isStreaming &&

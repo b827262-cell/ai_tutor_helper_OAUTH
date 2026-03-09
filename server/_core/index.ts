@@ -15,6 +15,7 @@ import pdfProxyRouter from "../pdf-proxy";
 import guiApiRouter from "../guiApiRoutes";
 import { startDailyCreditsResetCron } from "../cron/dailyCreditsReset";
 import { handleExternalChat } from "../routers/apiKeyRouter";
+import { handleExportWord } from "../exportWord";
 import multer from "multer";
 import { storagePut } from "../storage";
 
@@ -57,6 +58,16 @@ async function startServer() {
   
   // External API endpoint (API Key 驗證，供第三方系統呼叫)
   app.post("/api/external/chat", handleExternalChat);
+
+  // Word 匯出 API（管理者可將 AI 回答匯出為 .docx）
+  app.post("/api/export-word", async (req, res) => {
+    const ctx = await createContext({ req, res, info: {} as any });
+    if (!ctx.user) {
+      res.status(401).json({ error: "未授權" });
+      return;
+    }
+    await handleExportWord(req, res);
+  });
 
   // 音訊檔上傳 API（上傳到 S3，供 Whisper 辨識使用）
   const audioUpload = multer({
