@@ -2401,39 +2401,48 @@ export default function Chat() {
                       </div>
                     )}
                     
-                    {/* 對話長度警告：對話超過 20 則時提示開新對話 */}
-                    {messagesQuery.data && messagesQuery.data.length >= 20 && !isStreaming && (
+                    {/* 對話長度鎖定：對話達到 10 則後顯示提示區塊 */}
+                    {messagesQuery.data && messagesQuery.data.length >= 10 && !isStreaming && (
                       <div className="mx-auto max-w-2xl">
-                        <div className="flex items-start gap-3 p-4 rounded-xl bg-amber-50 border border-amber-200 dark:bg-amber-950/30 dark:border-amber-800">
-                          <div className="text-amber-500 mt-0.5">
-                            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>
+                        <div className="flex items-start gap-3 p-4 rounded-xl bg-red-50 border border-red-200 dark:bg-red-950/30 dark:border-red-800">
+                          <div className="text-red-500 mt-0.5">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
                           </div>
                           <div className="flex-1 min-w-0">
-                            <p className="text-sm font-medium text-amber-800 dark:text-amber-200">
-                              對話已進行 {messagesQuery.data.length} 則，建議開新對話以獲得更好的 AI 回答品質
+                            <p className="text-sm font-semibold text-red-800 dark:text-red-200">
+                              對話已達 10 則上限，無法繼續輸入
                             </p>
-                            <p className="text-xs text-amber-600 dark:text-amber-400 mt-1">
-                              對話過長可能導致 AI 忘記前面的內容，開新對話可保持清晰的思維脈絡
+                            <p className="text-xs text-red-600 dark:text-red-400 mt-1">
+                              若要繼續對話，將開啟新對話並扣除 1 點
                             </p>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              className="mt-2 h-7 text-xs border-amber-300 text-amber-700 hover:bg-amber-100 dark:border-amber-700 dark:text-amber-300 dark:hover:bg-amber-900/50"
-                              onClick={async () => {
-                                try {
-                                  const result = await createConversationMutation.mutateAsync({});
-                                  setLocation(`/chat/${result.conversationId}`);
-                                  conversationsQuery.refetch();
-                                  setTeachingMode('direct');
-                                  setHintLevel('none');
-                                  setSidebarOpen(false);
-                                } catch {
-                                  toast.error('建立對話失敗');
-                                }
-                              }}
-                            >
-                              開新對話
-                            </Button>
+                            <div className="flex gap-2 mt-2">
+                              <Button
+                                size="sm"
+                                className="h-7 text-xs bg-red-600 hover:bg-red-700 text-white"
+                                onClick={async () => {
+                                  try {
+                                    const result = await createConversationMutation.mutateAsync({});
+                                    setLocation(`/chat/${result.conversationId}`);
+                                    conversationsQuery.refetch();
+                                    setTeachingMode('direct');
+                                    setHintLevel('none');
+                                    setSidebarOpen(false);
+                                  } catch {
+                                    toast.error('建立對話失敗');
+                                  }
+                                }}
+                              >
+                                確認開新對話（扣 1 點）
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="h-7 text-xs"
+                                onClick={() => setLocation('/')}
+                              >
+                                取消回首頁
+                              </Button>
+                            </div>
                           </div>
                         </div>
                       </div>
@@ -2813,7 +2822,7 @@ export default function Chat() {
             <div className="flex-1 border border-border rounded-xl bg-background focus-within:ring-1 focus-within:ring-primary">
               <Textarea
                 ref={textareaRef}
-                placeholder={isUploadingFiles ? "檔案上傳中，請稍候..." : "輸入訊息... (Ctrl+V可貼上圖片)"}
+                placeholder={messagesQuery.data && messagesQuery.data.length >= 10 ? "對話已達 10 則上限，請開新對話繼續..." : isUploadingFiles ? "檔案上傳中，請稍候..." : "輸入訊息... (Ctrl+V可貼上圖片)"}
                 value={message}
                 onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => {
                   setMessage(e.target.value);
@@ -2826,7 +2835,7 @@ export default function Chat() {
                     handleSendMessage();
                   }
                 }}
-                disabled={sendMessageMutation.isPending || isUploadingFiles}
+                disabled={sendMessageMutation.isPending || isUploadingFiles || !!(messagesQuery.data && messagesQuery.data.length >= 10)}
                 className="w-full min-h-[40px] max-h-[200px] resize-none border-0 shadow-none focus-visible:ring-0 rounded-xl px-3 py-2.5"
                 rows={1}
               />
@@ -2835,11 +2844,11 @@ export default function Chat() {
             {/* 發送按鈕 - 右側 */}
             <button
               onClick={() => handleSendMessage()}
-              disabled={sendMessageMutation.isPending || (!message.trim() && selectedFiles.length === 0) || isUploadingFiles}
+              disabled={sendMessageMutation.isPending || (!message.trim() && selectedFiles.length === 0) || isUploadingFiles || !!(messagesQuery.data && messagesQuery.data.length >= 10)}
               title={isUploadingFiles ? "檔案上傳中，請稍候..." : "發送訊息"}
               className={cn(
                 'w-9 h-9 rounded-full flex-shrink-0 flex items-center justify-center transition-colors',
-                sendMessageMutation.isPending || (!message.trim() && selectedFiles.length === 0) || isUploadingFiles
+                sendMessageMutation.isPending || (!message.trim() && selectedFiles.length === 0) || isUploadingFiles || !!(messagesQuery.data && messagesQuery.data.length >= 10)
                   ? 'bg-muted text-muted-foreground cursor-not-allowed'
                   : 'bg-primary text-primary-foreground hover:bg-primary/90'
               )}
@@ -2878,30 +2887,7 @@ export default function Chat() {
                     <Info className="w-3 h-3" />
                     <span>提問規則</span>
                   </button>
-                  <div className="w-px h-3 bg-border" />
-                  <button
-                    disabled={sendMessageMutation.isPending || isUploadingFiles || !hasMessages}
-                    onClick={() => {
-                      if (teachingMode === "direct") {
-                        setTeachingMode("socratic");
-                        setHintLevel("medium");
-                        handleSendMessage("請用引導式教學方式幫助我理解這個問題");
-                      } else {
-                        setHintLevel("medium");
-                        handleSendMessage("請給我更多引導");
-                      }
-                    }}
-                    className={`flex items-center gap-1 px-2 py-0.5 text-xs transition-colors ${
-                      !hasMessages
-                        ? 'text-muted-foreground/40 cursor-not-allowed'
-                        : teachingMode === 'socratic'
-                        ? 'text-primary font-medium hover:text-primary/80'
-                        : 'text-muted-foreground hover:text-foreground'
-                    }`}
-                  >
-                    <Target className="w-3 h-3" />
-                    <span>{teachingMode === 'socratic' ? '繼續引導' : '引導教學'}</span>
-                  </button>
+                  {/* 引導教學按鈕 - 暂時隱藏 */}
                 </div>
               </div>
             );
