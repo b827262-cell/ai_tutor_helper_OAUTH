@@ -498,6 +498,16 @@ export const appRouter = router({
         fs.appendFileSync('/tmp/qa-cache-debug.log', logMsg);
         console.log('[API Called] message.send - conversationId:', input.conversationId, 'userId:', ctx.user.id, 'content:', input.content.substring(0, 50));
         const isAdmin = ctx.user.role === "admin";
+
+        // 檢查封鎖狀態：被封鎖的學員無法發送訊息
+        const currentUserData = await db.getUserById(ctx.user.id);
+        if (currentUserData?.isBanned) {
+          throw new TRPCError({
+            code: 'FORBIDDEN',
+            message: `您的帳號已被封鎖，無法使用此功能。封鎖原因：${currentUserData.banReason || '違反使用規定'}`,
+          });
+        }
+
         const conversation = await db.getConversationById(input.conversationId);
         
         if (!conversation || conversation.userId !== ctx.user.id) {

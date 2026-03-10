@@ -1,0 +1,20 @@
+{
+  "query": "SELECT id, name, nickname, email, role, is_banned, ban_reason, banned_at FROM users WHERE name LIKE '%小編%' OR email LIKE '%ibrainfan%' LIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, name, nickname, email, role, is_banned, ban_reason, banned_at FROM users WHERE name LIKE '%小編%' OR email LIKE '%ibrainfan%' LIMIT 5;",
+  "rows": [
+    {
+      "id": "750062",
+      "name": "小編 劉",
+      "nickname": "小編",
+      "email": "ibrainfan@gmail.com",
+      "role": "user",
+      "is_banned": "1",
+      "ban_reason": "測試",
+      "banned_at": "2026-03-10 03:45:16"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tname\tnickname\temail\trole\tis_banned\tban_reason\tbanned_at\n750062\t小編 劉\t小編\tibrainfan@gmail.com\tuser\t1\t測試\t2026-03-10 03:45:16\n",
+  "stderr": "",
+  "execution_time_ms": 1532
+}
