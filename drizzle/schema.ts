@@ -1488,6 +1488,9 @@ export const users = mysqlTable("users", {
 	chatStyle: mysqlEnum("chat_style", ['teacher','coach','classmate','senior_brother','senior_sister','brother_kind','brother_strict','brother_funny','sister_kind','sister_strict','sister_funny']).default('sister_kind'),
 	lastDailyGrantDate: varchar("last_daily_grant_date", { length: 10 }), // YYYY-MM-DD 格式，追蹤每日贈點
 	isFirstLogin: tinyint("is_first_login").default(1).notNull(), // 1=尚未領取首次贈點
+	isBanned: tinyint("is_banned").default(0).notNull(), // 1=已封鎖，禁止登入
+	banReason: text("ban_reason"), // 封鎖原因
+	bannedAt: timestamp("banned_at", { mode: 'string' }), // 封鎖時間
 },
 (table) => [
 	index("users_openId_unique").on(table.openId),

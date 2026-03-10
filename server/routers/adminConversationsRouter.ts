@@ -2,7 +2,7 @@ import { z } from "zod";
 import { adminProcedure } from "../_core/trpc";
 import { getDb } from "../db";
 import { conversations, messages, users } from "../../drizzle/schema";
-import { eq, desc, like, or, sql, and } from "drizzle-orm";
+import { eq, desc, like, or, sql, and, inArray } from "drizzle-orm";
 
 /**
  * 管理員查看所有學員與助教的完整對話記錄
@@ -165,5 +165,130 @@ export const adminConversationsRouter = {
           totalTokens: m.totalTokens,
         })),
       };
+    }),
+
+  /**
+   * 封鎖 / 解封學員帳號
+   */
+  banUser: adminProcedure
+    .input(
+      z.object({
+        userId: z.number(),
+        isBanned: z.boolean(),
+        banReason: z.string().optional(),
+      })
+    )
+    .mutation(async ({ input }) => {
+      const database = await getDb();
+      if (!database) throw new Error("資料庫連接失敗");
+
+      await database
+        .update(users)
+        .set({
+          isBanned: input.isBanned ? 1 : 0,
+          banReason: input.isBanned ? (input.banReason || "管理員封鎖") : null,
+          bannedAt: input.isBanned ? new Date().toISOString().slice(0, 19).replace('T', ' ') : null,
+        } as any)
+        .where(eq(users.id, input.userId));
+
+      return { success: true, isBanned: input.isBanned };
+    }),
+
+  /**
+   * 批次刪除對話（包含訊息）
+   */
+  deleteConversations: adminProcedure
+    .input(
+      z.object({
+        conversationIds: z.array(z.number()).min(1),
+      })
+    )
+    .mutation(async ({ input }) => {
+      const database = await getDb();
+      if (!database) throw new Error("資料庫連接失敗");
+
+      // 先刪除訊息
+      await database
+        .delete(messages)
+        .where(inArray(messages.conversationId, input.conversationIds));
+
+      // 再刪除對話
+      await database
+        .delete(conversations)
+        .where(inArray(conversations.id, input.conversationIds));
+
+      return { success: true, deleted: input.conversationIds.length };
+    }),
+
+  /**
+   * 取得對話完整資料用於匯出 Word（可多筆）
+   */
+  getConversationsForExport: adminProcedure
+    .input(
+      z.object({
+        conversationIds: z.array(z.number()).min(1),
+      })
+    )
+    .query(async ({ input }) => {
+      const database = await getDb();
+      if (!database) throw new Error("資料庫連接失敗");
+
+      const results = [];
+
+      for (const convId of input.conversationIds) {
+        const [conv] = await database
+          .select({
+            id: conversations.id,
+            title: conversations.title,
+            subject: conversations.subject,
+            chatStyle: conversations.chatStyle,
+            createdAt: conversations.createdAt,
+            lastMessageAt: conversations.lastMessageAt,
+            userId: conversations.userId,
+            userName: users.name,
+            userNickname: users.nickname,
+            userEmail: users.email,
+          })
+          .from(conversations)
+          .leftJoin(users, eq(users.id, conversations.userId))
+          .where(eq(conversations.id, convId));
+
+        if (!conv) continue;
+
+        const msgs = await database
+          .select()
+          .from(messages)
+          .where(eq(messages.conversationId, convId))
+          .orderBy(messages.createdAt);
+
+        results.push({
+          conversation: {
+            id: conv.id,
+            title: conv.title || "未命名對話",
+            subject: conv.subject,
+            chatStyle: conv.chatStyle,
+            createdAt: conv.createdAt,
+            lastMessageAt: conv.lastMessageAt,
+            userId: conv.userId,
+            userName: conv.userNickname || conv.userName || "未知用戶",
+            userEmail: conv.userEmail || "",
+          },
+          messages: msgs.map((m) => ({
+            id: m.id,
+            role: m.role,
+            content: m.content,
+            attachments: m.attachments as Array<{
+              fileId?: number;
+              fileName?: string;
+              fileUrl?: string;
+              mimeType?: string;
+            }> | null,
+            createdAt: m.createdAt,
+            totalTokens: m.totalTokens,
+          })),
+        });
+      }
+
+      return { conversations: results };
     }),
 };

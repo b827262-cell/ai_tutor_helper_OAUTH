@@ -36,6 +36,26 @@ export function registerOAuthRoutes(app: Express) {
         lastSignedIn: new Date(),
       });
 
+      // 封鎖檢查：若帳號已被封鎖，拒絕登入
+      const existingUser = await db.getUserByOpenId(userInfo.openId);
+      if (existingUser && (existingUser as any).isBanned === 1) {
+        const reason = (existingUser as any).banReason || "您的帳號已被管理員封鎖";
+        res.status(403).send(`
+          <!DOCTYPE html><html lang="zh-TW"><head><meta charset="UTF-8"><title>帳號已封鎖</title>
+          <style>body{font-family:sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;background:#fef2f2;}
+          .box{background:#fff;border:1px solid #fca5a5;border-radius:12px;padding:40px;max-width:480px;text-align:center;}
+          h1{color:#dc2626;font-size:1.5rem;margin-bottom:12px;}p{color:#374151;line-height:1.6;}
+          .reason{background:#fef2f2;border-radius:8px;padding:12px;margin:16px 0;color:#991b1b;font-size:0.9rem;}
+          </style></head><body><div class="box">
+          <h1>🚫 帳號已被封鎖</h1>
+          <p>您的帳號已被管理員停用，無法登入系統。</p>
+          <div class="reason">原因：${reason}</div>
+          <p style="font-size:0.85rem;color:#6b7280;">如有疑問請聯繫管理員。</p>
+          </div></body></html>
+        `);
+        return;
+      }
+
       const sessionToken = await sdk.createSessionToken(userInfo.openId, {
         name: userInfo.name || "",
         expiresInMs: ONE_YEAR_MS,
