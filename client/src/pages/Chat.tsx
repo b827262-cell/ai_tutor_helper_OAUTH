@@ -2247,7 +2247,7 @@ export default function Chat() {
                                         );
                                       } else {
                                         setSelectedChoices([]);
-                                        handleSendMessage(opt);
+                                        handleSendMessage(`我選 (${opt})`);
                                       }
                                     }}
                                     className={`w-10 h-10 rounded-full font-bold text-sm border-2 transition-all ${
@@ -2265,7 +2265,7 @@ export default function Chat() {
                                     onClick={() => {
                                       const answer = selectedChoices.join('');
                                       setSelectedChoices([]);
-                                      handleSendMessage(answer);
+                                      handleSendMessage(`我選 (${answer})`);
                                     }}
                                     className="px-4 h-10 rounded-full bg-primary text-primary-foreground font-semibold text-sm hover:bg-primary/90 transition-all shadow-md"
                                   >
