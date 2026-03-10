@@ -1286,6 +1286,8 @@ export default function Chat() {
     attachments?: Array<{ fileId: number; fileName: string; fileUrl: string; mimeType: string }>;
     imageQuestionCount?: number;
     forceWebSearch?: boolean;
+    extraPointCost?: number;
+    extraPointReason?: string;
   }) => {
     // isStreaming 已在 handleSendMessage 中設置，此處不需要重複設置
 
@@ -1484,7 +1486,7 @@ export default function Chat() {
   };
 
   // 實際發送訊息的內部函數
-  const doSendMessage = async (content: string, attachments: Array<{fileId: number; fileUrl: string; fileName: string; mimeType: string}>, imageQuestionCount?: number) => {
+  const doSendMessage = async (content: string, attachments: Array<{fileId: number; fileUrl: string; fileName: string; mimeType: string}>, imageQuestionCount?: number, extraPointCost?: number, extraPointReason?: string) => {
     // 樂觀更新：立即顯示用戶訊息
     const optimisticUserMessage = {
       id: Date.now(), // 臨時 ID
@@ -1529,6 +1531,8 @@ export default function Chat() {
         hintLevel: hintLevel !== "none" ? hintLevel : undefined,
         attachments: attachments.length > 0 ? attachments : undefined,
         imageQuestionCount: imageQuestionCount,
+        extraPointCost: extraPointCost,
+        extraPointReason: extraPointReason,
       });
 
       // 重置提示級別
@@ -2270,14 +2274,14 @@ export default function Chat() {
                               <div className="mt-2 flex flex-wrap items-center gap-2">
                                 {/* 詳細解說（-1點） */}
                                 <button
-                                  onClick={() => handleSendMessage('請展開詳細說明，包含每個選項的反應機制和產物')}
+                                  onClick={() => doSendMessage('請展開詳細說明，包含每個選項的反應機制和產物', [], undefined, 1, '詳細解說服務')}
                                   className="flex items-center gap-1 px-3 h-7 rounded-full bg-muted text-muted-foreground border border-border text-xs font-medium hover:bg-blue-50 hover:text-blue-600 hover:border-blue-300 dark:hover:bg-blue-950/30 dark:hover:text-blue-400 transition-all"
                                 >
                                   <span>📚</span><span>詳細解說</span><span className="text-muted-foreground/60 text-[10px]">-1點</span>
                                 </button>
                                 {/* 舉個實例（-1點） */}
                                 <button
-                                  onClick={() => handleSendMessage('關於剛才說的內容，能舉一個具體的例子幫我理解嗎？')}
+                                  onClick={() => doSendMessage('關於剛才說的內容，能舉一個具體的例子幫我理解嗎？', [], undefined, 1, '舉個實例服務')}
                                   className="flex items-center gap-1 px-3 h-7 rounded-full bg-muted text-muted-foreground border border-border text-xs font-medium hover:bg-green-50 hover:text-green-600 hover:border-green-300 dark:hover:bg-green-950/30 dark:hover:text-green-400 transition-all"
                                 >
                                   <span>📌</span><span>舉個實例</span><span className="text-muted-foreground/60 text-[10px]">-1點</span>
@@ -2288,11 +2292,7 @@ export default function Chat() {
                                     const testMsg = hasImg
                                       ? '請根據這張圖片的題目內容，出一題相關的選擇題讓我練習（不要出原題，要出新的延伸題）'
                                       : '請出一題關於剛才這個主題的選擇題讓我練習';
-                                    if (hasImg) {
-                                      doSendMessage(testMsg, prevImgs);
-                                    } else {
-                                      handleSendMessage(testMsg);
-                                    }
+                                    doSendMessage(testMsg, hasImg ? prevImgs : [], undefined, 1, '來個測驗服務');
                                   }}
                                   className="flex items-center gap-1 px-3 h-7 rounded-full bg-muted text-muted-foreground border border-border text-xs font-medium hover:bg-orange-50 hover:text-orange-600 hover:border-orange-300 dark:hover:bg-orange-950/30 dark:hover:text-orange-400 transition-all"
                                 >

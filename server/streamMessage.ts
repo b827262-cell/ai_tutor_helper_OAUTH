@@ -16,7 +16,7 @@ export async function streamMessageHandler(req: Request, res: Response) {
     res.setHeader("Connection", "keep-alive");
     res.setHeader("X-Accel-Buffering", "no"); // Disable nginx buffering
 
-    const { conversationId, content, aiModel = "manus", teachingMode = "socratic", chatStyle, hintLevel, attachments, knowledgeCategories, imageQuestionCount, forceWebSearch = false } = req.body;
+    const { conversationId, content, aiModel = "manus", teachingMode = "socratic", chatStyle, hintLevel, attachments, knowledgeCategories, imageQuestionCount, forceWebSearch = false, extraPointCost = 0, extraPointReason = '' } = req.body;
     console.log(`[streamMessage] chatStyle from body: ${chatStyle}, teachingMode: ${teachingMode}`);
     const userId = (req as any).user?.id; // Assuming auth middleware sets req.user
 
@@ -95,6 +95,28 @@ export async function streamMessageHandler(req: Request, res: Response) {
         console.log(`[Credits] 扣除 ${pointsToDeduct} 點，用戶 ${userId}，圖片問答 ${pointsToDeduct} 題`);
       }
       // 純文字問題完全免費，不扣點
+      // 但若有 extraPointCost（延伸服務），仍需扣點
+      if (!hasImages && extraPointCost > 0) {
+        const creditsDetailExtra = await db.getUserCreditsDetail(userId);
+        const totalCreditsExtra = (creditsDetailExtra as any)?.totalCredits || 0;
+        if (totalCreditsExtra < extraPointCost) {
+          res.write(`data: ${JSON.stringify({ error: `點數不足！此次服務需要 ${extraPointCost} 點，您目前餘額 ${totalCreditsExtra} 點。請聯絡管理員購買點數。` })}\n\n`);
+          res.end();
+          return;
+        }
+        const deductExtra = await db.deductUserCredits(
+          userId,
+          extraPointCost,
+          'extra_service',
+          extraPointReason || `延伸服務（${extraPointCost} 點）`
+        );
+        if (!deductExtra) {
+          res.write(`data: ${JSON.stringify({ error: '點數扣除失敗，請稍後再試。' })}\n\n`);
+          res.end();
+          return;
+        }
+        console.log(`[Credits] 扣除 ${extraPointCost} 點，用戶 ${userId}，${extraPointReason}`);
+      }
     }
 
     // Save user message
