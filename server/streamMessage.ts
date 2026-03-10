@@ -18,6 +18,7 @@ export async function streamMessageHandler(req: Request, res: Response) {
 
     const { conversationId, content, aiModel = "manus", teachingMode = "socratic", chatStyle, hintLevel, attachments, knowledgeCategories, imageQuestionCount, forceWebSearch = false, extraPointCost = 0, extraPointReason = '' } = req.body;
     console.log(`[streamMessage] chatStyle from body: ${chatStyle}, teachingMode: ${teachingMode}`);
+    console.log(`[streamMessage] extraPointCost: ${extraPointCost}, extraPointReason: ${extraPointReason}, type: ${typeof extraPointCost}`);
     const userId = (req as any).user?.id; // Assuming auth middleware sets req.user
 
     if (!userId) {
