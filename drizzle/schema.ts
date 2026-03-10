@@ -248,7 +248,7 @@ export const creditTransactions = mysqlTable("credit_transactions", {
 	id: int().autoincrement().notNull(),
 	userId: int().notNull(),
 	amount: int().notNull(),
-	type: mysqlEnum(['initial_grant','admin_add','image_upload','ai_analysis','learning_screenshot','classroom_upload','purchase','daily_grant','points_purchase','chat_message','web_search','regenerate_outline','regenerate_quiz','chapter_image_upload','extra_service']).notNull(),
+	type: mysqlEnum(['initial_grant','admin_add','image_upload','ai_analysis','learning_screenshot','classroom_upload','purchase','daily_grant','points_purchase','chat_message','web_search','regenerate_outline','regenerate_quiz','chapter_image_upload','extra_service','new_conversation']).notNull(),
 	description: varchar({ length: 500 }),
 	balanceBefore: int().notNull(),
 	balanceAfter: int().notNull(),
@@ -2091,3 +2091,22 @@ export const userWarnings = mysqlTable("user_warnings", {
 ]);
 export type UserWarning = typeof userWarnings.$inferSelect;
 export type InsertUserWarning = typeof userWarnings.$inferInsert;
+
+// ==================== 扣點規則設定表 ====================
+export const creditRules = mysqlTable("credit_rules", {
+  id: int().autoincrement().notNull(),
+  ruleKey: varchar({ length: 100 }).notNull(), // 規則識別碼，如 new_conversation、image_upload
+  ruleName: varchar({ length: 200 }).notNull(), // 顯示名稱，如 開新對話
+  description: varchar({ length: 500 }), // 規則說明
+  pointCost: int().default(1).notNull(), // 扣點數（0 = 免費）
+  isEnabled: tinyint().default(1).notNull(), // 是否啟用
+  conversationLimit: int().default(10), // 每次對話可使用則數（僅 new_conversation 使用）
+  updatedBy: int(), // 最後修改者 ID
+  updatedAt: timestamp({ mode: 'string' }).defaultNow().onUpdateNow().notNull(),
+  createdAt: timestamp({ mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
+},
+(table) => [
+  index("cr_ruleKey_idx").on(table.ruleKey),
+]);
+export type CreditRule = typeof creditRules.$inferSelect;
+export type InsertCreditRule = typeof creditRules.$inferInsert;

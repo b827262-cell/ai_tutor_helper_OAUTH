@@ -47,6 +47,7 @@ import { studentQuestionsRouter } from "./routers/studentQuestions";
 import { faqsRouter } from "./routers/faqs";
 import { subjectCategoriesRouter } from "./routers/subjectCategories";
 import { pointsRouter } from "./routers/points";
+import { getRuleCost, getConversationLimit, invalidateCreditRulesCache } from "./creditRulesService";
 import { teacherQuestionsRouter } from "./routers/teacherQuestions";
 import { qaCacheAdminRouter } from "./routers/qaCacheAdminRouter";
 import { subjectRouter, lectureTeacherRouter, teacherMaterialRouter, materialContentsRouter, materialConversationRouter, savedAnswersRouter, transcriptCorrectionRouter, lectureCourseRouter } from "./routers/lectureMaterialsRouter";
@@ -165,7 +166,44 @@ export const appRouter = router({
   featureToggles: featureTogglesRouter,
   apiKeys: apiKeyRouter,
   adminConversations: adminConversationsRouter,
-  
+
+  // ==================== 扣點規則管理 ====================
+  creditRules: router({
+    // 取得所有規則（管理員）
+    getAll: protectedProcedure.query(async ({ ctx }) => {
+      if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
+      const db2 = getDb();
+      const { creditRules: creditRulesTable } = await import('../drizzle/schema');
+      const rows = await db2.select().from(creditRulesTable);
+      return rows;
+    }),
+    // 更新規則
+    update: protectedProcedure
+      .input(z.object({
+        id: z.number(),
+        pointCost: z.number().min(0).max(100),
+        isEnabled: z.boolean(),
+        conversationLimit: z.number().min(1).max(100).nullable().optional(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
+        const db2 = getDb();
+        const { creditRules: creditRulesTable } = await import('../drizzle/schema');
+        const { eq } = await import('drizzle-orm');
+        await db2.update(creditRulesTable)
+          .set({
+            pointCost: input.pointCost,
+            isEnabled: input.isEnabled ? 1 : 0,
+            conversationLimit: input.conversationLimit ?? null,
+            updatedBy: ctx.user.id,
+          })
+          .where(eq(creditRulesTable.id, input.id));
+        // 清除快取，讓新規則立即生效
+        invalidateCreditRulesCache();
+        return { success: true };
+      }),
+  }),
+
   auth: router({
     me: publicProcedure.query((opts) => opts.ctx.user),
     logout: publicProcedure.mutation(({ ctx }) => {
@@ -232,6 +270,22 @@ export const appRouter = router({
         })
       )
       .mutation(async ({ ctx, input }) => {
+        // 從資料庫讀取開新對話規則
+        const newConvCost = await getRuleCost('new_conversation');
+        const convLimit = await getConversationLimit();
+
+        if (newConvCost > 0) {
+          // 檢查點數是否足夠開新對話
+          const creditsDetail = await db.getUserCreditsDetail(ctx.user.id);
+          const totalCredits = (creditsDetail as any)?.totalCredits ?? 0;
+          if (totalCredits < newConvCost) {
+            throw new TRPCError({
+              code: 'FORBIDDEN',
+              message: '點數不足！無法開啟新對話。請等到點數重置贈點或購買點數（開發中）。',
+            });
+          }
+        }
+
         const conversationId = await db.createConversation({
           userId: ctx.user.id,
           subject: input.subject,
@@ -239,7 +293,17 @@ export const appRouter = router({
           chatStyle: input.chatStyle || ctx.user.chatStyle || 'brother_kind',
         });
 
-        return { conversationId };
+        // 開新對話扣點（依規則設定）
+        if (newConvCost > 0) {
+          await db.deductUserCredits(
+            ctx.user.id,
+            newConvCost,
+            'new_conversation',
+            `開新對話（${newConvCost}點，可對話${convLimit}則）`
+          );
+        }
+
+        return { conversationId, convLimit };
       }),
 
     // 獲取對話詳情

@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Home, BookOpen, MessageSquare, BarChart3, Image, Download, GraduationCap, FileEdit, Cloud, Library, FileQuestion, FileText, Coins, Users, Database, TrendingUp, Settings, ClipboardCheck, PenSquare, UserCheck, AlertTriangle, BookMarked, ToggleLeft, Smile, KeyRound, Globe, Headphones } from "lucide-react";
 import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
+import { useRef, useEffect, useState } from "react";
 
 export function AdminNavbar() {
   const [location, setLocation] = useLocation();
@@ -30,6 +31,7 @@ export function AdminNavbar() {
     { path: "/admin/announcements", label: "公告管理", icon: null, permission: "manage_announcements" },
     { path: "/admin/banners", label: "Banner管理", icon: Image, permission: "manage_banners" },
     { path: "/admin/credits", label: "點數管理", icon: Coins, permission: "view_dashboard" },
+    { path: "/admin/credit-rules", label: "扣點規則設定", icon: Settings, permission: "view_dashboard" },
     { path: "/admin/users", label: "用戶管理", icon: Users, permission: "view_dashboard" },
     { path: "/admin/credits-stats", label: "點數統計", icon: BarChart3, permission: "view_dashboard" },
     { path: "/admin/qa-cache", label: "問答快取管理", icon: Database, permission: "view_dashboard" },
@@ -55,9 +57,23 @@ export function AdminNavbar() {
     return permissions[item.permission] === true;
   });
 
+  const navRef = useRef<HTMLElement>(null);
+  const [navHeight, setNavHeight] = useState(0);
+
+  useEffect(() => {
+    if (!navRef.current) return;
+    const observer = new ResizeObserver(() => {
+      setNavHeight(navRef.current?.offsetHeight ?? 0);
+    });
+    observer.observe(navRef.current);
+    setNavHeight(navRef.current.offsetHeight);
+    return () => observer.disconnect();
+  }, []);
+
   return (
-    <nav className="border-b bg-card sticky top-16 z-40">
-      <div className="container mx-auto px-4 py-3 flex items-center gap-2 overflow-x-auto">
+    <>
+    <nav ref={navRef} className="border-b bg-card sticky top-16 z-40">
+      <div className="container mx-auto px-4 py-2 flex flex-wrap gap-1.5">
         {filteredNavItems.map((item) => {
           const isActive = location === item.path || (item.path !== "/admin" && location.startsWith(item.path));
           const Icon = item.icon;
@@ -68,14 +84,16 @@ export function AdminNavbar() {
               variant={isActive ? "default" : "outline"}
               size="sm"
               onClick={() => setLocation(item.path)}
-              className="flex-shrink-0"
+              className="flex-shrink-0 text-xs h-7 px-2"
             >
-              {Icon && <Icon className="w-4 h-4 mr-2" />}
+              {Icon && <Icon className="w-3 h-3 mr-1" />}
               {item.label}
             </Button>
           );
         })}
       </div>
     </nav>
+    {navHeight > 0 && <div style={{ height: navHeight }} aria-hidden="true" />}
+    </>
   );
 }

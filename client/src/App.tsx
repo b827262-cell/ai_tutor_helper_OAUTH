@@ -101,6 +101,7 @@ import AdminAuditoryHall from "./pages/AdminAuditoryHall";
 import ClassStudentVerify from "./pages/ClassStudentVerify";
 import AdminConversationLogs from "./pages/AdminConversationLogs";
 import BannedUsers from "./pages/BannedUsers";
+import CreditRulesAdmin from "./pages/admin/CreditRulesAdmin";
 
 
 function Router() {
@@ -160,6 +161,7 @@ function Router() {
       <Route path="/admin/external-search" component={ExternalSearchAdmin} />
       <Route path="/admin/web-search-stats" component={WebSearchStats} />
       <Route path="/admin/credits" component={AdminCreditsManagement} />
+      <Route path="/admin/credit-rules" component={CreditRulesAdmin} />
       <Route path="/admin/users" component={UserManagement} />
       <Route path="/admin/teachers" component={TeacherManagement} />
       <Route path="/admin/feature-toggles" component={AdminFeatureToggles} />

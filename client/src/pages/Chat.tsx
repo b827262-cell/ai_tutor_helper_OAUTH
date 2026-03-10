@@ -3132,10 +3132,10 @@ export default function Chat() {
             <div className="bg-blue-50 dark:bg-blue-950/30 rounded-lg p-3 border border-blue-200 dark:border-blue-800">
               <p className="font-semibold text-blue-800 dark:text-blue-200 mb-2">💰 點數使用攻略</p>
               <ul className="space-y-1 text-blue-700 dark:text-blue-300">
-                <li>• <strong>圖片提問</strong>：每上傳 1 張圖片扣除 1 點</li>
-                <li>• <strong>純文字提問</strong>：目前不消耗點數</li>
-                <li>• <strong>語音提問</strong>：?????</li>
-                <li>• <strong>延伸服務</strong>：詳細解說、舉個實例、來個測驗 各扣 1 點</li>
+                <li>• <strong>開新對話</strong>：扣 1 點，可對話10則（包含圖片與文字）</li>
+                <li>• <strong>對話中傳圖片</strong>：每張圖片扣 1 點</li>
+                <li>• <strong>純文字提問</strong>：不消耗點數</li>
+                <li>• <strong>延伸服務</strong>：詳細解說、舉個實例、來個測驗 免費</li>
                 <li>• <strong>點數重置</strong>：每日 00:00 屆期自動失效，未用點數不予遷延、累積或折換，系統將於每日 00:00 重新發放。</li>
               </ul>
             </div>
