@@ -2214,7 +2214,7 @@ export default function Chat() {
                               )}
                             </div>
                           )}
-                          {/* 選擇題快速作答按鈕：只在最後一則 AI 訊息且包含選擇題時顯示 */}
+                          {/* 選擇題快速作答按鈕：只在最後一則 AI 訊息且包含選擇題時顯示（達上限後仍保留選擇題作答） */}
                           {msg.role === "assistant" &&
                            !isStreaming &&
                            messagesQuery.data &&
@@ -2277,12 +2277,13 @@ export default function Chat() {
                             );
                           })()}
                           {/* 展開說明按鈕：當 AI 訊息結尾含有詢問句時顯示 */}
-                          {/* AI 訊息泡泡下方快捷按鈕：詳細解說、舉個實例、來個測驗、收藏解說 */}
+                          {/* AI 訊息泡泡下方快捷按鈕：詳細解說、舉個實例、來個測驗、收藏解說（達上限後隱藏） */}
                           {msg.role === "assistant" &&
                            !isStreaming &&
                            messagesQuery.data &&
                            msg.id === messagesQuery.data[messagesQuery.data.length - 1]?.id &&
-                           !detectChoiceQuestion(msg.content) && !isSmallTalkReply(msg.content) && (() => {
+                           !detectChoiceQuestion(msg.content) && !isSmallTalkReply(msg.content) &&
+                           messagesQuery.data.filter(m => m.role === 'user').length < 5 && (() => {
                             // 取得前一則 user 訊息的圖片附件
                             const msgIdx = messagesQuery.data.findIndex(m => m.id === msg.id);
                             const prevMsg = msgIdx > 0 ? messagesQuery.data[msgIdx - 1] : null;

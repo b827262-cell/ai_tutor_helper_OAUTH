@@ -329,6 +329,35 @@ export async function getLastActiveConversation(
   return result[0] ?? null;
 }
 
+// 取得最近一個有訊息的對話的用戶訊息數（用於判斷是否已問滿 5 個問題）
+export async function getLastActiveConversationUserMsgCount(
+  userId: number
+): Promise<{ conversationId: number; userMsgCount: number; title: string } | null> {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database not available");
+  }
+  const { gt } = await import("drizzle-orm");
+  // 取得最近一個有訊息的對話
+  const lastConv = await db
+    .select()
+    .from(conversations)
+    .where(and(eq(conversations.userId, userId), gt(conversations.messageCount, 0)))
+    .orderBy(desc(conversations.lastMessageAt))
+    .limit(1);
+  if (!lastConv[0]) return null;
+  // 計算該對話中 user 角色的訊息數
+  const countResult = await db
+    .select({ count: sql<number>`count(*)` })
+    .from(messages)
+    .where(and(eq(messages.conversationId, lastConv[0].id), eq(messages.role, 'user')));
+  return {
+    conversationId: lastConv[0].id,
+    userMsgCount: Number(countResult[0]?.count ?? 0),
+    title: lastConv[0].title || '上一個對話',
+  };
+}
+
 export async function updateConversation(
   id: number,
   data: Partial<InsertConversation>
