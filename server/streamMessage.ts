@@ -537,6 +537,13 @@ ${optLines}
       }
     }
 
+    // 若是延伸服務（詳細解說、舉個實例），在 systemPrompt 後加入禁止出題的指令
+    if (extraPointReason && (extraPointReason.includes('詳細解說') || extraPointReason.includes('舉個實例'))) {
+      systemPrompt = systemPrompt + `
+
+【重要限制】這是學生點擊「詳細解說」或「舉個實例」觸發的請求。你的任務是詳細解說或舉例說明，絕對不可以出選擇題、不可以問學生「以下哪個選項正確」、不可以列出 (A)(B)(C)(D) 格式的新題目讓學生作答。可以在解說中提到選項內容，但不能以出題方式呈現。`;
+    }
+
     // Build messages for LLM
     const messages: any[] = [
       { role: "system" as const, content: systemPrompt },
