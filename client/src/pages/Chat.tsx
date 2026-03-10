@@ -1025,7 +1025,7 @@ export default function Chat() {
       return;
     }
 
-    // 先檢查當前對話的用戶訊息數（排除 ABCD 作答）
+    // 直接用前端已載入的訊息計算當前對話問題數（排除 ABCD 作答）
     const currentUserMsgCount = messagesQuery.data
       ? messagesQuery.data.filter(m => m.role === 'user' && !String(m.content).startsWith('我選 (')).length
       : 0;
@@ -1036,24 +1036,17 @@ export default function Chat() {
       return;
     }
 
-    // 查詢最近對話的用戶訊息數（排除當前對話）
-    try {
-      const info = await trpc.conversation.getLastActiveUserMsgCount.query();
-      // 確保查到的是當前對話，且未問滿
-      if (info && String(info.conversationId) === String(conversationId) && info.userMsgCount < 5) {
-        // 當前對話還沒問滿 5 個問題，顯示警告
-        setUnfinishedConvInfo(info);
-        setShowUnfinishedConvWarning(true);
-        return;
-      }
-    } catch (err: unknown) {
-      // Unauthorized 錯誤表示 session 已過期，重導向登入頁
-      if (err && typeof err === 'object' && 'message' in err && (err as {message: string}).message === 'Please login (10001)') {
-        window.location.href = getLoginUrl();
-        return;
-      }
-      // 其他查詢失敗就直接建立
+    if (currentUserMsgCount < 5) {
+      // 當前對話還沒問滿 5 個問題，顯示警告
+      setUnfinishedConvInfo({
+        conversationId: Number(conversationId),
+        userMsgCount: currentUserMsgCount,
+        title: '當前對話',
+      });
+      setShowUnfinishedConvWarning(true);
+      return;
     }
+
     await doCreateNewConversation();
   };
 
