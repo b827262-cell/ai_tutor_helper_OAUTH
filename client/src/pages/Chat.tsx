@@ -1322,13 +1322,14 @@ export default function Chat() {
                 // 不提前 return，讓流程繼續到 [DONE]
               }
               if (parsed.need_web_search === true) {
-                setIsStreaming(false);
-                setStreamingMessage("");
                 // 無論管理員或學員，一律婉拒回答，不彈確認框也不扣點
                 const refuseMsg = parsed.reason
                   ? `抗歉！這個問題需要搜尋網路才能回答（${parsed.reason}）。目前系統不支援即時網路搜尋，建議您自行搜尋相關資料，或提問其他學科問題！`
                   : `抗歉！這個問題需要搜尋網路才能回答，目前系統不支援即時網路搜尋。建議您自行搜尋相關資料，或提問其他學科問題！`;
-                setMessages(prev => [...prev, { id: Date.now(), role: 'assistant', content: refuseMsg, createdAt: new Date().toISOString() }]);
+                setStreamingMessage(refuseMsg);
+                setIsStreaming(false);
+                await messagesQuery.refetch();
+                setStreamingMessage("");
                 return;
               }
               if (parsed.referencedPdfs) {
