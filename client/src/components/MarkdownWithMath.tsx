@@ -146,13 +146,23 @@ export function MarkdownWithMath({ children, isUserMessage = false }: MarkdownWi
               );
             }
             return (
-              <pre className={codeBlockClass}>
-                <code className={`${className || ''} break-words`} {...props}>
-                  {children}
-                </code>
-              </pre>
+              <div className={codeBlockClass}>
+                <pre style={{ margin: 0, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
+                  <code className={`${className || ''} break-words`} {...props}>
+                    {children}
+                  </code>
+                </pre>
+              </div>
             );
           },
+          // 覆寫 pre 元素，避免 ReactMarkdown 在 p 內生成 pre
+          pre: ({ node, children, ...props }: any) => (
+            <div className={codeBlockClass}>
+              <pre style={{ margin: 0, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }} {...props}>
+                {children}
+              </pre>
+            </div>
+          ),
           // 表格
           table: ({ node, ...props }) => (
             <div style={{ margin: '1rem 0', overflowX: 'auto', maxWidth: '100%' }}>
