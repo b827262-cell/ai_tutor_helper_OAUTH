@@ -2401,8 +2401,8 @@ export default function Chat() {
                       </div>
                     )}
                     
-                    {/* 對話長度鎖定：對話達到 10 則後顯示提示區塊 */}
-                    {messagesQuery.data && messagesQuery.data.length >= 10 && !isStreaming && (
+                    {/* 對話長度鎖定：用戶問題達到 5 個後顯示提示區塊 */}
+                    {messagesQuery.data && messagesQuery.data.filter(m => m.role === 'user').length >= 5 && !isStreaming && (
                       <div className="mx-auto max-w-2xl">
                         <div className="flex items-start gap-3 p-4 rounded-xl bg-red-50 border border-red-200 dark:bg-red-950/30 dark:border-red-800">
                           <div className="text-red-500 mt-0.5">
@@ -2410,7 +2410,7 @@ export default function Chat() {
                           </div>
                           <div className="flex-1 min-w-0">
                             <p className="text-sm font-semibold text-red-800 dark:text-red-200">
-                              對話已達 10 則上限，無法繼續輸入
+                              已達 5 個問題上限，無法繼續輸入
                             </p>
                             <p className="text-xs text-red-600 dark:text-red-400 mt-1">
                               若要繼續對話，將開啟新對話並扣除 1 點
@@ -2780,6 +2780,28 @@ export default function Chat() {
 
 
 
+          {/* 問題進度顯示（有對話時才顯示） */}
+          {messagesQuery.data && messagesQuery.data.length > 0 && (() => {
+            const userMsgCount = messagesQuery.data.filter(m => m.role === 'user').length;
+            const maxQuestions = 5;
+            const remaining = Math.max(0, maxQuestions - userMsgCount);
+            const isLocked = userMsgCount >= maxQuestions;
+            const progressPct = Math.min(100, (userMsgCount / maxQuestions) * 100);
+            return (
+              <div className="mb-2 flex items-center gap-2">
+                <div className="flex-1 h-1.5 bg-muted rounded-full overflow-hidden">
+                  <div
+                    className={cn('h-full rounded-full transition-all', isLocked ? 'bg-red-500' : userMsgCount >= 4 ? 'bg-amber-500' : 'bg-primary')}
+                    style={{ width: `${progressPct}%` }}
+                  />
+                </div>
+                <span className={cn('text-xs whitespace-nowrap flex-shrink-0', isLocked ? 'text-red-500 font-semibold' : 'text-muted-foreground')}>
+                  {isLocked ? '已達上限' : `已問 ${userMsgCount}／5 題，剩 ${remaining} 題`}
+                </span>
+              </div>
+            );
+          })()}
+
           {/* 輸入區一行布局：+ 在左、輸入框在中、發送在右 */}
           <div className="flex items-end gap-2 mb-2">
             {/* + 工具按鈕 */}
@@ -2822,7 +2844,7 @@ export default function Chat() {
             <div className="flex-1 border border-border rounded-xl bg-background focus-within:ring-1 focus-within:ring-primary">
               <Textarea
                 ref={textareaRef}
-                placeholder={messagesQuery.data && messagesQuery.data.length >= 10 ? "對話已達 10 則上限，請開新對話繼續..." : isUploadingFiles ? "檔案上傳中，請稍候..." : "輸入訊息... (Ctrl+V可貼上圖片)"}
+                placeholder={messagesQuery.data && messagesQuery.data.filter(m => m.role === 'user').length >= 5 ? "已達 5 個問題上限，請開新對話繼續..." : isUploadingFiles ? "檔案上傳中，請稍候..." : "輸入訊息... (Ctrl+V可貼上圖片)"}
                 value={message}
                 onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => {
                   setMessage(e.target.value);
@@ -2835,7 +2857,7 @@ export default function Chat() {
                     handleSendMessage();
                   }
                 }}
-                disabled={sendMessageMutation.isPending || isUploadingFiles || !!(messagesQuery.data && messagesQuery.data.length >= 10)}
+                disabled={sendMessageMutation.isPending || isUploadingFiles || !!(messagesQuery.data && messagesQuery.data.filter(m => m.role === 'user').length >= 5)}
                 className="w-full min-h-[40px] max-h-[200px] resize-none border-0 shadow-none focus-visible:ring-0 rounded-xl px-3 py-2.5"
                 rows={1}
               />
@@ -2844,11 +2866,11 @@ export default function Chat() {
             {/* 發送按鈕 - 右側 */}
             <button
               onClick={() => handleSendMessage()}
-              disabled={sendMessageMutation.isPending || (!message.trim() && selectedFiles.length === 0) || isUploadingFiles || !!(messagesQuery.data && messagesQuery.data.length >= 10)}
+              disabled={sendMessageMutation.isPending || (!message.trim() && selectedFiles.length === 0) || isUploadingFiles || !!(messagesQuery.data && messagesQuery.data.filter(m => m.role === 'user').length >= 5)}
               title={isUploadingFiles ? "檔案上傳中，請稍候..." : "發送訊息"}
               className={cn(
                 'w-9 h-9 rounded-full flex-shrink-0 flex items-center justify-center transition-colors',
-                sendMessageMutation.isPending || (!message.trim() && selectedFiles.length === 0) || isUploadingFiles || !!(messagesQuery.data && messagesQuery.data.length >= 10)
+                sendMessageMutation.isPending || (!message.trim() && selectedFiles.length === 0) || isUploadingFiles || !!(messagesQuery.data && messagesQuery.data.filter(m => m.role === 'user').length >= 5)
                   ? 'bg-muted text-muted-foreground cursor-not-allowed'
                   : 'bg-primary text-primary-foreground hover:bg-primary/90'
               )}
@@ -3122,7 +3144,7 @@ export default function Chat() {
             <div className="bg-blue-50 dark:bg-blue-950/30 rounded-lg p-3 border border-blue-200 dark:border-blue-800">
               <p className="font-semibold text-blue-800 dark:text-blue-200 mb-2">💰 點數使用攻略</p>
               <ul className="space-y-1 text-blue-700 dark:text-blue-300">
-                <li>• <strong>開新對話</strong>：扣 1 點，可對話10則（包含圖片與文字）</li>
+                 <li>• <strong>開新對話</strong>：扣1 點，可問 5 個問題</li>
                 <li>• <strong>對話中傳圖片</strong>：每張圖片扣 1 點</li>
                 <li>• <strong>純文字提問</strong>：不消耗點數</li>
                 <li>• <strong>延伸服務</strong>：詳細解說、舉個實例、來個測驗 免費</li>
