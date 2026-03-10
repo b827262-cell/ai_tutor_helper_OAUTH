@@ -1,0 +1,35 @@
+{
+  "query": "SELECT id, name, is_first_login FROM users ORDER BY id DESC LIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, name, is_first_login FROM users ORDER BY id DESC LIMIT 5;",
+  "rows": [
+    {
+      "id": "8191169",
+      "name": "測u8a66用戶",
+      "is_first_login": "1"
+    },
+    {
+      "id": "8191166",
+      "name": "多次操作測試用戶",
+      "is_first_login": "1"
+    },
+    {
+      "id": "8191165",
+      "name": "新用戶",
+      "is_first_login": "1"
+    },
+    {
+      "id": "8191164",
+      "name": "測試用戶",
+      "is_first_login": "1"
+    },
+    {
+      "id": "8130795",
+      "name": "Justin Huang",
+      "is_first_login": "0"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tname\tis_first_login\n8191169\t測u8a66用戶\t1\n8191166\t多次操作測試用戶\t1\n8191165\t新用戶\t1\n8191164\t測試用戶\t1\n8130795\tJustin Huang\t0\n",
+  "stderr": "",
+  "execution_time_ms": 1594
+}

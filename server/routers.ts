@@ -235,6 +235,11 @@ export const appRouter = router({
         await db.updateUser(ctx.user.id, updateData as any);
         return { success: true };
       }),
+    // 標記用戶已閱讀扣點規則（首次登入彈窗確認後呼叫）
+    markRulesSeen: protectedProcedure.mutation(async ({ ctx }) => {
+      await db.updateUser(ctx.user.id, { isFirstLogin: 0 } as any);
+      return { success: true };
+    }),
     // 獲取當前用戶的權限列表
     getPermissions: protectedProcedure.query(({ ctx }) => {
       const permissions = [

@@ -1,0 +1,70 @@
+{
+  "query": "SELECT id, name, nickname, is_first_login FROM users ORDER BY id ASC LIMIT 10;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, name, nickname, is_first_login FROM users ORDER BY id ASC LIMIT 10;",
+  "rows": [
+    {
+      "id": "1",
+      "name": "飛翔 愛",
+      "nickname": "竑廷",
+      "is_first_login": "0"
+    },
+    {
+      "id": "750062",
+      "name": "小編 劉",
+      "nickname": "小編",
+      "is_first_login": "0"
+    },
+    {
+      "id": "750081",
+      "name": "Kahlen",
+      "nickname": "K",
+      "is_first_login": "0"
+    },
+    {
+      "id": "3780056",
+      "name": "Sandy Wu",
+      "nickname": "Sandy",
+      "is_first_login": "1"
+    },
+    {
+      "id": "3930565",
+      "name": "技術客服 知識達",
+      "nickname": "資料學員",
+      "is_first_login": "1"
+    },
+    {
+      "id": "3930704",
+      "name": "teach ibrain",
+      "nickname": "技術客服",
+      "is_first_login": "0"
+    },
+    {
+      "id": "4112224",
+      "name": "William chen",
+      "nickname": "har",
+      "is_first_login": "1"
+    },
+    {
+      "id": "4980502",
+      "name": "Test Assistant",
+      "nickname": "NULL",
+      "is_first_login": "1"
+    },
+    {
+      "id": "4980503",
+      "name": "First User",
+      "nickname": "NULL",
+      "is_first_login": "1"
+    },
+    {
+      "id": "4980504",
+      "name": "Temp User",
+      "nickname": "NULL",
+      "is_first_login": "1"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tname\tnickname\tis_first_login\n1\t飛翔 愛\t竑廷\t0\n750062\t小編 劉\t小編\t0\n750081\tKahlen\tK\t0\n3780056\tSandy Wu\tSandy\t1\n3930565\t技術客服 知識達\t資料學員\t1\n3930704\tteach ibrain\t技術客服\t0\n4112224\tWilliam chen\thar\t1\n4980502\tTest Assistant\tNULL\t1\n4980503\tFirst User\tNULL\t1\n4980504\tTemp User\tNULL\t1\n",
+  "stderr": "",
+  "execution_time_ms": 1523
+}

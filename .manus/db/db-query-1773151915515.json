@@ -1,0 +1,74 @@
+{
+  "query": "SELECT rule_key, rule_name, description, point_cost, is_enabled, conversation_limit FROM credit_rules ORDER BY id;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT rule_key, rule_name, description, point_cost, is_enabled, conversation_limit FROM credit_rules ORDER BY id;",
+  "rows": [
+    {
+      "rule_key": "new_conversation",
+      "rule_name": "開新對話",
+      "description": "每次開啟新對話扣點，含10則對話額度",
+      "point_cost": "1",
+      "is_enabled": "1",
+      "conversation_limit": "10"
+    },
+    {
+      "rule_key": "image_upload",
+      "rule_name": "傳送圖片",
+      "description": "對話中每傳送一張圖片扣點",
+      "point_cost": "1",
+      "is_enabled": "1",
+      "conversation_limit": "NULL"
+    },
+    {
+      "rule_key": "extra_service",
+      "rule_name": "延伸服務（詳細解說/舉例/測驗）",
+      "description": "點選延伸服務按鈕扣點",
+      "point_cost": "0",
+      "is_enabled": "0",
+      "conversation_limit": "NULL"
+    },
+    {
+      "rule_key": "web_search",
+      "rule_name": "網路搜尋",
+      "description": "使用網路搜尋功能扣點",
+      "point_cost": "1",
+      "is_enabled": "1",
+      "conversation_limit": "NULL"
+    },
+    {
+      "rule_key": "new_conversation",
+      "rule_name": "開新對話",
+      "description": "每次開啟新對話扣除的點數",
+      "point_cost": "1",
+      "is_enabled": "1",
+      "conversation_limit": "10"
+    },
+    {
+      "rule_key": "image_upload",
+      "rule_name": "圖片問答",
+      "description": "上傳圖片進行問答時扣除的點數",
+      "point_cost": "1",
+      "is_enabled": "1",
+      "conversation_limit": "NULL"
+    },
+    {
+      "rule_key": "extra_service",
+      "rule_name": "延伸服務",
+      "description": "使用詳細解說、舉個實例、來個測驗等延伸服務扣除的點數",
+      "point_cost": "0",
+      "is_enabled": "0",
+      "conversation_limit": "NULL"
+    },
+    {
+      "rule_key": "web_search",
+      "rule_name": "網路搜尋",
+      "description": "使用網路搜尋功能扣除的點數",
+      "point_cost": "0",
+      "is_enabled": "0",
+      "conversation_limit": "NULL"
+    }
+  ],
+  "messages": [],
+  "stdout": "rule_key\trule_name\tdescription\tpoint_cost\tis_enabled\tconversation_limit\nnew_conversation\t開新對話\t每次開啟新對話扣點，含10則對話額度\t1\t1\t10\nimage_upload\t傳送圖片\t對話中每傳送一張圖片扣點\t1\t1\tNULL\nextra_service\t延伸服務（詳細解說/舉例/測驗）\t點選延伸服務按鈕扣點\t0\t0\tNULL\nweb_search\t網路搜尋\t使用網路搜尋功能扣點\t1\t1\tNULL\nnew_conversation\t開新對話\t每次開啟新對話扣除的點數\t1\t1\t10\nimage_upload\t圖片問答\t上傳圖片進行問答時扣除的點數\t1\t1\tNULL\nextra_service\t延伸服務\t使用詳細解說、舉個實例、來個測驗等延伸服務扣除的點數\t0\t0\tNULL\nweb_search\t網路搜尋\t使用網路搜尋功能扣除的點數\t0\t0\tNULL\n",
+  "stderr": "",
+  "execution_time_ms": 1574
+}
