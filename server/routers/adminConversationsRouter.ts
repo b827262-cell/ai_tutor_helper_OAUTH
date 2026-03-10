@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { adminProcedure } from "../_core/trpc";
+import { adminProcedure, protectedProcedure } from "../_core/trpc";
 import { getDb } from "../db";
 import { conversations, messages, users, userWarnings } from "../../drizzle/schema";
 import { eq, desc, like, or, sql, and, inArray } from "drizzle-orm";
@@ -405,7 +405,7 @@ export const adminConversationsRouter = {
   /**
    * 取得學員未讀警告（學員自己查詢）
    */
-  getMyWarnings: adminProcedure
+  getMyWarnings: protectedProcedure
     .query(async ({ ctx }) => {
       const database = await getDb();
       if (!database) return [];
@@ -415,6 +415,21 @@ export const adminConversationsRouter = {
         .where(and(eq(userWarnings.userId, ctx.user.id), eq(userWarnings.isRead, 0)))
         .orderBy(desc(userWarnings.createdAt));
       return warnings;
+    }),
+
+  /**
+   * 標記警告為已讀（學員自己操作）
+   */
+  markWarningRead: protectedProcedure
+    .input(z.object({ warningId: z.number() }))
+    .mutation(async ({ ctx, input }) => {
+      const database = await getDb();
+      if (!database) throw new Error("資料庫連接失敗");
+      await database
+        .update(userWarnings)
+        .set({ isRead: 1, readAt: new Date().toISOString().slice(0, 19).replace('T', ' ') })
+        .where(and(eq(userWarnings.id, input.warningId), eq(userWarnings.userId, ctx.user.id)));
+      return { success: true };
     }),
 };
 

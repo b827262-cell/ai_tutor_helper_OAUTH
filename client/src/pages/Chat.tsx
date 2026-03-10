@@ -59,6 +59,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { useLocation, useRoute } from "wouter";
 import { MarkdownWithMath } from "@/components/MarkdownWithMath";
+import { ImageEditModal } from "@/components/ImageEditModal";
 import { toast } from "sonner";
 import { getLoginUrl } from "@/const";
 import { normalizeText, hasGarbledSymbols, getNormalizationStats } from "@/lib/textNormalizer";
@@ -638,6 +639,13 @@ export default function Chat() {
     onConfirm: () => void;
   }>({ open: false, questionCount: 1, pointsToDeduct: 2, onConfirm: () => {} });
 
+  // 圖片編輯彈窗狀態
+  const [imageEditModal, setImageEditModal] = useState<{
+    open: boolean;
+    file: File | null;
+    onConfirm: ((editedFile: File) => void) | null;
+  }>({ open: false, file: null, onConfirm: null });
+
   // 辨識確認對話框狀態
   const [recognitionConfirmDialog, setRecognitionConfirmDialog] = useState<{
     open: boolean;
@@ -1047,64 +1055,59 @@ export default function Chat() {
       // 圖片檔案不需要額外檢查
     }
 
-    setSelectedFiles([...selectedFiles, ...files]);
-    setIsUploadingFiles(true);
-
-    try {
-      // 使用 Promise.all 等待所有檔案上傳完成
-      await Promise.all(
-        files.map(file => {
-          return new Promise<void>((resolve, reject) => {
+    // 圖片上傳：先開啟裁切彈窗，用戶確認後再上傳
+    const imageFile = files[0]; // 每次只處理一張圖片
+    setImageEditModal({
+      open: true,
+      file: imageFile,
+      onConfirm: async (editedFile: File) => {
+        setImageEditModal({ open: false, file: null, onConfirm: null });
+        setSelectedFiles(prev => [...prev, editedFile]);
+        setIsUploadingFiles(true);
+        try {
+          await new Promise<void>((resolve, reject) => {
             const reader = new FileReader();
             reader.onload = async (e) => {
               try {
                 const base64Data = e.target?.result as string;
                 const base64 = base64Data.split(",")[1];
-
                 const result = await uploadFileMutation.mutateAsync({
                   conversationId: activeConversationId!,
                   fileData: base64,
-                  fileName: file.name,
-                  mimeType: file.type,
+                  fileName: editedFile.name,
+                  mimeType: editedFile.type,
                 });
-
                 setUploadedFileIds((prev) => [...prev, result.fileId]);
                 setUploadedFiles((prev) => [...prev, {
-                  fileId: Number(result.fileId), // 確保 fileId 是數字型別
+                  fileId: Number(result.fileId),
                   fileUrl: result.fileUrl,
-                  fileName: file.name, // 使用 fileName（駝峰式）
-                  mimeType: file.type,
+                  fileName: editedFile.name,
+                  mimeType: editedFile.type,
                 }]);
-                
-                toast.success(`${file.name} 上傳成功`);
-              
-              // 自動聚焦輸入框
-              setTimeout(() => {
-                const textarea = document.querySelector('textarea[placeholder*="輸入訊息"]') as HTMLTextAreaElement;
-                if (textarea) {
-                  textarea.focus();
-                }
-              }, 100);
-              
-              resolve();
+                toast.success(`圖片上傳成功`);
+                setTimeout(() => {
+                  const textarea = document.querySelector('textarea[placeholder*="輸入訊息"]') as HTMLTextAreaElement;
+                  if (textarea) textarea.focus();
+                }, 100);
+                resolve();
               } catch (error) {
-                toast.error(`${file.name} 上傳失敗`);
+                toast.error(`圖片上傳失敗`);
                 reject(error);
               }
             };
             reader.onerror = () => {
-              toast.error(`${file.name} 讀取失敗`);
+              toast.error(`圖片讀取失敗`);
               reject(new Error('File read error'));
             };
-            reader.readAsDataURL(file);
+            reader.readAsDataURL(editedFile);
           });
-        })
-      );
-    } catch (error) {
-      console.error('檔案上傳錯誤:', error);
-    } finally {
-      setIsUploadingFiles(false);
-    }
+        } catch (error) {
+          console.error('檔案上傳錯誤:', error);
+        } finally {
+          setIsUploadingFiles(false);
+        }
+      },
+    });
   };
 
   // 相機拍照
@@ -3127,6 +3130,16 @@ export default function Chat() {
           e.target.value = '';
         }}
         className="hidden"
+      />
+
+      {/* 圖片裁切彈窗 */}
+      <ImageEditModal
+        file={imageEditModal.file}
+        open={imageEditModal.open}
+        onClose={() => setImageEditModal({ open: false, file: null, onConfirm: null })}
+        onConfirm={(editedFile) => {
+          if (imageEditModal.onConfirm) imageEditModal.onConfirm(editedFile);
+        }}
       />
 
       {/* 網路搜尋確認對話框 */}

@@ -4,6 +4,7 @@ import React from "react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import NotFound from "@/pages/NotFound";
 import { LowCreditsAlert } from "@/components/LowCreditsAlert";
+import { WarningAlert } from "@/components/WarningAlert";
 import { Route, Switch, useLocation } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
@@ -270,6 +271,7 @@ function App() {
         <TooltipProvider>
           <Toaster />
           <LowCreditsAlert />
+          <WarningAlert />
           <AppContent />
         </TooltipProvider>
       </ThemeProvider>

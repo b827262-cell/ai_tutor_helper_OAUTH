@@ -250,6 +250,11 @@ export default function AdminConversationLogs() {
   const [banTarget, setBanTarget] = useState<{ userId: number; userName: string; userEmail: string } | null>(null);
   const [banReason, setBanReason] = useState("");
 
+  // 警告對話框
+  const [warnDialogOpen, setWarnDialogOpen] = useState(false);
+  const [warnTarget, setWarnTarget] = useState<{ userId: number; userName: string; userEmail: string } | null>(null);
+  const [warnMessage, setWarnMessage] = useState("");
+
   // 刪除確認
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
 
@@ -284,6 +289,16 @@ export default function AdminConversationLogs() {
       refetch();
     },
     onError: () => toast.error("操作失敗，請稍後再試"),
+  });
+
+  // 警告 mutation
+  const warnMutation = trpc.adminConversations.sendWarning.useMutation({
+    onSuccess: () => {
+      toast.success("警告已發送，學員登入時將看到警告");
+      setWarnDialogOpen(false);
+      setWarnMessage("");
+    },
+    onError: () => toast.error("發送警告失敗，請稍後再試"),
   });
 
   // 批次刪除 mutation
@@ -468,22 +483,32 @@ export default function AdminConversationLogs() {
                         <Eye className="h-3 w-3" />查看
                       </Button>
                       {conv.userId && (
-                        conv.isBanned ? (
-                          <Button variant="ghost" size="sm" className="h-7 px-2 text-green-600 hover:bg-green-50"
-                            title="解除封鎖"
-                            onClick={() => banMutation.mutate({ userId: conv.userId!, isBanned: false })}>
-                            <ShieldOff className="h-3 w-3" />
-                          </Button>
-                        ) : (
-                          <Button variant="ghost" size="sm" className="h-7 px-2 text-orange-600 hover:bg-orange-50"
-                            title="封鎖學員"
+                        <>
+                          <Button variant="ghost" size="sm" className="h-7 px-2 text-yellow-600 hover:bg-yellow-50"
+                            title="發送警告"
                             onClick={() => {
-                              setBanTarget({ userId: conv.userId!, userName: conv.userName, userEmail: conv.userEmail });
-                              setBanDialogOpen(true);
+                              setWarnTarget({ userId: conv.userId!, userName: conv.userName, userEmail: conv.userEmail });
+                              setWarnDialogOpen(true);
                             }}>
-                            <Ban className="h-3 w-3" />
+                            <AlertTriangle className="h-3 w-3" />
                           </Button>
-                        )
+                          {conv.isBanned ? (
+                            <Button variant="ghost" size="sm" className="h-7 px-2 text-green-600 hover:bg-green-50"
+                              title="解除封鎖"
+                              onClick={() => banMutation.mutate({ userId: conv.userId!, isBanned: false })}>
+                              <ShieldOff className="h-3 w-3" />
+                            </Button>
+                          ) : (
+                            <Button variant="ghost" size="sm" className="h-7 px-2 text-orange-600 hover:bg-orange-50"
+                              title="封鎖學員"
+                              onClick={() => {
+                                setBanTarget({ userId: conv.userId!, userName: conv.userName, userEmail: conv.userEmail });
+                                setBanDialogOpen(true);
+                              }}>
+                              <Ban className="h-3 w-3" />
+                            </Button>
+                          )}
+                        </>
                       )}
                     </div>
                   </TableCell>
@@ -623,6 +648,48 @@ export default function AdminConversationLogs() {
               onClick={() => banTarget && banMutation.mutate({ userId: banTarget.userId, isBanned: true, banReason })}>
               <Ban className="h-4 w-4 mr-1" />
               {banMutation.isPending ? "封鎖中..." : "確認封鎖"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* ── 發送警告 Dialog ── */}
+      <Dialog open={warnDialogOpen} onOpenChange={setWarnDialogOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-yellow-600">
+              <AlertTriangle className="h-5 w-5" />發送警告給學員
+            </DialogTitle>
+            <DialogDescription>
+              警告會在學員下次登入時顯示，學員確認後才能繼續使用系統。
+            </DialogDescription>
+          </DialogHeader>
+          {warnTarget && (
+            <div className="space-y-4">
+              <div className="p-3 bg-yellow-50 border border-yellow-200 rounded-lg text-sm space-y-1">
+                <div className="flex items-center gap-2"><User className="h-4 w-4 text-yellow-600" /><span className="font-medium">{warnTarget.userName}</span></div>
+                <div className="flex items-center gap-2"><Mail className="h-4 w-4 text-yellow-600" /><span>{warnTarget.userEmail || "未提供"}</span></div>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="warnMessage">警告內容（必填）</Label>
+                <Textarea
+                  id="warnMessage"
+                  placeholder="請說明警告原因，例如：發送不當內容、溺用系統功能..."
+                  value={warnMessage}
+                  onChange={(e) => setWarnMessage(e.target.value)}
+                  rows={3}
+                />
+              </div>
+            </div>
+          )}
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => { setWarnDialogOpen(false); setWarnMessage(""); }}>取消</Button>
+            <Button
+              className="bg-yellow-500 hover:bg-yellow-600 text-white"
+              disabled={!warnMessage.trim() || warnMutation.isPending}
+              onClick={() => warnTarget && warnMutation.mutate({ userId: warnTarget.userId, message: warnMessage })}>
+              <AlertTriangle className="h-4 w-4 mr-1" />
+              {warnMutation.isPending ? "發送中..." : "確認發送警告"}
             </Button>
           </DialogFooter>
         </DialogContent>
