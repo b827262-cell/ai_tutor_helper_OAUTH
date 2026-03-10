@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { adminProcedure } from "../_core/trpc";
 import { getDb } from "../db";
-import { conversations, messages, users } from "../../drizzle/schema";
+import { conversations, messages, users, userWarnings } from "../../drizzle/schema";
 import { eq, desc, like, or, sql, and, inArray } from "drizzle-orm";
 
 /**
@@ -363,7 +363,7 @@ export const adminConversationsRouter = {
       };
     }),
 
-  /**
+    /**
    * 解封學員帳號
    */
   unbanUser: adminProcedure
@@ -371,7 +371,6 @@ export const adminConversationsRouter = {
     .mutation(async ({ input }) => {
       const database = await getDb();
       if (!database) throw new Error("資料庫連接失敗");
-
       await database
         .update(users)
         .set({
@@ -380,7 +379,42 @@ export const adminConversationsRouter = {
           bannedAt: null,
         } as any)
         .where(eq(users.id, input.userId));
-
       return { success: true };
     }),
+
+  /**
+   * 發送警告給學員
+   */
+  sendWarning: adminProcedure
+    .input(z.object({
+      userId: z.number(),
+      message: z.string().min(1),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const database = await getDb();
+      if (!database) throw new Error("資料庫連接失敗");
+      await database.insert(userWarnings).values({
+        userId: input.userId,
+        adminId: ctx.user.id,
+        message: input.message,
+        isRead: 0,
+      } as any);
+      return { success: true };
+    }),
+
+  /**
+   * 取得學員未讀警告（學員自己查詢）
+   */
+  getMyWarnings: adminProcedure
+    .query(async ({ ctx }) => {
+      const database = await getDb();
+      if (!database) return [];
+      const warnings = await database
+        .select()
+        .from(userWarnings)
+        .where(and(eq(userWarnings.userId, ctx.user.id), eq(userWarnings.isRead, 0)))
+        .orderBy(desc(userWarnings.createdAt));
+      return warnings;
+    }),
 };
+

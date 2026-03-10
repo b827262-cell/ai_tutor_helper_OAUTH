@@ -2074,3 +2074,20 @@ export const classVerifications = mysqlTable("class_verifications", {
 ]);
 export type ClassVerification = typeof classVerifications.$inferSelect;
 export type InsertClassVerification = typeof classVerifications.$inferInsert;
+
+// 學員警告記錄表
+export const userWarnings = mysqlTable("user_warnings", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("user_id").notNull(),
+  adminId: int("admin_id").notNull(),
+  message: text("message").notNull(),
+  isRead: tinyint("is_read").default(0).notNull(),
+  readAt: timestamp("read_at", { mode: 'string' }),
+  createdAt: timestamp("created_at", { mode: 'string' }).defaultNow().notNull(),
+},
+(table) => [
+  index("uw_userId_idx").on(table.userId),
+  index("uw_isRead_idx").on(table.isRead),
+]);
+export type UserWarning = typeof userWarnings.$inferSelect;
+export type InsertUserWarning = typeof userWarnings.$inferInsert;
