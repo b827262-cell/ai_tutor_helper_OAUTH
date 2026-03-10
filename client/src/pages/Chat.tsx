@@ -76,6 +76,9 @@ import {
 
 // 偵測 AI 訊息是否包含選擇題（A/B/C/D 選項）
 function detectChoiceQuestion(content: string): boolean {
+  // ── 第零步：最優先—如果 AI 明確說「請於下方選項作答」，直接返回 true ──
+  if (/請於下方選項作答/.test(content)) return true;
+
   // ── 第一步：先確認是否有真正的選擇題格式 ──
   // 真正的選擇題：選項緊接著文字內容，例如 (A) Acyloin 組合 / A. 某選項
   // 必須 A、B、C、D 四個選項都出現，且每個選項後面緊跟著文字（非空白結尾）
@@ -99,7 +102,18 @@ function detectChoiceQuestion(content: string): boolean {
     // 解析說明類（明確說「解析」「解題」「讓我解釋」）
     /解析給你|解析如下|詳細解析|解題說明|詳解\s|解析：|我來解釋|我來說明|我來分析|讓我來解釋|讓我來說明/i.test(content) ||
     // 各選項逐一解說類
-    /這項不對|這項是對|這項錯誤|這項正確|選項分析|各選項|選項說明|為什麼這項|為什麼不對|不正確的原因|錯誤的原因/i.test(content)
+    /這項不對|這項是對|這項錯誤|這項正確|選項分析|各選項|選項說明|為什麼這項|為什麼不對|不正確的原因|錯誤的原因/i.test(content) ||
+    // 逐條解析說明類（每個選項後面跟著解說文字，而非選項本身）
+    // 例如：「(A) 這個選項是正確的」「(B) 這個選項錯誤，因為...」
+    /[（(][A-D][)）].*這個選項|[（(][A-D][)）].*選項是|[（(][A-D][)）].*是錯誤|[（(][A-D][)）].*是正確|[（(][A-D][)）].*不正確|[（(][A-D][)）].*是對的|[（(][A-D][)）].*是錯的/i.test(content) ||
+    // 解析回覆中常見的「這個選項」「這項選項」說明語氣
+    /這個選項是|這項選項|此選項|該選項|本選項/.test(content) ||
+    // 解析中的「因為...所以...」說明格式（搞配選項標記）
+    (/[（(][A-D][)）]/.test(content) && /因為|所以|由於|根據|依據|依照|按照|依法|依民法|依刑法|依規定|條文規定|法律規定|民法規定|刑法規定/.test(content) && /這樣清楚|這樣懂|有沒有更清楚|還有其他|有其他問題|有問題嗎|懂了嗎|清楚了嗎|這樣解釋/.test(content)) ||
+    // 解析回覆結尾常見的詢問句（AI 在解釋完後詢問是否懂）
+    /還有其他想問的嗎|還有其他問題嗎|還有問題嗎|還有其他想知道的嗎|還有其他嗎|有其他問題嗎|有問題嗎|這題考的都是|務必要理解|務必熟記|記熟喔/.test(content) ||
+    // 解析回覆中的「關鍵在於」「重點是」說明語氣
+    /關鍵在於|重點是|這题考的|這題考的|這題的重點|所以代筆是|所以答案是/.test(content)
   );
 
   return !isAnswerReply;
@@ -736,6 +750,15 @@ export default function Chat() {
 
   // 查詢
   const conversationsQuery = trpc.conversation.list.useQuery({ limit: 50 });
+  // 批次查詢所有對話的用戶訊息數（供歷史列表顯示剩餘題數）
+  const convIds = useMemo(
+    () => conversationsQuery.data?.map(c => c.id) ?? [],
+    [conversationsQuery.data]
+  );
+  const batchUserMsgCountsQuery = trpc.conversation.getBatchUserMsgCounts.useQuery(
+    { conversationIds: convIds },
+    { enabled: convIds.length > 0 }
+  );
   const conversationQuery = trpc.conversation.getById.useQuery(
     { id: conversationId! },
     { enabled: !!conversationId }
@@ -766,7 +789,14 @@ export default function Chat() {
 
   // 突變
   const utils = trpc.useUtils();
-  const createConversationMutation = trpc.conversation.create.useMutation();
+  const createConversationMutation = trpc.conversation.create.useMutation({
+    onSuccess: () => {
+      // 顯示扣點 Toast 通知
+      toast.success('已扣 1 點，開啟新對話', { duration: 3000 });
+      // 刷新點數顯示
+      utils.credits.getBalance.invalidate();
+    },
+  });
   const [referencedPdfs, setReferencedPdfs] = useState<Array<{ id: number; title: string; category: string; pageNumber?: number }>>([]);
   
   const sendMessageMutation = trpc.message.send.useMutation({
@@ -1792,9 +1822,24 @@ export default function Chat() {
                               return <span className="text-[10px] text-primary font-medium block leading-tight">{sidebarStyleNames2[sidebarStyle2] || '學長'}</span>;
                             })()}
                             <p className="text-sm font-medium whitespace-normal break-words">{conv.title || "未命名對話"}</p>
-                            <p className="text-xs text-muted-foreground mt-0.5">
-                              {new Date(conv.lastMessageAt).toLocaleDateString("zh-TW")}
-                            </p>
+                            <div className="flex items-center gap-2 mt-0.5">
+                              <p className="text-xs text-muted-foreground">
+                                {new Date(conv.lastMessageAt).toLocaleDateString("zh-TW")}
+                              </p>
+                              {(() => {
+                                const msgCount = batchUserMsgCountsQuery.data?.[conv.id] ?? 0;
+                                const remaining = Math.max(0, 5 - msgCount);
+                                if (msgCount === 0) return null; // 空對話不顯示
+                                if (remaining === 0) return (
+                                  <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-red-100 text-red-600 font-medium flex-shrink-0">已用完</span>
+                                );
+                                return (
+                                  <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-medium flex-shrink-0 ${
+                                    remaining <= 1 ? 'bg-orange-100 text-orange-600' : 'bg-blue-50 text-blue-500'
+                                  }`}>剩 {remaining} 題</span>
+                                );
+                              })()}
+                            </div>
                           </>
                         )}
                       </div>

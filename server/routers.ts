@@ -351,6 +351,36 @@ export const appRouter = router({
       return db.getLastActiveConversationUserMsgCount(ctx.user.id);
     }),
 
+    // 批次取得對話的用戶問題數（供歷史列表顯示剩餘題數）
+    getBatchUserMsgCounts: protectedProcedure
+      .input(z.object({ conversationIds: z.array(z.number()) }))
+      .query(async ({ ctx, input }) => {
+        if (input.conversationIds.length === 0) return {};
+        const { sql: drizzleSql, and: drizzleAnd, eq: drizzleEq, inArray, notLike } = await import("drizzle-orm");
+        const dbConn = await (await import("./db")).getDb();
+        if (!dbConn) return {};
+        const { messages: messagesTable } = await import("../drizzle/schema");
+        const rows = await dbConn
+          .select({
+            conversationId: messagesTable.conversationId,
+            count: drizzleSql<number>`count(*)`,
+          })
+          .from(messagesTable)
+          .where(
+            drizzleAnd(
+              inArray(messagesTable.conversationId, input.conversationIds),
+              drizzleEq(messagesTable.role, "user"),
+              notLike(messagesTable.content, "我選 (%")
+            )
+          )
+          .groupBy(messagesTable.conversationId);
+        const result: Record<number, number> = {};
+        for (const row of rows) {
+          result[row.conversationId] = Number(row.count);
+        }
+        return result;
+      }),
+
     // 更新對話標題
     updateTitle: protectedProcedure
       .input(

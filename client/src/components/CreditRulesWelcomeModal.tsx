@@ -36,7 +36,7 @@ const RULES = [
     icon: <MessageCircle className="w-5 h-5 text-blue-500" />,
     label: "開啟新對話",
     cost: "1 點",
-    desc: "每次開啟新對話扣 1 點，包含 10 則對話額度",
+    desc: "每次開啟新對話扣 1 點，包含 5 個問題額度",
     color: "bg-blue-50 border-blue-200",
     badge: "bg-blue-100 text-blue-700",
   },
