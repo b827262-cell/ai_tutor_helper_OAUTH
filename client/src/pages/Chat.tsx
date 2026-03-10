@@ -1024,11 +1024,24 @@ export default function Chat() {
       await doCreateNewConversation();
       return;
     }
-    // 查詢最近對話的用戶訊息數
+
+    // 先檢查當前對話的用戶訊息數（排除 ABCD 作答）
+    const currentUserMsgCount = messagesQuery.data
+      ? messagesQuery.data.filter(m => m.role === 'user' && !String(m.content).startsWith('我選 (')).length
+      : 0;
+
+    if (currentUserMsgCount === 0) {
+      // 當前對話是空的，不允許再開新對話
+      toast.error('目前對話還沒問任何問題，請先在這裡發問！', { duration: 3000 });
+      return;
+    }
+
+    // 查詢最近對話的用戶訊息數（排除當前對話）
     try {
       const info = await trpc.conversation.getLastActiveUserMsgCount.query();
-      if (info && info.userMsgCount < 5) {
-        // 前一對話還沒問滿 5 個問題，顯示警告
+      // 確保查到的是當前對話，且未問滿
+      if (info && info.conversationId === conversationId && info.userMsgCount < 5) {
+        // 當前對話還沒問滿 5 個問題，顯示警告
         setUnfinishedConvInfo(info);
         setShowUnfinishedConvWarning(true);
         return;
