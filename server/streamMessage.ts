@@ -60,8 +60,8 @@ export async function streamMessageHandler(req: Request, res: Response) {
     }
 
     // ==================== 點數扣除邏輯 ====================
-    // 管理員免除扣點；圖片依題目數扣點，純文字完全免費
-    if (userRole !== 'admin') {
+    // 圖片依題目數扣點，純文字完全免費（管理員也需扣點，以便測試）
+    {
       const imageAttachments = (attachments || []).filter((a: any) => a.mimeType?.startsWith('image/'));
       const hasImages = imageAttachments.length > 0;
       
@@ -97,18 +97,16 @@ export async function streamMessageHandler(req: Request, res: Response) {
         const newCreditsDetail = await db.getUserCreditsDetail(userId);
         const newBalance = (newCreditsDetail as any)?.totalCredits ?? 0;
         res.write(`data: ${JSON.stringify({ credits_deducted: pointsToDeduct, new_balance: newBalance })}\n\n`);
-        console.log(`[Credits] 扣除 ${pointsToDeduct} 點，用戶 ${userId}，圖片問答 ${pointsToDeduct} 題，剩餘 ${newBalance} 點`);
+        console.log(`[Credits] 扣除 ${pointsToDeduct} 點，用戶 ${userId}（${userRole}），圖片問答 ${pointsToDeduct} 題，剩餘 ${newBalance} 點`);
       }
-        // 純文字問題完全免費，不扣點
+      // 純文字問題完全免費，不扣點
       // 延伸服務（extraPointCost）的扣點移到 AI 回答完成後，確認有實質內容才扣
       // 先預先檢查點數是否足夠（避免點數不足時還讓 AI 跑完）
       if (!hasImages && extraPointCost > 0) {
         const creditsDetailExtra = await db.getUserCreditsDetail(userId);
         const totalCreditsExtra = (creditsDetailExtra as any)?.totalCredits || 0;
         if (totalCreditsExtra < extraPointCost) {
-          res.write(`data: ${JSON.stringify({ error: `點數不足！此次服務需要 ${extraPointCost} 點，您目前餘額 ${totalCreditsExtra} 點。請聯絡管理員購買點數。` })}
-
-`);
+          res.write(`data: ${JSON.stringify({ error: `點數不足！此次服務需要 ${extraPointCost} 點，您目前餘額 ${totalCreditsExtra} 點。請聯絡管理員購買點數。` })}\n\n`);
           res.end();
           return;
         }
@@ -286,14 +284,12 @@ export async function streamMessageHandler(req: Request, res: Response) {
               ragSources = [{ type: 'web_search', title: `網路搜尋（${searchResponse.engine}）` }];
               webSearchUsed = true;
               console.log(`[streamMessage] 網路搜尋成功（${searchResponse.engine}），${searchResponse.results.length} 筆結果`);
-              // 扣除 1 點（管理員免費）
-              if (userRole !== 'admin') {
-                try {
-                  await db.deductUserCredits(userId, 1, 'web_search', '網路搜尋 1 點');
-                  console.log(`[Credits] 扣除 1 點（網路搜尋），用戶 ${userId}`);
-                } catch (deductErr) {
-                  console.warn(`[Credits] 網路搜尋扣點失敗:`, deductErr);
-                }
+              // 扣除 1 點（管理員也需扣點）
+              try {
+                await db.deductUserCredits(userId, 1, 'web_search', '網路搜尋 1 點');
+                console.log(`[Credits] 扣除 1 點（網路搜尋），用戶 ${userId}（${userRole}）`);
+              } catch (deductErr) {
+                console.warn(`[Credits] 網路搜尋扣點失敗:`, deductErr);
               }
             } else {
               console.log(`[streamMessage] 網路搜尋無結果`);
@@ -623,7 +619,7 @@ ${optLines}
 
       // ==================== 延伸服務扣點（在回答完成後，確認有實質內容才扣）====================
       const isFallbackResponse = fullResponse === '抱歉！因網路連線問題，請嘗試重新提問。';
-      if (userRole !== 'admin' && extraPointCost > 0 && !isFallbackResponse) {
+      if (extraPointCost > 0 && !isFallbackResponse) {
         const deductExtra = await db.deductUserCredits(
           userId,
           extraPointCost,
