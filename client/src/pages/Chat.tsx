@@ -2804,35 +2804,6 @@ export default function Chat() {
                     <span>相機拍照</span>
                   </button>
                   {/* 語音輸入 - 已隱藏 */}
-                  {/* 規則 */}
-                  <button
-                    className="w-full flex items-center gap-3 px-4 py-2.5 text-sm hover:bg-muted text-left text-amber-600 dark:text-amber-400"
-                    onClick={() => { setShowUploadRulesDialog(true); setShowToolMenu(false); }}
-                  >
-                    <Info className="w-4 h-4" />
-                    <span>規則</span>
-                  </button>
-                  {/* 引導 */}
-                  <button
-                    className={`w-full flex items-center gap-3 px-4 py-2.5 text-sm hover:bg-muted text-left ${
-                      (messagesQuery.data?.length ?? 0) === 0 ? 'opacity-40 cursor-not-allowed' : ''
-                    } ${teachingMode === 'socratic' ? 'text-primary font-medium' : ''}`}
-                    disabled={sendMessageMutation.isPending || isUploadingFiles || (messagesQuery.data?.length ?? 0) === 0}
-                    onClick={() => {
-                      setShowToolMenu(false);
-                      if (teachingMode === "direct") {
-                        setTeachingMode("socratic");
-                        setHintLevel("medium");
-                        handleSendMessage("請用引導式教學方式幫助我理解這個問題");
-                      } else {
-                        setHintLevel("medium");
-                        handleSendMessage("請給我更多引導");
-                      }
-                    }}
-                  >
-                    <Target className="w-4 h-4 text-muted-foreground" />
-                    <span>{teachingMode === 'socratic' ? '繼續引導' : '引導教學'}</span>
-                  </button>
                 </div>
               )}
             </div>
@@ -2877,6 +2848,40 @@ export default function Chat() {
               ) : (
                 <Send className="w-4 h-4" />
               )}
+            </button>
+          </div>
+          {/* 提問規則 + 引導教學按鈕（輸入框下方） */}
+          <div className="flex items-center justify-center gap-4 mt-1 pb-0.5">
+            <button
+              onClick={() => setShowUploadRulesDialog(true)}
+              className="flex items-center gap-1 px-2 py-0.5 text-xs text-amber-600 dark:text-amber-400 hover:text-amber-700 dark:hover:text-amber-300 transition-colors"
+            >
+              <Info className="w-3 h-3" />
+              <span>提問規則</span>
+            </button>
+            <div className="w-px h-3 bg-border" />
+            <button
+              disabled={sendMessageMutation.isPending || isUploadingFiles || (messagesQuery.data?.length ?? 0) === 0}
+              onClick={() => {
+                if (teachingMode === "direct") {
+                  setTeachingMode("socratic");
+                  setHintLevel("medium");
+                  handleSendMessage("請用引導式教學方式幫助我理解這個問題");
+                } else {
+                  setHintLevel("medium");
+                  handleSendMessage("請給我更多引導");
+                }
+              }}
+              className={`flex items-center gap-1 px-2 py-0.5 text-xs transition-colors ${
+                (messagesQuery.data?.length ?? 0) === 0
+                  ? 'text-muted-foreground/40 cursor-not-allowed'
+                  : teachingMode === 'socratic'
+                  ? 'text-primary font-medium hover:text-primary/80'
+                  : 'text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              <Target className="w-3 h-3" />
+              <span>{teachingMode === 'socratic' ? '繼續引導' : '引導教學'}</span>
             </button>
           </div>
         </div>}
@@ -3098,42 +3103,41 @@ export default function Chat() {
       {/* 暗稱詢問對話框 */}
       {/* 上傳規則彈窗 */}
       <Dialog open={showUploadRulesDialog} onOpenChange={setShowUploadRulesDialog}>
-        <DialogContent className="max-w-sm">
+        <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <span>📸</span> 上傳圖片規則
+            <DialogTitle className="flex items-center gap-2 text-base">
+              <span>📝</span> 提問規則
             </DialogTitle>
           </DialogHeader>
-          <div className="space-y-4 text-sm">
-            {/* 點數說明 */}
+          <div className="space-y-4 text-sm overflow-y-auto max-h-[70vh]">
+            {/* 點數使用攻略 */}
             <div className="bg-blue-50 dark:bg-blue-950/30 rounded-lg p-3 border border-blue-200 dark:border-blue-800">
-              <p className="font-semibold text-blue-800 dark:text-blue-200 mb-1">💰 點數規則</p>
+              <p className="font-semibold text-blue-800 dark:text-blue-200 mb-2">💰 點數使用攻略</p>
               <ul className="space-y-1 text-blue-700 dark:text-blue-300">
-                <li>• 每上傳 <strong>1 張圖片</strong>即扣除 <strong>1 點</strong></li>
-                <li>• 純文字問問不扣點</li>
-                <li>• 每日免費點數於凌晨 12:00 重置，未用點數歸零</li>
+                <li>• <strong>圖片提問</strong>：每上傳 1 張圖片扣除 1 點</li>
+                <li>• <strong>純文字提問</strong>：目前不消耗點數</li>
+                <li>• <strong>語音提問</strong>：?????</li>
+                <li>• <strong>點數重置</strong>：每日 00:00 屆期自動失效，未用點數不予遷延、累積或折換，系統將於每日 00:00 重新發放。</li>
               </ul>
             </div>
 
-            {/* 上傳規則 */}
+            {/* 拍照與上傳準則 */}
             <div className="bg-amber-50 dark:bg-amber-950/30 rounded-lg p-3 border border-amber-200 dark:border-amber-800">
-              <p className="font-semibold text-amber-800 dark:text-amber-200 mb-1">📸 上傳規則</p>
+              <p className="font-semibold text-amber-800 dark:text-amber-200 mb-2">📷 拍照與上傳準則</p>
               <ul className="space-y-1.5 text-amber-700 dark:text-amber-300">
-                <li className="flex items-start gap-1.5"><span>✅</span><span>每次只能上傳 <strong>1 張</strong>圖片</span></li>
-                <li className="flex items-start gap-1.5"><span>✅</span><span>一張圖只放 <strong>1 道題目</strong>，辨識精準度最高</span></li>
-                <li className="flex items-start gap-1.5"><span>✅</span><span>圖片要清晰、文字不歪斜，避免模糊或反光</span></li>
-                <li className="flex items-start gap-1.5"><span>⚠️</span><span>一張圖含多題可能導致 AI 只回答部分題目</span></li>
+                <li className="flex items-start gap-1.5"><span>•</span><span><strong>單圖單題</strong>：每次上傳 1 張圖片，且圖中僅含 1 個題目，辨識精準</span></li>
+                <li className="flex items-start gap-1.5"><span>•</span><span><strong>清晰呼現</strong>：請確保文字清晰、不歪斜，並避免開反光或模糊區境</span></li>
+                <li className="flex items-start gap-1.5"><span>•</span><span><strong>小提醒</strong>：若圖中包含多個題目，系統可能僅針對部分內容進行回覆</span></li>
               </ul>
             </div>
 
-            {/* 拍照小技巧 */}
+            {/* 讓 AI 更聰明的小技巧 */}
             <div className="bg-green-50 dark:bg-green-950/30 rounded-lg p-3 border border-green-200 dark:border-green-800">
-              <p className="font-semibold text-green-800 dark:text-green-200 mb-1">💡 拍照小技巧</p>
-              <ul className="space-y-1 text-green-700 dark:text-green-300">
-                <li>• 將題目區域充滿畫面，避免多餘白區域</li>
-                <li>• 光線充足、不逆光，文字清晰可辨</li>
-                <li>• 手機可直接截圖（不需拍照），清晰度更高</li>
-                <li>• 支援 Ctrl+V 直接貼上截圖</li>
+              <p className="font-semibold text-green-800 dark:text-green-200 mb-2">💡 讓 AI 更聰明的小技巧</p>
+              <ul className="space-y-1.5 text-green-700 dark:text-green-300">
+                <li className="flex items-start gap-1.5"><span>•</span><span><strong>框選重點</strong>：讓題目填滿畫面，減少多餘的空白背景</span></li>
+                <li className="flex items-start gap-1.5"><span>•</span><span><strong>光線充足</strong>：在明亮環境下拍攝，避免陰影或逆光</span></li>
+                <li className="flex items-start gap-1.5"><span>•</span><span><strong>善用截圖</strong>：轉貼（Ctrl+V）或截圖的效果比翻拍更好</span></li>
               </ul>
             </div>
           </div>
