@@ -2254,74 +2254,20 @@ export default function Chat() {
                             );
                           })()}
                           {/* 展開說明按鈕：當 AI 訊息結尾含有詢問句時顯示 */}
+                          {/* 展開說明、引導快捷按鈕已移到輸入框下方 */}
+                          {/* 收藏解說按鈕保留在訊息泡泡下方 */}
                           {msg.role === "assistant" &&
                            !isStreaming &&
                            messagesQuery.data &&
                            msg.id === messagesQuery.data[messagesQuery.data.length - 1]?.id &&
-                           (() => {
-                             const expandLabel = detectExpandPrompt(msg.content);
-                             if (!expandLabel) return null;
-                             return (
-                               <div className="mt-2 flex items-center gap-2">
-                                 <button
-                                   onClick={() => handleSendMessage('好，請展開說明')}
-                                   className="flex items-center gap-1.5 px-4 h-9 rounded-full bg-blue-500 hover:bg-blue-600 text-white font-semibold text-sm transition-all shadow-sm"
-                                 >
-                                   <span>📚</span>
-                                   <span>{expandLabel}</span>
-                                 </button>
-                                 <span className="text-xs text-muted-foreground">點擊即可讓 AI 展開說明</span>
-                               </div>
-                             );
-                           })()}
-                          {/* 引導快捷鍵：只在前一則 user 訊息有圖片時顯示，固定四個四字按鈕 */}
-                          {msg.role === "assistant" &&
-                           !isStreaming &&
-                           messagesQuery.data &&
-                           msg.id === messagesQuery.data[messagesQuery.data.length - 1]?.id &&
-                           !detectChoiceQuestion(msg.content) && (() => {
-                            // 找前一則 user 訊息，判斷是否有圖片附件
-                            const msgIndex = messagesQuery.data.findIndex(m => m.id === msg.id);
-                            const prevUserMsg = msgIndex > 0 ? messagesQuery.data[msgIndex - 1] : null;
-                            const prevHasImage = prevUserMsg?.attachments &&
-                              Array.isArray(prevUserMsg.attachments) &&
-                              (prevUserMsg.attachments as Array<{mimeType?: string}>).some(a => a.mimeType?.startsWith('image/'));
-                            if (!prevHasImage) return null;
-                            // 取得前一則 user 訊息的圖片附件（供「來個測驗」使用）
-                            const prevImageAttachments = (prevUserMsg?.attachments as Array<{fileId: number; fileUrl: string; fileName: string; mimeType: string}> | null)
-                              ?.filter(a => a.mimeType?.startsWith('image/')) ?? [];
-                            const FIXED_ACTIONS = [
-                              { label: '舉個例子', msg: '關於剛才說的內容，能舉一個具體的例子幫我理解嗎？', withImage: false },
-                              { label: '來個測驗', msg: '請根據這張圖片的題目內容，出一題相關的選擇題讓我練習（不要出原題，要出新的延伸題）', withImage: true },
-                            ];
+                           !detectChoiceQuestion(msg.content) && !isSmallTalkReply(msg.content) && (() => {
                             return (
-                              <div className="mt-3">
-                                <p className="text-xs text-muted-foreground mb-2 flex items-center gap-1">
-                                  <span>💡</span> 引導
-                                </p>
-                                <div className="flex flex-wrap gap-2">
-                                  {FIXED_ACTIONS.map(({ label, msg: quickMsg, withImage }) => (
-                                    <button
-                                      key={label}
-                                      onClick={() => {
-                                        if (withImage && prevImageAttachments.length > 0) {
-                                          // 帶入圖片直接呼叫 doSendMessage，跳過辨識流程
-                                          doSendMessage(quickMsg, prevImageAttachments);
-                                        } else {
-                                          handleSendMessage(quickMsg);
-                                        }
-                                      }}
-                                      className="px-3 h-8 rounded-full bg-muted text-muted-foreground border border-border text-xs font-medium hover:bg-primary/10 hover:text-primary hover:border-primary/40 transition-all"
-                                    >
-                                      {label}
-                                    </button>
-                                  ))}
-                                  <SaveAnswerButton
-                                    messageId={msg.id}
-                                    content={msg.content}
-                                    conversationId={conversationId}
-                                  />
-                                </div>
+                              <div className="mt-2">
+                                <SaveAnswerButton
+                                  messageId={msg.id}
+                                  content={msg.content}
+                                  conversationId={conversationId}
+                                />
                               </div>
                             );
                           })()}
@@ -2850,40 +2796,100 @@ export default function Chat() {
               )}
             </button>
           </div>
-          {/* 提問規則 + 引導教學按鈕（輸入框下方） */}
-          <div className="flex items-center justify-center gap-4 mt-1 pb-0.5">
-            <button
-              onClick={() => setShowUploadRulesDialog(true)}
-              className="flex items-center gap-1 px-2 py-0.5 text-xs text-amber-600 dark:text-amber-400 hover:text-amber-700 dark:hover:text-amber-300 transition-colors"
-            >
-              <Info className="w-3 h-3" />
-              <span>提問規則</span>
-            </button>
-            <div className="w-px h-3 bg-border" />
-            <button
-              disabled={sendMessageMutation.isPending || isUploadingFiles || (messagesQuery.data?.length ?? 0) === 0}
-              onClick={() => {
-                if (teachingMode === "direct") {
-                  setTeachingMode("socratic");
-                  setHintLevel("medium");
-                  handleSendMessage("請用引導式教學方式幫助我理解這個問題");
-                } else {
-                  setHintLevel("medium");
-                  handleSendMessage("請給我更多引導");
-                }
-              }}
-              className={`flex items-center gap-1 px-2 py-0.5 text-xs transition-colors ${
-                (messagesQuery.data?.length ?? 0) === 0
-                  ? 'text-muted-foreground/40 cursor-not-allowed'
-                  : teachingMode === 'socratic'
-                  ? 'text-primary font-medium hover:text-primary/80'
-                  : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              <Target className="w-3 h-3" />
-              <span>{teachingMode === 'socratic' ? '繼續引導' : '引導教學'}</span>
-            </button>
-          </div>
+          {/* 輸入框下方按鈕區：提問規則 + 引導教學 + 動態快捷按鈕 */}
+          {(() => {
+            // 取得最後一則 AI 訊息
+            const lastAIMsg = messagesQuery.data?.filter(m => m.role === 'assistant').slice(-1)[0];
+            const lastAIContent = lastAIMsg?.content || '';
+            const hasMessages = (messagesQuery.data?.length ?? 0) > 0;
+            // 偵測展開說明按鈕
+            const expandLabel = lastAIContent ? detectExpandPrompt(lastAIContent) : null;
+            // 偵測是否顯示快捷按鈕（不是選擇題、不是閒聊、有內容）
+            const showQuickActions = hasMessages && lastAIContent && !detectChoiceQuestion(lastAIContent) && !isSmallTalkReply(lastAIContent) && !expandLabel;
+            // 取得前一則 user 訊息的圖片附件
+            const lastAIMsgIndex = messagesQuery.data ? messagesQuery.data.findIndex(m => m.id === lastAIMsg?.id) : -1;
+            const prevUserMsg = lastAIMsgIndex > 0 ? messagesQuery.data![lastAIMsgIndex - 1] : null;
+            const prevImageAttachments = (prevUserMsg?.attachments as Array<{fileId: number; fileUrl: string; fileName: string; mimeType: string}> | null)
+              ?.filter(a => a.mimeType?.startsWith('image/')) ?? [];
+            const hasImage = prevImageAttachments.length > 0;
+            return (
+              <div className="mt-1 pb-0.5">
+                {/* 展開說明按鈕（當 AI 訊息結尾有詢問句時） */}
+                {expandLabel && !isStreaming && (
+                  <div className="flex items-center justify-center gap-2 mb-1">
+                    <button
+                      onClick={() => handleSendMessage('好，請展開說明')}
+                      className="flex items-center gap-1 px-3 h-7 rounded-full bg-blue-500 hover:bg-blue-600 text-white text-xs font-medium transition-all"
+                    >
+                      <span>📚</span><span>{expandLabel}</span>
+                    </button>
+                    <span className="text-xs text-muted-foreground">(消耗 1 點)</span>
+                  </div>
+                )}
+                {/* 快捷按鈕：裁切內容、展開、測驗 */}
+                {showQuickActions && !isStreaming && (
+                  <div className="flex items-center justify-center flex-wrap gap-x-3 gap-y-1 mb-1">
+                    <button
+                      onClick={() => handleSendMessage('關於剛才說的內容，能舉一個具體的例子幫我理解嗎？')}
+                      className="flex items-center gap-1 px-2 py-0.5 text-xs text-muted-foreground hover:text-foreground transition-colors"
+                    >
+                      <span>📌</span><span>舉個實例</span><span className="text-muted-foreground/60">(-1點)</span>
+                    </button>
+                    <div className="w-px h-3 bg-border" />
+                    <button
+                      onClick={() => {
+                        const msg = hasImage
+                          ? '請根據這張圖片的題目內容，出一題相關的選擇題讓我練習（不要出原題，要出新的延伸題）'
+                          : '請出一題關於剛才這個主題的選擇題讓我練習';
+                        if (hasImage) {
+                          doSendMessage(msg, prevImageAttachments);
+                        } else {
+                          handleSendMessage(msg);
+                        }
+                      }}
+                      className="flex items-center gap-1 px-2 py-0.5 text-xs text-muted-foreground hover:text-foreground transition-colors"
+                    >
+                      <span>📝</span><span>來個測驗</span><span className="text-muted-foreground/60">(-1點)</span>
+                    </button>
+                  </div>
+                )}
+                {/* 固定按鈕：提問規則 + 引導教學 */}
+                <div className="flex items-center justify-center gap-4">
+                  <button
+                    onClick={() => setShowUploadRulesDialog(true)}
+                    className="flex items-center gap-1 px-2 py-0.5 text-xs text-amber-600 dark:text-amber-400 hover:text-amber-700 dark:hover:text-amber-300 transition-colors"
+                  >
+                    <Info className="w-3 h-3" />
+                    <span>提問規則</span>
+                  </button>
+                  <div className="w-px h-3 bg-border" />
+                  <button
+                    disabled={sendMessageMutation.isPending || isUploadingFiles || !hasMessages}
+                    onClick={() => {
+                      if (teachingMode === "direct") {
+                        setTeachingMode("socratic");
+                        setHintLevel("medium");
+                        handleSendMessage("請用引導式教學方式幫助我理解這個問題");
+                      } else {
+                        setHintLevel("medium");
+                        handleSendMessage("請給我更多引導");
+                      }
+                    }}
+                    className={`flex items-center gap-1 px-2 py-0.5 text-xs transition-colors ${
+                      !hasMessages
+                        ? 'text-muted-foreground/40 cursor-not-allowed'
+                        : teachingMode === 'socratic'
+                        ? 'text-primary font-medium hover:text-primary/80'
+                        : 'text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    <Target className="w-3 h-3" />
+                    <span>{teachingMode === 'socratic' ? '繼續引導' : '引導教學'}</span>
+                  </button>
+                </div>
+              </div>
+            );
+          })()}
         </div>}
       </div>
 
@@ -3117,6 +3123,7 @@ export default function Chat() {
                 <li>• <strong>圖片提問</strong>：每上傳 1 張圖片扣除 1 點</li>
                 <li>• <strong>純文字提問</strong>：目前不消耗點數</li>
                 <li>• <strong>語音提問</strong>：?????</li>
+                <li>• <strong>延伸服務</strong>：展開說明、舉個實例、來個測驗 各扣 1 點</li>
                 <li>• <strong>點數重置</strong>：每日 00:00 屆期自動失效，未用點數不予遷延、累積或折換，系統將於每日 00:00 重新發放。</li>
               </ul>
             </div>
