@@ -54,9 +54,55 @@ type ConvItem = {
 
 // ─── Word 匯出工具（純前端，使用 docx 套件）─────────────────────────────
 async function exportToWord(convData: any[]) {
-  const { Document, Packer, Paragraph, TextRun, HeadingLevel, ImageRun, Table: DocTable, TableRow: DocTableRow, TableCell: DocTableCell, WidthType, AlignmentType, BorderStyle } = await import("docx");
+  const { Document, Packer, Paragraph, TextRun, HeadingLevel, ImageRun, AlignmentType, BorderStyle, PageBorder } = await import("docx");
 
+  const exportTime = new Date().toLocaleString("zh-TW");
   const children: any[] = [];
+
+  // ── 官方標題頁 ──
+  children.push(
+    new Paragraph({
+      children: [
+        new TextRun({
+          text: "⚠ 異常對話記錄 / 封鎖證據文件",
+          bold: true,
+          size: 40,
+          color: "CC0000",
+        }),
+      ],
+      alignment: AlignmentType.CENTER,
+      spacing: { before: 600, after: 200 },
+    }),
+    new Paragraph({
+      children: [
+        new TextRun({ text: "iBrain 智匯 AI 課輔助教系統", bold: true, size: 28, color: "1d4ed8" }),
+      ],
+      alignment: AlignmentType.CENTER,
+      spacing: { after: 100 },
+    }),
+    new Paragraph({
+      children: [
+        new TextRun({ text: `匯出時間：${exportTime}`, size: 20, color: "555555" }),
+        new TextRun({ text: "　　", size: 20 }),
+        new TextRun({ text: `共 ${convData.length} 筆對話記錄`, size: 20, color: "555555" }),
+      ],
+      alignment: AlignmentType.CENTER,
+      spacing: { after: 100 },
+    }),
+    new Paragraph({
+      children: [
+        new TextRun({
+          text: "本文件由系統管理員匯出，作為使用者異常行為之記錄與封鎖依據，請妥善保存。",
+          size: 18,
+          color: "888888",
+          italics: true,
+        }),
+      ],
+      alignment: AlignmentType.CENTER,
+      spacing: { after: 600 },
+    }),
+    new Paragraph({ text: "═".repeat(50), alignment: AlignmentType.CENTER, spacing: { after: 600 } })
+  );
 
   for (const { conversation: conv, messages } of convData) {
     // 對話標題

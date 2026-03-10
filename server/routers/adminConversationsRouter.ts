@@ -291,4 +291,93 @@ export const adminConversationsRouter = {
 
       return { conversations: results };
     }),
+
+  /**
+   * 查詢所有封鎖中的學員列表
+   */
+  getBannedUsers: adminProcedure
+    .input(
+      z.object({
+        page: z.number().min(1).default(1),
+        pageSize: z.number().min(1).max(50).default(20),
+        search: z.string().optional(),
+      })
+    )
+    .query(async ({ input }) => {
+      const database = await getDb();
+      if (!database) throw new Error("資料庫連接失敗");
+
+      const offset = (input.page - 1) * input.pageSize;
+
+      const conditions = [sql`${users.isBanned} = 1`] as any[];
+      if (input.search) {
+        conditions.push(
+          or(
+            like(users.name, `%${input.search}%`),
+            like(users.nickname, `%${input.search}%`),
+            like(users.email, `%${input.search}%`)
+          )
+        );
+      }
+
+      const whereClause = conditions.length > 1 ? and(...conditions) : conditions[0];
+
+      const [{ total }] = await database
+        .select({ total: sql<number>`count(*)` })
+        .from(users)
+        .where(whereClause);
+
+      const bannedUsers = await database
+        .select({
+          id: users.id,
+          name: users.name,
+          nickname: users.nickname,
+          email: users.email,
+          isBanned: users.isBanned,
+          banReason: users.banReason,
+          bannedAt: users.bannedAt,
+          lastSignedIn: users.lastSignedIn,
+        })
+        .from(users)
+        .where(whereClause)
+        .orderBy(desc(users.bannedAt))
+        .limit(input.pageSize)
+        .offset(offset);
+
+      return {
+        users: bannedUsers.map((u) => ({
+          id: u.id,
+          name: u.nickname || u.name || "未知用戶",
+          email: u.email || "",
+          banReason: (u as any).banReason || "",
+          bannedAt: (u as any).bannedAt || null,
+          lastSignedIn: u.lastSignedIn || null,
+        })),
+        total: Number(total),
+        page: input.page,
+        pageSize: input.pageSize,
+        totalPages: Math.ceil(Number(total) / input.pageSize),
+      };
+    }),
+
+  /**
+   * 解封學員帳號
+   */
+  unbanUser: adminProcedure
+    .input(z.object({ userId: z.number() }))
+    .mutation(async ({ input }) => {
+      const database = await getDb();
+      if (!database) throw new Error("資料庫連接失敗");
+
+      await database
+        .update(users)
+        .set({
+          isBanned: 0,
+          banReason: null,
+          bannedAt: null,
+        } as any)
+        .where(eq(users.id, input.userId));
+
+      return { success: true };
+    }),
 };

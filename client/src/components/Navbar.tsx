@@ -1,6 +1,6 @@
 import { Link, useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
-import { Brain, Home, MessageSquare, BookOpen, Library, BarChart3, AlertCircle, LogOut, MessageCircle, GraduationCap, FileEdit, Coins, Users, ShoppingCart, Bookmark, Headphones } from "lucide-react";
+import { Brain, Home, MessageSquare, BookOpen, Library, BarChart3, AlertCircle, LogOut, MessageCircle, GraduationCap, FileEdit, Coins, Users, ShoppingCart, Bookmark, Headphones, ShieldOff } from "lucide-react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
@@ -286,6 +286,10 @@ export default function Navbar() {
                   <DropdownMenuItem onClick={() => setLocation("/admin/conversation-logs")}>
                     <MessageCircle className="w-4 h-4 mr-2" />
                     對話完整記錄
+                  </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => setLocation("/admin/banned-users")}>
+                    <ShieldOff className="w-4 h-4 mr-2 text-red-500" />
+                    <span className="text-red-600">封鎖名單</span>
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
                 </>
