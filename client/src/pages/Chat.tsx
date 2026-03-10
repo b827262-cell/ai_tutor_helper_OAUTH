@@ -1040,14 +1040,19 @@ export default function Chat() {
     try {
       const info = await trpc.conversation.getLastActiveUserMsgCount.query();
       // 確保查到的是當前對話，且未問滿
-      if (info && info.conversationId === conversationId && info.userMsgCount < 5) {
+      if (info && String(info.conversationId) === String(conversationId) && info.userMsgCount < 5) {
         // 當前對話還沒問滿 5 個問題，顯示警告
         setUnfinishedConvInfo(info);
         setShowUnfinishedConvWarning(true);
         return;
       }
-    } catch {
-      // 查詢失敗就直接建立
+    } catch (err: unknown) {
+      // Unauthorized 錯誤表示 session 已過期，重導向登入頁
+      if (err && typeof err === 'object' && 'message' in err && (err as {message: string}).message === 'Please login (10001)') {
+        window.location.href = getLoginUrl();
+        return;
+      }
+      // 其他查詢失敗就直接建立
     }
     await doCreateNewConversation();
   };
