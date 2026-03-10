@@ -40,6 +40,7 @@ export const adminConversationsRouter = {
           userName: users.name,
           userNickname: users.nickname,
           userEmail: users.email,
+          isBanned: users.isBanned,
         })
         .from(conversations)
         .leftJoin(users, eq(users.id, conversations.userId))
@@ -87,6 +88,7 @@ export const adminConversationsRouter = {
           userId: r.userId,
           userName: r.userNickname || r.userName || "未知用戶",
           userEmail: r.userEmail || "",
+          isBanned: r.isBanned === 1,
         })),
         total,
         page: input.page,
@@ -122,6 +124,7 @@ export const adminConversationsRouter = {
           userName: users.name,
           userNickname: users.nickname,
           userEmail: users.email,
+          isBanned: users.isBanned,
         })
         .from(conversations)
         .leftJoin(users, eq(users.id, conversations.userId))

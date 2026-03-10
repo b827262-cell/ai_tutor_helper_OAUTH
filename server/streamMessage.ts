@@ -26,6 +26,14 @@ export async function streamMessageHandler(req: Request, res: Response) {
       return;
     }
 
+    // 檢查封鎖狀態：被封鎖的學員無法發送訊息
+    const currentUser = await db.getUserById(userId);
+    if (currentUser?.isBanned) {
+      res.write(`data: ${JSON.stringify({ error: `\u60a8的帳號已被封鎖，無法使用此功能。封鎖原因：${currentUser.banReason || '違反使用規定'}` })}\n\n`);
+      res.end();
+      return;
+    }
+
     if (!conversationId || !content) {
       res.write(`data: ${JSON.stringify({ error: "Missing required fields" })}\n\n`);
       res.end();

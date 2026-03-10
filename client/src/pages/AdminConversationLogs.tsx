@@ -435,6 +435,11 @@ export default function AdminConversationLogs() {
                     <div className="flex items-center gap-2">
                       <User className="h-4 w-4 text-muted-foreground shrink-0" />
                       <span className="font-medium">{conv.userName}</span>
+                      {conv.isBanned && (
+                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-xs font-medium bg-red-100 text-red-700 border border-red-200">
+                          <Ban className="h-2.5 w-2.5" />封鎖
+                        </span>
+                      )}
                     </div>
                   </TableCell>
                   <TableCell>
@@ -463,13 +468,22 @@ export default function AdminConversationLogs() {
                         <Eye className="h-3 w-3" />查看
                       </Button>
                       {conv.userId && (
-                        <Button variant="ghost" size="sm" className="h-7 px-2 text-orange-600 hover:bg-orange-50"
-                          onClick={() => {
-                            setBanTarget({ userId: conv.userId!, userName: conv.userName, userEmail: conv.userEmail });
-                            setBanDialogOpen(true);
-                          }}>
-                          <Ban className="h-3 w-3" />
-                        </Button>
+                        conv.isBanned ? (
+                          <Button variant="ghost" size="sm" className="h-7 px-2 text-green-600 hover:bg-green-50"
+                            title="解除封鎖"
+                            onClick={() => banMutation.mutate({ userId: conv.userId!, isBanned: false })}>
+                            <ShieldOff className="h-3 w-3" />
+                          </Button>
+                        ) : (
+                          <Button variant="ghost" size="sm" className="h-7 px-2 text-orange-600 hover:bg-orange-50"
+                            title="封鎖學員"
+                            onClick={() => {
+                              setBanTarget({ userId: conv.userId!, userName: conv.userName, userEmail: conv.userEmail });
+                              setBanDialogOpen(true);
+                            }}>
+                            <Ban className="h-3 w-3" />
+                          </Button>
+                        )
                       )}
                     </div>
                   </TableCell>
