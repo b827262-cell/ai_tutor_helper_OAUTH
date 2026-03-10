@@ -94,28 +94,20 @@ export async function streamMessageHandler(req: Request, res: Response) {
         
         console.log(`[Credits] 扣除 ${pointsToDeduct} 點，用戶 ${userId}，圖片問答 ${pointsToDeduct} 題`);
       }
-      // 純文字問題完全免費，不扣點
-      // 但若有 extraPointCost（延伸服務），仍需扣點
+        // 純文字問題完全免費，不扣點
+      // 延伸服務（extraPointCost）的扣點移到 AI 回答完成後，確認有實質內容才扣
+      // 先預先檢查點數是否足夠（避免點數不足時還讓 AI 跑完）
       if (!hasImages && extraPointCost > 0) {
         const creditsDetailExtra = await db.getUserCreditsDetail(userId);
         const totalCreditsExtra = (creditsDetailExtra as any)?.totalCredits || 0;
         if (totalCreditsExtra < extraPointCost) {
-          res.write(`data: ${JSON.stringify({ error: `點數不足！此次服務需要 ${extraPointCost} 點，您目前餘額 ${totalCreditsExtra} 點。請聯絡管理員購買點數。` })}\n\n`);
+          res.write(`data: ${JSON.stringify({ error: `點數不足！此次服務需要 ${extraPointCost} 點，您目前餘額 ${totalCreditsExtra} 點。請聯絡管理員購買點數。` })}
+
+`);
           res.end();
           return;
         }
-        const deductExtra = await db.deductUserCredits(
-          userId,
-          extraPointCost,
-          'extra_service',
-          extraPointReason || `延伸服務（${extraPointCost} 點）`
-        );
-        if (!deductExtra) {
-          res.write(`data: ${JSON.stringify({ error: '點數扣除失敗，請稍後再試。' })}\n\n`);
-          res.end();
-          return;
-        }
-        console.log(`[Credits] 扣除 ${extraPointCost} 點，用戶 ${userId}，${extraPointReason}`);
+        // 注意：實際扣點在 AI 回答完成後才執行（確保有實質回覆才扣）
       }
     }
 
@@ -622,6 +614,22 @@ ${optLines}
         const fallbackMsg = '抱歉！因網路連線問題，請嘗試重新提問。';
         fullResponse = fallbackMsg;
         res.write(`data: ${JSON.stringify({ content: fallbackMsg })}\n\n`);
+      }
+
+      // ==================== 延伸服務扣點（在回答完成後，確認有實質內容才扣）====================
+      const isFallbackResponse = fullResponse === '抱歉！因網路連線問題，請嘗試重新提問。';
+      if (userRole !== 'admin' && extraPointCost > 0 && !isFallbackResponse) {
+        const deductExtra = await db.deductUserCredits(
+          userId,
+          extraPointCost,
+          'extra_service',
+          extraPointReason || `延伸服務（${extraPointCost} 點）`
+        );
+        if (deductExtra) {
+          console.log(`[Credits] 扣除 ${extraPointCost} 點，用戶 ${userId}，${extraPointReason}`);
+        } else {
+          console.warn(`[Credits] 延伸服務扣點失敗，用戶 ${userId}`);
+        }
       }
 
       // Save AI message to database
