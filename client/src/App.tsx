@@ -98,6 +98,7 @@ import Notes from "./pages/Notes";
 import AuditoryHall from "./pages/AuditoryHall";
 import AdminAuditoryHall from "./pages/AdminAuditoryHall";
 import ClassStudentVerify from "./pages/ClassStudentVerify";
+import AdminConversationLogs from "./pages/AdminConversationLogs";
 
 
 function Router() {
@@ -196,6 +197,7 @@ function Router() {
       <Route path="/notes" component={Notes} />
       <Route path="/auditory-hall" component={AuditoryHall} />
       <Route path="/admin/auditory-hall" component={AdminAuditoryHall} />
+      <Route path="/admin/conversation-logs" component={AdminConversationLogs} />
       <Route path={"/404"} component={NotFound} />
       {/* Final fallback route */}
       <Route component={NotFound} />

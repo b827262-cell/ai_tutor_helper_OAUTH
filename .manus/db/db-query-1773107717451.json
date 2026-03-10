@@ -1,0 +1,22 @@
+{
+  "query": "SELECT 'conversations' as tbl, COUNT(*) as cnt FROM conversations UNION ALL SELECT 'messages', COUNT(*) FROM messages UNION ALL SELECT 'qa_cache', COUNT(*) FROM qa_cache;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT 'conversations' as tbl, COUNT(*) as cnt FROM conversations UNION ALL SELECT 'messages', COUNT(*) FROM messages UNION ALL SELECT 'qa_cache', COUNT(*) FROM qa_cache;",
+  "rows": [
+    {
+      "tbl": "qa_cache",
+      "cnt": "820"
+    },
+    {
+      "tbl": "conversations",
+      "cnt": "100"
+    },
+    {
+      "tbl": "messages",
+      "cnt": "528"
+    }
+  ],
+  "messages": [],
+  "stdout": "tbl\tcnt\nqa_cache\t820\nconversations\t100\nmessages\t528\n",
+  "stderr": "",
+  "execution_time_ms": 1564
+}

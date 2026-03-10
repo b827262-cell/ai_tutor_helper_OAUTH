@@ -283,6 +283,10 @@ export default function Navbar() {
                     <Headphones className="w-4 h-4 mr-2" />
                     試聽館管理
                   </DropdownMenuItem>
+                  <DropdownMenuItem onClick={() => setLocation("/admin/conversation-logs")}>
+                    <MessageCircle className="w-4 h-4 mr-2" />
+                    對話完整記錄
+                  </DropdownMenuItem>
                   <DropdownMenuSeparator />
                 </>
               )}

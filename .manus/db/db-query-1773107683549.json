@@ -1,0 +1,38 @@
+{
+  "query": "SELECT created_by, COUNT(*) as cnt FROM qa_cache GROUP BY created_by ORDER BY cnt DESC LIMIT 10;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT created_by, COUNT(*) as cnt FROM qa_cache GROUP BY created_by ORDER BY cnt DESC LIMIT 10;",
+  "rows": [
+    {
+      "created_by": "NULL",
+      "cnt": "680"
+    },
+    {
+      "created_by": "1",
+      "cnt": "106"
+    },
+    {
+      "created_by": "750081",
+      "cnt": "19"
+    },
+    {
+      "created_by": "750062",
+      "cnt": "7"
+    },
+    {
+      "created_by": "999",
+      "cnt": "6"
+    },
+    {
+      "created_by": "3930704",
+      "cnt": "1"
+    },
+    {
+      "created_by": "6690205",
+      "cnt": "1"
+    }
+  ],
+  "messages": [],
+  "stdout": "created_by\tcnt\nNULL\t680\n1\t106\n750081\t19\n750062\t7\n999\t6\n3930704\t1\n6690205\t1\n",
+  "stderr": "",
+  "execution_time_ms": 1512
+}
