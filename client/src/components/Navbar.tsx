@@ -271,26 +271,6 @@ export default function Navbar() {
                   <DropdownMenuItem onClick={() => setLocation("/admin")}>
                     管理後台
                   </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => setLocation("/admin/teachers")}>
-                    <Users className="w-4 h-4 mr-2" />
-                    老師管理
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => setLocation("/material-conversation-management")}>
-                    <MessageSquare className="w-4 h-4 mr-2" />
-                    教材學習對話管理
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => setLocation("/admin/auditory-hall")}>
-                    <Headphones className="w-4 h-4 mr-2" />
-                    試聽館管理
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => setLocation("/admin/conversation-logs")}>
-                    <MessageCircle className="w-4 h-4 mr-2" />
-                    對話完整記錄
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => setLocation("/admin/banned-users")}>
-                    <ShieldOff className="w-4 h-4 mr-2 text-red-500" />
-                    <span className="text-red-600">封鎖名單</span>
-                  </DropdownMenuItem>
                   <DropdownMenuSeparator />
                 </>
               )}
