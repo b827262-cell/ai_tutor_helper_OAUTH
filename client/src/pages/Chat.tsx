@@ -1388,6 +1388,14 @@ export default function Chat() {
                   correct: prev.correct + (parsed.isCorrect ? 1 : 0),
                 }));
               }
+              if (parsed.credits_deducted !== undefined) {
+                // 扣點通知：即時 refetch 點數顯示，並彈出 Toast
+                creditsQuery.refetch();
+                const deductedAmt = parsed.credits_deducted;
+                const newBal = parsed.new_balance;
+                const reason = (parsed.deduct_reason || '圖片問答').replace('服務', '');
+                toast.success(`💳 已扣除 ${deductedAmt} 點（${reason || '圖片問答'}），剩餘 ${newBal} 點`, { duration: 3000 });
+              }
               if (parsed.error) {
                 // 錯誤時：保留樂觀更新的用戶訊息，不要 refetch（避免用戶訊息消失）
                 // 直接在 streamingMessage 顯示錯誤內容，讓用戶看到回覆
@@ -2281,14 +2289,14 @@ export default function Chat() {
                               <div className="mt-2 flex flex-wrap items-center gap-2">
                                 {/* 詳細解說（-1點） */}
                                 <button
-                                  onClick={() => doSendMessage('請詳細解說每個選項的反應機制和產物', [], undefined, 1, '詳細解說服務')}
+                                  onClick={() => doSendMessage('請詳細解說剛才的內容', [], undefined, 1, '詳細解說服務')}
                                   className="flex items-center gap-1 px-3 h-7 rounded-full bg-muted text-muted-foreground border border-border text-xs font-medium hover:bg-blue-50 hover:text-blue-600 hover:border-blue-300 dark:hover:bg-blue-950/30 dark:hover:text-blue-400 transition-all"
                                 >
                                   <span>📚</span><span>詳細解說</span><span className="text-muted-foreground/60 text-[10px]">-1點</span>
                                 </button>
                                 {/* 舉個實例（-1點） */}
                                 <button
-                                  onClick={() => doSendMessage('關於剛才說的內容，能舉一個具體的例子幫我理解嗎？', [], undefined, 1, '舉個實例服務')}
+                                  onClick={() => doSendMessage('能舉一個具體的例子幫我理解剛才說的內容嗎？', [], undefined, 1, '舉個實例服務')}
                                   className="flex items-center gap-1 px-3 h-7 rounded-full bg-muted text-muted-foreground border border-border text-xs font-medium hover:bg-green-50 hover:text-green-600 hover:border-green-300 dark:hover:bg-green-950/30 dark:hover:text-green-400 transition-all"
                                 >
                                   <span>📌</span><span>舉個實例</span><span className="text-muted-foreground/60 text-[10px]">-1點</span>

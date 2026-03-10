@@ -93,7 +93,11 @@ export async function streamMessageHandler(req: Request, res: Response) {
           return;
         }
         
-        console.log(`[Credits] 扣除 ${pointsToDeduct} 點，用戶 ${userId}，圖片問答 ${pointsToDeduct} 題`);
+        // 扣點成功後，查詢最新餘額並透過 SSE 通知前端
+        const newCreditsDetail = await db.getUserCreditsDetail(userId);
+        const newBalance = (newCreditsDetail as any)?.totalCredits ?? 0;
+        res.write(`data: ${JSON.stringify({ credits_deducted: pointsToDeduct, new_balance: newBalance })}\n\n`);
+        console.log(`[Credits] 扣除 ${pointsToDeduct} 點，用戶 ${userId}，圖片問答 ${pointsToDeduct} 題，剩餘 ${newBalance} 點`);
       }
         // 純文字問題完全免費，不扣點
       // 延伸服務（extraPointCost）的扣點移到 AI 回答完成後，確認有實質內容才扣
@@ -627,7 +631,11 @@ ${optLines}
           extraPointReason || `延伸服務（${extraPointCost} 點）`
         );
         if (deductExtra) {
-          console.log(`[Credits] 扣除 ${extraPointCost} 點，用戶 ${userId}，${extraPointReason}`);
+          // 扣點成功後，查詢最新餘額並透過 SSE 通知前端
+          const newCreditsDetailExtra = await db.getUserCreditsDetail(userId);
+          const newBalanceExtra = (newCreditsDetailExtra as any)?.totalCredits ?? 0;
+          res.write(`data: ${JSON.stringify({ credits_deducted: extraPointCost, new_balance: newBalanceExtra, deduct_reason: extraPointReason })}\n\n`);
+          console.log(`[Credits] 扣除 ${extraPointCost} 點，用戶 ${userId}，${extraPointReason}，剩餘 ${newBalanceExtra} 點`);
         } else {
           console.warn(`[Credits] 延伸服務扣點失敗，用戶 ${userId}`);
         }
