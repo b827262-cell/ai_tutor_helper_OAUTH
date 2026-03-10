@@ -106,11 +106,11 @@ function detectMultipleChoice(content: string): boolean {
   return /複選|多選|選出所有|以下.*哪些|下列.*哪些|可以選|可選擇多|選擇所有|choose all|select all/i.test(content);
 }
 
-// 偵測 AI 訊息結尾是否有「需要展開說明嗎？」等詢問句，若有則顯示「展開說明」按鈕
+// 偵測 AI 訊息結尾是否有「需要詳細解說嗎？」等詢問句，若有則顯示「詳細解說」按鈕
 function detectExpandPrompt(content: string): string | null {
   // 常見的 AI 詢問是否需要展開的句型
   const patterns = [
-    { re: /需要我展開說明嗎[？?]?\s*$/, label: '展開說明' },
+    { re: /需要我詳細解說嗎[？?]?\s*$/, label: '詳細解說' },
     { re: /需要詳細說明嗎[？?]?\s*$/, label: '詳細說明' },
     { re: /想知道更多嗎[？?]?\s*$/, label: '告訴我更多' },
     { re: /要我繼續說明嗎[？?]?\s*$/, label: '繼續說明' },
@@ -2281,7 +2281,7 @@ export default function Chat() {
                               <div className="mt-2 flex flex-wrap items-center gap-2">
                                 {/* 詳細解說（-1點） */}
                                 <button
-                                  onClick={() => doSendMessage('請展開詳細說明，包含每個選項的反應機制和產物', [], undefined, 1, '詳細解說服務')}
+                                  onClick={() => doSendMessage('請詳細解說每個選項的反應機制和產物', [], undefined, 1, '詳細解說服務')}
                                   className="flex items-center gap-1 px-3 h-7 rounded-full bg-muted text-muted-foreground border border-border text-xs font-medium hover:bg-blue-50 hover:text-blue-600 hover:border-blue-300 dark:hover:bg-blue-950/30 dark:hover:text-blue-400 transition-all"
                                 >
                                   <span>📚</span><span>詳細解說</span><span className="text-muted-foreground/60 text-[10px]">-1點</span>
@@ -3127,7 +3127,7 @@ export default function Chat() {
                 <li>• <strong>圖片提問</strong>：每上傳 1 張圖片扣除 1 點</li>
                 <li>• <strong>純文字提問</strong>：目前不消耗點數</li>
                 <li>• <strong>語音提問</strong>：?????</li>
-                <li>• <strong>延伸服務</strong>：展開說明、舉個實例、來個測驗 各扣 1 點</li>
+                <li>• <strong>延伸服務</strong>：詳細解說、舉個實例、來個測驗 各扣 1 點</li>
                 <li>• <strong>點數重置</strong>：每日 00:00 屆期自動失效，未用點數不予遷延、累積或折換，系統將於每日 00:00 重新發放。</li>
               </ul>
             </div>

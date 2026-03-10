@@ -1,0 +1,80 @@
+{
+  "query": "SELECT id, name, role, permanent_credits, daily_credits FROM users ORDER BY id DESC LIMIT 10;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, name, role, permanent_credits, daily_credits FROM users ORDER BY id DESC LIMIT 10;",
+  "rows": [
+    {
+      "id": "8130795",
+      "name": "Justin Huang",
+      "role": "user",
+      "permanent_credits": "100",
+      "daily_credits": "10"
+    },
+    {
+      "id": "6841095",
+      "name": "翠華 林",
+      "role": "user",
+      "permanent_credits": "100",
+      "daily_credits": "10"
+    },
+    {
+      "id": "6840969",
+      "name": "測u8a66用戶",
+      "role": "user",
+      "permanent_credits": "65",
+      "daily_credits": "10"
+    },
+    {
+      "id": "6840966",
+      "name": "多次操作測試用戶",
+      "role": "user",
+      "permanent_credits": "0",
+      "daily_credits": "10"
+    },
+    {
+      "id": "6840965",
+      "name": "新用戶",
+      "role": "user",
+      "permanent_credits": "100",
+      "daily_credits": "10"
+    },
+    {
+      "id": "6840964",
+      "name": "測試用戶",
+      "role": "user",
+      "permanent_credits": "170",
+      "daily_credits": "10"
+    },
+    {
+      "id": "6840951",
+      "name": "測u8a66用戶",
+      "role": "user",
+      "permanent_credits": "65",
+      "daily_credits": "10"
+    },
+    {
+      "id": "6840948",
+      "name": "多次操作測試用戶",
+      "role": "user",
+      "permanent_credits": "0",
+      "daily_credits": "10"
+    },
+    {
+      "id": "6840947",
+      "name": "新用戶",
+      "role": "user",
+      "permanent_credits": "100",
+      "daily_credits": "10"
+    },
+    {
+      "id": "6840946",
+      "name": "測試用戶",
+      "role": "user",
+      "permanent_credits": "170",
+      "daily_credits": "10"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tname\trole\tpermanent_credits\tdaily_credits\n8130795\tJustin Huang\tuser\t100\t10\n6841095\t翠華 林\tuser\t100\t10\n6840969\t測u8a66用戶\tuser\t65\t10\n6840966\t多次操作測試用戶\tuser\t0\t10\n6840965\t新用戶\tuser\t100\t10\n6840964\t測試用戶\tuser\t170\t10\n6840951\t測u8a66用戶\tuser\t65\t10\n6840948\t多次操作測試用戶\tuser\t0\t10\n6840947\t新用戶\tuser\t100\t10\n6840946\t測試用戶\tuser\t170\t10\n",
+  "stderr": "",
+  "execution_time_ms": 1567
+}
