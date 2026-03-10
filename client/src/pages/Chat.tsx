@@ -651,6 +651,9 @@ export default function Chat() {
   const [selectedConversations, setSelectedConversations] = useState<Set<number>>(new Set());
   const [batchDeleteDialogOpen, setBatchDeleteDialogOpen] = useState(false);
   const [editingConversationId, setEditingConversationId] = useState<number | null>(null);
+  // 開新對話前的前一對話額度警示彈窗
+  const [showUnfinishedConvWarning, setShowUnfinishedConvWarning] = useState(false);
+  const [unfinishedConvInfo, setUnfinishedConvInfo] = useState<{ conversationId: number; userMsgCount: number; title: string } | null>(null);
   const [editingTitle, setEditingTitle] = useState("");
   const [previewImage, setPreviewImage] = useState<string | null>(null);
   const [streamingMessage, setStreamingMessage] = useState<string>(""); // 串流回應的訊息
@@ -996,23 +999,44 @@ export default function Chat() {
   };
 
   // 建立新對話
-  const handleNewConversation = async () => {
+  // 實際建立新對話的內部函式
+  const doCreateNewConversation = async () => {
     try {
       const result = await createConversationMutation.mutateAsync({ chatStyle });
       setLocation(`/chat/${result.conversationId}`);
       conversationsQuery.refetch();
-      // 自動收起左側欄
       setSidebarOpen(false);
-      // 新對話重置教學模式為預設的「直接解答」
       setTeachingMode("direct");
       setHintLevel("none");
-      // 等待路由更新後自動肁焦輸入框
       setTimeout(() => {
         textareaRef.current?.focus();
       }, 100);
     } catch (error) {
       toast.error("建立對話失敗");
     }
+  };
+
+  const handleNewConversation = async () => {
+    // 如果目前對話已有訊息，檢查前一對話是否已問滿 5 個問題
+    // 如果目前對話沒有訊息（未開始），不需要檢查
+    if (!conversationId) {
+      // 未開始對話，直接建立
+      await doCreateNewConversation();
+      return;
+    }
+    // 查詢最近對話的用戶訊息數
+    try {
+      const info = await trpc.conversation.getLastActiveUserMsgCount.query();
+      if (info && info.userMsgCount < 5) {
+        // 前一對話還沒問滿 5 個問題，顯示警告
+        setUnfinishedConvInfo(info);
+        setShowUnfinishedConvWarning(true);
+        return;
+      }
+    } catch {
+      // 查詢失敗就直接建立
+    }
+    await doCreateNewConversation();
   };
 
   // 上傳檔案
@@ -2955,6 +2979,45 @@ export default function Chat() {
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
               刪除 {selectedConversations.size} 個對話
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* 開新對話前的前一對話未問完警告彈窗 */}
+      <AlertDialog open={showUnfinishedConvWarning} onOpenChange={setShowUnfinishedConvWarning}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>前一個對話還沒問完！</AlertDialogTitle>
+            <AlertDialogDescription>
+              {unfinishedConvInfo && (
+                <>
+                  「{unfinishedConvInfo.title}」還剩 <strong>{5 - unfinishedConvInfo.userMsgCount} 個問題額度</strong>未用完。
+                  <br /><br />
+                  建議回到前一個對話繼續發問，或確認放棄剩餘額度並開新對話（將扣 1 點）。
+                </>
+              )}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel
+              onClick={() => {
+                if (unfinishedConvInfo) {
+                  setLocation(`/chat/${unfinishedConvInfo.conversationId}`);
+                }
+                setShowUnfinishedConvWarning(false);
+              }}
+            >
+              回到前一個對話
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={async () => {
+                setShowUnfinishedConvWarning(false);
+                await doCreateNewConversation();
+              }}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              確認開新對話（扣 1 點）
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

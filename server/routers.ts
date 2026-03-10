@@ -346,6 +346,11 @@ export const appRouter = router({
       return db.getLastActiveConversation(ctx.user.id);
     }),
 
+    // 取得最近對話的用戶訊息數（用於判斷是否已問滿 5 個問題）
+    getLastActiveUserMsgCount: protectedProcedure.query(async ({ ctx }) => {
+      return db.getLastActiveConversationUserMsgCount(ctx.user.id);
+    }),
+
     // 更新對話標題
     updateTitle: protectedProcedure
       .input(
