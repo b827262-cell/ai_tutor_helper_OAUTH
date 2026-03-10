@@ -1326,8 +1326,10 @@ export default function Chat() {
               if (data === "[DONE]") {
               // 清空選擇題已選項目（新訊息到來後重置）
               setSelectedChoices([]);
+              // 如果 accumulatedMessage 為空，表示 AI 沒有回覆內容
+              // 後端應已儲存預設回覆，直接 refetch 就能顯示
               // 先重新獲取訊息列表，等待完成後再清空 streamingMessage
-              // 這樣可以避免畫面閃爛（字消失再出現）
+              // 這樣可以避免畫面閃綹（字消失再出現）
               await messagesQuery.refetch();
               conversationsQuery.refetch();
               usageStatsQuery.refetch();
@@ -1387,11 +1389,16 @@ export default function Chat() {
                 }));
               }
               if (parsed.error) {
-                toast.error(parsed.error);
-                setIsStreaming(false);
-                setStreamingMessage("");
-                // 錯誤時重新獲取訊息列表
-                messagesQuery.refetch();
+                // 錯誤時：保留樂觀更新的用戶訊息，不要 refetch（避免用戶訊息消失）
+                // 直接在 streamingMessage 顯示錯誤內容，讓用戶看到回覆
+                const errorMsg = parsed.error;
+                setStreamingMessage(errorMsg);
+                // 等待一秒後再 refetch，此時後端應已儲存錯誤訊息
+                setTimeout(async () => {
+                  await messagesQuery.refetch();
+                  setIsStreaming(false);
+                  setStreamingMessage("");
+                }, 1500);
                 return;
               }
             } catch (e) {

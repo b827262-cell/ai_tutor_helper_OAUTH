@@ -617,6 +617,13 @@ ${optLines}
 
       }
 
+      // 如果 fullResponse 為空，發送預設回覆並儲存
+      if (!fullResponse || fullResponse.trim() === '') {
+        const fallbackMsg = '抗歉！我當前無法回答這個問題，請嘗試重新提問，或改用不同方式描述問題。';
+        fullResponse = fallbackMsg;
+        res.write(`data: ${JSON.stringify({ content: fallbackMsg })}\n\n`);
+      }
+
       // Save AI message to database
       await db.createMessage({
         conversationId,
