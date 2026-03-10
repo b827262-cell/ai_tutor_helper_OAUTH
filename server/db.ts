@@ -346,11 +346,16 @@ export async function getLastActiveConversationUserMsgCount(
     .orderBy(desc(conversations.lastMessageAt))
     .limit(1);
   if (!lastConv[0]) return null;
-  // 計算該對話中 user 角色的訊息數
+  // 計算該對話中 user 角色的訊息數（排除 ABCD 作答訊息）
+  const { notLike } = await import("drizzle-orm");
   const countResult = await db
     .select({ count: sql<number>`count(*)` })
     .from(messages)
-    .where(and(eq(messages.conversationId, lastConv[0].id), eq(messages.role, 'user')));
+    .where(and(
+      eq(messages.conversationId, lastConv[0].id),
+      eq(messages.role, 'user'),
+      notLike(messages.content, '我選 (%')
+    ));
   return {
     conversationId: lastConv[0].id,
     userMsgCount: Number(countResult[0]?.count ?? 0),
