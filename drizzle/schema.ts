@@ -2095,15 +2095,15 @@ export type InsertUserWarning = typeof userWarnings.$inferInsert;
 // ==================== 扣點規則設定表 ====================
 export const creditRules = mysqlTable("credit_rules", {
   id: int().autoincrement().notNull(),
-  ruleKey: varchar({ length: 100 }).notNull(), // 規則識別碼，如 new_conversation、image_upload
-  ruleName: varchar({ length: 200 }).notNull(), // 顯示名稱，如 開新對話
+  ruleKey: varchar('rule_key', { length: 100 }).notNull(), // 規則識別碼，如 new_conversation、image_upload
+  ruleName: varchar('rule_name', { length: 200 }).notNull(), // 顯示名稱，如 開新對話
   description: varchar({ length: 500 }), // 規則說明
-  pointCost: int().default(1).notNull(), // 扣點數（0 = 免費）
-  isEnabled: tinyint().default(1).notNull(), // 是否啟用
-  conversationLimit: int().default(10), // 每次對話可使用則數（僅 new_conversation 使用）
-  updatedBy: int(), // 最後修改者 ID
-  updatedAt: timestamp({ mode: 'string' }).defaultNow().onUpdateNow().notNull(),
-  createdAt: timestamp({ mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
+  pointCost: int('point_cost').default(1).notNull(), // 扣點數（0 = 免費）
+  isEnabled: tinyint('is_enabled').default(1).notNull(), // 是否啟用
+  conversationLimit: int('conversation_limit').default(10), // 每次對話可使用則數（僅 new_conversation 使用）
+  updatedBy: int('updated_by'), // 最後修改者 ID
+  updatedAt: timestamp('updated_at', { mode: 'string' }).defaultNow().onUpdateNow().notNull(),
+  createdAt: timestamp('created_at', { mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
 },
 (table) => [
   index("cr_ruleKey_idx").on(table.ruleKey),
