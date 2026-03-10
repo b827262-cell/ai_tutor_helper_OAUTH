@@ -172,7 +172,8 @@ export const appRouter = router({
     // 取得所有規則（管理員）
     getAll: protectedProcedure.query(async ({ ctx }) => {
       if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
-      const db2 = getDb();
+      const db2 = await getDb();
+      if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
       const { creditRules: creditRulesTable } = await import('../drizzle/schema');
       const rows = await db2.select().from(creditRulesTable);
       return rows;
@@ -187,7 +188,8 @@ export const appRouter = router({
       }))
       .mutation(async ({ ctx, input }) => {
         if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
-        const db2 = getDb();
+        const db2 = await getDb();
+        if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
         const { creditRules: creditRulesTable } = await import('../drizzle/schema');
         const { eq } = await import('drizzle-orm');
         await db2.update(creditRulesTable)

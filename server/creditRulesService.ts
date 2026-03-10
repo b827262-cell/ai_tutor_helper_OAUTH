@@ -26,7 +26,8 @@ export async function getCreditRules(): Promise<Map<string, CreditRule>> {
     return rulesCache;
   }
 
-  const db = getDb();
+  const db = await getDb();
+  if (!db) return new Map();
   const rows = await db.select().from(creditRules);
 
   const map = new Map<string, CreditRule>();
