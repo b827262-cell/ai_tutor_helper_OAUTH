@@ -2728,7 +2728,8 @@ export default function Chat() {
               ) : conversationsQuery.data && conversationsQuery.data.length > 0 ? (
                 <div className="space-y-2 max-w-2xl mx-auto">
                   {conversationsQuery.data.map((conv) => {
-                    const convStyle = (conv as any).chatStyle || 'brother_kind';
+                    // 優先使用對話自己的 chatStyle，如果沒有則 fallback 到用戶 profile 的風格，再 fallback 到 sister_kind
+                    const convStyle = (conv as any).chatStyle || (user as any)?.chatStyle || 'sister_kind';
                     const styleNameMap: Record<string, string> = {
                       brother_kind: '親切學長',
                       brother_strict: '嚴格學長',

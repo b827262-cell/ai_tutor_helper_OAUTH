@@ -139,8 +139,8 @@ export default function Home() {
     try {
       // 先更新 profile 記住選擇（背景執行，不需等待）
       updateProfileMutation.mutate({ chatStyle: style });
-      // 永遠開新對話，不跳轉到舊對話
-      const newConv = await createConversationMutation.mutateAsync({});
+      // 永遠開新對話，直接傳入 chatStyle 確保儲存正確
+      const newConv = await createConversationMutation.mutateAsync({ chatStyle: style });
       setLocation(`/chat/${newConv.conversationId}?style=${style}`);
     } catch (error) {
       toast.error("進入對話失敗，請稍後再試");
