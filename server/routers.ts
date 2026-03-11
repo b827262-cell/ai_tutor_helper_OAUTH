@@ -12169,6 +12169,27 @@ ${contentSummary}`;
 
   // ==================== 用戶管理 ====================
   user: router({
+    // 更新用戶角色（管理員專用）
+    updateRole: protectedProcedure
+      .input(z.object({
+        userId: z.number(),
+        role: z.enum(['user', 'admin', 'assistant', 'teacher', 'academic_affairs', 'editor']),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        if (ctx.user.role !== 'admin') {
+          throw new TRPCError({ code: 'FORBIDDEN', message: '只有管理員才能修改用戶角色' });
+        }
+        if (input.userId === ctx.user.id) {
+          throw new TRPCError({ code: 'BAD_REQUEST', message: '無法修改自己的角色' });
+        }
+        const database = await getDb();
+        if (!database) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+        const { users } = await import('../drizzle/schema');
+        const { eq } = await import('drizzle-orm');
+        await database.update(users).set({ role: input.role }).where(eq(users.id, input.userId));
+        return { success: true };
+      }),
+
     // 批次刪除用戶
     batchDeleteUsers: protectedProcedure
       .input(z.object({ userIds: z.array(z.number()) }))

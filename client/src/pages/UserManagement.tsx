@@ -21,7 +21,13 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
-import { Search, Plus, Minus, Shield, User, Trash2 } from "lucide-react";
+import { Search, Plus, Minus, Shield, User, Trash2, ChevronDown } from "lucide-react";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 
 export default function UserManagement() {
   const [searchQuery, setSearchQuery] = useState("");
@@ -50,6 +56,26 @@ export default function UserManagement() {
       toast.error(`操作失敗：${error.message}`);
     },
   });
+
+  // 更新角色 mutation
+  const updateRoleMutation = trpc.user.updateRole.useMutation({
+    onSuccess: () => {
+      toast.success("角色更新成功！");
+      refetch();
+    },
+    onError: (error) => {
+      toast.error(`更新失敗：${error.message}`);
+    },
+  });
+
+  const roleLabels: Record<string, { label: string; color: string }> = {
+    admin: { label: '管理員', color: 'text-orange-500' },
+    user: { label: '一般學員', color: 'text-muted-foreground' },
+    teacher: { label: '老師', color: 'text-blue-500' },
+    assistant: { label: '助教', color: 'text-purple-500' },
+    academic_affairs: { label: '教務', color: 'text-green-600' },
+    editor: { label: '編輯', color: 'text-cyan-600' },
+  };
 
   // 批次刪除用戶 mutation
   const deleteUsersMutation = trpc.user.batchDeleteUsers.useMutation({
@@ -228,19 +254,30 @@ export default function UserManagement() {
                       </TableCell>
                       <TableCell className="text-sm">{user.email || "-"}</TableCell>
                       <TableCell>
-                        <div className="flex items-center gap-1">
-                          {user.role === "admin" ? (
-                            <>
-                              <Shield className="h-4 w-4 text-orange-500" />
-                              <span className="text-orange-500 font-medium">管理員</span>
-                            </>
-                          ) : (
-                            <>
-                              <User className="h-4 w-4 text-muted-foreground" />
-                              <span className="text-muted-foreground">用戶</span>
-                            </>
-                          )}
-                        </div>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button variant="ghost" size="sm" className={`gap-1 h-7 px-2 ${roleLabels[user.role]?.color || 'text-muted-foreground'}`}>
+                              {user.role === 'admin' ? <Shield className="h-3.5 w-3.5" /> : <User className="h-3.5 w-3.5" />}
+                              <span className="text-xs font-medium">{roleLabels[user.role]?.label || user.role}</span>
+                              <ChevronDown className="h-3 w-3 opacity-60" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="start">
+                            {Object.entries(roleLabels).map(([roleKey, { label }]) => (
+                              <DropdownMenuItem
+                                key={roleKey}
+                                className={user.role === roleKey ? 'font-semibold bg-muted' : ''}
+                                onClick={() => {
+                                  if (user.role !== roleKey) {
+                                    updateRoleMutation.mutate({ userId: user.id, role: roleKey as any });
+                                  }
+                                }}
+                              >
+                                {label}
+                              </DropdownMenuItem>
+                            ))}
+                          </DropdownMenuContent>
+                        </DropdownMenu>
                       </TableCell>
                       <TableCell className="text-right font-semibold">{user.totalCredits}</TableCell>
                       <TableCell className="text-right text-muted-foreground">{user.permanentCredits}</TableCell>
