@@ -35,20 +35,31 @@ export function CoinAnimation() {
     const baseX = rect ? rect.left + rect.width / 2 : window.innerWidth - 80;
     const baseY = rect ? rect.top + rect.height / 2 : 32;
 
-    const newCoins: FlyingCoin[] = Array.from({ length: amount }, (_, i) => ({
-      id: ++globalCoinId,
-      x: baseX + (i - (amount - 1) / 2) * 20,
-      y: baseY,
-      dx: -20 - Math.random() * 20,
-      dy: -60 - Math.random() * 40,
-    }));
+    // 多枚金幣散射飛出，方向各不相同
+    const angles = amount === 1
+      ? [0]
+      : amount === 3
+        ? [-30, 0, 30]   // 三枚：左、中、右
+        : Array.from({ length: amount }, (_, i) => -45 + (90 / (amount - 1)) * i);
+
+    const newCoins: FlyingCoin[] = angles.map((angleDeg, i) => {
+      const rad = (angleDeg - 90) * (Math.PI / 180); // -90 讓預設向上
+      const dist = 70 + Math.random() * 30;
+      return {
+        id: ++globalCoinId,
+        x: baseX,
+        y: baseY,
+        dx: Math.cos(rad) * dist,
+        dy: Math.sin(rad) * dist,
+      };
+    });
 
     setCoins(prev => [...prev, ...newCoins]);
 
     // 動畫結束後移除
     setTimeout(() => {
       setCoins(prev => prev.filter(c => !newCoins.some(n => n.id === c.id)));
-    }, 900);
+    }, 1000);
   }, []);
 
   useEffect(() => {
@@ -72,7 +83,7 @@ export function CoinAnimation() {
             pointerEvents: "none",
             zIndex: 99999,
             transform: "translate(-50%, -50%)",
-            animation: "coinFlyAway 0.8s ease-out forwards",
+            animation: "coinFlyAway 1s cubic-bezier(0.25, 0.46, 0.45, 0.94) forwards",
             // 每枚金幣稍微不同的飛行方向
             "--coin-dx": `${coin.dx}px`,
             "--coin-dy": `${coin.dy}px`,

@@ -125,10 +125,13 @@ export default function Home() {
   const [selectedStyle, setSelectedStyle] = useState<ChatStyle | null>(null);
   const [startingStyle, setStartingStyle] = useState<ChatStyle | null>(null);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
+  // 確認框狀態
+  const [pendingStyle, setPendingStyle] = useState<ChatStyle | null>(null);
+  const [confirmOpen, setConfirmOpen] = useState(false);
 
   const utils = trpc.useUtils();
 
-  // 點選助教卡片 → 查詢相同風格且未滿 5 題的對話，有則繼續，沒有則開新對話
+  // 點選助教卡片 → 查詢是否有舊對話，有則直接進入，沒有則彈出確認框
   const handleSelectTutor = async (style: ChatStyle) => {
     setSelectedStyle(style);
     setStartingStyle(style);
@@ -139,15 +142,32 @@ export default function Home() {
       // 即時查詢相同風格且未滿 5 題的對話
       const activeConv = await utils.conversation.getActiveByStyle.fetch({ style });
       if (activeConv) {
-        // 繼續舊對話，不扣點
+        // 繼續舊對話，不扣點，直接進入
         setLocation(`/chat/${activeConv.id}?style=${style}`);
         setStartingStyle(null);
         return;
       }
 
-      // 沒有可繼續的對話，開新對話（扣 1 點）
+      // 沒有可繼續的對話 → 彈出確認框 + 觸發金幣動畫
+      setStartingStyle(null);
+      setPendingStyle(style);
+      setConfirmOpen(true);
+      emitDeductCredits(3); // 三枚金幣飛走動畫
+    } catch (error) {
+      toast.error("進入對話失敗，請稍後再試");
+      setStartingStyle(null);
+    }
+  };
+
+  // 確認框按下「確認開始」→ 真正開新對話
+  const handleConfirmStart = async () => {
+    if (!pendingStyle) return;
+    const style = pendingStyle;
+    setConfirmOpen(false);
+    setPendingStyle(null);
+    setStartingStyle(style);
+    try {
       const newConv = await createConversationMutation.mutateAsync({ chatStyle: style });
-      emitDeductCredits(1); // 觸發金幣飛走動畫 + 即時更新點數
       toast.success(`已扣 1 點，開啟新對話（可問 5 個問題）`, { duration: 3000 });
       setLocation(`/chat/${newConv.conversationId}?style=${style}`);
       setStartingStyle(null);
@@ -279,6 +299,56 @@ export default function Home() {
           </div>
         </div>
       </main>
+
+      {/* 開新對話確認框 */}
+      {confirmOpen && pendingStyle && (() => {
+        const tutor = TUTORS.find(t => t.style === pendingStyle);
+        return (
+          <div className="fixed inset-0 bg-black/40 flex items-end justify-center z-50 pb-8 px-4">
+            <div className="bg-white rounded-2xl shadow-2xl w-full max-w-sm p-6 animate-in slide-in-from-bottom-4 duration-300">
+              {/* 助教頭像 + 名稱 */}
+              <div className="flex items-center gap-4 mb-4">
+                <img
+                  src={tutor?.avatar}
+                  alt={tutor?.name}
+                  className="w-16 h-16 object-contain"
+                />
+                <div>
+                  <div className="font-bold text-lg">{tutor?.tag} {tutor?.name}</div>
+                  <div className="text-sm text-muted-foreground">{tutor?.desc}</div>
+                </div>
+              </div>
+              {/* 確認文字 */}
+              <p className="text-sm text-foreground mb-1">
+                開啟新對話將扣除 <span className="font-bold text-primary">1 點</span>，可問 <span className="font-bold">5 個問題</span>。
+              </p>
+              <p className="text-xs text-muted-foreground mb-5">💡 已有未完成的對話會自動繼續，不會重複扣點。</p>
+              {/* 按鈕區 */}
+              <div className="flex gap-3">
+                <Button
+                  variant="outline"
+                  className="flex-1"
+                  onClick={() => { setConfirmOpen(false); setPendingStyle(null); setSelectedStyle(null); }}
+                >
+                  取消
+                </Button>
+                <Button
+                  className="flex-1 bg-primary text-primary-foreground"
+                  onClick={handleConfirmStart}
+                  disabled={createConversationMutation.isPending}
+                >
+                  {createConversationMutation.isPending ? (
+                    <span className="flex items-center gap-2">
+                      <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                      開啟中...
+                    </span>
+                  ) : '🚀 確認開始'}
+                </Button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* 操作說明對話框 */}
       {showGuide && (
