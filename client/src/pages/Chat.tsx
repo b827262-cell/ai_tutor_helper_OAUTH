@@ -2358,10 +2358,11 @@ export default function Chat() {
                                 {/* 來個測驗（-1點） */}
                                 <button
                                   onClick={() => {
+                                    // 不重新帶入圖片，改為純文字訊息讓 AI 根據對話脈絡出題
                                     const testMsg = hasImg
-                                      ? '請根據這張圖片的題目內容，出一題相關的選擇題讓我練習（不要出原題，要出新的延伸題）'
+                                      ? '請根據剛才那張圖片的題目主題，出一題新的延伸選擇題讓我練習（不要出原題）'
                                       : '請出一題關於剛才這個主題的選擇題讓我練習';
-                                    doSendMessage(testMsg, hasImg ? prevImgs : [], undefined, 1, '來個測驗服務');
+                                    doSendMessage(testMsg, [], undefined, 1, '來個測驗服務'); // 空陣列：不帶附件
                                   }}
                                   className="flex items-center gap-1 px-3 h-7 rounded-full bg-muted text-muted-foreground border border-border text-xs font-medium hover:bg-orange-50 hover:text-orange-600 hover:border-orange-300 dark:hover:bg-orange-950/30 dark:hover:text-orange-400 transition-all"
                                 >
