@@ -2463,34 +2463,9 @@ export default function Chat() {
                               已達 5 個問題上限，無法繼續輸入
                             </p>
                             <p className="text-xs text-red-600 dark:text-red-400 mt-1">
-                              選擇「延續對話」可讓 AI 記住上次討論的內容，不算 1 題
+                              請開新對話繼續提問（扣 1 點）
                             </p>
                             <div className="flex flex-wrap gap-2 mt-2">
-                              <Button
-                                size="sm"
-                                className="h-7 text-xs bg-blue-600 hover:bg-blue-700 text-white"
-                                onClick={async () => {
-                                  try {
-                                    // 只帶入最後一則 AI 回覆（最多 300 字）
-                                    const allMsgs = messagesQuery.data || [];
-                                    const lastAIMsg = [...allMsgs].reverse().find(m => m.role === 'assistant');
-                                    const lastAIContent = lastAIMsg ? String(lastAIMsg.content).substring(0, 300) : '';
-                                    const contextSummary = lastAIContent ? `助教上次說到：${lastAIContent}` : '';
-                                    const result = await createConversationMutation.mutateAsync({ chatStyle, contextSummary });
-                                    setLocation(`/chat/${result.conversationId}`);
-                                    conversationsQuery.refetch();
-                                    setTeachingMode('direct');
-                                    setHintLevel('none');
-                                    setSidebarOpen(false);
-                                    toast.success('已延續對話，AI 記住上次內容！');
-                                  } catch (err: any) {
-                                    const msg = err?.message || '建立對話失敗';
-                                    toast.error(msg, { duration: 5000 });
-                                  }
-                                }}
-                              >
-                                🔗 延續對話（扣 1 點）
-                              </Button>
                               <Button
                                 size="sm"
                                 className="h-7 text-xs bg-red-600 hover:bg-red-700 text-white"
