@@ -34,7 +34,7 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 
-type Message = { role: "user" | "assistant"; content: string };
+type Message = { role: "user" | "assistant"; content: string; image?: string };
 
 // 從 YouTube URL 取得 playlist ID 或 video ID
 function getYouTubePlaylistId(url: string): string | null {
@@ -654,9 +654,10 @@ function PlaylistPlayer({
   };
 
   // ---- 發送訊息 ----
-  const sendMessage = async (customMessage?: string) => {
+  const sendMessage = async (customMessage?: string, customImage?: string | null) => {
     const msg = (customMessage || message).trim();
-    if (!msg && !pastedImage) return;
+    const imageToUse = customImage !== undefined ? customImage : pastedImage;
+    if (!msg && !imageToUse) return;
     if (chatMutation.isPending) return;
 
     const userContent = msg || "[截圖]";
@@ -670,7 +671,8 @@ function PlaylistPlayer({
     setActiveSectionTitle(undefined);
     setActiveSectionContent(undefined);
 
-    const userMsg: Message = { role: "user", content: userContent };
+    const currentPastedImage = imageToUse || undefined;
+    const userMsg: Message = { role: "user", content: userContent, image: currentPastedImage };
     const currentMessages = [...messages, userMsg];
     setMessages(currentMessages);
 
@@ -679,7 +681,7 @@ function PlaylistPlayer({
         videoUrl: videoUrl || "https://www.youtube.com",
         videoTitle: playlist.title || "課程影片",
         message: userContent,
-        image: pastedImage || undefined,         // 貧圖模式
+        image: currentPastedImage,         // 圖片模式
         aiSummary: currentSectionId !== undefined ? undefined : (aiSummaryRaw || undefined), // 帶入提問框模式不傳 aiSummary
         transcriptText: currentSectionId !== undefined ? undefined : (transcriptText || undefined),
         sectionId: currentSectionId,
@@ -1048,11 +1050,14 @@ function PlaylistPlayer({
                 const lastAiMsg = [...messages].reverse().find(m => m.role === "assistant");
                 const lastTopic = lastAiMsg ? lastAiMsg.content.replace(/\n|\r/g, " ").trim().slice(0, 80) : "";
                 const topicSuffix = lastTopic ? `（針對剛才說明的內容：「${lastTopic}${lastTopic.length >= 80 ? "..." : ""}」）` : "";
+                // 找對話中最近一張圖片
+                const lastImgMsg = [...messages].reverse().find(m => m.role === 'user' && m.image);
+                const lastImg = lastImgMsg?.image || null;
                 return [
-                  { label: "來個小測驗", msg: `來個小測驗${topicSuffix}` },
-                  { label: "舉個實例",   msg: `舉個實例${topicSuffix}` },
-                  { label: "深入解釋",   msg: `深入解釋${topicSuffix}` },
-                  { label: "相關概念",   msg: `相關概念${topicSuffix}` },
+                  { label: "來個小測驗", msg: lastImg ? `請根據這張圖片的題目主題，出一題新的延伸選擇題讓我練習（不要出原題）` : `來個小測驗${topicSuffix}` },
+                  { label: "舉個實例",   msg: lastImg ? `請根據這張圖片的主題，舉一個具體的例子幫我理解` : `舉個實例${topicSuffix}` },
+                  { label: "深入解釋",   msg: lastImg ? `請根據這張圖片，深入解釋相關的知識內容` : `深入解釋${topicSuffix}` },
+                  { label: "相關概念",   msg: lastImg ? `請根據這張圖片的內容，說明相關的重要概念` : `相關概念${topicSuffix}` },
                 ].map(({ label, msg: quickMsg }) => (
                   <Button
                     key={label}
@@ -1060,7 +1065,10 @@ function PlaylistPlayer({
                     size="sm"
                     className="justify-center text-xs h-7 px-1"
                     disabled={chatMutation.isPending}
-                    onClick={() => sendMessage(quickMsg)}
+                    onClick={() => {
+                      // 直接將圖片傳入 sendMessage，不依賴非同步 state
+                      sendMessage(quickMsg, lastImg);
+                    }}
                   >
                     {chatMutation.isPending ? <Loader2 className="h-3 w-3 animate-spin" /> : label}
                   </Button>
@@ -1163,7 +1171,18 @@ function PlaylistPlayer({
                         {msg.role === "assistant" ? (
                           <MarkdownRenderer>{msg.content}</MarkdownRenderer>
                         ) : (
-                          <p className="text-sm whitespace-pre-wrap">{msg.content}</p>
+                          <div>
+                            {msg.image && (
+                              <img
+                                src={msg.image}
+                                alt="截圖"
+                                className="max-h-40 max-w-full rounded mb-2 object-contain cursor-pointer border border-blue-400"
+                                onClick={() => window.open(msg.image!, '_blank')}
+                                title="點擊放大查看"
+                              />
+                            )}
+                            {msg.content !== "[截圖]" && <p className="text-sm whitespace-pre-wrap">{msg.content}</p>}
+                          </div>
                         )}
                       </div>
                     </div>
