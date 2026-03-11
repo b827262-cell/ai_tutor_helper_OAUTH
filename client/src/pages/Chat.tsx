@@ -783,7 +783,7 @@ export default function Chat() {
   const createConversationMutation = trpc.conversation.create.useMutation({
     onSuccess: () => {
       // 顯示扣點 Toast 通知
-      toast.success('已扣 1 點，開啟新對話', { duration: 3000 });
+      toast.success('已扣 1 點，開啟新對話（可問 5 個問題）', { duration: 3000 });
       // 刷新點數顯示
       utils.credits.getBalance.invalidate();
     },

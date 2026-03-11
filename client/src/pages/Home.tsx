@@ -146,7 +146,7 @@ export default function Home() {
 
       // 沒有可繼續的對話，開新對話（扣 1 點）
       const newConv = await createConversationMutation.mutateAsync({ chatStyle: style });
-      toast.success(`已扣 1 點，開啟新對話（可對話 ${newConv.convLimit ?? 5} 則）`, { duration: 3000 });
+      toast.success(`已扣 1 點，開啟新對話（可問 5 個問題）`, { duration: 3000 });
       setLocation(`/chat/${newConv.conversationId}?style=${style}`);
       setStartingStyle(null);
     } catch (error) {
