@@ -2331,24 +2331,40 @@ export default function Chat() {
                            msg.id === messagesQuery.data[messagesQuery.data.length - 1]?.id &&
                            !detectChoiceQuestion(msg.content) && !isSmallTalkReply(msg.content) &&
                            messagesQuery.data.filter(m => m.role === 'user' && !String(m.content).startsWith('我選 (')).length < 5 && (() => {
-                            // 取得前一則 user 訊息的圖片附件
+                            // 往前搜尋整個對話，找最近一則有圖片的 user 訊息
                             const msgIdx = messagesQuery.data.findIndex(m => m.id === msg.id);
-                            const prevMsg = msgIdx > 0 ? messagesQuery.data[msgIdx - 1] : null;
-                            const prevImgs = (prevMsg?.attachments as Array<{fileId: number; fileUrl: string; fileName: string; mimeType: string}> | null)
-                              ?.filter(a => a.mimeType?.startsWith('image/')) ?? [];
-                            const hasImg = prevImgs.length > 0;
+                            let lastImgs: Array<{fileId: number; fileUrl: string; fileName: string; mimeType: string}> = [];
+                            for (let i = msgIdx - 1; i >= 0; i--) {
+                              const m = messagesQuery.data[i];
+                              if (m.role === 'user') {
+                                const imgs = (m.attachments as Array<{fileId: number; fileUrl: string; fileName: string; mimeType: string}> | null)
+                                  ?.filter(a => a.mimeType?.startsWith('image/')) ?? [];
+                                if (imgs.length > 0) { lastImgs = imgs; break; }
+                              }
+                            }
+                            const hasImg = lastImgs.length > 0;
+                            // 將最近圖片轉為 doSendMessage 可用的附件格式
+                            const lastImgAttachments = lastImgs.map(a => ({ fileId: a.fileId, fileUrl: a.fileUrl, fileName: a.fileName, mimeType: a.mimeType }));
                             return (
                               <div className="mt-2 flex flex-wrap items-center gap-2">
                                 {/* 詳細解說（-1點） */}
                                 <button
-                                  onClick={() => doSendMessage('請詳細解說剛才的內容', [], undefined, 1, '詳細解說服務')}
+                                  onClick={() => doSendMessage(
+                                    hasImg ? '請根據這張圖片，詳細解說相關的知識內容' : '請詳細解說剛才的內容',
+                                    hasImg ? lastImgAttachments : [],
+                                    undefined, 1, '詳細解說服務'
+                                  )}
                                   className="flex items-center gap-1 px-3 h-7 rounded-full bg-muted text-muted-foreground border border-border text-xs font-medium hover:bg-blue-50 hover:text-blue-600 hover:border-blue-300 dark:hover:bg-blue-950/30 dark:hover:text-blue-400 transition-all"
                                 >
                                   <span>📚</span><span>詳細解說</span>
                                 </button>
                                 {/* 舉個實例（-1點） */}
                                 <button
-                                  onClick={() => doSendMessage('能舉一個具體的例子幫我理解剛才說的內容嗎？', [], undefined, 1, '舉個實例服務')}
+                                  onClick={() => doSendMessage(
+                                    hasImg ? '請根據這張圖片的主題，舉一個具體的例子幫我理解' : '能舉一個具體的例子幫我理解剛才說的內容嗎？',
+                                    hasImg ? lastImgAttachments : [],
+                                    undefined, 1, '舉個實例服務'
+                                  )}
                                   className="flex items-center gap-1 px-3 h-7 rounded-full bg-muted text-muted-foreground border border-border text-xs font-medium hover:bg-green-50 hover:text-green-600 hover:border-green-300 dark:hover:bg-green-950/30 dark:hover:text-green-400 transition-all"
                                 >
                                   <span>📌</span><span>舉個實例</span>
@@ -2356,11 +2372,10 @@ export default function Chat() {
                                 {/* 來個測驗（-1點） */}
                                 <button
                                   onClick={() => {
-                                    // 不重新帶入圖片，改為純文字訊息讓 AI 根據對話脈絡出題
                                     const testMsg = hasImg
-                                      ? '請根據剛才那張圖片的題目主題，出一題新的延伸選擇題讓我練習（不要出原題）'
+                                      ? '請根據這張圖片的題目主題，出一題新的延伸選擇題讓我練習（不要出原題）'
                                       : '請出一題關於剛才這個主題的選擇題讓我練習';
-                                    doSendMessage(testMsg, [], undefined, 1, '來個測驗服務'); // 空陣列：不帶附件
+                                    doSendMessage(testMsg, hasImg ? lastImgAttachments : [], undefined, 1, '來個測驗服務');
                                   }}
                                   className="flex items-center gap-1 px-3 h-7 rounded-full bg-muted text-muted-foreground border border-border text-xs font-medium hover:bg-orange-50 hover:text-orange-600 hover:border-orange-300 dark:hover:bg-orange-950/30 dark:hover:text-orange-400 transition-all"
                                 >
