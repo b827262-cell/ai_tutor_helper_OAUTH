@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Brain, MessageSquare, HelpCircle, X, MessageCircle } from "lucide-react";
 import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
+import { emitDeductCredits } from "@/components/Navbar";
 import { toast } from "sonner";
 import { useState } from "react";
 import { MarkdownRenderer } from "@/components/MarkdownRenderer";
@@ -146,6 +147,7 @@ export default function Home() {
 
       // 沒有可繼續的對話，開新對話（扣 1 點）
       const newConv = await createConversationMutation.mutateAsync({ chatStyle: style });
+      emitDeductCredits(1); // 觸發金幣飛走動畫 + 即時更新點數
       toast.success(`已扣 1 點，開啟新對話（可問 5 個問題）`, { duration: 3000 });
       setLocation(`/chat/${newConv.conversationId}?style=${style}`);
       setStartingStyle(null);

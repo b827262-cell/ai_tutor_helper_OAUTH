@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { trpc } from "@/lib/trpc";
+import { emitDeductCredits } from "@/components/Navbar";
 import {
   Camera,
   ChevronRight,
@@ -745,12 +746,12 @@ export default function Chat() {
       retry: false,
     }
   );
-  // 當對話不存在或無權限時（例如已刪除），自動跳轉到 /chat
+  // 當對話不存在或無權限時（例如已刪除），自動跳轉到首頁
   useEffect(() => {
     if (conversationQuery.error && conversationId) {
       const msg = conversationQuery.error.message || '';
       if (msg.includes('Unauthorized') || msg.includes('not found') || msg.includes('Not Found')) {
-        setLocation('/chat');
+        setLocation('/');
       }
     }
   }, [conversationQuery.error, conversationId]);
@@ -784,8 +785,8 @@ export default function Chat() {
     onSuccess: () => {
       // 顯示扣點 Toast 通知
       toast.success('已扣 1 點，開啟新對話（可問 5 個問題）', { duration: 3000 });
-      // 刷新點數顯示
-      utils.credits.getBalance.invalidate();
+      // 觸發金幣飛走動畫 + 即時更新點數
+      emitDeductCredits(1);
     },
   });
   const [referencedPdfs, setReferencedPdfs] = useState<Array<{ id: number; title: string; category: string; pageNumber?: number }>>([]);
@@ -824,7 +825,7 @@ export default function Chat() {
       toast.success("對話已刪除");
       // 如果刪除的是當前對話，跳轉到首頁
       if (conversationToDelete === conversationId) {
-        setLocation("/chat");
+        setLocation("/");
       }
       setDeleteDialogOpen(false);
       setConversationToDelete(null);
