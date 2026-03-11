@@ -1075,7 +1075,7 @@ export default function Chat() {
     let activeConversationId = conversationId;
     if (!activeConversationId) {
       try {
-        const result = await createConversationMutation.mutateAsync({});
+        const result = await createConversationMutation.mutateAsync({ chatStyle: chatStyle || undefined });
         activeConversationId = result.conversationId;
         setLocation(`/chat/${activeConversationId}`);
         conversationsQuery.refetch();
@@ -1507,7 +1507,7 @@ export default function Chat() {
     // 如果沒有 conversationId，先自動建立對話再發送（避免競態條件）
     if (!conversationId) {
       try {
-        const result = await createConversationMutation.mutateAsync({});
+        const result = await createConversationMutation.mutateAsync({ chatStyle: chatStyle || undefined });
         setLocation(`/chat/${result.conversationId}`);
         conversationsQuery.refetch();
         // 等待路由更新後再發送
@@ -1821,8 +1821,8 @@ export default function Chat() {
                             })()}
                             <p className="text-sm font-medium whitespace-normal break-words">{conv.title || "未命名對話"}</p>
                             <div className="flex items-center gap-2 mt-0.5">
-                              <p className="text-xs text-muted-foreground">
-                                {new Date(conv.lastMessageAt).toLocaleDateString("zh-TW")}
+                              <p className="text-xs text-muted-foreground" title={`建立：${new Date(conv.createdAt).toLocaleString('zh-TW', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })}`}>
+                                {new Date(conv.lastMessageAt).toLocaleString('zh-TW', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })}
                               </p>
                               {(() => {
                                 const msgCount = batchUserMsgCountsQuery.data?.[conv.id] ?? 0;
