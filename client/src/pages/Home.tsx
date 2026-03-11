@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Brain, MessageSquare, HelpCircle, X, MessageCircle } from "lucide-react";
 import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
-import { emitDeductCredits } from "@/components/Navbar";
+import { emitDeductCredits } from "@/components/CoinAnimation";
 import { toast } from "sonner";
 import { useState } from "react";
 import { MarkdownRenderer } from "@/components/MarkdownRenderer";

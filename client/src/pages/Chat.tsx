@@ -23,7 +23,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { trpc } from "@/lib/trpc";
-import { emitDeductCredits } from "@/components/Navbar";
+import { emitDeductCredits } from "@/components/CoinAnimation";
 import {
   Camera,
   ChevronRight,

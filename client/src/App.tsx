@@ -95,6 +95,7 @@ import EssayManagement from "./pages/EssayManagement";
 import AdminAvatarPreview from "./pages/AdminAvatarPreview";
 import AdminApiKeys from "./pages/AdminApiKeys";
 import Navbar from "./components/Navbar";
+import { CoinAnimation } from "./components/CoinAnimation";
 import Notes from "./pages/Notes";
 import AuditoryHall from "./pages/AuditoryHall";
 import AdminAuditoryHall from "./pages/AdminAuditoryHall";
@@ -270,6 +271,8 @@ function AppContent() {
         open={showWelcomeModal}
         onClose={() => setShowWelcomeModal(false)}
       />
+      {/* 全域金幣飛走動畫，Portal 到 body，不受頁面切換影響 */}
+      <CoinAnimation />
       {isChatPage ? (
         <Router />
       ) : (
