@@ -1949,44 +1949,75 @@ export const auditoryHallRouter = router({
       // 用 AI 生成帶時間戳的結構化摘要（JSON 格式）
       let aiSummary = '';
       if (transcriptText.length > 100) {
-        // 從字幕中擷取代表性時間戳（每隔一段取一個）
-        const transcriptLines = transcriptText.split('\n').filter(l => l.trim());
-        // 最多取前 6000 字元的字幕供摘要用
-        const sampleText = transcriptLines.slice(0, 200).join('\n').slice(0, 6000);
-        const summaryResponse = await invokeLLM({
-          messages: [
-            {
-              role: 'system',
-              content: `你是一位專業的課程助教。請根據以下課程字幕（格式為 [HH:MM:SS] 文字），生成 4~8 個重點摘要段落。
-
-要求：
-1. 每個段落必須使用字幕中**真實存在**的時間戳（直接從字幕行中取得，不要捏造）
-2. 每個段落有一個簡短標題（10字以內）和一段說明（50字以內）
-3. 時間戳格式必須是 [HH:MM:SS]（例如 [00:01:14]）
-4. 回傳純 JSON，格式如下：
-{
-  "summaries": [
-    { "timestamp": "[00:01:14]", "title": "法律是社會規範一部分", "content": "法律是社會生活規範的一部分，與倫理道德、習慣共同構成社會規範。" },
-    ...
-  ]
-}
-5. 只回傳 JSON，不要有其他文字`,
-            },
-            { role: 'user', content: `課程字幕內容：\n${sampleText}` },
-          ],
-          response_format: { type: 'json_object' } as any,
+        // 使用均勻分布策略取全片代表性片段，確保摘要涵蓋完整影片
+        const allLines = transcriptText.split('\n').filter((l: string) => l.trim());
+        const allTsLines: { idx: number; ts: string; text: string }[] = [];
+        allLines.forEach((l: string, i: number) => {
+          const m = l.trim().match(/^\[(\d{2}:\d{2}:\d{2})\]\s*(.*)/);
+          if (m) allTsLines.push({ idx: i, ts: m[1], text: m[2] });
         });
-        const rawContent = summaryResponse?.choices?.[0]?.message?.content || '';
-        // 驗證是否為合法 JSON
-        try {
-          const parsed = JSON.parse(rawContent);
-          if (parsed?.summaries?.length) {
-            aiSummary = rawContent; // 儲存 JSON 字串
-          } else {
-            aiSummary = rawContent;
+        let aiSummaryGenerated = false;
+        if (allTsLines.length >= 3) {
+          // 均勻取 7 個時間點（從頭到尾）
+          const targetCount = Math.min(7, allTsLines.length);
+          const selectedPoints = Array.from({ length: targetCount }, (_, i) => {
+            const ratio = i / (targetCount - 1);
+            const idx = Math.round(ratio * (allTsLines.length - 1));
+            return allTsLines[Math.min(idx, allTsLines.length - 1)];
+          });
+          const segments = selectedPoints.map(pt => {
+            const contextLines = allLines.slice(pt.idx, pt.idx + 12);
+            return `[${pt.ts}] ${contextLines.join(' ').slice(0, 300)}`;
+          });
+          const segmentsText = segments.map((s, i) => `${i + 1}. ${s}`).join('\n\n');
+          const summaryResponse = await invokeLLM({
+            messages: [
+              {
+                role: 'system',
+                content: `你是一個專門輸出 JSON 的課程助教。你的回答必須是一個合法的 JSON 對象，不得包含任何 Markdown、標題、說明文字。直接輸出 JSON，不要加任何前置或後置內容。`,
+              },
+              {
+                role: 'user',
+                content: `以下是已經均勻分布在全片的 ${targetCount} 個字幕片段（包含影片開頭、中間各段、結尾），每個片段已有時間戳和對應內容：\n\n${segmentsText}\n\n任務：為上面每一個片段生成10字以內的標題和60字以內的說明。\n時間戳必須完全使用片段開頭的 [HH:MM:SS] 格式，不得修改。\n回傳格式：\n{"summaries":[{"timestamp":"[HH:MM:SS]","title":"標題","content":"說明"}]}\n只回傳 JSON，不要有其他文字。`,
+              },
+            ],
+          });
+          const rawContent = summaryResponse?.choices?.[0]?.message?.content?.trim() || '';
+          const jsonMatch = rawContent.match(/\{[\s\S]*\}/);
+          if (jsonMatch) {
+            try {
+              const parsed = JSON.parse(jsonMatch[0]);
+              if (parsed?.summaries?.length) {
+                // 強制時間戳為程式碼選定的值
+                parsed.summaries = parsed.summaries.map((s: any, i: number) => ({
+                  ...s,
+                  timestamp: `[${selectedPoints[i]?.ts || selectedPoints[selectedPoints.length - 1]?.ts}]`,
+                }));
+                aiSummary = JSON.stringify({ summaries: parsed.summaries });
+                aiSummaryGenerated = true;
+              }
+            } catch {}
           }
-        } catch {
-          aiSummary = rawContent; // 若解析失敗，儲存原始文字
+          if (!aiSummaryGenerated) {
+            // AI 失敗時用程式碼建立基本摘要
+            const fallback = selectedPoints.map(pt => ({
+              timestamp: `[${pt.ts}]`,
+              title: pt.text.slice(0, 10),
+              content: pt.text.slice(0, 60),
+            }));
+            aiSummary = JSON.stringify({ summaries: fallback });
+          }
+        } else {
+          // 字幕行數太少，直接取全文
+          const sampleText = allLines.join('\n').slice(0, 6000);
+          const summaryResponse = await invokeLLM({
+            messages: [
+              { role: 'system', content: '你是一位專業的課程助教。請根據以下課程字幕生成 3~5 個重點摘要段落，回傳純 JSON：{"summaries":[{"timestamp":"[HH:MM:SS]","title":"標題","content":"說明"}]}' },
+              { role: 'user', content: `課程字幕內容：\n${sampleText}` },
+            ],
+            response_format: { type: 'json_object' } as any,
+          });
+          aiSummary = summaryResponse?.choices?.[0]?.message?.content || '';
         }
       }
 

@@ -1155,7 +1155,7 @@ export default function AdminAuditoryHall() {
                   )}
                 </div>
                 <div className="border rounded-lg bg-muted/30 p-3 max-h-64 overflow-y-auto font-mono text-xs leading-relaxed space-y-0.5">
-                  {selectedPlaylist.transcript_text.split('\n').slice(0, 200).map((line, i) => (
+                  {selectedPlaylist.transcript_text.split('\n').map((line, i) => (
                     <div key={i} className="flex gap-2">
                       {line.startsWith('[') && (
                         <span className="text-primary/70 shrink-0 w-20">{line.match(/\[([^\]]+)\]/)?.[1] || ''}</span>
@@ -1163,9 +1163,7 @@ export default function AdminAuditoryHall() {
                       <span className="text-foreground/80">{line.replace(/^\[[^\]]+\]\s*/, '')}</span>
                     </div>
                   ))}
-                  {selectedPlaylist.transcript_text.split('\n').length > 200 && (
-                    <p className="text-muted-foreground text-center pt-2">… 共 {selectedPlaylist.transcript_text.split('\n').length} 行，只顯示前 200 行</p>
-                  )}
+
                 </div>
                 <div className="space-y-1">
                   <div className="flex items-center justify-between">
