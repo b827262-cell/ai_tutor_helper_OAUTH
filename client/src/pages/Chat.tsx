@@ -1528,10 +1528,11 @@ export default function Chat() {
     if (!conversationId) {
       try {
         const result = await createConversationMutation.mutateAsync({ chatStyle: chatStyle || undefined });
-        setLocation(`/chat/${result.conversationId}`);
+        const newConvId = result.conversationId;
+        setLocation(`/chat/${newConvId}`);
         conversationsQuery.refetch();
-        // 等待路由更新後再發送
-        setTimeout(() => handleSendMessage(customMessage), 300);
+        // 直接用新的 conversationId 發送，不用等待路由更新（避免競態條件造成重複建立對話）
+        doSendMessage(messageToSend.trim() || (selectedFiles.length > 0 ? "請幫我看看這張圖片" : ""), uploadedFiles, undefined, undefined, undefined, newConvId);
       } catch (error) {
         toast.error("建立對話失敗，請重試");
       }
@@ -1588,11 +1589,12 @@ export default function Chat() {
   };
 
   // 實際發送訊息的內部函數
-  const doSendMessage = async (content: string, attachments: Array<{fileId: number; fileUrl: string; fileName: string; mimeType: string}>, imageQuestionCount?: number, extraPointCost?: number, extraPointReason?: string) => {
+  const doSendMessage = async (content: string, attachments: Array<{fileId: number; fileUrl: string; fileName: string; mimeType: string}>, imageQuestionCount?: number, extraPointCost?: number, extraPointReason?: string, overrideConversationId?: number) => {
+    const activeConvId = overrideConversationId ?? conversationId;
     // 樂觀更新：立即顯示用戶訊息
     const optimisticUserMessage = {
       id: Date.now(), // 臨時 ID
-      conversationId,
+      conversationId: activeConvId,
       role: 'user' as const,
       content,
       createdAt: new Date(),
@@ -1608,7 +1610,7 @@ export default function Chat() {
 
     // 立即更新本地訊息列表
     utils.message.list.setData(
-      { conversationId },
+      { conversationId: activeConvId },
       (old) => old ? [...old, optimisticUserMessage] : [optimisticUserMessage]
     );
 
@@ -1625,7 +1627,7 @@ export default function Chat() {
     try {
       // 使用串流模式發送訊息
       await sendMessageWithStream({
-        conversationId,
+        conversationId: activeConvId,
         content,
         aiModel,
         teachingMode,
@@ -2469,14 +2471,11 @@ export default function Chat() {
                                 className="h-7 text-xs bg-blue-600 hover:bg-blue-700 text-white"
                                 onClick={async () => {
                                   try {
-                                    // 取得最後一輪對話（最後一則 user 訊息 + 最後一則 AI 訊息）
+                                    // 只帶入最後一則 AI 回覆（最多 300 字）
                                     const allMsgs = messagesQuery.data || [];
-                                    const lastUserMsg = [...allMsgs].reverse().find(m => m.role === 'user' && !String(m.content).startsWith('我選 ('));
                                     const lastAIMsg = [...allMsgs].reverse().find(m => m.role === 'assistant');
-                                    const contextParts: string[] = [];
-                                    if (lastUserMsg) contextParts.push(`學生問：${String(lastUserMsg.content).substring(0, 500)}`);
-                                    if (lastAIMsg) contextParts.push(`助教回答：${String(lastAIMsg.content).substring(0, 800)}`);
-                                    const contextSummary = contextParts.join('\n\n');
+                                    const lastAIContent = lastAIMsg ? String(lastAIMsg.content).substring(0, 300) : '';
+                                    const contextSummary = lastAIContent ? `助教上次說到：${lastAIContent}` : '';
                                     const result = await createConversationMutation.mutateAsync({ chatStyle, contextSummary });
                                     setLocation(`/chat/${result.conversationId}`);
                                     conversationsQuery.refetch();
