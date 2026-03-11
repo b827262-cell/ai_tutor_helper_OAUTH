@@ -1896,17 +1896,7 @@ export default function Chat() {
                             >
                               <Edit2 className="w-4 h-4 text-blue-600" />
                             </Button>
-                            {user?.role === "admin" && (
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                className="h-8 w-8 hover:bg-green-500/10"
-                                onClick={(e) => handleExportPdf(conv.id, e)}
-                                title="匯出 PDF"
-                              >
-                                <Download className="w-4 h-4 text-green-600" />
-                              </Button>
-                            )}
+
                             <Button
                               variant="ghost"
                               size="icon"
