@@ -1,0 +1,19 @@
+{
+  "query": "\n-- 先查詢有問題的快取記錄\nSELECT id, question, answer, hit_count, created_at \nFROM qa_cache \nWHERE answer LIKE '%韓文%' \n   OR answer LIKE '%語言服務%' \n   OR answer LIKE '%服務範圍%'\n   OR answer LIKE '%英文領域%'\n   OR answer LIKE '%語言學習的服務範圍%'\nLIMIT 20;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute \n-- 先查詢有問題的快取記錄\nSELECT id, question, answer, hit_count, created_at \nFROM qa_cache \nWHERE answer LIKE '%韓文%' \n   OR answer LIKE '%語言服務%' \n   OR answer LIKE '%服務範圍%'\n   OR answer LIKE '%英文領域%'\n   OR answer LIKE '%語言學習的服務範圍%'\nLIMIT 20;\n",
+  "rows": [],
+  "messages": [
+    "1140015\t車廂",
+    "Car 車両",
+    "번째 칸",
+    "（請給出答案 + 一句關鍵說明）\t同學，這個問題問得好！",
+    "圖片裡「車廂」的韓文是 **칸 (kan)**。",
+    "**關鍵說明：**",
+    "*   「칸」在韓文中就是指「車廂」、「隔間」或「空間」。",
+    "*   圖片中的「번째 칸」則是指「第幾節車廂」，其中「번째」是序數詞的詞尾，表示「第...」。所以，單獨的「車廂」就是「칸」。",
+    "這種多國語言的標示在考試中也可能出現喔，主要是考你對不同語言詞彙的理解，特別是跟生活息息相關的常用詞。\t0\t2026-03-10 03:38:25"
+  ],
+  "stdout": "id\tquestion\tanswer\thit_count\tcreated_at\n1140015\t車廂\nCar 車両\n번째 칸\n\n（請給出答案 + 一句關鍵說明）\t同學，這個問題問得好！\n\n圖片裡「車廂」的韓文是 **칸 (kan)**。\n\n**關鍵說明：**\n\n*   「칸」在韓文中就是指「車廂」、「隔間」或「空間」。\n*   圖片中的「번째 칸」則是指「第幾節車廂」，其中「번째」是序數詞的詞尾，表示「第...」。所以，單獨的「車廂」就是「칸」。\n\n這種多國語言的標示在考試中也可能出現喔，主要是考你對不同語言詞彙的理解，特別是跟生活息息相關的常用詞。\t0\t2026-03-10 03:38:25\n",
+  "stderr": "",
+  "execution_time_ms": 1627
+}

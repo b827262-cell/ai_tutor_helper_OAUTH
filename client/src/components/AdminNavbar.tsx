@@ -76,7 +76,7 @@ export function AdminNavbar() {
 
   return (
     <>
-    <nav ref={navRef} className="border-b bg-card sticky top-16 z-40">
+    <nav ref={navRef} className="border-b bg-card sticky top-0 z-40">
       <div className="container mx-auto px-4 py-2 flex flex-wrap gap-1.5">
         {filteredNavItems.map((item) => {
           const isActive = location === item.path || (item.path !== "/admin" && location.startsWith(item.path));

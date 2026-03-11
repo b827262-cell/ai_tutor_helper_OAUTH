@@ -1,0 +1,9 @@
+{
+  "query": "\nSELECT id, question, SUBSTRING(answer, 1, 200) as answer_preview, hit_count, created_at \nFROM qa_cache \nWHERE answer LIKE '%超出我的服務範圍%' \n   OR answer LIKE '%語言的學習問題超出%'\n   OR answer LIKE '%我將語言學習的服務範圍%'\n   OR answer LIKE '%限定在英文領域%'\nLIMIT 20;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute \nSELECT id, question, SUBSTRING(answer, 1, 200) as answer_preview, hit_count, created_at \nFROM qa_cache \nWHERE answer LIKE '%超出我的服務範圍%' \n   OR answer LIKE '%語言的學習問題超出%'\n   OR answer LIKE '%我將語言學習的服務範圍%'\n   OR answer LIKE '%限定在英文領域%'\nLIMIT 20;\n",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1593
+}

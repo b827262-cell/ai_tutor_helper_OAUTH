@@ -1,0 +1,31 @@
+{
+  "query": "\nSELECT id, question, SUBSTRING(answer, 1, 300) as answer_preview, hit_count, created_at \nFROM qa_cache \nWHERE question LIKE '%韓%'\n   OR question LIKE '%한%'\n   OR question LIKE '%korean%'\n   OR answer LIKE '%我只能回答與學習相關%'\nORDER BY created_at DESC\nLIMIT 20;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute \nSELECT id, question, SUBSTRING(answer, 1, 300) as answer_preview, hit_count, created_at \nFROM qa_cache \nWHERE question LIKE '%韓%'\n   OR question LIKE '%한%'\n   OR question LIKE '%korean%'\n   OR answer LIKE '%我只能回答與學習相關%'\nORDER BY created_at DESC\nLIMIT 20;\n",
+  "rows": [
+    {
+      "id": "180047",
+      "question": "以法律角度來評析車禍事件",
+      "answer_preview": "抱歉，我只能回答與學習相關的問題。",
+      "hit_count": "0",
+      "created_at": "2026-02-26 09:28:49"
+    },
+    {
+      "id": "180046",
+      "question": "如果我遇到車禍要怎麼辦?",
+      "answer_preview": "抱歉，我只能回答與學習相關的問題。",
+      "hit_count": "0",
+      "created_at": "2026-02-26 09:28:22"
+    },
+    {
+      "id": "180030",
+      "question": "張學友跟劉德華誰唱歌好聽",
+      "answer_preview": "抱歉，我只能回答與學習相關的問題。",
+      "hit_count": "0",
+      "created_at": "2026-02-26 09:15:09"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tquestion\tanswer_preview\thit_count\tcreated_at\n180047\t以法律角度來評析車禍事件\t抱歉，我只能回答與學習相關的問題。\t0\t2026-02-26 09:28:49\n180046\t如果我遇到車禍要怎麼辦?\t抱歉，我只能回答與學習相關的問題。\t0\t2026-02-26 09:28:22\n180030\t張學友跟劉德華誰唱歌好聽\t抱歉，我只能回答與學習相關的問題。\t0\t2026-02-26 09:15:09\n",
+  "stderr": "",
+  "execution_time_ms": 1545
+}

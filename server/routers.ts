@@ -1433,8 +1433,11 @@ ${isAdmin ? '4. 管理員可詢問任何話題，不受學習相關限制。' : 
             let cacheHit: { answer: string; similarity: number; cacheId: number; hitCount: number } | null = null;
             let usedCache = false;
             
+            // ===== 快取全局開關（暫停中）=====
+            const CACHE_ENABLED = false; // 設為 true 可重新啟用快取
+            
             // 判斷是否有圖片附件（決定是否使用快取）
-            const hasImageAttachmentsForCache = imageAttachments.length > 0;
+            const hasImageAttachmentsForCache = CACHE_ENABLED && imageAttachments.length > 0;
             
             if (!hasImageAttachmentsForCache) {
               console.log('[QA Cache] 純文字問題，跳過快取搜尋，直接讓 AI 回答');
@@ -1807,7 +1810,7 @@ ${isAdmin ? '4. 管理員可詢問任何話題，不受學習相關限制。' : 
         console.log('[Cache Check] has error:', aiResponse?.includes('生成回應時發生錯誤'));
         console.log('[Cache Check] condition result:', !usedCache && hasImageAttachmentsForCache && aiResponse && !aiResponse.includes('生成回應時發生錯誤'));
         // 只有圖片問題才儲存快取（純文字問題不儲存，避免答非所問）
-        if (!usedCache && hasImageAttachmentsForCache && aiResponse && !aiResponse.includes('生成回應時發生錯誤')) {
+        if (CACHE_ENABLED && !usedCache && hasImageAttachmentsForCache && aiResponse && !aiResponse.includes('生成回應時發生錯誤')) {
           try {
             fs.appendFileSync('/tmp/qa-cache-debug.log', `[${new Date().toISOString()}] [QA Cache] 準備保存到快取...\n`);
             console.log(`[QA Cache] 準備保存到快取...`);
