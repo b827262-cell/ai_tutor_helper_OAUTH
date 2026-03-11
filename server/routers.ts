@@ -400,18 +400,17 @@ ${cleanedSummary}`,
         const dbConn = await (await import("./db")).getDb();
         if (!dbConn) return null;
         const { conversations: convsTable, messages: messagesTable } = await import("../drizzle/schema");
-        // 查詢相同風格且有訊息的對話（最新的前 10 筆）
+        // 查詢相同風格的對話（包含空對話），最新的前 10 筆
         const convs = await dbConn
           .select()
           .from(convsTable)
           .where(
             drizzleAnd(
               drizzleEq(convsTable.userId, ctx.user.id),
-              drizzleEq(convsTable.chatStyle, input.style),
-              drizzleGt(convsTable.messageCount, 0)
+              drizzleEq(convsTable.chatStyle, input.style)
             )
           )
-          .orderBy(drizzleDesc(convsTable.lastMessageAt))
+          .orderBy(drizzleDesc(convsTable.createdAt))
           .limit(10);
         // 找第一個未滿 5 題的對話
         for (const conv of convs) {
