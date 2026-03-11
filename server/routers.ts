@@ -369,6 +369,52 @@ export const appRouter = router({
       return { ...conv, userMsgCount };
     }),
 
+    // 查詢指定風格且未滿 5 題的最新對話（首頁點助教時使用）
+    getActiveByStyle: protectedProcedure
+      .input(z.object({ style: z.string() }))
+      .query(async ({ ctx, input }) => {
+        const MAX_USER_MSGS = 5;
+        const { sql: drizzleSql, notLike, and: drizzleAnd, eq: drizzleEq, desc: drizzleDesc, gt: drizzleGt } = await import("drizzle-orm");
+        const dbConn = await (await import("./db")).getDb();
+        if (!dbConn) return null;
+        const { conversations: convsTable, messages: messagesTable } = await import("../drizzle/schema");
+        // 查詢相同風格且有訊息的對話（最新的前 10 筆）
+        const convs = await dbConn
+          .select()
+          .from(convsTable)
+          .where(
+            drizzleAnd(
+              drizzleEq(convsTable.userId, ctx.user.id),
+              drizzleEq(convsTable.chatStyle, input.style),
+              drizzleGt(convsTable.messageCount, 0)
+            )
+          )
+          .orderBy(drizzleDesc(convsTable.lastMessageAt))
+          .limit(10);
+        // 找第一個未滿 5 題的對話
+        for (const conv of convs) {
+          const countResult = await dbConn
+            .select({ count: drizzleSql<number>`count(*)` })
+            .from(messagesTable)
+            .where(
+              drizzleAnd(
+                drizzleEq(messagesTable.conversationId, conv.id),
+                drizzleEq(messagesTable.role, 'user'),
+                notLike(messagesTable.content, '我選 (%'),
+                notLike(messagesTable.content, '[A]%'),
+                notLike(messagesTable.content, '[B]%'),
+                notLike(messagesTable.content, '[C]%'),
+                notLike(messagesTable.content, '[D]%'),
+              )
+            );
+          const userMsgCount = Number(countResult[0]?.count ?? 0);
+          if (userMsgCount < MAX_USER_MSGS) {
+            return { ...conv, userMsgCount };
+          }
+        }
+        return null;
+      }),
+
     // 取得最近對話的用戶訊息數（用於判斷是否已問滿 5 個問題）
     getLastActiveUserMsgCount: protectedProcedure.query(async ({ ctx }) => {
       return db.getLastActiveConversationUserMsgCount(ctx.user.id);
@@ -1248,15 +1294,12 @@ ${isAdmin ? '4. 管理員可詢問任何話題，不受學習相關限制。' : 
   * 第一行：「正確答案是 (X)」
   * 第二行：「關鍵說明：[一句話說明核心概念或判斷依據]」
   * **就這樣，不要再多說了！**
-- **【出選擇題時的格式】**：當你主動出選擇題讓學生作答時（例如學生說「來個測驗」「出一題練習」「出選擇題」等）：
+- **《出選擇題時的格式》**：當你主動出選擇題讓學生作答時（例如學生說「來個測驗」「出一題練習」「出選擇題」等）：
   * 必須在題目最後一行加上：「請於下方選項作答」
   * 這句話是觸發選項按鈕顯示的關鍵，絕對不能省略！
-  * 範例：「...以下哪個選項正確？
-    (A) ...
-    (B) ...
-    (C) ...
-    (D) ...
-    請於下方選項作答」
+  * 「請於下方選項作答」必須是回覆的最後一行，不能在它後面再加任何話（如「試試看這題！」「選好了告訴我答案囉！」等），這些額外話語會導致選項按鈕無法顯示！
+  * 正確格式範例：題目：... (A)... (B)... (C)... (D)... 請於下方選項作答
+  * 錯誤格式（不能這樣做）：在「請於下方選項作答」後面再加「同學，試試看這題！」或「選好了告訴我答案囉！」等話語
 - **【預設格式】計算題**：先給出答案數字，再用一句話說明計算關鍵，不要展開完整計算過程
 - **【預設格式】申論/解釋題**：給出 1-2 句核心定義或要點，不要展開
 - **學生追問才展開**：學生說「為什麼」、「請解釋」、「詳細說明」、「如何計算」時，才給完整解析

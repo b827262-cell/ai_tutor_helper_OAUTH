@@ -125,14 +125,9 @@ export default function Home() {
   const [startingStyle, setStartingStyle] = useState<ChatStyle | null>(null);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
 
-  // 查詢最後一筆有訊息的對話
-  const lastActiveQuery = trpc.conversation.getLastActive.useQuery(
-    undefined,
-    { enabled: !!user }
-  );
   const utils = trpc.useUtils();
 
-  // 點選助教卡片 → 有未完成對話（相同風格且額度未用完）則繼續，否則開新對話
+  // 點選助教卡片 → 查詢相同風格且未滿 5 題的對話，有則繼續，沒有則開新對話
   const handleSelectTutor = async (style: ChatStyle) => {
     setSelectedStyle(style);
     setStartingStyle(style);
@@ -140,16 +135,11 @@ export default function Home() {
       // 先更新 profile 記住選擇（背景執行，不需等待）
       updateProfileMutation.mutate({ chatStyle: style });
 
-      // 檢查最後一筆有訊息的對話是否可繼續（相同風格 + 額度未用完）
-      const lastActive = lastActiveQuery.data;
-      const MAX_USER_MSGS = 5;
-      if (
-        lastActive &&
-        (lastActive as any).chatStyle === style &&
-        ((lastActive as any).userMsgCount ?? MAX_USER_MSGS) < MAX_USER_MSGS
-      ) {
+      // 即時查詢相同風格且未滿 5 題的對話
+      const activeConv = await utils.conversation.getActiveByStyle.fetch({ style });
+      if (activeConv) {
         // 繼續舊對話，不扣點
-        setLocation(`/chat/${lastActive.id}?style=${style}`);
+        setLocation(`/chat/${activeConv.id}?style=${style}`);
         setStartingStyle(null);
         return;
       }
