@@ -877,10 +877,20 @@ export default function Chat() {
   // 進入 /chat 路由時，不自動建立新對話，改為顯示歷史對話列表
   // 用戶可從歷史列表選擇繼續，或點「開新對話」按鈕
 
-  // 當 conversationId 變化時，自動聚焦輸入框
+  // 當 conversationId 變化時，同步更新 chatStyle（確保切換歷史對話時頭像跟著更新）
+  useEffect(() => {
+    if (conversationId && conversationQuery.data) {
+      const convStyle = (conversationQuery.data as any).chatStyle;
+      if (convStyle) {
+        setChatStyle(convStyle as ChatStyle);
+      }
+    }
+  }, [conversationId, conversationQuery.data]);
+
+  // 當 conversationId 變化時，自動聰焦輸入框
   useEffect(() => {
     if (conversationId) {
-      // 等待路由更新後自動聚焦輸入框
+      // 等待路由更新後自動聰焦輸入框
       setTimeout(() => {
         textareaRef.current?.focus();
       }, 100);
