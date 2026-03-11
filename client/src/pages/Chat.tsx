@@ -1404,19 +1404,17 @@ export default function Chat() {
               if (data === "[DONE]") {
               // 清空選擇題已選項目（新訊息到來後重置）
               setSelectedChoices([]);
-              // 如果 accumulatedMessage 為空，表示 AI 沒有回覆內容
-              // 後端應已儲存預設回覆，直接 refetch 就能顯示
-              // 先重新獲取訊息列表，等待完成後再清空 streamingMessage
-              // 這樣可以避免畫面閃綹（字消失再出現）
-              await messagesQuery.refetch();
+              // 立即關閉串流狀態，讓快捷按鈕立刻顯示
+              // streamingMessage 暂不清空，避免畫面閃綹
+              setIsStreaming(false);
+              // 清空知識庫來源
+              setKnowledgeSources([]);
+              // 背景執行 refetch，完成後再清空 streamingMessage
+              messagesQuery.refetch().then(() => {
+                setStreamingMessage("");
+              });
               conversationsQuery.refetch();
               usageStatsQuery.refetch();
-              
-              // 等待 refetch 完成後再清空狀態
-              setIsStreaming(false);
-              setStreamingMessage("");
-              // 清空知識庫來源（下次對話時重新計算）
-              setKnowledgeSources([]);
               return;
             }
 
@@ -2381,8 +2379,8 @@ export default function Chat() {
                       </div>
                     ))}
                     
-                    {/* 串流訊息顯示 */}
-                    {isStreaming && streamingMessage && (
+                    {/* 串流訊息顯示（串流中，或串流剛結束但 refetch 尚未完成） */}
+                    {streamingMessage && (
                       <div className="flex justify-start gap-2">
                         <div className="flex-shrink-0 flex flex-col items-center gap-0.5 mb-1">
                           <div className="relative">
@@ -2402,8 +2400,8 @@ export default function Chat() {
                               </div>
                             </div>
                             <MarkdownWithMath>{streamingMessage}</MarkdownWithMath>
-                            {/* 打字機游標 */}
-                            <span className="inline-block w-2 h-4 bg-primary animate-pulse ml-1" />
+                            {/* 串流中顯示打字機游標；串流結束後不顯示 */}
+                            {isStreaming && <span className="inline-block w-2 h-4 bg-primary animate-pulse ml-1" />}
                             
                             {/* RAG 來源顯示（六法法條/考題/知識庫） */}
                             {knowledgeSources.length > 0 && (
@@ -2422,6 +2420,30 @@ export default function Chat() {
                               </div>
                             )}
                           </Card>
+                          {/* 串流結束後立即顯示快捷按鈕（refetch 尚未完成時用 streamingMessage 内容） */}
+                          {!isStreaming && !detectChoiceQuestion(streamingMessage) && !isSmallTalkReply(streamingMessage) &&
+                           messagesQuery.data && messagesQuery.data.filter(m => m.role === 'user' && !String(m.content).startsWith('我選 (')).length < 5 && (
+                            <div className="mt-2 flex flex-wrap items-center gap-2">
+                              <button
+                                onClick={() => doSendMessage('請詳細解說剛才的內容', [], undefined, 1, '詳細解說服務')}
+                                className="flex items-center gap-1 px-3 h-7 rounded-full bg-muted text-muted-foreground border border-border text-xs font-medium hover:bg-blue-50 hover:text-blue-600 hover:border-blue-300 transition-all"
+                              >
+                                <span>📚</span><span>詳細解說</span>
+                              </button>
+                              <button
+                                onClick={() => doSendMessage('能舉一個具體的例子幫我理解剛才說的內容嗎？', [], undefined, 1, '舉個實例服務')}
+                                className="flex items-center gap-1 px-3 h-7 rounded-full bg-muted text-muted-foreground border border-border text-xs font-medium hover:bg-green-50 hover:text-green-600 hover:border-green-300 transition-all"
+                              >
+                                <span>📌</span><span>舉個實例</span>
+                              </button>
+                              <button
+                                onClick={() => doSendMessage('請出一題關於剛才這個主題的選擇題讓我練習', [], undefined, 1, '來個測驗服務')}
+                                className="flex items-center gap-1 px-3 h-7 rounded-full bg-muted text-muted-foreground border border-border text-xs font-medium hover:bg-orange-50 hover:text-orange-600 hover:border-orange-300 transition-all"
+                              >
+                                <span>📝</span><span>來個測驗</span>
+                              </button>
+                            </div>
+                          )}
                         </div>
                       </div>
                     )}
