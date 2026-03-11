@@ -2792,6 +2792,7 @@ export default function Chat() {
         
         {/* 輸入區域（固定在底部，沒有對話時隱藏） */}
         {conversationId && <div className="flex-shrink-0 border-t border-border p-4 bg-background z-30" style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom))' }}>
+          <div className="max-w-4xl mx-auto">
           {/* 圖片上傳提示（有圖片時顯示） */}
           {selectedFiles.some(f => f.type.startsWith('image/')) && (
             <div className="mb-2 flex items-start gap-1.5 px-2 py-1.5 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-700">
@@ -3004,6 +3005,7 @@ export default function Chat() {
               </div>
             );
           })()}
+          </div>
         </div>}
       </div>
 
