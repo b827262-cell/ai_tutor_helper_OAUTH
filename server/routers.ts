@@ -294,31 +294,32 @@ export const appRouter = router({
           }
         }
 
+        // 驗證 chatStyle 是否合法（防止非法 enum 導致資料庫錯誤）
+        const validChatStyles = ['teacher','coach','classmate','senior_brother','senior_sister','brother_kind','brother_strict','brother_funny','sister_kind','sister_strict','sister_funny'];
+        const rawChatStyle = input.chatStyle || ctx.user.chatStyle || 'brother_kind';
+        const safeChatStyle = validChatStyles.includes(rawChatStyle) ? rawChatStyle : 'brother_kind';
+
         const conversationId = await db.createConversation({
           userId: ctx.user.id,
           subject: input.subject,
           title: "", // 預設為空，後續 AI 自動生成標題
-          chatStyle: input.chatStyle || ctx.user.chatStyle || 'brother_kind',
+          chatStyle: safeChatStyle,
         });
 
-        // 如果有 contextSummary，將它儲存為第一則 system 訊息（延續對話用）
+        // 如果有 contextSummary，將它儲存到 conversations.summary 欄位（延續對話用）
+        // 注意：messages 表格的 role enum 只允許 'user'/'assistant'，不支援 'system'
         if (input.contextSummary) {
-          const { messages: messagesTable } = await import('../drizzle/schema');
+          const { conversations: conversationsTable } = await import('../drizzle/schema');
           const dbConn = await (await import('./db')).getDb();
           if (dbConn) {
-            // 移除末尾的時間戳記（格式：,Wed Mar 11 2026...）並截斷至 1500 字
+            // 移除末尾的時間戳記並截斷至 2000 字
             const cleanedSummary = input.contextSummary
               .replace(/,\s*(Mon|Tue|Wed|Thu|Fri|Sat|Sun)\s+\w+\s+\d+\s+\d{4}.*$/s, '')
               .trim()
-              .substring(0, 1500);
-            await dbConn.insert(messagesTable).values({
-              conversationId,
-              role: 'system',
-              content: `[延續對話摘要] 上一段對話的最後內容如下，請記住這個脈絡繼續協助學生：
-
-${cleanedSummary}`,
-              createdAt: new Date(),
-            });
+              .substring(0, 2000);
+            await dbConn.update(conversationsTable)
+              .set({ summary: `[延續對話摘要] 上一段對話的最後內容如下，請記住這個脈絡繼續協助學生：\n\n${cleanedSummary}` })
+              .where(eq(conversationsTable.id, conversationId));
           }
         }
 
@@ -1394,7 +1395,14 @@ ${isAdmin ? '4. 管理員可詢問任何話題，不受學習相關限制。' : 
               },
             ];
             
-            // 移除重複的 system 訊息，teacherContext 將在後面作為 user 訊息添加
+            // 如果對話有延續對話摘要（conversation.summary 存有延續對話資訊），注入為 system 訊息
+            if (conversation.summary && conversation.summary.startsWith('[延續對話摘要]')) {
+              messages.push({
+                role: "system" as const,
+                content: conversation.summary,
+              });
+              console.log(`[延續對話] 已注入對話摘要，長度: ${conversation.summary.length}`);
+            }
             
             // 如果有知識庫搜尋結果，添加為獨立的 system 訊息
             if (knowledgeBaseContext) {

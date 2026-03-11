@@ -788,6 +788,13 @@ export default function Chat() {
       // 觸發金幣飛走動畫 + 即時更新點數
       emitDeductCredits(1);
     },
+    onError: (error) => {
+      if (error.message.includes('Unauthorized') || error.message.includes('Please login') || error.message.includes('UNAUTHORIZED')) {
+        toast.error('登入已過期，請重新整理頁面後再試', { duration: 6000 });
+      } else {
+        toast.error('建立對話失敗：' + error.message, { duration: 5000 });
+      }
+    },
   });
   const [referencedPdfs, setReferencedPdfs] = useState<Array<{ id: number; title: string; category: string; pageNumber?: number }>>([]);
   
@@ -2477,8 +2484,9 @@ export default function Chat() {
                                     setHintLevel('none');
                                     setSidebarOpen(false);
                                     toast.success('已延續對話，AI 記住上次內容！');
-                                  } catch {
-                                    toast.error('建立對話失敗');
+                                  } catch (err: any) {
+                                    const msg = err?.message || '建立對話失敗';
+                                    toast.error(msg, { duration: 5000 });
                                   }
                                 }}
                               >
@@ -2495,8 +2503,9 @@ export default function Chat() {
                                     setTeachingMode('direct');
                                     setHintLevel('none');
                                     setSidebarOpen(false);
-                                  } catch {
-                                    toast.error('建立對話失敗');
+                                  } catch (err: any) {
+                                    const msg = err?.message || '建立對話失敗';
+                                    toast.error(msg, { duration: 5000 });
                                   }
                                 }}
                               >
