@@ -2170,9 +2170,13 @@ export default function Chat() {
                           <Card
                             className={`overflow-hidden ${
                               msg.role === "user"
-                                ? "bg-primary text-primary-foreground"
-                                : "bg-muted"
-                            }`} style={{padding: '16px 20px 20px 20px', borderRadius: '19px'}}
+                                ? "text-white"
+                                : "text-black"
+                            }`} style={{
+                              padding: '16px 20px 20px 20px',
+                              borderRadius: '19px',
+                              backgroundColor: msg.role === "user" ? '#5a7daa' : '#e8e9eb',
+                            }}
                           >
                             <div className="flex items-start gap-2 mb-2">
                               {msg.role === "assistant" && (
@@ -2213,7 +2217,7 @@ export default function Chat() {
                                     </div>
                                     <div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground">
                                       <FileText className="w-3 h-3" />
-                                      <span>{att.fileName}</span>
+                                      <span style={{color: msg.role === 'user' ? '#d6d6d6' : '#555555'}}>{att.fileName}</span>
                                     </div>
                                   </div>
                                 ) : (
