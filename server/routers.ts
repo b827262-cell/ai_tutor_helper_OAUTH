@@ -1395,13 +1395,12 @@ ${isAdmin ? '4. 管理員可詢問任何話題，不受學習相關限制。' : 
               },
             ];
             
-            // 如果對話有延續對話摘要（conversation.summary 存有延續對話資訊），注入為 system 訊息
+            // 如果對話有延續對話摘要，直接附加到 systemPrompt（避免多個 system 訊息被 LLM 忽略）
             if (conversation.summary && conversation.summary.startsWith('[延續對話摘要]')) {
-              messages.push({
-                role: "system" as const,
-                content: conversation.summary,
-              });
-              console.log(`[延續對話] 已注入對話摘要，長度: ${conversation.summary.length}`);
+              // 從 summary 中提取實際內容（去掉前綴標記）
+              const summaryContent = conversation.summary.replace('[延續對話摘要] 上一段對話的最後內容如下，請記住這個脈絡繼續協助學生：\n\n', '');
+              messages[0].content += `\n\n---\n【延續上次對話】上一段對話中，你最後說到：\n${summaryContent}\n請記住這個脈絡，自然地繼續協助學生，不需要特別說明這是延續對話。`;
+              console.log(`[延續對話] 已注入對話摘要到 systemPrompt，長度: ${summaryContent.length}`);
             }
             
             // 如果有知識庫搜尋結果，添加為獨立的 system 訊息
