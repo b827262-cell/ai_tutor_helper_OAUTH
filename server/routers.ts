@@ -306,12 +306,17 @@ export const appRouter = router({
           const { messages: messagesTable } = await import('../drizzle/schema');
           const dbConn = await (await import('./db')).getDb();
           if (dbConn) {
+            // 移除末尾的時間戳記（格式：,Wed Mar 11 2026...）並截斷至 1500 字
+            const cleanedSummary = input.contextSummary
+              .replace(/,\s*(Mon|Tue|Wed|Thu|Fri|Sat|Sun)\s+\w+\s+\d+\s+\d{4}.*$/s, '')
+              .trim()
+              .substring(0, 1500);
             await dbConn.insert(messagesTable).values({
               conversationId,
               role: 'system',
               content: `[延續對話摘要] 上一段對話的最後內容如下，請記住這個脈絡繼續協助學生：
 
-${input.contextSummary}`,
+${cleanedSummary}`,
               createdAt: new Date(),
             });
           }
