@@ -59,6 +59,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { useLocation, useRoute } from "wouter";
 import { MarkdownWithMath } from "@/components/MarkdownWithMath";
+import { ChoiceMessageRenderer } from "@/components/ChoiceMessageRenderer";
 import { ImageEditModal } from "@/components/ImageEditModal";
 import { toast } from "sonner";
 import { getLoginUrl } from "@/const";
@@ -76,9 +77,21 @@ import {
 
 // 偵測 AI 訊息是否包含選擇題（A/B/C/D 選項）
 function detectChoiceQuestion(content: string): boolean {
-  // 唯一觸發條件：AI 回覆末尾明確包含「請於下方選項作答」
-  // 這樣可以完全避免誤判解析回覆為選擇題
-  return /請於下方選項作答/.test(content);
+  // 方案一：明確觸發詞（對話中包含「請於下方選項作答」）
+  if (/請於下方選項作答/.test(content)) return true;
+
+  // 方案二：模糊匹配——包含 (A)/(B)/(C)/(D) 四個選項格式（不論 AI 最後說了什麼）
+  const hasABCD = /[\(（]A[\)）]/.test(content) &&
+                  /[\(（]B[\)）]/.test(content) &&
+                  /[\(（]C[\)）]/.test(content) &&
+                  /[\(（]D[\)）]/.test(content);
+  if (!hasABCD) return false;
+
+  // 排除解析回覆：如果包含「正確答案是」、「答對了」、「答錯了」等就是解析回覆
+  const isAnalysis = /正確答案是|答對了|✅|答錯了|❌|關鍵說明：|這個選項是|這項選擇|選項分析|選項說明|選項解析|分析各選項|這選是對的|這選是錯的/.test(content);
+  if (isAnalysis) return false;
+
+  return true;
 }
 
 // 偵測是否為複選題（訊息中含有「複選」、「多選」、「選出所有」等關鍵字）
@@ -640,6 +653,10 @@ export default function Chat() {
   const [knowledgeSources, setKnowledgeSources] = useState<string[]>([]); // RAG 來源標籤（六法法條/考題/知識庫）
   const [isUserAtBottom, setIsUserAtBottom] = useState(true); // 用戶是否在底部
   const [selectedChoices, setSelectedChoices] = useState<string[]>([]); // 選擇題已選項目
+  // 已作答的 AI 訊息 ID（用於鎖住泡泡內的選項按鈕）
+  const [answeredMsgIds, setAnsweredMsgIds] = useState<Set<number>>(new Set());
+  // 已選的選項（msgId -> optionKey）
+  const [msgSelectedOptions, setMsgSelectedOptions] = useState<Record<number, string>>({});
   // 題庫題目來源標籤（顯示在 AI 出題訊息下方）
   const [currentQuestionSource, setCurrentQuestionSource] = useState<string | null>(null);
   // 本次練習答題統計
@@ -2196,7 +2213,24 @@ export default function Chat() {
                               })}
                             </div>
                           )}
-                          <MarkdownWithMath isUserMessage={msg.role === "user"}>{msg.content}</MarkdownWithMath>
+                          {msg.role === "assistant" ? (
+                            <ChoiceMessageRenderer
+                              content={msg.content}
+                              isUserMessage={false}
+                              hasAnswered={answeredMsgIds.has(msg.id)}
+                              selectedOption={msgSelectedOptions[msg.id] ?? null}
+                              onSelectOption={(optionKey, _fullText) => {
+                                // 鎖住這則訊息的選項
+                                setAnsweredMsgIds(prev => new Set([...prev, msg.id]));
+                                setMsgSelectedOptions(prev => ({ ...prev, [msg.id]: optionKey }));
+                                // 送出作答
+                                setSelectedChoices([]);
+                                handleSendMessage(`我選 (${optionKey})`);
+                              }}
+                            />
+                          ) : (
+                            <MarkdownWithMath isUserMessage={true}>{msg.content}</MarkdownWithMath>
+                          )}
                           
                           {/* 參考講義（僅管理員可見） */}
                           {msg.role === "assistant" && 
@@ -2265,68 +2299,7 @@ export default function Chat() {
                               )}
                             </div>
                           )}
-                          {/* 選擇題快速作答按鈕：只在最後一則 AI 訊息且包含選擇題時顯示（達上限後仍保留選擇題作答） */}
-                          {msg.role === "assistant" &&
-                           !isStreaming &&
-                           messagesQuery.data &&
-                           msg.id === messagesQuery.data[messagesQuery.data.length - 1]?.id &&
-                           detectChoiceQuestion(msg.content) && (() => {
-                            const isMultiple = detectMultipleChoice(msg.content);
-                            return (
-                            <div className="mt-2 flex flex-col gap-2">
-                              {/* 題目來源標籤 */}
-                              {currentQuestionSource && (
-                                <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                                  <span className="text-base">📋</span>
-                                  <span className="font-medium">來源：{currentQuestionSource}</span>
-                                </div>
-                              )}
-                              <p className="text-xs font-semibold text-primary">
-                                {isMultiple ? '【複選題】可選多項，選好後點「送出答案」' : '【單選題】點選項直接作答'}
-                              </p>
-                              <div className="flex flex-wrap gap-2">
-                                {['A', 'B', 'C', 'D'].map((opt) => (
-                                  <button
-                                    key={opt}
-                                    disabled={isStreaming}
-                                    onClick={() => {
-                                      if (isMultiple) {
-                                        setSelectedChoices(prev =>
-                                          prev.includes(opt)
-                                            ? prev.filter(o => o !== opt)
-                                            : [...prev, opt].sort()
-                                        );
-                                      } else {
-                                        setSelectedChoices([]);
-                                        handleSendMessage(`我選 (${opt})`);
-                                      }
-                                    }}
-                                    className={`w-10 h-10 rounded-full font-bold text-sm border-2 transition-all ${
-                                      selectedChoices.includes(opt)
-                                        ? 'bg-primary text-primary-foreground border-primary shadow-md scale-110'
-                                        : 'bg-background text-foreground border-border hover:border-primary hover:text-primary'
-                                    }`}
-                                  >
-                                    {opt}
-                                  </button>
-                                ))}
-                                {isMultiple && selectedChoices.length > 0 && (
-                                  <button
-                                    disabled={isStreaming}
-                                    onClick={() => {
-                                      const answer = selectedChoices.join('');
-                                      setSelectedChoices([]);
-                                      handleSendMessage(`我選 (${answer})`);
-                                    }}
-                                    className="px-4 h-10 rounded-full bg-primary text-primary-foreground font-semibold text-sm hover:bg-primary/90 transition-all shadow-md"
-                                  >
-                                    送出答案 {selectedChoices.join('')}
-                                  </button>
-                                )}
-                              </div>
-                            </div>
-                            );
-                          })()}
+                          {/* 選擇題作答已整合到泡泡內的 ChoiceMessageRenderer，此處不再顯示外部按鈕 */}
                           {/* 展開說明按鈕：當 AI 訊息結尾含有詢問句時顯示 */}
                           {/* AI 訊息泡泡下方快捷按鈕：詳細解說、舉個實例、來個測驗、收藏解說（達上限後隱藏） */}
                           {msg.role === "assistant" &&
