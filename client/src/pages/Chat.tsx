@@ -1821,8 +1821,8 @@ export default function Chat() {
                             })()}
                             <p className="text-sm font-medium whitespace-normal break-words">{conv.title || "未命名對話"}</p>
                             <div className="flex items-center gap-2 mt-0.5">
-                              <p className="text-xs text-muted-foreground" title={`建立：${new Date(conv.createdAt).toLocaleString('zh-TW', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })}`}>
-                                {new Date(conv.lastMessageAt).toLocaleString('zh-TW', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })}
+                              <p className="text-xs text-muted-foreground" title={`建立：${new Date((conv.createdAt || '').endsWith('Z') ? conv.createdAt : conv.createdAt + 'Z').toLocaleString('zh-TW', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })}`}>
+                                {new Date((conv.lastMessageAt || '').endsWith('Z') ? conv.lastMessageAt : conv.lastMessageAt + 'Z').toLocaleString('zh-TW', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })}
                               </p>
                               {(() => {
                                 const msgCount = batchUserMsgCountsQuery.data?.[conv.id] ?? 0;

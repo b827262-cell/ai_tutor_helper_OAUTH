@@ -1,0 +1,45 @@
+{
+  "query": "SELECT id, chatStyle, title, createdAt, lastMessageAt FROM conversations ORDER BY createdAt DESC LIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, chatStyle, title, createdAt, lastMessageAt FROM conversations ORDER BY createdAt DESC LIMIT 5;",
+  "rows": [
+    {
+      "id": "3870015",
+      "chatStyle": "brother_funny",
+      "title": "水分子結構",
+      "createdAt": "2026-03-11 05:22:30",
+      "lastMessageAt": "2026-03-11 01:23:07"
+    },
+    {
+      "id": "3870014",
+      "chatStyle": "brother_strict",
+      "title": "住所居所辨析",
+      "createdAt": "2026-03-11 05:14:00",
+      "lastMessageAt": "2026-03-11 01:14:35"
+    },
+    {
+      "id": "3870013",
+      "chatStyle": "brother_kind",
+      "title": "",
+      "createdAt": "2026-03-11 05:13:46",
+      "lastMessageAt": "2026-03-11 05:13:46"
+    },
+    {
+      "id": "3870010",
+      "chatStyle": "brother_kind",
+      "title": "百分率法調整",
+      "createdAt": "2026-03-11 05:11:17",
+      "lastMessageAt": "2026-03-11 01:12:34"
+    },
+    {
+      "id": "3870008",
+      "chatStyle": "brother_kind",
+      "title": "住所居所辨析",
+      "createdAt": "2026-03-11 05:09:56",
+      "lastMessageAt": "2026-03-11 01:10:34"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tchatStyle\ttitle\tcreatedAt\tlastMessageAt\n3870015\tbrother_funny\t水分子結構\t2026-03-11 05:22:30\t2026-03-11 01:23:07\n3870014\tbrother_strict\t住所居所辨析\t2026-03-11 05:14:00\t2026-03-11 01:14:35\n3870013\tbrother_kind\t\t2026-03-11 05:13:46\t2026-03-11 05:13:46\n3870010\tbrother_kind\t百分率法調整\t2026-03-11 05:11:17\t2026-03-11 01:12:34\n3870008\tbrother_kind\t住所居所辨析\t2026-03-11 05:09:56\t2026-03-11 01:10:34\n",
+  "stderr": "",
+  "execution_time_ms": 1565
+}
