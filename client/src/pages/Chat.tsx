@@ -1817,7 +1817,7 @@ export default function Chat() {
                                 brother_kind: '親切學長', brother_strict: '嚴格學長', brother_funny: '幽默學長',
                                 sister_kind: '親切學姊', sister_strict: '嚴格學姊', sister_funny: '幽默學姊',
                               };
-                              return <span className="text-[10px] text-primary font-medium block leading-tight">{sidebarStyleNames2[sidebarStyle2] || '學長'}</span>;
+                              return <span className="text-xs text-primary font-medium block leading-tight">{sidebarStyleNames2[sidebarStyle2] || '學長'}</span>;
                             })()}
                             <p className="text-sm font-medium whitespace-normal break-words">{conv.title || "未命名對話"}</p>
                             <div className="flex items-center gap-2 mt-0.5">
@@ -1827,7 +1827,6 @@ export default function Chat() {
                               {(() => {
                                 const msgCount = batchUserMsgCountsQuery.data?.[conv.id] ?? 0;
                                 const remaining = Math.max(0, 5 - msgCount);
-                                if (msgCount === 0) return null; // 空對話不顯示
                                 if (remaining === 0) return (
                                   <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-red-100 text-red-600 font-medium flex-shrink-0">已用完</span>
                                 );
