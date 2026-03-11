@@ -740,11 +740,23 @@ export default function Chat() {
   );
   const conversationQuery = trpc.conversation.getById.useQuery(
     { id: conversationId! },
-    { enabled: !!conversationId }
+    {
+      enabled: !!conversationId,
+      retry: false,
+    }
   );
+  // 當對話不存在或無權限時（例如已刪除），自動跳轉到 /chat
+  useEffect(() => {
+    if (conversationQuery.error && conversationId) {
+      const msg = conversationQuery.error.message || '';
+      if (msg.includes('Unauthorized') || msg.includes('not found') || msg.includes('Not Found')) {
+        setLocation('/chat');
+      }
+    }
+  }, [conversationQuery.error, conversationId]);
   const messagesQuery = trpc.message.list.useQuery(
     { conversationId: conversationId! },
-    { enabled: !!conversationId }
+    { enabled: !!conversationId, retry: false }
   );
   const usageStatsQuery = trpc.usage.getTodayStats.useQuery(undefined, {
     refetchInterval: 10000, // 每 10 秒重新獲取
