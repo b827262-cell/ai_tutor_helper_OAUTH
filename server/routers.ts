@@ -274,6 +274,7 @@ export const appRouter = router({
         z.object({
           subject: z.string().optional(),
           chatStyle: z.string().optional(),
+          contextSummary: z.string().optional(), // 延續對話用：帶入上一對話的最後內容
         })
       )
       .mutation(async ({ ctx, input }) => {
@@ -299,6 +300,22 @@ export const appRouter = router({
           title: "", // 預設為空，後續 AI 自動生成標題
           chatStyle: input.chatStyle || ctx.user.chatStyle || 'brother_kind',
         });
+
+        // 如果有 contextSummary，將它儲存為第一則 system 訊息（延續對話用）
+        if (input.contextSummary) {
+          const { messages: messagesTable } = await import('../drizzle/schema');
+          const dbConn = await (await import('./db')).getDb();
+          if (dbConn) {
+            await dbConn.insert(messagesTable).values({
+              conversationId,
+              role: 'system',
+              content: `[延續對話摘要] 上一段對話的最後內容如下，請記住這個脈絡繼續協助學生：
+
+${input.contextSummary}`,
+              createdAt: new Date(),
+            });
+          }
+        }
 
         // 開新對話扣點（依規則設定）
         if (newConvCost > 0) {

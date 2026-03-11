@@ -2447,15 +2447,42 @@ export default function Chat() {
                               已達 5 個問題上限，無法繼續輸入
                             </p>
                             <p className="text-xs text-red-600 dark:text-red-400 mt-1">
-                              若要繼續對話，將開啟新對話並扣除 1 點
+                              選擇「延續對話」可讓 AI 記住上次討論的內容，不算 1 題
                             </p>
-                            <div className="flex gap-2 mt-2">
+                            <div className="flex flex-wrap gap-2 mt-2">
+                              <Button
+                                size="sm"
+                                className="h-7 text-xs bg-blue-600 hover:bg-blue-700 text-white"
+                                onClick={async () => {
+                                  try {
+                                    // 取得最後一輪對話（最後一則 user 訊息 + 最後一則 AI 訊息）
+                                    const allMsgs = messagesQuery.data || [];
+                                    const lastUserMsg = [...allMsgs].reverse().find(m => m.role === 'user' && !String(m.content).startsWith('我選 ('));
+                                    const lastAIMsg = [...allMsgs].reverse().find(m => m.role === 'assistant');
+                                    const contextParts: string[] = [];
+                                    if (lastUserMsg) contextParts.push(`學生問：${String(lastUserMsg.content).substring(0, 500)}`);
+                                    if (lastAIMsg) contextParts.push(`助教回答：${String(lastAIMsg.content).substring(0, 800)}`);
+                                    const contextSummary = contextParts.join('\n\n');
+                                    const result = await createConversationMutation.mutateAsync({ chatStyle, contextSummary });
+                                    setLocation(`/chat/${result.conversationId}`);
+                                    conversationsQuery.refetch();
+                                    setTeachingMode('direct');
+                                    setHintLevel('none');
+                                    setSidebarOpen(false);
+                                    toast.success('已延續對話，AI 記住上次內容！');
+                                  } catch {
+                                    toast.error('建立對話失敗');
+                                  }
+                                }}
+                              >
+                                🔗 延續對話（扣 1 點）
+                              </Button>
                               <Button
                                 size="sm"
                                 className="h-7 text-xs bg-red-600 hover:bg-red-700 text-white"
                                 onClick={async () => {
                                   try {
-                                    const result = await createConversationMutation.mutateAsync({});
+                                    const result = await createConversationMutation.mutateAsync({ chatStyle });
                                     setLocation(`/chat/${result.conversationId}`);
                                     conversationsQuery.refetch();
                                     setTeachingMode('direct');
@@ -2466,7 +2493,7 @@ export default function Chat() {
                                   }
                                 }}
                               >
-                                確認開新對話（扣 1 點）
+                                開新對話（扣 1 點）
                               </Button>
                               <Button
                                 size="sm"
