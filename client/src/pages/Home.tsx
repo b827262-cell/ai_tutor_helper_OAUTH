@@ -132,14 +132,29 @@ export default function Home() {
   );
   const utils = trpc.useUtils();
 
-  // 點選助教卡片 → 永遠開新對話
+  // 點選助教卡片 → 有未完成對話（相同風格且額度未用完）則繼續，否則開新對話
   const handleSelectTutor = async (style: ChatStyle) => {
     setSelectedStyle(style);
     setStartingStyle(style);
     try {
       // 先更新 profile 記住選擇（背景執行，不需等待）
       updateProfileMutation.mutate({ chatStyle: style });
-      // 永遠開新對話，直接傳入 chatStyle 確保儲存正確
+
+      // 檢查最後一筆有訊息的對話是否可繼續（相同風格 + 額度未用完）
+      const lastActive = lastActiveQuery.data;
+      const MAX_USER_MSGS = 5;
+      if (
+        lastActive &&
+        (lastActive as any).chatStyle === style &&
+        ((lastActive as any).userMsgCount ?? MAX_USER_MSGS) < MAX_USER_MSGS
+      ) {
+        // 繼續舊對話，不扣點
+        setLocation(`/chat/${lastActive.id}?style=${style}`);
+        setStartingStyle(null);
+        return;
+      }
+
+      // 沒有可繼續的對話，開新對話（扣 1 點）
       const newConv = await createConversationMutation.mutateAsync({ chatStyle: style });
       setLocation(`/chat/${newConv.conversationId}?style=${style}`);
     } catch (error) {

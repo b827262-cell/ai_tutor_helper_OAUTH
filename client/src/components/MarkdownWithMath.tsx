@@ -40,17 +40,20 @@ export function MarkdownWithMath({ children, isUserMessage = false }: MarkdownWi
         rehypePlugins={[rehypeRaw, rehypeKatex]}
         components={{
           // 段落：充裕的段落間距
-          p: ({ node, ...props }) => (
-            <p
+          // 使用 div 而非 p，避免 ReactMarkdown 在 p 內生成 div/pre 造成非法 HTML          // 段落：使用 div 避免 ReactMarkdown 在 p 內生成 div/pre 造成非法 HTML 嵌套
+          p: ({ node, children, ...props }) => (
+            <div
               className="break-words"
               style={{
                 overflowWrap: 'anywhere',
                 wordBreak: 'break-word',
                 marginBottom: '1rem',
                 lineHeight: '1.85',
+                display: 'block',
               }}
-              {...props}
-            />
+            >
+              {children}
+            </div>
           ),
           // 標題：粗體突出，上下有充裕空白
           h1: ({ node, ...props }) => (

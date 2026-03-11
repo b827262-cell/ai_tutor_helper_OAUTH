@@ -1506,6 +1506,15 @@ export default function Chat() {
       toast.error("請輸入訊息或上傳圖片");
       return;
     }
+    
+    // 字數限制：超過 1000 字元時阻止送出
+    const MAX_CHARS = 1000;
+    if (messageToSend.trim().length > MAX_CHARS) {
+      toast.error(`訊息過長（${messageToSend.trim().length} 字元），請縮短至 ${MAX_CHARS} 字元以內再送出`, {
+        duration: 5000,
+      });
+      return;
+    }
     // 如果沒有 conversationId，先自動建立對話再發送（避免競態條件）
     if (!conversationId) {
       try {
@@ -2930,8 +2939,23 @@ export default function Chat() {
                 value={message}
                 onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) => {
                   setMessage(e.target.value);
+                  // 先重置高度再重新計算，避免擴大後無法縮回
                   e.target.style.height = 'auto';
-                  e.target.style.height = Math.min(e.target.scrollHeight, 200) + 'px';
+                  if (e.target.value === '') {
+                    e.target.style.height = '40px';
+                  } else {
+                    e.target.style.height = Math.min(e.target.scrollHeight, 200) + 'px';
+                  }
+                }}
+                onClick={(e: React.MouseEvent<HTMLTextAreaElement>) => {
+                  // 點擊時重新計算高度，避免殘留擴大狀態
+                  const el = e.currentTarget;
+                  el.style.height = 'auto';
+                  if (el.value === '') {
+                    el.style.height = '40px';
+                  } else {
+                    el.style.height = Math.min(el.scrollHeight, 200) + 'px';
+                  }
                 }}
                 onKeyDown={(e: React.KeyboardEvent<HTMLTextAreaElement>) => {
                   if (e.key === "Enter" && !e.shiftKey) {

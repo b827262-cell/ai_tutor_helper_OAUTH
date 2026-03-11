@@ -341,9 +341,32 @@ export const appRouter = router({
         return db.getConversationsByUserId(ctx.user.id, input.limit);
       }),
 
-    // 查詢最後一筆有訊息的對話（用於首頁入口跳轉）
+    // 查詢最後一筆有訊息的對話（用於首頁入口跳轉），同時回傳 userMsgCount
     getLastActive: protectedProcedure.query(async ({ ctx }) => {
-      return db.getLastActiveConversation(ctx.user.id);
+      const conv = await db.getLastActiveConversation(ctx.user.id);
+      if (!conv) return null;
+      // 計算該對話中 user 角色的訊息數（排除 ABCD 作答訊息）
+      const { sql: drizzleSql, notLike } = await import("drizzle-orm");
+      const dbConn = await (await import("./db")).getDb();
+      const { messages: messagesTable } = await import("../drizzle/schema");
+      let userMsgCount = 0;
+      if (dbConn) {
+        const countResult = await dbConn
+          .select({ count: drizzleSql<number>`count(*)` })
+          .from(messagesTable)
+          .where(
+            (await import("drizzle-orm")).and(
+              (await import("drizzle-orm")).eq(messagesTable.conversationId, conv.id),
+              (await import("drizzle-orm")).eq(messagesTable.role, 'user'),
+              notLike(messagesTable.content, '[A]%'),
+              notLike(messagesTable.content, '[B]%'),
+              notLike(messagesTable.content, '[C]%'),
+              notLike(messagesTable.content, '[D]%'),
+            )
+          );
+        userMsgCount = Number(countResult[0]?.count ?? 0);
+      }
+      return { ...conv, userMsgCount };
     }),
 
     // 取得最近對話的用戶訊息數（用於判斷是否已問滿 5 個問題）
