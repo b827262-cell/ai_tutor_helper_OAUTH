@@ -50,7 +50,7 @@ export function MarkdownWithMath({ children, isUserMessage = false }: MarkdownWi
                 marginBottom: '1rem',
                 lineHeight: '1.85',
                 display: 'block',
-                color: '#111111',
+                color: '#ffffff', color: '#ffffff',
               }}
             >
               {children}
