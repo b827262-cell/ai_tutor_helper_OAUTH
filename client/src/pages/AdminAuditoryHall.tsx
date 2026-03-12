@@ -535,7 +535,35 @@ export default function AdminAuditoryHall() {
   const [correctionPlaylistId, setCorrectionPlaylistId] = useState<number | null>(null);
   const [showDiffOnly, setShowDiffOnly] = useState(false);
   const [showTypoOnly, setShowTypoOnly] = useState(false);
+  const [showPreviewPlayer, setShowPreviewPlayer] = useState(true);
+  const ytPlayerRef = useRef<any>(null);
+  const ytIframeRef = useRef<HTMLIFrameElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // 時間碼轉秒數（HH:MM:SS 或 MM:SS）
+  const tsToSeconds = (ts: string): number => {
+    const clean = ts.replace(/[\[\]]/g, '').trim();
+    const parts = clean.split(':').map(Number);
+    if (parts.length === 3) return parts[0] * 3600 + parts[1] * 60 + parts[2];
+    if (parts.length === 2) return parts[0] * 60 + parts[1];
+    return 0;
+  };
+
+  // 點擊時間碼跳轉 YouTube 播放器
+  const seekYouTube = (ts: string) => {
+    const secs = tsToSeconds(ts);
+    if (ytIframeRef.current) {
+      // 透過 postMessage 控制 YouTube IFrame
+      ytIframeRef.current.contentWindow?.postMessage(
+        JSON.stringify({ event: 'command', func: 'seekTo', args: [secs, true] }),
+        '*'
+      );
+      ytIframeRef.current.contentWindow?.postMessage(
+        JSON.stringify({ event: 'command', func: 'playVideo', args: [] }),
+        '*'
+      );
+    }
+  };
 
   // 表單狀態
   const [form, setForm] = useState({
@@ -1309,6 +1337,51 @@ export default function AdminAuditoryHall() {
             </DialogTitle>
           </DialogHeader>
           <div className="flex-1 overflow-hidden flex flex-col gap-2 pt-1">
+            {/* YouTube 預覽播放器 */}
+            {(() => {
+              const playlist = playlists?.find((p: any) => p.id === correctionPlaylistId);
+              const ytUrl = playlist?.youtube_playlist_url || '';
+              // 取得 videoId 或 playlistId
+              let videoId = '';
+              let playlistId2 = '';
+              try {
+                const u = new URL(ytUrl);
+                videoId = u.searchParams.get('v') || '';
+                playlistId2 = u.searchParams.get('list') || '';
+              } catch {}
+              if (!videoId) { const m = ytUrl.match(/youtu\.be\/([\w-]+)/); if (m) videoId = m[1]; }
+              const embedBase = videoId
+                ? `https://www.youtube.com/embed/${videoId}?enablejsapi=1${playlistId2 ? `&list=${playlistId2}` : ''}`
+                : playlistId2
+                ? `https://www.youtube.com/embed/videoseries?list=${playlistId2}&enablejsapi=1`
+                : null;
+              if (!embedBase) return null;
+              return (
+                <div className="flex flex-col gap-1" style={{ flexShrink: 0 }}>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs text-muted-foreground font-medium">影片預覽</span>
+                    <button
+                      type="button"
+                      className="text-xs text-primary underline"
+                      onClick={() => setShowPreviewPlayer(v => !v)}
+                    >{showPreviewPlayer ? '收起' : '展開'}</button>
+                  </div>
+                  {showPreviewPlayer && (
+                    <div className="rounded-lg overflow-hidden border bg-black" style={{ aspectRatio: '16/9', maxHeight: 200 }}>
+                      <iframe
+                        ref={ytIframeRef}
+                        src={embedBase}
+                        title="YouTube 預覽"
+                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                        allowFullScreen
+                        className="w-full h-full"
+                        style={{ height: 200 }}
+                      />
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
             {/* 操作列：完全垂直堆疊，每行獨立 */}
             <div className="flex flex-col gap-2" style={{ flexShrink: 0 }}>
               {/* 第一行： AI 自動校正按鈕 */}
@@ -1424,8 +1497,13 @@ export default function AdminAuditoryHall() {
                         <span className="shrink-0 pt-0.5 text-center" title={isTypo ? '錯別字修正' : isDiff ? '純加標點' : ''}>
                           {isTypo ? <span className="text-orange-500 text-[10px] font-bold leading-none">T</span> : isDiff ? <span className="text-yellow-500 text-[10px] leading-none">·</span> : null}
                         </span>
-                        {/* 時間碼 */}
-                        <span className="text-primary/60 shrink-0 pt-0.5">{ts.replace(/[\[\]]/g, '').trim()}</span>
+                        {/* 時間碼（可點擊跳轉播放） */}
+                        <button
+                          type="button"
+                          className="text-primary/70 shrink-0 pt-0.5 text-left hover:text-primary hover:underline cursor-pointer text-xs font-mono"
+                          title="點擊跳轉到此時間點播放"
+                          onClick={() => { seekYouTube(ts); if (!showPreviewPlayer) setShowPreviewPlayer(true); }}
+                        >{ts.replace(/[\[\]]/g, '').trim()}</button>
                         {/* 原始字幕 */}
                         <span className={`leading-relaxed ${
                           isTypo ? 'text-orange-700 dark:text-orange-400 line-through' :
