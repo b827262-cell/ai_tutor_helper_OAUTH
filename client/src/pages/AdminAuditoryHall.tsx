@@ -1367,15 +1367,15 @@ export default function AdminAuditoryHall() {
                     >{showPreviewPlayer ? '收起' : '展開'}</button>
                   </div>
                   {showPreviewPlayer && (
-                    <div className="rounded-lg overflow-hidden border bg-black" style={{ aspectRatio: '16/9', maxHeight: 200 }}>
+                    <div className="rounded-lg overflow-hidden border bg-black" style={{ height: 140 }}>
                       <iframe
                         ref={ytIframeRef}
                         src={embedBase}
                         title="YouTube 預覽"
                         allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                         allowFullScreen
-                        className="w-full h-full"
-                        style={{ height: 200 }}
+                        className="w-full"
+                        style={{ height: 140 }}
                       />
                     </div>
                   )}
