@@ -2331,15 +2331,17 @@ export default function Chat() {
                            msg.id === messagesQuery.data[messagesQuery.data.length - 1]?.id &&
                            !detectChoiceQuestion(msg.content) && !isSmallTalkReply(msg.content) &&
                            messagesQuery.data.filter(m => m.role === 'user' && !String(m.content).startsWith('我選 (')).length < 5 && (() => {
-                            // 往前搜尋整個對話，找最近一則有圖片的 user 訊息
+                            // 只看緊鄰的前一則 user 訊息是否有圖片（避免帶入舊對話的圖片）
+                            // 若中間已有純文字 user 訊息，則不帶圖片
                             const msgIdx = messagesQuery.data.findIndex(m => m.id === msg.id);
                             let lastImgs: Array<{fileId: number; fileUrl: string; fileName: string; mimeType: string}> = [];
-                            for (let i = msgIdx - 1; i >= 0; i--) {
-                              const m = messagesQuery.data[i];
-                              if (m.role === 'user') {
-                                const imgs = (m.attachments as Array<{fileId: number; fileUrl: string; fileName: string; mimeType: string}> | null)
+                            // 找到緊鄰的前一則 user 訊息（直接前一則，不跳過）
+                            if (msgIdx > 0) {
+                              const prevMsg = messagesQuery.data[msgIdx - 1];
+                              if (prevMsg && prevMsg.role === 'user') {
+                                const imgs = (prevMsg.attachments as Array<{fileId: number; fileUrl: string; fileName: string; mimeType: string}> | null)
                                   ?.filter(a => a.mimeType?.startsWith('image/')) ?? [];
-                                if (imgs.length > 0) { lastImgs = imgs; break; }
+                                if (imgs.length > 0) { lastImgs = imgs; }
                               }
                             }
                             const hasImg = lastImgs.length > 0;
