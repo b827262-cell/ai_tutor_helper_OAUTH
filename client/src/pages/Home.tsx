@@ -5,7 +5,7 @@ import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { emitDeductCredits } from "@/components/CoinAnimation";
 import { toast } from "sonner";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { MarkdownRenderer } from "@/components/MarkdownRenderer";
 import { cleanMarkdown } from "@/lib/markdownCleaner";
 import { FeedbackDialog } from "@/components/FeedbackDialog";
@@ -118,7 +118,7 @@ const TUTORS: {
 
 export default function Home() {
   const { user, loading } = useAuth();
-  const [, setLocation] = useLocation();
+  const [location, setLocation] = useLocation();
   const createConversationMutation = trpc.conversation.create.useMutation();
   const updateProfileMutation = trpc.auth.updateProfile.useMutation();
   const [showGuide, setShowGuide] = useState(false);
@@ -136,6 +136,13 @@ export default function Home() {
     staleTime: 0, // 每次進入首頁都重新查詢
     refetchOnWindowFocus: true,
   });
+
+  // 返回首頁時強制重新查詢剩餘題數（不依賴窗口焦點）
+  useEffect(() => {
+    if (location === '/') {
+      refetchAllActive();
+    }
+  }, [location]);
 
   // 點選助教卡片 → 查詢是否有舊對話，有則直接進入，沒有則彈出確認框
   const handleSelectTutor = async (style: ChatStyle) => {
@@ -448,7 +455,7 @@ function TutorCard({
     >
       {/* 進行中標記（左上角） */}
       {hasActiveConv && !isLoading && (
-        <div className="absolute top-1.5 left-1.5 bg-emerald-600 text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full leading-none z-10 shadow-sm">
+        <div className="absolute top-1.5 left-1.5 bg-emerald-600 text-white text-xs font-bold px-2 py-1 rounded-full leading-none z-10 shadow">
           剩 {remainingQuestions} 題
         </div>
       )}
