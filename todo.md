@@ -569,3 +569,6 @@
 
 ## Bug 修正（2026-03-12 下午）
 - [x] 修正智能題庫素材上傳 500 錯誤（pdf-parse v2 API 不相容，改用 pdfjs-dist legacy build 解析 PDF buffer）
+
+## Bug 修正（2026-03-12 下午2）
+- [x] 修正素材上傳後解析一直轉圈圈（改用系統內建 pdftotext 命令列工具解析 PDF，完全相容 tsx/ESM 環境）
