@@ -1251,8 +1251,8 @@ export default function AuditoryHall() {
   }
 
   return (
-    <div className="h-full flex flex-col overflow-hidden">
-      <div className="px-6 py-4 border-b bg-card shrink-0">
+    <div>
+      <div className="px-6 py-4 border-b bg-card sticky top-0 z-10">
         <div className="flex items-center justify-between gap-3 mb-3">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-lg bg-primary/10 flex items-center justify-center">
@@ -1304,8 +1304,7 @@ export default function AuditoryHall() {
         )}
       </div>
 
-      <ScrollArea className="flex-1">
-        <div className="p-6">
+      <div className="p-6">
           {isLoading ? (
             <div className="flex items-center justify-center py-16">
               <Loader2 className="w-8 h-8 animate-spin text-muted-foreground" />
@@ -1327,8 +1326,7 @@ export default function AuditoryHall() {
               ))}
             </div>
           )}
-        </div>
-      </ScrollArea>
+      </div>
     </div>
   );
 }
