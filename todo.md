@@ -578,3 +578,10 @@
 
 ## Bug 修正（2026-03-13）
 - [x] 修正題庫管理列表 checkbox 無法勾選問題（將 stopPropagation 移至 Checkbox 的 onClick）
+
+## Bug 修正（2026-03-13 上午）
+- [ ] 修正前台練習頁面 /ai-question-practice NaN children 屬性錯誤
+
+## Bug 修正（2026-03-13 上午）
+- [ ] 修正前台練習頁面 /ai-question-practice NaN children 屬性錯誤
+- [ ] 修正前台練習頁面詳細解析沒有顯示的問題

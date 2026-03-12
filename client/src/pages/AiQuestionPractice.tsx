@@ -10,6 +10,11 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel,
+  AlertDialogContent, AlertDialogDescription, AlertDialogFooter,
+  AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
@@ -114,7 +119,7 @@ function ExamList({
                 <div className="flex items-center gap-3 text-sm">
                   <span className="flex items-center gap-1">
                     <BookOpen className="w-3.5 h-3.5 text-muted-foreground" />
-                    {exam.questionCount} 題
+                    {exam.questionCount ?? 0} 題
                   </span>
                   <span className={`font-medium ${difficultyColor(exam.difficulty)}`}>
                     {difficultyLabel(exam.difficulty)}
@@ -146,7 +151,7 @@ function PracticeSetup({
   onBack: () => void;
 }) {
   const [settings, setSettings] = useState({
-    questionCount: Math.min(20, exam.questionCount),
+    questionCount: Math.min(20, exam.questionCount || 10),
     difficulty: 'all',
     useAll: true,
   });
@@ -164,7 +169,7 @@ function PracticeSetup({
         <CardContent className="space-y-4">
           <div className="grid grid-cols-2 gap-3 text-sm">
             <div className="bg-muted/50 rounded-lg p-3 text-center">
-              <p className="text-2xl font-bold text-primary">{exam.questionCount}</p>
+              <p className="text-2xl font-bold text-primary">{exam.questionCount ?? 0}</p>
               <p className="text-muted-foreground">題庫總題數</p>
             </div>
             <div className="bg-muted/50 rounded-lg p-3 text-center">
@@ -249,7 +254,7 @@ function PracticeSession({
   const [showConfirm, setShowConfirm] = useState(false);
 
   const submitMutation = trpc.aiStudent.submitAnswers.useMutation({
-    onSuccess: (data) => onSubmit(data.answers),
+    onSuccess: (data) => onSubmit(data),
     onError: (e) => toast.error(e.message),
   });
 
@@ -560,6 +565,14 @@ export default function AiQuestionPractice() {
     questions: any[];
   } | null>(null);
   const [resultData, setResultData] = useState<any | null>(null);
+  // 扣點確認對話框狀態
+  const [pointConfirm, setPointConfirm] = useState<{
+    open: boolean;
+    settings: { questionCount?: number; difficulty: string } | null;
+  }>({ open: false, settings: null });
+
+  const { data: balanceData } = trpc.credits.getBalance.useQuery();
+  const balance = balanceData?.balance ?? 0;
 
   const startMutation = trpc.aiStudent.startPractice.useMutation({
     onSuccess: (data) => {
@@ -578,13 +591,23 @@ export default function AiQuestionPractice() {
     setView('setup');
   };
 
-  const handleStartPractice = (settings: { questionCount?: number; difficulty: string }) => {
+  const doStartPractice = (settings: { questionCount?: number; difficulty: string }) => {
     if (!selectedExam) return;
     startMutation.mutate({
       examId: selectedExam.id,
       questionCount: settings.questionCount,
       difficulty: settings.difficulty as any,
     });
+  };
+
+  const handleStartPractice = (settings: { questionCount?: number; difficulty: string }) => {
+    if (!selectedExam) return;
+    // 若有點數費用，先顯示確認對話框
+    if (selectedExam.pointCost > 0) {
+      setPointConfirm({ open: true, settings });
+    } else {
+      doStartPractice(settings);
+    }
   };
 
   const handleSubmitResult = (answers: any) => {
@@ -641,6 +664,63 @@ export default function AiQuestionPractice() {
           <PracticeHistory onBack={() => setView('list')} />
         )}
       </div>
+
+      {/* 扣點確認對話框 */}
+      <AlertDialog
+        open={pointConfirm.open}
+        onOpenChange={(open) => {
+          if (!open) setPointConfirm({ open: false, settings: null });
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>💳 確認扣除點數</AlertDialogTitle>
+            <AlertDialogDescription asChild>
+              <div className="space-y-3">
+                <p className="text-sm text-muted-foreground">
+                  此題庫需要消耗點數才能練習，請確認是否繼續。
+                </p>
+                <div className="rounded-md bg-muted px-4 py-3 space-y-1.5">
+                  <div className="flex justify-between text-sm">
+                    <span className="text-muted-foreground">題庫名稱</span>
+                    <span className="font-medium">{selectedExam?.title}</span>
+                  </div>
+                  <div className="flex justify-between text-sm">
+                    <span className="text-muted-foreground">本次扣除</span>
+                    <span className="font-bold text-amber-600">{selectedExam?.pointCost} 點</span>
+                  </div>
+                  <div className="flex justify-between text-sm border-t pt-1.5 mt-1">
+                    <span className="text-muted-foreground">目前餘額</span>
+                    <span className={`font-semibold ${balance < (selectedExam?.pointCost ?? 0) ? 'text-red-500' : 'text-green-600'}`}>
+                      {balance} 點
+                    </span>
+                  </div>
+                </div>
+                {balance < (selectedExam?.pointCost ?? 0) && (
+                  <p className="text-sm text-red-500 font-medium">
+                    ⚠️ 點數不足，無法開始練習。
+                  </p>
+                )}
+              </div>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => setPointConfirm({ open: false, settings: null })}>
+              取消
+            </AlertDialogCancel>
+            <AlertDialogAction
+              disabled={balance < (selectedExam?.pointCost ?? 0)}
+              onClick={() => {
+                const s = pointConfirm.settings;
+                setPointConfirm({ open: false, settings: null });
+                if (s) doStartPractice(s);
+              }}
+            >
+              確認（扣 {selectedExam?.pointCost} 點）
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

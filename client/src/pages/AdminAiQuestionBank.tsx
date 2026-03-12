@@ -868,7 +868,7 @@ function ExamsTab() {
           )}
           <DialogFooter>
             <Button variant="outline" onClick={() => setEditExam(null)}>取消</Button>
-            <Button onClick={() => editExam && updateExamMutation.mutate({ id: editExam.id, title: editExam.title, description: editExam.description, category: editExam.category, pointCost: editExam.pointCost })} disabled={updateExamMutation.isPending}>
+            <Button onClick={() => editExam && updateExamMutation.mutate({ id: editExam.id, title: editExam.title, description: editExam.description ?? undefined, category: editExam.category ?? undefined, pointCost: editExam.pointCost })} disabled={updateExamMutation.isPending}>
               {updateExamMutation.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
               儲存
             </Button>
