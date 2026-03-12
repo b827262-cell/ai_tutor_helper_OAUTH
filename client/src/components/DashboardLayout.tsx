@@ -84,6 +84,7 @@ export default function DashboardLayout({
 
   return (
     <SidebarProvider
+      className="h-[100dvh]"
       style={
         {
           "--sidebar-width": `${sidebarWidth}px`,
