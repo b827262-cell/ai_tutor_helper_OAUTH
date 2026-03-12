@@ -1337,77 +1337,73 @@ export default function AdminAuditoryHall() {
                 <span className="text-xs text-muted-foreground">校正版共 {correctedLines.length} 行，點擊行文字可手動修改</span>
               )}
             </div>
-            {/* 左右對比 */}
+            {/* 表頭 */}
+            {correctedLines.length > 0 && (
+              <div className="grid grid-cols-[80px_1fr_1fr] gap-x-3 px-2 pb-1 border-b">
+                <span className="text-xs font-medium text-muted-foreground">時間碼</span>
+                <span className="text-xs font-medium text-muted-foreground">原始字幕</span>
+                <span className="text-xs font-medium text-primary">AI 校正版（點擊可修改）</span>
+              </div>
+            )}
+            {/* 單一捲軸對比列表 */}
             {getCorrectedQuery.isLoading ? (
               <div className="flex items-center justify-center py-8 text-muted-foreground">
                 <Loader2 className="w-5 h-5 animate-spin mr-2" />載入中...
               </div>
             ) : (
-              <div className="grid grid-cols-2 gap-3 flex-1 overflow-hidden">
-                {/* 左：原始字幕 */}
-                <div className="flex flex-col overflow-hidden">
-                  <p className="text-sm font-medium mb-1.5 text-muted-foreground">原始字幕</p>
-                  <div className="flex-1 border rounded-lg bg-muted/20 p-2 overflow-y-auto font-mono text-xs leading-relaxed space-y-0.5">
-                    {correctionPlaylistId && (() => {
-                      const playlist = playlists?.find((p: any) => p.id === correctionPlaylistId);
-                      const origLines = (playlist?.transcript_text || '').split('\n').filter((l: string) => l.trim());
-                      return origLines.map((line: string, i: number) => {
-                        const ts = line.match(/^(\[\d{2}:\d{2}:\d{2}\]\s*)/)?.[1] || '';
-                        const text = line.replace(/^\[\d{2}:\d{2}:\d{2}\]\s*/, '');
-                        const corrLine = correctedLines[i] || '';
-                        const corrText = corrLine.replace(/^\[\d{2}:\d{2}:\d{2}\]\s*/, '');
-                        const isDiff = correctedLines.length > 0 && corrText !== text;
-                        return (
-                          <div key={i} className={`flex gap-1.5 px-1 py-0.5 rounded ${isDiff ? 'bg-red-50 dark:bg-red-950/30' : ''}`}>
-                            {ts && <span className="text-primary/60 shrink-0 w-16">{ts.replace(/[\[\]]/g, '').trim()}</span>}
-                            <span className={isDiff ? 'text-red-600 dark:text-red-400 line-through' : 'text-foreground/80'}>{text}</span>
-                          </div>
-                        );
-                      });
-                    })()}
-                  </div>
-                </div>
-                {/* 右：AI 校正版 */}
-                <div className="flex flex-col overflow-hidden">
-                  <p className="text-sm font-medium mb-1.5 text-primary">
-                    AI 校正版
-                    {getCorrectedQuery.data?.correctedAt && (
-                      <span className="text-xs text-muted-foreground font-normal ml-2">
-                        最後校正：{new Date(getCorrectedQuery.data.correctedAt).toLocaleString()}
-                      </span>
+              <div className="flex-1 border rounded-lg overflow-y-auto font-mono text-xs">
+                {correctedLines.length === 0 ? (
+                  <div className="flex items-center justify-center h-full text-muted-foreground text-center py-12">
+                    {isAiCorrecting ? (
+                      <><Loader2 className="w-4 h-4 animate-spin mr-2" />AI 校正中，請稍候...</>
+                    ) : (
+                      <span>點擊「AI 自動校正」開始校正<br/><span className="text-xs text-muted-foreground/60">校正完成後可對照左右內容，點擊右側可手動修改</span></span>
                     )}
-                  </p>
-                  <div className="flex-1 border rounded-lg bg-primary/5 p-2 overflow-y-auto font-mono text-xs leading-relaxed space-y-0.5">
-                    {correctedLines.length === 0 ? (
-                      <div className="flex items-center justify-center h-full text-muted-foreground text-center py-8">
-                        {isAiCorrecting ? (
-                          <><Loader2 className="w-4 h-4 animate-spin mr-2" />AI 校正中，請稍候...</>
-                        ) : (
-                          '點擊「AI 自動校正」開始校正'
-                        )}
-                      </div>
-                    ) : correctedLines.map((line, i) => {
-                      const ts = line.match(/^(\[\d{2}:\d{2}:\d{2}\]\s*)/)?.[1] || '';
-                      const text = line.replace(/^\[\d{2}:\d{2}:\d{2}\]\s*/, '');
-                      const playlist = playlists?.find((p: any) => p.id === correctionPlaylistId);
-                      const origLines = (playlist?.transcript_text || '').split('\n').filter((l: string) => l.trim());
-                      const origText = (origLines[i] || '').replace(/^\[\d{2}:\d{2}:\d{2}\]\s*/, '');
-                      const isDiff = text !== origText;
-                      return (
+                  </div>
+                ) : (() => {
+                  const playlist = playlists?.find((p: any) => p.id === correctionPlaylistId);
+                  const origLines = (playlist?.transcript_text || '').split('\n').filter((l: string) => l.trim());
+                  const maxLen = Math.max(origLines.length, correctedLines.length);
+                  return Array.from({ length: maxLen }, (_, i) => {
+                    const origLine = origLines[i] || '';
+                    const corrLine = correctedLines[i] || '';
+                    const ts = origLine.match(/^(\[\d{2}:\d{2}:\d{2}\]\s*)/)?.[1] ||
+                               corrLine.match(/^(\[\d{2}:\d{2}:\d{2}\]\s*)/)?.[1] || '';
+                    const origText = origLine.replace(/^\[\d{2}:\d{2}:\d{2}\]\s*/, '');
+                    const corrText = corrLine.replace(/^\[\d{2}:\d{2}:\d{2}\]\s*/, '');
+                    const isDiff = origText !== corrText;
+                    return (
+                      <div
+                        key={i}
+                        className={`grid grid-cols-[80px_1fr_1fr] gap-x-3 px-2 py-1.5 border-b last:border-0 ${
+                          isDiff ? 'bg-yellow-50 dark:bg-yellow-950/20' : 'hover:bg-muted/30'
+                        }`}
+                      >
+                        {/* 時間碼 */}
+                        <span className="text-primary/60 shrink-0 pt-0.5">{ts.replace(/[\[\]]/g, '').trim()}</span>
+                        {/* 原始字幕 */}
+                        <span className={`leading-relaxed ${isDiff ? 'text-red-600 dark:text-red-400' : 'text-foreground/70'}`}>
+                          {origText}
+                        </span>
+                        {/* AI 校正版（可點擊編輯） */}
                         <div
-                          key={i}
-                          className={`flex gap-1.5 px-1 py-0.5 rounded cursor-pointer hover:bg-primary/10 ${isDiff ? 'bg-green-50 dark:bg-green-950/30' : ''} ${editingCorrectedIndex === i ? 'ring-1 ring-primary' : ''}`}
+                          className={`leading-relaxed cursor-pointer rounded px-1 -mx-1 ${
+                            editingCorrectedIndex === i
+                              ? 'ring-1 ring-primary bg-primary/5'
+                              : isDiff
+                              ? 'text-green-700 dark:text-green-400 font-medium hover:bg-green-50'
+                              : 'text-foreground/70 hover:bg-muted/50'
+                          }`}
                           onClick={() => {
                             if (editingCorrectedIndex === i) return;
                             setEditingCorrectedIndex(i);
-                            setEditingCorrectedText(text);
+                            setEditingCorrectedText(corrText);
                           }}
                         >
-                          {ts && <span className="text-primary/60 shrink-0 w-16">{ts.replace(/[\[\]]/g, '').trim()}</span>}
                           {editingCorrectedIndex === i ? (
                             <input
                               autoFocus
-                              className="flex-1 bg-transparent border-b border-primary outline-none text-xs"
+                              className="w-full bg-transparent outline-none text-xs text-foreground"
                               value={editingCorrectedText}
                               onChange={e => setEditingCorrectedText(e.target.value)}
                               onBlur={() => {
@@ -1424,17 +1420,15 @@ export default function AdminAuditoryHall() {
                               }}
                               onKeyDown={e => {
                                 if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
-                                if (e.key === 'Escape') { setEditingCorrectedIndex(null); }
+                                if (e.key === 'Escape') setEditingCorrectedIndex(null);
                               }}
                             />
-                          ) : (
-                            <span className={isDiff ? 'text-green-700 dark:text-green-400 font-medium' : 'text-foreground/80'}>{text}</span>
-                          )}
+                          ) : corrText}
                         </div>
-                      );
-                    })}
-                  </div>
-                </div>
+                      </div>
+                    );
+                  });
+                })()}
               </div>
             )}
           </div>
