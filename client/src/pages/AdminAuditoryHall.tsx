@@ -1304,13 +1304,15 @@ export default function AdminAuditoryHall() {
             <DialogTitle className="flex items-center gap-2">
               <Sparkles className="w-5 h-5 text-primary" />
               AI 校正字幕
+              <div className="flex-1" />
+              <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => setIsCorrectionDialogOpen(false)}>關閉</Button>
             </DialogTitle>
           </DialogHeader>
           <div className="flex-1 overflow-hidden flex flex-col gap-2 pt-1">
-            {/* 操作列：固定兩行 */}
-            <div className="flex flex-col gap-1.5">
-              {/* 第一行：主要按鈕 + 關閉 */}
-              <div className="flex items-center gap-2 flex-wrap">
+            {/* 操作列：完全垂直堆疊，每行獨立 */}
+            <div className="flex flex-col gap-2" style={{ flexShrink: 0 }}>
+              {/* 第一行： AI 自動校正按鈕 */}
+              <div className="flex items-center gap-2">
                 <Button
                   size="sm"
                   className="gap-1.5"
@@ -1344,42 +1346,29 @@ export default function AdminAuditoryHall() {
                     覆蓋原始字幕
                   </Button>
                 )}
-                <div className="flex-1" />
-                <Button size="sm" variant="ghost" onClick={() => setIsCorrectionDialogOpen(false)}>關閉</Button>
               </div>
-              {/* 第二行：過濾勾選（有校正結果時才顯示，獨立一行不被按鈕擠展） */}
+              {/* 第二行：勾選過濾（有校正結果時才顯示） */}
               {correctedLines.length > 0 && (
-                <div
-                  className="flex items-center gap-6 py-2 px-3 bg-muted/40 rounded-md border text-xs"
-                  style={{ minHeight: 36 }}
-                >
-                  <label
-                    className="flex items-center gap-2 cursor-pointer"
-                    style={{ userSelect: 'none' }}
-                    onClick={e => e.stopPropagation()}
-                  >
+                <div className="flex items-center gap-6 py-2 px-3 bg-muted/40 rounded-md border text-xs" style={{ flexShrink: 0 }}>
+                  <label className="flex items-center gap-2 cursor-pointer" style={{ userSelect: 'none' }}>
                     <input
                       type="checkbox"
                       checked={showDiffOnly}
                       onChange={e => { setShowDiffOnly(e.target.checked); if (e.target.checked) setShowTypoOnly(false); }}
-                      style={{ width: 15, height: 15, cursor: 'pointer', accentColor: '#2563eb', flexShrink: 0 }}
+                      style={{ width: 16, height: 16, cursor: 'pointer', accentColor: '#2563eb', flexShrink: 0 }}
                     />
                     <span className="whitespace-nowrap">只顯示有改動的行</span>
                   </label>
-                  <label
-                    className="flex items-center gap-2 cursor-pointer"
-                    style={{ userSelect: 'none' }}
-                    onClick={e => e.stopPropagation()}
-                  >
+                  <label className="flex items-center gap-2 cursor-pointer" style={{ userSelect: 'none' }}>
                     <input
                       type="checkbox"
                       checked={showTypoOnly}
                       onChange={e => { setShowTypoOnly(e.target.checked); if (e.target.checked) setShowDiffOnly(false); }}
-                      style={{ width: 15, height: 15, cursor: 'pointer', accentColor: '#ea580c', flexShrink: 0 }}
+                      style={{ width: 16, height: 16, cursor: 'pointer', accentColor: '#ea580c', flexShrink: 0 }}
                     />
                     <span className="text-orange-600 font-medium whitespace-nowrap">只顯示錯別字修正</span>
                   </label>
-                  <span className="text-muted-foreground ml-auto whitespace-nowrap">共 {correctedLines.length} 行，點擊右側可手動修改</span>
+                  <span className="text-muted-foreground ml-auto whitespace-nowrap">共 {correctedLines.length} 行</span>
                 </div>
               )}
             </div>
