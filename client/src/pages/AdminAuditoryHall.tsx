@@ -1473,6 +1473,39 @@ export default function AdminAuditoryHall() {
                   const playlist = playlists?.find((p: any) => p.id === correctionPlaylistId);
                   const origLines = (playlist?.transcript_text || '').split('\n').filter((l: string) => l.trim());
                   const maxLen = Math.max(origLines.length, correctedLines.length);
+                  const stripPunct2 = (s: string) => s.replace(/[，。！？、；：「」『』【】《》〈〉（）…—～·\s.,!?;:"'()\[\]{}]/g, '');
+                  // 預先計算是否有符合過濾條件的行
+                  const hasVisibleRows = Array.from({ length: maxLen }).some((_, i) => {
+                    const origLine = origLines[i] || '';
+                    const corrLine = correctedLines[i] || '';
+                    const origText = origLine.replace(/^\[\d{2}:\d{2}:\d{2}\]\s*/, '');
+                    const corrText = corrLine.replace(/^\[\d{2}:\d{2}:\d{2}\]\s*/, '');
+                    const isDiff = origText !== corrText;
+                    const isTypo = isDiff && stripPunct2(origText) !== stripPunct2(corrText);
+                    if (showDiffOnly && !isDiff) return false;
+                    if (showTypoOnly && !isTypo) return false;
+                    return true;
+                  });
+                  if (!hasVisibleRows) {
+                    return (
+                      <div className="flex flex-col items-center justify-center h-full text-center py-12 gap-2">
+                        <span className="text-2xl">✅</span>
+                        {showTypoOnly ? (
+                          <>
+                            <span className="text-green-600 font-medium">此影片無錯別字修正</span>
+                            <span className="text-xs text-muted-foreground">所有改動均為標點符號調整，文字內容完全正確</span>
+                          </>
+                        ) : showDiffOnly ? (
+                          <>
+                            <span className="text-muted-foreground font-medium">原始字幕與校正版完全相同</span>
+                            <span className="text-xs text-muted-foreground">無任何改動</span>
+                          </>
+                        ) : (
+                          <span className="text-muted-foreground">無資料</span>
+                        )}
+                      </div>
+                    );
+                  }
                   return Array.from({ length: maxLen }, (_, i) => {
                     const origLine = origLines[i] || '';
                     const corrLine = correctedLines[i] || '';
