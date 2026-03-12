@@ -133,6 +133,8 @@ export default function Home() {
 
   // 點選助教卡片 → 查詢是否有舊對話，有則直接進入，沒有則彈出確認框
   const handleSelectTutor = async (style: ChatStyle) => {
+    // 防止重複點擊（已在處理中則忽略）
+    if (startingStyle) return;
     setSelectedStyle(style);
     setStartingStyle(style);
     try {
@@ -162,6 +164,7 @@ export default function Home() {
   // 確認框按下「確認開始」→ 真正開新對話
   const handleConfirmStart = async () => {
     if (!pendingStyle) return;
+    if (createConversationMutation.isPending) return; // 防止重複點擊
     const style = pendingStyle;
     setConfirmOpen(false);
     setPendingStyle(null);
