@@ -1307,13 +1307,13 @@ export default function AdminAuditoryHall() {
             </DialogTitle>
           </DialogHeader>
           <div className="flex-1 overflow-hidden flex flex-col gap-2 pt-1">
-            {/* 操作列：分成上下兩行 */}
-            <div className="flex flex-col gap-2">
-              {/* 第一行：主要按鈕 */}
-              <div className="flex items-center gap-2">
+            {/* 操作列：固定兩行 */}
+            <div className="flex flex-col gap-1.5">
+              {/* 第一行：主要按鈕 + 關閉 */}
+              <div className="flex items-center gap-2 flex-wrap">
                 <Button
                   size="sm"
-                  className="gap-1.5 shrink-0"
+                  className="gap-1.5"
                   disabled={isAiCorrecting || getCorrectedQuery.isLoading}
                   onClick={() => {
                     if (!correctionPlaylistId) return;
@@ -1331,7 +1331,7 @@ export default function AdminAuditoryHall() {
                   <Button
                     size="sm"
                     variant="outline"
-                    className="gap-1.5 shrink-0 text-green-700 border-green-600 hover:bg-green-50"
+                    className="gap-1.5 text-green-700 border-green-600 hover:bg-green-50"
                     disabled={applyCorrectedMutation.isPending}
                     onClick={() => {
                       if (!correctionPlaylistId) return;
@@ -1347,28 +1347,39 @@ export default function AdminAuditoryHall() {
                 <div className="flex-1" />
                 <Button size="sm" variant="ghost" onClick={() => setIsCorrectionDialogOpen(false)}>關閉</Button>
               </div>
-              {/* 第二行：過濾選項（有校正結果時才顯示） */}
+              {/* 第二行：過濾勾選（有校正結果時才顯示，獨立一行不被按鈕擠展） */}
               {correctedLines.length > 0 && (
-                <div className="flex flex-wrap items-center gap-4 py-1.5 px-3 bg-muted/40 rounded-md border text-xs">
-                  <label className="flex items-center gap-1.5 cursor-pointer select-none">
+                <div
+                  className="flex items-center gap-6 py-2 px-3 bg-muted/40 rounded-md border text-xs"
+                  style={{ minHeight: 36 }}
+                >
+                  <label
+                    className="flex items-center gap-2 cursor-pointer"
+                    style={{ userSelect: 'none' }}
+                    onClick={e => e.stopPropagation()}
+                  >
                     <input
                       type="checkbox"
                       checked={showDiffOnly}
                       onChange={e => { setShowDiffOnly(e.target.checked); if (e.target.checked) setShowTypoOnly(false); }}
-                      className="rounded"
+                      style={{ width: 15, height: 15, cursor: 'pointer', accentColor: '#2563eb', flexShrink: 0 }}
                     />
-                    <span>只顯示有改動的行</span>
+                    <span className="whitespace-nowrap">只顯示有改動的行</span>
                   </label>
-                  <label className="flex items-center gap-1.5 cursor-pointer select-none">
+                  <label
+                    className="flex items-center gap-2 cursor-pointer"
+                    style={{ userSelect: 'none' }}
+                    onClick={e => e.stopPropagation()}
+                  >
                     <input
                       type="checkbox"
                       checked={showTypoOnly}
                       onChange={e => { setShowTypoOnly(e.target.checked); if (e.target.checked) setShowDiffOnly(false); }}
-                      className="rounded"
+                      style={{ width: 15, height: 15, cursor: 'pointer', accentColor: '#ea580c', flexShrink: 0 }}
                     />
-                    <span className="text-orange-600 font-medium">只顯示錯別字修正</span>
+                    <span className="text-orange-600 font-medium whitespace-nowrap">只顯示錯別字修正</span>
                   </label>
-                  <span className="text-muted-foreground ml-auto">共 {correctedLines.length} 行，點擊右側可手動修改</span>
+                  <span className="text-muted-foreground ml-auto whitespace-nowrap">共 {correctedLines.length} 行，點擊右側可手動修改</span>
                 </div>
               )}
             </div>
