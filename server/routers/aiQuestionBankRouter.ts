@@ -895,9 +895,20 @@ export async function uploadAndProcessFile(
     // 解析文字
     let extractedText = '';
     if (mimeType === 'application/pdf' || ext === 'pdf') {
-      const pdfParse = await import('pdf-parse');
-      const data = await pdfParse.default(buffer);
-      extractedText = data.text || '';
+      // 使用 pdfjs-dist legacy build 解析 PDF buffer（pdf-parse v2 不支援直接傳入 buffer）
+      const pdfjsLib = require('pdfjs-dist/legacy/build/pdf.mjs');
+      const doc = await pdfjsLib.getDocument({ data: new Uint8Array(buffer) }).promise;
+      const textParts: string[] = [];
+      for (let i = 1; i <= doc.numPages; i++) {
+        const page = await doc.getPage(i);
+        const textContent = await page.getTextContent();
+        const pageText = textContent.items
+          .filter((item: any) => 'str' in item)
+          .map((item: any) => item.str)
+          .join(' ');
+        textParts.push(pageText);
+      }
+      extractedText = textParts.join('\n');
     } else if (mimeType.includes('word') || ext === 'docx' || ext === 'doc') {
       const mammoth = await import('mammoth');
       const result = await mammoth.extractRawText({ buffer });
