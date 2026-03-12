@@ -472,6 +472,48 @@ export const appRouter = router({
         return result;
       }),
 
+    // 批次查詢所有助教風格的進行中對話（首頁用，一次查詢全部 6 個助教）
+    getAllActiveByStyle: protectedProcedure.query(async ({ ctx }) => {
+      const MAX_USER_MSGS = 5;
+      const { sql: drizzleSql, notLike, and: drizzleAnd, eq: drizzleEq, desc: drizzleDesc } = await import("drizzle-orm");
+      const dbConn = await (await import("./db")).getDb();
+      if (!dbConn) return {};
+      const { conversations: convsTable, messages: messagesTable } = await import("../drizzle/schema");
+      // 查詢該用戶所有對話（最新 30 筆，涵蓋所有風格）
+      const convs = await dbConn
+        .select()
+        .from(convsTable)
+        .where(drizzleEq(convsTable.userId, ctx.user.id))
+        .orderBy(drizzleDesc(convsTable.createdAt))
+        .limit(30);
+      // 對每個風格，找第一個未滿 5 題的對話
+      const result: Record<string, { id: number; userMsgCount: number }> = {};
+      for (const conv of convs) {
+        const style = conv.chatStyle;
+        if (!style) continue;
+        if (result[style]) continue; // 已找到該風格的進行中對話
+        const countResult = await dbConn
+          .select({ count: drizzleSql<number>`count(*)` })
+          .from(messagesTable)
+          .where(
+            drizzleAnd(
+              drizzleEq(messagesTable.conversationId, conv.id),
+              drizzleEq(messagesTable.role, 'user'),
+              notLike(messagesTable.content, '我選 (%'),
+              notLike(messagesTable.content, '[A]%'),
+              notLike(messagesTable.content, '[B]%'),
+              notLike(messagesTable.content, '[C]%'),
+              notLike(messagesTable.content, '[D]%'),
+            )
+          );
+        const userMsgCount = Number(countResult[0]?.count ?? 0);
+        if (userMsgCount < MAX_USER_MSGS) {
+          result[style] = { id: conv.id, userMsgCount };
+        }
+      }
+      return result; // { 'brother_kind': { id: 123, userMsgCount: 2 }, ... }
+    }),
+
     // 更新對話標題
     updateTitle: protectedProcedure
       .input(

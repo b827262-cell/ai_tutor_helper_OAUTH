@@ -131,6 +131,12 @@ export default function Home() {
 
   const utils = trpc.useUtils();
 
+  // 一次查詢所有助教的進行中對話（首頁載入時查詢）
+  const { data: allActiveConvs, refetch: refetchAllActive } = trpc.conversation.getAllActiveByStyle.useQuery(undefined, {
+    staleTime: 0, // 每次進入首頁都重新查詢
+    refetchOnWindowFocus: true,
+  });
+
   // 點選助教卡片 → 查詢是否有舊對話，有則直接進入，沒有則彈出確認框
   const handleSelectTutor = async (style: ChatStyle) => {
     // 防止重複點擊（已在處理中則忽略）
@@ -174,6 +180,7 @@ export default function Home() {
       const newConv = await createConversationMutation.mutateAsync({ chatStyle: style });
       // 建立新對話後清除快取，下次點擊才能正確找到這個新對話
       await utils.conversation.getActiveByStyle.invalidate({ style });
+      await utils.conversation.getAllActiveByStyle.invalidate();
       toast.success(`已扣 1 點，開啟新對話（可問 5 個問題）`, { duration: 3000 });
       setLocation(`/chat/${newConv.conversationId}?style=${style}`);
       setStartingStyle(null);
@@ -236,6 +243,7 @@ export default function Home() {
                 tutor={tutor}
                 isSelected={selectedStyle === tutor.style}
                 isLoading={startingStyle === tutor.style}
+                activeConvInfo={allActiveConvs?.[tutor.style]}
                 onClick={() => handleSelectTutor(tutor.style)}
               />
             ))}
@@ -249,6 +257,7 @@ export default function Home() {
                 tutor={tutor}
                 isSelected={selectedStyle === tutor.style}
                 isLoading={startingStyle === tutor.style}
+                activeConvInfo={allActiveConvs?.[tutor.style]}
                 onClick={() => handleSelectTutor(tutor.style)}
               />
             ))}
@@ -408,18 +417,22 @@ export default function Home() {
   );
 }
 
-// ── 助教卡片元件 ──────────────────────────────────────────
+// ── 助教卡片元件 ─────────────────────────────────────────────
 function TutorCard({
   tutor,
   isSelected,
   isLoading,
+  activeConvInfo,
   onClick,
 }: {
   tutor: typeof TUTORS[number];
   isSelected: boolean;
   isLoading: boolean;
+  activeConvInfo?: { id: number; userMsgCount: number };
   onClick: () => void;
 }) {
+  const hasActiveConv = !!activeConvInfo;
+  const remainingQuestions = hasActiveConv ? (5 - activeConvInfo!.userMsgCount) : 0;
   return (
     <button
       onClick={onClick}
@@ -433,6 +446,13 @@ function TutorCard({
       `}
       aria-label={`選擇${tutor.name}`}
     >
+      {/* 進行中標記（左上角） */}
+      {hasActiveConv && !isLoading && (
+        <div className="absolute top-1.5 left-1.5 bg-green-500 text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full leading-none z-10">
+          剩 {remainingQuestions} 題
+        </div>
+      )}
+
       {/* 助教縮圖 */}
       <div className="w-16 h-16 sm:w-20 sm:h-20 md:w-24 md:h-24 flex items-center justify-center overflow-hidden">
         <img
@@ -448,9 +468,12 @@ function TutorCard({
         {tutor.tag} {tutor.name}
       </span>
 
-      {/* 說明文字：所有裝置都顯示在圖案下方 */}
-      <span className="mt-0.5 text-[10px] sm:text-xs text-muted-foreground text-center leading-tight">
-        {tutor.desc}
+      {/* 說明文字：有進行中對話則顯示副標題，否則顯示預設描述 */}
+      <span className="mt-0.5 text-[10px] sm:text-xs text-center leading-tight">
+        {hasActiveConv
+          ? <span className="text-green-600 font-medium">進行中，點擊繼續</span>
+          : <span className="text-muted-foreground">{tutor.desc}</span>
+        }
       </span>
 
       {/* 載入中指示 */}
