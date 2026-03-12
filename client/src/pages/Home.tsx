@@ -420,7 +420,7 @@ export default function Home() {
       {/* 頁尾 */}
       <footer className="border-t border-border mt-2">
         <div className="container mx-auto px-4 py-4 text-center text-sm text-muted-foreground">
-          <p>AI課輔助教系統 - 如真人般的互動，讓學習更輕鬆自然，(AI學長姊的回答可能會有錯誤，有任何問題，請於意見回饋留下您寶貴的意見。謝謝!)</p>
+          <p>AI學長姊的回答可能會有錯誤，有任何問題，請於意見回饋留下您寶貴的意見。謝謝!</p>
         </div>
       </footer>
       <FeedbackDialog open={feedbackOpen} onOpenChange={setFeedbackOpen} />
