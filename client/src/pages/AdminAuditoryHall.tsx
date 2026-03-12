@@ -1419,6 +1419,51 @@ export default function AdminAuditoryHall() {
                     覆蓋原始字幕
                   </Button>
                 )}
+                {correctedLines.length > 0 && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="gap-1.5 text-blue-700 border-blue-500 hover:bg-blue-50"
+                    onClick={() => {
+                      // 將 correctedLines 轉換為標準 SRT 格式
+                      // 格式：[HH:MM:SS] 文字 → SRT 序號 + 時間軸 + 文字
+                      let srtContent = '';
+                      let idx = 1;
+                      correctedLines.forEach((line) => {
+                        const tsMatch = line.match(/^\[(\d{2}):(\d{2}):(\d{2})\]\s*/);
+                        if (!tsMatch) return;
+                        const text = line.replace(/^\[\d{2}:\d{2}:\d{2}\]\s*/, '').trim();
+                        if (!text) return;
+                        const [, hh, mm, ss] = tsMatch;
+                        const startSec = parseInt(hh) * 3600 + parseInt(mm) * 60 + parseInt(ss);
+                        // 結束時間預設加 3 秒
+                        const endSec = startSec + 3;
+                        const fmtTime = (s: number) => {
+                          const h = Math.floor(s / 3600).toString().padStart(2, '0');
+                          const m = Math.floor((s % 3600) / 60).toString().padStart(2, '0');
+                          const sec = (s % 60).toString().padStart(2, '0');
+                          return `${h}:${m}:${sec},000`;
+                        };
+                        srtContent += `${idx}\n${fmtTime(startSec)} --> ${fmtTime(endSec)}\n${text}\n\n`;
+                        idx++;
+                      });
+                      // 取得播放清單標題作為檔名
+                      const playlist = playlists?.find((p: any) => p.id === correctionPlaylistId);
+                      const fileName = `${playlist?.title || '校正字幕'}_校正版.srt`;
+                      // 建立下載
+                      const blob = new Blob([srtContent], { type: 'text/plain;charset=utf-8' });
+                      const url = URL.createObjectURL(blob);
+                      const a = document.createElement('a');
+                      a.href = url;
+                      a.download = fileName;
+                      a.click();
+                      URL.revokeObjectURL(url);
+                    }}
+                  >
+                    <svg className="w-3.5 h-3.5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}><path strokeLinecap="round" strokeLinejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>
+                    下載 SRT
+                  </Button>
+                )}
               </div>
               {/* 第二行：勾選過濾（有校正結果時才顯示） */}
               {correctedLines.length > 0 && (
