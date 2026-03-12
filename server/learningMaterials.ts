@@ -2551,6 +2551,129 @@ export const auditoryHallRouter = router({
       return { success: true, updatedLine: lines[input.lineIndex], lineIndex: input.lineIndex };
     }),
 
+  // ==================== AI 字幕校正 ====================
+  // 管理員：AI 自動校正字幕，另存校正版
+  aiCorrectTranscript: protectedProcedure
+    .input(z.object({
+      playlistId: z.number(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      if (ctx.user.role !== 'admin') {
+        throw new TRPCError({ code: 'FORBIDDEN', message: '只有管理者可以執行 AI 校正' });
+      }
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+      const rows = await db.execute(
+        sql`SELECT transcript_text, title FROM auditory_playlists WHERE id=${input.playlistId}`
+      );
+      const playlist = (rows[0] as any[])[0];
+      if (!playlist) throw new TRPCError({ code: 'NOT_FOUND', message: '找不到播放清單' });
+      const transcriptText: string = playlist.transcript_text || '';
+      if (!transcriptText || transcriptText.length < 50) {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: '字幕內容太短，無法校正' });
+      }
+      // 分批校正（每批最多 80 行，避免超過 token 限制）
+      const lines = transcriptText.split('\n').filter((l: string) => l.trim());
+      const BATCH_SIZE = 80;
+      const correctedLines: string[] = [];
+      for (let i = 0; i < lines.length; i += BATCH_SIZE) {
+        const batch = lines.slice(i, i + BATCH_SIZE);
+        const batchText = batch.join('\n');
+        const response = await invokeLLM({
+          messages: [
+            {
+              role: 'system',
+              content: `你是專業的課程字幕校正助手。請對以下字幕進行校正：
+1. 修正錯字、同音異字（如「的地得」、「在再」）
+2. 修正專有名詞（法律、醫學、考試術語等）
+3. 修正標點符號和斷句
+4. 保留每行開頭的時間碼格式 [HH:MM:SS]
+5. 每行保持獨立，不要合併或拆分行
+6. 只回傳校正後的字幕文字，不要加任何說明或前後綴
+7. 行數必須與輸入完全相同`,
+            },
+            {
+              role: 'user',
+              content: `請校正以下字幕（共 ${batch.length} 行）：\n\n${batchText}`,
+            },
+          ],
+        });
+        const correctedBatch = (response.choices[0]?.message?.content || batchText).trim();
+        const correctedBatchLines = correctedBatch.split('\n').filter((l: string) => l.trim());
+        // 若行數不符，保留原始行（避免資料錯亂）
+        if (correctedBatchLines.length === batch.length) {
+          correctedLines.push(...correctedBatchLines);
+        } else {
+          correctedLines.push(...batch);
+        }
+      }
+      const correctedText = correctedLines.join('\n');
+      await db.execute(
+        sql`UPDATE auditory_playlists SET corrected_transcript_text=${correctedText}, corrected_at=NOW() WHERE id=${input.playlistId}`
+      );
+      return { success: true, correctedLength: correctedText.length, lineCount: correctedLines.length };
+    }),
+  // 管理員：儲存手動校正後的字幕（覆蓋校正版）
+  saveCorrectedTranscript: protectedProcedure
+    .input(z.object({
+      playlistId: z.number(),
+      correctedText: z.string(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      if (ctx.user.role !== 'admin') {
+        throw new TRPCError({ code: 'FORBIDDEN', message: '只有管理者可以儲存校正字幕' });
+      }
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+      await db.execute(
+        sql`UPDATE auditory_playlists SET corrected_transcript_text=${input.correctedText}, corrected_at=NOW() WHERE id=${input.playlistId}`
+      );
+      return { success: true };
+    }),
+  // 管理員：將校正版覆蓋原始字幕
+  applyCorrectedTranscript: protectedProcedure
+    .input(z.object({
+      playlistId: z.number(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      if (ctx.user.role !== 'admin') {
+        throw new TRPCError({ code: 'FORBIDDEN', message: '只有管理者可以套用校正字幕' });
+      }
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+      const rows = await db.execute(
+        sql`SELECT corrected_transcript_text FROM auditory_playlists WHERE id=${input.playlistId}`
+      );
+      const playlist = (rows[0] as any[])[0];
+      if (!playlist?.corrected_transcript_text) {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: '尚無校正版字幕' });
+      }
+      await db.execute(
+        sql`UPDATE auditory_playlists SET transcript_text=${playlist.corrected_transcript_text}, updated_at=NOW() WHERE id=${input.playlistId}`
+      );
+      return { success: true };
+    }),
+  // 取得播放清單的校正版字幕
+  getCorrectedTranscript: protectedProcedure
+    .input(z.object({
+      playlistId: z.number(),
+    }))
+    .query(async ({ ctx, input }) => {
+      if (ctx.user.role !== 'admin') {
+        throw new TRPCError({ code: 'FORBIDDEN', message: '只有管理者可以查看校正字幕' });
+      }
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+      const rows = await db.execute(
+        sql`SELECT corrected_transcript_text, corrected_at FROM auditory_playlists WHERE id=${input.playlistId}`
+      );
+      const playlist = (rows[0] as any[])[0];
+      return {
+        correctedText: playlist?.corrected_transcript_text || null,
+        correctedAt: playlist?.corrected_at || null,
+      };
+    }),
+
   // ==================== 播放進度記錄 ====================
 
   // 儲存播放進度（登入用戶）

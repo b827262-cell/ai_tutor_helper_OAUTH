@@ -526,6 +526,13 @@ export default function AdminAuditoryHall() {
   const [editingLineIndex, setEditingLineIndex] = useState<number | null>(null);
   const [editingLineText, setEditingLineText] = useState("");
   const [highlightedLineIndex, setHighlightedLineIndex] = useState<number | null>(null);
+  // AI 校正字幕狀態
+  const [isAiCorrecting, setIsAiCorrecting] = useState(false);
+  const [correctedLines, setCorrectedLines] = useState<string[]>([]);
+  const [editingCorrectedIndex, setEditingCorrectedIndex] = useState<number | null>(null);
+  const [editingCorrectedText, setEditingCorrectedText] = useState("");
+  const [isCorrectionDialogOpen, setIsCorrectionDialogOpen] = useState(false);
+  const [correctionPlaylistId, setCorrectionPlaylistId] = useState<number | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // 表單狀態
@@ -615,6 +622,65 @@ export default function AdminAuditoryHall() {
     },
     onError: (err) => toast.error(err.message || "重新生成失敗"),
   });
+
+  // AI 校正字幕
+  const aiCorrectMutation = trpc.auditoryHall.aiCorrectTranscript.useMutation({
+    onSuccess: (data) => {
+      toast.success(`AI 校正完成！共 ${data.lineCount} 行，請對照檢查並手動修正`);
+      setIsAiCorrecting(false);
+      // 重新查詢校正版
+      if (correctionPlaylistId) {
+        getCorrectedQuery.refetch();
+      }
+    },
+    onError: (err) => {
+      toast.error(err.message || "AI 校正失敗");
+      setIsAiCorrecting(false);
+    },
+  });
+
+  // 儲存手動校正字幕
+  const saveCorrectedMutation = trpc.auditoryHall.saveCorrectedTranscript.useMutation({
+    onSuccess: () => {
+      toast.success("校正版字幕已儲存");
+      setEditingCorrectedIndex(null);
+    },
+    onError: (err) => toast.error(err.message || "儲存失敗"),
+  });
+
+  // 將校正版覆蓋原始字幕
+  const applyCorrectedMutation = trpc.auditoryHall.applyCorrectedTranscript.useMutation({
+    onSuccess: () => {
+      toast.success("校正版字幕已覆蓋原始字幕！");
+      setIsCorrectionDialogOpen(false);
+      refetch();
+    },
+    onError: (err) => toast.error(err.message || "覆蓋失敗"),
+  });
+
+  // 取得校正版字幕
+  const getCorrectedQuery = trpc.auditoryHall.getCorrectedTranscript.useQuery(
+    { playlistId: correctionPlaylistId ?? 0 },
+    {
+      enabled: isCorrectionDialogOpen && correctionPlaylistId !== null,
+      refetchOnWindowFocus: false,
+    }
+  );
+
+  // 當校正版資料載入後，同步到 correctedLines state
+  useEffect(() => {
+    if (getCorrectedQuery.data?.correctedText) {
+      setCorrectedLines(getCorrectedQuery.data.correctedText.split('\n').filter((l: string) => l.trim()));
+    }
+  }, [getCorrectedQuery.data?.correctedText]);
+
+  // 開啟 AI 校正對話框
+  const openCorrectionDialog = (playlist: Playlist) => {
+    setCorrectionPlaylistId(playlist.id);
+    setCorrectedLines([]);
+    setEditingCorrectedIndex(null);
+    setIsCorrectionDialogOpen(true);
+  };
 
   const resetForm = () => {
     setForm({ title: "", description: "", youtubePlaylistUrl: "", category: "", thumbnailUrl: "", sortOrder: 0 });
@@ -885,6 +951,17 @@ export default function AdminAuditoryHall() {
                     >
                       <Upload className="w-3.5 h-3.5" />
                     </Button>
+                    {playlist.transcript_text && (
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="w-7 h-7 text-primary hover:text-primary"
+                        onClick={() => openCorrectionDialog(playlist)}
+                        title="AI 校正字幕"
+                      >
+                        <Sparkles className="w-3.5 h-3.5" />
+                      </Button>
+                    )}
                     <Button
                       variant="ghost"
                       size="icon"
@@ -1205,6 +1282,164 @@ export default function AdminAuditoryHall() {
             <Button variant="outline" onClick={() => setIsTranscriptDialogOpen(false)} disabled={isUploading}>
               關閉
             </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* AI 校正字幕對話框 */}
+      <Dialog open={isCorrectionDialogOpen} onOpenChange={(open) => {
+        if (!open) { setIsCorrectionDialogOpen(false); setEditingCorrectedIndex(null); }
+      }}>
+        <DialogContent className="max-w-5xl max-h-[90vh] flex flex-col">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Sparkles className="w-5 h-5 text-primary" />
+              AI 校正字幕
+            </DialogTitle>
+          </DialogHeader>
+          <div className="flex-1 overflow-hidden flex flex-col gap-3">
+            {/* 操作列 */}
+            <div className="flex items-center gap-2 flex-wrap">
+              <Button
+                size="sm"
+                className="gap-1.5"
+                disabled={isAiCorrecting || getCorrectedQuery.isLoading}
+                onClick={() => {
+                  if (!correctionPlaylistId) return;
+                  setIsAiCorrecting(true);
+                  aiCorrectMutation.mutate({ playlistId: correctionPlaylistId });
+                }}
+              >
+                {isAiCorrecting ? (
+                  <><svg className="w-3.5 h-3.5 animate-spin" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"/></svg>AI 校正中...</>
+                ) : (
+                  <><Sparkles className="w-3.5 h-3.5" />AI 自動校正</>
+                )}
+              </Button>
+              {correctedLines.length > 0 && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="gap-1.5 text-green-700 border-green-600 hover:bg-green-50"
+                  disabled={applyCorrectedMutation.isPending}
+                  onClick={() => {
+                    if (!correctionPlaylistId) return;
+                    if (confirm('確定要將校正版覆蓋原始字幕嗎？此操作不可復原。')) {
+                      applyCorrectedMutation.mutate({ playlistId: correctionPlaylistId });
+                    }
+                  }}
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  覆蓋原始字幕
+                </Button>
+              )}
+              {correctedLines.length > 0 && (
+                <span className="text-xs text-muted-foreground">校正版共 {correctedLines.length} 行，點擊行文字可手動修改</span>
+              )}
+            </div>
+            {/* 左右對比 */}
+            {getCorrectedQuery.isLoading ? (
+              <div className="flex items-center justify-center py-8 text-muted-foreground">
+                <Loader2 className="w-5 h-5 animate-spin mr-2" />載入中...
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 gap-3 flex-1 overflow-hidden">
+                {/* 左：原始字幕 */}
+                <div className="flex flex-col overflow-hidden">
+                  <p className="text-sm font-medium mb-1.5 text-muted-foreground">原始字幕</p>
+                  <div className="flex-1 border rounded-lg bg-muted/20 p-2 overflow-y-auto font-mono text-xs leading-relaxed space-y-0.5">
+                    {correctionPlaylistId && (() => {
+                      const playlist = playlists?.find((p: any) => p.id === correctionPlaylistId);
+                      const origLines = (playlist?.transcript_text || '').split('\n').filter((l: string) => l.trim());
+                      return origLines.map((line: string, i: number) => {
+                        const ts = line.match(/^(\[\d{2}:\d{2}:\d{2}\]\s*)/)?.[1] || '';
+                        const text = line.replace(/^\[\d{2}:\d{2}:\d{2}\]\s*/, '');
+                        const corrLine = correctedLines[i] || '';
+                        const corrText = corrLine.replace(/^\[\d{2}:\d{2}:\d{2}\]\s*/, '');
+                        const isDiff = correctedLines.length > 0 && corrText !== text;
+                        return (
+                          <div key={i} className={`flex gap-1.5 px-1 py-0.5 rounded ${isDiff ? 'bg-red-50 dark:bg-red-950/30' : ''}`}>
+                            {ts && <span className="text-primary/60 shrink-0 w-16">{ts.replace(/[\[\]]/g, '').trim()}</span>}
+                            <span className={isDiff ? 'text-red-600 dark:text-red-400 line-through' : 'text-foreground/80'}>{text}</span>
+                          </div>
+                        );
+                      });
+                    })()}
+                  </div>
+                </div>
+                {/* 右：AI 校正版 */}
+                <div className="flex flex-col overflow-hidden">
+                  <p className="text-sm font-medium mb-1.5 text-primary">
+                    AI 校正版
+                    {getCorrectedQuery.data?.correctedAt && (
+                      <span className="text-xs text-muted-foreground font-normal ml-2">
+                        最後校正：{new Date(getCorrectedQuery.data.correctedAt).toLocaleString()}
+                      </span>
+                    )}
+                  </p>
+                  <div className="flex-1 border rounded-lg bg-primary/5 p-2 overflow-y-auto font-mono text-xs leading-relaxed space-y-0.5">
+                    {correctedLines.length === 0 ? (
+                      <div className="flex items-center justify-center h-full text-muted-foreground text-center py-8">
+                        {isAiCorrecting ? (
+                          <><Loader2 className="w-4 h-4 animate-spin mr-2" />AI 校正中，請稍候...</>
+                        ) : (
+                          '點擊「AI 自動校正」開始校正'
+                        )}
+                      </div>
+                    ) : correctedLines.map((line, i) => {
+                      const ts = line.match(/^(\[\d{2}:\d{2}:\d{2}\]\s*)/)?.[1] || '';
+                      const text = line.replace(/^\[\d{2}:\d{2}:\d{2}\]\s*/, '');
+                      const playlist = playlists?.find((p: any) => p.id === correctionPlaylistId);
+                      const origLines = (playlist?.transcript_text || '').split('\n').filter((l: string) => l.trim());
+                      const origText = (origLines[i] || '').replace(/^\[\d{2}:\d{2}:\d{2}\]\s*/, '');
+                      const isDiff = text !== origText;
+                      return (
+                        <div
+                          key={i}
+                          className={`flex gap-1.5 px-1 py-0.5 rounded cursor-pointer hover:bg-primary/10 ${isDiff ? 'bg-green-50 dark:bg-green-950/30' : ''} ${editingCorrectedIndex === i ? 'ring-1 ring-primary' : ''}`}
+                          onClick={() => {
+                            if (editingCorrectedIndex === i) return;
+                            setEditingCorrectedIndex(i);
+                            setEditingCorrectedText(text);
+                          }}
+                        >
+                          {ts && <span className="text-primary/60 shrink-0 w-16">{ts.replace(/[\[\]]/g, '').trim()}</span>}
+                          {editingCorrectedIndex === i ? (
+                            <input
+                              autoFocus
+                              className="flex-1 bg-transparent border-b border-primary outline-none text-xs"
+                              value={editingCorrectedText}
+                              onChange={e => setEditingCorrectedText(e.target.value)}
+                              onBlur={() => {
+                                const newLines = [...correctedLines];
+                                newLines[i] = ts + editingCorrectedText;
+                                setCorrectedLines(newLines);
+                                setEditingCorrectedIndex(null);
+                                if (correctionPlaylistId) {
+                                  saveCorrectedMutation.mutate({
+                                    playlistId: correctionPlaylistId,
+                                    correctedText: newLines.join('\n'),
+                                  });
+                                }
+                              }}
+                              onKeyDown={e => {
+                                if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+                                if (e.key === 'Escape') { setEditingCorrectedIndex(null); }
+                              }}
+                            />
+                          ) : (
+                            <span className={isDiff ? 'text-green-700 dark:text-green-400 font-medium' : 'text-foreground/80'}>{text}</span>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setIsCorrectionDialogOpen(false)}>關閉</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

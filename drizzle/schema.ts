@@ -2009,6 +2009,8 @@ export const auditoryPlaylists = mysqlTable("auditory_playlists", {
   sortOrder: int("sort_order").default(0),
   isActive: tinyint("is_active").default(1).notNull(),
   createdBy: int("created_by"),
+  correctedTranscriptText: longtext("corrected_transcript_text"), // AI 校正版字幕
+  correctedAt: timestamp("corrected_at", { mode: 'string' }), // 最後校正時間
   createdAt: timestamp("created_at", { mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
   updatedAt: timestamp("updated_at", { mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
 },
