@@ -533,6 +533,7 @@ export default function AdminAuditoryHall() {
   const [editingCorrectedText, setEditingCorrectedText] = useState("");
   const [isCorrectionDialogOpen, setIsCorrectionDialogOpen] = useState(false);
   const [correctionPlaylistId, setCorrectionPlaylistId] = useState<number | null>(null);
+  const [showDiffOnly, setShowDiffOnly] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // 表單狀態
@@ -1297,8 +1298,8 @@ export default function AdminAuditoryHall() {
               AI 校正字幕
             </DialogTitle>
           </DialogHeader>
-          <div className="flex-1 overflow-hidden flex flex-col gap-3">
-            {/* 操作列 */}
+          <div className="flex-1 overflow-hidden flex flex-col gap-2">
+            {/* 操作列第一行：按鈕 */}
             <div className="flex items-center gap-2 flex-wrap">
               <Button
                 size="sm"
@@ -1333,13 +1334,29 @@ export default function AdminAuditoryHall() {
                   覆蓋原始字幕
                 </Button>
               )}
-              {correctedLines.length > 0 && (
-                <span className="text-xs text-muted-foreground">校正版共 {correctedLines.length} 行，點擊行文字可手動修改</span>
-              )}
+              <div className="ml-auto">
+                <Button size="sm" variant="outline" onClick={() => setIsCorrectionDialogOpen(false)}>關閉</Button>
+              </div>
             </div>
+            {/* 操作列第二行：過濾選項 */}
+            {correctedLines.length > 0 && (
+              <div className="flex items-center gap-3">
+                <label className="flex items-center gap-1.5 text-xs text-muted-foreground cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={showDiffOnly}
+                    onChange={e => setShowDiffOnly(e.target.checked)}
+                    className="rounded"
+                  />
+                  只顯示有改動的行
+                </label>
+                <span className="text-xs text-muted-foreground">共 {correctedLines.length} 行，點擊右側可手動修改</span>
+              </div>
+            )}
             {/* 表頭 */}
             {correctedLines.length > 0 && (
-              <div className="grid grid-cols-[80px_1fr_1fr] gap-x-3 px-2 pb-1 border-b">
+              <div className="grid grid-cols-[20px_80px_1fr_1fr] gap-x-3 px-2 pb-1 border-b">
+                <span></span>
                 <span className="text-xs font-medium text-muted-foreground">時間碼</span>
                 <span className="text-xs font-medium text-muted-foreground">原始字幕</span>
                 <span className="text-xs font-medium text-primary">AI 校正版（點擊可修改）</span>
@@ -1432,9 +1449,7 @@ export default function AdminAuditoryHall() {
               </div>
             )}
           </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setIsCorrectionDialogOpen(false)}>關閉</Button>
-          </DialogFooter>
+
         </DialogContent>
       </Dialog>
         </>
