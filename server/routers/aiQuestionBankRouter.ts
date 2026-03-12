@@ -13,7 +13,7 @@ import {
   aiExamAttempts,
   subjectCategories,
 } from "../../drizzle/schema";
-import { eq, and, desc, asc, inArray, sql } from "drizzle-orm";
+import { eq, and, desc, asc, inArray, sql, like, or } from "drizzle-orm";
 import { invokeLLM } from "../_core/llm";
 import { storagePut } from "../storage";
 
@@ -173,6 +173,82 @@ export const aiExamsRouter = router({
         .where(eq(aiGeneratedQuestions.examId, input.id))
         .orderBy(asc(aiGeneratedQuestions.sortOrder));
       return { ...exam, questions };
+    }),
+
+  // 後台題庫列表（支援搜尋、狀態筛選、分頁）
+  adminList: adminProcedure
+    .input(z.object({
+      search: z.string().optional(),
+      status: z.enum(['all', 'generating', 'ready', 'published', 'archived']).default('all'),
+      isPublic: z.enum(['all', 'public', 'private']).default('all'),
+      category: z.string().optional(),
+      page: z.number().min(1).default(1),
+      pageSize: z.number().min(1).max(100).default(20),
+    }).optional())
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) return { items: [], total: 0 };
+      const conditions: any[] = [];
+      if (input?.status && input.status !== 'all') conditions.push(eq(aiGeneratedExams.status, input.status as any));
+      if (input?.isPublic === 'public') conditions.push(eq(aiGeneratedExams.isPublic, 1));
+      if (input?.isPublic === 'private') conditions.push(eq(aiGeneratedExams.isPublic, 0));
+      if (input?.category) conditions.push(eq(aiGeneratedExams.category, input.category));
+      if (input?.search) {
+        const keyword = `%${input.search}%`;
+        conditions.push(or(like(aiGeneratedExams.title, keyword), like(aiGeneratedExams.description, keyword)));
+      }
+      const page = input?.page ?? 1;
+      const pageSize = input?.pageSize ?? 20;
+      const offset = (page - 1) * pageSize;
+      const [totalRow] = conditions.length > 0
+        ? await db.select({ count: sql<number>`COUNT(*)` }).from(aiGeneratedExams).where(and(...conditions))
+        : await db.select({ count: sql<number>`COUNT(*)` }).from(aiGeneratedExams);
+      const exams = conditions.length > 0
+        ? await db.select().from(aiGeneratedExams).where(and(...conditions)).orderBy(desc(aiGeneratedExams.createdAt)).limit(pageSize).offset(offset)
+        : await db.select().from(aiGeneratedExams).orderBy(desc(aiGeneratedExams.createdAt)).limit(pageSize).offset(offset);
+      const examIds = exams.map(e => e.id);
+      let countMap = new Map<number, number>();
+      if (examIds.length > 0) {
+        const counts = await db.select({
+          examId: aiGeneratedQuestions.examId,
+          count: sql<number>`COUNT(*)`,
+        }).from(aiGeneratedQuestions).where(inArray(aiGeneratedQuestions.examId, examIds))
+          .groupBy(aiGeneratedQuestions.examId);
+        countMap = new Map(counts.map(c => [c.examId, Number(c.count)]));
+      }
+      return {
+        items: exams.map(e => ({ ...e, questionCount: countMap.get(e.id) || 0 })),
+        total: Number(totalRow?.count ?? 0),
+      };
+    }),
+
+  // 批次刪除題庫
+  batchDelete: adminProcedure
+    .input(z.object({ ids: z.array(z.number()).min(1) }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      await db.delete(aiGeneratedQuestions).where(inArray(aiGeneratedQuestions.examId, input.ids));
+      await db.delete(aiGeneratedExams).where(inArray(aiGeneratedExams.id, input.ids));
+      return { success: true, deleted: input.ids.length };
+    }),
+
+  // 批次設定狀態（審核通過/封存/公開）
+  batchSetStatus: adminProcedure
+    .input(z.object({
+      ids: z.array(z.number()).min(1),
+      status: z.enum(['ready', 'published', 'archived']).optional(),
+      isPublic: z.boolean().optional(),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      const updateData: any = {};
+      if (input.status !== undefined) updateData.status = input.status;
+      if (input.isPublic !== undefined) updateData.isPublic = input.isPublic ? 1 : 0;
+      if (Object.keys(updateData).length === 0) throw new TRPCError({ code: 'BAD_REQUEST', message: '請提供要更新的狀態' });
+      await db.update(aiGeneratedExams).set(updateData).where(inArray(aiGeneratedExams.id, input.ids));
+      return { success: true, updated: input.ids.length };
     }),
 
   // 建立題庫（觸發 AI 出題）

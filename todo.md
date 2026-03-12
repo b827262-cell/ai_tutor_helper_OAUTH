@@ -557,12 +557,12 @@
 - [x] 修正 PDF 上傳中文檔名亂碼問題（server 端 multer latin1→UTF-8 轉換）
 
 ## 智能題庫後台審核管理強化（2026-03-12）
-- [ ] 後端：新增 aiExams.adminList（支援搜尋、狀態篩選、分頁）
-- [ ] 後端：新增 aiExams.batchDelete（批次刪除）
-- [ ] 後端：新增 aiExams.batchSetStatus（批次審核：通過/拒絕）
-- [ ] 後端：新增 aiExams.setPublic（單筆公開/取消公開）
-- [ ] 前端：重構 AdminAiQuestionBank 題庫管理分頁，加入搜尋欄、狀態篩選
-- [ ] 前端：題庫列表加入 checkbox 批次選取
-- [ ] 前端：批次操作工具列（批次刪除、批次審核通過、批次拒絕）
-- [ ] 前端：每筆題庫加入「公開/取消公開」切換開關
-- [ ] 前端：審核狀態 badge（待審/已通過/已拒絕）
+- [x] 後端：新增 aiExams.adminList（支援搜尋、狀態筛選、分頁）
+- [x] 後端：新增 aiExams.batchDelete（批次刪除）
+- [x] 後端：新增 aiExams.batchSetStatus（批次審核：通過/封存/公開）
+- [x] 後端： aiExams.publish 已支援單筆公開/取消公開
+- [x] 前端：重構 AdminAiQuestionBank 題庫管理分頁，加入搜尋欄、狀態筛選
+- [x] 前端：題庫列表加入 checkbox 批次選取
+- [x] 前端：批次操作工具列（批次刪除、批次公開發布、批次封存）
+- [x] 前端：每筆題庫加入 Switch 公開控制（前台可見切換）
+- [x] 前端：公開狀態 badge（已公開/未公開）及分頁控制

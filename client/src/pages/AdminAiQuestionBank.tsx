@@ -17,10 +17,13 @@ import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Separator } from "@/components/ui/separator";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { Switch } from "@/components/ui/switch";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Upload, Link, FileText, Trash2, RefreshCw, Plus, BookOpen,
   Eye, EyeOff, Edit, Check, X, ChevronDown, ChevronUp, Loader2,
-  Brain, Settings, AlertCircle, CheckCircle2, Clock
+  Brain, Settings, AlertCircle, CheckCircle2, Clock, Search, Filter,
+  CheckSquare, Square, Archive, Globe, Lock
 } from "lucide-react";
 
 // ==================== 素材管理 Tab ====================
@@ -450,13 +453,31 @@ function ExamsTab() {
   const [editExam, setEditExam] = useState<any | null>(null);
   const [deleteId, setDeleteId] = useState<number | null>(null);
   const [editQuestion, setEditQuestion] = useState<any | null>(null);
+  // 搜尋 / 篩選 / 分頁
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'generating' | 'ready' | 'published' | 'archived'>('all');
+  const [publicFilter, setPublicFilter] = useState<'all' | 'public' | 'private'>('all');
+  const [page, setPage] = useState(1);
+  const PAGE_SIZE = 20;
+  // 批次選取
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  const [batchDeleteOpen, setBatchDeleteOpen] = useState(false);
 
-  const { data: exams = [], isLoading } = trpc.aiExams.list.useQuery(undefined, {
+  const { data: adminData, isLoading, refetch } = trpc.aiExams.adminList.useQuery({
+    search: search || undefined,
+    status: statusFilter,
+    isPublic: publicFilter,
+    page,
+    pageSize: PAGE_SIZE,
+  }, {
     refetchInterval: (data) => {
-      const hasGenerating = (data as any)?.some?.((e: any) => e.status === 'generating');
+      const hasGenerating = (data as any)?.items?.some?.((e: any) => e.status === 'generating');
       return hasGenerating ? 4000 : false;
     },
   });
+  const exams: any[] = (adminData as any)?.items ?? [];
+  const total: number = (adminData as any)?.total ?? 0;
+  const totalPages = Math.ceil(total / PAGE_SIZE);
 
   const { data: examDetail } = trpc.aiExams.getById.useQuery(
     { id: selectedExamId! },
@@ -464,16 +485,36 @@ function ExamsTab() {
   );
 
   const publishMutation = trpc.aiExams.publish.useMutation({
-    onSuccess: () => { toast.success('已更新發布狀態'); utils.aiExams.list.invalidate(); },
+    onSuccess: () => { toast.success('已更新發布狀態'); utils.aiExams.adminList.invalidate(); },
     onError: (e) => toast.error(e.message),
   });
 
   const deleteMutation = trpc.aiExams.delete.useMutation({
     onSuccess: () => {
       toast.success('題庫已刪除');
-      utils.aiExams.list.invalidate();
+      utils.aiExams.adminList.invalidate();
       setDeleteId(null);
       if (selectedExamId === deleteId) setSelectedExamId(null);
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const batchDeleteMutation = trpc.aiExams.batchDelete.useMutation({
+    onSuccess: (data) => {
+      toast.success(`已刪除 ${data.deleted} 個題庫`);
+      setSelectedIds(new Set());
+      setBatchDeleteOpen(false);
+      utils.aiExams.adminList.invalidate();
+      if (selectedExamId && selectedIds.has(selectedExamId)) setSelectedExamId(null);
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const batchSetStatusMutation = trpc.aiExams.batchSetStatus.useMutation({
+    onSuccess: (data) => {
+      toast.success(`已更新 ${data.updated} 個題庫`);
+      setSelectedIds(new Set());
+      utils.aiExams.adminList.invalidate();
     },
     onError: (e) => toast.error(e.message),
   });
@@ -481,7 +522,7 @@ function ExamsTab() {
   const regenerateMutation = trpc.aiExams.regenerate.useMutation({
     onSuccess: () => {
       toast.success('已重新出題，請稍候...');
-      utils.aiExams.list.invalidate();
+      utils.aiExams.adminList.invalidate();
       if (selectedExamId) utils.aiExams.getById.invalidate({ id: selectedExamId });
     },
     onError: (e) => toast.error(e.message),
@@ -490,7 +531,7 @@ function ExamsTab() {
   const updateExamMutation = trpc.aiExams.update.useMutation({
     onSuccess: () => {
       toast.success('題庫已更新');
-      utils.aiExams.list.invalidate();
+      utils.aiExams.adminList.invalidate();
       setEditExam(null);
     },
     onError: (e) => toast.error(e.message),
@@ -516,7 +557,7 @@ function ExamsTab() {
   const statusBadge = (status: string) => {
     const map: Record<string, { label: string; variant: 'default' | 'secondary' | 'destructive' | 'outline' }> = {
       generating: { label: 'AI 出題中', variant: 'secondary' },
-      ready: { label: '就緒（未發布）', variant: 'outline' },
+      ready: { label: '就緒', variant: 'outline' },
       published: { label: '已發布', variant: 'default' },
       archived: { label: '已封存', variant: 'secondary' },
       error: { label: '出題失敗', variant: 'destructive' },
@@ -527,33 +568,144 @@ function ExamsTab() {
 
   const difficultyLabel = (d: string) => ({ easy: '簡單', medium: '中等', hard: '困難', mixed: '混合' }[d] || d);
 
+  const toggleSelect = (id: number) => {
+    setSelectedIds(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  };
+  const toggleSelectAll = () => {
+    if (selectedIds.size === exams.length && exams.length > 0) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(exams.map((e: any) => e.id)));
+    }
+  };
+  const allSelected = exams.length > 0 && selectedIds.size === exams.length;
+  const someSelected = selectedIds.size > 0;
+
   return (
     <div className="space-y-4">
-      <h2 className="text-lg font-semibold">題庫管理</h2>
+      {/* 標題列 */}
+      <div className="flex items-center justify-between">
+        <h2 className="text-lg font-semibold">題庫管理</h2>
+        <span className="text-sm text-muted-foreground">共 {total} 個題庫</span>
+      </div>
+
+      {/* 搜尋 + 篩選工具列 */}
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative flex-1 min-w-[180px]">
+          <Search className="absolute left-2.5 top-2.5 w-4 h-4 text-muted-foreground" />
+          <Input
+            placeholder="搜尋題庫名稱..."
+            value={search}
+            onChange={e => { setSearch(e.target.value); setPage(1); }}
+            className="pl-8"
+          />
+        </div>
+        <Select value={statusFilter} onValueChange={(v: any) => { setStatusFilter(v); setPage(1); }}>
+          <SelectTrigger className="w-36"><SelectValue placeholder="狀態" /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">全部狀態</SelectItem>
+            <SelectItem value="generating">AI 出題中</SelectItem>
+            <SelectItem value="ready">就緒</SelectItem>
+            <SelectItem value="published">已發布</SelectItem>
+            <SelectItem value="archived">已封存</SelectItem>
+          </SelectContent>
+        </Select>
+        <Select value={publicFilter} onValueChange={(v: any) => { setPublicFilter(v); setPage(1); }}>
+          <SelectTrigger className="w-32"><SelectValue placeholder="公開狀態" /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">全部</SelectItem>
+            <SelectItem value="public">已公開</SelectItem>
+            <SelectItem value="private">未公開</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+
+      {/* 批次操作工具列 */}
+      {someSelected && (
+        <div className="flex items-center gap-2 p-2 bg-primary/5 border border-primary/20 rounded-lg">
+          <span className="text-sm font-medium text-primary">已選 {selectedIds.size} 個</span>
+          <div className="flex gap-1 ml-auto">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => batchSetStatusMutation.mutate({ ids: Array.from(selectedIds), status: 'published', isPublic: true })}
+              disabled={batchSetStatusMutation.isPending}
+            >
+              <Globe className="w-3 h-3 mr-1" />批次公開發布
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => batchSetStatusMutation.mutate({ ids: Array.from(selectedIds), isPublic: false })}
+              disabled={batchSetStatusMutation.isPending}
+            >
+              <Lock className="w-3 h-3 mr-1" />批次取消公開
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => batchSetStatusMutation.mutate({ ids: Array.from(selectedIds), status: 'archived' })}
+              disabled={batchSetStatusMutation.isPending}
+            >
+              <Archive className="w-3 h-3 mr-1" />批次封存
+            </Button>
+            <Button
+              variant="destructive"
+              size="sm"
+              onClick={() => setBatchDeleteOpen(true)}
+            >
+              <Trash2 className="w-3 h-3 mr-1" />批次刪除
+            </Button>
+          </div>
+        </div>
+      )}
+
       {isLoading ? (
         <div className="flex justify-center py-8"><Loader2 className="w-6 h-6 animate-spin" /></div>
       ) : exams.length === 0 ? (
         <Card>
           <CardContent className="flex flex-col items-center justify-center py-12 text-muted-foreground">
             <BookOpen className="w-12 h-12 mb-3 opacity-30" />
-            <p>尚無題庫，請先在「建立題庫」頁面出題</p>
+            <p>{search || statusFilter !== 'all' || publicFilter !== 'all' ? '找不到符合條件的題庫' : '尚無題庫，請先在「建立題庫」頁面出題'}</p>
           </CardContent>
         </Card>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           {/* 題庫列表 */}
           <div className="space-y-2">
+            {/* 全選列 */}
+            <div className="flex items-center gap-2 px-1">
+              <Checkbox
+                checked={allSelected}
+                onCheckedChange={toggleSelectAll}
+                aria-label="全選"
+              />
+              <span className="text-xs text-muted-foreground">全選本頁</span>
+            </div>
             {exams.map((exam: any) => (
               <Card
                 key={exam.id}
-                className={`p-4 cursor-pointer transition-colors ${selectedExamId === exam.id ? 'border-primary bg-primary/5' : 'hover:bg-accent/50'}`}
+                className={`p-3 cursor-pointer transition-colors ${selectedExamId === exam.id ? 'border-primary bg-primary/5' : 'hover:bg-accent/50'}`}
                 onClick={() => setSelectedExamId(exam.id)}
               >
-                <div className="flex items-start justify-between gap-2">
+                <div className="flex items-start gap-2">
+                  {/* Checkbox */}
+                  <div onClick={e => { e.stopPropagation(); toggleSelect(exam.id); }} className="pt-0.5 flex-shrink-0">
+                    <Checkbox checked={selectedIds.has(exam.id)} onCheckedChange={() => toggleSelect(exam.id)} />
+                  </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="font-medium text-sm">{exam.title}</span>
                       {statusBadge(exam.status)}
+                      {exam.isPublic ? (
+                        <Badge variant="default" className="text-xs bg-green-600"><Globe className="w-2.5 h-2.5 mr-1" />公開</Badge>
+                      ) : (
+                        <Badge variant="outline" className="text-xs"><Lock className="w-2.5 h-2.5 mr-1" />未公開</Badge>
+                      )}
                     </div>
                     <div className="flex items-center gap-2 mt-1 flex-wrap">
                       {exam.category && <Badge variant="secondary" className="text-xs">{exam.category}</Badge>}
@@ -561,16 +713,17 @@ function ExamsTab() {
                       {exam.pointCost > 0 && <span className="text-xs text-amber-600">{exam.pointCost} 點</span>}
                     </div>
                   </div>
+                  {/* 操作按鈕 */}
                   <div className="flex items-center gap-1 flex-shrink-0" onClick={e => e.stopPropagation()}>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      title={exam.isPublic ? '取消發布' : '發布'}
-                      onClick={() => publishMutation.mutate({ id: exam.id, isPublic: !exam.isPublic })}
-                    >
-                      {exam.isPublic ? <Eye className="w-4 h-4 text-green-600" /> : <EyeOff className="w-4 h-4" />}
-                    </Button>
-                    <Button variant="ghost" size="sm" onClick={() => setEditExam(exam)}>
+                    {/* 公開切換 Switch */}
+                    <div className="flex items-center gap-1" title={exam.isPublic ? '點擊取消公開（前台不可見）' : '點擊公開（前台可見）'}>
+                      <Switch
+                        checked={!!exam.isPublic}
+                        onCheckedChange={(checked) => publishMutation.mutate({ id: exam.id, isPublic: checked })}
+                        className="scale-75"
+                      />
+                    </div>
+                    <Button variant="ghost" size="sm" onClick={() => setEditExam(exam)} title="編輯">
                       <Edit className="w-4 h-4" />
                     </Button>
                     <Button
@@ -581,13 +734,22 @@ function ExamsTab() {
                     >
                       <RefreshCw className="w-4 h-4" />
                     </Button>
-                    <Button variant="ghost" size="sm" onClick={() => setDeleteId(exam.id)}>
+                    <Button variant="ghost" size="sm" onClick={() => setDeleteId(exam.id)} title="刪除">
                       <Trash2 className="w-4 h-4 text-destructive" />
                     </Button>
                   </div>
                 </div>
               </Card>
             ))}
+
+            {/* 分頁控制 */}
+            {totalPages > 1 && (
+              <div className="flex items-center justify-center gap-2 pt-2">
+                <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>上一頁</Button>
+                <span className="text-sm text-muted-foreground">{page} / {totalPages}</span>
+                <Button variant="outline" size="sm" disabled={page >= totalPages} onClick={() => setPage(p => p + 1)}>下一頁</Button>
+              </div>
+            )}
           </div>
 
           {/* 題目詳情 */}
@@ -653,6 +815,26 @@ function ExamsTab() {
           </div>
         </div>
       )}
+
+      {/* 批次刪除確認 */}
+      <AlertDialog open={batchDeleteOpen} onOpenChange={setBatchDeleteOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>確認批次刪除</AlertDialogTitle>
+            <AlertDialogDescription>將刪除已選的 {selectedIds.size} 個題庫及其所有題目，此操作無法復原。確定繼續？</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>取消</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={() => batchDeleteMutation.mutate({ ids: Array.from(selectedIds) })}
+            >
+              {batchDeleteMutation.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+              確認刪除
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* 編輯題庫 Dialog */}
       <Dialog open={editExam !== null} onOpenChange={() => setEditExam(null)}>
