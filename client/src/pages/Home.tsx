@@ -141,7 +141,8 @@ export default function Home() {
       // 先更新 profile 記住選擇（背景執行，不需等待）
       updateProfileMutation.mutate({ chatStyle: style });
 
-      // 即時查詢相同風格且未滿 5 題的對話
+      // 即時查詢相同風格且未滿 5 題的對話（強制跳過快取，確保拿到最新資料）
+      await utils.conversation.getActiveByStyle.invalidate({ style });
       const activeConv = await utils.conversation.getActiveByStyle.fetch({ style });
       if (activeConv) {
         // 繼續舊對話，不扣點，直接進入
@@ -171,6 +172,8 @@ export default function Home() {
     setStartingStyle(style);
     try {
       const newConv = await createConversationMutation.mutateAsync({ chatStyle: style });
+      // 建立新對話後清除快取，下次點擊才能正確找到這個新對話
+      await utils.conversation.getActiveByStyle.invalidate({ style });
       toast.success(`已扣 1 點，開啟新對話（可問 5 個問題）`, { duration: 3000 });
       setLocation(`/chat/${newConv.conversationId}?style=${style}`);
       setStartingStyle(null);
