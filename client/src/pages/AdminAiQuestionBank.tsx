@@ -694,8 +694,12 @@ function ExamsTab() {
               >
                 <div className="flex items-start gap-2">
                   {/* Checkbox */}
-                  <div onClick={e => { e.stopPropagation(); toggleSelect(exam.id); }} className="pt-0.5 flex-shrink-0">
-                    <Checkbox checked={selectedIds.has(exam.id)} onCheckedChange={() => toggleSelect(exam.id)} />
+                  <div className="pt-0.5 flex-shrink-0">
+                    <Checkbox
+                      checked={selectedIds.has(exam.id)}
+                      onCheckedChange={() => toggleSelect(exam.id)}
+                      onClick={(e) => e.stopPropagation()}
+                    />
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
