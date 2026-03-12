@@ -534,6 +534,7 @@ export default function AdminAuditoryHall() {
   const [isCorrectionDialogOpen, setIsCorrectionDialogOpen] = useState(false);
   const [correctionPlaylistId, setCorrectionPlaylistId] = useState<number | null>(null);
   const [showDiffOnly, setShowDiffOnly] = useState(false);
+  const [showTypoOnly, setShowTypoOnly] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // 表單狀態
@@ -669,16 +670,23 @@ export default function AdminAuditoryHall() {
   );
 
   // 當校正版資料載入後，同步到 correctedLines state
+  // 依賴 correctionPlaylistId 確保切換課程時也重新同步
   useEffect(() => {
     if (getCorrectedQuery.data?.correctedText) {
       setCorrectedLines(getCorrectedQuery.data.correctedText.split('\n').filter((l: string) => l.trim()));
+    } else if (getCorrectedQuery.data && !getCorrectedQuery.data.correctedText) {
+      // 資料庫沒有校正版，清空
+      setCorrectedLines([]);
     }
-  }, [getCorrectedQuery.data?.correctedText]);
+  }, [getCorrectedQuery.data, correctionPlaylistId]);
 
   // 開啟 AI 校正對話框
   const openCorrectionDialog = (playlist: Playlist) => {
+    // 切換到不同課程時才清空，同一課程重新開啟保留校正結果
+    if (correctionPlaylistId !== playlist.id) {
+      setCorrectedLines([]);
+    }
     setCorrectionPlaylistId(playlist.id);
-    setCorrectedLines([]);
     setEditingCorrectedIndex(null);
     setIsCorrectionDialogOpen(true);
   };
@@ -1343,10 +1351,19 @@ export default function AdminAuditoryHall() {
                   <input
                     type="checkbox"
                     checked={showDiffOnly}
-                    onChange={e => setShowDiffOnly(e.target.checked)}
+                    onChange={e => { setShowDiffOnly(e.target.checked); if (e.target.checked) setShowTypoOnly(false); }}
                     className="rounded"
                   />
                   <span>只顯示有改動的行</span>
+                </label>
+                <label className="flex items-center gap-2 text-xs cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={showTypoOnly}
+                    onChange={e => { setShowTypoOnly(e.target.checked); if (e.target.checked) setShowDiffOnly(false); }}
+                    className="rounded"
+                  />
+                  <span className="text-orange-600 font-medium">只顯示錯別字修正</span>
                 </label>
                 <span className="text-xs text-muted-foreground ml-auto">共 {correctedLines.length} 行，點擊右側可手動修改</span>
               </div>
@@ -1387,17 +1404,29 @@ export default function AdminAuditoryHall() {
                     const origText = origLine.replace(/^\[\d{2}:\d{2}:\d{2}\]\s*/, '');
                     const corrText = corrLine.replace(/^\[\d{2}:\d{2}:\d{2}\]\s*/, '');
                     const isDiff = origText !== corrText;
+                    // 判斷是否為錯別字修正（移除標點後文字仍不同）
+                    const stripPunct = (s: string) => s.replace(/[，。！？、；：「」『』【】《》〈〉（）…—～·\s.,!?;:"'()\[\]{}]/g, '');
+                    const isTypo = isDiff && stripPunct(origText) !== stripPunct(corrText);
+                    if (showDiffOnly && !isDiff) return null;
+                    if (showTypoOnly && !isTypo) return null;
                     return (
                       <div
                         key={i}
-                        className={`grid grid-cols-[80px_1fr_1fr] gap-x-3 px-2 py-1.5 border-b last:border-0 ${
-                          isDiff ? 'bg-yellow-50 dark:bg-yellow-950/20' : 'hover:bg-muted/30'
+                        className={`grid grid-cols-[20px_80px_1fr_1fr] gap-x-3 px-2 py-1.5 border-b last:border-0 ${
+                          isTypo ? 'bg-orange-50 dark:bg-orange-950/20' : isDiff ? 'bg-yellow-50 dark:bg-yellow-950/20' : 'hover:bg-muted/30'
                         }`}
                       >
+                        {/* 類型標記 */}
+                        <span className="shrink-0 pt-0.5 text-center" title={isTypo ? '錯別字修正' : isDiff ? '純加標點' : ''}>
+                          {isTypo ? <span className="text-orange-500 text-[10px] font-bold leading-none">T</span> : isDiff ? <span className="text-yellow-500 text-[10px] leading-none">·</span> : null}
+                        </span>
                         {/* 時間碼 */}
                         <span className="text-primary/60 shrink-0 pt-0.5">{ts.replace(/[\[\]]/g, '').trim()}</span>
                         {/* 原始字幕 */}
-                        <span className={`leading-relaxed ${isDiff ? 'text-red-600 dark:text-red-400' : 'text-foreground/70'}`}>
+                        <span className={`leading-relaxed ${
+                          isTypo ? 'text-orange-700 dark:text-orange-400 line-through' :
+                          isDiff ? 'text-red-600 dark:text-red-400' : 'text-foreground/70'
+                        }`}>
                           {origText}
                         </span>
                         {/* AI 校正版（可點擊編輯） */}
@@ -1405,6 +1434,8 @@ export default function AdminAuditoryHall() {
                           className={`leading-relaxed cursor-pointer rounded px-1 -mx-1 ${
                             editingCorrectedIndex === i
                               ? 'ring-1 ring-primary bg-primary/5'
+                              : isTypo
+                              ? 'text-orange-700 dark:text-orange-400 font-bold hover:bg-orange-50'
                               : isDiff
                               ? 'text-green-700 dark:text-green-400 font-medium hover:bg-green-50'
                               : 'text-foreground/70 hover:bg-muted/50'
