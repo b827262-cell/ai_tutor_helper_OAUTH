@@ -1,11 +1,10 @@
 /**
  * 智能題庫 - 學生練習介面
- * 功能：題庫列表、練習設定、作答、結果詳解
+ * 功能：題庫列表、練習設定、作答（鍵盤快捷鍵/M標記）、結果詳解、複習錯題、學習紀錄
  */
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
-import { useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -20,9 +19,9 @@ import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import { Separator } from "@/components/ui/separator";
 import {
-  BookOpen, Brain, Clock, Trophy, ChevronLeft, ChevronRight,
+  BookOpen, Brain, ChevronLeft, ChevronRight,
   CheckCircle2, XCircle, AlertCircle, Loader2, ArrowLeft,
-  BarChart2, RotateCcw, Home, History
+  RotateCcw, History, Trophy, Flag, RefreshCw
 } from "lucide-react";
 
 type PracticeView = 'list' | 'setup' | 'practice' | 'result' | 'history';
@@ -41,7 +40,6 @@ function ExamList({
   );
 
   const categories = [...new Set(exams.map((e: any) => e.category).filter(Boolean))];
-
   const difficultyLabel = (d: string) => ({ easy: '簡單', medium: '中等', hard: '困難', mixed: '混合' }[d] || d);
   const difficultyColor = (d: string) => ({
     easy: 'text-green-600', medium: 'text-amber-600', hard: 'text-red-600', mixed: 'text-blue-600'
@@ -64,22 +62,9 @@ function ExamList({
 
       {categories.length > 0 && (
         <div className="flex gap-2 flex-wrap">
-          <Button
-            variant={categoryFilter === '' ? 'default' : 'outline'}
-            size="sm"
-            onClick={() => setCategoryFilter('')}
-          >
-            全部
-          </Button>
+          <Button variant={categoryFilter === '' ? 'default' : 'outline'} size="sm" onClick={() => setCategoryFilter('')}>全部</Button>
           {categories.map(cat => (
-            <Button
-              key={cat}
-              variant={categoryFilter === cat ? 'default' : 'outline'}
-              size="sm"
-              onClick={() => setCategoryFilter(cat)}
-            >
-              {cat}
-            </Button>
+            <Button key={cat} variant={categoryFilter === cat ? 'default' : 'outline'} size="sm" onClick={() => setCategoryFilter(cat)}>{cat}</Button>
           ))}
         </div>
       )}
@@ -97,23 +82,15 @@ function ExamList({
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {exams.map((exam: any) => (
-            <Card
-              key={exam.id}
-              className="cursor-pointer hover:shadow-md transition-all hover:border-primary/50"
-              onClick={() => onSelect(exam)}
-            >
+            <Card key={exam.id} className="cursor-pointer hover:shadow-md transition-all hover:border-primary/50" onClick={() => onSelect(exam)}>
               <CardHeader className="pb-2">
                 <div className="flex items-start justify-between gap-2">
                   <CardTitle className="text-base leading-snug">{exam.title}</CardTitle>
                   {exam.pointCost > 0 && (
-                    <Badge variant="secondary" className="flex-shrink-0 text-amber-700 bg-amber-50">
-                      {exam.pointCost} 點
-                    </Badge>
+                    <Badge variant="secondary" className="flex-shrink-0 text-amber-700 bg-amber-50">{exam.pointCost} 點</Badge>
                   )}
                 </div>
-                {exam.description && (
-                  <CardDescription className="text-xs line-clamp-2">{exam.description}</CardDescription>
-                )}
+                {exam.description && <CardDescription className="text-xs line-clamp-2">{exam.description}</CardDescription>}
               </CardHeader>
               <CardContent>
                 <div className="flex items-center gap-3 text-sm">
@@ -121,16 +98,10 @@ function ExamList({
                     <BookOpen className="w-3.5 h-3.5 text-muted-foreground" />
                     {exam.questionCount ?? 0} 題
                   </span>
-                  <span className={`font-medium ${difficultyColor(exam.difficulty)}`}>
-                    {difficultyLabel(exam.difficulty)}
-                  </span>
-                  {exam.category && (
-                    <Badge variant="outline" className="text-xs">{exam.category}</Badge>
-                  )}
+                  <span className={`font-medium ${difficultyColor(exam.difficulty)}`}>{difficultyLabel(exam.difficulty)}</span>
+                  {exam.category && <Badge variant="outline" className="text-xs">{exam.category}</Badge>}
                 </div>
-                <Button className="w-full mt-3" size="sm">
-                  開始練習
-                </Button>
+                <Button className="w-full mt-3" size="sm">開始練習</Button>
               </CardContent>
             </Card>
           ))}
@@ -147,7 +118,7 @@ function PracticeSetup({
   onBack,
 }: {
   exam: any;
-  onStart: (settings: { questionCount?: number; difficulty: string }) => void;
+  onStart: (settings: { questionCount?: number; difficulty: string; retryWrongOnly?: boolean; wrongQuestionIds?: number[] }) => void;
   onBack: () => void;
 }) {
   const [settings, setSettings] = useState({
@@ -155,6 +126,13 @@ function PracticeSetup({
     difficulty: 'all',
     useAll: true,
   });
+
+  // 取得最近一次的錯題
+  const { data: historyData } = trpc.aiStudent.getHistory.useQuery({ examId: exam.id, limit: 1 });
+  const lastAttempt = historyData?.attempts?.[0];
+  const wrongIds: number[] = lastAttempt
+    ? ((lastAttempt as any).answers || []).filter((a: any) => !a.isCorrect).map((a: any) => a.questionId)
+    : [];
 
   return (
     <div className="max-w-md mx-auto space-y-6">
@@ -174,7 +152,7 @@ function PracticeSetup({
             </div>
             <div className="bg-muted/50 rounded-lg p-3 text-center">
               <p className="text-2xl font-bold text-primary">{exam.pointCost || '免費'}</p>
-              <p className="text-muted-foreground">{exam.pointCost ? '點/次' : '練習'}</p>
+              <p className="text-muted-foreground">{exam.pointCost ? '點/次（首次）' : '練習'}</p>
             </div>
           </div>
           <Separator />
@@ -183,25 +161,15 @@ function PracticeSetup({
               <Label>練習題數</Label>
               <div className="flex items-center gap-3 mt-1">
                 <label className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={settings.useAll}
-                    onChange={e => setSettings(s => ({ ...s, useAll: e.target.checked }))}
-                    className="w-4 h-4"
-                  />
-                  <span className="text-sm">全部 {exam.questionCount} 題</span>
+                  <input type="checkbox" checked={settings.useAll} onChange={e => setSettings(s => ({ ...s, useAll: e.target.checked }))} className="w-4 h-4" />
+                  <span className="text-sm">全部 {exam.questionCount ?? 0} 題</span>
                 </label>
               </div>
               {!settings.useAll && (
-                <Select
-                  value={String(settings.questionCount)}
-                  onValueChange={v => setSettings(s => ({ ...s, questionCount: parseInt(v) }))}
-                >
-                  <SelectTrigger className="mt-2">
-                    <SelectValue />
-                  </SelectTrigger>
+                <Select value={String(settings.questionCount)} onValueChange={v => setSettings(s => ({ ...s, questionCount: parseInt(v) }))}>
+                  <SelectTrigger className="mt-2"><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    {[5, 10, 15, 20, 30].filter(n => n <= exam.questionCount).map(n => (
+                    {[5, 10, 15, 20, 30].filter(n => n <= (exam.questionCount || 0)).map(n => (
                       <SelectItem key={n} value={String(n)}>{n} 題</SelectItem>
                     ))}
                   </SelectContent>
@@ -221,18 +189,30 @@ function PracticeSetup({
               </Select>
             </div>
           </div>
-          <Button
-            className="w-full"
-            size="lg"
-            onClick={() => onStart({
-              questionCount: settings.useAll ? undefined : settings.questionCount,
-              difficulty: settings.difficulty,
-            })}
-          >
+
+          <Button className="w-full" size="lg" onClick={() => onStart({ questionCount: settings.useAll ? undefined : settings.questionCount, difficulty: settings.difficulty })}>
             <Brain className="w-4 h-4 mr-2" />開始練習
           </Button>
+
+          {/* 複習錯題按鈕 */}
+          {wrongIds.length > 0 && (
+            <Button variant="outline" className="w-full border-red-300 text-red-600 hover:bg-red-50" onClick={() => onStart({ retryWrongOnly: true, wrongQuestionIds: wrongIds, difficulty: 'all' })}>
+              <RefreshCw className="w-4 h-4 mr-2" />複習上次錯題（{wrongIds.length} 題）
+            </Button>
+          )}
         </CardContent>
       </Card>
+
+      {/* 鍵盤提示 */}
+      <div className="rounded-lg bg-muted/50 p-3 text-xs text-muted-foreground space-y-1">
+        <p className="font-medium text-foreground mb-1.5">⌨️ 作答快捷鍵</p>
+        <div className="grid grid-cols-2 gap-x-4 gap-y-0.5">
+          <span><kbd className="bg-background border rounded px-1">1</kbd>–<kbd className="bg-background border rounded px-1">4</kbd> 選擇 A–D</span>
+          <span><kbd className="bg-background border rounded px-1">←</kbd><kbd className="bg-background border rounded px-1">→</kbd> 切換題目</span>
+          <span><kbd className="bg-background border rounded px-1">M</kbd> 標記/取消標記</span>
+          <span><kbd className="bg-background border rounded px-1">Enter</kbd> 交卷確認</span>
+        </div>
+      </div>
     </div>
   );
 }
@@ -247,11 +227,13 @@ function PracticeSession({
   attemptId: number;
   examTitle: string;
   questions: any[];
-  onSubmit: (answers: { questionId: number; userAnswer: string }[]) => void;
+  onSubmit: (result: any) => void;
 }) {
   const [currentIdx, setCurrentIdx] = useState(0);
   const [answers, setAnswers] = useState<Record<number, string>>({});
+  const [marked, setMarked] = useState<Set<number>>(new Set()); // M 標記的題目索引
   const [showConfirm, setShowConfirm] = useState(false);
+  const containerRef = useRef<HTMLDivElement>(null);
 
   const submitMutation = trpc.aiStudent.submitAnswers.useMutation({
     onSuccess: (data) => onSubmit(data),
@@ -261,14 +243,27 @@ function PracticeSession({
   const currentQ = questions[currentIdx];
   const answeredCount = Object.keys(answers).length;
   const progress = (answeredCount / questions.length) * 100;
+  const unansweredCount = questions.length - answeredCount;
 
-  const handleAnswer = (questionId: number, answer: string) => {
-    setAnswers(prev => ({ ...prev, [questionId]: answer }));
-    // 自動跳到下一題
+  const handleAnswer = useCallback((questionId: number, answer: string) => {
+    setAnswers(prev => {
+      const next = { ...prev, [questionId]: answer };
+      return next;
+    });
+    // 自動跳到下一題（若未到最後一題）
     if (currentIdx < questions.length - 1) {
-      setTimeout(() => setCurrentIdx(i => i + 1), 300);
+      setTimeout(() => setCurrentIdx(i => i + 1), 250);
     }
-  };
+  }, [currentIdx, questions.length]);
+
+  const toggleMark = useCallback((idx: number) => {
+    setMarked(prev => {
+      const next = new Set(prev);
+      if (next.has(idx)) { next.delete(idx); toast('已取消標記'); }
+      else { next.add(idx); toast('已標記此題，可稍後回來作答'); }
+      return next;
+    });
+  }, []);
 
   const handleSubmit = () => {
     const answerList = questions.map(q => ({
@@ -279,10 +274,42 @@ function PracticeSession({
     setShowConfirm(false);
   };
 
-  const unansweredCount = questions.length - answeredCount;
+  // 鍵盤快捷鍵
+  useEffect(() => {
+    const handleKey = (e: KeyboardEvent) => {
+      // 避免在 input/textarea 中觸發
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes((e.target as HTMLElement)?.tagName)) return;
+      // 避免對話框開啟時觸發
+      if (showConfirm) return;
+
+      const optionKeys = Object.keys(currentQ?.options || {}).sort();
+
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        setCurrentIdx(i => Math.max(0, i - 1));
+      } else if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+        e.preventDefault();
+        setCurrentIdx(i => Math.min(questions.length - 1, i + 1));
+      } else if (e.key === 'm' || e.key === 'M') {
+        e.preventDefault();
+        toggleMark(currentIdx);
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        setShowConfirm(true);
+      } else if (e.key >= '1' && e.key <= '9') {
+        const idx = parseInt(e.key) - 1;
+        if (idx < optionKeys.length) {
+          e.preventDefault();
+          handleAnswer(currentQ.id, optionKeys[idx]);
+        }
+      }
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [currentIdx, currentQ, questions.length, showConfirm, handleAnswer, toggleMark]);
 
   return (
-    <div className="max-w-2xl mx-auto space-y-4">
+    <div ref={containerRef} className="max-w-2xl mx-auto space-y-4" tabIndex={-1}>
       {/* 進度條 */}
       <div className="space-y-1">
         <div className="flex items-center justify-between text-sm">
@@ -294,60 +321,95 @@ function PracticeSession({
 
       {/* 題目導覽 */}
       <div className="flex flex-wrap gap-1.5">
-        {questions.map((q, idx) => (
-          <button
-            key={q.id}
-            onClick={() => setCurrentIdx(idx)}
-            className={`w-8 h-8 text-xs rounded-md font-medium transition-colors ${
-              idx === currentIdx
-                ? 'bg-primary text-primary-foreground'
-                : answers[q.id]
-                ? 'bg-green-100 text-green-700 border border-green-300'
-                : 'bg-muted text-muted-foreground hover:bg-accent'
-            }`}
-          >
-            {idx + 1}
-          </button>
-        ))}
+        {questions.map((q, idx) => {
+          const isAnswered = !!answers[q.id];
+          const isMarked = marked.has(idx);
+          const isCurrent = idx === currentIdx;
+          return (
+            <button
+              key={q.id}
+              onClick={() => setCurrentIdx(idx)}
+              title={isMarked ? '已標記（M）' : isAnswered ? '已作答' : '未作答'}
+              className={`relative w-8 h-8 text-xs rounded-md font-medium transition-colors ${
+                isCurrent
+                  ? 'bg-primary text-primary-foreground ring-2 ring-primary ring-offset-1'
+                  : isMarked
+                  ? 'bg-amber-100 text-amber-700 border-2 border-amber-400'
+                  : isAnswered
+                  ? 'bg-green-100 text-green-700 border border-green-300'
+                  : 'bg-muted text-muted-foreground hover:bg-accent'
+              }`}
+            >
+              {idx + 1}
+              {isMarked && <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-amber-500 rounded-full border border-white" />}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* 圖例說明 */}
+      <div className="flex items-center gap-4 text-xs text-muted-foreground">
+        <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-green-100 border border-green-300 inline-block" />已作答</span>
+        <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-amber-100 border-2 border-amber-400 inline-block" />已標記</span>
+        <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-muted inline-block" />未作答</span>
       </div>
 
       {/* 當前題目 */}
-      <Card>
+      <Card className={marked.has(currentIdx) ? 'border-amber-400 border-2' : ''}>
         <CardContent className="pt-5">
-          <div className="flex items-center gap-2 mb-3">
-            <span className="text-sm font-bold text-muted-foreground">第 {currentIdx + 1} 題</span>
-            <Badge variant="outline" className="text-xs">
-              {{ easy: '簡單', medium: '中等', hard: '困難' }[currentQ?.difficulty] || currentQ?.difficulty}
-            </Badge>
+          <div className="flex items-center justify-between mb-3">
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-bold text-muted-foreground">第 {currentIdx + 1} 題</span>
+              <Badge variant="outline" className="text-xs">
+                {{ easy: '簡單', medium: '中等', hard: '困難' }[currentQ?.difficulty] || currentQ?.difficulty}
+              </Badge>
+            </div>
+            <button
+              onClick={() => toggleMark(currentIdx)}
+              className={`flex items-center gap-1 text-xs px-2 py-1 rounded-md transition-colors ${
+                marked.has(currentIdx)
+                  ? 'bg-amber-100 text-amber-700 border border-amber-400'
+                  : 'text-muted-foreground hover:bg-muted'
+              }`}
+              title="按 M 鍵標記"
+            >
+              <Flag className="w-3 h-3" />
+              {marked.has(currentIdx) ? '已標記' : '標記(M)'}
+            </button>
           </div>
           <p className="text-base font-medium mb-4 leading-relaxed">{currentQ?.question}</p>
           <div className="space-y-2">
-            {currentQ?.options && Object.entries(currentQ.options as Record<string, string>).map(([k, v]) => (
-              <button
-                key={k}
-                onClick={() => handleAnswer(currentQ.id, k)}
-                className={`w-full text-left p-3 rounded-lg border-2 transition-all text-sm ${
-                  answers[currentQ.id] === k
-                    ? 'border-primary bg-primary/10 font-medium'
-                    : 'border-border hover:border-primary/50 hover:bg-accent/50'
-                }`}
-              >
-                <span className="font-bold mr-2">{k}.</span>{v}
-              </button>
-            ))}
+            {currentQ?.options && Object.entries(currentQ.options as Record<string, string>)
+              .sort(([a], [b]) => a.localeCompare(b))
+              .map(([k, v], optIdx) => (
+                <button
+                  key={k}
+                  onClick={() => handleAnswer(currentQ.id, k)}
+                  className={`w-full text-left p-3 rounded-lg border-2 transition-all text-sm ${
+                    answers[currentQ.id] === k
+                      ? 'border-primary bg-primary/10 font-medium'
+                      : 'border-border hover:border-primary/50 hover:bg-accent/50'
+                  }`}
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <span className="font-bold bg-muted rounded px-1.5 py-0.5 text-xs min-w-[1.5rem] text-center">{optIdx + 1}</span>
+                    <span className="font-bold">{k}.</span>
+                    {v}
+                  </span>
+                </button>
+              ))}
           </div>
         </CardContent>
       </Card>
 
       {/* 導覽按鈕 */}
       <div className="flex items-center justify-between">
-        <Button
-          variant="outline"
-          onClick={() => setCurrentIdx(i => Math.max(0, i - 1))}
-          disabled={currentIdx === 0}
-        >
+        <Button variant="outline" onClick={() => setCurrentIdx(i => Math.max(0, i - 1))} disabled={currentIdx === 0}>
           <ChevronLeft className="w-4 h-4 mr-1" />上一題
         </Button>
+        <div className="text-xs text-muted-foreground text-center">
+          {marked.size > 0 && <span className="text-amber-600 font-medium">{marked.size} 題已標記</span>}
+        </div>
         {currentIdx < questions.length - 1 ? (
           <Button onClick={() => setCurrentIdx(i => i + 1)}>
             下一題<ChevronRight className="w-4 h-4 ml-1" />
@@ -359,26 +421,36 @@ function PracticeSession({
         )}
       </div>
 
+      {/* 快速交卷按鈕（任何題目都可以交卷） */}
+      {currentIdx < questions.length - 1 && (
+        <div className="flex justify-end">
+          <Button variant="ghost" size="sm" onClick={() => setShowConfirm(true)} className="text-muted-foreground">
+            <Trophy className="w-3.5 h-3.5 mr-1" />提前交卷
+          </Button>
+        </div>
+      )}
+
       {/* 交卷確認 */}
       <Dialog open={showConfirm} onOpenChange={setShowConfirm}>
         <DialogContent className="max-w-sm">
-          <DialogHeader>
-            <DialogTitle>確認交卷</DialogTitle>
-          </DialogHeader>
+          <DialogHeader><DialogTitle>確認交卷</DialogTitle></DialogHeader>
           <div className="py-2 space-y-2">
             <p className="text-sm">已作答：<span className="font-bold text-green-600">{answeredCount} 題</span></p>
             {unansweredCount > 0 && (
               <p className="text-sm text-amber-600 flex items-center gap-1">
-                <AlertCircle className="w-4 h-4" />
-                尚有 {unansweredCount} 題未作答（將計為錯誤）
+                <AlertCircle className="w-4 h-4" />尚有 {unansweredCount} 題未作答（將計為錯誤）
+              </p>
+            )}
+            {marked.size > 0 && (
+              <p className="text-sm text-amber-600 flex items-center gap-1">
+                <Flag className="w-4 h-4" />{marked.size} 題已標記（尚未確認）
               </p>
             )}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setShowConfirm(false)}>繼續作答</Button>
             <Button onClick={handleSubmit} disabled={submitMutation.isPending}>
-              {submitMutation.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-              確認交卷
+              {submitMutation.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}確認交卷
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -390,15 +462,19 @@ function PracticeSession({
 // ==================== 結果頁面 ====================
 function PracticeResult({
   result,
+  examId,
   onRetry,
+  onRetryWrong,
   onBack,
 }: {
   result: any;
+  examId: number;
   onRetry: () => void;
+  onRetryWrong: (wrongIds: number[]) => void;
   onBack: () => void;
 }) {
-  const [showDetail, setShowDetail] = useState(false);
-  const percentage = result.percentage || Math.round((result.correctCount / result.totalQuestions) * 100);
+  const [showDetail, setShowDetail] = useState(true);
+  const percentage = result.percentage ?? Math.round(((result.correctCount ?? 0) / (result.totalQuestions ?? 1)) * 100);
 
   const gradeInfo = percentage >= 80
     ? { label: '優秀', color: 'text-green-600', bg: 'bg-green-50', icon: '🎉' }
@@ -407,6 +483,7 @@ function PracticeResult({
     : { label: '需加強', color: 'text-red-600', bg: 'bg-red-50', icon: '💪' };
 
   const wrongAnswers = (result.answers || []).filter((a: any) => !a.isCorrect);
+  const wrongIds = wrongAnswers.map((a: any) => a.questionId);
 
   return (
     <div className="max-w-2xl mx-auto space-y-4">
@@ -416,36 +493,39 @@ function PracticeResult({
           <p className="text-5xl mb-2">{gradeInfo.icon}</p>
           <p className={`text-4xl font-bold ${gradeInfo.color}`}>{percentage}%</p>
           <p className={`text-lg font-medium mt-1 ${gradeInfo.color}`}>{gradeInfo.label}</p>
-          <p className="text-muted-foreground mt-2 text-sm">
-            答對 {result.correctCount} 題 / 共 {result.totalQuestions} 題
-          </p>
+          <p className="text-muted-foreground mt-2 text-sm">答對 {result.correctCount ?? 0} 題 / 共 {result.totalQuestions ?? 0} 題</p>
         </CardContent>
       </Card>
 
       {/* 統計 */}
       <div className="grid grid-cols-3 gap-3">
         <Card className="text-center p-3">
-          <p className="text-2xl font-bold text-green-600">{result.correctCount}</p>
+          <p className="text-2xl font-bold text-green-600">{result.correctCount ?? 0}</p>
           <p className="text-xs text-muted-foreground">答對</p>
         </Card>
         <Card className="text-center p-3">
-          <p className="text-2xl font-bold text-red-500">{result.totalQuestions - result.correctCount}</p>
+          <p className="text-2xl font-bold text-red-500">{(result.totalQuestions ?? 0) - (result.correctCount ?? 0)}</p>
           <p className="text-xs text-muted-foreground">答錯</p>
         </Card>
         <Card className="text-center p-3">
-          <p className="text-2xl font-bold text-primary">{result.totalQuestions}</p>
+          <p className="text-2xl font-bold text-primary">{result.totalQuestions ?? 0}</p>
           <p className="text-xs text-muted-foreground">總題數</p>
         </Card>
       </div>
 
       {/* 操作按鈕 */}
-      <div className="flex gap-3">
+      <div className="flex gap-2 flex-wrap">
         <Button variant="outline" onClick={onBack} className="flex-1">
           <ArrowLeft className="w-4 h-4 mr-2" />返回列表
         </Button>
-        <Button onClick={onRetry} className="flex-1">
+        <Button variant="outline" onClick={onRetry} className="flex-1">
           <RotateCcw className="w-4 h-4 mr-2" />再練一次
         </Button>
+        {wrongIds.length > 0 && (
+          <Button onClick={() => onRetryWrong(wrongIds)} className="flex-1 border-red-300 bg-red-50 text-red-700 hover:bg-red-100">
+            <RefreshCw className="w-4 h-4 mr-2" />複習錯題（{wrongIds.length} 題）
+          </Button>
+        )}
       </div>
 
       {/* 詳解 */}
@@ -471,13 +551,13 @@ function PracticeResult({
                     <p className="text-sm font-medium mb-1">Q{idx + 1}. {a.question}</p>
                     {a.options && (
                       <div className="space-y-0.5 mb-2">
-                        {Object.entries(a.options as Record<string, string>).map(([k, v]) => (
+                        {Object.entries(a.options as Record<string, string>).sort(([x], [y]) => x.localeCompare(y)).map(([k, v]) => (
                           <p key={k} className={`text-xs ${
                             k === a.correctAnswer ? 'text-green-700 font-medium' :
                             k === a.userAnswer && !a.isCorrect ? 'text-red-600 line-through' :
                             'text-muted-foreground'
                           }`}>
-                            {k === a.correctAnswer ? '✓ ' : k === a.userAnswer && !a.isCorrect ? '✗ ' : ''}{k}. {v}
+                            {k === a.correctAnswer ? '✓ ' : k === a.userAnswer && !a.isCorrect ? '✗ ' : '  '}{k}. {v as string}
                           </p>
                         ))}
                       </div>
@@ -489,8 +569,8 @@ function PracticeResult({
                       </p>
                     )}
                     {a.explanation && (
-                      <p className="text-xs text-muted-foreground mt-1 italic border-t pt-1">
-                        解析：{a.explanation}
+                      <p className="text-xs text-blue-700 mt-1.5 bg-blue-50 rounded px-2 py-1.5 border-l-2 border-blue-400">
+                        💡 {a.explanation}
                       </p>
                     )}
                   </div>
@@ -505,7 +585,7 @@ function PracticeResult({
 }
 
 // ==================== 練習歷史 ====================
-function PracticeHistory({ onBack }: { onBack: () => void }) {
+function PracticeHistory({ onBack, onRetryWrong }: { onBack: () => void; onRetryWrong: (examId: number, wrongIds: number[]) => void }) {
   const { data, isLoading } = trpc.aiStudent.getHistory.useQuery();
   const attempts = data?.attempts || [];
 
@@ -527,7 +607,8 @@ function PracticeHistory({ onBack }: { onBack: () => void }) {
       ) : (
         <div className="space-y-2">
           {attempts.map((a: any) => {
-            const pct = Math.round((a.correctCount / a.totalQuestions) * 100);
+            const pct = a.totalQuestions > 0 ? Math.round((a.correctCount / a.totalQuestions) * 100) : 0;
+            const wrongIds = (a.answers || []).filter((ans: any) => !ans.isCorrect).map((ans: any) => ans.questionId);
             return (
               <Card key={a.id} className="p-4">
                 <div className="flex items-center justify-between gap-4">
@@ -538,11 +619,17 @@ function PracticeHistory({ onBack }: { onBack: () => void }) {
                       {a.examCategory && ` · ${a.examCategory}`}
                     </p>
                   </div>
-                  <div className="text-right flex-shrink-0">
-                    <p className={`text-lg font-bold ${pct >= 80 ? 'text-green-600' : pct >= 60 ? 'text-amber-600' : 'text-red-500'}`}>
-                      {pct}%
-                    </p>
-                    <p className="text-xs text-muted-foreground">{a.correctCount}/{a.totalQuestions} 題</p>
+                  <div className="flex items-center gap-2">
+                    {wrongIds.length > 0 && (
+                      <Button variant="outline" size="sm" className="text-xs text-red-600 border-red-200 hover:bg-red-50"
+                        onClick={() => onRetryWrong(a.examId, wrongIds)}>
+                        <RefreshCw className="w-3 h-3 mr-1" />複習錯題
+                      </Button>
+                    )}
+                    <div className="text-right flex-shrink-0">
+                      <p className={`text-lg font-bold ${pct >= 80 ? 'text-green-600' : pct >= 60 ? 'text-amber-600' : 'text-red-500'}`}>{pct}%</p>
+                      <p className="text-xs text-muted-foreground">{a.correctCount}/{a.totalQuestions}</p>
+                    </div>
                   </div>
                 </div>
                 <Progress value={pct} className="h-1.5 mt-2" />
@@ -565,17 +652,30 @@ export default function AiQuestionPractice() {
     questions: any[];
   } | null>(null);
   const [resultData, setResultData] = useState<any | null>(null);
+
   // 扣點確認對話框狀態
   const [pointConfirm, setPointConfirm] = useState<{
     open: boolean;
-    settings: { questionCount?: number; difficulty: string } | null;
-  }>({ open: false, settings: null });
+    alreadyPaid: boolean;
+    settings: { questionCount?: number; difficulty: string; retryWrongOnly?: boolean; wrongQuestionIds?: number[] } | null;
+  }>({ open: false, alreadyPaid: false, settings: null });
 
-  const { data: balanceData } = trpc.credits.getBalance.useQuery();
+  const { data: balanceData, refetch: refetchBalance } = trpc.credits.getBalance.useQuery();
   const balance = balanceData?.balance ?? 0;
+
+  // 查詢是否已付費（有完成紀錄）
+  const { data: historyForExam } = trpc.aiStudent.getHistory.useQuery(
+    selectedExam ? { examId: selectedExam.id, limit: 1 } : undefined,
+    { enabled: !!selectedExam && (selectedExam.pointCost > 0) }
+  );
+  const alreadyPaidForExam = !!(historyForExam?.attempts?.length);
 
   const startMutation = trpc.aiStudent.startPractice.useMutation({
     onSuccess: (data) => {
+      if (data.pointsSpent > 0) {
+        toast.success(`已扣除 ${data.pointsSpent} 點，開始練習！`);
+        refetchBalance();
+      }
       setPracticeData({
         attemptId: data.attemptId,
         examTitle: data.examTitle,
@@ -591,32 +691,53 @@ export default function AiQuestionPractice() {
     setView('setup');
   };
 
-  const doStartPractice = (settings: { questionCount?: number; difficulty: string }) => {
+  const doStartPractice = (settings: { questionCount?: number; difficulty: string; retryWrongOnly?: boolean; wrongQuestionIds?: number[] }) => {
     if (!selectedExam) return;
     startMutation.mutate({
       examId: selectedExam.id,
       questionCount: settings.questionCount,
       difficulty: settings.difficulty as any,
+      retryWrongOnly: settings.retryWrongOnly,
+      wrongQuestionIds: settings.wrongQuestionIds,
     });
   };
 
-  const handleStartPractice = (settings: { questionCount?: number; difficulty: string }) => {
+  const handleStartPractice = (settings: { questionCount?: number; difficulty: string; retryWrongOnly?: boolean; wrongQuestionIds?: number[] }) => {
     if (!selectedExam) return;
-    // 若有點數費用，先顯示確認對話框
-    if (selectedExam.pointCost > 0) {
-      setPointConfirm({ open: true, settings });
+    // 若有點數費用且尚未付費，先顯示確認對話框
+    if (selectedExam.pointCost > 0 && !alreadyPaidForExam) {
+      setPointConfirm({ open: true, alreadyPaid: false, settings });
     } else {
       doStartPractice(settings);
     }
   };
 
-  const handleSubmitResult = (answers: any) => {
-    setResultData(answers);
+  const handleRetryWrongFromHistory = (examId: number, wrongIds: number[]) => {
+    // 從歷史紀錄複習錯題，需先找到對應題庫
+    setView('list');
+    // 直接呼叫 startPractice（已付費題庫不扣點）
+    startMutation.mutate({
+      examId,
+      retryWrongOnly: true,
+      wrongQuestionIds: wrongIds,
+      difficulty: 'all',
+    });
+  };
+
+  const handleSubmitResult = (result: any) => {
+    setResultData(result);
     setView('result');
   };
 
   const handleRetry = () => {
     setView('setup');
+    setPracticeData(null);
+    setResultData(null);
+  };
+
+  const handleRetryWrong = (wrongIds: number[]) => {
+    if (!selectedExam) return;
+    doStartPractice({ retryWrongOnly: true, wrongQuestionIds: wrongIds, difficulty: 'all' });
     setPracticeData(null);
     setResultData(null);
   };
@@ -633,17 +754,10 @@ export default function AiQuestionPractice() {
           </div>
         )}
         {view === 'list' && (
-          <ExamList
-            onSelect={handleSelectExam}
-            onHistory={() => setView('history')}
-          />
+          <ExamList onSelect={handleSelectExam} onHistory={() => setView('history')} />
         )}
         {view === 'setup' && selectedExam && (
-          <PracticeSetup
-            exam={selectedExam}
-            onStart={handleStartPractice}
-            onBack={() => setView('list')}
-          />
+          <PracticeSetup exam={selectedExam} onStart={handleStartPractice} onBack={() => setView('list')} />
         )}
         {view === 'practice' && practiceData && (
           <PracticeSession
@@ -656,21 +770,21 @@ export default function AiQuestionPractice() {
         {view === 'result' && resultData && (
           <PracticeResult
             result={resultData}
+            examId={selectedExam?.id}
             onRetry={handleRetry}
+            onRetryWrong={handleRetryWrong}
             onBack={() => { setView('list'); setSelectedExam(null); setResultData(null); }}
           />
         )}
         {view === 'history' && (
-          <PracticeHistory onBack={() => setView('list')} />
+          <PracticeHistory onBack={() => setView('list')} onRetryWrong={handleRetryWrongFromHistory} />
         )}
       </div>
 
       {/* 扣點確認對話框 */}
       <AlertDialog
         open={pointConfirm.open}
-        onOpenChange={(open) => {
-          if (!open) setPointConfirm({ open: false, settings: null });
-        }}
+        onOpenChange={(open) => { if (!open) setPointConfirm({ open: false, alreadyPaid: false, settings: null }); }}
       >
         <AlertDialogContent>
           <AlertDialogHeader>
@@ -678,7 +792,7 @@ export default function AiQuestionPractice() {
             <AlertDialogDescription asChild>
               <div className="space-y-3">
                 <p className="text-sm text-muted-foreground">
-                  此題庫需要消耗點數才能練習，請確認是否繼續。
+                  此題庫需要消耗點數才能練習。<strong>付費後可無限次練習，不重複扣點。</strong>
                 </p>
                 <div className="rounded-md bg-muted px-4 py-3 space-y-1.5">
                   <div className="flex justify-between text-sm">
@@ -686,7 +800,7 @@ export default function AiQuestionPractice() {
                     <span className="font-medium">{selectedExam?.title}</span>
                   </div>
                   <div className="flex justify-between text-sm">
-                    <span className="text-muted-foreground">本次扣除</span>
+                    <span className="text-muted-foreground">首次扣除</span>
                     <span className="font-bold text-amber-600">{selectedExam?.pointCost} 點</span>
                   </div>
                   <div className="flex justify-between text-sm border-t pt-1.5 mt-1">
@@ -697,22 +811,18 @@ export default function AiQuestionPractice() {
                   </div>
                 </div>
                 {balance < (selectedExam?.pointCost ?? 0) && (
-                  <p className="text-sm text-red-500 font-medium">
-                    ⚠️ 點數不足，無法開始練習。
-                  </p>
+                  <p className="text-sm text-red-500 font-medium">⚠️ 點數不足，無法開始練習。</p>
                 )}
               </div>
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel onClick={() => setPointConfirm({ open: false, settings: null })}>
-              取消
-            </AlertDialogCancel>
+            <AlertDialogCancel onClick={() => setPointConfirm({ open: false, alreadyPaid: false, settings: null })}>取消</AlertDialogCancel>
             <AlertDialogAction
               disabled={balance < (selectedExam?.pointCost ?? 0)}
               onClick={() => {
                 const s = pointConfirm.settings;
-                setPointConfirm({ open: false, settings: null });
+                setPointConfirm({ open: false, alreadyPaid: false, settings: null });
                 if (s) doStartPractice(s);
               }}
             >

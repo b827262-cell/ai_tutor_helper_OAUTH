@@ -448,6 +448,8 @@ export const aiStudentRouter = router({
       examId: z.number(),
       questionCount: z.number().min(1).max(100).optional(), // undefined = 全部
       difficulty: z.enum(['easy', 'medium', 'hard', 'all']).default('all'),
+      retryWrongOnly: z.boolean().optional(), // 只練錯題模式
+      wrongQuestionIds: z.array(z.number()).optional(), // 指定錯題 ID
     }))
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
@@ -456,14 +458,38 @@ export const aiStudentRouter = router({
       const [exam] = await db.select().from(aiGeneratedExams)
         .where(and(eq(aiGeneratedExams.id, input.examId), eq(aiGeneratedExams.isPublic, 1))).limit(1);
       if (!exam) throw new TRPCError({ code: 'NOT_FOUND', message: '題庫不存在或未發布' });
-      // 取得題目（按難度篩選）
-      const qConditions: any[] = [eq(aiGeneratedQuestions.examId, input.examId)];
-      if (input.difficulty !== 'all') {
-        qConditions.push(eq(aiGeneratedQuestions.difficulty, input.difficulty));
+
+      // 檢查是否已有付費紀錄（已付費則無限練習）
+      const pointsRequired = exam.pointCost || 0;
+      let alreadyPaid = false;
+      if (pointsRequired > 0) {
+        const [prevAttempt] = await db.select({ id: aiExamAttempts.id })
+          .from(aiExamAttempts)
+          .where(and(
+            eq(aiExamAttempts.userId, ctx.user.id),
+            eq(aiExamAttempts.examId, input.examId),
+            eq(aiExamAttempts.status, 'completed'),
+          )).limit(1);
+        alreadyPaid = !!prevAttempt;
       }
-      let questions = await db.select().from(aiGeneratedQuestions)
-        .where(and(...qConditions))
-        .orderBy(asc(aiGeneratedQuestions.sortOrder));
+
+      // 取得題目
+      let questions;
+      if (input.retryWrongOnly && input.wrongQuestionIds && input.wrongQuestionIds.length > 0) {
+        // 只練指定錯題
+        questions = await db.select().from(aiGeneratedQuestions)
+          .where(inArray(aiGeneratedQuestions.id, input.wrongQuestionIds))
+          .orderBy(asc(aiGeneratedQuestions.sortOrder));
+      } else {
+        // 按難度篩選
+        const qConditions: any[] = [eq(aiGeneratedQuestions.examId, input.examId)];
+        if (input.difficulty !== 'all') {
+          qConditions.push(eq(aiGeneratedQuestions.difficulty, input.difficulty));
+        }
+        questions = await db.select().from(aiGeneratedQuestions)
+          .where(and(...qConditions))
+          .orderBy(asc(aiGeneratedQuestions.sortOrder));
+      }
       if (questions.length === 0) {
         throw new TRPCError({ code: 'BAD_REQUEST', message: '沒有符合條件的題目' });
       }
@@ -471,19 +497,18 @@ export const aiStudentRouter = router({
       if (input.questionCount && input.questionCount < questions.length) {
         questions = shuffleArray(questions).slice(0, input.questionCount);
       }
-      // 扣點（如果題庫有設定點數）
-      const pointsSpent = exam.pointCost || 0;
-      if (pointsSpent > 0) {
-        // 檢查點數是否足夠
-        const { users } = await import('../../drizzle/schema');
-        const [userRecord] = await db.select({ credits: users.credits }).from(users)
-          .where(eq(users.id, ctx.user.id)).limit(1);
-        if (!userRecord || (userRecord.credits || 0) < pointsSpent) {
-          throw new TRPCError({ code: 'FORBIDDEN', message: `點數不足，需要 ${pointsSpent} 點` });
+
+      // 扣點（只在首次付費，且使用正確的 deductUserCredits 函數）
+      let pointsSpent = 0;
+      if (pointsRequired > 0 && !alreadyPaid) {
+        const { deductUserCredits } = await import('../db');
+        const success = await deductUserCredits(ctx.user.id, pointsRequired, 'extra_service', `智能題庫練習：${exam.title}`);
+        if (!success) {
+          throw new TRPCError({ code: 'FORBIDDEN', message: `點數不足，需要 ${pointsRequired} 點` });
         }
-        await db.update(users).set({ credits: sql`${users.credits} - ${pointsSpent}` })
-          .where(eq(users.id, ctx.user.id));
+        pointsSpent = pointsRequired;
       }
+
       // 建立作答記錄
       const attemptResult = await db.insert(aiExamAttempts).values({
         userId: ctx.user.id,
@@ -510,6 +535,7 @@ export const aiStudentRouter = router({
         examTitle: exam.title,
         questions: questionsForStudent,
         pointsSpent,
+        alreadyPaid,
       };
     }),
 
