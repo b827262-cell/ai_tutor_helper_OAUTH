@@ -1306,68 +1306,72 @@ export default function AdminAuditoryHall() {
               AI 校正字幕
             </DialogTitle>
           </DialogHeader>
-          <div className="flex-1 overflow-hidden flex flex-col gap-3 pt-1">
-            {/* 操作列第一行：主要按鈕 */}
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                size="sm"
-                className="gap-1.5"
-                disabled={isAiCorrecting || getCorrectedQuery.isLoading}
-                onClick={() => {
-                  if (!correctionPlaylistId) return;
-                  setIsAiCorrecting(true);
-                  aiCorrectMutation.mutate({ playlistId: correctionPlaylistId });
-                }}
-              >
-                {isAiCorrecting ? (
-                  <><svg className="w-3.5 h-3.5 animate-spin" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"/></svg>AI 校正中...</>
-                ) : (
-                  <><Sparkles className="w-3.5 h-3.5" />AI 自動校正</>
-                )}
-              </Button>
-              {correctedLines.length > 0 && (
+          <div className="flex-1 overflow-hidden flex flex-col gap-2 pt-1">
+            {/* 操作列：分成上下兩行 */}
+            <div className="flex flex-col gap-2">
+              {/* 第一行：主要按鈕 */}
+              <div className="flex items-center gap-2">
                 <Button
                   size="sm"
-                  variant="outline"
-                  className="gap-1.5 text-green-700 border-green-600 hover:bg-green-50"
-                  disabled={applyCorrectedMutation.isPending}
+                  className="gap-1.5 shrink-0"
+                  disabled={isAiCorrecting || getCorrectedQuery.isLoading}
                   onClick={() => {
                     if (!correctionPlaylistId) return;
-                    if (confirm('確定要將校正版覆蓋原始字幕嗎？此操作不可復原。')) {
-                      applyCorrectedMutation.mutate({ playlistId: correctionPlaylistId });
-                    }
+                    setIsAiCorrecting(true);
+                    aiCorrectMutation.mutate({ playlistId: correctionPlaylistId });
                   }}
                 >
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  覆蓋原始字幕
+                  {isAiCorrecting ? (
+                    <><svg className="w-3.5 h-3.5 animate-spin" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8z"/></svg>AI 校正中...</>
+                  ) : (
+                    <><Sparkles className="w-3.5 h-3.5" />AI 自動校正</>
+                  )}
                 </Button>
-              )}
-              <Button size="sm" variant="ghost" className="ml-auto" onClick={() => setIsCorrectionDialogOpen(false)}>關閉</Button>
-            </div>
-            {/* 操作列第二行：過濾選項 */}
-            {correctedLines.length > 0 && (
-              <div className="flex items-center gap-4 py-1.5 px-2 bg-muted/40 rounded-md border">
-                <label className="flex items-center gap-2 text-xs cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={showDiffOnly}
-                    onChange={e => { setShowDiffOnly(e.target.checked); if (e.target.checked) setShowTypoOnly(false); }}
-                    className="rounded"
-                  />
-                  <span>只顯示有改動的行</span>
-                </label>
-                <label className="flex items-center gap-2 text-xs cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={showTypoOnly}
-                    onChange={e => { setShowTypoOnly(e.target.checked); if (e.target.checked) setShowDiffOnly(false); }}
-                    className="rounded"
-                  />
-                  <span className="text-orange-600 font-medium">只顯示錯別字修正</span>
-                </label>
-                <span className="text-xs text-muted-foreground ml-auto">共 {correctedLines.length} 行，點擊右側可手動修改</span>
+                {correctedLines.length > 0 && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="gap-1.5 shrink-0 text-green-700 border-green-600 hover:bg-green-50"
+                    disabled={applyCorrectedMutation.isPending}
+                    onClick={() => {
+                      if (!correctionPlaylistId) return;
+                      if (confirm('確定要將校正版覆蓋原始字幕嗎？此操作不可復原。')) {
+                        applyCorrectedMutation.mutate({ playlistId: correctionPlaylistId });
+                      }
+                    }}
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    覆蓋原始字幕
+                  </Button>
+                )}
+                <div className="flex-1" />
+                <Button size="sm" variant="ghost" onClick={() => setIsCorrectionDialogOpen(false)}>關閉</Button>
               </div>
-            )}
+              {/* 第二行：過濾選項（有校正結果時才顯示） */}
+              {correctedLines.length > 0 && (
+                <div className="flex flex-wrap items-center gap-4 py-1.5 px-3 bg-muted/40 rounded-md border text-xs">
+                  <label className="flex items-center gap-1.5 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={showDiffOnly}
+                      onChange={e => { setShowDiffOnly(e.target.checked); if (e.target.checked) setShowTypoOnly(false); }}
+                      className="rounded"
+                    />
+                    <span>只顯示有改動的行</span>
+                  </label>
+                  <label className="flex items-center gap-1.5 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={showTypoOnly}
+                      onChange={e => { setShowTypoOnly(e.target.checked); if (e.target.checked) setShowDiffOnly(false); }}
+                      className="rounded"
+                    />
+                    <span className="text-orange-600 font-medium">只顯示錯別字修正</span>
+                  </label>
+                  <span className="text-muted-foreground ml-auto">共 {correctedLines.length} 行，點擊右側可手動修改</span>
+                </div>
+              )}
+            </div>
             {/* 表頭 */}
             {correctedLines.length > 0 && (
               <div className="grid grid-cols-[20px_80px_1fr_1fr] gap-x-3 px-2 pb-1 border-b">

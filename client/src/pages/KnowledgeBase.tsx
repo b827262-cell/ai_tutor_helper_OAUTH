@@ -1030,17 +1030,19 @@ export function KnowledgeBase() {
             </button>
           )}
         </div>
-        <Select value={selectedCategory} onValueChange={(value) => setSelectedCategory(value === "all" ? undefined : value)}>
+        <Select value={selectedCategory ?? "all"} onValueChange={(value) => setSelectedCategory(value === "all" ? undefined : value)}>
           <SelectTrigger className="w-[180px]">
             <SelectValue placeholder="所有分類" />
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">所有分類</SelectItem>
-            <SelectItem value="law">法律</SelectItem>
-            <SelectItem value="accounting">會計</SelectItem>
-            <SelectItem value="finance">財務</SelectItem>
-            <SelectItem value="management">管理</SelectItem>
-            <SelectItem value="other">其他</SelectItem>
+            {categories && categories.length > 0 ? (
+              categories.filter((cat: any) => cat && cat.id && cat.name).map((cat: any) => (
+                <SelectItem key={cat.id} value={cat.name}>
+                  {cat.displayName || cat.name}
+                </SelectItem>
+              ))
+            ) : null}
           </SelectContent>
         </Select>
       </div>
