@@ -58,6 +58,7 @@ import { studentLearningRouter } from "./routers/studentLearningRouter";
 import { featureTogglesRouter } from "./routers/featureTogglesRouter";
 import { adminConversationsRouter } from "./routers/adminConversationsRouter";
 import { apiKeyRouter } from "./routers/apiKeyRouter";
+import { aiSourcesRouter, aiExamsRouter, aiQuestionsRouter, aiStudentRouter } from "./routers/aiQuestionBankRouter";
 
 // ==================== 輔助函數 ====================
 
@@ -166,6 +167,11 @@ export const appRouter = router({
   featureToggles: featureTogglesRouter,
   apiKeys: apiKeyRouter,
   adminConversations: adminConversationsRouter,
+  // ==================== 智能題庫 ====================
+  aiSources: aiSourcesRouter,
+  aiExams: aiExamsRouter,
+  aiQuestions: aiQuestionsRouter,
+  aiStudent: aiStudentRouter,
 
   // ==================== 扣點規則管理 ====================
   creditRules: router({

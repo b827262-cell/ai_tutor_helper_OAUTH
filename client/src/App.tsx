@@ -104,6 +104,8 @@ import AdminConversationLogs from "./pages/AdminConversationLogs";
 import BannedUsers from "./pages/BannedUsers";
 import CreditRulesAdmin from "./pages/admin/CreditRulesAdmin";
 import { CreditRulesWelcomeModal } from "./components/CreditRulesWelcomeModal";
+import AdminAiQuestionBank from "./pages/AdminAiQuestionBank";
+import AiQuestionPractice from "./pages/AiQuestionPractice";
 
 
 function Router() {
@@ -203,6 +205,8 @@ function Router() {
       <Route path="/notes" component={Notes} />
       <Route path="/auditory-hall" component={AuditoryHall} />
       <Route path="/admin/auditory-hall" component={AdminAuditoryHall} />
+      <Route path="/admin/ai-question-bank" component={AdminAiQuestionBank} />
+      <Route path="/ai-question-practice" component={AiQuestionPractice} />
       <Route path="/admin/conversation-logs" component={AdminConversationLogs} />
       <Route path="/admin/banned-users" component={BannedUsers} />
       <Route path={"/404"} component={NotFound} />

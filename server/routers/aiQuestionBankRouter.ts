@@ -1,0 +1,842 @@
+/**
+ * 智能題庫 Router
+ * 支援：上傳素材（PDF/Word）、AI 出題（僅選擇題）、題庫管理、學生作答
+ */
+import { z } from "zod";
+import { router, publicProcedure, protectedProcedure, adminProcedure } from "../_core/trpc";
+import { TRPCError } from "@trpc/server";
+import { getDb } from "../db";
+import {
+  aiQuestionSources,
+  aiGeneratedExams,
+  aiGeneratedQuestions,
+  aiExamAttempts,
+  subjectCategories,
+} from "../../drizzle/schema";
+import { eq, and, desc, asc, inArray, sql } from "drizzle-orm";
+import { invokeLLM } from "../_core/llm";
+import { storagePut } from "../storage";
+
+// ==================== 素材管理（管理員） ====================
+export const aiSourcesRouter = router({
+  // 列出所有素材
+  list: adminProcedure
+    .input(z.object({
+      sourceType: z.enum(['lecture', 'exam']).optional(),
+      category: z.string().optional(),
+    }).optional())
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) return [];
+      let query = db.select().from(aiQuestionSources).orderBy(desc(aiQuestionSources.createdAt));
+      const conditions: any[] = [];
+      if (input?.sourceType) conditions.push(eq(aiQuestionSources.sourceType, input.sourceType));
+      if (input?.category) conditions.push(eq(aiQuestionSources.category, input.category));
+      if (conditions.length > 0) {
+        return await db.select().from(aiQuestionSources)
+          .where(and(...conditions))
+          .orderBy(desc(aiQuestionSources.createdAt));
+      }
+      return await db.select().from(aiQuestionSources).orderBy(desc(aiQuestionSources.createdAt));
+    }),
+
+  // 取得單一素材
+  getById: adminProcedure
+    .input(z.object({ id: z.number() }))
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'NOT_FOUND' });
+      const [source] = await db.select().from(aiQuestionSources)
+        .where(eq(aiQuestionSources.id, input.id)).limit(1);
+      if (!source) throw new TRPCError({ code: 'NOT_FOUND', message: '素材不存在' });
+      return source;
+    }),
+
+  // 新增 URL 素材（PDF URL）
+  createFromUrl: adminProcedure
+    .input(z.object({
+      title: z.string().min(1).max(255),
+      sourceType: z.enum(['lecture', 'exam']),
+      category: z.string().optional(),
+      customCategory: z.string().optional(),
+      fileUrl: z.string().url(),
+      fileType: z.enum(['pdf', 'word']),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      const result = await db.insert(aiQuestionSources).values({
+        title: input.title,
+        sourceType: input.sourceType,
+        category: input.category || null,
+        customCategory: input.customCategory || null,
+        fileUrl: input.fileUrl,
+        fileKey: null,
+        fileName: input.title,
+        fileType: input.fileType,
+        extractedText: null,
+        chapters: null,
+        status: 'processing',
+        uploadedBy: ctx.user.id,
+      });
+      const sourceId = (result[0] as any).insertId;
+      // 背景處理：解析 PDF 文字
+      processSourceAsync(sourceId, input.fileUrl, input.fileType).catch(console.error);
+      return { id: sourceId, success: true };
+    }),
+
+  // 更新素材資訊
+  update: adminProcedure
+    .input(z.object({
+      id: z.number(),
+      title: z.string().min(1).max(255).optional(),
+      category: z.string().optional(),
+      customCategory: z.string().optional(),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      const updateData: any = {};
+      if (input.title !== undefined) updateData.title = input.title;
+      if (input.category !== undefined) updateData.category = input.category;
+      if (input.customCategory !== undefined) updateData.customCategory = input.customCategory;
+      await db.update(aiQuestionSources).set(updateData).where(eq(aiQuestionSources.id, input.id));
+      return { success: true };
+    }),
+
+  // 刪除素材
+  delete: adminProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      await db.delete(aiQuestionSources).where(eq(aiQuestionSources.id, input.id));
+      return { success: true };
+    }),
+
+  // 重新解析素材文字
+  reprocess: adminProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      const [source] = await db.select().from(aiQuestionSources)
+        .where(eq(aiQuestionSources.id, input.id)).limit(1);
+      if (!source) throw new TRPCError({ code: 'NOT_FOUND' });
+      if (!source.fileUrl) throw new TRPCError({ code: 'BAD_REQUEST', message: '素材沒有檔案 URL' });
+      await db.update(aiQuestionSources).set({ status: 'processing', errorMessage: null })
+        .where(eq(aiQuestionSources.id, input.id));
+      processSourceAsync(input.id, source.fileUrl, source.fileType).catch(console.error);
+      return { success: true };
+    }),
+});
+
+// ==================== 題庫管理（管理員） ====================
+export const aiExamsRouter = router({
+  // 列出所有題庫
+  list: adminProcedure
+    .input(z.object({
+      status: z.enum(['generating', 'ready', 'published', 'archived']).optional(),
+      category: z.string().optional(),
+    }).optional())
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) return [];
+      const conditions: any[] = [];
+      if (input?.status) conditions.push(eq(aiGeneratedExams.status, input.status));
+      if (input?.category) conditions.push(eq(aiGeneratedExams.category, input.category));
+      const exams = conditions.length > 0
+        ? await db.select().from(aiGeneratedExams).where(and(...conditions)).orderBy(desc(aiGeneratedExams.createdAt))
+        : await db.select().from(aiGeneratedExams).orderBy(desc(aiGeneratedExams.createdAt));
+      // 取得每個題庫的題目數量
+      const examIds = exams.map(e => e.id);
+      if (examIds.length === 0) return exams.map(e => ({ ...e, questionCount: 0 }));
+      const counts = await db.select({
+        examId: aiGeneratedQuestions.examId,
+        count: sql<number>`COUNT(*)`,
+      }).from(aiGeneratedQuestions).where(inArray(aiGeneratedQuestions.examId, examIds))
+        .groupBy(aiGeneratedQuestions.examId);
+      const countMap = new Map(counts.map(c => [c.examId, c.count]));
+      return exams.map(e => ({ ...e, questionCount: countMap.get(e.id) || 0 }));
+    }),
+
+  // 取得單一題庫詳情（含題目）
+  getById: adminProcedure
+    .input(z.object({ id: z.number() }))
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'NOT_FOUND' });
+      const [exam] = await db.select().from(aiGeneratedExams)
+        .where(eq(aiGeneratedExams.id, input.id)).limit(1);
+      if (!exam) throw new TRPCError({ code: 'NOT_FOUND', message: '題庫不存在' });
+      const questions = await db.select().from(aiGeneratedQuestions)
+        .where(eq(aiGeneratedQuestions.examId, input.id))
+        .orderBy(asc(aiGeneratedQuestions.sortOrder));
+      return { ...exam, questions };
+    }),
+
+  // 建立題庫（觸發 AI 出題）
+  create: adminProcedure
+    .input(z.object({
+      title: z.string().min(1).max(255),
+      description: z.string().optional(),
+      category: z.string().optional(),
+      customCategory: z.string().optional(),
+      sourceIds: z.array(z.number()).min(1),
+      questionCount: z.number().min(5).max(100).default(20),
+      difficulty: z.enum(['easy', 'medium', 'hard', 'mixed']).default('mixed'),
+      pointCost: z.number().min(0).max(9999).default(0),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      // 建立題庫記錄
+      const result = await db.insert(aiGeneratedExams).values({
+        title: input.title,
+        description: input.description || null,
+        category: input.category || null,
+        customCategory: input.customCategory || null,
+        sourceIds: input.sourceIds,
+        sourceTypes: ['lecture'],
+        selectedChapters: null,
+        questionTypes: ['multiple_choice'],
+        totalQuestions: 0,
+        difficulty: input.difficulty,
+        pointCost: input.pointCost,
+        status: 'generating',
+        isPublic: 0,
+        generationPrompt: null,
+        createdBy: ctx.user.id,
+      });
+      const examId = (result[0] as any).insertId;
+      // 背景執行 AI 出題
+      generateQuestionsAsync(examId, input.sourceIds, input.questionCount, input.difficulty).catch(console.error);
+      return { id: examId, success: true };
+    }),
+
+  // 更新題庫設定
+  update: adminProcedure
+    .input(z.object({
+      id: z.number(),
+      title: z.string().min(1).max(255).optional(),
+      description: z.string().optional(),
+      category: z.string().optional(),
+      customCategory: z.string().optional(),
+      pointCost: z.number().min(0).max(9999).optional(),
+      isPublic: z.boolean().optional(),
+      status: z.enum(['generating', 'ready', 'published', 'archived']).optional(),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      const updateData: any = {};
+      if (input.title !== undefined) updateData.title = input.title;
+      if (input.description !== undefined) updateData.description = input.description;
+      if (input.category !== undefined) updateData.category = input.category;
+      if (input.customCategory !== undefined) updateData.customCategory = input.customCategory;
+      if (input.pointCost !== undefined) updateData.pointCost = input.pointCost;
+      if (input.isPublic !== undefined) updateData.isPublic = input.isPublic ? 1 : 0;
+      if (input.status !== undefined) updateData.status = input.status;
+      await db.update(aiGeneratedExams).set(updateData).where(eq(aiGeneratedExams.id, input.id));
+      return { success: true };
+    }),
+
+  // 刪除題庫
+  delete: adminProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      await db.delete(aiGeneratedQuestions).where(eq(aiGeneratedQuestions.examId, input.id));
+      await db.delete(aiGeneratedExams).where(eq(aiGeneratedExams.id, input.id));
+      return { success: true };
+    }),
+
+  // 重新生成題目
+  regenerate: adminProcedure
+    .input(z.object({
+      id: z.number(),
+      questionCount: z.number().min(5).max(100).default(20),
+      difficulty: z.enum(['easy', 'medium', 'hard', 'mixed']).default('mixed'),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      const [exam] = await db.select().from(aiGeneratedExams)
+        .where(eq(aiGeneratedExams.id, input.id)).limit(1);
+      if (!exam) throw new TRPCError({ code: 'NOT_FOUND' });
+      // 清除舊題目
+      await db.delete(aiGeneratedQuestions).where(eq(aiGeneratedQuestions.examId, input.id));
+      await db.update(aiGeneratedExams).set({ status: 'generating', totalQuestions: 0 })
+        .where(eq(aiGeneratedExams.id, input.id));
+      const sourceIds = (exam.sourceIds as number[]) || [];
+      generateQuestionsAsync(input.id, sourceIds, input.questionCount, input.difficulty).catch(console.error);
+      return { success: true };
+    }),
+
+  // 發布/取消發布題庫
+  publish: adminProcedure
+    .input(z.object({ id: z.number(), isPublic: z.boolean() }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      await db.update(aiGeneratedExams).set({
+        isPublic: input.isPublic ? 1 : 0,
+        status: input.isPublic ? 'published' : 'ready',
+      }).where(eq(aiGeneratedExams.id, input.id));
+      return { success: true };
+    }),
+});
+
+// ==================== 題目管理（管理員） ====================
+export const aiQuestionsRouter = router({
+  // 取得題庫的所有題目
+  listByExam: adminProcedure
+    .input(z.object({ examId: z.number() }))
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) return [];
+      return await db.select().from(aiGeneratedQuestions)
+        .where(eq(aiGeneratedQuestions.examId, input.examId))
+        .orderBy(asc(aiGeneratedQuestions.sortOrder));
+    }),
+
+  // 更新單一題目
+  update: adminProcedure
+    .input(z.object({
+      id: z.number(),
+      question: z.string().optional(),
+      options: z.record(z.string()).optional(),
+      correctAnswer: z.string().optional(),
+      explanation: z.string().optional(),
+      difficulty: z.enum(['easy', 'medium', 'hard']).optional(),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      const updateData: any = { isEdited: 1 };
+      if (input.question !== undefined) updateData.question = input.question;
+      if (input.options !== undefined) updateData.options = input.options;
+      if (input.correctAnswer !== undefined) updateData.correctAnswer = input.correctAnswer;
+      if (input.explanation !== undefined) updateData.explanation = input.explanation;
+      if (input.difficulty !== undefined) updateData.difficulty = input.difficulty;
+      await db.update(aiGeneratedQuestions).set(updateData).where(eq(aiGeneratedQuestions.id, input.id));
+      return { success: true };
+    }),
+
+  // 刪除單一題目
+  delete: adminProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      await db.delete(aiGeneratedQuestions).where(eq(aiGeneratedQuestions.id, input.id));
+      return { success: true };
+    }),
+});
+
+// ==================== 學生端 ====================
+export const aiStudentRouter = router({
+  // 取得已發布的題庫列表
+  listPublished: protectedProcedure
+    .input(z.object({
+      category: z.string().optional(),
+    }).optional())
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) return [];
+      const conditions: any[] = [eq(aiGeneratedExams.isPublic, 1), eq(aiGeneratedExams.status, 'published')];
+      if (input?.category) conditions.push(eq(aiGeneratedExams.category, input.category));
+      const exams = await db.select().from(aiGeneratedExams)
+        .where(and(...conditions))
+        .orderBy(desc(aiGeneratedExams.createdAt));
+      // 取得每個題庫的題目數量
+      const examIds = exams.map(e => e.id);
+      if (examIds.length === 0) return [];
+      const counts = await db.select({
+        examId: aiGeneratedQuestions.examId,
+        count: sql<number>`COUNT(*)`,
+      }).from(aiGeneratedQuestions).where(inArray(aiGeneratedQuestions.examId, examIds))
+        .groupBy(aiGeneratedQuestions.examId);
+      const countMap = new Map(counts.map(c => [c.examId, c.count]));
+      return exams.map(e => ({ ...e, questionCount: countMap.get(e.id) || 0 }));
+    }),
+
+  // 開始練習（取得題目，扣點）
+  startPractice: protectedProcedure
+    .input(z.object({
+      examId: z.number(),
+      questionCount: z.number().min(1).max(100).optional(), // undefined = 全部
+      difficulty: z.enum(['easy', 'medium', 'hard', 'all']).default('all'),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      // 取得題庫資訊
+      const [exam] = await db.select().from(aiGeneratedExams)
+        .where(and(eq(aiGeneratedExams.id, input.examId), eq(aiGeneratedExams.isPublic, 1))).limit(1);
+      if (!exam) throw new TRPCError({ code: 'NOT_FOUND', message: '題庫不存在或未發布' });
+      // 取得題目（按難度篩選）
+      const qConditions: any[] = [eq(aiGeneratedQuestions.examId, input.examId)];
+      if (input.difficulty !== 'all') {
+        qConditions.push(eq(aiGeneratedQuestions.difficulty, input.difficulty));
+      }
+      let questions = await db.select().from(aiGeneratedQuestions)
+        .where(and(...qConditions))
+        .orderBy(asc(aiGeneratedQuestions.sortOrder));
+      if (questions.length === 0) {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: '沒有符合條件的題目' });
+      }
+      // 隨機取指定數量
+      if (input.questionCount && input.questionCount < questions.length) {
+        questions = shuffleArray(questions).slice(0, input.questionCount);
+      }
+      // 扣點（如果題庫有設定點數）
+      const pointsSpent = exam.pointCost || 0;
+      if (pointsSpent > 0) {
+        // 檢查點數是否足夠
+        const { users } = await import('../../drizzle/schema');
+        const [userRecord] = await db.select({ credits: users.credits }).from(users)
+          .where(eq(users.id, ctx.user.id)).limit(1);
+        if (!userRecord || (userRecord.credits || 0) < pointsSpent) {
+          throw new TRPCError({ code: 'FORBIDDEN', message: `點數不足，需要 ${pointsSpent} 點` });
+        }
+        await db.update(users).set({ credits: sql`${users.credits} - ${pointsSpent}` })
+          .where(eq(users.id, ctx.user.id));
+      }
+      // 建立作答記錄
+      const attemptResult = await db.insert(aiExamAttempts).values({
+        userId: ctx.user.id,
+        examId: input.examId,
+        pointsSpent,
+        totalQuestions: questions.length,
+        correctCount: 0,
+        score: 0,
+        totalScore: questions.length,
+        status: 'in_progress',
+        answers: [],
+      });
+      const attemptId = (attemptResult[0] as any).insertId;
+      // 回傳題目（隱藏正確答案）
+      const questionsForStudent = questions.map(q => ({
+        id: q.id,
+        sortOrder: q.sortOrder,
+        question: q.question,
+        options: q.options as Record<string, string>,
+        difficulty: q.difficulty,
+      }));
+      return {
+        attemptId,
+        examTitle: exam.title,
+        questions: questionsForStudent,
+        pointsSpent,
+      };
+    }),
+
+  // 提交答案
+  submitAnswers: protectedProcedure
+    .input(z.object({
+      attemptId: z.number(),
+      answers: z.array(z.object({
+        questionId: z.number(),
+        userAnswer: z.string(), // A/B/C/D
+      })),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      // 取得作答記錄
+      const [attempt] = await db.select().from(aiExamAttempts)
+        .where(and(eq(aiExamAttempts.id, input.attemptId), eq(aiExamAttempts.userId, ctx.user.id))).limit(1);
+      if (!attempt) throw new TRPCError({ code: 'NOT_FOUND', message: '作答記錄不存在' });
+      if (attempt.status !== 'in_progress') throw new TRPCError({ code: 'BAD_REQUEST', message: '此次練習已結束' });
+      // 取得所有題目的正確答案
+      const questionIds = input.answers.map(a => a.questionId);
+      const questions = await db.select({
+        id: aiGeneratedQuestions.id,
+        correctAnswer: aiGeneratedQuestions.correctAnswer,
+        explanation: aiGeneratedQuestions.explanation,
+        question: aiGeneratedQuestions.question,
+        options: aiGeneratedQuestions.options,
+        difficulty: aiGeneratedQuestions.difficulty,
+      }).from(aiGeneratedQuestions).where(inArray(aiGeneratedQuestions.id, questionIds));
+      const questionMap = new Map(questions.map(q => [q.id, q]));
+      // 計算分數
+      let correctCount = 0;
+      const detailedAnswers = input.answers.map(a => {
+        const q = questionMap.get(a.questionId);
+        const isCorrect = q ? q.correctAnswer?.toUpperCase() === a.userAnswer.toUpperCase() : false;
+        if (isCorrect) correctCount++;
+        return {
+          questionId: a.questionId,
+          userAnswer: a.userAnswer,
+          correctAnswer: q?.correctAnswer || '',
+          isCorrect,
+          explanation: q?.explanation || '',
+          question: q?.question || '',
+          options: q?.options || {},
+        };
+      });
+      const score = correctCount;
+      const totalScore = input.answers.length;
+      // 更新作答記錄
+      await db.update(aiExamAttempts).set({
+        status: 'completed',
+        submittedAt: new Date().toISOString().slice(0, 19).replace('T', ' '),
+        correctCount,
+        score,
+        totalScore,
+        answers: detailedAnswers,
+      }).where(eq(aiExamAttempts.id, input.attemptId));
+      return {
+        attemptId: input.attemptId,
+        correctCount,
+        totalQuestions: totalScore,
+        score,
+        totalScore,
+        percentage: Math.round((correctCount / totalScore) * 100),
+        answers: detailedAnswers,
+      };
+    }),
+
+  // 取得作答歷史
+  getHistory: protectedProcedure
+    .input(z.object({
+      examId: z.number().optional(),
+      limit: z.number().min(1).max(50).default(20),
+      offset: z.number().min(0).default(0),
+    }).optional())
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) return { attempts: [], total: 0 };
+      const conditions: any[] = [
+        eq(aiExamAttempts.userId, ctx.user.id),
+        eq(aiExamAttempts.status, 'completed'),
+      ];
+      if (input?.examId) conditions.push(eq(aiExamAttempts.examId, input.examId));
+      const attempts = await db.select({
+        id: aiExamAttempts.id,
+        examId: aiExamAttempts.examId,
+        pointsSpent: aiExamAttempts.pointsSpent,
+        startedAt: aiExamAttempts.startedAt,
+        submittedAt: aiExamAttempts.submittedAt,
+        totalQuestions: aiExamAttempts.totalQuestions,
+        correctCount: aiExamAttempts.correctCount,
+        score: aiExamAttempts.score,
+        totalScore: aiExamAttempts.totalScore,
+        status: aiExamAttempts.status,
+        examTitle: aiGeneratedExams.title,
+        examCategory: aiGeneratedExams.category,
+      }).from(aiExamAttempts)
+        .leftJoin(aiGeneratedExams, eq(aiExamAttempts.examId, aiGeneratedExams.id))
+        .where(and(...conditions))
+        .orderBy(desc(aiExamAttempts.startedAt))
+        .limit(input?.limit || 20)
+        .offset(input?.offset || 0);
+      return { attempts, total: attempts.length };
+    }),
+
+  // 取得單次作答詳情
+  getAttemptDetail: protectedProcedure
+    .input(z.object({ attemptId: z.number() }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'NOT_FOUND' });
+      const [attempt] = await db.select().from(aiExamAttempts)
+        .where(and(eq(aiExamAttempts.id, input.attemptId), eq(aiExamAttempts.userId, ctx.user.id))).limit(1);
+      if (!attempt) throw new TRPCError({ code: 'NOT_FOUND' });
+      const [exam] = await db.select({ title: aiGeneratedExams.title, category: aiGeneratedExams.category })
+        .from(aiGeneratedExams).where(eq(aiGeneratedExams.id, attempt.examId)).limit(1);
+      return { ...attempt, examTitle: exam?.title || '', examCategory: exam?.category || '' };
+    }),
+});
+
+// ==================== 輔助函數 ====================
+
+// 打亂陣列
+function shuffleArray<T>(arr: T[]): T[] {
+  const result = [...arr];
+  for (let i = result.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [result[i], result[j]] = [result[j], result[i]];
+  }
+  return result;
+}
+
+// 背景處理素材（解析文字）
+async function processSourceAsync(sourceId: number, fileUrl: string, fileType: string) {
+  const db = await getDb();
+  if (!db) return;
+  try {
+    let extractedText = '';
+    if (fileType === 'pdf') {
+      // 使用 LLM 的 file_url 功能解析 PDF
+      const response = await invokeLLM({
+        messages: [
+          {
+            role: 'user',
+            content: [
+              {
+                type: 'file_url',
+                file_url: { url: fileUrl, mime_type: 'application/pdf' },
+              },
+              {
+                type: 'text',
+                text: '請將這份 PDF 文件的所有文字內容完整提取出來，保持原始格式，不要添加任何解釋或評論。',
+              },
+            ],
+          },
+        ],
+      });
+      extractedText = response.choices?.[0]?.message?.content as string || '';
+    } else {
+      extractedText = `[Word 文件，請透過上傳功能解析]`;
+    }
+    // 識別章節
+    const chapters = extractChapters(extractedText);
+    await db.update(aiQuestionSources).set({
+      extractedText,
+      chapters: chapters.length > 0 ? chapters : null,
+      status: 'ready',
+    }).where(eq(aiQuestionSources.id, sourceId));
+  } catch (error: any) {
+    console.error(`[processSourceAsync] 素材 ${sourceId} 解析失敗:`, error);
+    await db.update(aiQuestionSources).set({
+      status: 'error',
+      errorMessage: error.message || '解析失敗',
+    }).where(eq(aiQuestionSources.id, sourceId));
+  }
+}
+
+// 識別章節標題
+function extractChapters(text: string): Array<{ title: string; content: string }> {
+  const chapters: Array<{ title: string; content: string }> = [];
+  const lines = text.split('\n');
+  let currentChapter = '';
+  let currentContent: string[] = [];
+  const chapterPattern = /^(第[一二三四五六七八九十百\d]+章|Chapter\s+\d+|CHAPTER\s+\d+|\d+\.\s+[A-Z\u4e00-\u9fff])/;
+  for (const line of lines) {
+    if (chapterPattern.test(line.trim())) {
+      if (currentChapter) {
+        chapters.push({ title: currentChapter, content: currentContent.join('\n').trim() });
+      }
+      currentChapter = line.trim();
+      currentContent = [];
+    } else {
+      currentContent.push(line);
+    }
+  }
+  if (currentChapter) {
+    chapters.push({ title: currentChapter, content: currentContent.join('\n').trim() });
+  }
+  return chapters;
+}
+
+// 背景執行 AI 出題
+async function generateQuestionsAsync(
+  examId: number,
+  sourceIds: number[],
+  questionCount: number,
+  difficulty: string
+) {
+  const db = await getDb();
+  if (!db) return;
+  try {
+    // 取得素材文字
+    const sources = await db.select({
+      title: aiQuestionSources.title,
+      extractedText: aiQuestionSources.extractedText,
+      sourceType: aiQuestionSources.sourceType,
+    }).from(aiQuestionSources)
+      .where(and(inArray(aiQuestionSources.id, sourceIds), eq(aiQuestionSources.status, 'ready')));
+    if (sources.length === 0) {
+      await db.update(aiGeneratedExams).set({
+        status: 'error' as any,
+      }).where(eq(aiGeneratedExams.id, examId));
+      return;
+    }
+    // 組合素材文字（限制長度避免超過 token 限制）
+    const MAX_TEXT_LENGTH = 12000;
+    let combinedText = sources.map(s =>
+      `【${s.sourceType === 'lecture' ? '教材' : '考題'}：${s.title}】\n${s.extractedText || ''}`
+    ).join('\n\n---\n\n');
+    if (combinedText.length > MAX_TEXT_LENGTH) {
+      combinedText = combinedText.substring(0, MAX_TEXT_LENGTH) + '\n...(內容已截斷)';
+    }
+    // 難度說明
+    const difficultyMap: Record<string, string> = {
+      easy: '簡單（基礎概念、直接記憶型）',
+      medium: '中等（理解應用型）',
+      hard: '困難（分析推理型）',
+      mixed: '混合（簡單、中等、困難各約三分之一）',
+    };
+    const difficultyDesc = difficultyMap[difficulty] || '混合';
+    // 難度分配
+    let difficultyDistribution = '';
+    if (difficulty === 'mixed') {
+      const easy = Math.floor(questionCount / 3);
+      const hard = Math.floor(questionCount / 3);
+      const medium = questionCount - easy - hard;
+      difficultyDistribution = `請生成 ${easy} 題簡單、${medium} 題中等、${hard} 題困難的題目。`;
+    } else {
+      difficultyDistribution = `請生成 ${questionCount} 題${difficultyDesc}的題目。`;
+    }
+    const prompt = `你是一位專業的考試命題老師。請根據以下教材內容，出 ${questionCount} 道四選一的選擇題。
+
+【難度要求】${difficultyDesc}
+${difficultyDistribution}
+
+【重要規則】
+1. 所有題目必須完全基於以下教材內容，不得憑空捏造
+2. 每題必須有且只有一個正確答案
+3. 干擾選項要合理，不能太明顯錯誤
+4. 解析要引用教材中的具體內容
+5. 題目要測試學生對教材的理解，而非單純記憶
+
+【教材內容】
+${combinedText}
+
+請以 JSON 格式回傳，格式如下：
+{
+  "questions": [
+    {
+      "question": "題目文字",
+      "options": {
+        "A": "選項A",
+        "B": "選項B", 
+        "C": "選項C",
+        "D": "選項D"
+      },
+      "correct_answer": "A",
+      "explanation": "詳細解析，說明為何選此答案並引用教材內容",
+      "difficulty": "easy|medium|hard"
+    }
+  ]
+}`;
+    const response = await invokeLLM({
+      messages: [
+        { role: 'system', content: '你是一位專業的考試命題老師，擅長根據教材內容出高品質的選擇題。請嚴格按照 JSON 格式回傳結果。' },
+        { role: 'user', content: prompt },
+      ],
+      response_format: {
+        type: 'json_schema',
+        json_schema: {
+          name: 'questions_output',
+          strict: true,
+          schema: {
+            type: 'object',
+            properties: {
+              questions: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    question: { type: 'string' },
+                    options: {
+                      type: 'object',
+                      properties: {
+                        A: { type: 'string' },
+                        B: { type: 'string' },
+                        C: { type: 'string' },
+                        D: { type: 'string' },
+                      },
+                      required: ['A', 'B', 'C', 'D'],
+                      additionalProperties: false,
+                    },
+                    correct_answer: { type: 'string' },
+                    explanation: { type: 'string' },
+                    difficulty: { type: 'string' },
+                  },
+                  required: ['question', 'options', 'correct_answer', 'explanation', 'difficulty'],
+                  additionalProperties: false,
+                },
+              },
+            },
+            required: ['questions'],
+            additionalProperties: false,
+          },
+        },
+      },
+    });
+    const content = response.choices?.[0]?.message?.content as string;
+    let parsed: { questions: any[] };
+    try {
+      parsed = typeof content === 'string' ? JSON.parse(content) : content;
+    } catch {
+      throw new Error('AI 回傳格式錯誤，無法解析 JSON');
+    }
+    const questions = parsed.questions || [];
+    if (questions.length === 0) throw new Error('AI 未生成任何題目');
+    // 批次插入題目
+    const insertValues = questions.map((q: any, idx: number) => ({
+      examId,
+      sortOrder: idx + 1,
+      questionType: 'multiple_choice' as const,
+      question: q.question || '',
+      options: q.options || {},
+      correctAnswer: (q.correct_answer || 'A').toUpperCase(),
+      explanation: q.explanation || '',
+      difficulty: (['easy', 'medium', 'hard'].includes(q.difficulty) ? q.difficulty : 'medium') as 'easy' | 'medium' | 'hard',
+      score: 1,
+      sourceRef: null,
+      isEdited: 0,
+    }));
+    await db.insert(aiGeneratedQuestions).values(insertValues);
+    // 更新題庫狀態
+    await db.update(aiGeneratedExams).set({
+      status: 'ready',
+      totalQuestions: questions.length,
+      generationPrompt: prompt.substring(0, 1000),
+    }).where(eq(aiGeneratedExams.id, examId));
+    console.log(`[generateQuestionsAsync] 題庫 ${examId} 成功生成 ${questions.length} 題`);
+  } catch (error: any) {
+    console.error(`[generateQuestionsAsync] 題庫 ${examId} 出題失敗:`, error);
+    const db2 = await getDb();
+    if (db2) {
+      await db2.update(aiGeneratedExams).set({
+        status: 'error' as any,
+        generationPrompt: error.message || '出題失敗',
+      }).where(eq(aiGeneratedExams.id, examId));
+    }
+  }
+}
+
+// 上傳檔案到 S3 並解析（供 REST API 使用）
+export async function uploadAndProcessFile(
+  buffer: Buffer,
+  originalName: string,
+  mimeType: string,
+  sourceId: number
+): Promise<void> {
+  const db = await getDb();
+  if (!db) return;
+  try {
+    const ext = originalName.split('.').pop() || 'pdf';
+    const key = `ai-question-sources/${sourceId}_${Date.now()}.${ext}`;
+    const { url } = await storagePut(key, buffer, mimeType);
+    // 更新 fileUrl
+    await db.update(aiQuestionSources).set({ fileUrl: url, fileKey: key }).where(eq(aiQuestionSources.id, sourceId));
+    // 解析文字
+    let extractedText = '';
+    if (mimeType === 'application/pdf' || ext === 'pdf') {
+      const pdfParse = await import('pdf-parse');
+      const data = await pdfParse.default(buffer);
+      extractedText = data.text || '';
+    } else if (mimeType.includes('word') || ext === 'docx' || ext === 'doc') {
+      const mammoth = await import('mammoth');
+      const result = await mammoth.extractRawText({ buffer });
+      extractedText = result.value || '';
+    }
+    const chapters = extractChapters(extractedText);
+    await db.update(aiQuestionSources).set({
+      extractedText,
+      chapters: chapters.length > 0 ? chapters : null,
+      status: 'ready',
+    }).where(eq(aiQuestionSources.id, sourceId));
+  } catch (error: any) {
+    await db.update(aiQuestionSources).set({
+      status: 'error',
+      errorMessage: error.message,
+    }).where(eq(aiQuestionSources.id, sourceId));
+  }
+}

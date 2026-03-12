@@ -28,6 +28,7 @@ export function AdminNavbar() {
     { path: "/admin/teachers", label: "老師管理", icon: UserCheck, permission: "view_dashboard" },
     { path: "/material-conversation-management", label: "教材對話管理", icon: MessageSquare, permission: "view_dashboard" },
     { path: "/admin/auditory-hall", label: "試聽館管理", icon: Headphones, permission: "view_dashboard" },
+    { path: "/admin/ai-question-bank", label: "智能題庫管理", icon: BookOpen, permission: "view_dashboard" },
     { path: "/admin/conversation-logs", label: "對話完整記錄", icon: MessageSquare, permission: "view_dashboard" },
     { path: "/admin/banned-users", label: "封鎖名單", icon: AlertTriangle, permission: "view_dashboard" },
     { path: "/admin/practice-exams", label: "考卷管理", icon: FileQuestion, permission: "view_dashboard" },

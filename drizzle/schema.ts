@@ -2112,3 +2112,113 @@ export const creditRules = mysqlTable("credit_rules", {
 ]);
 export type CreditRule = typeof creditRules.$inferSelect;
 export type InsertCreditRule = typeof creditRules.$inferInsert;
+
+// ==================== 出題系統 ====================
+
+// 上傳來源檔案（講義/考題）
+export const aiQuestionSources = mysqlTable("ai_question_sources", {
+  id: int("id").autoincrement().primaryKey(),
+  title: varchar("title", { length: 255 }).notNull(),         // 檔案標題
+  sourceType: mysqlEnum("source_type", ['lecture', 'exam']).notNull(), // lecture=講義/書本, exam=考題
+  category: varchar("category", { length: 100 }),             // 科目分類（沿用知識庫分類）
+  customCategory: varchar("custom_category", { length: 100 }), // 自訂分類
+  fileUrl: varchar("file_url", { length: 1000 }),             // S3 檔案 URL
+  fileKey: varchar("file_key", { length: 500 }),              // S3 檔案 key
+  fileName: varchar("file_name", { length: 255 }),            // 原始檔名
+  fileType: mysqlEnum("file_type", ['pdf', 'word']).notNull(), // 檔案類型
+  extractedText: longtext("extracted_text"),                  // 解析後的文字內容
+  chapters: json("chapters"),                                 // 識別出的章節列表 [{title, startPage, content}]
+  status: mysqlEnum("status", ['uploading', 'processing', 'ready', 'error']).default('uploading').notNull(),
+  errorMessage: text("error_message"),
+  uploadedBy: int("uploaded_by").notNull(),
+  createdAt: timestamp("created_at", { mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
+  updatedAt: timestamp("updated_at", { mode: 'string' }).defaultNow().onUpdateNow().notNull(),
+},
+(table) => [
+  index("aqs_sourceType_idx").on(table.sourceType),
+  index("aqs_category_idx").on(table.category),
+  index("aqs_status_idx").on(table.status),
+  index("aqs_uploadedBy_idx").on(table.uploadedBy),
+]);
+export type AiQuestionSource = typeof aiQuestionSources.$inferSelect;
+export type InsertAiQuestionSource = typeof aiQuestionSources.$inferInsert;
+
+// AI 出題設定與生成的題庫
+export const aiGeneratedExams = mysqlTable("ai_generated_exams", {
+  id: int("id").autoincrement().primaryKey(),
+  title: varchar("title", { length: 255 }).notNull(),         // 題庫標題
+  description: text("description"),                           // 說明
+  category: varchar("category", { length: 100 }),             // 科目分類
+  customCategory: varchar("custom_category", { length: 100 }), // 自訂分類
+  sourceIds: json("source_ids"),                              // 使用的來源 ID 陣列 [1, 2, 3]
+  sourceTypes: json("source_types"),                          // 使用的來源類型 ['lecture', 'exam']
+  selectedChapters: json("selected_chapters"),                // 選擇的章節
+  questionTypes: json("question_types"),                      // 題型 ['multiple_choice', 'fill_blank', 'essay']
+  totalQuestions: int("total_questions").default(0).notNull(), // 總題數
+  difficulty: mysqlEnum("difficulty", ['easy', 'medium', 'hard', 'mixed']).default('mixed').notNull(),
+  pointCost: int("point_cost").default(0).notNull(),          // 作答消耗點數（0=免費）
+  status: mysqlEnum("status", ['generating', 'ready', 'published', 'archived']).default('generating').notNull(),
+  isPublic: tinyint("is_public").default(0).notNull(),        // 是否對學生公開
+  generationPrompt: text("generation_prompt"),                // 生成時使用的 prompt（供除錯）
+  createdBy: int("created_by").notNull(),
+  createdAt: timestamp("created_at", { mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
+  updatedAt: timestamp("updated_at", { mode: 'string' }).defaultNow().onUpdateNow().notNull(),
+},
+(table) => [
+  index("age_category_idx").on(table.category),
+  index("age_status_idx").on(table.status),
+  index("age_isPublic_idx").on(table.isPublic),
+  index("age_createdBy_idx").on(table.createdBy),
+]);
+export type AiGeneratedExam = typeof aiGeneratedExams.$inferSelect;
+export type InsertAiGeneratedExam = typeof aiGeneratedExams.$inferInsert;
+
+// AI 生成的單一題目
+export const aiGeneratedQuestions = mysqlTable("ai_generated_questions", {
+  id: int("id").autoincrement().primaryKey(),
+  examId: int("exam_id").notNull(),                           // 所屬題庫 ID
+  sortOrder: int("sort_order").default(0).notNull(),          // 排序
+  questionType: mysqlEnum("question_type", ['multiple_choice', 'fill_blank', 'essay']).notNull(),
+  question: text("question").notNull(),                       // 題目內容
+  options: json("options"),                                   // 選擇題選項 {A: '...', B: '...', C: '...', D: '...'}
+  correctAnswer: text("correct_answer"),                      // 正確答案（選擇題=A/B/C/D，填充題=答案文字）
+  explanation: text("explanation"),                           // 解析
+  difficulty: mysqlEnum("difficulty", ['easy', 'medium', 'hard']).default('medium').notNull(),
+  score: int("score").default(1).notNull(),                   // 此題分數
+  sourceRef: text("source_ref"),                              // 來源參考（章節/頁碼）
+  isEdited: tinyint("is_edited").default(0).notNull(),        // 是否被手動編輯過
+  createdAt: timestamp("created_at", { mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
+  updatedAt: timestamp("updated_at", { mode: 'string' }).defaultNow().onUpdateNow().notNull(),
+},
+(table) => [
+  index("agq_examId_idx").on(table.examId),
+  index("agq_questionType_idx").on(table.questionType),
+  index("agq_sortOrder_idx").on(table.sortOrder),
+]);
+export type AiGeneratedQuestion = typeof aiGeneratedQuestions.$inferSelect;
+export type InsertAiGeneratedQuestion = typeof aiGeneratedQuestions.$inferInsert;
+
+// 學生作答記錄（每次練習）
+export const aiExamAttempts = mysqlTable("ai_exam_attempts", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("user_id").notNull(),
+  examId: int("exam_id").notNull(),
+  pointsSpent: int("points_spent").default(0).notNull(),      // 消耗點數
+  startedAt: timestamp("started_at", { mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
+  submittedAt: timestamp("submitted_at", { mode: 'string' }), // 提交時間
+  totalQuestions: int("total_questions").default(0).notNull(),
+  correctCount: int("correct_count").default(0).notNull(),
+  score: int("score").default(0).notNull(),                   // 得分
+  totalScore: int("total_score").default(0).notNull(),        // 滿分
+  status: mysqlEnum("status", ['in_progress', 'completed', 'abandoned']).default('in_progress').notNull(),
+  answers: json("answers"),                                   // 所有答案 [{questionId, userAnswer, isCorrect, score}]
+  createdAt: timestamp("created_at", { mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
+},
+(table) => [
+  index("aea_userId_idx").on(table.userId),
+  index("aea_examId_idx").on(table.examId),
+  index("aea_status_idx").on(table.status),
+  index("aea_userId_examId_idx").on(table.userId, table.examId),
+]);
+export type AiExamAttempt = typeof aiExamAttempts.$inferSelect;
+export type InsertAiExamAttempt = typeof aiExamAttempts.$inferInsert;

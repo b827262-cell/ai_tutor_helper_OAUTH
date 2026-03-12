@@ -542,3 +542,27 @@
 
 - [ ] 上傳學習資料時直接設定付費點數（upload 表單加入點數欄位，後端 upload procedure 支援 pointCost）
 - [ ] 管理者後台批次選取多份資料，統一設定相同付費點數（新增 batchUpdatePointCost API + 前端批次操作 UI）
+
+## 智能題庫功能（2026-03-12，僅選擇題）
+- [ ] 建立 aiQuestionBankRouter.ts（上傳素材、AI 出題、題庫 CRUD、學生作答 API）
+- [ ] 在 server/routers.ts 中整合 aiQuestionBankRouter
+- [ ] 後台管理頁面：AdminAiQuestionBank.tsx（素材管理 + AI 出題 + 題庫管理）
+- [ ] 前台學生頁面：AiQuestionBankStudent.tsx（題庫列表 + 練習設定 + 作答 + 結果）
+- [ ] 在 App.tsx 加入路由 /admin/ai-question-bank 和 /ai-question-bank
+- [ ] 在後台 DashboardLayout 導覽選單加入「智能題庫」入口
+- [ ] 在學生智能專區加入「智能題庫」按鈕
+- [ ] 在 featureTogglesRouter 加入智能題庫功能開關
+
+## Bug 修正（2026-03-12）
+- [x] 修正 PDF 上傳中文檔名亂碼問題（server 端 multer latin1→UTF-8 轉換）
+
+## 智能題庫後台審核管理強化（2026-03-12）
+- [ ] 後端：新增 aiExams.adminList（支援搜尋、狀態篩選、分頁）
+- [ ] 後端：新增 aiExams.batchDelete（批次刪除）
+- [ ] 後端：新增 aiExams.batchSetStatus（批次審核：通過/拒絕）
+- [ ] 後端：新增 aiExams.setPublic（單筆公開/取消公開）
+- [ ] 前端：重構 AdminAiQuestionBank 題庫管理分頁，加入搜尋欄、狀態篩選
+- [ ] 前端：題庫列表加入 checkbox 批次選取
+- [ ] 前端：批次操作工具列（批次刪除、批次審核通過、批次拒絕）
+- [ ] 前端：每筆題庫加入「公開/取消公開」切換開關
+- [ ] 前端：審核狀態 badge（待審/已通過/已拒絕）

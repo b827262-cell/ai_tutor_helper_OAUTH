@@ -1,6 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { BookOpen, Home, Loader2, MessageCircle, Library, FileText, TrendingUp, Scale, Receipt, PenTool, History, GraduationCap, Headphones } from "lucide-react";
+import { BookOpen, Home, Loader2, MessageCircle, Library, FileText, TrendingUp, Scale, Receipt, PenTool, History, GraduationCap, Headphones, Brain } from "lucide-react";
 import { AnnouncementList } from "@/components/AnnouncementList";
 import { useLocation } from "wouter";
 import { getLoginUrl } from "@/const";
@@ -273,6 +273,23 @@ export default function StudentPortal() {
                 </Button>
               </CardContent>
             </Card>
+          )}
+          {/* 智能題庫練習 */}
+          {show("ai_question_bank") && (
+          <Card className="hover:shadow-lg transition-shadow">
+            <CardHeader>
+              <div className="w-12 h-12 rounded-full bg-violet-500/10 flex items-center justify-center mb-4">
+                <Brain className="w-6 h-6 text-violet-500" />
+              </div>
+              <CardTitle>智能題庫練習</CardTitle>
+              <CardDescription>
+                AI 根據教材自動出題，選擇題即時批改，附詳細解析，有效鞏固學習成效。
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-2">
+              <Button className="w-full" onClick={() => setLocation("/ai-question-practice")}>開始練習</Button>
+            </CardContent>
+          </Card>
           )}
         </div>
 

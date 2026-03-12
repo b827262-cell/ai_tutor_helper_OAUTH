@@ -19,6 +19,7 @@ import { handleExportWord } from "../exportWord";
 import { handleExportPdf } from "../exportPdf";
 import multer from "multer";
 import { storagePut } from "../storage";
+import { uploadAndProcessFile } from "../routers/aiQuestionBankRouter";
 
 function isPortAvailable(port: number): Promise<boolean> {
   return new Promise(resolve => {
@@ -113,6 +114,85 @@ async function startServer() {
         const key = `audio-uploads/${ctx.user!.id}_${Date.now()}.${ext}`;
         const { url } = await storagePut(key, req.file.buffer, req.file.mimetype);
         res.json({ url, key });
+      } catch (e: any) {
+        res.status(500).json({ error: e.message });
+      }
+    });
+  });
+
+  // 修正 multer 中文檔名亂碼：multer 以 latin1 編碼 originalname，需轉回 UTF-8
+  function fixMulterFilename(name: string): string {
+    try {
+      // 先嘗試 latin1 → utf8 轉換
+      const decoded = Buffer.from(name, 'latin1').toString('utf8');
+      // 若轉換後仍是合法 UTF-8 且包含非 ASCII 字元，代表轉換成功
+      if (decoded !== name) return decoded;
+      return name;
+    } catch {
+      return name;
+    }
+  }
+
+  // 智能題庫素材上傳 API（PDF/Word 檔案）
+  const questionSourceUpload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 50 * 1024 * 1024 }, // 50MB
+    fileFilter: (_req, file, cb) => {
+      const allowed = [
+        'application/pdf',
+        'application/msword',
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      ];
+      if (allowed.includes(file.mimetype)) {
+        cb(null, true);
+      } else {
+        cb(new Error('只支援 PDF 和 Word 檔案'));
+      }
+    }
+  });
+  app.post('/api/ai-question-source/upload', async (req, res) => {
+    const ctx = await createContext({ req, res, info: {} as any });
+    if (!ctx.user || ctx.user.role !== 'admin') {
+      res.status(401).json({ error: '未授權' });
+      return;
+    }
+    questionSourceUpload.single('file')(req, res, async (err) => {
+      if (err) {
+        res.status(400).json({ error: err.message });
+        return;
+      }
+      if (!req.file) {
+        res.status(400).json({ error: '未收到檔案' });
+        return;
+      }
+      try {
+        const { getDb } = await import('../db');
+        const { aiQuestionSources } = await import('../../drizzle/schema');
+        const db = await getDb();
+        if (!db) throw new Error('資料庫連線失敗');
+        const body = req.body;
+        const fileType = req.file.mimetype === 'application/pdf' ? 'pdf' : 'word';
+        // 修正中文檔名亂碼（multer 以 latin1 傳遞 originalname）
+        const fixedFilename = fixMulterFilename(req.file.originalname);
+        // 先建立素材記錄
+        const result = await db.insert(aiQuestionSources).values({
+          title: body.title || fixedFilename,
+          sourceType: (body.sourceType as 'lecture' | 'exam') || 'lecture',
+          category: body.category || null,
+          customCategory: body.customCategory || null,
+          fileUrl: null,
+          fileKey: null,
+          fileName: fixedFilename,
+          fileType,
+          extractedText: null,
+          chapters: null,
+          status: 'processing',
+          uploadedBy: ctx.user!.id,
+        });
+        const sourceId = (result[0] as any).insertId;
+        // 背景處理：上傳到 S3 並解析文字
+        uploadAndProcessFile(req.file.buffer, fixedFilename, req.file.mimetype, sourceId).catch(console.error);
+        res.json({ id: sourceId, success: true });
       } catch (e: any) {
         res.status(500).json({ error: e.message });
       }

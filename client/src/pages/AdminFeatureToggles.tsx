@@ -53,10 +53,16 @@ const FEATURE_LABELS: Record<string, { label: string; description: string; icon:
     color: "text-teal-600",
   },
   auditory_hall: {
-    label: "⑦ 知識達試聽館",
+    label: "⑧ 知識達試聽館",
     description: "知識達試聽館入口開關，關閉後學生看不到試聽館入口",
     icon: GraduationCap,
     color: "text-pink-600",
+  },
+  ai_question_bank: {
+    label: "⑨ 智能題庫練習",
+    description: "AI 自動出題的選擇題練習入口，關閉後學生看不到此功能",
+    icon: GraduationCap,
+    color: "text-violet-600",
   },
 };
 
@@ -201,7 +207,7 @@ export default function AdminFeatureToggles() {
     setExcludeMutation.mutate({ enabled });
   };
 
-  const subFeatures = ["practice_system", "learning_materials", "essay_grading", "smart_classroom", "law_book", "material_qa", "auditory_hall"];
+  const subFeatures = ["practice_system", "learning_materials", "essay_grading", "smart_classroom", "law_book", "material_qa", "auditory_hall", "ai_question_bank"];
 
   if (isLoading) {
     return (
