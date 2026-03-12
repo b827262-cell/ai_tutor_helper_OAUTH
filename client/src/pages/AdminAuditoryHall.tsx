@@ -1291,7 +1291,7 @@ export default function AdminAuditoryHall() {
       <Dialog open={isCorrectionDialogOpen} onOpenChange={(open) => {
         if (!open) { setIsCorrectionDialogOpen(false); setEditingCorrectedIndex(null); }
       }}>
-        <DialogContent className="max-w-5xl max-h-[90vh] flex flex-col">
+        <DialogContent className="max-w-4xl w-[90vw] max-h-[90vh] flex flex-col">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Sparkles className="w-5 h-5 text-primary" />
@@ -1299,11 +1299,11 @@ export default function AdminAuditoryHall() {
             </DialogTitle>
           </DialogHeader>
           <div className="flex-1 overflow-hidden flex flex-col gap-2">
-            {/* 操作列第一行：按鈕 */}
-            <div className="flex items-center gap-2 flex-wrap">
+            {/* 操作列第一行：按鈕 + 關閉 */}
+            <div className="flex items-center gap-2">
               <Button
                 size="sm"
-                className="gap-1.5"
+                className="gap-1.5 shrink-0"
                 disabled={isAiCorrecting || getCorrectedQuery.isLoading}
                 onClick={() => {
                   if (!correctionPlaylistId) return;
@@ -1321,7 +1321,7 @@ export default function AdminAuditoryHall() {
                 <Button
                   size="sm"
                   variant="outline"
-                  className="gap-1.5 text-green-700 border-green-600 hover:bg-green-50"
+                  className="gap-1.5 shrink-0 text-green-700 border-green-600 hover:bg-green-50"
                   disabled={applyCorrectedMutation.isPending}
                   onClick={() => {
                     if (!correctionPlaylistId) return;
@@ -1334,14 +1334,14 @@ export default function AdminAuditoryHall() {
                   覆蓋原始字幕
                 </Button>
               )}
-              <div className="ml-auto">
+              <div className="ml-auto shrink-0">
                 <Button size="sm" variant="outline" onClick={() => setIsCorrectionDialogOpen(false)}>關閉</Button>
               </div>
             </div>
-            {/* 操作列第二行：過濾選項 */}
+            {/* 操作列第二行：過濾選項 + 說明 */}
             {correctedLines.length > 0 && (
-              <div className="flex items-center gap-3">
-                <label className="flex items-center gap-1.5 text-xs text-muted-foreground cursor-pointer select-none">
+              <div className="flex items-center gap-4 py-1 px-1 bg-muted/30 rounded">
+                <label className="flex items-center gap-1.5 text-xs text-muted-foreground cursor-pointer select-none whitespace-nowrap">
                   <input
                     type="checkbox"
                     checked={showDiffOnly}
@@ -1350,7 +1350,7 @@ export default function AdminAuditoryHall() {
                   />
                   只顯示有改動的行
                 </label>
-                <span className="text-xs text-muted-foreground">共 {correctedLines.length} 行，點擊右側可手動修改</span>
+                <span className="text-xs text-muted-foreground whitespace-nowrap">共 {correctedLines.length} 行，點擊右側可手動修改</span>
               </div>
             )}
             {/* 表頭 */}
