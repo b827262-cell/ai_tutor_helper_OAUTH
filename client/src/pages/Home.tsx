@@ -448,7 +448,7 @@ function TutorCard({
     >
       {/* 進行中標記（左上角） */}
       {hasActiveConv && !isLoading && (
-        <div className="absolute top-1.5 left-1.5 bg-green-500 text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full leading-none z-10">
+        <div className="absolute top-1.5 left-1.5 bg-emerald-600 text-white text-[9px] font-bold px-1.5 py-0.5 rounded-full leading-none z-10 shadow-sm">
           剩 {remainingQuestions} 題
         </div>
       )}
@@ -471,7 +471,7 @@ function TutorCard({
       {/* 說明文字：有進行中對話則顯示副標題，否則顯示預設描述 */}
       <span className="mt-0.5 text-[10px] sm:text-xs text-center leading-tight">
         {hasActiveConv
-          ? <span className="text-green-600 font-medium">進行中，點擊繼續</span>
+          ? <span className="text-emerald-700 font-semibold">進行中，點擊繼續</span>
           : <span className="text-muted-foreground">{tutor.desc}</span>
         }
       </span>
