@@ -1,7 +1,11 @@
+/**
+ * ImageEditModal - 圖片裁切與旋轉
+ * 圖片載入後直接顯示裁切框，可拖移位置或用四角控制點調整大小
+ */
 import { useState, useRef, useEffect, useCallback } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { RotateCcw, RotateCw, Crop, Check, X, RefreshCw } from "lucide-react";
+import { RotateCcw, RotateCw, Check, X } from "lucide-react";
 
 interface ImageEditModalProps {
   file: File | null;
@@ -10,368 +14,358 @@ interface ImageEditModalProps {
   onConfirm: (editedFile: File) => void;
 }
 
-type HandleId = "nw" | "n" | "ne" | "w" | "e" | "sw" | "s" | "se" | "move";
-
 interface CropBox {
-  x: number; // 0~1 relative to canvas
+  x: number; // 0~1 relative to display image
   y: number;
   w: number;
   h: number;
 }
 
-const HS = 12; // handle size px
+const HANDLE_R = 8; // 四角控制點半徑 px
+const MIN_CROP = 0.05;
+type DragMode = "move" | "nw" | "ne" | "sw" | "se" | null;
 
 export function ImageEditModal({ file, open, onClose, onConfirm }: ImageEditModalProps) {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const imgRef = useRef<HTMLImageElement | null>(null);
-  const dragRef = useRef<{ handle: HandleId; sx: number; sy: number; sb: CropBox } | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const overlayRef = useRef<HTMLDivElement>(null);
 
   const [imgLoaded, setImgLoaded] = useState(false);
+  const [imgSrc, setImgSrc] = useState<string>("");
   const [rotation, setRotation] = useState(0);
-  const [cropBox, setCropBox] = useState<CropBox>({ x: 0, y: 0, w: 1, h: 1 });
-  const [canvasSize, setCanvasSize] = useState({ w: 0, h: 0 });
+  const [displaySize, setDisplaySize] = useState({ w: 0, h: 0 });
+  const [imgOffset, setImgOffset] = useState({ left: 0, top: 0 });
+  const [crop, setCrop] = useState<CropBox>({ x: 0.05, y: 0.05, w: 0.9, h: 0.9 });
 
-  // ── Load image ──────────────────────────────────────────────────────────
+  const dragRef = useRef<{
+    mode: DragMode;
+    startX: number;
+    startY: number;
+    startCrop: CropBox;
+  } | null>(null);
+
+  // 載入圖片
   useEffect(() => {
     if (!file || !open) return;
     setImgLoaded(false);
     setRotation(0);
-    setCropBox({ x: 0, y: 0, w: 1, h: 1 });
-    const img = new Image();
+    setCrop({ x: 0.05, y: 0.05, w: 0.9, h: 0.9 });
     const url = URL.createObjectURL(file);
+    setImgSrc(url);
+    const img = new Image();
     img.onload = () => {
       imgRef.current = img;
       setImgLoaded(true);
-      URL.revokeObjectURL(url);
     };
     img.src = url;
+    return () => URL.revokeObjectURL(url);
   }, [file, open]);
 
-  // ── Compute display size ────────────────────────────────────────────────
-  const getDisplaySize = useCallback((img: HTMLImageElement, rot: number) => {
+  // 計算顯示尺寸
+  const computeDisplaySize = useCallback(() => {
     const el = containerRef.current;
-    if (!el) return { w: 0, h: 0 };
-    const maxW = el.clientWidth - 4;
-    const maxH = el.clientHeight - 4;
-    const swapped = rot % 180 !== 0;
+    const img = imgRef.current;
+    if (!el || !img) return;
+    const maxW = el.clientWidth - 8;
+    const maxH = el.clientHeight - 8;
+    const swapped = rotation % 180 !== 0;
     const srcW = swapped ? img.naturalHeight : img.naturalWidth;
     const srcH = swapped ? img.naturalWidth : img.naturalHeight;
     const scale = Math.min(maxW / srcW, maxH / srcH, 1);
-    return { w: Math.round(srcW * scale), h: Math.round(srcH * scale) };
-  }, []);
-
-  // ── Draw ────────────────────────────────────────────────────────────────
-  const draw = useCallback(() => {
-    const canvas = canvasRef.current;
-    const img = imgRef.current;
-    if (!canvas || !img || !imgLoaded) return;
-    const { w, h } = getDisplaySize(img, rotation);
-    if (!w || !h) return;
-
-    canvas.width = w;
-    canvas.height = h;
-    setCanvasSize({ w, h });
-
-    const ctx = canvas.getContext("2d")!;
-    ctx.clearRect(0, 0, w, h);
-
-    // Draw rotated image
-    ctx.save();
-    ctx.translate(w / 2, h / 2);
-    ctx.rotate((rotation * Math.PI) / 180);
-    const swapped = rotation % 180 !== 0;
-    ctx.drawImage(img, -(swapped ? h : w) / 2, -(swapped ? w : h) / 2, swapped ? h : w, swapped ? w : h);
-    ctx.restore();
-
-    const { x, y, w: bw, h: bh } = cropBox;
-    const cx = x * w, cy = y * h, cw = bw * w, ch = bh * h;
-
-    // Darken outside
-    ctx.fillStyle = "rgba(0,0,0,0.5)";
-    ctx.fillRect(0, 0, w, cy);
-    ctx.fillRect(0, cy + ch, w, h - cy - ch);
-    ctx.fillRect(0, cy, cx, ch);
-    ctx.fillRect(cx + cw, cy, w - cx - cw, ch);
-
-    // Border
-    ctx.strokeStyle = "#3b82f6";
-    ctx.lineWidth = 2;
-    ctx.strokeRect(cx, cy, cw, ch);
-
-    // Rule of thirds
-    ctx.strokeStyle = "rgba(255,255,255,0.3)";
-    ctx.lineWidth = 1;
-    for (let i = 1; i <= 2; i++) {
-      ctx.beginPath(); ctx.moveTo(cx + cw * i / 3, cy); ctx.lineTo(cx + cw * i / 3, cy + ch); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(cx, cy + ch * i / 3); ctx.lineTo(cx + cw, cy + ch * i / 3); ctx.stroke();
-    }
-
-    // 8 handles
-    const pts = [
-      { x: cx,       y: cy },
-      { x: cx+cw/2,  y: cy },
-      { x: cx+cw,    y: cy },
-      { x: cx,       y: cy+ch/2 },
-      { x: cx+cw,    y: cy+ch/2 },
-      { x: cx,       y: cy+ch },
-      { x: cx+cw/2,  y: cy+ch },
-      { x: cx+cw,    y: cy+ch },
-    ];
-    pts.forEach(p => {
-      ctx.fillStyle = "#fff";
-      ctx.strokeStyle = "#3b82f6";
-      ctx.lineWidth = 2;
-      ctx.fillRect(p.x - HS/2, p.y - HS/2, HS, HS);
-      ctx.strokeRect(p.x - HS/2, p.y - HS/2, HS, HS);
+    const w = Math.round(srcW * scale);
+    const h = Math.round(srcH * scale);
+    setDisplaySize({ w, h });
+    // 圖片在容器中的偏移（置中）
+    setImgOffset({
+      left: Math.round((el.clientWidth - w) / 2),
+      top: Math.round((el.clientHeight - h) / 2),
     });
-  }, [imgLoaded, rotation, cropBox, getDisplaySize]);
+  }, [rotation]);
 
-  useEffect(() => { draw(); }, [draw]);
-
-  // ── Hit test ────────────────────────────────────────────────────────────
-  const hitHandle = (px: number, py: number): HandleId | null => {
-    const { w, h } = canvasSize;
-    const { x, y, w: bw, h: bh } = cropBox;
-    const cx = x * w, cy = y * h, cw = bw * w, ch = bh * h;
-    const tol = HS + 4;
-    const pts: { x: number; y: number; id: HandleId }[] = [
-      { x: cx,      y: cy,      id: "nw" },
-      { x: cx+cw/2, y: cy,      id: "n"  },
-      { x: cx+cw,   y: cy,      id: "ne" },
-      { x: cx,      y: cy+ch/2, id: "w"  },
-      { x: cx+cw,   y: cy+ch/2, id: "e"  },
-      { x: cx,      y: cy+ch,   id: "sw" },
-      { x: cx+cw/2, y: cy+ch,   id: "s"  },
-      { x: cx+cw,   y: cy+ch,   id: "se" },
-    ];
-    for (const p of pts) {
-      if (Math.abs(px - p.x) <= tol/2 && Math.abs(py - p.y) <= tol/2) return p.id;
+  useEffect(() => {
+    if (imgLoaded) {
+      // 等 DOM 更新後再計算
+      setTimeout(computeDisplaySize, 50);
     }
-    if (px > cx && px < cx+cw && py > cy && py < cy+ch) return "move";
+  }, [imgLoaded, computeDisplaySize]);
+
+  useEffect(() => {
+    window.addEventListener("resize", computeDisplaySize);
+    return () => window.removeEventListener("resize", computeDisplaySize);
+  }, [computeDisplaySize]);
+
+  // 取得相對於圖片的座標（比例）
+  const getPropPos = (clientX: number, clientY: number) => {
+    const el = containerRef.current;
+    if (!el || !displaySize.w) return null;
+    const rect = el.getBoundingClientRect();
+    const x = (clientX - rect.left - imgOffset.left) / displaySize.w;
+    const y = (clientY - rect.top - imgOffset.top) / displaySize.h;
+    return { x, y };
+  };
+
+  const getHitMode = (px: number, py: number): DragMode => {
+    const { x, y, w, h } = crop;
+    const hr = HANDLE_R / displaySize.w;
+    const hry = HANDLE_R / displaySize.h;
+    if (Math.abs(px - x) < hr * 2 && Math.abs(py - y) < hry * 2) return "nw";
+    if (Math.abs(px - (x + w)) < hr * 2 && Math.abs(py - y) < hry * 2) return "ne";
+    if (Math.abs(px - x) < hr * 2 && Math.abs(py - (y + h)) < hry * 2) return "sw";
+    if (Math.abs(px - (x + w)) < hr * 2 && Math.abs(py - (y + h)) < hry * 2) return "se";
+    if (px > x && px < x + w && py > y && py < y + h) return "move";
     return null;
   };
 
-  const cursorFor = (h: HandleId | null) => {
-    if (!h) return "crosshair";
-    if (h === "move") return "move";
-    if (h === "nw" || h === "se") return "nwse-resize";
-    if (h === "ne" || h === "sw") return "nesw-resize";
-    if (h === "n"  || h === "s")  return "ns-resize";
-    return "ew-resize";
+  const handlePointerDown = (e: React.MouseEvent | React.TouchEvent) => {
+    e.preventDefault();
+    const clientX = "touches" in e ? e.touches[0].clientX : e.clientX;
+    const clientY = "touches" in e ? e.touches[0].clientY : e.clientY;
+    const pos = getPropPos(clientX, clientY);
+    if (!pos) return;
+    const mode = getHitMode(pos.x, pos.y);
+    if (!mode) return;
+    dragRef.current = { mode, startX: pos.x, startY: pos.y, startCrop: { ...crop } };
   };
 
-  // ── Pointer helpers ─────────────────────────────────────────────────────
-  const relPos = (e: React.MouseEvent<HTMLCanvasElement>) => {
-    const r = canvasRef.current!.getBoundingClientRect();
-    return { x: e.clientX - r.left, y: e.clientY - r.top };
-  };
-
-  const applyDrag = (px: number, py: number) => {
+  const handlePointerMove = useCallback((e: MouseEvent | TouchEvent) => {
     if (!dragRef.current) return;
-    const { w, h } = canvasSize;
-    const { handle, sx, sy, sb } = dragRef.current;
-    const dx = (px - sx) / w;
-    const dy = (py - sy) / h;
-    let { x: bx, y: by, w: bw, h: bh } = sb;
-    const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+    e.preventDefault();
+    const clientX = "touches" in e ? e.touches[0].clientX : e.clientX;
+    const clientY = "touches" in e ? e.touches[0].clientY : e.clientY;
+    const pos = getPropPos(clientX, clientY);
+    if (!pos) return;
 
-    if (handle === "move") {
-      bx = clamp(bx + dx, 0, 1 - bw);
-      by = clamp(by + dy, 0, 1 - bh);
-    } else {
-      if (handle.includes("e")) bw = clamp(bw + dx, 0.02, 1 - bx);
-      if (handle.includes("s")) bh = clamp(bh + dy, 0.02, 1 - by);
-      if (handle.includes("w")) {
-        const nx = clamp(bx + dx, 0, bx + bw - 0.02);
-        bw = bw + bx - nx; bx = nx;
+    const dx = pos.x - dragRef.current.startX;
+    const dy = pos.y - dragRef.current.startY;
+    const sc = dragRef.current.startCrop;
+    const mode = dragRef.current.mode;
+
+    setCrop(() => {
+      let nx = sc.x, ny = sc.y, nw = sc.w, nh = sc.h;
+      if (mode === "move") {
+        nx = Math.max(0, Math.min(1 - sc.w, sc.x + dx));
+        ny = Math.max(0, Math.min(1 - sc.h, sc.y + dy));
+      } else if (mode === "nw") {
+        nx = Math.max(0, Math.min(sc.x + sc.w - MIN_CROP, sc.x + dx));
+        ny = Math.max(0, Math.min(sc.y + sc.h - MIN_CROP, sc.y + dy));
+        nw = sc.x + sc.w - nx;
+        nh = sc.y + sc.h - ny;
+      } else if (mode === "ne") {
+        ny = Math.max(0, Math.min(sc.y + sc.h - MIN_CROP, sc.y + dy));
+        nw = Math.max(MIN_CROP, Math.min(1 - sc.x, sc.w + dx));
+        nh = sc.y + sc.h - ny;
+      } else if (mode === "sw") {
+        nx = Math.max(0, Math.min(sc.x + sc.w - MIN_CROP, sc.x + dx));
+        nw = sc.x + sc.w - nx;
+        nh = Math.max(MIN_CROP, Math.min(1 - sc.y, sc.h + dy));
+      } else if (mode === "se") {
+        nw = Math.max(MIN_CROP, Math.min(1 - sc.x, sc.w + dx));
+        nh = Math.max(MIN_CROP, Math.min(1 - sc.y, sc.h + dy));
       }
-      if (handle.includes("n")) {
-        const ny = clamp(by + dy, 0, by + bh - 0.02);
-        bh = bh + by - ny; by = ny;
-      }
-    }
-    setCropBox({ x: bx, y: by, w: bw, h: bh });
-  };
+      return { x: nx, y: ny, w: nw, h: nh };
+    });
+  }, [displaySize, imgOffset]);
 
-  const onMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
-    e.preventDefault();
-    const { x, y } = relPos(e);
-    const handle = hitHandle(x, y);
-    if (handle) {
-      dragRef.current = { handle, sx: x, sy: y, sb: { ...cropBox } };
-    } else {
-      // Draw new box
-      const { w, h } = canvasSize;
-      const nx = Math.max(0, Math.min(1, x / w));
-      const ny = Math.max(0, Math.min(1, y / h));
-      const nb: CropBox = { x: nx, y: ny, w: 0.001, h: 0.001 };
-      setCropBox(nb);
-      dragRef.current = { handle: "se", sx: x, sy: y, sb: nb };
-    }
-  };
+  const handlePointerUp = useCallback(() => {
+    dragRef.current = null;
+  }, []);
 
-  const onMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
-    const { x, y } = relPos(e);
-    if (!dragRef.current) {
-      canvasRef.current!.style.cursor = cursorFor(hitHandle(x, y));
-      return;
-    }
-    applyDrag(x, y);
-  };
+  useEffect(() => {
+    window.addEventListener("mousemove", handlePointerMove);
+    window.addEventListener("mouseup", handlePointerUp);
+    window.addEventListener("touchmove", handlePointerMove, { passive: false });
+    window.addEventListener("touchend", handlePointerUp);
+    return () => {
+      window.removeEventListener("mousemove", handlePointerMove);
+      window.removeEventListener("mouseup", handlePointerUp);
+      window.removeEventListener("touchmove", handlePointerMove);
+      window.removeEventListener("touchend", handlePointerUp);
+    };
+  }, [handlePointerMove, handlePointerUp]);
 
-  const onMouseUp = () => { dragRef.current = null; };
-
-  // Touch support
-  const touchPos = (e: React.TouchEvent<HTMLCanvasElement>) => {
-    const r = canvasRef.current!.getBoundingClientRect();
-    const t = e.touches[0] || e.changedTouches[0];
-    return { x: t.clientX - r.left, y: t.clientY - r.top };
-  };
-  const onTouchStart = (e: React.TouchEvent<HTMLCanvasElement>) => {
-    e.preventDefault();
-    const { x, y } = touchPos(e);
-    const handle = hitHandle(x, y);
-    if (handle) {
-      dragRef.current = { handle, sx: x, sy: y, sb: { ...cropBox } };
-    } else {
-      const { w, h } = canvasSize;
-      const nx = Math.max(0, Math.min(1, x / w));
-      const ny = Math.max(0, Math.min(1, y / h));
-      const nb: CropBox = { x: nx, y: ny, w: 0.001, h: 0.001 };
-      setCropBox(nb);
-      dragRef.current = { handle: "se", sx: x, sy: y, sb: nb };
-    }
-  };
-  const onTouchMove = (e: React.TouchEvent<HTMLCanvasElement>) => {
-    e.preventDefault();
-    const { x, y } = touchPos(e);
-    applyDrag(x, y);
-  };
-  const onTouchEnd = () => { dragRef.current = null; };
-
-  // ── Rotation ────────────────────────────────────────────────────────────
-  const rotate = (dir: 1 | -1) => {
-    setRotation(r => (r + dir * 90 + 360) % 360);
-    setCropBox({ x: 0, y: 0, w: 1, h: 1 });
-  };
-
-  const reset = () => {
-    setRotation(0);
-    setCropBox({ x: 0, y: 0, w: 1, h: 1 });
-  };
-
-  // ── Confirm ─────────────────────────────────────────────────────────────
+  // 確認裁切
   const handleConfirm = () => {
     const img = imgRef.current;
-    if (!img || !file) return;
+    const canvas = canvasRef.current;
+    if (!img || !canvas) return;
 
     const swapped = rotation % 180 !== 0;
-    const srcW = img.naturalWidth, srcH = img.naturalHeight;
-    const rotW = swapped ? srcH : srcW;
-    const rotH = swapped ? srcW : srcH;
+    const srcW = swapped ? img.naturalHeight : img.naturalWidth;
+    const srcH = swapped ? img.naturalWidth : img.naturalHeight;
 
-    // Step 1: rotate to offscreen canvas
-    const off = document.createElement("canvas");
-    off.width = rotW; off.height = rotH;
-    const ctx = off.getContext("2d")!;
-    ctx.translate(rotW / 2, rotH / 2);
-    ctx.rotate((rotation * Math.PI) / 180);
-    ctx.drawImage(img, -srcW / 2, -srcH / 2, srcW, srcH);
+    // 先旋轉整張圖
+    const tempCanvas = document.createElement("canvas");
+    tempCanvas.width = srcW;
+    tempCanvas.height = srcH;
+    const tempCtx = tempCanvas.getContext("2d")!;
+    tempCtx.save();
+    tempCtx.translate(srcW / 2, srcH / 2);
+    tempCtx.rotate((rotation * Math.PI) / 180);
+    if (rotation % 180 === 0) {
+      tempCtx.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight / 2);
+    } else {
+      tempCtx.drawImage(img, -img.naturalHeight / 2, -img.naturalWidth / 2);
+    }
+    tempCtx.restore();
 
-    // Step 2: crop
-    const cx = Math.round(cropBox.x * rotW);
-    const cy = Math.round(cropBox.y * rotH);
-    const cw = Math.max(1, Math.round(cropBox.w * rotW));
-    const ch = Math.max(1, Math.round(cropBox.h * rotH));
+    // 裁切
+    const cropX = Math.round(crop.x * srcW);
+    const cropY = Math.round(crop.y * srcH);
+    const cropW = Math.round(crop.w * srcW);
+    const cropH = Math.round(crop.h * srcH);
+    canvas.width = cropW;
+    canvas.height = cropH;
+    const ctx = canvas.getContext("2d")!;
+    ctx.drawImage(tempCanvas, cropX, cropY, cropW, cropH, 0, 0, cropW, cropH);
 
-    const out = document.createElement("canvas");
-    out.width = cw; out.height = ch;
-    out.getContext("2d")!.drawImage(off, cx, cy, cw, ch, 0, 0, cw, ch);
-
-    out.toBlob(blob => {
+    canvas.toBlob((blob) => {
       if (!blob) return;
-      const editedFile = new File([blob], file.name.replace(/\.[^.]+$/, ".jpg"), { type: "image/jpeg" });
+      const editedFile = new File([blob], file?.name || "cropped.png", { type: "image/png" });
       onConfirm(editedFile);
-    }, "image/jpeg", 0.92);
+    }, "image/png");
   };
 
-  // Crop pixel size label
-  const img = imgRef.current;
-  const swapped = rotation % 180 !== 0;
-  const rotW = img ? (swapped ? img.naturalHeight : img.naturalWidth) : 0;
-  const rotH = img ? (swapped ? img.naturalWidth : img.naturalHeight) : 0;
-  const cropPxW = Math.max(1, Math.round(cropBox.w * rotW));
-  const cropPxH = Math.max(1, Math.round(cropBox.h * rotH));
+  // 游標樣式
+  const handleMouseMove = (e: React.MouseEvent) => {
+    const pos = getPropPos(e.clientX, e.clientY);
+    if (!pos || !containerRef.current) return;
+    const mode = getHitMode(pos.x, pos.y);
+    const cursors: Record<string, string> = {
+      move: "move", nw: "nw-resize", ne: "ne-resize", sw: "sw-resize", se: "se-resize"
+    };
+    containerRef.current.style.cursor = mode ? (cursors[mode] || "default") : "default";
+  };
+
+  const dw = displaySize.w;
+  const dh = displaySize.h;
 
   return (
-    <Dialog open={open} onOpenChange={v => !v && onClose()}>
-      <DialogContent
-        className="max-w-4xl w-full p-0 gap-0 overflow-hidden"
-        style={{ maxHeight: "92vh" }}
-        onInteractOutside={e => e.preventDefault()}
-      >
-        <DialogHeader className="px-5 pt-4 pb-3 border-b shrink-0">
-          <DialogTitle className="flex items-center gap-2 text-base">
-            <Crop className="h-4 w-4 text-blue-500" />
-            圖片裁切與旋轉
-          </DialogTitle>
+    <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
+      <DialogContent className="max-w-2xl w-full p-0 gap-0 overflow-hidden">
+        <DialogHeader className="px-5 pt-4 pb-2">
+          <DialogTitle className="text-base font-semibold">裁切圖片</DialogTitle>
         </DialogHeader>
 
-        {/* Toolbar */}
-        <div className="flex items-center gap-3 px-5 py-2 border-b bg-muted/30 shrink-0 flex-wrap">
-          <span className="text-sm font-medium text-muted-foreground">旋轉：</span>
-          <Button variant="outline" size="sm" className="gap-1.5 h-8" onClick={() => rotate(-1)}>
-            <RotateCcw className="h-3.5 w-3.5" />逆時針 90°
+        {/* 旋轉工具列 */}
+        <div className="flex items-center gap-2 px-5 pb-2 border-b">
+          <span className="text-xs text-muted-foreground">旋轉：</span>
+          <Button variant="outline" size="sm" className="h-7 text-xs gap-1 px-2" onClick={() => { setRotation(r => (r - 90 + 360) % 360); setTimeout(computeDisplaySize, 50); }}>
+            <RotateCcw className="w-3.5 h-3.5" />逆時針 90°
           </Button>
-          <Button variant="outline" size="sm" className="gap-1.5 h-8" onClick={() => rotate(1)}>
-            <RotateCw className="h-3.5 w-3.5" />順時針 90°
+          <Button variant="outline" size="sm" className="h-7 text-xs gap-1 px-2" onClick={() => { setRotation(r => (r + 90) % 360); setTimeout(computeDisplaySize, 50); }}>
+            <RotateCw className="w-3.5 h-3.5" />順時針 90°
           </Button>
-          <span className="text-xs text-muted-foreground">目前旋轉：{rotation}°</span>
-          <div className="flex-1" />
-          {img && (
-            <span className="text-xs text-blue-600 font-medium bg-blue-50 px-2 py-1 rounded border border-blue-200">
-              裁切後：{cropPxW} × {cropPxH} px
-            </span>
-          )}
-          <Button variant="ghost" size="sm" className="gap-1.5 h-8 text-muted-foreground" onClick={reset}>
-            <RefreshCw className="h-3.5 w-3.5" />重置
+          <span className="text-xs text-muted-foreground ml-1">{rotation}°</span>
+          <Button variant="ghost" size="sm" className="h-7 text-xs ml-auto" onClick={() => setCrop({ x: 0.05, y: 0.05, w: 0.9, h: 0.9 })}>
+            重置
           </Button>
         </div>
 
-        {/* Canvas area */}
-        <div
-          ref={containerRef}
-          className="flex items-center justify-center bg-[#1a1a2e] overflow-hidden"
-          style={{ minHeight: 320, maxHeight: "calc(92vh - 175px)", padding: 2 }}
-        >
-          {!imgLoaded ? (
-            <div className="text-white/50 text-sm">載入中...</div>
-          ) : (
-            <canvas
-              ref={canvasRef}
-              style={{ display: "block", touchAction: "none", cursor: "crosshair" }}
-              onMouseDown={onMouseDown}
-              onMouseMove={onMouseMove}
-              onMouseUp={onMouseUp}
-              onMouseLeave={onMouseUp}
-              onTouchStart={onTouchStart}
-              onTouchMove={onTouchMove}
-              onTouchEnd={onTouchEnd}
-            />
-          )}
+        {/* 圖片裁切區 */}
+        <div className="px-5 pt-3 pb-2">
+          <div
+            ref={containerRef}
+            className="relative bg-neutral-900 rounded-lg overflow-hidden select-none"
+            style={{ height: 420 }}
+            onMouseDown={handlePointerDown}
+            onTouchStart={handlePointerDown}
+            onMouseMove={handleMouseMove}
+            onMouseLeave={() => { if (containerRef.current) containerRef.current.style.cursor = "default"; }}
+          >
+            {imgLoaded && imgSrc && dw > 0 ? (
+              <>
+                {/* 圖片 */}
+                <img
+                  src={imgSrc}
+                  alt="裁切預覽"
+                  style={{
+                    position: "absolute",
+                    left: imgOffset.left,
+                    top: imgOffset.top,
+                    width: dw,
+                    height: dh,
+                    transform: `rotate(${rotation}deg)`,
+                    objectFit: "contain",
+                    userSelect: "none",
+                    pointerEvents: "none",
+                    display: "block",
+                  }}
+                  draggable={false}
+                />
+
+                {/* SVG 遮罩 + 裁切框 */}
+                <svg
+                  style={{
+                    position: "absolute",
+                    left: imgOffset.left,
+                    top: imgOffset.top,
+                    width: dw,
+                    height: dh,
+                    pointerEvents: "none",
+                  }}
+                >
+                  {/* 暗色遮罩四塊 */}
+                  <rect x={0} y={0} width={dw} height={crop.y * dh} fill="rgba(0,0,0,0.55)" />
+                  <rect x={0} y={(crop.y + crop.h) * dh} width={dw} height={(1 - crop.y - crop.h) * dh} fill="rgba(0,0,0,0.55)" />
+                  <rect x={0} y={crop.y * dh} width={crop.x * dw} height={crop.h * dh} fill="rgba(0,0,0,0.55)" />
+                  <rect x={(crop.x + crop.w) * dw} y={crop.y * dh} width={(1 - crop.x - crop.w) * dw} height={crop.h * dh} fill="rgba(0,0,0,0.55)" />
+
+                  {/* 裁切框邊框 */}
+                  <rect
+                    x={crop.x * dw} y={crop.y * dh}
+                    width={crop.w * dw} height={crop.h * dh}
+                    fill="none" stroke="white" strokeWidth={1.5}
+                  />
+
+                  {/* 三等分輔助線 */}
+                  {[1/3, 2/3].map((t, i) => (
+                    <g key={i}>
+                      <line
+                        x1={crop.x * dw + crop.w * dw * t} y1={crop.y * dh}
+                        x2={crop.x * dw + crop.w * dw * t} y2={(crop.y + crop.h) * dh}
+                        stroke="rgba(255,255,255,0.25)" strokeWidth={0.8}
+                      />
+                      <line
+                        x1={crop.x * dw} y1={crop.y * dh + crop.h * dh * t}
+                        x2={(crop.x + crop.w) * dw} y2={crop.y * dh + crop.h * dh * t}
+                        stroke="rgba(255,255,255,0.25)" strokeWidth={0.8}
+                      />
+                    </g>
+                  ))}
+
+                  {/* 四角控制點 */}
+                  {[
+                    { cx: crop.x * dw, cy: crop.y * dh },
+                    { cx: (crop.x + crop.w) * dw, cy: crop.y * dh },
+                    { cx: crop.x * dw, cy: (crop.y + crop.h) * dh },
+                    { cx: (crop.x + crop.w) * dw, cy: (crop.y + crop.h) * dh },
+                  ].map((pt, i) => (
+                    <circle key={i} cx={pt.cx} cy={pt.cy} r={HANDLE_R} fill="white" stroke="rgba(0,0,0,0.25)" strokeWidth={1.5} />
+                  ))}
+                </svg>
+
+                {/* 裁切尺寸提示 */}
+                <div className="absolute bottom-2 left-2 bg-black/60 text-white text-xs px-2 py-0.5 rounded pointer-events-none">
+                  {Math.round(crop.w * (imgRef.current?.naturalWidth || 0))} × {Math.round(crop.h * (imgRef.current?.naturalHeight || 0))} px
+                </div>
+              </>
+            ) : (
+              <div className="flex items-center justify-center h-full text-white/40 text-sm">載入圖片中...</div>
+            )}
+          </div>
+          <p className="text-xs text-muted-foreground mt-1.5">拖移框內可移動位置；拖移四角白點可調整大小</p>
         </div>
 
-        <div className="px-5 py-1.5 text-xs text-muted-foreground bg-muted/20 border-t shrink-0">
-          💡 在圖片上拖拉可畫出裁切框；拖拉白色控制點可調整大小；拖拉框內可移動位置
-        </div>
+        {/* 隱藏 canvas */}
+        <canvas ref={canvasRef} className="hidden" />
 
-        <DialogFooter className="px-5 py-3 border-t shrink-0 gap-2">
-          <Button variant="outline" className="gap-1.5" onClick={onClose}>
-            <X className="h-4 w-4" />取消
+        <DialogFooter className="px-5 pb-4 gap-2">
+          <Button variant="outline" onClick={onClose} className="gap-1">
+            <X className="w-4 h-4" />取消
           </Button>
-          <Button className="gap-1.5 bg-blue-600 hover:bg-blue-700 text-white" onClick={handleConfirm}>
-            <Check className="h-4 w-4" />確認送出
+          <Button onClick={handleConfirm} disabled={!imgLoaded} className="gap-1">
+            <Check className="w-4 h-4" />確認裁切
           </Button>
         </DialogFooter>
       </DialogContent>
