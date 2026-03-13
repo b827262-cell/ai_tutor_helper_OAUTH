@@ -207,8 +207,12 @@ export const aiSourcesRouter = router({
           const linkMatch = tdMatches[4][1].match(/href=["']([^"']+)["']/i);
           if (!linkMatch) continue;
           let downloadUrl = linkMatch[1];
-          if (downloadUrl.startsWith('/')) {
+          if (downloadUrl.startsWith('./')) {
+            downloadUrl = 'https://goldensun.get.com.tw/exam/' + downloadUrl.slice(2);
+          } else if (downloadUrl.startsWith('/')) {
             downloadUrl = 'https://goldensun.get.com.tw' + downloadUrl;
+          } else if (!downloadUrl.startsWith('http')) {
+            downloadUrl = 'https://goldensun.get.com.tw/exam/' + downloadUrl;
           }
           // 取得連結文字作為標題
           const linkText = tdMatches[4][1].replace(/<[^>]+>/g, '').trim();
@@ -401,7 +405,13 @@ export const aiSourcesRouter = router({
           const linkMatch = tdMatches[4][1].match(/href=["']([^"']+)["']/i);
           if (!linkMatch) continue;
           let downloadUrl = linkMatch[1];
-          if (downloadUrl.startsWith('/')) downloadUrl = 'https://goldensun.get.com.tw' + downloadUrl;
+          if (downloadUrl.startsWith('./')) {
+            downloadUrl = 'https://goldensun.get.com.tw/exam/' + downloadUrl.slice(2);
+          } else if (downloadUrl.startsWith('/')) {
+            downloadUrl = 'https://goldensun.get.com.tw' + downloadUrl;
+          } else if (!downloadUrl.startsWith('http')) {
+            downloadUrl = 'https://goldensun.get.com.tw/exam/' + downloadUrl;
+          }
           const linkText = tdMatches[4][1].replace(/<[^>]+>/g, '').trim();
           allItems.push({
             no: parseInt(no) + (page - 1) * 15,
