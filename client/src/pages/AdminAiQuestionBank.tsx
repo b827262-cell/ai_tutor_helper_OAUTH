@@ -343,14 +343,36 @@ function SourcesTab() {
   };
   const { data: sourcesData, isLoading, refetch } = trpc.aiSources.list.useQuery(queryInput, {
     refetchInterval: (query) => {
-      // 如果有素材在處理中，每 3 秒刷新
+      // 如果有素材在處理中（PDF 解析），每 3 秒刷新
       const hasProcessing = (query?.state?.data as any)?.items?.some?.((s: any) => s.status === 'processing');
-      return hasProcessing ? 3000 : false;
+      // 如果有素材正在提取題目（polling），每 4 秒刷新
+      if (hasProcessing) return 3000;
+      if (extractingSourceIds.length > 0) return 4000;
+      return false;
     },
   });
   const sources = sourcesData?.items ?? [];
   const totalCount = sourcesData?.total ?? 0;
   const totalPages = sourcesData?.totalPages ?? 1;
+
+  // 當 sources 更新時，檢查正在提取的素材是否已完成
+  // 若已有提取題數（extractedQuestionsCount > 0），則從 extractingSourceIds 移除
+  useEffect(() => {
+    if (extractingSourceIds.length === 0) return;
+    const stillExtracting = extractingSourceIds.filter(id => {
+      const source = sources.find((s: any) => s.id === id);
+      // 若找不到該素材（可能被刪除）或已有提取題數，視為完成
+      if (!source) return false;
+      return (source as any).extractedQuestionsCount === 0;
+    });
+    if (stillExtracting.length < extractingSourceIds.length) {
+      const completedCount = extractingSourceIds.length - stillExtracting.length;
+      if (completedCount > 0) {
+        toast.success(`${completedCount} 筆素材題目提取完成！`);
+      }
+      setExtractingSourceIds(stillExtracting);
+    }
+  }, [sources, extractingSourceIds]);
 
   const deleteMutation = trpc.aiSources.delete.useMutation({
     onSuccess: () => { toast.success('素材已刪除'); utils.aiSources.list.invalidate(); setDeleteId(null); },
@@ -363,13 +385,22 @@ function SourcesTab() {
   });
 
   const extractQuestionsMutation = trpc.realExamAdmin.extractQuestions.useMutation({
-    onSuccess: () => toast.success('已開始提取題目，請稍後刷新查看結果'),
+    onSuccess: (_, variables) => {
+      toast.success('已開始提取題目，自動監控進度中...');
+      // 記錄正在提取的素材 ID，啟動 polling
+      setExtractingSourceIds(prev => [...new Set([...prev, variables.sourceId])]);
+    },
     onError: (e) => toast.error(e.message),
   });
 
+  // 追蹤正在提取中的素材 ID（用於 polling）
+  const [extractingSourceIds, setExtractingSourceIds] = useState<number[]>([]);
+
   const batchExtractMutation = trpc.realExamAdmin.batchExtractQuestions.useMutation({
-    onSuccess: (res) => {
+    onSuccess: (res, variables) => {
       toast.success(res.message);
+      // 記錄正在提取的素材 ID，啟動 polling
+      setExtractingSourceIds(prev => [...new Set([...prev, ...variables.sourceIds])]);
       setSelectedSourceIds([]);
     },
     onError: (e) => toast.error(e.message),
@@ -558,6 +589,15 @@ function SourcesTab() {
         )}
       </div>
 
+      {/* 提取進度提示列 */}
+      {extractingSourceIds.length > 0 && (
+        <div className="flex items-center gap-2 p-2.5 bg-amber-50 border border-amber-200 rounded-lg text-sm">
+          <Loader2 className="w-4 h-4 animate-spin text-amber-600 shrink-0" />
+          <span className="text-amber-800 font-medium">正在提取 {extractingSourceIds.length} 筆素材的題目，自動監控中...</span>
+          <span className="text-amber-600 text-xs">（完成後會自動更新）</span>
+        </div>
+      )}
+
       {/* 批次操作工具列 */}
       {selectedSourceIds.length > 0 && (
         <div className="flex items-center gap-3 p-3 bg-green-50 border border-green-200 rounded-lg">
@@ -628,9 +668,13 @@ function SourcesTab() {
                     {source.teacherName && <Badge variant="outline" className="border-purple-300 text-purple-700 bg-purple-50">👤 {source.teacherName}</Badge>}
                     {/* 提取狀態標籤（只對考古題素材顯示） */}
                     {source.sourceType === 'exam' && (
-                      source.extractedQuestionsCount > 0
-                        ? <Badge className="bg-green-100 text-green-800 border-green-300 hover:bg-green-100">✓ 已提取 {source.extractedQuestionsCount} 題</Badge>
-                        : <Badge variant="outline" className="border-gray-300 text-gray-500">未提取</Badge>
+                      extractingSourceIds.includes(source.id)
+                        ? <Badge className="bg-amber-100 text-amber-800 border-amber-300 hover:bg-amber-100 flex items-center gap-1">
+                            <Loader2 className="w-2.5 h-2.5 animate-spin" />提取中...
+                          </Badge>
+                        : source.extractedQuestionsCount > 0
+                          ? <Badge className="bg-green-100 text-green-800 border-green-300 hover:bg-green-100">✓ 已提取 {source.extractedQuestionsCount} 題</Badge>
+                          : <Badge variant="outline" className="border-gray-300 text-gray-500">未提取</Badge>
                     )}
                   </div>
                   {/* 解析進度動畫 */}
