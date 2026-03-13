@@ -16,7 +16,7 @@ interface ExamQuestion {
   id: number;
   question: string;
   questionType: string | null;
-  options: string | null;
+  options: string | Record<string, string> | null;
   correctAnswer: string | null;
   explanation: string | null;
   difficulty: string | null;
@@ -44,13 +44,19 @@ async function getExamWithQuestions(examId: number): Promise<ExamData | null> {
 
 const OPTION_LABELS = ['A', 'B', 'C', 'D', 'E', 'F'];
 
-function parseOptions(optionsStr: string | null): string[] {
-  if (!optionsStr) return [];
+function parseOptions(optionsRaw: string | Record<string, string> | null): string[] {
+  if (!optionsRaw) return [];
+  // MySQL JSON 欄位會自動解析為物件，直接處理
+  if (typeof optionsRaw === 'object' && !Array.isArray(optionsRaw)) {
+    return OPTION_LABELS
+      .filter(label => (optionsRaw as Record<string, string>)[label] !== undefined)
+      .map(label => (optionsRaw as Record<string, string>)[label]);
+  }
+  if (Array.isArray(optionsRaw)) return optionsRaw as unknown as string[];
+  // 字串格式：嘗試 JSON 解析
   try {
-    // 嘗試標準 JSON 解析
-    const parsed = JSON.parse(optionsStr);
+    const parsed = JSON.parse(optionsRaw as string);
     if (Array.isArray(parsed)) return parsed;
-    // 若是物件格式 { A: '...', B: '...', C: '...', D: '...' }
     if (typeof parsed === 'object' && parsed !== null) {
       return OPTION_LABELS
         .filter(label => parsed[label] !== undefined)
@@ -58,18 +64,6 @@ function parseOptions(optionsStr: string | null): string[] {
     }
     return [];
   } catch {
-    // 嘗試處理非標準 JSON（如 { A: '...', B: '...' } 沒有引號的 key）
-    try {
-      const fixed = optionsStr
-        .replace(/([{,]\s*)([A-Z])\s*:/g, '$1"$2":')
-        .replace(/:\s*'([^']*)'/g, ': "$1"');
-      const parsed2 = JSON.parse(fixed);
-      if (typeof parsed2 === 'object' && parsed2 !== null) {
-        return OPTION_LABELS
-          .filter(label => parsed2[label] !== undefined)
-          .map(label => parsed2[label]);
-      }
-    } catch { /* ignore */ }
     return [];
   }
 }
