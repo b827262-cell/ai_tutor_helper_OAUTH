@@ -12,8 +12,9 @@ import {
   aiGeneratedQuestions,
   aiExamAttempts,
   subjectCategories,
+  realExamQuestions,
 } from "../../drizzle/schema";
-import { eq, and, desc, asc, inArray, sql, like, or } from "drizzle-orm";
+import { eq, and, desc, asc, inArray, sql, like, or, gt, isNull, notInArray } from "drizzle-orm";
 import { invokeLLM } from "../_core/llm";
 import { storagePut } from "../storage";
 import { execFile } from "child_process";
@@ -31,6 +32,7 @@ export const aiSourcesRouter = router({
       status: z.enum(['processing', 'ready', 'error']).optional(),
       fileType: z.enum(['pdf', 'word', 'image', 'txt']).optional(),
       search: z.string().optional(),
+      extracted: z.boolean().optional(), // true=已提取, false=未提取
       page: z.number().min(1).default(1),
       pageSize: z.number().min(1).max(100).default(20),
     }).optional())
@@ -54,6 +56,27 @@ export const aiSourcesRouter = router({
           like(aiQuestionSources.year, keyword),
         ));
       }
+      // 已提取/未提取篩選：透過子查詢判斷是否有對應的 realExamQuestions
+      if (input?.extracted === true) {
+        // 只顯示已提取（有 realExamQuestions 記錄）的素材
+        const extractedSourceIds = await db
+          .selectDistinct({ sourceId: realExamQuestions.sourceId })
+          .from(realExamQuestions);
+        const ids = extractedSourceIds.map(r => r.sourceId);
+        if (ids.length === 0) {
+          return { items: [], total: 0, page, pageSize, totalPages: 0 };
+        }
+        conditions.push(inArray(aiQuestionSources.id, ids));
+      } else if (input?.extracted === false) {
+        // 只顯示未提取（沒有 realExamQuestions 記錄）的素材
+        const extractedSourceIds = await db
+          .selectDistinct({ sourceId: realExamQuestions.sourceId })
+          .from(realExamQuestions);
+        const ids = extractedSourceIds.map(r => r.sourceId);
+        if (ids.length > 0) {
+          conditions.push(notInArray(aiQuestionSources.id, ids));
+        }
+      }
       const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
       const [countResult, items] = await Promise.all([
         db.select({ count: sql<number>`count(*)` }).from(aiQuestionSources)
@@ -65,8 +88,27 @@ export const aiSourcesRouter = router({
           .offset(offset),
       ]);
       const total = Number(countResult[0]?.count ?? 0);
+      // 統計每個素材已提取的題目數
+      const itemIds = items.map(i => i.id);
+      let extractedCountMap: Record<number, number> = {};
+      if (itemIds.length > 0) {
+        const countRows = await db
+          .select({
+            sourceId: realExamQuestions.sourceId,
+            count: sql<number>`count(*)`,
+          })
+          .from(realExamQuestions)
+          .where(inArray(realExamQuestions.sourceId, itemIds))
+          .groupBy(realExamQuestions.sourceId);
+        for (const row of countRows) {
+          extractedCountMap[row.sourceId] = Number(row.count);
+        }
+      }
       return {
-        items,
+        items: items.map(item => ({
+          ...item,
+          extractedQuestionsCount: extractedCountMap[item.id] ?? 0,
+        })),
         total,
         page,
         pageSize,

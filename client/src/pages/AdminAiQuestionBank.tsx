@@ -39,6 +39,7 @@ function SourcesTab() {
   const [filterSourceType, setFilterSourceType] = useState<string>('all');
   const [filterStatus, setFilterStatus] = useState<string>('all');
   const [filterCategory, setFilterCategory] = useState<string>('all');
+  const [filterExtracted, setFilterExtracted] = useState<string>('all'); // all / extracted / not_extracted
   const [currentPage, setCurrentPage] = useState(1);
   const PAGE_SIZE = 20;
   const [showUploadDialog, setShowUploadDialog] = useState(false);
@@ -87,7 +88,9 @@ function SourcesTab() {
   const [importSkippedCount, setImportSkippedCount] = useState(0);
   // 篩選器狀態
   const [filterKeyword, setFilterKeyword] = useState('');
-  const [filterType, setFilterType] = useState('D'); // D=依科目, P=依類組
+  const [filterType, setFilterType] = useState('D'); // D=依科目, P=依類組, YEAR=只依年度
+  const [filterYear, setFilterYear] = useState(''); // 年度篩選（民國年，如 114）
+  const [filterExamGroup, setFilterExamGroup] = useState(''); // 考試類別 iDG 參數（空=全部）
   // 多頁匯入狀態
   const [multiPageMode, setMultiPageMode] = useState(false);
   const [startPage, setStartPage] = useState(1);
@@ -98,27 +101,60 @@ function SourcesTab() {
   const scrapeGoldensunPagesMutation = trpc.aiSources.scrapeGoldensunPages.useMutation();
   const batchImportMutation = trpc.aiSources.batchImportFromUrl.useMutation();
 
-  // 組合篩選 URL（使用 sFilter + sFilterType 參數）
-  const buildFilteredUrl = () => {
+  // 民國年轉西元年（如 114 → 2025）
+  const rocToAD = (roc: string): string => {
+    const n = parseInt(roc);
+    if (isNaN(n) || n <= 0) return '';
+    return String(n + 1911);
+  };
+
+  // 考試類別選項（iDG 參數）
+  const EXAM_GROUPS = [
+    { value: '', label: '全部考試類別' },
+    { value: '3', label: '高普考試' },
+    { value: '4', label: '其他特考' },
+    { value: '5', label: '初等考試' },
+    { value: '6', label: '地方特考' },
+  ];
+
+  // 組合篩選 URL（支援 iDG + sFilter + sFilterType + sFilterDate，年度自動轉西元）
+  const buildFilteredUrl = (overrides?: { keyword?: string; type?: string; year?: string; examGroup?: string }) => {
     const base = 'https://goldensun.get.com.tw/exam/List.aspx';
     const params = new URLSearchParams();
     params.set('iPageNo', '1');
-    if (filterKeyword) {
-      params.set('sFilter', filterKeyword);
-      params.set('sFilterType', filterType);
+    const kw = overrides?.keyword !== undefined ? overrides.keyword : filterKeyword;
+    const tp = overrides?.type !== undefined ? overrides.type : filterType;
+    const yr = overrides?.year !== undefined ? overrides.year : filterYear;
+    const eg = overrides?.examGroup !== undefined ? overrides.examGroup : filterExamGroup;
+    const adYear = rocToAD(yr);
+    if (eg) params.set('iDG', eg);
+    if (tp === 'YEAR') {
+      if (adYear) params.set('sFilterDate', adYear);
+      params.set('sFilterType', '0');
+    } else {
+      if (kw) {
+        params.set('sFilter', kw);
+        params.set('sFilterType', tp);
+        if (adYear) params.set('sFilterDate', adYear);
+      } else if (adYear) {
+        params.set('sFilterDate', adYear);
+        params.set('sFilterType', '0');
+      }
     }
     return `${base}?${params.toString()}`;
   };
 
-  // 當篩選條件改變時自動更新 URL 輸入框
-  const applyFilter = (keyword: string, type: string) => {
-    if (!keyword.trim()) { setScrapeUrl(''); return; }
-    const base = 'https://goldensun.get.com.tw/exam/List.aspx';
-    const params = new URLSearchParams();
-    params.set('iPageNo', '1');
-    params.set('sFilter', keyword);
-    params.set('sFilterType', type);
-    setScrapeUrl(`${base}?${params.toString()}`);
+  // 當任何篩選條件改變時自動更新 URL
+  const applyFilter = (keyword: string, type: string, year?: string, examGroup?: string) => {
+    const url = buildFilteredUrl({
+      keyword,
+      type,
+      year: year !== undefined ? year : filterYear,
+      examGroup: examGroup !== undefined ? examGroup : filterExamGroup,
+    });
+    // 如果所有條件都為空，清空 URL
+    const hasAnyFilter = keyword.trim() || type === 'YEAR' || (year !== undefined ? year : filterYear) || (examGroup !== undefined ? examGroup : filterExamGroup);
+    setScrapeUrl(hasAnyFilter ? url : '');
   };
 
 
@@ -301,6 +337,7 @@ function SourcesTab() {
     sourceType: filterSourceType !== 'all' ? filterSourceType as 'lecture' | 'exam' : undefined,
     status: filterStatus !== 'all' ? filterStatus as 'processing' | 'ready' | 'error' : undefined,
     category: filterCategory !== 'all' ? filterCategory : undefined,
+    extracted: filterExtracted === 'extracted' ? true : filterExtracted === 'not_extracted' ? false : undefined,
     page: currentPage,
     pageSize: PAGE_SIZE,
   };
@@ -343,9 +380,18 @@ function SourcesTab() {
   const toggleSelectSource = (id: number) => {
     setSelectedSourceIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
   };
+  // 全選當前頁考古題素材
   const selectAllExamReady = () => {
     const examReadyIds = sources.filter((s: any) => s.sourceType === 'exam' && s.status === 'ready').map((s: any) => s.id);
     setSelectedSourceIds(examReadyIds);
+  };
+  // 全選所有符合篩選條件的考古題素材（不限當前頁）
+  const selectAllExamReadyAllPages = async () => {
+    // 將篩選條件改為考古題素材，取得所有符合的 ID
+    // 由於後端已支援 extracted 篩選，這裡直接從當前已載入的所有頁面資料中選取
+    // 實際上我們需要一個 API 來取得所有頁的 ID，這裡用提示訊息替代
+    toast.info(`已選取當前頁 ${sources.filter((s: any) => s.sourceType === 'exam' && s.status === 'ready').length} 筆，若需選取全部請切換到「未提取」篩選後再全選`);
+    selectAllExamReady();
   };
   const clearSelection = () => setSelectedSourceIds([]);
 
@@ -497,8 +543,16 @@ function SourcesTab() {
             <SelectItem value="error">錯誤</SelectItem>
           </SelectContent>
         </Select>
-        {(searchText || filterSourceType !== 'all' || filterStatus !== 'all' || filterCategory !== 'all') && (
-          <Button variant="ghost" size="sm" className="h-9 text-muted-foreground" onClick={() => { setSearchText(''); setFilterSourceType('all'); setFilterStatus('all'); setFilterCategory('all'); setCurrentPage(1); }}>
+        <Select value={filterExtracted} onValueChange={v => { setFilterExtracted(v); setCurrentPage(1); }}>
+          <SelectTrigger className="w-[120px] h-9"><SelectValue placeholder="提取狀態" /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">全部提取狀態</SelectItem>
+            <SelectItem value="extracted">已提取題目</SelectItem>
+            <SelectItem value="not_extracted">未提取題目</SelectItem>
+          </SelectContent>
+        </Select>
+        {(searchText || filterSourceType !== 'all' || filterStatus !== 'all' || filterCategory !== 'all' || filterExtracted !== 'all') && (
+          <Button variant="ghost" size="sm" className="h-9 text-muted-foreground" onClick={() => { setSearchText(''); setFilterSourceType('all'); setFilterStatus('all'); setFilterCategory('all'); setFilterExtracted('all'); setCurrentPage(1); }}>
             <X className="w-4 h-4 mr-1" />清除篩選
           </Button>
         )}
@@ -518,14 +572,14 @@ function SourcesTab() {
               ? <><Loader2 className="w-3 h-3 animate-spin mr-1" />提取中...</>
               : <><GraduationCap className="w-3 h-3 mr-1" />批次提取題目</>}
           </Button>
-          <Button size="sm" variant="outline" onClick={selectAllExamReady}>全選考古題</Button>
+          <Button size="sm" variant="outline" onClick={selectAllExamReady}>全選當前頁</Button>
           <Button size="sm" variant="ghost" onClick={clearSelection}>取消選取</Button>
         </div>
       )}
       {selectedSourceIds.length === 0 && sources.some((s: any) => s.sourceType === 'exam' && s.status === 'ready') && (
         <div className="flex items-center gap-2">
           <Button size="sm" variant="outline" className="text-xs" onClick={selectAllExamReady}>
-            <GraduationCap className="w-3 h-3 mr-1" />全選考古題素材
+            <GraduationCap className="w-3 h-3 mr-1" />全選當前頁考古題素材
           </Button>
         </div>
       )}
@@ -572,6 +626,12 @@ function SourcesTab() {
                     {source.year && <Badge variant="outline" className="border-orange-300 text-orange-700 bg-orange-50">{source.year}</Badge>}
                     {source.examGroup && <Badge variant="outline" className="border-blue-300 text-blue-700 bg-blue-50">{source.examGroup}</Badge>}
                     {source.teacherName && <Badge variant="outline" className="border-purple-300 text-purple-700 bg-purple-50">👤 {source.teacherName}</Badge>}
+                    {/* 提取狀態標籤（只對考古題素材顯示） */}
+                    {source.sourceType === 'exam' && (
+                      source.extractedQuestionsCount > 0
+                        ? <Badge className="bg-green-100 text-green-800 border-green-300 hover:bg-green-100">✓ 已提取 {source.extractedQuestionsCount} 題</Badge>
+                        : <Badge variant="outline" className="border-gray-300 text-gray-500">未提取</Badge>
+                    )}
                   </div>
                   {/* 解析進度動畫 */}
                   {source.status === 'processing' && (
@@ -704,7 +764,45 @@ function SourcesTab() {
                 {/* 篩選器區域 */}
                 <div className="border rounded-lg p-3 space-y-2 bg-muted/30">
                   <span className="text-xs font-medium">篩選條件（選好後自動更新 URL）</span>
-                  <div className="flex gap-1 mt-1">
+                  {/* 第一行：考試類別 */}
+                  <div className="flex gap-1 items-center">
+                    <span className="text-xs text-muted-foreground shrink-0">考試類別：</span>
+                    <select
+                      className="text-xs border rounded px-2 py-1 bg-background flex-1"
+                      value={filterExamGroup}
+                      onChange={e => {
+                        setFilterExamGroup(e.target.value);
+                        applyFilter(filterKeyword, filterType, filterYear, e.target.value);
+                      }}
+                    >
+                      {EXAM_GROUPS.map(g => (
+                        <option key={g.value} value={g.value}>{g.label}</option>
+                      ))}
+                    </select>
+                  </div>
+                  {/* 第二行：年度篩選 */}
+                  <div className="flex gap-1 items-center">
+                    <span className="text-xs text-muted-foreground shrink-0">年度：</span>
+                    <input
+                      className="text-xs border rounded px-2 py-1 bg-background w-20"
+                      value={filterYear}
+                      onChange={e => {
+                        setFilterYear(e.target.value);
+                        applyFilter(filterKeyword, filterType, e.target.value);
+                      }}
+                      placeholder="如：114"
+                      maxLength={4}
+                    />
+                    <span className="text-xs text-muted-foreground">（民國年，留空=不限年度）</span>
+                    {filterYear && (
+                      <button
+                        className="text-xs text-muted-foreground hover:text-foreground"
+                        onClick={() => { setFilterYear(''); applyFilter(filterKeyword, filterType, ''); }}
+                      >×</button>
+                    )}
+                  </div>
+                  {/* 第三行：科目/類組關鍵字篩選 */}
+                  <div className="flex gap-1">
                     <select
                       className="text-xs border rounded px-1 py-1 bg-background shrink-0"
                       value={filterType}
@@ -713,24 +811,32 @@ function SourcesTab() {
                         applyFilter(filterKeyword, e.target.value);
                       }}
                     >
+                      <option value="YEAR">不分類（只依年度）</option>
                       <option value="D">依科目</option>
                       <option value="P">依類組</option>
                     </select>
-                    <input
-                      className="text-xs border rounded px-2 py-1 bg-background flex-1 min-w-0"
-                      value={filterKeyword}
-                      onChange={e => {
-                        setFilterKeyword(e.target.value);
-                        applyFilter(e.target.value, filterType);
-                      }}
-                      placeholder={filterType === 'D' ? '輸入科目關鍵字，如：民法、會計...' : '輸入類組關鍵字，如：地方特考三等...'}
-                      onKeyDown={e => e.key === 'Enter' && handleScrape()}
-                    />
-                    {filterKeyword && (
-                      <button
-                        className="text-xs text-muted-foreground hover:text-foreground shrink-0"
-                        onClick={() => { setFilterKeyword(''); setScrapeUrl(''); }}
-                      >×</button>
+                    {filterType !== 'YEAR' && (
+                      <>
+                        <input
+                          className="text-xs border rounded px-2 py-1 bg-background flex-1 min-w-0"
+                          value={filterKeyword}
+                          onChange={e => {
+                            setFilterKeyword(e.target.value);
+                            applyFilter(e.target.value, filterType);
+                          }}
+                          placeholder={filterType === 'D' ? '輸入科目關鍵字，如：民法、會計...' : '輸入類組關鍵字，如：地方特考三等...'}
+                          onKeyDown={e => e.key === 'Enter' && handleScrape()}
+                        />
+                        {filterKeyword && (
+                          <button
+                            className="text-xs text-muted-foreground hover:text-foreground shrink-0"
+                            onClick={() => { setFilterKeyword(''); applyFilter('', filterType); }}
+                          >×</button>
+                        )}
+                      </>
+                    )}
+                    {filterType === 'YEAR' && (
+                      <span className="text-xs text-muted-foreground self-center">抓取該類別/年度的所有考古題</span>
                     )}
                   </div>
                 </div>
