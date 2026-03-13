@@ -33,6 +33,13 @@ import {
 // ==================== 素材管理 Tab ====================
 function SourcesTab() {
   const utils = trpc.useUtils();
+  // 搜尋/篩選/分頁狀態
+  const [searchText, setSearchText] = useState('');
+  const [filterSourceType, setFilterSourceType] = useState<string>('all');
+  const [filterStatus, setFilterStatus] = useState<string>('all');
+  const [filterCategory, setFilterCategory] = useState<string>('all');
+  const [currentPage, setCurrentPage] = useState(1);
+  const PAGE_SIZE = 20;
   const [showUploadDialog, setShowUploadDialog] = useState(false);
   const [uploadMode, setUploadMode] = useState<'file' | 'url'>('file');
   const [uploadForm, setUploadForm] = useState({
@@ -147,13 +154,24 @@ function SourcesTab() {
     onError: (e) => toast.error(e.message),
   });
 
-  const { data: sources = [], isLoading, refetch } = trpc.aiSources.list.useQuery(undefined, {
-    refetchInterval: (data) => {
+  const queryInput = {
+    search: searchText || undefined,
+    sourceType: filterSourceType !== 'all' ? filterSourceType as 'lecture' | 'exam' : undefined,
+    status: filterStatus !== 'all' ? filterStatus as 'processing' | 'ready' | 'error' : undefined,
+    category: filterCategory !== 'all' ? filterCategory : undefined,
+    page: currentPage,
+    pageSize: PAGE_SIZE,
+  };
+  const { data: sourcesData, isLoading, refetch } = trpc.aiSources.list.useQuery(queryInput, {
+    refetchInterval: (query) => {
       // 如果有素材在處理中，每 3 秒刷新
-      const hasProcessing = (data as any)?.some?.((s: any) => s.status === 'processing');
+      const hasProcessing = (query?.state?.data as any)?.items?.some?.((s: any) => s.status === 'processing');
       return hasProcessing ? 3000 : false;
     },
   });
+  const sources = sourcesData?.items ?? [];
+  const totalCount = sourcesData?.total ?? 0;
+  const totalPages = sourcesData?.totalPages ?? 1;
 
   const deleteMutation = trpc.aiSources.delete.useMutation({
     onSuccess: () => { toast.success('素材已刪除'); utils.aiSources.list.invalidate(); setDeleteId(null); },
@@ -273,7 +291,7 @@ function SourcesTab() {
       <div className="flex items-center justify-between">
         <div>
           <h2 className="text-lg font-semibold">素材管理</h2>
-          <p className="text-sm text-muted-foreground">上傳教材或考題 PDF/Word，供 AI 出題使用</p>
+          <p className="text-sm text-muted-foreground">上傳教材或考題 PDF/Word，供 AI 出題使用{totalCount > 0 ? `（共 ${totalCount} 筆）` : ''}</p>
         </div>
         <div className="flex gap-2">
           <Button variant="outline" onClick={() => setShowBatchDialog(true)}>
@@ -285,13 +303,48 @@ function SourcesTab() {
         </div>
       </div>
 
+      {/* 搜尋和篩選列 */}
+      <div className="flex flex-wrap gap-2 items-center">
+        <div className="relative flex-1 min-w-[200px]">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+          <Input
+            placeholder="搜尋標題、科目、老師、年度..."
+            value={searchText}
+            onChange={e => { setSearchText(e.target.value); setCurrentPage(1); }}
+            className="pl-9 h-9"
+          />
+        </div>
+        <Select value={filterSourceType} onValueChange={v => { setFilterSourceType(v); setCurrentPage(1); }}>
+          <SelectTrigger className="w-[110px] h-9"><SelectValue placeholder="類型" /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">全部類型</SelectItem>
+            <SelectItem value="lecture">教材</SelectItem>
+            <SelectItem value="exam">考題</SelectItem>
+          </SelectContent>
+        </Select>
+        <Select value={filterStatus} onValueChange={v => { setFilterStatus(v); setCurrentPage(1); }}>
+          <SelectTrigger className="w-[110px] h-9"><SelectValue placeholder="狀態" /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">全部狀態</SelectItem>
+            <SelectItem value="ready">就緒</SelectItem>
+            <SelectItem value="processing">解析中</SelectItem>
+            <SelectItem value="error">錯誤</SelectItem>
+          </SelectContent>
+        </Select>
+        {(searchText || filterSourceType !== 'all' || filterStatus !== 'all' || filterCategory !== 'all') && (
+          <Button variant="ghost" size="sm" className="h-9 text-muted-foreground" onClick={() => { setSearchText(''); setFilterSourceType('all'); setFilterStatus('all'); setFilterCategory('all'); setCurrentPage(1); }}>
+            <X className="w-4 h-4 mr-1" />清除篩選
+          </Button>
+        )}
+      </div>
+
       {isLoading ? (
         <div className="flex justify-center py-8"><Loader2 className="w-6 h-6 animate-spin" /></div>
       ) : sources.length === 0 ? (
         <Card>
           <CardContent className="flex flex-col items-center justify-center py-12 text-muted-foreground">
             <FileText className="w-12 h-12 mb-3 opacity-30" />
-            <p>尚無素材，請點擊「新增素材」上傳</p>
+            <p>{searchText || filterSourceType !== 'all' || filterStatus !== 'all' ? '未找到符合條件的素材' : '尚無素材，請點擊「新增素材」上傳'}</p>
           </CardContent>
         </Card>
       ) : (
@@ -352,6 +405,54 @@ function SourcesTab() {
               </div>
             </Card>
           ))}
+        </div>
+      )}
+
+      {/* 分頁控制 */}
+      {totalPages > 1 && (
+        <div className="flex items-center justify-between pt-2">
+          <span className="text-sm text-muted-foreground">
+            第 {currentPage} / {totalPages} 頁，共 {totalCount} 筆
+          </span>
+          <div className="flex gap-1">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={currentPage <= 1}
+              onClick={() => setCurrentPage(1)}
+            >‹‹</Button>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={currentPage <= 1}
+              onClick={() => setCurrentPage(p => p - 1)}
+            >‹</Button>
+            {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
+              const start = Math.max(1, Math.min(currentPage - 2, totalPages - 4));
+              const page = start + i;
+              return page <= totalPages ? (
+                <Button
+                  key={page}
+                  variant={page === currentPage ? 'default' : 'outline'}
+                  size="sm"
+                  onClick={() => setCurrentPage(page)}
+                  className="min-w-[36px]"
+                >{page}</Button>
+              ) : null;
+            })}
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={currentPage >= totalPages}
+              onClick={() => setCurrentPage(p => p + 1)}
+            >›</Button>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={currentPage >= totalPages}
+              onClick={() => setCurrentPage(totalPages)}
+            >››</Button>
+          </div>
         </div>
       )}
 
@@ -794,8 +895,8 @@ function CreateExamTab({ onCreated }: { onCreated?: (examId: number) => void }) 
     questionTypes: ['multiple_choice'] as ('multiple_choice' | 'essay')[],
   });
 
-  const { data: sources = [] } = trpc.aiSources.list.useQuery();
-  const readySources = sources.filter((s: any) => s.status === 'ready');
+  const { data: sourcesData } = trpc.aiSources.list.useQuery({ page: 1, pageSize: 1000 });
+  const readySources = (sourcesData?.items ?? []).filter((s: any) => s.status === 'ready');
   // 素材搜尋和類科篩選
   const [sourceSearch, setSourceSearch] = useState('');
   const [sourceCategoryFilter, setSourceCategoryFilter] = useState<string>('all');

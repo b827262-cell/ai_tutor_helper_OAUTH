@@ -23,25 +23,55 @@ import { join } from "path";
 
 // ==================== 素材管理（管理員） ====================
 export const aiSourcesRouter = router({
-  // 列出所有素材
+  // 列出所有素材（支援搜尋、篩選、分頁）
   list: adminProcedure
     .input(z.object({
       sourceType: z.enum(['lecture', 'exam']).optional(),
       category: z.string().optional(),
+      status: z.enum(['processing', 'ready', 'error']).optional(),
+      fileType: z.enum(['pdf', 'word', 'image', 'txt']).optional(),
+      search: z.string().optional(),
+      page: z.number().min(1).default(1),
+      pageSize: z.number().min(1).max(100).default(20),
     }).optional())
     .query(async ({ input }) => {
       const db = await getDb();
-      if (!db) return [];
-      let query = db.select().from(aiQuestionSources).orderBy(desc(aiQuestionSources.createdAt));
+      if (!db) return { items: [], total: 0, page: 1, pageSize: 20, totalPages: 0 };
+      const page = input?.page ?? 1;
+      const pageSize = input?.pageSize ?? 20;
+      const offset = (page - 1) * pageSize;
       const conditions: any[] = [];
       if (input?.sourceType) conditions.push(eq(aiQuestionSources.sourceType, input.sourceType));
       if (input?.category) conditions.push(eq(aiQuestionSources.category, input.category));
-      if (conditions.length > 0) {
-        return await db.select().from(aiQuestionSources)
-          .where(and(...conditions))
-          .orderBy(desc(aiQuestionSources.createdAt));
+      if (input?.status) conditions.push(eq(aiQuestionSources.status, input.status));
+      if (input?.fileType) conditions.push(eq(aiQuestionSources.fileType, input.fileType));
+      if (input?.search && input.search.trim()) {
+        const keyword = `%${input.search.trim()}%`;
+        conditions.push(or(
+          like(aiQuestionSources.title, keyword),
+          like(aiQuestionSources.category, keyword),
+          like(aiQuestionSources.teacherName, keyword),
+          like(aiQuestionSources.year, keyword),
+        ));
       }
-      return await db.select().from(aiQuestionSources).orderBy(desc(aiQuestionSources.createdAt));
+      const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+      const [countResult, items] = await Promise.all([
+        db.select({ count: sql<number>`count(*)` }).from(aiQuestionSources)
+          .where(whereClause),
+        db.select().from(aiQuestionSources)
+          .where(whereClause)
+          .orderBy(desc(aiQuestionSources.createdAt))
+          .limit(pageSize)
+          .offset(offset),
+      ]);
+      const total = Number(countResult[0]?.count ?? 0);
+      return {
+        items,
+        total,
+        page,
+        pageSize,
+        totalPages: Math.ceil(total / pageSize),
+      };
     }),
 
   // 取得單一素材
@@ -1490,10 +1520,13 @@ export async function uploadAndProcessFile(
       try {
         writeFileSync(tmpFile, buffer);
         extractedText = await new Promise<string>((resolve, reject) => {
-          execFile('pdftotext', ['-layout', tmpFile, '-'], (err, stdout, stderr) => {
-            if (err) reject(new Error(`pdftotext failed: ${stderr || err.message}`));
-            else resolve(stdout || '');
-          });
+          execFile('pdftotext', ['-layout', '-enc', 'UTF-8', tmpFile, '-'], 
+            { maxBuffer: 100 * 1024 * 1024 }, // 100MB buffer for large PDFs
+            (err, stdout, stderr) => {
+              if (err) reject(new Error(`pdftotext failed: ${stderr || err.message}`));
+              else resolve(stdout || '');
+            }
+          );
         });
       } finally {
         try { unlinkSync(tmpFile); } catch {}
