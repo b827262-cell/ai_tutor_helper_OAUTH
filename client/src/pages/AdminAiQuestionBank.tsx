@@ -778,13 +778,9 @@ function CreateExamTab({ onCreated }: { onCreated?: (examId: number) => void }) 
     }
   };
 
+  const [isCreating, setIsCreating] = useState(false);
+
   const createMutation = trpc.aiExams.create.useMutation({
-    onSuccess: (data) => {
-      utils.aiExams.list.invalidate();
-      utils.aiExams.adminList.invalidate();
-      setForm({ title: '', description: '', category: '', sourceIds: [], questionCount: 20, essayCount: 3, difficulty: 'mixed', pointCost: 0, essayPointCost: 0, questionTypes: ['multiple_choice'] });
-      if (onCreated) onCreated(data.id);
-    },
     onError: (e) => toast.error(e.message),
   });
 
@@ -795,11 +791,52 @@ function CreateExamTab({ onCreated }: { onCreated?: (examId: number) => void }) 
     }));
   };
 
-  const handleCreate = () => {
+  const handleCreate = async () => {
     if (!form.title) { toast.error('請填寫題庫標題'); return; }
     if (form.sourceIds.length === 0) { toast.error('請至少選擇一個素材'); return; }
     if (form.questionTypes.length === 0) { toast.error('請至少選擇一種題型'); return; }
-    createMutation.mutate(form);
+
+    const hasMC = form.questionTypes.includes('multiple_choice');
+    const hasEssay = form.questionTypes.includes('essay');
+
+    setIsCreating(true);
+    try {
+      let lastId: number | null = null;
+
+      if (hasMC) {
+        // 建立選擇題題庫
+        const mcData = await createMutation.mutateAsync({
+          ...form,
+          title: hasEssay ? `${form.title}（選擇題）` : form.title,
+          questionTypes: ['multiple_choice'],
+          pointCost: form.pointCost,
+        });
+        lastId = mcData.id;
+        toast.success('選擇題題庫建立中，AI 出題中...');
+      }
+
+      if (hasEssay) {
+        // 建立申論題題庫
+        const essayData = await createMutation.mutateAsync({
+          ...form,
+          title: hasMC ? `${form.title}（申論題）` : form.title,
+          questionTypes: ['essay'],
+          questionCount: form.essayCount,
+          pointCost: form.essayPointCost,
+        });
+        lastId = essayData.id;
+        toast.success('申論題題庫建立中，AI 出題中...');
+      }
+
+      utils.aiExams.list.invalidate();
+      utils.aiExams.adminList.invalidate();
+      setForm({ title: '', description: '', category: '', sourceIds: [], questionCount: 20, essayCount: 3, difficulty: 'mixed', pointCost: 0, essayPointCost: 0, questionTypes: ['multiple_choice'] });
+      if (lastId && onCreated) onCreated(lastId);
+    } catch (e: any) {
+      // error already handled by mutation
+    } finally {
+      setIsCreating(false);
+    }
   };
 
   return (
@@ -817,77 +854,130 @@ function CreateExamTab({ onCreated }: { onCreated?: (examId: number) => void }) 
           <Label>說明（選填）</Label>
           <Textarea value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} placeholder="題庫說明..." rows={2} />
         </div>
-        <div className="grid grid-cols-2 gap-4">
-          <div>
-            <Label>科目分類（選填）</Label>
-            <Input value={form.category} onChange={e => setForm(f => ({ ...f, category: e.target.value }))} placeholder="例：民法" />
-          </div>
-          <div>
-            <Label>點數設定（0 = 免費）</Label>
-            <Input type="number" min={0} max={9999} value={form.pointCost} onChange={e => setForm(f => ({ ...f, pointCost: parseInt(e.target.value) || 0 }))} />
-          </div>
-        </div>
-        {/* 題型選擇 */}
         <div>
-          <Label className="mb-2 block">題型選擇 *</Label>
-          <div className="flex gap-4">
-            <label className="flex items-center gap-2 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={form.questionTypes.includes('multiple_choice')}
-                onChange={e => {
-                  if (e.target.checked) {
-                    setForm(f => ({ ...f, questionTypes: [...f.questionTypes, 'multiple_choice'] }));
-                  } else {
-                    setForm(f => ({ ...f, questionTypes: f.questionTypes.filter(t => t !== 'multiple_choice') }));
-                  }
-                }}
-                className="w-4 h-4"
-              />
-              <span className="text-sm">選擇題</span>
-            </label>
-            <label className="flex items-center gap-2 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={form.questionTypes.includes('essay')}
-                onChange={e => {
-                  if (e.target.checked) {
-                    setForm(f => ({ ...f, questionTypes: [...f.questionTypes, 'essay'] }));
-                  } else {
-                    setForm(f => ({ ...f, questionTypes: f.questionTypes.filter(t => t !== 'essay') }));
-                  }
-                }}
-                className="w-4 h-4"
-              />
-              <span className="text-sm">申論題</span>
-            </label>
-          </div>
+          <Label>科目分類（選填）</Label>
+          <Input value={form.category} onChange={e => setForm(f => ({ ...f, category: e.target.value }))} placeholder="例：民法" />
         </div>
-        <div className="grid grid-cols-2 gap-4">
+        {/* 題型選擇 + 各題型獨立設定 */}
+        <div className="border rounded-lg p-4 space-y-4">
           <div>
-            <Label>出題數量</Label>
-            <Select value={String(form.questionCount)} onValueChange={v => setForm(f => ({ ...f, questionCount: parseInt(v) }))}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="10">10 題</SelectItem>
-                <SelectItem value="20">20 題</SelectItem>
-                <SelectItem value="30">30 題</SelectItem>
-                <SelectItem value="50">50 題</SelectItem>
-              </SelectContent>
-            </Select>
+            <Label className="mb-2 block text-base font-semibold">題型選擇 *</Label>
+            <p className="text-xs text-muted-foreground mb-3">勾選多種題型時，會自動分開建立多個獨立題庫</p>
+            <div className="flex gap-6">
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={form.questionTypes.includes('multiple_choice')}
+                  onChange={e => {
+                    if (e.target.checked) {
+                      setForm(f => ({ ...f, questionTypes: [...f.questionTypes, 'multiple_choice'] }));
+                    } else {
+                      setForm(f => ({ ...f, questionTypes: f.questionTypes.filter(t => t !== 'multiple_choice') }));
+                    }
+                  }}
+                  className="w-4 h-4"
+                />
+                <span className="text-sm font-medium text-blue-700">選擇題</span>
+              </label>
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={form.questionTypes.includes('essay')}
+                  onChange={e => {
+                    if (e.target.checked) {
+                      setForm(f => ({ ...f, questionTypes: [...f.questionTypes, 'essay'] }));
+                    } else {
+                      setForm(f => ({ ...f, questionTypes: f.questionTypes.filter(t => t !== 'essay') }));
+                    }
+                  }}
+                  className="w-4 h-4"
+                />
+                <span className="text-sm font-medium text-amber-700">申論題</span>
+              </label>
+            </div>
           </div>
-          <div>
-            <Label>難度</Label>
-            <Select value={form.difficulty} onValueChange={(v: any) => setForm(f => ({ ...f, difficulty: v }))}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="easy">簡單</SelectItem>
-                <SelectItem value="medium">中等</SelectItem>
-                <SelectItem value="hard">困難</SelectItem>
-                <SelectItem value="mixed">混合（推薦）</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
+
+          {/* 選擇題設定 */}
+          {form.questionTypes.includes('multiple_choice') && (
+            <div className="border border-blue-200 rounded-md p-3 space-y-3 bg-blue-50/50">
+              <p className="text-sm font-medium text-blue-700">🟦 選擇題設定</p>
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <Label className="text-xs">出題數量</Label>
+                  <Select value={String(form.questionCount)} onValueChange={v => setForm(f => ({ ...f, questionCount: parseInt(v) }))}>
+                    <SelectTrigger className="h-8"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="10">10 題</SelectItem>
+                      <SelectItem value="20">20 題</SelectItem>
+                      <SelectItem value="30">30 題</SelectItem>
+                      <SelectItem value="50">50 題</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div>
+                  <Label className="text-xs">難度</Label>
+                  <Select value={form.difficulty} onValueChange={(v: any) => setForm(f => ({ ...f, difficulty: v }))}>
+                    <SelectTrigger className="h-8"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="easy">簡單</SelectItem>
+                      <SelectItem value="medium">中等</SelectItem>
+                      <SelectItem value="hard">困難</SelectItem>
+                      <SelectItem value="mixed">混合</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div>
+                  <Label className="text-xs">點數（0=免費）</Label>
+                  <Input type="number" min={0} max={9999} value={form.pointCost} onChange={e => setForm(f => ({ ...f, pointCost: parseInt(e.target.value) || 0 }))} className="h-8" />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* 申論題設定 */}
+          {form.questionTypes.includes('essay') && (
+            <div className="border border-amber-200 rounded-md p-3 space-y-3 bg-amber-50/50">
+              <p className="text-sm font-medium text-amber-700">🟨 申論題設定</p>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <Label className="text-xs">出題數量</Label>
+                  <Select value={String(form.essayCount)} onValueChange={v => setForm(f => ({ ...f, essayCount: parseInt(v) }))}>
+                    <SelectTrigger className="h-8"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="1">1 題</SelectItem>
+                      <SelectItem value="2">2 題</SelectItem>
+                      <SelectItem value="3">3 題</SelectItem>
+                      <SelectItem value="5">5 題</SelectItem>
+                      <SelectItem value="8">8 題</SelectItem>
+                      <SelectItem value="10">10 題</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div>
+                  <Label className="text-xs">點數（0=免費）</Label>
+                  <Input type="number" min={0} max={9999} value={form.essayPointCost} onChange={e => setForm(f => ({ ...f, essayPointCost: parseInt(e.target.value) || 0 }))} className="h-8" />
+                </div>
+              </div>
+              <p className="text-xs text-muted-foreground">申論題預設不公開，建立後可在題庫管理中單獨開啟</p>
+            </div>
+          )}
+
+          {/* 將建立的題庫預覽 */}
+          {form.questionTypes.length > 0 && form.title && (
+            <div className="text-xs text-muted-foreground bg-muted/40 rounded p-2">
+              <span className="font-medium">將建立：</span>
+              {form.questionTypes.includes('multiple_choice') && (
+                <span className="inline-block ml-1 px-1.5 py-0.5 bg-blue-100 text-blue-700 rounded">
+                  {form.questionTypes.includes('essay') ? `${form.title}（選擇題）` : form.title}
+                </span>
+              )}
+              {form.questionTypes.includes('essay') && (
+                <span className="inline-block ml-1 px-1.5 py-0.5 bg-amber-100 text-amber-700 rounded">
+                  {form.questionTypes.includes('multiple_choice') ? `${form.title}（申論題）` : form.title}
+                </span>
+              )}
+            </div>
+          )}
         </div>
         <div>
           <div className="flex items-center justify-between mb-1">
@@ -1048,38 +1138,13 @@ function CreateExamTab({ onCreated }: { onCreated?: (examId: number) => void }) 
             </div>
           )}
         </div>
-        {/* 申論題設定（條件顯示） */}
-        {form.questionTypes.includes('essay') && (
-          <div className="border rounded-md p-3 space-y-3 bg-amber-50/50 dark:bg-amber-950/20">
-            <p className="text-sm font-medium text-amber-700 dark:text-amber-400">申論題設定</p>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <Label>申論題數量</Label>
-                <Select value={String(form.essayCount)} onValueChange={v => setForm(f => ({ ...f, essayCount: parseInt(v) }))}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="1">1 題</SelectItem>
-                    <SelectItem value="2">2 題</SelectItem>
-                    <SelectItem value="3">3 題</SelectItem>
-                    <SelectItem value="5">5 題</SelectItem>
-                    <SelectItem value="8">8 題</SelectItem>
-                    <SelectItem value="10">10 題</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div>
-                <Label>申論題點數（0 = 免費）</Label>
-                <Input type="number" min={0} max={9999} value={form.essayPointCost} onChange={e => setForm(f => ({ ...f, essayPointCost: parseInt(e.target.value) || 0 }))} />
-              </div>
-            </div>
-            <p className="text-xs text-muted-foreground">申論題預設不公開，建立後可在題庫管理中單獨開啟</p>
-          </div>
-        )}
-        <Button onClick={handleCreate} disabled={createMutation.isPending} className="w-full">
-          {createMutation.isPending ? (
-            <><Loader2 className="w-4 h-4 mr-2 animate-spin" />建立中...</>
+        <Button onClick={handleCreate} disabled={isCreating} className="w-full">
+          {isCreating ? (
+            <><Loader2 className="w-4 h-4 mr-2 animate-spin" />建立中，請稍候...</>
           ) : (
-            <><Brain className="w-4 h-4 mr-2" />AI 自動出題</>
+            <><Brain className="w-4 h-4 mr-2" />
+              {form.questionTypes.length > 1 ? `AI 自動出題（分建 ${form.questionTypes.length} 個題庫）` : 'AI 自動出題'}
+            </>
           )}
         </Button>
       </div>
@@ -1391,6 +1456,22 @@ function ExamsTab({ highlightId }: { highlightId?: number | null }) {
                         <Badge variant="default" className="text-xs bg-green-600"><Globe className="w-2.5 h-2.5 mr-1" />公開</Badge>
                       ) : (
                         <Badge variant="outline" className="text-xs"><Lock className="w-2.5 h-2.5 mr-1" />未公開</Badge>
+                      )}
+                      {/* 題型標籤 */}
+                      {exam.questionTypes?.includes('multiple_choice') && !exam.questionTypes?.includes('essay') && (
+                        <Badge variant="outline" className="text-xs border-blue-400 text-blue-700 bg-blue-50">選擇題</Badge>
+                      )}
+                      {exam.questionTypes?.includes('essay') && !exam.questionTypes?.includes('multiple_choice') && (
+                        <Badge variant="outline" className="text-xs border-amber-400 text-amber-700 bg-amber-50">申論題</Badge>
+                      )}
+                      {exam.questionTypes?.includes('multiple_choice') && exam.questionTypes?.includes('essay') && (
+                        <>
+                          <Badge variant="outline" className="text-xs border-blue-400 text-blue-700 bg-blue-50">選擇題</Badge>
+                          <Badge variant="outline" className="text-xs border-amber-400 text-amber-700 bg-amber-50">申論題</Badge>
+                        </>
+                      )}
+                      {(!exam.questionTypes || exam.questionTypes.length === 0) && (
+                        <Badge variant="outline" className="text-xs border-blue-400 text-blue-700 bg-blue-50">選擇題</Badge>
                       )}
                     </div>
                     {exam.status === 'generating' ? (
