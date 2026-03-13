@@ -273,7 +273,7 @@ export const aiExamsRouter = router({
       category: z.string().optional(),
       customCategory: z.string().optional(),
       sourceIds: z.array(z.number()).min(1),
-      questionCount: z.number().min(5).max(100).default(20),
+      questionCount: z.number().min(1).max(100).default(20),
       essayCount: z.number().min(0).max(20).default(0),
       difficulty: z.enum(['easy', 'medium', 'hard', 'mixed']).default('mixed'),
       pointCost: z.number().min(0).max(9999).default(0),
@@ -363,7 +363,7 @@ export const aiExamsRouter = router({
   regenerate: adminProcedure
     .input(z.object({
       id: z.number(),
-      questionCount: z.number().min(5).max(100).default(20),
+      questionCount: z.number().min(1).max(100).default(20),
       difficulty: z.enum(['easy', 'medium', 'hard', 'mixed']).default('mixed'),
     }))
     .mutation(async ({ input }) => {
