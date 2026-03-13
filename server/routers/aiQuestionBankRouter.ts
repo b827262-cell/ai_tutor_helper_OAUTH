@@ -158,6 +158,141 @@ export const aiSourcesRouter = router({
       return { success: true };
     }),
 
+  // 爬取高上公職考古題頁面
+  scrapeGoldensun: adminProcedure
+    .input(z.object({
+      url: z.string().url(),
+    }))
+    .mutation(async ({ input }) => {
+      // 支援的 URL 格式：
+      // https://goldensun.get.com.tw/exam/List.aspx?iPageNo=1
+      // https://goldensun.get.com.tw/exam/List.aspx?iPageNo=1&iYear=114&iExamType=...
+      const url = input.url;
+      if (!url.includes('goldensun.get.com.tw')) {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: '目前僅支援高上公職考古題頁面（goldensun.get.com.tw）' });
+      }
+      try {
+        const res = await fetch(url, {
+          headers: {
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36',
+            'Accept': 'text/html,application/xhtml+xml',
+            'Accept-Language': 'zh-TW,zh;q=0.9',
+          },
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const html = await res.text();
+        // 解析表格資料
+        const items: Array<{
+          no: number;
+          group: string;
+          subject: string;
+          year: string;
+          downloadUrl: string;
+          title: string;
+        }> = [];
+        // 用正則解析 <tr> 行
+        const trRegex = /<tr[^>]*>([\s\S]*?)<\/tr>/gi;
+        let trMatch;
+        let rowIndex = 0;
+        while ((trMatch = trRegex.exec(html)) !== null) {
+          const rowHtml = trMatch[1];
+          const tdMatches = [...rowHtml.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)];
+          if (tdMatches.length < 5) continue;
+          const no = tdMatches[0][1].replace(/<[^>]+>/g, '').trim();
+          if (!/^\d+$/.test(no)) continue; // 跳過表頭
+          const group = tdMatches[1][1].replace(/<[^>]+>/g, '').trim();
+          const subject = tdMatches[2][1].replace(/<[^>]+>/g, '').trim();
+          const year = tdMatches[3][1].replace(/<[^>]+>/g, '').trim();
+          // 取得下載連結
+          const linkMatch = tdMatches[4][1].match(/href=["']([^"']+)["']/i);
+          if (!linkMatch) continue;
+          let downloadUrl = linkMatch[1];
+          if (downloadUrl.startsWith('/')) {
+            downloadUrl = 'https://goldensun.get.com.tw' + downloadUrl;
+          }
+          // 取得連結文字作為標題
+          const linkText = tdMatches[4][1].replace(/<[^>]+>/g, '').trim();
+          items.push({
+            no: parseInt(no),
+            group,
+            subject,
+            year,
+            downloadUrl,
+            title: `${year}_${group}_${linkText || subject}`,
+          });
+          rowIndex++;
+        }
+        // 取得總頁數（格式：第 1 頁,共 690 頁, 10349筆資料）
+        const totalPagesMatch = html.match(/第\s*\d+\s*頁,共\s*(\d+)\s*頁/);
+        const totalItemsMatch = html.match(/([\d,]+)筆資料/);
+        return {
+          items,
+          totalPages: totalPagesMatch ? parseInt(totalPagesMatch[1]) : 1,
+          totalItems: totalItemsMatch ? parseInt(totalItemsMatch[1].replace(/,/g, '')) : items.length,
+          currentPage: (() => {
+            const m = url.match(/iPageNo=(\d+)/);
+            return m ? parseInt(m[1]) : 1;
+          })(),
+        };
+      } catch (err: any) {
+        throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: `爬取失敗：${err.message}` });
+      }
+    }),
+
+  // 批次從外部 URL 匯入素材
+  batchImportFromUrl: adminProcedure
+    .input(z.object({
+      items: z.array(z.object({
+        title: z.string().min(1).max(255),
+        sourceType: z.enum(['lecture', 'exam']).default('exam'),
+        category: z.string().optional(),
+        year: z.string().max(20).optional(),
+        examGroup: z.string().max(200).optional(),
+        downloadUrl: z.string().url(), // 可能是 Download.ashx 或直接 PDF URL
+      })),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      const results: Array<{ title: string; success: boolean; id?: number; error?: string }> = [];
+      for (const item of input.items) {
+        try {
+          // 解析最終 PDF URL（跟隨重導向）
+          let finalUrl = item.downloadUrl;
+          const headRes = await fetch(item.downloadUrl, {
+            method: 'HEAD',
+            redirect: 'follow',
+            headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' },
+          });
+          finalUrl = headRes.url || item.downloadUrl;
+          // 插入資料庫
+          const result = await db.insert(aiQuestionSources).values({
+            title: item.title,
+            sourceType: item.sourceType,
+            category: item.category || null,
+            customCategory: null,
+            year: item.year || null,
+            examGroup: item.examGroup || null,
+            fileUrl: finalUrl,
+            fileKey: null,
+            fileName: item.title + '.pdf',
+            fileType: 'pdf',
+            extractedText: null,
+            chapters: null,
+            status: 'processing',
+            uploadedBy: ctx.user.id,
+          });
+          const sourceId = (result[0] as any).insertId;
+          // 背景解析
+          processSourceAsync(sourceId, finalUrl, 'pdf').catch(console.error);
+          results.push({ title: item.title, success: true, id: sourceId });
+        } catch (err: any) {
+          results.push({ title: item.title, success: false, error: err.message });
+        }
+      }
+      return { results, successCount: results.filter(r => r.success).length };
+    }),
+
   // 重新解析素材文字
   reprocess: adminProcedure
     .input(z.object({ id: z.number() }))

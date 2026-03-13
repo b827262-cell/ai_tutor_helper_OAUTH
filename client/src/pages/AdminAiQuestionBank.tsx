@@ -41,7 +41,7 @@ function SourcesTab() {
   const [currentPage, setCurrentPage] = useState(1);
   const PAGE_SIZE = 20;
   const [showUploadDialog, setShowUploadDialog] = useState(false);
-  const [uploadMode, setUploadMode] = useState<'file' | 'url'>('file');
+  const [uploadMode, setUploadMode] = useState<'file' | 'url' | 'scrape'>('file');
   const [uploadForm, setUploadForm] = useState({
     title: '',
     sourceType: 'lecture' as 'lecture' | 'exam',
@@ -70,6 +70,69 @@ function SourcesTab() {
   const [batchEditRows, setBatchEditRows] = useState<Array<{ id: number; title: string; sourceType: 'lecture' | 'exam'; category: string; year: string; examGroup: string; teacherName: string }>>([]);
   const [batchSaving, setBatchSaving] = useState(false);
   const batchFileInputRef = useRef<HTMLInputElement>(null);
+
+  // 爬取高上公職頁面狀態
+  const [scrapeUrl, setScrapeUrl] = useState('');
+  const [scrapeItems, setScrapeItems] = useState<Array<{
+    no: number; group: string; subject: string; year: string;
+    downloadUrl: string; title: string; selected: boolean;
+    category: string;
+  }>>([]);
+  const [scrapeInfo, setScrapeInfo] = useState<{ totalPages: number; totalItems: number; currentPage: number } | null>(null);
+  const [isScraping, setIsScraping] = useState(false);
+  const [isImporting, setIsImporting] = useState(false);
+  const [importResults, setImportResults] = useState<Array<{ title: string; success: boolean; error?: string }> | null>(null);
+
+  const scrapeGoldensunMutation = trpc.aiSources.scrapeGoldensun.useMutation();
+  const batchImportMutation = trpc.aiSources.batchImportFromUrl.useMutation();
+
+  const handleScrape = async () => {
+    if (!scrapeUrl) { toast.error('請輸入頁面 URL'); return; }
+    setIsScraping(true);
+    setScrapeItems([]);
+    setScrapeInfo(null);
+    setImportResults(null);
+    try {
+      const result = await scrapeGoldensunMutation.mutateAsync({ url: scrapeUrl });
+      setScrapeItems(result.items.map(item => ({
+        ...item,
+        selected: true,
+        category: item.subject, // 預設用科目名稱作為分類
+      })));
+      setScrapeInfo({ totalPages: result.totalPages, totalItems: result.totalItems, currentPage: result.currentPage });
+      toast.success(`成功讀取 ${result.items.length} 筆考古題`);
+    } catch (e: any) {
+      toast.error(e.message);
+    } finally {
+      setIsScraping(false);
+    }
+  };
+
+  const handleBatchImport = async () => {
+    const selected = scrapeItems.filter(i => i.selected);
+    if (selected.length === 0) { toast.error('請勾選要匯入的考古題'); return; }
+    setIsImporting(true);
+    setImportResults(null);
+    try {
+      const result = await batchImportMutation.mutateAsync({
+        items: selected.map(item => ({
+          title: item.title,
+          sourceType: 'exam' as const,
+          category: item.category || item.subject,
+          year: item.year,
+          examGroup: item.group,
+          downloadUrl: item.downloadUrl,
+        })),
+      });
+      setImportResults(result.results);
+      toast.success(`成功匯入 ${result.successCount}/${selected.length} 筆考古題，AI 正在解析中...`);
+      utils.aiSources.list.invalidate();
+    } catch (e: any) {
+      toast.error(e.message);
+    } finally {
+      setIsImporting(false);
+    }
+  };
 
   const openEditDialog = (source: any) => {
     setEditingSource(source);
@@ -463,7 +526,7 @@ function SourcesTab() {
             <DialogTitle>新增素材</DialogTitle>
           </DialogHeader>
           <div className="space-y-4">
-            <div className="flex gap-2">
+            <div className="flex gap-2 flex-wrap">
               <Button
                 variant={uploadMode === 'file' ? 'default' : 'outline'}
                 size="sm"
@@ -476,10 +539,86 @@ function SourcesTab() {
                 size="sm"
                 onClick={() => setUploadMode('url')}
               >
-                <Link className="w-4 h-4 mr-1" />貼上 URL
+                <Link className="w-4 h-4 mr-1" />單筆 URL
+              </Button>
+              <Button
+                variant={uploadMode === 'scrape' ? 'default' : 'outline'}
+                size="sm"
+                onClick={() => { setUploadMode('scrape'); setScrapeItems([]); setScrapeInfo(null); setImportResults(null); }}
+              >
+                <Globe className="w-4 h-4 mr-1" />高上公職考古題
               </Button>
             </div>
-            <div className="space-y-3">
+            {uploadMode === 'scrape' ? (
+              <div className="space-y-3">
+                <div className="bg-blue-50 dark:bg-blue-950/30 rounded-lg p-3 text-sm text-blue-700 dark:text-blue-300">
+                  請輸入高上公職考古題頁面 URL，系統自動讀取考古題列表並支援批次匯入。
+                </div>
+                <div className="flex gap-2">
+                  <Input
+                    value={scrapeUrl}
+                    onChange={e => setScrapeUrl(e.target.value)}
+                    placeholder="https://goldensun.get.com.tw/exam/List.aspx?iPageNo=1"
+                    className="flex-1 text-xs"
+                    onKeyDown={e => e.key === 'Enter' && handleScrape()}
+                  />
+                  <Button size="sm" onClick={handleScrape} disabled={isScraping}>
+                    {isScraping ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}
+                    讀取
+                  </Button>
+                </div>
+                {scrapeInfo && (
+                  <p className="text-xs text-muted-foreground">
+                    第 {scrapeInfo.currentPage} 頁，共 {scrapeInfo.totalPages} 頁，全部 {scrapeInfo.totalItems.toLocaleString()} 筆資料
+                  </p>
+                )}
+                {scrapeItems.length > 0 && !importResults && (
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <Label>讀取到 {scrapeItems.length} 筆考古題</Label>
+                      <div className="flex gap-2">
+                        <Button size="sm" variant="outline" onClick={() => setScrapeItems(items => items.map(i => ({ ...i, selected: true })))}>全選</Button>
+                        <Button size="sm" variant="outline" onClick={() => setScrapeItems(items => items.map(i => ({ ...i, selected: false })))}>全不選</Button>
+                      </div>
+                    </div>
+                    <div className="max-h-64 overflow-y-auto border rounded-md divide-y">
+                      {scrapeItems.map((item, idx) => (
+                        <div key={idx} className="flex items-start gap-2 p-2 hover:bg-muted/50">
+                          <Checkbox
+                            checked={item.selected}
+                            onCheckedChange={checked => setScrapeItems(items => items.map((it, i) => i === idx ? { ...it, selected: !!checked } : it))}
+                            className="mt-0.5"
+                          />
+                          <div className="flex-1 min-w-0">
+                            <div className="text-xs font-medium truncate">{item.subject}</div>
+                            <div className="text-xs text-muted-foreground">{item.group} · {item.year}年</div>
+                          </div>
+                          <input
+                            className="text-xs border rounded px-1 py-0.5 w-20 bg-background"
+                            value={item.category}
+                            onChange={e => setScrapeItems(items => items.map((it, i) => i === idx ? { ...it, category: e.target.value } : it))}
+                            placeholder="科目分類"
+                          />
+                        </div>
+                      ))}
+                    </div>
+                    <p className="text-xs text-muted-foreground">已勾選 {scrapeItems.filter(i => i.selected).length} 筆</p>
+                  </div>
+                )}
+                {importResults && (
+                  <div className="max-h-40 overflow-y-auto border rounded-md divide-y">
+                    {importResults.map((r, i) => (
+                      <div key={i} className={`flex items-center gap-2 p-2 text-xs ${r.success ? 'text-green-700 dark:text-green-400' : 'text-red-600'}`}>
+                        {r.success ? <CheckCircle2 className="w-3 h-3 flex-shrink-0" /> : <AlertCircle className="w-3 h-3 flex-shrink-0" />}
+                        <span className="truncate">{r.title}</span>
+                        {r.error && <span className="text-red-500 truncate">{r.error}</span>}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="space-y-3">
               <div>
                 <Label>素材標題 *</Label>
                 <Input
@@ -571,8 +710,9 @@ function SourcesTab() {
                 </div>
               )}
             </div>
+            )}
           </div>
-          {/* 上傳進度條 */}
+          {/* 上傳進度條（上傳檔案模式） */}
           {isUploading && uploadMode === 'file' && (
             <div className="px-1 pb-1">
               <div className="flex items-center justify-between text-xs text-muted-foreground mb-1">
