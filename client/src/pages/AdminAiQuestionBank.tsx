@@ -40,6 +40,7 @@ function SourcesTab() {
     sourceType: 'lecture' as 'lecture' | 'exam',
     category: '',
     year: '',
+    examGroup: '',
     fileUrl: '',
     fileType: 'pdf' as 'pdf' | 'word',
   });
@@ -51,7 +52,16 @@ function SourcesTab() {
   const [deleteId, setDeleteId] = useState<number | null>(null);
   // 編輯素材對話框
   const [editingSource, setEditingSource] = useState<any | null>(null);
-  const [editForm, setEditForm] = useState({ title: '', sourceType: 'lecture' as 'lecture' | 'exam', category: '', year: '' });
+  const [editForm, setEditForm] = useState({ title: '', sourceType: 'lecture' as 'lecture' | 'exam', category: '', year: '', examGroup: '' });
+  // 批次上傳
+  const [showBatchDialog, setShowBatchDialog] = useState(false);
+  const [batchFiles, setBatchFiles] = useState<File[]>([]);
+  const [batchUploading, setBatchUploading] = useState(false);
+  const [batchProgress, setBatchProgress] = useState<{ current: number; total: number; fileName: string; done: boolean }>({ current: 0, total: 0, fileName: '', done: false });
+  const [batchResults, setBatchResults] = useState<Array<{ id: number; fileName: string; title: string }>>([]);
+  const [batchEditRows, setBatchEditRows] = useState<Array<{ id: number; title: string; sourceType: 'lecture' | 'exam'; category: string; year: string; examGroup: string }>>([]);
+  const [batchSaving, setBatchSaving] = useState(false);
+  const batchFileInputRef = useRef<HTMLInputElement>(null);
 
   const openEditDialog = (source: any) => {
     setEditingSource(source);
@@ -60,7 +70,72 @@ function SourcesTab() {
       sourceType: source.sourceType || 'lecture',
       category: source.category || '',
       year: source.year || '',
+      examGroup: source.examGroup || '',
     });
+  };
+
+  const handleBatchFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    setBatchFiles(files);
+  };
+
+  const handleBatchUpload = async () => {
+    if (batchFiles.length === 0) { toast.error('請選擇檔案'); return; }
+    setBatchUploading(true);
+    setBatchProgress({ current: 0, total: batchFiles.length, fileName: '', done: false });
+    setBatchResults([]);
+    try {
+      const formData = new FormData();
+      batchFiles.forEach(f => formData.append('files', f));
+      setBatchProgress(p => ({ ...p, fileName: '上傳中...' }));
+      const resp = await fetch('/api/ai-question-source/batch-upload', { method: 'POST', body: formData });
+      if (!resp.ok) { const err = await resp.json(); throw new Error(err.error || '上傳失敗'); }
+      const data = await resp.json();
+      setBatchResults(data.items || []);
+      setBatchEditRows((data.items || []).map((item: any) => ({
+        id: item.id,
+        title: item.title,
+        sourceType: 'lecture' as 'lecture' | 'exam',
+        category: '',
+        year: '',
+        examGroup: '',
+      })));
+      setBatchProgress(p => ({ ...p, current: data.count, done: true }));
+      toast.success(`成功上傳 ${data.count} 個素材，AI 正在分析欄位...`);
+      utils.aiSources.list.invalidate();
+    } catch (e: any) {
+      toast.error(e.message);
+    } finally {
+      setBatchUploading(false);
+    }
+  };
+
+  const handleBatchSave = async () => {
+    setBatchSaving(true);
+    try {
+      for (const row of batchEditRows) {
+        await updateSourceMutation.mutateAsync({
+          id: row.id,
+          title: row.title || undefined,
+          sourceType: row.sourceType,
+          category: row.category || undefined,
+          year: row.year || undefined,
+          examGroup: row.examGroup || undefined,
+        });
+      }
+      toast.success('已儲存所有素材資訊');
+      utils.aiSources.list.invalidate();
+      setShowBatchDialog(false);
+      setBatchFiles([]);
+      setBatchResults([]);
+      setBatchEditRows([]);
+      setBatchProgress({ current: 0, total: 0, fileName: '', done: false });
+      if (batchFileInputRef.current) batchFileInputRef.current.value = '';
+    } catch (e: any) {
+      toast.error(e.message);
+    } finally {
+      setBatchSaving(false);
+    }
   };
 
   const updateSourceMutation = trpc.aiSources.update.useMutation({
@@ -97,7 +172,7 @@ function SourcesTab() {
   });
 
   const resetForm = () => {
-    setUploadForm({ title: '', sourceType: 'lecture', category: '', year: '', fileUrl: '', fileType: 'pdf' });
+    setUploadForm({ title: '', sourceType: 'lecture', category: '', year: '', examGroup: '', fileUrl: '', fileType: 'pdf' });
     setSelectedFile(null);
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
@@ -138,6 +213,7 @@ function SourcesTab() {
         formData.append('sourceType', uploadForm.sourceType);
         if (uploadForm.category) formData.append('category', uploadForm.category);
         if (uploadForm.year) formData.append('year', uploadForm.year);
+        if (uploadForm.examGroup) formData.append('examGroup', uploadForm.examGroup);
 
         // 使用 XMLHttpRequest 追蹤上傳進度
         await new Promise<void>((resolve, reject) => {
@@ -194,9 +270,14 @@ function SourcesTab() {
           <h2 className="text-lg font-semibold">素材管理</h2>
           <p className="text-sm text-muted-foreground">上傳教材或考題 PDF/Word，供 AI 出題使用</p>
         </div>
-        <Button onClick={() => setShowUploadDialog(true)}>
-          <Plus className="w-4 h-4 mr-2" />新增素材
-        </Button>
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={() => setShowBatchDialog(true)}>
+            <Upload className="w-4 h-4 mr-2" />批次上傳
+          </Button>
+          <Button onClick={() => setShowUploadDialog(true)}>
+            <Plus className="w-4 h-4 mr-2" />新增素材
+          </Button>
+        </div>
       </div>
 
       {isLoading ? (
@@ -319,13 +400,23 @@ function SourcesTab() {
                   />
                 </div>
               </div>
-              <div>
-                <Label>年度（選填）</Label>
-                <Input
-                  value={uploadForm.year}
-                  onChange={e => setUploadForm(f => ({ ...f, year: e.target.value }))}
-                  placeholder="例：2024、113年、113年地方特考"
-                />
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <Label>年度（選填）</Label>
+                  <Input
+                    value={uploadForm.year}
+                    onChange={e => setUploadForm(f => ({ ...f, year: e.target.value }))}
+                    placeholder="例：2024、113年"
+                  />
+                </div>
+                <div>
+                  <Label>考試類組（選填）</Label>
+                  <Input
+                    value={uploadForm.examGroup}
+                    onChange={e => setUploadForm(f => ({ ...f, examGroup: e.target.value }))}
+                    placeholder="例：地方特考三等、高考三級"
+                  />
+                </div>
               </div>
               {uploadMode === 'file' ? (
                 <div>
@@ -445,13 +536,23 @@ function SourcesTab() {
                 />
               </div>
             </div>
-            <div>
-              <Label>年度（選填）</Label>
-              <Input
-                value={editForm.year}
-                onChange={e => setEditForm(f => ({ ...f, year: e.target.value }))}
-                placeholder="例：2024、113年、113年地方特考"
-              />
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <Label>年度（選填）</Label>
+                <Input
+                  value={editForm.year}
+                  onChange={e => setEditForm(f => ({ ...f, year: e.target.value }))}
+                  placeholder="例：2024、113年"
+                />
+              </div>
+              <div>
+                <Label>考試類組（選填）</Label>
+                <Input
+                  value={editForm.examGroup}
+                  onChange={e => setEditForm(f => ({ ...f, examGroup: e.target.value }))}
+                  placeholder="例：地方特考三等"
+                />
+              </div>
             </div>
           </div>
           <DialogFooter>
@@ -463,12 +564,132 @@ function SourcesTab() {
                 sourceType: editForm.sourceType,
                 category: editForm.category || undefined,
                 year: editForm.year || undefined,
+                examGroup: editForm.examGroup || undefined,
               })}
               disabled={updateSourceMutation.isPending || !editForm.title}
             >
               {updateSourceMutation.isPending ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />儲存中...</> : '儲存變更'}
             </Button>
           </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 批次上傳對話框 */}
+      <Dialog open={showBatchDialog} onOpenChange={(open) => { if (!open && !batchUploading) { setShowBatchDialog(false); if (!batchProgress.done) { setBatchFiles([]); setBatchResults([]); setBatchEditRows([]); setBatchProgress({ current: 0, total: 0, fileName: '', done: false }); if (batchFileInputRef.current) batchFileInputRef.current.value = ''; } } }}>
+        <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>批次上傳素材</DialogTitle>
+          </DialogHeader>
+          {!batchProgress.done ? (
+            <div className="space-y-4">
+              <p className="text-sm text-muted-foreground">一次選擇多個 PDF 或 Word 檔案，上傳完成後可一次編輯所有素材資訊</p>
+              <div>
+                <Label>選擇檔案（支援多選）</Label>
+                <input
+                  ref={batchFileInputRef}
+                  type="file"
+                  accept=".pdf,.doc,.docx"
+                  multiple
+                  onChange={handleBatchFileSelect}
+                  className="mt-1 block w-full text-sm text-muted-foreground file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-medium file:bg-primary file:text-primary-foreground hover:file:bg-primary/90 cursor-pointer"
+                />
+                {batchFiles.length > 0 && (
+                  <p className="text-xs text-muted-foreground mt-1">已選擇 {batchFiles.length} 個檔案：{batchFiles.map(f => f.name).join('、')}</p>
+                )}
+              </div>
+              {batchUploading && (
+                <div className="space-y-2">
+                  <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>上傳中，請勿關閉此視窗...</span>
+                  </div>
+                  <div className="w-full bg-muted rounded-full h-2 overflow-hidden">
+                    <div className="bg-primary h-2 rounded-full animate-pulse" style={{ width: '60%' }} />
+                  </div>
+                </div>
+              )}
+              <DialogFooter>
+                <Button variant="outline" onClick={() => { setShowBatchDialog(false); setBatchFiles([]); if (batchFileInputRef.current) batchFileInputRef.current.value = ''; }} disabled={batchUploading}>取消</Button>
+                <Button onClick={handleBatchUpload} disabled={batchUploading || batchFiles.length === 0}>
+                  {batchUploading ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />上傳中...</> : `上傳 ${batchFiles.length} 個檔案`}
+                </Button>
+              </DialogFooter>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              <div className="flex items-center gap-2 text-sm text-green-600">
+                <CheckCircle2 className="w-4 h-4" />
+                <span>成功上傳 {batchProgress.current} 個素材，請確認或修改以下資訊後儲存</span>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm border-collapse">
+                  <thead>
+                    <tr className="border-b">
+                      <th className="text-left py-2 pr-3 font-medium">檔案名稱</th>
+                      <th className="text-left py-2 pr-3 font-medium">素材標題</th>
+                      <th className="text-left py-2 pr-3 font-medium">類型</th>
+                      <th className="text-left py-2 pr-3 font-medium">科目分類</th>
+                      <th className="text-left py-2 pr-3 font-medium">年度</th>
+                      <th className="text-left py-2 font-medium">考試類組</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {batchEditRows.map((row, idx) => (
+                      <tr key={row.id} className="border-b last:border-0">
+                        <td className="py-2 pr-3 text-xs text-muted-foreground max-w-[120px] truncate">{batchResults[idx]?.fileName || '-'}</td>
+                        <td className="py-2 pr-3">
+                          <Input
+                            value={row.title}
+                            onChange={e => setBatchEditRows(rows => rows.map((r, i) => i === idx ? { ...r, title: e.target.value } : r))}
+                            className="h-7 text-xs min-w-[120px]"
+                          />
+                        </td>
+                        <td className="py-2 pr-3">
+                          <Select value={row.sourceType} onValueChange={(v: any) => setBatchEditRows(rows => rows.map((r, i) => i === idx ? { ...r, sourceType: v } : r))}>
+                            <SelectTrigger className="h-7 text-xs w-[90px]"><SelectValue /></SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="lecture">教材</SelectItem>
+                              <SelectItem value="exam">考題</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </td>
+                        <td className="py-2 pr-3">
+                          <Input
+                            value={row.category}
+                            onChange={e => setBatchEditRows(rows => rows.map((r, i) => i === idx ? { ...r, category: e.target.value } : r))}
+                            placeholder="民法、會計"
+                            className="h-7 text-xs w-[80px]"
+                          />
+                        </td>
+                        <td className="py-2 pr-3">
+                          <Input
+                            value={row.year}
+                            onChange={e => setBatchEditRows(rows => rows.map((r, i) => i === idx ? { ...r, year: e.target.value } : r))}
+                            placeholder="113年"
+                            className="h-7 text-xs w-[70px]"
+                          />
+                        </td>
+                        <td className="py-2">
+                          <Input
+                            value={row.examGroup}
+                            onChange={e => setBatchEditRows(rows => rows.map((r, i) => i === idx ? { ...r, examGroup: e.target.value } : r))}
+                            placeholder="地方特考"
+                            className="h-7 text-xs w-[90px]"
+                          />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <DialogFooter>
+                <Button variant="outline" onClick={() => { setShowBatchDialog(false); setBatchFiles([]); setBatchResults([]); setBatchEditRows([]); setBatchProgress({ current: 0, total: 0, fileName: '', done: false }); if (batchFileInputRef.current) batchFileInputRef.current.value = ''; }} disabled={batchSaving}>稍後編輯</Button>
+                <Button onClick={handleBatchSave} disabled={batchSaving}>
+                  {batchSaving ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />儲存中...</> : '儲存所有素材資訊'}
+                </Button>
+              </DialogFooter>
+            </div>
+          )}
         </DialogContent>
       </Dialog>
     </div>

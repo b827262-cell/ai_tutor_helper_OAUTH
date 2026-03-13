@@ -2123,6 +2123,7 @@ export const aiQuestionSources = mysqlTable("ai_question_sources", {
   category: varchar("category", { length: 100 }),             // 科目分類（沿用知識庫分類）
   customCategory: varchar("custom_category", { length: 100 }), // 自訂分類
   year: varchar("year", { length: 20 }),                        // 年度（如：2024、113年）
+  examGroup: varchar("exam_group", { length: 100 }),            // 考試類組（如：地方特考三等、高考三級、普考）
   fileUrl: varchar("file_url", { length: 1000 }),             // S3 檔案 URL
   fileKey: varchar("file_key", { length: 500 }),              // S3 檔案 key
   fileName: varchar("file_name", { length: 255 }),            // 原始檔名

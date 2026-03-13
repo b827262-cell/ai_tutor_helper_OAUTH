@@ -100,6 +100,7 @@ export const aiSourcesRouter = router({
       category: z.string().optional(),
       customCategory: z.string().optional(),
       year: z.string().max(20).optional().nullable(),
+      examGroup: z.string().max(100).optional().nullable(),
     }))
     .mutation(async ({ input }) => {
       const db = await getDb();
@@ -110,6 +111,7 @@ export const aiSourcesRouter = router({
       if (input.category !== undefined) updateData.category = input.category;
       if (input.customCategory !== undefined) updateData.customCategory = input.customCategory;
       if (input.year !== undefined) updateData.year = input.year;
+      if (input.examGroup !== undefined) updateData.examGroup = input.examGroup;
       await db.update(aiQuestionSources).set(updateData).where(eq(aiQuestionSources.id, input.id));
       return { success: true };
     }),

@@ -201,6 +201,7 @@ async function startServer() {
           category: body.category || null,
           customCategory: body.customCategory || null,
           year: body.year || null,
+          examGroup: body.examGroup || null,
           fileUrl: null,
           fileKey: null,
           fileName: fixedFilename,
@@ -214,6 +215,120 @@ async function startServer() {
         // 背景處理：上傳到 S3 並解析文字
         uploadAndProcessFile(req.file.buffer, fixedFilename, req.file.mimetype, sourceId).catch(console.error);
         res.json({ id: sourceId, success: true });
+      } catch (e: any) {
+        res.status(500).json({ error: e.message });
+      }
+    });
+  });
+
+  // 批次上傳素材 API
+  app.post('/api/ai-question-source/batch-upload', async (req, res) => {
+    const ctx = await createContext({ req, res, info: {} as any });
+    if (!ctx.user || ctx.user.role !== 'admin') {
+      res.status(401).json({ error: '未授權' });
+      return;
+    }
+    questionSourceUpload.array('files', 20)(req, res, async (err) => {
+      if (err) {
+        res.status(400).json({ error: err.message });
+        return;
+      }
+      const files = req.files as Express.Multer.File[];
+      if (!files || files.length === 0) {
+        res.status(400).json({ error: '未收到檔案' });
+        return;
+      }
+      try {
+        const { getDb } = await import('../db');
+        const { aiQuestionSources } = await import('../../drizzle/schema');
+        const db = await getDb();
+        if (!db) throw new Error('資料庫連線失敗');
+        const results: Array<{ id: number; fileName: string; title: string }> = [];
+        for (const file of files) {
+          const fixedFilename = fixMulterFilename(file.originalname);
+          const fileType = file.mimetype === 'application/pdf' ? 'pdf' : 'word';
+          // 從檔名嘗試提取基本資訊
+          const baseName = fixedFilename.replace(/\.(pdf|doc|docx)$/i, '');
+          const result = await db.insert(aiQuestionSources).values({
+            title: baseName,
+            sourceType: 'lecture',
+            category: null,
+            customCategory: null,
+            year: null,
+            examGroup: null,
+            fileUrl: null,
+            fileKey: null,
+            fileName: fixedFilename,
+            fileType,
+            extractedText: null,
+            chapters: null,
+            status: 'processing',
+            uploadedBy: ctx.user!.id,
+          });
+          const sourceId = (result[0] as any).insertId;
+          // 背景處理：上傳到 S3 並解析文字，完成後用 AI 分析欄位
+          uploadAndProcessFile(file.buffer, fixedFilename, file.mimetype, sourceId)
+            .then(async () => {
+              // 解析完成後，用 AI 自動分析欄位
+              try {
+                const { invokeLLM } = await import('../_core/llm');
+                const [src] = await db.select().from(aiQuestionSources)
+                  .where((await import('drizzle-orm')).eq(aiQuestionSources.id, sourceId)).limit(1);
+                if (!src || !src.extractedText) return;
+                const preview = src.extractedText.slice(0, 2000);
+                const aiResp = await invokeLLM({
+                  messages: [
+                    { role: 'system', content: '你是一個專業的文件分析助手，專門分析台灣公務員考試相關文件。' },
+                    { role: 'user', content: `請分析以下文件內容，回傳 JSON 格式：
+檔名：${fixedFilename}
+內容預覽：${preview}
+
+請回傳以下 JSON（只回傳 JSON，不要其他文字）：
+{
+  "title": "建議的檔案標題（繁體中文，簡潔清楚）",
+  "sourceType": "lecture 或 exam（lecture=教材/講義/書本，exam=考古題/考題）",
+  "category": "科目分類（如：民法、行政法、法學英文等，若不明確則留空）",
+  "year": "年度（如：113年、2024，若不明確則留空）",
+  "examGroup": "考試類組（如：地方特考三等、高考三級、普考、司法特考、地方特考四等，若不明確則留空）"
+}` }
+                  ],
+                  response_format: {
+                    type: 'json_schema',
+                    json_schema: {
+                      name: 'source_meta',
+                      strict: true,
+                      schema: {
+                        type: 'object',
+                        properties: {
+                          title: { type: 'string' },
+                          sourceType: { type: 'string' },
+                          category: { type: 'string' },
+                          year: { type: 'string' },
+                          examGroup: { type: 'string' },
+                        },
+                        required: ['title', 'sourceType', 'category', 'year', 'examGroup'],
+                        additionalProperties: false,
+                      },
+                    },
+                  },
+                });
+                const meta = JSON.parse(aiResp.choices[0].message.content as string);
+                await db.update(aiQuestionSources).set({
+                  title: meta.title || baseName,
+                  sourceType: (meta.sourceType === 'exam' ? 'exam' : 'lecture') as 'lecture' | 'exam',
+                  category: meta.category || null,
+                  year: meta.year || null,
+                  examGroup: meta.examGroup || null,
+                }).where((await import('drizzle-orm')).eq(aiQuestionSources.id, sourceId));
+                console.log(`[BatchUpload] AI 分析完成 sourceId=${sourceId}: ${meta.title}`);
+              } catch (aiErr) {
+                console.warn(`[BatchUpload] AI 分析失敗 sourceId=${sourceId}:`, aiErr);
+              }
+            })
+            .catch(console.error);
+          results.push({ id: sourceId, fileName: fixedFilename, title: baseName });
+        }
+        res.json({ success: true, count: results.length, items: results });
       } catch (e: any) {
         res.status(500).json({ error: e.message });
       }
