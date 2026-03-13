@@ -202,6 +202,7 @@ async function startServer() {
           customCategory: body.customCategory || null,
           year: body.year || null,
           examGroup: body.examGroup || null,
+          teacherName: body.teacherName || null,
           fileUrl: null,
           fileKey: null,
           fileName: fixedFilename,
@@ -289,7 +290,8 @@ async function startServer() {
   "sourceType": "lecture 或 exam（lecture=教材/講義/書本，exam=考古題/考題）",
   "category": "科目分類（如：民法、行政法、法學英文等，若不明確則留空）",
   "year": "年度（如：113年、2024，若不明確則留空）",
-  "examGroup": "考試類組（如：地方特考三等、高考三級、普考、司法特考、地方特考四等，若不明確則留空）"
+  "examGroup": "考試類組（如：地方特考三等、高考三級、普考、司法特考、地方特考四等，若不明確則留空）",
+  "teacherName": "老師名稱（若文件中有提及授課老師或作者名稱則填入，否則留空）"
 }` }
                   ],
                   response_format: {
@@ -305,8 +307,9 @@ async function startServer() {
                           category: { type: 'string' },
                           year: { type: 'string' },
                           examGroup: { type: 'string' },
+                          teacherName: { type: 'string' },
                         },
-                        required: ['title', 'sourceType', 'category', 'year', 'examGroup'],
+                        required: ['title', 'sourceType', 'category', 'year', 'examGroup', 'teacherName'],
                         additionalProperties: false,
                       },
                     },
@@ -319,6 +322,7 @@ async function startServer() {
                   category: meta.category || null,
                   year: meta.year || null,
                   examGroup: meta.examGroup || null,
+                  teacherName: meta.teacherName || null,
                 }).where((await import('drizzle-orm')).eq(aiQuestionSources.id, sourceId));
                 console.log(`[BatchUpload] AI 分析完成 sourceId=${sourceId}: ${meta.title}`);
               } catch (aiErr) {

@@ -41,6 +41,7 @@ function SourcesTab() {
     category: '',
     year: '',
     examGroup: '',
+    teacherName: '',
     fileUrl: '',
     fileType: 'pdf' as 'pdf' | 'word',
   });
@@ -52,14 +53,14 @@ function SourcesTab() {
   const [deleteId, setDeleteId] = useState<number | null>(null);
   // 編輯素材對話框
   const [editingSource, setEditingSource] = useState<any | null>(null);
-  const [editForm, setEditForm] = useState({ title: '', sourceType: 'lecture' as 'lecture' | 'exam', category: '', year: '', examGroup: '' });
+  const [editForm, setEditForm] = useState({ title: '', sourceType: 'lecture' as 'lecture' | 'exam', category: '', year: '', examGroup: '', teacherName: '' });
   // 批次上傳
   const [showBatchDialog, setShowBatchDialog] = useState(false);
   const [batchFiles, setBatchFiles] = useState<File[]>([]);
   const [batchUploading, setBatchUploading] = useState(false);
   const [batchProgress, setBatchProgress] = useState<{ current: number; total: number; fileName: string; done: boolean }>({ current: 0, total: 0, fileName: '', done: false });
   const [batchResults, setBatchResults] = useState<Array<{ id: number; fileName: string; title: string }>>([]);
-  const [batchEditRows, setBatchEditRows] = useState<Array<{ id: number; title: string; sourceType: 'lecture' | 'exam'; category: string; year: string; examGroup: string }>>([]);
+  const [batchEditRows, setBatchEditRows] = useState<Array<{ id: number; title: string; sourceType: 'lecture' | 'exam'; category: string; year: string; examGroup: string; teacherName: string }>>([]);
   const [batchSaving, setBatchSaving] = useState(false);
   const batchFileInputRef = useRef<HTMLInputElement>(null);
 
@@ -71,6 +72,7 @@ function SourcesTab() {
       category: source.category || '',
       year: source.year || '',
       examGroup: source.examGroup || '',
+      teacherName: source.teacherName || '',
     });
   };
 
@@ -99,6 +101,7 @@ function SourcesTab() {
         category: '',
         year: '',
         examGroup: '',
+        teacherName: '',
       })));
       setBatchProgress(p => ({ ...p, current: data.count, done: true }));
       toast.success(`成功上傳 ${data.count} 個素材，AI 正在分析欄位...`);
@@ -121,6 +124,7 @@ function SourcesTab() {
           category: row.category || undefined,
           year: row.year || undefined,
           examGroup: row.examGroup || undefined,
+          teacherName: row.teacherName || undefined,
         });
       }
       toast.success('已儲存所有素材資訊');
@@ -172,7 +176,7 @@ function SourcesTab() {
   });
 
   const resetForm = () => {
-    setUploadForm({ title: '', sourceType: 'lecture', category: '', year: '', examGroup: '', fileUrl: '', fileType: 'pdf' });
+    setUploadForm({ title: '', sourceType: 'lecture', category: '', year: '', examGroup: '', teacherName: '', fileUrl: '', fileType: 'pdf' });
     setSelectedFile(null);
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
@@ -214,6 +218,7 @@ function SourcesTab() {
         if (uploadForm.category) formData.append('category', uploadForm.category);
         if (uploadForm.year) formData.append('year', uploadForm.year);
         if (uploadForm.examGroup) formData.append('examGroup', uploadForm.examGroup);
+        if (uploadForm.teacherName) formData.append('teacherName', uploadForm.teacherName);
 
         // 使用 XMLHttpRequest 追蹤上傳進度
         await new Promise<void>((resolve, reject) => {
@@ -311,6 +316,8 @@ function SourcesTab() {
                     <Badge variant="outline">{source.fileType.toUpperCase()}</Badge>
                     {source.category && <Badge variant="secondary">{source.category}</Badge>}
                     {source.year && <Badge variant="outline" className="border-orange-300 text-orange-700 bg-orange-50">{source.year}</Badge>}
+                    {source.examGroup && <Badge variant="outline" className="border-blue-300 text-blue-700 bg-blue-50">{source.examGroup}</Badge>}
+                    {source.teacherName && <Badge variant="outline" className="border-purple-300 text-purple-700 bg-purple-50">👤 {source.teacherName}</Badge>}
                   </div>
                   {/* 解析進度動畫 */}
                   {source.status === 'processing' && (
@@ -417,6 +424,14 @@ function SourcesTab() {
                     placeholder="例：地方特考三等、高考三級"
                   />
                 </div>
+              </div>
+              <div>
+                <Label>老師名稱（選填）</Label>
+                <Input
+                  value={uploadForm.teacherName}
+                  onChange={e => setUploadForm(f => ({ ...f, teacherName: e.target.value }))}
+                  placeholder="例：王大明老師"
+                />
               </div>
               {uploadMode === 'file' ? (
                 <div>
@@ -554,6 +569,14 @@ function SourcesTab() {
                 />
               </div>
             </div>
+            <div>
+              <Label>老師名稱（選填）</Label>
+              <Input
+                value={editForm.teacherName}
+                onChange={e => setEditForm(f => ({ ...f, teacherName: e.target.value }))}
+                placeholder="例：王大明老師"
+              />
+            </div>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setEditingSource(null)}>取消</Button>
@@ -565,6 +588,7 @@ function SourcesTab() {
                 category: editForm.category || undefined,
                 year: editForm.year || undefined,
                 examGroup: editForm.examGroup || undefined,
+                teacherName: editForm.teacherName || undefined,
               })}
               disabled={updateSourceMutation.isPending || !editForm.title}
             >
@@ -630,7 +654,8 @@ function SourcesTab() {
                       <th className="text-left py-2 pr-3 font-medium">類型</th>
                       <th className="text-left py-2 pr-3 font-medium">科目分類</th>
                       <th className="text-left py-2 pr-3 font-medium">年度</th>
-                      <th className="text-left py-2 font-medium">考試類組</th>
+                      <th className="text-left py-2 pr-3 font-medium">考試類組</th>
+                      <th className="text-left py-2 font-medium">老師名稱</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -669,12 +694,20 @@ function SourcesTab() {
                             className="h-7 text-xs w-[70px]"
                           />
                         </td>
-                        <td className="py-2">
+                        <td className="py-2 pr-3">
                           <Input
                             value={row.examGroup}
                             onChange={e => setBatchEditRows(rows => rows.map((r, i) => i === idx ? { ...r, examGroup: e.target.value } : r))}
                             placeholder="地方特考"
                             className="h-7 text-xs w-[90px]"
+                          />
+                        </td>
+                        <td className="py-2">
+                          <Input
+                            value={row.teacherName}
+                            onChange={e => setBatchEditRows(rows => rows.map((r, i) => i === idx ? { ...r, teacherName: e.target.value } : r))}
+                            placeholder="老師名"
+                            className="h-7 text-xs w-[80px]"
                           />
                         </td>
                       </tr>
@@ -718,15 +751,21 @@ function CreateExamTab({ onCreated }: { onCreated?: (examId: number) => void }) 
   const [sourceSearch, setSourceSearch] = useState('');
   const [sourceCategoryFilter, setSourceCategoryFilter] = useState<string>('all');
   const [sourceYearFilter, setSourceYearFilter] = useState<string>('all');
-  // 取得所有類科和年度
+  const [sourceExamGroupFilter, setSourceExamGroupFilter] = useState<string>('all');
+  const [sourceTeacherFilter, setSourceTeacherFilter] = useState<string>('all');
+  // 取得所有類科、年度、考試類組、老師
   const allCategories = Array.from(new Set(readySources.map((s: any) => s.category).filter(Boolean))) as string[];
   const allYears = Array.from(new Set(readySources.map((s: any) => s.year).filter(Boolean))).sort((a: any, b: any) => b.localeCompare(a)) as string[];
+  const allExamGroups = Array.from(new Set(readySources.map((s: any) => s.examGroup).filter(Boolean))) as string[];
+  const allTeachers = Array.from(new Set(readySources.map((s: any) => s.teacherName).filter(Boolean))) as string[];
   // 篩選後的素材
   const filteredSources = readySources.filter((s: any) => {
     const matchSearch = !sourceSearch || s.title.toLowerCase().includes(sourceSearch.toLowerCase()) || (s.category && s.category.toLowerCase().includes(sourceSearch.toLowerCase())) || (s.year && s.year.toLowerCase().includes(sourceSearch.toLowerCase()));
     const matchCategory = sourceCategoryFilter === 'all' || s.category === sourceCategoryFilter;
     const matchYear = sourceYearFilter === 'all' || s.year === sourceYearFilter;
-    return matchSearch && matchCategory && matchYear;
+    const matchExamGroup = sourceExamGroupFilter === 'all' || s.examGroup === sourceExamGroupFilter;
+    const matchTeacher = sourceTeacherFilter === 'all' || s.teacherName === sourceTeacherFilter;
+    return matchSearch && matchCategory && matchYear && matchExamGroup && matchTeacher;
   });
   // 全選/取消當前篩選結果
   const toggleAllFiltered = () => {
@@ -920,6 +959,50 @@ function CreateExamTab({ onCreated }: { onCreated?: (examId: number) => void }) 
                     ))}
                   </div>
                 )}
+                {allExamGroups.length > 0 && (
+                  <div className="flex flex-wrap gap-1">
+                    <span className="text-xs text-muted-foreground self-center mr-1">類組:</span>
+                    <button
+                      type="button"
+                      onClick={() => setSourceExamGroupFilter('all')}
+                      className={`px-2 py-0.5 rounded text-xs font-medium transition-colors ${
+                        sourceExamGroupFilter === 'all' ? 'bg-blue-500 text-white' : 'bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200'
+                      }`}
+                    >全部</button>
+                    {allExamGroups.map(eg => (
+                      <button
+                        key={eg}
+                        type="button"
+                        onClick={() => setSourceExamGroupFilter(sourceExamGroupFilter === eg ? 'all' : eg)}
+                        className={`px-2 py-0.5 rounded text-xs font-medium transition-colors ${
+                          sourceExamGroupFilter === eg ? 'bg-blue-500 text-white' : 'bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200'
+                        }`}
+                      >{eg}</button>
+                    ))}
+                  </div>
+                )}
+                {allTeachers.length > 0 && (
+                  <div className="flex flex-wrap gap-1">
+                    <span className="text-xs text-muted-foreground self-center mr-1">老師:</span>
+                    <button
+                      type="button"
+                      onClick={() => setSourceTeacherFilter('all')}
+                      className={`px-2 py-0.5 rounded text-xs font-medium transition-colors ${
+                        sourceTeacherFilter === 'all' ? 'bg-purple-500 text-white' : 'bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200'
+                      }`}
+                    >全部</button>
+                    {allTeachers.map(t => (
+                      <button
+                        key={t}
+                        type="button"
+                        onClick={() => setSourceTeacherFilter(sourceTeacherFilter === t ? 'all' : t)}
+                        className={`px-2 py-0.5 rounded text-xs font-medium transition-colors ${
+                          sourceTeacherFilter === t ? 'bg-purple-500 text-white' : 'bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200'
+                        }`}
+                      >👤 {t}</button>
+                    ))}
+                  </div>
+                )}
               </div>
               {/* 素材列表 */}
               <div className="max-h-52 overflow-y-auto">
@@ -953,6 +1036,8 @@ function CreateExamTab({ onCreated }: { onCreated?: (examId: number) => void }) 
                             {s.sourceType === 'lecture' ? '教材' : '考題'} · {s.fileType.toUpperCase()}
                             {s.category && ` · ${s.category}`}
                             {s.year && <span className="ml-1 text-orange-600">[{s.year}]</span>}
+                            {s.examGroup && <span className="ml-1 text-blue-600">[{s.examGroup}]</span>}
+                            {s.teacherName && <span className="ml-1 text-purple-600">👤{s.teacherName}</span>}
                           </span>
                         </div>
                       </label>
@@ -1013,6 +1098,7 @@ function ExamsTab({ highlightId }: { highlightId?: number | null }) {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'generating' | 'ready' | 'published' | 'archived'>('all');
   const [publicFilter, setPublicFilter] = useState<'all' | 'public' | 'private'>('all');
+  const [questionTypeFilter, setQuestionTypeFilter] = useState<'all' | 'multiple_choice' | 'essay'>('all');
   const [page, setPage] = useState(1);
   const PAGE_SIZE = 20;
   // 批次選取
@@ -1208,6 +1294,14 @@ function ExamsTab({ highlightId }: { highlightId?: number | null }) {
             <SelectItem value="all">全部</SelectItem>
             <SelectItem value="public">已公開</SelectItem>
             <SelectItem value="private">未公開</SelectItem>
+          </SelectContent>
+        </Select>
+        <Select value={questionTypeFilter} onValueChange={(v: any) => { setQuestionTypeFilter(v); setPage(1); }}>
+          <SelectTrigger className="w-32"><SelectValue placeholder="題型" /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">全部題型</SelectItem>
+            <SelectItem value="multiple_choice">選擇題</SelectItem>
+            <SelectItem value="essay">申論題</SelectItem>
           </SelectContent>
         </Select>
       </div>
