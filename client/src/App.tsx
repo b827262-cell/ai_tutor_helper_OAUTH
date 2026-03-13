@@ -255,26 +255,14 @@ function StudentAccessGuard({ children }: { children: React.ReactNode }) {
 function AppContent() {
   const [location] = useLocation();
   const { user, loading } = useAuth();
-  // 首次登入彈窗狀態：isFirstLogin === 1 且已載入完成時顯示
-  const [showWelcomeModal, setShowWelcomeModal] = useState(false);
-
-  useEffect(() => {
-    if (!loading && user && (user as any).isFirstLogin === 1) {
-      // 延遲 800ms 讓頁面先渲染完成再彈出
-      const timer = setTimeout(() => setShowWelcomeModal(true), 800);
-      return () => clearTimeout(timer);
-    }
-  }, [loading, user]);
+  // 首次登入彈窗已停用，直接進入首頁
+  const [showWelcomeModal] = useState(false);
 
   // Chat 頁面自帶整合導覽列，隱藏全站 Navbar
   const isChatPage = location === '/chat' || location.startsWith('/chat/');
   return (
     <StudentAccessGuard>
-      {/* 首次登入扣點規則說明彈窗 */}
-      <CreditRulesWelcomeModal
-        open={showWelcomeModal}
-        onClose={() => setShowWelcomeModal(false)}
-      />
+      {/* 首次登入扣點規則說明彈窗（已停用） */}
       {/* 全域金幣飛走動畫，Portal 到 body，不受頁面切換影響 */}
       <CoinAnimation />
       {isChatPage ? (
