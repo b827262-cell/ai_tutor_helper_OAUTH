@@ -24,31 +24,20 @@ import {
   RotateCcw, History, Trophy, Flag, RefreshCw
 } from "lucide-react";
 
-type PracticeView = 'list' | 'setup' | 'practice' | 'essay_practice' | 'result' | 'history';
+type PracticeView = 'type_select' | 'mc_list' | 'essay_list' | 'setup' | 'practice' | 'essay_practice' | 'result' | 'history';
 
-// ==================== 題庫列表 ====================
-function ExamList({
-  onSelect,
+// ==================== 題型入口選擇 ====================
+function TypeSelectPage({
+  onSelectMC,
   onSelectEssay,
   onHistory,
   essayEnabled,
 }: {
-  onSelect: (exam: any) => void;
-  onSelectEssay: (exam: any) => void;
+  onSelectMC: () => void;
+  onSelectEssay: () => void;
   onHistory: () => void;
   essayEnabled: boolean;
 }) {
-  const [categoryFilter, setCategoryFilter] = useState('');
-  const { data: exams = [], isLoading } = trpc.aiStudent.listPublished.useQuery(
-    categoryFilter ? { category: categoryFilter } : undefined
-  );
-
-  const categories = [...new Set(exams.map((e: any) => e.category).filter(Boolean))];
-  const difficultyLabel = (d: string) => ({ easy: '簡單', medium: '中等', hard: '困難', mixed: '混合' }[d] || d);
-  const difficultyColor = (d: string) => ({
-    easy: 'text-green-600', medium: 'text-amber-600', hard: 'text-red-600', mixed: 'text-blue-600'
-  }[d] || '');
-
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
@@ -57,17 +46,114 @@ function ExamList({
             <Brain className="w-5 h-5 text-primary" />
             智能題庫練習
           </h2>
-          <p className="text-sm text-muted-foreground mt-0.5">選擇題庫開始練習，AI 出題，即時批改</p>
+          <p className="text-sm text-muted-foreground mt-0.5">AI 出題，即時批改，選擇題型開始練習</p>
         </div>
         <Button variant="outline" size="sm" onClick={onHistory}>
           <History className="w-4 h-4 mr-2" />練習記錄
         </Button>
       </div>
 
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-6">
+        {/* 選擇題區塊 */}
+        <Card
+          className="cursor-pointer hover:shadow-lg transition-all hover:border-primary/60 border-2 group"
+          onClick={onSelectMC}
+        >
+          <CardContent className="flex flex-col items-center justify-center py-12 gap-4">
+            <div className="w-16 h-16 rounded-full bg-blue-100 flex items-center justify-center group-hover:bg-blue-200 transition-colors">
+              <CheckCircle2 className="w-8 h-8 text-blue-600" />
+            </div>
+            <div className="text-center">
+              <h3 className="text-xl font-bold text-blue-700">選擇題</h3>
+              <p className="text-sm text-muted-foreground mt-1">多項選擇，即時對答和解析</p>
+            </div>
+            <Badge className="bg-blue-600 text-white">點擊進入</Badge>
+          </CardContent>
+        </Card>
+
+        {/* 申論題區塊 */}
+        {essayEnabled ? (
+          <Card
+            className="cursor-pointer hover:shadow-lg transition-all hover:border-orange-400/60 border-2 group"
+            onClick={onSelectEssay}
+          >
+            <CardContent className="flex flex-col items-center justify-center py-12 gap-4">
+              <div className="w-16 h-16 rounded-full bg-orange-100 flex items-center justify-center group-hover:bg-orange-200 transition-colors">
+                <BookOpen className="w-8 h-8 text-orange-600" />
+              </div>
+              <div className="text-center">
+                <h3 className="text-xl font-bold text-orange-700">申論題</h3>
+                <p className="text-sm text-muted-foreground mt-1">開放式作答，AI 即時批改評分</p>
+              </div>
+              <Badge className="bg-orange-500 text-white">點擊進入</Badge>
+            </CardContent>
+          </Card>
+        ) : (
+          <Card className="border-2 border-dashed opacity-50">
+            <CardContent className="flex flex-col items-center justify-center py-12 gap-4">
+              <div className="w-16 h-16 rounded-full bg-muted flex items-center justify-center">
+                <BookOpen className="w-8 h-8 text-muted-foreground" />
+              </div>
+              <div className="text-center">
+                <h3 className="text-xl font-bold text-muted-foreground">申論題</h3>
+                <p className="text-sm text-muted-foreground mt-1">功能尚未開放</p>
+              </div>
+              <Badge variant="outline">尚未開放</Badge>
+            </CardContent>
+          </Card>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ==================== 選擇題列表 ====================
+function ExamList({
+  onSelect,
+  onBack,
+}: {
+  onSelect: (exam: any) => void;
+  onBack: () => void;
+}) {
+  const [categoryFilter, setCategoryFilter] = useState('');
+  const { data: exams = [], isLoading } = trpc.aiStudent.listPublished.useQuery(
+    categoryFilter ? { category: categoryFilter } : undefined
+  );
+
+  // 只顯示選擇題題庫
+  const mcExams = exams.filter((e: any) => {
+    const qt: string[] = Array.isArray(e.questionTypes) ? e.questionTypes :
+      (typeof e.questionTypes === 'string' ? JSON.parse(e.questionTypes || '[]') : ['multiple_choice']);
+    return qt.includes('multiple_choice') || qt.length === 0;
+  });
+
+  const categories = [...new Set(mcExams.map((e: any) => e.category).filter(Boolean))];
+  const filteredExams = categoryFilter ? mcExams.filter((e: any) => e.category === categoryFilter) : mcExams;
+  const difficultyLabel = (d: string) => ({ easy: '簡單', medium: '中等', hard: '困難', mixed: '混合' }[d] || d);
+  const difficultyColor = (d: string) => ({
+    easy: 'text-green-600', medium: 'text-amber-600', hard: 'text-red-600', mixed: 'text-blue-600'
+  }[d] || '');
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <Button variant="ghost" size="sm" onClick={onBack} className="-ml-2">
+            <ArrowLeft className="w-4 h-4 mr-1" />返回
+          </Button>
+          <div>
+            <h2 className="text-xl font-bold flex items-center gap-2">
+              <CheckCircle2 className="w-5 h-5 text-blue-600" />
+              <span className="text-blue-700">選擇題題庫</span>
+            </h2>
+          </div>
+        </div>
+      </div>
+
       {categories.length > 0 && (
         <div className="flex gap-2 flex-wrap">
           <Button variant={categoryFilter === '' ? 'default' : 'outline'} size="sm" onClick={() => setCategoryFilter('')}>全部</Button>
-          {categories.map(cat => (
+          {categories.map((cat: string) => (
             <Button key={cat} variant={categoryFilter === cat ? 'default' : 'outline'} size="sm" onClick={() => setCategoryFilter(cat)}>{cat}</Button>
           ))}
         </div>
@@ -75,67 +161,130 @@ function ExamList({
 
       {isLoading ? (
         <div className="flex justify-center py-12"><Loader2 className="w-6 h-6 animate-spin" /></div>
-      ) : exams.length === 0 ? (
+      ) : filteredExams.length === 0 ? (
         <Card>
           <CardContent className="flex flex-col items-center justify-center py-16 text-muted-foreground">
             <BookOpen className="w-12 h-12 mb-3 opacity-30" />
-            <p className="font-medium">目前沒有可練習的題庫</p>
+            <p className="font-medium">目前沒有可練習的選擇題題庫</p>
             <p className="text-sm mt-1">請等待管理員發布題庫</p>
           </CardContent>
         </Card>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {exams.map((exam: any) => {
-            const qTypes: string[] = Array.isArray(exam.questionTypes) ? exam.questionTypes : ['multiple_choice'];
-            const hasMC = qTypes.includes('multiple_choice');
-            const hasEssay = qTypes.includes('essay') && exam.essayIsPublic;
-            return (
-              <Card key={exam.id} className="hover:shadow-md transition-all hover:border-primary/50">
-                <CardHeader className="pb-2">
-                  <div className="flex items-start justify-between gap-2">
-                    <CardTitle className="text-base leading-snug">{exam.title}</CardTitle>
-                    <div className="flex flex-col items-end gap-1">
-                      {hasMC && exam.pointCost > 0 && (
-                        <Badge variant="secondary" className="flex-shrink-0 text-amber-700 bg-amber-50">{exam.pointCost} 點</Badge>
-                      )}
-                      {hasEssay && essayEnabled && exam.essayPointCost > 0 && (
-                        <Badge variant="secondary" className="flex-shrink-0 text-orange-700 bg-orange-50">申論 {exam.essayPointCost} 點</Badge>
-                      )}
-                    </div>
-                  </div>
-                  {exam.description && <CardDescription className="text-xs line-clamp-2">{exam.description}</CardDescription>}
-                </CardHeader>
-                <CardContent>
-                  <div className="flex items-center gap-3 text-sm mb-3">
-                    <span className="flex items-center gap-1">
-                      <BookOpen className="w-3.5 h-3.5 text-muted-foreground" />
-                      {exam.questionCount ?? 0} 題
-                    </span>
-                    <span className={`font-medium ${difficultyColor(exam.difficulty)}`}>{difficultyLabel(exam.difficulty)}</span>
-                    {exam.category && <Badge variant="outline" className="text-xs">{exam.category}</Badge>}
-                  </div>
-                  <div className="flex gap-2">
-                    {hasMC && (
-                      <Button className="flex-1" size="sm" onClick={() => onSelect(exam)}>
-                        選擇題練習
-                      </Button>
-                    )}
-                    {hasEssay && essayEnabled && (
-                      <Button className="flex-1" size="sm" variant="outline"
-                        onClick={() => onSelectEssay(exam)}
-                        style={{ borderColor: '#f59e0b', color: '#b45309' }}
-                      >
-                        申論題練習
-                      </Button>
-                    )}
-                    {!hasMC && (!hasEssay || !essayEnabled) && (
-                      <Button className="w-full" size="sm" onClick={() => onSelect(exam)}>開始練習</Button>
-                    )}
-                  </div>
-                </CardContent>
-              </Card>
-            );
-          })}
+          {filteredExams.map((exam: any) => (
+            <Card key={exam.id} className="hover:shadow-md transition-all hover:border-blue-400/50 cursor-pointer" onClick={() => onSelect(exam)}>
+              <CardHeader className="pb-2">
+                <div className="flex items-start justify-between gap-2">
+                  <CardTitle className="text-base leading-snug">{exam.title}</CardTitle>
+                  {exam.pointCost > 0 && (
+                    <Badge variant="secondary" className="flex-shrink-0 text-amber-700 bg-amber-50">{exam.pointCost} 點</Badge>
+                  )}
+                </div>
+                {exam.description && <CardDescription className="text-xs line-clamp-2">{exam.description}</CardDescription>}
+              </CardHeader>
+              <CardContent>
+                <div className="flex items-center gap-3 text-sm mb-3">
+                  <span className="flex items-center gap-1">
+                    <BookOpen className="w-3.5 h-3.5 text-muted-foreground" />
+                    {exam.questionCount ?? 0} 題
+                  </span>
+                  <span className={`font-medium ${difficultyColor(exam.difficulty)}`}>{difficultyLabel(exam.difficulty)}</span>
+                  {exam.category && <Badge variant="outline" className="text-xs">{exam.category}</Badge>}
+                </div>
+                <Button className="w-full" size="sm">開始練習</Button>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ==================== 申論題列表 ====================
+function EssayExamList({
+  onSelect,
+  onBack,
+}: {
+  onSelect: (exam: any) => void;
+  onBack: () => void;
+}) {
+  const [categoryFilter, setCategoryFilter] = useState('');
+  const { data: exams = [], isLoading } = trpc.aiStudent.listPublished.useQuery(
+    categoryFilter ? { category: categoryFilter } : undefined
+  );
+
+  // 只顯示申論題題庫
+  const essayExams = exams.filter((e: any) => {
+    const qt: string[] = Array.isArray(e.questionTypes) ? e.questionTypes :
+      (typeof e.questionTypes === 'string' ? JSON.parse(e.questionTypes || '[]') : []);
+    return qt.includes('essay');
+  });
+
+  const categories = [...new Set(essayExams.map((e: any) => e.category).filter(Boolean))];
+  const filteredExams = categoryFilter ? essayExams.filter((e: any) => e.category === categoryFilter) : essayExams;
+  const difficultyLabel = (d: string) => ({ easy: '簡單', medium: '中等', hard: '困難', mixed: '混合' }[d] || d);
+  const difficultyColor = (d: string) => ({
+    easy: 'text-green-600', medium: 'text-amber-600', hard: 'text-red-600', mixed: 'text-blue-600'
+  }[d] || '');
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center gap-2">
+        <Button variant="ghost" size="sm" onClick={onBack} className="-ml-2">
+          <ArrowLeft className="w-4 h-4 mr-1" />返回
+        </Button>
+        <h2 className="text-xl font-bold flex items-center gap-2">
+          <BookOpen className="w-5 h-5 text-orange-600" />
+          <span className="text-orange-700">申論題題庫</span>
+        </h2>
+      </div>
+
+      {categories.length > 0 && (
+        <div className="flex gap-2 flex-wrap">
+          <Button variant={categoryFilter === '' ? 'default' : 'outline'} size="sm" onClick={() => setCategoryFilter('')}>全部</Button>
+          {categories.map((cat: string) => (
+            <Button key={cat} variant={categoryFilter === cat ? 'default' : 'outline'} size="sm" onClick={() => setCategoryFilter(cat)}>{cat}</Button>
+          ))}
+        </div>
+      )}
+
+      {isLoading ? (
+        <div className="flex justify-center py-12"><Loader2 className="w-6 h-6 animate-spin" /></div>
+      ) : filteredExams.length === 0 ? (
+        <Card>
+          <CardContent className="flex flex-col items-center justify-center py-16 text-muted-foreground">
+            <BookOpen className="w-12 h-12 mb-3 opacity-30" />
+            <p className="font-medium">目前沒有可練習的申論題題庫</p>
+            <p className="text-sm mt-1">請等待管理員發布申論題題庫</p>
+          </CardContent>
+        </Card>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {filteredExams.map((exam: any) => (
+            <Card key={exam.id} className="hover:shadow-md transition-all hover:border-orange-400/50 cursor-pointer" onClick={() => onSelect(exam)}>
+              <CardHeader className="pb-2">
+                <div className="flex items-start justify-between gap-2">
+                  <CardTitle className="text-base leading-snug">{exam.title}</CardTitle>
+                  {exam.essayPointCost > 0 && (
+                    <Badge variant="secondary" className="flex-shrink-0 text-orange-700 bg-orange-50">{exam.essayPointCost} 點</Badge>
+                  )}
+                </div>
+                {exam.description && <CardDescription className="text-xs line-clamp-2">{exam.description}</CardDescription>}
+              </CardHeader>
+              <CardContent>
+                <div className="flex items-center gap-3 text-sm mb-3">
+                  <span className="flex items-center gap-1">
+                    <BookOpen className="w-3.5 h-3.5 text-muted-foreground" />
+                    {exam.questionCount ?? 0} 題
+                  </span>
+                  <span className={`font-medium ${difficultyColor(exam.difficulty)}`}>{difficultyLabel(exam.difficulty)}</span>
+                  {exam.category && <Badge variant="outline" className="text-xs">{exam.category}</Badge>}
+                </div>
+                <Button className="w-full bg-orange-500 hover:bg-orange-600 text-white" size="sm">開始作答</Button>
+              </CardContent>
+            </Card>
+          ))}
         </div>
       )}
     </div>
@@ -820,7 +969,7 @@ function PracticeHistory({ onBack, onRetryWrong }: { onBack: () => void; onRetry
 
 // ==================== 主頁面 ====================
 export default function AiQuestionPractice() {
-  const [view, setView] = useState<PracticeView>('list');
+  const [view, setView] = useState<PracticeView>('type_select');
   const [selectedExam, setSelectedExam] = useState<any | null>(null);
   const [practiceData, setPracticeData] = useState<{
     attemptId: number;
@@ -929,7 +1078,7 @@ export default function AiQuestionPractice() {
 
   const handleRetryWrongFromHistory = (examId: number, wrongIds: number[]) => {
     // 從歷史紀錄複習錯題，需先找到對應題庫
-    setView('list');
+    setView('type_select');
     // 直接呼叫 startPractice（已付費題庫不扣點）
     startMutation.mutate({
       examId,
@@ -968,16 +1117,28 @@ export default function AiQuestionPractice() {
             </div>
           </div>
         )}
-        {view === 'list' && (
-          <ExamList
-            onSelect={handleSelectExam}
-            onSelectEssay={handleSelectEssay}
+        {view === 'type_select' && (
+          <TypeSelectPage
+            onSelectMC={() => setView('mc_list')}
+            onSelectEssay={() => setView('essay_list')}
             onHistory={() => setView('history')}
             essayEnabled={essayEnabled}
           />
         )}
+        {view === 'mc_list' && (
+          <ExamList
+            onSelect={handleSelectExam}
+            onBack={() => setView('type_select')}
+          />
+        )}
+        {view === 'essay_list' && (
+          <EssayExamList
+            onSelect={handleSelectEssay}
+            onBack={() => setView('type_select')}
+          />
+        )}
         {view === 'setup' && selectedExam && (
-          <PracticeSetup exam={selectedExam} onStart={handleStartPractice} onBack={() => setView('list')} />
+          <PracticeSetup exam={selectedExam} onStart={handleStartPractice} onBack={() => setView('mc_list')} />
         )}
         {view === 'practice' && practiceData && (
           <PracticeSession

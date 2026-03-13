@@ -1,0 +1,26 @@
+{
+  "query": "SELECT id, title, question_types, essay_is_public, is_public, status FROM ai_generated_exams WHERE is_public = 1 AND status = 'published' LIMIT 10;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, title, question_types, essay_is_public, is_public, status FROM ai_generated_exams WHERE is_public = 1 AND status = 'published' LIMIT 10;",
+  "rows": [
+    {
+      "id": "1",
+      "title": "第一章 民法的基本觀念",
+      "question_types": "[\"multiple_choice\"]",
+      "essay_is_public": "0",
+      "is_public": "1",
+      "status": "published"
+    },
+    {
+      "id": "60002",
+      "title": "混",
+      "question_types": "[\"essay\"]",
+      "essay_is_public": "0",
+      "is_public": "1",
+      "status": "published"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttitle\tquestion_types\tessay_is_public\tis_public\tstatus\n1\t第一章 民法的基本觀念\t[\"multiple_choice\"]\t0\t1\tpublished\n60002\t混\t[\"essay\"]\t0\t1\tpublished\n",
+  "stderr": "",
+  "execution_time_ms": 1569
+}
