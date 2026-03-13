@@ -1655,9 +1655,15 @@ function RealExamList({
   const [typeFilter, setTypeFilter] = useState<'multiple_choice' | 'essay' | 'all'>('all');
   const [selectedSource, setSelectedSource] = useState<any | null>(null);
   const [showTypeDialog, setShowTypeDialog] = useState(false);
+  const [historySourceId, setHistorySourceId] = useState<number | null>(null);
+  const [showHistoryDialog, setShowHistoryDialog] = useState(false);
 
   const { data: yearsData = [] } = trpc.realExamStudent.listYears.useQuery();
   const { data: categoriesData = [] } = trpc.realExamStudent.listCategories.useQuery();
+  const { data: historyData } = trpc.realExamStudent.getSourceHistory.useQuery(
+    { sourceId: historySourceId! },
+    { enabled: !!historySourceId && showHistoryDialog }
+  );
   const { data, isLoading } = trpc.realExamStudent.listAvailable.useQuery({
     keyword: keyword || undefined,
     year: yearFilter || undefined,
@@ -1773,20 +1779,74 @@ function RealExamList({
                     )}
                   </div>
                 </div>
-                <Button
-                  size="sm"
-                  className="w-full mt-3 bg-green-600 hover:bg-green-700 text-white"
-                  disabled={isStarting}
-                  onClick={(e) => { e.stopPropagation(); handleSelectSource(source); }}
-                >
-                  {isStarting ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : <PlayCircle className="w-4 h-4 mr-1" />}
-                  開始練習
-                </Button>
+                {/* 練習次數顯示 */}
+                {source.practiceCount > 0 && (
+                  <p className="text-xs text-muted-foreground mt-2">
+                    已練習 {source.practiceCount} 次
+                  </p>
+                )}
+                <div className="flex gap-2 mt-3">
+                  <Button
+                    size="sm"
+                    className="flex-1 bg-green-600 hover:bg-green-700 text-white"
+                    disabled={isStarting}
+                    onClick={(e) => { e.stopPropagation(); handleSelectSource(source); }}
+                  >
+                    {isStarting ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : <PlayCircle className="w-4 h-4 mr-1" />}
+                    {source.practiceCount > 0 ? '重新作題' : '開始練習'}
+                  </Button>
+                  {source.practiceCount > 0 && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={(e) => { e.stopPropagation(); setHistorySourceId(source.id); setShowHistoryDialog(true); }}
+                    >
+                      <BarChart2 className="w-4 h-4 mr-1" />作答紀錄
+                    </Button>
+                  )}
+                </div>
               </CardContent>
             </Card>
           ))}
         </div>
       )}
+
+      {/* 作答紀錄 Dialog */}
+      <Dialog open={showHistoryDialog} onOpenChange={setShowHistoryDialog}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <BarChart2 className="w-5 h-5 text-green-600" />作答紀錄
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-2 max-h-96 overflow-y-auto">
+            {!historyData ? (
+              <div className="flex justify-center py-8"><Loader2 className="w-5 h-5 animate-spin" /></div>
+            ) : historyData.attempts.length === 0 ? (
+              <p className="text-center text-muted-foreground py-8 text-sm">尚無作答紀錄</p>
+            ) : (
+              historyData.attempts.map((attempt: any, idx: number) => (
+                <div key={attempt.id} className="flex items-center justify-between p-3 rounded-lg bg-muted/40">
+                  <div>
+                    <p className="text-sm font-medium">第 {historyData.attempts.length - idx} 次練習</p>
+                    <p className="text-xs text-muted-foreground">
+                      {attempt.questionType === 'multiple_choice' ? '選擇題' : '申論題'} · 
+                      {new Date(attempt.submittedAt || attempt.startedAt).toLocaleDateString('zh-TW')}
+                    </p>
+                  </div>
+                  <div className="text-right">
+                    {attempt.questionType === 'multiple_choice' ? (
+                      <p className="text-sm font-bold text-green-700">{attempt.correctCount}/{attempt.totalQuestions} 題</p>
+                    ) : (
+                      <p className="text-sm font-bold text-orange-700">{attempt.score ?? '-'}/{attempt.totalScore ?? '-'} 分</p>
+                    )}
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {/* 題型選擇對話框 */}
       <Dialog open={showTypeDialog} onOpenChange={setShowTypeDialog}>

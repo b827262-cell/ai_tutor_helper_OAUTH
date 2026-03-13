@@ -523,6 +523,33 @@ modelAnswer 要提供參考答案（繁體中文，符合國考格式）`,
     }),
 
   // 取得練習歷史
+  // 取得特定考古題素材的作答紀錄（用於卡片顯示練習次數）
+  getSourceHistory: protectedProcedure
+    .input(z.object({ sourceId: z.number() }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) return { attempts: [], count: 0 };
+      const attempts = await db.select({
+        id: realExamAttempts.id,
+        score: realExamAttempts.score,
+        totalScore: realExamAttempts.totalScore,
+        correctCount: realExamAttempts.correctCount,
+        totalQuestions: realExamAttempts.totalQuestions,
+        questionType: realExamAttempts.questionType,
+        status: realExamAttempts.status,
+        startedAt: realExamAttempts.startedAt,
+        submittedAt: realExamAttempts.submittedAt,
+      }).from(realExamAttempts)
+        .where(and(
+          eq(realExamAttempts.userId, ctx.user.id),
+          eq(realExamAttempts.sourceId, input.sourceId),
+          eq(realExamAttempts.status, 'completed'),
+        ))
+        .orderBy(desc(realExamAttempts.startedAt))
+        .limit(20);
+      return { attempts, count: attempts.length };
+    }),
+
   getHistory: protectedProcedure
     .input(z.object({
       limit: z.number().min(1).max(50).default(20),
