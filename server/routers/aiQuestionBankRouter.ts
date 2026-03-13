@@ -461,7 +461,7 @@ export const aiStudentRouter = router({
     .input(z.object({
       category: z.string().optional(),
     }).optional())
-    .query(async ({ input }) => {
+    .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) return [];
       const conditions: any[] = [eq(aiGeneratedExams.isPublic, 1), eq(aiGeneratedExams.status, 'published')];
@@ -478,7 +478,25 @@ export const aiStudentRouter = router({
       }).from(aiGeneratedQuestions).where(inArray(aiGeneratedQuestions.examId, examIds))
         .groupBy(aiGeneratedQuestions.examId);
       const countMap = new Map(counts.map(c => [c.examId, c.count]));
-      return exams.map(e => ({ ...e, questionCount: countMap.get(e.id) || 0 }));
+      // 取得當前用戶對每個題庫的練習次數和已購買狀態
+      const practiceStats = await db.select({
+        examId: aiExamAttempts.examId,
+        practiceCount: sql<number>`COUNT(*)`,
+        hasPaid: sql<number>`MAX(CASE WHEN points_spent > 0 THEN 1 ELSE 0 END)`,
+      }).from(aiExamAttempts)
+        .where(and(
+          eq(aiExamAttempts.userId, ctx.user.id),
+          eq(aiExamAttempts.status, 'completed'),
+          inArray(aiExamAttempts.examId, examIds),
+        ))
+        .groupBy(aiExamAttempts.examId);
+      const statsMap = new Map(practiceStats.map(s => [s.examId, s]));
+      return exams.map(e => ({
+        ...e,
+        questionCount: countMap.get(e.id) || 0,
+        practiceCount: statsMap.get(e.id)?.practiceCount || 0,
+        hasPaid: (statsMap.get(e.id)?.hasPaid || 0) > 0,
+      }));
     }),
 
   // 開始練習（取得題目，扣點）
@@ -712,6 +730,23 @@ export const aiStudentRouter = router({
       const [exam] = await db.select({ title: aiGeneratedExams.title, category: aiGeneratedExams.category })
         .from(aiGeneratedExams).where(eq(aiGeneratedExams.id, attempt.examId)).limit(1);
       return { ...attempt, examTitle: exam?.title || '', examCategory: exam?.category || '' };
+    }),
+
+  // 批次刪除練習記錄
+  deleteAttempts: protectedProcedure
+    .input(z.object({
+      attemptIds: z.array(z.number()).min(1).max(100),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      // 只能刪除自己的記錄
+      await db.delete(aiExamAttempts)
+        .where(and(
+          inArray(aiExamAttempts.id, input.attemptIds),
+          eq(aiExamAttempts.userId, ctx.user.id),
+        ));
+      return { success: true, deletedCount: input.attemptIds.length };
     }),
 
   // AI 批改申論題

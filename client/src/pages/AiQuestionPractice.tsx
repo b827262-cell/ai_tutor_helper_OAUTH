@@ -18,10 +18,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import { Separator } from "@/components/ui/separator";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   BookOpen, Brain, ChevronLeft, ChevronRight,
   CheckCircle2, XCircle, AlertCircle, Loader2, ArrowLeft,
-  RotateCcw, History, Trophy, Flag, RefreshCw
+  RotateCcw, History, Trophy, Flag, RefreshCw, Trash2, BadgeCheck
 } from "lucide-react";
 
 type PracticeView = 'type_select' | 'mc_list' | 'essay_list' | 'setup' | 'practice' | 'essay_practice' | 'result' | 'history';
@@ -176,9 +177,20 @@ function ExamList({
               <CardHeader className="pb-2">
                 <div className="flex items-start justify-between gap-2">
                   <CardTitle className="text-base leading-snug">{exam.title}</CardTitle>
-                  {exam.pointCost > 0 && (
-                    <Badge variant="secondary" className="flex-shrink-0 text-amber-700 bg-amber-50">{exam.pointCost} 點</Badge>
-                  )}
+                  <div className="flex flex-col items-end gap-1 flex-shrink-0">
+                    {exam.hasPaid ? (
+                      <Badge className="bg-green-100 text-green-700 border-green-200">
+                        <BadgeCheck className="w-3 h-3 mr-1" />已購買
+                      </Badge>
+                    ) : exam.pointCost > 0 ? (
+                      <Badge variant="secondary" className="text-amber-700 bg-amber-50">{exam.pointCost} 點</Badge>
+                    ) : (
+                      <Badge variant="secondary" className="text-green-700 bg-green-50">免費</Badge>
+                    )}
+                    {exam.practiceCount > 0 && (
+                      <span className="text-xs text-muted-foreground">練習 {exam.practiceCount} 次</span>
+                    )}
+                  </div>
                 </div>
                 {exam.description && <CardDescription className="text-xs line-clamp-2">{exam.description}</CardDescription>}
               </CardHeader>
@@ -266,9 +278,20 @@ function EssayExamList({
               <CardHeader className="pb-2">
                 <div className="flex items-start justify-between gap-2">
                   <CardTitle className="text-base leading-snug">{exam.title}</CardTitle>
-                  {exam.essayPointCost > 0 && (
-                    <Badge variant="secondary" className="flex-shrink-0 text-orange-700 bg-orange-50">{exam.essayPointCost} 點</Badge>
-                  )}
+                  <div className="flex flex-col items-end gap-1 flex-shrink-0">
+                    {exam.hasPaid ? (
+                      <Badge className="bg-green-100 text-green-700 border-green-200">
+                        <BadgeCheck className="w-3 h-3 mr-1" />已購買
+                      </Badge>
+                    ) : exam.essayPointCost > 0 ? (
+                      <Badge variant="secondary" className="text-orange-700 bg-orange-50">{exam.essayPointCost} 點</Badge>
+                    ) : (
+                      <Badge variant="secondary" className="text-green-700 bg-green-50">免費</Badge>
+                    )}
+                    {exam.practiceCount > 0 && (
+                      <span className="text-xs text-muted-foreground">練習 {exam.practiceCount} 次</span>
+                    )}
+                  </div>
                 </div>
                 {exam.description && <CardDescription className="text-xs line-clamp-2">{exam.description}</CardDescription>}
               </CardHeader>
@@ -924,15 +947,47 @@ function EssayPracticeSession({
 
 // ==================== 練習歷史 ====================
 function PracticeHistory({ onBack, onRetryWrong }: { onBack: () => void; onRetryWrong: (examId: number, wrongIds: number[]) => void }) {
+  const utils = trpc.useUtils();
   const { data, isLoading } = trpc.aiStudent.getHistory.useQuery();
   const attempts = data?.attempts || [];
+  const [selected, setSelected] = useState<Set<number>>(new Set());
+  const [deleteConfirm, setDeleteConfirm] = useState(false);
+
+  const deleteMutation = trpc.aiStudent.deleteAttempts.useMutation({
+    onSuccess: (res) => {
+      toast.success(`已刪除 ${res.deletedCount} 筆練習記錄`);
+      setSelected(new Set());
+      setDeleteConfirm(false);
+      utils.aiStudent.getHistory.invalidate();
+    },
+    onError: () => toast.error('刪除失敗，請稍後再試'),
+  });
+
+  const toggleSelect = (id: number) => {
+    setSelected(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  };
+  const toggleAll = () => {
+    if (selected.size === attempts.length) setSelected(new Set());
+    else setSelected(new Set(attempts.map((a: any) => a.id)));
+  };
 
   return (
     <div className="space-y-4">
-      <Button variant="ghost" size="sm" onClick={onBack} className="-ml-2">
-        <ArrowLeft className="w-4 h-4 mr-1" />返回列表
-      </Button>
-      <h2 className="text-lg font-semibold">練習記錄</h2>
+      <div className="flex items-center gap-2">
+        <Button variant="ghost" size="sm" onClick={onBack} className="-ml-2">
+          <ArrowLeft className="w-4 h-4 mr-1" />返回列表
+        </Button>
+        <h2 className="text-lg font-semibold flex-1">練習記錄</h2>
+        {selected.size > 0 && (
+          <Button variant="destructive" size="sm" onClick={() => setDeleteConfirm(true)}>
+            <Trash2 className="w-4 h-4 mr-1" />刪除選取 ({selected.size})
+          </Button>
+        )}
+      </div>
       {isLoading ? (
         <div className="flex justify-center py-8"><Loader2 className="w-6 h-6 animate-spin" /></div>
       ) : attempts.length === 0 ? (
@@ -944,38 +999,80 @@ function PracticeHistory({ onBack, onRetryWrong }: { onBack: () => void; onRetry
         </Card>
       ) : (
         <div className="space-y-2">
+          {/* 全選/取消全選 */}
+          <div className="flex items-center gap-2 px-1 pb-1">
+            <Checkbox
+              checked={selected.size === attempts.length && attempts.length > 0}
+              onCheckedChange={toggleAll}
+              id="select-all"
+            />
+            <label htmlFor="select-all" className="text-sm text-muted-foreground cursor-pointer">
+              {selected.size === attempts.length && attempts.length > 0 ? '取消全選' : '全選'}
+            </label>
+          </div>
           {attempts.map((a: any) => {
             const pct = a.totalQuestions > 0 ? Math.round((a.correctCount / a.totalQuestions) * 100) : 0;
             const wrongIds = (a.answers || []).filter((ans: any) => !ans.isCorrect).map((ans: any) => ans.questionId);
+            const isSelected = selected.has(a.id);
             return (
-              <Card key={a.id} className="p-4">
-                <div className="flex items-center justify-between gap-4">
+              <Card key={a.id} className={`p-4 transition-colors ${isSelected ? 'border-primary/60 bg-primary/5' : ''}`}>
+                <div className="flex items-center gap-3">
+                  <Checkbox
+                    checked={isSelected}
+                    onCheckedChange={() => toggleSelect(a.id)}
+                  />
                   <div className="flex-1 min-w-0">
-                    <p className="font-medium text-sm">{a.examTitle || '未知題庫'}</p>
-                    <p className="text-xs text-muted-foreground mt-0.5">
-                      {a.submittedAt ? new Date(a.submittedAt).toLocaleString('zh-TW') : ''}
-                      {a.examCategory && ` · ${a.examCategory}`}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    {wrongIds.length > 0 && (
-                      <Button variant="outline" size="sm" className="text-xs text-red-600 border-red-200 hover:bg-red-50"
-                        onClick={() => onRetryWrong(a.examId, wrongIds)}>
-                        <RefreshCw className="w-3 h-3 mr-1" />複習錯題
-                      </Button>
-                    )}
-                    <div className="text-right flex-shrink-0">
-                      <p className={`text-lg font-bold ${pct >= 80 ? 'text-green-600' : pct >= 60 ? 'text-amber-600' : 'text-red-500'}`}>{pct}%</p>
-                      <p className="text-xs text-muted-foreground">{a.correctCount}/{a.totalQuestions}</p>
+                    <div className="flex items-center justify-between gap-4">
+                      <div className="flex-1 min-w-0">
+                        <p className="font-medium text-sm">{a.examTitle || '未知題庫'}</p>
+                        <p className="text-xs text-muted-foreground mt-0.5">
+                          {a.submittedAt ? new Date(a.submittedAt).toLocaleString('zh-TW') : ''}
+                          {a.examCategory && ` · ${a.examCategory}`}
+                          {a.pointsSpent > 0 && <span className="ml-1 text-amber-600">· 消耗 {a.pointsSpent} 點</span>}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        {wrongIds.length > 0 && (
+                          <Button variant="outline" size="sm" className="text-xs text-red-600 border-red-200 hover:bg-red-50"
+                            onClick={() => onRetryWrong(a.examId, wrongIds)}>
+                            <RefreshCw className="w-3 h-3 mr-1" />複習錯題
+                          </Button>
+                        )}
+                        <div className="text-right flex-shrink-0">
+                          <p className={`text-lg font-bold ${pct >= 80 ? 'text-green-600' : pct >= 60 ? 'text-amber-600' : 'text-red-500'}`}>{pct}%</p>
+                          <p className="text-xs text-muted-foreground">{a.correctCount}/{a.totalQuestions}</p>
+                        </div>
+                      </div>
                     </div>
+                    <Progress value={pct} className="h-1.5 mt-2" />
                   </div>
                 </div>
-                <Progress value={pct} className="h-1.5 mt-2" />
               </Card>
             );
           })}
         </div>
       )}
+
+      {/* 刪除確認對話框 */}
+      <AlertDialog open={deleteConfirm} onOpenChange={setDeleteConfirm}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>確認刪除</AlertDialogTitle>
+            <AlertDialogDescription>
+              確定要刪除選取的 {selected.size} 筆練習記錄？此操作無法復原。
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>取消</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={() => deleteMutation.mutate({ attemptIds: Array.from(selected) })}
+            >
+              {deleteMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : '確定刪除'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
