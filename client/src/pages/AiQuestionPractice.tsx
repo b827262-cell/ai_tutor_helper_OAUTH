@@ -26,6 +26,8 @@ import {
   FileText, Search, Filter, Sparkles, GraduationCap, PenLine
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
+import ImageCropDialog from "@/components/ImageCropDialog";
+import { Camera } from "lucide-react";
 
 type PracticeView = 'type_select' | 'mc_list' | 'essay_list' | 'essay_questions' | 'setup' | 'practice' | 'essay_practice' | 'result' | 'history' | 'question_stats' | 'real_exam_list' | 'real_exam_practice' | 'real_exam_result';
 
@@ -227,12 +229,20 @@ function ExamList({
                   {exam.category && <Badge variant="outline" className="text-xs">{exam.category}</Badge>}
                 </div>
                 <div className="flex gap-2">
-                  <Button className="flex-1" size="sm" onClick={() => onSelect(exam)}>
-                    <PlayCircle className="w-3.5 h-3.5 mr-1" />重新作題
-                  </Button>
-                  <Button className="flex-1" size="sm" variant="outline" onClick={() => onViewStats(exam)}>
-                    <BarChart2 className="w-3.5 h-3.5 mr-1" />作答紀錄
-                  </Button>
+                  {exam.practiceCount > 0 ? (
+                    <>
+                      <Button className="flex-1" size="sm" onClick={() => onSelect(exam)}>
+                        <PlayCircle className="w-3.5 h-3.5 mr-1" />重新作題
+                      </Button>
+                      <Button className="flex-1" size="sm" variant="outline" onClick={() => onViewStats(exam)}>
+                        <BarChart2 className="w-3.5 h-3.5 mr-1" />作答紀錄
+                      </Button>
+                    </>
+                  ) : (
+                    <Button className="w-full" size="sm" onClick={() => onSelect(exam)}>
+                      <PlayCircle className="w-3.5 h-3.5 mr-1" />開始練習
+                    </Button>
+                  )}
                 </div>
               </CardContent>
             </Card>
@@ -503,7 +513,15 @@ function EssayExamList({
                   <span className={`font-medium ${difficultyColor(exam.difficulty)}`}>{difficultyLabel(exam.difficulty)}</span>
                   {exam.category && <Badge variant="outline" className="text-xs">{exam.category}</Badge>}
                 </div>
-                <Button className="w-full bg-orange-500 hover:bg-orange-600 text-white" size="sm">開始作答</Button>
+                {exam.practiceCount > 0 ? (
+                  <Button className="w-full bg-orange-500 hover:bg-orange-600 text-white" size="sm" onClick={() => onSelect(exam)}>
+                    <PlayCircle className="w-3.5 h-3.5 mr-1" />重新作題
+                  </Button>
+                ) : (
+                  <Button className="w-full bg-orange-500 hover:bg-orange-600 text-white" size="sm" onClick={() => onSelect(exam)}>
+                    <PlayCircle className="w-3.5 h-3.5 mr-1" />開始練習
+                  </Button>
+                )}
               </CardContent>
             </Card>
           ))}
@@ -1820,6 +1838,55 @@ function RealExamPracticeSession({
   const [answers, setAnswers] = useState<Record<number, string>>({});
   const [submitted, setSubmitted] = useState(false);
   const [essayAnswer, setEssayAnswer] = useState('');
+  // 手寫圖片上傳（整合 ImageCropDialog）
+  const [essayImages, setEssayImages] = useState<Array<{ previewUrl: string; s3Url?: string; uploading?: boolean }>>([]);
+  const essayImageInputRef = useRef<HTMLInputElement>(null);
+  const [cropDialogOpen, setCropDialogOpen] = useState(false);
+  const [pendingCropUrl, setPendingCropUrl] = useState<string | null>(null);
+
+  const uploadImageMutation = trpc.storage.uploadImage.useMutation();
+
+  const handleEssayImageSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (essayImages.length >= 5) { toast.error('最多上傳 5 張圖片'); return; }
+    if (file.size > 20 * 1024 * 1024) { toast.error('圖片超過 20MB，請壓縮後再上傳'); return; }
+    const url = URL.createObjectURL(file);
+    setPendingCropUrl(url);
+    setCropDialogOpen(true);
+    if (e.target) e.target.value = '';
+  };
+
+  const handleCropConfirm = async (croppedBlob: Blob) => {
+    setCropDialogOpen(false);
+    if (pendingCropUrl) { URL.revokeObjectURL(pendingCropUrl); setPendingCropUrl(null); }
+    const previewUrl = URL.createObjectURL(croppedBlob);
+    const newIdx = essayImages.length;
+    setEssayImages(prev => [...prev, { previewUrl, uploading: true }]);
+    try {
+      const reader = new FileReader();
+      reader.onloadend = async () => {
+        const base64Data = (reader.result as string).split(',')[1];
+        const result = await uploadImageMutation.mutateAsync({
+          filename: `essay-${Date.now()}.png`,
+          contentType: 'image/png',
+          base64Data,
+        });
+        if (result.url) {
+          setEssayImages(prev => prev.map((img, i) => i === newIdx ? { ...img, s3Url: result.url, uploading: false } : img));
+          toast.success('圖片已上傳');
+        }
+      };
+      reader.readAsDataURL(croppedBlob);
+    } catch (err: any) {
+      setEssayImages(prev => prev.map((img, i) => i === newIdx ? { ...img, uploading: false } : img));
+      toast.error(err?.message || '圖片上傳失敗');
+    }
+  };
+
+  const removeEssayImage = (idx: number) => {
+    setEssayImages(prev => { URL.revokeObjectURL(prev[idx].previewUrl); return prev.filter((_, i) => i !== idx); });
+  };
 
   const submitMCMutation = trpc.realExamStudent.submitAnswers.useMutation({
     onSuccess: (data) => { setSubmitted(true); onSubmit(data); },
@@ -1847,15 +1914,18 @@ function RealExamPracticeSession({
       }));
       submitMCMutation.mutate({ attemptId, answers: answerList });
     } else {
+      const imageUrls = essayImages.filter(img => img.s3Url).map(img => img.s3Url!);
       gradeEssayMutation.mutate({
         attemptId,
         questionId: currentQ.id,
         userAnswer: essayAnswer,
+        imageUrls: imageUrls.length > 0 ? imageUrls : undefined,
       });
     }
   };
 
   return (
+    <>
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <div>
@@ -1939,27 +2009,112 @@ function RealExamPracticeSession({
             </CardContent>
           </Card>
           <div className="space-y-2">
-            <Label className="text-sm font-medium">您的作答</Label>
+            <div className="flex items-center justify-between">
+              <Label className="text-sm font-medium">您的作答</Label>
+              <div className="flex items-center gap-2">
+                <span className="text-xs text-muted-foreground">可打字或上傳手寫圖片</span>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-7 text-xs gap-1"
+                  onClick={() => essayImageInputRef.current?.click()}
+                  disabled={essayImages.length >= 5}
+                >
+                  <Camera className="w-3.5 h-3.5" />上傳手寫圖片
+                </Button>
+                <input
+                  ref={essayImageInputRef}
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  className="hidden"
+                  onChange={handleEssayImageSelect}
+                />
+              </div>
+            </div>
             <textarea
-              className="w-full min-h-[200px] p-3 rounded-lg border border-border text-sm resize-y focus:outline-none focus:ring-2 focus:ring-primary/50 bg-background"
-              placeholder="請在此輸入您的作答..."
+              className="w-full min-h-[160px] p-3 rounded-lg border border-border text-sm resize-y focus:outline-none focus:ring-2 focus:ring-primary/50 bg-background"
+              placeholder="請在此輸入您的作答（可不填，改用上傳手寫圖片）..."
               value={essayAnswer}
               onChange={(e) => setEssayAnswer(e.target.value)}
             />
             <p className="text-xs text-muted-foreground">{essayAnswer.length} / 5000 字</p>
           </div>
+
+          {/* 手寫圖片預覽 */}
+          {essayImages.length > 0 && (
+            <div className="space-y-2">
+              <Label className="text-sm font-medium">手寫圖片（{essayImages.length}/5）</Label>
+              <div className="flex flex-wrap gap-3">
+                {essayImages.map((img, idx) => (
+                  <div key={idx} className="relative group">
+                    <div className="w-24 h-24 rounded-lg border border-border overflow-hidden bg-muted">
+                      <img
+                        src={img.previewUrl}
+                        alt={`手寫圖片 ${idx + 1}`}
+                        className="w-full h-full object-cover"
+                      />
+                      {img.uploading && (
+                        <div className="absolute inset-0 bg-black/50 flex items-center justify-center rounded-lg">
+                          <Loader2 className="w-5 h-5 text-white animate-spin" />
+                        </div>
+                      )}
+                    </div>
+                    {/* 操作按鈕 */}
+                    <div className="absolute -top-2 -right-2 flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                      <button
+                        type="button"
+                        onClick={() => removeEssayImage(idx)}
+                        className="w-5 h-5 rounded-full bg-red-500 text-white flex items-center justify-center text-xs"
+                        title="刪除"
+                      >×</button>
+                    </div>
+                    {img.s3Url && (
+                      <div className="absolute bottom-1 left-1 w-2 h-2 rounded-full bg-green-400" title="已上傳" />
+                    )}
+                  </div>
+                ))}
+              </div>
+              <p className="text-xs text-muted-foreground">點擊圖片可再次裁切，綠點 = 已上傳完成</p>
+            </div>
+          )}
+
           <Button
             className="w-full bg-green-600 hover:bg-green-700 text-white"
             onClick={handleSubmit}
-            disabled={gradeEssayMutation.isPending || essayAnswer.trim().length < 10}
+            disabled={gradeEssayMutation.isPending || (essayAnswer.trim().length < 5 && essayImages.filter(img => img.s3Url).length === 0)}
           >
             {gradeEssayMutation.isPending ? (
-              <><Loader2 className="w-4 h-4 animate-spin mr-2" />AI 批改中...</>
-            ) : 'AI 批改作答'}
+              <><Loader2 className="w-4 h-4 animate-spin mr-2" />AI 批改中（辨識手寫 + 批改）...</>
+            ) : (
+              <>
+                {essayImages.filter(img => img.s3Url).length > 0
+                  ? `AI 批改（文字 + ${essayImages.filter(img => img.s3Url).length} 張手寫圖片）`
+                  : 'AI 批改作答'
+                }
+              </>
+            )}
           </Button>
         </div>
       )}
     </div>
+
+    {/* 圖片裁切旋轉 Dialog */}
+    {pendingCropUrl && (
+      <ImageCropDialog
+        open={cropDialogOpen}
+        onOpenChange={(open) => {
+          if (!open) {
+            setCropDialogOpen(false);
+            if (pendingCropUrl) { URL.revokeObjectURL(pendingCropUrl); setPendingCropUrl(null); }
+          }
+        }}
+        imageUrl={pendingCropUrl}
+        onConfirm={handleCropConfirm}
+      />
+    )}
+    </>
   );
 }
 

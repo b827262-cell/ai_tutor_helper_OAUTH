@@ -423,9 +423,13 @@ export const realExamStudentRouter = router({
     .input(z.object({
       attemptId: z.number(),
       questionId: z.number(),
-      userAnswer: z.string().min(1).max(5000),
+      userAnswer: z.string().max(5000).default(''),
+      imageUrls: z.array(z.string().url()).max(5).optional(), // 手寫解答圖片 URL
     }))
     .mutation(async ({ ctx, input }) => {
+      if (!input.userAnswer && (!input.imageUrls || input.imageUrls.length === 0)) {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: '請輸入作答或上傳手寫圖片' });
+      }
       const db = await getDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
       const [attempt] = await db.select().from(realExamAttempts)
@@ -436,21 +440,36 @@ export const realExamStudentRouter = router({
         .where(eq(realExamQuestions.id, input.questionId)).limit(1);
       if (!question) throw new TRPCError({ code: 'NOT_FOUND', message: '題目不存在' });
 
+      // 建構用戶訊息內容（支援文字 + 圖片）
+      const userContentParts: any[] = [];
+      const textPart = [
+        `題目：${question.question}`,
+        input.userAnswer ? `學生文字作答：${input.userAnswer}` : '',
+        question.correctAnswer ? `參考答案：${question.correctAnswer}` : '',
+        input.imageUrls && input.imageUrls.length > 0 ? `（學生另上傳了 ${input.imageUrls.length} 張手寫作答圖片，請一並辨識圖片中的手寫內容進行批改）` : '',
+      ].filter(Boolean).join('\n\n');
+      userContentParts.push({ type: 'text', text: textPart });
+      if (input.imageUrls) {
+        for (const url of input.imageUrls) {
+          userContentParts.push({ type: 'image_url', image_url: { url, detail: 'high' } });
+        }
+      }
+
       const response = await invokeLLM({
         messages: [
           {
             role: 'system',
-            content: `你是一位專業的國家考試批改老師。請根據題目和學生的作答進行批改，輸出 JSON 格式的批改結果。
+            content: `你是一位專業的國家考試批改老師。請根據題目和學生的作答（包含文字和手寫圖片）進行批改，輸出 JSON 格式的批改結果。
 評分標準（滿分 10 分）：
 - 正確性（4分）：論述是否正確
 - 完整性（3分）：是否涵蓋所有要點
-- 論述清晰度（3分）：邏輯是否清楚
+- 論述清晰度（3分）：邏輯是否清橚
 feedback 要用繁體中文，具體說明失分原因和改進方向
 modelAnswer 要提供參考答案（繁體中文，符合國考格式）`,
           },
           {
             role: 'user',
-            content: `題目：${question.question}\n\n學生作答：${input.userAnswer}\n\n${question.correctAnswer ? `參考答案：${question.correctAnswer}` : ''}`,
+            content: userContentParts.length === 1 ? userContentParts[0].text : userContentParts,
           },
         ],
         response_format: {
