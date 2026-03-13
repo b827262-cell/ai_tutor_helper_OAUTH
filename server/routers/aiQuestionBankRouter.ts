@@ -944,12 +944,76 @@ ${question.explanation ? `出題註解：${question.explanation}` : ''}
       } catch {
         throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'AI 批改失敗，請稍後再試' });
       }
+      // 儲存批改結果到 attempt（answers 欄位），並標記為 completed
+      const existingAnswers = Array.isArray(attempt.answers) ? attempt.answers as any[] : [];
+      // 移除同一題的舊記錄（若有重複批改）
+      const filteredAnswers = existingAnswers.filter((a: any) => a.questionId !== input.questionId);
+      const newAnswer = {
+        questionId: input.questionId,
+        questionText: question.question,
+        userAnswer: input.userAnswer,
+        score: result.score,
+        feedback: result.feedback,
+        modelAnswer: result.modelAnswer,
+        gradedAt: new Date().toISOString(),
+      };
+      await db.update(aiExamAttempts)
+        .set({
+          answers: [...filteredAnswers, newAnswer],
+          status: 'completed',
+          submittedAt: new Date().toISOString().slice(0, 19).replace('T', ' '),
+          score: result.score,
+          totalScore: 10,
+          correctCount: result.score >= 6 ? 1 : 0,
+        })
+        .where(eq(aiExamAttempts.id, input.attemptId));
       return {
         questionId: input.questionId,
         score: result.score,
         feedback: result.feedback,
         modelAnswer: result.modelAnswer,
       };
+    }),
+
+  // 取得申論題歷史紀錄
+  getEssayHistory: protectedProcedure
+    .input(z.object({
+      examId: z.number().optional(),
+      limit: z.number().min(1).max(50).default(20),
+      offset: z.number().min(0).default(0),
+    }).optional())
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) return { attempts: [], total: 0 };
+      const conditions: any[] = [
+        eq(aiExamAttempts.userId, ctx.user.id),
+        eq(aiExamAttempts.status, 'completed'),
+        eq(aiExamAttempts.totalQuestions, 1), // 申論題是單題作答
+      ];
+      if (input?.examId) conditions.push(eq(aiExamAttempts.examId, input.examId));
+      const attempts = await db.select({
+        id: aiExamAttempts.id,
+        examId: aiExamAttempts.examId,
+        pointsSpent: aiExamAttempts.pointsSpent,
+        startedAt: aiExamAttempts.startedAt,
+        submittedAt: aiExamAttempts.submittedAt,
+        score: aiExamAttempts.score,
+        totalScore: aiExamAttempts.totalScore,
+        answers: aiExamAttempts.answers,
+        examTitle: aiGeneratedExams.title,
+        examCategory: aiGeneratedExams.category,
+      }).from(aiExamAttempts)
+        .leftJoin(aiGeneratedExams, eq(aiExamAttempts.examId, aiGeneratedExams.id))
+        .where(and(...conditions))
+        .orderBy(desc(aiExamAttempts.startedAt))
+        .limit(input?.limit || 20)
+        .offset(input?.offset || 0);
+      // 過濾：只回傳 answers 中有 feedback 欄位的（確認是申論題批改記錄）
+      const essayAttempts = attempts.filter(a => {
+        const ans = Array.isArray(a.answers) ? a.answers as any[] : [];
+        return ans.length > 0 && ans[0]?.feedback;
+      });
+      return { attempts: essayAttempts, total: essayAttempts.length };
     }),
 });
 

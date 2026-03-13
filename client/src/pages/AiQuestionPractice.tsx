@@ -1171,32 +1171,44 @@ function EssayPracticeSession({
 // ==================== 練習歷史 ====================
 function PracticeHistory({ onBack, onRetryWrong }: { onBack: () => void; onRetryWrong: (examId: number, wrongIds: number[]) => void }) {
   const utils = trpc.useUtils();
-  const { data, isLoading } = trpc.aiStudent.getHistory.useQuery();
-  const attempts = data?.attempts || [];
-  const [selected, setSelected] = useState<Set<number>>(new Set());
-  const [deleteConfirm, setDeleteConfirm] = useState(false);
+  const [activeTab, setActiveTab] = useState<'mc' | 'essay'>('mc');
 
-  const deleteMutation = trpc.aiStudent.deleteAttempts.useMutation({
+  // 選擇題歷史
+  const { data: mcData, isLoading: mcLoading } = trpc.aiStudent.getHistory.useQuery();
+  const mcAttempts = mcData?.attempts || [];
+  const [mcSelected, setMcSelected] = useState<Set<number>>(new Set());
+  const [mcDeleteConfirm, setMcDeleteConfirm] = useState(false);
+
+  // 申論題歷史
+  const { data: essayData, isLoading: essayLoading } = trpc.aiStudent.getEssayHistory.useQuery();
+  const essayAttempts = essayData?.attempts || [];
+  const [expandedEssay, setExpandedEssay] = useState<number | null>(null);
+  const [essaySelected, setEssaySelected] = useState<Set<number>>(new Set());
+  const [essayDeleteConfirm, setEssayDeleteConfirm] = useState(false);
+
+  const deleteMcMutation = trpc.aiStudent.deleteAttempts.useMutation({
     onSuccess: (res) => {
       toast.success(`已刪除 ${res.deletedCount} 筆練習記錄`);
-      setSelected(new Set());
-      setDeleteConfirm(false);
+      setMcSelected(new Set());
+      setMcDeleteConfirm(false);
       utils.aiStudent.getHistory.invalidate();
     },
     onError: () => toast.error('刪除失敗，請稍後再試'),
   });
+  const deleteEssayMutation = trpc.aiStudent.deleteAttempts.useMutation({
+    onSuccess: (res) => {
+      toast.success(`已刪除 ${res.deletedCount} 筆申論題記錄`);
+      setEssaySelected(new Set());
+      setEssayDeleteConfirm(false);
+      utils.aiStudent.getEssayHistory.invalidate();
+    },
+    onError: () => toast.error('刪除失敗，請稍後再試'),
+  });
 
-  const toggleSelect = (id: number) => {
-    setSelected(prev => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id); else next.add(id);
-      return next;
-    });
-  };
-  const toggleAll = () => {
-    if (selected.size === attempts.length) setSelected(new Set());
-    else setSelected(new Set(attempts.map((a: any) => a.id)));
-  };
+  const toggleMcSelect = (id: number) => setMcSelected(prev => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  const toggleMcAll = () => mcSelected.size === mcAttempts.length ? setMcSelected(new Set()) : setMcSelected(new Set(mcAttempts.map((a: any) => a.id)));
+  const toggleEssaySelect = (id: number) => setEssaySelected(prev => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  const toggleEssayAll = () => essaySelected.size === essayAttempts.length ? setEssaySelected(new Set()) : setEssaySelected(new Set(essayAttempts.map((a: any) => a.id)));
 
   return (
     <div className="space-y-4">
@@ -1205,93 +1217,203 @@ function PracticeHistory({ onBack, onRetryWrong }: { onBack: () => void; onRetry
           <ArrowLeft className="w-4 h-4 mr-1" />返回列表
         </Button>
         <h2 className="text-lg font-semibold flex-1">練習記錄</h2>
-        {selected.size > 0 && (
-          <Button variant="destructive" size="sm" onClick={() => setDeleteConfirm(true)}>
-            <Trash2 className="w-4 h-4 mr-1" />刪除選取 ({selected.size})
+        {activeTab === 'mc' && mcSelected.size > 0 && (
+          <Button variant="destructive" size="sm" onClick={() => setMcDeleteConfirm(true)}>
+            <Trash2 className="w-4 h-4 mr-1" />刪除選取 ({mcSelected.size})
+          </Button>
+        )}
+        {activeTab === 'essay' && essaySelected.size > 0 && (
+          <Button variant="destructive" size="sm" onClick={() => setEssayDeleteConfirm(true)}>
+            <Trash2 className="w-4 h-4 mr-1" />刪除選取 ({essaySelected.size})
           </Button>
         )}
       </div>
-      {isLoading ? (
-        <div className="flex justify-center py-8"><Loader2 className="w-6 h-6 animate-spin" /></div>
-      ) : attempts.length === 0 ? (
-        <Card>
-          <CardContent className="flex flex-col items-center justify-center py-12 text-muted-foreground">
-            <History className="w-12 h-12 mb-3 opacity-30" />
-            <p>尚無練習記錄</p>
-          </CardContent>
-        </Card>
-      ) : (
-        <div className="space-y-2">
-          {/* 全選/取消全選 */}
-          <div className="flex items-center gap-2 px-1 pb-1">
-            <Checkbox
-              checked={selected.size === attempts.length && attempts.length > 0}
-              onCheckedChange={toggleAll}
-              id="select-all"
-            />
-            <label htmlFor="select-all" className="text-sm text-muted-foreground cursor-pointer">
-              {selected.size === attempts.length && attempts.length > 0 ? '取消全選' : '全選'}
-            </label>
-          </div>
-          {attempts.map((a: any) => {
-            const pct = a.totalQuestions > 0 ? Math.round((a.correctCount / a.totalQuestions) * 100) : 0;
-            const wrongIds = (a.answers || []).filter((ans: any) => !ans.isCorrect).map((ans: any) => ans.questionId);
-            const isSelected = selected.has(a.id);
-            return (
-              <Card key={a.id} className={`p-4 transition-colors ${isSelected ? 'border-primary/60 bg-primary/5' : ''}`}>
-                <div className="flex items-center gap-3">
-                  <Checkbox
-                    checked={isSelected}
-                    onCheckedChange={() => toggleSelect(a.id)}
-                  />
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center justify-between gap-4">
-                      <div className="flex-1 min-w-0">
-                        <p className="font-medium text-sm">{a.examTitle || '未知題庫'}</p>
-                        <p className="text-xs text-muted-foreground mt-0.5">
-                          {a.submittedAt ? new Date(a.submittedAt).toLocaleString('zh-TW') : ''}
-                          {a.examCategory && ` · ${a.examCategory}`}
-                          {a.pointsSpent > 0 && <span className="ml-1 text-amber-600">· 消耗 {a.pointsSpent} 點</span>}
-                        </p>
+
+      {/* 分頁切換 */}
+      <div className="flex gap-1 border-b border-border">
+        <button
+          className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
+            activeTab === 'mc' ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground'
+          }`}
+          onClick={() => setActiveTab('mc')}
+        >
+          ✅ 選擇題
+          {mcAttempts.length > 0 && <span className="ml-1.5 text-xs bg-muted px-1.5 py-0.5 rounded-full">{mcAttempts.length}</span>}
+        </button>
+        <button
+          className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors ${
+            activeTab === 'essay' ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground'
+          }`}
+          onClick={() => setActiveTab('essay')}
+        >
+          📝 申論題
+          {essayAttempts.length > 0 && <span className="ml-1.5 text-xs bg-muted px-1.5 py-0.5 rounded-full">{essayAttempts.length}</span>}
+        </button>
+      </div>
+
+      {/* 選擇題分頁 */}
+      {activeTab === 'mc' && (
+        mcLoading ? (
+          <div className="flex justify-center py-8"><Loader2 className="w-6 h-6 animate-spin" /></div>
+        ) : mcAttempts.length === 0 ? (
+          <Card><CardContent className="flex flex-col items-center justify-center py-12 text-muted-foreground">
+            <History className="w-12 h-12 mb-3 opacity-30" /><p>尚無選擇題練習記錄</p>
+          </CardContent></Card>
+        ) : (
+          <div className="space-y-2">
+            <div className="flex items-center gap-2 px-1 pb-1">
+              <Checkbox checked={mcSelected.size === mcAttempts.length && mcAttempts.length > 0} onCheckedChange={toggleMcAll} id="mc-select-all" />
+              <label htmlFor="mc-select-all" className="text-sm text-muted-foreground cursor-pointer">
+                {mcSelected.size === mcAttempts.length && mcAttempts.length > 0 ? '取消全選' : '全選'}
+              </label>
+            </div>
+            {mcAttempts.map((a: any) => {
+              const pct = a.totalQuestions > 0 ? Math.round((a.correctCount / a.totalQuestions) * 100) : 0;
+              const wrongIds = (a.answers || []).filter((ans: any) => !ans.isCorrect).map((ans: any) => ans.questionId);
+              const isSelected = mcSelected.has(a.id);
+              return (
+                <Card key={a.id} className={`p-4 transition-colors ${isSelected ? 'border-primary/60 bg-primary/5' : ''}`}>
+                  <div className="flex items-center gap-3">
+                    <Checkbox checked={isSelected} onCheckedChange={() => toggleMcSelect(a.id)} />
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center justify-between gap-4">
+                        <div className="flex-1 min-w-0">
+                          <p className="font-medium text-sm">{a.examTitle || '未知題庫'}</p>
+                          <p className="text-xs text-muted-foreground mt-0.5">
+                            {a.submittedAt ? new Date(a.submittedAt).toLocaleString('zh-TW') : ''}
+                            {a.examCategory && ` · ${a.examCategory}`}
+                            {a.pointsSpent > 0 && <span className="ml-1 text-amber-600">· 消耗 {a.pointsSpent} 點</span>}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          {wrongIds.length > 0 && (
+                            <Button variant="outline" size="sm" className="text-xs text-red-600 border-red-200 hover:bg-red-50"
+                              onClick={() => onRetryWrong(a.examId, wrongIds)}>
+                              <RefreshCw className="w-3 h-3 mr-1" />複習錯題
+                            </Button>
+                          )}
+                          <div className="text-right flex-shrink-0">
+                            <p className={`text-lg font-bold ${pct >= 80 ? 'text-green-600' : pct >= 60 ? 'text-amber-600' : 'text-red-500'}`}>{pct}%</p>
+                            <p className="text-xs text-muted-foreground">{a.correctCount}/{a.totalQuestions}</p>
+                          </div>
+                        </div>
                       </div>
-                      <div className="flex items-center gap-2">
-                        {wrongIds.length > 0 && (
-                          <Button variant="outline" size="sm" className="text-xs text-red-600 border-red-200 hover:bg-red-50"
-                            onClick={() => onRetryWrong(a.examId, wrongIds)}>
-                            <RefreshCw className="w-3 h-3 mr-1" />複習錯題
-                          </Button>
-                        )}
-                        <div className="text-right flex-shrink-0">
-                          <p className={`text-lg font-bold ${pct >= 80 ? 'text-green-600' : pct >= 60 ? 'text-amber-600' : 'text-red-500'}`}>{pct}%</p>
-                          <p className="text-xs text-muted-foreground">{a.correctCount}/{a.totalQuestions}</p>
+                      <Progress value={pct} className="h-1.5 mt-2" />
+                    </div>
+                  </div>
+                </Card>
+              );
+            })}
+          </div>
+        )
+      )}
+
+      {/* 申論題分頁 */}
+      {activeTab === 'essay' && (
+        essayLoading ? (
+          <div className="flex justify-center py-8"><Loader2 className="w-6 h-6 animate-spin" /></div>
+        ) : essayAttempts.length === 0 ? (
+          <Card><CardContent className="flex flex-col items-center justify-center py-12 text-muted-foreground">
+            <History className="w-12 h-12 mb-3 opacity-30" /><p>尚無申論題作答記錄</p>
+          </CardContent></Card>
+        ) : (
+          <div className="space-y-2">
+            <div className="flex items-center gap-2 px-1 pb-1">
+              <Checkbox checked={essaySelected.size === essayAttempts.length && essayAttempts.length > 0} onCheckedChange={toggleEssayAll} id="essay-select-all" />
+              <label htmlFor="essay-select-all" className="text-sm text-muted-foreground cursor-pointer">
+                {essaySelected.size === essayAttempts.length && essayAttempts.length > 0 ? '取消全選' : '全選'}
+              </label>
+            </div>
+            {essayAttempts.map((a: any) => {
+              const ans = Array.isArray(a.answers) ? a.answers[0] : null;
+              const score = ans?.score ?? a.score ?? 0;
+              const isSelected = essaySelected.has(a.id);
+              const isExpanded = expandedEssay === a.id;
+              return (
+                <Card key={a.id} className={`transition-colors ${isSelected ? 'border-primary/60 bg-primary/5' : ''}`}>
+                  <div className="p-4">
+                    <div className="flex items-start gap-3">
+                      <Checkbox checked={isSelected} onCheckedChange={() => toggleEssaySelect(a.id)} className="mt-0.5" />
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center justify-between gap-4">
+                          <div className="flex-1 min-w-0">
+                            <p className="font-medium text-sm">{a.examTitle || '未知題庫'}</p>
+                            <p className="text-xs text-muted-foreground mt-0.5">
+                              {a.submittedAt ? new Date(a.submittedAt).toLocaleString('zh-TW') : ''}
+                              {a.examCategory && ` · ${a.examCategory}`}
+                              {a.pointsSpent > 0 && <span className="ml-1 text-amber-600">· 消耗 {a.pointsSpent} 點</span>}
+                            </p>
+                            {ans?.questionText && (
+                              <p className="text-xs text-muted-foreground mt-1 line-clamp-2">📌 {ans.questionText}</p>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-2 flex-shrink-0">
+                            <div className="text-right">
+                              <p className={`text-lg font-bold ${score >= 8 ? 'text-green-600' : score >= 6 ? 'text-amber-600' : 'text-red-500'}`}>{score}/10</p>
+                              <p className="text-xs text-muted-foreground">申論題</p>
+                            </div>
+                            <Button variant="ghost" size="sm" className="h-7 px-2"
+                              onClick={() => setExpandedEssay(isExpanded ? null : a.id)}>
+                              {isExpanded ? '收起' : '查看解析'}
+                            </Button>
+                          </div>
                         </div>
                       </div>
                     </div>
-                    <Progress value={pct} className="h-1.5 mt-2" />
+                    {/* 展開批改解析 */}
+                    {isExpanded && ans && (
+                      <div className="mt-4 ml-7 space-y-3 border-t border-border pt-3">
+                        <div>
+                          <p className="text-xs font-semibold text-muted-foreground mb-1">📝 我的作答</p>
+                          <div className="text-sm bg-muted/50 rounded-md p-3 whitespace-pre-wrap">{ans.userAnswer}</div>
+                        </div>
+                        <div>
+                          <p className="text-xs font-semibold text-muted-foreground mb-1">🤖 AI 批改意見</p>
+                          <div className="text-sm bg-blue-50 dark:bg-blue-950/30 rounded-md p-3 whitespace-pre-wrap text-blue-900 dark:text-blue-100">{ans.feedback}</div>
+                        </div>
+                        <div>
+                          <p className="text-xs font-semibold text-muted-foreground mb-1">✨ 參考答案</p>
+                          <div className="text-sm bg-green-50 dark:bg-green-950/30 rounded-md p-3 whitespace-pre-wrap text-green-900 dark:text-green-100">{ans.modelAnswer}</div>
+                        </div>
+                      </div>
+                    )}
                   </div>
-                </div>
-              </Card>
-            );
-          })}
-        </div>
+                </Card>
+              );
+            })}
+          </div>
+        )
       )}
 
-      {/* 刪除確認對話框 */}
-      <AlertDialog open={deleteConfirm} onOpenChange={setDeleteConfirm}>
+      {/* 選擇題刪除確認 */}
+      <AlertDialog open={mcDeleteConfirm} onOpenChange={setMcDeleteConfirm}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>確認刪除</AlertDialogTitle>
-            <AlertDialogDescription>
-              確定要刪除選取的 {selected.size} 筆練習記錄？此操作無法復原。
-            </AlertDialogDescription>
+            <AlertDialogDescription>確定要刪除選取的 {mcSelected.size} 筆選擇題練習記錄？此操作無法復原。</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>取消</AlertDialogCancel>
-            <AlertDialogAction
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-              onClick={() => deleteMutation.mutate({ attemptIds: Array.from(selected) })}
-            >
-              {deleteMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : '確定刪除'}
+            <AlertDialogAction className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={() => deleteMcMutation.mutate({ attemptIds: Array.from(mcSelected) })}>
+              {deleteMcMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : '確定刪除'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* 申論題刪除確認 */}
+      <AlertDialog open={essayDeleteConfirm} onOpenChange={setEssayDeleteConfirm}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>確認刪除</AlertDialogTitle>
+            <AlertDialogDescription>確定要刪除選取的 {essaySelected.size} 筆申論題作答記錄？此操作無法復原。</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>取消</AlertDialogCancel>
+            <AlertDialogAction className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={() => deleteEssayMutation.mutate({ attemptIds: Array.from(essaySelected) })}>
+              {deleteEssayMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : '確定刪除'}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
