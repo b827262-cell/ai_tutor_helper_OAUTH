@@ -2160,6 +2160,8 @@ export const aiGeneratedExams = mysqlTable("ai_generated_exams", {
   pointCost: int("point_cost").default(0).notNull(),          // 作答消耗點數（0=免費）
   status: mysqlEnum("status", ['generating', 'ready', 'published', 'archived']).default('generating').notNull(),
   isPublic: tinyint("is_public").default(0).notNull(),        // 是否對學生公開
+  essayIsPublic: tinyint("essay_is_public").default(0).notNull(), // 申論題是否公開
+  essayPointCost: int("essay_point_cost").default(0).notNull(), // 申論題點數
   generationPrompt: text("generation_prompt"),                // 生成時使用的 prompt（供除錯）
   createdBy: int("created_by").notNull(),
   createdAt: timestamp("created_at", { mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),

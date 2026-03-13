@@ -445,35 +445,77 @@ export async function streamMessageHandler(req: Request, res: Response) {
     const isAskForQuestion = /出一題|出題|考古題|繼續出題|再出一題|練習題|出選擇題/.test(content);
     if (isAskForQuestion && !hasImageAttachments) {
       try {
-        // 從 question_bank 隨機抽一題（已通過審核的題目）
         const { db: drizzleDb } = await import('./_core/db');
-        const { questionBank, knowledgeBasePdfs } = await import('../drizzle/schema');
+        const { questionBank, knowledgeBasePdfs, aiGeneratedQuestions, aiGeneratedExams } = await import('../drizzle/schema');
         const { sql, eq, and, isNotNull } = await import('drizzle-orm');
-        const randomQ = await drizzleDb
+
+        // 優先從智能題庫（aiGeneratedQuestions）抽題（已發布的免費題庫）
+        const aiRandomQ = await drizzleDb
           .select({
-            id: questionBank.id,
-            question: questionBank.question,
-            options: questionBank.options,
-            correctAnswer: questionBank.correctAnswer,
-            explanation: questionBank.explanation,
-            examYear: questionBank.examYear,
-            examSchool: questionBank.examSchool,
-            examDepartment: questionBank.examDepartment,
-            category: questionBank.category,
-            pdfTitle: knowledgeBasePdfs.title,
+            id: aiGeneratedQuestions.id,
+            question: aiGeneratedQuestions.question,
+            options: aiGeneratedQuestions.options,
+            correctAnswer: aiGeneratedQuestions.correctAnswer,
+            explanation: aiGeneratedQuestions.explanation,
+            difficulty: aiGeneratedQuestions.difficulty,
+            examTitle: aiGeneratedExams.title,
+            examCategory: aiGeneratedExams.category,
           })
-          .from(questionBank)
-          .leftJoin(knowledgeBasePdfs, eq(questionBank.pdfId, knowledgeBasePdfs.id))
+          .from(aiGeneratedQuestions)
+          .innerJoin(aiGeneratedExams, eq(aiGeneratedQuestions.examId, aiGeneratedExams.id))
           .where(and(
-            isNotNull(questionBank.question),
-            isNotNull(questionBank.options),
-            eq(questionBank.status, 'approved'),
-            eq(questionBank.accessType, 'free'),
+            isNotNull(aiGeneratedQuestions.question),
+            eq(aiGeneratedExams.isPublished, 1 as any),
+            eq(aiGeneratedExams.pointCost, 0),
           ))
           .orderBy(sql`RAND()`)
           .limit(1);
-        if (randomQ.length > 0) {
-          questionBankItem = randomQ[0];
+
+        if (aiRandomQ.length > 0) {
+          const aiQ = aiRandomQ[0];
+          // 轉換為統一格式
+          questionBankItem = {
+            id: aiQ.id,
+            question: aiQ.question,
+            options: aiQ.options,
+            correctAnswer: aiQ.correctAnswer,
+            explanation: aiQ.explanation,
+            examYear: null,
+            examSchool: null,
+            examDepartment: null,
+            category: aiQ.examCategory || aiQ.examTitle,
+            pdfTitle: aiQ.examTitle,
+            _source: 'ai_question_bank',
+          };
+          console.log(`[streamMessage] 從智能題庫抽題：${aiQ.examTitle}，題目 ID: ${aiQ.id}`);
+        } else {
+          // 備用：從舊 question_bank 抽題
+          const randomQ = await drizzleDb
+            .select({
+              id: questionBank.id,
+              question: questionBank.question,
+              options: questionBank.options,
+              correctAnswer: questionBank.correctAnswer,
+              explanation: questionBank.explanation,
+              examYear: questionBank.examYear,
+              examSchool: questionBank.examSchool,
+              examDepartment: questionBank.examDepartment,
+              category: questionBank.category,
+              pdfTitle: knowledgeBasePdfs.title,
+            })
+            .from(questionBank)
+            .leftJoin(knowledgeBasePdfs, eq(questionBank.pdfId, knowledgeBasePdfs.id))
+            .where(and(
+              isNotNull(questionBank.question),
+              isNotNull(questionBank.options),
+              eq(questionBank.status, 'approved'),
+              eq(questionBank.accessType, 'free'),
+            ))
+            .orderBy(sql`RAND()`)
+            .limit(1);
+          if (randomQ.length > 0) questionBankItem = randomQ[0];
+        }
+        if (questionBankItem) {
           // 解析 options JSON：支援 {A: '...', B: '...', C: '...', D: '...'} 或 ['...', '...', '...', '...']
           let opts: Record<string, string> = {};
           try {

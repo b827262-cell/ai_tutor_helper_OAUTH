@@ -2,7 +2,7 @@
  * 智能題庫 - 後台管理頁面
  * 功能：素材管理（上傳 PDF/Word 或貼 URL）、AI 出題、題庫管理（含題目編輯）
  */
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 import { AdminNavbar } from "@/components/AdminNavbar";
@@ -23,8 +23,12 @@ import {
   Upload, Link, FileText, Trash2, RefreshCw, Plus, BookOpen,
   Eye, EyeOff, Edit, Check, X, ChevronDown, ChevronUp, Loader2,
   Brain, Settings, AlertCircle, CheckCircle2, Clock, Search, Filter,
-  CheckSquare, Square, Archive, Globe, Lock
+  CheckSquare, Square, Archive, Globe, Lock, Download, FileSpreadsheet
 } from "lucide-react";
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
+  DropdownMenuSeparator, DropdownMenuTrigger
+} from "@/components/ui/dropdown-menu";
 
 // ==================== 素材管理 Tab ====================
 function SourcesTab() {
@@ -472,7 +476,7 @@ function SourcesTab() {
 }
 
 // ==================== 建立題庫 Tab ====================
-function CreateExamTab() {
+function CreateExamTab({ onCreated }: { onCreated?: (examId: number) => void }) {
   const utils = trpc.useUtils();
   const [form, setForm] = useState({
     title: '',
@@ -480,8 +484,11 @@ function CreateExamTab() {
     category: '',
     sourceIds: [] as number[],
     questionCount: 20,
+    essayCount: 3,
     difficulty: 'mixed' as 'easy' | 'medium' | 'hard' | 'mixed',
     pointCost: 0,
+    essayPointCost: 0,
+    questionTypes: ['multiple_choice'] as ('multiple_choice' | 'essay')[],
   });
 
   const { data: sources = [] } = trpc.aiSources.list.useQuery();
@@ -513,9 +520,10 @@ function CreateExamTab() {
 
   const createMutation = trpc.aiExams.create.useMutation({
     onSuccess: (data) => {
-      toast.success(`題庫已建立（ID: ${data.id}），AI 正在出題中，請稍候...`);
       utils.aiExams.list.invalidate();
-      setForm({ title: '', description: '', category: '', sourceIds: [], questionCount: 20, difficulty: 'mixed', pointCost: 0 });
+      utils.aiExams.adminList.invalidate();
+      setForm({ title: '', description: '', category: '', sourceIds: [], questionCount: 20, essayCount: 3, difficulty: 'mixed', pointCost: 0, essayPointCost: 0, questionTypes: ['multiple_choice'] });
+      if (onCreated) onCreated(data.id);
     },
     onError: (e) => toast.error(e.message),
   });
@@ -530,6 +538,7 @@ function CreateExamTab() {
   const handleCreate = () => {
     if (!form.title) { toast.error('請填寫題庫標題'); return; }
     if (form.sourceIds.length === 0) { toast.error('請至少選擇一個素材'); return; }
+    if (form.questionTypes.length === 0) { toast.error('請至少選擇一種題型'); return; }
     createMutation.mutate(form);
   };
 
@@ -537,7 +546,7 @@ function CreateExamTab() {
     <div className="space-y-4 max-w-2xl">
       <div>
         <h2 className="text-lg font-semibold">建立新題庫</h2>
-        <p className="text-sm text-muted-foreground">選擇素材，讓 AI 自動生成選擇題</p>
+        <p className="text-sm text-muted-foreground">選擇素材，讓 AI 自動生成題目</p>
       </div>
       <div className="space-y-4">
         <div>
@@ -556,6 +565,42 @@ function CreateExamTab() {
           <div>
             <Label>點數設定（0 = 免費）</Label>
             <Input type="number" min={0} max={9999} value={form.pointCost} onChange={e => setForm(f => ({ ...f, pointCost: parseInt(e.target.value) || 0 }))} />
+          </div>
+        </div>
+        {/* 題型選擇 */}
+        <div>
+          <Label className="mb-2 block">題型選擇 *</Label>
+          <div className="flex gap-4">
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={form.questionTypes.includes('multiple_choice')}
+                onChange={e => {
+                  if (e.target.checked) {
+                    setForm(f => ({ ...f, questionTypes: [...f.questionTypes, 'multiple_choice'] }));
+                  } else {
+                    setForm(f => ({ ...f, questionTypes: f.questionTypes.filter(t => t !== 'multiple_choice') }));
+                  }
+                }}
+                className="w-4 h-4"
+              />
+              <span className="text-sm">選擇題</span>
+            </label>
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={form.questionTypes.includes('essay')}
+                onChange={e => {
+                  if (e.target.checked) {
+                    setForm(f => ({ ...f, questionTypes: [...f.questionTypes, 'essay'] }));
+                  } else {
+                    setForm(f => ({ ...f, questionTypes: f.questionTypes.filter(t => t !== 'essay') }));
+                  }
+                }}
+                className="w-4 h-4"
+              />
+              <span className="text-sm">申論題</span>
+            </label>
           </div>
         </div>
         <div className="grid grid-cols-2 gap-4">
@@ -697,6 +742,33 @@ function CreateExamTab() {
             </div>
           )}
         </div>
+        {/* 申論題設定（條件顯示） */}
+        {form.questionTypes.includes('essay') && (
+          <div className="border rounded-md p-3 space-y-3 bg-amber-50/50 dark:bg-amber-950/20">
+            <p className="text-sm font-medium text-amber-700 dark:text-amber-400">申論題設定</p>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <Label>申論題數量</Label>
+                <Select value={String(form.essayCount)} onValueChange={v => setForm(f => ({ ...f, essayCount: parseInt(v) }))}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="1">1 題</SelectItem>
+                    <SelectItem value="2">2 題</SelectItem>
+                    <SelectItem value="3">3 題</SelectItem>
+                    <SelectItem value="5">5 題</SelectItem>
+                    <SelectItem value="8">8 題</SelectItem>
+                    <SelectItem value="10">10 題</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <Label>申論題點數（0 = 免費）</Label>
+                <Input type="number" min={0} max={9999} value={form.essayPointCost} onChange={e => setForm(f => ({ ...f, essayPointCost: parseInt(e.target.value) || 0 }))} />
+              </div>
+            </div>
+            <p className="text-xs text-muted-foreground">申論題預設不公開，建立後可在題庫管理中單獨開啟</p>
+          </div>
+        )}
         <Button onClick={handleCreate} disabled={createMutation.isPending} className="w-full">
           {createMutation.isPending ? (
             <><Loader2 className="w-4 h-4 mr-2 animate-spin" />建立中...</>
@@ -710,7 +782,7 @@ function CreateExamTab() {
 }
 
 // ==================== 題庫管理 Tab ====================
-function ExamsTab() {
+function ExamsTab({ highlightId }: { highlightId?: number | null }) {
   const utils = trpc.useUtils();
   const [selectedExamId, setSelectedExamId] = useState<number | null>(null);
   const [editExam, setEditExam] = useState<any | null>(null);
@@ -725,6 +797,25 @@ function ExamsTab() {
   // 批次選取
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [batchDeleteOpen, setBatchDeleteOpen] = useState(false);
+  // 組題動畫文字輪播
+  const generatingTexts = [
+    '分析素材內容中...',
+    '提取關鍵知識點...',
+    'AI 正在出題中...',
+    '組合選項與干擾項...',
+    '生成詳細解析...',
+    '檢查題目質量...',
+    '即將完成，請稍候...',
+  ];
+  const [genTextIdx, setGenTextIdx] = useState(0);
+  const genTimerRef = useRef<any>(null);
+
+  // highlightId 改變時，自動選中新題庫
+  useEffect(() => {
+    if (highlightId) {
+      setSelectedExamId(highlightId);
+    }
+  }, [highlightId]);
 
   const { data: adminData, isLoading, refetch } = trpc.aiExams.adminList.useQuery({
     search: search || undefined,
@@ -741,6 +832,19 @@ function ExamsTab() {
   const exams: any[] = (adminData as any)?.items ?? [];
   const total: number = (adminData as any)?.total ?? 0;
   const totalPages = Math.ceil(total / PAGE_SIZE);
+  const hasGenerating = exams.some((e: any) => e.status === 'generating');
+
+  // 有 generating 題庫時，啟動文字輪播動畫
+  useEffect(() => {
+    if (hasGenerating) {
+      genTimerRef.current = setInterval(() => {
+        setGenTextIdx(i => (i + 1) % generatingTexts.length);
+      }, 1800);
+    } else {
+      clearInterval(genTimerRef.current);
+    }
+    return () => clearInterval(genTimerRef.current);
+  }, [hasGenerating]);
 
   const { data: examDetail } = trpc.aiExams.getById.useQuery(
     { id: selectedExamId! },
@@ -974,11 +1078,29 @@ function ExamsTab() {
                         <Badge variant="outline" className="text-xs"><Lock className="w-2.5 h-2.5 mr-1" />未公開</Badge>
                       )}
                     </div>
-                    <div className="flex items-center gap-2 mt-1 flex-wrap">
-                      {exam.category && <Badge variant="secondary" className="text-xs">{exam.category}</Badge>}
-                      <span className="text-xs text-muted-foreground">{exam.questionCount} 題 · {difficultyLabel(exam.difficulty)}</span>
-                      {exam.pointCost > 0 && <span className="text-xs text-amber-600">{exam.pointCost} 點</span>}
-                    </div>
+                    {exam.status === 'generating' ? (
+                      <div className="mt-2 space-y-1.5">
+                        <div className="flex items-center gap-1.5 text-xs text-primary">
+                          <Loader2 className="w-3 h-3 animate-spin" />
+                          <span>{generatingTexts[genTextIdx]}</span>
+                        </div>
+                        <div className="w-full bg-muted rounded-full h-1.5 overflow-hidden">
+                          <div
+                            className="h-full bg-primary rounded-full"
+                            style={{
+                              width: `${((genTextIdx + 1) / generatingTexts.length) * 100}%`,
+                              transition: 'width 1.6s ease-in-out',
+                            }}
+                          />
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-2 mt-1 flex-wrap">
+                        {exam.category && <Badge variant="secondary" className="text-xs">{exam.category}</Badge>}
+                        <span className="text-xs text-muted-foreground">{exam.questionCount} 題 · {difficultyLabel(exam.difficulty)}</span>
+                        {exam.pointCost > 0 && <span className="text-xs text-amber-600">{exam.pointCost} 點</span>}
+                      </div>
+                    )}
                   </div>
                   {/* 操作按鈕 */}
                   <div className="flex items-center gap-1 flex-shrink-0" onClick={e => e.stopPropagation()}>
@@ -1033,7 +1155,34 @@ function ExamsTab() {
               <div className="space-y-3">
                 <div className="flex items-center justify-between">
                   <h3 className="font-semibold">{examDetail.title}</h3>
-                  <span className="text-sm text-muted-foreground">{examDetail.questions?.length || 0} 題</span>
+                  <div className="flex items-center gap-1">
+                    <span className="text-sm text-muted-foreground mr-2">{examDetail.questions?.length || 0} 題</span>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button variant="outline" size="sm" className="gap-1">
+                          <Download className="w-3.5 h-3.5" />
+                          下載
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" className="w-52">
+                        <DropdownMenuLabel>下載格式</DropdownMenuLabel>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem onClick={() => window.open(`/api/ai-exam/${examDetail.id}/export-word?includeAnswers=false`, '_blank')}>
+                          <FileText className="w-4 h-4 mr-2" />
+                          Word 考卷（不含答案）
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => window.open(`/api/ai-exam/${examDetail.id}/export-word?includeAnswers=true`, '_blank')}>
+                          <FileText className="w-4 h-4 mr-2" />
+                          Word 考卷（含答案解析）
+                        </DropdownMenuItem>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem onClick={() => window.open(`/api/ai-exam/${examDetail.id}/export-excel`, '_blank')}>
+                          <FileSpreadsheet className="w-4 h-4 mr-2" />
+                          Excel 格式（含所有欄位）
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </div>
                 </div>
                 {examDetail.status === 'generating' && (
                   <Card className="border-blue-200 bg-blue-50">
@@ -1043,40 +1192,97 @@ function ExamsTab() {
                     </CardContent>
                   </Card>
                 )}
-                {(examDetail.questions || []).map((q: any, idx: number) => (
-                  <Card key={q.id} className="p-3">
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2 mb-1">
-                          <span className="text-xs font-bold text-muted-foreground">Q{idx + 1}</span>
-                          <Badge variant="outline" className="text-xs">{difficultyLabel(q.difficulty)}</Badge>
-                          {q.isEdited === 1 && <Badge variant="secondary" className="text-xs">已編輯</Badge>}
-                        </div>
-                        <p className="text-sm font-medium">{q.question}</p>
-                        {q.options && (
-                          <div className="mt-1 space-y-0.5">
-                            {Object.entries(q.options as Record<string, string>).map(([k, v]) => (
-                              <p key={k} className={`text-xs ${k === q.correctAnswer ? 'text-green-600 font-medium' : 'text-muted-foreground'}`}>
-                                {k === q.correctAnswer ? '✓ ' : ''}{k}. {v}
-                              </p>
-                            ))}
-                          </div>
-                        )}
-                        {q.explanation && (
-                          <p className="text-xs text-muted-foreground mt-1 italic">解析：{q.explanation}</p>
-                        )}
-                      </div>
-                      <div className="flex gap-1 flex-shrink-0">
-                        <Button variant="ghost" size="sm" onClick={() => setEditQuestion({ ...q })}>
-                          <Edit className="w-3 h-3" />
-                        </Button>
-                        <Button variant="ghost" size="sm" onClick={() => deleteQuestionMutation.mutate({ id: q.id })}>
-                          <Trash2 className="w-3 h-3 text-destructive" />
-                        </Button>
-                      </div>
+                {/* 申論題公開開關 */}
+                {(examDetail.questions || []).some((q: any) => q.questionType === 'essay') && (
+                  <div className="flex items-center justify-between p-2 border rounded-md bg-amber-50/50 dark:bg-amber-950/20">
+                    <div>
+                      <p className="text-sm font-medium">申論題公開狀態</p>
+                      <p className="text-xs text-muted-foreground">{examDetail.essayIsPublic ? '已公開，前台學生可見' : '未公開，僅管理員可見'}</p>
                     </div>
-                  </Card>
-                ))}
+                    <Switch
+                      checked={!!examDetail.essayIsPublic}
+                      onCheckedChange={(checked) => updateExamMutation.mutate({ id: examDetail.id, essayIsPublic: checked })}
+                    />
+                  </div>
+                )}
+                {/* 題型分頁 */}
+                {(() => {
+                  const mcQuestions = (examDetail.questions || []).filter((q: any) => q.questionType !== 'essay');
+                  const essayQuestions = (examDetail.questions || []).filter((q: any) => q.questionType === 'essay');
+                  const hasEssay = essayQuestions.length > 0;
+                  const hasMC = mcQuestions.length > 0;
+                  return (
+                    <>
+                      {hasMC && (
+                        <>
+                          {hasEssay && <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">選擇題（{mcQuestions.length} 題）</p>}
+                          {mcQuestions.map((q: any, idx: number) => (
+                            <Card key={q.id} className="p-3">
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="flex-1 min-w-0">
+                                  <div className="flex items-center gap-2 mb-1">
+                                    <span className="text-xs font-bold text-muted-foreground">Q{idx + 1}</span>
+                                    <Badge variant="outline" className="text-xs">{difficultyLabel(q.difficulty)}</Badge>
+                                    {q.isEdited === 1 && <Badge variant="secondary" className="text-xs">已編輯</Badge>}
+                                  </div>
+                                  <p className="text-sm font-medium">{q.question}</p>
+                                  {q.options && (
+                                    <div className="mt-1 space-y-0.5">
+                                      {Object.entries(q.options as Record<string, string>).map(([k, v]) => (
+                                        <p key={k} className={`text-xs ${k === q.correctAnswer ? 'text-green-600 font-medium' : 'text-muted-foreground'}`}>
+                                          {k === q.correctAnswer ? '✓ ' : ''}{k}. {v}
+                                        </p>
+                                      ))}
+                                    </div>
+                                  )}
+                                  {q.explanation && (
+                                    <p className="text-xs text-muted-foreground mt-1 italic">解析：{q.explanation}</p>
+                                  )}
+                                </div>
+                                <div className="flex gap-1 flex-shrink-0">
+                                  <Button variant="ghost" size="sm" onClick={() => setEditQuestion({ ...q })}><Edit className="w-3 h-3" /></Button>
+                                  <Button variant="ghost" size="sm" onClick={() => deleteQuestionMutation.mutate({ id: q.id })}><Trash2 className="w-3 h-3 text-destructive" /></Button>
+                                </div>
+                              </div>
+                            </Card>
+                          ))}
+                        </>
+                      )}
+                      {hasEssay && (
+                        <>
+                          <div className="flex items-center gap-2 mt-2">
+                            <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">申論題（{essayQuestions.length} 題）</p>
+                            {!examDetail.essayIsPublic && <Badge variant="outline" className="text-xs text-amber-600 border-amber-300">未公開</Badge>}
+                          </div>
+                          {essayQuestions.map((q: any, idx: number) => (
+                            <Card key={q.id} className="p-3 border-amber-200 bg-amber-50/30 dark:bg-amber-950/10">
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="flex-1 min-w-0">
+                                  <div className="flex items-center gap-2 mb-1">
+                                    <span className="text-xs font-bold text-amber-600">申{idx + 1}</span>
+                                    <Badge variant="outline" className="text-xs border-amber-300 text-amber-700">{difficultyLabel(q.difficulty)}</Badge>
+                                    {q.isEdited === 1 && <Badge variant="secondary" className="text-xs">已編輯</Badge>}
+                                  </div>
+                                  <p className="text-sm font-medium">{q.question}</p>
+                                  {q.correctAnswer && (
+                                    <div className="mt-2 p-2 bg-green-50 dark:bg-green-950/20 rounded text-xs">
+                                      <p className="font-medium text-green-700 dark:text-green-400 mb-1">參考答案：</p>
+                                      <p className="text-muted-foreground whitespace-pre-wrap">{q.correctAnswer}</p>
+                                    </div>
+                                  )}
+                                </div>
+                                <div className="flex gap-1 flex-shrink-0">
+                                  <Button variant="ghost" size="sm" onClick={() => setEditQuestion({ ...q })}><Edit className="w-3 h-3" /></Button>
+                                  <Button variant="ghost" size="sm" onClick={() => deleteQuestionMutation.mutate({ id: q.id })}><Trash2 className="w-3 h-3 text-destructive" /></Button>
+                                </div>
+                              </div>
+                            </Card>
+                          ))}
+                        </>
+                      )}
+                    </>
+                  );
+                })()}
               </div>
             )}
           </div>
@@ -1123,15 +1329,31 @@ function ExamsTab() {
                   <Input value={editExam.category || ''} onChange={e => setEditExam((f: any) => ({ ...f, category: e.target.value }))} />
                 </div>
                 <div>
-                  <Label>點數設定</Label>
+                  <Label>選擇題點數</Label>
                   <Input type="number" min={0} value={editExam.pointCost || 0} onChange={e => setEditExam((f: any) => ({ ...f, pointCost: parseInt(e.target.value) || 0 }))} />
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <Label>申論題點數</Label>
+                  <Input type="number" min={0} value={editExam.essayPointCost || 0} onChange={e => setEditExam((f: any) => ({ ...f, essayPointCost: parseInt(e.target.value) || 0 }))} />
+                </div>
+                <div className="flex flex-col gap-1">
+                  <Label>申論題公開</Label>
+                  <div className="flex items-center gap-2 pt-1">
+                    <Switch
+                      checked={!!editExam.essayIsPublic}
+                      onCheckedChange={(checked) => setEditExam((f: any) => ({ ...f, essayIsPublic: checked }))}
+                    />
+                    <span className="text-sm text-muted-foreground">{editExam.essayIsPublic ? '公開' : '未公開'}</span>
+                  </div>
                 </div>
               </div>
             </div>
           )}
           <DialogFooter>
             <Button variant="outline" onClick={() => setEditExam(null)}>取消</Button>
-            <Button onClick={() => editExam && updateExamMutation.mutate({ id: editExam.id, title: editExam.title, description: editExam.description ?? undefined, category: editExam.category ?? undefined, pointCost: editExam.pointCost })} disabled={updateExamMutation.isPending}>
+            <Button onClick={() => editExam && updateExamMutation.mutate({ id: editExam.id, title: editExam.title, description: editExam.description ?? undefined, category: editExam.category ?? undefined, pointCost: editExam.pointCost, essayPointCost: editExam.essayPointCost, essayIsPublic: !!editExam.essayIsPublic })} disabled={updateExamMutation.isPending}>
               {updateExamMutation.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
               儲存
             </Button>
@@ -1226,6 +1448,14 @@ function ExamsTab() {
 
 // ==================== 主頁面 ====================
 export default function AdminAiQuestionBank() {
+  const [activeTab, setActiveTab] = useState<string>('exams');
+  const [newExamId, setNewExamId] = useState<number | null>(null);
+
+  const handleExamCreated = (examId: number) => {
+    setNewExamId(examId);
+    setActiveTab('exams');
+  };
+
   return (
     <div className="min-h-screen bg-background">
       <AdminNavbar />
@@ -1237,7 +1467,7 @@ export default function AdminAiQuestionBank() {
           </h1>
           <p className="text-muted-foreground mt-1">上傳教材，讓 AI 自動生成選擇題，供學生練習</p>
         </div>
-        <Tabs defaultValue="exams">
+        <Tabs value={activeTab} onValueChange={setActiveTab}>
           <TabsList className="mb-6">
             <TabsTrigger value="sources">
               <FileText className="w-4 h-4 mr-2" />素材管理
@@ -1250,8 +1480,8 @@ export default function AdminAiQuestionBank() {
             </TabsTrigger>
           </TabsList>
           <TabsContent value="sources"><SourcesTab /></TabsContent>
-          <TabsContent value="create"><CreateExamTab /></TabsContent>
-          <TabsContent value="exams"><ExamsTab /></TabsContent>
+          <TabsContent value="create"><CreateExamTab onCreated={handleExamCreated} /></TabsContent>
+          <TabsContent value="exams"><ExamsTab highlightId={newExamId} /></TabsContent>
         </Tabs>
       </div>
     </div>

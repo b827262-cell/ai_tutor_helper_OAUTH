@@ -270,8 +270,11 @@ export const aiExamsRouter = router({
       customCategory: z.string().optional(),
       sourceIds: z.array(z.number()).min(1),
       questionCount: z.number().min(5).max(100).default(20),
+      essayCount: z.number().min(0).max(20).default(0),
       difficulty: z.enum(['easy', 'medium', 'hard', 'mixed']).default('mixed'),
       pointCost: z.number().min(0).max(9999).default(0),
+      essayPointCost: z.number().min(0).max(9999).default(0),
+      questionTypes: z.array(z.enum(['multiple_choice', 'essay'])).default(['multiple_choice']),
     }))
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
@@ -285,10 +288,12 @@ export const aiExamsRouter = router({
         sourceIds: input.sourceIds,
         sourceTypes: ['lecture'],
         selectedChapters: null,
-        questionTypes: ['multiple_choice'],
+        questionTypes: input.questionTypes,
         totalQuestions: 0,
         difficulty: input.difficulty,
         pointCost: input.pointCost,
+        essayPointCost: input.essayPointCost,
+        essayIsPublic: 0,
         status: 'generating',
         isPublic: 0,
         generationPrompt: null,
@@ -296,7 +301,15 @@ export const aiExamsRouter = router({
       });
       const examId = (result[0] as any).insertId;
       // 背景執行 AI 出題
-      generateQuestionsAsync(examId, input.sourceIds, input.questionCount, input.difficulty).catch(console.error);
+      const hasMultipleChoice = input.questionTypes.includes('multiple_choice');
+      const hasEssay = input.questionTypes.includes('essay');
+      generateQuestionsAsync(
+        examId,
+        input.sourceIds,
+        hasMultipleChoice ? input.questionCount : 0,
+        input.difficulty,
+        hasEssay ? input.essayCount : 0
+      ).catch(console.error);
       return { id: examId, success: true };
     }),
 
@@ -309,7 +322,9 @@ export const aiExamsRouter = router({
       category: z.string().optional(),
       customCategory: z.string().optional(),
       pointCost: z.number().min(0).max(9999).optional(),
+      essayPointCost: z.number().min(0).max(9999).optional(),
       isPublic: z.boolean().optional(),
+      essayIsPublic: z.boolean().optional(),
       status: z.enum(['generating', 'ready', 'published', 'archived']).optional(),
     }))
     .mutation(async ({ input }) => {
@@ -321,7 +336,9 @@ export const aiExamsRouter = router({
       if (input.category !== undefined) updateData.category = input.category;
       if (input.customCategory !== undefined) updateData.customCategory = input.customCategory;
       if (input.pointCost !== undefined) updateData.pointCost = input.pointCost;
+      if (input.essayPointCost !== undefined) updateData.essayPointCost = input.essayPointCost;
       if (input.isPublic !== undefined) updateData.isPublic = input.isPublic ? 1 : 0;
+      if (input.essayIsPublic !== undefined) updateData.essayIsPublic = input.essayIsPublic ? 1 : 0;
       if (input.status !== undefined) updateData.status = input.status;
       await db.update(aiGeneratedExams).set(updateData).where(eq(aiGeneratedExams.id, input.id));
       return { success: true };
@@ -749,7 +766,8 @@ async function generateQuestionsAsync(
   examId: number,
   sourceIds: number[],
   questionCount: number,
-  difficulty: string
+  difficulty: string,
+  essayCount: number = 0
 ) {
   const db = await getDb();
   if (!db) return;
@@ -775,6 +793,15 @@ async function generateQuestionsAsync(
     if (combinedText.length > MAX_TEXT_LENGTH) {
       combinedText = combinedText.substring(0, MAX_TEXT_LENGTH) + '\n...(內容已截斷)';
     }
+    // 查詢已有題目（用於去重）
+    const existingQuestions = await db.select({
+      question: aiGeneratedQuestions.question,
+    }).from(aiGeneratedQuestions)
+      .where(eq(aiGeneratedQuestions.examId, examId));
+    const existingQuestionsText = existingQuestions.length > 0
+      ? `\n\n【已有題目（請勿重複或出相似題目）】\n${existingQuestions.map((q, i) => `${i + 1}. ${q.question}`).join('\n')}`
+      : '';
+
     // 難度說明
     const difficultyMap: Record<string, string> = {
       easy: '簡單（基礎概念、直接記憶型）',
@@ -803,10 +830,10 @@ ${difficultyDistribution}
 2. 每題必須有且只有一個正確答案
 3. 干擾選項要合理，不能太明顯錯誤
 4. 解析要引用教材中的具體內容
-5. 題目要測試學生對教材的理解，而非單純記憶
+5. 題目要測試學生對教材的理解，而非單純記憶${existingQuestionsText ? '\n6. 不得出與已有題目相同或極度相似的題目' : ''}
 
 【教材內容】
-${combinedText}
+${combinedText}${existingQuestionsText}
 
 請以 JSON 格式回傳，格式如下：
 {
@@ -878,8 +905,8 @@ ${combinedText}
       throw new Error('AI 回傳格式錯誤，無法解析 JSON');
     }
     const questions = parsed.questions || [];
-    if (questions.length === 0) throw new Error('AI 未生成任何題目');
-    // 批次插入題目
+    if (questions.length === 0 && essayCount === 0) throw new Error('AI 未生成任何題目');
+    // 批次插入選擇題
     const insertValues = questions.map((q: any, idx: number) => ({
       examId,
       sortOrder: idx + 1,
@@ -893,14 +920,98 @@ ${combinedText}
       sourceRef: null,
       isEdited: 0,
     }));
-    await db.insert(aiGeneratedQuestions).values(insertValues);
+    if (insertValues.length > 0) {
+      await db.insert(aiGeneratedQuestions).values(insertValues);
+    }
+    let totalCount = questions.length;
+    // 生成申論題
+    if (essayCount > 0) {
+      const essayPrompt = `你是一位專業的考試命題老師。請根據以下教材內容，出 ${essayCount} 道申論題。
+
+【重要規則】
+1. 所有題目必須完全基於以下教材內容
+2. 參考答案要包含關鍵論點和法条依據
+3. 題目要測試學生對教材的理解和應用能力
+
+【教材內容】
+${combinedText.substring(0, 8000)}
+
+請以 JSON 格式回傳，格式如下：
+{
+  "essays": [
+    {
+      "question": "題目文字",
+      "reference_answer": "參考答案（包含關鍵論點、法條依據、詳細說明）",
+      "difficulty": "easy|medium|hard"
+    }
+  ]
+}`;
+      const essayResponse = await invokeLLM({
+        messages: [
+          { role: 'system', content: '你是一位專業的考試命題老師，擅長根據教材內容出高品質的申論題。請嚴格按照 JSON 格式回傳結果。' },
+          { role: 'user', content: essayPrompt },
+        ],
+        response_format: {
+          type: 'json_schema',
+          json_schema: {
+            name: 'essays_output',
+            strict: true,
+            schema: {
+              type: 'object',
+              properties: {
+                essays: {
+                  type: 'array',
+                  items: {
+                    type: 'object',
+                    properties: {
+                      question: { type: 'string' },
+                      reference_answer: { type: 'string' },
+                      difficulty: { type: 'string' },
+                    },
+                    required: ['question', 'reference_answer', 'difficulty'],
+                    additionalProperties: false,
+                  },
+                },
+              },
+              required: ['essays'],
+              additionalProperties: false,
+            },
+          },
+        },
+      });
+      const essayContent = essayResponse.choices?.[0]?.message?.content as string;
+      let essayParsed: { essays: any[] };
+      try {
+        essayParsed = typeof essayContent === 'string' ? JSON.parse(essayContent) : essayContent;
+      } catch {
+        essayParsed = { essays: [] };
+      }
+      const essays = essayParsed.essays || [];
+      if (essays.length > 0) {
+        const essayInsertValues = essays.map((e: any, idx: number) => ({
+          examId,
+          sortOrder: questions.length + idx + 1,
+          questionType: 'essay' as const,
+          question: e.question || '',
+          options: null,
+          correctAnswer: e.reference_answer || '',
+          explanation: e.reference_answer || '',
+          difficulty: (['easy', 'medium', 'hard'].includes(e.difficulty) ? e.difficulty : 'medium') as 'easy' | 'medium' | 'hard',
+          score: 10,
+          sourceRef: null,
+          isEdited: 0,
+        }));
+        await db.insert(aiGeneratedQuestions).values(essayInsertValues);
+        totalCount += essays.length;
+      }
+    }
     // 更新題庫狀態
     await db.update(aiGeneratedExams).set({
       status: 'ready',
-      totalQuestions: questions.length,
+      totalQuestions: totalCount,
       generationPrompt: prompt.substring(0, 1000),
     }).where(eq(aiGeneratedExams.id, examId));
-    console.log(`[generateQuestionsAsync] 題庫 ${examId} 成功生成 ${questions.length} 題`);
+    console.log(`[generateQuestionsAsync] 題庫 ${examId} 成功生成 ${totalCount} 題`);
   } catch (error: any) {
     console.error(`[generateQuestionsAsync] 題庫 ${examId} 出題失敗:`, error);
     const db2 = await getDb();

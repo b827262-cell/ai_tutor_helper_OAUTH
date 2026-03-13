@@ -20,6 +20,7 @@ import { handleExportPdf } from "../exportPdf";
 import multer from "multer";
 import { storagePut } from "../storage";
 import { uploadAndProcessFile } from "../routers/aiQuestionBankRouter";
+import { handleExamExportWord, handleExamExportExcel } from "../aiExamExporter";
 
 function isPortAvailable(port: number): Promise<boolean> {
   return new Promise(resolve => {
@@ -60,6 +61,25 @@ async function startServer() {
   
   // External API endpoint (API Key 驗證，供第三方系統呼叫)
   app.post("/api/external/chat", handleExternalChat);
+
+  // 智能題庫下載 API
+  app.get("/api/ai-exam/:examId/export-word", async (req, res) => {
+    const ctx = await createContext({ req, res, info: {} as any });
+    if (!ctx.user || ctx.user.role !== 'admin') {
+      res.status(401).json({ error: "未授權" });
+      return;
+    }
+    await handleExamExportWord(req, res);
+  });
+
+  app.get("/api/ai-exam/:examId/export-excel", async (req, res) => {
+    const ctx = await createContext({ req, res, info: {} as any });
+    if (!ctx.user || ctx.user.role !== 'admin') {
+      res.status(401).json({ error: "未授權" });
+      return;
+    }
+    await handleExamExportExcel(req, res);
+  });
 
   // Word 匯出 API（管理者可將 AI 回答匯出為 .docx）
   app.post("/api/export-word", async (req, res) => {
