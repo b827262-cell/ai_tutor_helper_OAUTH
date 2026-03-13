@@ -1038,7 +1038,16 @@ export default function AiQuestionPractice() {
 
   const handleSelectExam = (exam: any) => {
     setSelectedExam(exam);
-    setView('setup');
+    // 直接開始練習，使用題庫全部題數和混合難度
+    if (exam.pointCost > 0 && !alreadyPaidForExam) {
+      setPointConfirm({ open: true, alreadyPaid: false, settings: { difficulty: 'all' } });
+    } else {
+      startMutation.mutate({
+        examId: exam.id,
+        difficulty: 'all',
+        practiceType: 'multiple_choice',
+      });
+    }
   };
 
   const startEssayMutation = trpc.aiStudent.startPractice.useMutation({
@@ -1076,6 +1085,7 @@ export default function AiQuestionPractice() {
       difficulty: settings.difficulty as any,
       retryWrongOnly: settings.retryWrongOnly,
       wrongQuestionIds: settings.wrongQuestionIds,
+      practiceType: 'multiple_choice',
     });
   };
 
@@ -1107,7 +1117,14 @@ export default function AiQuestionPractice() {
   };
 
   const handleRetry = () => {
-    setView('setup');
+    // 重新練習：直接重新開始
+    if (selectedExam) {
+      startMutation.mutate({
+        examId: selectedExam.id,
+        difficulty: 'all',
+        practiceType: 'multiple_choice',
+      });
+    }
     setPracticeData(null);
     setResultData(null);
   };
@@ -1150,9 +1167,7 @@ export default function AiQuestionPractice() {
             onBack={() => setView('type_select')}
           />
         )}
-        {view === 'setup' && selectedExam && (
-          <PracticeSetup exam={selectedExam} onStart={handleStartPractice} onBack={() => setView('mc_list')} />
-        )}
+        {/* setup view 已移除，點開始練習直接開始 */}
         {view === 'practice' && practiceData && (
           <PracticeSession
             attemptId={practiceData.attemptId}
@@ -1167,11 +1182,11 @@ export default function AiQuestionPractice() {
             examId={selectedExam?.id}
             onRetry={handleRetry}
             onRetryWrong={handleRetryWrong}
-            onBack={() => { setView('list'); setSelectedExam(null); setResultData(null); }}
+            onBack={() => { setView('mc_list'); setSelectedExam(null); setResultData(null); }}
           />
         )}
         {view === 'history' && (
-          <PracticeHistory onBack={() => setView('list')} onRetryWrong={handleRetryWrongFromHistory} />
+          <PracticeHistory onBack={() => setView('type_select')} onRetryWrong={handleRetryWrongFromHistory} />
         )}
         {view === 'essay_practice' && essayPracticeData && (
           <EssayPracticeSession
