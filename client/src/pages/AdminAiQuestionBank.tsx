@@ -81,6 +81,7 @@ function SourcesTab() {
   const [scrapeInfo, setScrapeInfo] = useState<{ totalPages: number; totalItems: number; currentPage: number } | null>(null);
   const [isScraping, setIsScraping] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
+  const [importStage, setImportStage] = useState<'downloading' | 'done'>('downloading');
   const [importResults, setImportResults] = useState<Array<{ title: string; success: boolean; error?: string; skipped?: boolean }> | null>(null);
   const [importSkippedCount, setImportSkippedCount] = useState(0);
   // 篩選器狀態
@@ -179,6 +180,7 @@ function SourcesTab() {
     const selected = scrapeItems.filter(i => i.selected);
     if (selected.length === 0) { toast.error('請勾選要匯入的考古題'); return; }
     setIsImporting(true);
+    setImportStage('downloading');
     setImportResults(null);
     setImportSkippedCount(0);
     try {
@@ -192,11 +194,17 @@ function SourcesTab() {
           downloadUrl: item.downloadUrl,
         })),
       });
+      setImportStage('done');
       setImportResults(result.results);
       setImportSkippedCount(result.skippedCount || 0);
       const skippedMsg = result.skippedCount > 0 ? `，已跳過 ${result.skippedCount} 筆重複` : '';
-      toast.success(`成功匯入 ${result.successCount} 筆考古題${skippedMsg}，AI 正在解析中...`);
+      toast.success(`成功下載並匯入 ${result.successCount} 筆考古題到 S3${skippedMsg}，AI 正在解析中...`);
       utils.aiSources.list.invalidate();
+      // 匠入完成後 2 秒自動關閉 Dialog
+      setTimeout(() => {
+        setShowUploadDialog(false);
+        resetForm();
+      }, 2000);
     } catch (e: any) {
       toast.error(e.message);
     } finally {
@@ -876,7 +884,9 @@ function SourcesTab() {
             {uploadMode === 'scrape' ? (
               <Button onClick={handleBatchImport} disabled={isImporting || scrapeItems.filter(i => i.selected).length === 0}>
                 {isImporting ? (
-                  <><Loader2 className="w-4 h-4 mr-2 animate-spin" />匯入中...</>
+                  <><Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                    {importStage === 'downloading' ? `下載 PDF 並上傳 S3中...` : '匯入完成！'}
+                  </>
                 ) : `確認匯入 (${scrapeItems.filter(i => i.selected).length} 筆)`}
               </Button>
             ) : (

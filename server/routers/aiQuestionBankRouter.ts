@@ -269,22 +269,29 @@ export const aiSourcesRouter = router({
       let skippedCount = 0;
       for (const item of input.items) {
         try {
-          // 解析最終 PDF URL（跟隨重導向）
-          let finalUrl = item.downloadUrl;
-          const headRes = await fetch(item.downloadUrl, {
-            method: 'HEAD',
+          // 下載 PDF（跟隨重導向取得真實 URL）
+          const downloadRes = await fetch(item.downloadUrl, {
             redirect: 'follow',
-            headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' },
+            headers: {
+              'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+              'Referer': 'https://goldensun.get.com.tw/exam/List.aspx',
+            },
           });
-          finalUrl = headRes.url || item.downloadUrl;
+          if (!downloadRes.ok) throw new Error(`下載失敗: HTTP ${downloadRes.status}`);
+          const finalUrl = downloadRes.url || item.downloadUrl;
           // 重複偵測：檢查最終 URL 是否已存在
           if (existingUrls.has(finalUrl) || existingUrls.has(item.downloadUrl)) {
             results.push({ title: item.title, success: false, skipped: true, error: '已存在相同 PDF' });
             skippedCount++;
             continue;
           }
-          existingUrls.add(finalUrl); // 防止同批次重複
-          // 插入資料庫
+          existingUrls.add(finalUrl);
+          // 上傳到 S3
+          const pdfBuffer = Buffer.from(await downloadRes.arrayBuffer());
+          const safeTitle = item.title.replace(/[^a-zA-Z0-9一-鿿぀-ヿ_-]/g, '_').slice(0, 80);
+          const s3Key = `ai-question-sources/${Date.now()}_${safeTitle}.pdf`;
+          const { url: s3Url } = await storagePut(s3Key, pdfBuffer, 'application/pdf');
+          // 插入資料庫（儲存 S3 URL）
           const result = await db.insert(aiQuestionSources).values({
             title: item.title,
             sourceType: item.sourceType,
@@ -292,8 +299,8 @@ export const aiSourcesRouter = router({
             customCategory: null,
             year: item.year || null,
             examGroup: item.examGroup || null,
-            fileUrl: finalUrl,
-            fileKey: null,
+            fileUrl: s3Url,
+            fileKey: s3Key,
             fileName: item.title + '.pdf',
             fileType: 'pdf',
             extractedText: null,
@@ -302,8 +309,8 @@ export const aiSourcesRouter = router({
             uploadedBy: ctx.user.id,
           });
           const sourceId = (result[0] as any).insertId;
-          // 背景解析
-          processSourceAsync(sourceId, finalUrl, 'pdf').catch(console.error);
+          // 背景解析（使用 S3 URL）
+          processSourceAsync(sourceId, s3Url, 'pdf').catch(console.error);
           results.push({ title: item.title, success: true, id: sourceId });
         } catch (err: any) {
           results.push({ title: item.title, success: false, error: err.message });
