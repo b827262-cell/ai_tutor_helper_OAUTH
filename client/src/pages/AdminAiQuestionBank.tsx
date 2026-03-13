@@ -873,11 +873,19 @@ function SourcesTab() {
           )}
           <DialogFooter>
             <Button variant="outline" onClick={() => { setShowUploadDialog(false); resetForm(); }} disabled={isUploading}>取消</Button>
-            <Button onClick={handleUpload} disabled={isUploading || createFromUrlMutation.isPending}>
-              {(isUploading || createFromUrlMutation.isPending) ? (
-                <><Loader2 className="w-4 h-4 mr-2 animate-spin" />{isUploading ? '上傳中...' : '處理中...'}</>
-              ) : '確認新增'}
-            </Button>
+            {uploadMode === 'scrape' ? (
+              <Button onClick={handleBatchImport} disabled={isImporting || scrapeItems.filter(i => i.selected).length === 0}>
+                {isImporting ? (
+                  <><Loader2 className="w-4 h-4 mr-2 animate-spin" />匯入中...</>
+                ) : `確認匯入 (${scrapeItems.filter(i => i.selected).length} 筆)`}
+              </Button>
+            ) : (
+              <Button onClick={handleUpload} disabled={isUploading || createFromUrlMutation.isPending}>
+                {(isUploading || createFromUrlMutation.isPending) ? (
+                  <><Loader2 className="w-4 h-4 mr-2 animate-spin" />{isUploading ? '上傳中...' : '處理中...'}</>
+                ) : '確認新增'}
+              </Button>
+            )}
           </DialogFooter>
         </DialogContent>
       </Dialog>
