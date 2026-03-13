@@ -22,10 +22,10 @@ import { Checkbox } from "@/components/ui/checkbox";
 import {
   BookOpen, Brain, ChevronLeft, ChevronRight,
   CheckCircle2, XCircle, AlertCircle, Loader2, ArrowLeft,
-  RotateCcw, History, Trophy, Flag, RefreshCw, Trash2, BadgeCheck
+  RotateCcw, History, Trophy, Flag, RefreshCw, Trash2, BadgeCheck, BarChart2, PlayCircle
 } from "lucide-react";
 
-type PracticeView = 'type_select' | 'mc_list' | 'essay_list' | 'essay_questions' | 'setup' | 'practice' | 'essay_practice' | 'result' | 'history';
+type PracticeView = 'type_select' | 'mc_list' | 'essay_list' | 'essay_questions' | 'setup' | 'practice' | 'essay_practice' | 'result' | 'history' | 'question_stats';
 
 // ==================== 題型入口選擇 ====================
 function TypeSelectPage({
@@ -112,9 +112,11 @@ function TypeSelectPage({
 function ExamList({
   onSelect,
   onBack,
+  onViewStats,
 }: {
   onSelect: (exam: any) => void;
   onBack: () => void;
+  onViewStats: (exam: any) => void;
 }) {
   const [categoryFilter, setCategoryFilter] = useState('');
   const { data: exams = [], isLoading } = trpc.aiStudent.listPublished.useQuery(
@@ -173,7 +175,7 @@ function ExamList({
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {filteredExams.map((exam: any) => (
-            <Card key={exam.id} className="hover:shadow-md transition-all hover:border-blue-400/50 cursor-pointer" onClick={() => onSelect(exam)}>
+<Card key={exam.id} className="hover:shadow-md transition-all hover:border-blue-400/50">
               <CardHeader className="pb-2">
                 <div className="flex items-start justify-between gap-2">
                   <CardTitle className="text-base leading-snug">{exam.title}</CardTitle>
@@ -203,10 +205,186 @@ function ExamList({
                   <span className={`font-medium ${difficultyColor(exam.difficulty)}`}>{difficultyLabel(exam.difficulty)}</span>
                   {exam.category && <Badge variant="outline" className="text-xs">{exam.category}</Badge>}
                 </div>
-                <Button className="w-full" size="sm">開始練習</Button>
+                <div className="flex gap-2">
+                  <Button className="flex-1" size="sm" onClick={() => onSelect(exam)}>
+                    <PlayCircle className="w-3.5 h-3.5 mr-1" />重新作題
+                  </Button>
+                  <Button className="flex-1" size="sm" variant="outline" onClick={() => onViewStats(exam)}>
+                    <BarChart2 className="w-3.5 h-3.5 mr-1" />作答紀錄
+                  </Button>
+                </div>
               </CardContent>
             </Card>
           ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ==================== 以題目為單位的作答紀錄 ====================
+function QuestionStatsPage({
+  exam,
+  onBack,
+  onPracticeQuestion,
+}: {
+  exam: any;
+  onBack: () => void;
+  onPracticeQuestion: (questionId: number) => void;
+}) {
+  const [expandedId, setExpandedId] = useState<number | null>(null);
+  const { data, isLoading } = trpc.aiStudent.getQuestionStats.useQuery({ examId: exam.id });
+
+  const difficultyLabel = (d: string) => ({ easy: '簡單', medium: '中等', hard: '困難' }[d] || d);
+  const difficultyColor = (d: string) => ({
+    easy: 'text-green-600', medium: 'text-amber-600', hard: 'text-red-600'
+  }[d] || 'text-muted-foreground');
+
+  const questions = data?.questions || [];
+  const answered = questions.filter((q: any) => q.stats.correctCount + q.stats.wrongCount > 0);
+  const mastered = answered.filter((q: any) => q.stats.lastIsCorrect === true);
+  const wrong = answered.filter((q: any) => q.stats.lastIsCorrect === false);
+  const notAnswered = questions.filter((q: any) => q.stats.correctCount + q.stats.wrongCount === 0);
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center gap-2">
+        <Button variant="ghost" size="sm" onClick={onBack} className="-ml-2">
+          <ArrowLeft className="w-4 h-4 mr-1" />返回
+        </Button>
+        <div>
+          <h2 className="text-xl font-bold flex items-center gap-2">
+            <BarChart2 className="w-5 h-5 text-blue-600" />
+            <span className="text-blue-700">{exam.title}</span>
+          </h2>
+          <p className="text-sm text-muted-foreground">作答紀錄 · 以題目為單位</p>
+        </div>
+      </div>
+
+      {/* 統計摘要 */}
+      {answered.length > 0 && (
+        <div className="grid grid-cols-3 gap-3">
+          <Card className="text-center p-3">
+            <p className="text-2xl font-bold text-green-600">{mastered.length}</p>
+            <p className="text-xs text-muted-foreground mt-0.5">已學會</p>
+          </Card>
+          <Card className="text-center p-3">
+            <p className="text-2xl font-bold text-red-500">{wrong.length}</p>
+            <p className="text-xs text-muted-foreground mt-0.5">待加強</p>
+          </Card>
+          <Card className="text-center p-3">
+            <p className="text-2xl font-bold text-muted-foreground">{notAnswered.length}</p>
+            <p className="text-xs text-muted-foreground mt-0.5">未作答</p>
+          </Card>
+        </div>
+      )}
+
+      {isLoading ? (
+        <div className="flex justify-center py-12"><Loader2 className="w-6 h-6 animate-spin" /></div>
+      ) : questions.length === 0 ? (
+        <Card>
+          <CardContent className="flex flex-col items-center justify-center py-16 text-muted-foreground">
+            <BookOpen className="w-12 h-12 mb-3 opacity-30" />
+            <p className="font-medium">此題庫尚無題目</p>
+          </CardContent>
+        </Card>
+      ) : (
+        <div className="space-y-2">
+          {questions.map((q: any, idx: number) => {
+            const { stats } = q;
+            const total = stats.correctCount + stats.wrongCount;
+            const isExpanded = expandedId === q.id;
+            const isMastered = total > 0 && stats.lastIsCorrect === true;
+            const isWrong = total > 0 && stats.lastIsCorrect === false;
+            const options = Array.isArray(q.options) ? q.options : (typeof q.options === 'string' ? JSON.parse(q.options || '[]') : []);
+
+            return (
+              <Card key={q.id} className={`transition-all ${
+                isMastered ? 'border-green-200 bg-green-50/30' :
+                isWrong ? 'border-red-200 bg-red-50/30' : ''
+              }`}>
+                <CardContent className="pt-3 pb-3">
+                  <div className="flex items-start gap-3">
+                    <div className="flex-shrink-0 mt-0.5">
+                      {isMastered ? (
+                        <CheckCircle2 className="w-5 h-5 text-green-500" />
+                      ) : isWrong ? (
+                        <XCircle className="w-5 h-5 text-red-500" />
+                      ) : (
+                        <AlertCircle className="w-5 h-5 text-muted-foreground/40" />
+                      )}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-sm font-medium line-clamp-2">{idx + 1}. {q.question}</p>
+                        <div className="flex items-center gap-2 flex-shrink-0">
+                          {total > 0 && (
+                            <span className="text-xs text-muted-foreground">
+                              {stats.correctCount}/{total} 答對
+                            </span>
+                          )}
+                          <span className={`text-xs font-medium ${difficultyColor(q.difficulty)}`}>{difficultyLabel(q.difficulty)}</span>
+                        </div>
+                      </div>
+
+                      {/* 展開：顯示選項和解析 */}
+                      {isExpanded && (
+                        <div className="mt-3 space-y-2">
+                          <div className="space-y-1">
+                            {options.map((opt: string, oi: number) => {
+                              const label = String.fromCharCode(65 + oi);
+                              const isCorrect = q.correctAnswer === label;
+                              return (
+                                <div key={oi} className={`text-sm px-2 py-1 rounded ${
+                                  isCorrect ? 'bg-green-100 text-green-800 font-medium' : 'text-muted-foreground'
+                                }`}>
+                                  {label}. {opt}
+                                </div>
+                              );
+                            })}
+                          </div>
+                          {q.explanation && (
+                            <div className="mt-2 p-2 bg-blue-50 rounded text-sm text-blue-800">
+                              <span className="font-medium">解析：</span>{q.explanation}
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      <div className="flex items-center gap-2 mt-2">
+                        <Button
+                          variant="ghost" size="sm"
+                          className="h-7 px-2 text-xs"
+                          onClick={() => setExpandedId(isExpanded ? null : q.id)}
+                        >
+                          {isExpanded ? '收起' : '查看解析'}
+                        </Button>
+                        {(isWrong || total === 0) && (
+                          <Button
+                            size="sm"
+                            className="h-7 px-3 text-xs bg-blue-600 hover:bg-blue-700"
+                            onClick={() => onPracticeQuestion(q.id)}
+                          >
+                            <PlayCircle className="w-3 h-3 mr-1" />
+                            {isWrong ? '繼續練習' : '開始練習'}
+                          </Button>
+                        )}
+                        {isMastered && (
+                          <Button
+                            size="sm" variant="outline"
+                            className="h-7 px-3 text-xs"
+                            onClick={() => onPracticeQuestion(q.id)}
+                          >
+                            <RotateCcw className="w-3 h-3 mr-1" />重新練習
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            );
+          })}
         </div>
       )}
     </div>
@@ -1637,6 +1815,7 @@ export default function AiQuestionPractice() {
           <ExamList
             onSelect={handleSelectExam}
             onBack={() => setView('type_select')}
+            onViewStats={(exam) => { setSelectedExam(exam); setView('question_stats'); }}
           />
         )}
         {view === 'essay_list' && (
@@ -1672,6 +1851,23 @@ export default function AiQuestionPractice() {
         )}
         {view === 'history' && (
           <PracticeHistory onBack={() => setView('type_select')} onRetryWrong={handleRetryWrongFromHistory} />
+        )}
+        {view === 'question_stats' && selectedExam && (
+          <QuestionStatsPage
+            exam={selectedExam}
+            onBack={() => { setView('mc_list'); setSelectedExam(null); }}
+            onPracticeQuestion={(questionId) => {
+              // 練習單題：對該題目開始練習
+              startMutation.mutate({
+                examId: selectedExam.id,
+                difficulty: 'all',
+                practiceType: 'multiple_choice',
+                wrongQuestionIds: [questionId],
+                retryWrongOnly: true,
+              });
+              setView('practice');
+            }}
+          />
         )}
         {view === 'essay_practice' && essaySingleData && (
           <EssaySingleSession

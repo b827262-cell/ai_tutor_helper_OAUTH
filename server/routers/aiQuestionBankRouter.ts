@@ -750,6 +750,79 @@ export const aiStudentRouter = router({
       return { success: true, deletedCount: input.attemptIds.length };
     }),
 
+  // 以題目為單位取得作答統計（用於題目歷史紀錄頁）
+  getQuestionStats: protectedProcedure
+    .input(z.object({ examId: z.number() }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) return { questions: [], examTitle: '' };
+      // 取得題庫資訊
+      const [exam] = await db.select({ title: aiGeneratedExams.title, category: aiGeneratedExams.category })
+        .from(aiGeneratedExams).where(eq(aiGeneratedExams.id, input.examId)).limit(1);
+      if (!exam) return { questions: [], examTitle: '' };
+      // 取得此題庫所有已完成的作答記錄（選擇題：totalQuestions > 1）
+      const attempts = await db.select({
+        id: aiExamAttempts.id,
+        answers: aiExamAttempts.answers,
+        submittedAt: aiExamAttempts.submittedAt,
+      }).from(aiExamAttempts)
+        .where(and(
+          eq(aiExamAttempts.userId, ctx.user.id),
+          eq(aiExamAttempts.examId, input.examId),
+          eq(aiExamAttempts.status, 'completed'),
+        ))
+        .orderBy(desc(aiExamAttempts.startedAt));
+      // 取得題庫所有題目
+      const questions = await db.select({
+        id: aiGeneratedQuestions.id,
+        question: aiGeneratedQuestions.question,
+        options: aiGeneratedQuestions.options,
+        correctAnswer: aiGeneratedQuestions.correctAnswer,
+        explanation: aiGeneratedQuestions.explanation,
+        difficulty: aiGeneratedQuestions.difficulty,
+        sortOrder: aiGeneratedQuestions.sortOrder,
+      }).from(aiGeneratedQuestions)
+        .where(and(
+          eq(aiGeneratedQuestions.examId, input.examId),
+          eq(aiGeneratedQuestions.questionType, 'multiple_choice'),
+        ))
+        .orderBy(aiGeneratedQuestions.sortOrder);
+      // 以題目 ID 為 key，統計每題的作答歷史
+      const statsMap = new Map<number, {
+        questionId: number;
+        correctCount: number;
+        wrongCount: number;
+        lastAnsweredAt: string | null;
+        lastIsCorrect: boolean | null;
+        history: { isCorrect: boolean; userAnswer: string; submittedAt: string }[];
+      }>();
+      for (const q of questions) {
+        statsMap.set(q.id, { questionId: q.id, correctCount: 0, wrongCount: 0, lastAnsweredAt: null, lastIsCorrect: null, history: [] });
+      }
+      // 從所有 attempt 的 answers 中統計
+      for (const attempt of attempts) {
+        const answers = Array.isArray(attempt.answers) ? attempt.answers as any[] : [];
+        for (const ans of answers) {
+          if (!statsMap.has(ans.questionId)) continue;
+          const stat = statsMap.get(ans.questionId)!;
+          if (ans.isCorrect) stat.correctCount++; else stat.wrongCount++;
+          stat.history.push({ isCorrect: ans.isCorrect, userAnswer: ans.userAnswer, submittedAt: attempt.submittedAt || '' });
+          if (!stat.lastAnsweredAt || (attempt.submittedAt && attempt.submittedAt > stat.lastAnsweredAt)) {
+            stat.lastAnsweredAt = attempt.submittedAt || null;
+            stat.lastIsCorrect = ans.isCorrect;
+          }
+        }
+      }
+      return {
+        examTitle: exam.title,
+        examCategory: exam.category,
+        questions: questions.map(q => ({
+          ...q,
+          stats: statsMap.get(q.id) || { questionId: q.id, correctCount: 0, wrongCount: 0, lastAnsweredAt: null, lastIsCorrect: null, history: [] },
+        })),
+      };
+    }),
+
   // 取得題庫申論題列表（學生端）
   listEssayQuestions: protectedProcedure
     .input(z.object({
