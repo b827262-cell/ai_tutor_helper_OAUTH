@@ -207,7 +207,7 @@ export default function AdminFeatureToggles() {
     setExcludeMutation.mutate({ enabled });
   };
 
-  const subFeatures = ["practice_system", "learning_materials", "essay_grading", "smart_classroom", "law_book", "material_qa", "auditory_hall", "ai_question_bank"];
+  const subFeatures = ["practice_system", "learning_materials", "smart_classroom", "law_book", "material_qa", "auditory_hall", "ai_question_bank"];
 
   if (isLoading) {
     return (
@@ -412,10 +412,48 @@ export default function AdminFeatureToggles() {
                       />
                     </div>
                   </div>
+
+                  {/* 申論題練習子開關（只在 ai_question_bank 下顯示） */}
+                  {key === 'ai_question_bank' && (
+                    <div className="ml-9 mt-2 border border-amber-200 rounded-lg bg-amber-50/30 p-3">
+                      <div className="flex items-center gap-2 mb-2">
+                        <FileEdit className="w-3.5 h-3.5 text-amber-600" />
+                        <span className="text-xs font-medium text-amber-700">└ 申論題練習（子功能）</span>
+                        <span className="text-xs text-muted-foreground">單獨關閉申論題，選擇題不受影響</span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-2">
+                        <div className={`flex items-center justify-between px-3 py-2 rounded-md border text-xs ${getExternalValue('essay_grading') ? "border-blue-200 bg-blue-50/40" : "border-orange-200 bg-orange-50/30"}`}>
+                          <div className="flex items-center gap-1.5">
+                            <Users className="w-3 h-3 text-blue-500" />
+                            <span className="text-muted-foreground">外部</span>
+                          </div>
+                          <Switch
+                            checked={getExternalValue('essay_grading')}
+                            onCheckedChange={(v) => handleToggle('essay_grading', v, 'external')}
+                            disabled={'external_essay_grading' in pendingToggles}
+                            className="scale-75"
+                          />
+                        </div>
+                        <div className={`flex items-center justify-between px-3 py-2 rounded-md border text-xs ${getInternalValue('essay_grading') ? "border-purple-200 bg-purple-50/40" : "border-gray-200 bg-gray-50/30"}`}>
+                          <div className="flex items-center gap-1.5">
+                            <Lock className="w-3 h-3 text-purple-500" />
+                            <span className="text-muted-foreground">內部</span>
+                          </div>
+                          <Switch
+                            checked={getInternalValue('essay_grading')}
+                            onCheckedChange={(v) => handleToggle('essay_grading', v, 'internal')}
+                            disabled={'internal_essay_grading' in pendingToggles}
+                            className="scale-75"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
             );
           })}
+
         </CardContent>
       </Card>
 
