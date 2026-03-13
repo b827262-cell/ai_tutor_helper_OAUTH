@@ -750,6 +750,133 @@ export const aiStudentRouter = router({
       return { success: true, deletedCount: input.attemptIds.length };
     }),
 
+  // 取得題庫申論題列表（學生端）
+  listEssayQuestions: protectedProcedure
+    .input(z.object({
+      examId: z.number(),
+    }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      // 確認題庫已發布
+      const [exam] = await db.select().from(aiGeneratedExams)
+        .where(and(eq(aiGeneratedExams.id, input.examId), eq(aiGeneratedExams.isPublic, 1))).limit(1);
+      if (!exam) throw new TRPCError({ code: 'NOT_FOUND', message: '題庫不存在或未發布' });
+      // 取得所有申論題
+      const questions = await db.select({
+        id: aiGeneratedQuestions.id,
+        question: aiGeneratedQuestions.question,
+        difficulty: aiGeneratedQuestions.difficulty,
+        sortOrder: aiGeneratedQuestions.sortOrder,
+      }).from(aiGeneratedQuestions)
+        .where(and(
+          eq(aiGeneratedQuestions.examId, input.examId),
+          eq(aiGeneratedQuestions.questionType, 'essay'),
+        ))
+        .orderBy(asc(aiGeneratedQuestions.sortOrder));
+      // 查詢每題是否已付費（有完成的單題作答記錄）
+      const paidQuestions = await db.select({ questionId: sql<number>`JSON_EXTRACT(answers, '$[0].questionId')` })
+        .from(aiExamAttempts)
+        .where(and(
+          eq(aiExamAttempts.userId, ctx.user.id),
+          eq(aiExamAttempts.examId, input.examId),
+          eq(aiExamAttempts.status, 'completed'),
+        ));
+      // 將已付費的 questionId 對映為 Set
+      const paidQuestionIds = new Set(
+        paidQuestions
+          .map(r => r.questionId)
+          .filter((id): id is number => id !== null && id !== undefined)
+      );
+      // 回傳題目列表，包含已付費狀態和點數資訊
+      return {
+        examId: exam.id,
+        examTitle: exam.title,
+        essayPointCost: exam.essayPointCost || 0,
+        questions: questions.map(q => ({
+          ...q,
+          hasPaid: paidQuestionIds.has(q.id),
+          pointCost: exam.essayPointCost || 0,
+        })),
+      };
+    }),
+
+  // 開始單題申論練習（單題扣點）
+  startEssayQuestion: protectedProcedure
+    .input(z.object({
+      examId: z.number(),
+      questionId: z.number(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      // 確認題庫已發布
+      const [exam] = await db.select().from(aiGeneratedExams)
+        .where(and(eq(aiGeneratedExams.id, input.examId), eq(aiGeneratedExams.isPublic, 1))).limit(1);
+      if (!exam) throw new TRPCError({ code: 'NOT_FOUND', message: '題庫不存在或未發布' });
+      // 確認題目存在
+      const [question] = await db.select().from(aiGeneratedQuestions)
+        .where(and(
+          eq(aiGeneratedQuestions.id, input.questionId),
+          eq(aiGeneratedQuestions.examId, input.examId),
+          eq(aiGeneratedQuestions.questionType, 'essay'),
+        )).limit(1);
+      if (!question) throw new TRPCError({ code: 'NOT_FOUND', message: '題目不存在' });
+      // 計算點數
+      const pointsRequired = exam.essayPointCost || 0;
+      // 檢查是否已對此題付費（有完成的單題作答記錄）
+      let alreadyPaid = false;
+      if (pointsRequired > 0) {
+        const existingAttempts = await db.select({ id: aiExamAttempts.id, answers: aiExamAttempts.answers })
+          .from(aiExamAttempts)
+          .where(and(
+            eq(aiExamAttempts.userId, ctx.user.id),
+            eq(aiExamAttempts.examId, input.examId),
+            eq(aiExamAttempts.status, 'completed'),
+          ));
+        // 檢查是否有包含此 questionId 的作答記錄
+        alreadyPaid = existingAttempts.some(a => {
+          const answers = Array.isArray(a.answers) ? a.answers : [];
+          return answers.some((ans: any) => ans.questionId === input.questionId);
+        });
+      }
+      // 扣點（只在首次付費）
+      let pointsSpent = 0;
+      if (pointsRequired > 0 && !alreadyPaid) {
+        const { deductUserCredits } = await import('../db');
+        const success = await deductUserCredits(ctx.user.id, pointsRequired, 'extra_service', `申論題練習：${exam.title} - 第${question.sortOrder || 1}題`);
+        if (!success) {
+          throw new TRPCError({ code: 'FORBIDDEN', message: `點數不足，需要 ${pointsRequired} 點` });
+        }
+        pointsSpent = pointsRequired;
+      }
+      // 建立作答記錄（單題）
+      const attemptResult = await db.insert(aiExamAttempts).values({
+        userId: ctx.user.id,
+        examId: input.examId,
+        pointsSpent,
+        totalQuestions: 1,
+        correctCount: 0,
+        score: 0,
+        totalScore: 10,
+        status: 'in_progress',
+        answers: [],
+      });
+      const attemptId = (attemptResult[0] as any).insertId;
+      return {
+        attemptId,
+        examTitle: exam.title,
+        question: {
+          id: question.id,
+          question: question.question,
+          difficulty: question.difficulty,
+          sortOrder: question.sortOrder,
+        },
+        pointsSpent,
+        alreadyPaid,
+      };
+    }),
+
   // AI 批改申論題
   gradeEssay: protectedProcedure
     .input(z.object({

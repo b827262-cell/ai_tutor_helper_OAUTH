@@ -25,7 +25,7 @@ import {
   RotateCcw, History, Trophy, Flag, RefreshCw, Trash2, BadgeCheck
 } from "lucide-react";
 
-type PracticeView = 'type_select' | 'mc_list' | 'essay_list' | 'setup' | 'practice' | 'essay_practice' | 'result' | 'history';
+type PracticeView = 'type_select' | 'mc_list' | 'essay_list' | 'essay_questions' | 'setup' | 'practice' | 'essay_practice' | 'result' | 'history';
 
 // ==================== 題型入口選擇 ====================
 function TypeSelectPage({
@@ -308,6 +308,229 @@ function EssayExamList({
               </CardContent>
             </Card>
           ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ==================== 申論題題目列表 ====================
+function EssayQuestionList({
+  exam,
+  onSelectQuestion,
+  onBack,
+}: {
+  exam: any;
+  onSelectQuestion: (question: any) => void;
+  onBack: () => void;
+}) {
+  const { data, isLoading } = trpc.aiStudent.listEssayQuestions.useQuery({ examId: exam.id });
+  const difficultyLabel = (d: string) => ({ easy: '簡單', medium: '中等', hard: '困難' }[d] || d);
+  const difficultyColor = (d: string) => ({
+    easy: 'text-green-600 bg-green-50 border-green-200',
+    medium: 'text-amber-600 bg-amber-50 border-amber-200',
+    hard: 'text-red-600 bg-red-50 border-red-200',
+  }[d] || 'text-muted-foreground bg-muted');
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center gap-2">
+        <Button variant="ghost" size="sm" onClick={onBack} className="-ml-2">
+          <ArrowLeft className="w-4 h-4 mr-1" />返回
+        </Button>
+        <div>
+          <h2 className="text-xl font-bold flex items-center gap-2">
+            <BookOpen className="w-5 h-5 text-orange-600" />
+            <span className="text-orange-700">{exam.title}</span>
+          </h2>
+          <p className="text-sm text-muted-foreground mt-0.5">選擇一題申論題開始作答，每題各自扣點</p>
+        </div>
+      </div>
+
+      {data?.essayPointCost && data.essayPointCost > 0 && (
+        <div className="rounded-lg bg-amber-50 border border-amber-200 px-4 py-2.5 flex items-center gap-2 text-sm text-amber-700">
+          <span className="text-base">💳</span>
+          <span>每題首次作答需扣 <strong>{data.essayPointCost} 點</strong>，付費後可無限次重做不重複扣點</span>
+        </div>
+      )}
+
+      {isLoading ? (
+        <div className="flex justify-center py-12"><Loader2 className="w-6 h-6 animate-spin" /></div>
+      ) : !data?.questions?.length ? (
+        <Card>
+          <CardContent className="flex flex-col items-center justify-center py-16 text-muted-foreground">
+            <BookOpen className="w-12 h-12 mb-3 opacity-30" />
+            <p className="font-medium">此題庫尚無申論題</p>
+          </CardContent>
+        </Card>
+      ) : (
+        <div className="space-y-3">
+          {data.questions.map((q: any, idx: number) => (
+            <Card
+              key={q.id}
+              className="hover:shadow-md transition-all cursor-pointer hover:border-orange-400/60"
+              onClick={() => onSelectQuestion(q)}
+            >
+              <CardContent className="py-4 px-5">
+                <div className="flex items-start gap-3">
+                  <div className="flex-shrink-0 w-8 h-8 rounded-full bg-orange-100 text-orange-700 flex items-center justify-center text-sm font-bold">
+                    {idx + 1}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm leading-relaxed line-clamp-3">{q.question}</p>
+                    <div className="flex items-center gap-2 mt-2">
+                      <Badge variant="outline" className={`text-xs ${difficultyColor(q.difficulty)}`}>
+                        {difficultyLabel(q.difficulty)}
+                      </Badge>
+                      {q.hasPaid ? (
+                        <Badge className="bg-green-100 text-green-700 border-green-200 text-xs">
+                          <BadgeCheck className="w-3 h-3 mr-1" />已付費
+                        </Badge>
+                      ) : q.pointCost > 0 ? (
+                        <Badge variant="secondary" className="text-orange-700 bg-orange-50 text-xs">{q.pointCost} 點</Badge>
+                      ) : (
+                        <Badge variant="secondary" className="text-green-700 bg-green-50 text-xs">免費</Badge>
+                      )}
+                    </div>
+                  </div>
+                  <Button size="sm" variant="outline" className="flex-shrink-0 border-orange-300 text-orange-700 hover:bg-orange-50">
+                    開始作答
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ==================== 申論題單題作答介面 ====================
+function EssaySingleSession({
+  examId,
+  examTitle,
+  question,
+  attemptId,
+  onBack,
+}: {
+  examId: number;
+  examTitle: string;
+  question: any;
+  attemptId: number;
+  onBack: () => void;
+}) {
+  const [answer, setAnswer] = useState('');
+  const [gradingResult, setGradingResult] = useState<{ score: number; feedback: string; modelAnswer: string } | null>(null);
+  const [isGrading, setIsGrading] = useState(false);
+  const wordCount = answer.length;
+  const MAX_WORDS = 5200;
+
+  const gradeMutation = trpc.aiStudent.gradeEssay.useMutation({
+    onSuccess: (data) => {
+      setGradingResult({ score: data.score, feedback: data.feedback, modelAnswer: data.modelAnswer });
+      setIsGrading(false);
+    },
+    onError: (e) => { toast.error(e.message); setIsGrading(false); },
+  });
+
+  const handleGrade = () => {
+    if (!answer.trim()) { toast.error('請先輸入作答'); return; }
+    setIsGrading(true);
+    gradeMutation.mutate({ attemptId, questionId: question.id, userAnswer: answer });
+  };
+
+  const difficultyLabel = (d: string) => ({ easy: '簡單', medium: '中等', hard: '困難' }[d] || d);
+
+  return (
+    <div className="max-w-3xl mx-auto space-y-4">
+      <div className="flex items-center gap-2">
+        <Button variant="ghost" size="sm" onClick={onBack} className="-ml-2">
+          <ArrowLeft className="w-4 h-4 mr-1" />返回題目列表
+        </Button>
+        <div className="flex-1 min-w-0">
+          <p className="text-sm text-muted-foreground truncate">{examTitle}</p>
+        </div>
+        <Badge variant="outline" className="text-orange-600 border-orange-300">申論題</Badge>
+      </div>
+
+      {/* 題目內容 */}
+      <Card>
+        <CardHeader className="pb-3">
+          <div className="flex items-center justify-between">
+            <span className="text-sm font-medium text-muted-foreground">題目</span>
+            <Badge variant="outline" className="text-xs">{difficultyLabel(question?.difficulty)}</Badge>
+          </div>
+        </CardHeader>
+        <CardContent>
+          <p className="text-base leading-relaxed whitespace-pre-wrap">{question?.question}</p>
+        </CardContent>
+      </Card>
+
+      {/* 作答區 */}
+      {!gradingResult && (
+        <Card>
+          <CardContent className="pt-4 space-y-3">
+            <div className="flex items-center justify-between">
+              <label className="text-sm font-medium">您的作答</label>
+              <span className={`text-xs ${wordCount > MAX_WORDS ? 'text-red-500 font-semibold' : 'text-muted-foreground'}`}>
+                {wordCount} / {MAX_WORDS} 字
+              </span>
+            </div>
+            <textarea
+              className="w-full min-h-[240px] rounded-md border border-input bg-background px-3 py-2 text-sm resize-y focus:outline-none focus:ring-2 focus:ring-ring"
+              placeholder="請輸入您的作答（上限 5,200 字）..."
+              value={answer}
+              onChange={(e) => {
+                if (e.target.value.length <= MAX_WORDS) setAnswer(e.target.value);
+              }}
+            />
+            {wordCount > MAX_WORDS * 0.9 && (
+              <p className="text-xs text-amber-600">⚠️ 已接近字數上限，請控制在 {MAX_WORDS} 字以內</p>
+            )}
+            <Button
+              className="w-full bg-orange-500 hover:bg-orange-600 text-white"
+              onClick={handleGrade}
+              disabled={isGrading || !answer.trim()}
+            >
+              {isGrading ? <><Loader2 className="w-4 h-4 animate-spin mr-2" />AI 批改中...</> : <><Brain className="w-4 h-4 mr-2" />提交作答，AI 批改</>}
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* AI 批改結果 */}
+      {gradingResult && (
+        <div className="space-y-4">
+          <Card className="border-green-200 bg-green-50">
+            <CardContent className="py-5">
+              <div className="flex items-center justify-between mb-3">
+                <span className="text-sm font-semibold text-green-800">🤖 AI 批改結果</span>
+                <Badge className="bg-green-600 text-white text-base px-3 py-1">{gradingResult.score} / 10 分</Badge>
+              </div>
+              <p className="text-sm text-green-900 leading-relaxed whitespace-pre-wrap">{gradingResult.feedback}</p>
+              {gradingResult.modelAnswer && (
+                <div className="mt-3 pt-3 border-t border-green-200">
+                  <p className="text-xs font-medium text-green-700 mb-1.5">📌 參考答案</p>
+                  <p className="text-sm text-green-800 leading-relaxed whitespace-pre-wrap">{gradingResult.modelAnswer}</p>
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* 學生作答回顧 */}
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-sm">您的作答</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <p className="text-sm leading-relaxed whitespace-pre-wrap text-muted-foreground">{answer}</p>
+            </CardContent>
+          </Card>
+
+          <Button variant="outline" className="w-full" onClick={onBack}>
+            <ArrowLeft className="w-4 h-4 mr-2" />返回題目列表
+          </Button>
         </div>
       )}
     </div>
@@ -1092,6 +1315,19 @@ export default function AiQuestionPractice() {
     questions: any[];
     attemptId: number;
   } | null>(null);
+  // 申論題單題作答狀態
+  const [essaySingleData, setEssaySingleData] = useState<{
+    examId: number;
+    examTitle: string;
+    question: any;
+    attemptId: number;
+  } | null>(null);
+  // 申論題單題扣點確認
+  const [essayQuestionConfirm, setEssayQuestionConfirm] = useState<{
+    open: boolean;
+    exam: any;
+    question: any;
+  } | null>(null);
   const [resultData, setResultData] = useState<any | null>(null);
 
   // 功能開關：申論批改
@@ -1160,17 +1396,38 @@ export default function AiQuestionPractice() {
     onError: (e) => toast.error(e.message),
   });
 
+  // 申論題單題開始作答
+  const startEssayQuestionMutation = trpc.aiStudent.startEssayQuestion.useMutation({
+    onSuccess: (data) => {
+      if (data.pointsSpent > 0) {
+        toast.success(`已扣除 ${data.pointsSpent} 點，開始作答！`);
+        refetchBalance();
+      }
+      setEssaySingleData({
+        examId: essayQuestionConfirm?.exam?.id || selectedExam?.id,
+        examTitle: data.examTitle,
+        question: data.question,
+        attemptId: data.attemptId,
+      });
+      setEssayQuestionConfirm(null);
+      setView('essay_practice');
+    },
+    onError: (e) => { toast.error(e.message); setEssayQuestionConfirm(null); },
+  });
+
   const handleSelectEssay = (exam: any) => {
     setSelectedExam(exam);
-    // 申論題也需要付費確認（與選擇題相同邏輯）
-    if (exam.pointCost > 0 && !exam.hasPaid) {
-      setPointConfirm({ open: true, alreadyPaid: false, practiceType: 'essay', settings: { difficulty: 'all' } });
+    // 進入申論題題目列表（不再直接開始全部作答）
+    setView('essay_questions');
+  };
+
+  const handleSelectEssayQuestion = (exam: any, question: any) => {
+    // 單題確認扣點
+    if (question.pointCost > 0 && !question.hasPaid) {
+      setEssayQuestionConfirm({ open: true, exam, question });
     } else {
-      startEssayMutation.mutate({
-        examId: exam.id,
-        difficulty: 'all',
-        practiceType: 'essay',
-      });
+      // 免費或已付費，直接開始
+      startEssayQuestionMutation.mutate({ examId: exam.id, questionId: question.id });
     }
   };
 
@@ -1238,7 +1495,7 @@ export default function AiQuestionPractice() {
   return (
     <div className="min-h-screen bg-background">
       <div className="container mx-auto py-6 px-4 max-w-4xl">
-        {(startMutation.isPending || startEssayMutation.isPending) && (
+        {(startMutation.isPending || startEssayMutation.isPending || startEssayQuestionMutation.isPending) && (
           <div className="fixed inset-0 bg-background/80 flex items-center justify-center z-50">
             <div className="text-center">
               <Loader2 className="w-8 h-8 animate-spin mx-auto mb-3 text-primary" />
@@ -1266,6 +1523,13 @@ export default function AiQuestionPractice() {
             onBack={() => setView('type_select')}
           />
         )}
+        {view === 'essay_questions' && selectedExam && (
+          <EssayQuestionList
+            exam={selectedExam}
+            onSelectQuestion={(q) => handleSelectEssayQuestion(selectedExam, q)}
+            onBack={() => { setView('essay_list'); setSelectedExam(null); }}
+          />
+        )}
         {/* setup view 已移除，點開始練習直接開始 */}
         {view === 'practice' && practiceData && (
           <PracticeSession
@@ -1287,16 +1551,75 @@ export default function AiQuestionPractice() {
         {view === 'history' && (
           <PracticeHistory onBack={() => setView('type_select')} onRetryWrong={handleRetryWrongFromHistory} />
         )}
-        {view === 'essay_practice' && essayPracticeData && (
-          <EssayPracticeSession
-            examId={essayPracticeData.examId}
-            examTitle={essayPracticeData.examTitle}
-            questions={essayPracticeData.questions}
-            attemptId={essayPracticeData.attemptId}
-            onBack={() => { setView('list'); setSelectedExam(null); setEssayPracticeData(null); }}
+        {view === 'essay_practice' && essaySingleData && (
+          <EssaySingleSession
+            examId={essaySingleData.examId}
+            examTitle={essaySingleData.examTitle}
+            question={essaySingleData.question}
+            attemptId={essaySingleData.attemptId}
+            onBack={() => {
+              setView('essay_questions');
+              setEssaySingleData(null);
+              utils.aiStudent.listEssayQuestions.invalidate();
+            }}
           />
         )}
       </div>
+
+      {/* 申論題單題扣點確認對話框 */}
+      <AlertDialog
+        open={!!essayQuestionConfirm?.open}
+        onOpenChange={(open) => { if (!open) setEssayQuestionConfirm(null); }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>💳 確認扣除點數</AlertDialogTitle>
+            <AlertDialogDescription asChild>
+              <div className="space-y-3">
+                <p className="text-sm text-muted-foreground">
+                  此申論題需要消耗點數才能作答。<strong>付費後可無限次作答，不重複扣點。</strong>
+                </p>
+                <div className="rounded-md bg-muted px-4 py-3 space-y-1.5">
+                  <div className="flex justify-between text-sm">
+                    <span className="text-muted-foreground">題目</span>
+                    <span className="font-medium line-clamp-1 max-w-[200px]">{essayQuestionConfirm?.question?.question?.slice(0, 30)}{(essayQuestionConfirm?.question?.question?.length || 0) > 30 ? '...' : ''}</span>
+                  </div>
+                  <div className="flex justify-between text-sm">
+                    <span className="text-muted-foreground">首次扣除</span>
+                    <span className="font-bold text-amber-600">{essayQuestionConfirm?.question?.pointCost} 點</span>
+                  </div>
+                  <div className="flex justify-between text-sm border-t pt-1.5 mt-1">
+                    <span className="text-muted-foreground">目前餘額</span>
+                    <span className={`font-semibold ${balance < (essayQuestionConfirm?.question?.pointCost ?? 0) ? 'text-red-500' : 'text-green-600'}`}>
+                      {balance} 點
+                    </span>
+                  </div>
+                </div>
+                {balance < (essayQuestionConfirm?.question?.pointCost ?? 0) && (
+                  <p className="text-sm text-red-500 font-medium">⚠️ 點數不足，無法開始作答。</p>
+                )}
+              </div>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => setEssayQuestionConfirm(null)}>取消</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={balance < (essayQuestionConfirm?.question?.pointCost ?? 0) || startEssayQuestionMutation.isPending}
+              onClick={() => {
+                if (essayQuestionConfirm) {
+                  startEssayQuestionMutation.mutate({
+                    examId: essayQuestionConfirm.exam.id,
+                    questionId: essayQuestionConfirm.question.id,
+                  });
+                }
+              }}
+            >
+              {startEssayQuestionMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : null}
+              確認（扣 {essayQuestionConfirm?.question?.pointCost} 點）
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* 扣點確認對話框 */}
       <AlertDialog
