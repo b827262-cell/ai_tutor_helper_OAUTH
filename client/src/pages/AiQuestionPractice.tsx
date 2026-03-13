@@ -26,7 +26,7 @@ import {
   FileText, Search, Filter, Sparkles, GraduationCap, PenLine
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
-import ImageCropDialog from "@/components/ImageCropDialog";
+import { ImageEditModal } from "@/components/ImageEditModal";
 import { Camera } from "lucide-react";
 
 type PracticeView = 'type_select' | 'mc_list' | 'essay_list' | 'essay_questions' | 'setup' | 'practice' | 'essay_practice' | 'result' | 'history' | 'question_stats' | 'real_exam_list' | 'real_exam_practice' | 'real_exam_result';
@@ -1842,7 +1842,7 @@ function RealExamPracticeSession({
   const [essayImages, setEssayImages] = useState<Array<{ previewUrl: string; s3Url?: string; uploading?: boolean }>>([]);
   const essayImageInputRef = useRef<HTMLInputElement>(null);
   const [cropDialogOpen, setCropDialogOpen] = useState(false);
-  const [pendingCropUrl, setPendingCropUrl] = useState<string | null>(null);
+  const [pendingCropFile, setPendingCropFile] = useState<File | null>(null);
 
   const uploadImageMutation = trpc.storage.uploadImage.useMutation();
 
@@ -1851,15 +1851,15 @@ function RealExamPracticeSession({
     if (!file) return;
     if (essayImages.length >= 5) { toast.error('最多上傳 5 張圖片'); return; }
     if (file.size > 20 * 1024 * 1024) { toast.error('圖片超過 20MB，請壓縮後再上傳'); return; }
-    const url = URL.createObjectURL(file);
-    setPendingCropUrl(url);
+    setPendingCropFile(file);
     setCropDialogOpen(true);
     if (e.target) e.target.value = '';
   };
 
-  const handleCropConfirm = async (croppedBlob: Blob) => {
+  const handleCropConfirm = async (editedFile: File) => {
+    const croppedBlob = editedFile;
     setCropDialogOpen(false);
-    if (pendingCropUrl) { URL.revokeObjectURL(pendingCropUrl); setPendingCropUrl(null); }
+    setPendingCropFile(null);
     const previewUrl = URL.createObjectURL(croppedBlob);
     const newIdx = essayImages.length;
     setEssayImages(prev => [...prev, { previewUrl, uploading: true }]);
@@ -2101,16 +2101,11 @@ function RealExamPracticeSession({
     </div>
 
     {/* 圖片裁切旋轉 Dialog */}
-    {pendingCropUrl && (
-      <ImageCropDialog
+    {cropDialogOpen && (
+      <ImageEditModal
         open={cropDialogOpen}
-        onOpenChange={(open) => {
-          if (!open) {
-            setCropDialogOpen(false);
-            if (pendingCropUrl) { URL.revokeObjectURL(pendingCropUrl); setPendingCropUrl(null); }
-          }
-        }}
-        imageUrl={pendingCropUrl}
+        file={pendingCropFile}
+        onClose={() => { setCropDialogOpen(false); setPendingCropFile(null); }}
         onConfirm={handleCropConfirm}
       />
     )}
