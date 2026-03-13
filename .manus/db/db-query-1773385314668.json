@@ -1,0 +1,45 @@
+{
+  "query": "SELECT id, LEFT(question, 30) as q, options, correct_answer, question_type FROM ai_generated_questions WHERE question_type != 'essay' LIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, LEFT(question, 30) as q, options, correct_answer, question_type FROM ai_generated_questions WHERE question_type != 'essay' LIMIT 5;",
+  "rows": [
+    {
+      "id": "1",
+      "q": "根據教材內容，下列何者不屬於「社會規範」的範疇？",
+      "options": "{\"A\": \"禮節\", \"B\": \"倫理、道德\", \"C\": \"法律\", \"D\": \"國家法＝強制力\"}",
+      "correct_answer": "D",
+      "question_type": "multiple_choice"
+    },
+    {
+      "id": "2",
+      "q": "根據教材，民法第72條「法律行為，有背於公共秩序或善良風俗者",
+      "options": "{\"A\": \"實用性\", \"B\": \"安定性\", \"C\": \"實質妥當性\", \"D\": \"技術性格\"}",
+      "correct_answer": "C",
+      "question_type": "multiple_choice"
+    },
+    {
+      "id": "3",
+      "q": "教材中提到「父母得於必要範圍內懲戒其子女」的民法第1085條",
+      "options": "{\"A\": \"說明公法與私法歸屬說的例外情況\", \"B\": \"證明公法優於私法思想\", \"C\": \"強調私法自治原則\", \"D\": \"解釋契約自由原則的應用\"}",
+      "correct_answer": "A",
+      "question_type": "multiple_choice"
+    },
+    {
+      "id": "4",
+      "q": "關於「公法與私法」的區分，教材中提到「利益說」的現況為何？",
+      "options": "{\"A\": \"為目前主流學說\", \"B\": \"僅適用於特定領域\", \"C\": \"在實務運作中廣泛應用\", \"D\": \"現在無人採用\"}",
+      "correct_answer": "D",
+      "question_type": "multiple_choice"
+    },
+    {
+      "id": "5",
+      "q": "根據教材，下列哪一項是「近代私法之原理」中，所有權絕對觀念發",
+      "options": "{\"A\": \"強調所有權的絕對性不受任何限制\", \"B\": \"所有權僅限於土地表面，不涉及上下\", \"C\": \"所有權之社會化，並非完全絕對\", \"D\": \"所有權行使不得排除他人干涉，即使有害其所有權\"}",
+      "correct_answer": "C",
+      "question_type": "multiple_choice"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tq\toptions\tcorrect_answer\tquestion_type\n1\t根據教材內容，下列何者不屬於「社會規範」的範疇？\t{\"A\": \"禮節\", \"B\": \"倫理、道德\", \"C\": \"法律\", \"D\": \"國家法＝強制力\"}\tD\tmultiple_choice\n2\t根據教材，民法第72條「法律行為，有背於公共秩序或善良風俗者\t{\"A\": \"實用性\", \"B\": \"安定性\", \"C\": \"實質妥當性\", \"D\": \"技術性格\"}\tC\tmultiple_choice\n3\t教材中提到「父母得於必要範圍內懲戒其子女」的民法第1085條\t{\"A\": \"說明公法與私法歸屬說的例外情況\", \"B\": \"證明公法優於私法思想\", \"C\": \"強調私法自治原則\", \"D\": \"解釋契約自由原則的應用\"}\tA\tmultiple_choice\n4\t關於「公法與私法」的區分，教材中提到「利益說」的現況為何？\t{\"A\": \"為目前主流學說\", \"B\": \"僅適用於特定領域\", \"C\": \"在實務運作中廣泛應用\", \"D\": \"現在無人採用\"}\tD\tmultiple_choice\n5\t根據教材，下列哪一項是「近代私法之原理」中，所有權絕對觀念發\t{\"A\": \"強調所有權的絕對性不受任何限制\", \"B\": \"所有權僅限於土地表面，不涉及上下\", \"C\": \"所有權之社會化，並非完全絕對\", \"D\": \"所有權行使不得排除他人干涉，即使有害其所有權\"}\tC\tmultiple_choice\n",
+  "stderr": "",
+  "execution_time_ms": 1513
+}

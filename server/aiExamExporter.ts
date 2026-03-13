@@ -42,18 +42,38 @@ async function getExamWithQuestions(examId: number): Promise<ExamData | null> {
   return { ...exam, questions };
 }
 
+const OPTION_LABELS = ['A', 'B', 'C', 'D', 'E', 'F'];
+
 function parseOptions(optionsStr: string | null): string[] {
   if (!optionsStr) return [];
   try {
+    // 嘗試標準 JSON 解析
     const parsed = JSON.parse(optionsStr);
     if (Array.isArray(parsed)) return parsed;
+    // 若是物件格式 { A: '...', B: '...', C: '...', D: '...' }
+    if (typeof parsed === 'object' && parsed !== null) {
+      return OPTION_LABELS
+        .filter(label => parsed[label] !== undefined)
+        .map(label => parsed[label]);
+    }
     return [];
   } catch {
+    // 嘗試處理非標準 JSON（如 { A: '...', B: '...' } 沒有引號的 key）
+    try {
+      const fixed = optionsStr
+        .replace(/([{,]\s*)([A-Z])\s*:/g, '$1"$2":')
+        .replace(/:\s*'([^']*)'/g, ': "$1"');
+      const parsed2 = JSON.parse(fixed);
+      if (typeof parsed2 === 'object' && parsed2 !== null) {
+        return OPTION_LABELS
+          .filter(label => parsed2[label] !== undefined)
+          .map(label => parsed2[label]);
+      }
+    } catch { /* ignore */ }
     return [];
   }
 }
 
-const OPTION_LABELS = ['A', 'B', 'C', 'D', 'E', 'F'];
 const DIFFICULTY_MAP: Record<string, string> = {
   easy: '簡單', medium: '中等', hard: '困難', mixed: '混合',
 };

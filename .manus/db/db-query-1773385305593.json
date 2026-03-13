@@ -1,0 +1,31 @@
+{
+  "query": "SELECT id, question, options, correct_answer, question_type FROM ai_generated_questions LIMIT 3;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, question, options, correct_answer, question_type FROM ai_generated_questions LIMIT 3;",
+  "rows": [
+    {
+      "id": "1",
+      "question": "根據教材內容，下列何者不屬於「社會規範」的範疇？",
+      "options": "{\"A\": \"禮節\", \"B\": \"倫理、道德\", \"C\": \"法律\", \"D\": \"國家法＝強制力\"}",
+      "correct_answer": "D",
+      "question_type": "multiple_choice"
+    },
+    {
+      "id": "2",
+      "question": "根據教材，民法第72條「法律行為，有背於公共秩序或善良風俗者，無效」主要體現了裁決法的哪一項要求？",
+      "options": "{\"A\": \"實用性\", \"B\": \"安定性\", \"C\": \"實質妥當性\", \"D\": \"技術性格\"}",
+      "correct_answer": "C",
+      "question_type": "multiple_choice"
+    },
+    {
+      "id": "3",
+      "question": "教材中提到「父母得於必要範圍內懲戒其子女」的民法第1085條，其用意為何？",
+      "options": "{\"A\": \"說明公法與私法歸屬說的例外情況\", \"B\": \"證明公法優於私法思想\", \"C\": \"強調私法自治原則\", \"D\": \"解釋契約自由原則的應用\"}",
+      "correct_answer": "A",
+      "question_type": "multiple_choice"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tquestion\toptions\tcorrect_answer\tquestion_type\n1\t根據教材內容，下列何者不屬於「社會規範」的範疇？\t{\"A\": \"禮節\", \"B\": \"倫理、道德\", \"C\": \"法律\", \"D\": \"國家法＝強制力\"}\tD\tmultiple_choice\n2\t根據教材，民法第72條「法律行為，有背於公共秩序或善良風俗者，無效」主要體現了裁決法的哪一項要求？\t{\"A\": \"實用性\", \"B\": \"安定性\", \"C\": \"實質妥當性\", \"D\": \"技術性格\"}\tC\tmultiple_choice\n3\t教材中提到「父母得於必要範圍內懲戒其子女」的民法第1085條，其用意為何？\t{\"A\": \"說明公法與私法歸屬說的例外情況\", \"B\": \"證明公法優於私法思想\", \"C\": \"強調私法自治原則\", \"D\": \"解釋契約自由原則的應用\"}\tA\tmultiple_choice\n",
+  "stderr": "",
+  "execution_time_ms": 1588
+}

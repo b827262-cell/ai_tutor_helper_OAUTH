@@ -1,0 +1,22 @@
+{
+  "query": "SELECT id, options FROM ai_generated_questions WHERE question_type != 'essay' LIMIT 3;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, options FROM ai_generated_questions WHERE question_type != 'essay' LIMIT 3;",
+  "rows": [
+    {
+      "id": "1",
+      "options": "{\"A\": \"禮節\", \"B\": \"倫理、道德\", \"C\": \"法律\", \"D\": \"國家法＝強制力\"}"
+    },
+    {
+      "id": "2",
+      "options": "{\"A\": \"實用性\", \"B\": \"安定性\", \"C\": \"實質妥當性\", \"D\": \"技術性格\"}"
+    },
+    {
+      "id": "3",
+      "options": "{\"A\": \"說明公法與私法歸屬說的例外情況\", \"B\": \"證明公法優於私法思想\", \"C\": \"強調私法自治原則\", \"D\": \"解釋契約自由原則的應用\"}"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\toptions\n1\t{\"A\": \"禮節\", \"B\": \"倫理、道德\", \"C\": \"法律\", \"D\": \"國家法＝強制力\"}\n2\t{\"A\": \"實用性\", \"B\": \"安定性\", \"C\": \"實質妥當性\", \"D\": \"技術性格\"}\n3\t{\"A\": \"說明公法與私法歸屬說的例外情況\", \"B\": \"證明公法優於私法思想\", \"C\": \"強調私法自治原則\", \"D\": \"解釋契約自由原則的應用\"}\n",
+  "stderr": "",
+  "execution_time_ms": 1515
+}
