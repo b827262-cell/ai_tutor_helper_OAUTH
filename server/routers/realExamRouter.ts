@@ -115,6 +115,33 @@ export const realExamAdminRouter = router({
       return { success: true, message: '已開始提取，請稍後刷新查看結果' };
     }),
 
+  // 批次提取題目
+  batchExtractQuestions: adminProcedure
+    .input(z.object({
+      sourceIds: z.array(z.number()).min(1).max(50),
+      forceRe: z.boolean().optional(),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      // 查詢所有指定的考題素材
+      const sources = await db.select().from(aiQuestionSources)
+        .where(and(
+          inArray(aiQuestionSources.id, input.sourceIds),
+          eq(aiQuestionSources.sourceType, 'exam'),
+          eq(aiQuestionSources.status, 'ready'),
+        ));
+      if (sources.length === 0) throw new TRPCError({ code: 'BAD_REQUEST', message: '沒有可提取的考題素材（需為考題類型且已解析完成）' });
+      // 對每筆素材背景執行提取
+      for (const source of sources) {
+        if (input.forceRe) {
+          await db.delete(realExamQuestions).where(eq(realExamQuestions.sourceId, source.id));
+        }
+        extractQuestionsAsync(source.id, source).catch(console.error);
+      }
+      return { success: true, count: sources.length, message: `已開始批次提取 ${sources.length} 筆素材的題目，請稍後刷新查看結果` };
+    }),
+
   // 取得某素材的所有提取題目（管理員審核用）
   listExtracted: adminProcedure
     .input(z.object({

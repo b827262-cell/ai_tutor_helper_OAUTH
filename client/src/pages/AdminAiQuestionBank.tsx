@@ -330,6 +330,25 @@ function SourcesTab() {
     onError: (e) => toast.error(e.message),
   });
 
+  const batchExtractMutation = trpc.realExamAdmin.batchExtractQuestions.useMutation({
+    onSuccess: (res) => {
+      toast.success(res.message);
+      setSelectedSourceIds([]);
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  // 批次選取素材
+  const [selectedSourceIds, setSelectedSourceIds] = useState<number[]>([]);
+  const toggleSelectSource = (id: number) => {
+    setSelectedSourceIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
+  };
+  const selectAllExamReady = () => {
+    const examReadyIds = sources.filter((s: any) => s.sourceType === 'exam' && s.status === 'ready').map((s: any) => s.id);
+    setSelectedSourceIds(examReadyIds);
+  };
+  const clearSelection = () => setSelectedSourceIds([]);
+
   const createFromUrlMutation = trpc.aiSources.createFromUrl.useMutation({
     onSuccess: () => {
       toast.success('素材已新增，正在解析中...');
@@ -485,6 +504,32 @@ function SourcesTab() {
         )}
       </div>
 
+      {/* 批次操作工具列 */}
+      {selectedSourceIds.length > 0 && (
+        <div className="flex items-center gap-3 p-3 bg-green-50 border border-green-200 rounded-lg">
+          <span className="text-sm font-medium text-green-800">已選 {selectedSourceIds.length} 筆考古題素材</span>
+          <Button
+            size="sm"
+            className="bg-green-600 hover:bg-green-700 text-white"
+            onClick={() => batchExtractMutation.mutate({ sourceIds: selectedSourceIds })}
+            disabled={batchExtractMutation.isPending}
+          >
+            {batchExtractMutation.isPending
+              ? <><Loader2 className="w-3 h-3 animate-spin mr-1" />提取中...</>
+              : <><GraduationCap className="w-3 h-3 mr-1" />批次提取題目</>}
+          </Button>
+          <Button size="sm" variant="outline" onClick={selectAllExamReady}>全選考古題</Button>
+          <Button size="sm" variant="ghost" onClick={clearSelection}>取消選取</Button>
+        </div>
+      )}
+      {selectedSourceIds.length === 0 && sources.some((s: any) => s.sourceType === 'exam' && s.status === 'ready') && (
+        <div className="flex items-center gap-2">
+          <Button size="sm" variant="outline" className="text-xs" onClick={selectAllExamReady}>
+            <GraduationCap className="w-3 h-3 mr-1" />全選考古題素材
+          </Button>
+        </div>
+      )}
+
       {isLoading ? (
         <div className="flex justify-center py-8"><Loader2 className="w-6 h-6 animate-spin" /></div>
       ) : sources.length === 0 ? (
@@ -497,8 +542,17 @@ function SourcesTab() {
       ) : (
         <div className="space-y-2">
           {sources.map((source: any) => (
-            <Card key={source.id} className="p-4">
+            <Card key={source.id} className={`p-4 transition-colors ${selectedSourceIds.includes(source.id) ? 'border-green-400 bg-green-50/40' : ''}`}>
               <div className="flex items-start justify-between gap-4">
+                {/* Checkbox 欄 */}
+                {source.sourceType === 'exam' && source.status === 'ready' && (
+                  <div className="flex-shrink-0 pt-0.5">
+                    <Checkbox
+                      checked={selectedSourceIds.includes(source.id)}
+                      onCheckedChange={() => toggleSelectSource(source.id)}
+                    />
+                  </div>
+                )}
                 <div className="flex-1 min-w-0">
                   {/* 標題和資訊 */}
                   <div className="flex items-center gap-2 flex-wrap">

@@ -598,3 +598,9 @@
 - [x] 前端：RealExamPracticeSession 元件（選擇題逐題作答 + 申論題 AI 批改）
 - [x] 前端：RealExamResult 元件（選擇題成績統計 + 申論題批改結果）
 - [x] 前端：建立題庫表單滿版（移除 max-w-2xl 限制）
+
+## 批次提取考古題題目（2026-03-13）
+- [x] 後端：新增 realExamAdmin.batchExtractQuestions API（接受 sourceIds 陣列，逐一觸發提取）
+- [x] 前端：素材管理頁面加入考題素材的 checkbox 批次選取
+- [x] 前端：批次操作工具列顯示「批次提取題目」按鈕（只對 sourceType=exam 且 status=ready 的素材有效）
+- [x] 前端：提取進行中顯示進度提示（已送出 N 筆，正在背景處理）
