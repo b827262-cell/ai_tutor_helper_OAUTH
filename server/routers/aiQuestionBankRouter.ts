@@ -1132,6 +1132,30 @@ function shuffleArray<T>(arr: T[]): T[] {
   return result;
 }
 
+// 帶重試的 LLM 呼叫（指數退避）
+async function invokeLLMWithRetry(
+  params: Parameters<typeof invokeLLM>[0],
+  maxRetries = 3,
+  baseDelayMs = 2000
+): Promise<ReturnType<typeof invokeLLM> extends Promise<infer T> ? T : never> {
+  let lastError: any;
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      return await invokeLLM(params) as any;
+    } catch (err: any) {
+      lastError = err;
+      const isRetryable = err?.message?.includes('500') || err?.message?.includes('upstream') ||
+        err?.message?.includes('503') || err?.message?.includes('timeout') ||
+        err?.message?.includes('rate limit') || err?.message?.includes('429');
+      if (!isRetryable || attempt >= maxRetries) throw err;
+      const delay = baseDelayMs * Math.pow(2, attempt); // 2s, 4s, 8s
+      console.warn(`[LLM] 呼叫失敗（第 ${attempt + 1} 次），${delay}ms 後重試...`, err?.message);
+      await new Promise(r => setTimeout(r, delay));
+    }
+  }
+  throw lastError;
+}
+
 // 背景處理素材（解析文字）
 async function processSourceAsync(sourceId: number, fileUrl: string, fileType: string) {
   const db = await getDb();
@@ -1139,8 +1163,8 @@ async function processSourceAsync(sourceId: number, fileUrl: string, fileType: s
   try {
     let extractedText = '';
     if (fileType === 'pdf') {
-      // 使用 LLM 的 file_url 功能解析 PDF
-      const response = await invokeLLM({
+      // 使用 LLM 的 file_url 功能解析 PDF（最多重試 3 次）
+      const response = await invokeLLMWithRetry({
         messages: [
           {
             role: 'user',
@@ -1169,7 +1193,7 @@ async function processSourceAsync(sourceId: number, fileUrl: string, fileType: s
       status: 'ready',
     }).where(eq(aiQuestionSources.id, sourceId));
   } catch (error: any) {
-    console.error(`[processSourceAsync] 素材 ${sourceId} 解析失敗:`, error);
+    console.error(`[processSourceAsync] 素材 ${sourceId} 解析失敗（已重試 3 次）:`, error);
     await db.update(aiQuestionSources).set({
       status: 'error',
       errorMessage: error.message || '解析失敗',
