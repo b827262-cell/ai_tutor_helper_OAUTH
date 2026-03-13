@@ -741,6 +741,9 @@ function CreateExamTab({ onCreated }: { onCreated?: (examId: number) => void }) 
     essayCount: 3,
     difficulty: 'mixed' as 'easy' | 'medium' | 'hard' | 'mixed',
     pointCost: 0,
+    pointCostEasy: 0,
+    pointCostMedium: 0,
+    pointCostHard: 0,
     essayPointCost: 0,
     questionTypes: ['multiple_choice'] as ('multiple_choice' | 'essay')[],
   });
@@ -810,6 +813,9 @@ function CreateExamTab({ onCreated }: { onCreated?: (examId: number) => void }) 
           title: hasEssay ? `${form.title}（選擇題）` : form.title,
           questionTypes: ['multiple_choice'],
           pointCost: form.pointCost,
+          pointCostEasy: form.pointCostEasy,
+          pointCostMedium: form.pointCostMedium,
+          pointCostHard: form.pointCostHard,
         });
         lastId = mcData.id;
         toast.success('選擇題題庫建立中，AI 出題中...');
@@ -830,7 +836,7 @@ function CreateExamTab({ onCreated }: { onCreated?: (examId: number) => void }) 
 
       utils.aiExams.list.invalidate();
       utils.aiExams.adminList.invalidate();
-      setForm({ title: '', description: '', category: '', sourceIds: [], questionCount: 20, essayCount: 3, difficulty: 'mixed', pointCost: 0, essayPointCost: 0, questionTypes: ['multiple_choice'] });
+      setForm({ title: '', description: '', category: '', sourceIds: [], questionCount: 20, essayCount: 3, difficulty: 'mixed', pointCost: 0, pointCostEasy: 0, pointCostMedium: 0, pointCostHard: 0, essayPointCost: 0, questionTypes: ['multiple_choice'] });
       if (lastId && onCreated) onCreated(lastId);
     } catch (e: any) {
       // error already handled by mutation
@@ -901,7 +907,7 @@ function CreateExamTab({ onCreated }: { onCreated?: (examId: number) => void }) 
           {form.questionTypes.includes('multiple_choice') && (
             <div className="border border-blue-200 rounded-md p-3 space-y-3 bg-blue-50/50">
               <p className="text-sm font-medium text-blue-700">🟦 選擇題設定</p>
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-2 gap-3">
                 <div>
                   <Label className="text-xs">出題數量</Label>
                   <Select value={String(form.questionCount)} onValueChange={v => setForm(f => ({ ...f, questionCount: parseInt(v) }))}>
@@ -926,9 +932,22 @@ function CreateExamTab({ onCreated }: { onCreated?: (examId: number) => void }) 
                     </SelectContent>
                   </Select>
                 </div>
-                <div>
-                  <Label className="text-xs">點數（0=免費）</Label>
-                  <Input type="number" min={0} max={9999} value={form.pointCost === 0 ? '' : form.pointCost} placeholder="0" onChange={e => setForm(f => ({ ...f, pointCost: e.target.value === '' ? 0 : parseInt(e.target.value) || 0 }))} className="h-8" />
+              </div>
+              <div>
+                <Label className="text-xs font-medium">各難度點數設定（0=免費）</Label>
+                <div className="grid grid-cols-3 gap-2 mt-1">
+                  <div>
+                    <Label className="text-xs text-green-600">🟢 簡單</Label>
+                    <Input type="number" min={0} max={9999} value={form.pointCostEasy === 0 ? '' : form.pointCostEasy} placeholder="0" onChange={e => setForm(f => ({ ...f, pointCostEasy: e.target.value === '' ? 0 : parseInt(e.target.value) || 0 }))} className="h-8" />
+                  </div>
+                  <div>
+                    <Label className="text-xs text-amber-600">🟡 中等</Label>
+                    <Input type="number" min={0} max={9999} value={form.pointCostMedium === 0 ? '' : form.pointCostMedium} placeholder="0" onChange={e => setForm(f => ({ ...f, pointCostMedium: e.target.value === '' ? 0 : parseInt(e.target.value) || 0 }))} className="h-8" />
+                  </div>
+                  <div>
+                    <Label className="text-xs text-red-600">🔴 困難</Label>
+                    <Input type="number" min={0} max={9999} value={form.pointCostHard === 0 ? '' : form.pointCostHard} placeholder="0" onChange={e => setForm(f => ({ ...f, pointCostHard: e.target.value === '' ? 0 : parseInt(e.target.value) || 0 }))} className="h-8" />
+                  </div>
                 </div>
               </div>
             </div>

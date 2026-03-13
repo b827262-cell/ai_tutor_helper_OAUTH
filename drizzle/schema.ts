@@ -2159,7 +2159,10 @@ export const aiGeneratedExams = mysqlTable("ai_generated_exams", {
   questionTypes: json("question_types"),                      // 題型 ['multiple_choice', 'fill_blank', 'essay']
   totalQuestions: int("total_questions").default(0).notNull(), // 總題數
   difficulty: mysqlEnum("difficulty", ['easy', 'medium', 'hard', 'mixed']).default('mixed').notNull(),
-  pointCost: int("point_cost").default(0).notNull(),          // 作答消耗點數（0=免費）
+  pointCost: int("point_cost").default(0).notNull(),          // 作答消耗點數（0=免費，向下相容，代表全部難度預設點數）
+  pointCostEasy: int("point_cost_easy").default(0).notNull(),   // 簡單難度點數
+  pointCostMedium: int("point_cost_medium").default(0).notNull(), // 中等難度點數
+  pointCostHard: int("point_cost_hard").default(0).notNull(),   // 困難難度點數
   status: mysqlEnum("status", ['generating', 'ready', 'published', 'archived']).default('generating').notNull(),
   isPublic: tinyint("is_public").default(0).notNull(),        // 是否對學生公開
   essayIsPublic: tinyint("essay_is_public").default(0).notNull(), // 申論題是否公開

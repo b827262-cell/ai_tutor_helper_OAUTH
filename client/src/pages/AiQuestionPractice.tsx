@@ -331,8 +331,13 @@ function PracticeSetup({
               <p className="text-muted-foreground">題庫總題數</p>
             </div>
             <div className="bg-muted/50 rounded-lg p-3 text-center">
-              <p className="text-2xl font-bold text-primary">{exam.pointCost || '免費'}</p>
-              <p className="text-muted-foreground">{exam.pointCost ? '點/次（首次）' : '練習'}</p>
+              <p className="text-2xl font-bold text-primary">
+                {settings.difficulty === 'easy' ? (exam.pointCostEasy || 0) :
+                 settings.difficulty === 'medium' ? (exam.pointCostMedium || 0) :
+                 settings.difficulty === 'hard' ? (exam.pointCostHard || 0) :
+                 Math.max(exam.pointCostEasy || 0, exam.pointCostMedium || 0, exam.pointCostHard || 0, exam.pointCost || 0) || '免費'}
+              </p>
+              <p className="text-muted-foreground">選擇難度點數</p>
             </div>
           </div>
           <Separator />
@@ -357,16 +362,24 @@ function PracticeSetup({
               )}
             </div>
             <div>
-              <Label>難度篩選</Label>
-              <Select value={settings.difficulty} onValueChange={v => setSettings(s => ({ ...s, difficulty: v }))}>
-                <SelectTrigger className="mt-1"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">全部難度</SelectItem>
-                  <SelectItem value="easy">只練簡單題</SelectItem>
-                  <SelectItem value="medium">只練中等題</SelectItem>
-                  <SelectItem value="hard">只練困難題</SelectItem>
-                </SelectContent>
-              </Select>
+              <Label>難度選擇</Label>
+              <div className="grid grid-cols-4 gap-2 mt-1">
+                {[
+                  { value: 'all', label: '全部', color: 'bg-gray-100 text-gray-700 border-gray-300', activeColor: 'bg-gray-700 text-white border-gray-700', points: Math.max(exam.pointCostEasy || 0, exam.pointCostMedium || 0, exam.pointCostHard || 0, exam.pointCost || 0) },
+                  { value: 'easy', label: '簡單', color: 'bg-green-50 text-green-700 border-green-300', activeColor: 'bg-green-600 text-white border-green-600', points: exam.pointCostEasy || 0 },
+                  { value: 'medium', label: '中等', color: 'bg-amber-50 text-amber-700 border-amber-300', activeColor: 'bg-amber-500 text-white border-amber-500', points: exam.pointCostMedium || 0 },
+                  { value: 'hard', label: '困難', color: 'bg-red-50 text-red-700 border-red-300', activeColor: 'bg-red-600 text-white border-red-600', points: exam.pointCostHard || 0 },
+                ].map(opt => (
+                  <button key={opt.value} type="button"
+                    onClick={() => setSettings(s => ({ ...s, difficulty: opt.value }))}
+                    className={`rounded-lg border p-2 text-center transition-all ${
+                      settings.difficulty === opt.value ? opt.activeColor : opt.color
+                    }`}>
+                    <p className="text-sm font-medium">{opt.label}</p>
+                    <p className="text-xs mt-0.5 opacity-80">{opt.points ? `${opt.points}點` : '免費'}</p>
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
 

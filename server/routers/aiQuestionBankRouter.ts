@@ -277,6 +277,9 @@ export const aiExamsRouter = router({
       essayCount: z.number().min(0).max(20).default(0),
       difficulty: z.enum(['easy', 'medium', 'hard', 'mixed']).default('mixed'),
       pointCost: z.number().min(0).max(9999).default(0),
+      pointCostEasy: z.number().min(0).max(9999).default(0),
+      pointCostMedium: z.number().min(0).max(9999).default(0),
+      pointCostHard: z.number().min(0).max(9999).default(0),
       essayPointCost: z.number().min(0).max(9999).default(0),
       questionTypes: z.array(z.enum(['multiple_choice', 'essay'])).default(['multiple_choice']),
     }))
@@ -296,6 +299,9 @@ export const aiExamsRouter = router({
         totalQuestions: 0,
         difficulty: input.difficulty,
         pointCost: input.pointCost,
+        pointCostEasy: input.pointCostEasy,
+        pointCostMedium: input.pointCostMedium,
+        pointCostHard: input.pointCostHard,
         essayPointCost: input.essayPointCost,
         essayIsPublic: 0,
         status: 'generating',
@@ -326,6 +332,9 @@ export const aiExamsRouter = router({
       category: z.string().optional(),
       customCategory: z.string().optional(),
       pointCost: z.number().min(0).max(9999).optional(),
+      pointCostEasy: z.number().min(0).max(9999).optional(),
+      pointCostMedium: z.number().min(0).max(9999).optional(),
+      pointCostHard: z.number().min(0).max(9999).optional(),
       essayPointCost: z.number().min(0).max(9999).optional(),
       isPublic: z.boolean().optional(),
       essayIsPublic: z.boolean().optional(),
@@ -340,6 +349,9 @@ export const aiExamsRouter = router({
       if (input.category !== undefined) updateData.category = input.category;
       if (input.customCategory !== undefined) updateData.customCategory = input.customCategory;
       if (input.pointCost !== undefined) updateData.pointCost = input.pointCost;
+      if (input.pointCostEasy !== undefined) updateData.pointCostEasy = input.pointCostEasy;
+      if (input.pointCostMedium !== undefined) updateData.pointCostMedium = input.pointCostMedium;
+      if (input.pointCostHard !== undefined) updateData.pointCostHard = input.pointCostHard;
       if (input.essayPointCost !== undefined) updateData.essayPointCost = input.essayPointCost;
       if (input.isPublic !== undefined) updateData.isPublic = input.isPublic ? 1 : 0;
       if (input.essayIsPublic !== undefined) updateData.essayIsPublic = input.essayIsPublic ? 1 : 0;
@@ -487,8 +499,19 @@ export const aiStudentRouter = router({
         .where(and(eq(aiGeneratedExams.id, input.examId), eq(aiGeneratedExams.isPublic, 1))).limit(1);
       if (!exam) throw new TRPCError({ code: 'NOT_FOUND', message: '題庫不存在或未發布' });
 
+      // 依難度計算點數
+      let pointsRequired = 0;
+      if (input.difficulty === 'easy') {
+        pointsRequired = exam.pointCostEasy || exam.pointCost || 0;
+      } else if (input.difficulty === 'medium') {
+        pointsRequired = exam.pointCostMedium || exam.pointCost || 0;
+      } else if (input.difficulty === 'hard') {
+        pointsRequired = exam.pointCostHard || exam.pointCost || 0;
+      } else {
+        // 'all' 全部難度：取最高點數（保護性）
+        pointsRequired = Math.max(exam.pointCostEasy || 0, exam.pointCostMedium || 0, exam.pointCostHard || 0, exam.pointCost || 0);
+      }
       // 檢查是否已有付費紀錄（已付費則無限練習）
-      const pointsRequired = exam.pointCost || 0;
       let alreadyPaid = false;
       if (pointsRequired > 0) {
         const [prevAttempt] = await db.select({ id: aiExamAttempts.id })
