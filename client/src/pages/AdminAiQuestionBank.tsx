@@ -1744,14 +1744,35 @@ function ExamsTab({ highlightId }: { highlightId?: number | null }) {
                   <Input value={editExam.category || ''} onChange={e => setEditExam((f: any) => ({ ...f, category: e.target.value }))} />
                 </div>
                 <div>
-                  <Label>選擇題點數</Label>
-                  <Input type="number" min={0} value={editExam.pointCost || 0} onChange={e => setEditExam((f: any) => ({ ...f, pointCost: parseInt(e.target.value) || 0 }))} />
+                  <Label>選擇題點數（混合預設）</Label>
+                  <Input type="number" min={0} value={editExam.pointCost ?? 0} onChange={e => setEditExam((f: any) => ({ ...f, pointCost: parseInt(e.target.value) || 0 }))} />
+                </div>
+              </div>
+              {/* 各難度點數 */}
+              <div>
+                <Label className="text-sm font-medium">選擇題各難度點數（設定後會覆蓋預設點數）</Label>
+                <div className="grid grid-cols-3 gap-2 mt-1.5">
+                  <div>
+                    <Label className="text-xs text-green-600">🟢 簡單</Label>
+                    <Input type="number" min={0} max={9999} value={editExam.pointCostEasy ?? 0} placeholder="0"
+                      onChange={e => setEditExam((f: any) => ({ ...f, pointCostEasy: parseInt(e.target.value) || 0 }))} className="h-8" />
+                  </div>
+                  <div>
+                    <Label className="text-xs text-amber-600">🟡 中等</Label>
+                    <Input type="number" min={0} max={9999} value={editExam.pointCostMedium ?? 0} placeholder="0"
+                      onChange={e => setEditExam((f: any) => ({ ...f, pointCostMedium: parseInt(e.target.value) || 0 }))} className="h-8" />
+                  </div>
+                  <div>
+                    <Label className="text-xs text-red-600">🔴 困難</Label>
+                    <Input type="number" min={0} max={9999} value={editExam.pointCostHard ?? 0} placeholder="0"
+                      onChange={e => setEditExam((f: any) => ({ ...f, pointCostHard: parseInt(e.target.value) || 0 }))} className="h-8" />
+                  </div>
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <Label>申論題點數</Label>
-                  <Input type="number" min={0} value={editExam.essayPointCost || 0} onChange={e => setEditExam((f: any) => ({ ...f, essayPointCost: parseInt(e.target.value) || 0 }))} />
+                  <Input type="number" min={0} value={editExam.essayPointCost ?? 0} onChange={e => setEditExam((f: any) => ({ ...f, essayPointCost: parseInt(e.target.value) || 0 }))} />
                 </div>
                 <div className="flex flex-col gap-1">
                   <Label>申論題公開</Label>
@@ -1768,7 +1789,7 @@ function ExamsTab({ highlightId }: { highlightId?: number | null }) {
           )}
           <DialogFooter>
             <Button variant="outline" onClick={() => setEditExam(null)}>取消</Button>
-            <Button onClick={() => editExam && updateExamMutation.mutate({ id: editExam.id, title: editExam.title, description: editExam.description ?? undefined, category: editExam.category ?? undefined, pointCost: editExam.pointCost, essayPointCost: editExam.essayPointCost, essayIsPublic: !!editExam.essayIsPublic })} disabled={updateExamMutation.isPending}>
+            <Button onClick={() => editExam && updateExamMutation.mutate({ id: editExam.id, title: editExam.title, description: editExam.description ?? undefined, category: editExam.category ?? undefined, pointCost: editExam.pointCost, pointCostEasy: editExam.pointCostEasy, pointCostMedium: editExam.pointCostMedium, pointCostHard: editExam.pointCostHard, essayPointCost: editExam.essayPointCost, essayIsPublic: !!editExam.essayIsPublic })} disabled={updateExamMutation.isPending}>
               {updateExamMutation.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
               儲存
             </Button>

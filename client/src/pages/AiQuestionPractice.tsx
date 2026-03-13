@@ -1104,11 +1104,13 @@ export default function AiQuestionPractice() {
   const [pointConfirm, setPointConfirm] = useState<{
     open: boolean;
     alreadyPaid: boolean;
+    practiceType: 'multiple_choice' | 'essay';
     settings: { questionCount?: number; difficulty: string; retryWrongOnly?: boolean; wrongQuestionIds?: number[] } | null;
-  }>({ open: false, alreadyPaid: false, settings: null });
+  }>({ open: false, alreadyPaid: false, practiceType: 'multiple_choice', settings: null });
 
   const { data: balanceData, refetch: refetchBalance } = trpc.credits.getBalance.useQuery();
   const balance = balanceData?.balance ?? 0;
+  const utils = trpc.useUtils();
 
   const startMutation = trpc.aiStudent.startPractice.useMutation({
     onSuccess: (data) => {
@@ -1131,7 +1133,7 @@ export default function AiQuestionPractice() {
     // 直接開始練習，使用題庫全部題數和混合難度
     // 使用 exam.hasPaid（後端已回傳）判斷是否已購買，避免非同步查詢時序問題
     if (exam.pointCost > 0 && !exam.hasPaid) {
-      setPointConfirm({ open: true, alreadyPaid: false, settings: { difficulty: 'all' } });
+      setPointConfirm({ open: true, alreadyPaid: false, practiceType: 'multiple_choice', settings: { difficulty: 'all' } });
     } else {
       startMutation.mutate({
         examId: exam.id,
@@ -1160,12 +1162,16 @@ export default function AiQuestionPractice() {
 
   const handleSelectEssay = (exam: any) => {
     setSelectedExam(exam);
-    // 直接開始申論練習（不需要設定畫面）
-    startEssayMutation.mutate({
-      examId: exam.id,
-      difficulty: 'all',
-      practiceType: 'essay',
-    });
+    // 申論題也需要付費確認（與選擇題相同邏輯）
+    if (exam.pointCost > 0 && !exam.hasPaid) {
+      setPointConfirm({ open: true, alreadyPaid: false, practiceType: 'essay', settings: { difficulty: 'all' } });
+    } else {
+      startEssayMutation.mutate({
+        examId: exam.id,
+        difficulty: 'all',
+        practiceType: 'essay',
+      });
+    }
   };
 
   const doStartPractice = (settings: { questionCount?: number; difficulty: string; retryWrongOnly?: boolean; wrongQuestionIds?: number[] }) => {
@@ -1184,7 +1190,7 @@ export default function AiQuestionPractice() {
     if (!selectedExam) return;
     // 若有點數費用且尚未付費，先顯示確認對話框
     if (selectedExam.pointCost > 0 && !selectedExam.hasPaid) {
-      setPointConfirm({ open: true, alreadyPaid: false, settings });
+      setPointConfirm({ open: true, alreadyPaid: false, practiceType: 'multiple_choice', settings });
     } else {
       doStartPractice(settings);
     }
@@ -1205,6 +1211,8 @@ export default function AiQuestionPractice() {
   const handleSubmitResult = (result: any) => {
     setResultData(result);
     setView('result');
+    // 練習完成後即時更新已購買狀態（hasPaid）和練習次數
+    utils.aiStudent.listPublished.invalidate();
   };
 
   const handleRetry = () => {
@@ -1326,13 +1334,22 @@ export default function AiQuestionPractice() {
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel onClick={() => setPointConfirm({ open: false, alreadyPaid: false, settings: null })}>取消</AlertDialogCancel>
+            <AlertDialogCancel onClick={() => setPointConfirm({ open: false, alreadyPaid: false, practiceType: 'multiple_choice', settings: null })}>取消</AlertDialogCancel>
             <AlertDialogAction
               disabled={balance < (selectedExam?.pointCost ?? 0)}
               onClick={() => {
                 const s = pointConfirm.settings;
-                setPointConfirm({ open: false, alreadyPaid: false, settings: null });
-                if (s) doStartPractice(s);
+                const pt = pointConfirm.practiceType;
+                setPointConfirm({ open: false, alreadyPaid: false, practiceType: 'multiple_choice', settings: null });
+                if (pt === 'essay' && selectedExam) {
+                  startEssayMutation.mutate({
+                    examId: selectedExam.id,
+                    difficulty: 'all',
+                    practiceType: 'essay',
+                  });
+                } else if (s) {
+                  doStartPractice(s);
+                }
               }}
             >
               確認（扣 {selectedExam?.pointCost} 點）
