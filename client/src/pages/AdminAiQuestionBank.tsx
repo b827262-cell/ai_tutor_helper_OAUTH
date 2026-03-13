@@ -84,14 +84,8 @@ function SourcesTab() {
   const [importResults, setImportResults] = useState<Array<{ title: string; success: boolean; error?: string; skipped?: boolean }> | null>(null);
   const [importSkippedCount, setImportSkippedCount] = useState(0);
   // 篩選器狀態
-  const [filterYear, setFilterYear] = useState('');
-  const [filterExamType, setFilterExamType] = useState('');
-  const [filterSubject, setFilterSubject] = useState('');
-  const [filterOptions, setFilterOptions] = useState<{
-    yearOptions: Array<{value: string; label: string}>;
-    examTypeOptions: Array<{value: string; label: string}>;
-    subjectOptions: Array<{value: string; label: string}>;
-  } | null>(null);
+  const [filterKeyword, setFilterKeyword] = useState('');
+  const [filterType, setFilterType] = useState('D'); // D=依科目, P=依類組
   // 多頁匯入狀態
   const [multiPageMode, setMultiPageMode] = useState(false);
   const [startPage, setStartPage] = useState(1);
@@ -100,30 +94,31 @@ function SourcesTab() {
 
   const scrapeGoldensunMutation = trpc.aiSources.scrapeGoldensun.useMutation();
   const scrapeGoldensunPagesMutation = trpc.aiSources.scrapeGoldensunPages.useMutation();
-  const getGoldensunFiltersMutation = trpc.aiSources.getGoldensunFilters.useMutation();
   const batchImportMutation = trpc.aiSources.batchImportFromUrl.useMutation();
 
-  // 組合篩選 URL
+  // 組合篩選 URL（使用 sFilter + sFilterType 參數）
   const buildFilteredUrl = () => {
     const base = 'https://goldensun.get.com.tw/exam/List.aspx';
     const params = new URLSearchParams();
     params.set('iPageNo', '1');
-    if (filterYear) params.set('iYear', filterYear);
-    if (filterExamType) params.set('iExamType', filterExamType);
-    if (filterSubject) params.set('iSubject', filterSubject);
+    if (filterKeyword) {
+      params.set('sFilter', filterKeyword);
+      params.set('sFilterType', filterType);
+    }
     return `${base}?${params.toString()}`;
   };
 
-  // 載入篩選選項
-  const handleLoadFilters = async () => {
-    if (filterOptions) return; // 已載入過
-    try {
-      const result = await getGoldensunFiltersMutation.mutateAsync();
-      setFilterOptions(result);
-    } catch (e: any) {
-      toast.error('載入篩選選項失敗');
-    }
+  // 當篩選條件改變時自動更新 URL 輸入框
+  const applyFilter = (keyword: string, type: string) => {
+    if (!keyword.trim()) { setScrapeUrl(''); return; }
+    const base = 'https://goldensun.get.com.tw/exam/List.aspx';
+    const params = new URLSearchParams();
+    params.set('iPageNo', '1');
+    params.set('sFilter', keyword);
+    params.set('sFilterType', type);
+    setScrapeUrl(`${base}?${params.toString()}`);
   };
+
 
   const handleScrape = async () => {
     const url = scrapeUrl || buildFilteredUrl();
@@ -628,31 +623,36 @@ function SourcesTab() {
               <div className="space-y-3">
                 {/* 篩選器區域 */}
                 <div className="border rounded-lg p-3 space-y-2 bg-muted/30">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-medium">篩選條件</span>
-                    <Button size="sm" variant="ghost" className="text-xs h-6 px-2" onClick={handleLoadFilters} disabled={getGoldensunFiltersMutation.isPending}>
-                      {getGoldensunFiltersMutation.isPending ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : null}
-                      {filterOptions ? '已載入' : '載入選項'}
-                    </Button>
+                  <span className="text-xs font-medium">篩選條件（選好後自動更新 URL）</span>
+                  <div className="flex gap-1 mt-1">
+                    <select
+                      className="text-xs border rounded px-1 py-1 bg-background shrink-0"
+                      value={filterType}
+                      onChange={e => {
+                        setFilterType(e.target.value);
+                        applyFilter(filterKeyword, e.target.value);
+                      }}
+                    >
+                      <option value="D">依科目</option>
+                      <option value="P">依類組</option>
+                    </select>
+                    <input
+                      className="text-xs border rounded px-2 py-1 bg-background flex-1 min-w-0"
+                      value={filterKeyword}
+                      onChange={e => {
+                        setFilterKeyword(e.target.value);
+                        applyFilter(e.target.value, filterType);
+                      }}
+                      placeholder={filterType === 'D' ? '輸入科目關鍵字，如：民法、會計...' : '輸入類組關鍵字，如：地方特考三等...'}
+                      onKeyDown={e => e.key === 'Enter' && handleScrape()}
+                    />
+                    {filterKeyword && (
+                      <button
+                        className="text-xs text-muted-foreground hover:text-foreground shrink-0"
+                        onClick={() => { setFilterKeyword(''); setScrapeUrl(''); }}
+                      >×</button>
+                    )}
                   </div>
-                  {filterOptions ? (
-                    <div className="grid grid-cols-3 gap-1">
-                      <select className="text-xs border rounded px-1 py-1 bg-background" value={filterYear} onChange={e => setFilterYear(e.target.value)}>
-                        <option value="">全部年度</option>
-                        {filterOptions.yearOptions.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-                      </select>
-                      <select className="text-xs border rounded px-1 py-1 bg-background" value={filterExamType} onChange={e => setFilterExamType(e.target.value)}>
-                        <option value="">全部類組</option>
-                        {filterOptions.examTypeOptions.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-                      </select>
-                      <select className="text-xs border rounded px-1 py-1 bg-background" value={filterSubject} onChange={e => setFilterSubject(e.target.value)}>
-                        <option value="">全部科目</option>
-                        {filterOptions.subjectOptions.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-                      </select>
-                    </div>
-                  ) : (
-                    <p className="text-xs text-muted-foreground">點「載入選項」可用下拉選單篩選年度/類組/科目</p>
-                  )}
                 </div>
                 {/* URL 輸入和讀取按鈕 */}
                 <div className="flex gap-2">
