@@ -24,15 +24,19 @@ import {
   RotateCcw, History, Trophy, Flag, RefreshCw
 } from "lucide-react";
 
-type PracticeView = 'list' | 'setup' | 'practice' | 'result' | 'history';
+type PracticeView = 'list' | 'setup' | 'practice' | 'essay_practice' | 'result' | 'history';
 
 // ==================== 題庫列表 ====================
 function ExamList({
   onSelect,
+  onSelectEssay,
   onHistory,
+  essayEnabled,
 }: {
   onSelect: (exam: any) => void;
+  onSelectEssay: (exam: any) => void;
   onHistory: () => void;
+  essayEnabled: boolean;
 }) {
   const [categoryFilter, setCategoryFilter] = useState('');
   const { data: exams = [], isLoading } = trpc.aiStudent.listPublished.useQuery(
@@ -81,30 +85,57 @@ function ExamList({
         </Card>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {exams.map((exam: any) => (
-            <Card key={exam.id} className="cursor-pointer hover:shadow-md transition-all hover:border-primary/50" onClick={() => onSelect(exam)}>
-              <CardHeader className="pb-2">
-                <div className="flex items-start justify-between gap-2">
-                  <CardTitle className="text-base leading-snug">{exam.title}</CardTitle>
-                  {exam.pointCost > 0 && (
-                    <Badge variant="secondary" className="flex-shrink-0 text-amber-700 bg-amber-50">{exam.pointCost} 點</Badge>
-                  )}
-                </div>
-                {exam.description && <CardDescription className="text-xs line-clamp-2">{exam.description}</CardDescription>}
-              </CardHeader>
-              <CardContent>
-                <div className="flex items-center gap-3 text-sm">
-                  <span className="flex items-center gap-1">
-                    <BookOpen className="w-3.5 h-3.5 text-muted-foreground" />
-                    {exam.questionCount ?? 0} 題
-                  </span>
-                  <span className={`font-medium ${difficultyColor(exam.difficulty)}`}>{difficultyLabel(exam.difficulty)}</span>
-                  {exam.category && <Badge variant="outline" className="text-xs">{exam.category}</Badge>}
-                </div>
-                <Button className="w-full mt-3" size="sm">開始練習</Button>
-              </CardContent>
-            </Card>
-          ))}
+          {exams.map((exam: any) => {
+            const qTypes: string[] = Array.isArray(exam.questionTypes) ? exam.questionTypes : ['multiple_choice'];
+            const hasMC = qTypes.includes('multiple_choice');
+            const hasEssay = qTypes.includes('essay') && exam.essayIsPublic;
+            return (
+              <Card key={exam.id} className="hover:shadow-md transition-all hover:border-primary/50">
+                <CardHeader className="pb-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <CardTitle className="text-base leading-snug">{exam.title}</CardTitle>
+                    <div className="flex flex-col items-end gap-1">
+                      {hasMC && exam.pointCost > 0 && (
+                        <Badge variant="secondary" className="flex-shrink-0 text-amber-700 bg-amber-50">{exam.pointCost} 點</Badge>
+                      )}
+                      {hasEssay && essayEnabled && exam.essayPointCost > 0 && (
+                        <Badge variant="secondary" className="flex-shrink-0 text-orange-700 bg-orange-50">申論 {exam.essayPointCost} 點</Badge>
+                      )}
+                    </div>
+                  </div>
+                  {exam.description && <CardDescription className="text-xs line-clamp-2">{exam.description}</CardDescription>}
+                </CardHeader>
+                <CardContent>
+                  <div className="flex items-center gap-3 text-sm mb-3">
+                    <span className="flex items-center gap-1">
+                      <BookOpen className="w-3.5 h-3.5 text-muted-foreground" />
+                      {exam.questionCount ?? 0} 題
+                    </span>
+                    <span className={`font-medium ${difficultyColor(exam.difficulty)}`}>{difficultyLabel(exam.difficulty)}</span>
+                    {exam.category && <Badge variant="outline" className="text-xs">{exam.category}</Badge>}
+                  </div>
+                  <div className="flex gap-2">
+                    {hasMC && (
+                      <Button className="flex-1" size="sm" onClick={() => onSelect(exam)}>
+                        選擇題練習
+                      </Button>
+                    )}
+                    {hasEssay && essayEnabled && (
+                      <Button className="flex-1" size="sm" variant="outline"
+                        onClick={() => onSelectEssay(exam)}
+                        style={{ borderColor: '#f59e0b', color: '#b45309' }}
+                      >
+                        申論題練習
+                      </Button>
+                    )}
+                    {!hasMC && (!hasEssay || !essayEnabled) && (
+                      <Button className="w-full" size="sm" onClick={() => onSelect(exam)}>開始練習</Button>
+                    )}
+                  </div>
+                </CardContent>
+              </Card>
+            );
+          })}
         </div>
       )}
     </div>
@@ -584,6 +615,151 @@ function PracticeResult({
   );
 }
 
+// ==================== 申論題作答介面 ====================
+function EssayPracticeSession({
+  examId,
+  examTitle,
+  questions,
+  attemptId,
+  onBack,
+}: {
+  examId: number;
+  examTitle: string;
+  questions: any[];
+  attemptId: number;
+  onBack: () => void;
+}) {
+  const [currentIdx, setCurrentIdx] = useState(0);
+  const [answers, setAnswers] = useState<Record<number, string>>({});
+  const [gradingResults, setGradingResults] = useState<Record<number, { score: number; feedback: string; modelAnswer: string }>>({});
+  const [isGrading, setIsGrading] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
+
+  const gradeMutation = trpc.aiStudent.gradeEssay.useMutation({
+    onSuccess: (data) => {
+      setGradingResults(prev => ({ ...prev, [data.questionId]: { score: data.score, feedback: data.feedback, modelAnswer: data.modelAnswer } }));
+      setIsGrading(false);
+    },
+    onError: (e) => { toast.error(e.message); setIsGrading(false); },
+  });
+
+  const currentQ = questions[currentIdx];
+  const currentAnswer = answers[currentQ?.id] || '';
+  const currentResult = gradingResults[currentQ?.id];
+  const answeredCount = Object.keys(answers).filter(k => answers[Number(k)].trim()).length;
+
+  const handleGrade = () => {
+    if (!currentAnswer.trim()) { toast.error('請先輸入作答'); return; }
+    setIsGrading(true);
+    gradeMutation.mutate({
+      attemptId,
+      questionId: currentQ.id,
+      userAnswer: currentAnswer,
+    });
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <Button variant="ghost" size="sm" onClick={onBack} className="-ml-2">
+          <ArrowLeft className="w-4 h-4 mr-1" />返回列表
+        </Button>
+        <div className="text-sm text-muted-foreground">
+          {answeredCount} / {questions.length} 題已作答
+        </div>
+      </div>
+
+      <div className="flex items-center gap-2 mb-2">
+        <h2 className="text-lg font-semibold flex-1 truncate">{examTitle}</h2>
+        <Badge variant="outline" className="text-orange-600 border-orange-300">申論題</Badge>
+      </div>
+
+      {/* 題目導航 */}
+      <div className="flex gap-1.5 flex-wrap">
+        {questions.map((q: any, i: number) => (
+          <button
+            key={q.id}
+            onClick={() => setCurrentIdx(i)}
+            className={`w-8 h-8 rounded text-xs font-medium transition-colors ${
+              i === currentIdx ? 'bg-primary text-primary-foreground' :
+              gradingResults[q.id] ? 'bg-green-100 text-green-700 border border-green-300' :
+              answers[q.id]?.trim() ? 'bg-amber-100 text-amber-700 border border-amber-300' :
+              'bg-muted text-muted-foreground border'
+            }`}
+          >
+            {i + 1}
+          </button>
+        ))}
+      </div>
+
+      {/* 題目內容 */}
+      <Card>
+        <CardHeader className="pb-3">
+          <div className="flex items-center justify-between">
+            <span className="text-sm font-medium text-muted-foreground">第 {currentIdx + 1} 題</span>
+            <Badge variant="outline" className="text-xs">{currentQ?.difficulty === 'easy' ? '簡單' : currentQ?.difficulty === 'medium' ? '中等' : '困難'}</Badge>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <p className="text-base leading-relaxed whitespace-pre-wrap">{currentQ?.question}</p>
+
+          {/* 作答區 */}
+          <div>
+            <label className="text-sm font-medium text-muted-foreground mb-1.5 block">您的作答</label>
+            <textarea
+              className="w-full min-h-[160px] rounded-md border border-input bg-background px-3 py-2 text-sm resize-y focus:outline-none focus:ring-2 focus:ring-ring"
+              placeholder="請輸入您的作答..."
+              value={currentAnswer}
+              onChange={(e) => setAnswers(prev => ({ ...prev, [currentQ.id]: e.target.value }))}
+              disabled={!!currentResult}
+            />
+          </div>
+
+          {/* AI 批改結果 */}
+          {currentResult && (
+            <div className="rounded-lg border border-green-200 bg-green-50 p-4 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-semibold text-green-800">🤖 AI 批改結果</span>
+                <Badge className="bg-green-600 text-white">{currentResult.score} 分</Badge>
+              </div>
+              <p className="text-sm text-green-900 leading-relaxed">{currentResult.feedback}</p>
+              {currentResult.modelAnswer && (
+                <div className="mt-2 pt-2 border-t border-green-200">
+                  <p className="text-xs font-medium text-green-700 mb-1">參考答案</p>
+                  <p className="text-sm text-green-800 leading-relaxed whitespace-pre-wrap">{currentResult.modelAnswer}</p>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* 操作按鈕 */}
+          <div className="flex items-center justify-between pt-1">
+            <Button variant="outline" size="sm" onClick={() => setCurrentIdx(i => Math.max(0, i - 1))} disabled={currentIdx === 0}>
+              <ChevronLeft className="w-4 h-4" />上一題
+            </Button>
+            <div className="flex gap-2">
+              {!currentResult && (
+                <Button size="sm" onClick={handleGrade} disabled={isGrading || !currentAnswer.trim()}>
+                  {isGrading ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : null}
+                  {isGrading ? 'AI 批改中...' : '提交作答'}
+                </Button>
+              )}
+              {currentResult && currentIdx < questions.length - 1 && (
+                <Button size="sm" onClick={() => setCurrentIdx(i => i + 1)}>
+                  下一題 <ChevronRight className="w-4 h-4" />
+                </Button>
+              )}
+            </div>
+            <Button variant="outline" size="sm" onClick={() => setCurrentIdx(i => Math.min(questions.length - 1, i + 1))} disabled={currentIdx === questions.length - 1}>
+              下一題 <ChevronRight className="w-4 h-4" />
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
 // ==================== 練習歷史 ====================
 function PracticeHistory({ onBack, onRetryWrong }: { onBack: () => void; onRetryWrong: (examId: number, wrongIds: number[]) => void }) {
   const { data, isLoading } = trpc.aiStudent.getHistory.useQuery();
@@ -651,7 +827,19 @@ export default function AiQuestionPractice() {
     examTitle: string;
     questions: any[];
   } | null>(null);
+  const [essayPracticeData, setEssayPracticeData] = useState<{
+    examId: number;
+    examTitle: string;
+    questions: any[];
+    attemptId: number;
+  } | null>(null);
   const [resultData, setResultData] = useState<any | null>(null);
+
+  // 功能開關：申論批改
+  const { data: featureData } = trpc.featureToggles.getAll.useQuery(undefined, {
+    staleTime: 60000,
+  });
+  const essayEnabled = featureData?.toggles?.essay_grading === true;
 
   // 扣點確認對話框狀態
   const [pointConfirm, setPointConfirm] = useState<{
@@ -689,6 +877,33 @@ export default function AiQuestionPractice() {
   const handleSelectExam = (exam: any) => {
     setSelectedExam(exam);
     setView('setup');
+  };
+
+  const startEssayMutation = trpc.aiStudent.startPractice.useMutation({
+    onSuccess: (data) => {
+      if (data.pointsSpent > 0) {
+        toast.success(`已扣除 ${data.pointsSpent} 點，開始申論練習！`);
+        refetchBalance();
+      }
+      setEssayPracticeData({
+        examId: selectedExam!.id,
+        examTitle: data.examTitle,
+        questions: data.questions,
+        attemptId: data.attemptId,
+      });
+      setView('essay_practice');
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const handleSelectEssay = (exam: any) => {
+    setSelectedExam(exam);
+    // 直接開始申論練習（不需要設定畫面）
+    startEssayMutation.mutate({
+      examId: exam.id,
+      difficulty: 'all',
+      practiceType: 'essay',
+    });
   };
 
   const doStartPractice = (settings: { questionCount?: number; difficulty: string; retryWrongOnly?: boolean; wrongQuestionIds?: number[] }) => {
@@ -745,7 +960,7 @@ export default function AiQuestionPractice() {
   return (
     <div className="min-h-screen bg-background">
       <div className="container mx-auto py-6 px-4 max-w-4xl">
-        {startMutation.isPending && (
+        {(startMutation.isPending || startEssayMutation.isPending) && (
           <div className="fixed inset-0 bg-background/80 flex items-center justify-center z-50">
             <div className="text-center">
               <Loader2 className="w-8 h-8 animate-spin mx-auto mb-3 text-primary" />
@@ -754,7 +969,12 @@ export default function AiQuestionPractice() {
           </div>
         )}
         {view === 'list' && (
-          <ExamList onSelect={handleSelectExam} onHistory={() => setView('history')} />
+          <ExamList
+            onSelect={handleSelectExam}
+            onSelectEssay={handleSelectEssay}
+            onHistory={() => setView('history')}
+            essayEnabled={essayEnabled}
+          />
         )}
         {view === 'setup' && selectedExam && (
           <PracticeSetup exam={selectedExam} onStart={handleStartPractice} onBack={() => setView('list')} />
@@ -778,6 +998,15 @@ export default function AiQuestionPractice() {
         )}
         {view === 'history' && (
           <PracticeHistory onBack={() => setView('list')} onRetryWrong={handleRetryWrongFromHistory} />
+        )}
+        {view === 'essay_practice' && essayPracticeData && (
+          <EssayPracticeSession
+            examId={essayPracticeData.examId}
+            examTitle={essayPracticeData.examTitle}
+            questions={essayPracticeData.questions}
+            attemptId={essayPracticeData.attemptId}
+            onBack={() => { setView('list'); setSelectedExam(null); setEssayPracticeData(null); }}
+          />
         )}
       </div>
 

@@ -477,6 +477,7 @@ export const aiStudentRouter = router({
       difficulty: z.enum(['easy', 'medium', 'hard', 'all']).default('all'),
       retryWrongOnly: z.boolean().optional(), // 只練錯題模式
       wrongQuestionIds: z.array(z.number()).optional(), // 指定錯題 ID
+      practiceType: z.enum(['multiple_choice', 'essay']).optional(), // 題型篩選
     }))
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
@@ -508,10 +509,16 @@ export const aiStudentRouter = router({
           .where(inArray(aiGeneratedQuestions.id, input.wrongQuestionIds))
           .orderBy(asc(aiGeneratedQuestions.sortOrder));
       } else {
-        // 按難度篩選
+        // 按難度、題型篩選
         const qConditions: any[] = [eq(aiGeneratedQuestions.examId, input.examId)];
         if (input.difficulty !== 'all') {
           qConditions.push(eq(aiGeneratedQuestions.difficulty, input.difficulty));
+        }
+        if (input.practiceType) {
+          qConditions.push(eq(aiGeneratedQuestions.questionType, input.practiceType));
+        } else {
+          // 預設只取選擇題（後端相容）
+          qConditions.push(eq(aiGeneratedQuestions.questionType, 'multiple_choice'));
         }
         questions = await db.select().from(aiGeneratedQuestions)
           .where(and(...qConditions))
@@ -563,6 +570,7 @@ export const aiStudentRouter = router({
         questions: questionsForStudent,
         pointsSpent,
         alreadyPaid,
+        practiceType: input.practiceType || 'multiple_choice',
       };
     }),
 
@@ -681,6 +689,81 @@ export const aiStudentRouter = router({
       const [exam] = await db.select({ title: aiGeneratedExams.title, category: aiGeneratedExams.category })
         .from(aiGeneratedExams).where(eq(aiGeneratedExams.id, attempt.examId)).limit(1);
       return { ...attempt, examTitle: exam?.title || '', examCategory: exam?.category || '' };
+    }),
+
+  // AI 批改申論題
+  gradeEssay: protectedProcedure
+    .input(z.object({
+      attemptId: z.number(),
+      questionId: z.number(),
+      userAnswer: z.string().min(1).max(5000),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      // 驗證作答記錄屬於該用戶
+      const [attempt] = await db.select().from(aiExamAttempts)
+        .where(and(eq(aiExamAttempts.id, input.attemptId), eq(aiExamAttempts.userId, ctx.user.id))).limit(1);
+      if (!attempt) throw new TRPCError({ code: 'NOT_FOUND', message: '作答記錄不存在' });
+      // 取得題目
+      const [question] = await db.select().from(aiGeneratedQuestions)
+        .where(eq(aiGeneratedQuestions.id, input.questionId)).limit(1);
+      if (!question) throw new TRPCError({ code: 'NOT_FOUND', message: '題目不存在' });
+      if (question.questionType !== 'essay') throw new TRPCError({ code: 'BAD_REQUEST', message: '此題不是申論題' });
+      // 呼叫 LLM 批改
+      const response = await invokeLLM({
+        messages: [
+          {
+            role: 'system',
+            content: `你是一位專業的考試批改老師。請根據題目和學生的作答進行批改，輸出 JSON 格式的批改結果。
+評分標準：
+- 满分 10 分
+- 評分要根據作答的正確性、完整性、論述清晰度綜合評定
+- feedback 要用繁體中文，具體說明失分原因和改進方向
+- modelAnswer 要提供參考答案（繁體中文）`,
+          },
+          {
+            role: 'user',
+            content: `題目：${question.question}
+
+學生作答：${input.userAnswer}
+
+${question.explanation ? `出題註解：${question.explanation}` : ''}
+
+請輸出 JSON：{ "score": <0-10整數>, "feedback": "<詳細批改意見>", "modelAnswer": "<參考答案>" }`,
+          },
+        ],
+        response_format: {
+          type: 'json_schema',
+          json_schema: {
+            name: 'essay_grading',
+            strict: true,
+            schema: {
+              type: 'object',
+              properties: {
+                score: { type: 'integer', description: '分數 0-10' },
+                feedback: { type: 'string', description: '批改意見' },
+                modelAnswer: { type: 'string', description: '參考答案' },
+              },
+              required: ['score', 'feedback', 'modelAnswer'],
+              additionalProperties: false,
+            },
+          },
+        },
+      });
+      const content = response.choices[0]?.message?.content;
+      let result: { score: number; feedback: string; modelAnswer: string };
+      try {
+        result = typeof content === 'string' ? JSON.parse(content) : content;
+      } catch {
+        throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'AI 批改失敗，請稍後再試' });
+      }
+      return {
+        questionId: input.questionId,
+        score: result.score,
+        feedback: result.feedback,
+        modelAnswer: result.modelAnswer,
+      };
     }),
 });
 
