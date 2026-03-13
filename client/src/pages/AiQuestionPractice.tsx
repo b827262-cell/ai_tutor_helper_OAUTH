@@ -22,21 +22,25 @@ import { Checkbox } from "@/components/ui/checkbox";
 import {
   BookOpen, Brain, ChevronLeft, ChevronRight,
   CheckCircle2, XCircle, AlertCircle, Loader2, ArrowLeft,
-  RotateCcw, History, Trophy, Flag, RefreshCw, Trash2, BadgeCheck, BarChart2, PlayCircle
+  RotateCcw, History, Trophy, Flag, RefreshCw, Trash2, BadgeCheck, BarChart2, PlayCircle,
+  FileText, Search, Filter, Sparkles, GraduationCap, PenLine
 } from "lucide-react";
+import { Input } from "@/components/ui/input";
 
-type PracticeView = 'type_select' | 'mc_list' | 'essay_list' | 'essay_questions' | 'setup' | 'practice' | 'essay_practice' | 'result' | 'history' | 'question_stats';
+type PracticeView = 'type_select' | 'mc_list' | 'essay_list' | 'essay_questions' | 'setup' | 'practice' | 'essay_practice' | 'result' | 'history' | 'question_stats' | 'real_exam_list' | 'real_exam_practice' | 'real_exam_result';
 
 // ==================== 題型入口選擇 ====================
 function TypeSelectPage({
   onSelectMC,
   onSelectEssay,
   onHistory,
+  onSelectRealExam,
   essayEnabled,
 }: {
   onSelectMC: () => void;
   onSelectEssay: () => void;
   onHistory: () => void;
+  onSelectRealExam: () => void;
   essayEnabled: boolean;
 }) {
   return (
@@ -47,57 +51,74 @@ function TypeSelectPage({
             <Brain className="w-5 h-5 text-primary" />
             智能題庫練習
           </h2>
-          <p className="text-sm text-muted-foreground mt-0.5">AI 出題，即時批改，選擇題型開始練習</p>
+          <p className="text-sm text-muted-foreground mt-0.5">智能出題、真實考古題，選擇題型開始練習</p>
         </div>
         <Button variant="outline" size="sm" onClick={onHistory}>
           <History className="w-4 h-4 mr-2" />練習記錄
         </Button>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-6">
-        {/* 選擇題區塊 */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-5 mt-6">
+        {/* 智能選擇題庫 */}
         <Card
           className="cursor-pointer hover:shadow-lg transition-all hover:border-primary/60 border-2 group"
           onClick={onSelectMC}
         >
-          <CardContent className="flex flex-col items-center justify-center py-12 gap-4">
-            <div className="w-16 h-16 rounded-full bg-blue-100 flex items-center justify-center group-hover:bg-blue-200 transition-colors">
-              <CheckCircle2 className="w-8 h-8 text-blue-600" />
+          <CardContent className="flex flex-col items-center justify-center py-10 gap-4">
+            <div className="w-14 h-14 rounded-full bg-blue-100 flex items-center justify-center group-hover:bg-blue-200 transition-colors">
+              <Sparkles className="w-7 h-7 text-blue-600" />
             </div>
             <div className="text-center">
-              <h3 className="text-xl font-bold text-blue-700">選擇題</h3>
-              <p className="text-sm text-muted-foreground mt-1">多項選擇，即時對答和解析</p>
+              <h3 className="text-lg font-bold text-blue-700">智能選擇題庫</h3>
+              <p className="text-xs text-muted-foreground mt-1">AI 出題，即時對答和解析</p>
             </div>
             <Badge className="bg-blue-600 text-white">點擊進入</Badge>
           </CardContent>
         </Card>
 
-        {/* 申論題區塊 */}
+        {/* 真實考古題庫 */}
+        <Card
+          className="cursor-pointer hover:shadow-lg transition-all hover:border-green-500/60 border-2 group"
+          onClick={onSelectRealExam}
+        >
+          <CardContent className="flex flex-col items-center justify-center py-10 gap-4">
+            <div className="w-14 h-14 rounded-full bg-green-100 flex items-center justify-center group-hover:bg-green-200 transition-colors">
+              <GraduationCap className="w-7 h-7 text-green-600" />
+            </div>
+            <div className="text-center">
+              <h3 className="text-lg font-bold text-green-700">真實考古題庫</h3>
+              <p className="text-xs text-muted-foreground mt-1">原題練習，自動判斷選擇/申論</p>
+            </div>
+            <Badge className="bg-green-600 text-white">點擊進入</Badge>
+          </CardContent>
+        </Card>
+
+        {/* 智能申論題庫 */}
         {essayEnabled ? (
           <Card
             className="cursor-pointer hover:shadow-lg transition-all hover:border-orange-400/60 border-2 group"
             onClick={onSelectEssay}
           >
-            <CardContent className="flex flex-col items-center justify-center py-12 gap-4">
-              <div className="w-16 h-16 rounded-full bg-orange-100 flex items-center justify-center group-hover:bg-orange-200 transition-colors">
-                <BookOpen className="w-8 h-8 text-orange-600" />
+            <CardContent className="flex flex-col items-center justify-center py-10 gap-4">
+              <div className="w-14 h-14 rounded-full bg-orange-100 flex items-center justify-center group-hover:bg-orange-200 transition-colors">
+                <PenLine className="w-7 h-7 text-orange-600" />
               </div>
               <div className="text-center">
-                <h3 className="text-xl font-bold text-orange-700">申論題</h3>
-                <p className="text-sm text-muted-foreground mt-1">開放式作答，AI 即時批改評分</p>
+                <h3 className="text-lg font-bold text-orange-700">智能申論題庫</h3>
+                <p className="text-xs text-muted-foreground mt-1">開放式作答，AI 即時批改評分</p>
               </div>
               <Badge className="bg-orange-500 text-white">點擊進入</Badge>
             </CardContent>
           </Card>
         ) : (
           <Card className="border-2 border-dashed opacity-50">
-            <CardContent className="flex flex-col items-center justify-center py-12 gap-4">
-              <div className="w-16 h-16 rounded-full bg-muted flex items-center justify-center">
-                <BookOpen className="w-8 h-8 text-muted-foreground" />
+            <CardContent className="flex flex-col items-center justify-center py-10 gap-4">
+              <div className="w-14 h-14 rounded-full bg-muted flex items-center justify-center">
+                <PenLine className="w-7 h-7 text-muted-foreground" />
               </div>
               <div className="text-center">
-                <h3 className="text-xl font-bold text-muted-foreground">申論題</h3>
-                <p className="text-sm text-muted-foreground mt-1">功能尚未開放</p>
+                <h3 className="text-lg font-bold text-muted-foreground">智能申論題庫</h3>
+                <p className="text-xs text-muted-foreground mt-1">功能尚未開放</p>
               </div>
               <Badge variant="outline">尚未開放</Badge>
             </CardContent>
@@ -1600,6 +1621,462 @@ function PracticeHistory({ onBack, onRetryWrong }: { onBack: () => void; onRetry
   );
 }
 
+// ==================== 真實考古題：素材清單 ====================
+function RealExamList({
+  onBack,
+  onStartPractice,
+  isStarting,
+}: {
+  onBack: () => void;
+  onStartPractice: (sourceId: number, questionType: 'multiple_choice' | 'essay', questionCount?: number) => void;
+  isStarting: boolean;
+}) {
+  const [keyword, setKeyword] = useState('');
+  const [yearFilter, setYearFilter] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState('');
+  const [typeFilter, setTypeFilter] = useState<'multiple_choice' | 'essay' | 'all'>('all');
+  const [selectedSource, setSelectedSource] = useState<any | null>(null);
+  const [showTypeDialog, setShowTypeDialog] = useState(false);
+
+  const { data: yearsData = [] } = trpc.realExamStudent.listYears.useQuery();
+  const { data: categoriesData = [] } = trpc.realExamStudent.listCategories.useQuery();
+  const { data, isLoading } = trpc.realExamStudent.listAvailable.useQuery({
+    keyword: keyword || undefined,
+    year: yearFilter || undefined,
+    category: categoryFilter || undefined,
+    questionType: typeFilter,
+    limit: 50,
+    offset: 0,
+  });
+  const sources = data?.sources || [];
+
+  const handleSelectSource = (source: any) => {
+    setSelectedSource(source);
+    // 若只有一種題型，直接開始；否則彈出選擇對話框
+    const hasMC = source.mcCount > 0;
+    const hasEssay = source.essayCount > 0;
+    if (hasMC && hasEssay) {
+      setShowTypeDialog(true);
+    } else if (hasMC) {
+      onStartPractice(source.id, 'multiple_choice');
+    } else if (hasEssay) {
+      onStartPractice(source.id, 'essay');
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center gap-3">
+        <Button variant="ghost" size="sm" onClick={onBack}>
+          <ArrowLeft className="w-4 h-4 mr-1" />返回
+        </Button>
+        <div>
+          <h2 className="text-xl font-bold flex items-center gap-2">
+            <GraduationCap className="w-5 h-5 text-green-600" />
+            真實考古題練習
+          </h2>
+          <p className="text-sm text-muted-foreground">原始考題，AI 自動判斷題型</p>
+        </div>
+      </div>
+
+      {/* 篩選列 */}
+      <div className="flex flex-wrap gap-2">
+        <div className="relative flex-1 min-w-[180px]">
+          <Search className="absolute left-2.5 top-2.5 w-4 h-4 text-muted-foreground" />
+          <Input
+            placeholder="搜尋考試名稱..."
+            value={keyword}
+            onChange={(e) => setKeyword(e.target.value)}
+            className="pl-8 h-9"
+          />
+        </div>
+        <Select value={yearFilter || '_all'} onValueChange={(v) => setYearFilter(v === '_all' ? '' : v)}>
+          <SelectTrigger className="w-[120px] h-9"><SelectValue placeholder="年度" /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="_all">全部年度</SelectItem>
+            {yearsData.map((y) => <SelectItem key={y} value={y}>{y}</SelectItem>)}
+          </SelectContent>
+        </Select>
+        <Select value={categoryFilter || '_all'} onValueChange={(v) => setCategoryFilter(v === '_all' ? '' : v)}>
+          <SelectTrigger className="w-[130px] h-9"><SelectValue placeholder="科目" /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="_all">全部科目</SelectItem>
+            {categoriesData.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+          </SelectContent>
+        </Select>
+        <Select value={typeFilter} onValueChange={(v) => setTypeFilter(v as any)}>
+          <SelectTrigger className="w-[120px] h-9"><SelectValue /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">全部題型</SelectItem>
+            <SelectItem value="multiple_choice">選擇題</SelectItem>
+            <SelectItem value="essay">申論題</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+
+      {isLoading ? (
+        <div className="flex items-center justify-center py-16">
+          <Loader2 className="w-6 h-6 animate-spin text-primary" />
+        </div>
+      ) : sources.length === 0 ? (
+        <div className="text-center py-16 text-muted-foreground">
+          <GraduationCap className="w-10 h-10 mx-auto mb-3 opacity-40" />
+          <p className="text-sm">尚無可練習的考古題</p>
+          <p className="text-xs mt-1">請聯絡管理員上傳考古題素材並提取題目</p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          {sources.map((source: any) => (
+            <Card
+              key={source.id}
+              className="cursor-pointer hover:shadow-md transition-all hover:border-green-400/60 border"
+              onClick={() => !isStarting && handleSelectSource(source)}
+            >
+              <CardContent className="p-4">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex-1 min-w-0">
+                    <h3 className="font-semibold text-sm line-clamp-2 leading-snug">{source.title}</h3>
+                    <div className="flex flex-wrap gap-1.5 mt-2">
+                      {source.year && <Badge variant="outline" className="text-xs px-1.5 py-0">{source.year}</Badge>}
+                      {source.category && <Badge variant="outline" className="text-xs px-1.5 py-0">{source.category}</Badge>}
+                      {source.examGroup && <Badge variant="outline" className="text-xs px-1.5 py-0 max-w-[120px] truncate">{source.examGroup}</Badge>}
+                    </div>
+                  </div>
+                  <div className="flex flex-col items-end gap-1 shrink-0">
+                    {source.mcCount > 0 && (
+                      <Badge className="bg-blue-100 text-blue-700 text-xs">
+                        <CheckCircle2 className="w-3 h-3 mr-1" />{source.mcCount} 選擇
+                      </Badge>
+                    )}
+                    {source.essayCount > 0 && (
+                      <Badge className="bg-orange-100 text-orange-700 text-xs">
+                        <PenLine className="w-3 h-3 mr-1" />{source.essayCount} 申論
+                      </Badge>
+                    )}
+                  </div>
+                </div>
+                <Button
+                  size="sm"
+                  className="w-full mt-3 bg-green-600 hover:bg-green-700 text-white"
+                  disabled={isStarting}
+                  onClick={(e) => { e.stopPropagation(); handleSelectSource(source); }}
+                >
+                  {isStarting ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : <PlayCircle className="w-4 h-4 mr-1" />}
+                  開始練習
+                </Button>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      )}
+
+      {/* 題型選擇對話框 */}
+      <Dialog open={showTypeDialog} onOpenChange={setShowTypeDialog}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>選擇練習題型</DialogTitle>
+          </DialogHeader>
+          <div className="grid grid-cols-2 gap-3 py-2">
+            <Button
+              variant="outline"
+              className="h-20 flex-col gap-2 border-blue-200 hover:border-blue-400 hover:bg-blue-50"
+              onClick={() => { setShowTypeDialog(false); if (selectedSource) onStartPractice(selectedSource.id, 'multiple_choice'); }}
+            >
+              <CheckCircle2 className="w-6 h-6 text-blue-600" />
+              <span className="text-sm font-medium">選擇題</span>
+              <span className="text-xs text-muted-foreground">{selectedSource?.mcCount} 題</span>
+            </Button>
+            <Button
+              variant="outline"
+              className="h-20 flex-col gap-2 border-orange-200 hover:border-orange-400 hover:bg-orange-50"
+              onClick={() => { setShowTypeDialog(false); if (selectedSource) onStartPractice(selectedSource.id, 'essay'); }}
+            >
+              <PenLine className="w-6 h-6 text-orange-600" />
+              <span className="text-sm font-medium">申論題</span>
+              <span className="text-xs text-muted-foreground">{selectedSource?.essayCount} 題</span>
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+// ==================== 真實考古題：選擇題作答 ====================
+function RealExamPracticeSession({
+  attemptId,
+  sourceTitle,
+  questions,
+  questionType,
+  onSubmit,
+}: {
+  attemptId: number;
+  sourceTitle: string;
+  questions: any[];
+  questionType: 'multiple_choice' | 'essay';
+  onSubmit: (result: any) => void;
+}) {
+  const [currentIdx, setCurrentIdx] = useState(0);
+  const [answers, setAnswers] = useState<Record<number, string>>({});
+  const [submitted, setSubmitted] = useState(false);
+  const [essayAnswer, setEssayAnswer] = useState('');
+
+  const submitMCMutation = trpc.realExamStudent.submitAnswers.useMutation({
+    onSuccess: (data) => { setSubmitted(true); onSubmit(data); },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const gradeEssayMutation = trpc.realExamStudent.gradeEssay.useMutation({
+    onSuccess: (data) => { setSubmitted(true); onSubmit(data); },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const currentQ = questions[currentIdx];
+  const progress = Math.round(((currentIdx + 1) / questions.length) * 100);
+  const answeredCount = Object.keys(answers).length;
+
+  const handleSelectAnswer = (qId: number, opt: string) => {
+    setAnswers(prev => ({ ...prev, [qId]: opt }));
+  };
+
+  const handleSubmit = () => {
+    if (questionType === 'multiple_choice') {
+      const answerList = questions.map(q => ({
+        questionId: q.id,
+        userAnswer: answers[q.id] || '',
+      }));
+      submitMCMutation.mutate({ attemptId, answers: answerList });
+    } else {
+      gradeEssayMutation.mutate({
+        attemptId,
+        questionId: currentQ.id,
+        userAnswer: essayAnswer,
+      });
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="text-lg font-bold line-clamp-1">{sourceTitle}</h2>
+          <p className="text-xs text-muted-foreground">
+            {questionType === 'multiple_choice' ? '選擇題' : '申論題'} · 共 {questions.length} 題
+          </p>
+        </div>
+        <Badge variant="outline">{currentIdx + 1} / {questions.length}</Badge>
+      </div>
+
+      <Progress value={progress} className="h-1.5" />
+
+      {questionType === 'multiple_choice' ? (
+        <div className="space-y-4">
+          {/* 題目導航 */}
+          <div className="flex flex-wrap gap-1.5">
+            {questions.map((q, i) => (
+              <button
+                key={q.id}
+                onClick={() => setCurrentIdx(i)}
+                className={`w-8 h-8 rounded text-xs font-medium transition-colors ${
+                  i === currentIdx ? 'bg-primary text-primary-foreground' :
+                  answers[q.id] ? 'bg-green-100 text-green-700 border border-green-300' :
+                  'bg-muted text-muted-foreground hover:bg-muted/80'
+                }`}
+              >{i + 1}</button>
+            ))}
+          </div>
+
+          {/* 當前題目 */}
+          <Card>
+            <CardContent className="p-5">
+              <p className="font-medium text-sm leading-relaxed mb-4 whitespace-pre-wrap">{currentQ?.question}</p>
+              <div className="space-y-2">
+                {currentQ?.options && Object.entries(currentQ.options as Record<string, string>).map(([key, val]) => (
+                  <button
+                    key={key}
+                    onClick={() => handleSelectAnswer(currentQ.id, key)}
+                    className={`w-full text-left px-4 py-2.5 rounded-lg border text-sm transition-colors ${
+                      answers[currentQ.id] === key
+                        ? 'border-primary bg-primary/10 text-primary font-medium'
+                        : 'border-border hover:border-primary/50 hover:bg-muted/50'
+                    }`}
+                  >
+                    <span className="font-bold mr-2">{key}.</span>{val}
+                  </button>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* 導航按鈕 */}
+          <div className="flex items-center justify-between">
+            <Button variant="outline" size="sm" onClick={() => setCurrentIdx(Math.max(0, currentIdx - 1))} disabled={currentIdx === 0}>
+              <ChevronLeft className="w-4 h-4" />上一題
+            </Button>
+            {currentIdx < questions.length - 1 ? (
+              <Button size="sm" onClick={() => setCurrentIdx(currentIdx + 1)}>
+                下一題<ChevronRight className="w-4 h-4" />
+              </Button>
+            ) : (
+              <Button
+                size="sm"
+                className="bg-green-600 hover:bg-green-700 text-white"
+                onClick={handleSubmit}
+                disabled={submitMCMutation.isPending || answeredCount < questions.length}
+              >
+                {submitMCMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : null}
+                提交答案（{answeredCount}/{questions.length}）
+              </Button>
+            )}
+          </div>
+        </div>
+      ) : (
+        /* 申論題 */
+        <div className="space-y-4">
+          <Card>
+            <CardContent className="p-5">
+              <p className="font-medium text-sm leading-relaxed whitespace-pre-wrap">{currentQ?.question}</p>
+            </CardContent>
+          </Card>
+          <div className="space-y-2">
+            <Label className="text-sm font-medium">您的作答</Label>
+            <textarea
+              className="w-full min-h-[200px] p-3 rounded-lg border border-border text-sm resize-y focus:outline-none focus:ring-2 focus:ring-primary/50 bg-background"
+              placeholder="請在此輸入您的作答..."
+              value={essayAnswer}
+              onChange={(e) => setEssayAnswer(e.target.value)}
+            />
+            <p className="text-xs text-muted-foreground">{essayAnswer.length} / 5000 字</p>
+          </div>
+          <Button
+            className="w-full bg-green-600 hover:bg-green-700 text-white"
+            onClick={handleSubmit}
+            disabled={gradeEssayMutation.isPending || essayAnswer.trim().length < 10}
+          >
+            {gradeEssayMutation.isPending ? (
+              <><Loader2 className="w-4 h-4 animate-spin mr-2" />AI 批改中...</>
+            ) : 'AI 批改作答'}
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ==================== 真實考古題：結果頁 ====================
+function RealExamResult({
+  result,
+  onBack,
+  onRetry,
+}: {
+  result: any;
+  onBack: () => void;
+  onRetry: () => void;
+}) {
+  // 判斷是選擇題結果還是申論題結果
+  const isMC = result.answers && Array.isArray(result.answers);
+  const percentage = isMC ? result.percentage : null;
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center gap-3">
+        <Button variant="ghost" size="sm" onClick={onBack}>
+          <ArrowLeft className="w-4 h-4 mr-1" />返回列表
+        </Button>
+        <h2 className="text-xl font-bold">練習結果</h2>
+      </div>
+
+      {isMC ? (
+        <>
+          {/* 選擇題成績 */}
+          <Card className="border-2 border-green-200">
+            <CardContent className="p-6 text-center">
+              <div className={`text-5xl font-bold mb-2 ${
+                percentage! >= 80 ? 'text-green-600' : percentage! >= 60 ? 'text-yellow-600' : 'text-red-600'
+              }`}>{percentage}%</div>
+              <p className="text-muted-foreground text-sm">
+                答對 {result.correctCount} / {result.totalQuestions} 題
+              </p>
+              <Badge className={`mt-2 ${
+                percentage! >= 80 ? 'bg-green-600' : percentage! >= 60 ? 'bg-yellow-500' : 'bg-red-500'
+              } text-white`}>
+                {percentage! >= 80 ? '優秀' : percentage! >= 60 ? '及格' : '需加強'}
+              </Badge>
+            </CardContent>
+          </Card>
+
+          {/* 詳細解析 */}
+          <div className="space-y-3">
+            {result.answers?.map((a: any, i: number) => (
+              <Card key={a.questionId} className={`border ${
+                a.isCorrect ? 'border-green-200 bg-green-50/30' : 'border-red-200 bg-red-50/30'
+              }`}>
+                <CardContent className="p-4">
+                  <div className="flex items-start gap-2">
+                    <div className="shrink-0 mt-0.5">
+                      {a.isCorrect
+                        ? <CheckCircle2 className="w-5 h-5 text-green-600" />
+                        : <XCircle className="w-5 h-5 text-red-500" />}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-medium leading-relaxed whitespace-pre-wrap">{i + 1}. {a.question}</p>
+                      {!a.isCorrect && (
+                        <div className="mt-2 space-y-1 text-xs">
+                          <p className="text-red-600">您的答案：{a.userAnswer}</p>
+                          <p className="text-green-700 font-medium">正確答案：{a.correctAnswer}</p>
+                        </div>
+                      )}
+                      {a.explanation && (
+                        <div className="mt-2 p-2 bg-muted/60 rounded text-xs text-muted-foreground">
+                          <span className="font-medium text-foreground">解析：</span>{a.explanation}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        </>
+      ) : (
+        /* 申論題批改結果 */
+        <Card className="border-2 border-orange-200">
+          <CardContent className="p-6 space-y-4">
+            <div className="text-center">
+              <div className="text-5xl font-bold text-orange-600 mb-1">{result.score}<span className="text-2xl text-muted-foreground">/10</span></div>
+              <Badge className={`${
+                result.score >= 8 ? 'bg-green-600' : result.score >= 6 ? 'bg-yellow-500' : 'bg-red-500'
+              } text-white`}>
+                {result.score >= 8 ? '優秀' : result.score >= 6 ? '及格' : '需加強'}
+              </Badge>
+            </div>
+            <Separator />
+            <div>
+              <h4 className="text-sm font-semibold mb-2">批改意見</h4>
+              <p className="text-sm text-muted-foreground leading-relaxed whitespace-pre-wrap">{result.feedback}</p>
+            </div>
+            {result.modelAnswer && (
+              <div>
+                <h4 className="text-sm font-semibold mb-2">參考答案</h4>
+                <div className="p-3 bg-muted/60 rounded text-sm leading-relaxed whitespace-pre-wrap">{result.modelAnswer}</div>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      <div className="flex gap-3">
+        <Button variant="outline" className="flex-1" onClick={onBack}>
+          <ArrowLeft className="w-4 h-4 mr-1" />返回列表
+        </Button>
+        <Button className="flex-1 bg-green-600 hover:bg-green-700 text-white" onClick={onRetry}>
+          <RotateCcw className="w-4 h-4 mr-1" />再做一次
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 // ==================== 主頁面 ====================
 export default function AiQuestionPractice() {
   const [view, setView] = useState<PracticeView>('type_select');
@@ -1630,6 +2107,16 @@ export default function AiQuestionPractice() {
   } | null>(null);
   const [resultData, setResultData] = useState<any | null>(null);
 
+  // 真實考古題狀態
+  const [realExamPracticeData, setRealExamPracticeData] = useState<{
+    attemptId: number;
+    sourceId: number;
+    sourceTitle: string;
+    questions: any[];
+    questionType: 'multiple_choice' | 'essay';
+  } | null>(null);
+  const [realExamResultData, setRealExamResultData] = useState<any | null>(null);
+
   // 功能開關：申論批改
   const { data: featureData } = trpc.featureToggles.getAll.useQuery(undefined, {
     staleTime: 60000,
@@ -1647,6 +2134,21 @@ export default function AiQuestionPractice() {
   const { data: balanceData, refetch: refetchBalance } = trpc.credits.getBalance.useQuery();
   const balance = balanceData?.balance ?? 0;
   const utils = trpc.useUtils();
+
+  // 真實考古題開始練習
+  const realExamStartMutation = trpc.realExamStudent.startPractice.useMutation({
+    onSuccess: (data, variables) => {
+      setRealExamPracticeData({
+        attemptId: data.attemptId,
+        sourceId: variables.sourceId,
+        sourceTitle: data.sourceTitle,
+        questions: data.questions,
+        questionType: data.questionType as 'multiple_choice' | 'essay',
+      });
+      setView('real_exam_practice');
+    },
+    onError: (e) => toast.error(e.message),
+  });
 
   const startMutation = trpc.aiStudent.startPractice.useMutation({
     onSuccess: (data) => {
@@ -1808,6 +2310,7 @@ export default function AiQuestionPractice() {
             onSelectMC={() => setView('mc_list')}
             onSelectEssay={() => setView('essay_list')}
             onHistory={() => setView('history')}
+            onSelectRealExam={() => setView('real_exam_list')}
             essayEnabled={essayEnabled}
           />
         )}
@@ -1866,6 +2369,39 @@ export default function AiQuestionPractice() {
                 retryWrongOnly: true,
               });
               setView('practice');
+            }}
+          />
+        )}
+        {view === 'real_exam_list' && (
+          <RealExamList
+            onBack={() => setView('type_select')}
+            onStartPractice={(sourceId, questionType, questionCount) => {
+              realExamStartMutation.mutate({ sourceId, questionType, questionCount });
+            }}
+            isStarting={realExamStartMutation.isPending}
+          />
+        )}
+        {view === 'real_exam_practice' && realExamPracticeData && (
+          <RealExamPracticeSession
+            attemptId={realExamPracticeData.attemptId}
+            sourceTitle={realExamPracticeData.sourceTitle}
+            questions={realExamPracticeData.questions}
+            questionType={realExamPracticeData.questionType}
+            onSubmit={(result) => { setRealExamResultData(result); setView('real_exam_result'); }}
+          />
+        )}
+        {view === 'real_exam_result' && realExamResultData && (
+          <RealExamResult
+            result={realExamResultData}
+            onBack={() => { setView('real_exam_list'); setRealExamResultData(null); setRealExamPracticeData(null); }}
+            onRetry={() => {
+              if (realExamPracticeData) {
+                realExamStartMutation.mutate({
+                  sourceId: realExamPracticeData.sourceId,
+                  questionType: realExamPracticeData.questionType,
+                  questionCount: realExamPracticeData.questions.length,
+                });
+              }
             }}
           />
         )}

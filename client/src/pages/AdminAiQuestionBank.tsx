@@ -23,7 +23,8 @@ import {
   Upload, Link, FileText, Trash2, RefreshCw, Plus, BookOpen,
   Eye, EyeOff, Edit, Check, X, ChevronDown, ChevronUp, Loader2,
   Brain, Settings, AlertCircle, CheckCircle2, Clock, Search, Filter,
-  CheckSquare, Square, Archive, Globe, Lock, Download, FileSpreadsheet
+  CheckSquare, Square, Archive, Globe, Lock, Download, FileSpreadsheet,
+  GraduationCap
 } from "lucide-react";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
@@ -324,6 +325,11 @@ function SourcesTab() {
     onError: (e) => toast.error(e.message),
   });
 
+  const extractQuestionsMutation = trpc.realExamAdmin.extractQuestions.useMutation({
+    onSuccess: () => toast.success('已開始提取題目，請稍後刷新查看結果'),
+    onError: (e) => toast.error(e.message),
+  });
+
   const createFromUrlMutation = trpc.aiSources.createFromUrl.useMutation({
     onSuccess: () => {
       toast.success('素材已新增，正在解析中...');
@@ -537,6 +543,18 @@ function SourcesTab() {
                   {source.status === 'error' && (
                     <Button variant="ghost" size="sm" onClick={() => reprocessMutation.mutate({ id: source.id })}>
                       <RefreshCw className="w-4 h-4" />
+                    </Button>
+                  )}
+                  {source.sourceType === 'exam' && source.status === 'ready' && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="text-xs text-green-700 border-green-300 hover:bg-green-50"
+                      onClick={() => extractQuestionsMutation.mutate({ sourceId: source.id })}
+                      disabled={extractQuestionsMutation.isPending}
+                    >
+                      {extractQuestionsMutation.isPending ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : <GraduationCap className="w-3 h-3 mr-1" />}
+                      提取題目
                     </Button>
                   )}
                   <Button variant="ghost" size="sm" onClick={() => setDeleteId(source.id)}>
@@ -1292,7 +1310,7 @@ function CreateExamTab({ onCreated }: { onCreated?: (examId: number) => void }) 
   };
 
   return (
-    <div className="space-y-4 max-w-2xl">
+    <div className="space-y-4 w-full">
       <div>
         <h2 className="text-lg font-semibold">建立新題庫</h2>
         <p className="text-sm text-muted-foreground">選擇素材，讓 AI 自動生成題目</p>

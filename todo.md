@@ -585,3 +585,16 @@
 ## Bug 修正（2026-03-13 上午）
 - [ ] 修正前台練習頁面 /ai-question-practice NaN children 屬性錯誤
 - [ ] 修正前台練習頁面詳細解析沒有顯示的問題
+
+## 真實考古題練習功能（2026-03-13）
+- [x] Schema：新增 realExamQuestions 表（sourceId, questionType, question, options, correctAnswer, explanation, year, subject, examGroup）
+- [x] Schema：新增 realExamAttempts 表（userId, sourceId, questionIds, totalQuestions, correctCount, answers）
+- [x] 後端：realExamAdminRouter（listSources, extractQuestions, listQuestions, updateQuestion, deleteQuestions）
+- [x] 後端：realExamStudentRouter（listAvailable, listYears, listCategories, startPractice, submitAnswers, gradeEssay, getHistory）
+- [x] 後端：AI 自動判斷題型（選擇題/申論題），從考古題素材提取真實題目
+- [x] 前端：管理後台素材卡片加入「提取題目」按鈕（考題類型且 ready 狀態才顯示）
+- [x] 前端：練題系統 TypeSelectPage 加入「真實考古題」入口（第三個選項）
+- [x] 前端：RealExamList 元件（關鍵字/年度/科目/題型篩選，卡片顯示選擇題/申論題數量）
+- [x] 前端：RealExamPracticeSession 元件（選擇題逐題作答 + 申論題 AI 批改）
+- [x] 前端：RealExamResult 元件（選擇題成績統計 + 申論題批改結果）
+- [x] 前端：建立題庫表單滿版（移除 max-w-2xl 限制）

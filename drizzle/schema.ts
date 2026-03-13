@@ -2230,3 +2230,55 @@ export const aiExamAttempts = mysqlTable("ai_exam_attempts", {
 ]);
 export type AiExamAttempt = typeof aiExamAttempts.$inferSelect;
 export type InsertAiExamAttempt = typeof aiExamAttempts.$inferInsert;
+
+// 真實考古題（從考古題 PDF 提取的原始題目）
+export const realExamQuestions = mysqlTable("real_exam_questions", {
+  id: int("id").autoincrement().primaryKey(),
+  sourceId: int("source_id").notNull(),              // 來源素材 ID（aiQuestionSources）
+  sortOrder: int("sort_order").default(0).notNull(),  // 題目在原始 PDF 中的順序
+  questionType: mysqlEnum("question_type", ['multiple_choice', 'essay']).notNull(), // 題型
+  question: text("question").notNull(),               // 題目內容
+  options: json("options"),                           // 選擇題選項 {A: '...', B: '...', C: '...', D: '...'}
+  correctAnswer: text("correct_answer"),              // 正確答案（選擇題=A/B/C/D）
+  explanation: text("explanation"),                   // 解析（若 PDF 有提供）
+  year: varchar("year", { length: 20 }),              // 年度（從素材繼承）
+  subject: varchar("subject", { length: 100 }),       // 科目（從素材繼承）
+  examGroup: varchar("exam_group", { length: 200 }),  // 考試類組（從素材繼承）
+  difficulty: mysqlEnum("difficulty", ['easy', 'medium', 'hard']).default('medium').notNull(),
+  isVerified: tinyint("is_verified").default(0).notNull(), // 是否已人工驗證
+  createdAt: timestamp("created_at", { mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
+  updatedAt: timestamp("updated_at", { mode: 'string' }).defaultNow().onUpdateNow().notNull(),
+},
+(table) => [
+  index("req_sourceId_idx").on(table.sourceId),
+  index("req_questionType_idx").on(table.questionType),
+  index("req_year_idx").on(table.year),
+  index("req_subject_idx").on(table.subject),
+  index("req_sortOrder_idx").on(table.sortOrder),
+]);
+export type RealExamQuestion = typeof realExamQuestions.$inferSelect;
+export type InsertRealExamQuestion = typeof realExamQuestions.$inferInsert;
+
+// 真實考古題作答記錄
+export const realExamAttempts = mysqlTable("real_exam_attempts", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("user_id").notNull(),
+  sourceId: int("source_id").notNull(),               // 來源素材 ID
+  questionIds: json("question_ids"),                  // 本次練習的題目 ID 陣列
+  totalQuestions: int("total_questions").default(0).notNull(),
+  correctCount: int("correct_count").default(0).notNull(),
+  score: int("score").default(0).notNull(),
+  totalScore: int("total_score").default(0).notNull(),
+  status: mysqlEnum("status", ['in_progress', 'completed', 'abandoned']).default('in_progress').notNull(),
+  answers: json("answers"),                           // [{questionId, userAnswer, isCorrect}]
+  startedAt: timestamp("started_at", { mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
+  submittedAt: timestamp("submitted_at", { mode: 'string' }),
+  createdAt: timestamp("created_at", { mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
+},
+(table) => [
+  index("rea_userId_idx").on(table.userId),
+  index("rea_sourceId_idx").on(table.sourceId),
+  index("rea_status_idx").on(table.status),
+]);
+export type RealExamAttempt = typeof realExamAttempts.$inferSelect;
+export type InsertRealExamAttempt = typeof realExamAttempts.$inferInsert;
