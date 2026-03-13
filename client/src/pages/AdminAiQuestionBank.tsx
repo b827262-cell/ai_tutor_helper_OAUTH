@@ -77,34 +77,106 @@ function SourcesTab() {
     no: number; group: string; subject: string; year: string;
     downloadUrl: string; title: string; selected: boolean;
     category: string;
-  }>>([]);
+  }>>([]); 
   const [scrapeInfo, setScrapeInfo] = useState<{ totalPages: number; totalItems: number; currentPage: number } | null>(null);
   const [isScraping, setIsScraping] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
-  const [importResults, setImportResults] = useState<Array<{ title: string; success: boolean; error?: string }> | null>(null);
+  const [importResults, setImportResults] = useState<Array<{ title: string; success: boolean; error?: string; skipped?: boolean }> | null>(null);
+  const [importSkippedCount, setImportSkippedCount] = useState(0);
+  // 篩選器狀態
+  const [filterYear, setFilterYear] = useState('');
+  const [filterExamType, setFilterExamType] = useState('');
+  const [filterSubject, setFilterSubject] = useState('');
+  const [filterOptions, setFilterOptions] = useState<{
+    yearOptions: Array<{value: string; label: string}>;
+    examTypeOptions: Array<{value: string; label: string}>;
+    subjectOptions: Array<{value: string; label: string}>;
+  } | null>(null);
+  // 多頁匯入狀態
+  const [multiPageMode, setMultiPageMode] = useState(false);
+  const [startPage, setStartPage] = useState(1);
+  const [endPage, setEndPage] = useState(1);
+  const [isScrapingPages, setIsScrapingPages] = useState(false);
 
   const scrapeGoldensunMutation = trpc.aiSources.scrapeGoldensun.useMutation();
+  const scrapeGoldensunPagesMutation = trpc.aiSources.scrapeGoldensunPages.useMutation();
+  const getGoldensunFiltersMutation = trpc.aiSources.getGoldensunFilters.useMutation();
   const batchImportMutation = trpc.aiSources.batchImportFromUrl.useMutation();
 
+  // 組合篩選 URL
+  const buildFilteredUrl = () => {
+    const base = 'https://goldensun.get.com.tw/exam/List.aspx';
+    const params = new URLSearchParams();
+    params.set('iPageNo', '1');
+    if (filterYear) params.set('iYear', filterYear);
+    if (filterExamType) params.set('iExamType', filterExamType);
+    if (filterSubject) params.set('iSubject', filterSubject);
+    return `${base}?${params.toString()}`;
+  };
+
+  // 載入篩選選項
+  const handleLoadFilters = async () => {
+    if (filterOptions) return; // 已載入過
+    try {
+      const result = await getGoldensunFiltersMutation.mutateAsync();
+      setFilterOptions(result);
+    } catch (e: any) {
+      toast.error('載入篩選選項失敗');
+    }
+  };
+
   const handleScrape = async () => {
-    if (!scrapeUrl) { toast.error('請輸入頁面 URL'); return; }
+    const url = scrapeUrl || buildFilteredUrl();
+    if (!url) { toast.error('請輸入頁面 URL 或選擇篩選條件'); return; }
     setIsScraping(true);
     setScrapeItems([]);
     setScrapeInfo(null);
     setImportResults(null);
+    setImportSkippedCount(0);
     try {
-      const result = await scrapeGoldensunMutation.mutateAsync({ url: scrapeUrl });
+      const result = await scrapeGoldensunMutation.mutateAsync({ url });
       setScrapeItems(result.items.map(item => ({
         ...item,
         selected: true,
-        category: item.subject, // 預設用科目名稱作為分類
+        category: item.subject,
       })));
       setScrapeInfo({ totalPages: result.totalPages, totalItems: result.totalItems, currentPage: result.currentPage });
-      toast.success(`成功讀取 ${result.items.length} 筆考古題`);
+      // 自動設定多頁匯入的頁數範圍
+      setStartPage(result.currentPage);
+      setEndPage(Math.min(result.currentPage, result.totalPages));
+      toast.success(`成功讀取 ${result.items.length} 筆考古題，共 ${result.totalPages} 頁`);
     } catch (e: any) {
       toast.error(e.message);
     } finally {
       setIsScraping(false);
+    }
+  };
+
+  const handleScrapeMultiPages = async () => {
+    const url = scrapeUrl || buildFilteredUrl();
+    if (!url) { toast.error('請先讀取第一頁或選擇篩選條件'); return; }
+    if (endPage < startPage) { toast.error('結束頁不能小於開始頁'); return; }
+    if (endPage - startPage >= 50) { toast.error('一次最多爬取 50 頁'); return; }
+    setIsScrapingPages(true);
+    setScrapeItems([]);
+    setImportResults(null);
+    setImportSkippedCount(0);
+    try {
+      const result = await scrapeGoldensunPagesMutation.mutateAsync({
+        baseUrl: url,
+        startPage,
+        endPage,
+      });
+      setScrapeItems(result.items.map(item => ({
+        ...item,
+        selected: true,
+        category: item.subject,
+      })));
+      toast.success(`成功讀取 ${result.items.length} 筆考古題（第 ${startPage}~${endPage} 頁）`);
+    } catch (e: any) {
+      toast.error(e.message);
+    } finally {
+      setIsScrapingPages(false);
     }
   };
 
@@ -113,6 +185,7 @@ function SourcesTab() {
     if (selected.length === 0) { toast.error('請勾選要匯入的考古題'); return; }
     setIsImporting(true);
     setImportResults(null);
+    setImportSkippedCount(0);
     try {
       const result = await batchImportMutation.mutateAsync({
         items: selected.map(item => ({
@@ -125,7 +198,9 @@ function SourcesTab() {
         })),
       });
       setImportResults(result.results);
-      toast.success(`成功匯入 ${result.successCount}/${selected.length} 筆考古題，AI 正在解析中...`);
+      setImportSkippedCount(result.skippedCount || 0);
+      const skippedMsg = result.skippedCount > 0 ? `，已跳過 ${result.skippedCount} 筆重複` : '';
+      toast.success(`成功匯入 ${result.successCount} 筆考古題${skippedMsg}，AI 正在解析中...`);
       utils.aiSources.list.invalidate();
     } catch (e: any) {
       toast.error(e.message);
@@ -551,14 +626,40 @@ function SourcesTab() {
             </div>
             {uploadMode === 'scrape' ? (
               <div className="space-y-3">
-                <div className="bg-blue-50 dark:bg-blue-950/30 rounded-lg p-3 text-sm text-blue-700 dark:text-blue-300">
-                  請輸入高上公職考古題頁面 URL，系統自動讀取考古題列表並支援批次匯入。
+                {/* 篩選器區域 */}
+                <div className="border rounded-lg p-3 space-y-2 bg-muted/30">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-medium">篩選條件</span>
+                    <Button size="sm" variant="ghost" className="text-xs h-6 px-2" onClick={handleLoadFilters} disabled={getGoldensunFiltersMutation.isPending}>
+                      {getGoldensunFiltersMutation.isPending ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : null}
+                      {filterOptions ? '已載入' : '載入選項'}
+                    </Button>
+                  </div>
+                  {filterOptions ? (
+                    <div className="grid grid-cols-3 gap-1">
+                      <select className="text-xs border rounded px-1 py-1 bg-background" value={filterYear} onChange={e => setFilterYear(e.target.value)}>
+                        <option value="">全部年度</option>
+                        {filterOptions.yearOptions.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                      </select>
+                      <select className="text-xs border rounded px-1 py-1 bg-background" value={filterExamType} onChange={e => setFilterExamType(e.target.value)}>
+                        <option value="">全部類組</option>
+                        {filterOptions.examTypeOptions.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                      </select>
+                      <select className="text-xs border rounded px-1 py-1 bg-background" value={filterSubject} onChange={e => setFilterSubject(e.target.value)}>
+                        <option value="">全部科目</option>
+                        {filterOptions.subjectOptions.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                      </select>
+                    </div>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">點「載入選項」可用下拉選單篩選年度/類組/科目</p>
+                  )}
                 </div>
+                {/* URL 輸入和讀取按鈕 */}
                 <div className="flex gap-2">
                   <Input
                     value={scrapeUrl}
                     onChange={e => setScrapeUrl(e.target.value)}
-                    placeholder="https://goldensun.get.com.tw/exam/List.aspx?iPageNo=1"
+                    placeholder="可直接輸入 URL，或用上方篩選自動組合"
                     className="flex-1 text-xs"
                     onKeyDown={e => e.key === 'Enter' && handleScrape()}
                   />
@@ -568,9 +669,35 @@ function SourcesTab() {
                   </Button>
                 </div>
                 {scrapeInfo && (
-                  <p className="text-xs text-muted-foreground">
-                    第 {scrapeInfo.currentPage} 頁，共 {scrapeInfo.totalPages} 頁，全部 {scrapeInfo.totalItems.toLocaleString()} 筆資料
-                  </p>
+                  <div className="space-y-2">
+                    <p className="text-xs text-muted-foreground">
+                      第 {scrapeInfo.currentPage} 頁，共 {scrapeInfo.totalPages} 頁，全部 {scrapeInfo.totalItems.toLocaleString()} 筆資料
+                    </p>
+                    {/* 多頁匯入控制 */}
+                    <div className="border rounded-lg p-2 bg-amber-50 dark:bg-amber-950/30 space-y-2">
+                      <div className="flex items-center gap-2">
+                        <Checkbox checked={multiPageMode} onCheckedChange={v => setMultiPageMode(!!v)} id="multipage" />
+                        <label htmlFor="multipage" className="text-xs font-medium cursor-pointer">多頁批次匯入</label>
+                      </div>
+                      {multiPageMode && (
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs">第</span>
+                          <input type="number" min={1} max={scrapeInfo.totalPages} value={startPage}
+                            onChange={e => setStartPage(Math.max(1, parseInt(e.target.value) || 1))}
+                            className="text-xs border rounded px-1 py-0.5 w-14 bg-background" />
+                          <span className="text-xs">頁到第</span>
+                          <input type="number" min={startPage} max={Math.min(startPage + 49, scrapeInfo.totalPages)} value={endPage}
+                            onChange={e => setEndPage(Math.max(startPage, parseInt(e.target.value) || startPage))}
+                            className="text-xs border rounded px-1 py-0.5 w-14 bg-background" />
+                          <span className="text-xs">頁（共 {(endPage - startPage + 1) * 15} 筆）</span>
+                          <Button size="sm" className="h-6 text-xs px-2" onClick={handleScrapeMultiPages} disabled={isScrapingPages}>
+                            {isScrapingPages ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : null}
+                            讀取多頁
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                  </div>
                 )}
                 {scrapeItems.length > 0 && !importResults && (
                   <div className="space-y-2">
@@ -581,7 +708,7 @@ function SourcesTab() {
                         <Button size="sm" variant="outline" onClick={() => setScrapeItems(items => items.map(i => ({ ...i, selected: false })))}>全不選</Button>
                       </div>
                     </div>
-                    <div className="max-h-64 overflow-y-auto border rounded-md divide-y">
+                    <div className="max-h-48 overflow-y-auto border rounded-md divide-y">
                       {scrapeItems.map((item, idx) => (
                         <div key={idx} className="flex items-start gap-2 p-2 hover:bg-muted/50">
                           <Checkbox
@@ -606,14 +733,28 @@ function SourcesTab() {
                   </div>
                 )}
                 {importResults && (
-                  <div className="max-h-40 overflow-y-auto border rounded-md divide-y">
-                    {importResults.map((r, i) => (
-                      <div key={i} className={`flex items-center gap-2 p-2 text-xs ${r.success ? 'text-green-700 dark:text-green-400' : 'text-red-600'}`}>
-                        {r.success ? <CheckCircle2 className="w-3 h-3 flex-shrink-0" /> : <AlertCircle className="w-3 h-3 flex-shrink-0" />}
-                        <span className="truncate">{r.title}</span>
-                        {r.error && <span className="text-red-500 truncate">{r.error}</span>}
+                  <div className="space-y-1">
+                    {importSkippedCount > 0 && (
+                      <div className="flex items-center gap-1 text-xs text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/30 rounded px-2 py-1">
+                        <AlertCircle className="w-3 h-3" />
+                        已跳過 {importSkippedCount} 筆重複考古題
                       </div>
-                    ))}
+                    )}
+                    <div className="max-h-40 overflow-y-auto border rounded-md divide-y">
+                      {importResults.map((r, i) => (
+                        <div key={i} className={`flex items-center gap-2 p-2 text-xs ${
+                          r.success ? 'text-green-700 dark:text-green-400' :
+                          r.skipped ? 'text-amber-600 dark:text-amber-400' : 'text-red-600'
+                        }`}>
+                          {r.success ? <CheckCircle2 className="w-3 h-3 flex-shrink-0" /> :
+                           r.skipped ? <AlertCircle className="w-3 h-3 flex-shrink-0" /> :
+                           <AlertCircle className="w-3 h-3 flex-shrink-0" />}
+                          <span className="truncate">{r.title}</span>
+                          {r.skipped && <span className="text-amber-500 text-xs">重複</span>}
+                          {r.error && !r.skipped && <span className="text-red-500 truncate">{r.error}</span>}
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 )}
               </div>

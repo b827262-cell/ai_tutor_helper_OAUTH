@@ -254,7 +254,15 @@ export const aiSourcesRouter = router({
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
-      const results: Array<{ title: string; success: boolean; id?: number; error?: string }> = [];
+      // 先取得所有已存在的 fileUrl，用於重複偵測
+      const existingUrls = new Set<string>();
+      const existingRows = await db.select({ fileUrl: aiQuestionSources.fileUrl })
+        .from(aiQuestionSources).where(sql`file_url IS NOT NULL`);
+      for (const row of existingRows) {
+        if (row.fileUrl) existingUrls.add(row.fileUrl);
+      }
+      const results: Array<{ title: string; success: boolean; id?: number; error?: string; skipped?: boolean }> = [];
+      let skippedCount = 0;
       for (const item of input.items) {
         try {
           // 解析最終 PDF URL（跟隨重導向）
@@ -265,6 +273,13 @@ export const aiSourcesRouter = router({
             headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' },
           });
           finalUrl = headRes.url || item.downloadUrl;
+          // 重複偵測：檢查最終 URL 是否已存在
+          if (existingUrls.has(finalUrl) || existingUrls.has(item.downloadUrl)) {
+            results.push({ title: item.title, success: false, skipped: true, error: '已存在相同 PDF' });
+            skippedCount++;
+            continue;
+          }
+          existingUrls.add(finalUrl); // 防止同批次重複
           // 插入資料庫
           const result = await db.insert(aiQuestionSources).values({
             title: item.title,
@@ -290,7 +305,119 @@ export const aiSourcesRouter = router({
           results.push({ title: item.title, success: false, error: err.message });
         }
       }
-      return { results, successCount: results.filter(r => r.success).length };
+      return { results, successCount: results.filter(r => r.success).length, skippedCount };
+    }),
+
+  // 取得高上公職篩選選項（年度、考試類組）
+  getGoldensunFilters: adminProcedure
+    .mutation(async () => {
+      try {
+        const res = await fetch('https://goldensun.get.com.tw/exam/List.aspx?iPageNo=1', {
+          headers: {
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36',
+            'Accept': 'text/html,application/xhtml+xml',
+            'Accept-Language': 'zh-TW,zh;q=0.9',
+          },
+        });
+        const html = await res.text();
+        // 解析年度下拉選單
+        const yearOptions: Array<{ value: string; label: string }> = [];
+        const yearSelectMatch = html.match(/<select[^>]*name=["']iYear["'][^>]*>([\/\s\S]*?)<\/select>/i);
+        if (yearSelectMatch) {
+          const optionRegex = /<option[^>]*value=["']([^"']*)["'][^>]*>([^<]+)<\/option>/gi;
+          let m;
+          while ((m = optionRegex.exec(yearSelectMatch[1])) !== null) {
+            if (m[1]) yearOptions.push({ value: m[1], label: m[2].trim() });
+          }
+        }
+        // 解析考試類組下拉選單
+        const examTypeOptions: Array<{ value: string; label: string }> = [];
+        const examTypeSelectMatch = html.match(/<select[^>]*name=["']iExamType["'][^>]*>([\/\s\S]*?)<\/select>/i);
+        if (examTypeSelectMatch) {
+          const optionRegex = /<option[^>]*value=["']([^"']*)["'][^>]*>([^<]+)<\/option>/gi;
+          let m;
+          while ((m = optionRegex.exec(examTypeSelectMatch[1])) !== null) {
+            if (m[1]) examTypeOptions.push({ value: m[1], label: m[2].trim() });
+          }
+        }
+        // 解析科目下拉選單
+        const subjectOptions: Array<{ value: string; label: string }> = [];
+        const subjectSelectMatch = html.match(/<select[^>]*name=["']iSubject["'][^>]*>([\/\s\S]*?)<\/select>/i);
+        if (subjectSelectMatch) {
+          const optionRegex = /<option[^>]*value=["']([^"']*)["'][^>]*>([^<]+)<\/option>/gi;
+          let m;
+          while ((m = optionRegex.exec(subjectSelectMatch[1])) !== null) {
+            if (m[1]) subjectOptions.push({ value: m[1], label: m[2].trim() });
+          }
+        }
+        return { yearOptions, examTypeOptions, subjectOptions };
+      } catch (err: any) {
+        throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: `取得篩選選項失敗：${err.message}` });
+      }
+    }),
+
+  // 多頁批次爬取（爬取第 startPage ~ endPage 頁，回傳所有項目）
+  scrapeGoldensunPages: adminProcedure
+    .input(z.object({
+      baseUrl: z.string().url(), // 基礎 URL（含篩選參數，不含 iPageNo）
+      startPage: z.number().int().min(1).default(1),
+      endPage: z.number().int().min(1).max(50).default(1), // 最多 50 頁一次
+    }))
+    .mutation(async ({ input }) => {
+      const { baseUrl, startPage, endPage } = input;
+      // 移除 iPageNo 參數，重新組合
+      const urlObj = new URL(baseUrl);
+      urlObj.searchParams.delete('iPageNo');
+      const baseWithoutPage = urlObj.toString();
+      const allItems: Array<{
+        no: number; group: string; subject: string; year: string;
+        downloadUrl: string; title: string;
+      }> = [];
+      let totalPages = 1;
+      let totalItems = 0;
+      for (let page = startPage; page <= endPage; page++) {
+        const pageUrl = `${baseWithoutPage}${baseWithoutPage.includes('?') ? '&' : '?'}iPageNo=${page}`;
+        const res = await fetch(pageUrl, {
+          headers: {
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36',
+            'Accept': 'text/html,application/xhtml+xml',
+            'Accept-Language': 'zh-TW,zh;q=0.9',
+          },
+        });
+        if (!res.ok) break;
+        const html = await res.text();
+        // 解析表格
+        const trRegex = /<tr[^>]*>([\s\S]*?)<\/tr>/gi;
+        let trMatch;
+        while ((trMatch = trRegex.exec(html)) !== null) {
+          const rowHtml = trMatch[1];
+          const tdMatches = [...rowHtml.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)];
+          if (tdMatches.length < 5) continue;
+          const no = tdMatches[0][1].replace(/<[^>]+>/g, '').trim();
+          if (!/^\d+$/.test(no)) continue;
+          const group = tdMatches[1][1].replace(/<[^>]+>/g, '').trim();
+          const subject = tdMatches[2][1].replace(/<[^>]+>/g, '').trim();
+          const year = tdMatches[3][1].replace(/<[^>]+>/g, '').trim();
+          const linkMatch = tdMatches[4][1].match(/href=["']([^"']+)["']/i);
+          if (!linkMatch) continue;
+          let downloadUrl = linkMatch[1];
+          if (downloadUrl.startsWith('/')) downloadUrl = 'https://goldensun.get.com.tw' + downloadUrl;
+          const linkText = tdMatches[4][1].replace(/<[^>]+>/g, '').trim();
+          allItems.push({
+            no: parseInt(no) + (page - 1) * 15,
+            group, subject, year, downloadUrl,
+            title: `${year}_${group}_${linkText || subject}`,
+          });
+        }
+        // 取得總頁數
+        const totalPagesMatch = html.match(/第\s*\d+\s*頁,共\s*(\d+)\s*頁/);
+        const totalItemsMatch = html.match(/([\d,]+)筆資料/);
+        if (totalPagesMatch) totalPages = parseInt(totalPagesMatch[1]);
+        if (totalItemsMatch) totalItems = parseInt(totalItemsMatch[1].replace(/,/g, ''));
+        // 避免過快請求
+        if (page < endPage) await new Promise(r => setTimeout(r, 300));
+      }
+      return { items: allItems, totalPages, totalItems, startPage, endPage };
     }),
 
   // 重新解析素材文字
