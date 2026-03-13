@@ -710,22 +710,22 @@ function SourcesTab() {
                     </div>
                     <div className="max-h-48 overflow-y-auto border rounded-md divide-y">
                       {scrapeItems.map((item, idx) => (
-                        <div key={idx} className="flex items-start gap-2 p-2 hover:bg-muted/50">
-                          <Checkbox
-                            checked={item.selected}
-                            onCheckedChange={checked => setScrapeItems(items => items.map((it, i) => i === idx ? { ...it, selected: !!checked } : it))}
-                            className="mt-0.5"
-                          />
-                          <div className="flex-1 min-w-0">
-                            <div className="text-xs font-medium truncate">{item.subject}</div>
-                            <div className="text-xs text-muted-foreground">{item.group} · {item.year}年</div>
-                          </div>
-                          <input
-                            className="text-xs border rounded px-1 py-0.5 w-20 bg-background"
-                            value={item.category}
-                            onChange={e => setScrapeItems(items => items.map((it, i) => i === idx ? { ...it, category: e.target.value } : it))}
-                            placeholder="科目分類"
-                          />
+                         <div key={idx} className="flex items-start gap-2 p-2 hover:bg-muted/50">
+                           <Checkbox
+                             checked={item.selected}
+                             onCheckedChange={checked => setScrapeItems(items => items.map((it, i) => i === idx ? { ...it, selected: !!checked } : it))}
+                             className="mt-0.5 shrink-0"
+                           />
+                           <div className="flex-1 min-w-0 overflow-hidden">
+                             <div className="text-xs font-medium break-words leading-tight">{item.subject}</div>
+                             <div className="text-xs text-muted-foreground break-words leading-tight mt-0.5">{item.group} · {item.year}年</div>
+                           </div>
+                           <input
+                             className="text-xs border rounded px-1 py-0.5 w-16 shrink-0 bg-background"
+                             value={item.category}
+                             onChange={e => setScrapeItems(items => items.map((it, i) => i === idx ? { ...it, category: e.target.value } : it))}
+                             placeholder="科目"
+                           />
                         </div>
                       ))}
                     </div>
