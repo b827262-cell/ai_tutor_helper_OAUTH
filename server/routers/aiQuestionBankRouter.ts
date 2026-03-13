@@ -96,6 +96,7 @@ export const aiSourcesRouter = router({
     .input(z.object({
       id: z.number(),
       title: z.string().min(1).max(255).optional(),
+      sourceType: z.enum(['lecture', 'exam']).optional(),
       category: z.string().optional(),
       customCategory: z.string().optional(),
       year: z.string().max(20).optional().nullable(),
@@ -105,6 +106,7 @@ export const aiSourcesRouter = router({
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
       const updateData: any = {};
       if (input.title !== undefined) updateData.title = input.title;
+      if (input.sourceType !== undefined) updateData.sourceType = input.sourceType;
       if (input.category !== undefined) updateData.category = input.category;
       if (input.customCategory !== undefined) updateData.customCategory = input.customCategory;
       if (input.year !== undefined) updateData.year = input.year;

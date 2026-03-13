@@ -405,6 +405,68 @@ function SourcesTab() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {/* 編輯素材對話框 */}
+      <Dialog open={editingSource !== null} onOpenChange={(open) => { if (!open) setEditingSource(null); }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>編輯素材</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 pt-2">
+            <div>
+              <Label>素材標題 *</Label>
+              <Input
+                value={editForm.title}
+                onChange={e => setEditForm(f => ({ ...f, title: e.target.value }))}
+                placeholder="素材名稱"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <Label>素材類型</Label>
+                <Select value={editForm.sourceType} onValueChange={(v: any) => setEditForm(f => ({ ...f, sourceType: v }))}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="lecture">教材（講義/書本）</SelectItem>
+                    <SelectItem value="exam">考題（歷年試題）</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <Label>科目分類（選填）</Label>
+                <Input
+                  value={editForm.category}
+                  onChange={e => setEditForm(f => ({ ...f, category: e.target.value }))}
+                  placeholder="例：民法、會計"
+                />
+              </div>
+            </div>
+            <div>
+              <Label>年度（選填）</Label>
+              <Input
+                value={editForm.year}
+                onChange={e => setEditForm(f => ({ ...f, year: e.target.value }))}
+                placeholder="例：2024、113年、113年地方特考"
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditingSource(null)}>取消</Button>
+            <Button
+              onClick={() => editingSource && updateSourceMutation.mutate({
+                id: editingSource.id,
+                title: editForm.title,
+                sourceType: editForm.sourceType,
+                category: editForm.category || undefined,
+                year: editForm.year || undefined,
+              })}
+              disabled={updateSourceMutation.isPending || !editForm.title}
+            >
+              {updateSourceMutation.isPending ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />儲存中...</> : '儲存變更'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
