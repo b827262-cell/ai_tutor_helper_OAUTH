@@ -1945,7 +1945,8 @@ export default function Chat() {
         {conversationId ? (
           <>
             {/* 整合導覽列：漢堡 + 對話標題 + 助教選擇 + 導覽 + Logo + 點數 + 用戶選單 */}
-            <div className="flex-shrink-0 px-3 py-2 border-b border-border bg-background/95 backdrop-blur flex items-center gap-2">
+            <div className="flex-shrink-0 border-b border-border bg-background/95 backdrop-blur">
+            <div className="max-w-4xl mx-auto px-3 py-2 flex items-center gap-2">
               {/* 漢堡選單 */}
               <Button 
                 variant="ghost" 
@@ -2121,6 +2122,7 @@ export default function Chat() {
                   </DropdownMenu>
                 )}
               </div>
+            </div>
             </div>
 
             {/* 訊息列表 */}
@@ -2596,9 +2598,9 @@ export default function Chat() {
           </>
         ) : (
           // 沒有選擇對話時，顯示歷史對話列表
-          <div className="flex-1 flex flex-col overflow-hidden">
-            {/* 整合導覽列：Logo + 歷史對話 + 導覽 + 點數 + 用戶選單 */}
-            <div className="flex-shrink-0 px-3 py-2 border-b border-border bg-background/95 backdrop-blur flex items-center gap-2">
+          <div className="flex-1 flex flex-col overflow-hidden">            {/* 整合導覽列： Logo + 歷史對話 + 導覽 + 點數 + 用戶選單 */}
+            <div className="flex-shrink-0 border-b border-border bg-background/95 backdrop-blur">
+            <div className="max-w-4xl mx-auto px-3 py-2 flex items-center gap-2">
               {/* Logo */}
               <button
                 onClick={() => setLocation('/')}
@@ -2726,6 +2728,7 @@ export default function Chat() {
                   </DropdownMenu>
                 )}
               </div>
+            </div>
             </div>
 
             {/* 對話列表 */}
