@@ -1401,8 +1401,13 @@ ${combinedText}${existingQuestionsText}
     } catch {
       throw new Error('AI 回傳格式錯誤，無法解析 JSON');
     }
-    const questions = parsed.questions || [];
+    let questions = parsed.questions || [];
     if (questions.length === 0 && essayCount === 0) throw new Error('AI 未生成任何題目');
+    // 強制截斷到指定題數（LLM 有時會多出題目）
+    if (questions.length > questionCount) {
+      console.log(`[generateQuestionsAsync] LLM 生成了 ${questions.length} 題，截斷至指定的 ${questionCount} 題`);
+      questions = questions.slice(0, questionCount);
+    }
     // 批次插入選擇題
     const insertValues = questions.map((q: any, idx: number) => ({
       examId,
