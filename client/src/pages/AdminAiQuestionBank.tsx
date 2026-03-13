@@ -40,8 +40,18 @@ function SourcesTab() {
   });
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [isUploading, setIsUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0); // 0-100
+  const [uploadStage, setUploadStage] = useState<'idle' | 'uploading' | 'processing'>('idle');
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [deleteId, setDeleteId] = useState<number | null>(null);
+  // 行內編輯素材名稱
+  const [editingSourceId, setEditingSourceId] = useState<number | null>(null);
+  const [editingTitle, setEditingTitle] = useState('');
+
+  const updateSourceMutation = trpc.aiSources.update.useMutation({
+    onSuccess: () => { toast.success('名稱已更新'); utils.aiSources.list.invalidate(); setEditingSourceId(null); },
+    onError: (e) => toast.error(e.message),
+  });
 
   const { data: sources = [], isLoading, refetch } = trpc.aiSources.list.useQuery(undefined, {
     refetchInterval: (data) => {
@@ -90,26 +100,52 @@ function SourcesTab() {
     if (!uploadForm.title) { toast.error('請填寫素材標題'); return; }
     if (uploadMode === 'url') {
       if (!uploadForm.fileUrl) { toast.error('請填寫 PDF URL'); return; }
+      setUploadStage('uploading');
       createFromUrlMutation.mutate({
         title: uploadForm.title,
         sourceType: uploadForm.sourceType,
         category: uploadForm.category || undefined,
         fileUrl: uploadForm.fileUrl,
         fileType: uploadForm.fileType,
+      }, {
+        onSettled: () => setUploadStage('idle'),
       });
     } else {
       if (!selectedFile) { toast.error('請選擇檔案'); return; }
       setIsUploading(true);
+      setUploadProgress(0);
+      setUploadStage('uploading');
       try {
         const formData = new FormData();
         formData.append('file', selectedFile);
         formData.append('title', uploadForm.title);
         formData.append('sourceType', uploadForm.sourceType);
         if (uploadForm.category) formData.append('category', uploadForm.category);
-        const resp = await fetch('/api/ai-question-source/upload', { method: 'POST', body: formData });
-        const data = await resp.json();
-        if (!resp.ok) throw new Error(data.error || '上傳失敗');
-        toast.success('素材已上傳，正在解析中...');
+
+        // 使用 XMLHttpRequest 追蹤上傳進度
+        await new Promise<void>((resolve, reject) => {
+          const xhr = new XMLHttpRequest();
+          xhr.upload.onprogress = (e) => {
+            if (e.lengthComputable) {
+              setUploadProgress(Math.round((e.loaded / e.total) * 90)); // 上傳到 90%
+            }
+          };
+          xhr.onload = () => {
+            if (xhr.status >= 200 && xhr.status < 300) {
+              setUploadProgress(100);
+              resolve();
+            } else {
+              try { reject(new Error(JSON.parse(xhr.responseText).error || '上傳失敗')); }
+              catch { reject(new Error('上傳失敗')); }
+            }
+          };
+          xhr.onerror = () => reject(new Error('網路錯誤'));
+          xhr.open('POST', '/api/ai-question-source/upload');
+          xhr.send(formData);
+        });
+
+        setUploadStage('processing');
+        toast.success('素材已上傳，AI 正在解析中...');
         utils.aiSources.list.invalidate();
         setShowUploadDialog(false);
         resetForm();
@@ -117,6 +153,8 @@ function SourcesTab() {
         toast.error(e.message);
       } finally {
         setIsUploading(false);
+        setUploadProgress(0);
+        setUploadStage('idle');
       }
     }
   };
@@ -159,13 +197,55 @@ function SourcesTab() {
             <Card key={source.id} className="p-4">
               <div className="flex items-start justify-between gap-4">
                 <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-medium">{source.title}</span>
-                    {statusBadge(source.status)}
-                    <Badge variant="outline">{source.sourceType === 'lecture' ? '教材' : '考題'}</Badge>
-                    <Badge variant="outline">{source.fileType.toUpperCase()}</Badge>
-                    {source.category && <Badge variant="secondary">{source.category}</Badge>}
-                  </div>
+                  {/* 標題行內編輯 */}
+                  {editingSourceId === source.id ? (
+                    <div className="flex items-center gap-2 mb-1">
+                      <Input
+                        value={editingTitle}
+                        onChange={e => setEditingTitle(e.target.value)}
+                        onKeyDown={e => {
+                          if (e.key === 'Enter') updateSourceMutation.mutate({ id: source.id, title: editingTitle });
+                          if (e.key === 'Escape') setEditingSourceId(null);
+                        }}
+                        className="h-7 text-sm font-medium"
+                        autoFocus
+                      />
+                      <Button variant="ghost" size="sm" className="h-7 w-7 p-0" onClick={() => updateSourceMutation.mutate({ id: source.id, title: editingTitle })} disabled={updateSourceMutation.isPending}>
+                        {updateSourceMutation.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5 text-green-600" />}
+                      </Button>
+                      <Button variant="ghost" size="sm" className="h-7 w-7 p-0" onClick={() => setEditingSourceId(null)}>
+                        <X className="w-3.5 h-3.5" />
+                      </Button>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-medium">{source.title}</span>
+                      <button
+                        type="button"
+                        className="text-muted-foreground hover:text-foreground transition-colors"
+                        onClick={() => { setEditingSourceId(source.id); setEditingTitle(source.title); }}
+                        title="編輯名稱"
+                      >
+                        <Edit className="w-3.5 h-3.5" />
+                      </button>
+                      {statusBadge(source.status)}
+                      <Badge variant="outline">{source.sourceType === 'lecture' ? '教材' : '考題'}</Badge>
+                      <Badge variant="outline">{source.fileType.toUpperCase()}</Badge>
+                      {source.category && <Badge variant="secondary">{source.category}</Badge>}
+                    </div>
+                  )}
+                  {/* 解析進度動畫 */}
+                  {source.status === 'processing' && (
+                    <div className="mt-2">
+                      <div className="flex items-center gap-2 text-xs text-muted-foreground mb-1">
+                        <Loader2 className="w-3 h-3 animate-spin" />
+                        <span>AI 正在解析文件內容，請稍候...</span>
+                      </div>
+                      <div className="w-full bg-muted rounded-full h-1.5 overflow-hidden">
+                        <div className="bg-primary h-1.5 rounded-full animate-pulse" style={{ width: '60%' }} />
+                      </div>
+                    </div>
+                  )}
                   {source.errorMessage && (
                     <p className="text-xs text-destructive mt-1">{source.errorMessage}</p>
                   )}
@@ -179,9 +259,6 @@ function SourcesTab() {
                     <Button variant="ghost" size="sm" onClick={() => reprocessMutation.mutate({ id: source.id })}>
                       <RefreshCw className="w-4 h-4" />
                     </Button>
-                  )}
-                  {source.status === 'processing' && (
-                    <Loader2 className="w-4 h-4 animate-spin text-muted-foreground" />
                   )}
                   <Button variant="ghost" size="sm" onClick={() => setDeleteId(source.id)}>
                     <Trash2 className="w-4 h-4 text-destructive" />
@@ -283,11 +360,30 @@ function SourcesTab() {
               )}
             </div>
           </div>
+          {/* 上傳進度條 */}
+          {isUploading && uploadMode === 'file' && (
+            <div className="px-1 pb-1">
+              <div className="flex items-center justify-between text-xs text-muted-foreground mb-1">
+                <span className="flex items-center gap-1">
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                  {uploadStage === 'uploading' ? `上傳中... ${uploadProgress}%` : 'AI 解析中...'}
+                </span>
+                <span>{uploadProgress}%</span>
+              </div>
+              <div className="w-full bg-muted rounded-full h-2 overflow-hidden">
+                <div
+                  className="bg-primary h-2 rounded-full transition-all duration-300"
+                  style={{ width: `${uploadProgress}%` }}
+                />
+              </div>
+            </div>
+          )}
           <DialogFooter>
-            <Button variant="outline" onClick={() => { setShowUploadDialog(false); resetForm(); }}>取消</Button>
+            <Button variant="outline" onClick={() => { setShowUploadDialog(false); resetForm(); }} disabled={isUploading}>取消</Button>
             <Button onClick={handleUpload} disabled={isUploading || createFromUrlMutation.isPending}>
-              {(isUploading || createFromUrlMutation.isPending) && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-              確認新增
+              {(isUploading || createFromUrlMutation.isPending) ? (
+                <><Loader2 className="w-4 h-4 mr-2 animate-spin" />{isUploading ? '上傳中...' : '處理中...'}</>
+              ) : '確認新增'}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -327,6 +423,27 @@ function CreateExamTab() {
 
   const { data: sources = [] } = trpc.aiSources.list.useQuery();
   const readySources = sources.filter((s: any) => s.status === 'ready');
+  // 素材搜尋和類科篩選
+  const [sourceSearch, setSourceSearch] = useState('');
+  const [sourceCategoryFilter, setSourceCategoryFilter] = useState<string>('all');
+  // 取得所有類科
+  const allCategories = Array.from(new Set(readySources.map((s: any) => s.category).filter(Boolean))) as string[];
+  // 篩選後的素材
+  const filteredSources = readySources.filter((s: any) => {
+    const matchSearch = !sourceSearch || s.title.toLowerCase().includes(sourceSearch.toLowerCase()) || (s.category && s.category.toLowerCase().includes(sourceSearch.toLowerCase()));
+    const matchCategory = sourceCategoryFilter === 'all' || s.category === sourceCategoryFilter;
+    return matchSearch && matchCategory;
+  });
+  // 全選/取消當前篩選結果
+  const toggleAllFiltered = () => {
+    const filteredIds = filteredSources.map((s: any) => s.id);
+    const allSelected = filteredIds.every((id: number) => form.sourceIds.includes(id));
+    if (allSelected) {
+      setForm(f => ({ ...f, sourceIds: f.sourceIds.filter(id => !filteredIds.includes(id)) }));
+    } else {
+      setForm(f => ({ ...f, sourceIds: Array.from(new Set([...f.sourceIds, ...filteredIds])) }));
+    }
+  };
 
   const createMutation = trpc.aiExams.create.useMutation({
     onSuccess: (data) => {
@@ -402,7 +519,12 @@ function CreateExamTab() {
           </div>
         </div>
         <div>
-          <Label>選擇素材 * <span className="text-muted-foreground text-xs">（已就緒的素材才能選擇）</span></Label>
+          <div className="flex items-center justify-between mb-1">
+            <Label>選擇素材 * <span className="text-muted-foreground text-xs">（已就緒的素材才能選擇）</span></Label>
+            {form.sourceIds.length > 0 && (
+              <span className="text-xs text-primary font-medium">已選 {form.sourceIds.length} 個素材</span>
+            )}
+          </div>
           {readySources.length === 0 ? (
             <Card className="mt-2">
               <CardContent className="py-4 text-center text-muted-foreground text-sm">
@@ -410,28 +532,79 @@ function CreateExamTab() {
               </CardContent>
             </Card>
           ) : (
-            <div className="mt-2 space-y-2 max-h-48 overflow-y-auto border rounded-md p-2">
-              {readySources.map((s: any) => (
-                <label key={s.id} className="flex items-center gap-3 p-2 rounded hover:bg-accent cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={form.sourceIds.includes(s.id)}
-                    onChange={() => toggleSource(s.id)}
-                    className="w-4 h-4"
+            <div className="mt-1 border rounded-md">
+              {/* 搜尋 + 類科篩選 */}
+              <div className="p-2 border-b bg-muted/30 space-y-2">
+                <div className="relative">
+                  <Search className="absolute left-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
+                  <Input
+                    value={sourceSearch}
+                    onChange={e => setSourceSearch(e.target.value)}
+                    placeholder="搜尋素材名稱或類科..."
+                    className="pl-7 h-8 text-sm"
                   />
-                  <div className="flex-1 min-w-0">
-                    <span className="text-sm font-medium">{s.title}</span>
-                    <span className="text-xs text-muted-foreground ml-2">
-                      {s.sourceType === 'lecture' ? '教材' : '考題'} · {s.fileType.toUpperCase()}
-                      {s.category && ` · ${s.category}`}
-                    </span>
+                </div>
+                {allCategories.length > 0 && (
+                  <div className="flex flex-wrap gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setSourceCategoryFilter('all')}
+                      className={`px-2 py-0.5 rounded text-xs font-medium transition-colors ${
+                        sourceCategoryFilter === 'all' ? 'bg-primary text-primary-foreground' : 'bg-muted hover:bg-muted/80 text-muted-foreground'
+                      }`}
+                    >全部</button>
+                    {allCategories.map(cat => (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => setSourceCategoryFilter(sourceCategoryFilter === cat ? 'all' : cat)}
+                        className={`px-2 py-0.5 rounded text-xs font-medium transition-colors ${
+                          sourceCategoryFilter === cat ? 'bg-primary text-primary-foreground' : 'bg-muted hover:bg-muted/80 text-muted-foreground'
+                        }`}
+                      >{cat}</button>
+                    ))}
                   </div>
-                </label>
-              ))}
+                )}
+              </div>
+              {/* 素材列表 */}
+              <div className="max-h-52 overflow-y-auto">
+                {filteredSources.length === 0 ? (
+                  <div className="py-4 text-center text-muted-foreground text-sm">無符合條件的素材</div>
+                ) : (
+                  <>
+                    {/* 全選列 */}
+                    <label className="flex items-center gap-3 px-3 py-2 border-b bg-muted/20 cursor-pointer hover:bg-accent">
+                      <input
+                        type="checkbox"
+                        checked={filteredSources.length > 0 && filteredSources.every((s: any) => form.sourceIds.includes(s.id))}
+                        onChange={toggleAllFiltered}
+                        className="w-4 h-4"
+                      />
+                      <span className="text-xs font-medium text-muted-foreground">
+                        全選當前篩選結果（{filteredSources.length} 個）
+                      </span>
+                    </label>
+                    {filteredSources.map((s: any) => (
+                      <label key={s.id} className="flex items-center gap-3 px-3 py-2 hover:bg-accent cursor-pointer border-b last:border-0">
+                        <input
+                          type="checkbox"
+                          checked={form.sourceIds.includes(s.id)}
+                          onChange={() => toggleSource(s.id)}
+                          className="w-4 h-4"
+                        />
+                        <div className="flex-1 min-w-0">
+                          <span className="text-sm font-medium">{s.title}</span>
+                          <span className="text-xs text-muted-foreground ml-2">
+                            {s.sourceType === 'lecture' ? '教材' : '考題'} · {s.fileType.toUpperCase()}
+                            {s.category && ` · ${s.category}`}
+                          </span>
+                        </div>
+                      </label>
+                    ))}
+                  </>
+                )}
+              </div>
             </div>
-          )}
-          {form.sourceIds.length > 0 && (
-            <p className="text-xs text-muted-foreground mt-1">已選擇 {form.sourceIds.length} 個素材</p>
           )}
         </div>
         <Button onClick={handleCreate} disabled={createMutation.isPending} className="w-full">
