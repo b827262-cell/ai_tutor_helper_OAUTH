@@ -35,6 +35,7 @@ function SourcesTab() {
     title: '',
     sourceType: 'lecture' as 'lecture' | 'exam',
     category: '',
+    year: '',
     fileUrl: '',
     fileType: 'pdf' as 'pdf' | 'word',
   });
@@ -44,12 +45,22 @@ function SourcesTab() {
   const [uploadStage, setUploadStage] = useState<'idle' | 'uploading' | 'processing'>('idle');
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [deleteId, setDeleteId] = useState<number | null>(null);
-  // 行內編輯素材名稱
-  const [editingSourceId, setEditingSourceId] = useState<number | null>(null);
-  const [editingTitle, setEditingTitle] = useState('');
+  // 編輯素材對話框
+  const [editingSource, setEditingSource] = useState<any | null>(null);
+  const [editForm, setEditForm] = useState({ title: '', sourceType: 'lecture' as 'lecture' | 'exam', category: '', year: '' });
+
+  const openEditDialog = (source: any) => {
+    setEditingSource(source);
+    setEditForm({
+      title: source.title || '',
+      sourceType: source.sourceType || 'lecture',
+      category: source.category || '',
+      year: source.year || '',
+    });
+  };
 
   const updateSourceMutation = trpc.aiSources.update.useMutation({
-    onSuccess: () => { toast.success('名稱已更新'); utils.aiSources.list.invalidate(); setEditingSourceId(null); },
+    onSuccess: () => { toast.success('素材資訊已更新'); utils.aiSources.list.invalidate(); setEditingSource(null); },
     onError: (e) => toast.error(e.message),
   });
 
@@ -82,7 +93,7 @@ function SourcesTab() {
   });
 
   const resetForm = () => {
-    setUploadForm({ title: '', sourceType: 'lecture', category: '', fileUrl: '', fileType: 'pdf' });
+    setUploadForm({ title: '', sourceType: 'lecture', category: '', year: '', fileUrl: '', fileType: 'pdf' });
     setSelectedFile(null);
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
@@ -105,6 +116,7 @@ function SourcesTab() {
         title: uploadForm.title,
         sourceType: uploadForm.sourceType,
         category: uploadForm.category || undefined,
+        year: uploadForm.year || undefined,
         fileUrl: uploadForm.fileUrl,
         fileType: uploadForm.fileType,
       }, {
@@ -121,6 +133,7 @@ function SourcesTab() {
         formData.append('title', uploadForm.title);
         formData.append('sourceType', uploadForm.sourceType);
         if (uploadForm.category) formData.append('category', uploadForm.category);
+        if (uploadForm.year) formData.append('year', uploadForm.year);
 
         // 使用 XMLHttpRequest 追蹤上傳進度
         await new Promise<void>((resolve, reject) => {
@@ -197,43 +210,23 @@ function SourcesTab() {
             <Card key={source.id} className="p-4">
               <div className="flex items-start justify-between gap-4">
                 <div className="flex-1 min-w-0">
-                  {/* 標題行內編輯 */}
-                  {editingSourceId === source.id ? (
-                    <div className="flex items-center gap-2 mb-1">
-                      <Input
-                        value={editingTitle}
-                        onChange={e => setEditingTitle(e.target.value)}
-                        onKeyDown={e => {
-                          if (e.key === 'Enter') updateSourceMutation.mutate({ id: source.id, title: editingTitle });
-                          if (e.key === 'Escape') setEditingSourceId(null);
-                        }}
-                        className="h-7 text-sm font-medium"
-                        autoFocus
-                      />
-                      <Button variant="ghost" size="sm" className="h-7 w-7 p-0" onClick={() => updateSourceMutation.mutate({ id: source.id, title: editingTitle })} disabled={updateSourceMutation.isPending}>
-                        {updateSourceMutation.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5 text-green-600" />}
-                      </Button>
-                      <Button variant="ghost" size="sm" className="h-7 w-7 p-0" onClick={() => setEditingSourceId(null)}>
-                        <X className="w-3.5 h-3.5" />
-                      </Button>
-                    </div>
-                  ) : (
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-medium">{source.title}</span>
-                      <button
-                        type="button"
-                        className="text-muted-foreground hover:text-foreground transition-colors"
-                        onClick={() => { setEditingSourceId(source.id); setEditingTitle(source.title); }}
-                        title="編輯名稱"
-                      >
-                        <Edit className="w-3.5 h-3.5" />
-                      </button>
-                      {statusBadge(source.status)}
-                      <Badge variant="outline">{source.sourceType === 'lecture' ? '教材' : '考題'}</Badge>
-                      <Badge variant="outline">{source.fileType.toUpperCase()}</Badge>
-                      {source.category && <Badge variant="secondary">{source.category}</Badge>}
-                    </div>
-                  )}
+                  {/* 標題和資訊 */}
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="font-medium">{source.title}</span>
+                    <button
+                      type="button"
+                      className="text-muted-foreground hover:text-foreground transition-colors"
+                      onClick={() => openEditDialog(source)}
+                      title="編輯素材"
+                    >
+                      <Edit className="w-3.5 h-3.5" />
+                    </button>
+                    {statusBadge(source.status)}
+                    <Badge variant="outline">{source.sourceType === 'lecture' ? '教材' : '考題'}</Badge>
+                    <Badge variant="outline">{source.fileType.toUpperCase()}</Badge>
+                    {source.category && <Badge variant="secondary">{source.category}</Badge>}
+                    {source.year && <Badge variant="outline" className="border-orange-300 text-orange-700 bg-orange-50">{source.year}</Badge>}
+                  </div>
                   {/* 解析進度動畫 */}
                   {source.status === 'processing' && (
                     <div className="mt-2">
@@ -321,6 +314,14 @@ function SourcesTab() {
                     placeholder="例：民法、會計"
                   />
                 </div>
+              </div>
+              <div>
+                <Label>年度（選填）</Label>
+                <Input
+                  value={uploadForm.year}
+                  onChange={e => setUploadForm(f => ({ ...f, year: e.target.value }))}
+                  placeholder="例：2024、113年、113年地方特考"
+                />
               </div>
               {uploadMode === 'file' ? (
                 <div>
@@ -426,13 +427,16 @@ function CreateExamTab() {
   // 素材搜尋和類科篩選
   const [sourceSearch, setSourceSearch] = useState('');
   const [sourceCategoryFilter, setSourceCategoryFilter] = useState<string>('all');
-  // 取得所有類科
+  const [sourceYearFilter, setSourceYearFilter] = useState<string>('all');
+  // 取得所有類科和年度
   const allCategories = Array.from(new Set(readySources.map((s: any) => s.category).filter(Boolean))) as string[];
+  const allYears = Array.from(new Set(readySources.map((s: any) => s.year).filter(Boolean))).sort((a: any, b: any) => b.localeCompare(a)) as string[];
   // 篩選後的素材
   const filteredSources = readySources.filter((s: any) => {
-    const matchSearch = !sourceSearch || s.title.toLowerCase().includes(sourceSearch.toLowerCase()) || (s.category && s.category.toLowerCase().includes(sourceSearch.toLowerCase()));
+    const matchSearch = !sourceSearch || s.title.toLowerCase().includes(sourceSearch.toLowerCase()) || (s.category && s.category.toLowerCase().includes(sourceSearch.toLowerCase())) || (s.year && s.year.toLowerCase().includes(sourceSearch.toLowerCase()));
     const matchCategory = sourceCategoryFilter === 'all' || s.category === sourceCategoryFilter;
-    return matchSearch && matchCategory;
+    const matchYear = sourceYearFilter === 'all' || s.year === sourceYearFilter;
+    return matchSearch && matchCategory && matchYear;
   });
   // 全選/取消當前篩選結果
   const toggleAllFiltered = () => {
@@ -546,6 +550,7 @@ function CreateExamTab() {
                 </div>
                 {allCategories.length > 0 && (
                   <div className="flex flex-wrap gap-1">
+                    <span className="text-xs text-muted-foreground self-center mr-1">類科:</span>
                     <button
                       type="button"
                       onClick={() => setSourceCategoryFilter('all')}
@@ -562,6 +567,28 @@ function CreateExamTab() {
                           sourceCategoryFilter === cat ? 'bg-primary text-primary-foreground' : 'bg-muted hover:bg-muted/80 text-muted-foreground'
                         }`}
                       >{cat}</button>
+                    ))}
+                  </div>
+                )}
+                {allYears.length > 0 && (
+                  <div className="flex flex-wrap gap-1">
+                    <span className="text-xs text-muted-foreground self-center mr-1">年度:</span>
+                    <button
+                      type="button"
+                      onClick={() => setSourceYearFilter('all')}
+                      className={`px-2 py-0.5 rounded text-xs font-medium transition-colors ${
+                        sourceYearFilter === 'all' ? 'bg-orange-500 text-white' : 'bg-orange-50 hover:bg-orange-100 text-orange-700 border border-orange-200'
+                      }`}
+                    >全部</button>
+                    {allYears.map(yr => (
+                      <button
+                        key={yr}
+                        type="button"
+                        onClick={() => setSourceYearFilter(sourceYearFilter === yr ? 'all' : yr)}
+                        className={`px-2 py-0.5 rounded text-xs font-medium transition-colors ${
+                          sourceYearFilter === yr ? 'bg-orange-500 text-white' : 'bg-orange-50 hover:bg-orange-100 text-orange-700 border border-orange-200'
+                        }`}
+                      >{yr}</button>
                     ))}
                   </div>
                 )}
@@ -597,6 +624,7 @@ function CreateExamTab() {
                           <span className="text-xs text-muted-foreground ml-2">
                             {s.sourceType === 'lecture' ? '教材' : '考題'} · {s.fileType.toUpperCase()}
                             {s.category && ` · ${s.category}`}
+                            {s.year && <span className="ml-1 text-orange-600">[{s.year}]</span>}
                           </span>
                         </div>
                       </label>

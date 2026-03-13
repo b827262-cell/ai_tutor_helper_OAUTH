@@ -63,6 +63,7 @@ export const aiSourcesRouter = router({
       sourceType: z.enum(['lecture', 'exam']),
       category: z.string().optional(),
       customCategory: z.string().optional(),
+      year: z.string().max(20).optional(),
       fileUrl: z.string().url(),
       fileType: z.enum(['pdf', 'word']),
     }))
@@ -74,6 +75,7 @@ export const aiSourcesRouter = router({
         sourceType: input.sourceType,
         category: input.category || null,
         customCategory: input.customCategory || null,
+        year: input.year || null,
         fileUrl: input.fileUrl,
         fileKey: null,
         fileName: input.title,
@@ -96,6 +98,7 @@ export const aiSourcesRouter = router({
       title: z.string().min(1).max(255).optional(),
       category: z.string().optional(),
       customCategory: z.string().optional(),
+      year: z.string().max(20).optional().nullable(),
     }))
     .mutation(async ({ input }) => {
       const db = await getDb();
@@ -104,6 +107,7 @@ export const aiSourcesRouter = router({
       if (input.title !== undefined) updateData.title = input.title;
       if (input.category !== undefined) updateData.category = input.category;
       if (input.customCategory !== undefined) updateData.customCategory = input.customCategory;
+      if (input.year !== undefined) updateData.year = input.year;
       await db.update(aiQuestionSources).set(updateData).where(eq(aiQuestionSources.id, input.id));
       return { success: true };
     }),

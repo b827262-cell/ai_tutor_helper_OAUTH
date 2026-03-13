@@ -180,6 +180,7 @@ async function startServer() {
           sourceType: (body.sourceType as 'lecture' | 'exam') || 'lecture',
           category: body.category || null,
           customCategory: body.customCategory || null,
+          year: body.year || null,
           fileUrl: null,
           fileKey: null,
           fileName: fixedFilename,
