@@ -928,7 +928,7 @@ function CreateExamTab({ onCreated }: { onCreated?: (examId: number) => void }) 
                 </div>
                 <div>
                   <Label className="text-xs">點數（0=免費）</Label>
-                  <Input type="number" min={0} max={9999} value={form.pointCost} onChange={e => setForm(f => ({ ...f, pointCost: parseInt(e.target.value) || 0 }))} className="h-8" />
+                  <Input type="number" min={0} max={9999} value={form.pointCost === 0 ? '' : form.pointCost} placeholder="0" onChange={e => setForm(f => ({ ...f, pointCost: e.target.value === '' ? 0 : parseInt(e.target.value) || 0 }))} className="h-8" />
                 </div>
               </div>
             </div>
@@ -955,7 +955,7 @@ function CreateExamTab({ onCreated }: { onCreated?: (examId: number) => void }) 
                 </div>
                 <div>
                   <Label className="text-xs">點數（0=免費）</Label>
-                  <Input type="number" min={0} max={9999} value={form.essayPointCost} onChange={e => setForm(f => ({ ...f, essayPointCost: parseInt(e.target.value) || 0 }))} className="h-8" />
+                  <Input type="number" min={0} max={9999} value={form.essayPointCost === 0 ? '' : form.essayPointCost} placeholder="0" onChange={e => setForm(f => ({ ...f, essayPointCost: e.target.value === '' ? 0 : parseInt(e.target.value) || 0 }))} className="h-8" />
                 </div>
               </div>
               <p className="text-xs text-muted-foreground">申論題預設不公開，建立後可在題庫管理中單獨開啟</p>
