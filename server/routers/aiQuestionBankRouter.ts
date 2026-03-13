@@ -1157,31 +1157,64 @@ async function invokeLLMWithRetry(
 }
 
 // 背景處理素材（解析文字）
+// 使用 pdftotext 本地解析 PDF（不限頁數，最穩第）
+async function extractPdfWithPdftotext(fileUrl: string): Promise<string> {
+  const tmpFile = join(tmpdir(), `pdf_${Date.now()}_${Math.random().toString(36).slice(2)}.pdf`);
+  const txtFile = tmpFile.replace('.pdf', '.txt');
+  try {
+    // 下載 PDF
+    const res = await fetch(fileUrl);
+    if (!res.ok) throw new Error(`下載 PDF 失敗: ${res.status}`);
+    const buf = Buffer.from(await res.arrayBuffer());
+    writeFileSync(tmpFile, buf);
+    // 執行 pdftotext
+    await new Promise<void>((resolve, reject) => {
+      execFile('pdftotext', ['-enc', 'UTF-8', tmpFile, txtFile], { maxBuffer: 100 * 1024 * 1024 }, (err) => {
+        if (err) reject(err); else resolve();
+      });
+    });
+    const { readFileSync } = await import('fs');
+    const text = readFileSync(txtFile, 'utf-8');
+    return text;
+  } finally {
+    try { unlinkSync(tmpFile); } catch {}
+    try { unlinkSync(txtFile); } catch {}
+  }
+}
+
 async function processSourceAsync(sourceId: number, fileUrl: string, fileType: string) {
   const db = await getDb();
   if (!db) return;
   try {
     let extractedText = '';
     if (fileType === 'pdf') {
-      // 使用 LLM 的 file_url 功能解析 PDF（最多重試 3 次）
-      const response = await invokeLLMWithRetry({
-        messages: [
-          {
-            role: 'user',
-            content: [
-              {
-                type: 'file_url',
-                file_url: { url: fileUrl, mime_type: 'application/pdf' },
-              },
-              {
-                type: 'text',
-                text: '請將這份 PDF 文件的所有文字內容完整提取出來，保持原始格式，不要添加任何解釋或評論。',
-              },
-            ],
-          },
-        ],
-      });
-      extractedText = response.choices?.[0]?.message?.content as string || '';
+      // 優先用 pdftotext 本地解析（支援任意頁數）
+      try {
+        console.log(`[processSourceAsync] 素材 ${sourceId} 使用 pdftotext 解析...`);
+        extractedText = await extractPdfWithPdftotext(fileUrl);
+        console.log(`[processSourceAsync] 素材 ${sourceId} pdftotext 解析完成，字數: ${extractedText.length}`);
+      } catch (pdfErr: any) {
+        // pdftotext 失敗（如掃描型 PDF），改用 LLM file_url 作為備援
+        console.warn(`[processSourceAsync] 素材 ${sourceId} pdftotext 失敗，改用 LLM 解析:`, pdfErr.message);
+        const response = await invokeLLMWithRetry({
+          messages: [
+            {
+              role: 'user',
+              content: [
+                {
+                  type: 'file_url',
+                  file_url: { url: fileUrl, mime_type: 'application/pdf' },
+                },
+                {
+                  type: 'text',
+                  text: '請將這份 PDF 文件的所有文字內容完整提取出來，保持原始格式，不要添加任何解釋或評論。',
+                },
+              ],
+            },
+          ],
+        });
+        extractedText = response.choices?.[0]?.message?.content as string || '';
+      }
     } else {
       extractedText = `[Word 文件，請透過上傳功能解析]`;
     }
@@ -1193,7 +1226,7 @@ async function processSourceAsync(sourceId: number, fileUrl: string, fileType: s
       status: 'ready',
     }).where(eq(aiQuestionSources.id, sourceId));
   } catch (error: any) {
-    console.error(`[processSourceAsync] 素材 ${sourceId} 解析失敗（已重試 3 次）:`, error);
+    console.error(`[processSourceAsync] 素材 ${sourceId} 解析失敗:`, error);
     await db.update(aiQuestionSources).set({
       status: 'error',
       errorMessage: error.message || '解析失敗',

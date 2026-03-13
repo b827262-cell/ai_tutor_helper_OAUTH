@@ -1,0 +1,26 @@
+{
+  "query": "SELECT id, title, file_url, file_type, status, error_message FROM ai_question_sources WHERE title LIKE '%115%' LIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, title, file_url, file_type, status, error_message FROM ai_question_sources WHERE title LIKE '%115%' LIMIT 5;",
+  "rows": [
+    {
+      "id": "90001",
+      "title": "115第一回",
+      "file_url": "https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/ai-question-sources/90001_1773397722970.pdf",
+      "file_type": "pdf",
+      "status": "error",
+      "error_message": "LLM invoke failed: 500 Internal Server Error – {\"code\":13,\"message\":\"received bad response from upstream\"}"
+    },
+    {
+      "id": "90002",
+      "title": "115第二回",
+      "file_url": "https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/ai-question-sources/90002_1773397723207.pdf",
+      "file_type": "pdf",
+      "status": "ready",
+      "error_message": "NULL"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttitle\tfile_url\tfile_type\tstatus\terror_message\n90001\t115第一回\thttps://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/ai-question-sources/90001_1773397722970.pdf\tpdf\terror\tLLM invoke failed: 500 Internal Server Error – {\"code\":13,\"message\":\"received bad response from upstream\"}\n90002\t115第二回\thttps://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/ai-question-sources/90002_1773397723207.pdf\tpdf\tready\tNULL\n",
+  "stderr": "",
+  "execution_time_ms": 1525
+}
