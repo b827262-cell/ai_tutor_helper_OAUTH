@@ -645,6 +645,28 @@ function SourcesTab() {
                 <CheckCircle2 className="w-4 h-4" />
                 <span>成功上傳 {batchProgress.current} 個素材，請確認或修改以下資訊後儲存</span>
               </div>
+              <div className="flex items-center gap-2 mb-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="text-xs"
+                  onClick={() => {
+                    if (batchEditRows.length < 2) return;
+                    const first = batchEditRows[0];
+                    setBatchEditRows(rows => rows.map((r, i) => i === 0 ? r : {
+                      ...r,
+                      sourceType: first.sourceType,
+                      category: first.category,
+                      year: first.year,
+                      examGroup: first.examGroup,
+                      teacherName: first.teacherName,
+                    }));
+                  }}
+                >
+                  📋 全部套用第一列設定
+                </Button>
+                <span className="text-xs text-muted-foreground">或逐列點「↑ 同上」複製上一列</span>
+              </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-sm border-collapse">
                   <thead>
@@ -655,7 +677,8 @@ function SourcesTab() {
                       <th className="text-left py-2 pr-3 font-medium">科目分類</th>
                       <th className="text-left py-2 pr-3 font-medium">年度</th>
                       <th className="text-left py-2 pr-3 font-medium">考試類組</th>
-                      <th className="text-left py-2 font-medium">老師名稱</th>
+                      <th className="text-left py-2 pr-3 font-medium">老師名稱</th>
+                      <th className="text-left py-2 font-medium">複製</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -709,6 +732,29 @@ function SourcesTab() {
                             placeholder="老師名"
                             className="h-7 text-xs w-[80px]"
                           />
+                        </td>
+                        <td className="py-2 pl-2">
+                          {idx > 0 && (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="h-7 text-xs px-2 whitespace-nowrap"
+                              title="複製上一列的設定"
+                              onClick={() => {
+                                const prev = batchEditRows[idx - 1];
+                                setBatchEditRows(rows => rows.map((r, i) => i === idx ? {
+                                  ...r,
+                                  sourceType: prev.sourceType,
+                                  category: prev.category,
+                                  year: prev.year,
+                                  examGroup: prev.examGroup,
+                                  teacherName: prev.teacherName,
+                                } : r));
+                              }}
+                            >
+                              ↑ 同上
+                            </Button>
+                          )}
                         </td>
                       </tr>
                     ))}
