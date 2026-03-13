@@ -1110,13 +1110,6 @@ export default function AiQuestionPractice() {
   const { data: balanceData, refetch: refetchBalance } = trpc.credits.getBalance.useQuery();
   const balance = balanceData?.balance ?? 0;
 
-  // 查詢是否已付費（有完成紀錄）
-  const { data: historyForExam } = trpc.aiStudent.getHistory.useQuery(
-    selectedExam ? { examId: selectedExam.id, limit: 1 } : undefined,
-    { enabled: !!selectedExam && (selectedExam.pointCost > 0) }
-  );
-  const alreadyPaidForExam = !!(historyForExam?.attempts?.length);
-
   const startMutation = trpc.aiStudent.startPractice.useMutation({
     onSuccess: (data) => {
       if (data.pointsSpent > 0) {
@@ -1136,7 +1129,8 @@ export default function AiQuestionPractice() {
   const handleSelectExam = (exam: any) => {
     setSelectedExam(exam);
     // 直接開始練習，使用題庫全部題數和混合難度
-    if (exam.pointCost > 0 && !alreadyPaidForExam) {
+    // 使用 exam.hasPaid（後端已回傳）判斷是否已購買，避免非同步查詢時序問題
+    if (exam.pointCost > 0 && !exam.hasPaid) {
       setPointConfirm({ open: true, alreadyPaid: false, settings: { difficulty: 'all' } });
     } else {
       startMutation.mutate({
@@ -1189,7 +1183,7 @@ export default function AiQuestionPractice() {
   const handleStartPractice = (settings: { questionCount?: number; difficulty: string; retryWrongOnly?: boolean; wrongQuestionIds?: number[] }) => {
     if (!selectedExam) return;
     // 若有點數費用且尚未付費，先顯示確認對話框
-    if (selectedExam.pointCost > 0 && !alreadyPaidForExam) {
+    if (selectedExam.pointCost > 0 && !selectedExam.hasPaid) {
       setPointConfirm({ open: true, alreadyPaid: false, settings });
     } else {
       doStartPractice(settings);

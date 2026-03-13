@@ -482,7 +482,8 @@ export const aiStudentRouter = router({
       const practiceStats = await db.select({
         examId: aiExamAttempts.examId,
         practiceCount: sql<number>`COUNT(*)`,
-        hasPaid: sql<number>`MAX(CASE WHEN points_spent > 0 THEN 1 ELSE 0 END)`,
+        // hasPaid 判斷：有任何完成紀錄即視為已購買（與 startPractice 的 alreadyPaid 邏輯一致）
+        hasPaid: sql<number>`CASE WHEN COUNT(*) > 0 THEN 1 ELSE 0 END`,
       }).from(aiExamAttempts)
         .where(and(
           eq(aiExamAttempts.userId, ctx.user.id),
