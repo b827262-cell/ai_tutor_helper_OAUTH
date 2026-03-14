@@ -109,6 +109,9 @@ export const aiSourcesRouter = router({
       return {
         items: items.map(item => ({
           ...item,
+          extractedText: undefined, // 不回傳全文，改用 hasExtractedText
+          hasExtractedText: !!(item.extractedText && item.extractedText.length > 0),
+          extractedTextLength: item.extractedText ? item.extractedText.length : 0,
           extractedQuestionsCount: extractedCountMap[item.id] ?? 0,
         })),
         total,

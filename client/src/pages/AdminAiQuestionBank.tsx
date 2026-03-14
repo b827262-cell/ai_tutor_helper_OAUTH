@@ -817,8 +817,8 @@ function SourcesTab() {
                         {source.fileUrl.length > 80 ? source.fileUrl.substring(0, 80) + '...' : source.fileUrl}
                       </a>
                     ) : null}
-                    {source.extractedText && (
-                      <span className="block text-green-600">✓ 已提取 {source.extractedText.length.toLocaleString()} 字</span>
+                    {source.hasExtractedText && (
+                      <span className="block text-green-600">✓ 已提取 {(source.extractedTextLength ?? 0).toLocaleString()} 字</span>
                     )}
                   </div>
                 </div>
@@ -829,7 +829,7 @@ function SourcesTab() {
                     </Button>
                   )}
                   {/* 一鍵出題按鈕：只有已解析有文字的素材才顯示 */}
-                  {source.extractedText && (
+                  {source.hasExtractedText && (
                     <Button
                       variant="outline"
                       size="sm"
@@ -1291,8 +1291,8 @@ function SourcesTab() {
               <div className="bg-muted/50 rounded-lg px-3 py-2 text-sm">
                 <span className="text-muted-foreground">素材：</span>
                 <span className="font-medium">{quickGenSource.title}</span>
-                {quickGenSource.extractedText && (
-                  <span className="text-green-600 ml-2 text-xs">✓ {quickGenSource.extractedText.length.toLocaleString()} 字</span>
+                {quickGenSource.hasExtractedText && (
+                  <span className="text-green-600 ml-2 text-xs">✓ {(quickGenSource.extractedTextLength ?? 0).toLocaleString()} 字</span>
                 )}
               </div>
 
