@@ -41,7 +41,8 @@ function SourcesTab() {
   const [filterCategory, setFilterCategory] = useState<string>('all');
   const [filterExtracted, setFilterExtracted] = useState<string>('all'); // all / extracted / not_extracted
   const [currentPage, setCurrentPage] = useState(1);
-  const PAGE_SIZE = 20;
+  const [pageSize, setPageSize] = useState(20);
+  const PAGE_SIZE = pageSize;
   const [showUploadDialog, setShowUploadDialog] = useState(false);
   const [uploadMode, setUploadMode] = useState<'file' | 'url' | 'scrape'>('file');
   const [uploadForm, setUploadForm] = useState({
@@ -784,11 +785,27 @@ function SourcesTab() {
       )}
 
       {/* 分頁控制 */}
-      {totalPages > 1 && (
+      {(totalPages > 1 || totalCount > 0) && (
         <div className="flex items-center justify-between pt-2">
-          <span className="text-sm text-muted-foreground">
-            第 {currentPage} / {totalPages} 頁，共 {totalCount} 筆
-          </span>
+          <div className="flex items-center gap-2">
+            <span className="text-sm text-muted-foreground">
+              第 {currentPage} / {Math.max(1, totalPages)} 頁，共 {totalCount} 筆
+            </span>
+            <Select
+              value={String(pageSize)}
+              onValueChange={v => { setPageSize(Number(v)); setCurrentPage(1); }}
+            >
+              <SelectTrigger className="h-7 w-[90px] text-xs">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="10">10 筆/頁</SelectItem>
+                <SelectItem value="20">20 筆/頁</SelectItem>
+                <SelectItem value="50">50 筆/頁</SelectItem>
+                <SelectItem value="100">100 筆/頁</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
           <div className="flex gap-1">
             <Button
               variant="outline"
