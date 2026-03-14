@@ -3,6 +3,7 @@
  * 功能：素材管理（上傳 PDF/Word 或貼 URL）、AI 出題、題庫管理（含題目編輯）
  */
 import { useState, useRef, useEffect } from "react";
+import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { toast } from "sonner";
 import { AdminNavbar } from "@/components/AdminNavbar";
@@ -33,6 +34,7 @@ import {
 
 // ==================== 素材管理 Tab ====================
 function SourcesTab() {
+  const [, setLocation] = useLocation();
   const utils = trpc.useUtils();
   // 搜尋/篩選/分頁狀態
   const [searchText, setSearchText] = useState('');
@@ -772,6 +774,17 @@ function SourcesTab() {
                     >
                       {extractQuestionsMutation.isPending ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : <GraduationCap className="w-3 h-3 mr-1" />}
                       提取題目
+                    </Button>
+                  )}
+                  {source.sourceType === 'exam' && (source.extractedQuestionsCount ?? 0) > 0 && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="text-xs text-blue-700 border-blue-300 hover:bg-blue-50"
+                      onClick={() => setLocation(`/admin/source-editor/${source.id}`)}
+                    >
+                      <Eye className="w-3 h-3 mr-1" />
+                      校對題目
                     </Button>
                   )}
                   <Button variant="ghost" size="sm" onClick={() => setDeleteId(source.id)}>

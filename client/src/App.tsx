@@ -106,6 +106,7 @@ import CreditRulesAdmin from "./pages/admin/CreditRulesAdmin";
 import { CreditRulesWelcomeModal } from "./components/CreditRulesWelcomeModal";
 import AdminAiQuestionBank from "./pages/AdminAiQuestionBank";
 import AiQuestionPractice from "./pages/AiQuestionPractice";
+import SourceQuestionEditor from "./pages/SourceQuestionEditor";
 
 
 function Router() {
@@ -130,6 +131,7 @@ function Router() {
       <Route path="/question/:id" component={QuestionDetail} />
       <Route path="/admin/feedback" component={FeedbackManagement} />
       <Route path="/admin/question-editor/:pdfId" component={QuestionEditor} />
+      <Route path="/admin/source-editor/:sourceId" component={SourceQuestionEditor} />
       <Route path="/student" component={StudentPortal} />
       <Route path="/student/exam" component={ExamPractice} />
       <Route path="/student/purchase-history" component={PurchaseHistory} />

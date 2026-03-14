@@ -174,6 +174,66 @@ export const realExamAdminRouter = router({
       await db.delete(realExamQuestions).where(eq(realExamQuestions.sourceId, input.sourceId));
       return { success: true };
     }),
+
+  // 取得單一素材資訊（校對編輯器用）
+  getSource: adminProcedure
+    .input(z.object({ id: z.number() }))
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      const [source] = await db.select().from(aiQuestionSources).where(eq(aiQuestionSources.id, input.id));
+      if (!source) throw new TRPCError({ code: 'NOT_FOUND', message: '素材不存在' });
+      return source;
+    }),
+
+  // 取得 PDF 代理資料（解決 CORS 問題）
+  getPdfProxy: adminProcedure
+    .input(z.object({ sourceId: z.number() }))
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      const [source] = await db.select({ fileUrl: aiQuestionSources.fileUrl, fileType: aiQuestionSources.fileType })
+        .from(aiQuestionSources).where(eq(aiQuestionSources.id, input.sourceId));
+      if (!source?.fileUrl) return { base64: null, mimeType: null };
+      try {
+        const response = await fetch(source.fileUrl);
+        if (!response.ok) return { base64: null, mimeType: null };
+        const buffer = await response.arrayBuffer();
+        const base64 = Buffer.from(buffer).toString('base64');
+        const mimeType = source.fileType === 'pdf' ? 'application/pdf' : 'application/octet-stream';
+        return { base64, mimeType };
+      } catch {
+        return { base64: null, mimeType: null };
+      }
+    }),
+
+  // 更新单一題目（校對編輯器用）
+  updateQuestion: adminProcedure
+    .input(z.object({
+      id: z.number(),
+      question: z.string().optional(),
+      options: z.record(z.string()).optional(),
+      correctAnswer: z.string().optional(),
+      explanation: z.string().optional(),
+      isVerified: z.number().optional(),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      const { id, ...updates } = input;
+      await db.update(realExamQuestions).set(updates as any).where(eq(realExamQuestions.id, id));
+      return { success: true };
+    }),
+
+  // 刪除單一題目
+  deleteQuestion: adminProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      await db.delete(realExamQuestions).where(eq(realExamQuestions.id, input.id));
+      return { success: true };
+    }),
 });
 
 // ==================== 學生端 ====================
