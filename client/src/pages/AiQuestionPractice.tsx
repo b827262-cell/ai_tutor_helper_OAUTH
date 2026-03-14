@@ -1901,10 +1901,12 @@ function RealExamPracticeSession({
 }) {
   const [currentIdx, setCurrentIdx] = useState(0);
   const [answers, setAnswers] = useState<Record<number, string>>({});
+  const [marked, setMarked] = useState<Set<number>>(new Set());
   const [submitted, setSubmitted] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
   const [essayAnswer, setEssayAnswer] = useState('');
   // 手寫圖片上傳（整合 ImageCropDialog）
-  const [essayImages, setEssayImages] = useState<Array<{ previewUrl: string; s3Url?: string; uploading?: boolean }>>([]);
+  const [essayImages, setEssayImages] = useState<Array<{ previewUrl: string; s3Url?: string; uploading?: boolean }>>([]); 
   const essayImageInputRef = useRef<HTMLInputElement>(null);
   const [cropDialogOpen, setCropDialogOpen] = useState(false);
   const [pendingCropFile, setPendingCropFile] = useState<File | null>(null);
@@ -1967,9 +1969,50 @@ function RealExamPracticeSession({
   const progress = Math.round(((currentIdx + 1) / questions.length) * 100);
   const answeredCount = Object.keys(answers).length;
 
-  const handleSelectAnswer = (qId: number, opt: string) => {
+  const handleSelectAnswer = useCallback((qId: number, opt: string) => {
     setAnswers(prev => ({ ...prev, [qId]: opt }));
-  };
+    // 選擇後自動跳到下一題
+    if (currentIdx < questions.length - 1) {
+      setTimeout(() => setCurrentIdx(i => i + 1), 250);
+    }
+  }, [currentIdx, questions.length]);
+
+  const toggleMark = useCallback((idx: number) => {
+    setMarked(prev => {
+      const next = new Set(prev);
+      if (next.has(idx)) { next.delete(idx); toast('已取消標記'); }
+      else { next.add(idx); toast('已標記此題，可稍後回來作答'); }
+      return next;
+    });
+  }, []);
+
+  // 鍵盤快捷鍵（1/2/3/4 選項、M 標記、方向鍵切換題目）
+  useEffect(() => {
+    if (questionType !== 'multiple_choice') return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (['INPUT', 'TEXTAREA', 'SELECT'].includes((e.target as HTMLElement)?.tagName)) return;
+      if (showConfirm) return;
+      const optionKeys = Object.keys(currentQ?.options || {}).sort();
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        setCurrentIdx(i => Math.max(0, i - 1));
+      } else if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+        e.preventDefault();
+        setCurrentIdx(i => Math.min(questions.length - 1, i + 1));
+      } else if (e.key === 'm' || e.key === 'M') {
+        e.preventDefault();
+        toggleMark(currentIdx);
+      } else if (e.key >= '1' && e.key <= '9') {
+        const idx = parseInt(e.key) - 1;
+        if (idx < optionKeys.length) {
+          e.preventDefault();
+          handleSelectAnswer(currentQ.id, optionKeys[idx]);
+        }
+      }
+    };
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [currentIdx, currentQ, questions.length, showConfirm, questionType, handleSelectAnswer, toggleMark]);
 
   const handleSubmit = () => {
     if (questionType === 'multiple_choice') {
@@ -2014,19 +2057,39 @@ function RealExamPracticeSession({
                 onClick={() => setCurrentIdx(i)}
                 className={`w-8 h-8 rounded text-xs font-medium transition-colors ${
                   i === currentIdx ? 'bg-primary text-primary-foreground' :
+                  marked.has(i) ? 'bg-yellow-100 text-yellow-700 border border-yellow-400' :
                   answers[q.id] ? 'bg-green-100 text-green-700 border border-green-300' :
                   'bg-muted text-muted-foreground hover:bg-muted/80'
                 }`}
               >{i + 1}</button>
             ))}
           </div>
+          <div className="flex gap-3 text-xs text-muted-foreground">
+            <span className="flex items-center gap-1"><span className="inline-block w-3 h-3 rounded bg-green-200 border border-green-400"></span>已作答</span>
+            <span className="flex items-center gap-1"><span className="inline-block w-3 h-3 rounded bg-yellow-100 border border-yellow-400"></span>已標記</span>
+            <span className="ml-auto">⌨️ 1-4 選項 | M 標記 | ← → 切換</span>
+          </div>
 
           {/* 當前題目 */}
           <Card>
             <CardContent className="p-5">
-              <p className="font-medium text-sm leading-relaxed mb-4 whitespace-pre-wrap">{currentQ?.question}</p>
+              <div className="flex items-start justify-between mb-3">
+                <p className="font-medium text-sm leading-relaxed whitespace-pre-wrap flex-1 pr-2">{currentQ?.question}</p>
+                <button
+                  onClick={() => toggleMark(currentIdx)}
+                  className={`shrink-0 text-xs px-2 py-1 rounded border transition-colors ${
+                    marked.has(currentIdx)
+                      ? 'bg-yellow-100 text-yellow-700 border-yellow-400'
+                      : 'bg-muted text-muted-foreground border-border hover:border-yellow-400'
+                  }`}
+                >
+                  {marked.has(currentIdx) ? '★ 已標記' : '☆ 標記(M)'}
+                </button>
+              </div>
               <div className="space-y-2">
-                {currentQ?.options && Object.entries(currentQ.options as Record<string, string>).map(([key, val]) => (
+                {currentQ?.options && Object.entries(currentQ.options as Record<string, string>)
+                  .sort(([a], [b]) => a.localeCompare(b))
+                  .map(([key, val], optIdx) => (
                   <button
                     key={key}
                     onClick={() => handleSelectAnswer(currentQ.id, key)}
@@ -2036,7 +2099,8 @@ function RealExamPracticeSession({
                         : 'border-border hover:border-primary/50 hover:bg-muted/50'
                     }`}
                   >
-                    <span className="font-bold mr-2">{key}.</span>{val}
+                    <span className="inline-flex items-center justify-center w-5 h-5 rounded bg-muted text-muted-foreground text-xs font-bold mr-2 shrink-0">{optIdx + 1}</span>
+                    <span className="font-bold mr-1">{key}.</span>{val}
                   </button>
                 ))}
               </div>
@@ -2056,14 +2120,34 @@ function RealExamPracticeSession({
               <Button
                 size="sm"
                 className="bg-green-600 hover:bg-green-700 text-white"
-                onClick={handleSubmit}
-                disabled={submitMCMutation.isPending || answeredCount < questions.length}
+                onClick={() => setShowConfirm(true)}
+                disabled={submitMCMutation.isPending}
               >
                 {submitMCMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : null}
                 提交答案（{answeredCount}/{questions.length}）
               </Button>
             )}
           </div>
+
+          {/* 提交確認對話框 */}
+          {showConfirm && (
+            <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
+              <div className="bg-background rounded-xl p-6 max-w-sm w-full mx-4 shadow-xl">
+                <h3 className="font-bold text-lg mb-2">確認提交</h3>
+                <p className="text-sm text-muted-foreground mb-1">已作答 {answeredCount} / {questions.length} 題</p>
+                {answeredCount < questions.length && (
+                  <p className="text-sm text-orange-600 mb-3">尚有 {questions.length - answeredCount} 題未作答，確定要提交嗎？</p>
+                )}
+                <div className="flex gap-2 justify-end mt-4">
+                  <Button variant="outline" size="sm" onClick={() => setShowConfirm(false)}>取消</Button>
+                  <Button size="sm" className="bg-green-600 hover:bg-green-700 text-white" onClick={handleSubmit} disabled={submitMCMutation.isPending}>
+                    {submitMCMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : null}
+                    確認提交
+                  </Button>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       ) : (
         /* 申論題 */

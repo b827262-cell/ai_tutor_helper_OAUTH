@@ -1,8 +1,8 @@
 {
   "version": "5",
   "dialect": "mysql",
-  "id": "b4ba4f37-1f0f-46c8-8e19-d26f18bf4937",
-  "prevId": "0b6bb2e9-dc89-4500-89f4-5a7006899148",
+  "id": "fd5ff4a9-0cbf-49e1-b776-0831d12c40df",
+  "prevId": "b4ba4f37-1f0f-46c8-8e19-d26f18bf4937",
   "tables": {
     "ai_exam_attempts": {
       "name": "ai_exam_attempts",
@@ -630,6 +630,14 @@
           "notNull": false,
           "autoincrement": false
         },
+        "is_published": {
+          "name": "is_published",
+          "type": "tinyint",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
         "uploaded_by": {
           "name": "uploaded_by",
           "type": "int",
@@ -681,6 +689,13 @@
           "name": "aqs_uploadedBy_idx",
           "columns": [
             "uploaded_by"
+          ],
+          "isUnique": false
+        },
+        "aqs_isPublished_idx": {
+          "name": "aqs_isPublished_idx",
+          "columns": [
+            "is_published"
           ],
           "isUnique": false
         }

@@ -1780,26 +1780,28 @@ async function generateQuestionsAsync(
     } else {
       difficultyDistribution = `請生成 ${questionCount} 題${difficultyDesc}的題目。`;
     }
-    const prompt = `你是一位專業的考試命題老師。請根據以下教材內容，出 ${questionCount} 道四選一的選擇題。
+    const prompt = `你是一位專業的考試命題老師。請以下方提供的教材知識為基礎，出 ${questionCount} 道四選一的選擇題。
 
 【難度要求】${difficultyDesc}
 ${difficultyDistribution}
 
 【重要規則】
-1. 所有題目必須完全基於以下教材內容，不得憑空捏造
-2. 每題必須有且只有一個正確答案
-3. 干擾選項要合理，不能太明顯錯誤
-4. 解析要引用教材中的具體內容
-5. 題目要測試學生對教材的理解，而非單純記憶${existingQuestionsText ? '\n6. 不得出與已有題目相同或極度相似的題目' : ''}
+1. 題目必須是完全獨立的題目，學生不需要看過教材也能作答
+2. 嚴禁在題目或選項中出現「根據教材」、「依據本文」、「如教材所述」、「依上文」等字眼
+3. 嚴禁在題目中引用教材的頁碼、章節、段落或圖表
+4. 題目要直接考驗學生對該知識點的理解，而非考驗學生是否看過教材
+5. 每題必須有且只有一個正確答案
+6. 干擾選項要合理，不能太明顯錯誤
+7. 解析要用知識本身來解釋，不得出現「教材中提到」、「根據教材」等字眼${existingQuestionsText ? '\n8. 不得出與已有題目相同或極度相似的題目' : ''}
 
-【教材內容】
+【知識來源（僅供命題參考，不可直接引用）】
 ${combinedText}${existingQuestionsText}
 
 請以 JSON 格式回傳，格式如下：
 {
   "questions": [
     {
-      "question": "題目文字",
+      "question": "題目文字（完全獨立，不依賴教材）",
       "options": {
         "A": "選項A",
         "B": "選項B", 
@@ -1807,14 +1809,14 @@ ${combinedText}${existingQuestionsText}
         "D": "選項D"
       },
       "correct_answer": "A",
-      "explanation": "詳細解析，說明為何選此答案並引用教材內容",
+      "explanation": "詳細解析，用知識本身解釋，不得引用教材",
       "difficulty": "easy|medium|hard"
     }
   ]
 }`;
     const response = await invokeLLM({
       messages: [
-        { role: 'system', content: '你是一位專業的考試命題老師，擅長根據教材內容出高品質的選擇題。請嚴格按照 JSON 格式回傳結果。' },
+        { role: 'system', content: '你是一位專業的考試命題老師，能根據知識來源出高品質、完全獨立的選擇題。題目和解析中絕對不能出現「根據教材」、「依據本文」等字眼，學生不需要看過教材也能作答。請嚴格按照 JSON 格式回傳結果。' },
         { role: 'user', content: prompt },
       ],
       response_format: {
@@ -1891,12 +1893,14 @@ ${combinedText}${existingQuestionsText}
     let totalCount = questions.length;
     // 生成申論題
     if (essayCount > 0) {
-      const essayPrompt = `你是一位專業的國家考試命題老師。請根據以下教材內容，出 ${essayCount} 道申論題，並提供符合國考標準的參考答案。
+      const essayPrompt = `你是一位專業的國家考試命題老師。請以下方提供的教材知識為基礎，出 ${essayCount} 道申論題，並提供符合國考標準的參考答案。
 
 【重要規則】
-1. 所有題目必須完全基於以下教材內容
-2. 題目要測試學生對教材的理解、分析和應用能力
-3. 題目難度應符合國家考試水準，考驗學生的法律論述能力
+1. 題目必須是完全獨立的題目，學生不需要看過教材也能作答
+2. 嚴禁在題目中出現「根據教材」、「依據本文」、「如教材所述」等字眼
+3. 題目要直接考驗學生對該知識領域的理解、分析和應用能力
+4. 題目難度應符合國家考試水準，考驗學生的論述能力
+5. 參考答案中不得出現「教材中提到」、「根據教材」等字眼，要用知識本身論述
 
 【參考答案格式規範（國考申論題標準）】
 參考答案必須嚴格遵守以下格式：
@@ -1946,7 +1950,7 @@ ${combinedText.substring(0, 8000)}
 }`;
       const essayResponse = await invokeLLM({
         messages: [
-          { role: 'system', content: '你是一位專業的考試命題老師，擅長根據教材內容出高品質的申論題。請嚴格按照 JSON 格式回傳結果。' },
+          { role: 'system', content: '你是一位專業的考試命題老師，能根據知識來源出高品質、完全獨立的申論題。題目和參考答案中絕對不能出現「根據教材」、「依據本文」等字眼，學生不需要看過教材也能作答。請嚴格按照 JSON 格式回傳結果。' },
           { role: 'user', content: essayPrompt },
         ],
         response_format: {

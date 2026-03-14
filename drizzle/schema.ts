@@ -2133,6 +2133,7 @@ export const aiQuestionSources = mysqlTable("ai_question_sources", {
   chapters: json("chapters"),                                 // 識別出的章節列表 [{title, startPage, content}]
   status: mysqlEnum("status", ['uploading', 'processing', 'ready', 'error']).default('uploading').notNull(),
   errorMessage: text("error_message"),
+  isPublished: tinyint("is_published").default(0).notNull(), // 是否對學生開放（預設關閉，0=關閉 1=開放）
   uploadedBy: int("uploaded_by").notNull(),
   createdAt: timestamp("created_at", { mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
   updatedAt: timestamp("updated_at", { mode: 'string' }).defaultNow().onUpdateNow().notNull(),
@@ -2142,6 +2143,7 @@ export const aiQuestionSources = mysqlTable("ai_question_sources", {
   index("aqs_category_idx").on(table.category),
   index("aqs_status_idx").on(table.status),
   index("aqs_uploadedBy_idx").on(table.uploadedBy),
+  index("aqs_isPublished_idx").on(table.isPublished),
 ]);
 export type AiQuestionSource = typeof aiQuestionSources.$inferSelect;
 export type InsertAiQuestionSource = typeof aiQuestionSources.$inferInsert;

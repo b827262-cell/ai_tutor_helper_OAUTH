@@ -491,6 +491,23 @@ function SourcesTab() {
     onError: (e) => toast.error(e.message),
   });
 
+  // 開放/關閉題庫
+  const togglePublishMutation = trpc.realExamAdmin.togglePublish.useMutation({
+    onSuccess: (res) => {
+      toast.success(res.isPublished ? '題庫已開放，學生可以練習' : '題庫已關閉');
+      utils.aiSources.list.invalidate();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  const batchTogglePublishMutation = trpc.realExamAdmin.batchTogglePublish.useMutation({
+    onSuccess: (res, vars) => {
+      toast.success(vars.isPublished ? `已開放 ${res.count} 個題庫` : `已關閉 ${res.count} 個題庫`);
+      utils.aiSources.list.invalidate();
+      setSelectedSourceIds([]);
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
   // 批次選取素材
   const [selectedSourceIds, setSelectedSourceIds] = useState<number[]>([]);
   const toggleSelectSource = (id: number) => {
@@ -732,6 +749,24 @@ function SourcesTab() {
               : <><GraduationCap className="w-3 h-3 mr-1" />批次提取題目</>}
           </Button>
           <Button size="sm" variant="outline" onClick={selectAllExamReady}>全選當前頁</Button>
+          <Button
+            size="sm"
+            variant="outline"
+            className="text-green-700 border-green-400"
+            onClick={() => batchTogglePublishMutation.mutate({ sourceIds: selectedSourceIds, isPublished: true })}
+            disabled={batchTogglePublishMutation.isPending}
+          >
+            <Globe className="w-3 h-3 mr-1" />批次公開
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            className="text-gray-600"
+            onClick={() => batchTogglePublishMutation.mutate({ sourceIds: selectedSourceIds, isPublished: false })}
+            disabled={batchTogglePublishMutation.isPending}
+          >
+            <Lock className="w-3 h-3 mr-1" />批次關閉
+          </Button>
           <Button size="sm" variant="ghost" onClick={clearSelection}>取消選取</Button>
         </div>
       )}
@@ -854,6 +889,22 @@ function SourcesTab() {
                     >
                       <Eye className="w-3 h-3 mr-1" />
                       校對題目
+                    </Button>
+                  )}
+                  {source.sourceType === 'exam' && (source.extractedQuestionsCount ?? 0) > 0 && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className={`text-xs ${
+                        source.isPublished
+                          ? 'text-green-700 border-green-400 bg-green-50 hover:bg-green-100'
+                          : 'text-gray-600 border-gray-300 hover:bg-gray-50'
+                      }`}
+                      onClick={() => togglePublishMutation.mutate({ sourceId: source.id, isPublished: !source.isPublished })}
+                      disabled={togglePublishMutation.isPending}
+                    >
+                      {source.isPublished ? <Globe className="w-3 h-3 mr-1" /> : <Lock className="w-3 h-3 mr-1" />}
+                      {source.isPublished ? '公開' : '未公開'}
                     </Button>
                   )}
                   <Button variant="ghost" size="sm" onClick={() => setDeleteId(source.id)}>

@@ -54,6 +54,7 @@ export const realExamAdminRouter = router({
         fileUrl: aiQuestionSources.fileUrl,
         fileType: aiQuestionSources.fileType,
         status: aiQuestionSources.status,
+        isPublished: aiQuestionSources.isPublished,
         createdAt: aiQuestionSources.createdAt,
       }).from(aiQuestionSources)
         .where(and(...conditions))
@@ -234,6 +235,37 @@ export const realExamAdminRouter = router({
       await db.delete(realExamQuestions).where(eq(realExamQuestions.id, input.id));
       return { success: true };
     }),
+
+  // 切換題庫開放/關閉狀態
+  togglePublish: adminProcedure
+    .input(z.object({
+      sourceId: z.number(),
+      isPublished: z.boolean(),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      await db.update(aiQuestionSources)
+        .set({ isPublished: input.isPublished ? 1 : 0 } as any)
+        .where(eq(aiQuestionSources.id, input.sourceId));
+      return { success: true, isPublished: input.isPublished };
+    }),
+
+  // 批次切換多個題庫開放/關閉
+  batchTogglePublish: adminProcedure
+    .input(z.object({
+      sourceIds: z.array(z.number()),
+      isPublished: z.boolean(),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      if (input.sourceIds.length === 0) return { success: true, count: 0 };
+      await db.update(aiQuestionSources)
+        .set({ isPublished: input.isPublished ? 1 : 0 } as any)
+        .where(inArray(aiQuestionSources.id, input.sourceIds));
+      return { success: true, count: input.sourceIds.length };
+    }),
 });
 
 // ==================== 學生端 ====================
@@ -266,6 +298,7 @@ export const realExamStudentRouter = router({
       const conditions: any[] = [
         eq(aiQuestionSources.sourceType, 'exam'),
         inArray(aiQuestionSources.id, ids),
+        eq(aiQuestionSources.isPublished, 1), // 只顯示管理員已開放的題庫
       ];
       if (input?.keyword) {
         conditions.push(or(
