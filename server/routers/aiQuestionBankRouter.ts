@@ -16,11 +16,44 @@ import {
 } from "../../drizzle/schema";
 import { eq, and, desc, asc, inArray, sql, like, or, gt, isNull, isNotNull, notInArray } from "drizzle-orm";
 import { invokeLLM } from "../_core/llm";
+import { ENV } from "../_core/env";
 import { storagePut } from "../storage";
 import { execFile } from "child_process";
 import { writeFileSync, unlinkSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
+
+// 出題專用快速 LLM 呼叫（不使用 thinking 模式，限制 max_tokens，速度更快）
+async function invokeLLMFast(params: {
+  messages: Array<{ role: string; content: string }>;
+  response_format?: Record<string, unknown>;
+  max_tokens?: number;
+}): Promise<any> {
+  const apiUrl = ENV.forgeApiUrl
+    ? `${ENV.forgeApiUrl.replace(/\/$/, '')}/v1/chat/completions`
+    : 'https://api.manus.im/v1/chat/completions';
+  const payload: Record<string, unknown> = {
+    model: 'gemini-2.0-flash',
+    messages: params.messages,
+    max_tokens: params.max_tokens ?? 4096,
+  };
+  if (params.response_format) {
+    payload.response_format = params.response_format;
+  }
+  const response = await fetch(apiUrl, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      authorization: `Bearer ${ENV.forgeApiKey}`,
+    },
+    body: JSON.stringify(payload),
+  });
+  if (!response.ok) {
+    const errorText = await response.text();
+    throw new Error(`LLM invoke failed: ${response.status} ${response.statusText} – ${errorText}`);
+  }
+  return response.json();
+}
 
 // ==================== 素材管理（管理員） ====================
 export const aiSourcesRouter = router({
@@ -2252,45 +2285,15 @@ ${combinedText}
   const systemContent = hasExamSource
     ? '你是一位專業的考試命題老師。請先分析考古題中包含的題型組合，然後仿照原卷比例出新題。閱讀測驗型必須附引文；字形字音型要提供句子；成語型要提供情境；知識型直接考知識點。所有題目必須完全獨立。請嚴格按照 JSON 格式回傳結果。'
     : '你是一位專業的考試命題老師，能根據知識來源出高品質、完全獨立的選擇題。請嚴格按照 JSON 格式回傳結果。';
-  // 使用 Promise.race 加入 50 秒 timeout 保護
-  const llmPromise = invokeLLM({
+  // 使用 Promise.race 加入 50 秒 timeout 保護（使用快速模式，不使用 thinking）
+  const llmPromise = invokeLLMFast({
     messages: [
       { role: 'system', content: systemContent },
       { role: 'user', content: prompt },
     ],
+    max_tokens: 6144,
     response_format: {
-      type: 'json_schema',
-      json_schema: {
-        name: 'questions_output',
-        strict: false,
-        schema: {
-          type: 'object',
-          properties: {
-            questions: {
-              type: 'array',
-              items: {
-                type: 'object',
-                properties: {
-                  question: { type: 'string' },
-                  options: {
-                    type: 'object',
-                    properties: { A: { type: 'string' }, B: { type: 'string' }, C: { type: 'string' }, D: { type: 'string' } },
-                    required: ['A', 'B', 'C', 'D'],
-                    additionalProperties: false,
-                  },
-                  correct_answer: { type: 'string' },
-                  explanation: { type: 'string' },
-                  difficulty: { type: 'string' },
-                },
-                required: ['question', 'options', 'correct_answer', 'explanation', 'difficulty'],
-                additionalProperties: false,
-              },
-            },
-          },
-          required: ['questions'],
-          additionalProperties: false,
-        },
-      },
+      type: 'json_object',
     },
   });
   const timeoutPromise = new Promise<never>((_, reject) =>
@@ -2532,52 +2535,15 @@ ${combinedText}${existingQuestionsText}
   ]
 }`;
     }
-    const response = await invokeLLM({
+    const response = await invokeLLMFast({
       messages: [
         { role: 'system', content: hasExamSource && !hasLectureSource
           ? '你是一位專業的考試命題老師。請先分析考古題中包含的題型組合，然後仿照原卷比例出新題。閱讀測驗型必須附引文；字形字音型要提供句子；成語型要提供情境；知識型直接考知識點。所有題目必須完全獨立。請嚴格按照 JSON 格式回傳結果。'
           : '你是一位專業的考試命題老師，能根據知識來源出高品質、完全獨立的選擇題。題目和解析中絕對不能出現「根據教材」、「依據本文」等字眼，學生不需要看過教材也能作答。請嚴格按照 JSON 格式回傳結果。' },
         { role: 'user', content: prompt },
       ],
-      response_format: {
-        type: 'json_schema',
-        json_schema: {
-          name: 'questions_output',
-          strict: false,
-          schema: {
-            type: 'object',
-            properties: {
-              questions: {
-                type: 'array',
-                items: {
-                  type: 'object',
-                  properties: {
-                    question: { type: 'string' },
-                    options: {
-                      type: 'object',
-                      properties: {
-                        A: { type: 'string' },
-                        B: { type: 'string' },
-                        C: { type: 'string' },
-                        D: { type: 'string' },
-                      },
-                      required: ['A', 'B', 'C', 'D'],
-                      additionalProperties: false,
-                    },
-                    correct_answer: { type: 'string' },
-                    explanation: { type: 'string' },
-                    difficulty: { type: 'string' },
-                  },
-                  required: ['question', 'options', 'correct_answer', 'explanation', 'difficulty'],
-                  additionalProperties: false,
-                },
-              },
-            },
-            required: ['questions'],
-            additionalProperties: false,
-          },
-        },
-      },
+      max_tokens: 8192,
+      response_format: { type: 'json_object' },
     });
     const content = response.choices?.[0]?.message?.content as string;
     let parsed: { questions: any[] };
