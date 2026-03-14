@@ -497,6 +497,61 @@ export const aiSourcesRouter = router({
       return { success: true };
     }),
 
+  // 一鍵從素材建立題庫並出題
+  quickGenerate: adminProcedure
+    .input(z.object({
+      sourceId: z.number(),
+      questionCount: z.number().min(1).max(100).default(20),
+      essayCount: z.number().min(0).max(20).default(0),
+      difficulty: z.enum(['easy', 'medium', 'hard', 'mixed']).default('mixed'),
+      questionTypes: z.array(z.enum(['multiple_choice', 'essay'])).default(['multiple_choice']),
+      pointCost: z.number().min(0).default(0),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      // 取得素材資訊
+      const [source] = await db.select().from(aiQuestionSources)
+        .where(eq(aiQuestionSources.id, input.sourceId)).limit(1);
+      if (!source) throw new TRPCError({ code: 'NOT_FOUND', message: '素材不存在' });
+      if (!source.extractedText) throw new TRPCError({ code: 'BAD_REQUEST', message: '素材尚未解析，請先點「解析」按鈕' });
+      // 自動使用素材標題作為題庫名稱
+      const examTitle = source.title;
+      // 建立題庫記錄
+      const result = await db.insert(aiGeneratedExams).values({
+        title: examTitle,
+        description: `一鍵從「${source.title}」生成`,
+        category: source.category || null,
+        customCategory: null,
+        sourceIds: [input.sourceId],
+        sourceTypes: [source.sourceType],
+        selectedChapters: null,
+        questionTypes: input.questionTypes,
+        totalQuestions: 0,
+        difficulty: input.difficulty,
+        pointCost: input.pointCost,
+        essayPointCost: 0,
+        examGroup: source.examGroup || 'all',
+        essayIsPublic: 0,
+        status: 'generating',
+        isPublic: 0,
+        generationPrompt: null,
+        createdBy: ctx.user.id,
+      });
+      const examId = (result[0] as any).insertId;
+      // 背景執行 AI 出題
+      const hasMultipleChoice = input.questionTypes.includes('multiple_choice');
+      const hasEssay = input.questionTypes.includes('essay');
+      generateQuestionsAsync(
+        examId,
+        [input.sourceId],
+        hasMultipleChoice ? input.questionCount : 0,
+        input.difficulty,
+        hasEssay ? input.essayCount : 0
+      ).catch(console.error);
+      return { id: examId, success: true, title: examTitle };
+    }),
+
   // ==================== 一鍵同步高上考古題 ====================
   startSync: adminProcedure
     .input(z.object({

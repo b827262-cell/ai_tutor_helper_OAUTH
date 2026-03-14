@@ -462,6 +462,25 @@ function SourcesTab() {
     onError: (e) => toast.error(e.message),
   });
 
+  // 一鍵出題狀態
+  const [quickGenSource, setQuickGenSource] = useState<any | null>(null);
+  const [quickGenForm, setQuickGenForm] = useState({
+    questionCount: 20,
+    difficulty: 'mixed' as 'easy' | 'medium' | 'hard' | 'mixed',
+    questionTypes: ['multiple_choice'] as Array<'multiple_choice' | 'essay'>,
+    pointCost: 0,
+    essayCount: 5,
+  });
+
+  const quickGenerateMutation = trpc.aiSources.quickGenerate.useMutation({
+    onSuccess: (res) => {
+      toast.success(`題庫「${res.title}」建立中，AI 出題背景執行中...`);
+      setQuickGenSource(null);
+      utils.aiExams.list.invalidate();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
   const extractQuestionsMutation = trpc.realExamAdmin.extractQuestions.useMutation({
     onSuccess: (_, variables) => {
       toast.success('已開始提取題目，自動監控進度中...');
@@ -805,12 +824,26 @@ function SourcesTab() {
                 </div>
                 <div className="flex items-center gap-2 flex-shrink-0">
                   {source.status === 'error' && (
-                    <Button variant="ghost" size="sm" onClick={() => reprocessMutation.mutate({ id: source.id })}>
+                    <Button variant="ghost" size="sm" onClick={() => reprocessMutation.mutate({ id: source.id })} title="重新解析">
                       <RefreshCw className="w-4 h-4" />
                     </Button>
                   )}
-                  {/* 考古題素材作為 AI 出題來源，不需要題目提取和校對操作 */}
-                  <Button variant="ghost" size="sm" onClick={() => setDeleteId(source.id)}>
+                  {/* 一鍵出題按鈕：只有已解析有文字的素材才顯示 */}
+                  {source.extractedText && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="text-xs text-blue-600 border-blue-300 hover:bg-blue-50 gap-1"
+                      onClick={() => {
+                        setQuickGenSource(source);
+                        setQuickGenForm({ questionCount: 20, difficulty: 'mixed', questionTypes: ['multiple_choice'], pointCost: 0, essayCount: 5 });
+                      }}
+                      title="一鍵從此素材出題"
+                    >
+                      <Brain className="w-3.5 h-3.5" />一鍵出題
+                    </Button>
+                  )}
+                  <Button variant="ghost" size="sm" onClick={() => setDeleteId(source.id)} title="刪除">
                     <Trash2 className="w-4 h-4 text-destructive" />
                   </Button>
                 </div>
@@ -1241,6 +1274,151 @@ function SourcesTab() {
                 ) : '確認新增'}
               </Button>
             )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 一鍵出題 Dialog */}
+      <Dialog open={quickGenSource !== null} onOpenChange={(open) => { if (!open) setQuickGenSource(null); }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Brain className="w-5 h-5 text-blue-600" />一鍵出題
+            </DialogTitle>
+          </DialogHeader>
+          {quickGenSource && (
+            <div className="space-y-4 pt-1">
+              <div className="bg-muted/50 rounded-lg px-3 py-2 text-sm">
+                <span className="text-muted-foreground">素材：</span>
+                <span className="font-medium">{quickGenSource.title}</span>
+                {quickGenSource.extractedText && (
+                  <span className="text-green-600 ml-2 text-xs">✓ {quickGenSource.extractedText.length.toLocaleString()} 字</span>
+                )}
+              </div>
+
+              {/* 題型選擇 */}
+              <div>
+                <Label className="text-sm font-medium">題型</Label>
+                <div className="flex gap-2 mt-1.5">
+                  {[{ value: 'multiple_choice', label: '選擇題' }, { value: 'essay', label: '申論題' }].map(opt => (
+                    <Button
+                      key={opt.value}
+                      type="button"
+                      size="sm"
+                      variant={quickGenForm.questionTypes.includes(opt.value as any) ? 'default' : 'outline'}
+                      onClick={() => {
+                        const v = opt.value as 'multiple_choice' | 'essay';
+                        setQuickGenForm(f => ({
+                          ...f,
+                          questionTypes: f.questionTypes.includes(v)
+                            ? f.questionTypes.filter(t => t !== v)
+                            : [...f.questionTypes, v],
+                        }));
+                      }}
+                    >{opt.label}</Button>
+                  ))}
+                </div>
+              </div>
+
+              {/* 選擇題題數 */}
+              {quickGenForm.questionTypes.includes('multiple_choice') && (
+                <div>
+                  <Label className="text-sm font-medium">選擇題題數</Label>
+                  <div className="flex items-center gap-2 mt-1.5">
+                    <Input
+                      type="number"
+                      min={1} max={100}
+                      value={quickGenForm.questionCount}
+                      onChange={e => setQuickGenForm(f => ({ ...f, questionCount: Math.max(1, Math.min(100, parseInt(e.target.value) || 1)) }))}
+                      className="w-24"
+                    />
+                    <span className="text-sm text-muted-foreground">題（1~100）</span>
+                    <div className="flex gap-1 ml-2">
+                      {[10, 20, 30, 50].map(n => (
+                        <Button key={n} type="button" size="sm" variant="outline" className="h-7 px-2 text-xs"
+                          onClick={() => setQuickGenForm(f => ({ ...f, questionCount: n }))}>{n}</Button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* 申論題題數 */}
+              {quickGenForm.questionTypes.includes('essay') && (
+                <div>
+                  <Label className="text-sm font-medium">申論題題數</Label>
+                  <div className="flex items-center gap-2 mt-1.5">
+                    <Input
+                      type="number"
+                      min={1} max={20}
+                      value={quickGenForm.essayCount}
+                      onChange={e => setQuickGenForm(f => ({ ...f, essayCount: Math.max(1, Math.min(20, parseInt(e.target.value) || 1)) }))}
+                      className="w-24"
+                    />
+                    <span className="text-sm text-muted-foreground">題（1~20）</span>
+                    <div className="flex gap-1 ml-2">
+                      {[3, 5, 10].map(n => (
+                        <Button key={n} type="button" size="sm" variant="outline" className="h-7 px-2 text-xs"
+                          onClick={() => setQuickGenForm(f => ({ ...f, essayCount: n }))}>{n}</Button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* 難度 */}
+              <div>
+                <Label className="text-sm font-medium">難度</Label>
+                <div className="flex gap-2 mt-1.5">
+                  {[{ value: 'easy', label: '簡單' }, { value: 'medium', label: '中等' }, { value: 'hard', label: '困難' }, { value: 'mixed', label: '混合' }].map(opt => (
+                    <Button
+                      key={opt.value}
+                      type="button"
+                      size="sm"
+                      variant={quickGenForm.difficulty === opt.value ? 'default' : 'outline'}
+                      onClick={() => setQuickGenForm(f => ({ ...f, difficulty: opt.value as any }))}
+                    >{opt.label}</Button>
+                  ))}
+                </div>
+              </div>
+
+              {/* 解鎖點數 */}
+              <div>
+                <Label className="text-sm font-medium">解鎖點數</Label>
+                <div className="flex items-center gap-2 mt-1.5">
+                  <Input
+                    type="number"
+                    min={0} max={9999}
+                    value={quickGenForm.pointCost}
+                    onChange={e => setQuickGenForm(f => ({ ...f, pointCost: Math.max(0, parseInt(e.target.value) || 0) }))}
+                    className="w-24"
+                  />
+                  <span className="text-sm text-muted-foreground">點（0 = 免費）</span>
+                </div>
+              </div>
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setQuickGenSource(null)}>取消</Button>
+            <Button
+              onClick={() => {
+                if (!quickGenSource) return;
+                if (quickGenForm.questionTypes.length === 0) { toast.error('請至少選擇一種題型'); return; }
+                quickGenerateMutation.mutate({
+                  sourceId: quickGenSource.id,
+                  questionCount: quickGenForm.questionCount,
+                  essayCount: quickGenForm.essayCount,
+                  difficulty: quickGenForm.difficulty,
+                  questionTypes: quickGenForm.questionTypes,
+                  pointCost: quickGenForm.pointCost,
+                });
+              }}
+              disabled={quickGenerateMutation.isPending}
+              className="gap-1"
+            >
+              {quickGenerateMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Brain className="w-4 h-4" />}
+              開始出題
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
