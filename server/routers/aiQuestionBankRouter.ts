@@ -650,6 +650,40 @@ export const aiSourcesRouter = router({
       return { id: examId, success: true, title: examTitle };
     }),
 
+  // 測試出題（不儲存到資料庫，僅回傳預覽題目）
+  testGenerate: adminProcedure
+    .input(z.object({
+      sourceId: z.number(),
+      questionCount: z.number().min(1).max(20).default(5),
+      difficulty: z.enum(['easy', 'medium', 'hard', 'mixed']).default('mixed'),
+      questionTypes: z.array(z.enum(['multiple_choice', 'essay'])).default(['multiple_choice']),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      const [source] = await db.select().from(aiQuestionSources)
+        .where(eq(aiQuestionSources.id, input.sourceId)).limit(1);
+      if (!source) throw new TRPCError({ code: 'NOT_FOUND', message: '素材不存在' });
+      if (source.status !== 'ready') throw new TRPCError({ code: 'BAD_REQUEST', message: '素材尚未就緒' });
+
+      // 直接呼叫 AI 出題，不儲存到資料庫
+      const questions = await testGenerateQuestions(
+        source,
+        input.questionCount,
+        input.difficulty,
+        input.questionTypes
+      );
+      return {
+        success: true,
+        sourceTitle: source.title,
+        sourceType: source.sourceType,
+        questions,
+        detectedType: source.extractedText
+          ? (source.extractedText.includes('根據上文') || source.extractedText.includes('依上文') ? 'reading_comprehension' : 'knowledge')
+          : 'unknown',
+      };
+    }),
+
   // ==================== 一鍵同步高上考古題 ====================
   startSync: adminProcedure
     .input(z.object({
@@ -1985,26 +2019,78 @@ async function generateQuestionsAsync(
     // 判斷是否包含考題類型素材
     const hasExamSource = sources.some(s => s.sourceType === 'exam');
     const hasLectureSource = sources.some(s => s.sourceType === 'lecture');
+
+    // 自動識別考卷類型：檢測是否為閱讀測驗型（每題附引文）
+    // 閱讀測驗型特徵：原文中有「根據上文」「依上文」「閱讀下文」「請閱讀」等字樣，或題目前有段落引文
+    const isReadingComprehension = hasExamSource && (
+      combinedText.includes('根據上文') ||
+      combinedText.includes('依上文') ||
+      combinedText.includes('閱讀下文') ||
+      combinedText.includes('請閱讀') ||
+      combinedText.includes('閱讀以下') ||
+      combinedText.includes('下列敘述何者') && combinedText.includes('文中') ||
+      combinedText.includes('作者') && combinedText.includes('文中') ||
+      // 國文科閱讀測驗特徵：有多段引文段落
+      (combinedText.match(/[「『].*?[」』]/g) || []).length > 5
+    );
     
     let prompt: string;
     if (hasExamSource && !hasLectureSource) {
-      // 純考題類型：仿照原卷格式出題
-      prompt = `你是一位專業的公務員考試命題老師。請以下方提供的考古題為樣本，仿照原卷的題型、風格和難度，出 ${questionCount} 道四選一的選擇題。
+      if (isReadingComprehension) {
+        // 閱讀測驗型：每題必須附上一段引文，仿照原卷「給文章 → 問問題」的格式
+        prompt = `你是一位專業的公務員考試國文科命題老師。請仿照下方考古題的出題格式，出 ${questionCount} 道閱讀測驗選擇題。
 
 【難度要求】${difficultyDesc}
 ${difficultyDistribution}
 
-【命題原則（考題仿题模式）】
+【閱讀測驗出題規則（非常重要，必須嚴格遵守）】
+1. 每一題都必須包含一段引文（文章段落、詩詞、新聞、散文等），引文放在題目文字的開頭
+2. 引文格式：先寫引文內容（可用「　　」縮排段落），再換行寫「根據上文，下列敘述何者正確？」或類似問法
+3. 引文主題要多元：可以是文學、歷史、時事、科學、社會、環境、文化等各類文章
+4. 引文長度：每段引文約 100-200 字，要有完整的段落意義
+5. 四個選項要根據引文內容出題，考驗學生的閱讀理解能力
+6. 正確答案必須能從引文中找到依據，干擾選項要合理但不符合引文
+7. 嚴禁出「知識型」題目（如考法條、成語定義、行政學理論等），必須是閱讀測驗
+8. 解析要說明「根據引文第X段/第X句」，指出正確答案的文字依據${existingQuestionsText ? '\n9. 不得出與已有題目相同或極度相似的題目' : ''}
+
+【考古題樣本（分析出題格式，仿照「引文 + 問題」的結構）】
+${combinedText}${existingQuestionsText}
+
+請以 JSON 格式回傳，格式如下：
+{
+  "questions": [
+    {
+      "question": "　　[此處放引文段落，約100-200字，主題多元]\n根據上文，下列敘述何者正確？",
+      "options": {
+        "A": "選項A（根據引文內容）",
+        "B": "選項B（根據引文內容）", 
+        "C": "選項C（根據引文內容）",
+        "D": "選項D（根據引文內容）"
+      },
+      "correct_answer": "A",
+      "explanation": "根據引文第X段，[說明正確答案的文字依據]",
+      "difficulty": "easy|medium|hard"
+    }
+  ]
+}`;
+      } else {
+        // 知識型考題：仿照原卷知識點出獨立題目
+        prompt = `你是一位專業的公務員考試命題老師。請以下方提供的考古題為樣本，仿照原卷的題型、風格和難度，出 ${questionCount} 道四選一的選擇題。
+
+【難度要求】${difficultyDesc}
+${difficultyDistribution}
+
+【命題原則（考題仿題模式）】
 1. 仔細分析提供的考古題，包括：題型特徵、考驗知識點、題目結構、選項風格
-2. 仿照原卷的出題風格和知識點分布，出同類型的新題目（不是原題的简單改寫）
+2. 仿照原卷的出題風格和知識點分布，出同類型的新題目（不是原題的簡單改寫）
 3. 題目必須完全獨立，學生不需要看過原卷也能作答
-4. 嚴禁在題目中引用「依上题」、「根據题目」、「如题所述」等字眼
-5. 嚴禁直接復制考古題的原始題目（要是同知識點的新題）
+4. 嚴禁在題目中引用「依上題」、「根據題目」、「如題所述」等字眼
+5. 嚴禁直接複製考古題的原始題目（要是同知識點的新題）
 6. 每題必須有且只有一個正確答案
 7. 干擾選項要合理，符合公務員考試的出題風格
 8. 解析要詳細說明正確答案的法律依據或知識原理${existingQuestionsText ? '\n9. 不得出與已有題目相同或極度相似的題目' : ''}
 
-【考古題樣本（分析出題風格，不得直接復制）】
+【考古題樣本（分析出題風格，不得直接複製）】
 ${combinedText}${existingQuestionsText}
 
 請以 JSON 格式回傳，格式如下：
@@ -2024,6 +2110,7 @@ ${combinedText}${existingQuestionsText}
     }
   ]
 }`;
+      }
     } else {
       // 教材類型（或混合）：依據知識點獨立出題
       prompt = `你是一位專業的考試命題老師。請以下方提供的教材知識為基礎，出 ${questionCount} 道四選一的選擇題。
@@ -2064,7 +2151,9 @@ ${combinedText}${existingQuestionsText}
     const response = await invokeLLM({
       messages: [
         { role: 'system', content: hasExamSource && !hasLectureSource
-          ? '你是一位專業的公務員考試命題老師，擅長分析考古題風格並仿出同類型的新題。題目必須完全獨立，不得直接復制考古題。請嚴格按照 JSON 格式回傳結果。'
+          ? (isReadingComprehension
+            ? '你是一位專業的公務員考試國文科命題老師，擅長出閱讀測驗題。每一題都必須包含一段引文（100-200字），再根據引文出題，考驗學生閱讀理解能力。嚴禁出知識型題目（如考法條、成語定義等）。請嚴格按照 JSON 格式回傳結果。'
+            : '你是一位專業的公務員考試命題老師，擅長分析考古題風格並仿出同類型的新題。題目必須完全獨立，不得直接複製考古題。請嚴格按照 JSON 格式回傳結果。')
           : '你是一位專業的考試命題老師，能根據知識來源出高品質、完全獨立的選擇題。題目和解析中絕對不能出現「根據教材」、「依據本文」等字眼，學生不需要看過教材也能作答。請嚴格按照 JSON 格式回傳結果。' },
         { role: 'user', content: prompt },
       ],
