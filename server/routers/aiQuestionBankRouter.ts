@@ -27,12 +27,13 @@ export const aiSourcesRouter = router({
   // 列出所有素材（支援搜尋、篩選、分頁）
   list: adminProcedure
     .input(z.object({
-      sourceType: z.enum(['lecture', 'exam']).optional(),
+            sourceType: z.enum(['lecture', 'exam']).optional(),
       category: z.string().optional(),
       status: z.enum(['processing', 'ready', 'error']).optional(),
       fileType: z.enum(['pdf', 'word', 'image', 'txt']).optional(),
       search: z.string().optional(),
       extracted: z.boolean().optional(), // true=已提取, false=未提取
+      examGroup: z.string().optional(), // 考試類別：3=高普考試, 4=其他特考, 5=初等考試, 6=地方特考
       page: z.number().min(1).default(1),
       pageSize: z.number().min(1).max(100).default(20),
     }).optional())
@@ -47,6 +48,7 @@ export const aiSourcesRouter = router({
       if (input?.category) conditions.push(eq(aiQuestionSources.category, input.category));
       if (input?.status) conditions.push(eq(aiQuestionSources.status, input.status));
       if (input?.fileType) conditions.push(eq(aiQuestionSources.fileType, input.fileType));
+      if (input?.examGroup) conditions.push(eq(aiQuestionSources.examGroup, input.examGroup));
       if (input?.search && input.search.trim()) {
         const keyword = `%${input.search.trim()}%`;
         conditions.push(or(
@@ -689,6 +691,7 @@ export const aiExamsRouter = router({
       status: z.enum(['all', 'generating', 'ready', 'published', 'archived']).default('all'),
       isPublic: z.enum(['all', 'public', 'private']).default('all'),
       category: z.string().optional(),
+      examGroup: z.string().optional(),
       page: z.number().min(1).default(1),
       pageSize: z.number().min(1).max(100).default(20),
     }).optional())
@@ -700,6 +703,7 @@ export const aiExamsRouter = router({
       if (input?.isPublic === 'public') conditions.push(eq(aiGeneratedExams.isPublic, 1));
       if (input?.isPublic === 'private') conditions.push(eq(aiGeneratedExams.isPublic, 0));
       if (input?.category) conditions.push(eq(aiGeneratedExams.category, input.category));
+      if (input?.examGroup) conditions.push(eq(aiGeneratedExams.examGroup, input.examGroup));
       if (input?.search) {
         const keyword = `%${input.search}%`;
         conditions.push(or(like(aiGeneratedExams.title, keyword), like(aiGeneratedExams.description, keyword)));
@@ -770,10 +774,8 @@ export const aiExamsRouter = router({
       essayCount: z.number().min(0).max(20).default(0),
       difficulty: z.enum(['easy', 'medium', 'hard', 'mixed']).default('mixed'),
       pointCost: z.number().min(0).max(9999).default(0),
-      pointCostEasy: z.number().min(0).max(9999).default(0),
-      pointCostMedium: z.number().min(0).max(9999).default(0),
-      pointCostHard: z.number().min(0).max(9999).default(0),
       essayPointCost: z.number().min(0).max(9999).default(0),
+      examGroup: z.string().optional().nullable(), // 考試類別：3=高普考試, 4=其他特考, 5=初等考試, 6=地方特考, all=綜合
       questionTypes: z.array(z.enum(['multiple_choice', 'essay'])).default(['multiple_choice']),
     }))
     .mutation(async ({ ctx, input }) => {
@@ -792,10 +794,8 @@ export const aiExamsRouter = router({
         totalQuestions: 0,
         difficulty: input.difficulty,
         pointCost: input.pointCost,
-        pointCostEasy: input.pointCostEasy,
-        pointCostMedium: input.pointCostMedium,
-        pointCostHard: input.pointCostHard,
         essayPointCost: input.essayPointCost,
+        examGroup: input.examGroup || null,
         essayIsPublic: 0,
         status: 'generating',
         isPublic: 0,
@@ -825,10 +825,8 @@ export const aiExamsRouter = router({
       category: z.string().optional(),
       customCategory: z.string().optional(),
       pointCost: z.number().min(0).max(9999).optional(),
-      pointCostEasy: z.number().min(0).max(9999).optional(),
-      pointCostMedium: z.number().min(0).max(9999).optional(),
-      pointCostHard: z.number().min(0).max(9999).optional(),
       essayPointCost: z.number().min(0).max(9999).optional(),
+      examGroup: z.string().optional().nullable(),
       isPublic: z.boolean().optional(),
       essayIsPublic: z.boolean().optional(),
       status: z.enum(['generating', 'ready', 'published', 'archived']).optional(),
@@ -842,10 +840,8 @@ export const aiExamsRouter = router({
       if (input.category !== undefined) updateData.category = input.category;
       if (input.customCategory !== undefined) updateData.customCategory = input.customCategory;
       if (input.pointCost !== undefined) updateData.pointCost = input.pointCost;
-      if (input.pointCostEasy !== undefined) updateData.pointCostEasy = input.pointCostEasy;
-      if (input.pointCostMedium !== undefined) updateData.pointCostMedium = input.pointCostMedium;
-      if (input.pointCostHard !== undefined) updateData.pointCostHard = input.pointCostHard;
       if (input.essayPointCost !== undefined) updateData.essayPointCost = input.essayPointCost;
+      if (input.examGroup !== undefined) updateData.examGroup = input.examGroup;
       if (input.isPublic !== undefined) updateData.isPublic = input.isPublic ? 1 : 0;
       if (input.essayIsPublic !== undefined) updateData.essayIsPublic = input.essayIsPublic ? 1 : 0;
       if (input.status !== undefined) updateData.status = input.status;
@@ -953,12 +949,28 @@ export const aiStudentRouter = router({
   listPublished: protectedProcedure
     .input(z.object({
       category: z.string().optional(),
+      examGroup: z.string().optional(), // 考試類別篩選
+      search: z.string().optional(),
+      difficulty: z.string().optional(),
     }).optional())
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) return [];
       const conditions: any[] = [eq(aiGeneratedExams.isPublic, 1), eq(aiGeneratedExams.status, 'published')];
       if (input?.category) conditions.push(eq(aiGeneratedExams.category, input.category));
+      // examGroup 篩選：'all' 或空白 = 綜合，顯示所有題庫
+      if (input?.examGroup && input.examGroup !== 'all') {
+        conditions.push(or(
+          eq(aiGeneratedExams.examGroup, input.examGroup),
+          eq(aiGeneratedExams.examGroup, 'all'),
+          isNull(aiGeneratedExams.examGroup)
+        ));
+      }
+      if (input?.difficulty && input.difficulty !== 'all') conditions.push(eq(aiGeneratedExams.difficulty, input.difficulty as any));
+      if (input?.search) {
+        const keyword = `%${input.search}%`;
+        conditions.push(or(like(aiGeneratedExams.title, keyword), like(aiGeneratedExams.category, keyword)));
+      }
       const exams = await db.select().from(aiGeneratedExams)
         .where(and(...conditions))
         .orderBy(desc(aiGeneratedExams.createdAt));

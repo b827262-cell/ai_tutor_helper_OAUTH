@@ -1579,10 +1579,8 @@ function CreateExamTab({ onCreated }: { onCreated?: (examId: number) => void }) 
     essayCount: 3,
     difficulty: 'mixed' as 'easy' | 'medium' | 'hard' | 'mixed',
     pointCost: 0,
-    pointCostEasy: 0,
-    pointCostMedium: 0,
-    pointCostHard: 0,
     essayPointCost: 0,
+    examGroup: 'all' as string,
     questionTypes: ['multiple_choice'] as ('multiple_choice' | 'essay')[],
   });
 
@@ -1651,9 +1649,7 @@ function CreateExamTab({ onCreated }: { onCreated?: (examId: number) => void }) 
           title: hasEssay ? `${form.title}（選擇題）` : form.title,
           questionTypes: ['multiple_choice'],
           pointCost: form.pointCost,
-          pointCostEasy: form.pointCostEasy,
-          pointCostMedium: form.pointCostMedium,
-          pointCostHard: form.pointCostHard,
+          examGroup: form.examGroup || null,
         });
         lastId = mcData.id;
         toast.success('選擇題題庫建立中，AI 出題中...');
@@ -1674,7 +1670,7 @@ function CreateExamTab({ onCreated }: { onCreated?: (examId: number) => void }) 
 
       utils.aiExams.list.invalidate();
       utils.aiExams.adminList.invalidate();
-      setForm({ title: '', description: '', category: '', sourceIds: [], questionCount: 20, essayCount: 3, difficulty: 'mixed', pointCost: 0, pointCostEasy: 0, pointCostMedium: 0, pointCostHard: 0, essayPointCost: 0, questionTypes: ['multiple_choice'] });
+      setForm({ title: '', description: '', category: '', sourceIds: [], questionCount: 20, essayCount: 3, difficulty: 'mixed', pointCost: 0, essayPointCost: 0, examGroup: 'all', questionTypes: ['multiple_choice'] });
       if (lastId && onCreated) onCreated(lastId);
     } catch (e: any) {
       // error already handled by mutation
@@ -1771,21 +1767,23 @@ function CreateExamTab({ onCreated }: { onCreated?: (examId: number) => void }) 
                   </Select>
                 </div>
               </div>
-              <div>
-                <Label className="text-xs font-medium">各難度點數設定（0=免費）</Label>
-                <div className="grid grid-cols-3 gap-2 mt-1">
-                  <div>
-                    <Label className="text-xs text-green-600">🟢 簡單</Label>
-                    <Input type="number" min={0} max={9999} value={form.pointCostEasy === 0 ? '' : form.pointCostEasy} placeholder="0" onChange={e => setForm(f => ({ ...f, pointCostEasy: e.target.value === '' ? 0 : parseInt(e.target.value) || 0 }))} className="h-8" />
-                  </div>
-                  <div>
-                    <Label className="text-xs text-amber-600">🟡 中等</Label>
-                    <Input type="number" min={0} max={9999} value={form.pointCostMedium === 0 ? '' : form.pointCostMedium} placeholder="0" onChange={e => setForm(f => ({ ...f, pointCostMedium: e.target.value === '' ? 0 : parseInt(e.target.value) || 0 }))} className="h-8" />
-                  </div>
-                  <div>
-                    <Label className="text-xs text-red-600">🔴 困難</Label>
-                    <Input type="number" min={0} max={9999} value={form.pointCostHard === 0 ? '' : form.pointCostHard} placeholder="0" onChange={e => setForm(f => ({ ...f, pointCostHard: e.target.value === '' ? 0 : parseInt(e.target.value) || 0 }))} className="h-8" />
-                  </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <Label className="text-xs font-medium">解鎖點數（0=免費）</Label>
+                  <Input type="number" min={0} max={9999} value={form.pointCost === 0 ? '' : form.pointCost} placeholder="0（一題1點）" onChange={e => setForm(f => ({ ...f, pointCost: e.target.value === '' ? 0 : parseInt(e.target.value) || 0 }))} className="h-8 mt-1" />
+                </div>
+                <div>
+                  <Label className="text-xs font-medium">考試類別</Label>
+                  <Select value={form.examGroup} onValueChange={v => setForm(f => ({ ...f, examGroup: v }))}>
+                    <SelectTrigger className="h-8 mt-1"><SelectValue placeholder="選擇考試類別" /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">綜合（全部類別可見）</SelectItem>
+                      <SelectItem value="3">高普考試</SelectItem>
+                      <SelectItem value="5">初等考試</SelectItem>
+                      <SelectItem value="6">地方特考</SelectItem>
+                      <SelectItem value="4">其他特考</SelectItem>
+                    </SelectContent>
+                  </Select>
                 </div>
               </div>
             </div>
@@ -2020,6 +2018,7 @@ function ExamsTab({ highlightId }: { highlightId?: number | null }) {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'generating' | 'ready' | 'published' | 'archived'>('all');
   const [publicFilter, setPublicFilter] = useState<'all' | 'public' | 'private'>('all');
+  const [examGroupBankFilter, setExamGroupBankFilter] = useState<string>('all');
   const [questionTypeFilter, setQuestionTypeFilter] = useState<'all' | 'multiple_choice' | 'essay'>('all');
   const [page, setPage] = useState(1);
   const PAGE_SIZE = 20;
@@ -2050,6 +2049,7 @@ function ExamsTab({ highlightId }: { highlightId?: number | null }) {
     search: search || undefined,
     status: statusFilter,
     isPublic: publicFilter,
+    examGroup: examGroupBankFilter !== 'all' ? examGroupBankFilter : undefined,
     page,
     pageSize: PAGE_SIZE,
   }, {
@@ -2224,6 +2224,17 @@ function ExamsTab({ highlightId }: { highlightId?: number | null }) {
             <SelectItem value="all">全部題型</SelectItem>
             <SelectItem value="multiple_choice">選擇題</SelectItem>
             <SelectItem value="essay">申論題</SelectItem>
+          </SelectContent>
+        </Select>
+        <Select value={examGroupBankFilter} onValueChange={(v: any) => { setExamGroupBankFilter(v); setPage(1); }}>
+          <SelectTrigger className="w-36"><SelectValue placeholder="考試類別" /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">全部類別</SelectItem>
+            <SelectItem value="3">高普考試</SelectItem>
+            <SelectItem value="5">初等考試</SelectItem>
+            <SelectItem value="6">地方特考</SelectItem>
+            <SelectItem value="4">其他特考</SelectItem>
+            <SelectItem value="all_explicit">綜合</SelectItem>
           </SelectContent>
         </Select>
       </div>
@@ -2586,26 +2597,19 @@ function ExamsTab({ highlightId }: { highlightId?: number | null }) {
                   <Input type="number" min={0} value={editExam.pointCost ?? 0} onChange={e => setEditExam((f: any) => ({ ...f, pointCost: parseInt(e.target.value) || 0 }))} />
                 </div>
               </div>
-              {/* 各難度點數 */}
+              {/* 考試類別 */}
               <div>
-                <Label className="text-sm font-medium">選擇題各難度點數（設定後會覆蓋預設點數）</Label>
-                <div className="grid grid-cols-3 gap-2 mt-1.5">
-                  <div>
-                    <Label className="text-xs text-green-600">🟢 簡單</Label>
-                    <Input type="number" min={0} max={9999} value={editExam.pointCostEasy ?? 0} placeholder="0"
-                      onChange={e => setEditExam((f: any) => ({ ...f, pointCostEasy: parseInt(e.target.value) || 0 }))} className="h-8" />
-                  </div>
-                  <div>
-                    <Label className="text-xs text-amber-600">🟡 中等</Label>
-                    <Input type="number" min={0} max={9999} value={editExam.pointCostMedium ?? 0} placeholder="0"
-                      onChange={e => setEditExam((f: any) => ({ ...f, pointCostMedium: parseInt(e.target.value) || 0 }))} className="h-8" />
-                  </div>
-                  <div>
-                    <Label className="text-xs text-red-600">🔴 困難</Label>
-                    <Input type="number" min={0} max={9999} value={editExam.pointCostHard ?? 0} placeholder="0"
-                      onChange={e => setEditExam((f: any) => ({ ...f, pointCostHard: parseInt(e.target.value) || 0 }))} className="h-8" />
-                  </div>
-                </div>
+                <Label className="text-sm font-medium">考試類別</Label>
+                <Select value={editExam.examGroup || 'all'} onValueChange={v => setEditExam((f: any) => ({ ...f, examGroup: v }))}>
+                  <SelectTrigger className="mt-1"><SelectValue placeholder="選擇考試類別" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">綜合（全部類別可見）</SelectItem>
+                    <SelectItem value="3">高普考試</SelectItem>
+                    <SelectItem value="5">初等考試</SelectItem>
+                    <SelectItem value="6">地方特考</SelectItem>
+                    <SelectItem value="4">其他特考</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
@@ -2627,7 +2631,7 @@ function ExamsTab({ highlightId }: { highlightId?: number | null }) {
           )}
           <DialogFooter>
             <Button variant="outline" onClick={() => setEditExam(null)}>取消</Button>
-            <Button onClick={() => editExam && updateExamMutation.mutate({ id: editExam.id, title: editExam.title, description: editExam.description ?? undefined, category: editExam.category ?? undefined, pointCost: editExam.pointCost, pointCostEasy: editExam.pointCostEasy, pointCostMedium: editExam.pointCostMedium, pointCostHard: editExam.pointCostHard, essayPointCost: editExam.essayPointCost, essayIsPublic: !!editExam.essayIsPublic })} disabled={updateExamMutation.isPending}>
+            <Button onClick={() => editExam && updateExamMutation.mutate({ id: editExam.id, title: editExam.title, description: editExam.description ?? undefined, category: editExam.category ?? undefined, pointCost: editExam.pointCost, essayPointCost: editExam.essayPointCost, examGroup: editExam.examGroup || null, essayIsPublic: !!editExam.essayIsPublic })} disabled={updateExamMutation.isPending}>
               {updateExamMutation.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
               儲存
             </Button>

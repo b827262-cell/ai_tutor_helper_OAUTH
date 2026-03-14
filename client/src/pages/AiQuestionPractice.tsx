@@ -23,7 +23,7 @@ import {
   BookOpen, Brain, ChevronLeft, ChevronRight,
   CheckCircle2, XCircle, AlertCircle, Loader2, ArrowLeft,
   RotateCcw, History, Trophy, Flag, RefreshCw, Trash2, BadgeCheck, BarChart2, PlayCircle,
-  FileText, Search, Filter, Sparkles, GraduationCap, PenLine
+  FileText, Search, Filter, Sparkles, GraduationCap, PenLine, X
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { ImageEditModal } from "@/components/ImageEditModal";
@@ -115,8 +115,11 @@ function ExamList({
   onViewStats: (exam: any) => void;
 }) {
   const [categoryFilter, setCategoryFilter] = useState('');
+  const [searchText, setSearchText] = useState('');
+  const [difficultyFilter, setDifficultyFilter] = useState('');
+  const [examGroupFilter, setExamGroupFilter] = useState('all');
   const { data: exams = [], isLoading } = trpc.aiStudent.listPublished.useQuery(
-    categoryFilter ? { category: categoryFilter } : undefined
+    { category: categoryFilter || undefined, examGroup: examGroupFilter !== 'all' ? examGroupFilter : undefined }
   );
 
   // 只顯示選擇題題庫
@@ -127,7 +130,12 @@ function ExamList({
   });
 
   const categories = [...new Set(mcExams.map((e: any) => e.category).filter(Boolean))];
-  const filteredExams = categoryFilter ? mcExams.filter((e: any) => e.category === categoryFilter) : mcExams;
+  const filteredExams = mcExams.filter((e: any) => {
+    const matchCategory = !categoryFilter || e.category === categoryFilter;
+    const matchSearch = !searchText || e.title?.toLowerCase().includes(searchText.toLowerCase()) || e.description?.toLowerCase().includes(searchText.toLowerCase());
+    const matchDifficulty = !difficultyFilter || e.difficulty === difficultyFilter;
+    return matchCategory && matchSearch && matchDifficulty;
+  });
   const difficultyLabel = (d: string) => ({ easy: '簡單', medium: '中等', hard: '困難', mixed: '混合' }[d] || d);
   const difficultyColor = (d: string) => ({
     easy: 'text-green-600', medium: 'text-amber-600', hard: 'text-red-600', mixed: 'text-blue-600'
@@ -149,6 +157,36 @@ function ExamList({
         </div>
       </div>
 
+
+      {/* 考試類別篩選 */}
+      <div className="flex gap-2 flex-wrap">
+        {[{ value: 'all', label: '全部' }, { value: '3', label: '高普考試' }, { value: '5', label: '初等考試' }, { value: '6', label: '地方特考' }, { value: '4', label: '其他特考' }].map(opt => (
+          <Button
+            key={opt.value}
+            variant={examGroupFilter === opt.value ? 'default' : 'outline'}
+            size="sm"
+            onClick={() => setExamGroupFilter(opt.value)}
+          >{opt.label}</Button>
+        ))}
+      </div>
+
+      {/* 搜尋框 */}
+      <div className="relative">
+        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+        <input
+          type="text"
+          placeholder="搜尋題庫名稱..."
+          value={searchText}
+          onChange={e => setSearchText(e.target.value)}
+          className="w-full pl-9 pr-4 py-2 text-sm border rounded-lg bg-background focus:outline-none focus:ring-2 focus:ring-primary/30"
+        />
+        {searchText && (
+          <button type="button" onClick={() => setSearchText('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
+            <X className="w-3.5 h-3.5" />
+          </button>
+        )}
+      </div>
+
       {categories.length > 0 && (
         <div className="flex gap-2 flex-wrap">
           <Button variant={categoryFilter === '' ? 'default' : 'outline'} size="sm" onClick={() => setCategoryFilter('')}>全部</Button>
@@ -157,6 +195,23 @@ function ExamList({
           ))}
         </div>
       )}
+
+      {/* 難度篩選 */}
+      <div className="flex gap-2 flex-wrap items-center">
+        <span className="text-xs text-muted-foreground">難度：</span>
+        {[{ value: '', label: '全部' }, { value: 'easy', label: '簡單' }, { value: 'medium', label: '中等' }, { value: 'hard', label: '困難' }, { value: 'mixed', label: '混合' }].map(opt => (
+          <Button
+            key={opt.value}
+            variant={difficultyFilter === opt.value ? 'default' : 'outline'}
+            size="sm"
+            className="text-xs h-7"
+            onClick={() => setDifficultyFilter(opt.value)}
+          >{opt.label}</Button>
+        ))}
+        {(searchText || categoryFilter || difficultyFilter || examGroupFilter !== 'all') && (
+          <Button variant="ghost" size="sm" className="text-xs h-7 text-muted-foreground" onClick={() => { setSearchText(''); setCategoryFilter(''); setDifficultyFilter(''); setExamGroupFilter('all'); }}>清除篩選</Button>
+        )}
+      </div>
 
       {isLoading ? (
         <div className="flex justify-center py-12"><Loader2 className="w-6 h-6 animate-spin" /></div>
