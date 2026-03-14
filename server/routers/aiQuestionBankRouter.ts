@@ -667,17 +667,21 @@ export const aiSourcesRouter = router({
       if (source.status !== 'ready') throw new TRPCError({ code: 'BAD_REQUEST', message: '素材尚未就緒' });
 
       // 直接呼叫 AI 出題，不儲存到資料庫
-      const questions = await testGenerateQuestions(
+      const result = await testGenerateQuestions(
         source,
         input.questionCount,
         input.difficulty,
         input.questionTypes
       );
+      const subjectConstraint = detectSubjectConstraint(source.title);
       return {
         success: true,
         sourceTitle: source.title,
         sourceType: source.sourceType,
-        questions,
+        questions: result.questions,
+        prompt: result.prompt,
+        systemContent: result.systemContent,
+        subjectConstraint,
         detectedType: source.extractedText
           ? (source.extractedText.includes('根據上文') || source.extractedText.includes('依上文') ? 'reading_comprehension' : 'knowledge')
           : 'unknown',
@@ -947,6 +951,172 @@ export const aiExamsRouter = router({
       if (Object.keys(updateData).length === 0) throw new TRPCError({ code: 'BAD_REQUEST', message: '請提供要更新的狀態' });
       await db.update(aiGeneratedExams).set(updateData).where(inArray(aiGeneratedExams.id, input.ids));
       return { success: true, updated: input.ids.length };
+    }),
+
+  // 單題重出：重新生成一題題目，替換指定題目
+  regenerateSingleQuestion: adminProcedure
+    .input(z.object({
+      examId: z.number(),
+      questionId: z.number(),
+      difficulty: z.enum(['easy', 'medium', 'hard', 'mixed']).default('mixed'),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      // 取得題庫資訊
+      const [exam] = await db.select().from(aiGeneratedExams)
+        .where(eq(aiGeneratedExams.id, input.examId)).limit(1);
+      if (!exam) throw new TRPCError({ code: 'NOT_FOUND', message: '題庫不存在' });
+      // 取得要重出的題目（用於參考原題型）
+      const [oldQuestion] = await db.select().from(aiGeneratedQuestions)
+        .where(eq(aiGeneratedQuestions.id, input.questionId)).limit(1);
+      if (!oldQuestion) throw new TRPCError({ code: 'NOT_FOUND', message: '題目不存在' });
+      // 取得題庫的素材
+      const sourceIds = (exam.sourceIds as number[]) || [];
+      if (sourceIds.length === 0) throw new TRPCError({ code: 'BAD_REQUEST', message: '題庫沒有素材' });
+      const sources = await db.select({
+        title: aiQuestionSources.title,
+        extractedText: aiQuestionSources.extractedText,
+        sourceType: aiQuestionSources.sourceType,
+      }).from(aiQuestionSources)
+        .where(and(inArray(aiQuestionSources.id, sourceIds), eq(aiQuestionSources.status, 'ready')));
+      if (sources.length === 0) throw new TRPCError({ code: 'BAD_REQUEST', message: '素材不可用' });
+      // 取得其他已有題目（用於去重）
+      const existingQuestions = await db.select({ question: aiGeneratedQuestions.question })
+        .from(aiGeneratedQuestions)
+        .where(and(
+          eq(aiGeneratedQuestions.examId, input.examId),
+          sql`${aiGeneratedQuestions.id} != ${input.questionId}`
+        ));
+      // 組合素材文字
+      const MAX_TEXT_LENGTH = 10000;
+      const allTitles = sources.map(s => s.title).join(' ');
+      const subjectConstraint = detectSubjectConstraint(allTitles);
+      let combinedText = sources.map(s =>
+        `【${s.sourceType === 'lecture' ? '教材' : '考題'}：${s.title}】\n${s.extractedText || ''}`
+      ).join('\n\n---\n\n');
+      if (combinedText.length > MAX_TEXT_LENGTH) {
+        combinedText = combinedText.substring(0, MAX_TEXT_LENGTH) + '\n...(內容已截斷)';
+      }
+      const existingQuestionsText = existingQuestions.length > 0
+        ? `\n\n【已有題目（請勿重複）】\n${existingQuestions.map((q, i) => `${i + 1}. ${q.question}`).join('\n')}`
+        : '';
+      const difficultyMap: Record<string, string> = {
+        easy: '簡單（基礎概念、直接記憶型）',
+        medium: '中等（理解應用型）',
+        hard: '困難（分析推理型）',
+        mixed: '混合',
+      };
+      const difficultyDesc = difficultyMap[input.difficulty] || '中等';
+      const hasExamSource = sources.some(s => s.sourceType === 'exam');
+      const systemContent = hasExamSource
+        ? '你是一位專業的考試命題老師。請仔細分析考古題，仿照原卷題型出新題。請嚴格按照 JSON 格式回傳結果。'
+        : '你是一位專業的考試命題老師，能根據知識來源出高品質、完全獨立的選擇題。請嚴格按照 JSON 格式回傳結果。';
+      const prompt = `你是一位專業的考試命題老師。請重新出 1 道新的選擇題，替換下列不滿意的題目。
+
+【要替換的題目（請出同類型但全新的題目）】
+${oldQuestion.question}
+
+【難度要求】${difficultyDesc}
+${subjectConstraint ? `
+【科目範圍限制（非常重要）】
+${subjectConstraint}
+` : ''}
+【出題規則】
+1. 新題目必須與被替換的題目為相同題型（如閱讀測驗型就出閱讀測驗型，字形字音型就出字形字音型）
+2. 必須是全新題目，不得與被替換的題目相同或極度相似
+3. 必須完全獨立，學生不需要看過原卷也能作答
+4. 每題必須有且只有一個正確答案
+5. 不得與已有題目相同或極度相似${existingQuestionsText}
+
+【考古題樣本（供參考題型和風格）】
+${combinedText}
+
+請以 JSON 格式回傳，格式如下：
+{
+  "questions": [
+    {
+      "question": "題目文字",
+      "options": { "A": "選項A", "B": "選項B", "C": "選項C", "D": "選項D" },
+      "correct_answer": "A",
+      "explanation": "詳細解析",
+      "difficulty": "easy|medium|hard"
+    }
+  ]
+}`;
+      const response = await invokeLLM({
+        messages: [
+          { role: 'system', content: systemContent },
+          { role: 'user', content: prompt },
+        ],
+        response_format: {
+          type: 'json_schema',
+          json_schema: {
+            name: 'questions_output',
+            strict: true,
+            schema: {
+              type: 'object',
+              properties: {
+                questions: {
+                  type: 'array',
+                  items: {
+                    type: 'object',
+                    properties: {
+                      question: { type: 'string' },
+                      options: {
+                        type: 'object',
+                        properties: { A: { type: 'string' }, B: { type: 'string' }, C: { type: 'string' }, D: { type: 'string' } },
+                        required: ['A', 'B', 'C', 'D'],
+                        additionalProperties: false,
+                      },
+                      correct_answer: { type: 'string' },
+                      explanation: { type: 'string' },
+                      difficulty: { type: 'string' },
+                    },
+                    required: ['question', 'options', 'correct_answer', 'explanation', 'difficulty'],
+                    additionalProperties: false,
+                  },
+                },
+              },
+              required: ['questions'],
+              additionalProperties: false,
+            },
+          },
+        },
+      });
+      const content = response.choices?.[0]?.message?.content as string;
+      let parsed: { questions: any[] };
+      try {
+        parsed = typeof content === 'string' ? JSON.parse(content) : content;
+      } catch {
+        throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'AI 回傳格式錯誤' });
+      }
+      const newQuestions = parsed.questions || [];
+      if (newQuestions.length === 0) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'AI 未生成題目' });
+      const newQ = newQuestions[0];
+      // 更新資料庫中的題目
+      await db.update(aiGeneratedQuestions).set({
+        question: newQ.question,
+        optionA: newQ.options?.A || '',
+        optionB: newQ.options?.B || '',
+        optionC: newQ.options?.C || '',
+        optionD: newQ.options?.D || '',
+        correctAnswer: newQ.correct_answer || 'A',
+        explanation: newQ.explanation || '',
+        difficulty: (newQ.difficulty || input.difficulty) as any,
+        updatedAt: Date.now(),
+      }).where(eq(aiGeneratedQuestions.id, input.questionId));
+      return {
+        success: true,
+        newQuestion: {
+          id: input.questionId,
+          question: newQ.question,
+          options: newQ.options,
+          correct_answer: newQ.correct_answer,
+          explanation: newQ.explanation,
+          difficulty: newQ.difficulty,
+        },
+      };
     }),
 
   // 建立題庫（觸發 AI 出題）
@@ -2130,7 +2300,7 @@ ${combinedText}
   }
   let questions = parsed.questions || [];
   if (questions.length > questionCount) questions = questions.slice(0, questionCount);
-  return questions;
+  return { questions, prompt, systemContent };
 }
 
 // 從素材標題識別科目，回傳科目範圍限制說明

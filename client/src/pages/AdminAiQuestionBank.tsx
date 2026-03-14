@@ -1499,12 +1499,36 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
             </div>
           ) : (
             <div className="space-y-4 pt-2">
-              <div className="flex items-center gap-2 text-sm">
-                <Badge variant="outline" className="text-green-600 border-green-300">
-                  {testGenResult.detectedType === 'reading_comprehension' ? '📖 閱讀測驗型' : '📚 知識型'}
-                </Badge>
+              <div className="flex items-center gap-2 text-sm flex-wrap">
+                {testGenResult.subjectConstraint ? (
+                  <Badge variant="outline" className="text-blue-600 border-blue-300">
+                    🎯 科目限制中
+                  </Badge>
+                ) : (
+                  <Badge variant="outline" className="text-green-600 border-green-300">
+                    📚 知識型
+                  </Badge>
+                )}
                 <span className="text-muted-foreground">共 {testGenResult.questions?.length || 0} 題</span>
               </div>
+              {/* Prompt 顯示區塊 */}
+              {testGenResult.prompt && (
+                <details className="rounded-lg border border-dashed border-amber-300 bg-amber-50/50 dark:bg-amber-950/10">
+                  <summary className="cursor-pointer px-3 py-2 text-xs font-medium text-amber-700 dark:text-amber-400 flex items-center gap-1.5 select-none">
+                    <span>🔍 查看實際送給 AI 的 Prompt（可展開編輯）</span>
+                  </summary>
+                  <div className="px-3 pb-3 pt-1 space-y-2">
+                    <div>
+                      <p className="text-xs font-semibold text-muted-foreground mb-1">「 System 指令 」</p>
+                      <pre className="text-xs bg-white dark:bg-gray-900 rounded border p-2 whitespace-pre-wrap break-all max-h-24 overflow-y-auto">{testGenResult.systemContent}</pre>
+                    </div>
+                    <div>
+                      <p className="text-xs font-semibold text-muted-foreground mb-1">「 User Prompt 」</p>
+                      <pre className="text-xs bg-white dark:bg-gray-900 rounded border p-2 whitespace-pre-wrap break-all max-h-48 overflow-y-auto">{testGenResult.prompt}</pre>
+                    </div>
+                  </div>
+                </details>
+              )}
               <div className="space-y-4">
                 {(testGenResult.questions || []).map((q: any, idx: number) => (
                   <div key={idx} className="rounded-lg border p-4 space-y-3">
@@ -2729,6 +2753,17 @@ function ExamsTab({ highlightId }: { highlightId?: number | null }) {
     onError: (e) => toast.error(e.message),
   });
 
+  const [regeneratingQuestionId, setRegeneratingQuestionId] = useState<number | null>(null);
+  const regenerateSingleMutation = trpc.aiExams.regenerateSingleQuestion.useMutation({
+    onMutate: (vars) => setRegeneratingQuestionId(vars.questionId),
+    onSuccess: () => {
+      toast.success('已重新出題！');
+      if (selectedExamId) utils.aiExams.getById.invalidate({ id: selectedExamId });
+      setRegeneratingQuestionId(null);
+    },
+    onError: (e) => { toast.error(e.message); setRegeneratingQuestionId(null); },
+  });
+
   const statusBadge = (status: string) => {
     const map: Record<string, { label: string; variant: 'default' | 'secondary' | 'destructive' | 'outline' }> = {
       generating: { label: 'AI 出題中', variant: 'secondary' },
@@ -3083,6 +3118,16 @@ function ExamsTab({ highlightId }: { highlightId?: number | null }) {
                                   )}
                                 </div>
                                 <div className="flex gap-1 flex-shrink-0">
+                                  <Button
+                                    variant="ghost" size="sm"
+                                    title="重出此題"
+                                    disabled={regeneratingQuestionId === q.id}
+                                    onClick={() => selectedExamId && regenerateSingleMutation.mutate({ examId: selectedExamId, questionId: q.id, difficulty: q.difficulty || 'mixed' })}
+                                  >
+                                    {regeneratingQuestionId === q.id
+                                      ? <Loader2 className="w-3 h-3 animate-spin text-blue-500" />
+                                      : <RefreshCw className="w-3 h-3 text-blue-500" />}
+                                  </Button>
                                   <Button variant="ghost" size="sm" onClick={() => setEditQuestion({ ...q })}><Edit className="w-3 h-3" /></Button>
                                   <Button variant="ghost" size="sm" onClick={() => deleteQuestionMutation.mutate({ id: q.id })}><Trash2 className="w-3 h-3 text-destructive" /></Button>
                                 </div>
