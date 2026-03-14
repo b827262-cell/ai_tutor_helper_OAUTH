@@ -160,9 +160,9 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
   const EXAM_GROUPS = [
     { value: '', label: '全部考試類別' },
     { value: '3', label: '高普考試' },
-    { value: '4', label: '其他特考' },
-    { value: '5', label: '初等考試' },
-    { value: '6', label: '地方特考' },
+    { value: '4', label: '初等考試' },
+    { value: '5', label: '地方特考' },
+    { value: '6', label: '其他特考' },
   ];
 
   // 組合篩選 URL（支援 iDG + sFilter + sFilterType + sFilterDate，年度自動轉西元）
@@ -839,7 +839,7 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
       )}
 
       {/* 同步進度提示列 */}
-      {(isSyncing || (latestSync && (latestSync as any).status === 'completed' && Date.now() - ((latestSync as any).completed_at ?? 0) < 30000)) && (
+      {(isSyncing || (latestSync && (latestSync as any).status === 'completed' && Date.now() - new Date((latestSync as any).completed_at ?? 0).getTime() < 30000)) && (
         <div className="flex items-center gap-2 p-2.5 bg-blue-50 border border-blue-200 rounded-lg text-sm">
           {isSyncing
             ? <Loader2 className="w-4 h-4 animate-spin text-blue-600 shrink-0" />
@@ -849,9 +849,9 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
               ? (() => {
                   const d = activeSyncData as any;
                   if (!d || !d.total_pages) return '同步中，正在取得總頁數...';
-                  return `同步中：已爬取 ${d.current_page} / ${d.total_pages} 頁，新導入 ${d.new_imported} 筆，跳過 ${d.skipped} 筆`;
+                  return `同步中：已爬取 ${d.current_page} / ${d.total_pages} 頁，新導入 ${d.imported_count ?? d.new_imported ?? 0} 筆，跳過 ${d.skipped_count ?? d.skipped ?? 0} 筆`;
                 })()
-              : `同步完成！新導入 ${(latestSync as any).new_imported} 筆，跳過 ${(latestSync as any).skipped} 筆重複`
+              : `同步完成！新導入 ${(latestSync as any).imported_count ?? (latestSync as any).new_imported ?? 0} 筆，跳過 ${(latestSync as any).skipped_count ?? (latestSync as any).skipped ?? 0} 筆重複`
             }
           </span>
         </div>
@@ -2145,7 +2145,7 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
             {latestSync && (latestSync as any).status === 'completed' && (
               <div className="p-3 bg-muted rounded-lg text-sm">
                 <p className="text-muted-foreground text-xs">上次同步結果</p>
-                <p className="font-medium mt-0.5">新導入 {(latestSync as any).new_imported} 筆，跳過 {(latestSync as any).skipped} 筆重複</p>
+                <p className="font-medium mt-0.5">新導入 {(latestSync as any).imported_count ?? (latestSync as any).new_imported ?? 0} 筆，跳過 {(latestSync as any).skipped_count ?? (latestSync as any).skipped ?? 0} 筆重複</p>
                 <p className="text-xs text-muted-foreground mt-0.5">{(latestSync as any).completed_at ? new Date((latestSync as any).completed_at).toLocaleString('zh-TW') : ''}</p>
               </div>
             )}
@@ -2156,9 +2156,9 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
                 <SelectContent>
                   <SelectItem value="all">全部考試類別</SelectItem>
                   <SelectItem value="3">高普考試</SelectItem>
-                  <SelectItem value="4">其他特考</SelectItem>
-                  <SelectItem value="5">初等考試</SelectItem>
-                  <SelectItem value="6">地方特考</SelectItem>
+                  <SelectItem value="4">初等考試</SelectItem>
+                  <SelectItem value="5">地方特考</SelectItem>
+                  <SelectItem value="6">其他特考</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -2405,9 +2405,9 @@ function CreateExamTab({ onCreated }: { onCreated?: (examId: number) => void }) 
                     <SelectContent>
                       <SelectItem value="all">綜合</SelectItem>
                       <SelectItem value="3">高普考試</SelectItem>
-                      <SelectItem value="5">初等考試</SelectItem>
-                      <SelectItem value="6">地方特考</SelectItem>
-                      <SelectItem value="4">其他特考</SelectItem>
+                      <SelectItem value="4">初等考試</SelectItem>
+                      <SelectItem value="5">地方特考</SelectItem>
+                      <SelectItem value="6">其他特考</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -2875,9 +2875,9 @@ function ExamsTab({ highlightId, refetchTrigger }: { highlightId?: number | null
           <SelectContent>
             <SelectItem value="all">全部類別</SelectItem>
             <SelectItem value="3">高普考試</SelectItem>
-            <SelectItem value="5">初等考試</SelectItem>
-            <SelectItem value="6">地方特考</SelectItem>
-            <SelectItem value="4">其他特考</SelectItem>
+            <SelectItem value="4">初等考試</SelectItem>
+            <SelectItem value="5">地方特考</SelectItem>
+            <SelectItem value="6">其他特考</SelectItem>
             <SelectItem value="all_explicit">綜合</SelectItem>
           </SelectContent>
         </Select>
@@ -3259,9 +3259,9 @@ function ExamsTab({ highlightId, refetchTrigger }: { highlightId?: number | null
                   <SelectContent>
                     <SelectItem value="all">綜合</SelectItem>
                     <SelectItem value="3">高普考試</SelectItem>
-                    <SelectItem value="5">初等考試</SelectItem>
-                    <SelectItem value="6">地方特考</SelectItem>
-                    <SelectItem value="4">其他特考</SelectItem>
+                    <SelectItem value="4">初等考試</SelectItem>
+                    <SelectItem value="5">地方特考</SelectItem>
+                    <SelectItem value="6">其他特考</SelectItem>
                   </SelectContent>
                 </Select>
               </div>

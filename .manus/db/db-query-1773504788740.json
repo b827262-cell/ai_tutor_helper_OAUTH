@@ -1,0 +1,70 @@
+{
+  "query": "SELECT id, status, exam_group, filter_year, current_page, total_pages, total_found, new_imported, skipped, error_message, created_at, updated_at FROM goldensun_sync_jobs ORDER BY created_at DESC LIMIT 5",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, status, exam_group, filter_year, current_page, total_pages, total_found, new_imported, skipped, error_message, created_at, updated_at FROM goldensun_sync_jobs ORDER BY created_at DESC LIMIT 5",
+  "rows": [
+    {
+      "id": "60002",
+      "status": "running",
+      "exam_group": "6",
+      "filter_year": "NULL",
+      "current_page": "0",
+      "total_pages": "34",
+      "total_found": "0",
+      "new_imported": "0",
+      "skipped": "0",
+      "error_message": "NULL",
+      "created_at": "1773493086029",
+      "updated_at": "1773493090235"
+    },
+    {
+      "id": "60001",
+      "status": "completed",
+      "exam_group": "NULL",
+      "filter_year": "2025",
+      "current_page": "0",
+      "total_pages": "0",
+      "total_found": "0",
+      "new_imported": "0",
+      "skipped": "0",
+      "error_message": "NULL",
+      "created_at": "1773493065805",
+      "updated_at": "1773493070541"
+    },
+    {
+      "id": "30001",
+      "status": "failed",
+      "exam_group": "3",
+      "filter_year": "NULL",
+      "current_page": "2",
+      "total_pages": "286",
+      "total_found": "0",
+      "new_imported": "30",
+      "skipped": "0",
+      "error_message": "fetch failed",
+      "created_at": "1773464798960",
+      "updated_at": "1773464855898"
+    },
+    {
+      "id": "3",
+      "status": "completed",
+      "exam_group": "3",
+      "filter_year": "2025",
+      "current_page": "0",
+      "total_pages": "0",
+      "total_found": "0",
+      "new_imported": "0",
+      "skipped": "0",
+      "error_message": "NULL",
+      "created_at": "1773459412485",
+      "updated_at": "1773459420700"
+    }
+  ],
+  "messages": [
+    "2\tfailed\t3\tNULL\t0\t286\t0\t0\t0\tFailed query: INSERT INTO ai_question_sources (title, file_url, file_type, status, source_type, category, year, exam_group, uploaded_by, created_at, updated_at)",
+    "              VALUES (?, ?, 'pdf', 'processing', 'exam', ?, ?, ?, 1, ?, ?)",
+    "params: 114_高考三級-一般民政_地方政府與政治,https://goldensun.get.com.tw/exam/Download.ashx?iP=128161&iDP=65732&iS=38,地方政府與政治,114,高考三級-一般民政,1773458939919,1773458939919\t1773458931864\t1773458940139"
+  ],
+  "stdout": "id\tstatus\texam_group\tfilter_year\tcurrent_page\ttotal_pages\ttotal_found\tnew_imported\tskipped\terror_message\tcreated_at\tupdated_at\n60002\trunning\t6\tNULL\t0\t34\t0\t0\t0\tNULL\t1773493086029\t1773493090235\n60001\tcompleted\tNULL\t2025\t0\t0\t0\t0\t0\tNULL\t1773493065805\t1773493070541\n30001\tfailed\t3\tNULL\t2\t286\t0\t30\t0\tfetch failed\t1773464798960\t1773464855898\n3\tcompleted\t3\t2025\t0\t0\t0\t0\t0\tNULL\t1773459412485\t1773459420700\n2\tfailed\t3\tNULL\t0\t286\t0\t0\t0\tFailed query: INSERT INTO ai_question_sources (title, file_url, file_type, status, source_type, category, year, exam_group, uploaded_by, created_at, updated_at)\n              VALUES (?, ?, 'pdf', 'processing', 'exam', ?, ?, ?, 1, ?, ?)\nparams: 114_高考三級-一般民政_地方政府與政治,https://goldensun.get.com.tw/exam/Download.ashx?iP=128161&iDP=65732&iS=38,地方政府與政治,114,高考三級-一般民政,1773458939919,1773458939919\t1773458931864\t1773458940139\n",
+  "stderr": "",
+  "execution_time_ms": 1568
+}
