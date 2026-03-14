@@ -1777,7 +1777,7 @@ function CreateExamTab({ onCreated }: { onCreated?: (examId: number) => void }) 
                   <Select value={form.examGroup} onValueChange={v => setForm(f => ({ ...f, examGroup: v }))}>
                     <SelectTrigger className="h-8 mt-1"><SelectValue placeholder="選擇考試類別" /></SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="all">綜合（全部類別可見）</SelectItem>
+                      <SelectItem value="all">綜合</SelectItem>
                       <SelectItem value="3">高普考試</SelectItem>
                       <SelectItem value="5">初等考試</SelectItem>
                       <SelectItem value="6">地方特考</SelectItem>
@@ -2603,7 +2603,7 @@ function ExamsTab({ highlightId }: { highlightId?: number | null }) {
                 <Select value={editExam.examGroup || 'all'} onValueChange={v => setEditExam((f: any) => ({ ...f, examGroup: v }))}>
                   <SelectTrigger className="mt-1"><SelectValue placeholder="選擇考試類別" /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="all">綜合（全部類別可見）</SelectItem>
+                    <SelectItem value="all">綜合</SelectItem>
                     <SelectItem value="3">高普考試</SelectItem>
                     <SelectItem value="5">初等考試</SelectItem>
                     <SelectItem value="6">地方特考</SelectItem>

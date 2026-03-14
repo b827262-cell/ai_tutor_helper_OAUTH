@@ -2162,7 +2162,7 @@ export const aiGeneratedExams = mysqlTable("ai_generated_exams", {
   totalQuestions: int("total_questions").default(0).notNull(), // 總題數
   difficulty: mysqlEnum("difficulty", ['easy', 'medium', 'hard', 'mixed']).default('mixed').notNull(),
   pointCost: int("point_cost").default(0).notNull(),          // 解鎖點數（0=免費，一題1點）
-  examGroup: varchar("exam_group", { length: 50 }),             // 考試類別（3=高普考試, 4=其他特考, 5=初等考試, 6=地方特考）
+  examGroup: varchar("exam_group", { length: 50 }).default('all'),  // 考試類別（3=高普考試, 4=其他特考, 5=初等考試, 6=地方特考, all=綜合）
   status: mysqlEnum("status", ['generating', 'ready', 'published', 'archived']).default('generating').notNull(),
   isPublic: tinyint("is_public").default(0).notNull(),        // 是否對學生公開
   essayIsPublic: tinyint("essay_is_public").default(0).notNull(), // 申論題是否公開
