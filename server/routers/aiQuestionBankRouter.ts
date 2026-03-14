@@ -33,7 +33,7 @@ export const aiSourcesRouter = router({
       fileType: z.enum(['pdf', 'word', 'image', 'txt']).optional(),
       search: z.string().optional(),
       extracted: z.boolean().optional(), // true=已提取, false=未提取
-      examGroup: z.string().optional(), // 考試類別：3=高普考試, 4=其他特考, 5=初等考試, 6=地方特考
+      examGroup: z.string().optional(), // 考試類別：高考/普考/特考
       page: z.number().min(1).default(1),
       pageSize: z.number().min(1).max(100).default(20),
     }).optional())
@@ -48,7 +48,20 @@ export const aiSourcesRouter = router({
       if (input?.category) conditions.push(eq(aiQuestionSources.category, input.category));
       if (input?.status) conditions.push(eq(aiQuestionSources.status, input.status));
       if (input?.fileType) conditions.push(eq(aiQuestionSources.fileType, input.fileType));
-      if (input?.examGroup) conditions.push(eq(aiQuestionSources.examGroup, input.examGroup));
+      if (input?.examGroup) {
+        // 模糊比對考試類別：資料庫儲的是完整字串（如「高考三級-土木工程」）
+        const examGroupKeywords: Record<string, string[]> = {
+          '高考': ['高考'],
+          '普考': ['普考'],
+          '特考': ['特考', '初等', '地方'],
+        };
+        const keywords = examGroupKeywords[input.examGroup];
+        if (keywords) {
+          conditions.push(or(...keywords.map(kw => like(aiQuestionSources.examGroup, `%${kw}%`))));
+        } else {
+          conditions.push(like(aiQuestionSources.examGroup, `%${input.examGroup}%`));
+        }
+      }
       if (input?.search && input.search.trim()) {
         const keyword = `%${input.search.trim()}%`;
         conditions.push(or(
@@ -1838,6 +1851,8 @@ async function processSourceAsync(sourceId: number, fileUrl: string, fileType: s
     } else {
       extractedText = `[Word 文件，請透過上傳功能解析]`;
     }
+    // 過濾补習班廣告頁文字（高點/高上/函授課程廣告）
+    extractedText = filterAdContent(extractedText);
     // 識別章節
     const chapters = extractChapters(extractedText);
     await db.update(aiQuestionSources).set({
@@ -1852,6 +1867,36 @@ async function processSourceAsync(sourceId: number, fileUrl: string, fileType: s
       errorMessage: error.message || '解析失敗',
     }).where(eq(aiQuestionSources.id, sourceId));
   }
+}
+
+// 過濾补習班廣告內容
+function filterAdContent(text: string): string {
+  // 廣告頁特徵關鍵字（高點、高上补習班的廣告標誌）
+  const adPageMarkers = [
+    '高點文化',
+    '高上公職',
+    '函授課程',
+    '知識達課輔戰隊',
+    '課輔戰隊',
+    '公務員考試課程',
+    '課程訊息',
+    '免費試讀',
+    '立即訂謭',
+    '專屬課程',
+  ];
+  
+  // 將文字以「分頁符」（\f）分割成頁
+  const pages = text.split('\f');
+  
+  const filteredPages = pages.filter(page => {
+    const pageText = page.trim();
+    if (!pageText) return false;
+    // 如果該頁包含廣告關鍵字，且廣告關鍵字密度高（超過 2 個），則過濾掉
+    const adCount = adPageMarkers.filter(marker => pageText.includes(marker)).length;
+    return adCount < 2;
+  });
+  
+  return filteredPages.join('\f');
 }
 
 // 識別章節標題
@@ -1937,7 +1982,51 @@ async function generateQuestionsAsync(
     } else {
       difficultyDistribution = `請生成 ${questionCount} 題${difficultyDesc}的題目。`;
     }
-    const prompt = `你是一位專業的考試命題老師。請以下方提供的教材知識為基礎，出 ${questionCount} 道四選一的選擇題。
+    // 判斷是否包含考題類型素材
+    const hasExamSource = sources.some(s => s.sourceType === 'exam');
+    const hasLectureSource = sources.some(s => s.sourceType === 'lecture');
+    
+    let prompt: string;
+    if (hasExamSource && !hasLectureSource) {
+      // 純考題類型：仿照原卷格式出題
+      prompt = `你是一位專業的公務員考試命題老師。請以下方提供的考古題為樣本，仿照原卷的題型、風格和難度，出 ${questionCount} 道四選一的選擇題。
+
+【難度要求】${difficultyDesc}
+${difficultyDistribution}
+
+【命題原則（考題仿题模式）】
+1. 仔細分析提供的考古題，包括：題型特徵、考驗知識點、題目結構、選項風格
+2. 仿照原卷的出題風格和知識點分布，出同類型的新題目（不是原題的简單改寫）
+3. 題目必須完全獨立，學生不需要看過原卷也能作答
+4. 嚴禁在題目中引用「依上题」、「根據题目」、「如题所述」等字眼
+5. 嚴禁直接復制考古題的原始題目（要是同知識點的新題）
+6. 每題必須有且只有一個正確答案
+7. 干擾選項要合理，符合公務員考試的出題風格
+8. 解析要詳細說明正確答案的法律依據或知識原理${existingQuestionsText ? '\n9. 不得出與已有題目相同或極度相似的題目' : ''}
+
+【考古題樣本（分析出題風格，不得直接復制）】
+${combinedText}${existingQuestionsText}
+
+請以 JSON 格式回傳，格式如下：
+{
+  "questions": [
+    {
+      "question": "題目文字（完全獨立，不依賴原卷）",
+      "options": {
+        "A": "選項A",
+        "B": "選項B", 
+        "C": "選項C",
+        "D": "選項D"
+      },
+      "correct_answer": "A",
+      "explanation": "詳細解析，說明正確答案的法律依據或知識原理",
+      "difficulty": "easy|medium|hard"
+    }
+  ]
+}`;
+    } else {
+      // 教材類型（或混合）：依據知識點獨立出題
+      prompt = `你是一位專業的考試命題老師。請以下方提供的教材知識為基礎，出 ${questionCount} 道四選一的選擇題。
 
 【難度要求】${difficultyDesc}
 ${difficultyDistribution}
@@ -1971,9 +2060,12 @@ ${combinedText}${existingQuestionsText}
     }
   ]
 }`;
+    }
     const response = await invokeLLM({
       messages: [
-        { role: 'system', content: '你是一位專業的考試命題老師，能根據知識來源出高品質、完全獨立的選擇題。題目和解析中絕對不能出現「根據教材」、「依據本文」等字眼，學生不需要看過教材也能作答。請嚴格按照 JSON 格式回傳結果。' },
+        { role: 'system', content: hasExamSource && !hasLectureSource
+          ? '你是一位專業的公務員考試命題老師，擅長分析考古題風格並仿出同類型的新題。題目必須完全獨立，不得直接復制考古題。請嚴格按照 JSON 格式回傳結果。'
+          : '你是一位專業的考試命題老師，能根據知識來源出高品質、完全獨立的選擇題。題目和解析中絕對不能出現「根據教材」、「依據本文」等字眼，學生不需要看過教材也能作答。請嚴格按照 JSON 格式回傳結果。' },
         { role: 'user', content: prompt },
       ],
       response_format: {

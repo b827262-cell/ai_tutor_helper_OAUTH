@@ -750,16 +750,40 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
           <SelectTrigger className="w-[130px] h-9"><SelectValue placeholder="考試類別" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">全部類別</SelectItem>
-            <SelectItem value="3">高普考試</SelectItem>
-            <SelectItem value="4">其他特考</SelectItem>
-            <SelectItem value="5">初等考試</SelectItem>
-            <SelectItem value="6">地方特考</SelectItem>
+            <SelectItem value="高考">高考</SelectItem>
+            <SelectItem value="普考">普考</SelectItem>
+            <SelectItem value="特考">特考</SelectItem>
           </SelectContent>
         </Select>
         {(searchText || filterSourceType !== 'all' || filterStatus !== 'all' || filterCategory !== 'all' || filterExtracted !== 'all' || filterExamGroupSources !== 'all') && (
           <Button variant="ghost" size="sm" className="h-9 text-muted-foreground" onClick={() => { setSearchText(''); setFilterSourceType('all'); setFilterStatus('all'); setFilterCategory('all'); setFilterExtracted('all'); setFilterExamGroupSources('all'); setCurrentPage(1); }}>
             <X className="w-4 h-4 mr-1" />清除篩選
           </Button>
+        )}
+      </div>
+
+      {/* 常用科目快選標籤 */}
+      <div className="flex flex-wrap gap-1.5">
+        {['土木工程', '地政', '會計', '法律', '行政', '財稅', '經濟', '国文', '英文', '資訊', '機械', '電機', '化工', '土地', '公務專案'].map(kw => (
+          <button
+            key={kw}
+            onClick={() => { setSearchText(kw); setCurrentPage(1); }}
+            className={`px-2.5 py-0.5 rounded-full text-xs border transition-colors ${
+              searchText === kw
+                ? 'bg-blue-600 text-white border-blue-600'
+                : 'bg-white text-gray-600 border-gray-300 hover:border-blue-400 hover:text-blue-600'
+            }`}
+          >
+            {kw}
+          </button>
+        ))}
+        {searchText && (
+          <button
+            onClick={() => { setSearchText(''); setCurrentPage(1); }}
+            className="px-2.5 py-0.5 rounded-full text-xs border border-red-300 text-red-500 hover:bg-red-50"
+          >
+            清除關鍵字
+          </button>
         )}
       </div>
 
