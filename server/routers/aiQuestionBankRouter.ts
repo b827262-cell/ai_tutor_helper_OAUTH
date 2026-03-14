@@ -958,13 +958,15 @@ export const aiStudentRouter = router({
       if (!db) return [];
       const conditions: any[] = [eq(aiGeneratedExams.isPublic, 1), eq(aiGeneratedExams.status, 'published')];
       if (input?.category) conditions.push(eq(aiGeneratedExams.category, input.category));
-      // examGroup 篩選：'all' 或空白 = 綜合，顯示所有題庫
+      // examGroup 篩選：各類別完全獨立，綜合不出現在其他類別中
       if (input?.examGroup && input.examGroup !== 'all') {
-        conditions.push(or(
-          eq(aiGeneratedExams.examGroup, input.examGroup),
-          eq(aiGeneratedExams.examGroup, 'all'),
-          isNull(aiGeneratedExams.examGroup)
-        ));
+        if (input.examGroup === 'all_explicit') {
+          // 選擇「綜合」：只顯示 examGroup='all' 的題庫
+          conditions.push(eq(aiGeneratedExams.examGroup, 'all'));
+        } else {
+          // 選擇特定類別：只顯示該類別的題庫，綜合題庫不出現
+          conditions.push(eq(aiGeneratedExams.examGroup, input.examGroup));
+        }
       }
       if (input?.difficulty && input.difficulty !== 'all') conditions.push(eq(aiGeneratedExams.difficulty, input.difficulty as any));
       if (input?.search) {

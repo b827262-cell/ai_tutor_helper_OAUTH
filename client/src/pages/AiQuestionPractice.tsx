@@ -119,7 +119,7 @@ function ExamList({
   const [difficultyFilter, setDifficultyFilter] = useState('');
   const [examGroupFilter, setExamGroupFilter] = useState('all');
   const { data: exams = [], isLoading } = trpc.aiStudent.listPublished.useQuery(
-    { category: categoryFilter || undefined, examGroup: examGroupFilter !== 'all' ? examGroupFilter : undefined }
+    { category: categoryFilter || undefined, examGroup: examGroupFilter !== 'all' ? examGroupFilter : undefined, search: searchText || undefined }
   );
 
   // 只顯示選擇題題庫
@@ -160,7 +160,7 @@ function ExamList({
 
       {/* 考試類別篩選 */}
       <div className="flex gap-2 flex-wrap">
-        {[{ value: 'all', label: '全部' }, { value: '3', label: '高普考試' }, { value: '5', label: '初等考試' }, { value: '6', label: '地方特考' }, { value: '4', label: '其他特考' }].map(opt => (
+        {[{ value: 'all', label: '全部' }, { value: '3', label: '高普考試' }, { value: '5', label: '初等考試' }, { value: '6', label: '地方特考' }, { value: '4', label: '其他特考' }, { value: 'all_explicit', label: '綜合' }].map(opt => (
           <Button
             key={opt.value}
             variant={examGroupFilter === opt.value ? 'default' : 'outline'}
