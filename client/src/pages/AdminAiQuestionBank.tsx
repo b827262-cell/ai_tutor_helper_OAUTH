@@ -527,7 +527,7 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
     onSuccess: (res) => {
       toast.success(`已建立 ${res.created} 個題庫，AI 出題背景執行中...`);
       setShowBatchQuickGen(false);
-      setSelectedIds([]);
+      setSelectedSourceIds([]);
       utils.aiExams.list.invalidate();
       utils.aiExams.adminList.invalidate();
       setTimeout(() => onNavigateToExams?.(), 800);
@@ -1703,16 +1703,25 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
 
               {/* 解鎖點數 */}
               <div>
-                <Label className="text-sm font-medium">解鎖點數</Label>
-                <div className="flex items-center gap-2 mt-1.5">
-                  <Input
-                    type="number"
-                    min={0} max={9999}
-                    value={quickGenForm.pointCost}
-                    onChange={e => setQuickGenForm(f => ({ ...f, pointCost: Math.max(0, parseInt(e.target.value) || 0) }))}
-                    className="w-24"
-                  />
-                  <span className="text-sm text-muted-foreground">點（0 = 免費）</span>
+                <Label className="text-sm font-medium">解鎖點數（0 = 免費）</Label>
+                <div className="flex items-center gap-2 mt-1.5 flex-wrap">
+                  {[0, 1, 2, 5, 10].map(n => (
+                    <Button key={n} variant={quickGenForm.pointCost === n ? 'default' : 'outline'} size="sm" className="text-xs h-7" onClick={() => setQuickGenForm(f => ({ ...f, pointCost: n }))}>{n === 0 ? '免費' : `${n} 點`}</Button>
+                  ))}
+                  <div className="flex items-center gap-1">
+                    <Input
+                      type="number"
+                      min={0} max={9999}
+                      placeholder="自訂"
+                      value={[0,1,2,5,10].includes(quickGenForm.pointCost) ? '' : quickGenForm.pointCost}
+                      onChange={e => {
+                        const v = parseInt(e.target.value);
+                        if (!isNaN(v) && v >= 0) setQuickGenForm(f => ({ ...f, pointCost: v }));
+                      }}
+                      className="w-20 h-7 text-xs"
+                    />
+                    <span className="text-xs text-muted-foreground">點</span>
+                  </div>
                 </div>
               </div>
             </div>
@@ -1803,10 +1812,24 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
             </div>
             <div>
               <Label className="text-sm font-medium">解鎖點數（0 = 免費）</Label>
-              <div className="flex gap-2 mt-1.5 flex-wrap">
+              <div className="flex gap-2 mt-1.5 flex-wrap items-center">
                 {[0, 1, 2, 5].map(n => (
                   <Button key={n} variant={batchQuickGenForm.pointCost === n ? 'default' : 'outline'} size="sm" className="text-xs h-7" onClick={() => setBatchQuickGenForm(f => ({ ...f, pointCost: n }))}>{n === 0 ? '免費' : `${n} 點`}</Button>
                 ))}
+                <div className="flex items-center gap-1">
+                  <Input
+                    type="number"
+                    min={0} max={9999}
+                    placeholder="自訂"
+                    value={[0,1,2,5].includes(batchQuickGenForm.pointCost) ? '' : batchQuickGenForm.pointCost}
+                    onChange={e => {
+                      const v = parseInt(e.target.value);
+                      if (!isNaN(v) && v >= 0) setBatchQuickGenForm(f => ({ ...f, pointCost: v }));
+                    }}
+                    className="w-20 h-7 text-xs"
+                  />
+                  <span className="text-xs text-muted-foreground">點</span>
+                </div>
               </div>
             </div>
           </div>

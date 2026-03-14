@@ -2731,9 +2731,10 @@ ${combinedText.substring(0, 8000)}
     console.error(`[generateQuestionsAsync] 題庫 ${examId} 出題失敗:`, error);
     const db2 = await getDb();
     if (db2) {
+      const errMsg = (error.message || '出題失敗').substring(0, 500);
       await db2.update(aiGeneratedExams).set({
         status: 'error' as any,
-        generationPrompt: error.message || '出題失敗',
+        generationPrompt: errMsg,
       }).where(eq(aiGeneratedExams.id, examId));
     }
   }

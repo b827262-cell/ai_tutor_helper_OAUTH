@@ -281,6 +281,13 @@
       "when": 1773469819674,
       "tag": "0039_icy_loa",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "5",
+      "when": 1773503554513,
+      "tag": "0040_serious_ultragirl",
+      "breakpoints": true
     }
   ]
 }
