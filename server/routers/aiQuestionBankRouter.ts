@@ -2433,6 +2433,9 @@ async function generateQuestionsAsync(
     // 從素材標題識別科目名稱，用於限制出題範圍
     const allTitles = sources.map(s => s.title).join(' ');
     const subjectConstraint = detectSubjectConstraint(allTitles);
+    // 識別素材類型
+    const hasExamSource = sources.some(s => s.sourceType === 'exam');
+    const hasLectureSource = sources.some(s => s.sourceType === 'lecture');
 
     let prompt: string;
     if (hasExamSource && !hasLectureSource) {

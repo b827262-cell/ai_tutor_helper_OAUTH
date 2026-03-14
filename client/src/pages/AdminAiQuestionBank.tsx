@@ -2611,7 +2611,7 @@ function CreateExamTab({ onCreated }: { onCreated?: (examId: number) => void }) 
 }
 
 // ==================== 題庫管理 Tab ====================
-function ExamsTab({ highlightId }: { highlightId?: number | null }) {
+function ExamsTab({ highlightId, refetchTrigger }: { highlightId?: number | null; refetchTrigger?: number }) {
   const utils = trpc.useUtils();
   const [selectedExamId, setSelectedExamId] = useState<number | null>(null);
   const [editExam, setEditExam] = useState<any | null>(null);
@@ -2665,6 +2665,13 @@ function ExamsTab({ highlightId }: { highlightId?: number | null }) {
   const total: number = (adminData as any)?.total ?? 0;
   const totalPages = Math.ceil(total / PAGE_SIZE);
   const hasGenerating = exams.some((e: any) => e.status === 'generating');
+
+  // refetchTrigger 改變時，強制重新載入題庫列表
+  useEffect(() => {
+    if (refetchTrigger && refetchTrigger > 0) {
+      refetch();
+    }
+  }, [refetchTrigger]);
 
   // 有 generating 題庫時，啟動文字輪播動畫
   useEffect(() => {
@@ -3358,9 +3365,13 @@ export default function AdminAiQuestionBank() {
     setActiveTab('exams');
   };
 
+  const [examsRefetchTrigger, setExamsRefetchTrigger] = useState(0);
+
   const handleNavigateToExams = (examId?: number) => {
     if (examId) setNewExamId(examId);
     setActiveTab('exams');
+    // 觸發 ExamsTab 強制 refetch
+    setExamsRefetchTrigger(t => t + 1);
   };
 
   return (
@@ -3388,7 +3399,7 @@ export default function AdminAiQuestionBank() {
           </TabsList>
           <TabsContent value="sources"><SourcesTab onNavigateToExams={handleNavigateToExams} /></TabsContent>
           <TabsContent value="create"><CreateExamTab onCreated={handleExamCreated} /></TabsContent>
-          <TabsContent value="exams"><ExamsTab highlightId={newExamId} /></TabsContent>
+          <TabsContent value="exams"><ExamsTab highlightId={newExamId} refetchTrigger={examsRefetchTrigger} /></TabsContent>
         </Tabs>
       </div>
     </div>
