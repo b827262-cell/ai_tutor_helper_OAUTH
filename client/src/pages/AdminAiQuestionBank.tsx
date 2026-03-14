@@ -2203,7 +2203,7 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
               className="bg-blue-600 hover:bg-blue-700 text-white"
               onClick={() => startSyncMutation.mutate({
                 examGroup: syncExamGroup || undefined,
-                filterYear: syncFilterYear ? String(parseInt(syncFilterYear) + 1911) : undefined,
+                filterYear: syncFilterYear || undefined,
               })}
               disabled={startSyncMutation.isPending}
             >

@@ -6,6 +6,7 @@ import { z } from "zod";
 import { router, publicProcedure, protectedProcedure, adminProcedure } from "../_core/trpc";
 import { TRPCError } from "@trpc/server";
 import { getDb } from "../db";
+import mysql from "mysql2/promise";
 import {
   aiQuestionSources,
   aiGeneratedExams,
@@ -756,56 +757,60 @@ export const aiSourcesRouter = router({
       filterType: z.string().optional(), // sFilterType
     }))
     .mutation(async ({ input }) => {
-      const db = await getDb();
-      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'DB not available' });
-      const now = Date.now();
-      const [result] = await db.execute(
-        sql`INSERT INTO goldensun_sync_jobs (exam_group, filter_year, filter_type, status, current_page, total_pages, total_found, new_imported, skipped, created_at, updated_at)
-            VALUES (${input.examGroup || null}, ${input.filterYear || null}, ${input.filterType || null}, 'pending', 0, 0, 0, 0, 0, ${now}, ${now})`
-      ) as any;
-      const jobId = result.insertId;
-      runSyncJobAsync(jobId, input.examGroup, input.filterYear, input.filterType).catch(console.error);
-      return { jobId, status: 'pending' };
+      if (!process.env.DATABASE_URL) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'DB not available' });
+      const conn = await mysql.createConnection(process.env.DATABASE_URL);
+      try {
+        const now = Date.now();
+        const [result] = await conn.execute(
+          'INSERT INTO goldensun_sync_jobs (exam_group, filter_year, filter_type, status, current_page, total_pages, total_found, new_imported, skipped, created_at, updated_at) VALUES (?, ?, ?, \'pending\', 0, 0, 0, 0, 0, ?, ?)',
+          [input.examGroup || null, input.filterYear || null, input.filterType || null, now, now]
+        ) as any;
+        const jobId = result.insertId;
+        runSyncJobAsync(jobId, input.examGroup, input.filterYear, input.filterType).catch(console.error);
+        return { jobId, status: 'pending' };
+      } finally {
+        await conn.end();
+      }
     }),
 
   getSyncStatus: adminProcedure
     .input(z.object({ jobId: z.number() }))
     .query(async ({ input }) => {
-      const db = await getDb();
-      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
-      const [rows] = await db.execute(
-        sql`SELECT * FROM goldensun_sync_jobs WHERE id = ${input.jobId} LIMIT 1`
-      ) as any;
-      if (!rows || rows.length === 0) throw new TRPCError({ code: 'NOT_FOUND' });
-      return rows[0];
+      if (!process.env.DATABASE_URL) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      const conn = await mysql.createConnection(process.env.DATABASE_URL);
+      try {
+        const [rows] = await conn.execute('SELECT * FROM goldensun_sync_jobs WHERE id=? LIMIT 1', [input.jobId]) as any;
+        if (!rows || rows.length === 0) throw new TRPCError({ code: 'NOT_FOUND' });
+        return rows[0];
+      } finally { await conn.end(); }
     }),
 
   getLatestSync: adminProcedure
     .query(async () => {
-      const db = await getDb();
-      if (!db) return null;
-      const [rows] = await db.execute(
-        sql`SELECT * FROM goldensun_sync_jobs ORDER BY created_at DESC LIMIT 1`
-      ) as any;
-      if (!rows || rows.length === 0) return null;
-      return rows[0] as {
-        id: number; status: string; total_pages: number | null;
-        current_page: number; total_found: number; new_imported: number;
-        skipped: number; error_message: string | null;
-        started_at: number | null; completed_at: number | null;
-        exam_group: string | null; filter_year: string | null;
-      };
+      if (!process.env.DATABASE_URL) return null;
+      const conn = await mysql.createConnection(process.env.DATABASE_URL);
+      try {
+        const [rows] = await conn.execute('SELECT * FROM goldensun_sync_jobs ORDER BY created_at DESC LIMIT 1') as any;
+        if (!rows || rows.length === 0) return null;
+        return rows[0] as {
+          id: number; status: string; total_pages: number | null;
+          current_page: number; total_found: number; new_imported: number;
+          skipped: number; error_message: string | null;
+          started_at: number | null; completed_at: number | null;
+          exam_group: string | null; filter_year: string | null;
+        };
+      } finally { await conn.end(); }
     }),
 
   cancelSync: adminProcedure
     .input(z.object({ jobId: z.number() }))
     .mutation(async ({ input }) => {
-      const db = await getDb();
-      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
-      await db.execute(
-        sql`UPDATE goldensun_sync_jobs SET status='cancelled' WHERE id=${input.jobId} AND status IN ('pending', 'running')`
-      );
-      return { success: true };
+      if (!process.env.DATABASE_URL) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      const conn = await mysql.createConnection(process.env.DATABASE_URL);
+      try {
+        await conn.execute("UPDATE goldensun_sync_jobs SET status='cancelled' WHERE id=? AND status IN ('pending', 'running')", [input.jobId]);
+        return { success: true };
+      } finally { await conn.end(); }
     }),
 });
 
@@ -816,11 +821,13 @@ async function runSyncJobAsync(
   filterYear?: string,
   filterType?: string
 ) {
+  if (!process.env.DATABASE_URL) return;
+  const conn = await mysql.createConnection(process.env.DATABASE_URL);
   const db = await getDb();
-  if (!db) return;
+  if (!db) { await conn.end(); return; }
   try {
     const startedAt = Date.now();
-    await db.execute(sql`UPDATE goldensun_sync_jobs SET status='running', started_at=${startedAt}, updated_at=${startedAt} WHERE id=${jobId}`);
+    await conn.execute('UPDATE goldensun_sync_jobs SET status=?, started_at=?, updated_at=? WHERE id=?', ['running', startedAt, startedAt, jobId]);
     let baseUrl = 'https://goldensun.get.com.tw/exam/List.aspx';
     const params: string[] = [];
     if (examGroup) params.push(`iDG=${examGroup}`);
@@ -840,12 +847,12 @@ async function runSyncJobAsync(
     const totalItemsMatch = firstHtml.match(/全部\s*([\d,]+)\s*筆/);
     const totalPages = totalPagesMatch ? parseInt(totalPagesMatch[1]) : 1;
     const totalFound = totalItemsMatch ? parseInt(totalItemsMatch[1].replace(/,/g, '')) : 0;
-    await db.execute(sql`UPDATE goldensun_sync_jobs SET total_pages=${totalPages}, total_found=${totalFound}, updated_at=${Date.now()} WHERE id=${jobId}`);
+    await conn.execute('UPDATE goldensun_sync_jobs SET total_pages=?, total_found=?, updated_at=? WHERE id=?', [totalPages, totalFound, Date.now(), jobId]);
     let newImported = 0;
     let skipped = 0;
     for (let page = 1; page <= totalPages; page++) {
       // 每頁開始前檢查是否被取消
-      const [statusRows] = await db.execute(sql`SELECT status FROM goldensun_sync_jobs WHERE id=${jobId} LIMIT 1`) as any;
+      const [statusRows] = await conn.execute('SELECT status FROM goldensun_sync_jobs WHERE id=? LIMIT 1', [jobId]) as any;
       if (!statusRows || statusRows.length === 0 || statusRows[0].status === 'cancelled') {
         return; // 已被取消，靜默退出
       }
@@ -886,19 +893,21 @@ async function runSyncJobAsync(
         if (existingRows.length > 0) { skipped++; continue; }
         // 年度轉換：高上網站的年度格式如 "114年" 或 "114"
         const yearNum = year.replace(/年.*$/, '').trim();
-        await db.execute(
-          sql`INSERT INTO ai_question_sources (title, file_url, file_type, status, source_type, category, year, exam_group, uploaded_by)
-              VALUES (${title}, ${downloadUrl}, 'pdf', 'processing', 'exam', ${subject || null}, ${yearNum || null}, ${group || null}, 1)`
+        await conn.execute(
+          "INSERT INTO ai_question_sources (title, file_url, file_type, status, source_type, category, year, exam_group, uploaded_by) VALUES (?, ?, 'pdf', 'processing', 'exam', ?, ?, ?, 1)",
+          [title, downloadUrl, subject || null, yearNum || null, group || null]
         );
         newImported++;
       }
-      await db.execute(sql`UPDATE goldensun_sync_jobs SET current_page=${page}, new_imported=${newImported}, skipped=${skipped}, updated_at=${Date.now()} WHERE id=${jobId}`);
+      await conn.execute('UPDATE goldensun_sync_jobs SET current_page=?, new_imported=?, skipped=?, updated_at=? WHERE id=?', [page, newImported, skipped, Date.now(), jobId]);
       if (page < totalPages) await new Promise(r => setTimeout(r, 300));
     }
     const completedAt = Date.now();
-    await db.execute(sql`UPDATE goldensun_sync_jobs SET status='completed', completed_at=${completedAt}, updated_at=${completedAt} WHERE id=${jobId}`);
+    await conn.execute('UPDATE goldensun_sync_jobs SET status=?, completed_at=?, updated_at=? WHERE id=?', ['completed', completedAt, completedAt, jobId]);
   } catch (error: any) {
-    await db.execute(sql`UPDATE goldensun_sync_jobs SET status='failed', error_message=${(error.message || '未知錯誤').substring(0, 500)}, updated_at=${Date.now()} WHERE id=${jobId}`);
+    await conn.execute('UPDATE goldensun_sync_jobs SET status=?, error_message=?, updated_at=? WHERE id=?', ['failed', (error.message || '未知錯誤').substring(0, 500), Date.now(), jobId]);
+  } finally {
+    await conn.end();
   }
 }
 
