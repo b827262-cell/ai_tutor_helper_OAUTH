@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -33,7 +33,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 
 // ==================== 素材管理 Tab ====================
-function SourcesTab() {
+function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: number) => void }) {
   const [, setLocation] = useLocation();
   const utils = trpc.useUtils();
   // 搜尋/篩選/分頁狀態
@@ -42,6 +42,7 @@ function SourcesTab() {
   const [filterStatus, setFilterStatus] = useState<string>('all');
   const [filterCategory, setFilterCategory] = useState<string>('all');
   const [filterExtracted, setFilterExtracted] = useState<string>('all'); // all / extracted / not_extracted
+  const [filterExamGroupSources, setFilterExamGroupSources] = useState<string>('all'); // 考試類別篩選
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const PAGE_SIZE = pageSize;
@@ -390,6 +391,7 @@ function SourcesTab() {
     status: filterStatus !== 'all' ? filterStatus as 'processing' | 'ready' | 'error' : undefined,
     category: filterCategory !== 'all' ? filterCategory : undefined,
     extracted: filterExtracted === 'extracted' ? true : filterExtracted === 'not_extracted' ? false : undefined,
+    examGroup: filterExamGroupSources !== 'all' ? filterExamGroupSources : undefined,
     page: currentPage,
     pageSize: PAGE_SIZE,
   };
@@ -474,9 +476,40 @@ function SourcesTab() {
 
   const quickGenerateMutation = trpc.aiSources.quickGenerate.useMutation({
     onSuccess: (res) => {
-      toast.success(`題庫「${res.title}」建立中，AI 出題背景執行中...`);
+      toast.success(`題庫「${res.title}」建立中，即將跳轉到題庫管理...`);
       setQuickGenSource(null);
       utils.aiExams.list.invalidate();
+      setTimeout(() => onNavigateToExams?.(res.id), 800);
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  // 批次重新解析 mutation
+  const batchReprocessMutation = trpc.aiSources.batchReprocess.useMutation({
+    onSuccess: (res) => {
+      toast.success(`已啟動 ${res.started} 筆素材重新解析`);
+      utils.aiSources.list.invalidate();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  // 批次一鍵出題狀態
+  const [showBatchQuickGen, setShowBatchQuickGen] = useState(false);
+  const [batchQuickGenForm, setBatchQuickGenForm] = useState({
+    questionCount: 20,
+    difficulty: 'mixed' as 'easy' | 'medium' | 'hard' | 'mixed',
+    questionTypes: ['multiple_choice'] as Array<'multiple_choice' | 'essay'>,
+    pointCost: 0,
+    essayCount: 5,
+  });
+
+  const batchQuickGenerateMutation = trpc.aiSources.batchQuickGenerate.useMutation({
+    onSuccess: (res) => {
+      toast.success(`已建立 ${res.created} 個題庫，AI 出題背景執行中...`);
+      setShowBatchQuickGen(false);
+      setSelectedIds([]);
+      utils.aiExams.list.invalidate();
+      setTimeout(() => onNavigateToExams?.(), 800);
     },
     onError: (e) => toast.error(e.message),
   });
@@ -713,8 +746,18 @@ function SourcesTab() {
             <SelectItem value="not_extracted">未提取題目</SelectItem>
           </SelectContent>
         </Select>
-        {(searchText || filterSourceType !== 'all' || filterStatus !== 'all' || filterCategory !== 'all' || filterExtracted !== 'all') && (
-          <Button variant="ghost" size="sm" className="h-9 text-muted-foreground" onClick={() => { setSearchText(''); setFilterSourceType('all'); setFilterStatus('all'); setFilterCategory('all'); setFilterExtracted('all'); setCurrentPage(1); }}>
+        <Select value={filterExamGroupSources} onValueChange={v => { setFilterExamGroupSources(v); setCurrentPage(1); }}>
+          <SelectTrigger className="w-[130px] h-9"><SelectValue placeholder="考試類別" /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">全部類別</SelectItem>
+            <SelectItem value="3">高普考試</SelectItem>
+            <SelectItem value="4">其他特考</SelectItem>
+            <SelectItem value="5">初等考試</SelectItem>
+            <SelectItem value="6">地方特考</SelectItem>
+          </SelectContent>
+        </Select>
+        {(searchText || filterSourceType !== 'all' || filterStatus !== 'all' || filterCategory !== 'all' || filterExtracted !== 'all' || filterExamGroupSources !== 'all') && (
+          <Button variant="ghost" size="sm" className="h-9 text-muted-foreground" onClick={() => { setSearchText(''); setFilterSourceType('all'); setFilterStatus('all'); setFilterCategory('all'); setFilterExtracted('all'); setFilterExamGroupSources('all'); setCurrentPage(1); }}>
             <X className="w-4 h-4 mr-1" />清除篩選
           </Button>
         )}
@@ -739,7 +782,50 @@ function SourcesTab() {
         </div>
       )}
 
-      {/* 考古題素材作為 AI 出題來源，不需要批次提取操作 */}
+      {/* 批次操作工具列 */}
+      {selectedSourceIds.length > 0 && (
+        <div className="flex items-center gap-2 p-2.5 bg-blue-50 border border-blue-200 rounded-lg">
+          <span className="text-sm font-medium text-blue-800">已選 {selectedSourceIds.length} 筆素材</span>
+          <div className="flex gap-2 ml-auto">
+            <Button
+              variant="outline"
+              size="sm"
+              className="text-xs text-blue-600 border-blue-300 hover:bg-blue-50 gap-1"
+              onClick={() => setShowBatchQuickGen(true)}
+            >
+              <Brain className="w-3.5 h-3.5" />批次一鍵出題
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="text-xs text-muted-foreground"
+              onClick={() => setSelectedSourceIds([])}
+            >
+              <X className="w-3.5 h-3.5" />取消選取
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {/* 批次重新解析未解析素材 */}
+      {!isLoading && sources.length > 0 && (
+        <div className="flex justify-end">
+          <Button
+            variant="ghost"
+            size="sm"
+            className="text-xs text-muted-foreground gap-1"
+            onClick={() => {
+              if (confirm('將重新解析所有尚無文字的素材，確定？')) {
+                batchReprocessMutation.mutate({});
+              }
+            }}
+            disabled={batchReprocessMutation.isPending}
+          >
+            {batchReprocessMutation.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
+            批次重新解析未解析素材
+          </Button>
+        </div>
+      )}
 
       {isLoading ? (
         <div className="flex justify-center py-8"><Loader2 className="w-6 h-6 animate-spin" /></div>
@@ -817,8 +903,8 @@ function SourcesTab() {
                         {source.fileUrl.length > 80 ? source.fileUrl.substring(0, 80) + '...' : source.fileUrl}
                       </a>
                     ) : null}
-                    {source.hasExtractedText && (
-                      <span className="block text-green-600">✓ 已提取 {(source.extractedTextLength ?? 0).toLocaleString()} 字</span>
+                    {source.status === 'ready' && (
+                      <span className="block text-green-600">✓ 可作為出題來源</span>
                     )}
                   </div>
                 </div>
@@ -828,8 +914,8 @@ function SourcesTab() {
                       <RefreshCw className="w-4 h-4" />
                     </Button>
                   )}
-                  {/* 一鍵出題按鈕：只有已解析有文字的素材才顯示 */}
-                  {source.hasExtractedText && (
+                  {/* 一鍵出題按鈕：只有 ready 狀態的素材才顯示 */}
+                  {source.status === 'ready' && (
                     <Button
                       variant="outline"
                       size="sm"
@@ -1291,8 +1377,8 @@ function SourcesTab() {
               <div className="bg-muted/50 rounded-lg px-3 py-2 text-sm">
                 <span className="text-muted-foreground">素材：</span>
                 <span className="font-medium">{quickGenSource.title}</span>
-                {quickGenSource.hasExtractedText && (
-                  <span className="text-green-600 ml-2 text-xs">✓ {(quickGenSource.extractedTextLength ?? 0).toLocaleString()} 字</span>
+                {quickGenSource.status === 'ready' && (
+                  <span className="text-green-600 ml-2 text-xs">✓ 已解析</span>
                 )}
               </div>
 
@@ -1418,6 +1504,98 @@ function SourcesTab() {
             >
               {quickGenerateMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Brain className="w-4 h-4" />}
               開始出題
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 批次一鍵出題 Dialog */}
+      <Dialog open={showBatchQuickGen} onOpenChange={setShowBatchQuickGen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Brain className="w-5 h-5 text-blue-600" />批次一鍵出題
+            </DialogTitle>
+            <DialogDescription>將為已選的 {selectedSourceIds.length} 筆素材各自建立一個題庫並出題</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 pt-1">
+            <div>
+              <Label className="text-sm font-medium">題型</Label>
+              <div className="flex gap-3 mt-1.5">
+                {(['multiple_choice', 'essay'] as const).map(t => (
+                  <label key={t} className="flex items-center gap-1.5 cursor-pointer">
+                    <Checkbox
+                      checked={batchQuickGenForm.questionTypes.includes(t)}
+                      onCheckedChange={(checked) => {
+                        setBatchQuickGenForm(f => ({
+                          ...f,
+                          questionTypes: checked
+                            ? [...f.questionTypes, t]
+                            : f.questionTypes.filter(x => x !== t)
+                        }));
+                      }}
+                    />
+                    <span className="text-sm">{t === 'multiple_choice' ? '選擇題' : '申論題'}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+            {batchQuickGenForm.questionTypes.includes('multiple_choice') && (
+              <div>
+                <Label className="text-sm font-medium">選擇題題數</Label>
+                <div className="flex gap-2 mt-1.5 flex-wrap">
+                  {[10, 20, 30, 50].map(n => (
+                    <Button key={n} variant={batchQuickGenForm.questionCount === n ? 'default' : 'outline'} size="sm" className="text-xs h-7" onClick={() => setBatchQuickGenForm(f => ({ ...f, questionCount: n }))}>{n} 題</Button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {batchQuickGenForm.questionTypes.includes('essay') && (
+              <div>
+                <Label className="text-sm font-medium">申論題題數</Label>
+                <div className="flex gap-2 mt-1.5 flex-wrap">
+                  {[3, 5, 8, 10].map(n => (
+                    <Button key={n} variant={batchQuickGenForm.essayCount === n ? 'default' : 'outline'} size="sm" className="text-xs h-7" onClick={() => setBatchQuickGenForm(f => ({ ...f, essayCount: n }))}>{n} 題</Button>
+                  ))}
+                </div>
+              </div>
+            )}
+            <div>
+              <Label className="text-sm font-medium">難度</Label>
+              <div className="flex gap-2 mt-1.5 flex-wrap">
+                {([['easy', '簡單'], ['medium', '中等'], ['hard', '困難'], ['mixed', '混合']] as const).map(([v, label]) => (
+                  <Button key={v} variant={batchQuickGenForm.difficulty === v ? 'default' : 'outline'} size="sm" className="text-xs h-7" onClick={() => setBatchQuickGenForm(f => ({ ...f, difficulty: v }))}>{label}</Button>
+                ))}
+              </div>
+            </div>
+            <div>
+              <Label className="text-sm font-medium">解鎖點數（0 = 免費）</Label>
+              <div className="flex gap-2 mt-1.5 flex-wrap">
+                {[0, 1, 2, 5].map(n => (
+                  <Button key={n} variant={batchQuickGenForm.pointCost === n ? 'default' : 'outline'} size="sm" className="text-xs h-7" onClick={() => setBatchQuickGenForm(f => ({ ...f, pointCost: n }))}>{n === 0 ? '免費' : `${n} 點`}</Button>
+                ))}
+              </div>
+            </div>
+          </div>
+          <DialogFooter className="pt-2">
+            <Button variant="outline" onClick={() => setShowBatchQuickGen(false)}>取消</Button>
+            <Button
+              onClick={() => {
+                if (batchQuickGenForm.questionTypes.length === 0) { toast.error('請至少選擇一種題型'); return; }
+                batchQuickGenerateMutation.mutate({
+                  sourceIds: selectedSourceIds,
+                  questionCount: batchQuickGenForm.questionCount,
+                  essayCount: batchQuickGenForm.essayCount,
+                  difficulty: batchQuickGenForm.difficulty,
+                  questionTypes: batchQuickGenForm.questionTypes,
+                  pointCost: batchQuickGenForm.pointCost,
+                });
+              }}
+              disabled={batchQuickGenerateMutation.isPending}
+              className="gap-1"
+            >
+              {batchQuickGenerateMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Brain className="w-4 h-4" />}
+              開始批次出題
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -2926,6 +3104,11 @@ export default function AdminAiQuestionBank() {
     setActiveTab('exams');
   };
 
+  const handleNavigateToExams = (examId?: number) => {
+    if (examId) setNewExamId(examId);
+    setActiveTab('exams');
+  };
+
   return (
     <div className="min-h-screen bg-background">
       <AdminNavbar />
@@ -2949,7 +3132,7 @@ export default function AdminAiQuestionBank() {
               <BookOpen className="w-4 h-4 mr-2" />題庫管理
             </TabsTrigger>
           </TabsList>
-          <TabsContent value="sources"><SourcesTab /></TabsContent>
+          <TabsContent value="sources"><SourcesTab onNavigateToExams={handleNavigateToExams} /></TabsContent>
           <TabsContent value="create"><CreateExamTab onCreated={handleExamCreated} /></TabsContent>
           <TabsContent value="exams"><ExamsTab highlightId={newExamId} /></TabsContent>
         </Tabs>

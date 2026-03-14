@@ -14,7 +14,7 @@ import {
   subjectCategories,
   realExamQuestions,
 } from "../../drizzle/schema";
-import { eq, and, desc, asc, inArray, sql, like, or, gt, isNull, notInArray } from "drizzle-orm";
+import { eq, and, desc, asc, inArray, sql, like, or, gt, isNull, isNotNull, notInArray } from "drizzle-orm";
 import { invokeLLM } from "../_core/llm";
 import { storagePut } from "../storage";
 import { execFile } from "child_process";
@@ -500,6 +500,88 @@ export const aiSourcesRouter = router({
       return { success: true };
     }),
 
+  // 批次重新解析（未解析的素材）
+  batchReprocess: adminProcedure
+    .input(z.object({ ids: z.array(z.number()).optional() })) // 空 = 全部未解析
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      let sources;
+      if (input.ids && input.ids.length > 0) {
+        sources = await db.select().from(aiQuestionSources)
+          .where(and(inArray(aiQuestionSources.id, input.ids), isNotNull(aiQuestionSources.fileUrl)));
+      } else {
+        // 未解析 = ready 且 extractedText 為空
+        sources = await db.select().from(aiQuestionSources)
+          .where(and(
+            eq(aiQuestionSources.status, 'ready'),
+            or(isNull(aiQuestionSources.extractedText), eq(aiQuestionSources.extractedText, '')),
+            isNotNull(aiQuestionSources.fileUrl)
+          ));
+      }
+      let started = 0;
+      for (const source of sources) {
+        await db.update(aiQuestionSources).set({ status: 'processing', errorMessage: null })
+          .where(eq(aiQuestionSources.id, source.id));
+        processSourceAsync(source.id, source.fileUrl!, source.fileType).catch(console.error);
+        started++;
+      }
+      return { success: true, started };
+    }),
+
+  // 批次一鍵出題（多選素材）
+  batchQuickGenerate: adminProcedure
+    .input(z.object({
+      sourceIds: z.array(z.number()),
+      questionCount: z.number().min(1).max(100).default(20),
+      essayCount: z.number().min(0).max(20).default(0),
+      difficulty: z.enum(['easy', 'medium', 'hard', 'mixed']).default('mixed'),
+      questionTypes: z.array(z.enum(['multiple_choice', 'essay'])).default(['multiple_choice']),
+      pointCost: z.number().min(0).default(0),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      const sources = await db.select().from(aiQuestionSources)
+        .where(and(inArray(aiQuestionSources.id, input.sourceIds), eq(aiQuestionSources.status, 'ready')));
+      if (sources.length === 0) throw new TRPCError({ code: 'BAD_REQUEST', message: '沒有就緒的素材可以出題' });
+      const created: number[] = [];
+      const hasMultipleChoice = input.questionTypes.includes('multiple_choice');
+      const hasEssay = input.questionTypes.includes('essay');
+      for (const source of sources) {
+        const result = await db.insert(aiGeneratedExams).values({
+          title: source.title,
+          description: `一鍵從「${source.title}」生成`,
+          category: source.category || null,
+          customCategory: null,
+          sourceIds: [source.id],
+          sourceTypes: [source.sourceType],
+          selectedChapters: null,
+          questionTypes: input.questionTypes,
+          totalQuestions: 0,
+          difficulty: input.difficulty,
+          pointCost: input.pointCost,
+          essayPointCost: 0,
+          examGroup: source.examGroup || 'all',
+          essayIsPublic: 0,
+          status: 'generating',
+          isPublic: 0,
+          generationPrompt: null,
+          createdBy: ctx.user.id,
+        });
+        const examId = (result[0] as any).insertId;
+        generateQuestionsAsync(
+          examId,
+          [source.id],
+          hasMultipleChoice ? input.questionCount : 0,
+          input.difficulty,
+          hasEssay ? input.essayCount : 0
+        ).catch(console.error);
+        created.push(examId);
+      }
+      return { success: true, created: created.length, total: input.sourceIds.length };
+    }),
+
   // 一鍵從素材建立題庫並出題
   quickGenerate: adminProcedure
     .input(z.object({
@@ -517,7 +599,7 @@ export const aiSourcesRouter = router({
       const [source] = await db.select().from(aiQuestionSources)
         .where(eq(aiQuestionSources.id, input.sourceId)).limit(1);
       if (!source) throw new TRPCError({ code: 'NOT_FOUND', message: '素材不存在' });
-      if (!source.extractedText) throw new TRPCError({ code: 'BAD_REQUEST', message: '素材尚未解析，請先點「解析」按鈕' });
+      if (source.status !== 'ready') throw new TRPCError({ code: 'BAD_REQUEST', message: '素材尚未就緒，請先等待解析完成' });
       // 自動使用素材標題作為題庫名稱
       const examTitle = source.title;
       // 建立題庫記錄
