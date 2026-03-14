@@ -1585,10 +1585,10 @@ function SourcesTab() {
             )}
             <div>
               <Label className="text-sm">考試類別（選填）</Label>
-              <Select value={syncExamGroup} onValueChange={setSyncExamGroup}>
+              <Select value={syncExamGroup || 'all'} onValueChange={v => setSyncExamGroup(v === 'all' ? '' : v)}>
                 <SelectTrigger className="mt-1"><SelectValue placeholder="全部考試類別" /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="">全部考試類別</SelectItem>
+                  <SelectItem value="all">全部考試類別</SelectItem>
                   <SelectItem value="3">高普考試</SelectItem>
                   <SelectItem value="4">其他特考</SelectItem>
                   <SelectItem value="5">初等考試</SelectItem>
