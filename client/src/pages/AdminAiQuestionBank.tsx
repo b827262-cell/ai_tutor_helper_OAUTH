@@ -146,7 +146,7 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
         if (status === 'completed' || status === 'failed' || status === 'cancelled') {
           setSyncJobId(null);
           utils.aiSources.list.invalidate();
-          if (status === 'completed') toast.success(`同步完成！新導入 ${(query?.state?.data as any)?.imported_count ?? 0} 筆，跳過 ${(query?.state?.data as any)?.skipped_count ?? 0} 筆重複`);
+          if (status === 'completed') toast.success(`同步完成！新導入 ${(query?.state?.data as any)?.new_imported ?? 0} 筆，跳過 ${(query?.state?.data as any)?.skipped ?? 0} 筆重複`);
           else if (status === 'failed') toast.error(`同步失敗：${(query?.state?.data as any)?.error_message}`);
           // cancelled 已由 cancelSyncMutation.onSuccess 處理
           return false;
@@ -859,9 +859,9 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
               ? (() => {
                   const d = activeSyncData as any;
                   if (!d || !d.total_pages) return '同步中，正在取得總頁數...';
-                  return `同步中：已爬取 ${d.current_page} / ${d.total_pages} 頁，新導入 ${d.imported_count ?? d.new_imported ?? 0} 筆，跳過 ${d.skipped_count ?? d.skipped ?? 0} 筆`;
+                  return `同步中：已爬取 ${d.current_page} / ${d.total_pages} 頁，新導入 ${d.new_imported ?? 0} 筆，跳過 ${d.skipped ?? 0} 筆`;
                 })()
-              : `同步完成！新導入 ${(latestSync as any).imported_count ?? (latestSync as any).new_imported ?? 0} 筆，跳過 ${(latestSync as any).skipped_count ?? (latestSync as any).skipped ?? 0} 筆重複`
+              : `同步完成！新導入 ${(latestSync as any).new_imported ?? 0} 筆，跳過 ${(latestSync as any).skipped ?? 0} 筆重複`
             }
           </span>
           {isSyncing && (() => {
@@ -2170,7 +2170,7 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
             {latestSync && (latestSync as any).status === 'completed' && (
               <div className="p-3 bg-muted rounded-lg text-sm">
                 <p className="text-muted-foreground text-xs">上次同步結果</p>
-                <p className="font-medium mt-0.5">新導入 {(latestSync as any).imported_count ?? (latestSync as any).new_imported ?? 0} 筆，跳過 {(latestSync as any).skipped_count ?? (latestSync as any).skipped ?? 0} 筆重複</p>
+                <p className="font-medium mt-0.5">新導入 {(latestSync as any).new_imported ?? 0} 筆，跳過 {(latestSync as any).skipped ?? 0} 筆重複</p>
                 <p className="text-xs text-muted-foreground mt-0.5">{(latestSync as any).completed_at ? new Date((latestSync as any).completed_at).toLocaleString('zh-TW') : ''}</p>
               </div>
             )}

@@ -759,7 +759,7 @@ export const aiSourcesRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'DB not available' });
       const [result] = await db.execute(
-        sql`INSERT INTO goldensun_sync_jobs (exam_group, filter_year, filter_type, status, current_page, total_pages, total_items, imported_count, skipped_count)
+        sql`INSERT INTO goldensun_sync_jobs (exam_group, filter_year, filter_type, status, current_page, total_pages, total_found, new_imported, skipped)
             VALUES (${input.examGroup || null}, ${input.filterYear || null}, ${input.filterType || null}, 'pending', 0, 0, 0, 0, 0)`
       ) as any;
       const jobId = result.insertId;
@@ -818,7 +818,7 @@ async function runSyncJobAsync(
   const db = await getDb();
   if (!db) return;
   try {
-    await db.execute(sql`UPDATE goldensun_sync_jobs SET status='running', started_at=NOW() WHERE id=${jobId}`);
+    await db.execute(sql`UPDATE goldensun_sync_jobs SET status='running', started_at=NOW(), updated_at=NOW() WHERE id=${jobId}`);
     let baseUrl = 'https://goldensun.get.com.tw/exam/List.aspx';
     const params: string[] = [];
     if (examGroup) params.push(`iDG=${examGroup}`);
@@ -838,7 +838,7 @@ async function runSyncJobAsync(
     const totalItemsMatch = firstHtml.match(/全部\s*([\d,]+)\s*筆/);
     const totalPages = totalPagesMatch ? parseInt(totalPagesMatch[1]) : 1;
     const totalFound = totalItemsMatch ? parseInt(totalItemsMatch[1].replace(/,/g, '')) : 0;
-    await db.execute(sql`UPDATE goldensun_sync_jobs SET total_pages=${totalPages}, total_items=${totalFound} WHERE id=${jobId}`);
+    await db.execute(sql`UPDATE goldensun_sync_jobs SET total_pages=${totalPages}, total_found=${totalFound}, updated_at=NOW() WHERE id=${jobId}`);
     let newImported = 0;
     let skipped = 0;
     for (let page = 1; page <= totalPages; page++) {
@@ -890,12 +890,12 @@ async function runSyncJobAsync(
         );
         newImported++;
       }
-      await db.execute(sql`UPDATE goldensun_sync_jobs SET current_page=${page}, imported_count=${newImported}, skipped_count=${skipped} WHERE id=${jobId}`);
+      await db.execute(sql`UPDATE goldensun_sync_jobs SET current_page=${page}, new_imported=${newImported}, skipped=${skipped}, updated_at=NOW() WHERE id=${jobId}`);
       if (page < totalPages) await new Promise(r => setTimeout(r, 300));
     }
-    await db.execute(sql`UPDATE goldensun_sync_jobs SET status='completed', completed_at=NOW() WHERE id=${jobId}`);
+    await db.execute(sql`UPDATE goldensun_sync_jobs SET status='completed', completed_at=NOW(), updated_at=NOW() WHERE id=${jobId}`);
   } catch (error: any) {
-    await db.execute(sql`UPDATE goldensun_sync_jobs SET status='failed', error_message=${(error.message || '未知錯誤').substring(0, 500)} WHERE id=${jobId}`);
+    await db.execute(sql`UPDATE goldensun_sync_jobs SET status='failed', error_message=${(error.message || '未知錯誤').substring(0, 500)}, updated_at=NOW() WHERE id=${jobId}`);
   }
 }
 

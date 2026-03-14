@@ -1,0 +1,55 @@
+{
+  "query": "SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_NAME = 'goldensun_sync_jobs' ORDER BY ORDINAL_POSITION",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_NAME = 'goldensun_sync_jobs' ORDER BY ORDINAL_POSITION",
+  "rows": [
+    {
+      "COLUMN_NAME": "id"
+    },
+    {
+      "COLUMN_NAME": "exam_group"
+    },
+    {
+      "COLUMN_NAME": "filter_year"
+    },
+    {
+      "COLUMN_NAME": "filter_type"
+    },
+    {
+      "COLUMN_NAME": "status"
+    },
+    {
+      "COLUMN_NAME": "total_pages"
+    },
+    {
+      "COLUMN_NAME": "current_page"
+    },
+    {
+      "COLUMN_NAME": "total_found"
+    },
+    {
+      "COLUMN_NAME": "new_imported"
+    },
+    {
+      "COLUMN_NAME": "skipped"
+    },
+    {
+      "COLUMN_NAME": "error_message"
+    },
+    {
+      "COLUMN_NAME": "started_at"
+    },
+    {
+      "COLUMN_NAME": "completed_at"
+    },
+    {
+      "COLUMN_NAME": "created_at"
+    },
+    {
+      "COLUMN_NAME": "updated_at"
+    }
+  ],
+  "messages": [],
+  "stdout": "COLUMN_NAME\nid\nexam_group\nfilter_year\nfilter_type\nstatus\ntotal_pages\ncurrent_page\ntotal_found\nnew_imported\nskipped\nerror_message\nstarted_at\ncompleted_at\ncreated_at\nupdated_at\n",
+  "stderr": "",
+  "execution_time_ms": 1538
+}
