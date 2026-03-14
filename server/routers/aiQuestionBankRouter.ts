@@ -40,19 +40,46 @@ async function invokeLLMFast(params: {
   if (params.response_format) {
     payload.response_format = params.response_format;
   }
-  const response = await fetch(apiUrl, {
-    method: 'POST',
-    headers: {
-      'content-type': 'application/json',
-      authorization: `Bearer ${ENV.forgeApiKey}`,
-    },
-    body: JSON.stringify(payload),
-  });
-  if (!response.ok) {
-    const errorText = await response.text();
-    throw new Error(`LLM invoke failed: ${response.status} ${response.statusText} – ${errorText}`);
+  const maxRetries = 3;
+  let lastError: Error | null = null;
+  for (let attempt = 1; attempt <= maxRetries; attempt++) {
+    try {
+      console.log(`[invokeLLMFast] 嘗試第 ${attempt} 次，payload 大小: ${JSON.stringify(payload).length} bytes`);
+      const startTime = Date.now();
+      const response = await fetch(apiUrl, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          authorization: `Bearer ${ENV.forgeApiKey}`,
+        },
+        body: JSON.stringify(payload),
+      });
+      const elapsed = Date.now() - startTime;
+      console.log(`[invokeLLMFast] 第 ${attempt} 次回應: ${response.status} (${elapsed}ms)`);
+      if (response.ok) {
+        return response.json();
+      }
+      const errorText = await response.text();
+      console.error(`[invokeLLMFast] 第 ${attempt} 次失敗: ${response.status} ${response.statusText} – ${errorText.slice(0, 200)}`);
+      // 502/503/429 才重試，其他錯誤直接拋出
+      if (![502, 503, 429].includes(response.status)) {
+        throw new Error(`LLM invoke failed: ${response.status} ${response.statusText} – ${errorText}`);
+      }
+      lastError = new Error(`LLM invoke failed: ${response.status} ${response.statusText}`);
+      if (attempt < maxRetries) {
+        const waitMs = attempt * 3000; // 3秒、6秒遞增等待
+        console.log(`[invokeLLMFast] 等待 ${waitMs}ms 後重試...`);
+        await new Promise(resolve => setTimeout(resolve, waitMs));
+      }
+    } catch (err) {
+      lastError = err instanceof Error ? err : new Error(String(err));
+      console.error(`[invokeLLMFast] 第 ${attempt} 次 fetch 異常: ${lastError.message}`);
+      if (attempt < maxRetries) {
+        await new Promise(resolve => setTimeout(resolve, attempt * 3000));
+      }
+    }
   }
-  return response.json();
+  throw lastError ?? new Error('LLM invoke failed after retries');
 }
 
 // ==================== 素材管理（管理員） ====================
