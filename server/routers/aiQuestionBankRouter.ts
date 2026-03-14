@@ -503,7 +503,7 @@ export const aiSourcesRouter = router({
       filterType: z.string().optional(), // sFilterType
     }))
     .mutation(async ({ input }) => {
-      const db = getDb();
+      const db = await getDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'DB not available' });
       const now = Date.now();
       const [result] = await db.execute(
@@ -518,7 +518,7 @@ export const aiSourcesRouter = router({
   getSyncStatus: adminProcedure
     .input(z.object({ jobId: z.number() }))
     .query(async ({ input }) => {
-      const db = getDb();
+      const db = await getDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
       const [rows] = await db.execute(
         sql`SELECT * FROM goldensun_sync_jobs WHERE id = ${input.jobId} LIMIT 1`
@@ -529,7 +529,7 @@ export const aiSourcesRouter = router({
 
   getLatestSync: adminProcedure
     .query(async () => {
-      const db = getDb();
+      const db = await getDb();
       if (!db) return null;
       const [rows] = await db.execute(
         sql`SELECT * FROM goldensun_sync_jobs ORDER BY created_at DESC LIMIT 1`
@@ -552,7 +552,7 @@ async function runSyncJobAsync(
   filterYear?: string,
   filterType?: string
 ) {
-  const db = getDb();
+  const db = await getDb();
   if (!db) return;
   try {
     await db.execute(sql`UPDATE goldensun_sync_jobs SET status='running', started_at=${Date.now()}, updated_at=${Date.now()} WHERE id=${jobId}`);
