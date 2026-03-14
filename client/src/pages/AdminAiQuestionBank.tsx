@@ -784,10 +784,24 @@ function SourcesTab() {
                   {source.errorMessage && (
                     <p className="text-xs text-destructive mt-1">{source.errorMessage}</p>
                   )}
-                  <p className="text-xs text-muted-foreground mt-1">
-                    {source.fileName || source.fileUrl?.substring(0, 60)}
-                    {source.extractedText && ` · 已提取 ${source.extractedText.length} 字`}
-                  </p>
+                  <div className="text-xs text-muted-foreground mt-1 space-y-0.5">
+                    {source.fileName ? (
+                      <span>{source.fileName}</span>
+                    ) : source.fileUrl ? (
+                      <a
+                        href={source.fileUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-blue-500 hover:underline break-all"
+                        title={source.fileUrl}
+                      >
+                        {source.fileUrl.length > 80 ? source.fileUrl.substring(0, 80) + '...' : source.fileUrl}
+                      </a>
+                    ) : null}
+                    {source.extractedText && (
+                      <span className="block text-green-600">✓ 已提取 {source.extractedText.length.toLocaleString()} 字</span>
+                    )}
+                  </div>
                 </div>
                 <div className="flex items-center gap-2 flex-shrink-0">
                   {source.status === 'error' && (
