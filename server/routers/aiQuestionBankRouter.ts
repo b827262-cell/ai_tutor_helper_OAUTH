@@ -2135,10 +2135,11 @@ async function testGenerateQuestions(
   difficulty: string,
   questionTypes: string[]
 ): Promise<any[]> {
-  const MAX_TEXT_LENGTH = 12000;
+  // 縮短 prompt 長度，避免超過 Gateway timeout（60s）
+  const MAX_TEXT_LENGTH = 6000;
   let combinedText = `【${source.sourceType === 'lecture' ? '教材' : '考題'}：${source.title}】\n${source.extractedText || ''}`;
   if (combinedText.length > MAX_TEXT_LENGTH) {
-    combinedText = combinedText.substring(0, MAX_TEXT_LENGTH) + '\n...(內容已截斷)';
+    combinedText = combinedText.substring(0, MAX_TEXT_LENGTH) + '\n...(內容已截斷，以上為前段樣本)';
   }
   const difficultyMap: Record<string, string> = {
     easy: '簡單（基礎概念、直接記憶型）',
@@ -2251,7 +2252,8 @@ ${combinedText}
   const systemContent = hasExamSource
     ? '你是一位專業的考試命題老師。請先分析考古題中包含的題型組合，然後仿照原卷比例出新題。閱讀測驗型必須附引文；字形字音型要提供句子；成語型要提供情境；知識型直接考知識點。所有題目必須完全獨立。請嚴格按照 JSON 格式回傳結果。'
     : '你是一位專業的考試命題老師，能根據知識來源出高品質、完全獨立的選擇題。請嚴格按照 JSON 格式回傳結果。';
-  const response = await invokeLLM({
+  // 使用 Promise.race 加入 50 秒 timeout 保護
+  const llmPromise = invokeLLM({
     messages: [
       { role: 'system', content: systemContent },
       { role: 'user', content: prompt },
@@ -2260,7 +2262,7 @@ ${combinedText}
       type: 'json_schema',
       json_schema: {
         name: 'questions_output',
-        strict: true,
+        strict: false,
         schema: {
           type: 'object',
           properties: {
@@ -2291,6 +2293,10 @@ ${combinedText}
       },
     },
   });
+  const timeoutPromise = new Promise<never>((_, reject) =>
+    setTimeout(() => reject(new Error('AI 出題超時（50秒），請減少題數或稍後再試')), 50000)
+  );
+  const response = await Promise.race([llmPromise, timeoutPromise]);
   const content = response.choices?.[0]?.message?.content as string;
   let parsed: { questions: any[] };
   try {
@@ -2390,7 +2396,7 @@ async function generateQuestionsAsync(
       return;
     }
     // 組合素材文字（限制長度避免超過 token 限制）
-    const MAX_TEXT_LENGTH = 12000;
+    const MAX_TEXT_LENGTH = 8000;
     let combinedText = sources.map(s =>
       `【${s.sourceType === 'lecture' ? '教材' : '考題'}：${s.title}】\n${s.extractedText || ''}`
     ).join('\n\n---\n\n');
@@ -2534,7 +2540,7 @@ ${combinedText}${existingQuestionsText}
         type: 'json_schema',
         json_schema: {
           name: 'questions_output',
-          strict: true,
+          strict: false,
           schema: {
             type: 'object',
             properties: {
