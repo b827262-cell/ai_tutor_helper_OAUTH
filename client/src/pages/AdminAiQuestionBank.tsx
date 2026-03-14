@@ -1069,12 +1069,24 @@ function SourcesTab() {
                       {multiPageMode && (
                         <div className="flex items-center gap-2">
                           <span className="text-xs">第</span>
-                          <input type="number" min={1} max={scrapeInfo.totalPages} value={startPage}
-                            onChange={e => setStartPage(Math.max(1, parseInt(e.target.value) || 1))}
+                          <input type="number" min={1} max={scrapeInfo.totalPages} value={startPage === 0 ? '' : startPage}
+                            onChange={e => {
+                              const v = e.target.value;
+                              if (v === '' || v === '0') { setStartPage(0); return; }
+                              const n = parseInt(v);
+                              if (!isNaN(n)) setStartPage(Math.min(n, scrapeInfo.totalPages));
+                            }}
+                            onBlur={() => { if (!startPage || startPage < 1) setStartPage(1); }}
                             className="text-xs border rounded px-1 py-0.5 w-14 bg-background" />
                           <span className="text-xs">頁到第</span>
-                          <input type="number" min={startPage} max={Math.min(startPage + 49, scrapeInfo.totalPages)} value={endPage}
-                            onChange={e => setEndPage(Math.max(startPage, parseInt(e.target.value) || startPage))}
+                          <input type="number" min={1} max={scrapeInfo.totalPages} value={endPage === 0 ? '' : endPage}
+                            onChange={e => {
+                              const v = e.target.value;
+                              if (v === '' || v === '0') { setEndPage(0); return; }
+                              const n = parseInt(v);
+                              if (!isNaN(n)) setEndPage(Math.min(n, scrapeInfo.totalPages));
+                            }}
+                            onBlur={() => { if (endPage === 0 || endPage < startPage) setEndPage(startPage); }}
                             className="text-xs border rounded px-1 py-0.5 w-14 bg-background" />
                           <span className="text-xs">頁（共 {(endPage - startPage + 1) * 15} 筆）</span>
                           <Button size="sm" className="h-6 text-xs px-2" onClick={handleScrapeMultiPages} disabled={isScrapingPages}>
