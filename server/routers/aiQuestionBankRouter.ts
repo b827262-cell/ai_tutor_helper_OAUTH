@@ -795,6 +795,17 @@ export const aiSourcesRouter = router({
         exam_group: string | null; filter_year: string | null;
       };
     }),
+
+  cancelSync: adminProcedure
+    .input(z.object({ jobId: z.number() }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      await db.execute(
+        sql`UPDATE goldensun_sync_jobs SET status='cancelled' WHERE id=${input.jobId} AND status IN ('pending', 'running')`
+      );
+      return { success: true };
+    }),
 });
 
 // ==================== 背景同步任務 ====================
@@ -831,6 +842,11 @@ async function runSyncJobAsync(
     let newImported = 0;
     let skipped = 0;
     for (let page = 1; page <= totalPages; page++) {
+      // 每頁開始前檢查是否被取消
+      const [statusRows] = await db.execute(sql`SELECT status FROM goldensun_sync_jobs WHERE id=${jobId} LIMIT 1`) as any;
+      if (!statusRows || statusRows.length === 0 || statusRows[0].status === 'cancelled') {
+        return; // 已被取消，靜默退出
+      }
       const pageUrl = baseUrl + (baseUrl.includes('?') ? '&' : '?') + `iPageNo=${page}`;
       let html: string;
       if (page === 1) {

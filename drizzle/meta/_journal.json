@@ -288,6 +288,13 @@
       "when": 1773503554513,
       "tag": "0040_serious_ultragirl",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "5",
+      "when": 1773505599295,
+      "tag": "0041_daily_bloodstorm",
+      "breakpoints": true
     }
   ]
 }

@@ -124,6 +124,15 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
     onError: (e) => toast.error(e.message),
   });
 
+  const cancelSyncMutation = trpc.aiSources.cancelSync.useMutation({
+    onSuccess: () => {
+      setSyncJobId(null);
+      toast.success('同步已停止');
+      refetchLatestSync();
+    },
+    onError: (e) => toast.error('停止失敗：' + e.message),
+  });
+
   const { data: latestSync, refetch: refetchLatestSync } = trpc.aiSources.getLatestSync.useQuery(undefined, {
     refetchInterval: syncJobId ? 3000 : false,
   });
@@ -134,11 +143,12 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
       enabled: syncJobId !== null,
       refetchInterval: (query) => {
         const status = (query?.state?.data as any)?.status;
-        if (status === 'completed' || status === 'failed') {
+        if (status === 'completed' || status === 'failed' || status === 'cancelled') {
           setSyncJobId(null);
           utils.aiSources.list.invalidate();
-          if (status === 'completed') toast.success(`同步完成！新導入 ${(query?.state?.data as any)?.new_imported ?? 0} 筆，跳過 ${(query?.state?.data as any)?.skipped ?? 0} 筆重複`);
-          else toast.error(`同步失敗：${(query?.state?.data as any)?.error_message}`);
+          if (status === 'completed') toast.success(`同步完成！新導入 ${(query?.state?.data as any)?.imported_count ?? 0} 筆，跳過 ${(query?.state?.data as any)?.skipped_count ?? 0} 筆重複`);
+          else if (status === 'failed') toast.error(`同步失敗：${(query?.state?.data as any)?.error_message}`);
+          // cancelled 已由 cancelSyncMutation.onSuccess 處理
           return false;
         }
         return status === 'running' || status === 'pending' ? 3000 : false;
@@ -844,7 +854,7 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
           {isSyncing
             ? <Loader2 className="w-4 h-4 animate-spin text-blue-600 shrink-0" />
             : <CheckCircle2 className="w-4 h-4 text-green-600 shrink-0" />}
-          <span className="text-blue-800 font-medium">
+          <span className="text-blue-800 font-medium flex-1">
             {isSyncing
               ? (() => {
                   const d = activeSyncData as any;
@@ -854,6 +864,17 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
               : `同步完成！新導入 ${(latestSync as any).imported_count ?? (latestSync as any).new_imported ?? 0} 筆，跳過 ${(latestSync as any).skipped_count ?? (latestSync as any).skipped ?? 0} 筆重複`
             }
           </span>
+          {isSyncing && syncJobId && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-6 px-2 text-xs border-red-300 text-red-600 hover:bg-red-50 shrink-0"
+              onClick={() => cancelSyncMutation.mutate({ jobId: syncJobId })}
+              disabled={cancelSyncMutation.isPending}
+            >
+              {cancelSyncMutation.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : '停止同步'}
+            </Button>
+          )}
         </div>
       )}
 

@@ -2289,7 +2289,7 @@ export const goldensunSyncJobs = mysqlTable("goldensun_sync_jobs", {
   examGroup: varchar("exam_group", { length: 20 }),
   filterYear: varchar("filter_year", { length: 10 }),
   filterType: varchar("filter_type", { length: 20 }),
-  status: mysqlEnum("status", ['pending', 'running', 'completed', 'failed']).default('pending').notNull(),
+  status: mysqlEnum("status", ['pending', 'running', 'completed', 'failed', 'cancelled']).default('pending').notNull(),
   totalPages: int("total_pages").default(0).notNull(),
   currentPage: int("current_page").default(0).notNull(),
   totalItems: int("total_items").default(0).notNull(),
