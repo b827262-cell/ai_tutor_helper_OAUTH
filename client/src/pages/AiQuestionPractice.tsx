@@ -54,7 +54,7 @@ function TypeSelectPage({
             <Brain className="w-5 h-5 text-primary" />
             智能題庫練習
           </h2>
-          <p className="text-sm text-muted-foreground mt-0.5">智能出題、真實考古題，選擇題型開始練習</p>
+          <p className="text-sm text-muted-foreground mt-0.5">智能出題，選擇題型開始練習</p>
         </div>
         <Button variant="outline" size="sm" onClick={onHistory}>
           <History className="w-4 h-4 mr-2" />練習記錄
@@ -79,25 +79,10 @@ function TypeSelectPage({
           </CardContent>
         </Card>
 
-        {/* 真實考古題庫 */}
-        <Card
-          className="cursor-pointer hover:shadow-lg transition-all hover:border-green-500/60 border-2 group"
-          onClick={onSelectRealExam}
-        >
-          <CardContent className="flex flex-col items-center justify-center py-10 gap-4">
-            <div className="w-14 h-14 rounded-full bg-green-100 flex items-center justify-center group-hover:bg-green-200 transition-colors">
-              <GraduationCap className="w-7 h-7 text-green-600" />
-            </div>
-            <div className="text-center">
-              <h3 className="text-lg font-bold text-green-700">真實考古題庫</h3>
-              <p className="text-xs text-muted-foreground mt-1">原題練習，自動判斷選擇/申論</p>
-            </div>
-            <Badge className="bg-green-600 text-white">點擊進入</Badge>
-          </CardContent>
-        </Card>
+        {/* 真實考古題庫 - 隱藏，作為 AI 出題來源使用 */}
 
         {/* 智能申論題庫 */}
-        {essayEnabled ? (
+        {essayEnabled && (
           <Card
             className="cursor-pointer hover:shadow-lg transition-all hover:border-orange-400/60 border-2 group"
             onClick={onSelectEssay}
@@ -111,19 +96,6 @@ function TypeSelectPage({
                 <p className="text-xs text-muted-foreground mt-1">開放式作答，AI 即時批改評分</p>
               </div>
               <Badge className="bg-orange-500 text-white">點擊進入</Badge>
-            </CardContent>
-          </Card>
-        ) : (
-          <Card className="border-2 border-dashed opacity-50">
-            <CardContent className="flex flex-col items-center justify-center py-10 gap-4">
-              <div className="w-14 h-14 rounded-full bg-muted flex items-center justify-center">
-                <PenLine className="w-7 h-7 text-muted-foreground" />
-              </div>
-              <div className="text-center">
-                <h3 className="text-lg font-bold text-muted-foreground">智能申論題庫</h3>
-                <p className="text-xs text-muted-foreground mt-1">功能尚未開放</p>
-              </div>
-              <Badge variant="outline">尚未開放</Badge>
             </CardContent>
           </Card>
         )}

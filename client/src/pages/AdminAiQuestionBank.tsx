@@ -720,63 +720,7 @@ function SourcesTab() {
         </div>
       )}
 
-      {/* 提取進度提示列 */}
-      {extractingSourceIds.length > 0 && (
-        <div className="flex items-center gap-2 p-2.5 bg-amber-50 border border-amber-200 rounded-lg text-sm">
-          <Loader2 className="w-4 h-4 animate-spin text-amber-600 shrink-0" />
-          <span className="text-amber-800 font-medium">
-            {extractBatchProgress
-              ? `批次提取中：已完成 ${extractBatchProgress.completed} / ${extractBatchProgress.total} 筆`
-              : `正在提取 ${extractingSourceIds.length} 筆素材的題目`
-            }
-          </span>
-          <span className="text-amber-600 text-xs">（自動監控中，完成後會自動更新）</span>
-        </div>
-      )}
-
-      {/* 批次操作工具列 */}
-      {selectedSourceIds.length > 0 && (
-        <div className="flex items-center gap-3 p-3 bg-green-50 border border-green-200 rounded-lg">
-          <span className="text-sm font-medium text-green-800">已選 {selectedSourceIds.length} 筆考古題素材</span>
-          <Button
-            size="sm"
-            className="bg-green-600 hover:bg-green-700 text-white"
-            onClick={() => batchExtractMutation.mutate({ sourceIds: selectedSourceIds })}
-            disabled={batchExtractMutation.isPending}
-          >
-            {batchExtractMutation.isPending
-              ? <><Loader2 className="w-3 h-3 animate-spin mr-1" />提取中...</>
-              : <><GraduationCap className="w-3 h-3 mr-1" />批次提取題目</>}
-          </Button>
-          <Button size="sm" variant="outline" onClick={selectAllExamReady}>全選當前頁</Button>
-          <Button
-            size="sm"
-            variant="outline"
-            className="text-green-700 border-green-400"
-            onClick={() => batchTogglePublishMutation.mutate({ sourceIds: selectedSourceIds, isPublished: true })}
-            disabled={batchTogglePublishMutation.isPending}
-          >
-            <Globe className="w-3 h-3 mr-1" />批次公開
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            className="text-gray-600"
-            onClick={() => batchTogglePublishMutation.mutate({ sourceIds: selectedSourceIds, isPublished: false })}
-            disabled={batchTogglePublishMutation.isPending}
-          >
-            <Lock className="w-3 h-3 mr-1" />批次關閉
-          </Button>
-          <Button size="sm" variant="ghost" onClick={clearSelection}>取消選取</Button>
-        </div>
-      )}
-      {selectedSourceIds.length === 0 && sources.some((s: any) => s.sourceType === 'exam' && s.status === 'ready') && (
-        <div className="flex items-center gap-2">
-          <Button size="sm" variant="outline" className="text-xs" onClick={selectAllExamReady}>
-            <GraduationCap className="w-3 h-3 mr-1" />全選當前頁考古題素材
-          </Button>
-        </div>
-      )}
+      {/* 考古題素材作為 AI 出題來源，不需要批次提取操作 */}
 
       {isLoading ? (
         <div className="flex justify-center py-8"><Loader2 className="w-6 h-6 animate-spin" /></div>
@@ -820,26 +764,9 @@ function SourcesTab() {
                     {source.year && <Badge variant="outline" className="border-orange-300 text-orange-700 bg-orange-50">{source.year}</Badge>}
                     {source.examGroup && <Badge variant="outline" className="border-blue-300 text-blue-700 bg-blue-50">{source.examGroup}</Badge>}
                     {source.teacherName && <Badge variant="outline" className="border-purple-300 text-purple-700 bg-purple-50">👤 {source.teacherName}</Badge>}
-                    {/* 提取狀態標籤（只對考古題素材顯示） */}
-                    {source.sourceType === 'exam' && (
-                      extractingSourceIds.includes(source.id)
-                        ? <Badge className="bg-amber-100 text-amber-800 border-amber-300 hover:bg-amber-100 flex items-center gap-1">
-                            <Loader2 className="w-2.5 h-2.5 animate-spin" />提取中...
-                          </Badge>
-                        : failedSourceIds.includes(source.id)
-                          ? <span className="flex items-center gap-1">
-                              <Badge className="bg-red-100 text-red-800 border-red-300 hover:bg-red-100 flex items-center gap-1">
-                                ⚠ 提取逾時
-                              </Badge>
-                              <button
-                                type="button"
-                                className="text-xs text-red-600 underline hover:text-red-800"
-                                onClick={() => extractQuestionsMutation.mutate({ sourceId: source.id })}
-                              >重試</button>
-                            </span>
-                          : source.extractedQuestionsCount > 0
-                            ? <Badge className="bg-green-100 text-green-800 border-green-300 hover:bg-green-100">✓ 已提取 {source.extractedQuestionsCount} 題</Badge>
-                            : <Badge variant="outline" className="border-gray-300 text-gray-500">未提取</Badge>
+                    {/* 考古題素材標籤 - 作為 AI 出題來源 */}
+                    {source.sourceType === 'exam' && source.status === 'ready' && (
+                      <Badge variant="outline" className="border-green-300 text-green-700 bg-green-50">✓ 可作為出題來源</Badge>
                     )}
                   </div>
                   {/* 解析進度動畫 */}
@@ -868,45 +795,7 @@ function SourcesTab() {
                       <RefreshCw className="w-4 h-4" />
                     </Button>
                   )}
-                  {source.sourceType === 'exam' && source.status === 'ready' && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="text-xs text-green-700 border-green-300 hover:bg-green-50"
-                      onClick={() => extractQuestionsMutation.mutate({ sourceId: source.id })}
-                      disabled={extractQuestionsMutation.isPending}
-                    >
-                      {extractQuestionsMutation.isPending ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : <GraduationCap className="w-3 h-3 mr-1" />}
-                      提取題目
-                    </Button>
-                  )}
-                  {source.sourceType === 'exam' && (source.extractedQuestionsCount ?? 0) > 0 && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="text-xs text-blue-700 border-blue-300 hover:bg-blue-50"
-                      onClick={() => setLocation(`/admin/source-editor/${source.id}`)}
-                    >
-                      <Eye className="w-3 h-3 mr-1" />
-                      校對題目
-                    </Button>
-                  )}
-                  {source.sourceType === 'exam' && (source.extractedQuestionsCount ?? 0) > 0 && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className={`text-xs ${
-                        source.isPublished
-                          ? 'text-green-700 border-green-400 bg-green-50 hover:bg-green-100'
-                          : 'text-gray-600 border-gray-300 hover:bg-gray-50'
-                      }`}
-                      onClick={() => togglePublishMutation.mutate({ sourceId: source.id, isPublished: !source.isPublished })}
-                      disabled={togglePublishMutation.isPending}
-                    >
-                      {source.isPublished ? <Globe className="w-3 h-3 mr-1" /> : <Lock className="w-3 h-3 mr-1" />}
-                      {source.isPublished ? '公開' : '未公開'}
-                    </Button>
-                  )}
+                  {/* 考古題素材作為 AI 出題來源，不需要題目提取和校對操作 */}
                   <Button variant="ghost" size="sm" onClick={() => setDeleteId(source.id)}>
                     <Trash2 className="w-4 h-4 text-destructive" />
                   </Button>
