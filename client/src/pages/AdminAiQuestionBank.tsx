@@ -332,6 +332,9 @@ function SourcesTab() {
     onError: (e) => toast.error(e.message),
   });
 
+  // 追蹤正在提取中的素材 ID（用於 polling）——必須在 useQuery 之前宣告
+  const [extractingSourceIds, setExtractingSourceIds] = useState<number[]>([]);
+
   const queryInput = {
     search: searchText || undefined,
     sourceType: filterSourceType !== 'all' ? filterSourceType as 'lecture' | 'exam' : undefined,
@@ -383,9 +386,6 @@ function SourcesTab() {
     onSuccess: () => { toast.success('已重新解析'); utils.aiSources.list.invalidate(); },
     onError: (e) => toast.error(e.message),
   });
-
-  // 追蹤正在提取中的素材 ID（用於 polling）
-  const [extractingSourceIds, setExtractingSourceIds] = useState<number[]>([]);
 
   const extractQuestionsMutation = trpc.realExamAdmin.extractQuestions.useMutation({
     onSuccess: (_, variables) => {
