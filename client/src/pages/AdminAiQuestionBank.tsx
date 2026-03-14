@@ -332,8 +332,14 @@ function SourcesTab() {
     onError: (e) => toast.error(e.message),
   });
 
-  // 追蹤正在提取中的素材 ID（用於 polling）——必須在 useQuery 之前宣告
-  const [extractingSourceIds, setExtractingSourceIds] = useState<number[]>([]);
+  // 追蹤正在提取中的素材 ID 與開始時間（用於 polling 和逾時偵測）——必須在 useQuery 之前宣告
+  // Map<sourceId, startTimestamp>
+  const [extractingMap, setExtractingMap] = useState<Map<number, number>>(new Map());
+  const extractingSourceIds = Array.from(extractingMap.keys());
+  // 追蹤批次提取進度：{ total: 總筆數, completed: 已完成筆數 }
+  const [extractBatchProgress, setExtractBatchProgress] = useState<{ total: number; completed: number } | null>(null);
+  // 逾時失敗的素材 ID（5分鐘未完成）
+  const [failedSourceIds, setFailedSourceIds] = useState<number[]>([]);
 
   const queryInput = {
     search: searchText || undefined,
@@ -358,24 +364,50 @@ function SourcesTab() {
   const totalCount = sourcesData?.total ?? 0;
   const totalPages = sourcesData?.totalPages ?? 1;
 
-  // 當 sources 更新時，檢查正在提取的素材是否已完成
-  // 若已有提取題數（extractedQuestionsCount > 0），則從 extractingSourceIds 移除
+  // 當 sources 更新時，檢查正在提取的素材是否已完成或逾時
   useEffect(() => {
-    if (extractingSourceIds.length === 0) return;
-    const stillExtracting = extractingSourceIds.filter(id => {
+    if (extractingMap.size === 0) return;
+    const now = Date.now();
+    const TIMEOUT_MS = 5 * 60 * 1000; // 5 分鐘逾時
+    const newMap = new Map(extractingMap);
+    const newFailed: number[] = [];
+    let completedCount = 0;
+
+    for (const [id, startTime] of extractingMap.entries()) {
       const source = sources.find((s: any) => s.id === id);
-      // 若找不到該素材（可能被刪除）或已有提取題數，視為完成
-      if (!source) return false;
-      return (source as any).extractedQuestionsCount === 0;
-    });
-    if (stillExtracting.length < extractingSourceIds.length) {
-      const completedCount = extractingSourceIds.length - stillExtracting.length;
+      if (!source) {
+        // 素材已被刪除，視為完成
+        newMap.delete(id);
+        completedCount++;
+      } else if ((source as any).extractedQuestionsCount > 0) {
+        // 已有提取題數，視為完成
+        newMap.delete(id);
+        completedCount++;
+      } else if (now - startTime > TIMEOUT_MS) {
+        // 超過 5 分鐘仍未完成，標記為失敗
+        newMap.delete(id);
+        newFailed.push(id);
+      }
+    }
+
+    if (newMap.size !== extractingMap.size || newFailed.length > 0) {
+      setExtractingMap(newMap);
+      if (newFailed.length > 0) {
+        setFailedSourceIds(prev => [...new Set([...prev, ...newFailed])]);
+        toast.error(`${newFailed.length} 筆素材提取逾時，請重試`);
+      }
       if (completedCount > 0) {
         toast.success(`${completedCount} 筆素材題目提取完成！`);
+        // 更新批次進度
+        setExtractBatchProgress(prev => {
+          if (!prev) return null;
+          const newCompleted = prev.completed + completedCount;
+          if (newCompleted >= prev.total) return null; // 全部完成，清除進度
+          return { ...prev, completed: newCompleted };
+        });
       }
-      setExtractingSourceIds(stillExtracting);
     }
-  }, [sources, extractingSourceIds]);
+  }, [sources, extractingMap]);
 
   const deleteMutation = trpc.aiSources.delete.useMutation({
     onSuccess: () => { toast.success('素材已刪除'); utils.aiSources.list.invalidate(); setDeleteId(null); },
@@ -390,8 +422,10 @@ function SourcesTab() {
   const extractQuestionsMutation = trpc.realExamAdmin.extractQuestions.useMutation({
     onSuccess: (_, variables) => {
       toast.success('已開始提取題目，自動監控進度中...');
-      // 記錄正在提取的素材 ID，啟動 polling
-      setExtractingSourceIds(prev => [...new Set([...prev, variables.sourceId])]);
+      const now = Date.now();
+      setExtractingMap(prev => new Map([...prev, [variables.sourceId, now]]));
+      // 清除該素材的失敗標記（若有）
+      setFailedSourceIds(prev => prev.filter(id => id !== variables.sourceId));
     },
     onError: (e) => toast.error(e.message),
   });
@@ -399,8 +433,16 @@ function SourcesTab() {
   const batchExtractMutation = trpc.realExamAdmin.batchExtractQuestions.useMutation({
     onSuccess: (res, variables) => {
       toast.success(res.message);
-      // 記錄正在提取的素材 ID，啟動 polling
-      setExtractingSourceIds(prev => [...new Set([...prev, ...variables.sourceIds])]);
+      const now = Date.now();
+      setExtractingMap(prev => {
+        const next = new Map(prev);
+        variables.sourceIds.forEach(id => next.set(id, now));
+        return next;
+      });
+      // 初始化批次進度
+      setExtractBatchProgress({ total: variables.sourceIds.length, completed: 0 });
+      // 清除這些素材的失敗標記（若有）
+      setFailedSourceIds(prev => prev.filter(id => !variables.sourceIds.includes(id)));
       setSelectedSourceIds([]);
     },
     onError: (e) => toast.error(e.message),
@@ -593,8 +635,13 @@ function SourcesTab() {
       {extractingSourceIds.length > 0 && (
         <div className="flex items-center gap-2 p-2.5 bg-amber-50 border border-amber-200 rounded-lg text-sm">
           <Loader2 className="w-4 h-4 animate-spin text-amber-600 shrink-0" />
-          <span className="text-amber-800 font-medium">正在提取 {extractingSourceIds.length} 筆素材的題目，自動監控中...</span>
-          <span className="text-amber-600 text-xs">（完成後會自動更新）</span>
+          <span className="text-amber-800 font-medium">
+            {extractBatchProgress
+              ? `批次提取中：已完成 ${extractBatchProgress.completed} / ${extractBatchProgress.total} 筆`
+              : `正在提取 ${extractingSourceIds.length} 筆素材的題目`
+            }
+          </span>
+          <span className="text-amber-600 text-xs">（自動監控中，完成後會自動更新）</span>
         </div>
       )}
 
@@ -672,9 +719,20 @@ function SourcesTab() {
                         ? <Badge className="bg-amber-100 text-amber-800 border-amber-300 hover:bg-amber-100 flex items-center gap-1">
                             <Loader2 className="w-2.5 h-2.5 animate-spin" />提取中...
                           </Badge>
-                        : source.extractedQuestionsCount > 0
-                          ? <Badge className="bg-green-100 text-green-800 border-green-300 hover:bg-green-100">✓ 已提取 {source.extractedQuestionsCount} 題</Badge>
-                          : <Badge variant="outline" className="border-gray-300 text-gray-500">未提取</Badge>
+                        : failedSourceIds.includes(source.id)
+                          ? <span className="flex items-center gap-1">
+                              <Badge className="bg-red-100 text-red-800 border-red-300 hover:bg-red-100 flex items-center gap-1">
+                                ⚠ 提取逾時
+                              </Badge>
+                              <button
+                                type="button"
+                                className="text-xs text-red-600 underline hover:text-red-800"
+                                onClick={() => extractQuestionsMutation.mutate({ sourceId: source.id })}
+                              >重試</button>
+                            </span>
+                          : source.extractedQuestionsCount > 0
+                            ? <Badge className="bg-green-100 text-green-800 border-green-300 hover:bg-green-100">✓ 已提取 {source.extractedQuestionsCount} 題</Badge>
+                            : <Badge variant="outline" className="border-gray-300 text-gray-500">未提取</Badge>
                     )}
                   </div>
                   {/* 解析進度動畫 */}
