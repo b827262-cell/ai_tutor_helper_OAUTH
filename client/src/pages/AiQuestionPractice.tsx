@@ -118,8 +118,13 @@ function ExamList({
   const [searchText, setSearchText] = useState('');
   const [difficultyFilter, setDifficultyFilter] = useState('');
   const [examGroupFilter, setExamGroupFilter] = useState('all');
+  const [freeOnly, setFreeOnly] = useState(false);
+
+  // 計算傳給後端的 examGroup 參數
+  const examGroupParam = examGroupFilter === 'all' ? undefined : examGroupFilter;
+
   const { data: exams = [], isLoading } = trpc.aiStudent.listPublished.useQuery(
-    { category: categoryFilter || undefined, examGroup: examGroupFilter !== 'all' ? examGroupFilter : undefined, search: searchText || undefined }
+    { category: categoryFilter || undefined, examGroup: examGroupParam, search: searchText || undefined, freeOnly: freeOnly || undefined }
   );
 
   // 只顯示選擇題題庫
@@ -134,7 +139,8 @@ function ExamList({
     const matchCategory = !categoryFilter || e.category === categoryFilter;
     const matchSearch = !searchText || e.title?.toLowerCase().includes(searchText.toLowerCase()) || e.description?.toLowerCase().includes(searchText.toLowerCase());
     const matchDifficulty = !difficultyFilter || e.difficulty === difficultyFilter;
-    return matchCategory && matchSearch && matchDifficulty;
+    const matchFree = !freeOnly || (e.pointCost === 0 || e.pointCost === null);
+    return matchCategory && matchSearch && matchDifficulty && matchFree;
   });
   const difficultyLabel = (d: string) => ({ easy: '簡單', medium: '中等', hard: '困難', mixed: '混合' }[d] || d);
   const difficultyColor = (d: string) => ({
@@ -196,7 +202,7 @@ function ExamList({
         </div>
       )}
 
-      {/* 難度篩選 */}
+      {/* 難度和免費篩選 */}
       <div className="flex gap-2 flex-wrap items-center">
         <span className="text-xs text-muted-foreground">難度：</span>
         {[{ value: '', label: '全部' }, { value: 'easy', label: '簡單' }, { value: 'medium', label: '中等' }, { value: 'hard', label: '困難' }, { value: 'mixed', label: '混合' }].map(opt => (
@@ -208,8 +214,15 @@ function ExamList({
             onClick={() => setDifficultyFilter(opt.value)}
           >{opt.label}</Button>
         ))}
-        {(searchText || categoryFilter || difficultyFilter || examGroupFilter !== 'all') && (
-          <Button variant="ghost" size="sm" className="text-xs h-7 text-muted-foreground" onClick={() => { setSearchText(''); setCategoryFilter(''); setDifficultyFilter(''); setExamGroupFilter('all'); }}>清除篩選</Button>
+        <span className="text-xs text-muted-foreground ml-2">| </span>
+        <Button
+          variant={freeOnly ? 'default' : 'outline'}
+          size="sm"
+          className="text-xs h-7"
+          onClick={() => setFreeOnly(v => !v)}
+        >🆓 免費</Button>
+        {(searchText || categoryFilter || difficultyFilter || examGroupFilter !== 'all' || freeOnly) && (
+          <Button variant="ghost" size="sm" className="text-xs h-7 text-muted-foreground" onClick={() => { setSearchText(''); setCategoryFilter(''); setDifficultyFilter(''); setExamGroupFilter('all'); setFreeOnly(false); }}>清除篩選</Button>
         )}
       </div>
 
@@ -248,13 +261,21 @@ function ExamList({
                 {exam.description && <CardDescription className="text-xs line-clamp-2">{exam.description}</CardDescription>}
               </CardHeader>
               <CardContent>
-                <div className="flex items-center gap-3 text-sm mb-3">
+                <div className="flex items-center gap-3 text-sm mb-3 flex-wrap">
                   <span className="flex items-center gap-1">
                     <BookOpen className="w-3.5 h-3.5 text-muted-foreground" />
                     {exam.questionCount ?? 0} 題
                   </span>
                   <span className={`font-medium ${difficultyColor(exam.difficulty)}`}>{difficultyLabel(exam.difficulty)}</span>
                   {exam.category && <Badge variant="outline" className="text-xs">{exam.category}</Badge>}
+                  {exam.examGroup && exam.examGroup !== 'all' && (
+                    <Badge variant="outline" className="text-xs bg-blue-50 text-blue-700 border-blue-200">
+                      {{'3': '高普考試', '4': '其他特考', '5': '初等考試', '6': '地方特考'}[exam.examGroup as string] || exam.examGroup}
+                    </Badge>
+                  )}
+                  {exam.examGroup === 'all' && (
+                    <Badge variant="outline" className="text-xs bg-purple-50 text-purple-700 border-purple-200">綜合</Badge>
+                  )}
                 </div>
                 <div className="flex gap-2">
                   {exam.practiceCount > 0 ? (
@@ -533,13 +554,21 @@ function EssayExamList({
                 {exam.description && <CardDescription className="text-xs line-clamp-2">{exam.description}</CardDescription>}
               </CardHeader>
               <CardContent>
-                <div className="flex items-center gap-3 text-sm mb-3">
+                <div className="flex items-center gap-3 text-sm mb-3 flex-wrap">
                   <span className="flex items-center gap-1">
                     <BookOpen className="w-3.5 h-3.5 text-muted-foreground" />
                     {exam.questionCount ?? 0} 題
                   </span>
                   <span className={`font-medium ${difficultyColor(exam.difficulty)}`}>{difficultyLabel(exam.difficulty)}</span>
                   {exam.category && <Badge variant="outline" className="text-xs">{exam.category}</Badge>}
+                  {exam.examGroup && exam.examGroup !== 'all' && (
+                    <Badge variant="outline" className="text-xs bg-blue-50 text-blue-700 border-blue-200">
+                      {{'3': '高普考試', '4': '其他特考', '5': '初等考試', '6': '地方特考'}[exam.examGroup as string] || exam.examGroup}
+                    </Badge>
+                  )}
+                  {exam.examGroup === 'all' && (
+                    <Badge variant="outline" className="text-xs bg-purple-50 text-purple-700 border-purple-200">綜合</Badge>
+                  )}
                 </div>
                 {exam.practiceCount > 0 ? (
                   <Button className="w-full bg-orange-500 hover:bg-orange-600 text-white" size="sm" onClick={() => onSelect(exam)}>

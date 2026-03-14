@@ -952,6 +952,7 @@ export const aiStudentRouter = router({
       examGroup: z.string().optional(), // 考試類別篩選
       search: z.string().optional(),
       difficulty: z.string().optional(),
+      freeOnly: z.boolean().optional(), // 免費題庫篩選
     }).optional())
     .query(async ({ ctx, input }) => {
       const db = await getDb();
@@ -968,6 +969,8 @@ export const aiStudentRouter = router({
           conditions.push(eq(aiGeneratedExams.examGroup, input.examGroup));
         }
       }
+      // 免費篩選：只顯示 pointCost=0 的題庫
+      if (input?.freeOnly) conditions.push(eq(aiGeneratedExams.pointCost, 0));
       if (input?.difficulty && input.difficulty !== 'all') conditions.push(eq(aiGeneratedExams.difficulty, input.difficulty as any));
       if (input?.search) {
         const keyword = `%${input.search}%`;

@@ -1,0 +1,66 @@
+{
+  "query": "SELECT id, title, exam_group, is_public, status FROM ai_generated_exams ORDER BY id;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, title, exam_group, is_public, status FROM ai_generated_exams ORDER BY id;",
+  "rows": [
+    {
+      "id": "1",
+      "title": "第一章 民法的基本觀念",
+      "exam_group": "all",
+      "is_public": "1",
+      "status": "published"
+    },
+    {
+      "id": "60001",
+      "title": "民法選申混（選擇題）",
+      "exam_group": "all",
+      "is_public": "0",
+      "status": "ready"
+    },
+    {
+      "id": "60002",
+      "title": "民法精選申論題",
+      "exam_group": "all",
+      "is_public": "1",
+      "status": "published"
+    },
+    {
+      "id": "90001",
+      "title": "管理學第一回精選題庫001",
+      "exam_group": "all",
+      "is_public": "1",
+      "status": "published"
+    },
+    {
+      "id": "120001",
+      "title": "管理學第一回精選題庫002",
+      "exam_group": "all",
+      "is_public": "1",
+      "status": "published"
+    },
+    {
+      "id": "120002",
+      "title": "114_特考三等-法務部調查局調查人員（財經實務組）_中級會計學_(變化題型)",
+      "exam_group": "6",
+      "is_public": "1",
+      "status": "published"
+    },
+    {
+      "id": "150001",
+      "title": "統計學概要",
+      "exam_group": "all",
+      "is_public": "1",
+      "status": "published"
+    },
+    {
+      "id": "150002",
+      "title": "111_普考-土木工程_土木施工學概要",
+      "exam_group": "3",
+      "is_public": "1",
+      "status": "published"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttitle\texam_group\tis_public\tstatus\n1\t第一章 民法的基本觀念\tall\t1\tpublished\n60001\t民法選申混（選擇題）\tall\t0\tready\n60002\t民法精選申論題\tall\t1\tpublished\n90001\t管理學第一回精選題庫001\tall\t1\tpublished\n120001\t管理學第一回精選題庫002\tall\t1\tpublished\n120002\t114_特考三等-法務部調查局調查人員（財經實務組）_中級會計學_(變化題型)\t6\t1\tpublished\n150001\t統計學概要\tall\t1\tpublished\n150002\t111_普考-土木工程_土木施工學概要\t3\t1\tpublished\n",
+  "stderr": "",
+  "execution_time_ms": 1586
+}
