@@ -384,6 +384,9 @@ function SourcesTab() {
     onError: (e) => toast.error(e.message),
   });
 
+  // 追蹤正在提取中的素材 ID（用於 polling）
+  const [extractingSourceIds, setExtractingSourceIds] = useState<number[]>([]);
+
   const extractQuestionsMutation = trpc.realExamAdmin.extractQuestions.useMutation({
     onSuccess: (_, variables) => {
       toast.success('已開始提取題目，自動監控進度中...');
@@ -392,9 +395,6 @@ function SourcesTab() {
     },
     onError: (e) => toast.error(e.message),
   });
-
-  // 追蹤正在提取中的素材 ID（用於 polling）
-  const [extractingSourceIds, setExtractingSourceIds] = useState<number[]>([]);
 
   const batchExtractMutation = trpc.realExamAdmin.batchExtractQuestions.useMutation({
     onSuccess: (res, variables) => {
