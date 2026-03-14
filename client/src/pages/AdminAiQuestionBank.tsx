@@ -43,6 +43,10 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
   const [filterCategory, setFilterCategory] = useState<string>('all');
   const [filterExtracted, setFilterExtracted] = useState<string>('all'); // all / extracted / not_extracted
   const [filterExamGroupSources, setFilterExamGroupSources] = useState<string>('all'); // 考試類別篩選
+  // 自訂常用關鍵字標籤（localStorage 儲存）
+  const [customTags, setCustomTags] = useState<string[]>(() => {
+    try { return JSON.parse(localStorage.getItem('admin_source_tags') || '[]'); } catch { return []; }
+  });
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const PAGE_SIZE = pageSize;
@@ -762,30 +766,60 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
         )}
       </div>
 
-      {/* 常用科目快選標籤 */}
-      <div className="flex flex-wrap gap-1.5">
-        {['土木工程', '地政', '會計', '法律', '行政', '財稅', '經濟', '国文', '英文', '資訊', '機械', '電機', '化工', '土地', '公務專案'].map(kw => (
-          <button
-            key={kw}
-            onClick={() => { setSearchText(kw); setCurrentPage(1); }}
-            className={`px-2.5 py-0.5 rounded-full text-xs border transition-colors ${
-              searchText === kw
-                ? 'bg-blue-600 text-white border-blue-600'
-                : 'bg-white text-gray-600 border-gray-300 hover:border-blue-400 hover:text-blue-600'
-            }`}
-          >
-            {kw}
-          </button>
-        ))}
-        {searchText && (
-          <button
-            onClick={() => { setSearchText(''); setCurrentPage(1); }}
-            className="px-2.5 py-0.5 rounded-full text-xs border border-red-300 text-red-500 hover:bg-red-50"
-          >
-            清除關鍵字
-          </button>
-        )}
-      </div>
+      {/* 自訂常用關鍵字標籤 */}
+      {(customTags.length > 0 || searchText) && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {customTags.map(kw => (
+            <span
+              key={kw}
+              className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs border transition-colors cursor-pointer ${
+                searchText === kw
+                  ? 'bg-blue-600 text-white border-blue-600'
+                  : 'bg-white text-gray-600 border-gray-300 hover:border-blue-400 hover:text-blue-600'
+              }`}
+            >
+              <span onClick={() => { setSearchText(kw); setCurrentPage(1); }}>{kw}</span>
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  const next = customTags.filter(t => t !== kw);
+                  setCustomTags(next);
+                  localStorage.setItem('admin_source_tags', JSON.stringify(next));
+                  if (searchText === kw) { setSearchText(''); setCurrentPage(1); }
+                }}
+                className="ml-0.5 hover:text-red-500 rounded-full"
+                title="移除標籤"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            </span>
+          ))}
+          {searchText && !customTags.includes(searchText) && (
+            <button
+              onClick={() => {
+                const next = [...customTags, searchText];
+                setCustomTags(next);
+                localStorage.setItem('admin_source_tags', JSON.stringify(next));
+              }}
+              className="px-2.5 py-0.5 rounded-full text-xs border border-dashed border-blue-400 text-blue-600 hover:bg-blue-50"
+              title="將目前關鍵字加入常用標籤"
+            >
+              + 加入常用標籤
+            </button>
+          )}
+          {searchText && (
+            <button
+              onClick={() => { setSearchText(''); setCurrentPage(1); }}
+              className="px-2.5 py-0.5 rounded-full text-xs border border-red-300 text-red-500 hover:bg-red-50"
+            >
+              清除關鍵字
+            </button>
+          )}
+        </div>
+      )}
+      {customTags.length === 0 && !searchText && (
+        <p className="text-xs text-gray-400">在上方搜尋框輸入關鍵字後，可點「+ 加入常用標籤」儲存快選標籤</p>
+      )}
 
       {/* 同步進度提示列 */}
       {(isSyncing || (latestSync && (latestSync as any).status === 'completed' && Date.now() - ((latestSync as any).completed_at ?? 0) < 30000)) && (
