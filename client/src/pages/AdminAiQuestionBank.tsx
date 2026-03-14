@@ -864,17 +864,21 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
               : `同步完成！新導入 ${(latestSync as any).imported_count ?? (latestSync as any).new_imported ?? 0} 筆，跳過 ${(latestSync as any).skipped_count ?? (latestSync as any).skipped ?? 0} 筆重複`
             }
           </span>
-          {isSyncing && syncJobId && (
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-6 px-2 text-xs border-red-300 text-red-600 hover:bg-red-50 shrink-0"
-              onClick={() => cancelSyncMutation.mutate({ jobId: syncJobId })}
-              disabled={cancelSyncMutation.isPending}
-            >
-              {cancelSyncMutation.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : '停止同步'}
-            </Button>
-          )}
+          {isSyncing && (() => {
+            const jobId = syncJobId ?? (activeSyncData as any)?.id;
+            if (!jobId) return null;
+            return (
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-6 px-2 text-xs border-red-300 text-red-600 hover:bg-red-50 shrink-0"
+                onClick={() => cancelSyncMutation.mutate({ jobId })}
+                disabled={cancelSyncMutation.isPending}
+              >
+                {cancelSyncMutation.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : '停止同步'}
+              </Button>
+            );
+          })()}
         </div>
       )}
 
