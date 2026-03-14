@@ -483,6 +483,7 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
       toast.success(`題庫「${res.title}」建立中，即將跳轉到題庫管理...`);
       setQuickGenSource(null);
       utils.aiExams.list.invalidate();
+      utils.aiExams.adminList.invalidate();
       setTimeout(() => onNavigateToExams?.(res.id), 800);
     },
     onError: (e) => toast.error(e.message),
@@ -528,6 +529,7 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
       setShowBatchQuickGen(false);
       setSelectedIds([]);
       utils.aiExams.list.invalidate();
+      utils.aiExams.adminList.invalidate();
       setTimeout(() => onNavigateToExams?.(), 800);
     },
     onError: (e) => toast.error(e.message),

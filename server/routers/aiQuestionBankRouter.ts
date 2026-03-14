@@ -1987,13 +1987,18 @@ async function testGenerateQuestions(
     difficultyDistribution = `請生成 ${questionCount} 題${difficultyDesc}的題目。`;
   }
   const hasExamSource = source.sourceType === 'exam';
+  // 從素材標題識別科目範圍限制
+  const subjectConstraintTest = detectSubjectConstraint(source.title);
   let prompt: string;
   if (hasExamSource) {
     prompt = `你是一位專業的考試命題老師。請仔細分析下方提供的考古題，識別其中包含的所有題型，然後仿照原卷的題型比例，出 ${questionCount} 道新的選擇題。
 
 【難度要求】${difficultyDesc}
 ${difficultyDistribution}
-
+${subjectConstraintTest ? `
+【科目範圍限制（非常重要）】
+${subjectConstraintTest}
+` : ''}
 【第一步：分析原卷題型】
 請先識別原卷中有哪些題型，例如：
 - 閱讀測驗型（附引文段落，問「根據上文」）
@@ -2128,6 +2133,69 @@ ${combinedText}
   return questions;
 }
 
+// 從素材標題識別科目，回傳科目範圍限制說明
+function detectSubjectConstraint(titles: string): string {
+  const t = titles;
+  // 國文科
+  if (/國文/.test(t)) {
+    return `這是「國文」科目的考卷。所有題目必須屬於「國文」科目範圍，包括：
+- 閱讀測驗（中文文章理解）
+- 字形字音（注音、辨別字形）
+- 成語詞語（成語用法、詞語填入）
+- 字義詞性（詞義辨別）
+- 文學常識（作者、朝代、文體）
+嚴禁出現法律、財務、數學計算、行政學、公共行政等其他科目的題目。`;
+  }
+  // 法學知識與英文
+  if (/法學知識與英文|法學知識/.test(t)) {
+    return `這是「法學知識與英文」科目的考卷。題目必須屬於以下兩大類型：
+1. 法學知識：法律原則、憲法、民法、行政法等法條知識
+2. 英文：英文閱讀理解、英文文法、字彙
+嚴禁出現國文、數學計算、地理、專業科目等不相干的題目。`;
+  }
+  // 公民與英文
+  if (/公民與英文|公民/.test(t)) {
+    return `這是「公民與英文」科目的考卷。題目必須屬於：
+1. 公民常識：公民權利、民主法治、政治制度等
+2. 英文：英文閱讀理解、英文文法、字彙
+嚴禁出現國文、數學計算、專業科目等不相干的題目。`;
+  }
+  // 統計學
+  if (/統計學/.test(t)) {
+    return `這是「統計學」科目的考卷。所有題目必須屬於統計學範圍，包括：樣本統計、機率分布、假設檢定、迴歸分析、指數等。嚴禁出現其他科目的題目。`;
+  }
+  // 經濟學
+  if (/經濟學/.test(t)) {
+    return `這是「經濟學」科目的考卷。所有題目必須屬於經濟學範圍，包括：總體經濟學、總體經濟學、市場結構、消費者理論、生產理論、國際貿易等。嚴禁出現其他科目的題目。`;
+  }
+  // 英文
+  if (/^(?!.*法學).*英文/.test(t)) {
+    return `這是「英文」科目的考卷。所有題目必須屬於英文科目範圍，包括：英文閱讀理解、英文文法、字彙、作文等。嚴禁出現中文、法學、數學等不相干的題目。`;
+  }
+  // 化學
+  if (/化學/.test(t)) {
+    return `這是「化學」科目的考卷。所有題目必須屬於化學科目範圍，嚴禁出現其他科目的題目。`;
+  }
+  // 物理
+  if (/物理/.test(t)) {
+    return `這是「物理」科目的考卷。所有題目必須屬於物理科目範圍，嚴禁出現其他科目的題目。`;
+  }
+  // 會計學
+  if (/會計學/.test(t)) {
+    return `這是「會計學」科目的考卷。所有題目必須屬於會計學科目範圍，嚴禁出現其他科目的題目。`;
+  }
+  // 資料處理
+  if (/資料處理/.test(t)) {
+    return `這是「資料處理」科目的考卷。所有題目必須屬於資料處理科目範圍，包括：資料結構、演算法、資料庫、程式設計等。嚴禁出現其他科目的題目。`;
+  }
+  // 放射線
+  if (/放射/.test(t)) {
+    return `這是「放射線」相關科目的考卷。所有題目必須屬於放射線相關科目範圍，嚴禁出現其他科目的題目。`;
+  }
+  // 沒有識別到特定科目，不加範圍限制
+  return '';
+}
+
 async function generateQuestionsAsync(
   examId: number,
   sourceIds: number[],
@@ -2186,9 +2254,9 @@ async function generateQuestionsAsync(
     } else {
       difficultyDistribution = `請生成 ${questionCount} 題${difficultyDesc}的題目。`;
     }
-    // 判斷是否包含考題類型素材
-    const hasExamSource = sources.some(s => s.sourceType === 'exam');
-    const hasLectureSource = sources.some(s => s.sourceType === 'lecture');
+    // 從素材標題識別科目名稱，用於限制出題範圍
+    const allTitles = sources.map(s => s.title).join(' ');
+    const subjectConstraint = detectSubjectConstraint(allTitles);
 
     let prompt: string;
     if (hasExamSource && !hasLectureSource) {
@@ -2198,7 +2266,10 @@ async function generateQuestionsAsync(
 
 【難度要求】${difficultyDesc}
 ${difficultyDistribution}
-
+${subjectConstraint ? `
+【科目範圍限制（非常重要）】
+${subjectConstraint}
+` : ''}
 【第一步：分析原卷題型】
 請先識別原卷中有哪些題型，例如：
 - 閱讀測驗型（附引文段落，問「根據上文」）
