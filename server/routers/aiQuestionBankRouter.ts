@@ -494,7 +494,142 @@ export const aiSourcesRouter = router({
       processSourceAsync(input.id, source.fileUrl, source.fileType).catch(console.error);
       return { success: true };
     }),
+
+  // ==================== 一鍵同步高上考古題 ====================
+  startSync: adminProcedure
+    .input(z.object({
+      examGroup: z.string().optional(), // iDG 參數，如 '3'=高普考
+      filterYear: z.string().optional(), // 民國年，如 '114'
+      filterType: z.string().optional(), // sFilterType
+    }))
+    .mutation(async ({ input }) => {
+      const db = getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'DB not available' });
+      const now = Date.now();
+      const [result] = await db.execute(
+        sql`INSERT INTO goldensun_sync_jobs (exam_group, filter_year, filter_type, status, current_page, total_found, new_imported, skipped, created_at, updated_at)
+            VALUES (${input.examGroup || null}, ${input.filterYear || null}, ${input.filterType || null}, 'pending', 0, 0, 0, 0, ${now}, ${now})`
+      ) as any;
+      const jobId = result.insertId;
+      runSyncJobAsync(jobId, input.examGroup, input.filterYear, input.filterType).catch(console.error);
+      return { jobId, status: 'pending' };
+    }),
+
+  getSyncStatus: adminProcedure
+    .input(z.object({ jobId: z.number() }))
+    .query(async ({ input }) => {
+      const db = getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      const [rows] = await db.execute(
+        sql`SELECT * FROM goldensun_sync_jobs WHERE id = ${input.jobId} LIMIT 1`
+      ) as any;
+      if (!rows || rows.length === 0) throw new TRPCError({ code: 'NOT_FOUND' });
+      return rows[0];
+    }),
+
+  getLatestSync: adminProcedure
+    .query(async () => {
+      const db = getDb();
+      if (!db) return null;
+      const [rows] = await db.execute(
+        sql`SELECT * FROM goldensun_sync_jobs ORDER BY created_at DESC LIMIT 1`
+      ) as any;
+      if (!rows || rows.length === 0) return null;
+      return rows[0] as {
+        id: number; status: string; total_pages: number | null;
+        current_page: number; total_found: number; new_imported: number;
+        skipped: number; error_message: string | null;
+        started_at: number | null; completed_at: number | null;
+        exam_group: string | null; filter_year: string | null;
+      };
+    }),
 });
+
+// ==================== 背景同步任務 ====================
+async function runSyncJobAsync(
+  jobId: number,
+  examGroup?: string,
+  filterYear?: string,
+  filterType?: string
+) {
+  const db = getDb();
+  if (!db) return;
+  try {
+    await db.execute(sql`UPDATE goldensun_sync_jobs SET status='running', started_at=${Date.now()}, updated_at=${Date.now()} WHERE id=${jobId}`);
+    let baseUrl = 'https://goldensun.get.com.tw/exam/List.aspx';
+    const params: string[] = [];
+    if (examGroup) params.push(`iDG=${examGroup}`);
+    if (filterYear) {
+      const westernYear = parseInt(filterYear) + 1911;
+      params.push(`sFilterDate=${westernYear}`);
+    }
+    if (filterType && filterType !== '0') params.push(`sFilterType=${filterType}`);
+    if (params.length > 0) baseUrl += '?' + params.join('&');
+    const firstPageUrl = baseUrl + (baseUrl.includes('?') ? '&' : '?') + 'iPageNo=1';
+    const firstRes = await fetch(firstPageUrl, {
+      headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36', 'Accept': 'text/html,application/xhtml+xml', 'Accept-Language': 'zh-TW,zh;q=0.9' },
+    });
+    if (!firstRes.ok) throw new Error(`HTTP ${firstRes.status}`);
+    const firstHtml = await firstRes.text();
+    const totalPagesMatch = firstHtml.match(/共\s*(\d+)\s*頁/);
+    const totalItemsMatch = firstHtml.match(/全部\s*([\d,]+)\s*筆/);
+    const totalPages = totalPagesMatch ? parseInt(totalPagesMatch[1]) : 1;
+    const totalFound = totalItemsMatch ? parseInt(totalItemsMatch[1].replace(/,/g, '')) : 0;
+    await db.execute(sql`UPDATE goldensun_sync_jobs SET total_pages=${totalPages}, total_found=${totalFound}, updated_at=${Date.now()} WHERE id=${jobId}`);
+    let newImported = 0;
+    let skipped = 0;
+    for (let page = 1; page <= totalPages; page++) {
+      const pageUrl = baseUrl + (baseUrl.includes('?') ? '&' : '?') + `iPageNo=${page}`;
+      let html: string;
+      if (page === 1) {
+        html = firstHtml;
+      } else {
+        const res = await fetch(pageUrl, {
+          headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0.0.0 Safari/537.36', 'Accept': 'text/html,application/xhtml+xml', 'Accept-Language': 'zh-TW,zh;q=0.9' },
+        });
+        if (!res.ok) { await new Promise(r => setTimeout(r, 1000)); continue; }
+        html = await res.text();
+      }
+      const trRegex = /<tr[^>]*>([\s\S]*?)<\/tr>/gi;
+      let trMatch;
+      while ((trMatch = trRegex.exec(html)) !== null) {
+        const rowHtml = trMatch[1];
+        const tdMatches = [...rowHtml.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/gi)];
+        if (tdMatches.length < 5) continue;
+        const no = tdMatches[0][1].replace(/<[^>]+>/g, '').trim();
+        if (!/^\d+$/.test(no)) continue;
+        const group = tdMatches[1][1].replace(/<[^>]+>/g, '').trim();
+        const subject = tdMatches[2][1].replace(/<[^>]+>/g, '').trim();
+        const year = tdMatches[3][1].replace(/<[^>]+>/g, '').trim();
+        const linkMatch = tdMatches[4][1].match(/href=["']([^"']+)["']/i);
+        if (!linkMatch) continue;
+        let downloadUrl = linkMatch[1];
+        if (downloadUrl.startsWith('./')) downloadUrl = 'https://goldensun.get.com.tw/exam/' + downloadUrl.slice(2);
+        else if (downloadUrl.startsWith('/')) downloadUrl = 'https://goldensun.get.com.tw' + downloadUrl;
+        else if (!downloadUrl.startsWith('http')) downloadUrl = 'https://goldensun.get.com.tw/exam/' + downloadUrl;
+        const linkText = tdMatches[4][1].replace(/<[^>]+>/g, '').trim();
+        const title = `${year}_${group}_${linkText || subject}`;
+        const [existing] = await db.execute(
+          sql`SELECT id FROM ai_question_sources WHERE file_url = ${downloadUrl} LIMIT 1`
+        ) as any;
+        if (existing && existing.length > 0) { skipped++; continue; }
+        const now2 = Date.now();
+        // 年度轉換：高上網站的年度格式如 "114年" 或 "114"
+        const yearNum = year.replace(/年.*$/, '').trim();
+        await db.execute(
+          sql`INSERT INTO ai_question_sources (title, file_url, file_type, status, source_type, category, year, exam_group, uploaded_by, created_at, updated_at)
+              VALUES (${title}, ${downloadUrl}, 'pdf', 'processing', 'exam', ${subject || null}, ${yearNum || null}, ${group || null}, 1, ${now2}, ${now2})`
+        );
+        newImported++;
+      }
+      await db.execute(sql`UPDATE goldensun_sync_jobs SET current_page=${page}, new_imported=${newImported}, skipped=${skipped}, updated_at=${Date.now()} WHERE id=${jobId}`);
+      if (page < totalPages) await new Promise(r => setTimeout(r, 300));
+    }
+    await db.execute(sql`UPDATE goldensun_sync_jobs SET status='completed', completed_at=${Date.now()}, updated_at=${Date.now()} WHERE id=${jobId}`);
+  } catch (error: any) {
+    await db.execute(sql`UPDATE goldensun_sync_jobs SET status='failed', error_message=${error.message}, updated_at=${Date.now()} WHERE id=${jobId}`);
+  }
+}
 
 // ==================== 題庫管理（管理員） ====================
 export const aiExamsRouter = router({

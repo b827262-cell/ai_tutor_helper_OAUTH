@@ -104,6 +104,46 @@ function SourcesTab() {
   const scrapeGoldensunPagesMutation = trpc.aiSources.scrapeGoldensunPages.useMutation();
   const batchImportMutation = trpc.aiSources.batchImportFromUrl.useMutation();
 
+  // ==================== 一鍵同步高上考古題 ====================
+  const [syncJobId, setSyncJobId] = useState<number | null>(null);
+  const [showSyncDialog, setShowSyncDialog] = useState(false);
+  const [syncExamGroup, setSyncExamGroup] = useState('');
+  const [syncFilterYear, setSyncFilterYear] = useState('');
+
+  const startSyncMutation = trpc.aiSources.startSync.useMutation({
+    onSuccess: (res) => {
+      setSyncJobId(res.jobId);
+      toast.success('同步任務已啟動，背景爬取中...');
+      setShowSyncDialog(false);
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const { data: latestSync, refetch: refetchLatestSync } = trpc.aiSources.getLatestSync.useQuery(undefined, {
+    refetchInterval: syncJobId ? 3000 : false,
+  });
+
+  const { data: syncStatus } = trpc.aiSources.getSyncStatus.useQuery(
+    { jobId: syncJobId! },
+    {
+      enabled: syncJobId !== null,
+      refetchInterval: (query) => {
+        const status = (query?.state?.data as any)?.status;
+        if (status === 'completed' || status === 'failed') {
+          setSyncJobId(null);
+          utils.aiSources.list.invalidate();
+          if (status === 'completed') toast.success(`同步完成！新導入 ${(query?.state?.data as any)?.new_imported ?? 0} 筆，跳過 ${(query?.state?.data as any)?.skipped ?? 0} 筆重複`);
+          else toast.error(`同步失敗：${(query?.state?.data as any)?.error_message}`);
+          return false;
+        }
+        return status === 'running' || status === 'pending' ? 3000 : false;
+      },
+    }
+  );
+
+  const activeSyncData = syncJobId ? syncStatus : latestSync;
+  const isSyncing = syncJobId !== null || (activeSyncData as any)?.status === 'running' || (activeSyncData as any)?.status === 'pending';
+
   // 民國年轉西元年（如 114 → 2025）
   const rocToAD = (roc: string): string => {
     const n = parseInt(roc);
@@ -582,6 +622,16 @@ function SourcesTab() {
           <p className="text-sm text-muted-foreground">上傳教材或考題 PDF/Word，供 AI 出題使用{totalCount > 0 ? `（共 ${totalCount} 筆）` : ''}</p>
         </div>
         <div className="flex gap-2">
+          <Button
+            variant="outline"
+            className="border-blue-300 text-blue-700 hover:bg-blue-50"
+            onClick={() => setShowSyncDialog(true)}
+            disabled={isSyncing}
+          >
+            {isSyncing
+              ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />同步中...</>
+              : <><RefreshCw className="w-4 h-4 mr-2" />一鍵同步高上考古題</>}
+          </Button>
           <Button variant="outline" onClick={() => setShowBatchDialog(true)}>
             <Upload className="w-4 h-4 mr-2" />批次上傳
           </Button>
@@ -633,6 +683,25 @@ function SourcesTab() {
           </Button>
         )}
       </div>
+
+      {/* 同步進度提示列 */}
+      {(isSyncing || (latestSync && (latestSync as any).status === 'completed' && Date.now() - ((latestSync as any).completed_at ?? 0) < 30000)) && (
+        <div className="flex items-center gap-2 p-2.5 bg-blue-50 border border-blue-200 rounded-lg text-sm">
+          {isSyncing
+            ? <Loader2 className="w-4 h-4 animate-spin text-blue-600 shrink-0" />
+            : <CheckCircle2 className="w-4 h-4 text-green-600 shrink-0" />}
+          <span className="text-blue-800 font-medium">
+            {isSyncing
+              ? (() => {
+                  const d = activeSyncData as any;
+                  if (!d || !d.total_pages) return '同步中，正在取得總頁數...';
+                  return `同步中：已爬取 ${d.current_page} / ${d.total_pages} 頁，新導入 ${d.new_imported} 筆，跳過 ${d.skipped} 筆`;
+                })()
+              : `同步完成！新導入 ${(latestSync as any).new_imported} 筆，跳過 ${(latestSync as any).skipped} 筆重複`
+            }
+          </span>
+        </div>
+      )}
 
       {/* 提取進度提示列 */}
       {extractingSourceIds.length > 0 && (
@@ -1479,6 +1548,67 @@ function SourcesTab() {
               </DialogFooter>
             </div>
           )}
+        </DialogContent>
+      </Dialog>
+      {/* 一鍵同步高上考古題 Dialog */}
+      <Dialog open={showSyncDialog} onOpenChange={setShowSyncDialog}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <RefreshCw className="w-5 h-5 text-blue-600" />
+              一鍵同步高上公職考古題
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 pt-2">
+            <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg text-sm text-blue-800">
+              <p className="font-medium mb-1">自動增量同步</p>
+              <p className="text-xs text-blue-700">系統將自動偵測已匯入的考古題，只下載新增的部分，不會重複匯入。背景執行，可繼續操作其他功能。</p>
+            </div>
+            {latestSync && (latestSync as any).status === 'completed' && (
+              <div className="p-3 bg-muted rounded-lg text-sm">
+                <p className="text-muted-foreground text-xs">上次同步結果</p>
+                <p className="font-medium mt-0.5">新導入 {(latestSync as any).new_imported} 筆，跳過 {(latestSync as any).skipped} 筆重複</p>
+                <p className="text-xs text-muted-foreground mt-0.5">{(latestSync as any).completed_at ? new Date((latestSync as any).completed_at).toLocaleString('zh-TW') : ''}</p>
+              </div>
+            )}
+            <div>
+              <Label className="text-sm">考試類別（選填）</Label>
+              <Select value={syncExamGroup} onValueChange={setSyncExamGroup}>
+                <SelectTrigger className="mt-1"><SelectValue placeholder="全部考試類別" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="">全部考試類別</SelectItem>
+                  <SelectItem value="3">高普考試</SelectItem>
+                  <SelectItem value="4">其他特考</SelectItem>
+                  <SelectItem value="5">初等考試</SelectItem>
+                  <SelectItem value="6">地方特考</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label className="text-sm">年度篩選（選填，民國年）</Label>
+              <Input
+                className="mt-1"
+                value={syncFilterYear}
+                onChange={e => setSyncFilterYear(e.target.value)}
+                placeholder="例：114（留空=全部年度）"
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowSyncDialog(false)}>取消</Button>
+            <Button
+              className="bg-blue-600 hover:bg-blue-700 text-white"
+              onClick={() => startSyncMutation.mutate({
+                examGroup: syncExamGroup || undefined,
+                filterYear: syncFilterYear ? String(parseInt(syncFilterYear) + 1911) : undefined,
+              })}
+              disabled={startSyncMutation.isPending}
+            >
+              {startSyncMutation.isPending
+                ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />啟動中...</>
+                : <><RefreshCw className="w-4 h-4 mr-2" />開始同步</>}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

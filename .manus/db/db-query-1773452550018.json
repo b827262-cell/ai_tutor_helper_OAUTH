@@ -1,0 +1,9 @@
+{
+  "query": "CREATE TABLE IF NOT EXISTS `goldensun_sync_jobs` (\n  `id` int AUTO_INCREMENT NOT NULL,\n  `exam_group` varchar(10),\n  `filter_year` varchar(10),\n  `filter_type` varchar(50),\n  `status` enum('pending','running','completed','failed') NOT NULL DEFAULT 'pending',\n  `total_pages` int,\n  `current_page` int DEFAULT 0,\n  `total_found` int DEFAULT 0,\n  `new_imported` int DEFAULT 0,\n  `skipped` int DEFAULT 0,\n  `error_message` text,\n  `started_at` bigint,\n  `completed_at` bigint,\n  `created_at` bigint NOT NULL,\n  `updated_at` bigint NOT NULL,\n  CONSTRAINT `goldensun_sync_jobs_id` PRIMARY KEY(`id`)\n);",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute CREATE TABLE IF NOT EXISTS `goldensun_sync_jobs` (\n  `id` int AUTO_INCREMENT NOT NULL,\n  `exam_group` varchar(10),\n  `filter_year` varchar(10),\n  `filter_type` varchar(50),\n  `status` enum('pending','running','completed','failed') NOT NULL DEFAULT 'pending',\n  `total_pages` int,\n  `current_page` int DEFAULT 0,\n  `total_found` int DEFAULT 0,\n  `new_imported` int DEFAULT 0,\n  `skipped` int DEFAULT 0,\n  `error_message` text,\n  `started_at` bigint,\n  `completed_at` bigint,\n  `created_at` bigint NOT NULL,\n  `updated_at` bigint NOT NULL,\n  CONSTRAINT `goldensun_sync_jobs_id` PRIMARY KEY(`id`)\n);",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1735
+}

@@ -2212,7 +2212,7 @@ export const aiExamAttempts = mysqlTable("ai_exam_attempts", {
   userId: int("user_id").notNull(),
   examId: int("exam_id").notNull(),
   pointsSpent: int("points_spent").default(0).notNull(),      // 消耗點數
-  startedAt: timestamp("started_at", { mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
+  startedAt: timestamp("started_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
   submittedAt: timestamp("submitted_at", { mode: 'string' }), // 提交時間
   totalQuestions: int("total_questions").default(0).notNull(),
   correctCount: int("correct_count").default(0).notNull(),
@@ -2271,7 +2271,7 @@ export const realExamAttempts = mysqlTable("real_exam_attempts", {
   totalScore: int("total_score").default(0).notNull(),
   status: mysqlEnum("status", ['in_progress', 'completed', 'abandoned']).default('in_progress').notNull(),
   answers: json("answers"),                           // [{questionId, userAnswer, isCorrect}]
-  startedAt: timestamp("started_at", { mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
+  startedAt: timestamp("started_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
   submittedAt: timestamp("submitted_at", { mode: 'string' }),
   createdAt: timestamp("created_at", { mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
 },
@@ -2282,3 +2282,27 @@ export const realExamAttempts = mysqlTable("real_exam_attempts", {
 ]);
 export type RealExamAttempt = typeof realExamAttempts.$inferSelect;
 export type InsertRealExamAttempt = typeof realExamAttempts.$inferInsert;
+
+// 高上公職考古題同步任務狀態表
+export const goldensunSyncJobs = mysqlTable("goldensun_sync_jobs", {
+  id: int("id").autoincrement().primaryKey(),
+  examGroup: varchar("exam_group", { length: 20 }),
+  filterYear: varchar("filter_year", { length: 10 }),
+  filterType: varchar("filter_type", { length: 20 }),
+  status: mysqlEnum("status", ['pending', 'running', 'completed', 'failed']).default('pending').notNull(),
+  totalPages: int("total_pages").default(0).notNull(),
+  currentPage: int("current_page").default(0).notNull(),
+  totalItems: int("total_items").default(0).notNull(),
+  importedCount: int("imported_count").default(0).notNull(),
+  skippedCount: int("skipped_count").default(0).notNull(),
+  errorMessage: text("error_message"),
+  startedAt: timestamp("started_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+  completedAt: timestamp("completed_at", { mode: 'string' }),
+  createdAt: timestamp("created_at", { mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
+},
+(table) => [
+  index("gsj_status_idx").on(table.status),
+  index("gsj_createdAt_idx").on(table.createdAt),
+]);
+export type GoldensunSyncJob = typeof goldensunSyncJobs.$inferSelect;
+export type InsertGoldensunSyncJob = typeof goldensunSyncJobs.$inferInsert;
