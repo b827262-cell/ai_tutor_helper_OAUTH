@@ -609,17 +609,24 @@ async function runSyncJobAsync(
         else if (!downloadUrl.startsWith('http')) downloadUrl = 'https://goldensun.get.com.tw/exam/' + downloadUrl;
         const linkText = tdMatches[4][1].replace(/<[^>]+>/g, '').trim();
         const title = `${year}_${group}_${linkText || subject}`;
-        const [existing] = await db.execute(
-          sql`SELECT id FROM ai_question_sources WHERE file_url = ${downloadUrl} LIMIT 1`
-        ) as any;
-        if (existing && existing.length > 0) { skipped++; continue; }
-        const now2 = Date.now();
+        const existingRows = await db.select({ id: aiQuestionSources.id })
+          .from(aiQuestionSources)
+          .where(eq(aiQuestionSources.fileUrl, downloadUrl))
+          .limit(1);
+        if (existingRows.length > 0) { skipped++; continue; }
         // 年度轉換：高上網站的年度格式如 "114年" 或 "114"
         const yearNum = year.replace(/年.*$/, '').trim();
-        await db.execute(
-          sql`INSERT INTO ai_question_sources (title, file_url, file_type, status, source_type, category, year, exam_group, uploaded_by, created_at, updated_at)
-              VALUES (${title}, ${downloadUrl}, 'pdf', 'processing', 'exam', ${subject || null}, ${yearNum || null}, ${group || null}, 1, ${now2}, ${now2})`
-        );
+        await db.insert(aiQuestionSources).values({
+          title,
+          fileUrl: downloadUrl,
+          fileType: 'pdf',
+          status: 'processing',
+          sourceType: 'exam',
+          category: subject || null,
+          year: yearNum || null,
+          examGroup: group || null,
+          uploadedBy: 1,
+        });
         newImported++;
       }
       await db.execute(sql`UPDATE goldensun_sync_jobs SET current_page=${page}, new_imported=${newImported}, skipped=${skipped}, updated_at=${Date.now()} WHERE id=${jobId}`);
