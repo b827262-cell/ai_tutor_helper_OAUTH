@@ -25,7 +25,7 @@ import {
   Eye, EyeOff, Edit, Check, X, ChevronDown, ChevronUp, Loader2,
   Brain, Settings, AlertCircle, CheckCircle2, Clock, Search, Filter,
   CheckSquare, Square, Archive, Globe, Lock, Download, FileSpreadsheet,
-  GraduationCap
+  GraduationCap, FlaskConical
 } from "lucide-react";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
@@ -507,6 +507,21 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
     essayCount: 5,
   });
 
+  // 測試出題狀態
+  const [testGenSource, setTestGenSource] = useState<any | null>(null);
+  const [testGenForm, setTestGenForm] = useState({
+    questionCount: 5,
+    difficulty: 'mixed' as 'easy' | 'medium' | 'hard' | 'mixed',
+  });
+  const [testGenResult, setTestGenResult] = useState<any | null>(null);
+
+  const testGenerateMutation = trpc.aiSources.testGenerate.useMutation({
+    onSuccess: (res) => {
+      setTestGenResult(res);
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
   const batchQuickGenerateMutation = trpc.aiSources.batchQuickGenerate.useMutation({
     onSuccess: (res) => {
       toast.success(`已建立 ${res.created} 個題庫，AI 出題背景執行中...`);
@@ -972,6 +987,22 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
                       <RefreshCw className="w-4 h-4" />
                     </Button>
                   )}
+                  {/* 測試出題按鈕 */}
+                  {source.status === 'ready' && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="text-xs text-green-600 hover:bg-green-50 gap-1"
+                      onClick={() => {
+                        setTestGenSource(source);
+                        setTestGenResult(null);
+                        setTestGenForm({ questionCount: 5, difficulty: 'mixed' });
+                      }}
+                      title="測試出題品質（不儲存）"
+                    >
+                      <FlaskConical className="w-3.5 h-3.5" />測試出題
+                    </Button>
+                  )}
                   {/* 一鍵出題按鈕：只有 ready 狀態的素材才顯示 */}
                   {source.status === 'ready' && (
                     <Button
@@ -1417,6 +1448,124 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
                   <><Loader2 className="w-4 h-4 mr-2 animate-spin" />{isUploading ? '上傳中...' : '處理中...'}</>
                 ) : '確認新增'}
               </Button>
+            )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 測試出題 Dialog */}
+      <Dialog open={!!testGenSource} onOpenChange={(o) => { if (!o) { setTestGenSource(null); setTestGenResult(null); } }}>
+        <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <FlaskConical className="w-5 h-5 text-green-600" />測試出題品質
+            </DialogTitle>
+            <DialogDescription>
+              針對「{testGenSource?.title}」測試 AI 出題效果（不儲存到資料庫）
+            </DialogDescription>
+          </DialogHeader>
+          {!testGenResult ? (
+            <div className="space-y-4 pt-2">
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-1.5">
+                  <Label>測試題數</Label>
+                  <Select value={String(testGenForm.questionCount)} onValueChange={(v) => setTestGenForm(f => ({ ...f, questionCount: Number(v) }))}>
+                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="3">3 題（快速測試）</SelectItem>
+                      <SelectItem value="5">5 題（標準測試）</SelectItem>
+                      <SelectItem value="10">10 題（完整測試）</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label>難度</Label>
+                  <Select value={testGenForm.difficulty} onValueChange={(v: any) => setTestGenForm(f => ({ ...f, difficulty: v }))}>
+                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="easy">簡單</SelectItem>
+                      <SelectItem value="medium">中等</SelectItem>
+                      <SelectItem value="hard">困難</SelectItem>
+                      <SelectItem value="mixed">混合</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+              <div className="rounded-lg bg-amber-50 border border-amber-200 p-3 text-sm text-amber-800">
+                ⚠️ 測試出題不會儲存到資料庫，僅供預覽 AI 出題品質。確認品質後，請使用「一鍵出題」正式建立題庫。
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-4 pt-2">
+              <div className="flex items-center gap-2 text-sm">
+                <Badge variant="outline" className="text-green-600 border-green-300">
+                  {testGenResult.detectedType === 'reading_comprehension' ? '📖 閱讀測驗型' : '📚 知識型'}
+                </Badge>
+                <span className="text-muted-foreground">共 {testGenResult.questions?.length || 0} 題</span>
+              </div>
+              <div className="space-y-4">
+                {(testGenResult.questions || []).map((q: any, idx: number) => (
+                  <div key={idx} className="rounded-lg border p-4 space-y-3">
+                    <div className="flex items-start gap-2">
+                      <span className="text-sm font-bold text-muted-foreground min-w-[24px]">Q{idx + 1}.</span>
+                      <p className="text-sm whitespace-pre-line">{q.question}</p>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 pl-6">
+                      {['A', 'B', 'C', 'D'].map(opt => (
+                        <div key={opt} className={`text-xs p-2 rounded border ${
+                          q.correct_answer === opt ? 'bg-green-50 border-green-300 text-green-800 font-medium' : 'bg-muted/30'
+                        }`}>
+                          <span className="font-bold">{opt}.</span> {q.options?.[opt]}
+                        </div>
+                      ))}
+                    </div>
+                    <div className="pl-6 text-xs text-muted-foreground bg-blue-50 rounded p-2">
+                      💡 {q.explanation}
+                    </div>
+                    <div className="pl-6">
+                      <Badge variant="outline" className="text-xs">
+                        {q.difficulty === 'easy' ? '簡單' : q.difficulty === 'hard' ? '困難' : '中等'}
+                      </Badge>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+          <DialogFooter className="gap-2">
+            {testGenResult ? (
+              <>
+                <Button variant="outline" onClick={() => setTestGenResult(null)}>重新測試</Button>
+                <Button variant="outline" onClick={() => { setTestGenSource(null); setTestGenResult(null); }}>關閉</Button>
+                <Button
+                  className="bg-blue-600 hover:bg-blue-700 text-white gap-1"
+                  onClick={() => {
+                    setTestGenSource(null);
+                    setTestGenResult(null);
+                    setQuickGenSource(testGenSource);
+                    setQuickGenForm({ questionCount: 20, difficulty: 'mixed', questionTypes: ['multiple_choice'], pointCost: 0, essayCount: 5 });
+                  }}
+                >
+                  <Brain className="w-4 h-4" />品質不錯，正式出題
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button variant="outline" onClick={() => setTestGenSource(null)}>取消</Button>
+                <Button
+                  className="bg-green-600 hover:bg-green-700 text-white gap-1"
+                  onClick={() => testGenerateMutation.mutate({
+                    sourceId: testGenSource!.id,
+                    questionCount: testGenForm.questionCount,
+                    difficulty: testGenForm.difficulty,
+                    questionTypes: ['multiple_choice'],
+                  })}
+                  disabled={testGenerateMutation.isPending}
+                >
+                  {testGenerateMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <FlaskConical className="w-4 h-4" />}
+                  {testGenerateMutation.isPending ? '出題中...' : '開始測試'}
+                </Button>
+              </>
             )}
           </DialogFooter>
         </DialogContent>

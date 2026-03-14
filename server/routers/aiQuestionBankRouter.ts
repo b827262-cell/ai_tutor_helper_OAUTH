@@ -1958,6 +1958,112 @@ function extractChapters(text: string): Array<{ title: string; content: string }
 }
 
 // 背景執行 AI 出題
+// 測試出題（不儲存到資料庫，僅回傳題目預覽）
+async function testGenerateQuestions(
+  source: { title: string; extractedText: string | null; sourceType: string },
+  questionCount: number,
+  difficulty: string,
+  questionTypes: string[]
+): Promise<any[]> {
+  const MAX_TEXT_LENGTH = 12000;
+  let combinedText = `【${source.sourceType === 'lecture' ? '教材' : '考題'}：${source.title}】\n${source.extractedText || ''}`;
+  if (combinedText.length > MAX_TEXT_LENGTH) {
+    combinedText = combinedText.substring(0, MAX_TEXT_LENGTH) + '\n...(內容已截斷)';
+  }
+  const difficultyMap: Record<string, string> = {
+    easy: '簡單（基礎概念、直接記憶型）',
+    medium: '中等（理解應用型）',
+    hard: '困難（分析推理型）',
+    mixed: '混合（簡單、中等、困難各約三分之一）',
+  };
+  const difficultyDesc = difficultyMap[difficulty] || '混合';
+  let difficultyDistribution = '';
+  if (difficulty === 'mixed') {
+    const easy = Math.floor(questionCount / 3);
+    const hard = Math.floor(questionCount / 3);
+    const medium = questionCount - easy - hard;
+    difficultyDistribution = `請生成 ${easy} 題簡單、${medium} 題中等、${hard} 題困難的題目。`;
+  } else {
+    difficultyDistribution = `請生成 ${questionCount} 題${difficultyDesc}的題目。`;
+  }
+  const hasExamSource = source.sourceType === 'exam';
+  const isReadingComprehension = hasExamSource && (
+    combinedText.includes('根據上文') ||
+    combinedText.includes('依上文') ||
+    combinedText.includes('閱讀下文') ||
+    combinedText.includes('請閱讀') ||
+    combinedText.includes('閱讀以下') ||
+    combinedText.includes('下列敘述何者') && combinedText.includes('文中') ||
+    combinedText.includes('作者') && combinedText.includes('文中') ||
+    (combinedText.match(/[「『].*?[」』]/g) || []).length > 5
+  );
+  let prompt: string;
+  if (hasExamSource) {
+    if (isReadingComprehension) {
+      prompt = `你是一位專業的公務員考試國文科命題老師。請仿照下方考古題的出題格式，出 ${questionCount} 道閱讀測驗選擇題。\n\n【難度要求】${difficultyDesc}\n${difficultyDistribution}\n\n【閱讀測驗出題規則（非常重要，必須嚴格遵守）】\n1. 每一題都必須包含一段引文（文章段落、詩詞、新聞、散文等），引文放在題目文字的開頭\n2. 引文格式：先寫引文內容（可用「\u3000\u3000」縮排段落），再換行寫「根據上文，下列敘述何者正確？」或類似問法\n3. 引文主題要多元：可以是文學、歷史、時事、科學、社會、環境、文化等各類文章\n4. 引文長度：每段引文約 100-200 字，要有完整的段落意義\n5. 四個選項要根據引文內容出題，考驗學生的閱讀理解能力\n6. 正確答案必須能從引文中找到依據，干擾選項要合理但不符合引文\n7. 嚴禁出「知識型」題目（如考法條、成語定義、行政學理論等），必須是閱讀測驗\n8. 解析要說明「根據引文第X段/第X句」，指出正確答案的文字依據\n\n【考古題樣本（分析出題格式，仿照「引文 + 問題」的結構）】\n${combinedText}\n\n請以 JSON 格式回傳，格式如下：\n{\n  "questions": [\n    {\n      "question": "\u3000\u3000[此處放引文段落，約100-200字，主題多元]\\n根據上文，下列敘述何者正確？",\n      "options": {\n        "A": "選項A（根據引文內容）",\n        "B": "選項B（根據引文內容）",\n        "C": "選項C（根據引文內容）",\n        "D": "選項D（根據引文內容）"\n      },\n      "correct_answer": "A",\n      "explanation": "根據引文第X段，[說明正確答案的文字依據]",\n      "difficulty": "easy|medium|hard"\n    }\n  ]\n}`;
+    } else {
+      prompt = `你是一位專業的公務員考試命題老師。請以下方提供的考古題為樣本，仿照原卷的題型、風格和難度，出 ${questionCount} 道四選一的選擇題。\n\n【難度要求】${difficultyDesc}\n${difficultyDistribution}\n\n【命題原則（考題仿題模式）】\n1. 仔細分析提供的考古題，包括：題型特徵、考驗知識點、題目結構、選項風格\n2. 仿照原卷的出題風格和知識點分布，出同類型的新題目（不是原題的簡單改寫）\n3. 題目必須完全獨立，學生不需要看過原卷也能作答\n4. 嚴禁在題目中引用「依上題」、「根據題目」、「如題所述」等字眼\n5. 嚴禁直接複製考古題的原始題目（要是同知識點的新題）\n6. 每題必須有且只有一個正確答案\n7. 干擾選項要合理，符合公務員考試的出題風格\n8. 解析要詳細說明正確答案的法律依據或知識原理\n\n【考古題樣本（分析出題風格，不得直接複製）】\n${combinedText}\n\n請以 JSON 格式回傳，格式如下：\n{\n  "questions": [\n    {\n      "question": "題目文字（完全獨立，不依賴原卷）",\n      "options": {\n        "A": "選項A",\n        "B": "選項B",\n        "C": "選項C",\n        "D": "選項D"\n      },\n      "correct_answer": "A",\n      "explanation": "詳細解析，說明正確答案的法律依據或知識原理",\n      "difficulty": "easy|medium|hard"\n    }\n  ]\n}`;
+    }
+  } else {
+    prompt = `你是一位專業的考試命題老師。請以下方提供的教材知識為基礎，出 ${questionCount} 道四選一的選擇題。\n\n【難度要求】${difficultyDesc}\n${difficultyDistribution}\n\n【重要規則】\n1. 題目必須是完全獨立的題目，學生不需要看過教材也能作答\n2. 嚴禁在題目或選項中出現「根據教材」、「依據本文」、「如教材所述」、「依上文」等字眼\n3. 每題必須有且只有一個正確答案\n4. 干擾選項要合理，不能太明顯錯誤\n5. 解析要用知識本身來解釋\n\n【知識來源（僅供命題參考，不可直接引用）】\n${combinedText}\n\n請以 JSON 格式回傳，格式如下：\n{\n  "questions": [\n    {\n      "question": "題目文字（完全獨立，不依賴教材）",\n      "options": {\n        "A": "選項A",\n        "B": "選項B",\n        "C": "選項C",\n        "D": "選項D"\n      },\n      "correct_answer": "A",\n      "explanation": "詳細解析，用知識本身解釋",\n      "difficulty": "easy|medium|hard"\n    }\n  ]\n}`;
+  }
+  const systemContent = hasExamSource
+    ? (isReadingComprehension
+      ? '你是一位專業的公務員考試國文科命題老師，擅長出閱讀測驗題。每一題都必須包含一段引文（100-200字），再根據引文出題，考驗學生閱讀理解能力。嚴禁出知識型題目（如考法條、成語定義等）。請嚴格按照 JSON 格式回傳結果。'
+      : '你是一位專業的公務員考試命題老師，擅長分析考古題風格並仿出同類型的新題。題目必須完全獨立，不得直接複製考古題。請嚴格按照 JSON 格式回傳結果。')
+    : '你是一位專業的考試命題老師，能根據知識來源出高品質、完全獨立的選擇題。請嚴格按照 JSON 格式回傳結果。';
+  const response = await invokeLLM({
+    messages: [
+      { role: 'system', content: systemContent },
+      { role: 'user', content: prompt },
+    ],
+    response_format: {
+      type: 'json_schema',
+      json_schema: {
+        name: 'questions_output',
+        strict: true,
+        schema: {
+          type: 'object',
+          properties: {
+            questions: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  question: { type: 'string' },
+                  options: {
+                    type: 'object',
+                    properties: { A: { type: 'string' }, B: { type: 'string' }, C: { type: 'string' }, D: { type: 'string' } },
+                    required: ['A', 'B', 'C', 'D'],
+                    additionalProperties: false,
+                  },
+                  correct_answer: { type: 'string' },
+                  explanation: { type: 'string' },
+                  difficulty: { type: 'string' },
+                },
+                required: ['question', 'options', 'correct_answer', 'explanation', 'difficulty'],
+                additionalProperties: false,
+              },
+            },
+          },
+          required: ['questions'],
+          additionalProperties: false,
+        },
+      },
+    },
+  });
+  const content = response.choices?.[0]?.message?.content as string;
+  let parsed: { questions: any[] };
+  try {
+    parsed = typeof content === 'string' ? JSON.parse(content) : content;
+  } catch {
+    throw new Error('AI 回傳格式錯誤，無法解析 JSON');
+  }
+  let questions = parsed.questions || [];
+  if (questions.length > questionCount) questions = questions.slice(0, questionCount);
+  return questions;
+}
+
 async function generateQuestionsAsync(
   examId: number,
   sourceIds: number[],
