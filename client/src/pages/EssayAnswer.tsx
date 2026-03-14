@@ -305,9 +305,7 @@ export default function EssayAnswer() {
                   </CollapsibleTrigger>
                   <CollapsibleContent>
                     <CardContent>
-                      <p className="whitespace-pre-wrap leading-relaxed text-gray-700">
-                        {essay.data.standardAnswer}
-                      </p>
+                      <MarkdownRenderer className="text-gray-700">{essay.data.standardAnswer}</MarkdownRenderer>
                     </CardContent>
                   </CollapsibleContent>
                 </Collapsible>

@@ -28,6 +28,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { ImageEditModal } from "@/components/ImageEditModal";
 import { Camera } from "lucide-react";
+import { MarkdownContent } from "@/components/MarkdownContent";
 
 type PracticeView = 'type_select' | 'mc_list' | 'essay_list' | 'essay_questions' | 'setup' | 'practice' | 'essay_practice' | 'result' | 'history' | 'question_stats' | 'real_exam_list' | 'real_exam_practice' | 'real_exam_result';
 
@@ -725,11 +726,11 @@ function EssaySingleSession({
                 <span className="text-sm font-semibold text-green-800">🤖 AI 批改結果</span>
                 <Badge className="bg-green-600 text-white text-base px-3 py-1">{gradingResult.score} / 10 分</Badge>
               </div>
-              <p className="text-sm text-green-900 leading-relaxed whitespace-pre-wrap">{gradingResult.feedback}</p>
+              <MarkdownContent className="text-green-900 text-sm">{gradingResult.feedback}</MarkdownContent>
               {gradingResult.modelAnswer && (
                 <div className="mt-3 pt-3 border-t border-green-200">
                   <p className="text-xs font-medium text-green-700 mb-1.5">📌 參考答案</p>
-                  <p className="text-sm text-green-800 leading-relaxed whitespace-pre-wrap">{gradingResult.modelAnswer}</p>
+                  <MarkdownContent className="text-green-800 text-sm">{gradingResult.modelAnswer}</MarkdownContent>
                 </div>
               )}
             </CardContent>
@@ -1347,11 +1348,11 @@ function EssayPracticeSession({
                 <span className="text-sm font-semibold text-green-800">🤖 AI 批改結果</span>
                 <Badge className="bg-green-600 text-white">{currentResult.score} 分</Badge>
               </div>
-              <p className="text-sm text-green-900 leading-relaxed">{currentResult.feedback}</p>
+              <MarkdownContent className="text-green-900 text-sm">{currentResult.feedback}</MarkdownContent>
               {currentResult.modelAnswer && (
                 <div className="mt-2 pt-2 border-t border-green-200">
                   <p className="text-xs font-medium text-green-700 mb-1">參考答案</p>
-                  <p className="text-sm text-green-800 leading-relaxed whitespace-pre-wrap">{currentResult.modelAnswer}</p>
+                  <MarkdownContent className="text-green-800 text-sm">{currentResult.modelAnswer}</MarkdownContent>
                 </div>
               )}
             </div>
@@ -1586,11 +1587,15 @@ function PracticeHistory({ onBack, onRetryWrong }: { onBack: () => void; onRetry
                         </div>
                         <div>
                           <p className="text-xs font-semibold text-muted-foreground mb-1">🤖 AI 批改意見</p>
-                          <div className="text-sm bg-blue-50 dark:bg-blue-950/30 rounded-md p-3 whitespace-pre-wrap text-blue-900 dark:text-blue-100">{ans.feedback}</div>
+                          <div className="bg-blue-50 dark:bg-blue-950/30 rounded-md p-3">
+                            <MarkdownContent className="text-blue-900 dark:text-blue-100 text-sm">{ans.feedback}</MarkdownContent>
+                          </div>
                         </div>
                         <div>
                           <p className="text-xs font-semibold text-muted-foreground mb-1">✨ 參考答案</p>
-                          <div className="text-sm bg-green-50 dark:bg-green-950/30 rounded-md p-3 whitespace-pre-wrap text-green-900 dark:text-green-100">{ans.modelAnswer}</div>
+                          <div className="bg-green-50 dark:bg-green-950/30 rounded-md p-3">
+                            <MarkdownContent className="text-green-900 dark:text-green-100 text-sm">{ans.modelAnswer}</MarkdownContent>
+                          </div>
                         </div>
                       </div>
                     )}
@@ -2263,12 +2268,14 @@ function RealExamResult({
             <Separator />
             <div>
               <h4 className="text-sm font-semibold mb-2">批改意見</h4>
-              <p className="text-sm text-muted-foreground leading-relaxed whitespace-pre-wrap">{result.feedback}</p>
+              <MarkdownContent className="text-muted-foreground text-sm">{result.feedback}</MarkdownContent>
             </div>
             {result.modelAnswer && (
               <div>
                 <h4 className="text-sm font-semibold mb-2">參考答案</h4>
-                <div className="p-3 bg-muted/60 rounded text-sm leading-relaxed whitespace-pre-wrap">{result.modelAnswer}</div>
+                <div className="p-3 bg-muted/60 rounded">
+                  <MarkdownContent className="text-sm">{result.modelAnswer}</MarkdownContent>
+                </div>
               </div>
             )}
           </CardContent>

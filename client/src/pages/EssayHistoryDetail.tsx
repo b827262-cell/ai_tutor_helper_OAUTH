@@ -4,6 +4,7 @@ import { trpc } from "../lib/trpc";
 import { Button } from "../components/ui/button";
 import { Card } from "../components/ui/card";
 import { ArrowLeft, Calendar, Eye, EyeOff } from "lucide-react";
+import { MarkdownContent } from "../components/MarkdownContent";
 
 export default function EssayHistoryDetail() {
   const [, params] = useRoute("/essay-history/:id");
@@ -226,9 +227,9 @@ export default function EssayHistoryDetail() {
         {/* 總體評語 */}
         <div>
           <h3 className="font-semibold mb-2">總體評語</h3>
-          <p className="text-sm whitespace-pre-wrap bg-muted p-4 rounded-lg">
-            {detail.detailedFeedback}
-          </p>
+          <div className="bg-muted p-4 rounded-lg">
+            <MarkdownContent className="text-sm">{detail.detailedFeedback}</MarkdownContent>
+          </div>
         </div>
       </Card>
 
@@ -255,9 +256,9 @@ export default function EssayHistoryDetail() {
           </Button>
         </div>
         {showStandardAnswer && (
-          <p className="whitespace-pre-wrap bg-muted p-4 rounded-lg">
-            {detail.standardAnswer}
-          </p>
+          <div className="bg-muted p-4 rounded-lg">
+            <MarkdownContent>{detail.standardAnswer}</MarkdownContent>
+          </div>
         )}
       </Card>
 
