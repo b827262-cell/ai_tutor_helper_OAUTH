@@ -25,7 +25,7 @@ import {
   Eye, EyeOff, Edit, Check, X, ChevronDown, ChevronUp, Loader2,
   Brain, Settings, AlertCircle, CheckCircle2, Clock, Search, Filter,
   CheckSquare, Square, Archive, Globe, Lock, Download, FileSpreadsheet,
-  GraduationCap, FlaskConical
+  GraduationCap, FlaskConical, SendToBack
 } from "lucide-react";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
@@ -886,7 +886,22 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
       {selectedSourceIds.length > 0 && (
         <div className="flex items-center gap-2 p-2.5 bg-blue-50 border border-blue-200 rounded-lg">
           <span className="text-sm font-medium text-blue-800">已選 {selectedSourceIds.length} 筆素材</span>
-          <div className="flex gap-2 ml-auto">
+          <div className="flex gap-2 ml-auto flex-wrap">
+            <Button
+              variant="outline"
+              size="sm"
+              className="text-xs text-purple-600 border-purple-300 hover:bg-purple-50 gap-1"
+              disabled={batchExtractMutation.isPending}
+              onClick={() => {
+                if (batchExtractMutation.isPending) return;
+                batchExtractMutation.mutate({ sourceIds: selectedSourceIds });
+                setTimeout(() => setLocation('/admin/exam-questions'), 800);
+              }}
+            >
+              {batchExtractMutation.isPending
+                ? <><Loader2 className="w-3.5 h-3.5 animate-spin" />拆解中...</>
+                : <><SendToBack className="w-3.5 h-3.5" />批次推送拆解</>}
+            </Button>
             <Button
               variant="outline"
               size="sm"
@@ -1028,6 +1043,29 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
                       title="測試出題品質（不儲存）"
                     >
                       <FlaskConical className="w-3.5 h-3.5" />測試出題
+                    </Button>
+                  )}
+                  {/* 推送到考題管理拆解按鈕：只有 exam 類型且 ready 才顯示 */}
+                  {source.sourceType === 'exam' && source.status === 'ready' && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="text-xs text-purple-600 hover:bg-purple-50 gap-1"
+                      onClick={() => {
+                        if (extractingMap.has(source.id)) {
+                          toast.info('此素材正在拆解中，請稍候...');
+                          return;
+                        }
+                        extractQuestionsMutation.mutate({ sourceId: source.id });
+                        // 拆解啟動後跳轉到考題管理
+                        setTimeout(() => setLocation('/admin/exam-questions'), 800);
+                      }}
+                      title="推送到考題管理進行 AI 拆解"
+                      disabled={extractingMap.has(source.id)}
+                    >
+                      {extractingMap.has(source.id)
+                        ? <><Loader2 className="w-3.5 h-3.5 animate-spin" />拆解中...</>
+                        : <><SendToBack className="w-3.5 h-3.5" />推送拆解</>}
                     </Button>
                   )}
                   {/* 一鍵出題按鈕：只有 ready 狀態的素材才顯示 */}
