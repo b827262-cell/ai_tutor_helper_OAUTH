@@ -2996,6 +2996,36 @@ function ExamsTab({ highlightId, refetchTrigger }: { highlightId?: number | null
     onError: (e) => toast.error(e.message),
   });
 
+  const importEssayToManagementMutation = trpc.aiStudent.importEssayToManagement.useMutation({
+    onSuccess: (data) => {
+      toast.success(`成功匯入 ${data.importedCount} 題申論題到申論題管理！`);
+    },
+    onError: (e) => toast.error('匯入失敗：' + e.message),
+  });
+
+  const handleDownloadTxt = (exam: any) => {
+    if (!exam?.questions) return;
+    const essayQs = exam.questions.filter((q: any) => q.questionType === 'essay');
+    if (essayQs.length === 0) { toast.error('此題庫沒有申論題'); return; }
+    const lines: string[] = [`題庫：${exam.title}`, `申論題共 ${essayQs.length} 題`, '='.repeat(50), ''];
+    essayQs.forEach((q: any, idx: number) => {
+      lines.push(`【申論題 ${idx + 1}】`);
+      lines.push(`題目：${q.question}`);
+      if (q.correctAnswer) { lines.push(''); lines.push('參考答案：'); lines.push(q.correctAnswer); }
+      if (q.explanation) { lines.push(''); lines.push('解析：'); lines.push(q.explanation); }
+      lines.push('');
+      lines.push('-'.repeat(40));
+      lines.push('');
+    });
+    const blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${exam.title}_申論題.txt`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   const [regeneratingQuestionId, setRegeneratingQuestionId] = useState<number | null>(null);
   const regenerateSingleMutation = trpc.aiExams.regenerateSingleQuestion.useMutation({
     onMutate: (vars) => setRegeneratingQuestionId(vars.questionId),
@@ -3301,6 +3331,15 @@ function ExamsTab({ highlightId, refetchTrigger }: { highlightId?: number | null
                           <FileSpreadsheet className="w-4 h-4 mr-2" />
                           Excel 格式（含所有欄位）
                         </DropdownMenuItem>
+                        {(examDetail.questions || []).some((q: any) => q.questionType === 'essay') && (
+                          <>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem onClick={() => handleDownloadTxt(examDetail)}>
+                              <FileText className="w-4 h-4 mr-2 text-amber-600" />
+                              <span className="text-amber-700">TXT 申論題（含解答）</span>
+                            </DropdownMenuItem>
+                          </>
+                        )}
                       </DropdownMenuContent>
                     </DropdownMenu>
                   </div>
@@ -3313,18 +3352,32 @@ function ExamsTab({ highlightId, refetchTrigger }: { highlightId?: number | null
                     </CardContent>
                   </Card>
                 )}
-                {/* 申論題公開開關 */}
+                {/* 申論題公開開關 + 匯入按鈕 */}
                 {(examDetail.questions || []).some((q: any) => q.questionType === 'essay') && (
-                  <div className="flex items-center justify-between p-2 border rounded-md bg-amber-50/50 dark:bg-amber-950/20">
-                    <div>
-                      <p className="text-sm font-medium">申論題公開狀態</p>
-                      <p className="text-xs text-muted-foreground">{examDetail.essayIsPublic ? '已公開，前台學生可見' : '未公開，僅管理員可見'}</p>
+                  <>
+                    <div className="flex items-center justify-between p-2 border rounded-md bg-amber-50/50 dark:bg-amber-950/20">
+                      <div>
+                        <p className="text-sm font-medium">申論題公開狀態</p>
+                        <p className="text-xs text-muted-foreground">{examDetail.essayIsPublic ? '已公開，前台學生可見' : '未公開，僅管理員可見'}</p>
+                      </div>
+                      <Switch
+                        checked={!!examDetail.essayIsPublic}
+                        onCheckedChange={(checked) => updateExamMutation.mutate({ id: examDetail.id, essayIsPublic: checked })}
+                      />
                     </div>
-                    <Switch
-                      checked={!!examDetail.essayIsPublic}
-                      onCheckedChange={(checked) => updateExamMutation.mutate({ id: examDetail.id, essayIsPublic: checked })}
-                    />
-                  </div>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="w-full border-amber-400 text-amber-700 hover:bg-amber-50 gap-1.5"
+                      disabled={importEssayToManagementMutation.isPending}
+                      onClick={() => importEssayToManagementMutation.mutate({ examId: examDetail.id })}
+                    >
+                      {importEssayToManagementMutation.isPending
+                        ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        : <SendToBack className="w-3.5 h-3.5" />}
+                      匯入申論題到申論題管理
+                    </Button>
+                  </>
                 )}
                 {/* 題型分頁 */}
                 {(() => {
