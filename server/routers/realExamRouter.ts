@@ -790,6 +790,9 @@ async function extractQuestionsAsync(sourceId: number, source: any) {
       return;
     }
 
+    // 先刪除該素材的舊題目，避免重複插入
+    await db.delete(realExamQuestions).where(eq(realExamQuestions.sourceId, sourceId));
+
     // 批次插入
     const insertValues = questions.map((q: any, idx: number) => {
       const qType = q.question_type === 'essay' ? 'essay' : 'multiple_choice';

@@ -1095,7 +1095,19 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
                   )}
                   <div className="text-xs text-muted-foreground mt-1 space-y-0.5">
                     {source.fileName ? (
-                      <span>{source.fileName}</span>
+                      source.fileUrl ? (
+                        <a
+                          href={source.fileUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-blue-500 hover:underline break-all"
+                          title="點擊預覽 PDF"
+                        >
+                          {source.fileName}
+                        </a>
+                      ) : (
+                        <span>{source.fileName}</span>
+                      )
                     ) : source.fileUrl ? (
                       <a
                         href={source.fileUrl}
