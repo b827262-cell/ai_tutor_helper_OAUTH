@@ -11,7 +11,7 @@ import { observable } from "@trpc/server/observable";
 import { invokeLLM } from "./_core/llm-providers";
 import * as db from "./db";
 import { getDb } from "./db";
-import { lawBookmarks, lawQuizMistakes, lawLearningHistory, examQuestions, practiceExams, questionBank, examPurchases, users, qaCache, userUsageStats, conversations, knowledgeBasePdfs } from "../drizzle/schema";
+import { lawBookmarks, lawQuizMistakes, lawLearningHistory, examQuestions, practiceExams, questionBank, examPurchases, users, qaCache, userUsageStats, conversations, knowledgeBasePdfs, aiQuestionSources } from "../drizzle/schema";
 import { and, eq, desc, asc, sql, inArray } from "drizzle-orm";
 import { generateResponse, solveQuestion, checkOllamaHealth, chatWithOllama } from "./ollama";
 import { saveToCache } from "./qaCacheService";
@@ -3805,11 +3805,39 @@ ${isAdmin ? '4. 管理員可詢問任何話題，不受學習相關限制。' : 
         }
         
         // 獲取 PDF 文字內容
-        if (!pdf.extractedContent && !input.jsonContent) {
-          throw new Error("PDF 尚未解析，請先上傳並等待文字提取完成");
+        // 如果 knowledge_base_pdfs 沒有 extractedContent，嘗試從關聯的 ai_question_sources 取得 extractedText
+        let textContent = pdf.extractedContent || "";
+        if (!textContent && !input.jsonContent) {
+          // 嘗試從 sourceMetadata 取得 aiSourceId
+          let aiSourceId: number | null = null;
+          if (pdf.sourceMetadata) {
+            try {
+              const meta = JSON.parse(pdf.sourceMetadata);
+              if (meta.aiSourceId) aiSourceId = meta.aiSourceId;
+            } catch {}
+          }
+          if (aiSourceId) {
+            // 從 ai_question_sources 取得 extractedText
+            const dbConn = await getDb();
+            if (dbConn) {
+              const [aiSource] = await dbConn.select({ extractedText: aiQuestionSources.extractedText })
+                .from(aiQuestionSources)
+                .where(eq(aiQuestionSources.id, aiSourceId))
+                .limit(1);
+              if (aiSource?.extractedText) {
+                textContent = aiSource.extractedText;
+                console.log(`[extractQuestions] 從 ai_question_sources (id=${aiSourceId}) 取得文字，長度: ${textContent.length}`);
+                // 同步將文字寫入 knowledge_base_pdfs 以備後用
+                await dbConn.update(knowledgeBasePdfs)
+                  .set({ extractedContent: textContent })
+                  .where(eq(knowledgeBasePdfs.id, input.pdfId));
+              }
+            }
+          }
+          if (!textContent) {
+            throw new Error("PDF 尚未解析，請先到「智能題庫管理」頁面解析此素材，再回來拆解題目");
+          }
         }
-
-        const textContent = pdf.extractedContent || "";
         
         // === 申論題偵測邏輯 ===
         // 偵測 PDF 內容的題型比例，若主要為申論題則回傳警告
