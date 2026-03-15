@@ -1719,13 +1719,14 @@ function RealExamList({
   const [historySourceId, setHistorySourceId] = useState<number | null>(null);
   const [showHistoryDialog, setShowHistoryDialog] = useState(false);
 
+  const utils = trpc.useUtils();
   const { data: yearsData = [] } = trpc.realExamStudent.listYears.useQuery();
   const { data: categoriesData = [] } = trpc.realExamStudent.listCategories.useQuery();
   const { data: historyData } = trpc.realExamStudent.getSourceHistory.useQuery(
     { sourceId: historySourceId! },
     { enabled: !!historySourceId && showHistoryDialog }
   );
-  const { data, isLoading } = trpc.realExamStudent.listAvailable.useQuery({
+  const { data, isLoading, refetch: refetchSources } = trpc.realExamStudent.listAvailable.useQuery({
     keyword: keyword || undefined,
     year: yearFilter || undefined,
     category: categoryFilter || undefined,
@@ -1733,7 +1734,12 @@ function RealExamList({
     limit: 50,
     offset: 0,
   });
-  const sources = data?.sources || [];
+  // 已作答的排到最上方，未作答的維持原順序
+  const sources = [...(data?.sources || [])].sort((a: any, b: any) => {
+    if (a.practiceCount > 0 && b.practiceCount === 0) return -1;
+    if (a.practiceCount === 0 && b.practiceCount > 0) return 1;
+    return 0;
+  });
 
   const handleSelectSource = (source: any) => {
     setSelectedSource(source);
@@ -1814,13 +1820,24 @@ function RealExamList({
           {sources.map((source: any) => (
             <Card
               key={source.id}
-              className="cursor-pointer hover:shadow-md transition-all hover:border-green-400/60 border"
+              className={`cursor-pointer hover:shadow-md transition-all border ${
+                source.practiceCount > 0
+                  ? 'bg-green-50 border-green-200 hover:border-green-400'
+                  : 'hover:border-green-400/60'
+              }`}
               onClick={() => !isStarting && handleSelectSource(source)}
             >
               <CardContent className="p-4">
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex-1 min-w-0">
-                    <h3 className="font-semibold text-sm line-clamp-2 leading-snug">{source.title}</h3>
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h3 className="font-semibold text-sm line-clamp-2 leading-snug">{source.title}</h3>
+                      {source.practiceCount > 0 && (
+                        <Badge className="bg-green-600 text-white text-xs shrink-0">
+                          <BadgeCheck className="w-3 h-3 mr-0.5" />已練習 {source.practiceCount} 次
+                        </Badge>
+                      )}
+                    </div>
                     <div className="flex flex-wrap gap-1.5 mt-2">
                       {source.year && <Badge variant="outline" className="text-xs px-1.5 py-0">{source.year}</Badge>}
                       {source.category && <Badge variant="outline" className="text-xs px-1.5 py-0">{source.category}</Badge>}
@@ -1840,12 +1857,7 @@ function RealExamList({
                     )}
                   </div>
                 </div>
-                {/* 練習次數顯示 */}
-                {source.practiceCount > 0 && (
-                  <p className="text-xs text-muted-foreground mt-2">
-                    已練習 {source.practiceCount} 次
-                  </p>
-                )}
+
                 <div className="flex gap-2 mt-3">
                   <Button
                     size="sm"
@@ -2750,7 +2762,13 @@ export default function AiQuestionPractice() {
         {view === 'real_exam_result' && realExamResultData && (
           <RealExamResult
             result={realExamResultData}
-            onBack={() => { setView('real_exam_list'); setRealExamResultData(null); setRealExamPracticeData(null); }}
+            onBack={() => {
+              setView('real_exam_list');
+              setRealExamResultData(null);
+              setRealExamPracticeData(null);
+              // 返回列表時自動刷新，更新已作答次數
+              utils.realExamStudent.listAvailable.invalidate();
+            }}
             onRetry={() => {
               if (realExamPracticeData) {
                 realExamStartMutation.mutate({
