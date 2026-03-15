@@ -14,6 +14,7 @@ import {
   aiExamAttempts,
   subjectCategories,
   realExamQuestions,
+  knowledgeBasePdfs,
 } from "../../drizzle/schema";
 import { eq, and, desc, asc, inArray, sql, like, or, gt, isNull, isNotNull, notInArray } from "drizzle-orm";
 import { invokeLLM } from "../_core/llm";
@@ -863,6 +864,27 @@ export const aiSourcesRouter = router({
       }
       return { success: true, started };
     }),
+  // 查詢哪些 aiSource 已匯入到 knowledge_base_pdfs（透過 sourceMetadata 中的 aiSourceId）
+  getImportedSourceIds: adminProcedure
+    .query(async () => {
+      const db = await getDb();
+      if (!db) return { importedIds: [] as number[] };
+      // 查詢所有 sourceMetadata 含有 aiSourceId 的 knowledge_base_pdfs
+      const rows = await db
+        .select({ sourceMetadata: knowledgeBasePdfs.sourceMetadata })
+        .from(knowledgeBasePdfs)
+        .where(sql`source_metadata LIKE '%aiSourceId%'`);
+      const importedIds: number[] = [];
+      for (const row of rows) {
+        try {
+          if (row.sourceMetadata) {
+            const meta = JSON.parse(row.sourceMetadata);
+            if (meta.aiSourceId) importedIds.push(meta.aiSourceId);
+          }
+        } catch {}
+      }
+      return { importedIds };
+    }),
   // 從智能題庫匯入 PDF 到考題管理（knowledge_base_pdfs）
   importToExamQuestions: adminProcedure
     .input(z.object({
@@ -913,6 +935,14 @@ export const aiSourcesRouter = router({
             keepOriginalPdf: true,
             autoExtractInfo: true,
           }, ctx.user.id);
+          // 匯入成功後，將 aiSourceId 存入 sourceMetadata
+          if (result.id) {
+            try {
+              await db.update(knowledgeBasePdfs)
+                .set({ sourceMetadata: JSON.stringify({ aiSourceId: source.id, importedAt: new Date().toISOString() }) })
+                .where(eq(knowledgeBasePdfs.id, result.id));
+            } catch {}
+          }
           results.push({ id: source.id, title: source.title, success: true, pdfId: result.id });
         } catch (err: any) {
           results.push({ id: source.id, title: source.title, success: false, error: err.message });

@@ -91,6 +91,9 @@ export default function ExamQuestions() {
   const [isImportDialogOpen, setIsImportDialogOpen] = useState(false);
   const [selectedImportIds, setSelectedImportIds] = useState<Set<number>>(new Set());
   const [importSearchQuery, setImportSearchQuery] = useState("");
+  const [importProgress, setImportProgress] = useState<{ current: number; total: number } | null>(null);
+  const [showBatchExtractConfirm, setShowBatchExtractConfirm] = useState(false);
+  const [importedPdfIds, setImportedPdfIds] = useState<number[]>([]);
 
   // 獲取啟用的類科列表
   const { data: categories } = trpc.knowledgeBase.getActiveCategories.useQuery();
@@ -1027,21 +1030,42 @@ export default function ExamQuestions() {
     { status: 'ready', search: importSearchQuery || undefined, pageSize: 100 },
     { enabled: isImportDialogOpen }
   );
-  const aiSources = aiSourcesData?.items || [];
+
+  // 查詢已匯入的 aiSource IDs
+  const { data: importedSourceIdsData, refetch: refetchImportedIds } = trpc.aiSources.getImportedSourceIds.useQuery(
+    undefined,
+    { enabled: isImportDialogOpen }
+  );
+  const importedSourceIds = new Set(importedSourceIdsData?.importedIds || []);
+
+  // 過濾掉已匯入的素材
+  const aiSources = (aiSourcesData?.items || []).filter((s: any) => !importedSourceIds.has(s.id));
+  const totalReadySources = aiSourcesData?.items?.length || 0;
+  const alreadyImportedCount = totalReadySources - aiSources.length;
 
   // 從智能題庫匯入 mutation
   const importToExamMutation = trpc.aiSources.importToExamQuestions.useMutation({
     onSuccess: (data) => {
+      setImportProgress(null);
       toast.success(`匯入完成！成功 ${data.successCount} 筆，失敗 ${data.failCount} 筆`);
       if (data.failCount > 0) {
-        const failedTitles = data.results.filter(r => !r.success).map(r => r.title).join('、');
+        const failedTitles = data.results.filter((r: any) => !r.success).map((r: any) => r.title).join('、');
         toast.error(`失敗素材：${failedTitles}`);
       }
+      // 儲存匯入成功的 pdfIds 供批次拆解用
+      const successPdfIds = data.results.filter((r: any) => r.success && r.pdfId).map((r: any) => r.pdfId as number);
+      setImportedPdfIds(successPdfIds);
       setIsImportDialogOpen(false);
       setSelectedImportIds(new Set());
+      refetchImportedIds();
       refetchPdfs();
+      // 匯入成功後詢問是否批次拆解
+      if (data.successCount > 0) {
+        setShowBatchExtractConfirm(true);
+      }
     },
     onError: (error) => {
+      setImportProgress(null);
       toast.error(`匯入失敗：${error.message}`);
     },
   });
@@ -1970,108 +1994,171 @@ export default function ExamQuestions() {
       </Dialog>
 
       {/* 從智能題庫匯入對話框 */}
-      <Dialog open={isImportDialogOpen} onOpenChange={setIsImportDialogOpen}>
-        <DialogContent className="max-w-3xl" style={{maxHeight: '85vh', display: 'flex', flexDirection: 'column'}}>
-          <DialogHeader>
-            <DialogTitle>從智能題庫匯入 PDF</DialogTitle>
-            <DialogDescription>
+      <Dialog open={isImportDialogOpen} onOpenChange={(open) => {
+        if (!importToExamMutation.isPending) {
+          setIsImportDialogOpen(open);
+          if (!open) { setSelectedImportIds(new Set()); setImportProgress(null); }
+        }
+      }}>
+        <DialogContent className="max-w-3xl" style={{maxHeight: '85vh', display: 'flex', flexDirection: 'column', gap: 0, padding: '24px'}}>
+          {/* 標題區 */}
+          <div style={{marginBottom: '12px'}}>
+            <h2 style={{fontSize: '18px', fontWeight: 600, lineHeight: 1.4, margin: 0}}>從智能題庫匯入 PDF</h2>
+            <p style={{fontSize: '13px', color: 'var(--muted-foreground)', marginTop: '6px', lineHeight: 1.6, margin: '6px 0 0 0'}}>
               選擇已就緒的智能題庫素材，匯入到考題管理頁進行拆解。小檔先完成，大檔可能需要數分鐘。
-            </DialogDescription>
-          </DialogHeader>
+            </p>
+            {alreadyImportedCount > 0 && (
+              <p style={{fontSize: '12px', color: 'var(--muted-foreground)', marginTop: '4px', margin: '4px 0 0 0'}}>
+                ℹ️ 已自動隱藏 {alreadyImportedCount} 筆已匯入素材
+              </p>
+            )}
+          </div>
 
-          <div style={{flex: 1, overflow: 'hidden', display: 'flex', flexDirection: 'column', gap: '12px', marginTop: '12px'}}>
-            {/* 搜尋框 + 全選列 */}
-            <div style={{display: 'flex', alignItems: 'center', gap: '12px'}}>
-              <div style={{position: 'relative', flex: 1}}>
-                <Search style={{position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', width: '16px', height: '16px', color: 'var(--muted-foreground)'}} />
-                <input
-                  style={{width: '100%', paddingLeft: '36px', paddingRight: '16px', paddingTop: '8px', paddingBottom: '8px', border: '1px solid var(--border)', borderRadius: '6px', fontSize: '14px', background: 'transparent', color: 'inherit', outline: 'none'}}
-                  placeholder="搜尋素材標題、科目..."
-                  value={importSearchQuery}
-                  onChange={(e) => setImportSearchQuery(e.target.value)}
-                />
-              </div>
-              <div style={{display: 'flex', alignItems: 'center', gap: '8px', fontSize: '14px', flexShrink: 0}}>
-                <button
-                  style={{color: 'var(--primary)', textDecoration: 'underline', background: 'none', border: 'none', cursor: 'pointer'}}
-                  onClick={() => setSelectedImportIds(new Set(aiSources.map(s => s.id)))}
-                >全選</button>
-                <span style={{color: 'var(--muted-foreground)'}}>·</span>
-                <button
-                  style={{color: 'var(--muted-foreground)', textDecoration: 'underline', background: 'none', border: 'none', cursor: 'pointer'}}
-                  onClick={() => setSelectedImportIds(new Set())}
-                >取消</button>
-              </div>
-            </div>
-            <div style={{fontSize: '12px', color: 'var(--muted-foreground)'}}>共 {aiSources.length} 筆就緒素材，已選 {selectedImportIds.size} 筆</div>
+          {/* 搜尋框 */}
+          <div style={{position: 'relative', marginBottom: '8px'}}>
+            <Search style={{position: 'absolute', left: '12px', top: '50%', transform: 'translateY(-50%)', width: '16px', height: '16px', color: 'var(--muted-foreground)', pointerEvents: 'none'}} />
+            <input
+              style={{width: '100%', paddingLeft: '36px', paddingRight: '16px', paddingTop: '8px', paddingBottom: '8px', border: '1px solid var(--border)', borderRadius: '6px', fontSize: '14px', background: 'transparent', color: 'inherit', outline: 'none', boxSizing: 'border-box'}}
+              placeholder="搜尋素材標題、科目..."
+              value={importSearchQuery}
+              onChange={(e) => setImportSearchQuery(e.target.value)}
+            />
+          </div>
 
-            {/* 素材列表 */}
-            <div className="flex-1 overflow-y-auto border rounded-md divide-y">
-              {isLoadingAiSources ? (
-                <div className="flex items-center justify-center py-12">
-                  <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
-                  <span className="ml-2 text-muted-foreground">載入中...</span>
-                </div>
-              ) : aiSources.length === 0 ? (
-                <div className="text-center py-12 text-muted-foreground">
-                  <Database className="w-10 h-10 mx-auto mb-2 opacity-30" />
-                  <p>沒有就緒的素材</p>
-                  <p className="text-xs mt-1">請先在智能題庫管理頁完成文字提取</p>
-                </div>
-              ) : (
-                aiSources.map((source: any) => (
-                  <div
-                    key={source.id}
-                    className={`flex items-center gap-3 px-4 py-3 hover:bg-muted/50 cursor-pointer ${
-                      selectedImportIds.has(source.id) ? 'bg-primary/5' : ''
-                    }`}
-                    onClick={() => {
-                      setSelectedImportIds(prev => {
-                        const next = new Set(prev);
-                        if (next.has(source.id)) next.delete(source.id);
-                        else next.add(source.id);
-                        return next;
-                      });
-                    }}
-                  >
-                    <Checkbox
-                      checked={selectedImportIds.has(source.id)}
-                      onCheckedChange={() => {}}
-                      className="pointer-events-none"
-                    />
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium truncate">{source.title}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {source.category}{source.year ? ` · ${source.year}年` : ''}{source.examGroup ? ` · ${source.examGroup}` : ''}
-                      </p>
-                    </div>
-                    <span className="text-xs text-green-600 bg-green-50 px-2 py-0.5 rounded-full shrink-0">就緒</span>
-                  </div>
-                ))
-              )}
+          {/* 全選/取消 + 筆數 */}
+          <div style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px'}}>
+            <span style={{fontSize: '13px', color: 'var(--muted-foreground)'}}>
+              共 {aiSources.length} 筆可匯入，已選 <strong style={{color: 'var(--foreground)'}}>{selectedImportIds.size}</strong> 筆
+            </span>
+            <div style={{display: 'flex', alignItems: 'center', gap: '12px', fontSize: '13px'}}>
+              <button
+                style={{color: 'var(--primary)', textDecoration: 'underline', background: 'none', border: 'none', cursor: 'pointer', padding: 0}}
+                onClick={() => setSelectedImportIds(new Set(aiSources.map((s: any) => s.id)))}
+              >全選</button>
+              <button
+                style={{color: 'var(--muted-foreground)', textDecoration: 'underline', background: 'none', border: 'none', cursor: 'pointer', padding: 0}}
+                onClick={() => setSelectedImportIds(new Set())}
+              >取消全選</button>
             </div>
           </div>
 
-          <DialogFooter>
-            <Button variant="outline" onClick={() => { setIsImportDialogOpen(false); setSelectedImportIds(new Set()); }}>
+          {/* 進度列 */}
+          {importProgress && (
+            <div style={{marginBottom: '8px', padding: '10px 12px', background: 'var(--muted)', borderRadius: '6px', fontSize: '13px'}}>
+              <div style={{display: 'flex', justifyContent: 'space-between', marginBottom: '6px'}}>
+                <span>匯入中... {importProgress.current}/{importProgress.total} 筆</span>
+                <span style={{color: 'var(--muted-foreground)'}}>{Math.round(importProgress.current / importProgress.total * 100)}%</span>
+              </div>
+              <div style={{height: '4px', background: 'var(--border)', borderRadius: '2px'}}>
+                <div style={{height: '100%', background: 'var(--primary)', borderRadius: '2px', width: `${Math.round(importProgress.current / importProgress.total * 100)}%`, transition: 'width 0.3s'}} />
+              </div>
+            </div>
+          )}
+
+          {/* 素材列表 */}
+          <div style={{flex: 1, overflowY: 'auto', border: '1px solid var(--border)', borderRadius: '6px', minHeight: '200px'}}>
+            {isLoadingAiSources ? (
+              <div style={{display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '48px 0'}}>
+                <Loader2 style={{width: '24px', height: '24px', color: 'var(--muted-foreground)'}} className="animate-spin" />
+                <span style={{marginLeft: '8px', color: 'var(--muted-foreground)'}}>載入中...</span>
+              </div>
+            ) : aiSources.length === 0 ? (
+              <div style={{textAlign: 'center', padding: '48px 0', color: 'var(--muted-foreground)'}}>
+                <Database style={{width: '40px', height: '40px', margin: '0 auto 8px', opacity: 0.3}} />
+                <p style={{fontSize: '14px'}}>{alreadyImportedCount > 0 ? '所有就緒素材均已匯入' : '沒有就緒的素材'}</p>
+                <p style={{fontSize: '12px', marginTop: '4px'}}>{alreadyImportedCount > 0 ? '如需重新匯入，請先刪除考題管理中的對應項目' : '請先在智能題庫管理頁完成文字提取'}</p>
+              </div>
+            ) : (
+              aiSources.map((source: any) => (
+                <div
+                  key={source.id}
+                  style={{
+                    display: 'flex', alignItems: 'center', gap: '12px',
+                    padding: '12px 16px',
+                    borderBottom: '1px solid var(--border)',
+                    cursor: 'pointer',
+                    background: selectedImportIds.has(source.id) ? 'color-mix(in srgb, var(--primary) 5%, transparent)' : 'transparent',
+                  }}
+                  onClick={() => {
+                    setSelectedImportIds(prev => {
+                      const next = new Set(prev);
+                      if (next.has(source.id)) next.delete(source.id);
+                      else next.add(source.id);
+                      return next;
+                    });
+                  }}
+                >
+                  <Checkbox
+                    checked={selectedImportIds.has(source.id)}
+                    onCheckedChange={() => {}}
+                    className="pointer-events-none"
+                  />
+                  <div style={{flex: 1, minWidth: 0}}>
+                    <p style={{fontSize: '14px', fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', margin: 0}}>{source.title}</p>
+                    <p style={{fontSize: '12px', color: 'var(--muted-foreground)', marginTop: '2px', margin: '2px 0 0 0'}}>
+                      {source.category}{source.year ? ` · ${source.year}年` : ''}{source.examGroup ? ` · ${source.examGroup}` : ''}
+                    </p>
+                  </div>
+                  <span style={{fontSize: '12px', color: '#16a34a', background: '#f0fdf4', padding: '2px 8px', borderRadius: '999px', flexShrink: 0}}>就緒</span>
+                </div>
+              ))
+            )}
+          </div>
+
+          {/* 底部按鈕 */}
+          <div style={{display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '16px'}}>
+            <Button variant="outline" onClick={() => { setIsImportDialogOpen(false); setSelectedImportIds(new Set()); setImportProgress(null); }} disabled={importToExamMutation.isPending}>
               取消
             </Button>
             <Button
               onClick={() => {
                 if (selectedImportIds.size === 0) { toast.error('請至少選擇一筆素材'); return; }
+                setImportProgress({ current: 0, total: selectedImportIds.size });
                 importToExamMutation.mutate({ sourceIds: Array.from(selectedImportIds) });
               }}
               disabled={importToExamMutation.isPending || selectedImportIds.size === 0}
             >
               {importToExamMutation.isPending ? (
-                <><Loader2 className="w-4 h-4 mr-2 animate-spin" />匯入中...</>
+                <><Loader2 style={{width: '16px', height: '16px', marginRight: '8px'}} className="animate-spin" />匯入中（{importProgress?.current ?? 0}/{importProgress?.total ?? selectedImportIds.size}）</>
               ) : (
-                <><Database className="w-4 h-4 mr-2" />匯入 {selectedImportIds.size} 筆到考題管理</>
+                <><Database style={{width: '16px', height: '16px', marginRight: '8px'}} />匯入 {selectedImportIds.size} 筆到考題管理</>
               )}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* 匯入後批次拆解確認對話框 */}
+      <Dialog open={showBatchExtractConfirm} onOpenChange={setShowBatchExtractConfirm}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>是否立即批次拆解？</DialogTitle>
+            <DialogDescription>
+              已成功匯入 {importedPdfIds.length} 筆 PDF。是否立即啟動批次拆解，將題目存入練題系統？
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowBatchExtractConfirm(false)}>
+              稍後再說
+            </Button>
+            <Button
+              onClick={() => {
+                setShowBatchExtractConfirm(false);
+                if (importedPdfIds.length > 0) {
+                  const pdfIds = importedPdfIds;
+                  setExtractingPdfIds(new Set(pdfIds));
+                  toast.loading(`批次拆解中... 共 ${pdfIds.length} 個 PDF`, { duration: Infinity, id: 'batch-extract-progress' });
+                  batchExtractAndSaveMutation.mutate({ pdfIds });
+                }
+              }}
+            >
+              <CheckCircle2 style={{width: '16px', height: '16px', marginRight: '8px'}} />
+              立即批次拆解
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
       </div>
     </>
   );
