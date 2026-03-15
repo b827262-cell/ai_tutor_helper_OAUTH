@@ -21,6 +21,7 @@ import { invokeLLM } from "../_core/llm";
 import { ENV } from "../_core/env";
 import { storagePut } from "../storage";
 import { uploadPdfHandler } from "../knowledge-base-upload";
+import { saveToCache } from "../qaCacheService";
 import https from "https";
 import http from "http";
 import { execFile } from "child_process";
@@ -991,6 +992,156 @@ export const aiSourcesRouter = router({
       const failCount = results.filter(r => !r.success).length;
       return { success: true, results, successCount, failCount, jobId };
     }),
+  // ==================== 匯入申論題到申論題管理 ====================
+  importEssayToManagement: adminProcedure
+    .input(z.object({
+      sourceIds: z.array(z.number()).min(1).max(100),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+
+      const sources = await db.select().from(aiQuestionSources)
+        .where(and(
+          inArray(aiQuestionSources.id, input.sourceIds),
+          eq(aiQuestionSources.status, 'ready'),
+          isNotNull(aiQuestionSources.fileUrl)
+        ));
+      if (sources.length === 0) throw new TRPCError({ code: 'BAD_REQUEST', message: '找不到可匯入的素材（需為就緒狀態且有 PDF）' });
+
+      const results: { id: number; title: string; success: boolean; essayCount?: number; error?: string }[] = [];
+
+      for (const source of sources) {
+        try {
+          // 取得 PDF 文字內容（優先用已提取的，否則重新下載解析）
+          let text = source.extractedText || '';
+          if (!text || text.length < 100) {
+            const res = await fetch(source.fileUrl!);
+            if (!res.ok) throw new Error(`下載 PDF 失敗: ${res.status}`);
+            const buf = Buffer.from(await res.arrayBuffer());
+            const { readFileSync } = await import('fs');
+            const tmpFile = join(tmpdir(), `essay_pdf_${Date.now()}.pdf`);
+            const txtFile = tmpFile.replace('.pdf', '.txt');
+            try {
+              writeFileSync(tmpFile, buf);
+              await new Promise<void>((resolve, reject) => {
+                execFile('pdftotext', ['-enc', 'UTF-8', tmpFile, txtFile], { maxBuffer: 100 * 1024 * 1024 }, (err) => {
+                  if (err) reject(err); else resolve();
+                });
+              });
+              text = readFileSync(txtFile, 'utf-8');
+            } finally {
+              try { unlinkSync(tmpFile); } catch {}
+              try { unlinkSync(txtFile); } catch {}
+            }
+          }
+
+          if (!text || text.length < 50) {
+            throw new Error('PDF 文字內容不足，無法拆解申論題');
+          }
+
+          const MAX_LEN = 15000;
+          const truncatedText = text.length > MAX_LEN ? text.substring(0, MAX_LEN) + '\n...(內容已截斷)' : text;
+
+          // 使用 LLM 拆解申論題
+          const response = await invokeLLM({
+            messages: [
+              {
+                role: 'system',
+                content: `你是一位專業的考試申論題提取助手。請從考古題 PDF 文字中提取所有申論題（非選擇題）。
+
+判斷規則：
+- 申論題：要求論述、說明、分析、比較、評論等，沒有 (A)(B)(C)(D) 固定選項
+- 選擇題：有 (A)(B)(C)(D) 或 A.B.C.D 等選項格式，請跳過
+
+提取規則：
+1. 只提取申論題，跳過所有選擇題
+2. 保留題目的完整文字，包含題號
+3. 若 PDF 有提供標準答案或解析，一併提取
+4. 按照題目在原文中的順序排列
+5. 若沒有任何申論題，回傳空陣列`,
+              },
+              {
+                role: 'user',
+                content: `請從以下考古題文字中提取所有申論題：\n\n${truncatedText}`,
+              },
+            ],
+            response_format: {
+              type: 'json_schema',
+              json_schema: {
+                name: 'essay_questions_extraction',
+                strict: true,
+                schema: {
+                  type: 'object',
+                  properties: {
+                    questions: {
+                      type: 'array',
+                      items: {
+                        type: 'object',
+                        properties: {
+                          question: { type: 'string', description: '申論題題目文字（含題號）' },
+                          standard_answer: { type: 'string', description: '標準答案或解析（若有，否則為空字串）' },
+                        },
+                        required: ['question', 'standard_answer'],
+                        additionalProperties: false,
+                      },
+                    },
+                  },
+                  required: ['questions'],
+                  additionalProperties: false,
+                },
+              },
+            },
+          });
+
+          const content = response.choices?.[0]?.message?.content as string;
+          let parsed: { questions: Array<{ question: string; standard_answer: string }> };
+          try {
+            parsed = typeof content === 'string' ? JSON.parse(content) : content;
+          } catch {
+            throw new Error('AI 回傳格式錯誤，無法解析申論題');
+          }
+
+          const questions = parsed.questions || [];
+          if (questions.length === 0) {
+            results.push({ id: source.id, title: source.title, success: true, essayCount: 0 });
+            continue;
+          }
+
+          // 批次存入 qaCache（申論題管理頁面的資料來源）
+          let savedCount = 0;
+          for (const q of questions) {
+            if (!q.question || q.question.trim().length < 5) continue;
+            await saveToCache(
+              q.question.trim(),
+              q.standard_answer || '',
+              'exam',
+              'ai_source_id',
+              String(source.id),
+              3,
+              ctx.user.id,
+              'past_exam',
+              source.year || undefined,
+              source.category || undefined,
+              q.standard_answer || undefined
+            );
+            savedCount++;
+          }
+
+          results.push({ id: source.id, title: source.title, success: true, essayCount: savedCount });
+          console.log(`[importEssayToManagement] 素材 ${source.id} (${source.title}) 匯入 ${savedCount} 題申論題`);
+        } catch (err: any) {
+          console.error(`[importEssayToManagement] 素材 ${source.id} 失敗:`, err.message);
+          results.push({ id: source.id, title: source.title, success: false, error: err.message });
+        }
+      }
+
+      const successCount = results.filter(r => r.success).length;
+      const failCount = results.filter(r => !r.success).length;
+      const totalEssays = results.reduce((sum, r) => sum + (r.essayCount || 0), 0);
+      return { success: true, results, successCount, failCount, totalEssays };
+    }),
+
   // 取得 processing 狀態的素材數量
   getPendingCount: adminProcedure
     .query(async () => {

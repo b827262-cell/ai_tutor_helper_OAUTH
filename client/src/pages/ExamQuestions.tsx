@@ -101,8 +101,10 @@ export default function ExamQuestions() {
 
   // 申論題警告對話框
   const [isEssayWarningOpen, setIsEssayWarningOpen] = useState(false);
-  // 匹入對話框：是否顯示申論題項目
+  // 匯入對話框：是否顯示申論題項目
   const [showEssayItems, setShowEssayItems] = useState(false);
+  // 申論題匯入進度
+  const [essayImportProgress, setEssayImportProgress] = useState<{ current: number; total: number } | null>(null);
   const [essayWarningMessage, setEssayWarningMessage] = useState("");
   const [pendingExtractPdfId, setPendingExtractPdfId] = useState<number | null>(null);
 
@@ -221,7 +223,28 @@ export default function ExamQuestions() {
     }
   }, [isUploadDialogOpen, pdfType, pdfs]);
 
-  // 查詢題目列表（用於獲取審核狀態）
+  // 匯入申論題到申論題管理
+  const importEssayMutation = trpc.aiSources.importEssayToManagement.useMutation({
+    onSuccess: (data) => {
+      setEssayImportProgress(null);
+      if (data.totalEssays > 0) {
+        toast.success(`申論題匯入完成！共 ${data.totalEssays} 題申論題已存入申論題管理`);
+      } else {
+        toast.info(`已處理 ${data.successCount} 筆素材，未偵測到申論題（可能全為選擇題）`);
+      }
+      if (data.failCount > 0) {
+        toast.error(`${data.failCount} 筆素材處理失敗`);
+      }
+      setIsImportDialogOpen(false);
+      setSelectedImportIds(new Set());
+    },
+    onError: (error) => {
+      setEssayImportProgress(null);
+      toast.error(`申論題匯入失敗：${error.message}`);
+    },
+  });
+
+  // 輸詢考題列表（用於獲取審核狀態）
   const { data: allQuestions = [] } = trpc.questionBank.listQuestions.useQuery({});
 
   // 過濾考題（搜索 + 審核狀態）
@@ -2229,26 +2252,46 @@ export default function ExamQuestions() {
           </div>
 
           {/* 底部按鈕 - 固定在底部 */}
-          <div style={{display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '16px', flexShrink: 0}}>
-            <Button variant="outline" onClick={() => { setIsImportDialogOpen(false); setSelectedImportIds(new Set()); setImportProgress(null); }} disabled={importToExamMutation.isPending}>
+          <div style={{display: 'flex', justifyContent: 'space-between', gap: '8px', marginTop: '16px', flexShrink: 0}}>
+            <Button variant="outline" onClick={() => { setIsImportDialogOpen(false); setSelectedImportIds(new Set()); setImportProgress(null); }} disabled={importToExamMutation.isPending || importEssayMutation.isPending}>
               取消
             </Button>
-            <Button
-              onClick={() => {
-                if (selectedImportIds.size === 0) { toast.error('請至少選擇一筆素材'); return; }
-                const newJobId = `import-${Date.now()}`;
-                setImportJobId(newJobId);
-                setImportProgress({ current: 0, total: selectedImportIds.size });
-                importToExamMutation.mutate({ sourceIds: Array.from(selectedImportIds), jobId: newJobId });
-              }}
-              disabled={importToExamMutation.isPending || selectedImportIds.size === 0}
-            >
-              {importToExamMutation.isPending ? (
-                <><Loader2 style={{width: '16px', height: '16px', marginRight: '8px'}} className="animate-spin" />匯入中（{importProgress?.current ?? 0}/{importProgress?.total ?? selectedImportIds.size}）</>
-              ) : (
-                <><Database style={{width: '16px', height: '16px', marginRight: '8px'}} />匯入 {selectedImportIds.size} 筆到考題管理</>
-              )}
-            </Button>
+            <div style={{display: 'flex', gap: '8px'}}>
+              {/* 匯入申論題到申論題管理 */}
+              <Button
+                variant="outline"
+                onClick={() => {
+                  if (selectedImportIds.size === 0) { toast.error('請至少選擇一筆素材'); return; }
+                  setEssayImportProgress({ current: 0, total: selectedImportIds.size });
+                  importEssayMutation.mutate({ sourceIds: Array.from(selectedImportIds) });
+                }}
+                disabled={importEssayMutation.isPending || importToExamMutation.isPending || selectedImportIds.size === 0}
+                style={{borderColor: '#d97706', color: '#d97706'}}
+              >
+                {importEssayMutation.isPending ? (
+                  <><Loader2 style={{width: '16px', height: '16px', marginRight: '8px'}} className="animate-spin" />申論題拆解中...</>
+                ) : (
+                  <><FileText style={{width: '16px', height: '16px', marginRight: '8px'}} />匯入申論題到申論題管理</>
+                )}
+              </Button>
+              {/* 匯入到考題管理 */}
+              <Button
+                onClick={() => {
+                  if (selectedImportIds.size === 0) { toast.error('請至少選擇一筆素材'); return; }
+                  const newJobId = `import-${Date.now()}`;
+                  setImportJobId(newJobId);
+                  setImportProgress({ current: 0, total: selectedImportIds.size });
+                  importToExamMutation.mutate({ sourceIds: Array.from(selectedImportIds), jobId: newJobId });
+                }}
+                disabled={importToExamMutation.isPending || importEssayMutation.isPending || selectedImportIds.size === 0}
+              >
+                {importToExamMutation.isPending ? (
+                  <><Loader2 style={{width: '16px', height: '16px', marginRight: '8px'}} className="animate-spin" />匯入中（{importProgress?.current ?? 0}/{importProgress?.total ?? selectedImportIds.size}）</>
+                ) : (
+                  <><Database style={{width: '16px', height: '16px', marginRight: '8px'}} />匯入 {selectedImportIds.size} 筆到考題管理</>
+                )}
+              </Button>
+            </div>
           </div>
           </div>
         </DialogContent>
