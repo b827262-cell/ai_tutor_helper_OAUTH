@@ -42,6 +42,7 @@ export default function ExamQuestions() {
   const [selectedReviewStatus, setSelectedReviewStatus] = useState<string>("all");
   const [selectedExtractStatus, setSelectedExtractStatus] = useState<string>("all");
   const [selectedAccessType, setSelectedAccessType] = useState<string>("all");
+  const [selectedSourceOrigin, setSelectedSourceOrigin] = useState<string>("all"); // 來源篩選
   const [isUploadDialogOpen, setIsUploadDialogOpen] = useState(false);
   const [selectedPdfIds, setSelectedPdfIds] = useState<Set<number>>(new Set());
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
@@ -275,8 +276,23 @@ export default function ExamQuestions() {
       });
     }
 
+    // 按來源過濾
+    if (selectedSourceOrigin !== "all") {
+      result = result.filter((pdf) => {
+        const source = (pdf as any).source || '';
+        if (selectedSourceOrigin === "goldensun_sync") {
+          // 智能題庫同步：source 為 exam_gov_crawler 或 uploadSource 為 goldensun
+          return source === 'exam_gov_crawler' || source.includes('goldensun');
+        } else if (selectedSourceOrigin === "manual") {
+          // 手動上傳
+          return source === 'manual_upload_exam' || source === 'manual_upload_knowledge';
+        }
+        return true;
+      });
+    }
+
     return result;
-  }, [pdfs, searchQuery, selectedReviewStatus, selectedExtractStatus, selectedAccessType, allQuestions]);
+  }, [pdfs, searchQuery, selectedReviewStatus, selectedExtractStatus, selectedAccessType, selectedSourceOrigin, allQuestions]);
 
   // 上傳 PDF mutation
   const uploadPdfMutation = trpc.knowledgeBase.uploadPdf.useMutation({
@@ -1089,7 +1105,17 @@ export default function ExamQuestions() {
             <SelectItem value="all">所有狀態</SelectItem>
             <SelectItem value="pending">⏳ 待審核</SelectItem>
             <SelectItem value="approved">✓ 已通過</SelectItem>
-            <SelectItem value="rejected">✕ 已駁回</SelectItem>
+            <SelectItem value="rejected">✕ 已馳回</SelectItem>
+          </SelectContent>
+        </Select>
+        <Select value={selectedSourceOrigin} onValueChange={setSelectedSourceOrigin}>
+          <SelectTrigger className="w-[180px]">
+            <SelectValue placeholder="來源" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">全部來源</SelectItem>
+            <SelectItem value="manual">📲 手動上傳</SelectItem>
+            <SelectItem value="goldensun_sync">🔄 智能題庫同步</SelectItem>
           </SelectContent>
         </Select>
       </div>

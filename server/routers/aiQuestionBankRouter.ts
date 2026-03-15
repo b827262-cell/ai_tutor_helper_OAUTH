@@ -841,6 +841,38 @@ export const aiSourcesRouter = router({
         .limit(200); // 最多取 200 筆
       return { ids: sources.map(s => s.id), total: sources.length };
     }),
+  // 批次解析未處理素材（status=processing 的同步素材）
+  batchProcessPending: adminProcedure
+    .mutation(async () => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      const sources = await db.select()
+        .from(aiQuestionSources)
+        .where(and(
+          eq(aiQuestionSources.status, 'processing'),
+          isNotNull(aiQuestionSources.fileUrl)
+        ))
+        .limit(100);
+      let started = 0;
+      for (const source of sources) {
+        processSourceAsync(source.id, source.fileUrl!, source.fileType).catch(console.error);
+        started++;
+      }
+      return { success: true, started };
+    }),
+  // 取得 processing 狀態的素材數量
+  getPendingCount: adminProcedure
+    .query(async () => {
+      const db = await getDb();
+      if (!db) return { count: 0 };
+      const rows = await db.select({ id: aiQuestionSources.id })
+        .from(aiQuestionSources)
+        .where(and(
+          eq(aiQuestionSources.status, 'processing'),
+          isNotNull(aiQuestionSources.fileUrl)
+        ));
+      return { count: rows.length };
+    }),
 });
 
 // ==================== 背景同步任務 ====================

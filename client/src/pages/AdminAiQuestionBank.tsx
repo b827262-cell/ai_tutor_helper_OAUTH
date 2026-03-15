@@ -510,6 +510,21 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
     onError: (e) => toast.error(e.message),
   });
 
+  // 批次解析 processing 素材
+  const batchProcessPendingMutation = trpc.aiSources.batchProcessPending.useMutation({
+    onSuccess: (res) => {
+      toast.success(`已啟動 ${res.started} 筆待處理素材解析，解析完成後即可推送拆解`);
+      utils.aiSources.list.invalidate();
+      utils.aiSources.getPendingCount.invalidate();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  // 取得 processing 素材數量
+  const { data: pendingCountData, refetch: refetchPendingCount } = trpc.aiSources.getPendingCount.useQuery(undefined, {
+    refetchInterval: 15000, // 每 15 秒刷新
+  });
+  const pendingCount = pendingCountData?.count ?? 0;
+
   // 批次一鍵出題狀態
   const [showBatchQuickGen, setShowBatchQuickGen] = useState(false);
   const [batchQuickGenForm, setBatchQuickGenForm] = useState({
@@ -970,9 +985,25 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
         </div>
       )}
 
-      {/* 批次重新解析未解析素材 */}
+      {/* 批次重新解析未解析素材 + 批次解析未處理素材 */}
       {!isLoading && sources.length > 0 && (
-        <div className="flex justify-end">
+        <div className="flex justify-end gap-2">
+          {pendingCount > 0 && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="text-xs gap-1 border-orange-500 text-orange-600 hover:bg-orange-50"
+              onClick={() => {
+                if (confirm(`將解析 ${pendingCount} 筆 processing 狀態的素材，確定？`)) {
+                  batchProcessPendingMutation.mutate({});
+                }
+              }}
+              disabled={batchProcessPendingMutation.isPending}
+            >
+              {batchProcessPendingMutation.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Clock className="w-3.5 h-3.5" />}
+              批次解析未處理素材（{pendingCount} 筆）
+            </Button>
+          )}
           <Button
             variant="ghost"
             size="sm"
