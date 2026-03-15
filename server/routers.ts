@@ -3641,6 +3641,7 @@ ${isAdmin ? '4. 管理員可詢問任何話題，不受學習相關限制。' : 
             end: z.number().optional(),
           }).optional(),
           jsonContent: z.string().optional(), // OCR JSON 內容（可選，用於 JSON 優先解析）
+          forceExtract: z.boolean().optional(), // 強制拆解（忽略申論題警告）
         })
       )
       .mutation(async ({ ctx, input }) => {
@@ -3799,6 +3800,25 @@ ${isAdmin ? '4. 管理員可詢問任何話題，不受學習相關限制。' : 
         }
 
         const textContent = pdf.extractedContent || "";
+        
+        // === 申論題偵測邏輯 ===
+        // 偵測 PDF 內容的題型比例，若主要為申論題則回傳警告
+        if (!input.forceExtract) {
+          const multipleChoiceMatches = (textContent.match(/[（(][A-D][）)]|^[A-D]\./gm) || []).length;
+          const essayMatches = (textContent.match(/[（(][一二三四五六七八九十][）)]|^[一二三四五六七八九十][、]/gm) || []).length;
+          const hasEssayKeywords = /試申述|試說明|試分析|試論述|請說明|請分析|請論述|請申述|（一）|（二）|（三）/.test(textContent);
+          const isEssayDominated = multipleChoiceMatches < 4 && (essayMatches >= 2 || hasEssayKeywords);
+          console.log(`[extractQuestions] 題型偵測: 選擇題選項數=${multipleChoiceMatches}, 申論題標記數=${essayMatches}, 申論關鍵字=${hasEssayKeywords}, 判定為申論題=${isEssayDominated}`);
+          if (isEssayDominated) {
+            return {
+              warning: 'essay_dominated',
+              warningMessage: `此 PDF 的內容主要為申論題（偵測到 ${essayMatches} 個申論題標記，選擇題選項僅 ${multipleChoiceMatches} 個）。目前系統以選擇題練習為主，申論題無法加入練習系統。是否仍要繼續拆解？`,
+              previewData: null,
+              extractedTitle: null,
+            };
+          }
+        }
+        // === 申論題偵測結束 ===
         
         // 注意：當前不支援頁面範圍選擇
         if (input.pageRange) {

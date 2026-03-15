@@ -563,15 +563,15 @@ export function QuestionPreviewDialog({
                       <>
                         <div className="text-sm">
                           <strong>題目：</strong>
-                          {q.question || <span className="text-red-500">（題目內容為空）</span>}
+                          <span className="whitespace-pre-wrap">{q.question || <span className="text-red-500">（題目內容為空）</span>}</span>
                         </div>
 
                         {q.type === "multiple_choice" && (
                           <div className="text-sm space-y-1">
-                            {q.optionA && <div><strong>A.</strong> {q.optionA}</div>}
-                            {q.optionB && <div><strong>B.</strong> {q.optionB}</div>}
-                            {q.optionC && <div><strong>C.</strong> {q.optionC}</div>}
-                            {q.optionD && <div><strong>D.</strong> {q.optionD}</div>}
+                            {q.optionA && <div><strong>A.</strong> <span className="whitespace-pre-wrap">{q.optionA}</span></div>}
+                            {q.optionB && <div><strong>B.</strong> <span className="whitespace-pre-wrap">{q.optionB}</span></div>}
+                            {q.optionC && <div><strong>C.</strong> <span className="whitespace-pre-wrap">{q.optionC}</span></div>}
+                            {q.optionD && <div><strong>D.</strong> <span className="whitespace-pre-wrap">{q.optionD}</span></div>}
                             {q.correctAnswer && (
                               <div className="text-green-600">
                                 <strong>答案：</strong>{q.correctAnswer}

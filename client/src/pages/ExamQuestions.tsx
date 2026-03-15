@@ -99,6 +99,11 @@ export default function ExamQuestions() {
   const [dialogPos, setDialogPos] = useState<{ x: number; y: number } | null>(null);
   const dragState = useRef<{ startX: number; startY: number; startPosX: number; startPosY: number } | null>(null);
 
+  // 申論題警告對話框
+  const [isEssayWarningOpen, setIsEssayWarningOpen] = useState(false);
+  const [essayWarningMessage, setEssayWarningMessage] = useState("");
+  const [pendingExtractPdfId, setPendingExtractPdfId] = useState<number | null>(null);
+
   // 獲取啟用的類科列表
   const { data: categories } = trpc.knowledgeBase.getActiveCategories.useQuery();
 
@@ -344,13 +349,28 @@ export default function ExamQuestions() {
 
   // 拆解考題 mutation
   const extractQuestionsMutation = trpc.knowledgeBase.extractQuestions.useMutation({
-    onSuccess: (data) => {
+    onSuccess: (data: any) => {
       console.log('[extractQuestions] 拆解成功:', data);
       
+      // 檢查是否有申論題警告
+      if (data?.warning === 'essay_dominated') {
+        setEssayWarningMessage(data.warningMessage || '此 PDF 主要為申論題，是否仍要繼續拆解？');
+        setIsEssayWarningOpen(true);
+        // 移除正在拆解的標記
+        setExtractingPdfIds(prev => {
+          const newSet = new Set(prev);
+          if (pendingExtractPdfId) newSet.delete(pendingExtractPdfId);
+          return newSet;
+        });
+        return;
+      }
+      
       // 顯示統計
-      const summary = data.validationSummary;
-      const statsMessage = `✅ 成功：${summary.valid} 題 | ⚠️ 需審核：${summary.needsReview} 題 | ❌ 不完整：${summary.incomplete} 題`;
-      toast.success(`拆解完成！\n${statsMessage}`, { duration: 5000 });
+      const summary = data?.validationSummary;
+      if (summary) {
+        const statsMessage = `✅ 成功：${summary.valid} 題 | ⚠️ 需審核：${summary.needsReview} 題 | ❌ 不完整：${summary.incomplete} 題`;
+        toast.success(`拆解完成！\n${statsMessage}`, { duration: 5000 });
+      }
       
       // 設置預覽數據
       setPreviewData(data);
@@ -359,7 +379,7 @@ export default function ExamQuestions() {
       // 移除正在拆解的標記
       setExtractingPdfIds(prev => {
         const newSet = new Set(prev);
-        if (data.pdfInfo?.id) {
+        if (data?.pdfInfo?.id) {
           newSet.delete(data.pdfInfo.id);
         }
         return newSet;
@@ -847,6 +867,7 @@ export default function ExamQuestions() {
 
   // 處理單個拆解
   const handleExtract = (pdfId: number) => {
+    setPendingExtractPdfId(pdfId);
     setExtractingPdfIds(prev => new Set(prev).add(pdfId));
     extractQuestionsMutation.mutate({ pdfId });
   };
@@ -2237,6 +2258,47 @@ export default function ExamQuestions() {
             >
               <CheckCircle2 style={{width: '16px', height: '16px', marginRight: '8px'}} />
               立即批次拆解
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 申論題警告對話框 */}
+      <Dialog open={isEssayWarningOpen} onOpenChange={setIsEssayWarningOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-amber-600">
+              <span>⚠️</span>
+              <span>偵測到申論題內容</span>
+            </DialogTitle>
+            <DialogDescription className="text-sm text-gray-700 leading-relaxed pt-2">
+              {essayWarningMessage}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-sm text-amber-800">
+            <strong>注意：</strong>申論題即使拆解成功，也無法加入練習系統。建議僅對選擇題 PDF 進行拆解。
+          </div>
+          <DialogFooter className="gap-2">
+            <Button
+              variant="outline"
+              onClick={() => {
+                setIsEssayWarningOpen(false);
+                setPendingExtractPdfId(null);
+              }}
+            >
+              取消
+            </Button>
+            <Button
+              className="bg-amber-500 hover:bg-amber-600 text-white"
+              onClick={() => {
+                setIsEssayWarningOpen(false);
+                if (pendingExtractPdfId !== null) {
+                  setExtractingPdfIds(prev => new Set(prev).add(pendingExtractPdfId!));
+                  extractQuestionsMutation.mutate({ pdfId: pendingExtractPdfId, forceExtract: true });
+                }
+              }}
+            >
+              仍要繼續拆解
             </Button>
           </DialogFooter>
         </DialogContent>

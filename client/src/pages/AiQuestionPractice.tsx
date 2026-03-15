@@ -1090,7 +1090,7 @@ function PracticeSession({
               {marked.has(currentIdx) ? '已標記' : '標記(M)'}
             </button>
           </div>
-          <p className="text-base font-medium mb-4 leading-relaxed">{currentQ?.question}</p>
+          <p className="text-base font-medium mb-4 leading-relaxed whitespace-pre-wrap">{currentQ?.question}</p>
           <div className="space-y-2">
             {currentQ?.options && Object.entries(currentQ.options as Record<string, string>)
               .sort(([a], [b]) => a.localeCompare(b))
@@ -1261,7 +1261,7 @@ function PracticeResult({
                     : <XCircle className="w-4 h-4 text-red-500 flex-shrink-0 mt-0.5" />
                   }
                   <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium mb-1">Q{idx + 1}. {a.question}</p>
+                    <p className="text-sm font-medium mb-1 whitespace-pre-wrap">Q{idx + 1}. {a.question}</p>
                     {a.options && (
                       <div className="space-y-0.5 mb-2">
                         {Object.entries(a.options as Record<string, string>).sort(([x], [y]) => x.localeCompare(y)).map(([k, v]) => (
