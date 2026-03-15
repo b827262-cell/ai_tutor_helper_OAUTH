@@ -3235,14 +3235,22 @@ function ExamsTab({ highlightId, refetchTrigger }: { highlightId?: number | null
                       <div className="mt-2 space-y-1.5">
                         <div className="flex items-center gap-1.5 text-xs text-primary">
                           <Loader2 className="w-3 h-3 animate-spin" />
-                          <span>{generatingTexts[genTextIdx]}</span>
+                          {exam.questionCount > 0 && exam.totalQuestions > 0 ? (
+                            <span>已出 {exam.questionCount}/{exam.totalQuestions} 題，繼續生成中...</span>
+                          ) : exam.questionCount > 0 ? (
+                            <span>已出 {exam.questionCount} 題，繼續生成中...</span>
+                          ) : (
+                            <span>AI 分析素材中，請稍候...</span>
+                          )}
                         </div>
                         <div className="w-full bg-muted rounded-full h-1.5 overflow-hidden">
                           <div
                             className="h-full bg-primary rounded-full"
                             style={{
-                              width: `${((genTextIdx + 1) / generatingTexts.length) * 100}%`,
-                              transition: 'width 1.6s ease-in-out',
+                              width: exam.totalQuestions > 0
+                                ? `${Math.max(5, (exam.questionCount / exam.totalQuestions) * 100)}%`
+                                : `${((genTextIdx + 1) / generatingTexts.length) * 100}%`,
+                              transition: 'width 1.2s ease-in-out',
                             }}
                           />
                         </div>

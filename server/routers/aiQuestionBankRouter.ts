@@ -651,6 +651,7 @@ export const aiSourcesRouter = router({
       const hasMultipleChoice = input.questionTypes.includes('multiple_choice');
       const hasEssay = input.questionTypes.includes('essay');
       for (const source of sources) {
+        const targetCount = (hasMultipleChoice ? input.questionCount : 0) + (hasEssay ? input.essayCount : 0);
         const result = await db.insert(aiGeneratedExams).values({
           title: source.title,
           description: `一鍵從「${source.title}」生成`,
@@ -660,7 +661,7 @@ export const aiSourcesRouter = router({
           sourceTypes: [source.sourceType],
           selectedChapters: null,
           questionTypes: input.questionTypes,
-          totalQuestions: 0,
+          totalQuestions: targetCount, // 設為目標題數，讓前端可顯示進度分母
           difficulty: input.difficulty,
           pointCost: input.pointCost,
           essayPointCost: 0,
@@ -705,6 +706,9 @@ export const aiSourcesRouter = router({
       // 自動使用素材標題作為題庫名稱
       const examTitle = source.title;
       // 建立題庫記錄
+      const hasMultipleChoice = input.questionTypes.includes('multiple_choice');
+      const hasEssay = input.questionTypes.includes('essay');
+      const targetCount = (hasMultipleChoice ? input.questionCount : 0) + (hasEssay ? input.essayCount : 0);
       const result = await db.insert(aiGeneratedExams).values({
         title: examTitle,
         description: `一鍵從「${source.title}」生成`,
@@ -714,7 +718,7 @@ export const aiSourcesRouter = router({
         sourceTypes: [source.sourceType],
         selectedChapters: null,
         questionTypes: input.questionTypes,
-        totalQuestions: 0,
+        totalQuestions: targetCount, // 設為目標題數，讓前端可顯示進度分母
         difficulty: input.difficulty,
         pointCost: input.pointCost,
         essayPointCost: 0,
@@ -727,8 +731,6 @@ export const aiSourcesRouter = router({
       });
       const examId = (result[0] as any).insertId;
       // 背景執行 AI 出題
-      const hasMultipleChoice = input.questionTypes.includes('multiple_choice');
-      const hasEssay = input.questionTypes.includes('essay');
       generateQuestionsAsync(
         examId,
         [input.sourceId],
@@ -1581,6 +1583,9 @@ ${combinedText}
       const db = await getDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
       // 建立題庫記錄
+      const hasMultipleChoice = input.questionTypes.includes('multiple_choice');
+      const hasEssay = input.questionTypes.includes('essay');
+      const targetCount = (hasMultipleChoice ? input.questionCount : 0) + (hasEssay ? input.essayCount : 0);
       const result = await db.insert(aiGeneratedExams).values({
         title: input.title,
         description: input.description || null,
@@ -1590,7 +1595,7 @@ ${combinedText}
         sourceTypes: ['lecture'],
         selectedChapters: null,
         questionTypes: input.questionTypes,
-        totalQuestions: 0,
+        totalQuestions: targetCount, // 設為目標題數，讓前端可顯示進度分母
         difficulty: input.difficulty,
         pointCost: input.pointCost,
         essayPointCost: input.essayPointCost,
@@ -1603,8 +1608,6 @@ ${combinedText}
       });
       const examId = (result[0] as any).insertId;
       // 背景執行 AI 出題
-      const hasMultipleChoice = input.questionTypes.includes('multiple_choice');
-      const hasEssay = input.questionTypes.includes('essay');
       generateQuestionsAsync(
         examId,
         input.sourceIds,
@@ -3055,24 +3058,27 @@ ${combinedText}${existingQuestionsText}
       console.log(`[generateQuestionsAsync] LLM 生成了 ${questions.length} 題，截斷至指定的 ${questionCount} 題`);
       questions = questions.slice(0, questionCount);
     }
-    // 批次插入選擇題
-    const insertValues = questions.map((q: any, idx: number) => ({
-      examId,
-      sortOrder: idx + 1,
-      questionType: 'multiple_choice' as const,
-      question: q.question || '',
-      options: q.options || {},
-      correctAnswer: (q.correct_answer || 'A').toUpperCase(),
-      explanation: q.explanation || '',
-      difficulty: (['easy', 'medium', 'hard'].includes(q.difficulty) ? q.difficulty : 'medium') as 'easy' | 'medium' | 'hard',
-      score: 1,
-      sourceRef: null,
-      isEdited: 0,
-    }));
-    if (insertValues.length > 0) {
-      await db.insert(aiGeneratedQuestions).values(insertValues);
+    // 逐題插入選擇題並即時更新進度
+    let totalCount = 0;
+    for (let idx = 0; idx < questions.length; idx++) {
+      const q = questions[idx];
+      await db.insert(aiGeneratedQuestions).values({
+        examId,
+        sortOrder: idx + 1,
+        questionType: 'multiple_choice' as const,
+        question: q.question || '',
+        options: q.options || {},
+        correctAnswer: (q.correct_answer || 'A').toUpperCase(),
+        explanation: q.explanation || '',
+        difficulty: (['easy', 'medium', 'hard'].includes(q.difficulty) ? q.difficulty : 'medium') as 'easy' | 'medium' | 'hard',
+        score: 1,
+        sourceRef: null,
+        isEdited: 0,
+      });
+      totalCount++;
+      // 每插入一題就更新 totalQuestions，讓前端可以即時看到進度
+      await db.update(aiGeneratedExams).set({ totalQuestions: totalCount }).where(eq(aiGeneratedExams.id, examId));
     }
-    let totalCount = questions.length;
     // 生成申論題
     if (essayCount > 0) {
       const essayPrompt = `你是一位專業的國家考試命題老師。請以下方提供的教材知識為基礎，出 ${essayCount} 道申論題，並提供符合國考標準的參考答案。
