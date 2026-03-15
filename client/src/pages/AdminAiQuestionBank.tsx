@@ -2699,7 +2699,7 @@ function CreateExamTab({ onCreated }: { onCreated?: (examId: number) => void }) 
                     className="pl-7 h-8 text-sm"
                   />
                 </div>
-                {allCategories.length > 0 && (
+                {false && allCategories.length > 0 && (
                   <div className="flex flex-wrap gap-1">
                     <span className="text-xs text-muted-foreground self-center mr-1">類科:</span>
                     <button
@@ -2721,7 +2721,7 @@ function CreateExamTab({ onCreated }: { onCreated?: (examId: number) => void }) 
                     ))}
                   </div>
                 )}
-                {allYears.length > 0 && (
+                {false && allYears.length > 0 && (
                   <div className="flex flex-wrap gap-1">
                     <span className="text-xs text-muted-foreground self-center mr-1">年度:</span>
                     <button
@@ -2743,7 +2743,7 @@ function CreateExamTab({ onCreated }: { onCreated?: (examId: number) => void }) 
                     ))}
                   </div>
                 )}
-                {allExamGroups.length > 0 && (
+                {false && allExamGroups.length > 0 && (
                   <div className="flex flex-wrap gap-1">
                     <span className="text-xs text-muted-foreground self-center mr-1">類組:</span>
                     <button
@@ -2765,7 +2765,7 @@ function CreateExamTab({ onCreated }: { onCreated?: (examId: number) => void }) 
                     ))}
                   </div>
                 )}
-                {allTeachers.length > 0 && (
+                {false && allTeachers.length > 0 && (
                   <div className="flex flex-wrap gap-1">
                     <span className="text-xs text-muted-foreground self-center mr-1">老師:</span>
                     <button
