@@ -2045,10 +2045,10 @@ export default function ExamQuestions() {
           if (!open) { setSelectedImportIds(new Set()); setImportProgress(null); setDialogPos(null); }
         }
       }}>
-        <DialogContent className="max-w-3xl" style={{maxHeight: '85vh', padding: '24px', ...(dialogPos ? { transform: `translate(calc(-50% + ${dialogPos.x}px), calc(-50% + ${dialogPos.y}px))` } : {})}}>
+        <DialogContent className="max-w-3xl" style={{height: '80vh', maxHeight: '80vh', padding: '0', display: 'flex', flexDirection: 'column', overflow: 'hidden', ...(dialogPos ? { transform: `translate(calc(-50% + ${dialogPos.x}px), calc(-50% + ${dialogPos.y}px))` } : {})}}>
           {/* 無障礙必要的隱藏 DialogTitle */}
           <DialogTitle className="sr-only">從智能題庫匯入 PDF</DialogTitle>
-          <div style={{display: 'flex', flexDirection: 'column', gap: 0, height: '100%'}}>
+          <div style={{display: 'flex', flexDirection: 'column', flex: 1, overflow: 'hidden', padding: '24px'}}>
           {/* 標題區 - 可拖曳 */}
           <div style={{marginBottom: '12px'}}>
             <h2
@@ -2107,7 +2107,7 @@ export default function ExamQuestions() {
           )}
 
           {/* 素材列表 */}
-          <div style={{flex: 1, overflowY: 'auto', border: '1px solid var(--border)', borderRadius: '6px', minHeight: '200px'}}>
+          <div style={{flex: 1, overflowY: 'auto', border: '1px solid var(--border)', borderRadius: '6px', minHeight: 0}}>
             {isLoadingAiSources ? (
               <div style={{display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '48px 0'}}>
                 <Loader2 style={{width: '24px', height: '24px', color: 'var(--muted-foreground)'}} className="animate-spin" />
@@ -2156,8 +2156,8 @@ export default function ExamQuestions() {
             )}
           </div>
 
-          {/* 底部按鈕 */}
-          <div style={{display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '16px'}}>
+          {/* 底部按鈕 - 固定在底部 */}
+          <div style={{display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '16px', flexShrink: 0}}>
             <Button variant="outline" onClick={() => { setIsImportDialogOpen(false); setSelectedImportIds(new Set()); setImportProgress(null); }} disabled={importToExamMutation.isPending}>
               取消
             </Button>
