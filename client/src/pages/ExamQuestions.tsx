@@ -2286,7 +2286,8 @@ export default function ExamQuestions() {
                   setImportProgress({ current: 0, total: selectedImportIds.size });
                   importToExamMutation.mutate({ sourceIds: Array.from(selectedImportIds), jobId: newJobId });
                 }}
-                disabled={importToExamMutation.isPending || importEssayMutation.isPending || selectedImportIds.size === 0}
+                disabled={showEssayItems || importToExamMutation.isPending || importEssayMutation.isPending || selectedImportIds.size === 0}
+                title={showEssayItems ? '申論題模式下請使用「匯入申論題到申論題管理」' : ''}
               >
                 {importToExamMutation.isPending ? (
                   <><Loader2 style={{width: '16px', height: '16px', marginRight: '8px'}} className="animate-spin" />匯入中（{importProgress?.current ?? 0}/{importProgress?.total ?? selectedImportIds.size}）</>

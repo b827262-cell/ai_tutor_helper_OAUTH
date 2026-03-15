@@ -344,7 +344,7 @@ export function QuestionPreviewDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-4xl max-h-[80vh] flex flex-col">
+      <DialogContent className="max-h-[90vh] flex flex-col" style={{maxWidth: 'min(95vw, 1400px)', width: '95vw'}}>
         <DialogHeader className="space-y-3">
           <DialogTitle className="text-lg">題目預覽 - {pdfTitle}</DialogTitle>
           <div className="flex items-center flex-wrap gap-3 text-sm text-muted-foreground">
@@ -374,7 +374,7 @@ export function QuestionPreviewDialog({
           </span>
         </div>
 
-        <div className="flex-1 pr-4 overflow-y-auto" style={{ maxHeight: 'calc(80vh - 250px)' }}>
+        <div className="flex-1 pr-4 overflow-y-auto" style={{ maxHeight: 'calc(90vh - 250px)' }}>
           <div className="space-y-4">
             {editedQuestions.map((q, index) => (
               <div
