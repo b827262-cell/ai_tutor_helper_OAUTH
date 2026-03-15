@@ -1,0 +1,50 @@
+{
+  "query": "SELECT id, title, status, \"pageCount\", LENGTH(\"extractedContent\") as content_length, LEFT(\"extractedContent\", 500) as content_preview FROM knowledge_base_pdfs WHERE title LIKE '%調查局%' OR title LIKE '%高點%' LIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, title, status, \"pageCount\", LENGTH(\"extractedContent\") as content_length, LEFT(\"extractedContent\", 500) as content_preview FROM knowledge_base_pdfs WHERE title LIKE '%調查局%' OR title LIKE '%高點%' LIMIT 5;",
+  "rows": [
+    {
+      "id": "690009",
+      "title": "高點研究所 - 統計學",
+      "status": "completed",
+      "pageCount": "pageCount",
+      "content_length": "16",
+      "content_preview": "extractedContent"
+    },
+    {
+      "id": "750014",
+      "title": "114高點・高上公職 地方特考高分詳解 - 國文 (作文與測驗)",
+      "status": "completed",
+      "pageCount": "pageCount",
+      "content_length": "16",
+      "content_preview": "extractedContent"
+    },
+    {
+      "id": "750019",
+      "title": "114高點・高上公職・地方特考高分詳解 - 地方政府與政治",
+      "status": "completed",
+      "pageCount": "pageCount",
+      "content_length": "16",
+      "content_preview": "extractedContent"
+    },
+    {
+      "id": "780007",
+      "title": "114高點・高上公職 地方特考 - 計算機概要",
+      "status": "completed",
+      "pageCount": "pageCount",
+      "content_length": "16",
+      "content_preview": "extractedContent"
+    },
+    {
+      "id": "810003",
+      "title": "114高點・高上公職 - 國文(作文與測驗)",
+      "status": "completed",
+      "pageCount": "pageCount",
+      "content_length": "16",
+      "content_preview": "extractedContent"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttitle\tstatus\tpageCount\tcontent_length\tcontent_preview\n690009\t高點研究所 - 統計學\tcompleted\tpageCount\t16\textractedContent\n750014\t114高點・高上公職 地方特考高分詳解 - 國文 (作文與測驗)\tcompleted\tpageCount\t16\textractedContent\n750019\t114高點・高上公職・地方特考高分詳解 - 地方政府與政治\tcompleted\tpageCount\t16\textractedContent\n780007\t114高點・高上公職 地方特考 - 計算機概要\tcompleted\tpageCount\t16\textractedContent\n810003\t114高點・高上公職 - 國文(作文與測驗)\tcompleted\tpageCount\t16\textractedContent\n",
+  "stderr": "",
+  "execution_time_ms": 1620
+}

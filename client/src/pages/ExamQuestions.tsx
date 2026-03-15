@@ -549,6 +549,20 @@ export default function ExamQuestions() {
     },
   });
 
+  // 批次重新解析 PDF 文字 mutation
+  const batchReparseMutation = trpc.knowledgeBase.batchReparse.useMutation({
+    onSuccess: (data) => {
+      toast.dismiss('batch-reparse-progress');
+      toast.success(`重新解析完成！${data.successCount} 個成功，${data.failCount} 個失敗`, { duration: 5000 });
+      setSelectedPdfIds(new Set());
+      refetchPdfs();
+    },
+    onError: (error) => {
+      toast.dismiss('batch-reparse-progress');
+      toast.error(`重新解析失敗：${error.message}`);
+    },
+  });
+
   // 保存拆解的題目 mutation
   const saveExtractedQuestionsMutation = trpc.knowledgeBase.saveExtractedQuestions.useMutation({
     onSuccess: (data) => {
@@ -1273,6 +1287,18 @@ export default function ExamQuestions() {
               </Button>
               <Button 
                 size="sm" 
+                variant="outline"
+                onClick={() => {
+                  toast.loading('重新解析中，請稍候...', { id: 'batch-reparse-progress' });
+                  batchReparseMutation.mutate({ ids: Array.from(selectedPdfIds) });
+                }}
+                disabled={batchReparseMutation.isPending}
+                className="border-orange-400 text-orange-600 hover:bg-orange-50"
+              >
+                {batchReparseMutation.isPending ? '解析中...' : '重新解析文字'}
+              </Button>
+              <Button 
+                size="sm" 
                 variant="destructive"
                 onClick={handleBatchDelete}
                 disabled={deletePdfMutation.isPending}
@@ -1343,6 +1369,9 @@ export default function ExamQuestions() {
                         <span>分類：{pdf.category}</span>
                         <span>頁數：{pdf.pageCount || 0}</span>
                         <span>題目數：{questionCount}</span>
+                        {(pdf as any).extractedContentLength !== undefined && (pdf as any).extractedContentLength < 500 && (
+                          <span className="text-orange-500 font-medium">⚠️ 文字解析不完整（建議重新解析）</span>
+                        )}
                         <span>來源：{
                           pdf.source === "manual_upload_exam" ? "手動上傳" :
                           pdf.source === "exam_gov_crawler" ? "考選部" :

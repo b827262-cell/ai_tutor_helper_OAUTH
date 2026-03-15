@@ -1,0 +1,34 @@
+{
+  "query": "SELECT id, title, status, \"pageCount\", LENGTH(\"extractedContent\") as content_length, SUBSTRING(\"extractedContent\", 1, 800) as content_preview FROM knowledge_base_pdfs WHERE title LIKE '%調查局%' LIMIT 3;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, title, status, \"pageCount\", LENGTH(\"extractedContent\") as content_length, SUBSTRING(\"extractedContent\", 1, 800) as content_preview FROM knowledge_base_pdfs WHERE title LIKE '%調查局%' LIMIT 3;",
+  "rows": [
+    {
+      "id": "1110001",
+      "title": "114 高點‧高上調查局特考 - 資料庫應用",
+      "status": "completed",
+      "pageCount": "pageCount",
+      "content_length": "16",
+      "content_preview": "extractedContent"
+    },
+    {
+      "id": "1110002",
+      "title": "114 高點‧高上調查局特考",
+      "status": "completed",
+      "pageCount": "pageCount",
+      "content_length": "16",
+      "content_preview": "extractedContent"
+    },
+    {
+      "id": "1140001",
+      "title": "114 高點‧高上調查局特考 - 全套詳解",
+      "status": "completed",
+      "pageCount": "pageCount",
+      "content_length": "16",
+      "content_preview": "extractedContent"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttitle\tstatus\tpageCount\tcontent_length\tcontent_preview\n1110001\t114 高點‧高上調查局特考 - 資料庫應用\tcompleted\tpageCount\t16\textractedContent\n1110002\t114 高點‧高上調查局特考\tcompleted\tpageCount\t16\textractedContent\n1140001\t114 高點‧高上調查局特考 - 全套詳解\tcompleted\tpageCount\t16\textractedContent\n",
+  "stderr": "",
+  "execution_time_ms": 1493
+}

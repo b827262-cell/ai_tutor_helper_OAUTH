@@ -1,10 +1,14 @@
 /**
  * PDF 解析工具
- * 使用 Manus AI Vision (GPT-4o) 提取 PDF 文字內容
- * 備用方案：使用 pdfjs-dist 直接提取文字
+ * 使用 pdftotext 提取 PDF 文字內容（最優先）
+ * 備用方案：使用 Manus AI Vision (GPT-4o) 或 pdfjs-dist 直接提取文字
  */
 import { invokeLLM } from './_core/llm-providers';
 import { storagePut } from './storage';
+import { execSync } from 'child_process';
+import * as fs from 'fs';
+import * as path from 'path';
+import * as os from 'os';
 
 export interface PdfParseResult {
   pageCount: number;
@@ -107,6 +111,70 @@ async function extractTextWithOCR(pdfBuffer: Buffer, pdfUrl: string): Promise<{
   } catch (error) {
     console.error('[PDF Parser] OCR method failed:', error);
     throw new Error(`OCR 識別失敗: ${error instanceof Error ? error.message : '未知錯誤'}`);
+  }
+}
+
+/**
+ * 使用 pdftotext 命令提取 PDF 文字（最優先方案）
+ */
+async function extractTextWithPdftotext(pdfBuffer: Buffer): Promise<{
+  text: string;
+  pageCount: number;
+  pages: Array<{ pageNumber: number; text: string }>;
+}> {
+  console.log('[PDF Parser] Using pdftotext method (highest priority)');
+  
+  const tmpDir = os.tmpdir();
+  const tmpPdfPath = path.join(tmpDir, `pdf-parse-${Date.now()}-${Math.random().toString(36).substring(7)}.pdf`);
+  
+  try {
+    // 將 Buffer 寫入臨時檔案
+    fs.writeFileSync(tmpPdfPath, pdfBuffer);
+    
+    // 使用 pdftotext 提取文字（-layout 保持版面分隔）
+    const output = execSync(`pdftotext -layout "${tmpPdfPath}" -`, {
+      maxBuffer: 50 * 1024 * 1024, // 50MB buffer
+      timeout: 30000, // 30 seconds
+    }).toString('utf8');
+    
+    if (!output || output.trim().length < 10) {
+      throw new Error('pdftotext 提取的內容過短或為空');
+    }
+    
+    // 用 pdfinfo 取得頁數
+    let pageCount = 1;
+    try {
+      const pdfInfoOutput = execSync(`pdfinfo "${tmpPdfPath}"`, { timeout: 10000 }).toString('utf8');
+      const pagesMatch = pdfInfoOutput.match(/Pages:\s*(\d+)/);
+      if (pagesMatch) {
+        pageCount = parseInt(pagesMatch[1], 10);
+      }
+    } catch {
+      // 用內容長度估算頁數
+      pageCount = Math.max(1, Math.ceil(output.length / 3000));
+    }
+    
+    // 將內容分頁（用 form feed \f 分隔）
+    const pageTexts = output.split('\f').filter(t => t.trim().length > 0);
+    const pages: Array<{ pageNumber: number; text: string }> = pageTexts.map((text, i) => ({
+      pageNumber: i + 1,
+      text: text.trim(),
+    }));
+    
+    if (pages.length > 0) {
+      pageCount = pages.length;
+    }
+    
+    console.log(`[PDF Parser] pdftotext extracted ${output.trim().length} chars, ${pageCount} pages`);
+    
+    return {
+      text: output.trim(),
+      pageCount,
+      pages: pages.length > 0 ? pages : [{ pageNumber: 1, text: output.trim() }],
+    };
+  } finally {
+    // 清除臨時檔案
+    try { fs.unlinkSync(tmpPdfPath); } catch {}
   }
 }
 
@@ -285,11 +353,35 @@ async function extractTextWithLLM(pdfBuffer: Buffer, pdfUrl: string): Promise<{
  */
 export async function parsePdf(pdfBuffer: Buffer): Promise<PdfParseResult> {
   const warnings: string[] = [];
-  let method: 'llm' | 'pdfjs' | 'hybrid' = 'llm';
+  let method: 'llm' | 'pdfjs' | 'hybrid' = 'pdfjs';
   
   try {
-    // 步驟 1: 上傳 PDF 到 S3（LLM 需要 URL）
-    console.log('[PDF Parser] Step 1: Uploading PDF to S3');
+    // 步驟 1: 優先使用 pdftotext（最快最可靠）
+    console.log('[PDF Parser] Step 1: Attempting pdftotext extraction (highest priority)');
+    try {
+      const pdftotextResult = await extractTextWithPdftotext(pdfBuffer);
+      
+      // pdftotext 成功且內容足夠
+      if (pdftotextResult.text.length >= 100) {
+        console.log(`[PDF Parser] pdftotext succeeded: ${pdftotextResult.text.length} chars`);
+        return {
+          pageCount: pdftotextResult.pageCount,
+          extractedContent: pdftotextResult.text,
+          pages: pdftotextResult.pages,
+          method: 'pdfjs', // 標記為 pdfjs 以保持相容性
+          warnings: warnings.length > 0 ? warnings : undefined,
+        };
+      } else {
+        console.warn(`[PDF Parser] pdftotext content too short (${pdftotextResult.text.length} chars), trying LLM`);
+        warnings.push(`pdftotext 提取內容較短（${pdftotextResult.text.length} 字元），可能是掃描版 PDF，嘗試 LLM Vision`);
+      }
+    } catch (pdftotextError) {
+      console.warn('[PDF Parser] pdftotext failed:', pdftotextError instanceof Error ? pdftotextError.message : pdftotextError);
+      warnings.push(`pdftotext 解析失敗，嘗試 LLM Vision`);
+    }
+    
+    // 步驟 2: 上傳 PDF 到 S3（LLM 需要 URL）
+    console.log('[PDF Parser] Step 2: Uploading PDF to S3 for LLM Vision');
     const randomSuffix = Math.random().toString(36).substring(7);
     const pdfKey = `temp/pdf-parse-${Date.now()}-${randomSuffix}.pdf`;
     
@@ -303,10 +395,10 @@ export async function parsePdf(pdfBuffer: Buffer): Promise<PdfParseResult> {
       warnings.push('S3 上傳失敗，將使用本地解析方法');
     }
     
-    // 步驟 2: 嘗試使用 LLM Vision 提取（如果有 URL）
+    // 步驟 3: 嘗試使用 LLM Vision 提取（如果有 URL）
     if (pdfUrl) {
       try {
-        console.log('[PDF Parser] Step 2: Attempting LLM Vision extraction');
+        console.log('[PDF Parser] Step 3: Attempting LLM Vision extraction');
         const llmResult = await extractTextWithLLM(pdfBuffer, pdfUrl);
         
         return {
@@ -323,8 +415,8 @@ export async function parsePdf(pdfBuffer: Buffer): Promise<PdfParseResult> {
       }
     }
     
-    // 步驟 3: 備用方案 - 使用 pdfjs-dist 直接提取
-    console.log('[PDF Parser] Step 3: Using pdfjs-dist fallback');
+    // 步驟 4: 備用方案 - 使用 pdfjs-dist 直接提取
+    console.log('[PDF Parser] Step 4: Using pdfjs-dist fallback');
     try {
       const pdfjsResult = await extractTextWithPdfjs(pdfBuffer);
       method = pdfUrl ? 'hybrid' : 'pdfjs';

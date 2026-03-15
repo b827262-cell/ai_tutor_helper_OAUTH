@@ -1739,7 +1739,9 @@ export async function getKnowledgeBasePdfs(params?: { type?: "exam" | "knowledge
 
     return {
       ...pdf,
-      reviewStats
+      reviewStats,
+      extractedContentLength: pdf.extractedContent ? pdf.extractedContent.length : 0,
+      extractedContent: undefined, // 不回傳內容以減少傳輸量
     };
   }));
 
