@@ -141,6 +141,11 @@ function ExamList({
     const matchDifficulty = !difficultyFilter || e.difficulty === difficultyFilter;
     const matchFree = !freeOnly || (e.pointCost === 0 || e.pointCost === null);
     return matchCategory && matchSearch && matchDifficulty && matchFree;
+  }).sort((a: any, b: any) => {
+    // 已作答的排到最上方
+    if (a.practiceCount > 0 && b.practiceCount === 0) return -1;
+    if (a.practiceCount === 0 && b.practiceCount > 0) return 1;
+    return 0;
   });
   const difficultyLabel = (d: string) => ({ easy: '簡單', medium: '中等', hard: '困難', mixed: '混合' }[d] || d);
   const difficultyColor = (d: string) => ({
@@ -239,22 +244,28 @@ function ExamList({
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {filteredExams.map((exam: any) => (
-<Card key={exam.id} className="hover:shadow-md transition-all hover:border-blue-400/50">
+<Card key={exam.id} className={`hover:shadow-md transition-all border ${
+                exam.practiceCount > 0
+                  ? 'bg-green-50 border-green-200 hover:border-green-400'
+                  : 'hover:border-blue-400/50'
+              }`}>
               <CardHeader className="pb-2">
                 <div className="flex items-start justify-between gap-2">
-                  <CardTitle className="text-base leading-snug">{exam.title}</CardTitle>
+                  <CardTitle className="text-base leading-snug break-words min-w-0 flex-1">{exam.title}</CardTitle>
                   <div className="flex flex-col items-end gap-1 flex-shrink-0">
                     {exam.hasPaid ? (
-                      <Badge className="bg-green-100 text-green-700 border-green-200">
+                      <Badge className="bg-green-100 text-green-700 border-green-200 whitespace-nowrap">
                         <BadgeCheck className="w-3 h-3 mr-1" />已購買
                       </Badge>
                     ) : exam.pointCost > 0 ? (
-                      <Badge variant="secondary" className="text-amber-700 bg-amber-50">{exam.pointCost} 點</Badge>
+                      <Badge variant="secondary" className="text-amber-700 bg-amber-50 whitespace-nowrap">{exam.pointCost} 點</Badge>
                     ) : (
-                      <Badge variant="secondary" className="text-green-700 bg-green-50">免費</Badge>
+                      <Badge variant="secondary" className="text-green-700 bg-green-50 whitespace-nowrap">免費</Badge>
                     )}
                     {exam.practiceCount > 0 && (
-                      <span className="text-xs text-muted-foreground">練習 {exam.practiceCount} 次</span>
+                      <Badge className="bg-green-600 text-white text-xs whitespace-nowrap">
+                        <BadgeCheck className="w-3 h-3 mr-0.5" />已練習 {exam.practiceCount} 次
+                      </Badge>
                     )}
                   </div>
                 </div>
@@ -1841,7 +1852,7 @@ function RealExamList({
                     <div className="flex flex-wrap gap-1.5 mt-2">
                       {source.year && <Badge variant="outline" className="text-xs px-1.5 py-0">{source.year}</Badge>}
                       {source.category && <Badge variant="outline" className="text-xs px-1.5 py-0">{source.category}</Badge>}
-                      {source.examGroup && <Badge variant="outline" className="text-xs px-1.5 py-0 max-w-[120px] truncate">{source.examGroup}</Badge>}
+                      {source.examGroup && <Badge variant="outline" className="text-xs px-1.5 py-0 max-w-[160px] whitespace-normal break-words leading-tight">{source.examGroup}</Badge>}
                     </div>
                   </div>
                   <div className="flex flex-col items-end gap-1 shrink-0">
