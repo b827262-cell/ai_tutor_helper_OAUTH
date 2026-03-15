@@ -1180,13 +1180,6 @@ export default function ExamQuestions() {
           </SelectContent>
         </Select>
         <Select value={selectedSourceOrigin} onValueChange={(v) => {
-          if (v === 'goldensun_sync') {
-            // 智能題庫同步的題目在智能題庫管理頁查看
-            toast.info('智能題庫同步的題目請至「智能題庫管理」查看', {
-              action: { label: '前往查看', onClick: () => setLocation('/admin/ai-question-bank') }
-            });
-            return;
-          }
           setSelectedSourceOrigin(v);
         }}>
           <SelectTrigger className="w-[180px]">
@@ -1195,7 +1188,7 @@ export default function ExamQuestions() {
           <SelectContent>
             <SelectItem value="all">全部來源</SelectItem>
             <SelectItem value="manual">📲 手動上傳</SelectItem>
-            <SelectItem value="goldensun_sync">🔄 智能題庫同步 →</SelectItem>
+            <SelectItem value="goldensun_sync">🔄 智能題庫匯入</SelectItem>
           </SelectContent>
         </Select>
       </div>
@@ -1336,7 +1329,18 @@ export default function ExamQuestions() {
                         }</span>
                       </div>
                       {/* 訪問類型和所需點數標籤 */}
-                      <div className="flex gap-2 mt-2">
+                      <div className="flex flex-wrap gap-2 mt-2">
+                        {/* 智能題庫標籤 */}
+                        {(() => {
+                          try {
+                            const meta = (pdf as any).sourceMetadata ? JSON.parse((pdf as any).sourceMetadata) : null;
+                            return meta?.aiSourceId ? (
+                              <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-purple-100 text-purple-800 border border-purple-300">
+                                🧠 智能題庫
+                              </span>
+                            ) : null;
+                          } catch { return null; }
+                        })()}
                         {(pdf as any).accessType === "free" && (
                           <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800 border border-green-300">
                             🆓 免費
