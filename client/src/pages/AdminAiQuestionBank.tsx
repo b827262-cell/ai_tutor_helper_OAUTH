@@ -3323,7 +3323,7 @@ function ExamsTab({ highlightId, refetchTrigger }: { highlightId?: number | null
           </div>
 
           {/* 題目詳情 */}
-          <div className="sticky top-4">
+          <div>
             {selectedExamId === null ? (
               <Card className="h-full">
                 <CardContent className="flex items-center justify-center h-full py-12 text-muted-foreground text-sm">
@@ -3333,7 +3333,7 @@ function ExamsTab({ highlightId, refetchTrigger }: { highlightId?: number | null
             ) : !examDetail ? (
               <div className="flex justify-center py-8"><Loader2 className="w-6 h-6 animate-spin" /></div>
             ) : (
-              <div className="space-y-3 max-h-[calc(100vh-180px)] overflow-y-auto pr-1">
+              <div className="space-y-3">
                 <div className="flex items-center justify-between">
                   <h3 className="font-semibold">{examDetail.title}</h3>
                   <div className="flex items-center gap-1">
@@ -3481,9 +3481,7 @@ function ExamsTab({ highlightId, refetchTrigger }: { highlightId?: number | null
                                   {q.correctAnswer && (
                                     <div className="mt-2 p-2 bg-green-50 dark:bg-green-950/20 rounded text-xs">
                                       <p className="font-medium text-green-700 dark:text-green-400 mb-1">參考答案：</p>
-                                      <div className="max-h-60 overflow-y-auto">
-                                        <p className="text-muted-foreground whitespace-pre-wrap">{q.correctAnswer}</p>
-                                      </div>
+                                      <p className="text-muted-foreground whitespace-pre-wrap">{q.correctAnswer}</p>
                                     </div>
                                   )}
                                 </div>
