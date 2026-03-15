@@ -3593,37 +3593,58 @@ function ExamsTab({ highlightId, refetchTrigger }: { highlightId?: number | null
 
       {/* 編輯題目 Dialog */}
       <Dialog open={editQuestion !== null} onOpenChange={() => setEditQuestion(null)}>
-        <DialogContent className="max-w-lg">
-          <DialogHeader><DialogTitle>編輯題目</DialogTitle></DialogHeader>
+        <DialogContent className="max-w-lg flex flex-col" style={{ maxHeight: '90vh' }}>
+          <DialogHeader className="flex-shrink-0"><DialogTitle>編輯題目</DialogTitle></DialogHeader>
           {editQuestion && (
-            <div className="space-y-3">
+            <div className="space-y-3 overflow-y-auto flex-1 pr-1">
               <div>
                 <Label>題目</Label>
                 <Textarea value={editQuestion.question} onChange={e => setEditQuestion((q: any) => ({ ...q, question: e.target.value }))} rows={3} />
               </div>
-              <div className="space-y-2">
-                <Label>選項</Label>
-                {['A', 'B', 'C', 'D'].map(k => (
-                  <div key={k} className="flex items-center gap-2">
-                    <span className={`w-6 text-sm font-bold ${editQuestion.correctAnswer === k ? 'text-green-600' : ''}`}>{k}.</span>
-                    <Input
-                      value={(editQuestion.options as any)?.[k] || ''}
-                      onChange={e => setEditQuestion((q: any) => ({ ...q, options: { ...q.options, [k]: e.target.value } }))}
+              {editQuestion.questionType === 'essay' ? (
+                <>
+                  <div>
+                    <Label>參考答案</Label>
+                    <Textarea
+                      value={editQuestion.correctAnswer || ''}
+                      onChange={e => setEditQuestion((q: any) => ({ ...q, correctAnswer: e.target.value }))}
+                      rows={12}
+                      className="text-xs"
+                      placeholder="請輸入參考答案..."
                     />
-                    <Button
-                      variant={editQuestion.correctAnswer === k ? 'default' : 'outline'}
-                      size="sm"
-                      onClick={() => setEditQuestion((q: any) => ({ ...q, correctAnswer: k }))}
-                    >
-                      {editQuestion.correctAnswer === k ? '✓' : '選'}
-                    </Button>
                   </div>
-                ))}
-              </div>
-              <div>
-                <Label>解析</Label>
-                <Textarea value={editQuestion.explanation || ''} onChange={e => setEditQuestion((q: any) => ({ ...q, explanation: e.target.value }))} rows={2} />
-              </div>
+                  <div>
+                    <Label>解析補充</Label>
+                    <Textarea value={editQuestion.explanation || ''} onChange={e => setEditQuestion((q: any) => ({ ...q, explanation: e.target.value }))} rows={3} />
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="space-y-2">
+                    <Label>選項</Label>
+                    {['A', 'B', 'C', 'D'].map(k => (
+                      <div key={k} className="flex items-center gap-2">
+                        <span className={`w-6 text-sm font-bold ${editQuestion.correctAnswer === k ? 'text-green-600' : ''}`}>{k}.</span>
+                        <Input
+                          value={(editQuestion.options as any)?.[k] || ''}
+                          onChange={e => setEditQuestion((q: any) => ({ ...q, options: { ...q.options, [k]: e.target.value } }))}
+                        />
+                        <Button
+                          variant={editQuestion.correctAnswer === k ? 'default' : 'outline'}
+                          size="sm"
+                          onClick={() => setEditQuestion((q: any) => ({ ...q, correctAnswer: k }))}
+                        >
+                          {editQuestion.correctAnswer === k ? '✓' : '選'}
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
+                  <div>
+                    <Label>解析</Label>
+                    <Textarea value={editQuestion.explanation || ''} onChange={e => setEditQuestion((q: any) => ({ ...q, explanation: e.target.value }))} rows={2} />
+                  </div>
+                </>
+              )}
               <div>
                 <Label>難度</Label>
                 <Select value={editQuestion.difficulty} onValueChange={v => setEditQuestion((q: any) => ({ ...q, difficulty: v }))}>
@@ -3637,7 +3658,7 @@ function ExamsTab({ highlightId, refetchTrigger }: { highlightId?: number | null
               </div>
             </div>
           )}
-          <DialogFooter>
+          <DialogFooter className="flex-shrink-0 pt-3 border-t mt-2">
             <Button variant="outline" onClick={() => setEditQuestion(null)}>取消</Button>
             <Button
               onClick={() => editQuestion && updateQuestionMutation.mutate({
