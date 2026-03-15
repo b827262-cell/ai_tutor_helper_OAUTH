@@ -1,0 +1,66 @@
+{
+  "query": "SELECT id, title, status, extractedContent IS NOT NULL as has_content, LENGTH(extractedContent) as content_length, sourceMetadata FROM knowledge_base_pdfs WHERE title LIKE '%調查局%' OR title LIKE '%高點%' ORDER BY id DESC LIMIT 10;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, title, status, extractedContent IS NOT NULL as has_content, LENGTH(extractedContent) as content_length, sourceMetadata FROM knowledge_base_pdfs WHERE title LIKE '%調查局%' OR title LIKE '%高點%' ORDER BY id DESC LIMIT 10;",
+  "rows": [
+    {
+      "id": "1110002",
+      "title": "114 高點‧高上調查局特考",
+      "status": "completed",
+      "has_content": "1",
+      "content_length": "692786",
+      "sourceMetadata": "{\"aiSourceId\":270023,\"importedAt\":\"2026-03-15T03:24:46.671Z\"}"
+    },
+    {
+      "id": "1110001",
+      "title": "114 高點‧高上調查局特考 - 資料庫應用",
+      "status": "completed",
+      "has_content": "1",
+      "content_length": "280770",
+      "sourceMetadata": "{\"aiSourceId\":270023,\"importedAt\":\"2026-03-15T03:24:33.284Z\"}"
+    },
+    {
+      "id": "810003",
+      "title": "114高點・高上公職 - 國文(作文與測驗)",
+      "status": "completed",
+      "has_content": "1",
+      "content_length": "13309",
+      "sourceMetadata": "NULL"
+    },
+    {
+      "id": "780007",
+      "title": "114高點・高上公職 地方特考 - 計算機概要",
+      "status": "completed",
+      "has_content": "1",
+      "content_length": "15643",
+      "sourceMetadata": "NULL"
+    },
+    {
+      "id": "750019",
+      "title": "114高點・高上公職・地方特考高分詳解 - 地方政府與政治",
+      "status": "completed",
+      "has_content": "1",
+      "content_length": "12827",
+      "sourceMetadata": "NULL"
+    },
+    {
+      "id": "750014",
+      "title": "114高點・高上公職 地方特考高分詳解 - 國文 (作文與測驗)",
+      "status": "completed",
+      "has_content": "1",
+      "content_length": "10166",
+      "sourceMetadata": "NULL"
+    },
+    {
+      "id": "690009",
+      "title": "高點研究所 - 統計學",
+      "status": "completed",
+      "has_content": "1",
+      "content_length": "51936",
+      "sourceMetadata": "NULL"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttitle\tstatus\thas_content\tcontent_length\tsourceMetadata\n1110002\t114 高點‧高上調查局特考\tcompleted\t1\t692786\t{\"aiSourceId\":270023,\"importedAt\":\"2026-03-15T03:24:46.671Z\"}\n1110001\t114 高點‧高上調查局特考 - 資料庫應用\tcompleted\t1\t280770\t{\"aiSourceId\":270023,\"importedAt\":\"2026-03-15T03:24:33.284Z\"}\n810003\t114高點・高上公職 - 國文(作文與測驗)\tcompleted\t1\t13309\tNULL\n780007\t114高點・高上公職 地方特考 - 計算機概要\tcompleted\t1\t15643\tNULL\n750019\t114高點・高上公職・地方特考高分詳解 - 地方政府與政治\tcompleted\t1\t12827\tNULL\n750014\t114高點・高上公職 地方特考高分詳解 - 國文 (作文與測驗)\tcompleted\t1\t10166\tNULL\n690009\t高點研究所 - 統計學\tcompleted\t1\t51936\tNULL\n",
+  "stderr": "",
+  "execution_time_ms": 1613
+}

@@ -1,0 +1,115 @@
+{
+  "query": "SELECT id, title, status, CASE WHEN extractedContent IS NULL THEN 'NULL' WHEN extractedContent = '' THEN 'EMPTY' ELSE CONCAT('有內容(', LENGTH(extractedContent), '字元)') END as content_status, sourceMetadata FROM knowledge_base_pdfs ORDER BY id DESC LIMIT 15;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, title, status, CASE WHEN extractedContent IS NULL THEN 'NULL' WHEN extractedContent = '' THEN 'EMPTY' ELSE CONCAT('有內容(', LENGTH(extractedContent), '字元)') END as content_status, sourceMetadata FROM knowledge_base_pdfs ORDER BY id DESC LIMIT 15;",
+  "rows": [
+    {
+      "id": "1110002",
+      "title": "114 高點‧高上調查局特考",
+      "status": "completed",
+      "content_status": "有內容(692786字元)",
+      "sourceMetadata": "{\"aiSourceId\":270023,\"importedAt\":\"2026-03-15T03:24:46.671Z\"}"
+    },
+    {
+      "id": "1110001",
+      "title": "114 高點‧高上調查局特考 - 資料庫應用",
+      "status": "completed",
+      "content_status": "有內容(280770字元)",
+      "sourceMetadata": "{\"aiSourceId\":270023,\"importedAt\":\"2026-03-15T03:24:33.284Z\"}"
+    },
+    {
+      "id": "960013",
+      "title": "13_講義_第十一章 消滅時效",
+      "status": "completed",
+      "content_status": "有內容(468866字元)",
+      "sourceMetadata": "NULL"
+    },
+    {
+      "id": "960012",
+      "title": "12_講義_第八章 法律行為的代理",
+      "status": "completed",
+      "content_status": "有內容(13607字元)",
+      "sourceMetadata": "NULL"
+    },
+    {
+      "id": "960011",
+      "title": "11_講義_第六章 法律行為的有效性 (三)",
+      "status": "completed",
+      "content_status": "有內容(37039字元)",
+      "sourceMetadata": "NULL"
+    },
+    {
+      "id": "960010",
+      "title": "10_講義_第六章 法律行為的有效性 (二)",
+      "status": "completed",
+      "content_status": "有內容(449593字元)",
+      "sourceMetadata": "NULL"
+    },
+    {
+      "id": "960009",
+      "title": "9_講義_第六章 法律行為的有效性 (一)",
+      "status": "completed",
+      "content_status": "有內容(309611字元)",
+      "sourceMetadata": "NULL"
+    },
+    {
+      "id": "960008",
+      "title": "8_講義_第五章 權利變動－法律行為總論 (三)",
+      "status": "completed",
+      "content_status": "有內容(92040字元)",
+      "sourceMetadata": "NULL"
+    },
+    {
+      "id": "960007",
+      "title": "7_講義_第五章 權利變動－法律行為總論 (二)",
+      "status": "completed",
+      "content_status": "有內容(29501字元)",
+      "sourceMetadata": "NULL"
+    },
+    {
+      "id": "960006",
+      "title": "6_講義_第五章 權利變動－法律行為總論 (一)",
+      "status": "completed",
+      "content_status": "有內容(29501字元)",
+      "sourceMetadata": "NULL"
+    },
+    {
+      "id": "960005",
+      "title": "5_講義_第四章 權利客體：物",
+      "status": "completed",
+      "content_status": "有內容(137422字元)",
+      "sourceMetadata": "NULL"
+    },
+    {
+      "id": "960004",
+      "title": "4_講義_第三章 權利主體 (二)  法人",
+      "status": "completed",
+      "content_status": "有內容(15580字元)",
+      "sourceMetadata": "NULL"
+    },
+    {
+      "id": "960003",
+      "title": "3_講義_第三章 權利主體 (一) 自然人",
+      "status": "completed",
+      "content_status": "有內容(13579字元)",
+      "sourceMetadata": "NULL"
+    },
+    {
+      "id": "960002",
+      "title": "2_講義_第二章 民法的法源與法律適用",
+      "status": "completed",
+      "content_status": "有內容(16232字元)",
+      "sourceMetadata": "NULL"
+    },
+    {
+      "id": "960001",
+      "title": "1_講義_第一章 民法的基本觀念",
+      "status": "completed",
+      "content_status": "有內容(898549字元)",
+      "sourceMetadata": "NULL"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttitle\tstatus\tcontent_status\tsourceMetadata\n1110002\t114 高點‧高上調查局特考\tcompleted\t有內容(692786字元)\t{\"aiSourceId\":270023,\"importedAt\":\"2026-03-15T03:24:46.671Z\"}\n1110001\t114 高點‧高上調查局特考 - 資料庫應用\tcompleted\t有內容(280770字元)\t{\"aiSourceId\":270023,\"importedAt\":\"2026-03-15T03:24:33.284Z\"}\n960013\t13_講義_第十一章 消滅時效\tcompleted\t有內容(468866字元)\tNULL\n960012\t12_講義_第八章 法律行為的代理\tcompleted\t有內容(13607字元)\tNULL\n960011\t11_講義_第六章 法律行為的有效性 (三)\tcompleted\t有內容(37039字元)\tNULL\n960010\t10_講義_第六章 法律行為的有效性 (二)\tcompleted\t有內容(449593字元)\tNULL\n960009\t9_講義_第六章 法律行為的有效性 (一)\tcompleted\t有內容(309611字元)\tNULL\n960008\t8_講義_第五章 權利變動－法律行為總論 (三)\tcompleted\t有內容(92040字元)\tNULL\n960007\t7_講義_第五章 權利變動－法律行為總論 (二)\tcompleted\t有內容(29501字元)\tNULL\n960006\t6_講義_第五章 權利變動－法律行為總論 (一)\tcompleted\t有內容(29501字元)\tNULL\n960005\t5_講義_第四章 權利客體：物\tcompleted\t有內容(137422字元)\tNULL\n960004\t4_講義_第三章 權利主體 (二)  法人\tcompleted\t有內容(15580字元)\tNULL\n960003\t3_講義_第三章 權利主體 (一) 自然人\tcompleted\t有內容(13579字元)\tNULL\n960002\t2_講義_第二章 民法的法源與法律適用\tcompleted\t有內容(16232字元)\tNULL\n960001\t1_講義_第一章 民法的基本觀念\tcompleted\t有內容(898549字元)\tNULL\n",
+  "stderr": "",
+  "execution_time_ms": 1608
+}

@@ -3806,6 +3806,14 @@ ${isAdmin ? '4. 管理員可詢問任何話題，不受學習相關限制。' : 
         }
 
         // 使用 LLM 識別題目（純文字模式）
+        // 截斷過長的文字內容，避免超出 LLM token 限制
+        const MAX_TEXT_LENGTH = 80000;
+        const truncatedTextContent = textContent.length > MAX_TEXT_LENGTH
+          ? textContent.substring(0, MAX_TEXT_LENGTH) + "\n\n[注意：文字內容過長，已截斷至前 80000 字元，請識別此範圍內的所有考題]"
+          : textContent;
+        if (textContent.length > MAX_TEXT_LENGTH) {
+          console.log(`[extractQuestions] 文字內容過長 (${textContent.length} 字元)，已截斷至 ${MAX_TEXT_LENGTH} 字元`);
+        }
         const llmResponse = await invokeLLM({
           messages: [
             {
@@ -3923,13 +3931,13 @@ ${isAdmin ? '4. 管理員可詢問任何話題，不受學習相關限制。' : 
                 ? `請識別以下 PDF 文字內容中的所有考題，並從答案 PDF 中配對正確答案：
 
 **試卷內容**：
-${textContent}
+${truncatedTextContent}
 
 **答案 PDF 內容**：
 ${answerTextContent}
 
 **注意**：請根據答案 PDF 中的內容，自動填入每一題的 correctAnswer 欄位。如果答案 PDF 中有明確的答案（例如：1.B  2.A  3.D），請直接使用。如果答案 PDF 中沒有明確的答案，則留空 correctAnswer 欄位。`
-                : `請識別以下 PDF 文字內容中的所有考題：\n\n${textContent}`,
+                : `請識別以下 PDF 文字內容中的所有考題：\n\n${truncatedTextContent}`,
             },
           ],
           response_format: {
@@ -4343,7 +4351,7 @@ ${answerTextContent}
                 },
                 {
                   role: "user",
-                  content: `請識別以下 PDF 文字內容中的所有考題：\n\n${textContent}`,
+                  content: `請識別以下 PDF 文字內容中的所有考題：\n\n${batchTruncatedText}`,
                 },
               ],
               response_format: {
@@ -4620,6 +4628,12 @@ ${answerTextContent}
 
             const textContent = pdf.extractedContent;
             
+            // 截斷過長的文字內容，避免超出 LLM token 限制
+            const BATCH_EQ_MAX_TEXT = 80000;
+            const batchTruncatedText = textContent.length > BATCH_EQ_MAX_TEXT
+              ? textContent.substring(0, BATCH_EQ_MAX_TEXT) + "\n\n[注意：文字內容過長，已截斷至前 80000 字元，請識別此範圍內的所有考題]"
+              : textContent;
+            
             // 注意：當前不支援頁面範圍選擇
             if (input.pageRange) {
               console.warn(`[batchExtractQuestions] 頁面範圍選擇功能當前不可用，將處理全文內容`);
@@ -4713,7 +4727,7 @@ ${answerTextContent}
             },
                 {
                   role: "user",
-                  content: `請識別以下 PDF 文字內容中的所有考題：\n\n${textContent}`,
+                  content: `請識別以下 PDF 文字內容中的所有考題：\n\n${batchTruncatedText}`,
                 },
               ],
               response_format: {
