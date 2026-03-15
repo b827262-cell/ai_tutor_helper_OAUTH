@@ -895,13 +895,27 @@ export const aiSourcesRouter = router({
     .mutation(async ({ input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      // 自動清除停止旗標（如果之前有停止，這次按下批次解析就是要重新開始）
+      if (globalStopParsingFlag) {
+        clearStopParsingFlag();
+        console.log('[batchProcessPending] 自動清除停止旗標，重新開始解析');
+      }
+      // 同時查詢 processing 和 error 狀態的素材（包含「已手動停止解析」的）
       const sources = await db.select()
         .from(aiQuestionSources)
         .where(and(
-          eq(aiQuestionSources.status, 'processing'),
+          inArray(aiQuestionSources.status, ['processing', 'error']),
           isNotNull(aiQuestionSources.fileUrl)
         ))
+        .orderBy(aiQuestionSources.createdAt)
         .limit(100);
+      // 先將所有 error 素材改回 processing，讓前端狀態顯示正確
+      const errorIds = sources.filter(s => s.status === 'error').map(s => s.id);
+      if (errorIds.length > 0) {
+        await db.update(aiQuestionSources)
+          .set({ status: 'processing', errorMessage: null })
+          .where(inArray(aiQuestionSources.id, errorIds));
+      }
       const total = sources.length;
       if (total === 0) return { success: true, started: 0, jobId: '' };
       const jobId = input?.jobId || `batch-parse-${Date.now()}`;
@@ -1200,10 +1214,11 @@ export const aiSourcesRouter = router({
     .query(async () => {
       const db = await getDb();
       if (!db) return { count: 0 };
+      // 同時計算 processing 和 error 狀態（包含「已手動停止」的）
       const rows = await db.select({ id: aiQuestionSources.id })
         .from(aiQuestionSources)
         .where(and(
-          eq(aiQuestionSources.status, 'processing'),
+          inArray(aiQuestionSources.status, ['processing', 'error']),
           isNotNull(aiQuestionSources.fileUrl)
         ));
       return { count: rows.length };

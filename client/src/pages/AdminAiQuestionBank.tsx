@@ -1083,15 +1083,7 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
                 toast.info(`解析中：第 ${batchParseCurrent + 1}/${batchParseTotal} 筆`);
                 return;
               }
-              if (pendingCount === 0) {
-                toast.info('目前沒有待解析的素材');
-                return;
-              }
-              if (isParsingStopActive) {
-                toast.warning('停止旗標目前為啟動狀態，請先點「解除停止狀態」再解析');
-                return;
-              }
-              if (confirm(`將循序解析 ${pendingCount} 筆素材（一次一筆），確定？`)) {
+              if (confirm(`將循序解析所有待處理素材（一次一筆），確定？${isParsingStopActive ? '\n停止旗標將自動清除。' : ''}`)) {
                 batchProcessPendingMutation.mutate({});
               }
             }}
