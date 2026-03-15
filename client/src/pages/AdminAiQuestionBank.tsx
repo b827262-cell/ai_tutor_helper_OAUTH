@@ -411,6 +411,18 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
     page: currentPage,
     pageSize: PAGE_SIZE,
   };
+  // 不分頁的等僷篩選條件（用於全選所有頁）
+  const allIdsQueryInput = {
+    search: searchText || undefined,
+    sourceType: filterSourceType !== 'all' ? filterSourceType as 'lecture' | 'exam' : undefined,
+    status: filterStatus !== 'all' ? filterStatus as 'processing' | 'ready' | 'error' : undefined,
+    category: filterCategory !== 'all' ? filterCategory : undefined,
+    extracted: filterExtracted === 'extracted' ? true : filterExtracted === 'not_extracted' ? false : undefined,
+    examGroup: filterExamGroupSources !== 'all' ? filterExamGroupSources : undefined,
+    sourceOrigin: filterOrigin !== 'all' ? filterOrigin as 'manual_upload' | 'goldensun_sync' | 'url_import' : undefined,
+  };
+  const [isSelectingAll, setIsSelectingAll] = useState(false);
+  const { data: allIdsData } = trpc.aiSources.getAllIds.useQuery(allIdsQueryInput);
   const { data: sourcesData, isLoading, refetch } = trpc.aiSources.list.useQuery(queryInput, {
     refetchInterval: (query) => {
       // 如果有素材在處理中（PDF 解析），每 3 秒刷新
@@ -999,6 +1011,65 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
         </div>
       )}
 
+      {/* 全選工具列（常驅顯示） */}
+      <div className="flex items-center gap-2 px-1 py-0.5">
+        <Button
+          variant="outline"
+          size="sm"
+          className="text-xs gap-1 h-7"
+          onClick={() => {
+            // 全選本頁（所有素材，不限 ready 狀態）
+            const pageIds = sources.map((s: any) => s.id);
+            const allPageSelected = pageIds.every((id: number) => selectedSourceIds.includes(id));
+            if (allPageSelected && pageIds.length > 0) {
+              // 已全選本頁，則取消本頁
+              setSelectedSourceIds(prev => prev.filter(id => !pageIds.includes(id)));
+            } else {
+              // 將本頁所有 ID 加入選取
+              setSelectedSourceIds(prev => [...new Set([...prev, ...pageIds])]);
+            }
+          }}
+        >
+          <CheckSquare className="w-3.5 h-3.5" />
+          {sources.length > 0 && sources.every((s: any) => selectedSourceIds.includes(s.id))
+            ? `取消本頁（${sources.length}）`
+            : `全選本頁（${sources.length}）`}
+        </Button>
+        {allIdsData && allIdsData.total > pageSize && (
+          <Button
+            variant="outline"
+            size="sm"
+            className="text-xs gap-1 h-7 text-blue-600 border-blue-300 hover:bg-blue-50"
+            disabled={isSelectingAll}
+            onClick={async () => {
+              setIsSelectingAll(true);
+              try {
+                setSelectedSourceIds(allIdsData.ids);
+                toast.success(`已全選 ${allIdsData.ids.length} 筆素材`);
+              } finally {
+                setIsSelectingAll(false);
+              }
+            }}
+          >
+            {isSelectingAll ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckSquare className="w-3.5 h-3.5" />}
+            全選所有（{allIdsData.total}）
+          </Button>
+        )}
+        {selectedSourceIds.length > 0 && (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="text-xs gap-1 h-7 text-muted-foreground"
+            onClick={() => setSelectedSourceIds([])}
+          >
+            <X className="w-3.5 h-3.5" />取消全選
+          </Button>
+        )}
+        {selectedSourceIds.length > 0 && (
+          <span className="text-xs text-muted-foreground ml-1">已選 <span className="font-semibold text-blue-700">{selectedSourceIds.length}</span> 筆</span>
+        )}
+      </div>
+
       {/* 批次操作工具列 */}
       {selectedSourceIds.length > 0 && (
         <div className="flex items-center gap-2 p-2.5 bg-blue-50 border border-blue-200 rounded-lg">
@@ -1171,15 +1242,13 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
           {sources.map((source: any) => (
             <Card key={source.id} className={`p-4 transition-colors ${selectedSourceIds.includes(source.id) ? 'border-green-400 bg-green-50/40' : ''}`}>
               <div className="flex items-start justify-between gap-4">
-                {/* Checkbox 欄 */}
-                {source.sourceType === 'exam' && source.status === 'ready' && (
-                  <div className="flex-shrink-0 pt-0.5">
-                    <Checkbox
-                      checked={selectedSourceIds.includes(source.id)}
-                      onCheckedChange={() => toggleSelectSource(source.id)}
-                    />
-                  </div>
-                )}
+                {/* Checkbox 欄（所有素材都可勾選） */}
+                <div className="flex-shrink-0 pt-0.5">
+                  <Checkbox
+                    checked={selectedSourceIds.includes(source.id)}
+                    onCheckedChange={() => toggleSelectSource(source.id)}
+                  />
+                </div>
                 <div className="flex-1 min-w-0">
                   {/* 標題和資訊 */}
                   <div className="flex items-center gap-2 flex-wrap">

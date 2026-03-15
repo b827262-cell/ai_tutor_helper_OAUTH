@@ -244,6 +244,73 @@ export const aiSourcesRouter = router({
       };
     }),
 
+  // 取得符合篩選條件的所有素材 ID（不分頁，用於全選）
+  getAllIds: adminProcedure
+    .input(z.object({
+      sourceType: z.enum(['lecture', 'exam']).optional(),
+      category: z.string().optional(),
+      status: z.enum(['processing', 'ready', 'error']).optional(),
+      fileType: z.enum(['pdf', 'word', 'image', 'txt']).optional(),
+      search: z.string().optional(),
+      extracted: z.boolean().optional(),
+      examGroup: z.string().optional(),
+      sourceOrigin: z.enum(['manual_upload', 'goldensun_sync', 'url_import']).optional(),
+    }).optional())
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) return { ids: [], total: 0 };
+      const conditions: any[] = [];
+      if (input?.sourceType) conditions.push(eq(aiQuestionSources.sourceType, input.sourceType));
+      if (input?.category) conditions.push(eq(aiQuestionSources.category, input.category));
+      if (input?.status) conditions.push(eq(aiQuestionSources.status, input.status));
+      if (input?.fileType) conditions.push(eq(aiQuestionSources.fileType, input.fileType));
+      if (input?.sourceOrigin) conditions.push(eq(aiQuestionSources.sourceOrigin, input.sourceOrigin));
+      if (input?.examGroup) {
+        const examGroupKeywords: Record<string, string[]> = {
+          '高考': ['高考'],
+          '普考': ['普考'],
+          '特考': ['特考', '初等', '地方'],
+        };
+        const keywords = examGroupKeywords[input.examGroup];
+        if (keywords) {
+          conditions.push(or(...keywords.map(kw => like(aiQuestionSources.examGroup, `%${kw}%`))));
+        } else {
+          conditions.push(like(aiQuestionSources.examGroup, `%${input.examGroup}%`));
+        }
+      }
+      if (input?.search && input.search.trim()) {
+        const keyword = `%${input.search.trim()}%`;
+        conditions.push(or(
+          like(aiQuestionSources.title, keyword),
+          like(aiQuestionSources.category, keyword),
+          like(aiQuestionSources.teacherName, keyword),
+          like(aiQuestionSources.year, keyword),
+        ));
+      }
+      if (input?.extracted === true) {
+        const extractedSourceIds = await db
+          .selectDistinct({ sourceId: realExamQuestions.sourceId })
+          .from(realExamQuestions);
+        const ids = extractedSourceIds.map(r => r.sourceId);
+        if (ids.length === 0) return { ids: [], total: 0 };
+        conditions.push(inArray(aiQuestionSources.id, ids));
+      } else if (input?.extracted === false) {
+        const extractedSourceIds = await db
+          .selectDistinct({ sourceId: realExamQuestions.sourceId })
+          .from(realExamQuestions);
+        const ids = extractedSourceIds.map(r => r.sourceId);
+        if (ids.length > 0) {
+          conditions.push(notInArray(aiQuestionSources.id, ids));
+        }
+      }
+      const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+      const rows = await db
+        .select({ id: aiQuestionSources.id })
+        .from(aiQuestionSources)
+        .where(whereClause);
+      return { ids: rows.map(r => r.id), total: rows.length };
+    }),
+
   // 取得單一素材
   getById: adminProcedure
     .input(z.object({ id: z.number() }))
@@ -1022,20 +1089,7 @@ export const aiSourcesRouter = router({
       importProgressMap.set(jobId, { current: 0, total: sources.length, done: false });
       for (const source of sources) {
         try {
-          // 從 S3 下載 PDF
-          const fileBuffer = await new Promise<Buffer>((resolve, reject) => {
-            const url = new URL(source.fileUrl!);
-            const client = url.protocol === 'https:' ? https : http;
-            const chunks: Buffer[] = [];
-            const req = client.get(source.fileUrl!, (res) => {
-              if (res.statusCode !== 200) { reject(new Error(`HTTP ${res.statusCode}`)); return; }
-              res.on('data', (chunk: Buffer) => chunks.push(chunk));
-              res.on('end', () => resolve(Buffer.concat(chunks)));
-            });
-            req.on('error', reject);
-            req.setTimeout(60000, () => { req.destroy(); reject(new Error('Download timeout')); });
-          });
-          const fileBase64 = fileBuffer.toString('base64');
+          // 直接使用已有的 fileUrl，不重新下載（避免需要登入的外部 URL 下載失敗）
           const fileName = source.fileName || `${source.title}.pdf`;
           const category = source.category || '考古題';
           const result = await uploadPdfHandler({
@@ -1049,10 +1103,9 @@ export const aiSourcesRouter = router({
             fileName,
             fileUrl: source.fileUrl!,
             fileKey: source.fileKey || '',
-            fileSize: fileBuffer.length,
-            fileBuffer: fileBase64,
-            keepOriginalPdf: true,
-      
+            fileSize: 0,
+            fileBuffer: '',
+            keepOriginalPdf: false,
           }, ctx.user.id);
           // 匯入成功後，將 aiSourceId 存入 sourceMetadata
           if (result.id) {

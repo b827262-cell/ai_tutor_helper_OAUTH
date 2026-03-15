@@ -106,9 +106,10 @@ export async function uploadPdfHandler(
         console.error(`[uploadPdfHandler] Parse FAILED:`, error);
       }
     } else {
-      // 沒有 PDF，只有 JSON
-      console.log(`[uploadPdfHandler] No PDF provided, using JSON only`);
-      pageCount = 0; // JSON 檔案沒有頁數
+      // 沒有 PDF buffer，使用傳入的 fileUrl（例如從智能題庫匯入時直接帶入原始 URL）
+      console.log(`[uploadPdfHandler] No PDF buffer provided, using input.fileUrl: ${input.fileUrl}`);
+      fileUrl = input.fileUrl || '';
+      pageCount = 0;
     }
 
     // 5. 自動提取考試資訊（如果啟用）
