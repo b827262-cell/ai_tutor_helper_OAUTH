@@ -397,8 +397,8 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
   const extractingSourceIds = Array.from(extractingMap.keys());
   // 追蹤批次提取進度：{ total: 總筆數, completed: 已完成筆數 }
   const [extractBatchProgress, setExtractBatchProgress] = useState<{ total: number; completed: number } | null>(null);
-  // 逾時失敗的素材 ID（5分鐘未完成）
-  const [failedSourceIds, setFailedSourceIds] = useState<number[]>([]);
+  // 逾時失敗的素材 ID → 失敗次數 Map<sourceId, failCount>
+  const [failedSourceMap, setFailedSourceMap] = useState<Map<number, number>>(new Map());
 
   const queryInput = {
     search: searchText || undefined,
@@ -454,8 +454,12 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
     if (newMap.size !== extractingMap.size || newFailed.length > 0) {
       setExtractingMap(newMap);
       if (newFailed.length > 0) {
-        setFailedSourceIds(prev => [...new Set([...prev, ...newFailed])]);
-        toast.error(`${newFailed.length} 筆素材提取逾時，請重試`);
+        setFailedSourceMap(prev => {
+          const next = new Map(prev);
+          newFailed.forEach(id => next.set(id, (next.get(id) ?? 0) + 1));
+          return next;
+        });
+        toast.error(`${newFailed.length} 筆素材拆解逾時，請點擊「重新推送」重試`);
       }
       if (completedCount > 0) {
         toast.success(`${completedCount} 筆素材題目提取完成！`);
@@ -568,7 +572,7 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
       const now = Date.now();
       setExtractingMap(prev => new Map([...prev, [variables.sourceId, now]]));
       // 清除該素材的失敗標記（若有）
-      setFailedSourceIds(prev => prev.filter(id => id !== variables.sourceId));
+      setFailedSourceMap(prev => { const next = new Map(prev); next.delete(variables.sourceId); return next; });
     },
     onError: (e) => toast.error(e.message),
   });
@@ -585,7 +589,7 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
       // 初始化批次進度
       setExtractBatchProgress({ total: variables.sourceIds.length, completed: 0 });
       // 清除這些素材的失敗標記（若有）
-      setFailedSourceIds(prev => prev.filter(id => !variables.sourceIds.includes(id)));
+      setFailedSourceMap(prev => { const next = new Map(prev); variables.sourceIds.forEach(id => next.delete(id)); return next; });
       setSelectedSourceIds([]);
     },
     onError: (e) => toast.error(e.message),
@@ -1139,28 +1143,54 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
                     </Button>
                   )}
                   {/* 推送到考題管理拆解按鈕：只有 exam 類型且 ready 才顯示 */}
-                  {source.sourceType === 'exam' && source.status === 'ready' && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="text-xs text-purple-600 hover:bg-purple-50 gap-1"
-                      onClick={() => {
-                        if (extractingMap.has(source.id)) {
-                          toast.info('此素材正在拆解中，請稍候...');
-                          return;
-                        }
-                        extractQuestionsMutation.mutate({ sourceId: source.id });
-                        // 拆解啟動後跳轉到考題管理
-                        setTimeout(() => setLocation('/admin/exam-questions'), 800);
-                      }}
-                      title="推送到考題管理進行 AI 拆解"
-                      disabled={extractingMap.has(source.id)}
-                    >
-                      {extractingMap.has(source.id)
-                        ? <><Loader2 className="w-3.5 h-3.5 animate-spin" />拆解中...</>
-                        : <><SendToBack className="w-3.5 h-3.5" />推送拆解</>}
-                    </Button>
-                  )}
+                  {source.sourceType === 'exam' && source.status === 'ready' && (() => {
+                    const isExtracting = extractingMap.has(source.id);
+                    const failCount = failedSourceMap.get(source.id) ?? 0;
+                    if (isExtracting) {
+                      // 拆解中：橙色鎖住
+                      return (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="text-xs gap-1 border-orange-400 text-orange-600 bg-orange-50 cursor-not-allowed"
+                          disabled
+                          title="AI 正在拆解題目中，請稍候..."
+                        >
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />已推送拆解中...
+                        </Button>
+                      );
+                    }
+                    if (failCount > 0) {
+                      // 失敗：紅色，顯示失敗次數
+                      return (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="text-xs gap-1 border-red-400 text-red-600 hover:bg-red-50"
+                          onClick={() => {
+                            extractQuestionsMutation.mutate({ sourceId: source.id });
+                          }}
+                          title={`已失敗 ${failCount} 次，點擊重新推送`}
+                        >
+                          <RefreshCw className="w-3.5 h-3.5" />失敗({failCount}次) 重新推送
+                        </Button>
+                      );
+                    }
+                    // 預設：紫色推送拆解
+                    return (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="text-xs text-purple-600 hover:bg-purple-50 gap-1"
+                        onClick={() => {
+                          extractQuestionsMutation.mutate({ sourceId: source.id });
+                        }}
+                        title="推送到考題管理進行 AI 拆解"
+                      >
+                        <SendToBack className="w-3.5 h-3.5" />推送拆解
+                      </Button>
+                    );
+                  })()}
                   {/* 一鍵出題按鈕：只有 ready 狀態的素材才顯示 */}
                   {source.status === 'ready' && (
                     <Button
