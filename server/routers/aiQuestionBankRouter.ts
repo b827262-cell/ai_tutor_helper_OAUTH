@@ -1013,10 +1013,9 @@ export const aiSourcesRouter = router({
       const sources = await db.select().from(aiQuestionSources)
         .where(and(
           inArray(aiQuestionSources.id, input.sourceIds),
-          eq(aiQuestionSources.status, 'ready'),
           isNotNull(aiQuestionSources.fileUrl)
         ));
-      if (sources.length === 0) throw new TRPCError({ code: 'BAD_REQUEST', message: '找不到可匯入的素材（需為就緒狀態且有 PDF）' });
+      if (sources.length === 0) throw new TRPCError({ code: 'BAD_REQUEST', message: '找不到可匯入的素材（需有 PDF 連結）' });
       const results: { id: number; title: string; success: boolean; error?: string; pdfId?: number }[] = [];
       // 初始化進度記錄
       const jobId = input.jobId || `import-${Date.now()}`;
@@ -1090,10 +1089,9 @@ export const aiSourcesRouter = router({
       const sources = await db.select().from(aiQuestionSources)
         .where(and(
           inArray(aiQuestionSources.id, input.sourceIds),
-          eq(aiQuestionSources.status, 'ready'),
           isNotNull(aiQuestionSources.fileUrl)
         ));
-      if (sources.length === 0) throw new TRPCError({ code: 'BAD_REQUEST', message: '找不到可匯入的素材（需為就緒狀態且有 PDF）' });
+      if (sources.length === 0) throw new TRPCError({ code: 'BAD_REQUEST', message: '找不到可匯入的素材（需有 PDF 連結）' });
 
       const results: { id: number; title: string; success: boolean; essayCount?: number; error?: string }[] = [];
 
