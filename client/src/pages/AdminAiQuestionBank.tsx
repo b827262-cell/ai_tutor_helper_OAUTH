@@ -1080,10 +1080,29 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
               size="sm"
               className="text-xs text-purple-600 border-purple-300 hover:bg-purple-50 gap-1"
               disabled={batchExtractMutation.isPending}
-              onClick={() => {
+              onClick={async () => {
                 if (batchExtractMutation.isPending) return;
-                batchExtractMutation.mutate({ sourceIds: selectedSourceIds });
-                setTimeout(() => setLocation('/admin/exam-questions'), 800);
+                const ids = selectedSourceIds;
+                const batchSize = 50;
+                if (ids.length <= batchSize) {
+                  batchExtractMutation.mutate({ sourceIds: ids });
+                  setTimeout(() => setLocation('/admin/exam-questions'), 800);
+                } else {
+                  // 分批推送
+                  let successCount = 0;
+                  for (let i = 0; i < ids.length; i += batchSize) {
+                    const batch = ids.slice(i, i + batchSize);
+                    try {
+                      await batchExtractMutation.mutateAsync({ sourceIds: batch });
+                      successCount += batch.length;
+                    } catch (err: any) {
+                      toast.error(`第 ${Math.floor(i/batchSize)+1} 批失敗：${err.message}`);
+                    }
+                  }
+                  toast.success(`已推送 ${successCount} 筆素材進行拆解`);
+                  setSelectedSourceIds([]);
+                  setLocation('/admin/exam-questions');
+                }
               }}
             >
               {batchExtractMutation.isPending

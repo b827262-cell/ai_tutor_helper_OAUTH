@@ -120,7 +120,7 @@ export const realExamAdminRouter = router({
   // 批次提取題目
   batchExtractQuestions: adminProcedure
     .input(z.object({
-      sourceIds: z.array(z.number()).min(1).max(50),
+      sourceIds: z.array(z.number()).min(1).max(500),
       forceRe: z.boolean().optional(),
     }))
     .mutation(async ({ input }) => {
