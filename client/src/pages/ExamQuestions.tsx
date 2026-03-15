@@ -2154,21 +2154,21 @@ export default function ExamQuestions() {
           {/* 全選/取消 + 筆數 */}
           <div style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px'}}>
             <span style={{fontSize: '13px', color: 'var(--muted-foreground)'}}>
-              共 {aiSources.filter((s: any) => showEssayItems || s.multipleChoiceCount > 0 || s.extractedQuestionsCount === 0).length} 筆可匹入，已選 <strong style={{color: 'var(--foreground)'}}>{selectedImportIds.size}</strong> 筆
+              共 {aiSources.filter((s: any) => showEssayItems ? (s.extractedQuestionsCount > 0 && s.multipleChoiceCount === 0) : (s.multipleChoiceCount > 0 || s.extractedQuestionsCount === 0)).length} 筆可匹入，已選 <strong style={{color: 'var(--foreground)'}}>{selectedImportIds.size}</strong> 筆
             </span>
             <div style={{display: 'flex', alignItems: 'center', gap: '12px', fontSize: '13px'}}>
-              <label style={{display: 'flex', alignItems: 'center', gap: '4px', cursor: 'pointer', color: 'var(--muted-foreground)', userSelect: 'none'}}>
+              <label style={{display: 'flex', alignItems: 'center', gap: '4px', cursor: 'pointer', color: showEssayItems ? '#d97706' : 'var(--muted-foreground)', userSelect: 'none'}}>
                 <input
                   type="checkbox"
                   checked={showEssayItems}
-                  onChange={e => setShowEssayItems(e.target.checked)}
-                  style={{width: '13px', height: '13px', cursor: 'pointer'}}
+                  onChange={e => { setShowEssayItems(e.target.checked); setSelectedImportIds(new Set()); }}
+                  style={{width: '13px', height: '13px', cursor: 'pointer', accentColor: '#d97706'}}
                 />
-                <span style={{fontSize: '12px'}}>顯示申論題</span>
+                <span style={{fontSize: '12px', fontWeight: showEssayItems ? 600 : 400}}>只顯示申論題</span>
               </label>
               <button
                 style={{color: 'var(--primary)', textDecoration: 'underline', background: 'none', border: 'none', cursor: 'pointer', padding: 0}}
-                onClick={() => setSelectedImportIds(new Set(aiSources.filter((s: any) => showEssayItems || s.multipleChoiceCount > 0 || s.extractedQuestionsCount === 0).map((s: any) => s.id)))}
+                onClick={() => setSelectedImportIds(new Set(aiSources.filter((s: any) => showEssayItems ? (s.extractedQuestionsCount > 0 && s.multipleChoiceCount === 0) : (s.multipleChoiceCount > 0 || s.extractedQuestionsCount === 0)).map((s: any) => s.id)))}
               >全選</button>
               <button
                 style={{color: 'var(--muted-foreground)', textDecoration: 'underline', background: 'none', border: 'none', cursor: 'pointer', padding: 0}}
@@ -2205,7 +2205,10 @@ export default function ExamQuestions() {
               </div>
             ) : (
               aiSources
-                .filter((source: any) => showEssayItems || source.multipleChoiceCount > 0 || source.extractedQuestionsCount === 0)
+                .filter((source: any) => showEssayItems
+                  ? (source.extractedQuestionsCount > 0 && source.multipleChoiceCount === 0)  // 只顯示申論題：有拆解且無選擇題
+                  : (source.multipleChoiceCount > 0 || source.extractedQuestionsCount === 0)  // 預設：選擇題或尚未拆解
+                )
                 .map((source: any) => (
                 <div
                   key={source.id}
