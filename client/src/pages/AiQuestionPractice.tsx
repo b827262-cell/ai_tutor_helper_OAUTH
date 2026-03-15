@@ -402,7 +402,15 @@ function QuestionStatsPage({
             const isExpanded = expandedId === q.id;
             const isMastered = total > 0 && stats.lastIsCorrect === true;
             const isWrong = total > 0 && stats.lastIsCorrect === false;
-            const options = Array.isArray(q.options) ? q.options : (typeof q.options === 'string' ? JSON.parse(q.options || '[]') : []);
+            // options 可能是陣列 ["A","B",...] 或物件 {"A":"...","B":"..."}
+            const rawOpts = Array.isArray(q.options) ? q.options
+              : (typeof q.options === 'string' ? (() => { try { return JSON.parse(q.options); } catch { return []; } })()
+              : (q.options || []));
+            const options: string[] = Array.isArray(rawOpts)
+              ? rawOpts
+              : Object.entries(rawOpts as Record<string, string>)
+                  .sort(([a], [b]) => a.localeCompare(b))
+                  .map(([, v]) => v);
 
             return (
               <Card key={q.id} className={`transition-all ${
