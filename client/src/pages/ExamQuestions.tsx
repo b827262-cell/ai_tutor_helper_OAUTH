@@ -2118,7 +2118,7 @@ export default function ExamQuestions() {
                     className="pointer-events-none"
                   />
                   <div style={{flex: 1, minWidth: 0}}>
-                    <p style={{fontSize: '14px', fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', margin: 0}}>{source.title}</p>
+                    <p style={{fontSize: '14px', fontWeight: 500, wordBreak: 'break-word', margin: 0}}>{source.title}</p>
                     <p style={{fontSize: '12px', color: 'var(--muted-foreground)', marginTop: '2px', margin: '2px 0 0 0'}}>
                       {source.category}{source.year ? ` · ${source.year}年` : ''}{source.examGroup ? ` · ${source.examGroup}` : ''}
                     </p>
