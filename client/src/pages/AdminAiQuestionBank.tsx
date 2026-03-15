@@ -2524,24 +2524,26 @@ function CreateExamTab({ onCreated }: { onCreated?: (examId: number) => void }) 
         <h2 className="text-lg font-semibold">建立新題庫</h2>
         <p className="text-sm text-muted-foreground">選擇素材，讓 AI 自動生成題目</p>
       </div>
-      <div className="space-y-4">
+      <div className="space-y-2">
         <div>
-          <Label>題庫標題 *</Label>
-          <Input value={form.title} onChange={e => setForm(f => ({ ...f, title: e.target.value }))} placeholder="例：民法基礎概念練習" />
+          <Label className="text-xs">題庫標題 *</Label>
+          <Input className="h-8" value={form.title} onChange={e => setForm(f => ({ ...f, title: e.target.value }))} placeholder="例：民法基礎概念練習" />
         </div>
-        <div>
-          <Label>說明（選填）</Label>
-          <Textarea value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} placeholder="題庫說明..." rows={2} />
-        </div>
-        <div>
-          <Label>科目分類（選填）</Label>
-          <Input value={form.category} onChange={e => setForm(f => ({ ...f, category: e.target.value }))} placeholder="例：民法" />
+        <div className="grid grid-cols-2 gap-2">
+          <div>
+            <Label className="text-xs">說明（選填）</Label>
+            <Input className="h-8" value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} placeholder="題庫說明..." />
+          </div>
+          <div>
+            <Label className="text-xs">科目分類（選填）</Label>
+            <Input className="h-8" value={form.category} onChange={e => setForm(f => ({ ...f, category: e.target.value }))} placeholder="例：民法" />
+          </div>
         </div>
         {/* 題型選擇 + 各題型獨立設定 */}
-        <div className="border rounded-lg p-4 space-y-4">
+        <div className="border rounded-lg p-3 space-y-3">
           <div>
-            <Label className="mb-2 block text-base font-semibold">題型選擇 *</Label>
-            <p className="text-xs text-muted-foreground mb-3">勾選多種題型時，會自動分開建立多個獨立題庫</p>
+            <Label className="mb-1 block text-sm font-semibold">題型選擇 *</Label>
+            <p className="text-xs text-muted-foreground mb-2">勾選多種題型時，會自動分開建立多個獨立題庫</p>
             <div className="flex gap-6">
               <label className="flex items-center gap-2 cursor-pointer">
                 <input
