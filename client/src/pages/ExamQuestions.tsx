@@ -94,6 +94,7 @@ export default function ExamQuestions() {
   const [importProgress, setImportProgress] = useState<{ current: number; total: number } | null>(null);
   const [showBatchExtractConfirm, setShowBatchExtractConfirm] = useState(false);
   const [importedPdfIds, setImportedPdfIds] = useState<number[]>([]);
+  const [importJobId, setImportJobId] = useState<string | null>(null);
 
   // 獲取啟用的類科列表
   const { data: categories } = trpc.knowledgeBase.getActiveCategories.useQuery();
@@ -1047,6 +1048,7 @@ export default function ExamQuestions() {
   const importToExamMutation = trpc.aiSources.importToExamQuestions.useMutation({
     onSuccess: (data) => {
       setImportProgress(null);
+      setImportJobId(null);
       toast.success(`匯入完成！成功 ${data.successCount} 筆，失敗 ${data.failCount} 筆`);
       if (data.failCount > 0) {
         const failedTitles = data.results.filter((r: any) => !r.success).map((r: any) => r.title).join('、');
@@ -1066,9 +1068,26 @@ export default function ExamQuestions() {
     },
     onError: (error) => {
       setImportProgress(null);
+      setImportJobId(null);
       toast.error(`匯入失敗：${error.message}`);
     },
   });
+
+  // 輪詢匯入進度
+  const { data: importProgressData } = trpc.aiSources.getImportProgress.useQuery(
+    { jobId: importJobId || '' },
+    {
+      enabled: !!importJobId && importToExamMutation.isPending,
+      refetchInterval: 1500,
+    }
+  );
+
+  // 同步進度到 state
+  useEffect(() => {
+    if (importProgressData && importProgressData.found && importProgress) {
+      setImportProgress({ current: importProgressData.current, total: importProgressData.total });
+    }
+  }, [importProgressData]);
 
   const handleSaveAccessSettings = () => {
     if (!editingAccessPdf) return;
@@ -2000,7 +2019,8 @@ export default function ExamQuestions() {
           if (!open) { setSelectedImportIds(new Set()); setImportProgress(null); }
         }
       }}>
-        <DialogContent className="max-w-3xl" style={{maxHeight: '85vh', display: 'flex', flexDirection: 'column', gap: 0, padding: '24px'}}>
+        <DialogContent className="max-w-3xl" style={{maxHeight: '85vh', padding: '24px'}}>
+          <div style={{display: 'flex', flexDirection: 'column', gap: 0, height: '100%'}}>
           {/* 標題區 */}
           <div style={{marginBottom: '12px'}}>
             <h2 style={{fontSize: '18px', fontWeight: 600, lineHeight: 1.4, margin: 0}}>從智能題庫匯入 PDF</h2>
@@ -2113,8 +2133,10 @@ export default function ExamQuestions() {
             <Button
               onClick={() => {
                 if (selectedImportIds.size === 0) { toast.error('請至少選擇一筆素材'); return; }
+                const newJobId = `import-${Date.now()}`;
+                setImportJobId(newJobId);
                 setImportProgress({ current: 0, total: selectedImportIds.size });
-                importToExamMutation.mutate({ sourceIds: Array.from(selectedImportIds) });
+                importToExamMutation.mutate({ sourceIds: Array.from(selectedImportIds), jobId: newJobId });
               }}
               disabled={importToExamMutation.isPending || selectedImportIds.size === 0}
             >
@@ -2124,6 +2146,7 @@ export default function ExamQuestions() {
                 <><Database style={{width: '16px', height: '16px', marginRight: '8px'}} />匯入 {selectedImportIds.size} 筆到考題管理</>
               )}
             </Button>
+          </div>
           </div>
         </DialogContent>
       </Dialog>

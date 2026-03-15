@@ -11,7 +11,7 @@ import { observable } from "@trpc/server/observable";
 import { invokeLLM } from "./_core/llm-providers";
 import * as db from "./db";
 import { getDb } from "./db";
-import { lawBookmarks, lawQuizMistakes, lawLearningHistory, examQuestions, practiceExams, questionBank, examPurchases, users, qaCache, userUsageStats, conversations } from "../drizzle/schema";
+import { lawBookmarks, lawQuizMistakes, lawLearningHistory, examQuestions, practiceExams, questionBank, examPurchases, users, qaCache, userUsageStats, conversations, knowledgeBasePdfs } from "../drizzle/schema";
 import { and, eq, desc, asc, sql, inArray } from "drizzle-orm";
 import { generateResponse, solveQuestion, checkOllamaHealth, chatWithOllama } from "./ollama";
 import { saveToCache } from "./qaCacheService";
@@ -3040,6 +3040,15 @@ ${isAdmin ? '4. 管理員可詢問任何話題，不受學習相關限制。' : 
           throw new Error("僅限管理員使用");
         }
 
+        // 刪除前先清除 sourceMetadata 中的 aiSourceId（讓素材可重新匯入）
+        try {
+          const dbConn = await getDb();
+          if (dbConn) {
+            await dbConn.update(knowledgeBasePdfs)
+              .set({ sourceMetadata: null })
+              .where(eq(knowledgeBasePdfs.id, input.id));
+          }
+        } catch {}
         await db.deleteKnowledgeBasePdf(input.id);
         return { success: true };
       }),
@@ -5375,8 +5384,16 @@ ${answerTextContent}
           throw new Error("僅限管理員使用");
         }
 
-        // 刪除 PDF 和相關數據
+        // 刪除 PDF 和相關數據（先清除 sourceMetadata，讓素材可重新匯入）
+        const dbConn = await getDb();
         for (const id of input.ids) {
+          if (dbConn) {
+            try {
+              await dbConn.update(knowledgeBasePdfs)
+                .set({ sourceMetadata: null })
+                .where(eq(knowledgeBasePdfs.id, id));
+            } catch {}
+          }
           await db.deleteKnowledgeBasePdf(id);
         }
 

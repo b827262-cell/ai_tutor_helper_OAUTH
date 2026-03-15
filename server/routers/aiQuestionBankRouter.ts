@@ -88,6 +88,9 @@ async function invokeLLMFast(params: {
 }
 
 // ==================== 素材管理（管理員） ====================
+// In-memory 匯入進度追蹤 Map
+const importProgressMap = new Map<string, { current: number; total: number; done: boolean }>();
+
 export const aiSourcesRouter = router({
   // 列出所有素材（支援搜尋、篩選、分頁）
   list: adminProcedure
@@ -886,9 +889,19 @@ export const aiSourcesRouter = router({
       return { importedIds };
     }),
   // 從智能題庫匯入 PDF 到考題管理（knowledge_base_pdfs）
+  // 查詢匯入進度
+  getImportProgress: adminProcedure
+    .input(z.object({ jobId: z.string() }))
+    .query(({ input }) => {
+      const progress = importProgressMap.get(input.jobId);
+      if (!progress) return { current: 0, total: 0, done: false, found: false };
+      return { ...progress, found: true };
+    }),
+
   importToExamQuestions: adminProcedure
     .input(z.object({
       sourceIds: z.array(z.number()).min(1).max(500),
+      jobId: z.string().optional(),
     }))
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
@@ -901,6 +914,9 @@ export const aiSourcesRouter = router({
         ));
       if (sources.length === 0) throw new TRPCError({ code: 'BAD_REQUEST', message: '找不到可匯入的素材（需為就緒狀態且有 PDF）' });
       const results: { id: number; title: string; success: boolean; error?: string; pdfId?: number }[] = [];
+      // 初始化進度記錄
+      const jobId = input.jobId || `import-${Date.now()}`;
+      importProgressMap.set(jobId, { current: 0, total: sources.length, done: false });
       for (const source of sources) {
         try {
           // 從 S3 下載 PDF
@@ -947,10 +963,16 @@ export const aiSourcesRouter = router({
         } catch (err: any) {
           results.push({ id: source.id, title: source.title, success: false, error: err.message });
         }
+        // 更新進度
+        importProgressMap.set(jobId, { current: results.length, total: sources.length, done: false });
       }
+      // 標記完成
+      importProgressMap.set(jobId, { current: sources.length, total: sources.length, done: true });
+      // 5 分鐘後清除進度記錄
+      setTimeout(() => importProgressMap.delete(jobId), 5 * 60 * 1000);
       const successCount = results.filter(r => r.success).length;
       const failCount = results.filter(r => !r.success).length;
-      return { success: true, results, successCount, failCount };
+      return { success: true, results, successCount, failCount, jobId };
     }),
   // 取得 processing 狀態的素材數量
   getPendingCount: adminProcedure
