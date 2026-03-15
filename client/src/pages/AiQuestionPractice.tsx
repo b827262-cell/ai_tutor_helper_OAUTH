@@ -244,11 +244,7 @@ function ExamList({
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {filteredExams.map((exam: any) => (
-<Card key={exam.id} className={`hover:shadow-md transition-all border ${
-                exam.practiceCount > 0
-                  ? 'bg-green-50 border-green-200 hover:border-green-400'
-                  : 'hover:border-blue-400/50'
-              }`}>
+<Card key={exam.id} className="hover:shadow-md transition-all hover:border-blue-400/50 border">
               <CardHeader className="pb-2">
                 <div className="flex items-start justify-between gap-2">
                   <CardTitle className="text-base leading-snug break-words min-w-0 flex-1">{exam.title}</CardTitle>
@@ -280,7 +276,7 @@ function ExamList({
                   <span className={`font-medium ${difficultyColor(exam.difficulty)}`}>{difficultyLabel(exam.difficulty)}</span>
                   {exam.category && <Badge variant="outline" className="text-xs">{exam.category}</Badge>}
                   {exam.examGroup && exam.examGroup !== 'all' && (
-                    <Badge variant="outline" className="text-xs bg-blue-50 text-blue-700 border-blue-200">
+                    <Badge variant="outline" className="text-xs bg-blue-50 text-blue-700 border-blue-200 whitespace-normal break-words max-w-[160px] leading-tight">
                       {{'3': '高普考試', '4': '其他特考', '5': '初等考試', '6': '地方特考'}[exam.examGroup as string] || exam.examGroup}
                     </Badge>
                   )}
@@ -573,7 +569,7 @@ function EssayExamList({
                   <span className={`font-medium ${difficultyColor(exam.difficulty)}`}>{difficultyLabel(exam.difficulty)}</span>
                   {exam.category && <Badge variant="outline" className="text-xs">{exam.category}</Badge>}
                   {exam.examGroup && exam.examGroup !== 'all' && (
-                    <Badge variant="outline" className="text-xs bg-blue-50 text-blue-700 border-blue-200">
+                    <Badge variant="outline" className="text-xs bg-blue-50 text-blue-700 border-blue-200 whitespace-normal break-words max-w-[160px] leading-tight">
                       {{'3': '高普考試', '4': '其他特考', '5': '初等考試', '6': '地方特考'}[exam.examGroup as string] || exam.examGroup}
                     </Badge>
                   )}
@@ -1831,11 +1827,7 @@ function RealExamList({
           {sources.map((source: any) => (
             <Card
               key={source.id}
-              className={`cursor-pointer hover:shadow-md transition-all border ${
-                source.practiceCount > 0
-                  ? 'bg-green-50 border-green-200 hover:border-green-400'
-                  : 'hover:border-green-400/60'
-              }`}
+              className="cursor-pointer hover:shadow-md transition-all hover:border-green-400/60 border"
               onClick={() => !isStarting && handleSelectSource(source)}
             >
               <CardContent className="p-4">
