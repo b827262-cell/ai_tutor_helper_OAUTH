@@ -2177,20 +2177,31 @@ export const aiStudentRouter = router({
           eq(aiGeneratedQuestions.questionType, 'essay'),
         ))
         .orderBy(asc(aiGeneratedQuestions.sortOrder));
-      // 查詢每題是否已付費（有完成的單題作答記錄）
-      const paidQuestions = await db.select({ questionId: sql<number>`JSON_EXTRACT(answers, '$[0].questionId')` })
+      // 查詢已完成的作答記錄（取得 answers 中的 questionId）
+      const completedAttempts = await db.select({ questionId: sql<number>`JSON_EXTRACT(answers, '$[0].questionId')` })
         .from(aiExamAttempts)
         .where(and(
           eq(aiExamAttempts.userId, ctx.user.id),
           eq(aiExamAttempts.examId, input.examId),
           eq(aiExamAttempts.status, 'completed'),
         ));
+      // 查詢進行中且已扣點的記錄（已付費但尚未完成作答）
+      const inProgressPaid = await db.select({ id: aiExamAttempts.id })
+        .from(aiExamAttempts)
+        .where(and(
+          eq(aiExamAttempts.userId, ctx.user.id),
+          eq(aiExamAttempts.examId, input.examId),
+          eq(aiExamAttempts.status, 'in_progress'),
+          sql`${aiExamAttempts.pointsSpent} > 0`,
+        ));
       // 將已付費的 questionId 對映為 Set
       const paidQuestionIds = new Set(
-        paidQuestions
+        completedAttempts
           .map(r => r.questionId)
           .filter((id): id is number => id !== null && id !== undefined)
       );
+      // 若有 in_progress 且已扣點，視為所有題已付費（因為對應單一 attempt）
+      const hasInProgressPaid = inProgressPaid.length > 0;
       // 回傳題目列表，包含已付費狀態和點數資訊
       return {
         examId: exam.id,
@@ -2198,7 +2209,7 @@ export const aiStudentRouter = router({
         essayPointCost: exam.essayPointCost || 0,
         questions: questions.map(q => ({
           ...q,
-          hasPaid: paidQuestionIds.has(q.id),
+          hasPaid: paidQuestionIds.has(q.id) || hasInProgressPaid,
           pointCost: exam.essayPointCost || 0,
         })),
       };
@@ -2227,21 +2238,34 @@ export const aiStudentRouter = router({
       if (!question) throw new TRPCError({ code: 'NOT_FOUND', message: '題目不存在' });
       // 計算點數
       const pointsRequired = exam.essayPointCost || 0;
-      // 檢查是否已對此題付費（有完成的單題作答記錄）
+      // 檢查是否已對此題付費
+      // 判斷邏輯：
+      // 1. 有 completed 且 answers 包含此 questionId → 已完成付費
+      // 2. 有 in_progress 且 pointsSpent > 0 → 已扣點但尚未完成作答，不重複扣
       let alreadyPaid = false;
       if (pointsRequired > 0) {
-        const existingAttempts = await db.select({ id: aiExamAttempts.id, answers: aiExamAttempts.answers })
+        // 檢查已完成的作答記錄
+        const completedAttempts = await db.select({ id: aiExamAttempts.id, answers: aiExamAttempts.answers })
           .from(aiExamAttempts)
           .where(and(
             eq(aiExamAttempts.userId, ctx.user.id),
             eq(aiExamAttempts.examId, input.examId),
             eq(aiExamAttempts.status, 'completed'),
           ));
-        // 檢查是否有包含此 questionId 的作答記錄
-        alreadyPaid = existingAttempts.some(a => {
+        const paidInCompleted = completedAttempts.some(a => {
           const answers = Array.isArray(a.answers) ? a.answers : [];
           return answers.some((ans: any) => ans.questionId === input.questionId);
         });
+        // 檢查進行中的作答記錄（已扣點但尚未完成）
+        const inProgressAttempts = await db.select({ id: aiExamAttempts.id, pointsSpent: aiExamAttempts.pointsSpent })
+          .from(aiExamAttempts)
+          .where(and(
+            eq(aiExamAttempts.userId, ctx.user.id),
+            eq(aiExamAttempts.examId, input.examId),
+            eq(aiExamAttempts.status, 'in_progress'),
+            sql`${aiExamAttempts.pointsSpent} > 0`,
+          ));
+        alreadyPaid = paidInCompleted || inProgressAttempts.length > 0;
       }
       // 扣點（只在首次付費）
       let pointsSpent = 0;

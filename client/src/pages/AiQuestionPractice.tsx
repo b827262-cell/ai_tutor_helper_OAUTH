@@ -579,7 +579,10 @@ function EssayExamList({
                         <BadgeCheck className="w-3 h-3 mr-1" />已購買
                       </Badge>
                     ) : exam.essayPointCost > 0 ? (
-                      <Badge variant="secondary" className="text-orange-700 bg-orange-50">{exam.essayPointCost} 點</Badge>
+                      <div className="flex flex-col items-end gap-0.5">
+                        <Badge variant="secondary" className="text-orange-700 bg-orange-50">每題扣 {exam.essayPointCost} 點</Badge>
+                        <span className="text-xs text-muted-foreground">付費後可無限次作答</span>
+                      </div>
                     ) : (
                       <Badge variant="secondary" className="text-green-700 bg-green-50">免費</Badge>
                     )}

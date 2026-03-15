@@ -3229,11 +3229,16 @@ function ExamsTab({ highlightId, refetchTrigger }: { highlightId?: number | null
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="font-medium text-sm">{exam.title}</span>
                       {statusBadge(exam.status)}
-                      {exam.isPublic ? (
-                        <Badge variant="default" className="text-xs bg-green-600"><Globe className="w-2.5 h-2.5 mr-1" />公開</Badge>
-                      ) : (
-                        <Badge variant="outline" className="text-xs"><Lock className="w-2.5 h-2.5 mr-1" />未公開</Badge>
-                      )}
+                      {/* 公開狀態 badge：純申論題看 essayIsPublic，其他看 isPublic */}
+                      {(() => {
+                        const isEssayOnly = exam.questionTypes?.includes('essay') && !exam.questionTypes?.includes('multiple_choice');
+                        const isOpen = isEssayOnly ? !!exam.essayIsPublic : !!exam.isPublic;
+                        return isOpen ? (
+                          <Badge variant="default" className="text-xs bg-green-600"><Globe className="w-2.5 h-2.5 mr-1" />公開</Badge>
+                        ) : (
+                          <Badge variant="outline" className="text-xs"><Lock className="w-2.5 h-2.5 mr-1" />未公開</Badge>
+                        );
+                      })()}
                       {/* 題型標籤 */}
                       {exam.questionTypes?.includes('multiple_choice') && !exam.questionTypes?.includes('essay') && (
                         <Badge variant="outline" className="text-xs border-blue-400 text-blue-700 bg-blue-50">選擇題</Badge>
@@ -3285,14 +3290,26 @@ function ExamsTab({ highlightId, refetchTrigger }: { highlightId?: number | null
                   </div>
                   {/* 操作按鈕 */}
                   <div className="flex items-center gap-1 flex-shrink-0" onClick={e => e.stopPropagation()}>
-                    {/* 公開切換 Switch */}
-                    <div className="flex items-center gap-1" title={exam.isPublic ? '點擊取消公開（前台不可見）' : '點擊公開（前台可見）'}>
-                      <Switch
-                        checked={!!exam.isPublic}
-                        onCheckedChange={(checked) => publishMutation.mutate({ id: exam.id, isPublic: checked })}
-                        className="scale-75"
-                      />
-                    </div>
+                    {/* 公開切換 Switch：純申論題用 essayIsPublic，不影響選擇題 isPublic */}
+                    {(() => {
+                      const isEssayOnly = exam.questionTypes?.includes('essay') && !exam.questionTypes?.includes('multiple_choice');
+                      const isOpen = isEssayOnly ? !!exam.essayIsPublic : !!exam.isPublic;
+                      return (
+                        <div className="flex items-center gap-1" title={isOpen ? '點擊取消公開（前台不可見）' : '點擊公開（前台可見）'}>
+                          <Switch
+                            checked={isOpen}
+                            onCheckedChange={(checked) => {
+                              if (isEssayOnly) {
+                                updateExamMutation.mutate({ id: exam.id, essayIsPublic: checked });
+                              } else {
+                                publishMutation.mutate({ id: exam.id, isPublic: checked });
+                              }
+                            }}
+                            className="scale-75"
+                          />
+                        </div>
+                      );
+                    })()}
                     <Button variant="ghost" size="sm" onClick={() => setEditExam(exam)} title="編輯">
                       <Edit className="w-4 h-4" />
                     </Button>
