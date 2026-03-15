@@ -23,7 +23,7 @@ import {
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "sonner";
-import { Upload, Search, Trash2, FileText, Loader2, CheckCircle2, XCircle, Cloud, FolderOpen, Coins } from "lucide-react";
+import { Upload, Search, Trash2, FileText, Loader2, CheckCircle2, XCircle, Cloud, FolderOpen, Coins, Database, RefreshCw } from "lucide-react";
 import { useLocation } from "wouter";
 import { QuestionPreviewDialog } from "@/components/QuestionPreviewDialog";
 import { ExtractConfigDialog } from "@/components/ExtractConfigDialog";
@@ -86,6 +86,11 @@ export default function ExamQuestions() {
   const [editingAccessPdf, setEditingAccessPdf] = useState<any>(null);
   const [editAccessType, setEditAccessType] = useState<"free" | "paid" | "class_only">("free");
   const [editPointsRequired, setEditPointsRequired] = useState(1);
+
+  // 從智能題庫匯入相關狀態
+  const [isImportDialogOpen, setIsImportDialogOpen] = useState(false);
+  const [selectedImportIds, setSelectedImportIds] = useState<Set<number>>(new Set());
+  const [importSearchQuery, setImportSearchQuery] = useState("");
 
   // 獲取啟用的類科列表
   const { data: categories } = trpc.knowledgeBase.getActiveCategories.useQuery();
@@ -1017,6 +1022,30 @@ export default function ExamQuestions() {
     },
   });
 
+  // 從智能題庫素材列表（就緒狀態）
+  const { data: aiSourcesData, isLoading: isLoadingAiSources } = trpc.aiSources.list.useQuery(
+    { status: 'ready', search: importSearchQuery || undefined, pageSize: 100 },
+    { enabled: isImportDialogOpen }
+  );
+  const aiSources = aiSourcesData?.items || [];
+
+  // 從智能題庫匯入 mutation
+  const importToExamMutation = trpc.aiSources.importToExamQuestions.useMutation({
+    onSuccess: (data) => {
+      toast.success(`匯入完成！成功 ${data.successCount} 筆，失敗 ${data.failCount} 筆`);
+      if (data.failCount > 0) {
+        const failedTitles = data.results.filter(r => !r.success).map(r => r.title).join('、');
+        toast.error(`失敗素材：${failedTitles}`);
+      }
+      setIsImportDialogOpen(false);
+      setSelectedImportIds(new Set());
+      refetchPdfs();
+    },
+    onError: (error) => {
+      toast.error(`匯入失敗：${error.message}`);
+    },
+  });
+
   const handleSaveAccessSettings = () => {
     if (!editingAccessPdf) return;
     
@@ -1039,11 +1068,10 @@ export default function ExamQuestions() {
           </p>
         </div>
         <div className="flex gap-2">
-          {/* Google Drive 功能暫時隱藏 */}
-          {/* <Button variant="outline" onClick={() => setIsGoogleDriveDialogOpen(true)}>
-            <Cloud className="w-4 h-4 mr-2" />
-            Google Drive
-          </Button> */}
+          <Button variant="outline" onClick={() => setIsImportDialogOpen(true)}>
+            <Database className="w-4 h-4 mr-2" />
+            從智能題庫匯入
+          </Button>
           <Button onClick={() => setIsUploadDialogOpen(true)}>
             <Upload className="w-4 h-4 mr-2" />
             上傳考題
@@ -1936,6 +1964,112 @@ export default function ExamQuestions() {
             </Button>
             <Button onClick={handleSaveAccessSettings} disabled={updateAccessSettingsMutation.isPending}>
               {updateAccessSettingsMutation.isPending ? "保存中..." : "保存"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 從智能題庫匯入對話框 */}
+      <Dialog open={isImportDialogOpen} onOpenChange={setIsImportDialogOpen}>
+        <DialogContent className="max-w-3xl max-h-[85vh] flex flex-col">
+          <DialogHeader>
+            <DialogTitle>從智能題庫匯入 PDF</DialogTitle>
+            <DialogDescription>
+              選擇已就緒的智能題庫素材，匯入到考題管理頁進行拆解。小檔先完成，大檔可能需要數分鐘。
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="flex-1 overflow-hidden flex flex-col gap-3">
+            {/* 搜尋框 */}
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+              <input
+                className="w-full pl-9 pr-4 py-2 border rounded-md text-sm"
+                placeholder="搜尋素材標題、科目..."
+                value={importSearchQuery}
+                onChange={(e) => setImportSearchQuery(e.target.value)}
+              />
+            </div>
+
+            {/* 全選/取消全選 */}
+            <div className="flex items-center justify-between text-sm text-muted-foreground">
+              <span>共 {aiSources.length} 筆就緒素材，已選 {selectedImportIds.size} 筆</span>
+              <div className="flex gap-2">
+                <button
+                  className="text-primary hover:underline"
+                  onClick={() => setSelectedImportIds(new Set(aiSources.map(s => s.id)))}
+                >全選</button>
+                <span>·</span>
+                <button
+                  className="text-muted-foreground hover:underline"
+                  onClick={() => setSelectedImportIds(new Set())}
+                >取消全選</button>
+              </div>
+            </div>
+
+            {/* 素材列表 */}
+            <div className="flex-1 overflow-y-auto border rounded-md divide-y">
+              {isLoadingAiSources ? (
+                <div className="flex items-center justify-center py-12">
+                  <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
+                  <span className="ml-2 text-muted-foreground">載入中...</span>
+                </div>
+              ) : aiSources.length === 0 ? (
+                <div className="text-center py-12 text-muted-foreground">
+                  <Database className="w-10 h-10 mx-auto mb-2 opacity-30" />
+                  <p>沒有就緒的素材</p>
+                  <p className="text-xs mt-1">請先在智能題庫管理頁完成文字提取</p>
+                </div>
+              ) : (
+                aiSources.map((source: any) => (
+                  <div
+                    key={source.id}
+                    className={`flex items-center gap-3 px-4 py-3 hover:bg-muted/50 cursor-pointer ${
+                      selectedImportIds.has(source.id) ? 'bg-primary/5' : ''
+                    }`}
+                    onClick={() => {
+                      setSelectedImportIds(prev => {
+                        const next = new Set(prev);
+                        if (next.has(source.id)) next.delete(source.id);
+                        else next.add(source.id);
+                        return next;
+                      });
+                    }}
+                  >
+                    <Checkbox
+                      checked={selectedImportIds.has(source.id)}
+                      onCheckedChange={() => {}}
+                      className="pointer-events-none"
+                    />
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-medium truncate">{source.title}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {source.category}{source.year ? ` · ${source.year}年` : ''}{source.examGroup ? ` · ${source.examGroup}` : ''}
+                      </p>
+                    </div>
+                    <span className="text-xs text-green-600 bg-green-50 px-2 py-0.5 rounded-full shrink-0">就緒</span>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button variant="outline" onClick={() => { setIsImportDialogOpen(false); setSelectedImportIds(new Set()); }}>
+              取消
+            </Button>
+            <Button
+              onClick={() => {
+                if (selectedImportIds.size === 0) { toast.error('請至少選擇一筆素材'); return; }
+                importToExamMutation.mutate({ sourceIds: Array.from(selectedImportIds) });
+              }}
+              disabled={importToExamMutation.isPending || selectedImportIds.size === 0}
+            >
+              {importToExamMutation.isPending ? (
+                <><Loader2 className="w-4 h-4 mr-2 animate-spin" />匯入中...</>
+              ) : (
+                <><Database className="w-4 h-4 mr-2" />匯入 {selectedImportIds.size} 筆到考題管理</>
+              )}
             </Button>
           </DialogFooter>
         </DialogContent>

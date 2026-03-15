@@ -19,6 +19,9 @@ import { eq, and, desc, asc, inArray, sql, like, or, gt, isNull, isNotNull, notI
 import { invokeLLM } from "../_core/llm";
 import { ENV } from "../_core/env";
 import { storagePut } from "../storage";
+import { uploadPdfHandler } from "../knowledge-base-upload";
+import https from "https";
+import http from "http";
 import { execFile } from "child_process";
 import { writeFileSync, unlinkSync } from "fs";
 import { tmpdir } from "os";
@@ -859,6 +862,65 @@ export const aiSourcesRouter = router({
         started++;
       }
       return { success: true, started };
+    }),
+  // 從智能題庫匯入 PDF 到考題管理（knowledge_base_pdfs）
+  importToExamQuestions: adminProcedure
+    .input(z.object({
+      sourceIds: z.array(z.number()).min(1).max(50),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      const sources = await db.select().from(aiQuestionSources)
+        .where(and(
+          inArray(aiQuestionSources.id, input.sourceIds),
+          eq(aiQuestionSources.status, 'ready'),
+          isNotNull(aiQuestionSources.fileUrl)
+        ));
+      if (sources.length === 0) throw new TRPCError({ code: 'BAD_REQUEST', message: '找不到可匯入的素材（需為就緒狀態且有 PDF）' });
+      const results: { id: number; title: string; success: boolean; error?: string; pdfId?: number }[] = [];
+      for (const source of sources) {
+        try {
+          // 從 S3 下載 PDF
+          const fileBuffer = await new Promise<Buffer>((resolve, reject) => {
+            const url = new URL(source.fileUrl!);
+            const client = url.protocol === 'https:' ? https : http;
+            const chunks: Buffer[] = [];
+            const req = client.get(source.fileUrl!, (res) => {
+              if (res.statusCode !== 200) { reject(new Error(`HTTP ${res.statusCode}`)); return; }
+              res.on('data', (chunk: Buffer) => chunks.push(chunk));
+              res.on('end', () => resolve(Buffer.concat(chunks)));
+            });
+            req.on('error', reject);
+            req.setTimeout(60000, () => { req.destroy(); reject(new Error('Download timeout')); });
+          });
+          const fileBase64 = fileBuffer.toString('base64');
+          const fileName = source.fileName || `${source.title}.pdf`;
+          const category = source.category || '考古題';
+          const result = await uploadPdfHandler({
+            title: source.title,
+            pdfType: 'exam',
+            hasQuestions: false,
+            source: 'exam_gov_crawler',
+            sourceCategory: source.examGroup || undefined,
+            category,
+            subject: source.category || undefined,
+            fileName,
+            fileUrl: source.fileUrl!,
+            fileKey: source.fileKey || '',
+            fileSize: fileBuffer.length,
+            fileBuffer: fileBase64,
+            keepOriginalPdf: true,
+            autoExtractInfo: true,
+          }, ctx.user.id);
+          results.push({ id: source.id, title: source.title, success: true, pdfId: result.id });
+        } catch (err: any) {
+          results.push({ id: source.id, title: source.title, success: false, error: err.message });
+        }
+      }
+      const successCount = results.filter(r => r.success).length;
+      const failCount = results.filter(r => !r.success).length;
+      return { success: true, results, successCount, failCount };
     }),
   // 取得 processing 狀態的素材數量
   getPendingCount: adminProcedure
