@@ -2274,10 +2274,10 @@ export default function ExamQuestions() {
                 {importEssayMutation.isPending ? (
                   <><Loader2 style={{width: '16px', height: '16px', marginRight: '8px'}} className="animate-spin" />申論題拆解中...</>
                 ) : (
-                  <><FileText style={{width: '16px', height: '16px', marginRight: '8px'}} />匯入申論題到申論題管理</>
+                  <><FileText style={{width: '16px', height: '16px', marginRight: '8px'}} />匯入 {showEssayItems ? `${selectedImportIds.size} 筆` : ''}申論題到申論題管理</>
                 )}
               </Button>
-              {/* 匯入到考題管理 */}
+              {/* 匯入到考題管理 - 申論題模式下不可按 */}
               <Button
                 onClick={() => {
                   if (selectedImportIds.size === 0) { toast.error('請至少選擇一筆素材'); return; }
@@ -2292,7 +2292,7 @@ export default function ExamQuestions() {
                 {importToExamMutation.isPending ? (
                   <><Loader2 style={{width: '16px', height: '16px', marginRight: '8px'}} className="animate-spin" />匯入中（{importProgress?.current ?? 0}/{importProgress?.total ?? selectedImportIds.size}）</>
                 ) : (
-                  <><Database style={{width: '16px', height: '16px', marginRight: '8px'}} />匯入 {selectedImportIds.size} 筆到考題管理</>
+                  <><Database style={{width: '16px', height: '16px', marginRight: '8px'}} />{showEssayItems ? '匯入到考題管理' : `匯入 ${selectedImportIds.size} 筆到考題管理`}</>
                 )}
               </Button>
             </div>
