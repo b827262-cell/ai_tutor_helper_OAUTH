@@ -110,6 +110,8 @@ function clearStopParsingFlag(): void {
 // ==================== 素材管理（管理員） ====================
 // In-memory 匯入進度追蹤 Map
 const importProgressMap = new Map<string, { current: number; total: number; done: boolean }>();
+// 批次解析進度追蹤 Map
+const batchParseProgressMap = new Map<string, { current: number; total: number; done: boolean; currentTitle: string }>();
 
 export const aiSourcesRouter = router({
   // 列出所有素材（支援搜尋、篩選、分頁）
@@ -887,9 +889,10 @@ export const aiSourcesRouter = router({
         .limit(200); // 最多取 200 筆
       return { ids: sources.map(s => s.id), total: sources.length };
     }),
-  // 批次解析未處理素材（status=processing 的同步素材）
+  // 批次解析未處理素材（status=processing 的同步素材）——循序執行
   batchProcessPending: adminProcedure
-    .mutation(async () => {
+    .input(z.object({ jobId: z.string().optional() }).optional())
+    .mutation(async ({ input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
       const sources = await db.select()
@@ -899,12 +902,41 @@ export const aiSourcesRouter = router({
           isNotNull(aiQuestionSources.fileUrl)
         ))
         .limit(100);
-      let started = 0;
-      for (const source of sources) {
-        processSourceAsync(source.id, source.fileUrl!, source.fileType).catch(console.error);
-        started++;
-      }
-      return { success: true, started };
+      const total = sources.length;
+      if (total === 0) return { success: true, started: 0, jobId: '' };
+      const jobId = input?.jobId || `batch-parse-${Date.now()}`;
+      batchParseProgressMap.set(jobId, { current: 0, total, done: false, currentTitle: '' });
+      // 背景循序執行（不附加 await，立即回傳 jobId 給前端）
+      ;(async () => {
+        for (let i = 0; i < sources.length; i++) {
+          const source = sources[i];
+          // 檢查停止旗標
+          if (globalStopParsingFlag) {
+            console.log(`[batchProcessPending] 停止旗標中斷，已處理 ${i}/${total}`);
+            break;
+          }
+          batchParseProgressMap.set(jobId, { current: i, total, done: false, currentTitle: source.title });
+          try {
+            await processSourceAsync(source.id, source.fileUrl!, source.fileType);
+          } catch (err) {
+            console.error(`[batchProcessPending] 素材 ${source.id} 解析失敗:`, err);
+          }
+          // 每筆間隔 500ms 避免連續請求
+          if (i < sources.length - 1) await new Promise(r => setTimeout(r, 500));
+        }
+        batchParseProgressMap.set(jobId, { current: total, total, done: true, currentTitle: '' });
+        setTimeout(() => batchParseProgressMap.delete(jobId), 5 * 60 * 1000);
+      })().catch(console.error);
+      return { success: true, started: total, jobId };
+    }),
+
+  // 查詢批次解析進度
+  getBatchParseProgress: adminProcedure
+    .input(z.object({ jobId: z.string() }))
+    .query(({ input }) => {
+      const progress = batchParseProgressMap.get(input.jobId);
+      if (!progress) return { current: 0, total: 0, done: true, currentTitle: '', found: false };
+      return { ...progress, found: true };
     }),
   // 查詢哪些 aiSource 已匯入到 knowledge_base_pdfs（透過 sourceMetadata 中的 aiSourceId）
   getImportedSourceIds: adminProcedure
@@ -1298,9 +1330,9 @@ async function runSyncJobAsync(
     }
     const completedAt = Date.now();
     await conn.execute('UPDATE goldensun_sync_jobs SET status=?, completed_at=?, updated_at=? WHERE id=?', ['completed', completedAt, completedAt, jobId]);
-    // 同步完成後，自動觸發批次解析（處理所有 processing 狀態的新素材）
+    // 同步完成後，自動觸發批次解析（循序執行，一次一筆）
     if (newImported > 0) {
-      console.log(`[runSyncJobAsync] 同步完成，共新導入 ${newImported} 筆素材，開始自動批次解析...`);
+      console.log(`[runSyncJobAsync] 同步完成，共新導入 ${newImported} 筆素材，開始循序解析...`);
       const dbInst = await getDb();
       if (dbInst) {
         const pendingSources = await dbInst.select()
@@ -1310,10 +1342,21 @@ async function runSyncJobAsync(
             isNotNull(aiQuestionSources.fileUrl)
           ))
           .limit(200);
-        for (const src of pendingSources) {
-          processSourceAsync(src.id, src.fileUrl!, src.fileType).catch(console.error);
+        const syncJobId2 = `sync-parse-${jobId}-${Date.now()}`;
+        batchParseProgressMap.set(syncJobId2, { current: 0, total: pendingSources.length, done: false, currentTitle: '' });
+        for (let i = 0; i < pendingSources.length; i++) {
+          const src = pendingSources[i];
+          if (globalStopParsingFlag) {
+            console.log(`[runSyncJobAsync] 停止旗標中斷自動解析，已處理 ${i}/${pendingSources.length}`);
+            break;
+          }
+          batchParseProgressMap.set(syncJobId2, { current: i, total: pendingSources.length, done: false, currentTitle: src.title });
+          await processSourceAsync(src.id, src.fileUrl!, src.fileType).catch(console.error);
+          if (i < pendingSources.length - 1) await new Promise(r => setTimeout(r, 500));
         }
-        console.log(`[runSyncJobAsync] 已自動觸發 ${pendingSources.length} 筆素材的解析`);
+        batchParseProgressMap.set(syncJobId2, { current: pendingSources.length, total: pendingSources.length, done: true, currentTitle: '' });
+        setTimeout(() => batchParseProgressMap.delete(syncJobId2), 5 * 60 * 1000);
+        console.log(`[runSyncJobAsync] 已完成 ${pendingSources.length} 筆素材的循序解析`);
       }
     }
   } catch (error: any) {

@@ -515,14 +515,41 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
   });
 
   // 批次解析 processing 素材
+  const [batchParseJobId, setBatchParseJobId] = useState<string | null>(null);
   const batchProcessPendingMutation = trpc.aiSources.batchProcessPending.useMutation({
     onSuccess: (res) => {
-      toast.success(`已啟動 ${res.started} 筆待處理素材解析，解析完成後即可推送拆解`);
-      utils.aiSources.list.invalidate();
+      if (res.started === 0) {
+        toast.info('目前沒有待解析的素材');
+        return;
+      }
+      setBatchParseJobId(res.jobId);
+      toast.success(`已啟動循序解析，共 ${res.started} 筆，一次處理一筆...`);
       utils.aiSources.getPendingCount.invalidate();
     },
     onError: (e) => toast.error(e.message),
   });
+  // 輯詢批次解析進度
+  const { data: batchParseProgress } = trpc.aiSources.getBatchParseProgress.useQuery(
+    { jobId: batchParseJobId! },
+    {
+      enabled: batchParseJobId !== null,
+      refetchInterval: (query) => {
+        const done = (query?.state?.data as any)?.done;
+        if (done) {
+          setBatchParseJobId(null);
+          utils.aiSources.list.invalidate();
+          utils.aiSources.getPendingCount.invalidate();
+          toast.success('批次解析完成！');
+          return false;
+        }
+        return 3000;
+      },
+    }
+  );
+  const isBatchParsing = batchParseJobId !== null && !(batchParseProgress?.done);
+  const batchParseCurrentTitle = batchParseProgress?.currentTitle ?? '';
+  const batchParseCurrent = batchParseProgress?.current ?? 0;
+  const batchParseTotal = batchParseProgress?.total ?? 0;
   // 一鍵停止解析
   const stopAllParsingMutation = trpc.aiSources.stopAllParsing.useMutation({
     onSuccess: (res) => {
@@ -1045,11 +1072,17 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
             variant="outline"
             size="sm"
             className={`text-xs gap-1 ${
-              pendingCount > 0
+              isBatchParsing
+                ? 'border-blue-500 text-blue-600 bg-blue-50'
+                : pendingCount > 0
                 ? 'border-orange-500 text-orange-600 hover:bg-orange-50'
                 : 'border-muted text-muted-foreground'
             }`}
             onClick={() => {
+              if (isBatchParsing) {
+                toast.info(`解析中：第 ${batchParseCurrent + 1}/${batchParseTotal} 筆`);
+                return;
+              }
               if (pendingCount === 0) {
                 toast.info('目前沒有待解析的素材');
                 return;
@@ -1058,14 +1091,18 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
                 toast.warning('停止旗標目前為啟動狀態，請先點「解除停止狀態」再解析');
                 return;
               }
-              if (confirm(`將解析 ${pendingCount} 筆 processing 狀態的素材，確定？`)) {
+              if (confirm(`將循序解析 ${pendingCount} 筆素材（一次一筆），確定？`)) {
                 batchProcessPendingMutation.mutate({});
               }
             }}
             disabled={batchProcessPendingMutation.isPending}
           >
-            {batchProcessPendingMutation.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Clock className="w-3.5 h-3.5" />}
-            批次解析未處理素材{pendingCount > 0 ? `（${pendingCount} 筆）` : ''}
+            {isBatchParsing
+              ? <><Loader2 className="w-3.5 h-3.5 animate-spin" />解析中 {batchParseCurrent + 1}/{batchParseTotal}…</>
+              : batchProcessPendingMutation.isPending
+              ? <><Loader2 className="w-3.5 h-3.5 animate-spin" />啟動中...</>
+              : <><Clock className="w-3.5 h-3.5" />批次解析未處理素材{pendingCount > 0 ? `（${pendingCount} 筆）` : ''}</>
+            }
           </Button>
           <Button
             variant="ghost"
@@ -1081,6 +1118,28 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
             {batchReprocessMutation.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
             批次重新解析未解析素材
           </Button>
+        </div>
+      )}
+
+      {/* 批次解析進度條 */}
+      {isBatchParsing && (
+        <div className="bg-blue-50 border border-blue-200 rounded-lg px-4 py-3 text-sm">
+          <div className="flex items-center justify-between mb-1">
+            <span className="text-blue-700 font-medium flex items-center gap-2">
+              <Loader2 className="w-4 h-4 animate-spin" />
+              循序解析中：第 {batchParseCurrent + 1} / {batchParseTotal} 筆
+            </span>
+            <span className="text-blue-500 text-xs">{Math.round(((batchParseCurrent) / batchParseTotal) * 100)}%</span>
+          </div>
+          {batchParseCurrentTitle && (
+            <p className="text-blue-600 text-xs truncate">目前：{batchParseCurrentTitle}</p>
+          )}
+          <div className="mt-2 h-1.5 bg-blue-200 rounded-full overflow-hidden">
+            <div
+              className="h-full bg-blue-500 rounded-full transition-all duration-500"
+              style={{ width: `${Math.round((batchParseCurrent / batchParseTotal) * 100)}%` }}
+            />
+          </div>
         </div>
       )}
 
