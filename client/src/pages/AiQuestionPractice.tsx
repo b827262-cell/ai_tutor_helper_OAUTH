@@ -711,9 +711,36 @@ function EssayQuestionList({
                     </div>
                   </div>
                   <Button size="sm" variant="outline" className="flex-shrink-0 border-orange-300 text-orange-700 hover:bg-orange-50">
-                    開始作答
+                    {q.lastResult ? '再次作答' : '開始作答'}
                   </Button>
                 </div>
+                {q.lastResult && (
+                  <div className="mt-3 ml-11 rounded-lg border border-green-200 bg-green-50/60 p-3 space-y-2" onClick={e => e.stopPropagation()}>
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-semibold text-green-700">✅ 上次作答結果</span>
+                      <span className={`text-xs font-bold px-2 py-0.5 rounded-full ${
+                        q.lastResult.score >= 8 ? 'bg-green-100 text-green-700' :
+                        q.lastResult.score >= 6 ? 'bg-amber-100 text-amber-700' :
+                        'bg-red-100 text-red-700'
+                      }`}>{q.lastResult.score} / 10 分</span>
+                      {q.lastResult.gradedAt && (
+                        <span className="text-xs text-muted-foreground ml-auto">{new Date(q.lastResult.gradedAt).toLocaleDateString('zh-TW')}</span>
+                      )}
+                    </div>
+                    {q.lastResult.feedback && (
+                      <details className="text-xs">
+                        <summary className="cursor-pointer text-green-700 font-medium hover:underline">AI 批改回饋</summary>
+                        <p className="mt-1.5 text-muted-foreground leading-relaxed whitespace-pre-wrap">{q.lastResult.feedback}</p>
+                      </details>
+                    )}
+                    {q.lastResult.userAnswer && (
+                      <details className="text-xs">
+                        <summary className="cursor-pointer text-blue-700 font-medium hover:underline">我的作答</summary>
+                        <p className="mt-1.5 text-muted-foreground leading-relaxed whitespace-pre-wrap line-clamp-5">{q.lastResult.userAnswer}</p>
+                      </details>
+                    )}
+                  </div>
+                )}
               </CardContent>
             </Card>
           ))}

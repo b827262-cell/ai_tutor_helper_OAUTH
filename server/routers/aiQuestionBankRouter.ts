@@ -2177,14 +2177,20 @@ export const aiStudentRouter = router({
           eq(aiGeneratedQuestions.questionType, 'essay'),
         ))
         .orderBy(asc(aiGeneratedQuestions.sortOrder));
-      // 查詢已完成的作答記錄（取得 answers 中的 questionId）
-      const completedAttempts = await db.select({ questionId: sql<number>`JSON_EXTRACT(answers, '$[0].questionId')` })
+      // 查詢已完成的作答記錄（取得 answers 和分數）
+      const completedAttempts = await db.select({
+        id: aiExamAttempts.id,
+        answers: aiExamAttempts.answers,
+        score: aiExamAttempts.score,
+        submittedAt: aiExamAttempts.submittedAt,
+      })
         .from(aiExamAttempts)
         .where(and(
           eq(aiExamAttempts.userId, ctx.user.id),
           eq(aiExamAttempts.examId, input.examId),
           eq(aiExamAttempts.status, 'completed'),
-        ));
+        ))
+        .orderBy(desc(aiExamAttempts.submittedAt));
       // 查詢進行中且已扣點的記錄（已付費但尚未完成作答）
       const inProgressPaid = await db.select({ id: aiExamAttempts.id })
         .from(aiExamAttempts)
@@ -2194,15 +2200,34 @@ export const aiStudentRouter = router({
           eq(aiExamAttempts.status, 'in_progress'),
           sql`${aiExamAttempts.pointsSpent} > 0`,
         ));
+      // 將已完成的作答建立每題的最新一次記錄 Map
+      const questionResultMap = new Map<number, {
+        score: number;
+        feedback: string;
+        userAnswer: string;
+        modelAnswer: string;
+        gradedAt: string;
+      }>();
+      for (const attempt of completedAttempts) {
+        const answers = Array.isArray(attempt.answers) ? attempt.answers as any[] : [];
+        for (const ans of answers) {
+          if (ans.questionId && !questionResultMap.has(ans.questionId)) {
+            // 第一筆即是最新的（已由 submittedAt desc 排序）
+            questionResultMap.set(ans.questionId, {
+              score: ans.score ?? 0,
+              feedback: ans.feedback ?? '',
+              userAnswer: ans.userAnswer ?? '',
+              modelAnswer: ans.modelAnswer ?? '',
+              gradedAt: ans.gradedAt ?? attempt.submittedAt ?? '',
+            });
+          }
+        }
+      }
       // 將已付費的 questionId 對映為 Set
-      const paidQuestionIds = new Set(
-        completedAttempts
-          .map(r => r.questionId)
-          .filter((id): id is number => id !== null && id !== undefined)
-      );
+      const paidQuestionIds = new Set(questionResultMap.keys());
       // 若有 in_progress 且已扣點，視為所有題已付費（因為對應單一 attempt）
       const hasInProgressPaid = inProgressPaid.length > 0;
-      // 回傳題目列表，包含已付費狀態和點數資訊
+      // 回傳題目列表，包含已付費狀態、點數資訊和作答結果
       return {
         examId: exam.id,
         examTitle: exam.title,
@@ -2211,6 +2236,7 @@ export const aiStudentRouter = router({
           ...q,
           hasPaid: paidQuestionIds.has(q.id) || hasInProgressPaid,
           pointCost: exam.essayPointCost || 0,
+          lastResult: questionResultMap.get(q.id) || null,
         })),
       };
     }),
