@@ -866,7 +866,7 @@ export const aiSourcesRouter = router({
   // 從智能題庫匯入 PDF 到考題管理（knowledge_base_pdfs）
   importToExamQuestions: adminProcedure
     .input(z.object({
-      sourceIds: z.array(z.number()).min(1).max(50),
+      sourceIds: z.array(z.number()).min(1).max(500),
     }))
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();

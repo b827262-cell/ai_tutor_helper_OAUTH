@@ -1971,41 +1971,39 @@ export default function ExamQuestions() {
 
       {/* 從智能題庫匯入對話框 */}
       <Dialog open={isImportDialogOpen} onOpenChange={setIsImportDialogOpen}>
-        <DialogContent className="max-w-3xl max-h-[85vh] flex flex-col">
-          <DialogHeader>
-            <DialogTitle>從智能題庫匯入 PDF</DialogTitle>
-            <DialogDescription>
+        <DialogContent className="max-w-3xl max-h-[85vh] flex flex-col gap-0">
+          <DialogHeader className="pb-3 border-b">
+            <DialogTitle className="text-lg">從智能題庫匯入 PDF</DialogTitle>
+            <DialogDescription className="text-sm mt-1">
               選擇已就緒的智能題庫素材，匯入到考題管理頁進行拆解。小檔先完成，大檔可能需要數分鐘。
             </DialogDescription>
           </DialogHeader>
 
-          <div className="flex-1 overflow-hidden flex flex-col gap-3">
-            {/* 搜尋框 */}
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-              <input
-                className="w-full pl-9 pr-4 py-2 border rounded-md text-sm"
-                placeholder="搜尋素材標題、科目..."
-                value={importSearchQuery}
-                onChange={(e) => setImportSearchQuery(e.target.value)}
-              />
-            </div>
-
-            {/* 全選/取消全選 */}
-            <div className="flex items-center justify-between text-sm text-muted-foreground">
-              <span>共 {aiSources.length} 筆就緒素材，已選 {selectedImportIds.size} 筆</span>
-              <div className="flex gap-2">
+          <div className="flex-1 overflow-hidden flex flex-col gap-3 pt-3">
+            {/* 搜尋框 + 全選列 */}
+            <div className="flex items-center gap-3">
+              <div className="relative flex-1">
+                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                <input
+                  className="w-full pl-9 pr-4 py-2 border rounded-md text-sm"
+                  placeholder="搜尋素材標題、科目..."
+                  value={importSearchQuery}
+                  onChange={(e) => setImportSearchQuery(e.target.value)}
+                />
+              </div>
+              <div className="flex items-center gap-2 text-sm shrink-0">
                 <button
                   className="text-primary hover:underline"
                   onClick={() => setSelectedImportIds(new Set(aiSources.map(s => s.id)))}
                 >全選</button>
-                <span>·</span>
+                <span className="text-muted-foreground">·</span>
                 <button
                   className="text-muted-foreground hover:underline"
                   onClick={() => setSelectedImportIds(new Set())}
-                >取消全選</button>
+                >取消</button>
               </div>
             </div>
+            <div className="text-xs text-muted-foreground">共 {aiSources.length} 筆就緒素材，已選 {selectedImportIds.size} 筆</div>
 
             {/* 素材列表 */}
             <div className="flex-1 overflow-y-auto border rounded-md divide-y">
