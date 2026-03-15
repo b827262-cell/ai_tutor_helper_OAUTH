@@ -421,50 +421,52 @@ function QuestionStatsPage({
                       )}
                     </div>
                     <div className="flex-1 min-w-0">
-                      <div className="flex items-center justify-between gap-2">
-                        <p className="text-sm font-medium line-clamp-2">{idx + 1}. {q.question}</p>
-                        <div className="flex items-center gap-2 flex-shrink-0">
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="text-sm font-medium">{idx + 1}. {q.question}</p>
+                        <div className="flex items-center gap-2 flex-shrink-0 ml-2">
                           {total > 0 && (
-                            <span className="text-xs text-muted-foreground">
+                            <span className="text-xs text-muted-foreground whitespace-nowrap">
                               {stats.correctCount}/{total} 答對
                             </span>
                           )}
-                          <span className={`text-xs font-medium ${difficultyColor(q.difficulty)}`}>{difficultyLabel(q.difficulty)}</span>
+                          <span className={`text-xs font-medium whitespace-nowrap ${difficultyColor(q.difficulty)}`}>{difficultyLabel(q.difficulty)}</span>
                         </div>
                       </div>
 
-                      {/* 展開：顯示選項和解析 */}
-                      {isExpanded && (
-                        <div className="mt-3 space-y-2">
-                          <div className="space-y-1">
-                            {options.map((opt: string, oi: number) => {
-                              const label = String.fromCharCode(65 + oi);
-                              const isCorrect = q.correctAnswer === label;
-                              return (
-                                <div key={oi} className={`text-sm px-2 py-1 rounded ${
-                                  isCorrect ? 'bg-green-100 text-green-800 font-medium' : 'text-muted-foreground'
-                                }`}>
-                                  {label}. {opt}
-                                </div>
-                              );
-                            })}
-                          </div>
-                          {q.explanation && (
-                            <div className="mt-2 p-2 bg-blue-50 rounded text-sm text-blue-800">
-                              <span className="font-medium">解析：</span>{q.explanation}
-                            </div>
-                          )}
+                      {/* 選項預設展開顯示 */}
+                      {options.length > 0 && (
+                        <div className="mt-2 space-y-1">
+                          {options.map((opt: string, oi: number) => {
+                            const label = String.fromCharCode(65 + oi);
+                            const isCorrect = q.correctAnswer === label;
+                            return (
+                              <div key={oi} className={`text-sm px-2 py-1 rounded ${
+                                isCorrect ? 'bg-green-100 text-green-800 font-medium' : 'text-muted-foreground'
+                              }`}>
+                                {label}. {opt}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      {/* 解析需點擊展開 */}
+                      {isExpanded && q.explanation && (
+                        <div className="mt-2 p-2 bg-blue-50 rounded text-sm text-blue-800">
+                          <span className="font-medium">解析：</span>{q.explanation}
                         </div>
                       )}
 
                       <div className="flex items-center gap-2 mt-2">
-                        <Button
-                          variant="ghost" size="sm"
-                          className="h-7 px-2 text-xs"
-                          onClick={() => setExpandedId(isExpanded ? null : q.id)}
-                        >
-                          {isExpanded ? '收起' : '查看解析'}
-                        </Button>
+                        {q.explanation && (
+                          <Button
+                            variant="ghost" size="sm"
+                            className="h-7 px-2 text-xs"
+                            onClick={() => setExpandedId(isExpanded ? null : q.id)}
+                          >
+                            {isExpanded ? '收起解析' : '查看解析'}
+                          </Button>
+                        )}
                         {(isWrong || total === 0) && (
                           <Button
                             size="sm"
