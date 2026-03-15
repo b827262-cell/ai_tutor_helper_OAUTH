@@ -2120,6 +2120,7 @@ export const aiQuestionSources = mysqlTable("ai_question_sources", {
   id: int("id").autoincrement().primaryKey(),
   title: varchar("title", { length: 255 }).notNull(),         // 檔案標題
   sourceType: mysqlEnum("source_type", ['lecture', 'exam']).notNull(), // lecture=講義/書本, exam=考題
+  sourceOrigin: mysqlEnum("source_origin", ['manual_upload', 'goldensun_sync', 'url_import']).default('manual_upload').notNull(), // 來源：手動上傳、智能題庫同步、URL匯入
   category: varchar("category", { length: 100 }),             // 科目分類（沿用知識庫分類）
   customCategory: varchar("custom_category", { length: 100 }), // 自訂分類
   year: varchar("year", { length: 20 }),                        // 年度（如：2024、113年）

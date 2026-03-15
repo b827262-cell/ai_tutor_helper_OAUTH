@@ -43,6 +43,7 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
   const [filterCategory, setFilterCategory] = useState<string>('all');
   const [filterExtracted, setFilterExtracted] = useState<string>('all'); // all / extracted / not_extracted
   const [filterExamGroupSources, setFilterExamGroupSources] = useState<string>('all'); // 考試類別篩選
+  const [filterOrigin, setFilterOrigin] = useState<string>('all'); // 來源篩選
   // 自訂常用關鍵字標籤（localStorage 儲存）
   const [customTags, setCustomTags] = useState<string[]>(() => {
     try { return JSON.parse(localStorage.getItem('admin_source_tags') || '[]'); } catch { return []; }
@@ -406,6 +407,7 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
     category: filterCategory !== 'all' ? filterCategory : undefined,
     extracted: filterExtracted === 'extracted' ? true : filterExtracted === 'not_extracted' ? false : undefined,
     examGroup: filterExamGroupSources !== 'all' ? filterExamGroupSources : undefined,
+    sourceOrigin: filterOrigin !== 'all' ? filterOrigin as 'manual_upload' | 'goldensun_sync' | 'url_import' : undefined,
     page: currentPage,
     pageSize: PAGE_SIZE,
   };
@@ -786,8 +788,17 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
             <SelectItem value="特考">特考</SelectItem>
           </SelectContent>
         </Select>
-        {(searchText || filterSourceType !== 'all' || filterStatus !== 'all' || filterCategory !== 'all' || filterExtracted !== 'all' || filterExamGroupSources !== 'all') && (
-          <Button variant="ghost" size="sm" className="h-9 text-muted-foreground" onClick={() => { setSearchText(''); setFilterSourceType('all'); setFilterStatus('all'); setFilterCategory('all'); setFilterExtracted('all'); setFilterExamGroupSources('all'); setCurrentPage(1); }}>
+        <Select value={filterOrigin} onValueChange={v => { setFilterOrigin(v); setCurrentPage(1); }}>
+          <SelectTrigger className="w-[130px] h-9"><SelectValue placeholder="來源" /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">全部來源</SelectItem>
+            <SelectItem value="manual_upload">手動上傳</SelectItem>
+            <SelectItem value="goldensun_sync">智能題庫同步</SelectItem>
+            <SelectItem value="url_import">URL 匯入</SelectItem>
+          </SelectContent>
+        </Select>
+        {(searchText || filterSourceType !== 'all' || filterStatus !== 'all' || filterCategory !== 'all' || filterExtracted !== 'all' || filterExamGroupSources !== 'all' || filterOrigin !== 'all') && (
+          <Button variant="ghost" size="sm" className="h-9 text-muted-foreground" onClick={() => { setSearchText(''); setFilterSourceType('all'); setFilterStatus('all'); setFilterCategory('all'); setFilterExtracted('all'); setFilterExamGroupSources('all'); setFilterOrigin('all'); setCurrentPage(1); }}>
             <X className="w-4 h-4 mr-1" />清除篩選
           </Button>
         )}
@@ -879,6 +890,43 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
               </Button>
             );
           })()}
+          {!isSyncing && (latestSync as any)?.status === 'completed' && (
+            <Button
+              size="sm"
+              className="h-6 px-2 text-xs bg-purple-600 hover:bg-purple-700 text-white shrink-0"
+              onClick={async () => {
+                try {
+                  const result = await utils.aiSources.getSyncedReadySources.fetch();
+                  if (!result || result.ids.length === 0) {
+                    toast.info('沒有可推送的素材（已全部拆解或尚未解析完成）');
+                    return;
+                  }
+                  const ids = result.ids;
+                  toast.info(`開始批次推送 ${ids.length} 筆素材進行拆解...`);
+                  // 分批次每次最多 50 筆
+                  const batchSize = 50;
+                  let successCount = 0;
+                  for (let i = 0; i < ids.length; i += batchSize) {
+                    const batch = ids.slice(i, i + batchSize);
+                    try {
+                      await batchExtractMutation.mutateAsync({ sourceIds: batch });
+                      successCount += batch.length;
+                    } catch (err: any) {
+                      toast.error(`第 ${Math.floor(i/batchSize)+1} 批次失敗：${err.message}`);
+                    }
+                  }
+                  toast.success(`已全部推送 ${successCount} 筆素材進行拆解！請到考題管理查看進度`);
+                  setLocation('/admin/exam-questions');
+                } catch (err: any) {
+                  toast.error('取得素材失敗：' + err.message);
+                }
+              }}
+              disabled={batchExtractMutation.isPending}
+            >
+              {batchExtractMutation.isPending ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : <SendToBack className="w-3 h-3 mr-1" />}
+              一鍵全部推送拆解
+            </Button>
+          )}
         </div>
       )}
 

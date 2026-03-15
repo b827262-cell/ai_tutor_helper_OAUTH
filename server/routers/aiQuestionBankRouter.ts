@@ -95,6 +95,7 @@ export const aiSourcesRouter = router({
       search: z.string().optional(),
       extracted: z.boolean().optional(), // true=已提取, false=未提取
       examGroup: z.string().optional(), // 考試類別：高考/普考/特考
+      sourceOrigin: z.enum(['manual_upload', 'goldensun_sync', 'url_import']).optional(), // 來源篩選
       page: z.number().min(1).default(1),
       pageSize: z.number().min(1).max(100).default(20),
     }).optional())
@@ -109,6 +110,7 @@ export const aiSourcesRouter = router({
       if (input?.category) conditions.push(eq(aiQuestionSources.category, input.category));
       if (input?.status) conditions.push(eq(aiQuestionSources.status, input.status));
       if (input?.fileType) conditions.push(eq(aiQuestionSources.fileType, input.fileType));
+      if (input?.sourceOrigin) conditions.push(eq(aiQuestionSources.sourceOrigin, input.sourceOrigin));
       if (input?.examGroup) {
         // 模糊比對考試類別：資料庫儲的是完整字串（如「高考三級-土木工程」）
         const examGroupKeywords: Record<string, string[]> = {
@@ -812,6 +814,33 @@ export const aiSourcesRouter = router({
         return { success: true };
       } finally { await conn.end(); }
     }),
+
+  // 取得可推送拆解的智能題庫同步素材（source_origin=goldensun_sync, status=ready, 且尚未提取題目）
+  getSyncedReadySources: adminProcedure
+    .query(async () => {
+      const db = await getDb();
+      if (!db) return { ids: [], total: 0 };
+      // 取得已提取的 source IDs
+      const extractedRows = await db
+        .selectDistinct({ sourceId: realExamQuestions.sourceId })
+        .from(realExamQuestions);
+      const extractedIds = extractedRows.map(r => r.sourceId);
+      // 取得 goldensun_sync 來源、ready 狀態、尚未提取的素材
+      const conditions: any[] = [
+        eq(aiQuestionSources.sourceOrigin, 'goldensun_sync'),
+        eq(aiQuestionSources.status, 'ready'),
+      ];
+      if (extractedIds.length > 0) {
+        conditions.push(notInArray(aiQuestionSources.id, extractedIds));
+      }
+      const sources = await db
+        .select({ id: aiQuestionSources.id })
+        .from(aiQuestionSources)
+        .where(and(...conditions))
+        .orderBy(desc(aiQuestionSources.createdAt))
+        .limit(200); // 最多取 200 筆
+      return { ids: sources.map(s => s.id), total: sources.length };
+    }),
 });
 
 // ==================== 背景同步任務 ====================
@@ -894,7 +923,7 @@ async function runSyncJobAsync(
         // 年度轉換：高上網站的年度格式如 "114年" 或 "114"
         const yearNum = year.replace(/年.*$/, '').trim();
         await conn.execute(
-          "INSERT INTO ai_question_sources (title, file_url, file_type, status, source_type, category, year, exam_group, uploaded_by) VALUES (?, ?, 'pdf', 'processing', 'exam', ?, ?, ?, 1)",
+          "INSERT INTO ai_question_sources (title, file_url, file_type, status, source_type, source_origin, category, year, exam_group, uploaded_by) VALUES (?, ?, 'pdf', 'processing', 'exam', 'goldensun_sync', ?, ?, ?, 1)",
           [title, downloadUrl, subject || null, yearNum || null, group || null]
         );
         newImported++;

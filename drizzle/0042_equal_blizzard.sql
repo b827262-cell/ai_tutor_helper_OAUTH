@@ -1,0 +1,1 @@
+ALTER TABLE `ai_question_sources` ADD `source_origin` enum('manual_upload','goldensun_sync','url_import') DEFAULT 'manual_upload' NOT NULL;

@@ -14,6 +14,7 @@ import {
   realExamAttempts,
 } from '../../drizzle/schema';
 import { invokeLLM } from '../_core/llm';
+import { notifyOwner } from '../_core/notification';
 import { execFile } from 'child_process';
 import { writeFileSync, unlinkSync } from 'fs';
 import { tmpdir } from 'os';
@@ -816,6 +817,20 @@ async function extractQuestionsAsync(sourceId: number, source: any) {
     }
 
     console.log(`[extractQuestionsAsync] 素材 ${sourceId} 成功提取 ${questions.length} 題`);
+    // 拆解完成後發送系統通知（僅限智能題庫同步來源）
+    if ((source as any)?.sourceOrigin === 'goldensun_sync') {
+      notifyOwner({
+        title: `考題拆解完成：${(source as any).title ?? '未命名素材'}`,
+        content: [
+          `素材 ID：${sourceId}`,
+          `名稱：${(source as any).title ?? ''}`,
+          (source as any).examGroup ? `考試類別：${(source as any).examGroup}` : '',
+          (source as any).year ? `年度：${(source as any).year}` : '',
+          `成功拆解：${questions.length} 題`,
+          `來源：智能題庫同步`,
+        ].filter(Boolean).join('\n'),
+      }).catch(() => {}); // 通知失敗不影響主流程
+    }
   } catch (error: any) {
     console.error(`[extractQuestionsAsync] 素材 ${sourceId} 提取失敗:`, error);
   }
