@@ -116,15 +116,18 @@ function ExamList({
 }) {
   const [categoryFilter, setCategoryFilter] = useState('');
   const [searchText, setSearchText] = useState('');
+  const [yearFilter, setYearFilter] = useState('');
   const [difficultyFilter, setDifficultyFilter] = useState('');
   const [examGroupFilter, setExamGroupFilter] = useState('all');
   const [freeOnly, setFreeOnly] = useState(false);
 
   // 計算傳給後端的 examGroup 參數
   const examGroupParam = examGroupFilter === 'all' ? undefined : examGroupFilter;
+  // 合併搜尋：年度 + 關鍵字（後端 search 只接受一個字串，年度優先）
+  const combinedSearch = [yearFilter, searchText].filter(Boolean).join(' ');
 
   const { data: exams = [], isLoading } = trpc.aiStudent.listPublished.useQuery(
-    { category: categoryFilter || undefined, examGroup: examGroupParam, search: searchText || undefined, freeOnly: freeOnly || undefined }
+    { category: categoryFilter || undefined, examGroup: examGroupParam, search: combinedSearch || undefined, freeOnly: freeOnly || undefined }
   );
 
   // 只顯示選擇題題庫
@@ -181,21 +184,37 @@ function ExamList({
         ))}
       </div>
 
-      {/* 搜尋框 */}
-      <div className="relative">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-        <input
-          type="text"
-          placeholder="搜尋題庫名稱..."
-          value={searchText}
-          onChange={e => setSearchText(e.target.value)}
-          className="w-full pl-9 pr-4 py-2 text-sm border rounded-lg bg-background focus:outline-none focus:ring-2 focus:ring-primary/30"
-        />
-        {searchText && (
-          <button type="button" onClick={() => setSearchText('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
-            <X className="w-3.5 h-3.5" />
-          </button>
-        )}
+      {/* 年度 + 搜尋框 */}
+      <div className="flex gap-2">
+        <div className="relative w-28 shrink-0">
+          <input
+            type="text"
+            placeholder="年度（如114）"
+            value={yearFilter}
+            onChange={e => setYearFilter(e.target.value.replace(/[^0-9]/g, '').slice(0, 4))}
+            className="w-full px-3 py-2 text-sm border rounded-lg bg-background focus:outline-none focus:ring-2 focus:ring-primary/30"
+          />
+          {yearFilter && (
+            <button type="button" onClick={() => setYearFilter('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+        <div className="relative flex-1">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+          <input
+            type="text"
+            placeholder="搜尋題庫名稱..."
+            value={searchText}
+            onChange={e => setSearchText(e.target.value)}
+            className="w-full pl-9 pr-4 py-2 text-sm border rounded-lg bg-background focus:outline-none focus:ring-2 focus:ring-primary/30"
+          />
+          {searchText && (
+            <button type="button" onClick={() => setSearchText('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground">
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
       </div>
 
       {categories.length > 0 && (
@@ -226,8 +245,8 @@ function ExamList({
           className="text-xs h-7"
           onClick={() => setFreeOnly(v => !v)}
         >🆓 免費</Button>
-        {(searchText || categoryFilter || difficultyFilter || examGroupFilter !== 'all' || freeOnly) && (
-          <Button variant="ghost" size="sm" className="text-xs h-7 text-muted-foreground" onClick={() => { setSearchText(''); setCategoryFilter(''); setDifficultyFilter(''); setExamGroupFilter('all'); setFreeOnly(false); }}>清除篩選</Button>
+        {(searchText || yearFilter || categoryFilter || difficultyFilter || examGroupFilter !== 'all' || freeOnly) && (
+          <Button variant="ghost" size="sm" className="text-xs h-7 text-muted-foreground" onClick={() => { setSearchText(''); setCategoryFilter(''); setDifficultyFilter(''); setExamGroupFilter('all'); setFreeOnly(false); setYearFilter(''); }}>清除篩選</Button>
         )}
       </div>
 

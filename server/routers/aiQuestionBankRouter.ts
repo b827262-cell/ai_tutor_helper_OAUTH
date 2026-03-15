@@ -16,7 +16,7 @@ import {
   realExamQuestions,
   knowledgeBasePdfs,
 } from "../../drizzle/schema";
-import { eq, and, desc, asc, inArray, sql, like, or, gt, isNull, isNotNull, notInArray } from "drizzle-orm";
+import { eq, and, desc, asc, inArray, sql, like, or, gt, isNull, isNotNull, notInArray, not } from "drizzle-orm";
 import { invokeLLM } from "../_core/llm";
 import { ENV } from "../_core/env";
 import { storagePut } from "../storage";
@@ -1757,13 +1757,31 @@ export const aiStudentRouter = router({
       if (!db) return [];
       const conditions: any[] = [eq(aiGeneratedExams.isPublic, 1), eq(aiGeneratedExams.status, 'published')];
       if (input?.category) conditions.push(eq(aiGeneratedExams.category, input.category));
-      // examGroup 篩選：各類別完全獨立，綜合不出現在其他類別中
+      // examGroup 篩選：數字代碼對應文字模糊比對
       if (input?.examGroup && input.examGroup !== 'all') {
         if (input.examGroup === 'all_explicit') {
           // 選擇「綜合」：只顯示 examGroup='all' 的題庫
           conditions.push(eq(aiGeneratedExams.examGroup, 'all'));
+        } else if (input.examGroup === '3') {
+          // 高普考試：含「高考」或「普考」
+          conditions.push(or(
+            like(aiGeneratedExams.examGroup, '%高考%'),
+            like(aiGeneratedExams.examGroup, '%普考%')
+          ));
+        } else if (input.examGroup === '5') {
+          // 初等考試：含「初等」
+          conditions.push(like(aiGeneratedExams.examGroup, '%初等%'));
+        } else if (input.examGroup === '6') {
+          // 地方特考：含「地方特考」
+          conditions.push(like(aiGeneratedExams.examGroup, '%地方特考%'));
+        } else if (input.examGroup === '4') {
+          // 其他特考：含「特考」但不含「地方特考」
+          conditions.push(and(
+            like(aiGeneratedExams.examGroup, '%特考%'),
+            not(like(aiGeneratedExams.examGroup, '%地方特考%'))
+          ));
         } else {
-          // 選擇特定類別：只顯示該類別的題庫，綜合題庫不出現
+          // 直接比對（向下相容）
           conditions.push(eq(aiGeneratedExams.examGroup, input.examGroup));
         }
       }

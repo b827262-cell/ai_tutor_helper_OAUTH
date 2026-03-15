@@ -1,0 +1,58 @@
+{
+  "query": "SELECT exam_group, status, is_public, COUNT(*) as count FROM ai_generated_exams GROUP BY exam_group, status, is_public;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT exam_group, status, is_public, COUNT(*) as count FROM ai_generated_exams GROUP BY exam_group, status, is_public;",
+  "rows": [
+    {
+      "exam_group": "all",
+      "status": "ready",
+      "is_public": "0",
+      "count": "1"
+    },
+    {
+      "exam_group": "學士後中醫學系入學招生考試",
+      "status": "published",
+      "is_public": "1",
+      "count": "1"
+    },
+    {
+      "exam_group": "高考三級-地政",
+      "status": "published",
+      "is_public": "1",
+      "count": "1"
+    },
+    {
+      "exam_group": "高考三級",
+      "status": "published",
+      "is_public": "1",
+      "count": "1"
+    },
+    {
+      "exam_group": "特考三等-法務部調查局調查人員（資訊科學組）",
+      "status": "published",
+      "is_public": "1",
+      "count": "1"
+    },
+    {
+      "exam_group": "學士後醫學系招生考試",
+      "status": "published",
+      "is_public": "1",
+      "count": "2"
+    },
+    {
+      "exam_group": "初等考試",
+      "status": "published",
+      "is_public": "1",
+      "count": "5"
+    },
+    {
+      "exam_group": "醫事放射師",
+      "status": "published",
+      "is_public": "1",
+      "count": "1"
+    }
+  ],
+  "messages": [],
+  "stdout": "exam_group\tstatus\tis_public\tcount\nall\tready\t0\t1\n學士後中醫學系入學招生考試\tpublished\t1\t1\n高考三級-地政\tpublished\t1\t1\n高考三級\tpublished\t1\t1\n特考三等-法務部調查局調查人員（資訊科學組）\tpublished\t1\t1\n學士後醫學系招生考試\tpublished\t1\t2\n初等考試\tpublished\t1\t5\n醫事放射師\tpublished\t1\t1\n",
+  "stderr": "",
+  "execution_time_ms": 1578
+}
