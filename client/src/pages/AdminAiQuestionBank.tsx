@@ -23,7 +23,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import {
   Upload, Link, FileText, Trash2, RefreshCw, Plus, BookOpen,
   Eye, EyeOff, Edit, Check, X, ChevronDown, ChevronUp, Loader2,
-  Brain, Settings, AlertCircle, CheckCircle2, Clock, Search, Filter,
+  Brain, Settings, AlertCircle, CheckCircle, CheckCircle2, Clock, Search, Filter,
   CheckSquare, Square, Archive, Globe, Lock, Download, FileSpreadsheet,
   GraduationCap, FlaskConical, SendToBack
 } from "lucide-react";
@@ -1146,6 +1146,21 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
                   {source.sourceType === 'exam' && source.status === 'ready' && (() => {
                     const isExtracting = extractingMap.has(source.id);
                     const failCount = failedSourceMap.get(source.id) ?? 0;
+                    const extractedCount = (source as any).extractedQuestionsCount ?? 0;
+                    if (extractedCount > 0 && !isExtracting) {
+                      // 已提取完成：綠色，顯示題數，可點擊查看
+                      return (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="text-xs gap-1 border-green-400 text-green-700 hover:bg-green-50"
+                          onClick={() => setLocation(`/admin/source-editor/${source.id}`)}
+                          title={`已提取 ${extractedCount} 題，點擊查看`}
+                        >
+                          <CheckCircle className="w-3.5 h-3.5" />已提取 {extractedCount} 題
+                        </Button>
+                      );
+                    }
                     if (isExtracting) {
                       // 拆解中：橙色鎖住
                       return (

@@ -1108,14 +1108,23 @@ export default function ExamQuestions() {
             <SelectItem value="rejected">✕ 已馳回</SelectItem>
           </SelectContent>
         </Select>
-        <Select value={selectedSourceOrigin} onValueChange={setSelectedSourceOrigin}>
+        <Select value={selectedSourceOrigin} onValueChange={(v) => {
+          if (v === 'goldensun_sync') {
+            // 智能題庫同步的題目在智能題庫管理頁查看
+            toast.info('智能題庫同步的題目請至「智能題庫管理」查看', {
+              action: { label: '前往查看', onClick: () => setLocation('/admin/ai-question-bank') }
+            });
+            return;
+          }
+          setSelectedSourceOrigin(v);
+        }}>
           <SelectTrigger className="w-[180px]">
             <SelectValue placeholder="來源" />
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">全部來源</SelectItem>
             <SelectItem value="manual">📲 手動上傳</SelectItem>
-            <SelectItem value="goldensun_sync">🔄 智能題庫同步</SelectItem>
+            <SelectItem value="goldensun_sync">🔄 智能題庫同步 →</SelectItem>
           </SelectContent>
         </Select>
       </div>
