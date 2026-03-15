@@ -965,6 +965,24 @@ async function runSyncJobAsync(
     }
     const completedAt = Date.now();
     await conn.execute('UPDATE goldensun_sync_jobs SET status=?, completed_at=?, updated_at=? WHERE id=?', ['completed', completedAt, completedAt, jobId]);
+    // 同步完成後，自動觸發批次解析（處理所有 processing 狀態的新素材）
+    if (newImported > 0) {
+      console.log(`[runSyncJobAsync] 同步完成，共新導入 ${newImported} 筆素材，開始自動批次解析...`);
+      const dbInst = await getDb();
+      if (dbInst) {
+        const pendingSources = await dbInst.select()
+          .from(aiQuestionSources)
+          .where(and(
+            eq(aiQuestionSources.status, 'processing'),
+            isNotNull(aiQuestionSources.fileUrl)
+          ))
+          .limit(200);
+        for (const src of pendingSources) {
+          processSourceAsync(src.id, src.fileUrl!, src.fileType).catch(console.error);
+        }
+        console.log(`[runSyncJobAsync] 已自動觸發 ${pendingSources.length} 筆素材的解析`);
+      }
+    }
   } catch (error: any) {
     await conn.execute('UPDATE goldensun_sync_jobs SET status=?, error_message=?, updated_at=? WHERE id=?', ['failed', (error.message || '未知錯誤').substring(0, 500), Date.now(), jobId]);
   } finally {

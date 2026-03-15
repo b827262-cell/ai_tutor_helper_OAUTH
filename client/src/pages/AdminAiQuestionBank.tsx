@@ -988,22 +988,28 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
       {/* 批次重新解析未解析素材 + 批次解析未處理素材 */}
       {!isLoading && sources.length > 0 && (
         <div className="flex justify-end gap-2">
-          {pendingCount > 0 && (
-            <Button
-              variant="outline"
-              size="sm"
-              className="text-xs gap-1 border-orange-500 text-orange-600 hover:bg-orange-50"
-              onClick={() => {
-                if (confirm(`將解析 ${pendingCount} 筆 processing 狀態的素材，確定？`)) {
-                  batchProcessPendingMutation.mutate({});
-                }
-              }}
-              disabled={batchProcessPendingMutation.isPending}
-            >
-              {batchProcessPendingMutation.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Clock className="w-3.5 h-3.5" />}
-              批次解析未處理素材（{pendingCount} 筆）
-            </Button>
-          )}
+          <Button
+            variant="outline"
+            size="sm"
+            className={`text-xs gap-1 ${
+              pendingCount > 0
+                ? 'border-orange-500 text-orange-600 hover:bg-orange-50'
+                : 'border-muted text-muted-foreground'
+            }`}
+            onClick={() => {
+              if (pendingCount === 0) {
+                toast.info('目前沒有待解析的素材');
+                return;
+              }
+              if (confirm(`將解析 ${pendingCount} 筆 processing 狀態的素材，確定？`)) {
+                batchProcessPendingMutation.mutate({});
+              }
+            }}
+            disabled={batchProcessPendingMutation.isPending}
+          >
+            {batchProcessPendingMutation.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Clock className="w-3.5 h-3.5" />}
+            批次解析未處理素材{pendingCount > 0 ? `（${pendingCount} 筆）` : ''}
+          </Button>
           <Button
             variant="ghost"
             size="sm"
@@ -1104,8 +1110,16 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
                 </div>
                 <div className="flex items-center gap-2 flex-shrink-0">
                   {source.status === 'error' && (
-                    <Button variant="ghost" size="sm" onClick={() => reprocessMutation.mutate({ id: source.id })} title="重新解析">
-                      <RefreshCw className="w-4 h-4" />
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="text-xs gap-1 border-red-300 text-red-600 hover:bg-red-50"
+                      onClick={() => reprocessMutation.mutate({ id: source.id })}
+                      disabled={reprocessMutation.isPending}
+                      title="重試解析"
+                    >
+                      {reprocessMutation.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
+                      重試解析
                     </Button>
                   )}
                   {/* 測試出題按鈕 */}
