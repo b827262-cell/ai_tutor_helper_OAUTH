@@ -517,7 +517,6 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
   // 批次解析 processing 素材
   const [batchParseJobId, setBatchParseJobId] = useState<string | null>(null);
   const [batchParseLimit, setBatchParseLimit] = useState<number>(100);
-  const [batchAutoExtract, setBatchAutoExtract] = useState<boolean>(false);
   const batchProcessPendingMutation = trpc.aiSources.batchProcessPending.useMutation({
     onSuccess: (res) => {
       if (res.started === 0) {
@@ -552,7 +551,7 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
   const batchParseCurrentTitle = (batchParseProgress as any)?.currentTitle ?? '';
   const batchParseCurrent = (batchParseProgress as any)?.current ?? 0;
   const batchParseTotal = (batchParseProgress as any)?.total ?? 0;
-  const batchAutoExtracting = (batchParseProgress as any)?.autoExtracting ?? false;
+
   // 一鍵停止解析
   const stopAllParsingMutation = trpc.aiSources.stopAllParsing.useMutation({
     onSuccess: (res) => {
@@ -1086,10 +1085,9 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
                 toast.info(`解析中：第 ${batchParseCurrent + 1}/${batchParseTotal} 筆`);
                 return;
               }
-              const autoMsg = batchAutoExtract ? '\n解析完成後將自動推送拆解。' : '';
               const limitMsg = batchParseLimit < 500 ? `\n每批上限 ${batchParseLimit} 筆。` : '';
-              if (confirm(`將循序解析待處理素材（一次一筆），確定？${isParsingStopActive ? '\n停止旗標將自動清除。' : ''}${limitMsg}${autoMsg}`)) {
-                batchProcessPendingMutation.mutate({ limit: batchParseLimit, autoExtract: batchAutoExtract });
+              if (confirm(`將循序解析待處理素材（一次一筆），確定？${isParsingStopActive ? '\n停止旗標將自動清除。' : ''}${limitMsg}`)) {
+                batchProcessPendingMutation.mutate({ limit: batchParseLimit });
               }
             }}
             disabled={batchProcessPendingMutation.isPending}
@@ -1120,61 +1118,42 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
 
       {/* 批次解析進度條 */}
       {isBatchParsing && (
-        <div className={`border rounded-lg px-4 py-3 text-sm ${batchAutoExtracting ? 'bg-purple-50 border-purple-200' : 'bg-blue-50 border-blue-200'}`}>
+        <div className="bg-blue-50 border border-blue-200 rounded-lg px-4 py-3 text-sm">
           <div className="flex items-center justify-between mb-1">
-            <span className={`font-medium flex items-center gap-2 ${batchAutoExtracting ? 'text-purple-700' : 'text-blue-700'}`}>
+            <span className="text-blue-700 font-medium flex items-center gap-2">
               <Loader2 className="w-4 h-4 animate-spin" />
-              {batchAutoExtracting
-                ? '自動推送拆解中...'
-                : `循序解析中：第 ${batchParseCurrent + 1} / ${batchParseTotal} 筆`
-              }
+              循序解析中：第 {batchParseCurrent + 1} / {batchParseTotal} 筆
             </span>
-            {!batchAutoExtracting && (
-              <span className="text-blue-500 text-xs">{Math.round(((batchParseCurrent) / batchParseTotal) * 100)}%</span>
-            )}
+            <span className="text-blue-500 text-xs">{Math.round(((batchParseCurrent) / batchParseTotal) * 100)}%</span>
           </div>
           {batchParseCurrentTitle && (
-            <p className={`text-xs truncate ${batchAutoExtracting ? 'text-purple-600' : 'text-blue-600'}`}>目前：{batchParseCurrentTitle}</p>
+            <p className="text-blue-600 text-xs truncate">目前：{batchParseCurrentTitle}</p>
           )}
-          {!batchAutoExtracting && (
-            <div className="mt-2 h-1.5 bg-blue-200 rounded-full overflow-hidden">
-              <div
-                className="h-full bg-blue-500 rounded-full transition-all duration-500"
-                style={{ width: `${Math.round((batchParseCurrent / batchParseTotal) * 100)}%` }}
-              />
-            </div>
-          )}
+          <div className="mt-2 h-1.5 bg-blue-200 rounded-full overflow-hidden">
+            <div
+              className="h-full bg-blue-500 rounded-full transition-all duration-500"
+              style={{ width: `${Math.round((batchParseCurrent / batchParseTotal) * 100)}%` }}
+            />
+          </div>
         </div>
       )}
 
       {/* 批次解析設定（不解析中才顯示） */}
       {!isBatchParsing && (
-        <div className="flex items-center gap-4 px-1 py-1 text-xs text-muted-foreground">
-          <span className="font-medium">批次解析設定：</span>
-          <label className="flex items-center gap-1">
-            每批上限
-            <select
-              className="ml-1 border rounded px-1 py-0.5 text-xs bg-background"
-              value={batchParseLimit}
-              onChange={e => setBatchParseLimit(Number(e.target.value))}
-            >
-              <option value={10}>10 筆</option>
-              <option value={20}>20 筆</option>
-              <option value={50}>50 筆</option>
-              <option value={100}>100 筆</option>
-              <option value={200}>200 筆</option>
-              <option value={500}>500 筆</option>
-            </select>
-          </label>
-          <label className="flex items-center gap-1 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={batchAutoExtract}
-              onChange={e => setBatchAutoExtract(e.target.checked)}
-              className="w-3 h-3"
-            />
-            解析完自動推送拆解
-          </label>
+        <div className="flex items-center gap-2 px-1 py-1 text-xs text-muted-foreground">
+          <span className="font-medium">每批上限：</span>
+          <select
+            className="border rounded px-1 py-0.5 text-xs bg-background"
+            value={batchParseLimit}
+            onChange={e => setBatchParseLimit(Number(e.target.value))}
+          >
+            <option value={10}>10 筆</option>
+            <option value={20}>20 筆</option>
+            <option value={50}>50 筆</option>
+            <option value={100}>100 筆</option>
+            <option value={200}>200 筆</option>
+            <option value={500}>500 筆</option>
+          </select>
         </div>
       )}
 

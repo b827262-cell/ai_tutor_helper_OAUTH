@@ -1,0 +1,30 @@
+{
+  "query": "SELECT correct_answer, COUNT(*) as cnt FROM real_exam_questions WHERE question_type = 'multiple_choice' GROUP BY correct_answer LIMIT 20;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT correct_answer, COUNT(*) as cnt FROM real_exam_questions WHERE question_type = 'multiple_choice' GROUP BY correct_answer LIMIT 20;",
+  "rows": [
+    {
+      "correct_answer": "C",
+      "cnt": "2132"
+    },
+    {
+      "correct_answer": "D",
+      "cnt": "2461"
+    },
+    {
+      "correct_answer": "B",
+      "cnt": "2051"
+    },
+    {
+      "correct_answer": "A",
+      "cnt": "1780"
+    },
+    {
+      "correct_answer": "NULL",
+      "cnt": "131"
+    }
+  ],
+  "messages": [],
+  "stdout": "correct_answer\tcnt\nC\t2132\nD\t2461\nB\t2051\nA\t1780\nNULL\t131\n",
+  "stderr": "",
+  "execution_time_ms": 1588
+}

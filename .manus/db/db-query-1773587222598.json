@@ -1,0 +1,175 @@
+{
+  "query": "SELECT id, source_id, question_type, LEFT(question, 50) as question_preview, correct_answer, LEFT(explanation, 30) as explanation_preview FROM real_exam_questions WHERE source_id IN (SELECT id FROM ai_question_sources WHERE title LIKE '%114%' OR title LIKE '%110%') LIMIT 20;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, source_id, question_type, LEFT(question, 50) as question_preview, correct_answer, LEFT(explanation, 30) as explanation_preview FROM real_exam_questions WHERE source_id IN (SELECT id FROM ai_question_sources WHERE title LIKE '%114%' OR title LIKE '%110%') LIMIT 20;",
+  "rows": [
+    {
+      "id": "1",
+      "source_id": "120013",
+      "question_type": "essay",
+      "question_preview": "一、甲、乙2公司於X1年7月1日用相同價格$46,500,000 分別購入相鄰之2棟建築物，該等建築",
+      "correct_answer": "NULL",
+      "explanation_preview": "【擬答】"
+    },
+    {
+      "id": "2",
+      "source_id": "120013",
+      "question_type": "essay",
+      "question_preview": "二、甲公司帳上有3 筆銀行長期借款,因近年受到疫情、關稅政策與匯率等連串衝擊,公司營運出現財務困難,",
+      "correct_answer": "NULL",
+      "explanation_preview": "【擬答】"
+    },
+    {
+      "id": "4",
+      "source_id": "120013",
+      "question_type": "essay",
+      "question_preview": "四、甲公司 X7 年度淨利$228,000,稅率為25%,期初普通股數為 100,000股,全年無變",
+      "correct_answer": "NULL",
+      "explanation_preview": "【擬答】"
+    },
+    {
+      "id": "5",
+      "source_id": "120013",
+      "question_type": "essay",
+      "question_preview": "五、請說明下表之各項資產,所應適用之會計準則應為「IAS2 存貨」、「IAS 16 不動產、廠房及設",
+      "correct_answer": "NULL",
+      "explanation_preview": "【擬答】"
+    },
+    {
+      "id": "30391",
+      "source_id": "120026",
+      "question_type": "essay",
+      "question_preview": "一、(一)國內離岸風機諸多採用套筒或稱管架(jacket)式基礎,請試述套筒式基礎從製造場地至海上施",
+      "correct_answer": "NULL",
+      "explanation_preview": "(一)套筒或稱管架(jacket)式基礎:是由鋼管焊接所組成"
+    },
+    {
+      "id": "30392",
+      "source_id": "120026",
+      "question_type": "essay",
+      "question_preview": "二、地下連續壁施工,(一)請問單元劃分的考慮因素有那些?(15 分) (二)在開挖時需對鄰近建築物之",
+      "correct_answer": "NULL",
+      "explanation_preview": "(一)地下連續壁施工,請問單元劃分的考慮因素有那些?"
+    },
+    {
+      "id": "30393",
+      "source_id": "120026",
+      "question_type": "essay",
+      "question_preview": "三、請詳述針對山岳隧道進洞前之洞口開挖準備工作及施工規定。(25分)",
+      "correct_answer": "NULL",
+      "explanation_preview": "隧道洞口(含明挖隧道)開挖、洞口邊坡保護措施以及明挖隧道之回"
+    },
+    {
+      "id": "30394",
+      "source_id": "120026",
+      "question_type": "essay",
+      "question_preview": "四、鋼構橋梁之架設施工,承包商所提送之鋼橋架設安裝計畫書一般至少應包含那些項目?(25分)",
+      "correct_answer": "NULL",
+      "explanation_preview": "橋梁鋼結構安裝流程如下:"
+    },
+    {
+      "id": "60002",
+      "source_id": "150006",
+      "question_type": "essay",
+      "question_preview": "二、甲廠商宣稱其開發之A型燈泡之平均壽命高於100天。隨機抽取50顆進行測試，得到其樣本平均數與樣本",
+      "correct_answer": "NULL",
+      "explanation_preview": "本題(一)是基礎假設檢定的計算題，而獲得滿分不難，然而(二)"
+    },
+    {
+      "id": "60003",
+      "source_id": "150006",
+      "question_type": "essay",
+      "question_preview": "三、健康單位提供各式抽獎獎項鼓勵40歲以上民眾接受癌症篩檢，民眾可以選擇一種獎項參與抽獎。以下是不同",
+      "correct_answer": "NULL",
+      "explanation_preview": "本題是卡方獨立性檢定與卡方適合度檢定之計算題型，只要題目判斷"
+    },
+    {
+      "id": "60004",
+      "source_id": "150006",
+      "question_type": "essay",
+      "question_preview": "四、甲、乙、丙三種疾病第四期病人之存活年數統計資料如下，在顯著水準為0.1之下，試問三種疾病存活年數",
+      "correct_answer": "NULL",
+      "explanation_preview": "本題是卡方齊一性檢定之計算題型，獲得滿分不難。"
+    },
+    {
+      "id": "60005",
+      "source_id": "150006",
+      "question_type": "essay",
+      "question_preview": "五、 假設手機的應用程式之生命週期（y）（單位：年）與其發布後半年內的下載次數（x）服從線性模型，y",
+      "correct_answer": "NULL",
+      "explanation_preview": "本題迴歸分析之基礎計算題型，其中有考到預測區間，考古題常有，"
+    },
+    {
+      "id": "60006",
+      "source_id": "150003",
+      "question_type": "essay",
+      "question_preview": "一、許多航空公司通常使用問卷來收集與飛行體驗相關的客戶滿意度數據。乘客完成飛行後，會收 到一封電子郵",
+      "correct_answer": "NULL",
+      "explanation_preview": "本次調查顯示客戶整體體驗為一般(F)與差(P)僅佔6%，並未"
+    },
+    {
+      "id": "60007",
+      "source_id": "150003",
+      "question_type": "essay",
+      "question_preview": "二、參加研究生入學考試（GET）的學生被問及他們的本科專業以及攻讀MBA的意向（全職或兼 職）。以下",
+      "correct_answer": "NULL",
+      "explanation_preview": "(一) P(工程專業|全職攻讀 MBA)= 197/800 "
+    },
+    {
+      "id": "60008",
+      "source_id": "150003",
+      "question_type": "essay",
+      "question_preview": "三、過去3年，國內大型股票基金的平均報酬率為14.4%。假設國內大型股票基金這3年的報酬率服從 常態",
+      "correct_answer": "NULL",
+      "explanation_preview": "令X表國內大型股票基金3年的報酬率(%) X ~ N (14"
+    },
+    {
+      "id": "60009",
+      "source_id": "150003",
+      "question_type": "essay",
+      "question_preview": "四、美國東北部地區每年每人平均處方藥支出為838美元。中西部地區60人的樣本調查顯示，每年每 人平均",
+      "correct_answer": "NULL",
+      "explanation_preview": "令X表中西部地區每年每人處方藥支出(美元) 母體： X ~ "
+    },
+    {
+      "id": "60010",
+      "source_id": "150003",
+      "question_type": "essay",
+      "question_preview": "五、全球商務旅行協會公布了本年度和上年度的國內商務旅行機票價格。以下列舉了12個航班及其2 年的國內",
+      "correct_answer": "NULL",
+      "explanation_preview": "令X，Y分別表本年度與上年度之機票價格 Di = Xi − "
+    },
+    {
+      "id": "60011",
+      "source_id": "150003",
+      "question_type": "essay",
+      "question_preview": "六、一家鞋店建立了下列估計迴歸方程式： 𝑦=25+10x1+8x2 其中x1=庫存投資（仟美元）；x",
+      "correct_answer": "NULL",
+      "explanation_preview": "(一) 平均銷售額預測值為 yˆ = 25 + 10(15)"
+    }
+  ],
+  "messages": [
+    "甲公司",
+    "X1/12/31 折舊費用",
+    "1,500,0",
+    "1.X2/1/1 長期借款",
+    "60,000,000",
+    "3\t120013\tessay\t三、下列4項為獨立狀況,請分別依指示作答:(每小題5分,共20分)",
+    "(一)X4年12月4日甲公司的貨\tNULL\t【擬答】",
+    "(一)X4/12/31 交通事故賠償損失",
+    "2,00",
+    "(一)強制贖回特別股為負債類",
+    "基本EPS = (2",
+    "資產\t適用之準則公報\t期末評價基礎",
+    "由收成之芒果加",
+    "連續壁",
+    "1. 支承座定位",
+    "印必究】",
+    "安裝前",
+    "60001\t150006\tessay\t一、甲市警察局研究酒駕年齡之分布，已知其平均數為42歲。（每小題10分，共20分）",
+    "(一)若酒駕年齡\tNULL\t本題著重在機率論之範圍，考到常態分配與馬可夫不等式，兩個都是",
+    "《高點‧高上"
+  ],
+  "stdout": "id\tsource_id\tquestion_type\tquestion_preview\tcorrect_answer\texplanation_preview\n1\t120013\tessay\t一、甲、乙2公司於X1年7月1日用相同價格$46,500,000 分別購入相鄰之2棟建築物，該等建築\tNULL\t【擬答】\n甲公司\nX1/12/31 折舊費用\n1,500,0\n2\t120013\tessay\t二、甲公司帳上有3 筆銀行長期借款,因近年受到疫情、關稅政策與匯率等連串衝擊,公司營運出現財務困難,\tNULL\t【擬答】\n1.X2/1/1 長期借款\n60,000,000\n\n3\t120013\tessay\t三、下列4項為獨立狀況,請分別依指示作答:(每小題5分,共20分)\n(一)X4年12月4日甲公司的貨\tNULL\t【擬答】\n(一)X4/12/31 交通事故賠償損失\n2,00\n4\t120013\tessay\t四、甲公司 X7 年度淨利$228,000,稅率為25%,期初普通股數為 100,000股,全年無變\tNULL\t【擬答】\n(一)強制贖回特別股為負債類\n基本EPS = (2\n5\t120013\tessay\t五、請說明下表之各項資產,所應適用之會計準則應為「IAS2 存貨」、「IAS 16 不動產、廠房及設\tNULL\t【擬答】\n資產\t適用之準則公報\t期末評價基礎\n由收成之芒果加\n30391\t120026\tessay\t一、(一)國內離岸風機諸多採用套筒或稱管架(jacket)式基礎,請試述套筒式基礎從製造場地至海上施\tNULL\t(一)套筒或稱管架(jacket)式基礎:是由鋼管焊接所組成\n30392\t120026\tessay\t二、地下連續壁施工,(一)請問單元劃分的考慮因素有那些?(15 分) (二)在開挖時需對鄰近建築物之\tNULL\t(一)地下連續壁施工,請問單元劃分的考慮因素有那些?\n連續壁\n30393\t120026\tessay\t三、請詳述針對山岳隧道進洞前之洞口開挖準備工作及施工規定。(25分)\tNULL\t隧道洞口(含明挖隧道)開挖、洞口邊坡保護措施以及明挖隧道之回\n30394\t120026\tessay\t四、鋼構橋梁之架設施工,承包商所提送之鋼橋架設安裝計畫書一般至少應包含那些項目?(25分)\tNULL\t橋梁鋼結構安裝流程如下:\n1. 支承座定位\n印必究】\n安裝前\n60001\t150006\tessay\t一、甲市警察局研究酒駕年齡之分布，已知其平均數為42歲。（每小題10分，共20分）\n(一)若酒駕年齡\tNULL\t本題著重在機率論之範圍，考到常態分配與馬可夫不等式，兩個都是\n60002\t150006\tessay\t二、甲廠商宣稱其開發之A型燈泡之平均壽命高於100天。隨機抽取50顆進行測試，得到其樣本平均數與樣本\tNULL\t本題(一)是基礎假設檢定的計算題，而獲得滿分不難，然而(二)\n60003\t150006\tessay\t三、健康單位提供各式抽獎獎項鼓勵40歲以上民眾接受癌症篩檢，民眾可以選擇一種獎項參與抽獎。以下是不同\tNULL\t本題是卡方獨立性檢定與卡方適合度檢定之計算題型，只要題目判斷\n60004\t150006\tessay\t四、甲、乙、丙三種疾病第四期病人之存活年數統計資料如下，在顯著水準為0.1之下，試問三種疾病存活年數\tNULL\t本題是卡方齊一性檢定之計算題型，獲得滿分不難。\n《高點‧高上\n60005\t150006\tessay\t五、 假設手機的應用程式之生命週期（y）（單位：年）與其發布後半年內的下載次數（x）服從線性模型，y\tNULL\t本題迴歸分析之基礎計算題型，其中有考到預測區間，考古題常有，\n60006\t150003\tessay\t一、許多航空公司通常使用問卷來收集與飛行體驗相關的客戶滿意度數據。乘客完成飛行後，會收 到一封電子郵\tNULL\t本次調查顯示客戶整體體驗為一般(F)與差(P)僅佔6%，並未\n60007\t150003\tessay\t二、參加研究生入學考試（GET）的學生被問及他們的本科專業以及攻讀MBA的意向（全職或兼 職）。以下\tNULL\t(一) P(工程專業|全職攻讀 MBA)= 197/800 \n60008\t150003\tessay\t三、過去3年，國內大型股票基金的平均報酬率為14.4%。假設國內大型股票基金這3年的報酬率服從 常態\tNULL\t令X表國內大型股票基金3年的報酬率(%) X ~ N (14\n60009\t150003\tessay\t四、美國東北部地區每年每人平均處方藥支出為838美元。中西部地區60人的樣本調查顯示，每年每 人平均\tNULL\t令X表中西部地區每年每人處方藥支出(美元) 母體： X ~ \n60010\t150003\tessay\t五、全球商務旅行協會公布了本年度和上年度的國內商務旅行機票價格。以下列舉了12個航班及其2 年的國內\tNULL\t令X，Y分別表本年度與上年度之機票價格 Di = Xi − \n60011\t150003\tessay\t六、一家鞋店建立了下列估計迴歸方程式： 𝑦=25+10x1+8x2 其中x1=庫存投資（仟美元）；x\tNULL\t(一) 平均銷售額預測值為 yˆ = 25 + 10(15)\n",
+  "stderr": "",
+  "execution_time_ms": 1681
+}

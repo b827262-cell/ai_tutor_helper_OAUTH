@@ -1,0 +1,150 @@
+{
+  "query": "SELECT id, source_id, question_type, LEFT(question, 60) as question_preview, correct_answer FROM real_exam_questions WHERE question_type = 'multiple_choice' LIMIT 20;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, source_id, question_type, LEFT(question, 60) as question_preview, correct_answer FROM real_exam_questions WHERE question_type = 'multiple_choice' LIMIT 20;",
+  "rows": [
+    {
+      "id": "31",
+      "source_id": "120066",
+      "question_type": "multiple_choice",
+      "question_preview": "1 管徑100公厘球狀石墨鑄鐵管機械接頭的螺栓孔數為幾孔:",
+      "correct_answer": "B"
+    },
+    {
+      "id": "32",
+      "source_id": "120066",
+      "question_type": "multiple_choice",
+      "question_preview": "2 塑膠管連接,一次插接法之管徑為:",
+      "correct_answer": "A"
+    },
+    {
+      "id": "33",
+      "source_id": "120066",
+      "question_type": "multiple_choice",
+      "question_preview": "3 鋼襯預力混凝土管較適用於:",
+      "correct_answer": "B"
+    },
+    {
+      "id": "34",
+      "source_id": "120066",
+      "question_type": "multiple_choice",
+      "question_preview": "4 選用管線材料,應考慮:",
+      "correct_answer": "D"
+    },
+    {
+      "id": "35",
+      "source_id": "120066",
+      "question_type": "multiple_choice",
+      "question_preview": "5 為防管路中流體之回流,需於管路上裝設:",
+      "correct_answer": "D"
+    },
+    {
+      "id": "36",
+      "source_id": "120066",
+      "question_type": "multiple_choice",
+      "question_preview": "6 可自動控制水池水位之閥:",
+      "correct_answer": "D"
+    },
+    {
+      "id": "37",
+      "source_id": "120066",
+      "question_type": "multiple_choice",
+      "question_preview": "7 自來水管線之固定,於分歧或彎頭處施作固定台時,其材料係使用:",
+      "correct_answer": "C"
+    },
+    {
+      "id": "38",
+      "source_id": "120066",
+      "question_type": "multiple_choice",
+      "question_preview": "8 水管埋設於軟弱的地盤時,應作:",
+      "correct_answer": "C"
+    },
+    {
+      "id": "39",
+      "source_id": "120066",
+      "question_type": "multiple_choice",
+      "question_preview": "9 延性石墨鑄鐵管之鑄鐵中加適量之: 將石墨粒子形成球形,而增加其強度",
+      "correct_answer": "B"
+    },
+    {
+      "id": "40",
+      "source_id": "120066",
+      "question_type": "multiple_choice",
+      "question_preview": "10 水管內有磨擦阻力,而消耗一部分:",
+      "correct_answer": "C"
+    },
+    {
+      "id": "41",
+      "source_id": "120066",
+      "question_type": "multiple_choice",
+      "question_preview": "11 內徑100公厘管之斷面積,約為內徑50公厘管之:",
+      "correct_answer": "C"
+    },
+    {
+      "id": "42",
+      "source_id": "120066",
+      "question_type": "multiple_choice",
+      "question_preview": "12 排水管路敷設時,應保持平直且具有一定之:",
+      "correct_answer": "B"
+    },
+    {
+      "id": "43",
+      "source_id": "120066",
+      "question_type": "multiple_choice",
+      "question_preview": "13 自來水管線埋設施工,開挖道路時,下列措施何者為錯:",
+      "correct_answer": "D"
+    },
+    {
+      "id": "44",
+      "source_id": "120066",
+      "question_type": "multiple_choice",
+      "question_preview": "14 地下管線裝配後,須分層回填夯實,其每層厚度不宜超過:",
+      "correct_answer": "A"
+    },
+    {
+      "id": "45",
+      "source_id": "120066",
+      "question_type": "multiple_choice",
+      "question_preview": "15 自來水管線與其他埋設物交叉或平行埋設時,至少需保持: 公分以上間隔,使日後易於維護",
+      "correct_answer": "B"
+    },
+    {
+      "id": "46",
+      "source_id": "120066",
+      "question_type": "multiple_choice",
+      "question_preview": "16 自來水管與非自來水管連接之狀況稱為:",
+      "correct_answer": "D"
+    },
+    {
+      "id": "47",
+      "source_id": "120066",
+      "question_type": "multiple_choice",
+      "question_preview": "17 裝在露天之管路以:",
+      "correct_answer": "B"
+    },
+    {
+      "id": "48",
+      "source_id": "120066",
+      "question_type": "multiple_choice",
+      "question_preview": "18 自來水中加氯是為了:",
+      "correct_answer": "B"
+    },
+    {
+      "id": "49",
+      "source_id": "120066",
+      "question_type": "multiple_choice",
+      "question_preview": "19 自來水管線檢驗是採用:",
+      "correct_answer": "B"
+    },
+    {
+      "id": "50",
+      "source_id": "120066",
+      "question_type": "multiple_choice",
+      "question_preview": "20 發現作業同仁之工作環境或工作方法有潛在危險時,該如何處理:",
+      "correct_answer": "B"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tsource_id\tquestion_type\tquestion_preview\tcorrect_answer\n31\t120066\tmultiple_choice\t1 管徑100公厘球狀石墨鑄鐵管機械接頭的螺栓孔數為幾孔:\tB\n32\t120066\tmultiple_choice\t2 塑膠管連接,一次插接法之管徑為:\tA\n33\t120066\tmultiple_choice\t3 鋼襯預力混凝土管較適用於:\tB\n34\t120066\tmultiple_choice\t4 選用管線材料,應考慮:\tD\n35\t120066\tmultiple_choice\t5 為防管路中流體之回流,需於管路上裝設:\tD\n36\t120066\tmultiple_choice\t6 可自動控制水池水位之閥:\tD\n37\t120066\tmultiple_choice\t7 自來水管線之固定,於分歧或彎頭處施作固定台時,其材料係使用:\tC\n38\t120066\tmultiple_choice\t8 水管埋設於軟弱的地盤時,應作:\tC\n39\t120066\tmultiple_choice\t9 延性石墨鑄鐵管之鑄鐵中加適量之: 將石墨粒子形成球形,而增加其強度\tB\n40\t120066\tmultiple_choice\t10 水管內有磨擦阻力,而消耗一部分:\tC\n41\t120066\tmultiple_choice\t11 內徑100公厘管之斷面積,約為內徑50公厘管之:\tC\n42\t120066\tmultiple_choice\t12 排水管路敷設時,應保持平直且具有一定之:\tB\n43\t120066\tmultiple_choice\t13 自來水管線埋設施工,開挖道路時,下列措施何者為錯:\tD\n44\t120066\tmultiple_choice\t14 地下管線裝配後,須分層回填夯實,其每層厚度不宜超過:\tA\n45\t120066\tmultiple_choice\t15 自來水管線與其他埋設物交叉或平行埋設時,至少需保持: 公分以上間隔,使日後易於維護\tB\n46\t120066\tmultiple_choice\t16 自來水管與非自來水管連接之狀況稱為:\tD\n47\t120066\tmultiple_choice\t17 裝在露天之管路以:\tB\n48\t120066\tmultiple_choice\t18 自來水中加氯是為了:\tB\n49\t120066\tmultiple_choice\t19 自來水管線檢驗是採用:\tB\n50\t120066\tmultiple_choice\t20 發現作業同仁之工作環境或工作方法有潛在危險時,該如何處理:\tB\n",
+  "stderr": "",
+  "execution_time_ms": 1617
+}
