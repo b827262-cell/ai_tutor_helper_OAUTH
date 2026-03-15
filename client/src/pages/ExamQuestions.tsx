@@ -2200,7 +2200,16 @@ export default function ExamQuestions() {
                       {source.category}{source.year ? ` · ${source.year}年` : ''}{source.examGroup ? ` · ${source.examGroup}` : ''}
                     </p>
                   </div>
-                  <span style={{fontSize: '12px', color: '#16a34a', background: '#f0fdf4', padding: '2px 8px', borderRadius: '999px', flexShrink: 0}}>就緒</span>
+                  <div style={{display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '4px', flexShrink: 0}}>
+                    <span style={{fontSize: '12px', color: '#16a34a', background: '#f0fdf4', padding: '2px 8px', borderRadius: '999px'}}>就緒</span>
+                    {source.multipleChoiceCount > 0 ? (
+                      <span style={{fontSize: '11px', color: '#2563eb', background: '#eff6ff', padding: '1px 6px', borderRadius: '999px'}}>選擇題 {source.multipleChoiceCount} 題</span>
+                    ) : source.extractedQuestionsCount > 0 ? (
+                      <span style={{fontSize: '11px', color: '#d97706', background: '#fffbeb', padding: '1px 6px', borderRadius: '999px'}}>申論題 {source.extractedQuestionsCount} 題</span>
+                    ) : (
+                      <span style={{fontSize: '11px', color: '#9ca3af', background: '#f9fafb', padding: '1px 6px', borderRadius: '999px'}}>尚未拆解</span>
+                    )}
+                  </div>
                 </div>
               ))
             )}

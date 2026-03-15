@@ -176,6 +176,7 @@ export const aiSourcesRouter = router({
       // 統計每個素材已提取的題目數
       const itemIds = items.map(i => i.id);
       let extractedCountMap: Record<number, number> = {};
+      let multipleChoiceCountMap: Record<number, number> = {};
       if (itemIds.length > 0) {
         const countRows = await db
           .select({
@@ -188,6 +189,21 @@ export const aiSourcesRouter = router({
         for (const row of countRows) {
           extractedCountMap[row.sourceId] = Number(row.count);
         }
+        // 統計選擇題題數（questionType = 'multiple_choice'）
+        const mcCountRows = await db
+          .select({
+            sourceId: realExamQuestions.sourceId,
+            count: sql<number>`count(*)`,
+          })
+          .from(realExamQuestions)
+          .where(and(
+            inArray(realExamQuestions.sourceId, itemIds),
+            eq(realExamQuestions.questionType, 'multiple_choice')
+          ))
+          .groupBy(realExamQuestions.sourceId);
+        for (const row of mcCountRows) {
+          multipleChoiceCountMap[row.sourceId] = Number(row.count);
+        }
       }
       return {
         items: items.map(item => ({
@@ -196,6 +212,7 @@ export const aiSourcesRouter = router({
           hasExtractedText: !!(item.extractedText && item.extractedText.length > 0),
           extractedTextLength: item.extractedText ? item.extractedText.length : 0,
           extractedQuestionsCount: extractedCountMap[item.id] ?? 0,
+          multipleChoiceCount: multipleChoiceCountMap[item.id] ?? 0, // 選擇題題數
         })),
         total,
         page,
