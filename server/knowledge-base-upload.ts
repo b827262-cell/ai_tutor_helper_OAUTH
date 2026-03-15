@@ -62,11 +62,8 @@ export async function uploadPdfHandler(
     const existingPdfs = await db.getKnowledgeBasePdfs({});
     const duplicatePdf = existingPdfs.find(pdf => pdf.title === input.title);
     if (duplicatePdf) {
-      console.log(`[uploadPdfHandler] Duplicate title found: ${input.title} (ID: ${duplicatePdf.id})`);
-      throw new TRPCError({
-        code: 'BAD_REQUEST',
-        message: `標題「${input.title}」已存在，請使用不同的標題或刪除舊檔案。`,
-      });
+      console.log(`[uploadPdfHandler] Duplicate title found: ${input.title} (ID: ${duplicatePdf.id}), returning existing record.`);
+      return { success: true, id: duplicatePdf.id, status: 'completed' as const, pageCount: duplicatePdf.pageCount || 0, isDuplicate: true };
     }
     console.log(`[uploadPdfHandler] No duplicate title found, proceeding...`);
 
