@@ -1535,6 +1535,7 @@ export const qaCache = mysqlTable("qa_cache", {
 	sessionId: varchar('session_id', { length: 255 }), // 會話ID（UUID，用於關聯同一個學習會話）
 	messageIndex: int('message_index').default(0), // 在對話中的順序
 	createdBy: int('created_by'), // 創建者 ID（可能是系統自動生成）
+	pointCost: int('point_cost').default(0).notNull(), // 查看解答需扣的點數（0=免費）
 	createdAt: timestamp('created_at', { mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
 	updatedAt: timestamp('updated_at', { mode: 'string' }).defaultNow().onUpdateNow().notNull(),
 	lastHitAt: timestamp('last_hit_at', { mode: 'string' }), // 最後命中時間

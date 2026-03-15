@@ -163,6 +163,49 @@ export const essayManagementRouter = router({
     }),
 
   /**
+   * 設定單題點數
+   */
+  setPointCost: protectedProcedure
+    .input(
+      z.object({
+        id: z.number(),
+        pointCost: z.number().min(0).max(999),
+      })
+    )
+    .mutation(async ({ input }) => {
+      const { id, pointCost } = input;
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+      const existing = await getCacheById(id);
+      if (!existing || existing.category !== 'exam') {
+        throw new TRPCError({ code: 'NOT_FOUND', message: '申論題不存在' });
+      }
+      await db.update(qaCache).set({ pointCost }).where(eq(qaCache.id, id));
+      return { success: true };
+    }),
+
+  /**
+   * 批次設定點數
+   */
+  batchSetPointCost: protectedProcedure
+    .input(
+      z.object({
+        ids: z.array(z.number()),
+        pointCost: z.number().min(0).max(999),
+      })
+    )
+    .mutation(async ({ input }) => {
+      const { ids, pointCost } = input;
+      if (ids.length === 0) throw new TRPCError({ code: 'BAD_REQUEST', message: '請選擇要設定的題目' });
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連線失敗' });
+      for (const id of ids) {
+        await db.update(qaCache).set({ pointCost }).where(eq(qaCache.id, id));
+      }
+      return { success: true, count: ids.length };
+    }),
+
+  /**
    * 批量刪除申論題
    */
   batchDelete: protectedProcedure

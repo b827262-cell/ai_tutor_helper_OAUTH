@@ -28,7 +28,7 @@ import {
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Trash2, Edit, Search, FileText, Upload, Loader2, CheckCircle2 } from "lucide-react";
+import { Trash2, Edit, Search, FileText, Upload, Loader2, CheckCircle2, Coins } from "lucide-react";
 import { toast } from "sonner";
 
 export default function EssayManagement() {
@@ -71,6 +71,10 @@ export default function EssayManagement() {
   const [txtImportSource, setTxtImportSource] = useState<"past_exam" | "featured" | "teacher">("past_exam");
   const [txtImportYear, setTxtImportYear] = useState("");
   const [txtImportSubject, setTxtImportSubject] = useState("");
+  // 點數設定
+  const [pointCostDialogOpen, setPointCostDialogOpen] = useState(false);
+  const [pointCostTarget, setPointCostTarget] = useState<{ id?: number; isBatch: boolean } | null>(null);
+  const [pointCostValue, setPointCostValue] = useState("1");
 
   const utils = trpc.useUtils();
 
@@ -108,6 +112,48 @@ export default function EssayManagement() {
       toast.error(`刪除失敗：${error.message}`);
     },
   });
+
+  // 設定單題點數
+  const setPointCostMutation = trpc.essayManagement.setPointCost.useMutation({
+    onSuccess: () => {
+      toast.success("點數設定成功");
+      setPointCostDialogOpen(false);
+      utils.essayManagement.list.invalidate();
+    },
+    onError: (e) => toast.error(`設定失敗：${e.message}`),
+  });
+
+  // 批次設定點數
+  const batchSetPointCostMutation = trpc.essayManagement.batchSetPointCost.useMutation({
+    onSuccess: (res) => {
+      toast.success(`已成功設定 ${res.count} 題的點數`);
+      setPointCostDialogOpen(false);
+      setSelectedIds([]);
+      utils.essayManagement.list.invalidate();
+    },
+    onError: (e) => toast.error(`批次設定失敗：${e.message}`),
+  });
+
+  const handleOpenPointCost = (item?: any) => {
+    if (item) {
+      setPointCostTarget({ id: item.id, isBatch: false });
+      setPointCostValue(String(item.pointCost ?? 0));
+    } else {
+      setPointCostTarget({ isBatch: true });
+      setPointCostValue("1");
+    }
+    setPointCostDialogOpen(true);
+  };
+
+  const handleConfirmPointCost = () => {
+    const cost = parseInt(pointCostValue, 10);
+    if (isNaN(cost) || cost < 0) { toast.error("請輸入有效點數（0 以上）"); return; }
+    if (pointCostTarget?.isBatch) {
+      batchSetPointCostMutation.mutate({ ids: selectedIds, pointCost: cost });
+    } else if (pointCostTarget?.id !== undefined) {
+      setPointCostMutation.mutate({ id: pointCostTarget.id, pointCost: cost });
+    }
+  };
 
   // 批量刪除申論題
   const batchDeleteMutation = trpc.essayManagement.batchDelete.useMutation({
@@ -487,6 +533,10 @@ export default function EssayManagement() {
                 <Edit className="mr-2 h-4 w-4" />
                 批量編輯 ({selectedIds.length})
               </Button>
+              <Button variant="outline" onClick={() => handleOpenPointCost()} className="border-amber-400 text-amber-700 hover:bg-amber-50">
+                <Coins className="mr-2 h-4 w-4" />
+                設定點數 ({selectedIds.length})
+              </Button>
               <Button variant="destructive" onClick={handleBatchDelete}>
                 <Trash2 className="mr-2 h-4 w-4" />
                 刪除選中 ({selectedIds.length})
@@ -527,6 +577,7 @@ export default function EssayManagement() {
                     <TableHead>來源</TableHead>
                     <TableHead>年份</TableHead>
                     <TableHead>考科</TableHead>
+                    <TableHead>點數</TableHead>
                     <TableHead className="text-right">操作</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -551,8 +602,25 @@ export default function EssayManagement() {
                       }</TableCell>
                       <TableCell>{item.year || "-"}</TableCell>
                       <TableCell>{item.subject || "-"}</TableCell>
+                      <TableCell>
+                        {item.pointCost > 0 ? (
+                          <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded">
+                            <Coins className="w-3 h-3" />{item.pointCost}
+                          </span>
+                        ) : (
+                          <span className="text-xs text-muted-foreground">免費</span>
+                        )}
+                      </TableCell>
                       <TableCell className="text-right">
                         <div className="flex justify-end gap-2">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            title="設定點數"
+                            onClick={() => handleOpenPointCost(item)}
+                          >
+                            <Coins className="h-4 w-4 text-amber-600" />
+                          </Button>
                           <Button
                             variant="ghost"
                             size="sm"
@@ -901,6 +969,45 @@ export default function EssayManagement() {
             </Button>
             <Button onClick={handleCreate}>
               確認新增
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      {/* 點數設定對話框 */}
+      <Dialog open={pointCostDialogOpen} onOpenChange={setPointCostDialogOpen}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Coins className="w-5 h-5 text-amber-600" />
+              {pointCostTarget?.isBatch ? `批次設定點數（${selectedIds.length} 題）` : '設定這題的查看點數'}
+            </DialogTitle>
+            <DialogDescription>
+              學生查看申論題參考答案時將扣除指定點數，設為 0 則免費。
+            </DialogDescription>
+          </DialogHeader>
+          <div className="py-2">
+            <Label htmlFor="point-cost-input">點數（0 = 免費）</Label>
+            <Input
+              id="point-cost-input"
+              type="number"
+              min={0}
+              max={999}
+              value={pointCostValue}
+              onChange={(e) => setPointCostValue(e.target.value)}
+              className="mt-1"
+              placeholder="請輸入點數"
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setPointCostDialogOpen(false)}>取消</Button>
+            <Button
+              onClick={handleConfirmPointCost}
+              disabled={setPointCostMutation.isPending || batchSetPointCostMutation.isPending}
+              className="bg-amber-500 hover:bg-amber-600 text-white"
+            >
+              {(setPointCostMutation.isPending || batchSetPointCostMutation.isPending) ? (
+                <><Loader2 className="w-4 h-4 mr-1 animate-spin" />設定中...</>
+              ) : '確認設定'}
             </Button>
           </DialogFooter>
         </DialogContent>
