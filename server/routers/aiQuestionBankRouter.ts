@@ -24,8 +24,6 @@ import { storagePut } from "../storage";
 import { uploadPdfHandler } from "../knowledge-base-upload";
 import { saveToCache } from "../qaCacheService";
 
-import https from "https";
-import http from "http";
 import { execFile } from "child_process";
 import { writeFileSync, unlinkSync } from "fs";
 import { tmpdir } from "os";
