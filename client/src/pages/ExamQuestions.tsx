@@ -99,6 +99,9 @@ export default function ExamQuestions() {
   const [dialogPos, setDialogPos] = useState<{ x: number; y: number } | null>(null);
   const dragState = useRef<{ startX: number; startY: number; startPosX: number; startPosY: number } | null>(null);
 
+  // 批次拆解 jobId（非同步背景任務）
+  const [batchExtractJobId, setBatchExtractJobId] = useState<string | null>(null);
+
   // 申論題警告對話框
   const [isEssayWarningOpen, setIsEssayWarningOpen] = useState(false);
   // 匯入對話框：是否顯示申論題項目
@@ -110,6 +113,51 @@ export default function ExamQuestions() {
 
   // 獲取啟用的類科列表
   const { data: categories } = trpc.knowledgeBase.getActiveCategories.useQuery();
+
+  // 批次拆解進度輯詢（每 3 科輯詢一次）
+  const { data: batchExtractProgress } = trpc.knowledgeBase.getBatchExtractProgress.useQuery(
+    { jobId: batchExtractJobId! },
+    {
+      enabled: !!batchExtractJobId,
+      refetchInterval: (data) => {
+        // 如果完成則停止輯詢
+        if (data?.state?.data?.done) return false;
+        return 3000; // 每 3 科輯詢一次
+      },
+    }
+  );
+
+  // 監聴批次拆解進度
+  useEffect(() => {
+    if (!batchExtractProgress) return;
+    if (batchExtractProgress.done) {
+      // 完成！顯示結果
+      toast.dismiss('batch-extract-progress');
+      toast.success(`✅ ${batchExtractProgress.message}`, { duration: 5000 });
+      if (batchExtractProgress.results && batchExtractProgress.results.length > 0) {
+        const successResults = batchExtractProgress.results.filter((r: any) => r.success);
+        const failureResults = batchExtractProgress.results.filter((r: any) => !r.success);
+        if (successResults.length > 0) {
+          const successMessage = successResults.map((r: any) => `✅ ${r.pdfTitle}: ${r.questionsCount} 道題目`).join('\n');
+          setTimeout(() => toast.info(`成功詳情：\n${successMessage}`, { duration: 8000 }), 1000);
+        }
+        if (failureResults.length > 0) {
+          const failureMessage = failureResults.map((r: any) => `❌ ${r.pdfTitle}: ${r.error}`).join('\n');
+          setTimeout(() => toast.error(`失敗詳情：\n${failureMessage}`, { duration: 8000 }), 2000);
+        }
+      }
+      setBatchExtractJobId(null);
+      setSelectedPdfIds(new Set());
+      setExtractingPdfIds(new Set());
+      refetchPdfs();
+    } else if (batchExtractProgress.found) {
+      // 進行中，更新進度提示
+      toast.loading(
+        `批次拆解中... ${batchExtractProgress.current}/${batchExtractProgress.total} 已儲存 ${batchExtractProgress.totalQuestionsSaved} 道題目`,
+        { id: 'batch-extract-progress' }
+      );
+    }
+  }, [batchExtractProgress]);
 
   // Google Drive API
   const { data: authUrlData } = trpc.googleDrive.getAuthUrl.useQuery();
@@ -459,53 +507,16 @@ export default function ExamQuestions() {
   // 一鍵批次拆解並儲存 mutation
   const batchExtractAndSaveMutation = trpc.knowledgeBase.batchExtractAndSaveQuestions.useMutation({
     onSuccess: (data) => {
-      console.log('[batchExtractAndSaveQuestions] 批次拆解並儲存完成:', data);
-      
-      // 關閉進度提示
-      toast.dismiss('batch-extract-progress');
-      
-      // 顯示成功訊息
-      toast.success(
-        `✅ ${data.message}`,
-        { duration: 5000 }
-      );
-      
-      // 顯示詳細結果
-      if (data.results && data.results.length > 0) {
-        const successResults = data.results.filter(r => r.success);
-        const failureResults = data.results.filter(r => !r.success);
-        
-        if (successResults.length > 0) {
-          const successMessage = successResults.map(r => 
-            `✅ ${r.pdfTitle}: ${r.questionsCount} 道題目`
-          ).join('\n');
-          setTimeout(() => {
-            toast.info(`成功詳情：\n${successMessage}`, { duration: 8000 });
-          }, 1000);
-        }
-        
-        if (failureResults.length > 0) {
-          const failureMessage = failureResults.map(r => 
-            `❌ ${r.pdfTitle}: ${r.error}`
-          ).join('\n');
-          setTimeout(() => {
-            toast.error(`失敗詳情：\n${failureMessage}`, { duration: 8000 });
-          }, 2000);
-        }
+      console.log('[batchExtractAndSaveQuestions] 批次拆解已開始:', data);
+      // 從回傳的 jobId 開始輯詢進度
+      if (data.jobId) {
+        setBatchExtractJobId(data.jobId);
+        toast.loading(`批次拆解已開始，背景處理中...`, { id: 'batch-extract-progress' });
       }
-      
-      // 清空選擇
-      setSelectedPdfIds(new Set());
-      setExtractingPdfIds(new Set());
-      refetchPdfs();
     },
     onError: (error) => {
       console.error('[batchExtractAndSaveQuestions] 批次拆解失敗:', error);
-      
-      // 關閉進度提示
       toast.dismiss('batch-extract-progress');
-      
-      // 顯示錯誤訊息
       toast.error(`❗ 批次拆解失敗：${error.message}`);
       setExtractingPdfIds(new Set());
     },

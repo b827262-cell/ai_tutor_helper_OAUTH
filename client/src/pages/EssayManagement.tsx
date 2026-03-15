@@ -28,10 +28,12 @@ import {
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Trash2, Edit, Search, FileText, Upload } from "lucide-react";
+import { Trash2, Edit, Search, FileText, Upload, Loader2, CheckCircle2 } from "lucide-react";
 import { toast } from "sonner";
 
 export default function EssayManagement() {
+  const [isImporting, setIsImporting] = useState(false);
+  const [importStep, setImportStep] = useState<'idle' | 'extracting' | 'saving' | 'done'>('idle');
   const [page, setPage] = useState(1);
   const [pageSize] = useState(20);
   const [search, setSearch] = useState("");
@@ -120,32 +122,53 @@ export default function EssayManagement() {
     },
   });
 
-  // 純文字抽取
+  // 純文字抽取（抽取後直接匯入，不顯示預覽）
   const extractFromTextMutation = trpc.essayManagement.extractFromText.useMutation({
     onSuccess: (result) => {
       if (result?.data && Array.isArray(result.data) && result.data.length > 0) {
-        setTxtExtractedQuestions(result.data);
-        setTxtPreviewOpen(true);
-        toast.success(`已成功抽取 ${result.data.length} 題申論題`);
+        setImportStep('saving');
+        // 直接匯入，不顯示預覽對話框
+        batchImportTxtMutation.mutate({
+          items: result.data.map((q: { question: string; answer: string }) => ({
+            question: q.question,
+            answer: q.answer,
+            category: "exam" as const,
+            source: txtImportSource,
+            year: txtImportYear || undefined,
+            subject: txtImportSubject || undefined,
+          })),
+        });
       } else {
+        setIsImporting(false);
+        setImportStep('idle');
         toast.error("無法抽取申論題，請確認檔案格式正確");
       }
     },
     onError: (error) => {
+      setIsImporting(false);
+      setImportStep('idle');
       toast.error(`抽取失敗：${error.message}`);
     },
   });
 
   // 批量匯入申論題
   const batchImportTxtMutation = trpc.essayManagement.batchImport.useMutation({
-    onSuccess: () => {
-      toast.success("申論題匯入成功");
+    onSuccess: (result) => {
+      setImportStep('done');
+      toast.success(`成功匯入 ${result.successCount} 題申論題！`);
       setTxtPreviewOpen(false);
       setTxtExtractedQuestions([]);
       utils.essayManagement.list.invalidate();
       utils.essayManagement.getStats.invalidate();
+      // 2秒後恢復按鈕狀態
+      setTimeout(() => {
+        setIsImporting(false);
+        setImportStep('idle');
+      }, 2000);
     },
     onError: (error) => {
+      setIsImporting(false);
+      setImportStep('idle');
       toast.error(`匯入失敗：${error.message}`);
     },
   });
@@ -184,6 +207,25 @@ export default function EssayManagement() {
     },
   });
 
+  // 從檔名解析考科名
+  const parseSubjectFromFilename = (filename: string): string => {
+    // 去掉副檔名
+    let name = filename.replace(/\.txt$/i, '');
+    // 去掉常見後綴（_申論題、-申論題、_essay 等）
+    name = name.replace(/[_-]?(申論題|essay|questions?)$/i, '');
+    return name.trim();
+  };
+
+  // 從文字內容第一行解析考科名（如「題庫：高考三級-公職社工師」）
+  const parseSubjectFromContent = (text: string): string | null => {
+    const firstLine = text.split('\n')[0]?.trim();
+    if (!firstLine) return null;
+    // 格式：「題庫：XXX」
+    const match = firstLine.match(/^題庫[：:]+(.+)/);
+    if (match) return match[1].trim();
+    return null;
+  };
+
   // 處理純文字上傳
   const handleTxtUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -194,7 +236,8 @@ export default function EssayManagement() {
       return;
     }
 
-    toast.info("正在抽取申論題...");
+    setIsImporting(true);
+    setImportStep('extracting');
 
     try {
       let text = await file.text();
@@ -207,6 +250,14 @@ export default function EssayManagement() {
         text = decoder.decode(arrayBuffer);
       }
 
+      // 自動從文字內容或檔名解析考科名
+      const subjectFromContent = parseSubjectFromContent(text);
+      const subjectFromFilename = parseSubjectFromFilename(file.name);
+      const autoSubject = subjectFromContent || subjectFromFilename;
+      if (autoSubject && !txtImportSubject) {
+        setTxtImportSubject(autoSubject);
+      }
+
       extractFromTextMutation.mutate({ text });
     } catch (error) {
       toast.error("讀取檔案失敗");
@@ -216,7 +267,7 @@ export default function EssayManagement() {
     event.target.value = '';
   };
 
-  // 處理確認純文字匯入
+  // 處理確認純文字匯入（保留供手動觸發使用）
   const handleConfirmTxtImport = () => {
     if (txtExtractedQuestions.length === 0) {
       toast.error("沒有可匯入的題目");
@@ -227,7 +278,7 @@ export default function EssayManagement() {
       items: txtExtractedQuestions.map(q => ({
         question: q.question,
         answer: q.answer,
-        category: "exam",
+        category: "exam" as const,
         source: txtImportSource,
         year: txtImportYear || undefined,
         subject: txtImportSubject || undefined,
@@ -404,13 +455,26 @@ export default function EssayManagement() {
             onChange={handleTxtUpload}
             style={{ display: 'none' }}
             id="txt-upload"
+            disabled={isImporting}
           />
           <Button
             variant="outline"
-            onClick={() => document.getElementById('txt-upload')?.click()}
+            onClick={() => !isImporting && document.getElementById('txt-upload')?.click()}
+            disabled={isImporting}
+            className="min-w-[140px]"
           >
-            <Upload className="mr-2 h-4 w-4" />
-            純文字匯入
+            {importStep === 'idle' && (
+              <><Upload className="mr-2 h-4 w-4" />純文字匯入</>
+            )}
+            {importStep === 'extracting' && (
+              <><Loader2 className="mr-2 h-4 w-4 animate-spin" />AI 抽取中...</>
+            )}
+            {importStep === 'saving' && (
+              <><Loader2 className="mr-2 h-4 w-4 animate-spin" />儲存中...</>
+            )}
+            {importStep === 'done' && (
+              <><CheckCircle2 className="mr-2 h-4 w-4 text-green-500" />匯入完成！</>
+            )}
           </Button>
 
           <Button onClick={() => setCreateDialogOpen(true)}>
@@ -479,7 +543,12 @@ export default function EssayManagement() {
                       <TableCell className="max-w-[400px] truncate">
                         {item.question}
                       </TableCell>
-                      <TableCell>{item.source || "-"}</TableCell>
+                      <TableCell>{
+                        item.source === 'past_exam' ? '考古題' :
+                        item.source === 'featured' ? '智能題庫' :
+                        item.source === 'teacher' ? '名師題' :
+                        item.source || '-'
+                      }</TableCell>
                       <TableCell>{item.year || "-"}</TableCell>
                       <TableCell>{item.subject || "-"}</TableCell>
                       <TableCell className="text-right">

@@ -1,0 +1,158 @@
+{
+  "query": "SELECT id, LEFT(question, 50) as question, source, category, subject, year, created_at FROM qa_cache ORDER BY id DESC LIMIT 20;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, LEFT(question, 50) as question, source, category, subject, year, created_at FROM qa_cache ORDER BY id DESC LIMIT 20;",
+  "rows": [
+    {
+      "id": "1620078",
+      "question": "兒童及少年福利與權益保障法旨在保障兒童及少年之身心健康與發展，並明定各類專業人員之通報義務。請說明當",
+      "source": "featured",
+      "category": "exam",
+      "subject": "公職社工師",
+      "year": "NULL",
+      "created_at": "2026-03-15 08:41:55"
+    },
+    {
+      "id": "1620077",
+      "question": "「職場霸凌」已成為現代社會日益關注的議題，嚴重影響勞工身心健康與企業生產力。請從社會工作專業角度，深",
+      "source": "featured",
+      "category": "exam",
+      "subject": "公職社工師",
+      "year": "NULL",
+      "created_at": "2026-03-15 08:41:55"
+    },
+    {
+      "id": "1620076",
+      "question": "行政機關為有效執行法規，常會訂定「裁量基準」作為內部作業規範。請闡述行政機關訂定裁量基準之目的與功能",
+      "source": "featured",
+      "category": "exam",
+      "subject": "公職社工師",
+      "year": "NULL",
+      "created_at": "2026-03-15 08:41:54"
+    },
+    {
+      "id": "1620075",
+      "question": "行政法上之「一行為不二罰原則」旨在避免國家對同一違法行為重複評價與處罰，以保障人民權益。請闡述此原則",
+      "source": "featured",
+      "category": "exam",
+      "subject": "公職社工師",
+      "year": "NULL",
+      "created_at": "2026-03-15 08:41:54"
+    },
+    {
+      "id": "1590002",
+      "question": "什麼是行政程序法？測試問題 1773407671621",
+      "source": "NULL",
+      "category": "general",
+      "subject": "NULL",
+      "year": "NULL",
+      "created_at": "2026-03-13 13:14:31"
+    },
+    {
+      "id": "1590001",
+      "question": "什麼是民法第 184 條？測試問題 1773407669011",
+      "source": "NULL",
+      "category": "general",
+      "subject": "NULL",
+      "year": "NULL",
+      "created_at": "2026-03-13 13:14:30"
+    },
+    {
+      "id": "1560004",
+      "question": "請根據這張圖片的主題，舉一個具體的例子幫我理解",
+      "source": "NULL",
+      "category": "general",
+      "subject": "NULL",
+      "year": "NULL",
+      "created_at": "2026-03-13 11:28:38"
+    },
+    {
+      "id": "1560002",
+      "question": "什麼是行政程序法？測試問題 1773398406931",
+      "source": "NULL",
+      "category": "general",
+      "subject": "NULL",
+      "year": "NULL",
+      "created_at": "2026-03-13 10:40:07"
+    },
+    {
+      "id": "1560001",
+      "question": "什麼是民法第 184 條？測試問題 1773398404334",
+      "source": "NULL",
+      "category": "general",
+      "subject": "NULL",
+      "year": "NULL",
+      "created_at": "2026-03-13 10:40:05"
+    },
+    {
+      "id": "1530001",
+      "question": "請根據這張圖片，詳細解說相關的知識內容",
+      "source": "NULL",
+      "category": "general",
+      "subject": "NULL",
+      "year": "NULL",
+      "created_at": "2026-03-12 09:50:20"
+    },
+    {
+      "id": "1500001",
+      "question": "課程將介紹債務整理，這是考試的重點內容，預計會佔有很高的分數，務必掌握。請說明這段話的重點",
+      "source": "NULL",
+      "category": "general",
+      "subject": "NULL",
+      "year": "NULL",
+      "created_at": "2026-03-12 01:42:42"
+    },
+    {
+      "id": "1470001",
+      "question": "請幫我解釋這張截圖的內容",
+      "source": "NULL",
+      "category": "general",
+      "subject": "NULL",
+      "year": "NULL",
+      "created_at": "2026-03-11 16:32:20"
+    },
+    {
+      "id": "1440002",
+      "question": "這張截圖的重點是什麼？請幫我整理成筆記",
+      "source": "NULL",
+      "category": "general",
+      "subject": "NULL",
+      "year": "NULL",
+      "created_at": "2026-03-11 14:47:53"
+    },
+    {
+      "id": "1440001",
+      "question": "複習自主神經系統的交感與副交感功能，從107頁圖表開始。請說明這段話的重點",
+      "source": "NULL",
+      "category": "general",
+      "subject": "NULL",
+      "year": "NULL",
+      "created_at": "2026-03-11 14:29:38"
+    }
+  ],
+  "messages": [
+    "1560005\t四、RBV模式/資源特性與持久性競爭優勢之關係 — VRIN/VRIO (Barney)：",
+    "(一)\tNULL\tgeneral\tNULL\tNULL\t2026-03-13 11:29:24",
+    "1560003\t四、RBV模式/資源特性與持久性競爭優勢之關係 — VRIN/VRIO (Barney)：",
+    "(一)\tNULL\tgeneral\tNULL\tNULL\t2026-03-13 11:28:06",
+    "1500004\t土法 後8年前 耕375",
+    "租 申報×8%",
+    "(法定)",
+    "押 年租×1/4",
+    "期 —",
+    "約 —",
+    "收",
+    "☆",
+    "出佃 \tNULL\tgeneral\tNULL\tNULL\t2026-03-12 03:19:21",
+    "1500003\t單選題 48. 參與利用威而鋼 (Viagra) 治療的主要",
+    "二次傳訊者 (second messe\tNULL\tgeneral\tNULL\tNULL\t2026-03-12 03:09:36",
+    "1500002\t吃下的威而鋼是一級；NO便是二級歐。",
+    "單選題 48. 參與利用威而鋼(Viagra)治療的主要",
+    "二次\tNULL\tgeneral\tNULL\tNULL\t2026-03-12 03:07:52",
+    "1410002\t☆1.",
+    "(A) { BV-1000 ⇒ 未來產生經濟效益$1,000 ⇒ 稅產生收入$1,000",
+    " \tNULL\tgeneral\tNULL\tNULL\t2026-03-11 10:54:56"
+  ],
+  "stdout": "id\tquestion\tsource\tcategory\tsubject\tyear\tcreated_at\n1620078\t兒童及少年福利與權益保障法旨在保障兒童及少年之身心健康與發展，並明定各類專業人員之通報義務。請說明當\tfeatured\texam\t公職社工師\tNULL\t2026-03-15 08:41:55\n1620077\t「職場霸凌」已成為現代社會日益關注的議題，嚴重影響勞工身心健康與企業生產力。請從社會工作專業角度，深\tfeatured\texam\t公職社工師\tNULL\t2026-03-15 08:41:55\n1620076\t行政機關為有效執行法規，常會訂定「裁量基準」作為內部作業規範。請闡述行政機關訂定裁量基準之目的與功能\tfeatured\texam\t公職社工師\tNULL\t2026-03-15 08:41:54\n1620075\t行政法上之「一行為不二罰原則」旨在避免國家對同一違法行為重複評價與處罰，以保障人民權益。請闡述此原則\tfeatured\texam\t公職社工師\tNULL\t2026-03-15 08:41:54\n1590002\t什麼是行政程序法？測試問題 1773407671621\tNULL\tgeneral\tNULL\tNULL\t2026-03-13 13:14:31\n1590001\t什麼是民法第 184 條？測試問題 1773407669011\tNULL\tgeneral\tNULL\tNULL\t2026-03-13 13:14:30\n1560005\t四、RBV模式/資源特性與持久性競爭優勢之關係 — VRIN/VRIO (Barney)：\n\n(一)\tNULL\tgeneral\tNULL\tNULL\t2026-03-13 11:29:24\n1560004\t請根據這張圖片的主題，舉一個具體的例子幫我理解\tNULL\tgeneral\tNULL\tNULL\t2026-03-13 11:28:38\n1560003\t四、RBV模式/資源特性與持久性競爭優勢之關係 — VRIN/VRIO (Barney)：\n\n(一)\tNULL\tgeneral\tNULL\tNULL\t2026-03-13 11:28:06\n1560002\t什麼是行政程序法？測試問題 1773398406931\tNULL\tgeneral\tNULL\tNULL\t2026-03-13 10:40:07\n1560001\t什麼是民法第 184 條？測試問題 1773398404334\tNULL\tgeneral\tNULL\tNULL\t2026-03-13 10:40:05\n1530001\t請根據這張圖片，詳細解說相關的知識內容\tNULL\tgeneral\tNULL\tNULL\t2026-03-12 09:50:20\n1500004\t土法 後8年前 耕375\n租 申報×8%\n(法定)\n押 年租×1/4\n期 —\n約 —\n收\n☆\n出佃 \tNULL\tgeneral\tNULL\tNULL\t2026-03-12 03:19:21\n1500003\t單選題 48. 參與利用威而鋼 (Viagra) 治療的主要\n二次傳訊者 (second messe\tNULL\tgeneral\tNULL\tNULL\t2026-03-12 03:09:36\n1500002\t吃下的威而鋼是一級；NO便是二級歐。\n單選題 48. 參與利用威而鋼(Viagra)治療的主要\n二次\tNULL\tgeneral\tNULL\tNULL\t2026-03-12 03:07:52\n1500001\t課程將介紹債務整理，這是考試的重點內容，預計會佔有很高的分數，務必掌握。請說明這段話的重點\tNULL\tgeneral\tNULL\tNULL\t2026-03-12 01:42:42\n1470001\t請幫我解釋這張截圖的內容\tNULL\tgeneral\tNULL\tNULL\t2026-03-11 16:32:20\n1440002\t這張截圖的重點是什麼？請幫我整理成筆記\tNULL\tgeneral\tNULL\tNULL\t2026-03-11 14:47:53\n1440001\t複習自主神經系統的交感與副交感功能，從107頁圖表開始。請說明這段話的重點\tNULL\tgeneral\tNULL\tNULL\t2026-03-11 14:29:38\n1410002\t☆1.\n(A) { BV-1000 ⇒ 未來產生經濟效益$1,000 ⇒ 稅產生收入$1,000\n \tNULL\tgeneral\tNULL\tNULL\t2026-03-11 10:54:56\n",
+  "stderr": "",
+  "execution_time_ms": 1514
+}

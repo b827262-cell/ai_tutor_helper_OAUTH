@@ -1,0 +1,46 @@
+{
+  "query": "SELECT id, CHAR_LENGTH(question) as q_len, CHAR_LENGTH(answer) as a_len, source, subject, year, created_at FROM qa_cache WHERE category = 'exam' ORDER BY id;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, CHAR_LENGTH(question) as q_len, CHAR_LENGTH(answer) as a_len, source, subject, year, created_at FROM qa_cache WHERE category = 'exam' ORDER BY id;",
+  "rows": [
+    {
+      "id": "1620075",
+      "q_len": "126",
+      "a_len": "2194",
+      "source": "featured",
+      "subject": "公職社工師",
+      "year": "NULL",
+      "created_at": "2026-03-15 08:41:54"
+    },
+    {
+      "id": "1620076",
+      "q_len": "105",
+      "a_len": "2156",
+      "source": "featured",
+      "subject": "公職社工師",
+      "year": "NULL",
+      "created_at": "2026-03-15 08:41:54"
+    },
+    {
+      "id": "1620077",
+      "q_len": "88",
+      "a_len": "3550",
+      "source": "featured",
+      "subject": "公職社工師",
+      "year": "NULL",
+      "created_at": "2026-03-15 08:41:55"
+    },
+    {
+      "id": "1620078",
+      "q_len": "112",
+      "a_len": "3412",
+      "source": "featured",
+      "subject": "公職社工師",
+      "year": "NULL",
+      "created_at": "2026-03-15 08:41:55"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tq_len\ta_len\tsource\tsubject\tyear\tcreated_at\n1620075\t126\t2194\tfeatured\t公職社工師\tNULL\t2026-03-15 08:41:54\n1620076\t105\t2156\tfeatured\t公職社工師\tNULL\t2026-03-15 08:41:54\n1620077\t88\t3550\tfeatured\t公職社工師\tNULL\t2026-03-15 08:41:55\n1620078\t112\t3412\tfeatured\t公職社工師\tNULL\t2026-03-15 08:41:55\n",
+  "stderr": "",
+  "execution_time_ms": 1614
+}

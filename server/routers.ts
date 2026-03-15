@@ -63,6 +63,16 @@ import { realExamAdminRouter, realExamStudentRouter } from "./routers/realExamRo
 
 // ==================== 輔助函數 ====================
 
+// 批次拆解進度追蹤 Map
+const batchExtractProgressMap = new Map<string, {
+  current: number;
+  total: number;
+  done: boolean;
+  results: Array<{ pdfId: number; pdfTitle: string; success: boolean; questionsCount?: number; error?: string }>;
+  totalQuestionsSaved: number;
+  message: string;
+}>();
+
 /**
  * 標題簡化函數：將長標題轉換為簡化格式
  * 例如：「中國醫藥大學114學年度學士後中醫學系入學招生考試 - 國文試題」
@@ -4280,6 +4290,19 @@ ${answerTextContent}
           throw new Error("僅限管理員使用");
         }
 
+        // 產生唯一 jobId，立即回傳，背景執行
+        const jobId = `batch_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+        batchExtractProgressMap.set(jobId, {
+          current: 0,
+          total: input.pdfIds.length,
+          done: false,
+          results: [],
+          totalQuestionsSaved: 0,
+          message: `開始批次拆解 ${input.pdfIds.length} 個 PDF...`,
+        });
+
+        // 背景執行（不 await）
+        (async () => {
         const results: {
           pdfId: number;
           pdfTitle: string;
@@ -4525,6 +4548,16 @@ ${answerTextContent}
             });
             successCount++;
 
+            // 更新進度
+            batchExtractProgressMap.set(jobId, {
+              current: results.length,
+              total: input.pdfIds.length,
+              done: false,
+              results: [...results],
+              totalQuestionsSaved,
+              message: `正在處理 ${results.length}/${input.pdfIds.length}... 已儲存 ${totalQuestionsSaved} 道題目`,
+            });
+
             console.log(`[batchExtractAndSaveQuestions] PDF ${pdfId} (「${pdf.title}」) 成功儲存 ${questions.length} 道題目`);
           } catch (error) {
             const errorMessage = error instanceof Error ? error.message : '未知錯誤';
@@ -4550,16 +4583,41 @@ ${answerTextContent}
           }
         }
 
-        return {
-          success: true,
-          message: `批次拆解完成！成功 ${successCount} 個 PDF，失敗 ${failureCount} 個。總計儲存 ${totalQuestionsSaved} 道題目。`,
-          totalQuestionsExtracted,
-          totalQuestionsSaved,
-          successCount,
-          failureCount,
-          totalCount: input.pdfIds.length,
+        // 更新進度 Map
+        batchExtractProgressMap.set(jobId, {
+          current: input.pdfIds.length,
+          total: input.pdfIds.length,
+          done: true,
           results,
-        };
+          totalQuestionsSaved,
+          message: `批次拆解完成！成功 ${successCount} 個 PDF，失敗 ${failureCount} 個。總計儲存 ${totalQuestionsSaved} 道題目。`,
+        });
+        })().catch((err) => {
+          console.error('[batchExtractAndSaveQuestions] 背景任務失敗:', err);
+          batchExtractProgressMap.set(jobId, {
+            current: 0,
+            total: input.pdfIds.length,
+            done: true,
+            results: [],
+            totalQuestionsSaved: 0,
+            message: `批次拆解失敗: ${err.message}`,
+          });
+        });
+
+        // 立即回傳 jobId
+        return { jobId, message: `批次拆解已開始，請輯詢進度...` };
+      }),
+
+    // 查詢批次拆解進度
+    getBatchExtractProgress: protectedProcedure
+      .input(z.object({ jobId: z.string() }))
+      .query(async ({ ctx, input }) => {
+        if (ctx.user.role !== "admin") throw new Error("僅限管理員使用");
+        const progress = batchExtractProgressMap.get(input.jobId);
+        if (!progress) {
+          return { found: false, current: 0, total: 0, done: false, results: [], totalQuestionsSaved: 0, message: "找不到工作任務" };
+        }
+        return { found: true, ...progress };
       }),
 
     // 批次審核通過 PDF 中的所有題目

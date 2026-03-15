@@ -1,0 +1,15 @@
+{
+  "query": "SELECT MIN(id) as min_id, MAX(id) as max_id, COUNT(*) as total FROM qa_cache WHERE category = 'exam';",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT MIN(id) as min_id, MAX(id) as max_id, COUNT(*) as total FROM qa_cache WHERE category = 'exam';",
+  "rows": [
+    {
+      "min_id": "1620075",
+      "max_id": "1620078",
+      "total": "4"
+    }
+  ],
+  "messages": [],
+  "stdout": "min_id\tmax_id\ttotal\n1620075\t1620078\t4\n",
+  "stderr": "",
+  "execution_time_ms": 1564
+}

@@ -1,0 +1,42 @@
+{
+  "query": "SELECT id, LEFT(question, 60) as question, source, category, subject, year FROM qa_cache WHERE category = 'exam' ORDER BY id DESC LIMIT 10;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, LEFT(question, 60) as question, source, category, subject, year FROM qa_cache WHERE category = 'exam' ORDER BY id DESC LIMIT 10;",
+  "rows": [
+    {
+      "id": "1620078",
+      "question": "兒童及少年福利與權益保障法旨在保障兒童及少年之身心健康與發展，並明定各類專業人員之通報義務。請說明當社會工作師於執行業務",
+      "source": "featured",
+      "category": "exam",
+      "subject": "公職社工師",
+      "year": "NULL"
+    },
+    {
+      "id": "1620077",
+      "question": "「職場霸凌」已成為現代社會日益關注的議題，嚴重影響勞工身心健康與企業生產力。請從社會工作專業角度，深入分析職場霸凌之概念",
+      "source": "featured",
+      "category": "exam",
+      "subject": "公職社工師",
+      "year": "NULL"
+    },
+    {
+      "id": "1620076",
+      "question": "行政機關為有效執行法規，常會訂定「裁量基準」作為內部作業規範。請闡述行政機關訂定裁量基準之目的與功能，並說明裁量基準在法",
+      "source": "featured",
+      "category": "exam",
+      "subject": "公職社工師",
+      "year": "NULL"
+    },
+    {
+      "id": "1620075",
+      "question": "行政法上之「一行為不二罰原則」旨在避免國家對同一違法行為重複評價與處罰，以保障人民權益。請闡述此原則之核心內涵，並說明當",
+      "source": "featured",
+      "category": "exam",
+      "subject": "公職社工師",
+      "year": "NULL"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tquestion\tsource\tcategory\tsubject\tyear\n1620078\t兒童及少年福利與權益保障法旨在保障兒童及少年之身心健康與發展，並明定各類專業人員之通報義務。請說明當社會工作師於執行業務\tfeatured\texam\t公職社工師\tNULL\n1620077\t「職場霸凌」已成為現代社會日益關注的議題，嚴重影響勞工身心健康與企業生產力。請從社會工作專業角度，深入分析職場霸凌之概念\tfeatured\texam\t公職社工師\tNULL\n1620076\t行政機關為有效執行法規，常會訂定「裁量基準」作為內部作業規範。請闡述行政機關訂定裁量基準之目的與功能，並說明裁量基準在法\tfeatured\texam\t公職社工師\tNULL\n1620075\t行政法上之「一行為不二罰原則」旨在避免國家對同一違法行為重複評價與處罰，以保障人民權益。請闡述此原則之核心內涵，並說明當\tfeatured\texam\t公職社工師\tNULL\n",
+  "stderr": "",
+  "execution_time_ms": 1515
+}
