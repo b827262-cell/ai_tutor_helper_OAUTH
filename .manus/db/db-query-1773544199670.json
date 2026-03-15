@@ -1,0 +1,18 @@
+{
+  "query": "SHOW COLUMNS FROM knowledge_base_pdfs WHERE Field = 'sourceMetadata' OR Field = 'source_metadata';",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SHOW COLUMNS FROM knowledge_base_pdfs WHERE Field = 'sourceMetadata' OR Field = 'source_metadata';",
+  "rows": [
+    {
+      "Field": "sourceMetadata",
+      "Type": "text",
+      "Null": "YES",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    }
+  ],
+  "messages": [],
+  "stdout": "Field\tType\tNull\tKey\tDefault\tExtra\nsourceMetadata\ttext\tYES\t\tNULL\t\n",
+  "stderr": "",
+  "execution_time_ms": 1630
+}

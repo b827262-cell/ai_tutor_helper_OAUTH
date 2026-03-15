@@ -1,0 +1,50 @@
+{
+  "query": "SHOW COLUMNS FROM knowledge_base_pdfs LIKE '%source%';",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SHOW COLUMNS FROM knowledge_base_pdfs LIKE '%source%';",
+  "rows": [
+    {
+      "Field": "source",
+      "Type": "enum('manual_upload_exam','exam_gov_crawler','school_crawler','manual_upload_knowledge','mocat_knowledge','mocat_judgment','higher_edu','ebook','lecture_notes')",
+      "Null": "NO",
+      "Key": "",
+      "Default": "manual_upload_exam",
+      "Extra": ""
+    },
+    {
+      "Field": "sourceUrl",
+      "Type": "text",
+      "Null": "YES",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "sourceMetadata",
+      "Type": "text",
+      "Null": "YES",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "sourceCategory",
+      "Type": "varchar(100)",
+      "Null": "YES",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "uploadSource",
+      "Type": "enum('web','local_gui','api')",
+      "Null": "NO",
+      "Key": "",
+      "Default": "web",
+      "Extra": ""
+    }
+  ],
+  "messages": [],
+  "stdout": "Field\tType\tNull\tKey\tDefault\tExtra\nsource\tenum('manual_upload_exam','exam_gov_crawler','school_crawler','manual_upload_knowledge','mocat_knowledge','mocat_judgment','higher_edu','ebook','lecture_notes')\tNO\t\tmanual_upload_exam\t\nsourceUrl\ttext\tYES\t\tNULL\t\nsourceMetadata\ttext\tYES\t\tNULL\t\nsourceCategory\tvarchar(100)\tYES\t\tNULL\t\nuploadSource\tenum('web','local_gui','api')\tNO\t\tweb\t\n",
+  "stderr": "",
+  "execution_time_ms": 1559
+}

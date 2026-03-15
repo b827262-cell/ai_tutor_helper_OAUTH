@@ -1,0 +1,25 @@
+{
+  "query": "SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'knowledge_base_pdfs' AND COLUMN_NAME LIKE '%ource%';",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME = 'knowledge_base_pdfs' AND COLUMN_NAME LIKE '%ource%';",
+  "rows": [
+    {
+      "COLUMN_NAME": "source"
+    },
+    {
+      "COLUMN_NAME": "sourceUrl"
+    },
+    {
+      "COLUMN_NAME": "sourceMetadata"
+    },
+    {
+      "COLUMN_NAME": "sourceCategory"
+    },
+    {
+      "COLUMN_NAME": "uploadSource"
+    }
+  ],
+  "messages": [],
+  "stdout": "COLUMN_NAME\nsource\nsourceUrl\nsourceMetadata\nsourceCategory\nuploadSource\n",
+  "stderr": "",
+  "execution_time_ms": 1606
+}

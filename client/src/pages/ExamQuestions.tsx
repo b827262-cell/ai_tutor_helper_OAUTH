@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useRef, useCallback } from "react";
 import { AdminNavbar } from "@/components/AdminNavbar";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
@@ -95,6 +95,9 @@ export default function ExamQuestions() {
   const [showBatchExtractConfirm, setShowBatchExtractConfirm] = useState(false);
   const [importedPdfIds, setImportedPdfIds] = useState<number[]>([]);
   const [importJobId, setImportJobId] = useState<string | null>(null);
+  // 拖曳相關
+  const [dialogPos, setDialogPos] = useState<{ x: number; y: number } | null>(null);
+  const dragState = useRef<{ startX: number; startY: number; startPosX: number; startPosY: number } | null>(null);
 
   // 獲取啟用的類科列表
   const { data: categories } = trpc.knowledgeBase.getActiveCategories.useQuery();
@@ -870,6 +873,25 @@ export default function ExamQuestions() {
     
     batchExtractAndSaveMutation.mutate({ pdfIds });
   };
+
+  // 對話框拖曳 handlers
+  const handleDragStart = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
+    const pos = dialogPos || { x: 0, y: 0 };
+    dragState.current = { startX: e.clientX, startY: e.clientY, startPosX: pos.x, startPosY: pos.y };
+    const onMove = (ev: MouseEvent) => {
+      if (!dragState.current) return;
+      const dx = ev.clientX - dragState.current.startX;
+      const dy = ev.clientY - dragState.current.startY;
+      setDialogPos({ x: dragState.current.startPosX + dx, y: dragState.current.startPosY + dy });
+    };
+    const onUp = () => {
+      dragState.current = null;
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+    };
+    window.addEventListener('mousemove', onMove);
+    window.addEventListener('mouseup', onUp);
+  }, [dialogPos]);
 
   // 處理刪除
   const handleDelete = (id: number) => {
@@ -2020,14 +2042,19 @@ export default function ExamQuestions() {
       <Dialog open={isImportDialogOpen} onOpenChange={(open) => {
         if (!importToExamMutation.isPending) {
           setIsImportDialogOpen(open);
-          if (!open) { setSelectedImportIds(new Set()); setImportProgress(null); }
+          if (!open) { setSelectedImportIds(new Set()); setImportProgress(null); setDialogPos(null); }
         }
       }}>
-        <DialogContent className="max-w-3xl" style={{maxHeight: '85vh', padding: '24px'}}>
+        <DialogContent className="max-w-3xl" style={{maxHeight: '85vh', padding: '24px', ...(dialogPos ? { transform: `translate(calc(-50% + ${dialogPos.x}px), calc(-50% + ${dialogPos.y}px))` } : {})}}>
+          {/* 無障礙必要的隱藏 DialogTitle */}
+          <DialogTitle className="sr-only">從智能題庫匯入 PDF</DialogTitle>
           <div style={{display: 'flex', flexDirection: 'column', gap: 0, height: '100%'}}>
-          {/* 標題區 */}
+          {/* 標題區 - 可拖曳 */}
           <div style={{marginBottom: '12px'}}>
-            <h2 style={{fontSize: '18px', fontWeight: 600, lineHeight: 1.4, margin: 0}}>從智能題庫匯入 PDF</h2>
+            <h2
+              style={{fontSize: '18px', fontWeight: 600, lineHeight: 1.4, margin: 0, cursor: 'grab', userSelect: 'none'}}
+              onMouseDown={handleDragStart}
+            >從智能題庫匯入 PDF</h2>
             <p style={{fontSize: '13px', color: 'var(--muted-foreground)', marginTop: '6px', lineHeight: 1.6, margin: '6px 0 0 0'}}>
               選擇已就緒的智能題庫素材，匯入到考題管理頁進行拆解。小檔先完成，大檔可能需要數分鐘。
             </p>

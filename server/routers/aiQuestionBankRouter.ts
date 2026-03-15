@@ -876,7 +876,7 @@ export const aiSourcesRouter = router({
       const rows = await db
         .select({ sourceMetadata: knowledgeBasePdfs.sourceMetadata })
         .from(knowledgeBasePdfs)
-        .where(sql`source_metadata LIKE '%aiSourceId%'`);
+        .where(sql`sourceMetadata LIKE '%aiSourceId%'`);
       const importedIds: number[] = [];
       for (const row of rows) {
         try {
