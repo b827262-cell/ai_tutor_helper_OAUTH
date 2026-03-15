@@ -1,0 +1,15 @@
+{
+  "query": "SELECT id, title, LENGTH(extractedContent) as contentLen FROM knowledge_base_pdfs WHERE title LIKE '%全套詳解%' LIMIT 3;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, title, LENGTH(extractedContent) as contentLen FROM knowledge_base_pdfs WHERE title LIKE '%全套詳解%' LIMIT 3;",
+  "rows": [
+    {
+      "id": "1140001",
+      "title": "114 高點‧高上調查局特考 - 全套詳解",
+      "contentLen": "838"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttitle\tcontentLen\n1140001\t114 高點‧高上調查局特考 - 全套詳解\t838\n",
+  "stderr": "",
+  "execution_time_ms": 1526
+}

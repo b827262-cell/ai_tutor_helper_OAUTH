@@ -4299,8 +4299,14 @@ ${answerTextContent}
 
             const textContent = pdf.extractedContent;
 
+            // 截斷過長的文字內容，避免超出 LLM token 限制
+            const BATCH_SAVE_MAX_TEXT = 80000;
+            const batchSaveTruncatedText = textContent.length > BATCH_SAVE_MAX_TEXT
+              ? textContent.substring(0, BATCH_SAVE_MAX_TEXT) + "\n\n[注意：文字內容過長，已截斷至前 80000 字元，請識別此範圍內的所有考題]"
+              : textContent;
+
             // 使用 LLM 識別題目（純文字模式）
-            console.log(`[batchExtractAndSaveQuestions] 正在處理 PDF ${pdfId} (「${pdf.title}」)，內容長度: ${textContent.length} 字元`);
+            console.log(`[batchExtractAndSaveQuestions] 正在處理 PDF ${pdfId} (「${pdf.title}」)，內容長度: ${textContent.length} 字元，截斷後: ${batchSaveTruncatedText.length} 字元`);
             
             const llmResponse = await invokeLLM({
               messages: [
@@ -4309,6 +4315,11 @@ ${answerTextContent}
                   content: `你是一個考題拆解助手。請分析以下 PDF 文字內容，識別所有考題並輸出結構化資料。
 
 **核心原則：完整識別每一題，不可略過任何題目！**
+
+**重要過濾規則**：
+- **忽略廣告頁面**：如果某頁包含課程招生廣告、補習班介紹、師資介紹、報名資訊等，請完全跳過
+- **忽略非考題內容**：目錄頁、版權頁、出版資訊、課程說明等非考試題目的內容請跳過
+- **只提取真正的考試題目**：有題號、有題目內容的才算考題
 
 **重要識別規則**：
 
@@ -4351,7 +4362,7 @@ ${answerTextContent}
                 },
                 {
                   role: "user",
-                  content: `請識別以下 PDF 文字內容中的所有考題：\n\n${batchTruncatedText}`,
+                  content: `請識別以下 PDF 文字內容中的所有考題（忽略廣告頁、目錄頁等非考試內容）：\n\n${batchSaveTruncatedText}`,
                 },
               ],
               response_format: {
