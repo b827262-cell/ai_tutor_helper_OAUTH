@@ -15,6 +15,7 @@ import {
   subjectCategories,
   realExamQuestions,
   knowledgeBasePdfs,
+  qaCache,
 } from "../../drizzle/schema";
 import { eq, and, desc, asc, inArray, sql, like, or, gt, isNull, isNotNull, notInArray, not } from "drizzle-orm";
 import { invokeLLM } from "../_core/llm";
@@ -2447,21 +2448,31 @@ ${question.explanation ? `出題註解：${question.explanation}` : ''}
 
       for (const q of essayQuestions) {
         const questionText = q.question?.trim();
-        const answerText = (q.explanation?.trim() || q.correctAnswer?.trim() || '');
+        const answerText = (q.explanation?.trim() || q.correctAnswer?.trim() || '（尚未提供解答）');
 
         if (!questionText) { skippedCount++; continue; }
 
         try {
-          await saveToCache({
+          // 先檢查是否已存在
+          const existing = await db.select({ id: qaCache.id }).from(qaCache)
+            .where(and(eq(qaCache.question, questionText), eq(qaCache.category, 'exam')))
+            .limit(1);
+          if (existing.length > 0) { skippedCount++; continue; }
+
+          // 直接 insert 確保欄位正確
+          await db.insert(qaCache).values({
             question: questionText,
-            answer: answerText || '（尚未提供解答）',
-            category: 'exam',
-            source: 'featured',
-            subject: exam.category || undefined,
-            year: undefined,
+            answer: answerText,
+            category: 'exam' as any,
+            source: 'featured' as any,
+            subject: exam.category || null,
+            qualityScore: 3,
+            hitCount: 0,
+            tokensSaved: 0,
           });
           importedCount++;
-        } catch (e) {
+        } catch (e: any) {
+          console.error('[importEssayToManagement] insert 失敗:', e.message);
           skippedCount++;
         }
       }
