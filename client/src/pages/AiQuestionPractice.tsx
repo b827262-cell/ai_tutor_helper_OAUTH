@@ -617,23 +617,7 @@ function EssayExamList({
                       <PlayCircle className="w-3.5 h-3.5 mr-1" />開始練習
                     </Button>
                   )}
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="w-full border-orange-300 text-orange-700 hover:bg-orange-50"
-                    disabled={importingId === exam.id}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setImportingId(exam.id);
-                      importEssayMutation.mutate({ examId: exam.id });
-                    }}
-                  >
-                    {importingId === exam.id ? (
-                      <><Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" />匯入中...</>
-                    ) : (
-                      <><FileText className="w-3.5 h-3.5 mr-1" />匯入申論題到申論題管理</>
-                    )}
-                  </Button>
+
                 </div>
               </CardContent>
             </Card>
