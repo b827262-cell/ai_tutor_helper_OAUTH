@@ -265,6 +265,12 @@ const normalizeResponseFormat = ({
   };
 };
 
+/** 判斷是否為 rate limit 錯誤（412 / 429） */
+const isRateLimitError = (status: number): boolean => status === 412 || status === 429;
+
+/** 等待指定毫秒 */
+const sleep = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms));
+
 export async function invokeLLM(params: InvokeParams): Promise<InvokeResult> {
   assertApiKey();
 
@@ -312,23 +318,39 @@ export async function invokeLLM(params: InvokeParams): Promise<InvokeResult> {
     payload.response_format = normalizedResponseFormat;
   }
 
-  const response = await fetch(resolveApiUrl(), {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      authorization: `Bearer ${ENV.forgeApiKey}`,
-    },
-    body: JSON.stringify(payload),
-  });
+  const MAX_RETRIES = 3;
+  const BASE_DELAY_MS = 3000; // 首次等待 3 秒
 
-  if (!response.ok) {
+  for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+    const response = await fetch(resolveApiUrl(), {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${ENV.forgeApiKey}`,
+      },
+      body: JSON.stringify(payload),
+    });
+
+    if (response.ok) {
+      return (await response.json()) as InvokeResult;
+    }
+
     const errorText = await response.text();
+
+    // Rate limit：等待後重試
+    if (isRateLimitError(response.status) && attempt < MAX_RETRIES) {
+      const delay = BASE_DELAY_MS * Math.pow(2, attempt); // 3s, 6s, 12s
+      console.warn(`[LLM] Rate limit hit (${response.status}), retrying in ${delay}ms... (attempt ${attempt + 1}/${MAX_RETRIES})`);
+      await sleep(delay);
+      continue;
+    }
+
     throw new Error(
       `LLM invoke failed: ${response.status} ${response.statusText} – ${errorText}`
     );
   }
 
-  return (await response.json()) as InvokeResult;
+  throw new Error('LLM invoke failed: max retries exceeded');
 }
 
 /**
@@ -383,20 +405,35 @@ export async function* invokeLLMStream(params: InvokeParams): AsyncGenerator<str
     payload.response_format = normalizedResponseFormat;
   }
 
-  const response = await fetch(resolveApiUrl(), {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      authorization: `Bearer ${ENV.forgeApiKey}`,
-    },
-    body: JSON.stringify(payload),
-  });
+  const MAX_RETRIES = 3;
+  const BASE_DELAY_MS = 3000;
+  let response: Response | null = null;
 
-  if (!response.ok) {
+  for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+    response = await fetch(resolveApiUrl(), {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${ENV.forgeApiKey}`,
+      },
+      body: JSON.stringify(payload),
+    });
+
+    if (response.ok) break;
+
     const errorText = await response.text();
-    throw new Error(
-      `LLM stream invoke failed: ${response.status} ${response.statusText} – ${errorText}`
-    );
+    if (isRateLimitError(response.status) && attempt < MAX_RETRIES) {
+      const delay = BASE_DELAY_MS * Math.pow(2, attempt);
+      console.warn(`[LLM Stream] Rate limit hit (${response.status}), retrying in ${delay}ms... (attempt ${attempt + 1}/${MAX_RETRIES})`);
+      await sleep(delay);
+      response = null;
+      continue;
+    }
+    throw new Error(`LLM stream invoke failed: ${response.status} ${response.statusText} – ${errorText}`);
+  }
+
+  if (!response || !response.ok) {
+    throw new Error('LLM stream invoke failed: max retries exceeded');
   }
 
   if (!response.body) {
