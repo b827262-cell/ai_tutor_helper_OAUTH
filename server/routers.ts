@@ -4156,6 +4156,18 @@ ${answerTextContent}
           throw new Error("PDF 不存在");
         }
 
+        // 先刪除該 pdfId 下所有舊題目，避免重新拆解時題目加倍
+        const dbConn = await db.getDb();
+        if (dbConn) {
+          if (pdf.category === 'exam') {
+            const deleted = await dbConn.delete(examQuestions).where(eq(examQuestions.pdfId, input.pdfId));
+            console.log(`[saveExtractedQuestions] 已刪除 examQuestions 中 pdfId=${input.pdfId} 的舊題目`);
+          } else {
+            const deleted = await dbConn.delete(questionBank).where(eq(questionBank.pdfId, input.pdfId));
+            console.log(`[saveExtractedQuestions] 已刪除 questionBank 中 pdfId=${input.pdfId} 的舊題目`);
+          }
+        }
+
         // 批次儲存考題到資料庫
         const insertedQuestions = [];
         
@@ -4190,15 +4202,7 @@ ${answerTextContent}
           }
 
           if (isExamPdf) {
-            // 檢查是否已存在（根據題目內容和 pdfId）
-            const existingExamQuestion = await db.findExamQuestionByContent(q.question, input.pdfId);
-            if (existingExamQuestion) {
-              console.log(`[重複檢查] 題目已存在，跳過: ${q.question.substring(0, 50)}...`);
-              insertedQuestions.push(existingExamQuestion.id);
-              continue;
-            }
-            
-            // 保存到 examQuestions 表
+            // 保存到 examQuestions 表（舊題目已在前面刪除，直接插入）
             // 從 PDF 標題中提取年度（例如：「114高點考古題」 → 114）
             const yearMatch = pdf.title.match(/(\d{3})/);
             const year = yearMatch ? parseInt(yearMatch[1]) : new Date().getFullYear() - 1911; // 預設為當前民國年
