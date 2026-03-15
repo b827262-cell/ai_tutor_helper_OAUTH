@@ -101,6 +101,8 @@ export default function ExamQuestions() {
 
   // 申論題警告對話框
   const [isEssayWarningOpen, setIsEssayWarningOpen] = useState(false);
+  // 匹入對話框：是否顯示申論題項目
+  const [showEssayItems, setShowEssayItems] = useState(false);
   const [essayWarningMessage, setEssayWarningMessage] = useState("");
   const [pendingExtractPdfId, setPendingExtractPdfId] = useState<number | null>(null);
 
@@ -2129,12 +2131,21 @@ export default function ExamQuestions() {
           {/* 全選/取消 + 筆數 */}
           <div style={{display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px'}}>
             <span style={{fontSize: '13px', color: 'var(--muted-foreground)'}}>
-              共 {aiSources.length} 筆可匯入，已選 <strong style={{color: 'var(--foreground)'}}>{selectedImportIds.size}</strong> 筆
+              共 {aiSources.filter((s: any) => showEssayItems || s.multipleChoiceCount > 0 || s.extractedQuestionsCount === 0).length} 筆可匹入，已選 <strong style={{color: 'var(--foreground)'}}>{selectedImportIds.size}</strong> 筆
             </span>
             <div style={{display: 'flex', alignItems: 'center', gap: '12px', fontSize: '13px'}}>
+              <label style={{display: 'flex', alignItems: 'center', gap: '4px', cursor: 'pointer', color: 'var(--muted-foreground)', userSelect: 'none'}}>
+                <input
+                  type="checkbox"
+                  checked={showEssayItems}
+                  onChange={e => setShowEssayItems(e.target.checked)}
+                  style={{width: '13px', height: '13px', cursor: 'pointer'}}
+                />
+                <span style={{fontSize: '12px'}}>顯示申論題</span>
+              </label>
               <button
                 style={{color: 'var(--primary)', textDecoration: 'underline', background: 'none', border: 'none', cursor: 'pointer', padding: 0}}
-                onClick={() => setSelectedImportIds(new Set(aiSources.map((s: any) => s.id)))}
+                onClick={() => setSelectedImportIds(new Set(aiSources.filter((s: any) => showEssayItems || s.multipleChoiceCount > 0 || s.extractedQuestionsCount === 0).map((s: any) => s.id)))}
               >全選</button>
               <button
                 style={{color: 'var(--muted-foreground)', textDecoration: 'underline', background: 'none', border: 'none', cursor: 'pointer', padding: 0}}
@@ -2170,7 +2181,9 @@ export default function ExamQuestions() {
                 <p style={{fontSize: '12px', marginTop: '4px'}}>{alreadyImportedCount > 0 ? '如需重新匯入，請先刪除考題管理中的對應項目' : '請先在智能題庫管理頁完成文字提取'}</p>
               </div>
             ) : (
-              aiSources.map((source: any) => (
+              aiSources
+                .filter((source: any) => showEssayItems || source.multipleChoiceCount > 0 || source.extractedQuestionsCount === 0)
+                .map((source: any) => (
                 <div
                   key={source.id}
                   style={{
