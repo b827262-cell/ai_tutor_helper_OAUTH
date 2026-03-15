@@ -54,6 +54,32 @@ export default function PdfViewerWithCrop({
   const setScale = onScaleChange || setInternalScale;
   const containerRef = useRef<HTMLDivElement>(null);
 
+  // 鍵盤快速鍵：左右鍵翻頁，+/- 鍵縮放
+  useEffect(() => {
+    function handleKeyDown(e: KeyboardEvent) {
+      // 若焦點在輸入框/textarea/contenteditable 內，不攔截
+      const tag = (e.target as HTMLElement)?.tagName?.toLowerCase();
+      const isEditable = tag === 'input' || tag === 'textarea' || (e.target as HTMLElement)?.isContentEditable;
+      if (isEditable) return;
+
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        setPageNumber((prev) => Math.max(prev - 1, 1));
+      } else if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+        e.preventDefault();
+        setPageNumber((prev) => Math.min(prev + 1, numPages));
+      } else if (e.key === '+' || e.key === '=') {
+        e.preventDefault();
+        setScale((prev) => Math.min(prev + 0.1, 3.0));
+      } else if (e.key === '-') {
+        e.preventDefault();
+        setScale((prev) => Math.max(prev - 0.1, 0.5));
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [numPages, setPageNumber, setScale]);
+
   // 使用 useMemo 穩定 file prop 的引用
   const fileConfig = useMemo(() => ({
     url: url,
