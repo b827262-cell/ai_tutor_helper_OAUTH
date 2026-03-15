@@ -3804,11 +3804,15 @@ ${isAdmin ? '4. 管理員可詢問任何話題，不受學習相關限制。' : 
         // === 申論題偵測邏輯 ===
         // 偵測 PDF 內容的題型比例，若主要為申論題則回傳警告
         if (!input.forceExtract) {
-          const multipleChoiceMatches = (textContent.match(/[（(][A-D][）)]|^[A-D]\./gm) || []).length;
+          // 優先偵測選擇題關鍵字（若有則直接跳過申論題警告）
+          const hasMultipleChoiceKeywords = /單選題|複選題|選擇題|所列的四個選項|請選出.*正確|請選出.*適當|下列.*何者正確|下列.*何者錯誤|下列.*何者適當|下列.*何者不/.test(textContent);
+          // 偵測選擇題選項格式（支援多種格式）
+          const multipleChoiceMatches = (textContent.match(/[（(（][A-Da-dＡ-Ｄ][）)）]|^[A-Da-d]\.|^[A-Da-d]\s|[Ａ-Ｄ]\.|\([A-D]\)/gm) || []).length;
           const essayMatches = (textContent.match(/[（(][一二三四五六七八九十][）)]|^[一二三四五六七八九十][、]/gm) || []).length;
-          const hasEssayKeywords = /試申述|試說明|試分析|試論述|請說明|請分析|請論述|請申述|（一）|（二）|（三）/.test(textContent);
-          const isEssayDominated = multipleChoiceMatches < 4 && (essayMatches >= 2 || hasEssayKeywords);
-          console.log(`[extractQuestions] 題型偵測: 選擇題選項數=${multipleChoiceMatches}, 申論題標記數=${essayMatches}, 申論關鍵字=${hasEssayKeywords}, 判定為申論題=${isEssayDominated}`);
+          const hasEssayKeywords = /試申述|試說明|試分析|試論述|請說明|請分析|請論述|請申述/.test(textContent);
+          // 若有選擇題關鍵字，或選項數量足夠，則不顯示警告
+          const isEssayDominated = !hasMultipleChoiceKeywords && multipleChoiceMatches < 4 && (essayMatches >= 2 || hasEssayKeywords);
+          console.log(`[extractQuestions] 題型偵測: 選擇題關鍵字=${hasMultipleChoiceKeywords}, 選擇題選項數=${multipleChoiceMatches}, 申論題標記數=${essayMatches}, 申論關鍵字=${hasEssayKeywords}, 判定為申論題=${isEssayDominated}`);
           if (isEssayDominated) {
             return {
               warning: 'essay_dominated',
