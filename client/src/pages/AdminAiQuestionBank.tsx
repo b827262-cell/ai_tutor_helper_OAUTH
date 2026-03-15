@@ -2894,15 +2894,35 @@ function ExamsTab({ highlightId, refetchTrigger }: { highlightId?: number | null
     page,
     pageSize: PAGE_SIZE,
   }, {
-    refetchInterval: (data) => {
-      const hasGenerating = (data as any)?.items?.some?.((e: any) => e.status === 'generating');
-      return hasGenerating ? 4000 : false;
+    refetchInterval: (query) => {
+      // tRPC v11: query.state.data 包含實際資料
+      const items = (query.state.data as any)?.items;
+      const hasGenerating = Array.isArray(items) && items.some((e: any) => e.status === 'generating');
+      return hasGenerating ? 3000 : false;
     },
   });
   const exams: any[] = (adminData as any)?.items ?? [];
   const total: number = (adminData as any)?.total ?? 0;
   const totalPages = Math.ceil(total / PAGE_SIZE);
   const hasGenerating = exams.some((e: any) => e.status === 'generating');
+
+  // 偵測題庫狀態變化：從 generating 變成 ready 時顯示完成通知
+  const prevExamsRef = useRef<any[]>([]);
+  useEffect(() => {
+    const prev = prevExamsRef.current;
+    if (prev.length > 0) {
+      exams.forEach((exam: any) => {
+        const prevExam = prev.find((p: any) => p.id === exam.id);
+        if (prevExam?.status === 'generating' && exam.status === 'ready') {
+          toast.success(`✅ 「${exam.title}」出題完成！共 ${exam.questionCount} 題`);
+        }
+        if (prevExam?.status === 'generating' && exam.status === 'error') {
+          toast.error(`⚠️ 「${exam.title}」出題失敗，請重新嘗試`);
+        }
+      });
+    }
+    prevExamsRef.current = exams;
+  }, [exams]);
 
   // refetchTrigger 改變時，強制重新載入題庫列表
   useEffect(() => {
