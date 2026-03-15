@@ -89,6 +89,24 @@ async function invokeLLMFast(params: {
   throw lastError ?? new Error('LLM invoke failed after retries');
 }
 
+// ==================== 全域停止解析旗標 ====================
+let globalStopParsingFlag = false;
+let globalStopParsingAt: number | null = null;
+
+export function isParsingStopRequested(): boolean {
+  return globalStopParsingFlag;
+}
+function requestStopParsing(): void {
+  globalStopParsingFlag = true;
+  globalStopParsingAt = Date.now();
+  console.warn('[StopParsing] 全域停止旗標已設為 true，所有新的 LLM 解析呼叫將被中止');
+}
+function clearStopParsingFlag(): void {
+  globalStopParsingFlag = false;
+  globalStopParsingAt = null;
+  console.log('[StopParsing] 全域停止旗標已清除');
+}
+
 // ==================== 素材管理（管理員） ====================
 // In-memory 匯入進度追蹤 Map
 const importProgressMap = new Map<string, { current: number; total: number; done: boolean }>();
@@ -1157,6 +1175,36 @@ export const aiSourcesRouter = router({
           isNotNull(aiQuestionSources.fileUrl)
         ));
       return { count: rows.length };
+    }),
+
+  // 一鍵停止所有解析
+  stopAllParsing: adminProcedure
+    .mutation(async () => {
+      requestStopParsing();
+      // 將所有 processing 狀態的素材標記為 error（說明已手動停止）
+      const db = await getDb();
+      let stoppedCount = 0;
+      if (db) {
+        const [result] = await db.execute(
+          sql`UPDATE ai_question_sources SET status='error', error_message='已手動停止解析' WHERE status='processing'`
+        ) as any;
+        stoppedCount = result?.affectedRows ?? 0;
+      }
+      return { success: true, stoppedCount };
+    }),
+
+  // 查詢停止旗標狀態
+  getStopParsingStatus: adminProcedure
+    .query(() => ({
+      isStopped: globalStopParsingFlag,
+      stoppedAt: globalStopParsingAt,
+    })),
+
+  // 清除停止旗標（允許重新開始解析）
+  clearStopParsing: adminProcedure
+    .mutation(() => {
+      clearStopParsingFlag();
+      return { success: true };
     }),
 });
 
@@ -2602,6 +2650,11 @@ async function extractPdfWithPdftotext(fileUrl: string): Promise<string> {
 }
 
 async function processSourceAsync(sourceId: number, fileUrl: string, fileType: string) {
+  // 檢查全域停止旗標
+  if (globalStopParsingFlag) {
+    console.log(`[processSourceAsync] 素材 ${sourceId} 被停止旗標中斷，跳過`);
+    return;
+  }
   const db = await getDb();
   if (!db) return;
   try {
@@ -2613,8 +2666,13 @@ async function processSourceAsync(sourceId: number, fileUrl: string, fileType: s
         extractedText = await extractPdfWithPdftotext(fileUrl);
         console.log(`[processSourceAsync] 素材 ${sourceId} pdftotext 解析完成，字數: ${extractedText.length}`);
       } catch (pdfErr: any) {
-        // pdftotext 失敗（如掃描型 PDF），改用 LLM file_url 作為備援
+        // pdftotext 失敗（如揃描型 PDF），改用 LLM file_url 作為備援
         console.warn(`[processSourceAsync] 素材 ${sourceId} pdftotext 失敗，改用 LLM 解析:`, pdfErr.message);
+        // 再次檢查旗標（pdftotext 已耗時，防止在等待期間已停止）
+        if (globalStopParsingFlag) {
+          console.log(`[processSourceAsync] 素材 ${sourceId} 在 pdftotext 失敗後被停止旗標中斷`);
+          return;
+        }
         const response = await invokeLLMWithRetry({
           messages: [
             {
@@ -3083,6 +3141,13 @@ ${combinedText}${existingQuestionsText}
     }
   ]
 }`;
+    }
+    // 出題前檢查停止旗標
+    if (globalStopParsingFlag) {
+      console.log(`[generateQuestionsAsync] 題庫 ${examId} 被停止旗標中斷，跳過出題`);
+      await db.update(aiGeneratedExams).set({ status: 'error' as any })
+        .where(eq(aiGeneratedExams.id, examId));
+      return;
     }
     const response = await invokeLLMFast({
       messages: [

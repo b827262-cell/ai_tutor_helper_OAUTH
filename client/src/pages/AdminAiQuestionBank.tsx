@@ -523,6 +523,27 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
     },
     onError: (e) => toast.error(e.message),
   });
+  // 一鍵停止解析
+  const stopAllParsingMutation = trpc.aiSources.stopAllParsing.useMutation({
+    onSuccess: (res) => {
+      toast.success(`已停止所有解析！共中斷 ${res.stoppedCount} 筆素材的解析任務`);
+      utils.aiSources.list.invalidate();
+      utils.aiSources.getPendingCount.invalidate();
+      utils.aiSources.getStopParsingStatus.invalidate();
+    },
+    onError: (e) => toast.error('停止失敗：' + e.message),
+  });
+  const clearStopParsingMutation = trpc.aiSources.clearStopParsing.useMutation({
+    onSuccess: () => {
+      toast.success('停止旗標已清除，可以重新開始解析');
+      utils.aiSources.getStopParsingStatus.invalidate();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  const { data: stopParsingStatus } = trpc.aiSources.getStopParsingStatus.useQuery(undefined, {
+    refetchInterval: 10000,
+  });
+  const isParsingStopActive = stopParsingStatus?.isStopped ?? false;
   // 取得 processing 素材數量
   const { data: pendingCountData, refetch: refetchPendingCount } = trpc.aiSources.getPendingCount.useQuery(undefined, {
     refetchInterval: 15000, // 每 15 秒刷新
@@ -989,9 +1010,37 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
         </div>
       )}
 
-      {/* 批次重新解析未解析素材 + 批次解析未處理素材 */}
+      {/* 批次重新解析未解析素材 + 批次解析未處理素材 + 一鍵停止解析 */}
       {!isLoading && sources.length > 0 && (
-        <div className="flex justify-end gap-2">
+        <div className="flex justify-end gap-2 flex-wrap">
+          {/* 一鍵停止解析按鈕 */}
+          {isParsingStopActive ? (
+            <Button
+              variant="outline"
+              size="sm"
+              className="text-xs gap-1 border-green-500 text-green-600 hover:bg-green-50"
+              onClick={() => clearStopParsingMutation.mutate()}
+              disabled={clearStopParsingMutation.isPending}
+            >
+              {clearStopParsingMutation.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle className="w-3.5 h-3.5" />}
+              解除停止狀態（重新開啟解析）
+            </Button>
+          ) : (
+            <Button
+              variant="outline"
+              size="sm"
+              className="text-xs gap-1 border-red-500 text-red-600 hover:bg-red-50"
+              onClick={() => {
+                if (confirm('確定要停止所有進行中的 AI 解析任務？\n這將中斷所有 processing 狀態的素材解析。')) {
+                  stopAllParsingMutation.mutate();
+                }
+              }}
+              disabled={stopAllParsingMutation.isPending}
+            >
+              {stopAllParsingMutation.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <X className="w-3.5 h-3.5" />}
+              一鍵停止解析
+            </Button>
+          )}
           <Button
             variant="outline"
             size="sm"
@@ -1003,6 +1052,10 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
             onClick={() => {
               if (pendingCount === 0) {
                 toast.info('目前沒有待解析的素材');
+                return;
+              }
+              if (isParsingStopActive) {
+                toast.warning('停止旗標目前為啟動狀態，請先點「解除停止狀態」再解析');
                 return;
               }
               if (confirm(`將解析 ${pendingCount} 筆 processing 狀態的素材，確定？`)) {
