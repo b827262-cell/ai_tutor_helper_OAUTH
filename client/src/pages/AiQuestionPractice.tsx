@@ -487,6 +487,17 @@ function EssayExamList({
   onBack: () => void;
 }) {
   const [categoryFilter, setCategoryFilter] = useState('');
+  const [importingId, setImportingId] = useState<number | null>(null);
+  const importEssayMutation = trpc.aiStudent.importEssayToManagement.useMutation({
+    onSuccess: (data) => {
+      toast.success(data.message || `成功匯入 ${data.importedCount} 題申論題到申論題管理`);
+      setImportingId(null);
+    },
+    onError: (err) => {
+      toast.error(err.message || '匯入失敗，請稍後再試');
+      setImportingId(null);
+    },
+  });
   const { data: exams = [], isLoading } = trpc.aiStudent.listPublished.useQuery(
     categoryFilter ? { category: categoryFilter } : undefined
   );
@@ -577,15 +588,34 @@ function EssayExamList({
                     <Badge variant="outline" className="text-xs bg-purple-50 text-purple-700 border-purple-200">綜合</Badge>
                   )}
                 </div>
-                {exam.practiceCount > 0 ? (
-                  <Button className="w-full bg-orange-500 hover:bg-orange-600 text-white" size="sm" onClick={() => onSelect(exam)}>
-                    <PlayCircle className="w-3.5 h-3.5 mr-1" />重新作題
+                <div className="flex flex-col gap-2">
+                  {exam.practiceCount > 0 ? (
+                    <Button className="w-full bg-orange-500 hover:bg-orange-600 text-white" size="sm" onClick={() => onSelect(exam)}>
+                      <PlayCircle className="w-3.5 h-3.5 mr-1" />重新作題
+                    </Button>
+                  ) : (
+                    <Button className="w-full bg-orange-500 hover:bg-orange-600 text-white" size="sm" onClick={() => onSelect(exam)}>
+                      <PlayCircle className="w-3.5 h-3.5 mr-1" />開始練習
+                    </Button>
+                  )}
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="w-full border-orange-300 text-orange-700 hover:bg-orange-50"
+                    disabled={importingId === exam.id}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setImportingId(exam.id);
+                      importEssayMutation.mutate({ examId: exam.id });
+                    }}
+                  >
+                    {importingId === exam.id ? (
+                      <><Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" />匯入中...</>
+                    ) : (
+                      <><FileText className="w-3.5 h-3.5 mr-1" />匯入申論題到申論題管理</>
+                    )}
                   </Button>
-                ) : (
-                  <Button className="w-full bg-orange-500 hover:bg-orange-600 text-white" size="sm" onClick={() => onSelect(exam)}>
-                    <PlayCircle className="w-3.5 h-3.5 mr-1" />開始練習
-                  </Button>
-                )}
+                </div>
               </CardContent>
             </Card>
           ))}

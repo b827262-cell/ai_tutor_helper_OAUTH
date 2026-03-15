@@ -2396,6 +2396,65 @@ ${question.explanation ? `出題註解：${question.explanation}` : ''}
       });
       return { attempts: essayAttempts, total: essayAttempts.length };
     }),
+
+  // 從智能題庫將申論題匯入到申論題管理
+  importEssayToManagement: adminProcedure
+    .input(z.object({
+      examId: z.number(), // 智能題庫 ID
+    }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: '資料庫連接失敗' });
+
+      // 取得題庫資訊
+      const [exam] = await db.select().from(aiGeneratedExams).where(eq(aiGeneratedExams.id, input.examId)).limit(1);
+      if (!exam) throw new TRPCError({ code: 'NOT_FOUND', message: '找不到題庫' });
+
+      // 取得該題庫中所有申論題（questionType='essay'）
+      const essayQuestions = await db.select()
+        .from(aiGeneratedQuestions)
+        .where(and(
+          eq(aiGeneratedQuestions.examId, input.examId),
+          eq(aiGeneratedQuestions.questionType, 'essay'),
+        ))
+        .orderBy(asc(aiGeneratedQuestions.sortOrder));
+
+      if (essayQuestions.length === 0) {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: '該題庫中沒有申論題' });
+      }
+
+      // 將申論題存入 qaCache（申論題管理頁面的資料來源）
+      let importedCount = 0;
+      let skippedCount = 0;
+
+      for (const q of essayQuestions) {
+        const questionText = q.question?.trim();
+        const answerText = (q.explanation?.trim() || q.correctAnswer?.trim() || '');
+
+        if (!questionText) { skippedCount++; continue; }
+
+        try {
+          await saveToCache({
+            question: questionText,
+            answer: answerText || '（尚未提供解答）',
+            category: 'exam',
+            source: 'featured',
+            subject: exam.category || undefined,
+            year: undefined,
+          });
+          importedCount++;
+        } catch (e) {
+          skippedCount++;
+        }
+      }
+
+      return {
+        success: true,
+        importedCount,
+        skippedCount,
+        message: `成功匯入 ${importedCount} 題申論題到申論題管理`,
+      };
+    }),
 });
 
 // ==================== 輔助函數 ====================
