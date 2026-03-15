@@ -23,6 +23,7 @@ import { ENV } from "../_core/env";
 import { storagePut } from "../storage";
 import { uploadPdfHandler } from "../knowledge-base-upload";
 import { saveToCache } from "../qaCacheService";
+import { extractQuestionsAsync } from "./realExamRouter";
 import https from "https";
 import http from "http";
 import { execFile } from "child_process";
@@ -891,7 +892,11 @@ export const aiSourcesRouter = router({
     }),
   // 批次解析未處理素材（status=processing 的同步素材）——循序執行
   batchProcessPending: adminProcedure
-    .input(z.object({ jobId: z.string().optional() }).optional())
+    .input(z.object({
+      jobId: z.string().optional(),
+      limit: z.number().min(1).max(500).optional().default(100),
+      autoExtract: z.boolean().optional().default(false),
+    }).optional())
     .mutation(async ({ input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
@@ -900,6 +905,8 @@ export const aiSourcesRouter = router({
         clearStopParsingFlag();
         console.log('[batchProcessPending] 自動清除停止旗標，重新開始解析');
       }
+      const batchLimit = input?.limit ?? 100;
+      const autoExtract = input?.autoExtract ?? false;
       // 同時查詢 processing 和 error 狀態的素材（包含「已手動停止解析」的）
       const sources = await db.select()
         .from(aiQuestionSources)
@@ -908,7 +915,7 @@ export const aiSourcesRouter = router({
           isNotNull(aiQuestionSources.fileUrl)
         ))
         .orderBy(aiQuestionSources.createdAt)
-        .limit(100);
+        .limit(batchLimit);
       // 先將所有 error 素材改回 processing，讓前端狀態顯示正確
       const errorIds = sources.filter(s => s.status === 'error').map(s => s.id);
       if (errorIds.length > 0) {
@@ -919,9 +926,10 @@ export const aiSourcesRouter = router({
       const total = sources.length;
       if (total === 0) return { success: true, started: 0, jobId: '' };
       const jobId = input?.jobId || `batch-parse-${Date.now()}`;
-      batchParseProgressMap.set(jobId, { current: 0, total, done: false, currentTitle: '' });
+      batchParseProgressMap.set(jobId, { current: 0, total, done: false, currentTitle: '', autoExtracting: false });
       // 背景循序執行（不附加 await，立即回傳 jobId 給前端）
       ;(async () => {
+        const TIMEOUT_MS = 3 * 60 * 1000; // 每筆逾時 3 分鐘
         for (let i = 0; i < sources.length; i++) {
           const source = sources[i];
           // 檢查停止旗標
@@ -929,16 +937,69 @@ export const aiSourcesRouter = router({
             console.log(`[batchProcessPending] 停止旗標中斷，已處理 ${i}/${total}`);
             break;
           }
-          batchParseProgressMap.set(jobId, { current: i, total, done: false, currentTitle: source.title });
+          batchParseProgressMap.set(jobId, { current: i, total, done: false, currentTitle: source.title, autoExtracting: false });
           try {
-            await processSourceAsync(source.id, source.fileUrl!, source.fileType);
-          } catch (err) {
-            console.error(`[batchProcessPending] 素材 ${source.id} 解析失敗:`, err);
+            // 逾時保護：超過 3 分鐘自動跳過並標記 error
+            const timeoutPromise = new Promise<never>((_, reject) =>
+              setTimeout(() => reject(new Error(`解析逾時（超過 3 分鐘），已自動跳過`)), TIMEOUT_MS)
+            );
+            await Promise.race([processSourceAsync(source.id, source.fileUrl!, source.fileType), timeoutPromise]);
+          } catch (err: any) {
+            console.error(`[batchProcessPending] 素材 ${source.id} 解析失敗或逾時:`, err.message);
+            // 確保逾時的素材被標記為 error
+            try {
+              const dbInner = await getDb();
+              if (dbInner) {
+                await dbInner.update(aiQuestionSources)
+                  .set({ status: 'error', errorMessage: err.message || '解析失敗' })
+                  .where(and(eq(aiQuestionSources.id, source.id), eq(aiQuestionSources.status, 'processing')));
+              }
+            } catch {}
           }
           // 每筆間隔 500ms 避免連續請求
           if (i < sources.length - 1) await new Promise(r => setTimeout(r, 500));
         }
-        batchParseProgressMap.set(jobId, { current: total, total, done: true, currentTitle: '' });
+        // 解析全部完成後，若 autoExtract=true 則自動推送拆解
+        if (autoExtract && !globalStopParsingFlag) {
+          batchParseProgressMap.set(jobId, { current: total, total, done: false, currentTitle: '自動推送拆解中...', autoExtracting: true });
+          try {
+            const dbFinal = await getDb();
+            if (dbFinal) {
+              // 取得所有已解析完成且尚未提取的 goldensun_sync 素材
+              const extractedRows = await dbFinal.selectDistinct({ sourceId: realExamQuestions.sourceId }).from(realExamQuestions);
+              const extractedIds = extractedRows.map(r => r.sourceId);
+              const readyConditions: any[] = [
+                eq(aiQuestionSources.sourceOrigin, 'goldensun_sync'),
+                eq(aiQuestionSources.status, 'ready'),
+              ];
+              if (extractedIds.length > 0) readyConditions.push(notInArray(aiQuestionSources.id, extractedIds));
+              const readySources = await dbFinal.select({ id: aiQuestionSources.id })
+                .from(aiQuestionSources)
+                .where(and(...readyConditions))
+                .limit(500);
+              if (readySources.length > 0) {
+                const readyIds = readySources.map(s => s.id);
+                console.log(`[batchProcessPending] 自動推送拆解 ${readyIds.length} 筆素材`);
+                // 分批每次最多 50 筆
+                for (let j = 0; j < readyIds.length; j += 50) {
+                  const batch = readyIds.slice(j, j + 50);
+                  try {
+                    const batchSources = await dbFinal.select().from(aiQuestionSources)
+                      .where(and(inArray(aiQuestionSources.id, batch), eq(aiQuestionSources.status, 'ready')));
+                    for (const src of batchSources) {
+                      extractQuestionsAsync(src.id, src).catch(console.error);
+                    }
+                  } catch (extractErr) {
+                    console.error('[batchProcessPending] 自動推送拆解失敗:', extractErr);
+                  }
+                }
+              }
+            }
+          } catch (autoErr) {
+            console.error('[batchProcessPending] 自動推送拆解流程失敗:', autoErr);
+          }
+        }
+        batchParseProgressMap.set(jobId, { current: total, total, done: true, currentTitle: '', autoExtracting: false });
         setTimeout(() => batchParseProgressMap.delete(jobId), 5 * 60 * 1000);
       })().catch(console.error);
       return { success: true, started: total, jobId };

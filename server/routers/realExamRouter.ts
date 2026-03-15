@@ -689,7 +689,7 @@ function shuffleArray<T>(arr: T[]): T[] {
 }
 
 // 背景執行：AI 提取考古題題目（自動判斷題型）
-async function extractQuestionsAsync(sourceId: number, source: any) {
+export async function extractQuestionsAsync(sourceId: number, source: any) {
   const db = await getDb();
   if (!db) return;
   try {
