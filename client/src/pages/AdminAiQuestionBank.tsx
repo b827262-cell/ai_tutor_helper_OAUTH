@@ -21,7 +21,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Switch } from "@/components/ui/switch";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
-  Upload, Link, FileText, Trash2, RefreshCw, Plus, BookOpen,
+  Upload, Link, FileText, Trash2, RefreshCw, RotateCcw, Plus, BookOpen,
   Eye, EyeOff, Edit, Check, X, ChevronDown, ChevronUp, Loader2,
   Brain, Settings, AlertCircle, CheckCircle, CheckCircle2, Clock, Search, Filter,
   CheckSquare, Square, Archive, Globe, Lock, Download, FileSpreadsheet,
@@ -3269,6 +3269,22 @@ function ExamsTab({ highlightId, refetchTrigger }: { highlightId?: number | null
     onError: (e) => toast.error(e.message),
   });
 
+  // 批次重新出題（循序執行失敗題庫）
+  const [batchRetryOpen, setBatchRetryOpen] = useState(false);
+  const [batchRetryProgress, setBatchRetryProgress] = useState<{ current: number; total: number; currentTitle: string; results: Array<{ id: number; title: string; status: string; questionCount: number }> } | null>(null);
+  const [batchRetryRunning, setBatchRetryRunning] = useState(false);
+  const batchRetryMutation = trpc.aiExams.batchRetryFailedExams.useMutation({
+    onSuccess: (data) => {
+      setBatchRetryRunning(false);
+      toast.success(`批次重新出題完成！成功 ${data.success} 個，失敗 ${data.failed} 個`);
+      utils.aiExams.adminList.invalidate();
+    },
+    onError: (e) => {
+      setBatchRetryRunning(false);
+      toast.error(e.message);
+    },
+  });
+
   const regenerateMutation = trpc.aiExams.regenerate.useMutation({
     onSuccess: () => {
       toast.success('已重新出題，請稍候...');
@@ -3464,6 +3480,25 @@ function ExamsTab({ highlightId, refetchTrigger }: { highlightId?: number | null
             >
               <Archive className="w-3 h-3 mr-1" />批次封存
             </Button>
+            {statusFilter === 'error' && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="border-orange-400 text-orange-700 hover:bg-orange-50"
+                onClick={() => {
+                  setBatchRetryRunning(true);
+                  batchRetryMutation.mutate({ examIds: Array.from(selectedIds) });
+                }}
+                disabled={batchRetryMutation.isPending || batchRetryRunning}
+              >
+                {batchRetryMutation.isPending || batchRetryRunning ? (
+                  <Loader2 className="w-3 h-3 mr-1 animate-spin" />
+                ) : (
+                  <RotateCcw className="w-3 h-3 mr-1" />
+                )}
+                批次重新出題
+              </Button>
+            )}
             <Button
               variant="destructive"
               size="sm"
@@ -3566,6 +3601,21 @@ function ExamsTab({ highlightId, refetchTrigger }: { highlightId?: number | null
                             }}
                           />
                         </div>
+                      </div>
+                    ) : exam.status === 'error' ? (
+                      <div className="mt-1 space-y-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          {exam.category && <Badge variant="secondary" className="text-xs">{exam.category}</Badge>}
+                          <span className="text-xs text-muted-foreground">{exam.questionCount} 題 · {difficultyLabel(exam.difficulty)}</span>
+                        </div>
+                        {exam.generationPrompt && (
+                          <div className="flex items-start gap-1 mt-1">
+                            <AlertCircle className="w-3 h-3 text-destructive flex-shrink-0 mt-0.5" />
+                            <span className="text-xs text-destructive line-clamp-2" title={exam.generationPrompt}>
+                              {exam.generationPrompt}
+                            </span>
+                          </div>
+                        )}
                       </div>
                     ) : (
                       <div className="flex items-center gap-2 mt-1 flex-wrap">

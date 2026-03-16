@@ -661,3 +661,9 @@
 ## 題庫管理加入「出題失敗」篩選（2026-03-16）
 - [x] 後端：adminList status 枚舉加入 error
 - [x] 前端：題庫管理狀態篩選器加入「出題失敗」選項（排在最前面方便快速找到）
+
+## 題庫出題失敗三功能（2026-03-16）
+- [x] 後端：新增 batchRetryFailedExams API（循序執行，清除舊題目後重新出題）
+- [x] 後端：generateQuestionsAsync 加入自動重試一次機制（isRetry 參數防無限遞迴，失敗原因存入 generationPrompt）
+- [x] 前端：失敗題庫卡片顯示失敗原因（generationPrompt 欄位，紅色小字帶 AlertCircle icon）
+- [x] 前端：篩選「出題失敗」後批次勾選可顯示「批次重新出題」按鈕（橘色邊框，循序執行）

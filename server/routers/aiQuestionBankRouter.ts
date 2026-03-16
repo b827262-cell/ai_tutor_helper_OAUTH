@@ -893,6 +893,81 @@ export const aiSourcesRouter = router({
       };
     }),
 
+  // 批次重新出題（針對失敗的題庫，循序執行）
+  batchRetryFailedExams: adminProcedure
+    .input(z.object({
+      examIds: z.array(z.number()).min(1).max(200),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      // 取得指定題庫（只處理 error 狀態的）
+      const exams = await db.select().from(aiGeneratedExams)
+        .where(and(
+          inArray(aiGeneratedExams.id, input.examIds),
+          eq(aiGeneratedExams.status, 'error' as any)
+        ));
+      if (exams.length === 0) throw new TRPCError({ code: 'BAD_REQUEST', message: '沒有失敗的題庫可以重試' });
+      let success = 0;
+      let failed = 0;
+      const results: Array<{ id: number; title: string; status: string; questionCount: number }> = [];
+      for (const exam of exams) {
+        try {
+          // 清除舊題目
+          await db.delete(aiGeneratedQuestions).where(eq(aiGeneratedQuestions.examId, exam.id));
+          // 重設狀態為 generating
+          await db.update(aiGeneratedExams).set({
+            status: 'generating' as any,
+            generationPrompt: null,
+            questionCount: 0,
+          }).where(eq(aiGeneratedExams.id, exam.id));
+          // 取得素材 ID（從 sourceIds 欄位）
+          const sourceIds: number[] = exam.sourceIds || [];
+          if (sourceIds.length === 0) {
+            await db.update(aiGeneratedExams).set({
+              status: 'error' as any,
+              generationPrompt: '找不到關聯素材，無法重新出題',
+            }).where(eq(aiGeneratedExams.id, exam.id));
+            failed++;
+            results.push({ id: exam.id, title: exam.title, status: 'error', questionCount: 0 });
+            continue;
+          }
+          const hasMultipleChoice = (exam.questionTypes || ['multiple_choice']).includes('multiple_choice');
+          const hasEssay = (exam.questionTypes || []).includes('essay');
+          const mcCount = hasMultipleChoice ? (exam.totalQuestions || 20) : 0;
+          const essayCount = hasEssay ? Math.max(0, (exam.totalQuestions || 0) - mcCount) : 0;
+          // 同步等待出題完成
+          await generateQuestionsAsync(
+            exam.id,
+            sourceIds,
+            mcCount,
+            (exam.difficulty as any) || 'mixed',
+            essayCount
+          );
+          // 取得最終狀態
+          const [updated] = await db.select({
+            status: aiGeneratedExams.status,
+            questionCount: aiGeneratedExams.questionCount,
+          }).from(aiGeneratedExams).where(eq(aiGeneratedExams.id, exam.id)).limit(1);
+          if (updated?.status === 'ready') {
+            success++;
+          } else {
+            failed++;
+          }
+          results.push({ id: exam.id, title: exam.title, status: updated?.status || 'error', questionCount: updated?.questionCount || 0 });
+        } catch (err: any) {
+          failed++;
+          const errMsg = (err.message || '重新出題失敗').substring(0, 500);
+          await db.update(aiGeneratedExams).set({
+            status: 'error' as any,
+            generationPrompt: errMsg,
+          }).where(eq(aiGeneratedExams.id, exam.id));
+          results.push({ id: exam.id, title: exam.title, status: 'error', questionCount: 0 });
+        }
+      }
+      return { success, failed, total: exams.length, results };
+    }),
+
   // 測試出題（不儲存到資料庫，僅回傳預覽題目）
   testGenerate: adminProcedure
     .input(z.object({
@@ -3179,7 +3254,8 @@ async function generateQuestionsAsync(
   sourceIds: number[],
   questionCount: number,
   difficulty: string,
-  essayCount: number = 0
+  essayCount: number = 0,
+  isRetry: boolean = false
 ) {
   const db = await getDb();
   if (!db) return;
@@ -3511,13 +3587,43 @@ ${combinedText.substring(0, 8000)}
     console.log(`[generateQuestionsAsync] 題庫 ${examId} 成功生成 ${totalCount} 題`);
   } catch (error: any) {
     console.error(`[generateQuestionsAsync] 題庫 ${examId} 出題失敗:`, error);
-    const db2 = await getDb();
-    if (db2) {
-      const errMsg = (error.message || '出題失敗').substring(0, 500);
-      await db2.update(aiGeneratedExams).set({
-        status: 'error' as any,
-        generationPrompt: errMsg,
-      }).where(eq(aiGeneratedExams.id, examId));
+    // 如果已是重試一次，直接標記為失敗
+    if (isRetry) {
+      const db2 = await getDb();
+      if (db2) {
+        const errMsg = `出題失敗（已自動重試）: ${(error.message || '未知錯誤').substring(0, 450)}`;
+        await db2.update(aiGeneratedExams).set({
+          status: 'error' as any,
+          generationPrompt: errMsg,
+        }).where(eq(aiGeneratedExams.id, examId));
+      }
+      return;
+    }
+    // 自動重試一次（等待3秒後）
+    await new Promise(r => setTimeout(r, 3000));
+    try {
+      console.log(`[generateQuestionsAsync] 題庫 ${examId} 開始自動重試...`);
+      // 重設狀態為 generating
+      const db3 = await getDb();
+      if (db3) {
+        await db3.update(aiGeneratedExams).set({ status: 'generating' as any, generationPrompt: null })
+          .where(eq(aiGeneratedExams.id, examId));
+        // 清除可能部分生成的題目
+        await db3.delete(aiGeneratedQuestions).where(eq(aiGeneratedQuestions.examId, examId));
+      }
+      // 重新執行出題（isRetry=true 避免無限魔迴）
+      await generateQuestionsAsync(examId, sourceIds, questionCount, difficulty, essayCount, true);
+      console.log(`[generateQuestionsAsync] 題庫 ${examId} 自動重試成功`);
+    } catch (retryError: any) {
+      console.error(`[generateQuestionsAsync] 題庫 ${examId} 自動重試也失敗:`, retryError);
+      const db2 = await getDb();
+      if (db2) {
+        const errMsg = `出題失敗（已自動重試）: ${(retryError.message || error.message || '未知錯誤').substring(0, 450)}`;
+        await db2.update(aiGeneratedExams).set({
+          status: 'error' as any,
+          generationPrompt: errMsg,
+        }).where(eq(aiGeneratedExams.id, examId));
+      }
     }
   }
 }
