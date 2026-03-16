@@ -3271,19 +3271,41 @@ function ExamsTab({ highlightId, refetchTrigger }: { highlightId?: number | null
 
   // 批次重新出題（循序執行失敗題庫）
   const [batchRetryOpen, setBatchRetryOpen] = useState(false);
-  const [batchRetryProgress, setBatchRetryProgress] = useState<{ current: number; total: number; currentTitle: string; results: Array<{ id: number; title: string; status: string; questionCount: number }> } | null>(null);
+  const [batchRetryProgress, setBatchRetryProgress] = useState<{ current: number; total: number; currentTitle: string; successCount: number; failedCount: number; stopped: boolean } | null>(null);
   const [batchRetryRunning, setBatchRetryRunning] = useState(false);
-  const batchRetryMutation = trpc.aiExams.batchRetryFailedExams.useMutation({
-    onSuccess: (data) => {
-      setBatchRetryRunning(false);
-      toast.success(`批次重新出題完成！成功 ${data.success} 個，失敗 ${data.failed} 個`);
-      utils.aiExams.adminList.invalidate();
-    },
-    onError: (e) => {
-      setBatchRetryRunning(false);
-      toast.error(e.message);
-    },
-  });
+  const [batchRetryStopFlag, setBatchRetryStopFlag] = useState(false);
+  const batchRetryStopRef = useRef(false);
+  const retryExamSyncMutation = trpc.aiExams.retryExamSync.useMutation();
+
+  const handleBatchRetry = async (examIds: number[]) => {
+    if (examIds.length === 0) return;
+    batchRetryStopRef.current = false;
+    setBatchRetryStopFlag(false);
+    setBatchRetryRunning(true);
+    setBatchRetryOpen(true);
+    setBatchRetryProgress({ current: 0, total: examIds.length, currentTitle: '準備中...', successCount: 0, failedCount: 0, stopped: false });
+    let successCount = 0;
+    let failedCount = 0;
+    for (let i = 0; i < examIds.length; i++) {
+      if (batchRetryStopRef.current) {
+        setBatchRetryProgress(prev => prev ? { ...prev, stopped: true, current: i } : null);
+        break;
+      }
+      // 取得題庫名稱
+      const exam = exams.find(e => e.id === examIds[i]);
+      const title = exam?.title || `題庫 #${examIds[i]}`;
+      setBatchRetryProgress({ current: i + 1, total: examIds.length, currentTitle: title, successCount, failedCount, stopped: false });
+      try {
+        const result = await retryExamSyncMutation.mutateAsync({ examId: examIds[i] });
+        if (result.status === 'ready') successCount++; else failedCount++;
+      } catch {
+        failedCount++;
+      }
+    }
+    setBatchRetryRunning(false);
+    setBatchRetryProgress(prev => prev ? { ...prev, current: batchRetryStopRef.current ? prev.current : examIds.length, successCount, failedCount, stopped: batchRetryStopRef.current } : null);
+    utils.aiExams.adminList.invalidate();
+  };
 
   const regenerateMutation = trpc.aiExams.regenerate.useMutation({
     onSuccess: () => {
@@ -3485,13 +3507,10 @@ function ExamsTab({ highlightId, refetchTrigger }: { highlightId?: number | null
                 variant="outline"
                 size="sm"
                 className="border-orange-400 text-orange-700 hover:bg-orange-50"
-                onClick={() => {
-                  setBatchRetryRunning(true);
-                  batchRetryMutation.mutate({ examIds: Array.from(selectedIds) });
-                }}
-                disabled={batchRetryMutation.isPending || batchRetryRunning}
+                onClick={() => handleBatchRetry(Array.from(selectedIds))}
+                disabled={batchRetryRunning}
               >
-                {batchRetryMutation.isPending || batchRetryRunning ? (
+                {batchRetryRunning ? (
                   <Loader2 className="w-3 h-3 mr-1 animate-spin" />
                 ) : (
                   <RotateCcw className="w-3 h-3 mr-1" />
@@ -3876,6 +3895,80 @@ function ExamsTab({ highlightId, refetchTrigger }: { highlightId?: number | null
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {/* 批次重新出題進度 Dialog */}
+      <Dialog open={batchRetryOpen} onOpenChange={(open) => { if (!batchRetryRunning) setBatchRetryOpen(open); }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <RotateCcw className="w-4 h-4 text-orange-500" />
+              批次重新出題
+            </DialogTitle>
+          </DialogHeader>
+          {batchRetryProgress && (
+            <div className="space-y-4">
+              {/* 進度条 */}
+              <div>
+                <div className="flex justify-between text-sm text-muted-foreground mb-1">
+                  <span>進度 {batchRetryProgress.current} / {batchRetryProgress.total}</span>
+                  <span className="text-green-600">成功 {batchRetryProgress.successCount}</span>
+                </div>
+                <div className="w-full bg-muted rounded-full h-2">
+                  <div
+                    className="bg-orange-500 h-2 rounded-full transition-all duration-300"
+                    style={{ width: `${batchRetryProgress.total > 0 ? (batchRetryProgress.current / batchRetryProgress.total) * 100 : 0}%` }}
+                  />
+                </div>
+              </div>
+              {/* 目前處理中 */}
+              {batchRetryRunning && (
+                <div className="flex items-center gap-2 text-sm">
+                  <Loader2 className="w-4 h-4 animate-spin text-orange-500 shrink-0" />
+                  <span className="text-muted-foreground">正在重試：</span>
+                  <span className="font-medium truncate">{batchRetryProgress.currentTitle}</span>
+                </div>
+              )}
+              {/* 統計 */}
+              <div className="grid grid-cols-3 gap-2 text-center">
+                <div className="bg-muted rounded-lg p-2">
+                  <div className="text-lg font-bold">{batchRetryProgress.total}</div>
+                  <div className="text-xs text-muted-foreground">總計</div>
+                </div>
+                <div className="bg-green-50 rounded-lg p-2">
+                  <div className="text-lg font-bold text-green-600">{batchRetryProgress.successCount}</div>
+                  <div className="text-xs text-muted-foreground">成功</div>
+                </div>
+                <div className="bg-red-50 rounded-lg p-2">
+                  <div className="text-lg font-bold text-red-500">{batchRetryProgress.failedCount}</div>
+                  <div className="text-xs text-muted-foreground">失敗</div>
+                </div>
+              </div>
+              {/* 完成或停止狀態 */}
+              {!batchRetryRunning && (
+                <div className={`text-sm text-center font-medium ${batchRetryProgress.stopped ? 'text-orange-500' : 'text-green-600'}`}>
+                  {batchRetryProgress.stopped
+                    ? `已停止（共處理 ${batchRetryProgress.current} 個）`
+                    : `完成！成功 ${batchRetryProgress.successCount} 個，失敗 ${batchRetryProgress.failedCount} 個`
+                  }
+                </div>
+              )}
+            </div>
+          )}
+          <DialogFooter>
+            {batchRetryRunning ? (
+              <Button
+                variant="outline"
+                onClick={() => { batchRetryStopRef.current = true; setBatchRetryStopFlag(true); }}
+                disabled={batchRetryStopFlag}
+              >
+                {batchRetryStopFlag ? '停止中...' : '停止'}
+              </Button>
+            ) : (
+              <Button onClick={() => setBatchRetryOpen(false)}>關閉</Button>
+            )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* 編輯題庫 Dialog */}
       <Dialog open={editExam !== null} onOpenChange={() => setEditExam(null)}>

@@ -2001,6 +2001,52 @@ ${combinedText}
       }
       return { success, failed, total: exams.length, results };
     }),
+
+  // 單個題庫同步重試出題（清除舊題目 → 重設狀態 → 等待 AI 出題完成）
+  retryExamSync: adminProcedure
+    .input(z.object({ examId: z.number() }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      const [exam] = await db.select().from(aiGeneratedExams)
+        .where(eq(aiGeneratedExams.id, input.examId)).limit(1);
+      if (!exam) throw new TRPCError({ code: 'NOT_FOUND', message: '題庫不存在' });
+      // 清除舊題目
+      await db.delete(aiGeneratedQuestions).where(eq(aiGeneratedQuestions.examId, exam.id));
+      // 重設狀態
+      await db.update(aiGeneratedExams).set({
+        status: 'generating' as any,
+        generationPrompt: null,
+        questionCount: 0,
+      }).where(eq(aiGeneratedExams.id, exam.id));
+      const sourceIds: number[] = exam.sourceIds || [];
+      if (sourceIds.length === 0) {
+        await db.update(aiGeneratedExams).set({
+          status: 'error' as any,
+          generationPrompt: '找不到關聯素材，無法重新出題',
+        }).where(eq(aiGeneratedExams.id, exam.id));
+        return { id: exam.id, title: exam.title, status: 'error', questionCount: 0 };
+      }
+      const hasMultipleChoice = (exam.questionTypes || ['multiple_choice']).includes('multiple_choice');
+      const hasEssay = (exam.questionTypes || []).includes('essay');
+      const mcCount = hasMultipleChoice ? (exam.totalQuestions || 20) : 0;
+      const essayCount = hasEssay ? Math.max(0, (exam.totalQuestions || 0) - mcCount) : 0;
+      // 同步等待 AI 出題完成
+      await generateQuestionsAsync(
+        exam.id, sourceIds, mcCount,
+        (exam.difficulty as any) || 'mixed', essayCount
+      );
+      const [updated] = await db.select({
+        status: aiGeneratedExams.status,
+        questionCount: aiGeneratedExams.questionCount,
+      }).from(aiGeneratedExams).where(eq(aiGeneratedExams.id, exam.id)).limit(1);
+      return {
+        id: exam.id,
+        title: exam.title,
+        status: updated?.status || 'error',
+        questionCount: updated?.questionCount || 0,
+      };
+    }),
 });
 
 // ==================== 題目管理（管理員） ====================
