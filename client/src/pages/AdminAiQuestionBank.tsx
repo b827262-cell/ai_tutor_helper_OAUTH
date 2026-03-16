@@ -626,17 +626,53 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
     onError: (e) => toast.error(e.message),
   });
 
-  const batchQuickGenerateMutation = trpc.aiSources.batchQuickGenerate.useMutation({
-    onSuccess: (res) => {
-      toast.success(`已建立 ${res.created} 個題庫，AI 出題背景執行中...`);
-      setShowBatchQuickGen(false);
-      setSelectedSourceIds([]);
-      utils.aiExams.list.invalidate();
-      utils.aiExams.adminList.invalidate();
-      setTimeout(() => onNavigateToExams?.(), 800);
-    },
-    onError: (e) => toast.error(e.message),
-  });
+  // 批次出題循序執行狀態
+  const [batchQuickGenProgress, setBatchQuickGenProgress] = useState<{ current: number; total: number; currentTitle: string } | null>(null);
+  const batchQuickGenAbortRef = useRef(false);
+
+  const generateSingleExamSyncMutation = trpc.aiSources.generateSingleExamSync.useMutation();
+
+  const handleBatchQuickGen = async () => {
+    if (batchQuickGenForm.questionTypes.length === 0) { toast.error('請至少選擇一種題型'); return; }
+    const sourceIds = [...selectedSourceIds];
+    batchQuickGenAbortRef.current = false;
+    setBatchQuickGenProgress({ current: 0, total: sourceIds.length, currentTitle: '' });
+    let successCount = 0;
+    let failCount = 0;
+    for (let i = 0; i < sourceIds.length; i++) {
+      if (batchQuickGenAbortRef.current) break;
+      const sourceId = sourceIds[i];
+      // 找到素材標題（從已載入的 sources 列表）
+      const source = (sources as any[]).find((s: any) => s.id === sourceId);
+      const title = source?.title || `素材 ${sourceId}`;
+      setBatchQuickGenProgress({ current: i + 1, total: sourceIds.length, currentTitle: title });
+      try {
+        await generateSingleExamSyncMutation.mutateAsync({
+          sourceId,
+          questionCount: batchQuickGenForm.questionCount,
+          essayCount: batchQuickGenForm.essayCount,
+          difficulty: batchQuickGenForm.difficulty,
+          questionTypes: batchQuickGenForm.questionTypes,
+          pointCost: batchQuickGenForm.pointCost,
+        });
+        successCount++;
+      } catch (e: any) {
+        failCount++;
+        console.error(`[批次出題] 素材 ${sourceId} 失敗:`, e.message);
+      }
+    }
+    setBatchQuickGenProgress(null);
+    setShowBatchQuickGen(false);
+    setSelectedSourceIds([]);
+    utils.aiExams.list.invalidate();
+    utils.aiExams.adminList.invalidate();
+    if (failCount === 0) {
+      toast.success(`批次出題完成！已建立 ${successCount} 個題庫`);
+    } else {
+      toast.warning(`批次出題完成：成功 ${successCount} 個，失敗 ${failCount} 個`);
+    }
+    setTimeout(() => onNavigateToExams?.(), 800);
+  };
 
   const extractQuestionsMutation = trpc.realExamAdmin.extractQuestions.useMutation({
     onSuccess: (_, variables) => {
@@ -2283,25 +2319,38 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
               </div>
             </div>
           </div>
+          {/* 批次出題進度 */}
+          {batchQuickGenProgress && (
+            <div className="mt-3 space-y-2">
+              <div className="flex items-center justify-between text-sm">
+                <span className="text-muted-foreground">批次出題中... {batchQuickGenProgress.current}/{batchQuickGenProgress.total}</span>
+                <span className="text-xs text-muted-foreground truncate max-w-[200px]">{batchQuickGenProgress.currentTitle}</span>
+              </div>
+              <div className="w-full bg-muted rounded-full h-2">
+                <div
+                  className="bg-blue-500 h-2 rounded-full transition-all duration-500"
+                  style={{ width: `${Math.round((batchQuickGenProgress.current / batchQuickGenProgress.total) * 100)}%` }}
+                />
+              </div>
+              <p className="text-xs text-muted-foreground text-center">正在處理：{batchQuickGenProgress.currentTitle}</p>
+            </div>
+          )}
           <DialogFooter className="pt-2">
-            <Button variant="outline" onClick={() => setShowBatchQuickGen(false)}>取消</Button>
+            <Button variant="outline" onClick={() => {
+              if (batchQuickGenProgress) {
+                batchQuickGenAbortRef.current = true;
+                toast.info('停止中，等待當前項目完成...');
+              } else {
+                setShowBatchQuickGen(false);
+              }
+            }}>{batchQuickGenProgress ? '停止' : '取消'}</Button>
             <Button
-              onClick={() => {
-                if (batchQuickGenForm.questionTypes.length === 0) { toast.error('請至少選擇一種題型'); return; }
-                batchQuickGenerateMutation.mutate({
-                  sourceIds: selectedSourceIds,
-                  questionCount: batchQuickGenForm.questionCount,
-                  essayCount: batchQuickGenForm.essayCount,
-                  difficulty: batchQuickGenForm.difficulty,
-                  questionTypes: batchQuickGenForm.questionTypes,
-                  pointCost: batchQuickGenForm.pointCost,
-                });
-              }}
-              disabled={batchQuickGenerateMutation.isPending}
+              onClick={handleBatchQuickGen}
+              disabled={!!batchQuickGenProgress}
               className="gap-1"
             >
-              {batchQuickGenerateMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Brain className="w-4 h-4" />}
-              開始批次出題
+              {batchQuickGenProgress ? <Loader2 className="w-4 h-4 animate-spin" /> : <Brain className="w-4 h-4" />}
+              {batchQuickGenProgress ? `出題中... ${batchQuickGenProgress.current}/${batchQuickGenProgress.total}` : '開始批次出題'}
             </Button>
           </DialogFooter>
         </DialogContent>

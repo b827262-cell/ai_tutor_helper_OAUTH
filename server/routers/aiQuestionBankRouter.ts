@@ -827,6 +827,72 @@ export const aiSourcesRouter = router({
       return { id: examId, success: true, title: examTitle };
     }),
 
+  // 同步單個出題（等待 AI 出題完成後才回傳，供批次循序執行使用）
+  generateSingleExamSync: adminProcedure
+    .input(z.object({
+      sourceId: z.number(),
+      questionCount: z.number().min(1).max(100).default(20),
+      essayCount: z.number().min(0).max(20).default(0),
+      difficulty: z.enum(['easy', 'medium', 'hard', 'mixed']).default('mixed'),
+      questionTypes: z.array(z.enum(['multiple_choice', 'essay'])).default(['multiple_choice']),
+      pointCost: z.number().min(0).default(0),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      // 取得素材資訊
+      const [source] = await db.select().from(aiQuestionSources)
+        .where(eq(aiQuestionSources.id, input.sourceId)).limit(1);
+      if (!source) throw new TRPCError({ code: 'NOT_FOUND', message: '素材不存在' });
+      if (source.status !== 'ready') throw new TRPCError({ code: 'BAD_REQUEST', message: '素材尚未就緒，請先等待解析完成' });
+      const hasMultipleChoice = input.questionTypes.includes('multiple_choice');
+      const hasEssay = input.questionTypes.includes('essay');
+      const targetCount = (hasMultipleChoice ? input.questionCount : 0) + (hasEssay ? input.essayCount : 0);
+      // 建立題庫記錄
+      const result = await db.insert(aiGeneratedExams).values({
+        title: source.title,
+        description: `一鍵從「${source.title}」生成`,
+        category: source.category || null,
+        customCategory: null,
+        sourceIds: [input.sourceId],
+        sourceTypes: [source.sourceType],
+        selectedChapters: null,
+        questionTypes: input.questionTypes,
+        totalQuestions: targetCount,
+        difficulty: input.difficulty,
+        pointCost: input.pointCost,
+        essayPointCost: 0,
+        examGroup: source.examGroup || 'all',
+        essayIsPublic: 0,
+        status: 'generating',
+        isPublic: 0,
+        generationPrompt: null,
+        createdBy: ctx.user.id,
+      });
+      const examId = (result[0] as any).insertId;
+      // 同步等待 AI 出題完成（不用 .catch，讓錯誤往上拋）
+      await generateQuestionsAsync(
+        examId,
+        [input.sourceId],
+        hasMultipleChoice ? input.questionCount : 0,
+        input.difficulty,
+        hasEssay ? input.essayCount : 0
+      );
+      // 取得最終狀態
+      const [exam] = await db.select({
+        status: aiGeneratedExams.status,
+        questionCount: aiGeneratedExams.questionCount,
+        totalQuestions: aiGeneratedExams.totalQuestions,
+      }).from(aiGeneratedExams).where(eq(aiGeneratedExams.id, examId)).limit(1);
+      return {
+        id: examId,
+        success: exam?.status === 'ready',
+        title: source.title,
+        status: exam?.status || 'error',
+        questionCount: exam?.questionCount || 0,
+      };
+    }),
+
   // 測試出題（不儲存到資料庫，僅回傳預覽題目）
   testGenerate: adminProcedure
     .input(z.object({
