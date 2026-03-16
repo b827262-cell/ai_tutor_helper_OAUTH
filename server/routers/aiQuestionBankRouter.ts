@@ -198,6 +198,7 @@ export const aiSourcesRouter = router({
       const itemIds = items.map(i => i.id);
       let extractedCountMap: Record<number, number> = {};
       let multipleChoiceCountMap: Record<number, number> = {};
+      let examCountMap: Record<number, number> = {};
       if (itemIds.length > 0) {
         const countRows = await db
           .select({
@@ -225,6 +226,23 @@ export const aiSourcesRouter = router({
         for (const row of mcCountRows) {
           multipleChoiceCountMap[row.sourceId] = Number(row.count);
         }
+        // 統計每個素材對應的題庫數量（透過 JSON 搜尋 sourceIds 包含該 id）
+        const allExams = await db
+          .select({ id: aiGeneratedExams.id, sourceIds: aiGeneratedExams.sourceIds })
+          .from(aiGeneratedExams);
+        for (const exam of allExams) {
+          let sids: number[] = [];
+          if (Array.isArray(exam.sourceIds)) {
+            sids = exam.sourceIds as number[];
+          } else if (typeof exam.sourceIds === 'string') {
+            try { sids = JSON.parse(exam.sourceIds as any) || []; } catch { sids = []; }
+          }
+          for (const sid of sids) {
+            if (itemIds.includes(sid)) {
+              examCountMap[sid] = (examCountMap[sid] ?? 0) + 1;
+            }
+          }
+        }
       }
       return {
         items: items.map(item => ({
@@ -234,6 +252,7 @@ export const aiSourcesRouter = router({
           extractedTextLength: item.extractedText ? item.extractedText.length : 0,
           extractedQuestionsCount: extractedCountMap[item.id] ?? 0,
           multipleChoiceCount: multipleChoiceCountMap[item.id] ?? 0, // 選擇題題數
+          examCount: examCountMap[item.id] ?? 0, // 對應題庫數量
         })),
         total,
         page,

@@ -1438,17 +1438,28 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
                     const failCount = failedSourceMap.get(source.id) ?? 0;
                     const extractedCount = (source as any).extractedQuestionsCount ?? 0;
                     if (extractedCount > 0 && !isExtracting) {
-                      // 已提取完成：綠色，顯示題數，可點擊查看
+                      // 已提取完成：顯示已拆解題數 + 重新拆解按鈕
                       return (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="text-xs gap-1 border-green-400 text-green-700 hover:bg-green-50"
-                          onClick={() => setLocation(`/admin/source-editor/${source.id}`)}
-                          title={`已提取 ${extractedCount} 題，點擊查看`}
-                        >
-                          <CheckCircle className="w-3.5 h-3.5" />已提取 {extractedCount} 題
-                        </Button>
+                        <div className="flex items-center gap-1">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="text-xs gap-1 border-green-400 text-green-700 hover:bg-green-50"
+                            onClick={() => setLocation(`/admin/source-editor/${source.id}`)}
+                            title={`已拆解 ${extractedCount} 題，點擊查看`}
+                          >
+                            <CheckCircle className="w-3.5 h-3.5" />已拆 {extractedCount} 題
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="text-xs gap-1 border-orange-400 text-orange-600 hover:bg-orange-50"
+                            onClick={() => extractQuestionsMutation.mutate({ sourceId: source.id })}
+                            title="重新拆解（會覆蓋旧題目）"
+                          >
+                            <RefreshCw className="w-3.5 h-3.5" />重新拆解
+                          </Button>
+                        </div>
                       );
                     }
                     if (isExtracting) {
@@ -1497,20 +1508,36 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
                     );
                   })()}
                   {/* 一鍵出題按鈕：只有 ready 狀態的素材才顯示 */}
-                  {source.status === 'ready' && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="text-xs text-blue-600 border-blue-300 hover:bg-blue-50 gap-1"
-                      onClick={() => {
-                        setQuickGenSource(source);
-                        setQuickGenForm({ questionCount: 20, difficulty: 'mixed', questionTypes: ['multiple_choice'], pointCost: 0, essayCount: 5 });
-                      }}
-                      title="一鍵從此素材出題"
-                    >
-                      <Brain className="w-3.5 h-3.5" />一鍵出題
-                    </Button>
-                  )}
+                  {source.status === 'ready' && (() => {
+                    const examCount = (source as any).examCount ?? 0;
+                    if (examCount > 0) {
+                      return (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="text-xs gap-1 border-orange-400 text-orange-600 hover:bg-orange-50"
+                          onClick={() => { onNavigateToExams?.(); }}
+                          title={`已有 ${examCount} 個題庫，點擊查看`}
+                        >
+                          <BookOpen className="w-3.5 h-3.5" />已出 {examCount} 題庫
+                        </Button>
+                      );
+                    }
+                    return (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="text-xs text-blue-600 border-blue-300 hover:bg-blue-50 gap-1"
+                        onClick={() => {
+                          setQuickGenSource(source);
+                          setQuickGenForm({ questionCount: 20, difficulty: 'mixed', questionTypes: ['multiple_choice'], pointCost: 0, essayCount: 5 });
+                        }}
+                        title="一鍵從此素材出題"
+                      >
+                        <Brain className="w-3.5 h-3.5" />一鍵出題
+                      </Button>
+                    );
+                  })()}
                   <Button variant="ghost" size="sm" onClick={() => setDeleteId(source.id)} title="刪除">
                     <Trash2 className="w-4 h-4 text-destructive" />
                   </Button>
