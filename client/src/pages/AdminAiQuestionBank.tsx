@@ -1627,7 +1627,7 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
 
       {/* 新增素材 Dialog */}
       <Dialog open={showUploadDialog} onOpenChange={setShowUploadDialog}>
-        <DialogContent className="max-w-lg">
+        <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>新增素材</DialogTitle>
           </DialogHeader>
