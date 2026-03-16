@@ -4758,12 +4758,39 @@ ${answerTextContent}
             }
 
             // 獲取 PDF 文字內容
-            if (!pdf.extractedContent) {
-              console.error(`PDF ${pdfId} 尚未解析`);
-              continue;
+            // 如果 extractedContent 為空，嘗試從關聯的 ai_question_sources 取得 extractedText
+            let textContent = pdf.extractedContent || "";
+            if (!textContent) {
+              let aiSourceId: number | null = null;
+              if (pdf.sourceMetadata) {
+                try {
+                  const meta = JSON.parse(pdf.sourceMetadata);
+                  if (meta.aiSourceId) aiSourceId = meta.aiSourceId;
+                } catch {}
+              }
+              if (aiSourceId) {
+                const dbConn2 = await getDb();
+                if (dbConn2) {
+                  const [aiSrc] = await dbConn2.select({ extractedText: aiQuestionSources.extractedText })
+                    .from(aiQuestionSources)
+                    .where(eq(aiQuestionSources.id, aiSourceId))
+                    .limit(1);
+                  if (aiSrc?.extractedText) {
+                    textContent = aiSrc.extractedText;
+                    console.log(`[batchExtractQuestions] 從 ai_question_sources (id=${aiSourceId}) 取得文字，長度: ${textContent.length}`);
+                    // 同步寫入 knowledge_base_pdfs 以備後用
+                    await dbConn2.update(knowledgeBasePdfs)
+                      .set({ extractedContent: textContent })
+                      .where(eq(knowledgeBasePdfs.id, pdfId));
+                  }
+                }
+              }
+              if (!textContent) {
+                console.error(`PDF ${pdfId} 尚未解析，跳過`);
+                failedPdfs.push({ id: pdfId, name: pdf.fileName || String(pdfId), error: 'PDF 尚未解析，請先到智能題庫管理頁面解析此素材' });
+                continue;
+              }
             }
-
-            const textContent = pdf.extractedContent;
             
             // 截斷過長的文字內容，避免超出 LLM token 限制
             const BATCH_EQ_MAX_TEXT = 80000;
