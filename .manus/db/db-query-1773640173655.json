@@ -1,0 +1,34 @@
+{
+  "query": "SELECT id, title, JSON_TYPE(source_ids) as source_ids_type, JSON_TYPE(question_types) as question_types_type, source_ids, question_types FROM ai_generated_exams WHERE status = 'error' LIMIT 3;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, title, JSON_TYPE(source_ids) as source_ids_type, JSON_TYPE(question_types) as question_types_type, source_ids, question_types FROM ai_generated_exams WHERE status = 'error' LIMIT 3;",
+  "rows": [
+    {
+      "id": "360026",
+      "title": "114_地方政府特考三等-會計_中級會計學",
+      "source_ids_type": "ARRAY",
+      "question_types_type": "ARRAY",
+      "source_ids": "[120009]",
+      "question_types": "[\"multiple_choice\"]"
+    },
+    {
+      "id": "360027",
+      "title": "114_地方政府特考四等-財稅行政_會計學概要",
+      "source_ids_type": "ARRAY",
+      "question_types_type": "ARRAY",
+      "source_ids": "[120010]",
+      "question_types": "[\"multiple_choice\"]"
+    },
+    {
+      "id": "360030",
+      "title": "114_特考三等-法務部調查局調查人員（財經實務組）_中級會計學",
+      "source_ids_type": "ARRAY",
+      "question_types_type": "ARRAY",
+      "source_ids": "[120013]",
+      "question_types": "[\"multiple_choice\"]"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttitle\tsource_ids_type\tquestion_types_type\tsource_ids\tquestion_types\n360026\t114_地方政府特考三等-會計_中級會計學\tARRAY\tARRAY\t[120009]\t[\"multiple_choice\"]\n360027\t114_地方政府特考四等-財稅行政_會計學概要\tARRAY\tARRAY\t[120010]\t[\"multiple_choice\"]\n360030\t114_特考三等-法務部調查局調查人員（財經實務組）_中級會計學\tARRAY\tARRAY\t[120013]\t[\"multiple_choice\"]\n",
+  "stderr": "",
+  "execution_time_ms": 1563
+}

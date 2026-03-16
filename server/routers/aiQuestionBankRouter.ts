@@ -2499,6 +2499,7 @@ export const aiStudentRouter = router({
         examCategory: exam.category,
         questions: questions.map(q => ({
           ...q,
+          options: (q.options && typeof q.options === 'object') ? q.options : { A: '', B: '', C: '', D: '' },
           stats: statsMap.get(q.id) || { questionId: q.id, correctCount: 0, wrongCount: 0, lastAnsweredAt: null, lastIsCorrect: null, history: [] },
         })),
       };
@@ -3465,7 +3466,7 @@ ${combinedText}${existingQuestionsText}
         type: 'json_schema',
         json_schema: {
           name: 'exam_questions',
-          strict: true,
+          strict: false,
           schema: {
             type: 'object',
             properties: {
@@ -3502,6 +3503,11 @@ ${combinedText}${existingQuestionsText}
       },
     });
     const content = response.choices?.[0]?.message?.content as string;
+    // 防護：content 為 null/undefined 時直接拋出，進入 catch 重試
+    if (!content) {
+      console.error(`[generateQuestionsAsync] 題庫 ${examId} AI 回傳空內容，response:`, JSON.stringify(response?.choices?.[0]?.message).slice(0, 200));
+      throw new Error('AI 回傳空內容');
+    }
     let parsed: { questions: any[] };
     try {
       // 優先直接解析
@@ -3532,12 +3538,19 @@ ${combinedText}${existingQuestionsText}
     let totalCount = 0;
     for (let idx = 0; idx < questions.length; idx++) {
       const q = questions[idx];
+      // 確保 options 一定有 A/B/C/D（防止 null/undefined 導致後續 Object.entries 崩潰）
+      const safeOptions: Record<string, string> = {
+        A: (q.options?.A ?? '').toString(),
+        B: (q.options?.B ?? '').toString(),
+        C: (q.options?.C ?? '').toString(),
+        D: (q.options?.D ?? '').toString(),
+      };
       await db.insert(aiGeneratedQuestions).values({
         examId,
         sortOrder: idx + 1,
         questionType: 'multiple_choice' as const,
         question: q.question || '',
-        options: q.options || {},
+        options: safeOptions,
         correctAnswer: (q.correct_answer || 'A').toUpperCase(),
         explanation: q.explanation || '',
         difficulty: (['easy', 'medium', 'hard'].includes(q.difficulty) ? q.difficulty : 'medium') as 'easy' | 'medium' | 'hard',
