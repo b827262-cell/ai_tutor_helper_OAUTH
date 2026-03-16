@@ -253,6 +253,8 @@ export const aiSourcesRouter = router({
           extractedQuestionsCount: extractedCountMap[item.id] ?? 0,
           multipleChoiceCount: multipleChoiceCountMap[item.id] ?? 0, // 選擇題題數
           examCount: examCountMap[item.id] ?? 0, // 對應題庫數量
+          detectedMcCount: item.detectedMcCount ?? 0, // AI 偵測選擇題數
+          detectedEssayCount: item.detectedEssayCount ?? 0, // AI 偵測申論題數
         })),
         total,
         page,
@@ -3071,10 +3073,14 @@ async function processSourceAsync(sourceId: number, fileUrl: string, fileType: s
     extractedText = filterAdContent(extractedText);
     // 識別章節
     const chapters = extractChapters(extractedText);
+    // 偵測題型組成：選擇題 vs 申論題
+    const { mcCount, essayCount } = detectQuestionTypes(extractedText);
     await db.update(aiQuestionSources).set({
       extractedText,
       chapters: chapters.length > 0 ? chapters : null,
       status: 'ready',
+      detectedMcCount: mcCount,
+      detectedEssayCount: essayCount,
     }).where(eq(aiQuestionSources.id, sourceId));
   } catch (error: any) {
     console.error(`[processSourceAsync] 素材 ${sourceId} 解析失敗:`, error);
@@ -3083,6 +3089,49 @@ async function processSourceAsync(sourceId: number, fileUrl: string, fileType: s
       errorMessage: error.message || '解析失敗',
     }).where(eq(aiQuestionSources.id, sourceId));
   }
+}
+
+// 偵測題型組成：統計選擇題與申論題數量
+function detectQuestionTypes(text: string): { mcCount: number; essayCount: number } {
+  if (!text || text.length < 50) return { mcCount: 0, essayCount: 0 };
+
+  // 偵測選擇題：具有 (A)(B)(C)(D) 或 A. B. C. D. 樣式的題目
+  // 模式：題號 + 題目文字 + 選項
+  const mcPatterns = [
+    /\(A\)[\s\S]{1,200}\(B\)[\s\S]{1,200}\(C\)[\s\S]{1,200}\(D\)/g,  // (A)(B)(C)(D) 格式
+    /[\uff08(]A[\uff09)][\s\S]{1,200}[\uff08(]B[\uff09)][\s\S]{1,200}[\uff08(]C[\uff09)]/g, // 全形括號
+    /^\s*[A-D]\.\s+.+$/gm, // A. B. C. D. 列表式
+  ];
+
+  // 偵測申論題：具有「請說明」「請論述」「請分析」「請問」等申論題特徵
+  const essayPatterns = [
+    /請[說論分析評述請問討論說明說明說明說明]/g,
+    /請說明/g,
+    /請論述/g,
+    /請分析/g,
+    /請問答/g,
+    /請討論/g,
+    /請評述/g,
+    /申論題/g,
+    /問答題/g,
+  ];
+
+  // 計算選擇題數：以第一個 pattern 為主
+  let mcCount = 0;
+  const mcMatches = text.match(/\(A\)[\s\S]{1,300}?\(B\)[\s\S]{1,300}?\(C\)[\s\S]{1,300}?\(D\)/g);
+  if (mcMatches) mcCount = mcMatches.length;
+  // 如果沒有全形括號，嘗試其他格式
+  if (mcCount === 0) {
+    const mcMatches2 = text.match(/[\uff08(]A[\uff09)][\s\S]{1,300}?[\uff08(]B[\uff09)][\s\S]{1,300}?[\uff08(]C[\uff09)]/g);
+    if (mcMatches2) mcCount = mcMatches2.length;
+  }
+
+  // 計算申論題數：每個申論特徵詞出現一次計一題
+  let essayCount = 0;
+  const essayText = text.match(/請說明|請論述|請分析|請問答|請討論|請評述|申論題|問答題/g);
+  if (essayText) essayCount = essayText.length;
+
+  return { mcCount, essayCount };
 }
 
 // 過濾补習班廣告內容
@@ -3304,6 +3353,17 @@ function detectSubjectConstraint(titles: string): string {
 - 文學常識（作者、朝代、文體）
 嚴禁出現法律、財務、數學計算、行政學、公共行政等其他科目的題目。`;
   }
+  // 法律廉政、刑事訴訟法、公務員法、行政法等法律科目
+  if (/廉政|刑事訴訟法|公務員法|行政法|民法|憲法|刑法|民事訴訟法|法律廉政|法規範/.test(t) && !/國文|英文/.test(t)) {
+    const matchedSubject = t.match(/廉政|刑事訴訟法|公務員法|行政法|民法|憲法|刑法|民事訴訟法|法律廉政|法規範/)?.[0] || '法律';
+    return `這是「${matchedSubject}」相關科目的考卷。所有題目必須屬於法律科目範圍，包括：
+- 法律原則、法條文義、法律概念
+- 憲法、民法、刑法、行政法等法律知識
+- 法律程序、法律責任、法律權利義務
+- 廉政法規、公務員行為規範
+嚴禁出現國文成語、數學計算、地理、英文文法、會計、經濟學等與法律完全無關的題目。
+特別注意：嚴禁出現成語填空、語文理解、字形字音辨別等國文題型。`;
+  }
   // 法學知識與英文
   if (/法學知識與英文|法學知識/.test(t)) {
     return `這是「法學知識與英文」科目的考卷。題目必須屬於以下兩大類型：
@@ -3350,8 +3410,10 @@ function detectSubjectConstraint(titles: string): string {
   if (/放射/.test(t)) {
     return `這是「放射線」相關科目的考卷。所有題目必須屬於放射線相關科目範圍，嚴禁出現其他科目的題目。`;
   }
-  // 沒有識別到特定科目，不加範圍限制
-  return '';
+  // 沒有識別到特定科目，加入通用的主題一致性要求
+  return `「主題一致性要求（非常重要）」
+所有題目的主題必須與素材標題的科目一致。如果素材是法律科目，只出法律題；如果是國文，只出國文題；以此類推。
+嚴禁出現與素材主題無關的題目。如果素材內容不足以出題，寧可少出也不要出錯誤主題的題目。`;
 }
 
 async function generateQuestionsAsync(

@@ -2144,7 +2144,44 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
                 {quickGenSource.status === 'ready' && (
                   <span className="text-green-600 ml-2 text-xs">✓ 已解析</span>
                 )}
+                {/* 題型組成標籤 */}
+                {((quickGenSource as any).detectedMcCount > 0 || (quickGenSource as any).detectedEssayCount > 0) && (
+                  <div className="mt-1.5 flex gap-1.5 flex-wrap">
+                    {(quickGenSource as any).detectedMcCount > 0 && (
+                      <span className="inline-flex items-center gap-0.5 text-xs px-1.5 py-0.5 rounded bg-blue-100 text-blue-700">
+                        選擇題 {(quickGenSource as any).detectedMcCount} 題
+                      </span>
+                    )}
+                    {(quickGenSource as any).detectedEssayCount > 0 && (
+                      <span className="inline-flex items-center gap-0.5 text-xs px-1.5 py-0.5 rounded bg-orange-100 text-orange-700">
+                        申論題 {(quickGenSource as any).detectedEssayCount} 題
+                      </span>
+                    )}
+                  </div>
+                )}
               </div>
+
+              {/* 純申論題警告 */}
+              {(quickGenSource as any).detectedMcCount === 0 && (quickGenSource as any).detectedEssayCount > 0 && (
+                <div className="bg-amber-50 border border-amber-200 rounded-lg px-3 py-2.5 text-sm">
+                  <div className="flex items-start gap-2">
+                    <span className="text-amber-500 text-base mt-0.5">⚠️</span>
+                    <div>
+                      <p className="font-medium text-amber-800">偵測到此素材可能僅含申論題</p>
+                      <p className="text-amber-700 mt-0.5">純申論題的 PDF 讓 AI 出選擇題時容易出現跟主題無關的題目（如國文成語題）。建議使用教材類素材或含選擇題的考古題。
+                      </p>
+                      <p className="text-amber-600 text-xs mt-1">您仍可選擇「仍要出題」，但品質可能較差。</p>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* 混合題型提示 */}
+              {(quickGenSource as any).detectedMcCount > 0 && (quickGenSource as any).detectedEssayCount > 0 && (
+                <div className="bg-blue-50 border border-blue-200 rounded-lg px-3 py-2 text-xs text-blue-700">
+                  ℹ️ 此素材含選擇題與申論題，AI 將優先依據選擇題內容出題。
+                </div>
+              )}
 
               {/* 題型選擇 */}
               <div>
@@ -2273,10 +2310,17 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
                 });
               }}
               disabled={quickGenerateMutation.isPending}
-              className="gap-1"
+              className={`gap-1 ${
+                quickGenSource && (quickGenSource as any).detectedMcCount === 0 && (quickGenSource as any).detectedEssayCount > 0
+                  ? 'bg-amber-500 hover:bg-amber-600 text-white'
+                  : ''
+              }`}
             >
               {quickGenerateMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Brain className="w-4 h-4" />}
-              開始出題
+              {quickGenSource && (quickGenSource as any).detectedMcCount === 0 && (quickGenSource as any).detectedEssayCount > 0
+                ? '仍要出題'
+                : '開始出題'
+              }
             </Button>
           </DialogFooter>
         </DialogContent>

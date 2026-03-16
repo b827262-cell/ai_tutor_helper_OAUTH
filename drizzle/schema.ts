@@ -2136,6 +2136,8 @@ export const aiQuestionSources = mysqlTable("ai_question_sources", {
   status: mysqlEnum("status", ['uploading', 'processing', 'ready', 'error']).default('uploading').notNull(),
   errorMessage: text("error_message"),
   isPublished: tinyint("is_published").default(0).notNull(), // 是否對學生開放（預設關閉，0=關閉 1=開放）
+  detectedMcCount: int("detected_mc_count").default(0), // AI 偵測到的選擇題數
+  detectedEssayCount: int("detected_essay_count").default(0), // AI 偵測到的申論題數
   uploadedBy: int("uploaded_by").notNull(),
   createdAt: timestamp("created_at", { mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
   updatedAt: timestamp("updated_at", { mode: 'string' }).defaultNow().onUpdateNow().notNull(),
