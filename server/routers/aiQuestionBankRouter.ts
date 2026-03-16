@@ -1952,7 +1952,6 @@ ${combinedText}
       );
       const [exam] = await db.select({
         status: aiGeneratedExams.status,
-        questionCount: aiGeneratedExams.questionCount,
         totalQuestions: aiGeneratedExams.totalQuestions,
       }).from(aiGeneratedExams).where(eq(aiGeneratedExams.id, examId)).limit(1);
       return {
@@ -1960,7 +1959,7 @@ ${combinedText}
         success: exam?.status === 'ready',
         title: source.title,
         status: exam?.status || 'error',
-        questionCount: exam?.questionCount || 0,
+        questionCount: exam?.totalQuestions || 0,
       };
     }),
 
@@ -2012,14 +2011,14 @@ ${combinedText}
           );
           const [updated] = await db.select({
             status: aiGeneratedExams.status,
-            questionCount: aiGeneratedExams.questionCount,
+            totalQuestions: aiGeneratedExams.totalQuestions,
           }).from(aiGeneratedExams).where(eq(aiGeneratedExams.id, exam.id)).limit(1);
           if (updated?.status === 'ready') {
             success++;
           } else {
             failed++;
           }
-          results.push({ id: exam.id, title: exam.title, status: updated?.status || 'error', questionCount: updated?.questionCount || 0 });
+          results.push({ id: exam.id, title: exam.title, status: updated?.status || 'error', questionCount: updated?.totalQuestions || 0 });
         } catch (err: any) {
           failed++;
           const errMsg = (err.message || '重新出題失敗').substring(0, 500);
@@ -2050,7 +2049,7 @@ ${combinedText}
       await db.update(aiGeneratedExams).set({
         status: 'generating' as any,
         generationPrompt: null,
-        questionCount: 0,
+        totalQuestions: 0,
       }).where(eq(aiGeneratedExams.id, exam.id));
       // 安全解析 sourceIds（可能是 null、陣列或 JSON 字串）
       let sourceIds: number[] = [];
@@ -2084,13 +2083,13 @@ ${combinedText}
       );
       const [updated] = await db.select({
         status: aiGeneratedExams.status,
-        questionCount: aiGeneratedExams.questionCount,
+        totalQuestions: aiGeneratedExams.totalQuestions,
       }).from(aiGeneratedExams).where(eq(aiGeneratedExams.id, exam.id)).limit(1);
       return {
         id: exam.id,
         title: exam.title,
         status: updated?.status || 'error',
-        questionCount: updated?.questionCount || 0,
+        questionCount: updated?.totalQuestions || 0,
       };
       } catch (err: any) {
         console.error('[retryExamSync] 崩潰 stack:', err?.stack || err);
