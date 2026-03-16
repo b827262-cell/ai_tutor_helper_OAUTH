@@ -630,7 +630,7 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
   const [batchQuickGenProgress, setBatchQuickGenProgress] = useState<{ current: number; total: number; currentTitle: string } | null>(null);
   const batchQuickGenAbortRef = useRef(false);
 
-  const generateSingleExamSyncMutation = trpc.aiSources.generateSingleExamSync.useMutation();
+  const generateSingleExamSyncMutation = trpc.aiExams.generateSingleExamSync.useMutation();
 
   const handleBatchQuickGen = async () => {
     if (batchQuickGenForm.questionTypes.length === 0) { toast.error('請至少選擇一種題型'); return; }
