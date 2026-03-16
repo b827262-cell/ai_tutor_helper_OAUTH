@@ -25,7 +25,7 @@ import {
   Eye, EyeOff, Edit, Check, X, ChevronDown, ChevronUp, Loader2,
   Brain, Settings, AlertCircle, CheckCircle, CheckCircle2, Clock, Search, Filter,
   CheckSquare, Square, Archive, Globe, Lock, Download, FileSpreadsheet,
-  GraduationCap, FlaskConical, SendToBack
+  GraduationCap, FlaskConical, SendToBack, FileDown
 } from "lucide-react";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
@@ -3439,6 +3439,37 @@ function ExamsTab({ highlightId, refetchTrigger }: { highlightId?: number | null
     utils.aiExams.adminList.invalidate();
   };
 
+  const handleBatchDownload = async (format: 'word' | 'excel', includeAnswers: boolean) => {
+    const ids = Array.from(selectedIds);
+    if (ids.length === 0) { toast.error('請先勾選題庫'); return; }
+    if (ids.length > 100) { toast.error('一次最多下載 100 個題庫'); return; }
+    toast.info(`正在打包 ${ids.length} 個題庫，請稍候...`);
+    try {
+      const res = await fetch('/api/ai-exam/batch-download', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ examIds: ids, includeAnswers, format }),
+        credentials: 'include',
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ error: '下載失敗' }));
+        toast.error(err.error || '下載失敗');
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      const date = new Date().toLocaleDateString('zh-TW').replace(/\//g, '-');
+      a.href = url;
+      a.download = `題庫批次下載_${date}.zip`;
+      a.click();
+      URL.revokeObjectURL(url);
+      toast.success(`已下載 ${ids.length} 個題庫的 ZIP 封裝檔`);
+    } catch (e: any) {
+      toast.error('下載失敗：' + (e.message || '未知錯誤'));
+    }
+  };
+
   const regenerateMutation = trpc.aiExams.regenerate.useMutation({
     onSuccess: () => {
       toast.success('已重新出題，請稍候...');
@@ -3650,6 +3681,27 @@ function ExamsTab({ highlightId, refetchTrigger }: { highlightId?: number | null
                 批次重新出題
               </Button>
             )}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="sm" className="border-green-400 text-green-700 hover:bg-green-50">
+                  <FileDown className="w-3 h-3 mr-1" />批次下載
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-48">
+                <DropdownMenuLabel>選擇下載格式</DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onClick={() => handleBatchDownload('word', true)}>
+                  <FileText className="w-4 h-4 mr-2" />Word（含答案解析）
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => handleBatchDownload('word', false)}>
+                  <FileText className="w-4 h-4 mr-2" />Word（不含答案）
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onClick={() => handleBatchDownload('excel', true)}>
+                  <FileSpreadsheet className="w-4 h-4 mr-2" />Excel 格式
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
             <Button
               variant="destructive"
               size="sm"

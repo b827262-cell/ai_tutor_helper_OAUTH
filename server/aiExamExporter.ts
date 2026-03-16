@@ -322,3 +322,191 @@ export async function handleExamExportExcel(req: Request, res: Response) {
     res.status(500).json({ error: '匯出失敗' });
   }
 }
+
+// ==================== 批次下載 ZIP ====================
+import archiver from "archiver";
+import { inArray } from "drizzle-orm";
+
+export async function handleBatchExamDownload(req: Request, res: Response) {
+  try {
+    const { examIds, includeAnswers = true, format = 'word' } = req.body as {
+      examIds: number[];
+      includeAnswers?: boolean;
+      format?: 'word' | 'excel';
+    };
+
+    if (!Array.isArray(examIds) || examIds.length === 0) {
+      res.status(400).json({ error: '請提供題庫 ID 列表' });
+      return;
+    }
+
+    if (examIds.length > 100) {
+      res.status(400).json({ error: '一次最多下載 100 個題庫' });
+      return;
+    }
+
+    const db = await getDb();
+    if (!db) {
+      res.status(500).json({ error: '資料庫連線失敗' });
+      return;
+    }
+
+    // 批次查詢所有題庫
+    const exams = await db.select().from(aiGeneratedExams)
+      .where(inArray(aiGeneratedExams.id, examIds));
+
+    if (exams.length === 0) {
+      res.status(404).json({ error: '找不到指定題庫' });
+      return;
+    }
+
+    // 批次查詢所有題目
+    const allQuestions = await db.select().from(aiGeneratedQuestions)
+      .where(inArray(aiGeneratedQuestions.examId, examIds))
+      .orderBy(asc(aiGeneratedQuestions.sortOrder));
+
+    // 建立 examId -> questions 的 Map
+    const questionsByExam = new Map<number, ExamQuestion[]>();
+    for (const q of allQuestions) {
+      if (!questionsByExam.has(q.examId)) questionsByExam.set(q.examId, []);
+      questionsByExam.get(q.examId)!.push(q as ExamQuestion);
+    }
+
+    const date = new Date().toLocaleDateString('zh-TW').replace(/\//g, '-');
+    const zipName = `題庫批次下載_${date}.zip`;
+
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(zipName)}`);
+
+    const archive = archiver('zip', { zlib: { level: 6 } });
+    archive.on('error', (err: Error) => {
+      console.error('[batchDownload] archiver error:', err);
+    });
+    archive.pipe(res);
+
+    for (const exam of exams) {
+      const questions = questionsByExam.get(exam.id) || [];
+      const examData: ExamData = { ...exam, questions };
+      const safeTitle = exam.title.replace(/[^\w\u4e00-\u9fff]/g, '_').slice(0, 60);
+
+      if (format === 'excel') {
+        // Excel 格式
+        const wb = XLSX.utils.book_new();
+        const mcQuestions = questions.filter(q =>
+          !q.questionType || q.questionType === 'multiple_choice' || q.questionType === 'single_choice'
+        );
+        const essayQs = questions.filter(q => q.questionType === 'essay');
+
+        if (mcQuestions.length > 0) {
+          const mcData = mcQuestions.map((q, idx) => {
+            const options = parseOptions(q.options);
+            return {
+              '題號': idx + 1, '題目': q.question,
+              '選項A': options[0] || '', '選項B': options[1] || '',
+              '選項C': options[2] || '', '選項D': options[3] || '',
+              '正確答案': q.correctAnswer || '', '解析': q.explanation || '',
+              '難度': q.difficulty ? (DIFFICULTY_MAP[q.difficulty] || q.difficulty) : '',
+            };
+          });
+          XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(mcData), '選擇題');
+        }
+        if (essayQs.length > 0) {
+          const essayData = essayQs.map((q, idx) => ({
+            '題號': idx + 1, '題目': q.question,
+            '參考答案': q.correctAnswer || q.explanation || '',
+            '難度': q.difficulty ? (DIFFICULTY_MAP[q.difficulty] || q.difficulty) : '',
+          }));
+          XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(essayData), '申論題');
+        }
+        const buffer = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+        archive.append(buffer, { name: `${safeTitle}.xlsx` });
+      } else {
+        // Word 格式
+        const children: any[] = [];
+        children.push(new Paragraph({
+          text: exam.title, heading: HeadingLevel.HEADING_1,
+          alignment: AlignmentType.CENTER, spacing: { after: 200 },
+        }));
+        if (exam.category) {
+          children.push(new Paragraph({
+            children: [new TextRun({ text: `科目：${exam.category}`, bold: true })],
+            spacing: { after: 400 },
+          }));
+        }
+
+        const mcQuestions = questions.filter(q =>
+          !q.questionType || q.questionType === 'multiple_choice' || q.questionType === 'single_choice'
+        );
+        const essayQs = questions.filter(q => q.questionType === 'essay');
+
+        if (mcQuestions.length > 0) {
+          children.push(new Paragraph({
+            text: '一、選擇題', heading: HeadingLevel.HEADING_2,
+            spacing: { before: 400, after: 200 },
+          }));
+          mcQuestions.forEach((q, idx) => {
+            const options = parseOptions(q.options);
+            children.push(new Paragraph({
+              children: [
+                new TextRun({ text: `${idx + 1}. `, bold: true }),
+                new TextRun({ text: q.question }),
+              ],
+              spacing: { before: 200, after: 100 },
+            }));
+            options.forEach((opt, optIdx) => {
+              children.push(new Paragraph({
+                children: [new TextRun({ text: `　（${OPTION_LABELS[optIdx]}）${opt}` })],
+                spacing: { after: 60 },
+              }));
+            });
+            if (includeAnswers) {
+              children.push(new Paragraph({
+                children: [new TextRun({ text: `答案：${q.correctAnswer || ''}`, bold: true, color: '1a56db' })],
+                spacing: { before: 100, after: 60 },
+              }));
+              if (q.explanation) {
+                children.push(new Paragraph({
+                  children: [new TextRun({ text: `解析：${q.explanation}`, color: '555555', size: 18 })],
+                  spacing: { after: 200 },
+                }));
+              }
+            }
+          });
+        }
+
+        if (essayQs.length > 0) {
+          children.push(new Paragraph({
+            text: '二、申論題', heading: HeadingLevel.HEADING_2,
+            spacing: { before: 600, after: 200 },
+          }));
+          essayQs.forEach((q, idx) => {
+            children.push(new Paragraph({
+              children: [
+                new TextRun({ text: `${idx + 1}. `, bold: true }),
+                new TextRun({ text: q.question }),
+              ],
+              spacing: { before: 200, after: 100 },
+            }));
+            if (includeAnswers && (q.correctAnswer || q.explanation)) {
+              children.push(new Paragraph({
+                children: [new TextRun({ text: `參考答案：${q.correctAnswer || q.explanation || ''}`, color: '555555' })],
+                spacing: { after: 200 },
+              }));
+            }
+          });
+        }
+
+        const doc = new Document({ sections: [{ properties: {}, children }] });
+        const buffer = await Packer.toBuffer(doc);
+        archive.append(buffer, { name: `${safeTitle}.docx` });
+      }
+    }
+
+    await archive.finalize();
+  } catch (err) {
+    console.error('[batchDownload] error:', err);
+    if (!res.headersSent) {
+      res.status(500).json({ error: '批次下載失敗' });
+    }
+  }
+}

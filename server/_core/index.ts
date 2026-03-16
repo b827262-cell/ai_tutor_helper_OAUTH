@@ -20,7 +20,7 @@ import { handleExportPdf } from "../exportPdf";
 import multer from "multer";
 import { storagePut } from "../storage";
 import { uploadAndProcessFile } from "../routers/aiQuestionBankRouter";
-import { handleExamExportWord, handleExamExportExcel } from "../aiExamExporter";
+import { handleExamExportWord, handleExamExportExcel, handleBatchExamDownload } from "../aiExamExporter";
 
 function isPortAvailable(port: number): Promise<boolean> {
   return new Promise(resolve => {
@@ -79,6 +79,16 @@ async function startServer() {
       return;
     }
     await handleExamExportExcel(req, res);
+  });
+
+  // 智能題庫批次下載 API（ZIP）
+  app.post("/api/ai-exam/batch-download", async (req, res) => {
+    const ctx = await createContext({ req, res, info: {} as any });
+    if (!ctx.user || ctx.user.role !== 'admin') {
+      res.status(401).json({ error: "未授權" });
+      return;
+    }
+    await handleBatchExamDownload(req, res);
   });
 
   // Word 匯出 API（管理者可將 AI 回答匯出為 .docx）
