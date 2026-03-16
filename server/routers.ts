@@ -4652,6 +4652,146 @@ ${answerTextContent}
         return { jobId, message: `批次拆解已開始，請輯詢進度...` };
       }),
 
+    // 同步拆解單個 PDF 並儲存（循序批次用，直接等待完成後回傳結果）
+    extractAndSaveSinglePdf: protectedProcedure
+      .input(z.object({ pdfId: z.number() }))
+      .mutation(async ({ ctx, input }) => {
+        if (ctx.user.role !== 'admin') throw new Error('僅限管理員使用');
+        const { pdfId } = input;
+
+        const pdf = await db.getKnowledgeBasePdfById(pdfId);
+        if (!pdf) throw new Error('PDF 不存在');
+
+        // 取得文字內容（優先 extractedContent，否則從 ai_question_sources 取）
+        let textContent = pdf.extractedContent || '';
+        if (!textContent) {
+          let aiSourceId: number | null = null;
+          if (pdf.sourceMetadata) {
+            try { const m = JSON.parse(pdf.sourceMetadata); if (m.aiSourceId) aiSourceId = m.aiSourceId; } catch {}
+          }
+          if (aiSourceId) {
+            const dbConn = await getDb();
+            if (dbConn) {
+              const [aiSrc] = await dbConn.select({ extractedText: aiQuestionSources.extractedText })
+                .from(aiQuestionSources).where(eq(aiQuestionSources.id, aiSourceId)).limit(1);
+              if (aiSrc?.extractedText) {
+                textContent = aiSrc.extractedText;
+                await dbConn.update(knowledgeBasePdfs).set({ extractedContent: textContent }).where(eq(knowledgeBasePdfs.id, pdfId));
+              }
+            }
+          }
+          if (!textContent) throw new Error('PDF 尚未解析，請先到智能題庫管理頁面解析此素材');
+        }
+
+        const MAX_TEXT = 80000;
+        const truncatedText = textContent.length > MAX_TEXT
+          ? textContent.substring(0, MAX_TEXT) + '\n\n[注意：文字內容過長，已截斷至前 80000 字元]'
+          : textContent;
+
+        const llmResponse = await invokeLLM({
+          messages: [
+            { role: 'system', content: `你是一個考題拆解助手。請分析以下 PDF 文字內容，識別所有考題並輸出結構化資料。\n\n**核心原則：完整識別每一題，不可略過任何題目！**\n\n**重要過濾規則**：\n- **忽略廣告頁面**：如果某頁包含課程招生廣告、補習班介紹、師資介紹、報名資訊等，請完全跳過\n- **只提取真正的考試題目**：有題號、有題目內容的才算考題\n\n**選項格式**：選項通常以 (A)、(B)、(C)、(D) 開頭，必須完整提取每個選項的內容。\n**LaTeX 支援**：如果題目包含數學公式，必須使用 LaTeX 格式（行內 $...$，獨立 $$...$$）。` },
+            { role: 'user', content: `請識別以下 PDF 文字內容中的所有考題：\n\n${truncatedText}` },
+          ],
+          response_format: {
+            type: 'json_schema',
+            json_schema: {
+              name: 'question_extraction',
+              strict: true,
+              schema: {
+                type: 'object',
+                properties: {
+                  questions: {
+                    type: 'array',
+                    items: {
+                      type: 'object',
+                      properties: {
+                        number: { type: 'string', description: '題號' },
+                        question: { type: 'string', description: '題目內容（支援 LaTeX）' },
+                        type: { type: 'string', enum: ['multiple_choice', 'short_answer', 'essay'], description: '題型' },
+                        score: { type: 'string', description: '分數' },
+                        optionA: { type: 'string', description: '選項A（支援 LaTeX）' },
+                        optionB: { type: 'string', description: '選項B（支援 LaTeX）' },
+                        optionC: { type: 'string', description: '選項C（支援 LaTeX）' },
+                        optionD: { type: 'string', description: '選項D（支援 LaTeX）' },
+                        correctAnswer: { type: 'string', description: '正確答案（A/B/C/D）' },
+                        hasImage: { type: 'boolean', description: '是否包含圖片' },
+                        requiresDrawing: { type: 'boolean', description: '是否需要作圖' },
+                      },
+                      required: ['number', 'question', 'type', 'score', 'hasImage', 'requiresDrawing'],
+                      additionalProperties: false,
+                    },
+                  },
+                },
+                required: ['questions'],
+                additionalProperties: false,
+              },
+            },
+          },
+        });
+
+        const content = llmResponse.choices[0]?.message?.content;
+        if (typeof content !== 'string') throw new Error('LLM 返回內容格式錯誤');
+
+        let extractedData;
+        try { extractedData = JSON.parse(content); } catch (e) { throw new Error(`JSON 解析失敗: ${e instanceof Error ? e.message : '未知錯誤'}`); }
+
+        const questions = extractedData.questions || [];
+        const { validateQuestions } = await import('./questionValidator');
+        const validationResults = validateQuestions(questions);
+
+        // 先刪除舊題目
+        const dbConn = await getDb();
+        if (dbConn) {
+          if (pdf.category === 'exam') {
+            await dbConn.delete(examQuestions).where(eq(examQuestions.pdfId, pdfId));
+          } else {
+            await dbConn.delete(questionBank).where(eq(questionBank.pdfId, pdfId));
+          }
+        }
+
+        // 儲存題目
+        const insertedIds: number[] = [];
+        for (let i = 0; i < questions.length; i++) {
+          const q = questions[i];
+          const validation = validationResults[i];
+          const options: Record<string, string> = {};
+          if (q.optionA) options.A = q.optionA;
+          if (q.optionB) options.B = q.optionB;
+          if (q.optionC) options.C = q.optionC;
+          if (q.optionD) options.D = q.optionD;
+          const id = await db.saveQuestionToBank({
+            pdfId,
+            questionNumberInPdf: q.number,
+            question: q.question,
+            type: q.type as 'multiple_choice' | 'short_answer' | 'essay',
+            options: Object.keys(options).length > 0 ? options : null,
+            correctAnswer: q.correctAnswer || '',
+            explanation: '',
+            category: pdf.category || '未分類',
+            difficulty: 'medium',
+            status: 'pending',
+            validationStatus: validation.validationStatus,
+            validationIssues: validation.issues,
+            validationWarnings: validation.warnings,
+            hasImages: q.hasImage ? 1 : 0,
+            needsImageUpload: q.hasImage ? 1 : 0,
+            imageDescription: '',
+            isGroupQuestion: 0,
+            groupStem: '',
+            createdBy: ctx.user.id,
+          });
+          insertedIds.push(id);
+        }
+
+        await db.updateKnowledgeBasePdf(pdfId, {
+          extractedQuestionCount: questions.length,
+          lastExtractedAt: new Date(),
+        });
+
+        return { success: true, pdfId, pdfTitle: pdf.title, questionsCount: questions.length };
+      }),
+
     // 查詢批次拆解進度
     getBatchExtractProgress: protectedProcedure
       .input(z.object({ jobId: z.string() }))

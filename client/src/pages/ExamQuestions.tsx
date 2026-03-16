@@ -506,6 +506,9 @@ export default function ExamQuestions() {
     },
   });
 
+  // 同步拆解單個 PDF mutation（循序批次用）
+  const extractAndSaveSinglePdfMutation = trpc.knowledgeBase.extractAndSaveSinglePdf.useMutation();
+
   // 一鍵批次拆解並儲存 mutation
   const batchExtractAndSaveMutation = trpc.knowledgeBase.batchExtractAndSaveQuestions.useMutation({
     onSuccess: (data) => {
@@ -947,32 +950,13 @@ export default function ExamQuestions() {
       toast.loading(`批次拆解中... ${i + 1}/${total}\n正在處理：${title.substring(0, 30)}${title.length > 30 ? '...' : ''}`, { id: 'batch-extract-progress' });
       
       try {
-        const result = await batchExtractAndSaveMutation.mutateAsync({ pdfIds: [pdfId] });
-        // 等待後端處理完成（背景任務）
-        if (result?.jobId) {
-          // 輪詢進度直到完成
-          let done = false;
-          let retries = 0;
-          while (!done && retries < 120) {
-            await new Promise(res => setTimeout(res, 2000));
-            try {
-              const progress = await utils.knowledgeBase.getBatchExtractProgress.fetch({ jobId: result.jobId });
-              if (progress?.done) {
-                done = true;
-                const r = progress.results?.[0];
-                if (r?.success) {
-                  successCount++;
-                  totalQuestions += r.questionsCount || 0;
-                } else {
-                  failCount++;
-                }
-              }
-            } catch { /* ignore polling error */ }
-            retries++;
-          }
-          if (!done) failCount++;
-        } else {
+        // 使用同步 API，直接等待完成
+        const result = await extractAndSaveSinglePdfMutation.mutateAsync({ pdfId });
+        if (result?.success) {
           successCount++;
+          totalQuestions += result.questionsCount || 0;
+        } else {
+          failCount++;
         }
       } catch (err: any) {
         failCount++;
