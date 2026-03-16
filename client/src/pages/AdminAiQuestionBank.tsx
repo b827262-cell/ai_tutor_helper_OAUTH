@@ -3143,7 +3143,7 @@ function ExamsTab({ highlightId, refetchTrigger }: { highlightId?: number | null
   const [editQuestion, setEditQuestion] = useState<any | null>(null);
   // 搜尋 / 篩選 / 分頁
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'generating' | 'ready' | 'published' | 'archived'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'generating' | 'ready' | 'published' | 'archived' | 'error'>('all');
   const [publicFilter, setPublicFilter] = useState<'all' | 'public' | 'private'>('all');
   const [examGroupBankFilter, setExamGroupBankFilter] = useState<string>('all');
   const [questionTypeFilter, setQuestionTypeFilter] = useState<'all' | 'multiple_choice' | 'essay'>('all');
@@ -3399,6 +3399,7 @@ function ExamsTab({ highlightId, refetchTrigger }: { highlightId?: number | null
           <SelectTrigger className="w-36"><SelectValue placeholder="狀態" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">全部狀態</SelectItem>
+            <SelectItem value="error">出題失敗</SelectItem>
             <SelectItem value="generating">AI 出題中</SelectItem>
             <SelectItem value="ready">就緒</SelectItem>
             <SelectItem value="published">已發布</SelectItem>

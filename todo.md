@@ -657,3 +657,7 @@
 ## 修復 AI 自動出題素材清單只顯示 5 個（2026-03-16）
 - [x] 後端：aiSources.list 的 pageSize 上限從 100 改為 5000
 - [x] 前端：CreateExamTab 改為 pageSize: 5000 並直接傳 status: 'ready' 篩選，一次載入所有就緒素材
+
+## 題庫管理加入「出題失敗」篩選（2026-03-16）
+- [x] 後端：adminList status 枚舉加入 error
+- [x] 前端：題庫管理狀態篩選器加入「出題失敗」選項（排在最前面方便快速找到）

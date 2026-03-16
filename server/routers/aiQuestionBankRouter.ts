@@ -1563,7 +1563,7 @@ export const aiExamsRouter = router({
   adminList: adminProcedure
     .input(z.object({
       search: z.string().optional(),
-      status: z.enum(['all', 'generating', 'ready', 'published', 'archived']).default('all'),
+      status: z.enum(['all', 'generating', 'ready', 'published', 'archived', 'error']).default('all'),
       isPublic: z.enum(['all', 'public', 'private']).default('all'),
       category: z.string().optional(),
       examGroup: z.string().optional(),
