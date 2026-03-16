@@ -3626,6 +3626,7 @@ function ExamsTab({ highlightId, refetchTrigger }: { highlightId?: number | null
                         <div className="flex items-center gap-2 flex-wrap">
                           {exam.category && <Badge variant="secondary" className="text-xs">{exam.category}</Badge>}
                           <span className="text-xs text-muted-foreground">{exam.questionCount} 題 · {difficultyLabel(exam.difficulty)}</span>
+                          {exam.createdAt && <span className="text-xs text-muted-foreground">建立：{new Date(exam.createdAt).toLocaleString('zh-TW', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })}</span>}
                         </div>
                         {exam.generationPrompt && (
                           <div className="flex items-start gap-1 mt-1">
@@ -3641,6 +3642,7 @@ function ExamsTab({ highlightId, refetchTrigger }: { highlightId?: number | null
                         {exam.category && <Badge variant="secondary" className="text-xs">{exam.category}</Badge>}
                         <span className="text-xs text-muted-foreground">{exam.questionCount} 題 · {difficultyLabel(exam.difficulty)}</span>
                         {exam.pointCost > 0 && <span className="text-xs text-amber-600">{exam.pointCost} 點</span>}
+                        {exam.createdAt && <span className="text-xs text-muted-foreground">建立：{new Date(exam.createdAt).toLocaleString('zh-TW', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })}</span>}
                       </div>
                     )}
                   </div>
