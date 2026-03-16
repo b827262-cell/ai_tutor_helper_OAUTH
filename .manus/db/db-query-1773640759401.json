@@ -1,0 +1,13 @@
+{
+  "query": "UPDATE ai_generated_questions SET options = '{\"A\":\"\",\"B\":\"\",\"C\":\"\",\"D\":\"\"}' WHERE options IS NULL AND question_type = 'multiple_choice';\nSELECT COUNT(*) as null_options_count FROM ai_generated_questions WHERE options IS NULL;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute UPDATE ai_generated_questions SET options = '{\"A\":\"\",\"B\":\"\",\"C\":\"\",\"D\":\"\"}' WHERE options IS NULL AND question_type = 'multiple_choice';\nSELECT COUNT(*) as null_options_count FROM ai_generated_questions WHERE options IS NULL;",
+  "rows": [
+    {
+      "null_options_count": "10"
+    }
+  ],
+  "messages": [],
+  "stdout": "null_options_count\n10\n",
+  "stderr": "",
+  "execution_time_ms": 1741
+}

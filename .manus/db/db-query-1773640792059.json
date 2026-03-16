@@ -1,0 +1,55 @@
+{
+  "query": "SELECT id, title, status, source_ids, question_types, difficulty, total_questions FROM ai_generated_exams WHERE status = 'error' LIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, title, status, source_ids, question_types, difficulty, total_questions FROM ai_generated_exams WHERE status = 'error' LIMIT 5;",
+  "rows": [
+    {
+      "id": "360026",
+      "title": "114_地方政府特考三等-會計_中級會計學",
+      "status": "error",
+      "source_ids": "[120009]",
+      "question_types": "[\"multiple_choice\"]",
+      "difficulty": "mixed",
+      "total_questions": "10"
+    },
+    {
+      "id": "360027",
+      "title": "114_地方政府特考四等-財稅行政_會計學概要",
+      "status": "error",
+      "source_ids": "[120010]",
+      "question_types": "[\"multiple_choice\"]",
+      "difficulty": "mixed",
+      "total_questions": "10"
+    },
+    {
+      "id": "360030",
+      "title": "114_特考三等-法務部調查局調查人員（財經實務組）_中級會計學",
+      "status": "error",
+      "source_ids": "[120013]",
+      "question_types": "[\"multiple_choice\"]",
+      "difficulty": "mixed",
+      "total_questions": "10"
+    },
+    {
+      "id": "360035",
+      "title": "112_地方政府特考三等-土木工程_營建管理與土木施工學（包括工程材料）",
+      "status": "error",
+      "source_ids": "[120018]",
+      "question_types": "[\"multiple_choice\"]",
+      "difficulty": "mixed",
+      "total_questions": "10"
+    },
+    {
+      "id": "360052",
+      "title": "106_普考-土木工程_土木施工學概要",
+      "status": "error",
+      "source_ids": "[120035]",
+      "question_types": "[\"multiple_choice\"]",
+      "difficulty": "mixed",
+      "total_questions": "10"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttitle\tstatus\tsource_ids\tquestion_types\tdifficulty\ttotal_questions\n360026\t114_地方政府特考三等-會計_中級會計學\terror\t[120009]\t[\"multiple_choice\"]\tmixed\t10\n360027\t114_地方政府特考四等-財稅行政_會計學概要\terror\t[120010]\t[\"multiple_choice\"]\tmixed\t10\n360030\t114_特考三等-法務部調查局調查人員（財經實務組）_中級會計學\terror\t[120013]\t[\"multiple_choice\"]\tmixed\t10\n360035\t112_地方政府特考三等-土木工程_營建管理與土木施工學（包括工程材料）\terror\t[120018]\t[\"multiple_choice\"]\tmixed\t10\n360052\t106_普考-土木工程_土木施工學概要\terror\t[120035]\t[\"multiple_choice\"]\tmixed\t10\n",
+  "stderr": "",
+  "execution_time_ms": 1565
+}

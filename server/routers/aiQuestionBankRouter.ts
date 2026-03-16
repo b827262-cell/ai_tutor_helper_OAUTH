@@ -2006,11 +2006,13 @@ ${combinedText}
   retryExamSync: adminProcedure
     .input(z.object({ examId: z.number() }))
     .mutation(async ({ input }) => {
+      try {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
       const [exam] = await db.select().from(aiGeneratedExams)
         .where(eq(aiGeneratedExams.id, input.examId)).limit(1);
       if (!exam) throw new TRPCError({ code: 'NOT_FOUND', message: '題庫不存在' });
+      console.log(`[retryExamSync] examId=${input.examId}, sourceIds type=${typeof exam.sourceIds}, value=`, JSON.stringify(exam.sourceIds), ', questionTypes=', JSON.stringify(exam.questionTypes));
       // 清除舊題目
       await db.delete(aiGeneratedQuestions).where(eq(aiGeneratedQuestions.examId, exam.id));
       // 重設狀態
@@ -2019,7 +2021,20 @@ ${combinedText}
         generationPrompt: null,
         questionCount: 0,
       }).where(eq(aiGeneratedExams.id, exam.id));
-      const sourceIds: number[] = exam.sourceIds || [];
+      // 安全解析 sourceIds（可能是 null、陣列或 JSON 字串）
+      let sourceIds: number[] = [];
+      if (Array.isArray(exam.sourceIds)) {
+        sourceIds = exam.sourceIds as number[];
+      } else if (typeof exam.sourceIds === 'string') {
+        try { sourceIds = JSON.parse(exam.sourceIds as any) || []; } catch { sourceIds = []; }
+      }
+      // 安全解析 questionTypes
+      let questionTypes: string[] = ['multiple_choice'];
+      if (Array.isArray(exam.questionTypes)) {
+        questionTypes = exam.questionTypes as string[];
+      } else if (typeof exam.questionTypes === 'string') {
+        try { questionTypes = JSON.parse(exam.questionTypes as any) || ['multiple_choice']; } catch { questionTypes = ['multiple_choice']; }
+      }
       if (sourceIds.length === 0) {
         await db.update(aiGeneratedExams).set({
           status: 'error' as any,
@@ -2027,8 +2042,8 @@ ${combinedText}
         }).where(eq(aiGeneratedExams.id, exam.id));
         return { id: exam.id, title: exam.title, status: 'error', questionCount: 0 };
       }
-      const hasMultipleChoice = (exam.questionTypes || ['multiple_choice']).includes('multiple_choice');
-      const hasEssay = (exam.questionTypes || []).includes('essay');
+      const hasMultipleChoice = questionTypes.includes('multiple_choice');
+      const hasEssay = questionTypes.includes('essay');
       const mcCount = hasMultipleChoice ? (exam.totalQuestions || 20) : 0;
       const essayCount = hasEssay ? Math.max(0, (exam.totalQuestions || 0) - mcCount) : 0;
       // 同步等待 AI 出題完成
@@ -2046,6 +2061,10 @@ ${combinedText}
         status: updated?.status || 'error',
         questionCount: updated?.questionCount || 0,
       };
+      } catch (err: any) {
+        console.error('[retryExamSync] 崩潰 stack:', err?.stack || err);
+        throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: err instanceof Error ? err.message : String(err) });
+      }
     }),
 });
 
