@@ -4539,9 +4539,17 @@ ${answerTextContent}
 
             // 批次儲存考題到資料庫
             const insertedQuestions = [];
+            let filteredNonMCCount = 0;
             for (let i = 0; i < questions.length; i++) {
               const q = questions[i];
               const validation = validationResults[i];
+
+              // 過濾申論題和簡答題，只儲存選擇題
+              if (q.type === 'essay' || q.type === 'short_answer') {
+                console.log(`[批次拆解過濾] 跳過非選擇題: ${q.question.substring(0, 40)}...`);
+                filteredNonMCCount++;
+                continue;
+              }
 
               // 將四個獨立的選項欄位合併成一個 options 物件
               const options: Record<string, string> = {};
@@ -4750,11 +4758,20 @@ ${answerTextContent}
           }
         }
 
-        // 儲存題目
+        // 儲存題目（過濾申論題和簡答題）
         const insertedIds: number[] = [];
+        let filteredNonMCCount = 0;
         for (let i = 0; i < questions.length; i++) {
           const q = questions[i];
           const validation = validationResults[i];
+
+          // 過濾申論題和簡答題，只儲存選擇題
+          if (q.type === 'essay' || q.type === 'short_answer') {
+            console.log(`[extractAndSaveSinglePdf 過濾] 跳過非選擇題: ${q.question.substring(0, 40)}...`);
+            filteredNonMCCount++;
+            continue;
+          }
+
           const options: Record<string, string> = {};
           if (q.optionA) options.A = q.optionA;
           if (q.optionB) options.B = q.optionB;
@@ -4789,7 +4806,8 @@ ${answerTextContent}
           lastExtractedAt: new Date(),
         });
 
-        return { success: true, pdfId, pdfTitle: pdf.title, questionsCount: questions.length };
+        const savedCount = insertedIds.length;
+        return { success: true, pdfId, pdfTitle: pdf.title, questionsCount: savedCount, filteredCount: filteredNonMCCount };
       }),
 
     // 查詢批次拆解進度
