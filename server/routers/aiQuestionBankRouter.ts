@@ -3461,14 +3461,65 @@ ${combinedText}${existingQuestionsText}
         { role: 'user', content: prompt },
       ],
       max_tokens: 8192,
-      response_format: { type: 'json_object' },
+      response_format: {
+        type: 'json_schema',
+        json_schema: {
+          name: 'exam_questions',
+          strict: true,
+          schema: {
+            type: 'object',
+            properties: {
+              questions: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    question:       { type: 'string' },
+                    options: {
+                      type: 'object',
+                      properties: {
+                        A: { type: 'string' },
+                        B: { type: 'string' },
+                        C: { type: 'string' },
+                        D: { type: 'string' },
+                      },
+                      required: ['A', 'B', 'C', 'D'],
+                      additionalProperties: false,
+                    },
+                    correct_answer: { type: 'string' },
+                    explanation:    { type: 'string' },
+                    difficulty:     { type: 'string', enum: ['easy', 'medium', 'hard'] },
+                  },
+                  required: ['question', 'options', 'correct_answer', 'explanation', 'difficulty'],
+                  additionalProperties: false,
+                },
+              },
+            },
+            required: ['questions'],
+            additionalProperties: false,
+          },
+        },
+      },
     });
     const content = response.choices?.[0]?.message?.content as string;
     let parsed: { questions: any[] };
     try {
+      // 優先直接解析
       parsed = typeof content === 'string' ? JSON.parse(content) : content;
     } catch {
-      throw new Error('AI 回傳格式錯誤，無法解析 JSON');
+      // Fallback：嘗試從回應中擷取 JSON 區塊（AI 有時在 JSON 前加說明文字）
+      try {
+        const match = content?.match(/\{[\s\S]*\}/);
+        if (match) {
+          parsed = JSON.parse(match[0]);
+          console.log(`[generateQuestionsAsync] 題庫 ${examId} 使用 JSON 修復邏輯成功解析`);
+        } else {
+          throw new Error('找不到 JSON 區塊');
+        }
+      } catch {
+        console.error(`[generateQuestionsAsync] 題庫 ${examId} JSON 解析失敗，原始內容前200字：`, content?.slice(0, 200));
+        throw new Error('AI 回傳格式錯誤，無法解析 JSON');
+      }
     }
     let questions = parsed.questions || [];
     if (questions.length === 0 && essayCount === 0) throw new Error('AI 未生成任何題目');

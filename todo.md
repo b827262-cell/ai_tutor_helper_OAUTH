@@ -667,3 +667,7 @@
 - [x] 後端：generateQuestionsAsync 加入自動重試一次機制（isRetry 參數防無限遞迴，失敗原因存入 generationPrompt）
 - [x] 前端：失敗題庫卡片顯示失敗原因（generationPrompt 欄位，紅色小字帶 AlertCircle icon）
 - [x] 前端：篩選「出題失敗」後批次勾選可顯示「批次重新出題」按鈕（橘色邊框，循序執行）
+
+## 修復出題失敗（AI 回傳格式錯誤）（2026-03-16）
+- [x] response_format 從 json_object 改為 json_schema（強制 questions/options/correct_answer/explanation/difficulty 結構）
+- [x] JSON 解析加入 fallback：失敗時嘗試用正規表達式擷取 {...} 區塊，並記錄 log
