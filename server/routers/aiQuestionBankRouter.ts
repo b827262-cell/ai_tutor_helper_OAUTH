@@ -2076,6 +2076,26 @@ ${combinedText}
         throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: err instanceof Error ? err.message : String(err) });
       }
     }),
+
+  // 取消出題（將 generating 狀態強制設為 error）
+  cancelExam: adminProcedure
+    .input(z.object({ examId: z.number() }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      const [exam] = await db.select().from(aiGeneratedExams)
+        .where(eq(aiGeneratedExams.id, input.examId)).limit(1);
+      if (!exam) throw new TRPCError({ code: 'NOT_FOUND', message: '題庫不存在' });
+      if (exam.status !== 'generating') {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: '該題庫不在出題中，無法取消' });
+      }
+      await db.update(aiGeneratedExams).set({
+        status: 'error' as any,
+        generationPrompt: '用戶手動取消出題',
+      }).where(eq(aiGeneratedExams.id, input.examId));
+      console.log(`[cancelExam] examId=${input.examId} 已取消出題`);
+      return { id: input.examId, status: 'error', message: '出題已取消' };
+    }),
 });
 
 // ==================== 題目管理（管理員） ====================

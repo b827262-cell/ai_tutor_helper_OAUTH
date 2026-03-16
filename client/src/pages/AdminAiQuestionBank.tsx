@@ -3317,6 +3317,14 @@ function ExamsTab({ highlightId, refetchTrigger }: { highlightId?: number | null
   const batchRetryStopRef = useRef(false);
   const retryExamSyncMutation = trpc.aiExams.retryExamSync.useMutation();
 
+  const cancelExamMutation = trpc.aiExams.cancelExam.useMutation({
+    onSuccess: () => {
+      toast.success('出題已取消');
+      utils.aiExams.adminList.invalidate();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
   const handleBatchRetry = async (examIds: number[]) => {
     if (examIds.length === 0) return;
     batchRetryStopRef.current = false;
@@ -3639,15 +3647,27 @@ function ExamsTab({ highlightId, refetchTrigger }: { highlightId?: number | null
                     </div>
                     {exam.status === 'generating' ? (
                       <div className="mt-2 space-y-1.5">
-                        <div className="flex items-center gap-1.5 text-xs text-primary">
-                          <Loader2 className="w-3 h-3 animate-spin" />
-                          {exam.questionCount > 0 && exam.totalQuestions > 0 ? (
-                            <span>已出 {exam.questionCount}/{exam.totalQuestions} 題，繼續生成中...</span>
-                          ) : exam.questionCount > 0 ? (
-                            <span>已出 {exam.questionCount} 題，繼續生成中...</span>
-                          ) : (
-                            <span>AI 分析素材中，請稍候...</span>
-                          )}
+                        <div className="flex items-center justify-between gap-1.5">
+                          <div className="flex items-center gap-1.5 text-xs text-primary">
+                            <Loader2 className="w-3 h-3 animate-spin" />
+                            {exam.questionCount > 0 && exam.totalQuestions > 0 ? (
+                              <span>已出 {exam.questionCount}/{exam.totalQuestions} 題，繼續生成中...</span>
+                            ) : exam.questionCount > 0 ? (
+                              <span>已出 {exam.questionCount} 題，繼續生成中...</span>
+                            ) : (
+                              <span>AI 分析素材中，請稍候...</span>
+                            )}
+                          </div>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-5 px-1.5 text-xs text-destructive hover:text-destructive hover:bg-destructive/10"
+                            title="取消出題"
+                            disabled={cancelExamMutation.isPending}
+                            onClick={(e) => { e.stopPropagation(); cancelExamMutation.mutate({ examId: exam.id }); }}
+                          >
+                            <X className="w-3 h-3 mr-0.5" />取消
+                          </Button>
                         </div>
                         <div className="w-full bg-muted rounded-full h-1.5 overflow-hidden">
                           <div
