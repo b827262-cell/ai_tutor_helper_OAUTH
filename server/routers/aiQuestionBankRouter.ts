@@ -125,7 +125,7 @@ export const aiSourcesRouter = router({
       examGroup: z.string().optional(), // 考試類別：高考/普考/特考
       sourceOrigin: z.enum(['manual_upload', 'goldensun_sync', 'url_import']).optional(), // 來源篩選
       page: z.number().min(1).default(1),
-      pageSize: z.number().min(1).max(100).default(20),
+      pageSize: z.number().min(1).max(5000).default(20),
     }).optional())
     .query(async ({ input }) => {
       const db = await getDb();

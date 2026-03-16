@@ -2709,8 +2709,8 @@ function CreateExamTab({ onCreated }: { onCreated?: (examId: number) => void }) 
     questionTypes: ['multiple_choice'] as ('multiple_choice' | 'essay')[],
   });
 
-  const { data: sourcesData } = trpc.aiSources.list.useQuery({ page: 1, pageSize: 100 });
-  const readySources = (sourcesData?.items ?? []).filter((s: any) => s.status === 'ready');
+  const { data: sourcesData } = trpc.aiSources.list.useQuery({ page: 1, pageSize: 5000, status: 'ready' });
+  const readySources = (sourcesData?.items ?? []);
   // 素材搜尋和類科篩選
   const [sourceSearch, setSourceSearch] = useState('');
   const [sourceCategoryFilter, setSourceCategoryFilter] = useState<string>('all');

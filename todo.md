@@ -653,3 +653,7 @@
 - [x] 後端：新增 generateSingleExamSync API（同步等待 AI 出題完成後才回傳）
 - [x] 前端：批次一鍵出題改為 for 迴圈循序呼叫 generateSingleExamSync，顯示「批次出題中... X/Y 正在處理：[素材名稱]」進度
 
+
+## 修復 AI 自動出題素材清單只顯示 5 個（2026-03-16）
+- [x] 後端：aiSources.list 的 pageSize 上限從 100 改為 5000
+- [x] 前端：CreateExamTab 改為 pageSize: 5000 並直接傳 status: 'ready' 篩選，一次載入所有就緒素材
