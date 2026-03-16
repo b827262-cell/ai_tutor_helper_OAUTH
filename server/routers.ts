@@ -4525,6 +4525,18 @@ ${answerTextContent}
             const { validateQuestions } = await import("./questionValidator");
             const validationResults = validateQuestions(questions);
 
+            // 先刪除該 pdfId 下所有舊題目，避免重新拆解時題目累加
+            const dbConn = await getDb();
+            if (dbConn) {
+              if (pdf.category === 'exam') {
+                await dbConn.delete(examQuestions).where(eq(examQuestions.pdfId, pdfId));
+                console.log(`[batchExtractAndSaveQuestions] 已刪除 examQuestions 中 pdfId=${pdfId} 的舊題目`);
+              } else {
+                await dbConn.delete(questionBank).where(eq(questionBank.pdfId, pdfId));
+                console.log(`[batchExtractAndSaveQuestions] 已刪除 questionBank 中 pdfId=${pdfId} 的舊題目`);
+              }
+            }
+
             // 批次儲存考題到資料庫
             const insertedQuestions = [];
             for (let i = 0; i < questions.length; i++) {

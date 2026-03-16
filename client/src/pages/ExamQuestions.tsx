@@ -101,6 +101,8 @@ export default function ExamQuestions() {
 
   // 批次拆解 jobId（非同步背景任務）
   const [batchExtractJobId, setBatchExtractJobId] = useState<string | null>(null);
+  // 循序批次拆解進度
+  const [seqBatchProgress, setSeqBatchProgress] = useState<{ current: number; total: number; currentTitle: string; isRunning: boolean } | null>(null);
 
   // 申論題警告對話框
   const [isEssayWarningOpen, setIsEssayWarningOpen] = useState(false);
@@ -920,29 +922,73 @@ export default function ExamQuestions() {
     batchExtractQuestionsMutation.mutate({ pdfIds });
   };
 
-  // 處理一鍵批次拆解並儲存
-  const handleBatchExtractAndSave = () => {
+  // 處理一鍵批次拆解並儲存（循序一次一個）
+  const handleBatchExtractAndSave = async () => {
     if (selectedPdfIds.size === 0) {
       toast.error("請選擇至少一個 PDF");
       return;
     }
     
     const pdfIds = Array.from(selectedPdfIds);
+    const total = pdfIds.length;
     setExtractingPdfIds(new Set(pdfIds));
     
-    // 顯示詳細的進度提示
-    toast.loading(
-      `🚀 批次拆解中...
-• 共 ${pdfIds.length} 個 PDF 正在處理
-• 預計需要 ${Math.ceil(pdfIds.length * 30 / 60)} 分鐘
-• 請保持頁面開啟，不要關閉`,
-      { 
-        duration: Infinity, // 持續顯示直到完成
-        id: 'batch-extract-progress' // 給定 ID 以便後續關閉
-      }
-    );
+    let successCount = 0;
+    let failCount = 0;
+    let totalQuestions = 0;
     
-    batchExtractAndSaveMutation.mutate({ pdfIds });
+    for (let i = 0; i < pdfIds.length; i++) {
+      const pdfId = pdfIds[i];
+      // 找到考題標題
+      const pdf = pdfs?.find((p: any) => p.id === pdfId);
+      const title = pdf?.title || `PDF ${pdfId}`;
+      
+      setSeqBatchProgress({ current: i + 1, total, currentTitle: title, isRunning: true });
+      toast.loading(`批次拆解中... ${i + 1}/${total}\n正在處理：${title.substring(0, 30)}${title.length > 30 ? '...' : ''}`, { id: 'batch-extract-progress' });
+      
+      try {
+        const result = await batchExtractAndSaveMutation.mutateAsync({ pdfIds: [pdfId] });
+        // 等待後端處理完成（背景任務）
+        if (result?.jobId) {
+          // 輪詢進度直到完成
+          let done = false;
+          let retries = 0;
+          while (!done && retries < 120) {
+            await new Promise(res => setTimeout(res, 2000));
+            try {
+              const progress = await utils.knowledgeBase.getBatchExtractProgress.fetch({ jobId: result.jobId });
+              if (progress?.done) {
+                done = true;
+                const r = progress.results?.[0];
+                if (r?.success) {
+                  successCount++;
+                  totalQuestions += r.questionsCount || 0;
+                } else {
+                  failCount++;
+                }
+              }
+            } catch { /* ignore polling error */ }
+            retries++;
+          }
+          if (!done) failCount++;
+        } else {
+          successCount++;
+        }
+      } catch (err: any) {
+        failCount++;
+        console.error(`[seqBatch] PDF ${pdfId} 失敗:`, err.message);
+      }
+      
+      // 移除此 PDF 的拆解中標記
+      setExtractingPdfIds(prev => { const s = new Set(prev); s.delete(pdfId); return s; });
+    }
+    
+    toast.dismiss('batch-extract-progress');
+    toast.success(`✅ 批次拆解完成！成功 ${successCount} 個，失敗 ${failCount} 個，共儲存 ${totalQuestions} 道題目`, { duration: 6000 });
+    setSeqBatchProgress(null);
+    setSelectedPdfIds(new Set());
+    setExtractingPdfIds(new Set());
+    refetchPdfs();
   };
 
   // 對話框拖曳 handlers
@@ -1286,6 +1332,25 @@ export default function ExamQuestions() {
         </Select>
       </div>
 
+      {/* 循序批次拆解進度條 */}
+      {seqBatchProgress?.isRunning && (
+        <Card className="p-3 mb-4 bg-green-50 border-green-200">
+          <div className="flex items-center gap-3">
+            <div className="w-4 h-4 border-2 border-green-600 border-t-transparent rounded-full animate-spin flex-shrink-0" />
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center justify-between mb-1">
+                <span className="text-sm font-medium text-green-800">批次拆解中... {seqBatchProgress.current}/{seqBatchProgress.total}</span>
+                <span className="text-xs text-green-600">{Math.round(seqBatchProgress.current / seqBatchProgress.total * 100)}%</span>
+              </div>
+              <div className="w-full bg-green-200 rounded-full h-1.5">
+                <div className="bg-green-600 h-1.5 rounded-full transition-all duration-500" style={{width: `${seqBatchProgress.current / seqBatchProgress.total * 100}%`}} />
+              </div>
+              <p className="text-xs text-green-700 mt-1 truncate">正在處理：{seqBatchProgress.currentTitle}</p>
+            </div>
+          </div>
+        </Card>
+      )}
+
       {/* 批次操作區域 */}
       {selectedPdfIds.size > 0 && (
         <Card className="p-4 mb-4 bg-blue-50 border-blue-200">
@@ -1308,10 +1373,12 @@ export default function ExamQuestions() {
                 size="sm" 
                 variant="default"
                 onClick={handleBatchExtractAndSave}
-                disabled={batchExtractAndSaveMutation.isPending}
+                disabled={seqBatchProgress?.isRunning || batchExtractAndSaveMutation.isPending}
                 className="bg-green-600 hover:bg-green-700"
               >
-                {batchExtractAndSaveMutation.isPending ? "處理中..." : "一鍵批次拆解並儲存"}
+                {seqBatchProgress?.isRunning
+                  ? `拆解中 ${seqBatchProgress.current}/${seqBatchProgress.total}...`
+                  : "一鍵批次拆解並儲存"}
               </Button>
               <Button 
                 size="sm" 
