@@ -3328,12 +3328,22 @@ ${combinedText}
   );
   const response = await Promise.race([llmPromise, timeoutPromise]);
   const content = response.choices?.[0]?.message?.content as string;
+  if (!content) throw new Error('AI 回傳空內容');
   let parsed: { questions: any[] };
-  try {
-    parsed = typeof content === 'string' ? JSON.parse(content) : content;
-  } catch {
-    throw new Error('AI 回傳格式錯誤，無法解析 JSON');
-  }
+  // 多層容錯 JSON 解析
+  const tryParse = (raw: string): { questions: any[] } | null => {
+    try { return JSON.parse(raw); } catch {}
+    const stripped = raw.replace(/^```(?:json)?\s*/i, '').replace(/\s*```\s*$/, '').trim();
+    try { return JSON.parse(stripped); } catch {}
+    const objMatch = raw.match(/\{[\s\S]*\}/);
+    if (objMatch) { try { return JSON.parse(objMatch[0]); } catch {} }
+    const arrMatch = raw.match(/\[[\s\S]*\]/);
+    if (arrMatch) { try { const arr = JSON.parse(arrMatch[0]); return { questions: arr }; } catch {} }
+    return null;
+  };
+  const parseResult = tryParse(content);
+  if (!parseResult) throw new Error('AI 回傳格式錯誤，無法解析 JSON');
+  parsed = parseResult;
   let questions = parsed.questions || [];
   if (questions.length > questionCount) questions = questions.slice(0, questionCount);
   return { questions, prompt, systemContent };
@@ -3638,24 +3648,28 @@ ${combinedText}${existingQuestionsText}
       throw new Error('AI 回傳空內容');
     }
     let parsed: { questions: any[] };
-    try {
-      // 優先直接解析
-      parsed = typeof content === 'string' ? JSON.parse(content) : content;
-    } catch {
-      // Fallback：嘗試從回應中擷取 JSON 區塊（AI 有時在 JSON 前加說明文字）
-      try {
-        const match = content?.match(/\{[\s\S]*\}/);
-        if (match) {
-          parsed = JSON.parse(match[0]);
-          console.log(`[generateQuestionsAsync] 題庫 ${examId} 使用 JSON 修復邏輯成功解析`);
-        } else {
-          throw new Error('找不到 JSON 區塊');
-        }
-      } catch {
-        console.error(`[generateQuestionsAsync] 題庫 ${examId} JSON 解析失敗，原始內容前200字：`, content?.slice(0, 200));
-        throw new Error('AI 回傳格式錯誤，無法解析 JSON');
-      }
+    // 多層容錯 JSON 解析
+    const tryParseJSON = (raw: string): { questions: any[] } | null => {
+      // 1. 直接解析
+      try { return JSON.parse(raw); } catch {}
+      // 2. 清理 markdown code block（```json ... ``` 或 ``` ... ```）
+      const stripped = raw.replace(/^```(?:json)?\s*/i, '').replace(/\s*```\s*$/, '').trim();
+      try { return JSON.parse(stripped); } catch {}
+      // 3. 擷取最大 JSON 物件區塊
+      const objMatch = raw.match(/\{[\s\S]*\}/);
+      if (objMatch) { try { return JSON.parse(objMatch[0]); } catch {} }
+      // 4. 擷取 questions 陣列（AI 有時只回傳陣列）
+      const arrMatch = raw.match(/\[[\s\S]*\]/);
+      if (arrMatch) { try { const arr = JSON.parse(arrMatch[0]); return { questions: arr }; } catch {} }
+      return null;
+    };
+    const parseResult = tryParseJSON(content);
+    if (!parseResult) {
+      console.error(`[generateQuestionsAsync] 題庫 ${examId} JSON 解析失敗，原始內容前300字：`, content?.slice(0, 300));
+      throw new Error('AI 回傳格式錯誤，無法解析 JSON');
     }
+    parsed = parseResult;
+    console.log(`[generateQuestionsAsync] 題庫 ${examId} JSON 解析成功，題目數量：${parsed.questions?.length ?? 0}`);
     let questions = parsed.questions || [];
     if (questions.length === 0 && essayCount === 0) throw new Error('AI 未生成任何題目');
     // 強制截斷到指定題數（LLM 有時會多出題目）
