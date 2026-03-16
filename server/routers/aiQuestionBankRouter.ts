@@ -607,7 +607,7 @@ export const aiSourcesRouter = router({
     .input(z.object({
       baseUrl: z.string().url(), // 基礎 URL（含篩選參數，不含 iPageNo）
       startPage: z.number().int().min(1).default(1),
-      endPage: z.number().int().min(1).max(50).default(1), // 最多 50 頁一次
+      endPage: z.number().int().min(1).max(999).default(1), // 支援最多 999 頁
     }))
     .mutation(async ({ input }) => {
       const { baseUrl, startPage, endPage } = input;

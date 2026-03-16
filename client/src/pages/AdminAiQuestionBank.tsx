@@ -234,9 +234,17 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
       })));
       setScrapeInfo({ totalPages: result.totalPages, totalItems: result.totalItems, currentPage: result.currentPage });
       // 自動設定多頁匯入的頁數範圍
-      setStartPage(result.currentPage);
-      setEndPage(Math.min(result.currentPage, result.totalPages));
-      toast.success(`成功讀取 ${result.items.length} 筆考古題，共 ${result.totalPages} 頁`);
+      // 自動從 localStorage 讀取上次爬取的最後頁數
+      const lastPageKey = `goldensun_last_page_${encodeURIComponent(scrapeUrl || buildFilteredUrl())}`;
+      const savedLastPage = parseInt(localStorage.getItem(lastPageKey) || '0');
+      const nextStart = savedLastPage > 0 ? Math.min(savedLastPage + 1, result.totalPages) : result.currentPage;
+      setStartPage(nextStart);
+      setEndPage(result.totalPages); // 預設填入總頁數
+      if (savedLastPage > 0) {
+        toast.success(`成功讀取 ${result.items.length} 筆考古題，共 ${result.totalPages} 頁（上次爬到第 ${savedLastPage} 頁，建議從第 ${nextStart} 頁繼續）`);
+      } else {
+        toast.success(`成功讀取 ${result.items.length} 筆考古題，共 ${result.totalPages} 頁`);
+      }
     } catch (e: any) {
       toast.error(e.message);
     } finally {
@@ -248,7 +256,6 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
     const url = scrapeUrl || buildFilteredUrl();
     if (!url) { toast.error('請先讀取第一頁或選擇篩選條件'); return; }
     if (endPage < startPage) { toast.error('結束頁不能小於開始頁'); return; }
-    if (endPage - startPage >= 50) { toast.error('一次最多爬取 50 頁'); return; }
     setIsScrapingPages(true);
     setScrapeItems([]);
     setImportResults(null);
@@ -264,7 +271,10 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
         selected: true,
         category: item.subject,
       })));
-      toast.success(`成功讀取 ${result.items.length} 筆考古題（第 ${startPage}~${endPage} 頁）`);
+      // 將最後爬取頁數儲存到 localStorage
+      const lastPageKey = `goldensun_last_page_${encodeURIComponent(url)}`;
+      localStorage.setItem(lastPageKey, String(endPage));
+      toast.success(`成功讀取 ${result.items.length} 筆考古題（第 ${startPage}~${endPage} 頁），已記錄爬取進度`);
     } catch (e: any) {
       toast.error(e.message);
     } finally {
@@ -1658,28 +1668,41 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
                         <label htmlFor="multipage" className="text-xs font-medium cursor-pointer">多頁批次匯入</label>
                       </div>
                       {multiPageMode && (
-                        <div className="flex items-center gap-2">
-                          <span className="text-xs">第</span>
-                          <input type="number" min={1} max={scrapeInfo.totalPages} value={startPage === 0 ? '' : startPage}
-                            onChange={e => {
-                              const v = e.target.value;
-                              if (v === '' || v === '0') { setStartPage(0); return; }
-                              const n = parseInt(v);
-                              if (!isNaN(n)) setStartPage(Math.min(n, scrapeInfo.totalPages));
-                            }}
-                            onBlur={() => { if (!startPage || startPage < 1) setStartPage(1); }}
-                            className="text-xs border rounded px-1 py-0.5 w-14 bg-background" />
-                          <span className="text-xs">頁到第</span>
-                          <input type="number" min={1} max={scrapeInfo.totalPages} value={endPage === 0 ? '' : endPage}
-                            onChange={e => {
-                              const v = e.target.value;
-                              if (v === '' || v === '0') { setEndPage(0); return; }
-                              const n = parseInt(v);
-                              if (!isNaN(n)) setEndPage(Math.min(n, scrapeInfo.totalPages));
-                            }}
-                            onBlur={() => { if (endPage === 0 || endPage < startPage) setEndPage(startPage); }}
-                            className="text-xs border rounded px-1 py-0.5 w-14 bg-background" />
-                          <span className="text-xs">頁（共 {(endPage - startPage + 1) * 15} 筆）</span>
+                        <div className="space-y-1.5">
+                          {/* 上次爬取記錄 */}
+                          {(() => {
+                            const key = `goldensun_last_page_${encodeURIComponent(scrapeUrl || buildFilteredUrl())}`;
+                            const last = parseInt(localStorage.getItem(key) || '0');
+                            return last > 0 ? (
+                              <p className="text-xs text-amber-700">⚠️ 上次爬到第 <strong>{last}</strong> 頁，建議從第 <strong>{Math.min(last + 1, scrapeInfo.totalPages)}</strong> 頁繼續
+                                <button className="ml-1 text-blue-600 underline" onClick={() => { setStartPage(Math.min(last + 1, scrapeInfo.totalPages)); setEndPage(scrapeInfo.totalPages); }}>自動填入</button>
+                              </p>
+                            ) : null;
+                          })()}
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="text-xs">第</span>
+                            <input type="number" min={1} max={scrapeInfo.totalPages} value={startPage === 0 ? '' : startPage}
+                              onChange={e => {
+                                const v = e.target.value;
+                                if (v === '' || v === '0') { setStartPage(0); return; }
+                                const n = parseInt(v);
+                                if (!isNaN(n)) setStartPage(n);
+                              }}
+                              onBlur={() => { if (!startPage || startPage < 1) setStartPage(1); }}
+                              className="text-xs border rounded px-1 py-0.5 w-16 bg-background" />
+                            <span className="text-xs">頁到第</span>
+                            <input type="number" min={1} max={scrapeInfo.totalPages} value={endPage === 0 ? '' : endPage}
+                              onChange={e => {
+                                const v = e.target.value;
+                                if (v === '' || v === '0') { setEndPage(0); return; }
+                                const n = parseInt(v);
+                                if (!isNaN(n)) setEndPage(n);
+                              }}
+                              onBlur={() => { if (endPage === 0 || endPage < startPage) setEndPage(startPage); }}
+                              className="text-xs border rounded px-1 py-0.5 w-16 bg-background" />
+                            <span className="text-xs">頁（共 {scrapeInfo.totalPages} 頁 / 預計 {(endPage - startPage + 1) * 15} 筆）</span>
+                            <button className="text-xs text-blue-600 underline" onClick={() => { setStartPage(1); setEndPage(scrapeInfo.totalPages); }}>全部</button>
+                          </div>
                           <Button size="sm" className="h-6 text-xs px-2" onClick={handleScrapeMultiPages} disabled={isScrapingPages}>
                             {isScrapingPages ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : null}
                             讀取多頁
