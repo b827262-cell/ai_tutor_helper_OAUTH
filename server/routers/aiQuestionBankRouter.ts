@@ -393,6 +393,16 @@ export const aiSourcesRouter = router({
       return { success: true };
     }),
 
+  // 批次刪除素材
+  batchDelete: adminProcedure
+    .input(z.object({ ids: z.array(z.number()).min(1) }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      await db.delete(aiQuestionSources).where(inArray(aiQuestionSources.id, input.ids));
+      return { success: true, deleted: input.ids.length };
+    }),
+
   // 爬取高上公職考古題頁面
   scrapeGoldensun: adminProcedure
     .input(z.object({

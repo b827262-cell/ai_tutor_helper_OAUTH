@@ -722,6 +722,16 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
 
   // 批次選取素材
   const [selectedSourceIds, setSelectedSourceIds] = useState<number[]>([]);
+  const [sourceBatchDeleteOpen, setSourceBatchDeleteOpen] = useState(false);
+  const sourceBatchDeleteMutation = trpc.aiSources.batchDelete.useMutation({
+    onSuccess: (data) => {
+      toast.success(`已刪除 ${data.deleted} 筆素材`);
+      setSelectedSourceIds([]);
+      setSourceBatchDeleteOpen(false);
+      utils.aiSources.list.invalidate();
+    },
+    onError: (err) => toast.error(`刪除失敗：${err.message}`),
+  });
   const toggleSelectSource = (id: number) => {
     setSelectedSourceIds(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]);
   };
@@ -1162,6 +1172,14 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
               onClick={() => setShowBatchQuickGen(true)}
             >
               <Brain className="w-3.5 h-3.5" />批次一鍵出題
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              className="text-xs text-red-600 border-red-300 hover:bg-red-50 gap-1"
+              onClick={() => setSourceBatchDeleteOpen(true)}
+            >
+              <Trash2 className="w-3.5 h-3.5" />批次刪除
             </Button>
             <Button
               variant="ghost"
@@ -2236,6 +2254,28 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* 素材批次刪除確認 */}
+      <AlertDialog open={sourceBatchDeleteOpen} onOpenChange={setSourceBatchDeleteOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>確認批次刪除素材</AlertDialogTitle>
+            <AlertDialogDescription>
+              將刪除已選的 <span className="font-semibold text-destructive">{selectedSourceIds.length} 筆素材</span>，此操作不可復原。
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>取消</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive hover:bg-destructive/90"
+              onClick={() => sourceBatchDeleteMutation.mutate({ ids: selectedSourceIds })}
+              disabled={sourceBatchDeleteMutation.isPending}
+            >
+              {sourceBatchDeleteMutation.isPending ? <><Loader2 className="w-4 h-4 animate-spin mr-1" />刪除中...</> : '確認刪除'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* 批次一鍵出題 Dialog */}
       <Dialog open={showBatchQuickGen} onOpenChange={setShowBatchQuickGen}>
@@ -3626,7 +3666,7 @@ function ExamsTab({ highlightId, refetchTrigger }: { highlightId?: number | null
                         <div className="flex items-center gap-2 flex-wrap">
                           {exam.category && <Badge variant="secondary" className="text-xs">{exam.category}</Badge>}
                           <span className="text-xs text-muted-foreground">{exam.questionCount} 題 · {difficultyLabel(exam.difficulty)}</span>
-                          {exam.createdAt && <span className="text-xs text-muted-foreground">建立：{new Date(exam.createdAt).toLocaleString('zh-TW', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Taipei' })}</span>}
+                          {exam.createdAt && <span className="text-xs text-muted-foreground">建立：{new Date((exam.createdAt as string).replace(' ', 'T') + 'Z').toLocaleString('zh-TW', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Taipei' })}</span>}
                         </div>
                         {exam.generationPrompt && (
                           <div className="flex items-start gap-1 mt-1">
@@ -3642,7 +3682,7 @@ function ExamsTab({ highlightId, refetchTrigger }: { highlightId?: number | null
                         {exam.category && <Badge variant="secondary" className="text-xs">{exam.category}</Badge>}
                         <span className="text-xs text-muted-foreground">{exam.questionCount} 題 · {difficultyLabel(exam.difficulty)}</span>
                         {exam.pointCost > 0 && <span className="text-xs text-amber-600">{exam.pointCost} 點</span>}
-                        {exam.createdAt && <span className="text-xs text-muted-foreground">建立：{new Date(exam.createdAt).toLocaleString('zh-TW', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Taipei' })}</span>}
+                        {exam.createdAt && <span className="text-xs text-muted-foreground">建立：{new Date((exam.createdAt as string).replace(' ', 'T') + 'Z').toLocaleString('zh-TW', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Taipei' })}</span>}
                       </div>
                     )}
                   </div>
