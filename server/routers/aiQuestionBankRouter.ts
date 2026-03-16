@@ -124,6 +124,7 @@ export const aiSourcesRouter = router({
       extracted: z.boolean().optional(), // true=已提取, false=未提取
       examGroup: z.string().optional(), // 考試類別：高考/普考/特考
       sourceOrigin: z.enum(['manual_upload', 'goldensun_sync', 'url_import']).optional(), // 來源篩選
+      noExam: z.boolean().optional(), // true=尚未出題（沒有對應 aiGeneratedExams）
       page: z.number().min(1).default(1),
       pageSize: z.number().min(1).max(5000).default(20),
     }).optional())
@@ -161,6 +162,24 @@ export const aiSourcesRouter = router({
           like(aiQuestionSources.teacherName, keyword),
           like(aiQuestionSources.year, keyword),
         ));
+      }
+      // 尚未出題篩選：透過子查詢判斷是否有對應的 aiGeneratedExams
+      if (input?.noExam === true) {
+        const allExamsForFilter = await db
+          .select({ id: aiGeneratedExams.id, sourceIds: aiGeneratedExams.sourceIds })
+          .from(aiGeneratedExams);
+        const sourceIdsWithExam = new Set<number>();
+        for (const exam of allExamsForFilter) {
+          let sids: number[] = [];
+          if (Array.isArray(exam.sourceIds)) sids = exam.sourceIds as number[];
+          else if (typeof exam.sourceIds === 'string') { try { sids = JSON.parse(exam.sourceIds as any) || []; } catch { sids = []; } }
+          for (const sid of sids) sourceIdsWithExam.add(sid);
+        }
+        if (sourceIdsWithExam.size > 0) {
+          conditions.push(notInArray(aiQuestionSources.id, Array.from(sourceIdsWithExam)));
+        }
+        // 只顯示 ready 狀態的素材（可以出題的）
+        conditions.push(eq(aiQuestionSources.status, 'ready'));
       }
       // 已提取/未提取篩選：透過子查詢判斷是否有對應的 realExamQuestions
       if (input?.extracted === true) {

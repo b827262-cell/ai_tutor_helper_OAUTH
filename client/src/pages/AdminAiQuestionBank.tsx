@@ -44,6 +44,7 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
   const [filterExtracted, setFilterExtracted] = useState<string>('all'); // all / extracted / not_extracted
   const [filterExamGroupSources, setFilterExamGroupSources] = useState<string>('all'); // 考試類別篩選
   const [filterOrigin, setFilterOrigin] = useState<string>('all'); // 來源篩選
+  const [filterNoExam, setFilterNoExam] = useState<boolean>(false); // true=尚未出題
   // 自訂常用關鍵字標籤（localStorage 儲存）
   const [customTags, setCustomTags] = useState<string[]>(() => {
     try { return JSON.parse(localStorage.getItem('admin_source_tags') || '[]'); } catch { return []; }
@@ -418,6 +419,7 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
     extracted: filterExtracted === 'extracted' ? true : filterExtracted === 'not_extracted' ? false : undefined,
     examGroup: filterExamGroupSources !== 'all' ? filterExamGroupSources : undefined,
     sourceOrigin: filterOrigin !== 'all' ? filterOrigin as 'manual_upload' | 'goldensun_sync' | 'url_import' : undefined,
+    noExam: filterNoExam ? true : undefined,
     page: currentPage,
     pageSize: PAGE_SIZE,
   };
@@ -430,6 +432,7 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
     extracted: filterExtracted === 'extracted' ? true : filterExtracted === 'not_extracted' ? false : undefined,
     examGroup: filterExamGroupSources !== 'all' ? filterExamGroupSources : undefined,
     sourceOrigin: filterOrigin !== 'all' ? filterOrigin as 'manual_upload' | 'goldensun_sync' | 'url_import' : undefined,
+    noExam: filterNoExam ? true : undefined,
   };
   const [isSelectingAll, setIsSelectingAll] = useState(false);
   const { data: allIdsData } = trpc.aiSources.getAllIds.useQuery(allIdsQueryInput);
@@ -934,8 +937,18 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
             <SelectItem value="url_import">URL 匯入</SelectItem>
           </SelectContent>
         </Select>
-        {(searchText || filterSourceType !== 'all' || filterStatus !== 'all' || filterCategory !== 'all' || filterExtracted !== 'all' || filterExamGroupSources !== 'all' || filterOrigin !== 'all') && (
-          <Button variant="ghost" size="sm" className="h-9 text-muted-foreground" onClick={() => { setSearchText(''); setFilterSourceType('all'); setFilterStatus('all'); setFilterCategory('all'); setFilterExtracted('all'); setFilterExamGroupSources('all'); setFilterOrigin('all'); setCurrentPage(1); }}>
+        <button
+          onClick={() => { setFilterNoExam(!filterNoExam); setCurrentPage(1); }}
+          className={`inline-flex items-center gap-1.5 px-3 h-9 rounded-md text-sm font-medium border transition-colors ${
+            filterNoExam
+              ? 'bg-orange-500 text-white border-orange-500 hover:bg-orange-600'
+              : 'bg-white text-gray-600 border-gray-300 hover:border-orange-400 hover:text-orange-600'
+          }`}
+        >
+          尚未出題
+        </button>
+        {(searchText || filterSourceType !== 'all' || filterStatus !== 'all' || filterCategory !== 'all' || filterExtracted !== 'all' || filterExamGroupSources !== 'all' || filterOrigin !== 'all' || filterNoExam) && (
+          <Button variant="ghost" size="sm" className="h-9 text-muted-foreground" onClick={() => { setSearchText(''); setFilterSourceType('all'); setFilterStatus('all'); setFilterCategory('all'); setFilterExtracted('all'); setFilterExamGroupSources('all'); setFilterOrigin('all'); setFilterNoExam(false); setCurrentPage(1); }}>
             <X className="w-4 h-4 mr-1" />清除篩選
           </Button>
         )}
