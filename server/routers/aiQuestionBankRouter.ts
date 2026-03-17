@@ -2340,17 +2340,47 @@ ${combinedText.substring(0, 2000)}${combinedText.length > 2000 ? '\n...(節錄�
         detectedSubject: aiQuestionSources.detectedSubject,
       }).from(aiQuestionSources).where(eq(aiQuestionSources.id, input.sourceId)).limit(1);
       if (!source) throw new TRPCError({ code: 'NOT_FOUND', message: '素材不存在' });
-      // 從標題中偵測複合科目（用 _ 或、分隔）
+      // 從標題中偵測複合科目
       const title = source.title;
-      const KNOWN_SUBJECTS = ['國文','法律','民法','刑法','行政法','憲法','廉政','行政學','公共行政','經濟學','統計學','會計學','英文','資訊處理','化學','物理','政治學','公共政策','政府會計','財務管理','放射','法學知識與英文','公民與英文','法學知識','公民','政組'];
-      const foundSubjects: string[] = [];
-      // 先從 AI 偵測結果拆分（如果有）
+      // 科目對照表（含別名，優先比對較長的字串避免誤判）
+      const KNOWN_SUBJECTS = [
+        '法學知識與英文','公民與英文','公共行政','行政法','行政學','公共政策','政府會計','財務管理',
+        '資訊處理','政治學','經濟學','統計學','會計學','民法','刑法','憲法','廉政','法學知識',
+        '國文','法律','英文','化學','物理','公民','政組','放射','統計','經濟','行政',
+      ];
+
+      // 策略1：先嘗試從標題的分隔符號直接拆分（最精準）
+      // 例如「統計_經濟學」→ ['統計', '經濟學']，「民法、行政法」→ ['民法', '行政法']
+      const separatorMatch = title.match(/[\-_、&+／/]/);
+      if (separatorMatch) {
+        // 找到分隔符，嘗試從分隔後的各段比對科目
+        const parts = title.split(/[_、&+／/]/).map(s => s.trim()).filter(Boolean);
+        const subjectsFromParts: string[] = [];
+        for (const part of parts) {
+          // 在每個分段中找科目
+          for (const subject of KNOWN_SUBJECTS) {
+            if (part.includes(subject) && !subjectsFromParts.includes(subject)) {
+              subjectsFromParts.push(subject);
+              break; // 每個分段只取一個科目
+            }
+          }
+        }
+        // 去除包含關係（如「法學知識與英文」包含「英文」）
+        const filteredParts = subjectsFromParts.filter(s => !subjectsFromParts.some(other => other !== s && other.includes(s)));
+        if (filteredParts.length > 1) {
+          return { subjects: filteredParts, title, isComposite: true };
+        }
+      }
+
+      // 策略2：從 AI 偵測結果拆分（如果有）
       if (source.detectedSubject) {
         const parts = source.detectedSubject.split(/[_、和&+/]/).map(s => s.trim()).filter(Boolean);
         if (parts.length > 1) return { subjects: parts, title, isComposite: true };
         return { subjects: [source.detectedSubject], title, isComposite: false };
       }
-      // 從標題中比對已知科目
+
+      // 策略3：從標題全文比對已知科目
+      const foundSubjects: string[] = [];
       for (const subject of KNOWN_SUBJECTS) {
         if (title.includes(subject)) foundSubjects.push(subject);
       }
