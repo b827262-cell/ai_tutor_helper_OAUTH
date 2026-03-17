@@ -274,6 +274,7 @@ export const aiSourcesRouter = router({
           examCount: examCountMap[item.id] ?? 0, // 對應題庫數量
           detectedMcCount: item.detectedMcCount ?? 0, // AI 偵測選擇題數
           detectedEssayCount: item.detectedEssayCount ?? 0, // AI 偵測申論題數
+          detectedSubject: item.detectedSubject || null, // AI 偵測的科目
         })),
         total,
         page,
@@ -1371,6 +1372,52 @@ export const aiSourcesRouter = router({
       clearStopParsingFlag();
       return { success: true };
     }),
+  // 重新偵測單一素材的科目
+  detectSubject: adminProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      const [source] = await db.select().from(aiQuestionSources)
+        .where(eq(aiQuestionSources.id, input.id)).limit(1);
+      if (!source) throw new TRPCError({ code: 'NOT_FOUND', message: '素材不存在' });
+      if (!source.extractedText) throw new TRPCError({ code: 'BAD_REQUEST', message: '素材尚未解析，請先解析文件' });
+      await detectAndSaveSubject(input.id, source.extractedText);
+      const [updated] = await db.select({ detectedSubject: aiQuestionSources.detectedSubject })
+        .from(aiQuestionSources).where(eq(aiQuestionSources.id, input.id)).limit(1);
+      return { success: true, detectedSubject: updated?.detectedSubject || null };
+    }),
+  // 批次偵測科目（對沒有 detectedSubject 的素材）
+  batchDetectSubject: adminProcedure
+    .input(z.object({ ids: z.array(z.number()).optional() }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      let sources;
+      if (input.ids && input.ids.length > 0) {
+        sources = await db.select({ id: aiQuestionSources.id, extractedText: aiQuestionSources.extractedText })
+          .from(aiQuestionSources)
+          .where(and(inArray(aiQuestionSources.id, input.ids), isNotNull(aiQuestionSources.extractedText)));
+      } else {
+        // 對沒有 detectedSubject 且已解析的素材進行批次偵測
+        sources = await db.select({ id: aiQuestionSources.id, extractedText: aiQuestionSources.extractedText })
+          .from(aiQuestionSources)
+          .where(and(
+            eq(aiQuestionSources.status, 'ready'),
+            isNotNull(aiQuestionSources.extractedText),
+            isNull(aiQuestionSources.detectedSubject)
+          ));
+      }
+      if (sources.length === 0) return { success: true, processed: 0, message: '沒有需要偵測的素材' };
+      // 非同步對所有素材進行偵測（不阻塞回應）
+      const total = sources.length;
+      Promise.all(
+        sources.map(s => detectAndSaveSubject(s.id, s.extractedText!).catch(err =>
+          console.warn(`[batchDetectSubject] 素材 ${s.id} 失敗:`, err.message)
+        ))
+      ).then(() => console.log(`[batchDetectSubject] 完成 ${total} 個素材的科目偵測`));
+      return { success: true, processed: total, message: `已啟動 ${total} 個素材的科目偵測（背景執行）` };
+    }),
 });
 
 // ==================== 背景同步任務 ====================
@@ -1646,6 +1693,7 @@ export const aiExamsRouter = router({
         title: aiQuestionSources.title,
         extractedText: aiQuestionSources.extractedText,
         sourceType: aiQuestionSources.sourceType,
+        detectedSubject: aiQuestionSources.detectedSubject,
       }).from(aiQuestionSources)
         .where(and(inArray(aiQuestionSources.id, sourceIds), eq(aiQuestionSources.status, 'ready')));
       if (sources.length === 0) throw new TRPCError({ code: 'BAD_REQUEST', message: '素材不可用' });
@@ -1659,7 +1707,11 @@ export const aiExamsRouter = router({
       // 組合素材文字
       const MAX_TEXT_LENGTH = 10000;
       const allTitles = sources.map(s => s.title).join(' ');
-      const subjectConstraint = detectSubjectConstraint(allTitles);
+      // 優先使用 AI 偵測的科目，若無則回退到標題 Regex 比對
+      const detectedSubjectsForReplace = (sources as any[]).map(s => s.detectedSubject).filter(Boolean);
+      const subjectConstraint = detectedSubjectsForReplace.length > 0
+        ? buildSubjectConstraintFromDetected(detectedSubjectsForReplace[0])
+        : detectSubjectConstraint(allTitles);
       let combinedText = sources.map(s =>
         `【${s.sourceType === 'lecture' ? '教材' : '考題'}：${s.title}】\n${s.extractedText || ''}`
       ).join('\n\n---\n\n');
@@ -3100,6 +3152,10 @@ async function processSourceAsync(sourceId: number, fileUrl: string, fileType: s
       detectedMcCount: mcCount,
       detectedEssayCount: essayCount,
     }).where(eq(aiQuestionSources.id, sourceId));
+    // 非同步進行 AI 科目偵測（不阻塞主流程，讓素材可以立即使用）
+    detectAndSaveSubject(sourceId, extractedText).catch(err =>
+      console.warn(`[detectAndSaveSubject] 素材 ${sourceId} 科目偵測失敗:`, err.message)
+    );
   } catch (error: any) {
     console.error(`[processSourceAsync] 素材 ${sourceId} 解析失敗:`, error);
     await db.update(aiQuestionSources).set({
@@ -3209,7 +3265,7 @@ function extractChapters(text: string): Array<{ title: string; content: string }
 // 背景執行 AI 出題
 // 測試出題（不儲存到資料庫，僅回傳題目預覽）
 async function testGenerateQuestions(
-  source: { title: string; extractedText: string | null; sourceType: string },
+  source: { title: string; extractedText: string | null; sourceType: string; detectedSubject?: string | null },
   questionCount: number,
   difficulty: string,
   questionTypes: string[]
@@ -3237,8 +3293,10 @@ async function testGenerateQuestions(
     difficultyDistribution = `請生成 ${questionCount} 題${difficultyDesc}的題目。`;
   }
   const hasExamSource = source.sourceType === 'exam';
-  // 從素材標題識別科目範圍限制
-  const subjectConstraintTest = detectSubjectConstraint(source.title);
+  // 優先使用 AI 偵測的科目，若無則回退到標題 Regex 比對
+  const subjectConstraintTest = source.detectedSubject
+    ? buildSubjectConstraintFromDetected(source.detectedSubject)
+    : detectSubjectConstraint(source.title);
   let prompt: string;
   if (hasExamSource) {
     prompt = `你是一位專業的考試命題老師。請仔細分析下方提供的考古題，識別其中包含的所有題型，然後仿照原卷的題型比例，出 ${questionCount} 道新的選擇題。
@@ -3438,10 +3496,200 @@ function detectSubjectConstraint(titles: string): string {
   if (/放射/.test(t)) {
     return `這是「放射線」相關科目的考卷。所有題目必須屬於放射線相關科目範圍，嚴禁出現其他科目的題目。`;
   }
-  // 沒有識別到特定科目，加入通用的主題一致性要求
+   // 沒有識別到特定科目，加入通用的主題一致性要求
   return `「主題一致性要求（非常重要）」
 所有題目的主題必須與素材標題的科目一致。如果素材是法律科目，只出法律題；如果是國文，只出國文題；以此類推。
-嚴禁出現與素材主題無關的題目。如果素材內容不足以出題，寧可少出也不要出錯誤主題的題目。`;
+嚴禁出現與素材主題無關的題目。如果素材內容不足以出題，寵可少出也不要出錯誤主題的題目。`;
+}
+
+// ==================== AI 科目偵測與專家角色 Prompt ====================
+
+// 各科目專家角色與出題限制對照表
+ const SUBJECT_EXPERT_MAP: Record<string, { expertRole: string; constraint: string }> = {
+  // 國文類
+  '國文': {
+    expertRole: '你是一位資深的國文老師，擅長中文文學、文言文、語文分析。',
+    constraint: '所有題目必須屬於「國文」科目範圍，包括：阅讀測驗、字形字音、成語詞語、字義詞性、文學常識。嚴禁出現法律、財務、數學計算、行政學、公共行政等其他科目的題目。',
+  },
+  // 法律類
+  '法律': {
+    expertRole: '你是一位法律專家，具備津師資格，擅長民法、刑法、行政法、憲法等各領域法律。',
+    constraint: '所有題目必須屬於法律科目範圍，包括：法律原則、法條文義、法律概念、憲法、民法、刑法、行政法等法律知識。嚴禁出現國文成語、數學計算、地理、英文文法、會計、經濟學等與法律完全無關的題目。特別注意：嚴禁出現成語填空、語文理解、字形字音辨別等國文題型。',
+  },
+  '民法': {
+    expertRole: '你是一位民法學者，擅長民事法律關係、物權、債權、家庭法等民法領域。',
+    constraint: '所有題目必須屬於「民法」科目範圍，包括民事法律關係、物權、債權、家庭法等。嚴禁出現其他科目的題目。',
+  },
+  '刑法': {
+    expertRole: '你是一位刑事法學專家，擅長刑法各章節、犯罪構成要件、刑罰計算。',
+    constraint: '所有題目必須屬於「刑法」科目範圍。嚴禁出現其他科目的題目。',
+  },
+  '行政法': {
+    expertRole: '你是一位行政法學者，擅長行政程序、行政處分、行政訴訟等行政法領域。',
+    constraint: '所有題目必須屬於「行政法」科目範圍。嚴禁出現其他科目的題目。',
+  },
+  '憲法': {
+    expertRole: '你是一位憲法學者，擅長憲法基本原則、基本權利、民主法治等憲法領域。',
+    constraint: '所有題目必須屬於「憲法」科目範圍。嚴禁出現其他科目的題目。',
+  },
+  '廉政': {
+    expertRole: '你是一位廉政法規專家，擅長公務員行為規範、廉政法規、公務對倫對責等領域。',
+    constraint: '所有題目必須屬於廉政相關法規科目範圍，包括：法律原則、法條文義、公務員行為規範、廉政法規。嚴禁出現國文成語、數學計算等與法律完全無關的題目。',
+  },
+  // 行政類
+  '行政學': {
+    expertRole: '你是一位行政學專家，擅長公共行政理論、行政組織、行政管理等領域。',
+    constraint: '所有題目必須屬於「行政學」科目範圍，包括公共行政理論、行政組織、行政管理等。嚴禁出現其他科目的題目。',
+  },
+  '公共行政': {
+    expertRole: '你是一位公共行政學者，擅長公共政策分析、公共管理等領域。',
+    constraint: '所有題目必須屬於「公共行政」科目範圍。嚴禁出現其他科目的題目。',
+  },
+  // 經濟類
+  '經濟學': {
+    expertRole: '你是一位經濟學教授，擅長總體經濟學、總體經濟學、市場結構、消費者理論、生產理論、國際貸易等。',
+    constraint: '所有題目必須屬於「經濟學」科目範圍，包括總體經濟學、總體經濟學、市場結構、國際貸易等。嚴禁出現其他科目的題目。',
+  },
+  // 統計類
+  '統計學': {
+    expertRole: '你是一位統計學教授，擅長樣本統計、機率分布、假設檢定、迴歸分析、指數等統計方法。',
+    constraint: '所有題目必須屬於「統計學」科目範圍，包括樣本統計、機率分布、假設檢定、迴歸分析、指數等。嚴禁出現其他科目的題目。',
+  },
+  // 會計類
+  '會計學': {
+    expertRole: '你是一位公許會計師（CPA），擅長財務會計、成本會計、會計法規等會計領域。',
+    constraint: '所有題目必須屬於「會計學」科目範圍，包括財務會計、成本會計、會計法規等。嚴禁出現其他科目的題目。',
+  },
+  // 英文類
+  '英文': {
+    expertRole: '你是一位英文教育專家，擅長英文阅讀理解、英文文法、英文字彙等領域。',
+    constraint: '所有題目必須屬於「英文」科目範圍，包括英文阅讀理解、英文文法、字彙、作文等。嚴禁出現中文、法學、數學等不相干的題目。',
+  },
+  // 資訊類
+  '資訊處理': {
+    expertRole: '你是一位資訊科技專家，擅長資料結構、演算法、資料庫、程式設計等領域。',
+    constraint: '所有題目必須屬於「資訊處理」科目範圍，包括資料結構、演算法、資料庫、程式設計等。嚴禁出現其他科目的題目。',
+  },
+  // 化學類
+  '化學': {
+    expertRole: '你是一位化學教授，擅長無機化學、有機化學、分析化學等化學領域。',
+    constraint: '所有題目必須屬於「化學」科目範圍。嚴禁出現其他科目的題目。',
+  },
+  // 物理類
+  '物理': {
+    expertRole: '你是一位物理學教授，擅長力學、電磁學、量子力學、熱力學等物理領域。',
+    constraint: '所有題目必須屬於「物理」科目範圍。嚴禁出現其他科目的題目。',
+  },
+  // 政治類
+  '政治學': {
+    expertRole: '你是一位政治學專家，擅長政治理論、比較政治、國際關係等領域。',
+    constraint: '所有題目必須屬於「政治學」科目範圍。嚴禁出現其他科目的題目。',
+  },
+  // 政策類
+  '公共政策': {
+    expertRole: '你是一位公共政策分析專家，擅長政策制定、政策分析、公共管理等領域。',
+    constraint: '所有題目必須屬於「公共政策」科目範圍。嚴禁出現其他科目的題目。',
+  },
+  // 政府會計類
+  '政府會計': {
+    expertRole: '你是一位政府會計專家，擅長政府會計法規、預算管理、公務會計等領域。',
+    constraint: '所有題目必須屬於「政府會計」科目範圍。嚴禁出現其他科目的題目。',
+  },
+  // 政組類
+  '政組': {
+    expertRole: '你是一位政府組織學專家，擅長組織理論、組織設計、人力資源管理等領域。',
+    constraint: '所有題目必須屬於「政組」科目範圍。嚴禁出現其他科目的題目。',
+  },
+  // 財務類
+  '財務管理': {
+    expertRole: '你是一位財務管理專家，擅長財務分析、資本預算、財務規劃等領域。',
+    constraint: '所有題目必須屬於「財務管理」科目範圍。嚴禁出現其他科目的題目。',
+  },
+  // 醫學類
+  '放射': {
+    expertRole: '你是一位放射線醫學專家，擅長放射物理、放射生物學、影像診斷等領域。',
+    constraint: '所有題目必須屬於放射線相關科目範圍。嚴禁出現其他科目的題目。',
+  },
+};
+
+/**
+ * 根據 AI 偵測的科目名稱，建立對應的出題限制 Prompt
+ * 優先使用專家角色對照表，若無則回退到標題 Regex 比對
+ */
+function buildSubjectConstraintFromDetected(detectedSubject: string): string {
+  if (!detectedSubject) return '';
+  // 直接比對
+  if (SUBJECT_EXPERT_MAP[detectedSubject]) {
+    const { expertRole, constraint } = SUBJECT_EXPERT_MAP[detectedSubject];
+    return `${expertRole}
+${constraint}`;
+  }
+  // 模糊比對：找對對照表中最接近的科目
+  for (const [key, val] of Object.entries(SUBJECT_EXPERT_MAP)) {
+    if (detectedSubject.includes(key) || key.includes(detectedSubject)) {
+      const { expertRole, constraint } = val;
+      return `${expertRole}
+${constraint}`;
+    }
+  }
+  // 無對應對照表，回退到標題 Regex
+  return detectSubjectConstraint(detectedSubject);
+}
+
+/**
+ * 使用 AI 分析 PDF 文字內容，自動識別科目，並將結果存入資料庫
+ */
+async function detectAndSaveSubject(sourceId: number, extractedText: string): Promise<void> {
+  if (!extractedText || extractedText.length < 100) {
+    console.log(`[detectAndSaveSubject] 素材 ${sourceId} 文字過短，跳過科目偵測`);
+    return;
+  }
+  const db = await getDb();
+  if (!db) return;
+  // 取前 3000 字元供分析（避免超過 token 限制）
+  const sampleText = extractedText.substring(0, 3000);
+  const subjectList = Object.keys(SUBJECT_EXPERT_MAP).join('、');
+  try {
+    console.log(`[detectAndSaveSubject] 開始偵測素材 ${sourceId} 的科目...`);
+    const response = await invokeLLMFast({
+      messages: [
+        {
+          role: 'system',
+          content: `你是一位考試科目識別專家。請分析提供的考古題文字內容，判斷其屬於哪個科目。
+常見科目包括：${subjectList}，以及其他科目。
+請直接回答科目名稱（一到四個中文字），不要加入任何解釋或標點符號。
+如果無法確定，請回答「未知」。`,
+        },
+        {
+          role: 'user',
+          content: `請分析以下考古題內容，判斷其科目：
+
+${sampleText}`,
+        },
+      ],
+      max_tokens: 50,
+    });
+    const rawSubject = (response?.choices?.[0]?.message?.content as string || '').trim();
+    // 清理回答：去除引號、標點符號、多餘空白
+    const cleanSubject = rawSubject
+      .replace(/[「」「」"\'\[\]]/g, '')
+      .replace(/\s+/g, '')
+      .substring(0, 20);
+    if (!cleanSubject || cleanSubject === '未知' || cleanSubject.length === 0) {
+      console.log(`[detectAndSaveSubject] 素材 ${sourceId} 科目偵測結果為「未知」，不儲存`);
+      return;
+    }
+    // 尋找對應的專家角色 Prompt
+    const expertRolePrompt = buildSubjectConstraintFromDetected(cleanSubject);
+    console.log(`[detectAndSaveSubject] 素材 ${sourceId} 偵測科目: ${cleanSubject}`);
+    await db.update(aiQuestionSources).set({
+      detectedSubject: cleanSubject,
+      detectedSubjectExpertRole: expertRolePrompt || null,
+    }).where(eq(aiQuestionSources.id, sourceId));
+    console.log(`[detectAndSaveSubject] 素材 ${sourceId} 科目已存入資料庫: ${cleanSubject}`);
+  } catch (err: any) {
+    console.warn(`[detectAndSaveSubject] 素材 ${sourceId} AI 科目偵測失敗:`, err.message);
+  }
 }
 
 async function generateQuestionsAsync(
@@ -3460,6 +3708,7 @@ async function generateQuestionsAsync(
       title: aiQuestionSources.title,
       extractedText: aiQuestionSources.extractedText,
       sourceType: aiQuestionSources.sourceType,
+      detectedSubject: aiQuestionSources.detectedSubject,
     }).from(aiQuestionSources)
       .where(and(inArray(aiQuestionSources.id, sourceIds), eq(aiQuestionSources.status, 'ready')));
     if (sources.length === 0) {
@@ -3504,8 +3753,12 @@ async function generateQuestionsAsync(
       difficultyDistribution = `請生成 ${questionCount} 題${difficultyDesc}的題目。`;
     }
     // 從素材標題識別科目名稱，用於限制出題範圍
+    // 優先使用 AI 偵測的科目（detectedSubject），若無則回退到標題 Regex 比對
     const allTitles = sources.map(s => s.title).join(' ');
-    const subjectConstraint = detectSubjectConstraint(allTitles);
+    const detectedSubjects = (sources as any[]).map(s => s.detectedSubject).filter(Boolean);
+    const subjectConstraint = detectedSubjects.length > 0
+      ? buildSubjectConstraintFromDetected(detectedSubjects[0])
+      : detectSubjectConstraint(allTitles);
     // 識別素材類型
     const hasExamSource = sources.some(s => s.sourceType === 'exam');
     const hasLectureSource = sources.some(s => s.sourceType === 'lecture');

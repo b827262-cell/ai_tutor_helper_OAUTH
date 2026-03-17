@@ -2138,6 +2138,8 @@ export const aiQuestionSources = mysqlTable("ai_question_sources", {
   isPublished: tinyint("is_published").default(0).notNull(), // 是否對學生開放（預設關閉，0=關閉 1=開放）
   detectedMcCount: int("detected_mc_count").default(0), // AI 偵測到的選擇題數
   detectedEssayCount: int("detected_essay_count").default(0), // AI 偵測到的申論題數
+  detectedSubject: varchar("detected_subject", { length: 100 }), // AI 自動偵測的科目（如：民法、統計學、行政學）
+  detectedSubjectExpertRole: text("detected_subject_expert_role"), // AI 偵測科目後對應的專家角色 Prompt
   uploadedBy: int("uploaded_by").notNull(),
   createdAt: timestamp("created_at", { mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
   updatedAt: timestamp("updated_at", { mode: 'string' }).defaultNow().onUpdateNow().notNull(),

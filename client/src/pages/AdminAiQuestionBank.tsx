@@ -539,6 +539,16 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
     onError: (e) => toast.error(e.message),
   });
 
+  // 批次偵測科目 mutation
+  const batchDetectSubjectMutation = trpc.aiSources.batchDetectSubject.useMutation({
+    onSuccess: (res) => {
+      toast.success(res.message || `已啟動 ${res.processed} 個素材的科目偵測（背景執行）`);
+      // 30 秒後重新載入結果
+      setTimeout(() => utils.aiSources.list.invalidate(), 30000);
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
   // 批次解析 processing 素材
   const [batchParseJobId, setBatchParseJobId] = useState<string | null>(null);
   const [batchParseLimit, setBatchParseLimit] = useState<number>(100);
@@ -1280,6 +1290,20 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
             {batchReprocessMutation.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
             批次重新解析未解析素材
           </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="text-xs text-indigo-600 gap-1 hover:bg-indigo-50"
+            onClick={() => {
+              if (confirm('將對所有尚無科目標籤的素材進行 AI 科目偵測，背景執行中，確定？')) {
+                batchDetectSubjectMutation.mutate({});
+              }
+            }}
+            disabled={batchDetectSubjectMutation.isPending}
+          >
+            {batchDetectSubjectMutation.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <>🧠</>}
+            批次偵測科目
+          </Button>
         </div>
       )}
 
@@ -1367,6 +1391,12 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
                     {/* 考古題素材標籤 - 作為 AI 出題來源 */}
                     {source.sourceType === 'exam' && source.status === 'ready' && (
                       <Badge variant="outline" className="border-green-300 text-green-700 bg-green-50">✓ 可作為出題來源</Badge>
+                    )}
+                    {/* AI 偵測科目標籤 */}
+                    {(source as any).detectedSubject && (
+                      <Badge variant="outline" className="border-indigo-300 text-indigo-700 bg-indigo-50 gap-1">
+                        🧠 {(source as any).detectedSubject}
+                      </Badge>
                     )}
                   </div>
                   {/* 解析進度動畫 */}
