@@ -2278,9 +2278,18 @@ ${subjectConstraint}
 ${combinedText.substring(0, 2000)}${combinedText.length > 2000 ? '\n...(節錄展示兩千字，實際出題時使用完整內容)' : ''}`;
       }
       // 組合預覽資訊
-      const subjectInfo = detectedSubjects.length > 0
-        ? `✅ AI 偵測科目：${detectedSubjects[0]}`
-        : `⚠️ 未偵測科目（將使用標題 Regex 比對）`;
+      // 判斷科目來源：AI 偵測 > 標題 Regex 比對 > 完全無法偵測
+      let subjectInfo: string;
+      if (detectedSubjects.length > 0) {
+        subjectInfo = `✅ AI 偵測科目：${detectedSubjects[0]}`;
+      } else if (subjectConstraint) {
+        // Regex 比對成功（從標題抓到科目關鍵字）
+        const regexMatch = allTitles.match(/民法|刑法|行政法|憲法|商事法|民事訴訟法|刑事訴訟法|行政訴訟法|國際法|法學緒論|法學概要|會計學|審計學|成本會計|管理會計|政府會計|財務管理|經濟學|個體經濟|總體經濟|統計學|數學|微積分|線性代數|行政學|公共政策|政治學|社會學|社會政策|社會工作|心理學|教育學|國文|英文|作文|公文|中文|語文|歷史|地理|公民|物理|化學|生物|地球科學|資訊管理|電腦|程式|資料結構|計算機概論|土地法|地政|測量|土地利用|財稅法|稅務|租稅|關稅|財政學|企業管理|管理學|組織行為|人力資源|行銷學|生產管理|國際貿易|貿易實務|海關|勞工法|勞動法|勞工行政|社會保險|衛生行政|公共衛生|護理|醫學|藥學|放射/);
+        const matchedSubject = regexMatch ? regexMatch[0] : '（從標題識別）';
+        subjectInfo = `✅ 標題識別科目：${matchedSubject}（科目限制已套用）`;
+      } else {
+        subjectInfo = `⚠️ 無法識別科目（未套用科目限制，AI 將自由出題）`;
+      }
       const systemPrompt = hasExamSource && !hasLectureSource
         ? '你是一位專業的考試命題老師。請先分析考古題中包含的題型組合，然後仿照原卷比例出新題。閱讀測驗型必須附引文；字形字音型要提供句子；成語型要提供情境；知識型直接考知識點。所有題目必須完全獨立。請嚴格按照 JSON 格式回傳結果。'
         : '你是一位專業的考試命題老師，能根據知識來源出高品質、完全獨立的選擇題。題目和解析中絕對不能出現「根據教材」、「依據本文」等字眼，學生不需要看過教材也能作答。請嚴格按照 JSON 格式回傳結果。';
