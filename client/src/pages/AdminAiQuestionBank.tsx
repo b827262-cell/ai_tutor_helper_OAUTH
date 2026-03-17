@@ -519,6 +519,48 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
     essayCount: 5,
   });
 
+  // 分科出題相關 state
+  const [splitSubjectMode, setSplitSubjectMode] = useState(false);
+  const [detectedSubjects, setDetectedSubjects] = useState<string[]>([]);
+  const [subjectQuestions, setSubjectQuestions] = useState<Array<{ subject: string; questionCount: number; essayCount: number }>>([]);
+  const [splitDistribution, setSplitDistribution] = useState<'auto' | 'manual'>('auto');
+
+  const detectSubjectsQuery = trpc.aiExams.detectSubjectsFromTitle.useQuery(
+    { sourceId: quickGenSource?.id ?? 0 },
+    {
+      enabled: !!quickGenSource?.id,
+      onSuccess: (data: any) => {
+        if (data.isComposite && data.subjects.length > 1) {
+          setDetectedSubjects(data.subjects);
+          const total = quickGenForm.questionCount;
+          const perSubject = Math.floor(total / data.subjects.length);
+          const remainder = total - perSubject * data.subjects.length;
+          setSubjectQuestions(data.subjects.map((s: string, i: number) => ({
+            subject: s,
+            questionCount: i === 0 ? perSubject + remainder : perSubject,
+            essayCount: 0,
+          })));
+          setSplitSubjectMode(true);
+        } else {
+          setDetectedSubjects(data.subjects || []);
+          setSplitSubjectMode(false);
+        }
+      },
+    } as any
+  );
+
+  const splitSubjectGenerateMutation = trpc.aiExams.splitSubjectGenerate.useMutation({
+    onSuccess: (res) => {
+      toast.success(res.message || `分科出題已啟動！`);
+      setQuickGenSource(null);
+      setSplitSubjectMode(false);
+      utils.aiExams.list.invalidate();
+      utils.aiExams.adminList.invalidate();
+      setTimeout(() => onNavigateToExams?.(res.id), 800);
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
   const quickGenerateMutation = trpc.aiSources.quickGenerate.useMutation({
     onSuccess: (res) => {
       toast.success(`題庫「${res.title}」建立中，即將跳轉到題庫管理...`);
@@ -2259,7 +2301,7 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
             </DialogTitle>
           </DialogHeader>
           {quickGenSource && (
-            <div className="space-y-4 pt-1">
+            <div className="space-y-4 pt-1" key={quickGenSource.id}>
               <div className="bg-muted/50 rounded-lg px-3 py-2 text-sm">
                 <span className="text-muted-foreground">素材：</span>
                 <span className="font-medium">{quickGenSource.title}</span>
@@ -2414,6 +2456,83 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
                   </div>
                 </div>
               </div>
+
+              {/* 分科出題區塊 */}
+              {detectSubjectsQuery.data && detectedSubjects.length > 1 && (
+                <div className="border border-indigo-200 rounded-lg p-3 bg-indigo-50">
+                  <div className="flex items-center justify-between mb-2">
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-medium text-indigo-800">📚 偵測到複合科目</span>
+                      <span className="text-xs text-indigo-600">{detectedSubjects.join('、')}</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs text-muted-foreground">分科出題</span>
+                      <Switch
+                        checked={splitSubjectMode}
+                        onCheckedChange={(v) => {
+                          setSplitSubjectMode(v);
+                          if (v && subjectQuestions.length === 0) {
+                            const total = quickGenForm.questionCount;
+                            const perSubject = Math.floor(total / detectedSubjects.length);
+                            const remainder = total - perSubject * detectedSubjects.length;
+                            setSubjectQuestions(detectedSubjects.map((s, i) => ({
+                              subject: s,
+                              questionCount: i === 0 ? perSubject + remainder : perSubject,
+                              essayCount: 0,
+                            })));
+                          }
+                        }}
+                      />
+                    </div>
+                  </div>
+                  {splitSubjectMode && (
+                  <div className="space-y-2">
+                    <div className="flex items-center gap-2 mb-1">
+                      <span className="text-xs text-indigo-700">分配方式：</span>
+                      <button
+                        className={`text-xs px-2 py-0.5 rounded ${splitDistribution === 'auto' ? 'bg-indigo-600 text-white' : 'bg-white text-indigo-600 border border-indigo-300'}`}
+                        onClick={() => {
+                          setSplitDistribution('auto');
+                          const total = quickGenForm.questionCount;
+                          const perSubject = Math.floor(total / detectedSubjects.length);
+                          const remainder = total - perSubject * detectedSubjects.length;
+                          setSubjectQuestions(detectedSubjects.map((s, i) => ({
+                            subject: s,
+                            questionCount: i === 0 ? perSubject + remainder : perSubject,
+                            essayCount: 0,
+                          })));
+                        }}
+                      >平均分配</button>
+                      <button
+                        className={`text-xs px-2 py-0.5 rounded ${splitDistribution === 'manual' ? 'bg-indigo-600 text-white' : 'bg-white text-indigo-600 border border-indigo-300'}`}
+                        onClick={() => setSplitDistribution('manual')}
+                      >手動設定</button>
+                    </div>
+                    {subjectQuestions.map((sq, idx) => (
+                      <div key={sq.subject} className="flex items-center gap-2 bg-white rounded px-2 py-1.5 border border-indigo-100">
+                        <span className="text-xs font-medium text-indigo-700 w-16 shrink-0">{sq.subject}</span>
+                        <span className="text-xs text-muted-foreground">選擇題</span>
+                        <input
+                          type="number"
+                          min={1} max={50}
+                          value={sq.questionCount}
+                          disabled={splitDistribution === 'auto'}
+                          onChange={e => {
+                            const v = parseInt(e.target.value) || 1;
+                            setSubjectQuestions(prev => prev.map((s, i) => i === idx ? { ...s, questionCount: v } : s));
+                          }}
+                          className="w-14 text-xs border border-gray-200 rounded px-1.5 py-0.5 text-center disabled:bg-gray-50 disabled:text-gray-400"
+                        />
+                        <span className="text-xs text-muted-foreground">題</span>
+                      </div>
+                    ))}
+                    <div className="text-xs text-indigo-600 pt-1">
+                      共 {subjectQuestions.reduce((s, q) => s + q.questionCount, 0)} 題（各科分別出題再合併）
+                    </div>
+                  </div>
+                )}
+                </div>
+              )}
             </div>
           )}
           <DialogFooter className="flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">

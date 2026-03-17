@@ -2328,6 +2328,177 @@ ${combinedText.substring(0, 2000)}${combinedText.length > 2000 ? '\n...(節錄�
         hasSubjectConstraint: !!subjectConstraint,
       };
     }),
+
+  // 偵測素材標題中的複合科目
+  detectSubjectsFromTitle: adminProcedure
+    .input(z.object({ sourceId: z.number() }))
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      const [source] = await db.select({
+        title: aiQuestionSources.title,
+        detectedSubject: aiQuestionSources.detectedSubject,
+      }).from(aiQuestionSources).where(eq(aiQuestionSources.id, input.sourceId)).limit(1);
+      if (!source) throw new TRPCError({ code: 'NOT_FOUND', message: '素材不存在' });
+      // 從標題中偵測複合科目（用 _ 或、分隔）
+      const title = source.title;
+      const KNOWN_SUBJECTS = ['國文','法律','民法','刑法','行政法','憲法','廉政','行政學','公共行政','經濟學','統計學','會計學','英文','資訊處理','化學','物理','政治學','公共政策','政府會計','財務管理','放射','法學知識與英文','公民與英文','法學知識','公民','政組'];
+      const foundSubjects: string[] = [];
+      // 先從 AI 偵測結果拆分（如果有）
+      if (source.detectedSubject) {
+        const parts = source.detectedSubject.split(/[_、和&+/]/).map(s => s.trim()).filter(Boolean);
+        if (parts.length > 1) return { subjects: parts, title, isComposite: true };
+        return { subjects: [source.detectedSubject], title, isComposite: false };
+      }
+      // 從標題中比對已知科目
+      for (const subject of KNOWN_SUBJECTS) {
+        if (title.includes(subject)) foundSubjects.push(subject);
+      }
+      // 去除包含關係（如「法學知識與英文」已包含「英文」）
+      const filtered = foundSubjects.filter(s => !foundSubjects.some(other => other !== s && other.includes(s)));
+      return {
+        subjects: filtered.length > 0 ? filtered : (source.detectedSubject ? [source.detectedSubject] : []),
+        title,
+        isComposite: filtered.length > 1,
+      };
+    }),
+
+  // 分科出題（複合科目分別出題再合併）
+  splitSubjectGenerate: adminProcedure
+    .input(z.object({
+      sourceId: z.number(),
+      subjectQuestions: z.array(z.object({
+        subject: z.string(),
+        questionCount: z.number().min(1).max(50),
+        essayCount: z.number().min(0).max(10).default(0),
+      })).min(1).max(5),
+      difficulty: z.enum(['easy', 'medium', 'hard', 'mixed']).default('mixed'),
+      pointCost: z.number().min(0).default(0),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      const [source] = await db.select().from(aiQuestionSources)
+        .where(eq(aiQuestionSources.id, input.sourceId)).limit(1);
+      if (!source) throw new TRPCError({ code: 'NOT_FOUND', message: '素材不存在' });
+      if (source.status !== 'ready') throw new TRPCError({ code: 'BAD_REQUEST', message: '素材尚未就緒' });
+      const totalQ = input.subjectQuestions.reduce((sum, s) => sum + s.questionCount, 0);
+      const totalE = input.subjectQuestions.reduce((sum, s) => sum + s.essayCount, 0);
+      const subjectLabel = input.subjectQuestions.map(s => `${s.subject}(${s.questionCount}題)`).join('、');
+      // 建立題庫記錄
+      const result = await db.insert(aiGeneratedExams).values({
+        title: source.title,
+        description: `分科出題：${subjectLabel}`,
+        category: source.category || null,
+        customCategory: null,
+        sourceIds: [input.sourceId],
+        sourceTypes: [source.sourceType],
+        selectedChapters: null,
+        questionTypes: totalE > 0 ? ['multiple_choice', 'essay'] : ['multiple_choice'],
+        totalQuestions: totalQ + totalE,
+        difficulty: input.difficulty,
+        pointCost: input.pointCost,
+        essayPointCost: 0,
+        examGroup: source.examGroup || 'all',
+        essayIsPublic: 0,
+        status: 'generating',
+        isPublic: 0,
+        generationPrompt: null,
+        createdBy: ctx.user.id,
+      });
+      const examId = (result[0] as any).insertId;
+      // 分科循序出題（每科各自套用專家角色 Prompt）
+      (async () => {
+        const db2 = await getDb();
+        if (!db2) return;
+        try {
+          let allQuestions: any[] = [];
+          for (const sq of input.subjectQuestions) {
+            const subjectConstraint = buildSubjectConstraintFromDetected(sq.subject);
+            const extractedText = source.extractedText || '';
+            const MAX_TEXT = 8000;
+            const text = extractedText.length > MAX_TEXT ? extractedText.substring(0, MAX_TEXT) + '\n...(內容已截斷)' : extractedText;
+            const difficultyMap: Record<string, string> = {
+              easy: '簡單（基礎概念、直接記憶型）',
+              medium: '中等（理解應用型）',
+              hard: '困難（分析推理型）',
+              mixed: '混合（簡單、中等、困難各約三分之一）',
+            };
+            const diffLabel = difficultyMap[input.difficulty] || '混合';
+            const systemPrompt = `你是一位專業的考試命題老師。請先分析考古題中包含的題型組合，依照原卷的題型比例出新題。閱讀測驗必須附引文；字形字音型要提供句子；成語詞語型要提供語境；知識型直接考知識點。所有題目必須完全獨立。請嚴格按照 JSON 格式回傳結果。`;
+            const userPrompt = `你是一位專業的考試命題老師。請仔細分析下方提供的考古題，識別所有題型，然後仿照原卷的題型比例，出 ${sq.questionCount} 道新的選擇題。
+
+[難度要求]${diffLabel}
+${sq.questionCount > 3 ? `請生成 ${Math.round(sq.questionCount/3)} 題簡單、${Math.round(sq.questionCount/3)} 題中等、${sq.questionCount - 2*Math.round(sq.questionCount/3)} 題困難的題目。` : ''}
+
+[科目範圍限制（非常重要）]
+${subjectConstraint}
+
+[考古題樣本（分析題型組合，仿照比例出新題）]
+${text}
+
+請嚴格按照 JSON 格式回傳，格式為：
+{
+  "questions": [
+    {
+      "type": "multiple_choice",
+      "question": "題目內容",
+      "options": ["選項A", "選項B", "選項C", "選項D"],
+      "answer": "A",
+      "explanation": "詳細解析",
+      "difficulty": "easy|medium|hard"
+    }
+  ]
+}`;
+            const llmRes = await invokeLLM({
+              messages: [
+                { role: 'system', content: systemPrompt },
+                { role: 'user', content: userPrompt },
+              ],
+              response_format: { type: 'json_object' },
+            });
+            const content = llmRes?.choices?.[0]?.message?.content || '{}';
+            let parsed: any = {};
+            try { parsed = JSON.parse(content); } catch { parsed = {}; }
+            const questions: any[] = parsed.questions || [];
+            // 給每題加上科目標記
+            allQuestions.push(...questions.map((q: any) => ({ ...q, _subject: sq.subject })));
+          }
+          if (allQuestions.length === 0) {
+            await db2.update(aiGeneratedExams).set({ status: 'error' as any, generationPrompt: '出題失敗：AI 未回傳任何題目' }).where(eq(aiGeneratedExams.id, examId));
+            return;
+          }
+          // 寫入題目
+          const insertValues = allQuestions.map((q: any, idx: number) => ({
+            examId,
+            questionType: (q.type === 'essay' ? 'essay' : 'multiple_choice') as any,
+            questionText: q.question || '',
+            options: q.options || null,
+            correctAnswer: q.answer || null,
+            explanation: q.explanation || null,
+            difficulty: (q.difficulty || input.difficulty) as any,
+            orderIndex: idx,
+            metadata: q._subject ? JSON.stringify({ subject: q._subject }) : null,
+          }));
+          await db2.insert(aiGeneratedQuestions).values(insertValues);
+          await db2.update(aiGeneratedExams).set({
+            status: 'ready' as any,
+            totalQuestions: allQuestions.length,
+            generationPrompt: `分科出題：${subjectLabel}`,
+          }).where(eq(aiGeneratedExams.id, examId));
+        } catch (err: any) {
+          await db2.update(aiGeneratedExams).set({ status: 'error' as any, generationPrompt: err.message }).where(eq(aiGeneratedExams.id, examId));
+        }
+      })();
+      return {
+        id: examId,
+        success: true,
+        title: source.title,
+        subjectLabel,
+        totalQuestions: totalQ + totalE,
+        message: `分科出題已啟動（${subjectLabel}），共 ${totalQ + totalE} 題，請稍候後檢視結果`,
+      };
+    }),
 });
 
 // ==================== 題目管理（管理員） ====================
