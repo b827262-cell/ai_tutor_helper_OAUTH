@@ -2900,7 +2900,8 @@ export default function Chat() {
 
           {/* 輸入區一行布局：+ 在左、輸入框在中、發送在右 */}
           <div className="flex items-end gap-2 mb-2">
-            {/* + 工具按鈕 */}
+            {/* + 工具按鈕：已有圖片時隱藏，避免重複上傳 */}
+            {selectedFiles.filter(f => f.type.startsWith('image/')).length === 0 && (
             <div className="relative flex-shrink-0">
                 <button
                   onClick={() => setShowToolMenu(prev => !prev)}
@@ -2935,6 +2936,7 @@ export default function Chat() {
                 </div>
               )}
             </div>
+            )}
 
             {/* 輸入框 - 中間 */}
             <div className="flex-1 border border-border rounded-xl bg-background focus-within:ring-1 focus-within:ring-primary">
