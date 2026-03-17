@@ -530,6 +530,21 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
     onError: (e) => toast.error(e.message),
   });
 
+  // Prompt 預覽開關（localStorage 儲存）
+  const [showPromptPreview, setShowPromptPreview] = useState<boolean>(() => {
+    try { return localStorage.getItem('admin_show_prompt_preview') === 'true'; } catch { return false; }
+  });
+  const [promptPreviewData, setPromptPreviewData] = useState<any | null>(null);
+  const [showPromptDialog, setShowPromptDialog] = useState(false);
+
+  const previewPromptMutation = trpc.aiExams.previewPrompt.useMutation({
+    onSuccess: (data) => {
+      setPromptPreviewData(data);
+      setShowPromptDialog(true);
+    },
+    onError: (e) => toast.error('無法預覽 Prompt：' + e.message),
+  });
+
   // 批次重新解析 mutation
   const batchReprocessMutation = trpc.aiSources.batchReprocess.useMutation({
     onSuccess: (res) => {
@@ -2337,8 +2352,44 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
               </div>
             </div>
           )}
-          <DialogFooter>
+          <DialogFooter className="flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            {/* 預覽 Prompt 開關 */}
+            <div className="flex items-center gap-2 text-sm">
+              <Switch
+                id="prompt-preview-toggle"
+                checked={showPromptPreview}
+                onCheckedChange={(v) => {
+                  setShowPromptPreview(v);
+                  try { localStorage.setItem('admin_show_prompt_preview', v ? 'true' : 'false'); } catch {}
+                }}
+              />
+              <Label htmlFor="prompt-preview-toggle" className="text-muted-foreground cursor-pointer select-none">
+                出題前預覽 Prompt
+              </Label>
+            </div>
+            <div className="flex gap-2">
             <Button variant="outline" onClick={() => setQuickGenSource(null)}>取消</Button>
+            {showPromptPreview && (
+              <Button
+                variant="outline"
+                className="gap-1 border-indigo-300 text-indigo-700 hover:bg-indigo-50"
+                onClick={() => {
+                  if (!quickGenSource) return;
+                  if (quickGenForm.questionTypes.length === 0) { toast.error('請至少選擇一種題型'); return; }
+                  previewPromptMutation.mutate({
+                    sourceIds: [quickGenSource.id],
+                    questionCount: quickGenForm.questionCount,
+                    essayCount: quickGenForm.essayCount,
+                    difficulty: quickGenForm.difficulty,
+                    questionTypes: quickGenForm.questionTypes,
+                  });
+                }}
+                disabled={previewPromptMutation.isPending}
+              >
+                {previewPromptMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <>🔍</>}
+                預覽 Prompt
+              </Button>
+            )}
             <Button
               onClick={() => {
                 if (!quickGenSource) return;
@@ -2365,6 +2416,7 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
                 : '開始出題'
               }
             </Button>
+            </div>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -2781,6 +2833,94 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
           )}
         </DialogContent>
       </Dialog>
+      {/* Prompt 預覽對話框 */}
+      <Dialog open={showPromptDialog} onOpenChange={setShowPromptDialog}>
+        <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <span>🔍</span>出題 Prompt 預覽
+            </DialogTitle>
+            <DialogDescription>
+              以下是 AI 出題時實際使用的 Prompt，可確認科目限制是否正確套用
+            </DialogDescription>
+          </DialogHeader>
+          {promptPreviewData && (
+            <div className="space-y-4 pt-1">
+              {/* 科目偵測狀態 */}
+              <div className={`rounded-lg px-3 py-2.5 text-sm border ${
+                promptPreviewData.hasSubjectConstraint
+                  ? 'bg-green-50 border-green-200 text-green-800'
+                  : 'bg-amber-50 border-amber-200 text-amber-800'
+              }`}>
+                <div className="font-medium">{promptPreviewData.subjectInfo}</div>
+                {promptPreviewData.subjectConstraint && (
+                  <div className="mt-1 text-xs opacity-80">科目限制已套用，共 {promptPreviewData.sourceTitles.length} 個素材</div>
+                )}
+              </div>
+              {/* System Prompt */}
+              <div>
+                <div className="flex items-center gap-1.5 mb-1.5">
+                  <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">System Prompt</span>
+                  <span className="text-xs text-muted-foreground">(角色設定)</span>
+                </div>
+                <div className="bg-slate-900 text-slate-100 rounded-lg p-3 text-xs font-mono whitespace-pre-wrap leading-relaxed">
+                  {promptPreviewData.systemPrompt}
+                </div>
+              </div>
+              {/* 選擇題 User Prompt */}
+              {promptPreviewData.mcPrompt && (
+                <div>
+                  <div className="flex items-center gap-1.5 mb-1.5">
+                    <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">User Prompt</span>
+                    <span className="text-xs bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded">選擇題</span>
+                  </div>
+                  <div className="bg-slate-900 text-slate-100 rounded-lg p-3 text-xs font-mono whitespace-pre-wrap leading-relaxed max-h-64 overflow-y-auto">
+                    {promptPreviewData.mcPrompt}
+                  </div>
+                </div>
+              )}
+              {/* 申論題 User Prompt */}
+              {promptPreviewData.essayPrompt && (
+                <div>
+                  <div className="flex items-center gap-1.5 mb-1.5">
+                    <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">User Prompt</span>
+                    <span className="text-xs bg-orange-100 text-orange-700 px-1.5 py-0.5 rounded">申論題</span>
+                  </div>
+                  <div className="bg-slate-900 text-slate-100 rounded-lg p-3 text-xs font-mono whitespace-pre-wrap leading-relaxed max-h-64 overflow-y-auto">
+                    {promptPreviewData.essayPrompt}
+                  </div>
+                </div>
+              )}
+              {/* 提示 */}
+              <p className="text-xs text-muted-foreground">
+                ℹ️ 內容節錄展示兩千字，實際出題時會使用完整結取的素材內容。
+              </p>
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowPromptDialog(false)}>關閉</Button>
+            <Button
+              onClick={() => {
+                setShowPromptDialog(false);
+                if (!quickGenSource) return;
+                if (quickGenForm.questionTypes.length === 0) { toast.error('請至少選擇一種題型'); return; }
+                quickGenerateMutation.mutate({
+                  sourceId: quickGenSource.id,
+                  questionCount: quickGenForm.questionCount,
+                  essayCount: quickGenForm.essayCount,
+                  difficulty: quickGenForm.difficulty,
+                  questionTypes: quickGenForm.questionTypes,
+                  pointCost: quickGenForm.pointCost,
+                });
+              }}
+              className="gap-1"
+            >
+              <Brain className="w-4 h-4" />確認出題
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       {/* 一鍵同步高上考古題 Dialog */}
       <Dialog open={showSyncDialog} onOpenChange={setShowSyncDialog}>
         <DialogContent className="max-w-md">

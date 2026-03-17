@@ -2187,6 +2187,115 @@ ${combinedText}
       console.log(`[cancelExam] examId=${input.examId} 已取消出題`);
       return { id: input.examId, status: 'error', message: '出題已取消' };
     }),
+  // 預覽出題 Prompt（不實際呼叫 AI，僅回傳完整 Prompt 內容）
+  previewPrompt: adminProcedure
+    .input(z.object({
+      sourceIds: z.array(z.number()).min(1),
+      questionCount: z.number().min(1).max(100).default(20),
+      essayCount: z.number().min(0).max(20).default(0),
+      difficulty: z.enum(['easy', 'medium', 'hard', 'mixed']).default('mixed'),
+      questionTypes: z.array(z.enum(['multiple_choice', 'essay'])).default(['multiple_choice']),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      const sources = await db.select({
+        title: aiQuestionSources.title,
+        extractedText: aiQuestionSources.extractedText,
+        sourceType: aiQuestionSources.sourceType,
+        detectedSubject: aiQuestionSources.detectedSubject,
+      }).from(aiQuestionSources)
+        .where(and(inArray(aiQuestionSources.id, input.sourceIds), eq(aiQuestionSources.status, 'ready')));
+      if (sources.length === 0) throw new TRPCError({ code: 'NOT_FOUND', message: '找不到就緒的素材' });
+      const MAX_TEXT_LENGTH = 8000;
+      let combinedText = sources.map(s =>
+        `【${s.sourceType === 'lecture' ? '教材' : '考題'}：${s.title}】\n${s.extractedText || ''}`
+      ).join('\n\n---\n\n');
+      if (combinedText.length > MAX_TEXT_LENGTH) {
+        combinedText = combinedText.substring(0, MAX_TEXT_LENGTH) + '\n...(內容已截斷)';
+      }
+      const difficultyMap: Record<string, string> = {
+        easy: '簡單（基礎概念、直接記憶型）',
+        medium: '中等（理解應用型）',
+        hard: '困難（分析推理型）',
+        mixed: '混合（簡單、中等、困難各約三分之一）',
+      };
+      const difficultyDesc = difficultyMap[input.difficulty] || '混合';
+      let difficultyDistribution = '';
+      if (input.difficulty === 'mixed') {
+        const easy = Math.floor(input.questionCount / 3);
+        const hard = Math.floor(input.questionCount / 3);
+        const medium = input.questionCount - easy - hard;
+        difficultyDistribution = `請生成 ${easy} 題簡單、${medium} 題中等、${hard} 題困難的題目。`;
+      } else {
+        difficultyDistribution = `請生成 ${input.questionCount} 題${difficultyDesc}的題目。`;
+      }
+      const allTitles = sources.map(s => s.title).join(' ');
+      const detectedSubjects = (sources as any[]).map(s => s.detectedSubject).filter(Boolean);
+      const subjectConstraint = detectedSubjects.length > 0
+        ? buildSubjectConstraintFromDetected(detectedSubjects[0])
+        : detectSubjectConstraint(allTitles);
+      const hasExamSource = sources.some(s => s.sourceType === 'exam');
+      const hasLectureSource = sources.some(s => s.sourceType === 'lecture');
+      const hasMultipleChoice = input.questionTypes.includes('multiple_choice');
+      const hasEssay = input.questionTypes.includes('essay');
+      // 建構選擇題 Prompt
+      let mcPrompt = '';
+      if (hasMultipleChoice && input.questionCount > 0) {
+        if (hasExamSource && !hasLectureSource) {
+          mcPrompt = `你是一位專業的考試命題老師。請仔細分析下方提供的考古題，識別其中包含的所有題型，然後仿照原卷的題型比例，出 ${input.questionCount} 道新的選擇題。
+
+[難度要求]${difficultyDesc}
+${difficultyDistribution}
+${subjectConstraint ? `
+[科目範圍限制（非常重要）]
+${subjectConstraint}
+` : ''}
+[考古題樣本（分析題型組合，仿照比例出新題）]
+${combinedText.substring(0, 2000)}${combinedText.length > 2000 ? '\n...(節錄展示兩千字，實際出題時使用完整內容)'  : ''}`;
+        } else {
+          mcPrompt = `你是一位專業的考試命題老師。請以下方提供的教材知識為基礎，出 ${input.questionCount} 道四選一的選擇題。
+
+[難度要求]${difficultyDesc}
+${difficultyDistribution}
+${subjectConstraint ? `
+[科目範圍限制（非常重要）]
+${subjectConstraint}
+` : ''}
+[知識來源（僅供命題參考，不可直接引用）]
+${combinedText.substring(0, 2000)}${combinedText.length > 2000 ? '\n...(節錄展示兩千字，實際出題時使用完整內容)' : ''}`;
+        }
+      }
+      // 建構申論題 Prompt
+      let essayPrompt = '';
+      if (hasEssay && input.essayCount > 0) {
+        essayPrompt = `你是一位專業的考試命題老師。請以下方提供的考古題為基礎，出 ${input.essayCount} 道申論題。
+
+${subjectConstraint ? `[科目範圍限制]
+${subjectConstraint}
+` : ''}
+[考古題樣本]
+${combinedText.substring(0, 2000)}${combinedText.length > 2000 ? '\n...(節錄展示兩千字，實際出題時使用完整內容)' : ''}`;
+      }
+      // 組合預覽資訊
+      const subjectInfo = detectedSubjects.length > 0
+        ? `✅ AI 偵測科目：${detectedSubjects[0]}`
+        : `⚠️ 未偵測科目（將使用標題 Regex 比對）`;
+      const systemPrompt = hasExamSource && !hasLectureSource
+        ? '你是一位專業的考試命題老師。請先分析考古題中包含的題型組合，然後仿照原卷比例出新題。閱讀測驗型必須附引文；字形字音型要提供句子；成語型要提供情境；知識型直接考知識點。所有題目必須完全獨立。請嚴格按照 JSON 格式回傳結果。'
+        : '你是一位專業的考試命題老師，能根據知識來源出高品質、完全獨立的選擇題。題目和解析中絕對不能出現「根據教材」、「依據本文」等字眼，學生不需要看過教材也能作答。請嚴格按照 JSON 格式回傳結果。';
+      return {
+        subjectInfo,
+        systemPrompt,
+        mcPrompt: mcPrompt || null,
+        essayPrompt: essayPrompt || null,
+        sourceCount: sources.length,
+        sourceTitles: sources.map(s => s.title),
+        detectedSubject: detectedSubjects[0] || null,
+        subjectConstraint: subjectConstraint || null,
+        hasSubjectConstraint: !!subjectConstraint,
+      };
+    }),
 });
 
 // ==================== 題目管理（管理員） ====================
