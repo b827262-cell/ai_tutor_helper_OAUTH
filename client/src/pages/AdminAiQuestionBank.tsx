@@ -554,6 +554,18 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
     onError: (e) => toast.error(e.message),
   });
 
+  // 手動修正科目
+  const [editSubjectSourceId, setEditSubjectSourceId] = useState<number | null>(null);
+  const [editSubjectValue, setEditSubjectValue] = useState('');
+  const updateSubjectMutation = trpc.aiSources.updateSubject.useMutation({
+    onSuccess: (res) => {
+      toast.success(`科目已更新為「${res.detectedSubject || '（清除）'}」`);
+      setEditSubjectSourceId(null);
+      utils.aiSources.list.invalidate();
+    },
+    onError: (e) => toast.error('更新失敗：' + e.message),
+  });
+
   // 批次偵測科目 mutation
   const batchDetectSubjectMutation = trpc.aiSources.batchDetectSubject.useMutation({
     onSuccess: (res) => {
@@ -1407,11 +1419,63 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
                     {source.sourceType === 'exam' && source.status === 'ready' && (
                       <Badge variant="outline" className="border-green-300 text-green-700 bg-green-50">✓ 可作為出題來源</Badge>
                     )}
-                    {/* AI 偵測科目標籤 */}
-                    {(source as any).detectedSubject && (
-                      <Badge variant="outline" className="border-indigo-300 text-indigo-700 bg-indigo-50 gap-1">
-                        🧠 {(source as any).detectedSubject}
+                    {/* AI 偵測科目標籤（可點擊修正） */}
+                    {editSubjectSourceId === source.id ? (
+                      <div className="flex items-center gap-1" onClick={e => e.stopPropagation()}>
+                        <select
+                          className="text-xs border border-indigo-300 rounded px-1.5 py-0.5 bg-white text-indigo-700 focus:outline-none focus:ring-1 focus:ring-indigo-400"
+                          value={editSubjectValue}
+                          onChange={e => setEditSubjectValue(e.target.value)}
+                          autoFocus
+                        >
+                          <option value="">— 清除科目 —</option>
+                          {['國文','法律','民法','刑法','行政法','憲法','廉政','行政學','公共行政','經濟學','統計學','會計學','英文','資訊處理','化學','物理','政治學','公共政策','政府會計','政組','財務管理','放射'].map(s => (
+                            <option key={s} value={s}>{s}</option>
+                          ))}
+                        </select>
+                        <input
+                          className="text-xs border border-indigo-300 rounded px-1.5 py-0.5 w-20 bg-white text-indigo-700 focus:outline-none focus:ring-1 focus:ring-indigo-400"
+                          placeholder="自訂..."
+                          value={editSubjectValue}
+                          onChange={e => setEditSubjectValue(e.target.value)}
+                          onKeyDown={e => {
+                            if (e.key === 'Enter') updateSubjectMutation.mutate({ id: source.id, detectedSubject: editSubjectValue || null });
+                            if (e.key === 'Escape') setEditSubjectSourceId(null);
+                          }}
+                        />
+                        <button
+                          className="text-xs px-1.5 py-0.5 bg-indigo-600 text-white rounded hover:bg-indigo-700"
+                          onClick={() => updateSubjectMutation.mutate({ id: source.id, detectedSubject: editSubjectValue || null })}
+                          disabled={updateSubjectMutation.isPending}
+                        >✓</button>
+                        <button
+                          className="text-xs px-1.5 py-0.5 bg-gray-200 text-gray-700 rounded hover:bg-gray-300"
+                          onClick={() => setEditSubjectSourceId(null)}
+                        >×</button>
+                      </div>
+                    ) : (source as any).detectedSubject ? (
+                      <Badge
+                        variant="outline"
+                        className="border-indigo-300 text-indigo-700 bg-indigo-50 gap-1 cursor-pointer hover:bg-indigo-100 transition-colors"
+                        title="點擊修正科目"
+                        onClick={e => {
+                          e.stopPropagation();
+                          setEditSubjectSourceId(source.id);
+                          setEditSubjectValue((source as any).detectedSubject || '');
+                        }}
+                      >
+                        🧠 {(source as any).detectedSubject} <span style={{fontSize:'10px',opacity:0.6}}>✏</span>
                       </Badge>
+                    ) : (
+                      <button
+                        className="text-xs text-indigo-400 hover:text-indigo-600 border border-dashed border-indigo-200 hover:border-indigo-400 rounded px-1.5 py-0.5 transition-colors"
+                        title="設定科目"
+                        onClick={e => {
+                          e.stopPropagation();
+                          setEditSubjectSourceId(source.id);
+                          setEditSubjectValue('');
+                        }}
+                      >+ 科目</button>
                     )}
                   </div>
                   {/* 解析進度動畫 */}

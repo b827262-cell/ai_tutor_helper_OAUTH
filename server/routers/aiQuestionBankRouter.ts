@@ -1387,6 +1387,29 @@ export const aiSourcesRouter = router({
         .from(aiQuestionSources).where(eq(aiQuestionSources.id, input.id)).limit(1);
       return { success: true, detectedSubject: updated?.detectedSubject || null };
     }),
+  // 手動修正科目（管理者覆蓋 AI 偵測結果）
+  updateSubject: adminProcedure
+    .input(z.object({
+      id: z.number(),
+      detectedSubject: z.string().max(20).nullable(),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      const [source] = await db.select({ id: aiQuestionSources.id })
+        .from(aiQuestionSources).where(eq(aiQuestionSources.id, input.id)).limit(1);
+      if (!source) throw new TRPCError({ code: 'NOT_FOUND', message: '素材不存在' });
+      // 如果有新科目，一併更新 expertRole
+      let detectedSubjectExpertRole: string | null = null;
+      if (input.detectedSubject) {
+        detectedSubjectExpertRole = buildSubjectConstraintFromDetected(input.detectedSubject) || null;
+      }
+      await db.update(aiQuestionSources).set({
+        detectedSubject: input.detectedSubject,
+        detectedSubjectExpertRole,
+      }).where(eq(aiQuestionSources.id, input.id));
+      return { success: true, detectedSubject: input.detectedSubject, detectedSubjectExpertRole };
+    }),
   // 批次偵測科目（對沒有 detectedSubject 的素材）
   batchDetectSubject: adminProcedure
     .input(z.object({ ids: z.array(z.number()).optional() }))
