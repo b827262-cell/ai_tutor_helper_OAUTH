@@ -95,6 +95,17 @@ export function ImageEditModal({ file, open, onClose, onConfirm }: ImageEditModa
     return () => window.removeEventListener("resize", computeDisplaySize);
   }, [computeDisplaySize]);
 
+  // 使用 ResizeObserver 監聽容器大小變化（flex-1 容器高度可能在 Dialog 動畫後才確定）
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => {
+      if (imgLoaded) computeDisplaySize();
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [imgLoaded, computeDisplaySize]);
+
   // 取得相對於圖片的座標（比例）
   const getPropPos = (clientX: number, clientY: number) => {
     const el = containerRef.current;
@@ -242,13 +253,13 @@ export function ImageEditModal({ file, open, onClose, onConfirm }: ImageEditModa
 
   return (
     <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
-      <DialogContent className="max-w-2xl w-full p-0 gap-0 overflow-hidden">
-        <DialogHeader className="px-5 pt-4 pb-2">
+      <DialogContent className="max-w-[95vw] w-[95vw] h-[95vh] p-0 gap-0 overflow-hidden flex flex-col">
+        <DialogHeader className="px-5 pt-4 pb-2 shrink-0">
           <DialogTitle className="text-base font-semibold">裁切圖片</DialogTitle>
         </DialogHeader>
 
         {/* 旋轉工具列 */}
-        <div className="flex items-center gap-2 px-5 pb-2 border-b">
+        <div className="flex items-center gap-2 px-5 pb-2 border-b shrink-0">
           <span className="text-xs text-muted-foreground">旋轉：</span>
           <Button variant="outline" size="sm" className="h-7 text-xs gap-1 px-2" onClick={() => { setRotation(r => (r - 90 + 360) % 360); setTimeout(computeDisplaySize, 50); }}>
             <RotateCcw className="w-3.5 h-3.5" />逆時針 90°
@@ -263,11 +274,11 @@ export function ImageEditModal({ file, open, onClose, onConfirm }: ImageEditModa
         </div>
 
         {/* 圖片裁切區 */}
-        <div className="px-5 pt-3 pb-2">
+        <div className="px-5 pt-3 pb-2 flex flex-col flex-1 min-h-0">
           <div
             ref={containerRef}
-            className="relative bg-neutral-900 rounded-lg overflow-hidden select-none"
-            style={{ height: 420 }}
+            className="relative bg-neutral-900 rounded-lg overflow-hidden select-none flex-1"
+            style={{ minHeight: 0 }}
             onMouseDown={handlePointerDown}
             onTouchStart={handlePointerDown}
             onMouseMove={handleMouseMove}
@@ -360,7 +371,7 @@ export function ImageEditModal({ file, open, onClose, onConfirm }: ImageEditModa
         {/* 隱藏 canvas */}
         <canvas ref={canvasRef} className="hidden" />
 
-        <DialogFooter className="px-5 pb-4 gap-2">
+        <DialogFooter className="px-5 pb-4 gap-2 shrink-0">
           <Button variant="outline" onClick={onClose} className="gap-1">
             <X className="w-4 h-4" />取消
           </Button>
