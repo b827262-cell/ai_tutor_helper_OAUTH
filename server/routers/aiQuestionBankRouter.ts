@@ -3169,7 +3169,8 @@ export const aiStudentRouter = router({
     .input(z.object({
       attemptId: z.number(),
       questionId: z.number(),
-      userAnswer: z.string().min(1).max(5000),
+      userAnswer: z.string().max(5000).default(''),
+      imageUrls: z.array(z.string().url()).optional(),
     }))
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
@@ -3178,11 +3179,23 @@ export const aiStudentRouter = router({
       const [attempt] = await db.select().from(aiExamAttempts)
         .where(and(eq(aiExamAttempts.id, input.attemptId), eq(aiExamAttempts.userId, ctx.user.id))).limit(1);
       if (!attempt) throw new TRPCError({ code: 'NOT_FOUND', message: '作答記錄不存在' });
+      // 驗證至少有文字或圖片
+      if (!input.userAnswer.trim() && (!input.imageUrls || input.imageUrls.length === 0)) {
+        throw new TRPCError({ code: 'BAD_REQUEST', message: '請輸入作答文字或上傳手寫圖片' });
+      }
       // 取得題目
       const [question] = await db.select().from(aiGeneratedQuestions)
         .where(eq(aiGeneratedQuestions.id, input.questionId)).limit(1);
       if (!question) throw new TRPCError({ code: 'NOT_FOUND', message: '題目不存在' });
       if (question.questionType !== 'essay') throw new TRPCError({ code: 'BAD_REQUEST', message: '此題不是申論題' });
+      // 建立 user message content（支援圖片）
+      const hasImages = input.imageUrls && input.imageUrls.length > 0;
+      const userContent: any = hasImages
+        ? [
+            { type: 'text', text: `題目：${question.question}\n\n學生作答（文字）：${input.userAnswer || '（無文字，請根據手寫圖片批改）'}\n\n${question.explanation ? `出題註解：${question.explanation}` : ''}\n\n請輸出 JSON：{ "score": <0-10整數>, "feedback": "<詳細批改意見>", "modelAnswer": "<參考答案>" }` },
+            ...input.imageUrls!.map(url => ({ type: 'image_url', image_url: { url, detail: 'high' } })),
+          ]
+        : `題目：${question.question}\n\n學生作答：${input.userAnswer}\n\n${question.explanation ? `出題註解：${question.explanation}` : ''}\n\n請輸出 JSON：{ "score": <0-10整數>, "feedback": "<詳細批改意見>", "modelAnswer": "<參考答案>" }`;
       // 呼叫 LLM 批改
       const response = await invokeLLM({
         messages: [
@@ -3193,17 +3206,12 @@ export const aiStudentRouter = router({
 - 满分 10 分
 - 評分要根據作答的正確性、完整性、論述清晰度綜合評定
 - feedback 要用繁體中文，具體說明失分原因和改進方向
-- modelAnswer 要提供參考答案（繁體中文）`,
+- modelAnswer 要提供參考答案（繁體中文）
+- 若學生提供手寫圖片，請辨識圖片中的文字內容進行批改`,
           },
           {
             role: 'user',
-            content: `題目：${question.question}
-
-學生作答：${input.userAnswer}
-
-${question.explanation ? `出題註解：${question.explanation}` : ''}
-
-請輸出 JSON：{ "score": <0-10整數>, "feedback": "<詳細批改意見>", "modelAnswer": "<參考答案>" }`,
+            content: userContent,
           },
         ],
         response_format: {
