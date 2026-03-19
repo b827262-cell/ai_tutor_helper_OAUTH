@@ -985,6 +985,8 @@ export const pdfCategories = mysqlTable("pdf_categories", {
 	isActive: mysqlEnum(['true','false']).default('true').notNull(),
 	isPublic: mysqlEnum(['true','false']).default('false').notNull(),
 	dailyPointsLimit: int().default(50).notNull(), // 每日學習點數上限（1點=500字元），預設50點
+	courseOutline: text("courseOutline"), // 課程大綱（管理員生成/編輯，JSON 格式）
+	courseOutlineGeneratedAt: timestamp("courseOutlineGeneratedAt", { mode: "string" }), // 大綱生成時間
 	createdAt: timestamp({ mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
 	updatedAt: timestamp({ mode: 'string' }).defaultNow().onUpdateNow().notNull(),
 },

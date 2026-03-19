@@ -7813,6 +7813,20 @@ export async function getUserLearningStats(userId: number): Promise<{
  */
 export async function getOutlineByCategory(userId: number, categoryId: number) {
   const db = await getDb();
+  // 優先查詢共用大綱（userId=0 代表管理員生成的共用大綱）
+  const [sharedOutline] = await db
+    .select()
+    .from(learningOutlines)
+    .where(
+      and(
+        eq(learningOutlines.userId, 0),
+        eq(learningOutlines.categoryId, categoryId)
+      )
+    )
+    .limit(1);
+  if (sharedOutline) return sharedOutline;
+  
+  // 向下相容：查詢用戶自己的大綱
   const [outline] = await db
     .select()
     .from(learningOutlines)
@@ -7833,8 +7847,20 @@ export async function getOutlineByCategory(userId: number, categoryId: number) {
 export async function saveOutline(userId: number, categoryId: number, outlineData: any) {
   const db = await getDb();
   
-  // 檢查是否已存在
-  const existing = await getOutlineByCategory(userId, categoryId);
+  // 管理員生成的大綱儲存為共用大綱（userId=0）
+  const saveUserId = 0;
+  
+  // 檢查是否已存在共用大綱
+  const [existing] = await db
+    .select()
+    .from(learningOutlines)
+    .where(
+      and(
+        eq(learningOutlines.userId, saveUserId),
+        eq(learningOutlines.categoryId, categoryId)
+      )
+    )
+    .limit(1);
   
   if (existing) {
     // 更新現有記錄
@@ -7843,13 +7869,13 @@ export async function saveOutline(userId: number, categoryId: number, outlineDat
       .set({ outlineData, updatedAt: new Date() })
       .where(eq(learningOutlines.id, existing.id));
     
-    return getOutlineByCategory(userId, categoryId);
+    return getOutlineByCategory(saveUserId, categoryId);
   } else {
     // 創建新記錄
     const [result] = await db
       .insert(learningOutlines)
       .values({
-        userId,
+        userId: saveUserId,
         categoryId,
         outlineData,
       });
@@ -7868,6 +7894,16 @@ export async function saveOutline(userId: number, categoryId: number, outlineDat
  */
 export async function deleteOutline(userId: number, categoryId: number) {
   const db = await getDb();
+  // 刪除共用大綱（userId=0）
+  await db
+    .delete(learningOutlines)
+    .where(
+      and(
+        eq(learningOutlines.userId, 0),
+        eq(learningOutlines.categoryId, categoryId)
+      )
+    );
+  // 也刪除用戶自己的大綱（向下相容）
   await db
     .delete(learningOutlines)
     .where(

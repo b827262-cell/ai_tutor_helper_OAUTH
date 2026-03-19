@@ -1,23 +1,128 @@
 import { useState } from "react";
-import { Link } from "wouter";
+import { Link, useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { BookOpen, ArrowLeft, GraduationCap, Lightbulb, Eye, EyeOff } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
+import { Progress } from "@/components/ui/progress";
+import { BookOpen, ArrowLeft, GraduationCap, Lightbulb, Eye, EyeOff, Loader2, Target, Clock, FileQuestion, CheckCircle, ChevronDown, ChevronUp, Coins, AlertCircle, BookMarked } from "lucide-react";
+
+interface OutlineChapter {
+  id: number;
+  title: string;
+  description: string;
+  keyPoints?: string[];
+  learningGoals: string[];
+  difficulty: string;
+  estimatedMinutes?: number;
+  quizCount?: number;
+}
 
 export function KnowledgeLearning() {
   const { user } = useAuth();
+  const [, navigate] = useLocation();
   const isAdmin = user?.role === 'admin';
 
   // 管理員可切換「預覽學員視角」
   const [previewAsStudent, setPreviewAsStudent] = useState(false);
+
+  // 大綱預覽對話框狀態
+  const [outlineDialogOpen, setOutlineDialogOpen] = useState(false);
+  const [selectedCategory, setSelectedCategory] = useState<any>(null);
+  const [loadingOutline, setLoadingOutline] = useState(false);
+  const [outlineData, setOutlineData] = useState<OutlineChapter[] | null>(null);
+  const [expandedChapters, setExpandedChapters] = useState<Set<number>>(new Set());
+
+  // 點數確認對話框
+  const [creditsDialogOpen, setCreditsDialogOpen] = useState(false);
 
   // 獲取類科列表
   const { data, isLoading } = trpc.knowledgeLearning.listCategories.useQuery(
     { previewAsStudent: isAdmin ? previewAsStudent : false }
   );
   const categories = data?.categories || [];
+
+  // 獲取用戶點數
+  const { data: creditsData } = trpc.credits.getBalance.useQuery();
+  const userCredits = creditsData?.balance ?? 0;
+
+  // 生成大綱 mutation（用於預覽）
+  const generateOutlineMutation = trpc.knowledgeLearning.generateLearningOutline.useMutation({
+    onSuccess: (data) => {
+      setOutlineData(data.outline as OutlineChapter[]);
+      setLoadingOutline(false);
+    },
+    onError: (error) => {
+      setLoadingOutline(false);
+      alert(`載入大綱失敗：${error.message}`);
+    },
+  });
+
+  // 點擊「開始引導學習」
+  const handleStartLearning = (category: any) => {
+    setSelectedCategory(category);
+    setOutlineData(null);
+    setExpandedChapters(new Set());
+    setLoadingOutline(true);
+    setOutlineDialogOpen(true);
+
+    // 取得分類 id（數字）
+    const catId = category.id;
+    generateOutlineMutation.mutate({ categoryId: catId, categoryName: category.name });
+  };
+
+  // 切換章節展開/收合
+  const toggleChapter = (chapterId: number) => {
+    setExpandedChapters(prev => {
+      const next = new Set(prev);
+      if (next.has(chapterId)) {
+        next.delete(chapterId);
+      } else {
+        next.add(chapterId);
+      }
+      return next;
+    });
+  };
+
+  // 確認進入學習（開啟點數確認對話框）
+  const handleConfirmStart = () => {
+    setOutlineDialogOpen(false);
+    setCreditsDialogOpen(true);
+  };
+
+  // 確認點數後進入學習
+  const handleEnterLearning = () => {
+    setCreditsDialogOpen(false);
+    if (selectedCategory) {
+      navigate(`/student/guided-learning/${encodeURIComponent(selectedCategory.name)}`);
+    }
+  };
+
+  const getDifficultyColor = (difficulty: string) => {
+    switch (difficulty) {
+      case "beginner": return "bg-green-500/10 text-green-700 border-green-500/20";
+      case "intermediate": return "bg-yellow-500/10 text-yellow-700 border-yellow-500/20";
+      case "advanced": return "bg-red-500/10 text-red-700 border-red-500/20";
+      default: return "bg-gray-500/10 text-gray-700 border-gray-500/20";
+    }
+  };
+
+  const getDifficultyLabel = (difficulty: string) => {
+    switch (difficulty) {
+      case "beginner": return "基礎";
+      case "intermediate": return "進階";
+      case "advanced": return "高級";
+      default: return difficulty;
+    }
+  };
+
+  // 計算點數消耗說明
+  const dailyPointsLimit = selectedCategory?.dailyPointsLimit ?? 50;
+  const baseChars = dailyPointsLimit * 500; // 每點 500 字元
+  const baseCharsDisplay = baseChars >= 10000 ? `${(baseChars / 10000).toFixed(1)} 萬` : `${baseChars}`;
+  const hasEnoughCredits = userCredits >= dailyPointsLimit;
 
   return (
     <div className="min-h-screen bg-background">
@@ -183,18 +288,32 @@ export function KnowledgeLearning() {
                     <div className="flex items-center gap-3">
                       <div
                         className="w-3 h-3 rounded-full"
-                        style={{ backgroundColor: category.color || "#3b82f6" }}
+                        style={{ backgroundColor: (category as any).color || "#3b82f6" }}
                       />
                       <CardTitle className="text-xl">
                         {category.displayName || category.name}
                       </CardTitle>
                     </div>
-                    {/* 管理員視角：顯示隱藏/未公開標籤 */}
-                    {isAdmin && !previewAsStudent && String(category.isPublic) !== 'true' && (
-                      <span className="text-xs bg-gray-100 text-gray-500 px-2 py-0.5 rounded-full border">
-                        未公開
-                      </span>
-                    )}
+                    <div className="flex flex-col items-end gap-1">
+                      {/* 管理員視角：顯示隱藏/未公開標籤 */}
+                      {isAdmin && !previewAsStudent && String(category.isPublic) !== 'true' && (
+                        <span className="text-xs bg-gray-100 text-gray-500 px-2 py-0.5 rounded-full border">
+                          未公開
+                        </span>
+                      )}
+                      {/* 大綱狀態標籤 */}
+                      {(category as any).hasOutline ? (
+                        <span className="text-xs bg-green-50 text-green-600 px-2 py-0.5 rounded-full border border-green-200 flex items-center gap-1">
+                          <CheckCircle className="w-3 h-3" />
+                          已有大綱
+                        </span>
+                      ) : (
+                        <span className="text-xs bg-gray-50 text-gray-400 px-2 py-0.5 rounded-full border flex items-center gap-1">
+                          <BookMarked className="w-3 h-3" />
+                          待生成大綱
+                        </span>
+                      )}
+                    </div>
                   </div>
                   {category.description && (
                     <CardDescription className="mt-2">
@@ -204,13 +323,21 @@ export function KnowledgeLearning() {
                 </CardHeader>
                 <CardContent>
                   <div className="space-y-3">
+                    {/* 點數資訊 */}
+                    <div className="flex items-center gap-2 text-xs text-muted-foreground bg-muted/50 px-3 py-2 rounded-lg">
+                      <Coins className="w-3.5 h-3.5 text-amber-500" />
+                      <span>每日學習上限：<strong className="text-foreground">{(category as any).dailyPointsLimit ?? 50} 點</strong></span>
+                    </div>
                     {/* 學習模式按鈕 */}
-                    <Link href={`/student/guided-learning/${encodeURIComponent(category.name)}`}>
-                      <Button variant="default" size="default" className="w-full">
-                        <BookOpen className="w-4 h-4 mr-2" />
-                        開始引導學習
-                      </Button>
-                    </Link>
+                    <Button
+                      variant="default"
+                      size="default"
+                      className="w-full"
+                      onClick={() => handleStartLearning(category)}
+                    >
+                      <BookOpen className="w-4 h-4 mr-2" />
+                      開始引導學習
+                    </Button>
                   </div>
                 </CardContent>
               </Card>
@@ -218,6 +345,211 @@ export function KnowledgeLearning() {
           </div>
         )}
       </div>
+
+      {/* 大綱預覽對話框 */}
+      <Dialog open={outlineDialogOpen} onOpenChange={setOutlineDialogOpen}>
+        <DialogContent className="max-w-3xl max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-xl">
+              <BookOpen className="w-5 h-5 text-primary" />
+              課程大綱預覽
+            </DialogTitle>
+            <DialogDescription>
+              {selectedCategory?.displayName || selectedCategory?.name} — 學習路徑規劃
+            </DialogDescription>
+          </DialogHeader>
+
+          {loadingOutline || generateOutlineMutation.isPending ? (
+            <div className="flex flex-col items-center justify-center py-12 gap-4">
+              <Loader2 className="w-8 h-8 animate-spin text-primary" />
+              <p className="text-muted-foreground">AI 正在載入課程大綱，請稍候...</p>
+            </div>
+          ) : outlineData ? (
+            <div className="space-y-3">
+              {/* 大綱摘要 */}
+              <div className="bg-primary/5 border border-primary/20 rounded-lg p-4">
+                <div className="flex items-center gap-4 text-sm">
+                  <div className="flex items-center gap-1.5">
+                    <BookOpen className="w-4 h-4 text-primary" />
+                    <span><strong>{outlineData.length}</strong> 個章節</span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <Clock className="w-4 h-4 text-primary" />
+                    <span>預估 <strong>{outlineData.reduce((sum, c) => sum + (c.estimatedMinutes || 30), 0)}</strong> 分鐘</span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <FileQuestion className="w-4 h-4 text-primary" />
+                    <span>共 <strong>{outlineData.reduce((sum, c) => sum + (c.quizCount || 3), 0)}</strong> 題測驗</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* 章節列表 */}
+              {outlineData.map((chapter, idx) => (
+                <div key={chapter.id} className="border rounded-lg overflow-hidden">
+                  <button
+                    className="w-full flex items-center justify-between p-4 text-left hover:bg-muted/50 transition-colors"
+                    onClick={() => toggleChapter(chapter.id)}
+                  >
+                    <div className="flex items-center gap-3 flex-1 min-w-0">
+                      <span className="text-sm font-medium text-muted-foreground shrink-0">第 {idx + 1} 章</span>
+                      <span className="font-semibold truncate">{chapter.title}</span>
+                      <Badge className={`shrink-0 text-xs ${getDifficultyColor(chapter.difficulty)}`}>
+                        {getDifficultyLabel(chapter.difficulty)}
+                      </Badge>
+                    </div>
+                    <div className="flex items-center gap-3 ml-2 shrink-0">
+                      {chapter.estimatedMinutes && (
+                        <span className="text-xs text-muted-foreground flex items-center gap-1">
+                          <Clock className="w-3 h-3" />
+                          {chapter.estimatedMinutes} 分
+                        </span>
+                      )}
+                      {chapter.quizCount && (
+                        <span className="text-xs text-muted-foreground flex items-center gap-1">
+                          <FileQuestion className="w-3 h-3" />
+                          {chapter.quizCount} 題
+                        </span>
+                      )}
+                      {expandedChapters.has(chapter.id) ? (
+                        <ChevronUp className="w-4 h-4 text-muted-foreground" />
+                      ) : (
+                        <ChevronDown className="w-4 h-4 text-muted-foreground" />
+                      )}
+                    </div>
+                  </button>
+
+                  {expandedChapters.has(chapter.id) && (
+                    <div className="px-4 pb-4 border-t bg-muted/20 space-y-3">
+                      <p className="text-sm text-muted-foreground pt-3">{chapter.description}</p>
+
+                      {chapter.keyPoints && chapter.keyPoints.length > 0 && (
+                        <div>
+                          <div className="flex items-center gap-1.5 mb-2">
+                            <BookMarked className="w-3.5 h-3.5 text-primary" />
+                            <span className="text-xs font-semibold text-primary">重要知識點</span>
+                          </div>
+                          <ul className="space-y-1 ml-5">
+                            {chapter.keyPoints.map((point, i) => (
+                              <li key={i} className="text-xs text-muted-foreground list-disc">{point}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+
+                      {chapter.learningGoals && chapter.learningGoals.length > 0 && (
+                        <div>
+                          <div className="flex items-center gap-1.5 mb-2">
+                            <Target className="w-3.5 h-3.5 text-green-600" />
+                            <span className="text-xs font-semibold text-green-700">學習目標</span>
+                          </div>
+                          <ul className="space-y-1 ml-5">
+                            {chapter.learningGoals.map((goal, i) => (
+                              <li key={i} className="text-xs text-muted-foreground list-disc">{goal}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="text-center py-8 text-muted-foreground">
+              <AlertCircle className="w-8 h-8 mx-auto mb-2" />
+              <p>無法載入大綱，請稍後再試</p>
+            </div>
+          )}
+
+          <DialogFooter className="flex gap-2 mt-4">
+            <Button variant="outline" onClick={() => setOutlineDialogOpen(false)}>
+              取消
+            </Button>
+            <Button
+              onClick={handleConfirmStart}
+              disabled={loadingOutline || generateOutlineMutation.isPending}
+            >
+              確認進入學習
+              <ArrowLeft className="w-4 h-4 ml-2 rotate-180" />
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* 點數確認對話框 */}
+      <Dialog open={creditsDialogOpen} onOpenChange={setCreditsDialogOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Coins className="w-5 h-5 text-amber-500" />
+              確認點數消耗
+            </DialogTitle>
+            <DialogDescription>
+              進入「{selectedCategory?.displayName || selectedCategory?.name}」引導學習
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4 py-2">
+            {/* 用戶點數 */}
+            <div className="flex items-center justify-between p-3 bg-muted/50 rounded-lg">
+              <span className="text-sm text-muted-foreground">目前剩餘點數</span>
+              <span className="font-bold text-lg">{userCredits} 點</span>
+            </div>
+
+            {/* 點數消耗說明 */}
+            <div className="border rounded-lg p-4 space-y-3">
+              <h4 className="font-semibold text-sm">點數消耗規則</h4>
+              <div className="space-y-2 text-sm text-muted-foreground">
+                <div className="flex items-start gap-2">
+                  <span className="text-primary font-medium shrink-0">•</span>
+                  <span>每日學習上限：<strong className="text-foreground">{dailyPointsLimit} 點</strong>（約 {baseCharsDisplay} 字元的 AI 回覆）</span>
+                </div>
+                <div className="flex items-start gap-2">
+                  <span className="text-primary font-medium shrink-0">•</span>
+                  <span>超出後每 500 字元再扣 <strong className="text-foreground">1 點</strong></span>
+                </div>
+                <div className="flex items-start gap-2">
+                  <span className="text-primary font-medium shrink-0">•</span>
+                  <span>每日點數上限於隔天 00:00 重置</span>
+                </div>
+              </div>
+            </div>
+
+            {/* 點數進度條 */}
+            <div className="space-y-1.5">
+              <div className="flex justify-between text-xs text-muted-foreground">
+                <span>點數充足度</span>
+                <span>{Math.min(100, Math.round((userCredits / dailyPointsLimit) * 100))}%</span>
+              </div>
+              <Progress
+                value={Math.min(100, (userCredits / dailyPointsLimit) * 100)}
+                className="h-2"
+              />
+            </div>
+
+            {/* 點數不足警告 */}
+            {!hasEnoughCredits && (
+              <div className="flex items-start gap-2 p-3 bg-red-50 border border-red-200 rounded-lg text-sm text-red-700">
+                <AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />
+                <span>點數不足！目前剩餘 {userCredits} 點，建議至少 {dailyPointsLimit} 點才能完整體驗每日學習。</span>
+              </div>
+            )}
+          </div>
+
+          <DialogFooter className="flex gap-2">
+            <Button variant="outline" onClick={() => setCreditsDialogOpen(false)}>
+              取消
+            </Button>
+            <Button
+              onClick={handleEnterLearning}
+              variant={hasEnoughCredits ? "default" : "destructive"}
+            >
+              {hasEnoughCredits ? "確認進入學習" : "點數不足，仍要進入"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

@@ -10411,6 +10411,20 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
           try { hiddenSubjects = JSON.parse(hiddenSetting.value); } catch { hiddenSubjects = []; }
         }
         
+        // 批次查詢所有分類的大綱狀態
+        const outlineMap = new Map<number, { hasOutline: boolean; outlineGeneratedAt: Date | null }>();
+        for (const cat of allCategories) {
+          try {
+            const outline = await db.getOutlineByCategory(0, cat.id);
+            outlineMap.set(cat.id, {
+              hasOutline: !!outline,
+              outlineGeneratedAt: outline?.updatedAt ? new Date(outline.updatedAt) : null,
+            });
+          } catch {
+            outlineMap.set(cat.id, { hasOutline: false, outlineGeneratedAt: null });
+          }
+        }
+        
         // 將 pdfCategories 轉換為統一格式
         let categories = allCategories.map(cat => ({
           id: cat.id,
@@ -10421,6 +10435,9 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
           isPublic: cat.isPublic,
           documentCount: 0, // pdfCategories 不直接統計文檔數，可後續擴充
           lastUpdatedAt: cat.updatedAt ? new Date(cat.updatedAt) : (cat.createdAt ? new Date(cat.createdAt) : new Date()),
+          hasOutline: outlineMap.get(cat.id)?.hasOutline ?? false,
+          outlineGeneratedAt: outlineMap.get(cat.id)?.outlineGeneratedAt ?? null,
+          dailyPointsLimit: cat.dailyPointsLimit ?? 50,
         }));
         
         // 非管理員，或管理員開啟「預覽學員視角」時，過濾隱藏科目
@@ -10943,11 +10960,14 @@ ${docList}
 
 **要求：**
 1. 大綱必須包含上述 ${distinctDocs.length} 個章節，每個章節對應一個講義文件
-2. 每個章節應該有：
-   - 標題（使用上述章節名稱，不要加入編號）
-   - 描述（100-150 字，根據知識庫內容撰寫）
-   - 學習目標（3-5 個重點，根據知識庫內容撰寫）
-   - 難度等級（beginner, intermediate, advanced）
+2. 每個章節必須包含：
+   - title：章節標題（使用上述章節名稱，不要加入編號）
+   - description：章節描述（100-150字，根據知識庫內容撰寫）
+   - keyPoints：本章重要知識點條列（5-8個，每點簡潔描述核心概念）
+   - learningGoals：學習目標（3-5個，以「能夠...」開頭）
+   - difficulty：難度等級（beginner/intermediate/advanced）
+   - estimatedMinutes：預估學習時間（分鐘，依內容量評估）
+   - quizCount：建議單元測驗題數（3-5題）
 3. id 必須從 1 開始逐一遞增
 4. **必須返回 JSON 格式**
 
@@ -10960,14 +10980,16 @@ ${contentSummary}`;
 請根據以下知識庫內容，為「${category.displayName || category.name}」生成一個完整的學習大綱。
 
 **要求：**
-1. 大綱應該包含 5-8 個章節
-2. 每個章節應該有：
-   - 標題（簡潔有力）
-   - 描述（100-150 字）
-   - 學習目標（3-5 個重點）
-   - 難度等級（beginner, intermediate, advanced）
-3. 章節應該從基礎到進階循序漸進
-4. **必須返回 JSON 格式**
+1. 大綱應該包含 5-8 個章節，從基礎到進階循序漸進
+2. 每個章節必須包含：
+   - title：章節標題（簡潔有力）
+   - description：章節描述（100-150字）
+   - keyPoints：本章重要知識點條列（5-8個，每點簡潔描述核心概念）
+   - learningGoals：學習目標（3-5個，以「能夠...」開頭）
+   - difficulty：難度等級（beginner/intermediate/advanced）
+   - estimatedMinutes：預估學習時間（分鐘，依內容量評估）
+   - quizCount：建議單元測驗題數（3-5題）
+3. **必須返回 JSON 格式**
 
 **知識庫內容：**
 ${contentSummary}`;
@@ -10981,7 +11003,7 @@ ${contentSummary}`;
           response_format: {
             type: "json_schema",
             json_schema: {
-              name: "learning_outline",
+              name: "learning_outline_v2",
               strict: true,
               schema: {
                 type: "object",
@@ -10994,6 +11016,10 @@ ${contentSummary}`;
                         id: { type: "number" },
                         title: { type: "string" },
                         description: { type: "string" },
+                        keyPoints: {
+                          type: "array",
+                          items: { type: "string" },
+                        },
                         learningGoals: {
                           type: "array",
                           items: { type: "string" },
@@ -11002,8 +11028,10 @@ ${contentSummary}`;
                           type: "string",
                           enum: ["beginner", "intermediate", "advanced"],
                         },
+                        estimatedMinutes: { type: "number" },
+                        quizCount: { type: "number" },
                       },
-                      required: ["id", "title", "description", "learningGoals", "difficulty"],
+                      required: ["id", "title", "description", "keyPoints", "learningGoals", "difficulty", "estimatedMinutes", "quizCount"],
                       additionalProperties: false,
                     },
                   },
@@ -11110,7 +11138,14 @@ ${docList}
 
 **要求：**
 1. 大綱必須包含上述 ${distinctDocs.length} 個章節
-2. 每個章節應該有：標題、描述（100-150字）、學習目標（3-5個）、難度等級
+2. 每個章節必須包含：
+   - title：章節標題
+   - description：章節描述（100-150字）
+   - keyPoints：本章重要知識點條列（5-8個，每點簡潔描述核心概念）
+   - learningGoals：學習目標（3-5個，以「能夠...」開頭）
+   - difficulty：難度等級（beginner/intermediate/advanced）
+   - estimatedMinutes：預估學習時間（分鐘，依內容量評估）
+   - quizCount：建議單元測驗題數（3-5題）
 3. id 必須從 1 開始逐一遞增
 4. **必須返回 JSON 格式**
 
@@ -11122,10 +11157,16 @@ ${contentSummary}`;
 請根據以下知識庫內容，為「${category.displayName || category.name}」生成一個完整的學習大綱。
 
 **要求：**
-1. 大綱應該包含 5-8 個章節
-2. 每個章節應該有：標題、描述（100-150字）、學習目標（3-5個）、難度等級
-3. 章節應該從基礎到進階循序漸進
-4. **必須返回 JSON 格式**
+1. 大綱應該包含 5-8 個章節，從基礎到進階循序漸進
+2. 每個章節必須包含：
+   - title：章節標題
+   - description：章節描述（100-150字）
+   - keyPoints：本章重要知識點條列（5-8個，每點簡潔描述核心概念）
+   - learningGoals：學習目標（3-5個，以「能夠...」開頭）
+   - difficulty：難度等級（beginner/intermediate/advanced）
+   - estimatedMinutes：預估學習時間（分鐘，依內容量評估）
+   - quizCount：建議單元測驗題數（3-5題）
+3. **必須返回 JSON 格式**
 
 **知識庫內容：**
 ${contentSummary}`;
@@ -11139,7 +11180,7 @@ ${contentSummary}`;
           response_format: {
             type: "json_schema",
             json_schema: {
-              name: "learning_outline",
+              name: "learning_outline_v2",
               strict: true,
               schema: {
                 type: "object",
@@ -11152,6 +11193,10 @@ ${contentSummary}`;
                         id: { type: "number" },
                         title: { type: "string" },
                         description: { type: "string" },
+                        keyPoints: {
+                          type: "array",
+                          items: { type: "string" },
+                        },
                         learningGoals: {
                           type: "array",
                           items: { type: "string" },
@@ -11160,8 +11205,10 @@ ${contentSummary}`;
                           type: "string",
                           enum: ["beginner", "intermediate", "advanced"],
                         },
+                        estimatedMinutes: { type: "number" },
+                        quizCount: { type: "number" },
                       },
-                      required: ["id", "title", "description", "learningGoals", "difficulty"],
+                      required: ["id", "title", "description", "keyPoints", "learningGoals", "difficulty", "estimatedMinutes", "quizCount"],
                       additionalProperties: false,
                     },
                   },

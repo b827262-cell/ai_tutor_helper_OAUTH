@@ -3,7 +3,7 @@ import { Link, useParams } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { BookOpen, ArrowLeft, Loader2, Target, TrendingUp, CheckCircle2, Circle, PlayCircle, Award, FileQuestion } from "lucide-react";
+import { BookOpen, ArrowLeft, Loader2, Target, TrendingUp, CheckCircle2, Circle, PlayCircle, Award, FileQuestion, Clock, BookMarked } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 
 export function GuidedLearning() {
@@ -238,6 +238,18 @@ export function GuidedLearning() {
                             <Badge className={getDifficultyColor(chapter.difficulty)}>
                               {getDifficultyLabel(chapter.difficulty)}
                             </Badge>
+                            {chapter.estimatedMinutes && (
+                              <span className="text-xs text-muted-foreground flex items-center gap-1">
+                                <Clock className="w-3 h-3" />
+                                {chapter.estimatedMinutes} 分鐘
+                              </span>
+                            )}
+                            {chapter.quizCount && (
+                              <span className="text-xs text-muted-foreground flex items-center gap-1">
+                                <FileQuestion className="w-3 h-3" />
+                                {chapter.quizCount} 題測驗
+                              </span>
+                            )}
                             {progressMap[index] && (
                               <Badge
                                 className={
@@ -271,10 +283,27 @@ export function GuidedLearning() {
                     </CardHeader>
                     <CardContent>
                       <div className="space-y-3">
+                        {/* 知識點 */}
+                        {chapter.keyPoints && chapter.keyPoints.length > 0 && (
+                          <div>
+                            <div className="flex items-center gap-2 mb-2">
+                              <BookMarked className="w-4 h-4 text-primary" />
+                              <span className="font-semibold text-sm">重要知識點</span>
+                            </div>
+                            <ul className="space-y-1 ml-6">
+                              {chapter.keyPoints.map((point: string, pointIndex: number) => (
+                                <li key={pointIndex} className="text-sm text-muted-foreground list-disc">
+                                  {point}
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        )}
+
                         {/* 學習目標 */}
                         <div>
                           <div className="flex items-center gap-2 mb-2">
-                            <Target className="w-4 h-4 text-primary" />
+                            <Target className="w-4 h-4 text-green-600" />
                             <span className="font-semibold text-sm">學習目標</span>
                           </div>
                           <ul className="space-y-1 ml-6">
