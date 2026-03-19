@@ -4293,62 +4293,53 @@ ${combinedText}${existingQuestionsText}
         .where(eq(aiGeneratedExams.id, examId));
       return;
     }
-    const response = await invokeLLMFast({
-      messages: [
-        { role: 'system', content: hasExamSource && !hasLectureSource
-          ? '你是一位專業的考試命題老師。請先分析考古題中包含的題型組合，然後仿照原卷比例出新題。閱讀測驗型必須附引文；字形字音型要提供句子；成語型要提供情境；知識型直接考知識點。所有題目必須完全獨立。請嚴格按照 JSON 格式回傳結果。'
-          : '你是一位專業的考試命題老師，能根據知識來源出高品質、完全獨立的選擇題。題目和解析中絕對不能出現「根據教材」、「依據本文」等字眼，學生不需要看過教材也能作答。請嚴格按照 JSON 格式回傳結果。' },
-        { role: 'user', content: prompt },
-      ],
-      max_tokens: 8192,
-      response_format: {
-        type: 'json_schema',
-        json_schema: {
-          name: 'exam_questions',
-          strict: false,
-          schema: {
-            type: 'object',
-            properties: {
-              questions: {
-                type: 'array',
-                items: {
-                  type: 'object',
-                  properties: {
-                    question:       { type: 'string' },
-                    options: {
-                      type: 'object',
-                      properties: {
-                        A: { type: 'string' },
-                        B: { type: 'string' },
-                        C: { type: 'string' },
-                        D: { type: 'string' },
-                      },
-                      required: ['A', 'B', 'C', 'D'],
-                      additionalProperties: false,
+
+    // ===== 分批出題邏輯：每批最多 25 題，避免 JSON 超過 max_tokens 被截斷 =====
+    const BATCH_SIZE = 25;
+    const responseFormat = {
+      type: 'json_schema',
+      json_schema: {
+        name: 'exam_questions',
+        strict: false,
+        schema: {
+          type: 'object',
+          properties: {
+            questions: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  question:       { type: 'string' },
+                  options: {
+                    type: 'object',
+                    properties: {
+                      A: { type: 'string' },
+                      B: { type: 'string' },
+                      C: { type: 'string' },
+                      D: { type: 'string' },
                     },
-                    correct_answer: { type: 'string' },
-                    explanation:    { type: 'string' },
-                    difficulty:     { type: 'string', enum: ['easy', 'medium', 'hard'] },
+                    required: ['A', 'B', 'C', 'D'],
+                    additionalProperties: false,
                   },
-                  required: ['question', 'options', 'correct_answer', 'explanation', 'difficulty'],
-                  additionalProperties: false,
+                  correct_answer: { type: 'string' },
+                  explanation:    { type: 'string' },
+                  difficulty:     { type: 'string', enum: ['easy', 'medium', 'hard'] },
                 },
+                required: ['question', 'options', 'correct_answer', 'explanation', 'difficulty'],
+                additionalProperties: false,
               },
             },
-            required: ['questions'],
-            additionalProperties: false,
           },
+          required: ['questions'],
+          additionalProperties: false,
         },
       },
-    });
-    const content = response.choices?.[0]?.message?.content as string;
-    // 防護：content 為 null/undefined 時直接拋出，進入 catch 重試
-    if (!content) {
-      console.error(`[generateQuestionsAsync] 題庫 ${examId} AI 回傳空內容，response:`, JSON.stringify(response?.choices?.[0]?.message).slice(0, 200));
-      throw new Error('AI 回傳空內容');
-    }
-    let parsed: { questions: any[] };
-    // 多層容錯 JSON 解析
+    };
+    const systemContent = hasExamSource && !hasLectureSource
+      ? '你是一位專業的考試命題老師。請先分析考古題中包含的題型組合，然後仿照原卷比例出新題。閱讀測驗型必須附引文；字形字音型要提供句子；成語型要提供情境；知識型直接考知識點。所有題目必須完全獨立。請嚴格按照 JSON 格式回傳結果。'
+      : '你是一位專業的考試命題老師，能根據知識來源出高品質、完全獨立的選擇題。題目和解析中絕對不能出現「根據教材」、「依據本文」等字眼，學生不需要看過教材也能作答。請嚴格按照 JSON 格式回傳結果。';
+
+    // 多層容錯 JSON 解析（共用）
     const tryParseJSON = (raw: string): { questions: any[] } | null => {
       // 1. 直接解析
       try { return JSON.parse(raw); } catch {}
@@ -4363,20 +4354,70 @@ ${combinedText}${existingQuestionsText}
       if (arrMatch) { try { const arr = JSON.parse(arrMatch[0]); return { questions: arr }; } catch {} }
       return null;
     };
-    const parseResult = tryParseJSON(content);
-    if (!parseResult) {
-      console.error(`[generateQuestionsAsync] 題庫 ${examId} JSON 解析失敗，原始內容前300字：`, content?.slice(0, 300));
-      throw new Error('AI 回傳格式錯誤，無法解析 JSON');
+
+    // 計算需要幾批
+    const numBatches = Math.ceil(questionCount / BATCH_SIZE);
+    console.log(`[generateQuestionsAsync] 題庫 ${examId} 共 ${questionCount} 題，分 ${numBatches} 批出題（每批最多 ${BATCH_SIZE} 題）`);
+
+    let allQuestions: any[] = [];
+    for (let batchIdx = 0; batchIdx < numBatches; batchIdx++) {
+      const batchStart = batchIdx * BATCH_SIZE + 1;
+      const batchEnd = Math.min((batchIdx + 1) * BATCH_SIZE, questionCount);
+      const batchCount = batchEnd - batchStart + 1;
+
+      // 為每批調整 prompt 中的題數
+      let batchPrompt = prompt.replace(
+        new RegExp(`出 ${questionCount} 道`, 'g'),
+        `出 ${batchCount} 道`
+      ).replace(
+        new RegExp(`出 ${questionCount} 題`, 'g'),
+        `出 ${batchCount} 題`
+      );
+      // 若有多批，在 prompt 中加入批次說明
+      if (numBatches > 1) {
+        batchPrompt += `\n\n【批次說明】這是第 ${batchIdx + 1}/${numBatches} 批，請出第 ${batchStart} 到第 ${batchEnd} 題（共 ${batchCount} 題），題目編號從 ${batchStart} 開始。`;
+        if (allQuestions.length > 0) {
+          const prevTitles = allQuestions.slice(-5).map((q, i) => `${allQuestions.length - 4 + i}. ${(q.question || '').slice(0, 30)}`).join('\n');
+          batchPrompt += `\n【前批最後幾題（請勿重複）】\n${prevTitles}`;
+        }
+      }
+
+      console.log(`[generateQuestionsAsync] 題庫 ${examId} 第 ${batchIdx + 1}/${numBatches} 批，出 ${batchCount} 題`);
+      const response = await invokeLLMFast({
+        messages: [
+          { role: 'system', content: systemContent },
+          { role: 'user', content: batchPrompt },
+        ],
+        max_tokens: 16384,
+        response_format: responseFormat,
+      });
+      const content = response.choices?.[0]?.message?.content as string;
+      if (!content) {
+        console.error(`[generateQuestionsAsync] 題庫 ${examId} 第 ${batchIdx + 1} 批 AI 回傳空內容`);
+        throw new Error(`AI 回傳空內容（第 ${batchIdx + 1} 批）`);
+      }
+      const parseResult = tryParseJSON(content);
+      if (!parseResult) {
+        console.error(`[generateQuestionsAsync] 題庫 ${examId} 第 ${batchIdx + 1} 批 JSON 解析失敗，原始內容前300字：`, content?.slice(0, 300));
+        throw new Error(`AI 回傳格式錯誤，無法解析 JSON（第 ${batchIdx + 1} 批）`);
+      }
+      const batchQuestions = parseResult.questions || [];
+      console.log(`[generateQuestionsAsync] 題庫 ${examId} 第 ${batchIdx + 1} 批解析成功，得到 ${batchQuestions.length} 題`);
+      allQuestions = allQuestions.concat(batchQuestions);
+
+      // 批次間稍作等待，避免 API 限速
+      if (batchIdx < numBatches - 1) {
+        await new Promise(r => setTimeout(r, 1500));
+      }
     }
-    parsed = parseResult;
-    console.log(`[generateQuestionsAsync] 題庫 ${examId} JSON 解析成功，題目數量：${parsed.questions?.length ?? 0}`);
-    let questions = parsed.questions || [];
-    if (questions.length === 0 && essayCount === 0) throw new Error('AI 未生成任何題目');
+
+    if (allQuestions.length === 0 && essayCount === 0) throw new Error('AI 未生成任何題目');
     // 強制截斷到指定題數（LLM 有時會多出題目）
-    if (questions.length > questionCount) {
-      console.log(`[generateQuestionsAsync] LLM 生成了 ${questions.length} 題，截斷至指定的 ${questionCount} 題`);
-      questions = questions.slice(0, questionCount);
+    if (allQuestions.length > questionCount) {
+      console.log(`[generateQuestionsAsync] LLM 共生成了 ${allQuestions.length} 題，截斷至指定的 ${questionCount} 題`);
+      allQuestions = allQuestions.slice(0, questionCount);
     }
+    let questions = allQuestions;
     // 逐題插入選擇題並即時更新進度
     let totalCount = 0;
     for (let idx = 0; idx < questions.length; idx++) {
