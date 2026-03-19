@@ -1699,6 +1699,7 @@ export const aiExamsRouter = router({
       isPublic: z.enum(['all', 'public', 'private']).default('all'),
       category: z.string().optional(),
       examGroup: z.string().optional(),
+      questionTypeFilter: z.enum(['all', 'multiple_choice', 'essay']).default('all'),
       page: z.number().min(1).default(1),
       pageSize: z.number().min(1).max(100).default(20),
     }).optional())
@@ -1714,6 +1715,17 @@ export const aiExamsRouter = router({
       if (input?.search) {
         const keyword = `%${input.search}%`;
         conditions.push(or(like(aiGeneratedExams.title, keyword), like(aiGeneratedExams.description, keyword)));
+      }
+      // 題型篩選：根據 questionTypes JSON 欄位篩選
+      if (input?.questionTypeFilter && input.questionTypeFilter !== 'all') {
+        if (input.questionTypeFilter === 'multiple_choice') {
+          // 只含選擇題：questionTypes 包含 'multiple_choice' 且不含 'essay'
+          conditions.push(like(aiGeneratedExams.questionTypes as any, '%multiple_choice%'));
+          conditions.push(not(like(aiGeneratedExams.questionTypes as any, '%essay%')));
+        } else if (input.questionTypeFilter === 'essay') {
+          // 只含申論題：questionTypes 包含 'essay'
+          conditions.push(like(aiGeneratedExams.questionTypes as any, '%essay%'));
+        }
       }
       const page = input?.page ?? 1;
       const pageSize = input?.pageSize ?? 20;

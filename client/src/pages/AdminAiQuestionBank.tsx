@@ -3775,6 +3775,7 @@ function ExamsTab({ highlightId, refetchTrigger }: { highlightId?: number | null
     status: statusFilter,
     isPublic: publicFilter,
     examGroup: examGroupBankFilter !== 'all' ? examGroupBankFilter : undefined,
+    questionTypeFilter: questionTypeFilter !== 'all' ? questionTypeFilter as 'multiple_choice' | 'essay' : 'all',
     page,
     pageSize: PAGE_SIZE,
   }, {
