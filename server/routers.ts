@@ -10314,6 +10314,7 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
         displayName: z.string().min(1).max(100).optional(),
         description: z.string().optional(),
         color: z.string().optional(),
+        dailyPointsLimit: z.number().min(1).max(500).optional(), // 每日學習點數上限
       }))
       .mutation(async ({ ctx, input }) => {
         // 檢查是否為 admin
@@ -10321,13 +10322,7 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
           throw new Error('僅限管理員使用');
         }
         
-        // 調試日誌：檢查輸入數據
-        console.log('[updateCategory] input:', JSON.stringify(input, null, 2));
-        
         const { id, ...data } = input;
-        console.log('[updateCategory] id:', id);
-        console.log('[updateCategory] data:', JSON.stringify(data, null, 2));
-        
         await db.updatePdfCategory(id, data);
         return { success: true };
       }),
@@ -10457,6 +10452,7 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
     getOrCreateSession: protectedProcedure
       .input(z.object({
         category: z.string(),
+        categoryId: z.number().optional(),
       }))
       .query(async ({ ctx, input }) => {
         const session = await db.getOrCreateKnowledgeLearningSession(ctx.user.id, input.category);
@@ -10464,10 +10460,59 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
         // 獲取會話的所有訊息
         const messages = await db.getKnowledgeLearningMessages(session!.id);
         
+        // 獲取類科的每日點數上限
+        let dailyPointsLimit = 50; // 預設 50 點
+        if (input.categoryId) {
+          const cat = await db.getPdfCategoryById(input.categoryId);
+          if (cat?.dailyPointsLimit) dailyPointsLimit = cat.dailyPointsLimit;
+        }
+        
+        const dailyPointsUsed = Math.ceil((session?.dailyCharsUsed || 0) / 500);
+        const isOverLimit = dailyPointsUsed >= dailyPointsLimit;
+        
         return {
           session,
           messages,
+          dailyPointsLimit,
+          dailyPointsUsed,
+          isOverLimit,
         };
+      }),
+    
+    // 開啟新段對話（保留舊訊息記錄，清空 AI 上下文）
+    newSegment: protectedProcedure
+      .input(z.object({
+        sessionId: z.number(),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        const database = await getDb();
+        // 在 session 中加入分隔標記（特殊訊息）
+        const currentSession = await database
+          .select()
+          .from(knowledgeLearningSessions)
+          .where(eq(knowledgeLearningSessions.id, input.sessionId))
+          .limit(1);
+        
+        const newSegmentIndex = (currentSession[0]?.segmentIndex || 1) + 1;
+        
+        // 將分隔標記儲存為特殊訊息
+        await db.addKnowledgeLearningMessage(
+          input.sessionId,
+          "system",
+          `__SEGMENT_BREAK__${newSegmentIndex}` // 特殊標記，前端用於顯示分隔線
+        );
+        
+        // 更新段落編號和重置本段字元數
+        await database
+          .update(knowledgeLearningSessions)
+          .set({
+            segmentIndex: newSegmentIndex,
+            totalChars: 0, // 重置本段字元數
+            updatedAt: new Date(),
+          })
+          .where(eq(knowledgeLearningSessions.id, input.sessionId));
+        
+        return { success: true, newSegmentIndex };
       }),
     
     // AI 對話（整合 RAG 檢索）
@@ -10475,6 +10520,7 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
       .input(z.object({
         sessionId: z.number(),
         category: z.string(),
+        categoryId: z.number().optional(),
         message: z.string(),
       }))
       .mutation(async ({ ctx, input }) => {
@@ -10543,10 +10589,22 @@ ${question.explanation ? `- 解析：${question.explanation}` : ""}
             // 保存帶有提示的快取答案
             await db.addKnowledgeLearningMessage(sessionId, "assistant", finalAnswer, undefined);
             
+            // 獲取更新後的會話資訊
+            const updatedSession = await (await getDb()).select().from(knowledgeLearningSessions).where(eq(knowledgeLearningSessions.id, sessionId)).limit(1);
+            let dailyPointsLimit2 = 50;
+            if (input.categoryId) {
+              const cat2 = await db.getPdfCategoryById(input.categoryId);
+              if (cat2?.dailyPointsLimit) dailyPointsLimit2 = cat2.dailyPointsLimit;
+            }
+            const dailyPointsUsed2 = Math.ceil((updatedSession[0]?.dailyCharsUsed || 0) / 500);
+            
             return {
               message: finalAnswer,
               sources: [],
               usedCache: true,
+              dailyPointsUsed: dailyPointsUsed2,
+              dailyPointsLimit: dailyPointsLimit2,
+              isOverLimit: dailyPointsUsed2 >= dailyPointsLimit2,
             };
           }
         } catch (error) {
@@ -10690,9 +10748,30 @@ ${categoryGuidelines}${context}`
 
 我會盡力幫助你！`;
         
+        // 取得當前段落的歷史訊息（從最後一個 __SEGMENT_BREAK__ 之後）
+        const allMessages = await db.getKnowledgeLearningMessages(sessionId);
+        let segmentStartIdx = 0;
+        for (let i = allMessages.length - 1; i >= 0; i--) {
+          if ((allMessages[i] as any).role === 'system' && (allMessages[i] as any).content.startsWith('__SEGMENT_BREAK__')) {
+            segmentStartIdx = i + 1;
+            break;
+          }
+        }
+        // 取當前段落的 user/assistant 訊息（最多 20 則，避免 context 過長）
+        const segmentMessages = allMessages
+          .slice(segmentStartIdx)
+          .filter((m: any) => m.role === 'user' || m.role === 'assistant')
+          .slice(-20)
+          .map((m: any) => ({ role: m.role as 'user' | 'assistant', content: m.content }));
+        // 移除最後一則 user 訊息（因為當前 message 就是它）
+        if (segmentMessages.length > 0 && segmentMessages[segmentMessages.length - 1].role === 'user') {
+          segmentMessages.pop();
+        }
+        
         const llmResponse = await invokeLLM({
           messages: [
             { role: "system", content: systemPrompt },
+            ...segmentMessages,
             { role: "user", content: message },
           ],
         });
@@ -10722,10 +10801,22 @@ ${categoryGuidelines}${context}`
           // 快取保存失敗，不影響主流程
         }
         
+        // 獲取更新後的會話資訊
+        const updatedSession = await (await getDb()).select().from(knowledgeLearningSessions).where(eq(knowledgeLearningSessions.id, sessionId)).limit(1);
+        let dailyPointsLimit = 50;
+        if (input.categoryId) {
+          const cat = await db.getPdfCategoryById(input.categoryId);
+          if (cat?.dailyPointsLimit) dailyPointsLimit = cat.dailyPointsLimit;
+        }
+        const dailyPointsUsed = Math.ceil((updatedSession[0]?.dailyCharsUsed || 0) / 500);
+        
         return {
           message: aiMessage,
           sources,
           usedCache: false,
+          dailyPointsUsed,
+          dailyPointsLimit,
+          isOverLimit: dailyPointsUsed >= dailyPointsLimit,
         };
       }),
     

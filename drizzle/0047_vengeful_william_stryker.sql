@@ -1,0 +1,1 @@
+ALTER TABLE `pdf_categories` ADD `dailyPointsLimit` int DEFAULT 50 NOT NULL;

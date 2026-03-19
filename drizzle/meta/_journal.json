@@ -323,6 +323,20 @@
       "when": 1773707020432,
       "tag": "0045_exotic_zodiak",
       "breakpoints": true
+    },
+    {
+      "idx": 46,
+      "version": "5",
+      "when": 1773904441141,
+      "tag": "0046_smart_cerebro",
+      "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "5",
+      "when": 1773905355880,
+      "tag": "0047_vengeful_william_stryker",
+      "breakpoints": true
     }
   ]
 }

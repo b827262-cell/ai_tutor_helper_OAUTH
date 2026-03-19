@@ -32,6 +32,7 @@ export function CloudKnowledgeBaseConfig() {
   const [categoryDisplayName, setCategoryDisplayName] = useState("");
   const [categoryDescription, setCategoryDescription] = useState("");
   const [categoryColor, setCategoryColor] = useState("#3b82f6");
+  const [categoryDailyPoints, setCategoryDailyPoints] = useState(50); // 每日學習點數上限
 
   // 獲取當前配置
   const { data: configData, refetch } = trpc.cloudKnowledgeBase.getConfig.useQuery();
@@ -253,6 +254,7 @@ export function CloudKnowledgeBaseConfig() {
     setCategoryDisplayName(category.displayName);
     setCategoryDescription(category.description || "");
     setCategoryColor(category.color || "#3b82f6");
+    setCategoryDailyPoints(category.dailyPointsLimit || 50);
     setIsCategoryDialogOpen(true);
   };
 
@@ -264,17 +266,14 @@ export function CloudKnowledgeBaseConfig() {
     }
 
     if (isEditingCategory && selectedCategory) {
-      const updateData = {
+      updateCategoryMutation.mutate({
         id: selectedCategory.id,
         name: categoryName,
         displayName: categoryDisplayName,
         description: categoryDescription,
         color: categoryColor,
-      };
-      console.log('[handleSaveCategory] updateData:', updateData);
-      console.log('[handleSaveCategory] isEditingCategory:', isEditingCategory);
-      console.log('[handleSaveCategory] selectedCategory:', selectedCategory);
-      updateCategoryMutation.mutate(updateData);
+        dailyPointsLimit: categoryDailyPoints,
+      });
     } else {
       createCategoryMutation.mutate({
         name: categoryName,
@@ -298,6 +297,7 @@ export function CloudKnowledgeBaseConfig() {
     setCategoryDisplayName("");
     setCategoryDescription("");
     setCategoryColor("#3b82f6");
+    setCategoryDailyPoints(50);
   };
 
   // 獲取 API 端點 URL（REST API 格式，供本地端 GUI 使用）
@@ -785,6 +785,22 @@ export function CloudKnowledgeBaseConfig() {
                   placeholder="#3b82f6"
                 />
               </div>
+            </div>
+            <div>
+              <Label htmlFor="category-daily-points">每日學習點數上限</Label>
+              <div className="flex items-center gap-2">
+                <Input
+                  id="category-daily-points"
+                  type="number"
+                  min={1}
+                  max={500}
+                  value={categoryDailyPoints}
+                  onChange={(e) => setCategoryDailyPoints(Number(e.target.value))}
+                  className="w-32"
+                />
+                <span className="text-sm text-muted-foreground">點（1點 = 500字元，預設 50 點 ≈ 25,000 字元）</span>
+              </div>
+              <p className="text-xs text-muted-foreground mt-1">建議：基礎科目 20-30 點，中等科目 40-60 點，複雜科目 60-100 點</p>
             </div>
           </div>
           <DialogFooter>

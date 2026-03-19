@@ -636,6 +636,7 @@ export const knowledgeBaseCategories = mysqlTable("knowledge_base_categories", {
 	name: varchar({ length: 200 }).notNull(),
 	description: text(),
 	keywords: text(),
+	dailyPointsLimit: int().default(50).notNull(), // 每日學習點數上限（1點=500字元），預設50點
 	createdAt: timestamp({ mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
 	updatedAt: timestamp({ mode: 'string' }).defaultNow().onUpdateNow().notNull(),
 },
@@ -748,6 +749,10 @@ export const knowledgeLearningSessions = mysqlTable("knowledge_learning_sessions
 	status: mysqlEnum(['active','completed','archived']).default('active').notNull(),
 	lastMessage: text(),
 	messageCount: int().default(0).notNull(),
+	totalChars: int().default(0).notNull(), // 本段對話累計字元數
+	segmentIndex: int().default(1).notNull(), // 段落編號（第幾段對話）
+	dailyCharsUsed: int().default(0).notNull(), // 今日已使用字元數（跨段落累計）
+	dailyDate: varchar({ length: 10 }), // 今日日期 YYYY-MM-DD，用於判斷是否重置
 	createdAt: timestamp({ mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
 	updatedAt: timestamp({ mode: 'string' }).defaultNow().onUpdateNow().notNull(),
 },
@@ -979,6 +984,7 @@ export const pdfCategories = mysqlTable("pdf_categories", {
 	displayOrder: int().default(0).notNull(),
 	isActive: mysqlEnum(['true','false']).default('true').notNull(),
 	isPublic: mysqlEnum(['true','false']).default('false').notNull(),
+	dailyPointsLimit: int().default(50).notNull(), // 每日學習點數上限（1點=500字元），預設50點
 	createdAt: timestamp({ mode: 'string' }).default('CURRENT_TIMESTAMP').notNull(),
 	updatedAt: timestamp({ mode: 'string' }).defaultNow().onUpdateNow().notNull(),
 },

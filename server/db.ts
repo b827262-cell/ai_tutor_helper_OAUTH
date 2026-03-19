@@ -7370,7 +7370,17 @@ export async function getOrCreateKnowledgeLearningSession(userId: number, catego
     )
     .limit(1);
   
+  const todayDate = new Date().toISOString().slice(0, 10); // YYYY-MM-DD
+  
   if (existingSession) {
+    // 如果日期不是今天，重置今日已用字元數
+    if (existingSession.dailyDate !== todayDate) {
+      await db
+        .update(knowledgeLearningSessions)
+        .set({ dailyCharsUsed: 0, dailyDate: todayDate, updatedAt: new Date() })
+        .where(eq(knowledgeLearningSessions.id, existingSession.id));
+      return { ...existingSession, dailyCharsUsed: 0, dailyDate: todayDate };
+    }
     return existingSession;
   }
   
@@ -7382,6 +7392,10 @@ export async function getOrCreateKnowledgeLearningSession(userId: number, catego
       categoryId,
       status: "active",
       messageCount: 0,
+      totalChars: 0,
+      segmentIndex: 1,
+      dailyCharsUsed: 0,
+      dailyDate: todayDate,
     })
     .$returningId();
   
@@ -7420,12 +7434,17 @@ export async function addKnowledgeLearningMessage(
     sources: sources ? JSON.stringify(sources) : null,
   });
   
-  // 更新會話的訊息數量和最後訊息
+  // 計算字元數
+  const charCount = content.length;
+  
+  // 更新會話的訊息數量、最後訊息、累計字元數
   await db
     .update(knowledgeLearningSessions)
     .set({
       messageCount: sql`${knowledgeLearningSessions.messageCount} + 1`,
       lastMessage: role === "assistant" ? content.substring(0, 200) : undefined,
+      totalChars: sql`${knowledgeLearningSessions.totalChars} + ${charCount}`,
+      dailyCharsUsed: sql`${knowledgeLearningSessions.dailyCharsUsed} + ${charCount}`,
       updatedAt: new Date(),
     })
     .where(eq(knowledgeLearningSessions.id, sessionId));
