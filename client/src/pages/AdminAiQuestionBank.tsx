@@ -3731,7 +3731,14 @@ function ExamsTab({ highlightId, refetchTrigger }: { highlightId?: number | null
 
   const { data: examDetail } = trpc.aiExams.getById.useQuery(
     { id: selectedExamId! },
-    { enabled: selectedExamId !== null }
+    {
+      enabled: selectedExamId !== null,
+      // 當題庫正在出題中時，每 3 秒自動重新抓取，確保完成後右側立即更新
+      refetchInterval: (query) => {
+        const status = (query.state.data as any)?.status;
+        return status === 'generating' ? 3000 : false;
+      },
+    }
   );
 
   const publishMutation = trpc.aiExams.publish.useMutation({
