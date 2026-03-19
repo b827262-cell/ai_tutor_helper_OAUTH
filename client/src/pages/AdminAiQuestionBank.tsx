@@ -518,6 +518,7 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
     pointCost: 0,
     essayCount: 5,
   });
+  const [quickGenCustomPointInput, setQuickGenCustomPointInput] = useState('');
 
   // 分科出題相關 state
   const [splitSubjectMode, setSplitSubjectMode] = useState(false);
@@ -692,6 +693,7 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
     pointCost: 0,
     essayCount: 5,
   });
+  const [batchCustomPointInput, setBatchCustomPointInput] = useState('');
 
   // 測試出題狀態
   const [testGenSource, setTestGenSource] = useState<any | null>(null);
@@ -2449,19 +2451,26 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
                 <Label className="text-sm font-medium">解鎖點數（0 = 免費）</Label>
                 <div className="flex items-center gap-2 mt-1.5 flex-wrap">
                   {[0, 1, 2, 5, 10].map(n => (
-                    <Button key={n} variant={quickGenForm.pointCost === n ? 'default' : 'outline'} size="sm" className="text-xs h-7" onClick={() => setQuickGenForm(f => ({ ...f, pointCost: n }))}>{n === 0 ? '免費' : `${n} 點`}</Button>
+                    <Button key={n} variant={quickGenForm.pointCost === n && quickGenCustomPointInput === '' ? 'default' : 'outline'} size="sm" className="text-xs h-7" onClick={() => { setQuickGenForm(f => ({ ...f, pointCost: n })); setQuickGenCustomPointInput(''); }}>{n === 0 ? '免費' : `${n} 點`}</Button>
                   ))}
                   <div className="flex items-center gap-1">
                     <Input
                       type="number"
                       min={0} max={9999}
                       placeholder="自訂"
-                      value={[0,1,2,5,10].includes(quickGenForm.pointCost) ? '' : quickGenForm.pointCost}
+                      value={quickGenCustomPointInput}
                       onChange={e => {
-                        const v = parseInt(e.target.value);
+                        const raw = e.target.value;
+                        setQuickGenCustomPointInput(raw);
+                        const v = parseInt(raw);
                         if (!isNaN(v) && v >= 0) setQuickGenForm(f => ({ ...f, pointCost: v }));
+                        else if (raw === '') setQuickGenForm(f => ({ ...f, pointCost: 0 }));
                       }}
-                      className="w-20 h-7 text-xs"
+                      onFocus={() => {
+                        // 點擊 input 時，清除預設按鈕的選中狀態
+                        if (quickGenCustomPointInput === '') setQuickGenCustomPointInput('');
+                      }}
+                      className={`w-20 h-7 text-xs ${quickGenCustomPointInput !== '' ? 'ring-2 ring-primary' : ''}`}
                     />
                     <span className="text-xs text-muted-foreground">點</span>
                   </div>
@@ -2700,19 +2709,22 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
               <Label className="text-sm font-medium">解鎖點數（0 = 免費）</Label>
               <div className="flex gap-2 mt-1.5 flex-wrap items-center">
                 {[0, 1, 2, 5].map(n => (
-                  <Button key={n} variant={batchQuickGenForm.pointCost === n ? 'default' : 'outline'} size="sm" className="text-xs h-7" onClick={() => setBatchQuickGenForm(f => ({ ...f, pointCost: n }))}>{n === 0 ? '免費' : `${n} 點`}</Button>
+                  <Button key={n} variant={batchQuickGenForm.pointCost === n && batchCustomPointInput === '' ? 'default' : 'outline'} size="sm" className="text-xs h-7" onClick={() => { setBatchQuickGenForm(f => ({ ...f, pointCost: n })); setBatchCustomPointInput(''); }}>{n === 0 ? '免費' : `${n} 點`}</Button>
                 ))}
                 <div className="flex items-center gap-1">
                   <Input
                     type="number"
                     min={0} max={9999}
                     placeholder="自訂"
-                    value={[0,1,2,5].includes(batchQuickGenForm.pointCost) ? '' : batchQuickGenForm.pointCost}
+                    value={batchCustomPointInput}
                     onChange={e => {
-                      const v = parseInt(e.target.value);
+                      const raw = e.target.value;
+                      setBatchCustomPointInput(raw);
+                      const v = parseInt(raw);
                       if (!isNaN(v) && v >= 0) setBatchQuickGenForm(f => ({ ...f, pointCost: v }));
+                      else if (raw === '') setBatchQuickGenForm(f => ({ ...f, pointCost: 0 }));
                     }}
-                    className="w-20 h-7 text-xs"
+                    className={`w-20 h-7 text-xs ${batchCustomPointInput !== '' ? 'ring-2 ring-primary' : ''}`}
                   />
                   <span className="text-xs text-muted-foreground">點</span>
                 </div>
