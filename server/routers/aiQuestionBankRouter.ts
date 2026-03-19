@@ -3960,6 +3960,15 @@ function detectSubjectConstraint(titles: string): string {
 嚴禁出現國文成語、數學計算、地理、英文文法、會計、經濟學等與法律完全無關的題目。
 特別注意：嚴禁出現成語填空、語文理解、字形字音辨別等國文題型。`;
   }
+  // 法學大意（憲法、民法、刑法、行政法四大領域）
+  if (/法學大意/.test(t)) {
+    return `這是「法學大意」科目的考卷。法學大意涵蓋四大領域，出題時必須平均分配：
+1. 憲法（約 25%）：憲法基本原則、基本權利、民主法治、山權分立、憲法修正程序
+2. 民法（約 25%）：民事法律關係、權利能力、法律行為、物權、債權、家庭法
+3. 刑法（約 25%）：刑法基本原則、犯罪構成要件、各罪名詳解、刑罰種類
+4. 行政法（約 25%）：行政程序法、行政處分、行政訴訟、行政強制執行、行政罰則
+嚴禁將全部題目集中在單一領域（如對行政法出 90% 的題目）。必須平均涉及四大領域。`;
+  }
   // 法學知識與英文
   if (/法學知識與英文|法學知識/.test(t)) {
     return `這是「法學知識與英文」科目的考卷。題目必須屬於以下兩大類型：
@@ -4120,6 +4129,21 @@ function detectSubjectConstraint(titles: string): string {
     expertRole: '你是一位放射線醫學專家，擅長放射物理、放射生物學、影像診斷等領域。',
     constraint: '所有題目必須屬於放射線相關科目範圍。嚴禁出現其他科目的題目。',
   },
+  // 法學大意（涵蓋憲法、民法、刑法、行政法四大領域）
+  '法學大意': {
+    expertRole: '你是一位法學大意專家，擅長憲法、民法、刑法、行政法四大法律領域，小心系統地涉經各領域。',
+    constraint: `這是「法學大意」科目的考卷。法學大意涵蓋四大領域，出題時必須平均分配：
+1. 憲法（約 25%）：憲法基本原則、基本權利、民主法治、山權分立、憲法修正程序
+2. 民法（約 25%）：民事法律關係、權利能力、法律行為、物權、債權、家庭法
+3. 刑法（約 25%）：刑法基本原則、犯罪構成要件、各罪名詳解、刑罰種類
+4. 行政法（約 25%）：行政程序法、行政處分、行政訴訟、行政強制執行、行政張罰
+嚴禁將全部題目集中在單一領域（如對行政法出 90% 的題目）。必須平均涉及四大領域。`,
+  },
+  // 法學緒論（法學基本原則、法律概念）
+  '法學緒論': {
+    expertRole: '你是一位法學緒論專家，擅長法學基本原則、法律概念、法律解釋方法等領域。',
+    constraint: '所有題目必須屬於「法學緒論」科目範圍，包括法學基本原則、法律概念、法律解釋方法等。嚴禁出現其他科目的題目。',
+  },
 };
 
 /**
@@ -4252,23 +4276,35 @@ async function generateQuestionsAsync(
       mixed: '混合（簡單、中等、困難各約三分之一）',
     };
     const difficultyDesc = difficultyMap[difficulty] || '混合';
-    // 難度分配
-    let difficultyDistribution = '';
-    if (difficulty === 'mixed') {
-      const easy = Math.floor(questionCount / 3);
-      const hard = Math.floor(questionCount / 3);
-      const medium = questionCount - easy - hard;
-      difficultyDistribution = `請生成 ${easy} 題簡單、${medium} 題中等、${hard} 題困難的題目。`;
-    } else {
-      difficultyDistribution = `請生成 ${questionCount} 題${difficultyDesc}的題目。`;
-    }
+    // 難度分配（計算函數，分批時可重新計算）
+    const calcDifficultyDistribution = (count: number): string => {
+      if (difficulty === 'mixed') {
+        const easy = Math.floor(count / 3);
+        const hard = Math.floor(count / 3);
+        const medium = count - easy - hard;
+        return `請生成 ${easy} 題簡單、${medium} 題中等、${hard} 題困難的題目。`;
+      } else {
+        return `請生成 ${count} 題${difficultyDesc}的題目。`;
+      }
+    };
+    const difficultyDistribution = calcDifficultyDistribution(questionCount);
     // 從素材標題識別科目名稱，用於限制出題範圍
-    // 優先使用 AI 偵測的科目（detectedSubject），若無則回退到標題 Regex 比對
+    // 優先使用標題 Regex 比對（標題更準確），若標題沒有特定科目就再用 AI 偵測的科目
     const allTitles = sources.map(s => s.title).join(' ');
-    const detectedSubjects = (sources as any[]).map(s => s.detectedSubject).filter(Boolean);
-    const subjectConstraint = detectedSubjects.length > 0
-      ? buildSubjectConstraintFromDetected(detectedSubjects[0])
-      : detectSubjectConstraint(allTitles);
+    const titleConstraint = detectSubjectConstraint(allTitles);
+    // 判斷標題是否有特定科目（最後一行是通用訊息）
+    const isGenericConstraint = titleConstraint.includes('主題一致性要求');
+    let subjectConstraint: string;
+    if (!isGenericConstraint) {
+      // 標題有特定科目，直接使用標題識別結果（最準確）
+      subjectConstraint = titleConstraint;
+    } else {
+      // 標題沒有特定科目，嘗試用 AI 偵測的科目
+      const detectedSubjects = (sources as any[]).map(s => s.detectedSubject).filter(Boolean);
+      subjectConstraint = detectedSubjects.length > 0
+        ? buildSubjectConstraintFromDetected(detectedSubjects[0])
+        : titleConstraint;
+    }
     // 識別素材類型
     const hasExamSource = sources.some(s => s.sourceType === 'exam');
     const hasLectureSource = sources.some(s => s.sourceType === 'lecture');
@@ -4308,7 +4344,9 @@ ${subjectConstraint}
 7. 計算型：提供數據，要求計算
 8. 所有題目必須完全獨立，學生不需要看過原卷也能作答
 9. 嚴禁直接複製原卷題目，必須是同類型的全新題目
-10. 每題必須有且只有一個正確答案${existingQuestionsText ? '\n11. 不得出與已有題目相同或極度相似的題目' : ''}
+10. 每題必須有且只有一個正確答案
+11. 每題必須考查不同的知識點，嚴禁出現考查相同或極度相似知識點的題目
+12. 正確答案必須有明確的法条依據或學術共識，解析中請說明答案的法律依據${existingQuestionsText ? '\n13. 不得出與已有題目相同或極度相似的題目' : ''}
 
 【考古題樣本（分析題型組合，仿照比例出新題）】
 ${combinedText}${existingQuestionsText}
@@ -4345,7 +4383,8 @@ ${difficultyDistribution}
 4. 題目要直接考驗學生對該知識點的理解，而非考驗學生是否看過教材
 5. 每題必須有且只有一個正確答案
 6. 干擾選項要合理，不能太明顯錯誤
-7. 解析要用知識本身來解釋，不得出現「教材中提到」、「根據教材」等字眼${existingQuestionsText ? '\n8. 不得出與已有題目相同或極度相似的題目' : ''}
+7. 解析要用知識本身來解釋，不得出現「教材中提到」、「根據教材」等字眼
+8. 每題必須考查不同的知識點，嚴禁出現考查相同或極度相似知識點的題目${existingQuestionsText ? '\n9. 不得出與已有題目相同或極度相似的題目' : ''}
 
 【知識來源（僅供命題參考，不可直接引用）】
 ${combinedText}${existingQuestionsText}
@@ -4418,8 +4457,8 @@ ${combinedText}${existingQuestionsText}
       },
     };
     const systemContent = hasExamSource && !hasLectureSource
-      ? '你是一位專業的考試命題老師。請先分析考古題中包含的題型組合，然後仿照原卷比例出新題。閱讀測驗型必須附引文；字形字音型要提供句子；成語型要提供情境；知識型直接考知識點。所有題目必須完全獨立。請嚴格按照 JSON 格式回傳結果。'
-      : '你是一位專業的考試命題老師，能根據知識來源出高品質、完全獨立的選擇題。題目和解析中絕對不能出現「根據教材」、「依據本文」等字眼，學生不需要看過教材也能作答。請嚴格按照 JSON 格式回傳結果。';
+      ? '你是一位專業的考試命題老師。請先分析考古題中包含的題型組合，然後仿照原卷比例出新題。閱讀測驗型必須附引文；字形字音型要提供句子；成語型要提供情境；知識型直接考知識點。所有題目必須完全獨立。每題必須考查不同的知識點，嚴禁出現考查相同或極度相似知識點的題目。請嚴格按照 JSON 格式回傳結果。'
+      : '你是一位專業的考試命題老師，能根據知識來源出高品質、完全獨立的選擇題。題目和解析中絕對不能出現「根據教材」、「依據本文」等字眼，學生不需要看過教材也能作答。每題必須考查不同的知識點，嚴禁出現考查相同或極度相似知識點的題目。請嚴格按照 JSON 格式回傳結果。';
 
     // 多層容錯 JSON 解析（共用）
     const tryParseJSON = (raw: string): { questions: any[] } | null => {
@@ -4447,21 +4486,26 @@ ${combinedText}${existingQuestionsText}
       const batchEnd = Math.min((batchIdx + 1) * BATCH_SIZE, questionCount);
       const batchCount = batchEnd - batchStart + 1;
 
-      // 為每批調整 prompt 中的題數
+      // 為每批調整 prompt 中的題數（包含難度分配字串）
+      const batchDifficultyDistribution = calcDifficultyDistribution(batchCount);
       let batchPrompt = prompt.replace(
         new RegExp(`出 ${questionCount} 道`, 'g'),
         `出 ${batchCount} 道`
       ).replace(
         new RegExp(`出 ${questionCount} 題`, 'g'),
         `出 ${batchCount} 題`
+      ).replace(
+        difficultyDistribution,
+        batchDifficultyDistribution
       );
       // 若有多批，在 prompt 中加入批次說明
       if (numBatches > 1) {
-        batchPrompt += `\n\n【批次說明】這是第 ${batchIdx + 1}/${numBatches} 批，請出第 ${batchStart} 到第 ${batchEnd} 題（共 ${batchCount} 題），題目編號從 ${batchStart} 開始。`;
+        batchPrompt += `\n\n【批次說明】這是第 ${batchIdx + 1}/${numBatches} 批，請出第 ${batchStart} 到第 ${batchEnd} 題（共 ${batchCount} 題），題目編號從 ${batchStart} 開始。
+【重要】不得少於 ${batchCount} 題，必須準確出 ${batchCount} 題。`;
         if (allQuestions.length > 0) {
-          // 傳入前批所有題目的知識點摘要（取前 30 字），讓 AI 知道哪些知識點已用過
-          const prevTitles = allQuestions.map((q, i) => `${i + 1}. ${(q.question || '').replace(/\n/g, ' ').slice(0, 40)}`).join('\n');
-          batchPrompt += `\n【前批已出題目（嚴禁考查相同知識點，必須出全新題目）】\n${prevTitles}`;
+          // 傳入前批所有題目的知識點摘要（取前 50 字），讓 AI 知道哪些知識點已用過
+          const prevTitles = allQuestions.map((q, i) => `${i + 1}. ${(q.question || '').replace(/\n/g, ' ').slice(0, 50)}`).join('\n');
+          batchPrompt += `\n【前批已出題目（嚴禁考查相同知識點，必須出全新題目）】\n${prevTitles}\n\n以上已出題目考查的知識點已用尽，第 ${batchIdx + 1} 批必須考查全新的知識點，不得重複。`;
         }
       }
 

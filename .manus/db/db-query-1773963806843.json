@@ -1,0 +1,70 @@
+{
+  "query": "SELECT id, title, detected_subject, source_type FROM ai_question_sources WHERE title LIKE '%法學大意%' OR title LIKE '%法學%' LIMIT 10;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, title, detected_subject, source_type FROM ai_question_sources WHERE title LIKE '%法學大意%' OR title LIKE '%法學%' LIMIT 10;",
+  "rows": [
+    {
+      "id": "7",
+      "title": "法學知識與英文",
+      "detected_subject": "憲法",
+      "source_type": "exam"
+    },
+    {
+      "id": "120001",
+      "title": "114_地方政府特考四等-會計_法學知識與英文（包括中華民國憲法、法學緒論、英文）",
+      "detected_subject": "NULL",
+      "source_type": "exam"
+    },
+    {
+      "id": "210007",
+      "title": "114_高考三級-土木工程_法學知識與英文(包括中華民國憲法、法學緒論、英文)",
+      "detected_subject": "法學知識",
+      "source_type": "exam"
+    },
+    {
+      "id": "210013",
+      "title": "114_普考-土木工程_法學知識與英文(包括中華民國憲法、法學緒論、英文)",
+      "detected_subject": "法學知識",
+      "source_type": "exam"
+    },
+    {
+      "id": "210020",
+      "title": "114_普考-地政_法學知識與英文(包括中華民國憲法、法學緒論、英文)",
+      "detected_subject": "法律",
+      "source_type": "exam"
+    },
+    {
+      "id": "210026",
+      "title": "114_高考三級-地政_法學知識與英文(包括中華民國憲法、法學緒論、英文)",
+      "detected_subject": "法律",
+      "source_type": "exam"
+    },
+    {
+      "id": "270007",
+      "title": "114高考-法學知識與英文",
+      "detected_subject": "法律",
+      "source_type": "exam"
+    },
+    {
+      "id": "270013",
+      "title": "114_特考三等-法務部調查局調查人員（財經實務組）_綜合法政知識與英文(包括中華民國憲法、法學緒論、兩岸關係、英文)",
+      "detected_subject": "憲法",
+      "source_type": "exam"
+    },
+    {
+      "id": "270019",
+      "title": "114_特考三等-法務部調查局調查人員（資訊科學組）_綜合法政知識與英文(包括中華民國憲法、法學緒論、兩岸關係、英文)",
+      "detected_subject": "憲法",
+      "source_type": "exam"
+    },
+    {
+      "id": "330005",
+      "title": "114_高考三級-資通安全_法學知識與英文(包括中華民國憲法、法學緒論、英文)",
+      "detected_subject": "法律",
+      "source_type": "exam"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttitle\tdetected_subject\tsource_type\n7\t法學知識與英文\t憲法\texam\n120001\t114_地方政府特考四等-會計_法學知識與英文（包括中華民國憲法、法學緒論、英文）\tNULL\texam\n210007\t114_高考三級-土木工程_法學知識與英文(包括中華民國憲法、法學緒論、英文)\t法學知識\texam\n210013\t114_普考-土木工程_法學知識與英文(包括中華民國憲法、法學緒論、英文)\t法學知識\texam\n210020\t114_普考-地政_法學知識與英文(包括中華民國憲法、法學緒論、英文)\t法律\texam\n210026\t114_高考三級-地政_法學知識與英文(包括中華民國憲法、法學緒論、英文)\t法律\texam\n270007\t114高考-法學知識與英文\t法律\texam\n270013\t114_特考三等-法務部調查局調查人員（財經實務組）_綜合法政知識與英文(包括中華民國憲法、法學緒論、兩岸關係、英文)\t憲法\texam\n270019\t114_特考三等-法務部調查局調查人員（資訊科學組）_綜合法政知識與英文(包括中華民國憲法、法學緒論、兩岸關係、英文)\t憲法\texam\n330005\t114_高考三級-資通安全_法學知識與英文(包括中華民國憲法、法學緒論、英文)\t法律\texam\n",
+  "stderr": "",
+  "execution_time_ms": 1738
+}

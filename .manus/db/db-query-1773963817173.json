@@ -1,0 +1,28 @@
+{
+  "query": "SELECT id, title, detected_subject, source_type FROM ai_question_sources WHERE title LIKE '%111%' AND title LIKE '%一般行政%' AND title LIKE '%法學大意%' LIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, title, detected_subject, source_type FROM ai_question_sources WHERE title LIKE '%111%' AND title LIKE '%一般行政%' AND title LIKE '%法學大意%' LIMIT 5;",
+  "rows": [
+    {
+      "id": "420529",
+      "title": "111_地方政府特考五等-一般行政_法學大意",
+      "detected_subject": "行政法",
+      "source_type": "exam"
+    },
+    {
+      "id": "420636",
+      "title": "111_地方政府特考五等-一般行政_法學大意",
+      "detected_subject": "行政法",
+      "source_type": "exam"
+    },
+    {
+      "id": "420649",
+      "title": "111_地方政府特考五等-一般行政_法學大意",
+      "detected_subject": "行政法",
+      "source_type": "exam"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttitle\tdetected_subject\tsource_type\n420529\t111_地方政府特考五等-一般行政_法學大意\t行政法\texam\n420636\t111_地方政府特考五等-一般行政_法學大意\t行政法\texam\n420649\t111_地方政府特考五等-一般行政_法學大意\t行政法\texam\n",
+  "stderr": "",
+  "execution_time_ms": 1569
+}

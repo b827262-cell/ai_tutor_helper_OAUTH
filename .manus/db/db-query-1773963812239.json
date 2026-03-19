@@ -1,0 +1,40 @@
+{
+  "query": "SELECT id, title, detected_subject, source_type FROM ai_question_sources WHERE title LIKE '%地方政府特考%' AND title LIKE '%法學大意%' LIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, title, detected_subject, source_type FROM ai_question_sources WHERE title LIKE '%地方政府特考%' AND title LIKE '%法學大意%' LIMIT 5;",
+  "rows": [
+    {
+      "id": "420274",
+      "title": "112_地方政府特考五等-廉政_法學大意",
+      "detected_subject": "法學大意",
+      "source_type": "exam"
+    },
+    {
+      "id": "420293",
+      "title": "112_地方政府特考五等-廉政_法學大意",
+      "detected_subject": "法學大意",
+      "source_type": "exam"
+    },
+    {
+      "id": "420329",
+      "title": "112_地方政府特考五等-廉政_法學大意",
+      "detected_subject": "法學大意",
+      "source_type": "exam"
+    },
+    {
+      "id": "420361",
+      "title": "112_地方政府特考五等-經建行政_法學大意",
+      "detected_subject": "法學大意",
+      "source_type": "exam"
+    },
+    {
+      "id": "420383",
+      "title": "111_地方政府特考五等-經建行政_法學大意",
+      "detected_subject": "行政法",
+      "source_type": "exam"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttitle\tdetected_subject\tsource_type\n420274\t112_地方政府特考五等-廉政_法學大意\t法學大意\texam\n420293\t112_地方政府特考五等-廉政_法學大意\t法學大意\texam\n420329\t112_地方政府特考五等-廉政_法學大意\t法學大意\texam\n420361\t112_地方政府特考五等-經建行政_法學大意\t法學大意\texam\n420383\t111_地方政府特考五等-經建行政_法學大意\t行政法\texam\n",
+  "stderr": "",
+  "execution_time_ms": 1648
+}
