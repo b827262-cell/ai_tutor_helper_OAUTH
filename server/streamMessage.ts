@@ -558,6 +558,20 @@ ${optLines}
           console.log(`[streamMessage] 題庫出題：${questionSourceLabel}，題目 ID: ${questionBankItem.id}`);
         } else {
           console.log(`[streamMessage] 題庫無已審核題目，改由 AI 自行出題`);
+          // AI 自行出題時，加入指示讓 AI 誠實說明是練習題，並加入答案封印機制
+          const aiSelfQuestionBlock = `
+
+[自行出題指示]
+目前題庫中沒有找到適合的題目，請你根據知識庫自行出一道選擇題給學生練習。
+
+《重要規則》
+1. 出題前，請先在心中確認正確答案是哪一項，確認後再出題。
+2. 不要說「這是考古題」或「這是知識庫裡的題目」，請說「這是我為你出的練習題」。
+3. 出題格式：先寫題目，再列出 (A)(B)(C)(D) 四個選項，最後問「你覺得答案是哪一個？」。
+4. 《答案封印》：在題目結尾加上這行（學生看不到，但你必須加上）：
+   《正確答案》：[A/B/C/D]
+   學生作答後，你必須根據《正確答案》來判斷對錯，不得自行改變答案。`;
+          systemPrompt = systemPrompt + aiSelfQuestionBlock;
         }
       } catch (qErr) {
         console.warn('[streamMessage] 題庫抽題失敗:', qErr);
@@ -573,10 +587,11 @@ ${optLines}
     if ((isChoiceAnswerMsg || isShortChoiceAnswer) && context.length > 0) {
       // 找最後一則 AI 訊息，看是否包含正確答案資訊
       const lastAiMsg = [...context].reverse().find(m => m.role === 'assistant');
-      if (lastAiMsg) {
-        // 嘗試從最近的 AI 訊息中找到正確答案標記（格式：【正確答案】X 或 答案：X）
-        const answerMatch = lastAiMsg.content.match(/正確答案[\uff1a:：]\s*([A-Da-d])/i) ||
-          lastAiMsg.content.match(/答案[\uff1a:：]\s*([A-Da-d])/i);
+           if (lastAiMsg) {
+        // 嘗試從最近的 AI 訊息中找到正確答案標記（格式：【正確答案】X 或 答案：X 或 《正確答案》：X）
+        const answerMatch = lastAiMsg.content.match(/《正確答案》[：:：]\s*([A-Da-d])/i) ||
+          lastAiMsg.content.match(/正確答案[：:：]\s*([A-Da-d])/i) ||
+          lastAiMsg.content.match(/答案[：:：]\s*([A-Da-d])/i);
         if (answerMatch) {
           const correctOpt = answerMatch[1].toUpperCase();
           const studentOpt = isChoiceAnswerMsg
