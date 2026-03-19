@@ -1,0 +1,31 @@
+{
+  "query": "DESCRIBE student_questions; SELECT id, SUBSTRING(question,1,50) as question, correct_answer, option_a, option_b FROM student_questions LIMIT 3;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute DESCRIBE student_questions; SELECT id, SUBSTRING(question,1,50) as question, correct_answer, option_a, option_b FROM student_questions LIMIT 3;",
+  "returncode": 1,
+  "logs": [
+    "Field\tType\tNull\tKey\tDefault\tExtra",
+    "id\tint\tNO\tPRI\tNULL\tauto_increment",
+    "userId\tint\tNO\tMUL\tNULL\t",
+    "sourceType\tenum('exam_question','conversation','manual')\tNO\tMUL\tNULL\t",
+    "questionId\tint\tYES\t\tNULL\t",
+    "conversationId\tint\tYES\t\tNULL\t",
+    "questionTitle\tvarchar(500)\tNO\t\tNULL\t",
+    "questionContent\ttext\tNO\t\tNULL\t",
+    "studentAnswer\ttext\tYES\t\tNULL\t",
+    "category\tvarchar(100)\tYES\tMUL\tNULL\t",
+    "topic\tvarchar(200)\tYES\t\tNULL\t",
+    "difficulty\tenum('easy','medium','hard')\tYES\t\tNULL\t",
+    "keywords\ttext\tYES\t\tNULL\t",
+    "status\tenum('pending','reviewing','answered','resolved','archived')\tNO\tMUL\tpending\t",
+    "priority\tenum('low','medium','high')\tNO\tMUL\tmedium\t",
+    "teacherReply\ttext\tYES\t\tNULL\t",
+    "repliedBy\tint\tYES\t\tNULL\t",
+    "repliedAt\ttimestamp\tYES\t\tNULL\t",
+    "faqId\tint\tYES\t\tNULL\t",
+    "viewCount\tint\tNO\t\t0\t",
+    "similarQuestionCount\tint\tNO\t\t0\t",
+    "createdAt\ttimestamp\tNO\tMUL\tCURRENT_TIMESTAMP\t",
+    "updatedAt\ttimestamp\tNO\t\tCURRENT_TIMESTAMP\tDEFAULT_GENERATED on update CURRENT_TIMESTAMP",
+    "ERROR 1054 (42S22) at line 1: Unknown column 'question' in 'field list'"
+  ]
+}
