@@ -834,7 +834,7 @@ export function VectorIndexManagement() {
                     <div className="flex items-center gap-2">
                       <span className="text-xs text-muted-foreground">第 {idx + 1} 章</span>
                       <Input
-                        value={chapter.title}
+                        value={chapter.title ?? ''}
                         onChange={(e) => { e.stopPropagation(); handleOutlineChapterChange(idx, 'title', e.target.value); }}
                         onClick={(e) => e.stopPropagation()}
                         className="h-7 text-sm font-medium w-64"
@@ -842,7 +842,7 @@ export function VectorIndexManagement() {
                     </div>
                     <div className="flex items-center gap-2">
                       <select
-                        value={chapter.difficulty}
+                        value={chapter.difficulty ?? 'beginner'}
                         onChange={(e) => { e.stopPropagation(); handleOutlineChapterChange(idx, 'difficulty', e.target.value); }}
                         onClick={(e) => e.stopPropagation()}
                         className="text-xs border rounded px-1 py-0.5"
@@ -854,7 +854,7 @@ export function VectorIndexManagement() {
                       <input
                         type="number"
                         min={1} max={200}
-                        value={chapter.estimatedMinutes}
+                        value={chapter.estimatedMinutes ?? 30}
                         onChange={(e) => { e.stopPropagation(); handleOutlineChapterChange(idx, 'estimatedMinutes', Number(e.target.value)); }}
                         onClick={(e) => e.stopPropagation()}
                         className="w-14 text-xs border rounded px-1 py-0.5"
@@ -864,7 +864,7 @@ export function VectorIndexManagement() {
                       <input
                         type="number"
                         min={1} max={20}
-                        value={chapter.quizCount}
+                        value={chapter.quizCount ?? 3}
                         onChange={(e) => { e.stopPropagation(); handleOutlineChapterChange(idx, 'quizCount', Number(e.target.value)); }}
                         onClick={(e) => e.stopPropagation()}
                         className="w-12 text-xs border rounded px-1 py-0.5"
@@ -881,7 +881,7 @@ export function VectorIndexManagement() {
                       <div>
                         <Label className="text-xs">章節描述</Label>
                         <Textarea
-                          value={chapter.description}
+                          value={chapter.description ?? ''}
                           onChange={(e) => handleOutlineChapterChange(idx, 'description', e.target.value)}
                           className="text-sm mt-1"
                           rows={2}
@@ -894,7 +894,7 @@ export function VectorIndexManagement() {
                             <div key={kpIdx} className="flex items-center gap-1">
                               <span className="text-xs text-muted-foreground w-4">{kpIdx + 1}.</span>
                               <Input
-                                value={kp}
+                                value={kp ?? ''}
                                 onChange={(e) => handleOutlineKeyPointChange(idx, kpIdx, e.target.value)}
                                 className="h-7 text-xs flex-1"
                               />
