@@ -1563,6 +1563,11 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
                         {source.fileUrl.length > 80 ? source.fileUrl.substring(0, 80) + '...' : source.fileUrl}
                       </a>
                     ) : null}
+                    {source.createdAt && (
+                      <span className="block text-muted-foreground">
+                        匯入：{new Date((source.createdAt as string).replace(' ', 'T') + 'Z').toLocaleString('zh-TW', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Taipei' })}
+                      </span>
+                    )}
                     {source.status === 'ready' && (
                       <span className="block text-green-600">✓ 可作為出題來源</span>
                     )}
