@@ -1,0 +1,37 @@
+{
+  "query": "SELECT es.id, es.user_id, es.question, es.submitted_at, eg.total_score, eg.grade FROM essay_submissions es LEFT JOIN essay_gradings eg ON es.id = eg.submission_id ORDER BY es.submitted_at DESC LIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT es.id, es.user_id, es.question, es.submitted_at, eg.total_score, eg.grade FROM essay_submissions es LEFT JOIN essay_gradings eg ON es.id = eg.submission_id ORDER BY es.submitted_at DESC LIMIT 5;",
+  "rows": [
+    {
+      "id": "240003",
+      "user_id": "1",
+      "question": "兒童及少年福利與權益保障法旨在保障兒童及少年之身心健康與發展，並明定各類專業人員之通報義務。請說明當社會工作師於執行業務時，發現兒童或少年有疑似受虐或疏忽之情事，應如何進行評估與處置？並請詳述其法源依據與可能面臨之倫理挑戰。",
+      "submitted_at": "2026-03-19 04:26:43",
+      "total_score": "69",
+      "grade": "D"
+    },
+    {
+      "id": "240002",
+      "user_id": "1",
+      "question": "兒童及少年福利與權益保障法旨在保障兒童及少年之身心健康與發展，並明定各類專業人員之通報義務。請說明當社會工作師於執行業務時，發現兒童或少年有疑似受虐或疏忽之情事，應如何進行評估與處置？並請詳述其法源依據與可能面臨之倫理挑戰。",
+      "submitted_at": "2026-03-19 04:24:36",
+      "total_score": "68",
+      "grade": "D"
+    },
+    {
+      "id": "240001",
+      "user_id": "1",
+      "question": "兒童及少年福利與權益保障法旨在保障兒童及少年之身心健康與發展，並明定各類專業人員之通報義務。請說明當社會工作師於執行業務時，發現兒童或少年有疑似受虐或疏忽之情事，應如何進行評估與處置？並請詳述其法源依據與可能面臨之倫理挑戰。",
+      "submitted_at": "2026-03-19 04:23:50",
+      "total_score": "72",
+      "grade": "C"
+    }
+  ],
+  "messages": [
+    "210001\t1\t一個人的性格會影響其對壓力的知覺與反應，其中A型性格與壓力的反應特別有關。請問A型性格的主要特徵為何？又A型性格者容易引發何種生理的疾病？（25分）\t\t\t\t2026-03-09 06:46:32\t70\tC",
+    "180001\t1\t一個人的性格會影響其對壓力的知覺與反應，其中A型性格與壓力的反應特別有關。請問A型性格的主要特徵為何？又A型性格者容易引發何種生理的疾病？（25分）\t\t\t\t2026-03-04 08:04:30\t0\tE"
+  ],
+  "stdout": "id\tuser_id\tquestion\tsubmitted_at\ttotal_score\tgrade\n240003\t1\t兒童及少年福利與權益保障法旨在保障兒童及少年之身心健康與發展，並明定各類專業人員之通報義務。請說明當社會工作師於執行業務時，發現兒童或少年有疑似受虐或疏忽之情事，應如何進行評估與處置？並請詳述其法源依據與可能面臨之倫理挑戰。\t2026-03-19 04:26:43\t69\tD\n240002\t1\t兒童及少年福利與權益保障法旨在保障兒童及少年之身心健康與發展，並明定各類專業人員之通報義務。請說明當社會工作師於執行業務時，發現兒童或少年有疑似受虐或疏忽之情事，應如何進行評估與處置？並請詳述其法源依據與可能面臨之倫理挑戰。\t2026-03-19 04:24:36\t68\tD\n240001\t1\t兒童及少年福利與權益保障法旨在保障兒童及少年之身心健康與發展，並明定各類專業人員之通報義務。請說明當社會工作師於執行業務時，發現兒童或少年有疑似受虐或疏忽之情事，應如何進行評估與處置？並請詳述其法源依據與可能面臨之倫理挑戰。\t2026-03-19 04:23:50\t72\tC\n210001\t1\t一個人的性格會影響其對壓力的知覺與反應，其中A型性格與壓力的反應特別有關。請問A型性格的主要特徵為何？又A型性格者容易引發何種生理的疾病？（25分）\t\t\t\t2026-03-09 06:46:32\t70\tC\n180001\t1\t一個人的性格會影響其對壓力的知覺與反應，其中A型性格與壓力的反應特別有關。請問A型性格的主要特徵為何？又A型性格者容易引發何種生理的疾病？（25分）\t\t\t\t2026-03-04 08:04:30\t0\tE\n",
+  "stderr": "",
+  "execution_time_ms": 1632
+}

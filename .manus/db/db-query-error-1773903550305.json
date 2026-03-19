@@ -1,0 +1,8 @@
+{
+  "query": "SELECT u.id, u.name, u.open_id, COUNT(es.id) as essay_count FROM users u LEFT JOIN essay_submissions es ON u.id = es.user_id GROUP BY u.id, u.name, u.open_id ORDER BY u.id;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT u.id, u.name, u.open_id, COUNT(es.id) as essay_count FROM users u LEFT JOIN essay_submissions es ON u.id = es.user_id GROUP BY u.id, u.name, u.open_id ORDER BY u.id;",
+  "returncode": 1,
+  "logs": [
+    "ERROR 1054 (42S22) at line 1: Unknown column 'u.open_id' in 'group statement'"
+  ]
+}

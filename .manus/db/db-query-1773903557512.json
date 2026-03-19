@@ -1,0 +1,310 @@
+{
+  "query": "DESCRIBE users; SELECT u.id, u.name, COUNT(es.id) as essay_count FROM users u LEFT JOIN essay_submissions es ON u.id = es.user_id GROUP BY u.id, u.name ORDER BY u.id;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute DESCRIBE users; SELECT u.id, u.name, COUNT(es.id) as essay_count FROM users u LEFT JOIN essay_submissions es ON u.id = es.user_id GROUP BY u.id, u.name ORDER BY u.id;",
+  "rows": [
+    {
+      "Field": "id",
+      "Type": "int",
+      "Null": "NO",
+      "Key": "PRI",
+      "Default": "NULL",
+      "Extra": "auto_increment"
+    },
+    {
+      "Field": "openId",
+      "Type": "varchar(64)",
+      "Null": "NO",
+      "Key": "UNI",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "name",
+      "Type": "text",
+      "Null": "YES",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "email",
+      "Type": "varchar(320)",
+      "Null": "YES",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "loginMethod",
+      "Type": "varchar(64)",
+      "Null": "YES",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "role",
+      "Type": "enum('user','admin','assistant','teacher','academic_affairs','editor')",
+      "Null": "NO",
+      "Key": "",
+      "Default": "user",
+      "Extra": ""
+    },
+    {
+      "Field": "createdAt",
+      "Type": "timestamp",
+      "Null": "NO",
+      "Key": "",
+      "Default": "CURRENT_TIMESTAMP",
+      "Extra": ""
+    },
+    {
+      "Field": "updatedAt",
+      "Type": "timestamp",
+      "Null": "NO",
+      "Key": "",
+      "Default": "CURRENT_TIMESTAMP",
+      "Extra": "DEFAULT_GENERATED on update CURRENT_TIMESTAMP"
+    },
+    {
+      "Field": "lastSignedIn",
+      "Type": "timestamp",
+      "Null": "NO",
+      "Key": "",
+      "Default": "CURRENT_TIMESTAMP",
+      "Extra": ""
+    },
+    {
+      "Field": "subscriptionPlan",
+      "Type": "enum('free','standard','premium')",
+      "Null": "NO",
+      "Key": "",
+      "Default": "free",
+      "Extra": ""
+    },
+    {
+      "Field": "subscriptionExpiresAt",
+      "Type": "timestamp",
+      "Null": "YES",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "examType",
+      "Type": "enum('national_exam','professional_license','transfer_exam','graduate_school','in_service_training','other')",
+      "Null": "YES",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "examTarget",
+      "Type": "varchar(100)",
+      "Null": "YES",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "studentStatus",
+      "Type": "enum('full_time_student','working_professional','in_school_student','other')",
+      "Null": "YES",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "nickname",
+      "Type": "varchar(50)",
+      "Null": "YES",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "credits",
+      "Type": "int",
+      "Null": "NO",
+      "Key": "",
+      "Default": "0",
+      "Extra": ""
+    },
+    {
+      "Field": "permanent_credits",
+      "Type": "int",
+      "Null": "YES",
+      "Key": "",
+      "Default": "0",
+      "Extra": ""
+    },
+    {
+      "Field": "daily_credits",
+      "Type": "int",
+      "Null": "YES",
+      "Key": "",
+      "Default": "10",
+      "Extra": ""
+    },
+    {
+      "Field": "subject_category",
+      "Type": "varchar(100)",
+      "Null": "YES",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "teacher_id",
+      "Type": "int",
+      "Null": "YES",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "student_type",
+      "Type": "enum('general','class_member')",
+      "Null": "YES",
+      "Key": "",
+      "Default": "general",
+      "Extra": ""
+    },
+    {
+      "Field": "teaching_role",
+      "Type": "enum('teacher','assistant')",
+      "Null": "YES",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "gender",
+      "Type": "enum('male','female')",
+      "Null": "YES",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "chat_style",
+      "Type": "enum('teacher','coach','classmate','senior_brother','senior_sister','brother_kind','brother_strict','brother_funny','sister_kind','sister_strict','sister_funny')",
+      "Null": "YES",
+      "Key": "",
+      "Default": "sister_kind",
+      "Extra": ""
+    },
+    {
+      "Field": "last_daily_grant_date",
+      "Type": "varchar(10)",
+      "Null": "YES",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "is_first_login",
+      "Type": "tinyint",
+      "Null": "NO",
+      "Key": "",
+      "Default": "1",
+      "Extra": ""
+    },
+    {
+      "Field": "is_banned",
+      "Type": "tinyint",
+      "Null": "NO",
+      "Key": "",
+      "Default": "0",
+      "Extra": ""
+    },
+    {
+      "Field": "ban_reason",
+      "Type": "text",
+      "Null": "YES",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    },
+    {
+      "Field": "banned_at",
+      "Type": "timestamp",
+      "Null": "YES",
+      "Key": "",
+      "Default": "NULL",
+      "Extra": ""
+    }
+  ],
+  "messages": [
+    "id\tname\tessay_count",
+    "1\t飛翔 愛\t13",
+    "750062\t小編 劉\t0",
+    "750081\tKahlen\t0",
+    "3780056\tSandy Wu\t0",
+    "3930565\t技術客服 知識達\t0",
+    "3930704\tteach ibrain\t0",
+    "4112224\tWilliam chen\t0",
+    "4980502\tTest Assistant\t0",
+    "4980503\tFirst User\t0",
+    "4980504\tTemp User\t0",
+    "4980505\tBatch Test 1\t0",
+    "4980506\tBatch Test 2\t0",
+    "4980510\tTest Teacher\t0",
+    "4980511\tTest Assistant\t0",
+    "4980512\tFirst User\t0",
+    "4980513\tTemp User\t0",
+    "4980514\tBatch Test 1\t0",
+    "4980515\tBatch Test 2\t0",
+    "5070240\tiSRM\t0",
+    "5070243\tSRM IM\t1",
+    "5190003\tHung Ting Liu\t0",
+    "5585510\tTest QA Records User\t0",
+    "5585511\tTest QA Records Admin\t0",
+    "6151596\t測試用戶\t0",
+    "6151600\tTest Admin User\t0",
+    "6151603\t測試用戶\t0",
+    "6151604\t新用戶\t0",
+    "6151605\t多次操作測試用戶\t0",
+    "6151606\tTitle Test User\t0",
+    "6151607\tCategory Test User\t0",
+    "6151608\t測u8a66用戶\t0",
+    "6151610\tTest Export User\t0",
+    "6480314\t測試用戶\t0",
+    "6480319\t新用戶\t0",
+    "6480320\t多次操作測試用戶\t0",
+    "6480332\t測u8a66用戶\t0",
+    "6541657\t測試用戶\t0",
+    "6541658\t新用戶\t0",
+    "6541659\t多次操作測試用戶\t0",
+    "6541664\t測u8a66用戶\t0",
+    "6690205\tSara Chung\t0",
+    "6840946\t測試用戶\t0",
+    "6840947\t新用戶\t0",
+    "6840948\t多次操作測試用戶\t0",
+    "6840951\t測u8a66用戶\t0",
+    "6840964\t測試用戶\t0",
+    "6840965\t新用戶\t0",
+    "6840966\t多次操作測試用戶\t0",
+    "6840969\t測u8a66用戶\t0",
+    "6841095\t翠華 林\t0",
+    "8130795\tJustin Huang\t0",
+    "8191164\t測試用戶\t0",
+    "8191165\t新用戶\t0",
+    "8191166\t多次操作測試用戶\t0",
+    "8191169\t測u8a66用戶\t0",
+    "8400485\t허역함 Rosy\t0",
+    "9180491\tmonjong1112\t0",
+    "9240224\t測試用戶\t0",
+    "9240225\t新用戶\t0",
+    "9240226\t多次操作測試用戶\t0",
+    "9240229\t測u8a66用戶\t0",
+    "9300393\t測試用戶\t0",
+    "9300394\t新用戶\t0",
+    "9300395\t多次操作測試用戶\t0",
+    "9300398\t測u8a66用戶\t0",
+    "10800010\tChun Wen Wang\t0"
+  ],
+  "stdout": "Field\tType\tNull\tKey\tDefault\tExtra\nid\tint\tNO\tPRI\tNULL\tauto_increment\nopenId\tvarchar(64)\tNO\tUNI\tNULL\t\nname\ttext\tYES\t\tNULL\t\nemail\tvarchar(320)\tYES\t\tNULL\t\nloginMethod\tvarchar(64)\tYES\t\tNULL\t\nrole\tenum('user','admin','assistant','teacher','academic_affairs','editor')\tNO\t\tuser\t\ncreatedAt\ttimestamp\tNO\t\tCURRENT_TIMESTAMP\t\nupdatedAt\ttimestamp\tNO\t\tCURRENT_TIMESTAMP\tDEFAULT_GENERATED on update CURRENT_TIMESTAMP\nlastSignedIn\ttimestamp\tNO\t\tCURRENT_TIMESTAMP\t\nsubscriptionPlan\tenum('free','standard','premium')\tNO\t\tfree\t\nsubscriptionExpiresAt\ttimestamp\tYES\t\tNULL\t\nexamType\tenum('national_exam','professional_license','transfer_exam','graduate_school','in_service_training','other')\tYES\t\tNULL\t\nexamTarget\tvarchar(100)\tYES\t\tNULL\t\nstudentStatus\tenum('full_time_student','working_professional','in_school_student','other')\tYES\t\tNULL\t\nnickname\tvarchar(50)\tYES\t\tNULL\t\ncredits\tint\tNO\t\t0\t\npermanent_credits\tint\tYES\t\t0\t\ndaily_credits\tint\tYES\t\t10\t\nsubject_category\tvarchar(100)\tYES\t\tNULL\t\nteacher_id\tint\tYES\t\tNULL\t\nstudent_type\tenum('general','class_member')\tYES\t\tgeneral\t\nteaching_role\tenum('teacher','assistant')\tYES\t\tNULL\t\ngender\tenum('male','female')\tYES\t\tNULL\t\nchat_style\tenum('teacher','coach','classmate','senior_brother','senior_sister','brother_kind','brother_strict','brother_funny','sister_kind','sister_strict','sister_funny')\tYES\t\tsister_kind\t\nlast_daily_grant_date\tvarchar(10)\tYES\t\tNULL\t\nis_first_login\ttinyint\tNO\t\t1\t\nis_banned\ttinyint\tNO\t\t0\t\nban_reason\ttext\tYES\t\tNULL\t\nbanned_at\ttimestamp\tYES\t\tNULL\t\nid\tname\tessay_count\n1\t飛翔 愛\t13\n750062\t小編 劉\t0\n750081\tKahlen\t0\n3780056\tSandy Wu\t0\n3930565\t技術客服 知識達\t0\n3930704\tteach ibrain\t0\n4112224\tWilliam chen\t0\n4980502\tTest Assistant\t0\n4980503\tFirst User\t0\n4980504\tTemp User\t0\n4980505\tBatch Test 1\t0\n4980506\tBatch Test 2\t0\n4980510\tTest Teacher\t0\n4980511\tTest Assistant\t0\n4980512\tFirst User\t0\n4980513\tTemp User\t0\n4980514\tBatch Test 1\t0\n4980515\tBatch Test 2\t0\n5070240\tiSRM\t0\n5070243\tSRM IM\t1\n5190003\tHung Ting Liu\t0\n5585510\tTest QA Records User\t0\n5585511\tTest QA Records Admin\t0\n6151596\t測試用戶\t0\n6151600\tTest Admin User\t0\n6151603\t測試用戶\t0\n6151604\t新用戶\t0\n6151605\t多次操作測試用戶\t0\n6151606\tTitle Test User\t0\n6151607\tCategory Test User\t0\n6151608\t測u8a66用戶\t0\n6151610\tTest Export User\t0\n6480314\t測試用戶\t0\n6480319\t新用戶\t0\n6480320\t多次操作測試用戶\t0\n6480332\t測u8a66用戶\t0\n6541657\t測試用戶\t0\n6541658\t新用戶\t0\n6541659\t多次操作測試用戶\t0\n6541664\t測u8a66用戶\t0\n6690205\tSara Chung\t0\n6840946\t測試用戶\t0\n6840947\t新用戶\t0\n6840948\t多次操作測試用戶\t0\n6840951\t測u8a66用戶\t0\n6840964\t測試用戶\t0\n6840965\t新用戶\t0\n6840966\t多次操作測試用戶\t0\n6840969\t測u8a66用戶\t0\n6841095\t翠華 林\t0\n8130795\tJustin Huang\t0\n8191164\t測試用戶\t0\n8191165\t新用戶\t0\n8191166\t多次操作測試用戶\t0\n8191169\t測u8a66用戶\t0\n8400485\t허역함 Rosy\t0\n9180491\tmonjong1112\t0\n9240224\t測試用戶\t0\n9240225\t新用戶\t0\n9240226\t多次操作測試用戶\t0\n9240229\t測u8a66用戶\t0\n9300393\t測試用戶\t0\n9300394\t新用戶\t0\n9300395\t多次操作測試用戶\t0\n9300398\t測u8a66用戶\t0\n10800010\tChun Wen Wang\t0\n",
+  "stderr": "",
+  "execution_time_ms": 1891
+}
