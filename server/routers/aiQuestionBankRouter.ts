@@ -553,16 +553,50 @@ export const aiSourcesRouter = router({
       }
       const results: Array<{ title: string; success: boolean; id?: number; error?: string; skipped?: boolean }> = [];
       let skippedCount = 0;
-      for (const item of input.items) {
-        try {
-          // 下載 PDF（跟隨重導向取得真實 URL）
-          const downloadRes = await fetch(item.downloadUrl, {
+      // 帶重試的下載函數（支援 429 指數退避）
+      const fetchWithRetry = async (url: string, maxRetries = 4): Promise<Response> => {
+        const userAgents = [
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
+          'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36',
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:123.0) Gecko/20100101 Firefox/123.0',
+          'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+        ];
+        for (let attempt = 1; attempt <= maxRetries; attempt++) {
+          const ua = userAgents[(attempt - 1) % userAgents.length];
+          const res = await fetch(url, {
             redirect: 'follow',
             headers: {
-              'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+              'User-Agent': ua,
               'Referer': 'https://goldensun.get.com.tw/exam/List.aspx',
+              'Accept': 'application/pdf,*/*',
+              'Accept-Language': 'zh-TW,zh;q=0.9,en;q=0.8',
+              'Connection': 'keep-alive',
             },
           });
+          if (res.ok) return res;
+          if (res.status === 429) {
+            // 指數退避：2s, 5s, 12s, 30s
+            const waitMs = Math.pow(2.5, attempt) * 1000;
+            console.warn(`[fetchWithRetry] 429 限速，第 ${attempt} 次重試，等待 ${Math.round(waitMs / 1000)}秒... URL: ${url}`);
+            if (attempt < maxRetries) {
+              await new Promise(resolve => setTimeout(resolve, waitMs));
+              continue;
+            }
+          }
+          throw new Error(`下載失敗: HTTP ${res.status}`);
+        }
+        throw new Error('下載失敗: 超過最大重試次數');
+      };
+
+      for (let itemIdx = 0; itemIdx < input.items.length; itemIdx++) {
+        const item = input.items[itemIdx];
+        // 請求間隔延遲：第一個不延遲，後續每個間隔2秒，避免觸發限速
+        if (itemIdx > 0) {
+          await new Promise(resolve => setTimeout(resolve, 2000));
+        }
+        try {
+          // 下載 PDF（帶重試機制，支援 429 指數退避）
+          const downloadRes = await fetchWithRetry(item.downloadUrl);
           if (!downloadRes.ok) throw new Error(`下載失敗: HTTP ${downloadRes.status}`);
           const finalUrl = downloadRes.url || item.downloadUrl;
           // 重複偵測：檢查最終 URL 是否已存在

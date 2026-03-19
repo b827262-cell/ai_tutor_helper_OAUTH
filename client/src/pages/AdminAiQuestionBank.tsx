@@ -1988,6 +1988,9 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
                       ))}
                     </div>
                     <p className="text-xs text-muted-foreground">已勾選 {scrapeItems.filter(i => i.selected).length} 筆</p>
+                    <div className="text-xs text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/30 rounded px-2 py-1">
+                      ℹ️ 下載時會自動加入請求間隔（每筆間隔2秒）並在遇到限速時自動重試，數量較多時請耐心等待
+                    </div>
                   </div>
                 )}
                 {importResults && (
@@ -1999,7 +2002,14 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
                       </div>
                     )}
                     <div className="max-h-40 overflow-y-auto border rounded-md divide-y">
-                      {importResults.map((r, i) => (
+                      {importResults.map((r, i) => {
+                        // 對 429 錯誤顯示更友善的訊息
+                        const friendlyError = r.error
+                          ? r.error.includes('429') || r.error.includes('限速')
+                            ? '請求限速，已重試多次但仍失敗，請稍後再試'
+                            : r.error
+                          : undefined;
+                        return (
                         <div key={i} className={`flex items-center gap-2 p-2 text-xs ${
                           r.success ? 'text-green-700 dark:text-green-400' :
                           r.skipped ? 'text-amber-600 dark:text-amber-400' : 'text-red-600'
@@ -2009,9 +2019,10 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
                            <AlertCircle className="w-3 h-3 flex-shrink-0" />}
                           <span className="truncate">{r.title}</span>
                           {r.skipped && <span className="text-amber-500 text-xs">重複</span>}
-                          {r.error && !r.skipped && <span className="text-red-500 truncate">{r.error}</span>}
+                          {friendlyError && !r.skipped && <span className="text-red-500 truncate">{friendlyError}</span>}
                         </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   </div>
                 )}
@@ -2135,9 +2146,9 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
               <Button onClick={handleBatchImport} disabled={isImporting || scrapeItems.filter(i => i.selected).length === 0}>
                 {isImporting ? (
                   <><Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                    {importStage === 'downloading' ? `下載 PDF 並上傳 S3中...` : '匯入完成！'}
+                    {importStage === 'downloading' ? `下載中（限速時自動重試）...` : '匠入完成！'}
                   </>
-                ) : `確認匯入 (${scrapeItems.filter(i => i.selected).length} 筆)`}
+                ) : `確認匠入 (${scrapeItems.filter(i => i.selected).length} 筆)`}
               </Button>
             ) : (
               <Button onClick={handleUpload} disabled={isUploading || createFromUrlMutation.isPending}>

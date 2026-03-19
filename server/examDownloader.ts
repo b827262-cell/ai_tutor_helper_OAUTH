@@ -47,8 +47,8 @@ interface DownloadTask {
   autoUpload: boolean; // 是否自動上傳
 }
 
-// 並發控制：最多同時下載 5 個文件
-const MAX_CONCURRENT_DOWNLOADS = 5;
+// 並發控制：最多同時下載 2 個文件（降低並發避免限速）
+const MAX_CONCURRENT_DOWNLOADS = 2;
 
 // 內存中的任務佇列（生產環境應該使用 Redis 或數據庫）
 const downloadTasks = new Map<string, DownloadTask>();
@@ -563,8 +563,9 @@ async function downloadFilesWithConcurrency(
       task.pendingFiles--;
       task.downloadingFiles++;
       
-      // 啟動下載
-      const downloadPromise = downloadSingleFile(task, file, outputDir, autoUpload)
+      // 啟動下載（加入請求間隔延遲，避免觸發限速）
+      const downloadPromise = new Promise<void>(resolveDelay => setTimeout(resolveDelay, REQUEST_DELAY_MS))
+        .then(() => downloadSingleFile(task, file, outputDir, autoUpload))
         .then(() => {
           // 下載成功
           file.status = 'completed';
@@ -649,14 +650,33 @@ async function downloadSingleFile(
   }
 }
 
+// 請求間隔延遲（避免觸發限速）
+const REQUEST_DELAY_MS = 1500; // 每次請求間险4秒
+
+// User-Agent 輪換清單
+const USER_AGENTS = [
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36',
+  'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36',
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:123.0) Gecko/20100101 Firefox/123.0',
+  'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+];
+let uaIndex = 0;
+
 /**
- * 使用 Node.js 下載文件
+ * 使用 Node.js 下載文件（帶重試機制與指數退避）
  */
-function downloadFile(url: string, outputPath: string): Promise<void> {
+function downloadFile(url: string, outputPath: string, attempt = 1): Promise<void> {
+  const maxRetries = 4;
+  const ua = USER_AGENTS[uaIndex % USER_AGENTS.length];
+  uaIndex++;
+
   return new Promise((resolve, reject) => {
     https.get(url, {
       headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+        'User-Agent': ua,
+        'Accept': 'application/pdf,*/*',
+        'Accept-Language': 'zh-TW,zh;q=0.9,en;q=0.8',
+        'Connection': 'keep-alive',
       },
       // 跳過 SSL 驗證（考選部網站證書可能有問題）
       rejectUnauthorized: false,
@@ -665,12 +685,40 @@ function downloadFile(url: string, outputPath: string): Promise<void> {
       if (response.statusCode === 301 || response.statusCode === 302) {
         const redirectUrl = response.headers.location;
         if (redirectUrl) {
-          downloadFile(redirectUrl, outputPath).then(resolve).catch(reject);
+          downloadFile(redirectUrl, outputPath, attempt).then(resolve).catch(reject);
           return;
         }
       }
+
+      // 429 限速：指數退避重試
+      if (response.statusCode === 429) {
+        // 消耗响應防止 socket hang
+        response.resume();
+        if (attempt <= maxRetries) {
+          const waitMs = Math.pow(2.5, attempt) * 1000; // 2.5s, 6.25s, 15.6s, 39s
+          console.warn(`[downloadFile] 429 限速，第 ${attempt} 次重試，等待 ${Math.round(waitMs / 1000)}秒... URL: ${url}`);
+          setTimeout(() => {
+            downloadFile(url, outputPath, attempt + 1).then(resolve).catch(reject);
+          }, waitMs);
+          return;
+        }
+        reject(new Error(`HTTP 429 限速（已重試 ${maxRetries} 次）: ${url}`));
+        return;
+      }
+
+      // 5xx 伺服器錯誤：短暫重試
+      if (response.statusCode && response.statusCode >= 500 && attempt <= maxRetries) {
+        response.resume();
+        const waitMs = attempt * 2000;
+        console.warn(`[downloadFile] HTTP ${response.statusCode}，第 ${attempt} 次重試，等待 ${waitMs / 1000}秒...`);
+        setTimeout(() => {
+          downloadFile(url, outputPath, attempt + 1).then(resolve).catch(reject);
+        }, waitMs);
+        return;
+      }
       
       if (response.statusCode !== 200) {
+        response.resume();
         reject(new Error(`HTTP ${response.statusCode}: ${url}`));
         return;
       }
@@ -688,6 +736,14 @@ function downloadFile(url: string, outputPath: string): Promise<void> {
         reject(error);
       });
     }).on('error', (error) => {
+      if (attempt <= maxRetries) {
+        const waitMs = attempt * 2000;
+        console.warn(`[downloadFile] 網路錯誤，第 ${attempt} 次重試，等待 ${waitMs / 1000}秒...`, error.message);
+        setTimeout(() => {
+          downloadFile(url, outputPath, attempt + 1).then(resolve).catch(reject);
+        }, waitMs);
+        return;
+      }
       reject(error);
     });
   });
