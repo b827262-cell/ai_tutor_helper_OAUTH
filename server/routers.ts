@@ -11252,7 +11252,7 @@ ${contentSummary}`;
         }
         const outline = await db.getOutlineByCategory(ctx.user.id, input.categoryId);
         if (!outline) {
-          throw new TRPCError({ code: 'NOT_FOUND', message: '尚未生成大綱' });
+          return { outline: [], updatedAt: null };
         }
         return { outline: (outline.outlineData as any)?.outline || [], updatedAt: outline.updatedAt };
       }),
