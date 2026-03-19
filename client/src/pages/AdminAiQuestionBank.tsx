@@ -45,6 +45,7 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
   const [filterExamGroupSources, setFilterExamGroupSources] = useState<string>('all'); // 考試類別篩選
   const [filterOrigin, setFilterOrigin] = useState<string>('all'); // 來源篩選
   const [filterNoExam, setFilterNoExam] = useState<boolean>(false); // true=尚未出題
+  const [filterQuestionType, setFilterQuestionType] = useState<string>('all'); // all / multiple_choice / essay / mixed
   // 自訂常用關鍵字標籤（localStorage 儲存）
   const [customTags, setCustomTags] = useState<string[]>(() => {
     try { return JSON.parse(localStorage.getItem('admin_source_tags') || '[]'); } catch { return []; }
@@ -420,6 +421,7 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
     examGroup: filterExamGroupSources !== 'all' ? filterExamGroupSources : undefined,
     sourceOrigin: filterOrigin !== 'all' ? filterOrigin as 'manual_upload' | 'goldensun_sync' | 'url_import' : undefined,
     noExam: filterNoExam ? true : undefined,
+    questionTypeFilter: filterQuestionType !== 'all' ? filterQuestionType as 'multiple_choice' | 'essay' | 'mixed' : undefined,
     page: currentPage,
     pageSize: PAGE_SIZE,
   };
@@ -433,6 +435,7 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
     examGroup: filterExamGroupSources !== 'all' ? filterExamGroupSources : undefined,
     sourceOrigin: filterOrigin !== 'all' ? filterOrigin as 'manual_upload' | 'goldensun_sync' | 'url_import' : undefined,
     noExam: filterNoExam ? true : undefined,
+    questionTypeFilter: filterQuestionType !== 'all' ? filterQuestionType as 'multiple_choice' | 'essay' | 'mixed' : undefined,
   };
   const [isSelectingAll, setIsSelectingAll] = useState(false);
   const { data: allIdsData } = trpc.aiSources.getAllIds.useQuery(allIdsQueryInput);
@@ -1018,6 +1021,15 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
             <SelectItem value="url_import">URL 匯入</SelectItem>
           </SelectContent>
         </Select>
+        <Select value={filterQuestionType} onValueChange={v => { setFilterQuestionType(v); setCurrentPage(1); }}>
+          <SelectTrigger className="w-[110px] h-9"><SelectValue placeholder="題型" /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">全部題型</SelectItem>
+            <SelectItem value="multiple_choice">選擇題</SelectItem>
+            <SelectItem value="essay">申論題</SelectItem>
+            <SelectItem value="mixed">混合（兩者）</SelectItem>
+          </SelectContent>
+        </Select>
         <button
           onClick={() => { setFilterNoExam(!filterNoExam); setCurrentPage(1); }}
           className={`inline-flex items-center gap-1.5 px-3 h-9 rounded-md text-sm font-medium border transition-colors ${
@@ -1028,8 +1040,8 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
         >
           尚未出題
         </button>
-        {(searchText || filterSourceType !== 'all' || filterStatus !== 'all' || filterCategory !== 'all' || filterExtracted !== 'all' || filterExamGroupSources !== 'all' || filterOrigin !== 'all' || filterNoExam) && (
-          <Button variant="ghost" size="sm" className="h-9 text-muted-foreground" onClick={() => { setSearchText(''); setFilterSourceType('all'); setFilterStatus('all'); setFilterCategory('all'); setFilterExtracted('all'); setFilterExamGroupSources('all'); setFilterOrigin('all'); setFilterNoExam(false); setCurrentPage(1); }}>
+        {(searchText || filterSourceType !== 'all' || filterStatus !== 'all' || filterCategory !== 'all' || filterExtracted !== 'all' || filterExamGroupSources !== 'all' || filterOrigin !== 'all' || filterNoExam || filterQuestionType !== 'all') && (
+          <Button variant="ghost" size="sm" className="h-9 text-muted-foreground" onClick={() => { setSearchText(''); setFilterSourceType('all'); setFilterStatus('all'); setFilterCategory('all'); setFilterExtracted('all'); setFilterExamGroupSources('all'); setFilterOrigin('all'); setFilterNoExam(false); setFilterQuestionType('all'); setCurrentPage(1); }}>
             <X className="w-4 h-4 mr-1" />清除篩選
           </Button>
         )}

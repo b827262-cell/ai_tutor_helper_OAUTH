@@ -125,6 +125,7 @@ export const aiSourcesRouter = router({
       examGroup: z.string().optional(), // 考試類別：高考/普考/特考
       sourceOrigin: z.enum(['manual_upload', 'goldensun_sync', 'url_import']).optional(), // 來源篩選
       noExam: z.boolean().optional(), // true=尚未出題（沒有對應 aiGeneratedExams）
+      questionTypeFilter: z.enum(['multiple_choice', 'essay', 'mixed']).optional(), // 題型篩選：選擇題/申論題/混合
       page: z.number().min(1).default(1),
       pageSize: z.number().min(1).max(5000).default(20),
     }).optional())
@@ -164,6 +165,17 @@ export const aiSourcesRouter = router({
         ));
       }
       // 尚未出題篩選：透過子查詢判斷是否有對應的 aiGeneratedExams
+      // 題型篩選：選擇題（只有選擇題）、申論題（只有申論題）、混合（兩者都有）
+      if (input?.questionTypeFilter === 'multiple_choice') {
+        conditions.push(gt(aiQuestionSources.detectedMcCount, 0));
+        conditions.push(eq(aiQuestionSources.detectedEssayCount, 0));
+      } else if (input?.questionTypeFilter === 'essay') {
+        conditions.push(gt(aiQuestionSources.detectedEssayCount, 0));
+        conditions.push(eq(aiQuestionSources.detectedMcCount, 0));
+      } else if (input?.questionTypeFilter === 'mixed') {
+        conditions.push(gt(aiQuestionSources.detectedMcCount, 0));
+        conditions.push(gt(aiQuestionSources.detectedEssayCount, 0));
+      }
       if (input?.noExam === true) {
         const allExamsForFilter = await db
           .select({ id: aiGeneratedExams.id, sourceIds: aiGeneratedExams.sourceIds })
@@ -294,6 +306,8 @@ export const aiSourcesRouter = router({
       extracted: z.boolean().optional(),
       examGroup: z.string().optional(),
       sourceOrigin: z.enum(['manual_upload', 'goldensun_sync', 'url_import']).optional(),
+      noExam: z.boolean().optional(),
+      questionTypeFilter: z.enum(['multiple_choice', 'essay', 'mixed']).optional(),
     }).optional())
     .query(async ({ input }) => {
       const db = await getDb();
@@ -304,6 +318,16 @@ export const aiSourcesRouter = router({
       if (input?.status) conditions.push(eq(aiQuestionSources.status, input.status));
       if (input?.fileType) conditions.push(eq(aiQuestionSources.fileType, input.fileType));
       if (input?.sourceOrigin) conditions.push(eq(aiQuestionSources.sourceOrigin, input.sourceOrigin));
+      if (input?.questionTypeFilter === 'multiple_choice') {
+        conditions.push(gt(aiQuestionSources.detectedMcCount, 0));
+        conditions.push(eq(aiQuestionSources.detectedEssayCount, 0));
+      } else if (input?.questionTypeFilter === 'essay') {
+        conditions.push(gt(aiQuestionSources.detectedEssayCount, 0));
+        conditions.push(eq(aiQuestionSources.detectedMcCount, 0));
+      } else if (input?.questionTypeFilter === 'mixed') {
+        conditions.push(gt(aiQuestionSources.detectedMcCount, 0));
+        conditions.push(gt(aiQuestionSources.detectedEssayCount, 0));
+      }
       if (input?.examGroup) {
         const examGroupKeywords: Record<string, string[]> = {
           '高考': ['高考'],
