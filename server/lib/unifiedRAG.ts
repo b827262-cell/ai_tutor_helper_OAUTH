@@ -175,7 +175,7 @@ async function searchLawArticlesForRAG(
             if (rows.length > 0) {
               results.push({
                 type: "law_article",
-                title: `${rows[0].lawName} ${rows[0].articleNo}`,
+                title: `法條：${rows[0].lawName} ${rows[0].articleNo}`,
                 content: rows[0].content,
                 score: 1.0,
               });
@@ -216,10 +216,10 @@ async function searchLawArticlesForRAG(
               .limit(3);
 
             for (const row of rows) {
-              if (!results.find(r => r.title === `${row.lawName} ${row.articleNo}`)) {
+              if (!results.find(r => r.title === `法條：${row.lawName} ${row.articleNo}`)) {
                 results.push({
                   type: "law_article",
-                  title: `${row.lawName} ${row.articleNo}`,
+                  title: `法條：${row.lawName} ${row.articleNo}`,
                   content: row.content,
                   score: 0.7,
                 });
@@ -345,7 +345,7 @@ ${row.questionText}`;
 
         results.push({
           type: "exam_question",
-          title: `${subjectName} ${typeLabel} #${row.id}`,
+          title: `智能題庫：${subjectName}·${typeLabel}`,
           content,
           score: isEssay ? 0.75 : 0.8, // 申論題略低分數，優先顯示選擇題
         });
@@ -414,7 +414,7 @@ async function searchKnowledgeChunksForRAG(
 
     return topChunks.map(({ chunk, score }) => ({
       type: "knowledge_chunk" as const,
-      title: `${chunk.documentTitle || "教材"} (片段 ${chunk.chunkIndex + 1})`,
+      title: `知識庫：${[chunk.category, chunk.documentTitle].filter(Boolean).join('·') || '知識庫'}`,
       content: chunk.chunkText.substring(0, 400),
       score,
     }));
@@ -485,7 +485,7 @@ async function searchLectureMaterialsForRAG(
 
     return topContents.map(({ c, score }) => ({
       type: "lecture_material" as const,
-      title: `${materialMap.get(c.materialId) || '講義'}${c.chapterTitle ? ` - ${c.chapterTitle}` : ''}`,
+      title: `講義：${[materialMap.get(c.materialId), c.chapterTitle].filter(Boolean).join('·') || '講義'}`,
       content: c.content.substring(0, 500),
       score,
     }));
@@ -582,7 +582,7 @@ async function searchEssayStandardAnswers(
 
         results.push({
           type: 'exam_question',
-          title: `申論題標準答案 #${row.id}（${row.year || ''}年）`,
+          title: `智能題庫：申論題`,
           content,
           score: 0.9,
         });

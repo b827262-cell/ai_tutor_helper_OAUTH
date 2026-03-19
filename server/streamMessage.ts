@@ -530,12 +530,16 @@ export async function streamMessageHandler(req: Request, res: Response) {
             }
           } catch {}
           // 建立來源標籤
-          const parts = [
-            questionBankItem.examYear,
-            questionBankItem.examSchool,
-            questionBankItem.examDepartment,
-          ].filter(Boolean);
-          questionSourceLabel = parts.length > 0 ? parts.join(' ') : (questionBankItem.pdfTitle || questionBankItem.category || '題庫');
+          const isAiBank = questionBankItem._source === 'ai_question_bank';
+          const subjectPart = questionBankItem.category || questionBankItem.pdfTitle || '';
+          const yearPart = questionBankItem.examYear ? `${questionBankItem.examYear}年` : '';
+          const schoolPart = [questionBankItem.examSchool, questionBankItem.examDepartment].filter(Boolean).join(' ');
+          const detailPart = [yearPart, schoolPart].filter(Boolean).join(' ');
+          if (isAiBank) {
+            questionSourceLabel = `來自：智能題庫${subjectPart ? `·${subjectPart}` : ''}`;
+          } else {
+            questionSourceLabel = `來自：練題系統${subjectPart ? `·${subjectPart}` : ''}${detailPart ? `（${detailPart}）` : ''}`;
+          }
           // 將題目注入 system prompt
           const optLines = Object.entries(opts).map(([k, v]) => `(${k}) ${v}`).join('\n');
           const qBlock = `
@@ -562,20 +566,36 @@ ${optLines}
 
     // ==================== 題庫答題驗證：偵測學生作答 ====================
     let isCorrectAnswer: boolean | undefined = undefined;
+    let revealedCorrectAnswer: string | undefined = undefined; // 傳給前端顯示正確答案
+    // 偵測「我選 (X)」格式
+    const isChoiceAnswerMsg = /^我選\s*\(([A-Da-d])\)$/i.test(content.trim());
     const isShortChoiceAnswer = /^[A-Da-d]{1,4}$/.test(content.trim());
-    if (isShortChoiceAnswer && context.length > 0) {
+    if ((isChoiceAnswerMsg || isShortChoiceAnswer) && context.length > 0) {
       // 找最後一則 AI 訊息，看是否包含正確答案資訊
       const lastAiMsg = [...context].reverse().find(m => m.role === 'assistant');
       if (lastAiMsg) {
         // 嘗試從最近的 AI 訊息中找到正確答案標記（格式：【正確答案】X 或 答案：X）
-        const answerMatch = lastAiMsg.content.match(/正確答案[\uff1a:]s*([A-Da-d])/i) ||
-          lastAiMsg.content.match(/答案[\uff1a:]s*([A-Da-d])/i);
+        const answerMatch = lastAiMsg.content.match(/正確答案[\uff1a:：]\s*([A-Da-d])/i) ||
+          lastAiMsg.content.match(/答案[\uff1a:：]\s*([A-Da-d])/i);
         if (answerMatch) {
           const correctOpt = answerMatch[1].toUpperCase();
-          const studentOpt = content.trim().toUpperCase();
+          const studentOpt = isChoiceAnswerMsg
+            ? (content.trim().match(/\(([A-Da-d])\)/i)?.[1] || '').toUpperCase()
+            : content.trim().toUpperCase();
           isCorrectAnswer = studentOpt === correctOpt;
+          revealedCorrectAnswer = correctOpt; // 傳給前端顯示
           console.log(`[streamMessage] 答題驗證：學生答 ${studentOpt}，正確答案 ${correctOpt}，結果 ${isCorrectAnswer}`);
         }
+      }
+      // 若上下文找不到，嘗試從 questionBankItem 取得（本輪出題）
+      if (!revealedCorrectAnswer && questionBankItem?.correctAnswer) {
+        const correctOpt = questionBankItem.correctAnswer.toUpperCase();
+        const studentOpt = isChoiceAnswerMsg
+          ? (content.trim().match(/\(([A-Da-d])\)/i)?.[1] || '').toUpperCase()
+          : content.trim().toUpperCase();
+        isCorrectAnswer = studentOpt === correctOpt;
+        revealedCorrectAnswer = correctOpt;
+        console.log(`[streamMessage] 答題驗證（題庫）：學生答 ${studentOpt}，正確答案 ${correctOpt}，結果 ${isCorrectAnswer}`);
       }
     }
 
@@ -739,10 +759,12 @@ ${optLines}
       // 發送 RAG 來源資訊（供前端顯示參考來源標籤）
       if (ragSources.length > 0) {
         const sourceLabels = ragSources.map(s => {
-          if (s.type === 'law_article') return `📜 ${s.title}`;
-          if (s.type === 'exam_question') return `📝 ${s.title}`;
-          if (s.type === 'web_search') return `🌐 ${s.title}`;
-          return `📚 ${s.title}`;
+          if (s.type === 'law_article') return `來自：${s.title}`;
+          if (s.type === 'exam_question') return `來自：${s.title}`;
+          if (s.type === 'knowledge_chunk') return `來自：${s.title}`;
+          if (s.type === 'lecture_material') return `來自：${s.title}`;
+          if (s.type === 'web_search') return `來自：網路搜尋·${s.title}`;
+          return `來自：${s.title}`;
         });
         res.write(`data: ${JSON.stringify({ sources: sourceLabels, webSearchUsed })}
 
@@ -754,11 +776,10 @@ ${optLines}
 
 `);
       }
-      // 發送答題正確性（供前端更新答對率統計）
+      // 發送答題正確性 + 正確答案（供前端顯示標記和答對率統計）
       if (isCorrectAnswer !== undefined) {
-        res.write(`data: ${JSON.stringify({ isCorrect: isCorrectAnswer })}
-
-`);
+        res.write(`data: ${JSON.stringify({ isCorrect: isCorrectAnswer, correctAnswer: revealedCorrectAnswer })}
+`);;
       }
       // Send completion signalal
       res.write(`data: [DONE]\n\n`);
