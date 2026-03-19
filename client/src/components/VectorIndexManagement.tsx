@@ -36,6 +36,7 @@ export function VectorIndexManagement() {
   const [categoryDescription, setCategoryDescription] = useState("");
   const [categoryColor, setCategoryColor] = useState("#3b82f6");
   const [categoryIsPublic, setCategoryIsPublic] = useState<'true' | 'false'>('false');
+  const [categoryDailyPoints, setCategoryDailyPoints] = useState(50); // 每日學習點數上限
 
   // 查詢數據
   const { data: documentsData, isLoading: isLoadingDocuments, refetch: refetchDocuments } = 
@@ -218,6 +219,7 @@ export function VectorIndexManagement() {
     setCategoryDescription("");
     setCategoryColor("#3b82f6");
     setCategoryIsPublic('false');
+    setCategoryDailyPoints(50);
     setIsCategoryDialogOpen(true);
   };
 
@@ -229,6 +231,7 @@ export function VectorIndexManagement() {
     setCategoryDescription(category.description || "");
     setCategoryColor(category.color || "#3b82f6");
     setCategoryIsPublic((category.isPublic === 'true' || category.isPublic === true) ? 'true' : 'false');
+    setCategoryDailyPoints(category.dailyPointsLimit || 50);
     setIsCategoryDialogOpen(true);
   };
 
@@ -246,6 +249,7 @@ export function VectorIndexManagement() {
         description: categoryDescription,
         color: categoryColor,
         isPublic: categoryIsPublic,
+        dailyPointsLimit: categoryDailyPoints,
       });
     } else {
       createCategoryMutation.mutate({
@@ -681,6 +685,22 @@ export function VectorIndexManagement() {
                 </button>
               </div>
             )}
+            <div>
+              <Label htmlFor="category-daily-points">每日學習點數上限</Label>
+              <div className="flex items-center gap-2 mt-1">
+                <input
+                  id="category-daily-points"
+                  type="number"
+                  min={1}
+                  max={500}
+                  value={categoryDailyPoints}
+                  onChange={(e) => setCategoryDailyPoints(Number(e.target.value))}
+                  className="w-24 border rounded px-2 py-1 text-sm"
+                />
+                <span className="text-sm text-muted-foreground">點（1點 = 500字元，預設 50 點）</span>
+              </div>
+              <p className="text-xs text-muted-foreground mt-1">建議：基礎科目 20-30 點，中等科目 40-60 點，複雜科目 60-100 點</p>
+            </div>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setIsCategoryDialogOpen(false)}>

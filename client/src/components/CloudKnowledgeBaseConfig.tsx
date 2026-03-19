@@ -736,7 +736,7 @@ export function CloudKnowledgeBaseConfig() {
 
       {/* 分類管理對話框 */}
       <Dialog open={isCategoryDialogOpen} onOpenChange={setIsCategoryDialogOpen}>
-        <DialogContent>
+        <DialogContent className="max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{isEditingCategory ? "編輯分類" : "新增分類"}</DialogTitle>
             <DialogDescription>設定分類的名稱、顯示名稱和顏色</DialogDescription>
