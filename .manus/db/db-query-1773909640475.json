@@ -1,0 +1,58 @@
+{
+  "query": "SELECT id, userId, categoryId, updatedAt FROM learning_outlines LIMIT 20;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, userId, categoryId, updatedAt FROM learning_outlines LIMIT 20;",
+  "rows": [
+    {
+      "id": "30001",
+      "userId": "1",
+      "categoryId": "1",
+      "updatedAt": "2026-02-13 15:14:42"
+    },
+    {
+      "id": "60001",
+      "userId": "1",
+      "categoryId": "120001",
+      "updatedAt": "2026-02-15 01:45:24"
+    },
+    {
+      "id": "90001",
+      "userId": "750062",
+      "categoryId": "30001",
+      "updatedAt": "2026-03-05 09:21:30"
+    },
+    {
+      "id": "150002",
+      "userId": "1",
+      "categoryId": "150001",
+      "updatedAt": "2026-03-06 07:15:44"
+    },
+    {
+      "id": "180001",
+      "userId": "1",
+      "categoryId": "-2070790731",
+      "updatedAt": "2026-03-07 11:30:59"
+    },
+    {
+      "id": "210001",
+      "userId": "750062",
+      "categoryId": "-2070790731",
+      "updatedAt": "2026-03-08 13:00:53"
+    },
+    {
+      "id": "240001",
+      "userId": "1",
+      "categoryId": "193483875",
+      "updatedAt": "2026-03-09 04:03:01"
+    },
+    {
+      "id": "270002",
+      "userId": "0",
+      "categoryId": "30001",
+      "updatedAt": "2026-03-19 08:39:15"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tuserId\tcategoryId\tupdatedAt\n30001\t1\t1\t2026-02-13 15:14:42\n60001\t1\t120001\t2026-02-15 01:45:24\n90001\t750062\t30001\t2026-03-05 09:21:30\n150002\t1\t150001\t2026-03-06 07:15:44\n180001\t1\t-2070790731\t2026-03-07 11:30:59\n210001\t750062\t-2070790731\t2026-03-08 13:00:53\n240001\t1\t193483875\t2026-03-09 04:03:01\n270002\t0\t30001\t2026-03-19 08:39:15\n",
+  "stderr": "",
+  "execution_time_ms": 1689
+}

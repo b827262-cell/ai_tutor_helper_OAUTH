@@ -7837,8 +7837,17 @@ export async function getOutlineByCategory(userId: number, categoryId: number) {
       )
     )
     .limit(1);
+  if (outline) return outline;
+
+  // 最後備用：查詢該 categoryId 下任意用戶的大綱（取最新的）
+  const [anyOutline] = await db
+    .select()
+    .from(learningOutlines)
+    .where(eq(learningOutlines.categoryId, categoryId))
+    .orderBy(desc(learningOutlines.updatedAt))
+    .limit(1);
   
-  return outline;
+  return anyOutline;
 }
 
 /**
