@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -9,7 +9,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Pencil, Trash2, Plus, FolderOpen, Tag, Globe, Lock } from "lucide-react";
+import { Pencil, Trash2, Plus, FolderOpen, Tag, Globe, Lock, BookOpen, ChevronDown, ChevronUp } from "lucide-react";
+import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 
 export function VectorIndexManagement() {
@@ -26,6 +27,13 @@ export function VectorIndexManagement() {
   const [isBatchDeleteDialogOpen, setIsBatchDeleteDialogOpen] = useState(false);
   const [isBatchCategoryDialogOpen, setIsBatchCategoryDialogOpen] = useState(false);
   const [batchCategoryId, setBatchCategoryId] = useState<string>("");
+
+  // 大綱編輯狀態
+  const [isOutlineDialogOpen, setIsOutlineDialogOpen] = useState(false);
+  const [outlineEditCategoryId, setOutlineEditCategoryId] = useState<number | null>(null);
+  const [outlineEditCategoryName, setOutlineEditCategoryName] = useState("");
+  const [editingOutline, setEditingOutline] = useState<any[]>([]);
+  const [expandedChapters, setExpandedChapters] = useState<Set<number>>(new Set());
 
   // 分類管理狀態
   const [isCategoryDialogOpen, setIsCategoryDialogOpen] = useState(false);
@@ -46,6 +54,66 @@ export function VectorIndexManagement() {
   const { data: categoriesData, isLoading: isLoadingCategories, refetch: refetchCategories } = 
     trpc.cloudKnowledgeBase.listCategories.useQuery();
   const categories = categoriesData?.categories || [];
+
+  // 取得大綱供編輯（僅在對話框開啟時查詢）
+  const { data: outlineForEditData, isLoading: isLoadingOutline } = trpc.knowledgeLearning.getOutlineForEdit.useQuery(
+    { categoryId: outlineEditCategoryId! },
+    { enabled: isOutlineDialogOpen && outlineEditCategoryId !== null }
+  );
+
+  // 當大綱資料載入後，填入編輯狀態
+  useEffect(() => {
+    if (outlineForEditData) {
+      setEditingOutline(outlineForEditData.outline || []);
+    }
+  }, [outlineForEditData]);
+
+  // 更新大綱 mutation
+  const updateOutlineMutation = trpc.knowledgeLearning.updateOutline.useMutation({
+    onSuccess: () => {
+      toast.success("大綱已更新");
+      setIsOutlineDialogOpen(false);
+    },
+    onError: (error) => {
+      toast.error(`更新失敗：${error.message}`);
+    },
+  });
+
+  // 重新生成大綱 mutation（帶 Toast 通知）
+  const regenerateOutlineMutation = trpc.knowledgeLearning.regenerateOutline.useMutation({
+    onSuccess: () => {
+      toast.success("大綱已重新生成！");
+    },
+    onError: (error) => {
+      toast.error(`重新生成失敗：${error.message}`);
+    },
+  });
+
+  const handleOpenOutlineEditor = (category: any) => {
+    setOutlineEditCategoryId(category.id);
+    setOutlineEditCategoryName(category.displayName || category.name);
+    setEditingOutline([]);
+    setExpandedChapters(new Set());
+    setIsOutlineDialogOpen(true);
+  };
+
+  const handleOutlineChapterChange = (index: number, field: string, value: any) => {
+    setEditingOutline(prev => prev.map((ch, i) => i === index ? { ...ch, [field]: value } : ch));
+  };
+
+  const handleOutlineKeyPointChange = (chIdx: number, kpIdx: number, value: string) => {
+    setEditingOutline(prev => prev.map((ch, i) => {
+      if (i !== chIdx) return ch;
+      const newKPs = [...(ch.keyPoints || [])];
+      newKPs[kpIdx] = value;
+      return { ...ch, keyPoints: newKPs };
+    }));
+  };
+
+  const handleSaveOutline = () => {
+    if (!outlineEditCategoryId) return;
+    updateOutlineMutation.mutate({ categoryId: outlineEditCategoryId, outline: editingOutline });
+  };
 
   // Mutations
   const updateDocumentMutation = trpc.cloudKnowledgeBase.updateDocument.useMutation({
@@ -446,6 +514,14 @@ export function VectorIndexManagement() {
                         <Button
                           variant="ghost"
                           size="sm"
+                          title="編輯大綱"
+                          onClick={() => handleOpenOutlineEditor(category)}
+                        >
+                          <BookOpen className="w-3 h-3" />
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
                           onClick={() => handleEditCategory(category)}
                         >
                           <Pencil className="w-3 h-3" />
@@ -715,6 +791,156 @@ export function VectorIndexManagement() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {/* 大綱編輯對話框 */}
+      <Dialog open={isOutlineDialogOpen} onOpenChange={setIsOutlineDialogOpen}>
+        <DialogContent className="max-w-3xl max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>編輯大綱 — {outlineEditCategoryName}</DialogTitle>
+            <DialogDescription>手動修改 AI 生成的章節標題、知識點和測驗題數</DialogDescription>
+          </DialogHeader>
+
+          {isLoadingOutline ? (
+            <div className="text-center py-8 text-muted-foreground">載入大綱中...</div>
+          ) : editingOutline.length === 0 ? (
+            <div className="space-y-4">
+              <p className="text-center text-muted-foreground py-4">尚未生成大綱，請先重新生成大綱後再編輯</p>
+              <div className="flex justify-center">
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    if (outlineEditCategoryId) {
+                      regenerateOutlineMutation.mutate({ categoryId: outlineEditCategoryId });
+                    }
+                  }}
+                  disabled={regenerateOutlineMutation.isPending}
+                >
+                  {regenerateOutlineMutation.isPending ? "生成中..." : "重新生成大綱"}
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {editingOutline.map((chapter, idx) => (
+                <div key={idx} className="border rounded-lg overflow-hidden">
+                  {/* 章節標題列 */}
+                  <div
+                    className="flex items-center justify-between p-3 bg-muted/30 cursor-pointer"
+                    onClick={() => setExpandedChapters(prev => {
+                      const next = new Set(prev);
+                      if (next.has(idx)) next.delete(idx); else next.add(idx);
+                      return next;
+                    })}
+                  >
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs text-muted-foreground">第 {idx + 1} 章</span>
+                      <Input
+                        value={chapter.title}
+                        onChange={(e) => { e.stopPropagation(); handleOutlineChapterChange(idx, 'title', e.target.value); }}
+                        onClick={(e) => e.stopPropagation()}
+                        className="h-7 text-sm font-medium w-64"
+                      />
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <select
+                        value={chapter.difficulty}
+                        onChange={(e) => { e.stopPropagation(); handleOutlineChapterChange(idx, 'difficulty', e.target.value); }}
+                        onClick={(e) => e.stopPropagation()}
+                        className="text-xs border rounded px-1 py-0.5"
+                      >
+                        <option value="beginner">基礎</option>
+                        <option value="intermediate">進階</option>
+                        <option value="advanced">高級</option>
+                      </select>
+                      <input
+                        type="number"
+                        min={1} max={200}
+                        value={chapter.estimatedMinutes}
+                        onChange={(e) => { e.stopPropagation(); handleOutlineChapterChange(idx, 'estimatedMinutes', Number(e.target.value)); }}
+                        onClick={(e) => e.stopPropagation()}
+                        className="w-14 text-xs border rounded px-1 py-0.5"
+                        title="預估分鐘"
+                      />
+                      <span className="text-xs text-muted-foreground">分鐘</span>
+                      <input
+                        type="number"
+                        min={1} max={20}
+                        value={chapter.quizCount}
+                        onChange={(e) => { e.stopPropagation(); handleOutlineChapterChange(idx, 'quizCount', Number(e.target.value)); }}
+                        onClick={(e) => e.stopPropagation()}
+                        className="w-12 text-xs border rounded px-1 py-0.5"
+                        title="測驗題數"
+                      />
+                      <span className="text-xs text-muted-foreground">題</span>
+                      {expandedChapters.has(idx) ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+                    </div>
+                  </div>
+
+                  {/* 展開內容 */}
+                  {expandedChapters.has(idx) && (
+                    <div className="p-3 space-y-3">
+                      <div>
+                        <Label className="text-xs">章節描述</Label>
+                        <Textarea
+                          value={chapter.description}
+                          onChange={(e) => handleOutlineChapterChange(idx, 'description', e.target.value)}
+                          className="text-sm mt-1"
+                          rows={2}
+                        />
+                      </div>
+                      <div>
+                        <Label className="text-xs">重要知識點（每行一點）</Label>
+                        <div className="space-y-1 mt-1">
+                          {(chapter.keyPoints || []).map((kp: string, kpIdx: number) => (
+                            <div key={kpIdx} className="flex items-center gap-1">
+                              <span className="text-xs text-muted-foreground w-4">{kpIdx + 1}.</span>
+                              <Input
+                                value={kp}
+                                onChange={(e) => handleOutlineKeyPointChange(idx, kpIdx, e.target.value)}
+                                className="h-7 text-xs flex-1"
+                              />
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-7 w-7 p-0 text-destructive"
+                                onClick={() => {
+                                  const newKPs = [...(chapter.keyPoints || [])];
+                                  newKPs.splice(kpIdx, 1);
+                                  handleOutlineChapterChange(idx, 'keyPoints', newKPs);
+                                }}
+                              >
+                                ×
+                              </Button>
+                            </div>
+                          ))}
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="text-xs h-7"
+                            onClick={() => handleOutlineChapterChange(idx, 'keyPoints', [...(chapter.keyPoints || []), ''])}
+                          >
+                            + 新增知識點
+                          </Button>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+
+          <DialogFooter className="mt-4">
+            <Button variant="outline" onClick={() => setIsOutlineDialogOpen(false)}>取消</Button>
+            <Button
+              onClick={handleSaveOutline}
+              disabled={updateOutlineMutation.isPending || editingOutline.length === 0}
+            >
+              {updateOutlineMutation.isPending ? "儲存中..." : "儲存大綱"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
     </Tabs>
   );
 }

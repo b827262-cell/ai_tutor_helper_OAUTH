@@ -11239,6 +11239,47 @@ ${contentSummary}`;
         };
       }),
     
+    // ==================== 管理員大綱編輯 ====================
+
+    // 取得大綱供管理員編輯
+    getOutlineForEdit: protectedProcedure
+      .input(z.object({
+        categoryId: z.number(),
+      }))
+      .query(async ({ ctx, input }) => {
+        if (ctx.user.role !== 'admin') {
+          throw new TRPCError({ code: 'FORBIDDEN', message: '僅管理員可存取' });
+        }
+        const outline = await db.getOutlineByCategory(ctx.user.id, input.categoryId);
+        if (!outline) {
+          throw new TRPCError({ code: 'NOT_FOUND', message: '尚未生成大綱' });
+        }
+        return { outline: (outline.outlineData as any)?.outline || [], updatedAt: outline.updatedAt };
+      }),
+
+    // 管理員更新大綱
+    updateOutline: protectedProcedure
+      .input(z.object({
+        categoryId: z.number(),
+        outline: z.array(z.object({
+          id: z.number(),
+          title: z.string(),
+          description: z.string(),
+          keyPoints: z.array(z.string()),
+          learningGoals: z.array(z.string()),
+          difficulty: z.enum(['beginner', 'intermediate', 'advanced']),
+          estimatedMinutes: z.number(),
+          quizCount: z.number(),
+        })),
+      }))
+      .mutation(async ({ ctx, input }) => {
+        if (ctx.user.role !== 'admin') {
+          throw new TRPCError({ code: 'FORBIDDEN', message: '僅管理員可存取' });
+        }
+        await db.saveOutline(ctx.user.id, input.categoryId, { outline: input.outline });
+        return { success: true };
+      }),
+
     // ==================== 互動式教學對話 ====================
     
     // 開始學習某個章節

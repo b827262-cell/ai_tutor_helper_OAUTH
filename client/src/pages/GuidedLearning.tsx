@@ -1,12 +1,15 @@
 import { useState, useEffect } from "react";
 import { Link, useParams } from "wouter";
 import { trpc } from "@/lib/trpc";
+import { useAuth } from "@/_core/hooks/useAuth";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { BookOpen, ArrowLeft, Loader2, Target, TrendingUp, CheckCircle2, Circle, PlayCircle, Award, FileQuestion, Clock, BookMarked } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 
 export function GuidedLearning() {
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'admin';
   const params = useParams();
   // 支援兩種路由格式：純數字 id 或 URL 編碼的科目名稱
   const rawId = params.id || "0";
@@ -16,18 +19,17 @@ export function GuidedLearning() {
   }, 0);
   const categoryName = isNumeric ? undefined : decodeURIComponent(rawId);
 
-  
   const [outline, setOutline] = useState<any>(null);
   const [category, setCategory] = useState<any>(null);
   const [progressMap, setProgressMap] = useState<Record<number, any>>({});
   const [isCached, setIsCached] = useState<boolean>(false);
-  
+
   // 查詢學習進度
   const { data: progressData } = trpc.knowledgeLearning.getLearningProgress.useQuery(
     { categoryId },
     { enabled: !!categoryId }
   );
-  
+
   // 生成學習大綱 mutation
   const generateOutlineMutation = trpc.knowledgeLearning.generateLearningOutline.useMutation({
     onSuccess: (data) => {
@@ -39,11 +41,11 @@ export function GuidedLearning() {
       alert(`生成大綱失敗：${error.message}`);
     },
   });
-  
+
   // 扣點 mutation
   const deductCreditsMutation = trpc.credits.deductCredits.useMutation();
 
-  // 重新生成大綱 mutation
+  // 重新生成大綱 mutation（僅管理員使用）
   const regenerateOutlineMutation = trpc.knowledgeLearning.regenerateOutline.useMutation({
     onSuccess: (data) => {
       setOutline(data.outline);
@@ -55,7 +57,7 @@ export function GuidedLearning() {
       alert(`重新生成大綱失敗：${error.message}`);
     },
   });
-  
+
   // 更新進度映射
   useEffect(() => {
     if (progressData) {
@@ -66,21 +68,20 @@ export function GuidedLearning() {
       setProgressMap(map);
     }
   }, [progressData]);
-  
+
   // 進入頁面時自動調用 generateLearningOutline（後端會自動判斷是否需要生成）
   useEffect(() => {
     if (categoryId && !outline) {
       generateOutlineMutation.mutate({ categoryId, categoryName });
     }
   }, [categoryId]);
-  
+
   const handleGenerateOutline = () => {
     generateOutlineMutation.mutate({ categoryId, categoryName });
   };
-  
+
   const handleRegenerateOutline = async () => {
     if (confirm("確定要重新生成學習大綱嗎？這將刪除舊的大綱，並扣除 1 點。")) {
-      // 先扣點
       try {
         await deductCreditsMutation.mutateAsync({
           amount: 1,
@@ -93,7 +94,7 @@ export function GuidedLearning() {
       }
     }
   };
-  
+
   const getDifficultyColor = (difficulty: string) => {
     switch (difficulty) {
       case "beginner":
@@ -106,20 +107,16 @@ export function GuidedLearning() {
         return "bg-gray-500/10 text-gray-700 border-gray-500/20";
     }
   };
-  
+
   const getDifficultyLabel = (difficulty: string) => {
     switch (difficulty) {
-      case "beginner":
-        return "基礎";
-      case "intermediate":
-        return "進階";
-      case "advanced":
-        return "高級";
-      default:
-        return difficulty;
+      case "beginner": return "基礎";
+      case "intermediate": return "進階";
+      case "advanced": return "高級";
+      default: return difficulty;
     }
   };
-  
+
   return (
     <div className="min-h-screen bg-background">
       {/* 頁面標題 */}
@@ -144,7 +141,7 @@ export function GuidedLearning() {
           </div>
         </div>
       </div>
-      
+
       {/* 主要內容 */}
       <div className="container py-8">
         {generateOutlineMutation.isPending || regenerateOutlineMutation.isPending ? (
@@ -177,21 +174,24 @@ export function GuidedLearning() {
                       </CardDescription>
                     )}
                   </div>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={handleRegenerateOutline}
-                    disabled={regenerateOutlineMutation.isPending}
-                  >
-                    {regenerateOutlineMutation.isPending ? (
-                      <>
-                        <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                        生成中...
-                      </>
-                    ) : (
-                      "重新生成（扣 1 點）"
-                    )}
-                  </Button>
+                  {/* 只有管理員才能重新生成大綱 */}
+                  {isAdmin && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={handleRegenerateOutline}
+                      disabled={regenerateOutlineMutation.isPending}
+                    >
+                      {regenerateOutlineMutation.isPending ? (
+                        <>
+                          <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                          生成中...
+                        </>
+                      ) : (
+                        "重新生成（扣 1 點）"
+                      )}
+                    </Button>
+                  )}
                 </div>
               </CardHeader>
               {progressData && (
@@ -221,7 +221,7 @@ export function GuidedLearning() {
                 </CardContent>
               )}
             </Card>
-            
+
             {/* 學習大綱 */}
             <div className="space-y-4">
               <h2 className="text-xl font-bold">學習路徑</h2>
@@ -231,7 +231,7 @@ export function GuidedLearning() {
                     <CardHeader>
                       <div className="flex items-start justify-between">
                         <div className="flex-1">
-                          <div className="flex items-center gap-3 mb-2">
+                          <div className="flex items-center gap-3 mb-2 flex-wrap">
                             <Badge variant="outline" className="text-sm">
                               第 {index + 1} 章
                             </Badge>
@@ -314,7 +314,7 @@ export function GuidedLearning() {
                             ))}
                           </ul>
                         </div>
-                        
+
                         {/* 功能按鈕 */}
                         <div className="grid grid-cols-2 gap-2">
                           <Link href={`/student/knowledge-learning/chapter/${category?.id ?? categoryId}/${index}/${encodeURIComponent(chapter.title)}`}>
@@ -336,37 +336,39 @@ export function GuidedLearning() {
                 ))}
               </div>
             </div>
-            
-            {/* 重新生成按鈕 */}
-            <Card>
-              <CardContent className="py-6">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="font-medium">不滿意當前的學習路徑？</p>
-                    <p className="text-sm text-muted-foreground">
-                      點擊右側按鈕重新生成大綱
-                    </p>
+
+            {/* 只有管理員才能看到底部重新生成卡片 */}
+            {isAdmin && (
+              <Card>
+                <CardContent className="py-6">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <p className="font-medium">不滿意當前的學習路徑？</p>
+                      <p className="text-sm text-muted-foreground">
+                        點擊右側按鈕重新生成大綱
+                      </p>
+                    </div>
+                    <Button
+                      onClick={handleGenerateOutline}
+                      disabled={generateOutlineMutation.isPending}
+                      variant="outline"
+                    >
+                      {generateOutlineMutation.isPending ? (
+                        <>
+                          <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                          生成中...
+                        </>
+                      ) : (
+                        <>
+                          <TrendingUp className="w-4 h-4 mr-2" />
+                          重新生成
+                        </>
+                      )}
+                    </Button>
                   </div>
-                  <Button
-                    onClick={handleGenerateOutline}
-                    disabled={generateOutlineMutation.isPending}
-                    variant="outline"
-                  >
-                    {generateOutlineMutation.isPending ? (
-                      <>
-                        <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                        生成中...
-                      </>
-                    ) : (
-                      <>
-                        <TrendingUp className="w-4 h-4 mr-2" />
-                        重新生成
-                      </>
-                    )}
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
+                </CardContent>
+              </Card>
+            )}
           </div>
         ) : null}
       </div>

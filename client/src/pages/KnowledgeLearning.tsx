@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Link, useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
@@ -38,6 +38,9 @@ export function KnowledgeLearning() {
   // 點數確認對話框
   const [creditsDialogOpen, setCreditsDialogOpen] = useState(false);
 
+  // 學習進度映射（chapterIndex -> status）
+  const [chapterProgressMap, setChapterProgressMap] = useState<Record<number, string>>({});
+
   // 獲取類科列表
   const { data, isLoading } = trpc.knowledgeLearning.listCategories.useQuery(
     { previewAsStudent: isAdmin ? previewAsStudent : false }
@@ -47,6 +50,23 @@ export function KnowledgeLearning() {
   // 獲取用戶點數
   const { data: creditsData } = trpc.credits.getBalance.useQuery();
   const userCredits = creditsData?.balance ?? 0;
+
+  // 學習進度查詢（僅在對話框開啟且有選中分類時）
+  const { data: progressData } = trpc.knowledgeLearning.getLearningProgress.useQuery(
+    { categoryId: selectedCategory?.id ?? 0 },
+    { enabled: outlineDialogOpen && !!selectedCategory?.id }
+  );
+
+  // 當進度資料載入後，建立映射
+  useEffect(() => {
+    if (progressData?.progress) {
+      const map: Record<number, string> = {};
+      progressData.progress.forEach((p: any) => {
+        map[p.chapterIndex] = p.status;
+      });
+      setChapterProgressMap(map);
+    }
+  }, [progressData]);
 
   // 生成大綱 mutation（用於預覽）
   const generateOutlineMutation = trpc.knowledgeLearning.generateLearningOutline.useMutation({
@@ -65,6 +85,7 @@ export function KnowledgeLearning() {
     setSelectedCategory(category);
     setOutlineData(null);
     setExpandedChapters(new Set());
+    setChapterProgressMap({});
     setLoadingOutline(true);
     setOutlineDialogOpen(true);
 
@@ -397,6 +418,18 @@ export function KnowledgeLearning() {
                       <Badge className={`shrink-0 text-xs ${getDifficultyColor(chapter.difficulty)}`}>
                         {getDifficultyLabel(chapter.difficulty)}
                       </Badge>
+                      {/* 學習進度狀態標籤 */}
+                      {chapterProgressMap[idx] === 'completed' && (
+                        <span className="shrink-0 inline-flex items-center gap-1 text-xs px-1.5 py-0.5 rounded-full bg-green-100 text-green-700 border border-green-200">
+                          <CheckCircle className="w-3 h-3" />
+                          已完成
+                        </span>
+                      )}
+                      {chapterProgressMap[idx] === 'in_progress' && (
+                        <span className="shrink-0 inline-flex items-center gap-1 text-xs px-1.5 py-0.5 rounded-full bg-blue-100 text-blue-700 border border-blue-200">
+                          進行中
+                        </span>
+                      )}
                     </div>
                     <div className="flex items-center gap-3 ml-2 shrink-0">
                       {chapter.estimatedMinutes && (
