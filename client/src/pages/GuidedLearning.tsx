@@ -174,24 +174,7 @@ export function GuidedLearning() {
                       </CardDescription>
                     )}
                   </div>
-                  {/* 只有管理員才能重新生成大綱 */}
-                  {isAdmin && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={handleRegenerateOutline}
-                      disabled={regenerateOutlineMutation.isPending}
-                    >
-                      {regenerateOutlineMutation.isPending ? (
-                        <>
-                          <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                          生成中...
-                        </>
-                      ) : (
-                        "重新生成（扣 1 點）"
-                      )}
-                    </Button>
-                  )}
+
                 </div>
               </CardHeader>
               {progressData && (
@@ -337,38 +320,7 @@ export function GuidedLearning() {
               </div>
             </div>
 
-            {/* 只有管理員才能看到底部重新生成卡片 */}
-            {isAdmin && (
-              <Card>
-                <CardContent className="py-6">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <p className="font-medium">不滿意當前的學習路徑？</p>
-                      <p className="text-sm text-muted-foreground">
-                        點擊右側按鈕重新生成大綱
-                      </p>
-                    </div>
-                    <Button
-                      onClick={handleGenerateOutline}
-                      disabled={generateOutlineMutation.isPending}
-                      variant="outline"
-                    >
-                      {generateOutlineMutation.isPending ? (
-                        <>
-                          <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                          生成中...
-                        </>
-                      ) : (
-                        <>
-                          <TrendingUp className="w-4 h-4 mr-2" />
-                          重新生成
-                        </>
-                      )}
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
-            )}
+
           </div>
         ) : null}
       </div>
