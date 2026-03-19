@@ -408,6 +408,21 @@ async function startServer() {
       createContext,
     })
   );
+  // Global error handler for /api routes - ensures API errors always return JSON, not HTML
+  app.use("/api", (err: any, req: any, res: any, next: any) => {
+    console.error('[API Error]', err?.message || err);
+    if (res.headersSent) return next(err);
+    res.status(err?.status || 500).json({
+      error: {
+        json: {
+          message: err?.message || 'Internal Server Error',
+          code: -32603,
+          data: { code: 'INTERNAL_SERVER_ERROR', httpStatus: err?.status || 500 },
+        }
+      }
+    });
+  });
+
   // development mode uses Vite, production mode uses static files
   if (process.env.NODE_ENV === "development") {
     await setupVite(app, server);
