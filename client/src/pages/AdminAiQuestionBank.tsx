@@ -1523,17 +1523,48 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
                     )}
                   </div>
                   {/* 解析進度動畫 */}
-                  {source.status === 'processing' && (
-                    <div className="mt-2">
-                      <div className="flex items-center gap-2 text-xs text-muted-foreground mb-1">
-                        <Loader2 className="w-3 h-3 animate-spin" />
-                        <span>AI 正在解析文件內容，請稍候...</span>
+                  {source.status === 'processing' && (() => {
+                    const startedAt = (source as any).processingStartedAt
+                      ? new Date(((source as any).processingStartedAt as string).replace(' ', 'T') + 'Z')
+                      : null;
+                    const elapsedSec = startedAt ? Math.floor((Date.now() - startedAt.getTime()) / 1000) : 0;
+                    const elapsedMin = Math.floor(elapsedSec / 60);
+                    const elapsedStr = elapsedMin > 0 ? `${elapsedMin}分${elapsedSec % 60}秒` : elapsedSec > 0 ? `${elapsedSec}秒` : '';
+                    const step = (source as any).processingStep as string | null;
+                    const isLong = elapsedSec > 180; // 超過 3 分鐘提示
+                    // 進度步驟對應的百分比
+                    const stepProgress: Record<string, number> = {
+                      '下載文件中...': 10,
+                      '提取 PDF 文字中...': 35,
+                      'AI 辨識掃描型 PDF...': 55,
+                      '過濾廣告內容...': 70,
+                      '識別章節結構...': 82,
+                      '偵測題型組成...': 92,
+                    };
+                    const progress = step ? (stepProgress[step] ?? 50) : 20;
+                    return (
+                      <div className="mt-2">
+                        <div className="flex items-center gap-2 text-xs text-muted-foreground mb-1">
+                          <Loader2 className="w-3 h-3 animate-spin flex-shrink-0" />
+                          <span className="flex-1">
+                            {step || 'AI 正在解析文件內容...'}
+                            {elapsedStr && <span className="ml-1 text-muted-foreground/70">（已用 {elapsedStr}）</span>}
+                          </span>
+                        </div>
+                        <div className="w-full bg-muted rounded-full h-1.5 overflow-hidden">
+                          <div
+                            className="bg-primary h-1.5 rounded-full transition-all duration-700"
+                            style={{ width: `${progress}%` }}
+                          />
+                        </div>
+                        {isLong && (
+                          <p className="text-xs text-amber-600 mt-1">
+                            ⚠️ 解析時間較長（大型 PDF 或掃描型文件需要較多時間），請繼續等候或嘗試重新解析
+                          </p>
+                        )}
                       </div>
-                      <div className="w-full bg-muted rounded-full h-1.5 overflow-hidden">
-                        <div className="bg-primary h-1.5 rounded-full animate-pulse" style={{ width: '60%' }} />
-                      </div>
-                    </div>
-                  )}
+                    );
+                  })()}
                   {source.errorMessage && (
                     <p className="text-xs text-destructive mt-1">{source.errorMessage}</p>
                   )}

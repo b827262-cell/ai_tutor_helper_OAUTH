@@ -2143,6 +2143,8 @@ export const aiQuestionSources = mysqlTable("ai_question_sources", {
   chapters: json("chapters"),                                 // 識別出的章節列表 [{title, startPage, content}]
   status: mysqlEnum("status", ['uploading', 'processing', 'ready', 'error']).default('uploading').notNull(),
   errorMessage: text("error_message"),
+  processingStep: varchar("processing_step", { length: 100 }),  // 解析階段：downloading/extracting/analyzing/filtering/saving
+  processingStartedAt: timestamp("processing_started_at", { mode: 'string' }), // 解析開始時間
   isPublished: tinyint("is_published").default(0).notNull(), // 是否對學生開放（預設關閉，0=關閉 1=開放）
   detectedMcCount: int("detected_mc_count").default(0), // AI 偵測到的選擇題數
   detectedEssayCount: int("detected_essay_count").default(0), // AI 偵測到的申論題數

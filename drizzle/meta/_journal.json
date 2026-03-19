@@ -344,6 +344,13 @@
       "when": 1773907001784,
       "tag": "0048_freezing_skreet",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "5",
+      "when": 1773922391439,
+      "tag": "0049_sloppy_groot",
+      "breakpoints": true
     }
   ]
 }

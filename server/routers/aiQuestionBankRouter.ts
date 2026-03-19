@@ -3529,22 +3529,38 @@ async function processSourceAsync(sourceId: number, fileUrl: string, fileType: s
   }
   const db = await getDb();
   if (!db) return;
+
+  // 輔助函數：更新解析進度
+  const updateStep = async (step: string) => {
+    try {
+      await db.update(aiQuestionSources).set({ processingStep: step }).where(eq(aiQuestionSources.id, sourceId));
+    } catch (e) { /* 進度更新失敗不影響主流程 */ }
+  };
+
   try {
+    // 記錄解析開始時間
+    await db.update(aiQuestionSources).set({
+      processingStep: '下載文件中...',
+      processingStartedAt: new Date().toISOString().replace('T', ' ').substring(0, 19),
+    }).where(eq(aiQuestionSources.id, sourceId));
+
     let extractedText = '';
     if (fileType === 'pdf') {
       // 優先用 pdftotext 本地解析（支援任意頁數）
       try {
         console.log(`[processSourceAsync] 素材 ${sourceId} 使用 pdftotext 解析...`);
+        await updateStep('提取 PDF 文字中...');
         extractedText = await extractPdfWithPdftotext(fileUrl);
         console.log(`[processSourceAsync] 素材 ${sourceId} pdftotext 解析完成，字數: ${extractedText.length}`);
       } catch (pdfErr: any) {
-        // pdftotext 失敗（如揃描型 PDF），改用 LLM file_url 作為備援
+        // pdftotext 失敗（如揃揃型 PDF），改用 LLM file_url 作為備援
         console.warn(`[processSourceAsync] 素材 ${sourceId} pdftotext 失敗，改用 LLM 解析:`, pdfErr.message);
         // 再次檢查旗標（pdftotext 已耗時，防止在等待期間已停止）
         if (globalStopParsingFlag) {
           console.log(`[processSourceAsync] 素材 ${sourceId} 在 pdftotext 失敗後被停止旗標中斷`);
           return;
         }
+        await updateStep('AI 辨識掃描型 PDF...');
         const response = await invokeLLMWithRetry({
           messages: [
             {
@@ -3568,15 +3584,19 @@ async function processSourceAsync(sourceId: number, fileUrl: string, fileType: s
       extractedText = `[Word 文件，請透過上傳功能解析]`;
     }
     // 過濾补習班廣告頁文字（高點/高上/函授課程廣告）
+    await updateStep('過濾廣告內容...');
     extractedText = filterAdContent(extractedText);
     // 識別章節
+    await updateStep('識別章節結構...');
     const chapters = extractChapters(extractedText);
     // 偵測題型組成：選擇題 vs 申論題
+    await updateStep('偵測題型組成...');
     const { mcCount, essayCount } = detectQuestionTypes(extractedText);
     await db.update(aiQuestionSources).set({
       extractedText,
       chapters: chapters.length > 0 ? chapters : null,
       status: 'ready',
+      processingStep: null,
       detectedMcCount: mcCount,
       detectedEssayCount: essayCount,
     }).where(eq(aiQuestionSources.id, sourceId));
