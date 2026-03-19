@@ -3150,6 +3150,31 @@ export const aiStudentRouter = router({
         answers: [],
       });
       const attemptId = (attemptResult[0] as any).insertId;
+      // 查詢上次已完成的批改結果
+      let lastResult: { score: number; feedback: string; modelAnswer: string; userAnswer: string; gradedAt: string } | null = null;
+      const completedWithAnswer = await db.select({ id: aiExamAttempts.id, answers: aiExamAttempts.answers })
+        .from(aiExamAttempts)
+        .where(and(
+          eq(aiExamAttempts.userId, ctx.user.id),
+          eq(aiExamAttempts.examId, input.examId),
+          eq(aiExamAttempts.status, 'completed'),
+        ))
+        .orderBy(sql`${aiExamAttempts.id} DESC`)
+        .limit(10);
+      for (const a of completedWithAnswer) {
+        const answers = Array.isArray(a.answers) ? a.answers as any[] : [];
+        const found = answers.find((ans: any) => ans.questionId === input.questionId);
+        if (found) {
+          lastResult = {
+            score: found.score,
+            feedback: found.feedback,
+            modelAnswer: found.modelAnswer,
+            userAnswer: found.userAnswer || '',
+            gradedAt: found.gradedAt || '',
+          };
+          break;
+        }
+      }
       return {
         attemptId,
         examTitle: exam.title,
@@ -3161,6 +3186,7 @@ export const aiStudentRouter = router({
         },
         pointsSpent,
         alreadyPaid,
+        lastResult,
       };
     }),
 
@@ -3190,24 +3216,42 @@ export const aiStudentRouter = router({
       if (question.questionType !== 'essay') throw new TRPCError({ code: 'BAD_REQUEST', message: '此題不是申論題' });
       // 建立 user message content（支援圖片）
       const hasImages = input.imageUrls && input.imageUrls.length > 0;
+      const baseInstruction = `題目：${question.question}
+
+${question.explanation ? `出題註解（批改參考）：${question.explanation}\n\n` : ''}請根據上述題目和學生作答進行嚴格批改。請輸出 JSON：{ "score": <0-10整數>, "feedback": "<詳細批改意見，包括得分要點和失分原因>", "modelAnswer": "<完整參考答案>" }`;
       const userContent: any = hasImages
         ? [
-            { type: 'text', text: `題目：${question.question}\n\n學生作答（文字）：${input.userAnswer || '（無文字，請根據手寫圖片批改）'}\n\n${question.explanation ? `出題註解：${question.explanation}` : ''}\n\n請輸出 JSON：{ "score": <0-10整數>, "feedback": "<詳細批改意見>", "modelAnswer": "<參考答案>" }` },
+            { type: 'text', text: `${baseInstruction}
+
+學生作答（文字）：${input.userAnswer || '（無文字，請辨識下方手寫圖片中的內容作為作答進行批改）'}
+
+學生手寫圖片（請仔細辨識圖片中的全部文字）：` },
             ...input.imageUrls!.map(url => ({ type: 'image_url', image_url: { url, detail: 'high' } })),
           ]
-        : `題目：${question.question}\n\n學生作答：${input.userAnswer}\n\n${question.explanation ? `出題註解：${question.explanation}` : ''}\n\n請輸出 JSON：{ "score": <0-10整數>, "feedback": "<詳細批改意見>", "modelAnswer": "<參考答案>" }`;
+        : `${baseInstruction}
+
+學生作答：${input.userAnswer}`;
       // 呼叫 LLM 批改
       const response = await invokeLLM({
         messages: [
           {
             role: 'system',
-            content: `你是一位專業的考試批改老師。請根據題目和學生的作答進行批改，輸出 JSON 格式的批改結果。
-評分標準：
-- 满分 10 分
-- 評分要根據作答的正確性、完整性、論述清晰度綜合評定
-- feedback 要用繁體中文，具體說明失分原因和改進方向
-- modelAnswer 要提供參考答案（繁體中文）
-- 若學生提供手寫圖片，請辨識圖片中的文字內容進行批改`,
+            content: `你是一位国家考試專業批改老師，專門批改台灣公務員、律師、社工、考試等總合考試的申論題。
+
+批改原則：
+1. 「嚴格、公正」是最高原則。學生作答錯誤就是錯誤，不能因為「小錯」或「大致正確」而給高分。
+2. 學生作答内容不完整、漏提要點、概念混淡、論述不清晰，均應具體指出並扣分。
+3. 學生作答內容完全錯誤或與題目無關，應給不及格分（不足 6 分）。
+4. 满分（8-10）應有完整正確的法条引用、正確的法律概念、清晰的論述結構。
+5. 中等分（6-7）為正確提到主要概念但論述不完整或漏掉少數要點。
+6. 低分（2-5）為主要概念錯誤、論述混亂、內容少且不準確。
+7. 不及格（0-1）為完全空白、內容完全與題目無關、或僅有無意義內容。
+
+圖片辨識要求：
+- 若學生提供手寫圖片，請仔細辨識圖片中的全部文字內容，包括手寫字跡、圖表、公式等，再進行批改。
+- 若圖片不清晰無法辨識，請在 feedback 中說明。
+
+輸出格式：必須輸出有效 JSON，不得添加其他文字。`,
           },
           {
             role: 'user',

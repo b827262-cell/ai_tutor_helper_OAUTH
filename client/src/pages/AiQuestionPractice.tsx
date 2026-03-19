@@ -766,16 +766,22 @@ function EssaySingleSession({
   examTitle,
   question,
   attemptId,
+  lastResult,
   onBack,
 }: {
   examId: number;
   examTitle: string;
   question: any;
   attemptId: number;
+  lastResult?: { score: number; feedback: string; modelAnswer: string; userAnswer: string; gradedAt: string } | null;
   onBack: () => void;
 }) {
   const [answer, setAnswer] = useState('');
-  const [gradingResult, setGradingResult] = useState<{ score: number; feedback: string; modelAnswer: string } | null>(null);
+  // 若有上次批改結果，預設顯示；學生可選擇「再次作答」
+  const [gradingResult, setGradingResult] = useState<{ score: number; feedback: string; modelAnswer: string } | null>(
+    lastResult ? { score: lastResult.score, feedback: lastResult.feedback, modelAnswer: lastResult.modelAnswer } : null
+  );
+  const [showHistory, setShowHistory] = useState<boolean>(!!lastResult);
   const [isGrading, setIsGrading] = useState(false);
   const wordCount = answer.length;
   const MAX_WORDS = 5200;
@@ -983,8 +989,17 @@ function EssaySingleSession({
           <Card className="border-green-200 bg-green-50">
             <CardContent className="py-5">
               <div className="flex items-center justify-between mb-3">
-                <span className="text-sm font-semibold text-green-800">🤖 AI 批改結果</span>
-                <Badge className="bg-green-600 text-white text-base px-3 py-1">{gradingResult.score} / 10 分</Badge>
+                <div className="flex items-center gap-2">
+                  <span className="text-sm font-semibold text-green-800">🤖 AI 批改結果</span>
+                  {showHistory && lastResult?.gradedAt && (
+                    <span className="text-xs text-muted-foreground">上次作答：{new Date(lastResult.gradedAt).toLocaleDateString('zh-TW')}</span>
+                  )}
+                </div>
+                <Badge className={`text-base px-3 py-1 ${
+                  gradingResult.score >= 8 ? 'bg-green-600 text-white' :
+                  gradingResult.score >= 6 ? 'bg-amber-500 text-white' :
+                  'bg-red-500 text-white'
+                }`}>{gradingResult.score} / 10 分</Badge>
               </div>
               <MarkdownContent className="text-green-900 text-sm">{gradingResult.feedback}</MarkdownContent>
               {gradingResult.modelAnswer && (
@@ -996,19 +1011,35 @@ function EssaySingleSession({
             </CardContent>
           </Card>
 
-          {/* 學生作答回顧 */}
+          {/* 學生作答回顾 */}
           <Card>
             <CardHeader className="pb-2">
               <CardTitle className="text-sm">您的作答</CardTitle>
             </CardHeader>
             <CardContent>
-              <p className="text-sm leading-relaxed whitespace-pre-wrap text-muted-foreground">{answer}</p>
+              <p className="text-sm leading-relaxed whitespace-pre-wrap text-muted-foreground">
+                {showHistory && lastResult?.userAnswer ? lastResult.userAnswer : answer || '（使用手寫圖片作答）'}
+              </p>
             </CardContent>
           </Card>
 
-          <Button variant="outline" className="w-full" onClick={onBack}>
-            <ArrowLeft className="w-4 h-4 mr-2" />返回題目列表
-          </Button>
+          <div className="flex gap-3">
+            <Button
+              variant="outline"
+              className="flex-1 border-orange-300 text-orange-700 hover:bg-orange-50"
+              onClick={() => {
+                setGradingResult(null);
+                setShowHistory(false);
+                setAnswer('');
+                setEssayImages([]);
+              }}
+            >
+              <RefreshCw className="w-4 h-4 mr-2" />再次作答
+            </Button>
+            <Button variant="outline" className="flex-1" onClick={onBack}>
+              <ArrowLeft className="w-4 h-4 mr-2" />返回題目列表
+            </Button>
+          </div>
         </div>
       )}
     </div>
@@ -2663,6 +2694,7 @@ export default function AiQuestionPractice() {
   } | null>(null);
   // 申論題單題作答狀態
   const [essaySingleData, setEssaySingleData] = useState<{
+    lastResult?: { score: number; feedback: string; modelAnswer: string; userAnswer: string; gradedAt: string } | null;
     examId: number;
     examTitle: string;
     question: any;
@@ -2779,6 +2811,7 @@ export default function AiQuestionPractice() {
         examTitle: data.examTitle,
         question: data.question,
         attemptId: data.attemptId,
+        lastResult: data.lastResult,
       });
       setEssayQuestionConfirm(null);
       setView('essay_practice');
@@ -2986,6 +3019,7 @@ export default function AiQuestionPractice() {
             examTitle={essaySingleData.examTitle}
             question={essaySingleData.question}
             attemptId={essaySingleData.attemptId}
+            lastResult={essaySingleData.lastResult}
             onBack={() => {
               setView('essay_questions');
               setEssaySingleData(null);
