@@ -612,6 +612,17 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
     onError: (e) => toast.error('更新失敗：' + e.message),
   });
 
+  // 手動設定題型
+  const [editQTypeSourceId, setEditQTypeSourceId] = useState<number | null>(null);
+  const setQuestionTypeMutation = trpc.aiSources.setQuestionType.useMutation({
+    onSuccess: () => {
+      toast.success('題型已更新');
+      setEditQTypeSourceId(null);
+      utils.aiSources.list.invalidate();
+    },
+    onError: (e) => toast.error('更新失敗：' + e.message),
+  });
+
   // 批次偵測科目 mutation
   const batchDetectSubjectMutation = trpc.aiSources.batchDetectSubject.useMutation({
     onSuccess: (res) => {
@@ -1533,6 +1544,45 @@ function SourcesTab({ onNavigateToExams }: { onNavigateToExams?: (examId?: numbe
                         }}
                       >+ 科目</button>
                     )}
+                    {/* 題型標籤（可點擊修改） */}
+                    {editQTypeSourceId === source.id ? (
+                      <div className="flex items-center gap-1" onClick={e => e.stopPropagation()}>
+                        {[
+                          { value: 'multiple_choice', label: '選擇題', color: 'text-blue-700 bg-blue-50 border-blue-300' },
+                          { value: 'essay', label: '申論題', color: 'text-emerald-700 bg-emerald-50 border-emerald-300' },
+                          { value: 'mixed', label: '混合', color: 'text-purple-700 bg-purple-50 border-purple-300' },
+                        ].map(opt => (
+                          <button
+                            key={opt.value}
+                            className={`text-xs px-2 py-0.5 rounded border font-medium transition-colors ${opt.color} hover:opacity-80`}
+                            onClick={() => setQuestionTypeMutation.mutate({ id: source.id, questionType: opt.value as any })}
+                            disabled={setQuestionTypeMutation.isPending}
+                          >{opt.label}</button>
+                        ))}
+                        <button className="text-xs px-1.5 py-0.5 bg-gray-200 text-gray-700 rounded hover:bg-gray-300" onClick={() => setEditQTypeSourceId(null)}>×</button>
+                      </div>
+                    ) : (() => {
+                      const mc = (source as any).detectedMcCount ?? 0;
+                      const essay = (source as any).detectedEssayCount ?? 0;
+                      if (mc > 0 && essay > 0) return (
+                        <Badge variant="outline" className="border-purple-300 text-purple-700 bg-purple-50 gap-1 cursor-pointer hover:bg-purple-100 transition-colors" title="點擊修改題型" onClick={e => { e.stopPropagation(); setEditQTypeSourceId(source.id); }}>
+                          混合 <span style={{fontSize:'10px',opacity:0.6}}>✏</span>
+                        </Badge>
+                      );
+                      if (mc > 0) return (
+                        <Badge variant="outline" className="border-blue-300 text-blue-700 bg-blue-50 gap-1 cursor-pointer hover:bg-blue-100 transition-colors" title="點擊修改題型" onClick={e => { e.stopPropagation(); setEditQTypeSourceId(source.id); }}>
+                          選擇題 <span style={{fontSize:'10px',opacity:0.6}}>✏</span>
+                        </Badge>
+                      );
+                      if (essay > 0) return (
+                        <Badge variant="outline" className="border-emerald-300 text-emerald-700 bg-emerald-50 gap-1 cursor-pointer hover:bg-emerald-100 transition-colors" title="點擊修改題型" onClick={e => { e.stopPropagation(); setEditQTypeSourceId(source.id); }}>
+                          申論題 <span style={{fontSize:'10px',opacity:0.6}}>✏</span>
+                        </Badge>
+                      );
+                      return (
+                        <button className="text-xs text-gray-400 hover:text-gray-600 border border-dashed border-gray-200 hover:border-gray-400 rounded px-1.5 py-0.5 transition-colors" title="設定題型" onClick={e => { e.stopPropagation(); setEditQTypeSourceId(source.id); }}>+ 題型</button>
+                      );
+                    })()}
                   </div>
                   {/* 解析進度動畫 */}
                   {source.status === 'processing' && (() => {

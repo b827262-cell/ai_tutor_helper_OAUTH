@@ -448,6 +448,26 @@ export const aiSourcesRouter = router({
       return { success: true };
     }),
 
+  // 手動設定題型（覆蓋 AI 偵測結果）
+  setQuestionType: adminProcedure
+    .input(z.object({
+      id: z.number(),
+      questionType: z.enum(['multiple_choice', 'essay', 'mixed']),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      let mcCount = 0;
+      let essayCount = 0;
+      if (input.questionType === 'multiple_choice') { mcCount = 1; essayCount = 0; }
+      else if (input.questionType === 'essay') { mcCount = 0; essayCount = 1; }
+      else if (input.questionType === 'mixed') { mcCount = 1; essayCount = 1; }
+      await db.update(aiQuestionSources)
+        .set({ detectedMcCount: mcCount, detectedEssayCount: essayCount })
+        .where(eq(aiQuestionSources.id, input.id));
+      return { success: true };
+    }),
+
   // 刪除素材
   delete: adminProcedure
     .input(z.object({ id: z.number() }))
