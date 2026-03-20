@@ -1034,10 +1034,14 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
     onError: () => toast.error("調整失敗"),
   });
 
-  const [currentPage, setCurrentPage] = useState(1);
-
   const book = data?.book;
   const effectivePageOffset = book?.pageOffset || 0;
+  // currentPage 是 PDF 頁碼，初始值應從書本第 1 頁開始（= 1 + pageOffset）
+  const [currentPage, setCurrentPage] = useState(() => 1 + (book?.pageOffset || 0));
+  // 當 pageOffset 更新時，同步跳到書本第 1 頁
+  useEffect(() => {
+    setCurrentPage(1 + effectivePageOffset);
+  }, [effectivePageOffset]);
 
   if (isLoading) {
     return (
