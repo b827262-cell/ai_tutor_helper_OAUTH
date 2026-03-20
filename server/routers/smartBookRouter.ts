@@ -209,53 +209,17 @@ async function detectChapters(
             parentIndex?: number; // 父章在 result 中的 index
           }> = [];
 
+          // 只回傳頂層章，節由管理員確認頁碼後再用 AI 拆分
           items.forEach((item, chIdx) => {
             const nextChapter = items[chIdx + 1];
             const bookChapterStart = Math.max(1, item.page - pageOffset);
             const bookChapterEnd = nextChapter ? Math.max(bookChapterStart, nextChapter.page - pageOffset - 1) : totalPages;
-
-            // 找出屬於這個章的所有節
-            const childSections = sections.filter(s => {
-              const sPage = s.page;
-              const nextChPage = nextChapter ? nextChapter.page : Infinity;
-              return sPage >= item.page && sPage < nextChPage;
+            result.push({
+              chapterNumber: result.length + 1,
+              title: item.title,
+              startPage: bookChapterStart,
+              endPage: bookChapterEnd,
             });
-
-            if (childSections.length > 0) {
-              // 章的 endPage = 第一個子節開始前（只包含概要頁）
-              const firstSectionPage = Math.max(bookChapterStart, childSections[0].page - pageOffset - 1);
-              const chapterIdx = result.length;
-              result.push({
-                chapterNumber: result.length + 1,
-                title: item.title,
-                startPage: bookChapterStart,
-                endPage: firstSectionPage,
-              });
-
-              // 加入各節，設定 parentIndex
-              childSections.forEach((sec, secIdx) => {
-                const nextSec = childSections[secIdx + 1];
-                const bookSecStart = Math.max(1, sec.page - pageOffset);
-                const bookSecEnd = nextSec
-                  ? Math.max(bookSecStart, nextSec.page - pageOffset - 1)
-                  : bookChapterEnd;
-                result.push({
-                  chapterNumber: result.length + 1,
-                  title: sec.title,
-                  startPage: bookSecStart,
-                  endPage: bookSecEnd,
-                  parentIndex: chapterIdx,
-                });
-              });
-            } else {
-              // 章沒有子節，直接加入完整章
-              result.push({
-                chapterNumber: result.length + 1,
-                title: item.title,
-                startPage: bookChapterStart,
-                endPage: bookChapterEnd,
-              });
-            }
           });
 
           return result;
@@ -498,30 +462,41 @@ async function processBookAsync(bookId: number, pdfPath: string) {
     const chapters = await detectChapters(fullText, totalPages, pageIndex, pdfPath, pageOffset);
 
     if (chapters.length > 0) {
-      // 兩輪插入：第一輪插入所有章節並取得 DB ID，第二輪更新子節的 parentChapterId
-      const insertedIds: number[] = [];
+      // 兩輪插入：第一輪只插入頂層章節（無 parentIndex），取得真實 DB ID
+      // 第二輪插入子節，帶入正確的 parentChapterId
+      const parentIndexToDbId: Record<number, number> = {};
+
+      // 第一輪：插入頂層章節
       for (let i = 0; i < chapters.length; i++) {
         const ch = chapters[i] as any;
-        const [inserted] = await db2.insert(smartBookChapters).values({
-          bookId,
-          chapterNumber: ch.chapterNumber,
-          title: ch.title,
-          startPage: ch.startPage,
-          endPage: ch.endPage,
-          sortOrder: i,
-        });
-        insertedIds.push((inserted as any).insertId ?? i);
+        if (ch.parentIndex === undefined) {
+          const [result] = await db2.insert(smartBookChapters).values({
+            bookId,
+            chapterNumber: ch.chapterNumber,
+            title: ch.title,
+            startPage: ch.startPage,
+            endPage: ch.endPage,
+            sortOrder: i,
+          });
+          const dbId = (result as any).insertId;
+          if (dbId) parentIndexToDbId[i] = dbId;
+        }
       }
-      // 更新子節的 parentChapterId
+
+      // 第二輪：插入子節，帶入 parentChapterId
       for (let i = 0; i < chapters.length; i++) {
         const ch = chapters[i] as any;
         if (ch.parentIndex !== undefined) {
-          const parentDbId = insertedIds[ch.parentIndex];
-          if (parentDbId) {
-            await db2.update(smartBookChapters)
-              .set({ parentChapterId: parentDbId })
-              .where(and(eq(smartBookChapters.bookId, bookId), eq(smartBookChapters.sortOrder, i)));
-          }
+          const parentDbId = parentIndexToDbId[ch.parentIndex];
+          await db2.insert(smartBookChapters).values({
+            bookId,
+            chapterNumber: ch.chapterNumber,
+            title: ch.title,
+            startPage: ch.startPage,
+            endPage: ch.endPage,
+            sortOrder: i,
+            parentChapterId: parentDbId || null,
+          });
         }
       }
     }
