@@ -283,6 +283,24 @@ function ChapterEditor({
   });
   const [generatingQAId, setGeneratingQAId] = useState<number | null>(null);
 
+  // 批次生成 Q&A
+  const [showBatchQADialog, setShowBatchQADialog] = useState(false);
+  const [batchQACount, setBatchQACount] = useState(5);
+  const [batchQAForce, setBatchQAForce] = useState(false);
+  const [batchQAOnlySubChapters, setBatchQAOnlySubChapters] = useState(true);
+  const [showBatchQAResult, setShowBatchQAResult] = useState(false);
+  const [batchQAResult, setBatchQAResult] = useState<{ total: number; success: number; skipped: number; failed: number } | null>(null);
+  const batchGenerateQA = trpc.smartBookAdmin.batchGenerateQA.useMutation({
+    onSuccess: (data) => {
+      setBatchQAResult(data);
+      setShowBatchQADialog(false);
+      setShowBatchQAResult(true);
+      utils.smartBookAdmin.getById.invalidate({ id: bookId });
+      toast.success(`批次生成完成！成功 ${data.success} 個，跳過 ${data.skipped} 個`);
+    },
+    onError: (err) => toast.error("批次生成失敗：" + err.message),
+  });
+
   const clearSubTopics = trpc.smartBookAdmin.clearSubTopics.useMutation({
     onSuccess: () => {
       utils.smartBookAdmin.getById.invalidate({ id: bookId });
@@ -1109,6 +1127,20 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
         <Button
           variant="outline"
           size="sm"
+          className="text-amber-600 border-amber-200 hover:bg-amber-50 hover:text-amber-700"
+          onClick={() => setShowBatchQADialog(true)}
+          disabled={batchGenerateQA.isPending}
+          title="批次對所有子主題生成 Q&A"
+        >
+          {batchGenerateQA.isPending ? (
+            <><Loader2 className="w-4 h-4 mr-1 animate-spin" />生成中...</>
+          ) : (
+            <><MessageSquare className="w-4 h-4 mr-1" />一鍵生成 Q&A</>
+          )}
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
           onClick={() => reprocess.mutate({ id: bookId })}
           disabled={reprocess.isPending || book.processingStatus === "processing"}
         >
@@ -1160,6 +1192,117 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
             </div>
             <DialogFooter>
               <Button onClick={() => setShowBatchResult(false)}>確認</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
+
+      {/* 批次生成 Q&A 設定 Dialog */}
+      {showBatchQADialog && (
+        <Dialog open onOpenChange={() => setShowBatchQADialog(false)}>
+          <DialogContent className="max-w-sm">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <MessageSquare className="w-5 h-5 text-amber-600" />
+                一鍵批次生成 Q&A
+              </DialogTitle>
+            </DialogHeader>
+            <div className="space-y-4 mt-2">
+              <div>
+                <Label className="text-sm font-medium">每節生成題數</Label>
+                <div className="flex items-center gap-2 mt-2">
+                  {[3, 5, 8, 10].map(n => (
+                    <button
+                      key={n}
+                      onClick={() => setBatchQACount(n)}
+                      className={`flex-1 py-2 rounded-lg text-sm font-medium border transition-colors ${
+                        batchQACount === n
+                          ? "bg-amber-500 text-white border-amber-500"
+                          : "bg-white text-gray-600 border-gray-200 hover:border-amber-300"
+                      }`}
+                    >
+                      {n} 題
+                    </button>
+                  ))}
+                </div>
+                <p className="text-xs text-gray-400 mt-1">也可自輸數字：
+                  <input
+                    type="number" min={1} max={20} value={batchQACount}
+                    onChange={e => setBatchQACount(Math.min(20, Math.max(1, parseInt(e.target.value) || 5)))}
+                    className="ml-1 w-12 border rounded px-1 text-center text-xs"
+                  />
+                </p>
+              </div>
+              <div className="space-y-2">
+                <div className="flex items-center gap-2">
+                  <input
+                    type="checkbox" id="onlySubChapters"
+                    checked={batchQAOnlySubChapters}
+                    onChange={e => setBatchQAOnlySubChapters(e.target.checked)}
+                    className="rounded"
+                  />
+                  <label htmlFor="onlySubChapters" className="text-sm text-gray-700">只對子主題（節）生成，跳過主章</label>
+                </div>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="checkbox" id="forceRegenerate"
+                    checked={batchQAForce}
+                    onChange={e => setBatchQAForce(e.target.checked)}
+                    className="rounded"
+                  />
+                  <label htmlFor="forceRegenerate" className="text-sm text-gray-700">強制重新生成（覆蓋已有 Q&A）</label>
+                </div>
+              </div>
+              <div className="bg-amber-50 rounded-lg p-3 text-xs text-amber-700">
+                ⚠️ 每個章節需要呼叫 AI，內容較多時可能需要幾分鐘。請耐心等待。
+              </div>
+            </div>
+            <DialogFooter className="mt-4">
+              <Button variant="outline" onClick={() => setShowBatchQADialog(false)}>取消</Button>
+              <Button
+                className="bg-amber-500 hover:bg-amber-600 text-white"
+                onClick={() => batchGenerateQA.mutate({
+                  bookId,
+                  questionCount: batchQACount,
+                  force: batchQAForce,
+                  onlySubChapters: batchQAOnlySubChapters,
+                })}
+                disabled={batchGenerateQA.isPending}
+              >
+                {batchGenerateQA.isPending ? <><Loader2 className="w-4 h-4 mr-1 animate-spin" />生成中...</> : "開始生成"}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
+
+      {/* 批次生成 Q&A 結果 Dialog */}
+      {showBatchQAResult && batchQAResult && (
+        <Dialog open onOpenChange={() => setShowBatchQAResult(false)}>
+          <DialogContent className="max-w-sm">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <MessageSquare className="w-5 h-5 text-amber-600" />
+                批次生成 Q&A 完成
+              </DialogTitle>
+            </DialogHeader>
+            <div className="grid grid-cols-3 gap-3 mt-2">
+              <div className="bg-green-50 rounded-lg p-3 text-center">
+                <p className="text-2xl font-bold text-green-600">{batchQAResult.success}</p>
+                <p className="text-xs text-green-700 mt-1">成功生成</p>
+              </div>
+              <div className="bg-gray-50 rounded-lg p-3 text-center">
+                <p className="text-2xl font-bold text-gray-500">{batchQAResult.skipped}</p>
+                <p className="text-xs text-gray-600 mt-1">跳過（已有）</p>
+              </div>
+              <div className="bg-red-50 rounded-lg p-3 text-center">
+                <p className="text-2xl font-bold text-red-500">{batchQAResult.failed}</p>
+                <p className="text-xs text-red-600 mt-1">失敗</p>
+              </div>
+            </div>
+            <p className="text-sm text-gray-500 mt-3 text-center">共處理 {batchQAResult.total} 個章節</p>
+            <DialogFooter className="mt-4">
+              <Button onClick={() => setShowBatchQAResult(false)}>確認</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>

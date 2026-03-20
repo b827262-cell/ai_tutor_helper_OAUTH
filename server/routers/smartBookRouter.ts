@@ -1142,6 +1142,7 @@ ${chapterText || "（無法取得文字內容，請根據章節標題和頁數�
     bookId: z.number(),
     chapterId: z.number(),
     force: z.boolean().optional(), // 強制重新生成
+    questionCount: z.number().min(1).max(20).optional(), // 自訂題數，預設 5
   })).mutation(async ({ input }) => {
     const db2 = await getDb();
     if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
@@ -1182,7 +1183,8 @@ ${chapterText || "（無法取得文字內容，請根據章節標題和頁數�
 
     if (!chapterText) return { generated: false, message: "無章節內容" };
 
-    const prompt = `你是《${book.title}》的 AI 家教老師。請根據以下章節內容，生成 5 個學生最常問的問題與清橚詳細的答案。
+    const qCount = input.questionCount ?? 5;
+    const prompt = `你是《${book.title}》的 AI 家教老師。請根據以下章節內容，生成 ${qCount} 個學生最常問的問題與清楚詳細的答案。
 
 章節：${chapter.title}（第 ${chapter.startPage}-${chapter.endPage} 頁）
 
@@ -1261,6 +1263,145 @@ ${chapterText}
     );
 
     return { generated: true, count: qaData.qa.length };
+  }),
+
+  /** 批次生成所有子主題的 Q&A */
+  batchGenerateQA: adminProcedure.input(z.object({
+    bookId: z.number(),
+    questionCount: z.number().min(1).max(20).optional(), // 每節幾題，預設 5
+    force: z.boolean().optional(), // 強制重新生成（覆蓋已有的）
+    onlySubChapters: z.boolean().optional(), // 只處理子主題（有 parentChapterId 的）
+  })).mutation(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+
+    const [book] = await db2.select().from(smartBooks).where(eq(smartBooks.id, input.bookId)).limit(1);
+    if (!book) throw new TRPCError({ code: "NOT_FOUND", message: "書本不存在" });
+
+    // 取得所有章節（依 onlySubChapters 決定範圍）
+    const allChapters = await db2
+      .select()
+      .from(smartBookChapters)
+      .where(eq(smartBookChapters.bookId, input.bookId))
+      .orderBy(smartBookChapters.sortOrder);
+
+    const targetChapters = input.onlySubChapters
+      ? allChapters.filter(c => c.parentChapterId !== null)
+      : allChapters;
+
+    if (targetChapters.length === 0) return { total: 0, success: 0, skipped: 0, failed: 0 };
+
+    const qCount = input.questionCount ?? 5;
+    let success = 0, skipped = 0, failed = 0;
+
+    for (const chapter of targetChapters) {
+      try {
+        // 檢查是否已有 Q&A
+        if (!input.force) {
+          const existing = await db2
+            .select({ id: smartBookChapterQA.id })
+            .from(smartBookChapterQA)
+            .where(and(
+              eq(smartBookChapterQA.bookId, input.bookId),
+              eq(smartBookChapterQA.chapterId, chapter.id),
+            ))
+            .limit(1);
+          if (existing.length > 0) { skipped++; continue; }
+        } else {
+          await db2.delete(smartBookChapterQA).where(and(
+            eq(smartBookChapterQA.bookId, input.bookId),
+            eq(smartBookChapterQA.chapterId, chapter.id),
+          ));
+        }
+
+        // 提取章節文字
+        let chapterText = "";
+        if (book.extractedText && book.pageIndex) {
+          const pageIndex = book.pageIndex as Array<{ page: number; startChar: number; endChar: number }>;
+          const relevantPages = pageIndex.filter(p => p.page >= chapter.startPage && p.page <= chapter.endPage);
+          chapterText = relevantPages.map(p => book.extractedText!.slice(p.startChar, p.endChar)).join("\n");
+          if (chapterText.length > 8000) chapterText = chapterText.slice(0, 8000);
+        }
+
+        if (!chapterText) { skipped++; continue; }
+
+        const prompt = `你是《${book.title}》的 AI 家教老師。請根據以下章節內容，生成 ${qCount} 個學生最常問的問題與清楚詳細的答案。
+
+章節：${chapter.title}（第 ${chapter.startPage}-${chapter.endPage} 頁）
+
+【章節內容】
+${chapterText}
+
+請以 JSON 格式回覆，格式如下：
+{
+  "qa": [
+    { "question": "問题1", "answer": "詳細答案（包含書本頁碼引用）" },
+    ...
+  ]
+}
+
+要求：1.問題要是學生真正會困惑的核心概念 2.答案要清楚完整口語化 3.答案中引用對應書本頁碼 4.每個答案至少 3-5 句`;
+
+        const response = await invokeLLM({
+          messages: [
+            { role: "system", content: "你是一位專業的法律教育 AI，擅長生成清楚易懂的學習 Q&A。" },
+            { role: "user", content: prompt },
+          ],
+          response_format: {
+            type: "json_schema",
+            json_schema: {
+              name: "chapter_qa",
+              strict: true,
+              schema: {
+                type: "object",
+                properties: {
+                  qa: {
+                    type: "array",
+                    items: {
+                      type: "object",
+                      properties: {
+                        question: { type: "string" },
+                        answer: { type: "string" },
+                      },
+                      required: ["question", "answer"],
+                      additionalProperties: false,
+                    },
+                  },
+                },
+                required: ["qa"],
+                additionalProperties: false,
+              },
+            },
+          },
+        });
+
+        const content = response?.choices?.[0]?.message?.content;
+        if (!content) { failed++; continue; }
+
+        let qaData: { qa: Array<{ question: string; answer: string }> };
+        try {
+          qaData = typeof content === "string" ? JSON.parse(content) : content;
+        } catch { failed++; continue; }
+
+        if (!qaData.qa || qaData.qa.length === 0) { failed++; continue; }
+
+        await db2.insert(smartBookChapterQA).values(
+          qaData.qa.map((item, idx) => ({
+            bookId: input.bookId,
+            chapterId: chapter.id,
+            question: item.question,
+            answer: item.answer,
+            sortOrder: idx,
+          }))
+        );
+        success++;
+      } catch (e) {
+        console.error(`[batchGenerateQA] chapter ${chapter.id} failed:`, e);
+        failed++;
+      }
+    }
+
+    return { total: targetChapters.length, success, skipped, failed };
   }),
 });
 
