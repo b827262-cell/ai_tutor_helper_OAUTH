@@ -77,17 +77,149 @@ async function getPdfPageCount(pdfPath: string): Promise<number> {
   }
 }
 
-/** AI 自動偵測章節結構 */
+/**
+ * 自動偵測 PDF 印刷頁碼，推算 pageOffset（封面頁數）
+ * 原理：掃描前 20 頁底部，找到印刷頁碼為 "1" 的那一頁，pageOffset = PDF頁碼 - 1
+ * 如果找不到，回傳 0（假設第1頁就是書本第1頁）
+ */
+async function autoDetectPageOffset(pdfPath: string): Promise<number> {
+  try {
+    const script = `
+import fitz, re, sys, json
+doc = fitz.open(sys.argv[1])
+results = []
+for i in range(min(20, doc.page_count)):
+    page = doc[i]
+    rect = page.rect
+    # 取頁面底部 20% 的文字
+    bottom_rect = fitz.Rect(rect.x0, rect.y1 * 0.80, rect.x1, rect.y1)
+    bottom_text = page.get_text('text', clip=bottom_rect).strip()
+    # 尋找純數字頁碼（在底部文字中出現的 1-4 位數字）
+    nums = re.findall(r'(?:^|\n)\s*(\d{1,4})\s*(?:\n|$)', bottom_text)
+    results.append({'pdf_page': i+1, 'numbers': nums, 'bottom': bottom_text[:50]})
+print(json.dumps(results))
+`;
+    const tmpScript = path.join(os.tmpdir(), `detect_offset_${Date.now()}.py`);
+    fs.writeFileSync(tmpScript, script);
+    const { stdout } = await execAsync(`python3 "${tmpScript}" "${pdfPath}"`, { maxBuffer: 2 * 1024 * 1024 });
+    fs.unlinkSync(tmpScript);
+    const results: Array<{ pdf_page: number; numbers: string[]; bottom: string }> = JSON.parse(stdout.trim());
+
+    // 找到印刷頁碼為 "1" 的第一個 PDF 頁
+    for (const r of results) {
+      if (r.numbers.includes("1")) {
+        const offset = r.pdf_page - 1; // pageOffset = PDF頁 - 1
+        return offset;
+      }
+    }
+    return 0; // 找不到就預設 0
+  } catch {
+    return 0;
+  }
+}
+
+/** 從 PDF 提取書籤目錄（TOC），使用 PyMuPDF */
+async function extractPdfToc(pdfPath: string): Promise<Array<{ level: number; title: string; page: number }>> {
+  try {
+    const script = `
+import fitz, json, sys
+doc = fitz.open(sys.argv[1])
+toc = doc.get_toc()
+print(json.dumps([{"level": t[0], "title": t[1], "page": t[2]} for t in toc]))
+`;
+    const tmpScript = path.join(os.tmpdir(), `extract_toc_${Date.now()}.py`);
+    fs.writeFileSync(tmpScript, script);
+    const { stdout } = await execAsync(`python3 "${tmpScript}" "${pdfPath}"`, { maxBuffer: 5 * 1024 * 1024 });
+    fs.unlinkSync(tmpScript);
+    return JSON.parse(stdout.trim());
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * 當書籤全部為同一層級（Level 1）時，依標題文字自動重新分配層級：
+ * - 「第X章」/ 「Chapter X」/ 「CHAPTER X」→ Level 1（頂層章）
+ * - 「第X節」/ 「Section X」→ Level 2（子節）
+ * - 其他前言/附錄/索引等 → Level 1（視為頂層）
+ */
+function normalizeBookmarkLevels(
+  toc: Array<{ level: number; title: string; page: number }>
+): Array<{ level: number; title: string; page: number }> {
+  if (toc.length === 0) return toc;
+
+  // 檢查是否全部都是同一層級
+  const levels = new Set(toc.map(t => t.level));
+  if (levels.size > 1) return toc; // 已有多層級，不需調整
+
+  // 全部同層級：依標題文字判斷
+  const chapterPattern = /^(第[一二三四五六七八九十百\d]+章|Chapter\s*\d+|CHAPTER\s*\d+)/i;
+  const sectionPattern = /^(第[一二三四五六七八九十百\d]+節|Section\s*\d+|SECTION\s*\d+)/i;
+
+  return toc.map(item => {
+    if (chapterPattern.test(item.title.trim())) {
+      return { ...item, level: 1 };
+    } else if (sectionPattern.test(item.title.trim())) {
+      return { ...item, level: 2 };
+    } else {
+      // 前言、附錄、總序、索引等視為頂層
+      return { ...item, level: 1 };
+    }
+  });
+}
+
+/** AI 自動偵測章節結構（優先使用 PDF 書籤，fallback 到 AI 文字分析） */
 async function detectChapters(
   extractedText: string,
   totalPages: number,
-  pageIndex?: Array<{ page: number; startChar: number; endChar: number; text: string }>
+  pageIndex?: Array<{ page: number; startChar: number; endChar: number; text: string }>,
+  pdfPath?: string,
+  pageOffset: number = 0
 ): Promise<Array<{
   chapterNumber: number;
   title: string;
   startPage: number;
   endPage: number;
 }>> {
+
+  // === 優先路徑：使用 PDF 書籤（TOC）===
+  if (pdfPath) {
+    try {
+      const rawToc = await extractPdfToc(pdfPath);
+      if (rawToc.length > 0) {
+        const toc = normalizeBookmarkLevels(rawToc);
+
+        // 只保留「第X章」標題的頂層項目（過濾前言/附錄/總序等）
+        const chapterPattern = /^(第[一二三四五六七八九十百\d]+章|Chapter\s*\d+|CHAPTER\s*\d+)/i;
+        const topLevel = toc.filter(t => t.level === 1 && chapterPattern.test(t.title.trim()));
+
+        // 如果沒有符合「章」的項目，就取所有 Level 1（包括前言附錄）
+        const items = topLevel.length > 0 ? topLevel : toc.filter(t => t.level === 1);
+
+        if (items.length > 0) {
+          // 書籤頁碼是 PDF 原始頁碼，轉換為書本印刷頁碼（減去 pageOffset）
+          const chapters = items.map((item, idx) => {
+            const next = items[idx + 1];
+            const bookStartPage = Math.max(1, item.page - pageOffset);
+            const bookEndPage = next ? Math.max(bookStartPage, next.page - pageOffset - 1) : totalPages;
+            return {
+              chapterNumber: idx + 1,
+              title: item.title,
+              startPage: bookStartPage,
+              endPage: bookEndPage,
+            };
+          });
+
+          return chapters;
+        }
+        // 書籤有資料但無頂層項目，繼續 fallback
+      }
+    } catch {
+      // 書籤提取失敗，fallback 到 AI
+    }
+  }
+
+  // === Fallback：AI 文字分析 ===
   // 取前 15000 字（涵蓋更多目錄內容）
   const tocText = extractedText.slice(0, 15000);
 
@@ -111,9 +243,9 @@ async function detectChapters(
 3. 如果沒有目錄，根據頁碼索引和章節標題在文字中出現的位置估算頁碼
 4. 回傳格式：{"chapters": [{"chapterNumber": 1, "title": "章節標題", "startPage": 10, "endPage": 50}]}
 5. endPage 為下一章 startPage - 1，最後一章的 endPage 為 ${totalPages - 1}（書本印刷頁碼）
-8. 頁碼索引中的頁碼已是書本印刷頁碼，請直接使用，不需要加減
-6. 只回傳 JSON，不要其他文字
-7. 請識別所有章節，包括後半段的章節`,
+6. 頁碼索引中的頁碼已是書本印刷頁碼，請直接使用，不需要加減
+7. 只回傳 JSON，不要其他文字
+8. 請識別所有章節，包括後半段的章節`,
       },
       {
         role: "user",
@@ -286,7 +418,16 @@ async function processBookAsync(bookId: number, pdfPath: string) {
 
     // 取得書本的 pageOffset（封面頁數）
     const [bookInfo] = await db2.select({ pageOffset: smartBooks.pageOffset }).from(smartBooks).where(eq(smartBooks.id, bookId));
-    const pageOffset = bookInfo?.pageOffset ?? 0;
+    let pageOffset = bookInfo?.pageOffset ?? 0;
+
+    // 如果 pageOffset 為 0（未手動設定），自動偵測 PDF 印刷頁碼
+    await db2.update(smartBooks).set({ processingStep: "正在偵測印刷頁碼..."
+    }).where(eq(smartBooks.id, bookId));
+    const detectedOffset = await autoDetectPageOffset(pdfPath);
+    if (detectedOffset !== pageOffset) {
+      pageOffset = detectedOffset;
+      await db2.update(smartBooks).set({ pageOffset }).where(eq(smartBooks.id, bookId));
+    }
 
     const totalPages = await getPdfPageCount(pdfPath);
     if (totalPages === 0) throw new Error("無法取得 PDF 頁數");
@@ -305,8 +446,8 @@ async function processBookAsync(bookId: number, pdfPath: string) {
       processingStep: "正在 AI 偵測章節結構...",
     }).where(eq(smartBooks.id, bookId));
 
-    // AI 偵測章節（傳入 pageIndex 輔助 AI 更準確判斷章節位置）
-    const chapters = await detectChapters(fullText, totalPages, pageIndex);
+    // 偵測章節（優先使用 PDF 書籤，fallback 到 AI）
+    const chapters = await detectChapters(fullText, totalPages, pageIndex, pdfPath, pageOffset);
 
     if (chapters.length > 0) {
       // 儲存章節
