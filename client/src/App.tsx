@@ -108,6 +108,7 @@ import AdminAiQuestionBank from "./pages/AdminAiQuestionBank";
 import AiQuestionPractice from "./pages/AiQuestionPractice";
 import SourceQuestionEditor from "./pages/SourceQuestionEditor";
 import AdminSmartBooks from "./pages/AdminSmartBooks";
+import AdminSmartBookVerifications from "./pages/AdminSmartBookVerifications";
 import SmartBooks from "./pages/SmartBooks";
 
 
@@ -212,6 +213,7 @@ function Router() {
       <Route path="/admin/ai-question-bank" component={AdminAiQuestionBank} />
       <Route path="/ai-question-practice" component={AiQuestionPractice} />
       <Route path="/admin/smart-books" component={AdminSmartBooks} />
+      <Route path="/admin/smart-book-verifications" component={AdminSmartBookVerifications} />
       <Route path="/smart-books" component={SmartBooks} />
       <Route path="/admin/conversation-logs" component={AdminConversationLogs} />
       <Route path="/admin/banned-users" component={BannedUsers} />

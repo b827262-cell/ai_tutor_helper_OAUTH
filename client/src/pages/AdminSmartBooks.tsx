@@ -70,10 +70,39 @@ function PdfViewer({
   totalPages: number;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
   const [pdfDoc, setPdfDoc] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [scale, setScale] = useState(1.2);
   const renderTaskRef = useRef<any>(null);
+
+  const goTo = (page: number) => {
+    const p = Math.max(1, Math.min(totalPages, page));
+    onPageChange(p);
+  };
+
+  // 鍵盤控制：左右鍵翻頁、+/-鍵縮放
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      // 避免在輸入框中觸發
+      if ((e.target as HTMLElement).tagName === 'INPUT' || (e.target as HTMLElement).tagName === 'TEXTAREA') return;
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        goTo(currentPage - 1);
+      } else if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+        e.preventDefault();
+        goTo(currentPage + 1);
+      } else if (e.key === '+' || e.key === '=') {
+        e.preventDefault();
+        setScale(s => Math.min(3, parseFloat((s + 0.2).toFixed(1))));
+      } else if (e.key === '-') {
+        e.preventDefault();
+        setScale(s => Math.max(0.5, parseFloat((s - 0.2).toFixed(1))));
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [currentPage, totalPages]);
 
   useEffect(() => {
     let cancelled = false;
@@ -121,11 +150,6 @@ function PdfViewer({
     renderPage();
     return () => { cancelled = true; };
   }, [pdfDoc, currentPage, scale]);
-
-  const goTo = (page: number) => {
-    const p = Math.max(1, Math.min(totalPages, page));
-    onPageChange(p);
-  };
 
   return (
     <div className="flex flex-col h-full bg-gray-100">

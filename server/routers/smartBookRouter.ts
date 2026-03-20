@@ -8,10 +8,11 @@ import {
   smartBookVerifications,
   smartBookConversations,
   smartBookProgress,
+  users,
   type SmartBook,
   type SmartBookChapter,
 } from "../../drizzle/schema";
-import { eq, and, desc, asc, sql, inArray } from "drizzle-orm";
+import { eq, and, desc, asc, sql, inArray, count } from "drizzle-orm";
 import { storagePut } from "../storage";
 import { invokeLLM } from "../_core/llm-providers";
 import { exec } from "child_process";
@@ -70,14 +71,27 @@ async function getPdfPageCount(pdfPath: string): Promise<number> {
 }
 
 /** AI 自動偵測章節結構 */
-async function detectChapters(extractedText: string, totalPages: number): Promise<Array<{
+async function detectChapters(
+  extractedText: string,
+  totalPages: number,
+  pageIndex?: Array<{ page: number; startChar: number; endChar: number; text: string }>
+): Promise<Array<{
   chapterNumber: number;
   title: string;
   startPage: number;
   endPage: number;
 }>> {
-  // 取前 5000 字（通常包含目錄）
-  const tocText = extractedText.slice(0, 8000);
+  // 取前 15000 字（涵蓋更多目錄內容）
+  const tocText = extractedText.slice(0, 15000);
+
+  // 如果有頁碼索引，生成简結輔助 AI 判斷章節位置
+  let pageHints = "";
+  if (pageIndex && pageIndex.length > 0) {
+    // 取每頁前 100 字作為提示，最多 100 頁
+    const samplePages = pageIndex.slice(0, Math.min(100, pageIndex.length));
+    pageHints = "\n\n頁碼索引（每頁前100字）：\n" +
+      samplePages.map(p => `第${p.page}頁: ${p.text.slice(0, 100).replace(/\n/g, ' ')}`).join("\n");
+  }
 
   const response = await invokeLLM({
     messages: [
@@ -87,14 +101,15 @@ async function detectChapters(extractedText: string, totalPages: number): Promis
 規則：
 1. 識別「第X章」、「Chapter X」、「第X節」等章節標題
 2. 根據目錄頁（如果有）確定每章的起始頁碼
-3. 如果沒有目錄，根據章節標題在文字中出現的位置估算頁碼
+3. 如果沒有目錄，根據頁碼索引和章節標題在文字中出現的位置估算頁碼
 4. 回傳格式：{"chapters": [{"chapterNumber": 1, "title": "章節標題", "startPage": 10, "endPage": 50}]}
 5. endPage 為下一章 startPage - 1，最後一章的 endPage 為 ${totalPages}
-6. 只回傳 JSON，不要其他文字`,
+6. 只回傳 JSON，不要其他文字
+7. 請識別所有章節，包括後半段的章節`,
       },
       {
         role: "user",
-        content: `書本文字（前8000字，通常包含目錄）：\n\n${tocText}`,
+        content: `書本文字（前15000字，通常包含目錄）：\n\n${tocText}${pageHints}`,
       },
     ],
     response_format: {
@@ -250,8 +265,8 @@ async function processBookAsync(bookId: number, pdfPath: string) {
       processingStep: "正在 AI 偵測章節結構...",
     }).where(eq(smartBooks.id, bookId));
 
-    // AI 偵測章節
-    const chapters = await detectChapters(fullText, totalPages);
+    // AI 偵測章節（傳入 pageIndex 輔助 AI 更準確判斷章節位置）
+    const chapters = await detectChapters(fullText, totalPages, pageIndex);
 
     if (chapters.length > 0) {
       // 儲存章節
@@ -483,6 +498,53 @@ export const smartBookAdminRouter = router({
     return { success: true };
   }),
 
+  /** 查詢學生驗證記錄 */
+  getVerificationRecords: adminProcedure.input(z.object({
+    bookId: z.number().optional(),
+    status: z.enum(['pending', 'passed', 'failed', 'all']).default('all'),
+    page: z.number().default(1),
+    pageSize: z.number().default(20),
+  })).query(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+
+    const conditions: any[] = [];
+    if (input.bookId) conditions.push(eq(smartBookVerifications.bookId, input.bookId));
+    if (input.status !== 'all') conditions.push(eq(smartBookVerifications.status, input.status as any));
+
+    const offset = (input.page - 1) * input.pageSize;
+
+    const records = await db2
+      .select({
+        id: smartBookVerifications.id,
+        bookId: smartBookVerifications.bookId,
+        userId: smartBookVerifications.userId,
+        status: smartBookVerifications.status,
+        attemptCount: smartBookVerifications.attemptCount,
+        passedAt: smartBookVerifications.passedAt,
+        expiredAt: smartBookVerifications.expiredAt,
+        createdAt: smartBookVerifications.createdAt,
+        bookTitle: smartBooks.title,
+        userName: users.name,
+        userNickname: users.nickname,
+        userEmail: users.email,
+      })
+      .from(smartBookVerifications)
+      .leftJoin(smartBooks, eq(smartBookVerifications.bookId, smartBooks.id))
+      .leftJoin(users, eq(smartBookVerifications.userId, users.id))
+      .where(conditions.length > 0 ? and(...conditions) : undefined)
+      .orderBy(desc(smartBookVerifications.createdAt))
+      .limit(input.pageSize)
+      .offset(offset);
+
+    const [{ total }] = await db2
+      .select({ total: count() })
+      .from(smartBookVerifications)
+      .where(conditions.length > 0 ? and(...conditions) : undefined);
+
+    return { records, total, page: input.page, pageSize: input.pageSize };
+  }),
+
   /** 取得書本的某頁文字（用於管理員預覽） */
   getPageText: adminProcedure.input(z.object({
     bookId: z.number(),
@@ -711,14 +773,23 @@ export const smartBookStudentRouter = router({
       .set({ attemptCount: (verification.attemptCount || 0) + 1 })
       .where(eq(smartBookVerifications.id, input.verificationId));
 
-    // 比對答案（模糊比對：去除標點、空格，允許繁簡差異）
-    const normalize = (s: string) => s.replace(/[，。、！？\s]/g, "").toLowerCase();
+    // 比對答案（嚴格比對：去除標點、空格，允許繁簡差異）
+    const normalize = (s: string) => s.replace(/[，。、！？\s,\.!?\-—]/g, "").toLowerCase();
     const userAnswer = normalize(input.answer);
     const correctAnswer = normalize(verification.correctAnswer || "");
 
+    // 安全性規則：使用者答案至少需要 2 個字才進行比對，避免輸入單字就通過
+    const MIN_ANSWER_LENGTH = 2;
+    if (userAnswer.length < MIN_ANSWER_LENGTH) {
+      return { success: true, passed: false, hint: `答案太短，請輸入更完整的答案（嘗試次數：${(verification.attemptCount || 0) + 1}）` };
+    }
+
+    // 比對邏輯：
+    // 1. 完全相符
+    // 2. 使用者答案包含正確答案（允許學生輸入包含答案的完整句子）
+    // 注意：移除了 correctAnswer.includes(userAnswer) 的規則，避免輸入單字就通過
     const passed = userAnswer === correctAnswer ||
-      correctAnswer.includes(userAnswer) ||
-      userAnswer.includes(correctAnswer);
+      (correctAnswer.length >= MIN_ANSWER_LENGTH && userAnswer.includes(correctAnswer));
 
     if (passed) {
       // 計算過期時間
