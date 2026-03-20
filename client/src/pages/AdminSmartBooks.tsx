@@ -64,14 +64,14 @@ function PdfViewer({
   onPageChange,
   totalPages,
   pageOffset = 0,
-  onSetPageOffset,
+  onAdjustPages,
 }: {
   pdfUrl: string;
   currentPage: number;
   onPageChange: (page: number) => void;
   totalPages: number;
   pageOffset?: number;
-  onSetPageOffset?: (offset: number) => void;
+  onAdjustPages?: (delta: number) => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -185,22 +185,27 @@ function PdfViewer({
         <Button variant="ghost" size="icon" onClick={() => goTo(currentPage + 1)} disabled={currentPage >= totalPages}>
           <ChevronRight className="w-4 h-4" />
         </Button>
-        {onSetPageOffset && (
-          <Button
-            variant="outline"
-            size="sm"
-            className="h-7 text-xs px-2 ml-1 border-orange-300 text-orange-600 hover:bg-orange-50"
-            onClick={() => {
-              const newOffset = currentPage - 1;
-              onSetPageOffset(newOffset);
-            }}
-            title={`設定 PDF 第 ${currentPage} 頁為書本第 1 頁（偵移 = ${currentPage - 1}）`}
-          >
-            以此頁為第 1 頁
-          </Button>
-        )}
-        {pageOffset > 0 && (
-          <span className="text-xs text-gray-400 ml-1">(PDF 第{currentPage}頁)</span>
+        {onAdjustPages && (
+          <div className="flex items-center gap-1 ml-1">
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-7 text-xs px-2 border-orange-300 text-orange-600 hover:bg-orange-50"
+              onClick={() => onAdjustPages(+1)}
+              title="所有章節頁碼 +1（往後移一頁）"
+            >
+              章節 +1
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-7 text-xs px-2 border-blue-300 text-blue-600 hover:bg-blue-50"
+              onClick={() => onAdjustPages(-1)}
+              title="所有章節頁碼 -1（往前移一頁）"
+            >
+              章節 -1
+            </Button>
+          </div>
         )}
         <div className="ml-auto flex items-center gap-1">
           <Button variant="ghost" size="sm" className="w-8 h-8 p-0 text-lg font-bold" onClick={() => setScale(s => Math.max(0.5, parseFloat((s - 0.2).toFixed(1))))}>-</Button>
@@ -905,24 +910,18 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
       setTimeout(() => refetch(), 5000);
     },
   });
-  const updateBook = trpc.smartBookAdmin.update.useMutation({
-    onSuccess: (_data, variables) => {
-      // 立刻更新 localPageOffset，不等 refetch
-      if (variables.pageOffset !== undefined) {
-        setLocalPageOffset(variables.pageOffset);
-      }
-      toast.success("頁碼偵移已儲存");
+  const adjustChapterPages = trpc.smartBookAdmin.adjustChapterPages.useMutation({
+    onSuccess: (result) => {
+      toast.success(`章節頁碼已調整（${result.affected} 個章節）`);
       refetch();
     },
-    onError: () => toast.error("儲存失敗"),
+    onError: () => toast.error("調整失敗"),
   });
 
   const [currentPage, setCurrentPage] = useState(1);
-  const [localPageOffset, setLocalPageOffset] = useState<number | null>(null);
 
   const book = data?.book;
-  // 優先使用 localPageOffset（即時更新），否則使用 book.pageOffset
-  const effectivePageOffset = localPageOffset !== null ? localPageOffset : (book?.pageOffset || 0);
+  const effectivePageOffset = book?.pageOffset || 0;
 
   if (isLoading) {
     return (
@@ -981,7 +980,7 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
             onPageChange={setCurrentPage}
             totalPages={book.totalPages}
             pageOffset={effectivePageOffset}
-            onSetPageOffset={(offset) => updateBook.mutate({ id: bookId, pageOffset: offset })}
+            onAdjustPages={(delta) => adjustChapterPages.mutate({ bookId, delta })}
           />
         </div>
 
