@@ -1067,7 +1067,7 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
   if (!book) return null;
 
   return (
-    <div className="flex flex-col h-screen">
+    <div className="flex flex-col fixed inset-0 z-50 bg-white">
       {/* 頂部標題列 */}
       <div className="flex items-center gap-3 p-3 bg-white border-b">
         <Button variant="ghost" size="sm" onClick={onBack}>

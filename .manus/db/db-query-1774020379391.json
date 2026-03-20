@@ -1,0 +1,16 @@
+{
+  "query": "SHOW TABLES LIKE '%chapter%';",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SHOW TABLES LIKE '%chapter%';",
+  "rows": [
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%chapter%)": "smart_book_chapter_qa"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%chapter%)": "smart_book_chapters"
+    }
+  ],
+  "messages": [],
+  "stdout": "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (%chapter%)\nsmart_book_chapter_qa\nsmart_book_chapters\n",
+  "stderr": "",
+  "execution_time_ms": 1561
+}
