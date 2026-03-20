@@ -1043,9 +1043,9 @@ export default function AdminSmartBooks() {
           {books?.map(book => (
             <div key={book.id} className="bg-white border rounded-xl overflow-hidden shadow-sm hover:shadow-md transition-shadow">
               {/* 封面 */}
-              <div className="h-40 bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center relative">
+              <div className="bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center relative" style={{ minHeight: '160px' }}>
                 {book.coverImageUrl ? (
-                  <img src={book.coverImageUrl} alt={book.title} className="h-full w-full object-cover" />
+                  <img src={book.coverImageUrl} alt={book.title} className="w-full object-contain" style={{ maxHeight: '240px' }} />
                 ) : (
                   <BookOpen className="w-16 h-16 text-blue-300" />
                 )}
