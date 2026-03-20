@@ -107,6 +107,8 @@ import { CreditRulesWelcomeModal } from "./components/CreditRulesWelcomeModal";
 import AdminAiQuestionBank from "./pages/AdminAiQuestionBank";
 import AiQuestionPractice from "./pages/AiQuestionPractice";
 import SourceQuestionEditor from "./pages/SourceQuestionEditor";
+import AdminSmartBooks from "./pages/AdminSmartBooks";
+import SmartBooks from "./pages/SmartBooks";
 
 
 function Router() {
@@ -209,6 +211,8 @@ function Router() {
       <Route path="/admin/auditory-hall" component={AdminAuditoryHall} />
       <Route path="/admin/ai-question-bank" component={AdminAiQuestionBank} />
       <Route path="/ai-question-practice" component={AiQuestionPractice} />
+      <Route path="/admin/smart-books" component={AdminSmartBooks} />
+      <Route path="/smart-books" component={SmartBooks} />
       <Route path="/admin/conversation-logs" component={AdminConversationLogs} />
       <Route path="/admin/banned-users" component={BannedUsers} />
       <Route path={"/404"} component={NotFound} />

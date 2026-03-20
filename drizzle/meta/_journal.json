@@ -351,6 +351,13 @@
       "when": 1773922391439,
       "tag": "0049_sloppy_groot",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "5",
+      "when": 1773983137925,
+      "tag": "0050_violet_thor",
+      "breakpoints": true
     }
   ]
 }

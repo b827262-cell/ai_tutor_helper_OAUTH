@@ -2322,3 +2322,117 @@ export const goldensunSyncJobs = mysqlTable("goldensun_sync_jobs", {
 ]);
 export type GoldensunSyncJob = typeof goldensunSyncJobs.$inferSelect;
 export type InsertGoldensunSyncJob = typeof goldensunSyncJobs.$inferInsert;
+
+// ===== 智能書本（Smart Book）=====
+
+// 書本主表
+export const smartBooks = mysqlTable("smart_books", {
+  id: int("id").autoincrement().primaryKey(),
+  title: varchar("title", { length: 300 }).notNull(),
+  author: varchar("author", { length: 200 }),
+  description: text("description"),
+  coverImageUrl: varchar("cover_image_url", { length: 1000 }),
+  pdfUrl: varchar("pdf_url", { length: 1000 }).notNull(),
+  pdfKey: varchar("pdf_key", { length: 500 }).notNull(),
+  totalPages: int("total_pages").default(0).notNull(),
+  isPublic: tinyint("is_public").default(0).notNull(),
+  requireVerification: tinyint("require_verification").default(1).notNull(),
+  verificationMode: mysqlEnum("verification_mode", ['ai_quiz', 'purchase_link', 'both']).default('both').notNull(),
+  purchaseUrl: varchar("purchase_url", { length: 1000 }),
+  verificationValidDays: int("verification_valid_days").default(30).notNull(),
+  processingStatus: mysqlEnum("processing_status", ['pending', 'processing', 'ready', 'failed']).default('pending').notNull(),
+  processingStep: varchar("processing_step", { length: 500 }),
+  extractedText: longtext("extracted_text"),
+  pageIndex: json("page_index"),
+  createdBy: int("created_by"),
+  createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at", { mode: 'string' }).defaultNow().onUpdateNow().notNull(),
+},
+(table) => [
+  index("sb_isPublic_idx").on(table.isPublic),
+  index("sb_processingStatus_idx").on(table.processingStatus),
+  index("sb_createdBy_idx").on(table.createdBy),
+]);
+export type SmartBook = typeof smartBooks.$inferSelect;
+export type InsertSmartBook = typeof smartBooks.$inferInsert;
+
+// 書本章節表
+export const smartBookChapters = mysqlTable("smart_book_chapters", {
+  id: int("id").autoincrement().primaryKey(),
+  bookId: int("book_id").notNull(),
+  chapterNumber: int("chapter_number").notNull(),
+  title: varchar("title", { length: 500 }).notNull(),
+  startPage: int("start_page").notNull(),
+  endPage: int("end_page").notNull(),
+  summary: text("summary"),
+  guideQuestions: json("guide_questions"),
+  sortOrder: int("sort_order").default(0).notNull(),
+  createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at", { mode: 'string' }).defaultNow().onUpdateNow().notNull(),
+},
+(table) => [
+  index("sbc_bookId_idx").on(table.bookId),
+  index("sbc_bookId_chapterNumber_idx").on(table.bookId, table.chapterNumber),
+]);
+export type SmartBookChapter = typeof smartBookChapters.$inferSelect;
+export type InsertSmartBookChapter = typeof smartBookChapters.$inferInsert;
+
+// 購書驗證記錄表
+export const smartBookVerifications = mysqlTable("smart_book_verifications", {
+  id: int("id").autoincrement().primaryKey(),
+  bookId: int("book_id").notNull(),
+  userId: int("user_id").notNull(),
+  status: mysqlEnum("status", ['pending', 'passed', 'failed']).default('pending').notNull(),
+  questionAsked: text("question_asked"),
+  correctAnswer: text("correct_answer"),
+  pageReferenced: int("page_referenced"),
+  attemptCount: int("attempt_count").default(0).notNull(),
+  passedAt: timestamp("passed_at", { mode: 'string' }),
+  expiredAt: timestamp("expired_at", { mode: 'string' }),
+  createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at", { mode: 'string' }).defaultNow().onUpdateNow().notNull(),
+},
+(table) => [
+  index("sbv_bookId_userId_idx").on(table.bookId, table.userId),
+  index("sbv_userId_idx").on(table.userId),
+  index("sbv_status_idx").on(table.status),
+]);
+export type SmartBookVerification = typeof smartBookVerifications.$inferSelect;
+export type InsertSmartBookVerification = typeof smartBookVerifications.$inferInsert;
+
+// 書本學習對話記錄表
+export const smartBookConversations = mysqlTable("smart_book_conversations", {
+  id: int("id").autoincrement().primaryKey(),
+  bookId: int("book_id").notNull(),
+  chapterId: int("chapter_id"),
+  userId: int("user_id").notNull(),
+  role: mysqlEnum("role", ['user', 'assistant']).notNull(),
+  content: text("content").notNull(),
+  pageReference: int("page_reference"),
+  createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+},
+(table) => [
+  index("sbconv_bookId_userId_idx").on(table.bookId, table.userId),
+  index("sbconv_chapterId_idx").on(table.chapterId),
+  index("sbconv_userId_idx").on(table.userId),
+]);
+export type SmartBookConversation = typeof smartBookConversations.$inferSelect;
+export type InsertSmartBookConversation = typeof smartBookConversations.$inferInsert;
+
+// 書本學習進度表
+export const smartBookProgress = mysqlTable("smart_book_progress", {
+  id: int("id").autoincrement().primaryKey(),
+  bookId: int("book_id").notNull(),
+  userId: int("user_id").notNull(),
+  chapterId: int("chapter_id").notNull(),
+  progressPercent: int("progress_percent").default(0).notNull(),
+  lastPage: int("last_page"),
+  completedAt: timestamp("completed_at", { mode: 'string' }),
+  updatedAt: timestamp("updated_at", { mode: 'string' }).defaultNow().onUpdateNow().notNull(),
+},
+(table) => [
+  index("sbp_bookId_userId_idx").on(table.bookId, table.userId),
+  index("sbp_userId_idx").on(table.userId),
+]);
+export type SmartBookProgress = typeof smartBookProgress.$inferSelect;
+export type InsertSmartBookProgress = typeof smartBookProgress.$inferInsert;

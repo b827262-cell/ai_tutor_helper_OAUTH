@@ -1,0 +1,1004 @@
+import { useState, useRef, useEffect, useCallback } from "react";
+import { trpc } from "@/lib/trpc";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Badge } from "@/components/ui/badge";
+import { Switch } from "@/components/ui/switch";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+} from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { toast } from "sonner";
+import {
+  BookOpen,
+  Upload,
+  Plus,
+  Trash2,
+  Edit2,
+  RefreshCw,
+  ChevronLeft,
+  ChevronRight,
+  Settings,
+  Eye,
+  Link,
+  CheckCircle,
+  XCircle,
+  Loader2,
+  FileText,
+  Lock,
+  Unlock,
+  GripVertical,
+} from "lucide-react";
+import * as pdfjsLib from "pdfjs-dist";
+
+// 設定 PDF.js worker
+pdfjsLib.GlobalWorkerOptions.workerSrc = `//cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version}/pdf.worker.min.js`;
+
+// ===== PDF 預覽元件 =====
+function PdfViewer({
+  pdfUrl,
+  currentPage,
+  onPageChange,
+  totalPages,
+}: {
+  pdfUrl: string;
+  currentPage: number;
+  onPageChange: (page: number) => void;
+  totalPages: number;
+}) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [pdfDoc, setPdfDoc] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+  const [scale, setScale] = useState(1.2);
+  const renderTaskRef = useRef<any>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    pdfjsLib.getDocument(pdfUrl).promise.then((doc: any) => {
+      if (!cancelled) {
+        setPdfDoc(doc);
+        setLoading(false);
+      }
+    }).catch(() => {
+      if (!cancelled) setLoading(false);
+    });
+    return () => { cancelled = true; };
+  }, [pdfUrl]);
+
+  useEffect(() => {
+    if (!pdfDoc || !canvasRef.current) return;
+    let cancelled = false;
+
+    const renderPage = async () => {
+      // 取消上一個渲染任務
+      if (renderTaskRef.current) {
+        renderTaskRef.current.cancel();
+        renderTaskRef.current = null;
+      }
+
+      const page = await pdfDoc.getPage(currentPage);
+      if (cancelled) return;
+
+      const viewport = page.getViewport({ scale });
+      const canvas = canvasRef.current!;
+      const context = canvas.getContext("2d")!;
+      canvas.height = viewport.height;
+      canvas.width = viewport.width;
+
+      const renderTask = page.render({ canvasContext: context, viewport });
+      renderTaskRef.current = renderTask;
+      try {
+        await renderTask.promise;
+      } catch (e: any) {
+        if (e?.name !== "RenderingCancelledException") console.error(e);
+      }
+    };
+
+    renderPage();
+    return () => { cancelled = true; };
+  }, [pdfDoc, currentPage, scale]);
+
+  const goTo = (page: number) => {
+    const p = Math.max(1, Math.min(totalPages, page));
+    onPageChange(p);
+  };
+
+  return (
+    <div className="flex flex-col h-full bg-gray-100">
+      {/* 工具列 */}
+      <div className="flex items-center gap-2 p-2 bg-white border-b text-sm">
+        <Button variant="ghost" size="icon" onClick={() => goTo(currentPage - 1)} disabled={currentPage <= 1}>
+          <ChevronLeft className="w-4 h-4" />
+        </Button>
+        <div className="flex items-center gap-1">
+          <Input
+            type="number"
+            value={currentPage}
+            onChange={e => goTo(parseInt(e.target.value) || 1)}
+            className="w-16 h-7 text-center text-sm"
+            min={1}
+            max={totalPages}
+          />
+          <span className="text-gray-500">/ {totalPages}</span>
+        </div>
+        <Button variant="ghost" size="icon" onClick={() => goTo(currentPage + 1)} disabled={currentPage >= totalPages}>
+          <ChevronRight className="w-4 h-4" />
+        </Button>
+        <div className="ml-auto flex items-center gap-1">
+          <Button variant="ghost" size="sm" onClick={() => setScale(s => Math.max(0.5, s - 0.2))}>-</Button>
+          <span className="text-xs text-gray-500">{Math.round(scale * 100)}%</span>
+          <Button variant="ghost" size="sm" onClick={() => setScale(s => Math.min(3, s + 0.2))}>+</Button>
+        </div>
+      </div>
+
+      {/* PDF 畫布 */}
+      <div className="flex-1 overflow-auto flex justify-center p-4">
+        {loading ? (
+          <div className="flex items-center gap-2 text-gray-500 mt-20">
+            <Loader2 className="w-5 h-5 animate-spin" />
+            <span>載入 PDF 中...</span>
+          </div>
+        ) : (
+          <canvas ref={canvasRef} className="shadow-lg" />
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ===== 章節編輯面板 =====
+function ChapterEditor({
+  bookId,
+  totalPages,
+  currentPdfPage,
+  onJumpToPage,
+  onRefresh,
+}: {
+  bookId: number;
+  totalPages: number;
+  currentPdfPage: number;
+  onJumpToPage: (page: number) => void;
+  onRefresh: () => void;
+}) {
+  const utils = trpc.useUtils();
+  const { data, isLoading } = trpc.smartBookAdmin.getById.useQuery({ id: bookId });
+  const updateChapter = trpc.smartBookAdmin.updateChapter.useMutation({
+    onSuccess: () => { utils.smartBookAdmin.getById.invalidate({ id: bookId }); },
+  });
+  const addChapter = trpc.smartBookAdmin.addChapter.useMutation({
+    onSuccess: () => {
+      utils.smartBookAdmin.getById.invalidate({ id: bookId });
+      toast.success("章節已新增");
+    },
+  });
+  const deleteChapter = trpc.smartBookAdmin.deleteChapter.useMutation({
+    onSuccess: () => {
+      utils.smartBookAdmin.getById.invalidate({ id: bookId });
+      toast.success("章節已刪除");
+    },
+  });
+
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [editTitle, setEditTitle] = useState("");
+  const [editStart, setEditStart] = useState(1);
+  const [editEnd, setEditEnd] = useState(1);
+  const [showAddForm, setShowAddForm] = useState(false);
+  const [newTitle, setNewTitle] = useState("");
+  const [newStart, setNewStart] = useState(1);
+  const [newEnd, setNewEnd] = useState(10);
+  const [newChapterNum, setNewChapterNum] = useState(1);
+
+  const chapters = data?.chapters || [];
+
+  // 找出目前頁碼所在的章節
+  const currentChapter = chapters.find(
+    ch => currentPdfPage >= ch.startPage && currentPdfPage <= ch.endPage
+  );
+
+  const startEdit = (ch: any) => {
+    setEditingId(ch.id);
+    setEditTitle(ch.title);
+    setEditStart(ch.startPage);
+    setEditEnd(ch.endPage);
+  };
+
+  const saveEdit = () => {
+    if (!editingId) return;
+    updateChapter.mutate({
+      id: editingId,
+      title: editTitle,
+      startPage: editStart,
+      endPage: editEnd,
+    });
+    setEditingId(null);
+  };
+
+  const handleAdd = () => {
+    addChapter.mutate({
+      bookId,
+      chapterNumber: newChapterNum,
+      title: newTitle,
+      startPage: newStart,
+      endPage: newEnd,
+    });
+    setShowAddForm(false);
+    setNewTitle("");
+  };
+
+  return (
+    <div className="flex flex-col h-full">
+      {/* 目前頁碼提示 */}
+      <div className="p-3 bg-blue-50 border-b text-sm">
+        <div className="flex items-center justify-between">
+          <span className="text-blue-700 font-medium">
+            目前頁碼：第 {currentPdfPage} 頁
+          </span>
+          {currentChapter && (
+            <Badge variant="secondary" className="text-xs">
+              {currentChapter.title}
+            </Badge>
+          )}
+        </div>
+        {!currentChapter && (
+          <p className="text-orange-600 text-xs mt-1">⚠️ 此頁尚未分配到任何章節</p>
+        )}
+      </div>
+
+      {/* 章節列表 */}
+      <div className="flex-1 overflow-y-auto p-3 space-y-2">
+        {isLoading ? (
+          <div className="flex items-center gap-2 text-gray-400 text-sm p-4">
+            <Loader2 className="w-4 h-4 animate-spin" />載入中...
+          </div>
+        ) : chapters.length === 0 ? (
+          <div className="text-center text-gray-400 text-sm p-8">
+            <BookOpen className="w-8 h-8 mx-auto mb-2 opacity-40" />
+            <p>尚未偵測到章節</p>
+            <p className="text-xs mt-1">可手動新增或重新處理書本</p>
+          </div>
+        ) : (
+          chapters.map(ch => (
+            <div
+              key={ch.id}
+              className={`border rounded-lg p-3 transition-colors ${
+                currentChapter?.id === ch.id ? "border-blue-400 bg-blue-50" : "border-gray-200 bg-white"
+              }`}
+            >
+              {editingId === ch.id ? (
+                <div className="space-y-2">
+                  <Input
+                    value={editTitle}
+                    onChange={e => setEditTitle(e.target.value)}
+                    placeholder="章節標題"
+                    className="text-sm h-8"
+                  />
+                  <div className="flex items-center gap-2 text-sm">
+                    <span className="text-gray-500 whitespace-nowrap">起始頁</span>
+                    <Input
+                      type="number"
+                      value={editStart}
+                      onChange={e => setEditStart(parseInt(e.target.value) || 1)}
+                      className="h-7 w-20 text-sm"
+                      min={1}
+                      max={totalPages}
+                    />
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-7 text-xs px-2"
+                      onClick={() => setEditStart(currentPdfPage)}
+                    >
+                      ← 當前頁
+                    </Button>
+                  </div>
+                  <div className="flex items-center gap-2 text-sm">
+                    <span className="text-gray-500 whitespace-nowrap">結束頁</span>
+                    <Input
+                      type="number"
+                      value={editEnd}
+                      onChange={e => setEditEnd(parseInt(e.target.value) || 1)}
+                      className="h-7 w-20 text-sm"
+                      min={1}
+                      max={totalPages}
+                    />
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-7 text-xs px-2"
+                      onClick={() => setEditEnd(currentPdfPage)}
+                    >
+                      ← 當前頁
+                    </Button>
+                  </div>
+                  <div className="flex gap-2">
+                    <Button size="sm" className="h-7 text-xs" onClick={saveEdit}>儲存</Button>
+                    <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => setEditingId(null)}>取消</Button>
+                  </div>
+                </div>
+              ) : (
+                <div>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex-1 min-w-0">
+                      <p className="font-medium text-sm truncate">{ch.title}</p>
+                      <div className="flex items-center gap-2 mt-1">
+                        <button
+                          className="text-xs text-blue-600 hover:underline"
+                          onClick={() => onJumpToPage(ch.startPage)}
+                        >
+                          第 {ch.startPage} 頁
+                        </button>
+                        <span className="text-gray-400 text-xs">→</span>
+                        <button
+                          className="text-xs text-blue-600 hover:underline"
+                          onClick={() => onJumpToPage(ch.endPage)}
+                        >
+                          第 {ch.endPage} 頁
+                        </button>
+                        <span className="text-xs text-gray-400">
+                          ({ch.endPage - ch.startPage + 1} 頁)
+                        </span>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-7 w-7"
+                        onClick={() => startEdit(ch)}
+                      >
+                        <Edit2 className="w-3.5 h-3.5" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-7 w-7 text-red-500 hover:text-red-600"
+                        onClick={() => deleteChapter.mutate({ id: ch.id })}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          ))
+        )}
+      </div>
+
+      {/* 新增章節表單 */}
+      {showAddForm && (
+        <div className="border-t p-3 bg-gray-50 space-y-2">
+          <p className="text-sm font-medium text-gray-700">新增章節</p>
+          <div className="flex gap-2">
+            <Input
+              type="number"
+              value={newChapterNum}
+              onChange={e => setNewChapterNum(parseInt(e.target.value) || 1)}
+              placeholder="章號"
+              className="h-8 w-16 text-sm"
+            />
+            <Input
+              value={newTitle}
+              onChange={e => setNewTitle(e.target.value)}
+              placeholder="章節標題"
+              className="h-8 text-sm flex-1"
+            />
+          </div>
+          <div className="flex gap-2 text-sm items-center">
+            <span className="text-gray-500 text-xs">起始</span>
+            <Input type="number" value={newStart} onChange={e => setNewStart(parseInt(e.target.value) || 1)} className="h-7 w-20 text-sm" />
+            <Button variant="outline" size="sm" className="h-7 text-xs px-2" onClick={() => setNewStart(currentPdfPage)}>← 當前</Button>
+            <span className="text-gray-500 text-xs">結束</span>
+            <Input type="number" value={newEnd} onChange={e => setNewEnd(parseInt(e.target.value) || 1)} className="h-7 w-20 text-sm" />
+            <Button variant="outline" size="sm" className="h-7 text-xs px-2" onClick={() => setNewEnd(currentPdfPage)}>← 當前</Button>
+          </div>
+          <div className="flex gap-2">
+            <Button size="sm" className="h-7 text-xs" onClick={handleAdd} disabled={!newTitle}>新增</Button>
+            <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => setShowAddForm(false)}>取消</Button>
+          </div>
+        </div>
+      )}
+
+      {/* 底部操作列 */}
+      <div className="border-t p-3 flex gap-2">
+        <Button
+          variant="outline"
+          size="sm"
+          className="flex-1 text-xs"
+          onClick={() => setShowAddForm(true)}
+        >
+          <Plus className="w-3.5 h-3.5 mr-1" />
+          新增章節
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          className="text-xs"
+          onClick={onRefresh}
+        >
+          <RefreshCw className="w-3.5 h-3.5" />
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+// ===== 書本設定對話框 =====
+function BookSettingsDialog({
+  book,
+  open,
+  onClose,
+}: {
+  book: any;
+  open: boolean;
+  onClose: () => void;
+}) {
+  const utils = trpc.useUtils();
+  const updateBook = trpc.smartBookAdmin.update.useMutation({
+    onSuccess: () => {
+      utils.smartBookAdmin.list.invalidate();
+      toast.success("設定已儲存");
+      onClose();
+    },
+  });
+
+  const [isPublic, setIsPublic] = useState(!!book?.isPublic);
+  const [requireVerification, setRequireVerification] = useState(!!book?.requireVerification);
+  const [verificationMode, setVerificationMode] = useState(book?.verificationMode || "ai_quiz");
+  const [purchaseUrl, setPurchaseUrl] = useState(book?.purchaseUrl || "");
+  const [verificationValidDays, setVerificationValidDays] = useState(book?.verificationValidDays || 30);
+
+  useEffect(() => {
+    if (book) {
+      setIsPublic(!!book.isPublic);
+      setRequireVerification(!!book.requireVerification);
+      setVerificationMode(book.verificationMode || "ai_quiz");
+      setPurchaseUrl(book.purchaseUrl || "");
+      setVerificationValidDays(book.verificationValidDays || 30);
+    }
+  }, [book]);
+
+  const handleSave = () => {
+    updateBook.mutate({
+      id: book.id,
+      isPublic,
+      requireVerification,
+      verificationMode: verificationMode as any,
+      purchaseUrl,
+      verificationValidDays,
+    });
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onClose}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>書本設定 — {book?.title}</DialogTitle>
+        </DialogHeader>
+        <div className="space-y-4 py-2">
+          {/* 公開開關 */}
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="font-medium text-sm">公開書本</p>
+              <p className="text-xs text-gray-500">開啟後學生可在智能書本頁面看到此書</p>
+            </div>
+            <Switch checked={isPublic} onCheckedChange={setIsPublic} />
+          </div>
+
+          {/* 購書驗證 */}
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="font-medium text-sm">需要購書驗證</p>
+              <p className="text-xs text-gray-500">學生需通過驗證才能進入章節學習</p>
+            </div>
+            <Switch checked={requireVerification} onCheckedChange={setRequireVerification} />
+          </div>
+
+          {requireVerification && (
+            <div className="space-y-3 pl-4 border-l-2 border-blue-200">
+              {/* 驗證方式 */}
+              <div>
+                <Label className="text-sm">驗證方式</Label>
+                <div className="space-y-2 mt-2">
+                  {[
+                    { value: "ai_quiz", label: "AI 隨機抽查書本內容", desc: "AI 隨機問一個只有翻書才能回答的問題" },
+                    { value: "purchase_link", label: "顯示購書連結", desc: "顯示購書頁面，學生自行購買後繼續" },
+                    { value: "both", label: "兩者都用", desc: "先顯示購書連結，再進行 AI 驗證" },
+                  ].map(opt => (
+                    <label key={opt.value} className="flex items-start gap-2 cursor-pointer">
+                      <input
+                        type="radio"
+                        name="verificationMode"
+                        value={opt.value}
+                        checked={verificationMode === opt.value}
+                        onChange={e => setVerificationMode(e.target.value)}
+                        className="mt-0.5"
+                      />
+                      <div>
+                        <p className="text-sm font-medium">{opt.label}</p>
+                        <p className="text-xs text-gray-500">{opt.desc}</p>
+                      </div>
+                    </label>
+                  ))}
+                </div>
+              </div>
+
+              {/* 購書連結 */}
+              {(verificationMode === "purchase_link" || verificationMode === "both") && (
+                <div>
+                  <Label className="text-sm">購書連結</Label>
+                  <Input
+                    value={purchaseUrl}
+                    onChange={e => setPurchaseUrl(e.target.value)}
+                    placeholder="https://..."
+                    className="mt-1 text-sm"
+                  />
+                </div>
+              )}
+
+              {/* 驗證有效天數 */}
+              <div>
+                <Label className="text-sm">驗證有效天數</Label>
+                <div className="flex items-center gap-2 mt-1">
+                  <Input
+                    type="number"
+                    value={verificationValidDays}
+                    onChange={e => setVerificationValidDays(parseInt(e.target.value) || 30)}
+                    className="w-24 text-sm"
+                    min={0}
+                  />
+                  <span className="text-xs text-gray-500">天（0 = 永久有效）</span>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+        <DialogFooter>
+          <Button variant="ghost" onClick={onClose}>取消</Button>
+          <Button onClick={handleSave} disabled={updateBook.isPending}>
+            {updateBook.isPending ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : null}
+            儲存設定
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ===== 上傳書本對話框 =====
+function UploadBookDialog({
+  open,
+  onClose,
+}: {
+  open: boolean;
+  onClose: () => void;
+}) {
+  const utils = trpc.useUtils();
+  const uploadBook = trpc.smartBookAdmin.upload.useMutation({
+    onSuccess: () => {
+      utils.smartBookAdmin.list.invalidate();
+      toast.success("書本上傳成功！正在背景處理中...");
+      onClose();
+    },
+    onError: (err) => {
+      toast.error("上傳失敗：" + err.message);
+    },
+  });
+
+  const [title, setTitle] = useState("");
+  const [author, setAuthor] = useState("");
+  const [description, setDescription] = useState("");
+  const [pdfFile, setPdfFile] = useState<File | null>(null);
+  const [coverFile, setCoverFile] = useState<File | null>(null);
+  const [uploading, setUploading] = useState(false);
+
+  const handleSubmit = async () => {
+    if (!pdfFile || !title) return;
+    setUploading(true);
+
+    try {
+      // 讀取 PDF
+      const pdfBuffer = await pdfFile.arrayBuffer();
+      const pdfBase64 = btoa(
+        new Uint8Array(pdfBuffer).reduce((data, byte) => data + String.fromCharCode(byte), "")
+      );
+
+      // 讀取封面（如果有）
+      let coverBase64: string | undefined;
+      let coverFileName: string | undefined;
+      if (coverFile) {
+        const coverBuffer = await coverFile.arrayBuffer();
+        coverBase64 = btoa(
+          new Uint8Array(coverBuffer).reduce((data, byte) => data + String.fromCharCode(byte), "")
+        );
+        coverFileName = coverFile.name;
+      }
+
+      uploadBook.mutate({
+        title,
+        author,
+        description,
+        pdfBase64,
+        fileName: pdfFile.name,
+        coverBase64,
+        coverFileName,
+      });
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onClose}>
+      <DialogContent className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle>上傳新書本</DialogTitle>
+        </DialogHeader>
+        <div className="space-y-4 py-2">
+          <div>
+            <Label className="text-sm">書名 *</Label>
+            <Input value={title} onChange={e => setTitle(e.target.value)} placeholder="輸入書名" className="mt-1" />
+          </div>
+          <div>
+            <Label className="text-sm">作者</Label>
+            <Input value={author} onChange={e => setAuthor(e.target.value)} placeholder="輸入作者" className="mt-1" />
+          </div>
+          <div>
+            <Label className="text-sm">簡介</Label>
+            <Textarea value={description} onChange={e => setDescription(e.target.value)} placeholder="書本簡介..." className="mt-1 text-sm" rows={3} />
+          </div>
+          <div>
+            <Label className="text-sm">PDF 檔案 *</Label>
+            <div className="mt-1 border-2 border-dashed border-gray-300 rounded-lg p-4 text-center cursor-pointer hover:border-blue-400 transition-colors"
+              onClick={() => document.getElementById("pdf-upload")?.click()}>
+              {pdfFile ? (
+                <div className="flex items-center justify-center gap-2 text-sm text-gray-700">
+                  <FileText className="w-5 h-5 text-blue-500" />
+                  <span>{pdfFile.name}</span>
+                  <span className="text-gray-400">({(pdfFile.size / 1024 / 1024).toFixed(1)} MB)</span>
+                </div>
+              ) : (
+                <div className="text-gray-400 text-sm">
+                  <Upload className="w-8 h-8 mx-auto mb-2 opacity-50" />
+                  <p>點擊選擇 PDF 檔案</p>
+                </div>
+              )}
+            </div>
+            <input
+              id="pdf-upload"
+              type="file"
+              accept=".pdf"
+              className="hidden"
+              onChange={e => setPdfFile(e.target.files?.[0] || null)}
+            />
+          </div>
+          <div>
+            <Label className="text-sm">封面圖片（選填）</Label>
+            <div className="mt-1 flex items-center gap-2">
+              <Button variant="outline" size="sm" onClick={() => document.getElementById("cover-upload")?.click()}>
+                {coverFile ? coverFile.name : "選擇封面圖片"}
+              </Button>
+              {coverFile && (
+                <Button variant="ghost" size="sm" onClick={() => setCoverFile(null)}>移除</Button>
+              )}
+            </div>
+            <input
+              id="cover-upload"
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={e => setCoverFile(e.target.files?.[0] || null)}
+            />
+          </div>
+        </div>
+        <DialogFooter>
+          <Button variant="ghost" onClick={onClose}>取消</Button>
+          <Button
+            onClick={handleSubmit}
+            disabled={!pdfFile || !title || uploading || uploadBook.isPending}
+          >
+            {(uploading || uploadBook.isPending) ? (
+              <><Loader2 className="w-4 h-4 animate-spin mr-1" />上傳中...</>
+            ) : (
+              <><Upload className="w-4 h-4 mr-1" />上傳書本</>
+            )}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ===== 書本編輯器（分割畫面） =====
+function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) {
+  const utils = trpc.useUtils();
+  const { data, isLoading, refetch } = trpc.smartBookAdmin.getById.useQuery({ id: bookId });
+  const reprocess = trpc.smartBookAdmin.reprocess.useMutation({
+    onSuccess: () => {
+      toast.success("已重新處理，請稍後重新整理");
+      setTimeout(() => refetch(), 5000);
+    },
+  });
+
+  const [currentPage, setCurrentPage] = useState(1);
+
+  const book = data?.book;
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center h-64">
+        <Loader2 className="w-6 h-6 animate-spin text-gray-400" />
+      </div>
+    );
+  }
+
+  if (!book) return null;
+
+  return (
+    <div className="flex flex-col h-screen">
+      {/* 頂部標題列 */}
+      <div className="flex items-center gap-3 p-3 bg-white border-b">
+        <Button variant="ghost" size="sm" onClick={onBack}>
+          <ChevronLeft className="w-4 h-4 mr-1" />
+          返回
+        </Button>
+        <div className="flex-1 min-w-0">
+          <h2 className="font-semibold text-sm truncate">{book.title}</h2>
+          <p className="text-xs text-gray-500">
+            {book.totalPages} 頁 ·
+            <span className={`ml-1 ${
+              book.processingStatus === "ready" ? "text-green-600" :
+              book.processingStatus === "processing" ? "text-blue-600" :
+              book.processingStatus === "failed" ? "text-red-600" : "text-gray-500"
+            }`}>
+              {book.processingStatus === "ready" ? "✓ 處理完成" :
+               book.processingStatus === "processing" ? "⟳ 處理中..." :
+               book.processingStatus === "failed" ? "✗ 處理失敗" : "等待處理"}
+            </span>
+            {book.processingStep && (
+              <span className="ml-1 text-gray-400">— {book.processingStep}</span>
+            )}
+          </p>
+        </div>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => reprocess.mutate({ id: bookId })}
+          disabled={reprocess.isPending || book.processingStatus === "processing"}
+        >
+          <RefreshCw className={`w-4 h-4 mr-1 ${reprocess.isPending ? "animate-spin" : ""}`} />
+          重新處理
+        </Button>
+      </div>
+
+      {/* 分割畫面 */}
+      <div className="flex flex-1 overflow-hidden">
+        {/* 左側：PDF 預覽 */}
+        <div className="w-3/5 border-r overflow-hidden">
+          <PdfViewer
+            pdfUrl={book.pdfUrl}
+            currentPage={currentPage}
+            onPageChange={setCurrentPage}
+            totalPages={book.totalPages}
+          />
+        </div>
+
+        {/* 右側：章節編輯 */}
+        <div className="w-2/5 overflow-hidden">
+          <ChapterEditor
+            bookId={bookId}
+            totalPages={book.totalPages}
+            currentPdfPage={currentPage}
+            onJumpToPage={setCurrentPage}
+            onRefresh={() => refetch()}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ===== 主頁面 =====
+export default function AdminSmartBooks() {
+  const utils = trpc.useUtils();
+  const { data: books, isLoading, refetch } = trpc.smartBookAdmin.list.useQuery(undefined, {
+    refetchInterval: (data) => {
+      // 如果有書本在處理中，每 5 秒刷新一次
+      const hasProcessing = data?.some(b => b.processingStatus === "processing" || b.processingStatus === "pending");
+      return hasProcessing ? 5000 : false;
+    },
+  });
+  const deleteBook = trpc.smartBookAdmin.delete.useMutation({
+    onSuccess: () => {
+      utils.smartBookAdmin.list.invalidate();
+      toast.success("書本已刪除");
+    },
+  });
+
+  const [showUpload, setShowUpload] = useState(false);
+  const [editingBookId, setEditingBookId] = useState<number | null>(null);
+  const [settingsBook, setSettingsBook] = useState<any>(null);
+  const [deleteConfirmId, setDeleteConfirmId] = useState<number | null>(null);
+
+  // 如果在編輯模式，顯示分割畫面
+  if (editingBookId) {
+    return <BookEditor bookId={editingBookId} onBack={() => setEditingBookId(null)} />;
+  }
+
+  const statusColor = (status: string) => {
+    switch (status) {
+      case "ready": return "bg-green-100 text-green-700";
+      case "processing": return "bg-blue-100 text-blue-700";
+      case "failed": return "bg-red-100 text-red-700";
+      default: return "bg-gray-100 text-gray-600";
+    }
+  };
+
+  const statusLabel = (status: string) => {
+    switch (status) {
+      case "ready": return "✓ 就緒";
+      case "processing": return "⟳ 處理中";
+      case "failed": return "✗ 失敗";
+      default: return "等待";
+    }
+  };
+
+  return (
+    <div className="p-6 max-w-6xl mx-auto">
+      {/* 頁面標題 */}
+      <div className="flex items-center justify-between mb-6">
+        <div>
+          <h1 className="text-2xl font-bold flex items-center gap-2">
+            <BookOpen className="w-7 h-7 text-blue-600" />
+            智能書本管理
+          </h1>
+          <p className="text-gray-500 text-sm mt-1">上傳書本 PDF，AI 自動解析章節，提供學生引導式學習</p>
+        </div>
+        <Button onClick={() => setShowUpload(true)}>
+          <Plus className="w-4 h-4 mr-1" />
+          上傳書本
+        </Button>
+      </div>
+
+      {/* 書本列表 */}
+      {isLoading ? (
+        <div className="flex items-center justify-center h-40">
+          <Loader2 className="w-6 h-6 animate-spin text-gray-400" />
+        </div>
+      ) : books?.length === 0 ? (
+        <div className="text-center py-20 text-gray-400">
+          <BookOpen className="w-16 h-16 mx-auto mb-4 opacity-30" />
+          <p className="text-lg">尚未上傳任何書本</p>
+          <p className="text-sm mt-1">點擊右上角「上傳書本」開始</p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          {books?.map(book => (
+            <div key={book.id} className="bg-white border rounded-xl overflow-hidden shadow-sm hover:shadow-md transition-shadow">
+              {/* 封面 */}
+              <div className="h-40 bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center relative">
+                {book.coverImageUrl ? (
+                  <img src={book.coverImageUrl} alt={book.title} className="h-full w-full object-cover" />
+                ) : (
+                  <BookOpen className="w-16 h-16 text-blue-300" />
+                )}
+                {/* 狀態徽章 */}
+                <div className={`absolute top-2 right-2 text-xs px-2 py-0.5 rounded-full font-medium ${statusColor(book.processingStatus)}`}>
+                  {statusLabel(book.processingStatus)}
+                </div>
+                {/* 公開/私有 */}
+                <div className="absolute top-2 left-2">
+                  {book.isPublic ? (
+                    <Badge className="bg-green-500 text-white text-xs">公開</Badge>
+                  ) : (
+                    <Badge variant="secondary" className="text-xs">未公開</Badge>
+                  )}
+                </div>
+              </div>
+
+              {/* 書本資訊 */}
+              <div className="p-4">
+                <h3 className="font-semibold text-sm line-clamp-2 mb-1">{book.title}</h3>
+                {book.author && <p className="text-xs text-gray-500 mb-2">{book.author}</p>}
+                <div className="flex items-center gap-3 text-xs text-gray-400 mb-3">
+                  <span>{book.totalPages || "?"} 頁</span>
+                  {book.requireVerification && (
+                    <span className="flex items-center gap-1 text-orange-500">
+                      <Lock className="w-3 h-3" />
+                      需驗證
+                    </span>
+                  )}
+                </div>
+                {book.processingStatus === "processing" && book.processingStep && (
+                  <p className="text-xs text-blue-600 mb-3 truncate">{book.processingStep}</p>
+                )}
+
+                {/* 操作按鈕 */}
+                <div className="flex gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="flex-1 text-xs"
+                    onClick={() => setEditingBookId(book.id)}
+                    disabled={book.processingStatus !== "ready"}
+                  >
+                    <Edit2 className="w-3.5 h-3.5 mr-1" />
+                    編輯章節
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="text-xs"
+                    onClick={() => setSettingsBook(book)}
+                  >
+                    <Settings className="w-3.5 h-3.5" />
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="text-xs text-red-500 hover:text-red-600"
+                    onClick={() => setDeleteConfirmId(book.id)}
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </Button>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* 上傳對話框 */}
+      <UploadBookDialog open={showUpload} onClose={() => setShowUpload(false)} />
+
+      {/* 設定對話框 */}
+      {settingsBook && (
+        <BookSettingsDialog
+          book={settingsBook}
+          open={!!settingsBook}
+          onClose={() => setSettingsBook(null)}
+        />
+      )}
+
+      {/* 刪除確認 */}
+      <AlertDialog open={!!deleteConfirmId} onOpenChange={() => setDeleteConfirmId(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>確認刪除</AlertDialogTitle>
+            <AlertDialogDescription>
+              刪除後無法復原，包含所有章節、對話記錄和學習進度。
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>取消</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-red-500 hover:bg-red-600"
+              onClick={() => {
+                if (deleteConfirmId) deleteBook.mutate({ id: deleteConfirmId });
+                setDeleteConfirmId(null);
+              }}
+            >
+              確認刪除
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+}

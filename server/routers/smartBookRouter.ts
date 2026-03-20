@@ -1,0 +1,929 @@
+import { z } from "zod";
+import { router, publicProcedure, protectedProcedure, adminProcedure } from "../_core/trpc";
+import { TRPCError } from "@trpc/server";
+import { getDb } from "../db";
+import {
+  smartBooks,
+  smartBookChapters,
+  smartBookVerifications,
+  smartBookConversations,
+  smartBookProgress,
+  type SmartBook,
+  type SmartBookChapter,
+} from "../../drizzle/schema";
+import { eq, and, desc, asc, sql, inArray } from "drizzle-orm";
+import { storagePut } from "../storage";
+import { invokeLLM } from "../_core/llm-providers";
+import { exec } from "child_process";
+import { promisify } from "util";
+import * as fs from "fs";
+import * as path from "path";
+import * as os from "os";
+
+const execAsync = promisify(exec);
+
+// ===== 工具函數 =====
+
+/** 從 PDF 提取文字（含頁碼標記），支援分段 */
+async function extractPdfTextWithPages(pdfPath: string, totalPages: number): Promise<{
+  fullText: string;
+  pageIndex: Array<{ page: number; startChar: number; endChar: number; text: string }>;
+}> {
+  const PAGES_PER_BATCH = 50;
+  const batches = Math.ceil(totalPages / PAGES_PER_BATCH);
+  const pageIndex: Array<{ page: number; startChar: number; endChar: number; text: string }> = [];
+  let fullText = "";
+
+  for (let batch = 0; batch < batches; batch++) {
+    const startPage = batch * PAGES_PER_BATCH + 1;
+    const endPage = Math.min((batch + 1) * PAGES_PER_BATCH, totalPages);
+
+    // 逐頁提取以保留頁碼資訊
+    for (let page = startPage; page <= endPage; page++) {
+      try {
+        const { stdout } = await execAsync(
+          `pdftotext -f ${page} -l ${page} "${pdfPath}" -`,
+          { maxBuffer: 10 * 1024 * 1024 }
+        );
+        const pageText = stdout.trim();
+        const startChar = fullText.length;
+        fullText += pageText + "\n";
+        const endChar = fullText.length;
+        pageIndex.push({ page, startChar, endChar, text: pageText.slice(0, 200) }); // 只存前200字作索引
+      } catch {
+        pageIndex.push({ page, startChar: fullText.length, endChar: fullText.length, text: "" });
+      }
+    }
+  }
+
+  return { fullText, pageIndex };
+}
+
+/** 取得 PDF 頁數 */
+async function getPdfPageCount(pdfPath: string): Promise<number> {
+  try {
+    const { stdout } = await execAsync(`pdfinfo "${pdfPath}" | grep "Pages:" | awk '{print $2}'`);
+    return parseInt(stdout.trim()) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+/** AI 自動偵測章節結構 */
+async function detectChapters(extractedText: string, totalPages: number): Promise<Array<{
+  chapterNumber: number;
+  title: string;
+  startPage: number;
+  endPage: number;
+}>> {
+  // 取前 5000 字（通常包含目錄）
+  const tocText = extractedText.slice(0, 8000);
+
+  const response = await invokeLLM({
+    messages: [
+      {
+        role: "system",
+        content: `你是一個書本章節分析專家。請從書本文字中識別章節結構，回傳 JSON 格式。
+規則：
+1. 識別「第X章」、「Chapter X」、「第X節」等章節標題
+2. 根據目錄頁（如果有）確定每章的起始頁碼
+3. 如果沒有目錄，根據章節標題在文字中出現的位置估算頁碼
+4. 回傳格式：{"chapters": [{"chapterNumber": 1, "title": "章節標題", "startPage": 10, "endPage": 50}]}
+5. endPage 為下一章 startPage - 1，最後一章的 endPage 為 ${totalPages}
+6. 只回傳 JSON，不要其他文字`,
+      },
+      {
+        role: "user",
+        content: `書本文字（前8000字，通常包含目錄）：\n\n${tocText}`,
+      },
+    ],
+    response_format: {
+      type: "json_schema",
+      json_schema: {
+        name: "chapters",
+        strict: true,
+        schema: {
+          type: "object",
+          properties: {
+            chapters: {
+              type: "array",
+              items: {
+                type: "object",
+                properties: {
+                  chapterNumber: { type: "integer" },
+                  title: { type: "string" },
+                  startPage: { type: "integer" },
+                  endPage: { type: "integer" },
+                },
+                required: ["chapterNumber", "title", "startPage", "endPage"],
+                additionalProperties: false,
+              },
+            },
+          },
+          required: ["chapters"],
+          additionalProperties: false,
+        },
+      },
+    },
+  });
+
+  try {
+    const content = response.choices[0]?.message?.content || "{}";
+    const parsed = JSON.parse(content);
+    return parsed.chapters || [];
+  } catch {
+    return [];
+  }
+}
+
+/** 生成購書驗證問題（AI 從書本隨機抽查頁碼） */
+async function generateVerificationQuestion(
+  extractedText: string,
+  pageIndex: Array<{ page: number; startChar: number; endChar: number; text: string }>,
+  totalPages: number,
+  usedPages: number[] = []
+): Promise<{ question: string; answer: string; page: number }> {
+  // 隨機選一頁（避開已用過的頁碼，選有內容的頁）
+  const availablePages = pageIndex
+    .filter(p => p.text.length > 50 && !usedPages.includes(p.page) && p.page > 5)
+    .map(p => p.page);
+
+  if (availablePages.length === 0) {
+    // fallback：選中間頁
+    const midPage = Math.floor(totalPages / 2);
+    availablePages.push(midPage);
+  }
+
+  const randomPage = availablePages[Math.floor(Math.random() * Math.min(availablePages.length, 20))];
+  const pageEntry = pageIndex.find(p => p.page === randomPage);
+  const pageText = pageEntry?.text || "";
+
+  // 取該頁完整文字
+  const startChar = pageEntry?.startChar || 0;
+  const endChar = pageEntry?.endChar || 0;
+  const fullPageText = extractedText.slice(startChar, endChar).slice(0, 1000);
+
+  const response = await invokeLLM({
+    messages: [
+      {
+        role: "system",
+        content: `你是一個書本驗證問題生成專家。請根據書本某頁的內容，生成一個只有真正拿到書的人才能回答的問題。
+問題類型（隨機選一種）：
+1. 「第X頁第Y段的第一個字是什麼？」
+2. 「第X頁提到的第一個專有名詞是什麼？」
+3. 「第X頁最後一行的最後一個字是什麼？」
+4. 「第X頁的標題是什麼？」（如果該頁有標題）
+5. 「第X頁第一行的前三個字是什麼？」
+
+要求：
+- 問題要具體、可驗證
+- 答案要簡短（5字以內最佳）
+- 不能是常識性問題，必須要翻書才能回答
+- 回傳 JSON：{"question": "問題文字", "answer": "正確答案"}`,
+      },
+      {
+        role: "user",
+        content: `第 ${randomPage} 頁的內容：\n\n${fullPageText}`,
+      },
+    ],
+    response_format: {
+      type: "json_schema",
+      json_schema: {
+        name: "verification",
+        strict: true,
+        schema: {
+          type: "object",
+          properties: {
+            question: { type: "string" },
+            answer: { type: "string" },
+          },
+          required: ["question", "answer"],
+          additionalProperties: false,
+        },
+      },
+    },
+  });
+
+  try {
+    const content = response.choices[0]?.message?.content || "{}";
+    const parsed = JSON.parse(content);
+    return {
+      question: parsed.question || `請告訴我第 ${randomPage} 頁的第一個字是什麼？`,
+      answer: parsed.answer || "",
+      page: randomPage,
+    };
+  } catch {
+    return {
+      question: `請告訴我第 ${randomPage} 頁的第一個字是什麼？`,
+      answer: fullPageText.charAt(0) || "",
+      page: randomPage,
+    };
+  }
+}
+
+/** 背景處理書本（提取文字、偵測章節） */
+async function processBookAsync(bookId: number, pdfPath: string) {
+  const db2 = await getDb();
+  if (!db2) return;
+
+  try {
+    // 更新狀態
+    await db2.update(smartBooks).set({
+      processingStatus: "processing",
+      processingStep: "正在取得頁數...",
+    }).where(eq(smartBooks.id, bookId));
+
+    const totalPages = await getPdfPageCount(pdfPath);
+    if (totalPages === 0) throw new Error("無法取得 PDF 頁數");
+
+    await db2.update(smartBooks).set({
+      totalPages,
+      processingStep: `共 ${totalPages} 頁，正在提取文字...`,
+    }).where(eq(smartBooks.id, bookId));
+
+    // 提取文字
+    const { fullText, pageIndex } = await extractPdfTextWithPages(pdfPath, totalPages);
+
+    await db2.update(smartBooks).set({
+      extractedText: fullText,
+      pageIndex: pageIndex as any,
+      processingStep: "正在 AI 偵測章節結構...",
+    }).where(eq(smartBooks.id, bookId));
+
+    // AI 偵測章節
+    const chapters = await detectChapters(fullText, totalPages);
+
+    if (chapters.length > 0) {
+      // 儲存章節
+      for (let i = 0; i < chapters.length; i++) {
+        const ch = chapters[i];
+        await db2.insert(smartBookChapters).values({
+          bookId,
+          chapterNumber: ch.chapterNumber,
+          title: ch.title,
+          startPage: ch.startPage,
+          endPage: ch.endPage,
+          sortOrder: i,
+        });
+      }
+    }
+
+    // 完成
+    await db2.update(smartBooks).set({
+      processingStatus: "ready",
+      processingStep: `處理完成：${totalPages} 頁，${chapters.length} 個章節`,
+    }).where(eq(smartBooks.id, bookId));
+
+  } catch (error: any) {
+    await db2.update(smartBooks).set({
+      processingStatus: "failed",
+      processingStep: `處理失敗：${error.message}`,
+    }).where(eq(smartBooks.id, bookId));
+  } finally {
+    // 清理暫存檔
+    try { fs.unlinkSync(pdfPath); } catch {}
+  }
+}
+
+// ===== 管理員路由 =====
+export const smartBookAdminRouter = router({
+  /** 取得書本列表 */
+  list: adminProcedure.query(async ({ ctx }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+
+    const books = await db2.select().from(smartBooks).orderBy(desc(smartBooks.createdAt));
+    return books;
+  }),
+
+  /** 取得單本書詳情（含章節） */
+  getById: adminProcedure.input(z.object({ id: z.number() })).query(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+
+    const [book] = await db2.select().from(smartBooks).where(eq(smartBooks.id, input.id));
+    if (!book) throw new TRPCError({ code: "NOT_FOUND", message: "書本不存在" });
+
+    const chapters = await db2
+      .select()
+      .from(smartBookChapters)
+      .where(eq(smartBookChapters.bookId, input.id))
+      .orderBy(asc(smartBookChapters.sortOrder));
+
+    return { book, chapters };
+  }),
+
+  /** 上傳書本 PDF */
+  upload: adminProcedure.input(z.object({
+    title: z.string().min(1),
+    author: z.string().optional(),
+    description: z.string().optional(),
+    pdfBase64: z.string(),
+    fileName: z.string(),
+    coverBase64: z.string().optional(),
+    coverFileName: z.string().optional(),
+  })).mutation(async ({ input, ctx }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+
+    // 上傳 PDF 到 S3
+    const pdfBuffer = Buffer.from(input.pdfBase64, "base64");
+    const pdfKey = `smart-books/${Date.now()}-${input.fileName}`;
+    const { url: pdfUrl } = await storagePut(pdfKey, pdfBuffer, "application/pdf");
+
+    // 上傳封面（如果有）
+    let coverImageUrl: string | undefined;
+    if (input.coverBase64 && input.coverFileName) {
+      const coverBuffer = Buffer.from(input.coverBase64, "base64");
+      const coverKey = `smart-books/covers/${Date.now()}-${input.coverFileName}`;
+      const { url } = await storagePut(coverKey, coverBuffer, "image/jpeg");
+      coverImageUrl = url;
+    }
+
+    // 儲存暫存 PDF 供背景處理
+    const tmpPath = path.join(os.tmpdir(), `smartbook-${Date.now()}.pdf`);
+    fs.writeFileSync(tmpPath, pdfBuffer);
+
+    // 建立書本記錄
+    const [result] = await db2.insert(smartBooks).values({
+      title: input.title,
+      author: input.author,
+      description: input.description,
+      pdfUrl,
+      pdfKey,
+      coverImageUrl,
+      processingStatus: "pending",
+      processingStep: "等待處理...",
+      createdBy: ctx.user.id,
+    });
+
+    const bookId = (result as any).insertId;
+
+    // 背景處理（不等待）
+    processBookAsync(bookId, tmpPath).catch(console.error);
+
+    return { success: true, bookId };
+  }),
+
+  /** 更新書本設定 */
+  update: adminProcedure.input(z.object({
+    id: z.number(),
+    title: z.string().optional(),
+    author: z.string().optional(),
+    description: z.string().optional(),
+    isPublic: z.boolean().optional(),
+    requireVerification: z.boolean().optional(),
+    verificationMode: z.enum(["ai_quiz", "purchase_link", "both"]).optional(),
+    purchaseUrl: z.string().optional(),
+    verificationValidDays: z.number().optional(),
+  })).mutation(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+
+    const { id, ...updates } = input;
+    const updateData: any = {};
+    if (updates.title !== undefined) updateData.title = updates.title;
+    if (updates.author !== undefined) updateData.author = updates.author;
+    if (updates.description !== undefined) updateData.description = updates.description;
+    if (updates.isPublic !== undefined) updateData.isPublic = updates.isPublic ? 1 : 0;
+    if (updates.requireVerification !== undefined) updateData.requireVerification = updates.requireVerification ? 1 : 0;
+    if (updates.verificationMode !== undefined) updateData.verificationMode = updates.verificationMode;
+    if (updates.purchaseUrl !== undefined) updateData.purchaseUrl = updates.purchaseUrl;
+    if (updates.verificationValidDays !== undefined) updateData.verificationValidDays = updates.verificationValidDays;
+
+    await db2.update(smartBooks).set(updateData).where(eq(smartBooks.id, id));
+    return { success: true };
+  }),
+
+  /** 刪除書本 */
+  delete: adminProcedure.input(z.object({ id: z.number() })).mutation(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+
+    await db2.delete(smartBookChapters).where(eq(smartBookChapters.bookId, input.id));
+    await db2.delete(smartBookVerifications).where(eq(smartBookVerifications.bookId, input.id));
+    await db2.delete(smartBookConversations).where(eq(smartBookConversations.bookId, input.id));
+    await db2.delete(smartBookProgress).where(eq(smartBookProgress.bookId, input.id));
+    await db2.delete(smartBooks).where(eq(smartBooks.id, input.id));
+    return { success: true };
+  }),
+
+  /** 更新章節（管理員手動調整） */
+  updateChapter: adminProcedure.input(z.object({
+    id: z.number(),
+    title: z.string().optional(),
+    startPage: z.number().optional(),
+    endPage: z.number().optional(),
+  })).mutation(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+
+    const { id, ...updates } = input;
+    await db2.update(smartBookChapters).set(updates).where(eq(smartBookChapters.id, id));
+    return { success: true };
+  }),
+
+  /** 新增章節 */
+  addChapter: adminProcedure.input(z.object({
+    bookId: z.number(),
+    chapterNumber: z.number(),
+    title: z.string(),
+    startPage: z.number(),
+    endPage: z.number(),
+  })).mutation(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+
+    // 取得目前最大 sortOrder
+    const existing = await db2
+      .select({ sortOrder: smartBookChapters.sortOrder })
+      .from(smartBookChapters)
+      .where(eq(smartBookChapters.bookId, input.bookId))
+      .orderBy(desc(smartBookChapters.sortOrder))
+      .limit(1);
+
+    const sortOrder = (existing[0]?.sortOrder ?? -1) + 1;
+
+    const [result] = await db2.insert(smartBookChapters).values({
+      ...input,
+      sortOrder,
+    });
+    return { success: true, id: (result as any).insertId };
+  }),
+
+  /** 刪除章節 */
+  deleteChapter: adminProcedure.input(z.object({ id: z.number() })).mutation(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+
+    await db2.delete(smartBookChapters).where(eq(smartBookChapters.id, input.id));
+    return { success: true };
+  }),
+
+  /** 重新處理書本（重新提取文字和章節） */
+  reprocess: adminProcedure.input(z.object({ id: z.number() })).mutation(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+
+    const [book] = await db2.select().from(smartBooks).where(eq(smartBooks.id, input.id));
+    if (!book) throw new TRPCError({ code: "NOT_FOUND", message: "書本不存在" });
+
+    // 下載 PDF 到暫存
+    const response = await fetch(book.pdfUrl);
+    const buffer = Buffer.from(await response.arrayBuffer());
+    const tmpPath = path.join(os.tmpdir(), `smartbook-reprocess-${Date.now()}.pdf`);
+    fs.writeFileSync(tmpPath, buffer);
+
+    // 清除舊章節
+    await db2.delete(smartBookChapters).where(eq(smartBookChapters.bookId, input.id));
+
+    // 重新處理
+    processBookAsync(input.id, tmpPath).catch(console.error);
+
+    return { success: true };
+  }),
+
+  /** 取得書本的某頁文字（用於管理員預覽） */
+  getPageText: adminProcedure.input(z.object({
+    bookId: z.number(),
+    page: z.number(),
+  })).query(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+
+    const [book] = await db2
+      .select({ pageIndex: smartBooks.pageIndex, extractedText: smartBooks.extractedText })
+      .from(smartBooks)
+      .where(eq(smartBooks.id, input.bookId));
+
+    if (!book || !book.pageIndex || !book.extractedText) {
+      return { text: "" };
+    }
+
+    const pageIndex = book.pageIndex as Array<{ page: number; startChar: number; endChar: number }>;
+    const entry = pageIndex.find(p => p.page === input.page);
+    if (!entry) return { text: "" };
+
+    const text = book.extractedText.slice(entry.startChar, entry.endChar);
+    return { text };
+  }),
+});
+
+// ===== 學生路由 =====
+export const smartBookStudentRouter = router({
+  /** 取得公開書本列表 */
+  list: protectedProcedure.query(async ({ ctx }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+
+    const books = await db2
+      .select({
+        id: smartBooks.id,
+        title: smartBooks.title,
+        author: smartBooks.author,
+        description: smartBooks.description,
+        coverImageUrl: smartBooks.coverImageUrl,
+        totalPages: smartBooks.totalPages,
+        requireVerification: smartBooks.requireVerification,
+        verificationMode: smartBooks.verificationMode,
+        purchaseUrl: smartBooks.purchaseUrl,
+        processingStatus: smartBooks.processingStatus,
+      })
+      .from(smartBooks)
+      .where(eq(smartBooks.isPublic, 1))
+      .orderBy(desc(smartBooks.createdAt));
+
+    // 取得每本書的驗證狀態
+    const bookIds = books.map(b => b.id);
+    let verifications: any[] = [];
+    if (bookIds.length > 0) {
+      verifications = await db2
+        .select()
+        .from(smartBookVerifications)
+        .where(
+          and(
+            eq(smartBookVerifications.userId, ctx.user.id),
+            inArray(smartBookVerifications.bookId, bookIds)
+          )
+        );
+    }
+
+    return books.map(book => {
+      const verification = verifications.find(v => v.bookId === book.id && v.status === 'passed');
+      const isVerified = !book.requireVerification || !!verification;
+      const isExpired = verification?.expiredAt && new Date(verification.expiredAt) < new Date();
+      return {
+        ...book,
+        isVerified: isVerified && !isExpired,
+        verificationExpiredAt: verification?.expiredAt,
+      };
+    });
+  }),
+
+  /** 取得書本章節列表（需通過驗證） */
+  getChapters: protectedProcedure.input(z.object({ bookId: z.number() })).query(async ({ input, ctx }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+
+    const [book] = await db2
+      .select()
+      .from(smartBooks)
+      .where(and(eq(smartBooks.id, input.bookId), eq(smartBooks.isPublic, 1)));
+
+    if (!book) throw new TRPCError({ code: "NOT_FOUND", message: "書本不存在" });
+
+    // 檢查驗證狀態
+    if (book.requireVerification) {
+      const [verification] = await db2
+        .select()
+        .from(smartBookVerifications)
+        .where(
+          and(
+            eq(smartBookVerifications.bookId, input.bookId),
+            eq(smartBookVerifications.userId, ctx.user.id),
+            eq(smartBookVerifications.status, "passed")
+          )
+        )
+        .orderBy(desc(smartBookVerifications.passedAt))
+        .limit(1);
+
+      if (!verification) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "請先完成購書驗證" });
+      }
+
+      if (book.verificationValidDays > 0 && verification.expiredAt) {
+        if (new Date(verification.expiredAt) < new Date()) {
+          throw new TRPCError({ code: "FORBIDDEN", message: "驗證已過期，請重新驗證" });
+        }
+      }
+    }
+
+    const chapters = await db2
+      .select()
+      .from(smartBookChapters)
+      .where(eq(smartBookChapters.bookId, input.bookId))
+      .orderBy(asc(smartBookChapters.sortOrder));
+
+    // 取得學習進度
+    const progress = await db2
+      .select()
+      .from(smartBookProgress)
+      .where(
+        and(
+          eq(smartBookProgress.bookId, input.bookId),
+          eq(smartBookProgress.userId, ctx.user.id)
+        )
+      );
+
+    return {
+      book: {
+        id: book.id,
+        title: book.title,
+        author: book.author,
+        totalPages: book.totalPages,
+        pdfUrl: book.pdfUrl,
+      },
+      chapters: chapters.map(ch => ({
+        ...ch,
+        progress: progress.find(p => p.chapterId === ch.id)?.progressPercent ?? 0,
+        lastPage: progress.find(p => p.chapterId === ch.id)?.lastPage,
+      })),
+    };
+  }),
+
+  /** 取得驗證問題 */
+  getVerificationQuestion: protectedProcedure.input(z.object({
+    bookId: z.number(),
+  })).mutation(async ({ input, ctx }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+
+    const [book] = await db2.select().from(smartBooks).where(eq(smartBooks.id, input.bookId));
+    if (!book) throw new TRPCError({ code: "NOT_FOUND", message: "書本不存在" });
+    if (!book.extractedText || !book.pageIndex) {
+      throw new TRPCError({ code: "BAD_REQUEST", message: "書本尚未處理完成" });
+    }
+
+    // 取得已用過的頁碼
+    const usedVerifications = await db2
+      .select({ pageReferenced: smartBookVerifications.pageReferenced })
+      .from(smartBookVerifications)
+      .where(
+        and(
+          eq(smartBookVerifications.bookId, input.bookId),
+          eq(smartBookVerifications.userId, ctx.user.id)
+        )
+      );
+    const usedPages = usedVerifications
+      .map(v => v.pageReferenced)
+      .filter((p): p is number => p !== null);
+
+    const pageIndex = book.pageIndex as Array<{ page: number; startChar: number; endChar: number; text: string }>;
+    const { question, answer, page } = await generateVerificationQuestion(
+      book.extractedText,
+      pageIndex,
+      book.totalPages,
+      usedPages
+    );
+
+    // 儲存驗證記錄
+    const [result] = await db2.insert(smartBookVerifications).values({
+      bookId: input.bookId,
+      userId: ctx.user.id,
+      status: "pending",
+      questionAsked: question,
+      correctAnswer: answer,
+      pageReferenced: page,
+    });
+
+    return {
+      verificationId: (result as any).insertId,
+      question,
+      page,
+      purchaseUrl: book.purchaseUrl,
+      verificationMode: book.verificationMode,
+    };
+  }),
+
+  /** 提交驗證答案 */
+  submitVerification: protectedProcedure.input(z.object({
+    verificationId: z.number(),
+    answer: z.string(),
+  })).mutation(async ({ input, ctx }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+
+    const [verification] = await db2
+      .select()
+      .from(smartBookVerifications)
+      .where(
+        and(
+          eq(smartBookVerifications.id, input.verificationId),
+          eq(smartBookVerifications.userId, ctx.user.id)
+        )
+      );
+
+    if (!verification) throw new TRPCError({ code: "NOT_FOUND", message: "驗證記錄不存在" });
+    if (verification.status === "passed") return { success: true, passed: true };
+
+    // 更新嘗試次數
+    await db2.update(smartBookVerifications)
+      .set({ attemptCount: (verification.attemptCount || 0) + 1 })
+      .where(eq(smartBookVerifications.id, input.verificationId));
+
+    // 比對答案（模糊比對：去除標點、空格，允許繁簡差異）
+    const normalize = (s: string) => s.replace(/[，。、！？\s]/g, "").toLowerCase();
+    const userAnswer = normalize(input.answer);
+    const correctAnswer = normalize(verification.correctAnswer || "");
+
+    const passed = userAnswer === correctAnswer ||
+      correctAnswer.includes(userAnswer) ||
+      userAnswer.includes(correctAnswer);
+
+    if (passed) {
+      // 計算過期時間
+      const [book] = await db2.select({ verificationValidDays: smartBooks.verificationValidDays })
+        .from(smartBooks).where(eq(smartBooks.id, verification.bookId));
+
+      let expiredAt: string | null = null;
+      if (book && book.verificationValidDays > 0) {
+        const expDate = new Date();
+        expDate.setDate(expDate.getDate() + book.verificationValidDays);
+        expiredAt = expDate.toISOString().slice(0, 19).replace("T", " ");
+      }
+
+      await db2.update(smartBookVerifications).set({
+        status: "passed",
+        passedAt: new Date().toISOString().slice(0, 19).replace("T", " "),
+        expiredAt: expiredAt || undefined,
+      }).where(eq(smartBookVerifications.id, input.verificationId));
+
+      return { success: true, passed: true };
+    } else {
+      return { success: true, passed: false, hint: `答案不正確，請再試一次（嘗試次數：${(verification.attemptCount || 0) + 1}）` };
+    }
+  }),
+
+  /** 取得對話記錄 */
+  getConversations: protectedProcedure.input(z.object({
+    bookId: z.number(),
+    chapterId: z.number().optional(),
+  })).query(async ({ input, ctx }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+
+    const conditions = [
+      eq(smartBookConversations.bookId, input.bookId),
+      eq(smartBookConversations.userId, ctx.user.id),
+    ];
+    if (input.chapterId !== undefined) {
+      conditions.push(eq(smartBookConversations.chapterId, input.chapterId));
+    }
+
+    const messages = await db2
+      .select()
+      .from(smartBookConversations)
+      .where(and(...conditions))
+      .orderBy(asc(smartBookConversations.createdAt))
+      .limit(100);
+
+    return messages;
+  }),
+
+  /** 傳送訊息（引導式 AI 對話） */
+  sendMessage: protectedProcedure.input(z.object({
+    bookId: z.number(),
+    chapterId: z.number().optional(),
+    message: z.string(),
+    isInitial: z.boolean().default(false), // 是否為章節初始化（AI 主動開場）
+  })).mutation(async ({ input, ctx }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+
+    const [book] = await db2.select().from(smartBooks).where(eq(smartBooks.id, input.bookId));
+    if (!book) throw new TRPCError({ code: "NOT_FOUND", message: "書本不存在" });
+
+    // 取得章節資訊
+    let chapter: SmartBookChapter | undefined;
+    if (input.chapterId) {
+      const [ch] = await db2.select().from(smartBookChapters).where(eq(smartBookChapters.id, input.chapterId));
+      chapter = ch;
+    }
+
+    // 取得章節相關文字
+    let chapterText = "";
+    if (chapter && book.extractedText && book.pageIndex) {
+      const pageIndex = book.pageIndex as Array<{ page: number; startChar: number; endChar: number }>;
+      const startEntry = pageIndex.find(p => p.page === chapter!.startPage);
+      const endEntry = pageIndex.find(p => p.page === chapter!.endPage);
+      if (startEntry && endEntry) {
+        chapterText = book.extractedText.slice(startEntry.startChar, endEntry.endChar).slice(0, 6000);
+      }
+    }
+
+    // 取得對話歷史
+    const conditions = [
+      eq(smartBookConversations.bookId, input.bookId),
+      eq(smartBookConversations.userId, ctx.user.id),
+    ];
+    if (input.chapterId !== undefined) {
+      conditions.push(eq(smartBookConversations.chapterId, input.chapterId));
+    }
+
+    const history = await db2
+      .select()
+      .from(smartBookConversations)
+      .where(and(...conditions))
+      .orderBy(asc(smartBookConversations.createdAt))
+      .limit(20);
+
+    // 儲存使用者訊息（非初始化才儲存）
+    if (!input.isInitial) {
+      await db2.insert(smartBookConversations).values({
+        bookId: input.bookId,
+        chapterId: input.chapterId,
+        userId: ctx.user.id,
+        role: "user",
+        content: input.message,
+      });
+    }
+
+    // 建立 AI 提示
+    const systemPrompt = `你是《${book.title}》的智能學習助教，專門引導學生學習這本書的內容。
+
+${chapter ? `目前學習章節：${chapter.title}（第 ${chapter.startPage}-${chapter.endPage} 頁）` : ""}
+
+${chapterText ? `本章節內容摘要：\n${chapterText}` : ""}
+
+你的角色：
+1. **引導式教學**：主動提問、循序漸進地引導學生理解概念
+2. **精準引用**：回答時務必標注「（參見第 X 頁）」
+3. **互動性強**：每次回答後提出一個引導性問題，推動學生深入思考
+4. **因材施教**：根據學生的回答調整解說深度
+5. **語言**：使用繁體中文
+
+${input.isInitial ? `
+這是學生第一次進入本章節，請：
+1. 用 2-3 句話介紹本章節的核心主題
+2. 詢問學生對這個主題的先備知識
+3. 說明本章節學完後能掌握哪些能力
+` : ""}
+
+重要：你的回答必須嚴格基於書本內容，不要引用書本以外的資訊。`;
+
+    const messages: Array<{ role: "system" | "user" | "assistant"; content: string }> = [
+      { role: "system", content: systemPrompt },
+      ...history.map(h => ({
+        role: h.role as "user" | "assistant",
+        content: h.content,
+      })),
+    ];
+
+    if (!input.isInitial) {
+      messages.push({ role: "user", content: input.message });
+    }
+
+    const response = await invokeLLM({ messages });
+    const aiContent = response.choices[0]?.message?.content || "抱歉，我無法回答這個問題。";
+
+    // 儲存 AI 回覆
+    await db2.insert(smartBookConversations).values({
+      bookId: input.bookId,
+      chapterId: input.chapterId,
+      userId: ctx.user.id,
+      role: "assistant",
+      content: aiContent,
+    });
+
+    // 更新學習進度
+    if (input.chapterId) {
+      const existing = await db2
+        .select()
+        .from(smartBookProgress)
+        .where(
+          and(
+            eq(smartBookProgress.bookId, input.bookId),
+            eq(smartBookProgress.userId, ctx.user.id),
+            eq(smartBookProgress.chapterId, input.chapterId)
+          )
+        )
+        .limit(1);
+
+      if (existing.length === 0) {
+        await db2.insert(smartBookProgress).values({
+          bookId: input.bookId,
+          userId: ctx.user.id,
+          chapterId: input.chapterId,
+          progressPercent: 10,
+        });
+      } else {
+        const newProgress = Math.min(100, (existing[0].progressPercent || 0) + 5);
+        await db2.update(smartBookProgress)
+          .set({ progressPercent: newProgress })
+          .where(eq(smartBookProgress.id, existing[0].id));
+      }
+    }
+
+    return { content: aiContent };
+  }),
+
+  /** 清除對話記錄 */
+  clearConversations: protectedProcedure.input(z.object({
+    bookId: z.number(),
+    chapterId: z.number().optional(),
+  })).mutation(async ({ input, ctx }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+
+    const conditions = [
+      eq(smartBookConversations.bookId, input.bookId),
+      eq(smartBookConversations.userId, ctx.user.id),
+    ];
+    if (input.chapterId !== undefined) {
+      conditions.push(eq(smartBookConversations.chapterId, input.chapterId));
+    }
+
+    await db2.delete(smartBookConversations).where(and(...conditions));
+    return { success: true };
+  }),
+});

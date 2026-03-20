@@ -60,6 +60,7 @@ import { adminConversationsRouter } from "./routers/adminConversationsRouter";
 import { apiKeyRouter } from "./routers/apiKeyRouter";
 import { aiSourcesRouter, aiExamsRouter, aiQuestionsRouter, aiStudentRouter } from "./routers/aiQuestionBankRouter";
 import { realExamAdminRouter, realExamStudentRouter } from "./routers/realExamRouter";
+import { smartBookAdminRouter, smartBookStudentRouter } from "./routers/smartBookRouter";
 
 // ==================== 輔助函數 ====================
 
@@ -187,6 +188,9 @@ export const appRouter = router({
   // ==================== 真實考古題 ====================
   realExamAdmin: realExamAdminRouter,
   realExamStudent: realExamStudentRouter,
+  // ==================== 智能書本 ====================
+  smartBookAdmin: smartBookAdminRouter,
+  smartBookStudent: smartBookStudentRouter,
 
   // ==================== 扣點規則管理 ====================
   creditRules: router({
