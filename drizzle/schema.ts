@@ -2368,12 +2368,17 @@ export const smartBookChapters = mysqlTable("smart_book_chapters", {
   summary: text("summary"),
   guideQuestions: json("guide_questions"),
   sortOrder: int("sort_order").default(0).notNull(),
+  /** 子主題的父章節 ID，若為 null 則為主章節 */
+  parentChapterId: int("parent_chapter_id"),
+  /** AI 自動拆分狀態：none=未拆分, splitting=拆分中, done=已拆分 */
+  splitStatus: varchar("split_status", { length: 20 }).default("none"),
   createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at", { mode: 'string' }).defaultNow().onUpdateNow().notNull(),
 },
 (table) => [
   index("sbc_bookId_idx").on(table.bookId),
   index("sbc_bookId_chapterNumber_idx").on(table.bookId, table.chapterNumber),
+  index("sbc_parentChapterId_idx").on(table.parentChapterId),
 ]);
 export type SmartBookChapter = typeof smartBookChapters.$inferSelect;
 export type InsertSmartBookChapter = typeof smartBookChapters.$inferInsert;

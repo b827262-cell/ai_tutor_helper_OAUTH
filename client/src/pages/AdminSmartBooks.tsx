@@ -50,6 +50,9 @@ import {
   Lock,
   Unlock,
   GripVertical,
+  Scissors,
+  Sparkles,
+  ChevronDown,
 } from "lucide-react";
 import * as pdfjsLib from "pdfjs-dist";
 import pdfjsWorker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
@@ -265,6 +268,25 @@ function ChapterEditor({
     },
   });
 
+  const autoSplitChapter = trpc.smartBookAdmin.autoSplitChapter.useMutation({
+    onSuccess: (result, vars) => {
+      utils.smartBookAdmin.getById.invalidate({ id: bookId });
+      toast.success(`AI 已成功拆分為 ${result.count} 個子主題！`);
+      setSplittingId(null);
+      setExpandedId(vars.chapterId);
+    },
+    onError: (err) => {
+      toast.error(err.message || "AI 拆分失敗");
+      setSplittingId(null);
+    },
+  });
+  const clearSubTopics = trpc.smartBookAdmin.clearSubTopics.useMutation({
+    onSuccess: () => {
+      utils.smartBookAdmin.getById.invalidate({ id: bookId });
+      toast.success("已清除子主題");
+    },
+  });
+
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editTitle, setEditTitle] = useState("");
   const [editStart, setEditStart] = useState(1);
@@ -274,8 +296,14 @@ function ChapterEditor({
   const [newStart, setNewStart] = useState(1);
   const [newEnd, setNewEnd] = useState(10);
   const [newChapterNum, setNewChapterNum] = useState(1);
+  const [splittingId, setSplittingId] = useState<number | null>(null);
+  const [expandedId, setExpandedId] = useState<number | null>(null);
 
   const chapters = data?.chapters || [];
+  // 只顯示主章節（無 parentChapterId）
+  const mainChapters = chapters.filter((ch: any) => !ch.parentChapterId);
+  // 取得某章節的子主題
+  const getSubTopics = (chId: number) => chapters.filter((ch: any) => ch.parentChapterId === chId);
 
   // 書本印刷頁碼 = PDF頁碼 - 1（封面占了 PDF 第 1 頁）
   const displayPage = currentPdfPage - 1;
@@ -348,99 +376,171 @@ function ChapterEditor({
             <p className="text-xs mt-1">可手動新增或重新處理書本</p>
           </div>
         ) : (
-          chapters.map(ch => (
-            <div
-              key={ch.id}
-              className={`border rounded-lg p-3 transition-colors ${
-                currentChapter?.id === ch.id ? "border-blue-400 bg-blue-50" : "border-gray-200 bg-white"
-              }`}
-            >
-              {editingId === ch.id ? (
-                <div className="space-y-2">
-                  <Input
-                    value={editTitle}
-                    onChange={e => setEditTitle(e.target.value)}
-                    placeholder="章節標題"
-                    className="text-sm h-8"
-                  />
-                  <div className="flex items-center gap-2 text-sm">
-                    <span className="text-gray-500 whitespace-nowrap">起始頁</span>
-                    <Input
-                      type="number"
-                      value={editStart}
-                      onChange={e => setEditStart(parseInt(e.target.value) || 1)}
-                      className="h-7 w-20 text-sm"
-                      min={1}
-                      max={totalPages}
-                    />
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="h-7 text-xs px-2"
-                      onClick={() => setEditStart(currentPdfPage)}
-                    >
-                      ← 當前({currentPdfPage - pageOffset})頁
-                    </Button>
-                  </div>
-                  <div className="flex items-center gap-2 text-sm">
-                    <span className="text-gray-500 whitespace-nowrap">結束頁</span>
-                    <Input
-                      type="number"
-                      value={editEnd}
-                      onChange={e => setEditEnd(parseInt(e.target.value) || 1)}
-                      className="h-7 w-20 text-sm"
-                      min={1}
-                      max={totalPages}
-                    />
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="h-7 text-xs px-2"
-                      onClick={() => setEditEnd(currentPdfPage)}
-                    >
-                      ← 當前({currentPdfPage - pageOffset})頁
-                    </Button>
-                  </div>
-                  <div className="flex gap-2">
-                    <Button size="sm" className="h-7 text-xs" onClick={saveEdit}>儲存</Button>
-                    <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => setEditingId(null)}>取消</Button>
-                  </div>
-                </div>
-              ) : (
-                <div>
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex-1 min-w-0">
-                      <button
-                        className="font-medium text-sm text-left w-full hover:text-blue-600 transition-colors"
-                        onClick={() => onJumpToPage(ch.startPage)}
-                        title="點擊跳到此章節"
-                      >
-                        {ch.title}
-                      </button>
+          mainChapters.map((ch: any) => {
+            const subTopics = getSubTopics(ch.id);
+            const hasSubs = subTopics.length > 0;
+            const isExpanded = expandedId === ch.id;
+            const isSplitting = splittingId === ch.id;
+            const chPages = (ch.endPage || ch.startPage) - ch.startPage + 1;
+            return (
+              <div key={ch.id}>
+                <div
+                  className={`border rounded-lg p-3 transition-colors ${
+                    currentChapter?.id === ch.id ? "border-blue-400 bg-blue-50" : "border-gray-200 bg-white"
+                  }`}
+                >
+                  {editingId === ch.id ? (
+                    <div className="space-y-2">
+                      <Input
+                        value={editTitle}
+                        onChange={e => setEditTitle(e.target.value)}
+                        placeholder="章節標題"
+                        className="text-sm h-8"
+                      />
+                      <div className="flex items-center gap-2 text-sm">
+                        <span className="text-gray-500 whitespace-nowrap">起始頁</span>
+                        <Input
+                          type="number"
+                          value={editStart}
+                          onChange={e => setEditStart(parseInt(e.target.value) || 1)}
+                          className="h-7 w-20 text-sm"
+                          min={1}
+                          max={totalPages}
+                        />
+                        <Button variant="outline" size="sm" className="h-7 text-xs px-2" onClick={() => setEditStart(currentPdfPage)}>
+                          ← 當前({currentPdfPage - pageOffset})頁
+                        </Button>
+                      </div>
+                      <div className="flex items-center gap-2 text-sm">
+                        <span className="text-gray-500 whitespace-nowrap">結束頁</span>
+                        <Input
+                          type="number"
+                          value={editEnd}
+                          onChange={e => setEditEnd(parseInt(e.target.value) || 1)}
+                          className="h-7 w-20 text-sm"
+                          min={1}
+                          max={totalPages}
+                        />
+                        <Button variant="outline" size="sm" className="h-7 text-xs px-2" onClick={() => setEditEnd(currentPdfPage)}>
+                          ← 當前({currentPdfPage - pageOffset})頁
+                        </Button>
+                      </div>
+                      <div className="flex gap-2">
+                        <Button size="sm" className="h-7 text-xs" onClick={saveEdit}>儲存</Button>
+                        <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => setEditingId(null)}>取消</Button>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-1 shrink-0">
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-7 w-7"
-                        onClick={() => startEdit(ch)}
-                      >
-                        <Edit2 className="w-3.5 h-3.5" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-7 w-7 text-red-500 hover:text-red-600"
-                        onClick={() => deleteChapter.mutate({ id: ch.id })}
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </Button>
+                  ) : (
+                    <div>
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex-1 min-w-0">
+                          <button
+                            className="font-medium text-sm text-left w-full hover:text-blue-600 transition-colors"
+                            onClick={() => onJumpToPage(ch.startPage)}
+                            title="點擊跳到此章節"
+                          >
+                            {ch.title}
+                          </button>
+                          <div className="flex items-center gap-2 mt-1">
+                            <span className="text-xs text-gray-400">第 {ch.startPage}-{ch.endPage} 頁 ({chPages}頁)</span>
+                            {hasSubs && (
+                              <Badge variant="secondary" className="text-xs h-4 px-1">
+                                {subTopics.length} 子主題
+                              </Badge>
+                            )}
+                            {ch.splitStatus === 'splitting' && (
+                              <span className="text-xs text-orange-500 flex items-center gap-1">
+                                <Loader2 className="w-3 h-3 animate-spin" />拆分中
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
+                          {hasSubs && (
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-7 w-7 text-blue-500"
+                              onClick={() => setExpandedId(isExpanded ? null : ch.id)}
+                              title={isExpanded ? "收起子主題" : "展開子主題"}
+                            >
+                              <ChevronDown className={`w-3.5 h-3.5 transition-transform ${isExpanded ? "rotate-180" : ""}`} />
+                            </Button>
+                          )}
+                          {chPages >= 8 && ch.splitStatus !== 'done' && (
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-7 w-7 text-purple-500 hover:text-purple-700"
+                              onClick={() => {
+                                setSplittingId(ch.id);
+                                autoSplitChapter.mutate({ chapterId: ch.id });
+                              }}
+                              disabled={isSplitting}
+                              title={`AI 自動拆分此章節 (${chPages}頁)`}
+                            >
+                              {isSplitting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+                            </Button>
+                          )}
+                          {ch.splitStatus === 'done' && (
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-7 w-7 text-orange-400 hover:text-orange-600"
+                              onClick={() => clearSubTopics.mutate({ chapterId: ch.id })}
+                              title="清除子主題，重新拆分"
+                            >
+                              <Scissors className="w-3.5 h-3.5" />
+                            </Button>
+                          )}
+                          <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => startEdit(ch)}>
+                            <Edit2 className="w-3.5 h-3.5" />
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-7 w-7 text-red-500 hover:text-red-600"
+                            onClick={() => deleteChapter.mutate({ id: ch.id })}
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </Button>
+                        </div>
+                      </div>
                     </div>
-                  </div>
+                  )}
                 </div>
-              )}
-            </div>
-          ))
+                {/* 子主題列表 */}
+                {hasSubs && isExpanded && (
+                  <div className="ml-4 mt-1 space-y-1">
+                    {subTopics.map((st: any) => (
+                      <div
+                        key={st.id}
+                        className="border border-dashed border-purple-200 rounded-lg p-2 bg-purple-50 flex items-center justify-between gap-2"
+                      >
+                        <div className="flex-1 min-w-0">
+                          <button
+                            className="text-xs font-medium text-left w-full hover:text-purple-700 text-purple-800"
+                            onClick={() => onJumpToPage(st.startPage)}
+                          >
+                            {st.title}
+                          </button>
+                          <span className="text-xs text-gray-400">第 {st.startPage}-{st.endPage} 頁</span>
+                        </div>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-6 w-6 text-red-400 hover:text-red-600 shrink-0"
+                          onClick={() => deleteChapter.mutate({ id: st.id })}
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })
         )}
       </div>
 

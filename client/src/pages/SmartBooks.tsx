@@ -525,39 +525,7 @@ function BookDetail({
             <p>此書本尚未設定章節</p>
           </div>
         ) : (
-          <div className="space-y-2">
-            {data?.chapters?.map((chapter, idx) => (
-              <button
-                key={chapter.id}
-                className="w-full bg-white border rounded-xl p-4 text-left hover:border-blue-400 hover:shadow-sm transition-all group"
-                onClick={() => onSelectChapter(chapter)}
-              >
-                <div className="flex items-center gap-4">
-                  <div className="w-10 h-10 rounded-full bg-blue-50 flex items-center justify-center shrink-0 group-hover:bg-blue-100 transition-colors">
-                    <span className="text-blue-600 font-bold text-sm">{idx + 1}</span>
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="font-medium text-sm group-hover:text-blue-600 transition-colors">{chapter.title}</p>
-
-                    {/* 進度條 */}
-                    {(chapter.progress ?? 0) > 0 && (
-                      <div className="mt-1.5 flex items-center gap-2">
-                        <Progress value={chapter.progress ?? 0} className="h-1.5 flex-1" />
-                        <span className="text-xs text-gray-400 shrink-0">{chapter.progress}%</span>
-                      </div>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    {(chapter.progress ?? 0) >= 80 && (
-                      <CheckCircle className="w-4 h-4 text-green-500" />
-                    )}
-                    <MessageSquare className="w-4 h-4 text-gray-300 group-hover:text-blue-400 transition-colors" />
-                    <ChevronRight className="w-4 h-4 text-gray-300 group-hover:text-blue-400 transition-colors" />
-                  </div>
-                </div>
-              </button>
-            ))}
-          </div>
+          <ChapterList chapters={data?.chapters || []} onSelectChapter={onSelectChapter} />
         )}
       </div>
 
@@ -565,6 +533,105 @@ function BookDetail({
       {showProgress && (
         <ProgressDashboard bookId={book.id} onClose={() => setShowProgress(false)} />
       )}
+    </div>
+  );
+}
+
+// ===== 章節列表元件（支援子主題展開） =====
+function ChapterList({ chapters, onSelectChapter }: { chapters: any[]; onSelectChapter: (ch: any) => void }) {
+  const [expandedId, setExpandedId] = useState<number | null>(null);
+  // 只顯示主章節（無 parentChapterId）
+  const mainChapters = chapters.filter((ch: any) => !ch.parentChapterId);
+  const getSubTopics = (chId: number) => chapters.filter((ch: any) => ch.parentChapterId === chId);
+
+  return (
+    <div className="space-y-2">
+      {mainChapters.map((chapter: any, idx: number) => {
+        const subTopics = getSubTopics(chapter.id);
+        const hasSubs = subTopics.length > 0;
+        const isExpanded = expandedId === chapter.id;
+        return (
+          <div key={chapter.id}>
+            <div
+              className={`w-full bg-white border rounded-xl p-4 text-left transition-all group ${
+                hasSubs ? "cursor-default" : "hover:border-blue-400 hover:shadow-sm cursor-pointer"
+              } ${isExpanded ? "border-blue-300 shadow-sm" : ""}`}
+              onClick={() => {
+                if (hasSubs) {
+                  setExpandedId(isExpanded ? null : chapter.id);
+                } else {
+                  onSelectChapter(chapter);
+                }
+              }}
+            >
+              <div className="flex items-center gap-4">
+                <div className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 transition-colors ${
+                  hasSubs ? "bg-purple-50 group-hover:bg-purple-100" : "bg-blue-50 group-hover:bg-blue-100"
+                }`}>
+                  <span className={`font-bold text-sm ${hasSubs ? "text-purple-600" : "text-blue-600"}`}>{idx + 1}</span>
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className={`font-medium text-sm transition-colors ${
+                    hasSubs ? "group-hover:text-purple-600" : "group-hover:text-blue-600"
+                  }`}>{chapter.title}</p>
+                  {hasSubs && (
+                    <p className="text-xs text-purple-500 mt-0.5">{subTopics.length} 個子主題，點擊選擇學習內容</p>
+                  )}
+                  {!hasSubs && (chapter.progress ?? 0) > 0 && (
+                    <div className="mt-1.5 flex items-center gap-2">
+                      <Progress value={chapter.progress ?? 0} className="h-1.5 flex-1" />
+                      <span className="text-xs text-gray-400 shrink-0">{chapter.progress}%</span>
+                    </div>
+                  )}
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  {!hasSubs && (chapter.progress ?? 0) >= 80 && (
+                    <CheckCircle className="w-4 h-4 text-green-500" />
+                  )}
+                  {hasSubs ? (
+                    <ChevronRight className={`w-4 h-4 text-purple-400 transition-transform ${isExpanded ? "rotate-90" : ""}`} />
+                  ) : (
+                    <>
+                      <MessageSquare className="w-4 h-4 text-gray-300 group-hover:text-blue-400 transition-colors" />
+                      <ChevronRight className="w-4 h-4 text-gray-300 group-hover:text-blue-400 transition-colors" />
+                    </>
+                  )}
+                </div>
+              </div>
+            </div>
+            {/* 子主題列表 */}
+            {hasSubs && isExpanded && (
+              <div className="ml-6 mt-1 space-y-1">
+                {subTopics.map((st: any) => (
+                  <button
+                    key={st.id}
+                    className="w-full bg-purple-50 border border-purple-200 rounded-xl p-3 text-left hover:border-purple-400 hover:bg-purple-100 hover:shadow-sm transition-all group"
+                    onClick={() => onSelectChapter(st)}
+                  >
+                    <div className="flex items-center gap-3">
+                      <div className="w-2 h-2 rounded-full bg-purple-400 shrink-0 mt-0.5" />
+                      <div className="flex-1 min-w-0">
+                        <p className="font-medium text-sm text-purple-800 group-hover:text-purple-900">{st.title}</p>
+                        <p className="text-xs text-gray-400 mt-0.5">第 {st.startPage}-{st.endPage} 頁</p>
+                        {(st.progress ?? 0) > 0 && (
+                          <div className="mt-1 flex items-center gap-2">
+                            <Progress value={st.progress ?? 0} className="h-1 flex-1" />
+                            <span className="text-xs text-gray-400 shrink-0">{st.progress}%</span>
+                          </div>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        {(st.progress ?? 0) >= 80 && <CheckCircle className="w-3.5 h-3.5 text-green-500" />}
+                        <ChevronRight className="w-3.5 h-3.5 text-purple-300 group-hover:text-purple-500" />
+                      </div>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }

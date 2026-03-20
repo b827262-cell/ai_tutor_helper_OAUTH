@@ -640,6 +640,139 @@ export const smartBookAdminRouter = router({
     return { records, total, page: input.page, pageSize: input.pageSize };
   }),
 
+  /** AI 自動拆分章節為子主題 */
+  autoSplitChapter: adminProcedure.input(z.object({
+    chapterId: z.number(),
+  })).mutation(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+    const [chapter] = await db2.select().from(smartBookChapters).where(eq(smartBookChapters.id, input.chapterId));
+    if (!chapter) throw new TRPCError({ code: "NOT_FOUND", message: "章節不存在" });
+    const [book] = await db2.select().from(smartBooks).where(eq(smartBooks.id, chapter.bookId));
+    if (!book) throw new TRPCError({ code: "NOT_FOUND", message: "書本不存在" });
+    // 標記為拆分中
+    await db2.update(smartBookChapters).set({ splitStatus: "splitting" }).where(eq(smartBookChapters.id, input.chapterId));
+    // 取得章節文字（最多 8000 字）
+    let chapterText = "";
+    if (book.extractedText && book.pageIndex) {
+      const pageIndex = book.pageIndex as Array<{ page: number; startChar: number; endChar: number }>;
+      const startEntry = pageIndex.find(p => p.page === chapter.startPage);
+      const endEntry = pageIndex.find(p => p.page === chapter.endPage);
+      if (startEntry && endEntry) {
+        chapterText = book.extractedText.slice(startEntry.startChar, endEntry.endChar).slice(0, 8000);
+      }
+    }
+    const totalPages = (chapter.endPage || chapter.startPage) - chapter.startPage + 1;
+    const suggestedCount = Math.max(2, Math.min(8, Math.ceil(totalPages / 6)));
+    // 呼叫 AI 分析章節並拆分子主題
+    const systemPrompt = `你是一位專業的教材編輯，負責將書本章節拆分為適合學習的子主題。
+每個子主題應該：
+1. 主題明確、範圍清晰
+2. 頁數適中（5-8 頁為佳）
+3. 標題簡潔（10 字以內）
+4. 按照書本原始順序排列
+請以 JSON 陣列格式回傳，不要有任何其他文字。`;
+    const userPrompt = `書名：《${book.title}》
+章節：${chapter.title}（第 ${chapter.startPage}-${chapter.endPage} 頁，共 ${totalPages} 頁）
+建議拆分為 ${suggestedCount} 個子主題。
+
+章節內容節錄：
+${chapterText || "（無法取得文字內容，請根據章節標題和頁數範圍合理推測）"}
+
+請將此章節拆分為子主題，以 JSON 陣列格式回傳：
+[
+  { "title": "子主題標題", "startPage": 起始頁, "endPage": 結束頁, "summary": "一句話說明此子主題的核心內容" },
+  ...
+]
+注意：
+- startPage 必須 >= ${chapter.startPage}，endPage 必須 <= ${chapter.endPage}
+- 所有子主題的頁碼範圍必須連續且不重疊
+- 第一個子主題的 startPage = ${chapter.startPage}，最後一個的 endPage = ${chapter.endPage}`;
+    let subTopics: Array<{ title: string; startPage: number; endPage: number; summary: string }> = [];
+    try {
+      const response = await invokeLLM({
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: userPrompt },
+        ],
+      });
+      const content = response?.choices?.[0]?.message?.content || "";
+      // 嘗試解析 JSON（可能是陣列或包含陣列的物件）
+      let parsed: any = null;
+      try { parsed = JSON.parse(content); } catch {
+        const match = content.match(/\[\s*\{[\s\S]*\}\s*\]/m);
+        if (match) { try { parsed = JSON.parse(match[0]); } catch { parsed = null; } }
+      }
+      if (Array.isArray(parsed)) {
+        subTopics = parsed;
+      } else if (parsed && Array.isArray(parsed.subtopics)) {
+        subTopics = parsed.subtopics;
+      } else if (parsed && Array.isArray(parsed.topics)) {
+        subTopics = parsed.topics;
+      }
+    } catch (err) {
+      await db2.update(smartBookChapters).set({ splitStatus: "none" }).where(eq(smartBookChapters.id, input.chapterId));
+      throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "AI 分析失敗，請稍後再試" });
+    }
+    if (!subTopics || subTopics.length < 2) {
+      await db2.update(smartBookChapters).set({ splitStatus: "none" }).where(eq(smartBookChapters.id, input.chapterId));
+      throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "AI 無法有效拆分此章節，請手動調整" });
+    }
+    // 刪除舊的子主題（若有）
+    await db2.delete(smartBookChapters).where(eq(smartBookChapters.parentChapterId, input.chapterId));
+    // 取得目前最大 sortOrder
+    const existing = await db2
+      .select({ sortOrder: smartBookChapters.sortOrder })
+      .from(smartBookChapters)
+      .where(eq(smartBookChapters.bookId, chapter.bookId))
+      .orderBy(desc(smartBookChapters.sortOrder))
+      .limit(1);
+    let nextSortOrder = (existing[0]?.sortOrder ?? -1) + 1;
+    // 建立子主題章節
+    for (let i = 0; i < subTopics.length; i++) {
+      const st = subTopics[i];
+      await db2.insert(smartBookChapters).values({
+        bookId: chapter.bookId,
+        chapterNumber: chapter.chapterNumber,
+        title: st.title,
+        startPage: Math.max(chapter.startPage, Number(st.startPage) || chapter.startPage),
+        endPage: Math.min(chapter.endPage, Number(st.endPage) || chapter.endPage),
+        summary: st.summary || null,
+        sortOrder: nextSortOrder++,
+        parentChapterId: input.chapterId,
+        splitStatus: "none",
+      });
+    }
+    // 標記父章節為已拆分
+    await db2.update(smartBookChapters).set({ splitStatus: "done" }).where(eq(smartBookChapters.id, input.chapterId));
+    return { success: true, count: subTopics.length, subTopics };
+  }),
+
+  /** 取得章節的子主題列表 */
+  getSubTopics: adminProcedure.input(z.object({
+    chapterId: z.number(),
+  })).query(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+    const subTopics = await db2
+      .select()
+      .from(smartBookChapters)
+      .where(eq(smartBookChapters.parentChapterId, input.chapterId))
+      .orderBy(asc(smartBookChapters.sortOrder));
+    return { subTopics };
+  }),
+
+  /** 清除章節的子主題（重置拆分） */
+  clearSubTopics: adminProcedure.input(z.object({
+    chapterId: z.number(),
+  })).mutation(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+    await db2.delete(smartBookChapters).where(eq(smartBookChapters.parentChapterId, input.chapterId));
+    await db2.update(smartBookChapters).set({ splitStatus: "none" }).where(eq(smartBookChapters.id, input.chapterId));
+    return { success: true };
+  }),
+
   /** 取得書本的某頁文字（用於管理員預覽） */
   getPageText: adminProcedure.input(z.object({
     bookId: z.number(),
