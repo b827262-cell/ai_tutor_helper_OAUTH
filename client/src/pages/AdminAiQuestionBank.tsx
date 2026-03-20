@@ -3842,6 +3842,21 @@ function ExamsTab({ highlightId, refetchTrigger }: { highlightId?: number | null
 
   // 品質報告開關
   const [showQualityReport, setShowQualityReport] = useState(false);
+
+  // 全選所有（跨頁）
+  const [selectAllMode, setSelectAllMode] = useState(false); // true = 已選取所有筛選結果
+  const [deleteAllFilteredOpen, setDeleteAllFilteredOpen] = useState(false);
+  const deleteAllFilteredMutation = trpc.aiExams.deleteAllFiltered.useMutation({
+    onSuccess: (data) => {
+      toast.success(`已刪除 ${data.deleted} 個題庫`);
+      utils.aiExams.adminList.invalidate();
+      setSelectedIds(new Set());
+      setSelectAllMode(false);
+      setDeleteAllFilteredOpen(false);
+      setSelectedExamId(null);
+    },
+    onError: (e) => toast.error(e.message),
+  });
   const { data: qualityReport, isLoading: qualityLoading } = trpc.aiExams.getQualityReport.useQuery(
     { examId: selectedExamId! },
     { enabled: selectedExamId !== null && showQualityReport }
@@ -4126,9 +4141,11 @@ function ExamsTab({ highlightId, refetchTrigger }: { highlightId?: number | null
       </div>
 
       {/* 批次操作工具列 */}
-      {someSelected && (
-        <div className="flex items-center gap-2 p-2 bg-primary/5 border border-primary/20 rounded-lg">
-          <span className="text-sm font-medium text-primary">已選 {selectedIds.size} 個</span>
+      {(someSelected || selectAllMode) && (
+        <div className={`flex items-center gap-2 p-2 border rounded-lg ${selectAllMode ? 'bg-red-50 border-red-300 dark:bg-red-950/20' : 'bg-primary/5 border-primary/20'}`}>
+          <span className={`text-sm font-medium ${selectAllMode ? 'text-red-700' : 'text-primary'}`}>
+            {selectAllMode ? `已選取所有 ${total} 個題庫` : `已選 ${selectedIds.size} 個`}
+          </span>
           <div className="flex gap-1 ml-auto">
             <Button
               variant="outline"
@@ -4191,13 +4208,28 @@ function ExamsTab({ highlightId, refetchTrigger }: { highlightId?: number | null
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
-            <Button
-              variant="destructive"
-              size="sm"
-              onClick={() => setBatchDeleteOpen(true)}
-            >
-              <Trash2 className="w-3 h-3 mr-1" />批次刪除
-            </Button>
+            {selectAllMode ? (
+              <Button
+                variant="destructive"
+                size="sm"
+                className="font-semibold"
+                onClick={() => setDeleteAllFilteredOpen(true)}
+                disabled={deleteAllFilteredMutation.isPending}
+              >
+                {deleteAllFilteredMutation.isPending
+                  ? <Loader2 className="w-3 h-3 mr-1 animate-spin" />
+                  : <Trash2 className="w-3 h-3 mr-1" />}
+                刪除全部 {total} 個
+              </Button>
+            ) : (
+              <Button
+                variant="destructive"
+                size="sm"
+                onClick={() => setBatchDeleteOpen(true)}
+              >
+                <Trash2 className="w-3 h-3 mr-1" />批次刪除
+              </Button>
+            )}
           </div>
         </div>
       )}
@@ -4218,11 +4250,29 @@ function ExamsTab({ highlightId, refetchTrigger }: { highlightId?: number | null
             {/* 全選列 */}
             <div className="flex items-center gap-2 px-1">
               <Checkbox
-                checked={allSelected}
-                onCheckedChange={toggleSelectAll}
+                checked={allSelected || selectAllMode}
+                onCheckedChange={() => {
+                  if (selectAllMode) {
+                    setSelectAllMode(false);
+                    setSelectedIds(new Set());
+                  } else {
+                    toggleSelectAll();
+                  }
+                }}
                 aria-label="全選"
               />
               <span className="text-xs text-muted-foreground">全選本頁</span>
+              {allSelected && !selectAllMode && total > exams.length && (
+                <button
+                  className="text-xs text-primary underline hover:no-underline ml-1"
+                  onClick={() => setSelectAllMode(true)}
+                >
+                  選取所有 {total} 個題庫
+                </button>
+              )}
+              {selectAllMode && (
+                <span className="text-xs text-primary font-medium ml-1">已選取所有 {total} 個</span>
+              )}
             </div>
             {exams.map((exam: any) => (
               <Card
@@ -4658,6 +4708,38 @@ function ExamsTab({ highlightId, refetchTrigger }: { highlightId?: number | null
             >
               {batchDeleteMutation.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
               確認刪除
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* 刪除全部筛選結果確認對話框 */}
+      <AlertDialog open={deleteAllFilteredOpen} onOpenChange={setDeleteAllFilteredOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-destructive">❗ 確認刪除全部題庫</AlertDialogTitle>
+            <AlertDialogDescription>
+              將刪除符合目前筛選條件的 <strong>{total} 個題庫</strong>及其所有題目，此操作無法復原。
+              {(search || statusFilter !== 'all' || publicFilter !== 'all') && (
+                <span className="block mt-1 text-amber-600">目前筛選條件：{search ? `搜尋「${search}」` : ''}{statusFilter !== 'all' ? ` 狀態:${statusFilter}` : ''}{publicFilter !== 'all' ? ` 公開:${publicFilter}` : ''}</span>
+              )}
+              確定要刪除全部 {total} 個題庫嗎？
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>取消</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={() => deleteAllFilteredMutation.mutate({
+                search: search || undefined,
+                status: statusFilter,
+                isPublic: publicFilter,
+                examGroup: examGroupBankFilter !== 'all' ? examGroupBankFilter : undefined,
+                questionTypeFilter: questionTypeFilter !== 'all' ? questionTypeFilter as any : 'all',
+              })}
+            >
+              {deleteAllFilteredMutation.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+              確認刪除全部 {total} 個
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

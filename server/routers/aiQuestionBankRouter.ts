@@ -1763,6 +1763,53 @@ export const aiExamsRouter = router({
       return { success: true, deleted: input.ids.length };
     }),
 
+  // 刪除所有符合篩選條件的題庫（不限頁數，用於「全部刪除」功能）
+  deleteAllFiltered: adminProcedure
+    .input(z.object({
+      search: z.string().optional(),
+      status: z.enum(['all', 'generating', 'ready', 'published', 'archived', 'error']).default('all'),
+      isPublic: z.enum(['all', 'public', 'private']).default('all'),
+      examGroup: z.string().optional(),
+      questionTypeFilter: z.enum(['all', 'multiple_choice', 'essay']).default('all'),
+    }).optional())
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      const conditions: any[] = [];
+      if (input?.status && input.status !== 'all') conditions.push(eq(aiGeneratedExams.status, input.status as any));
+      if (input?.isPublic === 'public') conditions.push(eq(aiGeneratedExams.isPublic, 1));
+      if (input?.isPublic === 'private') conditions.push(eq(aiGeneratedExams.isPublic, 0));
+      if (input?.examGroup) conditions.push(eq(aiGeneratedExams.examGroup, input.examGroup));
+      if (input?.search) {
+        const keyword = `%${input.search}%`;
+        conditions.push(or(like(aiGeneratedExams.title, keyword), like(aiGeneratedExams.description, keyword)));
+      }
+      if (input?.questionTypeFilter && input.questionTypeFilter !== 'all') {
+        if (input.questionTypeFilter === 'multiple_choice') {
+          conditions.push(like(aiGeneratedExams.questionTypes as any, '%multiple_choice%'));
+          conditions.push(not(like(aiGeneratedExams.questionTypes as any, '%essay%')));
+        } else if (input.questionTypeFilter === 'essay') {
+          conditions.push(like(aiGeneratedExams.questionTypes as any, '%essay%'));
+        }
+      }
+      // 先取得所有符合條件的題庫 ID
+      const matchedExams = conditions.length > 0
+        ? await db.select({ id: aiGeneratedExams.id }).from(aiGeneratedExams).where(and(...conditions))
+        : await db.select({ id: aiGeneratedExams.id }).from(aiGeneratedExams);
+      const ids = matchedExams.map(e => e.id);
+      if (ids.length === 0) return { success: true, deleted: 0 };
+      // 分批刪除（避免 SQL IN 過長）
+      const CHUNK = 100;
+      let deleted = 0;
+      for (let i = 0; i < ids.length; i += CHUNK) {
+        const chunk = ids.slice(i, i + CHUNK);
+        await db.delete(aiGeneratedQuestions).where(inArray(aiGeneratedQuestions.examId, chunk));
+        await db.delete(aiGeneratedExams).where(inArray(aiGeneratedExams.id, chunk));
+        deleted += chunk.length;
+      }
+      return { success: true, deleted };
+    }),
+
   // 批次設定狀態（審核通過/封存/公開）
   batchSetStatus: adminProcedure
     .input(z.object({
