@@ -23,6 +23,7 @@ const FEATURE_TOGGLE_KEYS = {
   MATERIAL_QA: "feature_toggle_material_qa",             // 6. 教材Q&A
   AUDITORY_HALL: "feature_toggle_auditory_hall",         // 7. 知識達試聽館
   AI_QUESTION_BANK: "feature_toggle_ai_question_bank",   // 8. 智能題庫練習
+  SMART_BOOKS: "feature_toggle_smart_books",             // 9. 智能書本
 } as const;
 
 // 內部開關 key（管理員測試用）
@@ -36,6 +37,7 @@ const INTERNAL_TOGGLE_KEYS = {
   MATERIAL_QA: "feature_toggle_material_qa_internal",
   AUDITORY_HALL: "feature_toggle_auditory_hall_internal",
   AI_QUESTION_BANK: "feature_toggle_ai_question_bank_internal",
+  SMART_BOOKS: "feature_toggle_smart_books_internal",
 } as const;
 
 type FeatureToggleKey = typeof FEATURE_TOGGLE_KEYS[keyof typeof FEATURE_TOGGLE_KEYS];
@@ -52,6 +54,7 @@ const DEFAULT_TOGGLES: Record<string, boolean> = {
   [FEATURE_TOGGLE_KEYS.MATERIAL_QA]: true,
   [FEATURE_TOGGLE_KEYS.AUDITORY_HALL]: true,
   [FEATURE_TOGGLE_KEYS.AI_QUESTION_BANK]: false,
+  [FEATURE_TOGGLE_KEYS.SMART_BOOKS]: false,
   // 內部預設全部開啟
   [INTERNAL_TOGGLE_KEYS.STUDENT_PORTAL]: true,
   [INTERNAL_TOGGLE_KEYS.PRACTICE_SYSTEM]: true,
@@ -110,6 +113,7 @@ const VALID_FEATURE_KEYS = [
   "material_qa",
   "auditory_hall",
   "ai_question_bank",
+  "smart_books",
 ] as const;
 
 type FeatureKey = typeof VALID_FEATURE_KEYS[number];

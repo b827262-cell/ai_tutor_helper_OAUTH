@@ -1,6 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { BookOpen, Home, Loader2, MessageCircle, Library, FileText, TrendingUp, Scale, Receipt, PenTool, History, GraduationCap, Headphones, Brain } from "lucide-react";
+import { BookOpen, Home, Loader2, MessageCircle, Library, FileText, TrendingUp, Scale, Receipt, PenTool, History, GraduationCap, Headphones, Brain, BookMarked } from "lucide-react";
 import { AnnouncementList } from "@/components/AnnouncementList";
 import { useLocation } from "wouter";
 import { getLoginUrl } from "@/const";
@@ -288,6 +288,24 @@ export default function StudentPortal() {
             </CardHeader>
             <CardContent className="space-y-2">
               <Button className="w-full" onClick={() => setLocation("/ai-question-practice")}>開始練習</Button>
+            </CardContent>
+          </Card>
+          )}
+
+          {/* 智能書本 */}
+          {show("smart_books") && (
+          <Card className="hover:shadow-lg transition-shadow">
+            <CardHeader>
+              <div className="w-12 h-12 rounded-full bg-blue-500/10 flex items-center justify-center mb-4">
+                <BookMarked className="w-6 h-6 text-blue-500" />
+              </div>
+              <CardTitle>智能書本</CardTitle>
+              <CardDescription>
+                AI 引導式書本學習，章節對話、購書驗證、學習進度追蹤，讓閱讀更有效率。
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-2">
+              <Button className="w-full" onClick={() => setLocation("/smart-books")}>進入書本</Button>
             </CardContent>
           </Card>
           )}

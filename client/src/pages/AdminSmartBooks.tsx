@@ -831,9 +831,11 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
 export default function AdminSmartBooks() {
   const utils = trpc.useUtils();
   const { data: books, isLoading, refetch } = trpc.smartBookAdmin.list.useQuery(undefined, {
-    refetchInterval: (data) => {
+    refetchInterval: (query) => {
       // 如果有書本在處理中，每 5 秒刷新一次
-      const hasProcessing = data?.some(b => b.processingStatus === "processing" || b.processingStatus === "pending");
+      // tRPC v11 的 refetchInterval 接收 query state 物件，需透過 .state.data 取得資料
+      const data = query.state.data;
+      const hasProcessing = Array.isArray(data) && data.some((b: any) => b.processingStatus === "processing" || b.processingStatus === "pending");
       return hasProcessing ? 5000 : false;
     },
   });

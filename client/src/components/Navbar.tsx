@@ -132,7 +132,6 @@ export default function Navbar() {
   const navItems = [
     { path: "/", label: "首頁", icon: Home },
     ...(studentPortalEnabled ? [{ path: "/student", label: "智能專區", icon: BarChart3 }] : []),
-    { path: "/smart-books", label: "智能書本", icon: BookOpen },
   ];
 
   const isActive = (path: string) => {
@@ -281,10 +280,6 @@ export default function Navbar() {
                 <>
                   <DropdownMenuItem onClick={() => setLocation("/admin")}>
                     管理後台
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => setLocation("/admin/smart-books")}>
-                    <BookOpen className="w-4 h-4 mr-2" />
-                    智能書本管理
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
                 </>

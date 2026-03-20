@@ -59,10 +59,16 @@ const FEATURE_LABELS: Record<string, { label: string; description: string; icon:
     color: "text-pink-600",
   },
   ai_question_bank: {
-    label: "⑨ 智能題庫練習",
+    label: "⑩ 智能題庫練習",
     description: "AI 自動出題的選擇題練習入口，關閉後學生看不到此功能",
     icon: GraduationCap,
     color: "text-violet-600",
+  },
+  smart_books: {
+    label: "⑪ 智能書本",
+    description: "AI 引導式書本學習，支援購書驗證、章節導讀、學習進度追蹤，關閉後學生看不到此功能",
+    icon: BookOpen,
+    color: "text-blue-500",
   },
 };
 
@@ -207,7 +213,7 @@ export default function AdminFeatureToggles() {
     setExcludeMutation.mutate({ enabled });
   };
 
-  const subFeatures = ["practice_system", "learning_materials", "smart_classroom", "law_book", "material_qa", "auditory_hall", "ai_question_bank"];
+  const subFeatures = ["practice_system", "learning_materials", "smart_classroom", "law_book", "material_qa", "auditory_hall", "ai_question_bank", "smart_books"];
 
   if (isLoading) {
     return (
