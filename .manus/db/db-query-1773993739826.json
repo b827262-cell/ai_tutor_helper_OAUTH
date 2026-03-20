@@ -1,0 +1,9 @@
+{
+  "query": "UPDATE smart_book_chapters SET start_page = start_page + 1, end_page = end_page + 1 WHERE book_id = 2;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute UPDATE smart_book_chapters SET start_page = start_page + 1, end_page = end_page + 1 WHERE book_id = 2;",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1582
+}

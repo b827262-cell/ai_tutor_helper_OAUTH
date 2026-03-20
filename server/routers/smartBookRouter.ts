@@ -293,12 +293,13 @@ async function processBookAsync(bookId: number, pdfPath: string) {
       // 儲存章節
       for (let i = 0; i < chapters.length; i++) {
         const ch = chapters[i];
+        // +1 補償：PDF 第 1 頁為封面（無頁碼），AI 辨識的頁碼比書本印刷頁碼少 1
         await db2.insert(smartBookChapters).values({
           bookId,
           chapterNumber: ch.chapterNumber,
           title: ch.title,
-          startPage: ch.startPage,
-          endPage: ch.endPage,
+          startPage: ch.startPage + 1,
+          endPage: ch.endPage + 1,
           sortOrder: i,
         });
       }
@@ -495,6 +496,28 @@ export const smartBookAdminRouter = router({
     const { id, ...updates } = input;
     await db2.update(smartBookChapters).set(updates).where(eq(smartBookChapters.id, id));
     return { success: true };
+  }),
+
+  /** 調整書本所有章節頁碼（+1 或 -1），用於對齊書本印刷頁碼 */
+  adjustChapterPages: adminProcedure.input(z.object({
+    bookId: z.number(),
+    delta: z.number(), // +1 或 -1
+  })).mutation(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+
+    const { bookId, delta } = input;
+    const chapters = await db2.select().from(smartBookChapters).where(eq(smartBookChapters.bookId, bookId));
+
+    for (const ch of chapters) {
+      await db2.update(smartBookChapters)
+        .set({
+          startPage: Math.max(1, (ch.startPage || 1) + delta),
+          endPage: Math.max(1, (ch.endPage || 1) + delta),
+        })
+        .where(eq(smartBookChapters.id, ch.id));
+    }
+    return { success: true, affected: chapters.length };
   }),
 
   /** 新增章節 */

@@ -1,0 +1,27 @@
+{
+  "query": "SELECT id, title, page_offset FROM smart_books ORDER BY id DESC LIMIT 5;\nSELECT id, book_id, title, start_page, end_page FROM smart_book_chapters ORDER BY book_id DESC, start_page ASC LIMIT 20;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, title, page_offset FROM smart_books ORDER BY id DESC LIMIT 5;\nSELECT id, book_id, title, start_page, end_page FROM smart_book_chapters ORDER BY book_id DESC, start_page ASC LIMIT 20;",
+  "rows": [
+    {
+      "id": "2",
+      "title": "民法典·合同通则判解研究与适用",
+      "page_offset": "1"
+    }
+  ],
+  "messages": [
+    "id\tbook_id\ttitle\tstart_page\tend_page",
+    "12\t2\t合同的一般规定\t11\t52",
+    "13\t2\t第一节 合同编的调整范围\t13\t30",
+    "14\t2\t第二节 合同编基本原则的适用\t31\t40",
+    "15\t2\t第三节 合同的解释\t41\t48",
+    "16\t2\t第四节 民商事合同纠纷案件的法律适用\t49\t52",
+    "17\t2\t合同的订立\t53\t100",
+    "18\t2\t第一节 合同订立的形式\t54\t61",
+    "19\t2\t第二节 合同成立的要件\t62\t75",
+    "20\t2\t第三节 合同订立中的要约\t76\t89",
+    "21\t2\t第四节 合同订立中的承诺\t90\t100"
+  ],
+  "stdout": "id\ttitle\tpage_offset\n2\t民法典·合同通则判解研究与适用\t1\nid\tbook_id\ttitle\tstart_page\tend_page\n12\t2\t合同的一般规定\t11\t52\n13\t2\t第一节 合同编的调整范围\t13\t30\n14\t2\t第二节 合同编基本原则的适用\t31\t40\n15\t2\t第三节 合同的解释\t41\t48\n16\t2\t第四节 民商事合同纠纷案件的法律适用\t49\t52\n17\t2\t合同的订立\t53\t100\n18\t2\t第一节 合同订立的形式\t54\t61\n19\t2\t第二节 合同成立的要件\t62\t75\n20\t2\t第三节 合同订立中的要约\t76\t89\n21\t2\t第四节 合同订立中的承诺\t90\t100\n",
+  "stderr": "",
+  "execution_time_ms": 1870
+}
