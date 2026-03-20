@@ -660,6 +660,8 @@ function ChapterLearning({
   }>>([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
+  const [selectedText, setSelectedText] = useState("");
+  const [showAskBtn, setShowAskBtn] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -691,6 +693,13 @@ function ChapterLearning({
     });
   };
 
+  // 載入歷史對話記錄
+  const { data: historyData, isLoading: historyLoading } = trpc.smartBookStudent.getConversations.useQuery(
+    { bookId: book.id, chapterId: chapter.id },
+    { staleTime: 0 }
+  );
+  const [historyLoaded, setHistoryLoaded] = useState(false);
+
   const sendMessage = trpc.smartBookStudent.sendMessage.useMutation({
     onSuccess: (data) => {
       setMessages(prev => {
@@ -714,9 +723,19 @@ function ChapterLearning({
     },
   });
 
-  // 初始化：AI 主動開場講課
+  // 初始化：載入歷史或 AI 主動開場
   useEffect(() => {
-    if (messages.length === 0) {
+    if (historyLoading || historyLoaded) return;
+    setHistoryLoaded(true);
+
+    if (historyData && historyData.length > 0) {
+      // 有歷史記錄：直接載入
+      setMessages(historyData.map((m: any) => ({
+        role: m.role as "user" | "assistant",
+        content: m.content,
+      })));
+    } else {
+      // 無歷史：AI 主動開場
       setLoading(true);
       setMessages([{ role: "assistant", content: "", isStreaming: true }]);
       sendMessage.mutate({
@@ -726,7 +745,7 @@ function ChapterLearning({
         isInitial: true,
       });
     }
-  }, []);
+  }, [historyData, historyLoading]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
