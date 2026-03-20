@@ -2442,3 +2442,19 @@ export const smartBookProgress = mysqlTable("smart_book_progress", {
 ]);
 export type SmartBookProgress = typeof smartBookProgress.$inferSelect;
 export type InsertSmartBookProgress = typeof smartBookProgress.$inferInsert;
+
+// 書本章節常見 Q&A 表（AI 自動生成）
+export const smartBookChapterQA = mysqlTable("smart_book_chapter_qa", {
+  id: int("id").autoincrement().primaryKey(),
+  bookId: int("book_id").notNull(),
+  chapterId: int("chapter_id").notNull(),
+  question: text("question").notNull(),
+  answer: text("answer").notNull(),
+  sortOrder: int("sort_order").default(0).notNull(),
+  createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+},
+(table) => [
+  index("sbqa_bookId_chapterId_idx").on(table.bookId, table.chapterId),
+]);
+export type SmartBookChapterQA = typeof smartBookChapterQA.$inferSelect;
+export type InsertSmartBookChapterQA = typeof smartBookChapterQA.$inferInsert;

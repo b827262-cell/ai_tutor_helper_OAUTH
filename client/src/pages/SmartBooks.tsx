@@ -683,6 +683,10 @@ function ChapterLearning({
   const mainChapters = allChapters.filter((ch: any) => !ch.parentChapterId);
   const getSubTopics = (chId: number) => allChapters.filter((ch: any) => ch.parentChapterId === chId);
   const [expandedChapters, setExpandedChapters] = useState<Set<number>>(new Set());
+  // Q&A 展開狀態： key = chapterId, value = Set of expanded QA index
+  const [expandedQA, setExpandedQA] = useState<Record<number, Set<number>>>({});
+  // 目前視圖 Q&A 的章節 ID
+  const [qaChapterId, setQaChapterId] = useState<number | null>(null);
   const pageOffset = book.pageOffset || 0;
 
   const changeFontSize = (delta: number) => {
@@ -699,6 +703,17 @@ function ChapterLearning({
     { staleTime: 0 }
   );
   const [historyLoaded, setHistoryLoaded] = useState(false);
+
+  // Q&A
+  const { data: qaData, refetch: refetchQA } = trpc.smartBookStudent.getChapterQA.useQuery(
+    { bookId: book.id, chapterId: qaChapterId ?? chapter.id },
+    { enabled: qaChapterId !== null, staleTime: 5 * 60 * 1000 }
+  );
+  const generateQA = trpc.smartBookStudent.generateChapterQA.useMutation({
+    onSuccess: (data) => {
+      if (data.generated) refetchQA();
+    },
+  });
 
   const sendMessage = trpc.smartBookStudent.sendMessage.useMutation({
     onSuccess: (data) => {
@@ -888,26 +903,92 @@ function ChapterLearning({
                       const isCurrent = chapter.id === st.id;
                       const stStart = st.startPage ? st.startPage - pageOffset : null;
                       const stEnd = st.endPage ? st.endPage - pageOffset : null;
+                      const isQAOpen = qaChapterId === st.id;
+                      const stQAList = (isQAOpen && qaData) ? qaData : [];
                       return (
-                        <button
-                          key={st.id}
-                          className={`w-full text-left pl-10 pr-4 py-2 flex items-start gap-2 hover:bg-blue-50 transition-colors ${
-                            isCurrent ? "bg-blue-50 border-r-2 border-blue-400" : ""
-                          }`}
-                          onClick={() => handleSelectChapter(st)}
-                        >
-                          <div className="flex-1 min-w-0">
-                            <p className={`text-xs leading-snug ${
-                              isCurrent ? "font-semibold text-blue-600" : "text-gray-600"
-                            }`}>{st.title}</p>
-                            {stStart && (
-                              <p className="text-xs text-gray-400 mt-0.5">
-                                第 {stStart}{stEnd && stEnd !== stStart ? `–${stEnd}` : ""} 頁
-                              </p>
-                            )}
-                          </div>
-                          {isCurrent && <div className="w-1.5 h-1.5 rounded-full bg-blue-500 shrink-0 mt-1.5" />}
-                        </button>
+                        <div key={st.id}>
+                          <button
+                            className={`w-full text-left pl-10 pr-4 py-2 flex items-start gap-2 hover:bg-blue-50 transition-colors ${
+                              isCurrent ? "bg-blue-50 border-r-2 border-blue-400" : ""
+                            }`}
+                            onClick={() => handleSelectChapter(st)}
+                          >
+                            <div className="flex-1 min-w-0">
+                              <p className={`text-xs leading-snug ${
+                                isCurrent ? "font-semibold text-blue-600" : "text-gray-600"
+                              }`}>{st.title}</p>
+                              {stStart && (
+                                <p className="text-xs text-gray-400 mt-0.5">
+                                  第 {stStart}{stEnd && stEnd !== stStart ? `–${stEnd}` : ""} 頁
+                                </p>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-1 shrink-0">
+                              {isCurrent && <div className="w-1.5 h-1.5 rounded-full bg-blue-500" />}
+                              {/* Q&A 按鈕 */}
+                              <button
+                                className={`text-xs px-1.5 py-0.5 rounded transition-colors ${
+                                  isQAOpen ? "bg-amber-100 text-amber-700" : "text-gray-400 hover:text-amber-600 hover:bg-amber-50"
+                                }`}
+                                title="常見 Q&A"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  if (isQAOpen) {
+                                    setQaChapterId(null);
+                                  } else {
+                                    setQaChapterId(st.id);
+                                    // 觸發生成（若尚未生成）
+                                    generateQA.mutate({ bookId: book.id, chapterId: st.id });
+                                  }
+                                }}
+                              >
+                                Q&A
+                              </button>
+                            </div>
+                          </button>
+                          {/* Q&A 手風琴列表 */}
+                          {isQAOpen && (
+                            <div className="bg-amber-50 border-t border-amber-100">
+                              {generateQA.isPending && qaChapterId === st.id && stQAList.length === 0 ? (
+                                <div className="px-4 py-3 flex items-center gap-2 text-xs text-amber-600">
+                                  <Loader2 className="w-3 h-3 animate-spin" />
+                                  AI 正在生成常見 Q&A...
+                                </div>
+                              ) : stQAList.length === 0 ? (
+                                <div className="px-4 py-3 text-xs text-gray-400">尚無 Q&A，請稍候...</div>
+                              ) : (
+                                stQAList.map((qa: any, qi: number) => {
+                                  const isQExpanded = expandedQA[st.id]?.has(qi) ?? false;
+                                  return (
+                                    <div key={qa.id} className="border-b border-amber-100 last:border-0">
+                                      <button
+                                        className="w-full text-left px-4 py-2.5 flex items-start gap-2 hover:bg-amber-100 transition-colors"
+                                        onClick={() => {
+                                          setExpandedQA(prev => {
+                                            const cur = new Set(prev[st.id] ?? []);
+                                            if (cur.has(qi)) cur.delete(qi); else cur.add(qi);
+                                            return { ...prev, [st.id]: cur };
+                                          });
+                                        }}
+                                      >
+                                        <span className="shrink-0 w-4 h-4 rounded-full bg-amber-400 text-white text-xs flex items-center justify-center font-bold mt-0.5">{qi + 1}</span>
+                                        <p className="flex-1 text-xs font-medium text-gray-700 leading-snug">{qa.question}</p>
+                                        <ChevronRight className={`w-3 h-3 text-amber-500 shrink-0 mt-0.5 transition-transform ${
+                                          isQExpanded ? "rotate-90" : ""
+                                        }`} />
+                                      </button>
+                                      {isQExpanded && (
+                                        <div className="px-4 pb-3 pt-1 ml-6">
+                                          <p className="text-xs text-gray-600 leading-relaxed whitespace-pre-wrap">{qa.answer}</p>
+                                        </div>
+                                      )}
+                                    </div>
+                                  );
+                                })
+                              )}
+                            </div>
+                          )}
+                        </div>
                       );
                     })}
                   </div>
