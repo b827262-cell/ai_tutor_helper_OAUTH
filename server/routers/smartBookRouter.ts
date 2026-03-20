@@ -907,6 +907,87 @@ ${input.isInitial ? `
     return { content: aiContent };
   }),
 
+  /** 取得學習進度儀表板（各章節完成度） */
+  getProgress: protectedProcedure.input(z.object({
+    bookId: z.number(),
+  })).query(async ({ input, ctx }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+
+    const chapters = await db2
+      .select({ id: smartBookChapters.id, title: smartBookChapters.title, chapterNumber: smartBookChapters.chapterNumber })
+      .from(smartBookChapters)
+      .where(eq(smartBookChapters.bookId, input.bookId))
+      .orderBy(asc(smartBookChapters.sortOrder));
+
+    const progress = await db2
+      .select()
+      .from(smartBookProgress)
+      .where(and(
+        eq(smartBookProgress.bookId, input.bookId),
+        eq(smartBookProgress.userId, ctx.user.id)
+      ));
+
+    const totalChapters = chapters.length;
+    const completedChapters = progress.filter(p => p.progressPercent >= 80).length;
+    const overallProgress = totalChapters > 0
+      ? Math.round(progress.reduce((sum, p) => sum + p.progressPercent, 0) / totalChapters)
+      : 0;
+
+    return {
+      totalChapters,
+      completedChapters,
+      overallProgress,
+      chapters: chapters.map(ch => ({
+        id: ch.id,
+        title: ch.title,
+        chapterNumber: ch.chapterNumber,
+        progressPercent: progress.find(p => p.chapterId === ch.id)?.progressPercent ?? 0,
+        lastPage: progress.find(p => p.chapterId === ch.id)?.lastPage ?? null,
+        completedAt: progress.find(p => p.chapterId === ch.id)?.completedAt ?? null,
+      })),
+    };
+  }),
+
+  /** 取得書本特定頁面文字（學生用，用於頁碼預覽） */
+  getPageContent: protectedProcedure.input(z.object({
+    bookId: z.number(),
+    page: z.number(),
+  })).query(async ({ input, ctx }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+
+    // 確認學生有權限（已驗證）
+    const [book] = await db2
+      .select({ requireVerification: smartBooks.requireVerification, pageIndex: smartBooks.pageIndex, extractedText: smartBooks.extractedText })
+      .from(smartBooks)
+      .where(and(eq(smartBooks.id, input.bookId), eq(smartBooks.isPublic, 1)));
+
+    if (!book) throw new TRPCError({ code: "NOT_FOUND", message: "書本不存在" });
+
+    if (book.requireVerification) {
+      const [verification] = await db2
+        .select()
+        .from(smartBookVerifications)
+        .where(and(
+          eq(smartBookVerifications.bookId, input.bookId),
+          eq(smartBookVerifications.userId, ctx.user.id),
+          eq(smartBookVerifications.status, "passed")
+        ))
+        .limit(1);
+      if (!verification) throw new TRPCError({ code: "FORBIDDEN", message: "請先完成購書驗證" });
+    }
+
+    if (!book.pageIndex || !book.extractedText) return { text: "", page: input.page };
+
+    const pageIndex = book.pageIndex as Array<{ page: number; startChar: number; endChar: number }>;
+    const entry = pageIndex.find(p => p.page === input.page);
+    if (!entry) return { text: "", page: input.page };
+
+    const text = book.extractedText.slice(entry.startChar, entry.endChar);
+    return { text, page: input.page };
+  }),
+
   /** 清除對話記錄 */
   clearConversations: protectedProcedure.input(z.object({
     bookId: z.number(),

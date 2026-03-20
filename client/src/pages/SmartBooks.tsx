@@ -1,8 +1,10 @@
-import { useState, useRef, useEffect } from "react";
+import React, { useState, useRef, useEffect } from "react";
 import { trpc } from "@/lib/trpc";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { Progress } from "@/components/ui/progress";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "sonner";
 import {
   BookOpen,
@@ -19,13 +21,140 @@ import {
   RefreshCw,
   ExternalLink,
   AlertCircle,
+  BarChart3,
+  FileText,
+  X,
 } from "lucide-react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Streamdown } from "streamdown";
 
+// ===== 頁碼預覽 Modal =====
+function PagePreviewModal({
+  bookId,
+  page,
+  onClose,
+}: {
+  bookId: number;
+  page: number;
+  onClose: () => void;
+}) {
+  const { data, isLoading } = trpc.smartBookStudent.getPageContent.useQuery(
+    { bookId, page },
+    { enabled: !!bookId && !!page }
+  );
+
+  return (
+    <Dialog open onOpenChange={onClose}>
+      <DialogContent className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <FileText className="w-5 h-5 text-blue-600" />
+            第 {page} 頁內容
+          </DialogTitle>
+        </DialogHeader>
+        <div className="mt-2">
+          {isLoading ? (
+            <div className="flex items-center justify-center h-40">
+              <Loader2 className="w-6 h-6 animate-spin text-gray-400" />
+            </div>
+          ) : data?.text ? (
+            <div className="bg-gray-50 rounded-lg p-4 max-h-80 overflow-y-auto">
+              <p className="text-sm text-gray-700 whitespace-pre-wrap leading-relaxed">{data.text}</p>
+            </div>
+          ) : (
+            <div className="text-center py-10 text-gray-400">
+              <FileText className="w-10 h-10 mx-auto mb-2 opacity-30" />
+              <p className="text-sm">此頁面無文字內容（可能為圖片頁）</p>
+            </div>
+          )}
+          <p className="text-xs text-gray-400 mt-3 text-right">
+            來源：書本第 {page} 頁
+          </p>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// ===== 學習進度儀表板 =====
+function ProgressDashboard({
+  bookId,
+  onClose,
+}: {
+  bookId: number;
+  onClose: () => void;
+}) {
+  const { data, isLoading } = trpc.smartBookStudent.getProgress.useQuery({ bookId });
+
+  return (
+    <Dialog open onOpenChange={onClose}>
+      <DialogContent className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <BarChart3 className="w-5 h-5 text-blue-600" />
+            學習進度儀表板
+          </DialogTitle>
+        </DialogHeader>
+        <div className="mt-2 space-y-4">
+          {isLoading ? (
+            <div className="flex items-center justify-center h-40">
+              <Loader2 className="w-6 h-6 animate-spin text-gray-400" />
+            </div>
+          ) : data ? (
+            <>
+              {/* 整體進度 */}
+              <div className="bg-blue-50 rounded-xl p-4">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-sm font-medium text-blue-800">整體學習進度</span>
+                  <span className="text-lg font-bold text-blue-600">{data.overallProgress}%</span>
+                </div>
+                <Progress value={data.overallProgress} className="h-3" />
+                <p className="text-xs text-blue-600 mt-2">
+                  已完成 {data.completedChapters} / {data.totalChapters} 個章節（完成度 ≥ 80%）
+                </p>
+              </div>
+
+              {/* 各章節進度 */}
+              <div className="space-y-3 max-h-72 overflow-y-auto pr-1">
+                {data.chapters.map((ch) => (
+                  <div key={ch.id} className="space-y-1">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-medium text-gray-700 truncate max-w-[70%]">
+                        Ch.{ch.chapterNumber} {ch.title}
+                      </span>
+                      <span className="text-xs text-gray-500 shrink-0 ml-2">
+                        {ch.progressPercent}%
+                        {ch.progressPercent >= 80 && (
+                          <CheckCircle className="w-3 h-3 text-green-500 inline ml-1" />
+                        )}
+                      </span>
+                    </div>
+                    <Progress
+                      value={ch.progressPercent}
+                      className="h-2"
+                    />
+                    {ch.lastPage && (
+                      <p className="text-xs text-gray-400">上次讀到第 {ch.lastPage} 頁</p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </>
+          ) : (
+            <div className="text-center py-10 text-gray-400">
+              <BarChart3 className="w-10 h-10 mx-auto mb-2 opacity-30" />
+              <p className="text-sm">尚無學習記錄</p>
+            </div>
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 // ===== 書本列表頁 =====
 function BookList({ onSelectBook }: { onSelectBook: (book: any) => void }) {
-  const { data: books, isLoading } = trpc.smartBookStudent.listPublic.useQuery();
+  const { data: books, isLoading } = trpc.smartBookStudent.list.useQuery();
 
   if (isLoading) {
     return (
@@ -133,13 +262,14 @@ function PurchaseVerification({
 }) {
   const [step, setStep] = useState<"intro" | "quiz" | "success">("intro");
   const [answer, setAnswer] = useState("");
-  const [quizData, setQuizData] = useState<{ question: string; hint: string } | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [verificationId, setVerificationId] = useState<number | null>(null);
+  const [quizData, setQuizData] = useState<{ question: string; page: number; purchaseUrl?: string | null } | null>(null);
   const [error, setError] = useState("");
 
-  const getQuiz = trpc.smartBookStudent.getVerificationQuiz.useMutation({
+  const getQuiz = trpc.smartBookStudent.getVerificationQuestion.useMutation({
     onSuccess: (data) => {
-      setQuizData(data);
+      setVerificationId(data.verificationId);
+      setQuizData({ question: data.question, page: data.page, purchaseUrl: data.purchaseUrl });
       setStep("quiz");
     },
     onError: (err) => {
@@ -153,7 +283,7 @@ function PurchaseVerification({
         setStep("success");
         setTimeout(onVerified, 1500);
       } else {
-        setError("答案不正確，請再試一次。提示：" + (data.hint || "請仔細翻閱書本"));
+        setError("答案不正確，請再試一次。" + (data.hint || ""));
         setAnswer("");
       }
     },
@@ -240,11 +370,10 @@ function PurchaseVerification({
           {step === "quiz" && quizData && (
             <div className="space-y-4">
               <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
-                <p className="text-xs text-blue-600 font-medium mb-2">📖 請翻開您的書本回答以下問題：</p>
+                <p className="text-xs text-blue-600 font-medium mb-2">
+                  📖 請翻開您的書本第 {quizData.page} 頁回答以下問題：
+                </p>
                 <p className="text-sm font-medium text-gray-800">{quizData.question}</p>
-                {quizData.hint && (
-                  <p className="text-xs text-gray-500 mt-2">提示：{quizData.hint}</p>
-                )}
               </div>
 
               {error && (
@@ -261,8 +390,8 @@ function PurchaseVerification({
                   placeholder="請輸入您的答案..."
                   className="text-sm"
                   onKeyDown={e => {
-                    if (e.key === "Enter" && answer.trim()) {
-                      submitAnswer.mutate({ bookId: book.id, answer: answer.trim() });
+                    if (e.key === "Enter" && answer.trim() && verificationId) {
+                      submitAnswer.mutate({ verificationId, answer: answer.trim() });
                     }
                   }}
                 />
@@ -273,17 +402,19 @@ function PurchaseVerification({
                   variant="outline"
                   className="flex-1 text-sm"
                   onClick={() => {
-                    setStep("intro");
                     setError("");
                     setAnswer("");
+                    getQuiz.mutate({ bookId: book.id });
                   }}
+                  disabled={getQuiz.isPending}
                 >
+                  <RefreshCw className="w-3.5 h-3.5 mr-1" />
                   換一題
                 </Button>
                 <Button
                   className="flex-1 text-sm"
-                  onClick={() => submitAnswer.mutate({ bookId: book.id, answer: answer.trim() })}
-                  disabled={!answer.trim() || submitAnswer.isPending}
+                  onClick={() => verificationId && submitAnswer.mutate({ verificationId, answer: answer.trim() })}
+                  disabled={!answer.trim() || submitAnswer.isPending || !verificationId}
                 >
                   {submitAnswer.isPending ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
@@ -308,6 +439,160 @@ function PurchaseVerification({
   );
 }
 
+// ===== 書本詳情頁（章節列表 + 進度儀表板） =====
+function BookDetail({
+  book,
+  onBack,
+  onSelectChapter,
+}: {
+  book: any;
+  onBack: () => void;
+  onSelectChapter: (chapter: any) => void;
+}) {
+  const { data, isLoading } = trpc.smartBookStudent.getChapters.useQuery({ bookId: book.id });
+  const [showProgress, setShowProgress] = useState(false);
+
+  return (
+    <div className="min-h-screen bg-gray-50">
+      {/* 書本封面橫幅 */}
+      <div className="bg-gradient-to-br from-blue-600 to-indigo-700 text-white">
+        <div className="max-w-3xl mx-auto px-4 py-8">
+          <Button variant="ghost" className="text-white/80 hover:text-white mb-4 -ml-2" onClick={onBack}>
+            <ChevronLeft className="w-4 h-4 mr-1" />
+            返回書單
+          </Button>
+          <div className="flex gap-6 items-start">
+            <div className="w-24 h-32 bg-white/20 rounded-lg flex items-center justify-center shrink-0">
+              {book.coverImageUrl ? (
+                <img src={book.coverImageUrl} alt={book.title} className="w-full h-full object-cover rounded-lg" />
+              ) : (
+                <BookOpen className="w-10 h-10 text-white/60" />
+              )}
+            </div>
+            <div className="flex-1 min-w-0">
+              <h1 className="text-xl font-bold mb-1">{book.title}</h1>
+              {book.author && <p className="text-white/70 text-sm mb-2">{book.author}</p>}
+              {book.description && <p className="text-white/80 text-sm line-clamp-3">{book.description}</p>}
+              <p className="text-white/60 text-xs mt-2">{book.totalPages} 頁</p>
+              {/* 進度按鈕 */}
+              <Button
+                size="sm"
+                variant="outline"
+                className="mt-3 text-white border-white/40 hover:bg-white/20 hover:text-white bg-transparent text-xs"
+                onClick={() => setShowProgress(true)}
+              >
+                <BarChart3 className="w-3.5 h-3.5 mr-1.5" />
+                查看學習進度
+              </Button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* 章節列表 */}
+      <div className="max-w-3xl mx-auto px-4 py-6">
+        <h2 className="font-semibold text-gray-800 mb-4 flex items-center gap-2">
+          <BookMarked className="w-5 h-5 text-blue-600" />
+          章節目錄
+        </h2>
+
+        {isLoading ? (
+          <div className="flex items-center justify-center h-40">
+            <Loader2 className="w-6 h-6 animate-spin text-gray-400" />
+          </div>
+        ) : data?.chapters?.length === 0 ? (
+          <div className="text-center py-12 text-gray-400">
+            <BookOpen className="w-12 h-12 mx-auto mb-3 opacity-30" />
+            <p>此書本尚未設定章節</p>
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {data?.chapters?.map((chapter) => (
+              <button
+                key={chapter.id}
+                className="w-full bg-white border rounded-xl p-4 text-left hover:border-blue-400 hover:shadow-sm transition-all group"
+                onClick={() => onSelectChapter(chapter)}
+              >
+                <div className="flex items-center gap-4">
+                  <div className="w-10 h-10 rounded-full bg-blue-50 flex items-center justify-center shrink-0 group-hover:bg-blue-100 transition-colors">
+                    <span className="text-blue-600 font-bold text-sm">{chapter.chapterNumber}</span>
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="font-medium text-sm group-hover:text-blue-600 transition-colors">{chapter.title}</p>
+                    <p className="text-xs text-gray-400 mt-0.5">
+                      第 {chapter.startPage}–{chapter.endPage} 頁（{chapter.endPage - chapter.startPage + 1} 頁）
+                    </p>
+                    {/* 進度條 */}
+                    {(chapter.progress ?? 0) > 0 && (
+                      <div className="mt-1.5 flex items-center gap-2">
+                        <Progress value={chapter.progress ?? 0} className="h-1.5 flex-1" />
+                        <span className="text-xs text-gray-400 shrink-0">{chapter.progress}%</span>
+                      </div>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {(chapter.progress ?? 0) >= 80 && (
+                      <CheckCircle className="w-4 h-4 text-green-500" />
+                    )}
+                    <MessageSquare className="w-4 h-4 text-gray-300 group-hover:text-blue-400 transition-colors" />
+                    <ChevronRight className="w-4 h-4 text-gray-300 group-hover:text-blue-400 transition-colors" />
+                  </div>
+                </div>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* 進度儀表板 Modal */}
+      {showProgress && (
+        <ProgressDashboard bookId={book.id} onClose={() => setShowProgress(false)} />
+      )}
+    </div>
+  );
+}
+
+// ===== 解析 AI 回覆中的頁碼引用 =====
+function parsePageReferences(content: string, onPageClick: (page: number) => void) {
+  // 匹配「第 X 頁」「第X頁」「p. X」「參見第 X 頁」等格式
+  const regex = /(?:第\s*(\d+)\s*頁|[Pp]\.\s*(\d+)|[Pp]age\s*(\d+))/g;
+  const parts: React.ReactNode[] = [];
+  let lastIndex = 0;
+  let match;
+
+  while ((match = regex.exec(content)) !== null) {
+    const pageNum = parseInt(match[1] || match[2] || match[3]);
+    if (isNaN(pageNum)) continue;
+
+    // 加入前面的純文字
+    if (match.index > lastIndex) {
+      parts.push(content.slice(lastIndex, match.index));
+    }
+
+    // 加入可點擊的頁碼
+    parts.push(
+      <button
+        key={`page-${match.index}`}
+        className="inline-flex items-center gap-0.5 text-blue-600 underline underline-offset-2 hover:text-blue-800 font-medium"
+        onClick={() => onPageClick(pageNum)}
+        title={`點擊查看第 ${pageNum} 頁內容`}
+      >
+        {match[0]}
+        <FileText className="w-3 h-3" />
+      </button>
+    );
+
+    lastIndex = match.index + match[0].length;
+  }
+
+  // 加入剩餘文字
+  if (lastIndex < content.length) {
+    parts.push(content.slice(lastIndex));
+  }
+
+  return parts.length > 0 ? parts : [content];
+}
+
 // ===== 章節學習頁面（引導式 AI 對話） =====
 function ChapterLearning({
   book,
@@ -325,17 +610,16 @@ function ChapterLearning({
   }>>([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
-  const [sessionId] = useState(() => `${book.id}-${chapter.id}-${Date.now()}`);
+  const [previewPage, setPreviewPage] = useState<number | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  const chat = trpc.smartBookStudent.chat.useMutation({
+  const sendMessage = trpc.smartBookStudent.sendMessage.useMutation({
     onSuccess: (data) => {
       setMessages(prev => {
         const newMsgs = [...prev];
-        // 移除最後一個 streaming 訊息
         const lastIdx = newMsgs.findLastIndex(m => m.isStreaming);
         if (lastIdx >= 0) newMsgs.splice(lastIdx, 1);
-        newMsgs.push({ role: "assistant", content: data.response });
+        newMsgs.push({ role: "assistant", content: data.content });
         return newMsgs;
       });
       setLoading(false);
@@ -347,7 +631,7 @@ function ChapterLearning({
         if (lastIdx >= 0) newMsgs.splice(lastIdx, 1);
         return newMsgs;
       });
-      toast({ title: "發生錯誤", description: err.message, variant: "destructive" });
+      toast.error("發生錯誤：" + err.message);
       setLoading(false);
     },
   });
@@ -357,12 +641,11 @@ function ChapterLearning({
     if (messages.length === 0) {
       setLoading(true);
       setMessages([{ role: "assistant", content: "", isStreaming: true }]);
-      chat.mutate({
+      sendMessage.mutate({
         bookId: book.id,
         chapterId: chapter.id,
-        sessionId,
-        message: "__INIT__",
-        history: [],
+        message: "開始學習",
+        isInitial: true,
       });
     }
   }, []);
@@ -371,30 +654,24 @@ function ChapterLearning({
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
-  const sendMessage = (msg?: string) => {
+  const handleSend = (msg?: string) => {
     const text = msg || input.trim();
     if (!text || loading) return;
     setInput("");
     setLoading(true);
 
     const userMsg = { role: "user" as const, content: text };
-    const history = messages.filter(m => !m.isStreaming).map(m => ({
-      role: m.role,
-      content: m.content,
-    }));
-
     setMessages(prev => [
       ...prev.filter(m => !m.isStreaming),
       userMsg,
       { role: "assistant", content: "", isStreaming: true },
     ]);
 
-    chat.mutate({
+    sendMessage.mutate({
       bookId: book.id,
       chapterId: chapter.id,
-      sessionId,
       message: text,
-      history,
+      isInitial: false,
     });
   };
 
@@ -449,7 +726,10 @@ function ChapterLearning({
                 </div>
               ) : msg.role === "assistant" ? (
                 <div className="prose prose-sm max-w-none">
-                  <Streamdown content={msg.content} />
+                  {/* 解析頁碼引用，轉換為可點擊連結 */}
+                  <div className="text-sm leading-relaxed">
+                    {parsePageReferences(msg.content, (page) => setPreviewPage(page))}
+                  </div>
                 </div>
               ) : (
                 msg.content
@@ -467,7 +747,7 @@ function ChapterLearning({
             <button
               key={reply}
               className="shrink-0 text-xs bg-white border rounded-full px-3 py-1.5 text-gray-600 hover:bg-blue-50 hover:border-blue-300 hover:text-blue-600 transition-colors"
-              onClick={() => sendMessage(reply)}
+              onClick={() => handleSend(reply)}
             >
               {reply}
             </button>
@@ -487,13 +767,13 @@ function ChapterLearning({
             onKeyDown={e => {
               if (e.key === "Enter" && !e.shiftKey) {
                 e.preventDefault();
-                sendMessage();
+                handleSend();
               }
             }}
           />
           <Button
             size="icon"
-            onClick={() => sendMessage()}
+            onClick={() => handleSend()}
             disabled={!input.trim() || loading}
             className="shrink-0"
           >
@@ -501,93 +781,15 @@ function ChapterLearning({
           </Button>
         </div>
       </div>
-    </div>
-  );
-}
 
-// ===== 書本詳情頁（章節列表） =====
-function BookDetail({
-  book,
-  onBack,
-  onSelectChapter,
-}: {
-  book: any;
-  onBack: () => void;
-  onSelectChapter: (chapter: any) => void;
-}) {
-  const { data, isLoading } = trpc.smartBookStudent.getBookDetail.useQuery({ id: book.id });
-
-  return (
-    <div className="min-h-screen bg-gray-50">
-      {/* 書本封面橫幅 */}
-      <div className="bg-gradient-to-br from-blue-600 to-indigo-700 text-white">
-        <div className="max-w-3xl mx-auto px-4 py-8">
-          <Button variant="ghost" className="text-white/80 hover:text-white mb-4 -ml-2" onClick={onBack}>
-            <ChevronLeft className="w-4 h-4 mr-1" />
-            返回書單
-          </Button>
-          <div className="flex gap-6 items-start">
-            <div className="w-24 h-32 bg-white/20 rounded-lg flex items-center justify-center shrink-0">
-              {book.coverImageUrl ? (
-                <img src={book.coverImageUrl} alt={book.title} className="w-full h-full object-cover rounded-lg" />
-              ) : (
-                <BookOpen className="w-10 h-10 text-white/60" />
-              )}
-            </div>
-            <div>
-              <h1 className="text-xl font-bold mb-1">{book.title}</h1>
-              {book.author && <p className="text-white/70 text-sm mb-2">{book.author}</p>}
-              {book.description && <p className="text-white/80 text-sm line-clamp-3">{book.description}</p>}
-              <p className="text-white/60 text-xs mt-2">{book.totalPages} 頁</p>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* 章節列表 */}
-      <div className="max-w-3xl mx-auto px-4 py-6">
-        <h2 className="font-semibold text-gray-800 mb-4 flex items-center gap-2">
-          <BookMarked className="w-5 h-5 text-blue-600" />
-          章節目錄
-        </h2>
-
-        {isLoading ? (
-          <div className="flex items-center justify-center h-40">
-            <Loader2 className="w-6 h-6 animate-spin text-gray-400" />
-          </div>
-        ) : data?.chapters?.length === 0 ? (
-          <div className="text-center py-12 text-gray-400">
-            <BookOpen className="w-12 h-12 mx-auto mb-3 opacity-30" />
-            <p>此書本尚未設定章節</p>
-          </div>
-        ) : (
-          <div className="space-y-2">
-            {data?.chapters?.map((chapter, idx) => (
-              <button
-                key={chapter.id}
-                className="w-full bg-white border rounded-xl p-4 text-left hover:border-blue-400 hover:shadow-sm transition-all group"
-                onClick={() => onSelectChapter(chapter)}
-              >
-                <div className="flex items-center gap-4">
-                  <div className="w-10 h-10 rounded-full bg-blue-50 flex items-center justify-center shrink-0 group-hover:bg-blue-100 transition-colors">
-                    <span className="text-blue-600 font-bold text-sm">{chapter.chapterNumber}</span>
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="font-medium text-sm group-hover:text-blue-600 transition-colors">{chapter.title}</p>
-                    <p className="text-xs text-gray-400 mt-0.5">
-                      第 {chapter.startPage}–{chapter.endPage} 頁（{chapter.endPage - chapter.startPage + 1} 頁）
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <MessageSquare className="w-4 h-4 text-gray-300 group-hover:text-blue-400 transition-colors" />
-                    <ChevronRight className="w-4 h-4 text-gray-300 group-hover:text-blue-400 transition-colors" />
-                  </div>
-                </div>
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
+      {/* 頁碼預覽 Modal */}
+      {previewPage !== null && (
+        <PagePreviewModal
+          bookId={book.id}
+          page={previewPage}
+          onClose={() => setPreviewPage(null)}
+        />
+      )}
     </div>
   );
 }
@@ -611,8 +813,7 @@ export default function SmartBooks() {
   };
 
   const handleVerified = () => {
-    // 刷新書本列表（更新驗證狀態）
-    utils.smartBookStudent.listPublic.invalidate();
+    utils.smartBookStudent.list.invalidate();
     setView("detail");
   };
 

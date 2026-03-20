@@ -7,6 +7,13 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   Dialog,
   DialogContent,
   DialogHeader,
@@ -552,19 +559,25 @@ function BookSettingsDialog({
                 </div>
               )}
 
-              {/* 驗證有效天數 */}
+              {/* 驗證有效期 */}
               <div>
-                <Label className="text-sm">驗證有效天數</Label>
-                <div className="flex items-center gap-2 mt-1">
-                  <Input
-                    type="number"
-                    value={verificationValidDays}
-                    onChange={e => setVerificationValidDays(parseInt(e.target.value) || 30)}
-                    className="w-24 text-sm"
-                    min={0}
-                  />
-                  <span className="text-xs text-gray-500">天（0 = 永久有效）</span>
-                </div>
+                <Label className="text-sm">驗證有效期</Label>
+                <Select
+                  value={String(verificationValidDays)}
+                  onValueChange={(v) => setVerificationValidDays(parseInt(v))}
+                >
+                  <SelectTrigger className="mt-1 text-sm">
+                    <SelectValue placeholder="選擇有效期" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="7">7 天</SelectItem>
+                    <SelectItem value="30">30 天</SelectItem>
+                    <SelectItem value="90">90 天</SelectItem>
+                    <SelectItem value="365">1 年</SelectItem>
+                    <SelectItem value="0">永久有效</SelectItem>
+                  </SelectContent>
+                </Select>
+                <p className="text-xs text-gray-500 mt-1">驗證過期後學生需重新驗證（0 = 永久有效）</p>
               </div>
             </div>
           )}
