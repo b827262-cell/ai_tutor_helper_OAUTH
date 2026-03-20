@@ -1,0 +1,22 @@
+{
+  "query": "SELECT id, title, start_page, end_page FROM smart_book_chapters WHERE book_id = 2 ORDER BY start_page ASC LIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, title, start_page, end_page FROM smart_book_chapters WHERE book_id = 2 ORDER BY start_page ASC LIMIT 5;",
+  "rows": [
+    {
+      "id": "22",
+      "title": "合同的一般规定",
+      "start_page": "11",
+      "end_page": "51"
+    },
+    {
+      "id": "23",
+      "title": "合同的订立",
+      "start_page": "52",
+      "end_page": "541"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttitle\tstart_page\tend_page\n22\t合同的一般规定\t11\t51\n23\t合同的订立\t52\t541\n",
+  "stderr": "",
+  "execution_time_ms": 1539
+}
