@@ -23,6 +23,9 @@ import {
   AlertCircle,
   BarChart3,
   X,
+  Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
 } from "lucide-react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Streamdown } from "streamdown";
@@ -642,13 +645,14 @@ function ChapterList({ chapters, onSelectChapter, pageOffset = 0 }: { chapters: 
 // ===== 章節學習頁面（引導式 AI 對話） =====
 function ChapterLearning({
   book,
-  chapter,
+  chapter: initialChapter,
   onBack,
 }: {
   book: any;
   chapter: any;
   onBack: () => void;
 }) {
+  const [chapter, setChapter] = useState<any>(initialChapter);
   const [messages, setMessages] = useState<Array<{
     role: "user" | "assistant";
     content: string;
@@ -669,6 +673,16 @@ function ChapterLearning({
     const parsed = saved ? parseInt(saved, 10) : NaN;
     return isNaN(parsed) ? FONT_SIZE_DEFAULT : Math.min(FONT_SIZE_MAX, Math.max(FONT_SIZE_MIN, parsed));
   });
+  // 側欄收合狀態（預設展開）
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  // 取得書本所有章節（用於側欄目錄）
+  const { data: chaptersData } = trpc.smartBookStudent.getChapters.useQuery({ bookId: book.id });
+  const allChapters = chaptersData?.chapters || [];
+  const mainChapters = allChapters.filter((ch: any) => !ch.parentChapterId);
+  const getSubTopics = (chId: number) => allChapters.filter((ch: any) => ch.parentChapterId === chId);
+  const [expandedChapters, setExpandedChapters] = useState<Set<number>>(new Set());
+  const pageOffset = book.pageOffset || 0;
+
   const changeFontSize = (delta: number) => {
     setFontSize(prev => {
       const next = Math.min(FONT_SIZE_MAX, Math.max(FONT_SIZE_MIN, prev + delta));
@@ -758,10 +772,145 @@ function ChapterLearning({
     { label: "📋 章節摘要", msg: "請給我這個章節的重點摘要" },
   ];
 
+  // 切換章節時重置對話
+  const handleSelectChapter = (ch: any) => {
+    if (ch.id === chapter.id) return;
+    setChapter(ch);
+    setMessages([]);
+    setLoading(true);
+    setMessages([{ role: "assistant", content: "", isStreaming: true }]);
+    sendMessage.mutate({
+      bookId: book.id,
+      chapterId: ch.id,
+      message: "開始學習",
+      isInitial: true,
+    });
+  };
+
   return (
-    <div className="flex flex-col h-screen bg-gray-50">
+    <div className="flex h-screen bg-gray-50 overflow-hidden">
+      {/* 左側章節目錄側欄 */}
+      <div
+        className={`bg-white border-r flex flex-col shrink-0 transition-all duration-300 overflow-hidden ${
+          sidebarOpen ? "w-72" : "w-0"
+        }`}
+      >
+        {/* 側欄標題 */}
+        <div className="px-4 py-3 border-b flex items-center justify-between shrink-0">
+          <div className="flex items-center gap-2">
+            <BookMarked className="w-4 h-4 text-blue-600" />
+            <span className="font-semibold text-sm text-gray-800">章節目錄</span>
+          </div>
+          <button
+            onClick={() => setSidebarOpen(false)}
+            className="p-1 rounded hover:bg-gray-100 text-gray-400 hover:text-gray-600"
+          >
+            <PanelLeftClose className="w-4 h-4" />
+          </button>
+        </div>
+        {/* 書名 */}
+        <div className="px-4 py-2 bg-blue-50 border-b shrink-0">
+          <p className="text-xs text-blue-700 font-medium truncate">{book.title}</p>
+        </div>
+        {/* 章節列表 */}
+        <div className="flex-1 overflow-y-auto py-2">
+          {mainChapters.map((ch: any, idx: number) => {
+            const subTopics = getSubTopics(ch.id);
+            const hasSubs = subTopics.length > 0;
+            const isCurrentMain = chapter.id === ch.id;
+            const isCurrentSub = subTopics.some((st: any) => st.id === chapter.id);
+            const isExpanded = expandedChapters.has(ch.id) || isCurrentSub;
+            const displayStart = ch.startPage ? ch.startPage - pageOffset : null;
+            const displayEnd = ch.endPage ? ch.endPage - pageOffset : null;
+            return (
+              <div key={ch.id}>
+                <button
+                  className={`w-full text-left px-4 py-2.5 flex items-start gap-2.5 hover:bg-gray-50 transition-colors ${
+                    isCurrentMain ? "bg-blue-50 border-r-2 border-blue-500" : ""
+                  }`}
+                  onClick={() => {
+                    if (hasSubs) {
+                      setExpandedChapters(prev => {
+                        const next = new Set(prev);
+                        if (next.has(ch.id)) next.delete(ch.id); else next.add(ch.id);
+                        return next;
+                      });
+                    } else {
+                      handleSelectChapter(ch);
+                    }
+                  }}
+                >
+                  <span className={`shrink-0 w-5 h-5 rounded-full text-xs flex items-center justify-center font-medium mt-0.5 ${
+                    isCurrentMain || isCurrentSub ? "bg-blue-600 text-white" : "bg-gray-100 text-gray-500"
+                  }`}>{idx + 1}</span>
+                  <div className="flex-1 min-w-0">
+                    <p className={`text-sm leading-snug truncate ${
+                      isCurrentMain ? "font-semibold text-blue-700" : "text-gray-700"
+                    }`}>{ch.title}</p>
+                    {displayStart && (
+                      <p className="text-xs text-gray-400 mt-0.5">
+                        第 {displayStart}{displayEnd && displayEnd !== displayStart ? `–${displayEnd}` : ""} 頁
+                        {hasSubs && <span className="text-purple-500 ml-1">· {subTopics.length} 個子主題</span>}
+                      </p>
+                    )}
+                  </div>
+                  {hasSubs && (
+                    <ChevronRight className={`w-3.5 h-3.5 text-gray-400 shrink-0 mt-1 transition-transform ${
+                      isExpanded ? "rotate-90" : ""
+                    }`} />
+                  )}
+                </button>
+                {/* 子主題 */}
+                {hasSubs && isExpanded && (
+                  <div className="bg-gray-50">
+                    {subTopics.map((st: any) => {
+                      const isCurrent = chapter.id === st.id;
+                      const stStart = st.startPage ? st.startPage - pageOffset : null;
+                      const stEnd = st.endPage ? st.endPage - pageOffset : null;
+                      return (
+                        <button
+                          key={st.id}
+                          className={`w-full text-left pl-10 pr-4 py-2 flex items-start gap-2 hover:bg-blue-50 transition-colors ${
+                            isCurrent ? "bg-blue-50 border-r-2 border-blue-400" : ""
+                          }`}
+                          onClick={() => handleSelectChapter(st)}
+                        >
+                          <div className="flex-1 min-w-0">
+                            <p className={`text-xs leading-snug ${
+                              isCurrent ? "font-semibold text-blue-600" : "text-gray-600"
+                            }`}>{st.title}</p>
+                            {stStart && (
+                              <p className="text-xs text-gray-400 mt-0.5">
+                                第 {stStart}{stEnd && stEnd !== stStart ? `–${stEnd}` : ""} 頁
+                              </p>
+                            )}
+                          </div>
+                          {isCurrent && <div className="w-1.5 h-1.5 rounded-full bg-blue-500 shrink-0 mt-1.5" />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* 右側主區域 */}
+      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
       {/* 頂部標題 */}
       <div className="bg-white border-b px-4 py-2.5 flex items-center gap-3 shrink-0">
+        {/* 側欄展開按鈕（收合時顯示） */}
+        {!sidebarOpen && (
+          <button
+            onClick={() => setSidebarOpen(true)}
+            className="p-1.5 rounded hover:bg-gray-100 text-gray-500 shrink-0"
+            title="展開章節目錄"
+          >
+            <PanelLeftOpen className="w-4 h-4" />
+          </button>
+        )}
         <Button variant="ghost" size="sm" onClick={onBack}>
           <ChevronLeft className="w-4 h-4 mr-1" />
           返回
@@ -838,23 +987,6 @@ function ChapterLearning({
         </div>
       </div>
 
-      {/* 快速回覆按鈕 */}
-      {!loading && messages.length > 0 && (
-        <div className="bg-white border-t px-4 py-2 shrink-0">
-          <div className="max-w-4xl mx-auto flex gap-2 overflow-x-auto">
-            {quickReplies.map(r => (
-              <button
-                key={r.label}
-                className="shrink-0 text-xs bg-blue-50 border border-blue-200 rounded-full px-3 py-1.5 text-blue-700 hover:bg-blue-100 transition-colors whitespace-nowrap"
-                onClick={() => handleSend(r.msg)}
-              >
-                {r.label}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
       {/* 輸入框 */}
       <div className="bg-white border-t px-4 py-3 shrink-0">
         <div className="max-w-4xl mx-auto flex gap-2 items-end">
@@ -882,11 +1014,28 @@ function ChapterLearning({
           </Button>
         </div>
       </div>
+
+      {/* 快速回覆按鈕 */}
+      {!loading && messages.length > 0 && (
+        <div className="bg-white border-b px-4 py-2 shrink-0">
+          <div className="max-w-4xl mx-auto flex gap-2 overflow-x-auto">
+            {quickReplies.map(r => (
+              <button
+                key={r.label}
+                className="shrink-0 text-xs bg-blue-50 border border-blue-200 rounded-full px-3 py-1.5 text-blue-700 hover:bg-blue-100 transition-colors whitespace-nowrap"
+                onClick={() => handleSend(r.msg)}
+              >
+                {r.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      </div>
     </div>
   );
 }
-
-// ===== 主元件 =====
+// ===== 主元件 ======
 export default function SmartBooks() {
   const { user } = useAuth();
   const utils = trpc.useUtils();
