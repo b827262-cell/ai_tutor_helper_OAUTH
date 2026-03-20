@@ -150,7 +150,10 @@ async function detectChapters(
 
   try {
     if (!response || !response.choices || response.choices.length === 0) return [];
-    const content = response.choices[0]?.message?.content || "{}";
+    const rawContent = response.choices[0]?.message?.content;
+    const content = Array.isArray(rawContent)
+      ? rawContent.filter((c: { type: string; text?: string }) => c.type === "text").map((c: { type: string; text?: string }) => c.text).join("")
+      : (rawContent as string) || "{}";
     const parsed = JSON.parse(content);
     return parsed.chapters || [];
   } catch {
@@ -236,7 +239,10 @@ async function generateVerificationQuestion(
     if (!response || !response.choices || !Array.isArray(response.choices) || response.choices.length === 0) {
       throw new Error("LLM 回傳空白");
     }
-    const content = response.choices[0]?.message?.content || "{}";
+    const rawContent2 = response.choices[0]?.message?.content;
+    const content = Array.isArray(rawContent2)
+      ? rawContent2.filter((c: { type: string; text?: string }) => c.type === "text").map((c: { type: string; text?: string }) => c.text).join("")
+      : (rawContent2 as string) || "{}";
     const parsed = JSON.parse(content);
     const options: string[] = Array.isArray(parsed.options) ? parsed.options : [];
     // 確保正確答案在選項中
@@ -1036,7 +1042,17 @@ ${input.isInitial ? `
     if (!response || !response.choices || response.choices.length === 0) {
       throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "AI 服務暫時無法回應，請稍後再試" });
     }
-    const aiContent = response.choices[0]?.message?.content || "抱歉，我無法回答這個問題。";
+    const rawContent = response.choices[0]?.message?.content;
+    // Gemini thinking 模式回傳陣列格式，需提取 text 類型的內容
+    let aiContent: string;
+    if (Array.isArray(rawContent)) {
+      aiContent = rawContent
+        .filter((c: { type: string; text?: string }) => c.type === "text" && c.text)
+        .map((c: { type: string; text?: string }) => c.text)
+        .join("") || "抱歉，我無法回答這個問題。";
+    } else {
+      aiContent = (rawContent as string) || "抱歉，我無法回答這個問題。";
+    }
 
     // 儲存 AI 回覆
     await db2.insert(smartBookConversations).values({
