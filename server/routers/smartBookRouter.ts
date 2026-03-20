@@ -1212,12 +1212,14 @@ export const smartBookStudentRouter = router({
       conditions.push(eq(smartBookConversations.chapterId, input.chapterId));
     }
 
-    const history = await db2
+    // 取最新的 30 筆（先倒序取，再正排給 AI），確保 AI 有最近的對話上下文
+    const historyDesc = await db2
       .select()
       .from(smartBookConversations)
       .where(and(...conditions))
-      .orderBy(asc(smartBookConversations.createdAt))
-      .limit(20);
+      .orderBy(desc(smartBookConversations.createdAt))
+      .limit(30);
+    const history = historyDesc.reverse();
 
     // 儲存使用者訊息（非初始化才儲存）
     if (!input.isInitial) {
