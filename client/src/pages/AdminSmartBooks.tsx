@@ -64,12 +64,14 @@ function PdfViewer({
   onPageChange,
   totalPages,
   pageOffset = 0,
+  onSetPageOffset,
 }: {
   pdfUrl: string;
   currentPage: number;
   onPageChange: (page: number) => void;
   totalPages: number;
   pageOffset?: number;
+  onSetPageOffset?: (offset: number) => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -183,6 +185,20 @@ function PdfViewer({
         <Button variant="ghost" size="icon" onClick={() => goTo(currentPage + 1)} disabled={currentPage >= totalPages}>
           <ChevronRight className="w-4 h-4" />
         </Button>
+        {onSetPageOffset && (
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-7 text-xs px-2 ml-1 border-orange-300 text-orange-600 hover:bg-orange-50"
+            onClick={() => {
+              const newOffset = currentPage - 1;
+              onSetPageOffset(newOffset);
+            }}
+            title={`設定 PDF 第 ${currentPage} 頁為書本第 1 頁（偵移 = ${currentPage - 1}）`}
+          >
+            以此頁為第 1 頁
+          </Button>
+        )}
         {pageOffset > 0 && (
           <span className="text-xs text-gray-400 ml-1">(PDF 第{currentPage}頁)</span>
         )}
@@ -889,6 +905,13 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
       setTimeout(() => refetch(), 5000);
     },
   });
+  const updateBook = trpc.smartBookAdmin.update.useMutation({
+    onSuccess: () => {
+      toast.success("頁碼偵移已儲存");
+      refetch();
+    },
+    onError: () => toast.error("儲存失敗"),
+  });
 
   const [currentPage, setCurrentPage] = useState(1);
 
@@ -951,6 +974,7 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
             onPageChange={setCurrentPage}
             totalPages={book.totalPages}
             pageOffset={book.pageOffset || 0}
+            onSetPageOffset={(offset) => updateBook.mutate({ id: bookId, pageOffset: offset })}
           />
         </div>
 
