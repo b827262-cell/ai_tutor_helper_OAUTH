@@ -3647,28 +3647,75 @@ async function invokeLLMWithRetry(
 }
 
 // 背景處理素材（解析文字）
-// 使用 pdftotext 本地解析 PDF（不限頁數，最穩第）
-async function extractPdfWithPdftotext(fileUrl: string): Promise<string> {
+// 使用 pdftotext 本地解析 PDF（支援分段解析，防止超大 PDF 記憶體溢位）
+async function extractPdfWithPdftotext(
+  fileUrl: string,
+  onProgress?: (step: string) => Promise<void>
+): Promise<string> {
   const tmpFile = join(tmpdir(), `pdf_${Date.now()}_${Math.random().toString(36).slice(2)}.pdf`);
-  const txtFile = tmpFile.replace('.pdf', '.txt');
   try {
     // 下載 PDF
+    if (onProgress) await onProgress('下載 PDF 文件...');
     const res = await fetch(fileUrl);
     if (!res.ok) throw new Error(`下載 PDF 失敗: ${res.status}`);
     const buf = Buffer.from(await res.arrayBuffer());
     writeFileSync(tmpFile, buf);
-    // 執行 pdftotext
-    await new Promise<void>((resolve, reject) => {
-      execFile('pdftotext', ['-enc', 'UTF-8', tmpFile, txtFile], { maxBuffer: 100 * 1024 * 1024 }, (err) => {
-        if (err) reject(err); else resolve();
+
+    // 取得 PDF 總頁數
+    const totalPages = await new Promise<number>((resolve) => {
+      execFile('pdfinfo', [tmpFile], { maxBuffer: 1024 * 1024 }, (err, stdout) => {
+        if (err) { resolve(0); return; }
+        const match = stdout.match(/Pages:\s*(\d+)/);
+        resolve(match ? parseInt(match[1], 10) : 0);
       });
     });
+
+    const PAGES_PER_CHUNK = 50; // 每段 50 頁，避免記憶體問題
+    const chunks: string[] = [];
     const { readFileSync } = await import('fs');
-    const text = readFileSync(txtFile, 'utf-8');
-    return text;
+
+    if (totalPages > PAGES_PER_CHUNK) {
+      // 大型 PDF：分段解析
+      const totalChunks = Math.ceil(totalPages / PAGES_PER_CHUNK);
+      if (onProgress) await onProgress(`PDF 共 ${totalPages} 頁，分 ${totalChunks} 段解析...`);
+      for (let chunkIdx = 0; chunkIdx < totalChunks; chunkIdx++) {
+        const firstPage = chunkIdx * PAGES_PER_CHUNK + 1;
+        const lastPage = Math.min((chunkIdx + 1) * PAGES_PER_CHUNK, totalPages);
+        const chunkTxtFile = tmpFile.replace('.pdf', `_chunk${chunkIdx}.txt`);
+        if (onProgress) await onProgress(`解析第 ${chunkIdx + 1}/${totalChunks} 段（第 ${firstPage}-${lastPage} 頁）...`);
+        try {
+          await new Promise<void>((resolve, reject) => {
+            execFile(
+              'pdftotext',
+              ['-enc', 'UTF-8', '-f', String(firstPage), '-l', String(lastPage), tmpFile, chunkTxtFile],
+              { maxBuffer: 100 * 1024 * 1024 },
+              (err) => { if (err) reject(err); else resolve(); }
+            );
+          });
+          chunks.push(readFileSync(chunkTxtFile, 'utf-8'));
+        } finally {
+          try { unlinkSync(chunkTxtFile); } catch {}
+        }
+      }
+    } else {
+      // 小型 PDF：一次解析
+      const txtFile = tmpFile.replace('.pdf', '.txt');
+      if (onProgress) await onProgress('提取 PDF 文字中...');
+      try {
+        await new Promise<void>((resolve, reject) => {
+          execFile('pdftotext', ['-enc', 'UTF-8', tmpFile, txtFile], { maxBuffer: 100 * 1024 * 1024 }, (err) => {
+            if (err) reject(err); else resolve();
+          });
+        });
+        chunks.push(readFileSync(txtFile, 'utf-8'));
+      } finally {
+        try { unlinkSync(txtFile); } catch {}
+      }
+    }
+
+    return chunks.join('\n\n');
   } finally {
     try { unlinkSync(tmpFile); } catch {}
-    try { unlinkSync(txtFile); } catch {}
   }
 }
 
@@ -3701,7 +3748,7 @@ async function processSourceAsync(sourceId: number, fileUrl: string, fileType: s
       try {
         console.log(`[processSourceAsync] 素材 ${sourceId} 使用 pdftotext 解析...`);
         await updateStep('提取 PDF 文字中...');
-        extractedText = await extractPdfWithPdftotext(fileUrl);
+        extractedText = await extractPdfWithPdftotext(fileUrl, updateStep);
         console.log(`[processSourceAsync] 素材 ${sourceId} pdftotext 解析完成，字數: ${extractedText.length}`);
       } catch (pdfErr: any) {
         // pdftotext 失敗（如揃揃型 PDF），改用 LLM file_url 作為備援
@@ -3711,25 +3758,85 @@ async function processSourceAsync(sourceId: number, fileUrl: string, fileType: s
           console.log(`[processSourceAsync] 素材 ${sourceId} 在 pdftotext 失敗後被停止旗標中斷`);
           return;
         }
-        await updateStep('AI 辨識掃描型 PDF...');
-        const response = await invokeLLMWithRetry({
-          messages: [
-            {
-              role: 'user',
-              content: [
-                {
-                  type: 'file_url',
-                  file_url: { url: fileUrl, mime_type: 'application/pdf' },
-                },
-                {
-                  type: 'text',
-                  text: '請將這份 PDF 文件的所有文字內容完整提取出來，保持原始格式，不要添加任何解釋或評論。',
-                },
-              ],
-            },
-          ],
-        });
-        extractedText = response.choices?.[0]?.message?.content as string || '';
+        // 揃揃型 PDF：先嘗試取得頁數，再分段送 LLM
+        await updateStep('AI 辨識揃揃型 PDF...');
+        // 嘗試下載 PDF 以取得頁數
+        let scanTotalPages = 0;
+        try {
+          const scanTmpFile = join(tmpdir(), `scan_${Date.now()}.pdf`);
+          try {
+            const scanRes = await fetch(fileUrl);
+            if (scanRes.ok) {
+              writeFileSync(scanTmpFile, Buffer.from(await scanRes.arrayBuffer()));
+              scanTotalPages = await new Promise<number>((resolve) => {
+                execFile('pdfinfo', [scanTmpFile], { maxBuffer: 1024 * 1024 }, (err, stdout) => {
+                  const match = stdout?.match(/Pages:\s*(\d+)/);
+                  resolve(match ? parseInt(match[1], 10) : 0);
+                });
+              });
+            }
+          } finally {
+            try { unlinkSync(scanTmpFile); } catch {}
+          }
+        } catch { /* 頁數取得失敗，繼續不分段 */ }
+
+        const SCAN_PAGES_PER_CHUNK = 30; // 揃揃型 PDF 每段 30 頁（圖片轉文字 token 較多）
+        if (scanTotalPages > SCAN_PAGES_PER_CHUNK) {
+          // 大型揃揃型 PDF：分段送 LLM
+          const totalChunks = Math.ceil(scanTotalPages / SCAN_PAGES_PER_CHUNK);
+          await updateStep(`揃揃型 PDF 共 ${scanTotalPages} 頁，分 ${totalChunks} 段 AI 辨識...`);
+          const scanChunks: string[] = [];
+          for (let ci = 0; ci < totalChunks; ci++) {
+            if (globalStopParsingFlag) break;
+            const fp = ci * SCAN_PAGES_PER_CHUNK + 1;
+            const lp = Math.min((ci + 1) * SCAN_PAGES_PER_CHUNK, scanTotalPages);
+            await updateStep(`AI 辨識第 ${ci + 1}/${totalChunks} 段（第 ${fp}-${lp} 頁）...`);
+            try {
+              const chunkResp = await invokeLLMWithRetry({
+                messages: [
+                  {
+                    role: 'user',
+                    content: [
+                      {
+                        type: 'file_url',
+                        file_url: { url: `${fileUrl}#page=${fp}-${lp}`, mime_type: 'application/pdf' },
+                      },
+                      {
+                        type: 'text',
+                        text: `請將這份 PDF 第 ${fp} 頁到第 ${lp} 頁的所有文字內容完整提取出來，保持原始格式，不要添加任何解釋或評論。`,
+                      },
+                    ],
+                  },
+                ],
+              });
+              scanChunks.push(chunkResp.choices?.[0]?.message?.content as string || '');
+            } catch (chunkErr: any) {
+              console.warn(`[processSourceAsync] 第 ${ci + 1} 段揃揃型解析失敗:`, chunkErr.message);
+              scanChunks.push(`[第 ${fp}-${lp} 頁解析失敗]`);
+            }
+          }
+          extractedText = scanChunks.join('\n\n');
+        } else {
+          // 小型揃揃型 PDF：一次送 LLM
+          const response = await invokeLLMWithRetry({
+            messages: [
+              {
+                role: 'user',
+                content: [
+                  {
+                    type: 'file_url',
+                    file_url: { url: fileUrl, mime_type: 'application/pdf' },
+                  },
+                  {
+                    type: 'text',
+                    text: '請將這份 PDF 文件的所有文字內容完整提取出來，保持原始格式，不要添加任何解釋或評論。',
+                  },
+                ],
+              },
+            ],
+          });
+          extractedText = response.choices?.[0]?.message?.content as string || '';
+        }
       }
     } else {
       extractedText = `[Word 文件，請透過上傳功能解析]`;
