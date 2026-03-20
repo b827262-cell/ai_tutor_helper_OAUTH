@@ -942,6 +942,14 @@ export const smartBookStudentRouter = router({
 
     return books.map(book => {
       const verification = verifications.find(v => v.bookId === book.id && v.status === 'passed');
+      // 每次都要驗證（-1）：永遠顯示未驗證，不管有沒有通過紀錄
+      if (book.requireVerification && book.verificationValidDays === -1) {
+        return {
+          ...book,
+          isVerified: false,
+          verificationExpiredAt: null,
+        };
+      }
       const isVerified = !book.requireVerification || !!verification;
       const isExpired = verification?.expiredAt && new Date(verification.expiredAt) < new Date();
       return {
