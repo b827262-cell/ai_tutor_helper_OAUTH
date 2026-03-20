@@ -2619,6 +2619,54 @@ ${text}
         message: `分科出題已啟動（${subjectLabel}），共 ${totalQ + totalE} 題，請稍候後檢視結果`,
       };
     }),
+  // 取得題庫品質報告（難度分布、科目分布、重複率）
+  getQualityReport: adminProcedure
+    .input(z.object({ examId: z.number() }))
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+      const questions = await db.select({
+        question: aiGeneratedQuestions.question,
+        difficulty: aiGeneratedQuestions.difficulty,
+        questionType: aiGeneratedQuestions.questionType,
+      }).from(aiGeneratedQuestions)
+        .where(eq(aiGeneratedQuestions.examId, input.examId));
+      const total = questions.length;
+      if (total === 0) return { total: 0, difficultyDist: {}, typeDist: {}, duplicateCount: 0, duplicateRate: 0, subjectDist: {} };
+      const difficultyDist: Record<string, number> = { easy: 0, medium: 0, hard: 0 };
+      for (const q of questions) difficultyDist[q.difficulty] = (difficultyDist[q.difficulty] || 0) + 1;
+      const typeDist: Record<string, number> = {};
+      for (const q of questions) typeDist[q.questionType] = (typeDist[q.questionType] || 0) + 1;
+      let duplicateCount = 0;
+      const seen = new Set<string>();
+      for (const q of questions) {
+        const key = q.question.replace(/\s/g, '').slice(0, 30);
+        if (seen.has(key)) duplicateCount++;
+        else seen.add(key);
+      }
+      const subjectKeywords: Record<string, RegExp> = {
+        '憲法': /憲法|基本權|基本權利|大法官|司法院|民主法治|五權分立|選舉|公民權利/,
+        '民法': /民法|民事|債權|物權|所有權|家庭法|婚姻|繼承|法律行為|權利能力|民法第/,
+        '刑法': /刑法|刑事|犯罪|刑罰|強盜|詐欺|貪背|殺人|竊盜|刑法第/,
+        '行政法': /行政法|行政程序|行政處分|行政訴訟|行政強制|行政罰則|行政機關|行政法第/,
+        '國文': /閱讀測驗|成語|字形|字音|注音|文學常識|詩詞|古文|白話文/,
+        '英文': /英文|English|grammar|vocabulary|reading comprehension/i,
+        '行政學': /行政學|組織理論|公共行政|行政管理|官僚體制/,
+      };
+      const subjectDist: Record<string, number> = {};
+      for (const q of questions) {
+        let matched = false;
+        for (const [subj, regex] of Object.entries(subjectKeywords)) {
+          if (regex.test(q.question)) {
+            subjectDist[subj] = (subjectDist[subj] || 0) + 1;
+            matched = true;
+            break;
+          }
+        }
+        if (!matched) subjectDist['其他'] = (subjectDist['其他'] || 0) + 1;
+      }
+      return { total, difficultyDist, typeDist, duplicateCount, duplicateRate: Math.round((duplicateCount / total) * 100), subjectDist };
+    }),
 });
 
 // ==================== 題目管理（管理員） ====================

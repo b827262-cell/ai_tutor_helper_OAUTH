@@ -25,7 +25,7 @@ import {
   Eye, EyeOff, Edit, Check, X, ChevronDown, ChevronUp, Loader2,
   Brain, Settings, AlertCircle, CheckCircle, CheckCircle2, Clock, Search, Filter,
   CheckSquare, Square, Archive, Globe, Lock, Download, FileSpreadsheet,
-  GraduationCap, FlaskConical, SendToBack, FileDown
+  GraduationCap, FlaskConical, SendToBack, FileDown, BarChart2
 } from "lucide-react";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
@@ -3840,6 +3840,13 @@ function ExamsTab({ highlightId, refetchTrigger }: { highlightId?: number | null
     }
   );
 
+  // 品質報告開關
+  const [showQualityReport, setShowQualityReport] = useState(false);
+  const { data: qualityReport, isLoading: qualityLoading } = trpc.aiExams.getQualityReport.useQuery(
+    { examId: selectedExamId! },
+    { enabled: selectedExamId !== null && showQualityReport }
+  );
+
   const publishMutation = trpc.aiExams.publish.useMutation({
     onSuccess: () => { toast.success('已更新發布狀態'); utils.aiExams.adminList.invalidate(); },
     onError: (e) => toast.error(e.message),
@@ -4391,6 +4398,16 @@ function ExamsTab({ highlightId, refetchTrigger }: { highlightId?: number | null
                   <h3 className="font-semibold">{examDetail.title}</h3>
                   <div className="flex items-center gap-1">
                     <span className="text-sm text-muted-foreground mr-2">{examDetail.questions?.length || 0} 題</span>
+                    <Button
+                      variant={showQualityReport ? 'default' : 'outline'}
+                      size="sm"
+                      className="gap-1"
+                      onClick={() => setShowQualityReport(v => !v)}
+                      title="查看品質報告"
+                    >
+                      <BarChart2 className="w-3.5 h-3.5" />
+                      品質報告
+                    </Button>
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
                         <Button variant="outline" size="sm" className="gap-1">
@@ -4432,6 +4449,76 @@ function ExamsTab({ highlightId, refetchTrigger }: { highlightId?: number | null
                     <CardContent className="py-3 flex items-center gap-2 text-blue-700 text-sm">
                       <Loader2 className="w-4 h-4 animate-spin" />
                       AI 正在出題中，請稍候...
+                    </CardContent>
+                  </Card>
+                )}
+                {/* 品質報告面板 */}
+                {showQualityReport && (
+                  <Card className="border-indigo-200 bg-indigo-50/40 dark:bg-indigo-950/20">
+                    <CardContent className="py-3 px-4">
+                      <div className="flex items-center justify-between mb-2">
+                        <p className="text-sm font-semibold text-indigo-700 flex items-center gap-1.5">
+                          <BarChart2 className="w-4 h-4" />
+                          出題品質報告
+                        </p>
+                        {qualityLoading && <Loader2 className="w-3.5 h-3.5 animate-spin text-indigo-500" />}
+                      </div>
+                      {qualityReport && (
+                        <div className="grid grid-cols-2 gap-3 text-xs">
+                          {/* 難度分布 */}
+                          <div>
+                            <p className="font-medium text-muted-foreground mb-1">難度分布</p>
+                            <div className="space-y-1">
+                              {[['easy', '簡單', 'bg-green-400'], ['medium', '中等', 'bg-yellow-400'], ['hard', '困難', 'bg-red-400']].map(([key, label, color]) => {
+                                const count = (qualityReport.difficultyDist as any)[key] || 0;
+                                const pct = qualityReport.total > 0 ? Math.round((count / qualityReport.total) * 100) : 0;
+                                return (
+                                  <div key={key}>
+                                    <div className="flex justify-between mb-0.5">
+                                      <span>{label}</span>
+                                      <span className="text-muted-foreground">{count} 題 ({pct}%)</span>
+                                    </div>
+                                    <div className="w-full bg-muted rounded-full h-1.5">
+                                      <div className={`${color} h-1.5 rounded-full`} style={{ width: `${pct}%` }} />
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </div>
+                          {/* 科目分布 */}
+                          <div>
+                            <p className="font-medium text-muted-foreground mb-1">科目分布（推斷）</p>
+                            <div className="space-y-1">
+                              {Object.entries(qualityReport.subjectDist as Record<string, number>)
+                                .sort(([,a],[,b]) => b - a)
+                                .map(([subj, count]) => {
+                                  const pct = qualityReport.total > 0 ? Math.round((count / qualityReport.total) * 100) : 0;
+                                  return (
+                                    <div key={subj}>
+                                      <div className="flex justify-between mb-0.5">
+                                        <span>{subj}</span>
+                                        <span className="text-muted-foreground">{count} 題 ({pct}%)</span>
+                                      </div>
+                                      <div className="w-full bg-muted rounded-full h-1.5">
+                                        <div className="bg-indigo-400 h-1.5 rounded-full" style={{ width: `${pct}%` }} />
+                                      </div>
+                                    </div>
+                                  );
+                                })}
+                            </div>
+                          </div>
+                          {/* 重複題目 */}
+                          <div className="col-span-2 flex items-center gap-2 pt-1 border-t border-indigo-200">
+                            <span className="text-muted-foreground">重複題目：</span>
+                            <span className={qualityReport.duplicateCount > 0 ? 'text-red-600 font-semibold' : 'text-green-600 font-semibold'}>
+                              {qualityReport.duplicateCount} 題
+                              {qualityReport.duplicateCount > 0 ? ` （重複率 ${qualityReport.duplicateRate}%）` : ' （無重複）'}
+                            </span>
+                            <span className="text-muted-foreground ml-auto">共 {qualityReport.total} 題</span>
+                          </div>
+                        </div>
+                      )}
                     </CardContent>
                   </Card>
                 )}
