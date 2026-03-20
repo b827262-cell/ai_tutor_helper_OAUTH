@@ -710,6 +710,8 @@ function ChapterLearning({
         return newMsgs;
       });
       setLoading(false);
+      // AI 回覆完成後自動聚焦輸入框
+      setTimeout(() => inputRef.current?.focus(), 100);
     },
     onError: (err) => {
       setMessages(prev => {
