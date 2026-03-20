@@ -372,6 +372,20 @@
       "when": 1773998520313,
       "tag": "0052_loud_roland_deschain",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "5",
+      "when": 1774005386168,
+      "tag": "0053_big_johnny_storm",
+      "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "5",
+      "when": 1774005452838,
+      "tag": "0054_abnormal_sphinx",
+      "breakpoints": true
     }
   ]
 }

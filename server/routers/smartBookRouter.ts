@@ -1212,14 +1212,22 @@ export const smartBookStudentRouter = router({
       conditions.push(eq(smartBookConversations.chapterId, input.chapterId));
     }
 
-    // 取最新的 30 筆（先倒序取，再正排給 AI），確保 AI 有最近的對話上下文
+    // 取最新的 12 則作為 active context（滑動視窗）
     const historyDesc = await db2
       .select()
       .from(smartBookConversations)
       .where(and(...conditions))
       .orderBy(desc(smartBookConversations.createdAt))
-      .limit(30);
+      .limit(12);
     const history = historyDesc.reverse();
+
+    // 查詢總對話數，判斷是否有超出 active context 的歷史
+    const [totalCountResult] = await db2
+      .select({ count: sql<number>`COUNT(*)` })
+      .from(smartBookConversations)
+      .where(and(...conditions));
+    const totalCount = Number(totalCountResult?.count ?? 0);
+    const hasOlderHistory = totalCount > 12;
 
     // 儲存使用者訊息（非初始化才儲存）
     if (!input.isInitial) {
@@ -1239,6 +1247,8 @@ export const smartBookStudentRouter = router({
     const systemPrompt = `你是《${book.title}》的 AI 家教老師，正在為學生進行一對一輔導。
 
 ${chapter ? `目前學習章節：${chapter.title}（書本第 ${toBookPage(chapter.startPage)}-${toBookPage(chapter.endPage)} 頁）` : ""}
+
+${hasOlderHistory ? `【注意】這位學生之前已學習過本章節，以下對話是最近的互動記錄（更早的歷史已存檔）。請根據目前的對話脈絡繼續教學，不要重複已教過的內容。` : ""}
 
 ${chapterText ? `【本章節教材內容】\n${chapterText}` : ""}
 
