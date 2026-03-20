@@ -225,9 +225,13 @@ async function generateVerificationQuestion(
   });
 
   try {
+    // 防護：若 LLM 回傳異常，choices 可能為 undefined
+    if (!response || !response.choices || !Array.isArray(response.choices) || response.choices.length === 0) {
+      throw new Error("LLM 回傳空白");
+    }
     const content = response.choices[0]?.message?.content || "{}";
     const parsed = JSON.parse(content);
-    const options: string[] = parsed.options || [];
+    const options: string[] = Array.isArray(parsed.options) ? parsed.options : [];
     // 確保正確答案在選項中
     if (options.length === 4 && !options.includes(parsed.answer)) {
       options[0] = parsed.answer;
@@ -235,17 +239,20 @@ async function generateVerificationQuestion(
     // 選項標籤 A/B/C/D
     const optionLabels = ["A", "B", "C", "D"];
     return {
-      question: parsed.question || `請翻到第 ${randomPage} 頁，以下哪個選項正確？`,
+      question: parsed.question || `請翳到第 ${randomPage} 頁，以下哪個選項正確？`,
       answer: parsed.answer || "",
       page: randomPage,
       options: options.slice(0, 4),
       optionLabels,
     };
   } catch {
+    // fallback: 回傳一個簡單問題，避免崩潰
     return {
-      question: `請翻到第 ${randomPage} 頁，以下哪個選項正確？`,
-      answer: fullPageText.charAt(0) || "",
+      question: `請翳到第 ${randomPage} 頁，以下哪個選項正確？`,
+      answer: fullPageText.slice(0, 10) || "",
       page: randomPage,
+      options: [],
+      optionLabels: ["A", "B", "C", "D"],
     };
   }
 }
