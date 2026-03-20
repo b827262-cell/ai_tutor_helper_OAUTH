@@ -52,9 +52,10 @@ import {
   GripVertical,
 } from "lucide-react";
 import * as pdfjsLib from "pdfjs-dist";
+import pdfjsWorker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 
-// 設定 PDF.js worker
-pdfjsLib.GlobalWorkerOptions.workerSrc = `//cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version}/pdf.worker.min.js`;
+// 設定 PDF.js worker （使用本地檔案，避免 CDN 版本不存在的問題）
+pdfjsLib.GlobalWorkerOptions.workerSrc = pdfjsWorker;
 
 // ===== PDF 預覽元件 =====
 function PdfViewer({
