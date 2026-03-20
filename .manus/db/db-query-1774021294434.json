@@ -1,0 +1,100 @@
+{
+  "query": "\nSELECT id, chapter_number, title, start_page, end_page, parent_chapter_id, sort_order\nFROM smart_book_chapters \nWHERE book_id = 90002\nORDER BY sort_order;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute \nSELECT id, chapter_number, title, start_page, end_page, parent_chapter_id, sort_order\nFROM smart_book_chapters \nWHERE book_id = 90002\nORDER BY sort_order;\n",
+  "rows": [
+    {
+      "id": "90031",
+      "chapter_number": "1",
+      "title": "第一章",
+      "start_page": "11",
+      "end_page": "52",
+      "parent_chapter_id": "NULL",
+      "sort_order": "0"
+    },
+    {
+      "id": "90032",
+      "chapter_number": "1",
+      "title": "第一节",
+      "start_page": "13",
+      "end_page": "29",
+      "parent_chapter_id": "NULL",
+      "sort_order": "1"
+    },
+    {
+      "id": "90033",
+      "chapter_number": "2",
+      "title": "第二节",
+      "start_page": "30",
+      "end_page": "40",
+      "parent_chapter_id": "NULL",
+      "sort_order": "2"
+    },
+    {
+      "id": "90034",
+      "chapter_number": "3",
+      "title": "第三节",
+      "start_page": "41",
+      "end_page": "48",
+      "parent_chapter_id": "NULL",
+      "sort_order": "3"
+    },
+    {
+      "id": "90035",
+      "chapter_number": "4",
+      "title": "第四节",
+      "start_page": "49",
+      "end_page": "52",
+      "parent_chapter_id": "NULL",
+      "sort_order": "4"
+    },
+    {
+      "id": "90036",
+      "chapter_number": "2",
+      "title": "第二章",
+      "start_page": "53",
+      "end_page": "100",
+      "parent_chapter_id": "NULL",
+      "sort_order": "5"
+    },
+    {
+      "id": "90037",
+      "chapter_number": "1",
+      "title": "第一节",
+      "start_page": "54",
+      "end_page": "61",
+      "parent_chapter_id": "NULL",
+      "sort_order": "6"
+    },
+    {
+      "id": "90038",
+      "chapter_number": "2",
+      "title": "第二节",
+      "start_page": "62",
+      "end_page": "75",
+      "parent_chapter_id": "NULL",
+      "sort_order": "7"
+    },
+    {
+      "id": "90039",
+      "chapter_number": "3",
+      "title": "第三节",
+      "start_page": "76",
+      "end_page": "89",
+      "parent_chapter_id": "NULL",
+      "sort_order": "8"
+    },
+    {
+      "id": "90040",
+      "chapter_number": "4",
+      "title": "第四节",
+      "start_page": "90",
+      "end_page": "100",
+      "parent_chapter_id": "NULL",
+      "sort_order": "9"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tchapter_number\ttitle\tstart_page\tend_page\tparent_chapter_id\tsort_order\n90031\t1\t第一章\t11\t52\tNULL\t0\n90032\t1\t第一节\t13\t29\tNULL\t1\n90033\t2\t第二节\t30\t40\tNULL\t2\n90034\t3\t第三节\t41\t48\tNULL\t3\n90035\t4\t第四节\t49\t52\tNULL\t4\n90036\t2\t第二章\t53\t100\tNULL\t5\n90037\t1\t第一节\t54\t61\tNULL\t6\n90038\t2\t第二节\t62\t75\tNULL\t7\n90039\t3\t第三节\t76\t89\tNULL\t8\n90040\t4\t第四节\t90\t100\tNULL\t9\n",
+  "stderr": "",
+  "execution_time_ms": 1648
+}

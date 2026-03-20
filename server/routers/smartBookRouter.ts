@@ -154,7 +154,7 @@ function normalizeBookmarkLevels(
 
   // 全部同層級：依標題文字判斷
   const chapterPattern = /^(第[一二三四五六七八九十百\d]+章|Chapter\s*\d+|CHAPTER\s*\d+)/i;
-  const sectionPattern = /^(第[一二三四五六七八九十百\d]+節|Section\s*\d+|SECTION\s*\d+)/i;
+  const sectionPattern = /^(第[一二三四五六七八九十百\d]+[節节]|Section\s*\d+|SECTION\s*\d+)/i;
 
   return toc.map(item => {
     if (chapterPattern.test(item.title.trim())) {
@@ -432,13 +432,15 @@ async function processBookAsync(bookId: number, pdfPath: string) {
     const [bookInfo] = await db2.select({ pageOffset: smartBooks.pageOffset }).from(smartBooks).where(eq(smartBooks.id, bookId));
     let pageOffset = bookInfo?.pageOffset ?? 0;
 
-    // 如果 pageOffset 為 0（未手動設定），自動偵測 PDF 印刷頁碼
-    await db2.update(smartBooks).set({ processingStep: "正在偵測印刷頁碼..."
-    }).where(eq(smartBooks.id, bookId));
-    const detectedOffset = await autoDetectPageOffset(pdfPath);
-    if (detectedOffset !== pageOffset) {
-      pageOffset = detectedOffset;
-      await db2.update(smartBooks).set({ pageOffset }).where(eq(smartBooks.id, bookId));
+    // 只在 pageOffset 為 0（未手動設定）時，才自動偵測 PDF 印刷頁碼
+    // 避免覆蓋管理員手動設定的值
+    if (pageOffset === 0) {
+      await db2.update(smartBooks).set({ processingStep: "正在偵測印刷頁碼..." }).where(eq(smartBooks.id, bookId));
+      const detectedOffset = await autoDetectPageOffset(pdfPath);
+      if (detectedOffset > 0) {
+        pageOffset = detectedOffset;
+        await db2.update(smartBooks).set({ pageOffset }).where(eq(smartBooks.id, bookId));
+      }
     }
 
     const totalPages = await getPdfPageCount(pdfPath);
