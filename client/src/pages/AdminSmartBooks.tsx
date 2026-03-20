@@ -53,6 +53,7 @@ import {
   Scissors,
   Sparkles,
   ChevronDown,
+  MessageSquare,
 } from "lucide-react";
 import * as pdfjsLib from "pdfjs-dist";
 import pdfjsWorker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
@@ -289,6 +290,15 @@ function ChapterEditor({
       setSplittingId(null);
     },
   });
+  const generateQA = trpc.smartBookAdmin.generateChapterQA.useMutation({
+    onSuccess: (data, vars) => {
+      if (data.generated) {
+        utils.smartBookAdmin.getById.invalidate({ id: bookId });
+      }
+    },
+  });
+  const [generatingQAId, setGeneratingQAId] = useState<number | null>(null);
+
   const clearSubTopics = trpc.smartBookAdmin.clearSubTopics.useMutation({
     onSuccess: () => {
       utils.smartBookAdmin.getById.invalidate({ id: bookId });
@@ -535,6 +545,24 @@ function ChapterEditor({
                           </button>
                           <span className="text-xs text-gray-400">第 {st.startPage}-{st.endPage} 頁</span>
                         </div>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-6 w-6 text-amber-500 hover:text-amber-700 shrink-0"
+                          onClick={() => {
+                            setGeneratingQAId(st.id);
+                            generateQA.mutate(
+                              { bookId, chapterId: st.id },
+                              { onSettled: () => setGeneratingQAId(null) }
+                            );
+                          }}
+                          disabled={generatingQAId === st.id}
+                          title="生成 Q&A"
+                        >
+                          {generatingQAId === st.id
+                            ? <Loader2 className="w-3 h-3 animate-spin" />
+                            : <MessageSquare className="w-3 h-3" />}
+                        </Button>
                         <Button
                           variant="ghost"
                           size="icon"
@@ -1168,7 +1196,7 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
         </div>
 
         {/* 右側：章節編輯 */}
-        <div className="w-2/5 overflow-hidden">
+        <div className="w-2/5 flex flex-col overflow-hidden">
           <ChapterEditor
             bookId={bookId}
             totalPages={book.totalPages}

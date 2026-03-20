@@ -1112,6 +1112,135 @@ ${chapterText || "（無法取得文字內容，請根據章節標題和頁數�
     const text = book.extractedText.slice(entry.startChar, entry.endChar);
     return { text };
   }),
+
+  /** 管理員觸發 AI 生成章節常見 Q&A */
+  generateChapterQA: adminProcedure.input(z.object({
+    bookId: z.number(),
+    chapterId: z.number(),
+    force: z.boolean().optional(), // 強制重新生成
+  })).mutation(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+
+    // 強制重新生成時，先刪除舊資料
+    if (input.force) {
+      await db2.delete(smartBookChapterQA).where(and(
+        eq(smartBookChapterQA.bookId, input.bookId),
+        eq(smartBookChapterQA.chapterId, input.chapterId),
+      ));
+    } else {
+      const existing = await db2
+        .select({ id: smartBookChapterQA.id })
+        .from(smartBookChapterQA)
+        .where(and(
+          eq(smartBookChapterQA.bookId, input.bookId),
+          eq(smartBookChapterQA.chapterId, input.chapterId),
+        ))
+        .limit(1);
+      if (existing.length > 0) return { generated: false, message: "已有 Q&A" };
+    }
+
+    const [book] = await db2.select().from(smartBooks).where(eq(smartBooks.id, input.bookId)).limit(1);
+    if (!book) throw new TRPCError({ code: "NOT_FOUND", message: "書本不存在" });
+
+    const [chapter] = await db2.select().from(smartBookChapters).where(eq(smartBookChapters.id, input.chapterId)).limit(1);
+    if (!chapter) throw new TRPCError({ code: "NOT_FOUND", message: "章節不存在" });
+
+    let chapterText = "";
+    if (book.extractedText && book.pageIndex) {
+      const pageIndex = book.pageIndex as Array<{ page: number; startChar: number; endChar: number }>;
+      const startPdfPage = chapter.startPage;
+      const endPdfPage = chapter.endPage;
+      const relevantPages = pageIndex.filter(p => p.page >= startPdfPage && p.page <= endPdfPage);
+      chapterText = relevantPages.map(p => book.extractedText!.slice(p.startChar, p.endChar)).join("\n");
+      if (chapterText.length > 8000) chapterText = chapterText.slice(0, 8000);
+    }
+
+    if (!chapterText) return { generated: false, message: "無章節內容" };
+
+    const pageOffset = book.pageOffset || 0;
+    const toBookPage = (pdfPage: number) => Math.max(1, pdfPage - pageOffset);
+
+    const prompt = `你是《${book.title}》的 AI 家教老師。請根據以下章節內容，生成 5 個學生最常問的問題與清楚詳細的答案。
+
+章節：${chapter.title}（第 ${toBookPage(chapter.startPage)}-${toBookPage(chapter.endPage)} 頁）
+
+【章節內容】
+${chapterText}
+
+請以 JSON 格式回覆，格式如下：
+{
+  "qa": [
+    { "question": "問题1", "answer": "詳細答案（包含書本頁碼引用）" },
+    ...
+  ]
+}
+
+要求：1.問題要是學生真正會困惑的核心概念 2.答案要清楚完整口語化 3.答案中引用對應書本頁碼 4.每個答案至少 3-5 句`;
+
+    let response;
+    try {
+      response = await invokeLLM({
+        messages: [
+          { role: "system", content: "你是一位專業的法律教育 AI，擅長生成清楚易懂的學習 Q&A。" },
+          { role: "user", content: prompt },
+        ],
+        response_format: {
+          type: "json_schema",
+          json_schema: {
+            name: "chapter_qa",
+            strict: true,
+            schema: {
+              type: "object",
+              properties: {
+                qa: {
+                  type: "array",
+                  items: {
+                    type: "object",
+                    properties: {
+                      question: { type: "string" },
+                      answer: { type: "string" },
+                    },
+                    required: ["question", "answer"],
+                    additionalProperties: false,
+                  },
+                },
+              },
+              required: ["qa"],
+              additionalProperties: false,
+            },
+          },
+        },
+      });
+    } catch (e) {
+      console.error("[generateChapterQA admin] LLM error:", e);
+      return { generated: false, message: "AI 生成失敗" };
+    }
+
+    const content = response?.choices?.[0]?.message?.content;
+    if (!content) return { generated: false, message: "AI 無回應" };
+
+    let qaData: { qa: Array<{ question: string; answer: string }> };
+    try {
+      qaData = typeof content === "string" ? JSON.parse(content) : content;
+    } catch (e) {
+      return { generated: false, message: "解析失敗" };
+    }
+
+    if (!qaData.qa || qaData.qa.length === 0) return { generated: false, message: "無 Q&A 資料" };
+
+    await db2.insert(smartBookChapterQA).values(
+      qaData.qa.map((item, idx) => ({
+        bookId: input.bookId,
+        chapterId: input.chapterId,
+        question: item.question,
+        answer: item.answer,
+        sortOrder: idx,
+      }))
+    );
+
+    return { generated: true, count: qaData.qa.length };
+  }),
 });
 
 // ===== 學生路由 =====
@@ -1727,134 +1856,4 @@ ${input.isInitial ? `
     return qaList;
   }),
 
-  /** 觸發 AI 生成章節常見 Q&A（若尚未生成） */
-  generateChapterQA: protectedProcedure.input(z.object({
-    bookId: z.number(),
-    chapterId: z.number(),
-  })).mutation(async ({ input, ctx }) => {
-    const db2 = await getDb();
-    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
-
-    // 若已有 Q&A 則不重複生成
-    const existing = await db2
-      .select({ id: smartBookChapterQA.id })
-      .from(smartBookChapterQA)
-      .where(and(
-        eq(smartBookChapterQA.bookId, input.bookId),
-        eq(smartBookChapterQA.chapterId, input.chapterId),
-      ))
-      .limit(1);
-
-    if (existing.length > 0) return { generated: false, message: "已有 Q&A" };
-
-    // 取得書本和章節資料
-    const [book] = await db2.select().from(smartBooks).where(eq(smartBooks.id, input.bookId)).limit(1);
-    if (!book) throw new TRPCError({ code: "NOT_FOUND", message: "書本不存在" });
-
-    const [chapter] = await db2.select().from(smartBookChapters).where(eq(smartBookChapters.id, input.chapterId)).limit(1);
-    if (!chapter) throw new TRPCError({ code: "NOT_FOUND", message: "章節不存在" });
-
-    // 取得章節文字內容
-    let chapterText = "";
-    if (book.extractedText && book.pageIndex) {
-      const pageIndex = book.pageIndex as Array<{ page: number; startChar: number; endChar: number }>;
-      const pageOffset = book.pageOffset || 0;
-      const startPdfPage = chapter.startPage;
-      const endPdfPage = chapter.endPage;
-      const relevantPages = pageIndex.filter(p => p.page >= startPdfPage && p.page <= endPdfPage);
-      chapterText = relevantPages.map(p => book.extractedText!.slice(p.startChar, p.endChar)).join("\n");
-      if (chapterText.length > 8000) chapterText = chapterText.slice(0, 8000);
-    }
-
-    if (!chapterText) return { generated: false, message: "無章節內容" };
-
-    const pageOffset = book.pageOffset || 0;
-    const toBookPage = (pdfPage: number) => Math.max(1, pdfPage - pageOffset);
-
-    const prompt = `你是《${book.title}》的 AI 家教老師。請根據以下章節內容，生成 5 個學生最常問的問題與清楚詳細的答案。
-
-章節：${chapter.title}（第 ${toBookPage(chapter.startPage)}-${toBookPage(chapter.endPage)} 頁）
-
-【章節內容】
-${chapterText}
-
-請以 JSON 格式回覆，格式如下：
-{
-  "qa": [
-    { "question": "問題1", "answer": "詳細答案1（包含書本頁碼引用，如：根據第X頁...）" },
-    { "question": "問題2", "answer": "詳細答案2" },
-    ...
-  ]
-}
-
-要求：
-1. 問題要是學生真正會困惑的核心概念
-2. 答案要清楚、完整、口語化，避免直接照抄書本
-3. 答案中要引用對應的書本頁碼（如：「書本第X頁提到...」）
-4. 每個答案至少 3-5 句話，確保學生能真正理解`;
-
-    let response;
-    try {
-      response = await invokeLLM({
-        messages: [
-          { role: "system", content: "你是一位專業的法律教育 AI，擅長生成清楚易懂的學習 Q&A。" },
-          { role: "user", content: prompt },
-        ],
-        response_format: {
-          type: "json_schema",
-          json_schema: {
-            name: "chapter_qa",
-            strict: true,
-            schema: {
-              type: "object",
-              properties: {
-                qa: {
-                  type: "array",
-                  items: {
-                    type: "object",
-                    properties: {
-                      question: { type: "string" },
-                      answer: { type: "string" },
-                    },
-                    required: ["question", "answer"],
-                    additionalProperties: false,
-                  },
-                },
-              },
-              required: ["qa"],
-              additionalProperties: false,
-            },
-          },
-        },
-      });
-    } catch (e) {
-      console.error("[generateChapterQA] LLM error:", e);
-      return { generated: false, message: "AI 生成失敗" };
-    }
-
-    const content = response?.choices?.[0]?.message?.content;
-    if (!content) return { generated: false, message: "AI 無回應" };
-
-    let qaData: { qa: Array<{ question: string; answer: string }> };
-    try {
-      qaData = typeof content === "string" ? JSON.parse(content) : content;
-    } catch (e) {
-      return { generated: false, message: "解析失敗" };
-    }
-
-    if (!qaData.qa || qaData.qa.length === 0) return { generated: false, message: "無 Q&A 資料" };
-
-    // 批次插入
-    await db2.insert(smartBookChapterQA).values(
-      qaData.qa.map((item, idx) => ({
-        bookId: input.bookId,
-        chapterId: input.chapterId,
-        question: item.question,
-        answer: item.answer,
-        sortOrder: idx,
-      }))
-    );
-
-    return { generated: true, count: qaData.qa.length };
-  }),
 });

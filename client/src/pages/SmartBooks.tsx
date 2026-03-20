@@ -713,11 +713,6 @@ function ChapterLearning({
     { bookId: book.id, chapterId: qaChapterId ?? chapter.id },
     { enabled: qaChapterId !== null, staleTime: 5 * 60 * 1000 }
   );
-  const generateQA = trpc.smartBookStudent.generateChapterQA.useMutation({
-    onSuccess: (data) => {
-      if (data.generated) refetchQA();
-    },
-  });
 
   const sendMessage = trpc.smartBookStudent.sendMessage.useMutation({
     onSuccess: (data) => {
@@ -944,8 +939,6 @@ function ChapterLearning({
                                     setQaChapterId(null);
                                   } else {
                                     setQaChapterId(st.id);
-                                    // 觸發生成（若尚未生成）
-                                    generateQA.mutate({ bookId: book.id, chapterId: st.id });
                                   }
                                 }}
                               >
@@ -956,13 +949,8 @@ function ChapterLearning({
                           {/* Q&A 手風琴列表 */}
                           {isQAOpen && (
                             <div className="bg-amber-50 border-t border-amber-100">
-                              {generateQA.isPending && qaChapterId === st.id && stQAList.length === 0 ? (
-                                <div className="px-4 py-3 flex items-center gap-2 text-xs text-amber-600">
-                                  <Loader2 className="w-3 h-3 animate-spin" />
-                                  AI 正在生成常見 Q&A...
-                                </div>
-                              ) : stQAList.length === 0 ? (
-                                <div className="px-4 py-3 text-xs text-gray-400">尚無 Q&A，請稍候...</div>
+                              {stQAList.length === 0 ? (
+                                <div className="px-4 py-3 text-xs text-gray-400">本節尚無 Q&A 內容</div>
                               ) : (
                                 stQAList.map((qa: any, qi: number) => {
                                   const isQExpanded = expandedQA[st.id]?.has(qi) ?? false;
