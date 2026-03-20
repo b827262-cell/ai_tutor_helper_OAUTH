@@ -2345,6 +2345,7 @@ export const smartBooks = mysqlTable("smart_books", {
   processingStep: varchar("processing_step", { length: 500 }),
   extractedText: longtext("extracted_text"),
   pageIndex: json("page_index"),
+  pdfToc: json("pdf_toc"), // 儲存 PDF 書籤，reprocess 時直接用
   createdBy: int("created_by"),
   createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at", { mode: 'string' }).defaultNow().onUpdateNow().notNull(),

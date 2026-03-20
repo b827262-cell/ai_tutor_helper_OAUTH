@@ -1,0 +1,74 @@
+{
+  "query": "SELECT id, chapter_number, title, start_page, end_page, parent_chapter_id FROM smart_book_chapters WHERE book_id = 90005 ORDER BY sort_order LIMIT 20;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, chapter_number, title, start_page, end_page, parent_chapter_id FROM smart_book_chapters WHERE book_id = 90005 ORDER BY sort_order LIMIT 20;",
+  "rows": [
+    {
+      "id": "90084",
+      "chapter_number": "1",
+      "title": "第一章 合同的一般规定",
+      "start_page": "11",
+      "end_page": "51",
+      "parent_chapter_id": "NULL"
+    },
+    {
+      "id": "90085",
+      "chapter_number": "2",
+      "title": "第二章 合同的订立",
+      "start_page": "52",
+      "end_page": "130",
+      "parent_chapter_id": "NULL"
+    },
+    {
+      "id": "90086",
+      "chapter_number": "3",
+      "title": "第三章 合同的效力",
+      "start_page": "131",
+      "end_page": "199",
+      "parent_chapter_id": "NULL"
+    },
+    {
+      "id": "90087",
+      "chapter_number": "4",
+      "title": "第四章 合同的履行",
+      "start_page": "200",
+      "end_page": "276",
+      "parent_chapter_id": "NULL"
+    },
+    {
+      "id": "90088",
+      "chapter_number": "5",
+      "title": "第五章 合同的保全",
+      "start_page": "277",
+      "end_page": "326",
+      "parent_chapter_id": "NULL"
+    },
+    {
+      "id": "90089",
+      "chapter_number": "6",
+      "title": "第六章 合同的变更和转让",
+      "start_page": "327",
+      "end_page": "362",
+      "parent_chapter_id": "NULL"
+    },
+    {
+      "id": "90090",
+      "chapter_number": "7",
+      "title": "第七章 合同的权利义务终止",
+      "start_page": "363",
+      "end_page": "429",
+      "parent_chapter_id": "NULL"
+    },
+    {
+      "id": "90091",
+      "chapter_number": "8",
+      "title": "第八章 违约责任",
+      "start_page": "430",
+      "end_page": "540",
+      "parent_chapter_id": "NULL"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tchapter_number\ttitle\tstart_page\tend_page\tparent_chapter_id\n90084\t1\t第一章 合同的一般规定\t11\t51\tNULL\n90085\t2\t第二章 合同的订立\t52\t130\tNULL\n90086\t3\t第三章 合同的效力\t131\t199\tNULL\n90087\t4\t第四章 合同的履行\t200\t276\tNULL\n90088\t5\t第五章 合同的保全\t277\t326\tNULL\n90089\t6\t第六章 合同的变更和转让\t327\t362\tNULL\n90090\t7\t第七章 合同的权利义务终止\t363\t429\tNULL\n90091\t8\t第八章 违约责任\t430\t540\tNULL\n",
+  "stderr": "",
+  "execution_time_ms": 1628
+}

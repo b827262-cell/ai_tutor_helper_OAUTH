@@ -129,7 +129,8 @@ print(json.dumps([{"level": t[0], "title": t[1], "page": t[2]} for t in toc]))
     const { stdout } = await execAsync(`python3 "${tmpScript}" "${pdfPath}"`, { maxBuffer: 5 * 1024 * 1024 });
     fs.unlinkSync(tmpScript);
     return JSON.parse(stdout.trim());
-  } catch {
+  } catch (e) {
+    console.error('[extractPdfToc] 失敗:', e);
     return [];
   }
 }
@@ -171,7 +172,8 @@ async function detectChapters(
   totalPages: number,
   pageIndex?: Array<{ page: number; startChar: number; endChar: number; text: string }>,
   pdfPath?: string,
-  pageOffset: number = 0
+  pageOffset: number = 0,
+  rawTocData?: Array<{ level: number; title: string; page: number }> // 已儲存的書籤，优先於重新提取
 ): Promise<Array<{
   chapterNumber: number;
   title: string;
@@ -180,10 +182,12 @@ async function detectChapters(
 }>> {
 
   // === 優先路徑：使用 PDF 書籤（TOC）===
-  if (pdfPath) {
+  // 優先用已儲存的書籤，再嘗試從 pdfPath 提取
+  const tocSource = rawTocData && rawTocData.length > 0 ? rawTocData : null;
+  if (tocSource || pdfPath) {
     try {
-      const rawToc = await extractPdfToc(pdfPath);
-      console.log(`[detectChapters] rawToc 書籤數: ${rawToc.length}`);
+      const rawToc = tocSource ?? await extractPdfToc(pdfPath!);
+      console.log(`[detectChapters] rawToc 書籤數: ${rawToc.length} (來源: ${tocSource ? '已儲存' : 'PDF提取'})`);
       if (rawToc.length > 0) {
         const toc = normalizeBookmarkLevels(rawToc);
 
@@ -440,9 +444,14 @@ async function processBookAsync(bookId: number, pdfPath: string) {
     // PDF 頁碼直接等於書本頁碼，不需要 pageOffset
     const { fullText, pageIndex } = await extractPdfTextWithPages(pdfPath, totalPages);
 
+    // 提取書籤並儲存（下次 reprocess 可直接用，不需重新下載 PDF）
+    const pdfToc = await extractPdfToc(pdfPath);
+    console.log(`[processBookAsync] 書籤數: ${pdfToc.length}`);
+
     await db2.update(smartBooks).set({
       extractedText: fullText,
       pageIndex: pageIndex as any,
+      pdfToc: pdfToc as any,
       processingStep: "正在 AI 偵測章節結構...",
     }).where(eq(smartBooks.id, bookId));
 
@@ -749,7 +758,7 @@ export const smartBookAdminRouter = router({
     return { success: true };
   }),
 
-  /** 重新處理書本（重新提取文字和章節） */
+  /** 重新處理書本（重新偵測章節） */
   reprocess: adminProcedure.input(z.object({ id: z.number() })).mutation(async ({ input }) => {
     const db2 = await getDb();
     if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
@@ -757,23 +766,75 @@ export const smartBookAdminRouter = router({
     const [book] = await db2.select().from(smartBooks).where(eq(smartBooks.id, input.id));
     if (!book) throw new TRPCError({ code: "NOT_FOUND", message: "書本不存在" });
 
-    // 下載 PDF 到暫存
-    const response = await fetch(book.pdfUrl);
-    const buffer = Buffer.from(await response.arrayBuffer());
-    const tmpPath = path.join(os.tmpdir(), `smartbook-reprocess-${Date.now()}.pdf`);
-    fs.writeFileSync(tmpPath, buffer);
-
-    // 清除舊章節、舊文字和 pageIndex（重新處理將依當前 pageOffset 重新提取）
+    // 清除舊章節
     await db2.delete(smartBookChapters).where(eq(smartBookChapters.bookId, input.id));
     await db2.update(smartBooks).set({
-      extractedText: null,
-      pageIndex: null,
-      processingStatus: "pending",
-      processingStep: "重新處理中...",
+      processingStatus: "processing",
+      processingStep: "重新偵測章節中...",
     }).where(eq(smartBooks.id, input.id));
 
-    // 重新處理（processBookAsync 會自動讀取最新 pageOffset）
-    processBookAsync(input.id, tmpPath).catch(console.error);
+    // 异步重新偵測章節（用已儲存的資料，不需重新下載 PDF）
+    setImmediate(async () => {
+      try {
+        const [freshBook] = await db2.select().from(smartBooks).where(eq(smartBooks.id, input.id));
+        if (!freshBook) return;
+
+        const extractedText = freshBook.extractedText || "";
+        const pageIndex = (freshBook.pageIndex as any) || [];
+        const totalPages = freshBook.totalPages || 0;
+        const pdfToc = (freshBook.pdfToc as any) || [];
+
+        console.log(`[reprocess] bookId=${input.id}, extractedText=${extractedText.length}字, pageIndex=${pageIndex.length}頁, pdfToc=${pdfToc.length}個書籤`);
+
+        // 偵測章節（用已儲存的書籤，不需重新下載 PDF）
+        const chapters = await detectChapters(extractedText, totalPages, pageIndex, undefined, 0, pdfToc);
+
+        if (chapters.length > 0) {
+          const parentIndexToDbId: Record<number, number> = {};
+          for (let i = 0; i < chapters.length; i++) {
+            const ch = chapters[i] as any;
+            if (ch.parentIndex === undefined) {
+              const [result] = await db2.insert(smartBookChapters).values({
+                bookId: input.id,
+                chapterNumber: ch.chapterNumber,
+                title: ch.title,
+                startPage: ch.startPage,
+                endPage: ch.endPage,
+                sortOrder: i,
+              });
+              const dbId = (result as any).insertId;
+              if (dbId) parentIndexToDbId[i] = dbId;
+            }
+          }
+          for (let i = 0; i < chapters.length; i++) {
+            const ch = chapters[i] as any;
+            if (ch.parentIndex !== undefined) {
+              const parentDbId = parentIndexToDbId[ch.parentIndex];
+              await db2.insert(smartBookChapters).values({
+                bookId: input.id,
+                chapterNumber: ch.chapterNumber,
+                title: ch.title,
+                startPage: ch.startPage,
+                endPage: ch.endPage,
+                sortOrder: i,
+                parentChapterId: parentDbId || null,
+              });
+            }
+          }
+        }
+
+        await db2.update(smartBooks).set({
+          processingStatus: "ready",
+          processingStep: `處理完成：${totalPages} 頁，${chapters.length} 個章節`,
+        }).where(eq(smartBooks.id, input.id));
+
+      } catch (error: any) {
+        await db2.update(smartBooks).set({
+          processingStatus: "failed",
+          processingStep: `重新處理失敗：${error.message}`,
+        }).where(eq(smartBooks.id, input.id));
+      }
+    });
 
     return { success: true };
   }),
