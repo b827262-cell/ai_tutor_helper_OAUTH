@@ -27,7 +27,7 @@ const execAsync = promisify(exec);
 // ===== 工具函數 =====
 
 /** 從 PDF 提取文字（含頁碼標記），支援分段 */
-async function extractPdfTextWithPages(pdfPath: string, totalPages: number): Promise<{
+async function extractPdfTextWithPages(pdfPath: string, totalPages: number, pageOffset: number = 0): Promise<{
   fullText: string;
   pageIndex: Array<{ page: number; startChar: number; endChar: number; text: string }>;
 }> {
@@ -36,8 +36,9 @@ async function extractPdfTextWithPages(pdfPath: string, totalPages: number): Pro
   const pageIndex: Array<{ page: number; startChar: number; endChar: number; text: string }> = [];
   let fullText = "";
 
-  // 封面為 PDF 第 1 頁（無頁碼），從第 2 頁開始，頁碼存書本印刷頁碼（PDF頁 - 1）
-  const PDF_COVER_PAGES = 1; // 封面頁數（預設 1 頁）
+  // pageOffset = 封面頁數（0 = 無封面，1 = 有1頁封面...）
+  // 從 PDF 第 (pageOffset+1) 頁開始，書本印刷頁碼 = PDF頁 - pageOffset
+  const PDF_COVER_PAGES = pageOffset;
 
   for (let batch = 0; batch < batches; batch++) {
     const batchPdfStart = Math.max(PDF_COVER_PAGES + 1, batch * PAGES_PER_BATCH + 1);
@@ -283,16 +284,20 @@ async function processBookAsync(bookId: number, pdfPath: string) {
       processingStep: "正在取得頁數...",
     }).where(eq(smartBooks.id, bookId));
 
+    // 取得書本的 pageOffset（封面頁數）
+    const [bookInfo] = await db2.select({ pageOffset: smartBooks.pageOffset }).from(smartBooks).where(eq(smartBooks.id, bookId));
+    const pageOffset = bookInfo?.pageOffset ?? 0;
+
     const totalPages = await getPdfPageCount(pdfPath);
     if (totalPages === 0) throw new Error("無法取得 PDF 頁數");
 
     await db2.update(smartBooks).set({
       totalPages,
-      processingStep: `共 ${totalPages} 頁，正在提取文字...`,
+      processingStep: `共 ${totalPages} 頁，正在提取文字（pageOffset=${pageOffset}）...`,
     }).where(eq(smartBooks.id, bookId));
 
-    // 提取文字
-    const { fullText, pageIndex } = await extractPdfTextWithPages(pdfPath, totalPages);
+    // 提取文字（傳入 pageOffset 以正確計算書本印刷頁碼）
+    const { fullText, pageIndex } = await extractPdfTextWithPages(pdfPath, totalPages, pageOffset);
 
     await db2.update(smartBooks).set({
       extractedText: fullText,
@@ -593,10 +598,16 @@ export const smartBookAdminRouter = router({
     const tmpPath = path.join(os.tmpdir(), `smartbook-reprocess-${Date.now()}.pdf`);
     fs.writeFileSync(tmpPath, buffer);
 
-    // 清除舊章節
+    // 清除舊章節、舊文字和 pageIndex（重新處理將依當前 pageOffset 重新提取）
     await db2.delete(smartBookChapters).where(eq(smartBookChapters.bookId, input.id));
+    await db2.update(smartBooks).set({
+      extractedText: null,
+      pageIndex: null,
+      processingStatus: "pending",
+      processingStep: "重新處理中...",
+    }).where(eq(smartBooks.id, input.id));
 
-    // 重新處理
+    // 重新處理（processBookAsync 會自動讀取最新 pageOffset）
     processBookAsync(input.id, tmpPath).catch(console.error);
 
     return { success: true };
