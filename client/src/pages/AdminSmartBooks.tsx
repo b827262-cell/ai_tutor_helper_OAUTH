@@ -277,8 +277,8 @@ function ChapterEditor({
 
   const chapters = data?.chapters || [];
 
-  // 書本頁碼 = PDF頁碼 - 偏移
-  const displayPage = currentPdfPage - pageOffset;
+  // 書本印刷頁碼 = PDF頁碼 - 1（封面占了 PDF 第 1 頁）
+  const displayPage = currentPdfPage - 1;
 
   // 找出目前頁碼所在的章節
   const currentChapter = chapters.find(
@@ -321,8 +321,8 @@ function ChapterEditor({
       <div className="p-3 bg-blue-50 border-b text-sm">
         <div className="flex items-center justify-between">
           <span className="text-blue-700 font-medium">
-            目前頁碼：第 {displayPage > 0 ? displayPage : currentPdfPage} 頁
-            {pageOffset > 0 && <span className="text-xs text-gray-400 ml-1">(PDF第{currentPdfPage}頁)</span>}
+            目前頁碼：第 {displayPage > 0 ? displayPage : 1} 頁
+            <span className="text-xs text-gray-400 ml-1">(PDF第{currentPdfPage}頁)</span>
           </span>
           {currentChapter && (
             <Badge variant="secondary" className="text-xs">
@@ -410,25 +410,13 @@ function ChapterEditor({
                 <div>
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex-1 min-w-0">
-                      <p className="font-medium text-sm truncate">{ch.title}</p>
-                      <div className="flex items-center gap-2 mt-1">
-                        <button
-                          className="text-xs text-blue-600 hover:underline"
-                          onClick={() => onJumpToPage(ch.startPage)}
-                        >
-                          第 {ch.startPage - pageOffset} 頁
-                        </button>
-                        <span className="text-gray-400 text-xs">→</span>
-                        <button
-                          className="text-xs text-blue-600 hover:underline"
-                          onClick={() => onJumpToPage(ch.endPage)}
-                        >
-                          第 {ch.endPage - pageOffset} 頁
-                        </button>
-                        <span className="text-xs text-gray-400">
-                          ({ch.endPage - ch.startPage + 1} 頁)
-                        </span>
-                      </div>
+                      <button
+                        className="font-medium text-sm text-left w-full hover:text-blue-600 transition-colors"
+                        onClick={() => onJumpToPage(ch.startPage)}
+                        title="點擊跳到此章節"
+                      >
+                        {ch.title}
+                      </button>
                     </div>
                     <div className="flex items-center gap-1 shrink-0">
                       <Button
