@@ -1089,10 +1089,14 @@ export const smartBookStudentRouter = router({
       pageReferenced: page,
     });
 
+    const pageOffset = book.pageOffset || 0;
+    const bookPage = Math.max(1, page - pageOffset); // 書本印刷頁碼 = PDF頁碼 - pageOffset
+
     return {
       verificationId: (result as any).insertId,
       question,
       page,
+      bookPage, // 給前端顯示用的書本實際頁碼
       options: options || [],
       optionLabels: optionLabels || ["A", "B", "C", "D"],
       purchaseUrl: book.purchaseUrl,

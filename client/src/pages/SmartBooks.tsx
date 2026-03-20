@@ -377,7 +377,7 @@ function PurchaseVerification({
             <div className="space-y-4">
               <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
                 <p className="text-xs text-blue-600 font-medium mb-2">
-                  📖 請翻開您的書本第 {quizData.page} 頁回答以下問題：
+                  📖 請翻開您的書本第 {quizData.bookPage ?? quizData.page} 頁回答以下問題：
                 </p>
                 <p className="text-sm font-medium text-gray-800 leading-relaxed">{quizData.question}</p>
               </div>
