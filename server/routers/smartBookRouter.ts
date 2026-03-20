@@ -157,7 +157,7 @@ async function generateVerificationQuestion(
   pageIndex: Array<{ page: number; startChar: number; endChar: number; text: string }>,
   totalPages: number,
   usedPages: number[] = []
-): Promise<{ question: string; answer: string; page: number }> {
+): Promise<{ question: string; answer: string; page: number; options?: string[]; optionLabels?: string[] }> {
   // 隨機選一頁（避開已用過的頁碼，選有內容的頁）
   const availablePages = pageIndex
     .filter(p => p.text.length > 50 && !usedPages.includes(p.page) && p.page > 5)
@@ -182,19 +182,19 @@ async function generateVerificationQuestion(
     messages: [
       {
         role: "system",
-        content: `你是一個書本驗證問題生成專家。請根據書本某頁的內容，生成一個只有真正拿到書的人才能回答的問題。
-問題類型（隨機選一種）：
-1. 「第X頁第Y段的第一個字是什麼？」
-2. 「第X頁提到的第一個專有名詞是什麼？」
-3. 「第X頁最後一行的最後一個字是什麼？」
-4. 「第X頁的標題是什麼？」（如果該頁有標題）
-5. 「第X頁第一行的前三個字是什麼？」
+        content: `你是一個書本驗證問題生成專家。請根據書本某頁的內容，生成一個選擇題。
+
+出題方式：
+- 從該頁選一句重要的句子（如定義、原則、判斷標準）
+- 將句子中一個關鍵詞語挖空，用 "___" 表示
+- 提供 4 個選項（A/B/C/D），其中一個為正確答案，其他三個為干擾選項（相似但不正確的詞語）
+- 選項順序隨機排列
 
 要求：
-- 問題要具體、可驗證
-- 答案要簡短（5字以內最佳）
-- 不能是常識性問題，必須要翻書才能回答
-- 回傳 JSON：{"question": "問題文字", "answer": "正確答案"}`,
+- 句子要具體、有意義，必須翻到該頁才能回答
+- 正確答案要簡短（2-8字最佳）
+- 干擾選項要與正確答案同類型但不正確
+- 回傳 JSON：{"question": "包含空格的句子", "answer": "正確答案", "options": ["選項A", "選項B", "選項C", "選項D"], "sentence": "原始完整句子"}`,
       },
       {
         role: "user",
@@ -204,15 +204,20 @@ async function generateVerificationQuestion(
     response_format: {
       type: "json_schema",
       json_schema: {
-        name: "verification",
+        name: "verification_mc",
         strict: true,
         schema: {
           type: "object",
           properties: {
             question: { type: "string" },
             answer: { type: "string" },
+            options: {
+              type: "array",
+              items: { type: "string" },
+            },
+            sentence: { type: "string" },
           },
-          required: ["question", "answer"],
+          required: ["question", "answer", "options", "sentence"],
           additionalProperties: false,
         },
       },
@@ -222,14 +227,23 @@ async function generateVerificationQuestion(
   try {
     const content = response.choices[0]?.message?.content || "{}";
     const parsed = JSON.parse(content);
+    const options: string[] = parsed.options || [];
+    // 確保正確答案在選項中
+    if (options.length === 4 && !options.includes(parsed.answer)) {
+      options[0] = parsed.answer;
+    }
+    // 選項標籤 A/B/C/D
+    const optionLabels = ["A", "B", "C", "D"];
     return {
-      question: parsed.question || `請告訴我第 ${randomPage} 頁的第一個字是什麼？`,
+      question: parsed.question || `請翻到第 ${randomPage} 頁，以下哪個選項正確？`,
       answer: parsed.answer || "",
       page: randomPage,
+      options: options.slice(0, 4),
+      optionLabels,
     };
   } catch {
     return {
-      question: `請告訴我第 ${randomPage} 頁的第一個字是什麼？`,
+      question: `請翻到第 ${randomPage} 頁，以下哪個選項正確？`,
       answer: fullPageText.charAt(0) || "",
       page: randomPage,
     };
@@ -736,7 +750,7 @@ export const smartBookStudentRouter = router({
       .filter((p): p is number => p !== null);
 
     const pageIndex = book.pageIndex as Array<{ page: number; startChar: number; endChar: number; text: string }>;
-    const { question, answer, page } = await generateVerificationQuestion(
+    const { question, answer, page, options, optionLabels } = await generateVerificationQuestion(
       book.extractedText,
       pageIndex,
       book.totalPages,
@@ -757,6 +771,8 @@ export const smartBookStudentRouter = router({
       verificationId: (result as any).insertId,
       question,
       page,
+      options: options || [],
+      optionLabels: optionLabels || ["A", "B", "C", "D"],
       purchaseUrl: book.purchaseUrl,
       verificationMode: book.verificationMode,
     };

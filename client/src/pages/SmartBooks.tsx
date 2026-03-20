@@ -261,15 +261,15 @@ function PurchaseVerification({
   onBack: () => void;
 }) {
   const [step, setStep] = useState<"intro" | "quiz" | "success">("intro");
-  const [answer, setAnswer] = useState("");
+  const [selectedOption, setSelectedOption] = useState<string | null>(null);
   const [verificationId, setVerificationId] = useState<number | null>(null);
-  const [quizData, setQuizData] = useState<{ question: string; page: number; purchaseUrl?: string | null } | null>(null);
+  const [quizData, setQuizData] = useState<{ question: string; page: number; options: string[]; optionLabels: string[]; purchaseUrl?: string | null } | null>(null);
   const [error, setError] = useState("");
 
   const getQuiz = trpc.smartBookStudent.getVerificationQuestion.useMutation({
     onSuccess: (data) => {
       setVerificationId(data.verificationId);
-      setQuizData({ question: data.question, page: data.page, purchaseUrl: data.purchaseUrl });
+      setQuizData({ question: data.question, page: data.page, options: data.options || [], optionLabels: data.optionLabels || ["A","B","C","D"], purchaseUrl: data.purchaseUrl });
       setStep("quiz");
     },
     onError: (err) => {
@@ -284,7 +284,7 @@ function PurchaseVerification({
         setTimeout(onVerified, 1500);
       } else {
         setError("答案不正確，請再試一次。" + (data.hint || ""));
-        setAnswer("");
+        setSelectedOption(null);
       }
     },
     onError: (err) => {
@@ -373,7 +373,7 @@ function PurchaseVerification({
                 <p className="text-xs text-blue-600 font-medium mb-2">
                   📖 請翻開您的書本第 {quizData.page} 頁回答以下問題：
                 </p>
-                <p className="text-sm font-medium text-gray-800">{quizData.question}</p>
+                <p className="text-sm font-medium text-gray-800 leading-relaxed">{quizData.question}</p>
               </div>
 
               {error && (
@@ -383,19 +383,38 @@ function PurchaseVerification({
                 </div>
               )}
 
-              <div>
+              {/* ABCD 選項按鈕 */}
+              {quizData.options && quizData.options.length > 0 ? (
+                <div className="space-y-2">
+                  {quizData.options.map((opt, idx) => {
+                    const label = quizData.optionLabels?.[idx] || String.fromCharCode(65 + idx);
+                    const isSelected = selectedOption === opt;
+                    return (
+                      <button
+                        key={idx}
+                        onClick={() => setSelectedOption(opt)}
+                        className={`w-full text-left px-4 py-3 rounded-lg border-2 text-sm transition-all ${
+                          isSelected
+                            ? "border-blue-500 bg-blue-50 text-blue-800 font-medium"
+                            : "border-gray-200 bg-white text-gray-700 hover:border-blue-300 hover:bg-blue-50"
+                        }`}
+                      >
+                        <span className={`inline-flex items-center justify-center w-6 h-6 rounded-full text-xs font-bold mr-2 ${
+                          isSelected ? "bg-blue-500 text-white" : "bg-gray-100 text-gray-600"
+                        }`}>{label}</span>
+                        {opt}
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
                 <Input
-                  value={answer}
-                  onChange={e => setAnswer(e.target.value)}
+                  value={selectedOption || ""}
+                  onChange={e => setSelectedOption(e.target.value)}
                   placeholder="請輸入您的答案..."
                   className="text-sm"
-                  onKeyDown={e => {
-                    if (e.key === "Enter" && answer.trim() && verificationId) {
-                      submitAnswer.mutate({ verificationId, answer: answer.trim() });
-                    }
-                  }}
                 />
-              </div>
+              )}
 
               <div className="flex gap-2">
                 <Button
@@ -403,7 +422,7 @@ function PurchaseVerification({
                   className="flex-1 text-sm"
                   onClick={() => {
                     setError("");
-                    setAnswer("");
+                    setSelectedOption(null);
                     getQuiz.mutate({ bookId: book.id });
                   }}
                   disabled={getQuiz.isPending}
@@ -413,8 +432,8 @@ function PurchaseVerification({
                 </Button>
                 <Button
                   className="flex-1 text-sm"
-                  onClick={() => verificationId && submitAnswer.mutate({ verificationId, answer: answer.trim() })}
-                  disabled={!answer.trim() || submitAnswer.isPending || !verificationId}
+                  onClick={() => verificationId && selectedOption && submitAnswer.mutate({ verificationId, answer: selectedOption })}
+                  disabled={!selectedOption || submitAnswer.isPending || !verificationId}
                 >
                   {submitAnswer.isPending ? (
                     <Loader2 className="w-4 h-4 animate-spin" />
