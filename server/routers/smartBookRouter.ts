@@ -341,9 +341,14 @@ export const smartBookAdminRouter = router({
   list: adminProcedure.query(async ({ ctx }) => {
     const db2 = await getDb();
     if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
-
     const books = await db2.select().from(smartBooks).orderBy(desc(smartBooks.createdAt));
-    return books;
+    // 檢查各書本是否有章節拆分中
+    const splittingChapters = await db2
+      .select({ bookId: smartBookChapters.bookId })
+      .from(smartBookChapters)
+      .where(eq(smartBookChapters.splitStatus, "splitting"));
+    const splittingBookIds = new Set(splittingChapters.map(c => c.bookId));
+    return books.map(b => ({ ...b, hasSplitting: splittingBookIds.has(b.id) }));
   }),
 
   /** 取得單本書詳情（含章節） */
@@ -511,17 +516,20 @@ export const smartBookAdminRouter = router({
     return { success: true };
   }),
 
-  /** 調整書本所有章節頁碼（+1 或 -1），用於對齊書本印刷頁碼 */
+  /** 調整書本所有章節頁碼（以 delta 偏移），用於對齊書本印刷頁碼 */
   adjustChapterPages: adminProcedure.input(z.object({
     bookId: z.number(),
-    delta: z.number(), // +1 或 -1
+    delta: z.number(),
   })).mutation(async ({ input }) => {
     const db2 = await getDb();
     if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
-
     const { bookId, delta } = input;
+    // 同步更新書本的 pageOffset
+    const [book] = await db2.select({ pageOffset: smartBooks.pageOffset }).from(smartBooks).where(eq(smartBooks.id, bookId));
+    const newOffset = (book?.pageOffset || 0) + delta;
+    await db2.update(smartBooks).set({ pageOffset: newOffset }).where(eq(smartBooks.id, bookId));
+    // 更新所有章節頁碼
     const chapters = await db2.select().from(smartBookChapters).where(eq(smartBookChapters.bookId, bookId));
-
     for (const ch of chapters) {
       await db2.update(smartBookChapters)
         .set({
@@ -530,7 +538,7 @@ export const smartBookAdminRouter = router({
         })
         .where(eq(smartBookChapters.id, ch.id));
     }
-    return { success: true, affected: chapters.length };
+    return { success: true, affected: chapters.length, newOffset };
   }),
 
   /** 新增章節 */

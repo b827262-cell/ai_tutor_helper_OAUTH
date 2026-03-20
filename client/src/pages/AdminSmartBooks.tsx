@@ -189,25 +189,34 @@ function PdfViewer({
           <ChevronRight className="w-4 h-4" />
         </Button>
         {onAdjustPages && (
-          <div className="flex items-center gap-1 ml-1">
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-7 text-xs px-2 border-orange-300 text-orange-600 hover:bg-orange-50"
-              onClick={() => onAdjustPages(+1)}
-              title="所有章節頁碼 +1（往後移一頁）"
-            >
-              章節 +1
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-7 text-xs px-2 border-blue-300 text-blue-600 hover:bg-blue-50"
-              onClick={() => onAdjustPages(-1)}
-              title="所有章節頁碼 -1（往前移一頁）"
-            >
-              章節 -1
-            </Button>
+          <div className="flex items-center gap-1.5 ml-2 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1">
+            <span className="text-xs text-amber-700 whitespace-nowrap">PDF第1頁=書本第</span>
+            <input
+              type="number"
+              min={-20}
+              max={20}
+              defaultValue={pageOffset + 1}
+              key={pageOffset}
+              className="w-10 h-6 text-center text-xs border border-amber-300 rounded bg-white"
+              onBlur={e => {
+                const val = parseInt(e.target.value);
+                if (!isNaN(val)) {
+                  // 使用者輸入「PDF第1頁=書本第 N 頁」
+                  // 目前 pageOffset = PDF頁 - 書本頁
+                  // 若用戶希望 PDF第1頁 = 書本第 N 頁，則 pageOffset = 1 - N
+                  // 但我們用 delta 調整：delta = 新 pageOffset - 舊 pageOffset
+                  // 新 pageOffset = 1 - val
+                  // delta = (1 - val) - pageOffset
+                  const newOffset = 1 - val;
+                  const delta = newOffset - pageOffset;
+                  if (delta !== 0) onAdjustPages(delta);
+                }
+              }}
+              onKeyDown={e => {
+                if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+              }}
+            />
+            <span className="text-xs text-amber-700">頁</span>
           </div>
         )}
         <div className="ml-auto flex items-center gap-1">
@@ -1017,7 +1026,9 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
   });
   const adjustChapterPages = trpc.smartBookAdmin.adjustChapterPages.useMutation({
     onSuccess: (result) => {
-      toast.success(`章節頁碼已調整（${result.affected} 個章節）`);
+      const newOffset = result.newOffset ?? 0;
+      const pdfPage1 = 1 - newOffset;
+      toast.success(`頁碼已設定：PDF第1頁 = 書本第${pdfPage1}頁（${result.affected} 個章節）`);
       refetch();
     },
     onError: () => toast.error("調整失敗"),
@@ -1175,8 +1186,10 @@ export default function AdminSmartBooks() {
       // 如果有書本在處理中，每 5 秒刷新一次
       // tRPC v11 的 refetchInterval 接收 query state 物件，需透過 .state.data 取得資料
       const data = query.state.data;
-      const hasProcessing = Array.isArray(data) && data.some((b: any) => b.processingStatus === "processing" || b.processingStatus === "pending");
-      return hasProcessing ? 5000 : false;
+      const hasProcessing = Array.isArray(data) && data.some((b: any) =>
+        b.processingStatus === "processing" || b.processingStatus === "pending" || b.hasSplitting
+      );
+      return hasProcessing ? 4000 : false;
     },
   });
   const deleteBook = trpc.smartBookAdmin.delete.useMutation({
@@ -1282,6 +1295,12 @@ export default function AdminSmartBooks() {
                 </div>
                 {book.processingStatus === "processing" && book.processingStep && (
                   <p className="text-xs text-blue-600 mb-3 truncate">{book.processingStep}</p>
+                )}
+                {(book as any).hasSplitting && (
+                  <div className="flex items-center gap-1.5 text-xs text-purple-600 mb-3 bg-purple-50 rounded-lg px-2 py-1.5">
+                    <Loader2 className="w-3 h-3 animate-spin shrink-0" />
+                    <span>AI 拆分章節中，請稍候...</span>
+                  </div>
                 )}
 
                 {/* 操作按鈕 */}
