@@ -4647,6 +4647,7 @@ ${combinedText}${existingQuestionsText}
                   correct_answer: { type: 'string' },
                   explanation:    { type: 'string' },
                   difficulty:     { type: 'string', enum: ['easy', 'medium', 'hard'] },
+                  knowledge_point: { type: 'string' },
                 },
                 required: ['question', 'options', 'correct_answer', 'explanation', 'difficulty'],
                 additionalProperties: false,
@@ -4659,8 +4660,8 @@ ${combinedText}${existingQuestionsText}
       },
     };
     const systemContent = hasExamSource && !hasLectureSource
-      ? '你是一位專業的考試命題老師。請先分析考古題中包含的題型組合，然後仿照原卷比例出新題。閱讀測驗型必須附引文；字形字音型要提供句子；成語型要提供情境；知識型直接考知識點。所有題目必須完全獨立。每題必須考查不同的知識點，嚴禁出現考查相同或極度相似知識點的題目。請嚴格按照 JSON 格式回傳結果。'
-      : '你是一位專業的考試命題老師，能根據知識來源出高品質、完全獨立的選擇題。題目和解析中絕對不能出現「根據教材」、「依據本文」等字眼，學生不需要看過教材也能作答。每題必須考查不同的知識點，嚴禁出現考查相同或極度相似知識點的題目。請嚴格按照 JSON 格式回傳結果。';
+      ? '你是一位專業的考試命題老師。請先分析考古題中包含的題型組合，然後仿照原卷比例出新題。閱讀測驗型必須附引文；字形字音型要提供句子；成語型要提供情境；知識型直接考知識點。所有題目必須完全獨立。每題必須考查不同的知識點，嚴禁出現考查相同或極度相似知識點的題目。【解析品質要求】解析必須直接給出正確答案的理由，嚴禁出現「重新計算」、「如果題目無誤」、「假設選項為近似值」、「可能是題目筆誤」等自我修正字眼。計算題必須在解析中完整列出計算步驟，並確認正確答案選項與計算結果一致；若計算結果與選項不符，必須重新設計題目數據使其完全吻合。請嚴格按照 JSON 格式回傳結果。'
+      : '你是一位專業的考試命題老師，能根據知識來源出高品質、完全獨立的選擇題。題目和解析中絕對不能出現「根據教材」、「依據本文」等字眼，學生不需要看過教材也能作答。每題必須考查不同的知識點，嚴禁出現考查相同或極度相似知識點的題目。【解析品質要求】解析必須直接給出正確答案的理由，嚴禁出現「重新計算」、「如果題目無誤」、「假設選項為近似值」、「可能是題目筆誤」等自我修正字眼。計算題必須在解析中完整列出計算步驟，並確認正確答案選項與計算結果一致；若計算結果與選項不符，必須重新設計題目數據使其完全吻合。請嚴格按照 JSON 格式回傳結果。';
 
     // 多層容錯 JSON 解析（共用）
     const tryParseJSON = (raw: string): { questions: any[] } | null => {
@@ -4746,6 +4747,110 @@ ${combinedText}${existingQuestionsText}
       console.log(`[generateQuestionsAsync] LLM 共生成了 ${allQuestions.length} 題，截斷至指定的 ${questionCount} 題`);
       allQuestions = allQuestions.slice(0, questionCount);
     }
+
+    // ===== 計算題自動驗算機制 =====
+    // 找出含有數字計算的題目（題目中含有數字且解析中有計算步驟）
+    const calcQuestions = allQuestions.filter((q: any) => {
+      const questionText = q.question || '';
+      const hasNumbers = /\d+[.,]?\d*/.test(questionText);
+      const hasCalcKeywords = /計算|求|等於|=|\+|\-|×|÷|%|百分|比率|彈性|乘以|除以|加上|減去/.test(questionText);
+      return hasNumbers && hasCalcKeywords;
+    });
+    if (calcQuestions.length > 0) {
+      console.log(`[generateQuestionsAsync] 題庫 ${examId} 發現 ${calcQuestions.length} 道計算題，進行自動驗算...`);
+      await db.update(aiGeneratedExams).set({ generationPrompt: `驗算中（共 ${calcQuestions.length} 道計算題）...` }).where(eq(aiGeneratedExams.id, examId));
+      try {
+        const verifyPrompt = `你是一位嚴格的數學/經濟學驗算員。請逐題驗算以下計算題，確認每題的正確答案選項與計算結果完全一致。
+
+【驗算規則】
+1. 對每題重新計算，確認正確答案
+2. 若計算結果與標記的正確答案一致：保持原答案不變
+3. 若計算結果與標記的正確答案不一致：找出計算結果最接近的選項作為新的正確答案
+4. 若所有選項都與計算結果不符（誤差超過10%）：在 needs_redesign 中標記此題
+5. 解析必須完整列出計算步驟，不得出現「重新計算」、「假設」、「可能是筆誤」等字眼
+
+【待驗算題目】
+${calcQuestions.map((q: any, i: number) => `題目 ${i + 1}:\n問題: ${q.question}\n選項A: ${q.options?.A}\n選項B: ${q.options?.B}\n選項C: ${q.options?.C}\n選項D: ${q.options?.D}\n原標記答案: ${q.correct_answer}\n原解析: ${q.explanation}`).join('\n\n')}
+
+請以 JSON 格式回傳驗算結果：
+{
+  "results": [
+    {
+      "index": 0,
+      "correct_answer": "A",
+      "explanation": "完整計算步驟解析",
+      "needs_redesign": false
+    }
+  ]
+}`;
+        const verifyResponse = await invokeLLMFast({
+          messages: [
+            { role: 'system', content: '你是一位嚴格的數學驗算員，只輸出 JSON 格式的驗算結果。' },
+            { role: 'user', content: verifyPrompt },
+          ],
+          max_tokens: 8192,
+          response_format: {
+            type: 'json_schema',
+            json_schema: {
+              name: 'verify_results',
+              strict: false,
+              schema: {
+                type: 'object',
+                properties: {
+                  results: {
+                    type: 'array',
+                    items: {
+                      type: 'object',
+                      properties: {
+                        index: { type: 'number' },
+                        correct_answer: { type: 'string' },
+                        explanation: { type: 'string' },
+                        needs_redesign: { type: 'boolean' },
+                      },
+                      required: ['index', 'correct_answer', 'explanation'],
+                      additionalProperties: false,
+                    },
+                  },
+                },
+                required: ['results'],
+                additionalProperties: false,
+              },
+            },
+          },
+        });
+        const verifyContent = verifyResponse.choices?.[0]?.message?.content as string;
+        if (verifyContent) {
+          let verifyResult: { results: Array<{ index: number; correct_answer: string; explanation: string; needs_redesign?: boolean }> } | null = null;
+          try { verifyResult = JSON.parse(verifyContent); } catch {}
+          if (verifyResult?.results) {
+            let fixedCount = 0;
+            for (const r of verifyResult.results) {
+              const origQ = calcQuestions[r.index];
+              if (!origQ) continue;
+              const origIdx = allQuestions.indexOf(origQ);
+              if (origIdx === -1) continue;
+              const origAnswer = (origQ.correct_answer || 'A').toUpperCase();
+              const newAnswer = (r.correct_answer || origAnswer).toUpperCase();
+              if (newAnswer !== origAnswer || r.explanation) {
+                allQuestions[origIdx] = {
+                  ...allQuestions[origIdx],
+                  correct_answer: newAnswer,
+                  explanation: r.explanation || allQuestions[origIdx].explanation,
+                };
+                if (newAnswer !== origAnswer) {
+                  fixedCount++;
+                  console.log(`[generateQuestionsAsync] 驗算修正第 ${origIdx + 1} 題：${origAnswer} → ${newAnswer}`);
+                }
+              }
+            }
+            console.log(`[generateQuestionsAsync] 驗算完成，修正了 ${fixedCount} 道計算題的答案`);
+          }
+        }
+      } catch (verifyErr) {
+        console.error(`[generateQuestionsAsync] 計算題驗算失敗（不影響出題）:`, verifyErr);
+      }
+    }
+
     let questions = allQuestions;
     // 逐題插入選擇題並即時更新進度
     let totalCount = 0;
