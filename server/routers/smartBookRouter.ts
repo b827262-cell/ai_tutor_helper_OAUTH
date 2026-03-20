@@ -442,6 +442,29 @@ export const smartBookAdminRouter = router({
       updateData.coverImageUrl = url;
     }
 
+    // 如果更新了 pageOffset，需要同步調整所有章節的 startPage/endPage
+    if (updates.pageOffset !== undefined) {
+      // 取得舊的 pageOffset
+      const [oldBook] = await db2.select({ pageOffset: smartBooks.pageOffset }).from(smartBooks).where(eq(smartBooks.id, id));
+      const oldOffset = oldBook?.pageOffset || 0;
+      const newOffset = updates.pageOffset;
+      const diff = newOffset - oldOffset; // 差值：正數表示新偏移更大
+
+      if (diff !== 0) {
+        // 取得所有章節
+        const chapters = await db2.select().from(smartBookChapters).where(eq(smartBookChapters.bookId, id));
+        // 批次更新每個章節的頁碼（加上差值）
+        for (const ch of chapters) {
+          await db2.update(smartBookChapters)
+            .set({
+              startPage: Math.max(1, (ch.startPage || 1) + diff),
+              endPage: Math.max(1, (ch.endPage || 1) + diff),
+            })
+            .where(eq(smartBookChapters.id, ch.id));
+        }
+      }
+    }
+
     await db2.update(smartBooks).set(updateData).where(eq(smartBooks.id, id));
     return { success: true };
   }),

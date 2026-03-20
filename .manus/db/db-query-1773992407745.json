@@ -1,0 +1,16 @@
+{
+  "query": "SELECT id, title, page_offset, total_pages FROM smart_books LIMIT 5;\nSELECT id, title, start_page, end_page FROM smart_book_chapters WHERE book_id = 1 LIMIT 10;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, title, page_offset, total_pages FROM smart_books LIMIT 5;\nSELECT id, title, start_page, end_page FROM smart_book_chapters WHERE book_id = 1 LIMIT 10;",
+  "rows": [
+    {
+      "id": "2",
+      "title": "民法典·合同通则判解研究与适用",
+      "page_offset": "1",
+      "total_pages": "541"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttitle\tpage_offset\ttotal_pages\n2\t民法典·合同通则判解研究与适用\t1\t541\n",
+  "stderr": "",
+  "execution_time_ms": 1881
+}
