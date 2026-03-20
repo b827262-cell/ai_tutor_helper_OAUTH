@@ -215,12 +215,14 @@ function ChapterEditor({
   bookId,
   totalPages,
   currentPdfPage,
+  pageOffset,
   onJumpToPage,
   onRefresh,
 }: {
   bookId: number;
   totalPages: number;
   currentPdfPage: number;
+  pageOffset: number;
   onJumpToPage: (page: number) => void;
   onRefresh: () => void;
 }) {
@@ -253,6 +255,9 @@ function ChapterEditor({
   const [newChapterNum, setNewChapterNum] = useState(1);
 
   const chapters = data?.chapters || [];
+
+  // 書本頁碼 = PDF頁碼 - 偏移
+  const displayPage = currentPdfPage - pageOffset;
 
   // 找出目前頁碼所在的章節
   const currentChapter = chapters.find(
@@ -295,7 +300,8 @@ function ChapterEditor({
       <div className="p-3 bg-blue-50 border-b text-sm">
         <div className="flex items-center justify-between">
           <span className="text-blue-700 font-medium">
-            目前頁碼：第 {currentPdfPage} 頁
+            目前頁碼：第 {displayPage > 0 ? displayPage : currentPdfPage} 頁
+            {pageOffset > 0 && <span className="text-xs text-gray-400 ml-1">(PDF第{currentPdfPage}頁)</span>}
           </span>
           {currentChapter && (
             <Badge variant="secondary" className="text-xs">
@@ -352,7 +358,7 @@ function ChapterEditor({
                       className="h-7 text-xs px-2"
                       onClick={() => setEditStart(currentPdfPage)}
                     >
-                      ← 當前頁
+                      ← 當前({currentPdfPage - pageOffset})頁
                     </Button>
                   </div>
                   <div className="flex items-center gap-2 text-sm">
@@ -371,7 +377,7 @@ function ChapterEditor({
                       className="h-7 text-xs px-2"
                       onClick={() => setEditEnd(currentPdfPage)}
                     >
-                      ← 當前頁
+                      ← 當前({currentPdfPage - pageOffset})頁
                     </Button>
                   </div>
                   <div className="flex gap-2">
@@ -389,14 +395,14 @@ function ChapterEditor({
                           className="text-xs text-blue-600 hover:underline"
                           onClick={() => onJumpToPage(ch.startPage)}
                         >
-                          第 {ch.startPage} 頁
+                          第 {ch.startPage - pageOffset} 頁
                         </button>
                         <span className="text-gray-400 text-xs">→</span>
                         <button
                           className="text-xs text-blue-600 hover:underline"
                           onClick={() => onJumpToPage(ch.endPage)}
                         >
-                          第 {ch.endPage} 頁
+                          第 {ch.endPage - pageOffset} 頁
                         </button>
                         <span className="text-xs text-gray-400">
                           ({ch.endPage - ch.startPage + 1} 頁)
@@ -954,6 +960,7 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
             bookId={bookId}
             totalPages={book.totalPages}
             currentPdfPage={currentPage}
+            pageOffset={book.pageOffset || 0}
             onJumpToPage={setCurrentPage}
             onRefresh={() => refetch()}
           />
