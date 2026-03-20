@@ -526,7 +526,7 @@ function BookDetail({
           </div>
         ) : (
           <div className="space-y-2">
-            {data?.chapters?.map((chapter) => (
+            {data?.chapters?.map((chapter, idx) => (
               <button
                 key={chapter.id}
                 className="w-full bg-white border rounded-xl p-4 text-left hover:border-blue-400 hover:shadow-sm transition-all group"
@@ -534,13 +534,11 @@ function BookDetail({
               >
                 <div className="flex items-center gap-4">
                   <div className="w-10 h-10 rounded-full bg-blue-50 flex items-center justify-center shrink-0 group-hover:bg-blue-100 transition-colors">
-                    <span className="text-blue-600 font-bold text-sm">{chapter.chapterNumber}</span>
+                    <span className="text-blue-600 font-bold text-sm">{idx + 1}</span>
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="font-medium text-sm group-hover:text-blue-600 transition-colors">{chapter.title}</p>
-                    <p className="text-xs text-gray-400 mt-0.5">
-                      第 {chapter.startPage}–{chapter.endPage} 頁（{chapter.endPage - chapter.startPage + 1} 頁）
-                    </p>
+
                     {/* 進度條 */}
                     {(chapter.progress ?? 0) > 0 && (
                       <div className="mt-1.5 flex items-center gap-2">
@@ -714,9 +712,7 @@ function ChapterLearning({
           <p className="text-xs text-gray-500 truncate">{book.title}</p>
           <h2 className="font-semibold text-sm truncate">{chapter.title}</h2>
         </div>
-        <div className="text-xs text-gray-400">
-          第 {chapter.startPage}–{chapter.endPage} 頁
-        </div>
+
       </div>
 
       {/* 對話區 */}
