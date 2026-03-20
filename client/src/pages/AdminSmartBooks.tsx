@@ -190,35 +190,19 @@ function PdfViewer({
           <ChevronRight className="w-4 h-4" />
         </Button>
         {onAdjustPages && (
-          <div className="flex items-center gap-1.5 ml-2 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1">
-            <span className="text-xs text-amber-700 whitespace-nowrap">PDF第1頁=書本第</span>
-            <input
-              type="number"
-              min={-20}
-              max={20}
-              defaultValue={pageOffset + 1}
-              key={pageOffset}
-              className="w-10 h-6 text-center text-xs border border-amber-300 rounded bg-white"
-              onBlur={e => {
-                const val = parseInt(e.target.value);
-                if (!isNaN(val)) {
-                  // 使用者輸入「PDF第1頁=書本第 N 頁」
-                  // 目前 pageOffset = PDF頁 - 書本頁
-                  // 若用戶希望 PDF第1頁 = 書本第 N 頁，則 pageOffset = 1 - N
-                  // 但我們用 delta 調整：delta = 新 pageOffset - 舊 pageOffset
-                  // 新 pageOffset = 1 - val
-                  // delta = (1 - val) - pageOffset
-                  const newOffset = 1 - val;
-                  const delta = newOffset - pageOffset;
-                  if (delta !== 0) onAdjustPages(delta);
-                }
-              }}
-              onKeyDown={e => {
-                if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
-              }}
-            />
-            <span className="text-xs text-amber-700">頁</span>
-          </div>
+          <button
+            className="flex items-center gap-1 ml-2 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1 text-xs text-amber-700 hover:bg-amber-100 whitespace-nowrap"
+            onClick={() => {
+              // 目前 PDF 頁碼設為書本第 1 頁
+              // 新 pageOffset = currentPage - 1
+              const newOffset = currentPage - 1;
+              const delta = newOffset - pageOffset;
+              if (delta !== 0) onAdjustPages(delta);
+            }}
+            title={`將 PDF 第 ${currentPage} 頁設為書本第 1 頁`}
+          >
+            📌 以此頁作為第1頁
+          </button>
         )}
         <div className="ml-auto flex items-center gap-1">
           <Button variant="ghost" size="sm" className="w-8 h-8 p-0 text-lg font-bold" onClick={() => setScale(s => Math.max(0.5, parseFloat((s - 0.2).toFixed(1))))}>-</Button>
