@@ -998,6 +998,23 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
       setTimeout(() => refetch(), 5000);
     },
   });
+  const [batchResult, setBatchResult] = useState<{ processed: number; skipped: number; failed: number; results: any[] } | null>(null);
+  const [showBatchResult, setShowBatchResult] = useState(false);
+  const batchSplit = trpc.smartBookAdmin.batchSplitChapters.useMutation({
+    onSuccess: (result) => {
+      utils.smartBookAdmin.getById.invalidate({ id: bookId });
+      setBatchResult(result);
+      setShowBatchResult(true);
+      if (result.processed > 0) {
+        toast.success(`批次拆分完成！成功 ${result.processed} 個章節${
+          result.failed > 0 ? `，${result.failed} 個失敗` : ""
+        }`);
+      } else {
+        toast.info("所有章節已拆分完成，無需重複處理");
+      }
+    },
+    onError: (err) => toast.error("批次拆分失敗：" + err.message),
+  });
   const adjustChapterPages = trpc.smartBookAdmin.adjustChapterPages.useMutation({
     onSuccess: (result) => {
       toast.success(`章節頁碼已調整（${result.affected} 個章節）`);
@@ -1050,6 +1067,20 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
         <Button
           variant="outline"
           size="sm"
+          className="text-purple-600 border-purple-200 hover:bg-purple-50 hover:text-purple-700"
+          onClick={() => batchSplit.mutate({ bookId })}
+          disabled={batchSplit.isPending}
+          title="自動對所有超過 8 頁的章節進行 AI 拆分"
+        >
+          {batchSplit.isPending ? (
+            <><Loader2 className="w-4 h-4 mr-1 animate-spin" />拆分中...</>
+          ) : (
+            <><Sparkles className="w-4 h-4 mr-1" />一鍵拆分長章節</>
+          )}
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
           onClick={() => reprocess.mutate({ id: bookId })}
           disabled={reprocess.isPending || book.processingStatus === "processing"}
         >
@@ -1057,6 +1088,54 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
           重新處理
         </Button>
       </div>
+      {/* 批次拆分結果 Dialog */}
+      {showBatchResult && batchResult && (
+        <Dialog open onOpenChange={() => setShowBatchResult(false)}>
+          <DialogContent className="max-w-md">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <Sparkles className="w-5 h-5 text-purple-600" />
+                批次拆分完成
+              </DialogTitle>
+            </DialogHeader>
+            <div className="space-y-4 mt-2">
+              <div className="grid grid-cols-3 gap-3">
+                <div className="bg-green-50 rounded-lg p-3 text-center">
+                  <p className="text-2xl font-bold text-green-600">{batchResult.processed}</p>
+                  <p className="text-xs text-green-700 mt-1">成功拆分</p>
+                </div>
+                <div className="bg-gray-50 rounded-lg p-3 text-center">
+                  <p className="text-2xl font-bold text-gray-500">{batchResult.skipped}</p>
+                  <p className="text-xs text-gray-600 mt-1">跳過（已拆分）</p>
+                </div>
+                <div className="bg-red-50 rounded-lg p-3 text-center">
+                  <p className="text-2xl font-bold text-red-500">{batchResult.failed}</p>
+                  <p className="text-xs text-red-600 mt-1">失敗</p>
+                </div>
+              </div>
+              {batchResult.results.length > 0 && (
+                <div className="max-h-60 overflow-y-auto space-y-1">
+                  {batchResult.results.map((r: any) => (
+                    <div key={r.chapterId} className={`flex items-center justify-between text-sm px-3 py-2 rounded-lg ${
+                      r.status === "done" ? "bg-green-50" : "bg-red-50"
+                    }`}>
+                      <span className="truncate flex-1 mr-2">{r.title}</span>
+                      {r.status === "done" ? (
+                        <span className="text-green-600 text-xs shrink-0">✓ {r.count} 個子主題</span>
+                      ) : (
+                        <span className="text-red-500 text-xs shrink-0">✗ {r.error}</span>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+            <DialogFooter>
+              <Button onClick={() => setShowBatchResult(false)}>確認</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
 
       {/* 分割畫面 */}
       <div className="flex flex-1 overflow-hidden">

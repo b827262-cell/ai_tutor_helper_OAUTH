@@ -12,7 +12,7 @@ import {
   type SmartBook,
   type SmartBookChapter,
 } from "../../drizzle/schema";
-import { eq, and, desc, asc, sql, inArray, count } from "drizzle-orm";
+import { eq, and, desc, asc, sql, inArray, count, isNull } from "drizzle-orm";
 import { storagePut } from "../storage";
 import { invokeLLM } from "../_core/llm-providers";
 import { exec } from "child_process";
@@ -771,6 +771,99 @@ ${chapterText || "（無法取得文字內容，請根據章節標題和頁數�
     await db2.delete(smartBookChapters).where(eq(smartBookChapters.parentChapterId, input.chapterId));
     await db2.update(smartBookChapters).set({ splitStatus: "none" }).where(eq(smartBookChapters.id, input.chapterId));
     return { success: true };
+  }),
+
+  /** 批次 AI 自動拆分書本所有長章節 */
+  batchSplitChapters: adminProcedure.input(z.object({
+    bookId: z.number(),
+    minPages: z.number().default(8),
+  })).mutation(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+    const [book] = await db2.select().from(smartBooks).where(eq(smartBooks.id, input.bookId));
+    if (!book) throw new TRPCError({ code: "NOT_FOUND", message: "書本不存在" });
+    // 取得所有主章節（無 parentChapterId）
+    const allChapters = await db2
+      .select()
+      .from(smartBookChapters)
+      .where(and(
+        eq(smartBookChapters.bookId, input.bookId),
+        isNull(smartBookChapters.parentChapterId),
+      ))
+      .orderBy(asc(smartBookChapters.sortOrder));
+    // 篩選需要拆分的章節
+    const toSplit = allChapters.filter(ch => {
+      const pages = (ch.endPage || ch.startPage) - ch.startPage + 1;
+      return pages >= input.minPages && ch.splitStatus !== "done";
+    });
+    if (toSplit.length === 0) {
+      return { success: true, processed: 0, skipped: allChapters.length, failed: 0, results: [] };
+    }
+    let processed = 0;
+    let failed = 0;
+    const results: Array<{ chapterId: number; title: string; status: "done" | "failed"; count?: number; error?: string }> = [];
+    for (const chapter of toSplit) {
+      try {
+        await db2.update(smartBookChapters).set({ splitStatus: "splitting" }).where(eq(smartBookChapters.id, chapter.id));
+        let chapterText = "";
+        if (book.extractedText && book.pageIndex) {
+          const pageIndex = book.pageIndex as Array<{ page: number; startChar: number; endChar: number }>;
+          const startEntry = pageIndex.find(p => p.page === chapter.startPage);
+          const endEntry = pageIndex.find(p => p.page === chapter.endPage);
+          if (startEntry && endEntry) {
+            chapterText = book.extractedText.slice(startEntry.startChar, endEntry.endChar).slice(0, 8000);
+          }
+        }
+        const totalPgs = (chapter.endPage || chapter.startPage) - chapter.startPage + 1;
+        const suggestedCount = Math.max(2, Math.min(8, Math.ceil(totalPgs / 6)));
+        const response = await invokeLLM({
+          messages: [
+            { role: "system", content: `你是一位專業的教材編輯，負責將書本章節拆分為適合學習的子主題。每個子主題應該：1.主題明確、範圍清晰 2.頁數適中（5-8頁為佳） 3.標題簡潔（10字以內） 4.按照書本原始順序排列。請以JSON陣列格式回傳，不要有任何其他文字。` },
+            { role: "user", content: `書名：《${book.title}》\n章節：${chapter.title}（第${chapter.startPage}-${chapter.endPage}頁，共${totalPgs}頁）\n建議拆分為${suggestedCount}個子主題。\n章節內容：\n${chapterText || "（無文字內容，請根據章節標題合理拆分）"}\n請回傳JSON陣列：[{"title":"子主題標題","startPage":起始頁,"endPage":結束頁,"summary":"一句話說明"},...]注意：startPage>=${chapter.startPage}，endPage<=${chapter.endPage}，頁碼連續不重疊，第一個 startPage=${chapter.startPage}，最後一個 endPage=${chapter.endPage}` },
+          ],
+        });
+        const content = response?.choices?.[0]?.message?.content || "";
+        let parsed: any = null;
+        try { parsed = JSON.parse(content); } catch {
+          const m = content.match(/\[\s*\{[\s\S]*\}\s*\]/m);
+          if (m) { try { parsed = JSON.parse(m[0]); } catch { parsed = null; } }
+        }
+        let subTopics: Array<{ title: string; startPage: number; endPage: number; summary: string }> = [];
+        if (Array.isArray(parsed)) subTopics = parsed;
+        else if (parsed?.subtopics) subTopics = parsed.subtopics;
+        else if (parsed?.topics) subTopics = parsed.topics;
+        if (!subTopics || subTopics.length < 2) throw new Error("AI 無法有效拆分");
+        await db2.delete(smartBookChapters).where(eq(smartBookChapters.parentChapterId, chapter.id));
+        const existing2 = await db2
+          .select({ sortOrder: smartBookChapters.sortOrder })
+          .from(smartBookChapters)
+          .where(eq(smartBookChapters.bookId, input.bookId))
+          .orderBy(desc(smartBookChapters.sortOrder))
+          .limit(1);
+        let nextSortOrder = (existing2[0]?.sortOrder ?? -1) + 1;
+        for (const st of subTopics) {
+          await db2.insert(smartBookChapters).values({
+            bookId: input.bookId,
+            chapterNumber: chapter.chapterNumber,
+            title: st.title,
+            startPage: Math.max(chapter.startPage, Number(st.startPage) || chapter.startPage),
+            endPage: Math.min(chapter.endPage, Number(st.endPage) || chapter.endPage),
+            summary: st.summary || null,
+            sortOrder: nextSortOrder++,
+            parentChapterId: chapter.id,
+            splitStatus: "none",
+          });
+        }
+        await db2.update(smartBookChapters).set({ splitStatus: "done" }).where(eq(smartBookChapters.id, chapter.id));
+        processed++;
+        results.push({ chapterId: chapter.id, title: chapter.title, status: "done", count: subTopics.length });
+      } catch (err: any) {
+        await db2.update(smartBookChapters).set({ splitStatus: "none" }).where(eq(smartBookChapters.id, chapter.id));
+        failed++;
+        results.push({ chapterId: chapter.id, title: chapter.title, status: "failed", error: err?.message || "未知錯誤" });
+      }
+    }
+    return { success: true, processed, skipped: allChapters.length - toSplit.length, failed, results };
   }),
 
   /** 取得書本的某頁文字（用於管理員預覽） */
