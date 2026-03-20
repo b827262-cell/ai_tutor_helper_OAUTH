@@ -24,6 +24,8 @@ import {
   BarChart3,
   FileText,
   X,
+  Highlighter,
+  GripVertical,
 } from "lucide-react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Streamdown } from "streamdown";
@@ -627,8 +629,20 @@ function ChapterLearning({
   }>>([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
-  const [previewPage, setPreviewPage] = useState<number | null>(null);
+  const [selectedText, setSelectedText] = useState("");
+  const [showAskBtn, setShowAskBtn] = useState(false);
+  const [askBtnPos, setAskBtnPos] = useState({ x: 0, y: 0 });
+  const [pdfSplitRatio, setPdfSplitRatio] = useState(55); // 左側 PDF 佔比 %
+  const [isDragging, setIsDragging] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const splitContainerRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  // PDF 起始頁（章節 startPage 對應 PDF 頁碼 = startPage + 1，因為封面佔第 1 頁）
+  const pdfStartPage = (chapter.startPage ?? 1) + 1;
+  const pdfUrl = book.pdfUrl
+    ? `${book.pdfUrl}#toolbar=0&navpanes=0&scrollbar=0&page=${pdfStartPage}`
+    : null;
 
   const sendMessage = trpc.smartBookStudent.sendMessage.useMutation({
     onSuccess: (data) => {
@@ -653,7 +667,7 @@ function ChapterLearning({
     },
   });
 
-  // 初始化：AI 主動開場
+  // 初始化：AI 主動開場講課
   useEffect(() => {
     if (messages.length === 0) {
       setLoading(true);
@@ -671,11 +685,54 @@ function ChapterLearning({
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
+  // 拖曳分割線
+  const handleDragStart = (e: React.MouseEvent) => {
+    e.preventDefault();
+    setIsDragging(true);
+  };
+
+  useEffect(() => {
+    if (!isDragging) return;
+    const onMove = (e: MouseEvent) => {
+      if (!splitContainerRef.current) return;
+      const rect = splitContainerRef.current.getBoundingClientRect();
+      const ratio = Math.min(Math.max(((e.clientX - rect.left) / rect.width) * 100, 25), 75);
+      setPdfSplitRatio(ratio);
+    };
+    const onUp = () => setIsDragging(false);
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+    return () => {
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+    };
+  }, [isDragging]);
+
+  // 偵測 PDF iframe 內的文字選取（透過 message 事件）
+  useEffect(() => {
+    const handleSelection = () => {
+      const sel = window.getSelection();
+      const text = sel?.toString().trim() ?? "";
+      if (text.length > 5) {
+        const range = sel!.getRangeAt(0);
+        const rect = range.getBoundingClientRect();
+        setSelectedText(text);
+        setAskBtnPos({ x: rect.left + rect.width / 2, y: rect.top - 10 });
+        setShowAskBtn(true);
+      } else {
+        setShowAskBtn(false);
+      }
+    };
+    document.addEventListener("mouseup", handleSelection);
+    return () => document.removeEventListener("mouseup", handleSelection);
+  }, []);
+
   const handleSend = (msg?: string) => {
     const text = msg || input.trim();
     if (!text || loading) return;
     setInput("");
     setLoading(true);
+    setShowAskBtn(false);
 
     const userMsg = { role: "user" as const, content: text };
     setMessages(prev => [
@@ -692,118 +749,168 @@ function ChapterLearning({
     });
   };
 
+  const handleAskSelected = () => {
+    const question = `請解釋這段內容：「${selectedText}」`;
+    setInput(question);
+    setShowAskBtn(false);
+    inputRef.current?.focus();
+  };
+
   // 快速回覆按鈕
   const quickReplies = [
-    "我不太懂，請再解釋一次",
-    "請舉個例子",
-    "這個概念有哪些重點？",
-    "繼續下一個主題",
+    { label: "✅ 懂了，繼續", msg: "我懂了，請繼續講下一個主題" },
+    { label: "❓ 再解釋一次", msg: "我不太懂，請再解釋一次，用更簡單的方式" },
+    { label: "💡 舉個例子", msg: "請舉一個具體的例子說明" },
+    { label: "📝 出題考我", msg: "請出一道題目考考我，測試我的理解" },
+    { label: "📋 章節摘要", msg: "請給我這個章節的重點摘要" },
   ];
 
   return (
-    <div className="flex flex-col h-screen bg-gray-50">
+    <div className="flex flex-col h-screen bg-gray-50" style={{ userSelect: isDragging ? "none" : "auto" }}>
       {/* 頂部標題 */}
-      <div className="bg-white border-b px-4 py-3 flex items-center gap-3">
+      <div className="bg-white border-b px-4 py-2.5 flex items-center gap-3 shrink-0">
         <Button variant="ghost" size="sm" onClick={onBack}>
           <ChevronLeft className="w-4 h-4 mr-1" />
           返回
         </Button>
         <div className="flex-1 min-w-0">
-          <p className="text-xs text-gray-500 truncate">{book.title}</p>
-          <h2 className="font-semibold text-sm truncate">{chapter.title}</h2>
+          <p className="text-xs text-gray-400 truncate">{book.title}</p>
+          <h2 className="font-semibold text-sm truncate text-gray-800">{chapter.title}</h2>
         </div>
-
+        <div className="text-xs text-gray-400 shrink-0">選取講義文字可向 AI 提問</div>
       </div>
 
-      {/* 對話區 */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-4">
-        {messages.map((msg, idx) => (
-          <div
-            key={idx}
-            className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}
-          >
-            {msg.role === "assistant" && (
-              <div className="w-8 h-8 rounded-full bg-blue-600 flex items-center justify-center shrink-0 mr-2 mt-1">
-                <BookOpen className="w-4 h-4 text-white" />
+      {/* 分割主體 */}
+      <div ref={splitContainerRef} className="flex flex-1 overflow-hidden">
+        {/* 左側 PDF */}
+        <div
+          className="flex flex-col overflow-hidden border-r bg-gray-100"
+          style={{ width: `${pdfSplitRatio}%` }}
+          onContextMenu={e => e.preventDefault()}
+        >
+          {pdfUrl ? (
+            <iframe
+              src={pdfUrl}
+              className="w-full h-full border-0"
+              title="講義"
+              sandbox="allow-scripts allow-same-origin"
+            />
+          ) : (
+            <div className="flex items-center justify-center h-full text-gray-400 text-sm">
+              <div className="text-center">
+                <FileText className="w-12 h-12 mx-auto mb-2 opacity-30" />
+                <p>PDF 載入中...</p>
               </div>
-            )}
-            <div
-              className={`max-w-[80%] rounded-2xl px-4 py-3 text-sm ${
-                msg.role === "user"
-                  ? "bg-blue-600 text-white rounded-br-sm"
-                  : "bg-white border shadow-sm rounded-bl-sm text-gray-800"
-              }`}
-            >
-              {msg.isStreaming ? (
-                <div className="flex items-center gap-2 text-gray-400">
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>思考中...</span>
-                </div>
-              ) : msg.role === "assistant" ? (
-                <div className="prose prose-sm max-w-none">
-                  {/* 解析頁碼引用，轉換為可點擊連結 */}
-                  <div className="text-sm leading-relaxed">
-                    {parsePageReferences(msg.content, (page) => setPreviewPage(page))}
+            </div>
+          )}
+        </div>
+
+        {/* 分割線（可拖曳） */}
+        <div
+          className="w-1.5 bg-gray-200 hover:bg-blue-400 cursor-col-resize flex items-center justify-center shrink-0 group"
+          onMouseDown={handleDragStart}
+        >
+          <GripVertical className="w-3 h-3 text-gray-400 group-hover:text-blue-500" />
+        </div>
+
+        {/* 右側 AI 家教 */}
+        <div className="flex flex-col flex-1 overflow-hidden bg-white">
+          {/* 對話區 */}
+          <div className="flex-1 overflow-y-auto p-4 space-y-4">
+            {messages.map((msg, idx) => (
+              <div
+                key={idx}
+                className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}
+              >
+                {msg.role === "assistant" && (
+                  <div className="w-7 h-7 rounded-full bg-blue-600 flex items-center justify-center shrink-0 mr-2 mt-1">
+                    <BookOpen className="w-3.5 h-3.5 text-white" />
                   </div>
+                )}
+                <div
+                  className={`max-w-[88%] rounded-2xl px-3.5 py-2.5 text-sm ${
+                    msg.role === "user"
+                      ? "bg-blue-600 text-white rounded-br-sm"
+                      : "bg-gray-50 border shadow-sm rounded-bl-sm text-gray-800"
+                  }`}
+                >
+                  {msg.isStreaming ? (
+                    <div className="flex items-center gap-2 text-gray-400">
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      <span className="text-xs">AI 家教思考中...</span>
+                    </div>
+                  ) : msg.role === "assistant" ? (
+                    <div className="prose prose-sm max-w-none text-sm leading-relaxed">
+                      {parsePageReferences(msg.content, () => {})}
+                    </div>
+                  ) : (
+                    msg.content
+                  )}
                 </div>
-              ) : (
-                msg.content
-              )}
+              </div>
+            ))}
+            <div ref={messagesEndRef} />
+          </div>
+
+          {/* 快速回覆按鈕 */}
+          {!loading && messages.length > 0 && (
+            <div className="px-3 pb-2 flex gap-1.5 overflow-x-auto shrink-0">
+              {quickReplies.map(r => (
+                <button
+                  key={r.label}
+                  className="shrink-0 text-xs bg-blue-50 border border-blue-200 rounded-full px-3 py-1.5 text-blue-700 hover:bg-blue-100 transition-colors whitespace-nowrap"
+                  onClick={() => handleSend(r.msg)}
+                >
+                  {r.label}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* 輸入框 */}
+          <div className="bg-white border-t p-3 shrink-0">
+            <div className="flex gap-2 items-end">
+              <input
+                ref={inputRef}
+                value={input}
+                onChange={e => setInput(e.target.value)}
+                placeholder="輸入問題，或選取左側講義文字提問..."
+                className="flex-1 text-sm border rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-300"
+                disabled={loading}
+                onKeyDown={e => {
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    handleSend();
+                  }
+                }}
+              />
+              <Button
+                size="icon"
+                onClick={() => handleSend()}
+                disabled={!input.trim() || loading}
+                className="shrink-0 h-9 w-9"
+              >
+                {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+              </Button>
             </div>
           </div>
-        ))}
-        <div ref={messagesEndRef} />
+        </div>
       </div>
 
-      {/* 快速回覆 */}
-      {!loading && messages.length > 0 && (
-        <div className="px-4 pb-2 flex gap-2 overflow-x-auto">
-          {quickReplies.map(reply => (
-            <button
-              key={reply}
-              className="shrink-0 text-xs bg-white border rounded-full px-3 py-1.5 text-gray-600 hover:bg-blue-50 hover:border-blue-300 hover:text-blue-600 transition-colors"
-              onClick={() => handleSend(reply)}
-            >
-              {reply}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {/* 輸入框 */}
-      <div className="bg-white border-t p-3">
-        <div className="flex gap-2 items-end">
-          <Input
-            value={input}
-            onChange={e => setInput(e.target.value)}
-            placeholder="輸入問題，或點擊上方快速回覆..."
-            className="text-sm"
-            disabled={loading}
-            onKeyDown={e => {
-              if (e.key === "Enter" && !e.shiftKey) {
-                e.preventDefault();
-                handleSend();
-              }
-            }}
-          />
-          <Button
-            size="icon"
-            onClick={() => handleSend()}
-            disabled={!input.trim() || loading}
-            className="shrink-0"
+      {/* 選取文字後的浮動「詢問 AI」按鈕 */}
+      {showAskBtn && (
+        <div
+          className="fixed z-50 transform -translate-x-1/2 -translate-y-full"
+          style={{ left: askBtnPos.x, top: askBtnPos.y }}
+        >
+          <button
+            className="flex items-center gap-1.5 bg-blue-600 text-white text-xs px-3 py-1.5 rounded-full shadow-lg hover:bg-blue-700"
+            onClick={handleAskSelected}
           >
-            {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-          </Button>
+            <Highlighter className="w-3 h-3" />
+            詢問 AI
+          </button>
         </div>
-      </div>
-
-      {/* 頁碼預覽 Modal */}
-      {previewPage !== null && (
-        <PagePreviewModal
-          bookId={book.id}
-          page={previewPage}
-          onClose={() => setPreviewPage(null)}
-        />
       )}
     </div>
   );
