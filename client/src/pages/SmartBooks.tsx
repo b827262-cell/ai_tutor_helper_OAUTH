@@ -911,11 +911,14 @@ function ChapterLearning({
                       const stQAList = (isQAOpen && qaData) ? qaData : [];
                       return (
                         <div key={st.id}>
-                          <button
-                            className={`w-full text-left pl-10 pr-4 py-2 flex items-start gap-2 hover:bg-blue-50 transition-colors ${
+                          <div
+                            role="button"
+                            tabIndex={0}
+                            className={`w-full text-left pl-10 pr-4 py-2 flex items-start gap-2 hover:bg-blue-50 transition-colors cursor-pointer ${
                               isCurrent ? "bg-blue-50 border-r-2 border-blue-400" : ""
                             }`}
                             onClick={() => handleSelectChapter(st)}
+                            onKeyDown={e => e.key === 'Enter' && handleSelectChapter(st)}
                           >
                             <div className="flex-1 min-w-0">
                               <p className={`text-xs leading-snug ${
@@ -949,7 +952,7 @@ function ChapterLearning({
                                 Q&A
                               </button>
                             </div>
-                          </button>
+                          </div>
                           {/* Q&A 手風琴列表 */}
                           {isQAOpen && (
                             <div className="bg-amber-50 border-t border-amber-100">
