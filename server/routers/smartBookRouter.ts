@@ -149,6 +149,7 @@ async function detectChapters(
   });
 
   try {
+    if (!response || !response.choices || response.choices.length === 0) return [];
     const content = response.choices[0]?.message?.content || "{}";
     const parsed = JSON.parse(content);
     return parsed.chapters || [];
@@ -1032,6 +1033,9 @@ ${input.isInitial ? `
     }
 
     const response = await invokeLLM({ messages });
+    if (!response || !response.choices || response.choices.length === 0) {
+      throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "AI 服務暫時無法回應，請稍後再試" });
+    }
     const aiContent = response.choices[0]?.message?.content || "抱歉，我無法回答這個問題。";
 
     // 儲存 AI 回覆
