@@ -63,11 +63,13 @@ function PdfViewer({
   currentPage,
   onPageChange,
   totalPages,
+  pageOffset = 0,
 }: {
   pdfUrl: string;
   currentPage: number;
   onPageChange: (page: number) => void;
   totalPages: number;
+  pageOffset?: number;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -151,44 +153,58 @@ function PdfViewer({
     return () => { cancelled = true; };
   }, [pdfDoc, currentPage, scale]);
 
+  // 驗證頁碼轉換：展示頁碼 = PDF 頁碼 - pageOffset
+  const displayPage = currentPage - pageOffset;
+  const displayTotal = totalPages - pageOffset;
+  // 輸入展示頁碼時轉回 PDF 頁碼
+  const goToDisplay = (displayP: number) => {
+    const pdfPage = displayP + pageOffset;
+    goTo(pdfPage);
+  };
+
   return (
     <div className="flex flex-col h-full bg-gray-100">
       {/* 工具列 */}
       <div className="flex items-center gap-2 p-2 bg-white border-b text-sm">
-        <Button variant="ghost" size="icon" onClick={() => goTo(currentPage - 1)} disabled={currentPage <= 1}>
+        <Button variant="ghost" size="icon" onClick={() => goTo(currentPage - 1)} disabled={currentPage <= 1 + pageOffset}>
           <ChevronLeft className="w-4 h-4" />
         </Button>
         <div className="flex items-center gap-1">
           <Input
             type="number"
-            value={currentPage}
-            onChange={e => goTo(parseInt(e.target.value) || 1)}
+            value={displayPage > 0 ? displayPage : ""}
+            onChange={e => goToDisplay(parseInt(e.target.value) || 1)}
             className="w-16 h-7 text-center text-sm"
             min={1}
-            max={totalPages}
+            max={displayTotal}
           />
-          <span className="text-gray-500">/ {totalPages}</span>
+          <span className="text-gray-500">/ {displayTotal > 0 ? displayTotal : totalPages}</span>
         </div>
         <Button variant="ghost" size="icon" onClick={() => goTo(currentPage + 1)} disabled={currentPage >= totalPages}>
           <ChevronRight className="w-4 h-4" />
         </Button>
+        {pageOffset > 0 && (
+          <span className="text-xs text-gray-400 ml-1">(PDF 第{currentPage}頁)</span>
+        )}
         <div className="ml-auto flex items-center gap-1">
-          <Button variant="ghost" size="sm" onClick={() => setScale(s => Math.max(0.5, s - 0.2))}>-</Button>
-          <span className="text-xs text-gray-500">{Math.round(scale * 100)}%</span>
-          <Button variant="ghost" size="sm" onClick={() => setScale(s => Math.min(3, s + 0.2))}>+</Button>
+          <Button variant="ghost" size="sm" className="w-8 h-8 p-0 text-lg font-bold" onClick={() => setScale(s => Math.max(0.5, parseFloat((s - 0.2).toFixed(1))))}>-</Button>
+          <span className="text-xs text-gray-500 min-w-[40px] text-center">{Math.round(scale * 100)}%</span>
+          <Button variant="ghost" size="sm" className="w-8 h-8 p-0 text-lg font-bold" onClick={() => setScale(s => Math.min(3, parseFloat((s + 0.2).toFixed(1))))}>+</Button>
         </div>
       </div>
 
-      {/* PDF 畫布 */}
-      <div className="flex-1 overflow-auto flex justify-center p-4">
-        {loading ? (
-          <div className="flex items-center gap-2 text-gray-500 mt-20">
-            <Loader2 className="w-5 h-5 animate-spin" />
-            <span>載入 PDF 中...</span>
-          </div>
-        ) : (
-          <canvas ref={canvasRef} className="shadow-lg" />
-        )}
+      {/* PDF 畫布 - overflow-auto 確保縮放後可滾動 */}
+      <div className="flex-1 overflow-auto">
+        <div className="flex justify-center p-4 min-h-full">
+          {loading ? (
+            <div className="flex items-center gap-2 text-gray-500 mt-20">
+              <Loader2 className="w-5 h-5 animate-spin" />
+              <span>載入 PDF 中...</span>
+            </div>
+          ) : (
+            <canvas ref={canvasRef} className="shadow-lg" style={{ display: 'block' }} />
+          )}
+        </div>
       </div>
     </div>
   );
@@ -495,6 +511,10 @@ function BookSettingsDialog({
   const [verificationMode, setVerificationMode] = useState(book?.verificationMode || "ai_quiz");
   const [purchaseUrl, setPurchaseUrl] = useState(book?.purchaseUrl || "");
   const [verificationValidDays, setVerificationValidDays] = useState(book?.verificationValidDays || 30);
+  const [pageOffset, setPageOffset] = useState(book?.pageOffset || 0);
+  const [coverFile, setCoverFile] = useState<File | null>(null);
+  const [coverPreview, setCoverPreview] = useState<string | null>(book?.coverImageUrl || null);
+  const [uploadingCover, setUploadingCover] = useState(false);
 
   useEffect(() => {
     if (book) {
@@ -503,18 +523,45 @@ function BookSettingsDialog({
       setVerificationMode(book.verificationMode || "ai_quiz");
       setPurchaseUrl(book.purchaseUrl || "");
       setVerificationValidDays(book.verificationValidDays || 30);
+      setPageOffset(book.pageOffset || 0);
+      setCoverPreview(book.coverImageUrl || null);
+      setCoverFile(null);
     }
   }, [book]);
 
-  const handleSave = () => {
-    updateBook.mutate({
-      id: book.id,
-      isPublic,
-      requireVerification,
-      verificationMode: verificationMode as any,
-      purchaseUrl,
-      verificationValidDays,
-    });
+  const handleCoverChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setCoverFile(file);
+    const reader = new FileReader();
+    reader.onload = (ev) => setCoverPreview(ev.target?.result as string);
+    reader.readAsDataURL(file);
+  };
+
+  const handleSave = async () => {
+    setUploadingCover(true);
+    try {
+      let coverBase64: string | undefined;
+      let coverFileName: string | undefined;
+      if (coverFile) {
+        const buffer = await coverFile.arrayBuffer();
+        coverBase64 = btoa(new Uint8Array(buffer).reduce((d, b) => d + String.fromCharCode(b), ""));
+        coverFileName = coverFile.name;
+      }
+      updateBook.mutate({
+        id: book.id,
+        isPublic,
+        requireVerification,
+        verificationMode: verificationMode as any,
+        purchaseUrl,
+        verificationValidDays,
+        pageOffset,
+        coverBase64,
+        coverFileName,
+      });
+    } finally {
+      setUploadingCover(false);
+    }
   };
 
   return (
@@ -540,6 +587,69 @@ function BookSettingsDialog({
               <p className="text-xs text-gray-500">學生需通過驗證才能進入章節學習</p>
             </div>
             <Switch checked={requireVerification} onCheckedChange={setRequireVerification} />
+          </div>
+
+          {/* 封面圖片 */}
+          <div>
+            <Label className="text-sm font-medium">封面圖片</Label>
+            <div className="mt-2 flex items-start gap-3">
+              {/* 預覽 */}
+              <div className="w-20 h-28 bg-gray-100 rounded-lg overflow-hidden flex items-center justify-center border border-gray-200 flex-shrink-0">
+                {coverPreview ? (
+                  <img src={coverPreview} alt="封面預覽" className="w-full h-full object-cover" />
+                ) : (
+                  <BookOpen className="w-8 h-8 text-gray-300" />
+                )}
+              </div>
+              <div className="flex flex-col gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="text-xs"
+                  onClick={() => document.getElementById(`settings-cover-${book?.id}`)?.click()}
+                >
+                  <Upload className="w-3 h-3 mr-1" />
+                  {coverFile ? "更換圖片" : "上傳封面"}
+                </Button>
+                {coverPreview && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="text-xs text-red-500"
+                    onClick={() => { setCoverFile(null); setCoverPreview(null); }}
+                  >
+                    移除封面
+                  </Button>
+                )}
+                {coverFile && (
+                  <p className="text-xs text-gray-500 truncate max-w-[140px]">{coverFile.name}</p>
+                )}
+                <input
+                  id={`settings-cover-${book?.id}`}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={handleCoverChange}
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* 頁碼偏移 */}
+          <div>
+            <Label className="text-sm font-medium">頁碼偏移</Label>
+            <div className="flex items-center gap-2 mt-1">
+              <Input
+                type="number"
+                value={pageOffset}
+                onChange={e => setPageOffset(parseInt(e.target.value) || 0)}
+                className="w-24 text-sm"
+                min={0}
+                max={20}
+              />
+              <span className="text-xs text-gray-500">頁（封面/目錄不計頁碼時設為 1 或 2）</span>
+            </div>
+            <p className="text-xs text-gray-400 mt-1">例：封面佔 1 頁，書本第 1 頁實際是 PDF 第 2 頁，設為 1</p>
           </div>
 
           {requireVerification && (
@@ -609,8 +719,8 @@ function BookSettingsDialog({
         </div>
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>取消</Button>
-          <Button onClick={handleSave} disabled={updateBook.isPending}>
-            {updateBook.isPending ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : null}
+          <Button onClick={handleSave} disabled={updateBook.isPending || uploadingCover}>
+            {(updateBook.isPending || uploadingCover) ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : null}
             儲存設定
           </Button>
         </DialogFooter>
@@ -834,6 +944,7 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
             currentPage={currentPage}
             onPageChange={setCurrentPage}
             totalPages={book.totalPages}
+            pageOffset={book.pageOffset || 0}
           />
         </div>
 

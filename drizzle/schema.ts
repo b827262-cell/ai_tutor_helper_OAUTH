@@ -2340,6 +2340,7 @@ export const smartBooks = mysqlTable("smart_books", {
   verificationMode: mysqlEnum("verification_mode", ['ai_quiz', 'purchase_link', 'both']).default('both').notNull(),
   purchaseUrl: varchar("purchase_url", { length: 1000 }),
   verificationValidDays: int("verification_valid_days").default(30).notNull(),
+  pageOffset: int("page_offset").default(0).notNull(),
   processingStatus: mysqlEnum("processing_status", ['pending', 'processing', 'ready', 'failed']).default('pending').notNull(),
   processingStep: varchar("processing_step", { length: 500 }),
   extractedText: longtext("extracted_text"),

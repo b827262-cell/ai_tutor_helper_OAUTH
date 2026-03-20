@@ -391,11 +391,14 @@ export const smartBookAdminRouter = router({
     verificationMode: z.enum(["ai_quiz", "purchase_link", "both"]).optional(),
     purchaseUrl: z.string().optional(),
     verificationValidDays: z.number().optional(),
+    pageOffset: z.number().optional(),
+    coverBase64: z.string().optional(),
+    coverFileName: z.string().optional(),
   })).mutation(async ({ input }) => {
     const db2 = await getDb();
     if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
 
-    const { id, ...updates } = input;
+    const { id, coverBase64, coverFileName, ...updates } = input;
     const updateData: any = {};
     if (updates.title !== undefined) updateData.title = updates.title;
     if (updates.author !== undefined) updateData.author = updates.author;
@@ -405,6 +408,18 @@ export const smartBookAdminRouter = router({
     if (updates.verificationMode !== undefined) updateData.verificationMode = updates.verificationMode;
     if (updates.purchaseUrl !== undefined) updateData.purchaseUrl = updates.purchaseUrl;
     if (updates.verificationValidDays !== undefined) updateData.verificationValidDays = updates.verificationValidDays;
+    if (updates.pageOffset !== undefined) updateData.pageOffset = updates.pageOffset;
+
+    // 如果有新封面圖片，上傳到 S3
+    if (coverBase64 && coverFileName) {
+      const { storagePut } = await import("../storage");
+      const coverBuffer = Buffer.from(coverBase64, "base64");
+      const ext = coverFileName.split(".").pop() || "jpg";
+      const mimeType = ext === "png" ? "image/png" : ext === "webp" ? "image/webp" : "image/jpeg";
+      const fileKey = `smart-books/covers/${id}-cover-${Date.now()}.${ext}`;
+      const { url } = await storagePut(fileKey, coverBuffer, mimeType);
+      updateData.coverImageUrl = url;
+    }
 
     await db2.update(smartBooks).set(updateData).where(eq(smartBooks.id, id));
     return { success: true };
