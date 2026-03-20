@@ -1,0 +1,26 @@
+{
+  "query": "\nSELECT id, title, processing_status, processing_step, page_offset, total_pages \nFROM smart_books \nORDER BY id DESC;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute \nSELECT id, title, processing_status, processing_step, page_offset, total_pages \nFROM smart_books \nORDER BY id DESC;\n",
+  "rows": [
+    {
+      "id": "90003",
+      "title": "民法典·合同通则判解研究与适用(不含封面)",
+      "processing_status": "ready",
+      "processing_step": "處理完成：540 頁，2 個章節",
+      "page_offset": "0",
+      "total_pages": "540"
+    },
+    {
+      "id": "90002",
+      "title": "民法典·合同通则判解研究与适用",
+      "processing_status": "ready",
+      "processing_step": "處理完成：541 頁，10 個章節",
+      "page_offset": "0",
+      "total_pages": "541"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttitle\tprocessing_status\tprocessing_step\tpage_offset\ttotal_pages\n90003\t民法典·合同通则判解研究与适用(不含封面)\tready\t處理完成：540 頁，2 個章節\t0\t540\n90002\t民法典·合同通则判解研究与适用\tready\t處理完成：541 頁，10 個章節\t0\t541\n",
+  "stderr": "",
+  "execution_time_ms": 1659
+}

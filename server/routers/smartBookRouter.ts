@@ -36,18 +36,15 @@ async function extractPdfTextWithPages(pdfPath: string, totalPages: number, page
   const pageIndex: Array<{ page: number; startChar: number; endChar: number; text: string }> = [];
   let fullText = "";
 
-  // pageOffset = 封面頁數（0 = 無封面，1 = 有1頁封面...）
-  // 從 PDF 第 (pageOffset+1) 頁開始，書本印刷頁碼 = PDF頁 - pageOffset
-  const PDF_COVER_PAGES = pageOffset;
-
+  // PDF 頁碼直接等於書本頁碼，不需要 pageOffset 換算
   for (let batch = 0; batch < batches; batch++) {
-    const batchPdfStart = Math.max(PDF_COVER_PAGES + 1, batch * PAGES_PER_BATCH + 1);
+    const batchPdfStart = batch * PAGES_PER_BATCH + 1;
     const batchPdfEnd = Math.min((batch + 1) * PAGES_PER_BATCH, totalPages);
     if (batchPdfStart > batchPdfEnd) continue;
 
-    // 逐頁提取，頁碼存書本印刷頁碼（PDF頁 - 封面頁數）
+    // 逐頁提取，PDF 頁碼直接當書本頁碼
     for (let pdfPage = batchPdfStart; pdfPage <= batchPdfEnd; pdfPage++) {
-      const bookPage = pdfPage - PDF_COVER_PAGES; // 書本印刷頁碼
+      const bookPage = pdfPage; // PDF 頁碼 = 書本頁碼
       try {
         const { stdout } = await execAsync(
           `pdftotext -f ${pdfPage} -l ${pdfPage} "${pdfPath}" -`,
@@ -186,12 +183,14 @@ async function detectChapters(
   if (pdfPath) {
     try {
       const rawToc = await extractPdfToc(pdfPath);
+      console.log(`[detectChapters] rawToc 書籤數: ${rawToc.length}`);
       if (rawToc.length > 0) {
         const toc = normalizeBookmarkLevels(rawToc);
 
         // 只保留「第X章」標題的頂層項目（過濾前言/附錄/總序等）
         const chapterPattern = /^(第[一二三四五六七八九十百\d]+章|Chapter\s*\d+|CHAPTER\s*\d+)/i;
         const topLevel = toc.filter(t => t.level === 1 && chapterPattern.test(t.title.trim()));
+        console.log(`[detectChapters] 正規化後 Level1 章數: ${topLevel.length}, 前3個: ${topLevel.slice(0,3).map(t=>t.title).join(' | ')}`);
 
         // 如果沒有符合「章」的項目，就取所有 Level 1（包括前言附錄）
         const items = topLevel.length > 0 ? topLevel : toc.filter(t => t.level === 1);
@@ -200,6 +199,7 @@ async function detectChapters(
           // 同時取得節（Level 2）
           const sectionPattern = /^(第[一二三四五六七八九十百\d]+[節节]|Section\s*\d+)/i;
           const sections = toc.filter(t => t.level === 2 && sectionPattern.test(t.title.trim()));
+          console.log(`[detectChapters] 書籤路徑: ${items.length} 章, ${sections.length} 節`);
 
           const result: Array<{
             chapterNumber: number;
@@ -210,10 +210,11 @@ async function detectChapters(
           }> = [];
 
           // 只回傳頂層章，節由管理員確認頁碼後再用 AI 拆分
+          // PDF 頁碼直接等於書本頁碼，不需要 pageOffset 換算
           items.forEach((item, chIdx) => {
             const nextChapter = items[chIdx + 1];
-            const bookChapterStart = Math.max(1, item.page - pageOffset);
-            const bookChapterEnd = nextChapter ? Math.max(bookChapterStart, nextChapter.page - pageOffset - 1) : totalPages;
+            const bookChapterStart = Math.max(1, item.page);
+            const bookChapterEnd = nextChapter ? Math.max(bookChapterStart, nextChapter.page - 1) : totalPages;
             result.push({
               chapterNumber: result.length + 1,
               title: item.title,
@@ -226,8 +227,8 @@ async function detectChapters(
         }
         // 書籤有資料但無頂層項目，繼續 fallback
       }
-    } catch {
-      // 書籤提取失敗，fallback 到 AI
+    } catch (err) {
+      console.error(`[detectChapters] 書籤提取失敗，fallback 到 AI:`, err);
     }
   }
 
@@ -428,31 +429,16 @@ async function processBookAsync(bookId: number, pdfPath: string) {
       processingStep: "正在取得頁數...",
     }).where(eq(smartBooks.id, bookId));
 
-    // 取得書本的 pageOffset（封面頁數）
-    const [bookInfo] = await db2.select({ pageOffset: smartBooks.pageOffset }).from(smartBooks).where(eq(smartBooks.id, bookId));
-    let pageOffset = bookInfo?.pageOffset ?? 0;
-
-    // 只在 pageOffset 為 0（未手動設定）時，才自動偵測 PDF 印刷頁碼
-    // 避免覆蓋管理員手動設定的值
-    if (pageOffset === 0) {
-      await db2.update(smartBooks).set({ processingStep: "正在偵測印刷頁碼..." }).where(eq(smartBooks.id, bookId));
-      const detectedOffset = await autoDetectPageOffset(pdfPath);
-      if (detectedOffset > 0) {
-        pageOffset = detectedOffset;
-        await db2.update(smartBooks).set({ pageOffset }).where(eq(smartBooks.id, bookId));
-      }
-    }
-
     const totalPages = await getPdfPageCount(pdfPath);
     if (totalPages === 0) throw new Error("無法取得 PDF 頁數");
 
     await db2.update(smartBooks).set({
       totalPages,
-      processingStep: `共 ${totalPages} 頁，正在提取文字（pageOffset=${pageOffset}）...`,
+      processingStep: `共 ${totalPages} 頁，正在提取文字...`,
     }).where(eq(smartBooks.id, bookId));
 
-    // 提取文字（傳入 pageOffset 以正確計算書本印刷頁碼）
-    const { fullText, pageIndex } = await extractPdfTextWithPages(pdfPath, totalPages, pageOffset);
+    // PDF 頁碼直接等於書本頁碼，不需要 pageOffset
+    const { fullText, pageIndex } = await extractPdfTextWithPages(pdfPath, totalPages);
 
     await db2.update(smartBooks).set({
       extractedText: fullText,
@@ -461,7 +447,7 @@ async function processBookAsync(bookId: number, pdfPath: string) {
     }).where(eq(smartBooks.id, bookId));
 
     // 偵測章節（優先使用 PDF 書籤，fallback 到 AI）
-    const chapters = await detectChapters(fullText, totalPages, pageIndex, pdfPath, pageOffset);
+    const chapters = await detectChapters(fullText, totalPages, pageIndex, pdfPath, 0);
 
     if (chapters.length > 0) {
       // 兩輪插入：第一輪只插入頂層章節（無 parentIndex），取得真實 DB ID
@@ -1135,12 +1121,9 @@ ${chapterText || "（無法取得文字內容，請根據章節標題和頁數�
 
     if (!chapterText) return { generated: false, message: "無章節內容" };
 
-    const pageOffset = book.pageOffset || 0;
-    const toBookPage = (pdfPage: number) => Math.max(1, pdfPage - pageOffset);
+    const prompt = `你是《${book.title}》的 AI 家教老師。請根據以下章節內容，生成 5 個學生最常問的問題與清橚詳細的答案。
 
-    const prompt = `你是《${book.title}》的 AI 家教老師。請根據以下章節內容，生成 5 個學生最常問的問題與清楚詳細的答案。
-
-章節：${chapter.title}（第 ${toBookPage(chapter.startPage)}-${toBookPage(chapter.endPage)} 頁）
+章節：${chapter.title}（第 ${chapter.startPage}-${chapter.endPage} 頁）
 
 【章節內容】
 ${chapterText}
@@ -1412,14 +1395,11 @@ export const smartBookStudentRouter = router({
       pageReferenced: page,
     });
 
-    const pageOffset = book.pageOffset || 0;
-    const bookPage = Math.max(1, page - pageOffset); // 書本印刷頁碼 = PDF頁碼 - pageOffset
-
     return {
       verificationId: (result as any).insertId,
       question,
       page,
-      bookPage, // 給前端顯示用的書本實際頁碼
+      bookPage: page, // PDF 頁碼就是書本頁碼
       options: options || [],
       optionLabels: optionLabels || ["A", "B", "C", "D"],
       purchaseUrl: book.purchaseUrl,
@@ -1593,12 +1573,9 @@ export const smartBookStudentRouter = router({
     }
 
     // 建立 AI 提示
-    const pageOffset = book.pageOffset || 0;
-    // 書本印刷頁碼 = PDF頁碼 - pageOffset
-    const toBookPage = (pdfPage: number) => Math.max(1, pdfPage - pageOffset);
     const systemPrompt = `你是《${book.title}》的 AI 家教老師，正在為學生進行一對一輔導。
 
-${chapter ? `目前學習章節：${chapter.title}（書本第 ${toBookPage(chapter.startPage)}-${toBookPage(chapter.endPage)} 頁）` : ""}
+${chapter ? `目前學習章節：${chapter.title}（第 ${chapter.startPage}-${chapter.endPage} 頁）` : ""}
 
 ${hasOlderHistory ? `【注意】這位學生之前已學習過本章節，以下對話是最近的互動記錄（更早的歷史已存檔）。請根據目前的對話脈絡繼續教學，不要重複已教過的內容。` : ""}
 

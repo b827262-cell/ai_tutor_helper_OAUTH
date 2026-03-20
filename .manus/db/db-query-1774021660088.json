@@ -1,0 +1,26 @@
+{
+  "query": "\nSELECT id, chapter_number, title, start_page, end_page, parent_chapter_id\nFROM smart_book_chapters \nWHERE book_id = 90003\nORDER BY sort_order;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute \nSELECT id, chapter_number, title, start_page, end_page, parent_chapter_id\nFROM smart_book_chapters \nWHERE book_id = 90003\nORDER BY sort_order;\n",
+  "rows": [
+    {
+      "id": "90051",
+      "chapter_number": "1",
+      "title": "第一章",
+      "start_page": "11",
+      "end_page": "51",
+      "parent_chapter_id": "NULL"
+    },
+    {
+      "id": "90052",
+      "chapter_number": "2",
+      "title": "第二章",
+      "start_page": "52",
+      "end_page": "539",
+      "parent_chapter_id": "NULL"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tchapter_number\ttitle\tstart_page\tend_page\tparent_chapter_id\n90051\t1\t第一章\t11\t51\tNULL\n90052\t2\t第二章\t52\t539\tNULL\n",
+  "stderr": "",
+  "execution_time_ms": 1527
+}

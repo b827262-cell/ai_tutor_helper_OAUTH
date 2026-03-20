@@ -1,0 +1,13 @@
+{
+  "query": "SELECT pdf_url FROM smart_books WHERE id = 90003;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT pdf_url FROM smart_books WHERE id = 90003;",
+  "rows": [
+    {
+      "pdf_url": "https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/smart-books/1774021551370-《民法典·合同通则判解研究与适用》何志【文字版_PDF电子书_雅书】1.pdf"
+    }
+  ],
+  "messages": [],
+  "stdout": "pdf_url\nhttps://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/smart-books/1774021551370-《民法典·合同通则判解研究与适用》何志【文字版_PDF电子书_雅书】1.pdf\n",
+  "stderr": "",
+  "execution_time_ms": 1586
+}

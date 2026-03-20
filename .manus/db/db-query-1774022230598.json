@@ -1,0 +1,17 @@
+{
+  "query": "\nSELECT b.processing_status, b.processing_step, b.page_offset, b.total_pages,\n       COUNT(c.id) as chapter_count\nFROM smart_books b\nLEFT JOIN smart_book_chapters c ON c.book_id = b.id\nWHERE b.id = 90003\nGROUP BY b.id;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute \nSELECT b.processing_status, b.processing_step, b.page_offset, b.total_pages,\n       COUNT(c.id) as chapter_count\nFROM smart_books b\nLEFT JOIN smart_book_chapters c ON c.book_id = b.id\nWHERE b.id = 90003\nGROUP BY b.id;\n",
+  "rows": [
+    {
+      "processing_status": "ready",
+      "processing_step": "處理完成：540 頁，2 個章節",
+      "page_offset": "0",
+      "total_pages": "540",
+      "chapter_count": "2"
+    }
+  ],
+  "messages": [],
+  "stdout": "processing_status\tprocessing_step\tpage_offset\ttotal_pages\tchapter_count\nready\t處理完成：540 頁，2 個章節\t0\t540\t2\n",
+  "stderr": "",
+  "execution_time_ms": 1669
+}
