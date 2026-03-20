@@ -35,12 +35,17 @@ async function extractPdfTextWithPages(pdfPath: string, totalPages: number): Pro
   const pageIndex: Array<{ page: number; startChar: number; endChar: number; text: string }> = [];
   let fullText = "";
 
+  // 從 PDF 第 2 頁開始（跳過封面），頁碼記為 page-1（直接對應書本印刷頁碼）
+  const PDF_START_PAGE = 2; // 封面為 PDF 第 1 頁，跳過不計入
+
   for (let batch = 0; batch < batches; batch++) {
-    const startPage = batch * PAGES_PER_BATCH + 1;
-    const endPage = Math.min((batch + 1) * PAGES_PER_BATCH, totalPages);
+    const batchStart = Math.max(PDF_START_PAGE, batch * PAGES_PER_BATCH + 1);
+    const batchEnd = Math.min((batch + 1) * PAGES_PER_BATCH, totalPages);
+    if (batchStart > batchEnd) continue;
 
     // 逐頁提取以保留頁碼資訊
-    for (let page = startPage; page <= endPage; page++) {
+    for (let page = batchStart; page <= batchEnd; page++) {
+      const bookPage = page - 1; // 書本印刷頁碼（PDF頁 - 1）
       try {
         const { stdout } = await execAsync(
           `pdftotext -f ${page} -l ${page} "${pdfPath}" -`,
@@ -50,9 +55,9 @@ async function extractPdfTextWithPages(pdfPath: string, totalPages: number): Pro
         const startChar = fullText.length;
         fullText += pageText + "\n";
         const endChar = fullText.length;
-        pageIndex.push({ page, startChar, endChar, text: pageText.slice(0, 200) }); // 只存前200字作索引
+        pageIndex.push({ page: bookPage, startChar, endChar, text: pageText.slice(0, 200) }); // page 存書本印刷頁碼
       } catch {
-        pageIndex.push({ page, startChar: fullText.length, endChar: fullText.length, text: "" });
+        pageIndex.push({ page: bookPage, startChar: fullText.length, endChar: fullText.length, text: "" });
       }
     }
   }
@@ -293,13 +298,13 @@ async function processBookAsync(bookId: number, pdfPath: string) {
       // 儲存章節
       for (let i = 0; i < chapters.length; i++) {
         const ch = chapters[i];
-        // +1 補償：PDF 第 1 頁為封面（無頁碼），AI 辨識的頁碼比書本印刷頁碼少 1
+        // AI 辨識的頁碼已是書本印刷頁碼（pageIndex 從 PDF 第 2 頁開始，頁碼 = PDF頁 - 1）
         await db2.insert(smartBookChapters).values({
           bookId,
           chapterNumber: ch.chapterNumber,
           title: ch.title,
-          startPage: ch.startPage + 1,
-          endPage: ch.endPage + 1,
+          startPage: ch.startPage,
+          endPage: ch.endPage,
           sortOrder: i,
         });
       }
