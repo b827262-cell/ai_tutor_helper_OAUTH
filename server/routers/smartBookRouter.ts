@@ -35,24 +35,29 @@ async function extractPdfTextWithPages(pdfPath: string, totalPages: number): Pro
   const pageIndex: Array<{ page: number; startChar: number; endChar: number; text: string }> = [];
   let fullText = "";
 
-  for (let batch = 0; batch < batches; batch++) {
-    const startPage = batch * PAGES_PER_BATCH + 1;
-    const endPage = Math.min((batch + 1) * PAGES_PER_BATCH, totalPages);
+  // 封面為 PDF 第 1 頁（無頁碼），從第 2 頁開始，頁碼存書本印刷頁碼（PDF頁 - 1）
+  const PDF_COVER_PAGES = 1; // 封面頁數（預設 1 頁）
 
-    // 逐頁提取以保留頁碼資訊（頁碼直接用 PDF 原始頁碼）
-    for (let page = startPage; page <= endPage; page++) {
+  for (let batch = 0; batch < batches; batch++) {
+    const batchPdfStart = Math.max(PDF_COVER_PAGES + 1, batch * PAGES_PER_BATCH + 1);
+    const batchPdfEnd = Math.min((batch + 1) * PAGES_PER_BATCH, totalPages);
+    if (batchPdfStart > batchPdfEnd) continue;
+
+    // 逐頁提取，頁碼存書本印刷頁碼（PDF頁 - 封面頁數）
+    for (let pdfPage = batchPdfStart; pdfPage <= batchPdfEnd; pdfPage++) {
+      const bookPage = pdfPage - PDF_COVER_PAGES; // 書本印刷頁碼
       try {
         const { stdout } = await execAsync(
-          `pdftotext -f ${page} -l ${page} "${pdfPath}" -`,
+          `pdftotext -f ${pdfPage} -l ${pdfPage} "${pdfPath}" -`,
           { maxBuffer: 10 * 1024 * 1024 }
         );
         const pageText = stdout.trim();
         const startChar = fullText.length;
         fullText += pageText + "\n";
         const endChar = fullText.length;
-        pageIndex.push({ page, startChar, endChar, text: pageText.slice(0, 200) });
+        pageIndex.push({ page: bookPage, startChar, endChar, text: pageText.slice(0, 200) });
       } catch {
-        pageIndex.push({ page, startChar: fullText.length, endChar: fullText.length, text: "" });
+        pageIndex.push({ page: bookPage, startChar: fullText.length, endChar: fullText.length, text: "" });
       }
     }
   }
@@ -103,7 +108,8 @@ async function detectChapters(
 2. 根據目錄頁（如果有）確定每章的起始頁碼
 3. 如果沒有目錄，根據頁碼索引和章節標題在文字中出現的位置估算頁碼
 4. 回傳格式：{"chapters": [{"chapterNumber": 1, "title": "章節標題", "startPage": 10, "endPage": 50}]}
-5. endPage 為下一章 startPage - 1，最後一章的 endPage 為 ${totalPages}
+5. endPage 為下一章 startPage - 1，最後一章的 endPage 為 ${totalPages - 1}（書本印刷頁碼）
+8. 頁碼索引中的頁碼已是書本印刷頁碼，請直接使用，不需要加減
 6. 只回傳 JSON，不要其他文字
 7. 請識別所有章節，包括後半段的章節`,
       },
