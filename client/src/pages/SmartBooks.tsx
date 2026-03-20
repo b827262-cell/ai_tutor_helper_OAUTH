@@ -189,12 +189,12 @@ function BookList({ onSelectBook }: { onSelectBook: (book: any) => void }) {
               onClick={() => onSelectBook(book)}
             >
               {/* 封面 */}
-              <div className="h-48 bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center relative overflow-hidden">
+              <div className="aspect-[3/4] bg-gradient-to-br from-blue-50 to-indigo-100 flex items-center justify-center relative overflow-hidden">
                 {book.coverImageUrl ? (
                   <img
                     src={book.coverImageUrl}
                     alt={book.title}
-                    className="h-full w-full object-cover group-hover:scale-105 transition-transform"
+                    className="w-full h-full object-contain group-hover:scale-105 transition-transform"
                   />
                 ) : (
                   <BookOpen className="w-20 h-20 text-blue-200 group-hover:text-blue-300 transition-colors" />
@@ -630,6 +630,24 @@ function ChapterLearning({
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
+  // 字級大小設定（用 localStorage 儲存）
+  const FONT_SIZE_KEY = "smartbook_font_size";
+  const FONT_SIZE_MIN = 12;
+  const FONT_SIZE_MAX = 22;
+  const FONT_SIZE_DEFAULT = 15;
+  const [fontSize, setFontSize] = useState<number>(() => {
+    const saved = localStorage.getItem(FONT_SIZE_KEY);
+    const parsed = saved ? parseInt(saved, 10) : NaN;
+    return isNaN(parsed) ? FONT_SIZE_DEFAULT : Math.min(FONT_SIZE_MAX, Math.max(FONT_SIZE_MIN, parsed));
+  });
+  const changeFontSize = (delta: number) => {
+    setFontSize(prev => {
+      const next = Math.min(FONT_SIZE_MAX, Math.max(FONT_SIZE_MIN, prev + delta));
+      localStorage.setItem(FONT_SIZE_KEY, String(next));
+      return next;
+    });
+  };
+
   const sendMessage = trpc.smartBookStudent.sendMessage.useMutation({
     onSuccess: (data) => {
       setMessages(prev => {
@@ -723,9 +741,31 @@ function ChapterLearning({
           <p className="text-xs text-gray-400 truncate">{book.title}</p>
           <h2 className="font-semibold text-sm truncate text-gray-800">{chapter.title}</h2>
         </div>
-        <div className="text-xs text-gray-400 shrink-0 flex items-center gap-1">
-          <BookOpen className="w-3.5 h-3.5" />
-          請搭配書本閱讀
+        <div className="flex items-center gap-1 shrink-0">
+          {/* 字級調整 */}
+          <div className="flex items-center gap-0.5 border border-gray-200 rounded-lg overflow-hidden">
+            <button
+              onClick={() => changeFontSize(-1)}
+              disabled={fontSize <= FONT_SIZE_MIN}
+              className="px-2 py-1 text-xs text-gray-500 hover:bg-gray-100 disabled:opacity-30 disabled:cursor-not-allowed transition-colors font-bold"
+              title="縮小字體"
+            >
+              A-
+            </button>
+            <span className="px-1.5 text-xs text-gray-400 border-x border-gray-200 select-none min-w-[28px] text-center">{fontSize}</span>
+            <button
+              onClick={() => changeFontSize(1)}
+              disabled={fontSize >= FONT_SIZE_MAX}
+              className="px-2 py-1 text-xs text-gray-500 hover:bg-gray-100 disabled:opacity-30 disabled:cursor-not-allowed transition-colors font-bold"
+              title="放大字體"
+            >
+              A+
+            </button>
+          </div>
+          <div className="text-xs text-gray-400 flex items-center gap-1 ml-1">
+            <BookOpen className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">搭配書本閱讀</span>
+          </div>
         </div>
       </div>
 
@@ -743,23 +783,24 @@ function ChapterLearning({
                 </div>
               )}
               <div
-                className={`max-w-[82%] rounded-2xl px-4 py-3 text-sm ${
+                className={`max-w-[82%] rounded-2xl px-4 py-3 ${
                   msg.role === "user"
                     ? "bg-blue-600 text-white rounded-br-sm"
                     : "bg-white border shadow-sm rounded-bl-sm text-gray-800"
                 }`}
+                style={{ fontSize: `${fontSize}px` }}
               >
                 {msg.isStreaming ? (
                   <div className="flex items-center gap-2 text-gray-400">
                     <Loader2 className="w-4 h-4 animate-spin" />
-                    <span className="text-sm">AI 家教思考中...</span>
+                    <span style={{ fontSize: `${fontSize}px` }}>AI 家教思考中...</span>
                   </div>
                 ) : msg.role === "assistant" ? (
-                  <div className="prose prose-sm max-w-none text-sm leading-relaxed">
+                  <div className="prose prose-sm max-w-none leading-relaxed" style={{ fontSize: `${fontSize}px` }}>
                     {parsePageReferences(msg.content, () => {})}
                   </div>
                 ) : (
-                  msg.content
+                  <span style={{ fontSize: `${fontSize}px` }}>{msg.content}</span>
                 )}
               </div>
             </div>

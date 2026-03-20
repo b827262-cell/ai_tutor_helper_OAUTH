@@ -1,0 +1,90 @@
+{
+  "query": "SELECT id, book_id, chapter_number, title, start_page, end_page FROM smart_book_chapters ORDER BY book_id, chapter_number LIMIT 30;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, book_id, chapter_number, title, start_page, end_page FROM smart_book_chapters ORDER BY book_id, chapter_number LIMIT 30;",
+  "rows": [
+    {
+      "id": "24",
+      "book_id": "2",
+      "chapter_number": "1",
+      "title": "合同的一般规定",
+      "start_page": "12",
+      "end_page": "53"
+    },
+    {
+      "id": "30",
+      "book_id": "2",
+      "chapter_number": "1",
+      "title": "合同订立的形式",
+      "start_page": "55",
+      "end_page": "62"
+    },
+    {
+      "id": "25",
+      "book_id": "2",
+      "chapter_number": "1",
+      "title": "合同编的调整范围",
+      "start_page": "14",
+      "end_page": "30"
+    },
+    {
+      "id": "26",
+      "book_id": "2",
+      "chapter_number": "2",
+      "title": "合同编基本原则的适用",
+      "start_page": "31",
+      "end_page": "41"
+    },
+    {
+      "id": "29",
+      "book_id": "2",
+      "chapter_number": "2",
+      "title": "合同的订立",
+      "start_page": "54",
+      "end_page": "101"
+    },
+    {
+      "id": "31",
+      "book_id": "2",
+      "chapter_number": "2",
+      "title": "合同成立的要件",
+      "start_page": "63",
+      "end_page": "76"
+    },
+    {
+      "id": "32",
+      "book_id": "2",
+      "chapter_number": "3",
+      "title": "合同订立中的要约",
+      "start_page": "77",
+      "end_page": "90"
+    },
+    {
+      "id": "27",
+      "book_id": "2",
+      "chapter_number": "3",
+      "title": "合同的解释",
+      "start_page": "42",
+      "end_page": "49"
+    },
+    {
+      "id": "33",
+      "book_id": "2",
+      "chapter_number": "4",
+      "title": "合同订立中的承诺",
+      "start_page": "91",
+      "end_page": "101"
+    },
+    {
+      "id": "28",
+      "book_id": "2",
+      "chapter_number": "4",
+      "title": "民商事合同纠纷案件的法律适用",
+      "start_page": "50",
+      "end_page": "53"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tbook_id\tchapter_number\ttitle\tstart_page\tend_page\n24\t2\t1\t合同的一般规定\t12\t53\n30\t2\t1\t合同订立的形式\t55\t62\n25\t2\t1\t合同编的调整范围\t14\t30\n26\t2\t2\t合同编基本原则的适用\t31\t41\n29\t2\t2\t合同的订立\t54\t101\n31\t2\t2\t合同成立的要件\t63\t76\n32\t2\t3\t合同订立中的要约\t77\t90\n27\t2\t3\t合同的解释\t42\t49\n33\t2\t4\t合同订立中的承诺\t91\t101\n28\t2\t4\t民商事合同纠纷案件的法律适用\t50\t53\n",
+  "stderr": "",
+  "execution_time_ms": 1512
+}

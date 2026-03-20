@@ -1036,10 +1036,23 @@ ${input.isInitial ? `
 
     if (!input.isInitial) {
       messages.push({ role: "user", content: input.message });
+    } else {
+      // isInitial=true 時，加入一個觸發訊息讓 AI 開始開場白
+      // （API 要求至少有一個 user 訊息）
+      messages.push({ role: "user", content: "請開始今天的課程。" });
     }
 
-    const response = await invokeLLM({ messages });
+    let response;
+    try {
+      response = await invokeLLM({ messages });
+      console.log("[sendMessage] invokeLLM response keys:", response ? Object.keys(response) : "null");
+      console.log("[sendMessage] choices:", response?.choices?.length, "first choice:", JSON.stringify(response?.choices?.[0])?.slice(0, 300));
+    } catch (llmErr: any) {
+      console.error("[sendMessage] invokeLLM threw:", llmErr?.message, llmErr?.stack?.slice(0, 500));
+      throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: `AI 服務錯誤: ${llmErr?.message || '未知錯誤'}` });
+    }
     if (!response || !response.choices || response.choices.length === 0) {
+      console.error("[sendMessage] empty response:", JSON.stringify(response));
       throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "AI 服務暫時無法回應，請稍後再試" });
     }
     const rawContent = response.choices[0]?.message?.content;
