@@ -208,7 +208,7 @@ function BookList({ onSelectBook }: { onSelectBook: (book: any) => void }) {
                     </div>
                   </div>
                 )}
-                {book.isVerified && (
+                {book.isVerified && book.verificationValidDays !== -1 && (
                   <div className="absolute top-2 right-2">
                     <div className="bg-green-500 rounded-full p-1">
                       <CheckCircle className="w-4 h-4 text-white" />
@@ -228,7 +228,11 @@ function BookList({ onSelectBook }: { onSelectBook: (book: any) => void }) {
                 <div className="flex items-center justify-between text-xs text-gray-400">
                   <span>{book.totalPages || "?"} 頁</span>
                   {book.requireVerification ? (
-                    book.isVerified ? (
+                    book.verificationValidDays === -1 ? (
+                      <span className="text-amber-600 flex items-center gap-1">
+                        <Lock className="w-3 h-3" />需每次驗證
+                      </span>
+                    ) : book.isVerified ? (
                       <span className="text-green-600 flex items-center gap-1">
                         <CheckCircle className="w-3 h-3" />已驗證
                       </span>
@@ -1148,7 +1152,8 @@ export default function SmartBooks() {
 
   const handleSelectBook = (book: any) => {
     setSelectedBook(book);
-    if (book.requireVerification && !book.isVerified) {
+    // 每次都要驗證（-1）：就算之前通過也要重新驗證
+    if (book.requireVerification && (!book.isVerified || book.verificationValidDays === -1)) {
       setView("verify");
     } else {
       setView("detail");
