@@ -906,7 +906,11 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
     },
   });
   const updateBook = trpc.smartBookAdmin.update.useMutation({
-    onSuccess: () => {
+    onSuccess: (_data, variables) => {
+      // 立刻更新 localPageOffset，不等 refetch
+      if (variables.pageOffset !== undefined) {
+        setLocalPageOffset(variables.pageOffset);
+      }
       toast.success("頁碼偵移已儲存");
       refetch();
     },
@@ -914,8 +918,11 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
   });
 
   const [currentPage, setCurrentPage] = useState(1);
+  const [localPageOffset, setLocalPageOffset] = useState<number | null>(null);
 
   const book = data?.book;
+  // 優先使用 localPageOffset（即時更新），否則使用 book.pageOffset
+  const effectivePageOffset = localPageOffset !== null ? localPageOffset : (book?.pageOffset || 0);
 
   if (isLoading) {
     return (
@@ -973,7 +980,7 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
             currentPage={currentPage}
             onPageChange={setCurrentPage}
             totalPages={book.totalPages}
-            pageOffset={book.pageOffset || 0}
+            pageOffset={effectivePageOffset}
             onSetPageOffset={(offset) => updateBook.mutate({ id: bookId, pageOffset: offset })}
           />
         </div>
@@ -984,7 +991,7 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
             bookId={bookId}
             totalPages={book.totalPages}
             currentPdfPage={currentPage}
-            pageOffset={book.pageOffset || 0}
+            pageOffset={effectivePageOffset}
             onJumpToPage={setCurrentPage}
             onRefresh={() => refetch()}
           />
