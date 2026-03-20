@@ -22,7 +22,6 @@ import {
   ExternalLink,
   AlertCircle,
   BarChart3,
-  FileText,
   X,
 } from "lucide-react";
 import { useAuth } from "@/_core/hooks/useAuth";
@@ -525,7 +524,7 @@ function BookDetail({
             <p>此書本尚未設定章節</p>
           </div>
         ) : (
-          <ChapterList chapters={data?.chapters || []} onSelectChapter={onSelectChapter} />
+          <ChapterList chapters={data?.chapters || []} onSelectChapter={onSelectChapter} pageOffset={book.pageOffset || 0} />
         )}
       </div>
 
@@ -538,7 +537,8 @@ function BookDetail({
 }
 
 // ===== 章節列表元件（支援子主題展開） =====
-function ChapterList({ chapters, onSelectChapter }: { chapters: any[]; onSelectChapter: (ch: any) => void }) {
+function ChapterList({ chapters, onSelectChapter, pageOffset = 0 }: { chapters: any[]; onSelectChapter: (ch: any) => void; pageOffset?: number }) {
+  const toBookPage = (pdfPage: number) => Math.max(1, pdfPage - pageOffset);
   const [expandedId, setExpandedId] = useState<number | null>(null);
   // 只顯示主章節（無 parentChapterId）
   const mainChapters = chapters.filter((ch: any) => !ch.parentChapterId);
@@ -612,7 +612,7 @@ function ChapterList({ chapters, onSelectChapter }: { chapters: any[]; onSelectC
                       <div className="w-2 h-2 rounded-full bg-purple-400 shrink-0 mt-0.5" />
                       <div className="flex-1 min-w-0">
                         <p className="font-medium text-sm text-purple-800 group-hover:text-purple-900">{st.title}</p>
-                        <p className="text-xs text-gray-400 mt-0.5">第 {st.startPage}-{st.endPage} 頁</p>
+                        <p className="text-xs text-gray-400 mt-0.5">第 {toBookPage(st.startPage)}-{toBookPage(st.endPage)} 頁</p>
                         {(st.progress ?? 0) > 0 && (
                           <div className="mt-1 flex items-center gap-2">
                             <Progress value={st.progress ?? 0} className="h-1 flex-1" />
@@ -636,46 +636,8 @@ function ChapterList({ chapters, onSelectChapter }: { chapters: any[]; onSelectC
   );
 }
 
-// ===== 解析 AI 回覆中的頁碼引用 =====
-function parsePageReferences(content: string, onPageClick: (page: number) => void) {
-  // 匹配「第 X 頁」「第X頁」「p. X」「參見第 X 頁」等格式
-  const regex = /(?:第\s*(\d+)\s*頁|[Pp]\.\s*(\d+)|[Pp]age\s*(\d+))/g;
-  const parts: React.ReactNode[] = [];
-  let lastIndex = 0;
-  let match;
-
-  while ((match = regex.exec(content)) !== null) {
-    const pageNum = parseInt(match[1] || match[2] || match[3]);
-    if (isNaN(pageNum)) continue;
-
-    // 加入前面的純文字
-    if (match.index > lastIndex) {
-      parts.push(content.slice(lastIndex, match.index));
-    }
-
-    // 加入可點擊的頁碼
-    parts.push(
-      <button
-        key={`page-${match.index}`}
-        className="inline-flex items-center gap-0.5 text-blue-600 underline underline-offset-2 hover:text-blue-800 font-medium"
-        onClick={() => onPageClick(pageNum)}
-        title={`點擊查看第 ${pageNum} 頁內容`}
-      >
-        {match[0]}
-        <FileText className="w-3 h-3" />
-      </button>
-    );
-
-    lastIndex = match.index + match[0].length;
-  }
-
-  // 加入剩餘文字
-  if (lastIndex < content.length) {
-    parts.push(content.slice(lastIndex));
-  }
-
-  return parts.length > 0 ? parts : [content];
-}
+// ===== 移除頁碼連結（學生端不顯示 PDF，頁碼僅作純文字）=====
+// 直接使用 Streamdown 渲染 Markdown，不需要 parsePageReferences
 
 // ===== 章節學習頁面（引導式 AI 對話） =====
 function ChapterLearning({
@@ -863,8 +825,8 @@ function ChapterLearning({
                     <span style={{ fontSize: `${fontSize}px` }}>AI 家教思考中...</span>
                   </div>
                 ) : msg.role === "assistant" ? (
-                  <div className="prose prose-sm max-w-none leading-relaxed" style={{ fontSize: `${fontSize}px` }}>
-                    {parsePageReferences(msg.content, () => {})}
+                  <div className="prose prose-sm max-w-none leading-relaxed [&_p]:mb-3 [&_ul]:mb-3 [&_ol]:mb-3 [&_li]:mb-1 [&_h1]:text-base [&_h2]:text-sm [&_h3]:text-sm [&_strong]:font-semibold" style={{ fontSize: `${fontSize}px` }}>
+                    <Streamdown>{msg.content}</Streamdown>
                   </div>
                 ) : (
                   <span style={{ fontSize: `${fontSize}px` }}>{msg.content}</span>

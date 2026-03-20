@@ -1231,9 +1231,12 @@ export const smartBookStudentRouter = router({
     }
 
     // 建立 AI 提示
+    const pageOffset = book.pageOffset || 0;
+    // 書本印刷頁碼 = PDF頁碼 - pageOffset
+    const toBookPage = (pdfPage: number) => Math.max(1, pdfPage - pageOffset);
     const systemPrompt = `你是《${book.title}》的 AI 家教老師，正在為學生進行一對一輔導。
 
-${chapter ? `目前學習章節：${chapter.title}（第 ${chapter.startPage}-${chapter.endPage} 頁）` : ""}
+${chapter ? `目前學習章節：${chapter.title}（書本第 ${toBookPage(chapter.startPage)}-${toBookPage(chapter.endPage)} 頁）` : ""}
 
 ${chapterText ? `【本章節教材內容】\n${chapterText}` : ""}
 
