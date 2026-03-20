@@ -983,6 +983,17 @@ export const smartBookStudentRouter = router({
         throw new TRPCError({ code: "FORBIDDEN", message: "請先完成購書驗證" });
       }
 
+      // -1 = 每次都要驗證：將上次驗證標記為過期，強制重新驗證
+      if (book.verificationValidDays === -1) {
+        // 標記為過期（若尚未過期）
+        if (!verification.expiredAt || new Date(verification.expiredAt) >= new Date()) {
+          await db2.update(smartBookVerifications)
+            .set({ expiredAt: new Date().toISOString().slice(0, 19).replace("T", " ") })
+            .where(eq(smartBookVerifications.id, verification.id));
+        }
+        throw new TRPCError({ code: "FORBIDDEN", message: "此書需每次驗證，請重新驗證" });
+      }
+
       if (book.verificationValidDays > 0 && verification.expiredAt) {
         if (new Date(verification.expiredAt) < new Date()) {
           throw new TRPCError({ code: "FORBIDDEN", message: "驗證已過期，請重新驗證" });
@@ -1129,7 +1140,10 @@ export const smartBookStudentRouter = router({
         .from(smartBooks).where(eq(smartBooks.id, verification.bookId));
 
       let expiredAt: string | null = null;
-      if (book && book.verificationValidDays > 0) {
+      if (book && book.verificationValidDays === -1) {
+        // 每次都要驗證：通過後立即設為過期（下次進入就需重新驗證）
+        expiredAt = new Date().toISOString().slice(0, 19).replace("T", " ");
+      } else if (book && book.verificationValidDays > 0) {
         const expDate = new Date();
         expDate.setDate(expDate.getDate() + book.verificationValidDays);
         expiredAt = expDate.toISOString().slice(0, 19).replace("T", " ");

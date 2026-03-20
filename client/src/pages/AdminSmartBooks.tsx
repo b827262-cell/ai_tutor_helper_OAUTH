@@ -829,6 +829,7 @@ function BookSettingsDialog({
                     <SelectValue placeholder="選擇有效期" />
                   </SelectTrigger>
                   <SelectContent>
+                    <SelectItem value="-1">每次都要驗證</SelectItem>
                     <SelectItem value="7">7 天</SelectItem>
                     <SelectItem value="30">30 天</SelectItem>
                     <SelectItem value="90">90 天</SelectItem>
@@ -836,7 +837,7 @@ function BookSettingsDialog({
                     <SelectItem value="0">永久有效</SelectItem>
                   </SelectContent>
                 </Select>
-                <p className="text-xs text-gray-500 mt-1">驗證過期後學生需重新驗證（0 = 永久有效）</p>
+                <p className="text-xs text-gray-500 mt-1">驗證過期後學生需重新驗證（0 = 永久有效，-1 = 每次都要驗證）</p>
               </div>
             </div>
           )}
