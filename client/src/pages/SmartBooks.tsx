@@ -545,7 +545,7 @@ function BookDetail({
 
 // ===== 章節列表元件（支援子主題展開） =====
 function ChapterList({ chapters, onSelectChapter, pageOffset = 0 }: { chapters: any[]; onSelectChapter: (ch: any) => void; pageOffset?: number }) {
-  const toBookPage = (pdfPage: number) => Math.max(1, pdfPage - pageOffset);
+  const toBookPage = (page: number) => page; // startPage/endPage 已是書本印刷頁碼，不需再減 pageOffset
   const [expandedId, setExpandedId] = useState<number | null>(null);
   // 只顯示主章節（無 parentChapterId）
   const mainChapters = chapters.filter((ch: any) => !ch.parentChapterId);
@@ -860,8 +860,8 @@ function ChapterLearning({
             const isCurrentMain = chapter.id === ch.id;
             const isCurrentSub = subTopics.some((st: any) => st.id === chapter.id);
             const isExpanded = expandedChapters.has(ch.id) || isCurrentSub;
-            const displayStart = ch.startPage ? ch.startPage - pageOffset : null;
-            const displayEnd = ch.endPage ? ch.endPage - pageOffset : null;
+            const displayStart = ch.startPage || null;
+            const displayEnd = ch.endPage || null;
             return (
               <div key={ch.id}>
                 <button
@@ -905,8 +905,8 @@ function ChapterLearning({
                   <div className="bg-gray-50">
                     {subTopics.map((st: any) => {
                       const isCurrent = chapter.id === st.id;
-                      const stStart = st.startPage ? st.startPage - pageOffset : null;
-                      const stEnd = st.endPage ? st.endPage - pageOffset : null;
+                      const stStart = st.startPage || null;
+                      const stEnd = st.endPage || null;
                       const isQAOpen = qaChapterId === st.id;
                       const stQAList = (isQAOpen && qaData) ? qaData : [];
                       return (

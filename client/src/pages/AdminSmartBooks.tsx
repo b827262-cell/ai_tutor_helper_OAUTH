@@ -314,12 +314,12 @@ function ChapterEditor({
   // 取得某章節的子主題
   const getSubTopics = (chId: number) => chapters.filter((ch: any) => ch.parentChapterId === chId);
 
-  // 書本印刷頁碼 = PDF頁碼 - 1（封面占了 PDF 第 1 頁）
-  const displayPage = currentPdfPage - 1;
+  // 書本印刷頁碼 = PDF頁碼 - pageOffset
+  const displayPage = currentPdfPage - pageOffset;
 
-  // 找出目前頁碼所在的章節
+  // 找出目前頁碼所在的章節（startPage/endPage 已是書本印刷頁碼）
   const currentChapter = chapters.find(
-    ch => currentPdfPage >= ch.startPage && currentPdfPage <= ch.endPage
+    ch => displayPage >= ch.startPage && displayPage <= ch.endPage
   );
 
   const startEdit = (ch: any) => {
@@ -416,7 +416,7 @@ function ChapterEditor({
                           min={1}
                           max={totalPages}
                         />
-                        <Button variant="outline" size="sm" className="h-7 text-xs px-2" onClick={() => setEditStart(currentPdfPage)}>
+                        <Button variant="outline" size="sm" className="h-7 text-xs px-2" onClick={() => setEditStart(currentPdfPage - pageOffset)}>
                           ← 當前({currentPdfPage - pageOffset})頁
                         </Button>
                       </div>
@@ -430,7 +430,7 @@ function ChapterEditor({
                           min={1}
                           max={totalPages}
                         />
-                        <Button variant="outline" size="sm" className="h-7 text-xs px-2" onClick={() => setEditEnd(currentPdfPage)}>
+                        <Button variant="outline" size="sm" className="h-7 text-xs px-2" onClick={() => setEditEnd(currentPdfPage - pageOffset)}>
                           ← 當前({currentPdfPage - pageOffset})頁
                         </Button>
                       </div>

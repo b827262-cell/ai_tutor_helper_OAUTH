@@ -197,20 +197,68 @@ async function detectChapters(
         const items = topLevel.length > 0 ? topLevel : toc.filter(t => t.level === 1);
 
         if (items.length > 0) {
-          // 書籤頁碼是 PDF 原始頁碼，轉換為書本印刷頁碼（減去 pageOffset）
-          const chapters = items.map((item, idx) => {
-            const next = items[idx + 1];
-            const bookStartPage = Math.max(1, item.page - pageOffset);
-            const bookEndPage = next ? Math.max(bookStartPage, next.page - pageOffset - 1) : totalPages;
-            return {
-              chapterNumber: idx + 1,
-              title: item.title,
-              startPage: bookStartPage,
-              endPage: bookEndPage,
-            };
+          // 同時取得節（Level 2）
+          const sectionPattern = /^(第[一二三四五六七八九十百\d]+[節节]|Section\s*\d+)/i;
+          const sections = toc.filter(t => t.level === 2 && sectionPattern.test(t.title.trim()));
+
+          const result: Array<{
+            chapterNumber: number;
+            title: string;
+            startPage: number;
+            endPage: number;
+            parentIndex?: number; // 父章在 result 中的 index
+          }> = [];
+
+          items.forEach((item, chIdx) => {
+            const nextChapter = items[chIdx + 1];
+            const bookChapterStart = Math.max(1, item.page - pageOffset);
+            const bookChapterEnd = nextChapter ? Math.max(bookChapterStart, nextChapter.page - pageOffset - 1) : totalPages;
+
+            // 找出屬於這個章的所有節
+            const childSections = sections.filter(s => {
+              const sPage = s.page;
+              const nextChPage = nextChapter ? nextChapter.page : Infinity;
+              return sPage >= item.page && sPage < nextChPage;
+            });
+
+            if (childSections.length > 0) {
+              // 章的 endPage = 第一個子節開始前（只包含概要頁）
+              const firstSectionPage = Math.max(bookChapterStart, childSections[0].page - pageOffset - 1);
+              const chapterIdx = result.length;
+              result.push({
+                chapterNumber: result.length + 1,
+                title: item.title,
+                startPage: bookChapterStart,
+                endPage: firstSectionPage,
+              });
+
+              // 加入各節，設定 parentIndex
+              childSections.forEach((sec, secIdx) => {
+                const nextSec = childSections[secIdx + 1];
+                const bookSecStart = Math.max(1, sec.page - pageOffset);
+                const bookSecEnd = nextSec
+                  ? Math.max(bookSecStart, nextSec.page - pageOffset - 1)
+                  : bookChapterEnd;
+                result.push({
+                  chapterNumber: result.length + 1,
+                  title: sec.title,
+                  startPage: bookSecStart,
+                  endPage: bookSecEnd,
+                  parentIndex: chapterIdx,
+                });
+              });
+            } else {
+              // 章沒有子節，直接加入完整章
+              result.push({
+                chapterNumber: result.length + 1,
+                title: item.title,
+                startPage: bookChapterStart,
+                endPage: bookChapterEnd,
+              });
+            }
           });
 
-          return chapters;
+          return result;
         }
         // 書籤有資料但無頂層項目，繼續 fallback
       }
@@ -450,11 +498,11 @@ async function processBookAsync(bookId: number, pdfPath: string) {
     const chapters = await detectChapters(fullText, totalPages, pageIndex, pdfPath, pageOffset);
 
     if (chapters.length > 0) {
-      // 儲存章節
+      // 兩輪插入：第一輪插入所有章節並取得 DB ID，第二輪更新子節的 parentChapterId
+      const insertedIds: number[] = [];
       for (let i = 0; i < chapters.length; i++) {
-        const ch = chapters[i];
-        // AI 辨識的頁碼已是書本印刷頁碼（pageIndex 從 PDF 第 2 頁開始，頁碼 = PDF頁 - 1）
-        await db2.insert(smartBookChapters).values({
+        const ch = chapters[i] as any;
+        const [inserted] = await db2.insert(smartBookChapters).values({
           bookId,
           chapterNumber: ch.chapterNumber,
           title: ch.title,
@@ -462,6 +510,19 @@ async function processBookAsync(bookId: number, pdfPath: string) {
           endPage: ch.endPage,
           sortOrder: i,
         });
+        insertedIds.push((inserted as any).insertId ?? i);
+      }
+      // 更新子節的 parentChapterId
+      for (let i = 0; i < chapters.length; i++) {
+        const ch = chapters[i] as any;
+        if (ch.parentIndex !== undefined) {
+          const parentDbId = insertedIds[ch.parentIndex];
+          if (parentDbId) {
+            await db2.update(smartBookChapters)
+              .set({ parentChapterId: parentDbId })
+              .where(and(eq(smartBookChapters.bookId, bookId), eq(smartBookChapters.sortOrder, i)));
+          }
+        }
       }
     }
 
