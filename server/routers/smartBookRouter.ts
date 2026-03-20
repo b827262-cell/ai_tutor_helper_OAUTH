@@ -1055,11 +1055,12 @@ ${chapterText || "（無法取得文字內容，請根據章節標題和頁數�
 
 // ===== 學生路由 =====
 export const smartBookStudentRouter = router({
-  /** 取得公開書本列表 */
+  /** 取得公開書本列表（管理員可看到所有） */
   list: protectedProcedure.query(async ({ ctx }) => {
     const db2 = await getDb();
     if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
 
+    const isAdmin = ctx.user.role === "admin";
     const books = await db2
       .select({
         id: smartBooks.id,
@@ -1075,7 +1076,7 @@ export const smartBookStudentRouter = router({
         processingStatus: smartBooks.processingStatus,
       })
       .from(smartBooks)
-      .where(eq(smartBooks.isPublic, 1))
+      .where(isAdmin ? undefined : eq(smartBooks.isPublic, 1))
       .orderBy(desc(smartBooks.createdAt));
 
     // 取得每本書的驗證狀態
@@ -1118,15 +1119,18 @@ export const smartBookStudentRouter = router({
     const db2 = await getDb();
     if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
 
+    const isAdmin = ctx.user.role === "admin";
     const [book] = await db2
       .select()
       .from(smartBooks)
-      .where(and(eq(smartBooks.id, input.bookId), eq(smartBooks.isPublic, 1)));
+      .where(isAdmin
+        ? eq(smartBooks.id, input.bookId)
+        : and(eq(smartBooks.id, input.bookId), eq(smartBooks.isPublic, 1)));
 
     if (!book) throw new TRPCError({ code: "NOT_FOUND", message: "書本不存在" });
 
-    // 檢查驗證狀態
-    if (book.requireVerification) {
+    // 檢查驗證狀態（管理員跳過驗證）
+    if (book.requireVerification && !isAdmin) {
       const [verification] = await db2
         .select()
         .from(smartBookVerifications)
@@ -1588,15 +1592,18 @@ ${input.isInitial ? `
     const db2 = await getDb();
     if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
 
-    // 確認學生有權限（已驗證）
+    // 確認有權限（管理員不受 isPublic 和驗證限制）
+    const isAdmin = ctx.user.role === "admin";
     const [book] = await db2
       .select({ requireVerification: smartBooks.requireVerification, pageIndex: smartBooks.pageIndex, extractedText: smartBooks.extractedText })
       .from(smartBooks)
-      .where(and(eq(smartBooks.id, input.bookId), eq(smartBooks.isPublic, 1)));
+      .where(isAdmin
+        ? eq(smartBooks.id, input.bookId)
+        : and(eq(smartBooks.id, input.bookId), eq(smartBooks.isPublic, 1)));
 
     if (!book) throw new TRPCError({ code: "NOT_FOUND", message: "書本不存在" });
 
-    if (book.requireVerification) {
+    if (book.requireVerification && !isAdmin) {
       const [verification] = await db2
         .select()
         .from(smartBookVerifications)
