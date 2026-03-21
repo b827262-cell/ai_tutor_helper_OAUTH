@@ -1804,13 +1804,16 @@ export const smartBookStudentRouter = router({
         .where(
           and(
             eq(smartBookVerifications.userId, ctx.user.id),
-            inArray(smartBookVerifications.bookId, bookIds)
+            inArray(smartBookVerifications.bookId, bookIds),
+            eq(smartBookVerifications.status, 'passed')
           )
-        );
+        )
+        .orderBy(desc(smartBookVerifications.passedAt));
     }
 
     return books.map(book => {
-      const verification = verifications.find(v => v.bookId === book.id && v.status === 'passed');
+      // 取最新的 passed 驗證記錄，避免舊的過期記錄影響判斷
+      const verification = verifications.find(v => v.bookId === book.id);
       // 每次都要驗證（-1）：永遠顯示未驗證，不管有沒有通過紀錄
       if (book.requireVerification && book.verificationValidDays === -1) {
         return {

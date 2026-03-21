@@ -240,7 +240,7 @@ function BookList({ onSelectBook }: { onSelectBook: (book: any) => void }) {
                       </span>
                     ) : book.isVerified ? (
                       <span className="text-green-600 flex items-center gap-1">
-                        <CheckCircle className="w-3 h-3" />已驗證
+                        <CheckCircle className="w-3 h-3" />{book.verificationValidDays === 1 ? '今日已驗證' : '已驗證'}
                       </span>
                     ) : (
                       <span className="text-orange-500 flex items-center gap-1">
@@ -1828,6 +1828,8 @@ export default function SmartBooks() {
 
   const handleVerified = () => {
     utils.smartBookStudent.list.invalidate();
+    // 立即更新 selectedBook 的驗證狀態，讓 BookDetail 即時反映
+    setSelectedBook((prev: any) => prev ? { ...prev, isVerified: true } : prev);
     setView("detail");
   };
 
@@ -1855,7 +1857,10 @@ export default function SmartBooks() {
     return (
       <BookDetail
         book={selectedBook}
-        onBack={() => setView("list")}
+        onBack={() => {
+          utils.smartBookStudent.list.invalidate();
+          setView("list");
+        }}
         onSelectChapter={(chapter) => {
           setSelectedChapter(chapter);
           setView("chapter");
