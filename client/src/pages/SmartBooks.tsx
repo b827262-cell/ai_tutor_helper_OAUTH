@@ -2984,6 +2984,19 @@ function ChapterLearning({
                 handleSend();
               }
             }}
+            onPaste={e => {
+              // Ctrl+V 貼上截圖偵測
+              const items = e.clipboardData?.items;
+              if (!items) return;
+              for (let i = 0; i < items.length; i++) {
+                if (items[i].type.startsWith('image/')) {
+                  e.preventDefault();
+                  const file = items[i].getAsFile();
+                  if (file) handleImageFileSelected(file);
+                  break;
+                }
+              }
+            }}
           />
           <Button
             size="icon"
