@@ -157,12 +157,60 @@ export const smartBookLearningRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
       const settings = await getBookSettings(db, input.bookId);
+      const cost = settings.questionCost;
       const credit = await getOrCreateCredit(db, input.bookId, ctx.user.id);
-      if (credit.balance < settings.questionCost) {
-        throw new TRPCError({ code: "FORBIDDEN", message: `點數不足（需要 ${settings.questionCost} 點，目前剩餘 ${credit.balance} 點）` });
+      const today = new Date().toISOString().slice(0, 10);
+
+      // 取得有效每日點數
+      const needReset = credit.dailyResetAt !== today;
+      const currentDaily = needReset ? 0 : (credit.dailyBalance || 0);
+
+      // 檢查是否有足夠點數（每日 + 永久）
+      const totalAvailable = currentDaily + credit.balance;
+      if (totalAvailable < cost) {
+        throw new TRPCError({ code: "FORBIDDEN", message: `點數不足（需要 ${cost} 點，今日剩餘 ${currentDaily} 點，永久 ${credit.balance} 點）` });
       }
-      const newBalance = await addCredits(db, input.bookId, ctx.user.id, -settings.questionCost, "ask_question", "提問扣點");
-      return { success: true, newBalance, cost: settings.questionCost };
+
+      // 優先扣每日點數
+      let remainingCost = cost;
+      let newDailyBalance = currentDaily;
+      let newPermanentBalance = credit.balance;
+
+      if (currentDaily >= remainingCost) {
+        // 每日點數就夠扣
+        newDailyBalance = currentDaily - remainingCost;
+        remainingCost = 0;
+      } else {
+        // 每日點數不夠，先扣完每日再扣永久
+        remainingCost -= currentDaily;
+        newDailyBalance = 0;
+        newPermanentBalance = credit.balance - remainingCost;
+      }
+
+      // 更新每日點數
+      if (needReset || newDailyBalance !== currentDaily) {
+        await db.update(smartBookCredits)
+          .set({ dailyBalance: newDailyBalance, dailyResetAt: today })
+          .where(and(eq(smartBookCredits.bookId, input.bookId), eq(smartBookCredits.userId, ctx.user.id)));
+      }
+
+      // 更新永久點數（如果有扣永久點數）
+      if (newPermanentBalance !== credit.balance) {
+        const spent = credit.balance - newPermanentBalance;
+        await db.update(smartBookCredits)
+          .set({ balance: newPermanentBalance, totalSpent: credit.totalSpent + spent })
+          .where(and(eq(smartBookCredits.bookId, input.bookId), eq(smartBookCredits.userId, ctx.user.id)));
+      }
+
+      // 記錄交易
+      await db.insert(smartBookCreditTransactions).values({
+        bookId: input.bookId, userId: ctx.user.id,
+        amount: -cost, type: 'ask_question',
+        description: `提問扣點（每日 ${currentDaily - newDailyBalance} + 永久 ${credit.balance - newPermanentBalance}）`,
+        balanceAfter: newPermanentBalance,
+      });
+
+      return { success: true, newBalance: newPermanentBalance, newDailyBalance, cost };
     }),
 
   // --- 單元互動QA（學生端）---

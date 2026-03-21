@@ -1459,9 +1459,14 @@ function ChapterLearning({
           </div>
           {/* 點數顯示 */}
           {creditData !== undefined && (
-            <div className="flex items-center gap-1 bg-yellow-50 border border-yellow-200 rounded-full px-2.5 py-1">
+            <div className="flex items-center gap-1.5 bg-yellow-50 border border-yellow-200 rounded-full px-2.5 py-1" title={`永久點數：${creditData.balance} 點`}>
               <Coins className="w-3.5 h-3.5 text-yellow-500" />
-              <span className="text-xs font-medium text-yellow-700">{creditData.balance}</span>
+              <span className="text-xs font-medium text-yellow-700">
+                今日 {creditData.dailyBalance ?? 0}
+              </span>
+              {creditData.balance > 0 && (
+                <span className="text-xs text-yellow-500">+{creditData.balance}</span>
+              )}
             </div>
           )}
           {/* 挑戰考題按鈕 */}
@@ -1636,10 +1641,10 @@ function ChapterLearning({
       {/* 輸入框 */}
       <div className="bg-white border-t px-4 py-3 shrink-0">
         {/* 互動問答鎖定提示已移除 */}
-        {!isInputLocked && creditData !== undefined && creditData.balance === 0 && (
+        {!isInputLocked && creditData !== undefined && (creditData.balance === 0 && (creditData.dailyBalance ?? 0) === 0) && (
           <div className="max-w-4xl mx-auto mb-2 flex items-center gap-2 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
             <Coins className="w-4 h-4 text-red-400 shrink-0" />
-            <p className="text-xs text-red-600">點數不足，無法提問。請聯繫老師購買點數。</p>
+            <p className="text-xs text-red-600">點數不足，無法提問。請驗證章節獲得每日點數，或聯絡老師購買點數。</p>
           </div>
         )}
         <div className="max-w-4xl mx-auto flex gap-2 items-end">
@@ -1647,11 +1652,11 @@ function ChapterLearning({
             ref={inputRef}
             value={input}
             onChange={e => setInput(e.target.value)}
-            placeholder={isInputLocked ? "完成互動問答後才能提問..." : `有問題嗎？隨時舉手發問（剩餘 ${creditData?.balance ?? '?'} 點）`}
+            placeholder={isInputLocked ? "完成互動問答後才能提問..." : `有問題嗎？隨時裉手發問（今日 ${creditData?.dailyBalance ?? 0} + 永久 ${creditData?.balance ?? 0} 點）`}
             className={`flex-1 text-sm border rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-300 ${
               isInputLocked ? 'bg-gray-100 text-gray-400 cursor-not-allowed' : ''
             }`}
-            disabled={loading || isInputLocked || (creditData !== undefined && creditData.balance === 0)}
+            disabled={loading || isInputLocked || (creditData !== undefined && creditData.balance === 0 && (creditData.dailyBalance ?? 0) === 0)}
             onKeyDown={e => {
               if (e.key === "Enter" && !e.shiftKey) {
                 e.preventDefault();
