@@ -135,10 +135,10 @@ export const smartBookLearningRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
       const credit = await getOrCreateCredit(db, input.bookId, ctx.user.id);
-      const dailyBalance = await getDailyBalance(db, input.bookId, ctx.user.id);
-      // 取得帳戶永久點數
-      const [userRow] = await db.select({ permanentCredits: users.permanentCredits }).from(users).where(eq(users.id, ctx.user.id)).limit(1);
+      // 取得帳戶永久點數與每日點數（帳戶層級）
+      const [userRow] = await db.select({ permanentCredits: users.permanentCredits, dailyCredits: users.dailyCredits }).from(users).where(eq(users.id, ctx.user.id)).limit(1);
       const accountPermanentCredits = userRow?.permanentCredits ?? 0;
+      const dailyBalance = userRow?.dailyCredits ?? 0;
       // 檢查書本贈點是否已到期
       let balance = credit.balance;
       const balanceExpiresAt = (credit as any).balanceExpiresAt;
