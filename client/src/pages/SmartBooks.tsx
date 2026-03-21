@@ -2148,17 +2148,7 @@ function ChapterLearning({
               <span className="hidden sm:inline">今日 {todayHistory.todayVerifications.length} 章節</span>
             </button>
           )}
-          {/* 挑戰考題按鈕 */}
-          {challengeConfig?.enabled && (unitQAList || []).filter((q: any) => q.qaType === 'question').length >= 3 && (
-            <button
-              onClick={() => startChallengeMutation.mutate({ bookId: book.id, chapterId: chapter.id })}
-              disabled={startChallengeMutation.isPending}
-              className="flex items-center gap-1 bg-yellow-500 hover:bg-yellow-600 text-white rounded-full px-2.5 py-1 text-xs font-medium transition-colors"
-            >
-              <Trophy className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">挑戰</span>
-            </button>
-          )}
+          {/* 挑戰考題按鈕 - 暫時隱藏 */}
           {/* 清空對話按鈕 */}
           {messages.length > 0 && (
             <button
