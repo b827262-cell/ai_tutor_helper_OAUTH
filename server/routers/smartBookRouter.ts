@@ -1816,10 +1816,13 @@ export const smartBookStudentRouter = router({
     return books.map(book => {
       // 取最新的 passed 驗證記錄，避免舊的過期記錄影響判斷
       const verification = verifications.find(v => v.bookId === book.id);
+      // 安全考量：不回傳密碼明文，改用 hasBypassPassword 標記
+      const { bypassPassword: _bp, ...bookSafe } = book;
       // 每次都要驗證（-1）：永遠顯示未驗證，不管有沒有通過紀錄
       if (book.requireVerification && book.verificationValidDays === -1) {
         return {
-          ...book,
+          ...bookSafe,
+          hasBypassPassword: !!book.bypassPassword,
           isVerified: false,
           verificationExpiredAt: null,
         };
@@ -1827,7 +1830,8 @@ export const smartBookStudentRouter = router({
       const isVerified = !book.requireVerification || !!verification;
       const isExpired = verification?.expiredAt && new Date(verification.expiredAt) < new Date();
       return {
-        ...book,
+        ...bookSafe,
+        hasBypassPassword: !!book.bypassPassword,
         isVerified: isVerified && !isExpired,
         verificationExpiredAt: verification?.expiredAt,
       };

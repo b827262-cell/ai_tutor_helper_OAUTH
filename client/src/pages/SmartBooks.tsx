@@ -437,7 +437,7 @@ function PurchaseVerification({
               )}
 
               {/* 快速通關密碼區塊 */}
-              {book.bypassPassword && (
+              {book.hasBypassPassword && (
                 <div className="border-t border-gray-100 pt-4">
                   {!showBypass ? (
                     <button
