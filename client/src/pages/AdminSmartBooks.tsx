@@ -900,13 +900,9 @@ function BookSettingsDialog({
   });
 
   const [isPublic, setIsPublic] = useState(!!book?.isPublic);
-  const [requireVerification, setRequireVerification] = useState(!!book?.requireVerification);
-  const [verificationMode, setVerificationMode] = useState(book?.verificationMode || "ai_quiz");
   const [purchaseUrl, setPurchaseUrl] = useState(book?.purchaseUrl || "");
-  const [verificationValidDays, setVerificationValidDays] = useState(book?.verificationValidDays || 30);
   const [pageOffset, setPageOffset] = useState(book?.pageOffset || 0);
   const [hasPageNumbers, setHasPageNumbers] = useState(book?.hasPageNumbers !== 0);
-  const [bypassPassword, setBypassPassword] = useState(book?.bypassPassword || "");
   const [coverFile, setCoverFile] = useState<File | null>(null);
   const [coverPreview, setCoverPreview] = useState<string | null>(book?.coverImageUrl || null);
   const [uploadingCover, setUploadingCover] = useState(false);
@@ -914,13 +910,9 @@ function BookSettingsDialog({
   useEffect(() => {
     if (book) {
       setIsPublic(!!book.isPublic);
-      setRequireVerification(!!book.requireVerification);
-      setVerificationMode(book.verificationMode || "ai_quiz");
       setPurchaseUrl(book.purchaseUrl || "");
-      setVerificationValidDays(book.verificationValidDays || 30);
       setPageOffset(book.pageOffset || 0);
       setHasPageNumbers(book.hasPageNumbers !== 0);
-      setBypassPassword(book.bypassPassword || "");
       setCoverPreview(book.coverImageUrl || null);
       setCoverFile(null);
     }
@@ -948,13 +940,9 @@ function BookSettingsDialog({
       updateBook.mutate({
         id: book.id,
         isPublic,
-        requireVerification,
-        verificationMode: verificationMode as any,
         purchaseUrl,
-        verificationValidDays,
         pageOffset,
         hasPageNumbers,
-        bypassPassword: bypassPassword.trim() || null,
         coverBase64,
         coverFileName,
       });
@@ -979,14 +967,7 @@ function BookSettingsDialog({
             <Switch checked={isPublic} onCheckedChange={setIsPublic} />
           </div>
 
-          {/* 購書驗證 */}
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="font-medium text-sm">需要購書驗證</p>
-              <p className="text-xs text-gray-500">學生需通過驗證才能進入章節學習</p>
-            </div>
-            <Switch checked={requireVerification} onCheckedChange={setRequireVerification} />
-          </div>
+
 
           {/* 封面圖片 */}
           <div>
@@ -1060,86 +1041,17 @@ function BookSettingsDialog({
             <p className="text-xs text-gray-400 mt-1">例：封面佔 1 頁，書本第 1 頁實際是 PDF 第 2 頁，設為 1</p>
           </div>
 
-          {requireVerification && (
-            <div className="space-y-3 pl-4 border-l-2 border-blue-200">
-              {/* 驗證方式 */}
-              <div>
-                <Label className="text-sm">驗證方式</Label>
-                <div className="space-y-2 mt-2">
-                  {[
-                    { value: "ai_quiz", label: "AI 隨機抽查書本內容", desc: "AI 隨機問一個只有翻書才能回答的問題" },
-                    { value: "purchase_link", label: "顯示購書連結", desc: "顯示購書頁面，學生自行購買後繼續" },
-                    { value: "both", label: "兩者都用", desc: "先顯示購書連結，再進行 AI 驗證" },
-                  ].map(opt => (
-                    <label key={opt.value} className="flex items-start gap-2 cursor-pointer">
-                      <input
-                        type="radio"
-                        name="verificationMode"
-                        value={opt.value}
-                        checked={verificationMode === opt.value}
-                        onChange={e => setVerificationMode(e.target.value)}
-                        className="mt-0.5"
-                      />
-                      <div>
-                        <p className="text-sm font-medium">{opt.label}</p>
-                        <p className="text-xs text-gray-500">{opt.desc}</p>
-                      </div>
-                    </label>
-                  ))}
-                </div>
-              </div>
-
-              {/* 購書連結 */}
-              {(verificationMode === "purchase_link" || verificationMode === "both") && (
-                <div>
-                  <Label className="text-sm">購書連結</Label>
-                  <Input
-                    value={purchaseUrl}
-                    onChange={e => setPurchaseUrl(e.target.value)}
-                    placeholder="https://..."
-                    className="mt-1 text-sm"
-                  />
-                </div>
-              )}
-
-              {/* 驗證有效期 */}
-              <div>
-                <Label className="text-sm">驗證有效期</Label>
-                <Select
-                  value={String(verificationValidDays)}
-                  onValueChange={(v) => setVerificationValidDays(parseInt(v))}
-                >
-                  <SelectTrigger className="mt-1 text-sm">
-                    <SelectValue placeholder="選擇有效期" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="-1">每次都要驗證</SelectItem>
-                    <SelectItem value="1">1 天（每天一次）</SelectItem>
-                    <SelectItem value="7">7 天</SelectItem>
-                    <SelectItem value="30">30 天</SelectItem>
-                    <SelectItem value="90">90 天</SelectItem>
-                    <SelectItem value="365">1 年</SelectItem>
-                    <SelectItem value="0">永久有效</SelectItem>
-                  </SelectContent>
-                </Select>
-                <p className="text-xs text-gray-500 mt-1">驗證過期後學生需重新驗證（0 = 永久有效，-1 = 每次都要驗證）</p>
-              </div>
-              {/* 快速通關密碼 */}
-              <div className="mt-4 pt-4 border-t border-gray-100">
-                <Label className="text-sm font-medium flex items-center gap-1.5">
-                  <span>⚡ 快速通關密碼</span>
-                  <span className="text-xs font-normal text-gray-400">(可不設定)</span>
-                </Label>
-                <Input
-                  className="mt-1 text-sm"
-                  placeholder="輸入密碼，留空表示關閉此功能"
-                  value={bypassPassword}
-                  onChange={e => setBypassPassword(e.target.value)}
-                />
-                <p className="text-xs text-gray-500 mt-1">學生在驗證頁輸入此密碼可直接跳過驗證進入書本</p>
-              </div>
-            </div>
-          )}
+          {/* 購書連結 */}
+          <div>
+            <Label className="text-sm font-medium">購書連結</Label>
+            <Input
+              value={purchaseUrl}
+              onChange={e => setPurchaseUrl(e.target.value)}
+              placeholder="https://..."
+              className="mt-1 text-sm"
+            />
+            <p className="text-xs text-gray-500 mt-1">提供給學生的購書連結（可不填）</p>
+          </div>
         </div>
         <DialogFooter className="shrink-0 border-t pt-3 mt-0">
           <Button variant="ghost" onClick={onClose}>取消</Button>
@@ -1779,12 +1691,7 @@ export default function AdminSmartBooks() {
                   ) : (
                     <span>{book.totalPages || "?"} 頁</span>
                   )}
-                  {book.requireVerification && (
-                    <span className="flex items-center gap-1 text-orange-500">
-                      <Lock className="w-3 h-3" />
-                      需驗證
-                    </span>
-                  )}
+
                 </div>
                 {book.processingStatus === "processing" && book.processingStep && (
                   <p className="text-xs text-blue-600 mb-3 truncate">{book.processingStep}</p>
