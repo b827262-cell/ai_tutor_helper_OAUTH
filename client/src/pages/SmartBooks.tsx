@@ -1712,6 +1712,9 @@ function ChapterLearning({
                               {/* 頁碼已隱藏，以標題為主讓學生自行翻書 */}
                             </div>
                             <div className="flex items-center gap-1 shrink-0">
+                              {(st.progress ?? 0) >= 80 && !isCurrent && (
+                                <span className="text-green-500 text-xs" title="已完成">✓</span>
+                              )}
                               {isCurrent && <div className="w-1.5 h-1.5 rounded-full bg-blue-500" />}
                               {/* Q&A 按鈕 */}
                               <button
@@ -2078,17 +2081,29 @@ function ChapterLearning({
           ? `本章節 ${completedSubs}/${totalSubs} 個主題完成`
           : `本節學習進度 ${progressValue}%`;
         const progressColor = progressValue >= 80 ? 'bg-green-500' : progressValue >= 40 ? 'bg-blue-500' : 'bg-blue-400';
+        const isCompleted = progressValue >= 100;
         return (
-          <div className="px-4 pt-2 pb-1 bg-white border-t border-gray-100 shrink-0">
+          <div className={`px-4 pt-2 pb-1 border-t shrink-0 ${isCompleted ? 'bg-green-50 border-green-200' : 'bg-white border-gray-100'}`}>
             <div className="max-w-4xl mx-auto">
-              <div className="flex items-center justify-between mb-1">
-                <span className="text-xs text-gray-400">{progressLabel}</span>
-                <span className="text-xs font-semibold text-blue-500">{progressValue}%</span>
-              </div>
-              <div className="w-full bg-gray-100 rounded-full h-1">
+              {isCompleted ? (
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <span className="text-base">🎉</span>
+                    <span className="text-xs font-semibold text-green-700">本節學習完成！</span>
+                    <span className="text-xs text-green-600 bg-green-100 rounded-full px-2 py-0.5">+5 永久點數已獲得</span>
+                  </div>
+                  <span className="text-xs font-bold text-green-600">100%</span>
+                </div>
+              ) : (
+                <div className="flex items-center justify-between mb-1">
+                  <span className="text-xs text-gray-400">{progressLabel}</span>
+                  <span className="text-xs font-semibold text-blue-500">{progressValue}%</span>
+                </div>
+              )}
+              <div className="w-full bg-gray-100 rounded-full h-1 mt-1">
                 <div
                   className={`h-1 rounded-full transition-all duration-500 ${progressColor}`}
-                  style={{ width: `${progressValue}%` }}
+                  style={{ width: `${Math.min(progressValue, 100)}%` }}
                 />
               </div>
             </div>
