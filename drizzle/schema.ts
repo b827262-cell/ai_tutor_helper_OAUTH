@@ -2487,6 +2487,7 @@ export const smartBookCredits = mysqlTable("smart_book_credits", {
   totalSpent: int("total_spent").default(0).notNull(), // 累計消費
   dailyBalance: int("daily_balance").default(0).notNull(), // 每日點數（每天歸零）
   dailyResetAt: varchar("daily_reset_at", { length: 20 }), // 最後歸零日期 (YYYY-MM-DD)
+  balanceExpiresAt: timestamp("balance_expires_at", { mode: 'string' }), // 書本贈點到期時間（null = 永久有效）
   updatedAt: timestamp("updated_at", { mode: 'string' }).defaultNow().onUpdateNow().notNull(),
 },
 (table) => [
@@ -2536,6 +2537,7 @@ export const smartBookSettings = mysqlTable("smart_book_settings", {
   challengeRewardCredits: int("challenge_reward_credits").default(3).notNull(), // 全對獎勵點數
   // 首次解鎖贈點設定
   unlockCredits: int("unlock_credits").default(null), // null = 沖用全域預設，數字 = 覆蓋設定
+  unlockValidDays: int("unlock_valid_days").default(null), // null = 永久有效，數字 = 有效天數
   // 章節切換驗證設定
   chapterVerifyEnabled: tinyint("chapter_verify_enabled").default(1).notNull(),
   updatedAt: timestamp("updated_at", { mode: 'string' }).defaultNow().onUpdateNow().notNull(),

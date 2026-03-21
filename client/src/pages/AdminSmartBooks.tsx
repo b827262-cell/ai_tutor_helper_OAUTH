@@ -935,7 +935,8 @@ function BookSettingsDialog({
   const [coverFile, setCoverFile] = useState<File | null>(null);
   const [coverPreview, setCoverPreview] = useState<string | null>(book?.coverImageUrl || null);
   const [uploadingCover, setUploadingCover] = useState(false);
-  const [unlockCredits, setUnlockCredits] = useState<string>(""); // 空字串 = 沿用全域預設
+  const [unlockCredits, setUnlockCredits] = useState<string>(""); // 空字串 = 沖用全域預設
+  const [unlockValidDays, setUnlockValidDays] = useState<string>(""); // 空字串 = 永久有效
 
   // 讀取書本點數設定
   const settingsQuery = trpc.smartBookLearningAdmin.getSettings.useQuery(
@@ -959,6 +960,8 @@ function BookSettingsDialog({
     if (settingsQuery.data) {
       const uc = settingsQuery.data.unlockCredits;
       setUnlockCredits(uc !== null && uc !== undefined ? String(uc) : "");
+      const uvd = (settingsQuery.data as any).unlockValidDays;
+      setUnlockValidDays(uvd !== null && uvd !== undefined ? String(uvd) : "");
     }
   }, [settingsQuery.data]);
 
@@ -983,11 +986,13 @@ function BookSettingsDialog({
       }
       // 同時更新書本點數設定
       const unlockCreditsNum = unlockCredits.trim() === "" ? null : parseInt(unlockCredits);
-      if (unlockCreditsNum !== null && !isNaN(unlockCreditsNum)) {
-        updateSettingsMutation.mutate({ bookId: book.id, unlockCredits: unlockCreditsNum });
-      } else if (unlockCreditsNum === null) {
-        updateSettingsMutation.mutate({ bookId: book.id, unlockCredits: null });
-      }
+      const unlockValidDaysNum = unlockValidDays.trim() === "" ? null : parseInt(unlockValidDays);
+      const settingsPayload: any = { bookId: book.id };
+      if (unlockCreditsNum !== null && !isNaN(unlockCreditsNum)) settingsPayload.unlockCredits = unlockCreditsNum;
+      else settingsPayload.unlockCredits = null;
+      if (unlockValidDaysNum !== null && !isNaN(unlockValidDaysNum)) settingsPayload.unlockValidDays = unlockValidDaysNum;
+      else settingsPayload.unlockValidDays = null;
+      updateSettingsMutation.mutate(settingsPayload);
       updateBook.mutate({
         id: book.id,
         isPublic,
@@ -1119,7 +1124,24 @@ function BookSettingsDialog({
               />
               <span className="text-xs text-gray-500">點</span>
             </div>
-            <p className="text-xs text-gray-400 mt-1">學生首次進入此書時自動贈送。留空表示沿用系統全域預設（50 點），設為 0 則不贈點</p>
+            <p className="text-xs text-gray-400 mt-1">學生首次進入此書時自動贈送。留空表示沖用系統全域預設（50 點），設為 0 則不贈點</p>
+          </div>
+          {/* 贈點有效天數 */}
+          <div>
+            <Label className="text-sm font-medium">贈點有效天數</Label>
+            <div className="flex items-center gap-2 mt-1">
+              <Input
+                type="number"
+                min="0"
+                max="365"
+                value={unlockValidDays}
+                onChange={e => setUnlockValidDays(e.target.value)}
+                placeholder="留空 = 永久有效"
+                className="w-40 text-sm"
+              />
+              <span className="text-xs text-gray-500">天</span>
+            </div>
+            <p className="text-xs text-gray-400 mt-1">贈點從首次解鎖起算，超過有效天數後自動歸零。留空表示永久有效</p>
           </div>
         </div>
         <DialogFooter className="shrink-0 border-t pt-3 mt-0">

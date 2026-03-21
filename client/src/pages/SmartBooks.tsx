@@ -877,14 +877,25 @@ function BookDetail({
             {/* 點數概覽 */}
             <div className="bg-gradient-to-r from-yellow-50 to-amber-50 border border-yellow-200 rounded-xl p-4">
               <div className="flex items-center gap-3">
-                <div className="w-12 h-12 rounded-full bg-yellow-100 flex items-center justify-center">
+                <div className="w-12 h-12 rounded-full bg-yellow-100 flex items-center justify-center shrink-0">
                   <Coins className="w-6 h-6 text-yellow-600" />
                 </div>
-                <div>
-                  <p className="text-sm text-yellow-700">本書可用點數</p>
-                  <p className="text-2xl font-bold text-yellow-800">
-                    {myCreditsQuery.isLoading ? '...' : (myCreditsQuery.data?.balance ?? 0)} 點
-                  </p>
+                <div className="flex-1">
+                  <p className="text-sm text-yellow-700 font-medium mb-2">本書可用點數</p>
+                  <div className="grid grid-cols-3 gap-2">
+                    <div className="bg-amber-50 rounded-lg px-2 py-1.5 text-center">
+                      <p className="text-xs text-amber-600">書本贈點</p>
+                      <p className="text-lg font-bold text-amber-700">{myCreditsQuery.isLoading ? '...' : (myCreditsQuery.data?.balance ?? 0)}</p>
+                    </div>
+                    <div className="bg-yellow-50 rounded-lg px-2 py-1.5 text-center">
+                      <p className="text-xs text-yellow-600">今日點數</p>
+                      <p className="text-lg font-bold text-yellow-700">{myCreditsQuery.isLoading ? '...' : (myCreditsQuery.data?.dailyBalance ?? 0)}</p>
+                    </div>
+                    <div className="bg-blue-50 rounded-lg px-2 py-1.5 text-center">
+                      <p className="text-xs text-blue-600">永久點數</p>
+                      <p className="text-lg font-bold text-blue-700">{myCreditsQuery.isLoading ? '...' : (myCreditsQuery.data?.accountPermanentCredits ?? 0)}</p>
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
@@ -2437,24 +2448,9 @@ function ChapterLearning({
         {/* 快捷按鈕已移至 AI 訊息泡泡下方 */}
         {!isInputLocked && creditData !== undefined && (((creditData as any).accountPermanentCredits ?? 0) === 0 && (creditData.dailyBalance ?? 0) === 0 && (creditData.balance ?? 0) === 0) && (
           <div className="max-w-4xl mx-auto mb-2 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
-            <div className="flex items-center gap-2 mb-1.5">
+            <div className="flex items-center gap-2">
               <Coins className="w-4 h-4 text-amber-500 shrink-0" />
-              <p className="text-xs text-amber-700 font-medium">今日點數已用完！驗證新章節可獲得 5 點</p>
-            </div>
-            <div className="flex gap-2 flex-wrap">
-              {mainChapters
-                .filter((ch: any) => ch.id !== chapter?.id)
-                .slice(0, 3)
-                .map((ch: any) => (
-                  <button
-                    key={ch.id}
-                    onClick={() => setChapter(ch)}
-                    className="text-xs bg-amber-100 hover:bg-amber-200 text-amber-800 rounded-full px-2.5 py-1 transition-colors"
-                  >
-                    {ch.title.length > 12 ? ch.title.slice(0, 12) + '...' : ch.title}
-                  </button>
-                ))
-              }
+              <p className="text-xs text-amber-700 font-medium">書本贈點已用完，可繼續使用每日點數或永久點數提問</p>
             </div>
           </div>
         )}

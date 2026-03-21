@@ -139,7 +139,19 @@ export const smartBookLearningRouter = router({
       // 取得帳戶永久點數
       const [userRow] = await db.select({ permanentCredits: users.permanentCredits }).from(users).where(eq(users.id, ctx.user.id)).limit(1);
       const accountPermanentCredits = userRow?.permanentCredits ?? 0;
-      return { balance: credit.balance, totalEarned: credit.totalEarned, totalSpent: credit.totalSpent, dailyBalance, accountPermanentCredits };
+      // 檢查書本贈點是否已到期
+      let balance = credit.balance;
+      const balanceExpiresAt = (credit as any).balanceExpiresAt;
+      if (balanceExpiresAt && new Date(balanceExpiresAt) < new Date()) {
+        // 贈點已到期，自動歸零
+        if (balance > 0) {
+          await db.update(smartBookCredits)
+            .set({ balance: 0 })
+            .where(and(eq(smartBookCredits.bookId, input.bookId), eq(smartBookCredits.userId, ctx.user.id)));
+          balance = 0;
+        }
+      }
+      return { balance, totalEarned: credit.totalEarned, totalSpent: credit.totalSpent, dailyBalance, accountPermanentCredits, balanceExpiresAt: balanceExpiresAt || null };
     }),
 
   getCreditHistory: protectedProcedure
@@ -205,6 +217,15 @@ export const smartBookLearningRouter = router({
         return { granted: false, credits: 0 };
       }
 
+      // 計算贈點到期時間
+      let balanceExpiresAt: string | null = null;
+      const unlockValidDays = (settings as any).unlockValidDays;
+      if (unlockValidDays && unlockValidDays > 0) {
+        const expiresDate = new Date();
+        expiresDate.setDate(expiresDate.getDate() + unlockValidDays);
+        balanceExpiresAt = expiresDate.toISOString().slice(0, 19).replace('T', ' ');
+      }
+
       // 贈點
       const newBalance = await addCredits(
         db,
@@ -212,10 +233,17 @@ export const smartBookLearningRouter = router({
         ctx.user.id,
         unlockCredits,
         'first_unlock',
-        `首次解鎖「${input.bookId}」書本，贈送 ${unlockCredits} 點`
+        `首次解鎖「${input.bookId}」書本，贈送 ${unlockCredits} 點${balanceExpiresAt ? `（有效至 ${balanceExpiresAt.slice(0, 10)}）` : ''}`
       );
 
-      return { granted: true, credits: unlockCredits, newBalance };
+      // 更新到期時間
+      if (balanceExpiresAt) {
+        await db.update(smartBookCredits)
+          .set({ balanceExpiresAt })
+          .where(and(eq(smartBookCredits.bookId, input.bookId), eq(smartBookCredits.userId, ctx.user.id)));
+      }
+
+      return { granted: true, credits: unlockCredits, newBalance, expiresAt: balanceExpiresAt };
     }),
 
   // 提問扣點
@@ -931,6 +959,7 @@ export const smartBookLearningAdminRouter = router({
       challengeRewardCredits: z.number().min(0).max(999).optional(),
       chapterVerifyEnabled: z.boolean().optional(),
       unlockCredits: z.number().min(0).max(9999).nullable().optional(), // null = 沖用全域預設
+      unlockValidDays: z.number().min(0).max(365).nullable().optional(), // null = 永久有效
     }))
     .mutation(async ({ input }) => {
       const db = await getDb();
@@ -947,6 +976,7 @@ export const smartBookLearningAdminRouter = router({
       if (input.challengeRewardCredits !== undefined) updates.challengeRewardCredits = input.challengeRewardCredits;
       if (input.chapterVerifyEnabled !== undefined) updates.chapterVerifyEnabled = input.chapterVerifyEnabled ? 1 : 0;
       if (input.unlockCredits !== undefined) updates.unlockCredits = input.unlockCredits; // null = 沖用全域預設
+      if (input.unlockValidDays !== undefined) updates.unlockValidDays = input.unlockValidDays; // null = 永久有效
 
       await db.update(smartBookSettings).set(updates).where(eq(smartBookSettings.bookId, input.bookId));
       return { success: true };
