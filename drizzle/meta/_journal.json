@@ -456,6 +456,13 @@
       "when": 1774071777903,
       "tag": "0064_opposite_speed",
       "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "5",
+      "when": 1774073926521,
+      "tag": "0065_condemned_lady_vermin",
+      "breakpoints": true
     }
   ]
 }

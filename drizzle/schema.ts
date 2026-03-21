@@ -2375,6 +2375,8 @@ export const smartBookChapters = mysqlTable("smart_book_chapters", {
   parentChapterId: int("parent_chapter_id"),
   /** AI 自動拆分狀態：none=未拆分, splitting=拆分中, done=已拆分 */
   splitStatus: varchar("split_status", { length: 20 }).default("none"),
+  /** 是否開放給學生：1=開放, 0=關閉（如序、推薦序等不相關章節） */
+  isEnabled: tinyint("is_enabled").default(1).notNull(),
   createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at", { mode: 'string' }).defaultNow().onUpdateNow().notNull(),
 },

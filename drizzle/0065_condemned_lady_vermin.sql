@@ -1,0 +1,1 @@
+ALTER TABLE `smart_book_chapters` ADD `is_enabled` tinyint DEFAULT 1 NOT NULL;

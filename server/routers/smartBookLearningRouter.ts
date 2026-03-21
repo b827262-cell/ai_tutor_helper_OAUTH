@@ -606,6 +606,43 @@ export const smartBookLearningRouter = router({
         newBalance,
       };
     }),
+
+  /** 取得今日學習歷史：驗證章節 + 點數使用記錄 */
+  getTodayLearningHistory: protectedProcedure
+    .input(z.object({ bookId: z.number() }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      const today = new Date().toISOString().slice(0, 10);
+      const todayVerifications = await db
+        .select({
+          id: smartBookChapterDailyVerifications.id,
+          chapterId: smartBookChapterDailyVerifications.chapterId,
+          verifiedAt: smartBookChapterDailyVerifications.verifiedAt,
+          chapterTitle: smartBookChapters.title,
+        })
+        .from(smartBookChapterDailyVerifications)
+        .leftJoin(smartBookChapters, eq(smartBookChapterDailyVerifications.chapterId, smartBookChapters.id))
+        .where(and(
+          eq(smartBookChapterDailyVerifications.bookId, input.bookId),
+          eq(smartBookChapterDailyVerifications.userId, ctx.user.id),
+          eq(smartBookChapterDailyVerifications.verifiedDate, today)
+        ))
+        .orderBy(desc(smartBookChapterDailyVerifications.verifiedAt));
+      const todayTransactions = await db
+        .select()
+        .from(smartBookCreditTransactions)
+        .where(and(
+          eq(smartBookCreditTransactions.bookId, input.bookId),
+          eq(smartBookCreditTransactions.userId, ctx.user.id),
+          sql`DATE(${smartBookCreditTransactions.createdAt}) = ${today}`
+        ))
+        .orderBy(desc(smartBookCreditTransactions.createdAt))
+        .limit(50);
+      const todayEarned = todayTransactions.filter(t => t.amount > 0).reduce((s, t) => s + t.amount, 0);
+      const todaySpent = todayTransactions.filter(t => t.amount < 0).reduce((s, t) => s + Math.abs(t.amount), 0);
+      return { todayVerifications, todayTransactions, todayEarned, todaySpent, today };
+    }),
 });
 
 // ===========================

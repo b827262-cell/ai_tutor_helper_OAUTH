@@ -785,11 +785,14 @@ export const smartBookAdminRouter = router({
     title: z.string().optional(),
     startPage: z.number().optional(),
     endPage: z.number().optional(),
+    isEnabled: z.boolean().optional(),
   })).mutation(async ({ input }) => {
     const db2 = await getDb();
     if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
 
-    const { id, ...updates } = input;
+    const { id, isEnabled, ...rest } = input;
+    const updates: any = { ...rest };
+    if (isEnabled !== undefined) updates.isEnabled = isEnabled ? 1 : 0;
     await db2.update(smartBookChapters).set(updates).where(eq(smartBookChapters.id, id));
     return { success: true };
   }),
@@ -1882,7 +1885,11 @@ export const smartBookStudentRouter = router({
     const chapters = await db2
       .select()
       .from(smartBookChapters)
-      .where(eq(smartBookChapters.bookId, input.bookId))
+      .where(
+        isAdmin
+          ? eq(smartBookChapters.bookId, input.bookId)
+          : and(eq(smartBookChapters.bookId, input.bookId), eq(smartBookChapters.isEnabled, 1))
+      )
       .orderBy(asc(smartBookChapters.sortOrder));
 
     // 取得學習進度

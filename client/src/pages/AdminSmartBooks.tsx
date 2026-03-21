@@ -42,6 +42,7 @@ import {
   ChevronRight,
   Settings,
   Eye,
+  EyeOff,
   Link,
   CheckCircle,
   XCircle,
@@ -459,7 +460,7 @@ function ChapterEditor({
                       <div className="flex items-start justify-between gap-2">
                         <div className="flex-1 min-w-0">
                           <button
-                            className="font-medium text-sm text-left w-full hover:text-blue-600 transition-colors"
+                            className={`font-medium text-sm text-left w-full hover:text-blue-600 transition-colors ${ch.isEnabled === 0 ? 'text-gray-400 line-through' : ''}`}
                             onClick={() => onJumpToPage(ch.startPage)}
                             title="點擊跳到此章節"
                           >
@@ -467,6 +468,11 @@ function ChapterEditor({
                           </button>
                           <div className="flex items-center gap-2 mt-1">
                             <span className="text-xs text-gray-400">第 {ch.startPage}-{ch.endPage} 頁 ({chPages}頁)</span>
+                            {ch.isEnabled === 0 && (
+                              <Badge variant="outline" className="text-xs h-4 px-1 text-gray-400 border-gray-300">
+                                已關閉
+                              </Badge>
+                            )}
                             {hasSubs && (
                               <Badge variant="secondary" className="text-xs h-4 px-1">
                                 {subTopics.length} 子主題
@@ -517,6 +523,15 @@ function ChapterEditor({
                               <Scissors className="w-3.5 h-3.5" />
                             </Button>
                           )}
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className={`h-7 w-7 ${ch.isEnabled !== 0 ? 'text-green-500 hover:text-green-700' : 'text-gray-300 hover:text-gray-500'}`}
+                            onClick={() => updateChapter.mutate({ id: ch.id, isEnabled: ch.isEnabled === 0 })}
+                            title={ch.isEnabled !== 0 ? '點擊關閉（學生看不到）' : '點擊開放（學生可看）'}
+                          >
+                            {ch.isEnabled !== 0 ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                          </Button>
                           <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => startEdit(ch)}>
                             <Edit2 className="w-3.5 h-3.5" />
                           </Button>
@@ -1011,6 +1026,7 @@ function BookSettingsDialog({
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="-1">每次都要驗證</SelectItem>
+                    <SelectItem value="1">1 天（每天一次）</SelectItem>
                     <SelectItem value="7">7 天</SelectItem>
                     <SelectItem value="30">30 天</SelectItem>
                     <SelectItem value="90">90 天</SelectItem>
