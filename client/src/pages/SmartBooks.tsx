@@ -721,7 +721,7 @@ function SavedNotebook({ bookId }: { bookId: number }) {
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex-1 min-w-0">
                         <p className="text-xs text-blue-500 mb-1">🤖 AI 回覆</p>
-                        <div className="text-sm text-gray-700 leading-relaxed line-clamp-4 prose prose-sm max-w-none">
+                        <div className="text-sm text-gray-700 leading-relaxed line-clamp-4 overflow-hidden break-words w-full">
                           <Streamdown>{item.content}</Streamdown>
                         </div>
                       </div>
@@ -1623,7 +1623,7 @@ function ChapterLearning({
         }`}
       >
         {/* 側欄標題 */}
-        <div className="px-4 py-3 border-b flex items-center justify-between shrink-0">
+        <div className="px-4 py-3 border-b flex items-center justify-between shrink-0" style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top, 0px))' }}>
           <div className="flex items-center gap-2">
             <BookMarked className="w-4 h-4 text-blue-600" />
             <span className="font-semibold text-sm text-gray-800">章節目錄</span>
@@ -2136,7 +2136,7 @@ function ChapterLearning({
             ref={inputRef}
             value={input}
             onChange={e => setInput(e.target.value)}
-            placeholder={readingCountdown > 0 ? `請先花一點時間閱讀，倒數結束後可發問...` : `有問題嗎？隨時裉手發問（今日 ${creditData?.dailyBalance ?? 0} + 永久 ${(creditData as any)?.accountPermanentCredits ?? 0} 點）`}
+            placeholder={readingCountdown > 0 ? `請先花一點時間閱讀，倒數結束後可發問...` : `有問題嗎？隨時發問（今日 ${creditData?.dailyBalance ?? 0} + 永久 ${(creditData as any)?.accountPermanentCredits ?? 0} 點）`}
             className={`flex-1 text-sm border rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-300 ${
               isInputLocked ? 'bg-gray-100 text-gray-400 cursor-not-allowed' : ''
             }`}
