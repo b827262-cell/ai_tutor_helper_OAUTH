@@ -11,6 +11,7 @@ import {
   smartBookChapterQA,
   smartBookCredits,
   smartBookCreditTransactions,
+  smartBookChapterDailyVerifications,
   users,
   type SmartBook,
   type SmartBookChapter,
@@ -1914,6 +1915,7 @@ export const smartBookStudentRouter = router({
   /** 取得驗證問題 */
   getVerificationQuestion: protectedProcedure.input(z.object({
     bookId: z.number(),
+    chapterId: z.number().optional(), // 章節 ID，用於每日限制
     verificationId: z.number().optional(), // 若指定，表示換題（需檢查換題次數）
   })).mutation(async ({ input, ctx }) => {
     const db2 = await getDb();
@@ -1923,6 +1925,25 @@ export const smartBookStudentRouter = router({
     if (!book) throw new TRPCError({ code: "NOT_FOUND", message: "書本不存在" });
     if (!book.extractedText || !book.pageIndex) {
       throw new TRPCError({ code: "BAD_REQUEST", message: "書本尚未處理完成" });
+    }
+
+    // 檢查同一章節今日是否已驗證過（防止刷點）
+    if (input.chapterId) {
+      const today = new Date().toISOString().slice(0, 10);
+      const [alreadyVerified] = await db2.select()
+        .from(smartBookChapterDailyVerifications)
+        .where(and(
+          eq(smartBookChapterDailyVerifications.chapterId, input.chapterId),
+          eq(smartBookChapterDailyVerifications.userId, ctx.user.id),
+          eq(smartBookChapterDailyVerifications.verifiedDate, today)
+        )).limit(1);
+      if (alreadyVerified) {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "此章節今日已驗證過，明天再來吧！請切換其他章節進行驗證。",
+          cause: { alreadyVerifiedToday: true },
+        });
+      }
     }
 
     // 換題邏輯：檢查換題次數限制（每輪最多 2 次）
@@ -1980,6 +2001,7 @@ export const smartBookStudentRouter = router({
       questionAsked: question,
       correctAnswer: answer,
       pageReferenced: page,
+      chapterId: input.chapterId || null,
     });
 
     // 取得目前答對次數（換題時保留）
@@ -2122,6 +2144,27 @@ export const smartBookStudentRouter = router({
         roundAttemptCount: 0,
         correctRoundCount: newCorrectRoundCount,
       }).where(eq(smartBookVerifications.id, input.verificationId));
+
+      // 記錄今日已驗證此章節（防止重複刷點）
+      const chapterId = verification.chapterId;
+      if (chapterId) {
+        const today2 = now.toISOString().slice(0, 10);
+        const [existingDailyVerif] = await db2.select()
+          .from(smartBookChapterDailyVerifications)
+          .where(and(
+            eq(smartBookChapterDailyVerifications.chapterId, chapterId),
+            eq(smartBookChapterDailyVerifications.userId, ctx.user.id),
+            eq(smartBookChapterDailyVerifications.verifiedDate, today2)
+          )).limit(1);
+        if (!existingDailyVerif) {
+          await db2.insert(smartBookChapterDailyVerifications).values({
+            bookId: verification.bookId,
+            chapterId,
+            userId: ctx.user.id,
+            verifiedDate: today2,
+          });
+        }
+      }
 
       // 驗證通過獎勵 5 點每日點數
       const VERIFY_DAILY_BONUS = 5;

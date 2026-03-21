@@ -2391,6 +2391,7 @@ export const smartBookVerifications = mysqlTable("smart_book_verifications", {
   id: int("id").autoincrement().primaryKey(),
   bookId: int("book_id").notNull(),
   userId: int("user_id").notNull(),
+  chapterId: int("chapter_id"), // 章節 ID，用於每日限制
   status: mysqlEnum("status", ['pending', 'passed', 'failed']).default('pending').notNull(),
   questionAsked: text("question_asked"),
   correctAnswer: text("correct_answer"),

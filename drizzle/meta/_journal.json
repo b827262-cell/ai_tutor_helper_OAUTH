@@ -449,6 +449,13 @@
       "when": 1774066580542,
       "tag": "0063_tough_grim_reaper",
       "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "5",
+      "when": 1774071777903,
+      "tag": "0064_opposite_speed",
+      "breakpoints": true
     }
   ]
 }

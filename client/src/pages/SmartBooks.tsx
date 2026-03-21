@@ -341,7 +341,7 @@ function PurchaseVerification({
         setChangeCount(0);
         // 自動取得下一題（傳入舊 verificationId 讓後端能讀取 correctRoundCount）
         toast.success(`答對！（${newCount}/${REQUIRED_CORRECT}）請繼續作答第 ${newCount + 1} 題`);
-        getQuiz.mutate({ bookId: data.bookId, verificationId: verificationId ?? undefined });
+        getQuiz.mutate({ bookId: data.bookId, chapterId: chapter?.id, verificationId: verificationId ?? undefined });
       } else if (data.locked) {
         setLockedPurchaseUrl(data.purchaseUrl || null);
         setStep("locked");
@@ -417,7 +417,7 @@ function PurchaseVerification({
                   </p>
                   <Button
                     className="w-full"
-                    onClick={() => getQuiz.mutate({ bookId: book.id })}
+                    onClick={() => getQuiz.mutate({ bookId: book.id, chapterId: chapter?.id })}
                     disabled={getQuiz.isPending}
                   >
                     {getQuiz.isPending ? (
@@ -829,6 +829,9 @@ function ChapterLearning({
   // ===== 新功能狀態 =====
   // 點數
   const { data: creditData, refetch: refetchCredits } = trpc.smartBookLearning.getCredits.useQuery({ bookId: book.id });
+  // 今日學習歷史
+  const { data: todayHistory, refetch: refetchTodayHistory } = trpc.smartBookLearning.getTodayLearningHistory.useQuery({ bookId: book.id });
+  const [showTodayHistory, setShowTodayHistory] = useState(false);
   // 單元QA
   const [showUnitQA, setShowUnitQA] = useState(true);
   const { data: unitQAList, refetch: refetchUnitQA } = trpc.smartBookLearning.getUnitQAList.useQuery(
@@ -884,6 +887,7 @@ function ChapterLearning({
     onSuccess: (data) => {
       toast.success(`✅ 驗證通過！獲得 ${data.bonusCredits} 點獎勵`);
       refetchCredits();
+      refetchTodayHistory();
       setShowChapterVerify(false);
       if (pendingChapter) {
         handleSelectChapter(pendingChapter, true);
@@ -1240,6 +1244,77 @@ function ChapterLearning({
           </div>
         </div>
       )}
+      {/* 今日學習紀錄 Modal */}
+      {showTodayHistory && todayHistory && (
+        <div className="fixed inset-0 bg-black/60 z-40 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-xl max-w-md w-full p-6">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-lg font-bold flex items-center gap-2">
+                <CheckCircle className="w-5 h-5 text-green-500" />今日學習紀錄
+              </h3>
+              <button onClick={() => setShowTodayHistory(false)} className="text-gray-400 hover:text-gray-600">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* 統計摘要 */}
+            <div className="grid grid-cols-3 gap-3 mb-4">
+              <div className="bg-green-50 rounded-xl p-3 text-center">
+                <p className="text-2xl font-bold text-green-600">{todayHistory.todayVerifications.length}</p>
+                <p className="text-xs text-green-700">驗證章節</p>
+              </div>
+              <div className="bg-blue-50 rounded-xl p-3 text-center">
+                <p className="text-2xl font-bold text-blue-600">{todayHistory.todayEarned}</p>
+                <p className="text-xs text-blue-700">獲得點數</p>
+              </div>
+              <div className="bg-orange-50 rounded-xl p-3 text-center">
+                <p className="text-2xl font-bold text-orange-600">{todayHistory.todaySpent}</p>
+                <p className="text-xs text-orange-700">使用點數</p>
+              </div>
+            </div>
+
+            {/* 驗證章節列表 */}
+            {todayHistory.todayVerifications.length > 0 && (
+              <div className="mb-4">
+                <p className="text-sm font-medium text-gray-700 mb-2">今日驗證章節</p>
+                <div className="space-y-1.5 max-h-40 overflow-y-auto">
+                  {todayHistory.todayVerifications.map((v: any) => (
+                    <div key={v.id} className="flex items-center gap-2 bg-green-50 rounded-lg px-3 py-2">
+                      <CheckCircle className="w-3.5 h-3.5 text-green-500 shrink-0" />
+                      <span className="text-sm text-gray-700 flex-1">{v.chapterTitle || `章節 ${v.chapterId}`}</span>
+                      <span className="text-xs text-gray-400">{new Date(v.verifiedAt).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' })}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* 點數使用記錄 */}
+            {todayHistory.todayTransactions.length > 0 && (
+              <div>
+                <p className="text-sm font-medium text-gray-700 mb-2">點數明細</p>
+                <div className="space-y-1 max-h-32 overflow-y-auto">
+                  {todayHistory.todayTransactions.map((t: any) => (
+                    <div key={t.id} className="flex items-center justify-between text-xs py-1 border-b border-gray-100">
+                      <span className="text-gray-600">{t.description || t.type}</span>
+                      <span className={t.amount > 0 ? 'text-green-600 font-medium' : 'text-red-500'}>
+                        {t.amount > 0 ? '+' : ''}{t.amount}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <button
+              onClick={() => setShowTodayHistory(false)}
+              className="mt-4 w-full py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg text-sm font-medium transition-colors"
+            >
+              關閉
+            </button>
+          </div>
+        </div>
+      )}
       {/* 左側章節目錄側欄 */}
       <div
         className={`bg-white border-r flex flex-col shrink-0 transition-all duration-300 overflow-hidden ${
@@ -1469,6 +1544,17 @@ function ChapterLearning({
               )}
             </div>
           )}
+          {/* 今日學習紀錄按鈕 */}
+          {todayHistory && (todayHistory.todayVerifications.length > 0 || todayHistory.todaySpent > 0) && (
+            <button
+              onClick={() => setShowTodayHistory(true)}
+              className="flex items-center gap-1 bg-green-50 hover:bg-green-100 border border-green-200 text-green-700 rounded-full px-2.5 py-1 text-xs font-medium transition-colors"
+              title="今日學習紀錄"
+            >
+              <CheckCircle className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">今日 {todayHistory.todayVerifications.length} 章節</span>
+            </button>
+          )}
           {/* 挑戰考題按鈕 */}
           {challengeConfig?.enabled && (unitQAList || []).filter((q: any) => q.qaType === 'question').length >= 3 && (
             <button
@@ -1642,9 +1728,26 @@ function ChapterLearning({
       <div className="bg-white border-t px-4 py-3 shrink-0">
         {/* 互動問答鎖定提示已移除 */}
         {!isInputLocked && creditData !== undefined && (creditData.balance === 0 && (creditData.dailyBalance ?? 0) === 0) && (
-          <div className="max-w-4xl mx-auto mb-2 flex items-center gap-2 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
-            <Coins className="w-4 h-4 text-red-400 shrink-0" />
-            <p className="text-xs text-red-600">點數不足，無法提問。請驗證章節獲得每日點數，或聯絡老師購買點數。</p>
+          <div className="max-w-4xl mx-auto mb-2 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+            <div className="flex items-center gap-2 mb-1.5">
+              <Coins className="w-4 h-4 text-amber-500 shrink-0" />
+              <p className="text-xs text-amber-700 font-medium">今日點數已用完！驗證新章節可獲得 5 點</p>
+            </div>
+            <div className="flex gap-2 flex-wrap">
+              {mainChapters
+                .filter((ch: any) => ch.id !== chapter?.id)
+                .slice(0, 3)
+                .map((ch: any) => (
+                  <button
+                    key={ch.id}
+                    onClick={() => setChapter(ch)}
+                    className="text-xs bg-amber-100 hover:bg-amber-200 text-amber-800 rounded-full px-2.5 py-1 transition-colors"
+                  >
+                    {ch.title.length > 12 ? ch.title.slice(0, 12) + '...' : ch.title}
+                  </button>
+                ))
+              }
+            </div>
           </div>
         )}
         <div className="max-w-4xl mx-auto flex gap-2 items-end">
