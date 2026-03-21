@@ -1443,9 +1443,11 @@ function ChapterLearning({
   // 切換章節時重置對話（加入章節驗證邏輯）
   const handleSelectChapter = (ch: any, skipVerify = false) => {
     if (ch.id === chapter.id) return;
-    // 已完成學習的章節：用 progress >= 80 判斷（與勾勾顯示一致）
+    // 已完成學習的章節：優先用 ch 物件本身的 progress（列表傳入），allChapters 為備援
+    // 避免 allChapters 還沒載入時判斷出錯導致誤彈驗證框
     const chapterData = allChapters.find((c: any) => c.id === ch.id);
-    const isChapterAlreadyCompleted = (chapterData?.progress ?? 0) >= 80;
+    const chapterProgress = chapterData?.progress ?? ch.progress ?? 0;
+    const isChapterAlreadyCompleted = chapterProgress >= 80;
     // 若需要章節驗證且未跳過，且該章節尚未完成學習
     if (!skipVerify && !isChapterAlreadyCompleted) {
       setPendingChapter(ch);
