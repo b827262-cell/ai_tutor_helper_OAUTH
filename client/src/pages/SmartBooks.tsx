@@ -417,7 +417,7 @@ function PurchaseVerification({
                   </p>
                   <Button
                     className="w-full"
-                    onClick={() => getQuiz.mutate({ bookId: book.id, chapterId: chapter?.id })}
+                    onClick={() => getQuiz.mutate({ bookId: book.id })}
                     disabled={getQuiz.isPending}
                   >
                     {getQuiz.isPending ? (
