@@ -1,0 +1,1 @@
+ALTER TABLE `smart_books` ADD `bypass_password` varchar(100);

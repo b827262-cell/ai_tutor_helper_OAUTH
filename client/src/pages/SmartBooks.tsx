@@ -429,6 +429,46 @@ function PurchaseVerification({
                 </div>
               )}
 
+              {/* 快速通關密碼區塊 */}
+              {book.bypassPassword && (
+                <div className="border-t border-gray-100 pt-4">
+                  {!showBypass ? (
+                    <button
+                      onClick={() => setShowBypass(true)}
+                      className="w-full text-xs text-gray-400 hover:text-gray-600 flex items-center justify-center gap-1 py-1"
+                    >
+                      <Zap className="w-3 h-3" />
+                      有通關密碼?
+                    </button>
+                  ) : (
+                    <div className="space-y-2">
+                      <p className="text-xs text-gray-500 font-medium flex items-center gap-1">
+                        <Zap className="w-3 h-3 text-yellow-500" />
+                        輸入快速通關密碼
+                      </p>
+                      <div className="flex gap-2">
+                        <input
+                          type="password"
+                          value={bypassInput}
+                          onChange={e => { setBypassInput(e.target.value); setBypassError(""); }}
+                          placeholder="輸入密碼..."
+                          className="flex-1 text-sm border border-gray-200 rounded-lg px-3 py-2 outline-none focus:border-blue-400"
+                          onKeyDown={e => e.key === 'Enter' && bypassInput.trim() && bypassVerification.mutate({ bookId: book.id, password: bypassInput.trim() })}
+                        />
+                        <Button
+                          size="sm"
+                          onClick={() => bypassVerification.mutate({ bookId: book.id, password: bypassInput.trim() })}
+                          disabled={!bypassInput.trim() || bypassVerification.isPending}
+                        >
+                          {bypassVerification.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : "確認"}
+                        </Button>
+                      </div>
+                      {bypassError && <p className="text-xs text-red-500">{bypassError}</p>}
+                    </div>
+                  )}
+                </div>
+              )}
+
               <Button variant="ghost" className="w-full text-sm" onClick={onBack}>
                 返回書本列表
               </Button>
@@ -857,7 +897,39 @@ function ChapterLearning({
 
   // 輸入框鎖定：已移除，直接開放提問（互動學習區塊已移除）
   const hasQuestionQA = false;
-  const isInputLocked = false;
+
+  // 閱讀倒數計時器
+  const [readingCountdown, setReadingCountdown] = useState<number>(0); // 剩餘秒數，0 表示未啟動
+  const [readingPage, setReadingPage] = useState<number | null>(null); // 正在閱讀的頁碼
+  const [readingDone, setReadingDone] = useState(false); // 倒數結束，等待確認
+  const readingTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const isInputLocked = readingCountdown > 0 || readingDone;
+
+  // 啟動閱讀倒數
+  const startReadingTimer = (page: number, seconds: number = 180) => {
+    if (readingTimerRef.current) clearInterval(readingTimerRef.current);
+    setReadingPage(page);
+    setReadingCountdown(seconds);
+    setReadingDone(false);
+    readingTimerRef.current = setInterval(() => {
+      setReadingCountdown(prev => {
+        if (prev <= 1) {
+          clearInterval(readingTimerRef.current!);
+          readingTimerRef.current = null;
+          setReadingDone(true);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+  };
+
+  // 清除倒數計時器
+  useEffect(() => {
+    return () => {
+      if (readingTimerRef.current) clearInterval(readingTimerRef.current);
+    };
+  }, []);
 
   // 提問扣點
   const spendCreditMutation = trpc.smartBookLearning.spendCreditForQuestion.useMutation({
@@ -956,7 +1028,17 @@ function ChapterLearning({
         return clearedMsgs;
       });
       setLoading(false);
-      // AI 回覆完成後自動聆焦輸入框
+      // 偵測 AI 回應是否包含翻頁指令，若有則啟動閱讀倒數
+      const pageMatch = data.content.match(/請翻到第[\s]*([0-9０-９9]+)[\s]*頁|請閱讀第[\s]*([0-9０-９9]+)[\s]*頁|翻到第[\s]*([0-9０-９9]+)[\s]*頁|翻開.*?第[\s]*([0-9０-９9]+)[\s]*頁/);
+      if (pageMatch) {
+        const pageStr = pageMatch[1] || pageMatch[2] || pageMatch[3] || pageMatch[4];
+        const pageNum = parseInt(pageStr.replace(/[０-９]/g, c => String(c.charCodeAt(0) - 0xFF10)));
+        if (!isNaN(pageNum)) {
+          startReadingTimer(pageNum, 180); // 3 分鐘
+          return; // 倒數期間不肁焦輸入框
+        }
+      }
+      // AI 回覆完成後自動聲焦輸入框
       setTimeout(() => inputRef.current?.focus(), 100);
     },
     onError: (err) => {
@@ -1693,8 +1775,8 @@ function ChapterLearning({
                     <span style={{ fontSize: `${fontSize}px` }}>{msg.content}</span>
                   )}
                 </div>
-                {/* 快捷回應按鈕：只顯示在最新一條 AI 訊息下方 */}
-                {msg.role === "assistant" && !msg.isStreaming && msg.quickReplies && msg.quickReplies.length > 0 && !loading && (
+                {/* 快捷回應按鈕：只顯示在最新一條 AI 訊息下方，倒數期間鎖住 */}
+                {msg.role === "assistant" && !msg.isStreaming && msg.quickReplies && msg.quickReplies.length > 0 && !loading && !isInputLocked && (
                   <div className="flex flex-wrap gap-2 pl-1">
                     {msg.quickReplies.map((r, rIdx) => (
                       <button
@@ -1726,6 +1808,61 @@ function ChapterLearning({
 
       {/* 輸入框 */}
       <div className="bg-white border-t px-4 py-3 shrink-0">
+        {/* 閱讀倒數計時器 */}
+        {(readingCountdown > 0 || readingDone) && readingPage && (
+          <div className="max-w-4xl mx-auto mb-3">
+            <div className={`rounded-xl px-4 py-3 flex items-center gap-3 ${
+              readingDone
+                ? 'bg-green-50 border border-green-200'
+                : 'bg-blue-50 border border-blue-200'
+            }`}>
+              <div className="text-2xl shrink-0">{readingDone ? '✅' : '📖'}</div>
+              <div className="flex-1 min-w-0">
+                {readingDone ? (
+                  <>
+                    <p className="text-sm font-semibold text-green-800">時間到！讀完了嗎？</p>
+                    <p className="text-xs text-green-600 mt-0.5">請確認您已閱讀完第 {readingPage} 頁的內容</p>
+                  </>
+                ) : (
+                  <>
+                    <p className="text-sm font-semibold text-blue-800">請閱讀第 {readingPage} 頁</p>
+                    <p className="text-xs text-blue-600 mt-0.5">倒數結束後可繼續對話</p>
+                  </>
+                )}
+              </div>
+              <div className="shrink-0">
+                {readingDone ? (
+                  <button
+                    onClick={() => {
+                      setReadingDone(false);
+                      setReadingPage(null);
+                      handleSend('✅ 讀完了，請繼續');
+                    }}
+                    className="bg-green-500 hover:bg-green-600 text-white text-sm font-semibold px-4 py-2 rounded-lg transition-colors"
+                  >
+                    讀完了！
+                  </button>
+                ) : (
+                  <div className="text-center">
+                    <div className="text-2xl font-bold text-blue-700 tabular-nums">
+                      {Math.floor(readingCountdown / 60)}:{String(readingCountdown % 60).padStart(2, '0')}
+                    </div>
+                    <button
+                      onClick={() => {
+                        if (readingTimerRef.current) clearInterval(readingTimerRef.current);
+                        setReadingCountdown(0);
+                        setReadingDone(true);
+                      }}
+                      className="text-xs text-blue-400 hover:text-blue-600 mt-0.5"
+                    >
+                      跳過
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
         {/* 固定快捷按鈕 */}
         {!isInputLocked && messages.length > 0 && (
           <div className="max-w-4xl mx-auto mb-2 flex gap-2 flex-wrap">
@@ -1779,7 +1916,7 @@ function ChapterLearning({
             ref={inputRef}
             value={input}
             onChange={e => setInput(e.target.value)}
-            placeholder={isInputLocked ? "完成互動問答後才能提問..." : `有問題嗎？隨時裉手發問（今日 ${creditData?.dailyBalance ?? 0} + 永久 ${creditData?.balance ?? 0} 點）`}
+            placeholder={readingCountdown > 0 ? `閱讀倒數中，請先閱讀第 ${readingPage} 頁...` : readingDone ? '讀完了就點上方「讀完了！」按鈕繼續...' : `有問題嗎？隨時裉手發問（今日 ${creditData?.dailyBalance ?? 0} + 永久 ${creditData?.balance ?? 0} 點）`}
             className={`flex-1 text-sm border rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-300 ${
               isInputLocked ? 'bg-gray-100 text-gray-400 cursor-not-allowed' : ''
             }`}

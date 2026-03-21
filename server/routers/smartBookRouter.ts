@@ -709,6 +709,7 @@ export const smartBookAdminRouter = router({
     verificationValidDays: z.number().optional(),
     pageOffset: z.number().optional(),
     hasPageNumbers: z.boolean().optional(),
+    bypassPassword: z.string().nullable().optional(), // null 表示清除密碼
     coverBase64: z.string().optional(),
     coverFileName: z.string().optional(),
   })).mutation(async ({ input }) => {
@@ -727,6 +728,7 @@ export const smartBookAdminRouter = router({
     if (updates.verificationValidDays !== undefined) updateData.verificationValidDays = updates.verificationValidDays;
     if (updates.pageOffset !== undefined) updateData.pageOffset = updates.pageOffset;
     if (updates.hasPageNumbers !== undefined) updateData.hasPageNumbers = updates.hasPageNumbers ? 1 : 0;
+    if (updates.bypassPassword !== undefined) updateData.bypassPassword = updates.bypassPassword || null; // 空字串視為 null
 
     // 如果有新封面圖片，上傳到 S3
     if (coverBase64 && coverFileName) {
@@ -2633,6 +2635,65 @@ ${!book.hasPageNumbers ? `
       .orderBy(asc(smartBookChapterQA.sortOrder));
 
     return qaList;
+  }),
+
+  /** 快速通關：輸入密碼跳過驗證 */
+  bypassVerification: protectedProcedure.input(z.object({
+    bookId: z.number(),
+    password: z.string(),
+  })).mutation(async ({ ctx, input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+
+    const [book] = await db2
+      .select({ id: smartBooks.id, bypassPassword: smartBooks.bypassPassword, verificationValidDays: smartBooks.verificationValidDays })
+      .from(smartBooks)
+      .where(eq(smartBooks.id, input.bookId))
+      .limit(1);
+
+    if (!book) throw new TRPCError({ code: "NOT_FOUND", message: "書本不存在" });
+    if (!book.bypassPassword) throw new TRPCError({ code: "BAD_REQUEST", message: "此書本未開啟快速通關功能" });
+    if (book.bypassPassword !== input.password) throw new TRPCError({ code: "UNAUTHORIZED", message: "密碼錯誤，請再試一次" });
+
+    // 密碼正確，建立或更新驗證記錄（標記為通過）
+    const now = new Date();
+    const [existing] = await db2
+      .select({ id: smartBookVerifications.id })
+      .from(smartBookVerifications)
+      .where(and(
+        eq(smartBookVerifications.bookId, input.bookId),
+        eq(smartBookVerifications.userId, ctx.user.id),
+      ))
+      .limit(1);
+
+    let expiredAt: string | null = null;
+    if (book.verificationValidDays === -1) {
+      expiredAt = now.toISOString().slice(0, 19).replace("T", " ");
+    } else if (book.verificationValidDays > 0) {
+      const expDate = new Date(now);
+      expDate.setDate(expDate.getDate() + book.verificationValidDays);
+      expiredAt = expDate.toISOString().slice(0, 19).replace("T", " ");
+    }
+
+    if (existing) {
+      await db2.update(smartBookVerifications).set({
+        status: 'passed',
+        passedAt: now.toISOString().slice(0, 19).replace("T", " "),
+        expiredAt: expiredAt || undefined,
+      }).where(eq(smartBookVerifications.id, existing.id));
+    } else {
+      await db2.insert(smartBookVerifications).values({
+        bookId: input.bookId,
+        userId: ctx.user.id,
+        status: 'passed',
+        passedAt: now.toISOString().slice(0, 19).replace("T", " "),
+        expiredAt: expiredAt || undefined,
+        roundAttemptCount: 0,
+        correctRoundCount: 0,
+      });
+    }
+
+    return { success: true };
   }),
 
 });

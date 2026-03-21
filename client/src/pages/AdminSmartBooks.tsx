@@ -821,6 +821,7 @@ function BookSettingsDialog({
   const [verificationValidDays, setVerificationValidDays] = useState(book?.verificationValidDays || 30);
   const [pageOffset, setPageOffset] = useState(book?.pageOffset || 0);
   const [hasPageNumbers, setHasPageNumbers] = useState(book?.hasPageNumbers !== 0);
+  const [bypassPassword, setBypassPassword] = useState(book?.bypassPassword || "");
   const [coverFile, setCoverFile] = useState<File | null>(null);
   const [coverPreview, setCoverPreview] = useState<string | null>(book?.coverImageUrl || null);
   const [uploadingCover, setUploadingCover] = useState(false);
@@ -834,6 +835,7 @@ function BookSettingsDialog({
       setVerificationValidDays(book.verificationValidDays || 30);
       setPageOffset(book.pageOffset || 0);
       setHasPageNumbers(book.hasPageNumbers !== 0);
+      setBypassPassword(book.bypassPassword || "");
       setCoverPreview(book.coverImageUrl || null);
       setCoverFile(null);
     }
@@ -867,6 +869,7 @@ function BookSettingsDialog({
         verificationValidDays,
         pageOffset,
         hasPageNumbers,
+        bypassPassword: bypassPassword.trim() || null,
         coverBase64,
         coverFileName,
       });
@@ -1035,6 +1038,20 @@ function BookSettingsDialog({
                   </SelectContent>
                 </Select>
                 <p className="text-xs text-gray-500 mt-1">驗證過期後學生需重新驗證（0 = 永久有效，-1 = 每次都要驗證）</p>
+              </div>
+              {/* 快速通關密碼 */}
+              <div className="mt-4 pt-4 border-t border-gray-100">
+                <Label className="text-sm font-medium flex items-center gap-1.5">
+                  <span>⚡ 快速通關密碼</span>
+                  <span className="text-xs font-normal text-gray-400">(可不設定)</span>
+                </Label>
+                <Input
+                  className="mt-1 text-sm"
+                  placeholder="輸入密碼，留空表示關閉此功能"
+                  value={bypassPassword}
+                  onChange={e => setBypassPassword(e.target.value)}
+                />
+                <p className="text-xs text-gray-500 mt-1">學生在驗證頁輸入此密碼可直接跳過驗證進入書本</p>
               </div>
             </div>
           )}

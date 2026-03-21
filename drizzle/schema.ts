@@ -2348,6 +2348,7 @@ export const smartBooks = mysqlTable("smart_books", {
   pdfToc: json("pdf_toc"), // 儲存 PDF 書簽，reprocess 時直接用
   hasPageNumbers: tinyint("has_page_numbers").default(1).notNull(), // 書本是否有印刷頁碼（1=有，0=無）
   batchQaProgress: json("batch_qa_progress"), // 批次生成 Q&A 進度 {current, total, status}
+  bypassPassword: varchar("bypass_password", { length: 100 }), // 快速通關密碼，null 表示未開啟
   createdBy: int("created_by"),
   createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at", { mode: 'string' }).defaultNow().onUpdateNow().notNull(),
