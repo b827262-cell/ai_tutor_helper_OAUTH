@@ -18,6 +18,7 @@ import {
   smartBooks,
   smartBookChapters,
   smartBookSavedMessages,
+  smartBookChapterCompletions,
   users,
 } from "../../drizzle/schema";
 import { eq, and, desc, asc, sql, inArray } from "drizzle-orm";
@@ -561,6 +562,7 @@ export const smartBookLearningRouter = router({
   submitChallenge: protectedProcedure
     .input(z.object({
       bookId: z.number(),
+      chapterId: z.number().optional(), // 章節完成測驗用，記錄對應章節
       answers: z.array(z.object({
         qaId: z.number(),
         selectedAnswer: z.string(),
@@ -608,6 +610,41 @@ export const smartBookLearningRouter = router({
       await addCredits(db, input.bookId, ctx.user.id, rewardCredits, "challenge_reward", rewardLabel);
       const newBalance = newPermanent;
 
+      // 如果是章節完成測驗，寫入 smartBookChapterCompletions
+      if (input.chapterId) {
+        try {
+          // 檢查是否已有記錄
+          const [existing] = await db
+            .select()
+            .from(smartBookChapterCompletions)
+            .where(and(
+              eq(smartBookChapterCompletions.bookId, input.bookId),
+              eq(smartBookChapterCompletions.chapterId, input.chapterId),
+              eq(smartBookChapterCompletions.userId, ctx.user.id)
+            ))
+            .limit(1);
+          if (existing) {
+            // 更新已有記錄
+            await db.update(smartBookChapterCompletions)
+              .set({ quizCompleted: 1, quizScore: correctCount, creditsEarned: rewardCredits })
+              .where(eq(smartBookChapterCompletions.id, existing.id));
+          } else {
+            // 新建記錄
+            await db.insert(smartBookChapterCompletions).values({
+              bookId: input.bookId,
+              chapterId: input.chapterId,
+              userId: ctx.user.id,
+              summary: '',
+              quizCompleted: 1,
+              quizScore: correctCount,
+              creditsEarned: rewardCredits,
+            });
+          }
+        } catch (e) {
+          console.error('[submitChallenge] 寫入 completions 失敗:', e);
+        }
+      }
+
       return {
         isAllCorrect,
         correctCount,
@@ -616,6 +653,24 @@ export const smartBookLearningRouter = router({
         rewardCredits,
         newBalance,
       };
+    }),
+
+  /** 查詢學生已完成測驗的章節（複習模式持久化） */
+  getChapterReviewStatus: protectedProcedure
+    .input(z.object({ bookId: z.number() }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      const completions = await db
+        .select({ chapterId: smartBookChapterCompletions.chapterId })
+        .from(smartBookChapterCompletions)
+        .where(and(
+          eq(smartBookChapterCompletions.bookId, input.bookId),
+          eq(smartBookChapterCompletions.userId, ctx.user.id),
+          eq(smartBookChapterCompletions.quizCompleted, 1)
+        ));
+      // 回傳已完成測驗的章節 ID 集合
+      return { completedChapterIds: completions.map((c: any) => c.chapterId) };
     }),
 
   /** 取得今日學習歷史：驗證章節 + 點數使用記錄 */
@@ -1135,6 +1190,28 @@ ${chapterContent}
       const [result] = await db.select({ count: sql<number>`count(*)` })
         .from(smartBookUnitQA).where(and(...conditions));
       return { count: Number(result?.count || 0) };
+    }),
+
+  // 取得各章節題目數量（用於管理後台顯示）
+  getChapterQuizCounts: adminProcedure
+    .input(z.object({ bookId: z.number() }))
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) return { counts: {} };
+      const results = await db
+        .select({
+          chapterId: smartBookUnitQA.chapterId,
+          total: sql<number>`count(*)`,
+          questions: sql<number>`sum(case when ${smartBookUnitQA.qaType} = 'question' then 1 else 0 end)`,
+        })
+        .from(smartBookUnitQA)
+        .where(eq(smartBookUnitQA.bookId, input.bookId))
+        .groupBy(smartBookUnitQA.chapterId);
+      const counts: Record<number, { total: number; questions: number }> = {};
+      for (const r of results) {
+        counts[r.chapterId] = { total: Number(r.total), questions: Number(r.questions || 0) };
+      }
+      return { counts };
     }),
 
 });

@@ -286,16 +286,25 @@ function ChapterEditor({
   const [generatingQAId, setGeneratingQAId] = useState<number | null>(null);
   // AI 自動出題（選擇題）
   const [generatingQuizId, setGeneratingQuizId] = useState<number | null>(null);
+  const [batchGeneratingQuiz, setBatchGeneratingQuiz] = useState(false);
   const autoGenerateQuiz = trpc.smartBookLearningAdmin.autoGenerateUnitQA.useMutation({
     onSuccess: (data) => {
       setGeneratingQuizId(null);
+      setBatchGeneratingQuiz(false);
+      refetchQuizCounts();
       toast.success('AI 出題任務已啟動！正在背景生成選擇題，請稍後重新整理頁面查看結果。' + (data.message ? '' : ''));
     },
     onError: (err) => {
       setGeneratingQuizId(null);
+      setBatchGeneratingQuiz(false);
       toast.error('AI 出題失敗：' + err.message);
     },
   });
+  // 取得各章節題目數量
+  const { data: quizCountsData, refetch: refetchQuizCounts } = trpc.smartBookLearningAdmin.getChapterQuizCounts.useQuery(
+    { bookId },
+    { staleTime: 30 * 1000 }
+  );
   // 單個 Q&A 自訂題數
   const [showQACountPicker, setShowQACountPicker] = useState<number | null>(null); // chapterId
   const [singleQACount, setSingleQACount] = useState(5);
@@ -402,6 +411,26 @@ function ChapterEditor({
 
       {/* 章節列表 */}
       <div className="flex-1 overflow-y-auto p-3 space-y-2">
+        {/* 全書一鍵批次出題 */}
+        {chapters.length > 0 && (
+          <div className="flex items-center justify-between bg-green-50 border border-green-200 rounded-lg px-3 py-2 mb-2">
+            <span className="text-xs text-green-700 font-medium">AI 自動出題</span>
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-7 text-xs text-green-700 border-green-400 hover:bg-green-100"
+              disabled={batchGeneratingQuiz || autoGenerateQuiz.isPending}
+              onClick={() => {
+                setBatchGeneratingQuiz(true);
+                autoGenerateQuiz.mutate({ bookId, replaceExisting: false });
+              }}
+            >
+              {batchGeneratingQuiz
+                ? <><Loader2 className="w-3 h-3 mr-1 animate-spin" />生成中...</>
+                : <><BookOpenCheck className="w-3 h-3 mr-1" />全書一鍵出題</>}
+            </Button>
+          </div>
+        )}
         {isLoading ? (
           <div className="flex items-center gap-2 text-gray-400 text-sm p-4">
             <Loader2 className="w-4 h-4 animate-spin" />載入中...
@@ -587,12 +616,23 @@ function ChapterEditor({
                         className="border border-dashed border-purple-200 rounded-lg p-2 bg-purple-50 flex items-center justify-between gap-2"
                       >
                         <div className="flex-1 min-w-0">
-                          <button
-                            className="text-xs font-medium text-left w-full hover:text-purple-700 text-purple-800"
-                            onClick={() => onJumpToPage(st.startPage)}
-                          >
-                            {st.title}
-                          </button>
+                          <div className="flex items-center gap-1">
+                            <button
+                              className="text-xs font-medium text-left hover:text-purple-700 text-purple-800 truncate"
+                              onClick={() => onJumpToPage(st.startPage)}
+                            >
+                              {st.title}
+                            </button>
+                            {quizCountsData?.counts[st.id] && (
+                              <span className={`text-xs px-1 py-0.5 rounded shrink-0 ${
+                                quizCountsData.counts[st.id].questions >= 3
+                                  ? 'bg-green-100 text-green-700'
+                                  : 'bg-orange-100 text-orange-700'
+                              }`}>
+                                {quizCountsData.counts[st.id].questions}題
+                              </span>
+                            )}
+                          </div>
                           <span className="text-xs text-gray-400">第 {st.startPage}-{st.endPage} 頁</span>
                         </div>
                         <Button

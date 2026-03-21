@@ -1050,6 +1050,11 @@ function ChapterLearning({
   // ===== 新功能狀態 =====
   // 點數
   const { data: creditData, refetch: refetchCredits } = trpc.smartBookLearning.getCredits.useQuery({ bookId: book.id });
+  // 複習模式持久化：載入已完成測驗的章節 ID
+  const { data: reviewStatusData, refetch: refetchReviewStatus } = trpc.smartBookLearning.getChapterReviewStatus.useQuery(
+    { bookId: book.id },
+    { staleTime: 60 * 1000 }
+  );
   // 今日學習歷史
   const { data: todayHistory, refetch: refetchTodayHistory } = trpc.smartBookLearning.getTodayLearningHistory.useQuery({ bookId: book.id });
   const [showTodayHistory, setShowTodayHistory] = useState(false);
@@ -1188,6 +1193,7 @@ function ChapterLearning({
       setCompletionQuizResult(data);
       refetchCredits();
       refetchChapters();
+      refetchReviewStatus(); // 更新複習模式持久化狀態
       // 測驗完成後進入複習模式，AI 定位切換為複習問答
       setIsReviewMode(true);
     },
@@ -1302,6 +1308,10 @@ function ChapterLearning({
     if (historyLoading || historyLoaded) return;
     setHistoryLoaded(true);
 
+    // 載入時自動恢復複習模式狀態
+    const isCurrentChapterReviewed = reviewStatusData?.completedChapterIds?.includes(chapter.id) ?? false;
+    if (isCurrentChapterReviewed) setIsReviewMode(true);
+
     if (historyData && historyData.length > 0) {
       // 有歷史記錄：直接載入
       setMessages(historyData.map((m: any) => ({
@@ -1316,10 +1326,11 @@ function ChapterLearning({
         bookId: book.id,
         chapterId: chapter.id,
         message: "開始學習",
-        isInitial: true,
+        isInitial: !isCurrentChapterReviewed, // 複習模式不需要開場
+        isReviewMode: isCurrentChapterReviewed,
       });
     }
-  }, [historyData, historyLoading]);
+  }, [historyData, historyLoading, reviewStatusData]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -1353,6 +1364,7 @@ function ChapterLearning({
       chapterId: chapter.id,
       message: text,
       isInitial: false,
+      isReviewMode: isReviewMode,
     });
   };
 
@@ -1416,14 +1428,17 @@ function ChapterLearning({
     setChapter(ch);
     setMessages([]);
     setAnsweredQAs({});
-    setIsReviewMode(false); // 切換章節時重置複習模式
+    // 切換章節時，根據資料庫狀態自動恢復複習模式
+    const isChapterReviewed = reviewStatusData?.completedChapterIds?.includes(ch.id) ?? false;
+    setIsReviewMode(isChapterReviewed);
     setLoading(true);
     setMessages([{ role: "assistant", content: "", isStreaming: true }]);
     sendMessage.mutate({
       bookId: book.id,
       chapterId: ch.id,
       message: "開始學習",
-      isInitial: true,
+      isInitial: !isChapterReviewed, // 複習模式不需要開場
+      isReviewMode: isChapterReviewed,
     });
   };
 
