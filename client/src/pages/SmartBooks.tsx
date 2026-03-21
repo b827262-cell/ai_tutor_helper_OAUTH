@@ -2926,8 +2926,8 @@ function ChapterLearning({
             </div>
           </div>
         )}
-        {/* 圖片預覽區 */}
-        {(pendingImagePreview || isUploadingImage) && (
+        {/* 圖片預覽區 - 只在自由發問模式顯示 */}
+        {isReviewMode && (pendingImagePreview || isUploadingImage) && (
           <div className="max-w-4xl mx-auto mb-2 flex items-center gap-2">
             <div className="relative inline-block">
               {pendingImagePreview && (
@@ -2949,26 +2949,30 @@ function ChapterLearning({
           </div>
         )}
         <div className="max-w-4xl mx-auto flex gap-2 items-end">
-          {/* 上傳圖片按鈕 */}
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            disabled={loading || isInputLocked || !!pendingImagePreview}
-            className="shrink-0 h-10 w-10 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 flex items-center justify-center text-gray-500 hover:text-blue-500 transition-colors disabled:opacity-40"
-            title="上傳圖表截圖"
-          >
-            <ImageIcon className="w-4 h-4" />
-          </button>
-          {/* 拍照按鈕 */}
-          <button
-            type="button"
-            onClick={() => cameraInputRef.current?.click()}
-            disabled={loading || isInputLocked || !!pendingImagePreview}
-            className="shrink-0 h-10 w-10 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 flex items-center justify-center text-gray-500 hover:text-blue-500 transition-colors disabled:opacity-40"
-            title="相機拍照"
-          >
-            <Camera className="w-4 h-4" />
-          </button>
+          {/* 上傳圖片按鈕 - 只在自由發問模式顯示 */}
+          {isReviewMode && (
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={loading || isInputLocked || !!pendingImagePreview}
+              className="shrink-0 h-10 w-10 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 flex items-center justify-center text-gray-500 hover:text-blue-500 transition-colors disabled:opacity-40"
+              title="上傳圖表截圖"
+            >
+              <ImageIcon className="w-4 h-4" />
+            </button>
+          )}
+          {/* 拍照按鈕 - 只在自由發問模式顯示 */}
+          {isReviewMode && (
+            <button
+              type="button"
+              onClick={() => cameraInputRef.current?.click()}
+              disabled={loading || isInputLocked || !!pendingImagePreview}
+              className="shrink-0 h-10 w-10 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 flex items-center justify-center text-gray-500 hover:text-blue-500 transition-colors disabled:opacity-40"
+              title="相機拍照"
+            >
+              <Camera className="w-4 h-4" />
+            </button>
+          )}
           <input
             ref={inputRef}
             value={input}
@@ -2985,7 +2989,8 @@ function ChapterLearning({
               }
             }}
             onPaste={e => {
-              // Ctrl+V 貼上截圖偵測
+              // Ctrl+V 貼上截圖偵測 - 只在自由發問模式下啟用
+              if (!isReviewMode) return;
               const items = e.clipboardData?.items;
               if (!items) return;
               for (let i = 0; i < items.length; i++) {
