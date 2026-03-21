@@ -9,6 +9,8 @@ import {
   smartBookConversations,
   smartBookProgress,
   smartBookChapterQA,
+  smartBookCredits,
+  smartBookCreditTransactions,
   users,
   type SmartBook,
   type SmartBookChapter,
@@ -2121,7 +2123,37 @@ export const smartBookStudentRouter = router({
         correctRoundCount: newCorrectRoundCount,
       }).where(eq(smartBookVerifications.id, input.verificationId));
 
-      return { success: true, passed: true };
+      // 驗證通過獎勵 5 點每日點數
+      const VERIFY_DAILY_BONUS = 5;
+      const today = now.toISOString().slice(0, 10);
+      const userId = ctx.user.id;
+      const bookId = verification.bookId;
+
+      // 取得或建立點數記錄
+      let [creditRecord] = await db2.select().from(smartBookCredits)
+        .where(and(eq(smartBookCredits.bookId, bookId), eq(smartBookCredits.userId, userId))).limit(1);
+      if (!creditRecord) {
+        await db2.insert(smartBookCredits).values({ bookId, userId, balance: 0, totalEarned: 0, totalSpent: 0 });
+        [creditRecord] = await db2.select().from(smartBookCredits)
+          .where(and(eq(smartBookCredits.bookId, bookId), eq(smartBookCredits.userId, userId))).limit(1);
+      }
+
+      // 歸零檢查 + 累加每日點數
+      const needReset = creditRecord.dailyResetAt !== today;
+      const currentDaily = needReset ? 0 : (creditRecord.dailyBalance || 0);
+      const newDailyBalance = currentDaily + VERIFY_DAILY_BONUS;
+
+      await db2.update(smartBookCredits)
+        .set({ dailyBalance: newDailyBalance, dailyResetAt: today })
+        .where(and(eq(smartBookCredits.bookId, bookId), eq(smartBookCredits.userId, userId)));
+
+      await db2.insert(smartBookCreditTransactions).values({
+        bookId, userId, amount: VERIFY_DAILY_BONUS, type: 'chapter_verify',
+        description: `購書驗證通過，獲得 ${VERIFY_DAILY_BONUS} 點每日點數`,
+        balanceAfter: newDailyBalance,
+      });
+
+      return { success: true, passed: true, bonusCredits: VERIFY_DAILY_BONUS, newDailyBalance };
     }
 
     // 答错：更新本輪嘗試次數

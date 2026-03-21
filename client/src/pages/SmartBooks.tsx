@@ -273,6 +273,8 @@ function PurchaseVerification({
   onBack: () => void;
 }) {
   const [step, setStep] = useState<"intro" | "quiz" | "success" | "suspended" | "locked">("intro");
+  const [verifyBonusCredits, setVerifyBonusCredits] = useState<number>(0);
+  const [verifyNewDailyBalance, setVerifyNewDailyBalance] = useState<number>(0);
   const [selectedOption, setSelectedOption] = useState<string | null>(null);
   const [verificationId, setVerificationId] = useState<number | null>(null);
   const [quizData, setQuizData] = useState<{ question: string; page: number; options: string[]; optionLabels: string[]; purchaseUrl?: string | null } | null>(null);
@@ -324,8 +326,11 @@ function PurchaseVerification({
     onSuccess: (data: any) => {
       if (data.passed) {
         setCorrectRoundCount(REQUIRED_CORRECT);
+        // 取得獎勵點數資訊（由 completeChapterVerification 或 submitVerification 回傳）
+        if (data.bonusCredits) setVerifyBonusCredits(data.bonusCredits);
+        if (data.newDailyBalance !== undefined) setVerifyNewDailyBalance(data.newDailyBalance);
         setStep("success");
-        setTimeout(onVerified, 1500);
+        setTimeout(onVerified, 2500);
       } else if (data.needsNextQuestion) {
         // 答對了但還不夠次數，自動出下一題
         const newCount = data.correctRoundCount || 0;
@@ -571,11 +576,17 @@ function PurchaseVerification({
           )}
 
           {step === "success" && (
-            <div className="text-center py-4 space-y-3">
+            <div className="text-center py-4 space-y-4">
               <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto">
                 <CheckCircle className="w-10 h-10 text-green-500" />
               </div>
-              <p className="font-bold text-lg text-green-700">驗證成功！</p>
+              <p className="font-bold text-lg text-green-700">驗證成功！🎉</p>
+              {verifyBonusCredits > 0 && (
+                <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 mx-2">
+                  <p className="text-amber-700 font-semibold text-sm">🎁 獲得 {verifyBonusCredits} 點今日提問點數</p>
+                  <p className="text-amber-600 text-xs mt-1">今日剩餘：{verifyNewDailyBalance} 點（每天午夜歸零）</p>
+                </div>
+              )}
               <p className="text-sm text-gray-500">正在進入書本...</p>
             </div>
           )}

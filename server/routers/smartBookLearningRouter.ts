@@ -47,9 +47,32 @@ async function addCredits(
   userId: number,
   amount: number,
   type: "purchase_verify" | "chapter_verify" | "challenge_reward" | "ask_question" | "admin_grant",
-  description: string
+  description: string,
+  isDailyOnly: boolean = false  // true = 只加到每日點數，不加到永久餘額
 ) {
   const credit = await getOrCreateCredit(db, bookId, userId);
+  const today = new Date().toISOString().slice(0, 10); // YYYY-MM-DD
+
+  if (isDailyOnly) {
+    // 每日點數機制：檢查是否需要歸零
+    const needReset = credit.dailyResetAt !== today;
+    const currentDaily = needReset ? 0 : (credit.dailyBalance || 0);
+    const newDailyBalance = Math.max(0, currentDaily + amount);
+
+    await db
+      .update(smartBookCredits)
+      .set({ dailyBalance: newDailyBalance, dailyResetAt: today })
+      .where(and(eq(smartBookCredits.bookId, bookId), eq(smartBookCredits.userId, userId)));
+
+    await db.insert(smartBookCreditTransactions).values({
+      bookId, userId, amount, type, description,
+      balanceAfter: newDailyBalance,
+    });
+
+    return newDailyBalance;
+  }
+
+  // 永久點數機制
   const newBalance = credit.balance + amount;
   const newTotalEarned = amount > 0 ? credit.totalEarned + amount : credit.totalEarned;
   const newTotalSpent = amount < 0 ? credit.totalSpent + Math.abs(amount) : credit.totalSpent;
@@ -60,15 +83,25 @@ async function addCredits(
     .where(and(eq(smartBookCredits.bookId, bookId), eq(smartBookCredits.userId, userId)));
 
   await db.insert(smartBookCreditTransactions).values({
-    bookId,
-    userId,
-    amount,
-    type,
-    description,
+    bookId, userId, amount, type, description,
     balanceAfter: newBalance,
   });
 
   return newBalance;
+}
+
+// 取得有效的每日點數（自動歸零處理）
+async function getDailyBalance(db: any, bookId: number, userId: number): Promise<number> {
+  const credit = await getOrCreateCredit(db, bookId, userId);
+  const today = new Date().toISOString().slice(0, 10);
+  if (credit.dailyResetAt !== today) {
+    // 日期不同，歸零
+    await db.update(smartBookCredits)
+      .set({ dailyBalance: 0, dailyResetAt: today })
+      .where(and(eq(smartBookCredits.bookId, bookId), eq(smartBookCredits.userId, userId)));
+    return 0;
+  }
+  return credit.dailyBalance || 0;
 }
 
 async function getBookSettings(db: any, bookId: number) {
@@ -99,7 +132,8 @@ export const smartBookLearningRouter = router({
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
       const credit = await getOrCreateCredit(db, input.bookId, ctx.user.id);
-      return { balance: credit.balance, totalEarned: credit.totalEarned, totalSpent: credit.totalSpent };
+      const dailyBalance = await getDailyBalance(db, input.bookId, ctx.user.id);
+      return { balance: credit.balance, totalEarned: credit.totalEarned, totalSpent: credit.totalSpent, dailyBalance };
     }),
 
   getCreditHistory: protectedProcedure
@@ -316,14 +350,12 @@ export const smartBookLearningRouter = router({
         });
       }
 
-      // 驗證成功贈點
-      const settings = await getBookSettings(db, input.bookId);
-      if (settings.verifyBonusCredits > 0) {
-        await addCredits(db, input.bookId, ctx.user.id, settings.verifyBonusCredits, "chapter_verify", "章節切換驗證成功獎勵");
-      }
+      // 驗證成功贈點：給予 5 點每日點數（每天歸零）
+      const VERIFY_DAILY_BONUS = 5;
+      const newDailyBalance = await addCredits(db, input.bookId, ctx.user.id, VERIFY_DAILY_BONUS, "chapter_verify", `章節驗證通過，獲得 ${VERIFY_DAILY_BONUS} 點每日點數`, true);
 
       const credit = await getOrCreateCredit(db, input.bookId, ctx.user.id);
-      return { success: true, bonusCredits: settings.verifyBonusCredits, newBalance: credit.balance };
+      return { success: true, bonusCredits: VERIFY_DAILY_BONUS, newBalance: credit.balance, newDailyBalance };
     }),
 
   // --- 學習計時 ---

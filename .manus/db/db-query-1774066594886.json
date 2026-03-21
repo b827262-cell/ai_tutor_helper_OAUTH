@@ -1,0 +1,9 @@
+{
+  "query": "ALTER TABLE smart_book_credits ADD COLUMN daily_balance INT NOT NULL DEFAULT 0; ALTER TABLE smart_book_credits ADD COLUMN daily_reset_at VARCHAR(20) NULL;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute ALTER TABLE smart_book_credits ADD COLUMN daily_balance INT NOT NULL DEFAULT 0; ALTER TABLE smart_book_credits ADD COLUMN daily_reset_at VARCHAR(20) NULL;",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 2516
+}

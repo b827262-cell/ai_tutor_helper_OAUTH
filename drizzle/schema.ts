@@ -2481,6 +2481,8 @@ export const smartBookCredits = mysqlTable("smart_book_credits", {
   balance: int("balance").default(0).notNull(), // 目前餘額
   totalEarned: int("total_earned").default(0).notNull(), // 累計獲得
   totalSpent: int("total_spent").default(0).notNull(), // 累計消費
+  dailyBalance: int("daily_balance").default(0).notNull(), // 每日點數（每天歸零）
+  dailyResetAt: varchar("daily_reset_at", { length: 20 }), // 最後歸零日期 (YYYY-MM-DD)
   updatedAt: timestamp("updated_at", { mode: 'string' }).defaultNow().onUpdateNow().notNull(),
 },
 (table) => [
