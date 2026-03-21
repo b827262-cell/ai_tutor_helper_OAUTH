@@ -1,6 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { BookOpen, Home, Loader2, MessageCircle, Library, FileText, TrendingUp, Scale, Receipt, PenTool, History, GraduationCap, Headphones, Brain, BookMarked } from "lucide-react";
+import { BookOpen, Home, Loader2, MessageCircle, Library, FileText, TrendingUp, Scale, Receipt, PenTool, History, GraduationCap, Headphones, Brain, BookMarked, Calculator } from "lucide-react";
 import { AnnouncementList } from "@/components/AnnouncementList";
 import { useLocation } from "wouter";
 import { getLoginUrl } from "@/const";
@@ -309,6 +309,22 @@ export default function StudentPortal() {
             </CardContent>
           </Card>
           )}
+
+          {/* 會計實務助手 */}
+          <Card className="hover:shadow-lg transition-shadow">
+            <CardHeader>
+              <div className="w-12 h-12 rounded-full bg-emerald-500/10 flex items-center justify-center mb-4">
+                <Calculator className="w-6 h-6 text-emerald-500" />
+              </div>
+              <CardTitle>會計實務助手</CardTitle>
+              <CardDescription>
+                稅務法規即時問答、AI 出題批改分錄練習，涵蓋基本交易、折舊、存貨、薪資等主題。
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-2">
+              <Button className="w-full" onClick={() => setLocation("/accounting-assistant")}>開始練習</Button>
+            </CardContent>
+          </Card>
         </div>
 
         {/* 公告欄 - 暫時隱藏 */}
