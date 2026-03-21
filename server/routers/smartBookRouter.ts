@@ -1265,12 +1265,11 @@ ${chapterText}
     return { generated: true, count: qaData.qa.length };
   }),
 
-  /** 批次生成所有子主題的 Q&A */
-  batchGenerateQA: adminProcedure.input(z.object({
+batchGenerateQA: adminProcedure.input(z.object({
     bookId: z.number(),
-    questionCount: z.number().min(1).max(20).optional(), // 每節幾題，預設 5
-    force: z.boolean().optional(), // 強制重新生成（覆蓋已有的）
-    onlySubChapters: z.boolean().optional(), // 只處理子主題（有 parentChapterId 的）
+    questionCount: z.number().min(1).max(20).optional(),
+    force: z.boolean().optional(),
+    onlySubChapters: z.boolean().optional(),
   })).mutation(async ({ input }) => {
     const db2 = await getDb();
     if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
@@ -1278,7 +1277,6 @@ ${chapterText}
     const [book] = await db2.select().from(smartBooks).where(eq(smartBooks.id, input.bookId)).limit(1);
     if (!book) throw new TRPCError({ code: "NOT_FOUND", message: "書本不存在" });
 
-    // 取得所有章節（依 onlySubChapters 決定範圍）
     const allChapters = await db2
       .select()
       .from(smartBookChapters)
@@ -1293,10 +1291,16 @@ ${chapterText}
 
     const qCount = input.questionCount ?? 5;
     let success = 0, skipped = 0, failed = 0;
+    const total = targetChapters.length;
 
-    for (const chapter of targetChapters) {
+    // 初始化進度
+    await db2.update(smartBooks).set({
+      batchQaProgress: JSON.stringify({ current: 0, total, status: 'running', success: 0, skipped: 0, failed: 0 })
+    }).where(eq(smartBooks.id, input.bookId));
+
+    for (let i = 0; i < targetChapters.length; i++) {
+      const chapter = targetChapters[i];
       try {
-        // 檢查是否已有 Q&A
         if (!input.force) {
           const existing = await db2
             .select({ id: smartBookChapterQA.id })
@@ -1306,7 +1310,13 @@ ${chapterText}
               eq(smartBookChapterQA.chapterId, chapter.id),
             ))
             .limit(1);
-          if (existing.length > 0) { skipped++; continue; }
+          if (existing.length > 0) {
+            skipped++;
+            await db2.update(smartBooks).set({
+              batchQaProgress: JSON.stringify({ current: i + 1, total, status: 'running', success, skipped, failed })
+            }).where(eq(smartBooks.id, input.bookId));
+            continue;
+          }
         } else {
           await db2.delete(smartBookChapterQA).where(and(
             eq(smartBookChapterQA.bookId, input.bookId),
@@ -1314,7 +1324,6 @@ ${chapterText}
           ));
         }
 
-        // 提取章節文字
         let chapterText = "";
         if (book.extractedText && book.pageIndex) {
           const pageIndex = book.pageIndex as Array<{ page: number; startChar: number; endChar: number }>;
@@ -1323,7 +1332,13 @@ ${chapterText}
           if (chapterText.length > 8000) chapterText = chapterText.slice(0, 8000);
         }
 
-        if (!chapterText) { skipped++; continue; }
+        if (!chapterText) {
+          skipped++;
+          await db2.update(smartBooks).set({
+            batchQaProgress: JSON.stringify({ current: i + 1, total, status: 'running', success, skipped, failed })
+          }).where(eq(smartBooks.id, input.bookId));
+          continue;
+        }
 
         const prompt = `你是《${book.title}》的 AI 家教老師。請根據以下章節內容，生成 ${qCount} 個學生最常問的問題與清楚詳細的答案。
 
@@ -1376,14 +1391,32 @@ ${chapterText}
         });
 
         const content = response?.choices?.[0]?.message?.content;
-        if (!content) { failed++; continue; }
+        if (!content) {
+          failed++;
+          await db2.update(smartBooks).set({
+            batchQaProgress: JSON.stringify({ current: i + 1, total, status: 'running', success, skipped, failed })
+          }).where(eq(smartBooks.id, input.bookId));
+          continue;
+        }
 
         let qaData: { qa: Array<{ question: string; answer: string }> };
         try {
           qaData = typeof content === "string" ? JSON.parse(content) : content;
-        } catch { failed++; continue; }
+        } catch {
+          failed++;
+          await db2.update(smartBooks).set({
+            batchQaProgress: JSON.stringify({ current: i + 1, total, status: 'running', success, skipped, failed })
+          }).where(eq(smartBooks.id, input.bookId));
+          continue;
+        }
 
-        if (!qaData.qa || qaData.qa.length === 0) { failed++; continue; }
+        if (!qaData.qa || qaData.qa.length === 0) {
+          failed++;
+          await db2.update(smartBooks).set({
+            batchQaProgress: JSON.stringify({ current: i + 1, total, status: 'running', success, skipped, failed })
+          }).where(eq(smartBooks.id, input.bookId));
+          continue;
+        }
 
         await db2.insert(smartBookChapterQA).values(
           qaData.qa.map((item, idx) => ({
@@ -1395,15 +1428,85 @@ ${chapterText}
           }))
         );
         success++;
+        // 更新進度
+        await db2.update(smartBooks).set({
+          batchQaProgress: JSON.stringify({ current: i + 1, total, status: 'running', success, skipped, failed })
+        }).where(eq(smartBooks.id, input.bookId));
       } catch (e) {
         console.error(`[batchGenerateQA] chapter ${chapter.id} failed:`, e);
         failed++;
+        await db2.update(smartBooks).set({
+          batchQaProgress: JSON.stringify({ current: i + 1, total, status: 'running', success, skipped, failed })
+        }).where(eq(smartBooks.id, input.bookId));
       }
     }
 
-    return { total: targetChapters.length, success, skipped, failed };
+    // 完成
+    await db2.update(smartBooks).set({
+      batchQaProgress: JSON.stringify({ current: total, total, status: 'done', success, skipped, failed })
+    }).where(eq(smartBooks.id, input.bookId));
+
+    return { total, success, skipped, failed };
   }),
-});
+
+  /** 取得批次生成 Q&A 進度 */
+  getBatchQAProgress: adminProcedure.input(z.object({
+    bookId: z.number(),
+  })).query(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+    const [book] = await db2
+      .select({ batchQaProgress: smartBooks.batchQaProgress })
+      .from(smartBooks)
+      .where(eq(smartBooks.id, input.bookId))
+      .limit(1);
+    if (!book) return null;
+    return book.batchQaProgress as { current: number; total: number; status: string; success: number; skipped: number; failed: number } | null;
+  }),
+
+  /** 取得章節的所有 Q&A */
+  getChapterQA: adminProcedure.input(z.object({
+    bookId: z.number(),
+    chapterId: z.number(),
+  })).query(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+    const qas = await db2
+      .select()
+      .from(smartBookChapterQA)
+      .where(and(
+        eq(smartBookChapterQA.bookId, input.bookId),
+        eq(smartBookChapterQA.chapterId, input.chapterId),
+      ))
+      .orderBy(smartBookChapterQA.sortOrder);
+    return qas;
+  }),
+
+  /** 更新單筆 Q&A */
+  updateQA: adminProcedure.input(z.object({
+    qaId: z.number(),
+    question: z.string().min(1),
+    answer: z.string().min(1),
+  })).mutation(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+    await db2.update(smartBookChapterQA).set({
+      question: input.question,
+      answer: input.answer,
+    }).where(eq(smartBookChapterQA.id, input.qaId));
+    return { success: true };
+  }),
+
+  /** 刪除單筆 Q&A */
+  deleteQA: adminProcedure.input(z.object({
+    qaId: z.number(),
+  })).mutation(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+    await db2.delete(smartBookChapterQA).where(eq(smartBookChapterQA.id, input.qaId));
+    return { success: true };
+  }),
+});;
 
 // ===== 學生路由 =====
 export const smartBookStudentRouter = router({

@@ -282,6 +282,26 @@ function ChapterEditor({
     },
   });
   const [generatingQAId, setGeneratingQAId] = useState<number | null>(null);
+  // 單個 Q&A 自訂題數
+  const [showQACountPicker, setShowQACountPicker] = useState<number | null>(null); // chapterId
+  const [singleQACount, setSingleQACount] = useState(5);
+  // Q&A 管理介面
+  const [showQAManager, setShowQAManager] = useState<{ chapterId: number; title: string } | null>(null);
+  const { data: qaList, refetch: refetchQA } = trpc.smartBookAdmin.getChapterQA.useQuery(
+    { bookId, chapterId: showQAManager?.chapterId ?? 0 },
+    { enabled: !!showQAManager }
+  );
+  const updateQA = trpc.smartBookAdmin.updateQA.useMutation({
+    onSuccess: () => { refetchQA(); toast.success("已更新"); setEditingQAId(null); },
+    onError: (err) => toast.error("更新失敗：" + err.message),
+  });
+  const deleteQA = trpc.smartBookAdmin.deleteQA.useMutation({
+    onSuccess: () => { refetchQA(); toast.success("已刪除"); },
+    onError: (err) => toast.error("刪除失敗：" + err.message),
+  });
+  const [editingQAId, setEditingQAId] = useState<number | null>(null);
+  const [editQAQuestion, setEditQAQuestion] = useState("");
+  const [editQAAnswer, setEditQAAnswer] = useState("");
 
   const clearSubTopics = trpc.smartBookAdmin.clearSubTopics.useMutation({
     onSuccess: () => {
@@ -533,19 +553,22 @@ function ChapterEditor({
                           variant="ghost"
                           size="icon"
                           className="h-6 w-6 text-amber-500 hover:text-amber-700 shrink-0"
-                          onClick={() => {
-                            setGeneratingQAId(st.id);
-                            generateQA.mutate(
-                              { bookId, chapterId: st.id },
-                              { onSettled: () => setGeneratingQAId(null) }
-                            );
-                          }}
+                          onClick={() => { setShowQACountPicker(st.id); setSingleQACount(5); }}
                           disabled={generatingQAId === st.id}
                           title="生成 Q&A"
                         >
                           {generatingQAId === st.id
                             ? <Loader2 className="w-3 h-3 animate-spin" />
                             : <MessageSquare className="w-3 h-3" />}
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-6 w-6 text-blue-400 hover:text-blue-600 shrink-0"
+                          onClick={() => setShowQAManager({ chapterId: st.id, title: st.title })}
+                          title="查看/管理 Q&A"
+                        >
+                          <Eye className="w-3 h-3" />
                         </Button>
                         <Button
                           variant="ghost"
@@ -619,6 +642,139 @@ function ChapterEditor({
           <RefreshCw className="w-3.5 h-3.5" />
         </Button>
       </div>
+
+      {/* 單個 Q&A 題數選擇 Dialog */}
+      {showQACountPicker !== null && (
+        <Dialog open onOpenChange={() => setShowQACountPicker(null)}>
+          <DialogContent className="max-w-xs">
+            <DialogHeader>
+              <DialogTitle className="text-sm">選擇生成題數</DialogTitle>
+            </DialogHeader>
+            <div className="flex gap-2 mt-2">
+              {[3, 5, 10].map(n => (
+                <button
+                  key={n}
+                  onClick={() => setSingleQACount(n)}
+                  className={`flex-1 py-2 rounded-lg text-sm font-medium border transition-colors ${
+                    singleQACount === n
+                      ? "bg-amber-500 text-white border-amber-500"
+                      : "bg-white text-gray-600 border-gray-200 hover:border-amber-300"
+                  }`}
+                >
+                  {n} 題
+                </button>
+              ))}
+            </div>
+            <p className="text-xs text-gray-400 mt-1">自訂：
+              <input
+                type="number" min={1} max={20} value={singleQACount}
+                onChange={e => setSingleQACount(Math.min(20, Math.max(1, parseInt(e.target.value) || 5)))}
+                className="ml-1 w-12 border rounded px-1 text-center text-xs"
+              />
+            </p>
+            <DialogFooter className="mt-3">
+              <Button variant="outline" size="sm" onClick={() => setShowQACountPicker(null)}>取消</Button>
+              <Button
+                size="sm"
+                className="bg-amber-500 hover:bg-amber-600 text-white"
+                onClick={() => {
+                  const chId = showQACountPicker;
+                  setShowQACountPicker(null);
+                  setGeneratingQAId(chId);
+                  generateQA.mutate(
+                    { bookId, chapterId: chId, questionCount: singleQACount },
+                    { onSettled: () => setGeneratingQAId(null) }
+                  );
+                }}
+              >
+                開始生成
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
+
+      {/* Q&A 管理 Dialog */}
+      {showQAManager && (
+        <Dialog open onOpenChange={() => { setShowQAManager(null); setEditingQAId(null); }}>
+          <DialogContent className="max-w-2xl max-h-[80vh] flex flex-col">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2 text-sm">
+                <Eye className="w-4 h-4 text-blue-500" />
+                Q&A 管理：{showQAManager.title}
+              </DialogTitle>
+            </DialogHeader>
+            <div className="flex-1 overflow-y-auto space-y-3 mt-2 pr-1">
+              {!qaList || qaList.length === 0 ? (
+                <p className="text-sm text-gray-400 text-center py-8">尚未生成 Q&A，請點擊左側 💬 按鈕生成</p>
+              ) : (
+                qaList.map((qa: any) => (
+                  <div key={qa.id} className="border rounded-lg p-3 space-y-2">
+                    {editingQAId === qa.id ? (
+                      <>
+                        <div>
+                          <Label className="text-xs text-gray-500">問題</Label>
+                          <Textarea
+                            value={editQAQuestion}
+                            onChange={e => setEditQAQuestion(e.target.value)}
+                            className="mt-1 text-sm min-h-[60px]"
+                          />
+                        </div>
+                        <div>
+                          <Label className="text-xs text-gray-500">答案</Label>
+                          <Textarea
+                            value={editQAAnswer}
+                            onChange={e => setEditQAAnswer(e.target.value)}
+                            className="mt-1 text-sm min-h-[100px]"
+                          />
+                        </div>
+                        <div className="flex gap-2 justify-end">
+                          <Button size="sm" variant="outline" onClick={() => setEditingQAId(null)}>取消</Button>
+                          <Button
+                            size="sm"
+                            onClick={() => updateQA.mutate({ qaId: qa.id, question: editQAQuestion, answer: editQAAnswer })}
+                            disabled={updateQA.isPending}
+                          >
+                            {updateQA.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : "儲存"}
+                          </Button>
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <div className="flex items-start justify-between gap-2">
+                          <p className="text-sm font-medium text-gray-800 flex-1">Q: {qa.question}</p>
+                          <div className="flex gap-1 shrink-0">
+                            <Button
+                              size="icon" variant="ghost"
+                              className="h-6 w-6 text-gray-400 hover:text-blue-500"
+                              onClick={() => { setEditingQAId(qa.id); setEditQAQuestion(qa.question); setEditQAAnswer(qa.answer); }}
+                            >
+                              <Edit2 className="w-3 h-3" />
+                            </Button>
+                            <Button
+                              size="icon" variant="ghost"
+                              className="h-6 w-6 text-gray-400 hover:text-red-500"
+                              onClick={() => deleteQA.mutate({ qaId: qa.id })}
+                              disabled={deleteQA.isPending}
+                            >
+                              <Trash2 className="w-3 h-3" />
+                            </Button>
+                          </div>
+                        </div>
+                        <p className="text-xs text-gray-600 bg-gray-50 rounded p-2">A: {qa.answer}</p>
+                      </>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+            <DialogFooter className="mt-3">
+              <p className="text-xs text-gray-400 mr-auto">共 {qaList?.length ?? 0} 題</p>
+              <Button variant="outline" onClick={() => { setShowQAManager(null); setEditingQAId(null); }}>關閉</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
     </div>
   );
 }
@@ -1054,15 +1210,23 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
   const [batchQAOnlySubChapters, setBatchQAOnlySubChapters] = useState(true);
   const [showBatchQAResult, setShowBatchQAResult] = useState(false);
   const [batchQAResult, setBatchQAResult] = useState<{ total: number; success: number; skipped: number; failed: number } | null>(null);
+  // 進度輯詢
+  const [isPollingProgress, setIsPollingProgress] = useState(false);
+  const { data: progressData } = trpc.smartBookAdmin.getBatchQAProgress.useQuery(
+    { bookId },
+    { enabled: isPollingProgress, refetchInterval: isPollingProgress ? 2000 : false }
+  );
   const batchGenerateQA = trpc.smartBookAdmin.batchGenerateQA.useMutation({
+    onMutate: () => setIsPollingProgress(true),
     onSuccess: (data) => {
+      setIsPollingProgress(false);
       setBatchQAResult(data);
       setShowBatchQADialog(false);
       setShowBatchQAResult(true);
       utils.smartBookAdmin.getById.invalidate({ id: bookId });
       toast.success(`批次生成完成！成功 ${data.success} 個，跳過 ${data.skipped} 個`);
     },
-    onError: (err) => toast.error("批次生成失敗：" + err.message),
+    onError: (err) => { setIsPollingProgress(false); toast.error("批次生成失敗：" + err.message); },
   });
 
   const book = data?.book;
@@ -1133,7 +1297,10 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
           title="批次對所有子主題生成 Q&A"
         >
           {batchGenerateQA.isPending ? (
-            <><Loader2 className="w-4 h-4 mr-1 animate-spin" />生成中...</>
+            <>
+              <Loader2 className="w-4 h-4 mr-1 animate-spin" />
+              {progressData ? `生成中 ${progressData.current}/${progressData.total}` : "生成中..."}
+            </>
           ) : (
             <><MessageSquare className="w-4 h-4 mr-1" />一鍵生成 Q&A</>
           )}
@@ -1253,6 +1420,23 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
                   <label htmlFor="forceRegenerate" className="text-sm text-gray-700">強制重新生成（覆蓋已有 Q&A）</label>
                 </div>
               </div>
+              {batchGenerateQA.isPending && progressData && (
+                <div className="space-y-2">
+                  <div className="flex justify-between text-xs text-gray-600">
+                    <span>生成進度</span>
+                    <span className="font-medium">{progressData.current} / {progressData.total}</span>
+                  </div>
+                  <div className="w-full bg-gray-200 rounded-full h-2">
+                    <div
+                      className="bg-amber-500 h-2 rounded-full transition-all duration-500"
+                      style={{ width: progressData.total > 0 ? `${Math.round(progressData.current / progressData.total * 100)}%` : '0%' }}
+                    />
+                  </div>
+                  {progressData.currentTitle && (
+                    <p className="text-xs text-gray-400 truncate">正在處理：{progressData.currentTitle}</p>
+                  )}
+                </div>
+              )}
               <div className="bg-amber-50 rounded-lg p-3 text-xs text-amber-700">
                 ⚠️ 每個章節需要呼叫 AI，內容較多時可能需要幾分鐘。請耐心等待。
               </div>
