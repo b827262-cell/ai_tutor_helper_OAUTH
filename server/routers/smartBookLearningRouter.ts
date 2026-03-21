@@ -855,6 +855,7 @@ export const smartBookLearningRouter = router({
         chapterId: input.chapterId,
         userId: ctx.user.id,
         content: input.content,
+        highlights: '[]',
       });
       const [saved] = await db
         .select()
@@ -876,6 +877,7 @@ export const smartBookLearningRouter = router({
           bookId: smartBookSavedMessages.bookId,
           chapterId: smartBookSavedMessages.chapterId,
           content: smartBookSavedMessages.content,
+          highlights: smartBookSavedMessages.highlights,
           note: smartBookSavedMessages.note,
           createdAt: smartBookSavedMessages.createdAt,
           chapterTitle: smartBookChapters.title,
@@ -910,6 +912,30 @@ export const smartBookLearningRouter = router({
       await db
         .update(smartBookSavedMessages)
         .set({ note: input.note })
+        .where(eq(smartBookSavedMessages.id, input.id));
+      return { success: true };
+    }),
+
+  updateHighlights: protectedProcedure
+    .input(z.object({
+      id: z.number(),
+      highlights: z.string(), // JSON string: [{start, end, color}]
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      const [existing] = await db
+        .select()
+        .from(smartBookSavedMessages)
+        .where(and(
+          eq(smartBookSavedMessages.id, input.id),
+          eq(smartBookSavedMessages.userId, ctx.user.id)
+        ))
+        .limit(1);
+      if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "找不到此收藏" });
+      await db
+        .update(smartBookSavedMessages)
+        .set({ highlights: input.highlights })
         .where(eq(smartBookSavedMessages.id, input.id));
       return { success: true };
     }),

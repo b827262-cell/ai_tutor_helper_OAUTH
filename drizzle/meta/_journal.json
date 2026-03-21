@@ -512,6 +512,13 @@
       "when": 1774105083620,
       "tag": "0072_massive_emma_frost",
       "breakpoints": true
+    },
+    {
+      "idx": 73,
+      "version": "5",
+      "when": 1774106659112,
+      "tag": "0073_crazy_triathlon",
+      "breakpoints": true
     }
   ]
 }

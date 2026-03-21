@@ -2681,6 +2681,7 @@ export const smartBookSavedMessages = mysqlTable("smart_book_saved_messages", {
   chapterId: int("chapter_id").notNull(),
   userId: int("user_id").notNull(),
   content: text("content").notNull(),       // 收藏的 AI 回覆內容
+  highlights: text("highlights"),            // 螢光筆標記 JSON：[{ start, end, color }]
   note: text("note"),                        // 學生自己打的筆記
   createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),

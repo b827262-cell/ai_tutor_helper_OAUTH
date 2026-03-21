@@ -635,6 +635,47 @@ function PurchaseVerification({
 }
 
 // ===== 收藏筆記本元件 =====
+// 螢光筆顏色定義
+const HIGHLIGHT_COLORS = [
+  { name: '黃色', value: '#FFE066', label: '🟡' },
+  { name: '綠色', value: '#A8F0A0', label: '🟢' },
+  { name: '粉紅', value: '#FFB3C6', label: '🩷' },
+  { name: '藍色', value: '#A0D4FF', label: '🔵' },
+  { name: '橘色', value: '#FFD0A0', label: '🟠' },
+];
+
+// 將帶有 <mark> 標籤的 HTML 渲染為 React 元素（安全版）
+function HighlightedContent({ html }: { html: string }) {
+  return (
+    <div
+      className="text-sm text-gray-700 leading-relaxed break-words w-full"
+      dangerouslySetInnerHTML={{ __html: html }}
+    />
+  );
+}
+
+// 將純文字 + highlights 陣列轉換為帶 <mark> 的 HTML
+function applyHighlights(text: string, highlights: Array<{ start: number; end: number; color: string }>): string {
+  if (!highlights || highlights.length === 0) return escapeHtml(text);
+  // 排序並合併重疊區間
+  const sorted = [...highlights].sort((a, b) => a.start - b.start);
+  let result = '';
+  let pos = 0;
+  for (const h of sorted) {
+    if (h.start > pos) result += escapeHtml(text.slice(pos, h.start));
+    if (h.end > h.start) {
+      result += `<mark style="background:${h.color};padding:0 2px;border-radius:2px;">${escapeHtml(text.slice(h.start, h.end))}</mark>`;
+    }
+    pos = Math.max(pos, h.end);
+  }
+  if (pos < text.length) result += escapeHtml(text.slice(pos));
+  return result;
+}
+
+function escapeHtml(s: string) {
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
 function SavedNotebook({ bookId }: { bookId: number }) {
   const utils = trpc.useUtils();
   const { data: saved, isLoading } = trpc.smartBookLearning.getSavedMessages.useQuery({ bookId });
@@ -647,13 +688,94 @@ function SavedNotebook({ bookId }: { bookId: number }) {
       toast.success('已刪除收藏');
     },
   });
+  const updateHighlightsMutation = trpc.smartBookLearning.updateHighlights.useMutation({
+    onSuccess: () => utils.smartBookLearning.getSavedMessages.invalidate({ bookId }),
+  });
 
   const [editingNote, setEditingNote] = useState<Record<number, string>>({});
   const [savingNote, setSavingNote] = useState<Record<number, boolean>>({});
   const [expandedItems, setExpandedItems] = useState<Record<number, boolean>>({});
 
+  // 螢光筆工具列狀態
+  const [colorPicker, setColorPicker] = useState<{
+    itemId: number;
+    x: number;
+    y: number;
+    selectionStart: number;
+    selectionEnd: number;
+    selectedText: string;
+  } | null>(null);
+  const colorPickerRef = useRef<HTMLDivElement>(null);
+
+  // 點擊其他地方關閉顏色選擇器
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (colorPickerRef.current && !colorPickerRef.current.contains(e.target as Node)) {
+        setColorPicker(null);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
+
   const toggleExpand = (id: number) => {
     setExpandedItems(prev => ({ ...prev, [id]: !prev[id] }));
+  };
+
+  // 處理文字選取
+  const handleTextSelect = (itemId: number, plainContent: string) => {
+    const selection = window.getSelection();
+    if (!selection || selection.isCollapsed || selection.toString().trim() === '') {
+      return;
+    }
+    const selectedText = selection.toString();
+    // 計算在純文字中的偏移量
+    const range = selection.getRangeAt(0);
+    const container = range.commonAncestorContainer;
+    // 取得最近的 .highlight-content 容器
+    const contentEl = (container.nodeType === Node.TEXT_NODE ? container.parentElement : container as Element)?.closest('.highlight-content') as HTMLElement | null;
+    if (!contentEl) return;
+    // 計算純文字偏移
+    const fullText = contentEl.textContent || '';
+    const beforeRange = document.createRange();
+    beforeRange.setStart(contentEl, 0);
+    beforeRange.setEnd(range.startContainer, range.startOffset);
+    const start = beforeRange.toString().length;
+    const end = start + selectedText.length;
+    // 取得選取範圍的 bounding rect
+    const rect = range.getBoundingClientRect();
+    const containerRect = contentEl.getBoundingClientRect();
+    setColorPicker({
+      itemId,
+      x: rect.left + rect.width / 2 - containerRect.left,
+      y: rect.top - containerRect.top - 8,
+      selectionStart: start,
+      selectionEnd: end,
+      selectedText,
+    });
+  };
+
+  // 套用螢光筆顏色
+  const applyColor = (color: string) => {
+    if (!colorPicker) return;
+    const { itemId, selectionStart, selectionEnd } = colorPicker;
+    const item = (saved || []).find((s: any) => s.id === itemId);
+    if (!item) return;
+    let existing: Array<{ start: number; end: number; color: string }> = [];
+    try { existing = JSON.parse(item.highlights || '[]'); } catch { existing = []; }
+    // 移除與新標記重疊的舊標記
+    const filtered = existing.filter((h) => h.end <= selectionStart || h.start >= selectionEnd);
+    filtered.push({ start: selectionStart, end: selectionEnd, color });
+    updateHighlightsMutation.mutate({ id: itemId, highlights: JSON.stringify(filtered) });
+    setColorPicker(null);
+    window.getSelection()?.removeAllRanges();
+    toast.success('螢光筆標記已儲存');
+  };
+
+  // 清除所有標記
+  const clearHighlights = (itemId: number) => {
+    updateHighlightsMutation.mutate({ id: itemId, highlights: '[]' });
+    toast.success('已清除所有標記');
   };
 
   // 按章節分組
@@ -691,19 +813,74 @@ function SavedNotebook({ bookId }: { bookId: number }) {
             {items.map((item: any) => {
               const noteVal = editingNote[item.id] !== undefined ? editingNote[item.id] : (item.note || '');
               const isDirty = editingNote[item.id] !== undefined && editingNote[item.id] !== (item.note || '');
+              // 螢光筆標記資料
+              let highlights: Array<{ start: number; end: number; color: string }> = [];
+              try { highlights = JSON.parse(item.highlights || '[]'); } catch { highlights = []; }
+              const hasHighlights = highlights.length > 0;
+              // 純文字內容（用於螢光筆偏移計算）
+              const plainContent = item.content || '';
+              // 將螢光筆標記套用到純文字
+              const highlightedHtml = applyHighlights(plainContent, highlights);
               return (
                 <div key={item.id} className="bg-white border border-gray-200 rounded-xl overflow-hidden">
                   {/* AI 回覆內容 */}
                   <div className="px-4 pt-3 pb-2 bg-blue-50 border-b border-blue-100">
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex-1 min-w-0">
-                        <p className="text-xs text-blue-500 mb-1">🤖 AI 回覆</p>
-                        <div
-                          className={`text-sm text-gray-700 leading-relaxed break-words w-full ${
-                            expandedItems[item.id] ? '' : 'line-clamp-4 overflow-hidden'
-                          }`}
-                        >
-                          <Streamdown>{item.content}</Streamdown>
+                        <div className="flex items-center gap-2 mb-1">
+                          <p className="text-xs text-blue-500">🤖 AI 回覆</p>
+                          <span className="text-xs text-gray-400">• 選取文字可畫螢光筆</span>
+                          {hasHighlights && (
+                            <button
+                              onClick={() => clearHighlights(item.id)}
+                              className="text-xs text-gray-400 hover:text-red-400 ml-auto"
+                              title="清除所有螢光筆標記"
+                            >
+                              ✕ 清除標記
+                            </button>
+                          )}
+                        </div>
+                        {/* 螢光筆內容區域 - 相對定位以容納浮動工具列 */}
+                        <div className="relative">
+                          <div
+                            className={`highlight-content text-sm text-gray-700 leading-relaxed break-words w-full select-text cursor-text ${
+                              expandedItems[item.id] ? '' : 'line-clamp-4 overflow-hidden'
+                            }`}
+                            onMouseUp={() => handleTextSelect(item.id, plainContent)}
+                          >
+                            {hasHighlights ? (
+                              <HighlightedContent html={highlightedHtml} />
+                            ) : (
+                              <Streamdown>{plainContent}</Streamdown>
+                            )}
+                          </div>
+                          {/* 螢光筆選色工具列 */}
+                          {colorPicker && colorPicker.itemId === item.id && (
+                            <div
+                              ref={colorPickerRef}
+                              className="absolute z-50 flex items-center gap-1 bg-white border border-gray-200 rounded-full shadow-lg px-2 py-1.5"
+                              style={{
+                                left: `${colorPicker.x}px`,
+                                top: `${colorPicker.y}px`,
+                                transform: 'translate(-50%, -100%)',
+                              }}
+                            >
+                              <span className="text-xs text-gray-500 mr-1">螢光筆：</span>
+                              {HIGHLIGHT_COLORS.map((c) => (
+                                <button
+                                  key={c.value}
+                                  onClick={() => applyColor(c.value)}
+                                  className="w-6 h-6 rounded-full border-2 border-white shadow hover:scale-110 transition-transform"
+                                  style={{ background: c.value }}
+                                  title={c.name}
+                                />
+                              ))}
+                              <button
+                                onClick={() => setColorPicker(null)}
+                                className="ml-1 text-xs text-gray-400 hover:text-gray-600 px-1"
+                              >✕</button>
+                            </div>
+                          )}
                         </div>
                         {/* 展開/收合按鈕 */}
                         <button
@@ -1280,50 +1457,6 @@ function ChapterLearning({
       localStorage.setItem(FONT_SIZE_KEY, String(next));
       return next;
     });
-  };
-
-  // 螢光筆功能
-  const [highlightPopup, setHighlightPopup] = useState<{ x: number; y: number; text: string; msgIdx: number } | null>(null);
-  const highlightColors = [
-    { color: '#FFFF00', label: '黃色', bg: 'bg-yellow-300' },
-    { color: '#90EE90', label: '綠色', bg: 'bg-green-300' },
-    { color: '#FFB6C1', label: '粉紅', bg: 'bg-pink-300' },
-    { color: '#ADD8E6', label: '藍色', bg: 'bg-blue-200' },
-  ];
-
-  const handleTextSelect = (e: React.MouseEvent, msgIdx: number) => {
-    const selection = window.getSelection();
-    if (!selection || selection.isCollapsed) {
-      setHighlightPopup(null);
-      return;
-    }
-    const text = selection.toString().trim();
-    if (!text || text.length < 2) {
-      setHighlightPopup(null);
-      return;
-    }
-    const rect = selection.getRangeAt(0).getBoundingClientRect();
-    setHighlightPopup({
-      x: rect.left + rect.width / 2,
-      y: rect.top - 8,
-      text,
-      msgIdx,
-    });
-  };
-
-  const applyHighlight = (color: string) => {
-    if (!highlightPopup) return;
-    const { text, msgIdx } = highlightPopup;
-    const colorLabel = highlightColors.find(c => c.color === color)?.label || '螢光筆';
-    const noteContent = `🖊️ **螢光筆標記（${colorLabel}）**\n\n> ${text}`;
-    saveMessageMutation.mutate({
-      bookId: book.id,
-      chapterId: chapter.id,
-      content: noteContent,
-    });
-    toast.success(`已用${colorLabel}螢光筆標記並收藏 ✨`);
-    window.getSelection()?.removeAllRanges();
-    setHighlightPopup(null);
   };
 
   // 收藏訊息
@@ -2347,7 +2480,6 @@ function ChapterLearning({
                       : "bg-white border shadow-sm rounded-bl-sm text-gray-800"
                   }`}
                   style={{ fontSize: `${fontSize}px` }}
-                  onMouseUp={msg.role === "assistant" && !msg.isStreaming ? (e) => handleTextSelect(e, idx) : undefined}
                 >
                   {msg.isStreaming ? (
                     <div className="flex items-center gap-2 text-gray-400">
@@ -2426,33 +2558,6 @@ function ChapterLearning({
           <div ref={messagesEndRef} />
         </div>
       </div>
-
-      {/* 螢光筆浮動工具列 */}
-      {highlightPopup && (
-        <div
-          className="fixed z-50 flex items-center gap-1 bg-white border border-gray-200 rounded-full shadow-lg px-2 py-1.5"
-          style={{
-            left: highlightPopup.x,
-            top: highlightPopup.y,
-            transform: 'translate(-50%, -100%)',
-          }}
-          onMouseDown={(e) => e.preventDefault()}
-        >
-          <span className="text-xs text-gray-500 mr-1">🖊️</span>
-          {highlightColors.map(({ color, label, bg }) => (
-            <button
-              key={color}
-              onClick={() => applyHighlight(color)}
-              className={`w-6 h-6 rounded-full ${bg} border-2 border-white shadow-sm hover:scale-110 transition-transform`}
-              title={`${label}螢光筆`}
-            />
-          ))}
-          <button
-            onClick={() => setHighlightPopup(null)}
-            className="ml-1 text-xs text-gray-400 hover:text-gray-600 px-1"
-          >×</button>
-        </div>
-      )}
 
       {/* 學習進度條 - 輸入框上方 */}
       {(() => {
