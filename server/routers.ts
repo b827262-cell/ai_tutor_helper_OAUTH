@@ -11620,9 +11620,24 @@ ${context}${lawContextKB}
         // 先查詢緩存
         const cachedQuiz = await db.getQuizCache(categoryId, chapterIndex);
         if (cachedQuiz) {
+          // quizData 可能從 MySQL JSON 欄位以字串形式返回，需安全解析
+          let quizArr = cachedQuiz.quizData;
+          if (typeof quizArr === 'string') {
+            try { quizArr = JSON.parse(quizArr); } catch { quizArr = []; }
+          }
+          if (!Array.isArray(quizArr)) quizArr = [];
+          // 確保每道題的 options 是陣列
+          quizArr = quizArr.map((q: any) => ({
+            ...q,
+            options: Array.isArray(q.options)
+              ? q.options
+              : typeof q.options === 'string'
+                ? (() => { try { return JSON.parse(q.options); } catch { return []; } })()
+                : [],
+          }));
           return {
             success: true,
-            quiz: cachedQuiz.quizData,
+            quiz: quizArr,
             fromCache: true,
           };
         }
@@ -11791,7 +11806,13 @@ ${contentSummary}`;
           });
         }
         
-        const quizData = { questions: cachedQuiz.quizData };
+        // quizData 可能從 MySQL JSON 欄位以字串形式返回，需安全解析
+        let parsedQuizArr = cachedQuiz.quizData;
+        if (typeof parsedQuizArr === 'string') {
+          try { parsedQuizArr = JSON.parse(parsedQuizArr); } catch { parsedQuizArr = []; }
+        }
+        if (!Array.isArray(parsedQuizArr)) parsedQuizArr = [];
+        const quizData = { questions: parsedQuizArr };
         
         // 計算分數
         let correctCount = 0;

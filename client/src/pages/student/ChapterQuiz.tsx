@@ -24,7 +24,16 @@ export default function ChapterQuiz() {
   // 生成練習題
   const generateQuizMutation = trpc.knowledgeLearning.generateQuiz.useMutation({
     onSuccess: (data) => {
-      setQuiz(data.quiz);
+      // 防護：確保每道題的 options 是陣列（防止 MySQL JSON 欄位返回字串）
+      const safeQuiz = (Array.isArray(data.quiz) ? data.quiz : []).map((q: any) => ({
+        ...q,
+        options: Array.isArray(q.options)
+          ? q.options
+          : typeof q.options === 'string'
+            ? (() => { try { return JSON.parse(q.options); } catch { return []; } })()
+            : [],
+      }));
+      setQuiz(safeQuiz);
     },
     onError: (error) => {
       alert(`生成練習題失敗：${error.message}`);
@@ -34,7 +43,19 @@ export default function ChapterQuiz() {
   // 提交答案
   const submitAnswersMutation = trpc.knowledgeLearning.submitQuizAnswers.useMutation({
     onSuccess: (data) => {
-      setResult(data);
+      // 防護：確保 result.questions 的 options 是陣列
+      const safeResult = {
+        ...data,
+        questions: (Array.isArray(data.questions) ? data.questions : []).map((q: any) => ({
+          ...q,
+          options: Array.isArray(q.options)
+            ? q.options
+            : typeof q.options === 'string'
+              ? (() => { try { return JSON.parse(q.options); } catch { return []; } })()
+              : [],
+        })),
+      };
+      setResult(safeResult);
       setIsSubmitted(true);
     },
     onError: (error) => {
