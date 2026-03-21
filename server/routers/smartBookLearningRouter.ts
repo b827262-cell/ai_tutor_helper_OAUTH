@@ -18,6 +18,7 @@ import {
   smartBooks,
   smartBookChapters,
   smartBookSavedMessages,
+  users,
 } from "../../drizzle/schema";
 import { eq, and, desc, asc, sql, inArray } from "drizzle-orm";
 import { invokeLLM } from "../_core/llm-providers";
@@ -134,7 +135,10 @@ export const smartBookLearningRouter = router({
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
       const credit = await getOrCreateCredit(db, input.bookId, ctx.user.id);
       const dailyBalance = await getDailyBalance(db, input.bookId, ctx.user.id);
-      return { balance: credit.balance, totalEarned: credit.totalEarned, totalSpent: credit.totalSpent, dailyBalance };
+      // 取得帳戶永久點數
+      const [userRow] = await db.select({ permanentCredits: users.permanentCredits }).from(users).where(eq(users.id, ctx.user.id)).limit(1);
+      const accountPermanentCredits = userRow?.permanentCredits ?? 0;
+      return { balance: credit.balance, totalEarned: credit.totalEarned, totalSpent: credit.totalSpent, dailyBalance, accountPermanentCredits };
     }),
 
   getCreditHistory: protectedProcedure
@@ -166,26 +170,28 @@ export const smartBookLearningRouter = router({
       const needReset = credit.dailyResetAt !== today;
       const currentDaily = needReset ? 0 : (credit.dailyBalance || 0);
 
-      // 檢查是否有足夠點數（每日 + 永久）
-      const totalAvailable = currentDaily + credit.balance;
+      // 取得帳戶永久點數
+      const [userRow] = await db.select({ permanentCredits: users.permanentCredits }).from(users).where(eq(users.id, ctx.user.id)).limit(1);
+      const accountPermanentCredits = userRow?.permanentCredits ?? 0;
+
+      // 檢查是否有足夠點數（每日 + 帳戶永久點數）
+      const totalAvailable = currentDaily + accountPermanentCredits;
       if (totalAvailable < cost) {
-        throw new TRPCError({ code: "FORBIDDEN", message: `點數不足（需要 ${cost} 點，今日剩餘 ${currentDaily} 點，永久 ${credit.balance} 點）` });
+        throw new TRPCError({ code: "FORBIDDEN", message: `點數不足（需要 ${cost} 點，今日剩餘 ${currentDaily} 點，永久 ${accountPermanentCredits} 點）` });
       }
 
-      // 優先扣每日點數
+      // 優先扣每日點數，不夠再扣帳戶永久點數
       let remainingCost = cost;
       let newDailyBalance = currentDaily;
-      let newPermanentBalance = credit.balance;
+      let newAccountPermanent = accountPermanentCredits;
 
       if (currentDaily >= remainingCost) {
-        // 每日點數就夠扣
         newDailyBalance = currentDaily - remainingCost;
         remainingCost = 0;
       } else {
-        // 每日點數不夠，先扣完每日再扣永久
         remainingCost -= currentDaily;
         newDailyBalance = 0;
-        newPermanentBalance = credit.balance - remainingCost;
+        newAccountPermanent = accountPermanentCredits - remainingCost;
       }
 
       // 更新每日點數
@@ -195,23 +201,22 @@ export const smartBookLearningRouter = router({
           .where(and(eq(smartBookCredits.bookId, input.bookId), eq(smartBookCredits.userId, ctx.user.id)));
       }
 
-      // 更新永久點數（如果有扣永久點數）
-      if (newPermanentBalance !== credit.balance) {
-        const spent = credit.balance - newPermanentBalance;
-        await db.update(smartBookCredits)
-          .set({ balance: newPermanentBalance, totalSpent: credit.totalSpent + spent })
-          .where(and(eq(smartBookCredits.bookId, input.bookId), eq(smartBookCredits.userId, ctx.user.id)));
+      // 更新帳戶永久點數（如果有扣到）
+      if (newAccountPermanent !== accountPermanentCredits) {
+        await db.update(users)
+          .set({ permanentCredits: newAccountPermanent })
+          .where(eq(users.id, ctx.user.id));
       }
 
       // 記錄交易
       await db.insert(smartBookCreditTransactions).values({
         bookId: input.bookId, userId: ctx.user.id,
         amount: -cost, type: 'ask_question',
-        description: `提問扣點（每日 ${currentDaily - newDailyBalance} + 永久 ${credit.balance - newPermanentBalance}）`,
-        balanceAfter: newPermanentBalance,
+        description: `提問扣點（每日 ${currentDaily - newDailyBalance} + 永久 ${accountPermanentCredits - newAccountPermanent}）`,
+        balanceAfter: newAccountPermanent,
       });
 
-      return { success: true, newBalance: newPermanentBalance, newDailyBalance, cost };
+      return { success: true, newBalance: newAccountPermanent, newDailyBalance, cost };
     }),
 
   // --- 單元互動QA（學生端）---
@@ -399,12 +404,16 @@ export const smartBookLearningRouter = router({
         });
       }
 
-      // 驗證成功贈點：給予 5 點每日點數（每天歸零）
+      // 驗證成功贈點：給予 5 點加入帳戶永久點數
       const VERIFY_DAILY_BONUS = 5;
-      const newDailyBalance = await addCredits(db, input.bookId, ctx.user.id, VERIFY_DAILY_BONUS, "chapter_verify", `章節驗證通過，獲得 ${VERIFY_DAILY_BONUS} 點每日點數`, true);
+      const [userRowV] = await db.select({ permanentCredits: users.permanentCredits }).from(users).where(eq(users.id, ctx.user.id)).limit(1);
+      const newAccountPermanent = (userRowV?.permanentCredits ?? 0) + VERIFY_DAILY_BONUS;
+      await db.update(users).set({ permanentCredits: newAccountPermanent }).where(eq(users.id, ctx.user.id));
+      // 同時也記錄到書本點數交易記錄
+      await addCredits(db, input.bookId, ctx.user.id, VERIFY_DAILY_BONUS, "chapter_verify", `章節驗證通過，獲得 ${VERIFY_DAILY_BONUS} 點永久點數`);
 
       const credit = await getOrCreateCredit(db, input.bookId, ctx.user.id);
-      return { success: true, bonusCredits: VERIFY_DAILY_BONUS, newBalance: credit.balance, newDailyBalance };
+      return { success: true, bonusCredits: VERIFY_DAILY_BONUS, newBalance: newAccountPermanent, newDailyBalance: credit.dailyBalance ?? 0 };
     }),
 
   // --- 學習計時 ---
@@ -592,10 +601,16 @@ export const smartBookLearningRouter = router({
       if (isAllCorrect) {
         const settings = await getBookSettings(db, input.bookId);
         rewardCredits = settings.challengeRewardCredits;
-        newBalance = await addCredits(db, input.bookId, ctx.user.id, rewardCredits, "challenge_reward", `挑戰考題全對獎勵（${correctCount}/${input.answers.length} 題）`);
+        // 獎勵點數加入帳戶永久點數
+        const [userRowC] = await db.select({ permanentCredits: users.permanentCredits }).from(users).where(eq(users.id, ctx.user.id)).limit(1);
+        const newPermanent = (userRowC?.permanentCredits ?? 0) + rewardCredits;
+        await db.update(users).set({ permanentCredits: newPermanent }).where(eq(users.id, ctx.user.id));
+        // 同時記錄到書本點數交易
+        await addCredits(db, input.bookId, ctx.user.id, rewardCredits, "challenge_reward", `挑戰考題全對獎勵（${correctCount}/${input.answers.length} 題）`);
+        newBalance = newPermanent;
       } else {
-        const credit = await getOrCreateCredit(db, input.bookId, ctx.user.id);
-        newBalance = credit.balance;
+        const [userRowC2] = await db.select({ permanentCredits: users.permanentCredits }).from(users).where(eq(users.id, ctx.user.id)).limit(1);
+        newBalance = userRowC2?.permanentCredits ?? 0;
       }
 
       return {
@@ -643,6 +658,99 @@ export const smartBookLearningRouter = router({
       const todayEarned = todayTransactions.filter(t => t.amount > 0).reduce((s, t) => s + t.amount, 0);
       const todaySpent = todayTransactions.filter(t => t.amount < 0).reduce((s, t) => s + Math.abs(t.amount), 0);
       return { todayVerifications, todayTransactions, todayEarned, todaySpent, today };
+    }),
+  // --- 收藏訊息 ---
+  saveMessage: protectedProcedure
+    .input(z.object({
+      bookId: z.number(),
+      chapterId: z.number(),
+      content: z.string().min(1).max(10000),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      await db.insert(smartBookSavedMessages).values({
+        bookId: input.bookId,
+        chapterId: input.chapterId,
+        userId: ctx.user.id,
+        content: input.content,
+      });
+      const [saved] = await db
+        .select()
+        .from(smartBookSavedMessages)
+        .where(eq(smartBookSavedMessages.userId, ctx.user.id))
+        .orderBy(desc(smartBookSavedMessages.id))
+        .limit(1);
+      return saved;
+    }),
+
+  getSavedMessages: protectedProcedure
+    .input(z.object({ bookId: z.number() }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      const rows = await db
+        .select({
+          id: smartBookSavedMessages.id,
+          bookId: smartBookSavedMessages.bookId,
+          chapterId: smartBookSavedMessages.chapterId,
+          content: smartBookSavedMessages.content,
+          note: smartBookSavedMessages.note,
+          createdAt: smartBookSavedMessages.createdAt,
+          chapterTitle: smartBookChapters.title,
+        })
+        .from(smartBookSavedMessages)
+        .leftJoin(smartBookChapters, eq(smartBookSavedMessages.chapterId, smartBookChapters.id))
+        .where(and(
+          eq(smartBookSavedMessages.bookId, input.bookId),
+          eq(smartBookSavedMessages.userId, ctx.user.id)
+        ))
+        .orderBy(desc(smartBookSavedMessages.createdAt));
+      return rows;
+    }),
+
+  updateSavedNote: protectedProcedure
+    .input(z.object({
+      id: z.number(),
+      note: z.string().max(5000),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      const [existing] = await db
+        .select()
+        .from(smartBookSavedMessages)
+        .where(and(
+          eq(smartBookSavedMessages.id, input.id),
+          eq(smartBookSavedMessages.userId, ctx.user.id)
+        ))
+        .limit(1);
+      if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "找不到此收藏" });
+      await db
+        .update(smartBookSavedMessages)
+        .set({ note: input.note })
+        .where(eq(smartBookSavedMessages.id, input.id));
+      return { success: true };
+    }),
+
+  deleteSavedMessage: protectedProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      const [existing] = await db
+        .select()
+        .from(smartBookSavedMessages)
+        .where(and(
+          eq(smartBookSavedMessages.id, input.id),
+          eq(smartBookSavedMessages.userId, ctx.user.id)
+        ))
+        .limit(1);
+      if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "找不到此收藏" });
+      await db
+        .delete(smartBookSavedMessages)
+        .where(eq(smartBookSavedMessages.id, input.id));
+      return { success: true };
     }),
 });
 
@@ -1034,147 +1142,4 @@ ${chapterContent}
       return { count: Number(result?.count || 0) };
     }),
 
-  // --- 收藏訊息 ---
-  saveMessage: protectedProcedure
-    .input(z.object({
-      bookId: z.number(),
-      chapterId: z.number(),
-      content: z.string().min(1).max(10000),
-    }))
-    .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
-      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
-      await db.insert(smartBookSavedMessages).values({
-        bookId: input.bookId,
-        chapterId: input.chapterId,
-        userId: ctx.user.id,
-        content: input.content,
-      });
-      const [saved] = await db
-        .select()
-        .from(smartBookSavedMessages)
-        .where(eq(smartBookSavedMessages.userId, ctx.user.id))
-        .orderBy(desc(smartBookSavedMessages.id))
-        .limit(1);
-      return saved;
-    }),
-
-  getSavedMessages: protectedProcedure
-    .input(z.object({ bookId: z.number() }))
-    .query(async ({ ctx, input }) => {
-      const db = await getDb();
-      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
-      const rows = await db
-        .select({
-          id: smartBookSavedMessages.id,
-          bookId: smartBookSavedMessages.bookId,
-          chapterId: smartBookSavedMessages.chapterId,
-          content: smartBookSavedMessages.content,
-          note: smartBookSavedMessages.note,
-          createdAt: smartBookSavedMessages.createdAt,
-          chapterTitle: smartBookChapters.title,
-        })
-        .from(smartBookSavedMessages)
-        .leftJoin(smartBookChapters, eq(smartBookSavedMessages.chapterId, smartBookChapters.id))
-        .where(and(
-          eq(smartBookSavedMessages.bookId, input.bookId),
-          eq(smartBookSavedMessages.userId, ctx.user.id)
-        ))
-        .orderBy(desc(smartBookSavedMessages.createdAt));
-      return rows;
-    }),
-
-  updateSavedNote: protectedProcedure
-    .input(z.object({
-      id: z.number(),
-      note: z.string().max(5000),
-    }))
-    .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
-      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
-      const [existing] = await db
-        .select()
-        .from(smartBookSavedMessages)
-        .where(and(
-          eq(smartBookSavedMessages.id, input.id),
-          eq(smartBookSavedMessages.userId, ctx.user.id)
-        ))
-        .limit(1);
-      if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "找不到此收藏" });
-      await db
-        .update(smartBookSavedMessages)
-        .set({ note: input.note })
-        .where(eq(smartBookSavedMessages.id, input.id));
-      return { success: true };
-    }),
-
-  deleteSavedMessage: protectedProcedure
-    .input(z.object({ id: z.number() }))
-    .mutation(async ({ ctx, input }) => {
-      const db = await getDb();
-      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
-      const [existing] = await db
-        .select()
-        .from(smartBookSavedMessages)
-        .where(and(
-          eq(smartBookSavedMessages.id, input.id),
-          eq(smartBookSavedMessages.userId, ctx.user.id)
-        ))
-        .limit(1);
-      if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "找不到此收藏" });
-      await db
-        .delete(smartBookSavedMessages)
-        .where(eq(smartBookSavedMessages.id, input.id));
-      return { success: true };
-    }),
-
-  /** 取得今日學習歷史：驗證章節 + 點數使用記錄 */
-  getTodayLearningHistory: protectedProcedure
-    .input(z.object({ bookId: z.number() }))
-    .query(async ({ ctx, input }) => {
-      const db = await getDb();
-      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
-      const today = new Date().toISOString().slice(0, 10);
-
-      // 今日驗證章節記錄
-      const todayVerifications = await db
-        .select({
-          id: smartBookChapterDailyVerifications.id,
-          chapterId: smartBookChapterDailyVerifications.chapterId,
-          verifiedAt: smartBookChapterDailyVerifications.verifiedAt,
-          chapterTitle: smartBookChapters.title,
-        })
-        .from(smartBookChapterDailyVerifications)
-        .leftJoin(smartBookChapters, eq(smartBookChapterDailyVerifications.chapterId, smartBookChapters.id))
-        .where(and(
-          eq(smartBookChapterDailyVerifications.bookId, input.bookId),
-          eq(smartBookChapterDailyVerifications.userId, ctx.user.id),
-          eq(smartBookChapterDailyVerifications.verifiedDate, today)
-        ))
-        .orderBy(desc(smartBookChapterDailyVerifications.verifiedAt));
-
-      // 今日點數使用記錄
-      const todayTransactions = await db
-        .select()
-        .from(smartBookCreditTransactions)
-        .where(and(
-          eq(smartBookCreditTransactions.bookId, input.bookId),
-          eq(smartBookCreditTransactions.userId, ctx.user.id),
-          sql`DATE(${smartBookCreditTransactions.createdAt}) = ${today}`
-        ))
-        .orderBy(desc(smartBookCreditTransactions.createdAt))
-        .limit(50);
-
-      // 今日統計
-      const todayEarned = todayTransactions.filter(t => t.amount > 0).reduce((s, t) => s + t.amount, 0);
-      const todaySpent = todayTransactions.filter(t => t.amount < 0).reduce((s, t) => s + Math.abs(t.amount), 0);
-
-      return {
-        todayVerifications,
-        todayTransactions,
-        todayEarned,
-        todaySpent,
-        today,
-      };
-    }),
 });

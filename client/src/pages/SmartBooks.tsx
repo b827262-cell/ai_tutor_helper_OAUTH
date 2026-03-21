@@ -1829,13 +1829,13 @@ function ChapterLearning({
           </div>
           {/* 點數顯示 */}
           {creditData !== undefined && (
-            <div className="flex items-center gap-1.5 bg-yellow-50 border border-yellow-200 rounded-full px-2.5 py-1" title={`永久點數：${creditData.balance} 點`}>
+            <div className="flex items-center gap-1.5 bg-yellow-50 border border-yellow-200 rounded-full px-2.5 py-1" title={`今日點數：${creditData.dailyBalance ?? 0} 點 | 永久點數：${(creditData as any).accountPermanentCredits ?? 0} 點`}>
               <Coins className="w-3.5 h-3.5 text-yellow-500" />
               <span className="text-xs font-medium text-yellow-700">
                 今日 {creditData.dailyBalance ?? 0}
               </span>
-              {creditData.balance > 0 && (
-                <span className="text-xs text-yellow-500">+{creditData.balance}</span>
+              {((creditData as any).accountPermanentCredits ?? 0) > 0 && (
+                <span className="text-xs text-yellow-500">+{(creditData as any).accountPermanentCredits}</span>
               )}
             </div>
           )}
@@ -2108,7 +2108,7 @@ function ChapterLearning({
             >🔄 再說一遍</button>
           </div>
         )}
-        {!isInputLocked && creditData !== undefined && (creditData.balance === 0 && (creditData.dailyBalance ?? 0) === 0) && (
+        {!isInputLocked && creditData !== undefined && (((creditData as any).accountPermanentCredits ?? 0) === 0 && (creditData.dailyBalance ?? 0) === 0) && (
           <div className="max-w-4xl mx-auto mb-2 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
             <div className="flex items-center gap-2 mb-1.5">
               <Coins className="w-4 h-4 text-amber-500 shrink-0" />
@@ -2136,11 +2136,11 @@ function ChapterLearning({
             ref={inputRef}
             value={input}
             onChange={e => setInput(e.target.value)}
-            placeholder={readingCountdown > 0 ? `請先花一點時間閱讀第 ${readingPage} 頁，倒數結束後可發問...` : `有問題嗎？隨時裉手發問（今日 ${creditData?.dailyBalance ?? 0} + 永久 ${creditData?.balance ?? 0} 點）`}
+            placeholder={readingCountdown > 0 ? `請先花一點時間閱讀，倒數結束後可發問...` : `有問題嗎？隨時裉手發問（今日 ${creditData?.dailyBalance ?? 0} + 永久 ${(creditData as any)?.accountPermanentCredits ?? 0} 點）`}
             className={`flex-1 text-sm border rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-300 ${
               isInputLocked ? 'bg-gray-100 text-gray-400 cursor-not-allowed' : ''
             }`}
-            disabled={loading || isInputLocked || (creditData !== undefined && creditData.balance === 0 && (creditData.dailyBalance ?? 0) === 0)}
+            disabled={loading || isInputLocked || (creditData !== undefined && ((creditData as any).accountPermanentCredits ?? 0) === 0 && (creditData.dailyBalance ?? 0) === 0)}
             onKeyDown={e => {
               if (e.key === "Enter" && !e.shiftKey) {
                 e.preventDefault();
@@ -2151,7 +2151,7 @@ function ChapterLearning({
           <Button
             size="icon"
             onClick={() => handleSend()}
-            disabled={!input.trim() || loading || isInputLocked || (creditData !== undefined && creditData.balance === 0)}
+            disabled={!input.trim() || loading || isInputLocked || (creditData !== undefined && ((creditData as any).accountPermanentCredits ?? 0) === 0 && (creditData.dailyBalance ?? 0) === 0)}
             className="shrink-0 h-10 w-10 rounded-xl"
           >
             {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
