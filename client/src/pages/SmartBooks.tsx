@@ -275,6 +275,8 @@ function PurchaseVerification({
   const [suspendedUntil, setSuspendedUntil] = useState<Date | null>(null);
   const [lockedPurchaseUrl, setLockedPurchaseUrl] = useState<string | null>(null);
   const [countdown, setCountdown] = useState(0);
+  const [changeCount, setChangeCount] = useState<number>(0);
+  const MAX_CHANGE_COUNT = 2;
 
   // 暫停倒數計時
   useEffect(() => {
@@ -298,10 +300,13 @@ function PurchaseVerification({
     onSuccess: (data) => {
       setVerificationId(data.verificationId);
       setQuizData({ question: data.question, page: data.page, options: data.options || [], optionLabels: data.optionLabels || ["A","B","C","D"], purchaseUrl: data.purchaseUrl });
+      // 換題後重置換題次數（新題目）
+      if (data.changeCount !== undefined) setChangeCount(data.changeCount);
       setStep("quiz");
     },
     onError: (err) => {
-      toast.error("無法取得驗證題目：" + err.message);
+      // 換題次數超限時顯示提示
+      toast.error(err.message);
     },
   });
 
@@ -459,19 +464,32 @@ function PurchaseVerification({
                 />
               )}
 
+              {/* 換題次數提示 */}
+              <div className="flex items-center justify-between text-xs text-gray-400 mb-1">
+                <span>換題次數：{changeCount}/{MAX_CHANGE_COUNT}</span>
+                {changeCount >= MAX_CHANGE_COUNT && (
+                  <span className="text-orange-500 font-medium">⚠️ 換題次數已用完，請翻書作答</span>
+                )}
+              </div>
               <div className="flex gap-2">
                 <Button
                   variant="outline"
                   className="flex-1 text-sm"
                   onClick={() => {
+                    if (changeCount >= MAX_CHANGE_COUNT) {
+                      toast.error(`本輪最多只能換題 ${MAX_CHANGE_COUNT} 次，請翻書作答。`);
+                      return;
+                    }
                     setError("");
                     setSelectedOption(null);
-                    getQuiz.mutate({ bookId: book.id });
+                    // 傳入 verificationId 讓後端記錄換題次數
+                    getQuiz.mutate({ bookId: book.id, verificationId: verificationId ?? undefined });
+                    setChangeCount(prev => prev + 1);
                   }}
-                  disabled={getQuiz.isPending}
+                  disabled={getQuiz.isPending || changeCount >= MAX_CHANGE_COUNT}
                 >
                   <RefreshCw className="w-3.5 h-3.5 mr-1" />
-                  換一題
+                  換一題 ({MAX_CHANGE_COUNT - changeCount} 次剩餘)
                 </Button>
                 <Button
                   className="flex-1 text-sm"

@@ -2401,6 +2401,8 @@ export const smartBookVerifications = mysqlTable("smart_book_verifications", {
   lockedUntil: timestamp("locked_until", { mode: 'string' }),
   failedRoundCount: int("failed_round_count").default(0).notNull(),
   roundAttemptCount: int("round_attempt_count").default(0).notNull(),
+  changeCount: int("change_count").default(0).notNull(), // 本輪換題次數（每輪最多 2 次）
+  unlockedByAdmin: tinyint("unlocked_by_admin").default(0).notNull(), // 管理員手動解鎖標記
   createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at", { mode: 'string' }).defaultNow().onUpdateNow().notNull(),
 },

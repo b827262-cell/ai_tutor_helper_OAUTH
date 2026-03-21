@@ -312,113 +312,153 @@ async function detectChapters(
   }
 }
 
-/** 生成購書驗證問題（AI 從書本隨機抽查頁碼） */
+/**
+ * 將字串打亂順序（Fisher-Yates shuffle）
+ */
+function shuffleString(str: string): string {
+  const arr = str.split("");
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr.join("");
+}
+
+/**
+ * 生成原文片段亂序排列的填空題
+ * 核心邏輯：從原文截取一段連續文字挖空，選項為該段文字的不同排列組合
+ * 學生必須翻書對照原文才能選出正確字序
+ */
 async function generateVerificationQuestion(
   extractedText: string,
   pageIndex: Array<{ page: number; startChar: number; endChar: number; text: string }>,
   totalPages: number,
   usedPages: number[] = []
 ): Promise<{ question: string; answer: string; page: number; options?: string[]; optionLabels?: string[] }> {
-  // 隨機選一頁（避開已用過的頁碼，選有內容的頁）
+  // 隨機選一頁（避開已用過的頁碼，選有足夠內容的頁）
   const availablePages = pageIndex
-    .filter(p => p.text.length > 50 && !usedPages.includes(p.page) && p.page > 5)
+    .filter(p => p.text.length > 80 && !usedPages.includes(p.page) && p.page > 5)
     .map(p => p.page);
 
   if (availablePages.length === 0) {
-    // fallback：選中間頁
     const midPage = Math.floor(totalPages / 2);
     availablePages.push(midPage);
   }
 
-  const randomPage = availablePages[Math.floor(Math.random() * Math.min(availablePages.length, 20))];
+  const randomPage = availablePages[Math.floor(Math.random() * Math.min(availablePages.length, 30))];
   const pageEntry = pageIndex.find(p => p.page === randomPage);
-  const pageText = pageEntry?.text || "";
 
   // 取該頁完整文字
   const startChar = pageEntry?.startChar || 0;
   const endChar = pageEntry?.endChar || 0;
-  const fullPageText = extractedText.slice(startChar, endChar).slice(0, 1000);
+  const fullPageText = extractedText.slice(startChar, endChar).trim();
 
-  const response = await invokeLLM({
-    messages: [
-      {
-        role: "system",
-        content: `你是一個書本驗證問題生成專家。請根據書本某頁的內容，生成一個選擇題。
-
-出題方式：
-- 從該頁選一句重要的句子（如定義、原則、判斷標準）
-- 將句子中一個關鍵詞語挖空，用 "___" 表示
-- 提供 4 個選項（A/B/C/D），其中一個為正確答案，其他三個為干擾選項（相似但不正確的詞語）
-- 選項順序隨機排列
-
-要求：
-- 句子要具體、有意義，必須翻到該頁才能回答
-- 正確答案要簡短（2-8字最佳）
-- 干擾選項要與正確答案同類型但不正確
-- 回傳 JSON：{"question": "包含空格的句子", "answer": "正確答案", "options": ["選項A", "選項B", "選項C", "選項D"], "sentence": "原始完整句子"}`,
-      },
-      {
-        role: "user",
-        content: `第 ${randomPage} 頁的內容：\n\n${fullPageText}`,
-      },
-    ],
-    response_format: {
-      type: "json_schema",
-      json_schema: {
-        name: "verification_mc",
-        strict: true,
-        schema: {
-          type: "object",
-          properties: {
-            question: { type: "string" },
-            answer: { type: "string" },
-            options: {
-              type: "array",
-              items: { type: "string" },
-            },
-            sentence: { type: "string" },
-          },
-          required: ["question", "answer", "options", "sentence"],
-          additionalProperties: false,
-        },
-      },
-    },
-  });
-
-  try {
-    // 防護：若 LLM 回傳異常，choices 可能為 undefined
-    if (!response || !response.choices || !Array.isArray(response.choices) || response.choices.length === 0) {
-      throw new Error("LLM 回傳空白");
-    }
-    const rawContent2 = response.choices[0]?.message?.content;
-    const content = Array.isArray(rawContent2)
-      ? rawContent2.filter((c: { type: string; text?: string }) => c.type === "text").map((c: { type: string; text?: string }) => c.text).join("")
-      : (rawContent2 as string) || "{}";
-    const parsed = JSON.parse(content);
-    const options: string[] = Array.isArray(parsed.options) ? parsed.options : [];
-    // 確保正確答案在選項中
-    if (options.length === 4 && !options.includes(parsed.answer)) {
-      options[0] = parsed.answer;
-    }
-    // 選項標籤 A/B/C/D
-    const optionLabels = ["A", "B", "C", "D"];
+  if (!fullPageText || fullPageText.length < 30) {
     return {
-      question: parsed.question || `請翳到第 ${randomPage} 頁，以下哪個選項正確？`,
-      answer: parsed.answer || "",
-      page: randomPage,
-      options: options.slice(0, 4),
-      optionLabels,
-    };
-  } catch {
-    // fallback: 回傳一個簡單問題，避免崩潰
-    return {
-      question: `請翳到第 ${randomPage} 頁，以下哪個選項正確？`,
-      answer: fullPageText.slice(0, 10) || "",
+      question: `請翻到第 ${randomPage} 頁，找到以下句子中空白處的正確文字。`,
+      answer: "",
       page: randomPage,
       options: [],
       optionLabels: ["A", "B", "C", "D"],
     };
   }
+
+  // ===== 核心邏輯：從原文截取片段，生成亂序選項 =====
+  // 1. 從頁面文字中找一段適合挖空的連續文字（10-16個字）
+  // 2. 將這段文字挖空，放入題目
+  // 3. 選項 A 為正確原文，B/C/D 為亂序排列版本
+  
+  // 清理文字：移除多餘空白和換行
+  const cleanText = fullPageText.replace(/\s+/g, "").replace(/[\r\n]/g, "");
+  
+  // 找適合挖空的片段：長度 10-18 字，避開開頭和結尾
+  const MIN_BLANK_LEN = 10;
+  const MAX_BLANK_LEN = 16;
+  const MIN_CONTEXT_LEN = 15; // 挖空前後至少要有的上下文字數
+  
+  if (cleanText.length < MIN_BLANK_LEN + MIN_CONTEXT_LEN * 2) {
+    // 文字太短，改用整頁文字的一段
+    const fallbackAnswer = cleanText.slice(0, MIN_BLANK_LEN);
+    const question = `請翻到第 ${randomPage} 頁，找到以下空白處的正確文字：\n\n「___」`;
+    const options = generateShuffledOptions(fallbackAnswer);
+    return {
+      question,
+      answer: fallbackAnswer,
+      page: randomPage,
+      options,
+      optionLabels: ["A", "B", "C", "D"],
+    };
+  }
+
+  // 在文字中間部分隨機選取挖空位置
+  const maxStart = cleanText.length - MIN_BLANK_LEN - MIN_CONTEXT_LEN;
+  const minStart = MIN_CONTEXT_LEN;
+  const blankStart = minStart + Math.floor(Math.random() * (maxStart - minStart));
+  const blankLen = MIN_BLANK_LEN + Math.floor(Math.random() * (MAX_BLANK_LEN - MIN_BLANK_LEN + 1));
+  const blankEnd = Math.min(blankStart + blankLen, cleanText.length - MIN_CONTEXT_LEN);
+  
+  const beforeBlank = cleanText.slice(Math.max(0, blankStart - MIN_CONTEXT_LEN), blankStart);
+  const blankText = cleanText.slice(blankStart, blankEnd); // 正確答案
+  const afterBlank = cleanText.slice(blankEnd, blankEnd + MIN_CONTEXT_LEN);
+  
+  // 生成題目文字
+  const question = `請翻到第 ${randomPage} 頁，找到以下句子中空白處的正確文字：\n\n「${beforeBlank}___${afterBlank}」`;
+  
+  // 生成選項：A 為正確答案，B/C/D 為亂序版本
+  const options = generateShuffledOptions(blankText);
+  
+  return {
+    question,
+    answer: blankText,
+    page: randomPage,
+    options,
+    optionLabels: ["A", "B", "C", "D"],
+  };
+}
+
+/**
+ * 生成 4 個選項：1 個正確答案 + 3 個亂序版本
+ * 確保亂序版本與正確答案不同
+ */
+function generateShuffledOptions(correctAnswer: string): string[] {
+  const options: string[] = [correctAnswer];
+  const maxAttempts = 20;
+  
+  while (options.length < 4) {
+    let shuffled = "";
+    let attempts = 0;
+    do {
+      shuffled = shuffleString(correctAnswer);
+      attempts++;
+    } while ((shuffled === correctAnswer || options.includes(shuffled)) && attempts < maxAttempts);
+    
+    if (shuffled !== correctAnswer && !options.includes(shuffled)) {
+      options.push(shuffled);
+    } else {
+      // 如果實在無法生成不同的亂序，做部分替換
+      const arr = correctAnswer.split("");
+      const i = Math.floor(Math.random() * arr.length);
+      const j = (i + 1 + Math.floor(Math.random() * (arr.length - 1))) % arr.length;
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+      const variant = arr.join("");
+      if (!options.includes(variant)) {
+        options.push(variant);
+      } else {
+        // 最後手段：截取不同長度
+        const variant2 = correctAnswer.slice(1) + correctAnswer[0];
+        if (!options.includes(variant2)) options.push(variant2);
+        else options.push(correctAnswer.split("").reverse().join(""));
+      }
+    }
+  }
+  
+  // 隨機打亂選項順序（但記住正確答案是哪個）
+  for (let i = options.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [options[i], options[j]] = [options[j], options[i]];
+  }
+  
+  return options.slice(0, 4);
 }
 
 /** 背景處理書本（提取文字、偵測章節） */
@@ -1506,6 +1546,135 @@ ${chapterText}
     await db2.delete(smartBookChapterQA).where(eq(smartBookChapterQA.id, input.qaId));
     return { success: true };
   }),
+
+  /** 取得驗證記錄列表（管理後台用） */
+  listVerifications: adminProcedure.input(z.object({
+    bookId: z.number().optional(),
+    status: z.enum(["pending", "passed", "failed", "locked", "suspended"]).optional(),
+    limit: z.number().min(1).max(100).default(50),
+    offset: z.number().min(0).default(0),
+  })).query(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+
+    const now = new Date();
+    const conditions: any[] = [];
+    if (input.bookId) conditions.push(eq(smartBookVerifications.bookId, input.bookId));
+    
+    // 狀態過濾
+    if (input.status === "locked") {
+      conditions.push(sql`${smartBookVerifications.lockedUntil} > NOW()`);
+    } else if (input.status === "suspended") {
+      conditions.push(sql`${smartBookVerifications.suspendedUntil} > NOW()`);
+    } else if (input.status === "passed") {
+      conditions.push(eq(smartBookVerifications.status, "passed"));
+    } else if (input.status === "pending") {
+      conditions.push(eq(smartBookVerifications.status, "pending"));
+    }
+
+    const rows = await db2
+      .select({
+        id: smartBookVerifications.id,
+        bookId: smartBookVerifications.bookId,
+        userId: smartBookVerifications.userId,
+        status: smartBookVerifications.status,
+        questionAsked: smartBookVerifications.questionAsked,
+        pageReferenced: smartBookVerifications.pageReferenced,
+        attemptCount: smartBookVerifications.attemptCount,
+        failedRoundCount: smartBookVerifications.failedRoundCount,
+        changeCount: smartBookVerifications.changeCount,
+        passedAt: smartBookVerifications.passedAt,
+        lockedUntil: smartBookVerifications.lockedUntil,
+        suspendedUntil: smartBookVerifications.suspendedUntil,
+        unlockedByAdmin: smartBookVerifications.unlockedByAdmin,
+        createdAt: smartBookVerifications.createdAt,
+        // 對應使用者資訊
+        userName: users.name,
+        userEmail: users.email,
+        // 對應書本標題
+        bookTitle: smartBooks.title,
+      })
+      .from(smartBookVerifications)
+      .leftJoin(users, eq(smartBookVerifications.userId, users.id))
+      .leftJoin(smartBooks, eq(smartBookVerifications.bookId, smartBooks.id))
+      .where(conditions.length > 0 ? and(...conditions) : undefined)
+      .orderBy(desc(smartBookVerifications.updatedAt))
+      .limit(input.limit)
+      .offset(input.offset);
+
+    // 計算實際狀態
+    const enriched = rows.map(r => ({
+      ...r,
+      isLocked: r.lockedUntil ? new Date(r.lockedUntil) > now : false,
+      isSuspended: r.suspendedUntil ? new Date(r.suspendedUntil) > now : false,
+    }));
+
+    return enriched;
+  }),
+
+  /** 手動解鎖學生（清除鎖定和暫停狀態） */
+  unlockVerification: adminProcedure.input(z.object({
+    verificationId: z.number(),
+  })).mutation(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+
+    await db2.update(smartBookVerifications).set({
+      lockedUntil: null,
+      suspendedUntil: null,
+      failedRoundCount: 0,
+      roundAttemptCount: 0,
+      changeCount: 0,
+      unlockedByAdmin: 1,
+    }).where(eq(smartBookVerifications.id, input.verificationId));
+
+    return { success: true };
+  }),
+
+  /** 取得驗證統計（某本書） */
+  getVerificationStats: adminProcedure.input(z.object({
+    bookId: z.number(),
+  })).query(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+
+    const now = new Date();
+    const [total] = await db2
+      .select({ count: count() })
+      .from(smartBookVerifications)
+      .where(eq(smartBookVerifications.bookId, input.bookId));
+
+    const [passed] = await db2
+      .select({ count: count() })
+      .from(smartBookVerifications)
+      .where(and(
+        eq(smartBookVerifications.bookId, input.bookId),
+        eq(smartBookVerifications.status, "passed")
+      ));
+
+    const locked = await db2
+      .select({ count: count() })
+      .from(smartBookVerifications)
+      .where(and(
+        eq(smartBookVerifications.bookId, input.bookId),
+        sql`${smartBookVerifications.lockedUntil} > NOW()`
+      ));
+
+    const suspended = await db2
+      .select({ count: count() })
+      .from(smartBookVerifications)
+      .where(and(
+        eq(smartBookVerifications.bookId, input.bookId),
+        sql`${smartBookVerifications.suspendedUntil} > NOW()`
+      ));
+
+    return {
+      total: Number(total?.count ?? 0),
+      passed: Number(passed?.count ?? 0),
+      locked: Number(locked[0]?.count ?? 0),
+      suspended: Number(suspended[0]?.count ?? 0),
+    };
+  }),
 });;
 
 // ===== 學生路由 =====
@@ -1658,6 +1827,7 @@ export const smartBookStudentRouter = router({
   /** 取得驗證問題 */
   getVerificationQuestion: protectedProcedure.input(z.object({
     bookId: z.number(),
+    verificationId: z.number().optional(), // 若指定，表示換題（需檢查換題次數）
   })).mutation(async ({ input, ctx }) => {
     const db2 = await getDb();
     if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
@@ -1666,6 +1836,31 @@ export const smartBookStudentRouter = router({
     if (!book) throw new TRPCError({ code: "NOT_FOUND", message: "書本不存在" });
     if (!book.extractedText || !book.pageIndex) {
       throw new TRPCError({ code: "BAD_REQUEST", message: "書本尚未處理完成" });
+    }
+
+    // 換題邏輯：檢查換題次數限制（每輪最多 2 次）
+    const MAX_CHANGE_COUNT = 2;
+    if (input.verificationId) {
+      const [prevVerification] = await db2
+        .select()
+        .from(smartBookVerifications)
+        .where(and(
+          eq(smartBookVerifications.id, input.verificationId),
+          eq(smartBookVerifications.userId, ctx.user.id)
+        ));
+      if (prevVerification) {
+        const currentChangeCount = prevVerification.changeCount || 0;
+        if (currentChangeCount >= MAX_CHANGE_COUNT) {
+          throw new TRPCError({
+            code: "FORBIDDEN",
+            message: `本輪最多只能換題 ${MAX_CHANGE_COUNT} 次，請翻書作答。`,
+          });
+        }
+        // 更新換題次數
+        await db2.update(smartBookVerifications)
+          .set({ changeCount: currentChangeCount + 1 })
+          .where(eq(smartBookVerifications.id, input.verificationId));
+      }
     }
 
     // 取得已用過的頁碼
@@ -1690,7 +1885,7 @@ export const smartBookStudentRouter = router({
       usedPages
     );
 
-    // 儲存驗證記錄
+    // 儲存新驗證記錄
     const [result] = await db2.insert(smartBookVerifications).values({
       bookId: input.bookId,
       userId: ctx.user.id,
@@ -1704,11 +1899,13 @@ export const smartBookStudentRouter = router({
       verificationId: (result as any).insertId,
       question,
       page,
-      bookPage: page, // PDF 頁碼就是書本頁碼
+      bookPage: page,
       options: options || [],
       optionLabels: optionLabels || ["A", "B", "C", "D"],
       purchaseUrl: book.purchaseUrl,
       verificationMode: book.verificationMode,
+      changeCount: input.verificationId ? undefined : 0, // 新題時換題次數為 0
+      maxChangeCount: MAX_CHANGE_COUNT,
     };
   }),
 
@@ -1816,6 +2013,8 @@ export const smartBookStudentRouter = router({
       return {
         success: true, passed: false,
         attemptsLeft,
+        changeCount: verification.changeCount || 0,
+        maxChangeCount: MAX_ATTEMPTS_PER_ROUND,
         hint: `答案不正確，還有 ${attemptsLeft} 次機會，可以換一題。`,
       };
     }
