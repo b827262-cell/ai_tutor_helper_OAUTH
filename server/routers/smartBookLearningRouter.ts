@@ -959,6 +959,70 @@ export const smartBookLearningRouter = router({
         .where(eq(smartBookSavedMessages.id, input.id));
       return { success: true };
     }),
+
+  // 批次刪除多筆收藏
+  deleteMultipleSavedMessages: protectedProcedure
+    .input(z.object({ ids: z.array(z.number()).min(1).max(200) }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      await db
+        .delete(smartBookSavedMessages)
+        .where(and(
+          inArray(smartBookSavedMessages.id, input.ids),
+          eq(smartBookSavedMessages.userId, ctx.user.id)
+        ));
+      return { success: true, count: input.ids.length };
+    }),
+
+  // 一鍵清空某本書的所有收藏
+  deleteAllSavedMessages: protectedProcedure
+    .input(z.object({ bookId: z.number() }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      const result = await db
+        .delete(smartBookSavedMessages)
+        .where(and(
+          eq(smartBookSavedMessages.bookId, input.bookId),
+          eq(smartBookSavedMessages.userId, ctx.user.id)
+        ));
+      return { success: true };
+    }),
+
+  // 一鍵收藏對話中所有 AI 回覆
+  saveAllMessages: protectedProcedure
+    .input(z.object({
+      bookId: z.number(),
+      chapterId: z.number().optional(),
+      contents: z.array(z.string()).min(1).max(100),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      // 取得章節標題
+      let chapterTitle = '';
+      if (input.chapterId) {
+        const [ch] = await db.select({ title: smartBookChapters.title }).from(smartBookChapters).where(eq(smartBookChapters.id, input.chapterId)).limit(1);
+        chapterTitle = ch?.title || '';
+      }
+      // 批次插入
+      let saved = 0;
+      for (const content of input.contents) {
+        if (!content.trim()) continue;
+        await db.insert(smartBookSavedMessages).values({
+          bookId: input.bookId,
+          chapterId: input.chapterId,
+          chapterTitle,
+          userId: ctx.user.id,
+          content,
+          note: '',
+          highlights: '[]',
+        });
+        saved++;
+      }
+      return { success: true, saved };
+    }),
 });
 
 // ===========================

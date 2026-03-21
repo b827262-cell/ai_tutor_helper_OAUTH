@@ -691,10 +691,46 @@ function SavedNotebook({ bookId }: { bookId: number }) {
   const updateHighlightsMutation = trpc.smartBookLearning.updateHighlights.useMutation({
     onSuccess: () => utils.smartBookLearning.getSavedMessages.invalidate({ bookId }),
   });
+  const deleteMultipleMutation = trpc.smartBookLearning.deleteMultipleSavedMessages.useMutation({
+    onSuccess: (_data, vars) => {
+      utils.smartBookLearning.getSavedMessages.invalidate({ bookId });
+      setSelectedIds(new Set());
+      setSelectMode(false);
+      toast.success(`已刪除 ${vars.ids.length} 筆收藏`);
+    },
+  });
+  const deleteAllMutation = trpc.smartBookLearning.deleteAllSavedMessages.useMutation({
+    onSuccess: () => {
+      utils.smartBookLearning.getSavedMessages.invalidate({ bookId });
+      setSelectedIds(new Set());
+      setSelectMode(false);
+      toast.success('已清空所有收藏筆記');
+    },
+  });
 
   const [editingNote, setEditingNote] = useState<Record<number, string>>({});
   const [savingNote, setSavingNote] = useState<Record<number, boolean>>({});
   const [expandedItems, setExpandedItems] = useState<Record<number, boolean>>({});
+  // 批次選取狀態
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  const [showDeleteAllConfirm, setShowDeleteAllConfirm] = useState(false);
+
+  const allIds = (saved || []).map((s: any) => s.id);
+  const allSelected = allIds.length > 0 && allIds.every((id: number) => selectedIds.has(id));
+
+  const toggleSelectItem = (id: number) => {
+    setSelectedIds(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleSelectAll = () => {
+    if (allSelected) setSelectedIds(new Set());
+    else setSelectedIds(new Set(allIds));
+  };
 
   // 螢光筆工具列狀態
   const [colorPicker, setColorPicker] = useState<{
@@ -802,6 +838,67 @@ function SavedNotebook({ bookId }: { bookId: number }) {
 
   return (
     <div className="space-y-6">
+      {/* 批次操作工具列 */}
+      <div className="flex items-center justify-between gap-2 pb-2 border-b border-gray-100">
+        <div className="flex items-center gap-2">
+          {!selectMode ? (
+            <button
+              onClick={() => setSelectMode(true)}
+              className="text-xs text-gray-500 hover:text-purple-600 border border-gray-200 hover:border-purple-300 px-3 py-1.5 rounded-lg flex items-center gap-1.5"
+            >
+              ☑️ 批次選取
+            </button>
+          ) : (
+            <>
+              <button
+                onClick={toggleSelectAll}
+                className="text-xs text-purple-600 border border-purple-300 px-3 py-1.5 rounded-lg flex items-center gap-1.5"
+              >
+                {allSelected ? '取消全選' : '全選'}
+              </button>
+              {selectedIds.size > 0 && (
+                <button
+                  onClick={() => deleteMultipleMutation.mutate({ ids: Array.from(selectedIds) })}
+                  disabled={deleteMultipleMutation.isPending}
+                  className="text-xs bg-red-500 hover:bg-red-600 text-white px-3 py-1.5 rounded-lg flex items-center gap-1.5 disabled:opacity-50"
+                >
+                  {deleteMultipleMutation.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : null}
+                  刪除已選 ({selectedIds.size})
+                </button>
+              )}
+              <button
+                onClick={() => { setSelectMode(false); setSelectedIds(new Set()); }}
+                className="text-xs text-gray-400 hover:text-gray-600 px-2 py-1.5"
+              >取消</button>
+            </>
+          )}
+        </div>
+        {/* 一鍵清空按鈕 */}
+        {!showDeleteAllConfirm ? (
+          <button
+            onClick={() => setShowDeleteAllConfirm(true)}
+            className="text-xs text-red-400 hover:text-red-600 border border-red-200 hover:border-red-400 px-3 py-1.5 rounded-lg flex items-center gap-1.5"
+          >
+            🗑️ 一鍵清空
+          </button>
+        ) : (
+          <div className="flex items-center gap-2">
+            <span className="text-xs text-red-500">確定要刪除全部收藏？</span>
+            <button
+              onClick={() => deleteAllMutation.mutate({ bookId })}
+              disabled={deleteAllMutation.isPending}
+              className="text-xs bg-red-500 hover:bg-red-600 text-white px-3 py-1 rounded-lg disabled:opacity-50 flex items-center gap-1"
+            >
+              {deleteAllMutation.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : null}
+              確定刪除
+            </button>
+            <button
+              onClick={() => setShowDeleteAllConfirm(false)}
+              className="text-xs text-gray-400 hover:text-gray-600 px-2 py-1"
+            >取消</button>
+          </div>
+        )}
+      </div>
       {Object.entries(grouped).map(([chapterTitle, items]: [string, any[]]) => (
         <div key={chapterTitle}>
           <h3 className="text-sm font-semibold text-purple-700 mb-3 flex items-center gap-2">
@@ -821,8 +918,26 @@ function SavedNotebook({ bookId }: { bookId: number }) {
               const plainContent = item.content || '';
               // 將螢光筆標記套用到純文字
               const highlightedHtml = applyHighlights(plainContent, highlights);
+              const isSelected = selectedIds.has(item.id);
               return (
-                <div key={item.id} className="bg-white border border-gray-200 rounded-xl overflow-hidden">
+                <div
+                  key={item.id}
+                  className={`bg-white border rounded-xl overflow-hidden flex gap-2 ${
+                    isSelected ? 'border-purple-400 ring-1 ring-purple-300' : 'border-gray-200'
+                  }`}
+                >
+                  {/* 勾選框（批次選取模式） */}
+                  {selectMode && (
+                    <div className="flex items-start pt-4 pl-3">
+                      <input
+                        type="checkbox"
+                        checked={isSelected}
+                        onChange={() => toggleSelectItem(item.id)}
+                        className="w-4 h-4 accent-purple-600 cursor-pointer"
+                      />
+                    </div>
+                  )}
+                  <div className="flex-1 min-w-0">
                   {/* AI 回覆內容 */}
                   <div className="px-4 pt-3 pb-2 bg-blue-50 border-b border-blue-100">
                     <div className="flex items-start justify-between gap-2">
@@ -942,6 +1057,7 @@ function SavedNotebook({ bookId }: { bookId: number }) {
                       </div>
                     )}
                   </div>
+                  </div>{/* end flex-1 wrapper */}
                 </div>
               );
             })}
@@ -1384,6 +1500,18 @@ function ChapterLearning({
     onError: (err) => { toast.error(err.message); },
   });
 
+  // 問題計數（每 10 問提醒清空）
+  const [questionCount, setQuestionCount] = useState(0);
+  const [showClearReminder, setShowClearReminder] = useState(false);
+
+  // 一鍵收藏全部對話
+  const saveAllMutation = trpc.smartBookLearning.saveAllMessages.useMutation({
+    onSuccess: (data) => {
+      toast.success(`已收藏 ${data.saved} 則對話！`);
+    },
+    onError: () => toast.error('收藏失敗，請稍後再試'),
+  });
+
   // 休息提醒
   const [showRestReminder, setShowRestReminder] = useState(false);
   const [restCountdown, setRestCountdown] = useState(0);
@@ -1500,6 +1628,14 @@ function ChapterLearning({
         return clearedMsgs;
       });
       setLoading(false);
+      // 問題計數：每 10 問提醒清空
+      setQuestionCount(prev => {
+        const next = prev + 1;
+        if (next > 0 && next % 10 === 0) {
+          setShowClearReminder(true);
+        }
+        return next;
+      });
       // 更新章節進度
       refetchChapters();
       // 直接用後端回傳的 newProgress 偵測進度達 100%（避免非同步問題）
@@ -2116,6 +2252,64 @@ function ChapterLearning({
                 }}
                 className="flex-1 py-2 bg-orange-500 hover:bg-orange-600 text-white rounded-lg text-sm font-medium transition-colors"
               >確定清空</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 達 10 問提醒清空對話 Dialog */}
+      {showClearReminder && (
+        <div className="fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-6">
+            <div className="text-center mb-4">
+              <div className="text-4xl mb-2">🧠</div>
+              <h3 className="font-bold text-gray-800 text-lg">AI 已達最佳回答狀態</h3>
+              <p className="text-sm text-gray-500 mt-1">你已提問 {questionCount} 個問題</p>
+            </div>
+            <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 mb-4">
+              <p className="text-sm text-amber-800 leading-relaxed">
+                為了保持最佳的回答正確率，建議清空對話後重新開始。
+                請先收藏重要對話，再進行清空。
+              </p>
+            </div>
+            <div className="space-y-2">
+              <button
+                onClick={() => {
+                  const aiMsgs = messages.filter(m => m.role === 'assistant' && m.content && !m.isStreaming);
+                  if (aiMsgs.length === 0) {
+                    toast.error('目前沒有可收藏的 AI 回覆');
+                    return;
+                  }
+                  saveAllMutation.mutate({
+                    bookId: book.id,
+                    chapterId: chapter.id,
+                    contents: aiMsgs.map(m => m.content),
+                  });
+                }}
+                disabled={saveAllMutation.isPending}
+                className="w-full py-2.5 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-sm font-medium flex items-center justify-center gap-2 disabled:opacity-50"
+              >
+                {saveAllMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : '⭐'}
+                一鍵收藏全部對話
+              </button>
+              <button
+                onClick={() => {
+                  setMessages([]);
+                  setSavedMsgIds(new Set());
+                  setQuestionCount(0);
+                  setShowClearReminder(false);
+                  toast.success('對話已清空，重新開始！');
+                }}
+                className="w-full py-2.5 bg-orange-500 hover:bg-orange-600 text-white rounded-xl text-sm font-medium"
+              >
+                🗑️ 清空對話
+              </button>
+              <button
+                onClick={() => setShowClearReminder(false)}
+                className="w-full py-2 text-gray-400 hover:text-gray-600 text-sm"
+              >
+                稍後再說
+              </button>
             </div>
           </div>
         </div>
