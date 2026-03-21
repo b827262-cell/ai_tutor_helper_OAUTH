@@ -2508,6 +2508,7 @@ export const smartBookCreditTransactions = mysqlTable("smart_book_credit_transac
     'challenge_reward',   // 挑戰考題全對獎勵
     'ask_question',       // 提問扣點
     'admin_grant',        // 管理員手動贈點
+    'chapter_complete',   // 章節完成小測驗獎勵
   ]).notNull(),
   description: varchar("description", { length: 300 }),
   balanceAfter: int("balance_after").notNull(), // 交易後餘額
@@ -2624,3 +2625,46 @@ export const smartBookChapterDailyVerifications = mysqlTable("smart_book_chapter
   index("sbcdv_chapterId_userId_date_idx").on(table.chapterId, table.userId, table.verifiedDate),
 ]);
 export type SmartBookChapterDailyVerification = typeof smartBookChapterDailyVerifications.$inferSelect;
+
+// ============================
+// 章節學習完成記錄（2026-03-21）
+// ============================
+
+// 章節完成摘要表（儲存 AI 生成的摘要，供複習模式使用）
+export const smartBookChapterCompletions = mysqlTable("smart_book_chapter_completions", {
+  id: int("id").autoincrement().primaryKey(),
+  bookId: int("book_id").notNull(),
+  chapterId: int("chapter_id").notNull(),
+  userId: int("user_id").notNull(),
+  summary: text("summary").notNull(), // AI 生成的章節學習摘要
+  keyPoints: text("key_points"), // JSON 格式的重點列表
+  completedAt: timestamp("completed_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+  creditsEarned: int("credits_earned").default(0).notNull(), // 完成章節獲得的積分
+  quizScore: int("quiz_score"), // 小測驗得分（0-3，null 表示跳過）
+  quizCompleted: tinyint("quiz_completed").default(0).notNull(), // 是否完成小測驗
+},
+(table) => [
+  index("sbcc_bookId_userId_idx").on(table.bookId, table.userId),
+  index("sbcc_chapterId_userId_idx").on(table.chapterId, table.userId),
+]);
+export type SmartBookChapterCompletion = typeof smartBookChapterCompletions.$inferSelect;
+export type InsertSmartBookChapterCompletion = typeof smartBookChapterCompletions.$inferInsert;
+
+// 章節小測驗記錄表
+export const smartBookChapterQuizzes = mysqlTable("smart_book_chapter_quizzes", {
+  id: int("id").autoincrement().primaryKey(),
+  completionId: int("completion_id").notNull(), // 關聯到 smartBookChapterCompletions
+  bookId: int("book_id").notNull(),
+  chapterId: int("chapter_id").notNull(),
+  userId: int("user_id").notNull(),
+  questions: text("questions").notNull(), // JSON 格式的題目列表
+  answers: text("answers"), // JSON 格式的學生答案
+  score: int("score").default(0).notNull(), // 答對題數
+  totalQuestions: int("total_questions").default(3).notNull(),
+  createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+},
+(table) => [
+  index("sbcq_userId_chapterId_idx").on(table.userId, table.chapterId),
+]);
+export type SmartBookChapterQuiz = typeof smartBookChapterQuizzes.$inferSelect;
+export type InsertSmartBookChapterQuiz = typeof smartBookChapterQuizzes.$inferInsert;

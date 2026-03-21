@@ -1,0 +1,1 @@
+ALTER TABLE `smart_book_credit_transactions` MODIFY COLUMN `type` enum('purchase_verify','chapter_verify','challenge_reward','ask_question','admin_grant','chapter_complete') NOT NULL;

@@ -1,0 +1,25 @@
+{
+  "query": "SHOW TABLES LIKE 'smart_book_chapter%'",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SHOW TABLES LIKE 'smart_book_chapter%'",
+  "rows": [
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (smart_book_chapter%)": "smart_book_chapter_completions"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (smart_book_chapter%)": "smart_book_chapter_daily_verifications"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (smart_book_chapter%)": "smart_book_chapter_qa"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (smart_book_chapter%)": "smart_book_chapter_quizzes"
+    },
+    {
+      "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (smart_book_chapter%)": "smart_book_chapters"
+    }
+  ],
+  "messages": [],
+  "stdout": "Tables_in_hA3j4EwQxarQLg5a4HQRR2 (smart_book_chapter%)\nsmart_book_chapter_completions\nsmart_book_chapter_daily_verifications\nsmart_book_chapter_qa\nsmart_book_chapter_quizzes\nsmart_book_chapters\n",
+  "stderr": "",
+  "execution_time_ms": 1531
+}

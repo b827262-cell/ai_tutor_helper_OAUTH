@@ -470,6 +470,20 @@
       "when": 1774075480759,
       "tag": "0066_furry_catseye",
       "breakpoints": true
+    },
+    {
+      "idx": 67,
+      "version": "5",
+      "when": 1774077563450,
+      "tag": "0067_long_night_thrasher",
+      "breakpoints": true
+    },
+    {
+      "idx": 68,
+      "version": "5",
+      "when": 1774077996829,
+      "tag": "0068_parallel_jazinda",
+      "breakpoints": true
     }
   ]
 }

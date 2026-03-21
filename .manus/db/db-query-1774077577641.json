@@ -1,0 +1,9 @@
+{
+  "query": "CREATE TABLE IF NOT EXISTS `smart_book_chapter_completions` (\n  `id` int AUTO_INCREMENT NOT NULL,\n  `book_id` int NOT NULL,\n  `chapter_id` int NOT NULL,\n  `user_id` int NOT NULL,\n  `summary` text NOT NULL,\n  `key_points` text,\n  `completed_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,\n  `credits_earned` int NOT NULL DEFAULT 0,\n  `quiz_score` int,\n  `quiz_completed` tinyint NOT NULL DEFAULT 0,\n  CONSTRAINT `sbcc_id` PRIMARY KEY(`id`)\n);",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute CREATE TABLE IF NOT EXISTS `smart_book_chapter_completions` (\n  `id` int AUTO_INCREMENT NOT NULL,\n  `book_id` int NOT NULL,\n  `chapter_id` int NOT NULL,\n  `user_id` int NOT NULL,\n  `summary` text NOT NULL,\n  `key_points` text,\n  `completed_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,\n  `credits_earned` int NOT NULL DEFAULT 0,\n  `quiz_score` int,\n  `quiz_completed` tinyint NOT NULL DEFAULT 0,\n  CONSTRAINT `sbcc_id` PRIMARY KEY(`id`)\n);",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1745
+}

@@ -141,9 +141,7 @@ function ProgressDashboard({
                       value={ch.progressPercent}
                       className="h-2"
                     />
-                    {ch.lastPage && (
-                      <p className="text-xs text-gray-400">上次讀到第 {ch.lastPage} 頁</p>
-                    )}
+                    {/* 上次讀到頁碼已隱藏 */}
                   </div>
                 ))}
               </div>
@@ -232,7 +230,7 @@ function BookList({ onSelectBook }: { onSelectBook: (book: any) => void }) {
                   <p className="text-xs text-gray-500 mb-2">{book.author}</p>
                 )}
                 <div className="flex items-center justify-between text-xs text-gray-400">
-                  <span>{book.totalPages || "?"} 頁</span>
+                  {/* 總頁數已隱藏 */}
                   {book.requireVerification ? (
                     book.verificationValidDays === -1 ? (
                       <span className="text-amber-600 flex items-center gap-1">
@@ -518,7 +516,7 @@ function PurchaseVerification({
 
               <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
                 <p className="text-xs text-blue-600 font-medium mb-2">
-                  📖 請翻開您的書本第 {quizData.bookPage ?? quizData.page} 頁回答以下問題：
+                  📖 請翻開書本找到相關內容回答以下問題：
                 </p>
                 <p className="text-sm font-medium text-gray-800 leading-relaxed">{quizData.question}</p>
               </div>
@@ -690,7 +688,7 @@ function BookDetail({
               <h1 className="text-xl font-bold mb-1">{book.title}</h1>
               {book.author && <p className="text-white/70 text-sm mb-2">{book.author}</p>}
               {book.description && <p className="text-white/80 text-sm line-clamp-3">{book.description}</p>}
-              <p className="text-white/60 text-xs mt-2">{book.totalPages} 頁</p>
+              {/* 總頁數已隱藏 */}
               {/* 進度按鈕 */}
               <Button
                 size="sm"
@@ -811,7 +809,7 @@ function ChapterList({ chapters, onSelectChapter, pageOffset = 0 }: { chapters: 
                       <div className="w-2 h-2 rounded-full bg-purple-400 shrink-0 mt-0.5" />
                       <div className="flex-1 min-w-0">
                         <p className="font-medium text-sm text-purple-800 group-hover:text-purple-900">{st.title}</p>
-                        <p className="text-xs text-gray-400 mt-0.5">第 {toBookPage(st.startPage)}-{toBookPage(st.endPage)} 頁</p>
+                        {/* 頁碼已隱藏，以標題為主讓學生自行翻書 */}
                         {(st.progress ?? 0) > 0 && (
                           <div className="mt-1 flex items-center gap-2">
                             <Progress value={st.progress ?? 0} className="h-1 flex-1" />
@@ -1307,7 +1305,7 @@ function ChapterLearning({
                   {challengeQuestions.map((q: any, idx: number) => (
                     <div key={q.id} className="border rounded-xl p-4">
                       <p className="text-sm font-medium text-gray-800 mb-1">{idx + 1}. {q.questionText}</p>
-                      {q.pageRef && <p className="text-xs text-blue-600 mb-2">📖 請翻到第 {q.pageRef} 頁</p>}
+                      {/* 頁碼已隱藏，讓學生自行翻書找內容 */}
                       <div className="space-y-1.5">
                         {(q.options as any[]).map((opt: any) => (
                           <button
@@ -1470,12 +1468,10 @@ function ChapterLearning({
                     <p className={`text-sm leading-snug truncate ${
                       isCurrentMain ? "font-semibold text-blue-700" : "text-gray-700"
                     }`}>{ch.title}</p>
-                    {displayStart && (
-                      <p className="text-xs text-gray-400 mt-0.5">
-                        第 {displayStart}{displayEnd && displayEnd !== displayStart ? `–${displayEnd}` : ""} 頁
-                        {hasSubs && <span className="text-purple-500 ml-1">· {subTopics.length} 個子主題</span>}
-                      </p>
+                    {hasSubs && (
+                      <p className="text-xs text-purple-500 mt-0.5">{subTopics.length} 個子主題</p>
                     )}
+                    {/* 頁碼已隱藏，以標題為主讓學生自行翻書 */}
                   </div>
                   {hasSubs && (
                     <ChevronRight className={`w-3.5 h-3.5 text-gray-400 shrink-0 mt-1 transition-transform ${
@@ -1507,11 +1503,7 @@ function ChapterLearning({
                               <p className={`text-xs leading-snug ${
                                 isCurrent ? "font-semibold text-blue-600" : "text-gray-600"
                               }`}>{st.title}</p>
-                              {stStart && (
-                                <p className="text-xs text-gray-400 mt-0.5">
-                                  第 {stStart}{stEnd && stEnd !== stStart ? `–${stEnd}` : ""} 頁
-                                </p>
-                              )}
+                              {/* 頁碼已隱藏，以標題為主讓學生自行翻書 */}
                             </div>
                             <div className="flex items-center gap-1 shrink-0">
                               {isCurrent && <div className="w-1.5 h-1.5 rounded-full bg-blue-500" />}
@@ -1701,18 +1693,12 @@ function ChapterLearning({
                     'border-gray-200'
                   }`}>
                     {/* 頁碼和案例標籤 */}
-                    {(qa.pageRef || qa.caseLabel) && (
+                    {qa.caseLabel && (
                       <div className="flex items-center gap-2 mb-2">
-                        {qa.pageRef && (
-                          <span className="text-xs bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full">
-                            📖 請翻到第 {qa.pageRef} 頁
-                          </span>
-                        )}
-                        {qa.caseLabel && (
-                          <span className="text-xs bg-purple-100 text-purple-700 px-2 py-0.5 rounded-full">
-                            {qa.caseLabel}
-                          </span>
-                        )}
+                        {/* 頁碼已隱藏，以標題為主讓學生自行翻書 */}
+                        <span className="text-xs bg-purple-100 text-purple-700 px-2 py-0.5 rounded-full">
+                          {qa.caseLabel}
+                        </span>
                       </div>
                     )}
                     {/* 顯示文字 */}
@@ -1790,8 +1776,8 @@ function ChapterLearning({
                     <span style={{ fontSize: `${fontSize}px` }}>{msg.content}</span>
                   )}
                 </div>
-                {/* 快捷回應按鈕：只顯示在最新一條 AI 訊息下方，倒數期間鎖住 */}
-                {msg.role === "assistant" && !msg.isStreaming && msg.quickReplies && msg.quickReplies.length > 0 && !loading && !isInputLocked && (
+                {/* 快捷回應按鈕：已隱藏，改用輸入框上方的固定快捷鍵 */}
+                {false && msg.role === "assistant" && !msg.isStreaming && msg.quickReplies && msg.quickReplies.length > 0 && !loading && !isInputLocked && (
                   <div className="flex flex-wrap gap-2 pl-1">
                     {msg.quickReplies.map((r, rIdx) => (
                       <button
@@ -1829,7 +1815,7 @@ function ChapterLearning({
             <div className="rounded-xl px-4 py-3 flex items-center gap-3 bg-blue-50 border border-blue-200">
               <div className="text-xl shrink-0">📖</div>
               <div className="flex-1 min-w-0">
-                <p className="text-sm font-medium text-blue-800">請花一點時間閱讀第 {readingPage} 頁</p>
+                <p className="text-sm font-medium text-blue-800">請花一點時間閱讀書本相關內容</p>
                 <p className="text-xs text-blue-500 mt-0.5">倒數結束後可繼續發問</p>
               </div>
               <div className="shrink-0 text-center">
