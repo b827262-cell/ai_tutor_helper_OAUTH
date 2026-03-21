@@ -1091,10 +1091,7 @@ function ChapterLearning({
   const handleSend = async (msg?: string) => {
     const text = msg || input.trim();
     if (!text || loading) return;
-    if (isInputLocked) {
-      toast.error("請先完成本單元的互動問答，才能提問！");
-      return;
-    }
+    if (isInputLocked) return; // 閱讀倒數期間鎖住
     // 扣點
     try {
       await spendCreditMutation.mutateAsync({ bookId: book.id });
