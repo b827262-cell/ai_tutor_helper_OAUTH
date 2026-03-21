@@ -111,6 +111,7 @@ import AdminSmartBooks from "./pages/AdminSmartBooks";
 import AdminSmartBookVerifications from "./pages/AdminSmartBookVerifications";
 import AdminSmartBookUnitQA from "./pages/AdminSmartBookUnitQA";
 import SmartBooks from "./pages/SmartBooks";
+import AccountingAssistant from "./pages/AccountingAssistant";
 
 
 function Router() {
@@ -218,6 +219,7 @@ function Router() {
       <Route path="/admin/smart-book-unit-qa" component={AdminSmartBookUnitQA} />
       <Route path="/admin/smart-book-unit-qa/:bookId" component={AdminSmartBookUnitQA} />
       <Route path="/smart-books" component={SmartBooks} />
+      <Route path="/accounting-assistant" component={AccountingAssistant} />
       <Route path="/admin/conversation-logs" component={AdminConversationLogs} />
       <Route path="/admin/banned-users" component={BannedUsers} />
       <Route path={"/404"} component={NotFound} />

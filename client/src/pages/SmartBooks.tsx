@@ -40,9 +40,12 @@ import {
   Save,
   NotebookPen,
   RotateCcw,
+  Calculator,
+  ArrowRight,
 } from "lucide-react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Streamdown } from "streamdown";
+import { useLocation } from "wouter";
 
 // ===== 頁碼預覽 Modal =====
 function PagePreviewModal({
@@ -169,6 +172,7 @@ function ProgressDashboard({
 // ===== 書本列表頁 =====
 function BookList({ onSelectBook }: { onSelectBook: (book: any) => void }) {
   const { data: books, isLoading } = trpc.smartBookStudent.list.useQuery();
+  const [, navigate] = useLocation();
 
   if (isLoading) {
     return (
@@ -187,6 +191,33 @@ function BookList({ onSelectBook }: { onSelectBook: (book: any) => void }) {
         </h1>
         <p className="text-gray-500 text-sm mt-1">選擇書本，開始 AI 引導式學習</p>
       </div>
+
+      {/* 智能工具區 */}
+      <div className="mb-6">
+        <h2 className="text-sm font-semibold text-gray-500 uppercase tracking-wider mb-3">智能工具</h2>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          {/* 會計實務助手 */}
+          <button
+            onClick={() => navigate("/accounting-assistant")}
+            className="flex items-center gap-4 bg-gradient-to-br from-indigo-50 to-purple-50 border border-indigo-200 rounded-xl p-4 hover:shadow-md hover:border-indigo-300 transition-all text-left group"
+          >
+            <div className="w-12 h-12 bg-indigo-600 rounded-xl flex items-center justify-center flex-shrink-0 group-hover:scale-105 transition-transform">
+              <Calculator className="w-6 h-6 text-white" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <h3 className="font-semibold text-gray-800 text-sm">會計實務助手</h3>
+              <p className="text-xs text-gray-500 mt-0.5">稅務問答 · 分錄練習</p>
+              <div className="flex gap-1 mt-1.5">
+                <span className="text-xs bg-indigo-100 text-indigo-700 px-2 py-0.5 rounded-full">台灣稅法</span>
+                <span className="text-xs bg-purple-100 text-purple-700 px-2 py-0.5 rounded-full">AI 批改</span>
+              </div>
+            </div>
+            <ArrowRight className="w-4 h-4 text-indigo-400 group-hover:text-indigo-600 group-hover:translate-x-1 transition-all" />
+          </button>
+        </div>
+      </div>
+
+      <h2 className="text-sm font-semibold text-gray-500 uppercase tracking-wider mb-3">智能書本</h2>
 
       {books?.length === 0 ? (
         <div className="text-center py-20 text-gray-400">

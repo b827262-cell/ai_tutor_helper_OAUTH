@@ -62,6 +62,7 @@ import { aiSourcesRouter, aiExamsRouter, aiQuestionsRouter, aiStudentRouter } fr
 import { realExamAdminRouter, realExamStudentRouter } from "./routers/realExamRouter";
 import { smartBookAdminRouter, smartBookStudentRouter } from "./routers/smartBookRouter";
 import { smartBookLearningRouter, smartBookLearningAdminRouter } from "./routers/smartBookLearningRouter";
+import { accountingRouter } from "./routers/accountingRouter";
 
 // ==================== 輔助函數 ====================
 
@@ -194,6 +195,9 @@ export const appRouter = router({
   smartBookStudent: smartBookStudentRouter,
   smartBookLearning: smartBookLearningRouter,
   smartBookLearningAdmin: smartBookLearningAdminRouter,
+
+  // ==================== 會計實務助手 ====================
+  accounting: accountingRouter,
 
   // ==================== 扣點規則管理 ====================
   creditRules: router({
