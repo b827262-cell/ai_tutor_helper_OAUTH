@@ -908,22 +908,20 @@ function ChapterLearning({
   // 閱讀倒數計時器
   const [readingCountdown, setReadingCountdown] = useState<number>(0); // 剩餘秒數，0 表示未啟動
   const [readingPage, setReadingPage] = useState<number | null>(null); // 正在閱讀的頁碼
-  const [readingDone, setReadingDone] = useState(false); // 倒數結束，等待確認
   const readingTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const isInputLocked = readingCountdown > 0 || readingDone;
+  const isInputLocked = readingCountdown > 0;
 
   // 啟動閱讀倒數
-  const startReadingTimer = (page: number, seconds: number = 180) => {
+  const startReadingTimer = (page: number, seconds: number = 120) => {
     if (readingTimerRef.current) clearInterval(readingTimerRef.current);
     setReadingPage(page);
     setReadingCountdown(seconds);
-    setReadingDone(false);
     readingTimerRef.current = setInterval(() => {
       setReadingCountdown(prev => {
         if (prev <= 1) {
           clearInterval(readingTimerRef.current!);
           readingTimerRef.current = null;
-          setReadingDone(true);
+          setReadingPage(null);
           return 0;
         }
         return prev - 1;
@@ -1816,56 +1814,29 @@ function ChapterLearning({
       {/* 輸入框 */}
       <div className="bg-white border-t px-4 py-3 shrink-0">
         {/* 閱讀倒數計時器 */}
-        {(readingCountdown > 0 || readingDone) && readingPage && (
+        {readingCountdown > 0 && readingPage && (
           <div className="max-w-4xl mx-auto mb-3">
-            <div className={`rounded-xl px-4 py-3 flex items-center gap-3 ${
-              readingDone
-                ? 'bg-green-50 border border-green-200'
-                : 'bg-blue-50 border border-blue-200'
-            }`}>
-              <div className="text-2xl shrink-0">{readingDone ? '✅' : '📖'}</div>
+            <div className="rounded-xl px-4 py-3 flex items-center gap-3 bg-blue-50 border border-blue-200">
+              <div className="text-xl shrink-0">📖</div>
               <div className="flex-1 min-w-0">
-                {readingDone ? (
-                  <>
-                    <p className="text-sm font-semibold text-green-800">時間到！讀完了嗎？</p>
-                    <p className="text-xs text-green-600 mt-0.5">請確認您已閱讀完第 {readingPage} 頁的內容</p>
-                  </>
-                ) : (
-                  <>
-                    <p className="text-sm font-semibold text-blue-800">請閱讀第 {readingPage} 頁</p>
-                    <p className="text-xs text-blue-600 mt-0.5">倒數結束後可繼續對話</p>
-                  </>
-                )}
+                <p className="text-sm font-medium text-blue-800">請花一點時間閱讀第 {readingPage} 頁</p>
+                <p className="text-xs text-blue-500 mt-0.5">倒數結束後可繼續發問</p>
               </div>
-              <div className="shrink-0">
-                {readingDone ? (
-                  <button
-                    onClick={() => {
-                      setReadingDone(false);
-                      setReadingPage(null);
-                      handleSend('✅ 讀完了，請繼續');
-                    }}
-                    className="bg-green-500 hover:bg-green-600 text-white text-sm font-semibold px-4 py-2 rounded-lg transition-colors"
-                  >
-                    讀完了！
-                  </button>
-                ) : (
-                  <div className="text-center">
-                    <div className="text-2xl font-bold text-blue-700 tabular-nums">
-                      {Math.floor(readingCountdown / 60)}:{String(readingCountdown % 60).padStart(2, '0')}
-                    </div>
-                    <button
-                      onClick={() => {
-                        if (readingTimerRef.current) clearInterval(readingTimerRef.current);
-                        setReadingCountdown(0);
-                        setReadingDone(true);
-                      }}
-                      className="text-xs text-blue-400 hover:text-blue-600 mt-0.5"
-                    >
-                      跳過
-                    </button>
-                  </div>
-                )}
+              <div className="shrink-0 text-center">
+                <div className="text-xl font-bold text-blue-700 tabular-nums">
+                  {Math.floor(readingCountdown / 60)}:{String(readingCountdown % 60).padStart(2, '0')}
+                </div>
+                <button
+                  onClick={() => {
+                    if (readingTimerRef.current) clearInterval(readingTimerRef.current);
+                    readingTimerRef.current = null;
+                    setReadingCountdown(0);
+                    setReadingPage(null);
+                  }}
+                  className="text-xs text-blue-400 hover:text-blue-600 mt-0.5"
+                >
+                  跳過
+                </button>
               </div>
             </div>
           </div>
@@ -1923,7 +1894,7 @@ function ChapterLearning({
             ref={inputRef}
             value={input}
             onChange={e => setInput(e.target.value)}
-            placeholder={readingCountdown > 0 ? `閱讀倒數中，請先閱讀第 ${readingPage} 頁...` : readingDone ? '讀完了就點上方「讀完了！」按鈕繼續...' : `有問題嗎？隨時裉手發問（今日 ${creditData?.dailyBalance ?? 0} + 永久 ${creditData?.balance ?? 0} 點）`}
+            placeholder={readingCountdown > 0 ? `請先花一點時間閱讀第 ${readingPage} 頁，倒數結束後可發問...` : `有問題嗎？隨時裉手發問（今日 ${creditData?.dailyBalance ?? 0} + 永久 ${creditData?.balance ?? 0} 點）`}
             className={`flex-1 text-sm border rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-300 ${
               isInputLocked ? 'bg-gray-100 text-gray-400 cursor-not-allowed' : ''
             }`}
