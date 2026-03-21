@@ -26,6 +26,12 @@ import {
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
+  Coins,
+  Coffee,
+  Trophy,
+  BookOpenCheck,
+  ChevronDown,
+  Zap,
 } from "lucide-react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Streamdown } from "streamdown";
@@ -801,6 +807,95 @@ function ChapterLearning({
   const [qaChapterId, setQaChapterId] = useState<number | null>(null);
   const pageOffset = book.pageOffset || 0;
 
+  // ===== 新功能狀態 =====
+  // 點數
+  const { data: creditData, refetch: refetchCredits } = trpc.smartBookLearning.getCredits.useQuery({ bookId: book.id });
+  // 單元QA
+  const [showUnitQA, setShowUnitQA] = useState(true);
+  const { data: unitQAList, refetch: refetchUnitQA } = trpc.smartBookLearning.getUnitQAList.useQuery(
+    { bookId: book.id, chapterId: chapter.id },
+    { staleTime: 60 * 1000 }
+  );
+  const { data: qaCompletion, refetch: refetchQACompletion } = trpc.smartBookLearning.checkUnitQACompletion.useQuery(
+    { bookId: book.id, chapterId: chapter.id },
+    { staleTime: 30 * 1000 }
+  );
+  const [answeredQAs, setAnsweredQAs] = useState<Record<number, { selected: string; isCorrect: boolean; correctAnswer: string; explanation: string | null }>>({});
+  const submitUnitQAMutation = trpc.smartBookLearning.submitUnitQAAnswer.useMutation({
+    onSuccess: (data, variables) => {
+      setAnsweredQAs(prev => ({
+        ...prev,
+        [variables.qaId]: { selected: variables.selectedAnswer, isCorrect: data.isCorrect, correctAnswer: data.correctAnswer || "", explanation: data.explanation || null },
+      }));
+      refetchQACompletion();
+      if (data.isCorrect) toast.success("✅ 答對了！");
+      else toast.error("❌ 答錯了，請翻書再看看");
+    },
+  });
+
+  // 輸入框鎖定：有 unitQA 問答題時，全部答完才解鎖
+  const hasQuestionQA = (unitQAList || []).some((q: any) => q.qaType === 'question');
+  const isInputLocked = hasQuestionQA && !(qaCompletion?.isCompleted);
+
+  // 提問扣點
+  const spendCreditMutation = trpc.smartBookLearning.spendCreditForQuestion.useMutation({
+    onSuccess: (data) => { refetchCredits(); },
+    onError: (err) => { toast.error(err.message); },
+  });
+
+  // 休息提醒
+  const [showRestReminder, setShowRestReminder] = useState(false);
+  const [restCountdown, setRestCountdown] = useState(0);
+  const startSessionMutation = trpc.smartBookLearning.startLearningSession.useMutation();
+  const heartbeatMutation = trpc.smartBookLearning.heartbeat.useMutation({
+    onSuccess: (data) => {
+      if (data.shouldRest && !showRestReminder) setShowRestReminder(true);
+    },
+  });
+  const endSessionMutation = trpc.smartBookLearning.endLearningSession.useMutation();
+
+  // 章節切換驗證
+  const [pendingChapter, setPendingChapter] = useState<any>(null);
+  const [showChapterVerify, setShowChapterVerify] = useState(false);
+  const { data: chapterVerifyStatus } = trpc.smartBookLearning.checkChapterVerification.useQuery(
+    { bookId: book.id, chapterId: chapter.id },
+    { staleTime: 60 * 1000 }
+  );
+  const completeChapterVerifyMutation = trpc.smartBookLearning.completeChapterVerification.useMutation({
+    onSuccess: (data) => {
+      toast.success(`✅ 驗證通過！獲得 ${data.bonusCredits} 點獎勵`);
+      refetchCredits();
+      setShowChapterVerify(false);
+      if (pendingChapter) {
+        handleSelectChapter(pendingChapter, true);
+        setPendingChapter(null);
+      }
+    },
+  });
+
+  // 挑戰考題
+  const [showChallenge, setShowChallenge] = useState(false);
+  const [challengeQuestions, setChallengeQuestions] = useState<any[]>([]);
+  const [challengeAnswers, setChallengeAnswers] = useState<Record<number, string>>({});
+  const [challengeResult, setChallengeResult] = useState<any>(null);
+  const { data: challengeConfig } = trpc.smartBookLearning.getChallengeConfig.useQuery({ bookId: book.id });
+  const startChallengeMutation = trpc.smartBookLearning.startChallenge.useMutation({
+    onSuccess: (data) => {
+      setChallengeQuestions(data.questions);
+      setChallengeAnswers({});
+      setChallengeResult(null);
+      setShowChallenge(true);
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  const submitChallengeMutation = trpc.smartBookLearning.submitChallenge.useMutation({
+    onSuccess: (data) => {
+      setChallengeResult(data);
+      refetchCredits();
+      if (data.isAllCorrect) toast.success(`🏆 全對！獲得 ${data.rewardCredits} 點獎勵！`);
+    },
+  });
+
   const changeFontSize = (delta: number) => {
     setFontSize(prev => {
       const next = Math.min(FONT_SIZE_MAX, Math.max(FONT_SIZE_MIN, prev + delta));
@@ -877,9 +972,19 @@ function ChapterLearning({
 
 
 
-  const handleSend = (msg?: string) => {
+  const handleSend = async (msg?: string) => {
     const text = msg || input.trim();
     if (!text || loading) return;
+    if (isInputLocked) {
+      toast.error("請先完成本單元的互動問答，才能提問！");
+      return;
+    }
+    // 扣點
+    try {
+      await spendCreditMutation.mutateAsync({ bookId: book.id });
+    } catch {
+      return; // 點數不足，已顯示錯誤
+    }
     setInput("");
     setLoading(true);
     setShowAskBtn(false);
@@ -915,11 +1020,48 @@ function ChapterLearning({
     { label: "📋 章節摘要", msg: "請給我這個章節的重點摘要" },
   ];
 
-  // 切換章節時重置對話
-  const handleSelectChapter = (ch: any) => {
+  // 學習計時：啟動 session 和心跳
+  useEffect(() => {
+    startSessionMutation.mutate({ bookId: book.id });
+    const heartbeat = setInterval(() => {
+      heartbeatMutation.mutate({ bookId: book.id });
+    }, 60000); // 每分鐘心跳
+    return () => {
+      clearInterval(heartbeat);
+      endSessionMutation.mutate({ bookId: book.id });
+    };
+  }, [book.id]);
+
+  // 休息倒數
+  useEffect(() => {
+    if (!showRestReminder) return;
+    setRestCountdown(300); // 5 分鐘
+    const timer = setInterval(() => {
+      setRestCountdown(prev => {
+        if (prev <= 1) {
+          clearInterval(timer);
+          setShowRestReminder(false);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [showRestReminder]);
+
+  // 切換章節時重置對話（加入章節驗證邏輯）
+  const handleSelectChapter = (ch: any, skipVerify = false) => {
     if (ch.id === chapter.id) return;
+    // 若需要章節驗證且未跳過
+    if (!skipVerify) {
+      setPendingChapter(ch);
+      // 先查詢是否需要驗證（直接呼叫 API）
+      setShowChapterVerify(true);
+      return;
+    }
     setChapter(ch);
     setMessages([]);
+    setAnsweredQAs({});
     setLoading(true);
     setMessages([{ role: "assistant", content: "", isStreaming: true }]);
     sendMessage.mutate({
@@ -932,6 +1074,147 @@ function ChapterLearning({
 
   return (
     <div className="flex h-screen bg-gray-50 overflow-hidden">
+      {/* 休息提醒 Overlay */}
+      {showRestReminder && (
+        <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-6 text-center">
+            <Coffee className="w-16 h-16 text-amber-500 mx-auto mb-4" />
+            <h2 className="text-xl font-bold text-gray-900 mb-2">休息一下！</h2>
+            <p className="text-gray-600 mb-1">您已連續學習超過 1 小時</p>
+            <p className="text-gray-500 text-sm mb-4">起來動一動，5 分鐘後再回來繼續學習 😊</p>
+            <div className="text-3xl font-bold text-amber-500 mb-4">
+              {Math.floor(restCountdown / 60)}:{String(restCountdown % 60).padStart(2, '0')}
+            </div>
+            <p className="text-xs text-gray-400 mb-4">倒數結束後自動解除</p>
+            <button
+              onClick={() => setShowRestReminder(false)}
+              className="text-xs text-gray-400 hover:text-gray-600 underline"
+            >
+              我已休息好了，繼續學習
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* 章節切換驗證 Dialog */}
+      {showChapterVerify && pendingChapter && (
+        <div className="fixed inset-0 bg-black/50 z-40 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-xl max-w-sm w-full p-6">
+            <BookOpenCheck className="w-12 h-12 text-blue-500 mx-auto mb-3" />
+            <h3 className="text-lg font-bold text-center mb-1">切換章節需要驗證</h3>
+            <p className="text-gray-500 text-sm text-center mb-4">
+              今天第一次切換到「{pendingChapter.title}」，需要完成驗證才能繼續學習
+            </p>
+            <div className="bg-blue-50 rounded-lg p-3 text-sm text-blue-700 mb-4">
+              驗證通過後將獲得獎勵點數 🎁
+            </div>
+            <div className="flex gap-2">
+              <button
+                onClick={() => { setShowChapterVerify(false); setPendingChapter(null); }}
+                className="flex-1 py-2 border border-gray-200 rounded-lg text-sm text-gray-600 hover:bg-gray-50"
+              >
+                取消
+              </button>
+              <button
+                onClick={() => completeChapterVerifyMutation.mutate({ bookId: book.id, chapterId: pendingChapter.id })}
+                disabled={completeChapterVerifyMutation.isPending}
+                className="flex-1 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 disabled:opacity-50"
+              >
+                {completeChapterVerifyMutation.isPending ? '驗證中...' : '開始驗證'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 挑戰考題 Dialog */}
+      {showChallenge && (
+        <div className="fixed inset-0 bg-black/60 z-40 flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white rounded-2xl shadow-xl max-w-lg w-full p-6 my-4">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-lg font-bold flex items-center gap-2">
+                <Trophy className="w-5 h-5 text-yellow-500" />挑戰考題
+              </h3>
+              <button onClick={() => setShowChallenge(false)} className="text-gray-400 hover:text-gray-600">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {challengeResult ? (
+              <div className="text-center">
+                {challengeResult.isAllCorrect ? (
+                  <>
+                    <Trophy className="w-16 h-16 text-yellow-500 mx-auto mb-3" />
+                    <p className="text-xl font-bold text-green-600 mb-1">🎉 全部答對！</p>
+                    <p className="text-gray-600 mb-2">獲得 {challengeResult.rewardCredits} 點獎勵！</p>
+                  </>
+                ) : (
+                  <>
+                    <p className="text-lg font-bold text-gray-700 mb-1">答題結果</p>
+                    <p className="text-gray-500 mb-2">答對 {challengeResult.correctCount}/{challengeResult.totalCount} 題</p>
+                  </>
+                )}
+                <div className="space-y-2 text-left mt-4 max-h-60 overflow-y-auto">
+                  {challengeResult.results.map((r: any, idx: number) => (
+                    <div key={r.qaId} className={`p-3 rounded-lg text-sm ${r.isCorrect ? 'bg-green-50 border border-green-200' : 'bg-red-50 border border-red-200'}`}>
+                      <p className="font-medium">{idx + 1}. {r.questionText}</p>
+                      <p className={r.isCorrect ? 'text-green-700' : 'text-red-600'}>
+                        你的答案：{r.selectedAnswer}　正確答案：{r.correctAnswer}
+                      </p>
+                      {r.explanation && <p className="text-gray-500 text-xs mt-1">{r.explanation}</p>}
+                    </div>
+                  ))}
+                </div>
+                <button
+                  onClick={() => setShowChallenge(false)}
+                  className="mt-4 w-full py-2 bg-blue-600 text-white rounded-lg text-sm font-medium"
+                >
+                  關閉
+                </button>
+              </div>
+            ) : (
+              <>
+                <p className="text-sm text-gray-500 mb-4">
+                  共 {challengeQuestions.length} 題，全部答對可獲得 {challengeConfig?.rewardCredits || 0} 點獎勵！
+                </p>
+                <div className="space-y-4 max-h-[50vh] overflow-y-auto">
+                  {challengeQuestions.map((q: any, idx: number) => (
+                    <div key={q.id} className="border rounded-xl p-4">
+                      <p className="text-sm font-medium text-gray-800 mb-1">{idx + 1}. {q.questionText}</p>
+                      {q.pageRef && <p className="text-xs text-blue-600 mb-2">📖 請翻到第 {q.pageRef} 頁</p>}
+                      <div className="space-y-1.5">
+                        {(q.options as any[]).map((opt: any) => (
+                          <button
+                            key={opt.label}
+                            onClick={() => setChallengeAnswers(prev => ({ ...prev, [q.id]: opt.label }))}
+                            className={`w-full text-left px-3 py-2 rounded-lg border text-sm transition-colors ${
+                              challengeAnswers[q.id] === opt.label
+                                ? 'border-blue-500 bg-blue-50 text-blue-800 font-medium'
+                                : 'border-gray-200 hover:border-blue-300'
+                            }`}
+                          >
+                            <span className="font-bold mr-2">{opt.label}.</span>{opt.text}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <button
+                  onClick={() => submitChallengeMutation.mutate({
+                    bookId: book.id,
+                    answers: Object.entries(challengeAnswers).map(([qaId, selectedAnswer]) => ({ qaId: parseInt(qaId), selectedAnswer })),
+                  })}
+                  disabled={Object.keys(challengeAnswers).length < challengeQuestions.length || submitChallengeMutation.isPending}
+                  className="mt-4 w-full py-2.5 bg-blue-600 text-white rounded-xl text-sm font-medium disabled:opacity-50 hover:bg-blue-700"
+                >
+                  {submitChallengeMutation.isPending ? '提交中...' : `提交答案（${Object.keys(challengeAnswers).length}/${challengeQuestions.length} 題已答）`}
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      )}
       {/* 左側章節目錄側欄 */}
       <div
         className={`bg-white border-r flex flex-col shrink-0 transition-all duration-300 overflow-hidden ${
@@ -1149,8 +1432,115 @@ function ChapterLearning({
             <BookOpen className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">搭配書本閱讀</span>
           </div>
+          {/* 點數顯示 */}
+          {creditData !== undefined && (
+            <div className="flex items-center gap-1 bg-yellow-50 border border-yellow-200 rounded-full px-2.5 py-1">
+              <Coins className="w-3.5 h-3.5 text-yellow-500" />
+              <span className="text-xs font-medium text-yellow-700">{creditData.balance}</span>
+            </div>
+          )}
+          {/* 挑戰考題按鈕 */}
+          {challengeConfig?.enabled && (unitQAList || []).filter((q: any) => q.qaType === 'question').length >= 3 && (
+            <button
+              onClick={() => startChallengeMutation.mutate({ bookId: book.id, chapterId: chapter.id })}
+              disabled={startChallengeMutation.isPending}
+              className="flex items-center gap-1 bg-yellow-500 hover:bg-yellow-600 text-white rounded-full px-2.5 py-1 text-xs font-medium transition-colors"
+            >
+              <Trophy className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">挑戰</span>
+            </button>
+          )}
         </div>
       </div>
+
+      {/* 單元互動QA面板 */}
+      {(unitQAList || []).length > 0 && (
+        <div className="bg-amber-50 border-b border-amber-200 shrink-0">
+          <button
+            className="w-full px-4 py-2 flex items-center justify-between text-sm font-medium text-amber-800 hover:bg-amber-100 transition-colors"
+            onClick={() => setShowUnitQA(!showUnitQA)}
+          >
+            <span className="flex items-center gap-2">
+              <BookOpenCheck className="w-4 h-4" />
+              單元互動學習
+              {qaCompletion && (
+                <span className={`text-xs px-2 py-0.5 rounded-full ${qaCompletion.isCompleted ? 'bg-green-100 text-green-700' : 'bg-amber-200 text-amber-700'}`}>
+                  {qaCompletion.isCompleted ? '✅ 已完成' : `${qaCompletion.answered}/${qaCompletion.total} 題`}
+                </span>
+              )}
+            </span>
+            <ChevronDown className={`w-4 h-4 transition-transform ${showUnitQA ? 'rotate-180' : ''}`} />
+          </button>
+          {showUnitQA && (
+            <div className="px-4 pb-4 space-y-3 max-h-96 overflow-y-auto">
+              {(unitQAList || []).map((qa: any) => {
+                const answered = answeredQAs[qa.id];
+                const wasAnswered = qa.isAnswered || !!answered;
+                const studentAnswer = answered?.selected || qa.studentAnswer;
+                const isCorrect = answered?.isCorrect ?? (qa.isCorrect === 1 ? true : qa.isCorrect === 0 ? false : null);
+                const correctAnswer = answered?.correctAnswer || qa.correctAnswer;
+                const explanation = answered?.explanation || qa.explanation;
+
+                return (
+                  <div key={qa.id} className={`bg-white rounded-xl border p-3 ${
+                    qa.qaType === 'case_study' ? 'border-blue-200' :
+                    qa.qaType === 'question' ? (wasAnswered ? (isCorrect ? 'border-green-300' : 'border-red-200') : 'border-amber-200') :
+                    'border-gray-200'
+                  }`}>
+                    {/* 頁碼和案例標籤 */}
+                    {(qa.pageRef || qa.caseLabel) && (
+                      <div className="flex items-center gap-2 mb-2">
+                        {qa.pageRef && (
+                          <span className="text-xs bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full">
+                            📖 請翻到第 {qa.pageRef} 頁
+                          </span>
+                        )}
+                        {qa.caseLabel && (
+                          <span className="text-xs bg-purple-100 text-purple-700 px-2 py-0.5 rounded-full">
+                            {qa.caseLabel}
+                          </span>
+                        )}
+                      </div>
+                    )}
+                    {/* 顯示文字 */}
+                    <p className="text-sm text-gray-700 leading-relaxed whitespace-pre-wrap mb-2">{qa.displayText}</p>
+
+                    {/* 問答題選項 */}
+                    {qa.qaType === 'question' && qa.questionText && (
+                      <div>
+                        <p className="text-sm font-medium text-gray-800 mb-2">❓ {qa.questionText}</p>
+                        {!wasAnswered ? (
+                          <div className="space-y-1.5">
+                            {(qa.options as any[] || []).map((opt: any) => (
+                              <button
+                                key={opt.label}
+                                onClick={() => submitUnitQAMutation.mutate({ qaId: qa.id, selectedAnswer: opt.label })}
+                                disabled={submitUnitQAMutation.isPending}
+                                className="w-full text-left px-3 py-2 rounded-lg border border-gray-200 text-sm hover:border-blue-400 hover:bg-blue-50 transition-colors active:scale-[0.99]"
+                              >
+                                <span className="font-bold text-blue-600 mr-2">{opt.label}.</span>{opt.text}
+                              </button>
+                            ))}
+                          </div>
+                        ) : (
+                          <div className={`p-2.5 rounded-lg text-sm ${
+                            isCorrect ? 'bg-green-50 border border-green-200' : 'bg-red-50 border border-red-200'
+                          }`}>
+                            <p className={isCorrect ? 'text-green-700 font-medium' : 'text-red-600 font-medium'}>
+                              {isCorrect ? '✅ 答對了！' : `❌ 答錯了，正確答案是 ${correctAnswer}`}
+                            </p>
+                            {explanation && <p className="text-gray-600 text-xs mt-1">{explanation}</p>}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* 對話主體 */}
       <div className="flex-1 overflow-y-auto">
@@ -1194,14 +1584,30 @@ function ChapterLearning({
 
       {/* 輸入框 */}
       <div className="bg-white border-t px-4 py-3 shrink-0">
+        {isInputLocked && (
+          <div className="max-w-4xl mx-auto mb-2 flex items-center gap-2 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+            <Lock className="w-4 h-4 text-amber-500 shrink-0" />
+            <p className="text-xs text-amber-700">
+              請先完成上方的互動問答（{qaCompletion?.answered || 0}/{qaCompletion?.total || 0} 題），才能開放提問
+            </p>
+          </div>
+        )}
+        {!isInputLocked && creditData !== undefined && creditData.balance === 0 && (
+          <div className="max-w-4xl mx-auto mb-2 flex items-center gap-2 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+            <Coins className="w-4 h-4 text-red-400 shrink-0" />
+            <p className="text-xs text-red-600">點數不足，無法提問。請聯繫老師購買點數。</p>
+          </div>
+        )}
         <div className="max-w-4xl mx-auto flex gap-2 items-end">
           <input
             ref={inputRef}
             value={input}
             onChange={e => setInput(e.target.value)}
-            placeholder="有問題嗎？隨時舉手發問..."
-            className="flex-1 text-sm border rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-300"
-            disabled={loading}
+            placeholder={isInputLocked ? "完成互動問答後才能提問..." : `有問題嗎？隨時舉手發問（剩餘 ${creditData?.balance ?? '?'} 點）`}
+            className={`flex-1 text-sm border rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-300 ${
+              isInputLocked ? 'bg-gray-100 text-gray-400 cursor-not-allowed' : ''
+            }`}
+            disabled={loading || isInputLocked || (creditData !== undefined && creditData.balance === 0)}
             onKeyDown={e => {
               if (e.key === "Enter" && !e.shiftKey) {
                 e.preventDefault();
@@ -1212,7 +1618,7 @@ function ChapterLearning({
           <Button
             size="icon"
             onClick={() => handleSend()}
-            disabled={!input.trim() || loading}
+            disabled={!input.trim() || loading || isInputLocked || (creditData !== undefined && creditData.balance === 0)}
             className="shrink-0 h-10 w-10 rounded-xl"
           >
             {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}

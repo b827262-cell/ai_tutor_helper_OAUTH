@@ -54,6 +54,7 @@ import {
   Sparkles,
   ChevronDown,
   MessageSquare,
+  BookOpenCheck,
 } from "lucide-react";
 import * as pdfjsLib from "pdfjs-dist";
 import pdfjsWorker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
@@ -1314,6 +1315,13 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
           <RefreshCw className={`w-4 h-4 mr-1 ${reprocess.isPending ? "animate-spin" : ""}`} />
           重新處理
         </Button>
+        <a
+          href={`/admin/smart-book-unit-qa/${bookId}`}
+          className="inline-flex items-center gap-1 px-3 py-1.5 text-sm border border-green-200 text-green-700 rounded-md hover:bg-green-50 transition-colors"
+        >
+          <BookOpenCheck className="w-4 h-4" />
+          備課設計
+        </a>
       </div>
       {/* 批次拆分結果 Dialog */}
       {showBatchResult && batchResult && (

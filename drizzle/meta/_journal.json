@@ -421,6 +421,13 @@
       "when": 1774054803887,
       "tag": "0059_chemical_bullseye",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "5",
+      "when": 1774056096665,
+      "tag": "0060_premium_barracuda",
+      "breakpoints": true
     }
   ]
 }

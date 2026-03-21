@@ -2466,3 +2466,153 @@ export const smartBookChapterQA = mysqlTable("smart_book_chapter_qa", {
 ]);
 export type SmartBookChapterQA = typeof smartBookChapterQA.$inferSelect;
 export type InsertSmartBookChapterQA = typeof smartBookChapterQA.$inferInsert;
+
+// ============================
+// 書本互動學習系統（2026-03-21）
+// ============================
+
+// 書本專屬點數表（每本書獨立點數，不可跨書使用）
+export const smartBookCredits = mysqlTable("smart_book_credits", {
+  id: int("id").autoincrement().primaryKey(),
+  bookId: int("book_id").notNull(),
+  userId: int("user_id").notNull(),
+  balance: int("balance").default(0).notNull(), // 目前餘額
+  totalEarned: int("total_earned").default(0).notNull(), // 累計獲得
+  totalSpent: int("total_spent").default(0).notNull(), // 累計消費
+  updatedAt: timestamp("updated_at", { mode: 'string' }).defaultNow().onUpdateNow().notNull(),
+},
+(table) => [
+  index("sbc_bookId_userId_idx").on(table.bookId, table.userId),
+  index("sbc_userId_idx").on(table.userId),
+]);
+export type SmartBookCredit = typeof smartBookCredits.$inferSelect;
+export type InsertSmartBookCredit = typeof smartBookCredits.$inferInsert;
+
+// 書本點數交易記錄表
+export const smartBookCreditTransactions = mysqlTable("smart_book_credit_transactions", {
+  id: int("id").autoincrement().primaryKey(),
+  bookId: int("book_id").notNull(),
+  userId: int("user_id").notNull(),
+  amount: int("amount").notNull(), // 正數=獲得，負數=消費
+  type: mysqlEnum("type", [
+    'purchase_verify',    // 購書驗證成功贈點
+    'chapter_verify',     // 章節驗證成功贈點
+    'challenge_reward',   // 挑戰考題全對獎勵
+    'ask_question',       // 提問扣點
+    'admin_grant',        // 管理員手動贈點
+  ]).notNull(),
+  description: varchar("description", { length: 300 }),
+  balanceAfter: int("balance_after").notNull(), // 交易後餘額
+  createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+},
+(table) => [
+  index("sbct_bookId_userId_idx").on(table.bookId, table.userId),
+  index("sbct_userId_idx").on(table.userId),
+  index("sbct_type_idx").on(table.type),
+]);
+export type SmartBookCreditTransaction = typeof smartBookCreditTransactions.$inferSelect;
+
+// 書本設定表（每本書的點數設定、挑戰考題設定）
+export const smartBookSettings = mysqlTable("smart_book_settings", {
+  id: int("id").autoincrement().primaryKey(),
+  bookId: int("book_id").notNull().unique(),
+  // 點數設定
+  initialCredits: int("initial_credits").default(30).notNull(), // 購書驗證後贈送點數
+  verifyBonusCredits: int("verify_bonus_credits").default(1).notNull(), // 每次驗證成功額外贈點
+  questionCost: int("question_cost").default(1).notNull(), // 每次提問扣點
+  // 挑戰考題設定
+  challengeEnabled: tinyint("challenge_enabled").default(1).notNull(),
+  challengeQuestionCount: int("challenge_question_count").default(5).notNull(), // 挑戰題數
+  challengeRewardCredits: int("challenge_reward_credits").default(3).notNull(), // 全對獎勵點數
+  // 章節切換驗證設定
+  chapterVerifyEnabled: tinyint("chapter_verify_enabled").default(1).notNull(),
+  updatedAt: timestamp("updated_at", { mode: 'string' }).defaultNow().onUpdateNow().notNull(),
+},
+(table) => [
+  index("sbs_bookId_idx").on(table.bookId),
+]);
+export type SmartBookSetting = typeof smartBookSettings.$inferSelect;
+export type InsertSmartBookSetting = typeof smartBookSettings.$inferInsert;
+
+// 後台備課互動QA表（老師預先設計，學生用按鈕學習）
+export const smartBookUnitQA = mysqlTable("smart_book_unit_qa", {
+  id: int("id").autoincrement().primaryKey(),
+  bookId: int("book_id").notNull(),
+  chapterId: int("chapter_id"), // 所屬章節（可為 null 表示全書）
+  // 題目類型
+  qaType: mysqlEnum("qa_type", [
+    'case_study',   // 案例學習（顯示頁碼+案例名稱，隱藏內容）
+    'question',     // 問答題（有選項按鈕）
+    'notice',       // 提示說明（純文字，無選項）
+  ]).default('question').notNull(),
+  // 顯示內容
+  pageRef: int("page_ref"), // 參考頁碼（例如：請翻到第 35 頁）
+  caseLabel: varchar("case_label", { length: 200 }), // 案例標籤（例如：案例一）
+  displayText: text("display_text").notNull(), // 顯示給學生的文字（可含省略）
+  // 問題與選項（qaType='question' 時使用）
+  questionText: text("question_text"), // 問題文字
+  options: json("options"), // 選項陣列 [{label:'A', text:'...', isCorrect:false}]
+  correctAnswer: varchar("correct_answer", { length: 10 }), // 正確答案標籤（A/B/C/D）
+  explanation: text("explanation"), // 答案解析
+  // 排序與狀態
+  sortOrder: int("sort_order").default(0).notNull(),
+  isActive: tinyint("is_active").default(1).notNull(),
+  createdBy: int("created_by"),
+  createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at", { mode: 'string' }).defaultNow().onUpdateNow().notNull(),
+},
+(table) => [
+  index("sbuqa_bookId_idx").on(table.bookId),
+  index("sbuqa_chapterId_idx").on(table.chapterId),
+  index("sbuqa_bookId_chapterId_idx").on(table.bookId, table.chapterId),
+]);
+export type SmartBookUnitQA = typeof smartBookUnitQA.$inferSelect;
+export type InsertSmartBookUnitQA = typeof smartBookUnitQA.$inferInsert;
+
+// 學生互動QA作答記錄表
+export const smartBookUnitQAAnswers = mysqlTable("smart_book_unit_qa_answers", {
+  id: int("id").autoincrement().primaryKey(),
+  qaId: int("qa_id").notNull(), // 關聯 smart_book_unit_qa
+  bookId: int("book_id").notNull(),
+  userId: int("user_id").notNull(),
+  selectedAnswer: varchar("selected_answer", { length: 10 }), // 學生選的答案
+  isCorrect: tinyint("is_correct"), // 是否正確
+  answeredAt: timestamp("answered_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+},
+(table) => [
+  index("sbuqaa_qaId_userId_idx").on(table.qaId, table.userId),
+  index("sbuqaa_bookId_userId_idx").on(table.bookId, table.userId),
+]);
+export type SmartBookUnitQAAnswer = typeof smartBookUnitQAAnswers.$inferSelect;
+
+// 學習計時記錄表（用於超時提醒）
+export const smartBookLearningSessions = mysqlTable("smart_book_learning_sessions", {
+  id: int("id").autoincrement().primaryKey(),
+  bookId: int("book_id").notNull(),
+  userId: int("user_id").notNull(),
+  startedAt: timestamp("started_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+  lastActiveAt: timestamp("last_active_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+  endedAt: timestamp("ended_at", { mode: 'string' }),
+  totalMinutes: int("total_minutes").default(0).notNull(), // 累計學習分鐘
+  reminderSentAt: timestamp("reminder_sent_at", { mode: 'string' }), // 最後一次提醒時間
+},
+(table) => [
+  index("sbls_bookId_userId_idx").on(table.bookId, table.userId),
+  index("sbls_userId_idx").on(table.userId),
+]);
+export type SmartBookLearningSession = typeof smartBookLearningSessions.$inferSelect;
+
+// 每日章節切換驗證記錄表
+export const smartBookChapterDailyVerifications = mysqlTable("smart_book_chapter_daily_verifications", {
+  id: int("id").autoincrement().primaryKey(),
+  bookId: int("book_id").notNull(),
+  chapterId: int("chapter_id").notNull(),
+  userId: int("user_id").notNull(),
+  verifiedDate: varchar("verified_date", { length: 10 }).notNull(), // YYYY-MM-DD，每日第一次切換才需驗證
+  verifiedAt: timestamp("verified_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+},
+(table) => [
+  index("sbcdv_bookId_userId_date_idx").on(table.bookId, table.userId, table.verifiedDate),
+  index("sbcdv_chapterId_userId_date_idx").on(table.chapterId, table.userId, table.verifiedDate),
+]);
+export type SmartBookChapterDailyVerification = typeof smartBookChapterDailyVerifications.$inferSelect;
