@@ -49,7 +49,7 @@ async function addCredits(
   bookId: number,
   userId: number,
   amount: number,
-  type: "purchase_verify" | "chapter_verify" | "challenge_reward" | "ask_question" | "admin_grant",
+  type: "purchase_verify" | "chapter_verify" | "challenge_reward" | "ask_question" | "admin_grant" | "chapter_complete" | "first_unlock",
   description: string,
   isDailyOnly: boolean = false  // true = 只加到每日點數，不加到永久餘額
 ) {
@@ -154,6 +154,65 @@ export const smartBookLearningRouter = router({
         .orderBy(desc(smartBookCreditTransactions.createdAt))
         .limit(input.limit);
       return transactions;
+    }),
+
+  // 首次進入書本（自動贈點，每本書只送一次）
+  enterBook: protectedProcedure
+    .input(z.object({ bookId: z.number() }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+
+      // 檢查是否已經首次解鎖過（查詢 first_unlock 交易記錄）
+      const [existingUnlock] = await db
+        .select({ id: smartBookCreditTransactions.id })
+        .from(smartBookCreditTransactions)
+        .where(
+          and(
+            eq(smartBookCreditTransactions.bookId, input.bookId),
+            eq(smartBookCreditTransactions.userId, ctx.user.id),
+            eq(smartBookCreditTransactions.type, 'first_unlock')
+          )
+        )
+        .limit(1);
+
+      if (existingUnlock) {
+        // 已經首次解鎖過，不再贈點
+        return { granted: false, credits: 0 };
+      }
+
+      // 取得贈點數：先看書本設定，再看全域預設
+      const settings = await getBookSettings(db, input.bookId);
+      let unlockCredits: number;
+      if (settings.unlockCredits !== null && settings.unlockCredits !== undefined) {
+        // 書本各自設定
+        unlockCredits = settings.unlockCredits;
+      } else {
+        // 全域預設：從 systemSettings 讀取
+        const { systemSettings } = await import("../../drizzle/schema");
+        const [globalSetting] = await db
+          .select({ value: systemSettings.value })
+          .from(systemSettings)
+          .where(eq(systemSettings.key, 'smart_book_unlock_credits'))
+          .limit(1);
+        unlockCredits = globalSetting ? parseInt(globalSetting.value) || 50 : 50;
+      }
+
+      if (unlockCredits <= 0) {
+        return { granted: false, credits: 0 };
+      }
+
+      // 贈點
+      const newBalance = await addCredits(
+        db,
+        input.bookId,
+        ctx.user.id,
+        unlockCredits,
+        'first_unlock',
+        `首次解鎖「${input.bookId}」書本，贈送 ${unlockCredits} 點`
+      );
+
+      return { granted: true, credits: unlockCredits, newBalance };
     }),
 
   // 提問扣點
@@ -835,6 +894,7 @@ export const smartBookLearningAdminRouter = router({
       challengeQuestionCount: z.number().min(1).max(50).optional(),
       challengeRewardCredits: z.number().min(0).max(999).optional(),
       chapterVerifyEnabled: z.boolean().optional(),
+      unlockCredits: z.number().min(0).max(9999).nullable().optional(), // null = 沖用全域預設
     }))
     .mutation(async ({ input }) => {
       const db = await getDb();
@@ -850,6 +910,7 @@ export const smartBookLearningAdminRouter = router({
       if (input.challengeQuestionCount !== undefined) updates.challengeQuestionCount = input.challengeQuestionCount;
       if (input.challengeRewardCredits !== undefined) updates.challengeRewardCredits = input.challengeRewardCredits;
       if (input.chapterVerifyEnabled !== undefined) updates.chapterVerifyEnabled = input.chapterVerifyEnabled ? 1 : 0;
+      if (input.unlockCredits !== undefined) updates.unlockCredits = input.unlockCredits; // null = 沖用全域預設
 
       await db.update(smartBookSettings).set(updates).where(eq(smartBookSettings.bookId, input.bookId));
       return { success: true };

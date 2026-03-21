@@ -1,0 +1,2 @@
+ALTER TABLE `smart_book_credit_transactions` MODIFY COLUMN `type` enum('purchase_verify','chapter_verify','challenge_reward','ask_question','admin_grant','chapter_complete','first_unlock') NOT NULL;--> statement-breakpoint
+ALTER TABLE `smart_book_settings` ADD `unlock_credits` int DEFAULT null;

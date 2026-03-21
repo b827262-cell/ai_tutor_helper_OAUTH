@@ -311,7 +311,7 @@ export default function StudentPortal() {
           )}
 
           {/* 會計實務助手 */}
-          <Card className="hover:shadow-lg transition-shadow">
+          {show("accounting") && (<Card className="hover:shadow-lg transition-shadow">
             <CardHeader>
               <div className="w-12 h-12 rounded-full bg-emerald-500/10 flex items-center justify-center mb-4">
                 <Calculator className="w-6 h-6 text-emerald-500" />
@@ -324,7 +324,7 @@ export default function StudentPortal() {
             <CardContent className="space-y-2">
               <Button className="w-full" onClick={() => setLocation("/accounting-assistant")}>開始練習</Button>
             </CardContent>
-          </Card>
+          </Card>)}
         </div>
 
         {/* 公告欄 - 暫時隱藏 */}

@@ -219,20 +219,7 @@ function BookList({ onSelectBook }: { onSelectBook: (book: any) => void }) {
                 ) : (
                   <BookOpen className="w-20 h-20 text-blue-200 group-hover:text-blue-300 transition-colors" />
                 )}
-                {book.requireVerification && !book.isVerified && (
-                  <div className="absolute inset-0 bg-black/30 flex items-center justify-center">
-                    <div className="bg-white/90 rounded-full p-3">
-                      <Lock className="w-6 h-6 text-gray-600" />
-                    </div>
-                  </div>
-                )}
-                {book.isVerified && book.verificationValidDays !== -1 && (
-                  <div className="absolute top-2 right-2">
-                    <div className="bg-green-500 rounded-full p-1">
-                      <CheckCircle className="w-4 h-4 text-white" />
-                    </div>
-                  </div>
-                )}
+
               </div>
 
               {/* 書本資訊 */}
@@ -243,28 +230,7 @@ function BookList({ onSelectBook }: { onSelectBook: (book: any) => void }) {
                 {book.author && (
                   <p className="text-xs text-gray-500 mb-2">{book.author}</p>
                 )}
-                <div className="flex items-center justify-between text-xs text-gray-400">
-                  {/* 總頁數已隱藏 */}
-                  {book.requireVerification ? (
-                    book.verificationValidDays === -1 ? (
-                      <span className="text-amber-600 flex items-center gap-1">
-                        <Lock className="w-3 h-3" />需每次驗證
-                      </span>
-                    ) : book.isVerified ? (
-                      <span className="text-green-600 flex items-center gap-1">
-                        <CheckCircle className="w-3 h-3" />{book.verificationValidDays === 1 ? '今日已驗證' : '已驗證'}
-                      </span>
-                    ) : (
-                      <span className="text-orange-500 flex items-center gap-1">
-                        <Lock className="w-3 h-3" />需購書驗證
-                      </span>
-                    )
-                  ) : (
-                    <span className="text-blue-500 flex items-center gap-1">
-                      <Unlock className="w-3 h-3" />免費閱讀
-                    </span>
-                  )}
-                </div>
+
               </div>
             </div>
           ))}
@@ -2448,32 +2414,21 @@ export default function SmartBooks() {
   const [selectedBook, setSelectedBook] = useState<any>(null);
   const [selectedChapter, setSelectedChapter] = useState<any>(null);
 
+  const enterBookMutation = trpc.smartBookLearning.enterBook.useMutation({
+    onSuccess: (data) => {
+      if (data.granted && data.credits > 0) {
+        toast.success(`🎉 首次解鎖此書！贈送你 ${data.credits} 點，可用來向 AI 提問`);
+      }
+    },
+  });
+
   const handleSelectBook = (book: any) => {
     setSelectedBook(book);
-    // 每次都要驗證（-1）：就算之前通過也要重新驗證
-    if (book.requireVerification && (!book.isVerified || book.verificationValidDays === -1)) {
-      setView("verify");
-    } else {
-      setView("detail");
-    }
-  };
-
-  const handleVerified = () => {
-    utils.smartBookStudent.list.invalidate();
-    // 立即更新 selectedBook 的驗證狀態，讓 BookDetail 即時反映
-    setSelectedBook((prev: any) => prev ? { ...prev, isVerified: true } : prev);
+    // 驗證已移除，直接進入書本
     setView("detail");
+    // 觸發首次解鎖贈點（已解鎖過則自動跳過）
+    enterBookMutation.mutate({ bookId: book.id });
   };
-
-  if (view === "verify" && selectedBook) {
-    return (
-      <PurchaseVerification
-        book={selectedBook}
-        onVerified={handleVerified}
-        onBack={() => setView("list")}
-      />
-    );
-  }
 
   if (view === "chapter" && selectedBook && selectedChapter) {
     return (

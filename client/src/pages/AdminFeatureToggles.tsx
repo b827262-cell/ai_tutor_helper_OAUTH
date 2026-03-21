@@ -5,7 +5,7 @@ import { Switch } from "@/components/ui/switch";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
-import { BarChart3, BookOpen, FileEdit, Library, Scale, MessageCircle, GraduationCap, Settings2, Eye, EyeOff, Users, Lock, ShieldOff, ShieldCheck, Globe, EyeOff as EyeOffIcon, CheckSquare, Square, FileDown } from "lucide-react";
+import { BarChart3, BookOpen, FileEdit, Library, Scale, MessageCircle, GraduationCap, Settings2, Eye, EyeOff, Users, Lock, ShieldOff, ShieldCheck, Globe, EyeOff as EyeOffIcon, CheckSquare, Square, FileDown, Calculator } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
 
@@ -64,11 +64,16 @@ const FEATURE_LABELS: Record<string, { label: string; description: string; icon:
     icon: GraduationCap,
     color: "text-violet-600",
   },
-  smart_books: {
-    label: "⑪ 智能書本",
+  smart_books: {    label: "②② 智能書本",
     description: "AI 引導式書本學習，支援購書驗證、章節導讀、學習進度追蹤，關閉後學生看不到此功能",
     icon: BookOpen,
     color: "text-blue-500",
+  },
+  accounting: {
+    label: "②③ 會計實務助手",
+    description: "稅務法規即時問答、AI 出題批改分錄練習，關閉後學生看不到會計實務助手入口",
+    icon: Calculator,
+    color: "text-emerald-500",
   },
 };
 

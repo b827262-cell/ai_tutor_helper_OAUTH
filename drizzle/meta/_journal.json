@@ -491,6 +491,13 @@
       "when": 1774078756758,
       "tag": "0069_magical_grim_reaper",
       "breakpoints": true
+    },
+    {
+      "idx": 70,
+      "version": "5",
+      "when": 1774102486927,
+      "tag": "0070_thin_pete_wisdom",
+      "breakpoints": true
     }
   ]
 }

@@ -906,6 +906,14 @@ function BookSettingsDialog({
   const [coverFile, setCoverFile] = useState<File | null>(null);
   const [coverPreview, setCoverPreview] = useState<string | null>(book?.coverImageUrl || null);
   const [uploadingCover, setUploadingCover] = useState(false);
+  const [unlockCredits, setUnlockCredits] = useState<string>(""); // 空字串 = 沿用全域預設
+
+  // 讀取書本點數設定
+  const settingsQuery = trpc.smartBookLearningAdmin.getSettings.useQuery(
+    { bookId: book?.id },
+    { enabled: !!book?.id }
+  );
+  const updateSettingsMutation = trpc.smartBookLearningAdmin.updateSettings.useMutation();
 
   useEffect(() => {
     if (book) {
@@ -917,6 +925,13 @@ function BookSettingsDialog({
       setCoverFile(null);
     }
   }, [book]);
+
+  useEffect(() => {
+    if (settingsQuery.data) {
+      const uc = settingsQuery.data.unlockCredits;
+      setUnlockCredits(uc !== null && uc !== undefined ? String(uc) : "");
+    }
+  }, [settingsQuery.data]);
 
   const handleCoverChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -936,6 +951,13 @@ function BookSettingsDialog({
         const buffer = await coverFile.arrayBuffer();
         coverBase64 = btoa(new Uint8Array(buffer).reduce((d, b) => d + String.fromCharCode(b), ""));
         coverFileName = coverFile.name;
+      }
+      // 同時更新書本點數設定
+      const unlockCreditsNum = unlockCredits.trim() === "" ? null : parseInt(unlockCredits);
+      if (unlockCreditsNum !== null && !isNaN(unlockCreditsNum)) {
+        updateSettingsMutation.mutate({ bookId: book.id, unlockCredits: unlockCreditsNum });
+      } else if (unlockCreditsNum === null) {
+        updateSettingsMutation.mutate({ bookId: book.id, unlockCredits: null });
       }
       updateBook.mutate({
         id: book.id,
@@ -1051,6 +1073,24 @@ function BookSettingsDialog({
               className="mt-1 text-sm"
             />
             <p className="text-xs text-gray-500 mt-1">提供給學生的購書連結（可不填）</p>
+          </div>
+
+          {/* 首次解鎖贈點數 */}
+          <div>
+            <Label className="text-sm font-medium">首次解鎖贈點數</Label>
+            <div className="flex items-center gap-2 mt-1">
+              <Input
+                type="number"
+                min="0"
+                max="9999"
+                value={unlockCredits}
+                onChange={e => setUnlockCredits(e.target.value)}
+                placeholder="留空 = 沿用全域預設"
+                className="w-40 text-sm"
+              />
+              <span className="text-xs text-gray-500">點</span>
+            </div>
+            <p className="text-xs text-gray-400 mt-1">學生首次進入此書時自動贈送。留空表示沿用系統全域預設（50 點），設為 0 則不贈點</p>
           </div>
         </div>
         <DialogFooter className="shrink-0 border-t pt-3 mt-0">

@@ -2509,6 +2509,7 @@ export const smartBookCreditTransactions = mysqlTable("smart_book_credit_transac
     'ask_question',       // 提問扣點
     'admin_grant',        // 管理員手動贈點
     'chapter_complete',   // 章節完成小測驗獎勵
+    'first_unlock',       // 首次解鎖書本贈點
   ]).notNull(),
   description: varchar("description", { length: 300 }),
   balanceAfter: int("balance_after").notNull(), // 交易後餘額
@@ -2533,6 +2534,8 @@ export const smartBookSettings = mysqlTable("smart_book_settings", {
   challengeEnabled: tinyint("challenge_enabled").default(1).notNull(),
   challengeQuestionCount: int("challenge_question_count").default(5).notNull(), // 挑戰題數
   challengeRewardCredits: int("challenge_reward_credits").default(3).notNull(), // 全對獎勵點數
+  // 首次解鎖贈點設定
+  unlockCredits: int("unlock_credits").default(null), // null = 沖用全域預設，數字 = 覆蓋設定
   // 章節切換驗證設定
   chapterVerifyEnabled: tinyint("chapter_verify_enabled").default(1).notNull(),
   updatedAt: timestamp("updated_at", { mode: 'string' }).defaultNow().onUpdateNow().notNull(),
