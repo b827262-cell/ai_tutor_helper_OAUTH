@@ -880,11 +880,11 @@ function BookSettingsDialog({
 
   return (
     <Dialog open={open} onOpenChange={onClose}>
-      <DialogContent className="max-w-md">
-        <DialogHeader>
+      <DialogContent className="max-w-md max-h-[90vh] flex flex-col">
+        <DialogHeader className="shrink-0">
           <DialogTitle>書本設定 — {book?.title}</DialogTitle>
         </DialogHeader>
-        <div className="space-y-4 py-2">
+        <div className="space-y-4 py-2 overflow-y-auto flex-1 pr-1">
           {/* 公開開關 */}
           <div className="flex items-center justify-between">
             <div>
@@ -1056,7 +1056,7 @@ function BookSettingsDialog({
             </div>
           )}
         </div>
-        <DialogFooter>
+        <DialogFooter className="shrink-0 border-t pt-3 mt-0">
           <Button variant="ghost" onClick={onClose}>取消</Button>
           <Button onClick={handleSave} disabled={updateBook.isPending || uploadingCover}>
             {(updateBook.isPending || uploadingCover) ? <Loader2 className="w-4 h-4 animate-spin mr-1" /> : null}
