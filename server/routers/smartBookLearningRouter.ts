@@ -17,6 +17,7 @@ import {
   smartBookChapterQA,
   smartBooks,
   smartBookChapters,
+  smartBookSavedMessages,
 } from "../../drizzle/schema";
 import { eq, and, desc, asc, sql, inArray } from "drizzle-orm";
 import { invokeLLM } from "../_core/llm-providers";
@@ -1031,6 +1032,100 @@ ${chapterContent}
       const [result] = await db.select({ count: sql<number>`count(*)` })
         .from(smartBookUnitQA).where(and(...conditions));
       return { count: Number(result?.count || 0) };
+    }),
+
+  // --- 收藏訊息 ---
+  saveMessage: protectedProcedure
+    .input(z.object({
+      bookId: z.number(),
+      chapterId: z.number(),
+      content: z.string().min(1).max(10000),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      await db.insert(smartBookSavedMessages).values({
+        bookId: input.bookId,
+        chapterId: input.chapterId,
+        userId: ctx.user.id,
+        content: input.content,
+      });
+      const [saved] = await db
+        .select()
+        .from(smartBookSavedMessages)
+        .where(eq(smartBookSavedMessages.userId, ctx.user.id))
+        .orderBy(desc(smartBookSavedMessages.id))
+        .limit(1);
+      return saved;
+    }),
+
+  getSavedMessages: protectedProcedure
+    .input(z.object({ bookId: z.number() }))
+    .query(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      const rows = await db
+        .select({
+          id: smartBookSavedMessages.id,
+          bookId: smartBookSavedMessages.bookId,
+          chapterId: smartBookSavedMessages.chapterId,
+          content: smartBookSavedMessages.content,
+          note: smartBookSavedMessages.note,
+          createdAt: smartBookSavedMessages.createdAt,
+          chapterTitle: smartBookChapters.title,
+        })
+        .from(smartBookSavedMessages)
+        .leftJoin(smartBookChapters, eq(smartBookSavedMessages.chapterId, smartBookChapters.id))
+        .where(and(
+          eq(smartBookSavedMessages.bookId, input.bookId),
+          eq(smartBookSavedMessages.userId, ctx.user.id)
+        ))
+        .orderBy(desc(smartBookSavedMessages.createdAt));
+      return rows;
+    }),
+
+  updateSavedNote: protectedProcedure
+    .input(z.object({
+      id: z.number(),
+      note: z.string().max(5000),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      const [existing] = await db
+        .select()
+        .from(smartBookSavedMessages)
+        .where(and(
+          eq(smartBookSavedMessages.id, input.id),
+          eq(smartBookSavedMessages.userId, ctx.user.id)
+        ))
+        .limit(1);
+      if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "找不到此收藏" });
+      await db
+        .update(smartBookSavedMessages)
+        .set({ note: input.note })
+        .where(eq(smartBookSavedMessages.id, input.id));
+      return { success: true };
+    }),
+
+  deleteSavedMessage: protectedProcedure
+    .input(z.object({ id: z.number() }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      const [existing] = await db
+        .select()
+        .from(smartBookSavedMessages)
+        .where(and(
+          eq(smartBookSavedMessages.id, input.id),
+          eq(smartBookSavedMessages.userId, ctx.user.id)
+        ))
+        .limit(1);
+      if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "找不到此收藏" });
+      await db
+        .delete(smartBookSavedMessages)
+        .where(eq(smartBookSavedMessages.id, input.id));
+      return { success: true };
     }),
 
   /** 取得今日學習歷史：驗證章節 + 點數使用記錄 */

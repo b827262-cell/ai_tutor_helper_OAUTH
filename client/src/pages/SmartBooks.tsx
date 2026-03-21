@@ -32,6 +32,14 @@ import {
   BookOpenCheck,
   ChevronDown,
   Zap,
+  Bookmark,
+  BookmarkCheck,
+  Trash2,
+  FileText,
+  Pencil,
+  Save,
+  NotebookPen,
+  RotateCcw,
 } from "lucide-react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Streamdown } from "streamdown";
@@ -654,6 +662,127 @@ function PurchaseVerification({
   );
 }
 
+// ===== 收藏筆記本元件 =====
+function SavedNotebook({ bookId }: { bookId: number }) {
+  const utils = trpc.useUtils();
+  const { data: saved, isLoading } = trpc.smartBookLearning.getSavedMessages.useQuery({ bookId });
+  const updateNoteMutation = trpc.smartBookLearning.updateSavedNote.useMutation({
+    onSuccess: () => utils.smartBookLearning.getSavedMessages.invalidate({ bookId }),
+  });
+  const deleteMutation = trpc.smartBookLearning.deleteSavedMessage.useMutation({
+    onSuccess: () => {
+      utils.smartBookLearning.getSavedMessages.invalidate({ bookId });
+      toast.success('已刪除收藏');
+    },
+  });
+
+  const [editingNote, setEditingNote] = useState<Record<number, string>>({});
+  const [savingNote, setSavingNote] = useState<Record<number, boolean>>({});
+
+  // 按章節分組
+  const grouped = (saved || []).reduce((acc: Record<string, any[]>, item: any) => {
+    const key = item.chapterTitle || `章節 ${item.chapterId}`;
+    if (!acc[key]) acc[key] = [];
+    acc[key].push(item);
+    return acc;
+  }, {});
+
+  if (isLoading) return (
+    <div className="flex items-center justify-center py-16">
+      <Loader2 className="w-6 h-6 animate-spin text-gray-400" />
+    </div>
+  );
+
+  if (!saved || saved.length === 0) return (
+    <div className="text-center py-16 text-gray-400">
+      <NotebookPen className="w-12 h-12 mx-auto mb-3 opacity-30" />
+      <p className="text-sm">尚無收藏的內容</p>
+      <p className="text-xs mt-1">在對話中點擊 AI 回覆旁的 ⭐ 即可收藏</p>
+    </div>
+  );
+
+  return (
+    <div className="space-y-6">
+      {Object.entries(grouped).map(([chapterTitle, items]: [string, any[]]) => (
+        <div key={chapterTitle}>
+          <h3 className="text-sm font-semibold text-purple-700 mb-3 flex items-center gap-2">
+            <BookmarkCheck className="w-4 h-4" />
+            {chapterTitle}
+            <span className="text-xs text-gray-400 font-normal">({items.length} 則)</span>
+          </h3>
+          <div className="space-y-3">
+            {items.map((item: any) => {
+              const noteVal = editingNote[item.id] !== undefined ? editingNote[item.id] : (item.note || '');
+              const isDirty = editingNote[item.id] !== undefined && editingNote[item.id] !== (item.note || '');
+              return (
+                <div key={item.id} className="bg-white border border-gray-200 rounded-xl overflow-hidden">
+                  {/* AI 回覆內容 */}
+                  <div className="px-4 pt-3 pb-2 bg-blue-50 border-b border-blue-100">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex-1 min-w-0">
+                        <p className="text-xs text-blue-500 mb-1">🤖 AI 回覆</p>
+                        <div className="text-sm text-gray-700 leading-relaxed line-clamp-4 prose prose-sm max-w-none">
+                          <Streamdown>{item.content}</Streamdown>
+                        </div>
+                      </div>
+                      <button
+                        onClick={() => deleteMutation.mutate({ id: item.id })}
+                        disabled={deleteMutation.isPending}
+                        className="shrink-0 p-1.5 text-gray-300 hover:text-red-400 hover:bg-red-50 rounded-lg transition-colors"
+                        title="刪除收藏"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    <p className="text-xs text-gray-400 mt-1">
+                      {new Date(item.createdAt).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                    </p>
+                  </div>
+                  {/* 筆記區 */}
+                  <div className="px-4 py-3">
+                    <p className="text-xs text-gray-500 mb-1.5 flex items-center gap-1">
+                      <Pencil className="w-3 h-3" />我的筆記
+                    </p>
+                    <textarea
+                      value={noteVal}
+                      onChange={(e) => setEditingNote(prev => ({ ...prev, [item.id]: e.target.value }))}
+                      placeholder="在這裡輸入你的筆記…"
+                      rows={3}
+                      className="w-full text-sm border border-gray-200 rounded-lg px-3 py-2 resize-none focus:outline-none focus:ring-2 focus:ring-purple-300 focus:border-transparent placeholder-gray-300"
+                    />
+                    {isDirty && (
+                      <div className="flex justify-end mt-1.5 gap-2">
+                        <button
+                          onClick={() => setEditingNote(prev => { const n = {...prev}; delete n[item.id]; return n; })}
+                          className="text-xs text-gray-400 hover:text-gray-600 px-2 py-1"
+                        >取消</button>
+                        <button
+                          onClick={async () => {
+                            setSavingNote(prev => ({ ...prev, [item.id]: true }));
+                            await updateNoteMutation.mutateAsync({ id: item.id, note: noteVal });
+                            setEditingNote(prev => { const n = {...prev}; delete n[item.id]; return n; });
+                            setSavingNote(prev => ({ ...prev, [item.id]: false }));
+                            toast.success('筆記已儲存');
+                          }}
+                          disabled={savingNote[item.id]}
+                          className="text-xs bg-purple-600 hover:bg-purple-700 text-white px-3 py-1 rounded-lg flex items-center gap-1 disabled:opacity-50"
+                        >
+                          {savingNote[item.id] ? <Loader2 className="w-3 h-3 animate-spin" /> : <Save className="w-3 h-3" />}
+                          儲存
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 // ===== 書本詳情頁（章節列表 + 進度儀表板） =====
 function BookDetail({
   book,
@@ -666,6 +795,7 @@ function BookDetail({
 }) {
   const { data, isLoading } = trpc.smartBookStudent.getChapters.useQuery({ bookId: book.id });
   const [showProgress, setShowProgress] = useState(false);
+  const [activeTab, setActiveTab] = useState<'chapters' | 'notebook'>('chapters');
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -704,24 +834,55 @@ function BookDetail({
         </div>
       </div>
 
-      {/* 章節列表 */}
-      <div className="max-w-3xl mx-auto px-4 py-6">
-        <h2 className="font-semibold text-gray-800 mb-4 flex items-center gap-2">
-          <BookMarked className="w-5 h-5 text-blue-600" />
-          章節目錄
-        </h2>
+      {/* Tab 切換列 */}
+      <div className="bg-white border-b sticky top-0 z-10">
+        <div className="max-w-3xl mx-auto px-4">
+          <div className="flex">
+            <button
+              onClick={() => setActiveTab('chapters')}
+              className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 transition-colors ${
+                activeTab === 'chapters'
+                  ? 'border-blue-600 text-blue-700'
+                  : 'border-transparent text-gray-500 hover:text-gray-700'
+              }`}
+            >
+              <BookMarked className="w-4 h-4" />
+              章節目錄
+            </button>
+            <button
+              onClick={() => setActiveTab('notebook')}
+              className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 transition-colors ${
+                activeTab === 'notebook'
+                  ? 'border-purple-600 text-purple-700'
+                  : 'border-transparent text-gray-500 hover:text-gray-700'
+              }`}
+            >
+              <NotebookPen className="w-4 h-4" />
+              📌 收藏筆記本
+            </button>
+          </div>
+        </div>
+      </div>
 
-        {isLoading ? (
-          <div className="flex items-center justify-center h-40">
-            <Loader2 className="w-6 h-6 animate-spin text-gray-400" />
-          </div>
-        ) : data?.chapters?.length === 0 ? (
-          <div className="text-center py-12 text-gray-400">
-            <BookOpen className="w-12 h-12 mx-auto mb-3 opacity-30" />
-            <p>此書本尚未設定章節</p>
-          </div>
+      {/* 內容區 */}
+      <div className="max-w-3xl mx-auto px-4 py-6">
+        {activeTab === 'chapters' ? (
+          <>
+            {isLoading ? (
+              <div className="flex items-center justify-center h-40">
+                <Loader2 className="w-6 h-6 animate-spin text-gray-400" />
+              </div>
+            ) : data?.chapters?.length === 0 ? (
+              <div className="text-center py-12 text-gray-400">
+                <BookOpen className="w-12 h-12 mx-auto mb-3 opacity-30" />
+                <p>此書本尚未設定章節</p>
+              </div>
+            ) : (
+              <ChapterList chapters={data?.chapters || []} onSelectChapter={onSelectChapter} pageOffset={book.pageOffset || 0} />
+            )}
+          </>
         ) : (
-          <ChapterList chapters={data?.chapters || []} onSelectChapter={onSelectChapter} pageOffset={book.pageOffset || 0} />
+          <SavedNotebook bookId={book.id} />
         )}
       </div>
 
@@ -1007,13 +1168,25 @@ function ChapterLearning({
     },
   });
 
-  const changeFontSize = (delta: number) => {
+   const changeFontSize = (delta: number) => {
     setFontSize(prev => {
       const next = Math.min(FONT_SIZE_MAX, Math.max(FONT_SIZE_MIN, prev + delta));
       localStorage.setItem(FONT_SIZE_KEY, String(next));
       return next;
     });
   };
+
+  // 收藏訊息
+  const [savedMsgIds, setSavedMsgIds] = useState<Set<number>>(new Set()); // 用 idx 記錄已收藏
+  const saveMessageMutation = trpc.smartBookLearning.saveMessage.useMutation({
+    onSuccess: (_, vars) => {
+      toast.success('已收藏此回覆 ⭐');
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  // 清空對話
+  const [showClearConfirm, setShowClearConfirm] = useState(false);
 
   // 載入歷史對話記錄
   const { data: historyData, isLoading: historyLoading } = trpc.smartBookStudent.getConversations.useQuery(
@@ -1410,6 +1583,39 @@ function ChapterLearning({
           </div>
         </div>
       )}
+      {/* 清空對話確認 Dialog */}
+      {showClearConfirm && (
+        <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-xl max-w-sm w-full p-6">
+            <div className="flex items-center gap-3 mb-3">
+              <div className="w-10 h-10 bg-orange-100 rounded-full flex items-center justify-center">
+                <RotateCcw className="w-5 h-5 text-orange-500" />
+              </div>
+              <div>
+                <h3 className="font-bold text-gray-800">清空對話記錄</h3>
+                <p className="text-xs text-gray-500">此操作不可復原</p>
+              </div>
+            </div>
+            <p className="text-sm text-gray-600 mb-5">確定要清空目前章節的所有對話內容？收藏的筆記不會受影響。</p>
+            <div className="flex gap-3">
+              <button
+                onClick={() => setShowClearConfirm(false)}
+                className="flex-1 py-2 border border-gray-200 rounded-lg text-sm text-gray-600 hover:bg-gray-50 transition-colors"
+              >取消</button>
+              <button
+                onClick={() => {
+                  setMessages([]);
+                  setSavedMsgIds(new Set());
+                  setShowClearConfirm(false);
+                  toast.success('對話已清空');
+                }}
+                className="flex-1 py-2 bg-orange-500 hover:bg-orange-600 text-white rounded-lg text-sm font-medium transition-colors"
+              >確定清空</button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* 左側章節目錄側欄 */}
       <div
         className={`bg-white border-r flex flex-col shrink-0 transition-all duration-300 overflow-hidden ${
@@ -1655,6 +1861,17 @@ function ChapterLearning({
               <span className="hidden sm:inline">挑戰</span>
             </button>
           )}
+          {/* 清空對話按鈕 */}
+          {messages.length > 0 && (
+            <button
+              onClick={() => setShowClearConfirm(true)}
+              className="flex items-center gap-1 bg-gray-100 hover:bg-gray-200 text-gray-500 hover:text-gray-700 rounded-full px-2.5 py-1 text-xs font-medium transition-colors"
+              title="清空對話"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">清空</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -1776,6 +1993,35 @@ function ChapterLearning({
                     <span style={{ fontSize: `${fontSize}px` }}>{msg.content}</span>
                   )}
                 </div>
+                {/* 收藏按鈕：只在 AI 回覆且不是流式狀態時顯示 */}
+                {msg.role === "assistant" && !msg.isStreaming && msg.content && (
+                  <div className="flex items-center gap-1 pl-1">
+                    <button
+                      onClick={() => {
+                        if (savedMsgIds.has(idx)) return;
+                        setSavedMsgIds(prev => new Set([...prev, idx]));
+                        saveMessageMutation.mutate({
+                          bookId: book.id,
+                          chapterId: chapter.id,
+                          content: msg.content,
+                        });
+                      }}
+                      disabled={savedMsgIds.has(idx) || saveMessageMutation.isPending}
+                      className={`flex items-center gap-1 text-xs rounded-full px-2.5 py-1 transition-colors ${
+                        savedMsgIds.has(idx)
+                          ? 'bg-yellow-50 text-yellow-600 border border-yellow-200 cursor-default'
+                          : 'bg-gray-50 text-gray-400 border border-gray-200 hover:bg-yellow-50 hover:text-yellow-500 hover:border-yellow-200'
+                      }`}
+                      title={savedMsgIds.has(idx) ? '已收藏' : '收藏此回覆'}
+                    >
+                      {savedMsgIds.has(idx) ? (
+                        <><BookmarkCheck className="w-3 h-3" />已收藏</>
+                      ) : (
+                        <><Bookmark className="w-3 h-3" />收藏</>
+                      )}
+                    </button>
+                  </div>
+                )}
                 {/* 快捷回應按鈕：已隱藏，改用輸入框上方的固定快捷鍵 */}
                 {false && msg.role === "assistant" && !msg.isStreaming && msg.quickReplies && msg.quickReplies.length > 0 && !loading && !isInputLocked && (
                   <div className="flex flex-wrap gap-2 pl-1">

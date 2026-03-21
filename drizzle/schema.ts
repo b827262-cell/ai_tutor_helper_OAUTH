@@ -2668,3 +2668,21 @@ export const smartBookChapterQuizzes = mysqlTable("smart_book_chapter_quizzes", 
 ]);
 export type SmartBookChapterQuiz = typeof smartBookChapterQuizzes.$inferSelect;
 export type InsertSmartBookChapterQuiz = typeof smartBookChapterQuizzes.$inferInsert;
+
+// 收藏訊息表（學生收藏 AI 回覆並加筆記）
+export const smartBookSavedMessages = mysqlTable("smart_book_saved_messages", {
+  id: int("id").autoincrement().primaryKey(),
+  bookId: int("book_id").notNull(),
+  chapterId: int("chapter_id").notNull(),
+  userId: int("user_id").notNull(),
+  content: text("content").notNull(),       // 收藏的 AI 回覆內容
+  note: text("note"),                        // 學生自己打的筆記
+  createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+},
+(table) => [
+  index("sbsm_userId_bookId_idx").on(table.userId, table.bookId),
+  index("sbsm_userId_chapterId_idx").on(table.userId, table.chapterId),
+]);
+export type SmartBookSavedMessage = typeof smartBookSavedMessages.$inferSelect;
+export type InsertSmartBookSavedMessage = typeof smartBookSavedMessages.$inferInsert;
