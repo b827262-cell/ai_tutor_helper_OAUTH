@@ -1791,6 +1791,7 @@ export const smartBookStudentRouter = router({
         verificationValidDays: smartBooks.verificationValidDays,
         purchaseUrl: smartBooks.purchaseUrl,
         processingStatus: smartBooks.processingStatus,
+        bypassPassword: smartBooks.bypassPassword,
       })
       .from(smartBooks)
       .where(isAdmin ? undefined : eq(smartBooks.isPublic, 1))

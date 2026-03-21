@@ -1,0 +1,22 @@
+{
+  "query": "SELECT id, title, bypass_password, require_verification FROM smart_books LIMIT 10;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, title, bypass_password, require_verification FROM smart_books LIMIT 10;",
+  "rows": [
+    {
+      "id": "90005",
+      "title": "民法典·合同通则判解研究与适用",
+      "bypass_password": "1234",
+      "require_verification": "1"
+    },
+    {
+      "id": "120001",
+      "title": "一本书读懂财报",
+      "bypass_password": "NULL",
+      "require_verification": "1"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttitle\tbypass_password\trequire_verification\n90005\t民法典·合同通则判解研究与适用\t1234\t1\n120001\t一本书读懂财报\tNULL\t1\n",
+  "stderr": "",
+  "execution_time_ms": 1578
+}
