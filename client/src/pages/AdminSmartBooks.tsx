@@ -283,24 +283,6 @@ function ChapterEditor({
   });
   const [generatingQAId, setGeneratingQAId] = useState<number | null>(null);
 
-  // 批次生成 Q&A
-  const [showBatchQADialog, setShowBatchQADialog] = useState(false);
-  const [batchQACount, setBatchQACount] = useState(5);
-  const [batchQAForce, setBatchQAForce] = useState(false);
-  const [batchQAOnlySubChapters, setBatchQAOnlySubChapters] = useState(true);
-  const [showBatchQAResult, setShowBatchQAResult] = useState(false);
-  const [batchQAResult, setBatchQAResult] = useState<{ total: number; success: number; skipped: number; failed: number } | null>(null);
-  const batchGenerateQA = trpc.smartBookAdmin.batchGenerateQA.useMutation({
-    onSuccess: (data) => {
-      setBatchQAResult(data);
-      setShowBatchQADialog(false);
-      setShowBatchQAResult(true);
-      utils.smartBookAdmin.getById.invalidate({ id: bookId });
-      toast.success(`批次生成完成！成功 ${data.success} 個，跳過 ${data.skipped} 個`);
-    },
-    onError: (err) => toast.error("批次生成失敗：" + err.message),
-  });
-
   const clearSubTopics = trpc.smartBookAdmin.clearSubTopics.useMutation({
     onSuccess: () => {
       utils.smartBookAdmin.getById.invalidate({ id: bookId });
@@ -1063,6 +1045,24 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
       refetch();
     },
     onError: () => toast.error("調整失敗"),
+  });
+
+  // 批次生成 Q&A
+  const [showBatchQADialog, setShowBatchQADialog] = useState(false);
+  const [batchQACount, setBatchQACount] = useState(5);
+  const [batchQAForce, setBatchQAForce] = useState(false);
+  const [batchQAOnlySubChapters, setBatchQAOnlySubChapters] = useState(true);
+  const [showBatchQAResult, setShowBatchQAResult] = useState(false);
+  const [batchQAResult, setBatchQAResult] = useState<{ total: number; success: number; skipped: number; failed: number } | null>(null);
+  const batchGenerateQA = trpc.smartBookAdmin.batchGenerateQA.useMutation({
+    onSuccess: (data) => {
+      setBatchQAResult(data);
+      setShowBatchQADialog(false);
+      setShowBatchQAResult(true);
+      utils.smartBookAdmin.getById.invalidate({ id: bookId });
+      toast.success(`批次生成完成！成功 ${data.success} 個，跳過 ${data.skipped} 個`);
+    },
+    onError: (err) => toast.error("批次生成失敗：" + err.message),
   });
 
   const book = data?.book;
