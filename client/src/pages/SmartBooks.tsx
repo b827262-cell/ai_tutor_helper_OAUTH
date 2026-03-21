@@ -44,6 +44,8 @@ import {
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Streamdown } from "streamdown";
 import { useLocation } from "wouter";
+import { ImageEditModal } from "@/components/ImageEditModal";
+import { ImageIcon, Camera } from "lucide-react";
 
 // ===== 頁碼預覽 Modal =====
 function PagePreviewModal({
@@ -1504,6 +1506,59 @@ function ChapterLearning({
   const [questionCount, setQuestionCount] = useState(0);
   const [showClearReminder, setShowClearReminder] = useState(false);
 
+  // 圖片上傳相關 state
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const cameraInputRef = useRef<HTMLInputElement>(null);
+  const [imageEditModal, setImageEditModal] = useState<{ open: boolean; file: File | null; onConfirm: ((f: File) => void) | null }>({
+    open: false, file: null, onConfirm: null,
+  });
+  const [pendingImageUrl, setPendingImageUrl] = useState<string | null>(null); // 裁切後尚未送出的圖片 URL
+  const [pendingImagePreview, setPendingImagePreview] = useState<string | null>(null); // 預覽用 base64
+  const [isUploadingImage, setIsUploadingImage] = useState(false);
+  const uploadImageMutation = trpc.smartBookStudent.uploadImage.useMutation({
+    onSuccess: (data) => {
+      setPendingImageUrl(data.imageUrl);
+      setIsUploadingImage(false);
+      toast.success('圖片已準備好，可以輸入問題後送出');
+    },
+    onError: () => {
+      setIsUploadingImage(false);
+      setPendingImagePreview(null);
+      toast.error('圖片上傳失敗，請重試');
+    },
+  });
+
+  // 處理圖片檔案選取（上傳 or 拍照）
+  const handleImageFileSelected = (file: File) => {
+    if (file.size > 16 * 1024 * 1024) {
+      toast.error('圖片檔案不能超過 16MB');
+      return;
+    }
+    setImageEditModal({
+      open: true,
+      file,
+      onConfirm: async (editedFile: File) => {
+        setImageEditModal({ open: false, file: null, onConfirm: null });
+        setIsUploadingImage(true);
+        // 生成預覽
+        const reader = new FileReader();
+        reader.onload = (e) => setPendingImagePreview(e.target?.result as string);
+        reader.readAsDataURL(editedFile);
+        // 上傳到 S3
+        const reader2 = new FileReader();
+        reader2.onload = (e) => {
+          const base64 = (e.target?.result as string).split(',')[1];
+          uploadImageMutation.mutate({
+            fileData: base64,
+            fileName: editedFile.name,
+            mimeType: editedFile.type,
+          });
+        };
+        reader2.readAsDataURL(editedFile);
+      },
+    });
+  };
+
   // 一鍵收藏全部對話
   const saveAllMutation = trpc.smartBookLearning.saveAllMessages.useMutation({
     onSuccess: (data) => {
@@ -1740,7 +1795,9 @@ function ChapterLearning({
 
   const handleSend = async (msg?: string) => {
     const text = msg || input.trim();
-    if (!text || loading) return;
+    // 有圖片時可以空文字（預設訊息）
+    if (!text && !pendingImageUrl) return;
+    if (loading) return;
     if (isInputLocked) return; // 閱讀倒數期間鎖住
     // 扣點
     try {
@@ -1748,11 +1805,19 @@ function ChapterLearning({
     } catch {
       return; // 點數不足，已顯示錯誤
     }
+    const imageUrl = pendingImageUrl;
+    const imagePreview = pendingImagePreview;
     setInput("");
+    setPendingImageUrl(null);
+    setPendingImagePreview(null);
     setLoading(true);
     setShowAskBtn(false);
 
-    const userMsg = { role: "user" as const, content: text };
+    // 如果有圖片，在訊息中附加圖片預覽
+    const displayContent = imagePreview
+      ? `__IMAGE__${imagePreview}__TEXT__${text || '請幫我解說這張圖表的意義、讀法與考試重點。'}`
+      : text;
+    const userMsg = { role: "user" as const, content: displayContent };
     setMessages(prev => [
       ...prev.filter(m => !m.isStreaming),
       userMsg,
@@ -1762,9 +1827,10 @@ function ChapterLearning({
     sendMessage.mutate({
       bookId: book.id,
       chapterId: chapter.id,
-      message: text,
+      message: text || '請幫我解說這張圖表的意義、讀法與考試重點。',
       isInitial: false,
       isReviewMode: isReviewMode,
+      imageUrl: imageUrl || undefined,
     });
   };
 
@@ -2685,7 +2751,22 @@ function ChapterLearning({
                       <Streamdown>{msg.content}</Streamdown>
                     </div>
                   ) : (
-                    <span style={{ fontSize: `${fontSize}px` }}>{msg.content}</span>
+                    // 學生訊息：支援含圖片格式
+                    (() => {
+                      if (msg.content.startsWith('__IMAGE__') && msg.content.includes('__TEXT__')) {
+                        const afterImg = msg.content.slice('__IMAGE__'.length);
+                        const textIdx = afterImg.indexOf('__TEXT__');
+                        const imgSrc = afterImg.slice(0, textIdx);
+                        const textPart = afterImg.slice(textIdx + '__TEXT__'.length);
+                        return (
+                          <div className="flex flex-col gap-2">
+                            <img src={imgSrc} alt="圖表" className="max-h-48 w-auto rounded-lg object-contain" />
+                            {textPart && <span style={{ fontSize: `${fontSize}px` }}>{textPart}</span>}
+                          </div>
+                        );
+                      }
+                      return <span style={{ fontSize: `${fontSize}px` }}>{msg.content}</span>;
+                    })()
                   )}
                 </div>
                 {/* 收藏按鈕：只在 AI 回覆且不是流式狀態時顯示 */}
@@ -2845,12 +2926,54 @@ function ChapterLearning({
             </div>
           </div>
         )}
+        {/* 圖片預覽區 */}
+        {(pendingImagePreview || isUploadingImage) && (
+          <div className="max-w-4xl mx-auto mb-2 flex items-center gap-2">
+            <div className="relative inline-block">
+              {pendingImagePreview && (
+                <img src={pendingImagePreview} alt="圖表截圖" className="h-16 w-auto rounded-lg border border-blue-200 object-contain" />
+              )}
+              {isUploadingImage && (
+                <div className="absolute inset-0 bg-white/70 flex items-center justify-center rounded-lg">
+                  <Loader2 className="w-4 h-4 animate-spin text-blue-500" />
+                </div>
+              )}
+              {pendingImagePreview && !isUploadingImage && (
+                <button
+                  onClick={() => { setPendingImagePreview(null); setPendingImageUrl(null); }}
+                  className="absolute -top-1.5 -right-1.5 w-5 h-5 bg-red-500 text-white rounded-full text-xs flex items-center justify-center hover:bg-red-600"
+                >×</button>
+              )}
+            </div>
+            {pendingImageUrl && <span className="text-xs text-green-600">圖片已準備，可輸入問題後送出</span>}
+          </div>
+        )}
         <div className="max-w-4xl mx-auto flex gap-2 items-end">
+          {/* 上傳圖片按鈕 */}
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            disabled={loading || isInputLocked || !!pendingImagePreview}
+            className="shrink-0 h-10 w-10 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 flex items-center justify-center text-gray-500 hover:text-blue-500 transition-colors disabled:opacity-40"
+            title="上傳圖表截圖"
+          >
+            <ImageIcon className="w-4 h-4" />
+          </button>
+          {/* 拍照按鈕 */}
+          <button
+            type="button"
+            onClick={() => cameraInputRef.current?.click()}
+            disabled={loading || isInputLocked || !!pendingImagePreview}
+            className="shrink-0 h-10 w-10 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 flex items-center justify-center text-gray-500 hover:text-blue-500 transition-colors disabled:opacity-40"
+            title="相機拍照"
+          >
+            <Camera className="w-4 h-4" />
+          </button>
           <input
             ref={inputRef}
             value={input}
             onChange={e => setInput(e.target.value)}
-            placeholder={readingCountdown > 0 ? `請先花一點時間閱讀，倒數結束後可發問...` : isReviewMode ? `📚 複習模式：可自由發問，每問 1 點（書本贈點 ${creditData?.balance ?? 0} + 今日 ${creditData?.dailyBalance ?? 0} + 永久 ${(creditData as any)?.accountPermanentCredits ?? 0} 點）` : `有問題嗎？隨時發問（書本贈點 ${creditData?.balance ?? 0} + 今日 ${creditData?.dailyBalance ?? 0} + 永久 ${(creditData as any)?.accountPermanentCredits ?? 0} 點）`}
+            placeholder={readingCountdown > 0 ? `請先花一點時間閱讀，倒數結束後可繼續發問...` : pendingImageUrl ? '輸入問題（或直接送出讓 AI 解說圖表）' : isReviewMode ? `📚 複習模式：可自由發問，每問 1 點（書本贈點 ${creditData?.balance ?? 0} + 今日 ${creditData?.dailyBalance ?? 0} + 永久 ${(creditData as any)?.accountPermanentCredits ?? 0} 點）` : `有問題嗎？隨時發問（書本贈點 ${creditData?.balance ?? 0} + 今日 ${creditData?.dailyBalance ?? 0} + 永久 ${(creditData as any)?.accountPermanentCredits ?? 0} 點）`}
             className={`flex-1 text-sm border rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-300 ${
               isInputLocked ? 'bg-gray-100 text-gray-400 cursor-not-allowed' : ''
             }`}
@@ -2865,13 +2988,23 @@ function ChapterLearning({
           <Button
             size="icon"
             onClick={() => handleSend()}
-            disabled={!input.trim() || loading || isInputLocked || (creditData !== undefined && ((creditData as any).accountPermanentCredits ?? 0) === 0 && (creditData.dailyBalance ?? 0) === 0 && (creditData.balance ?? 0) === 0)}
+            disabled={(!input.trim() && !pendingImageUrl) || loading || isInputLocked || (creditData !== undefined && ((creditData as any).accountPermanentCredits ?? 0) === 0 && (creditData.dailyBalance ?? 0) === 0 && (creditData.balance ?? 0) === 0)}
             className="shrink-0 h-10 w-10 rounded-xl"
           >
             {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
           </Button>
         </div>
+        {/* 隱藏的檔案選取 input */}
+        <input ref={fileInputRef} type="file" accept="image/*" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (f) handleImageFileSelected(f); e.target.value = ''; }} />
+        <input ref={cameraInputRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (f) handleImageFileSelected(f); e.target.value = ''; }} />
       </div>
+      {/* 圖片裁切 Modal */}
+      <ImageEditModal
+        file={imageEditModal.file}
+        open={imageEditModal.open}
+        onClose={() => setImageEditModal({ open: false, file: null, onConfirm: null })}
+        onConfirm={(editedFile) => { if (imageEditModal.onConfirm) imageEditModal.onConfirm(editedFile); }}
+      />
 
 
       </div>

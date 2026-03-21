@@ -2317,6 +2317,7 @@ export const smartBookStudentRouter = router({
     message: z.string(),
     isInitial: z.boolean().default(false), // 是否為章節初始化（AI 主動開場）
     isReviewMode: z.boolean().default(false), // 是否為複習問答模式
+    imageUrl: z.string().optional(), // 學生上傳的圖表截圖
   })).mutation(async ({ input, ctx }) => {
     const db2 = await getDb();
     if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
@@ -2458,7 +2459,18 @@ ${!book.hasPageNumbers ? `
     ];
 
     if (!input.isInitial) {
-      messages.push({ role: "user", content: input.message });
+      if (input.imageUrl) {
+        // 含圖片：以多模態格式將文字 + 圖片一起傳入
+        (messages as any[]).push({
+          role: "user",
+          content: [
+            { type: "text", text: input.message || "請幫我解說這張圖表的意義、讀法與考試重點。" },
+            { type: "image_url", image_url: { url: input.imageUrl, detail: "high" } },
+          ],
+        });
+      } else {
+        messages.push({ role: "user", content: input.message });
+      }
     } else {
       // isInitial=true 時，加入一個觸發訊息讓 AI 開始開場白
       // （API 要求至少有一個 user 訊息）
@@ -2718,6 +2730,20 @@ ${!book.hasPageNumbers ? `
     }
 
     return { success: true };
+  }),
+
+  /** 上傳圖表截圖到 S3 */
+  uploadImage: protectedProcedure.input(z.object({
+    fileData: z.string(), // base64
+    fileName: z.string(),
+    mimeType: z.string(),
+  })).mutation(async ({ input, ctx }) => {
+    const { storagePut } = await import('../storage');
+    const buffer = Buffer.from(input.fileData, 'base64');
+    const ext = input.fileName.split('.').pop() || 'jpg';
+    const key = `smartbook-images/${ctx.user.id}-${Date.now()}.${ext}`;
+    const { url } = await storagePut(key, buffer, input.mimeType);
+    return { imageUrl: url };
   }),
 
 });
