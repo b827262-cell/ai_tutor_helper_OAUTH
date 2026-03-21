@@ -394,19 +394,26 @@ function PurchaseVerification({
                 </div>
               </div>
 
-              {showPurchaseLink && book.purchaseUrl && (
+              {showPurchaseLink && (
                 <div>
                   <p className="text-sm font-medium text-gray-700 mb-2">尚未購書？</p>
-                  <a
-                    href={book.purchaseUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex items-center justify-center gap-2 w-full py-2.5 px-4 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 transition-colors"
-                  >
-                    <ShoppingCart className="w-4 h-4" />
-                    前往購書
-                    <ExternalLink className="w-3.5 h-3.5" />
-                  </a>
+                  {book.purchaseUrl ? (
+                    <a
+                      href={book.purchaseUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center justify-center gap-2 w-full py-2.5 px-4 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 transition-colors"
+                    >
+                      <ShoppingCart className="w-4 h-4" />
+                      前往購書
+                      <ExternalLink className="w-3.5 h-3.5" />
+                    </a>
+                  ) : (
+                    <div className="flex items-center justify-center gap-2 w-full py-2.5 px-4 bg-gray-100 text-gray-400 rounded-lg text-sm border border-dashed border-gray-300">
+                      <ShoppingCart className="w-4 h-4" />
+                      購書連結尚未設定（請聯絡老師）
+                    </div>
+                  )}
                 </div>
               )}
 
