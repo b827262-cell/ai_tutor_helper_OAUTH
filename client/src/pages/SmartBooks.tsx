@@ -1312,10 +1312,13 @@ function ChapterLearning({
   // 初始化：載入歷史或 AI 主動開場
   useEffect(() => {
     if (historyLoading || historyLoaded) return;
+    // 等待 allChapters 資料載入（避免 progress 判斷出錯）
+    if (allChapters.length === 0) return;
     setHistoryLoaded(true);
 
-    // 載入時自動恢復複習模式狀態
-    const isCurrentChapterReviewed = reviewStatusData?.completedChapterIds?.includes(chapter.id) ?? false;
+    // 載入時自動恢復複習模式狀態：用 progress >= 80 判斷（與勾勾顯示一致）
+    const currentChapterData = allChapters.find((c: any) => c.id === chapter.id);
+    const isCurrentChapterReviewed = (currentChapterData?.progress ?? 0) >= 80;
     if (isCurrentChapterReviewed) setIsReviewMode(true);
 
     if (historyData && historyData.length > 0) {
@@ -1352,7 +1355,7 @@ function ChapterLearning({
         isReviewMode: isCurrentChapterReviewed,
       });
     }
-  }, [historyData, historyLoading, reviewStatusData]);
+  }, [historyData, historyLoading, allChapters]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -1440,8 +1443,9 @@ function ChapterLearning({
   // 切換章節時重置對話（加入章節驗證邏輯）
   const handleSelectChapter = (ch: any, skipVerify = false) => {
     if (ch.id === chapter.id) return;
-    // 已完成學習的章節（在 reviewStatusData 中）直接跳過驗證
-    const isChapterAlreadyCompleted = reviewStatusData?.completedChapterIds?.includes(ch.id) ?? false;
+    // 已完成學習的章節：用 progress >= 80 判斷（與勾勾顯示一致）
+    const chapterData = allChapters.find((c: any) => c.id === ch.id);
+    const isChapterAlreadyCompleted = (chapterData?.progress ?? 0) >= 80;
     // 若需要章節驗證且未跳過，且該章節尚未完成學習
     if (!skipVerify && !isChapterAlreadyCompleted) {
       setPendingChapter(ch);
