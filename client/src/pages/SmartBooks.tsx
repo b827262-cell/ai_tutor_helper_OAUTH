@@ -341,7 +341,7 @@ function PurchaseVerification({
         setChangeCount(0);
         // 自動取得下一題（傳入舊 verificationId 讓後端能讀取 correctRoundCount）
         toast.success(`答對！（${newCount}/${REQUIRED_CORRECT}）請繼續作答第 ${newCount + 1} 題`);
-        getQuiz.mutate({ bookId: data.bookId, chapterId: chapter?.id, verificationId: verificationId ?? undefined });
+        getQuiz.mutate({ bookId: data.bookId, verificationId: verificationId ?? undefined });
       } else if (data.locked) {
         setLockedPurchaseUrl(data.purchaseUrl || null);
         setStep("locked");
