@@ -11,7 +11,7 @@ import { toast } from "sonner";
 import {
   Plus, Pencil, Trash2, BookOpen, FileText, MessageSquare,
   ChevronUp, ChevronDown, Eye, EyeOff, Settings, GripVertical,
-  CheckCircle, Circle, AlertCircle, Coins,
+  CheckCircle, Circle, AlertCircle, Coins, Sparkles, Loader2,
 } from "lucide-react";
 import { useLocation, useParams } from "wouter";
 
@@ -135,6 +135,18 @@ export default function AdminSmartBookUnitQA() {
     onError: (e) => toast.error("儲存失敗：" + e.message),
   });
 
+  // AI 自動備課
+  const [showAutoGenDialog, setShowAutoGenDialog] = useState(false);
+  const [autoGenReplaceExisting, setAutoGenReplaceExisting] = useState(false);
+  const autoGenMutation = trpc.smartBookLearningAdmin.autoGenerateUnitQA.useMutation({
+    onSuccess: (data: any) => {
+      toast.success(`AI 備課完成！共生成 ${data.totalGenerated} 個學習項目（${data.chaptersProcessed} 個章節）`);
+      setShowAutoGenDialog(false);
+      refetch();
+    },
+    onError: (e: any) => toast.error("AI 備課失敗：" + e.message),
+  });
+
   const openCreate = () => {
     setEditingQA(null);
     setForm({
@@ -233,6 +245,13 @@ export default function AdminSmartBookUnitQA() {
           <div className="flex gap-2">
             <Button variant="outline" size="sm" onClick={() => setShowSettings(true)}>
               <Settings className="w-4 h-4 mr-1" />書本設定
+            </Button>
+            <Button
+              variant="outline" size="sm"
+              onClick={() => setShowAutoGenDialog(true)}
+              className="border-purple-300 text-purple-700 hover:bg-purple-50"
+            >
+              <Sparkles className="w-4 h-4 mr-1" />AI 自動備課
             </Button>
             <Button size="sm" onClick={openCreate}>
               <Plus className="w-4 h-4 mr-1" />新增項目
@@ -606,6 +625,64 @@ export default function AdminSmartBookUnitQA() {
             <Button variant="outline" onClick={() => setShowSettings(false)}>取消</Button>
             <Button onClick={handleSaveSettings} disabled={updateSettingsMutation.isPending}>
               儲存設定
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* AI 自動備課對話框 */}
+      <Dialog open={showAutoGenDialog} onOpenChange={setShowAutoGenDialog}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Sparkles className="w-5 h-5 text-purple-600" />
+              AI 自動備課
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <p className="text-sm text-gray-600">
+              AI 將自動分析書本內容，為
+              {selectedChapterId
+                ? `所選章節`
+                : `所有章節`
+              }
+              生成：
+            </p>
+            <ul className="text-sm text-gray-700 space-y-1 pl-4 list-disc">
+              <li>案例說明卡片（請翻到第X頁閱讀...）</li>
+              <li>互動問答題（選項為原文亂序排列，必須翻書才能選對）</li>
+              <li>單元學習完成提示</li>
+            </ul>
+            <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-xs text-amber-700">
+              ⚠️ 每個章節會呼叫一次 AI，章節越多耗時越長。請耐心等待。
+            </div>
+            <div className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                id="replaceExisting"
+                checked={autoGenReplaceExisting}
+                onChange={e => setAutoGenReplaceExisting(e.target.checked)}
+                className="rounded"
+              />
+              <label htmlFor="replaceExisting" className="text-sm text-gray-600 cursor-pointer">
+                清除現有備課內容，重新生成
+              </label>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowAutoGenDialog(false)} disabled={autoGenMutation.isPending}>
+              取消
+            </Button>
+            <Button
+              onClick={() => autoGenMutation.mutate({ bookId, chapterId: selectedChapterId, replaceExisting: autoGenReplaceExisting })}
+              disabled={autoGenMutation.isPending}
+              className="bg-purple-600 hover:bg-purple-700"
+            >
+              {autoGenMutation.isPending ? (
+                <><Loader2 className="w-4 h-4 mr-1 animate-spin" />AI 生成中...</>
+              ) : (
+                <><Sparkles className="w-4 h-4 mr-1" />開始自動備課</>
+              )}
             </Button>
           </DialogFooter>
         </DialogContent>

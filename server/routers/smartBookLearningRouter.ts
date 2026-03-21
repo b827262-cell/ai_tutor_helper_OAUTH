@@ -729,4 +729,154 @@ export const smartBookLearningAdminRouter = router({
         .limit(input.limit)
         .offset(input.offset);
     }),
+
+  // ===========================
+  // AI 自動備課
+  // ===========================
+  autoGenerateUnitQA: adminProcedure
+    .input(z.object({
+      bookId: z.number(),
+      chapterId: z.number().optional(), // 不指定則對所有章節生成
+      replaceExisting: z.boolean().default(false), // 是否清除現有備課內容
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+
+      // 取得書本資訊
+      const [book] = await db.select().from(smartBooks).where(eq(smartBooks.id, input.bookId));
+      if (!book) throw new TRPCError({ code: "NOT_FOUND", message: "書本不存在" });
+      if (!book.extractedText || !book.pageIndex) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "書本尚未完成文字解析，請先處理書本" });
+      }
+
+      // 取得章節列表
+      const chaptersQuery = db.select().from(smartBookChapters)
+        .where(eq(smartBookChapters.bookId, input.bookId))
+        .orderBy(asc(smartBookChapters.sortOrder));
+      const allChapters = await chaptersQuery;
+      const targetChapters = input.chapterId
+        ? allChapters.filter(c => c.id === input.chapterId)
+        : allChapters;
+
+      if (targetChapters.length === 0) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "找不到章節，請先建立章節" });
+      }
+
+      const pageIndex = book.pageIndex as Record<string, string>;
+      let totalGenerated = 0;
+
+      for (const chapter of targetChapters) {
+        // 清除現有備課內容（若指定）
+        if (input.replaceExisting) {
+          await db.delete(smartBookUnitQA)
+            .where(and(eq(smartBookUnitQA.bookId, input.bookId), eq(smartBookUnitQA.chapterId, chapter.id)));
+        }
+
+        // 擷取該章節的頁面文字
+        const chapterPages: string[] = [];
+        for (let p = chapter.startPage; p <= Math.min(chapter.endPage, chapter.startPage + 15); p++) {
+          const pageText = pageIndex[String(p)];
+          if (pageText) chapterPages.push(`[第${p}頁]\n${pageText}`);
+        }
+
+        if (chapterPages.length === 0) continue;
+
+        const chapterContent = chapterPages.join('\n\n').slice(0, 6000);
+
+        // 呼叫 AI 生成備課腳本
+        const prompt = `你是一位專業的法律教師，正在為學生設計互動學習腳本。
+
+書本：《${book.title}》
+章節：${chapter.title}（第${chapter.startPage}~${chapter.endPage}頁）
+
+以下是該章節的原文內容：
+${chapterContent}
+
+請根據以上內容，設計 3~5 個學習互動項目，格式為 JSON 陣列，每個項目包含：
+
+1. **案例說明型**（type: "case_study"）：
+   - pageRef: 頁碼（數字）
+   - caseLabel: 案例標籤（如「案例一」）
+   - displayText: 顯示給學生的提示文字，格式為「請翻到第X頁，閱讀[案例名稱]：[簡短描述，省略關鍵內容]（詳細內容請對照書本）」
+
+2. **互動問答型**（type: "question"）：
+   - pageRef: 頁碼（數字）
+   - questionText: 問題文字
+   - displayText: 同 questionText
+   - options: 4個選項陣列，每個選項有 label（A/B/C/D）、text（選項文字）、isCorrect（boolean）
+   - correctAnswer: 正確選項的 label（A/B/C/D）
+   - explanation: 解析說明（引用書本頁碼）
+   
+   **重要**：選項設計規則：
+   - 選項文字必須是書本原文中的**連續片段**（10~16個字）
+   - 4個選項都是同一段原文的**不同亂序排列**
+   - 只有一個選項與原文完全一致（正確答案）
+   - 其他三個選項是同樣文字的不同排列組合
+   - 這樣學生必須翻書對照原文才能選對，無法靠常識猜測
+
+3. **提示說明型**（type: "notice"）：
+   - displayText: 學習完成後的引導提示
+
+請直接回傳 JSON 陣列，不要有其他說明文字。格式範例：
+[
+  {"type":"case_study","pageRef":35,"caseLabel":"案例一","displayText":"請翻到第35頁，閱讀案例一：誠實信用原則的適用（詳細內容請對照書本）"},
+  {"type":"question","pageRef":35,"questionText":"案例中，誠實信用原則在債法中的地位為何？請翻到第35頁找出正確答案。","displayText":"案例中，誠實信用原則在債法中的地位為何？請翻到第35頁找出正確答案。","options":[{"label":"A","text":"踐具有非常重要的作用","isCorrect":true},{"label":"B","text":"踐具有非常重要的用作","isCorrect":false},{"label":"C","text":"有踐具非常重要的作用","isCorrect":false},{"label":"D","text":"非有踐具常重要的作用","isCorrect":false}],"correctAnswer":"A","explanation":"詳見第35頁第二段，原文為『踐具有非常重要的作用』。"},
+  {"type":"notice","displayText":"本章節學習完畢！你可以針對以上內容提問，或繼續下一章節。"}
+]`;
+
+        let generated: any[] = [];
+        try {
+          const response = await invokeLLM({
+            messages: [
+              { role: "system", content: "你是專業教師，請嚴格按照指定 JSON 格式回傳，不要有任何額外說明。" },
+              { role: "user", content: prompt },
+            ],
+            response_format: { type: "json_object" } as any,
+          });
+
+          const content = response.choices?.[0]?.message?.content || "[]";
+          // 嘗試解析 JSON
+          let parsed: any;
+          try {
+            parsed = JSON.parse(content);
+          } catch {
+            // 如果直接解析失敗，嘗試提取 JSON 陣列
+            const match = content.match(/\[\s*\{[\s\S]*\}\s*\]/);
+            parsed = match ? JSON.parse(match[0]) : [];
+          }
+          generated = Array.isArray(parsed) ? parsed : (parsed.items || parsed.data || []);
+        } catch (e) {
+          console.error(`AI 備課生成失敗 (chapter ${chapter.id}):`, e);
+          continue;
+        }
+
+        // 儲存生成的備課項目
+        for (let i = 0; i < generated.length; i++) {
+          const item = generated[i];
+          if (!item.type || !item.displayText) continue;
+
+          const qaType = item.type === 'case_study' ? 'case_study'
+            : item.type === 'question' ? 'question' : 'notice';
+
+          await db.insert(smartBookUnitQA).values({
+            bookId: input.bookId,
+            chapterId: chapter.id,
+            qaType,
+            pageRef: item.pageRef || null,
+            caseLabel: item.caseLabel || null,
+            displayText: item.displayText,
+            questionText: item.questionText || null,
+            options: item.options ? JSON.stringify(item.options) : null,
+            correctAnswer: item.correctAnswer || null,
+            explanation: item.explanation || null,
+            sortOrder: i,
+            createdBy: ctx.user.id,
+          });
+          totalGenerated++;
+        }
+      }
+
+      return { success: true, totalGenerated, chaptersProcessed: targetChapters.length };
+    }),
 });
