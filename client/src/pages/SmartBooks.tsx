@@ -650,6 +650,11 @@ function SavedNotebook({ bookId }: { bookId: number }) {
 
   const [editingNote, setEditingNote] = useState<Record<number, string>>({});
   const [savingNote, setSavingNote] = useState<Record<number, boolean>>({});
+  const [expandedItems, setExpandedItems] = useState<Record<number, boolean>>({});
+
+  const toggleExpand = (id: number) => {
+    setExpandedItems(prev => ({ ...prev, [id]: !prev[id] }));
+  };
 
   // 按章節分組
   const grouped = (saved || []).reduce((acc: Record<string, any[]>, item: any) => {
@@ -693,9 +698,24 @@ function SavedNotebook({ bookId }: { bookId: number }) {
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex-1 min-w-0">
                         <p className="text-xs text-blue-500 mb-1">🤖 AI 回覆</p>
-                        <div className="text-sm text-gray-700 leading-relaxed line-clamp-4 overflow-hidden break-words w-full">
+                        <div
+                          className={`text-sm text-gray-700 leading-relaxed break-words w-full ${
+                            expandedItems[item.id] ? '' : 'line-clamp-4 overflow-hidden'
+                          }`}
+                        >
                           <Streamdown>{item.content}</Streamdown>
                         </div>
+                        {/* 展開/收合按鈕 */}
+                        <button
+                          onClick={() => toggleExpand(item.id)}
+                          className="mt-1.5 text-xs text-blue-400 hover:text-blue-600 flex items-center gap-1"
+                        >
+                          {expandedItems[item.id] ? (
+                            <>▲ 收合</>
+                          ) : (
+                            <>▼ 展開全文</>
+                          )}
+                        </button>
                       </div>
                       <button
                         onClick={() => deleteMutation.mutate({ id: item.id })}
@@ -1260,6 +1280,50 @@ function ChapterLearning({
       localStorage.setItem(FONT_SIZE_KEY, String(next));
       return next;
     });
+  };
+
+  // 螢光筆功能
+  const [highlightPopup, setHighlightPopup] = useState<{ x: number; y: number; text: string; msgIdx: number } | null>(null);
+  const highlightColors = [
+    { color: '#FFFF00', label: '黃色', bg: 'bg-yellow-300' },
+    { color: '#90EE90', label: '綠色', bg: 'bg-green-300' },
+    { color: '#FFB6C1', label: '粉紅', bg: 'bg-pink-300' },
+    { color: '#ADD8E6', label: '藍色', bg: 'bg-blue-200' },
+  ];
+
+  const handleTextSelect = (e: React.MouseEvent, msgIdx: number) => {
+    const selection = window.getSelection();
+    if (!selection || selection.isCollapsed) {
+      setHighlightPopup(null);
+      return;
+    }
+    const text = selection.toString().trim();
+    if (!text || text.length < 2) {
+      setHighlightPopup(null);
+      return;
+    }
+    const rect = selection.getRangeAt(0).getBoundingClientRect();
+    setHighlightPopup({
+      x: rect.left + rect.width / 2,
+      y: rect.top - 8,
+      text,
+      msgIdx,
+    });
+  };
+
+  const applyHighlight = (color: string) => {
+    if (!highlightPopup) return;
+    const { text, msgIdx } = highlightPopup;
+    const colorLabel = highlightColors.find(c => c.color === color)?.label || '螢光筆';
+    const noteContent = `🖊️ **螢光筆標記（${colorLabel}）**\n\n> ${text}`;
+    saveMessageMutation.mutate({
+      bookId: book.id,
+      chapterId: chapter.id,
+      content: noteContent,
+    });
+    toast.success(`已用${colorLabel}螢光筆標記並收藏 ✨`);
+    window.getSelection()?.removeAllRanges();
+    setHighlightPopup(null);
   };
 
   // 收藏訊息
@@ -2275,7 +2339,7 @@ function ChapterLearning({
                   <BookOpen className="w-4 h-4 text-white" />
                 </div>
               )}
-              <div className="flex flex-col gap-2 max-w-[82%]">
+                <div className="flex flex-col gap-2 max-w-[82%]">
                 <div
                   className={`rounded-2xl px-4 py-3 ${
                     msg.role === "user"
@@ -2283,6 +2347,7 @@ function ChapterLearning({
                       : "bg-white border shadow-sm rounded-bl-sm text-gray-800"
                   }`}
                   style={{ fontSize: `${fontSize}px` }}
+                  onMouseUp={msg.role === "assistant" && !msg.isStreaming ? (e) => handleTextSelect(e, idx) : undefined}
                 >
                   {msg.isStreaming ? (
                     <div className="flex items-center gap-2 text-gray-400">
@@ -2361,6 +2426,33 @@ function ChapterLearning({
           <div ref={messagesEndRef} />
         </div>
       </div>
+
+      {/* 螢光筆浮動工具列 */}
+      {highlightPopup && (
+        <div
+          className="fixed z-50 flex items-center gap-1 bg-white border border-gray-200 rounded-full shadow-lg px-2 py-1.5"
+          style={{
+            left: highlightPopup.x,
+            top: highlightPopup.y,
+            transform: 'translate(-50%, -100%)',
+          }}
+          onMouseDown={(e) => e.preventDefault()}
+        >
+          <span className="text-xs text-gray-500 mr-1">🖊️</span>
+          {highlightColors.map(({ color, label, bg }) => (
+            <button
+              key={color}
+              onClick={() => applyHighlight(color)}
+              className={`w-6 h-6 rounded-full ${bg} border-2 border-white shadow-sm hover:scale-110 transition-transform`}
+              title={`${label}螢光筆`}
+            />
+          ))}
+          <button
+            onClick={() => setHighlightPopup(null)}
+            className="ml-1 text-xs text-gray-400 hover:text-gray-600 px-1"
+          >×</button>
+        </div>
+      )}
 
       {/* 學習進度條 - 輸入框上方 */}
       {(() => {
