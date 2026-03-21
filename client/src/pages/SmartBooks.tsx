@@ -1034,7 +1034,7 @@ function ChapterLearning({
   // 側欄收合狀態（預設展開）
   const [sidebarOpen, setSidebarOpen] = useState(true);
   // 取得書本所有章節（用於側欄目錄）
-  const { data: chaptersData } = trpc.smartBookStudent.getChapters.useQuery({ bookId: book.id });
+  const { data: chaptersData, refetch: refetchChapters } = trpc.smartBookStudent.getChapters.useQuery({ bookId: book.id });
   const allChapters = chaptersData?.chapters || [];
   const mainChapters = allChapters.filter((ch: any) => !ch.parentChapterId);
   const getSubTopics = (chId: number) => allChapters.filter((ch: any) => ch.parentChapterId === chId);
@@ -1958,6 +1958,47 @@ function ChapterLearning({
         </div>
       )}
 
+      {/* 學習進度條 */}
+      {(() => {
+        // 找出目前章節的進度資料
+        const currentChapterData = allChapters.find((ch: any) => ch.id === chapter.id);
+        const currentProgress = currentChapterData?.progress ?? chapter.progress ?? 0;
+        // 如果是子主題，找父章節的子主題列表
+        const parentId = currentChapterData?.parentChapterId;
+        const siblings = parentId ? allChapters.filter((ch: any) => ch.parentChapterId === parentId) : [];
+        const completedSiblings = siblings.filter((ch: any) => (ch.progress ?? 0) >= 80).length;
+        const totalSiblings = siblings.length;
+        // 如果是主章節，找其子主題
+        const subTopicsOfCurrent = allChapters.filter((ch: any) => ch.parentChapterId === chapter.id);
+        const completedSubs = subTopicsOfCurrent.filter((ch: any) => (ch.progress ?? 0) >= 80).length;
+        const totalSubs = subTopicsOfCurrent.length;
+        // 決定顯示哪種進度
+        const showSiblingProgress = totalSiblings > 0;
+        const showSubProgress = !showSiblingProgress && totalSubs > 0;
+        const progressValue = currentProgress;
+        const progressLabel = showSiblingProgress
+          ? `同章節進度 ${completedSiblings}/${totalSiblings} 個主題完成`
+          : showSubProgress
+          ? `本章節 ${completedSubs}/${totalSubs} 個主題完成`
+          : `本節學習進度 ${progressValue}%`;
+        const progressColor = progressValue >= 80 ? 'bg-green-500' : progressValue >= 40 ? 'bg-blue-500' : 'bg-blue-400';
+        return (
+          <div className="px-4 py-2 border-b bg-gray-50 shrink-0">
+            <div className="max-w-4xl mx-auto">
+              <div className="flex items-center justify-between mb-1">
+                <span className="text-xs text-gray-500">{progressLabel}</span>
+                <span className="text-xs font-semibold text-blue-600">{progressValue}%</span>
+              </div>
+              <div className="w-full bg-gray-200 rounded-full h-1.5">
+                <div
+                  className={`h-1.5 rounded-full transition-all duration-500 ${progressColor}`}
+                  style={{ width: `${progressValue}%` }}
+                />
+              </div>
+            </div>
+          </div>
+        );
+      })()}
       {/* 對話主體 */}
       <div className="flex-1 overflow-y-auto">
         <div className="max-w-4xl mx-auto px-4 py-4 space-y-4">
