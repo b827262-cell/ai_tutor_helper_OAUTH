@@ -1176,10 +1176,12 @@ function ChapterLearning({
       setShowCompletionQuiz(true);
     },
     onError: () => {
+      // 題目不足時靜默處理，直接顯示「章節學習完成」畫面，不顯示錯誤訊息
       setCompletionQuizQuestions([]);
       setCompletionQuizResult(null);
       setShowCompletionQuiz(true);
     },
+    retry: false, // 不重試，避免重試時再次觸發錯誤
   });
   const submitCompletionQuizMutation = trpc.smartBookLearning.submitChallenge.useMutation({
     onSuccess: (data) => {

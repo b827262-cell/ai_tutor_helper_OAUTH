@@ -284,6 +284,18 @@ function ChapterEditor({
     },
   });
   const [generatingQAId, setGeneratingQAId] = useState<number | null>(null);
+  // AI 自動出題（選擇題）
+  const [generatingQuizId, setGeneratingQuizId] = useState<number | null>(null);
+  const autoGenerateQuiz = trpc.smartBookLearningAdmin.autoGenerateUnitQA.useMutation({
+    onSuccess: (data) => {
+      setGeneratingQuizId(null);
+      toast.success('AI 出題任務已啟動！正在背景生成選擇題，請稍後重新整理頁面查看結果。' + (data.message ? '' : ''));
+    },
+    onError: (err) => {
+      setGeneratingQuizId(null);
+      toast.error('AI 出題失敗：' + err.message);
+    },
+  });
   // 單個 Q&A 自訂題數
   const [showQACountPicker, setShowQACountPicker] = useState<number | null>(null); // chapterId
   const [singleQACount, setSingleQACount] = useState(5);
@@ -523,6 +535,24 @@ function ChapterEditor({
                               <Scissors className="w-3.5 h-3.5" />
                             </Button>
                           )}
+                          {/* AI 自動出選擇題（章節完成測驗用） */}
+                          {!hasSubs && (
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-7 w-7 text-emerald-500 hover:text-emerald-700"
+                              onClick={() => {
+                                setGeneratingQuizId(ch.id);
+                                autoGenerateQuiz.mutate({ bookId, chapterId: ch.id, replaceExisting: false });
+                              }}
+                              disabled={generatingQuizId === ch.id}
+                              title="AI 自動出選擇題（章節完成測驗用）"
+                            >
+                              {generatingQuizId === ch.id
+                                ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                : <BookOpenCheck className="w-3.5 h-3.5" />}
+                            </Button>
+                          )}
                           <Button
                             variant="ghost"
                             size="icon"
@@ -571,11 +601,26 @@ function ChapterEditor({
                           className="h-6 w-6 text-amber-500 hover:text-amber-700 shrink-0"
                           onClick={() => { setShowQACountPicker(st.id); setSingleQACount(5); }}
                           disabled={generatingQAId === st.id}
-                          title="生成 Q&A"
+                          title="生成知識點 Q&A"
                         >
                           {generatingQAId === st.id
                             ? <Loader2 className="w-3 h-3 animate-spin" />
                             : <MessageSquare className="w-3 h-3" />}
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="icon"
+                          className="h-6 w-6 text-green-500 hover:text-green-700 shrink-0"
+                          onClick={() => {
+                            setGeneratingQuizId(st.id);
+                            autoGenerateQuiz.mutate({ bookId, chapterId: st.id, replaceExisting: false });
+                          }}
+                          disabled={generatingQuizId === st.id}
+                          title="AI 自動出選擇題（章節完成測驗用）"
+                        >
+                          {generatingQuizId === st.id
+                            ? <Loader2 className="w-3 h-3 animate-spin" />
+                            : <BookOpenCheck className="w-3 h-3" />}
                         </Button>
                         <Button
                           variant="ghost"
