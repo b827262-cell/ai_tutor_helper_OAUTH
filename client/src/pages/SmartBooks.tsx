@@ -1319,15 +1319,31 @@ function ChapterLearning({
     if (isCurrentChapterReviewed) setIsReviewMode(true);
 
     if (historyData && historyData.length > 0) {
-      // 有歷史記錄：直接載入
-      setMessages(historyData.map((m: any) => ({
+      // 有歷史記錄：直接載入，已完成章節在最前加入提示
+      const msgs = historyData.map((m: any) => ({
         role: m.role as "user" | "assistant",
         content: m.content,
-      })));
+      }));
+      if (isCurrentChapterReviewed) {
+        setMessages([
+          { role: "assistant", content: "📚 **已切換為自由發問模式**\n\n你已完成本章節的學習，現在可以自由提問，AI 會直接回答你的問題。" },
+          ...msgs,
+        ]);
+      } else {
+        setMessages(msgs);
+      }
     } else {
       // 無歷史：AI 主動開場
       setLoading(true);
-      setMessages([{ role: "assistant", content: "", isStreaming: true }]);
+      // 已完成章節：先顯示系統提示，再讓 AI 開場
+      if (isCurrentChapterReviewed) {
+        setMessages([
+          { role: "assistant", content: "📚 **已切換為自由發問模式**\n\n你已完成本章節的學習，現在可以自由提問，AI 會直接回答你的問題。" },
+          { role: "assistant", content: "", isStreaming: true },
+        ]);
+      } else {
+        setMessages([{ role: "assistant", content: "", isStreaming: true }]);
+      }
       sendMessage.mutate({
         bookId: book.id,
         chapterId: chapter.id,
@@ -1424,8 +1440,10 @@ function ChapterLearning({
   // 切換章節時重置對話（加入章節驗證邏輯）
   const handleSelectChapter = (ch: any, skipVerify = false) => {
     if (ch.id === chapter.id) return;
-    // 若需要章節驗證且未跳過
-    if (!skipVerify) {
+    // 已完成學習的章節（在 reviewStatusData 中）直接跳過驗證
+    const isChapterAlreadyCompleted = reviewStatusData?.completedChapterIds?.includes(ch.id) ?? false;
+    // 若需要章節驗證且未跳過，且該章節尚未完成學習
+    if (!skipVerify && !isChapterAlreadyCompleted) {
       setPendingChapter(ch);
       // 先查詢是否需要驗證（直接呼叫 API）
       setShowChapterVerify(true);
@@ -1435,10 +1453,18 @@ function ChapterLearning({
     setMessages([]);
     setAnsweredQAs({});
     // 切換章節時，根據資料庫狀態自動恢復複習模式
-    const isChapterReviewed = reviewStatusData?.completedChapterIds?.includes(ch.id) ?? false;
+    const isChapterReviewed = isChapterAlreadyCompleted;
     setIsReviewMode(isChapterReviewed);
     setLoading(true);
-    setMessages([{ role: "assistant", content: "", isStreaming: true }]);
+    // 已完成章節：先顯示系統提示，再讓 AI 開場
+    if (isChapterReviewed) {
+      setMessages([
+        { role: "assistant", content: "📚 **已切換為自由發問模式**\n\n你已完成本章節的學習，現在可以自由提問，AI 會直接回答你的問題。" },
+        { role: "assistant", content: "", isStreaming: true },
+      ]);
+    } else {
+      setMessages([{ role: "assistant", content: "", isStreaming: true }]);
+    }
     sendMessage.mutate({
       bookId: book.id,
       chapterId: ch.id,
