@@ -1989,6 +1989,13 @@ export const smartBookStudentRouter = router({
       currentCorrectRoundCount = prevVerif?.correctRoundCount || 0;
     }
 
+    // 將 correctRoundCount 寫入新記錄，確保第 2 題答對時能正確累計
+    if (currentCorrectRoundCount > 0) {
+      await db2.update(smartBookVerifications)
+        .set({ correctRoundCount: currentCorrectRoundCount })
+        .where(eq(smartBookVerifications.id, (result as any).insertId));
+    }
+
     return {
       verificationId: (result as any).insertId,
       question,
