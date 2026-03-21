@@ -2926,8 +2926,8 @@ function ChapterLearning({
             </div>
           </div>
         )}
-        {/* 圖片預覽區 - 只在自由發問模式顯示 */}
-        {isReviewMode && (pendingImagePreview || isUploadingImage) && (
+        {/* 圖片預覽區 - 只在進度 100% 後顯示 */}
+        {isReviewMode && (allChapters.find((ch: any) => ch.id === chapter.id)?.progress ?? chapter.progress ?? 0) >= 100 && (pendingImagePreview || isUploadingImage) && (
           <div className="max-w-4xl mx-auto mb-2 flex items-center gap-2">
             <div className="relative inline-block">
               {pendingImagePreview && (
@@ -2949,8 +2949,8 @@ function ChapterLearning({
           </div>
         )}
         <div className="max-w-4xl mx-auto flex gap-2 items-end">
-          {/* 上傳圖片按鈕 - 只在自由發問模式顯示 */}
-          {isReviewMode && (
+          {/* 上傳圖片按鈕 - 只在進度 100% 後顯示 */}
+          {isReviewMode && (allChapters.find((ch: any) => ch.id === chapter.id)?.progress ?? chapter.progress ?? 0) >= 100 && (
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
@@ -2961,8 +2961,8 @@ function ChapterLearning({
               <ImageIcon className="w-4 h-4" />
             </button>
           )}
-          {/* 拍照按鈕 - 只在自由發問模式顯示 */}
-          {isReviewMode && (
+          {/* 拍照按鈕 - 只在進度 100% 後顯示 */}
+          {isReviewMode && (allChapters.find((ch: any) => ch.id === chapter.id)?.progress ?? chapter.progress ?? 0) >= 100 && (
             <button
               type="button"
               onClick={() => cameraInputRef.current?.click()}
@@ -2989,8 +2989,9 @@ function ChapterLearning({
               }
             }}
             onPaste={e => {
-              // Ctrl+V 貼上截圖偵測 - 只在自由發問模式下啟用
-              if (!isReviewMode) return;
+              // Ctrl+V 貼上截圖偵測 - 只在進度 100% 後啟用
+              const chapterProg = (allChapters.find((ch: any) => ch.id === chapter.id)?.progress ?? chapter.progress ?? 0);
+              if (!isReviewMode || chapterProg < 100) return;
               const items = e.clipboardData?.items;
               if (!items) return;
               for (let i = 0; i < items.length; i++) {
