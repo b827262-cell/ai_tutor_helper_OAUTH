@@ -13,7 +13,7 @@ import {
   ChevronUp, ChevronDown, Eye, EyeOff, Settings, GripVertical,
   CheckCircle, Circle, AlertCircle, Coins,
 } from "lucide-react";
-import { useLocation } from "wouter";
+import { useLocation, useParams } from "wouter";
 
 type QAType = "case_study" | "question" | "notice";
 
@@ -53,9 +53,11 @@ const DEFAULT_OPTIONS: Option[] = [
 
 export default function AdminSmartBookUnitQA() {
   const [location] = useLocation();
-  const params = new URLSearchParams(location.split("?")[1] || "");
-  const bookId = parseInt(params.get("bookId") || "0");
-  const bookTitle = decodeURIComponent(params.get("title") || "");
+  const routeParams = useParams<{ bookId?: string }>();
+  const queryParams = new URLSearchParams(location.split("?")[1] || "");
+  // 支援路徑參數 /admin/smart-book-unit-qa/:bookId 和 query string ?bookId=xxx
+  const bookId = parseInt(routeParams.bookId || queryParams.get("bookId") || "0");
+  const bookTitle = decodeURIComponent(queryParams.get("title") || "");
 
   const [selectedChapterId, setSelectedChapterId] = useState<number | undefined>(undefined);
   const [showEditor, setShowEditor] = useState(false);
