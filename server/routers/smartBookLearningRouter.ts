@@ -596,7 +596,7 @@ export const smartBookLearningAdminRouter = router({
     }),
 
   // --- 單元QA管理 ---
-  listUnitQA: adminProcedure
+    listUnitQA: adminProcedure
     .input(z.object({
       bookId: z.number(),
       chapterId: z.number().optional(),
@@ -604,15 +604,20 @@ export const smartBookLearningAdminRouter = router({
     .query(async ({ input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
-
       const conditions = [eq(smartBookUnitQA.bookId, input.bookId)];
       if (input.chapterId !== undefined) conditions.push(eq(smartBookUnitQA.chapterId, input.chapterId));
-
-      return db
+      const rows = await db
         .select()
         .from(smartBookUnitQA)
         .where(and(...conditions))
         .orderBy(asc(smartBookUnitQA.sortOrder), asc(smartBookUnitQA.id));
+      // 解析 options JSON 字串（MySQL JSON 欄位有時回傳字串而非物件）
+      return rows.map(row => ({
+        ...row,
+        options: row.options
+          ? (typeof row.options === 'string' ? JSON.parse(row.options) : row.options)
+          : null,
+      }));
     }),
 
   createUnitQA: adminProcedure
@@ -736,25 +741,24 @@ export const smartBookLearningAdminRouter = router({
   autoGenerateUnitQA: adminProcedure
     .input(z.object({
       bookId: z.number(),
-      chapterId: z.number().optional(), // 不指定則對所有章節生成
-      replaceExisting: z.boolean().default(false), // 是否清除現有備課內容
+      chapterId: z.number().optional(),
+      replaceExisting: z.boolean().default(false),
     }))
     .mutation(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
 
-      // 取得書本資訊
+      // 取得書本資訊（快速驗證）
       const [book] = await db.select().from(smartBooks).where(eq(smartBooks.id, input.bookId));
       if (!book) throw new TRPCError({ code: "NOT_FOUND", message: "書本不存在" });
       if (!book.extractedText || !book.pageIndex) {
         throw new TRPCError({ code: "BAD_REQUEST", message: "書本尚未完成文字解析，請先處理書本" });
       }
 
-      // 取得章節列表
-      const chaptersQuery = db.select().from(smartBookChapters)
+      // 取得章節列表（快速驗證）
+      const allChapters = await db.select().from(smartBookChapters)
         .where(eq(smartBookChapters.bookId, input.bookId))
         .orderBy(asc(smartBookChapters.sortOrder));
-      const allChapters = await chaptersQuery;
       const targetChapters = input.chapterId
         ? allChapters.filter(c => c.id === input.chapterId)
         : allChapters;
@@ -763,29 +767,30 @@ export const smartBookLearningAdminRouter = router({
         throw new TRPCError({ code: "NOT_FOUND", message: "找不到章節，請先建立章節" });
       }
 
-      const pageIndex = book.pageIndex as Record<string, string>;
-      let totalGenerated = 0;
+      // 產生唯一 jobId
+      const jobId = `autogen-${input.bookId}-${Date.now()}`;
 
-      for (const chapter of targetChapters) {
-        // 清除現有備課內容（若指定）
-        if (input.replaceExisting) {
-          await db.delete(smartBookUnitQA)
-            .where(and(eq(smartBookUnitQA.bookId, input.bookId), eq(smartBookUnitQA.chapterId, chapter.id)));
-        }
+      // 背景執行 AI 生成（不等待，立即回傳）
+      setImmediate(async () => {
+        try {
+          const pageIndex = book.pageIndex as Record<string, string>;
+          let totalGenerated = 0;
 
-        // 擷取該章節的頁面文字
-        const chapterPages: string[] = [];
-        for (let p = chapter.startPage; p <= Math.min(chapter.endPage, chapter.startPage + 15); p++) {
-          const pageText = pageIndex[String(p)];
-          if (pageText) chapterPages.push(`[第${p}頁]\n${pageText}`);
-        }
+          for (const chapter of targetChapters) {
+            if (input.replaceExisting) {
+              await db.delete(smartBookUnitQA)
+                .where(and(eq(smartBookUnitQA.bookId, input.bookId), eq(smartBookUnitQA.chapterId, chapter.id)));
+            }
 
-        if (chapterPages.length === 0) continue;
+            const chapterPages: string[] = [];
+            for (let p = chapter.startPage; p <= Math.min(chapter.endPage, chapter.startPage + 15); p++) {
+              const pageText = pageIndex[String(p)];
+              if (pageText) chapterPages.push(`[第${p}頁]\n${pageText}`);
+            }
+            if (chapterPages.length === 0) continue;
 
-        const chapterContent = chapterPages.join('\n\n').slice(0, 6000);
-
-        // 呼叫 AI 生成備課腳本
-        const prompt = `你是一位專業的法律教師，正在為學生設計互動學習腳本。
+            const chapterContent = chapterPages.join('\n\n').slice(0, 6000);
+            const prompt = `你是一位專業的法律教師，正在為學生設計互動學習腳本。
 
 書本：《${book.title}》
 章節：${chapter.title}（第${chapter.startPage}~${chapter.endPage}頁）
@@ -825,58 +830,74 @@ ${chapterContent}
   {"type":"notice","displayText":"本章節學習完畢！你可以針對以上內容提問，或繼續下一章節。"}
 ]`;
 
-        let generated: any[] = [];
-        try {
-          const response = await invokeLLM({
-            messages: [
-              { role: "system", content: "你是專業教師，請嚴格按照指定 JSON 格式回傳，不要有任何額外說明。" },
-              { role: "user", content: prompt },
-            ],
-            response_format: { type: "json_object" } as any,
-          });
+            let generated: any[] = [];
+            try {
+              const response = await invokeLLM({
+                messages: [
+                  { role: "system", content: "你是專業教師，請嚴格按照指定 JSON 格式回傳，不要有任何額外說明。" },
+                  { role: "user", content: prompt },
+                ],
+                response_format: { type: "json_object" } as any,
+              });
+              const content = response.choices?.[0]?.message?.content || "[]";
+              let parsed: any;
+              try { parsed = JSON.parse(content); } catch {
+                const match = content.match(/\[\s*\{[\s\S]*\}\s*\]/);
+                parsed = match ? JSON.parse(match[0]) : [];
+              }
+              generated = Array.isArray(parsed) ? parsed : (parsed.items || parsed.data || []);
+            } catch (e) {
+              console.error(`[AutoGen] AI 備課生成失敗 (chapter ${chapter.id}):`, e);
+              continue;
+            }
 
-          const content = response.choices?.[0]?.message?.content || "[]";
-          // 嘗試解析 JSON
-          let parsed: any;
-          try {
-            parsed = JSON.parse(content);
-          } catch {
-            // 如果直接解析失敗，嘗試提取 JSON 陣列
-            const match = content.match(/\[\s*\{[\s\S]*\}\s*\]/);
-            parsed = match ? JSON.parse(match[0]) : [];
+            for (let i = 0; i < generated.length; i++) {
+              const item = generated[i];
+              if (!item.type || !item.displayText) continue;
+              const qaType = item.type === 'case_study' ? 'case_study'
+                : item.type === 'question' ? 'question' : 'notice';
+              await db.insert(smartBookUnitQA).values({
+                bookId: input.bookId,
+                chapterId: chapter.id,
+                qaType,
+                pageRef: item.pageRef || null,
+                caseLabel: item.caseLabel ? String(item.caseLabel).slice(0, 100) : null,
+                displayText: item.displayText,
+                questionText: item.questionText || null,
+                options: item.options ? JSON.stringify(item.options) : null,
+                correctAnswer: item.correctAnswer || null,
+                explanation: item.explanation || null,
+                sortOrder: i,
+                createdBy: ctx.user.id,
+              });
+              totalGenerated++;
+            }
           }
-          generated = Array.isArray(parsed) ? parsed : (parsed.items || parsed.data || []);
+          console.log(`[AutoGen] 完成 jobId=${jobId}, 共生成 ${totalGenerated} 個項目`);
         } catch (e) {
-          console.error(`AI 備課生成失敗 (chapter ${chapter.id}):`, e);
-          continue;
+          console.error(`[AutoGen] 背景任務失敗 jobId=${jobId}:`, e);
         }
+      });
 
-        // 儲存生成的備課項目
-        for (let i = 0; i < generated.length; i++) {
-          const item = generated[i];
-          if (!item.type || !item.displayText) continue;
+      // 立即回傳，不等待 AI 完成
+      return { 
+        success: true, 
+        jobId,
+        chaptersCount: targetChapters.length,
+        message: `AI 備課任務已啟動，正在為 ${targetChapters.length} 個章節生成學習腳本，請稍後重新整理頁面查看結果。` 
+      };
+    }),
 
-          const qaType = item.type === 'case_study' ? 'case_study'
-            : item.type === 'question' ? 'question' : 'notice';
-
-          await db.insert(smartBookUnitQA).values({
-            bookId: input.bookId,
-            chapterId: chapter.id,
-            qaType,
-            pageRef: item.pageRef || null,
-            caseLabel: item.caseLabel || null,
-            displayText: item.displayText,
-            questionText: item.questionText || null,
-            options: item.options ? JSON.stringify(item.options) : null,
-            correctAnswer: item.correctAnswer || null,
-            explanation: item.explanation || null,
-            sortOrder: i,
-            createdBy: ctx.user.id,
-          });
-          totalGenerated++;
-        }
-      }
-
-      return { success: true, totalGenerated, chaptersProcessed: targetChapters.length };
+  // 查詢 AI 備課進度（透過計算已生成的項目數）
+  getAutoGenProgress: adminProcedure
+    .input(z.object({ bookId: z.number(), chapterId: z.number().optional() }))
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) return { count: 0 };
+      const conditions = [eq(smartBookUnitQA.bookId, input.bookId)];
+      if (input.chapterId) conditions.push(eq(smartBookUnitQA.chapterId, input.chapterId));
+      const [result] = await db.select({ count: sql<number>`count(*)` })
+        .from(smartBookUnitQA).where(and(...conditions));
+      return { count: Number(result?.count || 0) };
     }),
 });

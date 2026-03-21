@@ -138,11 +138,23 @@ export default function AdminSmartBookUnitQA() {
   // AI 自動備課
   const [showAutoGenDialog, setShowAutoGenDialog] = useState(false);
   const [autoGenReplaceExisting, setAutoGenReplaceExisting] = useState(false);
+  const [autoGenPolling, setAutoGenPolling] = useState(false);
   const autoGenMutation = trpc.smartBookLearningAdmin.autoGenerateUnitQA.useMutation({
     onSuccess: (data: any) => {
-      toast.success(`AI 備課完成！共生成 ${data.totalGenerated} 個學習項目（${data.chaptersProcessed} 個章節）`);
+      toast.success(data.message || `AI 備課任務已啟動！正在為 ${data.chaptersCount} 個章節生成學習腳本，請稍後刷新頁面查看結果。`);
       setShowAutoGenDialog(false);
-      refetch();
+      // 啟動輪詢：每 5 秒自動刷新一次，最多 12 次（1 分鐘）
+      setAutoGenPolling(true);
+      let pollCount = 0;
+      const pollInterval = setInterval(() => {
+        pollCount++;
+        refetch();
+        if (pollCount >= 12) {
+          clearInterval(pollInterval);
+          setAutoGenPolling(false);
+          toast.success('AI 備課完成！請查看生成的學習項目。');
+        }
+      }, 5000);
     },
     onError: (e: any) => toast.error("AI 備課失敗：" + e.message),
   });
