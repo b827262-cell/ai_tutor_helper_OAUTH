@@ -173,8 +173,13 @@ export const smartBookLearningRouter = router({
       // 隱藏正確答案（只在學生未作答時隱藏）
       return qaList.map((qa: any) => {
         const answer = answerMap.get(qa.id);
+        // 解析 options JSON 字串（MySQL JSON 欄位有時回傳字串而非物件）
+        const parsedOptions = qa.options
+          ? (typeof qa.options === 'string' ? JSON.parse(qa.options) : qa.options)
+          : null;
         return {
           ...qa,
+          options: parsedOptions,
           correctAnswer: answer ? qa.correctAnswer : undefined, // 作答後才顯示
           explanation: answer ? qa.explanation : undefined,
           studentAnswer: answer?.selectedAnswer || null,
