@@ -805,6 +805,7 @@ function BookSettingsDialog({
   const [purchaseUrl, setPurchaseUrl] = useState(book?.purchaseUrl || "");
   const [verificationValidDays, setVerificationValidDays] = useState(book?.verificationValidDays || 30);
   const [pageOffset, setPageOffset] = useState(book?.pageOffset || 0);
+  const [hasPageNumbers, setHasPageNumbers] = useState(book?.hasPageNumbers !== 0);
   const [coverFile, setCoverFile] = useState<File | null>(null);
   const [coverPreview, setCoverPreview] = useState<string | null>(book?.coverImageUrl || null);
   const [uploadingCover, setUploadingCover] = useState(false);
@@ -817,6 +818,7 @@ function BookSettingsDialog({
       setPurchaseUrl(book.purchaseUrl || "");
       setVerificationValidDays(book.verificationValidDays || 30);
       setPageOffset(book.pageOffset || 0);
+      setHasPageNumbers(book.hasPageNumbers !== 0);
       setCoverPreview(book.coverImageUrl || null);
       setCoverFile(null);
     }
@@ -849,6 +851,7 @@ function BookSettingsDialog({
         purchaseUrl,
         verificationValidDays,
         pageOffset,
+        hasPageNumbers,
         coverBase64,
         coverFileName,
       });
@@ -926,6 +929,15 @@ function BookSettingsDialog({
                 />
               </div>
             </div>
+          </div>
+
+          {/* 是否有頁碼 */}
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="font-medium text-sm">書本有印刷頁碼</p>
+              <p className="text-xs text-gray-500">關閉則 AI 改用「請翻到『章節名稱』」引導學生翻書</p>
+            </div>
+            <Switch checked={hasPageNumbers} onCheckedChange={setHasPageNumbers} />
           </div>
 
           {/* 頁碼偏移 */}
@@ -1550,6 +1562,13 @@ export default function AdminSmartBooks() {
       toast.success("書本已刪除");
     },
   });
+  const reprocessBook = trpc.smartBookAdmin.reprocess.useMutation({
+    onSuccess: () => {
+      toast.success("已重新處理，請稍後重新整理");
+      setTimeout(() => refetch(), 5000);
+    },
+    onError: (err) => toast.error("重新處理失敗：" + err.message),
+  });
 
   const [showUpload, setShowUpload] = useState(false);
   const [editingBookId, setEditingBookId] = useState<number | null>(null);
@@ -1637,7 +1656,11 @@ export default function AdminSmartBooks() {
                 <h3 className="font-semibold text-sm line-clamp-2 mb-1">{book.title}</h3>
                 {book.author && <p className="text-xs text-gray-500 mb-2">{book.author}</p>}
                 <div className="flex items-center gap-3 text-xs text-gray-400 mb-3">
-                  <span>{book.totalPages || "?"} 頁</span>
+                  {book.processingStatus === 'failed' ? (
+                    <span className="text-red-500 font-medium">✗ 處理失敗</span>
+                  ) : (
+                    <span>{book.totalPages || "?"} 頁</span>
+                  )}
                   {book.requireVerification && (
                     <span className="flex items-center gap-1 text-orange-500">
                       <Lock className="w-3 h-3" />
@@ -1657,6 +1680,18 @@ export default function AdminSmartBooks() {
 
                 {/* 操作按鈕 */}
                 <div className="flex gap-2">
+                  {book.processingStatus === 'failed' && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="flex-1 text-xs text-amber-600 border-amber-200 hover:bg-amber-50"
+                      onClick={() => reprocessBook.mutate({ id: book.id })}
+                      disabled={reprocessBook.isPending}
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 mr-1 ${reprocessBook.isPending ? 'animate-spin' : ''}`} />
+                      重新處理
+                    </Button>
+                  )}
                   <Button
                     variant="outline"
                     size="sm"

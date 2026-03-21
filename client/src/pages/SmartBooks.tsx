@@ -283,6 +283,8 @@ function PurchaseVerification({
   const [countdown, setCountdown] = useState(0);
   const [changeCount, setChangeCount] = useState<number>(0);
   const MAX_CHANGE_COUNT = 2;
+  const [correctRoundCount, setCorrectRoundCount] = useState<number>(0);
+  const REQUIRED_CORRECT = 2;
 
   // 暫停倒數計時
   useEffect(() => {
@@ -308,6 +310,8 @@ function PurchaseVerification({
       setQuizData({ question: data.question, page: data.page, options: data.options || [], optionLabels: data.optionLabels || ["A","B","C","D"], purchaseUrl: data.purchaseUrl });
       // 換題後重置換題次數（新題目）
       if (data.changeCount !== undefined) setChangeCount(data.changeCount);
+      // 保留已答對次數
+      if (data.correctRoundCount !== undefined) setCorrectRoundCount(data.correctRoundCount);
       setStep("quiz");
     },
     onError: (err) => {
@@ -319,8 +323,20 @@ function PurchaseVerification({
   const submitAnswer = trpc.smartBookStudent.submitVerification.useMutation({
     onSuccess: (data: any) => {
       if (data.passed) {
+        setCorrectRoundCount(REQUIRED_CORRECT);
         setStep("success");
         setTimeout(onVerified, 1500);
+      } else if (data.needsNextQuestion) {
+        // 答對了但還不夠次數，自動出下一題
+        const newCount = data.correctRoundCount || 0;
+        setCorrectRoundCount(newCount);
+        setError("");
+        setSelectedOption(null);
+        setAttemptsLeft(3);
+        setChangeCount(0);
+        // 自動取得下一題（用新的 verificationId，不傳舊的）
+        toast.success(`答對！（${newCount}/${REQUIRED_CORRECT}）請繼續作答第 ${newCount + 1} 題`);
+        getQuiz.mutate({ bookId: data.bookId });
       } else if (data.locked) {
         setLockedPurchaseUrl(data.purchaseUrl || null);
         setStep("locked");
@@ -416,6 +432,25 @@ function PurchaseVerification({
 
           {step === "quiz" && quizData && (
             <div className="space-y-4">
+              {/* 驗證進度指示器 */}
+              <div className="flex items-center justify-between">
+                <span className="text-xs text-gray-500 font-medium">驗證進度</span>
+                <div className="flex items-center gap-2">
+                  {Array.from({ length: REQUIRED_CORRECT }).map((_, i) => (
+                    <div key={i} className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold border-2 transition-all ${
+                      i < correctRoundCount
+                        ? 'bg-green-500 border-green-500 text-white'
+                        : i === correctRoundCount
+                        ? 'bg-blue-50 border-blue-400 text-blue-600'
+                        : 'bg-gray-50 border-gray-200 text-gray-400'
+                    }`}>
+                      {i < correctRoundCount ? '✓' : i + 1}
+                    </div>
+                  ))}
+                  <span className="text-sm font-semibold text-gray-700 ml-1">{correctRoundCount}/{REQUIRED_CORRECT}</span>
+                </div>
+              </div>
+
               <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
                 <p className="text-xs text-blue-600 font-medium mb-2">
                   📖 請翻開您的書本第 {quizData.bookPage ?? quizData.page} 頁回答以下問題：
@@ -775,6 +810,7 @@ function ChapterLearning({
     role: "user" | "assistant";
     content: string;
     isStreaming?: boolean;
+    quickReplies?: Array<{ label: string; value: string; type: string }>;
   }>>([]);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
@@ -923,11 +959,17 @@ function ChapterLearning({
         const newMsgs = [...prev];
         const lastIdx = newMsgs.findLastIndex(m => m.isStreaming);
         if (lastIdx >= 0) newMsgs.splice(lastIdx, 1);
-        newMsgs.push({ role: "assistant", content: data.content });
-        return newMsgs;
+        // 清除前一條 AI 訊息的 quickReplies（只有最新一條顯示按鈕）
+        const clearedMsgs = newMsgs.map(m => ({ ...m, quickReplies: undefined }));
+        clearedMsgs.push({
+          role: "assistant",
+          content: data.content,
+          quickReplies: (data as any).quickReplies || [],
+        });
+        return clearedMsgs;
       });
       setLoading(false);
-      // AI 回覆完成後自動聚焦輸入框
+      // AI 回覆完成後自動聆焦輸入框
       setTimeout(() => inputRef.current?.focus(), 100);
     },
     onError: (err) => {
@@ -1555,25 +1597,51 @@ function ChapterLearning({
                   <BookOpen className="w-4 h-4 text-white" />
                 </div>
               )}
-              <div
-                className={`max-w-[82%] rounded-2xl px-4 py-3 ${
-                  msg.role === "user"
-                    ? "bg-blue-600 text-white rounded-br-sm"
-                    : "bg-white border shadow-sm rounded-bl-sm text-gray-800"
-                }`}
-                style={{ fontSize: `${fontSize}px` }}
-              >
-                {msg.isStreaming ? (
-                  <div className="flex items-center gap-2 text-gray-400">
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    <span style={{ fontSize: `${fontSize}px` }}>AI 家教思考中...</span>
+              <div className="flex flex-col gap-2 max-w-[82%]">
+                <div
+                  className={`rounded-2xl px-4 py-3 ${
+                    msg.role === "user"
+                      ? "bg-blue-600 text-white rounded-br-sm"
+                      : "bg-white border shadow-sm rounded-bl-sm text-gray-800"
+                  }`}
+                  style={{ fontSize: `${fontSize}px` }}
+                >
+                  {msg.isStreaming ? (
+                    <div className="flex items-center gap-2 text-gray-400">
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span style={{ fontSize: `${fontSize}px` }}>AI 家教思考中...</span>
+                    </div>
+                  ) : msg.role === "assistant" ? (
+                    <div className="prose prose-sm max-w-none leading-relaxed [&_p]:mb-3 [&_ul]:mb-3 [&_ol]:mb-3 [&_li]:mb-1 [&_h1]:text-base [&_h2]:text-sm [&_h3]:text-sm [&_strong]:font-semibold" style={{ fontSize: `${fontSize}px` }}>
+                      <Streamdown>{msg.content}</Streamdown>
+                    </div>
+                  ) : (
+                    <span style={{ fontSize: `${fontSize}px` }}>{msg.content}</span>
+                  )}
+                </div>
+                {/* 快捷回應按鈕：只顯示在最新一條 AI 訊息下方 */}
+                {msg.role === "assistant" && !msg.isStreaming && msg.quickReplies && msg.quickReplies.length > 0 && !loading && (
+                  <div className="flex flex-wrap gap-2 pl-1">
+                    {msg.quickReplies.map((r, rIdx) => (
+                      <button
+                        key={rIdx}
+                        onClick={() => handleSend(r.value)}
+                        className={`text-xs rounded-full px-3 py-1.5 border font-medium transition-all whitespace-nowrap ${
+                          r.type === 'found'
+                            ? 'bg-green-50 border-green-300 text-green-700 hover:bg-green-100'
+                            : r.type === 'not_found'
+                            ? 'bg-red-50 border-red-300 text-red-700 hover:bg-red-100'
+                            : r.type === 'confused'
+                            ? 'bg-orange-50 border-orange-300 text-orange-700 hover:bg-orange-100'
+                            : r.type === 'example'
+                            ? 'bg-purple-50 border-purple-300 text-purple-700 hover:bg-purple-100'
+                            : 'bg-blue-50 border-blue-200 text-blue-700 hover:bg-blue-100'
+                        }`}
+                      >
+                        {r.label}
+                      </button>
+                    ))}
                   </div>
-                ) : msg.role === "assistant" ? (
-                  <div className="prose prose-sm max-w-none leading-relaxed [&_p]:mb-3 [&_ul]:mb-3 [&_ol]:mb-3 [&_li]:mb-1 [&_h1]:text-base [&_h2]:text-sm [&_h3]:text-sm [&_strong]:font-semibold" style={{ fontSize: `${fontSize}px` }}>
-                    <Streamdown>{msg.content}</Streamdown>
-                  </div>
-                ) : (
-                  <span style={{ fontSize: `${fontSize}px` }}>{msg.content}</span>
                 )}
               </div>
             </div>
@@ -1626,22 +1694,7 @@ function ChapterLearning({
         </div>
       </div>
 
-      {/* 快速回覆按鈕 */}
-      {!loading && messages.length > 0 && (
-        <div className="bg-white border-b px-4 py-2 shrink-0">
-          <div className="max-w-4xl mx-auto flex gap-2 overflow-x-auto">
-            {quickReplies.map(r => (
-              <button
-                key={r.label}
-                className="shrink-0 text-xs bg-blue-50 border border-blue-200 rounded-full px-3 py-1.5 text-blue-700 hover:bg-blue-100 transition-colors whitespace-nowrap"
-                onClick={() => handleSend(r.msg)}
-              >
-                {r.label}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
+
       </div>
     </div>
   );

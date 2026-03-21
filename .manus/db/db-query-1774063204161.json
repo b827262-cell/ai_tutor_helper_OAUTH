@@ -1,0 +1,30 @@
+{
+  "query": "SELECT id, title, processing_status, processing_step, total_pages, LEFT(extracted_text, 100) as text_preview FROM smart_books ORDER BY created_at DESC LIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, title, processing_status, processing_step, total_pages, LEFT(extracted_text, 100) as text_preview FROM smart_books ORDER BY created_at DESC LIMIT 5;",
+  "rows": [
+    {
+      "id": "120001",
+      "title": "一本书读懂财报",
+      "processing_status": "failed",
+      "processing_step": "處理失敗：無法取得 PDF 頁數",
+      "total_pages": "0",
+      "text_preview": "NULL"
+    },
+    {
+      "id": "90005",
+      "title": "民法典·合同通则判解研究与适用",
+      "processing_status": "ready",
+      "processing_step": "處理完成：540 頁，8 個章節",
+      "total_pages": "540",
+      "text_preview": "何志简介"
+    }
+  ],
+  "messages": [
+    "何志，河南淅川人，首届全国审判业务专家，河南省十大中青年法学家，河南省南",
+    "阳高新技术产业开发区人民法院分党组书记、院长。从事民商事审判工作30余年，",
+    "致力于民商事审判理论和实务的研究与传播"
+  ],
+  "stdout": "id\ttitle\tprocessing_status\tprocessing_step\ttotal_pages\ttext_preview\n120001\t一本书读懂财报\tfailed\t處理失敗：無法取得 PDF 頁數\t0\tNULL\n90005\t民法典·合同通则判解研究与适用\tready\t處理完成：540 頁，8 個章節\t540\t何志简介\n\n何志，河南淅川人，首届全国审判业务专家，河南省十大中青年法学家，河南省南\n阳高新技术产业开发区人民法院分党组书记、院长。从事民商事审判工作30余年，\n致力于民商事审判理论和实务的研究与传播\n",
+  "stderr": "",
+  "execution_time_ms": 1630
+}

@@ -64,10 +64,23 @@ async function extractPdfTextWithPages(pdfPath: string, totalPages: number, page
   return { fullText, pageIndex };
 }
 
-/** 取得 PDF 頁數 */
+/** 取得 PDF 頁數（優先用 PyMuPDF，避免中文路徑問題） */
 async function getPdfPageCount(pdfPath: string): Promise<number> {
+  // 優先用 PyMuPDF（支援中文路徑）
   try {
-    const { stdout } = await execAsync(`pdfinfo "${pdfPath}" | grep "Pages:" | awk '{print $2}'`);
+    const script = `import fitz, sys; doc = fitz.open(sys.argv[1]); print(doc.page_count)`;
+    const tmpScript = path.join(os.tmpdir(), `pagecount_${Date.now()}.py`);
+    fs.writeFileSync(tmpScript, script);
+    const { stdout } = await execAsync(`python3 "${tmpScript}" "${pdfPath}"`, { timeout: 30000 });
+    fs.unlinkSync(tmpScript);
+    const count = parseInt(stdout.trim());
+    if (count > 0) return count;
+  } catch (e) {
+    console.warn('[getPdfPageCount] PyMuPDF failed, trying pdfinfo:', e);
+  }
+  // Fallback: pdfinfo
+  try {
+    const { stdout } = await execAsync(`pdfinfo "${pdfPath}" | grep "Pages:" | awk '{print $2}'`, { timeout: 15000 });
     return parseInt(stdout.trim()) || 0;
   } catch {
     return 0;
@@ -322,6 +335,46 @@ function shuffleString(str: string): string {
     [arr[i], arr[j]] = [arr[j], arr[i]];
   }
   return arr.join("");
+}
+
+/**
+ * 根據 AI 回應內容，自動生成快捷回應按鈕陣列
+ * 學生不需要打字，直接點擊按鈕即可回應
+ */
+function generateQuickReplies(aiContent: string): Array<{ label: string; value: string; type: string }> {
+  const replies: Array<{ label: string; value: string; type: string }> = [];
+
+  // 偵測是否包含翻書指令（請翻到第 X 頁 / 請翻到『...』這一節）
+  const hasFlipInstruction = /請翻到第[一二三四五六七八九十百千萬d]+頁|請翻到『|請翻到《|請翻開|請看第[一二三四五六七八九十百千萬d]+頁/.test(aiContent);
+
+  // 偵測是否包含問題（問號結尾或「清楚嗎」、「明白嗎」等）
+  const hasQuestion = /？|清楚嗎|明白嗎|對嗎|了解嗎|有問題嗎|有沒有問題|要我再說明|有哪裡不懂/.test(aiContent);
+
+  // 偵測是否包含小測驗或請回答
+  const hasQuiz = /請問|你認為|你覺得|請回答|請試著|請想想/.test(aiContent);
+
+  if (hasFlipInstruction) {
+    // 翻書指令：顯示找到了/沒找到按鈕
+    replies.push({ label: '✅ 找到了！', value: '我找到了！', type: 'found' });
+    replies.push({ label: '❌ 沒找到', value: '我沒找到，可以再提示一下嗎？', type: 'not_found' });
+  } else if (hasQuiz) {
+    // 小測驗：顯示回答選項
+    replies.push({ label: '我知道答案', value: '我知道答案！', type: 'answer' });
+    replies.push({ label: '提示一下', value: '請給我一點提示', type: 'hint' });
+    replies.push({ label: '直接告訴我', value: '請直接告訴我答案', type: 'reveal' });
+  } else if (hasQuestion) {
+    // 一般問題：顯示清楚了/不懂/舉例按鈕
+    replies.push({ label: '✅ 清楚了，繼續', value: '清楚了，請繼續', type: 'continue' });
+    replies.push({ label: '❓ 有點不懂', value: '我有點不懂，可以再解釋一次嗎？', type: 'confused' });
+    replies.push({ label: '📚 舉個例子', value: '請舉一個具體例子', type: 'example' });
+  } else {
+    // 一般說明：顯示繼續/不懂/舉例按鈕
+    replies.push({ label: '✅ 懂了，繼續', value: '懂了，請繼續', type: 'continue' });
+    replies.push({ label: '❓ 不太懂', value: '我不太懂，可以再說明一次嗎？', type: 'confused' });
+    replies.push({ label: '📚 舉個例子', value: '請舉一個具體例子說明', type: 'example' });
+  }
+
+  return replies;
 }
 
 /**
@@ -652,6 +705,7 @@ export const smartBookAdminRouter = router({
     purchaseUrl: z.string().optional(),
     verificationValidDays: z.number().optional(),
     pageOffset: z.number().optional(),
+    hasPageNumbers: z.boolean().optional(),
     coverBase64: z.string().optional(),
     coverFileName: z.string().optional(),
   })).mutation(async ({ input }) => {
@@ -669,6 +723,7 @@ export const smartBookAdminRouter = router({
     if (updates.purchaseUrl !== undefined) updateData.purchaseUrl = updates.purchaseUrl;
     if (updates.verificationValidDays !== undefined) updateData.verificationValidDays = updates.verificationValidDays;
     if (updates.pageOffset !== undefined) updateData.pageOffset = updates.pageOffset;
+    if (updates.hasPageNumbers !== undefined) updateData.hasPageNumbers = updates.hasPageNumbers ? 1 : 0;
 
     // 如果有新封面圖片，上傳到 S3
     if (coverBase64 && coverFileName) {
@@ -798,7 +853,7 @@ export const smartBookAdminRouter = router({
     return { success: true };
   }),
 
-  /** 重新處理書本（重新偵測章節） */
+  /** 重新處理書本（重新偵測章節，如果失敗則從 S3 重新下載 PDF） */
   reprocess: adminProcedure.input(z.object({ id: z.number() })).mutation(async ({ input }) => {
     const db2 = await getDb();
     if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
@@ -810,23 +865,53 @@ export const smartBookAdminRouter = router({
     await db2.delete(smartBookChapters).where(eq(smartBookChapters.bookId, input.id));
     await db2.update(smartBooks).set({
       processingStatus: "processing",
-      processingStep: "重新偵測章節中...",
+      processingStep: "重新處理中...",
     }).where(eq(smartBooks.id, input.id));
 
-    // 异步重新偵測章節（用已儲存的資料，不需重新下載 PDF）
+    // 异步重新處理
     setImmediate(async () => {
       try {
         const [freshBook] = await db2.select().from(smartBooks).where(eq(smartBooks.id, input.id));
         if (!freshBook) return;
 
-        const extractedText = freshBook.extractedText || "";
-        const pageIndex = (freshBook.pageIndex as any) || [];
-        const totalPages = freshBook.totalPages || 0;
-        const pdfToc = (freshBook.pdfToc as any) || [];
+        let extractedText = freshBook.extractedText || "";
+        let pageIndex = (freshBook.pageIndex as any) || [];
+        let totalPages = freshBook.totalPages || 0;
+        let pdfToc = (freshBook.pdfToc as any) || [];
 
-        console.log(`[reprocess] bookId=${input.id}, extractedText=${extractedText.length}字, pageIndex=${pageIndex.length}頁, pdfToc=${pdfToc.length}個書籤`);
+        // 如果書本尚未提取文字（失敗狀態），從 S3 重新下載 PDF 完整處理
+        if (!extractedText || totalPages === 0) {
+          console.log(`[reprocess] 書本 ${input.id} 尚未提取文字，從 S3 重新下載 PDF...`);
+          await db2.update(smartBooks).set({
+            processingStep: "從 S3 下載 PDF 中...",
+          }).where(eq(smartBooks.id, input.id));
 
-        // 偵測章節（用已儲存的書籤，不需重新下載 PDF）
+          // 下載 PDF
+          const response = await fetch(freshBook.pdfUrl);
+          if (!response.ok) throw new Error(`下載 PDF 失敗: ${response.status}`);
+          const pdfBuffer = Buffer.from(await response.arrayBuffer());
+
+          // 儲存到暫存路徑（用安全的 ASCII 檔名）
+          const tmpPath = path.join(os.tmpdir(), `smartbook-reprocess-${input.id}-${Date.now()}.pdf`);
+          fs.writeFileSync(tmpPath, pdfBuffer);
+
+          try {
+            // 重新走完整處理流程
+            await processBookAsync(input.id, tmpPath);
+          } finally {
+            // 清除暫存檔案
+            try { fs.unlinkSync(tmpPath); } catch {}
+          }
+          return; // processBookAsync 已處理完成，不需繼續
+        }
+
+        console.log(`[reprocess] bookId=${input.id}, extractedText=${extractedText.length}字, pageIndex=${pageIndex.length}頁, pdfToc=${pdfToc.length}個書簽`);
+
+        // 已有文字：只重新偵測章節
+        await db2.update(smartBooks).set({
+          processingStep: "AI 偵測章節中...",
+        }).where(eq(smartBooks.id, input.id));
+
         const chapters = await detectChapters(extractedText, totalPages, pageIndex, undefined, 0, pdfToc);
 
         if (chapters.length > 0) {
@@ -1895,6 +1980,15 @@ export const smartBookStudentRouter = router({
       pageReferenced: page,
     });
 
+    // 取得目前答對次數（換題時保留）
+    let currentCorrectRoundCount = 0;
+    if (input.verificationId) {
+      const [prevVerif] = await db2.select({ correctRoundCount: smartBookVerifications.correctRoundCount })
+        .from(smartBookVerifications)
+        .where(eq(smartBookVerifications.id, input.verificationId));
+      currentCorrectRoundCount = prevVerif?.correctRoundCount || 0;
+    }
+
     return {
       verificationId: (result as any).insertId,
       question,
@@ -1906,6 +2000,8 @@ export const smartBookStudentRouter = router({
       verificationMode: book.verificationMode,
       changeCount: input.verificationId ? undefined : 0, // 新題時換題次數為 0
       maxChangeCount: MAX_CHANGE_COUNT,
+      correctRoundCount: currentCorrectRoundCount,
+      requiredCorrect: 2,
     };
   }),
 
@@ -1975,6 +2071,29 @@ export const smartBookStudentRouter = router({
       (correctAnswer.length >= MIN_ANSWER_LENGTH && userAnswer.includes(correctAnswer));
 
     if (passed) {
+      // 答對：累計 correctRoundCount，需答對 2 次才通過
+      const REQUIRED_CORRECT = 2;
+      const newCorrectRoundCount = (verification.correctRoundCount || 0) + 1;
+
+      if (newCorrectRoundCount < REQUIRED_CORRECT) {
+        // 答對了但還不夠次數，出下一題
+        await db2.update(smartBookVerifications).set({
+          correctRoundCount: newCorrectRoundCount,
+          roundAttemptCount: 0, // 重置本輪嘗試次數，出新題
+        }).where(eq(smartBookVerifications.id, input.verificationId));
+
+        return {
+          success: true,
+          passed: false,
+          needsNextQuestion: true,
+          correctRoundCount: newCorrectRoundCount,
+          requiredCorrect: REQUIRED_CORRECT,
+          bookId: verification.bookId,
+          hint: `答對了！還需再答對 ${REQUIRED_CORRECT - newCorrectRoundCount} 題才能開始學習，請繼續作答下一題。`,
+        };
+      }
+
+      // 答對足夠次數，驗證通過
       const [book] = await db2.select({ verificationValidDays: smartBooks.verificationValidDays })
         .from(smartBooks).where(eq(smartBooks.id, verification.bookId));
 
@@ -1992,6 +2111,7 @@ export const smartBookStudentRouter = router({
         passedAt: now.toISOString().slice(0, 19).replace("T", " "),
         expiredAt: expiredAt || undefined,
         roundAttemptCount: 0,
+        correctRoundCount: newCorrectRoundCount,
       }).where(eq(smartBookVerifications.id, input.verificationId));
 
       return { success: true, passed: true };
@@ -2175,7 +2295,16 @@ ${chapterText ? `【本章節教材內容】\n${chapterText}` : ""}
 3. **每段互動**：每講完一個主題，一定要問學生「這樣清楚嗎？」或出一道小問題確認理解
 4. **等待回應**：講完一段後，等學生回應再繼續下一段，不要一次講太多
 5. **靈活應對**：學生說「懂了，繼續」就講下一段；說「不懂」就換個方式再解釋；說「舉例」就舉具體例子
-6. **精準引用**：提到書本內容時標注「（第 X 頁）」讓學生對照講義
+6. **精準引用**：提到書本內容時${book.hasPageNumbers ? '標注「（第 X 頁）」讓學生對照講義' : '用「請翻到『章節名稱』這一節」讓學生對照實體書'}
+
+【重要：關鍵內容隱藏規則】
+這是本系統的核心學習機制，你必須嚴格遵守：
+- **案例具體內容必須隱藏**：當你提到書中的「案例一」、「案例二」等具體案例時，${book.hasPageNumbers ? '只說「請翻到第 X 頁，閱讀案例一的內容」' : '只說「請翻到『章節名稱』這一節，閱讀案例一的內容」'}，**不要說出案例的具體情節、當事人名稱、判決結果**
+- **條文具體文字必須隱藏**：引用法條時，只說「第 X 條規定了...(請翻書查看原文)」，**不要逐字引用條文原文**
+- **數字/金額/年份必須隱藏**：涉及具體數字時，${book.hasPageNumbers ? '說「書中第 X 頁有具體數字，請翻書確認」' : '說「請翻到『...』這一節有具體數字，請翻書確認」'}
+- **正確做法示例**：${book.hasPageNumbers ? '「誠實信用原則在債法中有一個很重要的稱謂，請翻到第 35 頁查看（第二段），你找到了嗎？」' : '「誠實信用原則在債法中有一個很重要的稱謂，請翻到『資產負債表：企業的照相機』這一章第二段，你找到了嗎？」'}
+- **錯誤做法示例**：「誠實信用原則又稱為帝王規則」（這樣學生就不需要翻書了）
+- 隱藏的目的是讓學生**必須翻書對照**，培養主動學習習慣，這是這套系統的核心價値
 
 ${input.isInitial ? `
 【開場指示】
@@ -2185,7 +2314,11 @@ ${input.isInitial ? `
 3. 告訴學生本章節共有幾個重點，你會一個一個帶他學
 4. 開始講第一個重點（不要等學生回應，直接開始講第一段）
 5. 講完第一個重點後，問學生「這樣清楚嗎？還是有哪裡需要我再說明？」
-
+${!book.hasPageNumbers ? `
+【無頁碼書本特別注意】
+這本書沒有印刷頁碼。引導學生翻書時，一定要用「請翻到『章節名稱』這一節」的方式，不要說「第 X 頁」。
+例如：「請翻到『${chapter?.title || '章節名稱'}』這一節，找找看...」
+` : ''}
 注意：開場要自然、有溫度，像真人家教一樣，不要太正式。
 ` : ""}
 
@@ -2270,7 +2403,10 @@ ${input.isInitial ? `
       }
     }
 
-    return { content: aiContent };
+    // 自動分析 AI 回應，生成快捷回應按鈕
+    const quickReplies = generateQuickReplies(aiContent);
+
+    return { content: aiContent, quickReplies };
   }),
 
   /** 取得學習進度儀表板（各章節完成度） */

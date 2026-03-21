@@ -428,6 +428,20 @@
       "when": 1774056096665,
       "tag": "0060_premium_barracuda",
       "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "5",
+      "when": 1774063161497,
+      "tag": "0061_jittery_lady_ursula",
+      "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "5",
+      "when": 1774063475619,
+      "tag": "0062_vengeful_reptil",
+      "breakpoints": true
     }
   ]
 }

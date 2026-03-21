@@ -1,0 +1,19 @@
+{
+  "query": "SELECT id, title, processing_status, processing_step, total_pages, pdf_url, pdf_key FROM smart_books WHERE id = 120001;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, title, processing_status, processing_step, total_pages, pdf_url, pdf_key FROM smart_books WHERE id = 120001;",
+  "rows": [
+    {
+      "id": "120001",
+      "title": "一本书读懂财报",
+      "processing_status": "failed",
+      "processing_step": "處理失敗：無法取得 PDF 頁數",
+      "total_pages": "0",
+      "pdf_url": "https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/smart-books/1774062918762-《一本书读懂财报（全新修订版）.pdf",
+      "pdf_key": "smart-books/1774062918762-《一本书读懂财报（全新修订版）.pdf"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttitle\tprocessing_status\tprocessing_step\ttotal_pages\tpdf_url\tpdf_key\n120001\t一本书读懂财报\tfailed\t處理失敗：無法取得 PDF 頁數\t0\thttps://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/smart-books/1774062918762-《一本书读懂财报（全新修订版）.pdf\tsmart-books/1774062918762-《一本书读懂财报（全新修订版）.pdf\n",
+  "stderr": "",
+  "execution_time_ms": 1642
+}

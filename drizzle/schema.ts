@@ -2345,7 +2345,8 @@ export const smartBooks = mysqlTable("smart_books", {
   processingStep: varchar("processing_step", { length: 500 }),
   extractedText: longtext("extracted_text"),
   pageIndex: json("page_index"),
-  pdfToc: json("pdf_toc"), // 儲存 PDF 書籤，reprocess 時直接用
+  pdfToc: json("pdf_toc"), // 儲存 PDF 書簽，reprocess 時直接用
+  hasPageNumbers: tinyint("has_page_numbers").default(1).notNull(), // 書本是否有印刷頁碼（1=有，0=無）
   batchQaProgress: json("batch_qa_progress"), // 批次生成 Q&A 進度 {current, total, status}
   createdBy: int("created_by"),
   createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
@@ -2402,6 +2403,7 @@ export const smartBookVerifications = mysqlTable("smart_book_verifications", {
   failedRoundCount: int("failed_round_count").default(0).notNull(),
   roundAttemptCount: int("round_attempt_count").default(0).notNull(),
   changeCount: int("change_count").default(0).notNull(), // 本輪換題次數（每輪最多 2 次）
+  correctRoundCount: int("correct_round_count").default(0).notNull(), // 本次驗證已答對次數（需答對2次才通過）
   unlockedByAdmin: tinyint("unlocked_by_admin").default(0).notNull(), // 管理員手動解鎖標記
   createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at", { mode: 'string' }).defaultNow().onUpdateNow().notNull(),
