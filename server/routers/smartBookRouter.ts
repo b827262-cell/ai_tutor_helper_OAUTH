@@ -2477,6 +2477,7 @@ ${!book.hasPageNumbers ? `
     }
 
     // 儲存 AI 回覆
+    let latestProgress = 0; // 更新後的進度（回傳給前端偵測 100%）
     await db2.insert(smartBookConversations).values({
       bookId: input.bookId,
       chapterId: input.chapterId,
@@ -2506,18 +2507,20 @@ ${!book.hasPageNumbers ? `
           chapterId: input.chapterId,
           progressPercent: 10,
         });
+        latestProgress = 10;
       } else {
         const newProgress = Math.min(100, (existing[0].progressPercent || 0) + 5);
         await db2.update(smartBookProgress)
           .set({ progressPercent: newProgress })
           .where(eq(smartBookProgress.id, existing[0].id));
+        latestProgress = newProgress;
       }
     }
 
     // 自動分析 AI 回應，生成快捷回應按鈕
     const quickReplies = generateQuickReplies(aiContent);
 
-    return { content: aiContent, quickReplies };
+    return { content: aiContent, quickReplies, newProgress: latestProgress };
   }),
 
   /** 取得學習進度儀表板（各章節完成度） */

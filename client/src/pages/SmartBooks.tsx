@@ -1013,7 +1013,9 @@ function ChapterLearning({
     content: string;
     isStreaming?: boolean;
     quickReplies?: Array<{ label: string; value: string; type: string }>;
+    isCompletion?: boolean;
   }>>([]);
+  const [isReviewMode, setIsReviewMode] = useState(false); // 測驗完成後進入複習問答模式
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [selectedText, setSelectedText] = useState("");
@@ -1155,7 +1157,6 @@ function ChapterLearning({
   const [completionQuizQuestions, setCompletionQuizQuestions] = useState<any[]>([]);
   const [completionQuizAnswers, setCompletionQuizAnswers] = useState<Record<number, string>>({});
   const [completionQuizResult, setCompletionQuizResult] = useState<any>(null);
-  const prevProgressRef = useRef<number>(-1);
   const completionTriggeredRef = useRef<Set<number>>(new Set());
   const { data: challengeConfig } = trpc.smartBookLearning.getChallengeConfig.useQuery({ bookId: book.id });
   const startChallengeMutation = trpc.smartBookLearning.startChallenge.useMutation({
@@ -1185,6 +1186,8 @@ function ChapterLearning({
       setCompletionQuizResult(data);
       refetchCredits();
       refetchChapters();
+      // 測驗完成後進入複習模式，AI 定位切換為複習問答
+      setIsReviewMode(true);
     },
   });
   const submitChallengeMutation = trpc.smartBookLearning.submitChallenge.useMutation({
@@ -1244,8 +1247,29 @@ function ChapterLearning({
         return clearedMsgs;
       });
       setLoading(false);
-      // 更新章節進度（觸發進度達 100% 偵測）
+      // 更新章節進度
       refetchChapters();
+      // 直接用後端回傳的 newProgress 偵測進度達 100%（避免非同步問題）
+      const newProgress = (data as any).newProgress;
+      if (
+        typeof newProgress === 'number' &&
+        newProgress >= 100 &&
+        !completionTriggeredRef.current.has(chapter.id) &&
+        !isReviewMode
+      ) {
+        completionTriggeredRef.current.add(chapter.id);
+        setMessages(prev => [
+          ...prev,
+          {
+            role: 'assistant' as const,
+            content: `🎉 **恭喜你完成「${chapter.title}」的學習！**\n\n你已經掌握本節所有主要內容。現在來個小測驗，檢驗一下你的學習成果吧！✨\n\n✅ 完成測驗得 **2 點**永久點數\n🏆 全對額外再得 **3 點**（共 5 點）`,
+            isCompletion: true,
+          },
+        ]);
+        setTimeout(() => {
+          startCompletionQuizMutation.mutate({ bookId: book.id });
+        }, 800);
+      }
       // 偵測 AI 回應是否包含翻頁指令，若有則啟動閱讀倒數
       const pageMatch = data.content.match(/請翻到第[\s]*([0-9０-９9]+)[\s]*頁|請閱讀第[\s]*([0-9０-９9]+)[\s]*頁|翻到第[\s]*([0-9０-９9]+)[\s]*頁|翻開.*?第[\s]*([0-9０-９9]+)[\s]*頁/);
       if (pageMatch) {
@@ -1375,38 +1399,7 @@ function ChapterLearning({
     return () => clearInterval(timer);
   }, [showRestReminder]);
 
-  // 監控進度，首次達 100% 時觸發 AI 宣告 + 測驗
-  const currentProgressForEffect = (() => {
-    const currentChapterData = allChapters.find((ch: any) => ch.id === chapter.id);
-    return currentChapterData?.progress ?? (chapter as any).progress ?? 0;
-  })();
-  useEffect(() => {
-    const prev = prevProgressRef.current;
-    const curr = currentProgressForEffect;
-    // 第一次載入（prev === -1）時不觸發
-    if (prev === -1) {
-      prevProgressRef.current = curr;
-      return;
-    }
-    // 進度首次越過 100%，且該章節未觸發過
-    if (curr >= 100 && prev < 100 && !completionTriggeredRef.current.has(chapter.id)) {
-      completionTriggeredRef.current.add(chapter.id);
-      // AI 宣告完成訊息
-      setMessages(prev => [
-        ...prev,
-        {
-          role: 'assistant' as const,
-          content: `🎉 **恭喜你完成「${chapter.title}」的學習！**\n\n你已經掌握本節所有主要內容。現在來個小測驗，檢驗一下你的學習成果吧！✨\n\n✅ 完成測驗得 **2 點**永久點數\n🏆 全對額外再得 **3 點**（共 5 點）`,
-          isCompletion: true,
-        },
-      ]);
-      // 自動啟動測驗（稍延遲讓訊息先顯示）
-      setTimeout(() => {
-        startCompletionQuizMutation.mutate({ bookId: book.id });
-      }, 800);
-    }
-    prevProgressRef.current = curr;
-  }, [currentProgressForEffect, chapter.id]);
+  // 進度偵測已移至 sendMessage onSuccess（直接用後端回傳的 newProgress）
 
   // 切換章節時重置對話（加入章節驗證邏輯）
   const handleSelectChapter = (ch: any, skipVerify = false) => {
@@ -1421,6 +1414,7 @@ function ChapterLearning({
     setChapter(ch);
     setMessages([]);
     setAnsweredQAs({});
+    setIsReviewMode(false); // 切換章節時重置複習模式
     setLoading(true);
     setMessages([{ role: "assistant", content: "", isStreaming: true }]);
     sendMessage.mutate({
@@ -2342,7 +2336,11 @@ function ChapterLearning({
                   <div className="flex items-center gap-2">
                     <span className="text-base">🎉</span>
                     <span className="text-xs font-semibold text-green-700">本節學習完成！</span>
-                    <span className="text-xs text-green-600 bg-green-100 rounded-full px-2 py-0.5">+5 永久點數已獲得</span>
+                    {isReviewMode ? (
+                      <span className="text-xs text-purple-700 bg-purple-100 rounded-full px-2 py-0.5">📚 複習問答模式 · 每問 1 點</span>
+                    ) : (
+                      <span className="text-xs text-green-600 bg-green-100 rounded-full px-2 py-0.5">+5 永久點數已獲得</span>
+                    )}
                   </div>
                   <span className="text-xs font-bold text-green-600">100%</span>
                 </div>
@@ -2421,7 +2419,7 @@ function ChapterLearning({
             ref={inputRef}
             value={input}
             onChange={e => setInput(e.target.value)}
-            placeholder={readingCountdown > 0 ? `請先花一點時間閱讀，倒數結束後可發問...` : `有問題嗎？隨時發問（今日 ${creditData?.dailyBalance ?? 0} + 永久 ${(creditData as any)?.accountPermanentCredits ?? 0} 點）`}
+            placeholder={readingCountdown > 0 ? `請先花一點時間閱讀，倒數結束後可發問...` : isReviewMode ? `📚 複習模式：可自由發問，每問 1 點（今日 ${creditData?.dailyBalance ?? 0} + 永久 ${(creditData as any)?.accountPermanentCredits ?? 0} 點）` : `有問題嗎？隨時發問（今日 ${creditData?.dailyBalance ?? 0} + 永久 ${(creditData as any)?.accountPermanentCredits ?? 0} 點）`}
             className={`flex-1 text-sm border rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-300 ${
               isInputLocked ? 'bg-gray-100 text-gray-400 cursor-not-allowed' : ''
             }`}
