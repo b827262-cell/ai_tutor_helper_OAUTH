@@ -1,0 +1,9 @@
+{
+  "query": "CREATE TABLE IF NOT EXISTS `smart_book_unit_qa_answers` (\n  `id` int AUTO_INCREMENT NOT NULL,\n  `qa_id` int NOT NULL,\n  `user_id` int NOT NULL,\n  `book_id` int NOT NULL,\n  `selected_answer` varchar(10),\n  `is_correct` tinyint NOT NULL DEFAULT 0,\n  `answered_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,\n  CONSTRAINT `smart_book_unit_qa_answers_id` PRIMARY KEY(`id`))",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute CREATE TABLE IF NOT EXISTS `smart_book_unit_qa_answers` (\n  `id` int AUTO_INCREMENT NOT NULL,\n  `qa_id` int NOT NULL,\n  `user_id` int NOT NULL,\n  `book_id` int NOT NULL,\n  `selected_answer` varchar(10),\n  `is_correct` tinyint NOT NULL DEFAULT 0,\n  `answered_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,\n  CONSTRAINT `smart_book_unit_qa_answers_id` PRIMARY KEY(`id`))",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1601
+}

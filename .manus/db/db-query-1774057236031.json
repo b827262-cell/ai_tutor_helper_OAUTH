@@ -1,0 +1,9 @@
+{
+  "query": "CREATE TABLE IF NOT EXISTS `smart_book_settings` (\n  `id` int AUTO_INCREMENT NOT NULL,\n  `book_id` int NOT NULL,\n  `initial_credits` int NOT NULL DEFAULT 30,\n  `verify_bonus_credits` int NOT NULL DEFAULT 1,\n  `question_cost` int NOT NULL DEFAULT 1,\n  `challenge_enabled` tinyint NOT NULL DEFAULT 1,\n  `challenge_question_count` int NOT NULL DEFAULT 5,\n  `challenge_reward_credits` int NOT NULL DEFAULT 3,\n  `chapter_verify_enabled` tinyint NOT NULL DEFAULT 1,\n  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,\n  CONSTRAINT `smart_book_settings_id` PRIMARY KEY(`id`),\n  UNIQUE KEY `smart_book_settings_book_id_unique` (`book_id`)\n)",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute CREATE TABLE IF NOT EXISTS `smart_book_settings` (\n  `id` int AUTO_INCREMENT NOT NULL,\n  `book_id` int NOT NULL,\n  `initial_credits` int NOT NULL DEFAULT 30,\n  `verify_bonus_credits` int NOT NULL DEFAULT 1,\n  `question_cost` int NOT NULL DEFAULT 1,\n  `challenge_enabled` tinyint NOT NULL DEFAULT 1,\n  `challenge_question_count` int NOT NULL DEFAULT 5,\n  `challenge_reward_credits` int NOT NULL DEFAULT 3,\n  `chapter_verify_enabled` tinyint NOT NULL DEFAULT 1,\n  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,\n  CONSTRAINT `smart_book_settings_id` PRIMARY KEY(`id`),\n  UNIQUE KEY `smart_book_settings_book_id_unique` (`book_id`)\n)",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1617
+}

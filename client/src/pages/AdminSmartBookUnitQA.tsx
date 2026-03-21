@@ -89,10 +89,11 @@ export default function AdminSmartBookUnitQA() {
     chapterVerifyEnabled: true,
   });
 
-  const { data: chapters } = trpc.smartBookStudent.getChapters.useQuery(
+  const { data: chaptersData } = trpc.smartBookStudent.getChapters.useQuery(
     { bookId },
     { enabled: bookId > 0 }
   );
+  const chapters = chaptersData?.chapters ?? [];
 
   const { data: qaList, refetch } = trpc.smartBookLearningAdmin.listUnitQA.useQuery(
     { bookId, chapterId: selectedChapterId },

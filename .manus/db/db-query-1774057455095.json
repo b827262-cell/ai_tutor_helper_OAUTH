@@ -1,0 +1,9 @@
+{
+  "query": "CREATE TABLE IF NOT EXISTS `smart_book_chapter_daily_verifications` (\n  `id` int AUTO_INCREMENT NOT NULL,\n  `user_id` int NOT NULL,\n  `book_id` int NOT NULL,\n  `chapter_id` int NOT NULL,\n  `verify_date` varchar(10) NOT NULL,\n  `verified_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,\n  CONSTRAINT `smart_book_chapter_daily_verifications_id` PRIMARY KEY(`id`),\n  UNIQUE KEY `smart_book_chapter_daily_verif_unique` (`user_id`, `book_id`, `chapter_id`, `verify_date`)\n)",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute CREATE TABLE IF NOT EXISTS `smart_book_chapter_daily_verifications` (\n  `id` int AUTO_INCREMENT NOT NULL,\n  `user_id` int NOT NULL,\n  `book_id` int NOT NULL,\n  `chapter_id` int NOT NULL,\n  `verify_date` varchar(10) NOT NULL,\n  `verified_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,\n  CONSTRAINT `smart_book_chapter_daily_verifications_id` PRIMARY KEY(`id`),\n  UNIQUE KEY `smart_book_chapter_daily_verif_unique` (`user_id`, `book_id`, `chapter_id`, `verify_date`)\n)",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1737
+}

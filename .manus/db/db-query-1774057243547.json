@@ -1,0 +1,9 @@
+{
+  "query": "CREATE TABLE IF NOT EXISTS `smart_book_unit_qa` (\n  `id` int AUTO_INCREMENT NOT NULL,\n  `book_id` int NOT NULL,\n  `chapter_id` int,\n  `qa_type` varchar(20) NOT NULL DEFAULT 'question',\n  `page_ref` int,\n  `case_label` varchar(100),\n  `display_text` text NOT NULL,\n  `question_text` text,\n  `options` json,\n  `correct_answer` varchar(10),\n  `explanation` text,\n  `sort_order` int NOT NULL DEFAULT 0,\n  `is_active` tinyint NOT NULL DEFAULT 1,\n  `created_by` int,\n  `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,\n  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,\n  CONSTRAINT `smart_book_unit_qa_id` PRIMARY KEY(`id`)\n)",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute CREATE TABLE IF NOT EXISTS `smart_book_unit_qa` (\n  `id` int AUTO_INCREMENT NOT NULL,\n  `book_id` int NOT NULL,\n  `chapter_id` int,\n  `qa_type` varchar(20) NOT NULL DEFAULT 'question',\n  `page_ref` int,\n  `case_label` varchar(100),\n  `display_text` text NOT NULL,\n  `question_text` text,\n  `options` json,\n  `correct_answer` varchar(10),\n  `explanation` text,\n  `sort_order` int NOT NULL DEFAULT 0,\n  `is_active` tinyint NOT NULL DEFAULT 1,\n  `created_by` int,\n  `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,\n  `updated_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,\n  CONSTRAINT `smart_book_unit_qa_id` PRIMARY KEY(`id`)\n)",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1580
+}
