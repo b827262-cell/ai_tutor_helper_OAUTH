@@ -1467,8 +1467,8 @@ function ChapterLearning({
         </div>
       </div>
 
-      {/* 單元互動QA面板 */}
-      {(unitQAList || []).length > 0 && (
+      {/* 單元互動QA面板 - 已移除，直接進入 AI 主動教學 */}
+      {false && (unitQAList || []).length > 0 && (
         <div className="bg-amber-50 border-b border-amber-200 shrink-0">
           <button
             className="w-full px-4 py-2 flex items-center justify-between text-sm font-medium text-amber-800 hover:bg-amber-100 transition-colors"
