@@ -841,9 +841,9 @@ function ChapterLearning({
     },
   });
 
-  // 輸入框鎖定：有 unitQA 問答題時，全部答完才解鎖
-  const hasQuestionQA = (unitQAList || []).some((q: any) => q.qaType === 'question');
-  const isInputLocked = hasQuestionQA && !(qaCompletion?.isCompleted);
+  // 輸入框鎖定：已移除，直接開放提問（互動學習區塊已移除）
+  const hasQuestionQA = false;
+  const isInputLocked = false;
 
   // 提問扣點
   const spendCreditMutation = trpc.smartBookLearning.spendCreditForQuestion.useMutation({
@@ -1624,14 +1624,7 @@ function ChapterLearning({
 
       {/* 輸入框 */}
       <div className="bg-white border-t px-4 py-3 shrink-0">
-        {isInputLocked && (
-          <div className="max-w-4xl mx-auto mb-2 flex items-center gap-2 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
-            <Lock className="w-4 h-4 text-amber-500 shrink-0" />
-            <p className="text-xs text-amber-700">
-              請先完成上方的互動問答（{qaCompletion?.answered || 0}/{qaCompletion?.total || 0} 題），才能開放提問
-            </p>
-          </div>
-        )}
+        {/* 互動問答鎖定提示已移除 */}
         {!isInputLocked && creditData !== undefined && creditData.balance === 0 && (
           <div className="max-w-4xl mx-auto mb-2 flex items-center gap-2 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
             <Coins className="w-4 h-4 text-red-400 shrink-0" />
