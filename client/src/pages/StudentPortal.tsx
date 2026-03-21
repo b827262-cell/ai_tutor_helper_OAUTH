@@ -301,7 +301,7 @@ export default function StudentPortal() {
               </div>
               <CardTitle>智能書本</CardTitle>
               <CardDescription>
-                AI 引導式書本學習，章節對話、購書驗證、學習進度追蹤，讓閱讀更有效率。
+                AI 引導式書本學習，章節對話、學習進度追蹤，讓閱讀更有效率。
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-2">

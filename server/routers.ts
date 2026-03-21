@@ -12360,6 +12360,7 @@ ${contentSummary}`;
         initialGrantAmount: z.number().min(0).max(10000).optional(),
         dailyGrantAmount: z.number().min(0).max(1000).optional(),
         purchaseEnabled: z.boolean().optional(),
+        smartBookUnlockCredits: z.number().min(0).max(9999).optional(),
       }))
       .mutation(async ({ ctx, input }) => {
         if (ctx.user.role !== 'admin') {

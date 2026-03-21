@@ -6,7 +6,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { trpc } from "@/lib/trpc";
-import { Loader2, Coins, Plus, Settings, Gift, CalendarDays, ShoppingCart } from "lucide-react";
+import { Loader2, Coins, Plus, Settings, Gift, CalendarDays, ShoppingCart, BookOpen } from "lucide-react";
 import { useState, useEffect } from "react";
 import { useLocation } from "wouter";
 import { toast } from "sonner";
@@ -23,6 +23,7 @@ export default function AdminCreditsManagement() {
   const [initialGrantAmount, setInitialGrantAmount] = useState("100");
   const [dailyGrantAmount, setDailyGrantAmount] = useState("10");
   const [purchaseEnabled, setPurchaseEnabled] = useState(false);
+  const [smartBookUnlockCredits, setSmartBookUnlockCredits] = useState("50");
   const [settingsLoaded, setSettingsLoaded] = useState(false);
 
   // 讀取系統設定
@@ -36,6 +37,7 @@ export default function AdminCreditsManagement() {
       setInitialGrantAmount(String(s.initialGrantAmount));
       setDailyGrantAmount(String(s.dailyGrantAmount));
       setPurchaseEnabled(s.purchaseEnabled);
+      setSmartBookUnlockCredits(String(s.smartBookUnlockCredits ?? 50));
       setSettingsLoaded(true);
     }
   }, [settingsQuery.data, settingsLoaded]);
@@ -59,6 +61,7 @@ export default function AdminCreditsManagement() {
       setInitialGrantAmount(String(s.initialGrantAmount));
       setDailyGrantAmount(String(s.dailyGrantAmount));
       setPurchaseEnabled(s.purchaseEnabled);
+      setSmartBookUnlockCredits(String(s.smartBookUnlockCredits ?? 50));
     },
     onError: (error) => {
       toast.error(`更新失敗：${error.message}`);
@@ -77,12 +80,15 @@ export default function AdminCreditsManagement() {
   const handleSaveSettings = () => {
     const initialNum = parseInt(initialGrantAmount);
     const dailyNum = parseInt(dailyGrantAmount);
+    const smartBookUnlockNum = parseInt(smartBookUnlockCredits);
     if (isNaN(initialNum) || initialNum < 0) { toast.error("首次贈點數量必須為非負整數"); return; }
     if (isNaN(dailyNum) || dailyNum < 0) { toast.error("每日贈點數量必須為非負整數"); return; }
+    if (isNaN(smartBookUnlockNum) || smartBookUnlockNum < 0) { toast.error("智能書本首次解鎖贈點必須為非負整數"); return; }
     updateSettingsMutation.mutate({
       initialGrantAmount: initialNum,
       dailyGrantAmount: dailyNum,
       purchaseEnabled,
+      smartBookUnlockCredits: smartBookUnlockNum,
     });
   };
 
@@ -180,6 +186,25 @@ export default function AdminCreditsManagement() {
                           className="w-32"
                         />
                         <span className="text-sm text-muted-foreground">點（每日首次登入發放，用不完歸零）</span>
+                      </div>
+                    </div>
+
+                    {/* 智能書本首次解鎖贈點 */}
+                    <div className="space-y-2">
+                      <Label className="flex items-center gap-2 text-sm font-semibold">
+                        <BookOpen className="w-4 h-4 text-purple-500" />
+                        智能書本首次解鎖贈點（全域預設）
+                      </Label>
+                      <div className="flex items-center gap-3">
+                        <Input
+                          type="number"
+                          min="0"
+                          max="9999"
+                          value={smartBookUnlockCredits}
+                          onChange={(e) => setSmartBookUnlockCredits(e.target.value)}
+                          className="w-32"
+                        />
+                        <span className="text-sm text-muted-foreground">點（各書可在書本設定中單獨覆蓋）</span>
                       </div>
                     </div>
 

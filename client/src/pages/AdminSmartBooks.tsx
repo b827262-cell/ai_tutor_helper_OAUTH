@@ -287,16 +287,28 @@ function ChapterEditor({
   // AI 自動出題（選擇題）
   const [generatingQuizId, setGeneratingQuizId] = useState<number | null>(null);
   const [batchGeneratingQuiz, setBatchGeneratingQuiz] = useState(false);
+  const [quizGenJobId, setQuizGenJobId] = useState<string | null>(null);
+  const [quizGenProgress, setQuizGenProgress] = useState<{ current: number; total: number } | null>(null);
+  const [isPollingQuizProgress, setIsPollingQuizProgress] = useState(false);
+  const { data: quizAutoGenData, refetch: refetchQuizAutoGenProgress } = trpc.smartBookLearningAdmin.getAutoGenProgress.useQuery(
+    { bookId },
+    { enabled: isPollingQuizProgress, refetchInterval: isPollingQuizProgress ? 2000 : false }
+  );
   const autoGenerateQuiz = trpc.smartBookLearningAdmin.autoGenerateUnitQA.useMutation({
+    onMutate: () => setIsPollingQuizProgress(true),
     onSuccess: (data) => {
       setGeneratingQuizId(null);
       setBatchGeneratingQuiz(false);
+      setIsPollingQuizProgress(false);
+      setQuizGenProgress(null);
       refetchQuizCounts();
-      toast.success('AI 出題任務已啟動！正在背景生成選擇題，請稍後重新整理頁面查看結果。' + (data.message ? '' : ''));
+      toast.success(`AI 出題完成！共生成 ${data.chaptersCount} 個章節的學習脚本。`);
     },
     onError: (err) => {
       setGeneratingQuizId(null);
       setBatchGeneratingQuiz(false);
+      setIsPollingQuizProgress(false);
+      setQuizGenProgress(null);
       toast.error('AI 出題失敗：' + err.message);
     },
   });
@@ -413,22 +425,39 @@ function ChapterEditor({
       <div className="flex-1 overflow-y-auto p-3 space-y-2">
         {/* 全書一鍵批次出題 */}
         {chapters.length > 0 && (
-          <div className="flex items-center justify-between bg-green-50 border border-green-200 rounded-lg px-3 py-2 mb-2">
-            <span className="text-xs text-green-700 font-medium">AI 自動出題</span>
-            <Button
-              size="sm"
-              variant="outline"
-              className="h-7 text-xs text-green-700 border-green-400 hover:bg-green-100"
-              disabled={batchGeneratingQuiz || autoGenerateQuiz.isPending}
-              onClick={() => {
-                setBatchGeneratingQuiz(true);
-                autoGenerateQuiz.mutate({ bookId, replaceExisting: false });
-              }}
-            >
-              {batchGeneratingQuiz
-                ? <><Loader2 className="w-3 h-3 mr-1 animate-spin" />生成中...</>
-                : <><BookOpenCheck className="w-3 h-3 mr-1" />全書一鍵出題</>}
-            </Button>
+          <div className="bg-green-50 border border-green-200 rounded-lg px-3 py-2 mb-2 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs text-green-700 font-medium">AI 自動出題</span>
+              <Button
+                size="sm"
+                variant="outline"
+                className="h-7 text-xs text-green-700 border-green-400 hover:bg-green-100"
+                disabled={batchGeneratingQuiz || autoGenerateQuiz.isPending}
+                onClick={() => {
+                  setBatchGeneratingQuiz(true);
+                  autoGenerateQuiz.mutate({ bookId, replaceExisting: false });
+                }}
+              >
+                {batchGeneratingQuiz
+                  ? <><Loader2 className="w-3 h-3 mr-1 animate-spin" />生成中...</>
+                  : <><BookOpenCheck className="w-3 h-3 mr-1" />全書一鍵出題</>}
+              </Button>
+            </div>
+            {batchGeneratingQuiz && quizAutoGenData !== undefined && (
+              <div className="space-y-1">
+                <div className="flex justify-between text-xs text-green-600">
+                  <span>已生成項目</span>
+                  <span className="font-medium">{quizAutoGenData.count} 項</span>
+                </div>
+                <div className="w-full bg-green-200 rounded-full h-1.5">
+                  <div
+                    className="bg-green-500 h-1.5 rounded-full transition-all duration-500"
+                    style={{ width: chapters.length > 0 ? `${Math.min(100, Math.round(quizAutoGenData.count / (chapters.length * 3) * 100))}%` : '0%' }}
+                  />
+                </div>
+                <p className="text-xs text-green-500">背景生成中，請稍候...</p>
+              </div>
+            )}
           </div>
         )}
         {isLoading ? (

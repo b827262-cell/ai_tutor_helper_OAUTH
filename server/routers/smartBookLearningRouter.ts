@@ -143,17 +143,20 @@ export const smartBookLearningRouter = router({
     }),
 
   getCreditHistory: protectedProcedure
-    .input(z.object({ bookId: z.number(), limit: z.number().default(20) }))
+    .input(z.object({ bookId: z.number(), limit: z.number().default(20), page: z.number().default(1), pageSize: z.number().default(30) }))
     .query(async ({ ctx, input }) => {
       const db = await getDb();
       if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+      const limit = input.pageSize || input.limit;
+      const offset = ((input.page || 1) - 1) * limit;
       const transactions = await db
         .select()
         .from(smartBookCreditTransactions)
         .where(and(eq(smartBookCreditTransactions.bookId, input.bookId), eq(smartBookCreditTransactions.userId, ctx.user.id)))
         .orderBy(desc(smartBookCreditTransactions.createdAt))
-        .limit(input.limit);
-      return transactions;
+        .limit(limit)
+        .offset(offset);
+      return { transactions, total: transactions.length };
     }),
 
   // 首次進入書本（自動贈點，每本書只送一次）

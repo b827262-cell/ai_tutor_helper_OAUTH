@@ -767,7 +767,15 @@ function BookDetail({
 }) {
   const { data, isLoading } = trpc.smartBookStudent.getChapters.useQuery({ bookId: book.id });
   const [showProgress, setShowProgress] = useState(false);
-  const [activeTab, setActiveTab] = useState<'chapters' | 'notebook'>('chapters');
+  const [activeTab, setActiveTab] = useState<'chapters' | 'notebook' | 'credits'>('chapters');
+  const creditsQuery = trpc.smartBookLearning.getCreditHistory.useQuery(
+    { bookId: book.id, page: 1, pageSize: 30 },
+    { enabled: activeTab === 'credits' }
+  );
+  const myCreditsQuery = trpc.smartBookLearning.getCredits.useQuery(
+    { bookId: book.id },
+    { enabled: activeTab === 'credits' }
+  );
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -832,6 +840,17 @@ function BookDetail({
               <NotebookPen className="w-4 h-4" />
               📌 收藏筆記本
             </button>
+            <button
+              onClick={() => setActiveTab('credits')}
+              className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 transition-colors ${
+                activeTab === 'credits'
+                  ? 'border-yellow-600 text-yellow-700'
+                  : 'border-transparent text-gray-500 hover:text-gray-700'
+              }`}
+            >
+              <Coins className="w-4 h-4" />
+              💰 我的點數
+            </button>
           </div>
         </div>
       </div>
@@ -853,6 +872,63 @@ function BookDetail({
               <ChapterList chapters={data?.chapters || []} onSelectChapter={onSelectChapter} pageOffset={book.pageOffset || 0} />
             )}
           </>
+        ) : activeTab === 'credits' ? (
+          <div className="space-y-4">
+            {/* 點數概覽 */}
+            <div className="bg-gradient-to-r from-yellow-50 to-amber-50 border border-yellow-200 rounded-xl p-4">
+              <div className="flex items-center gap-3">
+                <div className="w-12 h-12 rounded-full bg-yellow-100 flex items-center justify-center">
+                  <Coins className="w-6 h-6 text-yellow-600" />
+                </div>
+                <div>
+                  <p className="text-sm text-yellow-700">本書可用點數</p>
+                  <p className="text-2xl font-bold text-yellow-800">
+                    {myCreditsQuery.isLoading ? '...' : (myCreditsQuery.data?.balance ?? 0)} 點
+                  </p>
+                </div>
+              </div>
+            </div>
+            {/* 點數明細列表 */}
+            <div>
+              <h3 className="text-sm font-semibold text-gray-600 mb-3">點數變動記錄</h3>
+              {creditsQuery.isLoading ? (
+                <div className="flex items-center justify-center h-24">
+                  <Loader2 className="w-5 h-5 animate-spin text-gray-400" />
+                </div>
+              ) : creditsQuery.data?.transactions?.length === 0 ? (
+                <div className="text-center py-8 text-gray-400">
+                  <Coins className="w-10 h-10 mx-auto mb-2 opacity-30" />
+                  <p className="text-sm">尚無點數記錄</p>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {creditsQuery.data?.transactions?.map((tx: any) => (
+                    <div key={tx.id} className="flex items-center justify-between bg-white border rounded-lg px-4 py-3">
+                      <div className="flex items-center gap-3">
+                        <div className={`w-8 h-8 rounded-full flex items-center justify-center text-sm ${
+                          tx.amount > 0 ? 'bg-green-100 text-green-600' : 'bg-red-100 text-red-600'
+                        }`}>
+                          {tx.amount > 0 ? '+' : ''}
+                        </div>
+                        <div>
+                          <p className="text-sm font-medium text-gray-800">{tx.description || tx.type}</p>
+                          <p className="text-xs text-gray-400">{new Date(tx.createdAt).toLocaleString('zh-TW')}</p>
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <p className={`text-sm font-bold ${
+                          tx.amount > 0 ? 'text-green-600' : 'text-red-500'
+                        }`}>
+                          {tx.amount > 0 ? '+' : ''}{tx.amount}
+                        </p>
+                        <p className="text-xs text-gray-400">餘 {tx.balanceAfter}</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
         ) : (
           <SavedNotebook bookId={book.id} />
         )}

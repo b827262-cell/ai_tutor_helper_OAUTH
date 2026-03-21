@@ -9479,17 +9479,20 @@ export async function getCreditsSystemSettings(): Promise<{
   initialGrantAmount: number;
   dailyGrantAmount: number;
   purchaseEnabled: boolean;
+  smartBookUnlockCredits: number;
 }> {
-  const [initialGrant, dailyGrant, purchaseEnabled] = await Promise.all([
+  const [initialGrant, dailyGrant, purchaseEnabled, smartBookUnlock] = await Promise.all([
     getSystemSetting('credits_initial_grant_amount'),
     getSystemSetting('credits_daily_grant_amount'),
     getSystemSetting('credits_purchase_enabled'),
+    getSystemSetting('smart_book_unlock_credits'),
   ]);
 
   return {
     initialGrantAmount: initialGrant ? parseInt(initialGrant, 10) : 100,
     dailyGrantAmount: dailyGrant ? parseInt(dailyGrant, 10) : 10,
     purchaseEnabled: purchaseEnabled === 'true',
+    smartBookUnlockCredits: smartBookUnlock ? parseInt(smartBookUnlock, 10) : 50,
   };
 }
 
@@ -9602,6 +9605,7 @@ export async function updateCreditsSystemSettings(settings: {
   initialGrantAmount?: number;
   dailyGrantAmount?: number;
   purchaseEnabled?: boolean;
+  smartBookUnlockCredits?: number;
 }): Promise<void> {
   const tasks: Promise<void>[] = [];
 
@@ -9624,6 +9628,13 @@ export async function updateCreditsSystemSettings(settings: {
       'credits_purchase_enabled',
       settings.purchaseEnabled ? 'true' : 'false',
       '是否開放購買點數'
+    ));
+  }
+  if (settings.smartBookUnlockCredits !== undefined) {
+    tasks.push(setSystemSetting(
+      'smart_book_unlock_credits',
+      String(settings.smartBookUnlockCredits),
+      '智能書本首次解鎖贈點全域預設數量'
     ));
   }
 
