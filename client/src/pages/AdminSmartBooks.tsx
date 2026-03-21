@@ -928,6 +928,8 @@ function BookSettingsDialog({
     },
   });
 
+  const [title, setTitle] = useState(book?.title || "");
+  const [author, setAuthor] = useState(book?.author || "");
   const [isPublic, setIsPublic] = useState(!!book?.isPublic);
   const [purchaseUrl, setPurchaseUrl] = useState(book?.purchaseUrl || "");
   const [pageOffset, setPageOffset] = useState(book?.pageOffset || 0);
@@ -947,6 +949,8 @@ function BookSettingsDialog({
 
   useEffect(() => {
     if (book) {
+      setTitle(book.title || "");
+      setAuthor(book.author || "");
       setIsPublic(!!book.isPublic);
       setPurchaseUrl(book.purchaseUrl || "");
       setPageOffset(book.pageOffset || 0);
@@ -995,6 +999,8 @@ function BookSettingsDialog({
       updateSettingsMutation.mutate(settingsPayload);
       updateBook.mutate({
         id: book.id,
+        title: title.trim() || undefined,
+        author: author.trim() || undefined,
         isPublic,
         purchaseUrl,
         pageOffset,
@@ -1014,6 +1020,28 @@ function BookSettingsDialog({
           <DialogTitle>書本設定 — {book?.title}</DialogTitle>
         </DialogHeader>
         <div className="space-y-4 py-2 overflow-y-auto flex-1 pr-1">
+          {/* 書名 */}
+          <div className="space-y-1">
+            <label className="text-sm font-medium text-gray-700">書名</label>
+            <input
+              type="text"
+              value={title}
+              onChange={e => setTitle(e.target.value)}
+              className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300"
+              placeholder="輸入書名"
+            />
+          </div>
+          {/* 作者名 */}
+          <div className="space-y-1">
+            <label className="text-sm font-medium text-gray-700">作者名</label>
+            <input
+              type="text"
+              value={author}
+              onChange={e => setAuthor(e.target.value)}
+              className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300"
+              placeholder="輸入作者名（選填）"
+            />
+          </div>
           {/* 公開開關 */}
           <div className="flex items-center justify-between">
             <div>
