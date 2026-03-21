@@ -334,9 +334,9 @@ function PurchaseVerification({
         setSelectedOption(null);
         setAttemptsLeft(3);
         setChangeCount(0);
-        // 自動取得下一題（用新的 verificationId，不傳舊的）
+        // 自動取得下一題（傳入舊 verificationId 讓後端能讀取 correctRoundCount）
         toast.success(`答對！（${newCount}/${REQUIRED_CORRECT}）請繼續作答第 ${newCount + 1} 題`);
-        getQuiz.mutate({ bookId: data.bookId });
+        getQuiz.mutate({ bookId: data.bookId, verificationId: verificationId ?? undefined });
       } else if (data.locked) {
         setLockedPurchaseUrl(data.purchaseUrl || null);
         setStep("locked");
@@ -505,43 +505,15 @@ function PurchaseVerification({
                 />
               )}
 
-              {/* 換題次數提示 */}
-              <div className="flex items-center justify-between text-xs text-gray-400 mb-1">
-                <span>換題次數：{changeCount}/{MAX_CHANGE_COUNT}</span>
-                {changeCount >= MAX_CHANGE_COUNT && (
-                  <span className="text-orange-500 font-medium">⚠️ 換題次數已用完，請翻書作答</span>
-                )}
-              </div>
-              <div className="flex gap-2">
-                <Button
-                  variant="outline"
-                  className="flex-1 text-sm"
-                  onClick={() => {
-                    if (changeCount >= MAX_CHANGE_COUNT) {
-                      toast.error(`本輪最多只能換題 ${MAX_CHANGE_COUNT} 次，請翻書作答。`);
-                      return;
-                    }
-                    setError("");
-                    setSelectedOption(null);
-                    // 傳入 verificationId 讓後端記錄換題次數
-                    getQuiz.mutate({ bookId: book.id, verificationId: verificationId ?? undefined });
-                    setChangeCount(prev => prev + 1);
-                  }}
-                  disabled={getQuiz.isPending || changeCount >= MAX_CHANGE_COUNT}
-                >
-                  <RefreshCw className="w-3.5 h-3.5 mr-1" />
-                  換一題 ({MAX_CHANGE_COUNT - changeCount} 次剩餘)
-                </Button>
-                <Button
-                  className="flex-1 text-sm"
-                  onClick={() => verificationId && selectedOption && submitAnswer.mutate({ verificationId, answer: selectedOption })}
-                  disabled={!selectedOption || submitAnswer.isPending || !verificationId}
-                >
-                  {submitAnswer.isPending ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : "提交答案"}
-                </Button>
-              </div>
+              <Button
+                className="w-full text-sm"
+                onClick={() => verificationId && selectedOption && submitAnswer.mutate({ verificationId, answer: selectedOption })}
+                disabled={!selectedOption || submitAnswer.isPending || !verificationId}
+              >
+                {submitAnswer.isPending ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : "提交答案"}
+              </Button>
             </div>
           )}
 
