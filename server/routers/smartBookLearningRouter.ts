@@ -595,23 +595,18 @@ export const smartBookLearningRouter = router({
       });
 
       const isAllCorrect = correctCount === input.answers.length;
-      let rewardCredits = 0;
-      let newBalance = 0;
-
-      if (isAllCorrect) {
-        const settings = await getBookSettings(db, input.bookId);
-        rewardCredits = settings.challengeRewardCredits;
-        // 獎勵點數加入帳戶永久點數
-        const [userRowC] = await db.select({ permanentCredits: users.permanentCredits }).from(users).where(eq(users.id, ctx.user.id)).limit(1);
-        const newPermanent = (userRowC?.permanentCredits ?? 0) + rewardCredits;
-        await db.update(users).set({ permanentCredits: newPermanent }).where(eq(users.id, ctx.user.id));
-        // 同時記錄到書本點數交易
-        await addCredits(db, input.bookId, ctx.user.id, rewardCredits, "challenge_reward", `挑戰考題全對獎勵（${correctCount}/${input.answers.length} 題）`);
-        newBalance = newPermanent;
-      } else {
-        const [userRowC2] = await db.select({ permanentCredits: users.permanentCredits }).from(users).where(eq(users.id, ctx.user.id)).limit(1);
-        newBalance = userRowC2?.permanentCredits ?? 0;
-      }
+      // 完成測驗得 2 點；全對額外再得 3 點（共 5 點）
+      const completionBonus = 2;
+      const perfectBonus = isAllCorrect ? 3 : 0;
+      const rewardCredits = completionBonus + perfectBonus;
+      const [userRowC] = await db.select({ permanentCredits: users.permanentCredits }).from(users).where(eq(users.id, ctx.user.id)).limit(1);
+      const newPermanent = (userRowC?.permanentCredits ?? 0) + rewardCredits;
+      await db.update(users).set({ permanentCredits: newPermanent }).where(eq(users.id, ctx.user.id));
+      const rewardLabel = isAllCorrect
+        ? `章節完成測驗全對獎勵（${correctCount}/${input.answers.length} 題，+${rewardCredits} 點）`
+        : `章節完成測驗參與獎勵（${correctCount}/${input.answers.length} 題，+${rewardCredits} 點）`;
+      await addCredits(db, input.bookId, ctx.user.id, rewardCredits, "challenge_reward", rewardLabel);
+      const newBalance = newPermanent;
 
       return {
         isAllCorrect,

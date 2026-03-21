@@ -1150,6 +1150,13 @@ function ChapterLearning({
   const [challengeQuestions, setChallengeQuestions] = useState<any[]>([]);
   const [challengeAnswers, setChallengeAnswers] = useState<Record<number, string>>({});
   const [challengeResult, setChallengeResult] = useState<any>(null);
+  // 章節完成測驗（進度達 100% 觸發）
+  const [showCompletionQuiz, setShowCompletionQuiz] = useState(false);
+  const [completionQuizQuestions, setCompletionQuizQuestions] = useState<any[]>([]);
+  const [completionQuizAnswers, setCompletionQuizAnswers] = useState<Record<number, string>>({});
+  const [completionQuizResult, setCompletionQuizResult] = useState<any>(null);
+  const prevProgressRef = useRef<number>(-1);
+  const completionTriggeredRef = useRef<Set<number>>(new Set());
   const { data: challengeConfig } = trpc.smartBookLearning.getChallengeConfig.useQuery({ bookId: book.id });
   const startChallengeMutation = trpc.smartBookLearning.startChallenge.useMutation({
     onSuccess: (data) => {
@@ -1159,6 +1166,26 @@ function ChapterLearning({
       setShowChallenge(true);
     },
     onError: (e) => toast.error(e.message),
+  });
+  const startCompletionQuizMutation = trpc.smartBookLearning.startChallenge.useMutation({
+    onSuccess: (data) => {
+      setCompletionQuizQuestions(data.questions);
+      setCompletionQuizAnswers({});
+      setCompletionQuizResult(null);
+      setShowCompletionQuiz(true);
+    },
+    onError: () => {
+      setCompletionQuizQuestions([]);
+      setCompletionQuizResult(null);
+      setShowCompletionQuiz(true);
+    },
+  });
+  const submitCompletionQuizMutation = trpc.smartBookLearning.submitChallenge.useMutation({
+    onSuccess: (data) => {
+      setCompletionQuizResult(data);
+      refetchCredits();
+      refetchChapters();
+    },
   });
   const submitChallengeMutation = trpc.smartBookLearning.submitChallenge.useMutation({
     onSuccess: (data) => {
@@ -1346,6 +1373,39 @@ function ChapterLearning({
     return () => clearInterval(timer);
   }, [showRestReminder]);
 
+  // 監控進度，首次達 100% 時觸發 AI 宣告 + 測驗
+  const currentProgressForEffect = (() => {
+    const currentChapterData = allChapters.find((ch: any) => ch.id === chapter.id);
+    return currentChapterData?.progress ?? (chapter as any).progress ?? 0;
+  })();
+  useEffect(() => {
+    const prev = prevProgressRef.current;
+    const curr = currentProgressForEffect;
+    // 第一次載入（prev === -1）時不觸發
+    if (prev === -1) {
+      prevProgressRef.current = curr;
+      return;
+    }
+    // 進度首次越過 100%，且該章節未觸發過
+    if (curr >= 100 && prev < 100 && !completionTriggeredRef.current.has(chapter.id)) {
+      completionTriggeredRef.current.add(chapter.id);
+      // AI 宣告完成訊息
+      setMessages(prev => [
+        ...prev,
+        {
+          role: 'assistant' as const,
+          content: `🎉 **恭喜你完成「${chapter.title}」的學習！**\n\n你已經掌握本節所有主要內容。現在來個小測驗，檢驗一下你的學習成果吧！✨\n\n✅ 完成測驗得 **2 點**永久點數\n🏆 全對額外再得 **3 點**（共 5 點）`,
+          isCompletion: true,
+        },
+      ]);
+      // 自動啟動測驗（稍延遲讓訊息先顯示）
+      setTimeout(() => {
+        startCompletionQuizMutation.mutate({ bookId: book.id });
+      }, 800);
+    }
+    prevProgressRef.current = curr;
+  }, [currentProgressForEffect, chapter.id]);
+
   // 切換章節時重置對話（加入章節驗證邏輯）
   const handleSelectChapter = (ch: any, skipVerify = false) => {
     if (ch.id === chapter.id) return;
@@ -1512,6 +1572,196 @@ function ChapterLearning({
           </div>
         </div>
       )}
+      {/* 章節完成測驗 Dialog */}
+      {showCompletionQuiz && (
+        <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4 overflow-y-auto">
+          <div className="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-6 my-4">
+            {/* 標題 */}
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-lg font-bold flex items-center gap-2">
+                <span className="text-xl">🎉</span>
+                <span>章節完成小測驗</span>
+              </h3>
+              <button onClick={() => setShowCompletionQuiz(false)} className="text-gray-400 hover:text-gray-600">
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {completionQuizResult ? (
+              // 測驗結果畫面
+              <div className="text-center">
+                {completionQuizResult.isAllCorrect ? (
+                  <>
+                    <div className="text-5xl mb-3">🏆</div>
+                    <p className="text-xl font-bold text-green-600 mb-1">全部答對！太厲害了！🌟</p>
+                    <p className="text-gray-600 mb-1">獲得 <span className="font-bold text-green-600">{completionQuizResult.rewardCredits} 點</span>永久點數！</p>
+                  </>
+                ) : (
+                  <>
+                    <div className="text-5xl mb-3">💪</div>
+                    <p className="text-xl font-bold text-blue-600 mb-1">測驗完成！</p>
+                    <p className="text-gray-600 mb-1">答對 <span className="font-bold">{completionQuizResult.correctCount}/{completionQuizResult.totalCount}</span> 題，獲得 <span className="font-bold text-blue-600">{completionQuizResult.rewardCredits} 點</span>永久點數！</p>
+                    <p className="text-sm text-gray-400 mb-3">下次努力看看全對獎勵！</p>
+                  </>
+                )}
+                {/* 答題明細 */}
+                <div className="space-y-2 text-left mt-4 max-h-60 overflow-y-auto">
+                  {completionQuizResult.results.map((r: any, idx: number) => (
+                    <div key={r.qaId} className={`p-3 rounded-lg text-sm ${r.isCorrect ? 'bg-green-50 border border-green-200' : 'bg-red-50 border border-red-200'}`}>
+                      <p className="font-medium">{idx + 1}. {r.questionText}</p>
+                      <p className={r.isCorrect ? 'text-green-700' : 'text-red-600'}>
+                        你的答案：{r.selectedAnswer}　正確答案：{r.correctAnswer}
+                      </p>
+                      {r.explanation && <p className="text-gray-500 text-xs mt-1">{r.explanation}</p>}
+                    </div>
+                  ))}
+                </div>
+                {/* 操作按鈕 */}
+                <div className="flex gap-2 mt-4">
+                  <button
+                    onClick={() => setShowCompletionQuiz(false)}
+                    className="flex-1 py-2.5 border border-gray-200 rounded-xl text-sm text-gray-600 hover:bg-gray-50"
+                  >
+                    關閉
+                  </button>
+                  {/* 繼續下一章節 */}
+                  {(() => {
+                    const currentIdx = mainChapters.findIndex((ch: any) => ch.id === chapter.id);
+                    const subTopicsOfCurrent = allChapters.filter((ch: any) => ch.parentChapterId === chapter.id);
+                    // 如果是子主題，找同父章節下一個子主題
+                    const parentId = (chapter as any).parentChapterId;
+                    let nextChapter: any = null;
+                    if (parentId) {
+                      const siblings = allChapters.filter((ch: any) => ch.parentChapterId === parentId);
+                      const sibIdx = siblings.findIndex((ch: any) => ch.id === chapter.id);
+                      if (sibIdx >= 0 && sibIdx < siblings.length - 1) {
+                        nextChapter = siblings[sibIdx + 1];
+                      } else {
+                        // 同層最後一個，找下一個主章節
+                        const parentIdx = mainChapters.findIndex((ch: any) => ch.id === parentId);
+                        if (parentIdx >= 0 && parentIdx < mainChapters.length - 1) {
+                          const nextMain = mainChapters[parentIdx + 1];
+                          const nextMainSubs = allChapters.filter((ch: any) => ch.parentChapterId === nextMain.id);
+                          nextChapter = nextMainSubs.length > 0 ? nextMainSubs[0] : nextMain;
+                        }
+                      }
+                    } else if (subTopicsOfCurrent.length > 0) {
+                      nextChapter = subTopicsOfCurrent[0];
+                    } else {
+                      if (currentIdx >= 0 && currentIdx < mainChapters.length - 1) {
+                        const nextMain = mainChapters[currentIdx + 1];
+                        const nextMainSubs = allChapters.filter((ch: any) => ch.parentChapterId === nextMain.id);
+                        nextChapter = nextMainSubs.length > 0 ? nextMainSubs[0] : nextMain;
+                      }
+                    }
+                    if (!nextChapter) return null;
+                    return (
+                      <button
+                        onClick={() => {
+                          setShowCompletionQuiz(false);
+                          handleSelectChapter(nextChapter);
+                        }}
+                        className="flex-1 py-2.5 bg-blue-600 text-white rounded-xl text-sm font-medium hover:bg-blue-700 flex items-center justify-center gap-1"
+                      >
+                        繼續下一節 <ChevronRight className="w-4 h-4" />
+                      </button>
+                    );
+                  })()}
+                </div>
+              </div>
+            ) : completionQuizQuestions.length === 0 ? (
+              // 無題目時（該章節尚未設置考題）
+              <div className="text-center py-6">
+                <div className="text-5xl mb-3">🎉</div>
+                <p className="text-lg font-bold text-green-600 mb-2">章節學習完成！</p>
+                <p className="text-gray-500 text-sm mb-4">本章節尚未設置測驗題目，老師將之後新增。</p>
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => setShowCompletionQuiz(false)}
+                    className="flex-1 py-2.5 border border-gray-200 rounded-xl text-sm text-gray-600 hover:bg-gray-50"
+                  >
+                    關閉
+                  </button>
+                  {(() => {
+                    const parentId = (chapter as any).parentChapterId;
+                    let nextChapter: any = null;
+                    if (parentId) {
+                      const siblings = allChapters.filter((ch: any) => ch.parentChapterId === parentId);
+                      const sibIdx = siblings.findIndex((ch: any) => ch.id === chapter.id);
+                      if (sibIdx >= 0 && sibIdx < siblings.length - 1) nextChapter = siblings[sibIdx + 1];
+                      else {
+                        const parentIdx = mainChapters.findIndex((ch: any) => ch.id === parentId);
+                        if (parentIdx >= 0 && parentIdx < mainChapters.length - 1) {
+                          const nextMain = mainChapters[parentIdx + 1];
+                          const nextMainSubs = allChapters.filter((ch: any) => ch.parentChapterId === nextMain.id);
+                          nextChapter = nextMainSubs.length > 0 ? nextMainSubs[0] : nextMain;
+                        }
+                      }
+                    } else {
+                      const currentIdx = mainChapters.findIndex((ch: any) => ch.id === chapter.id);
+                      if (currentIdx >= 0 && currentIdx < mainChapters.length - 1) {
+                        const nextMain = mainChapters[currentIdx + 1];
+                        const nextMainSubs = allChapters.filter((ch: any) => ch.parentChapterId === nextMain.id);
+                        nextChapter = nextMainSubs.length > 0 ? nextMainSubs[0] : nextMain;
+                      }
+                    }
+                    if (!nextChapter) return null;
+                    return (
+                      <button
+                        onClick={() => { setShowCompletionQuiz(false); handleSelectChapter(nextChapter); }}
+                        className="flex-1 py-2.5 bg-blue-600 text-white rounded-xl text-sm font-medium hover:bg-blue-700 flex items-center justify-center gap-1"
+                      >
+                        繼續下一節 <ChevronRight className="w-4 h-4" />
+                      </button>
+                    );
+                  })()}
+                </div>
+              </div>
+            ) : (
+              // 測驗題目畫面
+              <>
+                <div className="bg-green-50 border border-green-200 rounded-xl p-3 mb-4">
+                  <p className="text-sm text-green-700">📚 章節：{chapter.title}</p>
+                  <p className="text-xs text-green-600 mt-1">共 {completionQuizQuestions.length} 題 • 完成得 2 點 • 全對得 5 點</p>
+                </div>
+                <div className="space-y-4 max-h-[50vh] overflow-y-auto">
+                  {completionQuizQuestions.map((q: any, idx: number) => (
+                    <div key={q.id} className="border rounded-xl p-4">
+                      <p className="text-sm font-medium text-gray-800 mb-2">{idx + 1}. {q.questionText}</p>
+                      <div className="space-y-1.5">
+                        {(q.options as any[]).map((opt: any) => (
+                          <button
+                            key={opt.label}
+                            onClick={() => setCompletionQuizAnswers(prev => ({ ...prev, [q.id]: opt.label }))}
+                            className={`w-full text-left px-3 py-2 rounded-lg border text-sm transition-colors ${
+                              completionQuizAnswers[q.id] === opt.label
+                                ? 'border-green-500 bg-green-50 text-green-800 font-medium'
+                                : 'border-gray-200 hover:border-green-300'
+                            }`}
+                          >
+                            <span className="font-bold mr-2">{opt.label}.</span>{opt.text}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <button
+                  onClick={() => submitCompletionQuizMutation.mutate({
+                    bookId: book.id,
+                    answers: Object.entries(completionQuizAnswers).map(([qaId, selectedAnswer]) => ({ qaId: parseInt(qaId), selectedAnswer })),
+                  })}
+                  disabled={Object.keys(completionQuizAnswers).length < completionQuizQuestions.length || submitCompletionQuizMutation.isPending}
+                  className="mt-4 w-full py-2.5 bg-green-600 text-white rounded-xl text-sm font-medium disabled:opacity-50 hover:bg-green-700"
+                >
+                  {submitCompletionQuizMutation.isPending ? '提交中...' : `提交答案（${Object.keys(completionQuizAnswers).length}/${completionQuizQuestions.length} 題已答）`}
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* 今日學習紀錄 Modal */}
       {showTodayHistory && todayHistory && (
         <div className="fixed inset-0 bg-black/60 z-40 flex items-center justify-center p-4">
