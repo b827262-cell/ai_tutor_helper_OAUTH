@@ -91,7 +91,7 @@ export default function StudentPortal() {
         </div>
 
         {/* 功能卡片 */}
-        <div className="grid md:grid-cols-3 gap-6 max-w-6xl">
+        <div className="grid md:grid-cols-3 gap-6 max-w-6xl pb-24">
           {/* 1. 練題系統 */}
           {show("practice_system") && (
             <Card className="hover:shadow-lg transition-shadow">
