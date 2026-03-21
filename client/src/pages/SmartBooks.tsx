@@ -288,6 +288,19 @@ function PurchaseVerification({
   const [correctRoundCount, setCorrectRoundCount] = useState<number>(0);
   const REQUIRED_CORRECT = 2;
 
+  // 快速通關密碼
+  const [showBypass, setShowBypass] = useState(false);
+  const [bypassInput, setBypassInput] = useState("");
+  const [bypassError, setBypassError] = useState("");
+  const bypassVerification = trpc.smartBookStudent.bypassVerification.useMutation({
+    onSuccess: () => {
+      onVerified();
+    },
+    onError: (err) => {
+      setBypassError(err.message || "密碼錯誤，請再試一次");
+    },
+  });
+
   // 暫停倒數計時
   useEffect(() => {
     if (!suspendedUntil) return;
