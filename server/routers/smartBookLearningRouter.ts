@@ -773,7 +773,17 @@ export const smartBookLearningAdminRouter = router({
       // 背景執行 AI 生成（不等待，立即回傳）
       setImmediate(async () => {
         try {
-          const pageIndex = book.pageIndex as Record<string, string>;
+          // page_index 是陣列格式: [{page, text, startChar, endChar}, ...]
+          // 轉換為 Map<頁碼, 文字> 以便快速查詢
+          const pageIndexArr = book.pageIndex as Array<{page: number, text: string}>;
+          const pageMap = new Map<number, string>();
+          if (Array.isArray(pageIndexArr)) {
+            for (const item of pageIndexArr) {
+              if (item && typeof item.page === 'number' && item.text) {
+                pageMap.set(item.page, item.text);
+              }
+            }
+          }
           let totalGenerated = 0;
 
           for (const chapter of targetChapters) {
@@ -784,7 +794,7 @@ export const smartBookLearningAdminRouter = router({
 
             const chapterPages: string[] = [];
             for (let p = chapter.startPage; p <= Math.min(chapter.endPage, chapter.startPage + 15); p++) {
-              const pageText = pageIndex[String(p)];
+              const pageText = pageMap.get(p);
               if (pageText) chapterPages.push(`[第${p}頁]\n${pageText}`);
             }
             if (chapterPages.length === 0) continue;
