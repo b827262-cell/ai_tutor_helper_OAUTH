@@ -1244,6 +1244,8 @@ function ChapterLearning({
         return clearedMsgs;
       });
       setLoading(false);
+      // 更新章節進度（觸發進度達 100% 偵測）
+      refetchChapters();
       // 偵測 AI 回應是否包含翻頁指令，若有則啟動閱讀倒數
       const pageMatch = data.content.match(/請翻到第[\s]*([0-9０-９9]+)[\s]*頁|請閱讀第[\s]*([0-9０-９9]+)[\s]*頁|翻到第[\s]*([0-9０-９9]+)[\s]*頁|翻開.*?第[\s]*([0-9０-９9]+)[\s]*頁/);
       if (pageMatch) {
@@ -1971,7 +1973,7 @@ function ChapterLearning({
                                 className={`text-xs px-1.5 py-0.5 rounded transition-colors ${
                                   isQAOpen ? "bg-amber-100 text-amber-700" : "text-gray-400 hover:text-amber-600 hover:bg-amber-50"
                                 }`}
-                                title="常見 Q&A"
+                                title="知識點"
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   if (isQAOpen) {
@@ -1981,7 +1983,7 @@ function ChapterLearning({
                                   }
                                 }}
                               >
-                                Q&A
+                                知識點
                               </button>
                             </div>
                           </div>
@@ -1989,7 +1991,7 @@ function ChapterLearning({
                           {isQAOpen && (
                             <div className="bg-amber-50 border-t border-amber-100">
                               {stQAList.length === 0 ? (
-                                <div className="px-4 py-3 text-xs text-gray-400">本節尚無 Q&A 內容</div>
+                                <div className="px-4 py-3 text-xs text-gray-400">本節尚無知識點內容</div>
                               ) : (
                                 stQAList.map((qa: any, qi: number) => {
                                   const isQExpanded = expandedQA[st.id]?.has(qi) ?? false;
