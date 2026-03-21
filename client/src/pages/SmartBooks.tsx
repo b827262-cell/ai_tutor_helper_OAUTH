@@ -266,11 +266,33 @@ function PurchaseVerification({
   onVerified: () => void;
   onBack: () => void;
 }) {
-  const [step, setStep] = useState<"intro" | "quiz" | "success">("intro");
+  const [step, setStep] = useState<"intro" | "quiz" | "success" | "suspended" | "locked">("intro");
   const [selectedOption, setSelectedOption] = useState<string | null>(null);
   const [verificationId, setVerificationId] = useState<number | null>(null);
   const [quizData, setQuizData] = useState<{ question: string; page: number; options: string[]; optionLabels: string[]; purchaseUrl?: string | null } | null>(null);
   const [error, setError] = useState("");
+  const [attemptsLeft, setAttemptsLeft] = useState<number>(3);
+  const [suspendedUntil, setSuspendedUntil] = useState<Date | null>(null);
+  const [lockedPurchaseUrl, setLockedPurchaseUrl] = useState<string | null>(null);
+  const [countdown, setCountdown] = useState(0);
+
+  // 暫停倒數計時
+  useEffect(() => {
+    if (!suspendedUntil) return;
+    const update = () => {
+      const remaining = Math.max(0, Math.ceil((suspendedUntil.getTime() - Date.now()) / 1000));
+      setCountdown(remaining);
+      if (remaining <= 0) {
+        setSuspendedUntil(null);
+        setStep("quiz");
+        setError("");
+        setAttemptsLeft(3);
+      }
+    };
+    update();
+    const timer = setInterval(update, 1000);
+    return () => clearInterval(timer);
+  }, [suspendedUntil]);
 
   const getQuiz = trpc.smartBookStudent.getVerificationQuestion.useMutation({
     onSuccess: (data) => {
@@ -284,12 +306,20 @@ function PurchaseVerification({
   });
 
   const submitAnswer = trpc.smartBookStudent.submitVerification.useMutation({
-    onSuccess: (data) => {
+    onSuccess: (data: any) => {
       if (data.passed) {
         setStep("success");
         setTimeout(onVerified, 1500);
+      } else if (data.locked) {
+        setLockedPurchaseUrl(data.purchaseUrl || null);
+        setStep("locked");
+      } else if (data.suspended) {
+        setSuspendedUntil(new Date(data.suspendedUntil));
+        setStep("suspended");
       } else {
-        setError("答案不正確，請再試一次。" + (data.hint || ""));
+        const left = data.attemptsLeft ?? 0;
+        setAttemptsLeft(left);
+        setError(data.hint || "答案不正確，請再試一次。");
         setSelectedOption(null);
       }
     },
@@ -385,7 +415,14 @@ function PurchaseVerification({
               {error && (
                 <div className="bg-red-50 border border-red-200 rounded-lg p-3 flex items-start gap-2">
                   <AlertCircle className="w-4 h-4 text-red-500 mt-0.5 shrink-0" />
-                  <p className="text-xs text-red-600">{error}</p>
+                  <div>
+                    <p className="text-xs text-red-600">{error}</p>
+                    {attemptsLeft > 0 && (
+                      <p className="text-xs text-orange-600 mt-1 font-medium">
+                        ⚠️ 還有 {attemptsLeft} 次機會，答錯 3 次將暫停 3 分鐘
+                      </p>
+                    )}
+                  </div>
                 </div>
               )}
 
@@ -446,6 +483,59 @@ function PurchaseVerification({
                   ) : "提交答案"}
                 </Button>
               </div>
+            </div>
+          )}
+
+          {step === "suspended" && (
+            <div className="text-center py-6 space-y-4">
+              <div className="w-16 h-16 bg-orange-100 rounded-full flex items-center justify-center mx-auto">
+                <span className="text-3xl">⏸️</span>
+              </div>
+              <div>
+                <p className="font-bold text-lg text-orange-700">請先休息一下</p>
+                <p className="text-sm text-gray-500 mt-1">連續答錯 3 次，請稍待後再試</p>
+              </div>
+              <div className="bg-orange-50 border border-orange-200 rounded-xl p-4">
+                <p className="text-3xl font-mono font-bold text-orange-600">
+                  {Math.floor(countdown / 60).toString().padStart(2, '0')}:{(countdown % 60).toString().padStart(2, '0')}
+                </p>
+                <p className="text-xs text-orange-500 mt-1">倒數計時，時間到自動恢復</p>
+              </div>
+              <p className="text-xs text-gray-400">💡 趁這段時間翻閱書本，找找答案吧！</p>
+            </div>
+          )}
+
+          {step === "locked" && (
+            <div className="text-center py-6 space-y-4">
+              <div className="w-16 h-16 bg-red-100 rounded-full flex items-center justify-center mx-auto">
+                <Lock className="w-8 h-8 text-red-500" />
+              </div>
+              <div>
+                <p className="font-bold text-lg text-red-700">今日驗證已鎖定</p>
+                <p className="text-sm text-gray-500 mt-1">連續兩輪驗證失敗，請明天再來試試</p>
+              </div>
+              <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-left">
+                <p className="text-sm font-medium text-amber-800 mb-2">💡 溫馨提醒</p>
+                <p className="text-xs text-amber-700 leading-relaxed">
+                  驗證題目來自書本內容，需要實際翻閱書本才能作答。
+                  建議購買正版書籍，支持作者的辛勤創作！
+                </p>
+              </div>
+              {lockedPurchaseUrl && (
+                <a
+                  href={lockedPurchaseUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center justify-center gap-2 w-full py-3 px-4 bg-blue-600 text-white rounded-xl text-sm font-medium hover:bg-blue-700 transition-colors"
+                >
+                  <ShoppingCart className="w-4 h-4" />
+                  前往購書
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+              )}
+              <Button variant="ghost" className="w-full text-sm" onClick={onBack}>
+                返回書本列表
+              </Button>
             </div>
           )}
 

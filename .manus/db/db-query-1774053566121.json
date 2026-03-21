@@ -1,0 +1,9 @@
+{
+  "query": "\nALTER TABLE smart_book_verifications \nADD COLUMN suspended_until TIMESTAMP NULL COMMENT '暫停到此時間（3分鐘冷卻）',\nADD COLUMN locked_until TIMESTAMP NULL COMMENT '鎖書到此時間（明天才能再試）',\nADD COLUMN failed_round_count INT NOT NULL DEFAULT 0 COMMENT '連續失敗輪數（0=初始，1=第一輪全錯→暫停，2=第二輪全錯→鎖書）',\nADD COLUMN round_attempt_count INT NOT NULL DEFAULT 0 COMMENT '本輪嘗試次數（每輪最多3次）';\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute \nALTER TABLE smart_book_verifications \nADD COLUMN suspended_until TIMESTAMP NULL COMMENT '暫停到此時間（3分鐘冷卻）',\nADD COLUMN locked_until TIMESTAMP NULL COMMENT '鎖書到此時間（明天才能再試）',\nADD COLUMN failed_round_count INT NOT NULL DEFAULT 0 COMMENT '連續失敗輪數（0=初始，1=第一輪全錯→暫停，2=第二輪全錯→鎖書）',\nADD COLUMN round_attempt_count INT NOT NULL DEFAULT 0 COMMENT '本輪嘗試次數（每輪最多3次）';\n",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 2690
+}

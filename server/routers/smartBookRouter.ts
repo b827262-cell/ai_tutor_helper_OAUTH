@@ -1733,53 +1733,136 @@ export const smartBookStudentRouter = router({
     if (!verification) throw new TRPCError({ code: "NOT_FOUND", message: "驗證記錄不存在" });
     if (verification.status === "passed") return { success: true, passed: true };
 
-    // 更新嘗試次數
-    await db2.update(smartBookVerifications)
-      .set({ attemptCount: (verification.attemptCount || 0) + 1 })
-      .where(eq(smartBookVerifications.id, input.verificationId));
+    const now = new Date();
 
-    // 比對答案（嚴格比對：去除標點、空格，允許繁簡差異）
+    // 檢查是否鎖書中
+    if (verification.lockedUntil) {
+      const lockedUntil = new Date(verification.lockedUntil);
+      if (now < lockedUntil) {
+        const [book] = await db2.select({ purchaseUrl: smartBooks.purchaseUrl })
+          .from(smartBooks).where(eq(smartBooks.id, verification.bookId));
+        return {
+          success: true, passed: false,
+          locked: true,
+          lockedUntil: verification.lockedUntil,
+          purchaseUrl: book?.purchaseUrl || null,
+          hint: "此書本今日已鎖定，明天再來吧！建議购買正版書籍支持作者。",
+        };
+      }
+    }
+
+    // 檢查是否暑定中
+    if (verification.suspendedUntil) {
+      const suspendedUntil = new Date(verification.suspendedUntil);
+      if (now < suspendedUntil) {
+        return {
+          success: true, passed: false,
+          suspended: true,
+          suspendedUntil: verification.suspendedUntil,
+          hint: "請先休息一下，3分鐘後再嘗試。",
+        };
+      }
+    }
+
+    // 比對答案
     const normalize = (s: string) => s.replace(/[，。、！？\s,\.!?\-—]/g, "").toLowerCase();
     const userAnswer = normalize(input.answer);
     const correctAnswer = normalize(verification.correctAnswer || "");
 
-    // 安全性規則：使用者答案至少需要 2 個字才進行比對，避免輸入單字就通過
     const MIN_ANSWER_LENGTH = 2;
     if (userAnswer.length < MIN_ANSWER_LENGTH) {
-      return { success: true, passed: false, hint: `答案太短，請輸入更完整的答案（嘗試次數：${(verification.attemptCount || 0) + 1}）` };
+      return { success: true, passed: false, hint: "答案太短，請輸入更完整的答案" };
     }
 
-    // 比對邏輯：
-    // 1. 完全相符
-    // 2. 使用者答案包含正確答案（允許學生輸入包含答案的完整句子）
-    // 注意：移除了 correctAnswer.includes(userAnswer) 的規則，避免輸入單字就通過
     const passed = userAnswer === correctAnswer ||
       (correctAnswer.length >= MIN_ANSWER_LENGTH && userAnswer.includes(correctAnswer));
 
     if (passed) {
-      // 計算過期時間
       const [book] = await db2.select({ verificationValidDays: smartBooks.verificationValidDays })
         .from(smartBooks).where(eq(smartBooks.id, verification.bookId));
 
       let expiredAt: string | null = null;
       if (book && book.verificationValidDays === -1) {
-        // 每次都要驗證：通過後立即設為過期（下次進入就需重新驗證）
-        expiredAt = new Date().toISOString().slice(0, 19).replace("T", " ");
+        expiredAt = now.toISOString().slice(0, 19).replace("T", " ");
       } else if (book && book.verificationValidDays > 0) {
-        const expDate = new Date();
+        const expDate = new Date(now);
         expDate.setDate(expDate.getDate() + book.verificationValidDays);
         expiredAt = expDate.toISOString().slice(0, 19).replace("T", " ");
       }
 
       await db2.update(smartBookVerifications).set({
         status: "passed",
-        passedAt: new Date().toISOString().slice(0, 19).replace("T", " "),
+        passedAt: now.toISOString().slice(0, 19).replace("T", " "),
         expiredAt: expiredAt || undefined,
+        roundAttemptCount: 0,
       }).where(eq(smartBookVerifications.id, input.verificationId));
 
       return { success: true, passed: true };
+    }
+
+    // 答错：更新本輪嘗試次數
+    const newRoundAttemptCount = (verification.roundAttemptCount || 0) + 1;
+    const newAttemptCount = (verification.attemptCount || 0) + 1;
+    const MAX_ATTEMPTS_PER_ROUND = 3;
+
+    if (newRoundAttemptCount < MAX_ATTEMPTS_PER_ROUND) {
+      // 本輪還有機會
+      await db2.update(smartBookVerifications).set({
+        attemptCount: newAttemptCount,
+        roundAttemptCount: newRoundAttemptCount,
+      }).where(eq(smartBookVerifications.id, input.verificationId));
+
+      const attemptsLeft = MAX_ATTEMPTS_PER_ROUND - newRoundAttemptCount;
+      return {
+        success: true, passed: false,
+        attemptsLeft,
+        hint: `答案不正確，還有 ${attemptsLeft} 次機會，可以換一題。`,
+      };
+    }
+
+    // 本輪 3 次全錯
+    const newFailedRoundCount = (verification.failedRoundCount || 0) + 1;
+
+    if (newFailedRoundCount === 1) {
+      // 第一輪全錯：暑定 3 分鐘
+      const suspendedUntil = new Date(now.getTime() + 3 * 60 * 1000);
+      await db2.update(smartBookVerifications).set({
+        attemptCount: newAttemptCount,
+        roundAttemptCount: 0,
+        failedRoundCount: newFailedRoundCount,
+        suspendedUntil: suspendedUntil.toISOString().slice(0, 19).replace("T", " "),
+      }).where(eq(smartBookVerifications.id, input.verificationId));
+
+      return {
+        success: true, passed: false,
+        suspended: true,
+        suspendedUntil: suspendedUntil.toISOString(),
+        hint: "連續答錯 3 次！請先休息 3 分鐘，平靜一下再來。",
+      };
     } else {
-      return { success: true, passed: false, hint: `答案不正確，請再試一次（嘗試次數：${(verification.attemptCount || 0) + 1}）` };
+      // 第二輪全錯：鎖書到明天
+      const tomorrow = new Date(now);
+      tomorrow.setDate(tomorrow.getDate() + 1);
+      tomorrow.setHours(0, 0, 0, 0);
+
+      await db2.update(smartBookVerifications).set({
+        attemptCount: newAttemptCount,
+        roundAttemptCount: 0,
+        failedRoundCount: newFailedRoundCount,
+        lockedUntil: tomorrow.toISOString().slice(0, 19).replace("T", " "),
+        suspendedUntil: undefined,
+      }).where(eq(smartBookVerifications.id, input.verificationId));
+
+      const [book] = await db2.select({ purchaseUrl: smartBooks.purchaseUrl })
+        .from(smartBooks).where(eq(smartBooks.id, verification.bookId));
+
+      return {
+        success: true, passed: false,
+        locked: true,
+        lockedUntil: tomorrow.toISOString(),
+        purchaseUrl: book?.purchaseUrl || null,
+        hint: "連續兩輪驗證失敗，此書本今日已鎖定。明天再來吧！建議购買正版書籍支持作者。",
+      };
     }
   }),
 
