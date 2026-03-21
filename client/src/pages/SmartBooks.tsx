@@ -1138,25 +1138,7 @@ function ChapterLearning({
   });
   const endSessionMutation = trpc.smartBookLearning.endLearningSession.useMutation();
 
-  // 章節切換驗證
-  const [pendingChapter, setPendingChapter] = useState<any>(null);
-  const [showChapterVerify, setShowChapterVerify] = useState(false);
-  const { data: chapterVerifyStatus } = trpc.smartBookLearning.checkChapterVerification.useQuery(
-    { bookId: book.id, chapterId: chapter.id },
-    { staleTime: 60 * 1000 }
-  );
-  const completeChapterVerifyMutation = trpc.smartBookLearning.completeChapterVerification.useMutation({
-    onSuccess: (data) => {
-      toast.success(`✅ 驗證通過！獲得 ${data.bonusCredits} 點獎勵`);
-      refetchCredits();
-      refetchTodayHistory();
-      setShowChapterVerify(false);
-      if (pendingChapter) {
-        handleSelectChapter(pendingChapter, true);
-        setPendingChapter(null);
-      }
-    },
-  });
+  // 章節切換驗證（已移除，學生可自由切換章節）
 
   // 挑戰考題
   const [showChallenge, setShowChallenge] = useState(false);
@@ -1448,13 +1430,7 @@ function ChapterLearning({
     const chapterData = allChapters.find((c: any) => c.id === ch.id);
     const chapterProgress = chapterData?.progress ?? ch.progress ?? 0;
     const isChapterAlreadyCompleted = chapterProgress >= 80;
-    // 若需要章節驗證且未跳過，且該章節尚未完成學習
-    if (!skipVerify && !isChapterAlreadyCompleted) {
-      setPendingChapter(ch);
-      // 先查詢是否需要驗證（直接呼叫 API）
-      setShowChapterVerify(true);
-      return;
-    }
+
     setChapter(ch);
     setMessages([]);
     setAnsweredQAs({});
@@ -1504,36 +1480,7 @@ function ChapterLearning({
         </div>
       )}
 
-      {/* 章節切換驗證 Dialog */}
-      {showChapterVerify && pendingChapter && (
-        <div className="fixed inset-0 bg-black/50 z-40 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl shadow-xl max-w-sm w-full p-6">
-            <BookOpenCheck className="w-12 h-12 text-blue-500 mx-auto mb-3" />
-            <h3 className="text-lg font-bold text-center mb-1">切換章節需要驗證</h3>
-            <p className="text-gray-500 text-sm text-center mb-4">
-              今天第一次切換到「{pendingChapter.title}」，需要完成驗證才能繼續學習
-            </p>
-            <div className="bg-blue-50 rounded-lg p-3 text-sm text-blue-700 mb-4">
-              驗證通過後將獲得獎勵點數 🎁
-            </div>
-            <div className="flex gap-2">
-              <button
-                onClick={() => { setShowChapterVerify(false); setPendingChapter(null); }}
-                className="flex-1 py-2 border border-gray-200 rounded-lg text-sm text-gray-600 hover:bg-gray-50"
-              >
-                取消
-              </button>
-              <button
-                onClick={() => completeChapterVerifyMutation.mutate({ bookId: book.id, chapterId: pendingChapter.id })}
-                disabled={completeChapterVerifyMutation.isPending}
-                className="flex-1 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 disabled:opacity-50"
-              >
-                {completeChapterVerifyMutation.isPending ? '驗證中...' : '開始驗證'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* 章節切換驗證已移除 */}
 
       {/* 挑戰考題 Dialog */}
       {showChallenge && (
