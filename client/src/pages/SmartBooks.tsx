@@ -40,8 +40,6 @@ import {
   Save,
   NotebookPen,
   RotateCcw,
-  Calculator,
-  ArrowRight,
 } from "lucide-react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Streamdown } from "streamdown";
@@ -192,30 +190,7 @@ function BookList({ onSelectBook }: { onSelectBook: (book: any) => void }) {
         <p className="text-gray-500 text-sm mt-1">選擇書本，開始 AI 引導式學習</p>
       </div>
 
-      {/* 智能工具區 */}
-      <div className="mb-6">
-        <h2 className="text-sm font-semibold text-gray-500 uppercase tracking-wider mb-3">智能工具</h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-          {/* 會計實務助手 */}
-          <button
-            onClick={() => navigate("/accounting-assistant")}
-            className="flex items-center gap-4 bg-gradient-to-br from-indigo-50 to-purple-50 border border-indigo-200 rounded-xl p-4 hover:shadow-md hover:border-indigo-300 transition-all text-left group"
-          >
-            <div className="w-12 h-12 bg-indigo-600 rounded-xl flex items-center justify-center flex-shrink-0 group-hover:scale-105 transition-transform">
-              <Calculator className="w-6 h-6 text-white" />
-            </div>
-            <div className="flex-1 min-w-0">
-              <h3 className="font-semibold text-gray-800 text-sm">會計實務助手</h3>
-              <p className="text-xs text-gray-500 mt-0.5">稅務問答 · 分錄練習</p>
-              <div className="flex gap-1 mt-1.5">
-                <span className="text-xs bg-indigo-100 text-indigo-700 px-2 py-0.5 rounded-full">台灣稅法</span>
-                <span className="text-xs bg-purple-100 text-purple-700 px-2 py-0.5 rounded-full">AI 批改</span>
-              </div>
-            </div>
-            <ArrowRight className="w-4 h-4 text-indigo-400 group-hover:text-indigo-600 group-hover:translate-x-1 transition-all" />
-          </button>
-        </div>
-      </div>
+      {/* 智能工具區 - 已移至智能專區，此處隱藏 */}
 
       <h2 className="text-sm font-semibold text-gray-500 uppercase tracking-wider mb-3">智能書本</h2>
 
@@ -1584,7 +1559,7 @@ function ChapterLearning({
                       <p className="text-sm font-medium text-gray-800 mb-1">{idx + 1}. {q.questionText}</p>
                       {/* 頁碼已隱藏，讓學生自行翻書找內容 */}
                       <div className="space-y-1.5">
-                        {(q.options as any[]).map((opt: any) => (
+                        {(Array.isArray(q.options) ? q.options : (typeof q.options === 'string' ? (() => { try { return JSON.parse(q.options); } catch { return []; } })() : [])).map((opt: any) => (
                           <button
                             key={opt.label}
                             onClick={() => setChallengeAnswers(prev => ({ ...prev, [q.id]: opt.label }))}
@@ -1773,7 +1748,7 @@ function ChapterLearning({
                     <div key={q.id} className="border rounded-xl p-4">
                       <p className="text-sm font-medium text-gray-800 mb-2">{idx + 1}. {q.questionText}</p>
                       <div className="space-y-1.5">
-                        {(q.options as any[]).map((opt: any) => (
+                        {(Array.isArray(q.options) ? q.options : (typeof q.options === 'string' ? (() => { try { return JSON.parse(q.options); } catch { return []; } })() : [])).map((opt: any) => (
                           <button
                             key={opt.label}
                             onClick={() => setCompletionQuizAnswers(prev => ({ ...prev, [q.id]: opt.label }))}

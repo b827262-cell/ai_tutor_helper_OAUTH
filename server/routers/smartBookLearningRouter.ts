@@ -546,14 +546,22 @@ export const smartBookLearningRouter = router({
 
       // 隱藏答案
       return {
-        questions: selected.map((q: any) => ({
-          id: q.id,
-          displayText: q.displayText,
-          questionText: q.questionText,
-          options: q.options,
-          pageRef: q.pageRef,
-          caseLabel: q.caseLabel,
-        })),
+        questions: selected.map((q: any) => {
+          // MySQL JSON 欄位有時回傳字串，需要做 JSON.parse 防護
+          let options = q.options;
+          if (typeof options === 'string') {
+            try { options = JSON.parse(options); } catch { options = []; }
+          }
+          if (!Array.isArray(options)) options = [];
+          return {
+            id: q.id,
+            displayText: q.displayText,
+            questionText: q.questionText,
+            options,
+            pageRef: q.pageRef,
+            caseLabel: q.caseLabel,
+          };
+        }),
         rewardCredits: settings.challengeRewardCredits,
         totalQuestions: selected.length,
       };
