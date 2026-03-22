@@ -2692,3 +2692,47 @@ export const smartBookSavedMessages = mysqlTable("smart_book_saved_messages", {
 ]);
 export type SmartBookSavedMessage = typeof smartBookSavedMessages.$inferSelect;
 export type InsertSmartBookSavedMessage = typeof smartBookSavedMessages.$inferInsert;
+
+// ===== 引導式學習備課系統 =====
+// 知識點表（管理員備課用）
+export const lessonPoints = mysqlTable("lesson_points", {
+  id: int("id").autoincrement().primaryKey(),
+  bookId: int("book_id").notNull(),
+  chapterId: int("chapter_id").notNull(),
+  sortOrder: int("sort_order").default(0).notNull(), // 排序順序
+  explanation: text("explanation").notNull(),          // 家教口吻講解文字
+  question: text("question").notNull(),                // 引導式提問
+  options: json("options").notNull(),                  // 選項陣列 ["選A", "選B", "選C", "🤔 我還不太懂"]
+  correctIndex: int("correct_index").notNull(),        // 正確答案索引（0-based）
+  imageUrl: varchar("image_url", { length: 1000 }),    // 圖片 URL（選填）
+  imageHint: varchar("image_hint", { length: 500 }),   // 圖片說明提示（選填）
+  needsImage: tinyint("needs_image").default(0),       // AI 偵測到需要圖片（1=是）
+  isPublished: tinyint("is_published").default(0).notNull(), // 是否發布給學生
+  createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+  updatedAt: timestamp("updated_at", { mode: 'string' }).defaultNow().onUpdateNow().notNull(),
+},
+(table) => [
+  index("lp_bookId_chapterId_idx").on(table.bookId, table.chapterId),
+  index("lp_chapterId_sortOrder_idx").on(table.chapterId, table.sortOrder),
+]);
+export type LessonPoint = typeof lessonPoints.$inferSelect;
+export type InsertLessonPoint = typeof lessonPoints.$inferInsert;
+
+// 學生知識點學習進度表
+export const lessonProgress = mysqlTable("lesson_progress", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("user_id").notNull(),
+  bookId: int("book_id").notNull(),
+  chapterId: int("chapter_id").notNull(),
+  lessonPointId: int("lesson_point_id").notNull(), // 哪個知識點
+  completed: tinyint("completed").default(0).notNull(), // 是否完成（答對）
+  attempts: int("attempts").default(0).notNull(),        // 嘗試次數
+  completedAt: timestamp("completed_at", { mode: 'string' }), // 完成時間
+  createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+},
+(table) => [
+  index("lprog_userId_chapterId_idx").on(table.userId, table.chapterId),
+  index("lprog_userId_lessonPointId_idx").on(table.userId, table.lessonPointId),
+]);
+export type LessonProgress = typeof lessonProgress.$inferSelect;
+export type InsertLessonProgress = typeof lessonProgress.$inferInsert;

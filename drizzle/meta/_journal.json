@@ -519,6 +519,13 @@
       "when": 1774106659112,
       "tag": "0073_crazy_triathlon",
       "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "5",
+      "when": 1774136589635,
+      "tag": "0074_acoustic_angel",
+      "breakpoints": true
     }
   ]
 }

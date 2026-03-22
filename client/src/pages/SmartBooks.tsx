@@ -1397,6 +1397,7 @@ function ChapterLearning({
     isCompletion?: boolean;
   }>>([]);
   const [isReviewMode, setIsReviewMode] = useState(false); // 測驗完成後進入複習問答模式
+  const [isGuidedMode, setIsGuidedMode] = useState(false); // 引導式學習模式（先講解再出選項題）
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [selectedText, setSelectedText] = useState("");
@@ -1505,6 +1506,47 @@ function ChapterLearning({
   // 問題計數（每 10 問提醒清空）
   const [questionCount, setQuestionCount] = useState(0);
   const [showClearReminder, setShowClearReminder] = useState(false);
+
+  // ===== 引導式學習模式 =====
+  // 取得章節已發布的知識點
+  const { data: lessonPointsData } = trpc.lessonPointsStudent.getPublished.useQuery(
+    { chapterId: chapter.id },
+    { staleTime: 60 * 1000 }
+  );
+  const lessonPointsList = lessonPointsData?.points || [];
+  const hasLessonPoints = lessonPointsData?.hasLessonPoints ?? false;
+  // 取得學生的知識點學習進度
+  const { data: lessonProgressData, refetch: refetchLessonProgress } = trpc.lessonPointsStudent.getProgress.useQuery(
+    { chapterId: chapter.id },
+    { staleTime: 30 * 1000 }
+  );
+  const completedLessonIds = new Set(lessonProgressData?.completedIds || []);
+  // 目前顯示的知識點索引
+  const [currentLessonIndex, setCurrentLessonIndex] = useState(0);
+  // 是否已回答當前知識點
+  const [lessonAnswerState, setLessonAnswerState] = useState<{ answered: boolean; correct: boolean; selectedIndex: number | null }>({ answered: false, correct: false, selectedIndex: null });
+  // 是否已完成所有知識點（進入自由問答）
+  const [lessonAllCompleted, setLessonAllCompleted] = useState(false);
+  // 記錄知識點答題
+  const recordLessonAnswerMutation = trpc.lessonPointsStudent.recordAnswer.useMutation({
+    onSuccess: () => { refetchLessonProgress(); },
+  });
+  // 恢復引導式學習進度（當 lessonProgressData 載入後）
+  useEffect(() => {
+    if (!lessonProgressData || !lessonPointsList.length) return;
+    const completedIds = new Set(lessonProgressData.completedIds || []);
+    // 如果所有知識點都已完成，直接進入自由問答
+    const allDone = lessonPointsList.every((p: any) => completedIds.has(p.id));
+    if (allDone) {
+      setLessonAllCompleted(true);
+      return;
+    }
+    // 找到第一個未完成的知識點
+    const firstIncompleteIdx = lessonPointsList.findIndex((p: any) => !completedIds.has(p.id));
+    if (firstIncompleteIdx > 0) {
+      setCurrentLessonIndex(firstIncompleteIdx);
+    }
+  }, [lessonProgressData?.completedIds?.length, lessonPointsList.length]);
 
   // 圖片上傳相關 state
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -1830,8 +1872,57 @@ function ChapterLearning({
       message: text || '請幫我解說這張圖表的意義、讀法與考試重點。',
       isInitial: false,
       isReviewMode: isReviewMode,
+      isGuidedMode: isGuidedMode,
       imageUrl: imageUrl || undefined,
     });
+  };
+
+  // ===== 引導式學習：處理選項點擊 =====
+  const handleLessonOptionClick = (optionIndex: number) => {
+    if (lessonAnswerState.answered) return;
+    const currentPoint = lessonPointsList[currentLessonIndex];
+    if (!currentPoint) return;
+    const options: string[] = JSON.parse(currentPoint.options || '[]');
+    const correctIndex: number = currentPoint.correctIndex ?? 0;
+    const isCorrect = optionIndex === correctIndex;
+    setLessonAnswerState({ answered: true, correct: isCorrect, selectedIndex: optionIndex });
+    // 記錄答題
+    recordLessonAnswerMutation.mutate({
+      bookId: book.id,
+      chapterId: chapter.id,
+      lessonPointId: currentPoint.id,
+      correct: isCorrect,
+    });
+    // 答對：1.5 秒後自動前進到下一個知識點
+    if (isCorrect) {
+      setTimeout(() => {
+        const nextIndex = currentLessonIndex + 1;
+        if (nextIndex >= lessonPointsList.length) {
+          // 全部完成！進入自由問答
+          setLessonAllCompleted(true);
+          setIsReviewMode(true);
+          // 觸發 AI 開場白（引導式學習完成）
+          setLoading(true);
+          setMessages([{ role: 'assistant', content: '', isStreaming: true }]);
+          sendMessage.mutate({
+            bookId: book.id,
+            chapterId: chapter.id,
+            message: '引導式學習完成',
+            isInitial: false,
+            isReviewMode: true,
+          });
+        } else {
+          setCurrentLessonIndex(nextIndex);
+          setLessonAnswerState({ answered: false, correct: false, selectedIndex: null });
+        }
+      }, 1500);
+    }
+    // 答錯：保留在同一點，顯示错誤提示，學生可以再次選擇
+    if (!isCorrect) {
+      setTimeout(() => {
+        setLessonAnswerState({ answered: false, correct: false, selectedIndex: null });
+      }, 2000);
+    }
   };
 
   const handleAskSelected = () => {
@@ -2719,7 +2810,122 @@ function ChapterLearning({
         </div>
       )}
 
-      {/* 對話主體 */}
+      {/* ===== 引導式學習模式 UI ===== */}
+      {hasLessonPoints && !lessonAllCompleted && !isReviewMode && (
+        <div className="flex-1 overflow-y-auto">
+          <div className="max-w-4xl mx-auto px-4 py-6">
+            {/* 進度指示 */}
+            <div className="flex items-center justify-between mb-6">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-full bg-blue-600 flex items-center justify-center">
+                  <BookOpen className="w-4 h-4 text-white" />
+                </div>
+                <span className="text-sm font-semibold text-gray-700">AI 家教引導學習</span>
+              </div>
+              <span className="text-xs text-gray-400 bg-gray-100 rounded-full px-3 py-1">
+                {currentLessonIndex + 1} / {lessonPointsList.length}
+              </span>
+            </div>
+
+            {/* 知識點卡片 */}
+            {(() => {
+              const point = lessonPointsList[currentLessonIndex];
+              if (!point) return null;
+              const options: string[] = (() => { try { return JSON.parse(point.options || '[]'); } catch { return []; } })();
+              const correctIndex: number = point.correctIndex ?? 0;
+              return (
+                <div className="space-y-4">
+                  {/* 講解區 */}
+                  <div className="bg-white rounded-2xl shadow-sm border px-5 py-4">
+                    {point.imageUrl && (
+                      <img src={point.imageUrl} alt="知識點圖片" className="w-full max-h-64 object-contain rounded-xl mb-4 border" />
+                    )}
+                    <div className="prose prose-sm max-w-none leading-relaxed [&_p]:mb-3 [&_strong]:font-semibold" style={{ fontSize: `${fontSize}px` }}>
+                      <Streamdown>{point.explanation}</Streamdown>
+                    </div>
+                  </div>
+
+                  {/* 引導問題 */}
+                  {point.question && (
+                    <div className="bg-blue-50 border border-blue-200 rounded-2xl px-5 py-4">
+                      <p className="text-sm font-medium text-blue-800" style={{ fontSize: `${fontSize}px` }}>{point.question}</p>
+                    </div>
+                  )}
+
+                  {/* 選項按鈕 */}
+                  <div className="space-y-2">
+                    {options.map((opt, idx) => {
+                      const isSelected = lessonAnswerState.selectedIndex === idx;
+                      const isCorrect = idx === correctIndex;
+                      let btnClass = 'w-full text-left rounded-xl px-4 py-3 border text-sm font-medium transition-all ';
+                      if (lessonAnswerState.answered) {
+                        if (isSelected && lessonAnswerState.correct) btnClass += 'bg-green-100 border-green-400 text-green-800';
+                        else if (isSelected && !lessonAnswerState.correct) btnClass += 'bg-red-100 border-red-400 text-red-800';
+                        else if (isCorrect && !lessonAnswerState.correct) btnClass += 'bg-green-50 border-green-300 text-green-700';
+                        else btnClass += 'bg-gray-50 border-gray-200 text-gray-500 opacity-60';
+                      } else {
+                        btnClass += 'bg-white border-gray-200 text-gray-700 hover:bg-blue-50 hover:border-blue-300 hover:text-blue-700 cursor-pointer';
+                      }
+                      return (
+                        <button
+                          key={idx}
+                          className={btnClass}
+                          style={{ fontSize: `${fontSize}px` }}
+                          onClick={() => handleLessonOptionClick(idx)}
+                          disabled={lessonAnswerState.answered}
+                        >
+                          <span className="font-bold mr-2">{['A', 'B', 'C', 'D'][idx]}.</span>{opt}
+                          {lessonAnswerState.answered && isSelected && lessonAnswerState.correct && <span className="ml-2">✅</span>}
+                          {lessonAnswerState.answered && isSelected && !lessonAnswerState.correct && <span className="ml-2">❌</span>}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* 答題回饋 */}
+                  {lessonAnswerState.answered && (
+                    <div className={`rounded-xl px-4 py-3 text-sm font-medium ${
+                      lessonAnswerState.correct ? 'bg-green-50 border border-green-200 text-green-700' : 'bg-red-50 border border-red-200 text-red-700'
+                    }`}>
+                      {lessonAnswerState.correct
+                        ? '✅ 答對了！繼續下一個知識點...'
+                        : '❌ 再想想看，2 秒後可以重新選擇'}
+                    </div>
+                  )}
+
+                  {/* 知識點進度點點 */}
+                  <div className="flex justify-center gap-1.5 pt-2">
+                    {lessonPointsList.map((_, i) => (
+                      <div
+                        key={i}
+                        className={`w-2 h-2 rounded-full transition-all ${
+                          i < currentLessonIndex ? 'bg-green-400'
+                          : i === currentLessonIndex ? 'bg-blue-500 w-3'
+                          : 'bg-gray-200'
+                        }`}
+                      />
+                    ))}
+                  </div>
+                </div>
+              );
+            })()}
+          </div>
+        </div>
+      )}
+
+      {/* 引導式學習完成提示（進入自由問答前的過渡） */}
+      {hasLessonPoints && lessonAllCompleted && messages.length === 0 && (
+        <div className="flex-1 flex items-center justify-center">
+          <div className="text-center">
+            <div className="text-4xl mb-3">🎉</div>
+            <p className="text-lg font-bold text-gray-800">引導式學習完成！</p>
+            <p className="text-sm text-gray-500 mt-1">正在切換到自由問答模式...</p>
+          </div>
+        </div>
+      )}
+
+      {/* 對話主體（引導式學習完成後 or 無知識點時顯示） */}
+      {(!hasLessonPoints || lessonAllCompleted || isReviewMode) && (
       <div className="flex-1 overflow-y-auto">
         <div className="max-w-4xl mx-auto px-4 py-4 space-y-4">
           {messages.map((msg, idx) => (
@@ -2833,6 +3039,7 @@ function ChapterLearning({
           <div ref={messagesEndRef} />
         </div>
       </div>
+      )}
 
       {/* 學習進度條 - 輸入框上方 */}
       {(() => {

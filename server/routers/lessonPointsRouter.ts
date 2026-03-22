@@ -1,0 +1,433 @@
+import { z } from "zod";
+import { TRPCError } from "@trpc/server";
+import { eq, and, asc, inArray } from "drizzle-orm";
+import { router, protectedProcedure } from "../_core/trpc";
+import { getDb } from "../db";
+import { lessonPoints, lessonProgress, smartBookChapters, smartBooks } from "../../drizzle/schema";
+import { invokeLLM } from "../_core/llm";
+import { storagePut } from "../storage";
+
+// ===== 管理員 API =====
+export const lessonPointsAdminRouter = router({
+
+  /** 取得章節的所有知識點 */
+  getByChapter: protectedProcedure.input(z.object({
+    chapterId: z.number(),
+  })).query(async ({ input, ctx }) => {
+    if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+    const points = await db2.select().from(lessonPoints)
+      .where(eq(lessonPoints.chapterId, input.chapterId))
+      .orderBy(asc(lessonPoints.sortOrder));
+    return { points };
+  }),
+
+  /** 列出知識點（支援按 bookId 或 chapterId 篩選） */
+  list: protectedProcedure.input(z.object({
+    bookId: z.number(),
+    chapterId: z.number().optional(),
+  })).query(async ({ input, ctx }) => {
+    if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+    const conditions = [eq(lessonPoints.bookId, input.bookId)];
+    if (input.chapterId) conditions.push(eq(lessonPoints.chapterId, input.chapterId));
+    const points = await db2.select().from(lessonPoints)
+      .where(and(...conditions))
+      .orderBy(asc(lessonPoints.chapterId), asc(lessonPoints.sortOrder));
+    return { lessonPoints: points.map(p => ({
+      ...p,
+      options: (() => { try { return JSON.parse(p.options as string); } catch { return []; } })(),
+    })) };
+  }),
+
+  /** 一鍵 AI 生成知識點（從章節 PDF 文字提取） */
+  generateByAI: protectedProcedure.input(z.object({
+    bookId: z.number(),
+    chapterId: z.number(),
+    imageUrl: z.string().optional(),   // 管理員上傳的圖片（選填）
+    imageHint: z.string().optional(),  // 圖片說明（選填）
+    replaceExisting: z.boolean().default(false), // 是否取代現有知識點
+  })).mutation(async ({ input, ctx }) => {
+    if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+
+    // 取得書本和章節資訊
+    const [book] = await db2.select().from(smartBooks).where(eq(smartBooks.id, input.bookId));
+    if (!book) throw new TRPCError({ code: 'NOT_FOUND', message: '書本不存在' });
+    const [chapter] = await db2.select().from(smartBookChapters).where(eq(smartBookChapters.id, input.chapterId));
+    if (!chapter) throw new TRPCError({ code: 'NOT_FOUND', message: '章節不存在' });
+
+    // 取得章節文字
+    let chapterText = "";
+    if (book.extractedText && book.pageIndex) {
+      const pageIndex = book.pageIndex as Array<{ page: number; startChar: number; endChar: number }>;
+      const startEntry = pageIndex.find(p => p.page === chapter.startPage);
+      const endEntry = pageIndex.find(p => p.page === chapter.endPage);
+      if (startEntry && endEntry) {
+        chapterText = book.extractedText.slice(startEntry.startChar, endEntry.endChar).slice(0, 8000);
+      }
+    }
+
+    // 組合 AI 提示
+    const messages: any[] = [
+      {
+        role: "system",
+        content: `你是一位專業的課程設計師，擅長將教科書內容轉化為引導式學習知識點。
+你的任務是從提供的章節內容中，提取 4～8 個核心知識點，每個知識點包含：
+1. 家教口吻的講解（2～4句，口語化、有溫度，可用比喻）
+2. 引導式提問（「你覺得...」、「那你想想看...」語氣，不要考試口吻）
+3. 3個選項（其中1個正確）
+4. 正確答案索引（0-based）
+5. 是否需要圖片（如果概念需要圖表才能理解，設為true）
+
+重要規則：
+- 不要說頁碼
+- 問題語氣要像家教在引導，不要像考試出題
+- 選項要有一定干擾性，讓學生真的需要思考
+- 知識點要按照課本的邏輯順序排列
+
+請以 JSON 格式回覆，格式如下：
+{
+  "points": [
+    {
+      "explanation": "家教口吻講解文字",
+      "question": "引導式提問",
+      "options": ["選項A", "選項B", "選項C"],
+      "correctIndex": 0,
+      "needsImage": false
+    }
+  ]
+}`
+      }
+    ];
+
+    // 如果有圖片，加入視覺分析
+    if (input.imageUrl) {
+      messages.push({
+        role: "user",
+        content: [
+          {
+            type: "image_url",
+            image_url: { url: input.imageUrl }
+          },
+          {
+            type: "text",
+            text: `請根據這張圖片${input.imageHint ? `（${input.imageHint}）` : ''}，生成對應的知識點。章節標題：${chapter.title}${chapterText ? `\n\n章節文字內容（供參考）：\n${chapterText.slice(0, 3000)}` : ''}`
+          }
+        ]
+      });
+    } else {
+      messages.push({
+        role: "user",
+        content: `請根據以下章節內容，生成引導式學習知識點。
+章節標題：${chapter.title}
+章節內容：
+${chapterText || '（無文字內容，請根據章節標題生成通用知識點）'}`
+      });
+    }
+
+    const response = await invokeLLM({
+      messages,
+      response_format: {
+        type: "json_schema",
+        json_schema: {
+          name: "lesson_points",
+          strict: true,
+          schema: {
+            type: "object",
+            properties: {
+              points: {
+                type: "array",
+                items: {
+                  type: "object",
+                  properties: {
+                    explanation: { type: "string" },
+                    question: { type: "string" },
+                    options: { type: "array", items: { type: "string" } },
+                    correctIndex: { type: "integer" },
+                    needsImage: { type: "boolean" }
+                  },
+                  required: ["explanation", "question", "options", "correctIndex", "needsImage"],
+                  additionalProperties: false
+                }
+              }
+            },
+            required: ["points"],
+            additionalProperties: false
+          }
+        }
+      }
+    });
+
+    const content = response.choices[0]?.message?.content;
+    if (!content) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'AI 生成失敗' });
+
+    let parsed: { points: Array<{ explanation: string; question: string; options: string[]; correctIndex: number; needsImage: boolean }> };
+    try {
+      parsed = JSON.parse(content);
+    } catch {
+      throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'AI 回覆格式錯誤' });
+    }
+
+    // 如果取代現有，先刪除
+    if (input.replaceExisting) {
+      await db2.delete(lessonPoints).where(eq(lessonPoints.chapterId, input.chapterId));
+    }
+
+    // 取得現有最大 sortOrder
+    const existing = await db2.select().from(lessonPoints)
+      .where(eq(lessonPoints.chapterId, input.chapterId))
+      .orderBy(asc(lessonPoints.sortOrder));
+    const maxSort = existing.length > 0 ? Math.max(...existing.map(p => p.sortOrder)) + 1 : 0;
+
+    // 批次插入知識點
+    const toInsert = parsed.points.map((p, i) => ({
+      bookId: input.bookId,
+      chapterId: input.chapterId,
+      sortOrder: maxSort + i,
+      explanation: p.explanation,
+      question: p.question,
+      options: JSON.stringify([...p.options, "🤔 我還不太懂，再解釋一次"]),
+      correctIndex: p.correctIndex,
+      imageUrl: input.imageUrl || null,
+      imageHint: input.imageHint || null,
+      needsImage: p.needsImage ? 1 : 0,
+      isPublished: 0,
+    }));
+
+    for (const item of toInsert) {
+      await db2.insert(lessonPoints).values(item);
+    }
+
+    const newPoints = await db2.select().from(lessonPoints)
+      .where(eq(lessonPoints.chapterId, input.chapterId))
+      .orderBy(asc(lessonPoints.sortOrder));
+
+    return { points: newPoints, generated: toInsert.length };
+  }),
+
+  /** 手動新增知識點 */
+  create: protectedProcedure.input(z.object({
+    bookId: z.number(),
+    chapterId: z.number(),
+    explanation: z.string(),
+    question: z.string(),
+    options: z.array(z.string()).min(2),
+    correctIndex: z.number(),
+    imageUrl: z.string().optional(),
+    imageHint: z.string().optional(),
+    needsImage: z.boolean().default(false),
+  })).mutation(async ({ input, ctx }) => {
+    if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+
+    const existing = await db2.select().from(lessonPoints)
+      .where(eq(lessonPoints.chapterId, input.chapterId))
+      .orderBy(asc(lessonPoints.sortOrder));
+    const maxSort = existing.length > 0 ? Math.max(...existing.map(p => p.sortOrder)) + 1 : 0;
+
+    // 確保最後一個選項是「我還不太懂」
+    const opts = input.options.filter(o => !o.includes('我還不太懂'));
+    opts.push("🤔 我還不太懂，再解釋一次");
+
+    await db2.insert(lessonPoints).values({
+      bookId: input.bookId,
+      chapterId: input.chapterId,
+      sortOrder: maxSort,
+      explanation: input.explanation,
+      question: input.question,
+      options: JSON.stringify(opts),
+      correctIndex: input.correctIndex,
+      imageUrl: input.imageUrl || null,
+      imageHint: input.imageHint || null,
+      needsImage: input.needsImage ? 1 : 0,
+      isPublished: 0,
+    });
+
+    const newPoints = await db2.select().from(lessonPoints)
+      .where(eq(lessonPoints.chapterId, input.chapterId))
+      .orderBy(asc(lessonPoints.sortOrder));
+    return { points: newPoints };
+  }),
+
+  /** 更新知識點 */
+  update: protectedProcedure.input(z.object({
+    id: z.number(),
+    explanation: z.string().optional(),
+    question: z.string().optional(),
+    options: z.array(z.string()).optional(),
+    correctIndex: z.number().optional(),
+    imageUrl: z.string().nullable().optional(),
+    imageHint: z.string().nullable().optional(),
+    needsImage: z.boolean().optional(),
+    isPublished: z.boolean().optional(),
+    sortOrder: z.number().optional(),
+  })).mutation(async ({ input, ctx }) => {
+    if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+
+    const updateData: any = {};
+    if (input.explanation !== undefined) updateData.explanation = input.explanation;
+    if (input.question !== undefined) updateData.question = input.question;
+    if (input.options !== undefined) {
+      const opts = input.options.filter(o => !o.includes('我還不太懂'));
+      opts.push("🤔 我還不太懂，再解釋一次");
+      updateData.options = JSON.stringify(opts);
+    }
+    if (input.correctIndex !== undefined) updateData.correctIndex = input.correctIndex;
+    if (input.imageUrl !== undefined) updateData.imageUrl = input.imageUrl;
+    if (input.imageHint !== undefined) updateData.imageHint = input.imageHint;
+    if (input.needsImage !== undefined) updateData.needsImage = input.needsImage ? 1 : 0;
+    if (input.isPublished !== undefined) updateData.isPublished = input.isPublished ? 1 : 0;
+    if (input.sortOrder !== undefined) updateData.sortOrder = input.sortOrder;
+
+    await db2.update(lessonPoints).set(updateData).where(eq(lessonPoints.id, input.id));
+    return { success: true };
+  }),
+
+  /** 刪除知識點 */
+  delete: protectedProcedure.input(z.object({
+    id: z.number(),
+  })).mutation(async ({ input, ctx }) => {
+    if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+    await db2.delete(lessonPoints).where(eq(lessonPoints.id, input.id));
+    return { success: true };
+  }),
+
+  /** 一鍵發布/取消發布章節所有知識點 */
+  publishChapter: protectedProcedure.input(z.object({
+    chapterId: z.number(),
+    publish: z.boolean(),
+  })).mutation(async ({ input, ctx }) => {
+    if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+    await db2.update(lessonPoints)
+      .set({ isPublished: input.publish ? 1 : 0 })
+      .where(eq(lessonPoints.chapterId, input.chapterId));
+    return { success: true };
+  }),
+
+  /** 上傳圖片到 S3 */
+  uploadImage: protectedProcedure.input(z.object({
+    base64: z.string(),
+    mimeType: z.string().default('image/jpeg'),
+    lessonPointId: z.number().optional(), // 若已有知識點，直接更新
+  })).mutation(async ({ input, ctx }) => {
+    if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
+
+    const buffer = Buffer.from(input.base64, 'base64');
+    const ext = input.mimeType.includes('png') ? 'png' : 'jpg';
+    const key = `lesson-images/${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
+    const { url } = await storagePut(key, buffer, input.mimeType);
+
+    // 若有知識點 ID，直接更新圖片
+    if (input.lessonPointId) {
+      const db2 = await getDb();
+      if (db2) {
+        await db2.update(lessonPoints).set({ imageUrl: url }).where(eq(lessonPoints.id, input.lessonPointId));
+      }
+    }
+
+    return { url };
+  }),
+
+  /** 重新排序知識點 */
+  reorder: protectedProcedure.input(z.object({
+    chapterId: z.number(),
+    orderedIds: z.array(z.number()), // 按新順序排列的 ID 陣列
+  })).mutation(async ({ input, ctx }) => {
+    if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+    for (let i = 0; i < input.orderedIds.length; i++) {
+      await db2.update(lessonPoints)
+        .set({ sortOrder: i })
+        .where(and(eq(lessonPoints.id, input.orderedIds[i]), eq(lessonPoints.chapterId, input.chapterId)));
+    }
+    return { success: true };
+  }),
+});
+
+// ===== 學生端 API =====
+export const lessonPointsStudentRouter = router({
+
+  /** 取得章節已發布的知識點 */
+  getPublished: protectedProcedure.input(z.object({
+    chapterId: z.number(),
+  })).query(async ({ input, ctx }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+    const points = await db2.select().from(lessonPoints)
+      .where(and(
+        eq(lessonPoints.chapterId, input.chapterId),
+        eq(lessonPoints.isPublished, 1)
+      ))
+      .orderBy(asc(lessonPoints.sortOrder));
+    return { points, hasLessonPoints: points.length > 0 };
+  }),
+
+  /** 取得學生在此章節的學習進度 */
+  getProgress: protectedProcedure.input(z.object({
+    chapterId: z.number(),
+  })).query(async ({ input, ctx }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+
+    const progress = await db2.select().from(lessonProgress)
+      .where(and(
+        eq(lessonProgress.userId, ctx.user.id),
+        eq(lessonProgress.chapterId, input.chapterId)
+      ));
+
+    const completedIds = new Set(progress.filter(p => p.completed).map(p => p.lessonPointId));
+    return { progress, completedIds: Array.from(completedIds) };
+  }),
+
+  /** 記錄學生回答（答對/答錯） */
+  recordAnswer: protectedProcedure.input(z.object({
+    bookId: z.number(),
+    chapterId: z.number(),
+    lessonPointId: z.number(),
+    correct: z.boolean(),
+  })).mutation(async ({ input, ctx }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+
+    // 查是否已有記錄
+    const [existing] = await db2.select().from(lessonProgress)
+      .where(and(
+        eq(lessonProgress.userId, ctx.user.id),
+        eq(lessonProgress.lessonPointId, input.lessonPointId)
+      ));
+
+    if (existing) {
+      await db2.update(lessonProgress)
+        .set({
+          attempts: existing.attempts + 1,
+          completed: input.correct ? 1 : existing.completed,
+          completedAt: input.correct && !existing.completed ? new Date().toISOString().slice(0, 19).replace('T', ' ') : existing.completedAt,
+        })
+        .where(eq(lessonProgress.id, existing.id));
+    } else {
+      await db2.insert(lessonProgress).values({
+        userId: ctx.user.id,
+        bookId: input.bookId,
+        chapterId: input.chapterId,
+        lessonPointId: input.lessonPointId,
+        completed: input.correct ? 1 : 0,
+        attempts: 1,
+        completedAt: input.correct ? new Date().toISOString().slice(0, 19).replace('T', ' ') : null,
+      });
+    }
+
+    return { success: true };
+  }),
+});

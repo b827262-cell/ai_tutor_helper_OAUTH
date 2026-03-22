@@ -63,6 +63,7 @@ import { realExamAdminRouter, realExamStudentRouter } from "./routers/realExamRo
 import { smartBookAdminRouter, smartBookStudentRouter } from "./routers/smartBookRouter";
 import { smartBookLearningRouter, smartBookLearningAdminRouter } from "./routers/smartBookLearningRouter";
 import { accountingRouter } from "./routers/accountingRouter";
+import { lessonPointsAdminRouter, lessonPointsStudentRouter } from "./routers/lessonPointsRouter";
 
 // ==================== 輔助函數 ====================
 
@@ -195,6 +196,10 @@ export const appRouter = router({
   smartBookStudent: smartBookStudentRouter,
   smartBookLearning: smartBookLearningRouter,
   smartBookLearningAdmin: smartBookLearningAdminRouter,
+
+  // ==================== 引導式學習備課系統 ====================
+  lessonPointsAdmin: lessonPointsAdminRouter,
+  lessonPointsStudent: lessonPointsStudentRouter,
 
   // ==================== 會計實務助手 ====================
   accounting: accountingRouter,

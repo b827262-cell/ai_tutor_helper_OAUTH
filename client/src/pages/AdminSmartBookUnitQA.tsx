@@ -12,6 +12,7 @@ import {
   Plus, Pencil, Trash2, BookOpen, FileText, MessageSquare,
   ChevronUp, ChevronDown, Eye, EyeOff, Settings, GripVertical,
   CheckCircle, Circle, AlertCircle, Coins, Sparkles, Loader2,
+  Image as ImageIcon, Upload, BookMarked, Layers, X,
 } from "lucide-react";
 import { useLocation, useParams } from "wouter";
 
@@ -134,6 +135,160 @@ export default function AdminSmartBookUnitQA() {
     onSuccess: () => { toast.success("設定已儲存"); setShowSettings(false); refetchSettings(); },
     onError: (e) => toast.error("儲存失敗：" + e.message),
   });
+
+  // 分頁切換
+  const [activeTab, setActiveTab] = useState<"qa" | "lesson">("lesson");
+
+  // 引導式知識點狀態
+  const [showLessonEditor, setShowLessonEditor] = useState(false);
+  const [editingLesson, setEditingLesson] = useState<any | null>(null);
+  const [lessonSelectedChapterId, setLessonSelectedChapterId] = useState<number | undefined>(undefined);
+  const [lessonForm, setLessonForm] = useState({
+    explanation: "",
+    question: "",
+    option0: "",
+    option1: "",
+    option2: "",
+    correctIndex: 0,
+    imageUrl: "",
+    imageHint: "",
+    sortOrder: 0,
+    isPublished: false,
+  });
+  const [lessonImagePreview, setLessonImagePreview] = useState("");
+  const [isUploadingLessonImage, setIsUploadingLessonImage] = useState(false);
+  const [showLessonGenDialog, setShowLessonGenDialog] = useState(false);
+  const [lessonGenReplaceExisting, setLessonGenReplaceExisting] = useState(false);
+
+  // 取得引導式知識點列表
+  const { data: lessonPointsData, refetch: refetchLessonPoints } = trpc.lessonPointsAdmin.list.useQuery(
+    { chapterId: lessonSelectedChapterId, bookId },
+    { enabled: bookId > 0 && activeTab === "lesson" }
+  );
+  const lessonPointsList = lessonPointsData?.lessonPoints ?? [];
+
+  // 引導式知識點 mutations
+  const createLessonMutation = trpc.lessonPointsAdmin.create.useMutation({
+    onSuccess: () => { toast.success("已新增知識點"); setShowLessonEditor(false); refetchLessonPoints(); },
+    onError: (e) => toast.error("新增失敗：" + e.message),
+  });
+  const updateLessonMutation = trpc.lessonPointsAdmin.update.useMutation({
+    onSuccess: () => { toast.success("已更新知識點"); setShowLessonEditor(false); setEditingLesson(null); refetchLessonPoints(); },
+    onError: (e) => toast.error("更新失敗：" + e.message),
+  });
+  const deleteLessonMutation = trpc.lessonPointsAdmin.delete.useMutation({
+    onSuccess: () => { toast.success("已刪除知識點"); refetchLessonPoints(); },
+    onError: (e) => toast.error("刪除失敗：" + e.message),
+  });
+  const generateLessonsMutation = trpc.lessonPointsAdmin.generateByAI.useMutation({
+    onSuccess: (data: any) => {
+      toast.success(`AI 已生成 ${data.generated} 個知識點！`);
+      setShowLessonGenDialog(false);
+      refetchLessonPoints();
+    },
+    onError: (e) => toast.error("AI 生成失敗：" + e.message),
+  });
+  const publishChapterMutation = trpc.lessonPointsAdmin.publishChapter.useMutation({
+    onSuccess: () => {
+      toast.success("已發布所有知識點！學生現在可以看到引導式學習");
+      refetchLessonPoints();
+    },
+    onError: (e) => toast.error("發布失敗：" + e.message),
+  });
+  const uploadLessonImageMutation = trpc.lessonPointsAdmin.uploadImage.useMutation({
+    onSuccess: (data: any) => {
+      setLessonForm(f => ({ ...f, imageUrl: data.url }));
+      setIsUploadingLessonImage(false);
+      toast.success("圖片上傳成功");
+    },
+    onError: (e) => { setIsUploadingLessonImage(false); toast.error("圖片上傳失敗：" + e.message); },
+  });
+
+  const handleLessonImageSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => setLessonImagePreview(ev.target?.result as string);
+    reader.readAsDataURL(file);
+    // 上傳圖片
+    setIsUploadingLessonImage(true);
+    const reader2 = new FileReader();
+    reader2.onload = (ev) => {
+      const base64 = (ev.target?.result as string).split(",")[1];
+      uploadLessonImageMutation.mutate({ base64, mimeType: file.type });
+    };
+    reader2.readAsDataURL(file);
+  };
+
+  const openCreateLesson = (chapterId?: number) => {
+    setEditingLesson(null);
+    setLessonImagePreview("");
+    setLessonForm({
+      explanation: "",
+      question: "",
+      option0: "",
+      option1: "",
+      option2: "",
+      correctIndex: 0,
+      imageUrl: "",
+      imageHint: "",
+      sortOrder: lessonPointsList.length * 10,
+      isPublished: false,
+    });
+    setShowLessonEditor(true);
+  };
+
+  const openEditLesson = (lp: any) => {
+    setEditingLesson(lp);
+    const opts = Array.isArray(lp.options) ? lp.options.filter((o: string) => !o.includes("我還不太懂")) : [];
+    setLessonImagePreview(lp.imageUrl || "");
+    setLessonForm({
+      explanation: lp.explanation || "",
+      question: lp.question || "",
+      option0: opts[0] || "",
+      option1: opts[1] || "",
+      option2: opts[2] || "",
+      correctIndex: lp.correctIndex ?? 0,
+      imageUrl: lp.imageUrl || "",
+      imageHint: lp.imageHint || "",
+      sortOrder: lp.sortOrder || 0,
+      isPublished: lp.isPublished === 1,
+    });
+    setShowLessonEditor(true);
+  };
+
+  const handleSaveLesson = () => {
+    const opts = [lessonForm.option0, lessonForm.option1, lessonForm.option2].filter(Boolean);
+    if (!lessonForm.explanation || !lessonForm.question || opts.length < 2) {
+      toast.error("請填寫講解、問題和至少 2 個選項");
+      return;
+    }
+    if (editingLesson) {
+      updateLessonMutation.mutate({
+        id: editingLesson.id,
+        explanation: lessonForm.explanation,
+        question: lessonForm.question,
+        options: opts,
+        correctIndex: lessonForm.correctIndex,
+        imageUrl: lessonForm.imageUrl || null,
+        imageHint: lessonForm.imageHint || null,
+        sortOrder: lessonForm.sortOrder,
+        isPublished: lessonForm.isPublished,
+      });
+    } else {
+      createLessonMutation.mutate({
+        chapterId: lessonSelectedChapterId || (chapters?.[0]?.id ?? 0),
+        bookId,
+        explanation: lessonForm.explanation,
+        question: lessonForm.question,
+        options: opts,
+        correctIndex: lessonForm.correctIndex,
+        imageUrl: lessonForm.imageUrl || null,
+        imageHint: lessonForm.imageHint || null,
+        needsImage: false,
+      });
+    }
+  };
 
   // AI 自動備課
   const [showAutoGenDialog, setShowAutoGenDialog] = useState(false);
@@ -271,6 +426,156 @@ export default function AdminSmartBookUnitQA() {
           </div>
         </div>
 
+        {/* 分頁切換 */}
+        <div className="flex gap-1 mb-6 bg-gray-100 rounded-xl p-1">
+          <button
+            onClick={() => setActiveTab("lesson")}
+            className={`flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-lg text-sm font-medium transition-colors ${activeTab === "lesson" ? "bg-white text-indigo-700 shadow-sm" : "text-gray-500 hover:text-gray-700"}`}
+          >
+            <BookMarked className="w-4 h-4" />
+            引導式知識點
+            <span className="text-xs bg-indigo-100 text-indigo-600 px-1.5 py-0.5 rounded-full">新</span>
+          </button>
+          <button
+            onClick={() => setActiveTab("qa")}
+            className={`flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-lg text-sm font-medium transition-colors ${activeTab === "qa" ? "bg-white text-gray-800 shadow-sm" : "text-gray-500 hover:text-gray-700"}`}
+          >
+            <Layers className="w-4 h-4" />
+            單元互動 QA
+          </button>
+        </div>
+
+        {/* ===== 引導式知識點分頁 ===== */}
+        {activeTab === "lesson" && (
+          <div>
+            {/* 工具列 */}
+            <div className="flex items-center gap-2 mb-4">
+              <Select
+                value={lessonSelectedChapterId?.toString() || "all"}
+                onValueChange={(v) => setLessonSelectedChapterId(v === "all" ? undefined : parseInt(v))}
+              >
+                <SelectTrigger className="w-52 h-9">
+                  <SelectValue placeholder="全部章節" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">全部章節</SelectItem>
+                  {(chapters || []).map((ch: any) => (
+                    <SelectItem key={ch.id} value={String(ch.id)}>
+                      第 {ch.chapterNumber} 章：{ch.title}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <span className="text-xs text-gray-400">共 {lessonPointsList.length} 個知識點</span>
+              <div className="ml-auto flex gap-2">
+                <Button
+                  variant="outline" size="sm"
+                  onClick={() => setShowLessonGenDialog(true)}
+                  className="border-indigo-300 text-indigo-700 hover:bg-indigo-50"
+                  disabled={generateLessonsMutation.isPending}
+                >
+                  {generateLessonsMutation.isPending ? (
+                    <><Loader2 className="w-4 h-4 mr-1 animate-spin" />AI 生成中...</>
+                  ) : (
+                    <><Sparkles className="w-4 h-4 mr-1" />AI 一鍵生成知識點</>
+                  )}
+                </Button>
+                <Button size="sm" onClick={() => openCreateLesson()}>
+                  <Plus className="w-4 h-4 mr-1" />手動新增
+                </Button>
+                {lessonPointsList.length > 0 && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="border-green-300 text-green-700 hover:bg-green-50"
+                    onClick={() => {
+                      const chId = lessonSelectedChapterId || (chapters?.[0]?.id ?? 0);
+                      if (!chId) return;
+                      if (confirm(`確定發布所有 ${lessonPointsList.length} 個知識點？發布後學生即可看到引導式學習。`))
+                        publishChapterMutation.mutate({ chapterId: chId, publish: true });
+                    }}
+                    disabled={publishChapterMutation.isPending}
+                  >
+                    {publishChapterMutation.isPending ? (
+                      <><Loader2 className="w-4 h-4 mr-1 animate-spin" />發布中...</>
+                    ) : (
+                      <>✅ 一鍵發布</>
+                    )}
+                  </Button>
+                )}
+              </div>
+            </div>
+
+            {/* 知識點列表 */}
+            {lessonPointsList.length === 0 ? (
+              <div className="bg-white rounded-xl border border-gray-200 py-16 text-center text-gray-400">
+                <BookMarked className="w-10 h-10 mx-auto mb-3 opacity-40" />
+                <p>尚未建立引導式知識點</p>
+                <p className="text-xs mt-1">點擊「AI 一鍵生成知識點」或「手動新增」開始備課</p>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {lessonPointsList.map((lp: any, idx: number) => (
+                  <div key={lp.id} className={`bg-white rounded-xl border p-4 ${lp.isPublished ? "border-indigo-200" : "border-gray-200"}`}>
+                    <div className="flex items-start gap-3">
+                      <div className="w-7 h-7 rounded-full bg-indigo-100 text-indigo-700 flex items-center justify-center text-xs font-bold flex-shrink-0 mt-0.5">
+                        {idx + 1}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2 mb-1">
+                          <span className="font-medium text-sm text-gray-800">{lp.explanation?.slice(0, 30) || "（未命名知識點）"}{lp.explanation?.length > 30 ? "..." : ""}</span>
+                          {lp.isPublished ? (
+                            <span className="text-xs bg-green-100 text-green-700 px-2 py-0.5 rounded-full">已發布</span>
+                          ) : (
+                            <span className="text-xs bg-gray-100 text-gray-500 px-2 py-0.5 rounded-full">草稿</span>
+                          )}
+                          {lp.imageUrl && (
+                            <span className="text-xs bg-blue-100 text-blue-600 px-2 py-0.5 rounded-full flex items-center gap-1">
+                              <ImageIcon className="w-3 h-3" />有圖片
+                            </span>
+                          )}
+                          {lp.imageHint && !lp.imageUrl && (
+                            <span className="text-xs bg-amber-100 text-amber-600 px-2 py-0.5 rounded-full">⚠️ 需要圖片</span>
+                          )}
+                        </div>
+                        <p className="text-gray-600 text-sm line-clamp-2">{lp.explanation}</p>
+                        {lp.question && (
+                          <p className="text-indigo-700 text-sm mt-1 font-medium">❓ {lp.question}</p>
+                        )}
+                        {Array.isArray(lp.options) && lp.options.length > 0 && (
+                          <div className="mt-1.5 flex flex-wrap gap-1">
+                            {(lp.options as string[]).map((opt, i) => (
+                              <span key={i} className={`text-xs px-2 py-0.5 rounded border ${i === lp.correctIndex ? "bg-green-100 text-green-700 border-green-300 font-medium" : opt.includes("不太懂") ? "bg-gray-100 text-gray-400 border-gray-200" : "bg-gray-50 text-gray-500 border-gray-200"}`}>
+                                {opt.slice(0, 25)}{opt.length > 25 ? "..." : ""}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-1 flex-shrink-0">
+                        <Button variant="ghost" size="sm" className="h-8 w-8 p-0" onClick={() => openEditLesson(lp)}>
+                          <Pencil className="w-3.5 h-3.5 text-gray-500" />
+                        </Button>
+                        <Button
+                          variant="ghost" size="sm"
+                          className="h-8 w-8 p-0 text-red-400 hover:text-red-600"
+                          onClick={() => { if (confirm("確定刪除此知識點？")) deleteLessonMutation.mutate({ id: lp.id }); }}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ===== 單元互動 QA 分頁 ===== */}
+        {activeTab === "qa" && (
+          <div>
+
         {/* 章節篩選 */}
         <div className="bg-white rounded-xl border border-gray-200 p-4 mb-4 flex items-center gap-3">
           <span className="text-sm text-gray-600 whitespace-nowrap">篩選章節：</span>
@@ -369,7 +674,225 @@ export default function AdminSmartBookUnitQA() {
             })
           )}
         </div>
+          </div>
+        )}
       </div>
+
+      {/* 引導式知識點編輯 Dialog */}
+      <Dialog open={showLessonEditor} onOpenChange={setShowLessonEditor}>
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <BookMarked className="w-5 h-5 text-indigo-600" />
+              {editingLesson ? "編輯知識點" : "新增知識點"}
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            {/* 章節選擇 */}
+            {!editingLesson && (
+              <div>
+                <label className="text-sm font-medium text-gray-700 mb-1.5 block">所屬章節 <span className="text-red-500">*</span></label>
+                <Select
+                  value={lessonSelectedChapterId?.toString() || ""}
+                  onValueChange={(v) => setLessonSelectedChapterId(parseInt(v))}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="請選擇章節" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {(chapters || []).map((ch: any) => (
+                      <SelectItem key={ch.id} value={String(ch.id)}>
+                        第 {ch.chapterNumber} 章：{ch.title}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+
+            {/* 圖片上傳 */}
+            <div>
+              <label className="text-sm font-medium text-gray-700 mb-1.5 block">
+                圖片 <span className="text-gray-400 font-normal">（選填，適合圖表多的科目）</span>
+              </label>
+              {lessonImagePreview ? (
+                <div className="relative">
+                  <img src={lessonImagePreview} alt="預覽" className="w-full max-h-48 object-contain rounded-lg border border-gray-200" />
+                  <button
+                    onClick={() => { setLessonImagePreview(""); setLessonForm(f => ({ ...f, imageUrl: "" })); }}
+                    className="absolute top-2 right-2 bg-red-500 text-white rounded-full w-6 h-6 flex items-center justify-center hover:bg-red-600"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ) : (
+                <label className="flex flex-col items-center justify-center w-full h-24 border-2 border-dashed border-gray-300 rounded-lg cursor-pointer hover:border-indigo-400 hover:bg-indigo-50 transition-colors">
+                  {isUploadingLessonImage ? (
+                    <><Loader2 className="w-5 h-5 animate-spin text-indigo-500 mb-1" /><span className="text-xs text-gray-500">上傳中...</span></>
+                  ) : (
+                    <><Upload className="w-5 h-5 text-gray-400 mb-1" /><span className="text-xs text-gray-500">點擊上傳圖表截圖</span></>
+                  )}
+                  <input type="file" accept="image/*" className="hidden" onChange={handleLessonImageSelect} />
+                </label>
+              )}
+              <div className="mt-2">
+                <Input
+                  placeholder="圖片說明提示（選填，例如：第三章供需曲線圖）"
+                  value={lessonForm.imageHint}
+                  onChange={e => setLessonForm(f => ({ ...f, imageHint: e.target.value }))}
+                />
+              </div>
+            </div>
+
+            {/* 家教口吻講解 */}
+            <div>
+              <label className="text-sm font-medium text-gray-700 mb-1.5 block">
+                家教口吻講解 <span className="text-red-500">*</span>
+                <span className="text-gray-400 font-normal ml-1">（2～4 句，口語化說明重點）</span>
+              </label>
+              <Textarea
+                placeholder="例如：成本原則說明資產要用當初買的時候花的錢來記，不是現在的市值。舉個例子：你 10 年前買了辦公室花了 500 萬，現在漲到 1000 萬，帳上還是記 500 萬，這樣才客觀可查。"
+                value={lessonForm.explanation}
+                onChange={e => setLessonForm(f => ({ ...f, explanation: e.target.value }))}
+                rows={4}
+              />
+            </div>
+
+            {/* 引導問題 */}
+            <div>
+              <label className="text-sm font-medium text-gray-700 mb-1.5 block">
+                引導問題 <span className="text-red-500">*</span>
+                <span className="text-gray-400 font-normal ml-1">（「你覺得...」語氣）</span>
+              </label>
+              <Input
+                placeholder="例如：那你覺得，為什麼會計要用當初買的成本來記，而不是現在的市值呢？"
+                value={lessonForm.question}
+                onChange={e => setLessonForm(f => ({ ...f, question: e.target.value }))}
+              />
+            </div>
+
+            {/* 選項設計 */}
+            <div>
+              <label className="text-sm font-medium text-gray-700 mb-1.5 block">
+                選項設計 <span className="text-red-500">*</span>
+                <span className="text-gray-400 font-normal ml-1">（點擊字母設定正確答案）</span>
+              </label>
+              <div className="space-y-2">
+                {(["A", "B", "C", "D"] as const).map((key) => (
+                  <div key={key} className="flex items-center gap-2">
+                    <button
+                      onClick={() => setLessonForm(f => ({ ...f, correctOption: key }))}
+                      className={`w-8 h-8 rounded-full border-2 flex items-center justify-center text-sm font-bold flex-shrink-0 transition-colors ${lessonForm.correctOption === key ? "bg-green-500 border-green-500 text-white" : "border-gray-300 text-gray-500 hover:border-green-400"}`}
+                    >
+                      {key}
+                    </button>
+                    <Input
+                      placeholder={`選項 ${key} 的內容`}
+                      value={lessonForm[`option${key}` as keyof typeof lessonForm] as string}
+                      onChange={e => setLessonForm(f => ({ ...f, [`option${key}`]: e.target.value }))}
+                      className={lessonForm.correctOption === key ? "border-green-300 bg-green-50" : ""}
+                    />
+                  </div>
+                ))}
+              </div>
+              <p className="text-xs text-gray-400 mt-1">系統會自動加入「我還不懂，再解釋一次」選項</p>
+            </div>
+
+            {/* 排序 + 發布 */}
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="text-sm font-medium text-gray-700 mb-1.5 block">排序數字（小的在前）</label>
+                <Input
+                  type="number"
+                  value={lessonForm.sortOrder}
+                  onChange={e => setLessonForm(f => ({ ...f, sortOrder: parseInt(e.target.value) || 0 }))}
+                />
+              </div>
+              <div className="flex items-end">
+                <button
+                  onClick={() => setLessonForm(f => ({ ...f, isPublished: !f.isPublished }))}
+                  className={`flex items-center gap-2 px-4 py-2 rounded-lg border text-sm transition-colors ${lessonForm.isPublished ? "border-green-300 bg-green-50 text-green-700" : "border-gray-200 bg-gray-50 text-gray-500"}`}
+                >
+                  {lessonForm.isPublished ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
+                  {lessonForm.isPublished ? "已發布" : "草稿"}
+                </button>
+              </div>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowLessonEditor(false)}>取消</Button>
+            <Button
+              onClick={handleSaveLesson}
+              disabled={createLessonMutation.isPending || updateLessonMutation.isPending}
+              className="bg-indigo-600 hover:bg-indigo-700"
+            >
+              {editingLesson ? "儲存修改" : "新增知識點"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* AI 生成知識點 Dialog */}
+      <Dialog open={showLessonGenDialog} onOpenChange={setShowLessonGenDialog}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Sparkles className="w-5 h-5 text-indigo-600" />
+              AI 一鍵生成引導式知識點
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <p className="text-sm text-gray-600">
+              AI 將分析
+              {lessonSelectedChapterId
+                ? `所選章節`
+                : `所有章節`
+              }
+              的課本內容，自動生成：
+            </p>
+            <ul className="text-sm text-gray-700 space-y-1 pl-4 list-disc">
+              <li>知識點標題</li>
+              <li>家教口吻講解（2～4 句）</li>
+              <li>引導式問題（「你覺得...」語氣）</li>
+              <li>A/B/C/D 四個選項 + 正確答案</li>
+              <li>標記需要圖片的知識點（⚠️）</li>
+            </ul>
+            <div className="bg-indigo-50 border border-indigo-200 rounded-lg p-3 text-xs text-indigo-700">
+              💡 生成後可逐段微調文字，或上傳圖片補充圖表說明
+            </div>
+            <div className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                id="lessonReplaceExisting"
+                checked={lessonGenReplaceExisting}
+                onChange={e => setLessonGenReplaceExisting(e.target.checked)}
+                className="rounded"
+              />
+              <label htmlFor="lessonReplaceExisting" className="text-sm text-gray-600 cursor-pointer">
+                清除現有知識點，重新生成
+              </label>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowLessonGenDialog(false)}>取消</Button>
+            <Button
+              onClick={() => generateLessonsMutation.mutate({
+                bookId,
+                chapterId: lessonSelectedChapterId ?? (chapters?.[0]?.id ?? 0),
+                replaceExisting: lessonGenReplaceExisting
+              })}
+              disabled={generateLessonsMutation.isPending}
+              className="bg-indigo-600 hover:bg-indigo-700"
+            >
+              {generateLessonsMutation.isPending ? (
+                <><Loader2 className="w-4 h-4 mr-1 animate-spin" />AI 生成中...</>
+              ) : (
+                <><Sparkles className="w-4 h-4 mr-1" />開始生成</>
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* 編輯/新增 Dialog */}
       <Dialog open={showEditor} onOpenChange={setShowEditor}>
