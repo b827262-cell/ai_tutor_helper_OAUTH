@@ -2782,11 +2782,21 @@ ${lessonPointPrompt || modePrompt}
           inArray(lessonProgress.lessonPointId, lpIds),
         ));
       }
+      // 同時清除章節進度條（smartBookProgress）
+      await db2.delete(smartBookProgress).where(and(
+        eq(smartBookProgress.userId, ctx.user.id),
+        eq(smartBookProgress.bookId, input.bookId),
+        eq(smartBookProgress.chapterId, input.chapterId),
+      ));
     } else {
-      // 清空整本書的知識點進度
+      // 清空整本書的知識點進度和章節進度
       await db2.delete(lessonProgress).where(and(
         eq(lessonProgress.userId, ctx.user.id),
         eq(lessonProgress.bookId, input.bookId),
+      ));
+      await db2.delete(smartBookProgress).where(and(
+        eq(smartBookProgress.userId, ctx.user.id),
+        eq(smartBookProgress.bookId, input.bookId),
       ));
     }
 
