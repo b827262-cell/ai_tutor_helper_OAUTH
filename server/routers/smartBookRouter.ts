@@ -2643,7 +2643,16 @@ ${lessonPointPrompt || modePrompt}
       aiContent = (rawContent as string) || "抱歉，我無法回答這個問題。";
     }
 
-    // 引導式學習開場白：AI 現在自己出題，不需要過濾 options/answer 區塊
+    // 引導式學習模式後處理：確保每次回應都有 options 區塊
+    // 如果 AI 沒有附 options（不遵守規則），自動補上預設選項讓學生可以繼續
+    if (input.isGuidedMode && !input.isReviewMode) {
+      const hasOptionsBlock = /```options\n[\s\S]*?\n```/.test(aiContent);
+      const hasCompleteBlock = /```complete/.test(aiContent);
+      if (!hasOptionsBlock && !hasCompleteBlock) {
+        // AI 沒有附選項，補上預設選項（開放式問題，任何選項都可以繼續）
+        aiContent = aiContent.trimEnd() + `\n\n\`\`\`options\n["✅ 清楚了，繼續", "🔄 請換個方式說明", "📚 舉個例子說明"]\n\`\`\`\n\`\`\`answer\n-1\n\`\`\``;
+      }
+    }
 
     // 儲存 AI 回覆
     let latestProgress = 0; // 更新後的進度（回傳給前端偵測 100%）

@@ -1511,7 +1511,7 @@ function ChapterLearning({
 
   // ===== 引導式學習模式 =====
   // 取得章節已發布的知識點
-  const { data: lessonPointsData } = trpc.lessonPointsStudent.getPublished.useQuery(
+  const { data: lessonPointsData, isLoading: lessonPointsLoading } = trpc.lessonPointsStudent.getPublished.useQuery(
     { chapterId: chapter.id },
     { staleTime: 60 * 1000 }
   );
@@ -1913,9 +1913,10 @@ function ChapterLearning({
   // 初始化：載入歷史或 AI 主動開場
   useEffect(() => {
     if (historyLoaded) return;
-    // 等待 historyData 和 allChapters 都載入完成（不能先載入 allChapters 就設 historyLoaded）
+    // 等待 historyData、allChapters、lessonPointsData 都載入完成
     if (historyLoading || historyData === undefined) return;
     if (allChapters.length === 0) return;
+    if (lessonPointsLoading) return; // 等待知識點資料載入，確保 hasLessonPoints 正確
     setHistoryLoaded(true);
 
     // 載入時自動恢復複習模式狀態：用 progress >= 80 判斷（與勾勾顯示一致）
@@ -1968,7 +1969,7 @@ function ChapterLearning({
         resumeFromIndex: resumeIdx,
       });
     }
-  }, [historyData, historyLoading, allChapters]);
+  }, [historyData, historyLoading, allChapters, historyLoaded, chapter.id, lessonPointsLoading]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -2137,35 +2138,16 @@ function ChapterLearning({
   // 切換章節時重置對話（加入章節驗證邏輯）
   const handleSelectChapter = (ch: any, skipVerify = false) => {
     if (ch.id === chapter.id) return;
-    // 已完成學習的章節：優先用 ch 物件本身的 progress（列表傳入），allChapters 為備援
-    // 避免 allChapters 還沒載入時判斷出錯導致誤彈驗證框
-    const chapterData = allChapters.find((c: any) => c.id === ch.id);
-    const chapterProgress = chapterData?.progress ?? ch.progress ?? 0;
-    const isChapterAlreadyCompleted = chapterProgress >= 80;
-
+    // 切換章節：重置所有狀態，讓 useEffect 自動載入歷史或觸發開場白
     setChapter(ch);
     setMessages([]);
     setAnsweredQAs({});
-    // 切換章節時，根據資料庫狀態自動恢復複習模式
-    const isChapterReviewed = isChapterAlreadyCompleted;
-    setIsReviewMode(isChapterReviewed);
-    setLoading(true);
-    // 已完成章節：先顯示系統提示，再讓 AI 開場
-    if (isChapterReviewed) {
-      setMessages([
-        { role: "assistant", content: "📚 **已切換為自由發問模式**\n\n你已完成本章節的學習，現在可以自由提問，AI 會直接回答你的問題。" },
-        { role: "assistant", content: "", isStreaming: true },
-      ]);
-    } else {
-      setMessages([{ role: "assistant", content: "", isStreaming: true }]);
-    }
-    sendMessage.mutate({
-      bookId: book.id,
-      chapterId: ch.id,
-      message: "開始學習",
-      isInitial: !isChapterReviewed, // 複習模式不需要開場
-      isReviewMode: isChapterReviewed,
-    });
+    setIsReviewMode(false); // 先重置，useEffect 會根據進度自動恢復
+    setHistoryLoaded(false); // 重置歷史載入標記，觸發 useEffect 重新執行
+    setLessonAllCompleted(false); // 重置知識點完成狀態
+    setReviewQuizStatus('idle'); // 重置複習測驗狀態
+    setCurrentLessonIndex(0); // 重置知識點索引
+    setIsInitialDone(false); // 重置開場白完成標記
   };
 
   return (
