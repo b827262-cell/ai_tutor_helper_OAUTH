@@ -3275,7 +3275,7 @@ function ChapterLearning({
                           </div>
                           {parsedOptions.length > 0 && (
                             <div className="flex flex-col gap-2 mt-3">
-                              {parsedOptions.map((opt, oIdx) => {
+                              {parsedOptions.filter(opt => !opt.includes('不太懂') && !opt.includes('再解釋') && !opt.includes('不懂')).map((opt, oIdx) => {
                                 const isCorrect = oIdx === correctIdx;
                                 const isSelected = oIdx === selectedIdx;
                                 const isWrong = oIdx === wrongIdx;
