@@ -1703,8 +1703,8 @@ function ChapterLearning({
   // 引導式學習進行中：鎖住輸入框，學生只能點選 AI 附上的選項
   const lastAiMsg = [...messages].reverse().find(m => m.role === 'assistant' && !m.isStreaming && m.content);
   const lastAiHasOptions = !!(lastAiMsg?.content?.match(/```options\n[\s\S]*?\n```/));
-  const isGuidedInputLocked = false; // 引導學習模式不再鎖對話框，學生可自由輸入
-  const isInputLocked = isInputLockedBase; // 只有閱讀倒數期間才鎖住
+  const isGuidedInputLocked = isGuidedMode && !lessonAllCompleted && !isReviewMode; // 引導學習中鎖住，自由問答才解鎖
+  const isInputLocked = isInputLockedBase || isGuidedInputLocked;
 
   // 休息提醒
   const [showRestReminder, setShowRestReminder] = useState(false);
@@ -3587,8 +3587,8 @@ function ChapterLearning({
             </div>
           </div>
         )}
-        {/* 圖片預覽區 - 引導學習和自由問答模式下都顯示 */}
-        {(isReviewMode || (isGuidedMode && !lessonAllCompleted)) && (pendingImagePreview || isUploadingImage) && (
+        {/* 圖片預覽區 - 只有自由問答模式才顯示 */}
+        {isReviewMode && (pendingImagePreview || isUploadingImage) && (
           <div className="max-w-4xl mx-auto mb-2 flex items-center gap-2">
             <div className="relative inline-block">
               {pendingImagePreview && (
@@ -3610,8 +3610,8 @@ function ChapterLearning({
           </div>
         )}
         <div className="max-w-4xl mx-auto flex gap-2 items-end">
-          {/* 上傳圖片按鈕 - 引導學習和自由問答模式下都顯示 */}
-          {(isReviewMode || (isGuidedMode && !lessonAllCompleted)) && (
+          {/* 上傳圖片按鈕 - 只有自由問答模式才顯示 */}
+          {isReviewMode && (
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
@@ -3622,8 +3622,8 @@ function ChapterLearning({
               <ImageIcon className="w-4 h-4" />
             </button>
           )}
-          {/* 拍照按鈕 - 引導學習和自由問答模式下都顯示 */}
-          {(isReviewMode || (isGuidedMode && !lessonAllCompleted)) && (
+          {/* 拍照按鈕 - 只有自由問答模式才顯示 */}
+          {isReviewMode && (
             <button
               type="button"
               onClick={() => cameraInputRef.current?.click()}
@@ -3638,7 +3638,7 @@ function ChapterLearning({
             ref={inputRef}
             value={input}
             onChange={e => setInput(e.target.value)}
-             placeholder={readingCountdown > 0 ? `請先花一點時間閱讀，倒數結束後可繼續發問...` : pendingImageUrl ? '輸入問題（或直接送出讓 AI 解說圖表）' : (isGuidedMode && !lessonAllCompleted) ? `📚 引導學習中，可點選選項或直接輸入問題（書本贈點 ${creditData?.balance ?? 0} + 今日 ${creditData?.dailyBalance ?? 0} 點）` : isReviewMode ? `📚 自由問答：可直接發問或上傳圖片（書本贈點 ${creditData?.balance ?? 0} + 今日 ${creditData?.dailyBalance ?? 0} + 永久 ${(creditData as any)?.accountPermanentCredits ?? 0} 點）` : `有問題？隨時發問（書本贈點 ${creditData?.balance ?? 0} + 今日 ${creditData?.dailyBalance ?? 0} + 永久 ${(creditData as any)?.accountPermanentCredits ?? 0} 點）`}
+             placeholder={readingCountdown > 0 ? `請先花一點時間閱讀，倒數結束後可繼續發問...` : isGuidedInputLocked ? '📚 引導學習中，請點選上方選項來回答' : pendingImageUrl ? '輸入問題（或直接送出讓 AI 解說圖表）' : isReviewMode ? `📚 自由問答：可直接發問或上傳圖片（書本贈點 ${creditData?.balance ?? 0} + 今日 ${creditData?.dailyBalance ?? 0} + 永久 ${(creditData as any)?.accountPermanentCredits ?? 0} 點）` : `有問題？隨時發問（書本贈點 ${creditData?.balance ?? 0} + 今日 ${creditData?.dailyBalance ?? 0} + 永久 ${(creditData as any)?.accountPermanentCredits ?? 0} 點）`}
             className={`flex-1 text-sm border rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-300 ${
               isInputLocked ? 'bg-gray-100 text-gray-400 cursor-not-allowed' : ''
             }`}
@@ -3650,8 +3650,8 @@ function ChapterLearning({
               }
             }}
             onPaste={e => {
-              // Ctrl+V 貼上截圖偵測 - 引導學習和自由問答模式下都啟用
-              if (!isReviewMode && !(isGuidedMode && !lessonAllCompleted)) return;
+              // Ctrl+V 貼上截圖偵測 - 只有自由問答模式才啟用
+              if (!isReviewMode) return;
               const items = e.clipboardData?.items;
               if (!items) return;
               for (let i = 0; i < items.length; i++) {
