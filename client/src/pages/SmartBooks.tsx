@@ -1779,6 +1779,21 @@ function ChapterLearning({
   // 清空對話
   const [showClearConfirm, setShowClearConfirm] = useState(false);
 
+  // 清空重新學習 mutation
+  const clearConversationsMutation = trpc.smartBookStudent.clearConversations.useMutation({
+    onSuccess: () => {
+      setMessages([]);
+      setSavedMsgIds(new Set());
+      setCurrentLessonIndex(0);
+      setShowClearConfirm(false);
+      refetchLessonProgress();
+      toast.success('對話和進度已全部清除，重新學習開始！');
+    },
+    onError: () => {
+      toast.error('清除失敗，請稍後再試');
+    },
+  });
+
   // 載入歷史對話記錄
   const { data: historyData, isLoading: historyLoading } = trpc.smartBookStudent.getConversations.useQuery(
     { bookId: book.id, chapterId: chapter.id },
@@ -2655,32 +2670,38 @@ function ChapterLearning({
       )}
       {/* 清空對話確認 Dialog */}
       {showClearConfirm && (
-        <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl shadow-xl max-w-sm w-full p-6">
-            <div className="flex items-center gap-3 mb-3">
-              <div className="w-10 h-10 bg-orange-100 rounded-full flex items-center justify-center">
-                <RotateCcw className="w-5 h-5 text-orange-500" />
+            <div className="flex items-center gap-3 mb-4">
+              <div className="w-12 h-12 bg-red-100 rounded-full flex items-center justify-center flex-shrink-0">
+                <span className="text-2xl">⚠️</span>
               </div>
               <div>
-                <h3 className="font-bold text-gray-800">清空對話記錄</h3>
-                <p className="text-xs text-gray-500">此操作不可復原</p>
+                <h3 className="font-bold text-gray-900 text-base">確定要重新學習？</h3>
+                <p className="text-xs text-red-500 font-medium">此操作不可復原</p>
               </div>
             </div>
-            <p className="text-sm text-gray-600 mb-5">確定要清空目前章節的所有對話內容？收藏的筆記不會受影響。</p>
+            <div className="bg-red-50 border border-red-200 rounded-xl p-3 mb-4">
+              <p className="text-xs font-semibold text-red-700 mb-2">將會移除所有學習記錄：</p>
+              <ul className="text-xs text-red-600 space-y-1">
+                <li>✖ 本章節所有對話記錄</li>
+                <li>✖ 知識點答題進度（將從第 1 題重新開始）</li>
+                <li>✖ 章節學習進度百分比</li>
+              </ul>
+              <p className="text-xs text-green-700 mt-2">✔ 收藏的筆記不會受影響</p>
+            </div>
             <div className="flex gap-3">
               <button
                 onClick={() => setShowClearConfirm(false)}
-                className="flex-1 py-2 border border-gray-200 rounded-lg text-sm text-gray-600 hover:bg-gray-50 transition-colors"
+                className="flex-1 py-2.5 border border-gray-200 rounded-xl text-sm text-gray-600 hover:bg-gray-50 transition-colors font-medium"
               >取消</button>
               <button
                 onClick={() => {
-                  setMessages([]);
-                  setSavedMsgIds(new Set());
-                  setShowClearConfirm(false);
-                  toast.success('對話已清空');
+                  clearConversationsMutation.mutate({ bookId: book.id, chapterId: chapter.id });
                 }}
-                className="flex-1 py-2 bg-orange-500 hover:bg-orange-600 text-white rounded-lg text-sm font-medium transition-colors"
-              >確定清空</button>
+                disabled={clearConversationsMutation.isPending}
+                className="flex-1 py-2.5 bg-red-500 hover:bg-red-600 text-white rounded-xl text-sm font-medium transition-colors disabled:opacity-50"
+              >{clearConversationsMutation.isPending ? '清除中...' : '確定重新學習'}</button>
             </div>
           </div>
         </div>
@@ -2990,10 +3011,10 @@ function ChapterLearning({
             <button
               onClick={() => setShowClearConfirm(true)}
               className="flex items-center gap-1 bg-gray-100 hover:bg-gray-200 text-gray-500 hover:text-gray-700 rounded-full px-2.5 py-1 text-xs font-medium transition-colors"
-              title="清空對話"
+              title="清空重新學習"
             >
               <RotateCcw className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">清空</span>
+              <span className="hidden sm:inline">重新學習</span>
             </button>
           )}
         </div>
