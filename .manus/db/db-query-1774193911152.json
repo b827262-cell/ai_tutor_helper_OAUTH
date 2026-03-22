@@ -1,0 +1,60 @@
+{
+  "query": "\nSELECT id, title, parent_chapter_id FROM smart_book_chapters WHERE book_id = 150010 AND parent_chapter_id IS NOT NULL LIMIT 10;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute \nSELECT id, title, parent_chapter_id FROM smart_book_chapters WHERE book_id = 150010 AND parent_chapter_id IS NOT NULL LIMIT 10;\n",
+  "rows": [
+    {
+      "id": "180001",
+      "title": "大数据与统计学",
+      "parent_chapter_id": "150191"
+    },
+    {
+      "id": "180002",
+      "title": "统计应用与概念",
+      "parent_chapter_id": "150191"
+    },
+    {
+      "id": "180003",
+      "title": "统计数据类型",
+      "parent_chapter_id": "150192"
+    },
+    {
+      "id": "180004",
+      "title": "数据来源与收集方法",
+      "parent_chapter_id": "150192"
+    },
+    {
+      "id": "180005",
+      "title": "数据收集方式",
+      "parent_chapter_id": "150192"
+    },
+    {
+      "id": "180006",
+      "title": "随机抽样技术",
+      "parent_chapter_id": "150192"
+    },
+    {
+      "id": "180007",
+      "title": "数据可视化概述",
+      "parent_chapter_id": "150193"
+    },
+    {
+      "id": "180008",
+      "title": "比较型可视化",
+      "parent_chapter_id": "150193"
+    },
+    {
+      "id": "180009",
+      "title": "分布型可视化",
+      "parent_chapter_id": "150193"
+    },
+    {
+      "id": "180010",
+      "title": "关系型与组合型可视化",
+      "parent_chapter_id": "150193"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttitle\tparent_chapter_id\n180001\t大数据与统计学\t150191\n180002\t统计应用与概念\t150191\n180003\t统计数据类型\t150192\n180004\t数据来源与收集方法\t150192\n180005\t数据收集方式\t150192\n180006\t随机抽样技术\t150192\n180007\t数据可视化概述\t150193\n180008\t比较型可视化\t150193\n180009\t分布型可视化\t150193\n180010\t关系型与组合型可视化\t150193\n",
+  "stderr": "",
+  "execution_time_ms": 1520
+}

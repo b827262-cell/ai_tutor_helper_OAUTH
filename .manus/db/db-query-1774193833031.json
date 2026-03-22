@@ -1,0 +1,35 @@
+{
+  "query": "\nSELECT c.id as chapter_id, c.title as chapter_title, c.book_id FROM smart_book_chapters c WHERE c.book_id = 150010 LIMIT 5;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute \nSELECT c.id as chapter_id, c.title as chapter_title, c.book_id FROM smart_book_chapters c WHERE c.book_id = 150010 LIMIT 5;\n",
+  "rows": [
+    {
+      "chapter_id": "150191",
+      "chapter_title": "导论",
+      "book_id": "150010"
+    },
+    {
+      "chapter_id": "150192",
+      "chapter_title": "数据类型与数据收集",
+      "book_id": "150010"
+    },
+    {
+      "chapter_id": "150193",
+      "chapter_title": "数据可视化",
+      "book_id": "150010"
+    },
+    {
+      "chapter_id": "150194",
+      "chapter_title": "数据的概括性度量",
+      "book_id": "150010"
+    },
+    {
+      "chapter_id": "150195",
+      "chapter_title": "统计量及其抽样分布",
+      "book_id": "150010"
+    }
+  ],
+  "messages": [],
+  "stdout": "chapter_id\tchapter_title\tbook_id\n150191\t导论\t150010\n150192\t数据类型与数据收集\t150010\n150193\t数据可视化\t150010\n150194\t数据的概括性度量\t150010\n150195\t统计量及其抽样分布\t150010\n",
+  "stderr": "",
+  "execution_time_ms": 1582
+}

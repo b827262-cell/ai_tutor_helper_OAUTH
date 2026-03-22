@@ -61,7 +61,8 @@ export const lessonPointsAdminRouter = router({
   generateByAI: protectedProcedure.input(z.object({
     bookId: z.number(),
     chapterId: z.number(),
-    count: z.number().min(1).max(20).default(6), // 生成知識點數量
+    count: z.number().min(1).max(30).default(8), // 生成知識點數量
+    autoCount: z.boolean().default(false), // 自動依頁數計算數量（每頁 7 個）
     imageUrl: z.string().optional(),   // 管理員上傳的圖片（選填）
     imageHint: z.string().optional(),  // 圖片說明（選填）
     replaceExisting: z.boolean().default(false), // 是否取代現有知識點
@@ -75,6 +76,13 @@ export const lessonPointsAdminRouter = router({
     if (!book) throw new TRPCError({ code: 'NOT_FOUND', message: '書本不存在' });
     const [chapter] = await db2.select().from(smartBookChapters).where(eq(smartBookChapters.id, input.chapterId));
     if (!chapter) throw new TRPCError({ code: 'NOT_FOUND', message: '章節不存在' });
+
+    // 自動依頁數計算知識點數量
+    let finalCount = input.count;
+    if (input.autoCount && chapter.startPage && chapter.endPage) {
+      const pageCount = Math.max(1, chapter.endPage - chapter.startPage + 1);
+      finalCount = Math.min(30, Math.max(5, pageCount * 7)); // 每頁 7 個，最少 5 個，最多 30 個
+    }
 
     // 取得章節文字
     let chapterText = "";
@@ -99,7 +107,7 @@ export const lessonPointsAdminRouter = router({
       {
         role: "system",
         content: `你是一位專業的課程設計師，擅長將教科書內容轉化為引導式學習知識點。
-你的任務是從提供的章節內容中，提取 ${input.count} 個核心知識點，每個知識點包含：
+你的任務是從提供的章節內容中，提取 ${finalCount} 個核心知識點，每個知識點包含：
 1. 家教口吻的講解（2～4句，口語化、有溫度，可用比喻）
 2. 引導式提問（「你覺得...」、「那你想想看...」語氣，不要考試口吻）
 3. 3個選項（其中1個正確）
@@ -433,7 +441,8 @@ ${chapterText || '（無文字內容，請根據章節標題生成通用知識�
   /** 全書批次生成知識點（逐章節生成） */
   batchGenerateByBook: protectedProcedure.input(z.object({
     bookId: z.number(),
-    count: z.number().min(1).max(20).default(6), // 每章節生成數量
+    count: z.number().min(1).max(30).default(8), // 每章節生成數量
+    autoCount: z.boolean().default(false), // 自動依頁數計算數量（每頁 7 個）
     replaceExisting: z.boolean().default(false), // 是否取代現有知識點
     skipExisting: z.boolean().default(true),     // 跳過已有知識點的章節
   })).mutation(async ({ input, ctx }) => {
@@ -462,6 +471,12 @@ ${chapterText || '（無文字內容，請根據章節標題生成通用知識�
             continue;
           }
         }
+            // 自動依頁數計算知識點數量
+        let chapterCount = input.count;
+        if (input.autoCount && chapter.startPage && chapter.endPage) {
+          const pageCount = Math.max(1, chapter.endPage - chapter.startPage + 1);
+          chapterCount = Math.min(30, Math.max(5, pageCount * 7)); // 每頁 7 個，最少 5 個，最多 30 個
+        }
         // 取得章節文字
         let chapterText = "";
         if (book.extractedText && book.pageIndex) {
@@ -471,12 +486,12 @@ ${chapterText || '（無文字內容，請根據章節標題生成通用知識�
           if (startEntry && endEntry) {
             chapterText = book.extractedText.slice(startEntry.startChar, endEntry.endChar).slice(0, 8000)
               // 移除頁碼標記，避免 AI 在對話中引用頁碼
-              .replace(/（第\d+頁）/g, '')
-              .replace(/（第\d+頁）/g, '')
-              .replace(/第\d+頁/g, '')
-              .replace(/\(第\d+頁\)/g, '')
-              .replace(/p\.\s*\d+/gi, '')
-              .replace(/\[第\d+頁\]/g, '');
+              .replace(/（第d+頁）/g, '')
+              .replace(/（第d+頁）/g, '')
+              .replace(/第d+頁/g, '')
+              .replace(/(第d+頁)/g, '')
+              .replace(/p\.\ s*\d+/gi, '')
+              .replace(/\[第d+頁\]/g, '');
           }
         }
         // 組合 AI 提示
@@ -484,7 +499,7 @@ ${chapterText || '（無文字內容，請根據章節標題生成通用知識�
           {
             role: "system",
 content: `你是一位專業的課程設計師，擅長將教科書內容轉化為引導式學習知識點。
-你的任務是從提供的章節內容中，提取 ${input.count} 個核心知識點，每個知識點包含：
+你的任務是從提供的章節內容中，提取 ${chapterCount} 個核心知識點，每個知識點包含：
 1. 家教口吻的講解（2～4句，口語化、有溫度，可用比喻）
 2. 引導式提問（「你覺得...」、「那你想想看...」語氣，不要考試口吻）
 3. 3個選項（其中1個正確）

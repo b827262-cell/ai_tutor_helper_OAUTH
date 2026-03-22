@@ -1,0 +1,14 @@
+{
+  "query": "SELECT COUNT(*) as total, SUM(is_published) as published FROM lesson_points WHERE book_id = 150010;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT COUNT(*) as total, SUM(is_published) as published FROM lesson_points WHERE book_id = 150010;",
+  "rows": [
+    {
+      "total": "298",
+      "published": "298"
+    }
+  ],
+  "messages": [],
+  "stdout": "total\tpublished\n298\t298\n",
+  "stderr": "",
+  "execution_time_ms": 1567
+}

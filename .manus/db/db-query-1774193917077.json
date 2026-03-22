@@ -1,0 +1,80 @@
+{
+  "query": "\nSELECT id, chapter_id, is_published, sort_order, LEFT(explanation, 50) as explanation_preview FROM lesson_points WHERE chapter_id = 180001 LIMIT 10;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute \nSELECT id, chapter_id, is_published, sort_order, LEFT(explanation, 50) as explanation_preview FROM lesson_points WHERE chapter_id = 180001 LIMIT 10;\n",
+  "rows": [
+    {
+      "id": "60970",
+      "chapter_id": "180001",
+      "is_published": "0",
+      "sort_order": "0",
+      "explanation_preview": "同學，我們在學習任何學科前，通常會先了解它的基本定義和目標。統計學就像一個偵探，它從一堆看似雜亂的線"
+    },
+    {
+      "id": "60971",
+      "chapter_id": "180001",
+      "is_published": "0",
+      "sort_order": "1",
+      "explanation_preview": "統計學其實有兩個主要的『分支』，就像一棵樹有不同的樹枝一樣。一個是幫我們把數據整理清楚，看看它的基本"
+    },
+    {
+      "id": "60972",
+      "chapter_id": "180001",
+      "is_published": "0",
+      "sort_order": "2",
+      "explanation_preview": "我們現在處在一個『大數據時代』，每天都有海量的資料產生。書中提到，這個概念最早是在一個行業研討會上被"
+    },
+    {
+      "id": "60973",
+      "chapter_id": "180001",
+      "is_published": "0",
+      "sort_order": "3",
+      "explanation_preview": "在大數據時代，有些人會開玩笑說，統計學可能就不那麼重要了。書中也提到，有位朋友就跟作者開玩笑說：『你"
+    },
+    {
+      "id": "60974",
+      "chapter_id": "180001",
+      "is_published": "0",
+      "sort_order": "4",
+      "explanation_preview": "當我們談到『大數據』，它其實有很多面向。書中提到了五個關鍵的『V』來定義大數據，它們分別是數據的規模"
+    },
+    {
+      "id": "60975",
+      "chapter_id": "180001",
+      "is_published": "0",
+      "sort_order": "5",
+      "explanation_preview": "書中解釋大數據的五個V時，每個V都有它獨特的含義。例如，『Volume』指的是數據的規模，它不是一點"
+    },
+    {
+      "id": "60976",
+      "chapter_id": "180001",
+      "is_published": "0",
+      "sort_order": "6",
+      "explanation_preview": "大數據不只是量大，它的處理速度也很快。書中提到，『Velocity』這個詞就代表著對於海量數據，我們"
+    },
+    {
+      "id": "60977",
+      "chapter_id": "180001",
+      "is_published": "0",
+      "sort_order": "7",
+      "explanation_preview": "大數據的另一大特點是它的『多樣性』。書中說，這不只是常見的數字或分類資料，還包括了文字、圖片、語音、"
+    },
+    {
+      "id": "60978",
+      "chapter_id": "180001",
+      "is_published": "0",
+      "sort_order": "8",
+      "explanation_preview": "雖然大數據量很大，但作者們提出了一個很棒的反駁觀點：『存在不等於擁有』。這就像你看到一座金礦，你知道"
+    },
+    {
+      "id": "60979",
+      "chapter_id": "180001",
+      "is_published": "0",
+      "sort_order": "9",
+      "explanation_preview": "另一個反駁『大數據時代不需要統計學』的理由是『能算不等於划算』。書中舉了一個很有趣的例子，如果你有十"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tchapter_id\tis_published\tsort_order\texplanation_preview\n60970\t180001\t0\t0\t同學，我們在學習任何學科前，通常會先了解它的基本定義和目標。統計學就像一個偵探，它從一堆看似雜亂的線\n60971\t180001\t0\t1\t統計學其實有兩個主要的『分支』，就像一棵樹有不同的樹枝一樣。一個是幫我們把數據整理清楚，看看它的基本\n60972\t180001\t0\t2\t我們現在處在一個『大數據時代』，每天都有海量的資料產生。書中提到，這個概念最早是在一個行業研討會上被\n60973\t180001\t0\t3\t在大數據時代，有些人會開玩笑說，統計學可能就不那麼重要了。書中也提到，有位朋友就跟作者開玩笑說：『你\n60974\t180001\t0\t4\t當我們談到『大數據』，它其實有很多面向。書中提到了五個關鍵的『V』來定義大數據，它們分別是數據的規模\n60975\t180001\t0\t5\t書中解釋大數據的五個V時，每個V都有它獨特的含義。例如，『Volume』指的是數據的規模，它不是一點\n60976\t180001\t0\t6\t大數據不只是量大，它的處理速度也很快。書中提到，『Velocity』這個詞就代表著對於海量數據，我們\n60977\t180001\t0\t7\t大數據的另一大特點是它的『多樣性』。書中說，這不只是常見的數字或分類資料，還包括了文字、圖片、語音、\n60978\t180001\t0\t8\t雖然大數據量很大，但作者們提出了一個很棒的反駁觀點：『存在不等於擁有』。這就像你看到一座金礦，你知道\n60979\t180001\t0\t9\t另一個反駁『大數據時代不需要統計學』的理由是『能算不等於划算』。書中舉了一個很有趣的例子，如果你有十\n",
+  "stderr": "",
+  "execution_time_ms": 1501
+}

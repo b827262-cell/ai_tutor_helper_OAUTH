@@ -1534,7 +1534,7 @@ function ChapterLearning({
   // 取得章節已發布的知識點
   const { data: lessonPointsData, isLoading: lessonPointsLoading } = trpc.lessonPointsStudent.getPublished.useQuery(
     { chapterId: chapter.id },
-    { staleTime: 60 * 1000 }
+    { staleTime: 60 * 1000, placeholderData: (prev: any) => prev }
   );
   const lessonPointsList = lessonPointsData?.points || [];
   const hasLessonPoints = lessonPointsData?.hasLessonPoints ?? false;
@@ -1551,6 +1551,8 @@ function ChapterLearning({
   const [showHint, setShowHint] = useState(false);
   // 是否已完成所有知識點（進入自由問答）
   const [lessonAllCompleted, setLessonAllCompleted] = useState(false);
+  // 標記是否正在清空重置（防止 useEffect 覆蓋清空後的 currentLessonIndex）
+  const isResettingRef = useRef(false);
   // 記錄知識點答題
   const recordLessonAnswerMutation = trpc.lessonPointsStudent.recordAnswer.useMutation({
     onSuccess: (data) => {
@@ -1569,6 +1571,11 @@ function ChapterLearning({
   // 恢復引導式學習進度（當 lessonProgressData 載入後）
   useEffect(() => {
     if (!lessonProgressData || !lessonPointsList.length) return;
+    // 清空重置期間，不覆蓋 currentLessonIndex
+    if (isResettingRef.current) {
+      isResettingRef.current = false;
+      return;
+    }
     const completedIds = new Set(lessonProgressData.completedIds || []);
     // 如果所有知識點都已完成，直接進入自由問答
     const allDone = lessonPointsList.every((p: any) => completedIds.has(p.id));
@@ -1797,8 +1804,11 @@ function ChapterLearning({
   const clearConversationsMutation = trpc.smartBookStudent.clearConversations.useMutation({
     onSuccess: () => {
       // 重置前端狀態
+      isResettingRef.current = true; // 防止 useEffect 覆蓋清空後的 currentLessonIndex
       setSavedMsgIds(new Set());
       setCurrentLessonIndex(0);
+      setLessonAllCompleted(false); // 重置完成狀態，確保進度條重新顯示
+      setIsReviewMode(false); // 重置複習模式
       setIsInitialDone(false);
       setShowClearConfirm(false);
       setHistoryLoaded(true); // 標記為已處理，避免 useEffect 重複觸發
@@ -1894,12 +1904,15 @@ function ChapterLearning({
       }
       // 偵測 AI 回應是否包含 complete 訊號（引導式學習已完成）
       if (!lessonAllCompleted && data.content.includes('```complete')) {
-        setLessonAllCompleted(true);
-        setIsReviewMode(true);
-        setMessages(prev => [
-          ...prev,
-          { role: 'assistant' as const, content: '🎉 **太棒了！本章節所有重點都學完了！**\n\n現在進入自由問答模式，有任何問題都可以直接問我，也可以上傳圖片或拍照提問！' },
-        ]);
+        // 延遲 800ms，讓 AI 的最後一條回答先顯示完畢，再顯示完成訊息
+        setTimeout(() => {
+          setLessonAllCompleted(true);
+          setIsReviewMode(true);
+          setMessages(prev => [
+            ...prev,
+            { role: 'assistant' as const, content: '🎉 **太棒了！本章節所有重點都學完了！**\n\n現在進入自由問答模式，有任何問題都可以直接問我，也可以上傳圖片或拍照提問！' },
+          ]);
+        }, 800);
       }
       // 偵測 AI 回應是否包含翻頁指令，若有則啟動閱讀倒數
       const pageMatch = data.content.match(/請翻到第[\s]*([0-9０-９9]+)[\s]*頁|請閱讀第[\s]*([0-9０-９9]+)[\s]*頁|翻到第[\s]*([0-9０-９9]+)[\s]*頁|翻開.*?第[\s]*([0-9０-９9]+)[\s]*頁/);
@@ -1994,9 +2007,11 @@ function ChapterLearning({
 
 
   // 繞過 isInputLocked 的發送（用於引導式學習中選項按鈕呼叫）
-  const handleSendBypassLock = async (msg: string, noCredit?: boolean) => {
-    if (!msg.trim()) return;
-    if (loading) return;
+  // pointIndexOverride: 傳入特定知識點索引（預設=當前知識點, null=不傳知識點）
+  const handleSendBypassLock = async (msg: string, noCredit?: boolean, pointIndexOverride?: number | null) => {
+    console.log('[DEBUG] handleSendBypassLock called', { msg, noCredit, pointIndexOverride, loading, hasLessonPoints, lessonAllCompleted, isReviewMode, currentLessonIndex });
+    if (!msg.trim()) { console.log('[DEBUG] return: empty msg'); return; }
+    if (loading) { console.log('[DEBUG] return: loading'); return; }
     if (!noCredit) {
       try {
         await spendCreditMutation.mutateAsync({ bookId: book.id });
@@ -2011,13 +2026,32 @@ function ChapterLearning({
       userMsg,
       { role: 'assistant', content: '', isStreaming: true },
     ]);
+    // 引導式學習模式下，傳入當前（或指定）知識點
+    // pointIndexOverride === null 表示「不傳知識點」（所有知識點完成後）
+    // pointIndexOverride === undefined 表示「傳當前知識點」（預設行為）
+    // pointIndexOverride === number 表示「傳指定索引的知識點」
+    const isInGuidedNow = hasLessonPoints && !lessonAllCompleted && !isReviewMode;
+    const shouldSendLessonPoint = isInGuidedNow && pointIndexOverride !== null;
+    const pointIdx = (pointIndexOverride !== undefined && pointIndexOverride !== null) ? pointIndexOverride : currentLessonIndex;
+    const currentPointForBypass = (shouldSendLessonPoint && lessonPointsList[pointIdx])
+      ? lessonPointsList[pointIdx]
+      : null;
     sendMessage.mutate({
       bookId: book.id,
       chapterId: chapter.id,
       message: msg,
       isInitial: false,
       isReviewMode: isReviewMode,
-      isGuidedMode: hasLessonPoints && !lessonAllCompleted && !isReviewMode,
+      isGuidedMode: isInGuidedNow,
+      lessonPoint: currentPointForBypass ? {
+        explanation: currentPointForBypass.explanation || '',
+        question: currentPointForBypass.question || undefined,
+        options: currentPointForBypass.options || undefined,
+        correctIndex: currentPointForBypass.correctIndex ?? 0,
+        hint: currentPointForBypass.hint || undefined,
+        index: pointIdx,
+        total: lessonPointsList.length,
+      } : undefined,
     });
   };
 
@@ -3280,8 +3314,8 @@ function ChapterLearning({
                                       if (isConfused) {
                                         // 不判斷對錯，直接發送給 AI 讓它重新解釋
                                         // 不設 chatAnswered: true，保留選項可重選
-                                        // 繞過 isInputLocked 直接發送
-                                        handleSendBypassLock(opt, isInGuidedMode);
+                                        // 傳入當前知識點（重新解釋同一個知識點）
+                                        handleSendBypassLock(opt, isInGuidedMode, currentLessonIndex);
                                         return;
                                       }
                                       // 判斷對錯
@@ -3289,7 +3323,8 @@ function ChapterLearning({
                                       const isCorrectAnswer = hasCorrectAnswer && oIdx === correctIdx;
                                       if (!hasCorrectAnswer) {
                                         // 開放式問題（沒有標準答案）：直接發送給 AI，不顯示對錯
-                                        // 如果在引導式學習中，也要記錄這個知識點為完成（開放式問題視為已完成）
+                                        // 開放式問題視為已完成，記錄進度並前進到下一個知識點
+                                        let nextPointIdx = currentLessonIndex;
                                         if (isInGuidedMode) {
                                           const currentPoint = lessonPointsList[currentLessonIndex];
                                           if (currentPoint) {
@@ -3300,23 +3335,40 @@ function ChapterLearning({
                                               correct: true, // 開放式問題視為已完成
                                             });
                                           }
+                                          // 前進到下一個知識點
+                                          const nextIdx = currentLessonIndex + 1;
+                                          if (nextIdx < lessonPointsList.length) {
+                                            setCurrentLessonIndex(nextIdx);
+                                            nextPointIdx = nextIdx;
+                                          }
                                         }
                                         setMessages(prev => [
                                           ...prev.filter(m => !m.isStreaming).map((m, i) => i === idx ? { ...m, chatAnswered: true, chatSelectedIdx: oIdx } : m),
                                           { role: 'assistant' as const, content: '', isStreaming: true },
                                         ]);
                                         setLoading(true);
+                                        // 傳入下一個知識點（或當前知識點若已是最後一個）
+                                        const nextPointForSend = (isInGuidedMode && lessonPointsList[nextPointIdx]) ? lessonPointsList[nextPointIdx] : null;
                                         sendMessage.mutate({
                                           bookId: book.id,
                                           chapterId: chapter.id,
                                           message: opt,
                                           isInitial: false,
                                           isReviewMode: isReviewMode,
-                                          isGuidedMode: isGuidedMode,
+                                          isGuidedMode: isInGuidedMode,
+                                          lessonPoint: nextPointForSend ? {
+                                            explanation: nextPointForSend.explanation || '',
+                                            question: nextPointForSend.question || undefined,
+                                            options: nextPointForSend.options || undefined,
+                                            correctIndex: nextPointForSend.correctIndex ?? 0,
+                                            hint: nextPointForSend.hint || undefined,
+                                            index: nextPointIdx,
+                                            total: lessonPointsList.length,
+                                          } : undefined,
                                         });
                                       } else if (isCorrectAnswer) {
                                         if (isInGuidedMode) {
-                                          // 引導式學習模式且答對：記錄答題進度，然後直接發送學生答案給 AI
+                                          // 引導式學習模式且答對：記錄答題進度，前進到下一個知識點
                                           const currentPoint = lessonPointsList[currentLessonIndex];
                                           if (currentPoint) {
                                             recordLessonAnswerMutation.mutate({
@@ -3326,12 +3378,20 @@ function ChapterLearning({
                                               correct: true,
                                             });
                                           }
-                                          // 鎖定選項 + 發送給 AI（AI 自己决定繼續下一個知識點）
+                                          // 前進到下一個知識點
+                                          const nextIdx = currentLessonIndex + 1;
+                                          let nextPointIdx = currentLessonIndex;
+                                          if (nextIdx < lessonPointsList.length) {
+                                            setCurrentLessonIndex(nextIdx);
+                                            nextPointIdx = nextIdx;
+                                          }
+                                          // 鎖定選項 + 發送給 AI（傳入下一個知識點）
                                           setMessages(prev => [
                                             ...prev.filter(m => !m.isStreaming).map((m, i) => i === idx ? { ...m, chatAnswered: true, chatSelectedIdx: oIdx } : m),
                                             { role: 'assistant' as const, content: '', isStreaming: true },
                                           ]);
                                           setLoading(true);
+                                          const nextPointForCorrect = lessonPointsList[nextPointIdx] || null;
                                           sendMessage.mutate({
                                             bookId: book.id,
                                             chapterId: chapter.id,
@@ -3339,6 +3399,15 @@ function ChapterLearning({
                                             isInitial: false,
                                             isReviewMode: false,
                                             isGuidedMode: true,
+                                            lessonPoint: nextPointForCorrect ? {
+                                              explanation: nextPointForCorrect.explanation || '',
+                                              question: nextPointForCorrect.question || undefined,
+                                              options: nextPointForCorrect.options || undefined,
+                                              correctIndex: nextPointForCorrect.correctIndex ?? 0,
+                                              hint: nextPointForCorrect.hint || undefined,
+                                              index: nextPointIdx,
+                                              total: lessonPointsList.length,
+                                            } : undefined,
                                           });
                                         } else {
                                           handleSend(opt, false);
@@ -3435,17 +3504,40 @@ function ChapterLearning({
                 {msg.role === "assistant" && !msg.isStreaming && idx === messages.length - 1 && !loading && (
                   <div className="flex flex-wrap gap-2 pl-1 mt-1">
                     {[
-                      { label: '✅ 清楚了，繼續', value: '✅ 清楚了，繼續', type: 'found' },
-                      { label: '❓ 我不太懂', value: '❓ 我不太懂', type: 'not_found' },
-                      { label: '📖 舉個例子', value: '📖 舉個例子', type: 'default' },
-                      { label: '🔄 再說一遍', value: '🔄 再說一遍', type: 'default' },
+                      { label: '\u2705 \u6e05\u695a\u4e86\uff0c\u7e7c\u7e8c', value: '\u2705 \u6e05\u695a\u4e86\uff0c\u7e7c\u7e8c', type: 'found', isContinue: true },
+                      { label: '\u2753 \u6211\u4e0d\u592a\u61c2', value: '\u2753 \u6211\u4e0d\u592a\u61c2', type: 'not_found', isContinue: false },
+                      { label: '\ud83d\udcd6 \u8209\u500b\u4f8b\u5b50', value: '\ud83d\udcd6 \u8209\u500b\u4f8b\u5b50', type: 'default', isContinue: false },
+                      { label: '\ud83d\udd04 \u518d\u8aaa\u4e00\u9061', value: '\ud83d\udd04 \u518d\u8aaa\u4e00\u9061', type: 'default', isContinue: false },
                     ].map((r, rIdx) => (
                       <button
                         key={rIdx}
                         onClick={() => {
                           const isInGuidedMode = hasLessonPoints && !lessonAllCompleted && !isReviewMode;
+                          console.log('[DEBUG onClick]', { isInGuidedMode, hasLessonPoints, lessonAllCompleted, isReviewMode, currentLessonIndex, lessonPointsListLen: lessonPointsList.length });
                           if (isInGuidedMode) {
-                            handleSendBypassLock(r.value, true); // 引導式學習中快捷鍵不扣點
+                            if (r.isContinue) {
+                              // \u300c\u2705 \u6e05\u695a\u4e86\uff0c\u7e7c\u7e8c\u300d\uff1a\u8a18\u9304\u7576\u524d\u77e5\u8b58\u9ede\u5b8c\u6210\uff0c\u50b3\u4e0b\u4e00\u500b\u77e5\u8b58\u9ede
+                              const currentPoint = lessonPointsList[currentLessonIndex];
+                              if (currentPoint) {
+                                recordLessonAnswerMutation.mutate({
+                                  bookId: book.id,
+                                  chapterId: chapter.id,
+                                  lessonPointId: currentPoint.id,
+                                  correct: true,
+                                });
+                              }
+                              const nextIdx = currentLessonIndex + 1;
+                              if (nextIdx < lessonPointsList.length) {
+                                setCurrentLessonIndex(nextIdx);
+                                handleSendBypassLock(r.value, true, nextIdx); // 傳下一個知識點
+                              } else {
+                                // 所有知識點完成：傳 null 表示不傳知識點，讓 AI 發出 complete 訊號
+                                handleSendBypassLock(r.value, true, null);
+                              }
+                            } else {
+                              // \u5176\u4ed6\u6309\u9215\uff1a\u50b3\u7576\u524d\u77e5\u8b58\u9ede\uff08\u91cd\u65b0\u89e3\u91cb\uff09
+                              handleSendBypassLock(r.value, true, currentLessonIndex);
+                            }
                           } else {
                             handleSend(r.value);
                           }

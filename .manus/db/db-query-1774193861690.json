@@ -1,0 +1,80 @@
+{
+  "query": "\nSELECT lp.id, lp.chapter_id, lp.is_published, lp.sort_order, LEFT(lp.explanation, 50) as explanation_preview FROM lesson_points lp WHERE lp.book_id = 150010 LIMIT 10;\n",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute \nSELECT lp.id, lp.chapter_id, lp.is_published, lp.sort_order, LEFT(lp.explanation, 50) as explanation_preview FROM lesson_points lp WHERE lp.book_id = 150010 LIMIT 10;\n",
+  "rows": [
+    {
+      "id": "60900",
+      "chapter_id": "150191",
+      "is_published": "0",
+      "sort_order": "0",
+      "explanation_preview": "同學，我們在學習統計學之前，先來搞清楚它到底是什麼。簡單來說，統計學就是一門從數據裡挖寶藏的科學，它"
+    },
+    {
+      "id": "60901",
+      "chapter_id": "150191",
+      "is_published": "0",
+      "sort_order": "1",
+      "explanation_preview": "在大數據時代，很多人會好奇，數據量這麼大了，我們是不是就不需要統計學了呢？書中提到了朋友的調侃，認為"
+    },
+    {
+      "id": "60902",
+      "chapter_id": "150191",
+      "is_published": "0",
+      "sort_order": "2",
+      "explanation_preview": "書中提到，大數據有五個很重要的特徵，我們稱之為『5V』，它們分別代表了數據的規模、處理速度、多樣性、"
+    },
+    {
+      "id": "60903",
+      "chapter_id": "150191",
+      "is_published": "0",
+      "sort_order": "3",
+      "explanation_preview": "我們現在用的數據，其實在很久很久以前就有了喔！書中提到，我國古代的『結繩記事』就是一種很早期的數據記"
+    },
+    {
+      "id": "60904",
+      "chapter_id": "150191",
+      "is_published": "0",
+      "sort_order": "4",
+      "explanation_preview": "書中還提到了《商君書》裡商鞅對於『數據』的理解，他認為統計數據對治理國家非常重要。他甚至列舉了13種"
+    },
+    {
+      "id": "60905",
+      "chapter_id": "150191",
+      "is_published": "0",
+      "sort_order": "5",
+      "explanation_preview": "統計學在實際生活中的應用非常廣泛，書中提到了『幸存者偏差』這個有趣的案例。在二戰時期，軍方想增加戰機"
+    },
+    {
+      "id": "60906",
+      "chapter_id": "150191",
+      "is_published": "0",
+      "sort_order": "6",
+      "explanation_preview": "統計學甚至可以幫助我們探討文學作品的作者歸屬！書中案例1-2提到，有學者利用統計語言學的方法，分析《"
+    },
+    {
+      "id": "60907",
+      "chapter_id": "150191",
+      "is_published": "0",
+      "sort_order": "7",
+      "explanation_preview": "在統計學裡，『總體』是一個非常重要的概念。它指的是我們研究對象的全部集合，就像一個班級裡所有的學生。"
+    },
+    {
+      "id": "60908",
+      "chapter_id": "150191",
+      "is_published": "0",
+      "sort_order": "8",
+      "explanation_preview": "『總體』還可以根據不同的標準來分類。比如，我們可以根據時間來分，也可以根據它包含的單位數量來分。這就"
+    },
+    {
+      "id": "60909",
+      "chapter_id": "150191",
+      "is_published": "0",
+      "sort_order": "9",
+      "explanation_preview": "除了『總體』，『變量』也是統計學的基礎概念。它就像是我們觀察事物的不同『角度』或『屬性』，而且這些『"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tchapter_id\tis_published\tsort_order\texplanation_preview\n60900\t150191\t0\t0\t同學，我們在學習統計學之前，先來搞清楚它到底是什麼。簡單來說，統計學就是一門從數據裡挖寶藏的科學，它\n60901\t150191\t0\t1\t在大數據時代，很多人會好奇，數據量這麼大了，我們是不是就不需要統計學了呢？書中提到了朋友的調侃，認為\n60902\t150191\t0\t2\t書中提到，大數據有五個很重要的特徵，我們稱之為『5V』，它們分別代表了數據的規模、處理速度、多樣性、\n60903\t150191\t0\t3\t我們現在用的數據，其實在很久很久以前就有了喔！書中提到，我國古代的『結繩記事』就是一種很早期的數據記\n60904\t150191\t0\t4\t書中還提到了《商君書》裡商鞅對於『數據』的理解，他認為統計數據對治理國家非常重要。他甚至列舉了13種\n60905\t150191\t0\t5\t統計學在實際生活中的應用非常廣泛，書中提到了『幸存者偏差』這個有趣的案例。在二戰時期，軍方想增加戰機\n60906\t150191\t0\t6\t統計學甚至可以幫助我們探討文學作品的作者歸屬！書中案例1-2提到，有學者利用統計語言學的方法，分析《\n60907\t150191\t0\t7\t在統計學裡，『總體』是一個非常重要的概念。它指的是我們研究對象的全部集合，就像一個班級裡所有的學生。\n60908\t150191\t0\t8\t『總體』還可以根據不同的標準來分類。比如，我們可以根據時間來分，也可以根據它包含的單位數量來分。這就\n60909\t150191\t0\t9\t除了『總體』，『變量』也是統計學的基礎概念。它就像是我們觀察事物的不同『角度』或『屬性』，而且這些『\n",
+  "stderr": "",
+  "execution_time_ms": 1600
+}

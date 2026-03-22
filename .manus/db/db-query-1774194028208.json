@@ -1,0 +1,130 @@
+{
+  "query": "SELECT c.id as chapter_id, c.title as chapter_title, COUNT(lp.id) as total, SUM(lp.is_published) as published FROM smart_book_chapters c LEFT JOIN lesson_points lp ON lp.chapter_id = c.id WHERE c.book_id = 150010 GROUP BY c.id, c.title ORDER BY c.id LIMIT 20;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT c.id as chapter_id, c.title as chapter_title, COUNT(lp.id) as total, SUM(lp.is_published) as published FROM smart_book_chapters c LEFT JOIN lesson_points lp ON lp.chapter_id = c.id WHERE c.book_id = 150010 GROUP BY c.id, c.title ORDER BY c.id LIMIT 20;",
+  "rows": [
+    {
+      "chapter_id": "150191",
+      "chapter_title": "导论",
+      "total": "10",
+      "published": "0"
+    },
+    {
+      "chapter_id": "150192",
+      "chapter_title": "数据类型与数据收集",
+      "total": "10",
+      "published": "0"
+    },
+    {
+      "chapter_id": "150193",
+      "chapter_title": "数据可视化",
+      "total": "10",
+      "published": "0"
+    },
+    {
+      "chapter_id": "150194",
+      "chapter_title": "数据的概括性度量",
+      "total": "10",
+      "published": "0"
+    },
+    {
+      "chapter_id": "150195",
+      "chapter_title": "统计量及其抽样分布",
+      "total": "10",
+      "published": "0"
+    },
+    {
+      "chapter_id": "180001",
+      "chapter_title": "大数据与统计学",
+      "total": "10",
+      "published": "0"
+    },
+    {
+      "chapter_id": "180002",
+      "chapter_title": "统计应用与概念",
+      "total": "10",
+      "published": "0"
+    },
+    {
+      "chapter_id": "180003",
+      "chapter_title": "统计数据类型",
+      "total": "10",
+      "published": "0"
+    },
+    {
+      "chapter_id": "180004",
+      "chapter_title": "数据来源与收集方法",
+      "total": "10",
+      "published": "0"
+    },
+    {
+      "chapter_id": "180005",
+      "chapter_title": "数据收集方式",
+      "total": "10",
+      "published": "0"
+    },
+    {
+      "chapter_id": "180006",
+      "chapter_title": "随机抽样技术",
+      "total": "10",
+      "published": "0"
+    },
+    {
+      "chapter_id": "180007",
+      "chapter_title": "数据可视化概述",
+      "total": "10",
+      "published": "0"
+    },
+    {
+      "chapter_id": "180008",
+      "chapter_title": "比较型可视化",
+      "total": "10",
+      "published": "0"
+    },
+    {
+      "chapter_id": "180009",
+      "chapter_title": "分布型可视化",
+      "total": "10",
+      "published": "0"
+    },
+    {
+      "chapter_id": "180010",
+      "chapter_title": "关系型与组合型可视化",
+      "total": "10",
+      "published": "0"
+    },
+    {
+      "chapter_id": "180011",
+      "chapter_title": "可视化要点：合适与合情",
+      "total": "10",
+      "published": "0"
+    },
+    {
+      "chapter_id": "180012",
+      "chapter_title": "可视化要点：合规与合理",
+      "total": "10",
+      "published": "0"
+    },
+    {
+      "chapter_id": "180013",
+      "chapter_title": "集中趨勢度量",
+      "total": "10",
+      "published": "0"
+    },
+    {
+      "chapter_id": "180014",
+      "chapter_title": "位置平均數",
+      "total": "10",
+      "published": "0"
+    },
+    {
+      "chapter_id": "180015",
+      "chapter_title": "離中趨勢概述",
+      "total": "10",
+      "published": "0"
+    }
+  ],
+  "messages": [],
+  "stdout": "chapter_id\tchapter_title\ttotal\tpublished\n150191\t导论\t10\t0\n150192\t数据类型与数据收集\t10\t0\n150193\t数据可视化\t10\t0\n150194\t数据的概括性度量\t10\t0\n150195\t统计量及其抽样分布\t10\t0\n180001\t大数据与统计学\t10\t0\n180002\t统计应用与概念\t10\t0\n180003\t统计数据类型\t10\t0\n180004\t数据来源与收集方法\t10\t0\n180005\t数据收集方式\t10\t0\n180006\t随机抽样技术\t10\t0\n180007\t数据可视化概述\t10\t0\n180008\t比较型可视化\t10\t0\n180009\t分布型可视化\t10\t0\n180010\t关系型与组合型可视化\t10\t0\n180011\t可视化要点：合适与合情\t10\t0\n180012\t可视化要点：合规与合理\t10\t0\n180013\t集中趨勢度量\t10\t0\n180014\t位置平均數\t10\t0\n180015\t離中趨勢概述\t10\t0\n",
+  "stderr": "",
+  "execution_time_ms": 1542
+}

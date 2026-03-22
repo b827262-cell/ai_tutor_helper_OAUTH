@@ -312,10 +312,12 @@ export default function AdminSmartBookUnitQA() {
   const [isUploadingLessonImage, setIsUploadingLessonImage] = useState(false);
   const [showLessonGenDialog, setShowLessonGenDialog] = useState(false);
   const [lessonGenReplaceExisting, setLessonGenReplaceExisting] = useState(false);
-   const [lessonGenCount, setLessonGenCount] = useState(6); // 生成知識點數量，預設 6 個
+  const [lessonGenCount, setLessonGenCount] = useState(10); // 生成知識點數量，預設 10 個
+  const [lessonGenAutoCount, setLessonGenAutoCount] = useState(false); // 自動依頁數計算
   // 全書批次生成相關 state
   const [showBatchGenDialog, setShowBatchGenDialog] = useState(false);
-  const [batchGenCount, setBatchGenCount] = useState(6);
+  const [batchGenCount, setBatchGenCount] = useState(10);
+  const [batchGenAutoCount, setBatchGenAutoCount] = useState(false); // 自動依頁數計算
   const [batchGenSkipExisting, setBatchGenSkipExisting] = useState(true);
   const [batchGenReplaceExisting, setBatchGenReplaceExisting] = useState(false);
   const [batchGenResult, setBatchGenResult] = useState<any>(null);
@@ -1285,36 +1287,56 @@ export default function AdminSmartBookUnitQA() {
               <div>
                 <label className="text-sm font-medium text-gray-700 mb-2 block">
                   生成數量
-                  <span className="ml-2 text-indigo-600 font-bold text-base">{lessonGenCount} 個</span>
-                  <span className="text-gray-400 font-normal ml-1">（1 – 20）</span>
+                  {!lessonGenAutoCount && <span className="ml-2 text-indigo-600 font-bold text-base">{lessonGenCount} 個</span>}
+                  {lessonGenAutoCount && <span className="ml-2 text-green-600 font-bold text-sm">自動依頁數計算（每頁 7 個）</span>}
                 </label>
-                <div className="flex items-center gap-3">
+                {/* 自動依頁數計算選項 */}
+                <div className="flex items-center gap-2 mb-2">
                   <input
-                    type="range"
-                    min={1}
-                    max={20}
-                    step={1}
-                    value={lessonGenCount}
-                    onChange={e => setLessonGenCount(parseInt(e.target.value))}
-                    className="flex-1 accent-indigo-600"
+                    type="checkbox"
+                    id="lessonAutoCount"
+                    checked={lessonGenAutoCount}
+                    onChange={e => setLessonGenAutoCount(e.target.checked)}
+                    className="rounded"
                   />
-                  <div className="flex gap-1">
-                    {[3, 5, 8, 10].map(n => (
-                      <button
-                        key={n}
-                        onClick={() => setLessonGenCount(n)}
-                        className={`px-2 py-1 rounded text-xs font-medium border transition-colors ${
-                          lessonGenCount === n
-                            ? 'bg-indigo-600 text-white border-indigo-600'
-                            : 'bg-white text-gray-600 border-gray-300 hover:border-indigo-400'
-                        }`}
-                      >
-                        {n}
-                      </button>
-                    ))}
-                  </div>
+                  <label htmlFor="lessonAutoCount" className="text-sm text-green-700 cursor-pointer font-medium">
+                    ✨ 自動依頁數計算（每頁 5–10 個，建議）
+                  </label>
                 </div>
-                <p className="text-xs text-gray-400 mt-1">建議：3–5 個（精簡）、8–10 個（完整章節）、20 個（詳細備課）</p>
+                {!lessonGenAutoCount && (
+                  <>
+                    <div className="flex items-center gap-3">
+                      <input
+                        type="range"
+                        min={1}
+                        max={30}
+                        step={1}
+                        value={lessonGenCount}
+                        onChange={e => setLessonGenCount(parseInt(e.target.value))}
+                        className="flex-1 accent-indigo-600"
+                      />
+                      <div className="flex gap-1">
+                        {[5, 10, 15, 20].map(n => (
+                          <button
+                            key={n}
+                            onClick={() => setLessonGenCount(n)}
+                            className={`px-2 py-1 rounded text-xs font-medium border transition-colors ${
+                              lessonGenCount === n
+                                ? 'bg-indigo-600 text-white border-indigo-600'
+                                : 'bg-white text-gray-600 border-gray-300 hover:border-indigo-400'
+                            }`}
+                          >
+                            {n}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <p className="text-xs text-gray-400 mt-1">建議：5 個（精簡）、10 個（標準章節）、15–20 個（完整備課）</p>
+                  </>
+                )}
+                {lessonGenAutoCount && (
+                  <p className="text-xs text-green-600 mt-1">根據章節頁數自動計算，最少 5 個、最多 30 個</p>
+                )}
               </div>
               <div className="flex items-center gap-2">
                 <input
@@ -1338,6 +1360,7 @@ export default function AdminSmartBookUnitQA() {
                 bookId,
                 chapterId: lessonSelectedChapterId ?? (chapters?.[0]?.id ?? 0),
                 count: lessonGenCount,
+                autoCount: lessonGenAutoCount,
                 replaceExisting: lessonGenReplaceExisting
               })}
               disabled={generateLessonsMutation.isPending}
@@ -1390,25 +1413,46 @@ export default function AdminSmartBookUnitQA() {
                 <div>
                   <label className="text-sm font-medium text-gray-700 mb-2 block">
                     每章節生成數量
-                    <span className="ml-2 text-purple-600 font-bold text-base">{batchGenCount} 個</span>
+                    {!batchGenAutoCount && <span className="ml-2 text-purple-600 font-bold text-base">{batchGenCount} 個</span>}
+                    {batchGenAutoCount && <span className="ml-2 text-green-600 font-bold text-sm">自動依頁數計算</span>}
                   </label>
-                  <div className="flex items-center gap-3">
+                  {/* 自動依頁數計算選項 */}
+                  <div className="flex items-center gap-2 mb-2">
                     <input
-                      type="range" min={1} max={20} step={1}
-                      value={batchGenCount}
-                      onChange={e => setBatchGenCount(parseInt(e.target.value))}
-                      className="flex-1 accent-purple-600"
+                      type="checkbox"
+                      id="batchAutoCount"
+                      checked={batchGenAutoCount}
+                      onChange={e => setBatchGenAutoCount(e.target.checked)}
+                      className="rounded"
                     />
-                    <div className="flex gap-1">
-                      {[3, 5, 8, 10].map(n => (
-                        <button key={n} onClick={() => setBatchGenCount(n)}
-                          className={`px-2 py-1 rounded text-xs font-medium border transition-colors ${
-                            batchGenCount === n ? 'bg-purple-600 text-white border-purple-600' : 'bg-white text-gray-600 border-gray-300 hover:border-purple-400'
-                          }`}>{n}</button>
-                      ))}
-                    </div>
+                    <label htmlFor="batchAutoCount" className="text-sm text-green-700 cursor-pointer font-medium">
+                      ✨ 自動依頁數計算（每頁 5–10 個，建議）
+                    </label>
                   </div>
-                  <p className="text-xs text-gray-400 mt-1">預計共生成 <span className="text-purple-600 font-medium">{(chapters || []).length * batchGenCount} 個</span>知識點</p>
+                  {!batchGenAutoCount && (
+                    <>
+                      <div className="flex items-center gap-3">
+                        <input
+                          type="range" min={1} max={30} step={1}
+                          value={batchGenCount}
+                          onChange={e => setBatchGenCount(parseInt(e.target.value))}
+                          className="flex-1 accent-purple-600"
+                        />
+                        <div className="flex gap-1">
+                          {[5, 10, 15, 20].map(n => (
+                            <button key={n} onClick={() => setBatchGenCount(n)}
+                              className={`px-2 py-1 rounded text-xs font-medium border transition-colors ${
+                                batchGenCount === n ? 'bg-purple-600 text-white border-purple-600' : 'bg-white text-gray-600 border-gray-300 hover:border-purple-400'
+                              }`}>{n}</button>
+                          ))}
+                        </div>
+                      </div>
+                      <p className="text-xs text-gray-400 mt-1">預計共生成 <span className="text-purple-600 font-medium">{(chapters || []).length * batchGenCount} 個</span>知識點</p>
+                    </>
+                  )}
+                  {batchGenAutoCount && (
+                    <p className="text-xs text-green-600 mt-1">根據每個章節頁數自動計算，最少 5 個、最多 30 個，內容越多頁數越多知識點</p>
+                  )}
                 </div>
                 {/* 跳過選項 */}
                 <div className="space-y-2">
@@ -1477,7 +1521,7 @@ export default function AdminSmartBookUnitQA() {
               <>                
                 <Button variant="outline" onClick={() => setShowBatchGenDialog(false)} disabled={batchGenerateMutation.isPending}>取消</Button>
                 <Button
-                  onClick={() => batchGenerateMutation.mutate({ bookId, count: batchGenCount, replaceExisting: batchGenReplaceExisting, skipExisting: batchGenSkipExisting })}
+                  onClick={() => batchGenerateMutation.mutate({ bookId, count: batchGenCount, autoCount: batchGenAutoCount, replaceExisting: batchGenReplaceExisting, skipExisting: batchGenSkipExisting })}
                   disabled={batchGenerateMutation.isPending}
                   className="bg-purple-600 hover:bg-purple-700"
                 >
