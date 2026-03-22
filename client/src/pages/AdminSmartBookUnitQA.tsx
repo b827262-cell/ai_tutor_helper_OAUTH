@@ -143,6 +143,9 @@ export default function AdminSmartBookUnitQA() {
   const [showLessonEditor, setShowLessonEditor] = useState(false);
   const [editingLesson, setEditingLesson] = useState<any | null>(null);
   const [lessonSelectedChapterId, setLessonSelectedChapterId] = useState<number | undefined>(undefined);
+  const [currentPdfPage, setCurrentPdfPage] = useState(1); // 目前 PDF 頁碼
+  const [showPdfPanel, setShowPdfPanel] = useState(true); // 是否顯示 PDF 左側面板
+  const pdfUrl = chaptersData?.book?.pdfUrl ?? "";
   const [lessonForm, setLessonForm] = useState({
     explanation: "",
     question: "",
@@ -151,10 +154,12 @@ export default function AdminSmartBookUnitQA() {
     optionC: "",
     optionD: "",
     correctOption: "A" as "A" | "B" | "C" | "D",
+    hint: "",
     imageUrl: "",
     imageHint: "",
     sortOrder: 0,
     isPublished: false,
+    sourcePage: 0, // 來源 PDF 頁碼
   });
   const [lessonImagePreview, setLessonImagePreview] = useState("");
   const [isUploadingLessonImage, setIsUploadingLessonImage] = useState(false);
@@ -261,10 +266,12 @@ export default function AdminSmartBookUnitQA() {
       optionC: "",
       optionD: "",
       correctOption: "A",
+      hint: "",
       imageUrl: "",
       imageHint: "",
       sortOrder: lessonPointsList.length * 10,
       isPublished: false,
+      sourcePage: currentPdfPage, // 自動帶入目前 PDF 頁碼
     });
     setShowLessonEditor(true);
   };
@@ -286,10 +293,12 @@ export default function AdminSmartBookUnitQA() {
       optionC: opts[2] || "",
       optionD: opts[3] || "",
       correctOption: correctLetters[correctIdx] || "A",
+      hint: lp.hint || "",
       imageUrl: lp.imageUrl || "",
       imageHint: lp.imageHint || "",
       sortOrder: lp.sortOrder || 0,
       isPublished: lp.isPublished === 1,
+      sourcePage: lp.sourcePage || 0,
     });
     setShowLessonEditor(true);
   };
@@ -309,10 +318,12 @@ export default function AdminSmartBookUnitQA() {
         question: lessonForm.question,
         options: opts,
         correctIndex,
+        hint: lessonForm.hint || null,
         imageUrl: lessonForm.imageUrl || null,
         imageHint: lessonForm.imageHint || null,
         sortOrder: lessonForm.sortOrder,
         isPublished: lessonForm.isPublished,
+        sourcePage: lessonForm.sourcePage || null,
       });
     } else {
       createLessonMutation.mutate({
@@ -322,9 +333,11 @@ export default function AdminSmartBookUnitQA() {
         question: lessonForm.question,
         options: opts,
         correctIndex,
+        hint: lessonForm.hint || null,
         imageUrl: lessonForm.imageUrl || null,
         imageHint: lessonForm.imageHint || null,
         needsImage: false,
+        sourcePage: lessonForm.sourcePage || null,
       });
     }
   };
@@ -438,12 +451,12 @@ export default function AdminSmartBookUnitQA() {
   return (
     <div className="min-h-screen bg-gray-50">
       <AdminNavbar />
-      <div className="max-w-5xl mx-auto px-4 py-8">
+      <div className="px-4 py-4">
         {/* 標題 */}
-        <div className="flex items-center justify-between mb-6">
+        <div className="flex items-center justify-between mb-4">
           <div>
-            <h1 className="text-2xl font-bold text-gray-900">單元互動QA備課</h1>
-            <p className="text-gray-500 mt-1 text-sm">
+            <h1 className="text-xl font-bold text-gray-900">單元互動QA備課</h1>
+            <p className="text-gray-500 mt-0.5 text-sm">
               {bookTitle ? `《${bookTitle}》` : `書本 #${bookId}`}
               　設計案例學習、互動問答、提示說明，學生用按鈕互動學習
             </p>
@@ -486,7 +499,62 @@ export default function AdminSmartBookUnitQA() {
 
         {/* ===== 引導式知識點分頁 ===== */}
         {activeTab === "lesson" && (
-          <div>
+          <div className="flex gap-4" style={{ minHeight: 'calc(100vh - 160px)' }}>
+            {/* 左側：PDF 預覽面板 */}
+            {showPdfPanel && pdfUrl && (
+              <div className="flex-shrink-0 w-[480px] flex flex-col bg-white rounded-xl border border-gray-200 overflow-hidden">
+                <div className="flex items-center justify-between px-3 py-2 border-b border-gray-100 bg-gray-50">
+                  <span className="text-sm font-medium text-gray-700">📄 PDF 對照</span>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs text-gray-500">第 {currentPdfPage} 頁</span>
+                    <button
+                      className="text-xs text-gray-400 hover:text-gray-600 px-1"
+                      onClick={() => setCurrentPdfPage(p => Math.max(1, p - 1))}
+                    >←</button>
+                    <input
+                      type="number"
+                      min={1}
+                      value={currentPdfPage}
+                      onChange={e => setCurrentPdfPage(Math.max(1, parseInt(e.target.value) || 1))}
+                      className="w-12 text-center text-xs border border-gray-200 rounded px-1 py-0.5"
+                    />
+                    <button
+                      className="text-xs text-gray-400 hover:text-gray-600 px-1"
+                      onClick={() => setCurrentPdfPage(p => p + 1)}
+                    >→</button>
+                    <button
+                      className="text-xs text-gray-400 hover:text-red-400 ml-1"
+                      onClick={() => setShowPdfPanel(false)}
+                      title="隱藏 PDF 面板"
+                    >✕</button>
+                  </div>
+                </div>
+                <div className="flex-1 overflow-hidden">
+                  <iframe
+                    src={`${pdfUrl}#page=${currentPdfPage}`}
+                    className="w-full h-full"
+                    style={{ minHeight: 'calc(100vh - 220px)' }}
+                    title="PDF 預覽"
+                  />
+                </div>
+              </div>
+            )}
+            {/* 左側面板收起時的展開按鈕 */}
+            {(!showPdfPanel || !pdfUrl) && (
+              <div className="flex-shrink-0">
+                {pdfUrl ? (
+                  <button
+                    className="h-full w-8 flex items-center justify-center bg-white border border-gray-200 rounded-xl text-gray-400 hover:text-indigo-600 hover:border-indigo-300 text-xs"
+                    onClick={() => setShowPdfPanel(true)}
+                    title="展開 PDF 面板"
+                  >
+                    <span style={{ writingMode: 'vertical-rl' }}>PDF 對照</span>
+                  </button>
+                ) : null}
+              </div>
+            )}
+            {/* 右側：知識點列表 */}
+            <div className="flex-1 min-w-0">
             {/* 工具列 */}
             <div className="flex items-center gap-2 mb-4">
               <Select
@@ -646,6 +714,20 @@ export default function AdminSmartBookUnitQA() {
                           {lp.imageHint && !lp.imageUrl && (
                             <span className="text-xs bg-amber-100 text-amber-600 px-2 py-0.5 rounded-full">⚠️ 需要圖片</span>
                           )}
+                          {lp.sourcePage > 0 && (
+                            <button
+                              onClick={() => { setCurrentPdfPage(lp.sourcePage); if (!showPdfPanel) setShowPdfPanel(true); }}
+                              className="text-xs bg-indigo-100 text-indigo-700 px-2 py-0.5 rounded-full hover:bg-indigo-200 transition-colors"
+                              title="點擊跳轉到 PDF 對應頁"
+                            >
+                              📄 P.{lp.sourcePage}
+                            </button>
+                          )}
+                          {lp.hint && (
+                            <span className="text-xs bg-yellow-100 text-yellow-700 px-2 py-0.5 rounded-full" title={lp.hint}>
+                              💡 暗示
+                            </span>
+                          )}
                         </div>
                         <p className="text-gray-600 text-sm line-clamp-2">{lp.explanation}</p>
                         {lp.question && (
@@ -678,6 +760,7 @@ export default function AdminSmartBookUnitQA() {
                 ))}
               </div>
             )}
+            </div>
           </div>
         )}
 
@@ -907,8 +990,32 @@ export default function AdminSmartBookUnitQA() {
               <p className="text-xs text-gray-400 mt-1">系統會自動加入「我還不懂，再解釋一次」選項</p>
             </div>
 
-            {/* 排序 + 發布 */}
-            <div className="grid grid-cols-2 gap-3">
+            {/* 暗示提示 (hint) */}
+            <div>
+              <label className="text-sm font-medium text-gray-700 mb-1.5 block">
+                暗示提示 <span className="text-gray-400 font-normal">（選填，答錯時顯示給學生的暗示，不直接給答案）</span>
+              </label>
+              <Input
+                placeholder="例如：提示一下，想想「客觀」是什麼意思？為什麼会計要用「成本」而不是「市値」來記載？"
+                value={lessonForm.hint}
+                onChange={e => setLessonForm(f => ({ ...f, hint: e.target.value }))}
+              />
+            </div>
+
+            {/* 來源頁數 + 排序 + 發布 */}
+            <div className="grid grid-cols-3 gap-3">
+              <div>
+                <label className="text-sm font-medium text-gray-700 mb-1.5 block">
+                  📄 PDF 來源頁數
+                </label>
+                <Input
+                  type="number"
+                  min={1}
+                  placeholder="頁碼"
+                  value={lessonForm.sourcePage || ""}
+                  onChange={e => setLessonForm(f => ({ ...f, sourcePage: parseInt(e.target.value) || 0 }))}
+                />
+              </div>
               <div>
                 <label className="text-sm font-medium text-gray-700 mb-1.5 block">排序數字（小的在前）</label>
                 <Input

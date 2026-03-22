@@ -220,9 +220,11 @@ ${chapterText || '（無文字內容，請根據章節標題生成通用知識�
     question: z.string(),
     options: z.array(z.string()).min(2),
     correctIndex: z.number(),
+    hint: z.string().optional(),
     imageUrl: z.string().optional(),
     imageHint: z.string().optional(),
     needsImage: z.boolean().default(false),
+    sourcePage: z.number().optional(),
   })).mutation(async ({ input, ctx }) => {
     if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
     const db2 = await getDb();
@@ -241,7 +243,8 @@ ${chapterText || '（無文字內容，請根據章節標題生成通用知識�
       question: input.question,
       options: JSON.stringify(input.options), // 選項不包含「不太懂」
       correctIndex: input.correctIndex,
-      hint: null, // 手動新增時預設無 hint
+      hint: input.hint || null,
+      sourcePage: input.sourcePage || null,
       imageUrl: input.imageUrl || null,
       imageHint: input.imageHint || null,
       needsImage: input.needsImage ? 1 : 0,
@@ -266,6 +269,8 @@ ${chapterText || '（無文字內容，請根據章節標題生成通用知識�
     needsImage: z.boolean().optional(),
     isPublished: z.boolean().optional(),
     sortOrder: z.number().optional(),
+    hint: z.string().nullable().optional(),
+    sourcePage: z.number().nullable().optional(),
   })).mutation(async ({ input, ctx }) => {
     if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
     const db2 = await getDb();
@@ -283,6 +288,8 @@ ${chapterText || '（無文字內容，請根據章節標題生成通用知識�
     if (input.needsImage !== undefined) updateData.needsImage = input.needsImage ? 1 : 0;
     if (input.isPublished !== undefined) updateData.isPublished = input.isPublished ? 1 : 0;
     if (input.sortOrder !== undefined) updateData.sortOrder = input.sortOrder;
+    if (input.hint !== undefined) updateData.hint = input.hint;
+    if (input.sourcePage !== undefined) updateData.sourcePage = input.sourcePage;
 
     await db2.update(lessonPoints).set(updateData).where(eq(lessonPoints.id, input.id));
     return { success: true };

@@ -1,0 +1,1 @@
+ALTER TABLE `lesson_points` ADD `source_page` int;

@@ -2710,6 +2710,7 @@ export const lessonPoints = mysqlTable("lesson_points", {
   needsImage: tinyint("needs_image").default(0),       // AI 偵測到需要圖片（1=是）
   isPublished: tinyint("is_published").default(0).notNull(), // 是否發布給學生
   publishedAt: timestamp("published_at", { mode: 'string' }), // 最後發布時間（UTC，前端轉換為台灣時區顯示）
+  sourcePage: int("source_page"),                                // 知識點來源 PDF 頁碼（選填）
   createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at", { mode: 'string' }).defaultNow().onUpdateNow().notNull(),
 },
