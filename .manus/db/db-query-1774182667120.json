@@ -1,0 +1,150 @@
+{
+  "query": "SELECT book_id, chapter_id, qa_type, COUNT(*) as count, MAX(created_at) as latest FROM smart_book_unit_qa GROUP BY book_id, chapter_id, qa_type ORDER BY latest DESC LIMIT 20;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT book_id, chapter_id, qa_type, COUNT(*) as count, MAX(created_at) as latest FROM smart_book_unit_qa GROUP BY book_id, chapter_id, qa_type ORDER BY latest DESC LIMIT 20;",
+  "rows": [
+    {
+      "book_id": "150010",
+      "chapter_id": "180022",
+      "qa_type": "question",
+      "count": "6",
+      "latest": "2026-03-22 12:31:05"
+    },
+    {
+      "book_id": "150010",
+      "chapter_id": "180022",
+      "qa_type": "notice",
+      "count": "4",
+      "latest": "2026-03-22 12:31:05"
+    },
+    {
+      "book_id": "150010",
+      "chapter_id": "180022",
+      "qa_type": "case_study",
+      "count": "3",
+      "latest": "2026-03-22 12:31:04"
+    },
+    {
+      "book_id": "150010",
+      "chapter_id": "180020",
+      "qa_type": "question",
+      "count": "10",
+      "latest": "2026-03-22 12:31:04"
+    },
+    {
+      "book_id": "150010",
+      "chapter_id": "180020",
+      "qa_type": "notice",
+      "count": "4",
+      "latest": "2026-03-22 12:31:04"
+    },
+    {
+      "book_id": "150010",
+      "chapter_id": "180024",
+      "qa_type": "notice",
+      "count": "2",
+      "latest": "2026-03-22 12:31:01"
+    },
+    {
+      "book_id": "150010",
+      "chapter_id": "180024",
+      "qa_type": "question",
+      "count": "6",
+      "latest": "2026-03-22 12:31:01"
+    },
+    {
+      "book_id": "150010",
+      "chapter_id": "180024",
+      "qa_type": "case_study",
+      "count": "2",
+      "latest": "2026-03-22 12:31:00"
+    },
+    {
+      "book_id": "150010",
+      "chapter_id": "180021",
+      "qa_type": "notice",
+      "count": "3",
+      "latest": "2026-03-22 12:30:56"
+    },
+    {
+      "book_id": "150010",
+      "chapter_id": "180019",
+      "qa_type": "question",
+      "count": "12",
+      "latest": "2026-03-22 12:30:56"
+    },
+    {
+      "book_id": "150010",
+      "chapter_id": "180019",
+      "qa_type": "notice",
+      "count": "4",
+      "latest": "2026-03-22 12:30:56"
+    },
+    {
+      "book_id": "150010",
+      "chapter_id": "180021",
+      "qa_type": "question",
+      "count": "6",
+      "latest": "2026-03-22 12:30:55"
+    },
+    {
+      "book_id": "150010",
+      "chapter_id": "180021",
+      "qa_type": "case_study",
+      "count": "6",
+      "latest": "2026-03-22 12:30:55"
+    },
+    {
+      "book_id": "150010",
+      "chapter_id": "180019",
+      "qa_type": "case_study",
+      "count": "3",
+      "latest": "2026-03-22 12:30:55"
+    },
+    {
+      "book_id": "150010",
+      "chapter_id": "180023",
+      "qa_type": "notice",
+      "count": "2",
+      "latest": "2026-03-22 12:30:53"
+    },
+    {
+      "book_id": "150010",
+      "chapter_id": "180023",
+      "qa_type": "question",
+      "count": "5",
+      "latest": "2026-03-22 12:30:53"
+    },
+    {
+      "book_id": "150010",
+      "chapter_id": "180023",
+      "qa_type": "case_study",
+      "count": "3",
+      "latest": "2026-03-22 12:30:53"
+    },
+    {
+      "book_id": "150010",
+      "chapter_id": "180018",
+      "qa_type": "question",
+      "count": "8",
+      "latest": "2026-03-22 12:30:48"
+    },
+    {
+      "book_id": "150010",
+      "chapter_id": "180018",
+      "qa_type": "notice",
+      "count": "4",
+      "latest": "2026-03-22 12:30:48"
+    },
+    {
+      "book_id": "150010",
+      "chapter_id": "180020",
+      "qa_type": "case_study",
+      "count": "1",
+      "latest": "2026-03-22 12:30:48"
+    }
+  ],
+  "messages": [],
+  "stdout": "book_id\tchapter_id\tqa_type\tcount\tlatest\n150010\t180022\tquestion\t6\t2026-03-22 12:31:05\n150010\t180022\tnotice\t4\t2026-03-22 12:31:05\n150010\t180022\tcase_study\t3\t2026-03-22 12:31:04\n150010\t180020\tquestion\t10\t2026-03-22 12:31:04\n150010\t180020\tnotice\t4\t2026-03-22 12:31:04\n150010\t180024\tnotice\t2\t2026-03-22 12:31:01\n150010\t180024\tquestion\t6\t2026-03-22 12:31:01\n150010\t180024\tcase_study\t2\t2026-03-22 12:31:00\n150010\t180021\tnotice\t3\t2026-03-22 12:30:56\n150010\t180019\tquestion\t12\t2026-03-22 12:30:56\n150010\t180019\tnotice\t4\t2026-03-22 12:30:56\n150010\t180021\tquestion\t6\t2026-03-22 12:30:55\n150010\t180021\tcase_study\t6\t2026-03-22 12:30:55\n150010\t180019\tcase_study\t3\t2026-03-22 12:30:55\n150010\t180023\tnotice\t2\t2026-03-22 12:30:53\n150010\t180023\tquestion\t5\t2026-03-22 12:30:53\n150010\t180023\tcase_study\t3\t2026-03-22 12:30:53\n150010\t180018\tquestion\t8\t2026-03-22 12:30:48\n150010\t180018\tnotice\t4\t2026-03-22 12:30:48\n150010\t180020\tcase_study\t1\t2026-03-22 12:30:48\n",
+  "stderr": "",
+  "execution_time_ms": 1548
+}

@@ -1680,7 +1680,12 @@ function ChapterLearning({
   );
 
   // 輸入框完整鎖定條件（在 hasLessonPoints、lessonAllCompleted、reviewQuizStatus 宣告後）
+  // 引導式學習進行中：鎖住輸入框，學生只能點選 AI 附上的選項
+  const lastAiMsg = [...messages].reverse().find(m => m.role === 'assistant' && !m.isStreaming && m.content);
+  const lastAiHasOptions = !!(lastAiMsg?.content?.match(/```options\n[\s\S]*?\n```/));
+  const isGuidedInputLocked = isGuidedMode && !lessonAllCompleted && !isReviewMode && lastAiHasOptions && !loading;
   const isInputLocked = isInputLockedBase
+    || isGuidedInputLocked                       // 引導式學習：AI 有附選項時鎖住
     || reviewQuizStatus === 'loading'            // 複習測驗出題中
     || reviewQuizStatus === 'active';            // 複習測驗作答中
 
@@ -3238,8 +3243,24 @@ function ChapterLearning({
                                         return;
                                       }
                                       // 判斷對錯
-                                      const isCorrectAnswer = correctIdx >= 0 && oIdx === correctIdx;
-                                      if (isCorrectAnswer) {
+                                      const hasCorrectAnswer = correctIdx >= 0;
+                                      const isCorrectAnswer = hasCorrectAnswer && oIdx === correctIdx;
+                                      if (!hasCorrectAnswer) {
+                                        // 開放式問題（沒有標準答案）：直接發送給 AI，不顯示對錯
+                                        setMessages(prev => [
+                                          ...prev.filter(m => !m.isStreaming).map((m, i) => i === idx ? { ...m, chatAnswered: true, chatSelectedIdx: oIdx } : m),
+                                          { role: 'assistant' as const, content: '', isStreaming: true },
+                                        ]);
+                                        setLoading(true);
+                                        sendMessage.mutate({
+                                          bookId: book.id,
+                                          chapterId: chapter.id,
+                                          message: opt,
+                                          isInitial: false,
+                                          isReviewMode: isReviewMode,
+                                          isGuidedMode: isGuidedMode,
+                                        });
+                                      } else if (isCorrectAnswer) {
                                         if (isInGuidedMode) {
                                           // 引導式學習模式且答對：記錄答題進度，然後直接發送學生答案給 AI
                                           const currentPoint = lessonPointsList[currentLessonIndex];
@@ -3288,8 +3309,9 @@ function ChapterLearning({
                                       }
                                     }}
                                   >
-                                    {isAnswered && isCorrect && <span className="mr-1">✅</span>}
-                                    {isAnswered && isSelected && !isCorrect && <span className="mr-1">❌</span>}
+                                    {isAnswered && isSelected && correctIdx >= 0 && isCorrect && <span className="mr-1">✅</span>}
+                                    {isAnswered && isSelected && correctIdx >= 0 && !isCorrect && <span className="mr-1">❌</span>}
+                                    {isAnswered && isSelected && correctIdx < 0 && <span className="mr-1">💬</span>}
                                     {!isAnswered && isWrong && <span className="mr-1">❌</span>}
                                     {opt}
                                   </button>
@@ -3575,7 +3597,6 @@ function ChapterLearning({
             </div>
           );
         })()}
-        {/* 引導式學習進行中：AI 自己控制流程，不鎖住輸入框 */}
         {/* 複習測驗進行中：鎖住輸入框提示 */}
         {reviewQuizStatus === 'loading' || reviewQuizStatus === 'active' ? (
           <div className="max-w-4xl mx-auto mb-2 bg-indigo-50 border border-indigo-200 rounded-lg px-3 py-2">
@@ -3675,7 +3696,7 @@ function ChapterLearning({
             ref={inputRef}
             value={input}
             onChange={e => setInput(e.target.value)}
-            placeholder={readingCountdown > 0 ? `請先花一點時間閱讀，倒數結束後可繼續發問...` : pendingImageUrl ? '輸入問題（或直接送出讓 AI 解說圖表）' : isReviewMode ? `📚 複習模式：可自由發問，每問 1 點（書本贈點 ${creditData?.balance ?? 0} + 今日 ${creditData?.dailyBalance ?? 0} + 永久 ${(creditData as any)?.accountPermanentCredits ?? 0} 點）` : `有問題嗎？隨時發問（書本贈點 ${creditData?.balance ?? 0} + 今日 ${creditData?.dailyBalance ?? 0} + 永久 ${(creditData as any)?.accountPermanentCredits ?? 0} 點）`}
+            placeholder={readingCountdown > 0 ? `請先花一點時間閱讀，倒數結束後可繼續發問...` : isGuidedInputLocked ? '📚 引導學習中，請點選上方選項來回答' : pendingImageUrl ? '輸入問題（或直接送出讓 AI 解說圖表）' : isReviewMode ? `📚 複習模式：可自由發問，每問 1 點（書本贈點 ${creditData?.balance ?? 0} + 今日 ${creditData?.dailyBalance ?? 0} + 永久 ${(creditData as any)?.accountPermanentCredits ?? 0} 點）` : `有問題嗎？隨時發問（書本贈點 ${creditData?.balance ?? 0} + 今日 ${creditData?.dailyBalance ?? 0} + 永久 ${(creditData as any)?.accountPermanentCredits ?? 0} 點）`}
             className={`flex-1 text-sm border rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-300 ${
               isInputLocked ? 'bg-gray-100 text-gray-400 cursor-not-allowed' : ''
             }`}
