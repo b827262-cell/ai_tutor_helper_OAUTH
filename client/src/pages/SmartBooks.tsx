@@ -3394,7 +3394,7 @@ function ChapterLearning({
                                   <div className="text-sm font-medium text-gray-700 mb-3">{plp.question}</div>
                                 )}
                                 <div className="flex flex-col gap-2">
-                                  {plp.options.map((opt: string, oIdx: number) => {
+                                  {plp.options.filter((opt: string) => !opt.includes('不太懂') && !opt.includes('再解釋')).map((opt: string, oIdx: number) => {
                                     const isCorrect = oIdx === Number(plp.correctIndex);
                                     const isSelected = oIdx === plpSelectedIdx;
                                     const isWrong = oIdx === plpWrongIdx;
