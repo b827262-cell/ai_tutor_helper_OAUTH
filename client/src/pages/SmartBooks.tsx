@@ -1534,15 +1534,14 @@ function ChapterLearning({
   const recordLessonAnswerMutation = trpc.lessonPointsStudent.recordAnswer.useMutation({
     onSuccess: (data) => {
       refetchLessonProgress();
-      // 如果所有知識點已完成，觸發複習測驗
+      // 如果所有知識點已完成，直接進入自由問答模式
       if (data && (data as any).allCompleted && !lessonAllCompleted) {
         setLessonAllCompleted(true);
-        setReviewQuizStatus('loading');
-        generateReviewQuizMutation.mutate({
-          bookId: book.id,
-          chapterId: chapter.id,
-          lessonSummary: lessonPointsListRef.current.map((p: any) => p.explanation || p.question || '').join('\n'),
-        });
+        setIsReviewMode(true);
+        setMessages(prev => [
+          ...prev,
+          { role: 'assistant' as const, content: '🎉 **太棒了！本章節所有知識點都學完了！**\n\n現在進入自由問答模式，有任何問題都可以直接問我，也可以上傳圖片或拍照提問！' },
+        ]);
       }
     },
   });
@@ -1685,9 +1684,7 @@ function ChapterLearning({
   const lastAiHasOptions = !!(lastAiMsg?.content?.match(/```options\n[\s\S]*?\n```/));
   const isGuidedInputLocked = isGuidedMode && !lessonAllCompleted && !isReviewMode;
   const isInputLocked = isInputLockedBase
-    || isGuidedInputLocked                       // 引導式學習：AI 有附選項時鎖住
-    || reviewQuizStatus === 'loading'            // 複習測驗出題中
-    || reviewQuizStatus === 'active';            // 複習測驗作答中
+    || isGuidedInputLocked;                      // 引導式學習：AI 有附選項時鎖住
 
   // 休息提醒
   const [showRestReminder, setShowRestReminder] = useState(false);
@@ -1878,23 +1875,11 @@ function ChapterLearning({
       // 偵測 AI 回應是否包含 complete 訊號（引導式學習已完成）
       if (!lessonAllCompleted && data.content.includes('```complete')) {
         setLessonAllCompleted(true);
-        if (hasLessonPoints) {
-          // 有知識點列表：觸發複習題彈窗
-          setReviewQuizStatus('loading');
-          generateReviewQuizMutation.mutate({
-            bookId: book.id,
-            chapterId: chapter.id,
-            lessonSummary: lessonPointsList.map((p: any) => p.explanation || p.question || '').join('\n'),
-          });
-        } else {
-          // 沒有知識點列表（AI 自主模式）：解鎖輸入框，切換到自由問答模式
-          setIsReviewMode(true);
-          // 在對話中加入提示，讓學生知道可以自由發問
-          setMessages(prev => [
-            ...prev,
-            { role: 'assistant' as const, content: '📚 **引導學習已完成！**\n\n你已學完本章節的所有重點。現在進入自由發問模式，有任何問題都可以直接問我！' },
-          ]);
-        }
+        setIsReviewMode(true);
+        setMessages(prev => [
+          ...prev,
+          { role: 'assistant' as const, content: '🎉 **太棒了！本章節所有重點都學完了！**\n\n現在進入自由問答模式，有任何問題都可以直接問我，也可以上傳圖片或拍照提問！' },
+        ]);
       }
       // 偵測 AI 回應是否包含翻頁指令，若有則啟動閱讀倒數
       const pageMatch = data.content.match(/請翻到第[\s]*([0-9０-９9]+)[\s]*頁|請閱讀第[\s]*([0-9０-９9]+)[\s]*頁|翻到第[\s]*([0-9０-９9]+)[\s]*頁|翻開.*?第[\s]*([0-9０-９9]+)[\s]*頁/);
@@ -3513,108 +3498,9 @@ function ChapterLearning({
             </div>
           </div>
         )}
-        {/* 複習測驗 UI */}
-        {reviewQuizStatus === 'loading' && (
-          <div className="max-w-4xl mx-auto mb-3 bg-indigo-50 border border-indigo-200 rounded-2xl px-5 py-4">
-            <div className="flex items-center gap-3">
-              <Loader2 className="w-5 h-5 animate-spin text-indigo-500" />
-              <div>
-                <p className="text-sm font-semibold text-indigo-700">🎓 複習測驗出題中...</p>
-                <p className="text-xs text-indigo-500 mt-0.5">AI 正在根據本章知識點出題，請稍候</p>
-              </div>
-            </div>
-          </div>
-        )}
-        {reviewQuizStatus === 'active' && reviewQuizQuestions.length > 0 && (() => {
-          const q = reviewQuizQuestions[reviewQuizCurrentIdx];
-          const ans = reviewQuizAnswers[reviewQuizCurrentIdx];
-          const optionLabels = ['A', 'B', 'C', 'D', 'E'];
-          const allAnswered = reviewQuizCurrentIdx >= reviewQuizQuestions.length;
-          if (allAnswered) return null;
-          return (
-            <div className="max-w-4xl mx-auto mb-3 bg-indigo-50 border border-indigo-200 rounded-2xl px-5 py-4">
-              <div className="flex items-center justify-between mb-3">
-                <span className="text-xs font-semibold text-indigo-600 bg-indigo-100 px-2 py-0.5 rounded-full">
-                  🎓 複習測驗 {reviewQuizCurrentIdx + 1} / {reviewQuizQuestions.length}
-                </span>
-                {reviewQuizShowHint && q.hint && (
-                  <span className="text-xs text-amber-600">💡 {q.hint}</span>
-                )}
-              </div>
-              <p className="text-sm font-medium text-gray-800 mb-3">{q.question}</p>
-              <div className="flex flex-col gap-2">
-                {q.options.map((opt, oIdx) => {
-                  const isSelected = ans?.selected === oIdx;
-                  const isCorrect = oIdx === q.correctIndex;
-                  let btnCls = 'text-left text-sm px-3 py-2 rounded-xl border transition-all ';
-                  if (ans) {
-                    if (isCorrect) btnCls += 'bg-green-50 border-green-400 text-green-700 font-semibold';
-                    else if (isSelected) btnCls += 'bg-red-50 border-red-400 text-red-600';
-                    else btnCls += 'bg-white border-gray-200 text-gray-500';
-                  } else {
-                    btnCls += 'bg-white border-gray-200 hover:border-indigo-400 hover:bg-indigo-50 text-gray-700 cursor-pointer';
-                  }
-                  return (
-                    <button
-                      key={oIdx}
-                      className={btnCls}
-                      disabled={!!ans}
-                      onClick={() => {
-                        if (ans) return;
-                        const correct = oIdx === q.correctIndex;
-                        setReviewQuizAnswers(prev => ({ ...prev, [reviewQuizCurrentIdx]: { selected: oIdx, correct } }));
-                        setReviewQuizShowHint(false);
-                        if (correct) {
-                          // 答對：1.5 秒後自動進入下一題
-                          setTimeout(() => {
-                            const nextIdx = reviewQuizCurrentIdx + 1;
-                            if (nextIdx >= reviewQuizQuestions.length) {
-                              // 全部完成！進入自由對話
-                              setReviewQuizStatus('done');
-                              setIsReviewMode(true);
-                              // 觸發 AI 結束語
-                              const correctCount = Object.values({ ...reviewQuizAnswers, [reviewQuizCurrentIdx]: { selected: oIdx, correct } }).filter(a => a.correct).length;
-                              setLoading(true);
-                              setMessages(prev => [...prev, { role: 'assistant', content: '', isStreaming: true }]);
-                              sendMessage.mutate({
-                                bookId: book.id,
-                                chapterId: chapter.id,
-                                message: `複習測驗完成，${reviewQuizQuestions.length} 題中答對 ${correctCount + 1} 題`,
-                                isInitial: false,
-                                isReviewMode: true,
-                              });
-                            } else {
-                              setReviewQuizCurrentIdx(nextIdx);
-                              setReviewQuizShowHint(false);
-                            }
-                          }, 1200);
-                        } else {
-                          // 答錯：顯示 hint，保留選項讓學生再試
-                          setTimeout(() => {
-                            setReviewQuizAnswers(prev => { const n = {...prev}; delete n[reviewQuizCurrentIdx]; return n; });
-                            setReviewQuizShowHint(true);
-                          }, 2000);
-                        }
-                      }}
-                    >
-                      {opt}
-                      {ans && isCorrect && <span className="ml-2 text-green-600">✓</span>}
-                      {ans && isSelected && !isCorrect && <span className="ml-2 text-red-500">✗</span>}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          );
-        })()}
-        {/* 複習測驗進行中：鎖住輸入框提示 */}
-        {reviewQuizStatus === 'loading' || reviewQuizStatus === 'active' ? (
-          <div className="max-w-4xl mx-auto mb-2 bg-indigo-50 border border-indigo-200 rounded-lg px-3 py-2">
-            <p className="text-xs text-indigo-600 font-medium">🎓 複習測驗進行中，完成後即可開啟自由對話</p>
-          </div>
-        ) : null}
-        {/* 完成後：一鍵儲存對話 + Word 匯出 */}
-        {lessonAllCompleted && reviewQuizStatus === 'done' && isReviewMode && (
+        {/* 複習測驗 UI 已移除 */}
+        {/* 完成後：一鍵儲存對話 */}
+        {lessonAllCompleted && isReviewMode && (
           <div className="max-w-4xl mx-auto mb-2 flex gap-2 flex-wrap">
             <button
               onClick={() => {
@@ -3655,8 +3541,8 @@ function ChapterLearning({
             </div>
           </div>
         )}
-        {/* 圖片預覽區 - 只在進度 100% 後顯示 */}
-        {isReviewMode && (allChapters.find((ch: any) => ch.id === chapter.id)?.progress ?? chapter.progress ?? 0) >= 100 && (pendingImagePreview || isUploadingImage) && (
+        {/* 圖片預覽區 - 自由問答模式下顯示 */}
+        {isReviewMode && (pendingImagePreview || isUploadingImage) && (
           <div className="max-w-4xl mx-auto mb-2 flex items-center gap-2">
             <div className="relative inline-block">
               {pendingImagePreview && (
@@ -3678,8 +3564,8 @@ function ChapterLearning({
           </div>
         )}
         <div className="max-w-4xl mx-auto flex gap-2 items-end">
-          {/* 上傳圖片按鈕 - 只在進度 100% 後顯示 */}
-          {isReviewMode && (allChapters.find((ch: any) => ch.id === chapter.id)?.progress ?? chapter.progress ?? 0) >= 100 && (
+          {/* 上傳圖片按鈕 - 自由問答模式下顯示 */}
+          {isReviewMode && (
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
@@ -3690,8 +3576,8 @@ function ChapterLearning({
               <ImageIcon className="w-4 h-4" />
             </button>
           )}
-          {/* 拍照按鈕 - 只在進度 100% 後顯示 */}
-          {isReviewMode && (allChapters.find((ch: any) => ch.id === chapter.id)?.progress ?? chapter.progress ?? 0) >= 100 && (
+          {/* 拍照按鈕 - 自由問答模式下顯示 */}
+          {isReviewMode && (
             <button
               type="button"
               onClick={() => cameraInputRef.current?.click()}
@@ -3718,9 +3604,8 @@ function ChapterLearning({
               }
             }}
             onPaste={e => {
-              // Ctrl+V 貼上截圖偵測 - 只在進度 100% 後啟用
-              const chapterProg = (allChapters.find((ch: any) => ch.id === chapter.id)?.progress ?? chapter.progress ?? 0);
-              if (!isReviewMode || chapterProg < 100) return;
+              // Ctrl+V 貼上截圖偵測 - 自由問答模式下啟用
+              if (!isReviewMode) return;
               const items = e.clipboardData?.items;
               if (!items) return;
               for (let i = 0; i < items.length; i++) {
