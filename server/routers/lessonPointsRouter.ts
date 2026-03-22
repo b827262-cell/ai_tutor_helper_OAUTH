@@ -316,6 +316,21 @@ ${chapterText || '（無文字內容，請根據章節標題生成通用知識�
     return { success: true };
   }),
 
+  /** 全書一鍵發布所有知識點 */
+  publishAllChapters: protectedProcedure.input(z.object({
+    bookId: z.number(),
+    publish: z.boolean().default(true),
+  })).mutation(async ({ input, ctx }) => {
+    if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+    // 一次更新整本書所有知識點的發布狀態
+    const result = await db2.update(lessonPoints)
+      .set({ isPublished: input.publish ? 1 : 0 })
+      .where(eq(lessonPoints.bookId, input.bookId));
+    return { success: true, affected: (result as any).affectedRows ?? 0 };
+  }),
+
   /** 上傳圖片到 S3 */
   uploadImage: protectedProcedure.input(z.object({
     base64: z.string(),

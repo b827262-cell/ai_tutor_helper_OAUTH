@@ -210,6 +210,13 @@ export default function AdminSmartBookUnitQA() {
     },
     onError: (e) => toast.error("發布失敗：" + e.message),
   });
+  const publishAllMutation = trpc.lessonPointsAdmin.publishAllChapters.useMutation({
+    onSuccess: (data: any) => {
+      toast.success(`全書一鍵發布完成！共發布 ${data.affected} 個知識點，學生現在可以看到引導式學習`);
+      refetchLessonPoints();
+    },
+    onError: (e) => toast.error("全書發布失敗：" + e.message),
+  });
   const uploadLessonImageMutation = trpc.lessonPointsAdmin.uploadImage.useMutation({
     onSuccess: (data: any) => {
       setLessonForm(f => ({ ...f, imageUrl: data.url }));
@@ -535,10 +542,26 @@ export default function AdminSmartBookUnitQA() {
                     {publishChapterMutation.isPending ? (
                       <><Loader2 className="w-4 h-4 mr-1 animate-spin" />發布中...</>
                     ) : (
-                      <>✅ 一鍵發布</>
+                      <>✅ 發布此章節</>
                     )}
                   </Button>
                 )}
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="border-emerald-400 text-emerald-700 hover:bg-emerald-50 font-medium"
+                  onClick={() => {
+                    if (confirm(`確定將此書本「全部章節」的知識點全部發布？發布後學生即可看到所有引導式學習。`))
+                      publishAllMutation.mutate({ bookId, publish: true });
+                  }}
+                  disabled={publishAllMutation.isPending}
+                >
+                  {publishAllMutation.isPending ? (
+                    <><Loader2 className="w-4 h-4 mr-1 animate-spin" />全書發布中...</>
+                  ) : (
+                    <>✅✅ 全書一鍵發布</>
+                  )}
+                </Button>
               </div>
             </div>
 
