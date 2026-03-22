@@ -1876,14 +1876,25 @@ function ChapterLearning({
         }, 800);
       }
       // 偵測 AI 回應是否包含 complete 訊號（引導式學習已完成）
-      if (isGuidedMode && !lessonAllCompleted && data.content.includes('```complete')) {
+      if (!lessonAllCompleted && data.content.includes('```complete')) {
         setLessonAllCompleted(true);
-        setReviewQuizStatus('loading');
-        generateReviewQuizMutation.mutate({
-          bookId: book.id,
-          chapterId: chapter.id,
-          lessonSummary: lessonPointsList.map((p: any) => p.explanation || p.question || '').join('\n'),
-        });
+        if (hasLessonPoints) {
+          // 有知識點列表：觸發複習題彈窗
+          setReviewQuizStatus('loading');
+          generateReviewQuizMutation.mutate({
+            bookId: book.id,
+            chapterId: chapter.id,
+            lessonSummary: lessonPointsList.map((p: any) => p.explanation || p.question || '').join('\n'),
+          });
+        } else {
+          // 沒有知識點列表（AI 自主模式）：解鎖輸入框，切換到自由問答模式
+          setIsReviewMode(true);
+          // 在對話中加入提示，讓學生知道可以自由發問
+          setMessages(prev => [
+            ...prev,
+            { role: 'assistant' as const, content: '📚 **引導學習已完成！**\n\n你已學完本章節的所有重點。現在進入自由發問模式，有任何問題都可以直接問我！' },
+          ]);
+        }
       }
       // 偵測 AI 回應是否包含翻頁指令，若有則啟動閱讀倒數
       const pageMatch = data.content.match(/請翻到第[\s]*([0-9０-９9]+)[\s]*頁|請閱讀第[\s]*([0-9０-９9]+)[\s]*頁|翻到第[\s]*([0-9０-９9]+)[\s]*頁|翻開.*?第[\s]*([0-9０-９9]+)[\s]*頁/);
