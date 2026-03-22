@@ -1389,6 +1389,7 @@ function ChapterLearning({
   onBack: () => void;
 }) {
   const [chapter, setChapter] = useState<any>(initialChapter);
+  const utils = trpc.useUtils();
   const [messages, setMessages] = useState<Array<{
     role: "user" | "assistant";
     content: string;
@@ -1785,9 +1786,16 @@ function ChapterLearning({
       setMessages([]);
       setSavedMsgIds(new Set());
       setCurrentLessonIndex(0);
+      setIsInitialDone(false);
       setShowClearConfirm(false);
+      // 重新測知識點進度和章節進度
       refetchLessonProgress();
-      toast.success('對話和進度已全部清除，重新學習開始！');
+      refetchChapters();
+      // invalidate 歷史對話，讓 historyData 重新 fetch 到空陣列
+      utils.smartBookStudent.getConversations.invalidate({ bookId: book.id, chapterId: chapter.id });
+      // 重置 historyLoaded，讓 useEffect 重新執行觸發 AI 開場白
+      setHistoryLoaded(false);
+      toast.success('已清空紀錄，開始重新學習！');
     },
     onError: () => {
       toast.error('清除失敗，請稍後再試');
