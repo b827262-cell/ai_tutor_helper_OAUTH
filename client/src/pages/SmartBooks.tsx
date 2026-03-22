@@ -1525,6 +1525,7 @@ function ChapterLearning({
   const [currentLessonIndex, setCurrentLessonIndex] = useState(0);
   // 是否已回答當前知識點
   const [lessonAnswerState, setLessonAnswerState] = useState<{ answered: boolean; correct: boolean; selectedIndex: number | null }>({ answered: false, correct: false, selectedIndex: null });
+  const [showHint, setShowHint] = useState(false);
   // 是否已完成所有知識點（進入自由問答）
   const [lessonAllCompleted, setLessonAllCompleted] = useState(false);
   // 記錄知識點答題
@@ -1914,14 +1915,15 @@ function ChapterLearning({
         } else {
           setCurrentLessonIndex(nextIndex);
           setLessonAnswerState({ answered: false, correct: false, selectedIndex: null });
+          setShowHint(false); // 切換知識點時重置提示
         }
       }, 1500);
     }
-    // 答錯：保留在同一點，顯示错誤提示，學生可以再次選擇
+    // 答錯：顯示 hint 暗示，不直接給答案，學生可再次選擇
     if (!isCorrect) {
       setTimeout(() => {
         setLessonAnswerState({ answered: false, correct: false, selectedIndex: null });
-      }, 2000);
+      }, 2500);
     }
   };
 
@@ -2833,6 +2835,7 @@ function ChapterLearning({
               if (!point) return null;
               const options: string[] = (() => { try { return JSON.parse(point.options || '[]'); } catch { return []; } })();
               const correctIndex: number = point.correctIndex ?? 0;
+              const hint: string | null = (point as any).hint || null;
               return (
                 <div className="space-y-4">
                   {/* 講解區 */}
@@ -2885,11 +2888,36 @@ function ChapterLearning({
                   {/* 答題回饋 */}
                   {lessonAnswerState.answered && (
                     <div className={`rounded-xl px-4 py-3 text-sm font-medium ${
-                      lessonAnswerState.correct ? 'bg-green-50 border border-green-200 text-green-700' : 'bg-red-50 border border-red-200 text-red-700'
+                      lessonAnswerState.correct ? 'bg-green-50 border border-green-200 text-green-700' : 'bg-amber-50 border border-amber-200 text-amber-700'
                     }`}>
                       {lessonAnswerState.correct
                         ? '✅ 答對了！繼續下一個知識點...'
-                        : '❌ 再想想看，2 秒後可以重新選擇'}
+                        : (
+                          <div>
+                            <p className="font-semibold mb-1">❌ 這個選項不對，再想想看！</p>
+                            {hint && (
+                              <p className="text-sm text-amber-600">💡 提示：{hint}</p>
+                            )}
+                          </div>
+                        )}
+                    </div>
+                  )}
+                  {/* 「我還不太懂」按鈕（選項下方，未答題時顯示） */}
+                  {!lessonAnswerState.answered && (
+                    <div className="pt-1">
+                      {!showHint ? (
+                        <button
+                          onClick={() => setShowHint(true)}
+                          className="text-xs text-gray-400 hover:text-blue-500 underline underline-offset-2 transition-colors"
+                        >
+                          🤔 我還不太懂，給我一點提示
+                        </button>
+                      ) : (
+                        <div className="bg-blue-50 border border-blue-200 rounded-xl px-4 py-3 text-sm text-blue-700">
+                          <p className="font-medium mb-1">💡 提示：</p>
+                          <p>{hint || '想想看，哪個選項跟講解裡的概念最對應？'}</p>
+                        </div>
+                      )}
                     </div>
                   )}
 

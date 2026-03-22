@@ -2702,8 +2702,9 @@ export const lessonPoints = mysqlTable("lesson_points", {
   sortOrder: int("sort_order").default(0).notNull(), // 排序順序
   explanation: text("explanation").notNull(),          // 家教口吻講解文字
   question: text("question").notNull(),                // 引導式提問
-  options: json("options").notNull(),                  // 選項陣列 ["選A", "選B", "選C", "🤔 我還不太懂"]
+  options: json("options").notNull(),                  // 選項陣列 ["選A", "選B", "選C"]（不包含「不太懂」）
   correctIndex: int("correct_index").notNull(),        // 正確答案索引（0-based）
+  hint: text("hint"),                                   // 提示文字（答錯或點「不太懂」時顯示，不直接給答案）
   imageUrl: varchar("image_url", { length: 1000 }),    // 圖片 URL（選填）
   imageHint: varchar("image_hint", { length: 500 }),   // 圖片說明提示（選填）
   needsImage: tinyint("needs_image").default(0),       // AI 偵測到需要圖片（1=是）

@@ -149,9 +149,10 @@ ${chapterText || '（無文字內容，請根據章節標題生成通用知識�
                     question: { type: "string" },
                     options: { type: "array", items: { type: "string" } },
                     correctIndex: { type: "integer" },
+                    hint: { type: "string" },
                     needsImage: { type: "boolean" }
                   },
-                  required: ["explanation", "question", "options", "correctIndex", "needsImage"],
+                  required: ["explanation", "question", "options", "correctIndex", "hint", "needsImage"],
                   additionalProperties: false
                 }
               }
@@ -166,7 +167,7 @@ ${chapterText || '（無文字內容，請根據章節標題生成通用知識�
     const content = response.choices[0]?.message?.content;
     if (!content) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'AI 生成失敗' });
 
-    let parsed: { points: Array<{ explanation: string; question: string; options: string[]; correctIndex: number; needsImage: boolean }> };
+    let parsed: { points: Array<{ explanation: string; question: string; options: string[]; correctIndex: number; hint: string; needsImage: boolean }> };
     try {
       parsed = JSON.parse(content);
     } catch {
@@ -191,8 +192,9 @@ ${chapterText || '（無文字內容，請根據章節標題生成通用知識�
       sortOrder: maxSort + i,
       explanation: p.explanation,
       question: p.question,
-      options: JSON.stringify([...p.options, "🤔 我還不太懂，再解釋一次"]),
+      options: JSON.stringify(p.options), // 選項不包含「不太懂」
       correctIndex: p.correctIndex,
+      hint: p.hint || null,
       imageUrl: input.imageUrl || null,
       imageHint: input.imageHint || null,
       needsImage: p.needsImage ? 1 : 0,
@@ -231,18 +233,15 @@ ${chapterText || '（無文字內容，請根據章節標題生成通用知識�
       .orderBy(asc(lessonPoints.sortOrder));
     const maxSort = existing.length > 0 ? Math.max(...existing.map(p => p.sortOrder)) + 1 : 0;
 
-    // 確保最後一個選項是「我還不太懂」
-    const opts = input.options.filter(o => !o.includes('我還不太懂'));
-    opts.push("🤔 我還不太懂，再解釋一次");
-
-    await db2.insert(lessonPoints).values({
+     await db2.insert(lessonPoints).values({
       bookId: input.bookId,
       chapterId: input.chapterId,
       sortOrder: maxSort,
       explanation: input.explanation,
       question: input.question,
-      options: JSON.stringify(opts),
+      options: JSON.stringify(input.options), // 選項不包含「不太懂」
       correctIndex: input.correctIndex,
+      hint: null, // 手動新增時預設無 hint
       imageUrl: input.imageUrl || null,
       imageHint: input.imageHint || null,
       needsImage: input.needsImage ? 1 : 0,
@@ -276,9 +275,7 @@ ${chapterText || '（無文字內容，請根據章節標題生成通用知識�
     if (input.explanation !== undefined) updateData.explanation = input.explanation;
     if (input.question !== undefined) updateData.question = input.question;
     if (input.options !== undefined) {
-      const opts = input.options.filter(o => !o.includes('我還不太懂'));
-      opts.push("🤔 我還不太懂，再解釋一次");
-      updateData.options = JSON.stringify(opts);
+      updateData.options = JSON.stringify(input.options); // 選項不包含「不太懂」
     }
     if (input.correctIndex !== undefined) updateData.correctIndex = input.correctIndex;
     if (input.imageUrl !== undefined) updateData.imageUrl = input.imageUrl;
@@ -422,26 +419,29 @@ ${chapterText || '（無文字內容，請根據章節標題生成通用知識�
         const messages: any[] = [
           {
             role: "system",
-            content: `你是一位專業的課程設計師，擅長將教科書內容轉化為引導式學習知識點。
+content: `你是一位專業的課程設計師，擅長將教科書內容轉化為引導式學習知識點。
 你的任務是從提供的章節內容中，提取 ${input.count} 個核心知識點，每個知識點包含：
-1. 家教口吻的譛解（2～4句，口語化、有溫度，可用比喻）
+1. 家教口吻的講解（2～4句，口語化、有溫度，可用比喻）
 2. 引導式提問（「你覺得...」、「那你想想看...」語氣，不要考試口吻）
 3. 3個選項（其中1個正確）
 4. 正確答案索引（0-based）
-5. 是否需要圖片（如果概念需要圖表才能理解，設為true）
+5. 提示（hint）：當學生答錯時給的暗示，不能直接說出答案，而是引導學生往正確方向思考（例：「想想看，折舊是資產會減少還是增加？」）
+6. 是否需要圖片（如果概念需要圖表才能理解，設為true）
 重要規則：
 - 不要說頁碼
 - 問題語氣要像家教在引導，不要像考試出題
 - 選項要有一定干擾性，讓學生真的需要思考
+- hint 要像家教在旁邊輕聲提醒，不能直接說出答案
 - 知識點要按照課本的邏輯順序排列
 請以 JSON 格式回覆，格式如下：
 {
   "points": [
     {
-      "explanation": "家教口吻譛解文字",
+      "explanation": "家教口吻講解文字",
       "question": "引導式提問",
       "options": ["選項A", "選項B", "選項C"],
       "correctIndex": 0,
+      "hint": "引導學生思考的暗示，不直接說出答案",
       "needsImage": false
     }
   ]
@@ -474,9 +474,10 @@ ${chapterText || '（無文字內容，請根據章節標題生成通用知識�
                         question: { type: "string" },
                         options: { type: "array", items: { type: "string" } },
                         correctIndex: { type: "integer" },
+                        hint: { type: "string" },
                         needsImage: { type: "boolean" }
                       },
-                      required: ["explanation", "question", "options", "correctIndex", "needsImage"],
+                      required: ["explanation", "question", "options", "correctIndex", "hint", "needsImage"],
                       additionalProperties: false
                     }
                   }
@@ -489,7 +490,7 @@ ${chapterText || '（無文字內容，請根據章節標題生成通用知識�
         });
         const content = response.choices[0]?.message?.content;
         if (!content) throw new Error('AI 生成失敗');
-        const parsed = JSON.parse(content) as { points: Array<{ explanation: string; question: string; options: string[]; correctIndex: number; needsImage: boolean }> };
+        const parsed = JSON.parse(content) as { points: Array<{ explanation: string; question: string; options: string[]; correctIndex: number; hint: string; needsImage: boolean }> };
         // 如果取代現有，先刪除
         if (input.replaceExisting) {
           await db2.delete(lessonPoints).where(eq(lessonPoints.chapterId, chapter.id));
@@ -506,8 +507,9 @@ ${chapterText || '（無文字內容，請根據章節標題生成通用知識�
           sortOrder: maxSort + i,
           explanation: p.explanation,
           question: p.question,
-          options: JSON.stringify([...p.options, "🤔 我還不太懂，再解釋一次"]),
+          options: JSON.stringify(p.options), // 選項不包含「不太懂」
           correctIndex: p.correctIndex,
+          hint: p.hint || null,
           imageUrl: null,
           imageHint: null,
           needsImage: p.needsImage ? 1 : 0,
