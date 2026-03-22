@@ -2623,6 +2623,14 @@ ${lessonPointPrompt || modePrompt}
       aiContent = (rawContent as string) || "抱歉，我無法回答這個問題。";
     }
 
+    // 若是引導式學習開場白，過濾 AI 自己生成的 options/answer 區塊（出題由前端負責）
+    if (input.isInitial && input.isGuidedMode) {
+      aiContent = aiContent
+        .replace(/```options[\s\S]*?```/g, '')
+        .replace(/```answer[\s\S]*?```/g, '')
+        .trim();
+    }
+
     // 儲存 AI 回覆
     let latestProgress = 0; // 更新後的進度（回傳給前端偵測 100%）
     await db2.insert(smartBookConversations).values({
