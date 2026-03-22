@@ -1683,7 +1683,7 @@ function ChapterLearning({
   // 引導式學習進行中：鎖住輸入框，學生只能點選 AI 附上的選項
   const lastAiMsg = [...messages].reverse().find(m => m.role === 'assistant' && !m.isStreaming && m.content);
   const lastAiHasOptions = !!(lastAiMsg?.content?.match(/```options\n[\s\S]*?\n```/));
-  const isGuidedInputLocked = isGuidedMode && !lessonAllCompleted && !isReviewMode && !loading;
+  const isGuidedInputLocked = isGuidedMode && !lessonAllCompleted && !isReviewMode;
   const isInputLocked = isInputLockedBase
     || isGuidedInputLocked                       // 引導式學習：AI 有附選項時鎖住
     || reviewQuizStatus === 'loading'            // 複習測驗出題中
