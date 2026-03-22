@@ -2739,3 +2739,23 @@ export const lessonProgress = mysqlTable("lesson_progress", {
 ]);
 export type LessonProgress = typeof lessonProgress.$inferSelect;
 export type InsertLessonProgress = typeof lessonProgress.$inferInsert;
+
+// ===== 引導式學習複習題庫（2026-03-22）=====
+// 每本書每章節的 AI 生成複習題庫（去重，最多累積 100+ 題後改從題庫隨機出題）
+export const smartBookReviewQuestions = mysqlTable("smart_book_review_questions", {
+  id: int("id").autoincrement().primaryKey(),
+  bookId: int("book_id").notNull(),
+  chapterId: int("chapter_id").notNull(),
+  question: text("question").notNull(),              // 題目
+  options: json("options").notNull(),                // 選項陣列 ["A...", "B...", "C...", "D..."]
+  correctIndex: int("correct_index").notNull(),      // 正確答案索引（0-based）
+  hint: text("hint"),                                // 解析提示
+  contentHash: varchar("content_hash", { length: 64 }).notNull(), // SHA256 去重 hash（question + options）
+  createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+},
+(table) => [
+  index("sbrq_bookId_chapterId_idx").on(table.bookId, table.chapterId),
+  index("sbrq_contentHash_idx").on(table.contentHash),
+]);
+export type SmartBookReviewQuestion = typeof smartBookReviewQuestions.$inferSelect;
+export type InsertSmartBookReviewQuestion = typeof smartBookReviewQuestions.$inferInsert;

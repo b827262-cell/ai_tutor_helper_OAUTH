@@ -91,6 +91,22 @@ async function startServer() {
     await handleBatchExamDownload(req, res);
   });
 
+  // 複習題庫 Word 匯出 API（題庫 >= 100 題時可匯出含答案的 Word 檔）
+  app.get("/api/smart-book/export-review-questions", async (req, res) => {
+    const ctx = await createContext({ req, res, info: {} as any });
+    if (!ctx.user) {
+      res.status(401).json({ error: "未授權" });
+      return;
+    }
+    try {
+      const { handleExportReviewQuestionsWord } = await import("../exportReviewQuestionsWord");
+      await handleExportReviewQuestionsWord(req, res, ctx.user);
+    } catch (e: any) {
+      console.error("[export-review-questions] Error:", e);
+      res.status(500).json({ error: "匯出失敗：" + e.message });
+    }
+  });
+
   // Word 匯出 API（管理者可將 AI 回答匯出為 .docx）
   app.post("/api/export-word", async (req, res) => {
     const ctx = await createContext({ req, res, info: {} as any });

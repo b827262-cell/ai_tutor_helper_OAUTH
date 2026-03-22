@@ -6,6 +6,7 @@ import { z } from "zod";
 import { router, protectedProcedure, adminProcedure } from "../_core/trpc";
 import { TRPCError } from "@trpc/server";
 import { getDb } from "../db";
+import crypto from "crypto";
 import {
   smartBookCredits,
   smartBookCreditTransactions,
@@ -19,6 +20,7 @@ import {
   smartBookChapters,
   smartBookSavedMessages,
   smartBookChapterCompletions,
+  smartBookReviewQuestions,
   users,
 } from "../../drizzle/schema";
 import { eq, and, desc, asc, sql, inArray } from "drizzle-orm";
@@ -1022,6 +1024,261 @@ export const smartBookLearningRouter = router({
         saved++;
       }
       return { success: true, saved };
+    }),
+
+  // ===========================
+  // 引導式學習完成後：生成複習測驗（5 題）
+  // 題庫 < 100 題：AI 出題並存庫（去重）
+  // 題庫 >= 100 題：從題庫隨機抽 5 題
+  // ===========================
+  generateReviewQuiz: protectedProcedure
+    .input(z.object({
+      bookId: z.number(),
+      chapterId: z.number(),
+      // 知識點摘要，用於 AI 出題的上下文
+      lessonSummary: z.string().optional(),
+    }))
+    .mutation(async ({ input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+
+      // 1. 計算題庫現有題數
+      const [countRow] = await db
+        .select({ cnt: sql<number>`count(*)` })
+        .from(smartBookReviewQuestions)
+        .where(and(
+          eq(smartBookReviewQuestions.bookId, input.bookId),
+          eq(smartBookReviewQuestions.chapterId, input.chapterId),
+        ));
+      const totalInBank = Number(countRow?.cnt ?? 0);
+
+      // 2. 若題庫 >= 100 題，直接隨機抽 5 題
+      if (totalInBank >= 100) {
+        const allQuestions = await db
+          .select()
+          .from(smartBookReviewQuestions)
+          .where(and(
+            eq(smartBookReviewQuestions.bookId, input.bookId),
+            eq(smartBookReviewQuestions.chapterId, input.chapterId),
+          ));
+        // Fisher-Yates shuffle 取前 5
+        const shuffled = [...allQuestions];
+        for (let i = shuffled.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+        }
+        const picked = shuffled.slice(0, 5);
+        return {
+          source: 'bank' as const,
+          questions: picked.map(q => ({
+            id: q.id,
+            question: q.question,
+            options: q.options as string[],
+            correctIndex: q.correctIndex,
+            hint: q.hint || '',
+          })),
+          totalInBank,
+        };
+      }
+
+      // 3. 題庫 < 100 題：用 AI 出 5 題
+      // 取得章節標題
+      const [chapter] = await db
+        .select({ title: smartBookChapters.title })
+        .from(smartBookChapters)
+        .where(eq(smartBookChapters.id, input.chapterId))
+        .limit(1);
+      const chapterTitle = chapter?.title || `第 ${input.chapterId} 章`;
+
+      // 取得書本標題
+      const [book] = await db
+        .select({ title: smartBooks.title })
+        .from(smartBooks)
+        .where(eq(smartBooks.id, input.bookId))
+        .limit(1);
+      const bookTitle = book?.title || '本書';
+
+      // 取得現有題庫的題目（用於去重提示）
+      const existingQuestions = await db
+        .select({ question: smartBookReviewQuestions.question })
+        .from(smartBookReviewQuestions)
+        .where(and(
+          eq(smartBookReviewQuestions.bookId, input.bookId),
+          eq(smartBookReviewQuestions.chapterId, input.chapterId),
+        ))
+        .limit(50);
+      const existingQTexts = existingQuestions.map(q => q.question).join('\n');
+
+      const prompt = `你是一位出題老師，請根據以下資訊出 5 道選擇題（四選一）作為本章節的複習測驗。
+
+書名：${bookTitle}
+章節：${chapterTitle}
+${input.lessonSummary ? `本章知識點摘要：\n${input.lessonSummary}` : ''}
+
+${existingQTexts ? `請避免出與以下已有題目重複或高度相似的題目：\n${existingQTexts}\n` : ''}
+
+要求：
+1. 每題必須考察書本的具體知識點，不能出模糊或常識性問題
+2. 四個選項中只有一個正確答案
+3. 提供簡短的解析說明（hint）
+4. 題目難度適中，適合學生複習
+
+請以 JSON 格式回傳，格式如下：
+{
+  "questions": [
+    {
+      "question": "題目文字",
+      "options": ["A. 選項一", "B. 選項二", "C. 選項三", "D. 選項四"],
+      "correctIndex": 0,
+      "hint": "解析說明"
+    }
+  ]
+}`;
+
+      const llmResponse = await invokeLLM({
+        messages: [
+          { role: 'system', content: '你是一位專業的出題老師，只輸出 JSON，不輸出任何其他文字。' },
+          { role: 'user', content: prompt },
+        ],
+        response_format: {
+          type: 'json_schema',
+          json_schema: {
+            name: 'review_quiz',
+            strict: true,
+            schema: {
+              type: 'object',
+              properties: {
+                questions: {
+                  type: 'array',
+                  items: {
+                    type: 'object',
+                    properties: {
+                      question: { type: 'string' },
+                      options: { type: 'array', items: { type: 'string' } },
+                      correctIndex: { type: 'integer' },
+                      hint: { type: 'string' },
+                    },
+                    required: ['question', 'options', 'correctIndex', 'hint'],
+                    additionalProperties: false,
+                  },
+                },
+              },
+              required: ['questions'],
+              additionalProperties: false,
+            },
+          },
+        },
+      });
+
+      let aiQuestions: Array<{ question: string; options: string[]; correctIndex: number; hint: string }> = [];
+      try {
+        const raw = llmResponse.choices?.[0]?.message?.content || '{}';
+        const parsed = JSON.parse(raw);
+        aiQuestions = parsed.questions || [];
+      } catch {
+        throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'AI 出題解析失敗，請稍後再試' });
+      }
+
+      // 4. 去重後存入題庫
+      const savedIds: number[] = [];
+      for (const q of aiQuestions) {
+        // 計算 contentHash（question + options 的 SHA256）
+        const hashInput = q.question + JSON.stringify(q.options);
+        const contentHash = crypto.createHash('sha256').update(hashInput).digest('hex').slice(0, 64);
+
+        // 檢查是否已存在
+        const [existing] = await db
+          .select({ id: smartBookReviewQuestions.id })
+          .from(smartBookReviewQuestions)
+          .where(and(
+            eq(smartBookReviewQuestions.bookId, input.bookId),
+            eq(smartBookReviewQuestions.chapterId, input.chapterId),
+            eq(smartBookReviewQuestions.contentHash, contentHash),
+          ))
+          .limit(1);
+
+        if (existing) {
+          savedIds.push(existing.id);
+          continue;
+        }
+
+        // 插入新題目
+        const result = await db.insert(smartBookReviewQuestions).values({
+          bookId: input.bookId,
+          chapterId: input.chapterId,
+          question: q.question,
+          options: q.options,
+          correctIndex: q.correctIndex,
+          hint: q.hint,
+          contentHash,
+        });
+        savedIds.push(Number(result[0]?.insertId ?? 0));
+      }
+
+      return {
+        source: 'ai' as const,
+        questions: aiQuestions.map((q, i) => ({
+          id: savedIds[i] || 0,
+          question: q.question,
+          options: q.options,
+          correctIndex: q.correctIndex,
+          hint: q.hint,
+        })),
+        totalInBank: totalInBank + aiQuestions.length,
+      };
+    }),
+
+  // ===========================
+  // 一鍵儲存整個對話到收藏（含測驗記錄）
+  // ===========================
+  saveFullConversation: protectedProcedure
+    .input(z.object({
+      bookId: z.number(),
+      chapterId: z.number(),
+      // 整個對話的 JSON 字串（包含所有訊息、測驗題目、答題記錄）
+      conversationJson: z.string(),
+      // 摘要標題（可選，預設用章節標題）
+      title: z.string().optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const db = await getDb();
+      if (!db) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+
+      // 取得章節標題
+      let chapterTitle = '';
+      const [ch] = await db.select({ title: smartBookChapters.title }).from(smartBookChapters).where(eq(smartBookChapters.id, input.chapterId)).limit(1);
+      chapterTitle = ch?.title || '';
+
+      const title = input.title || `${chapterTitle} - 完整學習對話`;
+
+      // 儲存為一筆收藏訊息（content 為整個對話的 JSON 字串）
+      await db.insert(smartBookSavedMessages).values({
+        bookId: input.bookId,
+        chapterId: input.chapterId,
+        chapterTitle,
+        userId: ctx.user.id,
+        content: `__FULL_CONVERSATION__\n${title}\n${input.conversationJson}`,
+        note: '',
+        highlights: '[]',
+      });
+
+      return { success: true, title };
+    }),
+
+  // 取得題庫題數（用於前端判斷是否顯示匯出按鈕）
+  getReviewQuizBankCount: protectedProcedure
+    .input(z.object({ bookId: z.number(), chapterId: z.number() }))
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) return { count: 0 };
+      const [row] = await db
+        .select({ cnt: sql<number>`count(*)` })
+        .from(smartBookReviewQuestions)
+        .where(and(
+          eq(smartBookReviewQuestions.bookId, input.bookId),
+          eq(smartBookReviewQuestions.chapterId, input.chapterId),
+        ));
+      return { count: Number(row?.cnt ?? 0) };
     }),
 });
 

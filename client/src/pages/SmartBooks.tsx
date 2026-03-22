@@ -45,7 +45,7 @@ import { useAuth } from "@/_core/hooks/useAuth";
 import { Streamdown } from "streamdown";
 import { useLocation } from "wouter";
 import { ImageEditModal } from "@/components/ImageEditModal";
-import { ImageIcon, Camera } from "lucide-react";
+import { ImageIcon, Camera, BookmarkPlus, Download } from "lucide-react";
 
 // ===== 頁碼預覽 Modal =====
 function PagePreviewModal({
@@ -1481,7 +1481,11 @@ function ChapterLearning({
   const [readingCountdown, setReadingCountdown] = useState<number>(0); // 剩餘秒數，0 表示未啟動
   const [readingPage, setReadingPage] = useState<number | null>(null); // 正在閱讀的頁碼
   const readingTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const isInputLocked = readingCountdown > 0;
+  // 輸入框鎖定條件：閱讀倒數、引導式學習進行中、複習測驗進行中
+  const isInputLocked = readingCountdown > 0
+    || (hasLessonPoints && !lessonAllCompleted)  // 引導式學習進行中
+    || reviewQuizStatus === 'loading'            // 複習測驗出題中
+    || reviewQuizStatus === 'active';            // 複習測驗作答中
 
   // 啟動閱讀倒數
   const startReadingTimer = (page: number, seconds: number = 120) => {
@@ -1641,6 +1645,50 @@ function ChapterLearning({
     onError: () => toast.error('收藏失敗，請稍後再試'),
   });
 
+  // 一鍵儲存整個對話到收藏
+  const saveFullConversationMutation = trpc.smartBookLearning.saveFullConversation.useMutation({
+    onSuccess: (data) => {
+      toast.success(`對話已儲存到收藏！標題：${data.title}`);
+    },
+    onError: () => toast.error('儲存失敗，請稍後再試'),
+  });
+
+  // 引導式學習完成後的複習測驗狀態
+  type ReviewQuizStatus = 'idle' | 'loading' | 'active' | 'done';
+  const [reviewQuizStatus, setReviewQuizStatus] = useState<ReviewQuizStatus>('idle');
+  const [reviewQuizQuestions, setReviewQuizQuestions] = useState<Array<{
+    id: number;
+    question: string;
+    options: string[];
+    correctIndex: number;
+    hint: string;
+  }>>([]);
+  const [reviewQuizCurrentIdx, setReviewQuizCurrentIdx] = useState(0);
+  const [reviewQuizAnswers, setReviewQuizAnswers] = useState<Record<number, { selected: number; correct: boolean }>>({});
+  const [reviewQuizShowHint, setReviewQuizShowHint] = useState(false);
+  const generateReviewQuizMutation = trpc.smartBookLearning.generateReviewQuiz.useMutation({
+    onSuccess: (data) => {
+      setReviewQuizQuestions(data.questions);
+      setReviewQuizCurrentIdx(0);
+      setReviewQuizAnswers({});
+      setReviewQuizShowHint(false);
+      setReviewQuizStatus('active');
+    },
+    onError: () => {
+      toast.error('複習測驗生成失敗，請稍後再試');
+      setReviewQuizStatus('idle');
+      // 即使出題失敗，也進入自由對話
+      setLessonAllCompleted(true);
+      setIsReviewMode(true);
+    },
+  });
+
+  // 題庫題數（用於顯示匯出按鈕）
+  const { data: reviewBankCount } = trpc.smartBookLearning.getReviewQuizBankCount.useQuery(
+    { bookId: book.id, chapterId: chapter.id },
+    { enabled: lessonAllCompleted }
+  );
+
   // 休息提醒
   const [showRestReminder, setShowRestReminder] = useState(false);
   const [restCountdown, setRestCountdown] = useState(0);
@@ -1763,8 +1811,14 @@ function ChapterLearning({
         pendingNextLessonRef.current = -1;
         const totalPoints = lessonPointsListRef.current.length;
         if (nextIndex >= totalPoints) {
+          // 全部知識點完成！觸發複習測驗
           setLessonAllCompleted(true);
-          setIsReviewMode(true);
+          setReviewQuizStatus('loading');
+          generateReviewQuizMutation.mutate({
+            bookId: book.id,
+            chapterId: chapter.id,
+            lessonSummary: lessonPointsListRef.current.map((p: any) => p.explanation || p.question || '').join('\n'),
+          });
         } else {
           setCurrentLessonIndex(nextIndex);
           setLessonAnswerState({ answered: false, correct: false, selectedIndex: null });
@@ -2003,18 +2057,13 @@ function ChapterLearning({
       setTimeout(() => {
         const nextIndex = currentLessonIndex + 1;
         if (nextIndex >= lessonPointsList.length) {
-          // 全部完成！進入自由問答
+          // 全部知識點完成！觸發複習測驗
           setLessonAllCompleted(true);
-          setIsReviewMode(true);
-          // 觸發 AI 開場白（引導式學習完成）
-          setLoading(true);
-          setMessages([{ role: 'assistant', content: '', isStreaming: true }]);
-          sendMessage.mutate({
+          setReviewQuizStatus('loading');
+          generateReviewQuizMutation.mutate({
             bookId: book.id,
             chapterId: chapter.id,
-            message: '引導式學習完成',
-            isInitial: false,
-            isReviewMode: true,
+            lessonSummary: lessonPointsList.map((p: any) => p.explanation || p.question || '').join('\n'),
           });
         } else {
           setCurrentLessonIndex(nextIndex);
@@ -3238,8 +3287,14 @@ function ChapterLearning({
                                           setTimeout(() => {
                                             const nextIndex = currentLessonIndex + 1;
                                             if (nextIndex >= lessonPointsList.length) {
+                                              // 全部知識點完成！觸發複習測驗
                                               setLessonAllCompleted(true);
-                                              setIsReviewMode(true);
+                                              setReviewQuizStatus('loading');
+                                              generateReviewQuizMutation.mutate({
+                                                bookId: book.id,
+                                                chapterId: chapter.id,
+                                                lessonSummary: lessonPointsList.map((p: any) => p.explanation || p.question || '').join('\n'),
+                                              });
                                             } else {
                                               setCurrentLessonIndex(nextIndex);
                                               setLessonAnswerState({ answered: false, correct: false, selectedIndex: null });
@@ -3551,7 +3606,147 @@ function ChapterLearning({
             </div>
           </div>
         )}
-        {/* 快捷按鈕已移至 AI 訊息泡泡下方 */}
+        {/* 複習測驗 UI */}
+        {reviewQuizStatus === 'loading' && (
+          <div className="max-w-4xl mx-auto mb-3 bg-indigo-50 border border-indigo-200 rounded-2xl px-5 py-4">
+            <div className="flex items-center gap-3">
+              <Loader2 className="w-5 h-5 animate-spin text-indigo-500" />
+              <div>
+                <p className="text-sm font-semibold text-indigo-700">🎓 複習測驗出題中...</p>
+                <p className="text-xs text-indigo-500 mt-0.5">AI 正在根據本章知識點出題，請稍候</p>
+              </div>
+            </div>
+          </div>
+        )}
+        {reviewQuizStatus === 'active' && reviewQuizQuestions.length > 0 && (() => {
+          const q = reviewQuizQuestions[reviewQuizCurrentIdx];
+          const ans = reviewQuizAnswers[reviewQuizCurrentIdx];
+          const optionLabels = ['A', 'B', 'C', 'D', 'E'];
+          const allAnswered = reviewQuizCurrentIdx >= reviewQuizQuestions.length;
+          if (allAnswered) return null;
+          return (
+            <div className="max-w-4xl mx-auto mb-3 bg-indigo-50 border border-indigo-200 rounded-2xl px-5 py-4">
+              <div className="flex items-center justify-between mb-3">
+                <span className="text-xs font-semibold text-indigo-600 bg-indigo-100 px-2 py-0.5 rounded-full">
+                  🎓 複習測驗 {reviewQuizCurrentIdx + 1} / {reviewQuizQuestions.length}
+                </span>
+                {reviewQuizShowHint && q.hint && (
+                  <span className="text-xs text-amber-600">💡 {q.hint}</span>
+                )}
+              </div>
+              <p className="text-sm font-medium text-gray-800 mb-3">{q.question}</p>
+              <div className="flex flex-col gap-2">
+                {q.options.map((opt, oIdx) => {
+                  const isSelected = ans?.selected === oIdx;
+                  const isCorrect = oIdx === q.correctIndex;
+                  let btnCls = 'text-left text-sm px-3 py-2 rounded-xl border transition-all ';
+                  if (ans) {
+                    if (isCorrect) btnCls += 'bg-green-50 border-green-400 text-green-700 font-semibold';
+                    else if (isSelected) btnCls += 'bg-red-50 border-red-400 text-red-600';
+                    else btnCls += 'bg-white border-gray-200 text-gray-500';
+                  } else {
+                    btnCls += 'bg-white border-gray-200 hover:border-indigo-400 hover:bg-indigo-50 text-gray-700 cursor-pointer';
+                  }
+                  return (
+                    <button
+                      key={oIdx}
+                      className={btnCls}
+                      disabled={!!ans}
+                      onClick={() => {
+                        if (ans) return;
+                        const correct = oIdx === q.correctIndex;
+                        setReviewQuizAnswers(prev => ({ ...prev, [reviewQuizCurrentIdx]: { selected: oIdx, correct } }));
+                        setReviewQuizShowHint(false);
+                        if (correct) {
+                          // 答對：1.5 秒後自動進入下一題
+                          setTimeout(() => {
+                            const nextIdx = reviewQuizCurrentIdx + 1;
+                            if (nextIdx >= reviewQuizQuestions.length) {
+                              // 全部完成！進入自由對話
+                              setReviewQuizStatus('done');
+                              setIsReviewMode(true);
+                              // 觸發 AI 結束語
+                              const correctCount = Object.values({ ...reviewQuizAnswers, [reviewQuizCurrentIdx]: { selected: oIdx, correct } }).filter(a => a.correct).length;
+                              setLoading(true);
+                              setMessages(prev => [...prev, { role: 'assistant', content: '', isStreaming: true }]);
+                              sendMessage.mutate({
+                                bookId: book.id,
+                                chapterId: chapter.id,
+                                message: `複習測驗完成，${reviewQuizQuestions.length} 題中答對 ${correctCount + 1} 題`,
+                                isInitial: false,
+                                isReviewMode: true,
+                              });
+                            } else {
+                              setReviewQuizCurrentIdx(nextIdx);
+                              setReviewQuizShowHint(false);
+                            }
+                          }, 1200);
+                        } else {
+                          // 答錯：顯示 hint，保留選項讓學生再試
+                          setTimeout(() => {
+                            setReviewQuizAnswers(prev => { const n = {...prev}; delete n[reviewQuizCurrentIdx]; return n; });
+                            setReviewQuizShowHint(true);
+                          }, 2000);
+                        }
+                      }}
+                    >
+                      <span className="font-semibold text-indigo-500 mr-2">{optionLabels[oIdx]}.</span>{opt}
+                      {ans && isCorrect && <span className="ml-2 text-green-600">✓</span>}
+                      {ans && isSelected && !isCorrect && <span className="ml-2 text-red-500">✗</span>}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })()}
+        {/* 引導式學習進行中：鎖住輸入框提示 */}
+        {hasLessonPoints && !lessonAllCompleted && (
+          <div className="max-w-4xl mx-auto mb-2 bg-blue-50 border border-blue-200 rounded-lg px-3 py-2">
+            <p className="text-xs text-blue-600 font-medium">📚 引導式學習進行中，請先完成上方的知識點測驗</p>
+          </div>
+        )}
+        {/* 複習測驗進行中：鎖住輸入框提示 */}
+        {reviewQuizStatus === 'loading' || reviewQuizStatus === 'active' ? (
+          <div className="max-w-4xl mx-auto mb-2 bg-indigo-50 border border-indigo-200 rounded-lg px-3 py-2">
+            <p className="text-xs text-indigo-600 font-medium">🎓 複習測驗進行中，完成後即可開啟自由對話</p>
+          </div>
+        ) : null}
+        {/* 完成後：一鍵儲存對話 + Word 匯出 */}
+        {lessonAllCompleted && reviewQuizStatus === 'done' && isReviewMode && (
+          <div className="max-w-4xl mx-auto mb-2 flex gap-2 flex-wrap">
+            <button
+              onClick={() => {
+                const conversationData = messages.map(m => ({
+                  role: m.role,
+                  content: m.content,
+                  ...(m.pendingLessonPoint ? { lessonPoint: m.pendingLessonPoint } : {}),
+                }));
+                saveFullConversationMutation.mutate({
+                  bookId: book.id,
+                  chapterId: chapter.id,
+                  conversationJson: JSON.stringify(conversationData),
+                });
+              }}
+              disabled={saveFullConversationMutation.isPending}
+              className="flex items-center gap-1.5 text-xs px-3 py-1.5 bg-emerald-50 border border-emerald-300 text-emerald-700 rounded-lg hover:bg-emerald-100 transition-colors disabled:opacity-50"
+            >
+              {saveFullConversationMutation.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : <BookmarkPlus className="w-3 h-3" />}
+              一鍵儲存對話到收藏
+            </button>
+            {(reviewBankCount?.count ?? 0) >= 100 && (
+              <a
+                href={`/api/smart-book/export-review-questions?bookId=${book.id}&chapterId=${chapter.id}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center gap-1.5 text-xs px-3 py-1.5 bg-blue-50 border border-blue-300 text-blue-700 rounded-lg hover:bg-blue-100 transition-colors"
+              >
+                <Download className="w-3 h-3" />
+                匯出 Word 題庫（共 {reviewBankCount?.count} 題）
+              </a>
+            )}
+          </div>
+        )}
         {!isInputLocked && creditData !== undefined && (((creditData as any).accountPermanentCredits ?? 0) === 0 && (creditData.dailyBalance ?? 0) === 0 && (creditData.balance ?? 0) === 0) && (
           <div className="max-w-4xl mx-auto mb-2 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
             <div className="flex items-center gap-2">

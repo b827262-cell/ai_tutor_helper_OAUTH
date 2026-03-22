@@ -547,6 +547,13 @@
       "when": 1774147699362,
       "tag": "0077_ordinary_dreadnoughts",
       "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "5",
+      "when": 1774172188933,
+      "tag": "0078_goofy_tinkerer",
+      "breakpoints": true
     }
   ]
 }
