@@ -53,53 +53,72 @@ function PdfViewerCanvas({
   onPageChange: (page: number) => void;
 }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [pdfDoc, setPdfDoc] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
+  const pdfDocRef = useRef<any>(null);
   const [totalPages, setTotalPages] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [renderError, setRenderError] = useState<string | null>(null);
   const [scale, setScale] = useState(1.2);
   const renderTaskRef = useRef<any>(null);
+  const isRenderingRef = useRef(false);
 
+  // 載入 PDF 文件
   useEffect(() => {
     if (!pdfUrl) return;
-    let cancelled = false;
     setLoading(true);
-    pdfjsLib.getDocument(pdfUrl).promise.then((doc: any) => {
-      if (!cancelled) {
-        setPdfDoc(doc);
+    setRenderError(null);
+    pdfDocRef.current = null;
+    pdfjsLib.getDocument({ url: pdfUrl, withCredentials: false }).promise
+      .then((doc: any) => {
+        pdfDocRef.current = doc;
         setTotalPages(doc.numPages);
         setLoading(false);
-      }
-    }).catch(() => {
-      if (!cancelled) setLoading(false);
-    });
-    return () => { cancelled = true; };
-  }, [pdfUrl]);
-
-  useEffect(() => {
-    if (!pdfDoc || !canvasRef.current) return;
-    let cancelled = false;
-    const renderPage = async () => {
+      })
+      .catch((err: any) => {
+        console.error('PDF load error:', err);
+        setRenderError('無法載入 PDF，請確認網址是否正確');
+        setLoading(false);
+      });
+    return () => {
       if (renderTaskRef.current) {
         renderTaskRef.current.cancel();
         renderTaskRef.current = null;
       }
-      const pageNum = Math.max(1, Math.min(totalPages || 1, currentPage));
-      const page = await pdfDoc.getPage(pageNum);
-      if (cancelled) return;
-      const viewport = page.getViewport({ scale });
-      const canvas = canvasRef.current!;
-      const context = canvas.getContext("2d")!;
-      canvas.height = viewport.height;
-      canvas.width = viewport.width;
-      const renderTask = page.render({ canvasContext: context, viewport });
-      renderTaskRef.current = renderTask;
-      try { await renderTask.promise; } catch (e: any) {
-        if (e?.name !== "RenderingCancelledException") console.error(e);
+    };
+  }, [pdfUrl]);
+
+  // 渲染頁面
+  useEffect(() => {
+    if (loading || !pdfDocRef.current || !canvasRef.current) return;
+    const renderPage = async () => {
+      if (renderTaskRef.current) {
+        try { renderTaskRef.current.cancel(); } catch (_) {}
+        renderTaskRef.current = null;
+      }
+      isRenderingRef.current = true;
+      try {
+        const pageNum = Math.max(1, Math.min(pdfDocRef.current.numPages, currentPage));
+        const page = await pdfDocRef.current.getPage(pageNum);
+        const viewport = page.getViewport({ scale });
+        const canvas = canvasRef.current;
+        if (!canvas) return;
+        const context = canvas.getContext('2d');
+        if (!context) return;
+        canvas.height = viewport.height;
+        canvas.width = viewport.width;
+        const renderTask = page.render({ canvasContext: context, viewport });
+        renderTaskRef.current = renderTask;
+        await renderTask.promise;
+        renderTaskRef.current = null;
+      } catch (e: any) {
+        if (e?.name !== 'RenderingCancelledException') {
+          console.error('PDF render error:', e);
+        }
+      } finally {
+        isRenderingRef.current = false;
       }
     };
     renderPage();
-    return () => { cancelled = true; };
-  }, [pdfDoc, currentPage, scale, totalPages]);
+  }, [loading, currentPage, scale, totalPages]);
 
   const goTo = (p: number) => onPageChange(Math.max(1, Math.min(totalPages || 1, p)));
 
@@ -127,17 +146,21 @@ function PdfViewerCanvas({
         <div className="flex justify-center p-2 min-h-full">
           {loading ? (
             <div className="flex items-center gap-2 text-gray-400 mt-16 text-sm">
-              <span className="animate-spin">⟳</span> 載入 PDF 中...
+              <Loader2 className="w-4 h-4 animate-spin" /> 載入 PDF 中...
+            </div>
+          ) : renderError ? (
+            <div className="flex flex-col items-center gap-2 text-red-400 mt-16 text-sm">
+              <span>⚠️ {renderError}</span>
+              <span className="text-xs text-gray-400 max-w-xs text-center break-all">{pdfUrl}</span>
             </div>
           ) : (
-            <canvas ref={canvasRef} className="shadow" style={{ display: 'block' }} />
+            <canvas ref={canvasRef} className="shadow" style={{ display: 'block', maxWidth: '100%' }} />
           )}
         </div>
       </div>
     </div>
   );
 }
-
 const QA_TYPE_LABELS: Record<QAType, { label: string; icon: any; color: string }> = {
   case_study: { label: "案例學習", icon: BookOpen, color: "bg-blue-100 text-blue-700 border-blue-200" },
   question: { label: "互動問答", icon: MessageSquare, color: "bg-green-100 text-green-700 border-green-200" },

@@ -1,0 +1,35 @@
+{
+  "query": "SELECT id, title, pdf_url FROM smart_books ORDER BY id DESC LIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, title, pdf_url FROM smart_books ORDER BY id DESC LIMIT 5;",
+  "rows": [
+    {
+      "id": "150007",
+      "title": "管理學",
+      "pdf_url": "https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/smart-books/1774109700056-115第二回_蘇威泰.pdf"
+    },
+    {
+      "id": "150004",
+      "title": "统计学",
+      "pdf_url": "https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/smart-books/1774106505776-《统计学》傅毅【文字版_PDF电子书_雅书】.pdf"
+    },
+    {
+      "id": "150002",
+      "title": "圖解會計學",
+      "pdf_url": "https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/smart-books/1774101817413-99978863-1G89圖解會計學.pdf"
+    },
+    {
+      "id": "150001",
+      "title": "民法總則",
+      "pdf_url": "https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/smart-books/1774079435311-民法總則合併.pdf"
+    },
+    {
+      "id": "120001",
+      "title": "一本书读懂财报",
+      "pdf_url": "https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/smart-books/1774062918762-《一本书读懂财报（全新修订版）.pdf"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttitle\tpdf_url\n150007\t管理學\thttps://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/smart-books/1774109700056-115第二回_蘇威泰.pdf\n150004\t统计学\thttps://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/smart-books/1774106505776-《统计学》傅毅【文字版_PDF电子书_雅书】.pdf\n150002\t圖解會計學\thttps://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/smart-books/1774101817413-99978863-1G89圖解會計學.pdf\n150001\t民法總則\thttps://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/smart-books/1774079435311-民法總則合併.pdf\n120001\t一本书读懂财报\thttps://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/smart-books/1774062918762-《一本书读懂财报（全新修订版）.pdf\n",
+  "stderr": "",
+  "execution_time_ms": 1604
+}
