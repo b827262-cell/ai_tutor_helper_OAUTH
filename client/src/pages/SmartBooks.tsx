@@ -3792,6 +3792,7 @@ export default function SmartBooks() {
   if (view === "chapter" && selectedBook && selectedChapter) {
     return (
       <ChapterLearning
+        key={selectedChapter.id}
         book={selectedBook}
         chapter={selectedChapter}
         onBack={() => setView("detail")}
