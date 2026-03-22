@@ -146,10 +146,11 @@ export default function AdminSmartBookUnitQA() {
   const [lessonForm, setLessonForm] = useState({
     explanation: "",
     question: "",
-    option0: "",
-    option1: "",
-    option2: "",
-    correctIndex: 0,
+    optionA: "",
+    optionB: "",
+    optionC: "",
+    optionD: "",
+    correctOption: "A" as "A" | "B" | "C" | "D",
     imageUrl: "",
     imageHint: "",
     sortOrder: 0,
@@ -226,10 +227,11 @@ export default function AdminSmartBookUnitQA() {
     setLessonForm({
       explanation: "",
       question: "",
-      option0: "",
-      option1: "",
-      option2: "",
-      correctIndex: 0,
+      optionA: "",
+      optionB: "",
+      optionC: "",
+      optionD: "",
+      correctOption: "A",
       imageUrl: "",
       imageHint: "",
       sortOrder: lessonPointsList.length * 10,
@@ -240,15 +242,21 @@ export default function AdminSmartBookUnitQA() {
 
   const openEditLesson = (lp: any) => {
     setEditingLesson(lp);
-    const opts = Array.isArray(lp.options) ? lp.options.filter((o: string) => !o.includes("我還不太懂")) : [];
+    // options 已由 list API 解析為陣列，需過濾掉「我還不太懂」選項
+    const opts = Array.isArray(lp.options)
+      ? lp.options.filter((o: string) => !o.includes("我還不太懂"))
+      : (typeof lp.options === 'string' ? JSON.parse(lp.options || '[]') : []).filter((o: string) => !o.includes("我還不太懂"));
+    const correctIdx = lp.correctIndex ?? 0;
+    const correctLetters: ("A" | "B" | "C" | "D")[] = ["A", "B", "C", "D"];
     setLessonImagePreview(lp.imageUrl || "");
     setLessonForm({
       explanation: lp.explanation || "",
       question: lp.question || "",
-      option0: opts[0] || "",
-      option1: opts[1] || "",
-      option2: opts[2] || "",
-      correctIndex: lp.correctIndex ?? 0,
+      optionA: opts[0] || "",
+      optionB: opts[1] || "",
+      optionC: opts[2] || "",
+      optionD: opts[3] || "",
+      correctOption: correctLetters[correctIdx] || "A",
       imageUrl: lp.imageUrl || "",
       imageHint: lp.imageHint || "",
       sortOrder: lp.sortOrder || 0,
@@ -258,9 +266,11 @@ export default function AdminSmartBookUnitQA() {
   };
 
   const handleSaveLesson = () => {
-    const opts = [lessonForm.option0, lessonForm.option1, lessonForm.option2].filter(Boolean);
+    const letterToIndex: Record<string, number> = { A: 0, B: 1, C: 2, D: 3 };
+    const opts = [lessonForm.optionA, lessonForm.optionB, lessonForm.optionC, lessonForm.optionD].filter(Boolean);
+    const correctIndex = letterToIndex[lessonForm.correctOption] ?? 0;
     if (!lessonForm.explanation || !lessonForm.question || opts.length < 2) {
-      toast.error("請填寫講解、問題和至少 2 個選項");
+      toast.error("請填寫譛解、問題和至少 2 個選項");
       return;
     }
     if (editingLesson) {
@@ -269,7 +279,7 @@ export default function AdminSmartBookUnitQA() {
         explanation: lessonForm.explanation,
         question: lessonForm.question,
         options: opts,
-        correctIndex: lessonForm.correctIndex,
+        correctIndex,
         imageUrl: lessonForm.imageUrl || null,
         imageHint: lessonForm.imageHint || null,
         sortOrder: lessonForm.sortOrder,
@@ -282,7 +292,7 @@ export default function AdminSmartBookUnitQA() {
         explanation: lessonForm.explanation,
         question: lessonForm.question,
         options: opts,
-        correctIndex: lessonForm.correctIndex,
+        correctIndex,
         imageUrl: lessonForm.imageUrl || null,
         imageHint: lessonForm.imageHint || null,
         needsImage: false,
