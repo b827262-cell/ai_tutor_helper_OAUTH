@@ -123,9 +123,9 @@ function PdfViewerCanvas({
   const goTo = (p: number) => onPageChange(Math.max(1, Math.min(totalPages || 1, p)));
 
   return (
-    <div className="flex flex-col h-full bg-gray-50">
+    <div className="flex flex-col bg-gray-50" style={{ height: "100%" }}>
       {/* 頁碼控制列 */}
-      <div className="flex items-center gap-1 px-2 py-1 bg-white border-b text-xs">
+      <div className="flex items-center gap-1 px-2 py-1 bg-white border-b text-xs flex-shrink-0">
         <button className="px-1.5 py-0.5 hover:bg-gray-100 rounded" onClick={() => goTo(currentPage - 1)} disabled={currentPage <= 1}>←</button>
         <input
           type="number" min={1} max={totalPages || 1}
@@ -142,8 +142,8 @@ function PdfViewerCanvas({
         </div>
       </div>
       {/* PDF 畫布 */}
-      <div className="flex-1 overflow-auto">
-        <div className="flex justify-center p-2 min-h-full">
+      <div style={{ flex: "1 1 0", overflow: "auto", minHeight: 0 }}>
+        <div className="flex justify-center p-2">
           {loading ? (
             <div className="flex items-center gap-2 text-gray-400 mt-16 text-sm">
               <Loader2 className="w-4 h-4 animate-spin" /> 載入 PDF 中...
@@ -719,7 +719,7 @@ export default function AdminSmartBookUnitQA() {
           <div className="flex gap-4" style={{ minHeight: 'calc(100vh - 160px)' }}>
             {/* 左側：PDF 預覽面板 */}
             {showPdfPanel && pdfUrl && (
-              <div className="flex-shrink-0 flex flex-col bg-white rounded-xl border border-gray-200 overflow-hidden" style={{ width: '50%' }}>
+              <div className="flex-shrink-0 flex flex-col bg-white rounded-xl border border-gray-200 overflow-hidden" style={{ width: "50%", minHeight: 0 }}>
                 <div className="flex items-center justify-between px-3 py-2 border-b border-gray-100 bg-gray-50">
                   <span className="text-sm font-medium text-gray-700">📄 PDF 對照</span>
                   <div className="flex items-center gap-2">
@@ -731,7 +731,7 @@ export default function AdminSmartBookUnitQA() {
                     >✕</button>
                   </div>
                 </div>
-                <div className="flex-1 overflow-hidden" style={{ minHeight: 'calc(100vh - 220px)' }}>
+                <div style={{ flex: "1 1 0", overflow: "hidden", minHeight: 0 }}>
                   <PdfViewerCanvas
                     pdfUrl={pdfUrl}
                     currentPage={currentPdfPage}
@@ -965,7 +965,7 @@ export default function AdminSmartBookUnitQA() {
                   <span className="text-xs font-medium text-gray-600">📄 PDF 對照</span>
                   <span className="text-xs text-indigo-500 bg-indigo-50 px-2 py-0.5 rounded-full">📸 截圖後按 Ctrl+V 貼上</span>
                 </div>
-                <div className="flex-1 overflow-hidden">
+                <div style={{ flex: "1 1 0", overflow: "hidden", minHeight: 0 }}>
                   <PdfViewerCanvas
                     pdfUrl={pdfUrl}
                     currentPage={currentPdfPage}
