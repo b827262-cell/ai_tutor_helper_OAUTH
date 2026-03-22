@@ -674,6 +674,31 @@ export const lessonPointsStudentRouter = router({
       });
     }
 
-    return { success: true };
+    // 如果答對，檢查是否所有知識點已完成
+    let allCompleted = false;
+    if (input.correct) {
+      // 取得本章節所有知識點
+      const allPoints = await db2.select({ id: lessonPoints.id })
+        .from(lessonPoints)
+        .where(and(
+          eq(lessonPoints.bookId, input.bookId),
+          eq(lessonPoints.chapterId, input.chapterId)
+        ));
+      if (allPoints.length > 0) {
+        // 取得已完成的知識點
+        const completedPoints = await db2.select({ lessonPointId: lessonProgress.lessonPointId })
+          .from(lessonProgress)
+          .where(and(
+            eq(lessonProgress.userId, ctx.user.id),
+            eq(lessonProgress.bookId, input.bookId),
+            eq(lessonProgress.chapterId, input.chapterId),
+            eq(lessonProgress.completed, 1)
+          ));
+        const completedIds = new Set(completedPoints.map(p => p.lessonPointId));
+        allCompleted = allPoints.every(p => completedIds.has(p.id));
+      }
+    }
+
+    return { success: true, allCompleted };
   }),
 });
