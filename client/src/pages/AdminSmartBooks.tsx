@@ -1477,7 +1477,7 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
           重新處理
         </Button>
         <a
-          href={`/admin/smart-book-unit-qa/${bookId}`}
+          href={`/admin/smart-book-unit-qa/${bookId}?from=bookEditor`}
           className="inline-flex items-center gap-1 px-3 py-1.5 text-sm border border-green-200 text-green-700 rounded-md hover:bg-green-50 transition-colors"
         >
           <BookOpenCheck className="w-4 h-4" />
@@ -1694,6 +1694,10 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
 // ===== 主頁面 =====
 export default function AdminSmartBooks() {
   const utils = trpc.useUtils();
+  // 支援從備課頁返回時自動開啟 BookEditor
+  const [location] = typeof window !== 'undefined' ? [window.location.href] : [''];
+  const _urlParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : new URLSearchParams();
+  const _editBookIdFromUrl = parseInt(_urlParams.get('editBookId') || '0') || null;
   const { data: books, isLoading, refetch } = trpc.smartBookAdmin.list.useQuery(undefined, {
     refetchInterval: (query) => {
       // 如果有書本在處理中，每 5 秒刷新一次
@@ -1726,7 +1730,7 @@ export default function AdminSmartBooks() {
     onError: (e) => toast.error("清空進度失敗：" + e.message),
   });
   const [showUpload, setShowUpload] = useState(false);
-  const [editingBookId, setEditingBookId] = useState<number | null>(null);
+  const [editingBookId, setEditingBookId] = useState<number | null>(_editBookIdFromUrl);
   const [settingsBook, setSettingsBook] = useState<any>(null);
   const [deleteConfirmId, setDeleteConfirmId] = useState<number | null>(null);
 

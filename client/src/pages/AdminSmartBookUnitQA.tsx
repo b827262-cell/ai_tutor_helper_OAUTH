@@ -122,6 +122,23 @@ function PdfViewerCanvas({
 
   const goTo = (p: number) => onPageChange(Math.max(1, Math.min(totalPages || 1, p)));
 
+  // +/- 鍵控制縮放
+  useEffect(() => {
+    const handleKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || (e.target as HTMLElement)?.isContentEditable) return;
+      if (e.key === "+" || e.key === "=") {
+        e.preventDefault();
+        setScale(s => Math.min(3, parseFloat((s + 0.2).toFixed(1))));
+      } else if (e.key === "-") {
+        e.preventDefault();
+        setScale(s => Math.max(0.5, parseFloat((s - 0.2).toFixed(1))));
+      }
+    };
+    document.addEventListener("keydown", handleKey);
+    return () => document.removeEventListener("keydown", handleKey);
+  }, []);
+
   return (
     <div className="flex flex-col bg-gray-50" style={{ height: "100%" }}>
       {/* 頁碼控制列 */}
@@ -394,6 +411,25 @@ export default function AdminSmartBookUnitQA() {
     document.addEventListener("paste", handleGlobalPaste);
     return () => document.removeEventListener("paste", handleGlobalPaste);
   }, [handleGlobalPaste]);
+  // 鍵盤快捷鍵：左右鍵翻頁，+/- 縮放（只在 PDF 面板顯示時有效）
+  React.useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      // 如果焦點在輸入框，不攔截
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || (e.target as HTMLElement)?.isContentEditable) return;
+      if (!showPdfPanel || !pdfUrl) return;
+      if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+        e.preventDefault();
+        setCurrentPdfPage(prev => {
+          const total = (chaptersData?.book as any)?.totalPages || 999;
+          if (e.key === "ArrowLeft") return Math.max(1, prev - 1);
+          return Math.min(total, prev + 1);
+        });
+      }
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [showPdfPanel, pdfUrl, chaptersData]);
 
   // 用截圖 AI 生成新知識點
   const handleGenerateFromScreenshot = async () => {
@@ -677,7 +713,7 @@ export default function AdminSmartBookUnitQA() {
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-3">
             <button
-              onClick={() => navigate(`/admin/smart-books`)}
+              onClick={() => navigate(`/admin/smart-books?editBookId=${bookId}`)}
               className="flex items-center gap-1 text-sm text-gray-500 hover:text-gray-800 transition-colors"
             >
               <ChevronLeft className="w-4 h-4" />返回
@@ -760,18 +796,36 @@ export default function AdminSmartBookUnitQA() {
             <div className="flex items-center gap-2 mb-4">
               <Select
                 value={lessonSelectedChapterId?.toString() || "all"}
-                onValueChange={(v) => setLessonSelectedChapterId(v === "all" ? undefined : parseInt(v))}
+                onValueChange={(v) => {
+                  const newId = v === "all" ? undefined : parseInt(v);
+                  setLessonSelectedChapterId(newId);
+                  // 跳到對應章節的 PDF 頁碼
+                  if (newId && chapters) {
+                    const ch = (chapters as any[]).find((c: any) => c.id === newId);
+                    if (ch?.startPage) setCurrentPdfPage(ch.startPage);
+                  }
+                }}
               >
                 <SelectTrigger className="w-52 h-9">
                   <SelectValue placeholder="全部章節" />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">全部章節</SelectItem>
-                  {(chapters || []).map((ch: any) => (
-                    <SelectItem key={ch.id} value={String(ch.id)}>
-                      第 {ch.chapterNumber} 章：{ch.title}
-                    </SelectItem>
-                  ))}
+                  {(chapters || []).filter((ch: any) => !ch.parentChapterId).map((mainCh: any) => {
+                    const subTopics = (chapters || []).filter((ch: any) => ch.parentChapterId === mainCh.id);
+                    return (
+                      <React.Fragment key={mainCh.id}>
+                        <SelectItem value={String(mainCh.id)}>
+                          {mainCh.title}
+                        </SelectItem>
+                        {subTopics.map((sub: any) => (
+                          <SelectItem key={sub.id} value={String(sub.id)}>
+                            　　{sub.title}
+                          </SelectItem>
+                        ))}
+                      </React.Fragment>
+                    );
+                  })}
                 </SelectContent>
               </Select>
               <span className="text-xs text-gray-400">共 {lessonPointsList.length} 個知識點</span>
