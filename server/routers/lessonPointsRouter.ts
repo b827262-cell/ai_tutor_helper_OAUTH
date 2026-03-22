@@ -10,6 +10,21 @@ import { storagePut } from "../storage";
 // ===== 管理員 API =====
 export const lessonPointsAdminRouter = router({
 
+  /** 取得單一知識點（編輯用） */
+  getById: protectedProcedure.input(z.object({
+    id: z.number(),
+  })).query(async ({ input, ctx }) => {
+    if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+    const [point] = await db2.select().from(lessonPoints).where(eq(lessonPoints.id, input.id)).limit(1);
+    if (!point) throw new TRPCError({ code: 'NOT_FOUND', message: '知識點不存在' });
+    return {
+      ...point,
+      options: (() => { try { return JSON.parse(point.options as string); } catch { return []; } })(),
+    };
+  }),
+
   /** 取得章節的所有知識點 */
   getByChapter: protectedProcedure.input(z.object({
     chapterId: z.number(),

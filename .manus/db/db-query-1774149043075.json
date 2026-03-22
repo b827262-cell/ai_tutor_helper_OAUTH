@@ -1,0 +1,40 @@
+{
+  "query": "SELECT id, title, LEFT(pdf_url, 80) as pdf_url_preview FROM smart_books ORDER BY id DESC LIMIT 10;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, title, LEFT(pdf_url, 80) as pdf_url_preview FROM smart_books ORDER BY id DESC LIMIT 10;",
+  "rows": [
+    {
+      "id": "150007",
+      "title": "管理學",
+      "pdf_url_preview": "https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/"
+    },
+    {
+      "id": "150004",
+      "title": "统计学",
+      "pdf_url_preview": "https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/"
+    },
+    {
+      "id": "150002",
+      "title": "圖解會計學",
+      "pdf_url_preview": "https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/"
+    },
+    {
+      "id": "150001",
+      "title": "民法總則",
+      "pdf_url_preview": "https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/"
+    },
+    {
+      "id": "120001",
+      "title": "一本书读懂财报",
+      "pdf_url_preview": "https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/"
+    },
+    {
+      "id": "90005",
+      "title": "民法典·合同通则判解研究与适用",
+      "pdf_url_preview": "https://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttitle\tpdf_url_preview\n150007\t管理學\thttps://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/\n150004\t统计学\thttps://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/\n150002\t圖解會計學\thttps://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/\n150001\t民法總則\thttps://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/\n120001\t一本书读懂财报\thttps://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/\n90005\t民法典·合同通则判解研究与适用\thttps://d2xsxph8kpxj0f.cloudfront.net/310519663151580849/hA3j4EwQxarQLg5a4HQRR2/\n",
+  "stderr": "",
+  "execution_time_ms": 1564
+}

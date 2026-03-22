@@ -12,7 +12,7 @@ import {
   Plus, Pencil, Trash2, BookOpen, FileText, MessageSquare,
   ChevronUp, ChevronDown, Eye, EyeOff, Settings, GripVertical,
   CheckCircle, Circle, AlertCircle, Coins, Sparkles, Loader2,
-  Image as ImageIcon, Upload, BookMarked, Layers, X,
+  Image as ImageIcon, Upload, BookMarked, Layers, X, Camera,
 } from "lucide-react";
 import { useLocation, useParams } from "wouter";
 
@@ -53,7 +53,7 @@ const DEFAULT_OPTIONS: Option[] = [
 ];
 
 export default function AdminSmartBookUnitQA() {
-  const [location] = useLocation();
+  const [location, navigate] = useLocation();
   const routeParams = useParams<{ bookId?: string }>();
   const queryParams = new URLSearchParams(location.split("?")[1] || "");
   // 支援路徑參數 /admin/smart-book-unit-qa/:bookId 和 query string ?bookId=xxx
@@ -138,6 +138,13 @@ export default function AdminSmartBookUnitQA() {
 
   // 分頁切換
   const [activeTab, setActiveTab] = useState<"qa" | "lesson">("lesson");
+
+  // 截圖貼上選擇視窗 state
+  const [showScreenshotDialog, setShowScreenshotDialog] = useState(false);
+  const [screenshotBase64, setScreenshotBase64] = useState<string>(""); // base64 data URL
+  const [screenshotMimeType, setScreenshotMimeType] = useState("image/png");
+  const [screenshotHint, setScreenshotHint] = useState(""); // 圖片重點觀念說明
+  const [isGeneratingFromScreenshot, setIsGeneratingFromScreenshot] = useState(false);
 
   // 引導式知識點狀態
   const [showLessonEditor, setShowLessonEditor] = useState(false);
@@ -230,6 +237,97 @@ export default function AdminSmartBookUnitQA() {
     },
     onError: (e) => { setIsUploadingLessonImage(false); toast.error("圖片上傳失敗：" + e.message); },
   });
+
+  // 截圖上傳到 S3 mutation
+  const uploadScreenshotMutation = trpc.lessonPointsAdmin.uploadImage.useMutation({
+    onError: (e) => toast.error("截圖上傳失敗：" + e.message),
+  });
+
+  // 全局 paste 事件監聽（在 lesson tab 下才啟動）
+  const handleGlobalPaste = React.useCallback((e: ClipboardEvent) => {
+    if (activeTab !== "lesson") return;
+    const items = e.clipboardData?.items;
+    if (!items) return;
+    for (const item of Array.from(items)) {
+      if (item.type.startsWith("image/")) {
+        const file = item.getAsFile();
+        if (!file) continue;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const dataUrl = ev.target?.result as string;
+          setScreenshotBase64(dataUrl);
+          setScreenshotMimeType(item.type);
+          setScreenshotHint("");
+          setShowScreenshotDialog(true);
+        };
+        reader.readAsDataURL(file);
+        e.preventDefault();
+        break;
+      }
+    }
+  }, [activeTab]);
+
+  React.useEffect(() => {
+    document.addEventListener("paste", handleGlobalPaste);
+    return () => document.removeEventListener("paste", handleGlobalPaste);
+  }, [handleGlobalPaste]);
+
+  // 用截圖 AI 生成新知識點
+  const handleGenerateFromScreenshot = async () => {
+    if (!lessonSelectedChapterId) {
+      toast.error("請先選擇章節");
+      return;
+    }
+    if (!screenshotBase64) return;
+    setIsGeneratingFromScreenshot(true);
+    try {
+      // 1. 先上傳截圖到 S3
+      const base64Data = screenshotBase64.split(",")[1];
+      const uploadResult = await uploadScreenshotMutation.mutateAsync({ base64: base64Data, mimeType: screenshotMimeType });
+      const imageUrl = uploadResult.url;
+      // 2. 用圖片 URL 呼叫 AI 生成知識點
+      await generateLessonsMutation.mutateAsync({
+        bookId,
+        chapterId: lessonSelectedChapterId,
+        count: 1,
+        imageUrl,
+        imageHint: screenshotHint || undefined,
+        replaceExisting: false,
+      });
+      setShowScreenshotDialog(false);
+      setScreenshotBase64("");
+      setScreenshotHint("");
+      toast.success("已根據截圖生成新知識點！");
+    } catch (e: any) {
+      toast.error("生成失敗：" + e.message);
+    } finally {
+      setIsGeneratingFromScreenshot(false);
+    }
+  };
+
+  // 用截圖貼入現有知識點的圖片
+  const handlePasteToLesson = async (lessonId: number) => {
+    if (!screenshotBase64) return;
+    setIsGeneratingFromScreenshot(true);
+    try {
+      const base64Data = screenshotBase64.split(",")[1];
+      const uploadResult = await uploadScreenshotMutation.mutateAsync({ base64: base64Data, mimeType: screenshotMimeType });
+      const imageUrl = uploadResult.url;
+      await updateLessonMutation.mutateAsync({
+        id: lessonId,
+        imageUrl,
+        imageHint: screenshotHint || null,
+      });
+      setShowScreenshotDialog(false);
+      setScreenshotBase64("");
+      setScreenshotHint("");
+      toast.success("圖片已更新到知識點！");
+    } catch (e: any) {
+      toast.error("更新失敗：" + e.message);
+    } finally {
+      setIsGeneratingFromScreenshot(false);
+    }
+  };
 
   const resetMyProgressMutation = trpc.lessonPointsAdmin.resetMyProgress.useMutation({
     onSuccess: (data: any) => {
@@ -502,7 +600,7 @@ export default function AdminSmartBookUnitQA() {
           <div className="flex gap-4" style={{ minHeight: 'calc(100vh - 160px)' }}>
             {/* 左側：PDF 預覽面板 */}
             {showPdfPanel && pdfUrl && (
-              <div className="flex-shrink-0 w-[480px] flex flex-col bg-white rounded-xl border border-gray-200 overflow-hidden">
+              <div className="flex-shrink-0 flex flex-col bg-white rounded-xl border border-gray-200 overflow-hidden" style={{ width: '50%' }}>
                 <div className="flex items-center justify-between px-3 py-2 border-b border-gray-100 bg-gray-50">
                   <span className="text-sm font-medium text-gray-700">📄 PDF 對照</span>
                   <div className="flex items-center gap-2">
@@ -744,7 +842,18 @@ export default function AdminSmartBookUnitQA() {
                         )}
                       </div>
                       <div className="flex items-center gap-1 flex-shrink-0">
-                        <Button variant="ghost" size="sm" className="h-8 w-8 p-0" onClick={() => openEditLesson(lp)}>
+                        <Button
+                          variant="ghost" size="sm"
+                          className={`h-8 w-8 p-0 ${!lessonSelectedChapterId ? 'opacity-30 cursor-not-allowed' : ''}`}
+                          title={!lessonSelectedChapterId ? '請先選擇章節才能編輯' : '編輯知識點'}
+                          onClick={() => {
+                            if (!lessonSelectedChapterId) {
+                              toast.error('請先選擇章節才能編輯');
+                              return;
+                            }
+                            navigate(`/admin/lesson-point-edit/${bookId}/${lp.id}`);
+                          }}
+                        >
                           <Pencil className="w-3.5 h-3.5 text-gray-500" />
                         </Button>
                         <Button
@@ -872,14 +981,58 @@ export default function AdminSmartBookUnitQA() {
 
       {/* 引導式知識點編輯 Dialog */}
       <Dialog open={showLessonEditor} onOpenChange={setShowLessonEditor}>
-        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
+        <DialogContent
+          className="!max-w-none !w-screen !h-screen !max-h-screen !rounded-none !border-0 p-0 overflow-hidden flex flex-col top-0 left-0 !translate-x-0 !translate-y-0"
+          showCloseButton={false}
+        >
+          {/* 標題列 */}
+          <div className="flex items-center justify-between px-5 py-3 border-b border-gray-100 flex-shrink-0">
+            <div className="flex items-center gap-2">
               <BookMarked className="w-5 h-5 text-indigo-600" />
-              {editingLesson ? "編輯知識點" : "新增知識點"}
-            </DialogTitle>
-          </DialogHeader>
-          <div className="space-y-4 py-2">
+              <span className="font-semibold text-gray-800">{editingLesson ? "編輯知識點" : "新增知識點"}</span>
+            </div>
+          </div>
+          {/* 左右分割內容 */}
+          <div className="flex flex-1 overflow-hidden">
+            {/* 左側：PDF 預覽 */}
+            {pdfUrl ? (
+              <div className="w-1/2 flex flex-col border-r border-gray-200 bg-gray-50">
+                <div className="flex items-center gap-2 px-3 py-2 border-b border-gray-200 bg-white flex-shrink-0">
+                  <span className="text-xs font-medium text-gray-600">📄 PDF 對照</span>
+                  <span className="text-xs text-indigo-500 bg-indigo-50 px-2 py-0.5 rounded-full">📸 截圖後按 Ctrl+V 貼上</span>
+                  <div className="flex items-center gap-1 ml-auto">
+                    <button className="text-xs text-gray-400 hover:text-gray-600 px-1" onClick={() => setCurrentPdfPage(p => Math.max(1, p - 1))}>←</button>
+                    <input
+                      type="number" min={1}
+                      value={currentPdfPage}
+                      onChange={e => setCurrentPdfPage(Math.max(1, parseInt(e.target.value) || 1))}
+                      className="w-14 text-center text-xs border border-gray-200 rounded px-1 py-0.5"
+                    />
+                    <button className="text-xs text-gray-400 hover:text-gray-600 px-1" onClick={() => setCurrentPdfPage(p => p + 1)}>→</button>
+                  </div>
+                </div>
+                <div className="flex-1 overflow-hidden">
+                  <iframe
+                    src={`${pdfUrl}#page=${currentPdfPage}`}
+                    className="w-full h-full"
+                    style={{ minHeight: '100%' }}
+                    title="PDF 預覽"
+                  />
+                </div>
+              </div>
+            ) : (
+              <div className="w-1/2 flex items-center justify-center border-r border-gray-200 bg-gray-50 text-gray-400 text-sm">
+                <div className="text-center">
+                  <div className="text-3xl mb-2">📄</div>
+                  <p>此書本尚未設定 PDF</p>
+                  <p className="text-xs mt-1">可在「書本設定」中上傳 PDF</p>
+                </div>
+              </div>
+            )}
+            {/* 右側：編輯表單 */}
+            <div className="w-1/2 flex flex-col overflow-hidden">
+              <div className="flex-1 overflow-y-auto px-5 py-4">
+          <div className="space-y-4">
             {/* 章節選擇 */}
             {!editingLesson && (
               <div>
@@ -1035,16 +1188,20 @@ export default function AdminSmartBookUnitQA() {
               </div>
             </div>
           </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setShowLessonEditor(false)}>取消</Button>
-            <Button
-              onClick={handleSaveLesson}
-              disabled={createLessonMutation.isPending || updateLessonMutation.isPending}
-              className="bg-indigo-600 hover:bg-indigo-700"
-            >
-              {editingLesson ? "儲存修改" : "新增知識點"}
-            </Button>
-          </DialogFooter>
+              </div>
+              {/* 底部按鈕列 */}
+              <div className="flex items-center justify-end gap-2 px-5 py-3 border-t border-gray-100 flex-shrink-0">
+                <Button variant="outline" onClick={() => setShowLessonEditor(false)}>取消</Button>
+                <Button
+                  onClick={handleSaveLesson}
+                  disabled={createLessonMutation.isPending || updateLessonMutation.isPending}
+                  className="bg-indigo-600 hover:bg-indigo-700"
+                >
+                  {editingLesson ? "儲存修改" : "新增知識點"}
+                </Button>
+              </div>
+            </div>
+          </div>
         </DialogContent>
       </Dialog>
 
@@ -1288,6 +1445,91 @@ export default function AdminSmartBookUnitQA() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* 截圖貼上選擇視窗 */}
+      <Dialog open={showScreenshotDialog} onOpenChange={(open) => { if (!isGeneratingFromScreenshot) setShowScreenshotDialog(open); }}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Camera className="w-5 h-5 text-indigo-600" />
+              截圖已貼上！請選擇操作
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            {/* 截圖預覽 */}
+            {screenshotBase64 && (
+              <div className="border border-gray-200 rounded-lg overflow-hidden bg-gray-50">
+                <img src={screenshotBase64} alt="截圖預覽" className="w-full max-h-64 object-contain" />
+              </div>
+            )}
+            {/* 圖片重點觀念說明 */}
+            <div>
+              <label className="text-sm font-medium text-gray-700 mb-1.5 block">
+                📝 圖片重點觀念說明（選填，AI 生成時會參考）
+              </label>
+              <textarea
+                className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-indigo-300"
+                rows={3}
+                placeholder="例如：這張圖表說明了會計的三大功能，重點在記錄、分類、報告三個面向"
+                value={screenshotHint}
+                onChange={e => setScreenshotHint(e.target.value)}
+                disabled={isGeneratingFromScreenshot}
+              />
+            </div>
+            {/* 選擇操作 */}
+            <div className="grid grid-cols-1 gap-3">
+              {/* 選項 1：用截圖 AI 生成新知識點 */}
+              <button
+                onClick={handleGenerateFromScreenshot}
+                disabled={isGeneratingFromScreenshot || !lessonSelectedChapterId}
+                className="flex items-start gap-3 p-4 border-2 border-indigo-200 rounded-xl hover:border-indigo-400 hover:bg-indigo-50 transition-colors text-left disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <div className="w-10 h-10 rounded-full bg-indigo-100 flex items-center justify-center flex-shrink-0">
+                  {isGeneratingFromScreenshot ? <Loader2 className="w-5 h-5 text-indigo-600 animate-spin" /> : <Sparkles className="w-5 h-5 text-indigo-600" />}
+                </div>
+                <div>
+                  <p className="font-semibold text-gray-800">用截圖 AI 生成新知識點</p>
+                  <p className="text-sm text-gray-500 mt-0.5">AI 將分析截圖內容，自動生成一個完整知識點（講解 + 問題 + 選項）</p>
+                  {!lessonSelectedChapterId && <p className="text-xs text-red-500 mt-1">❗ 請先選擇章節才能使用此功能</p>}
+                </div>
+              </button>
+              {/* 選項 2：貼入現有知識點圖片 */}
+              <div className="border-2 border-gray-200 rounded-xl p-4">
+                <div className="flex items-start gap-3 mb-3">
+                  <div className="w-10 h-10 rounded-full bg-gray-100 flex items-center justify-center flex-shrink-0">
+                    <ImageIcon className="w-5 h-5 text-gray-600" />
+                  </div>
+                  <div>
+                    <p className="font-semibold text-gray-800">貼入現有知識點的圖片</p>
+                    <p className="text-sm text-gray-500 mt-0.5">選擇要更新圖片的知識點</p>
+                  </div>
+                </div>
+                <div className="max-h-48 overflow-y-auto space-y-2">
+                  {lessonPointsList.slice(0, 20).map((lp: any) => (
+                    <button
+                      key={lp.id}
+                      onClick={() => handlePasteToLesson(lp.id)}
+                      disabled={isGeneratingFromScreenshot}
+                      className="w-full flex items-center gap-2 px-3 py-2 rounded-lg border border-gray-100 hover:border-indigo-300 hover:bg-indigo-50 text-left text-sm transition-colors disabled:opacity-50"
+                    >
+                      <span className="text-gray-400 text-xs w-5 flex-shrink-0">{lp.sortOrder || ""}</span>
+                      <span className="text-gray-700 truncate">{lp.explanation?.slice(0, 50) || "知識點"}</span>
+                      {lp.imageUrl && <span className="text-xs text-green-600 flex-shrink-0">已有圖</span>}
+                    </button>
+                  ))}
+                  {lessonPointsList.length === 0 && (
+                    <p className="text-sm text-gray-400 text-center py-2">請先選擇章節以顯示知識點列表</p>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setShowScreenshotDialog(false)} disabled={isGeneratingFromScreenshot}>取消</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       {/* 編輯/新增 Dialog */}
       <Dialog open={showEditor} onOpenChange={setShowEditor}>
         <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
