@@ -1,0 +1,1 @@
+ALTER TABLE `lesson_points` ADD `published_at` timestamp;

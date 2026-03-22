@@ -498,6 +498,20 @@ export default function AdminSmartBookUnitQA() {
                 </SelectContent>
               </Select>
               <span className="text-xs text-gray-400">共 {lessonPointsList.length} 個知識點</span>
+              {(() => {
+                const publishedPoints = lessonPointsList.filter((lp: any) => lp.isPublished && lp.publishedAt);
+                if (publishedPoints.length === 0) return null;
+                const latestPublishedAt = publishedPoints.reduce((latest: any, lp: any) => {
+                  return !latest || lp.publishedAt > latest.publishedAt ? lp : latest;
+                }, null)?.publishedAt;
+                if (!latestPublishedAt) return null;
+                const displayTime = new Date(latestPublishedAt + 'Z').toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
+                return (
+                  <span className="text-xs text-green-600 bg-green-50 px-2 py-0.5 rounded-full">
+                    最後發布：{displayTime}
+                  </span>
+                );
+              })()}
               <div className="ml-auto flex gap-2">
                 <Button
                   variant="outline" size="sm"
@@ -584,7 +598,14 @@ export default function AdminSmartBookUnitQA() {
                         <div className="flex items-center gap-2 mb-1">
                           <span className="font-medium text-sm text-gray-800">{lp.explanation?.slice(0, 30) || "（未命名知識點）"}{lp.explanation?.length > 30 ? "..." : ""}</span>
                           {lp.isPublished ? (
-                            <span className="text-xs bg-green-100 text-green-700 px-2 py-0.5 rounded-full">已發布</span>
+                            <span className="text-xs bg-green-100 text-green-700 px-2 py-0.5 rounded-full flex items-center gap-1">
+                              已發布
+                              {lp.publishedAt && (
+                                <span className="text-green-500 font-normal">
+                                  · {new Date(lp.publishedAt + 'Z').toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })}
+                                </span>
+                              )}
+                            </span>
                           ) : (
                             <span className="text-xs bg-gray-100 text-gray-500 px-2 py-0.5 rounded-full">草稿</span>
                           )}
@@ -901,71 +922,92 @@ export default function AdminSmartBookUnitQA() {
             </DialogTitle>
           </DialogHeader>
           <div className="space-y-4 py-2">
-            <p className="text-sm text-gray-600">
-              AI 將分析
-              {lessonSelectedChapterId
-                ? `所選章節`
-                : `所有章節`
-              }
-              的課本內容，自動生成：
-            </p>
-            <ul className="text-sm text-gray-700 space-y-1 pl-4 list-disc">
-              <li>知識點標題</li>
-              <li>家教口吻講解（2～4 句）</li>
-              <li>引導式問題（「你覺得...」語氣）</li>
-              <li>A/B/C/D 四個選項 + 正確答案</li>
-              <li>標記需要圖片的知識點（⚠️）</li>
-            </ul>
-            <div className="bg-indigo-50 border border-indigo-200 rounded-lg p-3 text-xs text-indigo-700">
-              💡 生成後可逐段微調文字，或上傳圖片補充圖表說明
-            </div>
-            {/* 數量控制 */}
-            <div>
-              <label className="text-sm font-medium text-gray-700 mb-2 block">
-                生成數量
-                <span className="ml-2 text-indigo-600 font-bold text-base">{lessonGenCount} 個</span>
-                <span className="text-gray-400 font-normal ml-1">（1 – 20）</span>
-              </label>
-              <div className="flex items-center gap-3">
-                <input
-                  type="range"
-                  min={1}
-                  max={20}
-                  step={1}
-                  value={lessonGenCount}
-                  onChange={e => setLessonGenCount(parseInt(e.target.value))}
-                  className="flex-1 accent-indigo-600"
-                />
-                <div className="flex gap-1">
-                  {[3, 5, 8, 10].map(n => (
-                    <button
-                      key={n}
-                      onClick={() => setLessonGenCount(n)}
-                      className={`px-2 py-1 rounded text-xs font-medium border transition-colors ${
-                        lessonGenCount === n
-                          ? 'bg-indigo-600 text-white border-indigo-600'
-                          : 'bg-white text-gray-600 border-gray-300 hover:border-indigo-400'
-                      }`}
-                    >
-                      {n}
-                    </button>
+            {/* AI 生成中進度動畫 */}
+            {generateLessonsMutation.isPending && (
+              <div className="bg-indigo-50 border border-indigo-200 rounded-xl p-6 flex flex-col items-center gap-3">
+                <div className="relative w-16 h-16">
+                  <div className="w-16 h-16 rounded-full border-4 border-indigo-200 border-t-indigo-600 animate-spin" />
+                  <Sparkles className="w-6 h-6 text-indigo-600 absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2" />
+                </div>
+                <div className="text-center">
+                  <p className="text-sm font-semibold text-indigo-700">AI 正在分析課本內容...</p>
+                  <p className="text-xs text-indigo-500 mt-1">生成 {lessonGenCount} 個知識點，請勿關閉此視窗</p>
+                </div>
+                <div className="flex gap-1.5">
+                  {[0,1,2].map(i => (
+                    <div key={i} className="w-2 h-2 rounded-full bg-indigo-400 animate-bounce" style={{ animationDelay: `${i * 0.2}s` }} />
                   ))}
                 </div>
               </div>
-              <p className="text-xs text-gray-400 mt-1">建議：3–5 個（精簡）、8–10 個（完整章節）、20 個（詳細備課）</p>
-            </div>
-            <div className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                id="lessonReplaceExisting"
-                checked={lessonGenReplaceExisting}
-                onChange={e => setLessonGenReplaceExisting(e.target.checked)}
-                className="rounded"
-              />
-              <label htmlFor="lessonReplaceExisting" className="text-sm text-gray-600 cursor-pointer">
-                清除現有知識點，重新生成
-              </label>
-            </div>
+            )}
+            {!generateLessonsMutation.isPending && <>
+              <p className="text-sm text-gray-600">
+                AI 將分析
+                {lessonSelectedChapterId
+                  ? `所選章節`
+                  : `所有章節`
+                }
+                的課本內容，自動生成：
+              </p>
+              <ul className="text-sm text-gray-700 space-y-1 pl-4 list-disc">
+                <li>知識點標題</li>
+                <li>家教口吻講解（2～4 句）</li>
+                <li>引導式問題（「你覺得...」語氣）</li>
+                <li>A/B/C/D 四個選項 + 正確答案</li>
+                <li>標記需要圖片的知識點（⚠️）</li>
+              </ul>
+              <div className="bg-indigo-50 border border-indigo-200 rounded-lg p-3 text-xs text-indigo-700">
+                💡 生成後可逐段微調文字，或上傳圖片補充圖表說明
+              </div>
+              {/* 數量控制 */}
+              <div>
+                <label className="text-sm font-medium text-gray-700 mb-2 block">
+                  生成數量
+                  <span className="ml-2 text-indigo-600 font-bold text-base">{lessonGenCount} 個</span>
+                  <span className="text-gray-400 font-normal ml-1">（1 – 20）</span>
+                </label>
+                <div className="flex items-center gap-3">
+                  <input
+                    type="range"
+                    min={1}
+                    max={20}
+                    step={1}
+                    value={lessonGenCount}
+                    onChange={e => setLessonGenCount(parseInt(e.target.value))}
+                    className="flex-1 accent-indigo-600"
+                  />
+                  <div className="flex gap-1">
+                    {[3, 5, 8, 10].map(n => (
+                      <button
+                        key={n}
+                        onClick={() => setLessonGenCount(n)}
+                        className={`px-2 py-1 rounded text-xs font-medium border transition-colors ${
+                          lessonGenCount === n
+                            ? 'bg-indigo-600 text-white border-indigo-600'
+                            : 'bg-white text-gray-600 border-gray-300 hover:border-indigo-400'
+                        }`}
+                      >
+                        {n}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <p className="text-xs text-gray-400 mt-1">建議：3–5 個（精簡）、8–10 個（完整章節）、20 個（詳細備課）</p>
+              </div>
+              <div className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  id="lessonReplaceExisting"
+                  checked={lessonGenReplaceExisting}
+                  onChange={e => setLessonGenReplaceExisting(e.target.checked)}
+                  className="rounded"
+                />
+                <label htmlFor="lessonReplaceExisting" className="text-sm text-gray-600 cursor-pointer">
+                  清除現有知識點，重新生成
+                </label>
+              </div>
+            </>
+            }
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setShowLessonGenDialog(false)}>取消</Button>

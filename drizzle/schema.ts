@@ -2709,6 +2709,7 @@ export const lessonPoints = mysqlTable("lesson_points", {
   imageHint: varchar("image_hint", { length: 500 }),   // 圖片說明提示（選填）
   needsImage: tinyint("needs_image").default(0),       // AI 偵測到需要圖片（1=是）
   isPublished: tinyint("is_published").default(0).notNull(), // 是否發布給學生
+  publishedAt: timestamp("published_at", { mode: 'string' }), // 最後發布時間（UTC，前端轉換為台灣時區顯示）
   createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
   updatedAt: timestamp("updated_at", { mode: 'string' }).defaultNow().onUpdateNow().notNull(),
 },
