@@ -1825,33 +1825,32 @@ function ChapterLearning({
         } else {
           setCurrentLessonIndex(nextIndex);
           setLessonAnswerState({ answered: false, correct: false, selectedIndex: null });
-          // 把下一個知識點選項附加到剛完成的 AI 講解訊息泡泡
+          // 先插入一條新的過渡訊息，再將下一個知識點選項附加到新訊息
           const attachNextPoint = () => {
             const points = lessonPointsListRef.current;
             const point = points[nextIndex];
             if (!point) return;
             let opts: string[] = [];
             try { opts = JSON.parse(point.options || '[]'); } catch {}
-            setMessages(prev => {
-              const newMsgs = [...prev];
-              const lastAiIdx = newMsgs.findLastIndex(m => m.role === 'assistant' && !m.isStreaming);
-              if (lastAiIdx >= 0) {
-                newMsgs[lastAiIdx] = {
-                  ...newMsgs[lastAiIdx],
-                  pendingLessonPoint: {
-                    explanation: point.explanation || '',
-                    question: point.question || '',
-                    options: opts,
-                    correctIndex: Number(point.correctIndex ?? 0),
-                    hint: (point as any).hint || '',
-                    index: nextIndex,
-                    total: points.length,
-                    id: point.id,
-                  },
-                };
-              }
-              return newMsgs;
-            });
+            // 插入新的過渡訊息（不附加到上一條），並把下一题選項附加到新訊息
+            const transitionMsg = `👏 答對了！我們繼續下一個小測驗吧！`;
+            setMessages(prev => [
+              ...prev,
+              {
+                role: 'assistant' as const,
+                content: transitionMsg,
+                pendingLessonPoint: {
+                  explanation: point.explanation || '',
+                  question: point.question || '',
+                  options: opts,
+                  correctIndex: Number(point.correctIndex ?? 0),
+                  hint: (point as any).hint || '',
+                  index: nextIndex,
+                  total: points.length,
+                  id: point.id,
+                },
+              },
+            ]);
           };
           if (lessonPointsListRef.current.length > nextIndex) {
             attachNextPoint();
