@@ -176,8 +176,6 @@ export default defineConfig({
           'query-vendor': ['@tanstack/react-query'],
           // 將 PDF 相關庫分割到單獨的 chunk
           'pdf-vendor': ['react-pdf', 'pdfjs-dist'],
-          // 將 Google AI 分割到單獨的 chunk
-          'ai-vendor': ['@google/generative-ai'],
           // 將 UI 組件庫分割到單獨的 chunk
           'ui-vendor': ['lucide-react', 'streamdown'],
         },

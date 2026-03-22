@@ -583,8 +583,8 @@ export default function AdminSmartBookUnitQA() {
           <span className="text-xs bg-indigo-100 text-indigo-600 px-1.5 py-0.5 rounded-full">新</span>
         </div>
 
-        {/* ===== 引導式知識點分頁 ===== */}
-        {activeTab === "lesson" && (
+        {/* ===== 引導式知識點 ===== */}
+        {true && (
           <div className="flex gap-4" style={{ minHeight: 'calc(100vh - 160px)' }}>
             {/* 左側：PDF 預覽面板 */}
             {showPdfPanel && pdfUrl && (
@@ -826,110 +826,6 @@ export default function AdminSmartBookUnitQA() {
           </div>
         )}
 
-        {/* ===== 單元互動 QA 分頁 ===== */}
-        {activeTab === "qa" && (
-          <div>
-
-        {/* 章節篩選 */}
-        <div className="bg-white rounded-xl border border-gray-200 p-4 mb-4 flex items-center gap-3">
-          <span className="text-sm text-gray-600 whitespace-nowrap">篩選章節：</span>
-          <Select
-            value={selectedChapterId?.toString() || "all"}
-            onValueChange={(v) => setSelectedChapterId(v === "all" ? undefined : parseInt(v))}
-          >
-            <SelectTrigger className="w-56 h-9">
-              <SelectValue placeholder="全部章節" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">全部章節</SelectItem>
-              {(chapters || []).map((ch: any) => (
-                <SelectItem key={ch.id} value={String(ch.id)}>
-                  第 {ch.chapterNumber} 章：{ch.title}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <span className="text-xs text-gray-400 ml-auto">共 {qaList?.length || 0} 個項目</span>
-        </div>
-
-        {/* QA 列表 */}
-        <div className="space-y-3">
-          {!qaList?.length ? (
-            <div className="bg-white rounded-xl border border-gray-200 py-16 text-center text-gray-400">
-              <FileText className="w-10 h-10 mx-auto mb-3 opacity-40" />
-              <p>尚未新增任何項目</p>
-              <p className="text-xs mt-1">點擊「新增項目」開始備課</p>
-            </div>
-          ) : (
-            qaList.map((qa: UnitQA) => {
-              const typeInfo = QA_TYPE_LABELS[qa.qaType];
-              const TypeIcon = typeInfo.icon;
-              return (
-                <div
-                  key={qa.id}
-                  className={`bg-white rounded-xl border p-4 ${qa.isActive ? "border-gray-200" : "border-gray-100 opacity-60"}`}
-                >
-                  <div className="flex items-start gap-3">
-                    <GripVertical className="w-4 h-4 text-gray-300 mt-1 flex-shrink-0" />
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2 mb-2 flex-wrap">
-                        <Badge className={`text-xs ${typeInfo.color}`}>
-                          <TypeIcon className="w-3 h-3 mr-1" />{typeInfo.label}
-                        </Badge>
-                        {qa.pageRef && (
-                          <span className="text-xs bg-gray-100 text-gray-600 px-2 py-0.5 rounded-full">
-                            第 {qa.pageRef} 頁
-                          </span>
-                        )}
-                        {qa.caseLabel && (
-                          <span className="text-xs bg-purple-100 text-purple-600 px-2 py-0.5 rounded-full">
-                            {qa.caseLabel}
-                          </span>
-                        )}
-                        {!qa.isActive && (
-                          <span className="text-xs bg-gray-100 text-gray-400 px-2 py-0.5 rounded-full">已隱藏</span>
-                        )}
-                      </div>
-                      <p className="text-gray-800 text-sm leading-relaxed line-clamp-2">{qa.displayText}</p>
-                      {qa.qaType === "question" && qa.questionText && (
-                        <p className="text-blue-700 text-sm mt-1 font-medium">❓ {qa.questionText}</p>
-                      )}
-                      {qa.qaType === "question" && qa.options && (
-                        <div className="mt-2 flex flex-wrap gap-1">
-                          {(qa.options as Option[]).map((opt) => (
-                            <span
-                              key={opt.label}
-                              className={`text-xs px-2 py-0.5 rounded border ${opt.label === qa.correctAnswer ? "bg-green-100 text-green-700 border-green-300 font-medium" : "bg-gray-50 text-gray-600 border-gray-200"}`}
-                            >
-                              {opt.label}. {opt.text.slice(0, 20)}{opt.text.length > 20 ? "..." : ""}
-                            </span>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-1 flex-shrink-0">
-                      <Button variant="ghost" size="sm" className="h-8 w-8 p-0" onClick={() => openEdit(qa)}>
-                        <Pencil className="w-3.5 h-3.5 text-gray-500" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="h-8 w-8 p-0 text-red-400 hover:text-red-600"
-                        onClick={() => {
-                          if (confirm("確定刪除此項目？")) deleteMutation.mutate({ id: qa.id });
-                        }}
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </Button>
-                    </div>
-                  </div>
-                </div>
-              );
-            })
-          )}
-        </div>
-          </div>
-        )}
       </div>
 
       {/* 引導式知識點編輯 Dialog */}
