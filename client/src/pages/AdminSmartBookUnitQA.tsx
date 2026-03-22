@@ -212,7 +212,7 @@ export default function AdminSmartBookUnitQA() {
   });
   const publishAllMutation = trpc.lessonPointsAdmin.publishAllChapters.useMutation({
     onSuccess: (data: any) => {
-      toast.success(`全書一鍵發布完成！共發布 ${data.affected} 個知識點，學生現在可以看到引導式學習`);
+      toast.success(`全書一鍵發布完成！共 ${data.total} 個知識點已發布，學生現在可以看到引導式學習`);
       refetchLessonPoints();
     },
     onError: (e) => toast.error("全書發布失敗：" + e.message),

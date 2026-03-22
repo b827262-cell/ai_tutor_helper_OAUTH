@@ -1,0 +1,15 @@
+{
+  "query": "SELECT book_id, is_published, COUNT(*) as count FROM lesson_points WHERE book_id = 150002 GROUP BY book_id, is_published;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT book_id, is_published, COUNT(*) as count FROM lesson_points WHERE book_id = 150002 GROUP BY book_id, is_published;",
+  "rows": [
+    {
+      "book_id": "150002",
+      "is_published": "1",
+      "count": "560"
+    }
+  ],
+  "messages": [],
+  "stdout": "book_id\tis_published\tcount\n150002\t1\t560\n",
+  "stderr": "",
+  "execution_time_ms": 1640
+}
