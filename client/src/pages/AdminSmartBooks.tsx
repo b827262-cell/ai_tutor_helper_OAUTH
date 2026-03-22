@@ -1477,7 +1477,7 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
           重新處理
         </Button>
         <a
-          href={`/admin/smart-book-unit-qa/${bookId}`}
+          href={`/admin/smart-book-unit-qa/${bookId}${currentChapter ? `?chapterId=${currentChapter.id}` : ""}`}
           className="inline-flex items-center gap-1 px-3 py-1.5 text-sm border border-green-200 text-green-700 rounded-md hover:bg-green-50 transition-colors"
         >
           <BookOpenCheck className="w-4 h-4" />

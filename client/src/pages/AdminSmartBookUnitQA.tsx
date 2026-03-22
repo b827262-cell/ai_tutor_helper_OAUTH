@@ -10,7 +10,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { toast } from "sonner";
 import {
   Plus, Pencil, Trash2, BookOpen, FileText, MessageSquare,
-  ChevronUp, ChevronDown, Eye, EyeOff, Settings, GripVertical,
+  ChevronUp, ChevronDown, ChevronLeft, Eye, EyeOff, Settings, GripVertical,
   CheckCircle, Circle, AlertCircle, Coins, Sparkles, Loader2,
   Image as ImageIcon, Upload, BookMarked, Layers, X, Camera,
 } from "lucide-react";
@@ -149,7 +149,8 @@ export default function AdminSmartBookUnitQA() {
   // 引導式知識點狀態
   const [showLessonEditor, setShowLessonEditor] = useState(false);
   const [editingLesson, setEditingLesson] = useState<any | null>(null);
-  const [lessonSelectedChapterId, setLessonSelectedChapterId] = useState<number | undefined>(undefined);
+  const initialChapterId = parseInt(queryParams.get("chapterId") || "0") || undefined;
+  const [lessonSelectedChapterId, setLessonSelectedChapterId] = useState<number | undefined>(initialChapterId);
   const [currentPdfPage, setCurrentPdfPage] = useState(1); // 目前 PDF 頁碼
   const [showPdfPanel, setShowPdfPanel] = useState(true); // 是否顯示 PDF 左側面板
   const pdfUrl = chaptersData?.book?.pdfUrl ?? "";
@@ -552,12 +553,20 @@ export default function AdminSmartBookUnitQA() {
       <div className="px-4 py-4">
         {/* 標題 */}
         <div className="flex items-center justify-between mb-4">
-          <div>
+          <div className="flex items-center gap-3">
+            <button
+              onClick={() => navigate(`/admin/smart-books`)}
+              className="flex items-center gap-1 text-sm text-gray-500 hover:text-gray-800 transition-colors"
+            >
+              <ChevronLeft className="w-4 h-4" />返回
+            </button>
+            <div>
             <h1 className="text-xl font-bold text-gray-900">單元互動QA備課</h1>
             <p className="text-gray-500 mt-0.5 text-sm">
               {bookTitle ? `《${bookTitle}》` : `書本 #${bookId}`}
               　設計案例學習、互動問答、提示說明，學生用按鈕互動學習
             </p>
+            </div>
           </div>
           <div className="flex gap-2">
             <Button variant="outline" size="sm" onClick={() => setShowSettings(true)}>
