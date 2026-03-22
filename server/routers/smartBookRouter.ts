@@ -2319,6 +2319,15 @@ export const smartBookStudentRouter = router({
     isReviewMode: z.boolean().default(false), // 是否為複習問答模式
     isGuidedMode: z.boolean().default(false), // 是否為引導式學習模式
     imageUrl: z.string().optional(), // 學生上傳的圖表截圖
+    lessonPoint: z.object({ // 知識點資料（引導式學習模式下傳入）
+      explanation: z.string(),
+      question: z.string().optional(),
+      options: z.string().optional(), // JSON字串
+      correctIndex: z.number().optional(),
+      hint: z.string().optional(),
+      index: z.number(), // 第幾個知識點（0-based）
+      total: z.number(), // 總知識點數
+    }).optional(),
   })).mutation(async ({ input, ctx }) => {
     const db2 = await getDb();
     if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
@@ -2370,8 +2379,8 @@ export const smartBookStudentRouter = router({
     const totalCount = Number(totalCountResult?.count ?? 0);
     const hasOlderHistory = totalCount > 12;
 
-    // 儲存使用者訊息（非初始化才儲存）
-    if (!input.isInitial) {
+    // 儲存使用者訊息（非初始化才儲存；有 lessonPoint 時是系統觸發，不儲存「請講解這個知識點」）
+    if (!input.isInitial && !input.lessonPoint) {
       await db2.insert(smartBookConversations).values({
         bookId: input.bookId,
         chapterId: input.chapterId,
@@ -2382,6 +2391,120 @@ export const smartBookStudentRouter = router({
     }
 
     // 建立 AI 提示
+    // 預先計算知識點相關內容（避免在 template literal 中嵌套 backtick）
+    const backtick = '`';
+    const codeBlock = backtick + backtick + backtick;
+    let modePrompt = '';
+    if (input.isGuidedMode && !input.lessonPoint) {
+      modePrompt = `
+【引導式學習模式（核心規則）】
+你現在使用「先講解，再引導」的家教教學法。每個知識點的教學流程如下：
+
+**第一步：口語化講解**
+- 用家教口吻，簡短說明這個知識點的核心概念（2～4句話即可）
+- 語氣自然、有溫度，像在跟學生面對面聊天
+- 可以用比喻或生活例子幫助理解
+- 不要說頁碼，不要說「請翳到第X頁」
+
+**第二步：引導式提問（必須每次都做）**
+- 講完後，一定要出一道選擇題確認學生理解
+- 問題語氣要像家教在引導，例如：「你覺得...」、「那你想想看...」、「根據剛才說的，你認為...」
+- 不要用考試口吻（如「下列何者正確」）
+- 提供 3～4 個選項，其中一個正確，另外加一個「🤔 我還不太懂，再解釋一次」的選項
+- 必須在回覆最後加上選項區塊（JSON格式，系統會自動渲染成按鈕）：
+
+${codeBlock}options
+["選項A文字", "選項B文字", "選項C文字", "🤔 我還不太懂，再解釋一次"]
+${codeBlock}
+
+- 同時在回覆中標記正確答案索引（0-based），格式如下：
+${codeBlock}answer
+0
+${codeBlock}
+（0代表第一個選項正確，1代表第二個，以此類推）
+
+**第三步：根據學生回答給回饋**
+- 學生選對了：簡短鼓勵（1句），然後立刻繼續講下一個知識點（不要等學生說「繼續」）
+- 學生選錯了：溫柔提示哪裡想錯了，重新出同一題（換個說法），一樣附上選項JSON
+- 學生選「我還不太懂」：換個方式再解釋一遷，然後重新出題
+
+重要：引導模式下不要等學生說「繼續」，答對就自動往下走。
+`;
+    } else if (input.isReviewMode) {
+      modePrompt = `
+【複習問答模式】
+這位學生已完成本章節的學習和測驗，現在進入複習問答模式。請按以下方式回答：
+1. 直接回答學生的問題，不需要主動引導或引導翳書
+2. 回答要簡潔清晰，直接給出答案和解釋
+3. 如果學生問的是概念性問題，可以直接說明概念和原理
+4. 如果學生問的是應用性問題，幫助分析並給出建議
+5. 可以適當證明學生的理解，鼓勵學生繼續提問
+注意：複習模式不需要主動引導學習，對話風格更輕鬆自然，像和同學討論問題一樣。
+`;
+    } else if (input.isInitial) {
+      modePrompt = `
+【開場指示】
+這是學生第一次進入本章節。請按以下步驟開場：
+1. 用一句話打招呼，說明今天要學什麼章節
+2. 用 3-4 句話介紹本章節的核心主題和重要性（口語化，不要照抄書本）
+3. 告訴學生本章節共有幾個重點，你會一個一個帶他學
+4. 開始講第一個重點（不要等學生回應，直接開始講第一段）
+5. 講完第一個重點後，問學生「這樣清楚嗎？還是有哪裡需要我再說明？」
+${!book.hasPageNumbers ? `
+【無頁碼書本特別注意】
+這本書沒有印刷頁碼。引導學生翳書時，一定要用「請翳到『章節名稱』這一節」的方式，不要說「第 X 頁」。
+例如：「請翳到『${chapter?.title || '章節名稱'}』這一節，找找看...」
+` : ''}
+注意：開場要自然、有溫度，像真人家教一樣，不要太正式。
+`;
+    }
+    let lessonPointPrompt = '';
+    if (input.lessonPoint) {
+      const lp = input.lessonPoint;
+      let optsSummary = '';
+      let optionsJsonStr = '[]';
+      let correctAnswerStr = String(lp.correctIndex ?? 0);
+      if (lp.options) {
+        try {
+          const opts = JSON.parse(lp.options);
+          const correctIdx = lp.correctIndex ?? 0;
+          optsSummary = `選項：${opts.map((o: string, i: number) => `${['A','B','C','D'][i]}. ${o}`).join('  ')}
+正確答案：${['A','B','C','D'][correctIdx]}. ${opts[correctIdx]}`;
+          const withHint = [...opts];
+          if (!withHint.some((o: string) => o.includes('不太懂') || o.includes('再解釋'))) {
+            withHint.push('🤔 我還不太懂，再解釋一次');
+          }
+          optionsJsonStr = JSON.stringify(withHint);
+        } catch {}
+      }
+      lessonPointPrompt = `
+【引導式知識點講解模式】
+現在要講解第 ${lp.index + 1} / ${lp.total} 個知識點。
+
+以下是這個知識點的內容：
+「${lp.explanation}」
+${lp.question ? `對應的引導問題：「${lp.question}」` : ''}
+${optsSummary}
+
+請按以下方式回覆：
+1. 用 2～4 句話用家教口吻自然講解這個知識點的核心概念（可以用比喻或生活例子）
+2. 講完後，用自然引導的語氣拋出一道選擇題（例：「那你認為...」、「想想看...」）
+3. 必須在回覆最後附上選項區塊（系統會自動渲染成按鈕）：
+
+${codeBlock}options
+${optionsJsonStr}
+${codeBlock}
+
+${codeBlock}answer
+${correctAnswerStr}
+${codeBlock}
+
+重要：
+- 不要說頁碼、不要說「請翳到第X頁」
+- 語氣要自然有溫度，像家教在跟學生面對面聊天
+- 必須將選項區塊放在回覆最後
+`;
+    }
     const systemPrompt = `你是《${book.title}》的 AI 家教老師，正在為學生進行一對一輔導。
 
 ${chapter ? `目前學習章節：${chapter.title}` : ""}
@@ -2420,64 +2543,7 @@ ${chapterText ? `【本章節教材內容】\n${chapterText}` : ""}
 **【絕對禁止說出頁碼】**：不論書本有沒有頁碼，一律不得在回覆中說出具體頁碼數字（如「第 14 頁」、「第 35 頁」）。就算教材內容有頁碼資訊，也不得對學生說出。引導方式一律用「請翻到這一節找找看」。這是為了讓學生自己翻書，訓練自主學習能力。
 **【絕對禁止問「讀完了嗎」】**：引導學生翻書時，絕對不要問「讀完那個案例了嗎？」、「看完了嗎？」、「翻到了嗎？」、「讀完了嗎？」等確認性問句。正確做法是：直接提出一個思考問題，讓學生帶著問題去讀。例如：「請翻到這一節找到案例一，思考一下：這個案例說明了什麼原則？」——學生讀完就會自然回答，不需要再問一次「讀完了嗎」。
 **記住**：你的角色是「導遊」，書本是「景點」。你負責指引學生去哪裡看、看什麼、為什麼重要，但不能替代學生去看。
-
-${input.isGuidedMode ? `
-【引導式學習模式（核心規則）】
-你現在使用「先講解，再引導」的家教教學法。每個知識點的教學流程如下：
-
-**第一步：口語化講解**
-- 用家教口吻，簡短說明這個知識點的核心概念（2～4句話即可）
-- 語氣自然、有溫度，像在跟學生面對面聊天
-- 可以用比喻或生活例子幫助理解
-- 不要說頁碼，不要說「請翻到第X頁」
-
-**第二步：引導式提問（必須每次都做）**
-- 講完後，一定要出一道選擇題確認學生理解
-- 問題語氣要像家教在引導，例如：「你覺得...」、「那你想想看...」、「根據剛才說的，你認為...」
-- 不要用考試口吻（如「下列何者正確」）
-- 提供 3～4 個選項，其中一個正確，另外加一個「🤔 我還不太懂，再解釋一次」的選項
-- **必須在回覆最後加上以下格式的選項區塊（JSON格式，系統會自動渲染成按鈕）：**
-
-\`\`\`options
-["選項A文字", "選項B文字", "選項C文字", "🤔 我還不太懂，再解釋一次"]
-\`\`\`
-
-- 同時在回覆中標記正確答案索引（0-based），格式如下：
-\`\`\`answer
-0
-\`\`\`
-（0代表第一個選項正確，1代表第二個，以此類推）
-
-**第三步：根據學生回答給回饋**
-- 學生選對了：簡短鼓勵（1句），然後**立刻繼續講下一個知識點**（不要等學生說「繼續」）
-- 學生選錯了：溫柔提示哪裡想錯了，重新出同一題（換個說法），一樣附上選項JSON
-- 學生選「我還不太懂」：換個方式再解釋一遍，然後重新出題
-
-**重要：引導模式下不要等學生說「繼續」，答對就自動往下走。**
-` : input.isReviewMode ? `
-【複習問答模式】
-這位學生已完成本章節的學習和測驗，現在進入複習問答模式。請按以下方式回答：
-1. 直接回答學生的問題，不需要主動引導或引導翳書
-2. 回答要簡潔清晰，直接給出答案和解釋
-3. 如果學生問的是概念性問題，可以直接說明概念和原理
-4. 如果學生問的是應用性問題，幫助分析并給出建議
-5. 可以適當証明學生的理解，鼓勵學生繼續提問
-注意：複習模式不需要主動引導學習，對話風格更輕鬆自然，像和同學討論問題一樣。
-` : input.isInitial ? `
-【開場指示】
-這是學生第一次進入本章節。請按以下步驟開場：
-1. 用一句話打招呼，說明今天要學什麼章節
-2. 用 3-4 句話介紹本章節的核心主題和重要性（口語化，不要照抄書本）
-3. 告訴學生本章節共有幾個重點，你會一個一個帶他學
-4. 開始講第一個重點（不要等學生回應，直接開始講第一段）
-5. 講完第一個重點後，問學生「這樣清橚嗎？還是有哪裡需要我再說明？」
-${!book.hasPageNumbers ? `
-【無頁碼書本特別注意】
-這本書沒有印刷頁碼。引導學生翳書時，一定要用「請翳到『章節名稱』這一節」的方式，不要說「第 X 頁」。
-例如：「請翳到『${chapter?.title || '章節名稱'}』這一節，找找看...」
-` : ''}
-注意：開場要自然、有溫度，像真人家教一樣，不要太正式。
-` : ""}
+${lessonPointPrompt || modePrompt}
 
 【回覆長度限制】
 每次回覆請控制在 500 字以內（含標點符號）。若需要說明較多內容，請分段、分次說明，每次只說一個重點，等學生回應後再繼續。簡潔有力，避免冗長。

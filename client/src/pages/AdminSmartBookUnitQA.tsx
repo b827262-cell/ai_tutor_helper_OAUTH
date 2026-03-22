@@ -383,9 +383,9 @@ export default function AdminSmartBookUnitQA() {
     onError: (e) => toast.error("截圖上傳失敗：" + e.message),
   });
 
-  // 全局 paste 事件監聽（在 lesson tab 下才啟動）
+  // 全局 paste 事件監聽（在 lesson tab 下，或截圖 Dialog 已開啟時啟動）
   const handleGlobalPaste = React.useCallback((e: ClipboardEvent) => {
-    if (activeTab !== "lesson") return;
+    if (activeTab !== "lesson" && !showScreenshotDialog) return;
     const items = e.clipboardData?.items;
     if (!items) return;
     for (const item of Array.from(items)) {
@@ -405,7 +405,7 @@ export default function AdminSmartBookUnitQA() {
         break;
       }
     }
-  }, [activeTab]);
+  }, [activeTab, showScreenshotDialog]);
 
   React.useEffect(() => {
     document.addEventListener("paste", handleGlobalPaste);
@@ -868,7 +868,11 @@ export default function AdminSmartBookUnitQA() {
                     <><Sparkles className="w-4 h-4 mr-1" />AI 一鍵生成知識點</>
                   )}
                 </Button>
-                <Button size="sm" onClick={() => openCreateLesson()}>
+                <Button size="sm" onClick={() => {
+                  setScreenshotBase64("");
+                  setScreenshotHint("");
+                  setShowScreenshotDialog(true);
+                }}>
                   <Plus className="w-4 h-4 mr-1" />手動新增
                 </Button>
                 <Button
@@ -1477,77 +1481,51 @@ export default function AdminSmartBookUnitQA() {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Camera className="w-5 h-5 text-indigo-600" />
-              截圖已貼上！請選擇操作
+              新增圖片知識點
             </DialogTitle>
           </DialogHeader>
           <div className="space-y-4 py-2">
-            {/* 截圖預覽 */}
-            {screenshotBase64 && (
-              <div className="border border-gray-200 rounded-lg overflow-hidden bg-gray-50">
-                <img src={screenshotBase64} alt="截圖預覽" className="w-full max-h-64 object-contain" />
+            {/* 無圖時：提示貼圖 */}
+            {!screenshotBase64 && (
+              <div className="border-2 border-dashed border-indigo-200 rounded-xl p-8 text-center bg-indigo-50">
+                <Camera className="w-10 h-10 text-indigo-400 mx-auto mb-3" />
+                <p className="text-indigo-700 font-semibold">請截圖後按 Ctrl+V 貼上圖片</p>
+                <p className="text-sm text-indigo-400 mt-1">貼上後 AI 將自動分析圖片內容</p>
               </div>
             )}
-            {/* 圖片重點觀念說明 */}
-            <div>
-              <label className="text-sm font-medium text-gray-700 mb-1.5 block">
-                📝 圖片重點觀念說明（選填，AI 生成時會參考）
-              </label>
-              <textarea
-                className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-indigo-300"
-                rows={3}
-                placeholder="例如：這張圖表說明了會計的三大功能，重點在記錄、分類、報告三個面向"
-                value={screenshotHint}
-                onChange={e => setScreenshotHint(e.target.value)}
-                disabled={isGeneratingFromScreenshot}
-              />
-            </div>
-            {/* 選擇操作 */}
-            <div className="grid grid-cols-1 gap-3">
-              {/* 選項 1：用截圖 AI 生成新知識點 */}
-              <button
-                onClick={handleGenerateFromScreenshot}
-                disabled={isGeneratingFromScreenshot || !lessonSelectedChapterId}
-                className="flex items-start gap-3 p-4 border-2 border-indigo-200 rounded-xl hover:border-indigo-400 hover:bg-indigo-50 transition-colors text-left disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                <div className="w-10 h-10 rounded-full bg-indigo-100 flex items-center justify-center flex-shrink-0">
-                  {isGeneratingFromScreenshot ? <Loader2 className="w-5 h-5 text-indigo-600 animate-spin" /> : <Sparkles className="w-5 h-5 text-indigo-600" />}
+            {/* 有圖時：截圖預覽 + 說明文字 + 生成按鈕 */}
+            {screenshotBase64 && (
+              <>
+                <div className="border border-gray-200 rounded-lg overflow-hidden bg-gray-50">
+                  <img src={screenshotBase64} alt="截圖預覽" className="w-full max-h-64 object-contain" />
                 </div>
                 <div>
-                  <p className="font-semibold text-gray-800">用截圖 AI 生成新知識點</p>
-                  <p className="text-sm text-gray-500 mt-0.5">AI 將分析截圖內容，自動生成一個完整知識點（講解 + 問題 + 選項）</p>
-                  {!lessonSelectedChapterId && <p className="text-xs text-red-500 mt-1">❗ 請先選擇章節才能使用此功能</p>}
+                  <label className="text-sm font-medium text-gray-700 mb-1.5 block">
+                    📝 說明文字（選填，AI 分析圖片時會參考）
+                  </label>
+                  <textarea
+                    className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm resize-none focus:outline-none focus:ring-2 focus:ring-indigo-300"
+                    rows={3}
+                    placeholder="例如：這張圖表說明了會計的三大功能，重點在記錄、分類、報告三個面向"
+                    value={screenshotHint}
+                    onChange={e => setScreenshotHint(e.target.value)}
+                    disabled={isGeneratingFromScreenshot}
+                  />
                 </div>
-              </button>
-              {/* 選項 2：貼入現有知識點圖片 */}
-              <div className="border-2 border-gray-200 rounded-xl p-4">
-                <div className="flex items-start gap-3 mb-3">
-                  <div className="w-10 h-10 rounded-full bg-gray-100 flex items-center justify-center flex-shrink-0">
-                    <ImageIcon className="w-5 h-5 text-gray-600" />
-                  </div>
-                  <div>
-                    <p className="font-semibold text-gray-800">貼入現有知識點的圖片</p>
-                    <p className="text-sm text-gray-500 mt-0.5">選擇要更新圖片的知識點</p>
-                  </div>
-                </div>
-                <div className="max-h-48 overflow-y-auto space-y-2">
-                  {lessonPointsList.slice(0, 20).map((lp: any) => (
-                    <button
-                      key={lp.id}
-                      onClick={() => handlePasteToLesson(lp.id)}
-                      disabled={isGeneratingFromScreenshot}
-                      className="w-full flex items-center gap-2 px-3 py-2 rounded-lg border border-gray-100 hover:border-indigo-300 hover:bg-indigo-50 text-left text-sm transition-colors disabled:opacity-50"
-                    >
-                      <span className="text-gray-400 text-xs w-5 flex-shrink-0">{lp.sortOrder || ""}</span>
-                      <span className="text-gray-700 truncate">{lp.explanation?.slice(0, 50) || "知識點"}</span>
-                      {lp.imageUrl && <span className="text-xs text-green-600 flex-shrink-0">已有圖</span>}
-                    </button>
-                  ))}
-                  {lessonPointsList.length === 0 && (
-                    <p className="text-sm text-gray-400 text-center py-2">請先選擇章節以顯示知識點列表</p>
+                {!lessonSelectedChapterId && <p className="text-xs text-red-500">❗ 請先在右側選擇章節才能生成知識點</p>}
+                <Button
+                  className="w-full"
+                  onClick={handleGenerateFromScreenshot}
+                  disabled={isGeneratingFromScreenshot || !lessonSelectedChapterId}
+                >
+                  {isGeneratingFromScreenshot ? (
+                    <><Loader2 className="w-4 h-4 mr-2 animate-spin" />AI 生成中...</>
+                  ) : (
+                    <><Sparkles className="w-4 h-4 mr-2" />AI 分析圖片並生成知識點</>
                   )}
-                </div>
-              </div>
-            </div>
+                </Button>
+              </>
+            )}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setShowScreenshotDialog(false)} disabled={isGeneratingFromScreenshot}>取消</Button>
