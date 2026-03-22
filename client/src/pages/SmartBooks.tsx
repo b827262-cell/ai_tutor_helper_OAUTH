@@ -1551,6 +1551,10 @@ function ChapterLearning({
 
   // 知識點 AI 講解觸發記錄（防止重複觸發）
   const lessonPointTriggeredRef = useRef<Set<string>>(new Set());
+  // 標記開場白是否已完成（有知識點時，需等開場白完成後才觸發第一個知識點）
+  const [isInitialDone, setIsInitialDone] = useState(false);
+  // 記錄當前發送的是否為引導式開場白（用於 onSuccess 中判斷是否要觸發知識點）
+  const pendingInitialGuidedRef = useRef(false);
 
   // 圖片上傳相關 state
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -1729,6 +1733,11 @@ function ChapterLearning({
         return clearedMsgs;
       });
       setLoading(false);
+      // 如果是引導式開場白，標記開場白完成，觸發知識點 useEffect
+      if (pendingInitialGuidedRef.current) {
+        pendingInitialGuidedRef.current = false;
+        setIsInitialDone(true);
+      }
       // 問題計數：每 10 問提醒清空
       setQuestionCount(prev => {
         const next = prev + 1;
@@ -1813,11 +1822,6 @@ function ChapterLearning({
       }
     } else {
       // 無歷史：AI 主動開場
-      // 如果有知識點，讓知識點 useEffect 負責第一次講解，不需要在這裡開場
-      if (hasLessonPoints && !isCurrentChapterReviewed) {
-        // 什麼都不做，等知識點 useEffect 觸發
-        return;
-      }
       setLoading(true);
       // 已完成章節：先顯示系統提示，再讓 AI 開場
       if (isCurrentChapterReviewed) {
@@ -1828,12 +1832,18 @@ function ChapterLearning({
       } else {
         setMessages([{ role: "assistant", content: "", isStreaming: true }]);
       }
+      // 如果有知識點，標記為引導式開場白
+      if (hasLessonPoints && !isCurrentChapterReviewed) {
+        pendingInitialGuidedRef.current = true;
+      }
       sendMessage.mutate({
         bookId: book.id,
         chapterId: chapter.id,
         message: "開始學習",
         isInitial: !isCurrentChapterReviewed,
         isReviewMode: isCurrentChapterReviewed,
+        // 如果有知識點，傳入 isGuidedMode 讓 AI 開場白結尾加上引導語
+        isGuidedMode: hasLessonPoints && !isCurrentChapterReviewed,
       });
     }
   }, [historyData, historyLoading, allChapters]);
@@ -1970,15 +1980,17 @@ function ChapterLearning({
     if (!hasLessonPoints || lessonAllCompleted || isReviewMode) return;
     if (lessonPointsList.length === 0) return;
     if (historyLoading || !historyLoaded) return;
+    // 第一個知識點：需等開場白完成後才觸發
+    if (currentLessonIndex === 0 && !isInitialDone) return;
     const currentPoint = lessonPointsList[currentLessonIndex];
     if (!currentPoint) return;
     // 用 chapterId + lessonPointId 組合作為唯一鍵，防止重複觸發
     const triggerKey = `${chapter.id}-${currentPoint.id}`;
     if (lessonPointTriggeredRef.current.has(triggerKey)) return;
     lessonPointTriggeredRef.current.add(triggerKey);
-    // 清空對話並觸發 AI 講解
+    // 觸發 AI 講解（保留現有對話，不清空）
     setLoading(true);
-    setMessages([{ role: 'assistant', content: '', isStreaming: true }]);
+    setMessages(prev => [...prev.filter(m => !m.isStreaming), { role: 'assistant', content: '', isStreaming: true }]);
     sendMessage.mutate({
       bookId: book.id,
       chapterId: chapter.id,
@@ -1996,7 +2008,7 @@ function ChapterLearning({
         total: lessonPointsList.length,
       },
     });
-  }, [currentLessonIndex, hasLessonPoints, lessonAllCompleted, isReviewMode, lessonPointsList.length, historyLoaded]);
+  }, [currentLessonIndex, hasLessonPoints, lessonAllCompleted, isReviewMode, lessonPointsList.length, historyLoaded, isInitialDone]);
 
   // 休息倒數
   useEffect(() => {
