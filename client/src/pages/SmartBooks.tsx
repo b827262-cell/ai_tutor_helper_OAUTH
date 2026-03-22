@@ -1875,6 +1875,16 @@ function ChapterLearning({
           startCompletionQuizMutation.mutate({ bookId: book.id });
         }, 800);
       }
+      // 偵測 AI 回應是否包含 complete 訊號（引導式學習已完成）
+      if (isGuidedMode && !lessonAllCompleted && data.content.includes('```complete')) {
+        setLessonAllCompleted(true);
+        setReviewQuizStatus('loading');
+        generateReviewQuizMutation.mutate({
+          bookId: book.id,
+          chapterId: chapter.id,
+          lessonSummary: lessonPointsList.map((p: any) => p.explanation || p.question || '').join('\n'),
+        });
+      }
       // 偵測 AI 回應是否包含翻頁指令，若有則啟動閱讀倒數
       const pageMatch = data.content.match(/請翻到第[\s]*([0-9０-９9]+)[\s]*頁|請閱讀第[\s]*([0-9０-９9]+)[\s]*頁|翻到第[\s]*([0-9０-９9]+)[\s]*頁|翻開.*?第[\s]*([0-9０-９9]+)[\s]*頁/);
       if (pageMatch) {
@@ -2054,24 +2064,17 @@ function ChapterLearning({
       lessonPointId: currentPoint.id,
       correct: isCorrect,
     });
-    // 答對：1.5 秒後自動前進到下一個知識點
+    // 答對：前進到下一個知識點（allCompleted 由後端 recordAnswer 回傳觸發）
     if (isCorrect) {
       setTimeout(() => {
         const nextIndex = currentLessonIndex + 1;
-        if (nextIndex >= lessonPointsList.length) {
-          // 全部知識點完成！觸發複習測驗
-          setLessonAllCompleted(true);
-          setReviewQuizStatus('loading');
-          generateReviewQuizMutation.mutate({
-            bookId: book.id,
-            chapterId: chapter.id,
-            lessonSummary: lessonPointsList.map((p: any) => p.explanation || p.question || '').join('\n'),
-          });
-        } else {
+        if (nextIndex < lessonPointsList.length) {
           setCurrentLessonIndex(nextIndex);
           setLessonAnswerState({ answered: false, correct: false, selectedIndex: null });
-          setShowHint(false); // 切換知識點時重置提示
+          setShowHint(false);
         }
+        // 如果 nextIndex >= lessonPointsList.length，不在這裡觸發複習測驗
+        // 複習測驗由 recordLessonAnswerMutation.onSuccess 中的 allCompleted 觸發
       }, 1500);
     }
     // 答錯：顯示 hint 暗示，不直接給答案，學生可再次選擇
@@ -3247,6 +3250,18 @@ function ChapterLearning({
                                       const isCorrectAnswer = hasCorrectAnswer && oIdx === correctIdx;
                                       if (!hasCorrectAnswer) {
                                         // 開放式問題（沒有標準答案）：直接發送給 AI，不顯示對錯
+                                        // 如果在引導式學習中，也要記錄這個知識點為完成（開放式問題視為已完成）
+                                        if (isInGuidedMode) {
+                                          const currentPoint = lessonPointsList[currentLessonIndex];
+                                          if (currentPoint) {
+                                            recordLessonAnswerMutation.mutate({
+                                              bookId: book.id,
+                                              chapterId: chapter.id,
+                                              lessonPointId: currentPoint.id,
+                                              correct: true, // 開放式問題視為已完成
+                                            });
+                                          }
+                                        }
                                         setMessages(prev => [
                                           ...prev.filter(m => !m.isStreaming).map((m, i) => i === idx ? { ...m, chatAnswered: true, chatSelectedIdx: oIdx } : m),
                                           { role: 'assistant' as const, content: '', isStreaming: true },
