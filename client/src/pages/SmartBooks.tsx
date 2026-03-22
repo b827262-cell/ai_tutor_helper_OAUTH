@@ -1783,18 +1783,31 @@ function ChapterLearning({
   // 清空重新學習 mutation
   const clearConversationsMutation = trpc.smartBookStudent.clearConversations.useMutation({
     onSuccess: () => {
-      setMessages([]);
+      // 重置前端狀態
       setSavedMsgIds(new Set());
       setCurrentLessonIndex(0);
       setIsInitialDone(false);
       setShowClearConfirm(false);
+      setHistoryLoaded(true); // 標記為已處理，避免 useEffect 重複觸發
       // 重新測知識點進度和章節進度
       refetchLessonProgress();
       refetchChapters();
-      // invalidate 歷史對話，讓 historyData 重新 fetch 到空陣列
-      utils.smartBookStudent.getConversations.invalidate({ bookId: book.id, chapterId: chapter.id });
-      // 重置 historyLoaded，讓 useEffect 重新執行觸發 AI 開場白
-      setHistoryLoaded(false);
+      // 直接觸發 AI 開場白（不依賴 useEffect）
+      setLoading(true);
+      const streamingMsg = { role: 'assistant' as const, content: '', isStreaming: true };
+      setMessages([streamingMsg]);
+      if (hasLessonPoints) {
+        pendingInitialGuidedRef.current = true;
+      }
+      sendMessage.mutate({
+        bookId: book.id,
+        chapterId: chapter.id,
+        message: '開始學習',
+        isInitial: true,
+        isReviewMode: false,
+        isGuidedMode: hasLessonPoints,
+        resumeFromIndex: 0,
+      });
       toast.success('已清空紀錄，開始重新學習！');
     },
     onError: () => {
