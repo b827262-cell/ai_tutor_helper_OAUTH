@@ -1082,7 +1082,7 @@ function BookDetail({
 }) {
   const { data, isLoading } = trpc.smartBookStudent.getChapters.useQuery({ bookId: book.id });
   const [showProgress, setShowProgress] = useState(false);
-  const [activeTab, setActiveTab] = useState<'chapters' | 'notebook' | 'credits'>('chapters');
+  const [activeTab, setActiveTab] = useState<'chapters' | 'notebook' | 'credits' | 'quiz'>('chapters');
   const creditsQuery = trpc.smartBookLearning.getCreditHistory.useQuery(
     { bookId: book.id, page: 1, pageSize: 30 },
     { enabled: activeTab === 'credits' }
@@ -1165,6 +1165,17 @@ function BookDetail({
             >
               <Coins className="w-4 h-4" />
               💰 我的點數
+            </button>
+            <button
+              onClick={() => setActiveTab('quiz')}
+              className={`flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 transition-colors ${
+                activeTab === 'quiz'
+                  ? 'border-green-600 text-green-700'
+                  : 'border-transparent text-gray-500 hover:text-gray-700'
+              }`}
+            >
+              <span className="text-base">🎯</span>
+              測驗
             </button>
           </div>
         </div>
@@ -1260,6 +1271,16 @@ function BookDetail({
                   ))}
                 </div>
               )}
+            </div>
+          </div>
+        ) : activeTab === 'quiz' ? (
+          <div className="text-center py-16">
+            <div className="text-6xl mb-4">🎯</div>
+            <h3 className="text-xl font-bold text-gray-800 mb-2">測驗模組</h3>
+            <p className="text-gray-500 mb-4">獨立測驗功能正在設計中</p>
+            <div className="inline-flex items-center gap-2 bg-green-50 border border-green-200 rounded-xl px-4 py-2 text-sm text-green-700">
+              <span>✨</span>
+              <span>即將推出：章節筋题、模擬考試、錯題本</span>
             </div>
           </div>
         ) : (
@@ -1682,9 +1703,8 @@ function ChapterLearning({
   // 引導式學習進行中：鎖住輸入框，學生只能點選 AI 附上的選項
   const lastAiMsg = [...messages].reverse().find(m => m.role === 'assistant' && !m.isStreaming && m.content);
   const lastAiHasOptions = !!(lastAiMsg?.content?.match(/```options\n[\s\S]*?\n```/));
-  const isGuidedInputLocked = isGuidedMode && !lessonAllCompleted && !isReviewMode;
-  const isInputLocked = isInputLockedBase
-    || isGuidedInputLocked;                      // 引導式學習：AI 有附選項時鎖住
+  const isGuidedInputLocked = false; // 引導學習模式不再鎖對話框，學生可自由輸入
+  const isInputLocked = isInputLockedBase; // 只有閱讀倒數期間才鎖住
 
   // 休息提醒
   const [showRestReminder, setShowRestReminder] = useState(false);
@@ -2618,11 +2638,37 @@ function ChapterLearning({
         </div>
       )}
 
-      {/* 左側章節目錄側欄 */}
+      {/* 左側章節目錄側欄 - mobile: fixed drawer，desktop: inline */}
+      {/* 遮罩層（手機版側欄開啟時顯示） */}
+      {sidebarOpen && (
+        <div
+          className="fixed inset-0 bg-black/40 z-30 md:hidden"
+          onClick={() => setSidebarOpen(false)}
+        />
+      )}
       <div
-        className={`bg-white border-r flex flex-col shrink-0 transition-all duration-300 overflow-hidden ${
-          sidebarOpen ? "w-72" : "w-0"
+        className={`bg-white border-r flex flex-col shrink-0 transition-transform duration-300 md:transition-all md:duration-300 ${
+          sidebarOpen
+            ? "fixed md:relative left-0 top-0 h-full z-40 w-72 translate-x-0"
+            : "fixed md:relative left-0 top-0 h-full z-40 w-72 -translate-x-full md:w-0 md:translate-x-0"
         }`}
+        onTouchStart={(e) => {
+          const touch = e.touches[0];
+          (e.currentTarget as any)._touchStartX = touch.clientX;
+          (e.currentTarget as any)._touchStartY = touch.clientY;
+        }}
+        onTouchEnd={(e) => {
+          const startX = (e.currentTarget as any)._touchStartX ?? 0;
+          const startY = (e.currentTarget as any)._touchStartY ?? 0;
+          const endX = e.changedTouches[0].clientX;
+          const endY = e.changedTouches[0].clientY;
+          const dx = endX - startX;
+          const dy = endY - startY;
+          // 向左滑動超過 60px 且水平位移大於垂直位移 → 關閉側欄
+          if (dx < -60 && Math.abs(dx) > Math.abs(dy)) {
+            setSidebarOpen(false);
+          }
+        }}
       >
         {/* 側欄標題 */}
         <div className="px-4 py-3 border-b flex items-center justify-between shrink-0" style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top, 0px))' }}>
@@ -3541,8 +3587,8 @@ function ChapterLearning({
             </div>
           </div>
         )}
-        {/* 圖片預覽區 - 自由問答模式下顯示 */}
-        {isReviewMode && (pendingImagePreview || isUploadingImage) && (
+        {/* 圖片預覽區 - 引導學習和自由問答模式下都顯示 */}
+        {(isReviewMode || (isGuidedMode && !lessonAllCompleted)) && (pendingImagePreview || isUploadingImage) && (
           <div className="max-w-4xl mx-auto mb-2 flex items-center gap-2">
             <div className="relative inline-block">
               {pendingImagePreview && (
@@ -3564,8 +3610,8 @@ function ChapterLearning({
           </div>
         )}
         <div className="max-w-4xl mx-auto flex gap-2 items-end">
-          {/* 上傳圖片按鈕 - 自由問答模式下顯示 */}
-          {isReviewMode && (
+          {/* 上傳圖片按鈕 - 引導學習和自由問答模式下都顯示 */}
+          {(isReviewMode || (isGuidedMode && !lessonAllCompleted)) && (
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
@@ -3576,8 +3622,8 @@ function ChapterLearning({
               <ImageIcon className="w-4 h-4" />
             </button>
           )}
-          {/* 拍照按鈕 - 自由問答模式下顯示 */}
-          {isReviewMode && (
+          {/* 拍照按鈕 - 引導學習和自由問答模式下都顯示 */}
+          {(isReviewMode || (isGuidedMode && !lessonAllCompleted)) && (
             <button
               type="button"
               onClick={() => cameraInputRef.current?.click()}
@@ -3592,7 +3638,7 @@ function ChapterLearning({
             ref={inputRef}
             value={input}
             onChange={e => setInput(e.target.value)}
-            placeholder={readingCountdown > 0 ? `請先花一點時間閱讀，倒數結束後可繼續發問...` : isGuidedInputLocked ? '📚 引導學習中，請點選上方選項來回答' : pendingImageUrl ? '輸入問題（或直接送出讓 AI 解說圖表）' : isReviewMode ? `📚 複習模式：可自由發問，每問 1 點（書本贈點 ${creditData?.balance ?? 0} + 今日 ${creditData?.dailyBalance ?? 0} + 永久 ${(creditData as any)?.accountPermanentCredits ?? 0} 點）` : `有問題嗎？隨時發問（書本贈點 ${creditData?.balance ?? 0} + 今日 ${creditData?.dailyBalance ?? 0} + 永久 ${(creditData as any)?.accountPermanentCredits ?? 0} 點）`}
+             placeholder={readingCountdown > 0 ? `請先花一點時間閱讀，倒數結束後可繼續發問...` : pendingImageUrl ? '輸入問題（或直接送出讓 AI 解說圖表）' : (isGuidedMode && !lessonAllCompleted) ? `📚 引導學習中，可點選選項或直接輸入問題（書本贈點 ${creditData?.balance ?? 0} + 今日 ${creditData?.dailyBalance ?? 0} 點）` : isReviewMode ? `📚 自由問答：可直接發問或上傳圖片（書本贈點 ${creditData?.balance ?? 0} + 今日 ${creditData?.dailyBalance ?? 0} + 永久 ${(creditData as any)?.accountPermanentCredits ?? 0} 點）` : `有問題？隨時發問（書本贈點 ${creditData?.balance ?? 0} + 今日 ${creditData?.dailyBalance ?? 0} + 永久 ${(creditData as any)?.accountPermanentCredits ?? 0} 點）`}
             className={`flex-1 text-sm border rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-300 ${
               isInputLocked ? 'bg-gray-100 text-gray-400 cursor-not-allowed' : ''
             }`}
@@ -3604,8 +3650,8 @@ function ChapterLearning({
               }
             }}
             onPaste={e => {
-              // Ctrl+V 貼上截圖偵測 - 自由問答模式下啟用
-              if (!isReviewMode) return;
+              // Ctrl+V 貼上截圖偵測 - 引導學習和自由問答模式下都啟用
+              if (!isReviewMode && !(isGuidedMode && !lessonAllCompleted)) return;
               const items = e.clipboardData?.items;
               if (!items) return;
               for (let i = 0; i < items.length; i++) {
