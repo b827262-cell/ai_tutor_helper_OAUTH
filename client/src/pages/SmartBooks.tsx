@@ -1789,6 +1789,9 @@ function ChapterLearning({
       setIsInitialDone(false);
       setShowClearConfirm(false);
       setHistoryLoaded(true); // 標記為已處理，避免 useEffect 重複觸發
+      // 重置 ref 狀態，避免殘留值影響新的開場白
+      pendingNextLessonRef.current = -1;
+      pendingInitialGuidedRef.current = false;
       // 重新測知識點進度和章節進度
       refetchLessonProgress();
       refetchChapters();
