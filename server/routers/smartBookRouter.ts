@@ -2645,9 +2645,13 @@ ${lessonPointPrompt || modePrompt}
       aiContent = (rawContent as string) || "抱歉，我無法回答這個問題。";
     }
 
-    // 引導式學習模式後處理：確保每次回應都有 options 區塊
-    // 如果 AI 沒有附 options（不遵守規則），自動補上預設選項讓學生可以繼續
+    // 引導式學習模式後處理
     if (input.isGuidedMode && !input.isReviewMode) {
+      // 有知識點列表時：移除 AI 自行發出的 complete 訊號（complete 只由前端知識點進度系統控制）
+      if (input.lessonPoint) {
+        aiContent = aiContent.replace(/```complete[\s\S]*?```/g, '').trimEnd();
+      }
+      // 確保每次回應都有 options 區塊
       const hasOptionsBlock = /```options\n[\s\S]*?\n```/.test(aiContent);
       const hasCompleteBlock = /```complete/.test(aiContent);
       if (!hasOptionsBlock && !hasCompleteBlock) {

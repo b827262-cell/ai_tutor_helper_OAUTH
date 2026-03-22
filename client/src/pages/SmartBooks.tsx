@@ -2054,14 +2054,27 @@ function ChapterLearning({
       { role: "assistant", content: "", isStreaming: true },
     ]);
 
+    // 有知識點列表且尚未完成時，自動帶入當前知識點，讓 AI 走 lessonPointPrompt 路徑
+    const currentPointForSend = (hasLessonPoints && !lessonAllCompleted && !isReviewMode)
+      ? lessonPointsList[currentLessonIndex]
+      : null;
     sendMessage.mutate({
       bookId: book.id,
       chapterId: chapter.id,
       message: text || '請幫我解說這張圖表的意義、讀法與考試重點。',
       isInitial: false,
       isReviewMode: isReviewMode,
-      isGuidedMode: isGuidedMode,
+      isGuidedMode: hasLessonPoints && !lessonAllCompleted && !isReviewMode,
       imageUrl: imageUrl || undefined,
+      lessonPoint: currentPointForSend ? {
+        explanation: currentPointForSend.explanation || '',
+        question: currentPointForSend.question || undefined,
+        options: currentPointForSend.options || undefined,
+        correctIndex: currentPointForSend.correctIndex ?? 0,
+        hint: currentPointForSend.hint || undefined,
+        index: currentLessonIndex,
+        total: lessonPointsList.length,
+      } : undefined,
     });
   };
 
