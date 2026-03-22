@@ -1852,7 +1852,7 @@ function ChapterLearning({
                   explanation: point.explanation || '',
                   question: point.question || '',
                   options: opts,
-                  correctIndex: point.correctIndex ?? 0,
+                  correctIndex: Number(point.correctIndex ?? 0),
                   hint: (point as any).hint || '',
                   index: targetIdx,
                   total: points.length,
@@ -2083,7 +2083,7 @@ function ChapterLearning({
     const currentPoint = lessonPointsList[currentLessonIndex];
     if (!currentPoint) return;
     const options: string[] = JSON.parse(currentPoint.options || '[]');
-    const correctIndex: number = currentPoint.correctIndex ?? 0;
+    const correctIndex: number = Number(currentPoint.correctIndex ?? 0);
     const isCorrect = optionIndex === correctIndex;
     setLessonAnswerState({ answered: true, correct: isCorrect, selectedIndex: optionIndex });
     // 記錄答題
@@ -2165,7 +2165,7 @@ function ChapterLearning({
       explanation: currentPoint.explanation || '',
       question: currentPoint.question || '',
       options: opts,
-      correctIndex: currentPoint.correctIndex ?? 0,
+      correctIndex: Number(currentPoint.correctIndex ?? 0),
       hint: (currentPoint as any).hint || '',
       index: currentLessonIndex,
       total: lessonPointsList.length,
@@ -3395,7 +3395,7 @@ function ChapterLearning({
                                 )}
                                 <div className="flex flex-col gap-2">
                                   {plp.options.map((opt: string, oIdx: number) => {
-                                    const isCorrect = oIdx === plp.correctIndex;
+                                    const isCorrect = oIdx === Number(plp.correctIndex);
                                     const isSelected = oIdx === plpSelectedIdx;
                                     const isWrong = oIdx === plpWrongIdx;
                                     let btnCls = 'text-left text-sm rounded-xl px-4 py-2.5 border font-medium transition-all ';
@@ -3416,7 +3416,7 @@ function ChapterLearning({
                                         className={btnCls}
                                         onClick={() => {
                                           if (plpAnswered) return;
-                                          const isCorrectAnswer = oIdx === plp.correctIndex;
+                                          const isCorrectAnswer = oIdx === Number(plp.correctIndex);
                                           if (isCorrectAnswer) {
                                             // 答對：鎖定選項 + 加入 streaming 訊息（合並為一次 setMessages）
                                             setMessages(prev => [
