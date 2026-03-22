@@ -1395,6 +1395,17 @@ function ChapterLearning({
     isStreaming?: boolean;
     quickReplies?: Array<{ label: string; value: string; type: string }>;
     isCompletion?: boolean;
+    // 開場白完成後附加的知識點選項（不觸發第二個 AI 請求）
+    pendingLessonPoint?: {
+      explanation: string;
+      question: string;
+      options: string[];
+      correctIndex: number;
+      hint: string;
+      index: number;
+      total: number;
+      id: string;
+    };
   }>>([]);
   const [isReviewMode, setIsReviewMode] = useState(false); // 測驗完成後進入複習問答模式
   const [isGuidedMode, setIsGuidedMode] = useState(true); // 引導式學習模式（先講解再出選項題）
@@ -1549,12 +1560,25 @@ function ChapterLearning({
     }
   }, [lessonProgressData?.completedIds?.length, lessonPointsList.length]);
 
+  // 同步 lessonPointsList 和 completedLessonIds 到 ref（供 onSuccess callback 使用）
+  useEffect(() => {
+    lessonPointsListRef.current = lessonPointsList;
+  }, [lessonPointsList]);
+  useEffect(() => {
+    completedLessonIdsRef.current = completedLessonIds;
+  }, [lessonProgressData?.completedIds?.length]);
+
   // 知識點 AI 講解觸發記錄（防止重複觸發）
   const lessonPointTriggeredRef = useRef<Set<string>>(new Set());
   // 標記開場白是否已完成（有知識點時，需等開場白完成後才觸發第一個知識點）
   const [isInitialDone, setIsInitialDone] = useState(false);
   // 記錄當前發送的是否為引導式開場白（用於 onSuccess 中判斷是否要觸發知識點）
   const pendingInitialGuidedRef = useRef(false);
+  // 用 ref 儲存最新的 lessonPointsList 和 completedLessonIds（供 onSuccess callback 使用）
+  const lessonPointsListRef = useRef<any[]>([]);
+  const completedLessonIdsRef = useRef<Set<string>>(new Set());
+  // 記錄 AI 講解完成後要推進到哪個知識點（-1 表示不需推進）
+  const pendingNextLessonRef = useRef<number>(-1);
 
   // 圖片上傳相關 state
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -1733,10 +1757,61 @@ function ChapterLearning({
         return clearedMsgs;
       });
       setLoading(false);
-      // 如果是引導式開場白，標記開場白完成，觸發知識點 useEffect
+      // 如果有待推進的知識點（學生答對後 AI 講解完成）
+      if (pendingNextLessonRef.current >= 0) {
+        const nextIndex = pendingNextLessonRef.current;
+        pendingNextLessonRef.current = -1;
+        const totalPoints = lessonPointsListRef.current.length;
+        if (nextIndex >= totalPoints) {
+          setLessonAllCompleted(true);
+          setIsReviewMode(true);
+        } else {
+          setCurrentLessonIndex(nextIndex);
+          setLessonAnswerState({ answered: false, correct: false, selectedIndex: null });
+        }
+      }
+      // 如果是引導式開場白，標記開場白完成，並直接把第一個知識點選項附加到開場白訊息
       if (pendingInitialGuidedRef.current) {
         pendingInitialGuidedRef.current = false;
         setIsInitialDone(true);
+        // 直接附加知識點選項到開場白訊息（不觸發第二個 AI 請求）
+        const attachLessonPoint = () => {
+          const points = lessonPointsListRef.current;
+          if (!points.length) return;
+          const completedIds = completedLessonIdsRef.current;
+          const firstIdx = points.findIndex((p: any) => !completedIds.has(p.id));
+          const targetIdx = firstIdx >= 0 ? firstIdx : 0;
+          const point = points[targetIdx];
+          if (!point) return;
+          let opts: string[] = [];
+          try { opts = JSON.parse(point.options || '[]'); } catch {}
+          setMessages(prev => {
+            const newMsgs = [...prev];
+            const lastAiIdx = newMsgs.findLastIndex(m => m.role === 'assistant' && !m.isStreaming);
+            if (lastAiIdx >= 0) {
+              newMsgs[lastAiIdx] = {
+                ...newMsgs[lastAiIdx],
+                pendingLessonPoint: {
+                  explanation: point.explanation || '',
+                  question: point.question || '',
+                  options: opts,
+                  correctIndex: point.correctIndex ?? 0,
+                  hint: (point as any).hint || '',
+                  index: targetIdx,
+                  total: points.length,
+                  id: point.id,
+                },
+              };
+            }
+            return newMsgs;
+          });
+        };
+        // 如果知識點已載入直接附加，否則稍後再試
+        if (lessonPointsListRef.current.length > 0) {
+          attachLessonPoint();
+        } else {
+          setTimeout(attachLessonPoint, 500);
+        }
       }
       // 問題計數：每 10 問提醒清空
       setQuestionCount(prev => {
@@ -1984,39 +2059,39 @@ function ChapterLearning({
     };
   }, [book.id]);
 
-  // 知識點切換時自動觸發 AI 講解
+  // 知識點切換時自動附加選項到對話（不再自動發送 AI 請求）
+  // 當 currentLessonIndex 變化且不是第一個（第一個由開場白 onSuccess 處理）
   useEffect(() => {
     if (!hasLessonPoints || lessonAllCompleted || isReviewMode) return;
     if (lessonPointsList.length === 0) return;
-    if (historyLoading || !historyLoaded) return;
-    // 第一個知識點：需等開場白完成後才觸發
-    if (currentLessonIndex === 0 && !isInitialDone) return;
+    if (!historyLoaded) return;
+    if (!isInitialDone) return; // 開場白完成前不觸發
+    if (currentLessonIndex === 0) return; // 第一個知識點由開場白 onSuccess 附加
     const currentPoint = lessonPointsList[currentLessonIndex];
     if (!currentPoint) return;
-    // 用 chapterId + lessonPointId 組合作為唯一鍵，防止重複觸發
-    const triggerKey = `${chapter.id}-${currentPoint.id}`;
-    if (lessonPointTriggeredRef.current.has(triggerKey)) return;
-    lessonPointTriggeredRef.current.add(triggerKey);
-    // 觸發 AI 講解（保留現有對話，不清空）
-    setLoading(true);
-    setMessages(prev => [...prev.filter(m => !m.isStreaming), { role: 'assistant', content: '', isStreaming: true }]);
-    sendMessage.mutate({
-      bookId: book.id,
-      chapterId: chapter.id,
-      message: '請講解這個知識點',
-      isInitial: false,
-      isReviewMode: false,
-      isGuidedMode: true,
-      lessonPoint: {
-        explanation: currentPoint.explanation,
-        question: currentPoint.question || undefined,
-        options: currentPoint.options || undefined,
-        correctIndex: currentPoint.correctIndex ?? 0,
-        hint: (currentPoint as any).hint || undefined,
-        index: currentLessonIndex,
-        total: lessonPointsList.length,
-      },
-    });
+    let opts: string[] = [];
+    try { opts = JSON.parse(currentPoint.options || '[]'); } catch {}
+    const plpData = {
+      explanation: currentPoint.explanation || '',
+      question: currentPoint.question || '',
+      options: opts,
+      correctIndex: currentPoint.correctIndex ?? 0,
+      hint: (currentPoint as any).hint || '',
+      index: currentLessonIndex,
+      total: lessonPointsList.length,
+      id: currentPoint.id,
+    };
+    // 用 setTimeout 確保 messages 已經更新（onSuccess 的 setMessages 已完成 re-render）
+    setTimeout(() => {
+      setMessages(prev => {
+        const newMsgs = [...prev];
+        const lastAiIdx = newMsgs.findLastIndex(m => m.role === 'assistant' && !m.isStreaming);
+        if (lastAiIdx >= 0) {
+          newMsgs[lastAiIdx] = { ...newMsgs[lastAiIdx], pendingLessonPoint: plpData };
+        }
+        return newMsgs;
+      });
+    }, 50);
   }, [currentLessonIndex, hasLessonPoints, lessonAllCompleted, isReviewMode, lessonPointsList.length, historyLoaded, isInitialDone]);
 
   // 休息倒數
@@ -3208,6 +3283,104 @@ function ChapterLearning({
                               💡 <strong>提示：</strong>{hintText}
                             </div>
                           )}
+                          {/* 開場白完成後附加的知識點選項（學生點選後才觸發 AI 講解） */}
+                          {(msg as any).pendingLessonPoint && (() => {
+                            const plp = (msg as any).pendingLessonPoint;
+                            const plpAnswered = (msg as any).plpAnswered;
+                            const plpSelectedIdx = (msg as any).plpSelectedIdx ?? -1;
+                            const plpWrongIdx = (msg as any).plpWrongIdx ?? -1;
+                            const plpHint = (msg as any).plpHint || '';
+                            return (
+                              <div className="mt-4 border-t border-gray-100 pt-4">
+                                <div className="text-xs text-gray-400 mb-2 font-medium">✨ 小測驗 {plp.index + 1}/{plp.total}</div>
+                                {plp.question && (
+                                  <div className="text-sm font-medium text-gray-700 mb-3">{plp.question}</div>
+                                )}
+                                <div className="flex flex-col gap-2">
+                                  {plp.options.map((opt: string, oIdx: number) => {
+                                    const isCorrect = oIdx === plp.correctIndex;
+                                    const isSelected = oIdx === plpSelectedIdx;
+                                    const isWrong = oIdx === plpWrongIdx;
+                                    let btnCls = 'text-left text-sm rounded-xl px-4 py-2.5 border font-medium transition-all ';
+                                    if (plpAnswered) {
+                                      if (isSelected && isCorrect) btnCls += 'bg-green-100 border-green-400 text-green-800';
+                                      else if (isSelected && !isCorrect) btnCls += 'bg-red-100 border-red-400 text-red-800';
+                                      else if (isCorrect) btnCls += 'bg-green-50 border-green-300 text-green-700';
+                                      else btnCls += 'bg-gray-50 border-gray-200 text-gray-400 opacity-60';
+                                    } else if (isWrong) {
+                                      btnCls += 'bg-red-50 border-red-300 text-red-700 cursor-pointer hover:bg-red-100';
+                                    } else {
+                                      btnCls += 'bg-white border-blue-200 text-blue-800 hover:bg-blue-50 hover:border-blue-400 cursor-pointer';
+                                    }
+                                    return (
+                                      <button
+                                        key={oIdx}
+                                        disabled={plpAnswered}
+                                        className={btnCls}
+                                        onClick={() => {
+                                          if (plpAnswered) return;
+                                          const isCorrectAnswer = oIdx === plp.correctIndex;
+                                          if (isCorrectAnswer) {
+                                            // 答對：鎖定選項 + 加入 streaming 訊息（合並為一次 setMessages）
+                                            setMessages(prev => [
+                                              ...prev.filter(m => !m.isStreaming).map((m, i) => i === idx ? { ...m, plpAnswered: true, plpSelectedIdx: oIdx } : m),
+                                              { role: 'assistant' as const, content: '', isStreaming: true },
+                                            ]);
+                                            setLoading(true);
+                                            recordLessonAnswerMutation.mutate({
+                                              bookId: book.id,
+                                              chapterId: chapter.id,
+                                              lessonPointId: plp.id,
+                                              correct: true,
+                                            });
+                                            // 觸發 AI 講解該知識點
+                                            sendMessage.mutate({
+                                              bookId: book.id,
+                                              chapterId: chapter.id,
+                                              message: opt,
+                                              isInitial: false,
+                                              isReviewMode: false,
+                                              isGuidedMode: true,
+                                              lessonPoint: {
+                                                explanation: plp.explanation,
+                                                question: plp.question,
+                                                options: JSON.stringify(plp.options),
+                                                correctIndex: plp.correctIndex,
+                                                hint: plp.hint,
+                                                index: plp.index,
+                                                total: plp.total,
+                                              },
+                                            });
+                                            // 記錄要推進到的下一個知識點（AI 講解完成後再推進）
+                                            pendingNextLessonRef.current = plp.index + 1;
+                                          } else {
+                                            // 答錯：顯示 hint，保留選項
+                                            setMessages(prev => prev.map((m, i) => i === idx ? { ...m, plpWrongIdx: oIdx, plpHint: plp.hint || '' } : m));
+                                            recordLessonAnswerMutation.mutate({
+                                              bookId: book.id,
+                                              chapterId: chapter.id,
+                                              lessonPointId: plp.id,
+                                              correct: false,
+                                            });
+                                          }
+                                        }}
+                                      >
+                                        {plpAnswered && isCorrect && <span className="mr-1">✅</span>}
+                                        {plpAnswered && isSelected && !isCorrect && <span className="mr-1">❌</span>}
+                                        {!plpAnswered && isWrong && <span className="mr-1">❌</span>}
+                                        {opt}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                                {!plpAnswered && plpWrongIdx >= 0 && plpHint && (
+                                  <div className="mt-2 px-3 py-2 bg-yellow-50 border border-yellow-200 rounded-lg text-sm text-yellow-800">
+                                    💡 <strong>提示：</strong>{plpHint}
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })()}
                         </div>
                       );
                     })()
