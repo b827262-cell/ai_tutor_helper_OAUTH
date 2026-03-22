@@ -1719,6 +1719,12 @@ export default function AdminSmartBooks() {
     onError: (err) => toast.error("重新處理失敗：" + err.message),
   });
 
+  const resetAllProgressMutation = trpc.lessonPointsAdmin.resetMyProgress.useMutation({
+    onSuccess: (data: any) => {
+      toast.success(`已清空所有書本的學習進度（共 ${data.cleared} 筆），現在可重新測試學生視角！`);
+    },
+    onError: (e) => toast.error("清空進度失敗：" + e.message),
+  });
   const [showUpload, setShowUpload] = useState(false);
   const [editingBookId, setEditingBookId] = useState<number | null>(null);
   const [settingsBook, setSettingsBook] = useState<any>(null);
@@ -1758,10 +1764,29 @@ export default function AdminSmartBooks() {
           </h1>
           <p className="text-gray-500 text-sm mt-1">上傳書本 PDF，AI 自動解析章節，提供學生引導式學習</p>
         </div>
-        <Button onClick={() => setShowUpload(true)}>
-          <Plus className="w-4 h-4 mr-1" />
-          上傳書本
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            className="border-orange-300 text-orange-600 hover:bg-orange-50 text-xs"
+            title="清空管理員自己在所有書本的學習進度，方便測試學生視角"
+            onClick={() => {
+              if (confirm('確定清空所有書本的學習進度？（只清空管理員自己的進度，不影響學生）'))
+                resetAllProgressMutation.mutate({});
+            }}
+            disabled={resetAllProgressMutation.isPending}
+          >
+            {resetAllProgressMutation.isPending ? (
+              <><Loader2 className="w-3 h-3 mr-1 animate-spin" />清空中...</>
+            ) : (
+              <>🔄 清空所有進度（測試）</>
+            )}
+          </Button>
+          <Button onClick={() => setShowUpload(true)}>
+            <Plus className="w-4 h-4 mr-1" />
+            上傳書本
+          </Button>
+        </div>
       </div>
 
       {/* 書本列表 */}

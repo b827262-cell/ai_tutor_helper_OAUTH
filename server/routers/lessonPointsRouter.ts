@@ -359,6 +359,24 @@ ${chapterText || '（無文字內容，請根據章節標題生成通用知識�
     return { url };
   }),
 
+  /** 清空自己的學習進度（測試用） */
+  resetMyProgress: protectedProcedure.input(z.object({
+    bookId: z.number().optional(), // 若不指定，清空所有書本
+    chapterId: z.number().optional(), // 若不指定，清空整本書
+  })).mutation(async ({ input, ctx }) => {
+    if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+    const conditions: any[] = [eq(lessonProgress.userId, ctx.user.id)];
+    if (input.bookId) conditions.push(eq(lessonProgress.bookId, input.bookId));
+    if (input.chapterId) conditions.push(eq(lessonProgress.chapterId, input.chapterId));
+    const existing = await db2.select({ id: lessonProgress.id }).from(lessonProgress).where(and(...conditions));
+    if (existing.length > 0) {
+      await db2.delete(lessonProgress).where(and(...conditions));
+    }
+    return { success: true, cleared: existing.length };
+  }),
+
   /** 重新排序知識點 */
   reorder: protectedProcedure.input(z.object({
     chapterId: z.number(),

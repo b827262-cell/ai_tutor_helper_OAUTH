@@ -226,6 +226,14 @@ export default function AdminSmartBookUnitQA() {
     onError: (e) => { setIsUploadingLessonImage(false); toast.error("圖片上傳失敗：" + e.message); },
   });
 
+  const resetMyProgressMutation = trpc.lessonPointsAdmin.resetMyProgress.useMutation({
+    onSuccess: (data: any) => {
+      toast.success(`已清空 ${data.cleared} 筆學習進度，現在可以重新測試學生視角！`);
+      refetchLessonPoints();
+    },
+    onError: (e) => toast.error("清空進度失敗：" + e.message),
+  });
+
   const handleLessonImageSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -574,6 +582,27 @@ export default function AdminSmartBookUnitQA() {
                     <><Loader2 className="w-4 h-4 mr-1 animate-spin" />全書發布中...</>
                   ) : (
                     <>✅✅ 全書一鍵發布</>
+                  )}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="border-orange-300 text-orange-600 hover:bg-orange-50 text-xs"
+                  title="清空管理員自己的學習進度，方便測試學生視角"
+                  onClick={() => {
+                    const scope = lessonSelectedChapterId ? '此章節' : '整本書';
+                    if (confirm(`確定清空「${scope}」的學習進度？（只清空管理員自己的進度，不影響學生）`))
+                      resetMyProgressMutation.mutate({
+                        bookId,
+                        chapterId: lessonSelectedChapterId,
+                      });
+                  }}
+                  disabled={resetMyProgressMutation.isPending}
+                >
+                  {resetMyProgressMutation.isPending ? (
+                    <><Loader2 className="w-3 h-3 mr-1 animate-spin" />清空中...</>
+                  ) : (
+                    <>🔄 清空我的進度</>
                   )}
                 </Button>
               </div>
