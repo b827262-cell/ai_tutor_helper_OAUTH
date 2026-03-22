@@ -1863,11 +1863,20 @@ function ChapterLearning({
             return newMsgs;
           });
         };
-        // 如果知識點已載入直接附加，否則稍後再試
+        // 如果知識點已載入直接附加，否則輪詢等待載入（最多備試 10 次，每次間隔 300ms）
         if (lessonPointsListRef.current.length > 0) {
           attachLessonPoint();
         } else {
-          setTimeout(attachLessonPoint, 500);
+          let retryCount = 0;
+          const retryAttach = () => {
+            if (lessonPointsListRef.current.length > 0) {
+              attachLessonPoint();
+            } else if (retryCount < 10) {
+              retryCount++;
+              setTimeout(retryAttach, 300);
+            }
+          };
+          setTimeout(retryAttach, 300);
         }
       }
       // 問題計數：每 10 問提醒清空
@@ -3520,8 +3529,8 @@ function ChapterLearning({
                     </button>
                   </div>
                 )}
-                {/* 快捷回應按鈕：在最後一則 AI 訊息下方顯示 */}
-                {msg.role === "assistant" && !msg.isStreaming && idx === messages.length - 1 && !loading && !isInputLocked && (
+                {/* 快捷回應按鈕：在最後一則 AI 訊息下方顯示（引導式學習中也顯示） */}
+                {msg.role === "assistant" && !msg.isStreaming && idx === messages.length - 1 && !loading && (
                   <div className="flex flex-wrap gap-2 pl-1 mt-1">
                     {[
                       { label: '✅ 清楚了，繼續', value: '✅ 清楚了，繼續', type: 'found' },
@@ -3531,7 +3540,14 @@ function ChapterLearning({
                     ].map((r, rIdx) => (
                       <button
                         key={rIdx}
-                        onClick={() => handleSend(r.value)}
+                        onClick={() => {
+                          const isInGuidedMode = hasLessonPoints && !lessonAllCompleted && !isReviewMode;
+                          if (isInGuidedMode) {
+                            handleSendBypassLock(r.value, true); // 引導式學習中快捷鍵不扣點
+                          } else {
+                            handleSend(r.value);
+                          }
+                        }}
                         className={`text-xs rounded-full px-3 py-1.5 border font-medium transition-all whitespace-nowrap ${
                           r.type === 'found'
                             ? 'bg-green-50 border-green-300 text-green-700 hover:bg-green-100'
