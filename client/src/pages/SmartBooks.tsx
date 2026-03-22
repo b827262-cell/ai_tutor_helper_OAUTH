@@ -1928,8 +1928,9 @@ function ChapterLearning({
 
   // 初始化：載入歷史或 AI 主動開場
   useEffect(() => {
-    if (historyLoading || historyLoaded) return;
-    // 等待 allChapters 資料載入（避免 progress 判斷出錯）
+    if (historyLoaded) return;
+    // 等待 historyData 和 allChapters 都載入完成（不能先載入 allChapters 就設 historyLoaded）
+    if (historyLoading || historyData === undefined) return;
     if (allChapters.length === 0) return;
     setHistoryLoaded(true);
 
@@ -1994,6 +1995,34 @@ function ChapterLearning({
   }, [messages]);
 
 
+
+  // 繞過 isInputLocked 的發送（用於引導式學習中選項按鈕呼叫）
+  const handleSendBypassLock = async (msg: string, noCredit?: boolean) => {
+    if (!msg.trim()) return;
+    if (loading) return;
+    if (!noCredit) {
+      try {
+        await spendCreditMutation.mutateAsync({ bookId: book.id });
+      } catch {
+        return;
+      }
+    }
+    setLoading(true);
+    const userMsg = { role: 'user' as const, content: msg };
+    setMessages(prev => [
+      ...prev.filter(m => !m.isStreaming),
+      userMsg,
+      { role: 'assistant', content: '', isStreaming: true },
+    ]);
+    sendMessage.mutate({
+      bookId: book.id,
+      chapterId: chapter.id,
+      message: msg,
+      isInitial: false,
+      isReviewMode: isReviewMode,
+      isGuidedMode: hasLessonPoints && !lessonAllCompleted && !isReviewMode,
+    });
+  };
 
   const handleSend = async (msg?: string, noCredit?: boolean) => {
     const text = msg || input.trim();
@@ -3265,8 +3294,9 @@ function ChapterLearning({
                                       const isInGuidedMode = hasLessonPoints && !lessonAllCompleted && !isReviewMode;
                                       if (isConfused) {
                                         // 不判斷對錯，直接發送給 AI 讓它重新解釋
-                                        setMessages(prev => prev.map((m, i) => i === idx ? { ...m, chatAnswered: true, chatSelectedIdx: oIdx } : m));
-                                        handleSend(opt, isInGuidedMode);
+                                        // 不設 chatAnswered: true，保留選項可重選
+                                        // 繞過 isInputLocked 直接發送
+                                        handleSendBypassLock(opt, isInGuidedMode);
                                         return;
                                       }
                                       // 判斷對錯
