@@ -576,23 +576,11 @@ export default function AdminSmartBookUnitQA() {
           </div>
         </div>
 
-        {/* 分頁切換 */}
-        <div className="flex gap-1 mb-6 bg-gray-100 rounded-xl p-1">
-          <button
-            onClick={() => setActiveTab("lesson")}
-            className={`flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-lg text-sm font-medium transition-colors ${activeTab === "lesson" ? "bg-white text-indigo-700 shadow-sm" : "text-gray-500 hover:text-gray-700"}`}
-          >
-            <BookMarked className="w-4 h-4" />
-            引導式知識點
-            <span className="text-xs bg-indigo-100 text-indigo-600 px-1.5 py-0.5 rounded-full">新</span>
-          </button>
-          <button
-            onClick={() => setActiveTab("qa")}
-            className={`flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-lg text-sm font-medium transition-colors ${activeTab === "qa" ? "bg-white text-gray-800 shadow-sm" : "text-gray-500 hover:text-gray-700"}`}
-          >
-            <Layers className="w-4 h-4" />
-            單元互動 QA
-          </button>
+        {/* 分頁標題 */}
+        <div className="flex items-center gap-2 mb-4">
+          <BookMarked className="w-5 h-5 text-indigo-600" />
+          <h2 className="text-base font-semibold text-indigo-700">引導式知識點</h2>
+          <span className="text-xs bg-indigo-100 text-indigo-600 px-1.5 py-0.5 rounded-full">新</span>
         </div>
 
         {/* ===== 引導式知識點分頁 ===== */}
@@ -714,42 +702,7 @@ export default function AdminSmartBookUnitQA() {
                 <Button size="sm" onClick={() => openCreateLesson()}>
                   <Plus className="w-4 h-4 mr-1" />手動新增
                 </Button>
-                {lessonPointsList.length > 0 && (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="border-green-300 text-green-700 hover:bg-green-50"
-                    onClick={() => {
-                      const chId = lessonSelectedChapterId || (chapters?.[0]?.id ?? 0);
-                      if (!chId) return;
-                      if (confirm(`確定發布所有 ${lessonPointsList.length} 個知識點？發布後學生即可看到引導式學習。`))
-                        publishChapterMutation.mutate({ chapterId: chId, publish: true });
-                    }}
-                    disabled={publishChapterMutation.isPending}
-                  >
-                    {publishChapterMutation.isPending ? (
-                      <><Loader2 className="w-4 h-4 mr-1 animate-spin" />發布中...</>
-                    ) : (
-                      <>✅ 發布此章節</>
-                    )}
-                  </Button>
-                )}
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="border-emerald-400 text-emerald-700 hover:bg-emerald-50 font-medium"
-                  onClick={() => {
-                    if (confirm(`確定將此書本「全部章節」的知識點全部發布？發布後學生即可看到所有引導式學習。`))
-                      publishAllMutation.mutate({ bookId, publish: true });
-                  }}
-                  disabled={publishAllMutation.isPending}
-                >
-                  {publishAllMutation.isPending ? (
-                    <><Loader2 className="w-4 h-4 mr-1 animate-spin" />全書發布中...</>
-                  ) : (
-                    <>✅✅ 全書一鍵發布</>
-                  )}
-                </Button>
+
                 <Button
                   size="sm"
                   variant="outline"
