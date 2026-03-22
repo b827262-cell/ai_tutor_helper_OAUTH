@@ -3191,6 +3191,8 @@ function ChapterLearning({
                       const cleanContent = msg.content
                         .replace(/```options\n[\s\S]*?\n```/g, '')
                         .replace(/```answer\n[\s\S]*?\n```/g, '')
+                        .replace(/```complete[\s\S]*?```/g, '')
+                        .replace(/```complete/g, '')
                         .trim();
                       let parsedOptions: string[] = [];
                       let correctIdx = -1;
@@ -3602,7 +3604,7 @@ function ChapterLearning({
                         }
                       }}
                     >
-                      <span className="font-semibold text-indigo-500 mr-2">{optionLabels[oIdx]}.</span>{opt}
+                      {opt}
                       {ans && isCorrect && <span className="ml-2 text-green-600">✓</span>}
                       {ans && isSelected && !isCorrect && <span className="ml-2 text-red-500">✗</span>}
                     </button>
