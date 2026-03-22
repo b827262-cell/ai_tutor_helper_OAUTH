@@ -3196,18 +3196,23 @@ function ChapterLearning({
                     </div>
                   )}
 
-                  {/* 知識點進度點點 */}
+                  {/* 知識點進度點點：綠色=已答對，藍色=當前，灰色=未完成 */}
                   <div className="flex justify-center gap-1.5 pt-2">
-                    {lessonPointsList.map((_, i) => (
-                      <div
-                        key={i}
-                        className={`w-2 h-2 rounded-full transition-all ${
-                          i < currentLessonIndex ? 'bg-green-400'
-                          : i === currentLessonIndex ? 'bg-blue-500 w-3'
-                          : 'bg-gray-200'
-                        }`}
-                      />
-                    ))}
+                    {lessonPointsList.map((p: any, i) => {
+                      const completedIds = new Set(lessonProgressData?.completedIds || []);
+                      const isDone = completedIds.has(p.id);
+                      const isCurrent = !isDone && i === currentLessonIndex;
+                      return (
+                        <div
+                          key={i}
+                          className={`w-2 h-2 rounded-full transition-all ${
+                            isDone ? 'bg-green-400'
+                            : isCurrent ? 'bg-blue-500 w-3'
+                            : 'bg-gray-200'
+                          }`}
+                        />
+                      );
+                    })}
                   </div>
                 </div>
               );
@@ -3443,9 +3448,9 @@ function ChapterLearning({
                             </div>
                           )}
                           {/* 答錯後顯示 hint 提示 */}
-                          {!isAnswered && wrongIdx >= 0 && hintText && (
+                          {!isAnswered && wrongIdx >= 0 && (
                             <div className="mt-2 px-3 py-2 bg-yellow-50 border border-yellow-200 rounded-lg text-sm text-yellow-800">
-                              💡 <strong>提示：</strong>{hintText}
+                              💡 <strong>提示：</strong>{hintText || '再回到書中找找看，哪個選項跟講解裡的概念最對應？'}
                             </div>
                           )}
                           {/* pendingLessonPoint 已移除：AI 現在自己控制教學流程，不需要附加知識點選項 */}
@@ -3501,7 +3506,7 @@ function ChapterLearning({
                   </div>
                 )}
                 {/* 快捷回應按鈕：在最後一則 AI 訊息下方顯示（引導式學習中也顯示） */}
-                {msg.role === "assistant" && !msg.isStreaming && idx === messages.length - 1 && !loading && (
+                {msg.role === "assistant" && !msg.isStreaming && idx === messages.length - 1 && !loading && !(hasLessonPoints && !lessonAllCompleted && !isReviewMode && msg.content.match(/```options\n[\s\S]*?\n```/) && !((msg as any).chatAnswered)) && (
                   <div className="flex flex-wrap gap-2 pl-1 mt-1">
                     {[
                       { label: '\u2705 \u6e05\u695a\u4e86\uff0c\u7e7c\u7e8c', value: '\u2705 \u6e05\u695a\u4e86\uff0c\u7e7c\u7e8c', type: 'found', isContinue: true },
