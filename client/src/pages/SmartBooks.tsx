@@ -1481,11 +1481,8 @@ function ChapterLearning({
   const [readingCountdown, setReadingCountdown] = useState<number>(0); // 剩餘秒數，0 表示未啟動
   const [readingPage, setReadingPage] = useState<number | null>(null); // 正在閱讀的頁碼
   const readingTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  // 輸入框鎖定條件：閱讀倒數、引導式學習進行中、複習測驗進行中
-  const isInputLocked = readingCountdown > 0
-    || (hasLessonPoints && !lessonAllCompleted)  // 引導式學習進行中
-    || reviewQuizStatus === 'loading'            // 複習測驗出題中
-    || reviewQuizStatus === 'active';            // 複習測驗作答中
+  // 輸入框鎖定（基礎）：閱讀倒數期間鎖住（引導式學習和複習測驗的鎖定在後面定義）
+  const isInputLockedBase = readingCountdown > 0;
 
   // 啟動閱讀倒數
   const startReadingTimer = (page: number, seconds: number = 120) => {
@@ -1688,6 +1685,12 @@ function ChapterLearning({
     { bookId: book.id, chapterId: chapter.id },
     { enabled: lessonAllCompleted }
   );
+
+  // 輸入框完整鎖定條件（在 hasLessonPoints、lessonAllCompleted、reviewQuizStatus 宣告後）
+  const isInputLocked = isInputLockedBase
+    || (hasLessonPoints && !lessonAllCompleted)  // 引導式學習進行中
+    || reviewQuizStatus === 'loading'            // 複習測驗出題中
+    || reviewQuizStatus === 'active';            // 複習測驗作答中
 
   // 休息提醒
   const [showRestReminder, setShowRestReminder] = useState(false);
