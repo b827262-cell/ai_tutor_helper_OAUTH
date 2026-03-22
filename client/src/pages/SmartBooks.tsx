@@ -1837,14 +1837,16 @@ function ChapterLearning({
       if (!isInitialDone) {
         setIsInitialDone(true);
       }
-      // 問題計數：每 10 問提醒清空
-      setQuestionCount(prev => {
-        const next = prev + 1;
-        if (next > 0 && next % 10 === 0) {
-          setShowClearReminder(true);
-        }
-        return next;
-      });
+      // 問題計數：每 10 問提醒清空（只在自由對話模式，引導式學習不觸發）
+      if (!isGuidedMode) {
+        setQuestionCount(prev => {
+          const next = prev + 1;
+          if (next > 0 && next % 10 === 0) {
+            setShowClearReminder(true);
+          }
+          return next;
+        });
+      }
       // 更新章節進度
       refetchChapters();
       // 直接用後端回傳的 newProgress 偵測進度達 100%（避免非同步問題）
