@@ -1,0 +1,9 @@
+{
+  "query": "UPDATE lesson_points SET is_published = 1, published_at = NOW() WHERE book_id = 150009 AND is_published = 0;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute UPDATE lesson_points SET is_published = 1, published_at = NOW() WHERE book_id = 150009 AND is_published = 0;",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 1656
+}

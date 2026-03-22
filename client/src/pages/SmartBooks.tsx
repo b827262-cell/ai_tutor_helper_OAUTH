@@ -1397,7 +1397,7 @@ function ChapterLearning({
     isCompletion?: boolean;
   }>>([]);
   const [isReviewMode, setIsReviewMode] = useState(false); // 測驗完成後進入複習問答模式
-  const [isGuidedMode, setIsGuidedMode] = useState(false); // 引導式學習模式（先講解再出選項題）
+  const [isGuidedMode, setIsGuidedMode] = useState(true); // 引導式學習模式（先講解再出選項題）
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [selectedText, setSelectedText] = useState("");
@@ -2981,9 +2981,68 @@ function ChapterLearning({
                       <span style={{ fontSize: `${fontSize}px` }}>AI 家教思考中...</span>
                     </div>
                   ) : msg.role === "assistant" ? (
-                    <div className="prose prose-sm max-w-none leading-relaxed [&_p]:mb-3 [&_ul]:mb-3 [&_ol]:mb-3 [&_li]:mb-1 [&_h1]:text-base [&_h2]:text-sm [&_h3]:text-sm [&_strong]:font-semibold" style={{ fontSize: `${fontSize}px` }}>
-                      <Streamdown>{msg.content}</Streamdown>
-                    </div>
+                    (() => {
+                      // 解析 ```options 和 ```answer 代碼塊
+                      const optionsMatch = msg.content.match(/```options\n([\s\S]*?)\n```/);
+                      const answerMatch = msg.content.match(/```answer\n([\s\S]*?)\n```/);
+                      const cleanContent = msg.content
+                        .replace(/```options\n[\s\S]*?\n```/g, '')
+                        .replace(/```answer\n[\s\S]*?\n```/g, '')
+                        .trim();
+                      let parsedOptions: string[] = [];
+                      let correctIdx = -1;
+                      if (optionsMatch) {
+                        try { parsedOptions = JSON.parse(optionsMatch[1]); } catch {}
+                      }
+                      if (answerMatch) {
+                        correctIdx = parseInt(answerMatch[1].trim(), 10);
+                      }
+                      // 追蹤此訊息是否已回答（用 idx 作 key）
+                      const isAnswered = (msg as any).chatAnswered;
+                      const selectedIdx = (msg as any).chatSelectedIdx ?? -1;
+                      return (
+                        <div>
+                          <div className="prose prose-sm max-w-none leading-relaxed [&_p]:mb-3 [&_ul]:mb-3 [&_ol]:mb-3 [&_li]:mb-1 [&_h1]:text-base [&_h2]:text-sm [&_h3]:text-sm [&_strong]:font-semibold" style={{ fontSize: `${fontSize}px` }}>
+                            <Streamdown>{cleanContent}</Streamdown>
+                          </div>
+                          {parsedOptions.length > 0 && (
+                            <div className="flex flex-col gap-2 mt-3">
+                              {parsedOptions.map((opt, oIdx) => {
+                                const isCorrect = oIdx === correctIdx;
+                                const isSelected = oIdx === selectedIdx;
+                                let btnCls = 'text-left text-sm rounded-xl px-4 py-2.5 border font-medium transition-all ';
+                                if (isAnswered) {
+                                  if (isSelected && isCorrect) btnCls += 'bg-green-100 border-green-400 text-green-800';
+                                  else if (isSelected && !isCorrect) btnCls += 'bg-red-100 border-red-400 text-red-800';
+                                  else if (isCorrect) btnCls += 'bg-green-50 border-green-300 text-green-700';
+                                  else btnCls += 'bg-gray-50 border-gray-200 text-gray-400 opacity-60';
+                                } else {
+                                  btnCls += 'bg-white border-blue-200 text-blue-800 hover:bg-blue-50 hover:border-blue-400 cursor-pointer';
+                                }
+                                return (
+                                  <button
+                                    key={oIdx}
+                                    disabled={isAnswered}
+                                    className={btnCls}
+                                    onClick={() => {
+                                      if (isAnswered) return;
+                                      // 標記此訊息已回答
+                                      setMessages(prev => prev.map((m, i) => i === idx ? { ...m, chatAnswered: true, chatSelectedIdx: oIdx } : m));
+                                      // 送出選項文字作為學生回答
+                                      handleSend(opt);
+                                    }}
+                                  >
+                                    {isAnswered && isCorrect && <span className="mr-1">✅</span>}
+                                    {isAnswered && isSelected && !isCorrect && <span className="mr-1">❌</span>}
+                                    {opt}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()
                   ) : (
                     // 學生訊息：支援含圖片格式
                     (() => {

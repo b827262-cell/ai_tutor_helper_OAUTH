@@ -871,6 +871,24 @@ export default function AdminSmartBookUnitQA() {
                 <Button size="sm" onClick={() => openCreateLesson()}>
                   <Plus className="w-4 h-4 mr-1" />手動新增
                 </Button>
+                <Button
+                  variant="outline" size="sm"
+                  onClick={() => {
+                    const unpublishedCount = lessonPointsList.filter((lp: any) => !lp.isPublished).length;
+                    if (unpublishedCount === 0) { toast.info("所有知識點已全部發布"); return; }
+                    if (confirm(`確定要一鍵發布所有未發布的 ${unpublishedCount} 個知識點？發布後學生即可看到引導式學習。`)) {
+                      publishAllMutation.mutate({ bookId });
+                    }
+                  }}
+                  className="border-green-300 text-green-700 hover:bg-green-50"
+                  disabled={publishAllMutation.isPending}
+                >
+                  {publishAllMutation.isPending ? (
+                    <><Loader2 className="w-4 h-4 mr-1 animate-spin" />發布中...</>
+                  ) : (
+                    <><CheckCircle className="w-4 h-4 mr-1" />一鍵全部發布</>
+                  )}
+                </Button>
 
                 <Button
                   size="sm"
