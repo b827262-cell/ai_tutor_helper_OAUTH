@@ -160,8 +160,21 @@ export default function AdminSmartBookUnitQA() {
   const [isUploadingLessonImage, setIsUploadingLessonImage] = useState(false);
   const [showLessonGenDialog, setShowLessonGenDialog] = useState(false);
   const [lessonGenReplaceExisting, setLessonGenReplaceExisting] = useState(false);
-  const [lessonGenCount, setLessonGenCount] = useState(6); // 生成知識點數量，預設 6 個
-
+   const [lessonGenCount, setLessonGenCount] = useState(6); // 生成知識點數量，預設 6 個
+  // 全書批次生成相關 state
+  const [showBatchGenDialog, setShowBatchGenDialog] = useState(false);
+  const [batchGenCount, setBatchGenCount] = useState(6);
+  const [batchGenSkipExisting, setBatchGenSkipExisting] = useState(true);
+  const [batchGenReplaceExisting, setBatchGenReplaceExisting] = useState(false);
+  const [batchGenResult, setBatchGenResult] = useState<any>(null);
+  const batchGenerateMutation = trpc.lessonPointsAdmin.batchGenerateByBook.useMutation({
+    onSuccess: (data) => {
+      setBatchGenResult(data);
+      refetchLessonPoints();
+      toast.success(`全書批次生成完成！共生成 ${data.totalGenerated} 個知識點，跳過 ${data.totalSkipped} 個章節`);
+    },
+    onError: (e) => toast.error('批次生成失敗：' + e.message),
+  });
   // 取得引導式知識點列表
   const { data: lessonPointsData, refetch: refetchLessonPoints } = trpc.lessonPointsAdmin.list.useQuery(
     { chapterId: lessonSelectedChapterId, bookId },
@@ -479,6 +492,18 @@ export default function AdminSmartBookUnitQA() {
               </Select>
               <span className="text-xs text-gray-400">共 {lessonPointsList.length} 個知識點</span>
               <div className="ml-auto flex gap-2">
+                <Button
+                  variant="outline" size="sm"
+                  onClick={() => { setBatchGenResult(null); setShowBatchGenDialog(true); }}
+                  className="border-purple-300 text-purple-700 hover:bg-purple-50"
+                  disabled={batchGenerateMutation.isPending}
+                >
+                  {batchGenerateMutation.isPending ? (
+                    <><Loader2 className="w-4 h-4 mr-1 animate-spin" />批次生成中...</>
+                  ) : (
+                    <><Sparkles className="w-4 h-4 mr-1" />全書批次生成</>
+                  )}
+                </Button>
                 <Button
                   variant="outline" size="sm"
                   onClick={() => setShowLessonGenDialog(true)}
@@ -941,6 +966,127 @@ export default function AdminSmartBookUnitQA() {
         </DialogContent>
       </Dialog>
 
+      {/* 全書批次生成 Dialog */}
+      <Dialog open={showBatchGenDialog} onOpenChange={(open) => { if (!batchGenerateMutation.isPending) setShowBatchGenDialog(open); }}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Sparkles className="w-5 h-5 text-purple-600" />
+              全書批次生成知識點
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            {!batchGenResult ? (
+              <>
+                <p className="text-sm text-gray-600">
+                  AI 將自動為此書本的 <span className="font-semibold text-purple-700">{(chapters || []).length} 個章節</span>逐一生成引導式知識點。
+                </p>
+                {/* 數量控制 */}
+                <div>
+                  <label className="text-sm font-medium text-gray-700 mb-2 block">
+                    每章節生成數量
+                    <span className="ml-2 text-purple-600 font-bold text-base">{batchGenCount} 個</span>
+                  </label>
+                  <div className="flex items-center gap-3">
+                    <input
+                      type="range" min={1} max={20} step={1}
+                      value={batchGenCount}
+                      onChange={e => setBatchGenCount(parseInt(e.target.value))}
+                      className="flex-1 accent-purple-600"
+                    />
+                    <div className="flex gap-1">
+                      {[3, 5, 8, 10].map(n => (
+                        <button key={n} onClick={() => setBatchGenCount(n)}
+                          className={`px-2 py-1 rounded text-xs font-medium border transition-colors ${
+                            batchGenCount === n ? 'bg-purple-600 text-white border-purple-600' : 'bg-white text-gray-600 border-gray-300 hover:border-purple-400'
+                          }`}>{n}</button>
+                      ))}
+                    </div>
+                  </div>
+                  <p className="text-xs text-gray-400 mt-1">預計共生成 <span className="text-purple-600 font-medium">{(chapters || []).length * batchGenCount} 個</span>知識點</p>
+                </div>
+                {/* 跳過選項 */}
+                <div className="space-y-2">
+                  <div className="flex items-center gap-2">
+                    <input type="checkbox" id="batchSkipExisting"
+                      checked={batchGenSkipExisting}
+                      onChange={e => { setBatchGenSkipExisting(e.target.checked); if (e.target.checked) setBatchGenReplaceExisting(false); }}
+                      className="rounded" />
+                    <label htmlFor="batchSkipExisting" className="text-sm text-gray-600 cursor-pointer">
+                      跳過已有知識點的章節（建議勾選）
+                    </label>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <input type="checkbox" id="batchReplaceExisting"
+                      checked={batchGenReplaceExisting}
+                      onChange={e => { setBatchGenReplaceExisting(e.target.checked); if (e.target.checked) setBatchGenSkipExisting(false); }}
+                      className="rounded" />
+                    <label htmlFor="batchReplaceExisting" className="text-sm text-red-600 cursor-pointer">
+                      清除所有章節的現有知識點，全部重新生成（不可復原）
+                    </label>
+                  </div>
+                </div>
+                <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-xs text-amber-700">
+                  ⚠️ 批次生成會逐章節呼叫 AI，章節越多時間越長。{(chapters || []).length} 個章節約需 {Math.ceil((chapters || []).length * 5)} 秒。
+                </div>
+              </>
+            ) : (
+              /* 生成結果 */
+              <div className="space-y-3">
+                <div className="grid grid-cols-3 gap-3 text-center">
+                  <div className="bg-green-50 rounded-lg p-3">
+                    <div className="text-2xl font-bold text-green-600">{batchGenResult.totalGenerated}</div>
+                    <div className="text-xs text-green-700">已生成知識點</div>
+                  </div>
+                  <div className="bg-gray-50 rounded-lg p-3">
+                    <div className="text-2xl font-bold text-gray-500">{batchGenResult.totalSkipped}</div>
+                    <div className="text-xs text-gray-600">跳過章節</div>
+                  </div>
+                  <div className="bg-red-50 rounded-lg p-3">
+                    <div className="text-2xl font-bold text-red-500">{batchGenResult.totalErrors}</div>
+                    <div className="text-xs text-red-600">失敗章節</div>
+                  </div>
+                </div>
+                <div className="max-h-48 overflow-y-auto space-y-1">
+                  {batchGenResult.results.map((r: any) => (
+                    <div key={r.chapterId} className="flex items-center gap-2 text-sm py-1 border-b border-gray-100">
+                      <span className={`w-5 h-5 rounded-full flex items-center justify-center text-xs flex-shrink-0 ${
+                        r.error ? 'bg-red-100 text-red-600' : r.skipped ? 'bg-gray-100 text-gray-500' : 'bg-green-100 text-green-600'
+                      }`}>
+                        {r.error ? '✕' : r.skipped ? '−' : '✓'}
+                      </span>
+                      <span className="flex-1 truncate text-gray-700">{r.chapterTitle}</span>
+                      <span className="text-xs text-gray-400 flex-shrink-0">
+                        {r.error ? r.error : r.skipped ? '跳過' : `+${r.generated} 個`}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+          <DialogFooter>
+            {!batchGenResult ? (
+              <>
+                <Button variant="outline" onClick={() => setShowBatchGenDialog(false)} disabled={batchGenerateMutation.isPending}>取消</Button>
+                <Button
+                  onClick={() => batchGenerateMutation.mutate({ bookId, count: batchGenCount, replaceExisting: batchGenReplaceExisting, skipExisting: batchGenSkipExisting })}
+                  disabled={batchGenerateMutation.isPending}
+                  className="bg-purple-600 hover:bg-purple-700"
+                >
+                  {batchGenerateMutation.isPending ? (
+                    <><Loader2 className="w-4 h-4 mr-1 animate-spin" />生成中，請勿關閉...</>
+                  ) : (
+                    <><Sparkles className="w-4 h-4 mr-1" />開始全書生成</>
+                  )}
+                </Button>
+              </>
+            ) : (
+              <Button onClick={() => setShowBatchGenDialog(false)} className="bg-purple-600 hover:bg-purple-700">完成</Button>
+            )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       {/* 編輯/新增 Dialog */}
       <Dialog open={showEditor} onOpenChange={setShowEditor}>
         <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">

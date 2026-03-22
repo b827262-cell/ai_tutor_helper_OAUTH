@@ -355,6 +355,157 @@ ${chapterText || '（無文字內容，請根據章節標題生成通用知識�
     }
     return { success: true };
   }),
+
+  /** 全書批次生成知識點（逐章節生成） */
+  batchGenerateByBook: protectedProcedure.input(z.object({
+    bookId: z.number(),
+    count: z.number().min(1).max(20).default(6), // 每章節生成數量
+    replaceExisting: z.boolean().default(false), // 是否取代現有知識點
+    skipExisting: z.boolean().default(true),     // 跳過已有知識點的章節
+  })).mutation(async ({ input, ctx }) => {
+    if (ctx.user.role !== 'admin') throw new TRPCError({ code: 'FORBIDDEN' });
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR' });
+
+    // 取得書本和所有章節
+    const [book] = await db2.select().from(smartBooks).where(eq(smartBooks.id, input.bookId));
+    if (!book) throw new TRPCError({ code: 'NOT_FOUND', message: '書本不存在' });
+    const chapters = await db2.select().from(smartBookChapters)
+      .where(eq(smartBookChapters.bookId, input.bookId))
+      .orderBy(asc(smartBookChapters.chapterNumber));
+    if (!chapters.length) throw new TRPCError({ code: 'NOT_FOUND', message: '此書本沒有章節' });
+
+    const results: Array<{ chapterId: number; chapterTitle: string; generated: number; skipped: boolean; error?: string }> = [];
+
+    for (const chapter of chapters) {
+      try {
+        // 檢查是否跳過
+        if (input.skipExisting && !input.replaceExisting) {
+          const existing = await db2.select().from(lessonPoints)
+            .where(eq(lessonPoints.chapterId, chapter.id));
+          if (existing.length > 0) {
+            results.push({ chapterId: chapter.id, chapterTitle: chapter.title, generated: 0, skipped: true });
+            continue;
+          }
+        }
+        // 取得章節文字
+        let chapterText = "";
+        if (book.extractedText && book.pageIndex) {
+          const pageIndex = book.pageIndex as Array<{ page: number; startChar: number; endChar: number }>;
+          const startEntry = pageIndex.find(p => p.page === chapter.startPage);
+          const endEntry = pageIndex.find(p => p.page === chapter.endPage);
+          if (startEntry && endEntry) {
+            chapterText = book.extractedText.slice(startEntry.startChar, endEntry.endChar).slice(0, 8000);
+          }
+        }
+        // 組合 AI 提示
+        const messages: any[] = [
+          {
+            role: "system",
+            content: `你是一位專業的課程設計師，擅長將教科書內容轉化為引導式學習知識點。
+你的任務是從提供的章節內容中，提取 ${input.count} 個核心知識點，每個知識點包含：
+1. 家教口吻的譛解（2～4句，口語化、有溫度，可用比喻）
+2. 引導式提問（「你覺得...」、「那你想想看...」語氣，不要考試口吻）
+3. 3個選項（其中1個正確）
+4. 正確答案索引（0-based）
+5. 是否需要圖片（如果概念需要圖表才能理解，設為true）
+重要規則：
+- 不要說頁碼
+- 問題語氣要像家教在引導，不要像考試出題
+- 選項要有一定干擾性，讓學生真的需要思考
+- 知識點要按照課本的邏輯順序排列
+請以 JSON 格式回覆，格式如下：
+{
+  "points": [
+    {
+      "explanation": "家教口吻譛解文字",
+      "question": "引導式提問",
+      "options": ["選項A", "選項B", "選項C"],
+      "correctIndex": 0,
+      "needsImage": false
+    }
+  ]
+}`
+          }
+        ];
+        messages.push({
+          role: "user",
+          content: `請根據以下章節內容，生成引導式學習知識點。
+章節標題：${chapter.title}
+章節內容：
+${chapterText || '（無文字內容，請根據章節標題生成通用知識點）'}`
+        });
+        const response = await invokeLLM({
+          messages,
+          response_format: {
+            type: "json_schema",
+            json_schema: {
+              name: "lesson_points",
+              strict: true,
+              schema: {
+                type: "object",
+                properties: {
+                  points: {
+                    type: "array",
+                    items: {
+                      type: "object",
+                      properties: {
+                        explanation: { type: "string" },
+                        question: { type: "string" },
+                        options: { type: "array", items: { type: "string" } },
+                        correctIndex: { type: "integer" },
+                        needsImage: { type: "boolean" }
+                      },
+                      required: ["explanation", "question", "options", "correctIndex", "needsImage"],
+                      additionalProperties: false
+                    }
+                  }
+                },
+                required: ["points"],
+                additionalProperties: false
+              }
+            }
+          }
+        });
+        const content = response.choices[0]?.message?.content;
+        if (!content) throw new Error('AI 生成失敗');
+        const parsed = JSON.parse(content) as { points: Array<{ explanation: string; question: string; options: string[]; correctIndex: number; needsImage: boolean }> };
+        // 如果取代現有，先刪除
+        if (input.replaceExisting) {
+          await db2.delete(lessonPoints).where(eq(lessonPoints.chapterId, chapter.id));
+        }
+        // 取得現有最大 sortOrder
+        const existingPts = await db2.select().from(lessonPoints)
+          .where(eq(lessonPoints.chapterId, chapter.id))
+          .orderBy(asc(lessonPoints.sortOrder));
+        const maxSort = existingPts.length > 0 ? Math.max(...existingPts.map(p => p.sortOrder)) + 1 : 0;
+        // 批次插入
+        const toInsert = parsed.points.map((p, i) => ({
+          bookId: input.bookId,
+          chapterId: chapter.id,
+          sortOrder: maxSort + i,
+          explanation: p.explanation,
+          question: p.question,
+          options: JSON.stringify([...p.options, "🤔 我還不太懂，再解釋一次"]),
+          correctIndex: p.correctIndex,
+          imageUrl: null,
+          imageHint: null,
+          needsImage: p.needsImage ? 1 : 0,
+          isPublished: 0,
+        }));
+        for (const item of toInsert) {
+          await db2.insert(lessonPoints).values(item);
+        }
+        results.push({ chapterId: chapter.id, chapterTitle: chapter.title, generated: toInsert.length, skipped: false });
+      } catch (err: any) {
+        results.push({ chapterId: chapter.id, chapterTitle: chapter.title, generated: 0, skipped: false, error: err.message || '未知錯誤' });
+      }
+    }
+    const totalGenerated = results.reduce((sum, r) => sum + r.generated, 0);
+    const totalSkipped = results.filter(r => r.skipped).length;
+    const totalErrors = results.filter(r => r.error).length;
+    return { results, totalGenerated, totalSkipped, totalErrors, totalChapters: chapters.length };
+  }),
 });
 
 // ===== 學生端 API =====
