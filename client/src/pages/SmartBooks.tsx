@@ -1825,6 +1825,48 @@ function ChapterLearning({
         } else {
           setCurrentLessonIndex(nextIndex);
           setLessonAnswerState({ answered: false, correct: false, selectedIndex: null });
+          // 把下一個知識點選項附加到剛完成的 AI 講解訊息泡泡
+          const attachNextPoint = () => {
+            const points = lessonPointsListRef.current;
+            const point = points[nextIndex];
+            if (!point) return;
+            let opts: string[] = [];
+            try { opts = JSON.parse(point.options || '[]'); } catch {}
+            setMessages(prev => {
+              const newMsgs = [...prev];
+              const lastAiIdx = newMsgs.findLastIndex(m => m.role === 'assistant' && !m.isStreaming);
+              if (lastAiIdx >= 0) {
+                newMsgs[lastAiIdx] = {
+                  ...newMsgs[lastAiIdx],
+                  pendingLessonPoint: {
+                    explanation: point.explanation || '',
+                    question: point.question || '',
+                    options: opts,
+                    correctIndex: Number(point.correctIndex ?? 0),
+                    hint: (point as any).hint || '',
+                    index: nextIndex,
+                    total: points.length,
+                    id: point.id,
+                  },
+                };
+              }
+              return newMsgs;
+            });
+          };
+          if (lessonPointsListRef.current.length > nextIndex) {
+            attachNextPoint();
+          } else {
+            let retryCount = 0;
+            const retryAttach = () => {
+              if (lessonPointsListRef.current.length > nextIndex) {
+                attachNextPoint();
+              } else if (retryCount < 10) {
+                retryCount++;
+                setTimeout(retryAttach, 300);
+              }
+            };
+            setTimeout(retryAttach, 300);
+          }
         }
       }
       // 如果是引導式開場白，標記開場白完成，並直接把第一個知識點選項附加到開場白訊息
@@ -3324,24 +3366,10 @@ function ChapterLearning({
                                               correct: true,
                                             });
                                           }
-                                          handleSend(opt, true); // 引導式學習選項不扣點
-                                          // 1.5 秒後自動推進到下一個知識點
-                                          setTimeout(() => {
-                                            const nextIndex = currentLessonIndex + 1;
-                                            if (nextIndex >= lessonPointsList.length) {
-                                              // 全部知識點完成！觸發複習測驗
-                                              setLessonAllCompleted(true);
-                                              setReviewQuizStatus('loading');
-                                              generateReviewQuizMutation.mutate({
-                                                bookId: book.id,
-                                                chapterId: chapter.id,
-                                                lessonSummary: lessonPointsList.map((p: any) => p.explanation || p.question || '').join('\n'),
-                                              });
-                                            } else {
-                                              setCurrentLessonIndex(nextIndex);
-                                              setLessonAnswerState({ answered: false, correct: false, selectedIndex: null });
-                                            }
-                                          }, 1500);
+                                          // 使用 handleSendBypassLock 繞過 isInputLocked 攔截
+                                          handleSendBypassLock(opt, true);
+                                          // AI 講解完成後由 pendingNextLessonRef 推進
+                                          pendingNextLessonRef.current = currentLessonIndex + 1;
                                         } else {
                                           handleSend(opt, false);
                                         }
