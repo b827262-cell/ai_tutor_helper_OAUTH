@@ -1365,6 +1365,24 @@ export default function AdminSmartBookUnitQA() {
           <div className="space-y-4 py-2">
             {!batchGenResult ? (
               <>
+                {batchGenerateMutation.isPending ? (
+                  /* 生成中等待畫面 */
+                  <div className="py-6 flex flex-col items-center gap-4">
+                    <div className="relative">
+                      <div className="w-16 h-16 rounded-full border-4 border-purple-100 border-t-purple-600 animate-spin" />
+                      <Sparkles className="absolute inset-0 m-auto w-6 h-6 text-purple-500" />
+                    </div>
+                    <div className="text-center">
+                      <p className="font-semibold text-gray-800">✨ AI 正在生成中，請耐心等候</p>
+                      <p className="text-sm text-gray-500 mt-1">共 {(chapters || []).length} 個章節，預估需要 {Math.ceil((chapters || []).length * 5)} 秒</p>
+                      <p className="text-xs text-amber-600 mt-2">請勿關閉此視窗，否則生成會中斷</p>
+                    </div>
+                    <div className="w-full bg-gray-100 rounded-full h-2 overflow-hidden">
+                      <div className="h-full bg-gradient-to-r from-purple-400 to-purple-600 rounded-full animate-pulse" style={{ width: '100%' }} />
+                    </div>
+                  </div>
+                ) : (
+                <>
                 <p className="text-sm text-gray-600">
                   AI 將自動為此書本的 <span className="font-semibold text-purple-700">{(chapters || []).length} 個章節</span>逐一生成引導式知識點。
                 </p>
@@ -1416,6 +1434,8 @@ export default function AdminSmartBookUnitQA() {
                 <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 text-xs text-amber-700">
                   ⚠️ 批次生成會逐章節呼叫 AI，章節越多時間越長。{(chapters || []).length} 個章節約需 {Math.ceil((chapters || []).length * 5)} 秒。
                 </div>
+                </>
+                )}
               </>
             ) : (
               /* 生成結果 */
@@ -1454,7 +1474,7 @@ export default function AdminSmartBookUnitQA() {
           </div>
           <DialogFooter>
             {!batchGenResult ? (
-              <>
+              <>                
                 <Button variant="outline" onClick={() => setShowBatchGenDialog(false)} disabled={batchGenerateMutation.isPending}>取消</Button>
                 <Button
                   onClick={() => batchGenerateMutation.mutate({ bookId, count: batchGenCount, replaceExisting: batchGenReplaceExisting, skipExisting: batchGenSkipExisting })}
@@ -1462,7 +1482,7 @@ export default function AdminSmartBookUnitQA() {
                   className="bg-purple-600 hover:bg-purple-700"
                 >
                   {batchGenerateMutation.isPending ? (
-                    <><Loader2 className="w-4 h-4 mr-1 animate-spin" />生成中，請勿關閉...</>
+                    <><Loader2 className="w-4 h-4 mr-1 animate-spin" />AI 生成中...</>
                   ) : (
                     <><Sparkles className="w-4 h-4 mr-1" />開始全書生成</>
                   )}

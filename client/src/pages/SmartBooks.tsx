@@ -1836,6 +1836,14 @@ function ChapterLearning({
       if (hasLessonPoints && !isCurrentChapterReviewed) {
         pendingInitialGuidedRef.current = true;
       }
+      // 計算知識點進度（如果已有進度，傳入 resumeFromIndex 讓 AI 說「歡迎回來」）
+      const resumeIdx = (() => {
+        if (!hasLessonPoints || isCurrentChapterReviewed) return 0;
+        if (!lessonProgressData?.completedIds?.length || !lessonPointsList.length) return 0;
+        const completedIds = new Set(lessonProgressData.completedIds);
+        const firstIncomplete = lessonPointsList.findIndex((p: any) => !completedIds.has(p.id));
+        return firstIncomplete > 0 ? firstIncomplete : 0;
+      })();
       sendMessage.mutate({
         bookId: book.id,
         chapterId: chapter.id,
@@ -1844,6 +1852,7 @@ function ChapterLearning({
         isReviewMode: isCurrentChapterReviewed,
         // 如果有知識點，傳入 isGuidedMode 讓 AI 開場白結尾加上引導語
         isGuidedMode: hasLessonPoints && !isCurrentChapterReviewed,
+        resumeFromIndex: resumeIdx,
       });
     }
   }, [historyData, historyLoading, allChapters]);
@@ -3090,8 +3099,10 @@ function ChapterLearning({
                         correctIdx = parseInt(answerMatch[1].trim(), 10);
                       }
                       // 追蹤此訊息是否已回答（用 idx 作 key）
-                      const isAnswered = (msg as any).chatAnswered;
-                      const selectedIdx = (msg as any).chatSelectedIdx ?? -1;
+                              const isAnswered = (msg as any).chatAnswered;
+                                      const selectedIdx = (msg as any).chatSelectedIdx ?? -1;
+                                      const wrongIdx = (msg as any).chatWrongIdx ?? -1;
+                                      const hintText = (msg as any).chatHint || '';
                       return (
                         <div>
                           <div className="prose prose-sm max-w-none leading-relaxed [&_p]:mb-3 [&_ul]:mb-3 [&_ol]:mb-3 [&_li]:mb-1 [&_h1]:text-base [&_h2]:text-sm [&_h3]:text-sm [&_strong]:font-semibold" style={{ fontSize: `${fontSize}px` }}>
@@ -3102,12 +3113,16 @@ function ChapterLearning({
                               {parsedOptions.map((opt, oIdx) => {
                                 const isCorrect = oIdx === correctIdx;
                                 const isSelected = oIdx === selectedIdx;
+                                const isWrong = oIdx === wrongIdx;
                                 let btnCls = 'text-left text-sm rounded-xl px-4 py-2.5 border font-medium transition-all ';
                                 if (isAnswered) {
                                   if (isSelected && isCorrect) btnCls += 'bg-green-100 border-green-400 text-green-800';
                                   else if (isSelected && !isCorrect) btnCls += 'bg-red-100 border-red-400 text-red-800';
                                   else if (isCorrect) btnCls += 'bg-green-50 border-green-300 text-green-700';
                                   else btnCls += 'bg-gray-50 border-gray-200 text-gray-400 opacity-60';
+                                } else if (isWrong) {
+                                  // 答錯但未鎖定：紅色標記但保留可點
+                                  btnCls += 'bg-red-50 border-red-300 text-red-700 cursor-pointer hover:bg-red-100';
                                 } else {
                                   btnCls += 'bg-white border-blue-200 text-blue-800 hover:bg-blue-50 hover:border-blue-400 cursor-pointer';
                                 }
@@ -3127,44 +3142,70 @@ function ChapterLearning({
                                         handleSend(opt, isInGuidedMode);
                                         return;
                                       }
-                                      // 標記此訊息已回答
-                                      setMessages(prev => prev.map((m, i) => i === idx ? { ...m, chatAnswered: true, chatSelectedIdx: oIdx } : m));
-                                      // 送出選項文字作為學生回答
+                                      // 判斷對錯
                                       const isCorrectAnswer = correctIdx >= 0 && oIdx === correctIdx;
-                                      if (isCorrectAnswer && isInGuidedMode) {
-                                        // 引導式學習模式且答對：記錄答題並自動推進下一個知識點
-                                        const currentPoint = lessonPointsList[currentLessonIndex];
-                                        if (currentPoint) {
-                                          recordLessonAnswerMutation.mutate({
-                                            bookId: book.id,
-                                            chapterId: chapter.id,
-                                            lessonPointId: currentPoint.id,
-                                            correct: true,
-                                          });
-                                        }
-                                        handleSend(opt, true); // 引導式學習選項不扣點
-                                        // 1.5 秒後自動推進到下一個知識點
-                                        setTimeout(() => {
-                                          const nextIndex = currentLessonIndex + 1;
-                                          if (nextIndex >= lessonPointsList.length) {
-                                            setLessonAllCompleted(true);
-                                            setIsReviewMode(true);
-                                          } else {
-                                            setCurrentLessonIndex(nextIndex);
-                                            setLessonAnswerState({ answered: false, correct: false, selectedIndex: null });
+                                      if (isCorrectAnswer) {
+                                        // 答對：永久鎖定選項
+                                        setMessages(prev => prev.map((m, i) => i === idx ? { ...m, chatAnswered: true, chatSelectedIdx: oIdx } : m));
+                                        if (isInGuidedMode) {
+                                          // 引導式學習模式且答對：記錄答題並自動推進下一個知識點
+                                          const currentPoint = lessonPointsList[currentLessonIndex];
+                                          if (currentPoint) {
+                                            recordLessonAnswerMutation.mutate({
+                                              bookId: book.id,
+                                              chapterId: chapter.id,
+                                              lessonPointId: currentPoint.id,
+                                              correct: true,
+                                            });
                                           }
-                                        }, 1500);
+                                          handleSend(opt, true); // 引導式學習選項不扣點
+                                          // 1.5 秒後自動推進到下一個知識點
+                                          setTimeout(() => {
+                                            const nextIndex = currentLessonIndex + 1;
+                                            if (nextIndex >= lessonPointsList.length) {
+                                              setLessonAllCompleted(true);
+                                              setIsReviewMode(true);
+                                            } else {
+                                              setCurrentLessonIndex(nextIndex);
+                                              setLessonAnswerState({ answered: false, correct: false, selectedIndex: null });
+                                            }
+                                          }, 1500);
+                                        } else {
+                                          handleSend(opt, false);
+                                        }
                                       } else {
-                                        handleSend(opt, isInGuidedMode); // 引導式學習選項不扣點
+                                        // 答錯：只標記選項（不永久鎖定），顯示 hint、保留選項按鈕讓學生再試
+                                        setMessages(prev => prev.map((m, i) => i === idx
+                                          ? { ...m, chatWrongIdx: oIdx, chatHint: (currentLessonIndex >= 0 && lessonPointsList[currentLessonIndex]?.hint) || '' }
+                                          : m
+                                        ));
+                                        if (isInGuidedMode) {
+                                          const currentPoint = lessonPointsList[currentLessonIndex];
+                                          if (currentPoint) {
+                                            recordLessonAnswerMutation.mutate({
+                                              bookId: book.id,
+                                              chapterId: chapter.id,
+                                              lessonPointId: currentPoint.id,
+                                              correct: false,
+                                            });
+                                          }
+                                        }
                                       }
                                     }}
                                   >
                                     {isAnswered && isCorrect && <span className="mr-1">✅</span>}
                                     {isAnswered && isSelected && !isCorrect && <span className="mr-1">❌</span>}
+                                    {!isAnswered && isWrong && <span className="mr-1">❌</span>}
                                     {opt}
                                   </button>
                                 );
                               })}
+                            </div>
+                          )}
+                          {/* 答錯後顯示 hint 提示 */}
+                          {!isAnswered && wrongIdx >= 0 && hintText && (
+                            <div className="mt-2 px-3 py-2 bg-yellow-50 border border-yellow-200 rounded-lg text-sm text-yellow-800">
+                              💡 <strong>提示：</strong>{hintText}
                             </div>
                           )}
                         </div>

@@ -2318,6 +2318,7 @@ export const smartBookStudentRouter = router({
     isInitial: z.boolean().default(false), // 是否為章節初始化（AI 主動開場）
     isReviewMode: z.boolean().default(false), // 是否為複習問答模式
     isGuidedMode: z.boolean().default(false), // 是否為引導式學習模式
+    resumeFromIndex: z.number().optional(), // 從第幾個知識點繼續（有進度時傳入）
     imageUrl: z.string().optional(), // 學生上傳的圖表截圖
     lessonPoint: z.object({ // 知識點資料（引導式學習模式下傳入）
       explanation: z.string(),
@@ -2443,20 +2444,27 @@ ${codeBlock}
 `;
     } else if (input.isInitial) {
       const hasLessonPointsForInitial = input.isGuidedMode;
+      const resumeIdx = input.resumeFromIndex ?? 0;
+      const isResuming = hasLessonPointsForInitial && resumeIdx > 0;
       modePrompt = `
 【開場指示】
-這是學生第一次進入本章節。請按以下步驟開場：
+${isResuming ? `學生之前已學到第 ${resumeIdx} 個知識點，這次是回來繼續學習。請按以下步驟開場：
+1. 用温暨的語氣歡迎學生回來，並提到上次學到第 ${resumeIdx} 個知識點
+2. 用 1-2 句話簡短回顧上次的內容
+3. 說「好，我們繼續學習下一個重點！」之類的語氣，引導學生回答下方的小測驗
+必須在結尾加上「請回答下方的問題↓」或類似的引導語。
+即可結束，不要再講其他內容。` : `這是學生第一次進入本章節。請按以下步驟開場：
 1. 用一句話打招呼，說明今天要學什麼章節
 2. 用 3-4 句話介紹本章節的核心主題和重要性（口語化，不要照抄書本）
 3. 告訴學生本章節共有幾個重點，你會一個一個帶他學
 ${hasLessonPointsForInitial ? `4. 講完第一個重點後，用自然、有溫度的語氣引導學生回答下方的小測驗。可以自由發揮，例如：「好，來個小測驗！」、「這樣清楚嗎？接下來我們來個小測驗看你是否理解以上內容」、「話不多說，先測驗一下吧！」等。
 必須在結尾加上「請回答下方的問題↓」或類似的引導語。
 即可結束，不要再講其他內容。` : `4. 開始講第一個重點（不要等學生回應，直接開始講第一段）
-5. 講完第一個重點後，問學生「這樣清楚嗎？還是有哪裡需要我再說明？」`}
+5. 講完第一個重點後，問學生「這樣清楚嗎？還是有哪裡需要我再說明？」`}`}
 ${!book.hasPageNumbers ? `
 【無頁碼書本特別注意】
-這本書沒有印刷頁碼。引導學生翯書時，一定要用「請翯到『章節名稱』這一節」的方式，不要說「第 X 頁」。
-例：「請翯到『${chapter?.title || '章節名稱'}』這一節，找找看...」
+這本書沒有印刷頁碼。引導學生翘書時，一定要用「請翘到『章節名稱』這一節」的方式，不要說「第 X 頁」。
+例：「請翘到『${chapter?.title || '章節名稱'}』這一節，找找看...」
 ` : ''}
 注意：開場要自然、有溫度，像真人家教一樣，不要太正式。
 `;
