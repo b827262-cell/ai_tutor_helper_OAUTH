@@ -46,6 +46,7 @@ export const lessonPointsAdminRouter = router({
   generateByAI: protectedProcedure.input(z.object({
     bookId: z.number(),
     chapterId: z.number(),
+    count: z.number().min(1).max(20).default(6), // 生成知識點數量
     imageUrl: z.string().optional(),   // 管理員上傳的圖片（選填）
     imageHint: z.string().optional(),  // 圖片說明（選填）
     replaceExisting: z.boolean().default(false), // 是否取代現有知識點
@@ -76,7 +77,7 @@ export const lessonPointsAdminRouter = router({
       {
         role: "system",
         content: `你是一位專業的課程設計師，擅長將教科書內容轉化為引導式學習知識點。
-你的任務是從提供的章節內容中，提取 4～8 個核心知識點，每個知識點包含：
+你的任務是從提供的章節內容中，提取 ${input.count} 個核心知識點，每個知識點包含：
 1. 家教口吻的講解（2～4句，口語化、有溫度，可用比喻）
 2. 引導式提問（「你覺得...」、「那你想想看...」語氣，不要考試口吻）
 3. 3個選項（其中1個正確）

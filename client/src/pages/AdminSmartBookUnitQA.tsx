@@ -160,6 +160,7 @@ export default function AdminSmartBookUnitQA() {
   const [isUploadingLessonImage, setIsUploadingLessonImage] = useState(false);
   const [showLessonGenDialog, setShowLessonGenDialog] = useState(false);
   const [lessonGenReplaceExisting, setLessonGenReplaceExisting] = useState(false);
+  const [lessonGenCount, setLessonGenCount] = useState(6); // 生成知識點數量，預設 6 個
 
   // 取得引導式知識點列表
   const { data: lessonPointsData, refetch: refetchLessonPoints } = trpc.lessonPointsAdmin.list.useQuery(
@@ -870,6 +871,41 @@ export default function AdminSmartBookUnitQA() {
             <div className="bg-indigo-50 border border-indigo-200 rounded-lg p-3 text-xs text-indigo-700">
               💡 生成後可逐段微調文字，或上傳圖片補充圖表說明
             </div>
+            {/* 數量控制 */}
+            <div>
+              <label className="text-sm font-medium text-gray-700 mb-2 block">
+                生成數量
+                <span className="ml-2 text-indigo-600 font-bold text-base">{lessonGenCount} 個</span>
+                <span className="text-gray-400 font-normal ml-1">（1 – 20）</span>
+              </label>
+              <div className="flex items-center gap-3">
+                <input
+                  type="range"
+                  min={1}
+                  max={20}
+                  step={1}
+                  value={lessonGenCount}
+                  onChange={e => setLessonGenCount(parseInt(e.target.value))}
+                  className="flex-1 accent-indigo-600"
+                />
+                <div className="flex gap-1">
+                  {[3, 5, 8, 10].map(n => (
+                    <button
+                      key={n}
+                      onClick={() => setLessonGenCount(n)}
+                      className={`px-2 py-1 rounded text-xs font-medium border transition-colors ${
+                        lessonGenCount === n
+                          ? 'bg-indigo-600 text-white border-indigo-600'
+                          : 'bg-white text-gray-600 border-gray-300 hover:border-indigo-400'
+                      }`}
+                    >
+                      {n}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <p className="text-xs text-gray-400 mt-1">建議：3–5 個（精簡）、8–10 個（完整章節）、20 個（詳細備課）</p>
+            </div>
             <div className="flex items-center gap-2">
               <input
                 type="checkbox"
@@ -889,6 +925,7 @@ export default function AdminSmartBookUnitQA() {
               onClick={() => generateLessonsMutation.mutate({
                 bookId,
                 chapterId: lessonSelectedChapterId ?? (chapters?.[0]?.id ?? 0),
+                count: lessonGenCount,
                 replaceExisting: lessonGenReplaceExisting
               })}
               disabled={generateLessonsMutation.isPending}
