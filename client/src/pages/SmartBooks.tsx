@@ -3352,8 +3352,6 @@ function ChapterLearning({
                                       // 判斷對錯
                                       const isCorrectAnswer = correctIdx >= 0 && oIdx === correctIdx;
                                       if (isCorrectAnswer) {
-                                        // 答對：永久鎖定選項
-                                        setMessages(prev => prev.map((m, i) => i === idx ? { ...m, chatAnswered: true, chatSelectedIdx: oIdx } : m));
                                         if (isInGuidedMode) {
                                           // 引導式學習模式且答對：記錄答題並自動推進下一個知識點
                                           const currentPoint = lessonPointsList[currentLessonIndex];
@@ -3365,8 +3363,29 @@ function ChapterLearning({
                                               correct: true,
                                             });
                                           }
-                                          // 使用 handleSendBypassLock 繞過 isInputLocked 攔截
-                                          handleSendBypassLock(opt, true);
+                                          // 一次性鎖定選項 + 加入 streaming 訊息（避免競態條件）
+                                          setMessages(prev => [
+                                            ...prev.filter(m => !m.isStreaming).map((m, i) => i === idx ? { ...m, chatAnswered: true, chatSelectedIdx: oIdx } : m),
+                                            { role: 'assistant' as const, content: '', isStreaming: true },
+                                          ]);
+                                          setLoading(true);
+                                          sendMessage.mutate({
+                                            bookId: book.id,
+                                            chapterId: chapter.id,
+                                            message: opt,
+                                            isInitial: false,
+                                            isReviewMode: false,
+                                            isGuidedMode: true,
+                                            lessonPoint: currentPoint ? {
+                                              explanation: currentPoint.explanation || '',
+                                              question: currentPoint.question || '',
+                                              options: currentPoint.options || '[]',
+                                              correctIndex: Number(currentPoint.correctIndex ?? 0),
+                                              hint: (currentPoint as any).hint || '',
+                                              index: currentLessonIndex,
+                                              total: lessonPointsList.length,
+                                            } : undefined,
+                                          });
                                           // AI 講解完成後由 pendingNextLessonRef 推進
                                           pendingNextLessonRef.current = currentLessonIndex + 1;
                                         } else {
