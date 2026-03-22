@@ -83,7 +83,14 @@ export const lessonPointsAdminRouter = router({
       const startEntry = pageIndex.find(p => p.page === chapter.startPage);
       const endEntry = pageIndex.find(p => p.page === chapter.endPage);
       if (startEntry && endEntry) {
-        chapterText = book.extractedText.slice(startEntry.startChar, endEntry.endChar).slice(0, 8000);
+        chapterText = book.extractedText.slice(startEntry.startChar, endEntry.endChar).slice(0, 8000)
+          // 移除頁碼標記，避免 AI 在對話中引用頁碼
+          .replace(/（第\d+頁）/g, '')
+          .replace(/（第\d+頁）/g, '')
+          .replace(/第\d+頁/g, '')
+          .replace(/\(第\d+頁\)/g, '')
+          .replace(/p\.\s*\d+/gi, '')
+          .replace(/\[第\d+頁\]/g, '');
       }
     }
 
@@ -100,7 +107,7 @@ export const lessonPointsAdminRouter = router({
 5. 是否需要圖片（如果概念需要圖表才能理解，設為true）
 
 重要規則：
-- 不要說頁碼
+- 絕對不要在講解或提問中提及任何頁碼、書本頁數、「第X頁」、「(第X頁)」等頁碼資訊
 - 問題語氣要像家教在引導，不要像考試出題
 - 選項要有一定干擾性，讓學生真的需要思考
 - 知識點要按照課本的邏輯順序排列
@@ -454,7 +461,14 @@ ${chapterText || '（無文字內容，請根據章節標題生成通用知識�
           const startEntry = pageIndex.find(p => p.page === chapter.startPage);
           const endEntry = pageIndex.find(p => p.page === chapter.endPage);
           if (startEntry && endEntry) {
-            chapterText = book.extractedText.slice(startEntry.startChar, endEntry.endChar).slice(0, 8000);
+            chapterText = book.extractedText.slice(startEntry.startChar, endEntry.endChar).slice(0, 8000)
+              // 移除頁碼標記，避免 AI 在對話中引用頁碼
+              .replace(/（第\d+頁）/g, '')
+              .replace(/（第\d+頁）/g, '')
+              .replace(/第\d+頁/g, '')
+              .replace(/\(第\d+頁\)/g, '')
+              .replace(/p\.\s*\d+/gi, '')
+              .replace(/\[第\d+頁\]/g, '');
           }
         }
         // 組合 AI 提示
@@ -470,7 +484,7 @@ content: `你是一位專業的課程設計師，擅長將教科書內容轉化�
 5. 提示（hint）：當學生答錯時給的暗示，不能直接說出答案，而是引導學生往正確方向思考（例：「想想看，折舊是資產會減少還是增加？」）
 6. 是否需要圖片（如果概念需要圖表才能理解，設為true）
 重要規則：
-- 不要說頁碼
+- 絕對不要在講解或提問中提及任何頁碼、書本頁數、「第X頁」、「(第X頁)」等頁碼資訊
 - 問題語氣要像家教在引導，不要像考試出題
 - 選項要有一定干擾性，讓學生真的需要思考
 - hint 要像家教在旁邊輕聲提醒，不能直接說出答案
