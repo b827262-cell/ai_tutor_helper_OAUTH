@@ -1,4 +1,7 @@
-import React, { useState } from "react";
+import React, { useState, useRef, useEffect } from "react";
+import * as pdfjsLib from "pdfjs-dist";
+import pdfjsWorker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+pdfjsLib.GlobalWorkerOptions.workerSrc = pdfjsWorker;
 import { trpc } from "@/lib/trpc";
 import { AdminNavbar } from "@/components/AdminNavbar";
 import { Button } from "@/components/ui/button";
@@ -37,6 +40,102 @@ interface UnitQA {
   sortOrder: number;
   isActive: number;
   chapterId: number | null;
+}
+
+// ===== PDF Canvas 預覽元件（使用 PDF.js，避免 iframe 安全限制）=====
+function PdfViewerCanvas({
+  pdfUrl,
+  currentPage,
+  onPageChange,
+}: {
+  pdfUrl: string;
+  currentPage: number;
+  onPageChange: (page: number) => void;
+}) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [pdfDoc, setPdfDoc] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+  const [totalPages, setTotalPages] = useState(0);
+  const [scale, setScale] = useState(1.2);
+  const renderTaskRef = useRef<any>(null);
+
+  useEffect(() => {
+    if (!pdfUrl) return;
+    let cancelled = false;
+    setLoading(true);
+    pdfjsLib.getDocument(pdfUrl).promise.then((doc: any) => {
+      if (!cancelled) {
+        setPdfDoc(doc);
+        setTotalPages(doc.numPages);
+        setLoading(false);
+      }
+    }).catch(() => {
+      if (!cancelled) setLoading(false);
+    });
+    return () => { cancelled = true; };
+  }, [pdfUrl]);
+
+  useEffect(() => {
+    if (!pdfDoc || !canvasRef.current) return;
+    let cancelled = false;
+    const renderPage = async () => {
+      if (renderTaskRef.current) {
+        renderTaskRef.current.cancel();
+        renderTaskRef.current = null;
+      }
+      const pageNum = Math.max(1, Math.min(totalPages || 1, currentPage));
+      const page = await pdfDoc.getPage(pageNum);
+      if (cancelled) return;
+      const viewport = page.getViewport({ scale });
+      const canvas = canvasRef.current!;
+      const context = canvas.getContext("2d")!;
+      canvas.height = viewport.height;
+      canvas.width = viewport.width;
+      const renderTask = page.render({ canvasContext: context, viewport });
+      renderTaskRef.current = renderTask;
+      try { await renderTask.promise; } catch (e: any) {
+        if (e?.name !== "RenderingCancelledException") console.error(e);
+      }
+    };
+    renderPage();
+    return () => { cancelled = true; };
+  }, [pdfDoc, currentPage, scale, totalPages]);
+
+  const goTo = (p: number) => onPageChange(Math.max(1, Math.min(totalPages || 1, p)));
+
+  return (
+    <div className="flex flex-col h-full bg-gray-50">
+      {/* 頁碼控制列 */}
+      <div className="flex items-center gap-1 px-2 py-1 bg-white border-b text-xs">
+        <button className="px-1.5 py-0.5 hover:bg-gray-100 rounded" onClick={() => goTo(currentPage - 1)} disabled={currentPage <= 1}>←</button>
+        <input
+          type="number" min={1} max={totalPages || 1}
+          value={currentPage}
+          onChange={e => goTo(parseInt(e.target.value) || 1)}
+          className="w-12 text-center border border-gray-200 rounded px-1 py-0.5"
+        />
+        <span className="text-gray-400">/ {totalPages}</span>
+        <button className="px-1.5 py-0.5 hover:bg-gray-100 rounded" onClick={() => goTo(currentPage + 1)} disabled={currentPage >= (totalPages || 1)}>→</button>
+        <div className="ml-auto flex items-center gap-1">
+          <button className="w-6 h-6 flex items-center justify-center hover:bg-gray-100 rounded font-bold" onClick={() => setScale(s => Math.max(0.5, parseFloat((s - 0.2).toFixed(1))))}>-</button>
+          <span className="text-gray-400 min-w-[36px] text-center">{Math.round(scale * 100)}%</span>
+          <button className="w-6 h-6 flex items-center justify-center hover:bg-gray-100 rounded font-bold" onClick={() => setScale(s => Math.min(3, parseFloat((s + 0.2).toFixed(1))))}>+</button>
+        </div>
+      </div>
+      {/* PDF 畫布 */}
+      <div className="flex-1 overflow-auto">
+        <div className="flex justify-center p-2 min-h-full">
+          {loading ? (
+            <div className="flex items-center gap-2 text-gray-400 mt-16 text-sm">
+              <span className="animate-spin">⟳</span> 載入 PDF 中...
+            </div>
+          ) : (
+            <canvas ref={canvasRef} className="shadow" style={{ display: 'block' }} />
+          )}
+        </div>
+      </div>
+    </div>
+  );
 }
 
 const QA_TYPE_LABELS: Record<QAType, { label: string; icon: any; color: string }> = {
@@ -601,22 +700,7 @@ export default function AdminSmartBookUnitQA() {
                 <div className="flex items-center justify-between px-3 py-2 border-b border-gray-100 bg-gray-50">
                   <span className="text-sm font-medium text-gray-700">📄 PDF 對照</span>
                   <div className="flex items-center gap-2">
-                    <span className="text-xs text-gray-500">第 {currentPdfPage} 頁</span>
-                    <button
-                      className="text-xs text-gray-400 hover:text-gray-600 px-1"
-                      onClick={() => setCurrentPdfPage(p => Math.max(1, p - 1))}
-                    >←</button>
-                    <input
-                      type="number"
-                      min={1}
-                      value={currentPdfPage}
-                      onChange={e => setCurrentPdfPage(Math.max(1, parseInt(e.target.value) || 1))}
-                      className="w-12 text-center text-xs border border-gray-200 rounded px-1 py-0.5"
-                    />
-                    <button
-                      className="text-xs text-gray-400 hover:text-gray-600 px-1"
-                      onClick={() => setCurrentPdfPage(p => p + 1)}
-                    >→</button>
+                    <span className="text-xs text-indigo-500 bg-indigo-50 px-2 py-0.5 rounded-full">📸 截圖後按 Ctrl+V 貼上</span>
                     <button
                       className="text-xs text-gray-400 hover:text-red-400 ml-1"
                       onClick={() => setShowPdfPanel(false)}
@@ -624,12 +708,11 @@ export default function AdminSmartBookUnitQA() {
                     >✕</button>
                   </div>
                 </div>
-                <div className="flex-1 overflow-hidden">
-                  <iframe
-                    src={`${pdfUrl}#page=${currentPdfPage}`}
-                    className="w-full h-full"
-                    style={{ minHeight: 'calc(100vh - 220px)' }}
-                    title="PDF 預覽"
+                <div className="flex-1 overflow-hidden" style={{ minHeight: 'calc(100vh - 220px)' }}>
+                  <PdfViewerCanvas
+                    pdfUrl={pdfUrl}
+                    currentPage={currentPdfPage}
+                    onPageChange={setCurrentPdfPage}
                   />
                 </div>
               </div>
@@ -858,23 +941,12 @@ export default function AdminSmartBookUnitQA() {
                 <div className="flex items-center gap-2 px-3 py-2 border-b border-gray-200 bg-white flex-shrink-0">
                   <span className="text-xs font-medium text-gray-600">📄 PDF 對照</span>
                   <span className="text-xs text-indigo-500 bg-indigo-50 px-2 py-0.5 rounded-full">📸 截圖後按 Ctrl+V 貼上</span>
-                  <div className="flex items-center gap-1 ml-auto">
-                    <button className="text-xs text-gray-400 hover:text-gray-600 px-1" onClick={() => setCurrentPdfPage(p => Math.max(1, p - 1))}>←</button>
-                    <input
-                      type="number" min={1}
-                      value={currentPdfPage}
-                      onChange={e => setCurrentPdfPage(Math.max(1, parseInt(e.target.value) || 1))}
-                      className="w-14 text-center text-xs border border-gray-200 rounded px-1 py-0.5"
-                    />
-                    <button className="text-xs text-gray-400 hover:text-gray-600 px-1" onClick={() => setCurrentPdfPage(p => p + 1)}>→</button>
-                  </div>
                 </div>
                 <div className="flex-1 overflow-hidden">
-                  <iframe
-                    src={`${pdfUrl}#page=${currentPdfPage}`}
-                    className="w-full h-full"
-                    style={{ minHeight: '100%' }}
-                    title="PDF 預覽"
+                  <PdfViewerCanvas
+                    pdfUrl={pdfUrl}
+                    currentPage={currentPdfPage}
+                    onPageChange={setCurrentPdfPage}
                   />
                 </div>
               </div>
