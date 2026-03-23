@@ -3642,7 +3642,21 @@ function ChapterLearning({
                 {/* 快捷回應按鈕：在最後一則 AI 訊息下方顯示 */}
                 {/* 引導式學習模式且訊息有 options 區塊（不管是否已答對）：隱藏快捷按鈕，防止跳過知識點 */}
                 {/* 已完成引導式學習（lessonAllCompleted 或 isReviewMode）：隱藏引導式學習的快捷按鈕 */}
-                {msg.role === "assistant" && !msg.isStreaming && idx === messages.length - 1 && !loading && !lessonAllCompleted && !isReviewMode && !(hasLessonPoints && !lessonAllCompleted && !isReviewMode && msg.content.match(/```options\n[\s\S]*?\n```/)) && (
+                {/* 引導式學習緊急救援：AI 沒有輸出 options 代碼塊時，顯示「繼續出題」按鈕讓學生推進 */}
+                {msg.role === "assistant" && !msg.isStreaming && idx === messages.length - 1 && !loading && hasLessonPoints && !lessonAllCompleted && !isReviewMode && !msg.content.match(/```options\n[\s\S]*?\n```/) && (
+                  <div className="flex flex-wrap gap-2 pl-1 mt-2">
+                    <button
+                      onClick={() => {
+                        // AI 格式錯誤時的救援：重新要求 AI 出這個知識點的題目
+                        handleSendBypassLock('請繼續出題', true, currentLessonIndex);
+                      }}
+                      className="text-xs rounded-full px-3 py-1.5 border font-medium transition-all bg-orange-50 border-orange-300 text-orange-700 hover:bg-orange-100"
+                    >
+                      ⚠️ 繼續出題
+                    </button>
+                  </div>
+                )}
+                {msg.role === "assistant" && !msg.isStreaming && idx === messages.length - 1 && !loading && !lessonAllCompleted && !isReviewMode && !hasLessonPoints && (
                   <div className="flex flex-wrap gap-2 pl-1 mt-1">
                     {[
                       { label: '\u2705 \u6e05\u695a\u4e86\uff0c\u7e7c\u7e8c', value: '\u2705 \u6e05\u695a\u4e86\uff0c\u7e7c\u7e8c', type: 'found', isContinue: true },
