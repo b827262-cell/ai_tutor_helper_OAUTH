@@ -43,6 +43,8 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Streamdown } from "streamdown";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import { useLocation } from "wouter";
 import { ImageEditModal } from "@/components/ImageEditModal";
 import { ImageIcon, Camera, BookmarkPlus, Download } from "lucide-react";
@@ -968,7 +970,17 @@ function SavedNotebook({ bookId }: { bookId: number }) {
                             {hasHighlights ? (
                               <HighlightedContent html={highlightedHtml} />
                             ) : (
-                              <Streamdown>{plainContent}</Streamdown>
+                              <ReactMarkdown
+                                remarkPlugins={[remarkGfm]}
+                                components={{
+                                  p: ({children}) => <p className="mb-2 last:mb-0">{children}</p>,
+                                  strong: ({children}) => <strong className="font-semibold">{children}</strong>,
+                                  ul: ({children}) => <ul className="list-disc pl-4 mb-2">{children}</ul>,
+                                  ol: ({children}) => <ol className="list-decimal pl-4 mb-2">{children}</ol>,
+                                  li: ({children}) => <li className="mb-0.5">{children}</li>,
+                                  code: ({children}) => <code className="bg-gray-100 px-1 rounded text-xs">{children}</code>,
+                                }}
+                              >{plainContent}</ReactMarkdown>
                             )}
                           </div>
                           {/* 螢光筆選色工具列 */}
