@@ -1873,7 +1873,9 @@ function ChapterLearning({
         setIsInitialDone(true);
       }
       // 待顯示完成訊息：AI streaming 結束後才插入，避免在 AI 解析前就出現
-      if (pendingAllCompletedRef.current) {
+      // 額外確認：AI 回應不包含 options（防止 AI 還在出題時就觸發完成）
+      const aiStillAsking = data.content.includes('```options');
+      if (pendingAllCompletedRef.current && !aiStillAsking) {
         pendingAllCompletedRef.current = false;
         setTimeout(() => {
           setLessonAllCompleted(true);
