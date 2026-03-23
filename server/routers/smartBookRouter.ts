@@ -1915,6 +1915,39 @@ export const smartBookStudentRouter = router({
         )
       );
 
+    // 取得每個章節的知識點完成數量（對話次數進度不準確，改用知識點完成比例）
+    const chapterIds = chapters.map(ch => ch.id);
+    let lessonProgressMap: Record<number, { completed: number; total: number }> = {};
+    if (chapterIds.length > 0) {
+      // 取得每個章節的已發布知識點總數
+      const totalCounts = await db2
+        .select({ chapterId: lessonPoints.chapterId, cnt: count() })
+        .from(lessonPoints)
+        .where(and(
+          inArray(lessonPoints.chapterId, chapterIds),
+          eq(lessonPoints.isPublished, 1),
+        ))
+        .groupBy(lessonPoints.chapterId);
+      // 取得每個章節的已完成知識點數量
+      const completedCounts = await db2
+        .select({ chapterId: lessonProgress.chapterId, cnt: count() })
+        .from(lessonProgress)
+        .where(and(
+          eq(lessonProgress.userId, ctx.user.id),
+          inArray(lessonProgress.chapterId, chapterIds),
+          eq(lessonProgress.completed, 1),
+        ))
+        .groupBy(lessonProgress.chapterId);
+      for (const row of totalCounts) {
+        lessonProgressMap[row.chapterId] = { total: Number(row.cnt), completed: 0 };
+      }
+      for (const row of completedCounts) {
+        if (lessonProgressMap[row.chapterId]) {
+          lessonProgressMap[row.chapterId].completed = Number(row.cnt);
+        }
+      }
+    }
+
     return {
       book: {
         id: book.id,
@@ -1923,11 +1956,20 @@ export const smartBookStudentRouter = router({
         totalPages: book.totalPages,
         pdfUrl: book.pdfUrl,
       },
-      chapters: chapters.map(ch => ({
-        ...ch,
-        progress: progress.find(p => p.chapterId === ch.id)?.progressPercent ?? 0,
-        lastPage: progress.find(p => p.chapterId === ch.id)?.lastPage,
-      })),
+      chapters: chapters.map(ch => {
+        const lp = lessonProgressMap[ch.id];
+        // 有知識點的章節：用知識點完成比例；沒有知識點：用對話次數進度
+        const progressPercent = lp && lp.total > 0
+          ? Math.round((lp.completed / lp.total) * 100)
+          : progress.find(p => p.chapterId === ch.id)?.progressPercent ?? 0;
+        return {
+          ...ch,
+          progress: progressPercent,
+          lessonTotal: lp?.total ?? 0,
+          lessonCompleted: lp?.completed ?? 0,
+          lastPage: progress.find(p => p.chapterId === ch.id)?.lastPage,
+        };
+      }),
     };
   }),
 

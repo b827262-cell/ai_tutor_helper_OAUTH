@@ -1337,10 +1337,14 @@ function ChapterList({ chapters, onSelectChapter, pageOffset = 0 }: { chapters: 
                   {hasSubs && (
                     <p className="text-xs text-purple-500 mt-0.5">{subTopics.length} 個子主題，點擊選擇學習內容</p>
                   )}
-                  {!hasSubs && (chapter.progress ?? 0) > 0 && (
+                  {!hasSubs && ((chapter as any).lessonTotal > 0 ? (chapter as any).lessonCompleted > 0 : (chapter.progress ?? 0) > 0) && (
                     <div className="mt-1.5 flex items-center gap-2">
                       <Progress value={chapter.progress ?? 0} className="h-1.5 flex-1" />
-                      <span className="text-xs text-gray-400 shrink-0">{chapter.progress}%</span>
+                      {(chapter as any).lessonTotal > 0 ? (
+                        <span className="text-xs text-gray-400 shrink-0">{(chapter as any).lessonCompleted}/{(chapter as any).lessonTotal}</span>
+                      ) : (
+                        <span className="text-xs text-gray-400 shrink-0">{chapter.progress}%</span>
+                      )}
                     </div>
                   )}
                 </div>
