@@ -1,0 +1,190 @@
+{
+  "query": "SELECT id, user_id, book_id, chapter_id, lesson_point_id, completed, completed_at FROM lesson_progress ORDER BY id DESC LIMIT 20;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, user_id, book_id, chapter_id, lesson_point_id, completed, completed_at FROM lesson_progress ORDER BY id DESC LIMIT 20;",
+  "rows": [
+    {
+      "id": "120047",
+      "user_id": "1",
+      "book_id": "150010",
+      "chapter_id": "180008",
+      "lesson_point_id": "61400",
+      "completed": "1",
+      "completed_at": "2026-03-22 16:23:57"
+    },
+    {
+      "id": "120046",
+      "user_id": "1",
+      "book_id": "150010",
+      "chapter_id": "180008",
+      "lesson_point_id": "61399",
+      "completed": "1",
+      "completed_at": "2026-03-22 16:23:49"
+    },
+    {
+      "id": "120045",
+      "user_id": "1",
+      "book_id": "150010",
+      "chapter_id": "180008",
+      "lesson_point_id": "61398",
+      "completed": "1",
+      "completed_at": "2026-03-22 16:23:42"
+    },
+    {
+      "id": "120044",
+      "user_id": "1",
+      "book_id": "150010",
+      "chapter_id": "180008",
+      "lesson_point_id": "61397",
+      "completed": "1",
+      "completed_at": "2026-03-22 16:23:27"
+    },
+    {
+      "id": "120043",
+      "user_id": "1",
+      "book_id": "150010",
+      "chapter_id": "180008",
+      "lesson_point_id": "61396",
+      "completed": "1",
+      "completed_at": "2026-03-22 16:23:19"
+    },
+    {
+      "id": "120042",
+      "user_id": "1",
+      "book_id": "150010",
+      "chapter_id": "180013",
+      "lesson_point_id": "61535",
+      "completed": "1",
+      "completed_at": "2026-03-22 16:19:53"
+    },
+    {
+      "id": "120041",
+      "user_id": "1",
+      "book_id": "150010",
+      "chapter_id": "180013",
+      "lesson_point_id": "61534",
+      "completed": "1",
+      "completed_at": "2026-03-22 16:19:45"
+    },
+    {
+      "id": "120040",
+      "user_id": "1",
+      "book_id": "150010",
+      "chapter_id": "180013",
+      "lesson_point_id": "61533",
+      "completed": "1",
+      "completed_at": "2026-03-22 16:19:39"
+    },
+    {
+      "id": "120039",
+      "user_id": "1",
+      "book_id": "150010",
+      "chapter_id": "180013",
+      "lesson_point_id": "61532",
+      "completed": "1",
+      "completed_at": "2026-03-22 16:19:35"
+    },
+    {
+      "id": "120038",
+      "user_id": "1",
+      "book_id": "150010",
+      "chapter_id": "180013",
+      "lesson_point_id": "61531",
+      "completed": "1",
+      "completed_at": "2026-03-22 16:19:28"
+    },
+    {
+      "id": "120037",
+      "user_id": "1",
+      "book_id": "150010",
+      "chapter_id": "180013",
+      "lesson_point_id": "61530",
+      "completed": "1",
+      "completed_at": "2026-03-22 16:19:20"
+    },
+    {
+      "id": "120036",
+      "user_id": "1",
+      "book_id": "150010",
+      "chapter_id": "180013",
+      "lesson_point_id": "61529",
+      "completed": "1",
+      "completed_at": "2026-03-22 16:19:14"
+    },
+    {
+      "id": "120035",
+      "user_id": "1",
+      "book_id": "150010",
+      "chapter_id": "180013",
+      "lesson_point_id": "61528",
+      "completed": "1",
+      "completed_at": "2026-03-22 16:19:08"
+    },
+    {
+      "id": "120034",
+      "user_id": "1",
+      "book_id": "150010",
+      "chapter_id": "180013",
+      "lesson_point_id": "61527",
+      "completed": "1",
+      "completed_at": "2026-03-22 16:19:01"
+    },
+    {
+      "id": "120033",
+      "user_id": "1",
+      "book_id": "150010",
+      "chapter_id": "180013",
+      "lesson_point_id": "61526",
+      "completed": "1",
+      "completed_at": "2026-03-22 16:18:50"
+    },
+    {
+      "id": "120011",
+      "user_id": "1",
+      "book_id": "150010",
+      "chapter_id": "180001",
+      "lesson_point_id": "30016",
+      "completed": "1",
+      "completed_at": "2026-03-22 15:06:06"
+    },
+    {
+      "id": "120010",
+      "user_id": "1",
+      "book_id": "150010",
+      "chapter_id": "180001",
+      "lesson_point_id": "30015",
+      "completed": "1",
+      "completed_at": "2026-03-22 15:05:53"
+    },
+    {
+      "id": "120009",
+      "user_id": "1",
+      "book_id": "150010",
+      "chapter_id": "180001",
+      "lesson_point_id": "30014",
+      "completed": "1",
+      "completed_at": "2026-03-22 14:59:41"
+    },
+    {
+      "id": "120008",
+      "user_id": "1",
+      "book_id": "150010",
+      "chapter_id": "180001",
+      "lesson_point_id": "30013",
+      "completed": "1",
+      "completed_at": "2026-03-22 14:59:17"
+    },
+    {
+      "id": "120007",
+      "user_id": "1",
+      "book_id": "150010",
+      "chapter_id": "180001",
+      "lesson_point_id": "30012",
+      "completed": "1",
+      "completed_at": "2026-03-22 14:54:18"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tuser_id\tbook_id\tchapter_id\tlesson_point_id\tcompleted\tcompleted_at\n120047\t1\t150010\t180008\t61400\t1\t2026-03-22 16:23:57\n120046\t1\t150010\t180008\t61399\t1\t2026-03-22 16:23:49\n120045\t1\t150010\t180008\t61398\t1\t2026-03-22 16:23:42\n120044\t1\t150010\t180008\t61397\t1\t2026-03-22 16:23:27\n120043\t1\t150010\t180008\t61396\t1\t2026-03-22 16:23:19\n120042\t1\t150010\t180013\t61535\t1\t2026-03-22 16:19:53\n120041\t1\t150010\t180013\t61534\t1\t2026-03-22 16:19:45\n120040\t1\t150010\t180013\t61533\t1\t2026-03-22 16:19:39\n120039\t1\t150010\t180013\t61532\t1\t2026-03-22 16:19:35\n120038\t1\t150010\t180013\t61531\t1\t2026-03-22 16:19:28\n120037\t1\t150010\t180013\t61530\t1\t2026-03-22 16:19:20\n120036\t1\t150010\t180013\t61529\t1\t2026-03-22 16:19:14\n120035\t1\t150010\t180013\t61528\t1\t2026-03-22 16:19:08\n120034\t1\t150010\t180013\t61527\t1\t2026-03-22 16:19:01\n120033\t1\t150010\t180013\t61526\t1\t2026-03-22 16:18:50\n120011\t1\t150010\t180001\t30016\t1\t2026-03-22 15:06:06\n120010\t1\t150010\t180001\t30015\t1\t2026-03-22 15:05:53\n120009\t1\t150010\t180001\t30014\t1\t2026-03-22 14:59:41\n120008\t1\t150010\t180001\t30013\t1\t2026-03-22 14:59:17\n120007\t1\t150010\t180001\t30012\t1\t2026-03-22 14:54:18\n",
+  "stderr": "",
+  "execution_time_ms": 1615
+}

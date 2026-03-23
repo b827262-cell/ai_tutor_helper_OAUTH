@@ -1,0 +1,50 @@
+{
+  "query": "SELECT chapter_id, COUNT(*) as cnt FROM lesson_points GROUP BY chapter_id HAVING cnt >= 30 ORDER BY cnt DESC LIMIT 10;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT chapter_id, COUNT(*) as cnt FROM lesson_points GROUP BY chapter_id HAVING cnt >= 30 ORDER BY cnt DESC LIMIT 10;",
+  "rows": [
+    {
+      "chapter_id": "150191",
+      "cnt": "50"
+    },
+    {
+      "chapter_id": "150194",
+      "cnt": "41"
+    },
+    {
+      "chapter_id": "180016",
+      "cnt": "41"
+    },
+    {
+      "chapter_id": "150192",
+      "cnt": "41"
+    },
+    {
+      "chapter_id": "180006",
+      "cnt": "40"
+    },
+    {
+      "chapter_id": "180014",
+      "cnt": "40"
+    },
+    {
+      "chapter_id": "180017",
+      "cnt": "40"
+    },
+    {
+      "chapter_id": "180002",
+      "cnt": "40"
+    },
+    {
+      "chapter_id": "150193",
+      "cnt": "40"
+    },
+    {
+      "chapter_id": "150195",
+      "cnt": "40"
+    }
+  ],
+  "messages": [],
+  "stdout": "chapter_id\tcnt\n150191\t50\n150194\t41\n180016\t41\n150192\t41\n180006\t40\n180014\t40\n180017\t40\n180002\t40\n150193\t40\n150195\t40\n",
+  "stderr": "",
+  "execution_time_ms": 1576
+}

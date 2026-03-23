@@ -2840,21 +2840,11 @@ ${lessonPointPrompt || modePrompt}
 
     // 同時清除知識點學習進度（讓學生重新來過）
     if (input.chapterId !== undefined) {
-      // 找出該章節的所有知識點 ID，再刪除對應進度
-      const chapterLessonPoints = await db2
-        .select({ id: lessonPoints.id })
-        .from(lessonPoints)
-        .where(and(
-          eq(lessonPoints.bookId, input.bookId),
-          eq(lessonPoints.chapterId, input.chapterId),
-        ));
-      if (chapterLessonPoints.length > 0) {
-        const lpIds = chapterLessonPoints.map(lp => lp.id);
-        await db2.delete(lessonProgress).where(and(
-          eq(lessonProgress.userId, ctx.user.id),
-          inArray(lessonProgress.lessonPointId, lpIds),
-        ));
-      }
+      // 直接用 userId + chapterId 刪除，不需要先查 lessonPoints
+      await db2.delete(lessonProgress).where(and(
+        eq(lessonProgress.userId, ctx.user.id),
+        eq(lessonProgress.chapterId, input.chapterId),
+      ));
       // 同時清除章節進度條（smartBookProgress）
       await db2.delete(smartBookProgress).where(and(
         eq(smartBookProgress.userId, ctx.user.id),

@@ -1,0 +1,31 @@
+{
+  "query": "SELECT COUNT(*) as cnt FROM lesson_points WHERE chapter_id = 180008; SELECT id FROM lesson_points WHERE chapter_id = 180008 LIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT COUNT(*) as cnt FROM lesson_points WHERE chapter_id = 180008; SELECT id FROM lesson_points WHERE chapter_id = 180008 LIMIT 5;",
+  "rows": [
+    {
+      "cnt": "27"
+    },
+    {
+      "cnt": "id"
+    },
+    {
+      "cnt": "61396"
+    },
+    {
+      "cnt": "61397"
+    },
+    {
+      "cnt": "61398"
+    },
+    {
+      "cnt": "61399"
+    },
+    {
+      "cnt": "61400"
+    }
+  ],
+  "messages": [],
+  "stdout": "cnt\n27\nid\n61396\n61397\n61398\n61399\n61400\n",
+  "stderr": "",
+  "execution_time_ms": 1837
+}

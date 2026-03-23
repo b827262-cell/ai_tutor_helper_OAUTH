@@ -1812,23 +1812,24 @@ function ChapterLearning({
       setIsInitialDone(false);
       setShowClearConfirm(false);
       setHistoryLoaded(true); // 標記為已處理，避免 useEffect 重複觸發
-      // 重新測知識點進度和章節進度
-      refetchLessonProgress();
-      refetchChapters();
-      // 直接觸發 AI 開場白（不依賴 useEffect）
-      setLoading(true);
-      const streamingMsg = { role: 'assistant' as const, content: '', isStreaming: true };
-      setMessages([streamingMsg]);
-      sendMessage.mutate({
-        bookId: book.id,
-        chapterId: chapter.id,
-        message: '開始學習',
-        isInitial: true,
-        isReviewMode: false,
-        isGuidedMode: hasLessonPoints,
-        resumeFromIndex: 0,
+      // 重新取得知識點進度（等待完成再觸發 AI 開場白，確保進度從 0 開始）
+      refetchLessonProgress().then(() => {
+        refetchChapters();
+        // 直接觸發 AI 開場白（不依賴 useEffect）
+        setLoading(true);
+        const streamingMsg = { role: 'assistant' as const, content: '', isStreaming: true };
+        setMessages([streamingMsg]);
+        sendMessage.mutate({
+          bookId: book.id,
+          chapterId: chapter.id,
+          message: '開始學習',
+          isInitial: true,
+          isReviewMode: false,
+          isGuidedMode: hasLessonPoints,
+          resumeFromIndex: 0,
+        });
+        toast.success('已清空紀錄，開始重新學習！');
       });
-      toast.success('已清空紀錄，開始重新學習！');
     },
     onError: () => {
       toast.error('清除失敗，請稍後再試');

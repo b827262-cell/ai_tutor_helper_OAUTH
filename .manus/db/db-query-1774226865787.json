@@ -1,0 +1,60 @@
+{
+  "query": "SELECT chapter_id, COUNT(*) as total, SUM(is_published) as published FROM lesson_points GROUP BY chapter_id HAVING published = 38 OR published = 6 ORDER BY published DESC LIMIT 10;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT chapter_id, COUNT(*) as total, SUM(is_published) as published FROM lesson_points GROUP BY chapter_id HAVING published = 38 OR published = 6 ORDER BY published DESC LIMIT 10;",
+  "rows": [
+    {
+      "chapter_id": "180001",
+      "total": "38",
+      "published": "38"
+    },
+    {
+      "chapter_id": "180003",
+      "total": "38",
+      "published": "38"
+    },
+    {
+      "chapter_id": "150086",
+      "total": "6",
+      "published": "6"
+    },
+    {
+      "chapter_id": "150111",
+      "total": "6",
+      "published": "6"
+    },
+    {
+      "chapter_id": "150108",
+      "total": "6",
+      "published": "6"
+    },
+    {
+      "chapter_id": "150114",
+      "total": "6",
+      "published": "6"
+    },
+    {
+      "chapter_id": "150102",
+      "total": "6",
+      "published": "6"
+    },
+    {
+      "chapter_id": "150121",
+      "total": "6",
+      "published": "6"
+    },
+    {
+      "chapter_id": "150101",
+      "total": "6",
+      "published": "6"
+    },
+    {
+      "chapter_id": "150112",
+      "total": "6",
+      "published": "6"
+    }
+  ],
+  "messages": [],
+  "stdout": "chapter_id\ttotal\tpublished\n180001\t38\t38\n180003\t38\t38\n150086\t6\t6\n150111\t6\t6\n150108\t6\t6\n150114\t6\t6\n150102\t6\t6\n150121\t6\t6\n150101\t6\t6\n150112\t6\t6\n",
+  "stderr": "",
+  "execution_time_ms": 1492
+}

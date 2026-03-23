@@ -1,0 +1,19 @@
+{
+  "query": "SELECT DISTINCT book_id FROM lesson_points WHERE chapter_id = 180001; SELECT COUNT(*) as progress_count FROM lesson_progress WHERE chapter_id = 180001 AND user_id = 1;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT DISTINCT book_id FROM lesson_points WHERE chapter_id = 180001; SELECT COUNT(*) as progress_count FROM lesson_progress WHERE chapter_id = 180001 AND user_id = 1;",
+  "rows": [
+    {
+      "book_id": "150010"
+    },
+    {
+      "book_id": "progress_count"
+    },
+    {
+      "book_id": "6"
+    }
+  ],
+  "messages": [],
+  "stdout": "book_id\n150010\nprogress_count\n6\n",
+  "stderr": "",
+  "execution_time_ms": 1771
+}
