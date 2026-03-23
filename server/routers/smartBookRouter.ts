@@ -2696,14 +2696,36 @@ ${lessonPointPrompt || modePrompt}
       // 確保每次回應都有 options 和 answer 區塊
       const hasCompleteBlock = /```complete/.test(aiContent);
       if (!hasCompleteBlock) {
-        const hasOptionsBlock = /```options\n[\s\S]*?\n```/.test(aiContent);
-        const hasAnswerBlock = /```answer\n[\s\S]*?\n```/.test(aiContent);
-        if (!hasOptionsBlock) {
-          // AI 沒有附選項，補上預設選項（開放式）
-          aiContent = aiContent.trimEnd() + `\n\n\`\`\`options\n["✅ 清楚了，繼續", "🔄 請換個方式說明", "📖 舉個例子說明"]\n\`\`\`\n\`\`\`answer\n-1\n\`\`\``;
-        } else if (!hasAnswerBlock) {
-          // AI 有選項但沒有 answer，補上 -1（開放式）
-          aiContent = aiContent.trimEnd() + `\n\`\`\`answer\n-1\n\`\`\``;
+        if (input.lessonPoint && input.lessonPoint.options) {
+          // 知識點模式：強制覆蓋 AI 的選項和答案，確保使用備課設定的正確選項
+          // （AI 可能自行重排選項或輸出錯誤答案，強制覆蓋保證正確性）
+          try {
+            const lp = input.lessonPoint;
+            const opts = JSON.parse(lp.options);
+            const correctIdx = lp.correctIndex ?? 0;
+            const withHint = [...opts];
+            if (!withHint.some((o: string) => o.includes('不太懂') || o.includes('再解釋'))) {
+              withHint.push('🤔 我還不太懂，再解釋一次');
+            }
+            const optionsJsonStr = JSON.stringify(withHint);
+            // 移除 AI 自己生成的 options 和 answer 區塊，替換為正確的
+            aiContent = aiContent
+              .replace(/```options\n[\s\S]*?\n```/g, '')
+              .replace(/```answer\n[\s\S]*?\n```/g, '')
+              .trimEnd();
+            aiContent += `\n\n\`\`\`options\n${optionsJsonStr}\n\`\`\`\n\`\`\`answer\n${correctIdx}\n\`\`\``;
+          } catch {}
+        } else {
+          // 開放式模式（無知識點選項）：確保有 options 和 answer 區塊
+          const hasOptionsBlock = /```options\n[\s\S]*?\n```/.test(aiContent);
+          const hasAnswerBlock = /```answer\n[\s\S]*?\n```/.test(aiContent);
+          if (!hasOptionsBlock) {
+            // AI 沒有附選項，補上預設選項（開放式）
+            aiContent = aiContent.trimEnd() + `\n\n\`\`\`options\n["✅ 清楚了，繼續", "🔄 請換個方式說明", "📖 舉個例子說明"]\n\`\`\`\n\`\`\`answer\n-1\n\`\`\``;
+          } else if (!hasAnswerBlock) {
+            // AI 有選項但沒有 answer，補上 -1（開放式）
+            aiContent = aiContent.trimEnd() + `\n\`\`\`answer\n-1\n\`\`\``;
+          }
         }
       }
     }
