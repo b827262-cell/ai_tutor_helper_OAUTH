@@ -692,12 +692,13 @@ export const lessonPointsStudentRouter = router({
     // 如果答對，檢查是否所有知識點已完成
     let allCompleted = false;
     if (input.correct) {
-      // 取得本章節所有知識點
+      // 取得本章節所有已發布的知識點（前端只顯示已發布的，所以 allCompleted 也只計算已發布的）
       const allPoints = await db2.select({ id: lessonPoints.id })
         .from(lessonPoints)
         .where(and(
           eq(lessonPoints.bookId, input.bookId),
-          eq(lessonPoints.chapterId, input.chapterId)
+          eq(lessonPoints.chapterId, input.chapterId),
+          eq(lessonPoints.isPublished, 1) // 只計算已發布的知識點
         ));
       if (allPoints.length > 0) {
         // 取得已完成的知識點

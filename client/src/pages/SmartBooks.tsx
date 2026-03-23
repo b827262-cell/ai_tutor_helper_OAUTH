@@ -1883,27 +1883,28 @@ function ChapterLearning({
       refetchChapters();
       // 直接用後端回傳的 newProgress 偵測進度達 100%（避免非同步問題）
       const newProgress = (data as any).newProgress;
+      // 引導式學習模式下，進度由知識點完成情況控制（recordLessonAnswerMutation.allCompleted），不由對話次數觸發
       if (
         typeof newProgress === 'number' &&
         newProgress >= 100 &&
         !completionTriggeredRef.current.has(chapter.id) &&
-        !isReviewMode
+        !isReviewMode &&
+        !hasLessonPoints // 引導式學習模式（有知識點）下不觸發測驗彈窗
       ) {
         completionTriggeredRef.current.add(chapter.id);
+        // 自由問答模式達到 100% 進度：只顯示完成訊息，不彈出測驗
         setMessages(prev => [
           ...prev,
           {
             role: 'assistant' as const,
-            content: `🎉 **恭喜你完成「${chapter.title}」的學習！**\n\n你已經掌握本節所有主要內容。現在來個小測驗，檢驗一下你的學習成果吧！✨\n\n✅ 完成測驗得 **2 點**永久點數\n🏆 全對額外再得 **3 點**（共 5 點）`,
+            content: `🎉 **恭喜你完成「${chapter.title}」的學習！**\n\n你已經掌握本節所有主要內容，繼續保持！`,
             isCompletion: true,
           },
         ]);
-        setTimeout(() => {
-          startCompletionQuizMutation.mutate({ bookId: book.id });
-        }, 800);
       }
       // 偵測 AI 回應是否包含 complete 訊號（引導式學習已完成）
-      if (!lessonAllCompleted && data.content.includes('```complete')) {
+      // 注意：有知識點列表時，後端已移除 complete 訊號，此處只處理 AI 自主模式
+      if (!lessonAllCompleted && !hasLessonPoints && data.content.includes('```complete')) {
         // 延遲 800ms，讓 AI 的最後一條回答先顯示完畢，再顯示完成訊息
         setTimeout(() => {
           setLessonAllCompleted(true);
@@ -3060,18 +3061,22 @@ function ChapterLearning({
           </div>
           <div className="flex items-center gap-2">
             <div className="flex gap-1">
-              {lessonPointsList.map((_: any, i: number) => (
-                <div
-                  key={i}
-                  className={`h-1.5 rounded-full transition-all ${
-                    i < currentLessonIndex ? 'w-4 bg-green-400'
-                    : i === currentLessonIndex ? 'w-5 bg-blue-500'
-                    : 'w-3 bg-gray-200'
-                  }`}
-                />
-              ))}
+              {lessonPointsList.map((p: any, i: number) => {
+                const isDone = completedLessonIds.has(p.id);
+                const isCurrent = !isDone && i === currentLessonIndex;
+                return (
+                  <div
+                    key={i}
+                    className={`h-1.5 rounded-full transition-all ${
+                      isDone ? 'w-4 bg-green-400'
+                      : isCurrent ? 'w-5 bg-blue-500'
+                      : 'w-3 bg-gray-200'
+                    }`}
+                  />
+                );
+              })}
             </div>
-            <span className="text-xs text-gray-400">{currentLessonIndex + 1}/{lessonPointsList.length}</span>
+            <span className="text-xs text-gray-400">{completedLessonIds.size}/{lessonPointsList.length}</span>
           </div>
         </div>
       )}
@@ -3505,8 +3510,9 @@ function ChapterLearning({
                     </button>
                   </div>
                 )}
-                {/* 快捷回應按鈕：在最後一則 AI 訊息下方顯示（引導式學習中也顯示） */}
-                {msg.role === "assistant" && !msg.isStreaming && idx === messages.length - 1 && !loading && !(hasLessonPoints && !lessonAllCompleted && !isReviewMode && msg.content.match(/```options\n[\s\S]*?\n```/) && !((msg as any).chatAnswered)) && (
+                {/* 快捷回應按鈕：在最後一則 AI 訊息下方顯示 */}
+                {/* 引導式學習模式且訊息有 options 區塊（不管是否已答對）：隱藏快捷按鈕，防止跌過知識點 */}
+                {msg.role === "assistant" && !msg.isStreaming && idx === messages.length - 1 && !loading && !(hasLessonPoints && !lessonAllCompleted && !isReviewMode && msg.content.match(/```options\n[\s\S]*?\n```/)) && (
                   <div className="flex flex-wrap gap-2 pl-1 mt-1">
                     {[
                       { label: '\u2705 \u6e05\u695a\u4e86\uff0c\u7e7c\u7e8c', value: '\u2705 \u6e05\u695a\u4e86\uff0c\u7e7c\u7e8c', type: 'found', isContinue: true },
@@ -3584,14 +3590,20 @@ function ChapterLearning({
         const totalSubs = subTopicsOfCurrent.length;
         const showSiblingProgress = totalSiblings > 0;
         const showSubProgress = !showSiblingProgress && totalSubs > 0;
-        const progressValue = currentProgress;
-        const progressLabel = showSiblingProgress
+        // 引導式學習模式：進度改用知識點完成比例（而非對話次數）
+        const lessonTotal = hasLessonPoints ? lessonPointsList.length : 0;
+        const lessonCompleted = hasLessonPoints ? (lessonProgressData?.completedIds?.length ?? 0) : 0;
+        const lessonProgressValue = lessonTotal > 0 ? Math.round((lessonCompleted / lessonTotal) * 100) : 0;
+        const progressValue = hasLessonPoints ? lessonProgressValue : currentProgress;
+        const progressLabel = hasLessonPoints
+          ? `知識點進度 ${lessonCompleted}/${lessonTotal} 個完成`
+          : showSiblingProgress
           ? `同章節進度 ${completedSiblings}/${totalSiblings} 個主題完成`
           : showSubProgress
           ? `本章節 ${completedSubs}/${totalSubs} 個主題完成`
           : `本節學習進度 ${progressValue}%`;
         const progressColor = progressValue >= 80 ? 'bg-green-500' : progressValue >= 40 ? 'bg-blue-500' : 'bg-blue-400';
-        const isCompleted = progressValue >= 100;
+        const isCompleted = hasLessonPoints ? lessonAllCompleted : progressValue >= 100;
         return (
           <div className={`px-4 pt-2 pb-1 border-t shrink-0 ${isCompleted ? 'bg-green-50 border-green-200' : 'bg-white border-gray-100'}`}>
             <div className="max-w-4xl mx-auto">
