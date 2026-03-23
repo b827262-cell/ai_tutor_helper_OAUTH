@@ -2007,7 +2007,28 @@ function ChapterLearning({
     }
   }, [historyData, historyLoading, allChapters, historyLoaded, chapter.id, lessonPointsLoading]);
 
+  // 使用者是否正在往上滑（如果是，不要強制滾到底部）
+  const isUserScrollingRef = useRef(false);
+  const chatContainerRef = useRef<HTMLDivElement>(null);
+  const lastMessageCountRef = useRef(0);
+
   useEffect(() => {
+    const container = chatContainerRef.current;
+    if (!container) return;
+    const handleScroll = () => {
+      const distFromBottom = container.scrollHeight - container.scrollTop - container.clientHeight;
+      // 距離底部超過 150px 視為使用者在往上看
+      isUserScrollingRef.current = distFromBottom > 150;
+    };
+    container.addEventListener('scroll', handleScroll, { passive: true });
+    return () => container.removeEventListener('scroll', handleScroll);
+  }, []);
+
+  useEffect(() => {
+    const isNewMessage = messages.length > lastMessageCountRef.current;
+    lastMessageCountRef.current = messages.length;
+    // 如果使用者正在往上看歷史訊息，不要強制滾到底部
+    if (isUserScrollingRef.current && !isNewMessage) return;
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
@@ -3278,7 +3299,7 @@ function ChapterLearning({
       )}
 
       {/* 對話主體（引導式學習模式 + 自由問答模式都顯示） */}
-      <div className="flex-1 overflow-y-auto">
+      <div ref={chatContainerRef} className="flex-1 overflow-y-auto">
         <div className="max-w-4xl mx-auto px-4 py-4 space-y-4">
           {messages.map((msg, idx) => (
             <div
@@ -3639,7 +3660,11 @@ function ChapterLearning({
         const showSubProgress = !showSiblingProgress && totalSubs > 0;
         // 引導式學習模式：進度改用知識點完成比例（而非對話次數）
         const lessonTotal = hasLessonPoints ? lessonPointsList.length : 0;
-        const lessonCompleted = hasLessonPoints ? (lessonProgressData?.completedIds?.length ?? 0) : 0;
+        // 只計算 completedIds 中同時存在於目前 lessonPointsList 的 ID（防止舊知識點 ID 導致進度超過 100%）
+        const validLessonIds = new Set(lessonPointsList.map((p: any) => p.id));
+        const lessonCompleted = hasLessonPoints
+          ? (lessonProgressData?.completedIds ?? []).filter((id: number) => validLessonIds.has(id)).length
+          : 0;
         const lessonProgressValue = lessonTotal > 0 ? Math.round((lessonCompleted / lessonTotal) * 100) : 0;
         const progressValue = hasLessonPoints ? lessonProgressValue : currentProgress;
         const progressLabel = hasLessonPoints
@@ -3665,12 +3690,36 @@ function ChapterLearning({
                       <span className="text-xs text-green-600 bg-green-100 rounded-full px-2 py-0.5">+5 永久點數已獲得</span>
                     )}
                   </div>
-                  <span className="text-xs font-bold text-green-600">100%</span>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-bold text-green-600">100%</span>
+                    {messages.length > 0 && (
+                      <button
+                        onClick={() => setShowClearConfirm(true)}
+                        className="flex items-center gap-1 text-gray-400 hover:text-gray-600 text-xs rounded-full px-2 py-0.5 hover:bg-gray-100 transition-colors"
+                        title="清空對話，重新學習"
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                        <span>重新學習</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
               ) : (
                 <div className="flex items-center justify-between mb-1">
                   <span className="text-xs text-gray-400">{progressLabel}</span>
-                  <span className="text-xs font-semibold text-blue-500">{progressValue}%</span>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-semibold text-blue-500">{progressValue}%</span>
+                    {messages.length > 0 && (
+                      <button
+                        onClick={() => setShowClearConfirm(true)}
+                        className="flex items-center gap-1 text-gray-400 hover:text-gray-600 text-xs rounded-full px-2 py-0.5 hover:bg-gray-100 transition-colors"
+                        title="清空對話，重新學習"
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                        <span>重新學習</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
               )}
               <div className="w-full bg-gray-100 rounded-full h-1 mt-1">
