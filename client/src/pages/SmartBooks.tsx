@@ -1878,10 +1878,21 @@ function ChapterLearning({
         setTimeout(() => {
           setLessonAllCompleted(true);
           setIsReviewMode(true);
-          setMessages(prev => [
-            ...prev,
-            { role: 'assistant' as const, content: '🎉 **太棒了！本章節所有知識點都學完了！**\n\n現在進入自由問答模式，有任何問題都可以直接問我，也可以上傳圖片或拍照提問！' },
-          ]);
+          // 直接將完成訊息附加到 AI 最後一條回覆後面，不另開新對話框
+          setMessages(prev => {
+            const msgs = [...prev];
+            const lastAiIdx = msgs.findLastIndex(m => m.role === 'assistant' && !m.isStreaming);
+            if (lastAiIdx >= 0) {
+              msgs[lastAiIdx] = {
+                ...msgs[lastAiIdx],
+                content: msgs[lastAiIdx].content + '\n\n---\n\n🎉 **太棒了！本章節所有知識點都學完了！**\n\n現在進入自由問答模式，有任何問題都可以直接問我，也可以上傳圖片或拍照提問！',
+              };
+            } else {
+              // 如果找不到上一條 AI 回覆，才另開新對話框
+              msgs.push({ role: 'assistant' as const, content: '🎉 **太棒了！本章節所有知識點都學完了！**\n\n現在進入自由問答模式，有任何問題都可以直接問我，也可以上傳圖片或拍照提問！' });
+            }
+            return msgs;
+          });
         }, 600);
       }
       // 問題計數：每 10 問提醒清空（只在自由對話模式，引導式學習不觸發）
@@ -3377,7 +3388,7 @@ function ChapterLearning({
                           <div className="prose prose-sm max-w-none leading-relaxed [&_p]:mb-3 [&_ul]:mb-3 [&_ol]:mb-3 [&_li]:mb-1 [&_h1]:text-base [&_h2]:text-sm [&_h3]:text-sm [&_strong]:font-semibold" style={{ fontSize: `${fontSize}px` }}>
                             <Streamdown>{cleanContent}</Streamdown>
                           </div>
-                          {filteredOptions.length > 0 && (
+                          {filteredOptions.length > 0 && !lessonAllCompleted && (
                             <div className="flex flex-col gap-2 mt-3">
                               {filteredOptions.map(({ opt }, oIdx) => {
                                 const isCorrect = oIdx === filteredCorrectIdx;
