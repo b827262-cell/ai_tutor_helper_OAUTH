@@ -2503,17 +2503,19 @@ ${codeBlock}
       const resumeIdx = input.resumeFromIndex ?? 0;
       const isResuming = hasLessonPointsForInitial && resumeIdx > 0;
       modePrompt = `
+❗❗❗ 開場白嚴格禁止：絕對不可出題、不可引導翻書、不可問問題、不可附選項。開場白只做一件事：簡短介紹章節內容，然後說一句結語。
+
 【開場指示】
-${isResuming ? `學生之前已學到第 ${resumeIdx} 個知識點，這次是回來繼續學習。請按以下步驟開場：
-1. 用溫暨的語氣歡迎學生回來，提到上次學到第 ${resumeIdx} 個知識點
-2. 用一句話說明今天繼續從哪裡開始
-3. 最後一句話用自然有溫度的方式邀請學生繼續，例如「那我們繼續吧！」、「準備好了嗎？點下方按鈕繼續！」，每次措辭要不同
-【重要】不要出題、不要引導翻書、不要附選項，開場白總字數不超過 80 字` : `這是學生第一次進入本章節。請按以下步驟開場：
-1. 用一句話打招呼，說明今天要學什麼章節
-2. 用 1-2 句話介紹本章節的核心主題（口語化，不要照抄書本）
-3. 最後一句話用自然有溫度的方式邀請學生開始，例如「那麼就開始今天的學習吧！」、「準備好了嗎？我們出發！」、「沒問題的話，就一起開始吧！」，每次措辭要不同
-【重要】不要出題、不要引導翻書、不要附選項，開場白總字數不超過 80 字`}
-注意：開場要自然、有溫度，像真人家教一樣，不要太正式。
+${isResuming ? `學生之前已學到第 ${resumeIdx} 個知識點，這次是回來繼續學習。請寫：
+• 歡迎學生回來（一句話）
+• 說明繼續從哪裡開始（一句話）
+• 結語：用自然有溫度的方式邀請繼續，例如「那我們繼續吧！」、「準備好了嗎？點下方按鈕繼續！」，每次措辭不同
+• 總字數不超過 60 字` : `這是學生第一次進入本章節。請寫：
+• 打招呼＋說明今天要學什麼章節（一句話）
+• 簡短介紹本章節核心主題（一句話，口語化）
+• 結語：用自然有溫度的方式邀請學生開始，例如「那麼就開始今天的學習吧！」、「準備好了嗎？我們出發！」，每次措辭不同
+• 總字數不超過 60 字`}
+注意：語氣要自然有溫度，像真人家教一樣。
 `;
     }
     let lessonPointPrompt = '';
@@ -2688,12 +2690,27 @@ ${lessonPointPrompt || modePrompt}
         console.log('[DEBUG lessonPoint]', JSON.stringify(debugInfo));
         try { fs.appendFileSync('/tmp/lessonpoint_debug.log', JSON.stringify(debugInfo) + '\n'); } catch {}
         if (input.isInitial) {
-          // 開場白（有知識點或無知識點）：一律只顯示「開始本章節內容」按鈕，不直接出題
+          // 開場白（有知識點或無知識點）：一律只顯示「✅ 開始！」按鈕，不直接出題
+          // 移除 AI 自己生成的選項和翻書引導
           aiContent = aiContent
             .replace(/```options\n[\s\S]*?\n```/g, '')
             .replace(/```answer\n[\s\S]*?\n```/g, '')
             .trimEnd();
-          aiContent += `\n\n\`\`\`options\n["✅ 開始！"]\n\`\`\`\n\`\`\`answer\n-1\n\`\`\``;
+          // 檢查 AI 是否已有結語（包含「開始」、「出發」、「學習」等關鍵字）
+          const hasClosing = /(開始|出發|學習吧|繼續吧|加油|一起|出發吧)/.test(aiContent.slice(-50));
+          if (!hasClosing) {
+            // 隨機選擇一句結語
+            const closings = [
+              '那麼就開始我們今天的學習吧！',
+              '準備好了嗎？我們出發！',
+              '沒問題的話，就一起開始吧！',
+              '那我們就開始吧！',
+              '準備好了就點下面的按鈕出發！',
+            ];
+            const closing = closings[Math.floor(Math.random() * closings.length)];
+            aiContent += `\n\n${closing}`;
+          }
+          aiContent += `\n\n\`\`\`options\n["\u2705 \u958b\u59cb\uff01"]\n\`\`\`\n\`\`\`answer\n-1\n\`\`\``;
         } else if (input.lessonPoint && input.lessonPoint.options) {
           // 知識點模式：強制覆蓋 AI 的選項和答案，確保使用備課設定的正確選項
           // （AI 可能自行重排選項或輸出錯誤答案，強制覆蓋保證正確性）
