@@ -2748,16 +2748,13 @@ ${lessonPointPrompt || modePrompt}
             try { fs.appendFileSync('/tmp/lessonpoint_debug.log', JSON.stringify({ ts: new Date().toISOString(), event: 'override_error', error: e?.message }) + '\n'); } catch {};
           }
         } else {
-          // 開放式模式（無知識點選項）：確保有 options 和 answer 區塊
-          const hasOptionsBlock = /```options\n[\s\S]*?\n```/.test(aiContent);
-          const hasAnswerBlock = /```answer\n[\s\S]*?\n```/.test(aiContent);
-          if (!hasOptionsBlock) {
-            // AI 沒有附選項，補上預設選項（開放式）
-            aiContent = aiContent.trimEnd() + `\n\n\`\`\`options\n["✅ 清楚了，繼續", "🔄 請換個方式說明", "📖 舉個例子說明"]\n\`\`\`\n\`\`\`answer\n-1\n\`\`\``;
-          } else if (!hasAnswerBlock) {
-            // AI 有選項但沒有 answer，補上 -1（開放式）
-            aiContent = aiContent.trimEnd() + `\n\`\`\`answer\n-1\n\`\`\``;
-          }
+          // 開放式模式（無知識點選項）：強制覆蓋為預設選項（避免 AI 自己生成奇怪的選項）
+          // 不論 AI 是否有附選項，一律替換為標準預設選項
+          aiContent = aiContent
+            .replace(/```options\n[\s\S]*?\n```/g, '')
+            .replace(/```answer\n[\s\S]*?\n```/g, '')
+            .trimEnd();
+          aiContent += `\n\n\`\`\`options\n["✅ 清楚了，繼續", "🔄 請換個方式說明", "📖 舉個例子說明"]\n\`\`\`\n\`\`\`answer\n-1\n\`\`\``;
         }
       }
     }
