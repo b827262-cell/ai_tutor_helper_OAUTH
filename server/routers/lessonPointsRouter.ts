@@ -632,7 +632,19 @@ export const lessonPointsStudentRouter = router({
         eq(lessonPoints.isPublished, 1)
       ))
       .orderBy(asc(lessonPoints.sortOrder));
-    return { points, hasLessonPoints: points.length > 0 };
+    // 解析 options JSON 字串，避免雙重編碼問題
+    const parsedPoints = points.map(p => ({
+      ...p,
+      options: (() => {
+        try {
+          let parsed = JSON.parse(p.options as string);
+          // 處理雙重 JSON 編碼（例如資料庫存的是 JSON 字串的 JSON 字串）
+          if (typeof parsed === 'string') parsed = JSON.parse(parsed);
+          return Array.isArray(parsed) ? JSON.stringify(parsed) : p.options;
+        } catch { return p.options; }
+      })(),
+    }));
+    return { points: parsedPoints, hasLessonPoints: points.length > 0 };
   }),
 
   /** 取得學生在此章節的學習進度 */
