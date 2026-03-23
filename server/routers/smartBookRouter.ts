@@ -2713,7 +2713,14 @@ ${lessonPointPrompt || modePrompt}
         const debugInfo = { ts: new Date().toISOString(), hasLessonPoint: !!input.lessonPoint, options: input.lessonPoint?.options?.substring?.(0, 200), optionsType: typeof input.lessonPoint?.options, optionsLen: input.lessonPoint?.options?.length, correctIndex: input.lessonPoint?.correctIndex, question: input.lessonPoint?.question?.substring?.(0, 100), hint: input.lessonPoint?.hint?.substring?.(0, 50) };
         console.log('[DEBUG lessonPoint]', JSON.stringify(debugInfo));
         try { fs.appendFileSync('/tmp/lessonpoint_debug.log', JSON.stringify(debugInfo) + '\n'); } catch {}
-        if (input.lessonPoint && input.lessonPoint.options) {
+        if (input.isInitial) {
+          // 開場白（有知識點或無知識點）：一律只顯示「開始本章節內容」按鈕，不直接出題
+          aiContent = aiContent
+            .replace(/```options\n[\s\S]*?\n```/g, '')
+            .replace(/```answer\n[\s\S]*?\n```/g, '')
+            .trimEnd();
+          aiContent += `\n\n\`\`\`options\n["📚 開始本章節內容"]\n\`\`\`\n\`\`\`answer\n-1\n\`\`\``;
+        } else if (input.lessonPoint && input.lessonPoint.options) {
           // 知識點模式：強制覆蓋 AI 的選項和答案，確保使用備課設定的正確選項
           // （AI 可能自行重排選項或輸出錯誤答案，強制覆蓋保證正確性）
           try {
@@ -2754,13 +2761,8 @@ ${lessonPointPrompt || modePrompt}
             .replace(/```options\n[\s\S]*?\n```/g, '')
             .replace(/```answer\n[\s\S]*?\n```/g, '')
             .trimEnd();
-          if (input.isInitial) {
-            // 開場白：只顯示一個「開始本章節內容」按鈕
-            aiContent += `\n\n\`\`\`options\n["📚 開始本章節內容"]\n\`\`\`\n\`\`\`answer\n-1\n\`\`\``;
-          } else {
-            // 一般開放式問答：顯示三個選項
-            aiContent += `\n\n\`\`\`options\n["✅ 清楚了，繼續", "🔄 請換個方式說明", "📖 舉個例子說明"]\n\`\`\`\n\`\`\`answer\n-1\n\`\`\``;
-          }
+          // 一般開放式問答：顯示三個選項（isInitial 已在上層處理，此處不會再進入）
+          aiContent += `\n\n\`\`\`options\n["✅ 清楚了，繼續", "🔄 請換個方式說明", "📖 舉個例子說明"]\n\`\`\`\n\`\`\`answer\n-1\n\`\`\``;
         }
       }
     }

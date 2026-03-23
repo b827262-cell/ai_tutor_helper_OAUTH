@@ -3399,7 +3399,32 @@ function ChapterLearning({
                                       // 判斷對錯（使用過濾後的 filteredCorrectIdx，避免「不太懂」選項導致索引偏移）
                                       const hasCorrectAnswer = filteredCorrectIdx >= 0;
                                       const isCorrectAnswer = hasCorrectAnswer && oIdx === filteredCorrectIdx;
-                                      if (!hasCorrectAnswer) {
+                                      if (opt === '📚 開始本章節內容') {
+                                        // 開場白「開始本章節內容」按鈕：不記錄知識點完成，直接出第一個知識點的題目
+                                        setMessages(prev => [
+                                          ...prev.filter(m => !m.isStreaming).map((m, i) => i === idx ? { ...m, chatAnswered: true, chatSelectedIdx: oIdx } : m),
+                                          { role: 'assistant' as const, content: '', isStreaming: true },
+                                        ]);
+                                        setLoading(true);
+                                        const firstPoint = isInGuidedMode ? lessonPointsList[currentLessonIndex] : null;
+                                        sendMessage.mutate({
+                                          bookId: book.id,
+                                          chapterId: chapter.id,
+                                          message: opt,
+                                          isInitial: false,
+                                          isReviewMode: false,
+                                          isGuidedMode: isInGuidedMode,
+                                          lessonPoint: firstPoint ? {
+                                            explanation: firstPoint.explanation || '',
+                                            question: firstPoint.question || undefined,
+                                            options: firstPoint.options || undefined,
+                                            correctIndex: firstPoint.correctIndex ?? 0,
+                                            hint: firstPoint.hint || undefined,
+                                            index: currentLessonIndex,
+                                            total: lessonPointsList.length,
+                                          } : undefined,
+                                        });
+                                      } else if (!hasCorrectAnswer) {
                                         // 開放式問題（沒有標準答案）：直接發送給 AI，不顯示對錯
                                         // 開放式問題視為已完成，記錄進度並前進到下一個知識點
                                         let nextPointIdx = currentLessonIndex;
