@@ -3014,22 +3014,7 @@ function ChapterLearning({
               <span className="hidden sm:inline">今日 {todayHistory.todayVerifications.length} 章節</span>
             </button>
           )}
-          {/* 挑戰考題按鈕 */}
-          {challengeConfig?.enabled && (
-            <button
-              onClick={() => startChallengeMutation.mutate({ bookId: book.id })}
-              disabled={startChallengeMutation.isPending}
-              className="flex items-center gap-1 bg-yellow-50 hover:bg-yellow-100 border border-yellow-200 text-yellow-700 rounded-full px-2.5 py-1 text-xs font-medium transition-colors disabled:opacity-50"
-              title="一鍵生成挑戰"
-            >
-              {startChallengeMutation.isPending ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <Trophy className="w-3.5 h-3.5" />
-              )}
-              <span className="hidden sm:inline">一鍵生成挑戰</span>
-            </button>
-          )}
+          {/* 挑戰考題按鈕 - 暫時隱藏 */}
           {/* 清空對話按鈕 */}
           {messages.length > 0 && (
             <button
