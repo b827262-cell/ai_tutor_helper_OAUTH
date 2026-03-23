@@ -1,0 +1,90 @@
+{
+  "query": "SELECT c.title, COUNT(lp.id) as count FROM smart_book_chapters c LEFT JOIN lesson_points lp ON lp.chapter_id = c.id AND lp.is_published = 1 WHERE c.book_id = 150010 AND c.parent_chapter_id IS NOT NULL GROUP BY c.id, c.title ORDER BY count DESC LIMIT 20;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT c.title, COUNT(lp.id) as count FROM smart_book_chapters c LEFT JOIN lesson_points lp ON lp.chapter_id = c.id AND lp.is_published = 1 WHERE c.book_id = 150010 AND c.parent_chapter_id IS NOT NULL GROUP BY c.id, c.title ORDER BY count DESC LIMIT 20;",
+  "rows": [
+    {
+      "title": "随机抽样技术",
+      "count": "32"
+    },
+    {
+      "title": "可视化要点：合规与合理",
+      "count": "31"
+    },
+    {
+      "title": "變異係數與偏度",
+      "count": "30"
+    },
+    {
+      "title": "集中趨勢度量",
+      "count": "30"
+    },
+    {
+      "title": "位置平均數",
+      "count": "30"
+    },
+    {
+      "title": "关系型与组合型可视化",
+      "count": "30"
+    },
+    {
+      "title": "统计应用与概念",
+      "count": "30"
+    },
+    {
+      "title": "统计数据类型",
+      "count": "28"
+    },
+    {
+      "title": "样本均值差抽样分布",
+      "count": "28"
+    },
+    {
+      "title": "大数据与统计学",
+      "count": "28"
+    },
+    {
+      "title": "方差與標準差",
+      "count": "25"
+    },
+    {
+      "title": "比较型可视化",
+      "count": "25"
+    },
+    {
+      "title": "常用分布：F分布",
+      "count": "21"
+    },
+    {
+      "title": "样本均值抽样分布",
+      "count": "21"
+    },
+    {
+      "title": "数据来源与收集方法",
+      "count": "21"
+    },
+    {
+      "title": "離中趨勢概述",
+      "count": "20"
+    },
+    {
+      "title": "常用分布：正态分布",
+      "count": "18"
+    },
+    {
+      "title": "统计量概念与类型",
+      "count": "14"
+    },
+    {
+      "title": "可视化要点：合适与合情",
+      "count": "14"
+    },
+    {
+      "title": "分布型可视化",
+      "count": "13"
+    }
+  ],
+  "messages": [],
+  "stdout": "title\tcount\n随机抽样技术\t32\n可视化要点：合规与合理\t31\n變異係數與偏度\t30\n集中趨勢度量\t30\n位置平均數\t30\n关系型与组合型可视化\t30\n统计应用与概念\t30\n统计数据类型\t28\n样本均值差抽样分布\t28\n大数据与统计学\t28\n方差與標準差\t25\n比较型可视化\t25\n常用分布：F分布\t21\n样本均值抽样分布\t21\n数据来源与收集方法\t21\n離中趨勢概述\t20\n常用分布：正态分布\t18\n统计量概念与类型\t14\n可视化要点：合适与合情\t14\n分布型可视化\t13\n",
+  "stderr": "",
+  "execution_time_ms": 1551
+}

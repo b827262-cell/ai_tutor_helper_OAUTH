@@ -2228,7 +2228,27 @@ function ChapterLearning({
   };
 
   return (
-    <div className="flex bg-gray-50 overflow-hidden" style={{ height: '100dvh' }}>
+    <div
+      className="flex bg-gray-50 overflow-hidden"
+      style={{ height: '100dvh' }}
+      onTouchStart={(e) => {
+        const touch = e.touches[0];
+        (e.currentTarget as any)._mainTouchStartX = touch.clientX;
+        (e.currentTarget as any)._mainTouchStartY = touch.clientY;
+      }}
+      onTouchEnd={(e) => {
+        const startX = (e.currentTarget as any)._mainTouchStartX ?? 0;
+        const startY = (e.currentTarget as any)._mainTouchStartY ?? 0;
+        const endX = e.changedTouches[0].clientX;
+        const endY = e.changedTouches[0].clientY;
+        const dx = endX - startX;
+        const dy = endY - startY;
+        // 從左編編右滑超過 60px 且從左編開始（startX < 30）→ 開啟側欄
+        if (!sidebarOpen && dx > 60 && Math.abs(dx) > Math.abs(dy) && startX < 30) {
+          setSidebarOpen(true);
+        }
+      }}
+    >
       {/* 休息提醒 Overlay */}
       {showRestReminder && (
         <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4">
@@ -2897,15 +2917,14 @@ function ChapterLearning({
       {/* 頂部標題 */}
       <div className="bg-white border-b px-4 flex items-center gap-3 shrink-0" style={{ paddingTop: 'max(0.625rem, env(safe-area-inset-top, 0px))', paddingBottom: '0.625rem' }}>
         {/* 側欄展開按鈕（收合時顯示） */}
-        {!sidebarOpen && (
-          <button
-            onClick={() => setSidebarOpen(true)}
-            className="p-1.5 rounded hover:bg-gray-100 text-gray-500 shrink-0"
-            title="展開章節目錄"
-          >
-            <PanelLeftOpen className="w-4 h-4" />
-          </button>
-        )}
+        <button
+          onClick={() => setSidebarOpen(true)}
+          className={`p-1.5 rounded hover:bg-gray-100 text-gray-500 shrink-0 transition-opacity ${sidebarOpen ? 'opacity-0 pointer-events-none md:hidden' : 'opacity-100'}`}
+          title="展開章節目錄"
+          aria-label="展開章節目錄"
+        >
+          <PanelLeftOpen className="w-4 h-4" />
+        </button>
         <Button variant="ghost" size="sm" onClick={onBack}>
           <ChevronLeft className="w-4 h-4 mr-1" />
           返回
