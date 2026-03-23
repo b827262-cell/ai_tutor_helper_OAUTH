@@ -313,11 +313,11 @@ export default function AdminSmartBookUnitQA() {
   const [showLessonGenDialog, setShowLessonGenDialog] = useState(false);
   const [lessonGenReplaceExisting, setLessonGenReplaceExisting] = useState(true);
   const [lessonGenCount, setLessonGenCount] = useState(10); // 生成知識點數量，預設 10 個
-  const [lessonGenAutoCount, setLessonGenAutoCount] = useState(false); // 自動依頁數計算
+  const [lessonGenAutoCount, setLessonGenAutoCount] = useState(true); // AI 自動判斷題數（預設開啟）
   // 全書批次生成相關 state
   const [showBatchGenDialog, setShowBatchGenDialog] = useState(false);
   const [batchGenCount, setBatchGenCount] = useState(10);
-  const [batchGenAutoCount, setBatchGenAutoCount] = useState(false); // 自動依頁數計算
+  const [batchGenAutoCount, setBatchGenAutoCount] = useState(true); // AI 自動判斷題數（預設開啟）
   const [batchGenSkipExisting, setBatchGenSkipExisting] = useState(true);
   const [batchGenReplaceExisting, setBatchGenReplaceExisting] = useState(false);
   const [batchGenResult, setBatchGenResult] = useState<any>(null);
@@ -1288,7 +1288,7 @@ export default function AdminSmartBookUnitQA() {
                 <label className="text-sm font-medium text-gray-700 mb-2 block">
                   生成數量
                   {!lessonGenAutoCount && <span className="ml-2 text-indigo-600 font-bold text-base">{lessonGenCount} 個</span>}
-                  {lessonGenAutoCount && <span className="ml-2 text-green-600 font-bold text-sm">自動依頁數計算（每頁約 2~3 個，最多 15 個）</span>}
+                  {lessonGenAutoCount && <span className="ml-2 text-green-600 font-bold text-sm">AI 自動判斷（依章節重點，3~12 題）</span>}
                 </label>
                 {/* 自動依頁數計算選項 */}
                 <div className="flex items-center gap-2 mb-2">
@@ -1300,7 +1300,7 @@ export default function AdminSmartBookUnitQA() {
                     className="rounded"
                   />
                   <label htmlFor="lessonAutoCount" className="text-sm text-green-700 cursor-pointer font-medium">
-                    ✨ 自動依頁數計算（每頁約 2~3 個，最多 15 個，建議）
+                    ✨ AI 自動判斷題數（依章節重點決定，3~12 題，建議）
                   </label>
                 </div>
                 {!lessonGenAutoCount && (
@@ -1414,7 +1414,7 @@ export default function AdminSmartBookUnitQA() {
                   <label className="text-sm font-medium text-gray-700 mb-2 block">
                     每章節生成數量
                     {!batchGenAutoCount && <span className="ml-2 text-purple-600 font-bold text-base">{batchGenCount} 個</span>}
-                    {batchGenAutoCount && <span className="ml-2 text-green-600 font-bold text-sm">自動依頁數計算</span>}
+                    {batchGenAutoCount && <span className="ml-2 text-green-600 font-bold text-sm">AI 自動判斷（依章節重點，3~12 題）</span>}
                   </label>
                   {/* 自動依頁數計算選項 */}
                   <div className="flex items-center gap-2 mb-2">
@@ -1426,7 +1426,7 @@ export default function AdminSmartBookUnitQA() {
                       className="rounded"
                     />
                     <label htmlFor="batchAutoCount" className="text-sm text-green-700 cursor-pointer font-medium">
-                      ✨ 自動依頁數計算（每頁約 2~3 個，最多 15 個，建議）
+                      ✨ AI 自動判斷題數（依章節重點決定，3~12 題，建議）
                     </label>
                   </div>
                   {!batchGenAutoCount && (

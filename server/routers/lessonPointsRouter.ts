@@ -78,11 +78,9 @@ export const lessonPointsAdminRouter = router({
     if (!chapter) throw new TRPCError({ code: 'NOT_FOUND', message: '章節不存在' });
 
     // 自動依頁數計算知識點數量（每頁 2~3 個，避免過多重複）
-    let finalCount = input.count;
-    if (input.autoCount && chapter.startPage && chapter.endPage) {
-      const pageCount = Math.max(1, chapter.endPage - chapter.startPage + 1);
-      finalCount = Math.min(15, Math.max(3, Math.round(pageCount * 2.5))); // 每頁約 2.5 個，最少 3 個，最多 15 個
-    }
+    // 若選擇「自動判斷」，讓 AI 依章節重點自行決定題數（3~12 題）
+    const useAiAutoCount = input.autoCount;
+    let finalCount = input.count; // 手動模式使用指定數量
 
     // 取得章節文字
     let chapterText = "";
@@ -107,7 +105,13 @@ export const lessonPointsAdminRouter = router({
       {
         role: "system",
         content: `你是一位專業的課程設計師，擅長將教科書內容轉化為引導式學習知識點。
-你的任務是從提供的章節內容中，嚴格篩選出最重要的 ${finalCount} 個核心知識點。
+你的任務是從提供的章節內容中，嚴格篩選出最重要的核心知識點。
+
+${useAiAutoCount ? `【題數由你決定】
+請根據章節內容的豐富程度，自行決定要出幾題（最少 3 題，最多 12 題）。
+- 如果章節重點多、概念豐富 → 可以出到 8~12 題
+- 如果章節重點少、內容精簡 → 只出 3~5 題就好
+- 寧可少而精，不要多而雜` : `請生成 ${finalCount} 個知識點（這是指定數量，請盡量達到，但內容不足時可以少一些）`}
 
 【知識點篩選標準 - 最重要】
 1. 只選「真正重要」的概念：章節核心定義、關鍵理論、重要分類、必考概念
@@ -127,7 +131,7 @@ export const lessonPointsAdminRouter = router({
 - 絕對不要在講解或提問中提及任何頁碼、書本頁數、「第X頁」、「(第X頁)」等頁碼資訊
 - 問題語氣要像家教在引導，不要像考試出題
 - 知識點要按照課本的邏輯順序排列
-- 寧可少不要多：${finalCount} 個是上限，如果章節內容不足，可以生成更少
+- 寧可少不要多：${useAiAutoCount ? '12 題是上限，依章節重點決定實際題數' : `${finalCount} 個是上限，如果章節內容不足，可以生成更少`}
 
 【保護購書者權益 - 最重要規則】
 選擇題必須問書本中的「具體細節」，讓有書的學生翻書才能確認答案：
