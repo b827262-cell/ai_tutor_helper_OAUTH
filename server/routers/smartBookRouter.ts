@@ -2573,13 +2573,16 @@ ${!book.hasPageNumbers ? `
 
 以下是第 ${lp.index + 1} 個知識點的內容：
 「${lp.explanation}」
-${lp.question ? `對應的引導問題：「${lp.question}」` : ''}
+
+${lp.question ? `【必須使用的指定問題】你必須向學生提出以下這個問題，不得自行出題，不得修改問題內容：
+「${lp.question}」` : '【無指定問題】請根據知識點內容自行出一道選擇題'}
+
 ${optsSummary}
 
 請按以下方式回覆：
 1. 【簡短鼓勵】用一句話鼓勵學生（例：「太棒了！」、「答對了！」），然後立刻進入第 ${lp.index + 1} 個新知識點
 2. 【引導翻書】不要直接講解這個知識點的內容！要引導學生先翻書找到相關段落。例如：「接下來我們來看第 ${lp.index + 1} 個重點，這個知識點在書中有一段非常重要的說明，請翻到『${chapter?.title || '本章節'}』這一節，找到關於『${lp.explanation.substring(0, 15)}...』的段落，讀完後就能回答我的問題。」
-3. 【引導思考】引導學生翻書後，用自然引導的語氣拋出一道選擇題（例：「翻完後，你認為...」、「找到了嗎？那你想想看...」）
+3. 【提出指定問題】引導學生翻書後，用自然引導的語氣提出上面【必須使用的指定問題】（例：「翻完後，${lp.question ? lp.question : '你認為...'}」）
 4. 必須在回覆最後附上以下選項區塊（系統會自動渲染成按鈕，不要修改這些選項）：
 
 ${codeBlock}options
@@ -2594,6 +2597,7 @@ ${codeBlock}
 - 【絕對禁止】不要重新出上一個知識點的問題，也不要說「我上一個問題讓你誤會了」
 - 【絕對禁止】不要直接講解知識點內容，必須先引導學生翻書找到相關內容再出題
 - 【絕對禁止】不要自己生成選項，必須使用上面提供的選項區塊
+- 【絕對禁止】不得自行出題，必須使用【必須使用的指定問題】中的問題
 - 不要說頁碼，用「請翻到『${chapter?.title || '本章節'}』這一節」引導學生
 - 語氣要自然有溫度，像家教在跟學生面對面聊天
 - 必須將選項區塊放在回覆最後
@@ -2706,29 +2710,43 @@ ${lessonPointPrompt || modePrompt}
       // 確保每次回應都有 options 和 answer 區塊
       const hasCompleteBlock = /```complete/.test(aiContent);
       if (!hasCompleteBlock) {
-        console.log('[DEBUG lessonPoint]', JSON.stringify({ hasLessonPoint: !!input.lessonPoint, options: input.lessonPoint?.options, optionsType: typeof input.lessonPoint?.options, optionsLen: input.lessonPoint?.options?.length, correctIndex: input.lessonPoint?.correctIndex }));
+        const debugInfo = { ts: new Date().toISOString(), hasLessonPoint: !!input.lessonPoint, options: input.lessonPoint?.options?.substring?.(0, 200), optionsType: typeof input.lessonPoint?.options, optionsLen: input.lessonPoint?.options?.length, correctIndex: input.lessonPoint?.correctIndex };
+        console.log('[DEBUG lessonPoint]', JSON.stringify(debugInfo));
+        try { fs.appendFileSync('/tmp/lessonpoint_debug.log', JSON.stringify(debugInfo) + '\n'); } catch {}
         if (input.lessonPoint && input.lessonPoint.options) {
           // 知識點模式：強制覆蓋 AI 的選項和答案，確保使用備課設定的正確選項
           // （AI 可能自行重排選項或輸出錯誤答案，強制覆蓋保證正確性）
           try {
             const lp = input.lessonPoint;
-            let opts = JSON.parse(lp.options);
-            // 處理雙重 JSON 編碼（資料庫存的是 JSON 字串的 JSON 字串）
-            if (typeof opts === 'string') opts = JSON.parse(opts);
-            if (!Array.isArray(opts)) throw new Error('options is not an array');
+            let opts: any = lp.options;
+            // 如果是字串，嘗試 JSON.parse（可能是標準 JSON 字串或雙重編碼）
+            if (typeof opts === 'string') {
+              opts = JSON.parse(opts);
+              // 處理雙重 JSON 編碼
+              if (typeof opts === 'string') opts = JSON.parse(opts);
+            }
+            // 如果已經是陣列（前端直接傳陣列的情況），直接使用
+            console.log('[DEBUG opts after parse]', JSON.stringify({ optsType: typeof opts, isArray: Array.isArray(opts), opts: JSON.stringify(opts)?.substring(0, 100) }));
+            if (!Array.isArray(opts)) throw new Error('options is not an array: ' + typeof opts);
             const correctIdx = lp.correctIndex ?? 0;
             const withHint = [...opts];
             if (!withHint.some((o: string) => o.includes('不太懂') || o.includes('再解釋'))) {
               withHint.push('🤔 我還不太懂，再解釋一次');
             }
             const optionsJsonStr = JSON.stringify(withHint);
+            console.log('[DEBUG force override] correctIdx:', correctIdx, 'optionsJsonStr:', optionsJsonStr.substring(0, 100));
             // 移除 AI 自己生成的 options 和 answer 區塊，替換為正確的
             aiContent = aiContent
               .replace(/```options\n[\s\S]*?\n```/g, '')
               .replace(/```answer\n[\s\S]*?\n```/g, '')
               .trimEnd();
             aiContent += `\n\n\`\`\`options\n${optionsJsonStr}\n\`\`\`\n\`\`\`answer\n${correctIdx}\n\`\`\``;
-          } catch {}
+            console.log('[DEBUG force override done] aiContent tail:', aiContent.slice(-200));
+            try { fs.appendFileSync('/tmp/lessonpoint_debug.log', JSON.stringify({ ts: new Date().toISOString(), event: 'override_done', correctIdx, optionsJsonStr: optionsJsonStr.substring(0, 100) }) + '\n'); } catch {};
+          } catch (e: any) { 
+            console.error('[DEBUG force override ERROR]', e?.message, e?.stack?.slice(0, 300));
+            try { fs.appendFileSync('/tmp/lessonpoint_debug.log', JSON.stringify({ ts: new Date().toISOString(), event: 'override_error', error: e?.message }) + '\n'); } catch {};
+          }
         } else {
           // 開放式模式（無知識點選項）：確保有 options 和 answer 區塊
           const hasOptionsBlock = /```options\n[\s\S]*?\n```/.test(aiContent);
