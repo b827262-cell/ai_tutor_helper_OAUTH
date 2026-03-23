@@ -2693,40 +2693,17 @@ ${lessonPointPrompt || modePrompt}
       if (input.lessonPoint) {
         aiContent = aiContent.replace(/```complete[\s\S]*?```/g, '').trimEnd();
       }
-      // 確保每次回應都有 options 區塊
+      // 確保每次回應都有 options 和 answer 區塊
       const hasCompleteBlock = /```complete/.test(aiContent);
       if (!hasCompleteBlock) {
-        if (input.lessonPoint && input.lessonPoint.options) {
-          // 知識點模式：強制覆蓋 AI 輸出的 options 和 answer，使用知識點設定的選項和正確答案索引
-          // 避免 AI 自行重排選項導致 answer 索引對不上
-          try {
-            const opts = JSON.parse(input.lessonPoint.options);
-            const correctIdx = input.lessonPoint.correctIndex ?? 0;
-            const withHint = [...opts];
-            if (!withHint.some((o: string) => o.includes('\u4e0d\u592a\u61c2') || o.includes('\u518d\u89e3\u91cb'))) {
-              withHint.push('\ud83e\udd14 \u6211\u9084\u4e0d\u592a\u61c2\uff0c\u518d\u89e3\u91cb\u4e00\u6b21');
-            }
-            // 移除 AI 自行生成的 options/answer 區塊
-            aiContent = aiContent.replace(/```options\n[\s\S]*?\n```/g, '').replace(/```answer\n[\s\S]*?\n```/g, '').trimEnd();
-            // 補上正確的 options 和 answer
-            aiContent += `\n\n\`\`\`options\n${JSON.stringify(withHint)}\n\`\`\`\n\`\`\`answer\n${correctIdx}\n\`\`\``;
-          } catch {
-            // 解析失敗：補上預設選項
-            const hasOptionsBlock = /```options\n[\s\S]*?\n```/.test(aiContent);
-            if (!hasOptionsBlock) {
-              aiContent = aiContent.trimEnd() + `\n\n\`\`\`options\n["\u2705 \u6e05\u695a\u4e86\uff0c\u7e7c\u7e8c", "\ud83d\udd04 \u8acb\u63db\u500b\u65b9\u5f0f\u8aaa\u660e", "\ud83d\udcd6 \u8209\u500b\u4f8b\u5b50\u8aaa\u660e"]\n\`\`\`\n\`\`\`answer\n-1\n\`\`\``;
-            }
-          }
-        } else {
-          // 非知識點模式（開放式問答）：確保有 options 區塊
-          const hasOptionsBlock = /```options\n[\s\S]*?\n```/.test(aiContent);
-          const hasAnswerBlock = /```answer\n[\s\S]*?\n```/.test(aiContent);
-          if (!hasOptionsBlock) {
-            // AI 沒有附選項，補上預設選項（開放式）
-            aiContent = aiContent.trimEnd() + `\n\n\`\`\`options\n["\u2705 \u6e05\u695a\u4e86\uff0c\u7e7c\u7e8c", "\ud83d\udd04 \u8acb\u63db\u500b\u65b9\u5f0f\u8aaa\u660e", "\ud83d\udcd6 \u8209\u500b\u4f8b\u5b50\u8aaa\u660e"]\n\`\`\`\n\`\`\`answer\n-1\n\`\`\``;
-          } else if (!hasAnswerBlock) {
-            aiContent = aiContent.trimEnd() + `\n\`\`\`answer\n-1\n\`\`\``;
-          }
+        const hasOptionsBlock = /```options\n[\s\S]*?\n```/.test(aiContent);
+        const hasAnswerBlock = /```answer\n[\s\S]*?\n```/.test(aiContent);
+        if (!hasOptionsBlock) {
+          // AI 沒有附選項，補上預設選項（開放式）
+          aiContent = aiContent.trimEnd() + `\n\n\`\`\`options\n["✅ 清楚了，繼續", "🔄 請換個方式說明", "📖 舉個例子說明"]\n\`\`\`\n\`\`\`answer\n-1\n\`\`\``;
+        } else if (!hasAnswerBlock) {
+          // AI 有選項但沒有 answer，補上 -1（開放式）
+          aiContent = aiContent.trimEnd() + `\n\`\`\`answer\n-1\n\`\`\``;
         }
       }
     }
