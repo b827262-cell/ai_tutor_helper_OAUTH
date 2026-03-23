@@ -554,6 +554,20 @@
       "when": 1774172188933,
       "tag": "0078_goofy_tinkerer",
       "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "5",
+      "when": 1774274744848,
+      "tag": "0079_polite_changeling",
+      "breakpoints": true
+    },
+    {
+      "idx": 80,
+      "version": "5",
+      "when": 1774275230514,
+      "tag": "0080_rapid_black_tarantula",
+      "breakpoints": true
     }
   ]
 }
