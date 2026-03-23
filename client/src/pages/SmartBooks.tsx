@@ -3394,7 +3394,7 @@ function ChapterLearning({
                           <div className="prose prose-sm max-w-none leading-relaxed [&_p]:mb-3 [&_ul]:mb-3 [&_ol]:mb-3 [&_li]:mb-1 [&_h1]:text-base [&_h2]:text-sm [&_h3]:text-sm [&_strong]:font-semibold" style={{ fontSize: `${fontSize}px` }}>
                             <Streamdown>{cleanContent}</Streamdown>
                           </div>
-                          {filteredOptions.length > 0 && (
+                          {filteredOptions.length > 0 && !(lessonAllCompleted && !isAnswered) && (
                             <div className="flex flex-col gap-2 mt-3">
                               {filteredOptions.map(({ opt }, oIdx) => {
                                 const isCorrect = oIdx === filteredCorrectIdx;
