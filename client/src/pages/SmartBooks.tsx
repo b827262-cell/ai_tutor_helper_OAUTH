@@ -3474,8 +3474,9 @@ function ChapterLearning({
                                           chapterId: chapter.id,
                                           message: opt,
                                           isInitial: false,
-                                          isReviewMode: isOpenLastPoint ? true : isReviewMode,
-                                          isGuidedMode: isOpenLastPoint ? false : isInGuidedMode,
+                                          isReviewMode: false,
+                                          // 最後一題保持 isGuidedMode:true，讓 server 走「引導式學習完成」 prompt，而非從對話歷史推斷要繼續教下一個知識點
+                                          isGuidedMode: isInGuidedMode, // 保持 isGuidedMode:true，最後一題的 lessonPoint:null 會觸發完成模式
                                           lessonPoint: nextPointForSend ? {
                                             explanation: nextPointForSend.explanation || '',
                                             question: nextPointForSend.question || undefined,
@@ -3510,15 +3511,16 @@ function ChapterLearning({
                                             { role: 'assistant' as const, content: '', isStreaming: true },
                                           ]);
                                           setLoading(true);
-                                          // 若已是最後一個知識點，不傳 lessonPoint，讓 AI 知道已完成所有知識點
+                                          // 若已是最後一個知識點，傳 isGuidedMode:true + lessonPoint:null
+                                          // 讓 AI 進入「引導式學習完成」的鼓勵模式，而非從對話歷史推斷要繼續教下一個知識點
                                           const nextPointForCorrect = isLastPoint ? null : (lessonPointsList[nextIdx] || null);
                                           sendMessage.mutate({
                                             bookId: book.id,
                                             chapterId: chapter.id,
                                             message: opt,
                                             isInitial: false,
-                                            isReviewMode: isLastPoint ? true : false,
-                                            isGuidedMode: isLastPoint ? false : true,
+                                            isReviewMode: false,
+                                            isGuidedMode: true, // 最後一題也保持 isGuidedMode:true，讓 server 走「引導式學習完成」 prompt
                                             lessonPoint: nextPointForCorrect ? {
                                               explanation: nextPointForCorrect.explanation || '',
                                               question: nextPointForCorrect.question || undefined,
