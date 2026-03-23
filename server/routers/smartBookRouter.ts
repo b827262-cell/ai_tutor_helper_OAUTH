@@ -2719,7 +2719,7 @@ ${lessonPointPrompt || modePrompt}
             .replace(/```options\n[\s\S]*?\n```/g, '')
             .replace(/```answer\n[\s\S]*?\n```/g, '')
             .trimEnd();
-          aiContent += `\n\n\`\`\`options\n["📚 開始本章節內容"]\n\`\`\`\n\`\`\`answer\n-1\n\`\`\``;
+          aiContent += `\n\n\`\`\`options\n["✅ 開始！"]\n\`\`\`\n\`\`\`answer\n-1\n\`\`\``;
         } else if (input.lessonPoint && input.lessonPoint.options) {
           // 知識點模式：強制覆蓋 AI 的選項和答案，確保使用備課設定的正確選項
           // （AI 可能自行重排選項或輸出錯誤答案，強制覆蓋保證正確性）

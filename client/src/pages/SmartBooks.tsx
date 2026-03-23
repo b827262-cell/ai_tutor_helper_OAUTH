@@ -3368,8 +3368,10 @@ function ChapterLearning({
                                 const isSelected = oIdx === selectedIdx;
                                 const isWrong = oIdx === wrongIdx;
                                 let btnCls = 'text-left text-sm rounded-xl px-4 py-2.5 border font-medium transition-all ';
+                                const isOpenEnded = filteredCorrectIdx < 0; // 開放式問題（無標準答案）
                                 if (isAnswered) {
                                   if (isSelected && isCorrect) btnCls += 'bg-green-100 border-green-400 text-green-800';
+                                  else if (isSelected && isOpenEnded) btnCls += 'bg-blue-100 border-blue-400 text-blue-800'; // 開放式/開場白：藍色
                                   else if (isSelected && !isCorrect) btnCls += 'bg-red-100 border-red-400 text-red-800';
                                   else if (isCorrect) btnCls += 'bg-green-50 border-green-300 text-green-700';
                                   else btnCls += 'bg-gray-50 border-gray-200 text-gray-400 opacity-60';
@@ -3399,8 +3401,8 @@ function ChapterLearning({
                                       // 判斷對錯（使用過濾後的 filteredCorrectIdx，避免「不太懂」選項導致索引偏移）
                                       const hasCorrectAnswer = filteredCorrectIdx >= 0;
                                       const isCorrectAnswer = hasCorrectAnswer && oIdx === filteredCorrectIdx;
-                                      if (opt === '📚 開始本章節內容') {
-                                        // 開場白「開始本章節內容」按鈕：不記錄知識點完成，直接出第一個知識點的題目
+                                      if (opt === '✅ 開始！') {
+                                        // 開場白「✅ 開始！」按鈕：不記錄知識點完成，直接出第一個知識點的題目
                                         setMessages(prev => [
                                           ...prev.filter(m => !m.isStreaming).map((m, i) => i === idx ? { ...m, chatAnswered: true, chatSelectedIdx: oIdx } : m),
                                           { role: 'assistant' as const, content: '', isStreaming: true },
