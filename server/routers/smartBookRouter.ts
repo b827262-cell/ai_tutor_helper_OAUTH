@@ -2550,15 +2550,20 @@ ${!book.hasPageNumbers ? `
       let correctAnswerStr = String(lp.correctIndex ?? 0);
       if (lp.options) {
         try {
-          const opts = JSON.parse(lp.options);
-          const correctIdx = lp.correctIndex ?? 0;
-          optsSummary = `選項：${opts.map((o: string, i: number) => `${['A','B','C','D'][i]}. ${o}`).join('  ')}
+          let opts = JSON.parse(lp.options);
+          // 處理雙重 JSON 編碼（資料庫存的是 JSON 字串的 JSON 字串）
+          if (typeof opts === 'string') opts = JSON.parse(opts);
+          if (Array.isArray(opts)) {
+            const correctIdx = lp.correctIndex ?? 0;
+            optsSummary = `選項：${opts.map((o: string, i: number) => `${['A','B','C','D'][i]}. ${o}`).join('  ')}
 正確答案：${['A','B','C','D'][correctIdx]}. ${opts[correctIdx]}`;
-          const withHint = [...opts];
-          if (!withHint.some((o: string) => o.includes('不太懂') || o.includes('再解釋'))) {
-            withHint.push('🤔 我還不太懂，再解釋一次');
+            const withHint = [...opts];
+            if (!withHint.some((o: string) => o.includes('不太懂') || o.includes('再解釋'))) {
+              withHint.push('🤔 我還不太懂，再解釋一次');
+            }
+            optionsJsonStr = JSON.stringify(withHint);
+            correctAnswerStr = String(correctIdx);
           }
-          optionsJsonStr = JSON.stringify(withHint);
         } catch {}
       }
       lessonPointPrompt = `
@@ -2696,12 +2701,16 @@ ${lessonPointPrompt || modePrompt}
       // 確保每次回應都有 options 和 answer 區塊
       const hasCompleteBlock = /```complete/.test(aiContent);
       if (!hasCompleteBlock) {
+        console.log('[DEBUG lessonPoint]', JSON.stringify({ hasLessonPoint: !!input.lessonPoint, options: input.lessonPoint?.options, optionsType: typeof input.lessonPoint?.options, optionsLen: input.lessonPoint?.options?.length, correctIndex: input.lessonPoint?.correctIndex }));
         if (input.lessonPoint && input.lessonPoint.options) {
           // 知識點模式：強制覆蓋 AI 的選項和答案，確保使用備課設定的正確選項
           // （AI 可能自行重排選項或輸出錯誤答案，強制覆蓋保證正確性）
           try {
             const lp = input.lessonPoint;
-            const opts = JSON.parse(lp.options);
+            let opts = JSON.parse(lp.options);
+            // 處理雙重 JSON 編碼（資料庫存的是 JSON 字串的 JSON 字串）
+            if (typeof opts === 'string') opts = JSON.parse(opts);
+            if (!Array.isArray(opts)) throw new Error('options is not an array');
             const correctIdx = lp.correctIndex ?? 0;
             const withHint = [...opts];
             if (!withHint.some((o: string) => o.includes('不太懂') || o.includes('再解釋'))) {

@@ -1,0 +1,40 @@
+{
+  "query": "SELECT id, LEFT(explanation, 80) as explanation_preview, options, correct_index FROM lesson_points WHERE explanation LIKE '%大數據%' OR explanation LIKE '%5V%' OR explanation LIKE '%Volume%' LIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, LEFT(explanation, 80) as explanation_preview, options, correct_index FROM lesson_points WHERE explanation LIKE '%大數據%' OR explanation LIKE '%5V%' OR explanation LIKE '%Volume%' LIMIT 5;",
+  "rows": [
+    {
+      "id": "873",
+      "explanation_preview": "大數據時代，我們常常聽到『5V』這個詞，它描述了大數據的五個主要特徵：海量、高速、多樣、價值和真實性。這就像是數據的『身份證』，告訴我們大數據到底有多厲害！",
+      "options": "\"[\\\"數據的巨大規模\\\",\\\"數據的處理速度\\\",\\\"數據的潛在價值\\\"]\"",
+      "correct_index": "1"
+    },
+    {
+      "id": "883",
+      "explanation_preview": "現在大家都在說『大數據』，這可不是隨便說說的喔！它有幾個很重要的特點，就像大數據的身分證一樣。其中一個特點就是『Volume』，也就是數據的量非常非常大，多到你",
+      "options": "\"[\\\"數據的種類很多樣\\\",\\\"數據的處理速度很快\\\",\\\"數據的規模非常龐大\\\"]\"",
+      "correct_index": "2"
+    },
+    {
+      "id": "884",
+      "explanation_preview": "除了數據量大（Volume），大數據還有另一個很酷的特點叫做『Velocity』。這就像數據跑得非常快，需要我們能即時或非常有效率地處理它。你想想看，像是網路直",
+      "options": "\"[\\\"數據的準確性\\\",\\\"數據的即時性與高效處理\\\",\\\"數據的潛在價值\\\"]\"",
+      "correct_index": "1"
+    },
+    {
+      "id": "885",
+      "explanation_preview": "大數據還有一個很豐富的特點，叫做『Variety』，這就像數據的種類非常多樣化。它不只是數字表格，還包括了文字、圖片、聲音、影像等等，非常多元喔！",
+      "options": "\"[\\\"數據的數量很多\\\",\\\"數據的來源很可靠\\\",\\\"數據的類型非常豐富\\\"]\"",
+      "correct_index": "2"
+    },
+    {
+      "id": "886",
+      "explanation_preview": "大數據之所以這麼受重視，還有一個很重要的原因，就是它具有『Value』，也就是潛在的價值。就像一座寶藏，雖然還沒被挖掘出來，但我們知道裡面藏著許多有用的資訊和商",
+      "options": "\"[\\\"數據是免費的\\\",\\\"數據本身就很有價值\\\",\\\"數據包含著可以被發掘的潛在價值\\\"]\"",
+      "correct_index": "2"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\texplanation_preview\toptions\tcorrect_index\n873\t大數據時代，我們常常聽到『5V』這個詞，它描述了大數據的五個主要特徵：海量、高速、多樣、價值和真實性。這就像是數據的『身份證』，告訴我們大數據到底有多厲害！\t\"[\\\"數據的巨大規模\\\",\\\"數據的處理速度\\\",\\\"數據的潛在價值\\\"]\"\t1\n883\t現在大家都在說『大數據』，這可不是隨便說說的喔！它有幾個很重要的特點，就像大數據的身分證一樣。其中一個特點就是『Volume』，也就是數據的量非常非常大，多到你\t\"[\\\"數據的種類很多樣\\\",\\\"數據的處理速度很快\\\",\\\"數據的規模非常龐大\\\"]\"\t2\n884\t除了數據量大（Volume），大數據還有另一個很酷的特點叫做『Velocity』。這就像數據跑得非常快，需要我們能即時或非常有效率地處理它。你想想看，像是網路直\t\"[\\\"數據的準確性\\\",\\\"數據的即時性與高效處理\\\",\\\"數據的潛在價值\\\"]\"\t1\n885\t大數據還有一個很豐富的特點，叫做『Variety』，這就像數據的種類非常多樣化。它不只是數字表格，還包括了文字、圖片、聲音、影像等等，非常多元喔！\t\"[\\\"數據的數量很多\\\",\\\"數據的來源很可靠\\\",\\\"數據的類型非常豐富\\\"]\"\t2\n886\t大數據之所以這麼受重視，還有一個很重要的原因，就是它具有『Value』，也就是潛在的價值。就像一座寶藏，雖然還沒被挖掘出來，但我們知道裡面藏著許多有用的資訊和商\t\"[\\\"數據是免費的\\\",\\\"數據本身就很有價值\\\",\\\"數據包含著可以被發掘的潛在價值\\\"]\"\t2\n",
+  "stderr": "",
+  "execution_time_ms": 1689
+}
