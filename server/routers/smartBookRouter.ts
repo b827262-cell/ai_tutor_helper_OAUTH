@@ -2754,7 +2754,13 @@ ${lessonPointPrompt || modePrompt}
             .replace(/```options\n[\s\S]*?\n```/g, '')
             .replace(/```answer\n[\s\S]*?\n```/g, '')
             .trimEnd();
-          aiContent += `\n\n\`\`\`options\n["✅ 清楚了，繼續", "🔄 請換個方式說明", "📖 舉個例子說明"]\n\`\`\`\n\`\`\`answer\n-1\n\`\`\``;
+          if (input.isInitial) {
+            // 開場白：只顯示一個「開始本章節內容」按鈕
+            aiContent += `\n\n\`\`\`options\n["📚 開始本章節內容"]\n\`\`\`\n\`\`\`answer\n-1\n\`\`\``;
+          } else {
+            // 一般開放式問答：顯示三個選項
+            aiContent += `\n\n\`\`\`options\n["✅ 清楚了，繼續", "🔄 請換個方式說明", "📖 舉個例子說明"]\n\`\`\`\n\`\`\`answer\n-1\n\`\`\``;
+          }
         }
       }
     }
