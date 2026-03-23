@@ -291,7 +291,7 @@ export default function AdminSmartBookUnitQA() {
   const initialChapterId = parseInt(queryParams.get("chapterId") || "0") || undefined;
   const [lessonSelectedChapterId, setLessonSelectedChapterId] = useState<number | undefined>(initialChapterId);
   const [currentPdfPage, setCurrentPdfPage] = useState(1); // 目前 PDF 頁碼
-  const [showPdfPanel, setShowPdfPanel] = useState(true); // 是否顯示 PDF 左側面板
+  const [showPdfPanel, setShowPdfPanel] = useState(false); // 是否顯示 PDF 左側面板（預設關閉省效能）
   const pdfUrl = chaptersData?.book?.pdfUrl ?? "";
   const [lessonForm, setLessonForm] = useState({
     explanation: "",
