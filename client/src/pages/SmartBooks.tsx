@@ -2741,25 +2741,6 @@ function ChapterLearning({
             <div className="space-y-2">
               <button
                 onClick={() => {
-                  const aiMsgs = messages.filter(m => m.role === 'assistant' && m.content && !m.isStreaming);
-                  if (aiMsgs.length === 0) {
-                    toast.error('目前沒有可收藏的 AI 回覆');
-                    return;
-                  }
-                  saveAllMutation.mutate({
-                    bookId: book.id,
-                    chapterId: chapter.id,
-                    contents: aiMsgs.map(m => m.content),
-                  });
-                }}
-                disabled={saveAllMutation.isPending}
-                className="w-full py-2.5 bg-purple-600 hover:bg-purple-700 text-white rounded-xl text-sm font-medium flex items-center justify-center gap-2 disabled:opacity-50"
-              >
-                {saveAllMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : '⭐'}
-                一鍵收藏全部對話
-              </button>
-              <button
-                onClick={() => {
                   setMessages([]);
                   setSavedMsgIds(new Set());
                   setQuestionCount(0);
@@ -3402,7 +3383,7 @@ function ChapterLearning({
                           <div className="prose prose-sm max-w-none leading-relaxed [&_p]:mb-3 [&_ul]:mb-3 [&_ol]:mb-3 [&_li]:mb-1 [&_h1]:text-base [&_h2]:text-sm [&_h3]:text-sm [&_strong]:font-semibold" style={{ fontSize: `${fontSize}px` }}>
                             <Streamdown>{cleanContent}</Streamdown>
                           </div>
-                          {filteredOptions.length > 0 && !(lessonAllCompleted && isAnswered) && (
+                          {filteredOptions.length > 0 && (
                             <div className="flex flex-col gap-2 mt-3">
                               {filteredOptions.map(({ opt }, oIdx) => {
                                 const isCorrect = oIdx === filteredCorrectIdx;
@@ -3849,38 +3830,18 @@ function ChapterLearning({
           </div>
         )}
         {/* 複習測驗 UI 已移除 */}
-        {/* 完成後：一鍵儲存對話 */}
-        {lessonAllCompleted && isReviewMode && (
+        {/* 完成後：匯出題庫 */}
+        {lessonAllCompleted && isReviewMode && (reviewBankCount?.count ?? 0) >= 100 && (
           <div className="max-w-4xl mx-auto mb-2 flex gap-2 flex-wrap">
-            <button
-              onClick={() => {
-                const conversationData = messages.map(m => ({
-                  role: m.role,
-                  content: m.content,
-                }));
-                saveFullConversationMutation.mutate({
-                  bookId: book.id,
-                  chapterId: chapter.id,
-                  conversationJson: JSON.stringify(conversationData),
-                });
-              }}
-              disabled={saveFullConversationMutation.isPending}
-              className="flex items-center gap-1.5 text-xs px-3 py-1.5 bg-emerald-50 border border-emerald-300 text-emerald-700 rounded-lg hover:bg-emerald-100 transition-colors disabled:opacity-50"
+            <a
+              href={`/api/smart-book/export-review-questions?bookId=${book.id}&chapterId=${chapter.id}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center gap-1.5 text-xs px-3 py-1.5 bg-blue-50 border border-blue-300 text-blue-700 rounded-lg hover:bg-blue-100 transition-colors"
             >
-              {saveFullConversationMutation.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : <BookmarkPlus className="w-3 h-3" />}
-              一鍵儲存對話到收藏
-            </button>
-            {(reviewBankCount?.count ?? 0) >= 100 && (
-              <a
-                href={`/api/smart-book/export-review-questions?bookId=${book.id}&chapterId=${chapter.id}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center gap-1.5 text-xs px-3 py-1.5 bg-blue-50 border border-blue-300 text-blue-700 rounded-lg hover:bg-blue-100 transition-colors"
-              >
-                <Download className="w-3 h-3" />
-                匯出 Word 題庫（共 {reviewBankCount?.count} 題）
-              </a>
-            )}
+              <Download className="w-3 h-3" />
+              匯出 Word 題庫（共 {reviewBankCount?.count} 題）
+            </a>
           </div>
         )}
         {!isInputLocked && creditData !== undefined && (((creditData as any).accountPermanentCredits ?? 0) === 0 && (creditData.dailyBalance ?? 0) === 0 && (creditData.balance ?? 0) === 0) && (
