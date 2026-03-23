@@ -2067,9 +2067,10 @@ function ChapterLearning({
     // pointIndexOverride === null 表示「不傳知識點」（所有知識點完成後）
     // pointIndexOverride === undefined 表示「傳當前知識點」（預設行為）
     // pointIndexOverride === number 表示「傳指定索引的知識點」
-    const isInGuidedNow = hasLessonPoints && !lessonAllCompleted && !isReviewMode;
-    const shouldSendLessonPoint = isInGuidedNow && pointIndexOverride !== null;
     const pointIdx = (pointIndexOverride !== undefined && pointIndexOverride !== null) ? pointIndexOverride : currentLessonIndex;
+    // pointIdx 必須在陣列範圍內，否則視為已完成所有知識點
+    const isInGuidedNow = hasLessonPoints && !lessonAllCompleted && !isReviewMode && pointIdx < lessonPointsList.length;
+    const shouldSendLessonPoint = isInGuidedNow && pointIndexOverride !== null;
     const currentPointForBypass = (shouldSendLessonPoint && lessonPointsList[pointIdx])
       ? lessonPointsList[pointIdx]
       : null;
@@ -2126,7 +2127,9 @@ function ChapterLearning({
     ]);
 
     // 有知識點列表且尚未完成時，自動帶入當前知識點，讓 AI 走 lessonPointPrompt 路徑
-    const currentPointForSend = (hasLessonPoints && !lessonAllCompleted && !isReviewMode)
+    // 注意：currentLessonIndex 必須在陣列範圍內，否則視為已完成所有知識點
+    const isStillInGuidedMode = hasLessonPoints && !lessonAllCompleted && !isReviewMode && currentLessonIndex < lessonPointsList.length;
+    const currentPointForSend = isStillInGuidedMode
       ? lessonPointsList[currentLessonIndex]
       : null;
     sendMessage.mutate({
@@ -2135,7 +2138,7 @@ function ChapterLearning({
       message: text || '請幫我解說這張圖表的意義、讀法與考試重點。',
       isInitial: false,
       isReviewMode: isReviewMode,
-      isGuidedMode: hasLessonPoints && !lessonAllCompleted && !isReviewMode,
+      isGuidedMode: isStillInGuidedMode,
       imageUrl: imageUrl || undefined,
       lessonPoint: currentPointForSend ? {
         explanation: currentPointForSend.explanation || '',
