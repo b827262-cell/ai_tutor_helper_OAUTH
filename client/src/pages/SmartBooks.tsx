@@ -918,8 +918,13 @@ function SavedNotebook({ bookId }: { bookId: number }) {
               let highlights: Array<{ start: number; end: number; color: string }> = [];
               try { highlights = JSON.parse(item.highlights || '[]'); } catch { highlights = []; }
               const hasHighlights = highlights.length > 0;
-              // 純文字內容（用於螢光筆偏移計算）
-              const plainContent = item.content || '';
+              // 純文字內容（用於螢光筆偏移計算），過濾掉 options/answer/complete 代碼塊
+              const plainContent = (item.content || '')
+                .replace(/```options\n[\s\S]*?\n```/g, '')
+                .replace(/```answer\n[\s\S]*?\n```/g, '')
+                .replace(/```complete[\s\S]*?```/g, '')
+                .replace(/```complete/g, '')
+                .trim();
               // 將螢光筆標記套用到純文字
               const highlightedHtml = applyHighlights(plainContent, highlights);
               const isSelected = selectedIds.has(item.id);
@@ -1033,7 +1038,7 @@ function SavedNotebook({ bookId }: { bookId: number }) {
                       </button>
                     </div>
                     <p className="text-xs text-gray-400 mt-1">
-                      {new Date(item.createdAt).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                      {new Date(typeof item.createdAt === 'string' && !item.createdAt.endsWith('Z') ? item.createdAt + 'Z' : item.createdAt).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
                     </p>
                   </div>
                   {/* 筆記區 */}
