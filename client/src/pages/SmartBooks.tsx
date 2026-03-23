@@ -3284,19 +3284,26 @@ function ChapterLearning({
                         correctIdx = parseInt(answerMatch[1].trim(), 10);
                       }
                       // 追蹤此訊息是否已回答（用 idx 作 key）
-                              const isAnswered = (msg as any).chatAnswered;
-                                      const selectedIdx = (msg as any).chatSelectedIdx ?? -1;
-                                      const wrongIdx = (msg as any).chatWrongIdx ?? -1;
-                                      const hintText = (msg as any).chatHint || '';
+                      const isAnswered = (msg as any).chatAnswered;
+                      const selectedIdx = (msg as any).chatSelectedIdx ?? -1;
+                      const wrongIdx = (msg as any).chatWrongIdx ?? -1;
+                      const hintText = (msg as any).chatHint || '';
+                      // 過濾「不太懂」類型選項，並同步計算過濾後的 correctIdx
+                      const confusedKeywords = ['不太懂', '再解釋', '不懂'];
+                      const filteredOptions: { opt: string; origIdx: number }[] = parsedOptions
+                        .map((opt, i) => ({ opt, origIdx: i }))
+                        .filter(({ opt }) => !confusedKeywords.some(k => opt.includes(k)));
+                      // correctIdx 在過濾後的新索引
+                      const filteredCorrectIdx = filteredOptions.findIndex(({ origIdx }) => origIdx === correctIdx);
                       return (
                         <div>
                           <div className="prose prose-sm max-w-none leading-relaxed [&_p]:mb-3 [&_ul]:mb-3 [&_ol]:mb-3 [&_li]:mb-1 [&_h1]:text-base [&_h2]:text-sm [&_h3]:text-sm [&_strong]:font-semibold" style={{ fontSize: `${fontSize}px` }}>
                             <Streamdown>{cleanContent}</Streamdown>
                           </div>
-                          {parsedOptions.length > 0 && (
+                          {filteredOptions.length > 0 && (
                             <div className="flex flex-col gap-2 mt-3">
-                              {parsedOptions.filter(opt => !opt.includes('不太懂') && !opt.includes('再解釋') && !opt.includes('不懂')).map((opt, oIdx) => {
-                                const isCorrect = oIdx === correctIdx;
+                              {filteredOptions.map(({ opt }, oIdx) => {
+                                const isCorrect = oIdx === filteredCorrectIdx;
                                 const isSelected = oIdx === selectedIdx;
                                 const isWrong = oIdx === wrongIdx;
                                 let btnCls = 'text-left text-sm rounded-xl px-4 py-2.5 border font-medium transition-all ';
@@ -3328,9 +3335,9 @@ function ChapterLearning({
                                         handleSendBypassLock(opt, isInGuidedMode, currentLessonIndex);
                                         return;
                                       }
-                                      // 判斷對錯
-                                      const hasCorrectAnswer = correctIdx >= 0;
-                                      const isCorrectAnswer = hasCorrectAnswer && oIdx === correctIdx;
+                                      // 判斷對錯（使用過濾後的 filteredCorrectIdx，避免「不太懂」選項導致索引偏移）
+                                      const hasCorrectAnswer = filteredCorrectIdx >= 0;
+                                      const isCorrectAnswer = hasCorrectAnswer && oIdx === filteredCorrectIdx;
                                       if (!hasCorrectAnswer) {
                                         // 開放式問題（沒有標準答案）：直接發送給 AI，不顯示對錯
                                         // 開放式問題視為已完成，記錄進度並前進到下一個知識點
@@ -3442,9 +3449,9 @@ function ChapterLearning({
                                       }
                                     }}
                                   >
-                                    {isAnswered && isSelected && correctIdx >= 0 && isCorrect && <span className="mr-1">✅</span>}
-                                    {isAnswered && isSelected && correctIdx >= 0 && !isCorrect && <span className="mr-1">❌</span>}
-                                    {isAnswered && isSelected && correctIdx < 0 && <span className="mr-1">💬</span>}
+                                    {isAnswered && isSelected && filteredCorrectIdx >= 0 && isCorrect && <span className="mr-1">✅</span>}
+                                    {isAnswered && isSelected && filteredCorrectIdx >= 0 && !isCorrect && <span className="mr-1">❌</span>}
+                                    {isAnswered && isSelected && filteredCorrectIdx < 0 && <span className="mr-1">💬</span>}
                                     {!isAnswered && isWrong && <span className="mr-1">❌</span>}
                                     {opt}
                                   </button>
