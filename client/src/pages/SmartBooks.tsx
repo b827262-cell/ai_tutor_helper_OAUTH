@@ -1558,18 +1558,15 @@ function ChapterLearning({
   const [lessonAllCompleted, setLessonAllCompleted] = useState(false);
   // 標記是否正在清空重置（防止 useEffect 覆蓋清空後的 currentLessonIndex）
   const isResettingRef = useRef(false);
+  // 待顯示的完成訊息（等 AI streaming 結束後才插入）
+  const pendingAllCompletedRef = useRef(false);
   // 記錄知識點答題
   const recordLessonAnswerMutation = trpc.lessonPointsStudent.recordAnswer.useMutation({
     onSuccess: (data) => {
       refetchLessonProgress();
-      // 如果所有知識點已完成，直接進入自由問答模式
+      // 如果所有知識點已完成，等 AI streaming 結束後再顯示完成訊息
       if (data && (data as any).allCompleted && !lessonAllCompleted) {
-        setLessonAllCompleted(true);
-        setIsReviewMode(true);
-        setMessages(prev => [
-          ...prev,
-          { role: 'assistant' as const, content: '🎉 **太棒了！本章節所有知識點都學完了！**\n\n現在進入自由問答模式，有任何問題都可以直接問我，也可以上傳圖片或拍照提問！' },
-        ]);
+        pendingAllCompletedRef.current = true;
       }
     },
   });
@@ -1874,6 +1871,18 @@ function ChapterLearning({
       // 標記開場白完成
       if (!isInitialDone) {
         setIsInitialDone(true);
+      }
+      // 待顯示完成訊息：AI streaming 結束後才插入，避免在 AI 解析前就出現
+      if (pendingAllCompletedRef.current) {
+        pendingAllCompletedRef.current = false;
+        setTimeout(() => {
+          setLessonAllCompleted(true);
+          setIsReviewMode(true);
+          setMessages(prev => [
+            ...prev,
+            { role: 'assistant' as const, content: '🎉 **太棒了！本章節所有知識點都學完了！**\n\n現在進入自由問答模式，有任何問題都可以直接問我，也可以上傳圖片或拍照提問！' },
+          ]);
+        }, 600);
       }
       // 問題計數：每 10 問提醒清空（只在自由對話模式，引導式學習不觸發）
       if (!isGuidedMode) {
