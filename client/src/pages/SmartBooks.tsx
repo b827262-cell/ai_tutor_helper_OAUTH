@@ -1552,6 +1552,7 @@ function ChapterLearning({
   const [currentLessonIndex, setCurrentLessonIndex] = useState(0);
   // 是否已回答當前知識點
   const [lessonAnswerState, setLessonAnswerState] = useState<{ answered: boolean; correct: boolean; selectedIndex: number | null }>({ answered: false, correct: false, selectedIndex: null });
+  const [pendingOptionIndex, setPendingOptionIndex] = useState<number | null>(null); // 即時視覺反饋：按下瞬間
   const [showHint, setShowHint] = useState(false);
   // 是否已完成所有知識點（進入自由問答）
   const [lessonAllCompleted, setLessonAllCompleted] = useState(false);
@@ -2120,13 +2121,18 @@ function ChapterLearning({
 
   // ===== 引導式學習：處理選項點擊 =====
   const handleLessonOptionClick = (optionIndex: number) => {
-    if (lessonAnswerState.answered) return;
+    if (lessonAnswerState.answered || pendingOptionIndex !== null) return;
+    setPendingOptionIndex(optionIndex); // 即時視覺反饋
     const currentPoint = lessonPointsList[currentLessonIndex];
     if (!currentPoint) return;
     const options: string[] = JSON.parse(currentPoint.options || '[]');
     const correctIndex: number = Number(currentPoint.correctIndex ?? 0);
     const isCorrect = optionIndex === correctIndex;
-    setLessonAnswerState({ answered: true, correct: isCorrect, selectedIndex: optionIndex });
+    // 短暫延遲讓使用者看到 pending 視覺反饋，再顯示答題結果
+    setTimeout(() => {
+      setLessonAnswerState({ answered: true, correct: isCorrect, selectedIndex: optionIndex });
+      setPendingOptionIndex(null); // 清除 pending 狀態
+    }, 150);
     // 記錄答題
     recordLessonAnswerMutation.mutate({
       bookId: book.id,
@@ -2141,6 +2147,7 @@ function ChapterLearning({
         if (nextIndex < lessonPointsList.length) {
           setCurrentLessonIndex(nextIndex);
           setLessonAnswerState({ answered: false, correct: false, selectedIndex: null });
+          setPendingOptionIndex(null);
           setShowHint(false);
         }
         // 如果 nextIndex >= lessonPointsList.length，不在這裡觸發複習測驗
@@ -2151,6 +2158,7 @@ function ChapterLearning({
     if (!isCorrect) {
       setTimeout(() => {
         setLessonAnswerState({ answered: false, correct: false, selectedIndex: null });
+        setPendingOptionIndex(null);
       }, 2500);
     }
   };
@@ -3145,14 +3153,21 @@ function ChapterLearning({
                     {options.map((opt, idx) => {
                       const isSelected = lessonAnswerState.selectedIndex === idx;
                       const isCorrect = idx === correctIndex;
-                      let btnClass = 'w-full text-left rounded-xl px-4 py-3 border text-sm font-medium transition-all ';
+                      const isPending = pendingOptionIndex === idx;
+                      let btnClass = 'w-full text-left rounded-xl px-4 py-3 border text-sm font-medium transition-all duration-100 ';
                       if (lessonAnswerState.answered) {
                         if (isSelected && lessonAnswerState.correct) btnClass += 'bg-green-100 border-green-400 text-green-800';
                         else if (isSelected && !lessonAnswerState.correct) btnClass += 'bg-red-100 border-red-400 text-red-800';
                         else if (isCorrect && !lessonAnswerState.correct) btnClass += 'bg-green-50 border-green-300 text-green-700';
                         else btnClass += 'bg-gray-50 border-gray-200 text-gray-500 opacity-60';
+                      } else if (isPending) {
+                        // 即時視覺反饋：按下瞬間顯示藍色選中狀態
+                        btnClass += 'bg-blue-100 border-blue-400 text-blue-800 scale-95 opacity-80';
+                      } else if (pendingOptionIndex !== null) {
+                        // 其他選項在 pending 時變灰
+                        btnClass += 'bg-gray-50 border-gray-200 text-gray-400 opacity-50 cursor-not-allowed';
                       } else {
-                        btnClass += 'bg-white border-gray-200 text-gray-700 hover:bg-blue-50 hover:border-blue-300 hover:text-blue-700 cursor-pointer';
+                        btnClass += 'bg-white border-gray-200 text-gray-700 hover:bg-blue-50 hover:border-blue-300 hover:text-blue-700 cursor-pointer active:scale-95 active:bg-blue-100';
                       }
                       return (
                         <button
@@ -3160,9 +3175,10 @@ function ChapterLearning({
                           className={btnClass}
                           style={{ fontSize: `${fontSize}px` }}
                           onClick={() => handleLessonOptionClick(idx)}
-                          disabled={lessonAnswerState.answered}
+                          disabled={lessonAnswerState.answered || pendingOptionIndex !== null}
                         >
                           <span className="font-bold mr-2">{['A', 'B', 'C', 'D'][idx]}.</span>{opt}
+                          {isPending && !lessonAnswerState.answered && <span className="ml-2 animate-pulse">⏳</span>}
                           {lessonAnswerState.answered && isSelected && lessonAnswerState.correct && <span className="ml-2">✅</span>}
                           {lessonAnswerState.answered && isSelected && !lessonAnswerState.correct && <span className="ml-2">❌</span>}
                         </button>

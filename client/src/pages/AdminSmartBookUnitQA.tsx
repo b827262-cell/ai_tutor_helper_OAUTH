@@ -311,7 +311,7 @@ export default function AdminSmartBookUnitQA() {
   const [lessonImagePreview, setLessonImagePreview] = useState("");
   const [isUploadingLessonImage, setIsUploadingLessonImage] = useState(false);
   const [showLessonGenDialog, setShowLessonGenDialog] = useState(false);
-  const [lessonGenReplaceExisting, setLessonGenReplaceExisting] = useState(false);
+  const [lessonGenReplaceExisting, setLessonGenReplaceExisting] = useState(true);
   const [lessonGenCount, setLessonGenCount] = useState(10); // 生成知識點數量，預設 10 個
   const [lessonGenAutoCount, setLessonGenAutoCount] = useState(false); // 自動依頁數計算
   // 全書批次生成相關 state
@@ -1288,7 +1288,7 @@ export default function AdminSmartBookUnitQA() {
                 <label className="text-sm font-medium text-gray-700 mb-2 block">
                   生成數量
                   {!lessonGenAutoCount && <span className="ml-2 text-indigo-600 font-bold text-base">{lessonGenCount} 個</span>}
-                  {lessonGenAutoCount && <span className="ml-2 text-green-600 font-bold text-sm">自動依頁數計算（每頁 7 個）</span>}
+                  {lessonGenAutoCount && <span className="ml-2 text-green-600 font-bold text-sm">自動依頁數計算（每頁約 2~3 個，最多 15 個）</span>}
                 </label>
                 {/* 自動依頁數計算選項 */}
                 <div className="flex items-center gap-2 mb-2">
@@ -1300,7 +1300,7 @@ export default function AdminSmartBookUnitQA() {
                     className="rounded"
                   />
                   <label htmlFor="lessonAutoCount" className="text-sm text-green-700 cursor-pointer font-medium">
-                    ✨ 自動依頁數計算（每頁 5–10 個，建議）
+                    ✨ 自動依頁數計算（每頁約 2~3 個，最多 15 個，建議）
                   </label>
                 </div>
                 {!lessonGenAutoCount && (
@@ -1335,7 +1335,7 @@ export default function AdminSmartBookUnitQA() {
                   </>
                 )}
                 {lessonGenAutoCount && (
-                  <p className="text-xs text-green-600 mt-1">根據章節頁數自動計算，最少 5 個、最多 30 個</p>
+                  <p className="text-xs text-green-600 mt-1">根據章節頁數自動計算，最少 3 個、最多 15 個，避免重複</p>
                 )}
               </div>
               <div className="flex items-center gap-2">
@@ -1346,8 +1346,8 @@ export default function AdminSmartBookUnitQA() {
                   onChange={e => setLessonGenReplaceExisting(e.target.checked)}
                   className="rounded"
                 />
-                <label htmlFor="lessonReplaceExisting" className="text-sm text-gray-600 cursor-pointer">
-                  清除現有知識點，重新生成
+                <label htmlFor="lessonReplaceExisting" className="text-sm font-medium text-red-600 cursor-pointer">
+                  🗑️ 清除現有知識點，重新生成（建議勾選）
                 </label>
               </div>
             </>
@@ -1426,7 +1426,7 @@ export default function AdminSmartBookUnitQA() {
                       className="rounded"
                     />
                     <label htmlFor="batchAutoCount" className="text-sm text-green-700 cursor-pointer font-medium">
-                      ✨ 自動依頁數計算（每頁 5–10 個，建議）
+                      ✨ 自動依頁數計算（每頁約 2~3 個，最多 15 個，建議）
                     </label>
                   </div>
                   {!batchGenAutoCount && (

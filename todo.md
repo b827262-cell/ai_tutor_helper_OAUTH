@@ -723,3 +723,37 @@
 - [ ] 前端：測驗完成後顯示結果（答對 X/5），開啟自由對話輸入框（含圖片上傳按鈕）
 - [ ] 前端：輸入框在引導式學習期間鎖住，完成測驗後才開放
 - [ ] 前端：一鍵儲存整個對話按鈕（出現在測驗完成後）
+
+## 引導式學習（SmartBook）正確邏輯記錄（2026-03-23 已驗證）
+
+### 問題根源（已全部修復）
+1. 資料庫 `options` 欄位是雙重 JSON 編碼字串
+2. `getPublished` API 沒有解析雙重編碼，導致前端傳給後端的 options 是雙重編碼字串
+3. 後端 `JSON.parse(lp.options)` 只解析一次，得到字串而非陣列，強制覆蓋邏輯失效
+4. AI 沒有被強制要求使用備課設定的 `question` 欄位，自行出了不相關的問題
+5. AI 在學生答對後，看到對話歷史自行決定「重新出上一題」
+
+### 已修復的檔案
+- `server/routers/lessonPointsRouter.ts`：`getPublished` API 加入雙重 JSON 解析容錯
+- `server/routers/smartBookRouter.ts`：
+  - `lessonPointPrompt` 加入「【必須使用的指定問題】」強制規則
+  - 加入「【絕對禁止】不得自行出題、不得重新出上一題」規則
+  - 強制覆蓋邏輯加入雙重解析容錯（`if (typeof opts === 'string') opts = JSON.parse(opts)`）
+
+### 正確的資料流程
+1. 資料庫 `options`：雙重 JSON 編碼字串
+2. `getPublished` API：雙重解析後回傳標準 JSON 字串
+3. 前端 `lessonPointsList[i].options`：標準 JSON 字串
+4. 前端傳給後端：`lessonPoint.options`（標準 JSON 字串）、`question`、`hint`、`correctIndex`
+5. 後端強制覆蓋：`JSON.parse(lp.options)` → 陣列 → 覆蓋 AI 輸出
+6. AI 使用備課設定的 `question` 出題，選項完全匹配備課設定
+
+### 前端答題邏輯
+- 答對（`oIdx === filteredCorrectIdx`）→ 記錄進度 + 觸發 AI（傳入下一個知識點）
+- 答錯（`oIdx !== filteredCorrectIdx`）→ 設定 `chatWrongIdx` + 顯示 hint + **不觸發 AI**
+- hint 顯示條件：`!isAnswered && wrongIdx >= 0`（空 hint 有預設文字「再回到書中找找看...」）
+
+- [x] 引導式學習選項和問題完全匹配備課設定（2026-03-23 已驗證）
+- [ ] 測試答錯後 hint 顯示（不觸發 AI）
+- [ ] 測試完成所有知識點後的結果頁
+- [ ] 清理資料庫雙重 JSON 編碼（執行 SQL 更新所有 options 欄位）

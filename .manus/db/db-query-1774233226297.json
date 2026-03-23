@@ -1,0 +1,14 @@
+{
+  "query": "SELECT COUNT(*) as total, MAX(created_at) as latest FROM lesson_points WHERE chapter_id = 180001;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT COUNT(*) as total, MAX(created_at) as latest FROM lesson_points WHERE chapter_id = 180001;",
+  "rows": [
+    {
+      "total": "38",
+      "latest": "2026-03-22 16:10:05"
+    }
+  ],
+  "messages": [],
+  "stdout": "total\tlatest\n38\t2026-03-22 16:10:05\n",
+  "stderr": "",
+  "execution_time_ms": 1604
+}

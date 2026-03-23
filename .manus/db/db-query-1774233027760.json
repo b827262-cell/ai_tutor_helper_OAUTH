@@ -1,0 +1,18 @@
+{
+  "query": "SELECT c.id as chapter_id, c.title, c.book_id, c.start_page, c.end_page, b.title as book_title FROM smart_book_chapters c JOIN smart_books b ON c.book_id = b.id WHERE c.title LIKE '%大数据%' OR c.title LIKE '%统计学%' LIMIT 10;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT c.id as chapter_id, c.title, c.book_id, c.start_page, c.end_page, b.title as book_title FROM smart_book_chapters c JOIN smart_books b ON c.book_id = b.id WHERE c.title LIKE '%大数据%' OR c.title LIKE '%统计学%' LIMIT 10;",
+  "rows": [
+    {
+      "chapter_id": "180001",
+      "title": "大数据与统计学",
+      "book_id": "150010",
+      "start_page": "4",
+      "end_page": "7",
+      "book_title": "统计学"
+    }
+  ],
+  "messages": [],
+  "stdout": "chapter_id\ttitle\tbook_id\tstart_page\tend_page\tbook_title\n180001\t大数据与统计学\t150010\t4\t7\t统计学\n",
+  "stderr": "",
+  "execution_time_ms": 1585
+}

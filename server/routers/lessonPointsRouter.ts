@@ -77,11 +77,11 @@ export const lessonPointsAdminRouter = router({
     const [chapter] = await db2.select().from(smartBookChapters).where(eq(smartBookChapters.id, input.chapterId));
     if (!chapter) throw new TRPCError({ code: 'NOT_FOUND', message: '章節不存在' });
 
-    // 自動依頁數計算知識點數量
+    // 自動依頁數計算知識點數量（每頁 2~3 個，避免過多重複）
     let finalCount = input.count;
     if (input.autoCount && chapter.startPage && chapter.endPage) {
       const pageCount = Math.max(1, chapter.endPage - chapter.startPage + 1);
-      finalCount = Math.min(30, Math.max(5, pageCount * 7)); // 每頁 7 個，最少 5 個，最多 30 個
+      finalCount = Math.min(15, Math.max(3, Math.round(pageCount * 2.5))); // 每頁約 2.5 個，最少 3 個，最多 15 個
     }
 
     // 取得章節文字
@@ -107,18 +107,27 @@ export const lessonPointsAdminRouter = router({
       {
         role: "system",
         content: `你是一位專業的課程設計師，擅長將教科書內容轉化為引導式學習知識點。
-你的任務是從提供的章節內容中，提取 ${finalCount} 個核心知識點，每個知識點包含：
-1. 家教口吻的講解（2～4句，口語化、有溫度，可用比喻）
+你的任務是從提供的章節內容中，嚴格篩選出最重要的 ${finalCount} 個核心知識點。
+
+【知識點篩選標準 - 最重要】
+1. 只選「真正重要」的概念：章節核心定義、關鍵理論、重要分類、必考概念
+2. 嚴格去重：同一個概念只出問一次，不要把同一個知識點拆成多個相似問題
+3. 不同知識點之間要有明顯差異，不能大同小異
+4. 優先選擇：章節標題直接相關的核心概念 > 重要分類或定義 > 具體應用案例
+5. 跳過：過於細節的數字、次要的舉例、重複的說明
+
+每個知識點包含：
+1. 家教口吻的講解（2～3句，口語化、有溫度，點出「為什麼重要」）
 2. 引導式提問（「你覺得...」、「那你想想看...」語氣，不要考試口吻）
-3. 3個選項（其中1個正確）
+3. 3個選項（其中1個正確，干擾選項要合理但明顯錯誤）
 4. 正確答案索引（0-based）
 5. 是否需要圖片（如果概念需要圖表才能理解，設為true）
 
 重要規則：
 - 絕對不要在講解或提問中提及任何頁碼、書本頁數、「第X頁」、「(第X頁)」等頁碼資訊
 - 問題語氣要像家教在引導，不要像考試出題
-- 選項要有一定干擾性，讓學生真的需要思考
 - 知識點要按照課本的邏輯順序排列
+- 寧可少不要多：${finalCount} 個是上限，如果章節內容不足，可以生成更少
 
 【保護購書者權益 - 最重要規則】
 選擇題必須問書本中的「具體細節」，讓有書的學生翻書才能確認答案：

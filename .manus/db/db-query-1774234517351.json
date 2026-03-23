@@ -1,0 +1,15 @@
+{
+  "query": "SELECT c.id, c.title, COUNT(lp.id) as point_count FROM smart_book_chapters c LEFT JOIN lesson_points lp ON lp.chapter_id = c.id WHERE c.title LIKE '%大数据%' GROUP BY c.id, c.title;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT c.id, c.title, COUNT(lp.id) as point_count FROM smart_book_chapters c LEFT JOIN lesson_points lp ON lp.chapter_id = c.id WHERE c.title LIKE '%大数据%' GROUP BY c.id, c.title;",
+  "rows": [
+    {
+      "id": "180001",
+      "title": "大数据与统计学",
+      "point_count": "38"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\ttitle\tpoint_count\n180001\t大数据与统计学\t38\n",
+  "stderr": "",
+  "execution_time_ms": 1603
+}
