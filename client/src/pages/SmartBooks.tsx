@@ -3623,8 +3623,9 @@ function ChapterLearning({
                   </div>
                 )}
                 {/* 快捷回應按鈕：在最後一則 AI 訊息下方顯示 */}
-                {/* 引導式學習模式且訊息有 options 區塊（不管是否已答對）：隱藏快捷按鈕，防止跌過知識點 */}
-                {msg.role === "assistant" && !msg.isStreaming && idx === messages.length - 1 && !loading && !(hasLessonPoints && !lessonAllCompleted && !isReviewMode && msg.content.match(/```options\n[\s\S]*?\n```/)) && (
+                {/* 引導式學習模式且訊息有 options 區塊（不管是否已答對）：隱藏快捷按鈕，防止跳過知識點 */}
+                {/* 已完成引導式學習（lessonAllCompleted 或 isReviewMode）：隱藏引導式學習的快捷按鈕 */}
+                {msg.role === "assistant" && !msg.isStreaming && idx === messages.length - 1 && !loading && !lessonAllCompleted && !isReviewMode && !(hasLessonPoints && !lessonAllCompleted && !isReviewMode && msg.content.match(/```options\n[\s\S]*?\n```/)) && (
                   <div className="flex flex-wrap gap-2 pl-1 mt-1">
                     {[
                       { label: '\u2705 \u6e05\u695a\u4e86\uff0c\u7e7c\u7e8c', value: '\u2705 \u6e05\u695a\u4e86\uff0c\u7e7c\u7e8c', type: 'found', isContinue: true },
