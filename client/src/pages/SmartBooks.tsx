@@ -2064,23 +2064,27 @@ function ChapterLearning({
       { role: 'assistant', content: '', isStreaming: true },
     ]);
     // 引導式學習模式下，傳入當前（或指定）知識點
-    // pointIndexOverride === null 表示「不傳知識點」（所有知識點完成後）
+    // pointIndexOverride === null 表示「所有知識點已完成，不傳知識點」→ isInGuidedNow 必須為 false
     // pointIndexOverride === undefined 表示「傳當前知識點」（預設行為）
     // pointIndexOverride === number 表示「傳指定索引的知識點」
     const pointIdx = (pointIndexOverride !== undefined && pointIndexOverride !== null) ? pointIndexOverride : currentLessonIndex;
+    // pointIndexOverride === null 明確表示已完成所有知識點，不進入引導式模式
     // pointIdx 必須在陣列範圍內，否則視為已完成所有知識點
-    const isInGuidedNow = hasLessonPoints && !lessonAllCompleted && !isReviewMode && pointIdx < lessonPointsList.length;
+    const isInGuidedNow = pointIndexOverride !== null && hasLessonPoints && !lessonAllCompleted && !isReviewMode && pointIdx < lessonPointsList.length;
     const shouldSendLessonPoint = isInGuidedNow && pointIndexOverride !== null;
     const currentPointForBypass = (shouldSendLessonPoint && lessonPointsList[pointIdx])
       ? lessonPointsList[pointIdx]
       : null;
+    // pointIndexOverride === null 時：isInGuidedNow=false（不帶知識點），但仍傳 isGuidedMode:true
+    // 讓 server 走「引導式學習完成」的鼓勵 prompt，而非普通對話模式
+    const isGuidedModeForSend = isInGuidedNow || (pointIndexOverride === null && hasLessonPoints && !lessonAllCompleted);
     sendMessage.mutate({
       bookId: book.id,
       chapterId: chapter.id,
       message: msg,
       isInitial: false,
       isReviewMode: isReviewMode,
-      isGuidedMode: isInGuidedNow,
+      isGuidedMode: isGuidedModeForSend,
       lessonPoint: currentPointForBypass ? {
         explanation: currentPointForBypass.explanation || '',
         question: currentPointForBypass.question || undefined,
