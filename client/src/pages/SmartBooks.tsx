@@ -2003,7 +2003,7 @@ function ChapterLearning({
         role: m.role as "user" | "assistant",
         content: m.content,
         dbId: m.id,
-        chatAnswered: m.chatAnswered === 1 ? true : false,
+        chatAnswered: !!m.chatAnswered, // tinyint 可能回傳字串 "1" 或數字 1，用 !! 統一轉 boolean
       }));
       if (isCurrentChapterReviewed) {
         setMessages([
