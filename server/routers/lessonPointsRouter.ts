@@ -246,6 +246,7 @@ ${chapterText || '（無文字內容，請根據章節標題生成通用知識�
       imageHint: input.imageHint || null,
       needsImage: p.needsImage ? 1 : 0,
       isPublished: 1,
+      publishedAt: new Date().toISOString().slice(0, 19).replace('T', ' '), // 自動記錄發布時間
     }));
 
     for (const item of toInsert) {
@@ -610,6 +611,7 @@ ${chapterText || '（無文字內容，請根據章節標題生成通用知識�
           imageHint: null,
           needsImage: p.needsImage ? 1 : 0,
           isPublished: 1,
+          publishedAt: new Date().toISOString().slice(0, 19).replace('T', ' '), // 自動記錄發布時間
         }));
         for (const item of toInsert) {
           await db2.insert(lessonPoints).values(item);
