@@ -2730,12 +2730,21 @@ ${lessonPointPrompt || modePrompt}
         } else {
           // 開放式模式（無知識點選項）：強制覆蓋為預設選項（避免 AI 自己生成奇怪的選項）
           // 不論 AI 是否有附選項，一律替換為標準預設選項
-          aiContent = aiContent
-            .replace(/```options\n[\s\S]*?\n```/g, '')
-            .replace(/```answer\n[\s\S]*?\n```/g, '')
-            .trimEnd();
-          // 一般開放式問答：顯示三個選項（isInitial 已在上層處理，此處不會再進入）
-          aiContent += `\n\n\`\`\`options\n["✅ 清楚了，繼續", "🔄 請換個方式說明", "📖 舉個例子說明"]\n\`\`\`\n\`\`\`answer\n-1\n\`\`\``;
+          // 【重要】引導式學習模式（isGuidedMode=true）下，不加快捷鍵選項，避免出現「清楚了繼續」等無關選項
+          if (!input.isGuidedMode) {
+            aiContent = aiContent
+              .replace(/```options\n[\s\S]*?\n```/g, '')
+              .replace(/```answer\n[\s\S]*?\n```/g, '')
+              .trimEnd();
+            // 一般開放式問答：顯示三個選項（isInitial 已在上層處理，此處不會再進入）
+            aiContent += `\n\n\`\`\`options\n["✅ 清楚了，繼續", "🔄 請換個方式說明", "📖 舉個例子說明"]\n\`\`\`\n\`\`\`answer\n-1\n\`\`\``;
+          } else {
+            // 引導式學習模式：移除 AI 自己生成的任何選項，不加快捷鍵
+            aiContent = aiContent
+              .replace(/```options\n[\s\S]*?\n```/g, '')
+              .replace(/```answer\n[\s\S]*?\n```/g, '')
+              .trimEnd();
+          }
         }
       }
     }
