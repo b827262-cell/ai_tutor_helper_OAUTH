@@ -2440,7 +2440,27 @@ export const smartBookStudentRouter = router({
     const backtick = '`';
     const codeBlock = backtick + backtick + backtick;
     let modePrompt = '';
-    if (input.isGuidedMode && !input.lessonPoint) {
+    if (input.isInitial) {
+      // 開場白優先：isInitial 時不論 isGuidedMode 如何，一律走開場白邏輯
+      const hasLessonPointsForInitial = input.isGuidedMode;
+      const resumeIdx = input.resumeFromIndex ?? 0;
+      const isResuming = hasLessonPointsForInitial && resumeIdx > 0;
+      modePrompt = `
+❗❗❗ 開場白嚴格禁止：絕對不可出題、不可引導翻書、不可問問題、不可附選項。開場白只做一件事：簡短介紹章節內容，然後說一句結語。
+
+【開場指示】
+${isResuming ? `學生之前已學到第 ${resumeIdx} 個知識點，這次是回來繼續學習。請寫：
+• 歡迎學生回來（一句話）
+• 說明繼續從哪裡開始（一句話）
+• 結語：用自然有溫度的方式邀請繼續，例如「那我們繼續吧！」、「準備好了嗎？點下方按鈕繼續！」，每次措辭不同
+• 總字數不超過 60 字` : `這是學生第一次進入本章節。請寫：
+• 打招呼＋說明今天要學什麼章節（一句話）
+• 簡短介紹本章節核心主題（一句話，口語化）
+• 結語：用自然有溫度的方式邀請學生開始，例如「那麼就開始今天的學習吧！」、「準備好了嗎？我們出發！」，每次措辭不同
+• 總字數不超過 60 字`}
+注意：語氣要自然有溫度，像真人家教一樣。
+`;
+    } else if (input.isGuidedMode && !input.lessonPoint) {
       modePrompt = `
 【引導式學習模式（核心規則）】
 你現在使用「引導翻書，再出題」的家教教學法。每個知識點的教學流程如下：
@@ -2497,25 +2517,6 @@ ${codeBlock}
 4. 如果學生問的是應用性問題，幫助分析並給出建議
 5. 可以適當證明學生的理解，鼓勵學生繼續提問
 注意：複習模式不需要主動引導學習，對話風格更輕鬆自然，像和同學討論問題一樣。
-`;
-    } else if (input.isInitial) {
-      const hasLessonPointsForInitial = input.isGuidedMode;
-      const resumeIdx = input.resumeFromIndex ?? 0;
-      const isResuming = hasLessonPointsForInitial && resumeIdx > 0;
-      modePrompt = `
-❗❗❗ 開場白嚴格禁止：絕對不可出題、不可引導翻書、不可問問題、不可附選項。開場白只做一件事：簡短介紹章節內容，然後說一句結語。
-
-【開場指示】
-${isResuming ? `學生之前已學到第 ${resumeIdx} 個知識點，這次是回來繼續學習。請寫：
-• 歡迎學生回來（一句話）
-• 說明繼續從哪裡開始（一句話）
-• 結語：用自然有溫度的方式邀請繼續，例如「那我們繼續吧！」、「準備好了嗎？點下方按鈕繼續！」，每次措辭不同
-• 總字數不超過 60 字` : `這是學生第一次進入本章節。請寫：
-• 打招呼＋說明今天要學什麼章節（一句話）
-• 簡短介紹本章節核心主題（一句話，口語化）
-• 結語：用自然有溫度的方式邀請學生開始，例如「那麼就開始今天的學習吧！」、「準備好了嗎？我們出發！」，每次措辭不同
-• 總字數不超過 60 字`}
-注意：語氣要自然有溫度，像真人家教一樣。
 `;
     }
     let lessonPointPrompt = '';
