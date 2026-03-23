@@ -245,7 +245,7 @@ ${chapterText || '（無文字內容，請根據章節標題生成通用知識�
       imageUrl: input.imageUrl || null,
       imageHint: input.imageHint || null,
       needsImage: p.needsImage ? 1 : 0,
-      isPublished: 0,
+      isPublished: 1,
     }));
 
     for (const item of toInsert) {
@@ -295,7 +295,7 @@ ${chapterText || '（無文字內容，請根據章節標題生成通用知識�
       imageUrl: input.imageUrl || null,
       imageHint: input.imageHint || null,
       needsImage: input.needsImage ? 1 : 0,
-      isPublished: 0,
+      isPublished: 1,
     });
 
     const newPoints = await db2.select().from(lessonPoints)
@@ -609,7 +609,7 @@ ${chapterText || '（無文字內容，請根據章節標題生成通用知識�
           imageUrl: null,
           imageHint: null,
           needsImage: p.needsImage ? 1 : 0,
-          isPublished: 0,
+          isPublished: 1,
         }));
         for (const item of toInsert) {
           await db2.insert(lessonPoints).values(item);
