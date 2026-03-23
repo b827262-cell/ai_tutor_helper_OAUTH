@@ -2742,13 +2742,14 @@ ${lessonPointPrompt || modePrompt}
 
     // 儲存 AI 回覆
     let latestProgress = 0; // 更新後的進度（回傳給前端偵測 100%）
-    await db2.insert(smartBookConversations).values({
+    const [insertResult] = await db2.insert(smartBookConversations).values({
       bookId: input.bookId,
       chapterId: input.chapterId,
       userId: ctx.user.id,
       role: "assistant",
       content: aiContent,
     });
+    const assistantMessageId = insertResult?.insertId ?? null;
 
     // 更新學習進度
     if (input.chapterId) {
@@ -2784,7 +2785,7 @@ ${lessonPointPrompt || modePrompt}
     // 自動分析 AI 回應，生成快捷回應按鈕
     const quickReplies = generateQuickReplies(aiContent);
 
-    return { content: aiContent, quickReplies, newProgress: latestProgress };
+    return { content: aiContent, quickReplies, newProgress: latestProgress, assistantMessageId };
   }),
 
   /** 取得學習進度儀表板（各章節完成度） */
@@ -2992,6 +2993,25 @@ ${lessonPointPrompt || modePrompt}
         correctRoundCount: 0,
       });
     }
+
+    return { success: true };
+  }),
+
+  /** 更新訊息的選項作答狀態（學生答對後持久化，重新載入時顯示正確答案顏色） */
+  updateMessageAnswer: protectedProcedure.input(z.object({
+    messageId: z.number(), // 資料庫 id
+    chatAnswered: z.boolean(),
+  })).mutation(async ({ input, ctx }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+
+    // 用 id 直接定位訊息，並確認是該使用者的訊息
+    await db2.update(smartBookConversations)
+      .set({ chatAnswered: input.chatAnswered ? 1 : 0 })
+      .where(and(
+        eq(smartBookConversations.id, input.messageId),
+        eq(smartBookConversations.userId, ctx.user.id),
+      ));
 
     return { success: true };
   }),

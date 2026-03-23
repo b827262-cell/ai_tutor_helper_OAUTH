@@ -568,6 +568,13 @@
       "when": 1774275230514,
       "tag": "0080_rapid_black_tarantula",
       "breakpoints": true
+    },
+    {
+      "idx": 81,
+      "version": "5",
+      "when": 1774284044307,
+      "tag": "0081_needy_daredevil",
+      "breakpoints": true
     }
   ]
 }

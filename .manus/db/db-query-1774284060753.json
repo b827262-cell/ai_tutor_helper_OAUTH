@@ -1,0 +1,9 @@
+{
+  "query": "ALTER TABLE smart_book_conversations ADD COLUMN IF NOT EXISTS chat_answered tinyint DEFAULT 0; ALTER TABLE smart_book_conversations ADD COLUMN IF NOT EXISTS chat_selected_idx int DEFAULT NULL; ALTER TABLE smart_book_conversations ADD COLUMN IF NOT EXISTS chat_wrong_idx int DEFAULT NULL;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute ALTER TABLE smart_book_conversations ADD COLUMN IF NOT EXISTS chat_answered tinyint DEFAULT 0; ALTER TABLE smart_book_conversations ADD COLUMN IF NOT EXISTS chat_selected_idx int DEFAULT NULL; ALTER TABLE smart_book_conversations ADD COLUMN IF NOT EXISTS chat_wrong_idx int DEFAULT NULL;",
+  "rows": [],
+  "messages": [],
+  "stdout": "",
+  "stderr": "",
+  "execution_time_ms": 3173
+}

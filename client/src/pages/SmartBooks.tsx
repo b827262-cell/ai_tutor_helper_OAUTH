@@ -1863,6 +1863,8 @@ function ChapterLearning({
     { enabled: qaChapterId !== null, staleTime: 5 * 60 * 1000 }
   );
 
+  const updateMessageAnswer = trpc.smartBookStudent.updateMessageAnswer.useMutation();
+
   const sendMessage = trpc.smartBookStudent.sendMessage.useMutation({
     onSuccess: (data) => {
       setMessages(prev => {
@@ -1875,6 +1877,7 @@ function ChapterLearning({
           role: "assistant",
           content: data.content,
           quickReplies: (data as any).quickReplies || [],
+          dbId: (data as any).assistantMessageId ?? undefined,
         });
         return clearedMsgs;
       });
@@ -1999,6 +2002,8 @@ function ChapterLearning({
       const msgs = historyData.map((m: any) => ({
         role: m.role as "user" | "assistant",
         content: m.content,
+        dbId: m.id,
+        chatAnswered: m.chatAnswered === 1 ? true : false,
       }));
       if (isCurrentChapterReviewed) {
         setMessages([
@@ -3371,6 +3376,7 @@ function ChapterLearning({
                       const selectedIdx = (msg as any).chatSelectedIdx ?? -1;
                       const wrongIdx = (msg as any).chatWrongIdx ?? -1;
                       const hintText = (msg as any).chatHint || '';
+                      const msgDbId = (msg as any).dbId ?? null;
                       // 過濾「不太懂」類型選項，並同步計算過濾後的 correctIdx
                       const confusedKeywords = ['不太懂', '再解釋', '不懂'];
                       const filteredOptions: { opt: string; origIdx: number }[] = parsedOptions
@@ -3425,6 +3431,7 @@ function ChapterLearning({
                                       const isCorrectAnswer = hasCorrectAnswer && oIdx === filteredCorrectIdx;
                                       if (opt === '✅ 開始！') {
                                         // 開場白「✅ 開始！」按鈕：不記錄知識點完成，直接出第一個知識點的題目
+                                        if (msgDbId) updateMessageAnswer.mutate({ messageId: msgDbId, chatAnswered: true });
                                         setMessages(prev => [
                                           ...prev.filter(m => !m.isStreaming).map((m, i) => i === idx ? { ...m, chatAnswered: true, chatSelectedIdx: oIdx } : m),
                                           { role: 'assistant' as const, content: '', isStreaming: true },
@@ -3472,6 +3479,7 @@ function ChapterLearning({
                                             isOpenLastPoint = true; // 已是最後一個知識點
                                           }
                                         }
+                                        if (msgDbId) updateMessageAnswer.mutate({ messageId: msgDbId, chatAnswered: true });
                                         setMessages(prev => [
                                           ...prev.filter(m => !m.isStreaming).map((m, i) => i === idx ? { ...m, chatAnswered: true, chatSelectedIdx: oIdx } : m),
                                           { role: 'assistant' as const, content: '', isStreaming: true },
@@ -3516,6 +3524,7 @@ function ChapterLearning({
                                             setCurrentLessonIndex(nextIdx);
                                           }
                                           // 鎖定選項 + 發送給 AI（傳入下一個知識點，若已是最後一個則不傳）
+                                          if (msgDbId) updateMessageAnswer.mutate({ messageId: msgDbId, chatAnswered: true });
                                           setMessages(prev => [
                                             ...prev.filter(m => !m.isStreaming).map((m, i) => i === idx ? { ...m, chatAnswered: true, chatSelectedIdx: oIdx } : m),
                                             { role: 'assistant' as const, content: '', isStreaming: true },

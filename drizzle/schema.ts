@@ -2429,6 +2429,9 @@ export const smartBookConversations = mysqlTable("smart_book_conversations", {
   role: mysqlEnum("role", ['user', 'assistant']).notNull(),
   content: text("content").notNull(),
   pageReference: int("page_reference"),
+  chatAnswered: tinyint("chat_answered").default(0), // 是否已回答選項（1=已答）
+  chatSelectedIdx: int("chat_selected_idx"),         // 學生選的選項索引（0-based）
+  chatWrongIdx: int("chat_wrong_idx"),               // 答錯的選項索引（用於顯示紅色）
   createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
 },
 (table) => [
