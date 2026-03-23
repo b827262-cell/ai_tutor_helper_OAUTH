@@ -2710,7 +2710,7 @@ ${lessonPointPrompt || modePrompt}
       // 確保每次回應都有 options 和 answer 區塊
       const hasCompleteBlock = /```complete/.test(aiContent);
       if (!hasCompleteBlock) {
-        const debugInfo = { ts: new Date().toISOString(), hasLessonPoint: !!input.lessonPoint, options: input.lessonPoint?.options?.substring?.(0, 200), optionsType: typeof input.lessonPoint?.options, optionsLen: input.lessonPoint?.options?.length, correctIndex: input.lessonPoint?.correctIndex };
+        const debugInfo = { ts: new Date().toISOString(), hasLessonPoint: !!input.lessonPoint, options: input.lessonPoint?.options?.substring?.(0, 200), optionsType: typeof input.lessonPoint?.options, optionsLen: input.lessonPoint?.options?.length, correctIndex: input.lessonPoint?.correctIndex, question: input.lessonPoint?.question?.substring?.(0, 100), hint: input.lessonPoint?.hint?.substring?.(0, 50) };
         console.log('[DEBUG lessonPoint]', JSON.stringify(debugInfo));
         try { fs.appendFileSync('/tmp/lessonpoint_debug.log', JSON.stringify(debugInfo) + '\n'); } catch {}
         if (input.lessonPoint && input.lessonPoint.options) {

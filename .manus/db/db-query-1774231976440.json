@@ -1,0 +1,40 @@
+{
+  "query": "SELECT id, question, options, correct_index FROM lesson_points WHERE options LIKE '%Volume%' OR options LIKE '%Velocity%' OR options LIKE '%Variety%' LIMIT 5;",
+  "command": "mysql --batch --raw --column-names --default-character-set=utf8mb4 --host gateway03.us-east-1.prod.aws.tidbcloud.com --port 4000 --user NiBdMYk77s29jqY.79efc6ba8d40 --database hA3j4EwQxarQLg5a4HQRR2 --execute SELECT id, question, options, correct_index FROM lesson_points WHERE options LIKE '%Volume%' OR options LIKE '%Velocity%' OR options LIKE '%Variety%' LIMIT 5;",
+  "rows": [
+    {
+      "id": "1271",
+      "question": "根據書中對大數據的定義，『5V』中哪個『V』主要闡述的是數據的『海量規模』呢？",
+      "options": "\"[\\\"Volume\\\",\\\"Velocity\\\",\\\"Variety\\\"]\"",
+      "correct_index": "0"
+    },
+    {
+      "id": "1281",
+      "question": "根據書中的說法，大數據的五個主要特徵，簡稱「5V」，其中不包含下列哪一個呢？",
+      "options": "\"[\\\"Vision (願景)\\\",\\\"Volume (海量數據規模)\\\",\\\"Velocity (高速處理能力)\\\"]\"",
+      "correct_index": "0"
+    },
+    {
+      "id": "1284",
+      "question": "這位朋友的觀點主要闡述了5V中的哪一個V的含義，並以此質疑學習統計學的必要性？",
+      "options": "\"[\\\"Volume (海量數據規模)\\\",\\\"Value (潛在價值)\\\",\\\"Veracity (數據的質量)\\\"]\"",
+      "correct_index": "0"
+    },
+    {
+      "id": "60974",
+      "question": "書中對大數據的常見定義，是透過哪五個關鍵詞來概括的呢？",
+      "options": "\"[\\\"Volume、Velocity、Variety、Value、Veracity。\\\",\\\"Vastness、Volatility、Visibility、Validity、Venture。\\\",\\\"Volume、Venture、Variety、Value、Vividness。\\\"]\"",
+      "correct_index": "0"
+    },
+    {
+      "id": "61691",
+      "question": "書中提到，對於大數據的常見定義可以用五個V來概括，其中表示數據至少以GB、TB為單位，強調數據規模巨大的V是哪一個呢？",
+      "options": "\"[\\\"Velocity (高速處理能力)\\\",\\\"Variety (多樣性)\\\",\\\"Volume (海量數據規模)\\\"]\"",
+      "correct_index": "2"
+    }
+  ],
+  "messages": [],
+  "stdout": "id\tquestion\toptions\tcorrect_index\n1271\t根據書中對大數據的定義，『5V』中哪個『V』主要闡述的是數據的『海量規模』呢？\t\"[\\\"Volume\\\",\\\"Velocity\\\",\\\"Variety\\\"]\"\t0\n1281\t根據書中的說法，大數據的五個主要特徵，簡稱「5V」，其中不包含下列哪一個呢？\t\"[\\\"Vision (願景)\\\",\\\"Volume (海量數據規模)\\\",\\\"Velocity (高速處理能力)\\\"]\"\t0\n1284\t這位朋友的觀點主要闡述了5V中的哪一個V的含義，並以此質疑學習統計學的必要性？\t\"[\\\"Volume (海量數據規模)\\\",\\\"Value (潛在價值)\\\",\\\"Veracity (數據的質量)\\\"]\"\t0\n60974\t書中對大數據的常見定義，是透過哪五個關鍵詞來概括的呢？\t\"[\\\"Volume、Velocity、Variety、Value、Veracity。\\\",\\\"Vastness、Volatility、Visibility、Validity、Venture。\\\",\\\"Volume、Venture、Variety、Value、Vividness。\\\"]\"\t0\n61691\t書中提到，對於大數據的常見定義可以用五個V來概括，其中表示數據至少以GB、TB為單位，強調數據規模巨大的V是哪一個呢？\t\"[\\\"Velocity (高速處理能力)\\\",\\\"Variety (多樣性)\\\",\\\"Volume (海量數據規模)\\\"]\"\t2\n",
+  "stderr": "",
+  "execution_time_ms": 1579
+}
