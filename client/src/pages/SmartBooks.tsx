@@ -3723,10 +3723,8 @@ function ChapterLearning({
                   <div className="flex items-center gap-2">
                     <span className="text-base">🎉</span>
                     <span className="text-xs font-semibold text-green-700">本節學習完成！</span>
-                    {isReviewMode ? (
+                    {isReviewMode && (
                       <span className="text-xs text-purple-700 bg-purple-100 rounded-full px-2 py-0.5">📚 複習問答模式 · 每問 1 點</span>
-                    ) : (
-                      <span className="text-xs text-green-600 bg-green-100 rounded-full px-2 py-0.5">+5 永久點數已獲得</span>
                     )}
                   </div>
                   <div className="flex items-center gap-2">
