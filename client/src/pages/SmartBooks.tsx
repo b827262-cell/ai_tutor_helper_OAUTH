@@ -825,26 +825,27 @@ function BookQuizTab({ bookId, chapters }: { bookId: number; chapters: any[] }) 
         if (prev <= 1) {
           clearInterval(timerRef.current!);
           timerRef.current = null;
-          // 時間到：若未作答則先扣點，再跳下一題或交卷
-          setCurrentIdx(idx => {
-            // 若該題未作答（userAnswers[idx] === null），觸發扣點
-            const currentAnswers = userAnswers; // 關閉時的快照
-            if (currentAnswers[idx] === null) {
-              const q = questions[idx];
-              if (q) {
-                const deductType = quizType === 'mock' ? 'mock_exam_deduct' : 'chapter_quiz_deduct';
-                deductOneQuestionMutation.mutate({ bookId, questionId: q.id, deductType });
-                emitDeductCredits(1);
+          // 時間到：先用 setTimeout 在 render 外觸發扣點，再跳下一題或交卷
+          setTimeout(() => {
+            setCurrentIdx(idx => {
+              // 若該題未作答（userAnswers[idx] === null），觸發扣點
+              if (userAnswers[idx] === null) {
+                const q = questions[idx];
+                if (q) {
+                  const deductType = quizType === 'mock' ? 'mock_exam_deduct' : 'chapter_quiz_deduct';
+                  deductOneQuestionMutation.mutate({ bookId, questionId: q.id, deductType });
+                  emitDeductCredits(1);
+                }
               }
-            }
-            if (idx < questions.length - 1) {
-              return idx + 1; // 跳下一題
-            } else {
-              // 最後一題時間到：直接交卷
-              setTimeout(() => handleSubmit(), 0);
-              return idx;
-            }
-          });
+              if (idx < questions.length - 1) {
+                return idx + 1; // 跳下一題
+              } else {
+                // 最後一題時間到：直接交卷
+                setTimeout(() => handleSubmit(), 0);
+                return idx;
+              }
+            });
+          }, 0);
           return 0;
         }
         return prev - 1;
