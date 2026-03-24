@@ -678,7 +678,7 @@ function BookQuizTab({ bookId, chapters }: { bookId: number; chapters: any[] }) 
   const [showWrongBook, setShowWrongBook] = useState(false);
   const [showAwardAnim, setShowAwardAnim] = useState(false);
   const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
-  const [timeLeft, setTimeLeft] = useState<number>(60); // 每題倒數 60 秒
+  const [timeLeft, setTimeLeft] = useState<number>(10); // 每題倒數 10 秒
   const timerRef = React.useRef<ReturnType<typeof setInterval> | null>(null);
 
   const mainChapters = chapters.filter((c: any) => !c.parentChapterId);
@@ -819,7 +819,7 @@ function BookQuizTab({ bookId, chapters }: { bookId: number; chapters: any[] }) 
   // 每題倒數計時器：只有模擬考試才有倒數，章節考試（5 題）不需要
   React.useEffect(() => {
     if (mode !== 'doing' || quizType !== 'mock') return;
-    setTimeLeft(60);
+    setTimeLeft(10);
     if (timerRef.current) clearInterval(timerRef.current);
     timerRef.current = setInterval(() => {
       setTimeLeft(prev => {
@@ -1217,7 +1217,7 @@ function BookQuizTab({ bookId, chapters }: { bookId: number; chapters: any[] }) 
         <div className="space-y-1 text-xs text-blue-600">
           <div className="flex items-start gap-1.5">
             <span className="font-bold shrink-0">模擬考試：</span>
-            <span>每題扣 <strong>1 點</strong>，答對 <strong>+2 點</strong>；<strong>20 題全部作答完畢才有贈點</strong>，中途離開不計分</span>
+            <span>每題扣 <strong>1 點</strong>，答對 <strong>+2 點</strong>；<strong>20 題全部作答完畢才有贈點</strong>，中途離開不計分；<strong>每題 10 秒倒數</strong>，時間到自動跳題</span>
           </div>
           <div className="flex items-start gap-1.5">
             <span className="font-bold shrink-0">章節精選：</span>
