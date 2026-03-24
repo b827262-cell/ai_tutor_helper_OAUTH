@@ -2410,13 +2410,14 @@ export const smartBookStudentRouter = router({
       conditions.push(eq(smartBookConversations.chapterId, input.chapterId));
     }
 
-    // 取最新的 12 則作為 active context（滑動視窗）
+    // 【混合模式】引導式學習階段只取 6 則歷史（知識點模式下歷史不重要），其他模式取 12 則
+    const historyLimit = (input.isGuidedMode && !input.isReviewMode) ? 6 : 12;
     const historyDesc = await db2
       .select()
       .from(smartBookConversations)
       .where(and(...conditions))
       .orderBy(desc(smartBookConversations.createdAt))
-      .limit(12);
+      .limit(historyLimit);
     const history = historyDesc.reverse();
 
     // 查詢總對話數，判斷是否有超出 active context 的歷史
@@ -2425,7 +2426,7 @@ export const smartBookStudentRouter = router({
       .from(smartBookConversations)
       .where(and(...conditions));
     const totalCount = Number(totalCountResult?.count ?? 0);
-    const hasOlderHistory = totalCount > 12;
+    const hasOlderHistory = totalCount > historyLimit;
 
     // 儲存使用者訊息（非初始化才儲存；有 lessonPoint 時是系統觸發，不儲存「請講解這個知識點」）
     if (!input.isInitial && !input.lessonPoint) {
