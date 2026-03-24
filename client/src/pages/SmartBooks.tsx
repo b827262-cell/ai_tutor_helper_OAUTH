@@ -680,7 +680,7 @@ function BookQuizTab({ bookId, chapters }: { bookId: number; chapters: any[] }) 
 
   const mainChapters = chapters.filter((c: any) => !c.parentChapterId);
 
-  const { data: quizStats } = trpc.smartBookStudent.getBookQuizStats.useQuery({ bookId });
+  const { data: quizStats, refetch: refetchQuizStats } = trpc.smartBookStudent.getBookQuizStats.useQuery({ bookId });
   const { data: wrongAnswers, refetch: refetchWrong } = trpc.smartBookStudent.getWrongAnswers.useQuery({ bookId, isLearned: false });
   const { data: learnedWrong } = trpc.smartBookStudent.getWrongAnswers.useQuery({ bookId, isLearned: true });
 
@@ -700,6 +700,7 @@ function BookQuizTab({ bookId, chapters }: { bookId: number; chapters: any[] }) 
       setQuizResult(data);
       setMode('result');
       refetchWrong();
+      refetchQuizStats(); // 即時更新考試次數
       // 模擬考試且有賺到點時播放領獎動畫
       if (data.creditsEarned && data.creditsEarned > 0) {
         setShowAwardAnim(true);
@@ -1088,7 +1089,7 @@ function BookQuizTab({ bookId, chapters }: { bookId: number; chapters: any[] }) 
           })}
         </div>
         <div className="flex gap-3">
-          <button onClick={() => setMode('select')} className="flex-1 border rounded-xl py-2.5 text-sm text-gray-600 hover:bg-gray-50">返回列表</button>
+          <button onClick={() => { setMode('select'); refetchQuizStats(); }} className="flex-1 border rounded-xl py-2.5 text-sm text-gray-600 hover:bg-gray-50">返回列表</button>
           <button
             onClick={() => {
               setUserAnswers(new Array(questions.length).fill(null));
@@ -1111,7 +1112,7 @@ function BookQuizTab({ bookId, chapters }: { bookId: number; chapters: any[] }) 
         <div className="space-y-1 text-xs text-blue-600">
           <div className="flex items-start gap-1.5">
             <span className="font-bold shrink-0">模擬考試：</span>
-            <span>開始扣 <strong>20 點</strong>，每题答對赈 <strong>+2 點</strong>（最高 +40，淨賺 +20），每日最多賺取 100 點</span>
+            <span>每題扣 <strong>1 點</strong>，答對 <strong>+2 點</strong>；需一次做完才有贈點，中途離開不計分</span>
           </div>
           <div className="flex items-start gap-1.5">
             <span className="font-bold shrink-0">章節精選：</span>
@@ -1216,7 +1217,7 @@ function BookQuizTab({ bookId, chapters }: { bookId: number; chapters: any[] }) 
                   <p className="text-sm font-medium text-gray-800">{ch.title}</p>
                   {count > 0 ? (
                     <p className="text-xs text-green-600">
-                      題庫共 {count} 題，隨機取 5 題{(quizStats?.attemptsByChapter?.[ch.id] ?? 0) > 0 ? `・已考 ${quizStats?.attemptsByChapter?.[ch.id]} 次` : ''}
+                      題庫共 {count} 題，隨機取 5 題{(quizStats?.attemptsByChapter?.[ch.id] ?? 0) > 0 ? <span className="text-red-500 font-semibold">・已考 {quizStats?.attemptsByChapter?.[ch.id]} 次</span> : ''}
                     </p>
                   ) : (
                     <p className="text-xs text-gray-400">尚無題目</p>
