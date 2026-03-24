@@ -763,9 +763,18 @@ function BookQuizTab({ bookId, chapters }: { bookId: number; chapters: any[] }) 
   };
 
   const handleAnswer = (optIdx: number) => {
+    // 如果已經作答過就不再處理
+    if (userAnswers[currentIdx] !== null) return;
     const newAnswers = [...userAnswers];
     newAnswers[currentIdx] = optIdx;
     setUserAnswers(newAnswers);
+    // 點選後 600ms 自動跳下一題
+    setTimeout(() => {
+      if (currentIdx < questions.length - 1) {
+        setCurrentIdx(i => i + 1);
+      }
+      // 最後一題不自動提交，等學生手動點「提交答案」
+    }, 600);
   };
 
   const handleSubmit = () => {
