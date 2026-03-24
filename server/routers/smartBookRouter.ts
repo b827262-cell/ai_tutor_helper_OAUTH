@@ -16,6 +16,8 @@ import {
   lessonPoints,
   users,
   userUsageStats,
+  smartBookReviewQuestions,
+  smartBookWrongAnswers,
   type SmartBook,
   type SmartBookChapter,
 } from "../../drizzle/schema";
@@ -1643,6 +1645,85 @@ ${chapterText}
     return { success: true };
   }),
 
+  /** 手動新增 QA */
+  addQA: adminProcedure.input(z.object({
+    bookId: z.number(),
+    chapterId: z.number(),
+    question: z.string().min(1),
+    answer: z.string().min(1),
+    sortOrder: z.number().optional(),
+  })).mutation(async ({ input }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+    const existing = await db2.select({ sortOrder: smartBookChapterQA.sortOrder })
+      .from(smartBookChapterQA)
+      .where(eq(smartBookChapterQA.chapterId, input.chapterId))
+      .orderBy(desc(smartBookChapterQA.sortOrder))
+      .limit(1);
+    const nextSort = input.sortOrder ?? ((existing[0]?.sortOrder ?? -1) + 1);
+    const [newQA] = await db2.insert(smartBookChapterQA).values({
+      bookId: input.bookId,
+      chapterId: input.chapterId,
+      question: input.question,
+      answer: input.answer,
+      sortOrder: nextSort,
+    });
+    return { success: true, id: (newQA as any)?.insertId };
+  }),
+
+  /** 重新生成指定章節的 QA（覆蓋已有） */
+  regenerateChapterQA: adminProcedure.input(z.object({
+    bookId: z.number(),
+    chapterId: z.number(),
+    count: z.number().min(1).max(20).default(5),
+  })).mutation(async ({ input, ctx }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+    // 取得章節資訊
+    const [chapter] = await db2.select().from(smartBookChapters).where(eq(smartBookChapters.id, input.chapterId)).limit(1);
+    if (!chapter) throw new TRPCError({ code: "NOT_FOUND", message: "章節不存在" });
+    const [book] = await db2.select().from(smartBooks).where(eq(smartBooks.id, input.bookId)).limit(1);
+    if (!book) throw new TRPCError({ code: "NOT_FOUND", message: "書本不存在" });
+    // 删除該章節現有 QA
+    await db2.delete(smartBookChapterQA).where(eq(smartBookChapterQA.chapterId, input.chapterId));
+    // 呼叫 AI 重新生成
+    const prompt = `你是一位教育 AI。請根據以下書本章節內容，生成 ${input.count} 個高質量的問答對。
+書名：${book.title}
+章節：${chapter.title}
+內容摘要：${(chapter as any).summary ?? ''}
+
+要求：
+1. 問題要清晰、具體，涉及此章節的核心概念
+2. 答案要完整、清晰，可標示這個問題屬於哪個主題
+3. 不要包含頁碼引用
+4. 答案可以標示「[主題名]」方便分類
+
+請回傳 JSON 格式：
+{
+  "qa": [
+    {"question": "...", "answer": "..."},
+    ...
+  ]
+}`;
+    const response = await invokeLLM({
+      messages: [{ role: 'user', content: prompt }],
+      response_format: { type: 'json_schema', json_schema: { name: 'qa_list', strict: true, schema: { type: 'object', properties: { qa: { type: 'array', items: { type: 'object', properties: { question: { type: 'string' }, answer: { type: 'string' } }, required: ['question', 'answer'], additionalProperties: false } } }, required: ['qa'], additionalProperties: false } } },
+    });
+    const content = response.choices[0]?.message?.content ?? '{"qa":[]}';
+    const parsed = JSON.parse(content);
+    const qaItems = parsed.qa ?? [];
+    if (qaItems.length > 0) {
+      await db2.insert(smartBookChapterQA).values(qaItems.map((item: any, idx: number) => ({
+        bookId: input.bookId,
+        chapterId: input.chapterId,
+        question: item.question,
+        answer: item.answer,
+        sortOrder: idx,
+      })));
+    }
+    return { success: true, count: qaItems.length };
+  }),
+
   /** 取得驗證記錄列表（管理後台用） */
   listVerifications: adminProcedure.input(z.object({
     bookId: z.number().optional(),
@@ -3192,6 +3273,133 @@ ${lessonPointPrompt || modePrompt}
     if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
     await db2.delete(smartBookChapterQA).where(eq(smartBookChapterQA.id, input.id));
     return { success: true };
+  }),
+
+  // ===== 測驗模組 =====
+  /** 取得章節精選題目（從 smart_book_review_questions 隨機抽題） */
+  getChapterQuestions: protectedProcedure.input(z.object({
+    bookId: z.number(),
+    chapterId: z.number(),
+    count: z.number().min(1).max(20).optional().default(10),
+  })).query(async ({ input, ctx }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+    const questions = await db2.select().from(smartBookReviewQuestions)
+      .where(and(eq(smartBookReviewQuestions.bookId, input.bookId), eq(smartBookReviewQuestions.chapterId, input.chapterId)))
+      .limit(input.count * 3); // 多取一些再隨機
+    // 隨機打亂後取前 N 題
+    const shuffled = questions.sort(() => Math.random() - 0.5).slice(0, input.count);
+    return shuffled;
+  }),
+
+  /** 取得模擬考試題目（跨章節隨機抽題） */
+  getMockExamQuestions: protectedProcedure.input(z.object({
+    bookId: z.number(),
+    count: z.number().min(5).max(50).optional().default(20),
+  })).query(async ({ input, ctx }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+    const questions = await db2.select().from(smartBookReviewQuestions)
+      .where(eq(smartBookReviewQuestions.bookId, input.bookId))
+      .limit(input.count * 3);
+    const shuffled = questions.sort(() => Math.random() - 0.5).slice(0, input.count);
+    return shuffled;
+  }),
+
+  /** 提交測驗答案，記錄錯題 */
+  submitQuizAnswers: protectedProcedure.input(z.object({
+    bookId: z.number(),
+    chapterId: z.number().optional(),
+    mode: z.enum(['chapter', 'mock']),
+    answers: z.array(z.object({
+      questionId: z.number(),
+      chapterId: z.number(),
+      question: z.string(),
+      options: z.array(z.string()),
+      correctIndex: z.number(),
+      userAnswer: z.number(),
+      hint: z.string().optional(),
+    })),
+  })).mutation(async ({ input, ctx }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+    const correctCount = input.answers.filter(a => a.userAnswer === a.correctIndex).length;
+    // 記錄答錯的題目到錯題本
+    const wrongAnswers = input.answers.filter(a => a.userAnswer !== a.correctIndex);
+    for (const wa of wrongAnswers) {
+      // 檢查是否已有相同題目的錯題記錄（未學會的）
+      const existing = await db2.select({ id: smartBookWrongAnswers.id })
+        .from(smartBookWrongAnswers)
+        .where(and(
+          eq(smartBookWrongAnswers.userId, ctx.user.id),
+          eq(smartBookWrongAnswers.questionId, wa.questionId),
+          eq(smartBookWrongAnswers.isLearned, 0)
+        ))
+        .limit(1);
+      if (existing.length === 0) {
+        await db2.insert(smartBookWrongAnswers).values({
+          userId: ctx.user.id,
+          bookId: input.bookId,
+          chapterId: wa.chapterId,
+          questionId: wa.questionId,
+          question: wa.question,
+          options: wa.options,
+          correctIndex: wa.correctIndex,
+          userAnswer: wa.userAnswer,
+          hint: wa.hint ?? null,
+          isLearned: 0,
+        });
+      }
+    }
+    return { correctCount, totalCount: input.answers.length, wrongCount: wrongAnswers.length };
+  }),
+
+  /** 取得錯題本 */
+  getWrongAnswers: protectedProcedure.input(z.object({
+    bookId: z.number(),
+    isLearned: z.boolean().optional().default(false),
+  })).query(async ({ input, ctx }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+    const conditions = [eq(smartBookWrongAnswers.userId, ctx.user.id), eq(smartBookWrongAnswers.bookId, input.bookId)];
+    if (!input.isLearned) conditions.push(eq(smartBookWrongAnswers.isLearned, 0));
+    const results = await db2.select().from(smartBookWrongAnswers)
+      .where(and(...conditions))
+      .orderBy(desc(smartBookWrongAnswers.createdAt));
+    return results;
+  }),
+
+  /** 標記錯題為已學會 */
+  markWrongAnswerLearned: protectedProcedure.input(z.object({
+    id: z.number(),
+  })).mutation(async ({ input, ctx }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+    await db2.update(smartBookWrongAnswers)
+      .set({ isLearned: 1, learnedAt: new Date().toISOString().slice(0, 19).replace('T', ' ') })
+      .where(and(eq(smartBookWrongAnswers.id, input.id), eq(smartBookWrongAnswers.userId, ctx.user.id)));
+    return { success: true };
+  }),
+
+  /** 取得書本各章節的題目數量 */
+  getBookQuizStats: protectedProcedure.input(z.object({
+    bookId: z.number(),
+  })).query(async ({ input, ctx }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+    const questions = await db2.select({
+      chapterId: smartBookReviewQuestions.chapterId,
+    }).from(smartBookReviewQuestions)
+      .where(eq(smartBookReviewQuestions.bookId, input.bookId));
+    const totalByChapter: Record<number, number> = {};
+    for (const q of questions) {
+      totalByChapter[q.chapterId] = (totalByChapter[q.chapterId] ?? 0) + 1;
+    }
+    const totalQuestions = questions.length;
+    const wrongCount = await db2.select({ id: smartBookWrongAnswers.id })
+      .from(smartBookWrongAnswers)
+      .where(and(eq(smartBookWrongAnswers.userId, ctx.user.id), eq(smartBookWrongAnswers.bookId, input.bookId), eq(smartBookWrongAnswers.isLearned, 0)));
+    return { totalByChapter, totalQuestions, wrongCount: wrongCount.length };
   }),
 
 });

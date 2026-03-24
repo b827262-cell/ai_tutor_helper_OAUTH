@@ -337,6 +337,17 @@ function ChapterEditor({
   const [editingQAId, setEditingQAId] = useState<number | null>(null);
   const [editQAQuestion, setEditQAQuestion] = useState("");
   const [editQAAnswer, setEditQAAnswer] = useState("");
+  const [showAddQAForm, setShowAddQAForm] = useState(false);
+  const [newQAQuestion, setNewQAQuestion] = useState("");
+  const [newQAAnswer, setNewQAAnswer] = useState("");
+  const addQA = trpc.smartBookAdmin.addQA.useMutation({
+    onSuccess: () => { refetchQA(); toast.success("已新增 QA"); setShowAddQAForm(false); setNewQAQuestion(""); setNewQAAnswer(""); },
+    onError: (err) => toast.error("新增失敗：" + err.message),
+  });
+  const regenerateChapterQA = trpc.smartBookAdmin.regenerateChapterQA.useMutation({
+    onSuccess: (data) => { refetchQA(); toast.success(`重新生成完成，共 ${data.count} 題`); },
+    onError: (err) => toast.error("重新生成失敗：" + err.message),
+  });
 
   const clearSubTopics = trpc.smartBookAdmin.clearSubTopics.useMutation({
     onSuccess: () => {
@@ -898,9 +909,49 @@ function ChapterEditor({
                 ))
               )}
             </div>
-            <DialogFooter className="mt-3">
+            {/* 新增 QA 表單 */}
+            {showAddQAForm ? (
+              <div className="border-t pt-3 mt-2 space-y-2">
+                <p className="text-xs font-medium text-gray-600">新增問答</p>
+                <div>
+                  <Label className="text-xs text-gray-500">問題</Label>
+                  <Textarea value={newQAQuestion} onChange={e => setNewQAQuestion(e.target.value)} className="mt-1 text-sm min-h-[50px]" placeholder="請輸入問題..." />
+                </div>
+                <div>
+                  <Label className="text-xs text-gray-500">答案</Label>
+                  <Textarea value={newQAAnswer} onChange={e => setNewQAAnswer(e.target.value)} className="mt-1 text-sm min-h-[80px]" placeholder="請輸入答案..." />
+                </div>
+                <div className="flex gap-2 justify-end">
+                  <Button size="sm" variant="outline" onClick={() => { setShowAddQAForm(false); setNewQAQuestion(''); setNewQAAnswer(''); }}>取消</Button>
+                  <Button
+                    size="sm"
+                    onClick={() => addQA.mutate({ bookId, chapterId: showQAManager.chapterId, question: newQAQuestion, answer: newQAAnswer })}
+                    disabled={addQA.isPending || !newQAQuestion.trim() || !newQAAnswer.trim()}
+                  >
+                    {addQA.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : '儲存'}
+                  </Button>
+                </div>
+              </div>
+            ) : null}
+            <DialogFooter className="mt-3 flex-wrap gap-2">
               <p className="text-xs text-gray-400 mr-auto">共 {qaList?.length ?? 0} 題</p>
-              <Button variant="outline" onClick={() => { setShowQAManager(null); setEditingQAId(null); }}>關閉</Button>
+              <Button
+                size="sm" variant="outline"
+                onClick={() => setShowAddQAForm(v => !v)}
+                className="text-green-600 border-green-300 hover:bg-green-50"
+              >
+                + 新增 QA
+              </Button>
+              <Button
+                size="sm" variant="outline"
+                onClick={() => regenerateChapterQA.mutate({ bookId, chapterId: showQAManager.chapterId, count: 5 })}
+                disabled={regenerateChapterQA.isPending}
+                className="text-orange-600 border-orange-300 hover:bg-orange-50"
+              >
+                {regenerateChapterQA.isPending ? <Loader2 className="w-3 h-3 animate-spin mr-1" /> : null}
+                重新生成
+              </Button>
+              <Button variant="outline" onClick={() => { setShowQAManager(null); setEditingQAId(null); setShowAddQAForm(false); }}>關閉</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>

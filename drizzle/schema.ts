@@ -2762,3 +2762,44 @@ export const smartBookReviewQuestions = mysqlTable("smart_book_review_questions"
 ]);
 export type SmartBookReviewQuestion = typeof smartBookReviewQuestions.$inferSelect;
 export type InsertSmartBookReviewQuestion = typeof smartBookReviewQuestions.$inferInsert;
+
+// ===== 智能書本測驗模組 =====
+// 錯題本：記錄學生答錯的題目
+export const smartBookWrongAnswers = mysqlTable("smart_book_wrong_answers", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("user_id").notNull(),
+  bookId: int("book_id").notNull(),
+  chapterId: int("chapter_id").notNull(),
+  questionId: int("question_id").notNull(), // 關聯到 smart_book_review_questions
+  question: text("question").notNull(),     // 冗餘儲存題目（防題目被刪）
+  options: json("options").notNull(),       // 選項
+  correctIndex: int("correct_index").notNull(), // 正確答案
+  userAnswer: int("user_answer").notNull(),     // 學生答案
+  hint: text("hint"),                           // 解析
+  isLearned: tinyint("is_learned").default(0).notNull(), // 是否已學會
+  learnedAt: timestamp("learned_at", { mode: 'string' }),
+  createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+},
+(table) => [
+  index("sbwa_userId_bookId_idx").on(table.userId, table.bookId),
+  index("sbwa_userId_isLearned_idx").on(table.userId, table.isLearned),
+]);
+export type SmartBookWrongAnswer = typeof smartBookWrongAnswers.$inferSelect;
+export type InsertSmartBookWrongAnswer = typeof smartBookWrongAnswers.$inferInsert;
+
+// 測驗記錄：每次測驗的整體記錄
+export const smartBookQuizSessions = mysqlTable("smart_book_quiz_sessions", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("user_id").notNull(),
+  bookId: int("book_id").notNull(),
+  chapterId: int("chapter_id"), // null = 模擬考試（跨章節）
+  mode: mysqlEnum("mode", ['chapter', 'mock']).default('chapter').notNull(),
+  totalQuestions: int("total_questions").notNull(),
+  correctCount: int("correct_count").default(0).notNull(),
+  createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+},
+(table) => [
+  index("sbqs_userId_bookId_idx").on(table.userId, table.bookId),
+]);
+export type SmartBookQuizSession = typeof smartBookQuizSessions.$inferSelect;
+export type InsertSmartBookQuizSession = typeof smartBookQuizSessions.$inferInsert;

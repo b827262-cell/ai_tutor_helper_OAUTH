@@ -652,6 +652,387 @@ function PurchaseVerification({
   );
 }
 
+// ===== 測驗模組元件 =====
+type QuizQuestion = {
+  id: number;
+  chapterId: number;
+  question: string;
+  options: string[];
+  correctIndex: number;
+  hint?: string | null;
+};
+
+type QuizMode = 'select' | 'doing' | 'result';
+
+function BookQuizTab({ bookId, chapters }: { bookId: number; chapters: any[] }) {
+  const [mode, setMode] = useState<QuizMode>('select');
+  const [quizType, setQuizType] = useState<'chapter' | 'mock' | 'wrong'>('chapter');
+  const [selectedChapterId, setSelectedChapterId] = useState<number | null>(null);
+  const [questions, setQuestions] = useState<QuizQuestion[]>([]);
+  const [currentIdx, setCurrentIdx] = useState(0);
+  const [userAnswers, setUserAnswers] = useState<(number | null)[]>([]);
+  const [showResult, setShowResult] = useState(false);
+  const [quizResult, setQuizResult] = useState<{ correctCount: number; totalCount: number; wrongCount: number } | null>(null);
+  const [showWrongBook, setShowWrongBook] = useState(false);
+
+  const mainChapters = chapters.filter((c: any) => !c.parentChapterId);
+
+  const { data: quizStats } = trpc.smartBook.getBookQuizStats.useQuery({ bookId });
+  const { data: wrongAnswers, refetch: refetchWrong } = trpc.smartBook.getWrongAnswers.useQuery({ bookId, isLearned: false });
+  const { data: learnedWrong } = trpc.smartBook.getWrongAnswers.useQuery({ bookId, isLearned: true });
+
+  const chapterQsMutation = trpc.smartBook.getChapterQuestions.useQuery(
+    { bookId, chapterId: selectedChapterId ?? 0, count: 10 },
+    { enabled: false }
+  );
+  const mockQsMutation = trpc.smartBook.getMockExamQuestions.useQuery(
+    { bookId, count: 20 },
+    { enabled: false }
+  );
+
+  const submitMutation = trpc.smartBook.submitQuizAnswers.useMutation({
+    onSuccess: (data) => {
+      setQuizResult(data);
+      setMode('result');
+      refetchWrong();
+    },
+    onError: () => toast.error('提交失敗，請稍後再試'),
+  });
+
+  const markLearnedMutation = trpc.smartBook.markWrongAnswerLearned.useMutation({
+    onSuccess: () => { refetchWrong(); toast.success('已標記為學會！'); },
+  });
+
+  const startChapterQuiz = async (chapterId: number) => {
+    setSelectedChapterId(chapterId);
+    const result = await chapterQsMutation.refetch();
+    if (!result.data || result.data.length === 0) {
+      toast.error('此章節尚無題目，請先在後台生成題目');
+      return;
+    }
+    const qs = result.data.map((q: any) => ({ ...q, options: Array.isArray(q.options) ? q.options : JSON.parse(q.options as string) }));
+    setQuestions(qs);
+    setUserAnswers(new Array(qs.length).fill(null));
+    setCurrentIdx(0);
+    setQuizType('chapter');
+    setMode('doing');
+  };
+
+  const startMockExam = async () => {
+    const result = await mockQsMutation.refetch();
+    if (!result.data || result.data.length === 0) {
+      toast.error('尚無題目，請先在後台生成題目');
+      return;
+    }
+    const qs = result.data.map((q: any) => ({ ...q, options: Array.isArray(q.options) ? q.options : JSON.parse(q.options as string) }));
+    setQuestions(qs);
+    setUserAnswers(new Array(qs.length).fill(null));
+    setCurrentIdx(0);
+    setQuizType('mock');
+    setMode('doing');
+  };
+
+  const startWrongReview = () => {
+    if (!wrongAnswers || wrongAnswers.length === 0) {
+      toast('目前沒有錯題！');
+      return;
+    }
+    const qs: QuizQuestion[] = wrongAnswers.map((wa: any) => ({
+      id: wa.questionId,
+      chapterId: wa.chapterId,
+      question: wa.question,
+      options: Array.isArray(wa.options) ? wa.options : JSON.parse(wa.options as string),
+      correctIndex: wa.correctIndex,
+      hint: wa.hint,
+    }));
+    setQuestions(qs);
+    setUserAnswers(new Array(qs.length).fill(null));
+    setCurrentIdx(0);
+    setQuizType('wrong');
+    setMode('doing');
+  };
+
+  const handleAnswer = (optIdx: number) => {
+    const newAnswers = [...userAnswers];
+    newAnswers[currentIdx] = optIdx;
+    setUserAnswers(newAnswers);
+  };
+
+  const handleSubmit = () => {
+    const answersPayload = questions.map((q, i) => ({
+      questionId: q.id,
+      chapterId: q.chapterId,
+      question: q.question,
+      options: q.options,
+      correctIndex: q.correctIndex,
+      userAnswer: userAnswers[i] ?? -1,
+      hint: q.hint ?? undefined,
+    }));
+    submitMutation.mutate({
+      bookId,
+      chapterId: quizType === 'chapter' ? (selectedChapterId ?? undefined) : undefined,
+      mode: quizType === 'wrong' ? 'chapter' : quizType,
+      answers: answersPayload,
+    });
+  };
+
+  // 錯題本檢視
+  if (showWrongBook) {
+    return (
+      <div>
+        <div className="flex items-center gap-2 mb-4">
+          <button onClick={() => setShowWrongBook(false)} className="flex items-center gap-1 text-sm text-gray-500 hover:text-gray-700">
+            <ChevronLeft className="w-4 h-4" />
+            返回
+          </button>
+          <h3 className="font-bold text-gray-800">錯題本</h3>
+        </div>
+        {(!wrongAnswers || wrongAnswers.length === 0) ? (
+          <div className="text-center py-12 text-gray-400">
+            <div className="text-4xl mb-3">✅</div>
+            <p>目前沒有錯題，繼續保持！</p>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {wrongAnswers.map((wa: any) => {
+              const opts = Array.isArray(wa.options) ? wa.options : JSON.parse(wa.options as string);
+              return (
+                <div key={wa.id} className="bg-white border rounded-xl p-4">
+                  <p className="text-sm font-medium text-gray-800 mb-3">{wa.question}</p>
+                  <div className="space-y-1.5 mb-3">
+                    {opts.map((opt: string, i: number) => (
+                      <div key={i} className={`text-xs px-3 py-1.5 rounded-lg ${
+                        i === wa.correctIndex ? 'bg-green-100 text-green-700 font-medium' :
+                        i === wa.userAnswer ? 'bg-red-100 text-red-600' : 'bg-gray-50 text-gray-600'
+                      }`}>
+                        {String.fromCharCode(65 + i)}. {opt}
+                        {i === wa.correctIndex && ' ✓'}
+                        {i === wa.userAnswer && i !== wa.correctIndex && ' ✗'}
+                      </div>
+                    ))}
+                  </div>
+                  {wa.hint && <p className="text-xs text-blue-600 bg-blue-50 rounded-lg px-3 py-2 mb-3">💡 {wa.hint}</p>}
+                  <button
+                    onClick={() => markLearnedMutation.mutate({ id: wa.id })}
+                    className="text-xs text-green-600 border border-green-300 rounded-lg px-3 py-1 hover:bg-green-50"
+                  >
+                    ✓ 已學會，移出錯題本
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // 測驗進行中
+  if (mode === 'doing') {
+    const q = questions[currentIdx];
+    const answered = userAnswers[currentIdx] !== null;
+    const answeredCount = userAnswers.filter(a => a !== null).length;
+    return (
+      <div>
+        <div className="flex items-center justify-between mb-4">
+          <button onClick={() => setMode('select')} className="flex items-center gap-1 text-sm text-gray-500 hover:text-gray-700">
+            <ChevronLeft className="w-4 h-4" />
+            離開測驗
+          </button>
+          <span className="text-sm text-gray-500">{currentIdx + 1} / {questions.length}</span>
+        </div>
+        <div className="bg-white border rounded-xl p-5 mb-4">
+          <p className="text-sm font-medium text-gray-800 leading-relaxed mb-4">{q.question}</p>
+          <div className="space-y-2">
+            {q.options.map((opt: string, i: number) => (
+              <button
+                key={i}
+                onClick={() => handleAnswer(i)}
+                className={`w-full text-left text-sm px-4 py-3 rounded-xl border transition-all ${
+                  userAnswers[currentIdx] === i
+                    ? 'bg-blue-600 text-white border-blue-600'
+                    : 'bg-white text-gray-700 border-gray-200 hover:border-blue-300 hover:bg-blue-50'
+                }`}
+              >
+                <span className="font-medium mr-2">{String.fromCharCode(65 + i)}.</span>{opt}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="flex items-center justify-between">
+          <div className="flex gap-2">
+            {currentIdx > 0 && (
+              <button onClick={() => setCurrentIdx(i => i - 1)} className="text-sm text-gray-500 border rounded-lg px-3 py-1.5 hover:bg-gray-50">← 上一題</button>
+            )}
+            {currentIdx < questions.length - 1 && (
+              <button onClick={() => setCurrentIdx(i => i + 1)} className="text-sm text-blue-600 border border-blue-300 rounded-lg px-3 py-1.5 hover:bg-blue-50">下一題 →</button>
+            )}
+          </div>
+          {answeredCount === questions.length && (
+            <button
+              onClick={handleSubmit}
+              disabled={submitMutation.isPending}
+              className="bg-blue-600 text-white text-sm px-5 py-2 rounded-xl hover:bg-blue-700 disabled:opacity-50"
+            >
+              {submitMutation.isPending ? '提交中...' : '提交答案'}
+            </button>
+          )}
+        </div>
+        <div className="mt-3">
+          <div className="flex gap-1 flex-wrap">
+            {questions.map((_: any, i: number) => (
+              <button
+                key={i}
+                onClick={() => setCurrentIdx(i)}
+                className={`w-7 h-7 text-xs rounded-lg border ${
+                  i === currentIdx ? 'bg-blue-600 text-white border-blue-600' :
+                  userAnswers[i] !== null ? 'bg-green-100 text-green-700 border-green-300' :
+                  'bg-white text-gray-500 border-gray-200'
+                }`}
+              >{i + 1}</button>
+            ))}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // 結果頁
+  if (mode === 'result' && quizResult) {
+    const pct = Math.round((quizResult.correctCount / quizResult.totalCount) * 100);
+    return (
+      <div>
+        <div className="text-center py-6">
+          <div className="text-5xl mb-3">{pct >= 80 ? '🎉' : pct >= 60 ? '👍' : '📚'}</div>
+          <h3 className="text-xl font-bold text-gray-800 mb-1">
+            {pct >= 80 ? '太棒了！' : pct >= 60 ? '不錯喔！' : '繼續加油！'}
+          </h3>
+          <p className="text-gray-500 text-sm mb-4">答對 {quizResult.correctCount} / {quizResult.totalCount} 題（{pct}%）</p>
+          {quizResult.wrongCount > 0 && (
+            <p className="text-sm text-orange-600 bg-orange-50 rounded-xl px-4 py-2 inline-block mb-4">
+              {quizResult.wrongCount} 題已加入錯題本
+            </p>
+          )}
+        </div>
+        <div className="space-y-3 mb-6">
+          {questions.map((q: QuizQuestion, i: number) => {
+            const ua = userAnswers[i] ?? -1;
+            const isCorrect = ua === q.correctIndex;
+            return (
+              <div key={q.id} className={`border rounded-xl p-4 ${ isCorrect ? 'border-green-200 bg-green-50' : 'border-red-200 bg-red-50' }`}>
+                <div className="flex items-start gap-2 mb-2">
+                  <span className={`text-sm font-bold ${ isCorrect ? 'text-green-600' : 'text-red-500' }`}>{isCorrect ? '✓' : '✗'}</span>
+                  <p className="text-sm text-gray-800">{q.question}</p>
+                </div>
+                {!isCorrect && (
+                  <div className="ml-5 space-y-1">
+                    <p className="text-xs text-red-600">你的答案：{String.fromCharCode(65 + ua)}. {ua >= 0 ? q.options[ua] : '未作答'}</p>
+                    <p className="text-xs text-green-700">正確答案：{String.fromCharCode(65 + q.correctIndex)}. {q.options[q.correctIndex]}</p>
+                    {q.hint && <p className="text-xs text-blue-600 bg-blue-50 rounded px-2 py-1">💡 {q.hint}</p>}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+        <div className="flex gap-3">
+          <button onClick={() => setMode('select')} className="flex-1 border rounded-xl py-2.5 text-sm text-gray-600 hover:bg-gray-50">返回列表</button>
+          <button
+            onClick={() => {
+              setUserAnswers(new Array(questions.length).fill(null));
+              setCurrentIdx(0);
+              setMode('doing');
+            }}
+            className="flex-1 bg-blue-600 text-white rounded-xl py-2.5 text-sm hover:bg-blue-700"
+          >再做一次</button>
+        </div>
+      </div>
+    );
+  }
+
+  // 選擇頁（預設）
+  return (
+    <div className="space-y-4">
+      {/* 統計卡片 */}
+      <div className="grid grid-cols-2 gap-3">
+        <div className="bg-blue-50 border border-blue-100 rounded-xl p-3 text-center">
+          <p className="text-2xl font-bold text-blue-600">{quizStats?.totalQuestions ?? 0}</p>
+          <p className="text-xs text-gray-500 mt-0.5">題庫總題數</p>
+        </div>
+        <div className="bg-orange-50 border border-orange-100 rounded-xl p-3 text-center">
+          <p className="text-2xl font-bold text-orange-500">{quizStats?.wrongCount ?? 0}</p>
+          <p className="text-xs text-gray-500 mt-0.5">錯題待複習</p>
+        </div>
+      </div>
+
+      {/* 模擬考試 */}
+      <div className="bg-white border rounded-xl p-4">
+        <div className="flex items-center justify-between">
+          <div>
+            <h4 className="font-semibold text-gray-800 text-sm">🎯 模擬考試</h4>
+            <p className="text-xs text-gray-400 mt-0.5">從全書隨機抽 20 題</p>
+          </div>
+          <button
+            onClick={startMockExam}
+            disabled={mockQsMutation.isFetching}
+            className="bg-blue-600 text-white text-sm px-4 py-2 rounded-xl hover:bg-blue-700 disabled:opacity-50"
+          >
+            {mockQsMutation.isFetching ? '載入中...' : '開始'}
+          </button>
+        </div>
+      </div>
+
+      {/* 錯題本 */}
+      <div className="bg-white border rounded-xl p-4">
+        <div className="flex items-center justify-between">
+          <div>
+            <h4 className="font-semibold text-gray-800 text-sm">📕 錯題本複習</h4>
+            <p className="text-xs text-gray-400 mt-0.5">
+              {quizStats?.wrongCount ? `${quizStats.wrongCount} 題待複習` : '目前沒有錯題'}
+            </p>
+          </div>
+          <div className="flex gap-2">
+            <button
+              onClick={() => setShowWrongBook(true)}
+              className="text-sm text-gray-500 border rounded-xl px-3 py-2 hover:bg-gray-50"
+            >查看</button>
+            <button
+              onClick={startWrongReview}
+              disabled={!quizStats?.wrongCount}
+              className="bg-orange-500 text-white text-sm px-4 py-2 rounded-xl hover:bg-orange-600 disabled:opacity-40"
+            >練習</button>
+          </div>
+        </div>
+      </div>
+
+      {/* 章節精選 */}
+      <div>
+        <h4 className="font-semibold text-gray-700 text-sm mb-2">📚 章節精選</h4>
+        <div className="space-y-2">
+          {mainChapters.map((ch: any) => {
+            const count = quizStats?.totalByChapter?.[ch.id] ?? 0;
+            return (
+              <div key={ch.id} className="bg-white border rounded-xl p-3 flex items-center justify-between">
+                <div>
+                  <p className="text-sm font-medium text-gray-800">{ch.title}</p>
+                  <p className="text-xs text-gray-400">{count > 0 ? `${count} 題` : '尚無題目'}</p>
+                </div>
+                <button
+                  onClick={() => startChapterQuiz(ch.id)}
+                  disabled={count === 0 || chapterQsMutation.isFetching}
+                  className="text-sm text-blue-600 border border-blue-300 rounded-xl px-3 py-1.5 hover:bg-blue-50 disabled:opacity-40 disabled:cursor-not-allowed"
+                >
+                  {chapterQsMutation.isFetching && selectedChapterId === ch.id ? '載入中...' : '開始'}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // ===== QA 問答集元件 =====
 function BookQATab({ bookId, qaData, isLoading }: {
   bookId: number;
@@ -660,6 +1041,7 @@ function BookQATab({ bookId, qaData, isLoading }: {
 }) {
   const [expandedQA, setExpandedQA] = useState<number | null>(null);
   const [expandedChapter, setExpandedChapter] = useState<number | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
 
   if (isLoading) {
     return (
@@ -684,11 +1066,65 @@ function BookQATab({ bookId, qaData, isLoading }: {
     );
   }
 
-  // 只取主章節（不顯示子章節）
   const mainChapters = qaData.chapters.filter((c: any) => !c.parentChapterId);
+  const trimmed = searchQuery.trim().toLowerCase();
+
+  // 搜尋模式：直接列出所有符合的 QA
+  if (trimmed) {
+    const matched = qaData.qaList.filter((q: any) =>
+      q.question.toLowerCase().includes(trimmed) || q.answer.toLowerCase().includes(trimmed)
+    );
+    return (
+      <div>
+        <div className="relative mb-4">
+          <input
+            type="text"
+            placeholder="搜尋問題或答案..."
+            value={searchQuery}
+            onChange={e => setSearchQuery(e.target.value)}
+            className="w-full border rounded-xl px-4 py-2.5 text-sm pr-10 focus:outline-none focus:ring-2 focus:ring-blue-300"
+          />
+          <button onClick={() => setSearchQuery('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+        {matched.length === 0 ? (
+          <div className="text-center py-10 text-gray-400 text-sm">找不到相關問答</div>
+        ) : (
+          <div className="space-y-2">
+            {matched.map((qa: any) => (
+              <div key={qa.id} className="bg-white border rounded-xl px-4 py-3">
+                <button className="w-full text-left" onClick={() => setExpandedQA(expandedQA === qa.id ? null : qa.id)}>
+                  <div className="flex items-start gap-2">
+                    <span className="text-orange-500 font-bold text-sm shrink-0 mt-0.5">Q</span>
+                    <p className="text-sm text-gray-800 font-medium">{qa.question}</p>
+                  </div>
+                </button>
+                {expandedQA === qa.id && (
+                  <div className="mt-2 ml-5 flex items-start gap-2">
+                    <span className="text-blue-500 font-bold text-sm shrink-0">A</span>
+                    <p className="text-sm text-gray-600 leading-relaxed whitespace-pre-wrap">{qa.answer}</p>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-3">
+      <div className="relative">
+        <input
+          type="text"
+          placeholder="搜尋問題或答案..."
+          value={searchQuery}
+          onChange={e => setSearchQuery(e.target.value)}
+          className="w-full border rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-300"
+        />
+      </div>
       {mainChapters.map((chapter: any) => {
         const chapterQAs = qaData.qaList.filter((q: any) => q.chapterId === chapter.id);
         const subChapterIds = qaData.chapters.filter((c: any) => c.parentChapterId === chapter.id).map((c: any) => c.id);
@@ -1380,15 +1816,7 @@ function BookDetail({
             </div>
           </div>
         ) : activeTab === 'quiz' ? (
-          <div className="text-center py-16">
-            <div className="text-6xl mb-4">🎯</div>
-            <h3 className="text-xl font-bold text-gray-800 mb-2">測驗模組</h3>
-            <p className="text-gray-500 mb-4">獨立測驗功能正在設計中</p>
-            <div className="inline-flex items-center gap-2 bg-green-50 border border-green-200 rounded-xl px-4 py-2 text-sm text-green-700">
-              <span>✨</span>
-              <span>即將推出：章節筋题、模擬考試、錯題本</span>
-            </div>
-          </div>
+          <BookQuizTab bookId={book.id} chapters={chapters} />
         ) : activeTab === 'qa' ? (
           <BookQATab bookId={book.id} qaData={qaQuery.data} isLoading={qaQuery.isLoading} />
         ) : (
