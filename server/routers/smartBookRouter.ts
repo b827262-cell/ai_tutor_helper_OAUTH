@@ -1322,7 +1322,7 @@ ${chapterText || "（無法取得文字內容，請根據章節標題和頁數�
     const qCount = input.questionCount ?? 5;
     const prompt = `你是《${book.title}》的 AI 家教老師。請根據以下章節內容，生成 ${qCount} 個學生最常問的問題與清楚詳細的答案。
 
-章節：${chapter.title}（第 ${chapter.startPage}-${chapter.endPage} 頁）
+章節：${chapter.title}
 
 【章節內容】
 ${chapterText}
@@ -1330,18 +1330,18 @@ ${chapterText}
 請以 JSON 格式回覆，格式如下：
 {
   "qa": [
-    { "question": "問题1", "answer": "詳細答案（包含書本頁碼引用）" },
+    { "question": "問題（可在開頭標示「[主題名]」）", "answer": "詳細答案" },
     ...
   ]
 }
 
-要求：1.問題要是學生真正會困惑的核心概念 2.答案要清楚完整口語化 3.答案中引用對應書本頁碼 4.每個答案至少 3-5 句`;
+要求：1.問題要是學生真正會困惑的核心概念 2.問題可在開頭標示「[主題名]」方便分類 3.答案要清楚完整口語化 4.答案不要引用頁碼 5.每個答案至少 3-5 句`;
 
     let response;
     try {
       response = await invokeLLM({
         messages: [
-          { role: "system", content: "你是一位專業的法律教育 AI，擅長生成清楚易懂的學習 Q&A。" },
+          { role: "system", content: "你是一位專業的教育 AI，擅長生成清楚易懂的學習 Q&A。" },
           { role: "user", content: prompt },
         ],
         response_format: {
@@ -1478,7 +1478,7 @@ batchGenerateQA: adminProcedure.input(z.object({
 
         const prompt = `你是《${book.title}》的 AI 家教老師。請根據以下章節內容，生成 ${qCount} 個學生最常問的問題與清楚詳細的答案。
 
-章節：${chapter.title}（第 ${chapter.startPage}-${chapter.endPage} 頁）
+章節：${chapter.title}
 
 【章節內容】
 ${chapterText}
@@ -1486,16 +1486,16 @@ ${chapterText}
 請以 JSON 格式回覆，格式如下：
 {
   "qa": [
-    { "question": "問题1", "answer": "詳細答案（包含書本頁碼引用）" },
+    { "question": "問題（可在開頭標示「[主題名]」）", "answer": "詳細答案" },
     ...
   ]
 }
 
-要求：1.問題要是學生真正會困惑的核心概念 2.答案要清楚完整口語化 3.答案中引用對應書本頁碼 4.每個答案至少 3-5 句`;
+要求：1.問題要是學生真正會困惑的核心概念 2.問題可在開頭標示「[主題名]」方便分類 3.答案要清楚完整口語化 4.答案不要引用頁碼 5.每個答案至少 3-5 句`;
 
         const response = await invokeLLM({
           messages: [
-            { role: "system", content: "你是一位專業的法律教育 AI，擅長生成清楚易懂的學習 Q&A。" },
+            { role: "system", content: "你是一位專業的教育 AI，擅長生成清楚易懂的學習 Q&A。" },
             { role: "user", content: prompt },
           ],
           response_format: {
