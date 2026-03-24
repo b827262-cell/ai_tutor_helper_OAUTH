@@ -1777,15 +1777,23 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
   const [batchQAResult, setBatchQAResult] = useState<{ total: number; success: number; skipped: number; failed: number } | null>(null);
   // 一鍵全書處理
   const [showOneClickDialog, setShowOneClickDialog] = useState(false);
-  // 常態查詢進度（頁面載入即查，running 時每 3 秒刷新）
-  const { data: oneClickProgress, refetch: refetchOneClickProgress } = trpc.smartBookAdmin.getBatchProcessProgress.useQuery(
-    { bookId },
-    { refetchInterval: (query) => (query.state.data?.status === 'running' ? 3000 : false) }
-  );
-  // 是否顯示進度浮窗：後端有 running 任務，或剛啟動（本地標記）
+  // 本地標記：剛點擊啟動時設 true，頁面重載後會重置為 false
   const [localRunning, setLocalRunning] = useState(false);
+  // 常態查詢進度：頁面載入即查一次，running 時每 3 秒輪詢
+  const { data: oneClickProgress, isLoading: isProgressLoading, refetch: refetchOneClickProgress } = trpc.smartBookAdmin.getBatchProcessProgress.useQuery(
+    { bookId },
+    {
+      // 頁面載入即執行一次查詢（enabled 預設 true）
+      // running 時每 3 秒輪詢；其他狀態不輪詢
+      refetchInterval: (query) => (query.state.data?.status === 'running' ? 3000 : false)
+    }
+  );
   const isPollingOneClick = localRunning || oneClickProgress?.status === 'running';
-  const showProgressFloat = oneClickProgress != null && (oneClickProgress.status === 'running' || localRunning);
+  // 顯示浮窗條件：
+  // 1. 後端確認 running 狀態
+  // 2. 本地剛啟動（等待第一次查詢回來）
+  // 3. 頁面載入中（还沒確認是否有任務）且曾經有過 running 記錄→ 用 isProgressLoading 處理
+  const showProgressFloat = localRunning || oneClickProgress?.status === 'running';
   useEffect(() => {
     if (oneClickProgress?.status === 'done') {
       setLocalRunning(false);
@@ -2042,6 +2050,13 @@ function BookEditor({ bookId, onBack }: { bookId: number; onBack: () => void }) 
       )}
 
       {/* 一鍵全書處理 進度顯示區塊 */}
+      {/* 查詢中的載入狀態：頁面初載時顯示小指示 */}
+      {isProgressLoading && !oneClickProgress && (
+        <div className="fixed bottom-4 right-4 z-50 bg-white border border-orange-200 rounded-xl shadow-lg px-4 py-3 flex items-center gap-2">
+          <Loader2 className="w-4 h-4 animate-spin text-orange-400" />
+          <span className="text-xs text-orange-600">檢查處理進度...</span>
+        </div>
+      )}
       {showProgressFloat && oneClickProgress && (
         <div className="fixed bottom-4 right-4 z-50 bg-white border border-orange-200 rounded-xl shadow-lg p-4 w-80">
           <div className="flex items-center gap-2 mb-2">
