@@ -3341,7 +3341,7 @@ function ChapterLearning({
         />
       )}
       <div
-        className={`bg-white border-r flex flex-col shrink-0 transition-transform duration-300 md:transition-all md:duration-300 ${
+        className={`bg-white border-r flex flex-col shrink-0 overflow-hidden transition-transform duration-300 md:transition-all md:duration-300 ${
           sidebarOpen
             ? "fixed md:relative left-0 top-16 h-[calc(100dvh-4rem)] z-40 w-72 translate-x-0"
             : "fixed md:relative left-0 top-16 h-[calc(100dvh-4rem)] z-40 w-72 -translate-x-full md:w-0 md:translate-x-0"
