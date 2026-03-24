@@ -305,6 +305,7 @@ function ChapterEditor({
       setQuizGenProgress(null);
       refetchQuizCounts();
       refetchQuestionCounts();
+      refetchReviewQuizCounts();
       toast.success(`AI 出題任務已啟動！正在為 ${data.chaptersCount} 個章節生成選擇題，請稍後在「題目管理」查看結果。`);
     },
     onError: (err) => {
@@ -315,8 +316,13 @@ function ChapterEditor({
       toast.error('AI 出題失敗：' + err.message);
     },
   });
-  // 取得各章節題目數量
+  // 取得各章節題目數量（學習腳本）
   const { data: quizCountsData, refetch: refetchQuizCounts } = trpc.smartBookLearningAdmin.getChapterQuizCounts.useQuery(
+    { bookId },
+    { staleTime: 30 * 1000 }
+  );
+  // 取得各章節選擇題數量（含子章節累計，與學生端一致）
+  const { data: reviewQuizCountsData, refetch: refetchReviewQuizCounts } = trpc.smartBookLearningAdmin.getChapterReviewQuizCounts.useQuery(
     { bookId },
     { staleTime: 30 * 1000 }
   );
@@ -631,18 +637,18 @@ function ChapterEditor({
                                 <Loader2 className="w-3 h-3 animate-spin" />拆分中
                               </span>
                             )}
-                            {/* 題目數量標籤（可點擊預覽） */}
-                            {quizCountsData?.counts[ch.id] && quizCountsData.counts[ch.id].questions > 0 && (
+                            {/* 選擇題題庫數量標籤（含子章節累計，可點擊預覽） */}
+                            {reviewQuizCountsData?.counts[ch.id] != null && reviewQuizCountsData.counts[ch.id] > 0 && (
                               <button
                                 className={`text-xs px-1.5 py-0.5 rounded shrink-0 cursor-pointer transition-colors ${
-                                  quizCountsData.counts[ch.id].questions >= 3
+                                  reviewQuizCountsData.counts[ch.id] >= 10
                                     ? 'bg-green-100 text-green-700 hover:bg-green-200'
                                     : 'bg-orange-100 text-orange-700 hover:bg-orange-200'
                                 }`}
                                 onClick={() => setChapterQuizPreview({ chapterId: ch.id, title: ch.title })}
-                                title="點擊預覽題目"
+                                title="點擊預覽選擇題"
                               >
-                                {quizCountsData.counts[ch.id].questions}題
+                                {reviewQuizCountsData.counts[ch.id]}題
                               </button>
                             )}
                           </div>
@@ -744,17 +750,17 @@ function ChapterEditor({
                             >
                               {st.title}
                             </button>
-                            {quizCountsData?.counts[st.id] && (
+                            {reviewQuizCountsData?.counts[st.id] != null && reviewQuizCountsData.counts[st.id] > 0 && (
                               <button
                                 className={`text-xs px-1 py-0.5 rounded shrink-0 cursor-pointer hover:opacity-80 transition-opacity ${
-                                  quizCountsData.counts[st.id].questions >= 3
+                                  reviewQuizCountsData.counts[st.id] >= 10
                                     ? 'bg-green-100 text-green-700 hover:bg-green-200'
                                     : 'bg-orange-100 text-orange-700 hover:bg-orange-200'
                                 }`}
                                 onClick={() => setChapterQuizPreview({ chapterId: st.id, title: st.title })}
-                                title="點擊預覽題目"
+                                title="點擊預覽選擇題"
                               >
-                                {quizCountsData.counts[st.id].questions}題
+                                {reviewQuizCountsData.counts[st.id]}題
                               </button>
                             )}
                           </div>

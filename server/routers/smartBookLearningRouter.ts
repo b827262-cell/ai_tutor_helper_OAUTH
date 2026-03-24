@@ -1896,4 +1896,36 @@ ${existingQTexts ? `請避免出與以下已有題目重複或高度相似的題
       return { counts };
     }),
 
+  // 查詢選擇題題庫數量（含子章節累計），與學生端顯示一致
+  getChapterReviewQuizCounts: adminProcedure
+    .input(z.object({ bookId: z.number() }))
+    .query(async ({ input }) => {
+      const db = await getDb();
+      if (!db) return { counts: {} };
+      // 取得所有選擇題
+      const questions = await db
+        .select({ chapterId: smartBookReviewQuestions.chapterId })
+        .from(smartBookReviewQuestions)
+        .where(eq(smartBookReviewQuestions.bookId, input.bookId));
+      // 取得所有章節父子關係
+      const allChapters = await db
+        .select({ id: smartBookChapters.id, parentChapterId: smartBookChapters.parentChapterId })
+        .from(smartBookChapters)
+        .where(eq(smartBookChapters.bookId, input.bookId));
+      const parentMap: Record<number, number | null> = {};
+      for (const ch of allChapters) {
+        parentMap[ch.id] = ch.parentChapterId ?? null;
+      }
+      // 計算每章節題目數（含子章節累加到父章節）
+      const counts: Record<number, number> = {};
+      for (const q of questions) {
+        counts[q.chapterId] = (counts[q.chapterId] ?? 0) + 1;
+        const parentId = parentMap[q.chapterId];
+        if (parentId != null) {
+          counts[parentId] = (counts[parentId] ?? 0) + 1;
+        }
+      }
+      return { counts };
+    }),
+
 });
