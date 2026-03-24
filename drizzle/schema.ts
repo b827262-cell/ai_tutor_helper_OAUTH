@@ -248,7 +248,7 @@ export const creditTransactions = mysqlTable("credit_transactions", {
 	id: int().autoincrement().notNull(),
 	userId: int().notNull(),
 	amount: int().notNull(),
-	type: mysqlEnum(['initial_grant','admin_add','image_upload','ai_analysis','learning_screenshot','classroom_upload','purchase','daily_grant','points_purchase','chat_message','web_search','regenerate_outline','regenerate_quiz','chapter_image_upload','extra_service','new_conversation']).notNull(),
+	type: mysqlEnum(['initial_grant','admin_add','image_upload','ai_analysis','learning_screenshot','classroom_upload','purchase','daily_grant','points_purchase','chat_message','web_search','regenerate_outline','regenerate_quiz','chapter_image_upload','extra_service','new_conversation','quiz_reward','qa_view','chapter_quiz_deduct','mock_exam_deduct']).notNull(),
 	description: varchar({ length: 500 }),
 	balanceBefore: int().notNull(),
 	balanceAfter: int().notNull(),
@@ -1495,6 +1495,8 @@ export const users = mysqlTable("users", {
 	gender: mysqlEnum("gender", ['male','female']),
 	chatStyle: mysqlEnum("chat_style", ['teacher','coach','classmate','senior_brother','senior_sister','brother_kind','brother_strict','brother_funny','sister_kind','sister_strict','sister_funny']).default('sister_kind'),
 	lastDailyGrantDate: varchar("last_daily_grant_date", { length: 10 }), // YYYY-MM-DD 格式，追蹤每日贈點
+	dailyEarnedCredits: int("daily_earned_credits").default(0).notNull(), // 今日已賺取點數（含答題贈點）
+	dailyEarnedDate: varchar("daily_earned_date", { length: 10 }), // YYYY-MM-DD 格式，追蹤每日賺取日期
 	isFirstLogin: tinyint("is_first_login").default(1).notNull(), // 1=尚未領取首次贈點
 	isBanned: tinyint("is_banned").default(0).notNull(), // 1=已封鎖，禁止登入
 	banReason: text("ban_reason"), // 封鎖原因
@@ -2822,3 +2824,18 @@ export const smartBookQuestionShown = mysqlTable("smart_book_question_shown", {
 ]);
 export type SmartBookQuestionShown = typeof smartBookQuestionShown.$inferSelect;
 export type InsertSmartBookQuestionShown = typeof smartBookQuestionShown.$inferInsert;
+
+// QA 查看記錄：記錄每個學生已查看過哪些 QA 答案（用於一次性扣點）
+export const smartBookQAViewed = mysqlTable("smart_book_qa_viewed", {
+  id: int("id").autoincrement().primaryKey(),
+  userId: int("user_id").notNull(),
+  qaId: int("qa_id").notNull(),   // 關聯到 smart_book_chapter_qa
+  bookId: int("book_id").notNull(),
+  createdAt: timestamp("created_at", { mode: 'string' }).default(sql`CURRENT_TIMESTAMP`).notNull(),
+},
+(table) => [
+  index("sbqav_userId_qaId_idx").on(table.userId, table.qaId),
+  index("sbqav_userId_bookId_idx").on(table.userId, table.bookId),
+]);
+export type SmartBookQAViewed = typeof smartBookQAViewed.$inferSelect;
+export type InsertSmartBookQAViewed = typeof smartBookQAViewed.$inferInsert;

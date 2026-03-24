@@ -673,7 +673,7 @@ function BookQuizTab({ bookId, chapters }: { bookId: number; chapters: any[] }) 
   const [currentIdx, setCurrentIdx] = useState(0);
   const [userAnswers, setUserAnswers] = useState<(number | null)[]>([]);
   const [showResult, setShowResult] = useState(false);
-  const [quizResult, setQuizResult] = useState<{ correctCount: number; totalCount: number; wrongCount: number } | null>(null);
+  const [quizResult, setQuizResult] = useState<{ correctCount: number; totalCount: number; wrongCount: number; creditsDeducted?: number; creditsEarned?: number; deductSuccess?: boolean } | null>(null);
   const [showWrongBook, setShowWrongBook] = useState(false);
 
   const mainChapters = chapters.filter((c: any) => !c.parentChapterId);
@@ -919,14 +919,34 @@ function BookQuizTab({ bookId, chapters }: { bookId: number; chapters: any[] }) 
   // 結果頁
   if (mode === 'result' && quizResult) {
     const pct = Math.round((quizResult.correctCount / quizResult.totalCount) * 100);
+    const netCredits = (quizResult.creditsEarned ?? 0) - (quizResult.creditsDeducted ?? 0);
     return (
       <div>
         <div className="text-center py-6">
           <div className="text-5xl mb-3">{pct >= 80 ? '🎉' : pct >= 60 ? '👍' : '📚'}</div>
           <h3 className="text-xl font-bold text-gray-800 mb-1">
-            {pct >= 80 ? '太棒了！' : pct >= 60 ? '不錯喔！' : '繼續加油！'}
+            {pct >= 80 ? '太棒了！' : pct >= 60 ? '不错喔！' : '繼續加油！'}
           </h3>
-          <p className="text-gray-500 text-sm mb-4">答對 {quizResult.correctCount} / {quizResult.totalCount} 題（{pct}%）</p>
+          <p className="text-gray-500 text-sm mb-3">答對 {quizResult.correctCount} / {quizResult.totalCount} 題（{pct}%）</p>
+          {/* 點數變化卡片 */}
+          {(quizResult.creditsDeducted !== undefined || quizResult.creditsEarned !== undefined) && (
+            <div className="inline-flex items-center gap-3 bg-gray-50 border rounded-xl px-4 py-2.5 mb-3 text-sm">
+              {quizResult.creditsDeducted !== undefined && quizResult.creditsDeducted > 0 && (
+                <span className="text-red-500">−{quizResult.creditsDeducted} 點</span>
+              )}
+              {quizResult.creditsEarned !== undefined && quizResult.creditsEarned > 0 && (
+                <span className="text-green-600">+{quizResult.creditsEarned} 點</span>
+              )}
+              {(quizResult.creditsDeducted ?? 0) > 0 || (quizResult.creditsEarned ?? 0) > 0 ? (
+                <span className={`font-bold ${netCredits >= 0 ? 'text-green-700' : 'text-red-600'}`}>
+                  對沖 {netCredits >= 0 ? '+' : ''}{netCredits} 點
+                </span>
+              ) : null}
+              {quizResult.deductSuccess === false && (
+                <span className="text-orange-500">點數不足，未扣點</span>
+              )}
+            </div>
+          )}
           {quizResult.wrongCount > 0 && (
             <p className="text-sm text-orange-600 bg-orange-50 rounded-xl px-4 py-2 inline-block mb-4">
               {quizResult.wrongCount} 題已加入錯題本
@@ -972,6 +992,24 @@ function BookQuizTab({ bookId, chapters }: { bookId: number; chapters: any[] }) 
   // 選擇頁（預設）
   return (
     <div className="space-y-4">
+      {/* 積分規則說明面板 */}
+      <div className="bg-blue-50 border border-blue-200 rounded-xl p-3">
+        <p className="text-xs font-semibold text-blue-700 mb-1.5">🎯 精選考題規則</p>
+        <div className="space-y-1 text-xs text-blue-600">
+          <div className="flex items-start gap-1.5">
+            <span className="font-bold shrink-0">模擬考試：</span>
+            <span>開始扣 <strong>20 點</strong>，每题答對赈 <strong>+2 點</strong>（最高 +40，淨賺 +20），每日最多賺取 100 點</span>
+          </div>
+          <div className="flex items-start gap-1.5">
+            <span className="font-bold shrink-0">章節精選：</span>
+            <span>每題扣 <strong>1 點</strong>（5 題 = -5 點），答對不賺點</span>
+          </div>
+          <div className="flex items-start gap-1.5">
+            <span className="font-bold shrink-0">每日上限：</span>
+            <span>每日最多賺取 <strong>100 點</strong>，零點後重置</span>
+          </div>
+        </div>
+      </div>
       {/* 統計卡片 */}
       <div className="grid grid-cols-2 gap-3">
         <div className="bg-blue-50 border border-blue-100 rounded-xl p-3 text-center">
@@ -1078,14 +1116,48 @@ function highlightText(text: string, keyword: string): React.ReactNode {
   );
 }
 
-function BookQATab({ bookId, qaData, isLoading }: {
+function BookQATab({ bookId, qaData, isLoading, onCreditsChange }: {
   bookId: number;
-  qaData?: { chapters: any[]; qaList: any[] };
+  qaData?: { chapters: any[]; qaList: any[]; viewedQAIds?: number[] };
   isLoading: boolean;
+  onCreditsChange?: () => void;
 }) {
   const [expandedQA, setExpandedQA] = useState<number | null>(null);
   const [expandedChapter, setExpandedChapter] = useState<number | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [viewedQAIds, setViewedQAIds] = useState<Set<number>>(new Set(qaData?.viewedQAIds ?? []));
+  const [deductingQAId, setDeductingQAId] = useState<number | null>(null);
+  const [lastDeductMsg, setLastDeductMsg] = useState<string | null>(null);
+
+  // 同步 viewedQAIds（當 qaData 更新時）
+  React.useEffect(() => {
+    if (qaData?.viewedQAIds) {
+      setViewedQAIds(new Set(qaData.viewedQAIds));
+    }
+  }, [qaData?.viewedQAIds]);
+
+  const viewQAMutation = trpc.smartBookStudent.viewQA.useMutation({
+    onSuccess: (data, variables) => {
+      if (!data.alreadyViewed && data.creditsDeducted > 0) {
+        setViewedQAIds(prev => new Set([...prev, variables.qaId]));
+        setLastDeductMsg(`-${data.creditsDeducted} 點`);
+        setTimeout(() => setLastDeductMsg(null), 2000);
+        onCreditsChange?.();
+      }
+      setDeductingQAId(null);
+    },
+    onError: () => setDeductingQAId(null),
+  });
+
+  const handleExpandQA = (qaId: number) => {
+    const isOpening = expandedQA !== qaId;
+    setExpandedQA(isOpening ? qaId : null);
+    // 展開時若未查看過，呼叫 viewQA 扣點
+    if (isOpening && !viewedQAIds.has(qaId)) {
+      setDeductingQAId(qaId);
+      viewQAMutation.mutate({ bookId, qaId });
+    }
+  };
 
   if (isLoading) {
     return (
@@ -1160,6 +1232,17 @@ function BookQATab({ bookId, qaData, isLoading }: {
 
   return (
     <div className="space-y-3">
+      {/* 積分規則說明面板 */}
+      <div className="bg-orange-50 border border-orange-200 rounded-xl p-3 flex items-start gap-2">
+        <span className="text-orange-500 text-lg shrink-0">💬</span>
+        <div className="text-xs text-orange-700">
+          <p className="font-semibold mb-1">精選簡答規則</p>
+          <p>每次展開答案扣 <strong>1 點</strong>，同一題已查看過不再扣點。</p>
+        </div>
+        {lastDeductMsg && (
+          <span className="ml-auto text-xs font-bold text-red-500 bg-red-50 rounded-full px-2 py-0.5 animate-bounce">{lastDeductMsg}</span>
+        )}
+      </div>
       <div className="relative">
         <input
           type="text"
@@ -1193,11 +1276,16 @@ function BookQATab({ bookId, qaData, isLoading }: {
                   <div key={qa.id} className="px-4 py-3">
                     <button
                       className="w-full text-left"
-                      onClick={() => setExpandedQA(expandedQA === qa.id ? null : qa.id)}
+                      onClick={() => handleExpandQA(qa.id)}
                     >
                       <div className="flex items-start gap-2">
                         <span className="text-orange-500 font-bold text-sm shrink-0 mt-0.5">Q</span>
                         <p className="text-sm text-gray-800 font-medium">{qa.question}</p>
+                        {viewedQAIds.has(qa.id) ? (
+                          <span className="ml-auto text-xs text-green-500 bg-green-50 rounded-full px-1.5 py-0.5 shrink-0">✓ 已看</span>
+                        ) : (
+                          <span className="ml-auto text-xs text-orange-400 bg-orange-50 rounded-full px-1.5 py-0.5 shrink-0">{deductingQAId === qa.id ? '...' : '-1點'}</span>
+                        )}
                       </div>
                     </button>
                     {expandedQA === qa.id && (
@@ -1676,6 +1764,10 @@ function BookDetail({
     { bookId: book.id },
     { enabled: activeTab === 'qa' }
   );
+  const utils = trpc.useUtils();
+  const handleQACreditsChange = () => {
+    utils.smartBookLearning.getCredits.invalidate({ bookId: book.id });
+  };
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -1750,7 +1842,7 @@ function BookDetail({
               }`}
             >
               <span className="text-base">🎯</span>
-              測驗
+              精選考題
             </button>
             <button
               onClick={() => setActiveTab('qa')}
@@ -1761,7 +1853,7 @@ function BookDetail({
               }`}
             >
               <span className="text-base">💬</span>
-              QA
+              精選簡答
             </button>
           </div>
         </div>
@@ -1837,10 +1929,14 @@ function BookDetail({
                           <p className="text-sm font-medium text-gray-800">{tx.description || ({
                             'first_unlock': '首次解鎖書本贈點',
                             'ask_question': 'AI 問答扣點',
-                            'challenge_reward': '挑戰第笔獎勵',
+                            'challenge_reward': '挑戰獎勵',
                             'chapter_verify': '章節驗證獎勵',
                             'admin_grant': '管理員贈點',
                             'daily_grant': '每日登入贈點',
+                            'qa_view': '查看精選簡答扣點',
+                            'quiz_reward': '模擬考試答對獎勵',
+                            'chapter_quiz_deduct': '章節精選考題扣點',
+                            'mock_exam_deduct': '模擬考試扣點',
                           } as Record<string, string>)[tx.type] || tx.type}</p>
                           <p className="text-xs text-gray-400">{new Date(tx.createdAt).toLocaleString('zh-TW')}</p>
                         </div>
@@ -1862,7 +1958,7 @@ function BookDetail({
         ) : activeTab === 'quiz' ? (
           <BookQuizTab bookId={book.id} chapters={data?.chapters || []} />
         ) : activeTab === 'qa' ? (
-          <BookQATab bookId={book.id} qaData={qaQuery.data} isLoading={qaQuery.isLoading} />
+          <BookQATab bookId={book.id} qaData={qaQuery.data} isLoading={qaQuery.isLoading} onCreditsChange={handleQACreditsChange} />
         ) : (
           <SavedNotebook bookId={book.id} />
         )}

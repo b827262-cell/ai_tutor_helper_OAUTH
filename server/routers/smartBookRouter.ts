@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { router, publicProcedure, protectedProcedure, adminProcedure } from "../_core/trpc";
 import { TRPCError } from "@trpc/server";
-import { getDb } from "../db";
+import { getDb, deductUserCredits, addUserCredits } from "../db";
 import {
   smartBooks,
   smartBookChapters,
@@ -19,6 +19,7 @@ import {
   smartBookReviewQuestions,
   smartBookWrongAnswers,
   smartBookQuestionShown,
+  smartBookQAViewed,
   type SmartBook,
   type SmartBookChapter,
 } from "../../drizzle/schema";
@@ -3450,7 +3451,54 @@ ${lessonPointPrompt || modePrompt}
       .where(eq(smartBookChapterQA.bookId, input.bookId))
       .orderBy(smartBookChapterQA.chapterId, smartBookChapterQA.sortOrder);
 
-    return { chapters, qaList };
+    // 同時取得此用戶已查看過的 QA ID 列表
+    const viewedList = await db2
+      .select({ qaId: smartBookQAViewed.qaId })
+      .from(smartBookQAViewed)
+      .where(and(
+        eq(smartBookQAViewed.userId, ctx.user.id),
+        eq(smartBookQAViewed.bookId, input.bookId)
+      ));
+    const viewedQAIds = viewedList.map(v => v.qaId);
+
+    return { chapters, qaList, viewedQAIds };
+  }),
+
+  /** 學生查看 QA 答案（一次性扣 1 點，已查看過不再扣） */
+  viewQA: protectedProcedure.input(z.object({
+    bookId: z.number(),
+    qaId: z.number(),
+  })).mutation(async ({ input, ctx }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+
+    // 檢查是否已查看過（避免重複扣點）
+    const [existing] = await db2
+      .select({ id: smartBookQAViewed.id })
+      .from(smartBookQAViewed)
+      .where(and(
+        eq(smartBookQAViewed.userId, ctx.user.id),
+        eq(smartBookQAViewed.qaId, input.qaId)
+      ))
+      .limit(1);
+
+    if (existing) {
+      return { alreadyViewed: true, creditsDeducted: 0 };
+    }
+
+    // 扣 1 點
+    const deductSuccess = await deductUserCredits(ctx.user.id, 1, 'qa_view', `查看精選簡答 #${input.qaId}`);
+
+    if (deductSuccess) {
+      // 記錄已查看
+      await db2.insert(smartBookQAViewed).values({
+        userId: ctx.user.id,
+        qaId: input.qaId,
+        bookId: input.bookId,
+      });
+    }
+
+    return { alreadyViewed: false, creditsDeducted: deductSuccess ? 1 : 0, deductSuccess };
   }),
 
   /** 管理員：新增 QA */
@@ -3676,6 +3724,65 @@ ${lessonPointPrompt || modePrompt}
     const db2 = await getDb();
     if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
     const correctCount = input.answers.filter(a => a.userAnswer === a.correctIndex).length;
+    const totalCount = input.answers.length;
+
+    // ===== 點數邏輯 =====
+    const todayStr = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Taipei' }); // YYYY-MM-DD
+    const DAILY_EARN_LIMIT = 100;
+
+    // 取得用戶當前點數和今日已賺點數
+    const userRow = await db2.select({
+      permanentCredits: users.permanentCredits,
+      dailyCredits: users.dailyCredits,
+      dailyEarnedCredits: users.dailyEarnedCredits,
+      dailyEarnedDate: users.dailyEarnedDate,
+    }).from(users).where(eq(users.id, ctx.user.id)).limit(1);
+
+    const userInfo = userRow[0];
+    const totalBalance = (userInfo?.permanentCredits ?? 0) + (userInfo?.dailyCredits ?? 0);
+    // 今日已賺點數（若日期不同則重置）
+    const todayEarned = userInfo?.dailyEarnedDate === todayStr ? (userInfo?.dailyEarnedCredits ?? 0) : 0;
+
+    let creditsDeducted = 0;
+    let creditsEarned = 0;
+    let deductSuccess = true;
+
+    if (input.mode === 'chapter') {
+      // 章節考題：1題1點，答對不贈點
+      const deductAmount = totalCount;
+      if (totalBalance >= deductAmount) {
+        deductSuccess = await deductUserCredits(ctx.user.id, deductAmount, 'chapter_quiz_deduct', `章節考題 ${totalCount} 題，扣 ${deductAmount} 點`);
+        if (deductSuccess) creditsDeducted = deductAmount;
+      } else {
+        deductSuccess = false;
+      }
+    } else if (input.mode === 'mock') {
+      // 模擬考試：開始 -20 點，答對1題 +2 點（受每日上限限制）
+      const deductAmount = 20;
+      if (totalBalance >= deductAmount) {
+        deductSuccess = await deductUserCredits(ctx.user.id, deductAmount, 'mock_exam_deduct', `模擬考試 ${totalCount} 題，扣 ${deductAmount} 點`);
+        if (deductSuccess) {
+          creditsDeducted = deductAmount;
+          // 計算可贈點數（每日上限 100 點）
+          const potentialEarn = correctCount * 2;
+          const remainingLimit = Math.max(0, DAILY_EARN_LIMIT - todayEarned);
+          const actualEarn = Math.min(potentialEarn, remainingLimit);
+          if (actualEarn > 0) {
+            await addUserCredits(ctx.user.id, actualEarn, 'quiz_reward', `模擬考試答對 ${correctCount} 題，贈 ${actualEarn} 點`);
+            // 更新今日已賺點數
+            await db2.update(users).set({
+              dailyEarnedCredits: todayEarned + actualEarn,
+              dailyEarnedDate: todayStr,
+            }).where(eq(users.id, ctx.user.id));
+            creditsEarned = actualEarn;
+          }
+        }
+      } else {
+        deductSuccess = false;
+      }
+    }
+    // ===== 點數邏輯結束 =====
+
     // 記錄答錯的題目到錯題本
     const wrongAnswers = input.answers.filter(a => a.userAnswer !== a.correctIndex);
     for (const wa of wrongAnswers) {
@@ -3703,7 +3810,7 @@ ${lessonPointPrompt || modePrompt}
         });
       }
     }
-    return { correctCount, totalCount: input.answers.length, wrongCount: wrongAnswers.length };
+    return { correctCount, totalCount, wrongCount: wrongAnswers.length, creditsDeducted, creditsEarned, deductSuccess };
   }),
 
   /** 取得錯題本 */
@@ -3731,6 +3838,18 @@ ${lessonPointPrompt || modePrompt}
       .set({ isLearned: 1, learnedAt: new Date().toISOString().slice(0, 19).replace('T', ' ') })
       .where(and(eq(smartBookWrongAnswers.id, input.id), eq(smartBookWrongAnswers.userId, ctx.user.id)));
     return { success: true };
+  }),
+
+  /** 查看 QA 答案，扣 1 點（同一題只扣一次） */
+  viewQA: protectedProcedure.input(z.object({
+    qaId: z.number(),
+    bookId: z.number(),
+  })).mutation(async ({ input, ctx }) => {
+    const db2 = await getDb();
+    if (!db2) throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: "資料庫連線失敗" });
+    // 扣 1 點
+    const success = await deductUserCredits(ctx.user.id, 1, 'qa_view', `查看精選簡答 #${input.qaId}`);
+    return { success, creditsDeducted: success ? 1 : 0 };
   }),
 
   /** 取得書本各章節的題目數量 */
